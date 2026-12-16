@@ -1,6 +1,7 @@
 import { For, Show, createResource, createSignal } from "solid-js";
 
 import { api, localActor, setLocalName } from "../api";
+import AgentsPanel from "./AgentsPanel";
 
 export default function ProjectList(props: { onOpen: (id: string) => void }) {
   const [projects, { refetch }] = createResource(api.listProjects);
@@ -48,6 +49,14 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
         </p>
       </Show>
 
+      <h2>Agents sur ce PC</h2>
+      <p class="muted small">
+        Binome se connecte tout seul aux agents installés (Claude Code, Codex, opencode, Qwen Code…) et
+        aux serveurs de modèles locaux.
+      </p>
+      <AgentsPanel />
+
+      <h2>Projets</h2>
       <ul class="projects">
         <For each={projects()} fallback={<li class="muted">Aucun projet pour l'instant.</li>}>
           {(p) => (

@@ -218,6 +218,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "binome-agents"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "dirs",
+ "futures-util",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "binome-core"
 version = "0.1.0"
 dependencies = [
@@ -234,6 +250,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "binome-agents",
  "binome-core",
  "binome-store",
  "futures-util",

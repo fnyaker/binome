@@ -3,6 +3,7 @@ import { For, Show, createMemo, createResource, createSignal, onCleanup, onMount
 import { actorColor, api, localActor } from "../api";
 import * as S from "../schema";
 import { ProjectSync } from "../sync";
+import AgentsPanel from "./AgentsPanel";
 import Canvas from "./Canvas";
 import DocEditor from "./DocEditor";
 
@@ -167,6 +168,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
             )}
           </For>
         </ul>
+
+        <h3>Agents du PC</h3>
+        <AgentsPanel compact />
 
         <h3>Journal</h3>
         <ul class="journal">

@@ -1,0 +1,167 @@
+//! Agents connus de Binome et manière de les lancer en mode ACP.
+//!
+//! Source : le registre officiel ACP (agentclientprotocol.com) et la
+//! documentation de chaque agent. Les agents qui parlent ACP nativement se
+//! lancent avec leur propre option ; Claude Code et Codex passent par
+//! l'adaptateur officiel publié sur npm, qui réutilise leur connexion.
+
+use serde::Serialize;
+
+/// Comment démarrer l'agent en mode ACP une fois sa commande trouvée.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(tag = "via", rename_all = "camelCase")]
+pub enum Launch {
+    /// La commande détectée elle-même, avec ces arguments.
+    Native { args: &'static [&'static str] },
+    /// Un adaptateur npm lancé avec `npx -y <package>`.
+    Npx { package: &'static str },
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSpec {
+    /// Identifiant stable, utilisé dans l'API.
+    pub id: &'static str,
+    pub name: &'static str,
+    pub vendor: &'static str,
+    /// Commandes dont la présence signale l'agent, par ordre de préférence.
+    pub commands: &'static [&'static str],
+    pub launch: Launch,
+}
+
+pub const CATALOG: &[AgentSpec] = &[
+    AgentSpec {
+        id: "claude-code",
+        name: "Claude Code",
+        vendor: "Anthropic",
+        commands: &["claude"],
+        launch: Launch::Npx {
+            package: "@agentclientprotocol/claude-agent-acp",
+        },
+    },
+    AgentSpec {
+        id: "codex",
+        name: "Codex",
+        vendor: "OpenAI",
+        commands: &["codex"],
+        launch: Launch::Npx {
+            package: "@agentclientprotocol/codex-acp",
+        },
+    },
+    AgentSpec {
+        id: "opencode",
+        name: "opencode",
+        vendor: "SST",
+        commands: &["opencode"],
+        launch: Launch::Native { args: &["acp"] },
+    },
+    AgentSpec {
+        id: "qwen-code",
+        name: "Qwen Code",
+        vendor: "Alibaba",
+        commands: &["qwen"],
+        launch: Launch::Native { args: &["--acp"] },
+    },
+    AgentSpec {
+        id: "gemini",
+        name: "Gemini CLI",
+        vendor: "Google",
+        commands: &["gemini"],
+        launch: Launch::Native { args: &["--acp"] },
+    },
+    AgentSpec {
+        id: "copilot",
+        name: "GitHub Copilot",
+        vendor: "GitHub",
+        commands: &["copilot"],
+        launch: Launch::Native { args: &["--acp"] },
+    },
+    AgentSpec {
+        id: "cursor",
+        name: "Cursor",
+        vendor: "Anysphere",
+        commands: &["cursor-agent"],
+        launch: Launch::Native { args: &["acp"] },
+    },
+    AgentSpec {
+        id: "goose",
+        name: "goose",
+        vendor: "Block",
+        commands: &["goose"],
+        launch: Launch::Native { args: &["acp"] },
+    },
+    AgentSpec {
+        id: "kimi",
+        name: "Kimi Code",
+        vendor: "Moonshot",
+        commands: &["kimi"],
+        launch: Launch::Native { args: &["acp"] },
+    },
+    AgentSpec {
+        id: "kilo",
+        name: "Kilo",
+        vendor: "Kilo Code",
+        commands: &["kilo"],
+        launch: Launch::Native { args: &["acp"] },
+    },
+    AgentSpec {
+        id: "devin",
+        name: "Devin",
+        vendor: "Cognition",
+        commands: &["devin"],
+        launch: Launch::Native { args: &["acp"] },
+    },
+    AgentSpec {
+        id: "grok",
+        name: "Grok Build",
+        vendor: "xAI",
+        commands: &["grok"],
+        launch: Launch::Native {
+            args: &["agent", "stdio"],
+        },
+    },
+];
+
+/// Serveurs de modèles locaux compatibles OpenAI, sondés au démarrage.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalServerSpec {
+    pub id: &'static str,
+    pub name: &'static str,
+    /// Adresse de base de l'API compatible OpenAI (se termine par `/v1`).
+    pub base_url: &'static str,
+    /// Fichier contenant la clé d'API, relatif au dossier personnel.
+    #[serde(skip)]
+    pub key_file: Option<&'static str>,
+}
+
+pub const LOCAL_SERVERS: &[LocalServerSpec] = &[
+    LocalServerSpec {
+        id: "omarchy",
+        name: "IA locale d'Omarchy",
+        base_url: "http://127.0.0.1:11435/v1",
+        key_file: Some(".config/omarchy/agent-local/key"),
+    },
+    LocalServerSpec {
+        id: "ollama",
+        name: "Ollama",
+        base_url: "http://127.0.0.1:11434/v1",
+        key_file: None,
+    },
+    LocalServerSpec {
+        id: "lm-studio",
+        name: "LM Studio",
+        base_url: "http://127.0.0.1:1234/v1",
+        key_file: None,
+    },
+    LocalServerSpec {
+        id: "llama-cpp",
+        name: "llama.cpp",
+        base_url: "http://127.0.0.1:8080/v1",
+        key_file: None,
+    },
+];
+
+pub fn agent(id: &str) -> Option<&'static AgentSpec> {
+    CATALOG.iter().find(|a| a.id == id)
+}

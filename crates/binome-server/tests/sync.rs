@@ -252,3 +252,29 @@ async fn token_and_origin_are_enforced() {
         .unwrap();
     assert_eq!(missing.status(), 404);
 }
+
+#[tokio::test]
+async fn agents_endpoint_reports_discovery() {
+    let (host, _state, _dir) = start().await;
+    let c = reqwest::Client::new();
+    let url = format!("http://{host}/api/agents");
+    assert_eq!(c.get(&url).send().await.unwrap().status(), 401);
+    let body: serde_json::Value = c
+        .get(&url)
+        .header("x-binome-token", TOKEN)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(body["agents"].is_array());
+    assert!(body["localServers"].is_array());
+    let missing = c
+        .post(format!("http://{host}/api/agents/absent/connect"))
+        .header("x-binome-token", TOKEN)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(missing.status(), 404);
+}
