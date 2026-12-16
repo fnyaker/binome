@@ -1,0 +1,322 @@
+import { LoroDoc, LoroMap } from "loro-crdt";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import * as S from "./schema";
+import { ProjectSync, frame } from "./sync";
+
+/** WebSocket simulé : on pilote l'ouverture, les messages et la fermeture. */
+class FakeSocket {
+  static OPEN = 1;
+  static all: FakeSocket[] = [];
+  readyState = 0;
+  binaryType = "blob";
+  sent: (string | Uint8Array)[] = [];
+  onopen?: () => void;
+  onmessage?: (ev: { data: unknown }) => void;
+  onclose?: () => void;
+  constructor(readonly url: string) {
+    FakeSocket.all.push(this);
+  }
+  send(data: string | Uint8Array) {
+    this.sent.push(data);
+  }
+  close() {
+    this.readyState = 3;
+    this.onclose?.();
+  }
+  // --- pilotage par le test ---
+  open() {
+    this.readyState = FakeSocket.OPEN;
+    this.onopen?.();
+  }
+  receive(data: string | Uint8Array) {
+    this.onmessage?.({ data: typeof data === "string" ? data : data.slice().buffer });
+  }
+  binary() {
+    return this.sent.filter((m): m is Uint8Array => typeof m !== "string");
+  }
+  json() {
+    return this.sent.filter((m): m is string => typeof m === "string").map((m) => JSON.parse(m));
+  }
+}
+
+const actor = { id: "h-1", name: "Maître", kind: "human" as const };
+const last = () => FakeSocket.all[FakeSocket.all.length - 1];
+
+/** Un projet côté « serveur », et sa trame d'instantané. */
+function server() {
+  const doc = new LoroDoc();
+  const root = doc.getMap("canvases").setContainer("root", new LoroMap());
+  root.set("name", "Canevas principal");
+  root.set("parent", null);
+  doc.getMap("meta").set("name", "Sujet");
+  doc.commit();
+  return doc;
+}
+const snapshot = (doc: LoroDoc) => frame(2, doc.export({ mode: "snapshot" }));
+
+function connected() {
+  const remote = server();
+  const sync = new ProjectSync("p1", actor);
+  const ws = last();
+  ws.open();
+  ws.receive(snapshot(remote));
+  return { sync, ws, remote };
+}
+
+beforeEach(() => {
+  FakeSocket.all = [];
+  vi.stubGlobal("WebSocket", FakeSocket);
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("trames", () => {
+  it("préfixe la charge par son étiquette", () => {
+    expect(Array.from(frame(1, new Uint8Array([7, 8])))).toEqual([1, 7, 8]);
+    expect(Array.from(frame(2, new Uint8Array()))).toEqual([2]);
+  });
+});
+
+describe("connexion", () => {
+  it("se présente puis devient prête à la réception de l'instantané", () => {
+    const sync = new ProjectSync("p1", actor);
+    const ws = last();
+    expect(ws.url).toContain("/ws/projects/p1");
+    expect(sync.status()).toBe("connecting");
+    expect(ws.binaryType).toBe("arraybuffer");
+    ws.open();
+    expect(ws.json()[0]).toEqual({ type: "hello", actor });
+    expect(sync.ready()).toBe(false);
+    ws.receive(snapshot(server()));
+    expect(sync.ready()).toBe(true);
+    expect(sync.status()).toBe("online");
+    expect(sync.state.meta.name).toBe("Sujet");
+  });
+
+  it("envoie chaque modification locale, que l'autre côté peut importer", () => {
+    const { sync, ws, remote } = connected();
+    let id = "";
+    sync.edit((d) => (id = S.createNote(d, "root", 1, 2, "Idée")), "nouvelle note");
+    const frames = ws.binary();
+    expect(frames).toHaveLength(1);
+    expect(frames[0][0]).toBe(1);
+    remote.import(frames[0].subarray(1));
+    expect((remote.toJSON() as S.ProjectJSON).elements[id].text).toBe("Idée");
+    expect(sync.state.elements[id].text).toBe("Idée");
+  });
+
+  it("applique les mises à jour reçues", () => {
+    const { sync, remote } = connected();
+    const ws = last();
+    const before = remote.oplogVersion();
+    const id = S.createNote(remote, "root", 0, 0, "De l'agent");
+    remote.commit();
+    ws.receive(frame(1, remote.export({ mode: "update", from: before })));
+    expect(sync.state.elements[id].text).toBe("De l'agent");
+    expect(ws.binary()).toHaveLength(0); // pas d'écho
+  });
+
+  it("ignore une trame d'étiquette inconnue", () => {
+    const { sync, ws } = connected();
+    ws.receive(new Uint8Array([9, 1, 2]));
+    expect(sync.status()).toBe("online");
+  });
+
+  it("se reconnecte et renvoie les modifications faites hors ligne", () => {
+    const { sync, ws, remote } = connected();
+    ws.close();
+    expect(sync.status()).toBe("offline");
+    let id = "";
+    sync.edit((d) => (id = S.createNote(d, "root", 0, 0, "Hors ligne")));
+    expect(ws.binary()).toHaveLength(0);
+
+    vi.advanceTimersByTime(500);
+    const ws2 = last();
+    expect(ws2).not.toBe(ws);
+    ws2.open();
+    ws2.receive(snapshot(remote));
+    const sent = ws2.binary();
+    expect(sent).toHaveLength(1);
+    remote.import(sent[0].subarray(1));
+    expect((remote.toJSON() as S.ProjectJSON).elements[id].text).toBe("Hors ligne");
+    expect(sync.status()).toBe("online");
+  });
+
+  it("ne renvoie les modifications hors ligne qu'une fois", () => {
+    const { sync, ws, remote } = connected();
+    ws.close();
+    sync.edit((d) => S.createNote(d, "root", 0, 0, "Hors ligne"));
+    vi.advanceTimersByTime(500);
+    last().open();
+    last().receive(snapshot(remote));
+    expect(last().binary()).toHaveLength(1);
+    remote.import(last().binary()[0].subarray(1));
+    last().close();
+    vi.advanceTimersByTime(500);
+    last().open();
+    last().receive(snapshot(remote));
+    expect(last().binary()).toHaveLength(0);
+  });
+
+  it("n'envoie rien de plus à la reconnexion sans modification hors ligne", () => {
+    const { ws, remote } = connected();
+    ws.close();
+    vi.advanceTimersByTime(500);
+    last().open();
+    last().receive(snapshot(remote));
+    expect(last().binary()).toHaveLength(0);
+  });
+
+  it("espace les tentatives de reconnexion jusqu'à 5 secondes", () => {
+    const sync = new ProjectSync("p1", actor);
+    const delays: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const ws = last();
+      ws.close();
+      const n = FakeSocket.all.length;
+      let waited = 0;
+      while (FakeSocket.all.length === n) {
+        vi.advanceTimersByTime(100);
+        waited += 100;
+      }
+      delays.push(waited);
+    }
+    expect(delays).toEqual([500, 1000, 2000, 4000, 5000, 5000]);
+    sync.close();
+  });
+
+  it("ne se reconnecte plus après close()", () => {
+    const { sync } = connected();
+    const ws = last();
+    const n = FakeSocket.all.length;
+    sync.close();
+    expect(ws.readyState).toBe(3);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(10_000);
+    expect(FakeSocket.all.length).toBe(n);
+  });
+
+  it("ne se reconnecte plus si close() survient pendant l'attente", () => {
+    const { sync, ws } = connected();
+    ws.close();
+    const n = FakeSocket.all.length;
+    expect(() => sync.close()).not.toThrow();
+    vi.advanceTimersByTime(10_000);
+    expect(FakeSocket.all.length).toBe(n);
+  });
+});
+
+describe("présence", () => {
+  const peer = (id: string, state: object | null = null) => ({ actor: { id, name: id, kind: "human" }, state });
+
+  it("suit les arrivées, changements et départs des autres", () => {
+    const { sync, ws } = connected();
+    ws.receive(JSON.stringify({ type: "welcome", peers: [peer("a")] }));
+    expect(Object.keys(sync.peers())).toEqual(["a"]);
+    ws.receive(JSON.stringify({ type: "presence", peer: peer("b", { canvas: "root" }) }));
+    ws.receive(JSON.stringify({ type: "presence", peer: peer("h-1") })); // soi-même : ignoré
+    expect(Object.keys(sync.peers()).sort()).toEqual(["a", "b"]);
+    expect(sync.peers().b.state).toEqual({ canvas: "root" });
+    ws.receive(JSON.stringify({ type: "leave", actorId: "a" }));
+    expect(Object.keys(sync.peers())).toEqual(["b"]);
+    ws.close();
+    expect(sync.peers()).toEqual({});
+  });
+
+  it("regroupe les envois de présence", () => {
+    const { sync, ws } = connected();
+    sync.presence({ canvas: "root" });
+    sync.presence({ x: 1, y: 2 });
+    sync.presence({ x: 3 });
+    expect(ws.json().filter((m) => m.type === "presence")).toHaveLength(0);
+    vi.advanceTimersByTime(50);
+    const sent = ws.json().filter((m) => m.type === "presence");
+    expect(sent).toEqual([{ type: "presence", state: { canvas: "root", x: 3, y: 2 } }]);
+  });
+
+  it("n'envoie rien hors ligne et renvoie la présence à la reconnexion", () => {
+    const { sync, ws, remote } = connected();
+    ws.close();
+    sync.presence({ canvas: "c1" });
+    expect(() => vi.advanceTimersByTime(50)).not.toThrow();
+    expect(ws.json().filter((m) => m.type === "presence")).toHaveLength(0);
+    vi.advanceTimersByTime(500);
+    last().open();
+    last().receive(snapshot(remote));
+    vi.advanceTimersByTime(50);
+    expect(last().json().filter((m) => m.type === "presence")).toEqual([
+      { type: "presence", state: { canvas: "c1" } },
+    ]);
+  });
+
+  it("n'envoie pas de présence vide à la reconnexion", () => {
+    const { ws, remote } = connected();
+    ws.close();
+    vi.advanceTimersByTime(500);
+    last().open();
+    last().receive(snapshot(remote));
+    vi.advanceTimersByTime(50);
+    expect(last().json().filter((m) => m.type === "presence")).toHaveLength(0);
+  });
+
+  it("journalise les erreurs du serveur", () => {
+    const { ws } = connected();
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    ws.receive(JSON.stringify({ type: "error", message: "refusé" }));
+    expect(spy).toHaveBeenCalledWith("Binome :", "refusé");
+  });
+});
+
+describe("annuler", () => {
+  it("garde le message de la modification", () => {
+    const { sync } = connected();
+    sync.edit((d) => S.createNote(d, "root", 0, 0, "x"), "nouvelle note");
+    const v = sync.doc.frontiers()[0];
+    expect(sync.doc.getChangeAt(v).message).toBe("nouvelle note");
+  });
+
+  it("regroupe les modifications rapprochées en une étape", () => {
+    const { sync } = connected();
+    const a = { id: "" };
+    const b = { id: "" };
+    sync.edit((d) => (a.id = S.createNote(d, "root", 0, 0, "a")));
+    vi.advanceTimersByTime(100);
+    sync.edit((d) => (b.id = S.createNote(d, "root", 0, 0, "b")));
+    sync.undo.undo();
+    expect(sync.state.elements[a.id]).toBeUndefined();
+    expect(sync.state.elements[b.id]).toBeUndefined();
+  });
+
+  it("limite l'historique à 300 étapes", () => {
+    const { sync } = connected();
+    for (let i = 0; i < 305; i++) {
+      sync.edit((d) => S.createNote(d, "root", i, 0, String(i)));
+      vi.advanceTimersByTime(1000);
+    }
+    let steps = 0;
+    while (sync.undo.canUndo()) {
+      sync.undo.undo();
+      steps++;
+    }
+    expect(steps).toBe(300);
+  });
+
+  it("annule ses propres changements, pas ceux reçus", () => {
+    const { sync, remote } = connected();
+    const ws = last();
+    let mine = "";
+    sync.edit((d) => (mine = S.createNote(d, "root", 0, 0, "à moi")));
+    const before = remote.oplogVersion();
+    const theirs = S.createNote(remote, "root", 0, 0, "à l'autre");
+    remote.commit();
+    ws.receive(frame(1, remote.export({ mode: "update", from: before })));
+    vi.advanceTimersByTime(1000);
+    sync.undo.undo();
+    expect(sync.state.elements[mine]).toBeUndefined();
+    expect(sync.state.elements[theirs].text).toBe("à l'autre");
+  });
+});

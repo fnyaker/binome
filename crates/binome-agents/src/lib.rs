@@ -21,7 +21,7 @@ use serde::Serialize;
 use tokio::sync::RwLock;
 
 pub use acp::{AcpCommand, Handshake};
-pub use catalog::{AgentSpec, CATALOG, LOCAL_SERVERS, Launch};
+pub use catalog::{AgentSpec, CATALOG, LOCAL_SERVERS, Launch, LocalServerSpec};
 pub use local::LocalServer;
 
 /// Délai d'une poignée de main ACP. Large, car un adaptateur `npx` peut
@@ -115,11 +115,33 @@ pub async fn find_agents(dirs: &[PathBuf]) -> Vec<DetectedAgent> {
     out
 }
 
+/// Où chercher les agents et les serveurs de modèles.
+#[derive(Debug, Clone, Default)]
+pub struct Search {
+    pub dirs: Vec<PathBuf>,
+    pub servers: Vec<LocalServerSpec>,
+    /// Dossier personnel, pour lire les clés des serveurs locaux.
+    pub home: Option<PathBuf>,
+}
+
+impl Search {
+    /// La machine telle qu'elle est : `PATH`, dossiers usuels, serveurs connus.
+    pub fn system() -> Self {
+        Self {
+            dirs: detect::search_dirs(),
+            servers: LOCAL_SERVERS.to_vec(),
+            home: dirs::home_dir(),
+        }
+    }
+}
+
 /// État partagé de la découverte, consulté par l'API du serveur.
 #[derive(Clone, Default)]
 pub struct Agents {
     inner: Arc<RwLock<Discovery>>,
     workdir: Arc<PathBuf>,
+    /// `None` : la machine, relue à chaque détection.
+    search: Option<Arc<Search>>,
 }
 
 impl Agents {
@@ -129,6 +151,15 @@ impl Agents {
         Self {
             inner: Arc::default(),
             workdir: Arc::new(workdir.into()),
+            search: None,
+        }
+    }
+
+    /// Détection restreinte à `search` (tests, configuration).
+    pub fn with_search(workdir: impl Into<PathBuf>, search: Search) -> Self {
+        Self {
+            search: Some(Arc::new(search)),
+            ..Self::new(workdir)
         }
     }
 
@@ -145,9 +176,14 @@ impl Agents {
             }
             d.scanning = true;
         }
-        let dirs = detect::search_dirs();
-        let (agents, local_servers) =
-            tokio::join!(find_agents(&dirs), local::probe_all(LOCAL_SERVERS));
+        let search = match &self.search {
+            Some(s) => Search::clone(s),
+            None => Search::system(),
+        };
+        let (agents, local_servers) = tokio::join!(
+            find_agents(&search.dirs),
+            local::probe_all(&search.servers, search.home.as_deref())
+        );
         tracing::info!(
             agents = %agents.iter().map(|a| a.name).collect::<Vec<_>>().join(", "),
             modeles_locaux = local_servers.len(),
@@ -191,17 +227,22 @@ impl Agents {
                 message: e.to_string(),
             },
         };
-        match &status {
-            AgentStatus::Ready { .. } => tracing::info!(agent = id, "agent connecté (ACP)"),
-            AgentStatus::Failed { message } => {
-                tracing::warn!(agent = id, "agent injoignable : {message}")
-            }
-            _ => {}
-        }
+        log_status(id, &status);
         let mut d = self.inner.write().await;
         let agent = d.agents.iter_mut().find(|a| a.id == id)?;
         agent.status = status.clone();
         Some(status)
+    }
+}
+
+#[mutants::skip] // journalisation seulement
+fn log_status(id: &str, status: &AgentStatus) {
+    match status {
+        AgentStatus::Ready { .. } => tracing::info!(agent = id, "agent connecté (ACP)"),
+        AgentStatus::Failed { message } => {
+            tracing::warn!(agent = id, "agent injoignable : {message}")
+        }
+        _ => {}
     }
 }
 
@@ -268,5 +309,47 @@ sleep 30
         .unwrap();
         assert_eq!(cmd.program, npx);
         assert_eq!(cmd.args, ["-y", "@agentclientprotocol/codex-acp"]);
+    }
+
+    #[tokio::test]
+    async fn scan_uses_the_given_search_and_connects() {
+        let dir = tempfile::tempdir().unwrap();
+        let opencode = dir.path().join("opencode");
+        std::fs::write(
+            &opencode,
+            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 1.0; exit 0; fi\nread line\necho '{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":1}}'\nsleep 30\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&opencode, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let search = Search {
+            dirs: vec![dir.path().to_path_buf()],
+            servers: vec![],
+            home: None,
+        };
+        let agents = Agents::with_search(dir.path(), search);
+        // Vérifié avant toute détection : sans cela, on sonderait la vraie machine.
+        let kept = agents.search.as_ref().expect("recherche donnée");
+        assert_eq!(kept.dirs, [dir.path().to_path_buf()]);
+
+        // Une détection déjà en cours : on ne la relance pas.
+        agents.inner.write().await.scanning = true;
+        agents.scan_and_connect().await;
+        assert!(agents.snapshot().await.agents.is_empty());
+        agents.inner.write().await.scanning = false;
+
+        agents.scan_and_connect().await;
+        let snap = agents.snapshot().await;
+        assert!(!snap.scanning);
+        assert_eq!(snap.agents.len(), 1);
+        assert!(matches!(snap.agents[0].status, AgentStatus::Ready { .. }));
+        assert!(snap.local_servers.is_empty());
+    }
+
+    #[test]
+    fn system_search_covers_path_and_known_servers() {
+        let s = Search::system();
+        assert!(s.dirs.contains(&PathBuf::from("/usr/bin")));
+        assert_eq!(s.servers.len(), LOCAL_SERVERS.len());
+        assert_eq!(s.home, dirs::home_dir());
     }
 }

@@ -263,4 +263,28 @@ pub(crate) mod tests {
             .unwrap_err();
         assert!(matches!(err, AcpError::Timeout(_)), "{err:?}");
     }
+
+    #[tokio::test]
+    async fn handshake_ignores_requests_and_other_responses() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bavard");
+        let script = concat!(
+            "#!/bin/sh\nread line\n",
+            "echo '{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"session/request_permission\",\"params\":{}}'\n",
+            "echo '{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"protocolVersion\":9}}'\n",
+            "echo '{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"bon\"}}}'\n",
+            "sleep 30\n"
+        );
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let cmd = AcpCommand {
+            program: path,
+            args: vec![],
+        };
+        let h = handshake(&cmd, dir.path(), Duration::from_secs(5))
+            .await
+            .unwrap();
+        assert_eq!(h.protocol_version, 1);
+        assert_eq!(h.agent_name.as_deref(), Some("bon"));
+    }
 }

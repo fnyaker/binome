@@ -51,6 +51,11 @@ struct Inner {
 impl AppState {
     pub fn new(store: Store, token: impl Into<String>) -> Self {
         let agents = Agents::new(store.root());
+        Self::with_agents(store, token, agents)
+    }
+
+    /// Avec une découverte d'agents donnée (tests, configuration).
+    pub fn with_agents(store: Store, token: impl Into<String>, agents: Agents) -> Self {
         Self {
             inner: Arc::new(Inner {
                 store,
@@ -237,5 +242,16 @@ impl IntoResponse for ApiError {
                 (StatusCode::INTERNAL_SERVER_ERROR, "erreur interne").into_response()
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn random_tokens_are_long_hex_and_distinct() {
+        let a = super::random_token();
+        assert_eq!(a.len(), 64);
+        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(a, super::random_token());
     }
 }

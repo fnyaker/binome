@@ -1,0 +1,4 @@
+# Configuration de cargo-mutants.
+# main.rs ne fait que lire les options et lancer le serveur : il est couvert
+# par le test navigateur (web/e2e), que cargo-mutants ne lance pas.
+exclude_globs = ["crates/binome/src/main.rs"]

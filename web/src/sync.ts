@@ -63,6 +63,7 @@ export class ProjectSync {
     const [state, setState] = createStore<ProjectJSON>(emptyProject());
     this.state = state;
     this.setState = setState;
+    // Stryker disable next-line StringLiteral: connect() fixe aussitôt l'état.
     [this.status, this.setStatus] = createSignal<Status>("connecting");
     [this.ready, this.setReady] = createSignal(false);
     [this.peers, this.setPeers] = createSignal<Record<string, Peer>>({});
@@ -88,10 +89,14 @@ export class ProjectSync {
     if (this.presenceTimer !== undefined) return;
     this.presenceTimer = window.setTimeout(() => {
       this.presenceTimer = undefined;
-      if (this.ws?.readyState === WebSocket.OPEN && this.pendingPresence) {
-        this.ws.send(JSON.stringify({ type: "presence", state: this.pendingPresence }));
-      }
+      this.sendPresence();
     }, 50);
+  }
+
+  private sendPresence() {
+    if (this.ws?.readyState === WebSocket.OPEN && this.pendingPresence) {
+      this.ws.send(JSON.stringify({ type: "presence", state: this.pendingPresence }));
+    }
   }
 
   close() {
@@ -135,15 +140,15 @@ export class ProjectSync {
       this.doc.import(body);
       // Modifications faites hors ligne : on envoie ce que le serveur n'a pas.
       if (this.unsentOffline && this.ws) {
+        // Stryker disable next-line BooleanLiteral: la somme de contrôle ne change pas le résultat.
         const serverVV: VersionVector = decodeImportBlobMeta(body, false).partialEndVersionVector;
         this.ws.send(frame(TAG_UPDATE, this.doc.export({ mode: "update", from: serverVV })));
         this.unsentOffline = false;
       }
       this.retry = 500;
-      this.refresh();
       this.setReady(true);
       this.setStatus("online");
-      if (this.pendingPresence) this.presence({});
+      this.sendPresence();
     }
   }
 
@@ -170,7 +175,8 @@ export class ProjectSync {
   }
 }
 
-function frame(tag: number, body: Uint8Array): Uint8Array {
+/** Trame binaire : un octet d'étiquette suivi de la charge Loro. */
+export function frame(tag: number, body: Uint8Array): Uint8Array {
   const out = new Uint8Array(body.length + 1);
   out[0] = tag;
   out.set(body, 1);

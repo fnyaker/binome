@@ -1,0 +1,114 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { actorColor, api, localActor, sessionToken, setLocalName, wsUrl } from "./api";
+
+beforeEach(() => {
+  sessionStorage.clear();
+  localStorage.clear();
+  history.replaceState(null, "", "/");
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("jeton de session", () => {
+  it("le lit dans l'URL, le garde et l'efface de l'adresse", () => {
+    history.replaceState(null, "", "/?projet=abc#token=s3cr3t_-X");
+    expect(sessionToken()).toBe("s3cr3t_-X");
+    expect(location.hash).toBe("");
+    expect(location.search).toBe("?projet=abc");
+    expect(sessionToken()).toBe("s3cr3t_-X");
+  });
+
+  it("est vide sans URL ni mémoire", () => {
+    expect(sessionToken()).toBe("");
+  });
+
+  it("figure dans l'adresse du WebSocket", () => {
+    sessionStorage.setItem("binome.token", "tok");
+    expect(wsUrl("p1")).toBe(`ws://${location.host}/ws/projects/p1?token=tok`);
+  });
+
+  it("passe en wss quand la page est en https", () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const loc = { protocol: "https:", host: "exemple:8443" } as Location;
+    expect(wsUrl("p1", loc)).toBe("wss://exemple:8443/ws/projects/p1?token=tok");
+  });
+});
+
+describe("acteur local", () => {
+  it("garde le même identifiant dans l'onglet et partage le nom", () => {
+    const a = localActor();
+    expect(a.id).toMatch(/^h-[0-9a-f-]{8}$/);
+    expect(localActor().id).toBe(a.id);
+    expect(a).toMatchObject({ name: "Humain", kind: "human" });
+    setLocalName("  Maître ");
+    expect(localActor().name).toBe("Maître");
+    setLocalName("   ");
+    expect(localActor().name).toBe("Humain");
+    expect(localStorage.getItem("binome.name")).toBe("Humain");
+  });
+});
+
+describe("couleur d'acteur", () => {
+  it("est stable et dépend de l'identifiant", () => {
+    expect(actorColor("a")).toBe(actorColor("a"));
+    expect(actorColor("a")).not.toBe(actorColor("b"));
+    expect(actorColor("a")).toMatch(/^hsl\(\d{1,3} 65% 45%\)$/);
+    // h = ((97 * 31) + 98) mod 360
+    expect(actorColor("ab")).toBe("hsl(225 65% 45%)");
+  });
+});
+
+describe("API HTTP", () => {
+  it("envoie le jeton et lit la réponse JSON", async () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const fetch = vi.fn(async () => new Response(JSON.stringify([{ id: "p" }]), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    expect(await api.listProjects()).toEqual([{ id: "p" }]);
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/projects");
+    expect(init.headers).toEqual({ "content-type": "application/json", "x-binome-token": "tok" });
+  });
+
+  it("envoie le nom d'un nouveau projet en POST", async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ id: "p" }), { status: 201 }));
+    vi.stubGlobal("fetch", fetch);
+    await api.createProject("Sujet");
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/projects");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe(JSON.stringify({ name: "Sujet" }));
+  });
+
+  it("accepte une réponse 202 ou 204 sans corps", async () => {
+    const fetch = vi.fn(async () => new Response(null, { status: 202 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(api.scanAgents()).resolves.toBeUndefined();
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/agents/scan");
+    expect(init.method).toBe("POST");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
+    await expect(api.scanAgents()).resolves.toBeUndefined();
+  });
+
+  it("signale une erreur HTTP avec son code", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("non", { status: 401 })));
+    await expect(api.agents()).rejects.toThrow("401 non");
+  });
+
+  it("construit les adresses du journal et des agents", async () => {
+    const fetch = vi.fn(async () => new Response("[]", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await api.journal("p1", 7);
+    await api.journal("p2");
+    await api.connectAgent("opencode");
+    await api.agents();
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map((c) => c[0])).toEqual([
+      "/api/projects/p1/journal?limit=7",
+      "/api/projects/p2/journal?limit=50",
+      "/api/agents/opencode/connect",
+      "/api/agents",
+    ]);
+    expect(calls.map((c) => c[1].method)).toEqual([undefined, undefined, "POST", undefined]);
+  });
+});

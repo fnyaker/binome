@@ -1,3 +1,5 @@
+/// <reference types="vitest/config" />
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import solid from "vite-plugin-solid";
 import wasm from "vite-plugin-wasm";
@@ -7,6 +9,12 @@ import wasm from "vite-plugin-wasm";
 export default defineConfig({
   plugins: [solid(), wasm()],
   build: { target: "esnext", outDir: "dist", emptyOutDir: true },
+  test: {
+    environment: "jsdom",
+    // En test, Loro se charge dans sa version Node (WebAssembly chargé sans bundler).
+    alias: { "loro-crdt": fileURLToPath(new URL("./node_modules/loro-crdt/nodejs/index.js", import.meta.url)) },
+    include: ["src/**/*.test.ts"],
+  },
   server: {
     port: 5173,
     proxy: {
