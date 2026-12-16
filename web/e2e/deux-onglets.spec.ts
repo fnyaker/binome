@@ -27,6 +27,8 @@ test("deux humains éditent le même projet en temps réel", async ({ browser })
 
   // A pose une note ; B la voit.
   await a.locator(".viewport").dblclick({ position: { x: 300, y: 200 } });
+  // La note prend le focus à l'image suivante : on attend avant de taper.
+  await expect(a.locator(".element textarea").first()).toBeFocused();
   await a.keyboard.type("Hypothèse : la décohérence limite la profondeur");
   await expect.poll(() => valeurs(b)).toContain("Hypothèse : la décohérence limite la profondeur");
 
