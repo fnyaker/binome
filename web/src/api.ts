@@ -34,11 +34,44 @@ export function setLocalName(name: string) {
   localStorage.setItem("binome.name", name.trim() || "Humain");
 }
 
+export type WriteMode = "direct" | "suggestion";
+export type Theme = "system" | "light" | "dark";
+
+export interface ProjectAgent {
+  id: string;
+  model: string | null;
+  effort: string | null;
+}
+
 export interface ProjectInfo {
   id: string;
   name: string;
   createdAt: string;
   updatedAt: string;
+  agents: ProjectAgent[];
+  writeMode?: WriteMode | null;
+}
+
+export interface AgentPrefs {
+  enabled: boolean;
+  model: string | null;
+  effort: string | null;
+}
+
+export interface Settings {
+  theme: Theme;
+  agents: Record<string, AgentPrefs>;
+  defaultAgent: string | null;
+  writeMode: WriteMode;
+}
+
+/** Option de session ACP à choix : modèle (`model`), effort (`thought_level`)… */
+export interface ConfigOption {
+  id: string;
+  name: string;
+  category: string | null;
+  currentValue: string;
+  values: { value: string; name: string }[];
 }
 
 export interface JournalEntry {
@@ -57,6 +90,7 @@ export interface Handshake {
   agentVersion: string | null;
   authMethods: string[];
   capabilities: unknown;
+  options: ConfigOption[];
 }
 
 export type AgentStatus =
@@ -72,6 +106,7 @@ export interface DetectedAgent {
   path: string;
   version: string | null;
   acp: { program: string; args: string[] } | null;
+  enabled: boolean;
   status: AgentStatus;
 }
 
@@ -111,6 +146,13 @@ export const api = {
   agents: () => call<Discovery>("/api/agents"),
   scanAgents: () => call<void>("/api/agents/scan", { method: "POST" }),
   connectAgent: (id: string) => call<AgentStatus>(`/api/agents/${id}/connect`, { method: "POST" }),
+  settings: () => call<Settings>("/api/settings"),
+  saveSettings: (s: Settings) =>
+    call<Settings>("/api/settings", { method: "PUT", body: JSON.stringify(s) }),
+  projectSettings: (id: string, s: { agents: ProjectAgent[]; writeMode: WriteMode | null }) =>
+    call<ProjectInfo>(`/api/projects/${id}/settings`, { method: "PUT", body: JSON.stringify(s) }),
+  deleteProject: (id: string, confirm: string) =>
+    call<void>(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }),
 };
 
 export function wsUrl(projectId: string, loc: Pick<Location, "protocol" | "host"> = location): string {

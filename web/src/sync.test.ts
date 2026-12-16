@@ -263,6 +263,18 @@ describe("présence", () => {
     expect(last().json().filter((m) => m.type === "presence")).toHaveLength(0);
   });
 
+  it("s'arrête quand le projet est fermé par le moteur", () => {
+    const { sync, ws } = connected();
+    const n = FakeSocket.all.length;
+    ws.receive(JSON.stringify({ type: "closed", reason: "projet supprimé" }));
+    expect(sync.status()).toBe("closed");
+    expect(sync.closedReason()).toBe("projet supprimé");
+    expect(ws.readyState).toBe(3);
+    vi.advanceTimersByTime(10_000);
+    expect(FakeSocket.all.length).toBe(n);
+    expect(sync.status()).toBe("closed");
+  });
+
   it("journalise les erreurs du serveur", () => {
     const { ws } = connected();
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});

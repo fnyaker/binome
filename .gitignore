@@ -4,3 +4,5 @@
 *.loro.tmp
 .DS_Store
 mutants.out*
+crates/**/projet.loro
+crates/**/journal.sqlite

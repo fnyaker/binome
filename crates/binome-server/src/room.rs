@@ -33,6 +33,8 @@ pub struct Room {
     /// Sérialise les sauvegardes : un `flush` qui trouve une sauvegarde en
     /// cours l'attend, au lieu de rendre la main avant qu'elle soit écrite.
     saving: Mutex<()>,
+    /// Projet supprimé : plus de sauvegarde, les connexions se ferment.
+    closed: AtomicBool,
 }
 
 impl Room {
@@ -48,6 +50,7 @@ impl Room {
             tx,
             dirty: AtomicBool::new(false),
             saving: Mutex::new(()),
+            closed: AtomicBool::new(false),
         }))
     }
 
@@ -146,6 +149,9 @@ impl Room {
     /// Écrit l'instantané sur disque s'il y a eu des changements.
     pub fn flush(&self, store: &Store) -> anyhow::Result<bool> {
         let _saving = self.saving.lock().unwrap();
+        if self.is_closed() {
+            return Ok(false);
+        }
         if !self.dirty.swap(false, Ordering::AcqRel) {
             return Ok(false);
         }
@@ -158,6 +164,25 @@ impl Room {
         }
         res?;
         Ok(true)
+    }
+
+    /// Ferme la salle : plus aucune sauvegarde, et chaque client reçoit
+    /// `closed` avant que sa connexion se termine.
+    pub fn close(&self, reason: &str) {
+        {
+            let _saving = self.saving.lock().unwrap();
+            self.closed.store(true, Ordering::Release);
+        }
+        self.broadcast_json(
+            ENGINE_CONN,
+            &ServerMsg::Closed {
+                reason: reason.to_string(),
+            },
+        );
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.closed.load(Ordering::Acquire)
     }
 
     fn broadcast_json(&self, from: ConnId, msg: &ServerMsg) {

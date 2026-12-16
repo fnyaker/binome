@@ -112,3 +112,32 @@ describe("API HTTP", () => {
     expect(calls.map((c) => c[1].method)).toEqual([undefined, undefined, "POST", undefined]);
   });
 });
+
+describe("réglages et suppression", () => {
+  it("lit et enregistre les réglages", async () => {
+    const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await api.settings();
+    const s = { theme: "dark", agents: {}, defaultAgent: null, writeMode: "direct" } as const;
+    await api.saveSettings(s);
+    await api.projectSettings("p1", { agents: [{ id: "a", model: null, effort: null }], writeMode: null });
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map((c) => [c[0], c[1].method])).toEqual([
+      ["/api/settings", undefined],
+      ["/api/settings", "PUT"],
+      ["/api/projects/p1/settings", "PUT"],
+    ]);
+    expect(JSON.parse(calls[1][1].body as string)).toEqual(s);
+    expect(JSON.parse(calls[2][1].body as string).agents[0].id).toBe("a");
+  });
+
+  it("supprime un projet avec la phrase tapée", async () => {
+    const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(api.deleteProject("p1", "supprimer calcul")).resolves.toBeUndefined();
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/projects/p1");
+    expect(init.method).toBe("DELETE");
+    expect(JSON.parse(init.body as string)).toEqual({ confirm: "supprimer calcul" });
+  });
+});

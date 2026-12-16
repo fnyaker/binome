@@ -20,7 +20,14 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
+pub mod settings;
+
+pub use settings::{AgentPrefs, ProjectAgent, Settings, Theme, WriteMode};
+
 const INDEX_FILE: &str = "project.json";
+const SETTINGS_FILE: &str = "reglages.json";
+const TRASH_DIR: &str = ".corbeille";
+const DELETED_AT_FILE: &str = "supprime-le.txt";
 const SNAPSHOT_FILE: &str = "projet.loro";
 const JOURNAL_FILE: &str = "journal.sqlite";
 
@@ -51,6 +58,12 @@ pub struct ProjectInfo {
     pub name: String,
     pub created_at: String,
     pub updated_at: String,
+    /// Agents du projet ; le premier est l'agent par défaut.
+    #[serde(default)]
+    pub agents: Vec<ProjectAgent>,
+    /// Surcharge le mode d'écriture des réglages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write_mode: Option<WriteMode>,
 }
 
 /// Accès à la racine des projets.
@@ -113,6 +126,8 @@ impl Store {
             name: name.to_string(),
             created_at: now.clone(),
             updated_at: now,
+            agents: Vec::new(),
+            write_mode: None,
         };
         write_atomic(&dir.join(INDEX_FILE), &serde_json::to_vec_pretty(&info)?)?;
         self.save_snapshot(&id, &doc)?;
@@ -154,6 +169,75 @@ impl Store {
             write_atomic(&index, &serde_json::to_vec_pretty(&info)?)?;
         }
         Ok(())
+    }
+
+    /// Modifie les réglages d'un projet (agents, mode d'écriture). L'identité,
+    /// le nom et la date de création ne changent pas.
+    pub fn update_project(
+        &self,
+        id: &str,
+        f: impl FnOnce(&mut ProjectInfo),
+    ) -> Result<ProjectInfo> {
+        let current = self.project(id)?;
+        let mut next = current.clone();
+        f(&mut next);
+        next.id = current.id;
+        next.name = current.name;
+        next.created_at = current.created_at;
+        next.updated_at = now();
+        write_atomic(
+            &self.dir(id)?.join(INDEX_FILE),
+            &serde_json::to_vec_pretty(&next)?,
+        )?;
+        Ok(next)
+    }
+
+    /// Met un projet à la corbeille ; il sera effacé par [`Store::purge_trash`].
+    pub fn trash_project(&self, id: &str) -> Result<()> {
+        self.project(id)?;
+        let trash = self.root.join(TRASH_DIR);
+        fs::create_dir_all(&trash)?;
+        let target = trash.join(id);
+        fs::rename(self.dir(id)?, &target)?;
+        fs::write(target.join(DELETED_AT_FILE), now())?;
+        Ok(())
+    }
+
+    /// Efface les projets mis à la corbeille il y a plus de `max_age`.
+    /// Renvoie le nombre de projets effacés.
+    pub fn purge_trash(&self, max_age: time::Duration) -> Result<usize> {
+        let Ok(entries) = fs::read_dir(self.root.join(TRASH_DIR)) else {
+            return Ok(0);
+        };
+        let now = OffsetDateTime::now_utc();
+        let mut purged = 0;
+        for entry in entries {
+            let path = entry?.path();
+            let deleted_at = fs::read_to_string(path.join(DELETED_AT_FILE))
+                .ok()
+                .and_then(|t| OffsetDateTime::parse(t.trim(), &Rfc3339).ok());
+            if deleted_at.is_some_and(|t| expired(t, now, max_age)) {
+                fs::remove_dir_all(&path)?;
+                purged += 1;
+            }
+        }
+        Ok(purged)
+    }
+
+    /// Réglages de l'application ; valeurs par défaut s'il n'y en a pas encore.
+    pub fn settings(&self) -> Result<Settings> {
+        match fs::read(self.root.join(SETTINGS_FILE)) {
+            Ok(raw) => Ok(serde_json::from_slice(&raw)?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    pub fn save_settings(&self, settings: &Settings) -> Result<()> {
+        write_atomic(
+            &self.root.join(SETTINGS_FILE),
+            &serde_json::to_vec_pretty(settings)?,
+        )
     }
 
     pub fn journal(&self, id: &str) -> Result<Journal> {
@@ -250,6 +334,11 @@ impl Journal {
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
+}
+
+/// Mis à la corbeille à `deleted_at`, le projet a-t-il dépassé `max_age` ?
+fn expired(deleted_at: OffsetDateTime, now: OffsetDateTime, max_age: time::Duration) -> bool {
+    now - deleted_at > max_age
 }
 
 fn now() -> String {
@@ -354,5 +443,112 @@ mod tests {
                 "{id}"
             );
         }
+    }
+
+    #[test]
+    fn settings_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        assert_eq!(store.settings().unwrap(), Settings::default());
+        let mut s = Settings {
+            theme: Theme::Dark,
+            default_agent: Some("opencode".into()),
+            ..Default::default()
+        };
+        s.agents.insert(
+            "opencode".into(),
+            AgentPrefs {
+                enabled: true,
+                model: Some("qwen".into()),
+                effort: Some("high".into()),
+            },
+        );
+        store.save_settings(&s).unwrap();
+        assert_eq!(Store::open(dir.path()).unwrap().settings().unwrap(), s);
+        assert!(dir.path().join("reglages.json").exists());
+        assert!(
+            store.list_projects().unwrap().is_empty(),
+            "les réglages ne sont pas un projet"
+        );
+    }
+
+    #[test]
+    fn project_settings_survive_snapshots() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let p = store.create_project("p").unwrap();
+        assert!(p.agents.is_empty());
+        assert_eq!(p.write_mode, None);
+        let agents = vec![ProjectAgent {
+            id: "opencode".into(),
+            model: Some("qwen".into()),
+            effort: None,
+        }];
+        let updated = store
+            .update_project(&p.id, |info| {
+                info.agents = agents.clone();
+                info.write_mode = Some(WriteMode::Suggestion);
+                info.name = "ignoré".into();
+            })
+            .unwrap();
+        assert_eq!(updated.agents, agents);
+        assert_eq!(
+            updated.name, "p",
+            "le nom vient du document, pas des réglages"
+        );
+        let doc = store.load_doc(&p.id).unwrap();
+        store.save_snapshot(&p.id, &doc).unwrap();
+        let again = store.project(&p.id).unwrap();
+        assert_eq!(again.agents, agents);
+        assert_eq!(again.write_mode, Some(WriteMode::Suggestion));
+        assert!(matches!(
+            store.update_project("absent", |_| {}),
+            Err(StoreError::NotFound(_))
+        ));
+    }
+
+    #[test]
+    fn trashed_projects_disappear_then_are_purged() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let keep = store.create_project("garder").unwrap();
+        let gone = store.create_project("jeter").unwrap();
+        store.trash_project(&gone.id).unwrap();
+        assert_eq!(store.list_projects().unwrap(), vec![keep.clone()]);
+        assert!(matches!(
+            store.load_doc(&gone.id),
+            Err(StoreError::NotFound(_))
+        ));
+        let trashed = dir.path().join(".corbeille").join(&gone.id);
+        assert!(trashed.join("projet.loro").exists());
+        assert!(matches!(
+            store.trash_project(&gone.id),
+            Err(StoreError::NotFound(_))
+        ));
+
+        // Récent : gardé ; daté de plus de 30 jours : effacé.
+        assert_eq!(store.purge_trash(time::Duration::days(30)).unwrap(), 0);
+        let old = (OffsetDateTime::now_utc() - time::Duration::days(31))
+            .format(&Rfc3339)
+            .unwrap();
+        std::fs::write(trashed.join("supprime-le.txt"), old).unwrap();
+        assert_eq!(store.purge_trash(time::Duration::days(30)).unwrap(), 1);
+        assert!(!trashed.exists());
+        assert_eq!(store.list_projects().unwrap(), vec![keep]);
+    }
+
+    #[test]
+    fn unreadable_settings_are_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("reglages.json")).unwrap();
+        assert!(Store::open(dir.path()).unwrap().settings().is_err());
+    }
+
+    #[test]
+    fn expiry_is_strictly_after_the_delay() {
+        let t = OffsetDateTime::parse("2026-01-31T00:00:00Z", &Rfc3339).unwrap();
+        let month = time::Duration::days(30);
+        assert!(!expired(t, t + month, month));
+        assert!(expired(t, t + month + time::Duration::seconds(1), month));
     }
 }

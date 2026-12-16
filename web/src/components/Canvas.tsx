@@ -125,7 +125,7 @@ export default function Canvas(props: {
     const id = selected();
     if (!editing && id && (e.key === "Delete" || e.key === "Backspace")) {
       e.preventDefault();
-      sync.edit((d) => S.deleteElement(d, id), "suppression");
+      sync.edit((d) => S.removeElement(d, id), "suppression");
       select(null);
     }
   };
@@ -270,7 +270,7 @@ function Element(props: {
     if (props.autofocus) requestAnimationFrame(() => textarea?.focus());
   });
 
-  const remove = () => sync.edit((d) => S.deleteElement(d, props.id), "suppression");
+  const remove = () => sync.edit((d) => S.removeElement(d, props.id), "suppression");
   const inside = () => {
     const t = el()?.target;
     return t ? Object.values(sync.state.elements).filter((e) => e.canvas === t).length : 0;

@@ -73,4 +73,4 @@ Un mutant équivalent (qui ne change pas le comportement) est marqué dans le co
 
 ## État
 
-Jalon **M0 (socle)** : projets, sections, documents, canevas de notes et sous-canevas, synchronisation temps réel entre onglets, présence (curseurs, sélection), annuler/rétablir par acteur, journal des changements. Début du jalon **M1** : détection et connexion automatiques des agents du PC. La suite de M1 ouvrira des sessions ACP où ces agents travaillent dans le canevas.
+Jalon **M0 (socle)** : projets, sections, documents, canevas de notes et sous-canevas, synchronisation temps réel entre onglets, présence (curseurs, sélection), annuler/rétablir par acteur, journal des changements. Début du jalon **M1** : détection et connexion automatiques des agents du PC, menu Réglages (agents utilisés, modèle et effort par agent, agent par défaut, mode d'écriture, thème), agents de chaque projet, suppression de tout ce qu'on crée (un projet se supprime en tapant « supprimer <premier mot du nom> » et reste 30 jours dans `.corbeille/`). Les réglages sont dans `reglages.json`, à la racine des projets. La suite de M1 ouvrira des sessions ACP où ces agents travaillent dans le canevas.

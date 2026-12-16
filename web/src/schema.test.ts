@@ -144,3 +144,66 @@ describe("projet vide", () => {
     });
   });
 });
+
+describe("suppressions", () => {
+  it("supprime une section avec ses documents, pas les autres", () => {
+    const doc = project();
+    const a = S.createSection(doc, "A", 1);
+    const b = S.createSection(doc, "B", 2);
+    const da = S.createDocument(doc, a, "dans A");
+    const db = S.createDocument(doc, b, "dans B");
+    S.deleteSection(doc, a);
+    const p = json(doc);
+    expect(Object.keys(p.sections)).toEqual([b]);
+    expect(p.documents[da]).toBeUndefined();
+    expect(p.documents[db].title).toBe("dans B");
+  });
+
+  it("supprime un sous-canevas, ses descendants, leurs éléments et son portail", () => {
+    const doc = project();
+    const keep = S.createNote(doc, S.ROOT_CANVAS, 0, 0, "reste");
+    const { canvasId: sub, portal } = S.createSubcanvas(doc, S.ROOT_CANVAS, "Sous", 0, 0);
+    const inSub = S.createNote(doc, sub, 0, 0, "dans sous");
+    const { canvasId: deep, portal: deepPortal } = S.createSubcanvas(doc, sub, "Profond", 0, 0);
+    const inDeep = S.createNote(doc, deep, 0, 0, "dans profond");
+    const other = S.createSubcanvas(doc, S.ROOT_CANVAS, "Autre", 0, 0);
+    S.deleteCanvas(doc, sub);
+    const p = json(doc);
+    expect(Object.keys(p.canvases).sort()).toEqual([S.ROOT_CANVAS, other.canvasId].sort());
+    for (const id of [portal, inSub, deepPortal, inDeep]) expect(p.elements[id]).toBeUndefined();
+    expect(p.elements[keep].text).toBe("reste");
+    expect(p.elements[other.portal]).toBeDefined();
+  });
+
+  it("supporte des parents absents ou en boucle", () => {
+    const doc = project();
+    const canvases = doc.getMap("canvases");
+    const orphan = canvases.setContainer("orphelin", new LoroMap());
+    orphan.set("name", "Orphelin");
+    orphan.set("parent", "fantome");
+    const a = canvases.setContainer("a", new LoroMap());
+    a.set("parent", "b");
+    const b = canvases.setContainer("b", new LoroMap());
+    b.set("parent", "a");
+    const { canvasId } = S.createSubcanvas(doc, S.ROOT_CANVAS, "Sous", 0, 0);
+    S.deleteCanvas(doc, canvasId);
+    expect(Object.keys(json(doc).canvases).sort()).toEqual(["a", "b", "orphelin", S.ROOT_CANVAS].sort());
+  });
+
+  it("ne supprime jamais le canevas principal", () => {
+    const doc = project();
+    const n = S.createNote(doc, S.ROOT_CANVAS, 0, 0, "x");
+    expect(() => S.deleteCanvas(doc, S.ROOT_CANVAS)).toThrow("principal");
+    expect(json(doc).elements[n]).toBeDefined();
+  });
+
+  it("supprimer un portail supprime son sous-canevas", () => {
+    const doc = project();
+    const { canvasId, portal } = S.createSubcanvas(doc, S.ROOT_CANVAS, "Sous", 0, 0);
+    S.removeElement(doc, portal);
+    expect(json(doc).canvases[canvasId]).toBeUndefined();
+    const n = S.createNote(doc, S.ROOT_CANVAS, 0, 0, "note");
+    S.removeElement(doc, n);
+    expect(json(doc).elements[n]).toBeUndefined();
+  });
+});

@@ -26,10 +26,10 @@ use std::time::Duration;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router, middleware};
 use binome_agents::Agents;
-use binome_store::{ProjectInfo, Store, StoreError};
+use binome_store::{ProjectAgent, ProjectInfo, Settings, Store, StoreError, WriteMode};
 use serde::Deserialize;
 use tokio::net::TcpListener;
 
@@ -94,6 +94,27 @@ impl AppState {
         Ok(room)
     }
 
+    /// Préparatifs au lancement : réglages appliqués aux agents, corbeille vidée
+    /// des projets supprimés il y a plus de 30 jours.
+    pub async fn init(&self) {
+        match self.store().settings() {
+            Ok(settings) => self.agents().set_disabled(settings.disabled_agents()).await,
+            Err(e) => tracing::warn!("réglages illisibles, valeurs par défaut : {e}"),
+        }
+        match self.store().purge_trash(time::Duration::days(30)) {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(projets = n, "corbeille vidée"),
+            Err(e) => tracing::warn!("corbeille : {e}"),
+        }
+    }
+
+    /// Ferme et retire la salle d'un projet, si elle est ouverte.
+    fn close_room(&self, id: &str, reason: &str) {
+        if let Some(room) = self.inner.rooms.lock().unwrap().remove(id) {
+            room.close(reason);
+        }
+    }
+
     /// Écrit sur disque les projets modifiés.
     pub fn flush_all(&self) {
         let rooms: Vec<_> = self.inner.rooms.lock().unwrap().values().cloned().collect();
@@ -108,6 +129,9 @@ impl AppState {
 pub fn router(state: AppState) -> Router {
     let protected = Router::new()
         .route("/api/projects", get(list_projects).post(create_project))
+        .route("/api/projects/{id}", axum::routing::delete(delete_project))
+        .route("/api/projects/{id}/settings", put(project_settings))
+        .route("/api/settings", get(get_settings).put(put_settings))
         .route("/api/projects/{id}/journal", get(journal))
         .route("/api/agents", get(list_agents))
         .route("/api/agents/scan", post(scan_agents))
@@ -137,6 +161,7 @@ pub fn random_token() -> String {
 
 /// Lance le serveur et la sauvegarde périodique, jusqu'à Ctrl+C.
 pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()> {
+    state.init().await;
     let saver = state.clone();
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_millis(1000));
@@ -170,9 +195,81 @@ async fn create_project(
     State(s): State<AppState>,
     Json(body): Json<NewProject>,
 ) -> Result<(StatusCode, Json<ProjectInfo>), ApiError> {
-    let info = s.store().create_project(&body.name)?;
+    let mut info = s.store().create_project(&body.name)?;
+    let settings = s.store().settings()?;
+    if let Some(id) = settings.default_agent.clone() {
+        let prefs = settings.agent(&id);
+        info = s.store().update_project(&info.id, |p| {
+            p.agents = vec![ProjectAgent {
+                id,
+                model: prefs.model,
+                effort: prefs.effort,
+            }];
+        })?;
+    }
     tracing::info!(projet = %info.id, nom = %info.name, "projet créé");
     Ok((StatusCode::CREATED, Json(info)))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProjectSettings {
+    agents: Vec<ProjectAgent>,
+    #[serde(default)]
+    write_mode: Option<WriteMode>,
+}
+
+async fn project_settings(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<ProjectSettings>,
+) -> Result<Json<ProjectInfo>, ApiError> {
+    let info = s.store().update_project(&id, |p| {
+        p.agents = body.agents;
+        p.write_mode = body.write_mode;
+    })?;
+    Ok(Json(info))
+}
+
+#[derive(Deserialize)]
+struct DeleteProject {
+    confirm: String,
+}
+
+/// Supprime un projet (mis à la corbeille 30 jours), sur saisie de la phrase
+/// de confirmation.
+async fn delete_project(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<DeleteProject>,
+) -> Result<StatusCode, ApiError> {
+    let info = s.store().project(&id)?;
+    if !binome_store::settings::confirms_delete(&info.name, &body.confirm) {
+        return Err(ApiError::BadRequest(format!(
+            "tapez « {} » pour confirmer",
+            binome_store::settings::delete_phrase(&info.name)
+        )));
+    }
+    s.close_room(&id, "projet supprimé");
+    s.store().trash_project(&id)?;
+    tracing::info!(projet = %id, nom = %info.name, "projet supprimé");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn get_settings(State(s): State<AppState>) -> Result<Json<Settings>, ApiError> {
+    Ok(Json(s.store().settings()?))
+}
+
+/// Enregistre les réglages et les applique : un agent coché est contacté.
+async fn put_settings(
+    State(s): State<AppState>,
+    Json(settings): Json<Settings>,
+) -> Result<Json<Settings>, ApiError> {
+    s.store().save_settings(&settings)?;
+    s.agents().set_disabled(settings.disabled_agents()).await;
+    let agents = s.agents().clone();
+    tokio::spawn(async move { agents.connect_idle().await });
+    Ok(Json(settings))
 }
 
 #[derive(Deserialize)]
@@ -219,6 +316,7 @@ async fn connect_agent(
 #[derive(Debug)]
 pub enum ApiError {
     NotFound(String),
+    BadRequest(String),
     Internal(anyhow::Error),
 }
 
@@ -237,6 +335,7 @@ impl IntoResponse for ApiError {
             ApiError::NotFound(id) => {
                 (StatusCode::NOT_FOUND, format!("introuvable : {id}")).into_response()
             }
+            ApiError::BadRequest(m) => (StatusCode::BAD_REQUEST, m).into_response(),
             ApiError::Internal(e) => {
                 tracing::error!("{e:#}");
                 (StatusCode::INTERNAL_SERVER_ERROR, "erreur interne").into_response()

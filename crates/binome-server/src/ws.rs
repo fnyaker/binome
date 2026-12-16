@@ -90,7 +90,12 @@ async fn session(socket: WebSocket, room: Arc<Room>) -> anyhow::Result<()> {
                     }
                 }
                 event = events.recv() => match event {
-                    Ok(out) if out.from != conn => tx.send(out.msg).await?,
+                    Ok(out) if out.from != conn => {
+                        tx.send(out.msg).await?;
+                        if room.is_closed() {
+                            break;
+                        }
+                    }
                     Ok(_) => {}
                     // Le client a pris du retard : on lui renvoie l'état complet.
                     Err(RecvError::Lagged(_)) => {
