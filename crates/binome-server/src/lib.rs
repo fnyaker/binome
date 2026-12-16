@@ -5,6 +5,9 @@
 //! - `POST /api/projects`                 — création `{ "name": "…" }`
 //! - `GET  /api/projects/{id}/journal`    — dernières entrées du journal
 //! - `GET  /ws/projects/{id}`             — synchronisation temps réel (voir `binome_core::protocol`)
+//! - `GET  /api/agents`                   — agents et modèles locaux détectés sur le PC
+//! - `POST /api/agents/scan`              — relance la détection et les connexions
+//! - `POST /api/agents/{id}/connect`      — nouvelle poignée de main ACP avec un agent
 //! - tout le reste                        — interface web embarquée
 //!
 //! Toutes les routes `/api` (sauf `health`) et `/ws` exigent le jeton de
@@ -23,8 +26,9 @@ use std::time::Duration;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router, middleware};
+use binome_agents::Agents;
 use binome_store::{ProjectInfo, Store, StoreError};
 use serde::Deserialize;
 use tokio::net::TcpListener;
@@ -39,15 +43,18 @@ pub struct AppState {
 
 struct Inner {
     store: Store,
+    agents: Agents,
     token: String,
     rooms: Mutex<HashMap<String, Arc<Room>>>,
 }
 
 impl AppState {
     pub fn new(store: Store, token: impl Into<String>) -> Self {
+        let agents = Agents::new(store.root());
         Self {
             inner: Arc::new(Inner {
                 store,
+                agents,
                 token: token.into(),
                 rooms: Mutex::new(HashMap::new()),
             }),
@@ -56,6 +63,10 @@ impl AppState {
 
     pub fn store(&self) -> &Store {
         &self.inner.store
+    }
+
+    pub fn agents(&self) -> &Agents {
+        &self.inner.agents
     }
 
     pub fn token(&self) -> &str {
@@ -93,6 +104,9 @@ pub fn router(state: AppState) -> Router {
     let protected = Router::new()
         .route("/api/projects", get(list_projects).post(create_project))
         .route("/api/projects/{id}/journal", get(journal))
+        .route("/api/agents", get(list_agents))
+        .route("/api/agents/scan", post(scan_agents))
+        .route("/api/agents/{id}/connect", post(connect_agent))
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -174,6 +188,29 @@ async fn journal(
     Ok(Json(entries))
 }
 
+async fn list_agents(State(s): State<AppState>) -> Json<binome_agents::Discovery> {
+    Json(s.agents().snapshot().await)
+}
+
+/// Relance la détection en arrière-plan ; l'interface interroge ensuite
+/// `GET /api/agents` pour suivre les connexions.
+async fn scan_agents(State(s): State<AppState>) -> StatusCode {
+    let agents = s.agents().clone();
+    tokio::spawn(async move { agents.scan_and_connect().await });
+    StatusCode::ACCEPTED
+}
+
+async fn connect_agent(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<binome_agents::AgentStatus>, ApiError> {
+    s.agents()
+        .connect(&id)
+        .await
+        .map(Json)
+        .ok_or(ApiError::NotFound(id))
+}
+
 #[derive(Debug)]
 pub enum ApiError {
     NotFound(String),
@@ -193,7 +230,7 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         match self {
             ApiError::NotFound(id) => {
-                (StatusCode::NOT_FOUND, format!("projet introuvable : {id}")).into_response()
+                (StatusCode::NOT_FOUND, format!("introuvable : {id}")).into_response()
             }
             ApiError::Internal(e) => {
                 tracing::error!("{e:#}");

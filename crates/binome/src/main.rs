@@ -28,6 +28,10 @@ struct Args {
     #[arg(long)]
     no_open: bool,
 
+    /// Ne pas chercher les agents installés sur le PC au lancement.
+    #[arg(long)]
+    no_agents: bool,
+
     /// Jeton de session fixe (utile en développement avec `npm run dev`).
     /// Par défaut, un jeton aléatoire est généré à chaque lancement.
     #[arg(long, env = "BINOME_TOKEN")]
@@ -53,6 +57,11 @@ async fn main() -> anyhow::Result<()> {
     let store = Store::open(&data).with_context(|| format!("ouverture de {}", data.display()))?;
     let token = args.token.unwrap_or_else(binome_server::random_token);
     let state = AppState::new(store, token.clone());
+    if !args.no_agents {
+        // Détection et connexion en arrière-plan : l'interface est utilisable tout de suite.
+        let agents = state.agents().clone();
+        tokio::spawn(async move { agents.scan_and_connect().await });
+    }
 
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, args.port));
     let listener = TcpListener::bind(addr)

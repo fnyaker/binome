@@ -50,6 +50,44 @@ export interface JournalEntry {
   size: number;
 }
 
+export interface Handshake {
+  protocolVersion: number;
+  agentName: string | null;
+  agentVersion: string | null;
+  authMethods: string[];
+  capabilities: unknown;
+}
+
+export type AgentStatus =
+  | { state: "detected" }
+  | { state: "connecting" }
+  | { state: "ready"; handshake: Handshake }
+  | { state: "failed"; message: string };
+
+export interface DetectedAgent {
+  id: string;
+  name: string;
+  vendor: string;
+  path: string;
+  version: string | null;
+  acp: { program: string; args: string[] } | null;
+  status: AgentStatus;
+}
+
+export interface LocalServer {
+  id: string;
+  name: string;
+  baseUrl: string;
+  models: string[];
+  hasKey: boolean;
+}
+
+export interface Discovery {
+  agents: DetectedAgent[];
+  localServers: LocalServer[];
+  scanning: boolean;
+}
+
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(path, {
     ...init,
@@ -60,6 +98,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     },
   });
   if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  if (res.status === 202 || res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
 
@@ -69,6 +108,9 @@ export const api = {
     call<ProjectInfo>("/api/projects", { method: "POST", body: JSON.stringify({ name }) }),
   journal: (id: string, limit = 50) =>
     call<JournalEntry[]>(`/api/projects/${id}/journal?limit=${limit}`),
+  agents: () => call<Discovery>("/api/agents"),
+  scanAgents: () => call<void>("/api/agents/scan", { method: "POST" }),
+  connectAgent: (id: string) => call<AgentStatus>(`/api/agents/${id}/connect`, { method: "POST" }),
 };
 
 export function wsUrl(projectId: string): string {
