@@ -72,12 +72,24 @@ jobs:
         shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # Le moteur embarque web/dist : les tests de l'interface servie en ont besoin.
+      - name: Interface web
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-mutants
-      - run: cargo mutants --no-shuffle -vV --shard ${{ matrix.shard }}/4 --timeout 120
+      # --in-place : la copie de travail ignorerait web/dist (listé dans .gitignore).
+      - run: cargo mutants --in-place --no-shuffle -vV --shard ${{ matrix.shard }}/4 --timeout 120
       - if: always()
         uses: actions/upload-artifact@v7
         with:

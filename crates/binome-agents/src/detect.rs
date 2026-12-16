@@ -100,22 +100,19 @@ pub async fn version_of(path: &Path) -> Option<String> {
 /// qui survient quand un exécutable vient d'être écrit (mise à jour d'un
 /// agent en cours, ou tests).
 pub async fn spawn(cmd: &mut Command) -> std::io::Result<tokio::process::Child> {
-    let mut tries = 0;
-    loop {
+    for _ in 0..10 {
         match cmd.spawn() {
-            Err(e) if should_retry(&e, tries) => {
-                tries += 1;
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
+            Err(e) if is_busy(&e) => tokio::time::sleep(Duration::from_millis(20)).await,
             other => return other,
         }
     }
+    cmd.spawn()
 }
 
-/// Faut-il réessayer après l'échec numéro `tries` (compté depuis 0) ?
-fn should_retry(e: &std::io::Error, tries: u32) -> bool {
+/// « Text file busy » : l'exécutable est encore ouvert en écriture.
+fn is_busy(e: &std::io::Error) -> bool {
     const ETXTBSY: i32 = 26;
-    e.raw_os_error() == Some(ETXTBSY) && tries < 10
+    e.raw_os_error() == Some(ETXTBSY)
 }
 
 #[cfg(all(test, unix))]
@@ -165,12 +162,35 @@ mod tests {
     }
 
     #[test]
-    fn retries_only_busy_executables_a_few_times() {
-        let busy = std::io::Error::from_raw_os_error(26);
-        let missing = std::io::Error::from_raw_os_error(2);
-        assert!(should_retry(&busy, 0));
-        assert!(should_retry(&busy, 9));
-        assert!(!should_retry(&busy, 10));
-        assert!(!should_retry(&missing, 0));
+    fn only_busy_executables_are_retried() {
+        assert!(is_busy(&std::io::Error::from_raw_os_error(26)));
+        assert!(!is_busy(&std::io::Error::from_raw_os_error(2)));
+    }
+
+    #[tokio::test]
+    async fn busy_executable_is_retried_until_released() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("en-cours");
+        let mut f = std::fs::File::create(&exe).unwrap();
+        f.write_all(b"#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // Le fichier reste ouvert en écriture 60 ms : le lancer échoue d'abord en ETXTBSY.
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(60));
+            drop(f);
+        });
+        let mut child = spawn(&mut Command::new(&exe)).await.unwrap();
+        assert!(child.wait().await.unwrap().success());
+        release.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn missing_program_fails_without_retrying() {
+        let start = std::time::Instant::now();
+        let mut cmd = Command::new("/chemin/absent/agent");
+        assert!(spawn(&mut cmd).await.is_err());
+        // Dix nouvelles tentatives prendraient au moins 200 ms.
+        assert!(start.elapsed() < Duration::from_millis(150));
     }
 }

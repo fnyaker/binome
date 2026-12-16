@@ -327,6 +327,9 @@ sleep 30
             home: None,
         };
         let agents = Agents::with_search(dir.path(), search);
+        // Vérifié avant toute détection : sans cela, on sonderait la vraie machine.
+        let kept = agents.search.as_ref().expect("recherche donnée");
+        assert_eq!(kept.dirs, [dir.path().to_path_buf()]);
 
         // Une détection déjà en cours : on ne la relance pas.
         agents.inner.write().await.scanning = true;
