@@ -1,0 +1,75 @@
+//! Point d'entrée : `binome [--port 7070] [--data <dossier>] [--no-open]`.
+
+use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
+
+use anyhow::Context;
+use binome_server::AppState;
+use binome_store::Store;
+use clap::Parser;
+use tokio::net::TcpListener;
+use tracing_subscriber::EnvFilter;
+
+#[derive(Parser)]
+#[command(
+    version,
+    about = "Binome : collaboration temps réel entre un humain et des LLM"
+)]
+struct Args {
+    /// Port d'écoute (sur 127.0.0.1 uniquement).
+    #[arg(long, default_value_t = 7070, env = "BINOME_PORT")]
+    port: u16,
+
+    /// Dossier des projets. Par défaut : ~/Binome/projets.
+    #[arg(long, env = "BINOME_DATA")]
+    data: Option<PathBuf>,
+
+    /// Ne pas ouvrir le navigateur au lancement.
+    #[arg(long)]
+    no_open: bool,
+
+    /// Jeton de session fixe (utile en développement avec `npm run dev`).
+    /// Par défaut, un jeton aléatoire est généré à chaque lancement.
+    #[arg(long, env = "BINOME_TOKEN")]
+    token: Option<String>,
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
+        )
+        .init();
+    let args = Args::parse();
+
+    let data = match args.data {
+        Some(d) => d,
+        None => dirs::home_dir()
+            .context("dossier personnel introuvable ; précisez --data")?
+            .join("Binome")
+            .join("projets"),
+    };
+    let store = Store::open(&data).with_context(|| format!("ouverture de {}", data.display()))?;
+    let token = args.token.unwrap_or_else(binome_server::random_token);
+    let state = AppState::new(store, token.clone());
+
+    let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, args.port));
+    let listener = TcpListener::bind(addr)
+        .await
+        .with_context(|| format!("le port {} est-il déjà utilisé ?", args.port))?;
+    let url = format!(
+        "http://127.0.0.1:{}/#token={token}",
+        listener.local_addr()?.port()
+    );
+
+    tracing::info!("projets dans {}", data.display());
+    println!("\n  Binome est prêt : {url}\n");
+    if !args.no_open
+        && let Err(e) = open::that(&url)
+    {
+        tracing::warn!("impossible d'ouvrir le navigateur : {e}");
+    }
+
+    binome_server::serve(listener, state).await
+}

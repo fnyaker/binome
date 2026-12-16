@@ -1,0 +1,17 @@
+[package]
+name = "binome"
+description = "Binome : collaboration temps réel entre un humain et des LLM, servie en local."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+binome-server.workspace = true
+binome-store.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+clap.workspace = true
+open.workspace = true
+dirs.workspace = true

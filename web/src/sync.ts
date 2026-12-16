@@ -1,0 +1,178 @@
+// Synchronisation temps réel d'un projet avec le moteur.
+//
+// Le navigateur garde sa propre copie Loro du projet. Chaque modification
+// locale est validée (`commit`) puis envoyée ; chaque mise à jour reçue est
+// importée. Le protocole est décrit dans `crates/binome-core/src/protocol.rs`.
+
+import { LoroDoc, UndoManager, VersionVector, decodeImportBlobMeta } from "loro-crdt";
+import { createSignal } from "solid-js";
+import { createStore, reconcile } from "solid-js/store";
+
+import { Actor, wsUrl } from "./api";
+import { ProjectJSON, emptyProject } from "./schema";
+
+const TAG_UPDATE = 1;
+const TAG_SNAPSHOT = 2;
+
+export type Status = "connecting" | "online" | "offline";
+
+export interface Peer {
+  actor: Actor;
+  state: PresenceState | null;
+}
+
+/** Ce que chaque acteur partage de son activité. */
+export interface PresenceState {
+  canvas?: string;
+  x?: number;
+  y?: number;
+  selected?: string | null;
+  document?: string | null;
+}
+
+type ServerMsg =
+  | { type: "welcome"; peers: Peer[] }
+  | { type: "presence"; peer: Peer }
+  | { type: "leave"; actorId: string }
+  | { type: "error"; message: string };
+
+export class ProjectSync {
+  readonly doc = new LoroDoc();
+  readonly undo: UndoManager;
+  readonly state: ProjectJSON;
+  readonly status: () => Status;
+  readonly ready: () => boolean;
+  readonly peers: () => Record<string, Peer>;
+
+  private setState: (v: any) => void;
+  private setStatus: (s: Status) => void;
+  private setReady: (r: boolean) => void;
+  private setPeers: (f: (p: Record<string, Peer>) => Record<string, Peer>) => void;
+
+  private ws: WebSocket | null = null;
+  private closed = false;
+  private retry = 500;
+  private unsentOffline = false;
+  private presenceTimer: number | undefined;
+  private pendingPresence: PresenceState | null = null;
+
+  constructor(
+    readonly projectId: string,
+    readonly actor: Actor,
+  ) {
+    const [state, setState] = createStore<ProjectJSON>(emptyProject());
+    this.state = state;
+    this.setState = setState;
+    [this.status, this.setStatus] = createSignal<Status>("connecting");
+    [this.ready, this.setReady] = createSignal(false);
+    [this.peers, this.setPeers] = createSignal<Record<string, Peer>>({});
+
+    this.undo = new UndoManager(this.doc, { mergeInterval: 800, maxUndoSteps: 300 });
+    this.doc.subscribe(() => this.refresh());
+    this.doc.subscribeLocalUpdates((bytes) => {
+      if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(frame(TAG_UPDATE, bytes));
+      else this.unsentOffline = true;
+    });
+    this.connect();
+  }
+
+  /** Modifie le projet. Toute écriture passe par ici pour être validée et envoyée. */
+  edit(fn: (doc: LoroDoc) => void, message?: string) {
+    fn(this.doc);
+    this.doc.commit(message ? { message } : undefined);
+  }
+
+  /** Partage la présence (limité à ~20 envois par seconde). */
+  presence(state: PresenceState) {
+    this.pendingPresence = { ...(this.pendingPresence ?? {}), ...state };
+    if (this.presenceTimer !== undefined) return;
+    this.presenceTimer = window.setTimeout(() => {
+      this.presenceTimer = undefined;
+      if (this.ws?.readyState === WebSocket.OPEN && this.pendingPresence) {
+        this.ws.send(JSON.stringify({ type: "presence", state: this.pendingPresence }));
+      }
+    }, 50);
+  }
+
+  close() {
+    this.closed = true;
+    this.ws?.close();
+  }
+
+  private refresh() {
+    this.setState(reconcile(this.doc.toJSON() as ProjectJSON));
+  }
+
+  private connect() {
+    if (this.closed) return;
+    this.setStatus("connecting");
+    const ws = new WebSocket(wsUrl(this.projectId));
+    ws.binaryType = "arraybuffer";
+    this.ws = ws;
+
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: "hello", actor: this.actor }));
+    };
+    ws.onmessage = (ev) => {
+      if (typeof ev.data === "string") this.onControl(JSON.parse(ev.data) as ServerMsg);
+      else this.onFrame(new Uint8Array(ev.data as ArrayBuffer));
+    };
+    ws.onclose = () => {
+      this.ws = null;
+      this.setPeers(() => ({}));
+      if (this.closed) return;
+      this.setStatus("offline");
+      window.setTimeout(() => this.connect(), this.retry);
+      this.retry = Math.min(this.retry * 2, 5000);
+    };
+  }
+
+  private onFrame(bytes: Uint8Array) {
+    const body = bytes.subarray(1);
+    if (bytes[0] === TAG_UPDATE) {
+      this.doc.import(body);
+    } else if (bytes[0] === TAG_SNAPSHOT) {
+      this.doc.import(body);
+      // Modifications faites hors ligne : on envoie ce que le serveur n'a pas.
+      if (this.unsentOffline && this.ws) {
+        const serverVV: VersionVector = decodeImportBlobMeta(body, false).partialEndVersionVector;
+        this.ws.send(frame(TAG_UPDATE, this.doc.export({ mode: "update", from: serverVV })));
+        this.unsentOffline = false;
+      }
+      this.retry = 500;
+      this.refresh();
+      this.setReady(true);
+      this.setStatus("online");
+      if (this.pendingPresence) this.presence({});
+    }
+  }
+
+  private onControl(msg: ServerMsg) {
+    switch (msg.type) {
+      case "welcome":
+        this.setPeers(() => Object.fromEntries(msg.peers.map((p) => [p.actor.id, p])));
+        break;
+      case "presence":
+        if (msg.peer.actor.id !== this.actor.id) {
+          this.setPeers((p) => ({ ...p, [msg.peer.actor.id]: msg.peer }));
+        }
+        break;
+      case "leave":
+        this.setPeers((p) => {
+          const { [msg.actorId]: _, ...rest } = p;
+          return rest;
+        });
+        break;
+      case "error":
+        console.error("Binome :", msg.message);
+        break;
+    }
+  }
+}
+
+function frame(tag: number, body: Uint8Array): Uint8Array {
+  const out = new Uint8Array(body.length + 1);
+  out[0] = tag;
+  out.set(body, 1);
+  return out;
+}

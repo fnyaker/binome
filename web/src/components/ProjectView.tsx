@@ -1,0 +1,197 @@
+import { For, Show, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js";
+
+import { actorColor, api, localActor } from "../api";
+import * as S from "../schema";
+import { ProjectSync } from "../sync";
+import Canvas from "./Canvas";
+import DocEditor from "./DocEditor";
+
+export default function ProjectView(props: { projectId: string; onLeave: () => void }) {
+  const sync = new ProjectSync(props.projectId, localActor());
+  onCleanup(() => sync.close());
+  const st = sync.state;
+
+  const [canvas, setCanvas] = createSignal(S.ROOT_CANVAS);
+  const [openDoc, setOpenDoc] = createSignal<string | null>(null);
+
+  // Si le canevas ou le document affiché disparaît (suppression distante), on revient en lieu sûr.
+  const currentCanvas = createMemo(() => (st.canvases[canvas()] ? canvas() : S.ROOT_CANVAS));
+  const currentDoc = createMemo(() => {
+    const id = openDoc();
+    return id && st.documents[id] ? id : null;
+  });
+
+  const sections = createMemo(() =>
+    Object.entries(st.sections).sort(([, a], [, b]) => a.order - b.order),
+  );
+  const docsOf = (section: string) =>
+    Object.entries(st.documents)
+      .filter(([, d]) => d.section === section)
+      .sort(([, a], [, b]) => a.order - b.order);
+  const childCanvases = (parent: string) =>
+    Object.entries(st.canvases).filter(([, c]) => c.parent === parent);
+
+  const addSection = () => {
+    sync.edit((d) => S.createSection(d, "Nouvelle section", Date.now()), "nouvelle section");
+  };
+  const addDocument = (section: string) => {
+    let id = "";
+    sync.edit((d) => (id = S.createDocument(d, section, "Sans titre")), "nouveau document");
+    setOpenDoc(id);
+  };
+
+  // Annuler / rétablir : seulement les changements de cet acteur, pas ceux des autres.
+  const onKey = (e: KeyboardEvent) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const k = e.key.toLowerCase();
+    if (k === "z" && !e.shiftKey) {
+      e.preventDefault();
+      sync.undo.undo();
+    } else if ((k === "z" && e.shiftKey) || k === "y") {
+      e.preventDefault();
+      sync.undo.redo();
+    }
+  };
+  onMount(() => window.addEventListener("keydown", onKey));
+  onCleanup(() => window.removeEventListener("keydown", onKey));
+
+  // Journal : qui a changé quoi, rafraîchi régulièrement.
+  const [journal, { refetch }] = createResource(() => api.journal(props.projectId, 12));
+  const timer = window.setInterval(refetch, 4000);
+  onCleanup(() => window.clearInterval(timer));
+
+  const CanvasTree = (p: { parent: string; depth: number }) => (
+    <For each={childCanvases(p.parent)}>
+      {([id, c]) => (
+        <>
+          <li>
+            <button
+              class="link"
+              classList={{ active: currentCanvas() === id }}
+              style={{ "padding-left": `${p.depth * 12}px` }}
+              onClick={() => setCanvas(id)}
+            >
+              {c.name || "Sans nom"}
+            </button>
+          </li>
+          <CanvasTree parent={id} depth={p.depth + 1} />
+        </>
+      )}
+    </For>
+  );
+
+  return (
+    <div class="project" classList={{ "with-doc": !!currentDoc() }}>
+      <aside class="sidebar">
+        <button class="link back" onClick={props.onLeave}>
+          ← Projets
+        </button>
+        <input
+          class="project-name"
+          value={st.meta.name}
+          onChange={(e) => sync.edit((d) => S.renameProject(d, e.currentTarget.value), "renommage")}
+        />
+        <div class={`status ${sync.status()}`}>
+          {{ online: "Synchronisé", connecting: "Connexion…", offline: "Hors ligne, reconnexion…" }[
+            sync.status()
+          ]}
+        </div>
+
+        <h3>Canevas</h3>
+        <ul class="tree">
+          <li>
+            <button
+              class="link"
+              classList={{ active: currentCanvas() === S.ROOT_CANVAS }}
+              onClick={() => setCanvas(S.ROOT_CANVAS)}
+            >
+              {st.canvases[S.ROOT_CANVAS]?.name ?? "Canevas principal"}
+            </button>
+          </li>
+          <CanvasTree parent={S.ROOT_CANVAS} depth={1} />
+        </ul>
+
+        <h3>
+          Sections
+          <button class="icon" title="Nouvelle section" onClick={addSection}>
+            +
+          </button>
+        </h3>
+        <For each={sections()} fallback={<p class="muted small">Pas encore de section.</p>}>
+          {([sid, s]) => (
+            <div class="section">
+              <div class="section-head">
+                <input
+                  class="inline"
+                  value={s.name}
+                  onChange={(e) => sync.edit((d) => S.renameSection(d, sid, e.currentTarget.value))}
+                />
+                <button class="icon" title="Nouveau document" onClick={() => addDocument(sid)}>
+                  +
+                </button>
+              </div>
+              <ul>
+                <For each={docsOf(sid)}>
+                  {([did, d]) => (
+                    <li>
+                      <button
+                        class="link"
+                        classList={{ active: currentDoc() === did }}
+                        onClick={() => setOpenDoc(did)}
+                      >
+                        {d.title || "Sans titre"}
+                      </button>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </div>
+          )}
+        </For>
+
+        <h3>Présents</h3>
+        <ul class="peers">
+          <li>
+            <span class="dot" style={{ background: actorColor(sync.actor.id) }} />
+            {sync.actor.name} (toi)
+          </li>
+          <For each={Object.values(sync.peers())}>
+            {(p) => (
+              <li>
+                <span class="dot" style={{ background: actorColor(p.actor.id) }} />
+                {p.actor.name}
+                <Show when={p.state?.canvas && st.canvases[p.state.canvas!]}>
+                  <span class="muted small"> · {st.canvases[p.state!.canvas!].name}</span>
+                </Show>
+              </li>
+            )}
+          </For>
+        </ul>
+
+        <h3>Journal</h3>
+        <ul class="journal">
+          <For each={journal()}>
+            {(e) => (
+              <li>
+                <span class="dot" style={{ background: actorColor(e.actorId) }} />
+                <span>{e.actorName}</span>
+                <span class="muted small">
+                  {" "}
+                  {e.summary} · {new Date(e.at).toLocaleTimeString("fr-FR")}
+                </span>
+              </li>
+            )}
+          </For>
+        </ul>
+      </aside>
+
+      <Show when={sync.ready()} fallback={<div class="loading">Chargement du projet…</div>}>
+        <Canvas sync={sync} canvasId={currentCanvas()} onNavigate={setCanvas} />
+      </Show>
+
+      <Show when={currentDoc()} keyed>
+        {(id) => <DocEditor sync={sync} docId={id} onClose={() => setOpenDoc(null)} />}
+      </Show>
+    </div>
+  );
+}

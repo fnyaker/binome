@@ -1,0 +1,21 @@
+{
+  "name": "binome-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "loro-crdt": "1.21",
+    "solid-js": "1.9"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^8.4.4",
+    "vite-plugin-solid": "2.11",
+    "vite-plugin-wasm": "3.6"
+  }
+}
