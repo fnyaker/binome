@@ -1,11 +1,14 @@
 import { For, Show, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js";
 
-import { actorColor, api, localActor } from "../api";
+import { ProjectInfo, actorColor, api, localActor } from "../api";
 import * as S from "../schema";
+import { choiceName } from "../settings";
 import { ProjectSync } from "../sync";
-import AgentsPanel from "./AgentsPanel";
+import HarnessPanel from "./HarnessPanel";
 import Canvas from "./Canvas";
 import DocEditor from "./DocEditor";
+import ProjectSettingsDialog from "./ProjectSettingsDialog";
+import SettingsDialog from "./SettingsDialog";
 
 export default function ProjectView(props: { projectId: string; onLeave: () => void }) {
   const sync = new ProjectSync(props.projectId, localActor());
@@ -14,6 +17,13 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
 
   const [canvas, setCanvas] = createSignal(S.ROOT_CANVAS);
   const [openDoc, setOpenDoc] = createSignal<string | null>(null);
+  const [dialog, setDialog] = createSignal<"settings" | "project" | null>(null);
+  const [info, { mutate: setInfo }] = createResource(async () =>
+    (await api.listProjects()).find((p) => p.id === props.projectId),
+  );
+  const [discovery] = createResource(api.harnesses);
+  const harnessOf = (id: string) => discovery()?.harnesses.find((h) => h.id === id);
+  const harnessName = (id: string) => harnessOf(id)?.name ?? id;
 
   // Si le canevas ou le document affiché disparaît (suppression distante), on revient en lieu sûr.
   const currentCanvas = createMemo(() => (st.canvases[canvas()] ? canvas() : S.ROOT_CANVAS));
@@ -34,6 +44,13 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
 
   const addSection = () => {
     sync.edit((d) => S.createSection(d, "Nouvelle section", Date.now()), "nouvelle section");
+  };
+  const removeSection = (id: string, name: string) => {
+    sync.edit((d) => S.deleteSection(d, id), `suppression de la section ${name}`);
+  };
+  const removeCanvas = (id: string, name: string) => {
+    if (currentCanvas() === id || S.canvasPath(st, currentCanvas()).includes(id)) setCanvas(S.ROOT_CANVAS);
+    sync.edit((d) => S.deleteCanvas(d, id), `suppression du sous-canevas ${name}`);
   };
   const addDocument = (section: string) => {
     let id = "";
@@ -74,6 +91,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
             >
               {c.name || "Sans nom"}
             </button>
+            <button class="icon hover-only" title={`Supprimer ${c.name || "ce sous-canevas"}`} onClick={() => removeCanvas(id, c.name)}>
+              ×
+            </button>
           </li>
           <CanvasTree parent={id} depth={p.depth + 1} />
         </>
@@ -93,10 +113,44 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           onChange={(e) => sync.edit((d) => S.renameProject(d, e.currentTarget.value), "renommage")}
         />
         <div class={`status ${sync.status()}`}>
-          {{ online: "Synchronisé", connecting: "Connexion…", offline: "Hors ligne, reconnexion…" }[
-            sync.status()
-          ]}
+          {
+            {
+              online: "Synchronisé",
+              connecting: "Connexion…",
+              offline: "Hors ligne, reconnexion…",
+              closed: `Fermé : ${sync.closedReason() ?? ""}`,
+            }[sync.status()]
+          }
         </div>
+        <button class="link small" onClick={() => setDialog("settings")}>
+          ⚙ Réglages
+        </button>
+
+        <h3>
+          Agents du projet
+          <button class="icon" title="Réglages du projet" onClick={() => setDialog("project")} disabled={!info()}>
+            ⚙
+          </button>
+        </h3>
+        <ul class="project-agents">
+          <For each={info()?.agents ?? []} fallback={<li class="muted small">Aucun agent.</li>}>
+            {(a, i) => (
+              <li>
+                <span class="agent-name">{a.name}</span>
+                <span class="muted small">
+                  {[
+                    harnessName(a.harness),
+                    choiceName(harnessOf(a.harness), "model", a.model),
+                    choiceName(harnessOf(a.harness), "thought_level", a.effort),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  {i() === 0 ? " (par défaut)" : ""}
+                </span>
+              </li>
+            )}
+          </For>
+        </ul>
 
         <h3>Canevas</h3>
         <ul class="tree">
@@ -129,6 +183,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                 />
                 <button class="icon" title="Nouveau document" onClick={() => addDocument(sid)}>
                   +
+                </button>
+                <button class="icon hover-only" title={`Supprimer la section ${s.name}`} onClick={() => removeSection(sid, s.name)}>
+                  ×
                 </button>
               </div>
               <ul>
@@ -169,8 +226,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           </For>
         </ul>
 
-        <h3>Agents du PC</h3>
-        <AgentsPanel compact />
+        <h3>Harness du PC</h3>
+        <HarnessPanel compact />
 
         <h3>Journal</h3>
         <ul class="journal">
@@ -191,6 +248,25 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
 
       <Show when={sync.ready()} fallback={<div class="loading">Chargement du projet…</div>}>
         <Canvas sync={sync} canvasId={currentCanvas()} onNavigate={setCanvas} />
+      </Show>
+
+      <Show when={dialog() === "settings"}>
+        <SettingsDialog onClose={() => setDialog(null)} />
+      </Show>
+      <Show when={dialog() === "project" && info()}>
+        <ProjectSettingsDialog
+          project={info() as ProjectInfo}
+          onSaved={(p) => setInfo(p)}
+          onClose={() => setDialog(null)}
+        />
+      </Show>
+      <Show when={sync.status() === "closed"}>
+        <div class="closed-banner">
+          Ce projet n'est plus disponible ({sync.closedReason()}).{" "}
+          <button class="link" onClick={props.onLeave}>
+            Retour aux projets
+          </button>
+        </div>
       </Show>
 
       <Show when={currentDoc()} keyed>

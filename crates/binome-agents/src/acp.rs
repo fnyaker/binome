@@ -34,6 +34,25 @@ pub struct Handshake {
     /// ou aucune authentification requise).
     pub auth_methods: Vec<String>,
     pub capabilities: Value,
+    /// Options de session à choix : modèle (`model`), effort (`thought_level`)…
+    pub options: Vec<ConfigOption>,
+}
+
+/// Une option de session ACP à choix unique.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigOption {
+    pub id: String,
+    pub name: String,
+    pub category: Option<String>,
+    pub current_value: String,
+    pub values: Vec<Choice>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Choice {
+    pub value: String,
+    pub name: String,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -103,30 +122,15 @@ pub async fn handshake(
         tail.join(" / ")
     });
 
-    let read = async {
-        let mut lines = BufReader::new(stdout).lines();
-        while let Some(line) = lines.next_line().await? {
-            let Ok(msg) = serde_json::from_str::<Value>(&line) else {
-                continue;
-            };
-            if msg.get("id") != Some(&json!(0)) || msg.get("method").is_some() {
-                continue; // notification ou requête de l'agent : sans objet ici
-            }
-            if let Some(err) = msg.get("error") {
-                let text = err["message"]
-                    .as_str()
-                    .unwrap_or("erreur inconnue")
-                    .to_string();
-                return Err(AcpError::Rejected(text));
-            }
-            return Ok(parse(&msg["result"]));
-        }
-        Ok::<_, AcpError>(None)
-    };
-
-    let result = match tokio::time::timeout(timeout, read).await {
+    let started = tokio::time::Instant::now();
+    let mut lines = BufReader::new(stdout).lines();
+    let first = match tokio::time::timeout(timeout, response(&mut lines, 0)).await {
         Err(_) => Err(AcpError::Timeout(timeout.as_secs())),
-        Ok(Ok(Some(h))) => Ok(h),
+        Ok(Err(e)) => Err(AcpError::Io(e)),
+        Ok(Ok(Some(Err(message)))) => Err(AcpError::Rejected(message)),
+        Ok(Ok(Some(Ok(result)))) => {
+            parse(&result).ok_or_else(|| AcpError::Rejected("réponse illisible".into()))
+        }
         Ok(Ok(None)) => {
             let _ = child.kill().await;
             let tail = stderr_tail.await.unwrap_or_default();
@@ -136,11 +140,114 @@ pub async fn handshake(
                 format!(" ({tail})")
             }));
         }
-        Ok(Err(e)) => Err(e),
     };
+    let mut handshake = match first {
+        Ok(h) => h,
+        Err(e) => {
+            let _ = child.kill().await;
+            stderr_tail.abort();
+            return Err(e);
+        }
+    };
+
+    // Une session d'essai, pour connaître les modèles et niveaux d'effort
+    // proposés. Un échec ici n'empêche pas l'agent d'être prêt.
+    let session = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "session/new",
+        "params": { "cwd": cwd, "mcpServers": [] }
+    });
+    let _ = stdin.write_all(format!("{session}\n").as_bytes()).await;
+    let _ = stdin.flush().await;
+    let left = timeout.saturating_sub(started.elapsed());
+    if let Ok(Ok(Some(Ok(result)))) = tokio::time::timeout(left, response(&mut lines, 1)).await {
+        handshake.options = parse_options(&result);
+    }
     let _ = child.kill().await;
     stderr_tail.abort();
-    result
+    Ok(handshake)
+}
+
+/// Lit les lignes jusqu'à la réponse à la requête `id`. `None` : l'agent a
+/// fermé sa sortie ; `Some(Err)` : il a répondu par une erreur.
+async fn response<R: tokio::io::AsyncBufRead + Unpin>(
+    lines: &mut tokio::io::Lines<R>,
+    id: u64,
+) -> std::io::Result<Option<Result<Value, String>>> {
+    while let Some(line) = lines.next_line().await? {
+        let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        if msg.get("id") != Some(&json!(id)) || msg.get("method").is_some() {
+            continue; // notification ou requête de l'agent : sans objet ici
+        }
+        if let Some(err) = msg.get("error") {
+            let text = err["message"].as_str().unwrap_or("erreur inconnue");
+            return Ok(Some(Err(text.to_string())));
+        }
+        return Ok(Some(Ok(msg["result"].clone())));
+    }
+    Ok(None)
+}
+
+/// Options de session à choix (modèle, effort…), groupes aplatis.
+fn parse_options(result: &Value) -> Vec<ConfigOption> {
+    if let Some(list) = result["configOptions"].as_array() {
+        return list
+            .iter()
+            .filter(|o| o["type"] == "select")
+            .filter_map(|o| {
+                Some(ConfigOption {
+                    id: o["id"].as_str()?.to_string(),
+                    name: o["name"].as_str().unwrap_or_default().to_string(),
+                    category: o["category"].as_str().map(String::from),
+                    current_value: o["currentValue"].as_str().unwrap_or_default().to_string(),
+                    values: choices(&o["options"]),
+                })
+            })
+            .collect();
+    }
+    // Ancienne forme : `models` (avant les options de session).
+    let models = &result["models"];
+    match models["availableModels"].as_array() {
+        Some(list) => vec![ConfigOption {
+            id: "model".into(),
+            name: "Modèle".into(),
+            category: Some("model".into()),
+            current_value: models["currentModelId"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
+            values: list
+                .iter()
+                .filter_map(|m| {
+                    let value = m["modelId"].as_str()?.to_string();
+                    let name = m["name"]
+                        .as_str()
+                        .map(String::from)
+                        .unwrap_or_else(|| value.clone());
+                    Some(Choice { value, name })
+                })
+                .collect(),
+        }],
+        None => Vec::new(),
+    }
+}
+
+fn choices(options: &Value) -> Vec<Choice> {
+    let mut out = Vec::new();
+    for o in options.as_array().into_iter().flatten() {
+        if let Some(group) = o.get("options") {
+            out.extend(choices(group));
+        } else if let Some(value) = o["value"].as_str() {
+            out.push(Choice {
+                value: value.to_string(),
+                name: o["name"].as_str().unwrap_or(value).to_string(),
+            });
+        }
+    }
+    out
 }
 
 fn parse(result: &Value) -> Option<Handshake> {
@@ -165,6 +272,7 @@ fn parse(result: &Value) -> Option<Handshake> {
             .get("agentCapabilities")
             .cloned()
             .unwrap_or(Value::Null),
+        options: Vec::new(),
     })
 }
 
@@ -175,9 +283,24 @@ pub(crate) mod tests {
 
     /// Un faux agent ACP en shell : lit une requête et renvoie une réponse.
     pub fn fake_agent(dir: &Path, name: &str, response: &str) -> PathBuf {
+        fake_agent_with_session(
+            dir,
+            name,
+            response,
+            r#"{"jsonrpc":"2.0","id":1,"result":{"sessionId":"s1"}}"#,
+        )
+    }
+
+    /// Faux agent qui répond aussi à `session/new` avec `session`.
+    pub fn fake_agent_with_session(
+        dir: &Path,
+        name: &str,
+        response: &str,
+        session: &str,
+    ) -> PathBuf {
         let path = dir.join(name);
         let script = format!(
-            "#!/bin/sh\nread line\necho '{{\"jsonrpc\":\"2.0\",\"method\":\"bruit\"}}'\necho 'pas du json'\necho '{response}'\nsleep 30\n"
+            "#!/bin/sh\nread line\necho '{{\"jsonrpc\":\"2.0\",\"method\":\"bruit\"}}'\necho 'pas du json'\necho '{response}'\nread line\necho '{session}'\nsleep 30\n"
         );
         std::fs::write(&path, script).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -273,6 +396,7 @@ pub(crate) mod tests {
             "echo '{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"session/request_permission\",\"params\":{}}'\n",
             "echo '{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"protocolVersion\":9}}'\n",
             "echo '{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"bon\"}}}'\n",
+            "read line\necho '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"sessionId\":\"s\"}}'\n",
             "sleep 30\n"
         );
         std::fs::write(&path, script).unwrap();
@@ -286,5 +410,92 @@ pub(crate) mod tests {
             .unwrap();
         assert_eq!(h.protocol_version, 1);
         assert_eq!(h.agent_name.as_deref(), Some("bon"));
+    }
+
+    const INIT: &str = r#"{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}"#;
+
+    async fn options_of(session: &str) -> Vec<ConfigOption> {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = fake_agent_with_session(dir.path(), "agent", INIT, session);
+        let cmd = AcpCommand {
+            program: exe,
+            args: vec![],
+        };
+        handshake(&cmd, dir.path(), Duration::from_secs(5))
+            .await
+            .unwrap()
+            .options
+    }
+
+    #[tokio::test]
+    async fn handshake_reads_session_config_options() {
+        let options = options_of(
+            r#"{"jsonrpc":"2.0","id":1,"result":{"sessionId":"s","configOptions":[{"id":"model","name":"Modèle","category":"model","type":"select","currentValue":"sonnet","options":[{"group":"Anthropic","name":"Anthropic","options":[{"value":"sonnet","name":"Sonnet"},{"value":"opus","name":"Opus","description":"Plus capable"}]},{"group":"Local","name":"Local","options":[{"value":"qwen","name":"Qwen local"}]}]},{"id":"effort","name":"Effort","category":"thought_level","type":"select","currentValue":"medium","options":[{"value":"low","name":"Bas"},{"value":"medium","name":"Moyen"},{"value":"high","name":"Élevé"}]},{"id":"fast","name":"Rapide","type":"boolean","currentValue":false}]}}"#,
+        )
+        .await;
+        assert_eq!(options.len(), 2, "les options non « select » sont ignorées");
+        let model = &options[0];
+        assert_eq!(model.id, "model");
+        assert_eq!(model.category.as_deref(), Some("model"));
+        assert_eq!(model.current_value, "sonnet");
+        let values: Vec<_> = model
+            .values
+            .iter()
+            .map(|v| (v.value.as_str(), v.name.as_str()))
+            .collect();
+        assert_eq!(
+            values,
+            [
+                ("sonnet", "Sonnet"),
+                ("opus", "Opus"),
+                ("qwen", "Qwen local")
+            ]
+        );
+        assert_eq!(options[1].category.as_deref(), Some("thought_level"));
+        assert_eq!(options[1].values.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn handshake_reads_legacy_models() {
+        let options = options_of(
+            r#"{"jsonrpc":"2.0","id":1,"result":{"sessionId":"s","models":{"currentModelId":"b","availableModels":[{"modelId":"a","name":"A"},{"modelId":"b","name":"B"}]}}}"#,
+        )
+        .await;
+        assert_eq!(options.len(), 1);
+        assert_eq!(options[0].id, "model");
+        assert_eq!(options[0].category.as_deref(), Some("model"));
+        assert_eq!(options[0].current_value, "b");
+        assert_eq!(options[0].values.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn session_errors_leave_no_options() {
+        let options = options_of(
+            r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"connexion requise"}}"#,
+        )
+        .await;
+        assert!(options.is_empty());
+    }
+
+    #[tokio::test]
+    async fn silent_session_leaves_no_options_within_the_timeout() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("muet");
+        std::fs::write(
+            &path,
+            format!("#!/bin/sh\nread line\necho '{INIT}'\nsleep 30\n"),
+        )
+        .unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let cmd = AcpCommand {
+            program: path,
+            args: vec![],
+        };
+        let start = std::time::Instant::now();
+        let h = handshake(&cmd, dir.path(), Duration::from_millis(600))
+            .await
+            .unwrap();
+        assert!(h.options.is_empty());
+        assert!(start.elapsed() < Duration::from_secs(3));
     }
 }

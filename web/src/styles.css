@@ -1,4 +1,4 @@
-:root {
+:root, :root[data-theme="light"] {
   --bg: #f7f6f3;
   --panel: #ffffff;
   --ink: #1f2328;
@@ -138,7 +138,7 @@ input.inline { border: none; background: none; padding: 0; font-weight: 600; wid
 /* ---- Agents ---- */
 .home h2 { font-size: 15px; margin: 32px 0 4px; }
 .agents ul { list-style: none; margin: 8px 0; padding: 0; }
-.agents li.agent, .agents .local-servers li {
+.agents li.agent {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 0;
 }
 .agents.compact li { gap: 6px; font-size: 13px; }
@@ -152,3 +152,47 @@ input.inline { border: none; background: none; padding: 0; font-weight: 600; wid
 .chip.connecting { background: #fff4e0; color: #9a5b00; }
 .chip.failed { background: #fdecec; color: #b42318; }
 button:disabled { opacity: .6; cursor: default; }
+
+/* Thème sombre : choisi, ou suivi du système quand aucun thème n'est imposé. */
+:root[data-theme="dark"] {
+  --bg: #17181b; --panel: #202226; --ink: #e8e6e1; --muted: #9a9ea6; --line: #34373d;
+  --accent: #7c94f4; --note: #3a3520; --note-line: #5c5330; --portal: #252b40;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #17181b; --panel: #202226; --ink: #e8e6e1; --muted: #9a9ea6; --line: #34373d;
+    --accent: #7c94f4; --note: #3a3520; --note-line: #5c5330; --portal: #252b40;
+  }
+}
+input, select, textarea { background: var(--panel); color: var(--ink); }
+
+/* Fenêtres modales et réglages */
+.modal-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / .35); display: grid; place-items: center; z-index: 100; }
+.modal { background: var(--panel); border-radius: 12px; padding: 16px 20px 20px; width: min(480px, 94vw); max-height: 88vh; overflow: auto; box-shadow: 0 12px 40px rgb(0 0 0 / .25); }
+.modal.wide { width: min(900px, 96vw); }
+.modal header { display: flex; justify-content: space-between; align-items: center; }
+.modal h2 { margin: 0; font-size: 18px; }
+.settings section { margin-top: 16px; }
+.settings h3 { font-size: 14px; margin: 0 0 6px; display: flex; gap: 8px; align-items: center; }
+.field { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 0; color: var(--muted); }
+.field input, .field select, .settings select { border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+.agents-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.agents-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.agents-table td { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.agents-table tr.disabled .agent-name { color: var(--muted); }
+.agents-table select { max-width: 180px; }
+.row-actions { white-space: nowrap; text-align: right; }
+.inline-form { display: flex; gap: 8px; margin-top: 8px; }
+ul.plain { list-style: none; padding: 0; margin: 0; }
+.settings-button { float: right; font-size: 20px; }
+.delete-project input { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.delete-project .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.phrase { font-family: ui-monospace, monospace; }
+button.danger { background: #c92a2a; color: white; border-color: #c92a2a; }
+.project-agents li { flex-wrap: wrap; }
+.status.closed::before { color: var(--muted); }
+.closed-banner { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; z-index: 50; }
+.hover-only { visibility: hidden; }
+li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible; }
+.agent-name-input { width: 130px; border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+.agents-table td .error { margin-top: 2px; }

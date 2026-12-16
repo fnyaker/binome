@@ -14,7 +14,7 @@ import { ProjectJSON, emptyProject } from "./schema";
 const TAG_UPDATE = 1;
 const TAG_SNAPSHOT = 2;
 
-export type Status = "connecting" | "online" | "offline";
+export type Status = "connecting" | "online" | "offline" | "closed";
 
 export interface Peer {
   actor: Actor;
@@ -34,7 +34,8 @@ type ServerMsg =
   | { type: "welcome"; peers: Peer[] }
   | { type: "presence"; peer: Peer }
   | { type: "leave"; actorId: string }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  | { type: "closed"; reason: string };
 
 export class ProjectSync {
   readonly doc = new LoroDoc();
@@ -43,11 +44,14 @@ export class ProjectSync {
   readonly status: () => Status;
   readonly ready: () => boolean;
   readonly peers: () => Record<string, Peer>;
+  /** Raison donnée par le moteur quand il ferme le projet (supprimé…). */
+  readonly closedReason: () => string | null;
 
   private setState: (v: any) => void;
   private setStatus: (s: Status) => void;
   private setReady: (r: boolean) => void;
   private setPeers: (f: (p: Record<string, Peer>) => Record<string, Peer>) => void;
+  private setClosedReason: (r: string) => void;
 
   private ws: WebSocket | null = null;
   private closed = false;
@@ -67,6 +71,7 @@ export class ProjectSync {
     [this.status, this.setStatus] = createSignal<Status>("connecting");
     [this.ready, this.setReady] = createSignal(false);
     [this.peers, this.setPeers] = createSignal<Record<string, Peer>>({});
+    [this.closedReason, this.setClosedReason] = createSignal<string | null>(null);
 
     this.undo = new UndoManager(this.doc, { mergeInterval: 800, maxUndoSteps: 300 });
     this.doc.subscribe(() => this.refresh());
@@ -170,6 +175,11 @@ export class ProjectSync {
         break;
       case "error":
         console.error("Binome :", msg.message);
+        break;
+      case "closed":
+        this.setClosedReason(msg.reason);
+        this.close();
+        this.setStatus("closed");
         break;
     }
   }

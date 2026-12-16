@@ -147,6 +147,45 @@ export function deleteElement(doc: LoroDoc, id: string) {
   map(doc, "elements").delete(id);
 }
 
+/** Supprime une section et les documents qu'elle contient. */
+export function deleteSection(doc: LoroDoc, id: string) {
+  const docs = map(doc, "documents");
+  for (const [docId, d] of Object.entries(docs.toJSON() as Record<string, DocumentJSON>)) {
+    if (d.section === id) docs.delete(docId);
+  }
+  map(doc, "sections").delete(id);
+}
+
+/** Supprime un sous-canevas, ses descendants, tous leurs éléments et les
+ * portails qui y mènent. Le canevas principal ne se supprime pas. */
+export function deleteCanvas(doc: LoroDoc, id: string) {
+  if (id === ROOT_CANVAS) throw new Error("le canevas principal ne se supprime pas");
+  const canvases = map(doc, "canvases");
+  const all = canvases.toJSON() as Record<string, CanvasJSON>;
+  // Un canevas disparaît si `id` figure parmi ses ancêtres (lui compris).
+  const under = (cid: string) => {
+    const seen = new Set<string>();
+    for (let cur: string | null = cid; cur && !seen.has(cur); cur = all[cur]?.parent ?? null) {
+      if (cur === id) return true;
+      seen.add(cur);
+    }
+    return false;
+  };
+  const doomed = new Set(Object.keys(all).filter(under));
+  const elements = map(doc, "elements");
+  for (const [eid, e] of Object.entries(elements.toJSON() as Record<string, ElementJSON>)) {
+    if (doomed.has(e.canvas) || (e.target && doomed.has(e.target))) elements.delete(eid);
+  }
+  for (const cid of doomed) canvases.delete(cid);
+}
+
+/** Supprime un élément ; pour un portail, tout le sous-canevas. */
+export function removeElement(doc: LoroDoc, id: string) {
+  const target = (child(doc, "elements", id).toJSON() as ElementJSON).target;
+  if (target) deleteCanvas(doc, target);
+  else deleteElement(doc, id);
+}
+
 /** Chemin du canevas principal jusqu'à `id`. */
 export function canvasPath(p: ProjectJSON, id: string): string[] {
   const path: string[] = [];

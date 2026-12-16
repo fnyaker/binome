@@ -1,12 +1,17 @@
 import { defineConfig } from "@playwright/test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // Test d'intégration navigateur : deux onglets sur le vrai moteur Rust.
 // Le moteur embarque web/dist : lancer `npm run build` avant.
 const PORT = 7171;
 const DATA = mkdtempSync(join(tmpdir(), "binome-e2e-"));
+// Le moteur ne voit que le faux harness `opencode` (e2e/harnais) : PATH et
+// HOME isolés, pour que les tests ne dépendent pas de ce qui est installé.
+const HARNAIS = resolve(dirname(fileURLToPath(import.meta.url)), "e2e/harnais");
+const HOME = mkdtempSync(join(tmpdir(), "binome-e2e-home-"));
 
 export default defineConfig({
   testDir: "e2e",
@@ -19,7 +24,12 @@ export default defineConfig({
     launchOptions: { executablePath: process.env.PW_CHROMIUM || undefined },
   },
   webServer: {
-    command: `cargo run -q -p binome -- --port ${PORT} --no-open --no-agents --token e2e --data ${DATA}`,
+    // La compilation garde l'environnement d'origine (cargo introuvable sinon) ;
+    // seul le moteur lancé ensuite reçoit l'environnement restreint.
+    command:
+      `cargo build -q -p binome && ` +
+      `env -i PATH=${HARNAIS}:/usr/bin:/bin HOME=${HOME} ` +
+      `"\${CARGO_TARGET_DIR:-target}/debug/binome" --port ${PORT} --no-open --token e2e --data ${DATA}`,
     cwd: "..",
     url: `http://127.0.0.1:${PORT}/api/health`,
     timeout: 300_000,

@@ -1,12 +1,16 @@
 import { For, Show, createResource, createSignal } from "solid-js";
 
-import { api, localActor, setLocalName } from "../api";
-import AgentsPanel from "./AgentsPanel";
+import { ProjectInfo, api, localActor, setLocalName } from "../api";
+import HarnessPanel from "./HarnessPanel";
+import DeleteProjectDialog from "./DeleteProjectDialog";
+import SettingsDialog from "./SettingsDialog";
 
 export default function ProjectList(props: { onOpen: (id: string) => void }) {
   const [projects, { refetch }] = createResource(api.listProjects);
   const [name, setName] = createSignal("");
   const [me, setMe] = createSignal(localActor().name);
+  const [showSettings, setShowSettings] = createSignal(false);
+  const [deleting, setDeleting] = createSignal<ProjectInfo | null>(null);
 
   const create = async (e: Event) => {
     e.preventDefault();
@@ -19,6 +23,9 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
   return (
     <main class="home">
       <header>
+        <button class="icon settings-button" title="Réglages" onClick={() => setShowSettings(true)}>
+          ⚙
+        </button>
         <h1>Binome</h1>
         <p class="muted">Chercher à deux : toi et le modèle, sur le même canevas.</p>
       </header>
@@ -49,12 +56,12 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
         </p>
       </Show>
 
-      <h2>Agents sur ce PC</h2>
+      <h2>Harness sur ce PC</h2>
       <p class="muted small">
-        Binome se connecte tout seul aux agents installés (Claude Code, Codex, opencode, Qwen Code…) et
-        aux serveurs de modèles locaux.
+        Binome se connecte tout seul aux harness installés (Claude Code, Codex, opencode, Qwen Code, pi…).
+        Un harness est le programme qui fait tourner une IA ; il peut fournir plusieurs agents à un projet.
       </p>
-      <AgentsPanel />
+      <HarnessPanel />
 
       <h2>Projets</h2>
       <ul class="projects">
@@ -64,11 +71,32 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
               <button class="link" onClick={() => props.onOpen(p.id)}>
                 {p.name}
               </button>
-              <span class="muted">modifié le {new Date(p.updatedAt).toLocaleString("fr-FR")}</span>
+              <span class="muted">
+                modifié le {new Date(p.updatedAt).toLocaleString("fr-FR")}
+                <button class="icon" title={`Supprimer ${p.name}`} onClick={() => setDeleting(p)}>
+                  🗑
+                </button>
+              </span>
             </li>
           )}
         </For>
       </ul>
+
+      <Show when={showSettings()}>
+        <SettingsDialog onClose={() => setShowSettings(false)} />
+      </Show>
+      <Show when={deleting()} keyed>
+        {(p) => (
+          <DeleteProjectDialog
+            project={p}
+            onClose={() => setDeleting(null)}
+            onDeleted={() => {
+              setDeleting(null);
+              refetch();
+            }}
+          />
+        )}
+      </Show>
     </main>
   );
 }

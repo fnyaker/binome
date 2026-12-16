@@ -80,6 +80,10 @@ pub enum ServerMsg {
     Error {
         message: String,
     },
+    /// Le projet n'est plus disponible (supprimé) : le client se déconnecte.
+    Closed {
+        reason: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

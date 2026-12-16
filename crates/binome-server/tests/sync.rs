@@ -258,10 +258,10 @@ async fn token_and_origin_are_enforced() {
 }
 
 #[tokio::test]
-async fn agents_endpoint_reports_discovery() {
+async fn harnesses_endpoint_reports_discovery() {
     let (host, _state, _dir) = start().await;
     let c = reqwest::Client::new();
-    let url = format!("http://{host}/api/agents");
+    let url = format!("http://{host}/api/harnesses");
     assert_eq!(c.get(&url).send().await.unwrap().status(), 401);
     let body: serde_json::Value = c
         .get(&url)
@@ -272,10 +272,10 @@ async fn agents_endpoint_reports_discovery() {
         .json()
         .await
         .unwrap();
-    assert!(body["agents"].is_array());
+    assert!(body["harnesses"].is_array());
     assert!(body["localServers"].is_array());
     let missing = c
-        .post(format!("http://{host}/api/agents/absent/connect"))
+        .post(format!("http://{host}/api/harnesses/absent/connect"))
         .header("x-binome-token", TOKEN)
         .send()
         .await
@@ -390,7 +390,7 @@ async fn agent_scan_runs_in_background() {
     let opencode = bin.path().join("opencode");
     std::fs::write(
         &opencode,
-        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 1.0; exit 0; fi\nread line\necho '{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":1}}'\nsleep 30\n",
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 1.0; exit 0; fi\nread line\necho '{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":1}}'\nread line\necho '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"sessionId\":\"s\"}}'\nsleep 30\n",
     )
     .unwrap();
     std::fs::set_permissions(&opencode, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -399,13 +399,14 @@ async fn agent_scan_runs_in_background() {
         ..Default::default()
     };
     let (host, _state, _dir) = start_with(|store| {
-        let agents = binome_agents::Agents::with_search(store.root(), search);
+        let agents = binome_agents::Agents::with_search(store.root(), search)
+            .handshake_timeout(Duration::from_secs(5));
         AppState::with_agents(store, TOKEN, agents)
     })
     .await;
     let c = reqwest::Client::new();
     let scan = c
-        .post(format!("http://{host}/api/agents/scan"))
+        .post(format!("http://{host}/api/harnesses/scan"))
         .header("x-binome-token", TOKEN)
         .send()
         .await
@@ -413,7 +414,7 @@ async fn agent_scan_runs_in_background() {
     assert_eq!(scan.status(), 202);
     for _ in 0..100 {
         let body: serde_json::Value = c
-            .get(format!("http://{host}/api/agents"))
+            .get(format!("http://{host}/api/harnesses"))
             .header("x-binome-token", TOKEN)
             .send()
             .await
@@ -421,10 +422,241 @@ async fn agent_scan_runs_in_background() {
             .json()
             .await
             .unwrap();
-        if body["agents"][0]["status"]["state"] == "ready" {
+        if body["harnesses"][0]["status"]["state"] == "ready" {
             return;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("opencode devrait être prêt");
+}
+
+fn api(host: &str, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
+    reqwest::Client::new()
+        .request(method, format!("http://{host}{path}"))
+        .header("x-binome-token", TOKEN)
+}
+
+#[tokio::test]
+async fn settings_are_saved_and_shape_new_projects() {
+    let (host, state, _dir) = start().await;
+    let get = || api(&host, reqwest::Method::GET, "/api/settings").send();
+    let initial: serde_json::Value = get().await.unwrap().json().await.unwrap();
+    assert_eq!(initial["writeMode"], "direct");
+    assert_eq!(initial["defaultHarness"], serde_json::Value::Null);
+
+    let wanted = serde_json::json!({
+        "theme": "dark",
+        "harnesses": {
+            "codex": { "enabled": false, "model": null, "effort": null },
+            "opencode": { "enabled": true, "model": "qwen", "effort": "high" }
+        },
+        "defaultHarness": "opencode",
+        "writeMode": "suggestion"
+    });
+    let saved = api(&host, reqwest::Method::PUT, "/api/settings")
+        .json(&wanted)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(saved.status(), 200);
+    let again: serde_json::Value = get().await.unwrap().json().await.unwrap();
+    assert_eq!(again, wanted);
+    assert_eq!(
+        state.store().settings().unwrap().disabled_harnesses(),
+        ["codex"]
+    );
+
+    // Un nouveau projet reçoit un agent « Assistant » du harness par défaut,
+    // avec son modèle et son effort.
+    let p = create_project(&host, "Avec agent").await;
+    assert_eq!(p.agents.len(), 1);
+    let a = &p.agents[0];
+    assert_eq!(a.name, "Assistant");
+    assert_eq!(a.harness, "opencode");
+    assert_eq!(a.model.as_deref(), Some("qwen"));
+    assert_eq!(a.effort.as_deref(), Some("high"));
+    assert!(!a.id.is_empty());
+
+    // Sans harness par défaut, le projet commence sans agent.
+    let none = serde_json::json!({ "theme": "dark" });
+    api(&host, reqwest::Method::PUT, "/api/settings")
+        .json(&none)
+        .send()
+        .await
+        .unwrap();
+    assert!(create_project(&host, "Sans agent").await.agents.is_empty());
+}
+
+#[tokio::test]
+async fn project_settings_can_be_changed() {
+    let (host, state, _dir) = start().await;
+    let p = create_project(&host, "Réglé").await;
+    let body = serde_json::json!({
+        "agents": [
+            { "id": "a1", "name": "Rédacteur", "harness": "codex", "model": "gpt", "effort": null },
+            { "id": "a2", "name": "Critique", "harness": "codex" },
+            { "id": "a3", "name": "Codeur", "harness": "opencode" }
+        ],
+        "writeMode": "suggestion"
+    });
+    let res = api(
+        &host,
+        reqwest::Method::PUT,
+        &format!("/api/projects/{}/settings", p.id),
+    )
+    .json(&body)
+    .send()
+    .await
+    .unwrap();
+    assert_eq!(res.status(), 200);
+    let info: ProjectInfo = res.json().await.unwrap();
+    assert_eq!(
+        info.agents.len(),
+        3,
+        "un harness peut fournir plusieurs agents"
+    );
+    assert_eq!(info.agents[0].model.as_deref(), Some("gpt"));
+    assert_eq!(info.agents[1].harness, "codex");
+    assert_eq!(info.write_mode, Some(binome_store::WriteMode::Suggestion));
+
+    // Deux agents du même nom : refusé, rien n'est enregistré.
+    let twins = serde_json::json!({
+        "agents": [
+            { "id": "a1", "name": "Critique", "harness": "codex" },
+            { "id": "a2", "name": "critique", "harness": "opencode" }
+        ]
+    });
+    let res = api(
+        &host,
+        reqwest::Method::PUT,
+        &format!("/api/projects/{}/settings", p.id),
+    )
+    .json(&twins)
+    .send()
+    .await
+    .unwrap();
+    assert_eq!(res.status(), 400);
+    assert!(res.text().await.unwrap().contains("critique"));
+    let kept = state.store().project(&p.id).unwrap();
+    assert_eq!(kept.agents.len(), 3);
+    let missing = api(&host, reqwest::Method::PUT, "/api/projects/absent/settings")
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(missing.status(), 404);
+}
+
+#[tokio::test]
+async fn deleting_a_project_needs_the_typed_phrase() {
+    let (host, _state, _dir) = start().await;
+    let p = create_project(&host, "Calcul quantique").await;
+    let (mut ws, _) = join(&host, &p.id, "A").await;
+    let delete = |confirm: &str| {
+        api(
+            &host,
+            reqwest::Method::DELETE,
+            &format!("/api/projects/{}", p.id),
+        )
+        .json(&serde_json::json!({ "confirm": confirm }))
+        .send()
+    };
+
+    let refused = delete("supprimer quantique").await.unwrap();
+    assert_eq!(refused.status(), 400);
+    assert!(refused.text().await.unwrap().contains("supprimer calcul"));
+    assert_eq!(
+        api(&host, reqwest::Method::GET, "/api/projects")
+            .send()
+            .await
+            .unwrap()
+            .json::<Vec<ProjectInfo>>()
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+
+    assert_eq!(delete("Supprimer calcul").await.unwrap().status(), 204);
+    let ServerMsg::Closed { reason } = next_json(&mut ws).await else {
+        panic!("fermeture attendue")
+    };
+    assert!(reason.contains("supprimé"));
+    // Puis le moteur ferme la connexion.
+    let end = tokio::time::timeout(Duration::from_secs(5), ws.next())
+        .await
+        .expect("connexion fermée");
+    assert!(
+        matches!(end, None | Some(Ok(Message::Close(_))) | Some(Err(_))),
+        "{end:?}"
+    );
+    let list: Vec<ProjectInfo> = api(&host, reqwest::Method::GET, "/api/projects")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(list.is_empty());
+    let journal = api(
+        &host,
+        reqwest::Method::GET,
+        &format!("/api/projects/{}/journal", p.id),
+    )
+    .send()
+    .await
+    .unwrap();
+    assert_eq!(journal.status(), 404);
+    assert_eq!(delete("supprimer calcul").await.unwrap().status(), 404);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn startup_applies_settings_and_empties_old_trash() {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = tempfile::tempdir().unwrap();
+    let opencode = bin.path().join("opencode");
+    std::fs::write(&opencode, "#!/bin/sh\necho 1.0\n").unwrap();
+    std::fs::set_permissions(&opencode, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    let mut settings = binome_store::Settings::default();
+    settings.harnesses.insert(
+        "opencode".into(),
+        binome_store::HarnessPrefs {
+            enabled: false,
+            model: None,
+            effort: None,
+        },
+    );
+    store.save_settings(&settings).unwrap();
+    let old = store.create_project("ancien").unwrap();
+    store.trash_project(&old.id).unwrap();
+    let trashed = dir.path().join(".corbeille").join(&old.id);
+    std::fs::write(trashed.join("supprime-le.txt"), "2020-01-01T00:00:00Z").unwrap();
+
+    let agents = binome_agents::Agents::with_search(
+        dir.path(),
+        binome_agents::Search {
+            dirs: vec![bin.path().to_path_buf()],
+            ..Default::default()
+        },
+    );
+    let state = AppState::with_agents(store, TOKEN, agents.clone());
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    tokio::spawn(binome_server::serve(listener, state));
+    for _ in 0..100 {
+        if !trashed.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(
+        !trashed.exists(),
+        "la corbeille ancienne est vidée au démarrage"
+    );
+    agents.scan_and_connect().await;
+    let snap = agents.snapshot().await;
+    assert!(!snap.agents[0].enabled, "le harness décoché reste inactif");
 }

@@ -19,7 +19,9 @@ Options utiles : `--port 7070`, `--data <dossier>`, `--no-open`, `--token <jeton
 
 ## Agents du PC
 
-Au lancement, Binome cherche les agents installés et s'y connecte par le protocole [ACP](https://agentclientprotocol.com) (Agent Client Protocol). Il ne demande aucune clé d'API : chaque agent garde sa propre connexion.
+Vocabulaire : un **harness** est le programme installé sur le PC qui fait tourner une IA (Claude Code, pi, Qwen Code, Codex…) ; un **agent** est un participant IA d'un projet, avec un nom, un harness, un modèle et un effort. Un harness peut fournir plusieurs agents, et un projet peut réunir des agents de plusieurs harness.
+
+Au lancement, Binome cherche les harness installés et s'y connecte par le protocole [ACP](https://agentclientprotocol.com) (Agent Client Protocol). Il ne demande aucune clé d'API : chaque harness garde sa propre connexion.
 
 | Agent | Commande cherchée | Lancement ACP |
 | --- | --- | --- |
@@ -29,9 +31,9 @@ Au lancement, Binome cherche les agents installés et s'y connecte par le protoc
 | Qwen Code | `qwen` | `qwen --acp` |
 | Gemini CLI, Copilot, Cursor, goose, Kimi, Kilo, Devin, Grok | `gemini`, `copilot`, `cursor-agent`, `goose`, `kimi`, `kilo`, `devin`, `grok` | option ACP propre à chacun |
 
-Il sonde aussi les serveurs de modèles locaux compatibles OpenAI : l'IA locale d'Omarchy (`127.0.0.1:11435`, clé lue dans `~/.config/omarchy/agent-local/key`), Ollama (`11434`), LM Studio (`1234`) et llama.cpp (`8080`). L'état s'affiche sur la page d'accueil et dans la barre latérale ; `GET /api/agents` donne le détail.
+Il sonde aussi les serveurs de modèles locaux compatibles OpenAI : l'IA locale d'Omarchy (`127.0.0.1:11435`, clé lue dans `~/.config/omarchy/agent-local/key`), Ollama (`11434`), LM Studio (`1234`) et llama.cpp (`8080`). L'état s'affiche sur la page d'accueil et dans la barre latérale ; `GET /api/harnesses` donne le détail.
 
-Pour l'instant, Binome vérifie que chaque agent répond (poignée de main `initialize`). Les sessions de travail dans le canevas arrivent au jalon M1.
+Pour l'instant, Binome vérifie que chaque harness répond (poignée de main `initialize`). Les sessions de travail dans le canevas arrivent au jalon M1.
 
 ## Développer
 
@@ -51,7 +53,7 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 
 | Niveau | Commande | Ce qui est vérifié |
 | --- | --- | --- |
-| Unitaires Rust | `cargo test` | Schéma, protocole, stockage, sécurité, détection des agents |
+| Unitaires Rust | `cargo test` | Schéma, protocole, stockage, sécurité, détection des harness |
 | Intégration Rust | `cargo test -p binome-server --test sync` | Le vrai serveur, deux clients WebSocket qui éditent le même canevas, jeton et origine |
 | Unitaires front | `cd web && npm test` | Schéma, API, synchronisation (WebSocket simulé) avec Vitest |
 | Navigateur | `cd web && npm run build && npm run e2e` | Deux onglets Chromium sur le vrai moteur (Playwright) |
@@ -66,11 +68,11 @@ Un mutant équivalent (qui ne change pas le comportement) est marqué dans le co
 | --- | --- |
 | `crates/binome-core` | Schéma du projet (document Loro), opérations typées, protocole WebSocket |
 | `crates/binome-store` | Un dossier par projet : instantané Loro, index JSON, journal SQLite signé par acteur |
-| `crates/binome-agents` | Détection des agents du PC (Claude Code, Codex, opencode, Qwen Code…) et des modèles locaux, poignée de main ACP |
+| `crates/binome-agents` | Détection des harness du PC (Claude Code, Codex, opencode, Qwen Code…) et des modèles locaux, poignée de main ACP |
 | `crates/binome-server` | Serveur axum : API, WebSocket temps réel, interface embarquée, sécurité locale |
 | `crates/binome` | Le binaire : options, ouverture du navigateur |
 | `web/` | Interface SolidJS + TypeScript, Loro en WebAssembly |
 
 ## État
 
-Jalon **M0 (socle)** : projets, sections, documents, canevas de notes et sous-canevas, synchronisation temps réel entre onglets, présence (curseurs, sélection), annuler/rétablir par acteur, journal des changements. Début du jalon **M1** : détection et connexion automatiques des agents du PC. La suite de M1 ouvrira des sessions ACP où ces agents travaillent dans le canevas.
+Jalon **M0 (socle)** : projets, sections, documents, canevas de notes et sous-canevas, synchronisation temps réel entre onglets, présence (curseurs, sélection), annuler/rétablir par acteur, journal des changements. Début du jalon **M1** : détection et connexion automatiques des harness du PC, menu Réglages (harness utilisés, modèle et effort par défaut de chaque harness, harness par défaut, mode d'écriture, thème), agents de chaque projet (nom, harness, modèle, effort ; plusieurs par harness possibles ; un nouveau projet reçoit « Assistant »), suppression de tout ce qu'on crée (un projet se supprime en tapant « supprimer <premier mot du nom> » et reste 30 jours dans `.corbeille/`). Les réglages sont dans `reglages.json`, à la racine des projets. La suite de M1 ouvrira des sessions ACP où ces agents travaillent dans le canevas.

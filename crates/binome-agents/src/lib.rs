@@ -1,4 +1,9 @@
-//! Découverte et connexion des agents présents sur le PC.
+//! Découverte et connexion des harness présents sur le PC.
+//!
+//! Vocabulaire : un *harness* est le programme (Claude Code, pi, Qwen Code,
+//! Codex…) ; un *agent* est un participant IA d'un projet, fourni par un
+//! harness. Dans ce crate, « agent » désigne encore le harness détecté
+//! (`DetectedAgent`, `Agents`), comme dans le protocole ACP.
 //!
 //! Au lancement, Binome :
 //! 1. cherche les agents connus (Claude Code, Codex, opencode, Qwen Code…)
@@ -20,7 +25,7 @@ use std::time::Duration;
 use serde::Serialize;
 use tokio::sync::RwLock;
 
-pub use acp::{AcpCommand, Handshake};
+pub use acp::{AcpCommand, Choice, ConfigOption, Handshake};
 pub use catalog::{AgentSpec, CATALOG, LOCAL_SERVERS, Launch, LocalServerSpec};
 pub use local::LocalServer;
 
@@ -39,6 +44,8 @@ pub struct DetectedAgent {
     pub version: Option<String>,
     /// Commande de lancement en mode ACP, si elle est possible.
     pub acp: Option<AcpCommand>,
+    /// Coché dans les réglages : seul un agent actif est lancé.
+    pub enabled: bool,
     pub status: AgentStatus,
 }
 
@@ -61,6 +68,9 @@ pub enum AgentStatus {
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Discovery {
+    /// Exposé en `harnesses` : ce sont les programmes qui font tourner les
+    /// agents (participants IA) des projets.
+    #[serde(rename = "harnesses")]
     pub agents: Vec<DetectedAgent>,
     pub local_servers: Vec<LocalServer>,
     pub scanning: bool,
@@ -109,6 +119,7 @@ pub async fn find_agents(dirs: &[PathBuf]) -> Vec<DetectedAgent> {
             path,
             version,
             acp,
+            enabled: true,
             status,
         });
     }
@@ -136,12 +147,21 @@ impl Search {
 }
 
 /// État partagé de la découverte, consulté par l'API du serveur.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Agents {
     inner: Arc<RwLock<Discovery>>,
     workdir: Arc<PathBuf>,
     /// `None` : la machine, relue à chaque détection.
     search: Option<Arc<Search>>,
+    /// Agents décochés dans les réglages.
+    disabled: Arc<RwLock<std::collections::HashSet<String>>>,
+    timeout: Duration,
+}
+
+impl Default for Agents {
+    fn default() -> Self {
+        Self::new(".")
+    }
 }
 
 impl Agents {
@@ -152,7 +172,14 @@ impl Agents {
             inner: Arc::default(),
             workdir: Arc::new(workdir.into()),
             search: None,
+            disabled: Arc::default(),
+            timeout: HANDSHAKE_TIMEOUT,
         }
+    }
+
+    /// Délai de la poignée de main (par défaut [`HANDSHAKE_TIMEOUT`]).
+    pub fn handshake_timeout(self, timeout: Duration) -> Self {
+        Self { timeout, ..self }
     }
 
     /// Détection restreinte à `search` (tests, configuration).
@@ -161,6 +188,17 @@ impl Agents {
             search: Some(Arc::new(search)),
             ..Self::new(workdir)
         }
+    }
+
+    /// Remplace la liste des agents désactivés. N'arrête ni ne lance rien :
+    /// `connect_all` ne contactera que les agents actifs.
+    pub async fn set_disabled(&self, ids: impl IntoIterator<Item = String>) {
+        let disabled: std::collections::HashSet<String> = ids.into_iter().collect();
+        let mut d = self.inner.write().await;
+        for a in &mut d.agents {
+            a.enabled = !disabled.contains(a.id);
+        }
+        *self.disabled.write().await = disabled;
     }
 
     pub async fn snapshot(&self) -> Discovery {
@@ -180,7 +218,7 @@ impl Agents {
             Some(s) => Search::clone(s),
             None => Search::system(),
         };
-        let (agents, local_servers) = tokio::join!(
+        let (mut agents, local_servers) = tokio::join!(
             find_agents(&search.dirs),
             local::probe_all(&search.servers, search.home.as_deref())
         );
@@ -189,6 +227,12 @@ impl Agents {
             modeles_locaux = local_servers.len(),
             "agents détectés"
         );
+        {
+            let disabled = self.disabled.read().await;
+            for a in &mut agents {
+                a.enabled = !disabled.contains(a.id);
+            }
+        }
         {
             let mut d = self.inner.write().await;
             d.agents = agents;
@@ -206,7 +250,22 @@ impl Agents {
             .await
             .agents
             .iter()
-            .filter(|a| a.acp.is_some())
+            .filter(|a| a.acp.is_some() && a.enabled)
+            .map(|a| a.id)
+            .collect();
+        futures_util::future::join_all(ids.into_iter().map(|id| self.connect(id))).await;
+    }
+
+    /// Poignée de main avec les agents actifs jamais contactés (par exemple
+    /// ceux qu'on vient de cocher dans les réglages).
+    pub async fn connect_idle(&self) {
+        let ids: Vec<_> = self
+            .inner
+            .read()
+            .await
+            .agents
+            .iter()
+            .filter(|a| a.acp.is_some() && a.enabled && matches!(a.status, AgentStatus::Detected))
             .map(|a| a.id)
             .collect();
         futures_util::future::join_all(ids.into_iter().map(|id| self.connect(id))).await;
@@ -221,7 +280,7 @@ impl Agents {
             agent.status = AgentStatus::Connecting;
             cmd
         };
-        let status = match acp::handshake(&cmd, &self.workdir, HANDSHAKE_TIMEOUT).await {
+        let status = match acp::handshake(&cmd, &self.workdir, self.timeout).await {
             Ok(handshake) => AgentStatus::Ready { handshake },
             Err(e) => AgentStatus::Failed {
                 message: e.to_string(),
@@ -263,6 +322,8 @@ if [ "$1" = "--version" ]; then echo "opencode 1.4.2"; exit 0; fi
 if [ "$1" != "acp" ]; then exit 2; fi
 read line
 echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1,"agentInfo":{"name":"opencode","version":"1.4.2"}}}'
+read line
+echo '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"s","configOptions":[{"id":"model","name":"Modèle","category":"model","type":"select","currentValue":"qwen","options":[{"value":"qwen","name":"Qwen"}]}]}}'
 sleep 30
 "#,
         )
@@ -283,7 +344,7 @@ sleep 30
         );
         assert_eq!(found[1].acp.as_ref().unwrap().args, ["acp"]);
 
-        let agents = Agents::new(dir.path());
+        let agents = Agents::new(dir.path()).handshake_timeout(Duration::from_secs(5));
         agents.inner.write().await.agents = found;
         agents.connect_all().await;
         let snap = agents.snapshot().await;
@@ -291,6 +352,7 @@ sleep 30
             panic!("opencode devrait être prêt : {:?}", snap.agents[1].status)
         };
         assert_eq!(handshake.agent_version.as_deref(), Some("1.4.2"));
+        assert_eq!(handshake.options[0].current_value, "qwen");
         assert!(matches!(snap.agents[0].status, AgentStatus::Failed { .. }));
     }
 
@@ -317,7 +379,7 @@ sleep 30
         let opencode = dir.path().join("opencode");
         std::fs::write(
             &opencode,
-            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 1.0; exit 0; fi\nread line\necho '{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":1}}'\nsleep 30\n",
+            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 1.0; exit 0; fi\nread line\necho '{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":1}}'\nread line\necho '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"sessionId\":\"s\"}}'\nsleep 30\n",
         )
         .unwrap();
         std::fs::set_permissions(&opencode, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -326,7 +388,8 @@ sleep 30
             servers: vec![],
             home: None,
         };
-        let agents = Agents::with_search(dir.path(), search);
+        let agents =
+            Agents::with_search(dir.path(), search).handshake_timeout(Duration::from_secs(5));
         // Vérifié avant toute détection : sans cela, on sonderait la vraie machine.
         let kept = agents.search.as_ref().expect("recherche donnée");
         assert_eq!(kept.dirs, [dir.path().to_path_buf()]);
@@ -351,5 +414,106 @@ sleep 30
         assert!(s.dirs.contains(&PathBuf::from("/usr/bin")));
         assert_eq!(s.servers.len(), LOCAL_SERVERS.len());
         assert_eq!(s.home, dirs::home_dir());
+    }
+
+    #[tokio::test]
+    async fn disabled_agents_are_found_but_not_launched() {
+        let dir = tempfile::tempdir().unwrap();
+        let opencode = dir.path().join("opencode");
+        std::fs::write(
+            &opencode,
+            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 1.0; exit 0; fi\nread line\necho '{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":1}}'\nread line\necho '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"sessionId\":\"s\"}}'\nsleep 30\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&opencode, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let agents = Agents::with_search(
+            dir.path(),
+            Search {
+                dirs: vec![dir.path().to_path_buf()],
+                ..Default::default()
+            },
+        )
+        .handshake_timeout(Duration::from_secs(5));
+        agents.set_disabled(["opencode".to_string()]).await;
+        agents.scan_and_connect().await;
+        let snap = agents.snapshot().await;
+        assert!(!snap.agents[0].enabled);
+        assert!(matches!(snap.agents[0].status, AgentStatus::Detected));
+
+        agents.set_disabled([]).await;
+        assert!(agents.snapshot().await.agents[0].enabled);
+        agents.connect_idle().await;
+        assert!(matches!(
+            agents.snapshot().await.agents[0].status,
+            AgentStatus::Ready { .. }
+        ));
+    }
+
+    #[tokio::test]
+    async fn connect_idle_skips_disabled_and_already_contacted_agents() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("agent");
+        std::fs::write(
+            &exe,
+            "#!/bin/sh\nread line\necho '{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":1}}'\nread line\necho '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"sessionId\":\"s\"}}'\nsleep 30\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let make = |id: &'static str, enabled: bool, status: AgentStatus| DetectedAgent {
+            id,
+            name: id,
+            vendor: "",
+            path: exe.clone(),
+            version: None,
+            acp: Some(AcpCommand {
+                program: exe.clone(),
+                args: vec![],
+            }),
+            enabled,
+            status,
+        };
+        let agents = Agents::new(dir.path()).handshake_timeout(Duration::from_secs(5));
+        agents.inner.write().await.agents = vec![
+            make("off", false, AgentStatus::Detected),
+            make(
+                "failed",
+                true,
+                AgentStatus::Failed {
+                    message: "non".into(),
+                },
+            ),
+            make("idle", true, AgentStatus::Detected),
+        ];
+        agents.connect_idle().await;
+        let snap = agents.snapshot().await;
+        assert!(matches!(snap.agents[0].status, AgentStatus::Detected));
+        assert!(matches!(snap.agents[1].status, AgentStatus::Failed { .. }));
+        assert!(matches!(snap.agents[2].status, AgentStatus::Ready { .. }));
+    }
+
+    #[tokio::test]
+    async fn the_handshake_timeout_is_applied() {
+        let dir = tempfile::tempdir().unwrap();
+        let mute = dir.path().join("muet");
+        std::fs::write(&mute, "#!/bin/sh\nsleep 30\n").unwrap();
+        std::fs::set_permissions(&mute, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let agents = Agents::new(dir.path()).handshake_timeout(Duration::from_millis(200));
+        agents.inner.write().await.agents = vec![DetectedAgent {
+            id: "muet",
+            name: "muet",
+            vendor: "",
+            path: mute.clone(),
+            version: None,
+            acp: Some(AcpCommand {
+                program: mute,
+                args: vec![],
+            }),
+            enabled: true,
+            status: AgentStatus::Detected,
+        }];
+        let status = tokio::time::timeout(Duration::from_secs(3), agents.connect("muet"))
+            .await
+            .expect("le délai court doit s'appliquer");
+        assert!(matches!(status, Some(AgentStatus::Failed { .. })));
     }
 }
