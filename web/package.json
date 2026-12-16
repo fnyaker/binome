@@ -6,16 +6,25 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "mutation": "stryker run",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "loro-crdt": "1.21",
     "solid-js": "1.9"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
+    "@types/node": "^26.6.12",
+    "jsdom": "^31.3.0",
     "typescript": "^5.9.3",
     "vite": "^8.4.4",
     "vite-plugin-solid": "2.11",
-    "vite-plugin-wasm": "3.6"
+    "vite-plugin-wasm": "3.6",
+    "vitest": "^5.1.2"
   }
 }

@@ -13,10 +13,15 @@ use tokio::process::Command;
 
 /// Dossiers où chercher les commandes : `PATH` puis les emplacements usuels.
 pub fn search_dirs() -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = env::var_os("PATH")
+    search_dirs_in(env::var_os("PATH"), dirs::home_dir())
+}
+
+/// Comme [`search_dirs`], pour un `PATH` et un dossier personnel donnés.
+pub fn search_dirs_in(path: Option<OsString>, home: Option<PathBuf>) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = path
         .map(|p| env::split_paths(&p).collect())
         .unwrap_or_default();
-    if let Some(home) = dirs::home_dir() {
+    if let Some(home) = home {
         for rel in [
             ".local/bin",
             ".npm-global/bin",
@@ -62,6 +67,7 @@ fn is_executable(p: &Path) -> bool {
 }
 
 #[cfg(not(unix))]
+#[mutants::skip] // jamais compilé sous Linux, où tournent les tests par mutation
 fn is_executable(p: &Path) -> bool {
     p.is_file()
 }
@@ -94,17 +100,22 @@ pub async fn version_of(path: &Path) -> Option<String> {
 /// qui survient quand un exécutable vient d'être écrit (mise à jour d'un
 /// agent en cours, ou tests).
 pub async fn spawn(cmd: &mut Command) -> std::io::Result<tokio::process::Child> {
-    const ETXTBSY: i32 = 26;
     let mut tries = 0;
     loop {
         match cmd.spawn() {
-            Err(e) if e.raw_os_error() == Some(ETXTBSY) && cfg!(unix) && tries < 10 => {
+            Err(e) if should_retry(&e, tries) => {
                 tries += 1;
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
             other => return other,
         }
     }
+}
+
+/// Faut-il réessayer après l'échec numéro `tries` (compté depuis 0) ?
+fn should_retry(e: &std::io::Error, tries: u32) -> bool {
+    const ETXTBSY: i32 = 26;
+    e.raw_os_error() == Some(ETXTBSY) && tries < 10
 }
 
 #[cfg(all(test, unix))]
@@ -133,5 +144,33 @@ mod tests {
         std::fs::write(&exe, "#!/bin/sh\necho\necho 'fake 1.2.3'\n").unwrap();
         std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(version_of(&exe).await.as_deref(), Some("fake 1.2.3"));
+    }
+
+    #[test]
+    fn search_dirs_put_path_first_then_usual_places_without_duplicates() {
+        let path = env::join_paths(["/opt/a", "/opt/b", "/opt/a"]).unwrap();
+        let dirs = search_dirs_in(Some(path), Some(PathBuf::from("/home/m")));
+        assert_eq!(
+            dirs[..2],
+            [PathBuf::from("/opt/a"), PathBuf::from("/opt/b")]
+        );
+        assert_eq!(dirs[2], PathBuf::from("/home/m/.local/bin"));
+        assert!(dirs.contains(&PathBuf::from("/home/m/.opencode/bin")));
+        assert!(dirs.contains(&PathBuf::from("/usr/local/bin")));
+        assert_eq!(dirs.iter().filter(|d| d.ends_with("a")).count(), 1);
+
+        let bare = search_dirs_in(None, None);
+        assert_eq!(bare.first(), Some(&PathBuf::from("/usr/local/bin")));
+        assert!(search_dirs().contains(&PathBuf::from("/usr/bin")));
+    }
+
+    #[test]
+    fn retries_only_busy_executables_a_few_times() {
+        let busy = std::io::Error::from_raw_os_error(26);
+        let missing = std::io::Error::from_raw_os_error(2);
+        assert!(should_retry(&busy, 0));
+        assert!(should_retry(&busy, 9));
+        assert!(!should_retry(&busy, 10));
+        assert!(!should_retry(&missing, 0));
     }
 }

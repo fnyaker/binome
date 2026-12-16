@@ -1,5 +1,6 @@
 //! Serveurs de modèles locaux compatibles OpenAI (`GET /v1/models`).
 
+use std::path::Path;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -21,7 +22,8 @@ pub struct LocalServer {
 }
 
 /// Sonde chaque serveur connu ; ne renvoie que ceux qui répondent.
-pub async fn probe_all(specs: &[LocalServerSpec]) -> Vec<LocalServer> {
+/// Les fichiers de clé sont lus relativement à `home`.
+pub async fn probe_all(specs: &[LocalServerSpec], home: Option<&Path>) -> Vec<LocalServer> {
     let client = match reqwest::Client::builder()
         .timeout(Duration::from_millis(1500))
         .no_proxy()
@@ -31,7 +33,7 @@ pub async fn probe_all(specs: &[LocalServerSpec]) -> Vec<LocalServer> {
         Err(_) => return Vec::new(),
     };
     let probes = specs.iter().map(|s| {
-        let key = s.key_file.and_then(read_key);
+        let key = home.zip(s.key_file).and_then(|(h, rel)| read_key(h, rel));
         probe(&client, s.id, s.name, s.base_url.to_string(), key)
     });
     futures_util::future::join_all(probes)
@@ -77,15 +79,18 @@ pub async fn probe(
     })
 }
 
-fn read_key(rel: &str) -> Option<String> {
-    let path = dirs::home_dir()?.join(rel);
-    let key = std::fs::read_to_string(path).ok()?.trim().to_string();
+fn read_key(home: &Path, rel: &str) -> Option<String> {
+    let key = std::fs::read_to_string(home.join(rel))
+        .ok()?
+        .trim()
+        .to_string();
     (!key.is_empty()).then_some(key)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog::LocalServerSpec;
     use axum::http::HeaderMap;
     use axum::{Json, Router, routing::get};
 
@@ -119,5 +124,54 @@ mod tests {
         // Rien n'écoute sur ce port : pas de serveur.
         let closed = "http://127.0.0.1:9/v1".to_string();
         assert!(probe(&client, "x", "x", closed, None).await.is_none());
+    }
+
+    /// Un serveur local qui exige `Bearer <key>` s'il en reçoit une.
+    async fn serve_models(expected: Option<&'static str>) -> &'static str {
+        let app = Router::new().route(
+            "/v1/models",
+            get(move |h: HeaderMap| async move {
+                let auth = h.get("authorization").and_then(|v| v.to_str().ok());
+                assert_eq!(auth, expected.map(|k| format!("Bearer {k}")).as_deref());
+                Json(serde_json::json!({ "data": [{ "id": "m" }] }))
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        Box::leak(format!("http://{addr}/v1").into_boxed_str())
+    }
+
+    #[tokio::test]
+    async fn probe_all_reads_keys_from_home() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(home.path().join("cle")).unwrap();
+        std::fs::write(home.path().join("cle/omarchy"), "  s3cret\n").unwrap();
+        std::fs::write(home.path().join("cle/vide"), "  \n").unwrap();
+        let specs = [
+            LocalServerSpec {
+                id: "avec-cle",
+                name: "Avec clé",
+                base_url: serve_models(Some("s3cret")).await,
+                key_file: Some("cle/omarchy"),
+            },
+            LocalServerSpec {
+                id: "cle-vide",
+                name: "Clé vide",
+                base_url: serve_models(None).await,
+                key_file: Some("cle/vide"),
+            },
+            LocalServerSpec {
+                id: "eteint",
+                name: "Éteint",
+                base_url: "http://127.0.0.1:9/v1",
+                key_file: None,
+            },
+        ];
+        let found = probe_all(&specs, Some(home.path())).await;
+        let summary: Vec<_> = found.iter().map(|s| (s.id, s.has_key)).collect();
+        assert_eq!(summary, [("avec-cle", true), ("cle-vide", false)]);
+        assert_eq!(found[0].api_key.as_deref(), Some("s3cret"));
+        assert!(probe_all(&specs[2..], None).await.is_empty());
     }
 }

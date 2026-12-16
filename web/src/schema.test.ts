@@ -1,0 +1,146 @@
+import { LoroDoc, LoroMap, LoroText } from "loro-crdt";
+import { describe, expect, it } from "vitest";
+
+import * as S from "./schema";
+
+function project() {
+  const doc = new LoroDoc();
+  const root = doc.getMap("canvases").setContainer(S.ROOT_CANVAS, new LoroMap());
+  root.set("name", "Canevas principal");
+  root.set("parent", null);
+  doc.commit();
+  return doc;
+}
+
+const json = (doc: LoroDoc) => doc.toJSON() as S.ProjectJSON;
+
+describe("identifiants", () => {
+  it("fait 12 caractères hexadécimaux et ne se répète pas", () => {
+    const ids = new Set(Array.from({ length: 200 }, S.newId));
+    expect(ids.size).toBe(200);
+    for (const id of ids) expect(id).toMatch(/^[0-9a-f]{12}$/);
+  });
+});
+
+describe("notes et éléments", () => {
+  it("crée une note avec sa taille par défaut et son texte", () => {
+    const doc = project();
+    const id = S.createNote(doc, S.ROOT_CANVAS, 10, 20, "Hypothèse");
+    doc.commit();
+    expect(json(doc).elements[id]).toEqual({
+      canvas: "root", kind: "note", x: 10, y: 20, w: 220, h: 140, text: "Hypothèse",
+    });
+  });
+
+  it("crée une note vide sans texte", () => {
+    const doc = project();
+    const id = S.createNote(doc, S.ROOT_CANVAS, 0, 0);
+    expect(json(doc).elements[id].text).toBe("");
+    expect(S.childText(doc, "elements", id, "text")).toBeInstanceOf(LoroText);
+  });
+
+  it("arrondit les positions au pixel", () => {
+    const doc = project();
+    const id = S.createNote(doc, S.ROOT_CANVAS, 0, 0);
+    S.moveElement(doc, id, 10.4, 20.6);
+    expect(json(doc).elements[id]).toMatchObject({ x: 10, y: 21 });
+  });
+
+  it("borne la taille minimale d'un élément", () => {
+    const doc = project();
+    const id = S.createNote(doc, S.ROOT_CANVAS, 0, 0);
+    S.resizeElement(doc, id, 50, 10);
+    expect(json(doc).elements[id]).toMatchObject({ w: 120, h: 60 });
+    S.resizeElement(doc, id, 300.7, 200.2);
+    expect(json(doc).elements[id]).toMatchObject({ w: 301, h: 200 });
+  });
+
+  it("supprime un élément", () => {
+    const doc = project();
+    const id = S.createNote(doc, S.ROOT_CANVAS, 0, 0);
+    S.deleteElement(doc, id);
+    expect(json(doc).elements[id]).toBeUndefined();
+  });
+
+  it("refuse un élément inconnu", () => {
+    const doc = project();
+    expect(() => S.moveElement(doc, "absent", 0, 0)).toThrow("elements/absent introuvable");
+    expect(() => S.childText(doc, "elements", "absent", "text")).toThrow();
+  });
+
+  it("refuse un champ qui n'est pas un texte", () => {
+    const doc = project();
+    const id = S.createNote(doc, S.ROOT_CANVAS, 0, 0);
+    expect(() => S.childText(doc, "elements", id, "kind")).toThrow("n'est pas un texte");
+  });
+});
+
+describe("sous-canevas", () => {
+  it("crée le canevas et son portail, reliés", () => {
+    const doc = project();
+    const { canvasId, portal } = S.createSubcanvas(doc, S.ROOT_CANVAS, "Détails", 5, 6);
+    const p = json(doc);
+    expect(p.canvases[canvasId]).toEqual({ name: "Détails", parent: "root" });
+    expect(p.elements[portal]).toMatchObject({
+      canvas: "root", kind: "portal", target: canvasId, text: "Détails", x: 5, y: 6, w: 220, h: 130,
+    });
+  });
+
+  it("renomme un canevas", () => {
+    const doc = project();
+    const { canvasId } = S.createSubcanvas(doc, S.ROOT_CANVAS, "A", 0, 0);
+    S.renameCanvas(doc, canvasId, "B");
+    expect(json(doc).canvases[canvasId].name).toBe("B");
+  });
+
+  it("donne le chemin depuis le canevas principal", () => {
+    const doc = project();
+    const a = S.createSubcanvas(doc, S.ROOT_CANVAS, "A", 0, 0).canvasId;
+    const b = S.createSubcanvas(doc, a, "B", 0, 0).canvasId;
+    expect(S.canvasPath(json(doc), b)).toEqual(["root", a, b]);
+    expect(S.canvasPath(json(doc), "root")).toEqual(["root"]);
+    expect(S.canvasPath(json(doc), "absent")).toEqual([]);
+  });
+
+  it("ne boucle pas sur un cycle de parents", () => {
+    const p = S.emptyProject();
+    p.canvases = { a: { name: "a", parent: "b" }, b: { name: "b", parent: "a" } };
+    expect(S.canvasPath(p, "a")).toEqual(["b", "a"]);
+  });
+});
+
+describe("sections et documents", () => {
+  it("crée, renomme et ordonne une section", () => {
+    const doc = project();
+    const id = S.createSection(doc, "Notes", 3);
+    S.renameSection(doc, id, "Lectures");
+    expect(json(doc).sections[id]).toEqual({ name: "Lectures", order: 3 });
+  });
+
+  it("crée un document vide dans sa section, puis le titre et le supprime", () => {
+    const doc = project();
+    const s = S.createSection(doc, "Notes", 0);
+    const d = S.createDocument(doc, s, "Sans titre");
+    expect(json(doc).documents[d]).toMatchObject({ title: "Sans titre", section: s, body: "" });
+    expect(typeof json(doc).documents[d].order).toBe("number");
+    S.setDocumentTitle(doc, d, "Questions");
+    S.childText(doc, "documents", d, "body").update("1. Pourquoi ?");
+    expect(json(doc).documents[d]).toMatchObject({ title: "Questions", body: "1. Pourquoi ?" });
+    S.deleteDocument(doc, d);
+    expect(json(doc).documents[d]).toBeUndefined();
+  });
+
+  it("renomme le projet", () => {
+    const doc = project();
+    S.renameProject(doc, "Calcul quantique");
+    expect(json(doc).meta.name).toBe("Calcul quantique");
+  });
+});
+
+describe("projet vide", () => {
+  it("a toutes les racines du schéma", () => {
+    expect(S.emptyProject()).toEqual({
+      meta: { name: "", schema: 1 }, sections: {}, documents: {}, canvases: {}, elements: {},
+    });
+  });
+});

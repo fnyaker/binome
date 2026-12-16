@@ -91,5 +91,8 @@ mod tests {
         assert_eq!(token_from(&h, None), None);
         assert!(constant_time_eq(b"abc", b"abc"));
         assert!(!constant_time_eq(b"abc", b"abd"));
+        // Deux différences qui s'annuleraient par un « ou exclusif ».
+        assert!(!constant_time_eq(b"ab", b"ba"));
+        assert!(!constant_time_eq(b"abc", b"ab"));
     }
 }

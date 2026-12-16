@@ -108,7 +108,7 @@ export function createElement(
   e.set("w", w);
   e.set("h", h);
   const t = e.setContainer("text", new LoroText());
-  if (text) t.insert(0, text);
+  t.insert(0, text);
   return id;
 }
 

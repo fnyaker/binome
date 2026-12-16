@@ -45,7 +45,20 @@ cd web && npm run dev
 
 En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build` suffit pour voir l'interface à jour sans recompiler Rust.
 
-Tests : `cargo test` (dont un test d'intégration où deux clients WebSocket et le moteur éditent le même canevas) et `cd web && npm run check`.
+## Tests
+
+**Règle du dépôt : on écrit toujours les tests avant le code.** Un changement commence par un test qui échoue, puis le code qui le fait passer. Une PR n'est fusionnée que si toute la CI est verte, tests par mutation compris.
+
+| Niveau | Commande | Ce qui est vérifié |
+| --- | --- | --- |
+| Unitaires Rust | `cargo test` | Schéma, protocole, stockage, sécurité, détection des agents |
+| Intégration Rust | `cargo test -p binome-server --test sync` | Le vrai serveur, deux clients WebSocket qui éditent le même canevas, jeton et origine |
+| Unitaires front | `cd web && npm test` | Schéma, API, synchronisation (WebSocket simulé) avec Vitest |
+| Navigateur | `cd web && npm run build && npm run e2e` | Deux onglets Chromium sur le vrai moteur (Playwright) |
+| Mutation Rust | `cargo mutants` | Chaque mutant doit être tué par un test |
+| Mutation front | `cd web && npm run mutation` | Score Stryker ≥ 95 % (rapport dans `web/reports/mutation`) |
+
+Un mutant équivalent (qui ne change pas le comportement) est marqué dans le code avec la raison : `// Stryker disable next-line …` côté TypeScript, `#[mutants::skip]` côté Rust.
 
 ## Organisation
 

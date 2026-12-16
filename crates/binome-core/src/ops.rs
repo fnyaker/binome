@@ -221,4 +221,36 @@ mod tests {
             .unwrap();
         assert_eq!(a.get_deep_value(), b.get_deep_value());
     }
+
+    fn json(doc: &LoroDoc) -> serde_json::Value {
+        serde_json::to_value(doc.get_deep_value()).unwrap()
+    }
+
+    #[test]
+    fn sections_and_documents_are_stored_under_their_id() {
+        let doc = LoroDoc::new();
+        init_project(&doc, "p").unwrap();
+        let s = create_section(&doc, "Sources", 2.0).unwrap();
+        let d = create_document(&doc, &s, "Notes", "Premier jet").unwrap();
+        let v = json(&doc);
+        assert_eq!(v["sections"][&s]["name"], "Sources");
+        assert_eq!(v["sections"][&s]["order"], 2.0);
+        assert_eq!(v["documents"][&d]["title"], "Notes");
+        assert_eq!(v["documents"][&d]["section"], s.as_str());
+        assert_eq!(v["documents"][&d]["body"], "Premier jet");
+    }
+
+    #[test]
+    fn move_and_delete_change_the_element() {
+        let doc = LoroDoc::new();
+        init_project(&doc, "p").unwrap();
+        let id = create_note(&doc, schema::ROOT_CANVAS, 0.0, 0.0, "x").unwrap();
+        move_element(&doc, &id, 12.0, 34.0).unwrap();
+        let v = json(&doc);
+        assert_eq!(v["elements"][&id]["x"], 12.0);
+        assert_eq!(v["elements"][&id]["y"], 34.0);
+        delete_element(&doc, &id).unwrap();
+        assert!(elements_of(&doc, schema::ROOT_CANVAS).is_empty());
+        assert!(move_element(&doc, &id, 1.0, 1.0).is_err());
+    }
 }

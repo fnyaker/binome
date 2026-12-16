@@ -5,7 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
+  # Tests unitaires et d'intégration Rust, puis test navigateur sur le vrai moteur.
   test:
     runs-on: ubuntu-latest
     steps:
@@ -27,3 +31,56 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --all
+      - name: Navigateur (Playwright, deux onglets)
+        working-directory: web
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e
+
+  # Tests unitaires et par mutation de l'interface.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - working-directory: web
+        run: npm ci
+      - working-directory: web
+        run: npm run check
+      - working-directory: web
+        run: npm test
+      - name: Mutation (Stryker, seuil 95 %)
+        working-directory: web
+        run: npm run mutation
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rapport-stryker
+          path: web/reports/mutation
+          if-no-files-found: ignore
+
+  # Tests par mutation du moteur, répartis sur plusieurs machines.
+  mutants:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants
+      - run: cargo mutants --no-shuffle -vV --shard ${{ matrix.shard }}/4 --timeout 120
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutants-${{ matrix.shard }}
+          path: mutants.out
+          if-no-files-found: ignore

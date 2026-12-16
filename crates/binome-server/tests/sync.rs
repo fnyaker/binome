@@ -19,8 +19,12 @@ type Ws = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 const TOKEN: &str = "test-token";
 
 async fn start() -> (String, AppState, tempfile::TempDir) {
+    start_with(|store| AppState::new(store, TOKEN)).await
+}
+
+async fn start_with(make: impl FnOnce(Store) -> AppState) -> (String, AppState, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
-    let state = AppState::new(Store::open(dir.path()).unwrap(), TOKEN);
+    let state = make(Store::open(dir.path()).unwrap());
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(binome_server::serve(listener, state.clone()));
@@ -277,4 +281,150 @@ async fn agents_endpoint_reports_discovery() {
         .await
         .unwrap();
     assert_eq!(missing.status(), 404);
+}
+
+async fn next_json(ws: &mut Ws) -> ServerMsg {
+    loop {
+        if let Message::Text(t) = next(ws).await {
+            return serde_json::from_str(&t).unwrap();
+        }
+    }
+}
+
+#[tokio::test]
+async fn newcomer_is_welcomed_with_present_peers() {
+    let (host, _state, _dir) = start().await;
+    let p = create_project(&host, "Accueil").await;
+    let (_a, _) = join(&host, &p.id, "A").await;
+
+    let url = format!("ws://{host}/ws/projects/{}?token={TOKEN}", p.id);
+    let (mut b, _) = connect_async(url).await.unwrap();
+    let hello = r#"{"type":"hello","actor":{"id":"B","name":"B","kind":"human"}}"#;
+    b.send(Message::Text(hello.into())).await.unwrap();
+    let ServerMsg::Welcome { peers, .. } = next_json(&mut b).await else {
+        panic!("welcome attendu")
+    };
+    let names: Vec<_> = peers.iter().map(|p| p.actor.name.as_str()).collect();
+    assert_eq!(names, ["A"]);
+}
+
+#[tokio::test]
+async fn large_updates_are_accepted() {
+    let (host, _state, _dir) = start().await;
+    let p = create_project(&host, "Gros").await;
+    let (mut a, doc_a) = join(&host, &p.id, "A").await;
+    let (mut b, doc_b) = join(&host, &p.id, "B").await;
+    let big = "x".repeat(2 * 1024 * 1024);
+    send_edit(&mut a, &doc_a, |d| {
+        ops::create_note(d, ROOT_CANVAS, 0.0, 0.0, &big).unwrap();
+    })
+    .await;
+    recv_update(&mut b, &doc_b).await;
+    assert_eq!(doc_a.get_deep_value(), doc_b.get_deep_value());
+}
+
+#[tokio::test]
+async fn projects_are_listed() {
+    let (host, _state, _dir) = start().await;
+    let p = create_project(&host, "Listé").await;
+    let list: Vec<ProjectInfo> = reqwest::Client::new()
+        .get(format!("http://{host}/api/projects"))
+        .header("x-binome-token", TOKEN)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(list, [p]);
+}
+
+#[tokio::test]
+async fn wrong_token_is_refused() {
+    let (host, _state, _dir) = start().await;
+    let wrong = "x".repeat(TOKEN.len());
+    let res = reqwest::Client::new()
+        .get(format!("http://{host}/api/projects"))
+        .header("x-binome-token", wrong)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 401);
+}
+
+#[tokio::test]
+async fn interface_is_served_outside_api_and_ws() {
+    let (host, _state, _dir) = start().await;
+    let c = reqwest::Client::new();
+    let get = |path: &str| c.get(format!("http://{host}{path}")).send();
+
+    let index = get("/projet/quelconque").await.unwrap();
+    assert_eq!(index.status(), 200);
+    assert!(index.text().await.unwrap().contains("<title>Binome"));
+    assert_eq!(get("/ws/autre").await.unwrap().status(), 404);
+    assert_eq!(get("/api/autre").await.unwrap().status(), 404);
+
+    // Un fichier de l'interface construite est servi tel quel, avec son type.
+    let dist = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist/assets");
+    if let Some(js) = std::fs::read_dir(&dist).ok().and_then(|d| {
+        d.filter_map(Result::ok)
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .find(|n| n.ends_with(".js"))
+    }) {
+        let res = get(&format!("/assets/{js}")).await.unwrap();
+        assert_eq!(res.headers()["content-type"], "text/javascript");
+        assert!(
+            res.headers()["cache-control"]
+                .to_str()
+                .unwrap()
+                .contains("immutable")
+        );
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn agent_scan_runs_in_background() {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = tempfile::tempdir().unwrap();
+    let opencode = bin.path().join("opencode");
+    std::fs::write(
+        &opencode,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 1.0; exit 0; fi\nread line\necho '{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":1}}'\nsleep 30\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&opencode, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let search = binome_agents::Search {
+        dirs: vec![bin.path().to_path_buf()],
+        ..Default::default()
+    };
+    let (host, _state, _dir) = start_with(|store| {
+        let agents = binome_agents::Agents::with_search(store.root(), search);
+        AppState::with_agents(store, TOKEN, agents)
+    })
+    .await;
+    let c = reqwest::Client::new();
+    let scan = c
+        .post(format!("http://{host}/api/agents/scan"))
+        .header("x-binome-token", TOKEN)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(scan.status(), 202);
+    for _ in 0..100 {
+        let body: serde_json::Value = c
+            .get(format!("http://{host}/api/agents"))
+            .header("x-binome-token", TOKEN)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        if body["agents"][0]["status"]["state"] == "ready" {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("opencode devrait être prêt");
 }

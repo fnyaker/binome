@@ -322,4 +322,37 @@ mod tests {
             Err(StoreError::NotFound(_))
         ));
     }
+
+    fn is_rfc3339(s: &str) -> bool {
+        OffsetDateTime::parse(s, &Rfc3339).is_ok()
+    }
+
+    #[test]
+    fn dates_are_rfc3339() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let p = store.create_project("d").unwrap();
+        assert!(is_rfc3339(&p.created_at), "{}", p.created_at);
+        assert!(is_rfc3339(&p.updated_at), "{}", p.updated_at);
+        let entries = store.journal(&p.id).unwrap().recent(1).unwrap();
+        assert!(is_rfc3339(&entries[0].at), "{}", entries[0].at);
+    }
+
+    #[test]
+    fn accepts_dash_and_underscore_ids() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        for id in ["a-b", "a_b", &"x".repeat(64)] {
+            assert!(
+                matches!(store.load_doc(id), Err(StoreError::NotFound(_))),
+                "{id}"
+            );
+        }
+        for id in ["", "a/b", "a.b", &"x".repeat(65)] {
+            assert!(
+                matches!(store.load_doc(id), Err(StoreError::BadId(_))),
+                "{id}"
+            );
+        }
+    }
 }
