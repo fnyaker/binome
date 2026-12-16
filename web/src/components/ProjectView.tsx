@@ -4,7 +4,7 @@ import { ProjectInfo, actorColor, api, localActor } from "../api";
 import * as S from "../schema";
 import { choiceName } from "../settings";
 import { ProjectSync } from "../sync";
-import AgentsPanel from "./AgentsPanel";
+import HarnessPanel from "./HarnessPanel";
 import Canvas from "./Canvas";
 import DocEditor from "./DocEditor";
 import ProjectSettingsDialog from "./ProjectSettingsDialog";
@@ -21,9 +21,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   const [info, { mutate: setInfo }] = createResource(async () =>
     (await api.listProjects()).find((p) => p.id === props.projectId),
   );
-  const [discovery] = createResource(api.agents);
-  const detected = (id: string) => discovery()?.agents.find((a) => a.id === id);
-  const agentName = (id: string) => detected(id)?.name ?? id;
+  const [discovery] = createResource(api.harnesses);
+  const harnessOf = (id: string) => discovery()?.harnesses.find((h) => h.id === id);
+  const harnessName = (id: string) => harnessOf(id)?.name ?? id;
 
   // Si le canevas ou le document affiché disparaît (suppression distante), on revient en lieu sûr.
   const currentCanvas = createMemo(() => (st.canvases[canvas()] ? canvas() : S.ROOT_CANVAS));
@@ -136,9 +136,13 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           <For each={info()?.agents ?? []} fallback={<li class="muted small">Aucun agent.</li>}>
             {(a, i) => (
               <li>
-                <span class="agent-name">{agentName(a.id)}</span>
+                <span class="agent-name">{a.name}</span>
                 <span class="muted small">
-                  {[choiceName(detected(a.id), "model", a.model), choiceName(detected(a.id), "thought_level", a.effort)]
+                  {[
+                    harnessName(a.harness),
+                    choiceName(harnessOf(a.harness), "model", a.model),
+                    choiceName(harnessOf(a.harness), "thought_level", a.effort),
+                  ]
                     .filter(Boolean)
                     .join(" · ")}
                   {i() === 0 ? " (par défaut)" : ""}
@@ -222,8 +226,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           </For>
         </ul>
 
-        <h3>Agents du PC</h3>
-        <AgentsPanel compact />
+        <h3>Harness du PC</h3>
+        <HarnessPanel compact />
 
         <h3>Journal</h3>
         <ul class="journal">

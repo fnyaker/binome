@@ -258,10 +258,10 @@ async fn token_and_origin_are_enforced() {
 }
 
 #[tokio::test]
-async fn agents_endpoint_reports_discovery() {
+async fn harnesses_endpoint_reports_discovery() {
     let (host, _state, _dir) = start().await;
     let c = reqwest::Client::new();
-    let url = format!("http://{host}/api/agents");
+    let url = format!("http://{host}/api/harnesses");
     assert_eq!(c.get(&url).send().await.unwrap().status(), 401);
     let body: serde_json::Value = c
         .get(&url)
@@ -272,10 +272,10 @@ async fn agents_endpoint_reports_discovery() {
         .json()
         .await
         .unwrap();
-    assert!(body["agents"].is_array());
+    assert!(body["harnesses"].is_array());
     assert!(body["localServers"].is_array());
     let missing = c
-        .post(format!("http://{host}/api/agents/absent/connect"))
+        .post(format!("http://{host}/api/harnesses/absent/connect"))
         .header("x-binome-token", TOKEN)
         .send()
         .await
@@ -406,7 +406,7 @@ async fn agent_scan_runs_in_background() {
     .await;
     let c = reqwest::Client::new();
     let scan = c
-        .post(format!("http://{host}/api/agents/scan"))
+        .post(format!("http://{host}/api/harnesses/scan"))
         .header("x-binome-token", TOKEN)
         .send()
         .await
@@ -414,7 +414,7 @@ async fn agent_scan_runs_in_background() {
     assert_eq!(scan.status(), 202);
     for _ in 0..100 {
         let body: serde_json::Value = c
-            .get(format!("http://{host}/api/agents"))
+            .get(format!("http://{host}/api/harnesses"))
             .header("x-binome-token", TOKEN)
             .send()
             .await
@@ -422,7 +422,7 @@ async fn agent_scan_runs_in_background() {
             .json()
             .await
             .unwrap();
-        if body["agents"][0]["status"]["state"] == "ready" {
+        if body["harnesses"][0]["status"]["state"] == "ready" {
             return;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -442,15 +442,15 @@ async fn settings_are_saved_and_shape_new_projects() {
     let get = || api(&host, reqwest::Method::GET, "/api/settings").send();
     let initial: serde_json::Value = get().await.unwrap().json().await.unwrap();
     assert_eq!(initial["writeMode"], "direct");
-    assert_eq!(initial["defaultAgent"], serde_json::Value::Null);
+    assert_eq!(initial["defaultHarness"], serde_json::Value::Null);
 
     let wanted = serde_json::json!({
         "theme": "dark",
-        "agents": {
+        "harnesses": {
             "codex": { "enabled": false, "model": null, "effort": null },
             "opencode": { "enabled": true, "model": "qwen", "effort": "high" }
         },
-        "defaultAgent": "opencode",
+        "defaultHarness": "opencode",
         "writeMode": "suggestion"
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
@@ -462,28 +462,41 @@ async fn settings_are_saved_and_shape_new_projects() {
     let again: serde_json::Value = get().await.unwrap().json().await.unwrap();
     assert_eq!(again, wanted);
     assert_eq!(
-        state.store().settings().unwrap().disabled_agents(),
+        state.store().settings().unwrap().disabled_harnesses(),
         ["codex"]
     );
 
-    // Un nouveau projet reçoit l'agent par défaut, avec son modèle et son effort.
+    // Un nouveau projet reçoit un agent « Assistant » du harness par défaut,
+    // avec son modèle et son effort.
     let p = create_project(&host, "Avec agent").await;
-    assert_eq!(
-        p.agents,
-        [binome_store::ProjectAgent {
-            id: "opencode".into(),
-            model: Some("qwen".into()),
-            effort: Some("high".into()),
-        }]
-    );
+    assert_eq!(p.agents.len(), 1);
+    let a = &p.agents[0];
+    assert_eq!(a.name, "Assistant");
+    assert_eq!(a.harness, "opencode");
+    assert_eq!(a.model.as_deref(), Some("qwen"));
+    assert_eq!(a.effort.as_deref(), Some("high"));
+    assert!(!a.id.is_empty());
+
+    // Sans harness par défaut, le projet commence sans agent.
+    let none = serde_json::json!({ "theme": "dark" });
+    api(&host, reqwest::Method::PUT, "/api/settings")
+        .json(&none)
+        .send()
+        .await
+        .unwrap();
+    assert!(create_project(&host, "Sans agent").await.agents.is_empty());
 }
 
 #[tokio::test]
 async fn project_settings_can_be_changed() {
-    let (host, _state, _dir) = start().await;
+    let (host, state, _dir) = start().await;
     let p = create_project(&host, "Réglé").await;
     let body = serde_json::json!({
-        "agents": [{ "id": "codex", "model": "gpt", "effort": null }, { "id": "opencode" }],
+        "agents": [
+            { "id": "a1", "name": "Rédacteur", "harness": "codex", "model": "gpt", "effort": null },
+            { "id": "a2", "name": "Critique", "harness": "codex" },
+            { "id": "a3", "name": "Codeur", "harness": "opencode" }
+        ],
         "writeMode": "suggestion"
     });
     let res = api(
@@ -497,9 +510,35 @@ async fn project_settings_can_be_changed() {
     .unwrap();
     assert_eq!(res.status(), 200);
     let info: ProjectInfo = res.json().await.unwrap();
-    assert_eq!(info.agents.len(), 2);
+    assert_eq!(
+        info.agents.len(),
+        3,
+        "un harness peut fournir plusieurs agents"
+    );
     assert_eq!(info.agents[0].model.as_deref(), Some("gpt"));
+    assert_eq!(info.agents[1].harness, "codex");
     assert_eq!(info.write_mode, Some(binome_store::WriteMode::Suggestion));
+
+    // Deux agents du même nom : refusé, rien n'est enregistré.
+    let twins = serde_json::json!({
+        "agents": [
+            { "id": "a1", "name": "Critique", "harness": "codex" },
+            { "id": "a2", "name": "critique", "harness": "opencode" }
+        ]
+    });
+    let res = api(
+        &host,
+        reqwest::Method::PUT,
+        &format!("/api/projects/{}/settings", p.id),
+    )
+    .json(&twins)
+    .send()
+    .await
+    .unwrap();
+    assert_eq!(res.status(), 400);
+    assert!(res.text().await.unwrap().contains("critique"));
+    let kept = state.store().project(&p.id).unwrap();
+    assert_eq!(kept.agents.len(), 3);
     let missing = api(&host, reqwest::Method::PUT, "/api/projects/absent/settings")
         .json(&body)
         .send()
@@ -583,9 +622,9 @@ async fn startup_applies_settings_and_empties_old_trash() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path()).unwrap();
     let mut settings = binome_store::Settings::default();
-    settings.agents.insert(
+    settings.harnesses.insert(
         "opencode".into(),
-        binome_store::AgentPrefs {
+        binome_store::HarnessPrefs {
             enabled: false,
             model: None,
             effort: None,
@@ -619,5 +658,5 @@ async fn startup_applies_settings_and_empties_old_trash() {
     );
     agents.scan_and_connect().await;
     let snap = agents.snapshot().await;
-    assert!(!snap.agents[0].enabled, "l'agent décoché reste inactif");
+    assert!(!snap.agents[0].enabled, "le harness décoché reste inactif");
 }

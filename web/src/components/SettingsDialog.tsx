@@ -1,11 +1,11 @@
 import { For, Show, createResource, createSignal } from "solid-js";
 
-import { ConfigOption, DetectedAgent, Settings, api, localActor, setLocalName } from "../api";
-import { agentPrefs, applyTheme, optionOf, withAgentPrefs } from "../settings";
+import { ConfigOption, Harness, Settings, api, localActor, setLocalName } from "../api";
+import { harnessPrefs, applyTheme, optionOf, withHarnessPrefs } from "../settings";
 import Modal from "./Modal";
 
 /** Liste déroulante d'une option de session (modèle, effort). `null` : la
- * valeur par défaut de l'agent. */
+ * valeur par défaut du harness. */
 export function OptionSelect(props: {
   option: ConfigOption | undefined;
   value: string | null;
@@ -28,10 +28,10 @@ export function OptionSelect(props: {
   );
 }
 
-/** Réglages de l'application : général, agents utilisés, modèles et effort. */
+/** Réglages de l'application : général, harness utilisés, modèles et effort par défaut. */
 export default function SettingsDialog(props: { onClose: () => void }) {
   const [settings, { mutate }] = createResource(api.settings);
-  const [discovery, { refetch }] = createResource(api.agents);
+  const [discovery, { refetch }] = createResource(api.harnesses);
   const [me, setMe] = createSignal(localActor().name);
   const [saving, setSaving] = createSignal(false);
 
@@ -47,8 +47,8 @@ export default function SettingsDialog(props: { onClose: () => void }) {
     }
   };
 
-  const row = (s: Settings, a: DetectedAgent) => {
-    const prefs = agentPrefs(s, a.id);
+  const row = (s: Settings, a: Harness) => {
+    const prefs = harnessPrefs(s, a.id);
     return (
       <tr classList={{ disabled: !prefs.enabled }}>
         <td>
@@ -56,7 +56,7 @@ export default function SettingsDialog(props: { onClose: () => void }) {
             type="checkbox"
             aria-label={`Utiliser ${a.name}`}
             checked={prefs.enabled}
-            onChange={(e) => save(withAgentPrefs(s, a.id, { enabled: e.currentTarget.checked }))}
+            onChange={(e) => save(withHarnessPrefs(s, a.id, { enabled: e.currentTarget.checked }))}
           />
         </td>
         <td>
@@ -73,7 +73,7 @@ export default function SettingsDialog(props: { onClose: () => void }) {
             label={`Modèle de ${a.name}`}
             option={optionOf(a, "model")}
             value={prefs.model}
-            onChange={(model) => save(withAgentPrefs(s, a.id, { model }))}
+            onChange={(model) => save(withHarnessPrefs(s, a.id, { model }))}
           />
         </td>
         <td>
@@ -81,17 +81,17 @@ export default function SettingsDialog(props: { onClose: () => void }) {
             label={`Effort de ${a.name}`}
             option={optionOf(a, "thought_level")}
             value={prefs.effort}
-            onChange={(effort) => save(withAgentPrefs(s, a.id, { effort }))}
+            onChange={(effort) => save(withHarnessPrefs(s, a.id, { effort }))}
           />
         </td>
         <td>
           <input
             type="radio"
-            name="default-agent"
+            name="default-harness"
             aria-label={`${a.name} par défaut`}
             disabled={!prefs.enabled}
-            checked={s.defaultAgent === a.id}
-            onChange={() => save({ ...s, defaultAgent: a.id })}
+            checked={s.defaultHarness === a.id}
+            onChange={() => save({ ...s, defaultHarness: a.id })}
           />
         </td>
       </tr>
@@ -137,12 +137,12 @@ export default function SettingsDialog(props: { onClose: () => void }) {
 
             <section>
               <h3>
-                Agents
+                Harness
                 <button
                   class="link small"
                   disabled={discovery()?.scanning}
                   onClick={async () => {
-                    await api.scanAgents();
+                    await api.scanHarnesses();
                     await refetch();
                   }}
                 >
@@ -150,27 +150,28 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                 </button>
               </h3>
               <p class="muted small">
-                Coche les agents à utiliser. Les modèles et niveaux d'effort sont ceux que chaque agent
-                propose, y compris les modèles locaux qu'il sait joindre.
+                Un harness est un programme installé sur ce PC qui fait tourner une IA ; il peut fournir
+                plusieurs agents à un projet. Le harness par défaut fournit l'agent « Assistant » des
+                nouveaux projets. Les modèles et niveaux d'effort sont ceux que chaque harness propose.
               </p>
               <table class="agents-table">
                 <thead>
                   <tr>
                     <th>Actif</th>
-                    <th>Agent</th>
+                    <th>Harness</th>
                     <th>État</th>
-                    <th>Modèle</th>
-                    <th>Effort</th>
+                    <th>Modèle par défaut</th>
+                    <th>Effort par défaut</th>
                     <th>Par défaut</th>
                   </tr>
                 </thead>
                 <tbody>
                   <For
-                    each={discovery()?.agents ?? []}
+                    each={discovery()?.harnesses ?? []}
                     fallback={
                       <tr>
                         <td colSpan={6} class="muted small">
-                          Aucun agent trouvé sur ce PC.
+                          Aucun harness trouvé sur ce PC.
                         </td>
                       </tr>
                     }
@@ -181,24 +182,6 @@ export default function SettingsDialog(props: { onClose: () => void }) {
               </table>
             </section>
 
-            <Show when={(discovery()?.localServers.length ?? 0) > 0}>
-              <section>
-                <h3>Modèles locaux détectés</h3>
-                <p class="muted small">Ils s'utilisent à travers un agent qui sait les joindre (opencode, Qwen Code, pi…).</p>
-                <ul class="plain">
-                  <For each={discovery()!.localServers}>
-                    {(l) => (
-                      <li>
-                        <span class="agent-name">{l.name}</span>{" "}
-                        <span class="muted small">
-                          {l.baseUrl} · {l.models.join(", ") || "aucun modèle chargé"}
-                        </span>
-                      </li>
-                    )}
-                  </For>
-                </ul>
-              </section>
-            </Show>
             <p class="muted small">{saving() ? "Enregistrement…" : "Enregistré automatiquement."}</p>
           </div>
         )}

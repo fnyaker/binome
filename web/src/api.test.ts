@@ -82,32 +82,32 @@ describe("API HTTP", () => {
   it("accepte une réponse 202 ou 204 sans corps", async () => {
     const fetch = vi.fn(async () => new Response(null, { status: 202 }));
     vi.stubGlobal("fetch", fetch);
-    await expect(api.scanAgents()).resolves.toBeUndefined();
+    await expect(api.scanHarnesses()).resolves.toBeUndefined();
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("/api/agents/scan");
+    expect(url).toBe("/api/harnesses/scan");
     expect(init.method).toBe("POST");
     vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
-    await expect(api.scanAgents()).resolves.toBeUndefined();
+    await expect(api.scanHarnesses()).resolves.toBeUndefined();
   });
 
   it("signale une erreur HTTP avec son code", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("non", { status: 401 })));
-    await expect(api.agents()).rejects.toThrow("401 non");
+    await expect(api.harnesses()).rejects.toThrow("401 non");
   });
 
-  it("construit les adresses du journal et des agents", async () => {
+  it("construit les adresses du journal et des harness", async () => {
     const fetch = vi.fn(async () => new Response("[]", { status: 200 }));
     vi.stubGlobal("fetch", fetch);
     await api.journal("p1", 7);
     await api.journal("p2");
-    await api.connectAgent("opencode");
-    await api.agents();
+    await api.connectHarness("opencode");
+    await api.harnesses();
     const calls = fetch.mock.calls as unknown as [string, RequestInit][];
     expect(calls.map((c) => c[0])).toEqual([
       "/api/projects/p1/journal?limit=7",
       "/api/projects/p2/journal?limit=50",
-      "/api/agents/opencode/connect",
-      "/api/agents",
+      "/api/harnesses/opencode/connect",
+      "/api/harnesses",
     ]);
     expect(calls.map((c) => c[1].method)).toEqual([undefined, undefined, "POST", undefined]);
   });
@@ -118,9 +118,12 @@ describe("réglages et suppression", () => {
     const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetch);
     await api.settings();
-    const s = { theme: "dark", agents: {}, defaultAgent: null, writeMode: "direct" } as const;
+    const s = { theme: "dark", harnesses: {}, defaultHarness: null, writeMode: "direct" } as const;
     await api.saveSettings(s);
-    await api.projectSettings("p1", { agents: [{ id: "a", model: null, effort: null }], writeMode: null });
+    await api.projectSettings("p1", {
+      agents: [{ id: "a", name: "Assistant", harness: "opencode", model: null, effort: null }],
+      writeMode: null,
+    });
     const calls = fetch.mock.calls as unknown as [string, RequestInit][];
     expect(calls.map((c) => [c[0], c[1].method])).toEqual([
       ["/api/settings", undefined],

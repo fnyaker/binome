@@ -5,9 +5,9 @@
 //! - `POST /api/projects`                 — création `{ "name": "…" }`
 //! - `GET  /api/projects/{id}/journal`    — dernières entrées du journal
 //! - `GET  /ws/projects/{id}`             — synchronisation temps réel (voir `binome_core::protocol`)
-//! - `GET  /api/agents`                   — agents et modèles locaux détectés sur le PC
-//! - `POST /api/agents/scan`              — relance la détection et les connexions
-//! - `POST /api/agents/{id}/connect`      — nouvelle poignée de main ACP avec un agent
+//! - `GET  /api/harnesses`                — harness et modèles locaux détectés sur le PC
+//! - `POST /api/harnesses/scan`           — relance la détection et les connexions
+//! - `POST /api/harnesses/{id}/connect`   — nouvelle poignée de main ACP avec un harness
 //! - tout le reste                        — interface web embarquée
 //!
 //! Toutes les routes `/api` (sauf `health`) et `/ws` exigent le jeton de
@@ -98,7 +98,11 @@ impl AppState {
     /// des projets supprimés il y a plus de 30 jours.
     pub async fn init(&self) {
         match self.store().settings() {
-            Ok(settings) => self.agents().set_disabled(settings.disabled_agents()).await,
+            Ok(settings) => {
+                self.agents()
+                    .set_disabled(settings.disabled_harnesses())
+                    .await
+            }
             Err(e) => tracing::warn!("réglages illisibles, valeurs par défaut : {e}"),
         }
         match self.store().purge_trash(time::Duration::days(30)) {
@@ -133,9 +137,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/projects/{id}/settings", put(project_settings))
         .route("/api/settings", get(get_settings).put(put_settings))
         .route("/api/projects/{id}/journal", get(journal))
-        .route("/api/agents", get(list_agents))
-        .route("/api/agents/scan", post(scan_agents))
-        .route("/api/agents/{id}/connect", post(connect_agent))
+        .route("/api/harnesses", get(list_agents))
+        .route("/api/harnesses/scan", post(scan_agents))
+        .route("/api/harnesses/{id}/connect", post(connect_agent))
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -197,15 +201,11 @@ async fn create_project(
 ) -> Result<(StatusCode, Json<ProjectInfo>), ApiError> {
     let mut info = s.store().create_project(&body.name)?;
     let settings = s.store().settings()?;
-    if let Some(id) = settings.default_agent.clone() {
-        let prefs = settings.agent(&id);
-        info = s.store().update_project(&info.id, |p| {
-            p.agents = vec![ProjectAgent {
-                id,
-                model: prefs.model,
-                effort: prefs.effort,
-            }];
-        })?;
+    if let Some(harness) = settings.default_harness.as_deref() {
+        let agent = ProjectAgent::new(harness, settings.harness(harness));
+        info = s
+            .store()
+            .update_project(&info.id, |p| p.agents = vec![agent])?;
     }
     tracing::info!(projet = %info.id, nom = %info.name, "projet créé");
     Ok((StatusCode::CREATED, Json(info)))
@@ -224,6 +224,7 @@ async fn project_settings(
     Path(id): Path<String>,
     Json(body): Json<ProjectSettings>,
 ) -> Result<Json<ProjectInfo>, ApiError> {
+    binome_store::settings::validate_agents(&body.agents).map_err(ApiError::BadRequest)?;
     let info = s.store().update_project(&id, |p| {
         p.agents = body.agents;
         p.write_mode = body.write_mode;
@@ -266,7 +267,7 @@ async fn put_settings(
     Json(settings): Json<Settings>,
 ) -> Result<Json<Settings>, ApiError> {
     s.store().save_settings(&settings)?;
-    s.agents().set_disabled(settings.disabled_agents()).await;
+    s.agents().set_disabled(settings.disabled_harnesses()).await;
     let agents = s.agents().clone();
     tokio::spawn(async move { agents.connect_idle().await });
     Ok(Json(settings))
@@ -295,7 +296,7 @@ async fn list_agents(State(s): State<AppState>) -> Json<binome_agents::Discovery
 }
 
 /// Relance la détection en arrière-plan ; l'interface interroge ensuite
-/// `GET /api/agents` pour suivre les connexions.
+/// `GET /api/harnesses` pour suivre les connexions.
 async fn scan_agents(State(s): State<AppState>) -> StatusCode {
     let agents = s.agents().clone();
     tokio::spawn(async move { agents.scan_and_connect().await });

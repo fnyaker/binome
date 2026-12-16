@@ -53,3 +53,42 @@ test("on supprime ce qu'on crée : section, sous-canevas", async ({ page }) => {
   await expect(page.locator(".element.portal")).toHaveCount(0);
   await expect(page.locator(".tree li")).toHaveCount(1);
 });
+
+test("un harness peut fournir plusieurs agents, renommés et réglés dans le projet", async ({ page }) => {
+  // Réglages : opencode (le faux harness du PC isolé) devient le harness par défaut.
+  await page.getByTitle("Réglages").click();
+  const reglages = page.getByRole("dialog", { name: "Réglages" });
+  await expect(reglages.getByText("Modèles locaux")).toHaveCount(0);
+  await reglages.getByLabel("opencode par défaut").check();
+  await expect(reglages.getByText("Enregistré automatiquement.")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Un nouveau projet reçoit l'agent « Assistant » de ce harness.
+  await page.locator(".new-project input").fill("Agents");
+  await page.locator(".new-project button").click();
+  const agents = page.locator(".project-agents");
+  await expect(agents).toContainText("Assistant");
+  await expect(agents).toContainText("(par défaut)");
+
+  // Réglages du projet : second agent du même harness.
+  await page.getByTitle("Réglages du projet").click();
+  const projet = page.getByRole("dialog", { name: "Réglages du projet" });
+  await projet.getByLabel("Harness de l'agent").selectOption("opencode");
+  await projet.getByRole("button", { name: "Ajouter un agent" }).click();
+  const nom = projet.getByLabel("Nom de l'agent Assistant 2");
+  await expect(nom).toBeVisible();
+  await nom.fill("Critique");
+  await nom.blur();
+  await expect(projet.getByLabel("Nom de l'agent Critique")).toBeVisible();
+  await projet.getByLabel("Modèle de Critique").selectOption({ label: "GPT" });
+
+  // Un nom déjà pris (insensible à la casse) est refusé, sous le champ.
+  const critique = projet.getByLabel("Nom de l'agent Critique");
+  await critique.fill("assistant");
+  await critique.blur();
+  await expect(projet.locator(".error small")).toContainText("deux agents");
+  await page.keyboard.press("Escape");
+
+  await expect(agents).toContainText("Critique");
+  await expect(agents).toContainText("GPT");
+});

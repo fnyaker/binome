@@ -1,23 +1,23 @@
 import { For, Show, createResource, onCleanup } from "solid-js";
 
-import { DetectedAgent, api } from "../api";
+import { Harness, api } from "../api";
 
-const STATUS: Record<DetectedAgent["status"]["state"], string> = {
+const STATUS: Record<Harness["status"]["state"], string> = {
   detected: "Détecté",
   connecting: "Connexion…",
   ready: "Connecté",
   failed: "Injoignable",
 };
 
-/** Agents et modèles locaux trouvés sur le PC, avec l'état de leur connexion. */
-export default function AgentsPanel(props: { compact?: boolean }) {
-  const [data, { refetch }] = createResource(api.agents);
+/** Harness trouvés sur le PC, avec l'état de leur connexion. */
+export default function HarnessPanel(props: { compact?: boolean }) {
+  const [data, { refetch }] = createResource(api.harnesses);
 
   // Rafraîchit vite tant qu'une détection ou une connexion est en cours.
   let timer: number | undefined;
   const schedule = () => {
     const d = data();
-    const busy = !d || d.scanning || d.agents.some((a) => a.status.state === "connecting");
+    const busy = !d || d.scanning || d.harnesses.some((a) => a.status.state === "connecting");
     timer = window.setTimeout(async () => {
       await refetch();
       schedule();
@@ -27,27 +27,27 @@ export default function AgentsPanel(props: { compact?: boolean }) {
   onCleanup(() => window.clearTimeout(timer));
 
   const rescan = async () => {
-    await api.scanAgents();
+    await api.scanHarnesses();
     window.clearTimeout(timer);
     await refetch();
     schedule();
   };
   const reconnect = async (id: string) => {
-    await api.connectAgent(id);
+    await api.connectHarness(id);
     await refetch();
   };
 
   return (
     <div class="agents" classList={{ compact: props.compact }}>
-      <Show when={data()} fallback={<p class="muted small">Recherche des agents…</p>}>
+      <Show when={data()} fallback={<p class="muted small">Recherche des harness…</p>}>
         {(d) => (
           <>
             <ul>
               <For
-                each={d().agents}
+                each={d().harnesses}
                 fallback={
                   <li class="muted small">
-                    {d().scanning ? "Recherche en cours…" : "Aucun agent trouvé sur ce PC."}
+                    {d().scanning ? "Recherche en cours…" : "Aucun harness trouvé sur ce PC."}
                   </li>
                 }
               >
@@ -76,21 +76,6 @@ export default function AgentsPanel(props: { compact?: boolean }) {
                 )}
               </For>
             </ul>
-            <Show when={d().localServers.length > 0}>
-              <ul class="local-servers">
-                <For each={d().localServers}>
-                  {(s) => (
-                    <li title={s.models.join(", ")}>
-                      <span class="chip ready">Local</span>
-                      <span class="agent-name">{s.name}</span>
-                      <span class="muted small">
-                        {s.models.length} modèle{s.models.length > 1 ? "s" : ""}
-                      </span>
-                    </li>
-                  )}
-                </For>
-              </ul>
-            </Show>
             <button class="link small" disabled={d().scanning} onClick={rescan}>
               {d().scanning ? "Détection en cours…" : "Relancer la détection"}
             </button>

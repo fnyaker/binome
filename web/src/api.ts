@@ -37,8 +37,12 @@ export function setLocalName(name: string) {
 export type WriteMode = "direct" | "suggestion";
 export type Theme = "system" | "light" | "dark";
 
+/** Un agent : participant IA du projet, fourni par un harness. */
 export interface ProjectAgent {
   id: string;
+  name: string;
+  /** Identifiant du harness qui le fait tourner (`opencode`, `claude`…). */
+  harness: string;
   model: string | null;
   effort: string | null;
 }
@@ -52,7 +56,8 @@ export interface ProjectInfo {
   writeMode?: WriteMode | null;
 }
 
-export interface AgentPrefs {
+/** Préférences d'un harness : actif, modèle et effort par défaut. */
+export interface HarnessPrefs {
   enabled: boolean;
   model: string | null;
   effort: string | null;
@@ -60,8 +65,9 @@ export interface AgentPrefs {
 
 export interface Settings {
   theme: Theme;
-  agents: Record<string, AgentPrefs>;
-  defaultAgent: string | null;
+  harnesses: Record<string, HarnessPrefs>;
+  /** Harness qui fournit l'agent « Assistant » des nouveaux projets. */
+  defaultHarness: string | null;
   writeMode: WriteMode;
 }
 
@@ -93,13 +99,15 @@ export interface Handshake {
   options: ConfigOption[];
 }
 
-export type AgentStatus =
+export type HarnessStatus =
   | { state: "detected" }
   | { state: "connecting" }
   | { state: "ready"; handshake: Handshake }
   | { state: "failed"; message: string };
 
-export interface DetectedAgent {
+/** Un harness détecté sur le PC (Claude Code, pi, Qwen Code, Codex…) :
+ * le programme qui fait tourner des agents. */
+export interface Harness {
   id: string;
   name: string;
   vendor: string;
@@ -107,7 +115,7 @@ export interface DetectedAgent {
   version: string | null;
   acp: { program: string; args: string[] } | null;
   enabled: boolean;
-  status: AgentStatus;
+  status: HarnessStatus;
 }
 
 export interface LocalServer {
@@ -119,7 +127,7 @@ export interface LocalServer {
 }
 
 export interface Discovery {
-  agents: DetectedAgent[];
+  harnesses: Harness[];
   localServers: LocalServer[];
   scanning: boolean;
 }
@@ -143,9 +151,9 @@ export const api = {
     call<ProjectInfo>("/api/projects", { method: "POST", body: JSON.stringify({ name }) }),
   journal: (id: string, limit = 50) =>
     call<JournalEntry[]>(`/api/projects/${id}/journal?limit=${limit}`),
-  agents: () => call<Discovery>("/api/agents"),
-  scanAgents: () => call<void>("/api/agents/scan", { method: "POST" }),
-  connectAgent: (id: string) => call<AgentStatus>(`/api/agents/${id}/connect`, { method: "POST" }),
+  harnesses: () => call<Discovery>("/api/harnesses"),
+  scanHarnesses: () => call<void>("/api/harnesses/scan", { method: "POST" }),
+  connectHarness: (id: string) => call<HarnessStatus>(`/api/harnesses/${id}/connect`, { method: "POST" }),
   settings: () => call<Settings>("/api/settings"),
   saveSettings: (s: Settings) =>
     call<Settings>("/api/settings", { method: "PUT", body: JSON.stringify(s) }),

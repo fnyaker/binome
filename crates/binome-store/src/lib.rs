@@ -22,7 +22,7 @@ use time::format_description::well_known::Rfc3339;
 
 pub mod settings;
 
-pub use settings::{AgentPrefs, ProjectAgent, Settings, Theme, WriteMode};
+pub use settings::{HarnessPrefs, ProjectAgent, Settings, Theme, WriteMode};
 
 const INDEX_FILE: &str = "project.json";
 const SETTINGS_FILE: &str = "reglages.json";
@@ -452,12 +452,12 @@ mod tests {
         assert_eq!(store.settings().unwrap(), Settings::default());
         let mut s = Settings {
             theme: Theme::Dark,
-            default_agent: Some("opencode".into()),
+            default_harness: Some("opencode".into()),
             ..Default::default()
         };
-        s.agents.insert(
+        s.harnesses.insert(
             "opencode".into(),
-            AgentPrefs {
+            HarnessPrefs {
                 enabled: true,
                 model: Some("qwen".into()),
                 effort: Some("high".into()),
@@ -480,7 +480,9 @@ mod tests {
         assert!(p.agents.is_empty());
         assert_eq!(p.write_mode, None);
         let agents = vec![ProjectAgent {
-            id: "opencode".into(),
+            id: "a1".into(),
+            name: "Rédacteur".into(),
+            harness: "opencode".into(),
             model: Some("qwen".into()),
             effort: None,
         }];

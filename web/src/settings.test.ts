@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import type { ConfigOption, DetectedAgent, ProjectAgent, Settings } from "./api";
+import type { ConfigOption, Harness, ProjectAgent, Settings } from "./api";
 import * as T from "./settings";
 
-const settings = (): Settings => ({ theme: "system", agents: {}, defaultAgent: null, writeMode: "direct" });
+const settings = (): Settings => ({ theme: "system", harnesses: {}, defaultHarness: null, writeMode: "direct" });
 
-const agent = (id: string, options: ConfigOption[] = []): DetectedAgent => ({
+const harness = (id: string, options: ConfigOption[] = []): Harness => ({
   id,
   name: id,
   vendor: "",
@@ -40,55 +40,76 @@ describe("phrase de suppression", () => {
   });
 });
 
-describe("réglages des agents", () => {
-  it("un agent sans préférence est actif", () => {
-    expect(T.agentPrefs(settings(), "codex")).toEqual({ enabled: true, model: null, effort: null });
+describe("réglages des harness", () => {
+  it("un harness sans préférence est actif", () => {
+    expect(T.harnessPrefs(settings(), "codex")).toEqual({ enabled: true, model: null, effort: null });
   });
 
-  it("modifie les préférences d'un agent sans toucher l'original", () => {
+  it("modifie les préférences d'un harness sans toucher l'original", () => {
     const s = settings();
-    const next = T.withAgentPrefs(s, "codex", { enabled: false });
-    expect(next.agents.codex).toEqual({ enabled: false, model: null, effort: null });
-    expect(s.agents).toEqual({});
-    const again = T.withAgentPrefs(next, "codex", { model: "gpt" });
-    expect(again.agents.codex).toEqual({ enabled: false, model: "gpt", effort: null });
+    const next = T.withHarnessPrefs(s, "codex", { enabled: false });
+    expect(next.harnesses.codex).toEqual({ enabled: false, model: null, effort: null });
+    expect(s.harnesses).toEqual({});
+    const again = T.withHarnessPrefs(next, "codex", { model: "gpt" });
+    expect(again.harnesses.codex).toEqual({ enabled: false, model: "gpt", effort: null });
   });
 
-  it("désactiver l'agent par défaut le retire du défaut", () => {
-    const s = { ...settings(), defaultAgent: "codex" };
-    expect(T.withAgentPrefs(s, "codex", { enabled: false }).defaultAgent).toBeNull();
-    expect(T.withAgentPrefs(s, "opencode", { enabled: false }).defaultAgent).toBe("codex");
+  it("désactiver le harness par défaut le retire du défaut", () => {
+    const s = { ...settings(), defaultHarness: "codex" };
+    expect(T.withHarnessPrefs(s, "codex", { enabled: false }).defaultHarness).toBeNull();
+    expect(T.withHarnessPrefs(s, "codex", { enabled: true }).defaultHarness).toBe("codex");
+    expect(T.withHarnessPrefs(s, "opencode", { enabled: false }).defaultHarness).toBe("codex");
   });
 
-  it("lit les options de modèle et d'effort d'un agent prêt", () => {
+  it("lit les options de modèle et d'effort d'un harness prêt", () => {
     const model = { id: "m", name: "Modèle", category: "model", currentValue: "a", values: [{ value: "a", name: "A" }] };
     const effort = { id: "e", name: "Effort", category: "thought_level", currentValue: "low", values: [] };
-    const a = agent("opencode", [model, effort]);
-    expect(T.optionOf(a, "model")).toBe(model);
-    expect(T.optionOf(a, "thought_level")).toBe(effort);
-    expect(T.optionOf(a, "mode")).toBeUndefined();
-    expect(T.optionOf({ ...a, status: { state: "detected" } }, "model")).toBeUndefined();
+    const h = harness("opencode", [model, effort]);
+    expect(T.optionOf(h, "model")).toBe(model);
+    expect(T.optionOf(h, "thought_level")).toBe(effort);
+    expect(T.optionOf(h, "mode")).toBeUndefined();
+    expect(T.optionOf({ ...h, status: { state: "detected" } }, "model")).toBeUndefined();
   });
 });
 
 describe("agents d'un projet", () => {
-  const list: ProjectAgent[] = [
-    { id: "a", model: null, effort: null },
-    { id: "b", model: "m", effort: null },
-  ];
+  const pa = (id: string, name: string, h = "opencode"): ProjectAgent => ({ id, name, harness: h, model: null, effort: null });
+  const list: ProjectAgent[] = [pa("a", "Assistant"), { ...pa("b", "Critique"), model: "m" }];
 
-  it("ajoute un agent avec ses préférences, une seule fois", () => {
-    const s = T.withAgentPrefs(settings(), "c", { model: "x", effort: "high" });
-    const next = T.addProjectAgent(list, "c", s);
-    expect(next.at(-1)).toEqual({ id: "c", model: "x", effort: "high" });
-    expect(T.addProjectAgent(next, "c", s)).toBe(next);
+  it("nomme un nouvel agent sans doublon", () => {
+    expect(T.nextAgentName([])).toBe("Assistant");
+    expect(T.nextAgentName(list)).toBe("Assistant 2");
+    expect(T.nextAgentName([...list, pa("c", "assistant 2")])).toBe("Assistant 3");
+  });
+
+  it("un harness peut fournir plusieurs agents, chacun avec les préférences du harness", () => {
+    const s = T.withHarnessPrefs(settings(), "opencode", { model: "x", effort: "high" });
+    let n = 0;
+    const id = () => `n${++n}`;
+    const one = T.addAgent(list, "opencode", s, id);
+    const two = T.addAgent(one, "opencode", s, id);
+    expect(two.slice(2)).toEqual([
+      { id: "n1", name: "Assistant 2", harness: "opencode", model: "x", effort: "high" },
+      { id: "n2", name: "Assistant 3", harness: "opencode", model: "x", effort: "high" },
+    ]);
     expect(list).toHaveLength(2);
+    expect(T.addAgent([], "codex", settings())[0].id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("refuse un nom vide ou déjà pris, comme le moteur", () => {
+    expect(T.agentNameError(list, "a", "Rédacteur")).toBeNull();
+    expect(T.agentNameError(list, "a", " assistant ")).toBeNull();
+    expect(T.agentNameError(list, "a", "   ")).toBe("un agent doit avoir un nom");
+    expect(T.agentNameError(list, "a", " CRITIQUE")).toBe("deux agents s'appellent « critique »");
   });
 
   it("retire, modifie et met un agent en premier (par défaut)", () => {
-    expect(T.removeProjectAgent(list, "a").map((a) => a.id)).toEqual(["b"]);
-    expect(T.updateProjectAgent(list, "a", { effort: "low" })[0]).toEqual({ id: "a", model: null, effort: "low" });
-    expect(T.updateProjectAgent(list, "a", { effort: "low" })[1]).toBe(list[1]);
+    expect(T.removeAgent(list, "a").map((a) => a.id)).toEqual(["b"]);
+    expect(T.updateAgent(list, "a", { effort: "low", name: "Rédacteur" })[0]).toEqual({
+      ...pa("a", "Rédacteur"),
+      effort: "low",
+    });
+    expect(T.updateAgent(list, "a", { effort: "low" })[1]).toBe(list[1]);
     expect(T.makeDefaultAgent(list, "b").map((a) => a.id)).toEqual(["b", "a"]);
     expect(T.makeDefaultAgent(list, "z")).toBe(list);
   });
@@ -106,10 +127,10 @@ describe("thème", () => {
 describe("libellés des choix", () => {
   it("affiche le nom d'un modèle ou d'un effort, sinon sa valeur", () => {
     const model = { id: "m", name: "Modèle", category: "model", currentValue: "a", values: [{ value: "a", name: "Modèle A" }] };
-    const a = agent("x", [model]);
-    expect(T.choiceName(a, "model", "a")).toBe("Modèle A");
-    expect(T.choiceName(a, "model", "z")).toBe("z");
+    const h = harness("x", [model]);
+    expect(T.choiceName(h, "model", "a")).toBe("Modèle A");
+    expect(T.choiceName(h, "model", "z")).toBe("z");
     expect(T.choiceName(undefined, "model", "a")).toBe("a");
-    expect(T.choiceName(a, "model", null)).toBeNull();
+    expect(T.choiceName(h, "model", null)).toBeNull();
   });
 });

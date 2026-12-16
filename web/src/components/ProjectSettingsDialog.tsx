@@ -2,48 +2,56 @@ import { For, Show, createResource, createSignal } from "solid-js";
 
 import { ProjectAgent, ProjectInfo, WriteMode, api } from "../api";
 import {
-  addProjectAgent,
+  addAgent,
+  agentNameError,
   makeDefaultAgent,
   optionOf,
-  removeProjectAgent,
-  updateProjectAgent,
+  removeAgent,
+  updateAgent,
 } from "../settings";
 import Modal from "./Modal";
 import { OptionSelect } from "./SettingsDialog";
 
-/** Agents du projet (un par défaut, ou plusieurs) et mode d'écriture. */
+/** Agents du projet (le premier est l'agent par défaut) et mode d'écriture. */
 export default function ProjectSettingsDialog(props: {
   project: ProjectInfo;
   onSaved: (p: ProjectInfo) => void;
   onClose: () => void;
 }) {
   const [settings] = createResource(api.settings);
-  const [discovery] = createResource(api.agents);
+  const [discovery] = createResource(api.harnesses);
   const [agents, setAgents] = createSignal<ProjectAgent[]>(props.project.agents);
   const [mode, setMode] = createSignal<WriteMode | null>(props.project.writeMode ?? null);
   const [adding, setAdding] = createSignal("");
+  // Erreur de nom par identifiant d'agent.
+  const [errors, setErrors] = createSignal<Record<string, string>>({});
 
   const save = async (list: ProjectAgent[], writeMode: WriteMode | null) => {
     setAgents(list);
     setMode(writeMode);
     props.onSaved(await api.projectSettings(props.project.id, { agents: list, writeMode }));
   };
-  const detected = (id: string) => discovery()?.agents.find((a) => a.id === id);
+  const rename = (id: string, name: string) => {
+    const error = agentNameError(agents(), id, name);
+    setErrors({ ...errors(), [id]: error ?? "" });
+    if (!error) save(updateAgent(agents(), id, { name: name.trim() }), mode());
+  };
+  const harnessOf = (id: string) => discovery()?.harnesses.find((h) => h.id === id);
+  // Harness détectés et actifs ; le même peut être choisi plusieurs fois.
   const available = () =>
-    (discovery()?.agents ?? []).filter(
-      (a) => settings() && (settings()!.agents[a.id]?.enabled ?? true) && !agents().some((p) => p.id === a.id),
-    );
+    (discovery()?.harnesses ?? []).filter((h) => settings() && (settings()!.harnesses[h.id]?.enabled ?? true));
 
   return (
     <Modal title="Réglages du projet" onClose={props.onClose} wide>
       <div class="settings">
         <section>
           <h3>Agents du projet</h3>
-          <p class="muted small">Le premier est l'agent par défaut. À plusieurs, ils pourront se parler dans des canaux que tu vois toujours.</p>
+          <p class="muted small">Le premier est l'agent par défaut. Un harness peut fournir plusieurs agents ; à plusieurs, ils pourront se parler dans des canaux que tu vois toujours.</p>
           <table class="agents-table">
             <thead>
               <tr>
-                <th>Agent</th>
+                <th>Nom</th>
+                <th>Harness</th>
                 <th>Modèle</th>
                 <th>Effort</th>
                 <th />
@@ -54,51 +62,64 @@ export default function ProjectSettingsDialog(props: {
                 each={agents()}
                 fallback={
                   <tr>
-                    <td colSpan={4} class="muted small">
+                    <td colSpan={5} class="muted small">
                       Aucun agent : ajoute-en un ci-dessous.
                     </td>
                   </tr>
                 }
               >
                 {(pa, i) => {
-                  const a = () => detected(pa.id);
+                  const h = () => harnessOf(pa.harness);
                   return (
                     <tr>
                       <td>
-                        <span class="agent-name">{a()?.name ?? pa.id}</span>
-                        <Show when={i() === 0}>
-                          <span class="chip ready">par défaut</span>
+                        <input
+                          class="agent-name-input"
+                          aria-label={`Nom de l'agent ${pa.name}`}
+                          value={pa.name}
+                          onChange={(e) => rename(pa.id, e.currentTarget.value)}
+                        />
+                        <Show when={errors()[pa.id]}>
+                          <div class="error">
+                            <small>{errors()[pa.id]}</small>
+                          </div>
                         </Show>
-                        <Show when={!a()}>
+                      </td>
+                      <td>
+                        <span>{h()?.name ?? pa.harness}</span>
+                        <Show when={!h()}>
                           <div class="error small">absent de ce PC</div>
                         </Show>
                       </td>
                       <td>
                         <OptionSelect
-                          label={`Modèle de ${pa.id}`}
-                          option={a() && optionOf(a()!, "model")}
+                          label={`Modèle de ${pa.name}`}
+                          option={h() && optionOf(h()!, "model")}
                           value={pa.model}
-                          onChange={(model) => save(updateProjectAgent(agents(), pa.id, { model }), mode())}
+                          onChange={(model) => save(updateAgent(agents(), pa.id, { model }), mode())}
                         />
                       </td>
                       <td>
                         <OptionSelect
-                          label={`Effort de ${pa.id}`}
-                          option={a() && optionOf(a()!, "thought_level")}
+                          label={`Effort de ${pa.name}`}
+                          option={h() && optionOf(h()!, "thought_level")}
                           value={pa.effort}
-                          onChange={(effort) => save(updateProjectAgent(agents(), pa.id, { effort }), mode())}
+                          onChange={(effort) => save(updateAgent(agents(), pa.id, { effort }), mode())}
                         />
                       </td>
                       <td class="row-actions">
-                        <Show when={i() > 0}>
+                        <Show
+                          when={i() > 0}
+                          fallback={<span class="chip ready">par défaut</span>}
+                        >
                           <button class="link small" onClick={() => save(makeDefaultAgent(agents(), pa.id), mode())}>
                             Par défaut
                           </button>
                         </Show>
                         <button
                           class="icon"
-                          title={`Retirer ${pa.id}`}
-                          onClick={() => save(removeProjectAgent(agents(), pa.id), mode())}
+                          title={`Retirer ${pa.name}`}
+                          onClick={() => save(removeAgent(agents(), pa.id), mode())}
                         >
                           ×
                         </button>
@@ -113,16 +134,15 @@ export default function ProjectSettingsDialog(props: {
             class="inline-form"
             onSubmit={(e) => {
               e.preventDefault();
-              if (adding() && settings()) save(addProjectAgent(agents(), adding(), settings()!), mode());
-              setAdding("");
+              if (adding() && settings()) save(addAgent(agents(), adding(), settings()!), mode());
             }}
           >
-            <select aria-label="Agent à ajouter" value={adding()} onChange={(e) => setAdding(e.currentTarget.value)}>
-              <option value="">Choisir un agent…</option>
-              <For each={available()}>{(a) => <option value={a.id}>{a.name}</option>}</For>
+            <select aria-label="Harness de l'agent" value={adding()} onChange={(e) => setAdding(e.currentTarget.value)}>
+              <option value="">Choisir un harness…</option>
+              <For each={available()}>{(h) => <option value={h.id}>{h.name}</option>}</For>
             </select>
             <button type="submit" disabled={!adding()}>
-              Ajouter
+              Ajouter un agent
             </button>
           </form>
         </section>

@@ -1,4 +1,9 @@
-//! Découverte et connexion des agents présents sur le PC.
+//! Découverte et connexion des harness présents sur le PC.
+//!
+//! Vocabulaire : un *harness* est le programme (Claude Code, pi, Qwen Code,
+//! Codex…) ; un *agent* est un participant IA d'un projet, fourni par un
+//! harness. Dans ce crate, « agent » désigne encore le harness détecté
+//! (`DetectedAgent`, `Agents`), comme dans le protocole ACP.
 //!
 //! Au lancement, Binome :
 //! 1. cherche les agents connus (Claude Code, Codex, opencode, Qwen Code…)
@@ -63,6 +68,9 @@ pub enum AgentStatus {
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Discovery {
+    /// Exposé en `harnesses` : ce sont les programmes qui font tourner les
+    /// agents (participants IA) des projets.
+    #[serde(rename = "harnesses")]
     pub agents: Vec<DetectedAgent>,
     pub local_servers: Vec<LocalServer>,
     pub scanning: bool,

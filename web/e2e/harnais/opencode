@@ -1,0 +1,7 @@
+#!/bin/sh
+if [ "$1" = "--version" ]; then echo "opencode 1.4.2"; exit 0; fi
+read line
+echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1,"agentInfo":{"name":"opencode","version":"1.4.2"}}}'
+read line
+echo '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"s","configOptions":[{"id":"model","name":"Modèle","category":"model","type":"select","currentValue":"anthropic/sonnet","options":[{"group":"cloud","name":"Cloud","options":[{"value":"anthropic/sonnet","name":"Claude Sonnet"},{"value":"openai/gpt","name":"GPT"}]},{"group":"local","name":"Omarchy","options":[{"value":"omarchy/qwen3.8-27b-gufo","name":"qwen3.8-27b (local)"}]}]},{"id":"effort","name":"Effort","category":"thought_level","type":"select","currentValue":"medium","options":[{"value":"low","name":"Bas"},{"value":"medium","name":"Moyen"},{"value":"high","name":"Élevé"}]}]}}'
+sleep 300

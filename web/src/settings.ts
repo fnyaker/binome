@@ -1,6 +1,6 @@
 // Réglages : règles pures partagées par les écrans de réglages et de projet.
 
-import type { AgentPrefs, ConfigOption, DetectedAgent, ProjectAgent, Settings, Theme } from "./api";
+import type { ConfigOption, Harness, HarnessPrefs, ProjectAgent, Settings, Theme } from "./api";
 
 /** Phrase à taper pour supprimer un projet. Miroir de
  * `binome_store::settings::delete_phrase`. */
@@ -14,39 +14,67 @@ export function confirmsDelete(name: string, typed: string): boolean {
   return typed.trim().split(/\s+/).join(" ").toLowerCase() === deletePhrase(name);
 }
 
-export function agentPrefs(s: Settings, id: string): AgentPrefs {
-  const saved: Partial<AgentPrefs> | undefined = s.agents[id];
+export function harnessPrefs(s: Settings, id: string): HarnessPrefs {
+  const saved: Partial<HarnessPrefs> | undefined = s.harnesses[id];
   return { enabled: true, model: null, effort: null, ...saved };
 }
 
-/** Nouveaux réglages avec les préférences de `id` modifiées. Un agent
- * désactivé cesse d'être l'agent par défaut. */
-export function withAgentPrefs(s: Settings, id: string, patch: Partial<AgentPrefs>): Settings {
-  const prefs = { ...agentPrefs(s, id), ...patch };
+/** Nouveaux réglages avec les préférences du harness `id` modifiées. Un
+ * harness désactivé cesse d'être le harness par défaut. */
+export function withHarnessPrefs(s: Settings, id: string, patch: Partial<HarnessPrefs>): Settings {
+  const prefs = { ...harnessPrefs(s, id), ...patch };
   return {
     ...s,
-    agents: { ...s.agents, [id]: prefs },
-    defaultAgent: !prefs.enabled && s.defaultAgent === id ? null : s.defaultAgent,
+    harnesses: { ...s.harnesses, [id]: prefs },
+    defaultHarness: !prefs.enabled && s.defaultHarness === id ? null : s.defaultHarness,
   };
 }
 
-/** Option de session d'un agent prêt, par catégorie (`model`, `thought_level`). */
-export function optionOf(a: DetectedAgent, category: string): ConfigOption | undefined {
-  if (a.status.state !== "ready") return undefined;
-  return a.status.handshake.options.find((o) => o.category === category);
+/** Option de session d'un harness prêt, par catégorie (`model`, `thought_level`). */
+export function optionOf(h: Harness, category: string): ConfigOption | undefined {
+  if (h.status.state !== "ready") return undefined;
+  return h.status.handshake.options.find((o) => o.category === category);
 }
 
-export function addProjectAgent(list: ProjectAgent[], id: string, s: Settings): ProjectAgent[] {
-  if (list.some((a) => a.id === id)) return list;
-  const { model, effort } = agentPrefs(s, id);
-  return [...list, { id, model, effort }];
+/** Nom de l'agent par défaut. Miroir de `binome_store::settings::DEFAULT_AGENT_NAME`. */
+export const DEFAULT_AGENT_NAME = "Assistant";
+
+const key = (name: string) => name.trim().toLowerCase();
+
+/** « Assistant », sinon « Assistant 2 », « Assistant 3 »… */
+export function nextAgentName(list: ProjectAgent[]): string {
+  const taken = new Set(list.map((a) => key(a.name)));
+  let name = DEFAULT_AGENT_NAME;
+  for (let n = 2; taken.has(key(name)); n++) name = `${DEFAULT_AGENT_NAME} ${n}`;
+  return name;
 }
 
-export function removeProjectAgent(list: ProjectAgent[], id: string): ProjectAgent[] {
+/** Ajoute un agent fourni par `harness`, avec les préférences de ce harness.
+ * Un même harness peut fournir plusieurs agents. */
+export function addAgent(
+  list: ProjectAgent[],
+  harness: string,
+  s: Settings,
+  newId: () => string = () => crypto.randomUUID(),
+): ProjectAgent[] {
+  const { model, effort } = harnessPrefs(s, harness);
+  return [...list, { id: newId(), name: nextAgentName(list), harness, model, effort }];
+}
+
+/** Erreur si l'agent `id` ne peut pas s'appeler `name`. Miroir de
+ * `binome_store::settings::validate_agents`. */
+export function agentNameError(list: ProjectAgent[], id: string, name: string): string | null {
+  const k = key(name);
+  if (k === "") return "un agent doit avoir un nom";
+  if (list.some((a) => a.id !== id && key(a.name) === k)) return `deux agents s'appellent « ${k} »`;
+  return null;
+}
+
+export function removeAgent(list: ProjectAgent[], id: string): ProjectAgent[] {
   return list.filter((a) => a.id !== id);
 }
 
-export function updateProjectAgent(
+export function updateAgent(
   list: ProjectAgent[],
   id: string,
   patch: Partial<Omit<ProjectAgent, "id">>,
@@ -66,7 +94,7 @@ export function applyTheme(theme: Theme) {
 }
 
 /** Nom lisible d'une valeur choisie (modèle, effort), ou la valeur brute. */
-export function choiceName(a: DetectedAgent | undefined, category: string, value: string | null): string | null {
-  const o = a && optionOf(a, category);
+export function choiceName(h: Harness | undefined, category: string, value: string | null): string | null {
+  const o = h && optionOf(h, category);
   return o?.values.find((v) => v.value === value)?.name ?? value;
 }

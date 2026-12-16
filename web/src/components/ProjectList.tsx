@@ -1,7 +1,7 @@
 import { For, Show, createResource, createSignal } from "solid-js";
 
 import { ProjectInfo, api, localActor, setLocalName } from "../api";
-import AgentsPanel from "./AgentsPanel";
+import HarnessPanel from "./HarnessPanel";
 import DeleteProjectDialog from "./DeleteProjectDialog";
 import SettingsDialog from "./SettingsDialog";
 
@@ -56,12 +56,12 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
         </p>
       </Show>
 
-      <h2>Agents sur ce PC</h2>
+      <h2>Harness sur ce PC</h2>
       <p class="muted small">
-        Binome se connecte tout seul aux agents installés (Claude Code, Codex, opencode, Qwen Code…) et
-        aux serveurs de modèles locaux.
+        Binome se connecte tout seul aux harness installés (Claude Code, Codex, opencode, Qwen Code, pi…).
+        Un harness est le programme qui fait tourner une IA ; il peut fournir plusieurs agents à un projet.
       </p>
-      <AgentsPanel />
+      <HarnessPanel />
 
       <h2>Projets</h2>
       <ul class="projects">
