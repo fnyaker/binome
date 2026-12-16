@@ -30,6 +30,9 @@ pub struct Room {
     peers: Mutex<HashMap<ConnId, Peer>>,
     tx: broadcast::Sender<Outgoing>,
     dirty: AtomicBool,
+    /// Sérialise les sauvegardes : un `flush` qui trouve une sauvegarde en
+    /// cours l'attend, au lieu de rendre la main avant qu'elle soit écrite.
+    saving: Mutex<()>,
 }
 
 impl Room {
@@ -44,6 +47,7 @@ impl Room {
             peers: Mutex::new(HashMap::new()),
             tx,
             dirty: AtomicBool::new(false),
+            saving: Mutex::new(()),
         }))
     }
 
@@ -141,6 +145,7 @@ impl Room {
 
     /// Écrit l'instantané sur disque s'il y a eu des changements.
     pub fn flush(&self, store: &Store) -> anyhow::Result<bool> {
+        let _saving = self.saving.lock().unwrap();
         if !self.dirty.swap(false, Ordering::AcqRel) {
             return Ok(false);
         }
