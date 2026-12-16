@@ -1,0 +1,84 @@
+// Accès au moteur local : jeton de session, identité de l'acteur, API HTTP.
+
+const TOKEN_KEY = "binome.token";
+
+/** Le jeton arrive dans l'URL ouverte par le moteur (`#token=…`), puis reste
+ * en mémoire de session pour ne pas traîner dans l'historique. */
+export function sessionToken(): string {
+  const m = location.hash.match(/token=([A-Za-z0-9_-]+)/);
+  if (m) {
+    sessionStorage.setItem(TOKEN_KEY, m[1]);
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+  return sessionStorage.getItem(TOKEN_KEY) ?? import.meta.env.VITE_BINOME_TOKEN ?? "";
+}
+
+export interface Actor {
+  id: string;
+  name: string;
+  kind: "human" | "agent" | "system";
+}
+
+/** Chaque onglet est un acteur distinct ; le nom est partagé entre onglets. */
+export function localActor(): Actor {
+  let id = sessionStorage.getItem("binome.actorId");
+  if (!id) {
+    id = "h-" + crypto.randomUUID().slice(0, 8);
+    sessionStorage.setItem("binome.actorId", id);
+  }
+  return { id, name: localStorage.getItem("binome.name") || "Humain", kind: "human" };
+}
+
+export function setLocalName(name: string) {
+  localStorage.setItem("binome.name", name.trim() || "Humain");
+}
+
+export interface ProjectInfo {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface JournalEntry {
+  seq: number;
+  at: string;
+  actorId: string;
+  actorName: string;
+  actorKind: string;
+  summary: string;
+  size: number;
+}
+
+async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(path, {
+    ...init,
+    headers: {
+      "content-type": "application/json",
+      "x-binome-token": sessionToken(),
+      ...(init.headers ?? {}),
+    },
+  });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  listProjects: () => call<ProjectInfo[]>("/api/projects"),
+  createProject: (name: string) =>
+    call<ProjectInfo>("/api/projects", { method: "POST", body: JSON.stringify({ name }) }),
+  journal: (id: string, limit = 50) =>
+    call<JournalEntry[]>(`/api/projects/${id}/journal?limit=${limit}`),
+};
+
+export function wsUrl(projectId: string): string {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  return `${proto}://${location.host}/ws/projects/${projectId}?token=${sessionToken()}`;
+}
+
+/** Couleur stable dérivée d'un identifiant d'acteur. */
+export function actorColor(id: string): string {
+  let h = 0;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `hsl(${h} 65% 45%)`;
+}

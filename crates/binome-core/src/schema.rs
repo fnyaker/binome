@@ -1,0 +1,30 @@
+//! Schéma du document Loro d'un projet.
+//!
+//! ```text
+//! meta       : Map { name, schema }
+//! sections   : Map<id, Map { name, order }>
+//! documents  : Map<id, Map { title, section, order, body: Text }>
+//! canvases   : Map<id, Map { name, parent: id | null }>
+//! elements   : Map<id, Map { canvas, kind, x, y, w, h, text: Text, target? }>
+//! ```
+//!
+//! L'interface TypeScript (`web/src/schema.ts`) suit exactement ces noms.
+
+/// Version du schéma, incrémentée à chaque changement incompatible.
+pub const SCHEMA_VERSION: i64 = 1;
+
+pub const META: &str = "meta";
+pub const SECTIONS: &str = "sections";
+pub const DOCUMENTS: &str = "documents";
+pub const CANVASES: &str = "canvases";
+pub const ELEMENTS: &str = "elements";
+
+/// Identifiant du canevas principal, créé avec chaque projet.
+pub const ROOT_CANVAS: &str = "root";
+
+/// Types d'éléments connus du jalon M0. Les jalons suivants en ajoutent
+/// (widget, affirmation, débat, décision…).
+pub mod kind {
+    pub const NOTE: &str = "note";
+    pub const PORTAL: &str = "portal";
+}

@@ -1,0 +1,25 @@
+[package]
+name = "binome-server"
+description = "Serveur local de Binome : API HTTP, WebSocket temps réel et interface embarquée."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+binome-core.workspace = true
+binome-store.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+axum.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+rust-embed.workspace = true
+mime_guess.workspace = true
+futures-util.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio-tungstenite.workspace = true
+reqwest.workspace = true

@@ -1,0 +1,168 @@
+//! Une « salle » par projet ouvert : le document Loro de référence, les
+//! acteurs connectés et la diffusion des changements.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use axum::extract::ws::Message;
+use binome_core::loro::{ExportMode, LoroDoc};
+use binome_core::protocol::{Frame, Peer, ServerMsg};
+use binome_core::{Actor, CoreError};
+use binome_store::{Journal, Store};
+use tokio::sync::broadcast;
+
+/// Identifiant d'une connexion WebSocket. `0` désigne le moteur lui-même.
+pub type ConnId = u64;
+pub const ENGINE_CONN: ConnId = 0;
+
+/// Message diffusé dans une salle, avec la connexion qui l'a émis.
+#[derive(Clone, Debug)]
+pub struct Outgoing {
+    pub from: ConnId,
+    pub msg: Message,
+}
+
+pub struct Room {
+    pub id: String,
+    doc: Mutex<LoroDoc>,
+    journal: Mutex<Journal>,
+    peers: Mutex<HashMap<ConnId, Peer>>,
+    tx: broadcast::Sender<Outgoing>,
+    dirty: AtomicBool,
+}
+
+impl Room {
+    pub fn load(store: &Store, id: &str) -> anyhow::Result<Arc<Self>> {
+        let doc = store.load_doc(id)?;
+        let journal = store.journal(id)?;
+        let (tx, _) = broadcast::channel(1024);
+        Ok(Arc::new(Self {
+            id: id.to_string(),
+            doc: Mutex::new(doc),
+            journal: Mutex::new(journal),
+            peers: Mutex::new(HashMap::new()),
+            tx,
+            dirty: AtomicBool::new(false),
+        }))
+    }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<Outgoing> {
+        self.tx.subscribe()
+    }
+
+    pub fn snapshot(&self) -> anyhow::Result<Vec<u8>> {
+        let doc = self.doc.lock().unwrap();
+        Ok(doc.export(ExportMode::Snapshot)?)
+    }
+
+    /// Applique une mise à jour reçue d'un client, la journalise et la
+    /// relaie aux autres connexions.
+    pub fn apply_remote(&self, from: ConnId, actor: &Actor, update: &[u8]) -> anyhow::Result<()> {
+        {
+            let doc = self.doc.lock().unwrap();
+            doc.import(update)?;
+        }
+        self.journal
+            .lock()
+            .unwrap()
+            .append(actor, "édition", update)?;
+        self.dirty.store(true, Ordering::Release);
+        self.broadcast(
+            from,
+            Message::Binary(Frame::Update(update.to_vec()).encode().into()),
+        );
+        Ok(())
+    }
+
+    /// Modifie le document depuis le moteur (agent, système). Le changement
+    /// est validé, journalisé au nom de `actor` et diffusé à tous les clients.
+    pub fn edit<T>(
+        &self,
+        actor: &Actor,
+        summary: &str,
+        f: impl FnOnce(&LoroDoc) -> Result<T, CoreError>,
+    ) -> anyhow::Result<T> {
+        let (out, update) = {
+            let doc = self.doc.lock().unwrap();
+            let before = doc.oplog_vv();
+            let out = f(&doc)?;
+            doc.set_next_commit_message(summary);
+            doc.commit();
+            (out, doc.export(ExportMode::updates(&before))?)
+        };
+        self.journal
+            .lock()
+            .unwrap()
+            .append(actor, summary, &update)?;
+        self.dirty.store(true, Ordering::Release);
+        self.broadcast(
+            ENGINE_CONN,
+            Message::Binary(Frame::Update(update).encode().into()),
+        );
+        Ok(out)
+    }
+
+    /// Lecture seule du document (pour l'API et, plus tard, l'agent).
+    pub fn read<T>(&self, f: impl FnOnce(&LoroDoc) -> T) -> T {
+        f(&self.doc.lock().unwrap())
+    }
+
+    pub fn peers(&self) -> Vec<Peer> {
+        self.peers.lock().unwrap().values().cloned().collect()
+    }
+
+    pub fn set_peer(&self, conn: ConnId, peer: Peer) {
+        self.peers.lock().unwrap().insert(conn, peer.clone());
+        self.broadcast_json(conn, &ServerMsg::Presence { peer });
+    }
+
+    pub fn remove_peer(&self, conn: ConnId) {
+        let removed = self.peers.lock().unwrap().remove(&conn);
+        if let Some(peer) = removed {
+            // Un même acteur peut avoir plusieurs onglets : on ne signale son
+            // départ que s'il n'en reste aucun.
+            let still_here = self
+                .peers
+                .lock()
+                .unwrap()
+                .values()
+                .any(|p| p.actor.id == peer.actor.id);
+            if !still_here {
+                self.broadcast_json(
+                    conn,
+                    &ServerMsg::Leave {
+                        actor_id: peer.actor.id,
+                    },
+                );
+            }
+        }
+    }
+
+    /// Écrit l'instantané sur disque s'il y a eu des changements.
+    pub fn flush(&self, store: &Store) -> anyhow::Result<bool> {
+        if !self.dirty.swap(false, Ordering::AcqRel) {
+            return Ok(false);
+        }
+        let res = {
+            let doc = self.doc.lock().unwrap();
+            store.save_snapshot(&self.id, &doc)
+        };
+        if res.is_err() {
+            self.dirty.store(true, Ordering::Release);
+        }
+        res?;
+        Ok(true)
+    }
+
+    fn broadcast_json(&self, from: ConnId, msg: &ServerMsg) {
+        if let Ok(s) = serde_json::to_string(msg) {
+            self.broadcast(from, Message::Text(s.into()));
+        }
+    }
+
+    fn broadcast(&self, from: ConnId, msg: Message) {
+        // Aucune connexion abonnée n'est pas une erreur.
+        let _ = self.tx.send(Outgoing { from, msg });
+    }
+}

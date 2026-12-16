@@ -1,0 +1,48 @@
+//! Interface web embarquée dans le binaire (dossier `web/dist`).
+//!
+//! En mode debug, `rust-embed` lit les fichiers sur le disque à chaque requête :
+//! un `npm run build` suffit, sans recompiler le moteur.
+
+use axum::http::{StatusCode, Uri, header};
+use axum::response::{Html, IntoResponse, Response};
+use rust_embed::RustEmbed;
+
+#[derive(RustEmbed)]
+#[folder = "../../web/dist"]
+#[allow_missing = true]
+struct Web;
+
+const MISSING_UI: &str = "<!doctype html><meta charset=utf-8><title>Binome</title>\
+<body style='font-family:system-ui;max-width:40rem;margin:4rem auto'>\
+<h1>Interface non construite</h1>\
+<p>Le moteur tourne, mais l'interface web n'a pas été compilée. Lancez :</p>\
+<pre>cd web &amp;&amp; npm install &amp;&amp; npm run build</pre>\
+<p>puis rechargez cette page.</p>";
+
+pub async fn serve(uri: Uri) -> Response {
+    let path = uri.path().trim_start_matches('/');
+    if path.starts_with("api/") || path.starts_with("ws/") {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    if let Some(file) = Web::get(path).filter(|_| !path.is_empty()) {
+        let mime = mime_guess::from_path(path).first_or_octet_stream();
+        let cache = if path.starts_with("assets/") {
+            "public, max-age=31536000, immutable"
+        } else {
+            "no-cache"
+        };
+        return (
+            [
+                (header::CONTENT_TYPE, mime.as_ref().to_string()),
+                (header::CACHE_CONTROL, cache.into()),
+            ],
+            file.data,
+        )
+            .into_response();
+    }
+    // Application monopage : toute autre route renvoie index.html.
+    match Web::get("index.html") {
+        Some(index) => ([(header::CACHE_CONTROL, "no-cache")], Html(index.data)).into_response(),
+        None => Html(MISSING_UI).into_response(),
+    }
+}

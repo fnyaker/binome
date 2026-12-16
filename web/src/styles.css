@@ -1,0 +1,136 @@
+:root {
+  --bg: #f7f6f3;
+  --panel: #ffffff;
+  --ink: #1f2328;
+  --muted: #6b7280;
+  --line: #e4e2dc;
+  --accent: #3b5bdb;
+  --note: #fffbe6;
+  --note-line: #eadf9f;
+  --portal: #eef2ff;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input, textarea { font: inherit; color: inherit; }
+button {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+button.link, button.icon, button.ghost { border: none; background: none; padding: 2px 4px; }
+button.link { text-align: left; color: var(--ink); }
+button.link:hover, button.link.active { color: var(--accent); }
+button.link.active { font-weight: 600; }
+button.icon { color: var(--muted); font-size: 15px; line-height: 1; }
+button.icon:hover { color: var(--ink); }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.error { color: #b42318; }
+
+/* ---- Accueil ---- */
+.home { max-width: 640px; margin: 64px auto; padding: 0 24px; }
+.home h1 { margin: 0; font-size: 32px; }
+.home .me { display: flex; gap: 8px; align-items: center; margin: 24px 0 8px; color: var(--muted); }
+.home .me input { border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+.new-project { display: flex; gap: 8px; margin: 16px 0 24px; }
+.new-project input { flex: 1; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.projects { list-style: none; padding: 0; }
+.projects li { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line); }
+
+/* ---- Projet ---- */
+.project { display: grid; grid-template-columns: 260px 1fr; height: 100vh; }
+.project.with-doc { grid-template-columns: 260px 1fr 420px; }
+.sidebar {
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  padding: 12px 14px;
+  overflow-y: auto;
+  font-size: 14px;
+}
+.sidebar h3 {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); margin: 20px 0 6px;
+}
+.sidebar ul { list-style: none; margin: 0; padding: 0; }
+.sidebar li { padding: 2px 0; display: flex; align-items: center; gap: 6px; }
+.back { color: var(--muted) !important; margin-bottom: 8px; }
+.project-name { width: 100%; font-size: 18px; font-weight: 600; border: none; padding: 2px 0; background: none; }
+input.inline { border: none; background: none; padding: 0; font-weight: 600; width: 100%; }
+.project-name:focus, input.inline:focus { outline: 1px solid var(--line); border-radius: 4px; }
+.status { font-size: 12px; color: var(--muted); }
+.status::before { content: "●"; margin-right: 4px; }
+.status.online::before { color: #2f9e44; }
+.status.connecting::before { color: #f59f00; }
+.status.offline::before { color: #e03131; }
+.section { margin-bottom: 8px; }
+.section-head { display: flex; justify-content: space-between; gap: 4px; }
+.section ul { padding-left: 8px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+.journal li { font-size: 12px; }
+.loading { display: grid; place-items: center; color: var(--muted); }
+
+/* ---- Canevas ---- */
+.canvas-area { display: flex; flex-direction: column; min-width: 0; }
+.toolbar {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.crumbs { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.tools { display: flex; gap: 6px; }
+.viewport {
+  position: relative; flex: 1; overflow: hidden; cursor: grab;
+  background-image: radial-gradient(circle, #d6d3cc 1px, transparent 1px);
+  touch-action: none;
+}
+.viewport:active { cursor: grabbing; }
+.world { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 1px; height: 1px; }
+.empty-hint {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  color: var(--muted); pointer-events: none;
+}
+.element {
+  position: absolute; left: 0; top: 0;
+  display: flex; flex-direction: column;
+  background: var(--note); border: 1px solid var(--note-line); border-radius: 8px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 0 0 2px var(--remote);
+  cursor: default;
+}
+.element.portal { background: var(--portal); border-color: #c5cff5; }
+.element.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.element .handle {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 11px; color: var(--muted); padding: 2px 4px 2px 8px; cursor: move;
+  border-bottom: 1px dashed var(--note-line); user-select: none;
+}
+.element textarea {
+  flex: 1; border: none; resize: none; background: transparent;
+  padding: 8px; outline: none; font-size: 14px; line-height: 1.4;
+}
+.portal-body { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 10px; }
+.portal-body input { font-weight: 600; border: none; background: none; font-size: 15px; outline: none; }
+.portal-body button { align-self: flex-start; }
+.resize { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; }
+.remote-tag {
+  position: absolute; top: -18px; left: -1px; font-size: 10px; color: white;
+  padding: 1px 6px; border-radius: 4px 4px 0 0;
+}
+.cursor { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; z-index: 10; }
+.cursor span {
+  position: absolute; left: 14px; top: 12px; white-space: nowrap; font-size: 11px;
+  background: var(--c); color: white; padding: 1px 6px; border-radius: 4px;
+}
+
+/* ---- Document ---- */
+.doc-panel { display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); min-width: 0; }
+.doc-panel header { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.doc-title { flex: 1; font-size: 18px; font-weight: 600; border: none; outline: none; min-width: 0; }
+.readers { display: flex; gap: 2px; }
+.badge { width: 20px; height: 20px; border-radius: 50%; color: white; font-size: 11px; display: grid; place-items: center; }
+.doc-body { flex: 1; border: none; resize: none; outline: none; padding: 16px; font-size: 15px; line-height: 1.6; }

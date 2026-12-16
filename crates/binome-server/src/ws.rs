@@ -1,0 +1,131 @@
+//! Connexion WebSocket d'un client à un projet.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{Path, State};
+use axum::response::Response;
+use binome_core::protocol::{ClientMsg, Frame, Peer, ServerMsg};
+use binome_core::{Actor, ActorKind};
+use futures_util::{SinkExt, StreamExt};
+use tokio::sync::broadcast::error::RecvError;
+
+use crate::room::{ConnId, Room};
+use crate::{ApiError, AppState};
+
+static NEXT_CONN: AtomicU64 = AtomicU64::new(1);
+
+pub async fn upgrade(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    ws: WebSocketUpgrade,
+) -> Result<Response, ApiError> {
+    let room = state.room(&id)?;
+    Ok(ws
+        .max_message_size(64 * 1024 * 1024)
+        .on_upgrade(move |socket| async move {
+            if let Err(e) = session(socket, room).await {
+                tracing::debug!("connexion fermée : {e:#}");
+            }
+        }))
+}
+
+async fn session(socket: WebSocket, room: Arc<Room>) -> anyhow::Result<()> {
+    let (mut tx, mut rx) = socket.split();
+
+    // 1. Le client se présente.
+    let actor = match tokio::time::timeout(Duration::from_secs(10), rx.next()).await {
+        Ok(Some(Ok(Message::Text(t)))) => match serde_json::from_str::<ClientMsg>(&t)? {
+            ClientMsg::Hello { actor } => sanitize(actor),
+            _ => anyhow::bail!("le premier message doit être hello"),
+        },
+        _ => anyhow::bail!("pas de hello"),
+    };
+    let conn: ConnId = NEXT_CONN.fetch_add(1, Ordering::Relaxed);
+
+    // 2. On s'abonne avant d'envoyer l'instantané : aucun changement ne peut
+    //    se perdre entre les deux (Loro ignore les doublons).
+    let mut events = room.subscribe();
+    send_json(
+        &mut tx,
+        &ServerMsg::Welcome {
+            peers: room.peers(),
+        },
+    )
+    .await?;
+    tx.send(Message::Binary(
+        Frame::Snapshot(room.snapshot()?).encode().into(),
+    ))
+    .await?;
+    room.set_peer(
+        conn,
+        Peer {
+            actor: actor.clone(),
+            state: serde_json::Value::Null,
+        },
+    );
+    tracing::info!(projet = %room.id, acteur = %actor.name, "connexion");
+
+    // 3. Boucle : messages du client d'un côté, diffusion de la salle de l'autre.
+    let result = async {
+        loop {
+            tokio::select! {
+                incoming = rx.next() => {
+                    let Some(msg) = incoming else { break };
+                    match msg? {
+                        Message::Binary(b) => match Frame::decode(&b)? {
+                            Frame::Update(u) => room.apply_remote(conn, &actor, &u)?,
+                            Frame::Snapshot(_) => anyhow::bail!("un client n'envoie pas d'instantané"),
+                        },
+                        Message::Text(t) => match serde_json::from_str::<ClientMsg>(&t)? {
+                            ClientMsg::Presence { state } => {
+                                room.set_peer(conn, Peer { actor: actor.clone(), state });
+                            }
+                            ClientMsg::Hello { .. } => {}
+                        },
+                        Message::Close(_) => break,
+                        _ => {}
+                    }
+                }
+                event = events.recv() => match event {
+                    Ok(out) if out.from != conn => tx.send(out.msg).await?,
+                    Ok(_) => {}
+                    // Le client a pris du retard : on lui renvoie l'état complet.
+                    Err(RecvError::Lagged(_)) => {
+                        tx.send(Message::Binary(Frame::Snapshot(room.snapshot()?).encode().into())).await?;
+                    }
+                    Err(RecvError::Closed) => break,
+                },
+            }
+        }
+        anyhow::Ok(())
+    }
+    .await;
+
+    room.remove_peer(conn);
+    tracing::info!(projet = %room.id, acteur = %actor.name, "déconnexion");
+    result
+}
+
+/// Un navigateur ne peut pas se déclarer agent ou système.
+fn sanitize(mut actor: Actor) -> Actor {
+    actor.kind = ActorKind::Human;
+    actor.name = actor.name.chars().take(64).collect();
+    actor.id = actor.id.chars().take(64).collect();
+    if actor.name.trim().is_empty() {
+        actor.name = "Humain".into();
+    }
+    actor
+}
+
+async fn send_json<S>(tx: &mut S, msg: &ServerMsg) -> anyhow::Result<()>
+where
+    S: SinkExt<Message> + Unpin,
+    S::Error: std::error::Error + Send + Sync + 'static,
+{
+    tx.send(Message::Text(serde_json::to_string(msg)?.into()))
+        .await?;
+    Ok(())
+}

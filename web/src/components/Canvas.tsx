@@ -1,0 +1,342 @@
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
+
+import { actorColor } from "../api";
+import * as S from "../schema";
+import { ProjectSync } from "../sync";
+
+interface Camera {
+  x: number;
+  y: number;
+  z: number;
+}
+
+// Une caméra par canevas, conservée quand on navigue entre canevas.
+const cameras = new Map<string, Camera>();
+
+export default function Canvas(props: {
+  sync: ProjectSync;
+  canvasId: string;
+  onNavigate: (id: string) => void;
+}) {
+  const { sync } = props;
+  const st = sync.state;
+  let viewport!: HTMLDivElement;
+
+  const [cam, setCam] = createSignal<Camera>({ x: 80, y: 80, z: 1 });
+  const [selected, setSelected] = createSignal<string | null>(null);
+  const [focusId, setFocusId] = createSignal<string | null>(null);
+
+  // Changement de canevas : on restaure sa caméra et on annonce sa présence.
+  createEffect(
+    on(
+      () => props.canvasId,
+      (id, prev) => {
+        if (prev) cameras.set(prev, cam());
+        setCam(cameras.get(id) ?? { x: 80, y: 80, z: 1 });
+        setSelected(null);
+        sync.presence({ canvas: id, selected: null });
+      },
+    ),
+  );
+
+  const ids = createMemo(() =>
+    Object.keys(st.elements).filter((id) => st.elements[id].canvas === props.canvasId),
+  );
+  const path = createMemo(() => S.canvasPath(st, props.canvasId));
+  const cursors = createMemo(() =>
+    Object.values(sync.peers()).filter(
+      (p) => p.state?.canvas === props.canvasId && p.state.x !== undefined,
+    ),
+  );
+  const selectionColor = (id: string) =>
+    Object.values(sync.peers()).find((p) => p.state?.canvas === props.canvasId && p.state.selected === id)
+      ?.actor;
+
+  // ---- Coordonnées --------------------------------------------------------
+
+  const toWorld = (clientX: number, clientY: number) => {
+    const r = viewport.getBoundingClientRect();
+    const c = cam();
+    return { x: (clientX - r.left - c.x) / c.z, y: (clientY - r.top - c.y) / c.z };
+  };
+  const viewCenter = () => {
+    const r = viewport.getBoundingClientRect();
+    return toWorld(r.left + r.width / 2, r.top + r.height / 2);
+  };
+
+  // ---- Pan, zoom, création ----------------------------------------------
+
+  const isBackground = (t: EventTarget | null) =>
+    t instanceof HTMLElement && (t === viewport || t.classList.contains("world"));
+
+  let pan: { x: number; y: number; cx: number; cy: number } | null = null;
+  const onPointerDown = (e: PointerEvent) => {
+    if (!isBackground(e.target) || e.button !== 0) return;
+    (document.activeElement as HTMLElement | null)?.blur();
+    select(null);
+    pan = { x: e.clientX, y: e.clientY, cx: cam().x, cy: cam().y };
+    viewport.setPointerCapture(e.pointerId);
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    if (pan) {
+      setCam({ ...cam(), x: pan.cx + e.clientX - pan.x, y: pan.cy + e.clientY - pan.y });
+    }
+    const w = toWorld(e.clientX, e.clientY);
+    sync.presence({ canvas: props.canvasId, x: Math.round(w.x), y: Math.round(w.y) });
+  };
+  const onPointerUp = () => (pan = null);
+
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    const c = cam();
+    const r = viewport.getBoundingClientRect();
+    const z = Math.min(3, Math.max(0.2, c.z * Math.exp(-e.deltaY * 0.0015)));
+    const px = e.clientX - r.left;
+    const py = e.clientY - r.top;
+    setCam({ z, x: px - ((px - c.x) * z) / c.z, y: py - ((py - c.y) * z) / c.z });
+  };
+
+  const addNote = (x: number, y: number) => {
+    let id = "";
+    sync.edit((d) => (id = S.createNote(d, props.canvasId, x, y)), "nouvelle note");
+    setFocusId(id);
+    select(id);
+  };
+  const onDblClick = (e: MouseEvent) => {
+    if (!isBackground(e.target)) return;
+    const w = toWorld(e.clientX, e.clientY);
+    addNote(w.x - 110, w.y - 20);
+  };
+  const addSubcanvas = () => {
+    const c = viewCenter();
+    sync.edit(
+      (d) => S.createSubcanvas(d, props.canvasId, "Sous-canevas", c.x - 110, c.y - 65),
+      "nouveau sous-canevas",
+    );
+  };
+
+  const select = (id: string | null) => {
+    setSelected(id);
+    sync.presence({ selected: id });
+  };
+
+  const onKey = (e: KeyboardEvent) => {
+    const editing = ["INPUT", "TEXTAREA"].includes((document.activeElement?.tagName ?? "").toUpperCase());
+    const id = selected();
+    if (!editing && id && (e.key === "Delete" || e.key === "Backspace")) {
+      e.preventDefault();
+      sync.edit((d) => S.deleteElement(d, id), "suppression");
+      select(null);
+    }
+  };
+  onMount(() => {
+    viewport.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("keydown", onKey);
+  });
+  onCleanup(() => {
+    cameras.set(props.canvasId, cam());
+    window.removeEventListener("keydown", onKey);
+  });
+
+  // ---- Rendu ----------------------------------------------------------------
+
+  return (
+    <div class="canvas-area">
+      <div class="toolbar">
+        <nav class="crumbs">
+          <For each={path()}>
+            {(id, i) => (
+              <>
+                <Show when={i() > 0}>
+                  <span class="muted">›</span>
+                </Show>
+                <button class="link" classList={{ active: id === props.canvasId }} onClick={() => props.onNavigate(id)}>
+                  {st.canvases[id]?.name || "Sans nom"}
+                </button>
+              </>
+            )}
+          </For>
+        </nav>
+        <div class="tools">
+          <button onClick={() => { const c = viewCenter(); addNote(c.x - 110, c.y - 70); }}>+ Note</button>
+          <button onClick={addSubcanvas}>+ Sous-canevas</button>
+          <button class="ghost" title="Recentrer" onClick={() => setCam({ x: 80, y: 80, z: 1 })}>
+            {Math.round(cam().z * 100)} %
+          </button>
+        </div>
+      </div>
+
+      <div
+        ref={viewport}
+        class="viewport"
+        style={{
+          "background-position": `${cam().x}px ${cam().y}px`,
+          "background-size": `${24 * cam().z}px ${24 * cam().z}px`,
+        }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onDblClick={onDblClick}
+      >
+        <div class="world" style={{ transform: `translate(${cam().x}px, ${cam().y}px) scale(${cam().z})` }}>
+          <For each={ids()}>
+            {(id) => (
+              <Element
+                sync={sync}
+                id={id}
+                zoom={cam().z}
+                selected={selected() === id}
+                remote={selectionColor(id)}
+                autofocus={focusId() === id}
+                onSelect={() => select(id)}
+                onEnter={props.onNavigate}
+              />
+            )}
+          </For>
+          <For each={cursors()}>
+            {(p) => (
+              <div
+                class="cursor"
+                style={{
+                  transform: `translate(${p.state!.x}px, ${p.state!.y}px) scale(${1 / cam().z})`,
+                  "--c": actorColor(p.actor.id),
+                }}
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16">
+                  <path d="M1 1 L14 7 L8 8.5 L6 14 Z" fill="var(--c)" stroke="white" stroke-width="1" />
+                </svg>
+                <span>{p.actor.name}</span>
+              </div>
+            )}
+          </For>
+        </div>
+        <Show when={ids().length === 0}>
+          <div class="empty-hint">Double-clique n'importe où pour poser une note.</div>
+        </Show>
+      </div>
+    </div>
+  );
+}
+
+function Element(props: {
+  sync: ProjectSync;
+  id: string;
+  zoom: number;
+  selected: boolean;
+  remote?: { id: string; name: string };
+  autofocus: boolean;
+  onSelect: () => void;
+  onEnter: (canvas: string) => void;
+}) {
+  const { sync } = props;
+  const el = () => sync.state.elements[props.id];
+  const setText = (v: string) =>
+    sync.edit((d) => S.childText(d, "elements", props.id, "text").update(v));
+
+  // Déplacement et redimensionnement : une écriture par image au plus.
+  let frame = 0;
+  const drag = (e: PointerEvent, mode: "move" | "resize") => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    props.onSelect();
+    const start = { x: e.clientX, y: e.clientY, ex: el().x, ey: el().y, w: el().w, h: el().h };
+    const target = e.currentTarget as HTMLElement;
+    target.setPointerCapture(e.pointerId);
+    let next = { x: 0, y: 0 };
+    const move = (ev: PointerEvent) => {
+      next = { x: (ev.clientX - start.x) / props.zoom, y: (ev.clientY - start.y) / props.zoom };
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        sync.edit((d) =>
+          mode === "move"
+            ? S.moveElement(d, props.id, start.ex + next.x, start.ey + next.y)
+            : S.resizeElement(d, props.id, start.w + next.x, start.h + next.y),
+        );
+      });
+    };
+    const up = () => {
+      target.removeEventListener("pointermove", move);
+      target.removeEventListener("pointerup", up);
+    };
+    target.addEventListener("pointermove", move);
+    target.addEventListener("pointerup", up);
+  };
+
+  // Une note qu'on vient de poser reçoit le focus pour qu'on y écrive tout de suite.
+  let textarea: HTMLTextAreaElement | undefined;
+  createEffect(() => {
+    if (props.autofocus) requestAnimationFrame(() => textarea?.focus());
+  });
+
+  const remove = () => sync.edit((d) => S.deleteElement(d, props.id), "suppression");
+  const inside = () => {
+    const t = el()?.target;
+    return t ? Object.values(sync.state.elements).filter((e) => e.canvas === t).length : 0;
+  };
+
+  return (
+    <Show when={el()}>
+      <div
+        class={`element ${el().kind}`}
+        classList={{ selected: props.selected }}
+        style={{
+          transform: `translate(${el().x}px, ${el().y}px)`,
+          width: `${el().w}px`,
+          height: `${el().h}px`,
+          "--remote": props.remote ? actorColor(props.remote.id) : "transparent",
+        }}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          props.onSelect();
+        }}
+      >
+        <Show when={props.remote}>
+          <span class="remote-tag" style={{ background: actorColor(props.remote!.id) }}>
+            {props.remote!.name}
+          </span>
+        </Show>
+        <div
+          class="handle"
+          onPointerDown={(e) => drag(e, "move")}
+          onDblClick={() => el().target && props.onEnter(el().target!)}
+        >
+          <span>{el().kind === "portal" ? "Sous-canevas" : "Note"}</span>
+          <button class="icon" title="Supprimer" onPointerDown={(e) => e.stopPropagation()} onClick={remove}>
+            ×
+          </button>
+        </div>
+
+        <Show
+          when={el().kind === "portal"}
+          fallback={
+            <textarea
+              ref={textarea}
+              value={el().text}
+              placeholder="Écris une idée, une question, une hypothèse…"
+              onInput={(e) => setText(e.currentTarget.value)}
+            />
+          }
+        >
+          <div class="portal-body">
+            <input
+              value={el().text}
+              onInput={(e) => {
+                const v = e.currentTarget.value;
+                const t = el().target;
+                sync.edit((d) => {
+                  S.childText(d, "elements", props.id, "text").update(v);
+                  if (t) S.renameCanvas(d, t, v);
+                });
+              }}
+            />
+            <span class="muted small">{inside()} élément(s)</span>
+            <button onClick={() => el().target && props.onEnter(el().target!)}>Entrer →</button>
+          </div>
+        </Show>
+        <div class="resize" onPointerDown={(e) => drag(e, "resize")} />
+      </div>
+    </Show>
+  );
+}
