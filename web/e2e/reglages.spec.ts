@@ -80,7 +80,7 @@ test("un harness peut fournir plusieurs agents, renommés et réglés dans le pr
   await nom.fill("Critique");
   await nom.blur();
   await expect(projet.getByLabel("Nom de l'agent Critique")).toBeVisible();
-  await projet.getByLabel("Modèle de Critique").selectOption({ label: "GPT" });
+  await projet.getByLabel("Modèle de Critique").selectOption({ label: "Fort" });
 
   // Un nom déjà pris (insensible à la casse) est refusé, sous le champ.
   const critique = projet.getByLabel("Nom de l'agent Critique");
@@ -90,5 +90,5 @@ test("un harness peut fournir plusieurs agents, renommés et réglés dans le pr
   await page.keyboard.press("Escape");
 
   await expect(agents).toContainText("Critique");
-  await expect(agents).toContainText("GPT");
+  await expect(agents).toContainText("Fort");
 });

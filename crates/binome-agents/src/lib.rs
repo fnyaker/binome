@@ -17,6 +17,7 @@ pub mod acp;
 pub mod catalog;
 pub mod detect;
 pub mod local;
+pub mod session;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -28,6 +29,7 @@ use tokio::sync::RwLock;
 pub use acp::{AcpCommand, Choice, ConfigOption, Handshake};
 pub use catalog::{AgentSpec, CATALOG, LOCAL_SERVERS, Launch, LocalServerSpec};
 pub use local::LocalServer;
+pub use session::{Event, PermissionRequest, Session, SessionConfig, SessionError, StopReason};
 
 /// Délai d'une poignée de main ACP. Large, car un adaptateur `npx` peut
 /// devoir être téléchargé au premier lancement.

@@ -192,7 +192,7 @@ async fn response<R: tokio::io::AsyncBufRead + Unpin>(
 }
 
 /// Options de session à choix (modèle, effort…), groupes aplatis.
-fn parse_options(result: &Value) -> Vec<ConfigOption> {
+pub(crate) fn parse_options(result: &Value) -> Vec<ConfigOption> {
     if let Some(list) = result["configOptions"].as_array() {
         return list
             .iter()

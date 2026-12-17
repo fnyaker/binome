@@ -1,0 +1,500 @@
+//! Session de travail ACP : un processus de harness, une session, des tours
+//! de parole.
+//!
+//! Contrairement à [`crate::acp::handshake`], qui ne fait que vérifier qu'un
+//! harness répond, une [`Session`] reste ouverte : on lui envoie des prompts
+//! (`session/prompt`), on reçoit en direct ce qu'il écrit ([`Event`]), on peut
+//! l'interrompre ([`Session::cancel`]) et répondre à ses demandes
+//! d'autorisation. Le processus s'arrête quand la session est abandonnée.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use binome_core::protocol::{
+    Activity, PermissionKind, PermissionOption, PlanEntry, PlanStatus, ToolStatus,
+};
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::process::{Child, ChildStdin, Command};
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio::task::JoinHandle;
+
+use crate::acp::{self, AcpCommand, PROTOCOL_VERSION};
+
+/// Comment lancer une session.
+#[derive(Debug, Clone)]
+pub struct SessionConfig {
+    pub command: AcpCommand,
+    /// Dossier de travail du harness.
+    pub cwd: PathBuf,
+    /// Modèle choisi (valeur de l'option ACP de catégorie `model`).
+    pub model: Option<String>,
+    /// Effort choisi (option de catégorie `thought_level`).
+    pub effort: Option<String>,
+    /// Délai pour lancer le processus et ouvrir la session.
+    pub timeout: Duration,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum SessionError {
+    #[error("impossible de lancer le harness : {0}")]
+    Spawn(std::io::Error),
+    #[error("le harness n'a pas répondu dans les {0} secondes")]
+    Timeout(u64),
+    #[error("le harness s'est arrêté{0}")]
+    Exited(String),
+    /// Le harness demande à l'utilisateur de se connecter.
+    #[error("connexion requise : {0}")]
+    NeedsAuth(String),
+    #[error("le harness a refusé : {0}")]
+    Rejected(String),
+}
+
+/// Ce que le harness écrit pendant un tour.
+#[derive(Debug)]
+pub enum Event {
+    /// Morceau de la réponse.
+    Text(String),
+    /// Morceau de réflexion.
+    Thought(String),
+    /// Un outil ou le plan : l'activité de même identifiant est remplacée.
+    Activity(Activity),
+    /// Le harness demande l'autorisation de faire quelque chose.
+    Permission(PermissionRequest),
+}
+
+#[derive(Debug)]
+pub struct PermissionRequest {
+    pub title: String,
+    pub options: Vec<PermissionOption>,
+    /// `Some(optionId)` : option choisie ; `None` : demande annulée.
+    /// Abandonner l'expéditeur annule aussi la demande.
+    pub reply: oneshot::Sender<Option<String>>,
+}
+
+/// Pourquoi un tour s'est terminé.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StopReason {
+    EndTurn,
+    Cancelled,
+    /// Autre raison donnée par le harness (`max_tokens`, `refusal`…).
+    Other(String),
+}
+
+type Reply = Result<Value, RpcError>;
+
+#[derive(Debug)]
+struct RpcError {
+    code: i64,
+    message: String,
+}
+
+struct Shared {
+    stdin: tokio::sync::Mutex<ChildStdin>,
+    pending: Mutex<HashMap<u64, oneshot::Sender<Reply>>>,
+    /// Où vont les événements du tour en cours.
+    sink: Mutex<Option<mpsc::UnboundedSender<Event>>>,
+    /// Signal envoyé à chaque annulation : réveille les demandes
+    /// d'autorisation en attente.
+    cancel: watch::Sender<()>,
+    next_id: AtomicU64,
+    alive: AtomicBool,
+    /// Dernières lignes écrites par le harness sur sa sortie d'erreur.
+    stderr_tail: Mutex<Vec<String>>,
+    stderr_task: Mutex<Option<JoinHandle<()>>>,
+}
+
+pub struct Session {
+    shared: Arc<Shared>,
+    session_id: String,
+    pid: Option<u32>,
+    /// Garde le processus : `kill_on_drop` l'arrête avec la session.
+    _child: Child,
+}
+
+impl Session {
+    /// Lance le harness, ouvre une session et applique le modèle et l'effort
+    /// choisis.
+    pub async fn start(config: SessionConfig) -> Result<Session, SessionError> {
+        let mut command = Command::new(&config.command.program);
+        command
+            .args(&config.command.args)
+            .current_dir(&config.cwd)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        let mut child = crate::detect::spawn(&mut command)
+            .await
+            .map_err(SessionError::Spawn)?;
+        let pid = child.id();
+        let stdin = child.stdin.take().expect("stdin");
+        let stdout = child.stdout.take().expect("stdout");
+        let stderr = child.stderr.take().expect("stderr");
+
+        let (cancel, _) = watch::channel(());
+        let shared = Arc::new(Shared {
+            stdin: tokio::sync::Mutex::new(stdin),
+            pending: Mutex::new(HashMap::new()),
+            sink: Mutex::new(None),
+            cancel,
+            next_id: AtomicU64::new(0),
+            alive: AtomicBool::new(true),
+            stderr_tail: Mutex::new(Vec::new()),
+            stderr_task: Mutex::new(None),
+        });
+        let tail = Arc::clone(&shared);
+        *shared.stderr_task.lock().unwrap() = Some(tokio::spawn(async move {
+            let mut lines = BufReader::new(stderr).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let mut tail = tail.stderr_tail.lock().unwrap();
+                if tail.len() == 5 {
+                    tail.remove(0);
+                }
+                tail.push(line);
+            }
+        }));
+        // Le lecteur s'arrête de lui-même quand le processus ferme sa sortie.
+        tokio::spawn(read_loop(Arc::clone(&shared), stdout));
+        let mut session = Session {
+            shared,
+            session_id: String::new(),
+            pid,
+            _child: child,
+        };
+        let secs = config.timeout.as_secs();
+        match tokio::time::timeout(config.timeout, session.open(&config)).await {
+            Ok(Ok(())) => Ok(session),
+            Ok(Err(e)) => Err(e),
+            Err(_) => Err(SessionError::Timeout(secs)),
+        }
+    }
+
+    /// `initialize`, `session/new`, puis les options choisies.
+    async fn open(&mut self, config: &SessionConfig) -> Result<(), SessionError> {
+        let init = json!({
+            "protocolVersion": PROTOCOL_VERSION,
+            "clientCapabilities": {
+                "fs": { "readTextFile": false, "writeTextFile": false },
+                "terminal": false
+            },
+            "clientInfo": { "name": "binome", "title": "Binome", "version": env!("CARGO_PKG_VERSION") }
+        });
+        self.call("initialize", init).await?;
+        let new = self
+            .call(
+                "session/new",
+                json!({ "cwd": config.cwd, "mcpServers": [] }),
+            )
+            .await
+            .map_err(|e| match e {
+                CallError::Rpc(rpc) if needs_auth(&rpc) => SessionError::NeedsAuth(rpc.message),
+                e => e.into(),
+            })?;
+        self.session_id = new["sessionId"].as_str().unwrap_or_default().to_string();
+        let options = acp::parse_options(&new);
+        for (category, wanted) in [("model", &config.model), ("thought_level", &config.effort)] {
+            let Some(wanted) = wanted else { continue };
+            let Some(option) = options
+                .iter()
+                .find(|o| o.category.as_deref() == Some(category))
+            else {
+                continue;
+            };
+            if &option.current_value != wanted {
+                // Un choix refusé laisse le harness à sa valeur par défaut.
+                let _ = self
+                    .call(
+                        "session/set_config_option",
+                        json!({
+                            "sessionId": self.session_id,
+                            "configId": option.id,
+                            "value": wanted
+                        }),
+                    )
+                    .await;
+            }
+        }
+        Ok(())
+    }
+
+    /// Identifiant du processus du harness.
+    pub fn pid(&self) -> Option<u32> {
+        self.pid
+    }
+
+    /// Le processus tourne-t-il encore ?
+    pub fn is_alive(&self) -> bool {
+        self.shared.alive.load(Ordering::SeqCst)
+    }
+
+    /// Envoie un prompt (un bloc de texte par élément) et attend la fin du
+    /// tour. Les événements arrivent dans `events` pendant ce temps ; le canal
+    /// est fermé quand le tour est fini.
+    pub async fn prompt(
+        &self,
+        blocks: &[String],
+        events: mpsc::UnboundedSender<Event>,
+    ) -> Result<StopReason, SessionError> {
+        *self.shared.sink.lock().unwrap() = Some(events);
+        let prompt: Vec<Value> = blocks
+            .iter()
+            .map(|t| json!({ "type": "text", "text": t }))
+            .collect();
+        let result = self
+            .call(
+                "session/prompt",
+                json!({ "sessionId": self.session_id, "prompt": prompt }),
+            )
+            .await;
+        *self.shared.sink.lock().unwrap() = None;
+        let result = result.map_err(SessionError::from)?;
+        Ok(match result["stopReason"].as_str().unwrap_or("end_turn") {
+            "end_turn" => StopReason::EndTurn,
+            "cancelled" => StopReason::Cancelled,
+            other => StopReason::Other(other.to_string()),
+        })
+    }
+
+    /// Interrompt le tour en cours ; les demandes d'autorisation en attente
+    /// reçoivent `cancelled`.
+    pub async fn cancel(&self) {
+        self.shared.cancel.send_replace(());
+        let _ = write_line(
+            &self.shared,
+            &json!({
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": { "sessionId": self.session_id }
+            }),
+        )
+        .await;
+    }
+
+    async fn call(&self, method: &str, params: Value) -> Result<Value, CallError> {
+        let shared = &self.shared;
+        let id = shared.next_id.fetch_add(1, Ordering::SeqCst);
+        let (tx, rx) = oneshot::channel();
+        shared.pending.lock().unwrap().insert(id, tx);
+        if !shared.alive.load(Ordering::SeqCst) {
+            shared.pending.lock().unwrap().remove(&id);
+            return Err(CallError::Exited(exit_detail(shared).await));
+        }
+        let request = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
+        if write_line(shared, &request).await.is_err() {
+            shared.pending.lock().unwrap().remove(&id);
+            return Err(CallError::Exited(exit_detail(shared).await));
+        }
+        match rx.await {
+            Ok(Ok(result)) => Ok(result),
+            Ok(Err(rpc)) => Err(CallError::Rpc(rpc)),
+            Err(_) => Err(CallError::Exited(exit_detail(shared).await)),
+        }
+    }
+}
+
+#[derive(Debug)]
+enum CallError {
+    Rpc(RpcError),
+    Exited(String),
+}
+
+impl From<CallError> for SessionError {
+    fn from(e: CallError) -> Self {
+        match e {
+            CallError::Rpc(rpc) => SessionError::Rejected(rpc.message),
+            CallError::Exited(detail) => SessionError::Exited(detail),
+        }
+    }
+}
+
+fn needs_auth(e: &RpcError) -> bool {
+    e.code == -32000 || e.message.to_lowercase().contains("auth")
+}
+
+/// Explique pourquoi le processus s'est arrêté : « (dernières lignes d'erreur) ».
+async fn exit_detail(shared: &Shared) -> String {
+    let task = shared.stderr_task.lock().unwrap().take();
+    if let Some(task) = task {
+        let _ = tokio::time::timeout(Duration::from_millis(300), task).await;
+    }
+    let tail = shared.stderr_tail.lock().unwrap().join(" / ");
+    if tail.is_empty() {
+        String::new()
+    } else {
+        format!(" ({tail})")
+    }
+}
+
+async fn write_line(shared: &Shared, msg: &Value) -> std::io::Result<()> {
+    let mut stdin = shared.stdin.lock().await;
+    stdin.write_all(format!("{msg}\n").as_bytes()).await?;
+    stdin.flush().await
+}
+
+/// Lit ce que dit le harness : réponses, notifications, requêtes.
+async fn read_loop(shared: Arc<Shared>, stdout: tokio::process::ChildStdout) {
+    let mut lines = BufReader::new(stdout).lines();
+    let mut tools: HashMap<String, (String, ToolStatus)> = HashMap::new();
+    while let Ok(Some(line)) = lines.next_line().await {
+        let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        match (msg.get("method").and_then(Value::as_str), msg.get("id")) {
+            (Some("session/request_permission"), Some(id)) => {
+                request_permission(&shared, id.clone(), &msg["params"]).await;
+            }
+            (Some(_), Some(id)) => {
+                let _ = write_line(
+                    &shared,
+                    &json!({
+                        "jsonrpc": "2.0", "id": id,
+                        "error": { "code": -32601, "message": "méthode non prise en charge" }
+                    }),
+                )
+                .await;
+            }
+            (Some("session/update"), None) => {
+                if let Some(event) = translate(&msg["params"]["update"], &mut tools) {
+                    send(&shared, event);
+                }
+            }
+            (Some(_), None) => {}
+            (None, Some(id)) => {
+                let Some(id) = id.as_u64() else { continue };
+                let reply = match msg.get("error") {
+                    Some(e) => Err(RpcError {
+                        code: e["code"].as_i64().unwrap_or(0),
+                        message: e["message"]
+                            .as_str()
+                            .unwrap_or("erreur inconnue")
+                            .to_string(),
+                    }),
+                    None => Ok(msg["result"].clone()),
+                };
+                if let Some(tx) = shared.pending.lock().unwrap().remove(&id) {
+                    let _ = tx.send(reply);
+                }
+            }
+            (None, None) => {}
+        }
+    }
+    // Le processus a fermé sa sortie : plus aucune réponse ne viendra.
+    shared.alive.store(false, Ordering::SeqCst);
+    shared.pending.lock().unwrap().clear();
+}
+
+fn send(shared: &Shared, event: Event) {
+    if let Some(sink) = shared.sink.lock().unwrap().as_ref() {
+        let _ = sink.send(event);
+    }
+}
+
+/// `session/update` → événement, ou rien pour ce qui ne nous intéresse pas.
+fn translate(update: &Value, tools: &mut HashMap<String, (String, ToolStatus)>) -> Option<Event> {
+    let text = || update["content"]["text"].as_str().map(String::from);
+    match update["sessionUpdate"].as_str()? {
+        "agent_message_chunk" => text().map(Event::Text),
+        "agent_thought_chunk" => text().map(Event::Thought),
+        "tool_call" | "tool_call_update" => {
+            let id = update["toolCallId"].as_str()?.to_string();
+            let entry = tools
+                .entry(id.clone())
+                .or_insert_with(|| ("Outil".to_string(), ToolStatus::Pending));
+            if let Some(title) = update["title"].as_str() {
+                entry.0 = title.to_string();
+            }
+            if let Some(status) = update["status"].as_str().and_then(tool_status) {
+                entry.1 = status;
+            }
+            Some(Event::Activity(Activity::Tool {
+                id,
+                title: entry.0.clone(),
+                status: entry.1,
+            }))
+        }
+        "plan" => Some(Event::Activity(Activity::plan(
+            update["entries"]
+                .as_array()?
+                .iter()
+                .map(|e| PlanEntry {
+                    content: e["content"].as_str().unwrap_or_default().to_string(),
+                    status: match e["status"].as_str() {
+                        Some("in_progress") => PlanStatus::InProgress,
+                        Some("completed") => PlanStatus::Completed,
+                        _ => PlanStatus::Pending,
+                    },
+                })
+                .collect(),
+        ))),
+        _ => None,
+    }
+}
+
+fn tool_status(s: &str) -> Option<ToolStatus> {
+    Some(match s {
+        "pending" => ToolStatus::Pending,
+        "in_progress" => ToolStatus::InProgress,
+        "completed" => ToolStatus::Completed,
+        "failed" => ToolStatus::Failed,
+        _ => return None,
+    })
+}
+
+/// Transmet une demande d'autorisation à l'événement du tour, puis répond au
+/// harness quand l'humain a choisi (ou que le tour est annulé).
+async fn request_permission(shared: &Arc<Shared>, id: Value, params: &Value) {
+    let options: Vec<PermissionOption> = params["options"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|o| {
+            Some(PermissionOption {
+                option_id: o["optionId"].as_str()?.to_string(),
+                name: o["name"].as_str().unwrap_or_default().to_string(),
+                kind: serde_json::from_value::<PermissionKind>(o["kind"].clone()).ok()?,
+            })
+        })
+        .collect();
+    let title = params["toolCall"]["title"]
+        .as_str()
+        .unwrap_or("Autorisation demandée")
+        .to_string();
+    let (reply, answer) = oneshot::channel();
+    let mut cancelled = shared.cancel.subscribe();
+    let has_sink = shared.sink.lock().unwrap().is_some();
+    if has_sink {
+        send(
+            shared,
+            Event::Permission(PermissionRequest {
+                title,
+                options,
+                reply,
+            }),
+        );
+    }
+    let shared = Arc::clone(shared);
+    tokio::spawn(async move {
+        let choice = if has_sink {
+            tokio::select! {
+                answer = answer => answer.ok().flatten(),
+                _ = cancelled.changed() => None,
+            }
+        } else {
+            None
+        };
+        let outcome = match choice {
+            Some(option_id) => json!({ "outcome": "selected", "optionId": option_id }),
+            None => json!({ "outcome": "cancelled" }),
+        };
+        let _ = write_line(
+            &shared,
+            &json!({ "jsonrpc": "2.0", "id": id, "result": { "outcome": outcome } }),
+        )
+        .await;
+    });
+}

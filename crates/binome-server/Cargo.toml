@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 time.workspace = true
 binome-core.workspace = true
+mutants.workspace = true
 binome-store.workspace = true
 binome-agents.workspace = true
 anyhow.workspace = true

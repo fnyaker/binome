@@ -33,7 +33,7 @@ Au lancement, Binome cherche les harness installés et s'y connecte par le proto
 
 Il sonde aussi les serveurs de modèles locaux compatibles OpenAI : l'IA locale d'Omarchy (`127.0.0.1:11435`, clé lue dans `~/.config/omarchy/agent-local/key`), Ollama (`11434`), LM Studio (`1234`) et llama.cpp (`8080`). L'état s'affiche sur la page d'accueil et dans la barre latérale ; `GET /api/harnesses` donne le détail.
 
-Pour l'instant, Binome vérifie que chaque harness répond (poignée de main `initialize`). Les sessions de travail dans le canevas arrivent au jalon M1.
+Binome vérifie que chaque harness répond (poignée de main `initialize`), puis le lance à la demande, un processus par agent, pour la conversation du projet (voir [docs/conversation.md](docs/conversation.md)).
 
 ## Développer
 
@@ -53,12 +53,15 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 
 | Niveau | Commande | Ce qui est vérifié |
 | --- | --- | --- |
-| Unitaires Rust | `cargo test` | Schéma, protocole, stockage, sécurité, détection des harness |
+| Unitaires Rust | `cargo test` | Schéma, protocole, stockage, sécurité, détection des harness, sessions ACP |
 | Intégration Rust | `cargo test -p binome-server --test sync` | Le vrai serveur, deux clients WebSocket qui éditent le même canevas, jeton et origine |
+| Conversation Rust | `cargo test -p binome-agents --test session` et `cargo test -p binome-server --test chat` | Sessions ACP et conversation de bout en bout contre `binome-faux-harness`, un faux harness de test (jamais un vrai) |
 | Unitaires front | `cd web && npm test` | Schéma, API, synchronisation (WebSocket simulé) avec Vitest |
 | Navigateur | `cd web && npm run build && npm run e2e` | Deux onglets Chromium sur le vrai moteur (Playwright) |
-| Mutation Rust | `cargo mutants` | Chaque mutant doit être tué par un test |
-| Mutation front | `cd web && npm run mutation` | Score Stryker ≥ 95 % (rapport dans `web/reports/mutation`) |
+| Mutation Rust | `git diff main... -- 'crates/*.rs' > d.diff && cargo mutants --in-place --in-diff d.diff` | Chaque mutant des lignes changées doit être tué par un test |
+| Mutation front | `cd web && npx stryker run --mutate <fichiers changés>` | Score Stryker ≥ 95 % (rapport dans `web/reports/mutation`) |
+
+Sur une PR, la CI ne mute que ce que la PR change ; la mutation complète (`cargo mutants --in-place`, `npm run mutation`) tourne chaque nuit sur `main` et à la demande (onglet Actions, « Run workflow »).
 
 Un mutant équivalent (qui ne change pas le comportement) est marqué dans le code avec la raison : `// Stryker disable next-line …` côté TypeScript, `#[mutants::skip]` côté Rust.
 
@@ -76,3 +79,5 @@ Un mutant équivalent (qui ne change pas le comportement) est marqué dans le co
 ## État
 
 Jalon **M0 (socle)** : projets, sections, documents, canevas de notes et sous-canevas, synchronisation temps réel entre onglets, présence (curseurs, sélection), annuler/rétablir par acteur, journal des changements. Début du jalon **M1** : détection et connexion automatiques des harness du PC, menu Réglages (harness utilisés, modèle et effort par défaut de chaque harness, harness par défaut, mode d'écriture, thème), agents de chaque projet (nom, harness, modèle, effort ; plusieurs par harness possibles ; un nouveau projet reçoit « Assistant »), suppression de tout ce qu'on crée (un projet se supprime en tapant « supprimer <premier mot du nom> » et reste 30 jours dans `.corbeille/`). Les réglages sont dans `reglages.json`, à la racine des projets. La suite de M1 ouvrira des sessions ACP où ces agents travaillent dans le canevas.
+
+Conversation avec les agents (moteur) : l'humain écrit dans le fil du projet, un message sans mention va à l'agent par défaut (le premier du projet), `@Nom` ou `@tous` réveillent les agents voulus, et une réponse d'agent qui mentionne un autre agent le réveille à son tour (garde-fou : réglage `relayLimit`, 8 par défaut). Chaque agent a sa session ACP, ses messages arrivent en direct (réflexion, outils, plan, texte), l'humain peut arrêter un agent ou tous et répondre aux demandes d'autorisation ; tout est gardé dans la table `messages` du `journal.sqlite` du projet. Le protocole WebSocket correspondant est décrit dans [docs/conversation.md](docs/conversation.md).

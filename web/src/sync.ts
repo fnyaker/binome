@@ -9,6 +9,7 @@ import { createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
 import { Actor, wsUrl } from "./api";
+import { ChatClientMsg, ChatServerMsg, ChatState, applyChat, emptyChat } from "./chat";
 import { ProjectJSON, emptyProject } from "./schema";
 
 const TAG_UPDATE = 1;
@@ -35,7 +36,8 @@ type ServerMsg =
   | { type: "presence"; peer: Peer }
   | { type: "leave"; actorId: string }
   | { type: "error"; message: string }
-  | { type: "closed"; reason: string };
+  | { type: "closed"; reason: string }
+  | ChatServerMsg;
 
 export class ProjectSync {
   readonly doc = new LoroDoc();
@@ -46,12 +48,15 @@ export class ProjectSync {
   readonly peers: () => Record<string, Peer>;
   /** Raison donnée par le moteur quand il ferme le projet (supprimé…). */
   readonly closedReason: () => string | null;
+  /** Conversation avec les agents : messages, états des agents, autorisations. */
+  readonly chat: () => ChatState;
 
   private setState: (v: any) => void;
   private setStatus: (s: Status) => void;
   private setReady: (r: boolean) => void;
   private setPeers: (f: (p: Record<string, Peer>) => Record<string, Peer>) => void;
   private setClosedReason: (r: string) => void;
+  private setChat: (f: (c: ChatState) => ChatState) => void;
 
   private ws: WebSocket | null = null;
   private closed = false;
@@ -72,6 +77,8 @@ export class ProjectSync {
     [this.ready, this.setReady] = createSignal(false);
     [this.peers, this.setPeers] = createSignal<Record<string, Peer>>({});
     [this.closedReason, this.setClosedReason] = createSignal<string | null>(null);
+
+    [this.chat, this.setChat] = createSignal<ChatState>(emptyChat());
 
     this.undo = new UndoManager(this.doc, { mergeInterval: 800, maxUndoSteps: 300 });
     this.doc.subscribe(() => this.refresh());
@@ -96,6 +103,27 @@ export class ProjectSync {
       this.presenceTimer = undefined;
       this.sendPresence();
     }, 50);
+  }
+
+  /** Écrit dans le fil. Renvoie `false` (rien n'est envoyé) si la connexion est coupée. */
+  say(text: string): boolean {
+    return this.sendChat({ type: "say", channel: "fil", text });
+  }
+
+  /** Arrête un agent, ou tous si `agentId` est absent. */
+  stop(agentId?: string): boolean {
+    return this.sendChat({ type: "stop", agentId }) // `agentId` absent : JSON l'omet;
+  }
+
+  /** Répond à une demande d'autorisation (`null` : refuser). */
+  permit(requestId: string, optionId: string | null): boolean {
+    return this.sendChat({ type: "permit", requestId, optionId });
+  }
+
+  private sendChat(msg: ChatClientMsg): boolean {
+    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify(msg));
+    return true;
   }
 
   private sendPresence() {
@@ -181,6 +209,8 @@ export class ProjectSync {
         this.close();
         this.setStatus("closed");
         break;
+      default:
+        this.setChat((c) => applyChat(c, msg));
     }
   }
 }

@@ -332,3 +332,84 @@ describe("annuler", () => {
     expect(sync.state.elements[theirs].text).toBe("à l'autre");
   });
 });
+
+describe("conversation", () => {
+  const message = {
+    id: "m1", channel: "fil", authorId: "a1", authorName: "Assistant", authorKind: "agent",
+    text: "", thought: "", at: "2026-01-01T10:00:00Z", status: "streaming", activities: [],
+  };
+
+  it("part d'une conversation vide", () => {
+    const { sync } = connected();
+    expect(sync.chat()).toEqual({ messages: [], agents: {}, permissions: [] });
+  });
+
+  it("applique les messages du moteur au fil", () => {
+    const { sync, ws } = connected();
+    ws.receive(JSON.stringify({ type: "history", messages: [], agents: [{ agentId: "a1", state: "idle", detail: null }], permissions: [] }));
+    ws.receive(JSON.stringify({ type: "message", message }));
+    ws.receive(JSON.stringify({ type: "chunk", messageId: "m1", kind: "text", text: "Salut" }));
+    ws.receive(JSON.stringify({ type: "activity", messageId: "m1", activity: { kind: "tool", id: "t", title: "Lecture", status: "pending" } }));
+    ws.receive(JSON.stringify({ type: "agentState", agentId: "a1", state: "thinking", detail: null }));
+    ws.receive(JSON.stringify({ type: "permission", requestId: "r1", agentId: "a1", messageId: "m1", title: "Écrire", options: [] }));
+    const c = sync.chat();
+    expect(c.messages[0].text).toBe("Salut");
+    expect(c.messages[0].activities).toHaveLength(1);
+    expect(c.agents.a1.state).toBe("thinking");
+    expect(c.permissions.map((p) => p.requestId)).toEqual(["r1"]);
+    ws.receive(JSON.stringify({ type: "permissionDone", requestId: "r1" }));
+    expect(sync.chat().permissions).toEqual([]);
+  });
+
+  it("garde la conversation à la déconnexion, et history la remplace à la reconnexion", () => {
+    const { sync, ws, remote } = connected();
+    ws.receive(JSON.stringify({ type: "message", message }));
+    ws.close();
+    expect(sync.chat().messages).toHaveLength(1);
+    vi.advanceTimersByTime(500);
+    last().open();
+    last().receive(snapshot(remote));
+    last().receive(JSON.stringify({ type: "history", messages: [], agents: [], permissions: [] }));
+    expect(sync.chat().messages).toEqual([]);
+  });
+
+  it("say envoie le message au fil et renvoie true", () => {
+    const { sync, ws } = connected();
+    expect(sync.say("Bonjour @Assistant")).toBe(true);
+    expect(ws.json().pop()).toEqual({ type: "say", channel: "fil", text: "Bonjour @Assistant" });
+  });
+
+  it("stop vise un agent ou tous", () => {
+    const { sync, ws } = connected();
+    sync.stop("a1");
+    sync.stop();
+    const sent = ws.json().slice(-2);
+    expect(sent[0]).toEqual({ type: "stop", agentId: "a1" });
+    expect(sent[1]).toEqual({ type: "stop" });
+    expect("agentId" in sent[1]).toBe(false);
+  });
+
+  it("permit envoie le choix, ou null pour refuser", () => {
+    const { sync, ws } = connected();
+    sync.permit("r1", "ok");
+    sync.permit("r2", null);
+    const sent = ws.json().slice(-2);
+    expect(sent[0]).toEqual({ type: "permit", requestId: "r1", optionId: "ok" });
+    expect(sent[1]).toEqual({ type: "permit", requestId: "r2", optionId: null });
+  });
+
+  it("après une coupure (pas de socket), rien n'est envoyé", () => {
+    const { sync, ws } = connected();
+    ws.close();
+    expect(sync.say("x")).toBe(false);
+  });
+
+  it("hors ligne, rien n'est envoyé et say renvoie false", () => {
+    const sync = new ProjectSync("p1", actor);
+    const ws = last(); // pas encore ouvert
+    expect(sync.say("x")).toBe(false);
+    expect(sync.stop()).toBe(false);
+    expect(sync.permit("r", null)).toBe(false);
+    expect(ws.json()).toEqual([]);
+  });
+});

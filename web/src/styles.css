@@ -196,3 +196,50 @@ button.danger { background: #c92a2a; color: white; border-color: #c92a2a; }
 li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible; }
 .agent-name-input { width: 130px; border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
 .agents-table td .error { margin-top: 2px; }
+
+/* ---- Conversation ---- */
+.chat-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); font-size: 14px; }
+.chat-panel.collapsed { align-items: center; padding-top: 8px; }
+.chat-head { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.chat-tabs { display: flex; align-items: center; gap: 6px; }
+.chat-tabs .tab { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 2px 6px; font-weight: 600; }
+.chat-tabs .tab.active { border-bottom-color: var(--accent); }
+.chat-tabs .icon { margin-left: auto; }
+.stop-all, .msg-stop { color: #b42318; }
+.agent-pills { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; }
+.agent-pill { display: inline-flex; gap: 4px; align-items: baseline; font-size: 12px; }
+.pill-name { font-weight: 600; }
+.agent-pill[data-state="thinking"] .muted, .agent-pill[data-state="starting"] .muted { color: #9a5b00; }
+.agent-pill[data-state="waiting"] .muted, .agent-pill[data-state="needsAuth"] .muted { color: var(--accent); }
+.agent-pill[data-state="error"] .muted { color: #b42318; }
+.chat-messages { flex: 1; min-height: 0; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+.chat-message header { display: flex; align-items: baseline; gap: 6px; }
+.chat-message .author { font-weight: 600; }
+.chat-message.system .system-text { color: var(--muted); font-size: 12px; text-align: center; }
+.chat-message.error .md { color: #b42318; }
+.chat-message[data-status="cancelled"] .md { opacity: .75; }
+.md p { margin: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.md ul, .md ol { margin: 2px 0; padding-left: 20px; }
+.md code { background: rgb(127 127 127 / .15); padding: 0 4px; border-radius: 4px; font-size: 12.5px; }
+.md pre { background: rgb(127 127 127 / .15); padding: 8px; border-radius: 6px; overflow-x: auto; margin: 4px 0; }
+.md pre code { background: none; padding: 0; }
+.md a { color: var(--accent); }
+.mention { background: rgb(59 91 219 / .15); color: var(--accent); border-radius: 4px; padding: 0 2px; }
+.thought { font-size: 12px; color: var(--muted); margin: 2px 0; }
+.thought summary { cursor: pointer; }
+.thought-text { white-space: pre-wrap; padding: 4px 0 4px 10px; border-left: 2px solid var(--line); }
+.activity.tool { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; margin: 3px 0; }
+.activity.tool[data-status="failed"] .chip { background: #fdecec; color: #b42318; }
+.activity.tool[data-status="completed"] .chip { background: #e6f4ea; color: #1e7b34; }
+.activity.plan { list-style: none; margin: 3px 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; }
+.activity.plan li[data-status="completed"] { color: var(--muted); text-decoration: line-through; }
+.typing { color: var(--muted); }
+.permission-card { border: 1px solid var(--accent); border-radius: 8px; padding: 8px; margin: 6px 0; }
+.permission-title { font-weight: 600; margin-bottom: 6px; }
+.permission-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-input { position: relative; border-top: 1px solid var(--line); padding: 8px 10px; }
+.chat-text { width: 100%; resize: vertical; max-height: 200px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.chat-send-row { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
+.mention-menu { position: absolute; left: 10px; right: 10px; bottom: 100%; margin: 0; padding: 4px; list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 16px rgb(0 0 0 / .15); z-index: 20; }
+.mention-menu li { padding: 3px 8px; border-radius: 4px; cursor: pointer; }
+.mention-menu li.active { background: rgb(59 91 219 / .15); }

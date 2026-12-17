@@ -1,0 +1,1166 @@
+//! Conversation entre l'humain et les agents d'un projet.
+//!
+//! Chaque salle a un [`Chat`] : il reçoit ce que l'humain écrit, décide à quels
+//! agents le remettre (mentions, agent par défaut), fait travailler chaque
+//! agent dans sa propre tâche (un processus de harness par agent), diffuse en
+//! direct ce qu'ils écrivent à tous les onglets, relaie leurs réponses aux
+//! agents mentionnés et garde le tout dans le journal du projet.
+//!
+//! Les règles sont décrites dans `docs/conversation.md`.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use axum::extract::ws::Message;
+use binome_agents::{
+    Agents, Event, HANDSHAKE_TIMEOUT, Session, SessionConfig, SessionError, StopReason,
+};
+use binome_core::protocol::{
+    AgentState, AgentStatus, ChatMessage, ChunkKind, MessageStatus, Permission, ServerMsg,
+};
+use binome_core::{Actor, ActorKind};
+use binome_store::{DEFAULT_RELAY_LIMIT, Journal, ProjectAgent, Store};
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
+use tokio::sync::{broadcast, mpsc};
+use tokio::task::JoinHandle;
+
+use crate::room::{ENGINE_CONN, Outgoing};
+
+/// Le seul canal pour l'instant : l'humain et tous les agents.
+pub const MAIN_CHANNEL: &str = "fil";
+/// Nombre de messages renvoyés à un client qui se connecte.
+const HISTORY_LIMIT: usize = 200;
+
+/// La conversation d'un projet.
+pub struct Chat {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    project_id: String,
+    store: Store,
+    agents: Agents,
+    tx: broadcast::Sender<Outgoing>,
+    journal: Mutex<Journal>,
+    state: Mutex<State>,
+}
+
+#[derive(Default)]
+struct State {
+    /// Nom de l'humain qui a écrit en dernier (pour la consigne des agents).
+    human_name: String,
+    /// Messages d'agents remis à d'autres agents depuis le dernier message humain.
+    relay_count: u32,
+    /// Le message système du garde-fou a déjà été publié.
+    relay_blocked: bool,
+    agents: HashMap<String, Runtime>,
+    /// Messages en train d'être écrits, avec leur contenu à jour.
+    in_flight: HashMap<String, ChatMessage>,
+    permissions: Vec<PendingPermission>,
+    closed: bool,
+}
+
+struct Runtime {
+    state: AgentState,
+    detail: Option<String>,
+    /// Messages reçus pendant que l'agent travaille ou démarre.
+    pending: Vec<ChatMessage>,
+    /// Une tâche traite la file de cet agent.
+    running: bool,
+    session: Option<Arc<Active>>,
+    task: Option<JoinHandle<()>>,
+}
+
+impl Runtime {
+    fn new() -> Self {
+        Self {
+            state: AgentState::Idle,
+            detail: None,
+            pending: Vec::new(),
+            running: false,
+            session: None,
+            task: None,
+        }
+    }
+}
+
+/// Une session ouverte, et avec quoi elle a été lancée.
+struct Active {
+    session: Session,
+    key: SessionKey,
+    /// La consigne a déjà été donnée à cette session.
+    instructed: AtomicBool,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct SessionKey {
+    harness: String,
+    model: Option<String>,
+    effort: Option<String>,
+}
+
+impl SessionKey {
+    fn of(agent: &ProjectAgent) -> Self {
+        Self {
+            harness: agent.harness.clone(),
+            model: agent.model.clone(),
+            effort: agent.effort.clone(),
+        }
+    }
+}
+
+struct PendingPermission {
+    info: Permission,
+    reply: Option<tokio::sync::oneshot::Sender<Option<String>>>,
+}
+
+impl Chat {
+    /// La conversation du projet `project_id`. Un message resté « en cours »
+    /// d'une exécution précédente ne se terminera jamais : on le passe en erreur.
+    pub fn new(
+        project_id: &str,
+        store: Store,
+        agents: Agents,
+        tx: broadcast::Sender<Outgoing>,
+    ) -> anyhow::Result<Self> {
+        let journal = store.journal(project_id)?;
+        journal.fail_streaming_messages()?;
+        Ok(Self {
+            inner: Arc::new(Inner {
+                project_id: project_id.to_string(),
+                store,
+                agents,
+                tx,
+                journal: Mutex::new(journal),
+                state: Mutex::new(State::default()),
+            }),
+        })
+    }
+
+    /// L'humain écrit dans un canal.
+    pub fn say(&self, actor: &Actor, channel: &str, text: &str) {
+        if channel != MAIN_CHANNEL || text.trim().is_empty() {
+            return;
+        }
+        let mut st = self.inner.state.lock().unwrap();
+        if st.closed {
+            return;
+        }
+        let message = new_message(actor, channel, text, MessageStatus::Done);
+        self.inner.post(&mut st, message);
+    }
+
+    /// Arrête le tour en cours d'un agent (ou de tous) et vide sa file.
+    pub async fn stop(&self, agent_id: Option<&str>) {
+        let sessions = {
+            let mut st = self.inner.state.lock().unwrap();
+            let ids: Vec<String> = match agent_id {
+                Some(id) => vec![id.to_string()],
+                None => st.agents.keys().cloned().collect(),
+            };
+            let mut sessions = Vec::new();
+            for id in ids {
+                let Some(rt) = st.agents.get_mut(&id) else {
+                    continue;
+                };
+                rt.pending.clear();
+                if rt.running
+                    && let Some(active) = &rt.session
+                {
+                    sessions.push(Arc::clone(active));
+                }
+                self.inner.drop_permissions_of(&mut st, &id);
+            }
+            sessions
+        };
+        for active in sessions {
+            active.session.cancel().await;
+        }
+    }
+
+    /// L'humain répond à une demande d'autorisation. La première réponse
+    /// gagne ; une demande déjà traitée ou inconnue est ignorée.
+    pub fn permit(&self, request_id: &str, option_id: Option<String>) {
+        let mut st = self.inner.state.lock().unwrap();
+        let Some(pos) = st
+            .permissions
+            .iter()
+            .position(|p| p.info.request_id == request_id)
+        else {
+            return;
+        };
+        let options = &st.permissions[pos].info.options;
+        let choice = match option_id {
+            Some(id) if options.iter().any(|o| o.option_id == id) => Some(id),
+            // Un choix qui n'existe pas ne répond à rien.
+            Some(_) => return,
+            // Refuser : l'option de refus du harness, ou annuler.
+            None => options
+                .iter()
+                .find(|o| o.kind.is_reject())
+                .map(|o| o.option_id.clone()),
+        };
+        let mut done = st.permissions.remove(pos);
+        if let Some(reply) = done.reply.take() {
+            let _ = reply.send(choice);
+        }
+        self.inner.emit(&ServerMsg::PermissionDone {
+            request_id: done.info.request_id,
+        });
+        self.inner
+            .set_state(&mut st, &done.info.agent_id, AgentState::Thinking, None);
+    }
+
+    /// S'abonne aux diffusions et construit l'historique à envoyer au client :
+    /// rien ne peut se glisser entre les deux.
+    pub fn subscribe(&self) -> (broadcast::Receiver<Outgoing>, ServerMsg) {
+        let st = self.inner.state.lock().unwrap();
+        (self.inner.tx.subscribe(), self.inner.history(&st))
+    }
+
+    /// L'historique actuel, pour un client qui a pris du retard.
+    pub fn history(&self) -> ServerMsg {
+        self.inner.history(&self.inner.state.lock().unwrap())
+    }
+
+    /// Les agents du projet ont peut-être changé : une session inutile (agent
+    /// retiré, harness, modèle ou effort modifié) est arrêtée tout de suite.
+    /// Un agent en plein tour garde la sienne jusqu'à son prochain message.
+    pub fn refresh_agents(&self) {
+        let Ok(project) = self.inner.store.project(&self.inner.project_id) else {
+            return;
+        };
+        let mut st = self.inner.state.lock().unwrap();
+        st.agents.retain(|id, rt| {
+            let current = project.agents.iter().find(|a| &a.id == id);
+            if rt.running {
+                return true;
+            }
+            let stale = match (&rt.session, current) {
+                (Some(active), Some(agent)) => active.key != SessionKey::of(agent),
+                (Some(_), None) => true,
+                (None, _) => false,
+            };
+            if stale {
+                rt.session = None;
+            }
+            current.is_some()
+        });
+    }
+
+    /// Ferme la conversation : plus de tour en cours, plus de processus.
+    pub fn shutdown(&self) {
+        let mut st = self.inner.state.lock().unwrap();
+        st.closed = true;
+        for rt in st.agents.values_mut() {
+            if let Some(task) = rt.task.take() {
+                task.abort();
+            }
+            rt.session = None;
+            rt.pending.clear();
+        }
+        st.permissions.clear();
+    }
+}
+
+impl Inner {
+    fn emit(&self, msg: &ServerMsg) {
+        if let Ok(s) = serde_json::to_string(msg) {
+            // Aucune connexion abonnée n'est pas une erreur.
+            let _ = self.tx.send(Outgoing {
+                from: ENGINE_CONN,
+                msg: Message::Text(s.into()),
+            });
+        }
+    }
+
+    #[mutants::skip] // journalisation seulement : l'échec d'écriture est signalé, pas géré
+    fn log_store_error(what: &str, e: &dyn std::fmt::Display) {
+        tracing::warn!("conversation : {what} : {e}");
+    }
+
+    fn persist_new(&self, m: &ChatMessage) {
+        if let Err(e) = self.journal.lock().unwrap().add_message(m) {
+            Self::log_store_error("message non enregistré", &e);
+        }
+    }
+
+    fn persist_update(&self, m: &ChatMessage) {
+        if let Err(e) = self.journal.lock().unwrap().update_message(m) {
+            Self::log_store_error("message non mis à jour", &e);
+        }
+    }
+
+    /// Publie un message : enregistré, diffusé, puis remis à ses destinataires.
+    fn post(self: &Arc<Self>, st: &mut State, message: ChatMessage) {
+        self.persist_new(&message);
+        self.emit(&ServerMsg::Message {
+            message: message.clone(),
+        });
+        self.route(st, &message);
+    }
+
+    fn post_system(self: &Arc<Self>, st: &mut State, text: &str) {
+        let message = new_message(&Actor::system(), MAIN_CHANNEL, text, MessageStatus::Done);
+        self.post(st, message);
+    }
+
+    /// Remet un message aux agents qui doivent le recevoir.
+    fn route(self: &Arc<Self>, st: &mut State, message: &ChatMessage) {
+        let from_human = message.author_kind == ActorKind::Human;
+        if from_human {
+            st.relay_count = 0;
+            st.relay_blocked = false;
+            st.human_name = message.author_name.clone();
+        }
+        if message.author_kind == ActorKind::System {
+            return;
+        }
+        let Ok(project) = self.store.project(&self.project_id) else {
+            return;
+        };
+        let recipients = recipients(&project.agents, message);
+        if recipients.is_empty() {
+            if from_human && project.agents.is_empty() {
+                self.post_system(
+                    st,
+                    "Ce projet n'a aucun agent : ajoutes-en un dans les réglages du projet.",
+                );
+            }
+            return;
+        }
+        if !from_human {
+            let limit = self
+                .store
+                .settings()
+                .map(|s| s.relay_limit)
+                .unwrap_or(DEFAULT_RELAY_LIMIT);
+            if st.relay_count >= limit {
+                if !st.relay_blocked {
+                    st.relay_blocked = true;
+                    self.post_system(
+                        st,
+                        &format!(
+                            "Les agents ont échangé {limit} messages sans toi : écris un message pour les relancer."
+                        ),
+                    );
+                }
+                return;
+            }
+            st.relay_count += 1;
+        }
+        for agent in recipients {
+            self.enqueue(st, &agent.id, message.clone());
+        }
+    }
+
+    /// Met un message dans la file d'un agent et réveille sa tâche.
+    fn enqueue(self: &Arc<Self>, st: &mut State, agent_id: &str, message: ChatMessage) {
+        if st.closed {
+            return;
+        }
+        let rt = st
+            .agents
+            .entry(agent_id.to_string())
+            .or_insert_with(Runtime::new);
+        rt.pending.push(message);
+        if !rt.running {
+            rt.running = true;
+            let inner = Arc::clone(self);
+            let id = agent_id.to_string();
+            rt.task = Some(tokio::spawn(async move { inner.run_agent(id).await }));
+        }
+    }
+
+    fn set_state(&self, st: &mut State, agent_id: &str, state: AgentState, detail: Option<String>) {
+        let rt = st
+            .agents
+            .entry(agent_id.to_string())
+            .or_insert_with(Runtime::new);
+        if rt.state == state && rt.detail == detail {
+            return;
+        }
+        rt.state = state;
+        rt.detail = detail.clone();
+        self.emit(&ServerMsg::AgentState {
+            agent_id: agent_id.to_string(),
+            state,
+            detail,
+        });
+    }
+
+    /// Retire les demandes d'autorisation d'un agent (tour arrêté ou fini).
+    fn drop_permissions_of(&self, st: &mut State, agent_id: &str) {
+        let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut st.permissions)
+            .into_iter()
+            .partition(|p| p.info.agent_id == agent_id);
+        st.permissions = kept;
+        for p in gone {
+            self.emit(&ServerMsg::PermissionDone {
+                request_id: p.info.request_id,
+            });
+        }
+    }
+
+    fn history(&self, st: &State) -> ServerMsg {
+        let stored = self
+            .journal
+            .lock()
+            .unwrap()
+            .recent_messages(HISTORY_LIMIT)
+            .unwrap_or_default();
+        let messages = stored
+            .into_iter()
+            .map(|m| st.in_flight.get(&m.id).cloned().unwrap_or(m))
+            .collect();
+        let agents = self
+            .store
+            .project(&self.project_id)
+            .map(|p| p.agents)
+            .unwrap_or_default()
+            .iter()
+            .map(|a| {
+                let rt = st.agents.get(&a.id);
+                AgentStatus {
+                    agent_id: a.id.clone(),
+                    state: rt.map_or(AgentState::Idle, |r| r.state),
+                    detail: rt.and_then(|r| r.detail.clone()),
+                }
+            })
+            .collect();
+        ServerMsg::History {
+            messages,
+            agents,
+            permissions: st.permissions.iter().map(|p| p.info.clone()).collect(),
+        }
+    }
+
+    /// Traite la file d'un agent, tour après tour, jusqu'à ce qu'elle soit vide.
+    async fn run_agent(self: Arc<Self>, agent_id: String) {
+        loop {
+            let batch = {
+                let mut st = self.state.lock().unwrap();
+                let Some(rt) = st.agents.get_mut(&agent_id) else {
+                    return;
+                };
+                if rt.pending.is_empty() {
+                    rt.running = false;
+                    rt.task = None;
+                    return;
+                }
+                std::mem::take(&mut rt.pending)
+            };
+            self.turn(&agent_id, batch).await;
+        }
+    }
+
+    /// Un tour : démarre la session si besoin, envoie les messages groupés et
+    /// diffuse la réponse au fil de l'eau.
+    async fn turn(self: &Arc<Self>, agent_id: &str, batch: Vec<ChatMessage>) {
+        let resolved = match self.resolve(agent_id).await {
+            Ok(r) => r,
+            Err(error) => return self.fail(agent_id, AgentState::Error, &error, &error),
+        };
+        let Resolved {
+            agent,
+            command,
+            project_name,
+            agent_names,
+        } = resolved;
+        let active = match self.session_for(&agent, command).await {
+            Ok(active) => active,
+            Err(SessionError::NeedsAuth(detail)) => {
+                let text = format!(
+                    "L'agent « {} » doit se connecter dans son harness : {detail}",
+                    agent.name
+                );
+                return self.fail(agent_id, AgentState::NeedsAuth, &text, &detail);
+            }
+            Err(e) => {
+                let text = format!("L'agent « {} » n'a pas pu démarrer : {e}", agent.name);
+                return self.fail(agent_id, AgentState::Error, &text, &e.to_string());
+            }
+        };
+
+        let mut blocks = Vec::new();
+        if !active.instructed.swap(true, Ordering::SeqCst) {
+            let human = self.state.lock().unwrap().human_name.clone();
+            blocks.push(instruction(
+                &agent.name,
+                &project_name,
+                &human,
+                &agent_names,
+            ));
+        }
+        blocks.extend(batch.iter().map(line));
+
+        let channel = batch
+            .last()
+            .map_or(MAIN_CHANNEL, |m| m.channel.as_str())
+            .to_string();
+        let reply = new_message(
+            &Actor {
+                id: agent.id.clone(),
+                name: agent.name.clone(),
+                kind: ActorKind::Agent,
+            },
+            &channel,
+            "",
+            MessageStatus::Streaming,
+        );
+        let message_id = reply.id.clone();
+        {
+            let mut st = self.state.lock().unwrap();
+            self.persist_new(&reply);
+            self.emit(&ServerMsg::Message {
+                message: reply.clone(),
+            });
+            st.in_flight.insert(message_id.clone(), reply);
+            self.set_state(&mut st, agent_id, AgentState::Thinking, None);
+        }
+
+        let (events_tx, mut events) = mpsc::unbounded_channel();
+        let prompt = active.session.prompt(&blocks, events_tx);
+        tokio::pin!(prompt);
+        let result = loop {
+            tokio::select! {
+                Some(event) = events.recv() => self.on_event(agent_id, &message_id, event),
+                result = &mut prompt => break result,
+            }
+        };
+        // Le tour est fini : ce qui reste dans le canal date d'avant la réponse.
+        while let Ok(event) = events.try_recv() {
+            self.on_event(agent_id, &message_id, event);
+        }
+
+        let (status, failure) = match result {
+            Ok(StopReason::Cancelled) => (MessageStatus::Cancelled, None),
+            Ok(_) => (MessageStatus::Done, None),
+            Err(e) => (MessageStatus::Error, Some(e)),
+        };
+        let mut st = self.state.lock().unwrap();
+        let Some(mut done) = st.in_flight.remove(&message_id) else {
+            return;
+        };
+        done.status = status;
+        self.persist_update(&done);
+        self.emit(&ServerMsg::Message {
+            message: done.clone(),
+        });
+        self.drop_permissions_of(&mut st, agent_id);
+        match failure {
+            None => self.set_state(&mut st, agent_id, AgentState::Idle, None),
+            Some(e) => {
+                if let Some(rt) = st.agents.get_mut(agent_id) {
+                    rt.session = None;
+                }
+                let text = format!("L'agent « {} » a rencontré une erreur : {e}", agent.name);
+                self.set_state(&mut st, agent_id, AgentState::Error, Some(e.to_string()));
+                self.post_system(&mut st, &text);
+            }
+        }
+        if status == MessageStatus::Done && !done.text.trim().is_empty() {
+            self.route(&mut st, &done);
+        }
+    }
+
+    /// Signale qu'un agent n'a pas pu travailler : état et message système.
+    fn fail(self: &Arc<Self>, agent_id: &str, state: AgentState, text: &str, detail: &str) {
+        let mut st = self.state.lock().unwrap();
+        self.set_state(&mut st, agent_id, state, Some(detail.to_string()));
+        self.post_system(&mut st, text);
+    }
+
+    /// Ce qu'il faut pour lancer un agent : sa définition, la commande ACP de
+    /// son harness, le nom du projet et les noms des agents.
+    async fn resolve(&self, agent_id: &str) -> Result<Resolved, String> {
+        let project = self
+            .store
+            .project(&self.project_id)
+            .map_err(|e| format!("Projet illisible : {e}"))?;
+        let Some(agent) = project.agents.iter().find(|a| a.id == agent_id).cloned() else {
+            return Err(format!("L'agent {agent_id} n'est plus dans le projet."));
+        };
+        let discovery = self.agents.snapshot().await;
+        let error = Err;
+        let Some(harness) = discovery.agents.iter().find(|h| h.id == agent.harness) else {
+            return error(format!(
+                "Le harness « {} » de l'agent « {} » est introuvable sur ce PC.",
+                agent.harness, agent.name
+            ));
+        };
+        if !harness.enabled {
+            return error(format!(
+                "Le harness « {} » de l'agent « {} » est désactivé dans les réglages.",
+                harness.name, agent.name
+            ));
+        }
+        let Some(command) = harness.acp.clone() else {
+            return error(format!(
+                "Le harness « {} » de l'agent « {} » ne peut pas être lancé en ACP.",
+                harness.name, agent.name
+            ));
+        };
+        let agent_names = project.agents.iter().map(|a| a.name.clone()).collect();
+        Ok(Resolved {
+            agent,
+            command,
+            project_name: project.name,
+            agent_names,
+        })
+    }
+
+    /// La session de l'agent : celle qui tourne déjà si elle correspond à sa
+    /// définition actuelle, sinon une nouvelle.
+    async fn session_for(
+        &self,
+        agent: &ProjectAgent,
+        command: binome_agents::AcpCommand,
+    ) -> Result<Arc<Active>, SessionError> {
+        let key = SessionKey::of(agent);
+        {
+            let mut st = self.state.lock().unwrap();
+            let rt = st
+                .agents
+                .entry(agent.id.clone())
+                .or_insert_with(Runtime::new);
+            if let Some(active) = &rt.session {
+                if active.key == key && active.session.is_alive() {
+                    return Ok(Arc::clone(active));
+                }
+                rt.session = None;
+            }
+            self.set_state(&mut st, &agent.id, AgentState::Starting, None);
+        }
+        let cwd = self
+            .store
+            .root()
+            .join(&self.project_id)
+            .join("espace-agents");
+        std::fs::create_dir_all(&cwd).map_err(SessionError::Spawn)?;
+        let session = Session::start(SessionConfig {
+            command,
+            cwd,
+            model: agent.model.clone(),
+            effort: agent.effort.clone(),
+            timeout: HANDSHAKE_TIMEOUT,
+        })
+        .await?;
+        let active = Arc::new(Active {
+            session,
+            key,
+            instructed: AtomicBool::new(false),
+        });
+        let mut st = self.state.lock().unwrap();
+        if st.closed {
+            return Err(SessionError::Exited(" (projet fermé)".into()));
+        }
+        if let Some(rt) = st.agents.get_mut(&agent.id) {
+            rt.session = Some(Arc::clone(&active));
+        }
+        Ok(active)
+    }
+
+    /// Un événement du harness : mise à jour du message en cours et diffusion.
+    fn on_event(&self, agent_id: &str, message_id: &str, event: Event) {
+        let mut st = self.state.lock().unwrap();
+        match event {
+            Event::Text(text) => self.append(&mut st, message_id, ChunkKind::Text, text),
+            Event::Thought(text) => self.append(&mut st, message_id, ChunkKind::Thought, text),
+            Event::Activity(activity) => {
+                if let Some(m) = st.in_flight.get_mut(message_id) {
+                    match m.activities.iter_mut().find(|a| a.id() == activity.id()) {
+                        Some(slot) => *slot = activity.clone(),
+                        None => m.activities.push(activity.clone()),
+                    }
+                }
+                self.emit(&ServerMsg::Activity {
+                    message_id: message_id.to_string(),
+                    activity,
+                });
+            }
+            Event::Permission(request) => {
+                let info = Permission {
+                    request_id: binome_core::new_id(),
+                    agent_id: agent_id.to_string(),
+                    message_id: message_id.to_string(),
+                    title: request.title,
+                    options: request.options,
+                };
+                self.emit(&ServerMsg::Permission(info.clone()));
+                st.permissions.push(PendingPermission {
+                    info,
+                    reply: Some(request.reply),
+                });
+                self.set_state(&mut st, agent_id, AgentState::Waiting, None);
+            }
+        }
+    }
+
+    fn append(&self, st: &mut State, message_id: &str, kind: ChunkKind, text: String) {
+        if let Some(m) = st.in_flight.get_mut(message_id) {
+            match kind {
+                ChunkKind::Text => m.text.push_str(&text),
+                ChunkKind::Thought => m.thought.push_str(&text),
+            }
+        }
+        self.emit(&ServerMsg::Chunk {
+            message_id: message_id.to_string(),
+            kind,
+            text,
+        });
+    }
+}
+
+struct Resolved {
+    agent: ProjectAgent,
+    command: binome_agents::AcpCommand,
+    project_name: String,
+    agent_names: Vec<String>,
+}
+
+/// Un message neuf, daté de maintenant.
+fn new_message(author: &Actor, channel: &str, text: &str, status: MessageStatus) -> ChatMessage {
+    ChatMessage {
+        id: binome_core::new_id(),
+        channel: channel.to_string(),
+        author_id: author.id.clone(),
+        author_name: author.name.clone(),
+        author_kind: author.kind,
+        text: text.to_string(),
+        thought: String::new(),
+        at: OffsetDateTime::now_utc()
+            .format(&Rfc3339)
+            .unwrap_or_default(),
+        status,
+        activities: Vec::new(),
+    }
+}
+
+/// Comment un message est présenté à un agent.
+fn line(m: &ChatMessage) -> String {
+    format!("[{}] {} : {}", m.channel, m.author_name, m.text)
+}
+
+/// Consigne donnée à un agent au premier prompt de sa session.
+fn instruction(agent: &str, project: &str, human: &str, agents: &[String]) -> String {
+    format!(
+        "Tu es l'agent « {agent} » du projet Binome « {project} ». Participants : l'humain {human} et les agents {}. Pour t'adresser à quelqu'un, écris @Nom ; sans mention, ta réponse reste dans le fil sans réveiller personne.",
+        agents.join(", ")
+    )
+}
+
+/// Agents qui reçoivent `message` : ceux qu'il mentionne, ou l'agent par
+/// défaut si un humain écrit sans mentionner personne. L'auteur est exclu.
+fn recipients<'a>(agents: &'a [ProjectAgent], message: &ChatMessage) -> Vec<&'a ProjectAgent> {
+    let mentioned = mentions(agents, &message.text);
+    let mut out: Vec<&ProjectAgent> = if mentioned.is_empty() {
+        match (message.author_kind, agents.first()) {
+            (ActorKind::Human, Some(default)) => vec![default],
+            _ => vec![],
+        }
+    } else {
+        mentioned
+    };
+    out.retain(|a| a.id != message.author_id);
+    out
+}
+
+/// Agents mentionnés dans `text` : `@Nom` (casse ignorée, la correspondance la
+/// plus longue l'emporte) ou `@tous`. Un `@` collé à un mot (« a@b.fr ») n'est
+/// pas une mention.
+fn mentions<'a>(agents: &'a [ProjectAgent], text: &str) -> Vec<&'a ProjectAgent> {
+    let lower = text.to_lowercase();
+    let mut found: Vec<&ProjectAgent> = Vec::new();
+    let mut previous: Option<char> = None;
+    for (i, c) in lower.char_indices() {
+        let starts_word = previous.is_none_or(|p| !is_word(p));
+        previous = Some(c);
+        if c != '@' || !starts_word {
+            continue;
+        }
+        let rest = &lower[i + 1..];
+        let best = agents
+            .iter()
+            .filter(|a| {
+                let name = a.name.trim().to_lowercase();
+                rest.strip_prefix(name.as_str()).is_some_and(ends_word)
+            })
+            .max_by_key(|a| a.name.trim().len());
+        // `@tous` ne l'emporte que s'il est strictement plus long que le nom
+        // d'agent trouvé (à égalité, le nom de l'agent gagne).
+        let tous = rest.strip_prefix("tous").is_some_and(ends_word);
+        if tous && best.is_none_or(|a| a.name.trim().len() < "tous".len()) {
+            for a in agents {
+                if !found.iter().any(|f| f.id == a.id) {
+                    found.push(a);
+                }
+            }
+            continue;
+        }
+        if let Some(a) = best
+            && !found.iter().any(|f| f.id == a.id)
+        {
+            found.push(a);
+        }
+    }
+    found
+}
+
+/// Lettre, chiffre ou tiret bas : même règle que `mentionsIn` côté web.
+fn is_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// Le mot s'arrête-t-il ici (fin du texte, espace, ponctuation) ?
+fn ends_word(after: &str) -> bool {
+    after.chars().next().is_none_or(|c| !is_word(c))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn agent(id: &str, name: &str) -> ProjectAgent {
+        ProjectAgent {
+            id: id.into(),
+            name: name.into(),
+            harness: "opencode".into(),
+            model: None,
+            effort: None,
+        }
+    }
+
+    fn team() -> Vec<ProjectAgent> {
+        vec![
+            agent("a1", "Assistant"),
+            agent("a2", "Critique"),
+            agent("a3", "Agent"),
+            agent("a4", "Agent Deux"),
+            agent("a5", " Éric "),
+        ]
+    }
+
+    fn who(agents: &[&ProjectAgent]) -> Vec<String> {
+        agents.iter().map(|a| a.id.clone()).collect()
+    }
+
+    fn mentioned(text: &str) -> Vec<String> {
+        who(&mentions(&team(), text))
+    }
+
+    #[test]
+    fn a_mention_is_an_at_sign_and_a_name_ignoring_case() {
+        assert_eq!(mentioned("@Assistant"), ["a1"]);
+        assert_eq!(mentioned("@assistant ?"), ["a1"]);
+        assert_eq!(mentioned("@CRITIQUE"), ["a2"]);
+        assert_eq!(mentioned("salut @Critique, ça va ?"), ["a2"]);
+        assert_eq!(mentioned("(@Critique)"), ["a2"]);
+        assert_eq!(mentioned("@Critique."), ["a2"]);
+        assert_eq!(mentioned("@Critique\nla suite"), ["a2"]);
+        assert_eq!(mentioned("@éric"), ["a5"]);
+        assert_eq!(mentioned("@ÉRIC !"), ["a5"]);
+    }
+
+    #[test]
+    fn mentions_come_in_order_of_appearance_without_duplicates() {
+        assert_eq!(
+            mentioned("@Critique puis @Assistant puis @critique"),
+            ["a2", "a1"]
+        );
+        assert_eq!(mentioned("@@Critique"), ["a2"]);
+    }
+
+    #[test]
+    fn something_that_is_not_a_mention_wakes_nobody() {
+        assert!(mentioned("rien du tout").is_empty());
+        assert!(mentioned("@").is_empty());
+        assert!(mentioned("Critique sans arobase").is_empty());
+        assert!(mentioned("@Critiqueur").is_empty());
+        assert!(mentioned("@Critique2").is_empty());
+        assert!(mentioned("écris à jean@Critique.fr").is_empty());
+        assert!(mentioned("@Inconnu").is_empty());
+        assert!(mentioned("@ Critique").is_empty());
+        assert!(mentions(&[], "@tous @Critique").is_empty());
+    }
+
+    #[test]
+    fn the_longest_name_wins() {
+        assert_eq!(mentioned("@Agent Deux, viens"), ["a4"]);
+        assert_eq!(mentioned("@agent deux"), ["a4"]);
+        assert_eq!(mentioned("@Agent"), ["a3"]);
+        assert_eq!(mentioned("@Agent tout seul"), ["a3"]);
+        assert_eq!(mentioned("@Agent Troisième"), ["a3"]);
+        // Dans le sens inverse, l'ordre de la liste ne compte pas.
+        let mut reversed = team();
+        reversed.reverse();
+        assert_eq!(who(&mentions(&reversed, "@Agent Deux")), ["a4"]);
+    }
+
+    #[test]
+    fn at_tous_means_everybody() {
+        assert_eq!(mentioned("@tous"), ["a1", "a2", "a3", "a4", "a5"]);
+        assert_eq!(
+            mentioned("coucou @TOUS, ça va ?"),
+            ["a1", "a2", "a3", "a4", "a5"]
+        );
+        assert_eq!(
+            mentioned("@Critique et @tous"),
+            ["a2", "a1", "a3", "a4", "a5"]
+        );
+        assert!(mentioned("@tousse").is_empty());
+        assert!(mentioned("jean@tous").is_empty());
+    }
+
+    #[test]
+    fn the_underscore_is_part_of_a_word_like_in_the_web_client() {
+        assert!(mentioned("@Critique_bis").is_empty());
+        assert!(mentioned("a_@Critique").is_empty());
+        assert!(mentioned("@tous_les").is_empty());
+        assert!(mentioned("@Critique_").is_empty());
+    }
+
+    #[test]
+    fn a_longer_agent_name_beats_at_tous_and_a_tie_goes_to_the_agent() {
+        let agents = vec![agent("t1", "Tous Les Deux"), agent("t2", "Tous")];
+        assert_eq!(who(&mentions(&agents, "@tous les deux")), ["t1"]);
+        assert_eq!(who(&mentions(&agents, "@tous")), ["t2"]);
+        assert_eq!(who(&mentions(&team(), "@tous")).len(), 5);
+    }
+
+    fn msg(kind: ActorKind, author: &str, text: &str) -> ChatMessage {
+        let actor = Actor {
+            id: author.into(),
+            name: author.into(),
+            kind,
+        };
+        new_message(&actor, MAIN_CHANNEL, text, MessageStatus::Done)
+    }
+
+    fn receivers(kind: ActorKind, author: &str, text: &str) -> Vec<String> {
+        who(&recipients(&team(), &msg(kind, author, text)))
+    }
+
+    #[test]
+    fn a_human_without_mention_writes_to_the_default_agent() {
+        assert_eq!(receivers(ActorKind::Human, "h", "bonjour"), ["a1"]);
+        // Un nom inconnu n'est pas une mention.
+        assert_eq!(receivers(ActorKind::Human, "h", "@Fantôme bonjour"), ["a1"]);
+        assert!(recipients(&[], &msg(ActorKind::Human, "h", "bonjour")).is_empty());
+    }
+
+    #[test]
+    fn a_mention_replaces_the_default_agent() {
+        assert_eq!(
+            receivers(ActorKind::Human, "h", "@Critique bonjour"),
+            ["a2"]
+        );
+        assert_eq!(
+            receivers(ActorKind::Human, "h", "@Critique @Assistant"),
+            ["a2", "a1"]
+        );
+        assert_eq!(
+            receivers(ActorKind::Human, "h", "@tous"),
+            ["a1", "a2", "a3", "a4", "a5"]
+        );
+    }
+
+    #[test]
+    fn an_agent_only_reaches_those_it_mentions_never_itself() {
+        assert!(receivers(ActorKind::Agent, "a1", "sans mention").is_empty());
+        assert!(receivers(ActorKind::Agent, "a1", "@Fantôme").is_empty());
+        assert_eq!(receivers(ActorKind::Agent, "a1", "@Critique ?"), ["a2"]);
+        assert_eq!(
+            receivers(ActorKind::Agent, "a1", "@Assistant @Critique"),
+            ["a2"]
+        );
+        assert_eq!(
+            receivers(ActorKind::Agent, "a2", "@tous"),
+            ["a1", "a3", "a4", "a5"]
+        );
+        assert!(receivers(ActorKind::Agent, "a1", "@Assistant").is_empty());
+        // Un humain dont l'identifiant ressemble à celui d'un agent n'est pas exclu pour autant…
+        assert_eq!(receivers(ActorKind::Human, "a1", "@Critique"), ["a2"]);
+        // … mais l'auteur d'un message n'est jamais son propre destinataire.
+        assert!(receivers(ActorKind::Human, "a1", "bonjour").is_empty());
+    }
+
+    #[test]
+    fn messages_are_presented_with_their_channel_and_author() {
+        let m = msg(ActorKind::Human, "Maître", "salut\nà tous");
+        assert_eq!(line(&m), "[fil] Maître : salut\nà tous");
+    }
+
+    #[test]
+    fn the_instruction_introduces_everyone() {
+        let names = ["Assistant".to_string(), "Critique".to_string()];
+        assert_eq!(
+            instruction("Critique", "Mon projet", "Maître", &names),
+            "Tu es l'agent « Critique » du projet Binome « Mon projet ». Participants : l'humain Maître et les agents Assistant, Critique. Pour t'adresser à quelqu'un, écris @Nom ; sans mention, ta réponse reste dans le fil sans réveiller personne."
+        );
+    }
+
+    #[test]
+    fn new_messages_are_dated_and_unique() {
+        let actor = Actor::system();
+        let a = new_message(&actor, "fil", "x", MessageStatus::Streaming);
+        let b = new_message(&actor, "fil", "x", MessageStatus::Streaming);
+        assert_ne!(a.id, b.id);
+        assert!(!a.id.is_empty());
+        assert_eq!(a.author_id, "system");
+        assert_eq!(a.author_name, "Binome");
+        assert_eq!(a.author_kind, ActorKind::System);
+        assert_eq!(a.status, MessageStatus::Streaming);
+        assert_eq!(a.channel, "fil");
+        assert_eq!(a.text, "x");
+        assert_eq!(a.thought, "");
+        assert!(a.activities.is_empty());
+        let parsed = OffsetDateTime::parse(&a.at, &Rfc3339).unwrap();
+        assert!((OffsetDateTime::now_utc() - parsed).whole_seconds().abs() < 5);
+    }
+
+    fn chat_in(
+        dir: &std::path::Path,
+        search_dirs: Vec<std::path::PathBuf>,
+    ) -> (Chat, String, Agents) {
+        let store = Store::open(dir).unwrap();
+        let project = store.create_project("Projet").unwrap();
+        store
+            .update_project(&project.id, |p| p.agents = vec![agent("a1", "Assistant")])
+            .unwrap();
+        let discovery = Agents::with_search(
+            dir,
+            binome_agents::Search {
+                dirs: search_dirs,
+                ..Default::default()
+            },
+        );
+        let (tx, _) = broadcast::channel(16);
+        let chat = Chat::new(&project.id, store, discovery.clone(), tx).unwrap();
+        (chat, project.id, discovery)
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_agent_cannot_start_without_a_usable_harness() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let bin = tempfile::tempdir().unwrap();
+        // Un « claude » sans npx à côté : l'adaptateur ACP est introuvable.
+        let claude = bin.path().join("claude");
+        std::fs::write(&claude, "#!/bin/sh\necho 2.0\n").unwrap();
+        std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let (chat, id, discovery) = chat_in(dir.path(), vec![bin.path().to_path_buf()]);
+        discovery.scan_and_connect().await;
+
+        // Harness inconnu du PC.
+        let err = chat.inner.resolve("a1").await.err().unwrap();
+        assert_eq!(
+            err,
+            "Le harness « opencode » de l'agent « Assistant » est introuvable sur ce PC."
+        );
+
+        // Harness trouvé mais sans lancement ACP possible.
+        chat.inner
+            .store
+            .update_project(&id, |p| p.agents[0].harness = "claude-code".into())
+            .unwrap();
+        let err = chat.inner.resolve("a1").await.err().unwrap();
+        assert_eq!(
+            err,
+            "Le harness « Claude Code » de l'agent « Assistant » ne peut pas être lancé en ACP."
+        );
+
+        // Agent retiré entre-temps.
+        let err = chat.inner.resolve("a9").await.err().unwrap();
+        assert_eq!(err, "L'agent a9 n'est plus dans le projet.");
+
+        // Projet disparu.
+        chat.inner.store.trash_project(&id).unwrap();
+        let err = chat.inner.resolve("a1").await.err().unwrap();
+        assert!(err.starts_with("Projet illisible : "), "{err}");
+    }
+
+    fn agent_message(author: &str, text: &str) -> ChatMessage {
+        let actor = Actor {
+            id: author.into(),
+            name: author.into(),
+            kind: ActorKind::Agent,
+        };
+        new_message(&actor, MAIN_CHANNEL, text, MessageStatus::Done)
+    }
+
+    fn texts_of(chat: &Chat) -> Vec<String> {
+        let ServerMsg::History { messages, .. } = chat.history() else {
+            panic!("historique attendu")
+        };
+        messages.into_iter().map(|m| m.text).collect()
+    }
+
+    #[tokio::test]
+    async fn only_a_human_is_told_that_the_project_has_no_agent() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, id, _) = chat_in(dir.path(), vec![]);
+        chat.inner
+            .store
+            .update_project(&id, |p| p.agents.clear())
+            .unwrap();
+        // La réponse d'un agent retiré entre-temps n'est pas une plainte à l'humain.
+        let mut st = chat.inner.state.lock().unwrap();
+        chat.inner.post(&mut st, agent_message("a1", "voilà"));
+        drop(st);
+        assert_eq!(texts_of(&chat), ["voilà"]);
+    }
+
+    #[tokio::test]
+    async fn an_agent_state_is_only_announced_when_it_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, _, _) = chat_in(dir.path(), vec![]);
+        let mut rx = chat.inner.tx.subscribe();
+        let announced = |rx: &mut broadcast::Receiver<Outgoing>| {
+            let mut out = Vec::new();
+            while let Ok(o) = rx.try_recv() {
+                let Message::Text(t) = o.msg else { continue };
+                out.push(t.to_string());
+            }
+            out
+        };
+        let set = |state, detail: Option<&str>| {
+            let mut st = chat.inner.state.lock().unwrap();
+            chat.inner
+                .set_state(&mut st, "a1", state, detail.map(String::from));
+        };
+        set(AgentState::Idle, None);
+        assert!(announced(&mut rx).is_empty(), "déjà au repos");
+        set(AgentState::Error, Some("panne A"));
+        assert_eq!(
+            announced(&mut rx),
+            [r#"{"type":"agentState","agentId":"a1","state":"error","detail":"panne A"}"#]
+        );
+        set(AgentState::Error, Some("panne A"));
+        assert!(announced(&mut rx).is_empty(), "rien de neuf");
+        set(AgentState::Error, Some("panne B"));
+        assert_eq!(announced(&mut rx).len(), 1, "autre détail");
+        set(AgentState::Thinking, Some("panne B"));
+        assert_eq!(announced(&mut rx).len(), 1, "autre état");
+    }
+
+    #[tokio::test]
+    async fn saying_after_shutdown_does_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, _, _) = chat_in(dir.path(), vec![]);
+        chat.shutdown();
+        let human = Actor {
+            id: "h".into(),
+            name: "Maître".into(),
+            kind: ActorKind::Human,
+        };
+        chat.say(&human, "fil", "bonjour");
+        let ServerMsg::History { messages, .. } = chat.history() else {
+            panic!("historique attendu")
+        };
+        assert!(messages.is_empty());
+    }
+}

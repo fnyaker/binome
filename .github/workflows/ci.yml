@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Tests par mutation complets : chaque nuit et à la demande. Sur une PR, on
+  # ne mute que ce qu'elle change.
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -42,6 +47,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -53,9 +60,18 @@ jobs:
         run: npm run check
       - working-directory: web
         run: npm test
+      # Sur une PR : seulement les fichiers .ts qu'elle modifie ; sinon tout.
       - name: Mutation (Stryker, seuil 95 %)
         working-directory: web
-        run: npm run mutation
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            files=$(git diff --name-only --diff-filter=AM "origin/${{ github.base_ref }}...HEAD" -- 'src/*.ts' \
+              | { grep -Ev '\.test\.ts$|vite-env' || true; } | sed 's#^web/##' | paste -sd, -)
+            if [ -z "$files" ]; then echo "Aucun fichier .ts modifié"; exit 0; fi
+            npx stryker run --mutate "$files"
+          else
+            npm run mutation
+          fi
       - if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -72,6 +88,8 @@ jobs:
         shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -89,7 +107,16 @@ jobs:
         with:
           tool: cargo-mutants
       # --in-place : la copie de travail ignorerait web/dist (listé dans .gitignore).
-      - run: cargo mutants --in-place --no-shuffle -vV --shard ${{ matrix.shard }}/4 --timeout 120
+      # Sur une PR : seulement les lignes Rust qu'elle change (--in-diff).
+      - name: Mutation (cargo-mutants)
+        run: |
+          args="--in-place --no-shuffle -vV --shard ${{ matrix.shard }}/4 --timeout 120"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git diff "origin/${{ github.base_ref }}...HEAD" -- 'crates/*.rs' > pr.diff
+            if [ ! -s pr.diff ]; then echo "Aucun fichier Rust modifié"; exit 0; fi
+            args="$args --in-diff pr.diff"
+          fi
+          cargo mutants $args
       - if: always()
         uses: actions/upload-artifact@v7
         with:

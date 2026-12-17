@@ -1,7 +1,7 @@
 import { For, Show, createResource, createSignal } from "solid-js";
 
 import { ConfigOption, Harness, Settings, api, localActor, setLocalName } from "../api";
-import { harnessPrefs, applyTheme, optionOf, withHarnessPrefs } from "../settings";
+import { harnessPrefs, applyTheme, optionOf, withHarnessPrefs, withRelayLimit } from "../settings";
 import Modal from "./Modal";
 
 /** Liste déroulante d'une option de session (modèle, effort). `null` : la
@@ -132,6 +132,16 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                   <option value="direct">Directement (annulable)</option>
                   <option value="suggestion">En suggestion à accepter</option>
                 </select>
+              </label>
+              <label class="field">
+                Échanges entre agents avant pause
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={s().relayLimit}
+                  onChange={(e) => save(withRelayLimit(s(), e.currentTarget.valueAsNumber))}
+                />
               </label>
             </section>
 
