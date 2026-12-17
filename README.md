@@ -58,8 +58,10 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 | Conversation Rust | `cargo test -p binome-agents --test session` et `cargo test -p binome-server --test chat` | Sessions ACP et conversation de bout en bout contre `binome-faux-harness`, un faux harness de test (jamais un vrai) |
 | Unitaires front | `cd web && npm test` | Schéma, API, synchronisation (WebSocket simulé) avec Vitest |
 | Navigateur | `cd web && npm run build && npm run e2e` | Deux onglets Chromium sur le vrai moteur (Playwright) |
-| Mutation Rust | `cargo mutants` | Chaque mutant doit être tué par un test |
-| Mutation front | `cd web && npm run mutation` | Score Stryker ≥ 95 % (rapport dans `web/reports/mutation`) |
+| Mutation Rust | `git diff main... -- 'crates/*.rs' > d.diff && cargo mutants --in-place --in-diff d.diff` | Chaque mutant des lignes changées doit être tué par un test |
+| Mutation front | `cd web && npx stryker run --mutate <fichiers changés>` | Score Stryker ≥ 95 % (rapport dans `web/reports/mutation`) |
+
+Sur une PR, la CI ne mute que ce que la PR change ; la mutation complète (`cargo mutants --in-place`, `npm run mutation`) tourne chaque nuit sur `main` et à la demande (onglet Actions, « Run workflow »).
 
 Un mutant équivalent (qui ne change pas le comportement) est marqué dans le code avec la raison : `// Stryker disable next-line …` côté TypeScript, `#[mutants::skip]` côté Rust.
 
