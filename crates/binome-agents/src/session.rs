@@ -35,6 +35,9 @@ pub struct SessionConfig {
     pub model: Option<String>,
     /// Effort choisi (option de catégorie `thought_level`).
     pub effort: Option<String>,
+    /// Serveurs MCP à donner au harness (`mcpServers` de `session/new`), tels
+    /// que l'ACP les décrit : `{ name, command, args, env }`.
+    pub mcp_servers: Vec<Value>,
     /// Délai pour lancer le processus et ouvrir la session.
     pub timeout: Duration,
 }
@@ -188,7 +191,7 @@ impl Session {
         let new = self
             .call(
                 "session/new",
-                json!({ "cwd": config.cwd, "mcpServers": [] }),
+                json!({ "cwd": config.cwd, "mcpServers": config.mcp_servers }),
             )
             .await
             .map_err(|e| match e {

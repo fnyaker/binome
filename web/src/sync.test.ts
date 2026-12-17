@@ -341,7 +341,7 @@ describe("conversation", () => {
 
   it("part d'une conversation vide", () => {
     const { sync } = connected();
-    expect(sync.chat()).toEqual({ messages: [], agents: {}, permissions: [] });
+    expect(sync.chat()).toEqual({ messages: [], channels: [], agents: {}, permissions: [], loaded: false });
   });
 
   it("applique les messages du moteur au fil", () => {
@@ -375,8 +375,36 @@ describe("conversation", () => {
 
   it("say envoie le message au fil et renvoie true", () => {
     const { sync, ws } = connected();
-    expect(sync.say("Bonjour @Assistant")).toBe(true);
+    expect(sync.say("Bonjour @Assistant", "fil")).toBe(true);
     expect(ws.json().pop()).toEqual({ type: "say", channel: "fil", text: "Bonjour @Assistant" });
+  });
+
+  it("say vise un canal et joint le contexte s'il y en a", () => {
+    const { sync, ws } = connected();
+    const ctx = [{ id: "n1", kind: "note" as const, title: "T", text: "x" }];
+    sync.say("hop", "c1", ctx);
+    sync.say("sans", "c1", []);
+    const sent = ws.json().slice(-2);
+    expect(sent[0]).toEqual({ type: "say", channel: "c1", text: "hop", context: ctx });
+    expect("context" in sent[1]).toBe(false);
+  });
+
+  it("openChannel envoie les membres, avec le nom s'il est donné", () => {
+    const { sync, ws } = connected();
+    expect(sync.openChannel(["a1", "a2"], "Duo")).toBe(true);
+    sync.openChannel(["a1"]);
+    sync.openChannel(["a1"], "");
+    const sent = ws.json().slice(-3);
+    expect(sent[0]).toEqual({ type: "openChannel", members: ["a1", "a2"], name: "Duo" });
+    expect(sent[1]).toEqual({ type: "openChannel", members: ["a1"] });
+    expect("name" in sent[1]).toBe(false);
+    expect("name" in sent[2]).toBe(false);
+  });
+
+  it("un message channel du moteur alimente chat().channels", () => {
+    const { sync, ws } = connected();
+    ws.receive(JSON.stringify({ type: "channel", channel: { id: "c1", name: "Duo", members: ["a1"], createdBy: "h-1", at: "x" } }));
+    expect(sync.chat().channels.map((c) => c.id)).toEqual(["c1"]);
   });
 
   it("stop vise un agent ou tous", () => {
@@ -401,13 +429,14 @@ describe("conversation", () => {
   it("après une coupure (pas de socket), rien n'est envoyé", () => {
     const { sync, ws } = connected();
     ws.close();
-    expect(sync.say("x")).toBe(false);
+    expect(sync.say("x", "fil")).toBe(false);
   });
 
   it("hors ligne, rien n'est envoyé et say renvoie false", () => {
     const sync = new ProjectSync("p1", actor);
     const ws = last(); // pas encore ouvert
-    expect(sync.say("x")).toBe(false);
+    expect(sync.say("x", "fil")).toBe(false);
+    expect(sync.openChannel(["a1"])).toBe(false);
     expect(sync.stop()).toBe(false);
     expect(sync.permit("r", null)).toBe(false);
     expect(ws.json()).toEqual([]);

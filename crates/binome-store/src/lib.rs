@@ -14,7 +14,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use binome_core::loro::{ExportMode, LoroDoc};
-use binome_core::protocol::{ChatMessage, MessageStatus};
+use binome_core::protocol::{Channel, ChatMessage, MessageStatus};
 use binome_core::{Actor, ActorKind, ops};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -304,18 +304,138 @@ impl Journal {
                  thought     TEXT NOT NULL,
                  at          TEXT NOT NULL,
                  status      TEXT NOT NULL,
-                 activities  TEXT NOT NULL
+                 activities  TEXT NOT NULL,
+                 context     TEXT NOT NULL DEFAULT '[]'
+             );
+             CREATE TABLE IF NOT EXISTS channels (
+                 id         TEXT PRIMARY KEY,
+                 name       TEXT NOT NULL,
+                 members    TEXT NOT NULL,
+                 created_by TEXT NOT NULL,
+                 at         TEXT NOT NULL
              );",
         )?;
-        Ok(Self { conn })
+        let journal = Self { conn };
+        journal.add_missing_columns()?;
+        Ok(journal)
+    }
+
+    /// Un journal écrit avant les canaux n'a pas la colonne `context` des
+    /// messages : on l'ajoute, sans toucher à ce qu'il contient.
+    fn add_missing_columns(&self) -> Result<()> {
+        let mut stmt = self.conn.prepare("PRAGMA table_info(messages)")?;
+        let columns = stmt
+            .query_map([], |r| r.get::<_, String>(1))?
+            .collect::<Result<Vec<_>, _>>()?;
+        if !columns.iter().any(|c| c == "context") {
+            self.conn.execute(
+                "ALTER TABLE messages ADD COLUMN context TEXT NOT NULL DEFAULT '[]'",
+                [],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Enregistre un nouveau canal privé.
+    pub fn add_channel(&self, c: &Channel) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO channels (id, name, members, created_by, at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                c.id,
+                c.name,
+                serde_json::to_string(&c.members)?,
+                c.created_by,
+                c.at
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Les canaux privés, du plus ancien au plus récent.
+    pub fn channels(&self) -> Result<Vec<Channel>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, name, members, created_by, at FROM channels ORDER BY rowid")?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, name, members, created_by, at) = row?;
+            out.push(Channel {
+                id,
+                name,
+                members: serde_json::from_str(&members)?,
+                created_by,
+                at,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Le canal désigné par son id, ou à défaut par son nom (casse ignorée).
+    pub fn find_channel(&self, reference: &str) -> Result<Option<Channel>> {
+        let reference = reference.trim();
+        let channels = self.channels()?;
+        let wanted = reference.to_lowercase();
+        let position = channels.iter().position(|c| c.id == reference).or_else(|| {
+            channels
+                .iter()
+                .position(|c| c.name.to_lowercase() == wanted)
+        });
+        Ok(position.map(|i| channels[i].clone()))
+    }
+
+    /// Le canal qui a exactement ces membres, quel que soit l'ordre.
+    pub fn channel_with_members(&self, members: &[String]) -> Result<Option<Channel>> {
+        let mut wanted = members.to_vec();
+        wanted.sort();
+        Ok(self.channels()?.into_iter().find(|c| {
+            let mut have = c.members.clone();
+            have.sort();
+            have == wanted
+        }))
+    }
+
+    /// `wanted` si aucun canal ne le porte déjà (casse ignorée, et « fil » est
+    /// pris), sinon `wanted 2`, `wanted 3`…
+    pub fn unique_channel_name(&self, wanted: &str) -> Result<String> {
+        let mut taken: Vec<String> = self
+            .channels()?
+            .into_iter()
+            .map(|c| c.name.to_lowercase())
+            .collect();
+        taken.push("fil".into());
+        let is_free = |n: &str| !taken.contains(&n.to_lowercase());
+        if is_free(wanted) {
+            return Ok(wanted.to_string());
+        }
+        let name = (2..10_000)
+            .map(|n| format!("{wanted} {n}"))
+            .find(|n| is_free(n))
+            .expect("il y a toujours un nom libre parmi tant de numéros");
+        Ok(name)
+    }
+
+    /// Les `limit` derniers messages d'un canal, du plus ancien au plus récent.
+    pub fn recent_messages_in(&self, channel: &str, limit: usize) -> Result<Vec<ChatMessage>> {
+        let mut out = self.latest_messages(Some(channel), limit)?;
+        out.reverse();
+        Ok(out)
     }
 
     /// Enregistre un nouveau message de la conversation.
     pub fn add_message(&self, m: &ChatMessage) -> Result<()> {
         self.conn.execute(
             "INSERT INTO messages
-                 (id, channel, author_id, author_name, author_kind, text, thought, at, status, activities)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                 (id, channel, author_id, author_name, author_kind, text, thought, at, status, activities, context)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 m.id,
                 m.channel,
@@ -326,7 +446,8 @@ impl Journal {
                 m.thought,
                 m.at,
                 word(&m.status),
-                serde_json::to_string(&m.activities)?
+                serde_json::to_string(&m.activities)?,
+                serde_json::to_string(&m.context)?
             ],
         )?;
         Ok(())
@@ -353,40 +474,40 @@ impl Journal {
 
     /// Les `limit` derniers messages, du plus ancien au plus récent.
     pub fn recent_messages(&self, limit: usize) -> Result<Vec<ChatMessage>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, channel, author_id, author_name, author_kind, text, thought, at, status, activities
-             FROM messages ORDER BY rowid DESC LIMIT ?1",
-        )?;
-        let rows = stmt.query_map([limit as i64], |r| {
-            Ok((
-                ChatMessage {
-                    id: r.get(0)?,
-                    channel: r.get(1)?,
-                    author_id: r.get(2)?,
-                    author_name: r.get(3)?,
-                    author_kind: ActorKind::Human,
-                    text: r.get(5)?,
-                    thought: r.get(6)?,
-                    at: r.get(7)?,
-                    status: MessageStatus::Done,
-                    activities: Vec::new(),
-                },
-                (
-                    r.get::<_, String>(4)?,
-                    r.get::<_, String>(8)?,
-                    r.get::<_, String>(9)?,
-                ),
-            ))
-        })?;
+        let mut out = self.latest_messages(None, limit)?;
+        out.reverse();
+        Ok(out)
+    }
+
+    /// Les messages les plus récents d'abord, ceux d'un seul canal si `channel`
+    /// est donné.
+    fn latest_messages(&self, channel: Option<&str>, limit: usize) -> Result<Vec<ChatMessage>> {
+        let filter = if channel.is_some() {
+            "WHERE channel = ?2"
+        } else {
+            ""
+        };
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT id, channel, author_id, author_name, author_kind, text, thought, at, status, activities, context
+             FROM messages {filter} ORDER BY rowid DESC LIMIT ?1"
+        ))?;
+        let limit = limit as i64;
+        let rows: Vec<RawMessage> = match channel {
+            Some(channel) => stmt
+                .query_map(params![limit, channel], raw_message)?
+                .collect::<Result<_, _>>()?,
+            None => stmt
+                .query_map([limit], raw_message)?
+                .collect::<Result<_, _>>()?,
+        };
         let mut out = Vec::new();
-        for row in rows {
-            let (mut m, (kind, status, activities)) = row?;
+        for (mut m, (kind, status, activities, context)) in rows {
             m.author_kind = from_word(&kind)?;
             m.status = from_word(&status)?;
             m.activities = serde_json::from_str(&activities)?;
+            m.context = serde_json::from_str(&context)?;
             out.push(m);
         }
-        out.reverse();
         Ok(out)
     }
 
@@ -439,6 +560,29 @@ impl Journal {
     }
 }
 
+/// Un message tel que la base le donne : les champs simples, puis ceux qui
+/// restent à décoder (genre d'auteur, état, activités, contexte).
+type RawMessage = (ChatMessage, (String, String, String, String));
+
+fn raw_message(r: &rusqlite::Row) -> rusqlite::Result<RawMessage> {
+    Ok((
+        ChatMessage {
+            id: r.get(0)?,
+            channel: r.get(1)?,
+            author_id: r.get(2)?,
+            author_name: r.get(3)?,
+            author_kind: ActorKind::Human,
+            text: r.get(5)?,
+            thought: r.get(6)?,
+            at: r.get(7)?,
+            status: MessageStatus::Done,
+            activities: Vec::new(),
+            context: Vec::new(),
+        },
+        (r.get(4)?, r.get(8)?, r.get(9)?, r.get(10)?),
+    ))
+}
+
 /// Un mot d'énumération JSON (« agent », « done »…) tel qu'on le range en base.
 fn word<T: Serialize>(v: &T) -> String {
     serde_json::to_value(v)
@@ -475,6 +619,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use binome_core::protocol::{ContextItem, ContextKind};
     use binome_core::schema::ROOT_CANVAS;
 
     #[test]
@@ -527,7 +672,196 @@ mod tests {
             at: "2026-01-02T03:04:05Z".into(),
             status: MessageStatus::Streaming,
             activities: Vec::new(),
+            context: Vec::new(),
         }
+    }
+
+    fn channel(id: &str, name: &str, members: &[&str]) -> Channel {
+        Channel {
+            id: id.into(),
+            name: name.into(),
+            members: members.iter().map(|m| m.to_string()).collect(),
+            created_by: "Maître".into(),
+            at: "2026-01-02T03:04:05Z".into(),
+        }
+    }
+
+    fn journal_of(dir: &Path) -> (Store, String, Journal) {
+        let store = Store::open(dir).unwrap();
+        let p = store.create_project("m").unwrap();
+        let j = store.journal(&p.id).unwrap();
+        (store, p.id, j)
+    }
+
+    #[test]
+    fn messages_keep_their_context() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, id, j) = journal_of(dir.path());
+        let mut m = chat_message("m1", "avec contexte");
+        m.context = vec![
+            ContextItem {
+                id: "n1".into(),
+                kind: ContextKind::Note,
+                title: "Idée".into(),
+                text: "Un texte".into(),
+            },
+            ContextItem {
+                id: "c1".into(),
+                kind: ContextKind::Canvas,
+                title: "Canevas".into(),
+                text: "…".into(),
+            },
+        ];
+        j.add_message(&m).unwrap();
+        j.add_message(&chat_message("m2", "sans")).unwrap();
+        let back = store.journal(&id).unwrap().recent_messages(10).unwrap();
+        assert_eq!(back[0], m);
+        assert!(back[1].context.is_empty());
+    }
+
+    #[test]
+    fn channels_are_stored_and_listed_in_order_of_creation() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, id, j) = journal_of(dir.path());
+        assert!(j.channels().unwrap().is_empty());
+        let a = channel("c1", "Critique · Rédacteur", &["a2", "a3"]);
+        let b = channel("c2", "Revue", &["a1", "a2", "a3"]);
+        j.add_channel(&a).unwrap();
+        j.add_channel(&b).unwrap();
+        assert_eq!(j.channels().unwrap(), [a.clone(), b.clone()]);
+        // Elles survivent à une réouverture du journal.
+        assert_eq!(store.journal(&id).unwrap().channels().unwrap(), [a, b]);
+        // Un identifiant ne sert qu'une fois.
+        assert!(j.add_channel(&channel("c1", "Autre", &["a1"])).is_err());
+    }
+
+    #[test]
+    fn a_channel_is_found_by_id_or_by_name_ignoring_case() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, _, j) = journal_of(dir.path());
+        let eric = channel("c1", "Éric · Zoé", &["a1", "a2"]);
+        let revue = channel("c2", "Revue", &["a1", "a2", "a3"]);
+        j.add_channel(&eric).unwrap();
+        j.add_channel(&revue).unwrap();
+        assert_eq!(j.find_channel("c2").unwrap(), Some(revue.clone()));
+        assert_eq!(j.find_channel("REVUE").unwrap(), Some(revue.clone()));
+        assert_eq!(j.find_channel("  revue ").unwrap(), Some(revue));
+        assert_eq!(j.find_channel("éric · zoé").unwrap(), Some(eric.clone()));
+        assert_eq!(j.find_channel("ÉRIC · ZOÉ").unwrap(), Some(eric));
+        assert_eq!(j.find_channel("inconnu").unwrap(), None);
+        assert_eq!(j.find_channel("").unwrap(), None);
+        // Un id l'emporte sur un nom identique.
+        j.add_channel(&channel("c3", "c1", &["a1"])).unwrap();
+        assert_eq!(j.find_channel("c1").unwrap().unwrap().name, "Éric · Zoé");
+    }
+
+    #[test]
+    fn a_channel_is_found_by_its_exact_members_whatever_the_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, _, j) = journal_of(dir.path());
+        let duo = channel("c1", "Duo", &["a1", "a2"]);
+        let trio = channel("c2", "Trio", &["a1", "a2", "a3"]);
+        j.add_channel(&duo).unwrap();
+        j.add_channel(&trio).unwrap();
+        let ids = |m: &[&str]| m.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            j.channel_with_members(&ids(&["a1", "a2"])).unwrap(),
+            Some(duo.clone())
+        );
+        assert_eq!(
+            j.channel_with_members(&ids(&["a2", "a1"])).unwrap(),
+            Some(duo)
+        );
+        assert_eq!(
+            j.channel_with_members(&ids(&["a3", "a1", "a2"])).unwrap(),
+            Some(trio)
+        );
+        assert_eq!(j.channel_with_members(&ids(&["a1"])).unwrap(), None);
+        assert_eq!(j.channel_with_members(&ids(&["a1", "a4"])).unwrap(), None);
+        assert_eq!(j.channel_with_members(&[]).unwrap(), None);
+    }
+
+    #[test]
+    fn channel_names_are_made_unique_and_never_take_the_main_channel_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, _, j) = journal_of(dir.path());
+        assert_eq!(j.unique_channel_name("Revue").unwrap(), "Revue");
+        j.add_channel(&channel("c1", "Revue", &["a1"])).unwrap();
+        assert_eq!(j.unique_channel_name("revue").unwrap(), "revue 2");
+        j.add_channel(&channel("c2", "revue 2", &["a2"])).unwrap();
+        assert_eq!(j.unique_channel_name("REVUE").unwrap(), "REVUE 3");
+        assert_eq!(j.unique_channel_name("Autre").unwrap(), "Autre");
+        assert_eq!(j.unique_channel_name("fil").unwrap(), "fil 2");
+        assert_eq!(j.unique_channel_name("FIL").unwrap(), "FIL 2");
+    }
+
+    #[test]
+    fn the_messages_of_one_channel_are_read_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, _, j) = journal_of(dir.path());
+        for (id, channel) in [
+            ("m1", "fil"),
+            ("m2", "c1"),
+            ("m3", "fil"),
+            ("m4", "c1"),
+            ("m5", "c1"),
+        ] {
+            let mut m = chat_message(id, id);
+            m.channel = channel.into();
+            j.add_message(&m).unwrap();
+        }
+        let ids = |channel: &str, limit| {
+            j.recent_messages_in(channel, limit)
+                .unwrap()
+                .into_iter()
+                .map(|m| m.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids("c1", 10), ["m2", "m4", "m5"]);
+        assert_eq!(ids("c1", 2), ["m4", "m5"]);
+        assert_eq!(ids("fil", 10), ["m1", "m3"]);
+        assert!(ids("absent", 10).is_empty());
+    }
+
+    #[test]
+    fn a_journal_without_the_context_column_is_upgraded() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let p = store.create_project("ancien").unwrap();
+        {
+            // Le journal d'une version qui ne connaissait ni canaux ni contexte.
+            let conn = Connection::open(dir.path().join(&p.id).join(JOURNAL_FILE)).unwrap();
+            conn.execute_batch(
+                "DROP TABLE messages;
+                 CREATE TABLE messages (
+                     id TEXT PRIMARY KEY, channel TEXT NOT NULL, author_id TEXT NOT NULL,
+                     author_name TEXT NOT NULL, author_kind TEXT NOT NULL, text TEXT NOT NULL,
+                     thought TEXT NOT NULL, at TEXT NOT NULL, status TEXT NOT NULL,
+                     activities TEXT NOT NULL
+                 );
+                 INSERT INTO messages VALUES
+                     ('m0','fil','h','Maître','human','vieux','','2025-01-01T00:00:00Z','done','[]');",
+            )
+            .unwrap();
+        }
+        let j = store.journal(&p.id).unwrap();
+        let old = j.recent_messages(10).unwrap();
+        assert_eq!(old.len(), 1);
+        assert_eq!(old[0].text, "vieux");
+        assert!(old[0].context.is_empty());
+        let mut fresh = chat_message("m1", "neuf");
+        fresh.context = vec![ContextItem {
+            id: "n".into(),
+            kind: ContextKind::Document,
+            title: "Doc".into(),
+            text: "t".into(),
+        }];
+        j.add_message(&fresh).unwrap();
+        assert_eq!(j.recent_messages(10).unwrap()[1], fresh);
+        // Une seconde ouverture ne retente pas la migration.
+        let again = store.journal(&p.id).unwrap();
+        assert_eq!(again.recent_messages(10).unwrap().len(), 2);
+        assert!(again.channels().unwrap().is_empty());
     }
 
     #[test]

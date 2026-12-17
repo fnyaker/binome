@@ -14,6 +14,7 @@ use binome_store::{Journal, Store};
 use tokio::sync::broadcast;
 
 use crate::chat::Chat;
+use crate::mcp::McpLauncher;
 
 /// Identifiant d'une connexion WebSocket. `0` désigne le moteur lui-même.
 pub type ConnId = u64;
@@ -42,11 +43,16 @@ pub struct Room {
 }
 
 impl Room {
-    pub fn load(store: &Store, id: &str, agents: &Agents) -> anyhow::Result<Arc<Self>> {
+    pub fn load(
+        store: &Store,
+        id: &str,
+        agents: &Agents,
+        mcp: Arc<McpLauncher>,
+    ) -> anyhow::Result<Arc<Self>> {
         let doc = store.load_doc(id)?;
         let journal = store.journal(id)?;
         let (tx, _) = broadcast::channel(1024);
-        let chat = Chat::new(id, store.clone(), agents.clone(), tx.clone())?;
+        let chat = Chat::new(id, store.clone(), agents.clone(), tx.clone(), mcp)?;
         Ok(Arc::new(Self {
             id: id.to_string(),
             doc: Mutex::new(doc),
