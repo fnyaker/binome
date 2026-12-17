@@ -40,7 +40,7 @@ export default function DocEditor(props: { sync: ProjectSync; docId: string; onC
           </For>
         </div>
         <button class="icon" title="Supprimer" onClick={remove}>
-          🗑
+          Supprimer
         </button>
         <button class="icon" title="Fermer" onClick={props.onClose}>
           ×

@@ -184,7 +184,7 @@ input, select, textarea { background: var(--panel); color: var(--ink); }
 .row-actions { white-space: nowrap; text-align: right; }
 .inline-form { display: flex; gap: 8px; margin-top: 8px; }
 ul.plain { list-style: none; padding: 0; margin: 0; }
-.settings-button { float: right; font-size: 20px; }
+.settings-button { float: right; font-size: 14px; }
 .delete-project input { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
 .delete-project .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .phrase { font-family: ui-monospace, monospace; }

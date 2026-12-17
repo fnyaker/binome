@@ -167,7 +167,7 @@ export default function Canvas(props: {
           <button onClick={addSubcanvas}>+ Sous-canevas</button>
           <Show when={selected() && st.elements[selected()!]}>
             <button class="ask-agent" aria-label="Demander à l'agent" onClick={props.onAsk}>
-              💬 Demander à l'agent
+              Demander à l'agent
             </button>
           </Show>
           <button class="ghost" title="Recentrer" onClick={() => setCam({ x: 80, y: 80, z: 1 })}>

@@ -140,13 +140,13 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           }
         </div>
         <button class="link small" onClick={() => setDialog("settings")}>
-          ⚙ Réglages
+          Réglages
         </button>
 
         <h3>
           Agents du projet
           <button class="icon" title="Réglages du projet" onClick={() => setDialog("project")} disabled={!info()}>
-            ⚙
+            Modifier
           </button>
         </h3>
         <ul class="project-agents">

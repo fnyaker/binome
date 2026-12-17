@@ -26,7 +26,7 @@ import { Inline, parseMarkdown } from "../markdown";
 import { ProjectSync } from "../sync";
 
 const TOOL_LABELS = { pending: "en attente", in_progress: "en cours", completed: "terminé", failed: "échec" };
-const PLAN_MARKS = { pending: "☐", in_progress: "◐", completed: "☑" };
+const PLAN_MARKS = { pending: "[ ]", in_progress: "[~]", completed: "[x]" };
 
 const hour = (at: string) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
@@ -187,7 +187,7 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
           <For each={m().context}>
             {(c) => (
               <span class="context-chip" data-kind={c.kind} title={contextPreview(c.text)}>
-                📎 {c.title}
+                {c.title}
               </span>
             )}
           </For>
@@ -384,7 +384,7 @@ export default function ChatPanel(props: {
         when={props.open}
         fallback={
           <button class="chat-toggle" aria-label="Ouvrir la conversation" title="Ouvrir la conversation" onClick={props.onToggle}>
-            💬
+            Conversation
           </button>
         }
       >
@@ -522,7 +522,7 @@ export default function ChatPanel(props: {
                 <For each={context()}>
                   {(c) => (
                     <span class="context-chip" data-kind={c.kind} title={contextPreview(c.text)}>
-                      📎 {c.title}
+                      {c.title}
                       <button
                         class="chip-remove"
                         aria-label={`Retirer ${c.title}`}
