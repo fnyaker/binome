@@ -16,6 +16,7 @@ fn faux(args: &[&str]) -> AcpCommand {
     AcpCommand {
         program: env!("CARGO_BIN_EXE_binome-faux-harness").into(),
         args: args.iter().map(|a| a.to_string()).collect(),
+        env: vec![],
     }
 }
 
@@ -86,6 +87,7 @@ fn script(dir: &Path, name: &str, body: &str) -> AcpCommand {
     AcpCommand {
         program: path,
         args: vec![],
+        env: vec![],
     }
 }
 
@@ -418,6 +420,7 @@ async fn startup_failures_are_explained() {
     let missing = AcpCommand {
         program: dir.path().join("absent"),
         args: vec![],
+        env: vec![],
     };
     let err = Session::start(config(missing)).await.err().unwrap();
     assert!(matches!(err, SessionError::Spawn(_)));
@@ -919,4 +922,20 @@ async fn the_faux_harness_counts_the_attached_context() {
         text_of(&events),
         "Reçu : une question [modèle rapide] Contexte : 3 élément(s)"
     );
+}
+
+#[tokio::test]
+async fn the_environment_reaches_the_harness() {
+    let dir = tempfile::tempdir().unwrap();
+    // Le harness ne répond à `session/new` que si la variable est transmise.
+    let mut command = script(
+        dir.path(),
+        "env",
+        &format!("{INIT}if [ \"$BINOME_TEST_VAR\" = ok ]; then\n{NEW}else\nexit 1\nfi\nsleep 30\n"),
+    );
+    command.env = vec![("BINOME_TEST_VAR".into(), "ok".into())];
+    let session = Session::start(config(command))
+        .await
+        .expect("variable transmise");
+    assert!(session.is_alive());
 }

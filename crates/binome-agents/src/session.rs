@@ -126,6 +126,7 @@ impl Session {
         let mut command = Command::new(&config.command.program);
         command
             .args(&config.command.args)
+            .envs(config.command.env.iter().cloned())
             .current_dir(&config.cwd)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

@@ -22,6 +22,8 @@ pub const PROTOCOL_VERSION: u64 = 1;
 pub struct AcpCommand {
     pub program: PathBuf,
     pub args: Vec<String>,
+    /// Variables d'environnement ajoutées au lancement.
+    pub env: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -78,6 +80,7 @@ pub async fn handshake(
     let mut command = Command::new(&cmd.program);
     command
         .args(&cmd.args)
+        .envs(cmd.env.iter().cloned())
         .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -318,6 +321,7 @@ pub(crate) mod tests {
         let cmd = AcpCommand {
             program: exe,
             args: vec![],
+            env: vec![],
         };
         let h = handshake(&cmd, dir.path(), Duration::from_secs(5))
             .await
@@ -327,6 +331,27 @@ pub(crate) mod tests {
         assert_eq!(h.agent_version.as_deref(), Some("0.9"));
         assert_eq!(h.auth_methods, ["Connexion"]);
         assert_eq!(h.capabilities["loadSession"], true);
+    }
+
+    #[tokio::test]
+    async fn handshake_passes_the_environment() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("agent");
+        std::fs::write(
+            &exe,
+            "#!/bin/sh\nread line\necho \"{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"id\\\":0,\\\"result\\\":{\\\"protocolVersion\\\":1,\\\"agentInfo\\\":{\\\"name\\\":\\\"$BINOME_TEST_VAR\\\"}}}\"\nread line\necho '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"sessionId\":\"s1\"}}'\nsleep 30\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let cmd = AcpCommand {
+            program: exe,
+            args: vec![],
+            env: vec![("BINOME_TEST_VAR".into(), "valeur-transmise".into())],
+        };
+        let h = handshake(&cmd, dir.path(), Duration::from_secs(5))
+            .await
+            .unwrap();
+        assert_eq!(h.agent_name.as_deref(), Some("valeur-transmise"));
     }
 
     #[tokio::test]
@@ -340,6 +365,7 @@ pub(crate) mod tests {
         let cmd = AcpCommand {
             program: refused,
             args: vec![],
+            env: vec![],
         };
         let err = handshake(&cmd, dir.path(), Duration::from_secs(5))
             .await
@@ -352,6 +378,7 @@ pub(crate) mod tests {
         let cmd = AcpCommand {
             program: silent,
             args: vec![],
+            env: vec![],
         };
         let err = handshake(&cmd, dir.path(), Duration::from_secs(5))
             .await
@@ -364,6 +391,7 @@ pub(crate) mod tests {
         let missing = AcpCommand {
             program: dir.path().join("absent"),
             args: vec![],
+            env: vec![],
         };
         assert!(matches!(
             handshake(&missing, dir.path(), Duration::from_secs(5)).await,
@@ -380,6 +408,7 @@ pub(crate) mod tests {
         let cmd = AcpCommand {
             program: slow,
             args: vec![],
+            env: vec![],
         };
         let err = handshake(&cmd, dir.path(), Duration::from_millis(300))
             .await
@@ -404,6 +433,7 @@ pub(crate) mod tests {
         let cmd = AcpCommand {
             program: path,
             args: vec![],
+            env: vec![],
         };
         let h = handshake(&cmd, dir.path(), Duration::from_secs(5))
             .await
@@ -420,6 +450,7 @@ pub(crate) mod tests {
         let cmd = AcpCommand {
             program: exe,
             args: vec![],
+            env: vec![],
         };
         handshake(&cmd, dir.path(), Duration::from_secs(5))
             .await
@@ -490,6 +521,7 @@ pub(crate) mod tests {
         let cmd = AcpCommand {
             program: path,
             args: vec![],
+            env: vec![],
         };
         let start = std::time::Instant::now();
         let h = handshake(&cmd, dir.path(), Duration::from_millis(600))
