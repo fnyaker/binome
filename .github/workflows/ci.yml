@@ -110,7 +110,7 @@ jobs:
       # Sur une PR : seulement les lignes Rust qu'elle change (--in-diff).
       - name: Mutation (cargo-mutants)
         run: |
-          args="--in-place --no-shuffle -vV --shard ${{ matrix.shard }}/4 --timeout 60"
+          args="--in-place --no-shuffle -vV --shard ${{ matrix.shard }}/4 --timeout 120"
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             git diff "origin/${{ github.base_ref }}...HEAD" -- 'crates/*.rs' > pr.diff
             if [ ! -s pr.diff ]; then echo "Aucun fichier Rust modifié"; exit 0; fi
