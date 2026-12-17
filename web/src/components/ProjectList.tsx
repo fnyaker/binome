@@ -24,7 +24,7 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
     <main class="home">
       <header>
         <button class="icon settings-button" title="Réglages" onClick={() => setShowSettings(true)}>
-          ⚙
+          Réglages
         </button>
         <h1>Binome</h1>
         <p class="muted">Chercher à deux : toi et le modèle, sur le même canevas.</p>
@@ -74,7 +74,7 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
               <span class="muted">
                 modifié le {new Date(p.updatedAt).toLocaleString("fr-FR")}
                 <button class="icon" title={`Supprimer ${p.name}`} onClick={() => setDeleting(p)}>
-                  🗑
+                  Supprimer
                 </button>
               </span>
             </li>
