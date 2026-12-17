@@ -33,12 +33,20 @@ async fn start(args: &[&str]) -> Session {
     Session::start(config(faux(args))).await.unwrap()
 }
 
+/// Échéance de chaque attente : un mutant qui bloque la session doit faire
+/// échouer le test vite, pas l'arrêter au délai global de cargo-mutants.
+async fn within<T>(fut: impl std::future::Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(10), fut)
+        .await
+        .expect("délai dépassé")
+}
+
 /// Un tour complet : tous les événements, dans l'ordre, puis la raison de fin.
 async fn turn(session: &Session, text: &str) -> (Result<StopReason, SessionError>, Vec<Event>) {
     let (tx, mut rx) = mpsc::unbounded_channel();
-    let result = session.prompt(&[text.to_string()], tx).await;
+    let result = within(session.prompt(&[text.to_string()], tx)).await;
     let mut events = Vec::new();
-    while let Some(e) = rx.recv().await {
+    while let Some(e) = within(rx.recv()).await {
         events.push(e);
     }
     (result, events)
@@ -146,7 +154,7 @@ async fn the_prompt_has_one_block_per_message_and_the_last_one_counts() {
         "[fil] Humain : un".to_string(),
         "[fil] Autre : deux".to_string(),
     ];
-    session.prompt(&blocks, tx).await.unwrap();
+    within(session.prompt(&blocks, tx)).await.unwrap();
     let mut events = Vec::new();
     while let Some(e) = rx.recv().await {
         events.push(e);
@@ -158,7 +166,9 @@ async fn the_prompt_has_one_block_per_message_and_the_last_one_counts() {
 async fn the_event_channel_is_closed_when_the_turn_ends() {
     let session = start(&[]).await;
     let (tx, mut rx) = mpsc::unbounded_channel();
-    session.prompt(&["x".to_string()], tx).await.unwrap();
+    within(session.prompt(&["x".to_string()], tx))
+        .await
+        .unwrap();
     while rx.try_recv().is_ok() {}
     assert!(
         tokio::time::timeout(Duration::from_secs(1), rx.recv())
