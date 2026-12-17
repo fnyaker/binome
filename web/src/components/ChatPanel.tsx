@@ -1,17 +1,26 @@
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on } from "solid-js";
 
 import { ProjectAgent, actorColor } from "../api";
 import {
   Activity,
+  Channel,
   ChatMessage,
+  ContextItem,
+  FIL,
   Mentionable,
   Permission,
   agentStateLabel,
+  channelMessages,
+  channelRecipients,
   completeMention,
+  contextPreview,
+  defaultChannelName,
+  findChannel,
   hasRejectOption,
   insertMention,
   mentionsIn,
   recipients,
+  unreadCounts,
 } from "../chat";
 import { Inline, parseMarkdown } from "../markdown";
 import { ProjectSync } from "../sync";
@@ -173,6 +182,17 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
           <Markdown text={m().text} agents={props.agents} />
         </Show>
       </Show>
+      <Show when={(m().context ?? []).length > 0}>
+        <div class="context-chips" aria-label="Contexte joint">
+          <For each={m().context}>
+            {(c) => (
+              <span class="context-chip" data-kind={c.kind} title={contextPreview(c.text)}>
+                📎 {c.title}
+              </span>
+            )}
+          </For>
+        </div>
+      </Show>
       <Show when={m().status === "streaming" && m().authorKind === "agent"}>
         <span class="typing" role="status" aria-label="En cours de réponse">…</span>
       </Show>
@@ -187,10 +207,96 @@ export default function ChatPanel(props: {
   onOpenSettings: () => void;
   open: boolean;
   onToggle: () => void;
+  /** Demande « Demander à l'agent » : éléments à joindre ; `n` change à chaque demande. */
+  attach?: { n: number; items: ContextItem[] } | null;
 }) {
   const { sync } = props;
   const chat = () => sync.chat();
   const mentionable = createMemo<Mentionable[]>(() => props.agents.map((a) => ({ id: a.id, name: a.name })));
+
+  // Onglets : le fil, puis un par canal privé.
+  const [tab, setTab] = createSignal(FIL);
+  const channel = createMemo<Channel | undefined>(() => chat().channels.find((c) => c.id === tab()));
+  // Un canal qui disparaît ramène au fil.
+  const current = createMemo(() => (tab() === FIL || channel() ? tab() : FIL));
+  const currentChannel = () => (current() === FIL ? undefined : channel());
+  const shown = createMemo(() => channelMessages(chat().messages, current()));
+  // Participants que l'on peut mentionner dans l'onglet courant.
+  const scope = createMemo<Mentionable[]>(() => {
+    const c = currentChannel();
+    return c ? channelRecipients(c, mentionable()) : mentionable();
+  });
+
+  // Non-lus : nombre de messages déjà montrés par onglet, tenu côté client.
+  const [seen, setSeen] = createSignal<Record<string, number>>({});
+  const total = (channelId: string) => channelMessages(chat().messages, channelId).length;
+  // Mémo : `chat()` change à chaque message, mais l'historique ne se charge qu'une fois.
+  const loaded = createMemo(() => chat().loaded);
+  createEffect(
+    on(
+      loaded,
+      (loaded) => {
+        if (!loaded) return;
+        const all: Record<string, number> = { [FIL]: total(FIL) };
+        for (const c of chat().channels) all[c.id] = total(c.id);
+        setSeen(all);
+      },
+    ),
+  );
+  createEffect(() => {
+    const id = current();
+    const n = props.open && chat().loaded ? total(id) : -1;
+    if (n >= 0) setSeen((s) => (s[id] === n ? s : { ...s, [id]: n }));
+  });
+  const unread = createMemo(() => unreadCounts(chat().messages, seen(), sync.actor.id));
+
+  // Nouveau canal.
+  const [creating, setCreating] = createSignal(false);
+  const [picked, setPicked] = createSignal<string[]>([]);
+  const [chanName, setChanName] = createSignal("");
+  const [waiting, setWaiting] = createSignal<{ members: string[]; name: string } | null>(null);
+  const pickedInOrder = () => props.agents.filter((a) => picked().includes(a.id));
+  const placeholderName = () => defaultChannelName(pickedInOrder().map((a) => a.name));
+  const togglePick = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const createChannel = (e: Event) => {
+    e.preventDefault();
+    const members = pickedInOrder().map((a) => a.id);
+    if (members.length === 0) return;
+    const name = chanName().trim();
+    const known = findChannel(chat().channels, members, name);
+    if (known) setTab(known.id);
+    else if (sync.openChannel(members, name || undefined)) setWaiting({ members, name });
+    else return;
+    setCreating(false);
+    setPicked([]);
+    setChanName("");
+  };
+  // Dès que le moteur annonce le canal demandé, on bascule dessus.
+  createEffect(() => {
+    const w = waiting();
+    if (!w) return;
+    const c = findChannel(chat().channels, w.members, w.name);
+    if (c) {
+      setTab(c.id);
+      setWaiting(null);
+    }
+  });
+
+  // Contexte joint au prochain message.
+  const [context, setContext] = createSignal<ContextItem[]>([]);
+  createEffect(
+    on(
+      () => props.attach?.n,
+      () => {
+        const items = props.attach?.items;
+        if (!items) return;
+        setContext((cur) => [...cur.filter((c) => !items.some((i) => i.id === c.id)), ...items]);
+        // Le champ n'existe qu'une fois le panneau ouvert.
+        queueMicrotask(() => input?.focus());
+      },
+      { defer: true },
+    ),
+  );
   const thinking = () => props.agents.some((a) => chat().agents[a.id]?.state === "thinking");
 
   const [text, setText] = createSignal("");
@@ -198,8 +304,11 @@ export default function ChatPanel(props: {
   const [pick, setPick] = createSignal(0);
   const [dismissed, setDismissed] = createSignal(false);
   const [unsent, setUnsent] = createSignal(false);
-  const completion = createMemo(() => (dismissed() ? null : completeMention(text(), caret(), mentionable())));
-  const to = createMemo(() => recipients(text(), mentionable()));
+  const completion = createMemo(() => (dismissed() ? null : completeMention(text(), caret(), scope())));
+  const to = createMemo(() => {
+    const c = currentChannel();
+    return c ? channelRecipients(c, mentionable()) : recipients(text(), mentionable());
+  });
   let input: HTMLTextAreaElement | undefined;
   let list: HTMLDivElement | undefined;
   let stick = true;
@@ -210,6 +319,7 @@ export default function ChatPanel(props: {
   // Défilement automatique, sauf si l'utilisateur a remonté.
   createEffect(() => {
     chat();
+    current();
     if (stick && list) list.scrollTop = list.scrollHeight;
   });
   const onScroll = () => {
@@ -234,7 +344,8 @@ export default function ChatPanel(props: {
   const send = () => {
     const t = text().trim();
     if (!t) return;
-    if (sync.say(t)) {
+    if (sync.say(t, current(), context())) {
+      setContext([]);
       setText("");
       setCaret(0);
       setUnsent(false);
@@ -279,12 +390,80 @@ export default function ChatPanel(props: {
       >
         <header class="chat-head">
           <div class="chat-tabs" role="tablist">
-            <button role="tab" aria-selected="true" class="tab active">Fil</button>
+            <button
+              role="tab"
+              class="tab"
+              classList={{ active: current() === FIL }}
+              aria-selected={current() === FIL}
+              data-channel={FIL}
+              onClick={() => setTab(FIL)}
+            >
+              Fil
+              <Show when={unread()[FIL] > 0 && current() !== FIL}>
+                <span class="badge" aria-label={`${unread()[FIL]} non lus`}>{unread()[FIL]}</span>
+              </Show>
+            </button>
+            <For each={chat().channels}>
+              {(c) => (
+                <button
+                  role="tab"
+                  class="tab"
+                  classList={{ active: current() === c.id }}
+                  aria-selected={current() === c.id}
+                  data-channel={c.id}
+                  title={c.name}
+                  onClick={() => setTab(c.id)}
+                >
+                  <span class="tab-dots" aria-hidden="true">
+                    <For each={c.members}>{(id) => <span class="dot" style={{ background: actorColor(id) }} />}</For>
+                  </span>
+                  <span class="tab-name">{c.name}</span>
+                  <Show when={unread()[c.id] > 0 && current() !== c.id}>
+                    <span class="badge" aria-label={`${unread()[c.id]} non lus`}>{unread()[c.id]}</span>
+                  </Show>
+                </button>
+              )}
+            </For>
+            <button
+              class="tab new-channel"
+              aria-label="Nouveau canal"
+              aria-expanded={creating()}
+              disabled={props.agents.length === 0}
+              onClick={() => setCreating((c) => !c)}
+            >
+              + Canal
+            </button>
             <Show when={thinking()}>
               <button class="stop-all" aria-label="Tout arrêter" onClick={() => sync.stop()}>■ Stop</button>
             </Show>
             <button class="icon" aria-label="Replier la conversation" title="Replier" onClick={props.onToggle}>»</button>
           </div>
+          <Show when={creating()}>
+            <form class="channel-form" aria-label="Nouveau canal" onSubmit={createChannel}>
+              <fieldset>
+                <legend class="small muted">Agents du canal</legend>
+                <For each={props.agents}>
+                  {(a) => (
+                    <label class="channel-agent">
+                      <input type="checkbox" checked={picked().includes(a.id)} onChange={() => togglePick(a.id)} />
+                      <span style={{ color: actorColor(a.id) }}>{a.name}</span>
+                    </label>
+                  )}
+                </For>
+              </fieldset>
+              <input
+                class="channel-name"
+                aria-label="Nom du canal"
+                placeholder={placeholderName() || "Nom (facultatif)"}
+                value={chanName()}
+                onInput={(e) => setChanName(e.currentTarget.value)}
+              />
+              <div class="channel-actions">
+                <button type="button" class="ghost" onClick={() => setCreating(false)}>Annuler</button>
+                <button type="submit" disabled={picked().length === 0}>Créer</button>
+              </div>
+            </form>
+          </Show>
           <div class="agent-pills">
             <For each={props.agents} fallback={<span class="muted small">Aucun agent</span>}>
               {(a) => {
@@ -301,10 +480,10 @@ export default function ChatPanel(props: {
         </header>
 
         <div class="chat-messages" role="log" aria-label="Messages" ref={list} onScroll={onScroll}>
-          <For each={chat().messages} fallback={<p class="muted small chat-empty">Aucun message pour l'instant.</p>}>
+          <For each={shown()} fallback={<p class="muted small chat-empty">Aucun message pour l'instant.</p>}>
             {(m) => <Message m={m} agents={mentionable()} sync={sync} permissions={permissionsFor(m.id)} />}
           </For>
-          <For each={orphans()}>{(p) => <PermissionCard permission={p} sync={sync} />}</For>
+          <For each={current() === FIL ? orphans() : []}>{(p) => <PermissionCard permission={p} sync={sync} />}</For>
         </div>
 
         <footer class="chat-input">
@@ -338,11 +517,29 @@ export default function ChatPanel(props: {
                 </ul>
               )}
             </Show>
+            <Show when={context().length > 0}>
+              <div class="context-chips pending" aria-label="Contexte à joindre">
+                <For each={context()}>
+                  {(c) => (
+                    <span class="context-chip" data-kind={c.kind} title={contextPreview(c.text)}>
+                      📎 {c.title}
+                      <button
+                        class="chip-remove"
+                        aria-label={`Retirer ${c.title}`}
+                        onClick={() => setContext((cur) => cur.filter((x) => x.id !== c.id))}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  )}
+                </For>
+              </div>
+            </Show>
             <textarea
               ref={input}
               class="chat-text"
               aria-label="Message"
-              placeholder="Écris un message… (@ pour mentionner)"
+              placeholder={currentChannel() ? "Écris au canal… (tous ses membres reçoivent)" : "Écris un message… (@ pour mentionner)"}
               rows={2}
               value={text()}
               onInput={(e) => {

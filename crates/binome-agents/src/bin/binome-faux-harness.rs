@@ -6,12 +6,20 @@
 //! - `--crash` : le programme s'arrête dès qu'il reçoit un prompt ;
 //! - la variable `BINOME_FAUX_LOG`, si elle est définie, désigne un fichier où
 //!   chaque prompt reçu est ajouté : une ligne JSON, la liste des blocs de texte ;
+//! - si `session/new` donne un serveur MCP (`mcpServers`), il le lance, fait
+//!   `initialize` puis `notifications/initialized`, et selon le dernier message :
+//!   `outil:ecrire <canal> <texte…>`, `outil:ouvrir <Nom1,Nom2> <texte…>`,
+//!   `outil:lire <canal>` ou `outil:agents` appelle l'outil et répond
+//!   `Outil : {résultat}` ;
+//! - un message suivi d'un bloc « Contexte joint » est répondu avec
+//!   `Contexte : {n} élément(s)` ;
 //! - tout autre argument (par exemple `acp`) est ignoré.
 //!
 //! Il est multitâche : pendant qu'il écrit sa réponse, il continue de lire
 //! `session/cancel` et la réponse à une demande d'autorisation.
 
-use std::io::{BufRead, Write};
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -33,6 +41,86 @@ struct Shared {
     replies: Mutex<Receiver<Value>>,
     needs_auth: bool,
     crash: bool,
+    /// Le serveur MCP donné à `session/new`, s'il y en a un.
+    mcp: Mutex<Option<McpClient>>,
+}
+
+/// Un serveur MCP en processus fils, parlé en JSON-RPC ligne par ligne.
+struct McpClient {
+    _child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+    next_id: u64,
+}
+
+impl McpClient {
+    /// Lance `server` (`{ command, args, env }`) et fait la poignée de main.
+    fn start(server: &Value) -> Option<McpClient> {
+        let mut command = Command::new(server["command"].as_str()?);
+        command
+            .args(
+                server["args"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str),
+            )
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        for var in server["env"].as_array().into_iter().flatten() {
+            if let (Some(name), Some(value)) = (var["name"].as_str(), var["value"].as_str()) {
+                command.env(name, value);
+            }
+        }
+        let mut child = command.spawn().ok()?;
+        let stdin = child.stdin.take()?;
+        let stdout = BufReader::new(child.stdout.take()?);
+        let mut client = McpClient {
+            _child: child,
+            stdin,
+            stdout,
+            next_id: 1,
+        };
+        client.request(
+            "initialize",
+            json!({
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": { "name": "faux-harness", "version": "1.0" }
+            }),
+        )?;
+        client.notify("notifications/initialized");
+        Some(client)
+    }
+
+    fn write(&mut self, msg: &Value) -> Option<()> {
+        writeln!(self.stdin, "{msg}").ok()?;
+        self.stdin.flush().ok()
+    }
+
+    fn notify(&mut self, method: &str) {
+        let _ = self.write(&json!({ "jsonrpc": "2.0", "method": method }));
+    }
+
+    /// Envoie une requête et attend sa réponse (`result`).
+    fn request(&mut self, method: &str, params: Value) -> Option<Value> {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.write(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))?;
+        loop {
+            let mut line = String::new();
+            if self.stdout.read_line(&mut line).ok()? == 0 {
+                return None;
+            }
+            let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            if msg["id"] == id {
+                return msg.get("result").cloned();
+            }
+        }
+    }
 }
 
 impl Shared {
@@ -104,6 +192,7 @@ fn main() {
         replies: Mutex::new(rx),
         needs_auth: args.iter().any(|a| a == "--needs-auth"),
         crash: args.iter().any(|a| a == "--crash"),
+        mcp: Mutex::new(None),
     });
     read_loop(&shared, tx);
 }
@@ -134,6 +223,8 @@ fn read_loop(shared: &Arc<Shared>, replies: Sender<Value>) {
                 if shared.needs_auth {
                     shared.fail(&id, -32000, "authentification requise");
                 } else {
+                    let server = msg["params"]["mcpServers"].get(0);
+                    *shared.mcp.lock().unwrap() = server.and_then(McpClient::start);
                     shared.reply(
                         &id,
                         json!({ "sessionId": SESSION_ID, "configOptions": shared.config_options() }),
@@ -164,8 +255,8 @@ fn read_loop(shared: &Arc<Shared>, replies: Sender<Value>) {
     }
 }
 
-/// Le texte du dernier message du prompt, sans l'en-tête `[canal] auteur : `.
-fn last_message(params: &Value) -> String {
+/// Le dernier bloc du prompt, sans l'en-tête `[canal] auteur : `.
+fn last_block(params: &Value) -> String {
     let blocks = params["prompt"].as_array().cloned().unwrap_or_default();
     let text = blocks
         .iter()
@@ -175,6 +266,47 @@ fn last_message(params: &Value) -> String {
     match text.strip_prefix('[').and_then(|t| t.split_once(" : ")) {
         Some((_, body)) => body.to_string(),
         None => text.to_string(),
+    }
+}
+
+const CONTEXT_MARK: &str = "\n\nContexte joint :";
+
+/// Le message, sans le bloc « Contexte joint » qui peut le suivre, et le
+/// nombre d'éléments de ce bloc (`None` s'il n'y en a pas).
+fn split_context(body: &str) -> (String, Option<usize>) {
+    match body.split_once(CONTEXT_MARK) {
+        Some((text, context)) => {
+            let items = context
+                .lines()
+                .filter(|l| {
+                    ["- note « ", "- canvas « ", "- document « "]
+                        .iter()
+                        .any(|p| l.starts_with(p))
+                })
+                .count();
+            (text.to_string(), Some(items))
+        }
+        None => (body.to_string(), None),
+    }
+}
+
+/// `outil:…` → l'outil MCP à appeler et ses arguments.
+fn tool_request(text: &str) -> Option<(&'static str, Value)> {
+    let rest = text.strip_prefix("outil:")?;
+    let (command, args) = rest.split_once(' ').unwrap_or((rest, ""));
+    match command {
+        "ecrire" => {
+            let (canal, texte) = args.split_once(' ')?;
+            Some(("ecrire", json!({ "canal": canal, "texte": texte })))
+        }
+        "ouvrir" => {
+            let (noms, texte) = args.split_once(' ')?;
+            let agents: Vec<&str> = noms.split(',').collect();
+            Some(("ouvrir_canal", json!({ "agents": agents, "texte": texte })))
+        }
+        "lire" if !args.trim().is_empty() => Some(("lire_canal", json!({ "canal": args.trim() }))),
+        "agents" => Some(("lister_agents", json!({}))),
+        _ => None,
     }
 }
 
@@ -200,8 +332,11 @@ fn log_prompt(params: &Value) {
 
 fn prompt(shared: &Shared, id: &Value, params: &Value) {
     log_prompt(params);
-    let text = last_message(params);
-    let stop = if text.contains("permission") {
+    let (text, context) = split_context(&last_block(params));
+    let stop = if let Some((tool, arguments)) = tool_request(&text) {
+        call_tool(shared, tool, arguments);
+        "end_turn"
+    } else if text.contains("permission") {
         ask_permission(shared)
     } else if text.contains("lent") {
         slow(shared)
@@ -217,9 +352,30 @@ fn prompt(shared: &Shared, id: &Value, params: &Value) {
         "end_turn"
     } else {
         echo(shared, &text);
+        if let Some(n) = context {
+            shared.text(
+                "agent_message_chunk",
+                &format!(" Contexte : {n} élément(s)"),
+            );
+        }
         "end_turn"
     };
     shared.reply(id, json!({ "stopReason": stop }));
+}
+
+/// Appelle un outil du serveur MCP et répond `Outil : {résultat}`.
+fn call_tool(shared: &Shared, tool: &str, arguments: Value) {
+    let result = match shared.mcp.lock().unwrap().as_mut() {
+        None => "aucun serveur MCP".to_string(),
+        Some(mcp) => mcp
+            .request(
+                "tools/call",
+                json!({ "name": tool, "arguments": arguments }),
+            )
+            .and_then(|r| r["content"][0]["text"].as_str().map(String::from))
+            .unwrap_or_else(|| "pas de réponse du serveur MCP".to_string()),
+    };
+    shared.text("agent_message_chunk", &format!("Outil : {result}"));
 }
 
 fn echo(shared: &Shared, text: &str) {

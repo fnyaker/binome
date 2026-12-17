@@ -5,6 +5,7 @@
 //! - `POST /api/projects`                 — création `{ "name": "…" }`
 //! - `GET  /api/projects/{id}/journal`    — dernières entrées du journal
 //! - `GET  /ws/projects/{id}`             — synchronisation temps réel (voir `binome_core::protocol`)
+//! - `POST /api/projects/{id}/mcp?agent=` — serveur MCP des agents (voir [`mcp`])
 //! - `GET  /api/harnesses`                — harness et modèles locaux détectés sur le PC
 //! - `POST /api/harnesses/scan`           — relance la détection et les connexions
 //! - `POST /api/harnesses/{id}/connect`   — nouvelle poignée de main ACP avec un harness
@@ -14,16 +15,20 @@
 //! session, en en-tête `x-binome-token` ou en paramètre `?token=`.
 
 mod assets;
+mod bridge;
 mod chat;
+mod mcp;
 mod room;
 mod security;
 mod ws;
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -34,6 +39,7 @@ use binome_store::{ProjectAgent, ProjectInfo, Settings, Store, StoreError, Write
 use serde::Deserialize;
 use tokio::net::TcpListener;
 
+pub use bridge::mcp_bridge;
 pub use room::Room;
 
 /// État partagé par toutes les requêtes.
@@ -47,6 +53,8 @@ struct Inner {
     agents: Agents,
     token: String,
     rooms: Mutex<HashMap<String, Arc<Room>>>,
+    /// Comment lancer le serveur MCP des agents.
+    mcp: Arc<mcp::McpLauncher>,
 }
 
 impl AppState {
@@ -57,14 +65,27 @@ impl AppState {
 
     /// Avec une découverte d'agents donnée (tests, configuration).
     pub fn with_agents(store: Store, token: impl Into<String>, agents: Agents) -> Self {
+        let token = token.into();
         Self {
             inner: Arc::new(Inner {
                 store,
                 agents,
-                token: token.into(),
+                mcp: Arc::new(mcp::McpLauncher::new(&token)),
+                token,
                 rooms: Mutex::new(HashMap::new()),
             }),
         }
+    }
+
+    /// Le programme que les harness lancent pour parler au serveur MCP des
+    /// agents (`<programme> mcp --url … --token …`) : le binaire `binome`
+    /// lui-même. Sans lui, les agents n'ont pas d'outils Binome.
+    pub fn set_mcp_command(&self, command: impl Into<PathBuf>) {
+        self.inner.mcp.set_command(command.into());
+    }
+
+    pub fn mcp_command(&self) -> Option<PathBuf> {
+        self.inner.mcp.command()
     }
 
     pub fn store(&self) -> &Store {
@@ -85,14 +106,17 @@ impl AppState {
         if let Some(r) = rooms.get(id) {
             return Ok(r.clone());
         }
-        let room =
-            Room::load(&self.inner.store, id, &self.inner.agents).map_err(|e| match e
-                .downcast::<StoreError>()
-            {
-                Ok(StoreError::NotFound(id)) | Ok(StoreError::BadId(id)) => ApiError::NotFound(id),
-                Ok(e) => ApiError::Internal(e.into()),
-                Err(e) => ApiError::Internal(e),
-            })?;
+        let room = Room::load(
+            &self.inner.store,
+            id,
+            &self.inner.agents,
+            self.inner.mcp.clone(),
+        )
+        .map_err(|e| match e.downcast::<StoreError>() {
+            Ok(StoreError::NotFound(id)) | Ok(StoreError::BadId(id)) => ApiError::NotFound(id),
+            Ok(e) => ApiError::Internal(e.into()),
+            Err(e) => ApiError::Internal(e),
+        })?;
         rooms.insert(id.to_string(), room.clone());
         Ok(room)
     }
@@ -150,6 +174,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/harnesses", get(list_agents))
         .route("/api/harnesses/scan", post(scan_agents))
         .route("/api/harnesses/{id}/connect", post(connect_agent))
+        .route("/api/projects/{id}/mcp", post(mcp_endpoint))
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -175,6 +200,8 @@ pub fn random_token() -> String {
 
 /// Lance le serveur et la sauvegarde périodique, jusqu'à Ctrl+C.
 pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()> {
+    // Les serveurs MCP des agents se connectent au port réellement ouvert.
+    state.inner.mcp.set_port(listener.local_addr()?.port());
     state.init().await;
     let saver = state.clone();
     tokio::spawn(async move {
@@ -194,6 +221,37 @@ pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()>
         .await?;
     state.flush_all();
     Ok(())
+}
+
+#[derive(Deserialize)]
+struct McpQuery {
+    agent: Option<String>,
+}
+
+/// Serveur MCP d'un agent du projet : un message JSON-RPC par requête.
+async fn mcp_endpoint(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Query(q): Query<McpQuery>,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    let room = s.room(&id)?;
+    let agent = q.agent.unwrap_or_default();
+    if !s.store().project(&id)?.agents.iter().any(|a| a.id == agent) {
+        return Err(ApiError::NotFound(agent));
+    }
+    let answer = match serde_json::from_slice::<serde_json::Value>(&body) {
+        Ok(message) => mcp::handle(room.chat(), &agent, &message),
+        Err(e) => Some(mcp::failure(
+            serde_json::Value::Null,
+            -32700,
+            &format!("JSON illisible : {e}"),
+        )),
+    };
+    Ok(match answer {
+        Some(answer) => Json(answer).into_response(),
+        None => StatusCode::ACCEPTED.into_response(),
+    })
 }
 
 async fn list_projects(State(s): State<AppState>) -> Result<Json<Vec<ProjectInfo>>, ApiError> {

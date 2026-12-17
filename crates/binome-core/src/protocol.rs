@@ -59,8 +59,20 @@ pub enum ClientMsg {
     Hello { actor: Actor },
     /// État de présence libre (canevas affiché, curseur, sélection…).
     Presence { state: serde_json::Value },
-    /// L'humain écrit dans un canal de conversation.
-    Say { channel: String, text: String },
+    /// L'humain écrit dans un canal de conversation (`"fil"` ou l'id d'un
+    /// canal privé), avec éventuellement des éléments du projet en contexte.
+    Say {
+        channel: String,
+        text: String,
+        #[serde(default)]
+        context: Vec<ContextItem>,
+    },
+    /// L'humain ouvre un canal privé entre des agents (ids ; au moins un).
+    OpenChannel {
+        #[serde(default)]
+        name: Option<String>,
+        members: Vec<String>,
+    },
     /// Arrête le tour en cours d'un agent (`agent_id` absent : tous).
     Stop {
         #[serde(default)]
@@ -103,8 +115,13 @@ pub enum ServerMsg {
     /// Conversation en cours, envoyée juste après `welcome`.
     History {
         messages: Vec<ChatMessage>,
+        channels: Vec<Channel>,
         agents: Vec<AgentStatus>,
         permissions: Vec<Permission>,
+    },
+    /// Un canal privé vient d'être créé (ou renommé).
+    Channel {
+        channel: Channel,
     },
     /// Nouveau message, ou remplacement complet d'un message (même `id`).
     Message {
@@ -151,6 +168,53 @@ pub struct ChatMessage {
     pub at: String,
     pub status: MessageStatus,
     pub activities: Vec<Activity>,
+    /// Éléments du projet joints par l'humain à sa question.
+    #[serde(default)]
+    pub context: Vec<ContextItem>,
+}
+
+/// Un élément du projet joint à un message (« Demander à l'agent »).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextItem {
+    pub id: String,
+    pub kind: ContextKind,
+    pub title: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ContextKind {
+    Note,
+    Canvas,
+    Document,
+}
+
+impl ContextKind {
+    /// Le mot employé dans le prompt et dans le JSON.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ContextKind::Note => "note",
+            ContextKind::Canvas => "canvas",
+            ContextKind::Document => "document",
+        }
+    }
+}
+
+/// Un canal privé entre des agents (le canal `"fil"` n'en est pas un).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Channel {
+    pub id: String,
+    /// Unique dans le projet, sans tenir compte de la casse.
+    pub name: String,
+    /// Ids des agents membres.
+    pub members: Vec<String>,
+    /// Id de l'acteur qui l'a ouvert.
+    pub created_by: String,
+    /// Date de création, RFC 3339.
+    pub at: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -326,7 +390,7 @@ mod tests {
         let say: ClientMsg =
             serde_json::from_str(r#"{"type":"say","channel":"fil","text":"salut"}"#).unwrap();
         assert!(
-            matches!(say, ClientMsg::Say { ref channel, ref text } if channel == "fil" && text == "salut")
+            matches!(say, ClientMsg::Say { ref channel, ref text, ref context } if channel == "fil" && text == "salut" && context.is_empty())
         );
         let all: ClientMsg = serde_json::from_str(r#"{"type":"stop"}"#).unwrap();
         assert!(matches!(all, ClientMsg::Stop { agent_id: None }));
@@ -370,10 +434,34 @@ mod tests {
                     status: PlanStatus::Pending,
                 }]),
             ],
+            context: vec![context_item()],
         }
     }
 
-    const MESSAGE_JSON: &str = r#"{"id":"m1","channel":"fil","authorId":"a1","authorName":"Assistant","authorKind":"agent","text":"Bonjour","thought":"Hmm","at":"2026-01-02T03:04:05Z","status":"streaming","activities":[{"kind":"tool","id":"t1","title":"Lecture","status":"in_progress"},{"kind":"plan","id":"plan","entries":[{"content":"Étape","status":"pending"}]}]}"#;
+    fn context_item() -> ContextItem {
+        ContextItem {
+            id: "n1".into(),
+            kind: ContextKind::Note,
+            title: "Idée".into(),
+            text: "Un texte".into(),
+        }
+    }
+
+    const CONTEXT_JSON: &str = r#"{"id":"n1","kind":"note","title":"Idée","text":"Un texte"}"#;
+
+    fn channel() -> Channel {
+        Channel {
+            id: "c1".into(),
+            name: "Critique · Rédacteur".into(),
+            members: vec!["a1".into(), "a2".into()],
+            created_by: "Maître".into(),
+            at: "2026-01-02T03:04:05Z".into(),
+        }
+    }
+
+    const CHANNEL_JSON: &str = r#"{"id":"c1","name":"Critique · Rédacteur","members":["a1","a2"],"createdBy":"Maître","at":"2026-01-02T03:04:05Z"}"#;
+
+    const MESSAGE_JSON: &str = r#"{"id":"m1","channel":"fil","authorId":"a1","authorName":"Assistant","authorKind":"agent","text":"Bonjour","thought":"Hmm","at":"2026-01-02T03:04:05Z","status":"streaming","activities":[{"kind":"tool","id":"t1","title":"Lecture","status":"in_progress"},{"kind":"plan","id":"plan","entries":[{"content":"Étape","status":"pending"}]}],"context":[{"id":"n1","kind":"note","title":"Idée","text":"Un texte"}]}"#;
 
     #[test]
     fn chat_message_json_shape() {
@@ -382,6 +470,87 @@ mod tests {
         assert_eq!(back, message());
         assert_eq!(message().activities[0].id(), "t1");
         assert_eq!(message().activities[1].id(), "plan");
+    }
+
+    #[test]
+    fn a_message_without_context_field_has_an_empty_context() {
+        let old = MESSAGE_JSON.replace(
+            r#","context":[{"id":"n1","kind":"note","title":"Idée","text":"Un texte"}]"#,
+            "",
+        );
+        assert!(!old.contains("context"));
+        let back: ChatMessage = serde_json::from_str(&old).unwrap();
+        assert!(back.context.is_empty());
+        assert_eq!(json(&back)["context"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn context_items_and_channels_json_shape() {
+        assert_eq!(json(&context_item()), parse(CONTEXT_JSON));
+        let back: ContextItem = serde_json::from_str(CONTEXT_JSON).unwrap();
+        assert_eq!(back, context_item());
+        for (kind, word) in [
+            (ContextKind::Note, "note"),
+            (ContextKind::Canvas, "canvas"),
+            (ContextKind::Document, "document"),
+        ] {
+            assert_eq!(json(&kind), word);
+            assert_eq!(kind.as_str(), word);
+        }
+        assert_eq!(json(&channel()), parse(CHANNEL_JSON));
+        let back: Channel = serde_json::from_str(CHANNEL_JSON).unwrap();
+        assert_eq!(back, channel());
+    }
+
+    #[test]
+    fn channel_client_messages() {
+        let say: ClientMsg = serde_json::from_str(&format!(
+            r#"{{"type":"say","channel":"c1","text":"salut","context":[{CONTEXT_JSON}]}}"#
+        ))
+        .unwrap();
+        let ClientMsg::Say {
+            channel, context, ..
+        } = say
+        else {
+            panic!("say attendu")
+        };
+        assert_eq!(channel, "c1");
+        assert_eq!(context, [context_item()]);
+
+        let open: ClientMsg =
+            serde_json::from_str(r#"{"type":"openChannel","name":"Revue","members":["a1","a2"]}"#)
+                .unwrap();
+        assert!(matches!(
+            open,
+            ClientMsg::OpenChannel { name: Some(ref n), ref members } if n == "Revue" && members == &["a1", "a2"]
+        ));
+        let unnamed: ClientMsg =
+            serde_json::from_str(r#"{"type":"openChannel","members":["a1"]}"#).unwrap();
+        assert!(matches!(
+            unnamed,
+            ClientMsg::OpenChannel { name: None, ref members } if members == &["a1"]
+        ));
+    }
+
+    #[test]
+    fn channel_server_messages() {
+        let channels = ServerMsg::History {
+            messages: vec![],
+            channels: vec![channel()],
+            agents: vec![],
+            permissions: vec![],
+        };
+        assert_eq!(
+            json(&channels),
+            parse(&format!(
+                r#"{{"type":"history","messages":[],"channels":[{CHANNEL_JSON}],"agents":[],"permissions":[]}}"#
+            ))
+        );
+        let one = ServerMsg::Channel { channel: channel() };
+        let want = format!(r#"{{"type":"channel","channel":{CHANNEL_JSON}}}"#);
+        assert_eq!(json(&one), parse(&want));
+        let back: ServerMsg = serde_json::from_str(&want).unwrap();
+        assert_eq!(json(&back), parse(&want));
     }
 
     #[test]
@@ -460,6 +629,7 @@ mod tests {
             (
                 ServerMsg::History {
                     messages: vec![message()],
+                    channels: vec![channel()],
                     agents: vec![AgentStatus {
                         agent_id: "a1".into(),
                         state: AgentState::NeedsAuth,
@@ -468,7 +638,7 @@ mod tests {
                     permissions: vec![permission()],
                 },
                 format!(
-                    r#"{{"type":"history","messages":[{MESSAGE_JSON}],"agents":[{{"agentId":"a1","state":"needsAuth","detail":"connexion"}}],"permissions":[{{{PERMISSION_FIELDS}}}]}}"#
+                    r#"{{"type":"history","messages":[{MESSAGE_JSON}],"channels":[{CHANNEL_JSON}],"agents":[{{"agentId":"a1","state":"needsAuth","detail":"connexion"}}],"permissions":[{{{PERMISSION_FIELDS}}}]}}"#
                 ),
             ),
             (

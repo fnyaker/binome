@@ -1,0 +1,213 @@
+//! Ce que les agents peuvent faire par les outils MCP de Binome : écrire,
+//! ouvrir un canal, lire un canal, lister les canaux et les agents.
+//!
+//! Chaque fonction renvoie le texte du résultat, ou le texte de l'erreur
+//! (que l'agent lit, d'où des phrases complètes).
+
+use binome_core::protocol::{Channel, MessageStatus};
+use binome_core::{Actor, ActorKind};
+use binome_store::ProjectInfo;
+
+use super::{Chat, MAIN_CHANNEL, new_message};
+
+/// Nombre de messages lus par défaut, et au plus.
+pub const READ_DEFAULT: usize = 20;
+pub const READ_MAX: usize = 100;
+
+impl Chat {
+    /// L'agent publie dans le fil ou dans un canal dont il est membre.
+    pub(crate) fn tool_write(
+        &self,
+        agent_id: &str,
+        channel: &str,
+        text: &str,
+    ) -> Result<String, String> {
+        if text.trim().is_empty() {
+            return Err("Le texte du message est vide.".into());
+        }
+        let (_, actor) = self.caller(agent_id)?;
+        let mut st = self.inner.state.lock().unwrap();
+        if st.closed {
+            return Err("Le projet est fermé.".into());
+        }
+        let (id, name) = self.reachable(agent_id, channel)?;
+        let message = new_message(&actor, &id, text, MessageStatus::Done);
+        self.inner.post(&mut st, message);
+        Ok(format!("Message publié dans {name}."))
+    }
+
+    /// L'agent ouvre un canal avec les agents `names` (et lui-même), ou
+    /// retrouve celui qui a exactement ces membres, et y publie `text`.
+    /// Renvoie le nom du canal.
+    pub(crate) fn tool_open(
+        &self,
+        agent_id: &str,
+        names: &[String],
+        text: &str,
+        name: Option<&str>,
+    ) -> Result<String, String> {
+        if text.trim().is_empty() {
+            return Err("Le texte du message est vide.".into());
+        }
+        let (project, actor) = self.caller(agent_id)?;
+        let mut members = vec![agent_id.to_string()];
+        for wanted in names {
+            let found = project
+                .agents
+                .iter()
+                .find(|a| a.name.trim().to_lowercase() == wanted.trim().to_lowercase());
+            let Some(found) = found else {
+                return Err(format!(
+                    "Agent inconnu : « {wanted} ». Utilise lister_agents pour connaître les noms."
+                ));
+            };
+            if !members.contains(&found.id) {
+                members.push(found.id.clone());
+            }
+        }
+        if members.len() < 2 {
+            return Err("Nomme au moins un autre agent que toi.".into());
+        }
+        let mut st = self.inner.state.lock().unwrap();
+        if st.closed {
+            return Err("Le projet est fermé.".into());
+        }
+        let (channel, _) = self.inner.open_channel(agent_id, name, &members, true)?;
+        let message = new_message(&actor, &channel.id, text, MessageStatus::Done);
+        self.inner.post(&mut st, message);
+        Ok(channel.name)
+    }
+
+    /// Les `count` derniers messages du fil ou d'un canal dont l'agent est
+    /// membre, une ligne `[heure] auteur : texte` chacun.
+    pub(crate) fn tool_read(
+        &self,
+        agent_id: &str,
+        channel: &str,
+        count: usize,
+    ) -> Result<String, String> {
+        self.caller(agent_id)?;
+        let (id, _) = self.reachable(agent_id, channel)?;
+        let messages = self
+            .inner
+            .journal
+            .lock()
+            .unwrap()
+            .recent_messages_in(&id, count.clamp(1, READ_MAX))
+            .map_err(|e| format!("Lecture impossible : {e}"))?;
+        // Un message encore en cours d'écriture n'est pas lisible.
+        let lines: Vec<String> = messages
+            .iter()
+            .filter(|m| m.status != MessageStatus::Streaming)
+            .map(|m| format!("[{}] {} : {}", clock(&m.at), m.author_name, m.text))
+            .collect();
+        if lines.is_empty() {
+            return Ok("(aucun message)".into());
+        }
+        Ok(lines.join("\n"))
+    }
+
+    /// Le fil, et les canaux privés dont l'agent est membre.
+    pub(crate) fn tool_channels(&self, agent_id: &str) -> Result<String, String> {
+        let (project, _) = self.caller(agent_id)?;
+        let mut lines = vec![format!(
+            "- {MAIN_CHANNEL} : le fil commun, avec l'humain et tous les agents"
+        )];
+        for channel in self.inner.channels() {
+            if channel.members.iter().any(|m| m == agent_id) {
+                lines.push(format!(
+                    "- {} (id {}) : {}",
+                    channel.name,
+                    channel.id,
+                    member_names(&project, &channel)
+                ));
+            }
+        }
+        Ok(lines.join("\n"))
+    }
+
+    /// Les agents du projet : nom, harness, modèle ; « (toi) » pour l'appelant.
+    pub(crate) fn tool_agents(&self, agent_id: &str) -> Result<String, String> {
+        let (project, _) = self.caller(agent_id)?;
+        let lines: Vec<String> = project
+            .agents
+            .iter()
+            .map(|a| {
+                let model = a.model.as_deref().unwrap_or("modèle par défaut");
+                let me = if a.id == agent_id { " (toi)" } else { "" };
+                format!("- {} : harness {}, {model}{me}", a.name.trim(), a.harness)
+            })
+            .collect();
+        Ok(lines.join("\n"))
+    }
+
+    /// Le projet et l'agent qui appelle (qui doit encore en faire partie).
+    fn caller(&self, agent_id: &str) -> Result<(ProjectInfo, Actor), String> {
+        let project = self
+            .inner
+            .store
+            .project(&self.inner.project_id)
+            .map_err(|e| format!("Projet illisible : {e}"))?;
+        let Some(agent) = project.agents.iter().find(|a| a.id == agent_id) else {
+            return Err("Tu ne fais plus partie du projet.".into());
+        };
+        let actor = Actor {
+            id: agent.id.clone(),
+            name: agent.name.clone(),
+            kind: ActorKind::Agent,
+        };
+        Ok((project, actor))
+    }
+
+    /// Le canal désigné (`fil`, un id ou un nom), s'il existe et si l'agent
+    /// en est membre : son id et son nom.
+    fn reachable(&self, agent_id: &str, reference: &str) -> Result<(String, String), String> {
+        let reference = reference.trim();
+        if reference.to_lowercase() == MAIN_CHANNEL {
+            return Ok((MAIN_CHANNEL.into(), MAIN_CHANNEL.into()));
+        }
+        let Some(channel) = self.inner.find_channel(reference) else {
+            return Err(format!(
+                "Canal introuvable : « {reference} ». Utilise lister_canaux pour voir les tiens."
+            ));
+        };
+        if !channel.members.iter().any(|m| m == agent_id) {
+            return Err(format!("Tu n'es pas membre du canal « {} ».", channel.name));
+        }
+        Ok((channel.id, channel.name))
+    }
+}
+
+/// Les noms des membres d'un canal, séparés par des virgules.
+fn member_names(project: &ProjectInfo, channel: &Channel) -> String {
+    channel
+        .members
+        .iter()
+        .map(|id| {
+            project
+                .agents
+                .iter()
+                .find(|a| &a.id == id)
+                .map_or(id.as_str(), |a| a.name.trim())
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// L'heure (`hh:mm`, UTC) d'une date RFC 3339.
+fn clock(at: &str) -> &str {
+    at.get(11..16).unwrap_or(at)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_clock_is_the_hour_and_minute_of_the_date() {
+        assert_eq!(clock("2026-01-02T03:04:05Z"), "03:04");
+        assert_eq!(clock("2026-01-02T23:59:59.123456789Z"), "23:59");
+        assert_eq!(clock("hier"), "hier");
+        assert_eq!(clock(""), "");
+    }
+}

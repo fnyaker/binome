@@ -1,5 +1,6 @@
 import { For, Show, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js";
 
+import { contextFromSelection, ContextItem } from "../chat";
 import { ProjectInfo, actorColor, api, localActor } from "../api";
 import * as S from "../schema";
 import { choiceName } from "../settings";
@@ -19,6 +20,16 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   const [canvas, setCanvas] = createSignal(S.ROOT_CANVAS);
   const [openDoc, setOpenDoc] = createSignal<string | null>(null);
   const [chatOpen, setChatOpen] = createSignal(true);
+  // Sélection du canevas, partagée avec « Demander à l'agent ».
+  const [selected, setSelected] = createSignal<string | null>(null);
+  const [attach, setAttach] = createSignal<{ n: number; items: ContextItem[] } | null>(null);
+  const ask = () => {
+    const id = selected();
+    const items = id ? contextFromSelection(st, [id]) : [];
+    if (items.length === 0) return;
+    setChatOpen(true);
+    setAttach((a) => ({ n: (a?.n ?? 0) + 1, items }));
+  };
   const [dialog, setDialog] = createSignal<"settings" | "project" | null>(null);
   const [info, { mutate: setInfo }] = createResource(async () =>
     (await api.listProjects()).find((p) => p.id === props.projectId),
@@ -253,7 +264,14 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       </aside>
 
       <Show when={sync.ready()} fallback={<div class="loading">Chargement du projet…</div>}>
-        <Canvas sync={sync} canvasId={currentCanvas()} onNavigate={setCanvas} />
+        <Canvas
+          sync={sync}
+          canvasId={currentCanvas()}
+          onNavigate={setCanvas}
+          selected={selected()}
+          onSelect={setSelected}
+          onAsk={ask}
+        />
       </Show>
 
       <Show when={dialog() === "settings"}>
@@ -283,6 +301,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         sync={sync}
         agents={info()?.agents ?? []}
         open={chatOpen()}
+        attach={attach()}
         onToggle={() => setChatOpen((o) => !o)}
         onOpenSettings={() => setDialog("project")}
       />

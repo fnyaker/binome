@@ -9,7 +9,7 @@ import { createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
 import { Actor, wsUrl } from "./api";
-import { ChatClientMsg, ChatServerMsg, ChatState, applyChat, emptyChat } from "./chat";
+import { ChatClientMsg, ContextItem, ChatServerMsg, ChatState, applyChat, emptyChat } from "./chat";
 import { ProjectJSON, emptyProject } from "./schema";
 
 const TAG_UPDATE = 1;
@@ -105,9 +105,14 @@ export class ProjectSync {
     }, 50);
   }
 
-  /** Écrit dans le fil. Renvoie `false` (rien n'est envoyé) si la connexion est coupée. */
-  say(text: string): boolean {
-    return this.sendChat({ type: "say", channel: "fil", text });
+  /** Écrit dans un canal (`"fil"` ou id), avec du contexte facultatif. Renvoie `false` (rien n'est envoyé) si la connexion est coupée. */
+  say(text: string, channel: string, context?: ContextItem[]): boolean {
+    return this.sendChat({ type: "say", channel, text, ...(context?.length ? { context } : {}) });
+  }
+
+  /** Ouvre un canal privé entre ces agents (ids). Le nom est facultatif. */
+  openChannel(members: string[], name?: string): boolean {
+    return this.sendChat({ type: "openChannel", members, ...(name ? { name } : {}) });
   }
 
   /** Arrête un agent, ou tous si `agentId` est absent. */

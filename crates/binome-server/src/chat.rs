@@ -17,7 +17,8 @@ use binome_agents::{
     Agents, Event, HANDSHAKE_TIMEOUT, Session, SessionConfig, SessionError, StopReason,
 };
 use binome_core::protocol::{
-    AgentState, AgentStatus, ChatMessage, ChunkKind, MessageStatus, Permission, ServerMsg,
+    AgentState, AgentStatus, Channel, ChatMessage, ChunkKind, ContextItem, MessageStatus,
+    Permission, ServerMsg,
 };
 use binome_core::{Actor, ActorKind};
 use binome_store::{DEFAULT_RELAY_LIMIT, Journal, ProjectAgent, Store};
@@ -26,10 +27,16 @@ use time::format_description::well_known::Rfc3339;
 use tokio::sync::{broadcast, mpsc};
 use tokio::task::JoinHandle;
 
+use crate::mcp::McpLauncher;
 use crate::room::{ENGINE_CONN, Outgoing};
 
-/// Le seul canal pour l'instant : l'humain et tous les agents.
+pub(crate) mod tools;
+
+/// Le canal principal : l'humain et tous les agents. Les canaux privés ont
+/// chacun leur identifiant.
 pub const MAIN_CHANNEL: &str = "fil";
+/// Longueur maximale du nom d'un canal.
+const CHANNEL_NAME_LIMIT: usize = 64;
 /// Nombre de messages renvoyés à un client qui se connecte.
 const HISTORY_LIMIT: usize = 200;
 
@@ -45,6 +52,8 @@ struct Inner {
     tx: broadcast::Sender<Outgoing>,
     journal: Mutex<Journal>,
     state: Mutex<State>,
+    /// Comment donner aux agents l'accès aux outils Binome (serveur MCP).
+    mcp: Arc<McpLauncher>,
 }
 
 #[derive(Default)]
@@ -124,6 +133,7 @@ impl Chat {
         store: Store,
         agents: Agents,
         tx: broadcast::Sender<Outgoing>,
+        mcp: Arc<McpLauncher>,
     ) -> anyhow::Result<Self> {
         let journal = store.journal(project_id)?;
         journal.fail_streaming_messages()?;
@@ -135,21 +145,33 @@ impl Chat {
                 tx,
                 journal: Mutex::new(journal),
                 state: Mutex::new(State::default()),
+                mcp,
             }),
         })
     }
 
-    /// L'humain écrit dans un canal.
-    pub fn say(&self, actor: &Actor, channel: &str, text: &str) {
-        if channel != MAIN_CHANNEL || text.trim().is_empty() {
+    /// L'humain écrit dans un canal : `"fil"` ou l'id d'un canal privé.
+    pub fn say(&self, actor: &Actor, channel: &str, text: &str, context: Vec<ContextItem>) {
+        if text.trim().is_empty() {
             return;
         }
         let mut st = self.inner.state.lock().unwrap();
+        if st.closed || !self.inner.channel_exists(channel) {
+            return;
+        }
+        let mut message = new_message(actor, channel, text, MessageStatus::Done);
+        message.context = context;
+        self.inner.post(&mut st, message);
+    }
+
+    /// L'humain ouvre un canal privé entre des agents. Sans membre valide, il
+    /// ne se passe rien.
+    pub fn open_channel(&self, actor: &Actor, name: Option<&str>, members: &[String]) {
+        let st = self.inner.state.lock().unwrap();
         if st.closed {
             return;
         }
-        let message = new_message(actor, channel, text, MessageStatus::Done);
-        self.inner.post(&mut st, message);
+        let _ = self.inner.open_channel(&actor.id, name, members, false);
     }
 
     /// Arrête le tour en cours d'un agent (ou de tous) et vide sa file.
@@ -307,6 +329,80 @@ impl Inner {
         self.post(st, message);
     }
 
+    /// Les canaux privés du projet, du plus ancien au plus récent.
+    fn channels(&self) -> Vec<Channel> {
+        self.journal.lock().unwrap().channels().unwrap_or_default()
+    }
+
+    fn find_channel(&self, reference: &str) -> Option<Channel> {
+        self.journal
+            .lock()
+            .unwrap()
+            .find_channel(reference)
+            .ok()
+            .flatten()
+    }
+
+    /// `"fil"` ou l'id d'un canal privé existant.
+    fn channel_exists(&self, channel: &str) -> bool {
+        channel == MAIN_CHANNEL || self.channels().iter().any(|c| c.id == channel)
+    }
+
+    /// Ouvre un canal privé entre les agents `members` (ids ; les inconnus et
+    /// les doublons sont écartés) et le diffuse. Avec `reuse`, un canal qui a
+    /// déjà exactement ces membres est renvoyé tel quel. Le booléen dit si le
+    /// canal vient d'être créé. L'appelant tient le verrou d'état : deux
+    /// ouvertures simultanées ne peuvent pas se croiser.
+    fn open_channel(
+        &self,
+        creator: &str,
+        name: Option<&str>,
+        members: &[String],
+        reuse: bool,
+    ) -> Result<(Channel, bool), String> {
+        let project = self
+            .store
+            .project(&self.project_id)
+            .map_err(|e| format!("Projet illisible : {e}"))?;
+        let mut ids: Vec<String> = Vec::new();
+        for id in members {
+            if project.agents.iter().any(|a| &a.id == id) && !ids.contains(id) {
+                ids.push(id.clone());
+            }
+        }
+        if ids.is_empty() {
+            return Err("Un canal a besoin d'au moins un agent du projet.".into());
+        }
+        let journal = self.journal.lock().unwrap();
+        if reuse && let Some(existing) = journal.channel_with_members(&ids).ok().flatten() {
+            return Ok((existing, false));
+        }
+        let wanted = match name.map(str::trim).filter(|n| !n.is_empty()) {
+            Some(name) => name.chars().take(CHANNEL_NAME_LIMIT).collect(),
+            None => ids
+                .iter()
+                .filter_map(|id| project.agents.iter().find(|a| &a.id == id))
+                .map(|a| a.name.trim())
+                .collect::<Vec<_>>()
+                .join(" · "),
+        };
+        let channel = Channel {
+            id: binome_core::new_id(),
+            name: journal
+                .unique_channel_name(&wanted)
+                .map_err(|e| e.to_string())?,
+            members: ids,
+            created_by: creator.to_string(),
+            at: now_rfc3339(),
+        };
+        journal.add_channel(&channel).map_err(|e| e.to_string())?;
+        drop(journal);
+        self.emit(&ServerMsg::Channel {
+            channel: channel.clone(),
+        });
+        Ok((channel, true))
+    }
+
     /// Remet un message aux agents qui doivent le recevoir.
     fn route(self: &Arc<Self>, st: &mut State, message: &ChatMessage) {
         let from_human = message.author_kind == ActorKind::Human;
@@ -321,7 +417,14 @@ impl Inner {
         let Ok(project) = self.store.project(&self.project_id) else {
             return;
         };
-        let recipients = recipients(&project.agents, message);
+        let recipients = if message.channel == MAIN_CHANNEL {
+            recipients(&project.agents, message)
+        } else {
+            let Some(channel) = self.find_channel(&message.channel) else {
+                return;
+            };
+            channel_recipients(&project.agents, &channel, message)
+        };
         if recipients.is_empty() {
             if from_human && project.agents.is_empty() {
                 self.post_system(
@@ -432,6 +535,7 @@ impl Inner {
             .collect();
         ServerMsg::History {
             messages,
+            channels: self.channels(),
             agents,
             permissions: st.permissions.iter().map(|p| p.info.clone()).collect(),
         }
@@ -450,7 +554,9 @@ impl Inner {
                     rt.task = None;
                     return;
                 }
-                std::mem::take(&mut rt.pending)
+                let (batch, rest) = split_first_channel(std::mem::take(&mut rt.pending));
+                rt.pending = rest;
+                batch
             };
             self.turn(&agent_id, batch).await;
         }
@@ -484,6 +590,14 @@ impl Inner {
             }
         };
 
+        // Un tour ne traite qu'un canal, et sa réponse y retourne.
+        let channel = batch
+            .first()
+            .map_or(MAIN_CHANNEL, |m| m.channel.as_str())
+            .to_string();
+        let channel_name = self
+            .find_channel(&channel)
+            .map_or_else(|| channel.clone(), |c| c.name);
         let mut blocks = Vec::new();
         if !active.instructed.swap(true, Ordering::SeqCst) {
             let human = self.state.lock().unwrap().human_name.clone();
@@ -492,14 +606,11 @@ impl Inner {
                 &project_name,
                 &human,
                 &agent_names,
+                self.mcp.server(&self.project_id, &agent.id).is_some(),
             ));
         }
-        blocks.extend(batch.iter().map(line));
+        blocks.extend(batch.iter().map(|m| present(m, &channel_name)));
 
-        let channel = batch
-            .last()
-            .map_or(MAIN_CHANNEL, |m| m.channel.as_str())
-            .to_string();
         let reply = new_message(
             &Actor {
                 id: agent.id.clone(),
@@ -645,6 +756,11 @@ impl Inner {
             cwd,
             model: agent.model.clone(),
             effort: agent.effort.clone(),
+            mcp_servers: self
+                .mcp
+                .server(&self.project_id, &agent.id)
+                .into_iter()
+                .collect(),
             timeout: HANDSHAKE_TIMEOUT,
         })
         .await?;
@@ -731,25 +847,82 @@ fn new_message(author: &Actor, channel: &str, text: &str, status: MessageStatus)
         author_kind: author.kind,
         text: text.to_string(),
         thought: String::new(),
-        at: OffsetDateTime::now_utc()
-            .format(&Rfc3339)
-            .unwrap_or_default(),
+        at: now_rfc3339(),
         status,
         activities: Vec::new(),
+        context: Vec::new(),
     }
 }
 
-/// Comment un message est présenté à un agent.
-fn line(m: &ChatMessage) -> String {
-    format!("[{}] {} : {}", m.channel, m.author_name, m.text)
+/// La date et l'heure de maintenant, en RFC 3339.
+fn now_rfc3339() -> String {
+    OffsetDateTime::now_utc()
+        .format(&Rfc3339)
+        .unwrap_or_default()
 }
 
-/// Consigne donnée à un agent au premier prompt de sa session.
-fn instruction(agent: &str, project: &str, human: &str, agents: &[String]) -> String {
-    format!(
+/// Comment un message est présenté à un agent : `[fil] auteur : texte` ou
+/// `[#canal] auteur : texte`, suivi du contexte joint s'il y en a.
+/// `channel_name` est le nom du canal privé du message.
+fn present(m: &ChatMessage, channel_name: &str) -> String {
+    let place = if m.channel == MAIN_CHANNEL {
+        MAIN_CHANNEL.to_string()
+    } else {
+        format!("#{channel_name}")
+    };
+    let mut text = format!("[{place}] {} : {}", m.author_name, m.text);
+    if !m.context.is_empty() {
+        text.push_str("\n\nContexte joint :");
+        for item in &m.context {
+            text.push_str(&format!(
+                "\n- {} « {} » ({}) :\n{}",
+                item.kind.as_str(),
+                item.title,
+                item.id,
+                item.text
+            ));
+        }
+    }
+    text
+}
+
+/// Consigne donnée à un agent au premier prompt de sa session. `tools` :
+/// l'agent a accès aux outils MCP Binome.
+fn instruction(agent: &str, project: &str, human: &str, agents: &[String], tools: bool) -> String {
+    let mut text = format!(
         "Tu es l'agent « {agent} » du projet Binome « {project} ». Participants : l'humain {human} et les agents {}. Pour t'adresser à quelqu'un, écris @Nom ; sans mention, ta réponse reste dans le fil sans réveiller personne.",
         agents.join(", ")
-    )
+    );
+    if tools {
+        text.push_str(
+            " Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres.",
+        );
+    }
+    text
+}
+
+/// Sépare les messages en attente d'un agent : ceux du canal du plus ancien
+/// (dans l'ordre), puis tous les autres (dans l'ordre aussi).
+fn split_first_channel(pending: Vec<ChatMessage>) -> (Vec<ChatMessage>, Vec<ChatMessage>) {
+    let Some(first) = pending.first().map(|m| m.channel.clone()) else {
+        return (Vec::new(), Vec::new());
+    };
+    pending.into_iter().partition(|m| m.channel == first)
+}
+
+/// Dans un canal privé, un message va à tous les agents membres sauf son
+/// auteur, sans mention nécessaire ; une mention d'un non-membre est ignorée.
+fn channel_recipients<'a>(
+    agents: &'a [ProjectAgent],
+    channel: &Channel,
+    message: &ChatMessage,
+) -> Vec<&'a ProjectAgent> {
+    channel
+        .members
+        .iter()
+        .filter(|id| **id != message.author_id)
+        .filter_map(|id| agents.iter().find(|a| &a.id == id))
+        .collect()
 }
 
 /// Agents qui reçoivent `message` : ceux qu'il mentionne, ou l'agent par
@@ -990,15 +1163,129 @@ mod tests {
     #[test]
     fn messages_are_presented_with_their_channel_and_author() {
         let m = msg(ActorKind::Human, "Maître", "salut\nà tous");
-        assert_eq!(line(&m), "[fil] Maître : salut\nà tous");
+        assert_eq!(present(&m, "ignoré"), "[fil] Maître : salut\nà tous");
+        let mut private = msg(ActorKind::Agent, "Critique", "d'accord");
+        private.channel = "c1".into();
+        assert_eq!(
+            present(&private, "Critique · Rédacteur"),
+            "[#Critique · Rédacteur] Critique : d'accord"
+        );
+    }
+
+    #[test]
+    fn the_attached_context_follows_the_message() {
+        let mut m = msg(ActorKind::Human, "Maître", "que penses-tu de ça ?");
+        m.context = vec![
+            ContextItem {
+                id: "n1".into(),
+                kind: binome_core::protocol::ContextKind::Note,
+                title: "Idée".into(),
+                text: "Un texte\nsur deux lignes".into(),
+            },
+            ContextItem {
+                id: "c9".into(),
+                kind: binome_core::protocol::ContextKind::Canvas,
+                title: "Plan".into(),
+                text: "Autre".into(),
+            },
+        ];
+        assert_eq!(
+            present(&m, "x"),
+            "[fil] Maître : que penses-tu de ça ?\n\nContexte joint :\n- note « Idée » (n1) :\nUn texte\nsur deux lignes\n- canvas « Plan » (c9) :\nAutre"
+        );
+        m.channel = "c1".into();
+        m.context.truncate(1);
+        m.context[0].kind = binome_core::protocol::ContextKind::Document;
+        assert_eq!(
+            present(&m, "Revue"),
+            "[#Revue] Maître : que penses-tu de ça ?\n\nContexte joint :\n- document « Idée » (n1) :\nUn texte\nsur deux lignes"
+        );
+    }
+
+    fn in_channel(channel: &str, text: &str) -> ChatMessage {
+        let mut m = msg(ActorKind::Human, "h", text);
+        m.channel = channel.into();
+        m
+    }
+
+    #[test]
+    fn a_turn_takes_the_oldest_channel_and_leaves_the_others_in_order() {
+        assert_eq!(split_first_channel(vec![]), (vec![], vec![]));
+        let all = vec![
+            in_channel("b", "1"),
+            in_channel("a", "2"),
+            in_channel("b", "3"),
+            in_channel("fil", "4"),
+            in_channel("a", "5"),
+        ];
+        let texts = |v: &[ChatMessage]| v.iter().map(|m| m.text.clone()).collect::<Vec<_>>();
+        let (batch, rest) = split_first_channel(all);
+        assert_eq!(texts(&batch), ["1", "3"]);
+        assert_eq!(texts(&rest), ["2", "4", "5"]);
+        let (batch, rest) = split_first_channel(rest);
+        assert_eq!(texts(&batch), ["2", "5"]);
+        assert_eq!(texts(&rest), ["4"]);
+    }
+
+    fn private(members: &[&str]) -> Channel {
+        Channel {
+            id: "c1".into(),
+            name: "Privé".into(),
+            members: members.iter().map(|m| m.to_string()).collect(),
+            created_by: "h".into(),
+            at: "2026-01-01T00:00:00Z".into(),
+        }
+    }
+
+    fn private_receivers(
+        members: &[&str],
+        kind: ActorKind,
+        author: &str,
+        text: &str,
+    ) -> Vec<String> {
+        let mut m = msg(kind, author, text);
+        m.channel = "c1".into();
+        who(&channel_recipients(&team(), &private(members), &m))
+    }
+
+    #[test]
+    fn a_private_channel_message_goes_to_every_member_but_its_author() {
+        let members = ["a2", "a3", "a1"];
+        // Sans mention, dans l'ordre des membres.
+        assert_eq!(
+            private_receivers(&members, ActorKind::Human, "h", "bonjour"),
+            ["a2", "a3", "a1"]
+        );
+        assert_eq!(
+            private_receivers(&members, ActorKind::Agent, "a3", "bonjour"),
+            ["a2", "a1"]
+        );
+        // Une mention d'un non-membre ne le réveille pas ; un membre n'est pas servi deux fois.
+        assert_eq!(
+            private_receivers(&["a2"], ActorKind::Human, "h", "@Assistant @tous @Critique"),
+            ["a2"]
+        );
+        // Un membre qui n'est plus dans le projet est ignoré.
+        assert_eq!(
+            private_receivers(&["a2", "a9"], ActorKind::Human, "h", "x"),
+            ["a2"]
+        );
+        assert!(private_receivers(&["a2"], ActorKind::Agent, "a2", "moi").is_empty());
     }
 
     #[test]
     fn the_instruction_introduces_everyone() {
         let names = ["Assistant".to_string(), "Critique".to_string()];
+        let base = "Tu es l'agent « Critique » du projet Binome « Mon projet ». Participants : l'humain Maître et les agents Assistant, Critique. Pour t'adresser à quelqu'un, écris @Nom ; sans mention, ta réponse reste dans le fil sans réveiller personne.";
         assert_eq!(
-            instruction("Critique", "Mon projet", "Maître", &names),
-            "Tu es l'agent « Critique » du projet Binome « Mon projet ». Participants : l'humain Maître et les agents Assistant, Critique. Pour t'adresser à quelqu'un, écris @Nom ; sans mention, ta réponse reste dans le fil sans réveiller personne."
+            instruction("Critique", "Mon projet", "Maître", &names, false),
+            base
+        );
+        assert_eq!(
+            instruction("Critique", "Mon projet", "Maître", &names, true),
+            format!(
+                "{base} Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres."
+            )
         );
     }
 
@@ -1038,7 +1325,8 @@ mod tests {
             },
         );
         let (tx, _) = broadcast::channel(16);
-        let chat = Chat::new(&project.id, store, discovery.clone(), tx).unwrap();
+        let mcp = Arc::new(McpLauncher::new("jeton"));
+        let chat = Chat::new(&project.id, store, discovery.clone(), tx, mcp).unwrap();
         (chat, project.id, discovery)
     }
 
@@ -1157,7 +1445,7 @@ mod tests {
             name: "Maître".into(),
             kind: ActorKind::Human,
         };
-        chat.say(&human, "fil", "bonjour");
+        chat.say(&human, "fil", "bonjour", vec![]);
         let ServerMsg::History { messages, .. } = chat.history() else {
             panic!("historique attendu")
         };

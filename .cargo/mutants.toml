@@ -8,3 +8,9 @@ exclude_globs = [
     "crates/binome/src/main.rs",
     "crates/binome-agents/src/bin/binome-faux-harness.rs",
 ]
+
+# Les tests de conversation attendent surtout des processus : sous un mutant
+# qui bloque la remise des messages, chacun attend son échéance. En parallèle
+# large, ces échecs arrivent en ~30 s au lieu de dépasser le délai par mutant
+# (2 cœurs en CI = 2 tests à la fois par défaut).
+additional_cargo_test_args = ["--", "--test-threads=16"]

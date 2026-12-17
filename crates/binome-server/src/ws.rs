@@ -87,7 +87,12 @@ async fn session(socket: WebSocket, room: Arc<Room>) -> anyhow::Result<()> {
                                 room.set_peer(conn, Peer { actor: actor.clone(), state });
                             }
                             ClientMsg::Hello { .. } => {}
-                            ClientMsg::Say { channel, text } => room.chat().say(&actor, &channel, &text),
+                            ClientMsg::Say { channel, text, context } => {
+                                room.chat().say(&actor, &channel, &text, context);
+                            }
+                            ClientMsg::OpenChannel { name, members } => {
+                                room.chat().open_channel(&actor, name.as_deref(), &members);
+                            }
                             ClientMsg::Stop { agent_id } => room.chat().stop(agent_id.as_deref()).await,
                             ClientMsg::Permit { request_id, option_id } => {
                                 room.chat().permit(&request_id, option_id);

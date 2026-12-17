@@ -17,13 +17,18 @@ export default function Canvas(props: {
   sync: ProjectSync;
   canvasId: string;
   onNavigate: (id: string) => void;
+  /** Sélection, tenue par ProjectView (partagée avec « Demander à l'agent »). */
+  selected: string | null;
+  onSelect: (id: string | null) => void;
+  /** Joindre la sélection à un message pour un agent. */
+  onAsk: () => void;
 }) {
   const { sync } = props;
   const st = sync.state;
   let viewport!: HTMLDivElement;
 
   const [cam, setCam] = createSignal<Camera>({ x: 80, y: 80, z: 1 });
-  const [selected, setSelected] = createSignal<string | null>(null);
+  const selected = () => props.selected;
   const [focusId, setFocusId] = createSignal<string | null>(null);
 
   // Changement de canevas : on restaure sa caméra et on annonce sa présence.
@@ -33,7 +38,7 @@ export default function Canvas(props: {
       (id, prev) => {
         if (prev) cameras.set(prev, cam());
         setCam(cameras.get(id) ?? { x: 80, y: 80, z: 1 });
-        setSelected(null);
+        props.onSelect(null);
         sync.presence({ canvas: id, selected: null });
       },
     ),
@@ -116,7 +121,7 @@ export default function Canvas(props: {
   };
 
   const select = (id: string | null) => {
-    setSelected(id);
+    props.onSelect(id);
     sync.presence({ selected: id });
   };
 
@@ -160,6 +165,11 @@ export default function Canvas(props: {
         <div class="tools">
           <button onClick={() => { const c = viewCenter(); addNote(c.x - 110, c.y - 70); }}>+ Note</button>
           <button onClick={addSubcanvas}>+ Sous-canevas</button>
+          <Show when={selected() && st.elements[selected()!]}>
+            <button class="ask-agent" aria-label="Demander à l'agent" onClick={props.onAsk}>
+              💬 Demander à l'agent
+            </button>
+          </Show>
           <button class="ghost" title="Recentrer" onClick={() => setCam({ x: 80, y: 80, z: 1 })}>
             {Math.round(cam().z * 100)} %
           </button>

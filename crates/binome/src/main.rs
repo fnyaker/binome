@@ -1,4 +1,6 @@
-//! Point d'entrée : `binome [--port 7070] [--data <dossier>] [--no-open]`.
+//! Point d'entrée : `binome [--port 7070] [--data <dossier>] [--no-open]`, et
+//! `binome mcp --url <adresse> --token <jeton>` : le pont que les harness
+//! lancent pour donner aux agents les outils Binome (voir `binome_server::mcp_bridge`).
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
@@ -6,7 +8,7 @@ use std::path::PathBuf;
 use anyhow::Context;
 use binome_server::AppState;
 use binome_store::Store;
-use clap::Parser;
+use clap::{Parser, Subcommand};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -36,16 +38,39 @@ struct Args {
     /// Par défaut, un jeton aléatoire est généré à chaque lancement.
     #[arg(long, env = "BINOME_TOKEN")]
     token: Option<String>,
+
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Serveur MCP « stdio » des agents : relaie chaque ligne JSON-RPC lue sur
+    /// l'entrée vers le moteur, et écrit ses réponses sur la sortie.
+    Mcp {
+        /// Adresse complète du serveur MCP du moteur.
+        #[arg(long)]
+        url: String,
+
+        /// Jeton de session du moteur.
+        #[arg(long)]
+        token: String,
+    },
 }
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    let args = Args::parse();
+    if let Some(Command::Mcp { url, token }) = args.command {
+        // Pas de journal : la sortie standard est réservée au JSON-RPC.
+        let input = tokio::io::BufReader::new(tokio::io::stdin());
+        return binome_server::mcp_bridge(input, tokio::io::stdout(), &url, &token).await;
+    }
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
         .init();
-    let args = Args::parse();
 
     let data = match args.data {
         Some(d) => d,
@@ -57,6 +82,8 @@ async fn main() -> anyhow::Result<()> {
     let store = Store::open(&data).with_context(|| format!("ouverture de {}", data.display()))?;
     let token = args.token.unwrap_or_else(binome_server::random_token);
     let state = AppState::new(store, token.clone());
+    // Les harness lancent ce même programme (`binome mcp …`) pour parler au moteur.
+    state.set_mcp_command(std::env::current_exe().context("chemin de binome introuvable")?);
     if !args.no_agents {
         // Détection et connexion en arrière-plan : l'interface est utilisable tout de suite.
         let agents = state.agents().clone();

@@ -25,6 +25,7 @@ fn config(command: AcpCommand) -> SessionConfig {
         cwd: std::env::temp_dir(),
         model: None,
         effort: None,
+        mcp_servers: vec![],
         timeout: Duration::from_secs(5),
     }
 }
@@ -755,4 +756,167 @@ async fn dropping_the_session_stops_the_process() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("le processus du harness tourne encore");
+}
+
+/// Un serveur MCP en shell : il note chaque ligne reçue dans `mcp.log` et
+/// répond à `initialize` et à `tools/call` (jamais aux notifications).
+fn fake_mcp(dir: &Path) -> serde_json::Value {
+    let path = dir.join("serveur-mcp");
+    let log = dir.join("mcp.log");
+    std::fs::write(
+        &path,
+        format!(
+            r#"#!/bin/sh
+while read l; do
+  echo "$l" >> {log}
+  id=$(echo "$l" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  case "$l" in
+    *'"method":"initialize"'*) echo '{{"jsonrpc":"2.0","id":'$id',"result":{{"protocolVersion":"2025-06-18","capabilities":{{"tools":{{}}}},"serverInfo":{{"name":"faux","version":"1"}}}}}}' ;;
+    *'"method":"tools/call"'*) echo '{{"jsonrpc":"2.0","id":'$id',"result":{{"content":[{{"type":"text","text":"résultat factice"}}],"isError":false}}}}' ;;
+  esac
+done
+"#,
+            log = log.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    serde_json::json!({ "name": "binome", "command": path, "args": ["mcp", "--x"], "env": [] })
+}
+
+fn mcp_log(dir: &Path) -> Vec<serde_json::Value> {
+    std::fs::read_to_string(dir.join("mcp.log"))
+        .unwrap_or_default()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn session_new_receives_the_mcp_servers() {
+    let dir = tempfile::tempdir().unwrap();
+    let cmd = script(
+        dir.path(),
+        "capture",
+        &format!(
+            r#"{INIT}read l; echo "$l" > {}/new.json; echo '{{"jsonrpc":"2.0","id":1,"result":{{"sessionId":"s"}}}}'
+{READ_PROMPT}{END}"#,
+            dir.path().display()
+        ),
+    );
+    // Sans serveur : liste vide.
+    let _ = Session::start(config(cmd.clone())).await.unwrap();
+    let new: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.path().join("new.json")).unwrap())
+            .unwrap();
+    assert_eq!(new["method"], "session/new");
+    assert_eq!(new["params"]["mcpServers"], serde_json::json!([]));
+
+    // Avec un serveur : transmis tel quel.
+    let server = serde_json::json!({
+        "name": "binome", "command": "/chemin/binome",
+        "args": ["mcp", "--url", "http://127.0.0.1:1/x", "--token", "t"], "env": []
+    });
+    let mut cfg = config(cmd);
+    cfg.mcp_servers = vec![server.clone()];
+    let _ = Session::start(cfg).await.unwrap();
+    let new: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.path().join("new.json")).unwrap())
+            .unwrap();
+    assert_eq!(new["params"]["mcpServers"], serde_json::json!([server]));
+}
+
+async fn mcp_session(dir: &Path) -> Session {
+    let mut cfg = config(faux(&[]));
+    cfg.mcp_servers = vec![fake_mcp(dir)];
+    Session::start(cfg).await.unwrap()
+}
+
+#[tokio::test]
+async fn the_faux_harness_starts_the_mcp_server_it_is_given() {
+    let dir = tempfile::tempdir().unwrap();
+    let _session = mcp_session(dir.path()).await;
+    // Ses deux premiers messages : initialize, puis la notification.
+    let mut log = Vec::new();
+    for _ in 0..100 {
+        log = mcp_log(dir.path());
+        if log.len() >= 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(log.len(), 2, "{log:?}");
+    assert_eq!(log[0]["method"], "initialize");
+    assert_eq!(log[0]["params"]["protocolVersion"], "2025-06-18");
+    assert!(log[0]["id"].is_number());
+    assert_eq!(log[1]["method"], "notifications/initialized");
+    assert!(log[1].get("id").is_none());
+}
+
+#[tokio::test]
+async fn the_faux_harness_calls_the_mcp_tools_on_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = mcp_session(dir.path()).await;
+    let cases = [
+        (
+            "[fil] Maître : outil:ecrire fil bonjour tout le monde",
+            "ecrire",
+            serde_json::json!({ "canal": "fil", "texte": "bonjour tout le monde" }),
+        ),
+        (
+            "[#Canal] Maître : outil:ouvrir Critique,Rédacteur Un message",
+            "ouvrir_canal",
+            serde_json::json!({ "agents": ["Critique", "Rédacteur"], "texte": "Un message" }),
+        ),
+        (
+            "[fil] Maître : outil:lire abc123",
+            "lire_canal",
+            serde_json::json!({ "canal": "abc123" }),
+        ),
+        (
+            "[fil] Maître : outil:agents",
+            "lister_agents",
+            serde_json::json!({}),
+        ),
+    ];
+    for (prompt, tool, arguments) in cases {
+        let (result, events) = turn(&session, prompt).await;
+        assert_eq!(result.unwrap(), StopReason::EndTurn);
+        assert_eq!(text_of(&events), "Outil : résultat factice", "{prompt}");
+        let call = mcp_log(dir.path()).pop().unwrap();
+        assert_eq!(call["method"], "tools/call", "{prompt}");
+        assert_eq!(call["params"]["name"], tool, "{prompt}");
+        assert_eq!(call["params"]["arguments"], arguments, "{prompt}");
+    }
+}
+
+#[tokio::test]
+async fn a_tool_request_without_mcp_server_or_with_bad_arguments_is_said_so() {
+    let session = start(&[]).await;
+    let (_, events) = turn(&session, "[fil] Maître : outil:agents").await;
+    assert_eq!(text_of(&events), "Outil : aucun serveur MCP");
+
+    let dir = tempfile::tempdir().unwrap();
+    let session = mcp_session(dir.path()).await;
+    // Un outil inconnu ou incomplet n'appelle rien : on répond comme d'habitude.
+    let (_, events) = turn(&session, "[fil] Maître : outil:ecrire fil").await;
+    assert_eq!(text_of(&events), "Reçu : outil:ecrire fil [modèle rapide]");
+    let (_, events) = turn(&session, "[fil] Maître : outil:inconnu x").await;
+    assert_eq!(text_of(&events), "Reçu : outil:inconnu x [modèle rapide]");
+    let calls = mcp_log(dir.path())
+        .iter()
+        .filter(|m| m["method"] == "tools/call")
+        .count();
+    assert_eq!(calls, 0);
+}
+
+#[tokio::test]
+async fn the_faux_harness_counts_the_attached_context() {
+    let session = start(&[]).await;
+    let prompt = "[fil] Maître : une question\n\nContexte joint :\n- note « A » (n1) :\ntexte\n- canvas « B » (c1) :\nautre\n- document « C » (d1) :\nencore";
+    let (_, events) = turn(&session, prompt).await;
+    assert_eq!(
+        text_of(&events),
+        "Reçu : une question [modèle rapide] Contexte : 3 élément(s)"
+    );
 }

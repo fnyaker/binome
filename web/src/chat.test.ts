@@ -3,11 +3,20 @@ import { describe, expect, it } from "vitest";
 import {
   ChatMessage,
   ChatState,
+  Channel,
+  ContextItem,
   Permission,
   PermissionOption,
   agentStateLabel,
   applyChat,
+  channelMessages,
+  channelRecipients,
   completeMention,
+  contextFromSelection,
+  contextPreview,
+  defaultChannelName,
+  findChannel,
+  unreadCounts,
   emptyChat,
   hasRejectOption,
   insertMention,
@@ -26,6 +35,7 @@ const msg = (id: string, over: Partial<ChatMessage> = {}): ChatMessage => ({
   at: "2026-01-01T10:00:00Z",
   status: "streaming",
   activities: [],
+  context: [],
   ...over,
 });
 const perm = (requestId: string): Permission => ({
@@ -39,11 +49,13 @@ const withMsgs = (...ms: ChatMessage[]): ChatState => ({ ...emptyChat(), message
 
 describe("applyChat", () => {
   it("part d'un état vide", () => {
-    expect(emptyChat()).toEqual({ messages: [], agents: {}, permissions: [] });
+    expect(emptyChat()).toEqual({ messages: [], channels: [], agents: {}, permissions: [], loaded: false });
   });
 
   it("history remplace tout", () => {
     const before: ChatState = {
+      ...emptyChat(),
+      channels: [chan("vieux", ["a1"])],
       messages: [msg("old")],
       agents: { x: { state: "idle", detail: null } },
       permissions: [perm("r0")],
@@ -282,5 +294,163 @@ describe("hasRejectOption", () => {
   it("est vrai dès qu'une option refuse déjà", () => {
     expect(hasRejectOption([opt("allow_once"), opt("reject_once")])).toBe(true);
     expect(hasRejectOption([opt("reject_always")])).toBe(true);
+  });
+});
+
+const chan = (id: string, members: string[], name = id): Channel => ({ id, name, members, createdBy: "h-1", at: "2026-01-01T10:00:00Z" });
+
+describe("canaux dans le réducteur", () => {
+  it("history charge les canaux et marque l'état comme chargé", () => {
+    const s = applyChat(emptyChat(), { type: "history", messages: [], channels: [chan("c1", ["a1"])], agents: [], permissions: [] });
+    expect(s.channels).toEqual([chan("c1", ["a1"])]);
+    expect(s.loaded).toBe(true);
+  });
+
+  it("history sans canaux (ancien moteur) donne une liste vide", () => {
+    const s = applyChat(emptyChat(), { type: "history", messages: [], agents: [], permissions: [] } as any);
+    expect(s.channels).toEqual([]);
+  });
+
+  it("channel ajoute un canal puis le remplace par id", () => {
+    let s = applyChat(emptyChat(), { type: "channel", channel: chan("c1", ["a1"], "Un") });
+    s = applyChat(s, { type: "channel", channel: chan("c2", ["a2"], "Deux") });
+    s = applyChat(s, { type: "channel", channel: chan("c1", ["a1"], "Renommé") });
+    expect(s.channels.map((c) => c.name)).toEqual(["Renommé", "Deux"]);
+  });
+});
+
+describe("channelMessages", () => {
+  const ms = [msg("1"), msg("2", { channel: "c1" }), msg("3")];
+  it("garde les messages du canal, dans l'ordre", () => {
+    expect(channelMessages(ms, "fil").map((m) => m.id)).toEqual(["1", "3"]);
+    expect(channelMessages(ms, "c1").map((m) => m.id)).toEqual(["2"]);
+    expect(channelMessages(ms, "zz")).toEqual([]);
+  });
+});
+
+describe("unreadCounts", () => {
+  const ms = [msg("1"), msg("2", { channel: "c1" }), msg("3", { channel: "c1" }), msg("4", { channel: "c1" })];
+  it("compte les messages après le dernier vu, par canal", () => {
+    expect(unreadCounts(ms, { fil: 1, c1: 1 }, "h-1")).toEqual({ fil: 0, c1: 2 });
+  });
+  it("un canal jamais vu compte tout", () => {
+    expect(unreadCounts(ms, {}, "h-1")).toEqual({ fil: 1, c1: 3 });
+  });
+  it("ne compte pas ses propres messages", () => {
+    const own = [msg("1", { authorId: "h-1", authorKind: "human" }), msg("2")];
+    expect(unreadCounts(own, {}, "h-1")).toEqual({ fil: 1 });
+  });
+  it("le message d'un autre humain compte", () => {
+    expect(unreadCounts([msg("1", { authorId: "h-2", authorKind: "human" })], {}, "h-1")).toEqual({ fil: 1 });
+  });
+  it("un vu supérieur au total ne donne jamais de négatif", () => {
+    expect(unreadCounts([msg("1")], { fil: 5 }, "h-1")).toEqual({ fil: 0 });
+  });
+  it("un message d'agent de même id que soi (autre genre) compte", () => {
+    expect(unreadCounts([msg("1", { authorId: "h-1", authorKind: "agent" })], {}, "h-1")).toEqual({ fil: 1 });
+  });
+});
+
+describe("noms et destinataires de canal", () => {
+  it("nom par défaut : noms joints par « · »", () => {
+    expect(defaultChannelName(["Critique", "Rédacteur"])).toBe("Critique · Rédacteur");
+    expect(defaultChannelName(["Seul"])).toBe("Seul");
+  });
+
+  const agents = [
+    { id: "a1", name: "Critique" },
+    { id: "a2", name: "Rédacteur" },
+    { id: "a3", name: "Autre" },
+  ];
+  it("tous les membres, dans l'ordre du canal ; non-membres ignorés", () => {
+    expect(channelRecipients(chan("c", ["a2", "a1"]), agents).map((a) => a.id)).toEqual(["a2", "a1"]);
+  });
+  it("un membre inconnu du projet est ignoré", () => {
+    expect(channelRecipients(chan("c", ["zz", "a3"]), agents).map((a) => a.id)).toEqual(["a3"]);
+  });
+
+  it("findChannel : mêmes membres (ordre indifférent), nom éventuel insensible à la casse", () => {
+    const cs = [chan("c1", ["a1", "a2"], "Duo"), chan("c2", ["a1"], "Seul")];
+    expect(findChannel(cs, ["a2", "a1"])?.id).toBe("c1");
+    expect(findChannel(cs, ["a1"])?.id).toBe("c2");
+    expect(findChannel(cs, ["a1", "a2"], "duo")?.id).toBe("c1");
+    expect(findChannel(cs, ["a1", "a2"], "Autre")).toBeUndefined();
+    expect(findChannel([chan("c3", ["a2", "a1"])], ["a1", "a2"])?.id).toBe("c3");
+    expect(findChannel(cs, ["a3"])).toBeUndefined();
+    expect(findChannel(cs, ["a1", "a3"])).toBeUndefined();
+  });
+  it("findChannel : un nom vide est ignoré", () => {
+    expect(findChannel([chan("c1", ["a1"], "Seul")], ["a1"], "  ")?.id).toBe("c1");
+  });
+});
+
+describe("contextFromSelection", () => {
+  const el = (over: any) => ({ canvas: "root", kind: "note", x: 0, y: 0, w: 1, h: 1, text: "", ...over });
+  const project = {
+    elements: {
+      n1: el({ text: "Une note courte" }),
+      n2: el({ text: "x".repeat(5000) }),
+      n3: el({ text: "y".repeat(60) }),
+      n4: el({ text: "" }),
+      p1: el({ kind: "portal", text: "Étiquette", target: "c1" }),
+      p2: el({ kind: "portal", text: "Perdu", target: "absent" }),
+      s1: el({ canvas: "c1", text: "Premier" }),
+      s2: el({ canvas: "c1", text: "Second" }),
+      s3: el({ canvas: "c1", kind: "portal", text: "Portail interne", target: "c2" }),
+      s4: el({ canvas: "c1", text: "" }),
+    },
+    canvases: { root: { name: "Principal", parent: null }, c1: { name: "Sous-sujet", parent: "root" }, c2: { name: "Autre", parent: "c1" } },
+    documents: { d1: { title: "Plan", section: "s", order: 0, body: "Corps du plan" } },
+  };
+  const one = (id: string): ContextItem => contextFromSelection(project, [id])[0];
+
+  it("note : titre = début du texte (40 car.), texte entier", () => {
+    expect(one("n1")).toEqual({ id: "n1", kind: "note", title: "Une note courte", text: "Une note courte" });
+    expect(one("n3").title).toBe("y".repeat(40));
+    expect(one("n3").text).toBe("y".repeat(60));
+  });
+  it("note : texte tronqué à 4000 caractères", () => {
+    expect(one("n2").text).toBe("x".repeat(4000));
+  });
+  it("note vide : titre de repli", () => {
+    expect(one("n4").title).toBe("Note vide");
+  });
+  it("note : le titre ne garde que la première ligne", () => {
+    const p = { ...project, elements: { a: el({ text: "Ligne un\nLigne deux" }) } };
+    expect(contextFromSelection(p, ["a"])[0].title).toBe("Ligne un");
+  });
+  it("portail : kind canvas, titre = nom du canevas cible, texte = notes de la cible", () => {
+    expect(one("p1")).toEqual({ id: "p1", kind: "canvas", title: "Sous-sujet", text: "Premier\nSecond\nPortail interne" });
+  });
+  it("portail sans cible : titre = étiquette, texte vide", () => {
+    const p = { ...project, elements: { q: el({ kind: "portal", text: "Sans cible" }) } };
+    expect(contextFromSelection(p, ["q"])[0]).toEqual({ id: "q", kind: "canvas", title: "Sans cible", text: "" });
+  });
+  it("portail : cible disparue, titre = étiquette et texte vide", () => {
+    expect(one("p2")).toEqual({ id: "p2", kind: "canvas", title: "Perdu", text: "" });
+  });
+  it("portail : texte tronqué à 4000", () => {
+    const p = { ...project, elements: { ...project.elements, big: el({ canvas: "c1", text: "z".repeat(5000) }) } };
+    expect(contextFromSelection(p, ["p1"])[0].text.length).toBe(4000);
+  });
+  it("document", () => {
+    expect(one("d1")).toEqual({ id: "d1", kind: "document", title: "Plan", text: "Corps du plan" });
+  });
+  it("document sans titre, corps tronqué", () => {
+    const p = { ...project, documents: { d: { title: "", section: "s", order: 0, body: "b".repeat(5000) } } };
+    const c = contextFromSelection(p, ["d"])[0];
+    expect(c.title).toBe("Sans titre");
+    expect(c.text.length).toBe(4000);
+  });
+  it("ids inconnus ignorés, ordre conservé", () => {
+    expect(contextFromSelection(project, ["zz", "n1", "d1"]).map((c) => c.id)).toEqual(["n1", "d1"]);
+  });
+});
+
+describe("contextPreview", () => {
+  it("garde le début du texte, avec une ellipse si coupé", () => {
+    expect(contextPreview("court")).toBe("court");
+    expect(contextPreview("a".repeat(200))).toBe("a".repeat(200));
+    expect(contextPreview("a".repeat(201))).toBe("a".repeat(200) + "…");
   });
 });

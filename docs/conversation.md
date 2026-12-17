@@ -116,3 +116,96 @@ Selon le dernier message reçu dans le prompt :
 - contient `lent` : envoie un morceau « . » toutes les 100 ms pendant 20 s ;
   sur `session/cancel`, s'arrête et répond `stopReason: "cancelled"` ;
 - contient `relaie à @X` : sa réponse contient « @X ».
+
+# PR 6 : canaux privés, serveur MCP Binome, « Demander à l'agent »
+
+## Canaux
+
+- Un canal privé : `Channel { id, name, members: [agentId], createdBy, at }`.
+  `id` = identifiant aléatoire ; `name` unique dans le projet (insensible à la
+  casse), par défaut les noms des membres joints par « · » (ex. « Critique ·
+  Rédacteur »). Le canal `"fil"` existe toujours et n'est pas dans la table.
+- Stockage : table `channels` du `journal.sqlite` du projet.
+- L'humain voit tous les canaux, peut y écrire et en créer (choix des agents).
+- **Remise dans un canal privé** : à tous les agents membres sauf l'auteur,
+  sans mention nécessaire. Une mention d'un agent non membre est ignorée dans
+  un canal privé.
+- **Réponse** : chaque agent garde une file **par canal** ; un tour traite les
+  messages en attente d'un seul canal et sa réponse va dans ce canal. Les
+  canaux sont servis dans l'ordre d'arrivée de leur premier message en attente.
+- Présentation dans le prompt : `[#{nom du canal}] {auteur} : {texte}` (`[fil]`
+  pour le fil).
+- Le garde-fou `relayLimit` compte les relais d'agent à agent tous canaux
+  confondus ; tout message humain, dans n'importe quel canal, le remet à zéro.
+- La consigne du premier tour ajoute : « Tu as des outils MCP Binome :
+  ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un
+  canal privé, tes réponses vont à tous ses membres. »
+
+## Serveur MCP Binome
+
+- Le moteur répond au JSON-RPC MCP sur `POST /api/projects/{id}/mcp?agent={agentId}`
+  (jeton de session en en-tête `x-binome-token`, comme le reste de l'API).
+  Méthodes : `initialize` (renvoie `protocolVersion` demandé ou
+  `"2025-06-18"`, `capabilities: { tools: {} }`, `serverInfo: { name:
+  "binome", version }`), `notifications/initialized` (rien), `ping`,
+  `tools/list`, `tools/call`. Méthode inconnue → erreur -32601. Une
+  notification (sans `id`) → réponse HTTP 202 sans corps.
+- Résultat d'un outil : `{ content: [{ type: "text", text }], isError: bool }`.
+- Outils (schémas JSON d'entrée dans `tools/list`, descriptions en français) :
+  - `ecrire { canal: string, texte: string }` : publie dans `"fil"` ou dans un
+    canal (nom ou id) dont l'agent est membre ; suit les règles de remise.
+  - `ouvrir_canal { agents: string[], texte: string, nom?: string }` : crée un
+    canal avec l'agent appelant + les agents nommés (noms d'agents du projet),
+    y publie `texte`, renvoie le nom du canal. Si un canal avec exactement ces
+    membres existe déjà, il est réutilisé.
+  - `lire_canal { canal: string, nombre?: number (défaut 20, max 100) }` : les
+    derniers messages, une ligne `[heure] auteur : texte` chacun.
+  - `lister_canaux {}` : le fil + les canaux dont l'agent est membre, avec
+    leurs membres.
+  - `lister_agents {}` : nom, harness, modèle de chaque agent ; « (toi) » pour
+    l'appelant.
+- Pont stdio : sous-commande `binome mcp --url <url complète de l'endpoint>
+  --token <jeton>`. Elle lit des lignes JSON-RPC sur stdin, POSTe chacune,
+  écrit la réponse (s'il y en a une) sur stdout, une ligne par réponse ; se
+  termine à la fin de stdin. Une erreur HTTP devient une erreur JSON-RPC
+  (-32603) pour les requêtes.
+- `session/new` reçoit `mcpServers: [{ name: "binome", command: <binome>,
+  args: ["mcp", "--url", …, "--token", …], env: [] }]`. Le chemin du binaire
+  vient de `AppState` (`mcp_command`), fixé par `main.rs` à
+  `std::env::current_exe()` ; absent → `mcpServers: []` (et la consigne ne
+  parle pas des outils). Le port vient de l'adresse d'écoute réelle.
+
+## « Demander à l'agent »
+
+- `say` accepte `context?: ContextItem[]` avec `ContextItem { id, kind: "note"
+  | "canvas" | "document", title: string, text: string }` (texte tronqué à
+  4 000 caractères par élément côté client).
+- `ChatMessage` gagne `context: ContextItem[]` (vide par défaut, persisté).
+- Dans le prompt, le message est suivi d'un bloc : `Contexte joint :\n- {kind}
+  « {title} » ({id}) :\n{text}`.
+- UI : avec une sélection sur le canevas, un bouton « Demander à l'agent »
+  ouvre le panneau, joint la sélection (puces « 📎 titre » retirables) et met
+  le focus dans la saisie.
+
+## Protocole WebSocket (ajouts)
+
+Client → moteur :
+- `{ type: "say", channel, text, context? }` (`channel` = `"fil"` ou id de canal)
+- `{ type: "openChannel", name?: string, members: string[] }` (ids d'agents ;
+  au moins un)
+
+Moteur → clients :
+- `history` gagne `channels: Channel[]`.
+- `{ type: "channel", channel: Channel }` : canal créé (ou renommé).
+
+## Faux harness (ajouts)
+
+- Retient `mcpServers` de `session/new`. S'il y en a un, il le lance, fait
+  `initialize` + `notifications/initialized`, et selon le dernier message :
+  - `outil:ecrire <canal> <texte…>` → `tools/call ecrire` ;
+  - `outil:ouvrir <Nom1,Nom2> <texte…>` → `tools/call ouvrir_canal` ;
+  - `outil:lire <canal>` → `tools/call lire_canal` ;
+  - `outil:agents` → `tools/call lister_agents`.
+  Sa réponse texte contient alors `Outil : {texte du résultat}`.
+- Le texte « Contexte joint » reçu est repris dans la réponse : `Contexte : {n}
+  élément(s)`.

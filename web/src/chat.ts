@@ -26,6 +26,30 @@ export interface ChatMessage {
   at: string;
   status: MessageStatus;
   activities: Activity[];
+  /** Éléments joints par « Demander à l'agent » (absent sur d'anciens messages). */
+  context: ContextItem[];
+}
+
+/** Id du canal commun, toujours présent. */
+// Stryker disable next-line StringLiteral: valeur utilisée seulement par l'interface (ChatPanel), non testée en unitaire.
+export const FIL = "fil";
+
+/** Un canal privé entre agents (visible de l'humain). */
+export interface Channel {
+  id: string;
+  name: string;
+  /** Ids d'agents. */
+  members: string[];
+  createdBy: string;
+  at: string;
+}
+
+/** Un élément du projet joint à un message. */
+export interface ContextItem {
+  id: string;
+  kind: "note" | "canvas" | "document";
+  title: string;
+  text: string;
 }
 
 export type AgentState = "idle" | "starting" | "thinking" | "waiting" | "needsAuth" | "error";
@@ -54,10 +78,12 @@ export type ChatServerMsg =
   | {
       type: "history";
       messages: ChatMessage[];
+      channels?: Channel[];
       agents: { agentId: string; state: AgentState; detail: string | null }[];
       permissions: Permission[];
     }
   | { type: "message"; message: ChatMessage }
+  | { type: "channel"; channel: Channel }
   | { type: "chunk"; messageId: string; kind: "text" | "thought"; text: string }
   | { type: "activity"; messageId: string; activity: Activity }
   | { type: "agentState"; agentId: string; state: AgentState; detail: string | null }
@@ -66,17 +92,21 @@ export type ChatServerMsg =
 
 /** Messages du client vers le moteur. */
 export type ChatClientMsg =
-  | { type: "say"; channel: "fil"; text: string }
+  | { type: "say"; channel: string; text: string; context?: ContextItem[] }
+  | { type: "openChannel"; members: string[]; name?: string }
   | { type: "stop"; agentId?: string }
   | { type: "permit"; requestId: string; optionId: string | null };
 
 export interface ChatState {
   messages: ChatMessage[];
+  channels: Channel[];
   agents: Record<string, AgentStatus>;
   permissions: Permission[];
+  /** Vrai dès que l'historique est arrivé. */
+  loaded: boolean;
 }
 
-export const emptyChat = (): ChatState => ({ messages: [], agents: {}, permissions: [] });
+export const emptyChat = (): ChatState => ({ messages: [], channels: [], agents: {}, permissions: [], loaded: false });
 
 /** Applique un message du moteur : fonction pure, l'état reçu n'est pas modifié. */
 export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
@@ -84,11 +114,15 @@ export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
     case "history":
       return {
         messages: m.messages,
+        channels: m.channels ?? [],
+        loaded: true,
         agents: Object.fromEntries(m.agents.map((a) => [a.agentId, { state: a.state, detail: a.detail }])),
         permissions: m.permissions,
       };
     case "message":
       return { ...s, messages: upsert(s.messages, m.message, (x) => x.id) };
+    case "channel":
+      return { ...s, channels: upsert(s.channels, m.channel, (c) => c.id) };
     case "chunk":
       return patch(s, m.messageId, (x) =>
         m.kind === "text" ? { ...x, text: x.text + m.text } : { ...x, thought: x.thought + m.text },
@@ -204,3 +238,86 @@ const STATE_LABELS: Record<AgentState, string> = {
 };
 
 export const agentStateLabel = (s: AgentState): string => STATE_LABELS[s];
+
+// ---- Canaux ---------------------------------------------------------------
+
+/** Messages d'un canal, dans l'ordre d'arrivée. */
+export const channelMessages = (messages: ChatMessage[], channel: string): ChatMessage[] =>
+  messages.filter((m) => m.channel === channel);
+
+/**
+ * Messages non lus par canal. `seen` donne, par canal, combien de messages l'onglet
+ * a déjà montrés (tenu côté client) ; nos propres messages ne comptent jamais.
+ */
+export function unreadCounts(messages: ChatMessage[], seen: Record<string, number>, selfId: string): Record<string, number> {
+  const total: Record<string, number> = {};
+  const unread: Record<string, number> = {};
+  for (const m of messages) {
+    const n = (total[m.channel] = (total[m.channel] ?? 0) + 1);
+    unread[m.channel] ??= 0;
+    const mine = m.authorKind === "human" && m.authorId === selfId;
+    if (n > (seen[m.channel] ?? 0) && !mine) unread[m.channel]++;
+  }
+  return unread;
+}
+
+/** Nom par défaut d'un canal : les noms des membres, dans l'ordre donné, joints par « · ». */
+export const defaultChannelName = (names: string[]): string => names.join(" · ");
+
+/** Destinataires d'un message dans un canal privé : tous ses membres (les mentions n'y changent rien). */
+export function channelRecipients(channel: Channel, agents: Mentionable[]): Mentionable[] {
+  return channel.members.flatMap((id) => agents.filter((a) => a.id === id));
+}
+
+/** Canal existant avec exactement ces membres (et ce nom, s'il est donné). */
+export function findChannel(channels: Channel[], members: string[], name?: string): Channel | undefined {
+  const want = [...members].sort().join("\n");
+  const wanted = name?.trim().toLowerCase();
+  return channels.find(
+    (c) => [...c.members].sort().join("\n") === want && (!wanted || c.name.toLowerCase() === wanted),
+  );
+}
+
+// ---- Contexte joint -------------------------------------------------------
+
+const MAX_CONTEXT = 4000;
+const MAX_TITLE = 40;
+const MAX_PREVIEW = 200;
+
+const clip = (text: string, max: number) => text.slice(0, max);
+
+/** Ce que `contextFromSelection` lit du projet. */
+export interface ContextSource {
+  elements: Record<string, { canvas: string; kind: string; text: string; target?: string }>;
+  canvases: Record<string, { name: string }>;
+  documents: Record<string, { title: string; body: string }>;
+}
+
+/** Fabrique les éléments de contexte des éléments (ou documents) sélectionnés ; inconnus ignorés. */
+export function contextFromSelection(p: ContextSource, ids: string[]): ContextItem[] {
+  const out: ContextItem[] = [];
+  for (const id of ids) {
+    const el = p.elements[id];
+    const doc = p.documents[id];
+    if (el && el.kind === "portal") {
+      const target = el.target ? p.canvases[el.target] : undefined;
+      const text = el.target
+        ? Object.values(p.elements)
+            .filter((e) => e.canvas === el.target && e.text !== "")
+            .map((e) => e.text)
+            .join("\n")
+        : "";
+      out.push({ id, kind: "canvas", title: target?.name ?? el.text, text: clip(text, MAX_CONTEXT) });
+    } else if (el) {
+      const title = clip(el.text.split("\n")[0], MAX_TITLE);
+      out.push({ id, kind: "note", title: title || "Note vide", text: clip(el.text, MAX_CONTEXT) });
+    } else if (doc) {
+      out.push({ id, kind: "document", title: doc.title || "Sans titre", text: clip(doc.body, MAX_CONTEXT) });
+    }
+  }
+  return out;
+}
+
+/** Début du texte d'un élément de contexte, pour l'infobulle. */
+export const contextPreview = (text: string): string =>
+  text.length > MAX_PREVIEW ? clip(text, MAX_PREVIEW) + "…" : text;

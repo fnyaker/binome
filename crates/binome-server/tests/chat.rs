@@ -54,6 +54,35 @@ fn faux_harness() -> &'static Path {
     })
 }
 
+/// Le binaire `binome`, construit au besoin : les harness le lancent (`binome
+/// mcp …`) pour parler au serveur MCP du moteur.
+fn binome_bin() -> &'static Path {
+    static PATH: OnceLock<PathBuf> = OnceLock::new();
+    PATH.get_or_init(|| {
+        let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+        let out = std::process::Command::new(cargo)
+            .args([
+                "build",
+                "-p",
+                "binome",
+                "--bin",
+                "binome",
+                "--message-format=json",
+            ])
+            .stderr(std::process::Stdio::inherit())
+            .output()
+            .expect("cargo build");
+        assert!(out.status.success(), "binome doit se construire");
+        let path = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+            .find_map(|m| m["executable"].as_str().map(PathBuf::from))
+            .expect("cargo donne le chemin de binome");
+        assert!(path.exists(), "{} introuvable", path.display());
+        path
+    })
+}
+
 /// Un faux « opencode » : il note son pid, ses prompts, et lance le faux harness.
 fn install_harness(bin: &Path) {
     let script = format!(
@@ -81,12 +110,29 @@ fn two_agents() -> Vec<Value> {
     vec![agent("a1", "Assistant"), agent("a2", "Critique")]
 }
 
+fn three_agents() -> Vec<Value> {
+    vec![
+        agent("a1", "Assistant"),
+        agent("a2", "Critique"),
+        agent("a3", "Rédacteur"),
+    ]
+}
+
 async fn env(agents: Vec<Value>) -> Env {
     env_with(agents, |_| {}).await
 }
 
 /// `prepare` règle le dossier des projets avant le démarrage du serveur.
 async fn env_with(agents: Vec<Value>, prepare: impl FnOnce(&Store)) -> Env {
+    env_full(agents, prepare, false).await
+}
+
+/// Comme `env`, avec les outils MCP Binome donnés aux agents.
+async fn env_mcp(agents: Vec<Value>) -> Env {
+    env_full(agents, |_| {}, true).await
+}
+
+async fn env_full(agents: Vec<Value>, prepare: impl FnOnce(&Store), mcp: bool) -> Env {
     let data = tempfile::tempdir().unwrap();
     let bin = tempfile::tempdir().unwrap();
     install_harness(bin.path());
@@ -99,6 +145,9 @@ async fn env_with(agents: Vec<Value>, prepare: impl FnOnce(&Store)) -> Env {
     let discovery =
         Agents::with_search(store.root(), search).handshake_timeout(Duration::from_secs(10));
     let state = AppState::with_agents(store, TOKEN, discovery);
+    if mcp {
+        state.set_mcp_command(binome_bin());
+    }
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let host = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
     tokio::spawn(binome_server::serve(listener, state.clone()));
@@ -1062,6 +1111,7 @@ async fn unfinished_messages_of_a_previous_run_become_errors() {
                 at: "2026-01-01T00:00:00Z".into(),
                 status: binome_core::protocol::MessageStatus::Streaming,
                 activities: vec![],
+                context: vec![],
             })
             .unwrap();
     })
@@ -1107,6 +1157,7 @@ async fn only_the_last_200_messages_are_sent() {
                     at: "2026-01-01T00:00:00Z".into(),
                     status: binome_core::protocol::MessageStatus::Done,
                     activities: vec![],
+                    context: vec![],
                 })
                 .unwrap();
         }
@@ -1268,5 +1319,1313 @@ async fn a_change_made_during_a_turn_applies_to_the_next_one() {
     assert_eq!(
         done["message"]["text"],
         "Reçu : et maintenant [modèle fort]"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Canaux privés, outils MCP et contexte joint (PR 6).
+// ---------------------------------------------------------------------------
+
+impl Client {
+    /// Ouvre un canal et attend son annonce.
+    async fn open_channel(&mut self, name: Option<&str>, members: &[&str]) -> Value {
+        let mut open = json!({ "type": "openChannel", "members": members });
+        if let Some(name) = name {
+            open["name"] = json!(name);
+        }
+        self.send(open).await;
+        let frame = self
+            .expect("canal annoncé", |v| v["type"] == "channel")
+            .await;
+        frame["channel"].clone()
+    }
+
+    async fn say_in(&mut self, channel: &str, text: &str) {
+        self.send(json!({ "type": "say", "channel": channel, "text": text }))
+            .await;
+    }
+}
+
+/// Un message terminé de `author`, dans le canal `channel`.
+fn is_done_in(author: &'static str, channel: String) -> impl Fn(&Value) -> bool {
+    move |v| {
+        v["type"] == "message"
+            && v["message"]["authorName"] == author
+            && v["message"]["status"] == "done"
+            && v["message"]["channel"] == channel
+    }
+}
+
+fn limit_relays(e: &Env, limit: u32) {
+    e.state
+        .store()
+        .save_settings(&Settings {
+            relay_limit: limit,
+            ..Default::default()
+        })
+        .unwrap();
+}
+
+/// Les messages d'un canal, avec leur auteur et leur texte.
+fn in_channel(history: &Value, channel: &str) -> Vec<(String, String)> {
+    messages(history)
+        .iter()
+        .filter(|m| m["channel"] == channel)
+        .map(|m| {
+            (
+                m["authorName"].as_str().unwrap().to_string(),
+                m["text"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_channel_opened_by_the_human_reaches_only_its_members() {
+    let e = env(three_agents()).await;
+    limit_relays(&e, 1);
+    let mut c = e.join("Maître").await;
+    let mut other_tab = e.join("Autre onglet").await;
+
+    let channel = c.open_channel(None, &["a2", "a3"]).await;
+    assert_eq!(channel["name"], "Critique · Rédacteur");
+    assert_eq!(channel["members"], json!(["a2", "a3"]));
+    assert_eq!(channel["createdBy"], "Maître");
+    assert!(time_is_rfc3339(channel["at"].as_str().unwrap()));
+    let id = channel["id"].as_str().unwrap().to_string();
+    assert!(!id.is_empty() && id != "fil");
+    // Tous les onglets l'apprennent.
+    let seen = other_tab
+        .expect("annonce vue ailleurs", |v| v["type"] == "channel")
+        .await;
+    assert_eq!(seen["channel"], channel);
+
+    // Sans mention, les deux membres reçoivent le message, et l'agent par
+    // défaut (qui n'en est pas) l'ignore.
+    c.say_in(&id, "bonjour vous deux").await;
+    let mut answered = std::collections::HashSet::new();
+    c.until("les deux membres répondent", |v| {
+        if v["type"] == "message"
+            && v["message"]["status"] == "done"
+            && v["message"]["channel"] == id.as_str()
+            && v["message"]["authorKind"] == "agent"
+        {
+            answered.insert(v["message"]["authorName"].as_str().unwrap().to_string());
+        }
+        answered.len() == 2
+    })
+    .await;
+    let h = e.quiet().await;
+    assert!(texts(&h, "Assistant").is_empty());
+    assert!(e.prompts_of("Assistant").is_empty());
+    let human = &in_channel(&h, &id)[0];
+    assert_eq!(
+        human,
+        &("Maître".to_string(), "bonjour vous deux".to_string())
+    );
+    for who in ["Critique", "Rédacteur"] {
+        let first = &e.prompts_of(who).concat();
+        assert!(
+            first.contains(&"[#Critique · Rédacteur] Maître : bonjour vous deux".to_string()),
+            "{who} : {first:?}"
+        );
+        for m in messages(&h).iter().filter(|m| m["authorName"] == who) {
+            assert_eq!(m["channel"], id.as_str(), "la réponse reste dans le canal");
+        }
+    }
+    // Le garde-fou (ici 1 relais) parle dans le fil.
+    let system: Vec<_> = messages(&h)
+        .into_iter()
+        .filter(|m| m["authorKind"] == "system")
+        .collect();
+    assert_eq!(system.len(), 1);
+    assert_eq!(system[0]["channel"], "fil");
+
+    // Une mention d'un non-membre ne le réveille pas dans un canal privé.
+    c.say_in(&id, "@Assistant tu es là ?").await;
+    c.expect("réponse suivante", |v| {
+        v["type"] == "message"
+            && v["message"]["channel"] == id.as_str()
+            && v["message"]["status"] == "done"
+            && v["message"]["text"]
+                .as_str()
+                .is_some_and(|t| t.starts_with("Reçu : @Assistant"))
+    })
+    .await;
+    let h = e.quiet().await;
+    assert!(texts(&h, "Assistant").is_empty());
+    assert!(e.prompts_of("Assistant").is_empty());
+
+    // Un onglet qui arrive plus tard voit le canal et ses messages.
+    let late = e.join("Tardif").await;
+    assert_eq!(late.history["channels"], json!([channel]));
+    assert!(
+        messages(&late.history)
+            .iter()
+            .any(|m| m["channel"] == id.as_str())
+    );
+}
+
+#[tokio::test]
+async fn opening_a_channel_checks_members_and_makes_names_unique() {
+    let e = env(three_agents()).await;
+    let mut c = e.join("Maître").await;
+    // Sans membre valide, rien ne se passe.
+    c.send(json!({ "type": "openChannel", "members": [] }))
+        .await;
+    c.send(json!({ "type": "openChannel", "name": "Vide", "members": ["zzz"] }))
+        .await;
+    let first = c.open_channel(None, &["zzz", "a2", "a2"]).await;
+    assert_eq!(first["members"], json!(["a2"]));
+    assert_eq!(first["name"], "Critique");
+    // Un nom déjà pris (casse ignorée, « fil » compris) reçoit un numéro.
+    let second = c.open_channel(None, &["a2"]).await;
+    assert_eq!(second["name"], "Critique 2");
+    let third = c.open_channel(Some("critique"), &["a1", "a3"]).await;
+    assert_eq!(third["name"], "critique 3");
+    assert_eq!(third["members"], json!(["a1", "a3"]));
+    let fil = c.open_channel(Some("FIL"), &["a1"]).await;
+    assert_eq!(fil["name"], "FIL 2");
+    let blank = c.open_channel(Some("   "), &["a3", "a1"]).await;
+    assert_eq!(blank["name"], "Rédacteur · Assistant");
+    let long = c.open_channel(Some(&"x".repeat(100)), &["a1"]).await;
+    assert_eq!(long["name"], "x".repeat(64));
+    let spaced = c.open_channel(Some("  Revue  "), &["a1"]).await;
+    assert_eq!(spaced["name"], "Revue");
+
+    let h = e.history().await;
+    let names: Vec<_> = h["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "Critique",
+            "Critique 2",
+            "critique 3",
+            "FIL 2",
+            "Rédacteur · Assistant",
+            &"x".repeat(64),
+            "Revue"
+        ]
+    );
+    let ids: std::collections::HashSet<_> = h["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["id"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(ids.len(), 7);
+}
+
+#[tokio::test]
+async fn saying_in_a_channel_that_does_not_exist_is_ignored() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    let channel = c.open_channel(Some("Revue"), &["a2"]).await;
+    // Le nom d'un canal n'est pas son identifiant.
+    c.say_in("Revue", "par le nom").await;
+    c.say_in("inconnu", "nulle part").await;
+    c.say_in(channel["id"].as_str().unwrap(), "par l'id").await;
+    c.expect("réponse de Critique", is_message("Critique", "done"))
+        .await;
+    let h = e.quiet().await;
+    assert_eq!(texts(&h, "Maître"), ["par l'id"]);
+}
+
+#[tokio::test]
+async fn an_agent_opens_a_channel_with_a_tool() {
+    let e = env_mcp(two_agents()).await;
+    limit_relays(&e, 2);
+    let mut c = e.join("Maître").await;
+    c.say("outil:ouvrir Critique message").await;
+    let channel = c.expect("canal annoncé", |v| v["type"] == "channel").await["channel"].clone();
+    assert_eq!(channel["name"], "Assistant · Critique");
+    assert_eq!(channel["members"], json!(["a1", "a2"]));
+    assert_eq!(channel["createdBy"], "a1");
+    let id = channel["id"].as_str().unwrap().to_string();
+
+    // Critique reçoit le message et répond dans le canal.
+    let reply = c
+        .expect("Critique répond", is_done_in("Critique", id.clone()))
+        .await;
+    assert_eq!(reply["message"]["text"], "Reçu : message [modèle rapide]");
+    let h = e.quiet().await;
+    assert_eq!(
+        in_channel(&h, &id)[0],
+        ("Assistant".to_string(), "message".to_string())
+    );
+    assert_eq!(
+        messages(&h)
+            .iter()
+            .find(|m| m["channel"] == id.as_str())
+            .unwrap()["authorKind"],
+        "agent"
+    );
+    // L'agent qui a ouvert le canal répond à l'humain dans le fil.
+    let fil: Vec<_> = in_channel(&h, "fil");
+    assert!(fil.contains(&(
+        "Assistant".to_string(),
+        "Outil : Assistant · Critique".to_string()
+    )));
+
+    // Critique a la consigne enrichie, puis le message du canal.
+    let critique = e.prompts_of("Critique").concat();
+    assert!(critique[0].starts_with("Tu es l'agent « Critique »"));
+    assert!(critique[0].ends_with(
+        " Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres."
+    ));
+    assert_eq!(critique[1], "[#Assistant · Critique] Assistant : message");
+    // Le canal est dans l'historique, et le garde-fou compte ce relais.
+    assert_eq!(e.join("Tardif").await.history["channels"], json!([channel]));
+    assert_eq!(
+        texts(&h, "Binome"),
+        ["Les agents ont échangé 2 messages sans toi : écris un message pour les relancer."]
+    );
+}
+
+#[tokio::test]
+async fn an_agent_writes_in_the_main_channel_with_a_tool() {
+    let e = env_mcp(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    // Dans un canal privé, la mention de Critique n'est pas lue : seul
+    // Assistant reçoit la demande, et c'est lui qui écrit dans le fil.
+    let channel = c.open_channel(Some("Atelier"), &["a1"]).await;
+    let id = channel["id"].as_str().unwrap();
+    c.say_in(id, "outil:ecrire fil @Critique salut").await;
+    c.expect(
+        "Critique répond dans le fil",
+        is_done_in("Critique", "fil".to_string()),
+    )
+    .await;
+    let h = e.quiet().await;
+    let fil = in_channel(&h, "fil");
+    assert_eq!(
+        fil,
+        [
+            ("Assistant".to_string(), "@Critique salut".to_string()),
+            (
+                "Critique".to_string(),
+                "Reçu : @Critique salut [modèle rapide]".to_string()
+            ),
+        ]
+    );
+    // La réponse de l'agent à sa demande retourne dans le canal de la demande.
+    assert_eq!(
+        in_channel(&h, id)[1],
+        (
+            "Assistant".to_string(),
+            "Outil : Message publié dans fil.".to_string()
+        )
+    );
+    // Le message de l'outil est bien celui de l'agent, présenté comme tel.
+    let critique = e.prompts_of("Critique").concat();
+    assert!(critique.contains(&"[fil] Assistant : @Critique salut".to_string()));
+}
+
+/// `[hh:mm] suite` : l'heure sur cinq caractères, puis un espace.
+fn after_clock(line: &str) -> Option<&str> {
+    let rest = line.strip_prefix('[')?;
+    let (clock, tail) = rest.split_once("] ")?;
+    let ok = clock.len() == 5
+        && clock.as_bytes()[2] == b':'
+        && clock
+            .bytes()
+            .enumerate()
+            .all(|(i, b)| i == 2 || b.is_ascii_digit());
+    ok.then_some(tail)
+}
+
+#[tokio::test]
+async fn an_agent_reads_a_channel_with_a_tool() {
+    let e = env_mcp(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    c.say("outil:lire fil").await;
+    let done = c.expect("réponse", is_message("Assistant", "done")).await;
+    let text = done["message"]["text"].as_str().unwrap();
+    let lines = text.strip_prefix("Outil : ").unwrap();
+    // Le message en cours d'écriture de l'agent lui-même n'y est pas.
+    assert_eq!(
+        after_clock(lines),
+        Some("Maître : outil:lire fil"),
+        "{text}"
+    );
+}
+
+#[tokio::test]
+async fn an_agent_lists_the_agents_with_a_tool() {
+    let mut fort = agent("a2", "Critique");
+    fort["model"] = json!("fort");
+    let e = env_mcp(vec![agent("a1", "Assistant"), fort]).await;
+    let mut c = e.join("Maître").await;
+    c.say("outil:agents").await;
+    let done = c.expect("réponse", is_message("Assistant", "done")).await;
+    assert_eq!(
+        done["message"]["text"],
+        "Outil : - Assistant : harness opencode, modèle par défaut (toi)\n- Critique : harness opencode, fort"
+    );
+}
+
+#[tokio::test]
+async fn an_agent_cannot_write_in_a_channel_it_is_not_a_member_of() {
+    let e = env_mcp(three_agents()).await;
+    let mut c = e.join("Maître").await;
+    let channel = c.open_channel(None, &["a2", "a3"]).await;
+    let id = channel["id"].as_str().unwrap();
+    c.say(&format!("outil:ecrire {id} coucou")).await;
+    let done = c.expect("réponse", is_message("Assistant", "done")).await;
+    assert_eq!(
+        done["message"]["text"],
+        "Outil : Tu n'es pas membre du canal « Critique · Rédacteur »."
+    );
+    let h = e.quiet().await;
+    assert!(in_channel(&h, id).is_empty(), "rien n'a été publié");
+    assert!(e.prompts_of("Critique").is_empty());
+}
+
+#[tokio::test]
+async fn each_channel_has_its_own_queue_and_its_replies_go_back_to_it() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    let x = c.open_channel(None, &["a2"]).await;
+    let y = c.open_channel(Some("Revue"), &["a2"]).await;
+    let (x, y) = (
+        x["id"].as_str().unwrap().to_string(),
+        y["id"].as_str().unwrap().to_string(),
+    );
+    // Critique attend une autorisation : les messages suivants font la queue.
+    c.say("@Critique permission").await;
+    let p = c.expect("demande", |v| v["type"] == "permission").await;
+    c.say_in(&x, "un").await;
+    c.say_in(&y, "deux").await;
+    c.say_in(&x, "trois").await;
+    c.expect("trois remis", |v| {
+        v["type"] == "message" && v["message"]["text"] == "trois"
+    })
+    .await;
+    c.send(json!({ "type": "permit", "requestId": p["requestId"], "optionId": "autoriser" }))
+        .await;
+    c.until("Revue répond", is_done_in("Critique", y.clone()))
+        .await;
+    let h = e.quiet().await;
+
+    // Un tour par canal : le plus ancien d'abord, ses messages groupés.
+    let prompts = e.prompts_of("Critique");
+    assert_eq!(prompts.len(), 3, "{prompts:?}");
+    assert_eq!(prompts[0][1], "[fil] Maître : @Critique permission");
+    assert_eq!(
+        prompts[1],
+        ["[#Critique] Maître : un", "[#Critique] Maître : trois"]
+    );
+    assert_eq!(prompts[2], ["[#Revue] Maître : deux"]);
+    assert_eq!(
+        in_channel(&h, &x),
+        [
+            ("Maître".to_string(), "un".to_string()),
+            ("Maître".to_string(), "trois".to_string()),
+            (
+                "Critique".to_string(),
+                "Reçu : trois [modèle rapide]".to_string()
+            ),
+        ]
+    );
+    assert_eq!(
+        in_channel(&h, &y),
+        [
+            ("Maître".to_string(), "deux".to_string()),
+            (
+                "Critique".to_string(),
+                "Reçu : deux [modèle rapide]".to_string()
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn the_relay_limit_counts_every_channel_together() {
+    let e = env_mcp(three_agents()).await;
+    limit_relays(&e, 3);
+    let mut c = e.join("Maître").await;
+    let x = c.open_channel(Some("Revue"), &["a1", "a2"]).await;
+    let y = c.open_channel(Some("Texte"), &["a2", "a3"]).await;
+    let (x, y) = (x["id"].as_str().unwrap(), y["id"].as_str().unwrap());
+    // Assistant écrit dans Revue de quoi faire écrire Critique dans Texte.
+    c.say(&format!("outil:ecrire {x} outil:ecrire {y} coucou"))
+        .await;
+    c.expect("garde-fou", |v| {
+        v["type"] == "message" && v["message"]["authorKind"] == "system"
+    })
+    .await;
+    let h = e.quiet().await;
+    assert_eq!(
+        texts(&h, "Binome"),
+        ["Les agents ont échangé 3 messages sans toi : écris un message pour les relancer."]
+    );
+    // Trois messages d'agents ont été remis à d'autres agents, en tout.
+    let relayed: Vec<String> = ["Assistant", "Critique", "Rédacteur"]
+        .iter()
+        .flat_map(|who| e.prompts_of(who).concat())
+        .filter(|block| {
+            block.starts_with('[')
+                && ["] Assistant : ", "] Critique : ", "] Rédacteur : "]
+                    .iter()
+                    .any(|p| block.contains(p))
+        })
+        .collect();
+    assert_eq!(relayed.len(), 3, "{relayed:?}");
+    assert!(relayed.contains(&format!("[#Revue] Assistant : outil:ecrire {y} coucou")));
+    assert!(relayed.contains(&"[#Texte] Critique : coucou".to_string()));
+}
+
+#[tokio::test]
+async fn attached_context_reaches_the_agent_and_is_kept_with_the_message() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    let context = json!([
+        { "id": "n1", "kind": "note", "title": "Idée", "text": "Un texte\nsur deux lignes" },
+        { "id": "c1", "kind": "canvas", "title": "Plan", "text": "Autre" }
+    ]);
+    c.send(json!({ "type": "say", "channel": "fil", "text": "question", "context": context }))
+        .await;
+    let sent = c
+        .expect("message diffusé", |v| {
+            v["type"] == "message" && v["message"]["authorKind"] == "human"
+        })
+        .await;
+    assert_eq!(sent["message"]["context"], context);
+    let reply = c.expect("réponse", is_message("Assistant", "done")).await;
+    assert_eq!(
+        reply["message"]["text"],
+        "Reçu : question [modèle rapide] Contexte : 2 élément(s)"
+    );
+    assert_eq!(reply["message"]["context"], json!([]));
+
+    assert_eq!(
+        e.prompts_of("Assistant")[0][1],
+        "[fil] Maître : question\n\nContexte joint :\n- note « Idée » (n1) :\nUn texte\nsur deux lignes\n- canvas « Plan » (c1) :\nAutre"
+    );
+    // Conservé dans le journal.
+    let late = e.join("Tardif").await;
+    assert_eq!(messages(&late.history)[0]["context"], context);
+    assert_eq!(messages(&late.history)[1]["context"], json!([]));
+
+    // Sans contexte joint, un message n'en a pas.
+    c.say("simple").await;
+    c.expect("réponse suivante", |v| {
+        v["type"] == "message" && v["message"]["text"] == "Reçu : simple [modèle rapide]"
+    })
+    .await;
+    assert_eq!(e.prompts_of("Assistant")[1], ["[fil] Maître : simple"]);
+}
+
+#[tokio::test]
+async fn context_can_be_attached_in_a_private_channel() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    let channel = c.open_channel(Some("Revue"), &["a2"]).await;
+    c.send(json!({
+        "type": "say", "channel": channel["id"], "text": "regarde",
+        "context": [{ "id": "d1", "kind": "document", "title": "Notes", "text": "abc" }]
+    }))
+    .await;
+    c.expect("réponse", is_message("Critique", "done")).await;
+    assert_eq!(
+        e.prompts_of("Critique")[0][1],
+        "[#Revue] Maître : regarde\n\nContexte joint :\n- document « Notes » (d1) :\nabc"
+    );
+}
+
+// --- La route MCP -----------------------------------------------------------
+
+fn http() -> reqwest::Client {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap()
+}
+
+impl Env {
+    fn mcp_url(&self, agent: &str) -> String {
+        format!(
+            "http://{}/api/projects/{}/mcp?agent={agent}",
+            self.host, self.project
+        )
+    }
+
+    /// Un message JSON-RPC au serveur MCP de `agent` ; la réponse JSON.
+    async fn rpc(&self, agent: &str, body: Value) -> Value {
+        let res = http()
+            .post(self.mcp_url(agent))
+            .header("x-binome-token", TOKEN)
+            .body(body.to_string())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), 200, "{body}");
+        res.json().await.unwrap()
+    }
+
+    /// Appelle un outil : le texte du résultat et `isError`.
+    async fn tool(&self, agent: &str, name: &str, arguments: Value) -> (String, bool) {
+        let answer = self
+            .rpc(
+                agent,
+                json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                        "params": { "name": name, "arguments": arguments } }),
+            )
+            .await;
+        let result = &answer["result"];
+        assert_eq!(result["content"][0]["type"], "text", "{answer}");
+        (
+            result["content"][0]["text"].as_str().unwrap().to_string(),
+            result["isError"].as_bool().unwrap(),
+        )
+    }
+}
+
+#[tokio::test]
+async fn the_mcp_route_needs_a_token_a_known_project_and_a_known_agent() {
+    let e = env(two_agents()).await;
+    let ping = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" }).to_string();
+    let post = |url: String, token: Option<&'static str>| {
+        let ping = ping.clone();
+        async move {
+            let mut req = http().post(url).body(ping);
+            if let Some(t) = token {
+                req = req.header("x-binome-token", t);
+            }
+            req.send().await.unwrap().status().as_u16()
+        }
+    };
+    assert_eq!(post(e.mcp_url("a1"), None).await, 401);
+    assert_eq!(post(e.mcp_url("a1"), Some("mauvais")).await, 401);
+    assert_eq!(post(e.mcp_url("a1"), Some(TOKEN)).await, 200);
+    assert_eq!(post(e.mcp_url("a2"), Some(TOKEN)).await, 200);
+    assert_eq!(post(e.mcp_url("fantome"), Some(TOKEN)).await, 404);
+    assert_eq!(post(e.mcp_url(""), Some(TOKEN)).await, 404);
+    let no_agent = format!("http://{}/api/projects/{}/mcp", e.host, e.project);
+    assert_eq!(post(no_agent, Some(TOKEN)).await, 404);
+    let no_project = format!("http://{}/api/projects/inexistant/mcp?agent=a1", e.host);
+    assert_eq!(post(no_project, Some(TOKEN)).await, 404);
+    // Le jeton peut aussi venir de l'adresse, comme pour le reste de l'API.
+    let by_query = format!("{}&token={TOKEN}", e.mcp_url("a1"));
+    assert_eq!(post(by_query, None).await, 200);
+    // Un agent retiré du projet n'a plus de serveur MCP.
+    e.set_agents(vec![agent("a2", "Critique")]).await;
+    assert_eq!(post(e.mcp_url("a1"), Some(TOKEN)).await, 404);
+}
+
+#[tokio::test]
+async fn the_mcp_server_speaks_json_rpc() {
+    let e = env(two_agents()).await;
+    // Une notification n'a pas de réponse : 202 sans corps.
+    let res = http()
+        .post(e.mcp_url("a1"))
+        .header("x-binome-token", TOKEN)
+        .body(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }).to_string())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 202);
+    assert_eq!(res.text().await.unwrap(), "");
+    // Même une notification d'une méthode inconnue.
+    let res = http()
+        .post(e.mcp_url("a1"))
+        .header("x-binome-token", TOKEN)
+        .body(json!({ "jsonrpc": "2.0", "method": "bidule" }).to_string())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 202);
+
+    let init = e
+        .rpc(
+            "a1",
+            json!({ "jsonrpc": "2.0", "id": 7, "method": "initialize",
+                    "params": { "protocolVersion": "2025-03-26", "capabilities": {},
+                                "clientInfo": { "name": "t", "version": "1" } } }),
+        )
+        .await;
+    assert_eq!(init["jsonrpc"], "2.0");
+    assert_eq!(init["id"], 7);
+    assert_eq!(init["result"]["protocolVersion"], "2025-03-26");
+    assert_eq!(init["result"]["capabilities"], json!({ "tools": {} }));
+    assert_eq!(init["result"]["serverInfo"]["name"], "binome");
+    assert!(
+        !init["result"]["serverInfo"]["version"]
+            .as_str()
+            .unwrap()
+            .is_empty()
+    );
+    let default = e
+        .rpc(
+            "a1",
+            json!({ "jsonrpc": "2.0", "id": "x", "method": "initialize" }),
+        )
+        .await;
+    assert_eq!(default["id"], "x", "l'identifiant est rendu tel quel");
+    assert_eq!(default["result"]["protocolVersion"], "2025-06-18");
+
+    let ping = e
+        .rpc("a1", json!({ "jsonrpc": "2.0", "id": 2, "method": "ping" }))
+        .await;
+    assert_eq!(ping, json!({ "jsonrpc": "2.0", "id": 2, "result": {} }));
+
+    let unknown = e
+        .rpc(
+            "a1",
+            json!({ "jsonrpc": "2.0", "id": 3, "method": "resources/list" }),
+        )
+        .await;
+    assert_eq!(unknown["id"], 3);
+    assert_eq!(unknown["error"]["code"], -32601);
+    assert!(unknown.get("result").is_none());
+
+    let list = e
+        .rpc(
+            "a1",
+            json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/list" }),
+        )
+        .await;
+    let names: Vec<_> = list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "ecrire",
+            "ouvrir_canal",
+            "lire_canal",
+            "lister_canaux",
+            "lister_agents"
+        ]
+    );
+    assert_eq!(
+        list["result"]["tools"][1]["inputSchema"]["required"],
+        json!(["agents", "texte"])
+    );
+
+    // Un outil inconnu ou une requête sans nom sont des erreurs de protocole.
+    let call = |params: Value| {
+        e.rpc(
+            "a1",
+            json!({ "jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": params }),
+        )
+    };
+    assert_eq!(
+        call(json!({ "name": "inconnu" })).await["error"]["code"],
+        -32602
+    );
+    assert_eq!(call(json!({})).await["error"]["code"], -32602);
+
+    // Du JSON invalide, ou qui n'est pas un objet.
+    let res = http()
+        .post(e.mcp_url("a1"))
+        .header("x-binome-token", TOKEN)
+        .body("{pas du json")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+    let body: Value = res.json().await.unwrap();
+    assert_eq!(body["error"]["code"], -32700);
+    assert_eq!(body["id"], Value::Null);
+    let array = e.rpc("a1", json!([1, 2])).await;
+    assert_eq!(array["error"]["code"], -32600);
+    // Une réponse (sans méthode) venue du client n'attend rien en retour.
+    let res = http()
+        .post(e.mcp_url("a1"))
+        .header("x-binome-token", TOKEN)
+        .body(json!({ "jsonrpc": "2.0", "result": {} }).to_string())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 202);
+    let no_method = e
+        .rpc("a1", json!({ "jsonrpc": "2.0", "id": 9, "params": {} }))
+        .await;
+    assert_eq!(no_method["error"]["code"], -32600);
+    assert_eq!(no_method["id"], 9);
+}
+
+#[tokio::test]
+async fn the_write_tool_publishes_as_the_agent_and_checks_membership() {
+    let e = env(three_agents()).await;
+    let mut c = e.join("Maître").await;
+    // Publier dans le fil, sans mention : personne n'est réveillé.
+    let (text, error) = e
+        .tool(
+            "a1",
+            "ecrire",
+            json!({ "canal": "fil", "texte": "bonjour le fil" }),
+        )
+        .await;
+    assert_eq!((text.as_str(), error), ("Message publié dans fil.", false));
+    let sent = c
+        .expect("diffusé", |v| {
+            v["type"] == "message" && v["message"]["authorName"] == "Assistant"
+        })
+        .await;
+    assert_eq!(sent["message"]["authorId"], "a1");
+    assert_eq!(sent["message"]["authorKind"], "agent");
+    assert_eq!(sent["message"]["channel"], "fil");
+    assert_eq!(sent["message"]["status"], "done");
+    assert_eq!(sent["message"]["text"], "bonjour le fil");
+    // « FIL » vaut « fil ».
+    let (_, error) = e
+        .tool(
+            "a1",
+            "ecrire",
+            json!({ "canal": " FIL ", "texte": "encore" }),
+        )
+        .await;
+    assert!(!error);
+
+    // Dans un canal : par le nom (casse ignorée) ou par l'id.
+    let channel = c.open_channel(Some("Revue"), &["a1", "a2"]).await;
+    let id = channel["id"].as_str().unwrap();
+    limit_relays(&e, 1);
+    for reference in ["revue", id] {
+        let (text, error) = e
+            .tool(
+                "a1",
+                "ecrire",
+                json!({ "canal": reference, "texte": "salut" }),
+            )
+            .await;
+        assert_eq!(
+            (text.as_str(), error),
+            ("Message publié dans Revue.", false)
+        );
+    }
+    c.expect("message de l'agent dans le canal", |v| {
+        v["type"] == "message"
+            && v["message"]["channel"] == id
+            && v["message"]["authorName"] == "Assistant"
+    })
+    .await;
+
+    // Refus : non-membre, canal inconnu, texte ou argument manquant.
+    let other = c.open_channel(Some("Privé"), &["a2", "a3"]).await;
+    let (text, error) = e
+        .tool(
+            "a1",
+            "ecrire",
+            json!({ "canal": other["id"], "texte": "intrus" }),
+        )
+        .await;
+    assert!(error);
+    assert_eq!(text, "Tu n'es pas membre du canal « Privé ».");
+    let (text, error) = e
+        .tool(
+            "a1",
+            "ecrire",
+            json!({ "canal": "Privé", "texte": "intrus" }),
+        )
+        .await;
+    assert!(error, "{text}");
+    let (text, error) = e
+        .tool(
+            "a1",
+            "ecrire",
+            json!({ "canal": "nulle part", "texte": "x" }),
+        )
+        .await;
+    assert!(error);
+    assert!(
+        text.starts_with("Canal introuvable : « nulle part »"),
+        "{text}"
+    );
+    let (text, error) = e
+        .tool("a1", "ecrire", json!({ "canal": "fil", "texte": "   " }))
+        .await;
+    assert!(error);
+    assert_eq!(text, "Le texte du message est vide.");
+    let (text, error) = e.tool("a1", "ecrire", json!({ "canal": "fil" })).await;
+    assert!(error);
+    assert!(text.contains("texte"), "{text}");
+    let (text, error) = e.tool("a1", "ecrire", json!({ "texte": "x" })).await;
+    assert!(error);
+    assert!(text.contains("canal"), "{text}");
+    let (_, error) = e
+        .tool("a1", "ecrire", json!({ "canal": 3, "texte": "x" }))
+        .await;
+    assert!(error);
+    let h = e.quiet().await;
+    assert!(in_channel(&h, other["id"].as_str().unwrap()).is_empty());
+}
+
+#[tokio::test]
+async fn the_open_channel_tool_creates_or_reuses_a_channel() {
+    let e = env(three_agents()).await;
+    limit_relays(&e, 1);
+    let mut c = e.join("Maître").await;
+    let (name, error) = e
+        .tool(
+            "a1",
+            "ouvrir_canal",
+            json!({ "agents": ["critique"], "texte": "premier", "nom": "Revue" }),
+        )
+        .await;
+    assert_eq!((name.as_str(), error), ("Revue", false));
+    let announced = c.expect("canal annoncé", |v| v["type"] == "channel").await;
+    assert_eq!(announced["channel"]["members"], json!(["a1", "a2"]));
+    assert_eq!(announced["channel"]["createdBy"], "a1");
+    let id = announced["channel"]["id"].as_str().unwrap().to_string();
+    c.expect("premier message", |v| {
+        v["type"] == "message"
+            && v["message"]["channel"] == id.as_str()
+            && v["message"]["text"] == "premier"
+            && v["message"]["authorId"] == "a1"
+    })
+    .await;
+
+    // Mêmes membres (dans un autre ordre, avec soi-même et un doublon) : le canal est réutilisé.
+    let (again, error) = e
+        .tool(
+            "a1",
+            "ouvrir_canal",
+            json!({ "agents": ["Critique", "assistant", "CRITIQUE"], "texte": "second", "nom": "Autre" }),
+        )
+        .await;
+    assert_eq!((again.as_str(), error), ("Revue", false));
+    c.expect("second message dans le même canal", |v| {
+        v["type"] == "message"
+            && v["message"]["channel"] == id.as_str()
+            && v["message"]["text"] == "second"
+    })
+    .await;
+    // Critique, lui, retrouve le même canal en nommant l'agent qui l'a ouvert.
+    let (from_critique, _) = e
+        .tool(
+            "a2",
+            "ouvrir_canal",
+            json!({ "agents": ["Assistant"], "texte": "retour" }),
+        )
+        .await;
+    assert_eq!(from_critique, "Revue");
+
+    // Un nom pris par un autre canal est numéroté ; sans nom, les membres s'enchaînent.
+    let (taken, _) = e
+        .tool(
+            "a1",
+            "ouvrir_canal",
+            json!({ "agents": ["Rédacteur"], "texte": "trio", "nom": "REVUE" }),
+        )
+        .await;
+    assert_eq!(taken, "REVUE 2");
+    let (trio, _) = e
+        .tool(
+            "a1",
+            "ouvrir_canal",
+            json!({ "agents": ["Critique", "Rédacteur"], "texte": "tous" }),
+        )
+        .await;
+    assert_eq!(trio, "Assistant · Critique · Rédacteur");
+
+    // Refus.
+    for (arguments, expected) in [
+        (
+            json!({ "agents": ["Fantôme"], "texte": "x" }),
+            "Agent inconnu : « Fantôme ». Utilise lister_agents pour connaître les noms.",
+        ),
+        (
+            json!({ "agents": [], "texte": "x" }),
+            "Nomme au moins un autre agent que toi.",
+        ),
+        (
+            json!({ "agents": ["Assistant"], "texte": "x" }),
+            "Nomme au moins un autre agent que toi.",
+        ),
+        (
+            json!({ "agents": ["Critique"], "texte": " " }),
+            "Le texte du message est vide.",
+        ),
+    ] {
+        let (text, error) = e.tool("a1", "ouvrir_canal", arguments.clone()).await;
+        assert!(error, "{arguments}");
+        assert_eq!(text, expected, "{arguments}");
+    }
+    for arguments in [
+        json!({ "texte": "x" }),
+        json!({ "agents": "Critique", "texte": "x" }),
+        json!({ "agents": [3], "texte": "x" }),
+        json!({ "agents": ["Critique"] }),
+    ] {
+        let (text, error) = e.tool("a1", "ouvrir_canal", arguments.clone()).await;
+        assert!(error, "{arguments} : {text}");
+    }
+    let channels = e.history().await["channels"].as_array().unwrap().len();
+    assert_eq!(channels, 3, "les refus n'ont rien créé");
+}
+
+#[tokio::test]
+async fn the_read_tool_returns_the_latest_messages_of_a_channel() {
+    let e = env(three_agents()).await;
+    for text in ["un", "deux", "trois"] {
+        e.tool("a1", "ecrire", json!({ "canal": "fil", "texte": text }))
+            .await;
+    }
+    let (all, error) = e.tool("a2", "lire_canal", json!({ "canal": "fil" })).await;
+    assert!(!error);
+    let tails: Vec<_> = all.lines().map(|l| after_clock(l).unwrap()).collect();
+    assert_eq!(
+        tails,
+        ["Assistant : un", "Assistant : deux", "Assistant : trois"]
+    );
+    let (two, _) = e
+        .tool("a2", "lire_canal", json!({ "canal": "FIL", "nombre": 2 }))
+        .await;
+    let tails: Vec<_> = two.lines().map(|l| after_clock(l).unwrap()).collect();
+    assert_eq!(tails, ["Assistant : deux", "Assistant : trois"]);
+    let (one, _) = e
+        .tool("a2", "lire_canal", json!({ "canal": "fil", "nombre": 0 }))
+        .await;
+    assert_eq!(one.lines().count(), 1, "au moins un message");
+
+    // Au plus 100, vingt par défaut.
+    for i in 0..110 {
+        e.tool(
+            "a1",
+            "ecrire",
+            json!({ "canal": "fil", "texte": format!("m{i}") }),
+        )
+        .await;
+    }
+    let (default, _) = e.tool("a2", "lire_canal", json!({ "canal": "fil" })).await;
+    assert_eq!(default.lines().count(), 20);
+    assert!(
+        default
+            .lines()
+            .last()
+            .unwrap()
+            .ends_with("Assistant : m109")
+    );
+    let (most, _) = e
+        .tool("a2", "lire_canal", json!({ "canal": "fil", "nombre": 500 }))
+        .await;
+    assert_eq!(most.lines().count(), 100);
+    assert!(most.lines().next().unwrap().ends_with("Assistant : m10"));
+
+    // Un canal vide, un canal inconnu, un canal dont on n'est pas membre.
+    let mut c = e.join("Maître").await;
+    let channel = c.open_channel(Some("Privé"), &["a2", "a3"]).await;
+    let (empty, error) = e
+        .tool("a2", "lire_canal", json!({ "canal": channel["id"] }))
+        .await;
+    assert_eq!((empty.as_str(), error), ("(aucun message)", false));
+    let (text, error) = e
+        .tool("a1", "lire_canal", json!({ "canal": "Privé" }))
+        .await;
+    assert!(error);
+    assert_eq!(text, "Tu n'es pas membre du canal « Privé ».");
+    let (_, error) = e.tool("a1", "lire_canal", json!({ "canal": "rien" })).await;
+    assert!(error);
+    let (_, error) = e.tool("a1", "lire_canal", json!({})).await;
+    assert!(error);
+    let (_, error) = e
+        .tool(
+            "a1",
+            "lire_canal",
+            json!({ "canal": "fil", "nombre": "beaucoup" }),
+        )
+        .await;
+    assert!(error);
+}
+
+#[tokio::test]
+async fn the_list_tools_show_what_the_agent_can_reach() {
+    let mut fort = agent("a2", "Critique");
+    fort["model"] = json!("fort");
+    let e = env(vec![
+        agent("a1", "Assistant"),
+        fort,
+        agent("a3", "Rédacteur"),
+    ])
+    .await;
+    let mut c = e.join("Maître").await;
+    let (agents, error) = e.tool("a2", "lister_agents", json!({})).await;
+    assert!(!error);
+    assert_eq!(
+        agents,
+        "- Assistant : harness opencode, modèle par défaut\n- Critique : harness opencode, fort (toi)\n- Rédacteur : harness opencode, modèle par défaut"
+    );
+
+    let (alone, _) = e.tool("a1", "lister_canaux", json!({})).await;
+    assert_eq!(
+        alone,
+        "- fil : le fil commun, avec l'humain et tous les agents"
+    );
+    let duo = c.open_channel(Some("Duo"), &["a2", "a3"]).await;
+    let all = c.open_channel(None, &["a1", "a2", "a3"]).await;
+    let (a2, _) = e.tool("a2", "lister_canaux", json!({})).await;
+    assert_eq!(
+        a2,
+        format!(
+            "- fil : le fil commun, avec l'humain et tous les agents\n- Duo (id {}) : Critique, Rédacteur\n- Assistant · Critique · Rédacteur (id {}) : Assistant, Critique, Rédacteur",
+            duo["id"].as_str().unwrap(),
+            all["id"].as_str().unwrap()
+        )
+    );
+    // Assistant n'est pas dans « Duo ».
+    let (a1, _) = e.tool("a1", "lister_canaux", json!({})).await;
+    assert!(!a1.contains("Duo"), "{a1}");
+    assert!(a1.contains("Assistant · Critique · Rédacteur"));
+    // Un agent retiré n'a plus rien à lister.
+    e.set_agents(vec![agent("a2", "Critique")]).await;
+    assert_eq!(
+        e.tool_status("a1", "lister_canaux").await,
+        404,
+        "plus de serveur MCP pour lui"
+    );
+}
+
+impl Env {
+    async fn tool_status(&self, agent: &str, name: &str) -> u16 {
+        http()
+            .post(self.mcp_url(agent))
+            .header("x-binome-token", TOKEN)
+            .body(
+                json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                        "params": { "name": name, "arguments": {} } })
+                .to_string(),
+            )
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .as_u16()
+    }
+}
+
+// --- Le pont stdio ----------------------------------------------------------
+
+/// Échéance de chaque attente : un pont qui bloque doit faire échouer le test vite.
+async fn within<T>(fut: impl std::future::Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(10), fut)
+        .await
+        .expect("délai dépassé")
+}
+
+/// Fait passer `input` (des lignes) par `mcp_bridge` et rend les lignes écrites.
+async fn bridge(url: &str, token: &str, input: &str) -> Vec<Value> {
+    let mut out: Vec<u8> = Vec::new();
+    within(binome_server::mcp_bridge(
+        input.as_bytes(),
+        &mut out,
+        url,
+        token,
+    ))
+    .await
+    .unwrap();
+    String::from_utf8(out)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn the_bridge_relays_each_line_and_writes_the_answers() {
+    let e = env(two_agents()).await;
+    let url = e.mcp_url("a1");
+    let input = [
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }).to_string(),
+        String::new(),
+        json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }).to_string(),
+        "   ".to_string(),
+        json!({ "jsonrpc": "2.0", "id": "deux", "method": "tools/call",
+                "params": { "name": "lister_agents", "arguments": {} } })
+        .to_string(),
+        "pas du json".to_string(),
+        json!({ "jsonrpc": "2.0", "id": 4, "method": "inconnue" }).to_string(),
+    ]
+    .join("\n");
+    let answers = bridge(&url, TOKEN, &input).await;
+    // Une ligne par réponse, dans l'ordre ; ni la notification ni les lignes vides n'en ont.
+    assert_eq!(answers.len(), 4, "{answers:?}");
+    assert_eq!(answers[0]["id"], 1);
+    assert_eq!(answers[0]["result"]["serverInfo"]["name"], "binome");
+    assert_eq!(answers[1]["id"], "deux");
+    assert!(
+        answers[1]["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Assistant : harness opencode, modèle par défaut (toi)")
+    );
+    assert_eq!(answers[2]["error"]["code"], -32700);
+    assert_eq!(answers[3]["id"], 4);
+    assert_eq!(answers[3]["error"]["code"], -32601);
+
+    // Une entrée vide, ou sans retour à la ligne final : rien d'étonnant.
+    assert!(bridge(&url, TOKEN, "").await.is_empty());
+    let last = json!({ "jsonrpc": "2.0", "id": 8, "method": "ping" }).to_string();
+    assert_eq!(bridge(&url, TOKEN, &last).await[0]["id"], 8);
+}
+
+#[tokio::test]
+async fn the_bridge_turns_http_failures_into_json_rpc_errors() {
+    let e = env(two_agents()).await;
+    let request = json!({ "jsonrpc": "2.0", "id": 5, "method": "ping" }).to_string();
+    let notification =
+        json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }).to_string();
+    let input = format!("{request}\n{notification}\n{request}");
+
+    // Mauvais jeton, agent inconnu : une erreur -32603 par requête, rien pour la notification.
+    for (url, token, reason) in [
+        (e.mcp_url("a1"), "mauvais", "401"),
+        (e.mcp_url("fantome"), TOKEN, "404"),
+    ] {
+        let answers = bridge(&url, token, &input).await;
+        assert_eq!(answers.len(), 2, "{answers:?}");
+        for answer in &answers {
+            assert_eq!(answer["id"], 5);
+            assert_eq!(answer["error"]["code"], -32603);
+            assert!(
+                answer["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains(reason),
+                "{answer}"
+            );
+        }
+    }
+
+    // Moteur arrêté : même chose.
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!(
+        "http://{}/api/projects/x/mcp?agent=a1",
+        closed.local_addr().unwrap()
+    );
+    drop(closed);
+    let answers = bridge(&url, TOKEN, &input).await;
+    assert_eq!(answers.len(), 2);
+    assert_eq!(answers[0]["error"]["code"], -32603);
+    assert_eq!(answers[0]["id"], 5);
+}
+
+/// Le vrai programme `binome mcp`, ses entrées et ses sorties.
+struct BridgeProcess {
+    child: tokio::process::Child,
+    stdin: Option<tokio::process::ChildStdin>,
+    stdout: tokio::io::BufReader<tokio::process::ChildStdout>,
+}
+
+impl BridgeProcess {
+    fn spawn(url: &str, token: &str) -> Self {
+        let mut child = tokio::process::Command::new(binome_bin())
+            .args(["mcp", "--url", url, "--token", token])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::inherit())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let stdin = child.stdin.take();
+        let stdout = tokio::io::BufReader::new(child.stdout.take().unwrap());
+        Self {
+            child,
+            stdin,
+            stdout,
+        }
+    }
+
+    async fn send(&mut self, msg: &Value) {
+        use tokio::io::AsyncWriteExt;
+        let stdin = self.stdin.as_mut().unwrap();
+        stdin
+            .write_all(format!("{msg}\n").as_bytes())
+            .await
+            .unwrap();
+        stdin.flush().await.unwrap();
+    }
+
+    async fn line(&mut self) -> Value {
+        use tokio::io::AsyncBufReadExt;
+        let mut line = String::new();
+        let n = within(self.stdout.read_line(&mut line)).await.unwrap();
+        assert!(n > 0, "le pont s'est arrêté");
+        serde_json::from_str(&line).unwrap()
+    }
+}
+
+#[tokio::test]
+async fn the_binome_mcp_command_bridges_stdio_to_the_engine() {
+    let e = env(two_agents()).await;
+    let mut p = BridgeProcess::spawn(&e.mcp_url("a2"), TOKEN);
+    p.send(&json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                    "params": { "protocolVersion": "2025-06-18" } }))
+        .await;
+    let init = p.line().await;
+    assert_eq!(init["id"], 1);
+    assert_eq!(init["result"]["serverInfo"]["name"], "binome");
+    // Une notification ne produit aucune ligne : la suivante est la réponse à l'appel d'outil.
+    p.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
+        .await;
+    p.send(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                    "params": { "name": "ecrire",
+                                "arguments": { "canal": "fil", "texte": "par le pont" } } }))
+        .await;
+    let call = p.line().await;
+    assert_eq!(call["id"], 2);
+    assert_eq!(call["result"]["isError"], false);
+    assert_eq!(
+        call["result"]["content"][0]["text"],
+        "Message publié dans fil."
+    );
+    let h = e.history().await;
+    assert!(in_channel(&h, "fil").contains(&("Critique".to_string(), "par le pont".to_string())));
+
+    // À la fin de l'entrée, le pont se termine.
+    p.stdin = None;
+    let status = within(p.child.wait()).await.unwrap();
+    assert!(status.success());
+
+    // Un mauvais jeton donne une erreur JSON-RPC, pas un arrêt.
+    let mut bad = BridgeProcess::spawn(&e.mcp_url("a2"), "mauvais");
+    bad.send(&json!({ "jsonrpc": "2.0", "id": 3, "method": "ping" }))
+        .await;
+    let answer = bad.line().await;
+    assert_eq!(answer["id"], 3);
+    assert_eq!(answer["error"]["code"], -32603);
+}
+
+#[tokio::test]
+async fn the_agents_reach_the_engine_on_its_real_port() {
+    // Le port est celui que `serve` a vraiment ouvert (ici, choisi par le
+    // système) : l'agent qui appelle un outil le prouve.
+    let e = env_mcp(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    c.say("outil:agents").await;
+    let done = c.expect("réponse", is_message("Assistant", "done")).await;
+    assert!(
+        done["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("- Critique : harness opencode"),
+        "{done}"
+    );
+    assert_eq!(e.state.mcp_command().as_deref(), Some(binome_bin()));
+}
+
+#[tokio::test]
+async fn without_a_mcp_command_agents_get_no_tools() {
+    let e = env(two_agents()).await;
+    assert_eq!(e.state.mcp_command(), None);
+    let mut c = e.join("Maître").await;
+    c.say("outil:agents").await;
+    let done = c.expect("réponse", is_message("Assistant", "done")).await;
+    assert_eq!(done["message"]["text"], "Outil : aucun serveur MCP");
+    // Et la consigne n'en parle pas.
+    assert!(
+        !e.prompts_of("Assistant")[0][0].contains("outils MCP"),
+        "{:?}",
+        e.prompts_of("Assistant")
     );
 }
