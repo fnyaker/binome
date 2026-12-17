@@ -47,7 +47,10 @@ impl Default for HarnessPrefs {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+/// Nombre de messages que les agents peuvent s'échanger sans l'humain.
+pub const DEFAULT_RELAY_LIMIT: u32 = 8;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub theme: Theme,
@@ -56,6 +59,21 @@ pub struct Settings {
     /// Harness qui fournit l'agent de chaque nouveau projet.
     pub default_harness: Option<String>,
     pub write_mode: WriteMode,
+    /// Garde-fou : messages d'agents remis à d'autres agents depuis le dernier
+    /// message humain, au-delà desquels on ne remet plus rien.
+    pub relay_limit: u32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            theme: Theme::default(),
+            harnesses: BTreeMap::new(),
+            default_harness: None,
+            write_mode: WriteMode::default(),
+            relay_limit: DEFAULT_RELAY_LIMIT,
+        }
+    }
 }
 
 impl Settings {
@@ -164,6 +182,10 @@ mod tests {
         assert_eq!(json["theme"], "system");
         assert_eq!(json["writeMode"], "direct");
         assert_eq!(json["defaultHarness"], serde_json::Value::Null);
+        assert_eq!(json["relayLimit"], 8);
+        assert_eq!(s.relay_limit, DEFAULT_RELAY_LIMIT);
+        let custom: Settings = serde_json::from_str(r#"{"relayLimit":3}"#).unwrap();
+        assert_eq!(custom.relay_limit, 3);
     }
 
     fn agent(id: &str, name: &str, harness: &str) -> ProjectAgent {

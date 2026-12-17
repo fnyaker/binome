@@ -14,7 +14,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use binome_core::loro::{ExportMode, LoroDoc};
-use binome_core::{Actor, ops};
+use binome_core::protocol::{ChatMessage, MessageStatus};
+use binome_core::{Actor, ActorKind, ops};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -22,7 +23,7 @@ use time::format_description::well_known::Rfc3339;
 
 pub mod settings;
 
-pub use settings::{HarnessPrefs, ProjectAgent, Settings, Theme, WriteMode};
+pub use settings::{DEFAULT_RELAY_LIMIT, HarnessPrefs, ProjectAgent, Settings, Theme, WriteMode};
 
 const INDEX_FILE: &str = "project.json";
 const SETTINGS_FILE: &str = "reglages.json";
@@ -292,9 +293,111 @@ impl Journal {
                  summary    TEXT NOT NULL,
                  size       INTEGER NOT NULL,
                  update_bin BLOB NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS messages (
+                 id          TEXT PRIMARY KEY,
+                 channel     TEXT NOT NULL,
+                 author_id   TEXT NOT NULL,
+                 author_name TEXT NOT NULL,
+                 author_kind TEXT NOT NULL,
+                 text        TEXT NOT NULL,
+                 thought     TEXT NOT NULL,
+                 at          TEXT NOT NULL,
+                 status      TEXT NOT NULL,
+                 activities  TEXT NOT NULL
              );",
         )?;
         Ok(Self { conn })
+    }
+
+    /// Enregistre un nouveau message de la conversation.
+    pub fn add_message(&self, m: &ChatMessage) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO messages
+                 (id, channel, author_id, author_name, author_kind, text, thought, at, status, activities)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                m.id,
+                m.channel,
+                m.author_id,
+                m.author_name,
+                word(&m.author_kind),
+                m.text,
+                m.thought,
+                m.at,
+                word(&m.status),
+                serde_json::to_string(&m.activities)?
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Remplace le contenu d'un message (texte, réflexion, état, activités).
+    pub fn update_message(&self, m: &ChatMessage) -> Result<()> {
+        let changed = self.conn.execute(
+            "UPDATE messages SET text = ?2, thought = ?3, status = ?4, activities = ?5
+             WHERE id = ?1",
+            params![
+                m.id,
+                m.text,
+                m.thought,
+                word(&m.status),
+                serde_json::to_string(&m.activities)?
+            ],
+        )?;
+        if changed == 0 {
+            return Err(StoreError::NotFound(m.id.clone()));
+        }
+        Ok(())
+    }
+
+    /// Les `limit` derniers messages, du plus ancien au plus récent.
+    pub fn recent_messages(&self, limit: usize) -> Result<Vec<ChatMessage>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, channel, author_id, author_name, author_kind, text, thought, at, status, activities
+             FROM messages ORDER BY rowid DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map([limit as i64], |r| {
+            Ok((
+                ChatMessage {
+                    id: r.get(0)?,
+                    channel: r.get(1)?,
+                    author_id: r.get(2)?,
+                    author_name: r.get(3)?,
+                    author_kind: ActorKind::Human,
+                    text: r.get(5)?,
+                    thought: r.get(6)?,
+                    at: r.get(7)?,
+                    status: MessageStatus::Done,
+                    activities: Vec::new(),
+                },
+                (
+                    r.get::<_, String>(4)?,
+                    r.get::<_, String>(8)?,
+                    r.get::<_, String>(9)?,
+                ),
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (mut m, (kind, status, activities)) = row?;
+            m.author_kind = from_word(&kind)?;
+            m.status = from_word(&status)?;
+            m.activities = serde_json::from_str(&activities)?;
+            out.push(m);
+        }
+        out.reverse();
+        Ok(out)
+    }
+
+    /// Un message resté « streaming » (le moteur s'est arrêté pendant qu'il
+    /// s'écrivait) ne se terminera jamais : on le passe en erreur.
+    /// Renvoie le nombre de messages corrigés.
+    pub fn fail_streaming_messages(&self) -> Result<usize> {
+        Ok(self.conn.execute(
+            "UPDATE messages SET status = ?1 WHERE status = ?2",
+            params![word(&MessageStatus::Error), word(&MessageStatus::Streaming)],
+        )?)
     }
 
     pub fn append(&self, actor: &Actor, summary: &str, update: &[u8]) -> Result<()> {
@@ -334,6 +437,20 @@ impl Journal {
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
+}
+
+/// Un mot d'énumération JSON (« agent », « done »…) tel qu'on le range en base.
+fn word<T: Serialize>(v: &T) -> String {
+    serde_json::to_value(v)
+        .ok()
+        .and_then(|v| v.as_str().map(String::from))
+        .unwrap_or_default()
+}
+
+fn from_word<T: serde::de::DeserializeOwned>(w: &str) -> Result<T> {
+    Ok(serde_json::from_value(serde_json::Value::String(
+        w.to_string(),
+    ))?)
 }
 
 /// Mis à la corbeille à `deleted_at`, le projet a-t-il dépassé `max_age` ?
@@ -396,6 +513,116 @@ mod tests {
         assert_eq!(entries[0].actor_name, "Maître");
         assert_eq!(entries[0].actor_kind, "human");
         assert_eq!(entries[1].actor_kind, "system");
+    }
+
+    fn chat_message(id: &str, text: &str) -> ChatMessage {
+        ChatMessage {
+            id: id.into(),
+            channel: "fil".into(),
+            author_id: "a1".into(),
+            author_name: "Assistant".into(),
+            author_kind: ActorKind::Agent,
+            text: text.into(),
+            thought: String::new(),
+            at: "2026-01-02T03:04:05Z".into(),
+            status: MessageStatus::Streaming,
+            activities: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn messages_are_stored_and_read_back_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let p = store.create_project("m").unwrap();
+        let j = store.journal(&p.id).unwrap();
+        assert!(j.recent_messages(10).unwrap().is_empty());
+
+        let mut first = chat_message("m1", "un");
+        first.author_kind = ActorKind::Human;
+        first.status = MessageStatus::Done;
+        first.thought = "pensée".into();
+        first.activities = vec![binome_core::protocol::Activity::Tool {
+            id: "t".into(),
+            title: "Outil".into(),
+            status: binome_core::protocol::ToolStatus::Pending,
+        }];
+        j.add_message(&first).unwrap();
+        j.add_message(&chat_message("m2", "deux")).unwrap();
+        j.add_message(&chat_message("m3", "trois")).unwrap();
+
+        // Les plus récents, dans l'ordre d'écriture, même après mise à jour.
+        let mut second = chat_message("m2", "deux, fini");
+        second.status = MessageStatus::Cancelled;
+        second.thought = "réfléchi".into();
+        second.activities = vec![binome_core::protocol::Activity::plan(vec![])];
+        j.update_message(&second).unwrap();
+        let last_two = j.recent_messages(2).unwrap();
+        let ids: Vec<_> = last_two.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["m2", "m3"]);
+        assert_eq!(last_two[0], {
+            let mut s = second.clone();
+            s.at = "2026-01-02T03:04:05Z".into();
+            s
+        });
+        assert_eq!(j.recent_messages(10).unwrap().len(), 3);
+        assert_eq!(j.recent_messages(10).unwrap()[0], first);
+
+        // Un autre accès au même journal les relit.
+        let again = store.journal(&p.id).unwrap().recent_messages(10).unwrap();
+        assert_eq!(again.len(), 3);
+        assert_eq!(again[0].author_kind, ActorKind::Human);
+    }
+
+    #[test]
+    fn updating_leaves_the_author_and_date_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let p = store.create_project("m").unwrap();
+        let j = store.journal(&p.id).unwrap();
+        j.add_message(&chat_message("m1", "début")).unwrap();
+        let mut changed = chat_message("m1", "fin");
+        changed.author_name = "Autre".into();
+        changed.channel = "autre".into();
+        changed.at = "2030-01-01T00:00:00Z".into();
+        j.update_message(&changed).unwrap();
+        let got = &j.recent_messages(1).unwrap()[0];
+        assert_eq!(got.text, "fin");
+        assert_eq!(got.author_name, "Assistant");
+        assert_eq!(got.channel, "fil");
+        assert_eq!(got.at, "2026-01-02T03:04:05Z");
+    }
+
+    #[test]
+    fn updating_an_unknown_message_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let p = store.create_project("m").unwrap();
+        let j = store.journal(&p.id).unwrap();
+        assert!(matches!(
+            j.update_message(&chat_message("absent", "x")),
+            Err(StoreError::NotFound(id)) if id == "absent"
+        ));
+        j.add_message(&chat_message("m1", "x")).unwrap();
+        assert!(j.add_message(&chat_message("m1", "y")).is_err());
+    }
+
+    #[test]
+    fn interrupted_messages_become_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let p = store.create_project("m").unwrap();
+        let j = store.journal(&p.id).unwrap();
+        assert_eq!(j.fail_streaming_messages().unwrap(), 0);
+        j.add_message(&chat_message("m1", "en cours")).unwrap();
+        let mut done = chat_message("m2", "fini");
+        done.status = MessageStatus::Done;
+        j.add_message(&done).unwrap();
+        assert_eq!(j.fail_streaming_messages().unwrap(), 1);
+        let all = j.recent_messages(10).unwrap();
+        assert_eq!(all[0].status, MessageStatus::Error);
+        assert_eq!(all[1].status, MessageStatus::Done);
+        assert_eq!(j.fail_streaming_messages().unwrap(), 0);
     }
 
     #[test]

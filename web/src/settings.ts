@@ -30,6 +30,13 @@ export function withHarnessPrefs(s: Settings, id: string, patch: Partial<Harness
   };
 }
 
+/** Nouveaux réglages avec le garde-fou `relayLimit` (entier ≥ 1) ; une valeur
+ * invalide (saisie vide) laisse les réglages tels quels. */
+export function withRelayLimit(s: Settings, value: number): Settings {
+  if (!Number.isFinite(value)) return s;
+  return { ...s, relayLimit: Math.max(1, Math.floor(value)) };
+}
+
 /** Option de session d'un harness prêt, par catégorie (`model`, `thought_level`). */
 export function optionOf(h: Harness, category: string): ConfigOption | undefined {
   if (h.status.state !== "ready") return undefined;

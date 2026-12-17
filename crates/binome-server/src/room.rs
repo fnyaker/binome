@@ -6,11 +6,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::extract::ws::Message;
+use binome_agents::Agents;
 use binome_core::loro::{ExportMode, LoroDoc};
 use binome_core::protocol::{Frame, Peer, ServerMsg};
 use binome_core::{Actor, CoreError};
 use binome_store::{Journal, Store};
 use tokio::sync::broadcast;
+
+use crate::chat::Chat;
 
 /// Identifiant d'une connexion WebSocket. `0` désigne le moteur lui-même.
 pub type ConnId = u64;
@@ -35,13 +38,15 @@ pub struct Room {
     saving: Mutex<()>,
     /// Projet supprimé : plus de sauvegarde, les connexions se ferment.
     closed: AtomicBool,
+    chat: Chat,
 }
 
 impl Room {
-    pub fn load(store: &Store, id: &str) -> anyhow::Result<Arc<Self>> {
+    pub fn load(store: &Store, id: &str, agents: &Agents) -> anyhow::Result<Arc<Self>> {
         let doc = store.load_doc(id)?;
         let journal = store.journal(id)?;
         let (tx, _) = broadcast::channel(1024);
+        let chat = Chat::new(id, store.clone(), agents.clone(), tx.clone())?;
         Ok(Arc::new(Self {
             id: id.to_string(),
             doc: Mutex::new(doc),
@@ -51,11 +56,13 @@ impl Room {
             dirty: AtomicBool::new(false),
             saving: Mutex::new(()),
             closed: AtomicBool::new(false),
+            chat,
         }))
     }
 
-    pub fn subscribe(&self) -> broadcast::Receiver<Outgoing> {
-        self.tx.subscribe()
+    /// La conversation du projet.
+    pub fn chat(&self) -> &Chat {
+        &self.chat
     }
 
     pub fn snapshot(&self) -> anyhow::Result<Vec<u8>> {
@@ -173,6 +180,7 @@ impl Room {
             let _saving = self.saving.lock().unwrap();
             self.closed.store(true, Ordering::Release);
         }
+        self.chat.shutdown();
         self.broadcast_json(
             ENGINE_CONN,
             &ServerMsg::Closed {

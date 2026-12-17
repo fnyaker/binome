@@ -12,6 +12,10 @@ const DATA = mkdtempSync(join(tmpdir(), "binome-e2e-"));
 // HOME isolés, pour que les tests ne dépendent pas de ce qui est installé.
 const HARNAIS = resolve(dirname(fileURLToPath(import.meta.url)), "e2e/harnais");
 const HOME = mkdtempSync(join(tmpdir(), "binome-e2e-home-"));
+// Binaires construits par cargo : chemins absolus, `CARGO_TARGET_DIR` éventuel
+// compris (relatif à la racine du dépôt, où cargo est lancé).
+const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const CIBLE = resolve(RACINE, process.env.CARGO_TARGET_DIR || "target", "debug");
 
 export default defineConfig({
   testDir: "e2e",
@@ -27,9 +31,9 @@ export default defineConfig({
     // La compilation garde l'environnement d'origine (cargo introuvable sinon) ;
     // seul le moteur lancé ensuite reçoit l'environnement restreint.
     command:
-      `cargo build -q -p binome && ` +
-      `env -i PATH=${HARNAIS}:/usr/bin:/bin HOME=${HOME} ` +
-      `"\${CARGO_TARGET_DIR:-target}/debug/binome" --port ${PORT} --no-open --token e2e --data ${DATA}`,
+      `cargo build -q -p binome -p binome-agents --bins && ` +
+      `env -i PATH=${HARNAIS}:/usr/bin:/bin HOME=${HOME} BINOME_FAUX_HARNESS=${CIBLE}/binome-faux-harness ` +
+      `${CIBLE}/binome --port ${PORT} --no-open --token e2e --data ${DATA}`,
     cwd: "..",
     url: `http://127.0.0.1:${PORT}/api/health`,
     timeout: 300_000,

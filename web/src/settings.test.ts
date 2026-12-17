@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ConfigOption, Harness, ProjectAgent, Settings } from "./api";
 import * as T from "./settings";
 
-const settings = (): Settings => ({ theme: "system", harnesses: {}, defaultHarness: null, writeMode: "direct" });
+const settings = (): Settings => ({ theme: "system", harnesses: {}, defaultHarness: null, writeMode: "direct", relayLimit: 8 });
 
 const harness = (id: string, options: ConfigOption[] = []): Harness => ({
   id,
@@ -132,5 +132,24 @@ describe("libellés des choix", () => {
     expect(T.choiceName(h, "model", "z")).toBe("z");
     expect(T.choiceName(undefined, "model", "a")).toBe("a");
     expect(T.choiceName(h, "model", null)).toBeNull();
+  });
+});
+
+describe("withRelayLimit", () => {
+  it("garde un entier d'au moins 1", () => {
+    expect(T.withRelayLimit(settings(), 3).relayLimit).toBe(3);
+    expect(T.withRelayLimit(settings(), 1).relayLimit).toBe(1);
+    expect(T.withRelayLimit(settings(), 0).relayLimit).toBe(1);
+    expect(T.withRelayLimit(settings(), -4).relayLimit).toBe(1);
+    expect(T.withRelayLimit(settings(), 2.7).relayLimit).toBe(2);
+  });
+
+  it("ignore une saisie vide ou invalide", () => {
+    expect(T.withRelayLimit(settings(), Number.NaN)).toEqual(settings());
+  });
+
+  it("ne touche pas au reste", () => {
+    const s = { ...settings(), theme: "dark" as const };
+    expect(T.withRelayLimit(s, 5)).toEqual({ ...s, relayLimit: 5 });
   });
 });

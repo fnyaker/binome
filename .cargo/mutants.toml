@@ -1,4 +1,10 @@
 # Configuration de cargo-mutants.
 # main.rs ne fait que lire les options et lancer le serveur : il est couvert
 # par le test navigateur (web/e2e), que cargo-mutants ne lance pas.
-exclude_globs = ["crates/binome/src/main.rs"]
+#
+# binome-faux-harness est un outil de test (un faux harness ACP) : ses
+# comportements sont vérifiés par les tests de session et de conversation.
+exclude_globs = [
+    "crates/binome/src/main.rs",
+    "crates/binome-agents/src/bin/binome-faux-harness.rs",
+]

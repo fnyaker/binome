@@ -69,6 +69,8 @@ export interface Settings {
   /** Harness qui fournit l'agent « Assistant » des nouveaux projets. */
   defaultHarness: string | null;
   writeMode: WriteMode;
+  /** Échanges entre agents avant pause (garde-fou, au moins 1). */
+  relayLimit: number;
 }
 
 /** Option de session ACP à choix : modèle (`model`), effort (`thought_level`)… */

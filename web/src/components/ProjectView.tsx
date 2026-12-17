@@ -5,6 +5,7 @@ import * as S from "../schema";
 import { choiceName } from "../settings";
 import { ProjectSync } from "../sync";
 import HarnessPanel from "./HarnessPanel";
+import ChatPanel from "./ChatPanel";
 import Canvas from "./Canvas";
 import DocEditor from "./DocEditor";
 import ProjectSettingsDialog from "./ProjectSettingsDialog";
@@ -17,6 +18,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
 
   const [canvas, setCanvas] = createSignal(S.ROOT_CANVAS);
   const [openDoc, setOpenDoc] = createSignal<string | null>(null);
+  const [chatOpen, setChatOpen] = createSignal(true);
   const [dialog, setDialog] = createSignal<"settings" | "project" | null>(null);
   const [info, { mutate: setInfo }] = createResource(async () =>
     (await api.listProjects()).find((p) => p.id === props.projectId),
@@ -102,7 +104,11 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   );
 
   return (
-    <div class="project" classList={{ "with-doc": !!currentDoc() }}>
+    <div
+      class="project"
+      classList={{ "with-doc": !!currentDoc() }}
+      style={{ "grid-template-columns": `260px 1fr${currentDoc() ? " 420px" : ""} ${chatOpen() ? "360px" : "40px"}` }}
+    >
       <aside class="sidebar">
         <button class="link back" onClick={props.onLeave}>
           ← Projets
@@ -272,6 +278,14 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       <Show when={currentDoc()} keyed>
         {(id) => <DocEditor sync={sync} docId={id} onClose={() => setOpenDoc(null)} />}
       </Show>
+
+      <ChatPanel
+        sync={sync}
+        agents={info()?.agents ?? []}
+        open={chatOpen()}
+        onToggle={() => setChatOpen((o) => !o)}
+        onOpenSettings={() => setDialog("project")}
+      />
     </div>
   );
 }

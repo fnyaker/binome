@@ -9,7 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Actor, CoreError, Result};
+use crate::{Actor, ActorKind, CoreError, Result};
 
 pub const TAG_UPDATE: u8 = 1;
 pub const TAG_SNAPSHOT: u8 = 2;
@@ -49,12 +49,28 @@ impl Frame {
 
 /// Messages de contrôle envoyés par un client.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum ClientMsg {
     /// Premier message obligatoire : qui se connecte.
     Hello { actor: Actor },
     /// État de présence libre (canevas affiché, curseur, sélection…).
     Presence { state: serde_json::Value },
+    /// L'humain écrit dans un canal de conversation.
+    Say { channel: String, text: String },
+    /// Arrête le tour en cours d'un agent (`agent_id` absent : tous).
+    Stop {
+        #[serde(default)]
+        agent_id: Option<String>,
+    },
+    /// Réponse à une demande d'autorisation (`option_id` nul : refuser).
+    Permit {
+        request_id: String,
+        option_id: Option<String>,
+    },
 }
 
 /// Messages de contrôle envoyés par le serveur.
@@ -84,6 +100,183 @@ pub enum ServerMsg {
     Closed {
         reason: String,
     },
+    /// Conversation en cours, envoyée juste après `welcome`.
+    History {
+        messages: Vec<ChatMessage>,
+        agents: Vec<AgentStatus>,
+        permissions: Vec<Permission>,
+    },
+    /// Nouveau message, ou remplacement complet d'un message (même `id`).
+    Message {
+        message: ChatMessage,
+    },
+    /// Morceau à ajouter à la fin d'un message en cours d'écriture.
+    Chunk {
+        message_id: String,
+        kind: ChunkKind,
+        text: String,
+    },
+    /// Remplace l'activité de même `id` d'un message (ou l'ajoute).
+    Activity {
+        message_id: String,
+        activity: Activity,
+    },
+    /// Un agent change d'état.
+    AgentState {
+        agent_id: String,
+        state: AgentState,
+        detail: Option<String>,
+    },
+    /// Un agent demande l'autorisation de faire quelque chose.
+    Permission(Permission),
+    /// La demande d'autorisation a reçu sa réponse (ou est caduque).
+    PermissionDone {
+        request_id: String,
+    },
+}
+
+/// Un message de la conversation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatMessage {
+    pub id: String,
+    pub channel: String,
+    pub author_id: String,
+    pub author_name: String,
+    pub author_kind: ActorKind,
+    pub text: String,
+    /// Réflexion de l'agent, séparée de la réponse.
+    pub thought: String,
+    /// Date de création, RFC 3339.
+    pub at: String,
+    pub status: MessageStatus,
+    pub activities: Vec<Activity>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MessageStatus {
+    Streaming,
+    Done,
+    Cancelled,
+    Error,
+}
+
+/// Ce que fait un agent pendant son tour : un outil, ou son plan.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Activity {
+    Tool {
+        id: String,
+        title: String,
+        status: ToolStatus,
+    },
+    Plan {
+        /// Toujours `"plan"` : un message n'a qu'un plan.
+        id: String,
+        entries: Vec<PlanEntry>,
+    },
+}
+
+impl Activity {
+    /// Le plan d'un message.
+    pub fn plan(entries: Vec<PlanEntry>) -> Self {
+        Activity::Plan {
+            id: "plan".into(),
+            entries,
+        }
+    }
+
+    pub fn id(&self) -> &str {
+        match self {
+            Activity::Tool { id, .. } | Activity::Plan { id, .. } => id,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolStatus {
+    Pending,
+    InProgress,
+    Completed,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlanEntry {
+    pub content: String,
+    pub status: PlanStatus,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlanStatus {
+    Pending,
+    InProgress,
+    Completed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChunkKind {
+    Text,
+    Thought,
+}
+
+/// État d'un agent, tel que l'interface l'affiche.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AgentState {
+    Idle,
+    Starting,
+    Thinking,
+    Waiting,
+    NeedsAuth,
+    Error,
+}
+
+/// État d'un agent avec son éventuel détail (dans `history`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentStatus {
+    pub agent_id: String,
+    pub state: AgentState,
+    pub detail: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PermissionKind {
+    AllowOnce,
+    AllowAlways,
+    RejectOnce,
+    RejectAlways,
+}
+
+impl PermissionKind {
+    pub fn is_reject(self) -> bool {
+        matches!(self, Self::RejectOnce | Self::RejectAlways)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PermissionOption {
+    pub option_id: String,
+    pub name: String,
+    pub kind: PermissionKind,
+}
+
+/// Une demande d'autorisation en attente de réponse.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Permission {
+    pub request_id: String,
+    pub agent_id: String,
+    pub message_id: String,
+    pub title: String,
+    pub options: Vec<PermissionOption>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -118,5 +311,208 @@ mod tests {
         })
         .unwrap();
         assert_eq!(s, r#"{"type":"leave","actorId":"a"}"#);
+    }
+
+    fn json<T: Serialize>(v: &T) -> serde_json::Value {
+        serde_json::to_value(v).unwrap()
+    }
+
+    fn parse(s: &str) -> serde_json::Value {
+        serde_json::from_str(s).unwrap()
+    }
+
+    #[test]
+    fn conversation_client_messages() {
+        let say: ClientMsg =
+            serde_json::from_str(r#"{"type":"say","channel":"fil","text":"salut"}"#).unwrap();
+        assert!(
+            matches!(say, ClientMsg::Say { ref channel, ref text } if channel == "fil" && text == "salut")
+        );
+        let all: ClientMsg = serde_json::from_str(r#"{"type":"stop"}"#).unwrap();
+        assert!(matches!(all, ClientMsg::Stop { agent_id: None }));
+        let one: ClientMsg = serde_json::from_str(r#"{"type":"stop","agentId":"a1"}"#).unwrap();
+        assert!(matches!(one, ClientMsg::Stop { agent_id: Some(ref a) } if a == "a1"));
+        let yes: ClientMsg =
+            serde_json::from_str(r#"{"type":"permit","requestId":"r1","optionId":"ok"}"#).unwrap();
+        assert!(
+            matches!(yes, ClientMsg::Permit { ref request_id, option_id: Some(ref o) } if request_id == "r1" && o == "ok")
+        );
+        let no: ClientMsg =
+            serde_json::from_str(r#"{"type":"permit","requestId":"r1","optionId":null}"#).unwrap();
+        assert!(matches!(
+            no,
+            ClientMsg::Permit {
+                option_id: None,
+                ..
+            }
+        ));
+    }
+
+    fn message() -> ChatMessage {
+        ChatMessage {
+            id: "m1".into(),
+            channel: "fil".into(),
+            author_id: "a1".into(),
+            author_name: "Assistant".into(),
+            author_kind: ActorKind::Agent,
+            text: "Bonjour".into(),
+            thought: "Hmm".into(),
+            at: "2026-01-02T03:04:05Z".into(),
+            status: MessageStatus::Streaming,
+            activities: vec![
+                Activity::Tool {
+                    id: "t1".into(),
+                    title: "Lecture".into(),
+                    status: ToolStatus::InProgress,
+                },
+                Activity::plan(vec![PlanEntry {
+                    content: "Étape".into(),
+                    status: PlanStatus::Pending,
+                }]),
+            ],
+        }
+    }
+
+    const MESSAGE_JSON: &str = r#"{"id":"m1","channel":"fil","authorId":"a1","authorName":"Assistant","authorKind":"agent","text":"Bonjour","thought":"Hmm","at":"2026-01-02T03:04:05Z","status":"streaming","activities":[{"kind":"tool","id":"t1","title":"Lecture","status":"in_progress"},{"kind":"plan","id":"plan","entries":[{"content":"Étape","status":"pending"}]}]}"#;
+
+    #[test]
+    fn chat_message_json_shape() {
+        assert_eq!(json(&message()), parse(MESSAGE_JSON));
+        let back: ChatMessage = serde_json::from_str(MESSAGE_JSON).unwrap();
+        assert_eq!(back, message());
+        assert_eq!(message().activities[0].id(), "t1");
+        assert_eq!(message().activities[1].id(), "plan");
+    }
+
+    #[test]
+    fn statuses_are_spelled_as_the_spec() {
+        for (s, w) in [
+            (MessageStatus::Streaming, "streaming"),
+            (MessageStatus::Done, "done"),
+            (MessageStatus::Cancelled, "cancelled"),
+            (MessageStatus::Error, "error"),
+        ] {
+            assert_eq!(json(&s), w);
+        }
+        for (s, w) in [
+            (ToolStatus::Pending, "pending"),
+            (ToolStatus::InProgress, "in_progress"),
+            (ToolStatus::Completed, "completed"),
+            (ToolStatus::Failed, "failed"),
+        ] {
+            assert_eq!(json(&s), w);
+        }
+        for (s, w) in [
+            (PlanStatus::Pending, "pending"),
+            (PlanStatus::InProgress, "in_progress"),
+            (PlanStatus::Completed, "completed"),
+        ] {
+            assert_eq!(json(&s), w);
+        }
+        for (s, w) in [
+            (AgentState::Idle, "idle"),
+            (AgentState::Starting, "starting"),
+            (AgentState::Thinking, "thinking"),
+            (AgentState::Waiting, "waiting"),
+            (AgentState::NeedsAuth, "needsAuth"),
+            (AgentState::Error, "error"),
+        ] {
+            assert_eq!(json(&s), w);
+        }
+        for (k, w) in [
+            (PermissionKind::AllowOnce, "allow_once"),
+            (PermissionKind::AllowAlways, "allow_always"),
+            (PermissionKind::RejectOnce, "reject_once"),
+            (PermissionKind::RejectAlways, "reject_always"),
+        ] {
+            assert_eq!(json(&k), w);
+            assert_eq!(k.is_reject(), w.starts_with("reject"));
+        }
+        assert_eq!(json(&ChunkKind::Text), "text");
+        assert_eq!(json(&ChunkKind::Thought), "thought");
+        assert_eq!(json(&ActorKind::System), "system");
+    }
+
+    fn permission() -> Permission {
+        Permission {
+            request_id: "r1".into(),
+            agent_id: "a1".into(),
+            message_id: "m1".into(),
+            title: "Écrire".into(),
+            options: vec![PermissionOption {
+                option_id: "ok".into(),
+                name: "Autoriser".into(),
+                kind: PermissionKind::AllowOnce,
+            }],
+        }
+    }
+
+    const PERMISSION_FIELDS: &str = r#""requestId":"r1","agentId":"a1","messageId":"m1","title":"Écrire","options":[{"optionId":"ok","name":"Autoriser","kind":"allow_once"}]"#;
+
+    #[test]
+    fn conversation_server_messages() {
+        let tool = Activity::Tool {
+            id: "t1".into(),
+            title: "Lecture".into(),
+            status: ToolStatus::Completed,
+        };
+        let cases: Vec<(ServerMsg, String)> = vec![
+            (
+                ServerMsg::History {
+                    messages: vec![message()],
+                    agents: vec![AgentStatus {
+                        agent_id: "a1".into(),
+                        state: AgentState::NeedsAuth,
+                        detail: Some("connexion".into()),
+                    }],
+                    permissions: vec![permission()],
+                },
+                format!(
+                    r#"{{"type":"history","messages":[{MESSAGE_JSON}],"agents":[{{"agentId":"a1","state":"needsAuth","detail":"connexion"}}],"permissions":[{{{PERMISSION_FIELDS}}}]}}"#
+                ),
+            ),
+            (
+                ServerMsg::Message { message: message() },
+                format!(r#"{{"type":"message","message":{MESSAGE_JSON}}}"#),
+            ),
+            (
+                ServerMsg::Chunk {
+                    message_id: "m1".into(),
+                    kind: ChunkKind::Thought,
+                    text: "…".into(),
+                },
+                r#"{"type":"chunk","messageId":"m1","kind":"thought","text":"…"}"#.into(),
+            ),
+            (
+                ServerMsg::Activity {
+                    message_id: "m1".into(),
+                    activity: tool,
+                },
+                r#"{"type":"activity","messageId":"m1","activity":{"kind":"tool","id":"t1","title":"Lecture","status":"completed"}}"#.into(),
+            ),
+            (
+                ServerMsg::AgentState {
+                    agent_id: "a1".into(),
+                    state: AgentState::Idle,
+                    detail: None,
+                },
+                r#"{"type":"agentState","agentId":"a1","state":"idle","detail":null}"#.into(),
+            ),
+            (
+                ServerMsg::Permission(permission()),
+                format!(r#"{{"type":"permission",{PERMISSION_FIELDS}}}"#),
+            ),
+            (
+                ServerMsg::PermissionDone {
+                    request_id: "r1".into(),
+                },
+                r#"{"type":"permissionDone","requestId":"r1"}"#.into(),
+            ),
+        ];
+        for (msg, want) in cases {
+            assert_eq!(json(&msg), parse(&want), "{want}");
+            let back: ServerMsg = serde_json::from_str(&want).unwrap();
+            assert_eq!(json(&back), parse(&want));
+        }
     }
 }

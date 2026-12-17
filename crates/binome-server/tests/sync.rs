@@ -443,6 +443,7 @@ async fn settings_are_saved_and_shape_new_projects() {
     let initial: serde_json::Value = get().await.unwrap().json().await.unwrap();
     assert_eq!(initial["writeMode"], "direct");
     assert_eq!(initial["defaultHarness"], serde_json::Value::Null);
+    assert_eq!(initial["relayLimit"], 8);
 
     let wanted = serde_json::json!({
         "theme": "dark",
@@ -451,7 +452,8 @@ async fn settings_are_saved_and_shape_new_projects() {
             "opencode": { "enabled": true, "model": "qwen", "effort": "high" }
         },
         "defaultHarness": "opencode",
-        "writeMode": "suggestion"
+        "writeMode": "suggestion",
+        "relayLimit": 5
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&wanted)

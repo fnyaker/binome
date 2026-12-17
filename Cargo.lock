@@ -222,6 +222,7 @@ name = "binome-agents"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "binome-core",
  "dirs",
  "futures-util",
  "mutants",
@@ -256,6 +257,7 @@ dependencies = [
  "binome-store",
  "futures-util",
  "mime_guess",
+ "mutants",
  "reqwest",
  "rust-embed",
  "serde",

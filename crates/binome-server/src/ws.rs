@@ -46,8 +46,10 @@ async fn session(socket: WebSocket, room: Arc<Room>) -> anyhow::Result<()> {
     let conn: ConnId = NEXT_CONN.fetch_add(1, Ordering::Relaxed);
 
     // 2. On s'abonne avant d'envoyer l'instantané : aucun changement ne peut
-    //    se perdre entre les deux (Loro ignore les doublons).
-    let mut events = room.subscribe();
+    //    se perdre entre les deux (Loro ignore les doublons). L'historique de
+    //    la conversation est pris au même instant que l'abonnement, car ses
+    //    morceaux, eux, ne supportent pas les doublons.
+    let (mut events, history) = room.chat().subscribe();
     send_json(
         &mut tx,
         &ServerMsg::Welcome {
@@ -55,6 +57,7 @@ async fn session(socket: WebSocket, room: Arc<Room>) -> anyhow::Result<()> {
         },
     )
     .await?;
+    send_json(&mut tx, &history).await?;
     tx.send(Message::Binary(
         Frame::Snapshot(room.snapshot()?).encode().into(),
     ))
@@ -84,6 +87,11 @@ async fn session(socket: WebSocket, room: Arc<Room>) -> anyhow::Result<()> {
                                 room.set_peer(conn, Peer { actor: actor.clone(), state });
                             }
                             ClientMsg::Hello { .. } => {}
+                            ClientMsg::Say { channel, text } => room.chat().say(&actor, &channel, &text),
+                            ClientMsg::Stop { agent_id } => room.chat().stop(agent_id.as_deref()).await,
+                            ClientMsg::Permit { request_id, option_id } => {
+                                room.chat().permit(&request_id, option_id);
+                            }
                         },
                         Message::Close(_) => break,
                         _ => {}
@@ -100,6 +108,7 @@ async fn session(socket: WebSocket, room: Arc<Room>) -> anyhow::Result<()> {
                     // Le client a pris du retard : on lui renvoie l'état complet.
                     Err(RecvError::Lagged(_)) => {
                         tx.send(Message::Binary(Frame::Snapshot(room.snapshot()?).encode().into())).await?;
+                        send_json(&mut tx, &room.chat().history()).await?;
                     }
                     Err(RecvError::Closed) => break,
                 },

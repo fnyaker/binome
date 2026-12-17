@@ -14,6 +14,7 @@
 //! session, en en-tête `x-binome-token` ou en paramètre `?token=`.
 
 mod assets;
+mod chat;
 mod room;
 mod security;
 mod ws;
@@ -85,7 +86,9 @@ impl AppState {
             return Ok(r.clone());
         }
         let room =
-            Room::load(&self.inner.store, id).map_err(|e| match e.downcast::<StoreError>() {
+            Room::load(&self.inner.store, id, &self.inner.agents).map_err(|e| match e
+                .downcast::<StoreError>()
+            {
                 Ok(StoreError::NotFound(id)) | Ok(StoreError::BadId(id)) => ApiError::NotFound(id),
                 Ok(e) => ApiError::Internal(e.into()),
                 Err(e) => ApiError::Internal(e),
@@ -109,6 +112,13 @@ impl AppState {
             Ok(0) => {}
             Ok(n) => tracing::info!(projets = n, "corbeille vidée"),
             Err(e) => tracing::warn!("corbeille : {e}"),
+        }
+    }
+
+    /// Les agents d'un projet viennent de changer (réglages du projet).
+    fn agents_changed(&self, id: &str) {
+        if let Some(room) = self.inner.rooms.lock().unwrap().get(id) {
+            room.chat().refresh_agents();
         }
     }
 
@@ -229,6 +239,7 @@ async fn project_settings(
         p.agents = body.agents;
         p.write_mode = body.write_mode;
     })?;
+    s.agents_changed(&id);
     Ok(Json(info))
 }
 
