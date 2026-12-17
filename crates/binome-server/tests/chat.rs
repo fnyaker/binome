@@ -29,24 +29,26 @@ fn faux_harness() -> &'static Path {
     static PATH: OnceLock<PathBuf> = OnceLock::new();
     PATH.get_or_init(|| {
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-        let status = std::process::Command::new(cargo)
+        let out = std::process::Command::new(cargo)
             .args([
                 "build",
                 "-p",
                 "binome-agents",
                 "--bin",
                 "binome-faux-harness",
+                "--message-format=json",
             ])
-            .status()
+            .stderr(std::process::Stdio::inherit())
+            .output()
             .expect("cargo build");
-        assert!(status.success(), "le faux harness doit se construire");
-        // .../target/debug/deps/chat-xxxx → .../target/debug/binome-faux-harness
-        let exe = std::env::current_exe().unwrap();
-        let path = exe
-            .parent()
-            .and_then(Path::parent)
-            .unwrap()
-            .join("binome-faux-harness");
+        assert!(out.status.success(), "le faux harness doit se construire");
+        // Cargo indique le chemin de l'exécutable : on ne le devine pas depuis
+        // celui du test, qui change avec la disposition de `target/`.
+        let path = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+            .find_map(|m| m["executable"].as_str().map(PathBuf::from))
+            .expect("cargo donne le chemin du faux harness");
         assert!(path.exists(), "{} introuvable", path.display());
         path
     })
