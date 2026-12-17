@@ -154,6 +154,7 @@ L'agent travaille dans le canevas, pas dans une bulle de chat à côté. Il lit 
 | --- | --- | --- |
 | Claude Code | `claude` | adaptateur `npx @agentclientprotocol/claude-agent-acp` (utilise la connexion Claude Code existante) |
 | Codex | `codex` | adaptateur `npx @agentclientprotocol/codex-acp` |
+| pi | `pi` | adaptateur `npx -y pi-acp` (demande Node.js ; le chemin de `pi` détecté est transmis dans `PI_ACP_PI_COMMAND`) |
 | opencode | `opencode` | `opencode acp` |
 | Qwen Code | `qwen` | `qwen --acp` |
 | Gemini CLI | `gemini` | `gemini --acp` |

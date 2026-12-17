@@ -27,6 +27,7 @@ Au lancement, Binome cherche les harness installés et s'y connecte par le proto
 | --- | --- | --- |
 | Claude Code | `claude` | `npx -y @agentclientprotocol/claude-agent-acp` (demande Node.js) |
 | Codex | `codex` | `npx -y @agentclientprotocol/codex-acp` (demande Node.js) |
+| pi | `pi` | `npx -y pi-acp` (demande Node.js ; transmet le chemin de pi dans `PI_ACP_PI_COMMAND`) |
 | opencode | `opencode` | `opencode acp` |
 | Qwen Code | `qwen` | `qwen --acp` |
 | Gemini CLI, Copilot, Cursor, goose, Kimi, Kilo, Devin, Grok | `gemini`, `copilot`, `cursor-agent`, `goose`, `kimi`, `kilo`, `devin`, `grok` | option ACP propre à chacun |
@@ -71,7 +72,7 @@ Un mutant équivalent (qui ne change pas le comportement) est marqué dans le co
 | --- | --- |
 | `crates/binome-core` | Schéma du projet (document Loro), opérations typées, protocole WebSocket |
 | `crates/binome-store` | Un dossier par projet : instantané Loro, index JSON, journal SQLite signé par acteur |
-| `crates/binome-agents` | Détection des harness du PC (Claude Code, Codex, opencode, Qwen Code…) et des modèles locaux, poignée de main ACP |
+| `crates/binome-agents` | Détection des harness du PC (Claude Code, Codex, pi, opencode, Qwen Code…) et des modèles locaux, poignée de main ACP |
 | `crates/binome-server` | Serveur axum : API, WebSocket temps réel, interface embarquée, sécurité locale |
 | `crates/binome` | Le binaire : options, ouverture du navigateur |
 | `web/` | Interface SolidJS + TypeScript, Loro en WebAssembly |

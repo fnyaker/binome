@@ -3,7 +3,8 @@
 //! Source : le registre officiel ACP (agentclientprotocol.com) et la
 //! documentation de chaque agent. Les agents qui parlent ACP nativement se
 //! lancent avec leur propre option ; Claude Code et Codex passent par
-//! l'adaptateur officiel publié sur npm, qui réutilise leur connexion.
+//! l'adaptateur officiel publié sur npm, qui réutilise leur connexion ; pi passe
+//! aussi par son adaptateur (`pi-acp`), qui lance `pi --mode rpc`.
 
 use serde::Serialize;
 
@@ -14,7 +15,14 @@ pub enum Launch {
     /// La commande détectée elle-même, avec ces arguments.
     Native { args: &'static [&'static str] },
     /// Un adaptateur npm lancé avec `npx -y <package>`.
-    Npx { package: &'static str },
+    Npx {
+        package: &'static str,
+        /// Variable d'environnement par laquelle l'adaptateur retrouve la
+        /// commande du harness (le moteur peut avoir un `PATH` réduit) :
+        /// Binome y met le chemin détecté.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        path_env: Option<&'static str>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -37,6 +45,7 @@ pub const CATALOG: &[AgentSpec] = &[
         commands: &["claude"],
         launch: Launch::Npx {
             package: "@agentclientprotocol/claude-agent-acp",
+            path_env: None,
         },
     },
     AgentSpec {
@@ -46,6 +55,17 @@ pub const CATALOG: &[AgentSpec] = &[
         commands: &["codex"],
         launch: Launch::Npx {
             package: "@agentclientprotocol/codex-acp",
+            path_env: None,
+        },
+    },
+    AgentSpec {
+        id: "pi",
+        name: "pi",
+        vendor: "Earendil",
+        commands: &["pi"],
+        launch: Launch::Npx {
+            package: "pi-acp",
+            path_env: Some("PI_ACP_PI_COMMAND"),
         },
     },
     AgentSpec {

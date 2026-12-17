@@ -84,11 +84,15 @@ pub fn acp_command(spec: &AgentSpec, path: &Path, dirs: &[PathBuf]) -> Result<Ac
         Launch::Native { args } => Ok(AcpCommand {
             program: path.to_path_buf(),
             args: args.iter().map(|a| a.to_string()).collect(),
+            env: vec![],
         }),
-        Launch::Npx { package } => match detect::find_command("npx", dirs) {
+        Launch::Npx { package, path_env } => match detect::find_command("npx", dirs) {
             Some(npx) => Ok(AcpCommand {
                 program: npx,
                 args: vec!["-y".into(), package.into()],
+                env: path_env
+                    .map(|var| vec![(var.to_string(), path.to_string_lossy().into_owned())])
+                    .unwrap_or_default(),
             }),
             None => Err(format!(
                 "{} passe par l'adaptateur ACP {package}, qui demande Node.js (npx introuvable)",
@@ -373,6 +377,55 @@ sleep 30
         .unwrap();
         assert_eq!(cmd.program, npx);
         assert_eq!(cmd.args, ["-y", "@agentclientprotocol/codex-acp"]);
+        assert!(cmd.env.is_empty());
+    }
+
+    #[test]
+    fn pi_adapter_receives_the_detected_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let npx = dir.path().join("npx");
+        std::fs::write(&npx, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&npx, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let spec = catalog::agent("pi").unwrap();
+        let cmd = acp_command(
+            spec,
+            Path::new("/home/x/.npm-global/bin/pi"),
+            &[dir.path().to_path_buf()],
+        )
+        .unwrap();
+        assert_eq!(cmd.program, npx);
+        assert_eq!(cmd.args, ["-y", "pi-acp"]);
+        assert_eq!(
+            cmd.env,
+            [(
+                "PI_ACP_PI_COMMAND".to_string(),
+                "/home/x/.npm-global/bin/pi".to_string()
+            )]
+        );
+    }
+
+    #[tokio::test]
+    async fn pi_is_detected_through_its_adapter() {
+        let dir = tempfile::tempdir().unwrap();
+        let pi = dir.path().join("pi");
+        std::fs::write(&pi, "#!/bin/sh\necho 0.7.1\n").unwrap();
+        std::fs::set_permissions(&pi, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let npx = dir.path().join("npx");
+        std::fs::write(&npx, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&npx, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let found = find_agents(&[dir.path().to_path_buf()]).await;
+        let agent = found.iter().find(|a| a.id == "pi").expect("pi détecté");
+        assert!(matches!(agent.status, AgentStatus::Detected));
+        assert_eq!(agent.path, pi);
+        let acp = agent.acp.as_ref().expect("commande ACP");
+        assert_eq!(acp.program, npx);
+        assert_eq!(
+            acp.env,
+            [(
+                "PI_ACP_PI_COMMAND".to_string(),
+                pi.to_string_lossy().into_owned()
+            )]
+        );
     }
 
     #[tokio::test]
@@ -470,6 +523,7 @@ sleep 30
             acp: Some(AcpCommand {
                 program: exe.clone(),
                 args: vec![],
+                env: vec![],
             }),
             enabled,
             status,
@@ -509,6 +563,7 @@ sleep 30
             acp: Some(AcpCommand {
                 program: mute,
                 args: vec![],
+                env: vec![],
             }),
             enabled: true,
             status: AgentStatus::Detected,
