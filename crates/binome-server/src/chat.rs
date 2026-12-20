@@ -1962,6 +1962,61 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn only_an_agent_waiting_for_an_answer_goes_back_to_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, _, _) = chat_in(dir.path(), vec![]);
+        let mut rx = chat.inner.tx.subscribe();
+        let mut st = chat.inner.state.lock().unwrap();
+        st.agents.insert("repos".into(), Runtime::new());
+        let mut attend = Runtime::new();
+        attend.state = AgentState::Waiting;
+        st.agents.insert("attend".into(), attend);
+        chat.inner.resume_after_answer(&mut st, "repos");
+        chat.inner.resume_after_answer(&mut st, "inconnu");
+        assert!(rx.try_recv().is_err(), "rien ne bouge");
+        assert!(!st.agents.contains_key("inconnu"));
+        chat.inner.resume_after_answer(&mut st, "attend");
+        assert_eq!(st.agents["attend"].state, AgentState::Thinking);
+        assert_eq!(st.agents["repos"].state, AgentState::Idle);
+        assert!(rx.try_recv().is_ok());
+    }
+
+    #[tokio::test]
+    async fn the_emergency_stop_counts_working_agents_and_calms_the_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, _, _) = chat_in(dir.path(), vec![]);
+        let mut rx = chat.inner.tx.subscribe();
+        {
+            let mut st = chat.inner.state.lock().unwrap();
+            // Au repos : ni compté, ni annoncé.
+            st.agents.insert("calme".into(), Runtime::new());
+            // Une tâche tourne, sans session encore : compté.
+            let mut occupe = Runtime::new();
+            occupe.running = true;
+            occupe.state = AgentState::Starting;
+            st.agents.insert("occupe".into(), occupe);
+            // Au repos mais avec un détail affiché : remis au calme, pas compté.
+            let mut detail = Runtime::new();
+            detail.detail = Some("Harness introuvable".into());
+            st.agents.insert("detail".into(), detail);
+            assert_eq!(chat.inner.stop_everything(&mut st), 1);
+            assert!(st.halted);
+            assert!(st.agents.is_empty());
+        }
+        let mut calmed = Vec::new();
+        while let Ok(out) = rx.try_recv() {
+            if let Message::Text(t) = out.msg {
+                let v: serde_json::Value = serde_json::from_str(&t).unwrap();
+                assert_eq!(v["type"], "agentState");
+                assert_eq!(v["state"], "idle");
+                calmed.push(v["agentId"].as_str().unwrap().to_string());
+            }
+        }
+        calmed.sort();
+        assert_eq!(calmed, ["detail", "occupe"]);
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn an_agent_cannot_start_without_a_usable_harness() {

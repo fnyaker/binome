@@ -113,7 +113,7 @@ impl Inner {
     /// Arrête tous les agents du projet (tâches, processus, messages en
     /// cours, demandes, files) ; plus rien ne repart sans l'humain. Rend le
     /// nombre d'agents qui travaillaient ou avaient une session.
-    fn stop_everything(&self, st: &mut State) -> usize {
+    pub(super) fn stop_everything(&self, st: &mut State) -> usize {
         let ids: Vec<String> = st.agents.keys().cloned().collect();
         let mut stopped = 0;
         for id in ids {

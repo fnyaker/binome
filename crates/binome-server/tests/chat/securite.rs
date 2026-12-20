@@ -418,9 +418,9 @@ async fn the_emergency_stop_kills_an_image_build_and_removes_the_containers() {
     std::fs::remove_file(e.bin.path().join("build-lent")).unwrap();
     c.say("on reprend").await;
     c.expect("réponse", is_message("Assistant", "done")).await;
-    // Le conteneur lancé est retiré par le prochain arrêt.
-    c.send(json!({ "type": "emergencyStop", "scope": "app" }))
-        .await;
+    // Le conteneur lancé est retiré par le prochain arrêt, et compté.
+    let report = emergency(&e, json!({})).await;
+    assert_eq!(report["containers"], 1, "{report}");
     let removed = e.wait_for_call("conteneur retiré", "podman rm -f").await;
     assert!(
         removed.contains(&format!("binome-{}-a1-", e.project)),
@@ -642,4 +642,19 @@ impl Env {
         assert!(res.status().is_success());
         id
     }
+}
+
+#[tokio::test]
+async fn the_subagent_limit_of_the_calling_agent_applies() {
+    let mut agents = crew();
+    agents[0]["subagentLimit"] = json!(0);
+    let e = env(agents).await;
+    assert_eq!(
+        e.fails("a1", "creer_sous_agent", json!({ "base": "Ouvrier" }))
+            .await,
+        "Tu as déjà 0 sous-agents (limite 0) : tue ceux qui ont fini avec tuer_sous_agent."
+    );
+    // Scribe n'a pas de limite à lui : celle de l'application.
+    e.ok("a3", "creer_sous_agent", json!({ "base": "Ouvrier" }))
+        .await;
 }
