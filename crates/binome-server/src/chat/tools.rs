@@ -1,5 +1,7 @@
 //! Ce que les agents peuvent faire par les outils MCP de Binome : écrire,
-//! ouvrir un canal, lire un canal, lister les canaux et les agents.
+//! ouvrir un canal, lire un canal, lister les canaux et les agents (les outils
+//! du canevas sont dans [`super::canvas`], ceux des sous-agents dans
+//! [`super::subagents`]).
 //!
 //! Chaque fonction renvoie le texte du résultat, ou le texte de l'erreur
 //! (que l'agent lit, d'où des phrases complètes).
@@ -8,6 +10,7 @@ use binome_core::protocol::{Channel, MessageStatus};
 use binome_core::{Actor, ActorKind};
 use binome_store::ProjectInfo;
 
+use super::subagents::role_suffix;
 use super::{Chat, MAIN_CHANNEL, new_message};
 
 /// Nombre de messages lus par défaut, et au plus.
@@ -135,14 +138,19 @@ impl Chat {
             .map(|a| {
                 let model = a.model.as_deref().unwrap_or("modèle par défaut");
                 let me = if a.id == agent_id { " (toi)" } else { "" };
-                format!("- {} : harness {}, {model}{me}", a.name.trim(), a.harness)
+                let role = role_suffix(a, &project.agents);
+                format!(
+                    "- {} : harness {}, {model}{role}{me}",
+                    a.name.trim(),
+                    a.harness
+                )
             })
             .collect();
         Ok(lines.join("\n"))
     }
 
     /// Le projet et l'agent qui appelle (qui doit encore en faire partie).
-    fn caller(&self, agent_id: &str) -> Result<(ProjectInfo, Actor), String> {
+    pub(crate) fn caller(&self, agent_id: &str) -> Result<(ProjectInfo, Actor), String> {
         let project = self
             .inner
             .store

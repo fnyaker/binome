@@ -195,3 +195,40 @@ remplace `info.agents`.
 ces arguments (le reste de la ligne après le nom est un objet JSON) ; réponse
 `Outil : {texte du résultat}` comme les autres. Pratique pour tester les
 outils du canevas et des sous-agents.
+
+## Précisions d'implémentation (moteur)
+
+Choix faits en écrivant le moteur, là où le texte ci-dessus laissait un
+choix :
+
+- `ServerMsg::Agents { agents }` transporte des `serde_json::Value` (les
+  `ProjectAgent` sérialisés) : `ProjectAgent` vit dans `binome-store`, qui
+  dépend de `binome-core`, donc le protocole ne peut pas le nommer.
+- Le message `agents` n'est émis que par `creer_sous_agent` et
+  `tuer_sous_agent`. Quand l'humain enregistre les réglages du projet, le
+  client a déjà la liste dans la réponse du PUT : rien n'est diffusé, mais un
+  agent retiré en plein tour est tué tout de suite.
+- Un canevas désigné par une chaîne vide ou blanche vaut « absent » (le
+  canevas principal) ; si plusieurs canevas portent le même nom, celui dont
+  l'id est le plus petit gagne ; les ids, les alias et les noms sont essayés
+  dans cet ordre.
+- « Premier trouvé en cas d'égalité » (placement automatique) s'entend dans
+  l'ordre de lecture de `lire_canevas` : y, puis x, puis id.
+- `ajouter_note` refuse aussi une largeur ou une hauteur < 20, avec le même
+  message que `modifier_element` : « La largeur et la hauteur doivent faire au
+  moins 20 pixels. ».
+- `creer_sous_canevas` refuse un nom vide ou blanc : « Le nom du sous-canevas
+  est vide. » ; le nom est rogné.
+- Un portail dont le sous-canevas n'existe plus est lu `→ sous-canevas
+  introuvable`.
+- `tuer_sous_agent` répond par la même erreur (« … n'est pas un sous-agent… »)
+  pour un nom inconnu et pour un agent qui n'est pas un sous-agent.
+- L'ordre des vérifications de `creer_sous_agent` : rôle de l'appelant, base
+  (inconnue, puis non dupliquable), limite, nom. Un `nom` ou une `mission`
+  d'un autre type que du texte est une erreur d'argument ; un `nom` ou une
+  `mission` blanc est comme absent. La mission est un message d'agent comme
+  les autres : elle compte dans le garde-fou d'échanges entre agents
+  (`relayLimit`).
+- Les sous-agents sont des agents du projet comme les autres : l'humain peut
+  les modifier ou les retirer dans les réglages, et un `PUT` des réglages
+  qui les omet les tue.

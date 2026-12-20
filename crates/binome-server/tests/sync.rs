@@ -444,6 +444,7 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["writeMode"], "direct");
     assert_eq!(initial["defaultHarness"], serde_json::Value::Null);
     assert_eq!(initial["relayLimit"], 8);
+    assert_eq!(initial["subagentLimit"], 10);
 
     let wanted = serde_json::json!({
         "theme": "dark",
@@ -453,7 +454,8 @@ async fn settings_are_saved_and_shape_new_projects() {
         },
         "defaultHarness": "opencode",
         "writeMode": "suggestion",
-        "relayLimit": 5
+        "relayLimit": 5,
+        "subagentLimit": 3
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&wanted)

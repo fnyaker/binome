@@ -23,7 +23,10 @@ use time::format_description::well_known::Rfc3339;
 
 pub mod settings;
 
-pub use settings::{DEFAULT_RELAY_LIMIT, HarnessPrefs, ProjectAgent, Settings, Theme, WriteMode};
+pub use settings::{
+    DEFAULT_RELAY_LIMIT, DEFAULT_SUBAGENT_LIMIT, HarnessPrefs, ProjectAgent, Settings, Theme,
+    WriteMode,
+};
 
 const INDEX_FILE: &str = "project.json";
 const SETTINGS_FILE: &str = "reglages.json";
@@ -1046,6 +1049,9 @@ mod tests {
             harness: "opencode".into(),
             model: Some("qwen".into()),
             effort: None,
+            duplicable: true,
+            spawned_by: None,
+            based_on: None,
         }];
         let updated = store
             .update_project(&p.id, |info| {

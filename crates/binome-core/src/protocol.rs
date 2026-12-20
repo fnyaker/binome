@@ -150,6 +150,12 @@ pub enum ServerMsg {
     PermissionDone {
         request_id: String,
     },
+    /// La liste complète des agents du projet a changé (sous-agent créé ou
+    /// tué). Les agents sont des `ProjectAgent` (crate `binome-store`, qui
+    /// dépend de celui-ci) : ils voyagent en JSON tel quel.
+    Agents {
+        agents: Vec<serde_json::Value>,
+    },
 }
 
 /// Un message de la conversation.
@@ -383,6 +389,20 @@ mod tests {
 
     fn parse(s: &str) -> serde_json::Value {
         serde_json::from_str(s).unwrap()
+    }
+
+    #[test]
+    fn the_agents_message_carries_the_whole_list() {
+        let msg = ServerMsg::Agents {
+            agents: vec![serde_json::json!({ "id": "a1", "name": "Assistant" })],
+        };
+        assert_eq!(
+            json(&msg),
+            serde_json::json!({ "type": "agents", "agents": [{ "id": "a1", "name": "Assistant" }] })
+        );
+        let back: ServerMsg =
+            serde_json::from_str(r#"{"type":"agents","agents":[{"id":"x"}]}"#).unwrap();
+        assert!(matches!(back, ServerMsg::Agents { ref agents } if agents[0]["id"] == "x"));
     }
 
     #[test]
