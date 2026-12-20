@@ -128,6 +128,12 @@ export function updateAgent(
   return list.map((a) => (a.id === id ? { ...a, ...patch } : a));
 }
 
+/** Remplace l'agent de même id par `agent`, tel quel : un réglage retiré
+ * (« Hériter ») disparaît, alors que `updateAgent` le garderait. */
+export function replaceAgent(list: ProjectAgent[], agent: ProjectAgent): ProjectAgent[] {
+  return list.map((a) => (a.id === agent.id ? agent : a));
+}
+
 /** Bascule `duplicable` ; sans effet sur un sous-agent ou un agent inconnu. */
 export function toggleDuplicable(list: ProjectAgent[], id: string): ProjectAgent[] {
   const a = list.find((x) => x.id === id);

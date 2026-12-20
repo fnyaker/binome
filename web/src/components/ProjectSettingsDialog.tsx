@@ -21,6 +21,7 @@ import {
   makeDefaultAgent,
   optionOf,
   removeAgent,
+  replaceAgent,
   toggleDuplicable,
   updateAgent,
 } from "../settings";
@@ -291,7 +292,7 @@ export default function ProjectSettingsDialog(props: {
               projet={overrides()}
               agents={agents()}
               onProjet={(o) => save(agents(), { overrides: o })}
-              onAgent={(a) => save(updateAgent(agents(), a.id, a))}
+              onAgent={(a) => save(replaceAgent(agents(), a))}
             />
           )}
         </Show>

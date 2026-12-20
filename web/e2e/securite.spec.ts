@@ -94,10 +94,19 @@ test("une suppression attend l'accord, et « la première fois » retient l'acco
   await page.getByTitle("Réglages du projet").click();
   await reglages.getByRole("button", { name: "Hériter : Approbation : demandes du harness (Projet)" }).click();
   await expect(ligne.locator(".chip")).toHaveText("hérité de l'application (demander à chaque fois)");
+  // Un agent remplace le projet, puis en hérite de nouveau.
+  await reglages.getByLabel("Niveau des réglages").selectOption({ label: "Agent Assistant" });
+  const memoire = reglages.locator("tr[data-cle='memory']");
+  await expect(memoire.locator(".chip")).toHaveText("hérité de l'application (automatique (4 Go))");
+  await reglages.getByLabel("Mémoire par conteneur (Mo) (Assistant)").selectOption("none");
+  await expect(memoire.locator(".chip")).toHaveText("remplacé");
+  await reglages.getByRole("button", { name: "Hériter : Mémoire par conteneur (Mo) (Assistant)" }).click();
+  await expect(memoire.locator(".chip")).toHaveText("hérité de l'application (automatique (4 Go))");
   await expect
     .poll(async () => {
       const liste = await (await page.request.get("/api/projects", { headers: { "x-binome-token": "e2e" } })).json();
-      return "approvals" in liste.find((p: { name: string }) => p.name === "Approbation");
+      const p = liste.find((p: { name: string }) => p.name === "Approbation");
+      return "approvals" in p || "memory" in p.agents[0];
     })
     .toBe(false);
 });
