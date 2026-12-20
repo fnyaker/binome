@@ -1,10 +1,12 @@
 //! Le serveur MCP de Binome : les outils que le moteur met à la disposition
-//! des agents (écrire, ouvrir un canal, lire, lister), parlés en JSON-RPC.
+//! des agents (écrire, ouvrir un canal, lire, lister, lire et modifier le
+//! canevas, créer et tuer des sous-agents), parlés en JSON-RPC.
 //!
 //! Le moteur répond sur `POST /api/projects/{id}/mcp?agent={agentId}` ; un
 //! harness ne sait lancer que des serveurs MCP « stdio », d'où le pont
 //! (`binome mcp`, voir [`crate::bridge`]) qui relaie chaque ligne vers cette
-//! route. Les règles sont décrites dans `docs/conversation.md`.
+//! route. Les règles sont décrites dans `docs/conversation.md` et
+//! `docs/canevas-et-sous-agents.md`.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -12,8 +14,9 @@ use std::sync::atomic::{AtomicU16, Ordering};
 
 use serde_json::{Value, json};
 
-use crate::chat::Chat;
 use crate::chat::tools::{READ_DEFAULT, READ_MAX};
+use crate::chat::{Chat, canvas};
+use crate::room::Room;
 
 /// Version du protocole MCP annoncée quand le client n'en demande pas.
 const PROTOCOL_VERSION: &str = "2025-06-18";
@@ -98,9 +101,9 @@ fn percent_encode(text: &str) -> String {
     out
 }
 
-/// Traite un message JSON-RPC venu de l'agent `agent_id`. `None` : rien à
-/// répondre (notification).
-pub fn handle(chat: &Chat, agent_id: &str, message: &Value) -> Option<Value> {
+/// Traite un message JSON-RPC venu de l'agent `agent_id` du projet de `room`.
+/// `None` : rien à répondre (notification).
+pub fn handle(room: &Room, agent_id: &str, message: &Value) -> Option<Value> {
     let Some(object) = message.as_object() else {
         return Some(failure(Value::Null, -32600, "Requête invalide."));
     };
@@ -114,8 +117,11 @@ pub fn handle(chat: &Chat, agent_id: &str, message: &Value) -> Option<Value> {
     Some(match method {
         "initialize" => success(id, initialize(params)),
         "ping" | "notifications/initialized" => success(id, json!({})),
-        "tools/list" => success(id, json!({ "tools": tool_list() })),
-        "tools/call" => match call_tool(chat, agent_id, params) {
+        "tools/list" => success(
+            id,
+            json!({ "tools": tool_list(room.chat().is_ordinary(agent_id)) }),
+        ),
+        "tools/call" => match call_tool(room, agent_id, params) {
             Ok(result) => success(id, result),
             Err(message) => failure(id, -32602, &message),
         },
@@ -139,9 +145,20 @@ fn initialize(params: &Value) -> Value {
     })
 }
 
-/// Les outils, avec le schéma JSON de leurs arguments.
-fn tool_list() -> Value {
-    json!([
+/// Les outils, avec le schéma JSON de leurs arguments. Ceux des sous-agents
+/// ne sont listés que pour un agent `ordinary` (ni dupliquable ni sous-agent).
+fn tool_list(ordinary: bool) -> Value {
+    let mut tools = channel_tools();
+    tools.extend(canvas_tools());
+    if ordinary {
+        tools.extend(subagent_tools());
+    }
+    Value::Array(tools)
+}
+
+/// Les outils de conversation : écrire, canaux, lecture, agents.
+fn channel_tools() -> Vec<Value> {
+    let tools = json!([
         {
             "name": "ecrire",
             "description": "Publie un message dans le fil commun (« fil ») ou dans un canal privé dont tu es membre. Dans un canal privé, tous ses membres le reçoivent ; dans le fil, écris @Nom pour réveiller quelqu'un.",
@@ -186,15 +203,117 @@ fn tool_list() -> Value {
         },
         {
             "name": "lister_agents",
-            "description": "Liste les agents du projet : nom, harness et modèle ; « (toi) » marque ton entrée.",
+            "description": "Liste les agents du projet : nom, harness et modèle ; « (toi) » marque ton entrée ; « dupliquable » ou « sous-agent de … » précise le rôle.",
             "inputSchema": { "type": "object", "properties": {} }
         }
-    ])
+    ]);
+    tools.as_array().cloned().unwrap_or_default()
+}
+
+/// Les outils du canevas du projet.
+fn canvas_tools() -> Vec<Value> {
+    let canvas = json!({ "type": "string", "description": "Le canevas : son id ou son nom ; « root » ou « principal » pour le canevas principal (par défaut)." });
+    vec![
+        json!({
+            "name": "lister_canevas",
+            "description": "Liste l'arbre des canevas du projet (le canevas principal et ses sous-canevas) avec leur id et leur nombre d'éléments.",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
+            "name": "lire_canevas",
+            "description": "Lit un canevas : une ligne par élément (note ou portail) avec son id, sa position en pixels, sa taille et son texte.",
+            "inputSchema": { "type": "object", "properties": { "canevas": canvas } }
+        }),
+        json!({
+            "name": "ajouter_note",
+            "description": "Ajoute une note sur un canevas (220×140 pixels par défaut). Sans x ni y, elle se place à droite du contenu. L'humain voit la note apparaître en direct.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "texte": { "type": "string", "description": "Le texte de la note." },
+                    "canevas": canvas,
+                    "x": { "type": "number", "description": "Position horizontale en pixels (vers la droite)." },
+                    "y": { "type": "number", "description": "Position verticale en pixels (vers le bas)." },
+                    "largeur": { "type": "number", "minimum": 20, "description": "Largeur en pixels (220 par défaut)." },
+                    "hauteur": { "type": "number", "minimum": 20, "description": "Hauteur en pixels (140 par défaut)." }
+                },
+                "required": ["texte"]
+            }
+        }),
+        json!({
+            "name": "modifier_element",
+            "description": "Modifie une note ou un portail : remplace son texte (le titre pour un portail), le déplace ou le redimensionne. Donne au moins un champ en plus de l'id.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string", "description": "L'id de l'élément (voir lire_canevas)." },
+                    "texte": { "type": "string", "description": "Le nouveau texte, qui remplace l'ancien." },
+                    "x": { "type": "number", "description": "Nouvelle position horizontale en pixels." },
+                    "y": { "type": "number", "description": "Nouvelle position verticale en pixels." },
+                    "largeur": { "type": "number", "minimum": 20, "description": "Nouvelle largeur en pixels." },
+                    "hauteur": { "type": "number", "minimum": 20, "description": "Nouvelle hauteur en pixels." }
+                },
+                "required": ["id"]
+            }
+        }),
+        json!({
+            "name": "supprimer_element",
+            "description": "Supprime une note ou un portail (supprimer un portail ne supprime pas son sous-canevas).",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "id": { "type": "string", "description": "L'id de l'élément (voir lire_canevas)." } },
+                "required": ["id"]
+            }
+        }),
+        json!({
+            "name": "creer_sous_canevas",
+            "description": "Crée un sous-canevas et le portail qui y mène, sur un canevas (le principal par défaut). Sans x ni y, le portail se place à droite du contenu.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "nom": { "type": "string", "description": "Le nom du sous-canevas." },
+                    "parent": canvas,
+                    "x": { "type": "number", "description": "Position horizontale du portail en pixels." },
+                    "y": { "type": "number", "description": "Position verticale du portail en pixels." }
+                },
+                "required": ["nom"]
+            }
+        }),
+    ]
+}
+
+/// Les outils des sous-agents (agents ordinaires seulement).
+fn subagent_tools() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "creer_sous_agent",
+            "description": "Crée un sous-agent : une copie d'un agent dupliquable du projet. Avec une mission, un canal privé s'ouvre entre vous deux et la mission y est publiée, ce qui le réveille. Le nombre de sous-agents vivants est limité : tue ceux qui ont fini.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "base": { "type": "string", "description": "Le nom d'un agent dupliquable (voir lister_agents)." },
+                    "nom": { "type": "string", "description": "Le nom du sous-agent (par défaut « {base} 2 », « {base} 3 »…)." },
+                    "mission": { "type": "string", "description": "Ce que le sous-agent doit faire ; elle lui arrive dans un canal privé avec toi." }
+                },
+                "required": ["base"]
+            }
+        }),
+        json!({
+            "name": "tuer_sous_agent",
+            "description": "Tue un sous-agent : son travail en cours est interrompu et il quitte le projet. Ses canaux et ses messages restent.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "nom": { "type": "string", "description": "Le nom (ou l'id) du sous-agent." } },
+                "required": ["nom"]
+            }
+        }),
+    ]
 }
 
 /// `tools/call` : le résultat de l'outil, ou une erreur de protocole si
 /// l'outil n'existe pas.
-fn call_tool(chat: &Chat, agent_id: &str, params: &Value) -> Result<Value, String> {
+fn call_tool(room: &Room, agent_id: &str, params: &Value) -> Result<Value, String> {
+    let chat = room.chat();
     let name = params["name"]
         .as_str()
         .ok_or("Requête invalide : pas de nom d'outil.")?;
@@ -212,13 +331,25 @@ fn call_tool(chat: &Chat, agent_id: &str, params: &Value) -> Result<Value, Strin
         }),
         "lister_canaux" => chat.tool_channels(agent_id),
         "lister_agents" => chat.tool_agents(agent_id),
-        other => return Err(format!("Outil inconnu : {other}")),
+        "creer_sous_agent" => spawn_subagent(chat, agent_id, args),
+        "tuer_sous_agent" => text_arg(args, "nom").and_then(|nom| chat.tool_kill(agent_id, nom)),
+        other => match canvas::call(room, agent_id, other, args) {
+            Some(outcome) => outcome,
+            None => return Err(format!("Outil inconnu : {other}")),
+        },
     };
     let (text, is_error) = match outcome {
         Ok(text) => (text, false),
         Err(text) => (text, true),
     };
     Ok(json!({ "content": [{ "type": "text", "text": text }], "isError": is_error }))
+}
+
+fn spawn_subagent(chat: &Chat, agent_id: &str, args: &Value) -> Result<String, String> {
+    let base = text_arg(args, "base")?;
+    let name = opt_text_arg(args, "nom")?;
+    let mission = opt_text_arg(args, "mission")?;
+    chat.tool_spawn(agent_id, base, name, mission)
 }
 
 fn open_channel(chat: &Chat, agent_id: &str, args: &Value) -> Result<String, String> {
@@ -234,10 +365,28 @@ fn open_channel(chat: &Chat, agent_id: &str, args: &Value) -> Result<String, Str
     chat.tool_open(agent_id, &names, texte, name)
 }
 
-fn text_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
+pub(crate) fn text_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
     args[key]
         .as_str()
         .ok_or_else(|| format!("Argument « {key} » manquant ou invalide (texte attendu)."))
+}
+
+/// Un argument texte facultatif : absent ou nul → `None`.
+pub(crate) fn opt_text_arg<'a>(args: &'a Value, key: &str) -> Result<Option<&'a str>, String> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text)),
+        Some(_) => Err(format!("Argument « {key} » invalide (texte attendu).")),
+    }
+}
+
+/// Un argument numérique facultatif (entier ou décimal) : absent ou nul → `None`.
+pub(crate) fn num_arg(args: &Value, key: &str) -> Result<Option<f64>, String> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(n)) => Ok(n.as_f64()),
+        Some(_) => Err(format!("Argument « {key} » invalide (nombre attendu).")),
+    }
 }
 
 /// `nombre` : un entier, 20 par défaut.
@@ -342,8 +491,8 @@ mod tests {
     }
 
     #[test]
-    fn the_five_tools_have_french_descriptions_and_object_schemas() {
-        let tools = tool_list();
+    fn the_channel_tools_have_french_descriptions_and_object_schemas() {
+        let tools = tool_list(false);
         let names: Vec<_> = tools
             .as_array()
             .unwrap()
@@ -351,7 +500,7 @@ mod tests {
             .map(|t| t["name"].as_str().unwrap())
             .collect();
         assert_eq!(
-            names,
+            names[..5],
             [
                 "ecrire",
                 "ouvrir_canal",
@@ -384,6 +533,26 @@ mod tests {
     }
 
     #[test]
+    fn the_subagent_tools_are_listed_for_ordinary_agents_only() {
+        let names = |ordinary| -> Vec<String> {
+            tool_list(ordinary)
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|t| t["name"].as_str().unwrap().to_string())
+                .collect()
+        };
+        assert_eq!(names(false).len(), 11);
+        assert_eq!(names(true).len(), 13);
+        assert_eq!(names(true)[..11], names(false)[..]);
+        assert_eq!(names(true)[11..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(
+            names(false)[5..8],
+            ["lister_canevas", "lire_canevas", "ajouter_note"]
+        );
+    }
+
+    #[test]
     fn arguments_are_checked() {
         assert_eq!(text_arg(&json!({ "canal": "fil" }), "canal"), Ok("fil"));
         assert!(text_arg(&json!({ "canal": 3 }), "canal").is_err());
@@ -394,6 +563,27 @@ mod tests {
         assert!(count_arg(&json!({ "nombre": "cinq" })).is_err());
         assert!(count_arg(&json!({ "nombre": -1 })).is_err());
         assert!(count_arg(&json!({ "nombre": 1.5 })).is_err());
+    }
+
+    #[test]
+    fn optional_arguments_may_be_absent_or_null() {
+        let args = json!({ "t": "texte", "n": 2.5, "i": 3, "nul": null, "mauvais": [1] });
+        assert_eq!(opt_text_arg(&args, "t"), Ok(Some("texte")));
+        assert_eq!(opt_text_arg(&args, "absent"), Ok(None));
+        assert_eq!(opt_text_arg(&args, "nul"), Ok(None));
+        assert_eq!(
+            opt_text_arg(&args, "n").unwrap_err(),
+            "Argument « n » invalide (texte attendu)."
+        );
+        assert_eq!(num_arg(&args, "n"), Ok(Some(2.5)));
+        assert_eq!(num_arg(&args, "i"), Ok(Some(3.0)));
+        assert_eq!(num_arg(&args, "absent"), Ok(None));
+        assert_eq!(num_arg(&args, "nul"), Ok(None));
+        assert_eq!(
+            num_arg(&args, "t").unwrap_err(),
+            "Argument « t » invalide (nombre attendu)."
+        );
+        assert!(num_arg(&args, "mauvais").is_err());
     }
 
     #[test]

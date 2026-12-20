@@ -23,7 +23,9 @@ use binome_core::protocol::{
     Permission, ServerMsg,
 };
 use binome_core::{Actor, ActorKind};
-use binome_store::{ContainerPref, DEFAULT_RELAY_LIMIT, Journal, ProjectAgent, Store};
+use binome_store::{
+    ContainerPref, DEFAULT_RELAY_LIMIT, DEFAULT_SUBAGENT_LIMIT, Journal, ProjectAgent, Store,
+};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use tokio::sync::{broadcast, mpsc};
@@ -31,7 +33,10 @@ use tokio::task::JoinHandle;
 
 use crate::mcp::McpLauncher;
 use crate::room::{ENGINE_CONN, Outgoing};
+use subagents::Role;
 
+pub(crate) mod canvas;
+pub(crate) mod subagents;
 pub(crate) mod tools;
 
 /// Le canal principal : l'humain et tous les agents. Les canaux privés ont
@@ -261,12 +266,23 @@ impl Chat {
 
     /// Les agents du projet ont peut-être changé : une session inutile (agent
     /// retiré, harness, modèle ou effort modifié) est arrêtée tout de suite.
-    /// Un agent en plein tour garde la sienne jusqu'à son prochain message.
+    /// Un agent retiré en plein tour est tué (voir [`Inner::stop_runtime`]) ;
+    /// un agent en plein tour dont la définition a changé garde sa session
+    /// jusqu'à son prochain message.
     pub fn refresh_agents(&self) {
         let Ok(project) = self.inner.store.project(&self.inner.project_id) else {
             return;
         };
         let mut st = self.inner.state.lock().unwrap();
+        let removed: Vec<String> = st
+            .agents
+            .iter()
+            .filter(|(id, rt)| rt.running && !project.agents.iter().any(|a| &a.id == *id))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in removed {
+            self.inner.stop_runtime(&mut st, &id);
+        }
         st.agents.retain(|id, rt| {
             let current = project.agents.iter().find(|a| &a.id == id);
             if rt.running {
@@ -586,6 +602,7 @@ impl Inner {
             launch,
             project_name,
             agent_names,
+            role,
         } = resolved;
         let active = match self.session_for(&agent, launch).await {
             Ok(active) => active,
@@ -623,6 +640,7 @@ impl Inner {
                     .server(&self.project_id, &agent.id, container)
                     .is_some(),
                 container,
+                &role,
             ));
         }
         blocks.extend(batch.iter().map(|m| present(m, &channel_name)));
@@ -760,11 +778,17 @@ impl Inner {
             }
         };
         let agent_names = project.agents.iter().map(|a| a.name.clone()).collect();
+        let limit = self
+            .store
+            .settings()
+            .map_or(DEFAULT_SUBAGENT_LIMIT, |s| s.subagent_limit);
+        let role = Role::of(&agent, &project.agents, limit);
         Ok(Resolved {
             agent,
             launch,
             project_name: project.name,
             agent_names,
+            role,
         })
     }
 
@@ -953,6 +977,7 @@ struct Resolved {
     launch: Launch,
     project_name: String,
     agent_names: Vec<String>,
+    role: Role,
 }
 
 /// Où tourne l'agent : sur le PC, ou dans un conteneur.
@@ -1034,9 +1059,12 @@ fn present(m: &ChatMessage, channel_name: &str) -> String {
     text
 }
 
+/// Ce que la consigne dit du canevas (pour un agent qui a les outils).
+const CANVAS_INSTRUCTION: &str = "Le projet a un canevas infini : le canevas principal (id root) et des sous-canevas, reliés par des portails. Pour le lire : lister_canevas, lire_canevas (ids, positions, textes). Pour le modifier : ajouter_note, modifier_element, supprimer_element, creer_sous_canevas. Les positions sont en pixels (x vers la droite, y vers le bas) ; une note fait 220×140 ; laisse environ 40 px entre deux éléments ; sans x ni y, la note se place à droite du contenu. Tes modifications apparaissent en direct chez l'humain, qui peut les annuler.";
+
 /// Consigne donnée à un agent au premier prompt de sa session. `tools` :
 /// l'agent a accès aux outils MCP Binome ; `container` : il tourne dans un
-/// conteneur.
+/// conteneur ; `role` dit ce qu'il peut faire des sous-agents.
 fn instruction(
     agent: &str,
     project: &str,
@@ -1044,6 +1072,7 @@ fn instruction(
     agents: &[String],
     tools: bool,
     container: bool,
+    role: &Role,
 ) -> String {
     let mut text = format!(
         "Tu es l'agent « {agent} » du projet Binome « {project} ». Participants : l'humain {human} et les agents {}. Pour t'adresser à quelqu'un, écris @Nom ; sans mention, ta réponse reste dans le fil sans réveiller personne.",
@@ -1051,8 +1080,24 @@ fn instruction(
     );
     if tools {
         text.push_str(
-            " Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres.",
+            " Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres. ",
         );
+        text.push_str(CANVAS_INSTRUCTION);
+        match role {
+            Role::Ordinary { duplicables, limit } if !duplicables.is_empty() => {
+                text.push_str(&format!(
+                    " Tu peux créer jusqu'à {limit} sous-agents à partir des agents dupliquables ({}) avec creer_sous_agent (donne-lui une mission : elle arrive dans un canal privé entre vous) et les arrêter avec tuer_sous_agent quand ils ont fini.",
+                    duplicables.join(", ")
+                ));
+            }
+            Role::Ordinary { .. } => {}
+            Role::Duplicable => text.push_str(
+                " Tu es dupliquable : d'autres agents peuvent créer des copies de toi. Tu ne peux pas créer de sous-agents.",
+            ),
+            Role::Subagent { creator, base } => text.push_str(&format!(
+                " Tu es un sous-agent créé par {creator} à partir de « {base} » : ta mission arrive dans un canal privé avec {creator}, à qui tu rends compte. Tu ne peux pas créer de sous-agents."
+            )),
+        }
     }
     if container {
         text.push_str(
@@ -1164,6 +1209,9 @@ mod tests {
             harness: "opencode".into(),
             model: None,
             effort: None,
+            duplicable: false,
+            spawned_by: None,
+            based_on: None,
         }
     }
 
@@ -1438,23 +1486,124 @@ mod tests {
     fn the_instruction_introduces_everyone() {
         let names = ["Assistant".to_string(), "Critique".to_string()];
         let base = "Tu es l'agent « Critique » du projet Binome « Mon projet ». Participants : l'humain Maître et les agents Assistant, Critique. Pour t'adresser à quelqu'un, écris @Nom ; sans mention, ta réponse reste dans le fil sans réveiller personne.";
+        let alone = Role::Ordinary {
+            duplicables: vec![],
+            limit: 10,
+        };
         assert_eq!(
-            instruction("Critique", "Mon projet", "Maître", &names, false, false),
+            instruction(
+                "Critique",
+                "Mon projet",
+                "Maître",
+                &names,
+                false,
+                false,
+                &alone
+            ),
             base
         );
         let tools = " Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres.";
+        let canvas = " Le projet a un canevas infini : le canevas principal (id root) et des sous-canevas, reliés par des portails. Pour le lire : lister_canevas, lire_canevas (ids, positions, textes). Pour le modifier : ajouter_note, modifier_element, supprimer_element, creer_sous_canevas. Les positions sont en pixels (x vers la droite, y vers le bas) ; une note fait 220×140 ; laisse environ 40 px entre deux éléments ; sans x ni y, la note se place à droite du contenu. Tes modifications apparaissent en direct chez l'humain, qui peut les annuler.";
+        // Sans dupliquable, un agent ordinaire n'a rien de plus à savoir.
         assert_eq!(
-            instruction("Critique", "Mon projet", "Maître", &names, true, false),
-            format!("{base}{tools}")
+            instruction(
+                "Critique",
+                "Mon projet",
+                "Maître",
+                &names,
+                true,
+                false,
+                &alone
+            ),
+            format!("{base}{tools}{canvas}")
+        );
+        let ordinary = Role::Ordinary {
+            duplicables: vec!["Ouvrier".into(), "Scribe".into()],
+            limit: 3,
+        };
+        assert_eq!(
+            instruction(
+                "Critique",
+                "Mon projet",
+                "Maître",
+                &names,
+                true,
+                false,
+                &ordinary
+            ),
+            format!(
+                "{base}{tools}{canvas} Tu peux créer jusqu'à 3 sous-agents à partir des agents dupliquables (Ouvrier, Scribe) avec creer_sous_agent (donne-lui une mission : elle arrive dans un canal privé entre vous) et les arrêter avec tuer_sous_agent quand ils ont fini."
+            )
+        );
+        assert_eq!(
+            instruction(
+                "Critique",
+                "Mon projet",
+                "Maître",
+                &names,
+                true,
+                false,
+                &Role::Duplicable
+            ),
+            format!(
+                "{base}{tools}{canvas} Tu es dupliquable : d'autres agents peuvent créer des copies de toi. Tu ne peux pas créer de sous-agents."
+            )
+        );
+        let sub = Role::Subagent {
+            creator: "Chef".into(),
+            base: "Ouvrier".into(),
+        };
+        assert_eq!(
+            instruction(
+                "Critique",
+                "Mon projet",
+                "Maître",
+                &names,
+                true,
+                false,
+                &sub
+            ),
+            format!(
+                "{base}{tools}{canvas} Tu es un sous-agent créé par Chef à partir de « Ouvrier » : ta mission arrive dans un canal privé avec Chef, à qui tu rends compte. Tu ne peux pas créer de sous-agents."
+            )
+        );
+        // Sans outils, le rôle ne change rien : l'agent n'a aucun moyen d'agir.
+        assert_eq!(
+            instruction(
+                "Critique",
+                "Mon projet",
+                "Maître",
+                &names,
+                false,
+                false,
+                &sub
+            ),
+            base
         );
         let container = " Tu travailles dans un conteneur où tu es root : tu peux installer des paquets et lancer des commandes. Seul /projet est partagé avec le PC de l'humain ; ce que tu mets ailleurs disparaît à la fin de la session.";
         assert_eq!(
-            instruction("Critique", "Mon projet", "Maître", &names, false, true),
+            instruction(
+                "Critique",
+                "Mon projet",
+                "Maître",
+                &names,
+                false,
+                true,
+                &alone
+            ),
             format!("{base}{container}")
         );
         assert_eq!(
-            instruction("Critique", "Mon projet", "Maître", &names, true, true),
-            format!("{base}{tools}{container}")
+            instruction(
+                "Critique",
+                "Mon projet",
+                "Maître",
+                &names,
+                true,
+                true,
+                &alone
+            ),
+            format!("{base}{tools}{canvas}{container}")
         );
     }
 

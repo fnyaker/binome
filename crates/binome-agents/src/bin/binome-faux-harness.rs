@@ -12,7 +12,8 @@
 //! - si `session/new` donne un serveur MCP (`mcpServers`), il le lance, fait
 //!   `initialize` puis `notifications/initialized`, et selon le dernier message :
 //!   `outil:ecrire <canal> <texte…>`, `outil:ouvrir <Nom1,Nom2> <texte…>`,
-//!   `outil:lire <canal>` ou `outil:agents` appelle l'outil et répond
+//!   `outil:lire <canal>`, `outil:agents` ou `outil:json <nom_outil> <json…>`
+//!   (n'importe quel outil, avec ces arguments JSON) appelle l'outil et répond
 //!   `Outil : {résultat}` ;
 //! - un message suivi d'un bloc « Contexte joint » est répondu avec
 //!   `Contexte : {n} élément(s)` ;
@@ -295,21 +296,35 @@ fn split_context(body: &str) -> (String, Option<usize>) {
 }
 
 /// `outil:…` → l'outil MCP à appeler et ses arguments.
-fn tool_request(text: &str) -> Option<(&'static str, Value)> {
+fn tool_request(text: &str) -> Option<(String, Value)> {
     let rest = text.strip_prefix("outil:")?;
     let (command, args) = rest.split_once(' ').unwrap_or((rest, ""));
     match command {
         "ecrire" => {
             let (canal, texte) = args.split_once(' ')?;
-            Some(("ecrire", json!({ "canal": canal, "texte": texte })))
+            Some(("ecrire".into(), json!({ "canal": canal, "texte": texte })))
         }
         "ouvrir" => {
             let (noms, texte) = args.split_once(' ')?;
             let agents: Vec<&str> = noms.split(',').collect();
-            Some(("ouvrir_canal", json!({ "agents": agents, "texte": texte })))
+            Some((
+                "ouvrir_canal".into(),
+                json!({ "agents": agents, "texte": texte }),
+            ))
         }
-        "lire" if !args.trim().is_empty() => Some(("lire_canal", json!({ "canal": args.trim() }))),
-        "agents" => Some(("lister_agents", json!({}))),
+        "lire" if !args.trim().is_empty() => {
+            Some(("lire_canal".into(), json!({ "canal": args.trim() })))
+        }
+        "agents" => Some(("lister_agents".into(), json!({}))),
+        "json" => {
+            let (tool, json) = args.split_once(' ')?;
+            // Le premier objet JSON compte : une mention peut suivre (`… @Nom`).
+            let arguments = serde_json::Deserializer::from_str(json)
+                .into_iter::<Value>()
+                .next()?
+                .ok()?;
+            Some((tool.to_string(), arguments))
+        }
         _ => None,
     }
 }
@@ -353,7 +368,7 @@ fn prompt(shared: &Shared, id: &Value, params: &Value) {
     log_prompt(params);
     let (text, context) = split_context(&last_block(params));
     let stop = if let Some((tool, arguments)) = tool_request(&text) {
-        call_tool(shared, tool, arguments);
+        call_tool(shared, &tool, arguments);
         "end_turn"
     } else if text.contains("permission") {
         ask_permission(shared)

@@ -1665,8 +1665,8 @@ async fn an_agent_opens_a_channel_with_a_tool() {
     // Critique a la consigne enrichie, puis le message du canal.
     let critique = e.prompts_of("Critique").concat();
     assert!(critique[0].starts_with("Tu es l'agent « Critique »"));
-    assert!(critique[0].ends_with(
-        " Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres."
+    assert!(critique[0].contains(
+        " Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres. Le projet a un canevas infini"
     ));
     assert_eq!(critique[1], "[#Assistant · Critique] Assistant : message");
     // Le canal est dans l'historique, et le garde-fou compte ce relais.
@@ -2093,7 +2093,15 @@ async fn the_mcp_server_speaks_json_rpc() {
             "ouvrir_canal",
             "lire_canal",
             "lister_canaux",
-            "lister_agents"
+            "lister_agents",
+            "lister_canevas",
+            "lire_canevas",
+            "ajouter_note",
+            "modifier_element",
+            "supprimer_element",
+            "creer_sous_canevas",
+            "creer_sous_agent",
+            "tuer_sous_agent"
         ]
     );
     assert_eq!(
@@ -3190,7 +3198,15 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "ouvrir_canal",
             "lire_canal",
             "lister_canaux",
-            "lister_agents"
+            "lister_agents",
+            "lister_canevas",
+            "lire_canevas",
+            "ajouter_note",
+            "modifier_element",
+            "supprimer_element",
+            "creer_sous_canevas",
+            "creer_sous_agent",
+            "tuer_sous_agent"
         ]
     );
 
@@ -3278,4 +3294,1282 @@ async fn the_node_bridge_turns_failures_into_json_rpc_errors() {
         .await
         .unwrap();
     assert_eq!(status.code(), Some(2));
+}
+
+// --- Canevas éditable par les agents ----------------------------------------
+
+impl Env {
+    /// Lit le document du projet.
+    fn doc<T>(&self, f: impl FnOnce(&binome_core::loro::LoroDoc) -> T) -> T {
+        self.state.room(&self.project).unwrap().read(f)
+    }
+
+    /// Appelle un outil qui doit réussir : son texte.
+    async fn ok(&self, agent: &str, name: &str, arguments: Value) -> String {
+        let (text, error) = self.tool(agent, name, arguments).await;
+        assert!(!error, "{name} a échoué : {text}");
+        text
+    }
+
+    /// Appelle un outil qui doit échouer : le texte de l'erreur.
+    async fn fails(&self, agent: &str, name: &str, arguments: Value) -> String {
+        let (text, error) = self.tool(agent, name, arguments).await;
+        assert!(error, "{name} aurait dû échouer : {text}");
+        text
+    }
+
+    /// Les agents du projet, tels que le moteur les garde.
+    fn agents_now(&self) -> Vec<Value> {
+        let agents = self.state.store().project(&self.project).unwrap().agents;
+        serde_json::from_value(serde_json::to_value(agents).unwrap()).unwrap()
+    }
+
+    fn journal_tail(&self) -> binome_store::JournalEntry {
+        self.state
+            .store()
+            .journal(&self.project)
+            .unwrap()
+            .recent(1)
+            .unwrap()
+            .remove(0)
+    }
+
+    fn element(&self, id: &str) -> binome_core::ops::ElementInfo {
+        self.doc(|d| binome_core::ops::element_info(d, id).unwrap())
+    }
+}
+
+impl Client {
+    /// La prochaine trame binaire (mise à jour du document).
+    async fn next_update(&mut self) -> binome_core::protocol::Frame {
+        loop {
+            if let Message::Binary(bytes) = next(&mut self.ws).await {
+                return binome_core::protocol::Frame::decode(&bytes).unwrap();
+            }
+        }
+    }
+}
+
+/// `Note {id} ajoutée…` → l'identifiant (le deuxième mot).
+fn second_word(text: &str) -> String {
+    text.split(' ').nth(1).unwrap().to_string()
+}
+
+#[tokio::test]
+async fn an_agent_adds_a_note_that_everyone_sees_and_that_is_attributed() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    let text = e
+        .ok(
+            "a1",
+            "ajouter_note",
+            json!({ "texte": "Idée", "x": 10, "y": 20 }),
+        )
+        .await;
+    let id = second_word(&text);
+    assert_eq!(
+        text,
+        format!("Note {id} ajoutée sur « Canevas principal » en (10, 20).")
+    );
+    // Diffusée en direct à l'onglet ouvert.
+    assert!(matches!(
+        c.next_update().await,
+        binome_core::protocol::Frame::Update(_)
+    ));
+    let info = e.element(&id);
+    assert_eq!(
+        (info.kind.as_str(), info.canvas.as_str(), info.text.as_str()),
+        ("note", "root", "Idée")
+    );
+    assert_eq!((info.x, info.y, info.w, info.h), (10.0, 20.0, 220.0, 140.0));
+    // Journalisée au nom de l'agent.
+    let entry = e.journal_tail();
+    assert_eq!(
+        (
+            entry.actor_kind.as_str(),
+            entry.actor_id.as_str(),
+            entry.actor_name.as_str(),
+            entry.summary.as_str()
+        ),
+        ("agent", "a1", "Assistant", "note ajoutée")
+    );
+
+    // Sans position : à droite du contenu, à la hauteur de l'élément le plus loin.
+    let second = e
+        .ok("a1", "ajouter_note", json!({ "texte": "Suite" }))
+        .await;
+    assert!(second.ends_with("en (270, 20)."), "{second}");
+    // Un x ou un y donné seul est gardé, l'autre est calculé.
+    let only_x = e
+        .ok("a1", "ajouter_note", json!({ "texte": "x", "x": 5 }))
+        .await;
+    assert!(only_x.ends_with("en (5, 20)."), "{only_x}");
+    let only_y = e
+        .ok("a1", "ajouter_note", json!({ "texte": "y", "y": 99.4 }))
+        .await;
+    assert!(only_y.ends_with("en (530, 99)."), "{only_y}");
+    // Taille personnalisée, décimaux gardés dans le document.
+    let sized = e
+        .ok(
+            "a1",
+            "ajouter_note",
+            json!({ "texte": "gros", "x": 1.6, "y": 2, "largeur": 300, "hauteur": 50.5 }),
+        )
+        .await;
+    assert!(sized.ends_with("en (2, 2)."), "{sized}");
+    let info = e.element(&second_word(&sized));
+    assert_eq!((info.x, info.y, info.w, info.h), (1.6, 2.0, 300.0, 50.5));
+    // Un texte vide est accepté.
+    e.ok("a1", "ajouter_note", json!({ "texte": "" })).await;
+}
+
+#[tokio::test]
+async fn adding_a_note_checks_its_arguments() {
+    let e = env(two_agents()).await;
+    let before = e.doc(|d| binome_core::ops::elements_of(d, "root").len());
+    assert_eq!(
+        e.fails("a1", "ajouter_note", json!({})).await,
+        "Argument « texte » manquant ou invalide (texte attendu)."
+    );
+    assert_eq!(
+        e.fails("a1", "ajouter_note", json!({ "texte": "t", "x": "dix" }))
+            .await,
+        "Argument « x » invalide (nombre attendu)."
+    );
+    assert_eq!(
+        e.fails("a1", "ajouter_note", json!({ "texte": "t", "y": true }))
+            .await,
+        "Argument « y » invalide (nombre attendu)."
+    );
+    assert_eq!(
+        e.fails("a1", "ajouter_note", json!({ "texte": "t", "canevas": 3 }))
+            .await,
+        "Argument « canevas » invalide (texte attendu)."
+    );
+    assert_eq!(
+        e.fails(
+            "a1",
+            "ajouter_note",
+            json!({ "texte": "t", "canevas": "Ailleurs" })
+        )
+        .await,
+        "Canevas introuvable : « Ailleurs ». Utilise lister_canevas pour voir les canevas."
+    );
+    for (key, value) in [("largeur", 19), ("hauteur", 0)] {
+        let error = e
+            .fails("a1", "ajouter_note", json!({ "texte": "t", key: value }))
+            .await;
+        assert!(error.contains("au moins 20"), "{error}");
+    }
+    assert_eq!(
+        e.doc(|d| binome_core::ops::elements_of(d, "root").len()),
+        before,
+        "rien n'a été ajouté"
+    );
+}
+
+#[tokio::test]
+async fn an_agent_lists_and_reads_the_canvases() {
+    let e = env(two_agents()).await;
+    assert_eq!(
+        e.ok("a1", "lister_canevas", json!({})).await,
+        "- Canevas principal (id root) : 0 élément"
+    );
+    assert_eq!(
+        e.ok("a1", "lire_canevas", json!({})).await,
+        "Canevas « Canevas principal » (id root)\n(canevas vide)"
+    );
+    let bas = second_word(
+        &e.ok(
+            "a1",
+            "ajouter_note",
+            json!({ "texte": "en bas\nsur deux lignes", "x": 0, "y": 200 }),
+        )
+        .await,
+    );
+    let haut = second_word(
+        &e.ok(
+            "a1",
+            "ajouter_note",
+            json!({ "texte": "en haut", "x": 300.4, "y": 10.6 }),
+        )
+        .await,
+    );
+    let made = e
+        .ok(
+            "a1",
+            "creer_sous_canevas",
+            json!({ "nom": "Détails", "x": 50, "y": 10.6 }),
+        )
+        .await;
+    let sub = made
+        .split("(id ")
+        .nth(1)
+        .unwrap()
+        .split(')')
+        .next()
+        .unwrap()
+        .to_string();
+    let portal = made
+        .split("portail ")
+        .nth(1)
+        .unwrap()
+        .split(' ')
+        .next()
+        .unwrap()
+        .to_string();
+    let inner = second_word(
+        &e.ok(
+            "a1",
+            "ajouter_note",
+            json!({ "texte": "dedans", "canevas": "détails" }),
+        )
+        .await,
+    );
+    assert_eq!(
+        e.ok("a2", "lire_canevas", json!({})).await,
+        format!(
+            "Canevas « Canevas principal » (id root)\n\
+             - portail {portal} en (50, 11), 200×120 → sous-canevas « Détails » (id {sub})\n\
+             - note {haut} en (300, 11), 220×140 : en haut\n\
+             - note {bas} en (0, 200), 220×140 : en bas / sur deux lignes"
+        )
+    );
+    // Désigné par son nom, ou par son id.
+    for reference in [" DÉTAILS ", sub.as_str()] {
+        assert_eq!(
+            e.ok("a1", "lire_canevas", json!({ "canevas": reference }))
+                .await,
+            format!(
+                "Canevas « Détails » (id {sub}), dans « Canevas principal »\n- note {inner} en (0, 0), 220×140 : dedans"
+            )
+        );
+    }
+    for alias in ["root", "principal", "Canevas principal"] {
+        let text = e
+            .ok("a1", "lire_canevas", json!({ "canevas": alias }))
+            .await;
+        assert!(
+            text.starts_with("Canevas « Canevas principal » (id root)\n"),
+            "{text}"
+        );
+    }
+    assert_eq!(
+        e.ok("a1", "lister_canevas", json!({})).await,
+        format!("- Canevas principal (id root) : 3 éléments\n  - Détails (id {sub}) : 1 élément")
+    );
+    assert_eq!(
+        e.fails("a1", "lire_canevas", json!({ "canevas": "Nulle part" }))
+            .await,
+        "Canevas introuvable : « Nulle part ». Utilise lister_canevas pour voir les canevas."
+    );
+}
+
+#[tokio::test]
+async fn an_agent_modifies_and_deletes_elements() {
+    let e = env(two_agents()).await;
+    let id = second_word(
+        &e.ok(
+            "a1",
+            "ajouter_note",
+            json!({ "texte": "avant", "x": 10, "y": 20 }),
+        )
+        .await,
+    );
+    let mut c = e.join("Maître").await;
+    assert_eq!(
+        e.ok(
+            "a2",
+            "modifier_element",
+            json!({ "id": id, "texte": "après" })
+        )
+        .await,
+        format!("Élément {id} modifié.")
+    );
+    assert!(matches!(
+        c.next_update().await,
+        binome_core::protocol::Frame::Update(_)
+    ));
+    let entry = e.journal_tail();
+    assert_eq!(
+        (entry.actor_id.as_str(), entry.summary.as_str()),
+        ("a2", "élément modifié")
+    );
+    let info = e.element(&id);
+    assert_eq!((info.text.as_str(), info.x, info.y), ("après", 10.0, 20.0));
+    // Un seul des deux : l'autre garde sa valeur.
+    e.ok("a1", "modifier_element", json!({ "id": id, "x": 50 }))
+        .await;
+    let info = e.element(&id);
+    assert_eq!((info.x, info.y), (50.0, 20.0));
+    e.ok("a1", "modifier_element", json!({ "id": id, "y": -4.5 }))
+        .await;
+    let info = e.element(&id);
+    assert_eq!((info.x, info.y), (50.0, -4.5));
+    e.ok(
+        "a1",
+        "modifier_element",
+        json!({ "id": id, "largeur": 400 }),
+    )
+    .await;
+    let info = e.element(&id);
+    assert_eq!((info.w, info.h, info.x), (400.0, 140.0, 50.0));
+    e.ok("a1", "modifier_element", json!({ "id": id, "hauteur": 60 }))
+        .await;
+    let info = e.element(&id);
+    assert_eq!((info.w, info.h, info.text.as_str()), (400.0, 60.0, "après"));
+    // Un texte vide remplace tout.
+    e.ok("a1", "modifier_element", json!({ "id": id, "texte": "" }))
+        .await;
+    assert_eq!(e.element(&id).text, "");
+
+    // Les erreurs.
+    assert_eq!(
+        e.fails("a1", "modifier_element", json!({ "id": id })).await,
+        "Rien à modifier : donne texte, x, y, largeur ou hauteur."
+    );
+    assert_eq!(
+        e.fails("a1", "modifier_element", json!({ "id": "absent", "x": 1 }))
+            .await,
+        "Élément introuvable : « absent ». Utilise lire_canevas pour voir les ids."
+    );
+    assert_eq!(
+        e.fails("a1", "modifier_element", json!({ "texte": "x" }))
+            .await,
+        "Argument « id » manquant ou invalide (texte attendu)."
+    );
+    for (key, value) in [("largeur", 19.9), ("hauteur", -3.0)] {
+        let error = e
+            .fails("a1", "modifier_element", json!({ "id": id, key: value }))
+            .await;
+        assert!(error.contains("au moins 20"), "{error}");
+    }
+    assert_eq!(e.element(&id).h, 60.0, "rien n'a bougé");
+
+    // Supprimer.
+    assert_eq!(
+        e.ok("a2", "supprimer_element", json!({ "id": id })).await,
+        format!("Élément {id} supprimé.")
+    );
+    assert_eq!(e.journal_tail().summary, "élément supprimé");
+    assert!(e.doc(|d| binome_core::ops::element_info(d, &id).is_err()));
+    assert_eq!(
+        e.fails("a1", "supprimer_element", json!({ "id": id }))
+            .await,
+        format!("Élément introuvable : « {id} ». Utilise lire_canevas pour voir les ids.")
+    );
+    assert_eq!(
+        e.fails("a1", "supprimer_element", json!({})).await,
+        "Argument « id » manquant ou invalide (texte attendu)."
+    );
+}
+
+#[tokio::test]
+async fn an_agent_creates_subcanvases_and_a_deleted_portal_keeps_its_canvas() {
+    let e = env(two_agents()).await;
+    let made = e
+        .ok(
+            "a1",
+            "creer_sous_canevas",
+            json!({ "nom": " Détails ", "x": 5, "y": 6 }),
+        )
+        .await;
+    let sub = made
+        .split("(id ")
+        .nth(1)
+        .unwrap()
+        .split(')')
+        .next()
+        .unwrap()
+        .to_string();
+    let portal = made
+        .split("portail ")
+        .nth(1)
+        .unwrap()
+        .split(' ')
+        .next()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        made,
+        format!(
+            "Sous-canevas « Détails » créé (id {sub}), portail {portal} sur « Canevas principal »."
+        )
+    );
+    assert_eq!(e.journal_tail().summary, "sous-canevas créé");
+    let info = e.element(&portal);
+    assert_eq!(info.kind, "portal");
+    assert_eq!(info.target.as_deref(), Some(sub.as_str()));
+    assert_eq!((info.x, info.y, info.w, info.h), (5.0, 6.0, 200.0, 120.0));
+    assert_eq!(
+        e.doc(|d| binome_core::ops::canvas_name(d, &sub).unwrap()),
+        "Détails"
+    );
+
+    // Un sous-canevas dans un sous-canevas, désigné par son nom, placé à droite.
+    let nested = e
+        .ok(
+            "a1",
+            "creer_sous_canevas",
+            json!({ "nom": "Profond", "parent": "détails" }),
+        )
+        .await;
+    assert!(nested.ends_with("sur « Détails »."), "{nested}");
+    let deep = nested
+        .split("(id ")
+        .nth(1)
+        .unwrap()
+        .split(')')
+        .next()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        e.doc(|d| binome_core::ops::canvas_parent(d, &deep).unwrap())
+            .as_deref(),
+        Some(sub.as_str())
+    );
+    // Placement automatique dans un canevas vide : (0, 0).
+    let nested_portal = nested
+        .split("portail ")
+        .nth(1)
+        .unwrap()
+        .split(' ')
+        .next()
+        .unwrap();
+    let info = e.element(nested_portal);
+    assert_eq!(
+        (info.x, info.y, info.canvas.as_str()),
+        (0.0, 0.0, sub.as_str())
+    );
+    assert_eq!(
+        e.ok("a1", "lister_canevas", json!({})).await,
+        format!(
+            "- Canevas principal (id root) : 1 élément\n  - Détails (id {sub}) : 1 élément\n    - Profond (id {deep}) : 0 élément"
+        )
+    );
+
+    // Supprimer le portail ne supprime pas le sous-canevas.
+    e.ok("a1", "supprimer_element", json!({ "id": portal }))
+        .await;
+    assert_eq!(
+        e.doc(|d| binome_core::ops::canvas_name(d, &sub).unwrap()),
+        "Détails"
+    );
+    assert!(
+        e.ok("a1", "lire_canevas", json!({ "canevas": sub }))
+            .await
+            .contains("Profond")
+    );
+    // Le titre d'un portail se modifie comme un texte.
+    e.ok(
+        "a1",
+        "modifier_element",
+        json!({ "id": nested_portal, "texte": "Fond" }),
+    )
+    .await;
+    assert_eq!(e.element(nested_portal).text, "Fond");
+
+    assert_eq!(
+        e.fails("a1", "creer_sous_canevas", json!({ "nom": "  " }))
+            .await,
+        "Le nom du sous-canevas est vide."
+    );
+    assert_eq!(
+        e.fails("a1", "creer_sous_canevas", json!({})).await,
+        "Argument « nom » manquant ou invalide (texte attendu)."
+    );
+    assert_eq!(
+        e.fails(
+            "a1",
+            "creer_sous_canevas",
+            json!({ "nom": "x", "parent": "Absent" })
+        )
+        .await,
+        "Canevas introuvable : « Absent ». Utilise lister_canevas pour voir les canevas."
+    );
+    assert_eq!(
+        e.fails("a1", "creer_sous_canevas", json!({ "nom": "x", "x": "a" }))
+            .await,
+        "Argument « x » invalide (nombre attendu)."
+    );
+}
+
+#[tokio::test]
+async fn the_canvas_tools_work_through_the_harness() {
+    let e = env_mcp(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    c.say(r#"outil:json ajouter_note {"texte":"via le harness","x":1,"y":2}"#)
+        .await;
+    let done = c.expect("réponse", is_message("Assistant", "done")).await;
+    let text = done["message"]["text"].as_str().unwrap();
+    assert!(
+        text.starts_with("Outil : Note ")
+            && text.ends_with(" ajoutée sur « Canevas principal » en (1, 2)."),
+        "{text}"
+    );
+    let id = second_word(text.strip_prefix("Outil : ").unwrap());
+    assert_eq!(e.element(&id).text, "via le harness");
+    // Le harness peut aussi relire le canevas.
+    c.say(r#"outil:json lire_canevas {}"#).await;
+    let done = c
+        .expect("lecture", |v| {
+            v["type"] == "message"
+                && v["message"]["status"] == "done"
+                && v["message"]["text"]
+                    .as_str()
+                    .is_some_and(|t| t.contains("via le harness"))
+        })
+        .await;
+    assert!(
+        done["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("en (1, 2), 220×140 : via le harness")
+    );
+    // Un JSON illisible n'est pas un outil : le message est simplement répété.
+    c.say("outil:json lire_canevas {pas du json").await;
+    let echo = c
+        .expect("écho", |v| {
+            v["type"] == "message"
+                && v["message"]["status"] == "done"
+                && v["message"]["text"]
+                    .as_str()
+                    .is_some_and(|t| t.starts_with("Reçu : outil:json"))
+        })
+        .await;
+    assert!(
+        echo["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("{pas du json")
+    );
+}
+
+// --- Dupliquables et sous-agents --------------------------------------------
+
+fn duplicable(id: &str, name: &str) -> Value {
+    let mut a = agent(id, name);
+    a["duplicable"] = json!(true);
+    a
+}
+
+/// Chef (ordinaire), Ouvrier (dupliquable, modèle « fort »), Scribe (ordinaire).
+fn crew() -> Vec<Value> {
+    let mut worker = duplicable("a2", "Ouvrier");
+    worker["model"] = json!("fort");
+    vec![agent("a1", "Chef"), worker, agent("a3", "Scribe")]
+}
+
+fn limit_subagents(e: &Env, limit: u32) {
+    e.state
+        .store()
+        .save_settings(&Settings {
+            subagent_limit: limit,
+            containers: ContainerPref::Off,
+            ..Default::default()
+        })
+        .unwrap();
+}
+
+fn tool_names(list: &Value) -> Vec<String> {
+    list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[tokio::test]
+async fn an_ordinary_agent_creates_a_subagent_from_a_duplicable_one() {
+    let e = env(crew()).await;
+    let mut c = e.join("Maître").await;
+    let answer = e
+        .ok("a1", "creer_sous_agent", json!({ "base": " ouvrier " }))
+        .await;
+    assert_eq!(
+        answer,
+        "Sous-agent « Ouvrier 2 » créé à partir de « Ouvrier »."
+    );
+    // Tous les onglets reçoivent la liste complète.
+    let frame = c.expect("agents", |v| v["type"] == "agents").await;
+    let agents = frame["agents"].as_array().unwrap();
+    assert_eq!(agents.len(), 4);
+    let copy = agents.last().unwrap();
+    assert_eq!(copy["name"], "Ouvrier 2");
+    assert_eq!(copy["harness"], "opencode");
+    assert_eq!(copy["model"], "fort", "la copie reprend le modèle");
+    assert_eq!(copy["spawnedBy"], "a1");
+    assert_eq!(copy["basedOn"], "a2");
+    assert!(copy.get("duplicable").is_none());
+    assert!(!copy["id"].as_str().unwrap().is_empty());
+    assert_eq!(frame["agents"], json!(e.agents_now()));
+    // Le fil le raconte.
+    let h = e.history().await;
+    assert_eq!(
+        texts(&h, "Binome"),
+        ["Chef a créé le sous-agent « Ouvrier 2 » (copie de Ouvrier)."]
+    );
+    // Les noms suivants : premier libre, ou celui qu'on donne.
+    let third = e
+        .ok("a1", "creer_sous_agent", json!({ "base": "Ouvrier" }))
+        .await;
+    assert!(
+        third.starts_with("Sous-agent « Ouvrier 3 » créé"),
+        "{third}"
+    );
+    let named = e
+        .ok(
+            "a3",
+            "creer_sous_agent",
+            json!({ "base": "Ouvrier", "nom": " Rapide " }),
+        )
+        .await;
+    assert_eq!(named, "Sous-agent « Rapide » créé à partir de « Ouvrier ».");
+    let agents = e.agents_now();
+    assert_eq!(agents.len(), 6);
+    assert_eq!(agents[5]["spawnedBy"], "a3");
+    // Un nom pris (casse ignorée), vide ou absent.
+    assert_eq!(
+        e.fails(
+            "a1",
+            "creer_sous_agent",
+            json!({ "base": "Ouvrier", "nom": "rapide" })
+        )
+        .await,
+        "Le nom « rapide » est déjà pris."
+    );
+    assert_eq!(
+        e.fails(
+            "a1",
+            "creer_sous_agent",
+            json!({ "base": "Ouvrier", "nom": "chef" })
+        )
+        .await,
+        "Le nom « chef » est déjà pris."
+    );
+    let blank = e
+        .ok(
+            "a1",
+            "creer_sous_agent",
+            json!({ "base": "Ouvrier", "nom": "  " }),
+        )
+        .await;
+    assert!(blank.starts_with("Sous-agent « Ouvrier 4 »"), "{blank}");
+    assert_eq!(e.agents_now().len(), 7);
+    // Les sous-agents sont dans les réglages du projet, comme n'importe quel agent.
+    let stored = e.state.store().project(&e.project).unwrap().agents;
+    assert!(stored[3].is_subagent() && !stored[3].duplicable);
+    assert_eq!(stored[3].based_on.as_deref(), Some("a2"));
+}
+
+#[tokio::test]
+async fn creating_a_subagent_checks_its_base() {
+    let e = env(crew()).await;
+    assert_eq!(
+        e.fails("a1", "creer_sous_agent", json!({ "base": "Fantôme" }))
+            .await,
+        "Agent inconnu : « Fantôme ». Utilise lister_agents pour connaître les noms."
+    );
+    assert_eq!(
+        e.fails("a1", "creer_sous_agent", json!({ "base": "Scribe" }))
+            .await,
+        "« Scribe » n'est pas dupliquable. Dupliquables : Ouvrier."
+    );
+    assert_eq!(
+        e.fails("a1", "creer_sous_agent", json!({})).await,
+        "Argument « base » manquant ou invalide (texte attendu)."
+    );
+    assert_eq!(
+        e.fails(
+            "a1",
+            "creer_sous_agent",
+            json!({ "base": "Ouvrier", "nom": 4 })
+        )
+        .await,
+        "Argument « nom » invalide (texte attendu)."
+    );
+    assert_eq!(
+        e.fails(
+            "a1",
+            "creer_sous_agent",
+            json!({ "base": "Ouvrier", "mission": 4 })
+        )
+        .await,
+        "Argument « mission » invalide (texte attendu)."
+    );
+    // Plusieurs dupliquables : tous sont nommés.
+    let mut agents = crew();
+    agents[2] = duplicable("a3", "Scribe");
+    e.set_agents(agents).await;
+    assert_eq!(
+        e.fails("a1", "creer_sous_agent", json!({ "base": "Chef" }))
+            .await,
+        "« Chef » n'est pas dupliquable. Dupliquables : Ouvrier, Scribe."
+    );
+    // Aucun dupliquable.
+    e.set_agents(vec![agent("a1", "Chef"), agent("a2", "Ouvrier")])
+        .await;
+    assert_eq!(
+        e.fails("a1", "creer_sous_agent", json!({ "base": "Ouvrier" }))
+            .await,
+        "« Ouvrier » n'est pas dupliquable. Aucun agent n'est dupliquable dans ce projet."
+    );
+    assert_eq!(e.agents_now().len(), 2, "rien n'a été créé");
+}
+
+#[tokio::test]
+async fn a_mission_wakes_the_subagent_in_a_private_channel() {
+    let e = env_mcp(crew()).await;
+    let mut c = e.join("Maître").await;
+    let answer = e
+        .ok(
+            "a1",
+            "creer_sous_agent",
+            json!({ "base": "Ouvrier", "nom": "Copie", "mission": "fais le travail" }),
+        )
+        .await;
+    assert_eq!(
+        answer,
+        "Sous-agent « Copie » créé à partir de « Ouvrier ». Mission envoyée dans le canal « Chef · Copie »."
+    );
+    let channel = c.expect("canal", |v| v["type"] == "channel").await["channel"].clone();
+    assert_eq!(channel["name"], "Chef · Copie");
+    assert_eq!(channel["createdBy"], "a1");
+    let id = channel["id"].as_str().unwrap().to_string();
+    let copy_id = e.agents_now()[3]["id"].as_str().unwrap().to_string();
+    assert_eq!(channel["members"], json!(["a1", copy_id]));
+    // Le sous-agent répond avec le modèle de sa base.
+    let reply = c.expect("réponse", is_done_in("Copie", id.clone())).await;
+    assert_eq!(
+        reply["message"]["text"],
+        "Reçu : fais le travail [modèle fort]"
+    );
+    let h = e.quiet().await;
+    assert_eq!(
+        in_channel(&h, &id)[0],
+        ("Chef".to_string(), "fais le travail".to_string())
+    );
+    // Sa consigne dit ce qu'il est, puis vient la mission.
+    let prompts = e.prompts_of("Copie").concat();
+    assert!(
+        prompts[0].starts_with("Tu es l'agent « Copie »"),
+        "{}",
+        prompts[0]
+    );
+    assert!(
+        prompts[0].ends_with(
+            " Tu es un sous-agent créé par Chef à partir de « Ouvrier » : ta mission arrive dans un canal privé avec Chef, à qui tu rends compte. Tu ne peux pas créer de sous-agents."
+        ),
+        "{}",
+        prompts[0]
+    );
+    assert_eq!(prompts[1], "[#Chef · Copie] Chef : fais le travail");
+    // Une mission vide n'ouvre aucun canal.
+    let quiet = e
+        .ok(
+            "a1",
+            "creer_sous_agent",
+            json!({ "base": "Ouvrier", "mission": "  " }),
+        )
+        .await;
+    assert_eq!(
+        quiet,
+        "Sous-agent « Ouvrier 2 » créé à partir de « Ouvrier »."
+    );
+    assert_eq!(
+        e.join("Tardif").await.history["channels"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn the_subagent_limit_counts_the_living_subagents_of_each_agent() {
+    let e = env(crew()).await;
+    limit_subagents(&e, 2);
+    e.ok("a1", "creer_sous_agent", json!({ "base": "Ouvrier" }))
+        .await;
+    e.ok("a1", "creer_sous_agent", json!({ "base": "Ouvrier" }))
+        .await;
+    assert_eq!(
+        e.fails("a1", "creer_sous_agent", json!({ "base": "Ouvrier" }))
+            .await,
+        "Tu as déjà 2 sous-agents (limite 2) : tue ceux qui ont fini avec tuer_sous_agent."
+    );
+    assert_eq!(e.agents_now().len(), 5);
+    // Un autre agent a sa propre limite.
+    e.ok("a3", "creer_sous_agent", json!({ "base": "Ouvrier" }))
+        .await;
+    // Tuer un sous-agent libère une place.
+    e.ok("a1", "tuer_sous_agent", json!({ "nom": "Ouvrier 2" }))
+        .await;
+    let again = e
+        .ok("a1", "creer_sous_agent", json!({ "base": "Ouvrier" }))
+        .await;
+    assert!(
+        again.starts_with("Sous-agent « Ouvrier 2 » créé"),
+        "{again}"
+    );
+    // 0 : aucun.
+    limit_subagents(&e, 0);
+    assert_eq!(
+        e.fails(
+            "a3",
+            "creer_sous_agent",
+            json!({ "base": "Ouvrier", "nom": "Z" })
+        )
+        .await,
+        "Tu as déjà 1 sous-agents (limite 0) : tue ceux qui ont fini avec tuer_sous_agent."
+    );
+    let mut fresh = crew();
+    fresh.push(agent("a4", "Neuf"));
+    e.set_agents(fresh).await;
+    assert_eq!(
+        e.fails("a4", "creer_sous_agent", json!({ "base": "Ouvrier" }))
+            .await,
+        "Tu as déjà 0 sous-agents (limite 0) : tue ceux qui ont fini avec tuer_sous_agent."
+    );
+}
+
+#[tokio::test]
+async fn duplicable_agents_and_subagents_can_neither_create_nor_kill() {
+    let e = env(crew()).await;
+    e.ok(
+        "a1",
+        "creer_sous_agent",
+        json!({ "base": "Ouvrier", "nom": "Copie" }),
+    )
+    .await;
+    let copy = e.agents_now()[3]["id"].as_str().unwrap().to_string();
+    let duplicable_error = "Tu es dupliquable : tu ne peux pas créer ni tuer de sous-agents.";
+    let subagent_error = "Tu es un sous-agent : tu ne peux pas créer ni tuer de sous-agents.";
+    assert_eq!(
+        e.fails("a2", "creer_sous_agent", json!({ "base": "Ouvrier" }))
+            .await,
+        duplicable_error
+    );
+    assert_eq!(
+        e.fails("a2", "tuer_sous_agent", json!({ "nom": "Copie" }))
+            .await,
+        duplicable_error
+    );
+    assert_eq!(
+        e.fails(&copy, "creer_sous_agent", json!({ "base": "Ouvrier" }))
+            .await,
+        subagent_error
+    );
+    assert_eq!(
+        e.fails(&copy, "tuer_sous_agent", json!({ "nom": "Copie" }))
+            .await,
+        subagent_error
+    );
+    assert_eq!(e.agents_now().len(), 4, "rien n'a changé");
+    // Un sous-agent garde les outils de canevas et de canaux.
+    e.ok(&copy, "ajouter_note", json!({ "texte": "du sous-agent" }))
+        .await;
+    e.ok(&copy, "lister_agents", json!({})).await;
+}
+
+#[tokio::test]
+async fn the_tool_list_depends_on_the_role() {
+    let e = env(crew()).await;
+    e.ok(
+        "a1",
+        "creer_sous_agent",
+        json!({ "base": "Ouvrier", "nom": "Copie" }),
+    )
+    .await;
+    let copy = e.agents_now()[3]["id"].as_str().unwrap().to_string();
+    let list = |agent: String| {
+        let e = &e;
+        async move {
+            tool_names(
+                &e.rpc(
+                    &agent,
+                    json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/list" }),
+                )
+                .await,
+            )
+        }
+    };
+    let common = [
+        "ecrire",
+        "ouvrir_canal",
+        "lire_canal",
+        "lister_canaux",
+        "lister_agents",
+        "lister_canevas",
+        "lire_canevas",
+        "ajouter_note",
+        "modifier_element",
+        "supprimer_element",
+        "creer_sous_canevas",
+    ];
+    let mut ordinary = common.to_vec();
+    ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);
+    assert_eq!(list("a1".into()).await, ordinary);
+    assert_eq!(list("a3".into()).await, ordinary);
+    assert_eq!(list("a2".into()).await, common, "dupliquable");
+    assert_eq!(list(copy).await, common, "sous-agent");
+    // Chaque outil a une description française et un schéma d'objet.
+    let all = e
+        .rpc(
+            "a1",
+            json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/list" }),
+        )
+        .await;
+    for tool in all["result"]["tools"].as_array().unwrap() {
+        assert!(!tool["description"].as_str().unwrap().is_empty());
+        assert_eq!(tool["inputSchema"]["type"], "object");
+    }
+    let by_name = |name: &str| {
+        all["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        by_name("ajouter_note")["inputSchema"]["required"],
+        json!(["texte"])
+    );
+    assert_eq!(
+        by_name("modifier_element")["inputSchema"]["required"],
+        json!(["id"])
+    );
+    assert_eq!(
+        by_name("supprimer_element")["inputSchema"]["required"],
+        json!(["id"])
+    );
+    assert_eq!(
+        by_name("creer_sous_canevas")["inputSchema"]["required"],
+        json!(["nom"])
+    );
+    assert_eq!(
+        by_name("creer_sous_agent")["inputSchema"]["required"],
+        json!(["base"])
+    );
+    assert_eq!(
+        by_name("tuer_sous_agent")["inputSchema"]["required"],
+        json!(["nom"])
+    );
+    for (tool, key) in [
+        ("ajouter_note", "largeur"),
+        ("modifier_element", "hauteur"),
+        ("creer_sous_canevas", "parent"),
+        ("lire_canevas", "canevas"),
+        ("creer_sous_agent", "mission"),
+    ] {
+        assert!(
+            by_name(tool)["inputSchema"]["properties"]
+                .get(key)
+                .is_some(),
+            "{tool} sans {key}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_agent_list_shows_who_is_duplicable_and_who_is_a_subagent() {
+    let e = env(crew()).await;
+    e.ok(
+        "a1",
+        "creer_sous_agent",
+        json!({ "base": "Ouvrier", "nom": "Copie" }),
+    )
+    .await;
+    assert_eq!(
+        e.ok("a1", "lister_agents", json!({})).await,
+        "- Chef : harness opencode, modèle par défaut (toi)\n- Ouvrier : harness opencode, fort — dupliquable\n- Scribe : harness opencode, modèle par défaut\n- Copie : harness opencode, fort — sous-agent de Chef (copie de Ouvrier)"
+    );
+    let copy = e.agents_now()[3]["id"].as_str().unwrap().to_string();
+    let seen = e.ok(&copy, "lister_agents", json!({})).await;
+    assert!(
+        seen.ends_with(
+            "- Copie : harness opencode, fort — sous-agent de Chef (copie de Ouvrier) (toi)"
+        ),
+        "{seen}"
+    );
+}
+
+#[tokio::test]
+async fn killing_a_subagent_stops_its_turn_and_removes_it() {
+    let e = env_mcp(crew()).await;
+    let mut c = e.join("Maître").await;
+    e.ok(
+        "a1",
+        "creer_sous_agent",
+        json!({ "base": "Ouvrier", "nom": "Copie", "mission": "sois lent" }),
+    )
+    .await;
+    let channel = c.expect("canal", |v| v["type"] == "channel").await["channel"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    c.expect("il travaille", |v| v["type"] == "chunk" && v["text"] == ".")
+        .await;
+    // Un deuxième message attend dans sa file.
+    e.ok(
+        "a1",
+        "ecrire",
+        json!({ "canal": channel, "texte": "suite" }),
+    )
+    .await;
+    assert_eq!(e.alive_pids().len(), 1);
+    let copy_id = e.agents_now()[3]["id"].as_str().unwrap().to_string();
+
+    assert_eq!(
+        e.ok("a3", "tuer_sous_agent", json!({ "nom": " COPIE " }))
+            .await,
+        "Sous-agent « Copie » tué."
+    );
+    // Le message en cours est annulé, la liste des agents rediffusée.
+    let frames = c
+        .until("liste sans lui", |v| {
+            v["type"] == "agents" && v["agents"].as_array().unwrap().len() == 3
+        })
+        .await;
+    assert!(
+        frames.iter().any(|v| is_message("Copie", "cancelled")(v)),
+        "{frames:#?}"
+    );
+    assert!(e.agents_now().iter().all(|a| a["name"] != "Copie"));
+    for _ in 0..100 {
+        if e.alive_pids().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(e.alive_pids().is_empty(), "son processus est arrêté");
+    // L'historique garde les messages et le canal ; le fil raconte la mise à mort.
+    let h = e.history().await;
+    let mine: Vec<_> = messages(&h)
+        .into_iter()
+        .filter(|m| m["authorName"] == "Copie")
+        .collect();
+    assert_eq!(mine.len(), 1, "« suite » n'a pas été traité : {h}");
+    assert_eq!(mine[0]["status"], "cancelled");
+    assert!(mine[0]["text"].as_str().unwrap().starts_with('.'));
+    assert_eq!(
+        texts(&h, "Binome").last().unwrap(),
+        "Scribe a tué le sous-agent « Copie »."
+    );
+    assert_eq!(h["channels"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        in_channel(&h, &channel)
+            .iter()
+            .map(|(author, _)| author.as_str())
+            .collect::<Vec<_>>(),
+        ["Chef", "Copie", "Chef"]
+    );
+    assert!(
+        h["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|a| a["agentId"] != copy_id.as_str())
+    );
+    // Le texte ne bouge plus, et rien ne revient.
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let later = e.history().await;
+    assert_eq!(messages(&later), messages(&h));
+    // Plus de sous-agent de ce nom, ni dans les outils.
+    assert!(
+        !e.ok("a1", "lister_agents", json!({}))
+            .await
+            .contains("Copie")
+    );
+    assert!(
+        e.fails("a1", "tuer_sous_agent", json!({ "nom": "Copie" }))
+            .await
+            .starts_with("« Copie » n'est pas un sous-agent")
+    );
+}
+
+#[tokio::test]
+async fn killing_an_idle_subagent_by_id_stops_its_process_too() {
+    let e = env_mcp(crew()).await;
+    // La mission compte pour un échange : la réponse de Copie ne relance personne.
+    limit_relays(&e, 1);
+    let mut c = e.join("Maître").await;
+    e.ok(
+        "a1",
+        "creer_sous_agent",
+        json!({ "base": "Ouvrier", "nom": "Copie", "mission": "bonjour" }),
+    )
+    .await;
+    c.expect("il répond", is_message("Copie", "done")).await;
+    e.quiet().await;
+    assert_eq!(e.alive_pids().len(), 1);
+    let copy_id = e.agents_now()[3]["id"].as_str().unwrap().to_string();
+    assert_eq!(
+        e.ok("a1", "tuer_sous_agent", json!({ "nom": copy_id }))
+            .await,
+        "Sous-agent « Copie » tué."
+    );
+    for _ in 0..100 {
+        if e.alive_pids().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(e.alive_pids().is_empty());
+    let h = e.history().await;
+    let mine: Vec<_> = messages(&h)
+        .into_iter()
+        .filter(|m| m["authorName"] == "Copie")
+        .collect();
+    assert_eq!(mine[0]["status"], "done", "un message fini reste fini");
+}
+
+#[tokio::test]
+async fn killing_a_subagent_closes_its_permission_request() {
+    let e = env_mcp(crew()).await;
+    let mut c = e.join("Maître").await;
+    e.ok(
+        "a1",
+        "creer_sous_agent",
+        json!({ "base": "Ouvrier", "nom": "Copie", "mission": "demande une permission" }),
+    )
+    .await;
+    let asked = c.expect("demande", |v| v["type"] == "permission").await;
+    let request = asked["requestId"].as_str().unwrap().to_string();
+    e.ok("a1", "tuer_sous_agent", json!({ "nom": "Copie" }))
+        .await;
+    let done = c
+        .expect("demande close", |v| v["type"] == "permissionDone")
+        .await;
+    assert_eq!(done["requestId"], request.as_str());
+}
+
+#[tokio::test]
+async fn only_subagents_can_be_killed() {
+    let e = env(crew()).await;
+    e.ok(
+        "a1",
+        "creer_sous_agent",
+        json!({ "base": "Ouvrier", "nom": "Copie" }),
+    )
+    .await;
+    for target in ["Ouvrier", "Chef", "Fantôme", "a2"] {
+        assert_eq!(
+            e.fails("a1", "tuer_sous_agent", json!({ "nom": target }))
+                .await,
+            format!("« {target} » n'est pas un sous-agent : tu ne peux tuer que des sous-agents.")
+        );
+    }
+    assert_eq!(
+        e.fails("a1", "tuer_sous_agent", json!({})).await,
+        "Argument « nom » manquant ou invalide (texte attendu)."
+    );
+    assert_eq!(e.agents_now().len(), 4, "personne n'a été tué");
+}
+
+#[tokio::test]
+async fn an_agent_removed_by_the_human_in_mid_turn_is_killed_at_once() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    c.say("@Critique sois lent").await;
+    c.expect("il travaille", |v| v["type"] == "chunk" && v["text"] == ".")
+        .await;
+    assert_eq!(e.alive_pids().len(), 1);
+    e.set_agents(vec![agent("a1", "Assistant")]).await;
+    // Sans cela, il faudrait attendre la fin du tour (vingt secondes).
+    let cancelled = c
+        .expect("annulé", is_message("Critique", "cancelled"))
+        .await;
+    assert!(
+        cancelled["message"]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with('.')
+    );
+    for _ in 0..100 {
+        if e.alive_pids().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(e.alive_pids().is_empty());
+    let h = e.history().await;
+    assert_eq!(messages(&h)[1]["status"], "cancelled");
+    // L'agent qui reste continue de répondre.
+    c.say("ça va ?").await;
+    c.expect("répond", is_message("Assistant", "done")).await;
+}
+
+#[tokio::test]
+async fn the_first_prompt_tells_each_agent_its_role() {
+    let e = env_mcp(crew()).await;
+    let mut c = e.join("Maître").await;
+    c.say("@Chef bonjour").await;
+    c.expect("Chef", is_message("Chef", "done")).await;
+    c.say("@Ouvrier bonjour").await;
+    c.expect("Ouvrier", is_message("Ouvrier", "done")).await;
+    let chef = e.prompts_of("Chef")[0][0].clone();
+    assert!(
+        chef.contains("Le projet a un canevas infini : le canevas principal (id root)"),
+        "{chef}"
+    );
+    assert!(
+        chef.ends_with(
+            " Tu peux créer jusqu'à 10 sous-agents à partir des agents dupliquables (Ouvrier) avec creer_sous_agent (donne-lui une mission : elle arrive dans un canal privé entre vous) et les arrêter avec tuer_sous_agent quand ils ont fini."
+        ),
+        "{chef}"
+    );
+    let worker = e.prompts_of("Ouvrier")[0][0].clone();
+    assert!(
+        worker.ends_with(
+            " Tu es dupliquable : d'autres agents peuvent créer des copies de toi. Tu ne peux pas créer de sous-agents."
+        ),
+        "{worker}"
+    );
+    // La limite du réglage figure dans la consigne.
+    let e = env_mcp(crew()).await;
+    limit_subagents(&e, 3);
+    let mut c = e.join("Maître").await;
+    c.say("@Chef bonjour").await;
+    c.expect("Chef", is_message("Chef", "done")).await;
+    assert!(e.prompts_of("Chef")[0][0].contains("Tu peux créer jusqu'à 3 sous-agents"));
+    // Sans dupliquable, rien n'est dit des sous-agents.
+    let e = env_mcp(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    c.expect("Assistant", is_message("Assistant", "done")).await;
+    let first = e.prompts_of("Assistant")[0][0].clone();
+    assert!(first.ends_with("qui peut les annuler."), "{first}");
+    assert!(!first.contains("sous-agent"), "{first}");
+}
+
+#[tokio::test]
+async fn the_project_settings_keep_the_duplicable_flag_and_refuse_a_duplicable_subagent() {
+    let e = env(crew()).await;
+    let stored = e.state.store().project(&e.project).unwrap().agents;
+    assert!(stored[1].duplicable && !stored[0].duplicable);
+    let mut bad = agent("a9", "Copie");
+    bad["spawnedBy"] = json!("a1");
+    bad["duplicable"] = json!(true);
+    let res = reqwest::Client::new()
+        .put(format!(
+            "http://{}/api/projects/{}/settings",
+            e.host, e.project
+        ))
+        .header("x-binome-token", TOKEN)
+        .json(&json!({ "agents": [agent("a1", "Chef"), bad] }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 400);
+    assert!(
+        res.text()
+            .await
+            .unwrap()
+            .contains("un sous-agent ne peut pas être dupliquable")
+    );
+    assert_eq!(e.agents_now().len(), 3, "les réglages n'ont pas changé");
 }

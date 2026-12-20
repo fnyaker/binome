@@ -241,7 +241,7 @@ async fn mcp_endpoint(
         return Err(ApiError::NotFound(agent));
     }
     let answer = match serde_json::from_slice::<serde_json::Value>(&body) {
-        Ok(message) => mcp::handle(room.chat(), &agent, &message),
+        Ok(message) => mcp::handle(&room, &agent, &message),
         Err(e) => Some(mcp::failure(
             serde_json::Value::Null,
             -32700,

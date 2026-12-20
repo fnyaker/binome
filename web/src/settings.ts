@@ -69,6 +69,13 @@ export function containerStatus(runtimes: ContainerRuntime[]): string {
   return runtimes.map((r) => `${name[r.kind]} détecté : ${r.path}`).join(" ; ");
 }
 
+/** Nouveaux réglages avec le plafond `subagentLimit` (entier ≥ 0) ; une valeur
+ * non finie (saisie vide) laisse les réglages tels quels. */
+export function withSubagentLimit(s: Settings, value: number): Settings {
+  if (!Number.isFinite(value)) return s;
+  return { ...s, subagentLimit: Math.max(0, Math.floor(value)) };
+}
+
 /** Option de session d'un harness prêt, par catégorie (`model`, `thought_level`). */
 export function optionOf(h: Harness, category: string): ConfigOption | undefined {
   if (h.status.state !== "ready") return undefined;
@@ -97,7 +104,7 @@ export function addAgent(
   newId: () => string = () => crypto.randomUUID(),
 ): ProjectAgent[] {
   const { model, effort } = harnessPrefs(s, harness);
-  return [...list, { id: newId(), name: nextAgentName(list), harness, model, effort }];
+  return [...list, { id: newId(), name: nextAgentName(list), harness, model, effort, duplicable: false }];
 }
 
 /** Erreur si l'agent `id` ne peut pas s'appeler `name`. Miroir de
@@ -121,10 +128,30 @@ export function updateAgent(
   return list.map((a) => (a.id === id ? { ...a, ...patch } : a));
 }
 
-/** Met `id` en tête : le premier agent est l'agent par défaut du projet. */
+/** Bascule `duplicable` ; sans effet sur un sous-agent ou un agent inconnu. */
+export function toggleDuplicable(list: ProjectAgent[], id: string): ProjectAgent[] {
+  const a = list.find((x) => x.id === id);
+  if (!a || a.spawnedBy) return list;
+  return updateAgent(list, id, { duplicable: !a.duplicable });
+}
+
+/** Les deux listes ont les mêmes agents (mêmes ids, même ordre). */
+export function sameIds(a: ProjectAgent[], b: ProjectAgent[]): boolean {
+  return a.length === b.length && a.every((x, i) => x.id === b[i].id);
+}
+
+/** Libellé de rôle : « sous-agent de {créateur} » (son id s'il n'existe plus),
+ * « dupliquable », ou `null`. */
+export function agentRole(list: ProjectAgent[], a: ProjectAgent): string | null {
+  if (a.spawnedBy) return `sous-agent de ${list.find((x) => x.id === a.spawnedBy)?.name ?? a.spawnedBy}`;
+  return a.duplicable ? "dupliquable" : null;
+}
+
+/** Met `id` en tête : le premier agent est l'agent par défaut du projet.
+ * Un sous-agent ne peut pas l'être. */
 export function makeDefaultAgent(list: ProjectAgent[], id: string): ProjectAgent[] {
   const a = list.find((x) => x.id === id);
-  return a ? [a, ...list.filter((x) => x !== a)] : list;
+  return a && !a.spawnedBy ? [a, ...list.filter((x) => x !== a)] : list;
 }
 
 export function applyTheme(theme: Theme) {

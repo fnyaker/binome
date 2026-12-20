@@ -10,6 +10,7 @@ import {
   withContainers,
   withHarnessPrefs,
   withRelayLimit,
+  withSubagentLimit,
 } from "../settings";
 import Modal from "./Modal";
 
@@ -150,6 +151,17 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                   step="1"
                   value={s().relayLimit}
                   onChange={(e) => save(withRelayLimit(s(), e.currentTarget.valueAsNumber))}
+                />
+              </label>
+              <label class="field">
+                Sous-agents par agent
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  aria-label="Sous-agents par agent"
+                  value={s().subagentLimit}
+                  onChange={(e) => save(withSubagentLimit(s(), e.currentTarget.valueAsNumber))}
                 />
               </label>
               <label class="field">

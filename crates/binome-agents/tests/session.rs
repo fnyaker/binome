@@ -709,7 +709,11 @@ sleep 30
     );
     let _session = Session::start(config(cmd)).await.unwrap();
     for _ in 0..50 {
-        if let Ok(r) = std::fs::read_to_string(dir.path().join("reponse.txt")) {
+        // Le shell crée le fichier avant d'y écrire : un fichier vide n'est
+        // pas encore la réponse.
+        if let Ok(r) = std::fs::read_to_string(dir.path().join("reponse.txt"))
+            && !r.is_empty()
+        {
             assert_eq!(r.trim(), "ok");
             return;
         }

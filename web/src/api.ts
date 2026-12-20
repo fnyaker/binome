@@ -45,6 +45,12 @@ export interface ProjectAgent {
   harness: string;
   model: string | null;
   effort: string | null;
+  /** Peut servir de modèle à des sous-agents créés par les autres agents. */
+  duplicable?: boolean;
+  /** Identifiant de l'agent créateur, pour un sous-agent. */
+  spawnedBy?: string | null;
+  /** Identifiant de l'agent dupliquable dont il est la copie. */
+  basedOn?: string | null;
 }
 
 export interface ProjectInfo {
@@ -82,6 +88,8 @@ export interface Settings {
   relayLimit: number;
   /** Moteur de conteneurs où tournent les agents. */
   containers: ContainerPref;
+  /** Nombre maximal de sous-agents par agent. */
+  subagentLimit: number;
 }
 
 /** Option de session ACP à choix : modèle (`model`), effort (`thought_level`)… */
