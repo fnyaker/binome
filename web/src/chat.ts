@@ -1,5 +1,7 @@
 // État et aides pures de la conversation avec les agents (voir docs/conversation.md).
 
+import type { ProjectAgent } from "./api";
+
 export type AuthorKind = "human" | "agent" | "system";
 export type MessageStatus = "streaming" | "done" | "cancelled" | "error";
 export type ToolStatus = "pending" | "in_progress" | "completed" | "failed";
@@ -86,6 +88,7 @@ export type ChatServerMsg =
   | { type: "channel"; channel: Channel }
   | { type: "chunk"; messageId: string; kind: "text" | "thought"; text: string }
   | { type: "activity"; messageId: string; activity: Activity }
+  | { type: "agents"; agents: ProjectAgent[] }
   | { type: "agentState"; agentId: string; state: AgentState; detail: string | null }
   | ({ type: "permission" } & Permission)
   | { type: "permissionDone"; requestId: string };
@@ -102,6 +105,8 @@ export interface ChatState {
   channels: Channel[];
   agents: Record<string, AgentStatus>;
   permissions: Permission[];
+  /** Dernière liste d'agents du projet reçue (création ou arrêt de sous-agents). */
+  roster?: ProjectAgent[];
   /** Vrai dès que l'historique est arrivé. */
   loaded: boolean;
 }
@@ -129,6 +134,8 @@ export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
       );
     case "activity":
       return patch(s, m.messageId, (x) => ({ ...x, activities: upsert(x.activities, m.activity, (a) => a.id) }));
+    case "agents":
+      return { ...s, roster: m.agents };
     case "agentState":
       return { ...s, agents: { ...s.agents, [m.agentId]: { state: m.state, detail: m.detail } } };
     case "permission": {

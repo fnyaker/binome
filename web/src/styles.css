@@ -261,3 +261,4 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
 .mention-menu { position: absolute; left: 10px; right: 10px; bottom: 100%; margin: 0; padding: 4px; list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 16px rgb(0 0 0 / .15); z-index: 20; }
 .mention-menu li { padding: 3px 8px; border-radius: 4px; cursor: pointer; }
 .mention-menu li.active { background: rgb(59 91 219 / .15); }
+.project-agents .subagent, .project-agents .duplicable { font-size: 0.8em; color: var(--muted); font-style: italic; }

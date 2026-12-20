@@ -1,12 +1,14 @@
-import { For, Show, createResource, createSignal } from "solid-js";
+import { For, Show, createEffect, createResource, createSignal, on } from "solid-js";
 
 import { ProjectAgent, ProjectInfo, WriteMode, api } from "../api";
 import {
   addAgent,
   agentNameError,
+  agentRole,
   makeDefaultAgent,
   optionOf,
   removeAgent,
+  toggleDuplicable,
   updateAgent,
 } from "../settings";
 import Modal from "./Modal";
@@ -21,6 +23,8 @@ export default function ProjectSettingsDialog(props: {
   const [settings] = createResource(api.settings);
   const [discovery] = createResource(api.harnesses);
   const [agents, setAgents] = createSignal<ProjectAgent[]>(props.project.agents);
+  // Liste mise à jour de l'extérieur (création ou arrêt de sous-agents).
+  createEffect(on(() => props.project.agents, (list) => setAgents(list), { defer: true }));
   const [mode, setMode] = createSignal<WriteMode | null>(props.project.writeMode ?? null);
   const [adding, setAdding] = createSignal("");
   // Erreur de nom par identifiant d'agent.
@@ -54,6 +58,7 @@ export default function ProjectSettingsDialog(props: {
                 <th>Harness</th>
                 <th>Modèle</th>
                 <th>Effort</th>
+                <th>Dupliquable</th>
                 <th />
               </tr>
             </thead>
@@ -62,7 +67,7 @@ export default function ProjectSettingsDialog(props: {
                 each={agents()}
                 fallback={
                   <tr>
-                    <td colSpan={5} class="muted small">
+                    <td colSpan={6} class="muted small">
                       Aucun agent : ajoute-en un ci-dessous.
                     </td>
                   </tr>
@@ -107,14 +112,29 @@ export default function ProjectSettingsDialog(props: {
                           onChange={(effort) => save(updateAgent(agents(), pa.id, { effort }), mode())}
                         />
                       </td>
-                      <td class="row-actions">
+                      <td>
                         <Show
-                          when={i() > 0}
-                          fallback={<span class="chip ready">par défaut</span>}
+                          when={!pa.spawnedBy}
+                          fallback={<span class="muted small">{agentRole(agents(), pa)}</span>}
                         >
-                          <button class="link small" onClick={() => save(makeDefaultAgent(agents(), pa.id), mode())}>
-                            Par défaut
-                          </button>
+                          <input
+                            type="checkbox"
+                            aria-label={`${pa.name} dupliquable`}
+                            checked={!!pa.duplicable}
+                            onChange={() => save(toggleDuplicable(agents(), pa.id), mode())}
+                          />
+                        </Show>
+                      </td>
+                      <td class="row-actions">
+                        <Show when={!pa.spawnedBy}>
+                          <Show
+                            when={i() > 0}
+                            fallback={<span class="chip ready">par défaut</span>}
+                          >
+                            <button class="link small" onClick={() => save(makeDefaultAgent(agents(), pa.id), mode())}>
+                              Par défaut
+                            </button>
+                          </Show>
                         </Show>
                         <button
                           class="icon"
