@@ -9,6 +9,7 @@
 //! - `GET  /api/harnesses`                — harness et modèles locaux détectés sur le PC
 //! - `POST /api/harnesses/scan`           — relance la détection et les connexions
 //! - `POST /api/harnesses/{id}/connect`   — nouvelle poignée de main ACP avec un harness
+//! - `GET  /api/folders?path=`            — sous-dossiers du dossier personnel (sélecteur, voir `docs/dossiers.md`)
 //! - tout le reste                        — interface web embarquée
 //!
 //! Toutes les routes `/api` (sauf `health`) et `/ws` exigent le jeton de
@@ -35,7 +36,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router, middleware};
 use binome_agents::Agents;
-use binome_store::{ProjectAgent, ProjectInfo, Settings, Store, StoreError, WriteMode};
+use binome_store::folders::{self, Forbidden, Listing};
+use binome_store::{
+    ExtraFolder, ProjectAgent, ProjectInfo, Settings, Store, StoreError, WriteMode,
+};
 use serde::Deserialize;
 use tokio::net::TcpListener;
 
@@ -139,6 +143,16 @@ impl AppState {
         }
     }
 
+    /// Vérifie `check` avec ce qui ne se partage pas : le dossier personnel du
+    /// PC et le dossier des projets.
+    fn with_forbidden<T>(&self, check: impl FnOnce(&Forbidden) -> T) -> T {
+        let home = self.agents().home();
+        check(&Forbidden {
+            home: home.as_deref(),
+            projects: self.store().root(),
+        })
+    }
+
     /// Les agents d'un projet viennent de changer (réglages du projet).
     fn agents_changed(&self, id: &str) {
         if let Some(room) = self.inner.rooms.lock().unwrap().get(id) {
@@ -174,6 +188,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/harnesses", get(list_agents))
         .route("/api/harnesses/scan", post(scan_agents))
         .route("/api/harnesses/{id}/connect", post(connect_agent))
+        .route("/api/folders", get(list_folders))
         .route("/api/projects/{id}/mcp", post(mcp_endpoint))
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route_layer(middleware::from_fn_with_state(
@@ -287,6 +302,10 @@ struct ProjectSettings {
     write_mode: Option<WriteMode>,
     #[serde(default)]
     accent: Option<String>,
+    #[serde(default)]
+    extra_folders: Vec<ExtraFolder>,
+    #[serde(default)]
+    workdir: Option<String>,
 }
 
 async fn project_settings(
@@ -297,10 +316,22 @@ async fn project_settings(
     binome_store::settings::validate_agents(&body.agents).map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_accent(body.accent.as_deref())
         .map_err(ApiError::BadRequest)?;
+    let current = s.store().project(&id)?;
+    let workdir = body.workdir.filter(|w| !w.trim().is_empty());
+    let (extra_folders, workdir) = s
+        .with_forbidden(|f| {
+            Ok::<_, String>((
+                folders::validate_folders(&body.extra_folders, &current.extra_folders, f)?,
+                folders::validate_workdir(workdir.as_deref(), current.workdir.as_deref(), f)?,
+            ))
+        })
+        .map_err(ApiError::BadRequest)?;
     let info = s.store().update_project(&id, |p| {
         p.agents = body.agents;
         p.write_mode = body.write_mode;
         p.accent = body.accent;
+        p.extra_folders = extra_folders;
+        p.workdir = workdir;
     })?;
     s.agents_changed(&id);
     Ok(Json(info))
@@ -338,15 +369,36 @@ async fn get_settings(State(s): State<AppState>) -> Result<Json<Settings>, ApiEr
 /// Enregistre les réglages et les applique : un agent coché est contacté.
 async fn put_settings(
     State(s): State<AppState>,
-    Json(settings): Json<Settings>,
+    Json(mut settings): Json<Settings>,
 ) -> Result<Json<Settings>, ApiError> {
     binome_store::settings::validate_accent(settings.accent.as_deref())
+        .map_err(ApiError::BadRequest)?;
+    let saved = s.store().settings()?;
+    settings.extra_folders = s
+        .with_forbidden(|f| {
+            folders::validate_folders(&settings.extra_folders, &saved.extra_folders, f)
+        })
         .map_err(ApiError::BadRequest)?;
     s.store().save_settings(&settings)?;
     s.agents().set_disabled(settings.disabled_harnesses()).await;
     let agents = s.agents().clone();
     tokio::spawn(async move { agents.connect_idle().await });
     Ok(Json(settings))
+}
+
+#[derive(Deserialize)]
+struct FolderQuery {
+    path: Option<String>,
+}
+
+/// Les sous-dossiers d'un dossier du dossier personnel, pour le sélecteur.
+async fn list_folders(
+    State(s): State<AppState>,
+    Query(q): Query<FolderQuery>,
+) -> Result<Json<Listing>, ApiError> {
+    s.with_forbidden(|f| folders::browse(q.path.as_deref(), f))
+        .map(Json)
+        .map_err(ApiError::BadRequest)
 }
 
 #[derive(Deserialize)]

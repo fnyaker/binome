@@ -1,7 +1,7 @@
 //! Ce que les agents peuvent faire par les outils MCP de Binome : écrire,
-//! ouvrir un canal, lire un canal, lister les canaux et les agents (les outils
-//! du canevas sont dans [`super::canvas`], ceux des sous-agents dans
-//! [`super::subagents`]).
+//! ouvrir un canal, lire un canal, lister les canaux, les agents et les
+//! dossiers (les outils du canevas sont dans [`super::canvas`], ceux des
+//! sous-agents dans [`super::subagents`]).
 //!
 //! Chaque fonction renvoie le texte du résultat, ou le texte de l'erreur
 //! (que l'agent lit, d'où des phrases complètes).
@@ -11,7 +11,9 @@ use binome_core::{Actor, ActorKind};
 use binome_store::ProjectInfo;
 
 use super::subagents::role_suffix;
-use super::{Chat, MAIN_CHANNEL, new_message};
+use binome_store::ContainerPref;
+
+use super::{CONTAINER_WORKDIR, Chat, MAIN_CHANNEL, folders_report, new_message};
 
 /// Nombre de messages lus par défaut, et au plus.
 pub const READ_DEFAULT: usize = 20;
@@ -147,6 +149,40 @@ impl Chat {
             })
             .collect();
         Ok(lines.join("\n"))
+    }
+
+    /// Le dossier de travail et les dossiers supplémentaires de l'agent : ceux
+    /// de sa session ouverte (ce qui est vraiment monté), sinon ceux que lui
+    /// donneraient les réglages.
+    pub(crate) fn tool_folders(&self, agent_id: &str) -> Result<String, String> {
+        let (project, _) = self.caller(agent_id)?;
+        let active = {
+            let st = self.inner.state.lock().unwrap();
+            st.agents.get(agent_id).and_then(|rt| rt.session.clone())
+        };
+        let (place, container) = match active {
+            Some(active) => (active.key.place.clone(), active.key.container.is_some()),
+            None => {
+                let settings = self
+                    .inner
+                    .store
+                    .settings()
+                    .map_err(|e| format!("Réglages illisibles : {e}"))?;
+                let agent = project
+                    .agents
+                    .iter()
+                    .find(|a| a.id == agent_id)
+                    .ok_or("Tu ne fais plus partie du projet.")?;
+                let place = self.inner.place_of(&project, agent, &settings)?;
+                (place, settings.containers != ContainerPref::Off)
+            }
+        };
+        let workdir = if container {
+            CONTAINER_WORKDIR.to_string()
+        } else {
+            place.workdir.display().to_string()
+        };
+        Ok(folders_report(&workdir, &place.folders, container))
     }
 
     /// Le projet et l'agent qui appelle (qui doit encore en faire partie).

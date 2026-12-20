@@ -5,17 +5,20 @@
 Un agent qui travaille sur un projet lance des commandes, installe des outils,
 écrit des fichiers. Sur le PC, il aurait les droits de l'humain sur tout son
 dossier personnel. Dans un conteneur, il est root **chez lui** : il peut tout
-installer, et le seul dossier du PC qu'il voit est celui de son projet.
+installer, et les seuls dossiers du PC qu'il voit sont le dossier de travail de
+son projet et les dossiers que l'humain lui confie (voir
+[dossiers.md](dossiers.md)).
 
 ## Ce qui est monté
 
 | Sur le PC | Dans le conteneur | Rôle |
 | --- | --- | --- |
-| `<racine des projets>/<projet>/espace-agents/` | `/projet` (dossier de travail) | le travail de l'agent, visible par l'humain |
+| le dossier de travail du projet : `<racine des projets>/<projet>/espace-agents/` par défaut, ou celui choisi par l'humain | `/projet` (dossier de travail) | le travail de l'agent, visible par l'humain |
 | `<racine des projets>/.conteneurs/<harness>/home/` | `/root` | la copie de la configuration du harness |
+| chaque dossier supplémentaire visible de l'agent | `/dossiers/<nom>`, `:ro` sauf s'il est en écriture (`z` en plus avec Podman sous SELinux) | les dossiers que l'humain partage (voir [dossiers.md](dossiers.md)) |
 
-Rien d'autre. Ce que l'agent écrit en dehors de `/projet` disparaît avec le
-conteneur (`--rm`), à la fin de la session.
+Rien d'autre. Ce que l'agent écrit ailleurs que dans `/projet` et les dossiers
+en écriture disparaît avec le conteneur (`--rm`), à la fin de la session.
 
 ## Réseau : `--network host`
 
@@ -90,8 +93,6 @@ root.
 
 ## Ce qui reste à faire
 
-- Le dossier racine des projets est celui de Binome (`~/Binome/projets`) ; c'est
-  l'humain qui devrait pouvoir choisir un dossier de travail par projet.
 - Les harness sans recette (Copilot, Cursor, goose, Kimi, Kilo, Devin, Grok) ne
   savent pas encore tourner en conteneur : l'agent échoue avec un message qui
   renvoie au choix « Sur le PC ».

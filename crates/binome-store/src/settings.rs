@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::folders::ExtraFolder;
+
 /// Thème de l'interface (voir `docs/theme.md`).
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -109,6 +111,9 @@ pub struct Settings {
     pub containers: ContainerPref,
     /// Nombre maximal de sous-agents vivants créés par un même agent (0 : aucun).
     pub subagent_limit: u32,
+    /// Dossiers du PC partagés avec les agents de tous les projets (voir
+    /// `docs/dossiers.md`).
+    pub extra_folders: Vec<ExtraFolder>,
 }
 
 impl Default for Settings {
@@ -122,6 +127,7 @@ impl Default for Settings {
             relay_limit: DEFAULT_RELAY_LIMIT,
             containers: ContainerPref::default(),
             subagent_limit: DEFAULT_SUBAGENT_LIMIT,
+            extra_folders: Vec::new(),
         }
     }
 }
@@ -167,6 +173,10 @@ pub struct ProjectAgent {
     /// L'agent dupliquable dont celui-ci est la copie.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub based_on: Option<String>,
+    /// Les dossiers supplémentaires que voit l'agent : absent, tous ; sinon
+    /// leurs noms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folders: Option<Vec<String>>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -190,6 +200,7 @@ impl ProjectAgent {
             duplicable: false,
             spawned_by: None,
             based_on: None,
+            folders: None,
         }
     }
 }
@@ -361,7 +372,37 @@ mod tests {
             duplicable: false,
             spawned_by: None,
             based_on: None,
+            folders: None,
         }
+    }
+
+    #[test]
+    fn no_extra_folder_by_default_and_they_are_read_back() {
+        assert!(Settings::default().extra_folders.is_empty());
+        let json = serde_json::to_value(Settings::default()).unwrap();
+        assert_eq!(json["extraFolders"], serde_json::json!([]));
+        let s: Settings = serde_json::from_str(
+            r#"{"extraFolders":[{"path":"/a","name":"A","write":true},{"path":"/b","name":"B"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(s.extra_folders.len(), 2);
+        assert!(s.extra_folders[0].write);
+        assert!(!s.extra_folders[1].write, "lecture seule par défaut");
+    }
+
+    #[test]
+    fn an_agent_sees_every_folder_unless_it_has_a_selection() {
+        let plain = serde_json::to_value(agent("a1", "A", "x")).unwrap();
+        assert!(plain.get("folders").is_none(), "absent : tous les dossiers");
+        let mut picky = agent("a1", "A", "x");
+        picky.folders = Some(vec!["Docs".into()]);
+        let json = serde_json::to_value(&picky).unwrap();
+        assert_eq!(json["folders"], serde_json::json!(["Docs"]));
+        assert_eq!(serde_json::from_value::<ProjectAgent>(json).unwrap(), picky);
+        assert_eq!(
+            ProjectAgent::new("x", HarnessPrefs::default()).folders,
+            None
+        );
     }
 
     #[test]

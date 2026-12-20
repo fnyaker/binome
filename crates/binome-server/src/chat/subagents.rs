@@ -199,6 +199,7 @@ impl Chat {
             duplicable: false,
             spawned_by: Some(agent_id.to_string()),
             based_on: Some(base.id.clone()),
+            folders: base.folders.clone(),
         };
         let info = self
             .inner
@@ -341,6 +342,7 @@ mod tests {
             duplicable: false,
             spawned_by: None,
             based_on: None,
+            folders: None,
         }
     }
 

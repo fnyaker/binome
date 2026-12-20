@@ -1,6 +1,7 @@
 //! Le serveur MCP de Binome : les outils que le moteur met à la disposition
-//! des agents (écrire, ouvrir un canal, lire, lister, lire et modifier le
-//! canevas, créer et tuer des sous-agents), parlés en JSON-RPC.
+//! des agents (écrire, ouvrir un canal, lire, lister les agents et les
+//! dossiers, lire et modifier le canevas, créer et tuer des sous-agents),
+//! parlés en JSON-RPC.
 //!
 //! Le moteur répond sur `POST /api/projects/{id}/mcp?agent={agentId}` ; un
 //! harness ne sait lancer que des serveurs MCP « stdio », d'où le pont
@@ -205,6 +206,11 @@ fn channel_tools() -> Vec<Value> {
             "name": "lister_agents",
             "description": "Liste les agents du projet : nom, harness et modèle ; « (toi) » marque ton entrée ; « dupliquable » ou « sous-agent de … » précise le rôle.",
             "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
+            "name": "lister_dossiers",
+            "description": "Donne ton dossier de travail et les dossiers du PC que l'humain partage avec toi : nom, emplacement, droit (lecture seule, ou lecture et écriture), et pourquoi un dossier est indisponible.",
+            "inputSchema": { "type": "object", "properties": {} }
         }
     ]);
     tools.as_array().cloned().unwrap_or_default()
@@ -331,6 +337,7 @@ fn call_tool(room: &Room, agent_id: &str, params: &Value) -> Result<Value, Strin
         }),
         "lister_canaux" => chat.tool_channels(agent_id),
         "lister_agents" => chat.tool_agents(agent_id),
+        "lister_dossiers" => chat.tool_folders(agent_id),
         "creer_sous_agent" => spawn_subagent(chat, agent_id, args),
         "tuer_sous_agent" => text_arg(args, "nom").and_then(|nom| chat.tool_kill(agent_id, nom)),
         other => match canvas::call(room, agent_id, other, args) {
@@ -500,15 +507,17 @@ mod tests {
             .map(|t| t["name"].as_str().unwrap())
             .collect();
         assert_eq!(
-            names[..5],
+            names[..6],
             [
                 "ecrire",
                 "ouvrir_canal",
                 "lire_canal",
                 "lister_canaux",
-                "lister_agents"
+                "lister_agents",
+                "lister_dossiers"
             ]
         );
+        assert_eq!(tools[5]["inputSchema"]["properties"], json!({}));
         for tool in tools.as_array().unwrap() {
             assert!(!tool["description"].as_str().unwrap().is_empty());
             assert_eq!(tool["inputSchema"]["type"], "object");
@@ -542,12 +551,12 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 11);
-        assert_eq!(names(true).len(), 13);
-        assert_eq!(names(true)[..11], names(false)[..]);
-        assert_eq!(names(true)[11..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 12);
+        assert_eq!(names(true).len(), 14);
+        assert_eq!(names(true)[..12], names(false)[..]);
+        assert_eq!(names(true)[12..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
-            names(false)[5..8],
+            names(false)[6..9],
             ["lister_canevas", "lire_canevas", "ajouter_note"]
         );
     }

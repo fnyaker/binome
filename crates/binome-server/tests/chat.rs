@@ -108,7 +108,8 @@ struct Env {
 /// `docker`). Il journalise ses arguments dans `moteur.log` (`<nom> <arguments>`) ;
 /// `image inspect` échoue jusqu'à la première construction ; `build` réussit
 /// (après une courte pause) ; `rm` est journalisé ; `run` lit ses options comme
-/// le ferait un vrai moteur, se place dans le dossier monté sur `/projet`,
+/// le ferait un vrai moteur, vérifie chaque montage (`montages.log` ; un
+/// dossier du PC absent fait échouer le lancement), se place dans le dossier monté sur `/projet`,
 /// ajoute le dossier du moteur au `PATH` (là où l'image aurait `binome-mcp`) et
 /// lance le faux `opencode` à la place du programme du conteneur, avec les
 /// arguments qui suivent.
@@ -127,7 +128,12 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --rm|-i|--init) shift ;;
     --name|--network|--security-opt) shift 2 ;;
-    -v) case "$2" in *:/projet) host="${2%:/projet}" ;; esac; shift 2 ;;
+    -v)
+      echo "$2" >> "$d/montages.log"
+      src="${2%%:*}"
+      [ -d "$src" ] || { echo "Error: statfs $src: no such file or directory" >&2; exit 125; }
+      case "$2" in *:/projet) host="${2%:/projet}" ;; esac
+      shift 2 ;;
     -w) shift 2 ;;
     -e) export "$2"; shift 2 ;;
     *) break ;;
@@ -2094,6 +2100,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "lire_canal",
             "lister_canaux",
             "lister_agents",
+            "lister_dossiers",
             "lister_canevas",
             "lire_canevas",
             "ajouter_note",
@@ -3199,6 +3206,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "lire_canal",
             "lister_canaux",
             "lister_agents",
+            "lister_dossiers",
             "lister_canevas",
             "lire_canevas",
             "ajouter_note",
@@ -3857,6 +3865,7 @@ fn duplicable(id: &str, name: &str) -> Value {
 fn crew() -> Vec<Value> {
     let mut worker = duplicable("a2", "Ouvrier");
     worker["model"] = json!("fort");
+    worker["folders"] = json!(["Docs"]);
     vec![agent("a1", "Chef"), worker, agent("a3", "Scribe")]
 }
 
@@ -3899,6 +3908,11 @@ async fn an_ordinary_agent_creates_a_subagent_from_a_duplicable_one() {
     assert_eq!(copy["name"], "Ouvrier 2");
     assert_eq!(copy["harness"], "opencode");
     assert_eq!(copy["model"], "fort", "la copie reprend le modèle");
+    assert_eq!(
+        copy["folders"],
+        json!(["Docs"]),
+        "et les dossiers qu'il voit"
+    );
     assert_eq!(copy["spawnedBy"], "a1");
     assert_eq!(copy["basedOn"], "a2");
     assert!(copy.get("duplicable").is_none());
@@ -4201,6 +4215,7 @@ async fn the_tool_list_depends_on_the_role() {
         "lire_canal",
         "lister_canaux",
         "lister_agents",
+        "lister_dossiers",
         "lister_canevas",
         "lire_canevas",
         "ajouter_note",
@@ -4572,4 +4587,490 @@ async fn the_project_settings_keep_the_duplicable_flag_and_refuse_a_duplicable_s
             .contains("un sous-agent ne peut pas être dupliquable")
     );
     assert_eq!(e.agents_now().len(), 3, "les réglages n'ont pas changé");
+}
+
+// --- Dossiers supplémentaires et dossier de travail ---------------------------
+
+impl Env {
+    /// Un dossier créé dans le « dossier personnel » du PC, normalisé.
+    fn home_dir(&self, rel: &str) -> PathBuf {
+        let path = self.home.path().join(rel);
+        std::fs::create_dir_all(&path).unwrap();
+        path.canonicalize().unwrap()
+    }
+
+    /// `PUT /api/settings` : les réglages actuels, modifiés par `change`.
+    async fn put_settings(&self, change: impl FnOnce(&mut Value)) -> reqwest::Response {
+        let mut settings = serde_json::to_value(self.state.store().settings().unwrap()).unwrap();
+        change(&mut settings);
+        http()
+            .put(format!("http://{}/api/settings", self.host))
+            .header("x-binome-token", TOKEN)
+            .json(&settings)
+            .send()
+            .await
+            .unwrap()
+    }
+
+    /// `PUT /api/projects/{id}/settings` avec ce corps.
+    async fn put_project(&self, body: Value) -> reqwest::Response {
+        http()
+            .put(format!(
+                "http://{}/api/projects/{}/settings",
+                self.host, self.project
+            ))
+            .header("x-binome-token", TOKEN)
+            .json(&body)
+            .send()
+            .await
+            .unwrap()
+    }
+
+    /// Les montages vus par le faux moteur, dans l'ordre.
+    fn mounts(&self) -> Vec<String> {
+        std::fs::read_to_string(self.bin.path().join("montages.log"))
+            .unwrap_or_default()
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+
+    /// `GET /api/folders`, avec ou sans chemin : le statut et le corps.
+    async fn browse(&self, path: Option<&str>) -> (u16, String) {
+        let mut req = http()
+            .get(format!("http://{}/api/folders", self.host))
+            .header("x-binome-token", TOKEN);
+        if let Some(path) = path {
+            req = req.query(&[("path", path)]);
+        }
+        let res = req.send().await.unwrap();
+        (res.status().as_u16(), res.text().await.unwrap())
+    }
+}
+
+fn folder(path: &Path, name: &str, write: bool) -> Value {
+    json!({ "path": path, "name": name, "write": write })
+}
+
+/// Le texte de `-v` qui suit `volume` dans la commande `run`, dans l'ordre.
+fn volumes_of(run: &str) -> Vec<String> {
+    let words: Vec<&str> = run.split_whitespace().collect();
+    words
+        .windows(2)
+        .filter(|w| w[0] == "-v")
+        .map(|w| w[1].to_string())
+        .collect()
+}
+
+#[tokio::test]
+async fn extra_folders_are_mounted_read_only_unless_writable() {
+    for (engine, pref) in [
+        ("podman", ContainerPref::Podman),
+        ("docker", ContainerPref::Docker),
+    ] {
+        let e = env_container(two_agents(), pref, &[engine]).await;
+        let docs = e.home_dir("Documents");
+        let code = e.home_dir("Code");
+        // Réglages : un dossier pour tous les projets, donné par un détour.
+        let res = e
+            .put_settings(|s| {
+                s["extraFolders"] = json!([folder(&docs.join("../Documents"), " Docs ", false)]);
+            })
+            .await;
+        assert_eq!(res.status(), 200);
+        let saved: Value = res.json().await.unwrap();
+        assert_eq!(
+            saved["extraFolders"],
+            json!([folder(&docs, "Docs", false)]),
+            "chemin normalisé, nom nettoyé"
+        );
+        // Projet : un dossier de plus, en écriture.
+        let res = e
+            .put_project(
+                json!({ "agents": two_agents(), "extraFolders": [folder(&code, "Code", true)] }),
+            )
+            .await;
+        assert_eq!(res.status(), 200);
+
+        let mut c = e.join("Maître").await;
+        c.say("bonjour").await;
+        c.expect("réponse", is_message("Assistant", "done")).await;
+        let run = e
+            .engine_calls_starting(&format!("{engine} run"))
+            .pop()
+            .unwrap();
+        let volumes = volumes_of(&run);
+        assert_eq!(volumes.len(), 4, "{run}");
+        assert_eq!(
+            volumes[2..],
+            [
+                format!("{}:/dossiers/Docs:ro", docs.display()),
+                format!("{}:/dossiers/Code", code.display()),
+            ]
+        );
+        assert!(
+            run.contains(&format!("{}:/dossiers/Code -w /projet ", code.display())),
+            "après la configuration, avant le dossier de travail : {run}"
+        );
+        // Le faux moteur a vérifié que chaque dossier du PC existe.
+        assert_eq!(e.mounts(), volumes, "{engine}");
+
+        let instruction = &e.prompts_of("Assistant")[0][0];
+        assert!(
+            instruction.ends_with(
+                " Seuls /projet et les dossiers de /dossiers sont partagés avec le PC de l'humain ; ce que tu mets ailleurs disparaît à la fin de la session. Dossiers partagés : /dossiers/Docs (lecture seule), /dossiers/Code (lecture et écriture). lister_dossiers les rappelle."
+            ),
+            "{instruction}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_agent_sees_its_selection_and_a_change_restarts_its_session() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    let docs = e.home_dir("Documents");
+    let code = e.home_dir("Code");
+    let mut a1 = agent("a1", "Assistant");
+    a1["folders"] = json!(["code"]);
+    let project = |a1: &Value, write: bool| {
+        json!({
+            "agents": [a1, agent("a2", "Critique")],
+            "extraFolders": [folder(&docs, "Docs", false), folder(&code, "Code", write)],
+        })
+    };
+    assert_eq!(e.put_project(project(&a1, false)).await.status(), 200);
+    let mut c = e.join("Maître").await;
+    c.say("un").await;
+    c.expect("première réponse", is_message("Assistant", "done"))
+        .await;
+    let runs = e.engine_calls_starting("podman run");
+    assert_eq!(runs.len(), 1);
+    assert_eq!(
+        volumes_of(&runs[0])[2..],
+        [format!("{}:/dossiers/Code:ro", code.display())],
+        "seulement la sélection"
+    );
+
+    // Le même réglage, enregistré à nouveau : la session reste.
+    assert_eq!(e.put_project(project(&a1, false)).await.status(), 200);
+    c.say("deux").await;
+    e.wait_history("deuxième réponse", |h| {
+        texts(h, "Assistant").iter().any(|t| t.contains("deux"))
+    })
+    .await;
+    assert_eq!(e.engine_calls_starting("podman run").len(), 1);
+
+    // Le droit change : la session est relancée au prochain message.
+    assert_eq!(e.put_project(project(&a1, true)).await.status(), 200);
+    c.say("trois").await;
+    e.wait_history("troisième réponse", |h| {
+        texts(h, "Assistant").iter().any(|t| t.contains("trois"))
+    })
+    .await;
+    let runs = e.engine_calls_starting("podman run");
+    assert_eq!(runs.len(), 2);
+    assert_eq!(
+        volumes_of(&runs[1])[2..],
+        [format!("{}:/dossiers/Code", code.display())]
+    );
+    let prompts = e.prompts_of("Assistant");
+    assert_eq!(prompts.len(), 3, "deux tours, puis une nouvelle session");
+    assert!(prompts[2][0].contains("/dossiers/Code (lecture et écriture)"));
+
+    // Retirer la sélection : tous les dossiers, nouvelle session.
+    assert_eq!(
+        e.put_project(project(&agent("a1", "Assistant"), true))
+            .await
+            .status(),
+        200
+    );
+    c.say("quatre").await;
+    e.wait_history("quatrième réponse", |h| {
+        texts(h, "Assistant").iter().any(|t| t.contains("quatre"))
+    })
+    .await;
+    let runs = e.engine_calls_starting("podman run");
+    assert_eq!(runs.len(), 3);
+    assert_eq!(volumes_of(&runs[2]).len(), 4);
+}
+
+#[tokio::test]
+async fn the_agent_lists_its_folders_with_a_tool() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    assert_eq!(
+        e.ok("a1", "lister_dossiers", json!({})).await,
+        "Dossier de travail : /projet (lecture et écriture)\nAucun dossier supplémentaire."
+    );
+    let docs = e.home_dir("Documents");
+    let code = e.home_dir("Code");
+    let gone = e.home.path().join("Disque");
+    // Un dossier enregistré puis débranché : il n'est plus monté.
+    let store = e.state.store();
+    let mut settings = store.settings().unwrap();
+    settings.extra_folders = vec![
+        serde_json::from_value(folder(&docs, "Docs", false)).unwrap(),
+        serde_json::from_value(folder(&gone, "Disque", false)).unwrap(),
+    ];
+    store.save_settings(&settings).unwrap();
+    assert_eq!(
+        e.put_project(
+            json!({ "agents": two_agents(), "extraFolders": [folder(&code, "Code", true)] })
+        )
+        .await
+        .status(),
+        200
+    );
+    let expected = format!(
+        "Dossier de travail : /projet (lecture et écriture)\n- Docs : /dossiers/Docs, lecture seule\n- Disque : indisponible (« {} » n'existe pas)\n- Code : /dossiers/Code, lecture et écriture",
+        gone.display()
+    );
+    // Avant toute session : d'après les réglages.
+    assert_eq!(e.ok("a1", "lister_dossiers", json!({})).await, expected);
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+    // Pendant la session : ce qui est vraiment monté.
+    assert_eq!(e.ok("a1", "lister_dossiers", json!({})).await, expected);
+    let run = e.engine_calls_starting("podman run").pop().unwrap();
+    assert!(!run.contains("Disque"), "{run}");
+    let instruction = &e.prompts_of("Assistant")[0][0];
+    assert!(
+        instruction.ends_with(" Dossiers partagés : /dossiers/Docs (lecture seule), /dossiers/Code (lecture et écriture). Indisponible pour l'instant : Disque. lister_dossiers les rappelle."),
+        "{instruction}"
+    );
+}
+
+#[tokio::test]
+async fn on_the_pc_the_instruction_only_gives_the_paths() {
+    let e = env_mcp(two_agents()).await;
+    let docs = e.home_dir("Documents");
+    let code = e.home_dir("Code");
+    assert_eq!(
+        e.put_project(json!({
+            "agents": two_agents(),
+            "extraFolders": [folder(&docs, "Docs", false), folder(&code, "Code", true)],
+        }))
+        .await
+        .status(),
+        200
+    );
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+    let instruction = &e.prompts_of("Assistant")[0][0];
+    assert!(
+        instruction.ends_with(&format!(
+            " L'humain te confie aussi ces dossiers de son PC : {} (lecture seule), {} (lecture et écriture). Tu tournes sur le PC, sans conteneur : ces droits ne sont pas imposés, respecte-les. lister_dossiers les rappelle.",
+            docs.display(),
+            code.display()
+        )),
+        "{instruction}"
+    );
+    assert!(!instruction.contains("/dossiers/"), "{instruction}");
+    assert_eq!(
+        e.ok("a1", "lister_dossiers", json!({})).await,
+        format!(
+            "Dossier de travail : {} (lecture et écriture)\n- Docs : {}, lecture seule\n- Code : {}, lecture et écriture\nSur le PC, sans conteneur, ces droits ne sont pas imposés : respecte-les.",
+            e.workspace().display(),
+            docs.display(),
+            code.display()
+        )
+    );
+}
+
+#[tokio::test]
+async fn the_human_chooses_the_workdir_of_the_project() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    let work = e.home_dir("Travail");
+    let res = e
+        .put_project(json!({ "agents": two_agents(), "workdir": work.join("../Travail") }))
+        .await;
+    assert_eq!(res.status(), 200);
+    let saved: Value = res.json().await.unwrap();
+    assert_eq!(saved["workdir"], json!(work), "normalisé");
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+    let run = e.engine_calls_starting("podman run").pop().unwrap();
+    assert_eq!(volumes_of(&run)[0], format!("{}:/projet", work.display()));
+    assert!(!e.workspace().exists(), "espace-agents n'est pas créé");
+    assert_eq!(
+        e.ok("a1", "lister_dossiers", json!({})).await,
+        "Dossier de travail : /projet (lecture et écriture)\nAucun dossier supplémentaire."
+    );
+
+    // Sur le PC : la session s'ouvre dans ce dossier.
+    let store = e.state.store();
+    let mut settings = store.settings().unwrap();
+    settings.containers = ContainerPref::Off;
+    store.save_settings(&settings).unwrap();
+    c.say("deux").await;
+    e.wait_history("deuxième réponse", |h| {
+        texts(h, "Assistant").iter().any(|t| t.contains("deux"))
+    })
+    .await;
+    assert_eq!(e.sessions().last().unwrap()["cwd"], work.to_str().unwrap());
+    assert_eq!(
+        e.ok("a1", "lister_dossiers", json!({})).await,
+        format!(
+            "Dossier de travail : {} (lecture et écriture)\nAucun dossier supplémentaire.",
+            work.display()
+        )
+    );
+
+    // Le dossier disparaît : l'agent ne démarre pas, et le dit.
+    e.quiet().await;
+    std::fs::remove_dir(&work).unwrap();
+    assert_eq!(
+        e.put_project(json!({ "agents": two_agents(), "workdir": work }))
+            .await
+            .status(),
+        200,
+        "inchangé : pas revérifié"
+    );
+    c.say("trois").await;
+    assert_eq!(
+        system_text(&mut c).await,
+        format!(
+            "Le dossier de travail du projet est inutilisable : « {} » n'existe pas. Choisis-en un autre dans les réglages du projet.",
+            work.display()
+        )
+    );
+
+    // Revenir à espace-agents.
+    assert_eq!(
+        e.put_project(json!({ "agents": two_agents() }))
+            .await
+            .status(),
+        200
+    );
+    assert!(
+        e.state
+            .store()
+            .project(&e.project)
+            .unwrap()
+            .workdir
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn refused_folders_are_not_saved() {
+    let e = env(two_agents()).await;
+    let docs = e.home_dir("Documents");
+    let ssh = e.home_dir(".ssh");
+    let home = e.home.path().canonicalize().unwrap();
+    let data = e.data.path().canonicalize().unwrap();
+    let link = home.join("Documents/cles");
+    std::os::unix::fs::symlink(&ssh, &link).unwrap();
+    let cases = [
+        (
+            folder(Path::new("/"), "Tout", false),
+            "tout le PC".to_string(),
+        ),
+        (
+            folder(&home, "Maison", false),
+            "le dossier personnel entier".into(),
+        ),
+        (folder(&ssh, "Clés", false), "les clés et secrets".into()),
+        (folder(&link, "Clés", false), "les clés et secrets".into()),
+        (
+            folder(&docs.join("../.ssh"), "Clés", false),
+            "les clés et secrets".into(),
+        ),
+        (
+            folder(&data, "Projets", false),
+            "le dossier des projets Binome".into(),
+        ),
+        (
+            folder(&data.join(&e.project), "Projet", false),
+            "le dossier des projets Binome".into(),
+        ),
+        (
+            folder(&home.join("absent"), "Absent", false),
+            "n'existe pas".into(),
+        ),
+        (folder(&docs, "a/b", false), "ne peut contenir ni /".into()),
+        (folder(&docs, "..", false), "commencer par un point".into()),
+    ];
+    for (bad, reason) in &cases {
+        let res = e.put_settings(|s| s["extraFolders"] = json!([bad])).await;
+        assert_eq!(res.status(), 400, "{bad}");
+        let text = res.text().await.unwrap();
+        assert!(text.contains(reason.as_str()), "{bad} : {text}");
+        let res = e
+            .put_project(json!({ "agents": two_agents(), "extraFolders": [bad] }))
+            .await;
+        assert_eq!(res.status(), 400, "{bad}");
+        // Le même chemin, comme dossier de travail (le nom n'y compte pas).
+        if !reason.contains("point") && !reason.contains("ni /") {
+            let res = e
+                .put_project(json!({ "agents": two_agents(), "workdir": bad["path"] }))
+                .await;
+            assert_eq!(res.status(), 400, "dossier de travail {bad}");
+        }
+    }
+    let twice = [folder(&docs, "Docs", false), folder(&docs, "docs", true)];
+    let res = e.put_settings(|s| s["extraFolders"] = json!(twice)).await;
+    assert_eq!(res.status(), 400);
+    assert_eq!(
+        res.text().await.unwrap(),
+        "deux dossiers s'appellent « docs »"
+    );
+    // Rien n'a été enregistré.
+    assert!(e.state.store().settings().unwrap().extra_folders.is_empty());
+    let project = e.state.store().project(&e.project).unwrap();
+    assert!(project.extra_folders.is_empty());
+    assert!(project.workdir.is_none());
+
+    // Un dossier déjà enregistré puis débranché n'empêche pas de changer un
+    // autre réglage.
+    let gone = home.join("Disque");
+    let store = e.state.store();
+    let mut settings = store.settings().unwrap();
+    settings.extra_folders = vec![serde_json::from_value(folder(&gone, "Disque", false)).unwrap()];
+    store.save_settings(&settings).unwrap();
+    let res = e.put_settings(|s| s["relayLimit"] = json!(3)).await;
+    assert_eq!(res.status(), 200);
+    assert_eq!(e.state.store().settings().unwrap().relay_limit, 3);
+}
+
+#[tokio::test]
+async fn the_folder_picker_browses_the_home_only() {
+    let e = env(two_agents()).await;
+    let docs = e.home_dir("Documents");
+    e.home_dir("Documents/notes");
+    e.home_dir(".ssh");
+    std::fs::write(e.home.path().join("fichier.txt"), "x").unwrap();
+    let home = e.home.path().canonicalize().unwrap();
+
+    let (status, body) = e.browse(None).await;
+    assert_eq!(status, 200, "{body}");
+    let listing: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        listing,
+        json!({
+            "path": home,
+            "parent": null,
+            "entries": [{ "name": "Documents", "path": docs, "refused": null }],
+        })
+    );
+    let (status, body) = e.browse(docs.to_str()).await;
+    assert_eq!(status, 200);
+    let listing: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(listing["parent"], json!(home));
+    assert_eq!(listing["entries"][0]["name"], "notes");
+
+    let (status, body) = e.browse(Some("/")).await;
+    assert_eq!(status, 400);
+    assert_eq!(body, "« / » est hors du dossier personnel");
+    let (status, _) = e.browse(e.data.path().to_str()).await;
+    assert_eq!(status, 400);
+
+    let res = http()
+        .get(format!("http://{}/api/folders", e.host))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 401, "le jeton est exigé");
 }
