@@ -83,6 +83,53 @@ pub enum ClientMsg {
         request_id: String,
         option_id: Option<String>,
     },
+    /// Arrêt d'urgence : tous les agents, sous-agents et conteneurs du projet,
+    /// ou de toute l'application (voir `docs/securite.md`).
+    EmergencyStop {
+        #[serde(default)]
+        scope: StopScope,
+    },
+}
+
+/// Ce qu'arrête l'arrêt d'urgence.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StopScope {
+    /// Le projet de la connexion.
+    #[default]
+    Project,
+    /// Toute l'application.
+    App,
+}
+
+/// Les catégories d'actions d'agent qui demandent l'accord de l'humain
+/// (voir `docs/securite.md`).
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum ApprovalKind {
+    /// Demande d'autorisation du harness (`session/request_permission`).
+    #[default]
+    Permission,
+    /// Suppression (outil `supprimer_element`).
+    Delete,
+    /// Push Git (chantier 7).
+    Push,
+    /// Accès réseau nouveau (chantier 15b).
+    Network,
+    /// Flux de travail créé par un agent (chantiers 9 et 10).
+    Flow,
+}
+
+impl ApprovalKind {
+    pub const ALL: [ApprovalKind; 5] = [
+        ApprovalKind::Permission,
+        ApprovalKind::Delete,
+        ApprovalKind::Push,
+        ApprovalKind::Network,
+        ApprovalKind::Flow,
+    ];
 }
 
 /// Messages de contrôle envoyés par le serveur.
@@ -347,6 +394,12 @@ pub struct Permission {
     pub message_id: String,
     pub title: String,
     pub options: Vec<PermissionOption>,
+    /// La catégorie de la demande (anciennes demandes : celle du harness).
+    #[serde(default)]
+    pub kind: ApprovalKind,
+    /// Mode « la première fois » : un accord sera retenu pour l'agent.
+    #[serde(default)]
+    pub remember: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -633,10 +686,49 @@ mod tests {
                 name: "Autoriser".into(),
                 kind: PermissionKind::AllowOnce,
             }],
+            kind: ApprovalKind::Delete,
+            remember: true,
         }
     }
 
-    const PERMISSION_FIELDS: &str = r#""requestId":"r1","agentId":"a1","messageId":"m1","title":"Écrire","options":[{"optionId":"ok","name":"Autoriser","kind":"allow_once"}]"#;
+    const PERMISSION_FIELDS: &str = r#""requestId":"r1","agentId":"a1","messageId":"m1","title":"Écrire","options":[{"optionId":"ok","name":"Autoriser","kind":"allow_once"}],"kind":"delete","remember":true"#;
+
+    #[test]
+    fn a_permission_saved_before_the_approvals_is_a_harness_request() {
+        let old: Permission = serde_json::from_str(
+            r#"{"requestId":"r","agentId":"a","messageId":"m","title":"t","options":[]}"#,
+        )
+        .unwrap();
+        assert_eq!(old.kind, ApprovalKind::Permission);
+        assert!(!old.remember);
+    }
+
+    #[test]
+    fn the_emergency_stop_is_for_the_project_unless_it_says_app() {
+        let project: ClientMsg = serde_json::from_str(r#"{"type":"emergencyStop"}"#).unwrap();
+        assert!(matches!(
+            project,
+            ClientMsg::EmergencyStop {
+                scope: StopScope::Project
+            }
+        ));
+        let app: ClientMsg =
+            serde_json::from_str(r#"{"type":"emergencyStop","scope":"app"}"#).unwrap();
+        assert!(matches!(
+            app,
+            ClientMsg::EmergencyStop {
+                scope: StopScope::App
+            }
+        ));
+        let explicit: ClientMsg =
+            serde_json::from_str(r#"{"type":"emergencyStop","scope":"project"}"#).unwrap();
+        assert!(matches!(
+            explicit,
+            ClientMsg::EmergencyStop {
+                scope: StopScope::Project
+            }
+        ));
+    }
 
     #[test]
     fn conversation_server_messages() {

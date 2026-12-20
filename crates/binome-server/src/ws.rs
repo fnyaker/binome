@@ -7,7 +7,7 @@ use std::time::Duration;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
 use axum::response::Response;
-use binome_core::protocol::{ClientMsg, Frame, Peer, ServerMsg};
+use binome_core::protocol::{ClientMsg, Frame, Peer, ServerMsg, StopScope};
 use binome_core::{Actor, ActorKind};
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::broadcast::error::RecvError;
@@ -26,13 +26,13 @@ pub async fn upgrade(
     Ok(ws
         .max_message_size(64 * 1024 * 1024)
         .on_upgrade(move |socket| async move {
-            if let Err(e) = session(socket, room).await {
+            if let Err(e) = session(socket, room, state).await {
                 tracing::debug!("connexion fermée : {e:#}");
             }
         }))
 }
 
-async fn session(socket: WebSocket, room: Arc<Room>) -> anyhow::Result<()> {
+async fn session(socket: WebSocket, room: Arc<Room>, state: AppState) -> anyhow::Result<()> {
     let (mut tx, mut rx) = socket.split();
 
     // 1. Le client se présente.
@@ -96,6 +96,13 @@ async fn session(socket: WebSocket, room: Arc<Room>) -> anyhow::Result<()> {
                             ClientMsg::Stop { agent_id } => room.chat().stop(agent_id.as_deref()).await,
                             ClientMsg::Permit { request_id, option_id } => {
                                 room.chat().permit(&request_id, option_id);
+                            }
+                            ClientMsg::EmergencyStop { scope } => {
+                                let project = match scope {
+                                    StopScope::Project => Some(room.id.as_str()),
+                                    StopScope::App => None,
+                                };
+                                state.emergency_stop(project).await;
                             }
                         },
                         Message::Close(_) => break,

@@ -24,10 +24,8 @@ use binome_core::protocol::{
 };
 use binome_core::{Actor, ActorKind};
 use binome_store::folders::{self, Checked, Forbidden};
-use binome_store::{
-    ContainerPref, DEFAULT_RELAY_LIMIT, DEFAULT_SUBAGENT_LIMIT, Journal, ProjectAgent, ProjectInfo,
-    Settings, Store,
-};
+use binome_store::heritage::{self, ApprovalKind, ApprovalMode, Effective};
+use binome_store::{ContainerPref, Journal, ProjectAgent, ProjectInfo, Settings, Store};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use tokio::sync::{broadcast, mpsc};
@@ -38,6 +36,7 @@ use crate::room::{ENGINE_CONN, Outgoing};
 use subagents::Role;
 
 pub(crate) mod canvas;
+pub(crate) mod securite;
 pub(crate) mod subagents;
 pub(crate) mod tools;
 
@@ -63,6 +62,8 @@ struct Inner {
     state: Mutex<State>,
     /// Comment donner aux agents l'accès aux outils Binome (serveur MCP).
     mcp: Arc<McpLauncher>,
+    /// Délai de réponse de l'humain à une approbation de Binome.
+    approval_timeout: std::time::Duration,
 }
 
 #[derive(Default)]
@@ -78,6 +79,11 @@ struct State {
     in_flight: HashMap<String, ChatMessage>,
     permissions: Vec<PendingPermission>,
     closed: bool,
+    /// Arrêt d'urgence : les messages d'agents ne réveillent plus personne
+    /// jusqu'au prochain message humain.
+    halted: bool,
+    /// Le rappel « projet archivé » a été publié.
+    archived_told: bool,
 }
 
 struct Runtime {
@@ -123,6 +129,15 @@ struct SessionKey {
     /// Le dossier de travail et les dossiers supplémentaires : un changement
     /// relance la session aussi.
     place: Place,
+    /// Les limites du conteneur (`--cpus`, `--memory`).
+    resources: Resources,
+}
+
+/// Les arguments `--cpus` et `--memory` d'un conteneur, absents sans limite.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Resources {
+    cpus: Option<String>,
+    memory: Option<String>,
 }
 
 /// Où travaille un agent : son dossier de travail sur le PC et les dossiers
@@ -134,13 +149,19 @@ struct Place {
 }
 
 impl SessionKey {
-    fn of(agent: &ProjectAgent, container: Option<Engine>, place: Place) -> Self {
+    fn of(
+        agent: &ProjectAgent,
+        container: Option<Engine>,
+        place: Place,
+        resources: Resources,
+    ) -> Self {
         Self {
             harness: agent.harness.clone(),
             model: agent.model.clone(),
             effort: agent.effort.clone(),
             container,
             place,
+            resources,
         }
     }
 
@@ -177,6 +198,7 @@ impl Chat {
                 journal: Mutex::new(journal),
                 state: Mutex::new(State::default()),
                 mcp,
+                approval_timeout: securite::APPROVAL_TIMEOUT,
             }),
         })
     }
@@ -256,14 +278,22 @@ impl Chat {
                 .map(|o| o.option_id.clone()),
         };
         let mut done = st.permissions.remove(pos);
+        let allowed = choice.as_ref().is_some_and(|id| {
+            done.info
+                .options
+                .iter()
+                .any(|o| &o.option_id == id && !o.kind.is_reject())
+        });
+        if allowed && done.info.remember {
+            self.inner.remember(&done.info.agent_id, done.info.kind);
+        }
         if let Some(reply) = done.reply.take() {
             let _ = reply.send(choice);
         }
         self.inner.emit(&ServerMsg::PermissionDone {
             request_id: done.info.request_id,
         });
-        self.inner
-            .set_state(&mut st, &done.info.agent_id, AgentState::Thinking, None);
+        self.inner.resume_after_answer(&mut st, &done.info.agent_id);
     }
 
     /// S'abonne aux diffusions et construit l'historique à envoyer au client :
@@ -451,14 +481,23 @@ impl Inner {
         if from_human {
             st.relay_count = 0;
             st.relay_blocked = false;
+            st.halted = false;
             st.human_name = message.author_name.clone();
         }
-        if message.author_kind == ActorKind::System {
+        if message.author_kind == ActorKind::System || st.halted {
             return;
         }
         let Ok(project) = self.store.project(&self.project_id) else {
             return;
         };
+        if project.archived {
+            if from_human && !st.archived_told {
+                st.archived_told = true;
+                self.post_system(st, securite::ARCHIVED_TEXT);
+            }
+            return;
+        }
+        st.archived_told = false;
         let recipients = if message.channel == MAIN_CHANNEL {
             recipients(&project.agents, message)
         } else {
@@ -477,11 +516,7 @@ impl Inner {
             return;
         }
         if !from_human {
-            let limit = self
-                .store
-                .settings()
-                .map(|s| s.relay_limit)
-                .unwrap_or(DEFAULT_RELAY_LIMIT);
+            let limit = self.effective(&project, None).relay_limit;
             if st.relay_count >= limit {
                 if !st.relay_blocked {
                     st.relay_blocked = true;
@@ -768,9 +803,10 @@ impl Inner {
             .store
             .settings()
             .map_err(|e| format!("Réglages illisibles : {e}"))?;
+        let effective = settings.effective(&project.overrides, Some(&agent.overrides));
         let launch = match container::pick(
             &discovery.container_runtimes,
-            runtime_choice(settings.containers),
+            runtime_choice(effective.containers),
         )? {
             None => {
                 let Some(command) = harness.acp.clone() else {
@@ -796,15 +832,12 @@ impl Inner {
                     harness_name: harness.name,
                     recipe,
                     pc_home: self.agents.home(),
+                    resources: resources(&effective),
                 })
             }
         };
         let agent_names = project.agents.iter().map(|a| a.name.clone()).collect();
-        let limit = self
-            .store
-            .settings()
-            .map_or(DEFAULT_SUBAGENT_LIMIT, |s| s.subagent_limit);
-        let role = Role::of(&agent, &project.agents, limit);
+        let role = Role::of(&agent, &project.agents, effective.subagent_limit);
         let place = self.place_of(&project, &agent, &settings)?;
         Ok(Resolved {
             agent,
@@ -860,14 +893,11 @@ impl Inner {
         launch: Launch,
         place: Place,
     ) -> Result<Arc<Active>, SessionError> {
-        let key = SessionKey::of(
-            agent,
-            match &launch {
-                Launch::Pc(_) => None,
-                Launch::Container(plan) => Some(plan.runtime.clone()),
-            },
-            place,
-        );
+        let (container, resources) = match &launch {
+            Launch::Pc(_) => (None, Resources::default()),
+            Launch::Container(plan) => (Some(plan.runtime.clone()), plan.resources.clone()),
+        };
+        let key = SessionKey::of(agent, container, place, resources);
         {
             let mut st = self.state.lock().unwrap();
             let rt = st
@@ -977,7 +1007,12 @@ impl Inner {
                 write: c.folder.write,
             })
             .collect();
-        let volumes = container::volumes(plan.runtime.kind, &mounts, container::selinux_enabled());
+        let options = container::RunOptions {
+            project: self.project_id.clone(),
+            volumes: container::volumes(plan.runtime.kind, &mounts, container::selinux_enabled()),
+            cpus: plan.resources.cpus.clone(),
+            memory: plan.resources.memory.clone(),
+        };
         let suffix = binome_core::new_id();
         let name = container::container_name(&self.project_id, &agent.id, &suffix[..6]);
         Ok((
@@ -988,7 +1023,7 @@ impl Inner {
                 &project_dir,
                 &home_copy,
                 &plan.recipe,
-                &volumes,
+                &options,
             ),
             container::remove_command(&plan.runtime, &name),
         ))
@@ -1013,12 +1048,21 @@ impl Inner {
                 });
             }
             Event::Permission(request) => {
+                let mode = self.approval_mode(agent_id, ApprovalKind::Permission);
+                if self.granted(agent_id, ApprovalKind::Permission, mode)
+                    && let Some(option) = securite::allow_option(&request.options)
+                {
+                    let _ = request.reply.send(Some(option));
+                    return;
+                }
                 let info = Permission {
                     request_id: binome_core::new_id(),
                     agent_id: agent_id.to_string(),
                     message_id: message_id.to_string(),
                     title: request.title,
                     options: request.options,
+                    kind: ApprovalKind::Permission,
+                    remember: mode == ApprovalMode::First,
                 };
                 self.emit(&ServerMsg::Permission(info.clone()));
                 st.permissions.push(PendingPermission {
@@ -1069,6 +1113,16 @@ struct ContainerPlan {
     recipe: ContainerRecipe,
     /// Dossier personnel du PC, d'où la configuration du harness est copiée.
     pc_home: Option<std::path::PathBuf>,
+    resources: Resources,
+}
+
+/// Les limites effectives d'un conteneur, avec les cœurs de ce PC.
+fn resources(effective: &Effective) -> Resources {
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    Resources {
+        cpus: heritage::cpus_arg(effective.cpus, cores),
+        memory: heritage::memory_arg(effective.memory),
+    }
 }
 
 /// Où le dossier de travail du projet est monté dans le conteneur.
@@ -1382,6 +1436,8 @@ mod tests {
             spawned_by: None,
             based_on: None,
             folders: None,
+
+            overrides: Default::default(),
         }
     }
 
@@ -1869,6 +1925,41 @@ mod tests {
         let mcp = Arc::new(McpLauncher::new("jeton"));
         let chat = Chat::new(&project.id, store, discovery.clone(), tx, mcp).unwrap();
         (chat, project.id, discovery)
+    }
+
+    #[tokio::test]
+    async fn an_unanswered_approval_is_withdrawn_and_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut chat, _, _) = chat_in(dir.path(), vec![]);
+        Arc::get_mut(&mut chat.inner).unwrap().approval_timeout =
+            std::time::Duration::from_millis(50);
+        let mut rx = chat.inner.tx.subscribe();
+        let err = chat
+            .approve("a1", ApprovalKind::Delete, "Supprimer x")
+            .await
+            .unwrap_err();
+        assert_eq!(err, "L'humain n'a pas répondu à temps.");
+        assert!(chat.inner.state.lock().unwrap().permissions.is_empty());
+        let frame = |rx: &mut broadcast::Receiver<Outgoing>| -> serde_json::Value {
+            match rx.try_recv().unwrap().msg {
+                Message::Text(t) => serde_json::from_str(&t).unwrap(),
+                other => panic!("{other:?}"),
+            }
+        };
+        let asked = frame(&mut rx);
+        assert_eq!(asked["type"], "permission");
+        assert_eq!(asked["messageId"], "", "hors d'un tour");
+        let done = frame(&mut rx);
+        assert_eq!(done["type"], "permissionDone");
+        assert_eq!(done["requestId"], asked["requestId"]);
+        // L'agent n'était pas en plein tour : son état ne bouge pas.
+        assert!(rx.try_recv().is_err());
+
+        chat.shutdown();
+        assert_eq!(
+            chat.approve("a1", ApprovalKind::Delete, "x").await,
+            Err("Le projet est fermé.".into())
+        );
     }
 
     #[cfg(unix)]

@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicU16, Ordering};
 
 use serde_json::{Value, json};
 
+use crate::chat::securite::{ARCHIVED_TOOL_TEXT, WRITE_TOOLS};
 use crate::chat::tools::{READ_DEFAULT, READ_MAX};
 use crate::chat::{Chat, canvas};
 use crate::room::Room;
@@ -104,7 +105,7 @@ fn percent_encode(text: &str) -> String {
 
 /// Traite un message JSON-RPC venu de l'agent `agent_id` du projet de `room`.
 /// `None` : rien à répondre (notification).
-pub fn handle(room: &Room, agent_id: &str, message: &Value) -> Option<Value> {
+pub async fn handle(room: &Room, agent_id: &str, message: &Value) -> Option<Value> {
     let Some(object) = message.as_object() else {
         return Some(failure(Value::Null, -32600, "Requête invalide."));
     };
@@ -122,7 +123,7 @@ pub fn handle(room: &Room, agent_id: &str, message: &Value) -> Option<Value> {
             id,
             json!({ "tools": tool_list(room.chat().is_ordinary(agent_id)) }),
         ),
-        "tools/call" => match call_tool(room, agent_id, params) {
+        "tools/call" => match call_tool(room, agent_id, params).await {
             Ok(result) => success(id, result),
             Err(message) => failure(id, -32602, &message),
         },
@@ -318,7 +319,7 @@ fn subagent_tools() -> Vec<Value> {
 
 /// `tools/call` : le résultat de l'outil, ou une erreur de protocole si
 /// l'outil n'existe pas.
-fn call_tool(room: &Room, agent_id: &str, params: &Value) -> Result<Value, String> {
+async fn call_tool(room: &Room, agent_id: &str, params: &Value) -> Result<Value, String> {
     let chat = room.chat();
     let name = params["name"]
         .as_str()
@@ -326,6 +327,11 @@ fn call_tool(room: &Room, agent_id: &str, params: &Value) -> Result<Value, Strin
     let empty = json!({});
     let args = params.get("arguments").unwrap_or(&empty);
     let outcome = match name {
+        // Un projet archivé est en lecture seule pour les agents.
+        write if WRITE_TOOLS.contains(&write) && chat.is_archived() => {
+            Err(ARCHIVED_TOOL_TEXT.to_string())
+        }
+        "supprimer_element" => canvas::delete(room, agent_id, args).await,
         "ecrire" => text_arg(args, "canal").and_then(|canal| {
             let texte = text_arg(args, "texte")?;
             chat.tool_write(agent_id, canal, texte)

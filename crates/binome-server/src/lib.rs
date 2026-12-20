@@ -10,6 +10,7 @@
 //! - `POST /api/harnesses/scan`           — relance la détection et les connexions
 //! - `POST /api/harnesses/{id}/connect`   — nouvelle poignée de main ACP avec un harness
 //! - `GET  /api/folders?path=`            — sous-dossiers du dossier personnel (sélecteur, voir `docs/dossiers.md`)
+//! - `POST /api/emergency-stop`           — arrêt d'urgence d'un projet ou de tout (voir `docs/securite.md`)
 //! - tout le reste                        — interface web embarquée
 //!
 //! Toutes les routes `/api` (sauf `health`) et `/ws` exigent le jeton de
@@ -37,9 +38,8 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router, middleware};
 use binome_agents::Agents;
 use binome_store::folders::{self, Forbidden, Listing};
-use binome_store::{
-    ExtraFolder, ProjectAgent, ProjectInfo, Settings, Store, StoreError, WriteMode,
-};
+use binome_store::heritage::{self, Overrides};
+use binome_store::{ExtraFolder, ProjectAgent, ProjectInfo, Settings, Store, StoreError};
 use serde::Deserialize;
 use tokio::net::TcpListener;
 
@@ -154,10 +154,32 @@ impl AppState {
     }
 
     /// Les agents d'un projet viennent de changer (réglages du projet).
-    fn agents_changed(&self, id: &str) {
-        if let Some(room) = self.inner.rooms.lock().unwrap().get(id) {
+    /// Un projet qui vient d'être archivé voit ses agents arrêtés.
+    fn agents_changed(&self, id: &str, archived: bool) {
+        let room = self.inner.rooms.lock().unwrap().get(id).cloned();
+        if let Some(room) = room {
+            if archived {
+                room.chat().archive();
+            }
             room.chat().refresh_agents();
         }
+    }
+
+    /// Arrêt d'urgence d'un projet (`Some`) ou de toute l'application : les
+    /// agents de chaque projet ouvert, puis les conteneurs de Binome. Rend le
+    /// nombre d'agents arrêtés et de conteneurs retirés.
+    pub async fn emergency_stop(&self, project: Option<&str>) -> (usize, usize) {
+        let rooms: Vec<Arc<Room>> = {
+            let rooms = self.inner.rooms.lock().unwrap();
+            match project {
+                Some(id) => rooms.get(id).cloned().into_iter().collect(),
+                None => rooms.values().cloned().collect(),
+            }
+        };
+        let agents = rooms.iter().map(|r| r.chat().emergency_stop()).sum();
+        let containers = chat::securite::sweep_containers(self.agents(), project).await;
+        tracing::warn!(?project, agents, containers, "arrêt d'urgence");
+        (agents, containers)
     }
 
     /// Ferme et retire la salle d'un projet, si elle est ouverte.
@@ -189,6 +211,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/harnesses/scan", post(scan_agents))
         .route("/api/harnesses/{id}/connect", post(connect_agent))
         .route("/api/folders", get(list_folders))
+        .route("/api/emergency-stop", post(emergency_stop))
         .route("/api/projects/{id}/mcp", post(mcp_endpoint))
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route_layer(middleware::from_fn_with_state(
@@ -256,7 +279,7 @@ async fn mcp_endpoint(
         return Err(ApiError::NotFound(agent));
     }
     let answer = match serde_json::from_slice::<serde_json::Value>(&body) {
-        Ok(message) => mcp::handle(&room, &agent, &message),
+        Ok(message) => mcp::handle(&room, &agent, &message).await,
         Err(e) => Some(mcp::failure(
             serde_json::Value::Null,
             -32700,
@@ -298,8 +321,11 @@ async fn create_project(
 #[serde(rename_all = "camelCase")]
 struct ProjectSettings {
     agents: Vec<ProjectAgent>,
+    /// Les réglages que le projet remplace, à plat.
+    #[serde(flatten)]
+    overrides: Overrides,
     #[serde(default)]
-    write_mode: Option<WriteMode>,
+    archived: bool,
     #[serde(default)]
     accent: Option<String>,
     #[serde(default)]
@@ -314,6 +340,10 @@ async fn project_settings(
     Json(body): Json<ProjectSettings>,
 ) -> Result<Json<ProjectInfo>, ApiError> {
     binome_store::settings::validate_agents(&body.agents).map_err(ApiError::BadRequest)?;
+    heritage::validate_overrides(&body.overrides, false).map_err(ApiError::BadRequest)?;
+    for agent in &body.agents {
+        heritage::validate_overrides(&agent.overrides, true).map_err(ApiError::BadRequest)?;
+    }
     binome_store::settings::validate_accent(body.accent.as_deref())
         .map_err(ApiError::BadRequest)?;
     let current = s.store().project(&id)?;
@@ -326,14 +356,16 @@ async fn project_settings(
             ))
         })
         .map_err(ApiError::BadRequest)?;
+    let archiving = body.archived && !current.archived;
     let info = s.store().update_project(&id, |p| {
         p.agents = body.agents;
-        p.write_mode = body.write_mode;
+        p.overrides = body.overrides;
+        p.archived = body.archived;
         p.accent = body.accent;
         p.extra_folders = extra_folders;
         p.workdir = workdir;
     })?;
-    s.agents_changed(&id);
+    s.agents_changed(&id, archiving);
     Ok(Json(info))
 }
 
@@ -373,6 +405,7 @@ async fn put_settings(
 ) -> Result<Json<Settings>, ApiError> {
     binome_store::settings::validate_accent(settings.accent.as_deref())
         .map_err(ApiError::BadRequest)?;
+    heritage::validate_limits(settings.cpus, settings.memory).map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;
     settings.extra_folders = s
         .with_forbidden(|f| {
@@ -384,6 +417,27 @@ async fn put_settings(
     let agents = s.agents().clone();
     tokio::spawn(async move { agents.connect_idle().await });
     Ok(Json(settings))
+}
+
+#[derive(Deserialize)]
+struct EmergencyStop {
+    /// Absent : toute l'application.
+    #[serde(default)]
+    project: Option<String>,
+}
+
+/// Arrêt d'urgence : `{ "project": id }` ou `{}` pour toute l'application.
+async fn emergency_stop(
+    State(s): State<AppState>,
+    Json(body): Json<EmergencyStop>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    if let Some(id) = &body.project {
+        s.store().project(id)?;
+    }
+    let (agents, containers) = s.emergency_stop(body.project.as_deref()).await;
+    Ok(Json(
+        serde_json::json!({ "agents": agents, "containers": containers }),
+    ))
 }
 
 #[derive(Deserialize)]

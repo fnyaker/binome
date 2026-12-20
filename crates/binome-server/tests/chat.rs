@@ -18,6 +18,9 @@ use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
+#[path = "chat/securite.rs"]
+mod securite;
+
 type Ws = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 
 const TOKEN: &str = "test-token";
@@ -107,7 +110,9 @@ struct Env {
 /// Un faux moteur de conteneurs, qui se fait appeler `name` (`podman` ou
 /// `docker`). Il journalise ses arguments dans `moteur.log` (`<nom> <arguments>`) ;
 /// `image inspect` échoue jusqu'à la première construction ; `build` réussit
-/// (après une courte pause) ; `rm` est journalisé ; `run` lit ses options comme
+/// (après une courte pause), ou, si `build-lent` existe, note son pid dans
+/// `build.pid` et ne finit pas ; `rm` est journalisé ; `ps` donne les noms des
+/// conteneurs lancés (`conteneurs`) ; `run` note le nom du conteneur et lit ses options comme
 /// le ferait un vrai moteur, vérifie chaque montage (`montages.log` ; un
 /// dossier du PC absent fait échouer le lancement), se place dans le dossier monté sur `/projet`,
 /// ajoute le dossier du moteur au `PATH` (là où l'image aurait `binome-mcp`) et
@@ -119,15 +124,19 @@ d=$(dirname "$0")
 echo "$(basename "$0") $*" >> "$d/moteur.log"
 case "$1" in
   image) [ -e "$d/image" ]; exit $? ;;
-  build) sleep 0.3; touch "$d/image"; exit 0 ;;
+  build)
+    if [ -e "$d/build-lent" ]; then echo $$ > "$d/build.pid"; exec sleep 30; fi
+    sleep 0.3; touch "$d/image"; exit 0 ;;
   rm) exit 0 ;;
+  ps) cat "$d/conteneurs" 2>/dev/null; exit 0 ;;
 esac
 [ "$1" = run ] || exit 64
 shift
 while [ $# -gt 0 ]; do
   case "$1" in
     --rm|-i|--init) shift ;;
-    --name|--network|--security-opt) shift 2 ;;
+    --name) echo "$2" >> "$d/conteneurs"; shift 2 ;;
+    --label|--network|--security-opt|--cpus|--memory) shift 2 ;;
     -v)
       echo "$2" >> "$d/montages.log"
       src="${2%%:*}"
@@ -2844,6 +2853,11 @@ async fn an_agent_answers_from_a_container_that_only_shares_its_workspace() {
         "nom du conteneur : {}",
         run[6]
     );
+    // L'étiquette du projet et les limites par défaut (docs/securite.md).
+    let label = format!("fr.binome.projet={}", e.project);
+    let cpus = (std::thread::available_parallelism().map_or(1, |n| n.get()) / 2)
+        .max(1)
+        .to_string();
     let work = format!("{}:/projet", e.workspace().display());
     let home = format!(
         "{}:/root",
@@ -2857,10 +2871,16 @@ async fn an_agent_answers_from_a_container_that_only_shares_its_workspace() {
     assert_eq!(
         run[7..],
         [
+            "--label",
+            label.as_str(),
             "--network",
             "host",
             "--security-opt",
             "label=disable",
+            "--cpus",
+            cpus.as_str(),
+            "--memory",
+            "4096m",
             "-v",
             work.as_str(),
             "-v",
@@ -3576,6 +3596,7 @@ async fn an_agent_lists_and_reads_the_canvases() {
 #[tokio::test]
 async fn an_agent_modifies_and_deletes_elements() {
     let e = env(two_agents()).await;
+    securite::auto_delete(&e);
     let id = second_word(
         &e.ok(
             "a1",
@@ -3675,6 +3696,7 @@ async fn an_agent_modifies_and_deletes_elements() {
 #[tokio::test]
 async fn an_agent_creates_subcanvases_and_a_deleted_portal_keeps_its_canvas() {
     let e = env(two_agents()).await;
+    securite::auto_delete(&e);
     let made = e
         .ok(
             "a1",

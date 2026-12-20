@@ -447,6 +447,10 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["containers"], "auto");
     assert_eq!(initial["subagentLimit"], 10);
     assert_eq!(initial["extraFolders"], serde_json::json!([]));
+    assert_eq!(initial["approvals"], serde_json::json!({}));
+    assert_eq!(initial["cpus"], "auto");
+    assert_eq!(initial["memory"], "auto");
+    assert_eq!(initial["emergencyShortcut"], "Ctrl+Shift+Backspace");
 
     let wanted = serde_json::json!({
         "theme": "encre",
@@ -460,7 +464,11 @@ async fn settings_are_saved_and_shape_new_projects() {
         "relayLimit": 5,
         "containers": "docker",
         "subagentLimit": 3,
-        "extraFolders": []
+        "extraFolders": [],
+        "approvals": { "delete": "first", "permission": "auto" },
+        "cpus": 2,
+        "memory": "none",
+        "emergencyShortcut": "Ctrl+Alt+P"
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&wanted)
@@ -550,7 +558,10 @@ async fn project_settings_can_be_changed() {
     );
     assert_eq!(info.agents[0].model.as_deref(), Some("gpt"));
     assert_eq!(info.agents[1].harness, "codex");
-    assert_eq!(info.write_mode, Some(binome_store::WriteMode::Suggestion));
+    assert_eq!(
+        info.overrides.write_mode,
+        Some(binome_store::WriteMode::Suggestion)
+    );
     assert_eq!(info.accent.as_deref(), Some("#4a9eff"));
 
     // Un accent qui n'est pas une couleur #rrggbb est refusé, rien n'est enregistré.

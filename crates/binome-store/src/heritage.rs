@@ -1,0 +1,440 @@
+//! Réglages à trois niveaux : l'application donne la valeur, le projet la
+//! remplace ou hérite, l'agent la remplace ou hérite du projet. Les règles et
+//! la liste des réglages sont dans `docs/securite.md`.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::settings::{ContainerPref, Settings, WriteMode};
+
+/// D'où vient la valeur effective d'un réglage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    Application,
+    Project,
+    Agent,
+}
+
+/// La valeur effective d'un réglage et son niveau : celle de l'agent s'il la
+/// remplace, sinon celle du projet, sinon celle de l'application. `None` :
+/// le niveau hérite.
+pub fn inherit<T: Clone>(application: &T, project: Option<&T>, agent: Option<&T>) -> (T, Level) {
+    match (agent, project) {
+        (Some(value), _) => (value.clone(), Level::Agent),
+        (None, Some(value)) => (value.clone(), Level::Project),
+        (None, None) => (application.clone(), Level::Application),
+    }
+}
+
+/// La valeur effective seule.
+fn value<T: Clone>(application: &T, project: &Option<T>, agent: Option<&Option<T>>) -> T {
+    inherit(
+        application,
+        project.as_ref(),
+        agent.and_then(Option::as_ref),
+    )
+    .0
+}
+
+pub use binome_core::protocol::ApprovalKind;
+
+/// Comment une catégorie d'actions est approuvée.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ApprovalMode {
+    /// Demander à chaque fois (le plus sûr).
+    #[default]
+    Ask,
+    /// Demander la première fois ; un accord est retenu pour l'agent.
+    First,
+    /// Ne jamais demander.
+    Auto,
+}
+
+/// Limite d'une ressource d'un conteneur : le défaut prudent, aucune limite,
+/// ou une valeur (cœurs pour `cpus`, Mo pour `memory`). En JSON : `"auto"`,
+/// `"none"` ou un nombre.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "LimitJson", into = "LimitJson")]
+pub enum Limit {
+    #[default]
+    Auto,
+    Unlimited,
+    Fixed(u32),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum LimitJson {
+    Word(LimitWord),
+    Value(u32),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum LimitWord {
+    Auto,
+    None,
+}
+
+impl From<LimitJson> for Limit {
+    fn from(json: LimitJson) -> Self {
+        match json {
+            LimitJson::Word(LimitWord::Auto) => Limit::Auto,
+            LimitJson::Word(LimitWord::None) => Limit::Unlimited,
+            LimitJson::Value(n) => Limit::Fixed(n),
+        }
+    }
+}
+
+impl From<Limit> for LimitJson {
+    fn from(limit: Limit) -> Self {
+        match limit {
+            Limit::Auto => LimitJson::Word(LimitWord::Auto),
+            Limit::Unlimited => LimitJson::Word(LimitWord::None),
+            Limit::Fixed(n) => LimitJson::Value(n),
+        }
+    }
+}
+
+/// Mémoire d'un conteneur par défaut, en Mo.
+pub const DEFAULT_MEMORY_MB: u32 = 4096;
+/// Mémoire minimale qu'on peut régler, en Mo.
+pub const MIN_MEMORY_MB: u32 = 64;
+
+/// L'argument `--cpus` d'une limite, avec `cores` cœurs sur le PC : la moitié
+/// en automatique (au moins 1), rien sans limite.
+pub fn cpus_arg(limit: Limit, cores: usize) -> Option<String> {
+    match limit {
+        Limit::Auto => Some((cores / 2).max(1).to_string()),
+        Limit::Unlimited => None,
+        Limit::Fixed(n) => Some(n.to_string()),
+    }
+}
+
+/// L'argument `--memory` d'une limite : 4 Go en automatique, rien sans limite.
+pub fn memory_arg(limit: Limit) -> Option<String> {
+    match limit {
+        Limit::Auto => Some(format!("{DEFAULT_MEMORY_MB}m")),
+        Limit::Unlimited => None,
+        Limit::Fixed(n) => Some(format!("{n}m")),
+    }
+}
+
+/// Ce qu'un projet ou un agent remplace ; un champ absent hérite. Rangé à
+/// plat dans `project.json` (le `writeMode` du projet garde sa place).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Overrides {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write_mode: Option<WriteMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub containers: Option<ContainerPref>,
+    /// Projet seulement : le garde-fou compte les échanges du projet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_limit: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subagent_limit: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpus: Option<Limit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<Limit>,
+    /// Une catégorie absente hérite.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub approvals: BTreeMap<ApprovalKind, ApprovalMode>,
+}
+
+/// Les valeurs effectives pour un projet, ou pour un agent d'un projet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Effective {
+    pub write_mode: WriteMode,
+    pub containers: ContainerPref,
+    pub relay_limit: u32,
+    pub subagent_limit: u32,
+    pub cpus: Limit,
+    pub memory: Limit,
+    approvals: BTreeMap<ApprovalKind, ApprovalMode>,
+}
+
+impl Effective {
+    /// Le mode d'approbation d'une catégorie.
+    pub fn approval(&self, kind: ApprovalKind) -> ApprovalMode {
+        self.approvals.get(&kind).copied().unwrap_or_default()
+    }
+}
+
+impl Settings {
+    /// Le mode d'approbation d'une catégorie au niveau de l'application.
+    pub fn approval(&self, kind: ApprovalKind) -> ApprovalMode {
+        self.approvals.get(&kind).copied().unwrap_or_default()
+    }
+
+    /// Les réglages effectifs d'un projet (`agent` absent) ou d'un de ses
+    /// agents.
+    pub fn effective(&self, project: &Overrides, agent: Option<&Overrides>) -> Effective {
+        let approvals = ApprovalKind::ALL
+            .into_iter()
+            .map(|kind| {
+                let mode = inherit(
+                    &self.approval(kind),
+                    project.approvals.get(&kind),
+                    agent.and_then(|a| a.approvals.get(&kind)),
+                )
+                .0;
+                (kind, mode)
+            })
+            .collect();
+        Effective {
+            write_mode: value(
+                &self.write_mode,
+                &project.write_mode,
+                agent.map(|a| &a.write_mode),
+            ),
+            containers: value(
+                &self.containers,
+                &project.containers,
+                agent.map(|a| &a.containers),
+            ),
+            // Le garde-fou est celui du projet : l'agent n'y a pas de mot.
+            relay_limit: value(&self.relay_limit, &project.relay_limit, None),
+            subagent_limit: value(
+                &self.subagent_limit,
+                &project.subagent_limit,
+                agent.map(|a| &a.subagent_limit),
+            ),
+            cpus: value(&self.cpus, &project.cpus, agent.map(|a| &a.cpus)),
+            memory: value(&self.memory, &project.memory, agent.map(|a| &a.memory)),
+            approvals,
+        }
+    }
+}
+
+/// Vérifie des réglages remplacés : limites dans leurs bornes ; pour un
+/// agent, pas de réglage propre au projet.
+pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
+    if agent && o.relay_limit.is_some() {
+        return Err("le réglage relayLimit n'existe pas pour un agent".into());
+    }
+    validate_limits(o.cpus.unwrap_or_default(), o.memory.unwrap_or_default())
+}
+
+/// Vérifie les limites de l'application.
+pub fn validate_limits(cpus: Limit, memory: Limit) -> Result<(), String> {
+    if matches!(cpus, Limit::Fixed(0)) {
+        return Err("il faut au moins 1 processeur".into());
+    }
+    if matches!(memory, Limit::Fixed(n) if n < MIN_MEMORY_MB) {
+        return Err(format!("il faut au moins {MIN_MEMORY_MB} Mo de mémoire"));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_lowest_level_that_replaces_a_setting_wins() {
+        assert_eq!(inherit(&1, None, None), (1, Level::Application));
+        assert_eq!(inherit(&1, Some(&2), None), (2, Level::Project));
+        assert_eq!(inherit(&1, Some(&2), Some(&3)), (3, Level::Agent));
+        assert_eq!(inherit(&1, None, Some(&3)), (3, Level::Agent));
+        // Revenir à l'héritage : retirer la valeur du niveau.
+        assert_eq!(inherit(&"app", None, None).0, "app");
+    }
+
+    fn approvals(pairs: &[(ApprovalKind, ApprovalMode)]) -> BTreeMap<ApprovalKind, ApprovalMode> {
+        pairs.iter().copied().collect()
+    }
+
+    #[test]
+    fn every_setting_follows_the_three_levels() {
+        let app = Settings {
+            relay_limit: 5,
+            subagent_limit: 3,
+            containers: ContainerPref::Podman,
+            cpus: Limit::Fixed(2),
+            approvals: approvals(&[(ApprovalKind::Delete, ApprovalMode::First)]),
+            ..Default::default()
+        };
+        // Rien de remplacé : l'application.
+        let e = app.effective(&Overrides::default(), None);
+        assert_eq!(e.write_mode, WriteMode::Direct);
+        assert_eq!(e.containers, ContainerPref::Podman);
+        assert_eq!((e.relay_limit, e.subagent_limit), (5, 3));
+        assert_eq!((e.cpus, e.memory), (Limit::Fixed(2), Limit::Auto));
+        assert_eq!(e.approval(ApprovalKind::Delete), ApprovalMode::First);
+        assert_eq!(e.approval(ApprovalKind::Push), ApprovalMode::Ask);
+        assert_eq!(
+            app.effective(&Overrides::default(), Some(&Overrides::default())),
+            e
+        );
+
+        let project = Overrides {
+            write_mode: Some(WriteMode::Suggestion),
+            containers: Some(ContainerPref::Off),
+            relay_limit: Some(2),
+            subagent_limit: Some(1),
+            cpus: Some(Limit::Unlimited),
+            memory: Some(Limit::Fixed(512)),
+            approvals: approvals(&[(ApprovalKind::Push, ApprovalMode::Auto)]),
+        };
+        let e = app.effective(&project, None);
+        assert_eq!(e.write_mode, WriteMode::Suggestion);
+        assert_eq!(e.containers, ContainerPref::Off);
+        assert_eq!((e.relay_limit, e.subagent_limit), (2, 1));
+        assert_eq!((e.cpus, e.memory), (Limit::Unlimited, Limit::Fixed(512)));
+        // Les catégories s'héritent une par une.
+        assert_eq!(e.approval(ApprovalKind::Push), ApprovalMode::Auto);
+        assert_eq!(e.approval(ApprovalKind::Delete), ApprovalMode::First);
+
+        let agent = Overrides {
+            write_mode: Some(WriteMode::Direct),
+            containers: Some(ContainerPref::Docker),
+            relay_limit: None,
+            subagent_limit: Some(7),
+            cpus: Some(Limit::Fixed(1)),
+            memory: Some(Limit::Auto),
+            approvals: approvals(&[(ApprovalKind::Delete, ApprovalMode::Ask)]),
+        };
+        let e = app.effective(&project, Some(&agent));
+        assert_eq!(e.write_mode, WriteMode::Direct);
+        assert_eq!(e.containers, ContainerPref::Docker);
+        assert_eq!((e.relay_limit, e.subagent_limit), (2, 7));
+        assert_eq!((e.cpus, e.memory), (Limit::Fixed(1), Limit::Auto));
+        assert_eq!(e.approval(ApprovalKind::Delete), ApprovalMode::Ask);
+        assert_eq!(e.approval(ApprovalKind::Push), ApprovalMode::Auto);
+        assert_eq!(e.approval(ApprovalKind::Flow), ApprovalMode::Ask);
+    }
+
+    #[test]
+    fn every_approval_asks_by_default() {
+        let s = Settings::default();
+        for kind in ApprovalKind::ALL {
+            assert_eq!(s.approval(kind), ApprovalMode::Ask, "{kind:?}");
+        }
+        let s = Settings {
+            approvals: approvals(&[(ApprovalKind::Network, ApprovalMode::Auto)]),
+            ..Default::default()
+        };
+        assert_eq!(s.approval(ApprovalKind::Network), ApprovalMode::Auto);
+        assert_eq!(s.approval(ApprovalKind::Permission), ApprovalMode::Ask);
+    }
+
+    #[test]
+    fn overrides_are_written_flat_and_absent_when_inherited() {
+        assert_eq!(
+            serde_json::to_value(Overrides::default()).unwrap(),
+            serde_json::json!({})
+        );
+        let o = Overrides {
+            write_mode: Some(WriteMode::Suggestion),
+            cpus: Some(Limit::Fixed(3)),
+            memory: Some(Limit::Unlimited),
+            approvals: approvals(&[(ApprovalKind::Delete, ApprovalMode::First)]),
+            ..Default::default()
+        };
+        let json = serde_json::to_value(&o).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "writeMode": "suggestion", "cpus": 3, "memory": "none",
+                "approvals": { "delete": "first" }
+            })
+        );
+        assert_eq!(serde_json::from_value::<Overrides>(json).unwrap(), o);
+    }
+
+    #[test]
+    fn limits_read_auto_none_or_a_number() {
+        for (text, limit) in [
+            ("\"auto\"", Limit::Auto),
+            ("\"none\"", Limit::Unlimited),
+            ("12", Limit::Fixed(12)),
+        ] {
+            assert_eq!(serde_json::from_str::<Limit>(text).unwrap(), limit);
+            assert_eq!(serde_json::to_string(&limit).unwrap(), text);
+        }
+        assert!(serde_json::from_str::<Limit>("\"beaucoup\"").is_err());
+        assert!(serde_json::from_str::<Limit>("-1").is_err());
+    }
+
+    #[test]
+    fn approval_names_are_the_ones_of_the_documentation() {
+        let names: Vec<String> = ApprovalKind::ALL
+            .iter()
+            .map(|k| {
+                serde_json::to_value(k)
+                    .unwrap()
+                    .as_str()
+                    .unwrap()
+                    .to_string()
+            })
+            .collect();
+        assert_eq!(names, ["permission", "delete", "push", "network", "flow"]);
+        for (mode, text) in [
+            (ApprovalMode::Ask, "ask"),
+            (ApprovalMode::First, "first"),
+            (ApprovalMode::Auto, "auto"),
+        ] {
+            assert_eq!(serde_json::to_value(mode).unwrap(), text);
+        }
+    }
+
+    #[test]
+    fn the_cpu_limit_is_half_the_cores_by_default() {
+        assert_eq!(cpus_arg(Limit::Auto, 8).as_deref(), Some("4"));
+        assert_eq!(cpus_arg(Limit::Auto, 7).as_deref(), Some("3"));
+        assert_eq!(cpus_arg(Limit::Auto, 1).as_deref(), Some("1"));
+        assert_eq!(cpus_arg(Limit::Auto, 0).as_deref(), Some("1"));
+        assert_eq!(cpus_arg(Limit::Fixed(6), 8).as_deref(), Some("6"));
+        assert_eq!(cpus_arg(Limit::Unlimited, 8), None);
+    }
+
+    #[test]
+    fn the_memory_limit_is_four_gigabytes_by_default() {
+        assert_eq!(memory_arg(Limit::Auto).as_deref(), Some("4096m"));
+        assert_eq!(memory_arg(Limit::Fixed(512)).as_deref(), Some("512m"));
+        assert_eq!(memory_arg(Limit::Unlimited), None);
+    }
+
+    #[test]
+    fn limits_are_checked() {
+        assert_eq!(validate_limits(Limit::Auto, Limit::Auto), Ok(()));
+        assert_eq!(validate_limits(Limit::Fixed(1), Limit::Fixed(64)), Ok(()));
+        assert_eq!(validate_limits(Limit::Unlimited, Limit::Unlimited), Ok(()));
+        assert_eq!(
+            validate_limits(Limit::Fixed(0), Limit::Auto).unwrap_err(),
+            "il faut au moins 1 processeur"
+        );
+        assert_eq!(
+            validate_limits(Limit::Auto, Limit::Fixed(63)).unwrap_err(),
+            "il faut au moins 64 Mo de mémoire"
+        );
+    }
+
+    #[test]
+    fn an_agent_cannot_replace_a_project_setting() {
+        let relay = Overrides {
+            relay_limit: Some(3),
+            ..Default::default()
+        };
+        assert_eq!(validate_overrides(&relay, false), Ok(()));
+        assert_eq!(
+            validate_overrides(&relay, true).unwrap_err(),
+            "le réglage relayLimit n'existe pas pour un agent"
+        );
+        let cpus = Overrides {
+            cpus: Some(Limit::Fixed(0)),
+            ..Default::default()
+        };
+        assert!(validate_overrides(&cpus, false).is_err());
+        let memory = Overrides {
+            memory: Some(Limit::Fixed(10)),
+            ..Default::default()
+        };
+        assert!(validate_overrides(&memory, true).is_err());
+        assert_eq!(validate_overrides(&Overrides::default(), true), Ok(()));
+    }
+}
