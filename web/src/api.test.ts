@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { actorColor, api, localActor, sessionToken, setLocalName, wsUrl } from "./api";
+import { type ExtraFolder, actorColor, api, localActor, sessionToken, setLocalName, wsUrl } from "./api";
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -132,12 +132,15 @@ describe("réglages et suppression", () => {
       relayLimit: 8,
       subagentLimit: 10,
       containers: "podman",
+      extraFolders: [{ path: "/maison/Docs", name: "Docs", write: false }] as ExtraFolder[],
     } as const;
     await api.saveSettings(s);
     await api.projectSettings("p1", {
       agents: [{ id: "a", name: "Assistant", harness: "opencode", model: null, effort: null }],
       writeMode: null,
       accent: "#4a9eff",
+      extraFolders: [],
+      workdir: "/maison/Travail",
     });
     const calls = fetch.mock.calls as unknown as [string, RequestInit][];
     expect(calls.map((c) => [c[0], c[1].method])).toEqual([
@@ -148,6 +151,19 @@ describe("réglages et suppression", () => {
     expect(JSON.parse(calls[1][1].body as string)).toEqual(s);
     expect(JSON.parse(calls[2][1].body as string).agents[0].id).toBe("a");
     expect(JSON.parse(calls[2][1].body as string).accent).toBe("#4a9eff");
+    expect(JSON.parse(calls[2][1].body as string).workdir).toBe("/maison/Travail");
+  });
+
+  it("parcourt les dossiers du dossier personnel", async () => {
+    const fetch = vi.fn(async () => new Response('{"path":"/m","parent":null,"entries":[]}', { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    expect(await api.folders()).toEqual({ path: "/m", parent: null, entries: [] });
+    await api.folders("/m/Mes documents & co");
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map((c) => c[0])).toEqual([
+      "/api/folders",
+      "/api/folders?path=%2Fm%2FMes%20documents%20%26%20co",
+    ]);
   });
 
   it("supprime un projet avec la phrase tapée", async () => {

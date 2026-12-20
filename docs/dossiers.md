@@ -99,7 +99,7 @@ Rubrique « Dossiers » dans les Réglages et dans les Réglages du projet :
 ajouter (sélecteur de dossier), renommer, case « écriture », retirer. Dans les
 Réglages du projet, les dossiers de l'application apparaissent comme
 « hérités des réglages » (ou « remplacés par le projet ») ; la colonne
-« Dossiers » de la table des agents choisit « Tous les dossiers » ou une
+« Dossiers » de la table des agents choisit « Tous » (les dossiers) ou une
 sélection ; la rubrique « Dossier de travail » choisit un dossier ou revient à
 `espace-agents`. En mode « Sur le PC, sans conteneur », la rubrique rappelle que
 les droits ne sont pas imposés.

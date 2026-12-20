@@ -1,6 +1,7 @@
 import { For, Show, createResource, createSignal } from "solid-js";
 
-import { ConfigOption, Harness, Settings, api, localActor, setLocalName } from "../api";
+import { ConfigOption, ExtraFolder, Harness, Settings, api, localActor, setLocalName } from "../api";
+import { errorText } from "../dossiers";
 import {
   CONTAINER_CHOICES,
   THEME_CHOICES,
@@ -16,6 +17,7 @@ import {
 } from "../settings";
 import { definirAccents } from "../theme/accent";
 import AccentField from "./AccentField";
+import FoldersSection from "./FoldersSection";
 import Modal from "./Modal";
 
 /** Liste déroulante d'une option de session (modèle, effort). `null` : la
@@ -44,7 +46,7 @@ export function OptionSelect(props: {
 
 /** Réglages de l'application : général, harness utilisés, modèles et effort par défaut. */
 export default function SettingsDialog(props: { onClose: () => void }) {
-  const [settings, { mutate }] = createResource(api.settings);
+  const [settings, { mutate, refetch: reload }] = createResource(api.settings);
   const [discovery, { refetch }] = createResource(api.harnesses);
   const [me, setMe] = createSignal(localActor().name);
   const [saving, setSaving] = createSignal(false);
@@ -61,6 +63,19 @@ export default function SettingsDialog(props: { onClose: () => void }) {
       await refetch();
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Les dossiers sont vérifiés par le moteur : un refus remet la liste
+  // enregistrée et rend le message ; une réussite reprend les chemins normalisés.
+  const saveFolders = async (s: Settings, extraFolders: ExtraFolder[]): Promise<string | null> => {
+    try {
+      await save({ ...s, extraFolders });
+      await reload();
+      return null;
+    } catch (e) {
+      await reload();
+      return errorText(e);
     }
   };
 
@@ -185,11 +200,17 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                 </select>
               </label>
               <p class="muted small">
-                Chaque agent travaille dans un conteneur où il est root ; seul le dossier de travail du projet
-                est partagé avec ce PC.{" "}
+                Chaque agent travaille dans un conteneur où il est root ; seuls le dossier de travail du projet
+                et les dossiers ci-dessous sont partagés avec ce PC.{" "}
                 <Show when={discovery()}>{(d) => <span class="container-status">{containerStatus(d().containerRuntimes)}.</span>}</Show>
               </p>
             </section>
+
+            <FoldersSection
+              folders={s().extraFolders ?? []}
+              onPc={s().containers === "off"}
+              onChange={(list) => saveFolders(s(), list)}
+            />
 
             <section>
               <h3>

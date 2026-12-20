@@ -12,6 +12,7 @@ const settings = (): Settings => ({
   subagentLimit: 10,
   containers: "auto",
   accent: null,
+  extraFolders: [],
 });
 
 const harness = (id: string, options: ConfigOption[] = []): Harness => ({

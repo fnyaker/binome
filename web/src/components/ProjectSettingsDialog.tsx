@@ -1,6 +1,16 @@
 import { For, Show, createEffect, createResource, createSignal, on } from "solid-js";
 
-import { ProjectAgent, ProjectInfo, WriteMode, api } from "../api";
+import { ExtraFolder, ProjectAgent, ProjectInfo, ProjectSettingsBody, WriteMode, api } from "../api";
+import {
+  agentSees,
+  effectiveFolders,
+  errorText,
+  inherited,
+  renameInSelections,
+  setSelection,
+  toggleFolder,
+  workdirLabel,
+} from "../dossiers";
 import {
   addAgent,
   agentNameError,
@@ -14,10 +24,13 @@ import {
   updateAgent,
 } from "../settings";
 import AccentField from "./AccentField";
+import FolderPicker from "./FolderPicker";
+import FoldersSection from "./FoldersSection";
 import Modal from "./Modal";
 import { OptionSelect } from "./SettingsDialog";
 
-/** Agents du projet (le premier est l'agent par défaut) et mode d'écriture. */
+/** Agents du projet (le premier est l'agent par défaut), mode d'écriture,
+ * apparence, dossiers partagés et dossier de travail. */
 export default function ProjectSettingsDialog(props: {
   project: ProjectInfo;
   onSaved: (p: ProjectInfo) => void;
@@ -40,21 +53,55 @@ export default function ProjectSettingsDialog(props: {
   );
   const [mode, setMode] = createSignal<WriteMode | null>(props.project.writeMode ?? null);
   const [accent, setAccent] = createSignal<string | null>(props.project.accent ?? null);
+  const [folders, setFolders] = createSignal<ExtraFolder[]>(props.project.extraFolders ?? []);
+  const [workdir, setWorkdir] = createSignal<string | null>(props.project.workdir ?? null);
+  const [pickingWorkdir, setPickingWorkdir] = createSignal(false);
+  const [workdirError, setWorkdirError] = createSignal<string | null>(null);
   const [adding, setAdding] = createSignal("");
   // Erreur de nom par identifiant d'agent.
   const [errors, setErrors] = createSignal<Record<string, string>>({});
 
   // Les enregistrements partent un par un : deux changements rapprochés
   // (renommer puis choisir un modèle) arrivent au moteur dans l'ordre.
-  const enregistrer = enSerie((body: { agents: ProjectAgent[]; writeMode: WriteMode | null; accent: string | null }) =>
-    api.projectSettings(props.project.id, body),
-  );
-  const save = async (list: ProjectAgent[], writeMode: WriteMode | null, couleur = accent()) => {
+  const enregistrer = enSerie((body: ProjectSettingsBody) => api.projectSettings(props.project.id, body));
+  const save = async (
+    list: ProjectAgent[],
+    writeMode: WriteMode | null,
+    couleur = accent(),
+    dossiers = folders(),
+    travail = workdir(),
+  ) => {
     setAgents(list);
     setMode(writeMode);
     setAccent(couleur);
-    props.onSaved(await enregistrer({ agents: list, writeMode, accent: couleur }));
+    setFolders(dossiers);
+    setWorkdir(travail);
+    const info = await enregistrer({ agents: list, writeMode, accent: couleur, extraFolders: dossiers, workdir: travail });
+    props.onSaved(info);
+    return info;
   };
+  // Dossiers et dossier de travail sont vérifiés par le moteur : un refus remet
+  // l'état d'avant et rend le message ; une réussite reprend les chemins normalisés.
+  const saveFolders = async (dossiers: ExtraFolder[], list = agents(), travail = workdir()): Promise<string | null> => {
+    const before = { list: agents(), dossiers: folders(), travail: workdir() };
+    try {
+      const info = await save(list, mode(), accent(), dossiers, travail);
+      setFolders(info.extraFolders ?? []);
+      setWorkdir(info.workdir ?? null);
+      return null;
+    } catch (e) {
+      setAgents(before.list);
+      setFolders(before.dossiers);
+      setWorkdir(before.travail);
+      return errorText(e);
+    }
+  };
+  const chooseWorkdir = async (path: string | null) => {
+    setPickingWorkdir(false);
+    setWorkdirError(await saveFolders(folders(), agents(), path));
+  };
+  const appFolders = () => settings()?.extraFolders ?? [];
+  const visible = () => effectiveFolders(appFolders(), folders());
   const rename = (id: string, name: string) => {
     const error = agentNameError(agents(), id, name);
     setErrors({ ...errors(), [id]: error ?? "" });
@@ -79,6 +126,7 @@ export default function ProjectSettingsDialog(props: {
                 <th>Modèle</th>
                 <th>Effort</th>
                 <th>Dupliquable</th>
+                <th>Dossiers</th>
                 <th />
               </tr>
             </thead>
@@ -87,7 +135,7 @@ export default function ProjectSettingsDialog(props: {
                 each={agents()}
                 fallback={
                   <tr>
-                    <td colSpan={6} class="muted small">
+                    <td colSpan={7} class="muted small">
                       Aucun agent : ajoute-en un ci-dessous.
                     </td>
                   </tr>
@@ -145,6 +193,43 @@ export default function ProjectSettingsDialog(props: {
                           />
                         </Show>
                       </td>
+                      <td>
+                        <select
+                          class="folders-choice"
+                          aria-label={`Dossiers de ${pa.name}`}
+                          value={pa.folders == null ? "tous" : "selection"}
+                          onChange={(e) =>
+                            save(
+                              setSelection(
+                                agents(),
+                                pa.id,
+                                e.currentTarget.value === "tous" ? null : visible().map((f) => f.name),
+                              ),
+                              mode(),
+                            )
+                          }
+                        >
+                          <option value="tous">Tous</option>
+                          <option value="selection">Sélection</option>
+                        </select>
+                        <Show when={pa.folders != null}>
+                          <div class="agent-folders">
+                            <For each={visible()} fallback={<span class="muted small">Aucun dossier.</span>}>
+                              {(f) => (
+                                <label class="small">
+                                  <input
+                                    type="checkbox"
+                                    aria-label={`${pa.name} voit ${f.name}`}
+                                    checked={agentSees(pa, f.name)}
+                                    onChange={() => save(toggleFolder(agents(), pa.id, f.name), mode())}
+                                  />{" "}
+                                  {f.name}
+                                </label>
+                              )}
+                            </For>
+                          </div>
+                        </Show>
+                      </td>
                       <td class="row-actions">
                         <Show when={!pa.spawnedBy}>
                           <Show
@@ -197,6 +282,45 @@ export default function ProjectSettingsDialog(props: {
             <option value="direct">Directe, annulable</option>
             <option value="suggestion">Suggestion à accepter</option>
           </select>
+        </section>
+        <FoldersSection
+          folders={folders()}
+          inherited={inherited(appFolders(), folders())}
+          onPc={settings()?.containers === "off"}
+          onChange={(list, renamed) =>
+            saveFolders(list, renamed ? renameInSelections(agents(), renamed.from, renamed.to) : agents())
+          }
+        />
+        <section>
+          <h3>Dossier de travail</h3>
+          <p class="muted small">
+            Le dossier où travaillent les agents, en lecture et écriture ; dans un conteneur, il est monté sur /projet.
+          </p>
+          <p class="mono small workdir">{workdirLabel(workdir())}</p>
+          <Show
+            when={pickingWorkdir()}
+            fallback={
+              <div class="inline-form">
+                <button onClick={() => setPickingWorkdir(true)}>Choisir un dossier de travail</button>
+                <Show when={workdir()}>
+                  <button class="link" onClick={() => chooseWorkdir(null)}>
+                    Revenir à espace-agents
+                  </button>
+                </Show>
+              </div>
+            }
+          >
+            <FolderPicker
+              title="Choisir le dossier de travail"
+              onPick={(path) => chooseWorkdir(path)}
+              onCancel={() => setPickingWorkdir(false)}
+            />
+          </Show>
+          <Show when={workdirError()}>
+            <p class="error small" role="alert">
+              {workdirError()}
+            </p>
+          </Show>
         </section>
         <section>
           <h3>Apparence</h3>
