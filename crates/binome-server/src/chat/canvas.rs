@@ -341,7 +341,7 @@ mod tests {
     use super::*;
     use binome_core::loro::LoroDoc;
     use binome_core::ops;
-    use binome_core::schema::ROOT_CANVAS;
+    use binome_core::schema::{self, ROOT_CANVAS};
 
     fn project() -> LoroDoc {
         let doc = LoroDoc::new();
@@ -391,6 +391,27 @@ mod tests {
             describe_tree(&doc),
             format!(
                 "- Canevas principal (id root) : 3 éléments\n  - alpha (id {alpha}) : 1 élément\n    - Profond (id {deep}) : 2 éléments\n  - Zèbre (id {zed}) : 0 élément"
+            )
+        );
+    }
+
+    #[test]
+    fn a_canvas_whose_parent_is_gone_is_listed_at_the_top() {
+        let doc = project();
+        let (alone, _) = ops::create_subcanvas(&doc, ROOT_CANVAS, "Seul", 0.0, 0.0).unwrap();
+        let (child, _) = ops::create_subcanvas(&doc, &alone, "Enfant", 0.0, 0.0).unwrap();
+        // Le parent de « Seul » disparaît (document édité ailleurs).
+        let canvases = doc.get_map(schema::CANVASES);
+        let orphan = canvases.get(&alone).unwrap().into_container().unwrap();
+        orphan
+            .into_map()
+            .unwrap()
+            .insert("parent", "disparu")
+            .unwrap();
+        assert_eq!(
+            describe_tree(&doc),
+            format!(
+                "- Canevas principal (id root) : 1 élément\n- Seul (id {alone}) : 1 élément\n  - Enfant (id {child}) : 0 élément"
             )
         );
     }

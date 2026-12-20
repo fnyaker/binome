@@ -81,11 +81,12 @@ pub(crate) fn role_suffix(agent: &ProjectAgent, agents: &[ProjectAgent]) -> Stri
 }
 
 /// Le nom d'une copie de `base` : « base 2 », « base 3 »… le premier libre.
+/// Parmi les `n + 1` premiers noms, au plus `n` sont pris (un par agent).
 fn free_name(agents: &[ProjectAgent], base: &str) -> String {
-    (2..)
+    (2..=agents.len() + 2)
         .map(|n| format!("{base} {n}"))
         .find(|name| !name_taken(agents, name))
-        .expect("une infinité de noms")
+        .expect("moins de noms pris que de noms essayés")
 }
 
 /// Un agent porte-t-il déjà ce nom (casse et espaces de bord ignorés) ?
@@ -422,6 +423,9 @@ mod tests {
         assert_eq!(free_name(&agents, "Ouvrier"), "Ouvrier 3");
         agents.push(agent("c", "Ouvrier 4"));
         assert_eq!(free_name(&agents, "Ouvrier"), "Ouvrier 3");
+        // Le dernier nom essayé peut être le seul libre.
+        let taken = [agent("a", "Ouvrier 2")];
+        assert_eq!(free_name(&taken, "Ouvrier"), "Ouvrier 3");
     }
 
     #[test]
