@@ -36,6 +36,10 @@ Il sonde aussi les serveurs de modèles locaux compatibles OpenAI : l'IA locale 
 
 Binome vérifie que chaque harness répond (poignée de main `initialize`), puis le lance à la demande, un processus par agent, pour la conversation du projet (voir [docs/conversation.md](docs/conversation.md)).
 
+### Dans des conteneurs
+
+Par défaut, chaque agent tourne dans un conteneur Podman (ou Docker, si Podman manque) où il est root : il peut installer des paquets et lancer des commandes, et le seul dossier du PC qu'il voit est le dossier de travail de son projet, monté sur `/projet`. Les comptes, réglages et modèles du harness suivent par une copie de sa configuration, sans que celle du PC soit jamais montée. Le choix se fait dans les Réglages (« Conteneurs » : automatique, Podman, Docker, ou « Sur le PC, sans conteneur » pour l'ancien comportement). Le premier lancement construit l'image du harness, ce qui prend quelques minutes. Voir [docs/conteneurs.md](docs/conteneurs.md). Claude Code, Codex, pi, opencode, Qwen Code et Gemini CLI savent tourner en conteneur ; les autres harness se lancent « Sur le PC ».
+
 ## Développer
 
 ```sh
@@ -56,7 +60,7 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 | --- | --- | --- |
 | Unitaires Rust | `cargo test` | Schéma, protocole, stockage, sécurité, détection des harness, sessions ACP |
 | Intégration Rust | `cargo test -p binome-server --test sync` | Le vrai serveur, deux clients WebSocket qui éditent le même canevas, jeton et origine |
-| Conversation Rust | `cargo test -p binome-agents --test session` et `cargo test -p binome-server --test chat` | Sessions ACP et conversation de bout en bout contre `binome-faux-harness`, un faux harness de test (jamais un vrai) |
+| Conversation Rust | `cargo test -p binome-agents --test session` et `cargo test -p binome-server --test chat` | Sessions ACP et conversation de bout en bout contre `binome-faux-harness`, un faux harness de test (jamais un vrai), et un faux `podman` en script shell pour le chemin conteneur (jamais un vrai moteur) ; le pont Node `binome-mcp.js` y est lancé pour de vrai (test ignoré si `node` manque) |
 | Unitaires front | `cd web && npm test` | Schéma, API, synchronisation (WebSocket simulé) avec Vitest |
 | Navigateur | `cd web && npm run build && npm run e2e` | Deux onglets Chromium sur le vrai moteur (Playwright) |
 | Mutation Rust | `git diff main... -- 'crates/*.rs' > d.diff && cargo mutants --in-place --in-diff d.diff` | Chaque mutant des lignes changées doit être tué par un test |
@@ -72,17 +76,19 @@ Un mutant équivalent (qui ne change pas le comportement) est marqué dans le co
 | --- | --- |
 | `crates/binome-core` | Schéma du projet (document Loro), opérations typées, protocole WebSocket |
 | `crates/binome-store` | Un dossier par projet : instantané Loro, index JSON, journal SQLite signé par acteur |
-| `crates/binome-agents` | Détection des harness du PC (Claude Code, Codex, pi, opencode, Qwen Code…) et des modèles locaux, poignée de main ACP |
+| `crates/binome-agents` | Détection des harness du PC (Claude Code, Codex, pi, opencode, Qwen Code…) et des modèles locaux, poignée de main ACP, sessions, conteneurs (Podman, Docker) |
 | `crates/binome-server` | Serveur axum : API, WebSocket temps réel, interface embarquée, sécurité locale |
 | `crates/binome` | Le binaire : options, ouverture du navigateur |
 | `web/` | Interface SolidJS + TypeScript, Loro en WebAssembly |
 
 ## État
 
-Jalon **M0 (socle)** : projets, sections, documents, canevas de notes et sous-canevas, synchronisation temps réel entre onglets, présence (curseurs, sélection), annuler/rétablir par acteur, journal des changements. Début du jalon **M1** : détection et connexion automatiques des harness du PC, menu Réglages (harness utilisés, modèle et effort par défaut de chaque harness, harness par défaut, mode d'écriture, thème), agents de chaque projet (nom, harness, modèle, effort ; plusieurs par harness possibles ; un nouveau projet reçoit « Assistant »), suppression de tout ce qu'on crée (un projet se supprime en tapant « supprimer <premier mot du nom> » et reste 30 jours dans `.corbeille/`). Les réglages sont dans `reglages.json`, à la racine des projets. La suite de M1 ouvrira des sessions ACP où ces agents travaillent dans le canevas.
+Jalon **M0 (socle)** : projets, sections, documents, canevas de notes et sous-canevas, synchronisation temps réel entre onglets, présence (curseurs, sélection), annuler/rétablir par acteur, journal des changements. Début du jalon **M1** : détection et connexion automatiques des harness du PC, menu Réglages (harness utilisés, modèle et effort par défaut de chaque harness, harness par défaut, mode d'écriture, thème, moteur de conteneurs), agents de chaque projet (nom, harness, modèle, effort ; plusieurs par harness possibles ; un nouveau projet reçoit « Assistant »), suppression de tout ce qu'on crée (un projet se supprime en tapant « supprimer <premier mot du nom> » et reste 30 jours dans `.corbeille/`). Les réglages sont dans `reglages.json`, à la racine des projets. La suite de M1 ouvrira des sessions ACP où ces agents travaillent dans le canevas.
 
 Conversation avec les agents (moteur) : l'humain écrit dans le fil du projet, un message sans mention va à l'agent par défaut (le premier du projet), `@Nom` ou `@tous` réveillent les agents voulus, et une réponse d'agent qui mentionne un autre agent le réveille à son tour (garde-fou : réglage `relayLimit`, 8 par défaut). Chaque agent a sa session ACP, ses messages arrivent en direct (réflexion, outils, plan, texte), l'humain peut arrêter un agent ou tous et répondre aux demandes d'autorisation ; tout est gardé dans la table `messages` du `journal.sqlite` du projet. Le protocole WebSocket correspondant est décrit dans [docs/conversation.md](docs/conversation.md).
 
-Canaux privés : l'humain ou un agent ouvre un canal entre quelques agents ; ses messages vont à tous ses membres, et l'humain voit et écrit dans tous les canaux. Chaque session reçoit le serveur MCP Binome (pont stdio `binome mcp --url … --token …`) avec les outils `ecrire`, `ouvrir_canal`, `lire_canal`, `lister_canaux` et `lister_agents`. « Demander à l'agent » joint la sélection du canevas au message.
+Canaux privés : l'humain ou un agent ouvre un canal entre quelques agents ; ses messages vont à tous ses membres, et l'humain voit et écrit dans tous les canaux. Chaque session reçoit le serveur MCP Binome (pont stdio `binome mcp --url … --token …` sur le PC, `binome-mcp <url> <jeton>`, un petit script Node de l'image, dans un conteneur) avec les outils `ecrire`, `ouvrir_canal`, `lire_canal`, `lister_canaux` et `lister_agents`. « Demander à l'agent » joint la sélection du canevas au message.
 
 Canevas et sous-agents (voir [docs/canevas-et-sous-agents.md](docs/canevas-et-sous-agents.md)) : les agents lisent et modifient le canevas par les outils MCP `lister_canevas`, `lire_canevas`, `ajouter_note`, `modifier_element`, `supprimer_element` et `creer_sous_canevas`, et leur consigne explique comment s'en servir. Un agent peut être marqué « dupliquable » dans les réglages du projet ; les autres agents créent des sous-agents à partir des dupliquables (`creer_sous_agent`, avec une mission envoyée dans un canal privé) et les arrêtent (`tuer_sous_agent`). Les dupliquables et les sous-agents ne peuvent ni créer ni tuer de sous-agents. Chaque agent a au plus `subagentLimit` sous-agents vivants (réglage « Sous-agents par agent », 10 par défaut).
+
+Conteneurs : chaque session ACP d'agent tourne dans un conteneur Podman ou Docker (réglage « Conteneurs », automatique par défaut), où l'agent est root, avec pour seul dossier du PC celui de son projet sur `/projet`. L'image de chaque harness se construit au premier lancement et se reconstruit quand sa recette change ; la configuration du harness (comptes, réglages, modèles) est copiée du PC, jamais montée. Le conteneur partage le réseau du PC. Voir [docs/conteneurs.md](docs/conteneurs.md).

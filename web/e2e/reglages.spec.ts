@@ -16,6 +16,32 @@ test("le thème choisi dans les réglages est gardé", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
+test("le choix des conteneurs est gardé, avec les moteurs détectés", async ({ page }) => {
+  await page.getByTitle("Réglages").click();
+  const dialog = page.getByRole("dialog", { name: "Réglages" });
+  const choix = dialog.locator("label", { hasText: "Conteneurs" }).locator("select");
+  await expect(choix).toHaveValue("auto");
+  await expect(choix.locator("option")).toHaveText([
+    "Automatique (Podman, sinon Docker)",
+    "Podman",
+    "Docker",
+    "Sur le PC, sans conteneur",
+  ]);
+  // Le faux podman de e2e/harnais est le moteur détecté.
+  await expect(dialog.locator(".container-status")).toContainText(/Podman détecté : .*harnais\/podman/);
+
+  await choix.selectOption("off");
+  await expect(dialog.getByText("Enregistré automatiquement.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await page.getByTitle("Réglages").click();
+  await expect(choix).toHaveValue("off");
+  // Les autres tests passent par le conteneur : on remet le choix automatique.
+  await choix.selectOption("auto");
+  await expect(dialog.getByText("Enregistré automatiquement.")).toBeVisible();
+  await expect(choix).toHaveValue("auto");
+});
+
 test("supprimer un projet demande la phrase de confirmation", async ({ page }) => {
   await page.locator(".new-project input").fill("Essai suppression");
   await page.locator(".new-project button").click();

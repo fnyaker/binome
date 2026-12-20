@@ -1,0 +1,100 @@
+# Les agents dans des conteneurs
+
+## Pourquoi
+
+Un agent qui travaille sur un projet lance des commandes, installe des outils,
+écrit des fichiers. Sur le PC, il aurait les droits de l'humain sur tout son
+dossier personnel. Dans un conteneur, il est root **chez lui** : il peut tout
+installer, et le seul dossier du PC qu'il voit est celui de son projet.
+
+## Ce qui est monté
+
+| Sur le PC | Dans le conteneur | Rôle |
+| --- | --- | --- |
+| `<racine des projets>/<projet>/espace-agents/` | `/projet` (dossier de travail) | le travail de l'agent, visible par l'humain |
+| `<racine des projets>/.conteneurs/<harness>/home/` | `/root` | la copie de la configuration du harness |
+
+Rien d'autre. Ce que l'agent écrit en dehors de `/projet` disparaît avec le
+conteneur (`--rm`), à la fin de la session.
+
+## Réseau : `--network host`
+
+Le conteneur partage le réseau du PC. C'est voulu : les modèles locaux
+(`127.0.0.1:11435` pour Omarchy, Ollama, LM Studio…) et le moteur Binome
+(`127.0.0.1`, pour le pont MCP) restent joignables avec les mêmes adresses que
+sur le PC. Le cloisonnement porte donc sur **les fichiers et les processus**,
+pas sur le réseau : un agent peut joindre tout ce que le PC joint, y compris
+ses services locaux. Cela suppose Linux (sous Docker Desktop, `--network host`
+ne donne pas accès au réseau du PC).
+
+## Configuration copiée
+
+Les comptes, réglages et modèles du harness (par exemple `~/.config/opencode` et
+`~/.local/share/opencode`) sont copiés du PC vers
+`<racine>/.conteneurs/<harness>/home/`, avant chaque lancement. La copie ne va
+que dans un sens :
+
+- seuls les fichiers absents de la copie, ou **plus récents sur le PC**, sont
+  copiés ; un fichier que le conteneur a mis à jour (un jeton renouvelé) n'est
+  pas écrasé tant que le PC n'a pas de version plus récente ;
+- le PC n'est jamais modifié, et sa configuration n'est jamais montée ;
+- les liens symboliques sont ignorés, des deux côtés (un lien posé par l'agent
+  dans la copie ne redirige pas les écritures de Binome) ;
+- les chemins absents sont ignorés.
+
+Les chemins copiés sont donnés par la recette de chaque harness
+(`ContainerRecipe::config`, `crates/binome-agents/src/catalog.rs`).
+
+## Image et reconstruction
+
+Chaque harness a une image, construite par Binome à partir d'un `Containerfile`
+généré : Node 22 (Debian bookworm), git, curl, Python 3, ripgrep, jq, procps,
+les paquets npm du harness (`npm install -g …`) et le pont MCP
+`/usr/local/bin/binome-mcp`. Elle s'appelle `binome-<harness>:<empreinte>` : 12
+chiffres de l'empreinte (FNV-1a) du `Containerfile`. Quand la recette change,
+l'empreinte change et l'image se reconstruit toute seule ; sinon elle est
+réutilisée (`image inspect`). La première fois prend quelques minutes (délai : 15
+minutes) ; l'agent est alors « en démarrage » avec le détail « Préparation du
+conteneur de … ». Deux agents du même harness qui démarrent ensemble ne
+construisent l'image qu'une fois.
+
+Le pont MCP est un script Node sans dépendance
+(`crates/binome-agents/src/binome-mcp.js`) : le binaire `binome` du PC ne peut pas
+être monté dans l'image (autre glibc). Il fait ce que fait `binome mcp` sur le PC.
+
+À la fin de la session, Binome lance `<moteur> rm -f <conteneur>` : Docker ne
+retire pas le conteneur quand on tue son client.
+
+## Réglage
+
+Réglages, rubrique Général, « Conteneurs » (`containers` dans `reglages.json`) :
+
+| Valeur | Choix |
+| --- | --- |
+| `auto` (défaut) | Podman s'il est installé, sinon Docker ; erreur claire si aucun |
+| `podman` / `docker` | ce moteur-là, ou une erreur claire s'il manque |
+| `off` | « Sur le PC, sans conteneur » : le harness est lancé directement, comme avant |
+
+Les moteurs détectés sont dans `GET /api/harnesses` (`containerRuntimes`),
+cherchés dans les mêmes dossiers que les harness. Un changement du réglage
+relance la session de l'agent à son prochain message.
+
+## Podman et Docker
+
+Podman sans root (le cas courant) fait écrire l'agent dans le dossier du projet
+avec l'identifiant de l'humain : les fichiers lui appartiennent. **Docker en
+root** (le démon tourne en root) crée au contraire des fichiers **appartenant à
+root** dans le dossier du projet et dans la copie de configuration : l'humain
+devra passer par `sudo` pour les supprimer. Préférer Podman, ou un Docker sans
+root.
+
+## Ce qui reste à faire
+
+- Le dossier racine des projets est celui de Binome (`~/Binome/projets`) ; c'est
+  l'humain qui devrait pouvoir choisir un dossier de travail par projet.
+- Les harness sans recette (Copilot, Cursor, goose, Kimi, Kilo, Devin, Grok) ne
+  savent pas encore tourner en conteneur : l'agent échoue avec un message qui
+  renvoie au choix « Sur le PC ».
+- La configuration copiée peut être volumineuse (historique de `.claude`) ; aucun
+  filtre n'est appliqué.
+- Pas de limite de ressources (mémoire, processeur) sur les conteneurs.

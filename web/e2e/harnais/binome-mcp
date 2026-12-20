@@ -1,0 +1,4 @@
+#!/bin/sh
+# Le pont MCP de l'image des conteneurs (`/usr/local/bin/binome-mcp`) : le vrai
+# script Node du dépôt, lancé avec le Node qui fait tourner Playwright.
+exec "$BINOME_NODE" "$BINOME_MCP_JS" "$@"

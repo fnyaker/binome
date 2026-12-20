@@ -25,6 +25,24 @@ pub enum Launch {
     },
 }
 
+/// Comment faire tourner un harness dans un conteneur (voir
+/// [`crate::container`]) : ce qu'on installe dans l'image, la commande ACP à
+/// lancer dedans et la configuration du PC à y copier.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContainerRecipe {
+    /// Paquets npm installés dans l'image (`npm install -g`).
+    pub packages: &'static [&'static str],
+    /// Commande ACP lancée dans le conteneur.
+    pub program: &'static str,
+    pub args: &'static [&'static str],
+    /// Variables d'environnement du conteneur.
+    pub env: &'static [(&'static str, &'static str)],
+    /// Chemins relatifs au dossier personnel, copiés dans le conteneur (comptes,
+    /// réglages, modèles).
+    pub config: &'static [&'static str],
+}
+
 #[derive(Debug, Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSpec {
@@ -35,6 +53,9 @@ pub struct AgentSpec {
     /// Commandes dont la présence signale l'agent, par ordre de préférence.
     pub commands: &'static [&'static str],
     pub launch: Launch,
+    /// Recette du conteneur ; `None` : ce harness ne sait pas encore tourner
+    /// dans un conteneur.
+    pub container: Option<ContainerRecipe>,
 }
 
 pub const CATALOG: &[AgentSpec] = &[
@@ -47,6 +68,16 @@ pub const CATALOG: &[AgentSpec] = &[
             package: "@agentclientprotocol/claude-agent-acp",
             path_env: None,
         },
+        container: Some(ContainerRecipe {
+            packages: &[
+                "@anthropic-ai/claude-code",
+                "@agentclientprotocol/claude-agent-acp",
+            ],
+            program: "claude-agent-acp",
+            args: &[],
+            env: &[],
+            config: &[".claude", ".claude.json"],
+        }),
     },
     AgentSpec {
         id: "codex",
@@ -57,6 +88,13 @@ pub const CATALOG: &[AgentSpec] = &[
             package: "@agentclientprotocol/codex-acp",
             path_env: None,
         },
+        container: Some(ContainerRecipe {
+            packages: &["@openai/codex", "@agentclientprotocol/codex-acp"],
+            program: "codex-acp",
+            args: &[],
+            env: &[],
+            config: &[".codex"],
+        }),
     },
     AgentSpec {
         id: "pi",
@@ -67,6 +105,13 @@ pub const CATALOG: &[AgentSpec] = &[
             package: "pi-acp",
             path_env: Some("PI_ACP_PI_COMMAND"),
         },
+        container: Some(ContainerRecipe {
+            packages: &["@mariozechner/pi-coding-agent", "pi-acp"],
+            program: "pi-acp",
+            args: &[],
+            env: &[("PI_ACP_PI_COMMAND", "pi")],
+            config: &[".pi"],
+        }),
     },
     AgentSpec {
         id: "opencode",
@@ -74,6 +119,13 @@ pub const CATALOG: &[AgentSpec] = &[
         vendor: "SST",
         commands: &["opencode"],
         launch: Launch::Native { args: &["acp"] },
+        container: Some(ContainerRecipe {
+            packages: &["opencode-ai"],
+            program: "opencode",
+            args: &["acp"],
+            env: &[],
+            config: &[".config/opencode", ".local/share/opencode"],
+        }),
     },
     AgentSpec {
         id: "qwen-code",
@@ -81,6 +133,13 @@ pub const CATALOG: &[AgentSpec] = &[
         vendor: "Alibaba",
         commands: &["qwen"],
         launch: Launch::Native { args: &["--acp"] },
+        container: Some(ContainerRecipe {
+            packages: &["@qwen-code/qwen-code"],
+            program: "qwen",
+            args: &["--acp"],
+            env: &[],
+            config: &[".qwen"],
+        }),
     },
     AgentSpec {
         id: "gemini",
@@ -88,6 +147,13 @@ pub const CATALOG: &[AgentSpec] = &[
         vendor: "Google",
         commands: &["gemini"],
         launch: Launch::Native { args: &["--acp"] },
+        container: Some(ContainerRecipe {
+            packages: &["@google/gemini-cli"],
+            program: "gemini",
+            args: &["--acp"],
+            env: &[],
+            config: &[".gemini"],
+        }),
     },
     AgentSpec {
         id: "copilot",
@@ -95,6 +161,7 @@ pub const CATALOG: &[AgentSpec] = &[
         vendor: "GitHub",
         commands: &["copilot"],
         launch: Launch::Native { args: &["--acp"] },
+        container: None,
     },
     AgentSpec {
         id: "cursor",
@@ -102,6 +169,7 @@ pub const CATALOG: &[AgentSpec] = &[
         vendor: "Anysphere",
         commands: &["cursor-agent"],
         launch: Launch::Native { args: &["acp"] },
+        container: None,
     },
     AgentSpec {
         id: "goose",
@@ -109,6 +177,7 @@ pub const CATALOG: &[AgentSpec] = &[
         vendor: "Block",
         commands: &["goose"],
         launch: Launch::Native { args: &["acp"] },
+        container: None,
     },
     AgentSpec {
         id: "kimi",
@@ -116,6 +185,7 @@ pub const CATALOG: &[AgentSpec] = &[
         vendor: "Moonshot",
         commands: &["kimi"],
         launch: Launch::Native { args: &["acp"] },
+        container: None,
     },
     AgentSpec {
         id: "kilo",
@@ -123,6 +193,7 @@ pub const CATALOG: &[AgentSpec] = &[
         vendor: "Kilo Code",
         commands: &["kilo"],
         launch: Launch::Native { args: &["acp"] },
+        container: None,
     },
     AgentSpec {
         id: "devin",
@@ -130,6 +201,7 @@ pub const CATALOG: &[AgentSpec] = &[
         vendor: "Cognition",
         commands: &["devin"],
         launch: Launch::Native { args: &["acp"] },
+        container: None,
     },
     AgentSpec {
         id: "grok",
@@ -139,6 +211,7 @@ pub const CATALOG: &[AgentSpec] = &[
         launch: Launch::Native {
             args: &["agent", "stdio"],
         },
+        container: None,
     },
 ];
 

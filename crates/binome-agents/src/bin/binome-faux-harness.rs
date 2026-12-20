@@ -6,6 +6,9 @@
 //! - `--crash` : le programme s'arrête dès qu'il reçoit un prompt ;
 //! - la variable `BINOME_FAUX_LOG`, si elle est définie, désigne un fichier où
 //!   chaque prompt reçu est ajouté : une ligne JSON, la liste des blocs de texte ;
+//! - la variable `BINOME_FAUX_SESSION_LOG`, si elle est définie, désigne un
+//!   fichier où chaque `session/new` reçu est ajouté : une ligne JSON, ses
+//!   paramètres (`cwd`, `mcpServers`) ;
 //! - si `session/new` donne un serveur MCP (`mcpServers`), il le lance, fait
 //!   `initialize` puis `notifications/initialized`, et selon le dernier message :
 //!   `outil:ecrire <canal> <texte…>`, `outil:ouvrir <Nom1,Nom2> <texte…>`,
@@ -224,6 +227,7 @@ fn read_loop(shared: &Arc<Shared>, replies: Sender<Value>) {
                 if shared.needs_auth {
                     shared.fail(&id, -32000, "authentification requise");
                 } else {
+                    log_session(&msg["params"]);
                     let server = msg["params"]["mcpServers"].get(0);
                     *shared.mcp.lock().unwrap() = server.and_then(McpClient::start);
                     shared.reply(
@@ -322,6 +326,21 @@ fn tool_request(text: &str) -> Option<(String, Value)> {
             Some((tool.to_string(), arguments))
         }
         _ => None,
+    }
+}
+
+/// Note les paramètres de `session/new` dans le fichier désigné par
+/// `BINOME_FAUX_SESSION_LOG`, s'il y en a un.
+fn log_session(params: &Value) {
+    let Some(path) = std::env::var_os("BINOME_FAUX_SESSION_LOG") else {
+        return;
+    };
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(file, "{params}");
     }
 }
 

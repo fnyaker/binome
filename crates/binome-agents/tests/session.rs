@@ -24,6 +24,8 @@ fn config(command: AcpCommand) -> SessionConfig {
     SessionConfig {
         command,
         cwd: std::env::temp_dir(),
+        agent_cwd: None,
+        cleanup: None,
         model: None,
         effort: None,
         mcp_servers: vec![],
@@ -707,7 +709,11 @@ sleep 30
     );
     let _session = Session::start(config(cmd)).await.unwrap();
     for _ in 0..50 {
-        if let Ok(r) = std::fs::read_to_string(dir.path().join("reponse.txt")) {
+        // Le shell crée le fichier avant d'y écrire : un fichier vide n'est
+        // pas encore la réponse.
+        if let Ok(r) = std::fs::read_to_string(dir.path().join("reponse.txt"))
+            && !r.is_empty()
+        {
             assert_eq!(r.trim(), "ok");
             return;
         }
@@ -938,4 +944,95 @@ async fn the_environment_reaches_the_harness() {
         .await
         .expect("variable transmise");
     assert!(session.is_alive());
+}
+
+/// Un harness en shell qui note le `session/new` reçu dans `new.json`.
+fn capture_new(dir: &Path) -> AcpCommand {
+    script(
+        dir,
+        "capture",
+        &format!(
+            r#"{INIT}read l; echo "$l" > {}/new.json; echo '{{"jsonrpc":"2.0","id":1,"result":{{"sessionId":"s"}}}}'
+{READ_PROMPT}{END}"#,
+            dir.display()
+        ),
+    )
+}
+
+fn new_params(dir: &Path) -> serde_json::Value {
+    let new: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("new.json")).unwrap()).unwrap();
+    new["params"].clone()
+}
+
+#[tokio::test]
+async fn session_new_gets_the_directory_the_harness_sees() {
+    let dir = tempfile::tempdir().unwrap();
+    // Sans dossier particulier : celui du processus.
+    let mut cfg = config(capture_new(dir.path()));
+    cfg.cwd = dir.path().to_path_buf();
+    let _session = Session::start(cfg.clone()).await.unwrap();
+    assert_eq!(new_params(dir.path())["cwd"], dir.path().to_str().unwrap());
+
+    // Dans un conteneur, le harness voit `/projet`, pas le dossier du PC.
+    cfg.agent_cwd = Some("/projet".into());
+    let _session = Session::start(cfg).await.unwrap();
+    assert_eq!(new_params(dir.path())["cwd"], "/projet");
+}
+
+#[tokio::test]
+async fn dropping_the_session_runs_its_cleanup_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let cleanup = script(
+        dir.path(),
+        "nettoyage",
+        &format!(
+            "echo \"$@ $NETTOYAGE\" > {}/nettoye.txt\n",
+            dir.path().display()
+        ),
+    );
+    let mut cfg = config(faux(&[]));
+    cfg.cleanup = Some(AcpCommand {
+        args: vec!["rm".into(), "-f".into(), "conteneur".into()],
+        env: vec![("NETTOYAGE".into(), "oui".into())],
+        ..cleanup
+    });
+    let session = Session::start(cfg).await.unwrap();
+    let done = dir.path().join("nettoye.txt");
+    assert!(!done.exists(), "rien tant que la session vit");
+    drop(session);
+    for _ in 0..100 {
+        if let Ok(text) = std::fs::read_to_string(&done)
+            && text.ends_with('\n')
+        {
+            assert_eq!(text, "rm -f conteneur oui\n");
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("la commande de nettoyage n'a pas tourné");
+}
+
+#[tokio::test]
+async fn a_session_that_fails_to_open_is_cleaned_up_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let cleanup = script(
+        dir.path(),
+        "nettoyage",
+        &format!("touch {}/nettoye\n", dir.path().display()),
+    );
+    let mut cfg = config(script(dir.path(), "muet", "sleep 30\n"));
+    cfg.timeout = Duration::from_millis(300);
+    cfg.cleanup = Some(cleanup);
+    assert!(matches!(
+        Session::start(cfg).await,
+        Err(SessionError::Timeout(_))
+    ));
+    for _ in 0..100 {
+        if dir.path().join("nettoye").exists() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("la commande de nettoyage n'a pas tourné");
 }

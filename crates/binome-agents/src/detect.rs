@@ -110,7 +110,7 @@ pub async fn spawn(cmd: &mut Command) -> std::io::Result<tokio::process::Child> 
 }
 
 /// « Text file busy » : l'exécutable est encore ouvert en écriture.
-fn is_busy(e: &std::io::Error) -> bool {
+pub(crate) fn is_busy(e: &std::io::Error) -> bool {
     const ETXTBSY: i32 = 26;
     e.raw_os_error() == Some(ETXTBSY)
 }

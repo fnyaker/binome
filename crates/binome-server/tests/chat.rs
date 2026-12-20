@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use binome_agents::{Agents, Search};
 use binome_server::AppState;
-use binome_store::{Settings, Store};
+use binome_store::{ContainerPref, Settings, Store};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -86,7 +86,7 @@ fn binome_bin() -> &'static Path {
 /// Un faux « opencode » : il note son pid, ses prompts, et lance le faux harness.
 fn install_harness(bin: &Path) {
     let script = format!(
-        "#!/bin/sh\nd=$(dirname \"$0\")\necho $$ >> \"$d/pids\"\nexport BINOME_FAUX_LOG=\"$d/prompts-$$.log\"\nexec {} \"$@\" $(cat \"$d/flags\" 2>/dev/null)\n",
+        "#!/bin/sh\nd=$(dirname \"$0\")\necho $$ >> \"$d/pids\"\nexport BINOME_FAUX_LOG=\"$d/prompts-$$.log\"\nexport BINOME_FAUX_SESSION_LOG=\"$d/session-$$.log\"\nexec {} \"$@\" $(cat \"$d/flags\" 2>/dev/null)\n",
         faux_harness().display()
     );
     let path = bin.join("opencode");
@@ -99,7 +99,65 @@ struct Env {
     state: AppState,
     data: tempfile::TempDir,
     bin: tempfile::TempDir,
+    /// Le « dossier personnel » du PC, d'où la configuration est copiée.
+    home: tempfile::TempDir,
     project: String,
+}
+
+/// Un faux moteur de conteneurs, qui se fait appeler `name` (`podman` ou
+/// `docker`). Il journalise ses arguments dans `moteur.log` (`<nom> <arguments>`) ;
+/// `image inspect` échoue jusqu'à la première construction ; `build` réussit
+/// (après une courte pause) ; `rm` est journalisé ; `run` lit ses options comme
+/// le ferait un vrai moteur, se place dans le dossier monté sur `/projet`,
+/// ajoute le dossier du moteur au `PATH` (là où l'image aurait `binome-mcp`) et
+/// lance le faux `opencode` à la place du programme du conteneur, avec les
+/// arguments qui suivent.
+fn install_engine(bin: &Path, name: &str) {
+    let script = r#"#!/bin/sh
+d=$(dirname "$0")
+echo "$(basename "$0") $*" >> "$d/moteur.log"
+case "$1" in
+  image) [ -e "$d/image" ]; exit $? ;;
+  build) sleep 0.3; touch "$d/image"; exit 0 ;;
+  rm) exit 0 ;;
+esac
+[ "$1" = run ] || exit 64
+shift
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --rm|-i|--init) shift ;;
+    --name|--network|--security-opt) shift 2 ;;
+    -v) case "$2" in *:/projet) host="${2%:/projet}" ;; esac; shift 2 ;;
+    -w) shift 2 ;;
+    -e) export "$2"; shift 2 ;;
+    *) break ;;
+  esac
+done
+shift 2
+cd "$host" || exit 65
+PATH="$d:$PATH"
+export PATH
+exec "$d/opencode" "$@"
+"#;
+    let path = bin.join(name);
+    std::fs::write(&path, script).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // Le pont MCP de l'image : le vrai script, lancé par Node.
+    std::fs::write(
+        bin.join("binome-mcp.js"),
+        binome_agents::container::MCP_BRIDGE,
+    )
+    .unwrap();
+    let shim = bin.join("binome-mcp");
+    std::fs::write(
+        &shim,
+        format!(
+            "#!/bin/sh\nexec node \"{}\" \"$@\"\n",
+            bin.join("binome-mcp.js").display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
 fn agent(id: &str, name: &str) -> Value {
@@ -133,13 +191,39 @@ async fn env_mcp(agents: Vec<Value>) -> Env {
 }
 
 async fn env_full(agents: Vec<Value>, prepare: impl FnOnce(&Store), mcp: bool) -> Env {
+    build_env(agents, prepare, mcp, ContainerPref::Off, &[]).await
+}
+
+/// Les agents tournent dans des conteneurs, avec les faux moteurs `engines`
+/// installés sur le PC (voir [`install_engine`]).
+async fn env_container(agents: Vec<Value>, pref: ContainerPref, engines: &[&str]) -> Env {
+    build_env(agents, |_| {}, false, pref, engines).await
+}
+
+/// Les tests existants vérifient la conversation, pas les conteneurs : ils
+/// tournent sur le PC (`containers: off`), sauf demande contraire.
+async fn build_env(
+    agents: Vec<Value>,
+    prepare: impl FnOnce(&Store),
+    mcp: bool,
+    containers: ContainerPref,
+    engines: &[&str],
+) -> Env {
     let data = tempfile::tempdir().unwrap();
     let bin = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
     install_harness(bin.path());
+    for engine in engines {
+        install_engine(bin.path(), engine);
+    }
     let store = Store::open(data.path()).unwrap();
     prepare(&store);
+    let mut settings = store.settings().unwrap();
+    settings.containers = containers;
+    store.save_settings(&settings).unwrap();
     let search = Search {
         dirs: vec![bin.path().to_path_buf()],
+        home: Some(home.path().to_path_buf()),
         ..Default::default()
     };
     let discovery =
@@ -169,6 +253,7 @@ async fn env_full(agents: Vec<Value>, prepare: impl FnOnce(&Store), mcp: bool) -
         state,
         data,
         bin,
+        home,
         project,
     };
     env.set_agents(agents).await;
@@ -536,6 +621,7 @@ async fn at_tous_wakes_everyone_but_the_author() {
         .store()
         .save_settings(&Settings {
             relay_limit: 1,
+            containers: ContainerPref::Off,
             ..Default::default()
         })
         .unwrap();
@@ -611,6 +697,7 @@ async fn the_relay_limit_stops_agents_talking_to_each_other() {
         .store()
         .save_settings(&Settings {
             relay_limit: 2,
+            containers: ContainerPref::Off,
             ..Default::default()
         })
         .unwrap();
@@ -1207,6 +1294,12 @@ async fn only_finished_messages_wake_the_agents_they_mention() {
         r#"echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":-32603,\"message\":\"panne\"}}""#,
     );
     let store = Store::open(data.path()).unwrap();
+    store
+        .save_settings(&Settings {
+            containers: ContainerPref::Off,
+            ..Default::default()
+        })
+        .unwrap();
     let discovery = Agents::with_search(
         store.root(),
         Search {
@@ -1357,13 +1450,10 @@ fn is_done_in(author: &'static str, channel: String) -> impl Fn(&Value) -> bool 
 }
 
 fn limit_relays(e: &Env, limit: u32) {
-    e.state
-        .store()
-        .save_settings(&Settings {
-            relay_limit: limit,
-            ..Default::default()
-        })
-        .unwrap();
+    let store = e.state.store();
+    let mut settings = store.settings().unwrap();
+    settings.relay_limit = limit;
+    store.save_settings(&settings).unwrap();
 }
 
 /// Les messages d'un canal, avec leur auteur et leur texte.
@@ -2523,6 +2613,8 @@ struct BridgeProcess {
     child: tokio::process::Child,
     stdin: Option<tokio::process::ChildStdin>,
     stdout: tokio::io::BufReader<tokio::process::ChildStdout>,
+    /// Le dossier du script, pour le pont lancé par Node.
+    _dir: Option<tempfile::TempDir>,
 }
 
 impl BridgeProcess {
@@ -2541,6 +2633,7 @@ impl BridgeProcess {
             child,
             stdin,
             stdout,
+            _dir: None,
         }
     }
 
@@ -2636,6 +2729,571 @@ async fn without_a_mcp_command_agents_get_no_tools() {
         "{:?}",
         e.prompts_of("Assistant")
     );
+}
+
+// --- Les agents dans des conteneurs ----------------------------------------
+
+impl Env {
+    /// Les appels au faux moteur de conteneurs : `<nom> <arguments>`.
+    fn engine_calls(&self) -> Vec<String> {
+        std::fs::read_to_string(self.bin.path().join("moteur.log"))
+            .unwrap_or_default()
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+
+    fn engine_calls_starting(&self, prefix: &str) -> Vec<String> {
+        self.engine_calls()
+            .into_iter()
+            .filter(|l| l.starts_with(prefix))
+            .collect()
+    }
+
+    /// Les `session/new` reçus par les faux harness, du plus ancien au plus récent.
+    fn sessions(&self) -> Vec<Value> {
+        // La poignée de main de détection ouvre aussi une session, dans le
+        // dossier des projets : ce n'est pas celle d'un agent.
+        let handshake = self.data.path().to_str().unwrap().to_string();
+        let mut files: Vec<_> = std::fs::read_dir(self.bin.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|f| f.file_name().to_string_lossy().starts_with("session-"))
+            .collect();
+        files.sort_by_key(|f| f.metadata().and_then(|m| m.created()).ok());
+        files
+            .iter()
+            .flat_map(|f| {
+                std::fs::read_to_string(f.path())
+                    .unwrap()
+                    .lines()
+                    .map(|l| serde_json::from_str::<Value>(l).unwrap())
+                    .collect::<Vec<_>>()
+            })
+            .filter(|session| session["cwd"] != handshake.as_str())
+            .collect()
+    }
+
+    /// Le dossier de travail du projet sur le PC, monté sur `/projet`.
+    fn workspace(&self) -> PathBuf {
+        self.data
+            .path()
+            .canonicalize()
+            .unwrap()
+            .join(&self.project)
+            .join("espace-agents")
+    }
+
+    async fn wait_for_call(&self, what: &str, prefix: &str) -> String {
+        for _ in 0..100 {
+            if let Some(call) = self.engine_calls_starting(prefix).pop() {
+                return call;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("{what} : {:#?}", self.engine_calls());
+    }
+}
+
+fn opencode_recipe() -> binome_agents::ContainerRecipe {
+    binome_agents::catalog::agent("opencode")
+        .unwrap()
+        .container
+        .unwrap()
+}
+
+fn node_is_installed() -> bool {
+    std::process::Command::new("node")
+        .arg("--version")
+        .output()
+        .is_ok()
+}
+
+#[tokio::test]
+async fn an_agent_answers_from_a_container_that_only_shares_its_workspace() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    let done = c.expect("réponse", is_message("Assistant", "done")).await;
+    assert_eq!(done["message"]["text"], "Reçu : bonjour [modèle rapide]");
+
+    let tag = binome_agents::container::image_tag("opencode", &opencode_recipe());
+    let calls = e.engine_calls();
+    assert_eq!(calls.len(), 3, "{calls:#?}");
+    assert_eq!(calls[0], format!("podman image inspect {tag}"));
+    assert!(
+        calls[1].starts_with(&format!("podman build -t {tag} -f ")),
+        "{}",
+        calls[1]
+    );
+
+    // La commande de lancement : réseau du PC, le projet sur /projet, la copie
+    // de la configuration sur /root, rien d'autre.
+    let run: Vec<&str> = calls[2].split_whitespace().collect();
+    assert_eq!(run[..2], ["podman", "run"]);
+    assert!(run[2..6] == ["--rm", "-i", "--init", "--name"], "{run:?}");
+    assert!(
+        run[6].starts_with(&format!("binome-{}-a1-", e.project)),
+        "nom du conteneur : {}",
+        run[6]
+    );
+    let work = format!("{}:/projet", e.workspace().display());
+    let home = format!(
+        "{}:/root",
+        e.data
+            .path()
+            .canonicalize()
+            .unwrap()
+            .join(".conteneurs/opencode/home")
+            .display()
+    );
+    assert_eq!(
+        run[7..],
+        [
+            "--network",
+            "host",
+            "--security-opt",
+            "label=disable",
+            "-v",
+            work.as_str(),
+            "-v",
+            home.as_str(),
+            "-w",
+            "/projet",
+            tag.as_str(),
+            "opencode",
+            "acp"
+        ]
+    );
+    assert!(e.workspace().is_dir());
+
+    // Le harness voit /projet ; le pont MCP est celui de l'image ; la consigne
+    // dit où il travaille.
+    let sessions = e.sessions();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0]["cwd"], "/projet");
+    let server = &sessions[0]["mcpServers"][0];
+    assert_eq!(server["name"], "binome");
+    assert_eq!(server["command"], "binome-mcp");
+    assert_eq!(server["env"], json!([]));
+    assert_eq!(
+        server["args"][0],
+        format!("http://{}/api/projects/{}/mcp?agent=a1", e.host, e.project)
+    );
+    assert_eq!(server["args"][1], TOKEN);
+    let instruction = &e.prompts_of("Assistant")[0][0];
+    assert!(
+        instruction.ends_with(
+            " Tu travailles dans un conteneur où tu es root : tu peux installer des paquets et lancer des commandes. Seul /projet est partagé avec le PC de l'humain ; ce que tu mets ailleurs disparaît à la fin de la session."
+        ),
+        "{instruction}"
+    );
+    assert!(
+        instruction.contains("Tu as des outils MCP Binome"),
+        "{instruction}"
+    );
+}
+
+#[tokio::test]
+async fn the_discovery_lists_the_container_engines() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["docker", "podman"]).await;
+    let found: Value = reqwest::Client::new()
+        .get(format!("http://{}/api/harnesses", e.host))
+        .header("x-binome-token", TOKEN)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        found["containerRuntimes"],
+        json!([
+            { "kind": "podman", "path": e.bin.path().join("podman") },
+            { "kind": "docker", "path": e.bin.path().join("docker") },
+        ])
+    );
+}
+
+#[tokio::test]
+async fn the_image_of_a_harness_is_built_only_once() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    // Les réponses se mentionnent : on coupe leurs échanges au plus tôt.
+    limit_relays(&e, 1);
+    let mut c = e.join("Maître").await;
+    // Les deux agents démarrent ensemble : une seule construction.
+    c.say("@tous salut").await;
+    e.wait_history("deux réponses", |h| {
+        !texts(h, "Assistant").is_empty() && !texts(h, "Critique").is_empty()
+    })
+    .await;
+    e.quiet().await;
+    assert_eq!(e.engine_calls_starting("podman build").len(), 1);
+    assert_eq!(e.engine_calls_starting("podman run").len(), 2);
+
+    // Un agent relancé retrouve l'image.
+    let mut changed = agent("a1", "Assistant");
+    changed["model"] = json!("fort");
+    e.set_agents(vec![changed, agent("a2", "Critique")]).await;
+    c.say("@Assistant encore").await;
+    let h = e
+        .wait_history("nouvelle réponse", |h| {
+            texts(h, "Assistant")
+                .iter()
+                .any(|t| t.contains("encore") && t.contains("[modèle fort]"))
+        })
+        .await;
+    assert!(!messages(&h).is_empty());
+    e.quiet().await;
+    assert_eq!(e.engine_calls_starting("podman build").len(), 1);
+    assert_eq!(e.engine_calls_starting("podman run").len(), 3);
+}
+
+#[tokio::test]
+async fn the_container_is_removed_when_its_session_ends() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+    assert!(e.engine_calls_starting("podman rm").is_empty());
+    let run = e.engine_calls_starting("podman run").pop().unwrap();
+    let name = run.split_whitespace().nth(6).unwrap().to_string();
+
+    // L'agent est retiré du projet : sa session s'arrête, son conteneur part.
+    e.set_agents(vec![agent("a2", "Critique")]).await;
+    let removed = e.wait_for_call("conteneur retiré", "podman rm").await;
+    assert_eq!(removed, format!("podman rm -f {name}"));
+}
+
+#[tokio::test]
+async fn without_any_engine_the_automatic_choice_fails_clearly() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &[]).await;
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    let message = "Aucun moteur de conteneurs trouvé : installe Podman (ou Docker), ou choisis « Sur le PC, sans conteneur » dans les Réglages.";
+    assert_eq!(system_text(&mut c).await, message);
+    let h = e.history().await;
+    assert_eq!(h["agents"][0]["state"], "error");
+    assert_eq!(h["agents"][0]["detail"], message);
+    assert!(e.alive_pids().is_empty(), "rien n'a été lancé sur le PC");
+}
+
+#[tokio::test]
+async fn a_named_engine_is_used_or_reported_missing() {
+    let e = env_container(two_agents(), ContainerPref::Docker, &["podman", "docker"]).await;
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+    let calls = e.engine_calls();
+    assert!(!calls.is_empty());
+    assert!(calls.iter().all(|l| l.starts_with("docker ")), "{calls:#?}");
+
+    let e = env_container(two_agents(), ContainerPref::Podman, &["docker"]).await;
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    let text = system_text(&mut c).await;
+    assert!(text.starts_with("Podman n'est pas installé"), "{text}");
+    assert!(e.engine_calls().is_empty());
+}
+
+#[tokio::test]
+async fn a_harness_without_a_container_recipe_says_so() {
+    let e = env_container(vec![], ContainerPref::Auto, &["podman"]).await;
+    // Un harness du catalogue qui n'a pas encore de recette : goose.
+    let goose = e.bin.path().join("goose");
+    std::fs::write(&goose, "#!/bin/sh\nexit 1\n").unwrap();
+    std::fs::set_permissions(&goose, std::fs::Permissions::from_mode(0o755)).unwrap();
+    e.state.agents().scan_and_connect().await;
+    e.set_agents(vec![
+        json!({ "id": "a1", "name": "Assistant", "harness": "goose" }),
+    ])
+    .await;
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    assert_eq!(
+        system_text(&mut c).await,
+        "goose ne sait pas encore tourner en conteneur ; choisis « Sur le PC » dans les Réglages pour l'utiliser."
+    );
+    assert!(e.engine_calls().is_empty());
+}
+
+#[tokio::test]
+async fn changing_the_container_setting_restarts_the_session() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    let mut c = e.join("Maître").await;
+    c.say("un").await;
+    c.expect("première réponse", is_message("Assistant", "done"))
+        .await;
+    assert_eq!(e.engine_calls_starting("podman run").len(), 1);
+
+    let store = e.state.store();
+    let mut settings = store.settings().unwrap();
+    settings.containers = ContainerPref::Off;
+    store.save_settings(&settings).unwrap();
+    c.say("deux").await;
+    c.expect("seconde réponse", |v| {
+        is_message("Assistant", "done")(v)
+            && v["message"]["text"]
+                .as_str()
+                .is_some_and(|t| t.contains("deux"))
+    })
+    .await;
+
+    // Un second processus, sur le PC cette fois, avec sa propre consigne.
+    assert_eq!(e.engine_calls_starting("podman run").len(), 1);
+    let prompts = e.prompts_of("Assistant");
+    assert_eq!(prompts.len(), 2, "{prompts:?}");
+    assert!(prompts[0][0].contains("dans un conteneur"));
+    assert!(prompts[1][0].starts_with("Tu es l'agent « Assistant »"));
+    assert!(!prompts[1][0].contains("conteneur"), "{}", prompts[1][0]);
+    let sessions = e.sessions();
+    assert_eq!(sessions[0]["cwd"], "/projet");
+    assert_eq!(
+        sessions[1]["cwd"],
+        e.workspace().to_str().unwrap(),
+        "sur le PC : le vrai dossier"
+    );
+    assert_eq!(
+        sessions[1]["mcpServers"],
+        json!([]),
+        "sans pont MCP du PC ici"
+    );
+}
+
+#[tokio::test]
+async fn the_config_of_the_pc_is_copied_for_the_container_and_never_touched() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    let pc = |rel: &str| e.home.path().join(rel);
+    std::fs::create_dir_all(pc(".config/opencode")).unwrap();
+    std::fs::create_dir_all(pc(".local/share/opencode")).unwrap();
+    std::fs::create_dir_all(pc(".ssh")).unwrap();
+    std::fs::write(
+        pc(".config/opencode/opencode.json"),
+        "{\"model\":\"local\"}",
+    )
+    .unwrap();
+    std::fs::write(pc(".local/share/opencode/auth.json"), "{\"cle\":1}").unwrap();
+    std::fs::write(pc(".ssh/id_ed25519"), "secret").unwrap();
+
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+
+    let copy = e.data.path().join(".conteneurs/opencode/home");
+    assert_eq!(
+        std::fs::read_to_string(copy.join(".config/opencode/opencode.json")).unwrap(),
+        "{\"model\":\"local\"}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(copy.join(".local/share/opencode/auth.json")).unwrap(),
+        "{\"cle\":1}"
+    );
+    assert!(
+        !copy.join(".ssh").exists(),
+        "seule la configuration du harness"
+    );
+    assert_eq!(
+        std::fs::read_to_string(pc(".ssh/id_ed25519")).unwrap(),
+        "secret"
+    );
+}
+
+#[tokio::test]
+async fn in_a_container_the_agent_reaches_the_engine_through_the_node_bridge() {
+    if !node_is_installed() {
+        eprintln!("node absent : test ignoré");
+        return;
+    }
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    let mut c = e.join("Maître").await;
+    c.say("outil:agents").await;
+    let done = c.expect("réponse", is_message("Assistant", "done")).await;
+    assert_eq!(
+        done["message"]["text"],
+        "Outil : - Assistant : harness opencode, modèle par défaut (toi)\n- Critique : harness opencode, modèle par défaut"
+    );
+    c.say("outil:ecrire fil coucou").await;
+    c.expect("réponse", |v| {
+        is_message("Assistant", "done")(v)
+            && v["message"]["text"] == "Outil : Message publié dans fil."
+    })
+    .await;
+    let h = e.quiet().await;
+    assert!(in_channel(&h, "fil").contains(&("Assistant".to_string(), "coucou".to_string())));
+}
+
+// --- Le pont Node de l'image ------------------------------------------------
+
+impl BridgeProcess {
+    /// Le pont de l'image, `binome-mcp.js`, lancé par Node.
+    fn node(url: &str, token: &str) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("binome-mcp.js");
+        std::fs::write(&script, binome_agents::container::MCP_BRIDGE).unwrap();
+        let mut child = tokio::process::Command::new("node")
+            .arg(&script)
+            .args([url, token])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::inherit())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let stdin = child.stdin.take();
+        let stdout = tokio::io::BufReader::new(child.stdout.take().unwrap());
+        Self {
+            child,
+            stdin,
+            stdout,
+            _dir: Some(dir),
+        }
+    }
+
+    /// Envoie du texte brut, tel quel (une ligne, ou pas du JSON).
+    async fn send_raw(&mut self, text: &str) {
+        use tokio::io::AsyncWriteExt;
+        let stdin = self.stdin.as_mut().unwrap();
+        stdin
+            .write_all(format!("{text}\n").as_bytes())
+            .await
+            .unwrap();
+        stdin.flush().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn the_node_bridge_speaks_mcp_to_the_engine() {
+    if !node_is_installed() {
+        eprintln!("node absent : test ignoré");
+        return;
+    }
+    let e = env(two_agents()).await;
+    let mut p = BridgeProcess::node(&e.mcp_url("a2"), TOKEN);
+    p.send(&json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                    "params": { "protocolVersion": "2025-06-18" } }))
+        .await;
+    let init = p.line().await;
+    assert_eq!(init["id"], 1);
+    assert_eq!(init["result"]["serverInfo"]["name"], "binome");
+
+    // Une notification et les lignes vides ne produisent aucune réponse.
+    p.send_raw("").await;
+    p.send_raw("   ").await;
+    p.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
+        .await;
+    p.send(&json!({ "jsonrpc": "2.0", "id": "liste", "method": "tools/list" }))
+        .await;
+    let list = p.line().await;
+    assert_eq!(list["id"], "liste");
+    let names: Vec<&str> = list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "ecrire",
+            "ouvrir_canal",
+            "lire_canal",
+            "lister_canaux",
+            "lister_agents",
+            "lister_canevas",
+            "lire_canevas",
+            "ajouter_note",
+            "modifier_element",
+            "supprimer_element",
+            "creer_sous_canevas",
+            "creer_sous_agent",
+            "tuer_sous_agent"
+        ]
+    );
+
+    p.send(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                    "params": { "name": "ecrire",
+                                "arguments": { "canal": "fil", "texte": "par Node" } } }))
+        .await;
+    let call = p.line().await;
+    assert_eq!(call["id"], 2);
+    assert_eq!(call["result"]["isError"], false);
+    assert_eq!(
+        call["result"]["content"][0]["text"],
+        "Message publié dans fil."
+    );
+    assert!(
+        in_channel(&e.history().await, "fil")
+            .contains(&("Critique".to_string(), "par Node".to_string()))
+    );
+
+    // Une ligne illisible : l'erreur du moteur, pas un arrêt.
+    p.send_raw("pas du json").await;
+    assert_eq!(p.line().await["error"]["code"], -32700);
+    p.send(&json!({ "jsonrpc": "2.0", "id": 4, "method": "inconnue" }))
+        .await;
+    let unknown = p.line().await;
+    assert_eq!(unknown["id"], 4);
+    assert_eq!(unknown["error"]["code"], -32601);
+
+    // À la fin de l'entrée, le pont se termine.
+    p.stdin = None;
+    assert!(within(p.child.wait()).await.unwrap().success());
+}
+
+#[tokio::test]
+async fn the_node_bridge_turns_failures_into_json_rpc_errors() {
+    if !node_is_installed() {
+        eprintln!("node absent : test ignoré");
+        return;
+    }
+    let e = env(two_agents()).await;
+    let request = json!({ "jsonrpc": "2.0", "id": 5, "method": "ping" });
+    let notification = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let down = format!(
+        "http://{}/api/projects/x/mcp?agent=a1",
+        closed.local_addr().unwrap()
+    );
+    drop(closed);
+
+    for (url, token, reason) in [
+        (
+            e.mcp_url("a1"),
+            "mauvais",
+            "Binome ne répond pas : HTTP 401 Unauthorized",
+        ),
+        (
+            e.mcp_url("fantome"),
+            TOKEN,
+            "Binome ne répond pas : HTTP 404 Not Found",
+        ),
+        (down, TOKEN, "Binome ne répond pas : connect ECONNREFUSED"),
+    ] {
+        let mut p = BridgeProcess::node(&url, token);
+        p.send(&request).await;
+        let answer = p.line().await;
+        assert_eq!(answer["id"], 5);
+        assert_eq!(answer["error"]["code"], -32603);
+        let message = answer["error"]["message"].as_str().unwrap();
+        assert!(message.starts_with(reason), "{message}");
+        // Une notification qui échoue ne reçoit rien : la réponse suivante est celle de la requête.
+        p.send(&notification).await;
+        p.send(&json!({ "jsonrpc": "2.0", "id": 6, "method": "ping" }))
+            .await;
+        assert_eq!(p.line().await["id"], 6);
+    }
+
+    // Sans adresse ni jeton, il refuse de démarrer.
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("binome-mcp.js");
+    std::fs::write(&script, binome_agents::container::MCP_BRIDGE).unwrap();
+    let status = tokio::process::Command::new("node")
+        .arg(&script)
+        .stderr(std::process::Stdio::null())
+        .status()
+        .await
+        .unwrap();
+    assert_eq!(status.code(), Some(2));
 }
 
 // --- Canevas éditable par les agents ----------------------------------------
@@ -3207,6 +3865,7 @@ fn limit_subagents(e: &Env, limit: u32) {
         .store()
         .save_settings(&Settings {
             subagent_limit: limit,
+            containers: ContainerPref::Off,
             ..Default::default()
         })
         .unwrap();

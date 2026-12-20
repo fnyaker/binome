@@ -15,6 +15,7 @@
 
 pub mod acp;
 pub mod catalog;
+pub mod container;
 pub mod detect;
 pub mod local;
 pub mod session;
@@ -27,7 +28,7 @@ use serde::Serialize;
 use tokio::sync::RwLock;
 
 pub use acp::{AcpCommand, Choice, ConfigOption, Handshake};
-pub use catalog::{AgentSpec, CATALOG, LOCAL_SERVERS, Launch, LocalServerSpec};
+pub use catalog::{AgentSpec, CATALOG, ContainerRecipe, LOCAL_SERVERS, Launch, LocalServerSpec};
 pub use local::LocalServer;
 pub use session::{Event, PermissionRequest, Session, SessionConfig, SessionError, StopReason};
 
@@ -75,6 +76,8 @@ pub struct Discovery {
     #[serde(rename = "harnesses")]
     pub agents: Vec<DetectedAgent>,
     pub local_servers: Vec<LocalServer>,
+    /// Moteurs de conteneurs (Podman, Docker) trouvés dans les mêmes dossiers.
+    pub container_runtimes: Vec<container::Runtime>,
     pub scanning: bool,
 }
 
@@ -207,6 +210,15 @@ impl Agents {
         *self.disabled.write().await = disabled;
     }
 
+    /// Le dossier personnel dont on copie la configuration des harness :
+    /// celui de la recherche donnée, sinon celui de la machine.
+    pub fn home(&self) -> Option<PathBuf> {
+        match &self.search {
+            Some(search) => search.home.clone(),
+            None => dirs::home_dir(),
+        }
+    }
+
     pub async fn snapshot(&self) -> Discovery {
         self.inner.read().await.clone()
     }
@@ -243,6 +255,7 @@ impl Agents {
             let mut d = self.inner.write().await;
             d.agents = agents;
             d.local_servers = local_servers;
+            d.container_runtimes = container::find_runtimes(&search.dirs);
         }
         self.connect_all().await;
         self.inner.write().await.scanning = false;
@@ -461,6 +474,52 @@ sleep 30
         assert_eq!(snap.agents.len(), 1);
         assert!(matches!(snap.agents[0].status, AgentStatus::Ready { .. }));
         assert!(snap.local_servers.is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_container_engines_of_the_search_dirs_are_part_of_the_discovery() {
+        let dir = tempfile::tempdir().unwrap();
+        let podman = dir.path().join("podman");
+        std::fs::write(&podman, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&podman, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let agents = Agents::with_search(
+            dir.path(),
+            Search {
+                dirs: vec![dir.path().to_path_buf()],
+                ..Default::default()
+            },
+        );
+        assert!(agents.snapshot().await.container_runtimes.is_empty());
+        agents.scan_and_connect().await;
+        let snap = agents.snapshot().await;
+        assert_eq!(
+            snap.container_runtimes,
+            [container::Runtime {
+                kind: container::RuntimeKind::Podman,
+                path: podman
+            }]
+        );
+        let json = serde_json::to_value(&snap).unwrap();
+        assert_eq!(json["containerRuntimes"][0]["kind"], "podman");
+        assert_eq!(
+            json["containerRuntimes"][0]["path"],
+            dir.path().join("podman").to_str().unwrap()
+        );
+    }
+
+    #[test]
+    fn the_home_folder_is_the_one_of_the_search_or_of_the_machine() {
+        let given = Search {
+            home: Some("/maison".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            Agents::with_search(".", given).home(),
+            Some(PathBuf::from("/maison"))
+        );
+        // Une recherche sans dossier personnel n'en invente pas.
+        assert_eq!(Agents::with_search(".", Search::default()).home(), None);
+        assert_eq!(Agents::new(".").home(), dirs::home_dir());
     }
 
     #[test]
