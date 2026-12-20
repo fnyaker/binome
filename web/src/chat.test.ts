@@ -128,6 +128,15 @@ describe("applyChat", () => {
     });
   });
 
+  it("agents garde la liste d'agents du projet sans toucher au reste", () => {
+    const base = applyChat(emptyChat(), { type: "agentState", agentId: "a1", state: "idle", detail: null });
+    const liste = [{ id: "a1", name: "A", harness: "h", model: null, effort: null }];
+    const s = applyChat(base, { type: "agents", agents: liste });
+    expect(s.roster).toEqual(liste);
+    expect(s.agents).toEqual(base.agents);
+    expect(base.roster).toBeUndefined();
+  });
+
   it("permission ajoute (sans doublon), permissionDone retire", () => {
     let s = applyChat(emptyChat(), { type: "permission", ...perm("r1") });
     s = applyChat(s, { type: "permission", ...perm("r2") });

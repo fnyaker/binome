@@ -1,7 +1,7 @@
 import { For, Show, createResource, createSignal } from "solid-js";
 
 import { ConfigOption, Harness, Settings, api, localActor, setLocalName } from "../api";
-import { harnessPrefs, applyTheme, optionOf, withHarnessPrefs, withRelayLimit } from "../settings";
+import { harnessPrefs, applyTheme, optionOf, withHarnessPrefs, withRelayLimit, withSubagentLimit } from "../settings";
 import Modal from "./Modal";
 
 /** Liste déroulante d'une option de session (modèle, effort). `null` : la
@@ -141,6 +141,17 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                   step="1"
                   value={s().relayLimit}
                   onChange={(e) => save(withRelayLimit(s(), e.currentTarget.valueAsNumber))}
+                />
+              </label>
+              <label class="field">
+                Sous-agents par agent
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  aria-label="Sous-agents par agent"
+                  value={s().subagentLimit}
+                  onChange={(e) => save(withSubagentLimit(s(), e.currentTarget.valueAsNumber))}
                 />
               </label>
             </section>

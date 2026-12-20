@@ -122,6 +122,82 @@ pub fn element_text(doc: &LoroDoc, id: &str) -> Result<LoroText> {
     }
 }
 
+/// Remplace tout le texte d'un élément (note, titre de portail).
+pub fn set_element_text(doc: &LoroDoc, id: &str, text: &str) -> Result<()> {
+    let t = element_text(doc, id)?;
+    t.delete(0, t.len_unicode())?;
+    t.insert(0, text)?;
+    Ok(())
+}
+
+/// Change la taille d'un élément, sans toucher à sa position.
+pub fn resize_element(doc: &LoroDoc, id: &str, w: f64, h: f64) -> Result<()> {
+    let e = element(doc, id)?;
+    e.insert("w", w)?;
+    e.insert("h", h)?;
+    Ok(())
+}
+
+/// Le nom d'un canevas.
+pub fn canvas_name(doc: &LoroDoc, id: &str) -> Result<String> {
+    let c = child_map(&doc.get_map(schema::CANVASES), id)?;
+    Ok(string_of(&c, "name").unwrap_or_default())
+}
+
+/// Le canevas parent d'un canevas (`None` pour le canevas principal).
+pub fn canvas_parent(doc: &LoroDoc, id: &str) -> Result<Option<String>> {
+    let c = child_map(&doc.get_map(schema::CANVASES), id)?;
+    Ok(string_of(&c, "parent"))
+}
+
+/// Tous les canevas : `(id, nom, parent)`, triés par identifiant.
+pub fn canvases(doc: &LoroDoc) -> Vec<(String, String, Option<String>)> {
+    let mut out = Vec::new();
+    doc.get_map(schema::CANVASES).for_each(|key, v| {
+        if let ValueOrContainer::Container(c) = v
+            && let Ok(m) = c.into_map()
+        {
+            out.push((
+                key.to_string(),
+                string_of(&m, "name").unwrap_or_default(),
+                string_of(&m, "parent"),
+            ));
+        }
+    });
+    out.sort();
+    out
+}
+
+/// Ce qu'un élément contient, lu d'un coup.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ElementInfo {
+    pub id: String,
+    pub canvas: String,
+    pub kind: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub text: String,
+    /// Le canevas qu'ouvre un portail.
+    pub target: Option<String>,
+}
+
+pub fn element_info(doc: &LoroDoc, id: &str) -> Result<ElementInfo> {
+    let e = element(doc, id)?;
+    Ok(ElementInfo {
+        id: id.to_string(),
+        canvas: string_of(&e, "canvas").unwrap_or_default(),
+        kind: string_of(&e, "kind").unwrap_or_default(),
+        x: number_of(&e, "x"),
+        y: number_of(&e, "y"),
+        w: number_of(&e, "w"),
+        h: number_of(&e, "h"),
+        text: element_text(doc, id)?.to_string(),
+        target: string_of(&e, "target"),
+    })
+}
+
 /// Supprime un élément. Un portail ne supprime pas son canevas : il reste
 /// accessible et pourra être rattaché ailleurs.
 pub fn delete_element(doc: &LoroDoc, id: &str) -> Result<()> {
@@ -164,6 +240,15 @@ fn string_of(map: &LoroMap, key: &str) -> Option<String> {
     match map.get(key) {
         Some(ValueOrContainer::Value(LoroValue::String(s))) => Some(s.to_string()),
         _ => None,
+    }
+}
+
+/// Un nombre du document (les clients peuvent l'écrire en entier ou en décimal).
+fn number_of(map: &LoroMap, key: &str) -> f64 {
+    match map.get(key) {
+        Some(ValueOrContainer::Value(LoroValue::Double(n))) => n,
+        Some(ValueOrContainer::Value(LoroValue::I64(n))) => n as f64,
+        _ => 0.0,
     }
 }
 
@@ -252,5 +337,107 @@ mod tests {
         delete_element(&doc, &id).unwrap();
         assert!(elements_of(&doc, schema::ROOT_CANVAS).is_empty());
         assert!(move_element(&doc, &id, 1.0, 1.0).is_err());
+    }
+
+    #[test]
+    fn the_text_of_an_element_is_replaced_entirely() {
+        let doc = LoroDoc::new();
+        init_project(&doc, "p").unwrap();
+        let id = create_note(&doc, schema::ROOT_CANVAS, 0.0, 0.0, "ancien texte").unwrap();
+        set_element_text(&doc, &id, "nouveau").unwrap();
+        assert_eq!(element_text(&doc, &id).unwrap().to_string(), "nouveau");
+        set_element_text(&doc, &id, "").unwrap();
+        assert_eq!(element_text(&doc, &id).unwrap().to_string(), "");
+        assert!(set_element_text(&doc, "absent", "x").is_err());
+    }
+
+    #[test]
+    fn an_element_can_be_resized() {
+        let doc = LoroDoc::new();
+        init_project(&doc, "p").unwrap();
+        let id = create_note(&doc, schema::ROOT_CANVAS, 1.0, 2.0, "x").unwrap();
+        resize_element(&doc, &id, 300.0, 50.0).unwrap();
+        let v = json(&doc);
+        assert_eq!(v["elements"][&id]["w"], 300.0);
+        assert_eq!(v["elements"][&id]["h"], 50.0);
+        assert_eq!(v["elements"][&id]["x"], 1.0, "la position ne bouge pas");
+        assert!(resize_element(&doc, "absent", 1.0, 1.0).is_err());
+    }
+
+    #[test]
+    fn canvases_are_listed_with_their_name_and_parent() {
+        let doc = LoroDoc::new();
+        init_project(&doc, "p").unwrap();
+        let (b, _) = create_subcanvas(&doc, schema::ROOT_CANVAS, "B", 0.0, 0.0).unwrap();
+        let (a, _) = create_subcanvas(&doc, &b, "A", 0.0, 0.0).unwrap();
+        assert_eq!(
+            canvas_name(&doc, schema::ROOT_CANVAS).unwrap(),
+            "Canevas principal"
+        );
+        assert_eq!(canvas_name(&doc, &b).unwrap(), "B");
+        assert_eq!(canvas_parent(&doc, schema::ROOT_CANVAS).unwrap(), None);
+        assert_eq!(canvas_parent(&doc, &b).unwrap().as_deref(), Some("root"));
+        assert_eq!(
+            canvas_parent(&doc, &a).unwrap().as_deref(),
+            Some(b.as_str())
+        );
+        assert!(canvas_name(&doc, "absent").is_err());
+        assert!(canvas_parent(&doc, "absent").is_err());
+        let mut expected = vec![
+            ("root".to_string(), "Canevas principal".to_string(), None),
+            (b.clone(), "B".to_string(), Some("root".to_string())),
+            (a.clone(), "A".to_string(), Some(b.clone())),
+        ];
+        expected.sort();
+        assert_eq!(canvases(&doc), expected, "triés par identifiant");
+    }
+
+    #[test]
+    fn element_info_describes_notes_and_portals() {
+        let doc = LoroDoc::new();
+        init_project(&doc, "p").unwrap();
+        let note = create_element(
+            &doc,
+            schema::ROOT_CANVAS,
+            kind::NOTE,
+            1.5,
+            -2.0,
+            30.0,
+            40.0,
+            "salut\nle monde",
+        )
+        .unwrap();
+        let info = element_info(&doc, &note).unwrap();
+        assert_eq!(
+            info,
+            ElementInfo {
+                id: note.clone(),
+                canvas: "root".into(),
+                kind: "note".into(),
+                x: 1.5,
+                y: -2.0,
+                w: 30.0,
+                h: 40.0,
+                text: "salut\nle monde".into(),
+                target: None,
+            }
+        );
+        let (sub, portal) =
+            create_subcanvas(&doc, schema::ROOT_CANVAS, "Détails", 5.0, 6.0).unwrap();
+        let info = element_info(&doc, &portal).unwrap();
+        assert_eq!(info.kind, "portal");
+        assert_eq!(info.target.as_deref(), Some(sub.as_str()));
+        assert_eq!(info.text, "Détails");
+        assert_eq!((info.w, info.h), (200.0, 120.0));
+        assert!(element_info(&doc, "absent").is_err());
+    }
+
+    #[test]
+    fn element_info_reads_integer_coordinates_too() {
+        let doc = LoroDoc::new();
+        init_project(&doc, "p").unwrap();
+        let id = create_note(&doc, schema::ROOT_CANVAS, 0.0, 0.0, "x").unwrap();
+        element(&doc, &id).unwrap().insert("x", 7_i64).unwrap();
+        assert_eq!(element_info(&doc, &id).unwrap().x, 7.0);
     }
 }

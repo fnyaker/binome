@@ -1,9 +1,9 @@
-import { For, Show, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js";
 
 import { contextFromSelection, ContextItem } from "../chat";
 import { ProjectInfo, actorColor, api, localActor } from "../api";
 import * as S from "../schema";
-import { choiceName } from "../settings";
+import { agentRole, choiceName } from "../settings";
 import { ProjectSync } from "../sync";
 import HarnessPanel from "./HarnessPanel";
 import ChatPanel from "./ChatPanel";
@@ -34,6 +34,11 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   const [info, { mutate: setInfo }] = createResource(async () =>
     (await api.listProjects()).find((p) => p.id === props.projectId),
   );
+  // Liste d'agents poussée par le moteur (sous-agents créés ou arrêtés).
+  createEffect(() => {
+    const roster = sync.chat().roster;
+    if (roster) setInfo((p) => (p ? { ...p, agents: roster } : p));
+  });
   const [discovery] = createResource(api.harnesses);
   const harnessOf = (id: string) => discovery()?.harnesses.find((h) => h.id === id);
   const harnessName = (id: string) => harnessOf(id)?.name ?? id;
@@ -154,6 +159,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
             {(a, i) => (
               <li>
                 <span class="agent-name">{a.name}</span>
+                <Show when={agentRole(info()?.agents ?? [], a)}>
+                  {(role) => <span classList={{ subagent: !!a.spawnedBy, duplicable: !a.spawnedBy }}>{role()}</span>}
+                </Show>
                 <span class="muted small">
                   {[
                     harnessName(a.harness),
