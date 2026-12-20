@@ -64,6 +64,9 @@ impl Default for HarnessPrefs {
 /// Nombre de messages que les agents peuvent s'échanger sans l'humain.
 pub const DEFAULT_RELAY_LIMIT: u32 = 8;
 
+/// Nombre maximal de sous-agents vivants qu'un même agent peut créer.
+pub const DEFAULT_SUBAGENT_LIMIT: u32 = 10;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -78,6 +81,8 @@ pub struct Settings {
     pub relay_limit: u32,
     /// Moteur de conteneurs où tournent les agents.
     pub containers: ContainerPref,
+    /// Nombre maximal de sous-agents vivants créés par un même agent (0 : aucun).
+    pub subagent_limit: u32,
 }
 
 impl Default for Settings {
@@ -89,6 +94,7 @@ impl Default for Settings {
             write_mode: WriteMode::default(),
             relay_limit: DEFAULT_RELAY_LIMIT,
             containers: ContainerPref::default(),
+            subagent_limit: DEFAULT_SUBAGENT_LIMIT,
         }
     }
 }
@@ -124,9 +130,28 @@ pub struct ProjectAgent {
     pub model: Option<String>,
     #[serde(default)]
     pub effort: Option<String>,
+    /// D'autres agents peuvent en créer des copies (sous-agents). Réglé par
+    /// l'humain ; jamais vrai pour un sous-agent.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub duplicable: bool,
+    /// L'agent qui a créé celui-ci : présent = c'est un sous-agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spawned_by: Option<String>,
+    /// L'agent dupliquable dont celui-ci est la copie.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub based_on: Option<String>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl ProjectAgent {
+    /// Un sous-agent a été créé par un autre agent.
+    pub fn is_subagent(&self) -> bool {
+        self.spawned_by.is_some()
+    }
+
     /// L'agent par défaut d'un nouveau projet, avec les préférences du harness.
     pub fn new(harness: &str, prefs: HarnessPrefs) -> Self {
         Self {
@@ -135,6 +160,9 @@ impl ProjectAgent {
             harness: harness.into(),
             model: prefs.model,
             effort: prefs.effort,
+            duplicable: false,
+            spawned_by: None,
+            based_on: None,
         }
     }
 }
@@ -154,6 +182,9 @@ pub fn validate_agents(agents: &[ProjectAgent]) -> Result<(), String> {
         }
         if a.harness.is_empty() {
             return Err(format!("l'agent « {} » doit avoir un harness", a.name));
+        }
+        if a.duplicable && a.is_subagent() {
+            return Err("un sous-agent ne peut pas être dupliquable".into());
         }
         if !ids.insert(a.id.as_str()) {
             return Err("deux agents ont le même identifiant".into());
@@ -226,6 +257,20 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_subagent_limit_is_ten_by_default() {
+        assert_eq!(DEFAULT_SUBAGENT_LIMIT, 10);
+        assert_eq!(Settings::default().subagent_limit, 10);
+        assert_eq!(
+            serde_json::to_value(Settings::default()).unwrap()["subagentLimit"],
+            10
+        );
+        let none: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(none.subagent_limit, DEFAULT_SUBAGENT_LIMIT);
+        let custom: Settings = serde_json::from_str(r#"{"subagentLimit":0}"#).unwrap();
+        assert_eq!(custom.subagent_limit, 0);
+    }
+
     fn agent(id: &str, name: &str, harness: &str) -> ProjectAgent {
         ProjectAgent {
             id: id.into(),
@@ -233,7 +278,61 @@ mod tests {
             harness: harness.into(),
             model: None,
             effort: None,
+            duplicable: false,
+            spawned_by: None,
+            based_on: None,
         }
+    }
+
+    #[test]
+    fn the_subagent_fields_are_absent_from_the_json_when_they_have_their_default() {
+        let plain = serde_json::to_value(agent("a1", "Rédacteur", "x")).unwrap();
+        assert_eq!(
+            plain,
+            serde_json::json!({
+                "id": "a1", "name": "Rédacteur", "harness": "x", "model": null, "effort": null
+            })
+        );
+        let mut full = agent("a2", "Copie", "x");
+        full.duplicable = true;
+        full.spawned_by = Some("a1".into());
+        full.based_on = Some("a3".into());
+        let json = serde_json::to_value(&full).unwrap();
+        assert_eq!(json["duplicable"], true);
+        assert_eq!(json["spawnedBy"], "a1");
+        assert_eq!(json["basedOn"], "a3");
+        // Et on les relit, avec leurs valeurs par défaut quand ils manquent.
+        assert_eq!(serde_json::from_value::<ProjectAgent>(json).unwrap(), full);
+        let old: ProjectAgent =
+            serde_json::from_str(r#"{"id":"a","name":"n","harness":"h"}"#).unwrap();
+        assert!(!old.duplicable);
+        assert_eq!((old.spawned_by, old.based_on), (None, None));
+    }
+
+    #[test]
+    fn a_subagent_is_an_agent_with_a_creator() {
+        let mut a = agent("a1", "Copie", "x");
+        assert!(!a.is_subagent());
+        a.spawned_by = Some("a0".into());
+        assert!(a.is_subagent());
+    }
+
+    #[test]
+    fn a_subagent_cannot_be_duplicable() {
+        let mut copy = agent("a2", "Copie", "x");
+        copy.spawned_by = Some("a1".into());
+        assert_eq!(
+            validate_agents(&[agent("a1", "Base", "x"), copy.clone()]),
+            Ok(())
+        );
+        copy.duplicable = true;
+        assert_eq!(
+            validate_agents(&[copy]).unwrap_err(),
+            "un sous-agent ne peut pas être dupliquable"
+        );
+        let mut base = agent("a1", "Base", "x");
+        base.duplicable = true;
+        assert_eq!(validate_agents(&[base]), Ok(()));
     }
 
     #[test]
@@ -292,6 +391,8 @@ mod tests {
         assert!(!a.id.is_empty());
         assert_eq!(b.model.as_deref(), Some("m"));
         assert_eq!(b.effort.as_deref(), Some("high"));
+        assert!(!a.duplicable);
+        assert_eq!((a.spawned_by, a.based_on), (None, None));
     }
 
     #[test]

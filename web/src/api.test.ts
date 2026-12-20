@@ -125,6 +125,7 @@ describe("réglages et suppression", () => {
       writeMode: "direct",
       relayLimit: 8,
       containers: "podman",
+      subagentLimit: 10,
     } as const;
     await api.saveSettings(s);
     await api.projectSettings("p1", {

@@ -10,6 +10,7 @@ import {
   withContainers,
   withHarnessPrefs,
   withRelayLimit,
+  withSubagentLimit,
 } from "../settings";
 import Modal from "./Modal";
 
@@ -166,6 +167,17 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                 est partagé avec ce PC.{" "}
                 <Show when={discovery()}>{(d) => <span class="container-status">{containerStatus(d().containerRuntimes)}.</span>}</Show>
               </p>
+              <label class="field">
+                Sous-agents par agent
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  aria-label="Sous-agents par agent"
+                  value={s().subagentLimit}
+                  onChange={(e) => save(withSubagentLimit(s(), e.currentTarget.valueAsNumber))}
+                />
+              </label>
             </section>
 
             <section>

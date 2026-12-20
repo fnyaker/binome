@@ -10,6 +10,7 @@ const settings = (): Settings => ({
   writeMode: "direct",
   relayLimit: 8,
   containers: "auto",
+  subagentLimit: 10,
 });
 
 const harness = (id: string, options: ConfigOption[] = []): Harness => ({
@@ -96,8 +97,8 @@ describe("agents d'un projet", () => {
     const one = T.addAgent(list, "opencode", s, id);
     const two = T.addAgent(one, "opencode", s, id);
     expect(two.slice(2)).toEqual([
-      { id: "n1", name: "Assistant 2", harness: "opencode", model: "x", effort: "high" },
-      { id: "n2", name: "Assistant 3", harness: "opencode", model: "x", effort: "high" },
+      { id: "n1", name: "Assistant 2", harness: "opencode", model: "x", effort: "high", duplicable: false },
+      { id: "n2", name: "Assistant 3", harness: "opencode", model: "x", effort: "high", duplicable: false },
     ]);
     expect(list).toHaveLength(2);
     expect(T.addAgent([], "codex", settings())[0].id).toMatch(/^[0-9a-f-]{36}$/);
@@ -191,5 +192,60 @@ describe("conteneurs", () => {
         { kind: "docker", path: "/usr/bin/docker" },
       ]),
     ).toBe("Podman détecté : /usr/bin/podman ; Docker détecté : /usr/bin/docker");
+  });
+});
+
+describe("withSubagentLimit", () => {
+  it("garde un entier d'au moins 0", () => {
+    expect(T.withSubagentLimit(settings(), 3).subagentLimit).toBe(3);
+    expect(T.withSubagentLimit(settings(), 0).subagentLimit).toBe(0);
+    expect(T.withSubagentLimit(settings(), -4).subagentLimit).toBe(0);
+    expect(T.withSubagentLimit(settings(), 2.7).subagentLimit).toBe(2);
+  });
+
+  it("ignore une saisie vide ou non finie", () => {
+    expect(T.withSubagentLimit(settings(), Number.NaN)).toEqual(settings());
+    expect(T.withSubagentLimit(settings(), Infinity)).toEqual(settings());
+  });
+
+  it("ne touche pas au reste", () => {
+    const s = { ...settings(), theme: "dark" as const };
+    expect(T.withSubagentLimit(s, 5)).toEqual({ ...s, subagentLimit: 5 });
+  });
+});
+
+describe("dupliquables et sous-agents", () => {
+  const ag = (id: string, extra: object = {}) => ({ id, name: id, harness: "h", model: null, effort: null, ...extra });
+  const list = [ag("a"), ag("b", { duplicable: true }), ag("s", { spawnedBy: "a", basedOn: "b" })];
+
+  it("bascule duplicable, sans effet sur un sous-agent", () => {
+    expect(T.toggleDuplicable(list, "a")[0].duplicable).toBe(true);
+    expect(T.toggleDuplicable(list, "b")[1].duplicable).toBe(false);
+    expect(T.toggleDuplicable(list, "s")).toBe(list);
+    expect(T.toggleDuplicable(list, "z")).toBe(list);
+  });
+
+  it("makeDefaultAgent ne met pas un sous-agent en tête", () => {
+    expect(T.makeDefaultAgent(list, "s")).toBe(list);
+    expect(T.makeDefaultAgent(list, "b").map((a) => a.id)).toEqual(["b", "a", "s"]);
+  });
+
+  it("compare les listes par leurs ids, dans l'ordre", () => {
+    expect(T.sameIds(list, list.map((a) => ({ ...a, name: "autre" })))).toBe(true);
+    expect(T.sameIds(list, list.slice(0, 2))).toBe(false);
+    expect(T.sameIds(list.slice(0, 2), list)).toBe(false);
+    expect(T.sameIds(list, [list[1], list[0], list[2]])).toBe(false);
+    expect(T.sameIds([], [])).toBe(true);
+  });
+
+  it("donne le libellé de rôle", () => {
+    expect(T.agentRole(list, list[2])).toBe("sous-agent de a");
+    expect(T.agentRole(list, ag("t", { spawnedBy: "parti" }))).toBe("sous-agent de parti");
+    expect(T.agentRole(list, ag("t", { spawnedBy: "a", duplicable: true }))).toBe("sous-agent de a");
+    const noms = [ag("a", { name: "Alice" }), ag("b", { name: "Bob" })];
+    expect(T.agentRole(noms, ag("t", { spawnedBy: "b" }))).toBe("sous-agent de Bob");
+    expect(T.agentRole(list, list[1])).toBe("dupliquable");
+    expect(T.agentRole(list, list[0])).toBeNull();
+    expect(T.agentRole(list, ag("u", { spawnedBy: null }))).toBeNull();
   });
 });

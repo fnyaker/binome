@@ -10,6 +10,10 @@ on:
     - cron: "0 2 * * *"
   workflow_dispatch:
 
+# Le token de la CI reste en lecture seule (dépôt public, PR venues de forks).
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
