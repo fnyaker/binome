@@ -314,7 +314,11 @@ fn tool_request(text: &str) -> Option<(String, Value)> {
         "agents" => Some(("lister_agents".into(), json!({}))),
         "json" => {
             let (tool, json) = args.split_once(' ')?;
-            let arguments = serde_json::from_str::<Value>(json).ok()?;
+            // Le premier objet JSON compte : une mention peut suivre (`… @Nom`).
+            let arguments = serde_json::Deserializer::from_str(json)
+                .into_iter::<Value>()
+                .next()?
+                .ok()?;
             Some((tool.to_string(), arguments))
         }
         _ => None,

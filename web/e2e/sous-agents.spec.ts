@@ -39,4 +39,28 @@ test("un agent crée un sous-agent à partir d'un dupliquable", async ({ page })
   // Le sous-agent apparaît en direct dans la barre latérale.
   const sous = page.locator(".project-agents li", { hasText: "Assistant 2" });
   await expect(sous.locator(".subagent")).toContainText("sous-agent de Critique");
+
+  // Critique le tue : il disparaît de la barre latérale.
+  await page.locator('textarea[aria-label="Message"]').fill(
+    'outil:json tuer_sous_agent {"nom":"Assistant 2"} @Critique',
+  );
+  await page.locator('button[aria-label="Envoyer"]').click();
+  await expect(page.locator(".project-agents li", { hasText: "Assistant 2" })).toHaveCount(0);
+});
+
+test("un agent pose une note sur le canevas par l'outil ajouter_note", async ({ page }) => {
+  const entetes = { "x-binome-token": "e2e" };
+  const reglages = await (await page.request.get("/api/settings", { headers: entetes })).json();
+  await page.request.put("/api/settings", { headers: entetes, data: { ...reglages, defaultHarness: "opencode" } });
+  await page.goto("/#token=e2e");
+  await page.locator(".new-project input").fill("Canevas des agents");
+  await page.locator(".new-project button").click();
+  await expect(page.locator(".status.online")).toBeVisible();
+
+  await page.locator('textarea[aria-label="Message"]').fill(
+    'outil:json ajouter_note {"texte":"Posée par l\'agent"}',
+  );
+  await page.locator('button[aria-label="Envoyer"]').click();
+  // La note arrive en direct sur le canevas.
+  await expect(page.getByPlaceholder("Écris une idée, une question, une hypothèse…")).toHaveValue("Posée par l'agent");
 });

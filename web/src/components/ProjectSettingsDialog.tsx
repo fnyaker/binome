@@ -5,6 +5,7 @@ import {
   addAgent,
   agentNameError,
   agentRole,
+  sameIds,
   makeDefaultAgent,
   optionOf,
   removeAgent,
@@ -24,7 +25,17 @@ export default function ProjectSettingsDialog(props: {
   const [discovery] = createResource(api.harnesses);
   const [agents, setAgents] = createSignal<ProjectAgent[]>(props.project.agents);
   // Liste mise à jour de l'extérieur (création ou arrêt de sous-agents).
-  createEffect(on(() => props.project.agents, (list) => setAgents(list), { defer: true }));
+  // Seul un changement de la liste des ids est repris : la réponse de notre
+  // propre enregistrement ne doit pas recréer les lignes (et la saisie en cours).
+  createEffect(
+    on(
+      () => props.project.agents,
+      (list) => {
+        if (!sameIds(list, agents())) setAgents(list);
+      },
+      { defer: true },
+    ),
+  );
   const [mode, setMode] = createSignal<WriteMode | null>(props.project.writeMode ?? null);
   const [adding, setAdding] = createSignal("");
   // Erreur de nom par identifiant d'agent.

@@ -192,7 +192,7 @@ remplace `info.agents`.
 ## Faux harness (ajouts)
 
 `outil:json <nom_outil> <arguments JSON…>` : appelle n'importe quel outil avec
-ces arguments (le reste de la ligne après le nom est un objet JSON) ; réponse
+ces arguments (le premier objet JSON après le nom ; une mention `@Nom` peut suivre) ; réponse
 `Outil : {texte du résultat}` comme les autres. Pratique pour tester les
 outils du canevas et des sous-agents.
 

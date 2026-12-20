@@ -189,6 +189,14 @@ describe("dupliquables et sous-agents", () => {
     expect(T.makeDefaultAgent(list, "b").map((a) => a.id)).toEqual(["b", "a", "s"]);
   });
 
+  it("compare les listes par leurs ids, dans l'ordre", () => {
+    expect(T.sameIds(list, list.map((a) => ({ ...a, name: "autre" })))).toBe(true);
+    expect(T.sameIds(list, list.slice(0, 2))).toBe(false);
+    expect(T.sameIds(list.slice(0, 2), list)).toBe(false);
+    expect(T.sameIds(list, [list[1], list[0], list[2]])).toBe(false);
+    expect(T.sameIds([], [])).toBe(true);
+  });
+
   it("donne le libellé de rôle", () => {
     expect(T.agentRole(list, list[2])).toBe("sous-agent de a");
     expect(T.agentRole(list, ag("t", { spawnedBy: "parti" }))).toBe("sous-agent de parti");

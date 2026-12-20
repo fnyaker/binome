@@ -103,6 +103,11 @@ export function toggleDuplicable(list: ProjectAgent[], id: string): ProjectAgent
   return updateAgent(list, id, { duplicable: !a.duplicable });
 }
 
+/** Les deux listes ont les mêmes agents (mêmes ids, même ordre). */
+export function sameIds(a: ProjectAgent[], b: ProjectAgent[]): boolean {
+  return a.length === b.length && a.every((x, i) => x.id === b[i].id);
+}
+
 /** Libellé de rôle : « sous-agent de {créateur} » (son id s'il n'existe plus),
  * « dupliquable », ou `null`. */
 export function agentRole(list: ProjectAgent[], a: ProjectAgent): string | null {
