@@ -29,13 +29,21 @@ modèle, effort). Le premier agent du projet est l'agent par défaut.
   « Tu es l'agent « {nom} » du projet Binome « {projet} ». Participants :
   l'humain {humain} et les agents {liste}. Pour t'adresser à quelqu'un, écris
   @Nom ; sans mention, ta réponse reste dans le fil sans réveiller personne. »
+  Dans un conteneur, la consigne ajoute : « Tu travailles dans un conteneur où
+  tu es root : tu peux installer des paquets et lancer des commandes. Seul
+  /projet est partagé avec le PC de l'humain ; ce que tu mets ailleurs
+  disparaît à la fin de la session. »
 - Chaque message remis est présenté ainsi : `[fil] {auteur} : {texte}`.
 
 ## Sessions ACP (crate binome-agents, module `session`)
 
-- Un processus de harness **par agent**, lancé au premier message qu'il reçoit
-  (commande ACP du harness détecté), `cwd` = `<données>/<projet>/espace-agents/`
-  (créé vide).
+- Un processus de harness **par agent**, lancé au premier message qu'il reçoit,
+  `cwd` = `<données>/<projet>/espace-agents/` (créé vide). Par défaut (réglage
+  `containers`), le processus est `<podman|docker> run …` : le harness tourne dans
+  un conteneur où ce dossier est monté sur `/projet`, et `session/new` reçoit
+  `cwd: "/projet"` (le dossier que le harness voit). Avec `containers: "off"`, c'est
+  la commande ACP du harness détecté, lancée sur le PC, et `session/new` reçoit le
+  vrai dossier. Voir [conteneurs.md](conteneurs.md).
 - `initialize` (clientCapabilities : fs et terminal à false), `session/new`
   (`mcpServers: []`), puis `session/set_config_option` pour le modèle (option
   de catégorie `model`) et l'effort (`thought_level`) s'ils sont choisis et
@@ -165,15 +173,19 @@ Selon le dernier message reçu dans le prompt :
   - `lister_agents {}` : nom, harness, modèle de chaque agent ; « (toi) » pour
     l'appelant.
 - Pont stdio : sous-commande `binome mcp --url <url complète de l'endpoint>
-  --token <jeton>`. Elle lit des lignes JSON-RPC sur stdin, POSTe chacune,
-  écrit la réponse (s'il y en a une) sur stdout, une ligne par réponse ; se
-  termine à la fin de stdin. Une erreur HTTP devient une erreur JSON-RPC
+  --token <jeton>` sur le PC ; dans un conteneur, `binome-mcp <url> <jeton>`, un
+  script Node sans dépendance (`crates/binome-agents/src/binome-mcp.js`, installé
+  dans l'image) qui fait exactement la même chose. Le pont lit des lignes
+  JSON-RPC sur stdin, POSTe chacune, écrit la réponse (s'il y en a une) sur
+  stdout, une ligne par réponse ; il se termine à la fin de stdin. Une erreur HTTP devient une erreur JSON-RPC
   (-32603) pour les requêtes.
 - `session/new` reçoit `mcpServers: [{ name: "binome", command: <binome>,
-  args: ["mcp", "--url", …, "--token", …], env: [] }]`. Le chemin du binaire
+  args: ["mcp", "--url", …, "--token", …], env: [] }]` ; dans un conteneur :
+  `{ name: "binome", command: "binome-mcp", args: [url, jeton], env: [] }`. Le chemin du binaire
   vient de `AppState` (`mcp_command`), fixé par `main.rs` à
   `std::env::current_exe()` ; absent → `mcpServers: []` (et la consigne ne
-  parle pas des outils). Le port vient de l'adresse d'écoute réelle.
+  parle pas des outils), sauf dans un conteneur, où le pont est celui de
+  l'image. Le port vient de l'adresse d'écoute réelle.
 
 ## « Demander à l'agent »
 
@@ -200,6 +212,8 @@ Moteur → clients :
 
 ## Faux harness (ajouts)
 
+- `BINOME_FAUX_SESSION_LOG`, s'il est défini, désigne un fichier où chaque
+  `session/new` reçu est ajouté (une ligne JSON : `cwd` et `mcpServers`).
 - Retient `mcpServers` de `session/new`. S'il y en a un, il le lance, fait
   `initialize` + `notifications/initialized`, et selon le dernier message :
   - `outil:ecrire <canal> <texte…>` → `tools/call ecrire` ;

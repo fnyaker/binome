@@ -1,6 +1,15 @@
 // Réglages : règles pures partagées par les écrans de réglages et de projet.
 
-import type { ConfigOption, Harness, HarnessPrefs, ProjectAgent, Settings, Theme } from "./api";
+import type {
+  ConfigOption,
+  ContainerPref,
+  ContainerRuntime,
+  Harness,
+  HarnessPrefs,
+  ProjectAgent,
+  Settings,
+  Theme,
+} from "./api";
 
 /** Phrase à taper pour supprimer un projet. Miroir de
  * `binome_store::settings::delete_phrase`. */
@@ -35,6 +44,29 @@ export function withHarnessPrefs(s: Settings, id: string, patch: Partial<Harness
 export function withRelayLimit(s: Settings, value: number): Settings {
   if (!Number.isFinite(value)) return s;
   return { ...s, relayLimit: Math.max(1, Math.floor(value)) };
+}
+
+/** Choix par défaut : Podman, sinon Docker. Miroir de
+ * `binome_store::settings::ContainerPref`. */
+export const DEFAULT_CONTAINERS: ContainerPref = "auto";
+
+export const CONTAINER_CHOICES: { value: ContainerPref; label: string }[] = [
+  { value: "auto", label: "Automatique (Podman, sinon Docker)" },
+  { value: "podman", label: "Podman" },
+  { value: "docker", label: "Docker" },
+  { value: "off", label: "Sur le PC, sans conteneur" },
+];
+
+/** Nouveaux réglages avec le moteur de conteneurs choisi. */
+export function withContainers(s: Settings, containers: ContainerPref): Settings {
+  return { ...s, containers };
+}
+
+/** Les moteurs de conteneurs détectés, en une phrase. */
+export function containerStatus(runtimes: ContainerRuntime[]): string {
+  if (runtimes.length === 0) return "Aucun moteur de conteneurs détecté";
+  const name = { podman: "Podman", docker: "Docker" };
+  return runtimes.map((r) => `${name[r.kind]} détecté : ${r.path}`).join(" ; ");
 }
 
 /** Option de session d'un harness prêt, par catégorie (`model`, `thought_level`). */

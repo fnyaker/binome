@@ -13,15 +13,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::extract::ws::Message;
+use binome_agents::container::{self, Runtime as Engine, RuntimeChoice};
 use binome_agents::{
-    Agents, Event, HANDSHAKE_TIMEOUT, Session, SessionConfig, SessionError, StopReason,
+    AcpCommand, Agents, ContainerRecipe, Event, HANDSHAKE_TIMEOUT, Session, SessionConfig,
+    SessionError, StopReason,
 };
 use binome_core::protocol::{
     AgentState, AgentStatus, Channel, ChatMessage, ChunkKind, ContextItem, MessageStatus,
     Permission, ServerMsg,
 };
 use binome_core::{Actor, ActorKind};
-use binome_store::{DEFAULT_RELAY_LIMIT, Journal, ProjectAgent, Store};
+use binome_store::{ContainerPref, DEFAULT_RELAY_LIMIT, Journal, ProjectAgent, Store};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use tokio::sync::{broadcast, mpsc};
@@ -108,15 +110,25 @@ struct SessionKey {
     harness: String,
     model: Option<String>,
     effort: Option<String>,
+    /// Le moteur de conteneurs, ou `None` : sur le PC. Un changement de réglage
+    /// relance la session.
+    container: Option<Engine>,
 }
 
 impl SessionKey {
-    fn of(agent: &ProjectAgent) -> Self {
+    fn of(agent: &ProjectAgent, container: Option<Engine>) -> Self {
         Self {
             harness: agent.harness.clone(),
             model: agent.model.clone(),
             effort: agent.effort.clone(),
+            container,
         }
+    }
+
+    /// La session correspond-elle encore à la définition de l'agent ? (Le mode
+    /// dépend des réglages, vus au prochain message.)
+    fn is_for(&self, agent: &ProjectAgent) -> bool {
+        self.harness == agent.harness && self.model == agent.model && self.effort == agent.effort
     }
 }
 
@@ -261,7 +273,7 @@ impl Chat {
                 return true;
             }
             let stale = match (&rt.session, current) {
-                (Some(active), Some(agent)) => active.key != SessionKey::of(agent),
+                (Some(active), Some(agent)) => !active.key.is_for(agent),
                 (Some(_), None) => true,
                 (None, _) => false,
             };
@@ -571,11 +583,11 @@ impl Inner {
         };
         let Resolved {
             agent,
-            command,
+            launch,
             project_name,
             agent_names,
         } = resolved;
-        let active = match self.session_for(&agent, command).await {
+        let active = match self.session_for(&agent, launch).await {
             Ok(active) => active,
             Err(SessionError::NeedsAuth(detail)) => {
                 let text = format!(
@@ -601,12 +613,16 @@ impl Inner {
         let mut blocks = Vec::new();
         if !active.instructed.swap(true, Ordering::SeqCst) {
             let human = self.state.lock().unwrap().human_name.clone();
+            let container = active.key.container.is_some();
             blocks.push(instruction(
                 &agent.name,
                 &project_name,
                 &human,
                 &agent_names,
-                self.mcp.server(&self.project_id, &agent.id).is_some(),
+                self.mcp
+                    .server(&self.project_id, &agent.id, container)
+                    .is_some(),
+                container,
             ));
         }
         blocks.extend(batch.iter().map(|m| present(m, &channel_name)));
@@ -708,16 +724,45 @@ impl Inner {
                 harness.name, agent.name
             ));
         }
-        let Some(command) = harness.acp.clone() else {
-            return error(format!(
-                "Le harness « {} » de l'agent « {} » ne peut pas être lancé en ACP.",
-                harness.name, agent.name
-            ));
+        let settings = self
+            .store
+            .settings()
+            .map_err(|e| format!("Réglages illisibles : {e}"))?;
+        let launch = match container::pick(
+            &discovery.container_runtimes,
+            runtime_choice(settings.containers),
+        )? {
+            None => {
+                let Some(command) = harness.acp.clone() else {
+                    return error(format!(
+                        "Le harness « {} » de l'agent « {} » ne peut pas être lancé en ACP.",
+                        harness.name, agent.name
+                    ));
+                };
+                Launch::Pc(command)
+            }
+            Some(runtime) => {
+                let Some(recipe) =
+                    binome_agents::catalog::agent(harness.id).and_then(|spec| spec.container)
+                else {
+                    return error(format!(
+                        "{} ne sait pas encore tourner en conteneur ; choisis « Sur le PC » dans les Réglages pour l'utiliser.",
+                        harness.name
+                    ));
+                };
+                Launch::Container(ContainerPlan {
+                    runtime,
+                    harness_id: harness.id,
+                    harness_name: harness.name,
+                    recipe,
+                    pc_home: self.agents.home(),
+                })
+            }
         };
         let agent_names = project.agents.iter().map(|a| a.name.clone()).collect();
         Ok(Resolved {
             agent,
-            command,
+            launch,
             project_name: project.name,
             agent_names,
         })
@@ -728,9 +773,15 @@ impl Inner {
     async fn session_for(
         &self,
         agent: &ProjectAgent,
-        command: binome_agents::AcpCommand,
+        launch: Launch,
     ) -> Result<Arc<Active>, SessionError> {
-        let key = SessionKey::of(agent);
+        let key = SessionKey::of(
+            agent,
+            match &launch {
+                Launch::Pc(_) => None,
+                Launch::Container(plan) => Some(plan.runtime.clone()),
+            },
+        );
         {
             let mut st = self.state.lock().unwrap();
             let rt = st
@@ -743,7 +794,14 @@ impl Inner {
                 }
                 rt.session = None;
             }
-            self.set_state(&mut st, &agent.id, AgentState::Starting, None);
+            let detail = match &launch {
+                Launch::Pc(_) => None,
+                Launch::Container(plan) => Some(format!(
+                    "Préparation du conteneur de {}… (première fois : quelques minutes)",
+                    plan.harness_name
+                )),
+            };
+            self.set_state(&mut st, &agent.id, AgentState::Starting, detail);
         }
         let cwd = self
             .store
@@ -751,14 +809,23 @@ impl Inner {
             .join(&self.project_id)
             .join("espace-agents");
         std::fs::create_dir_all(&cwd).map_err(SessionError::Spawn)?;
+        let (command, agent_cwd, cleanup) = match launch {
+            Launch::Pc(command) => (command, None, None),
+            Launch::Container(plan) => {
+                let (command, cleanup) = self.container_launch(agent, &plan, &cwd).await?;
+                (command, Some(CONTAINER_WORKDIR.into()), Some(cleanup))
+            }
+        };
         let session = Session::start(SessionConfig {
             command,
             cwd,
+            agent_cwd,
+            cleanup,
             model: agent.model.clone(),
             effort: agent.effort.clone(),
             mcp_servers: self
                 .mcp
-                .server(&self.project_id, &agent.id)
+                .server(&self.project_id, &agent.id, key.container.is_some())
                 .into_iter()
                 .collect(),
             timeout: HANDSHAKE_TIMEOUT,
@@ -777,6 +844,57 @@ impl Inner {
             rt.session = Some(Arc::clone(&active));
         }
         Ok(active)
+    }
+
+    /// Prépare le conteneur d'un agent : l'image (construite la première fois),
+    /// la copie de la configuration du harness, puis la commande qui le lance
+    /// avec le dossier de travail du projet `workspace` sur `/projet`, et celle
+    /// qui le retire à la fin de la session.
+    async fn container_launch(
+        &self,
+        agent: &ProjectAgent,
+        plan: &ContainerPlan,
+        workspace: &std::path::Path,
+    ) -> Result<(AcpCommand, AcpCommand), SessionError> {
+        let failed =
+            |what: &str, e: std::io::Error| SessionError::Container(format!("{what} : {e}"));
+        // Le moteur veut des chemins absolus pour monter des dossiers.
+        let root = std::fs::canonicalize(self.store.root())
+            .map_err(|e| failed("Dossier des projets", e))?;
+        let project_dir =
+            std::fs::canonicalize(workspace).map_err(|e| failed("Dossier du projet", e))?;
+        let image = container::ensure_image(
+            &plan.runtime,
+            plan.harness_id,
+            &plan.recipe,
+            |step| tracing::info!(agent = %agent.name, "{step}"),
+        )
+        .await
+        .map_err(SessionError::Container)?;
+
+        let home_copy = container::home_copy(&root, plan.harness_id);
+        std::fs::create_dir_all(&home_copy).map_err(|e| failed("Configuration du conteneur", e))?;
+        if let Some(home) = plan.pc_home.clone() {
+            let (copy, recipe) = (home_copy.clone(), plan.recipe);
+            let _ = tokio::task::spawn_blocking(move || {
+                container::sync_config(&home, &copy, recipe.config)
+            })
+            .await;
+        }
+
+        let suffix = binome_core::new_id();
+        let name = container::container_name(&self.project_id, &agent.id, &suffix[..6]);
+        Ok((
+            container::run_command(
+                &plan.runtime,
+                &image,
+                &name,
+                &project_dir,
+                &home_copy,
+                &plan.recipe,
+            ),
+            container::remove_command(&plan.runtime, &name),
+        ))
     }
 
     /// Un événement du harness : mise à jour du message en cours et diffusion.
@@ -832,9 +950,39 @@ impl Inner {
 
 struct Resolved {
     agent: ProjectAgent,
-    command: binome_agents::AcpCommand,
+    launch: Launch,
     project_name: String,
     agent_names: Vec<String>,
+}
+
+/// Où tourne l'agent : sur le PC, ou dans un conteneur.
+enum Launch {
+    /// Commande ACP du harness détecté.
+    Pc(AcpCommand),
+    Container(ContainerPlan),
+}
+
+/// Ce qu'il faut pour lancer un harness dans un conteneur.
+struct ContainerPlan {
+    runtime: Engine,
+    harness_id: &'static str,
+    harness_name: &'static str,
+    recipe: ContainerRecipe,
+    /// Dossier personnel du PC, d'où la configuration du harness est copiée.
+    pc_home: Option<std::path::PathBuf>,
+}
+
+/// Où le dossier de travail du projet est monté dans le conteneur.
+const CONTAINER_WORKDIR: &str = "/projet";
+
+/// Le réglage de l'humain, tel que le comprend le choix du moteur.
+fn runtime_choice(pref: ContainerPref) -> RuntimeChoice {
+    match pref {
+        ContainerPref::Auto => RuntimeChoice::Auto,
+        ContainerPref::Podman => RuntimeChoice::Podman,
+        ContainerPref::Docker => RuntimeChoice::Docker,
+        ContainerPref::Off => RuntimeChoice::Off,
+    }
 }
 
 /// Un message neuf, daté de maintenant.
@@ -887,8 +1035,16 @@ fn present(m: &ChatMessage, channel_name: &str) -> String {
 }
 
 /// Consigne donnée à un agent au premier prompt de sa session. `tools` :
-/// l'agent a accès aux outils MCP Binome.
-fn instruction(agent: &str, project: &str, human: &str, agents: &[String], tools: bool) -> String {
+/// l'agent a accès aux outils MCP Binome ; `container` : il tourne dans un
+/// conteneur.
+fn instruction(
+    agent: &str,
+    project: &str,
+    human: &str,
+    agents: &[String],
+    tools: bool,
+    container: bool,
+) -> String {
     let mut text = format!(
         "Tu es l'agent « {agent} » du projet Binome « {project} ». Participants : l'humain {human} et les agents {}. Pour t'adresser à quelqu'un, écris @Nom ; sans mention, ta réponse reste dans le fil sans réveiller personne.",
         agents.join(", ")
@@ -896,6 +1052,11 @@ fn instruction(agent: &str, project: &str, human: &str, agents: &[String], tools
     if tools {
         text.push_str(
             " Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres.",
+        );
+    }
+    if container {
+        text.push_str(
+            " Tu travailles dans un conteneur où tu es root : tu peux installer des paquets et lancer des commandes. Seul /projet est partagé avec le PC de l'humain ; ce que tu mets ailleurs disparaît à la fin de la session.",
         );
     }
     text
@@ -1278,15 +1439,36 @@ mod tests {
         let names = ["Assistant".to_string(), "Critique".to_string()];
         let base = "Tu es l'agent « Critique » du projet Binome « Mon projet ». Participants : l'humain Maître et les agents Assistant, Critique. Pour t'adresser à quelqu'un, écris @Nom ; sans mention, ta réponse reste dans le fil sans réveiller personne.";
         assert_eq!(
-            instruction("Critique", "Mon projet", "Maître", &names, false),
+            instruction("Critique", "Mon projet", "Maître", &names, false, false),
             base
         );
+        let tools = " Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres.";
         assert_eq!(
-            instruction("Critique", "Mon projet", "Maître", &names, true),
-            format!(
-                "{base} Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres."
-            )
+            instruction("Critique", "Mon projet", "Maître", &names, true, false),
+            format!("{base}{tools}")
         );
+        let container = " Tu travailles dans un conteneur où tu es root : tu peux installer des paquets et lancer des commandes. Seul /projet est partagé avec le PC de l'humain ; ce que tu mets ailleurs disparaît à la fin de la session.";
+        assert_eq!(
+            instruction("Critique", "Mon projet", "Maître", &names, false, true),
+            format!("{base}{container}")
+        );
+        assert_eq!(
+            instruction("Critique", "Mon projet", "Maître", &names, true, true),
+            format!("{base}{tools}{container}")
+        );
+    }
+
+    #[test]
+    fn each_container_setting_maps_to_its_engine_choice() {
+        use binome_agents::container::RuntimeChoice;
+        for (pref, choice) in [
+            (ContainerPref::Auto, RuntimeChoice::Auto),
+            (ContainerPref::Podman, RuntimeChoice::Podman),
+            (ContainerPref::Docker, RuntimeChoice::Docker),
+            (ContainerPref::Off, RuntimeChoice::Off),
+        ] {
+            assert_eq!(runtime_choice(pref), choice);
+        }
     }
 
     #[test]
@@ -1313,6 +1495,12 @@ mod tests {
         search_dirs: Vec<std::path::PathBuf>,
     ) -> (Chat, String, Agents) {
         let store = Store::open(dir).unwrap();
+        store
+            .save_settings(&binome_store::Settings {
+                containers: ContainerPref::Off,
+                ..Default::default()
+            })
+            .unwrap();
         let project = store.create_project("Projet").unwrap();
         store
             .update_project(&project.id, |p| p.agents = vec![agent("a1", "Assistant")])
@@ -1369,6 +1557,109 @@ mod tests {
         chat.inner.store.trash_project(&id).unwrap();
         let err = chat.inner.resolve("a1").await.err().unwrap();
         assert!(err.starts_with("Projet illisible : "), "{err}");
+    }
+
+    #[cfg(unix)]
+    fn install(bin: &std::path::Path, name: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        let path = bin.join(name);
+        std::fs::write(&path, "#!/bin/sh\necho 1.0\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    fn set_containers(chat: &Chat, pref: ContainerPref) {
+        chat.inner
+            .store
+            .save_settings(&binome_store::Settings {
+                containers: pref,
+                ..Default::default()
+            })
+            .unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_container_setting_decides_how_an_agent_is_launched() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = tempfile::tempdir().unwrap();
+        install(bin.path(), "opencode");
+        let (chat, id, discovery) = chat_in(dir.path(), vec![bin.path().to_path_buf()]);
+        chat.inner
+            .store
+            .update_project(&id, |p| p.agents[0].harness = "opencode".into())
+            .unwrap();
+        discovery.scan_and_connect().await;
+
+        // Sur le PC : la commande ACP du harness détecté.
+        let resolved = chat.inner.resolve("a1").await.unwrap();
+        match resolved.launch {
+            Launch::Pc(command) => assert_eq!(command.args, ["acp"]),
+            Launch::Container(_) => panic!("devait tourner sur le PC"),
+        }
+
+        // Automatique sans moteur : l'erreur du choix, pas un lancement sur le PC.
+        set_containers(&chat, ContainerPref::Auto);
+        let err = chat.inner.resolve("a1").await.err().unwrap();
+        assert!(
+            err.starts_with("Aucun moteur de conteneurs trouvé"),
+            "{err}"
+        );
+        set_containers(&chat, ContainerPref::Docker);
+        install(bin.path(), "podman");
+        discovery.scan_and_connect().await;
+        let err = chat.inner.resolve("a1").await.err().unwrap();
+        assert!(err.starts_with("Docker n'est pas installé"), "{err}");
+
+        // Avec Podman : un plan de conteneur, avec la recette du harness et le
+        // dossier personnel de la recherche.
+        set_containers(&chat, ContainerPref::Auto);
+        let resolved = chat.inner.resolve("a1").await.unwrap();
+        let Launch::Container(plan) = resolved.launch else {
+            panic!("devait tourner dans un conteneur");
+        };
+        assert_eq!(plan.runtime.path, bin.path().join("podman"));
+        assert_eq!(plan.harness_id, "opencode");
+        assert_eq!(plan.harness_name, "opencode");
+        assert_eq!(plan.recipe.program, "opencode");
+        assert_eq!(
+            plan.pc_home, None,
+            "la recherche de ce test n'a pas de dossier personnel"
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_harness_needs_no_acp_command_on_the_pc_to_run_in_a_container() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = tempfile::tempdir().unwrap();
+        // Un « claude » sans npx à côté : pas de lancement ACP sur le PC.
+        install(bin.path(), "claude");
+        install(bin.path(), "podman");
+        install(bin.path(), "goose");
+        let (chat, id, discovery) = chat_in(dir.path(), vec![bin.path().to_path_buf()]);
+        discovery.scan_and_connect().await;
+        chat.inner
+            .store
+            .update_project(&id, |p| p.agents[0].harness = "claude-code".into())
+            .unwrap();
+        set_containers(&chat, ContainerPref::Off);
+        assert!(chat.inner.resolve("a1").await.is_err());
+        set_containers(&chat, ContainerPref::Podman);
+        assert!(matches!(
+            chat.inner.resolve("a1").await.unwrap().launch,
+            Launch::Container(_)
+        ));
+
+        // Un harness sans recette de conteneur : message clair.
+        chat.inner
+            .store
+            .update_project(&id, |p| p.agents[0].harness = "goose".into())
+            .unwrap();
+        let err = chat.inner.resolve("a1").await.err().unwrap();
+        assert_eq!(
+            err,
+            "goose ne sait pas encore tourner en conteneur ; choisis « Sur le PC » dans les Réglages pour l'utiliser."
+        );
     }
 
     fn agent_message(author: &str, text: &str) -> ChatMessage {

@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest";
 import type { ConfigOption, Harness, ProjectAgent, Settings } from "./api";
 import * as T from "./settings";
 
-const settings = (): Settings => ({ theme: "system", harnesses: {}, defaultHarness: null, writeMode: "direct", relayLimit: 8 });
+const settings = (): Settings => ({
+  theme: "system",
+  harnesses: {},
+  defaultHarness: null,
+  writeMode: "direct",
+  relayLimit: 8,
+  containers: "auto",
+});
 
 const harness = (id: string, options: ConfigOption[] = []): Harness => ({
   id,
@@ -151,5 +158,38 @@ describe("withRelayLimit", () => {
   it("ne touche pas au reste", () => {
     const s = { ...settings(), theme: "dark" as const };
     expect(T.withRelayLimit(s, 5)).toEqual({ ...s, relayLimit: 5 });
+  });
+});
+
+describe("conteneurs", () => {
+  it("propose les quatre choix, automatique d'abord", () => {
+    expect(T.CONTAINER_CHOICES).toEqual([
+      { value: "auto", label: "Automatique (Podman, sinon Docker)" },
+      { value: "podman", label: "Podman" },
+      { value: "docker", label: "Docker" },
+      { value: "off", label: "Sur le PC, sans conteneur" },
+    ]);
+    expect(T.CONTAINER_CHOICES[0].value).toBe(T.DEFAULT_CONTAINERS);
+    expect(T.DEFAULT_CONTAINERS).toBe("auto");
+  });
+
+  it("change le choix sans toucher l'original ni le reste", () => {
+    const s = { ...settings(), relayLimit: 3, defaultHarness: "codex" };
+    const next = T.withContainers(s, "docker");
+    expect(next).toEqual({ ...s, containers: "docker" });
+    expect(s.containers).toBe("auto");
+    expect(T.withContainers(next, "off").containers).toBe("off");
+  });
+
+  it("dit quels moteurs sont détectés", () => {
+    expect(T.containerStatus([])).toBe("Aucun moteur de conteneurs détecté");
+    expect(T.containerStatus([{ kind: "podman", path: "/usr/bin/podman" }])).toBe("Podman détecté : /usr/bin/podman");
+    expect(T.containerStatus([{ kind: "docker", path: "/usr/bin/docker" }])).toBe("Docker détecté : /usr/bin/docker");
+    expect(
+      T.containerStatus([
+        { kind: "podman", path: "/usr/bin/podman" },
+        { kind: "docker", path: "/usr/bin/docker" },
+      ]),
+    ).toBe("Podman détecté : /usr/bin/podman ; Docker détecté : /usr/bin/docker");
   });
 });

@@ -1,0 +1,1052 @@
+//! Faire tourner les agents dans un conteneur Podman ou Docker.
+//!
+//! Chaque session ACP d'un projet tourne dans un conteneur où l'agent est
+//! root, avec comme seul dossier du PC le dossier de travail du projet, monté
+//! sur `/projet`. Le conteneur partage le réseau du PC (`--network host`) :
+//! les modèles locaux et le moteur Binome restent joignables. Voir
+//! `docs/conteneurs.md`.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use serde::Serialize;
+use tokio::process::Command;
+
+use crate::acp::AcpCommand;
+use crate::catalog::ContainerRecipe;
+use crate::detect;
+
+/// Le pont MCP installé dans l'image (`/usr/local/bin/binome-mcp <url> <jeton>`).
+pub const MCP_BRIDGE: &str = include_str!("binome-mcp.js");
+
+/// Délai de construction d'une image : le premier lancement télécharge Node et
+/// les paquets du harness.
+pub const BUILD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RuntimeKind {
+    Podman,
+    Docker,
+}
+
+/// Un moteur de conteneurs trouvé sur le PC.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Runtime {
+    pub kind: RuntimeKind,
+    pub path: PathBuf,
+}
+
+/// Le choix de l'humain (réglage « Conteneurs »).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RuntimeChoice {
+    /// Podman s'il est installé, sinon Docker.
+    #[default]
+    Auto,
+    Podman,
+    Docker,
+    /// Sur le PC, sans conteneur.
+    Off,
+}
+
+impl RuntimeKind {
+    /// Nom de la commande.
+    fn command(self) -> &'static str {
+        match self {
+            RuntimeKind::Podman => "podman",
+            RuntimeKind::Docker => "docker",
+        }
+    }
+
+    /// Nom pour les messages.
+    fn title(self) -> &'static str {
+        match self {
+            RuntimeKind::Podman => "Podman",
+            RuntimeKind::Docker => "Docker",
+        }
+    }
+}
+
+/// Cherche Podman puis Docker dans `dirs`.
+pub fn find_runtimes(dirs: &[PathBuf]) -> Vec<Runtime> {
+    [RuntimeKind::Podman, RuntimeKind::Docker]
+        .into_iter()
+        .filter_map(|kind| {
+            detect::find_command(kind.command(), dirs).map(|path| Runtime { kind, path })
+        })
+        .collect()
+}
+
+/// Le moteur à utiliser, ou `None` pour lancer directement sur le PC.
+pub fn pick(runtimes: &[Runtime], choice: RuntimeChoice) -> Result<Option<Runtime>, String> {
+    let of_kind = |kind: RuntimeKind| runtimes.iter().find(|r| r.kind == kind).cloned();
+    let missing = |kind: RuntimeKind| {
+        format!(
+            "{} n'est pas installé : installe-le, ou choisis un autre moteur ou « Sur le PC, sans conteneur » dans les Réglages.",
+            kind.title()
+        )
+    };
+    match choice {
+        RuntimeChoice::Off => Ok(None),
+        RuntimeChoice::Podman => of_kind(RuntimeKind::Podman)
+            .map(Some)
+            .ok_or_else(|| missing(RuntimeKind::Podman)),
+        RuntimeChoice::Docker => of_kind(RuntimeKind::Docker)
+            .map(Some)
+            .ok_or_else(|| missing(RuntimeKind::Docker)),
+        RuntimeChoice::Auto => of_kind(RuntimeKind::Podman)
+            .or_else(|| of_kind(RuntimeKind::Docker))
+            .map(Some)
+            .ok_or_else(|| {
+                "Aucun moteur de conteneurs trouvé : installe Podman (ou Docker), ou choisis « Sur le PC, sans conteneur » dans les Réglages.".to_string()
+            }),
+    }
+}
+
+/// Empreinte FNV-1a 64 bits : stable d'une version à l'autre (contrairement à
+/// `DefaultHasher`), ce qui garde le nom des images.
+pub fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// Le `Containerfile` de l'image d'un harness.
+pub fn containerfile(recipe: &ContainerRecipe) -> String {
+    format!(
+        "FROM docker.io/library/node:22-bookworm-slim\n\
+         RUN apt-get update \\\n \
+         && apt-get install -y --no-install-recommends git curl ca-certificates python3 python3-pip python3-venv ripgrep jq procps \\\n \
+         && rm -rf /var/lib/apt/lists/*\n\
+         RUN npm install -g {packages}\n\
+         COPY binome-mcp.js /usr/local/bin/binome-mcp\n\
+         RUN chmod +x /usr/local/bin/binome-mcp\n\
+         LABEL fr.binome.pont={bridge:016x}\n\
+         WORKDIR /projet\n\
+         ENV HOME=/root\n",
+        packages = recipe.packages.join(" "),
+        bridge = fnv1a(MCP_BRIDGE.as_bytes()),
+    )
+}
+
+/// Nom de l'image : `binome-<harness>:<12 hex du Containerfile>`. Il change
+/// avec la recette : l'image se reconstruit.
+pub fn image_tag(harness_id: &str, recipe: &ContainerRecipe) -> String {
+    let hash = format!("{:016x}", fnv1a(containerfile(recipe).as_bytes()));
+    format!("binome-{harness_id}:{}", &hash[..12])
+}
+
+/// S'assure que l'image du harness existe, la construit sinon, et rend son nom.
+/// `progress` reçoit les étapes longues (la construction).
+pub async fn ensure_image(
+    runtime: &Runtime,
+    harness_id: &str,
+    recipe: &ContainerRecipe,
+    progress: impl Fn(&str),
+) -> Result<String, String> {
+    ensure_image_within(runtime, harness_id, recipe, progress, BUILD_TIMEOUT).await
+}
+
+/// Une construction à la fois par image : deux agents du même harness qui
+/// démarrent ensemble n'en lancent qu'une.
+fn build_lock(tag: &str) -> Arc<tokio::sync::Mutex<()>> {
+    static LOCKS: OnceLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> = OnceLock::new();
+    let mut locks = LOCKS.get_or_init(Mutex::default).lock().unwrap();
+    Arc::clone(locks.entry(tag.to_string()).or_default())
+}
+
+/// Comme [`ensure_image`], avec un délai de construction donné.
+pub async fn ensure_image_within(
+    runtime: &Runtime,
+    harness_id: &str,
+    recipe: &ContainerRecipe,
+    progress: impl Fn(&str),
+    timeout: Duration,
+) -> Result<String, String> {
+    let tag = image_tag(harness_id, recipe);
+    let lock = build_lock(&tag);
+    let _building = lock.lock().await;
+    if has_image(runtime, &tag).await? {
+        return Ok(tag);
+    }
+    progress(&format!("Construction de l'image {tag}…"));
+    build_image(runtime, &tag, recipe, timeout).await?;
+    Ok(tag)
+}
+
+fn cannot_run(runtime: &Runtime, e: &std::io::Error) -> String {
+    format!("Impossible de lancer {} : {e}", runtime.path.display())
+}
+
+/// `<moteur> image inspect <image>` réussit-il ?
+async fn has_image(runtime: &Runtime, tag: &str) -> Result<bool, String> {
+    let mut command = Command::new(&runtime.path);
+    command
+        .args(["image", "inspect", tag])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    let mut child = detect::spawn(&mut command)
+        .await
+        .map_err(|e| cannot_run(runtime, &e))?;
+    let status = child.wait().await.map_err(|e| cannot_run(runtime, &e))?;
+    Ok(status.success())
+}
+
+/// Construit l'image dans un dossier temporaire qui contient le
+/// `Containerfile` et le pont MCP.
+async fn build_image(
+    runtime: &Runtime,
+    tag: &str,
+    recipe: &ContainerRecipe,
+    timeout: Duration,
+) -> Result<(), String> {
+    let context = tempfile::tempdir().map_err(|e| format!("Dossier de construction : {e}"))?;
+    let file = context.path().join("Containerfile");
+    std::fs::write(&file, containerfile(recipe))
+        .and_then(|()| std::fs::write(context.path().join("binome-mcp.js"), MCP_BRIDGE))
+        .map_err(|e| format!("Dossier de construction : {e}"))?;
+    let mut command = Command::new(&runtime.path);
+    // `-f` : Docker ne cherche pas `Containerfile` tout seul.
+    command
+        .args(["build", "-t", tag, "-f"])
+        .arg(&file)
+        .arg(context.path())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    let child = detect::spawn(&mut command)
+        .await
+        .map_err(|e| cannot_run(runtime, &e))?;
+    let output = match tokio::time::timeout(timeout, child.wait_with_output()).await {
+        Err(_) => {
+            return Err(format!(
+                "La construction de l'image {tag} n'est pas terminée après {} secondes.",
+                timeout.as_secs()
+            ));
+        }
+        Ok(Err(e)) => return Err(cannot_run(runtime, &e)),
+        Ok(Ok(output)) => output,
+    };
+    if output.status.success() {
+        return Ok(());
+    }
+    let text = String::from_utf8_lossy(if output.stderr.is_empty() {
+        &output.stdout
+    } else {
+        &output.stderr
+    })
+    .into_owned();
+    let lines: Vec<&str> = text
+        .lines()
+        .map(str::trim_end)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let tail = lines[lines.len().saturating_sub(10)..].join(" / ");
+    Err(format!(
+        "La construction de l'image {tag} a échoué ({}) : {tail}",
+        output.status
+    ))
+}
+
+/// Le dossier qui garde la copie de la configuration d'un harness, monté sur
+/// `/root` : `<racine des projets>/.conteneurs/<harness>/home`.
+pub fn home_copy(root: &Path, harness_id: &str) -> PathBuf {
+    root.join(".conteneurs").join(harness_id).join("home")
+}
+
+/// Copie `config` (chemins relatifs à `home_pc`) vers `dest`, sans jamais
+/// toucher au PC : seuls les fichiers absents de la copie ou plus récents sur
+/// le PC sont copiés ; les liens symboliques et les chemins absents sont
+/// ignorés. Une erreur sur un fichier est notée et n'arrête pas le reste : la
+/// session démarre avec ce qui a pu être copié.
+pub fn sync_config(home_pc: &Path, dest: &Path, config: &[&str]) {
+    for rel in config {
+        sync_entry(home_pc, dest, Path::new(rel));
+    }
+}
+
+fn sync_entry(home_pc: &Path, dest: &Path, rel: &Path) {
+    let src = home_pc.join(rel);
+    let Ok(meta) = std::fs::symlink_metadata(&src) else {
+        return;
+    };
+    if meta.is_dir() {
+        if let Err(e) = real_dir(dest, rel) {
+            tracing::warn!("configuration du conteneur : {} : {e}", rel.display());
+            return;
+        }
+        let Ok(entries) = std::fs::read_dir(&src) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            sync_entry(home_pc, dest, &rel.join(entry.file_name()));
+        }
+    } else if meta.is_file() {
+        let target = dest.join(rel);
+        if !is_newer(&meta, &target) {
+            return;
+        }
+        if let Err(e) = copy_file(&src, dest, rel) {
+            tracing::warn!("configuration du conteneur : {} : {e}", rel.display());
+        }
+    }
+}
+
+/// Le fichier du PC est-il à copier : absent de la copie, ou plus récent ?
+fn is_newer(src: &std::fs::Metadata, target: &Path) -> bool {
+    let Ok(copy) = std::fs::symlink_metadata(target) else {
+        return true;
+    };
+    // Un lien n'est pas une copie : il est remplacé.
+    if copy.is_symlink() {
+        return true;
+    }
+    match (src.modified(), copy.modified()) {
+        (Ok(src), Ok(copy)) => src > copy,
+        _ => false,
+    }
+}
+
+/// Crée `dest/rel` en vérifiant que chaque dossier est un vrai dossier. La
+/// copie est partagée avec le conteneur, où l'agent est root : un lien
+/// symbolique qu'il y aurait posé ne doit pas rediriger nos écritures hors de
+/// la copie.
+fn real_dir(dest: &Path, rel: &Path) -> std::io::Result<PathBuf> {
+    let mut path = dest.to_path_buf();
+    std::fs::create_dir_all(&path)?;
+    for part in rel.components() {
+        path.push(part);
+        match std::fs::symlink_metadata(&path) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => {
+                std::fs::remove_file(&path)?;
+                std::fs::create_dir(&path)?;
+            }
+            Err(_) => std::fs::create_dir(&path)?,
+        }
+    }
+    Ok(path)
+}
+
+fn copy_file(src: &Path, dest: &Path, rel: &Path) -> std::io::Result<()> {
+    if let Some(parent) = rel.parent() {
+        real_dir(dest, parent)?;
+    }
+    let target = dest.join(rel);
+    if std::fs::symlink_metadata(&target).is_ok_and(|m| m.is_symlink()) {
+        std::fs::remove_file(&target)?;
+    }
+    std::fs::copy(src, &target).map(|_| ())
+}
+
+/// Nom du conteneur d'une session : `binome-<projet>-<agent>-<suffixe>`,
+/// réduit aux caractères que Docker et Podman acceptent.
+pub fn container_name(project: &str, agent: &str, suffix: &str) -> String {
+    let clean = |text: &str| -> String {
+        text.chars()
+            .map(|c| c.to_ascii_lowercase())
+            .map(|c| {
+                if c.is_ascii_lowercase() || c.is_ascii_digit() || "_.-".contains(c) {
+                    c
+                } else {
+                    '-'
+                }
+            })
+            .collect()
+    };
+    let short = |text: &str| clean(text).chars().take(20).collect::<String>();
+    format!(
+        "binome-{}-{}-{}",
+        short(project),
+        short(agent),
+        clean(suffix)
+    )
+}
+
+/// `<moteur> run …` : lance le programme ACP du harness dans le conteneur.
+pub fn run_command(
+    runtime: &Runtime,
+    image: &str,
+    name: &str,
+    project_dir: &Path,
+    home_copy: &Path,
+    recipe: &ContainerRecipe,
+) -> AcpCommand {
+    let mut args: Vec<String> = [
+        "run",
+        "--rm",
+        "-i",
+        "--init",
+        "--name",
+        name,
+        "--network",
+        "host",
+        "--security-opt",
+        "label=disable",
+        "-v",
+    ]
+    .map(String::from)
+    .to_vec();
+    args.push(format!("{}:/projet", project_dir.display()));
+    args.push("-v".into());
+    args.push(format!("{}:/root", home_copy.display()));
+    args.extend(["-w", "/projet"].map(String::from));
+    for (key, value) in recipe.env {
+        args.push("-e".into());
+        args.push(format!("{key}={value}"));
+    }
+    args.push(image.to_string());
+    args.push(recipe.program.to_string());
+    args.extend(recipe.args.iter().map(|a| a.to_string()));
+    AcpCommand {
+        program: runtime.path.clone(),
+        args,
+        env: vec![],
+    }
+}
+
+/// `<moteur> rm -f <nom>` : retire le conteneur (Docker ne l'arrête pas quand
+/// on tue son client).
+pub fn remove_command(runtime: &Runtime, name: &str) -> AcpCommand {
+    AcpCommand {
+        program: runtime.path.clone(),
+        args: ["rm", "-f", name].map(String::from).to_vec(),
+        env: vec![],
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use crate::catalog::agent;
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::SystemTime;
+
+    fn recipe(id: &str) -> ContainerRecipe {
+        agent(id).unwrap().container.unwrap()
+    }
+
+    fn runtime(kind: RuntimeKind, path: &str) -> Runtime {
+        Runtime {
+            kind,
+            path: PathBuf::from(path),
+        }
+    }
+
+    fn podman() -> Runtime {
+        runtime(RuntimeKind::Podman, "/usr/bin/podman")
+    }
+
+    fn docker() -> Runtime {
+        runtime(RuntimeKind::Docker, "/usr/bin/docker")
+    }
+
+    fn script(dir: &Path, name: &str, body: &str) {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    // --- Détection et choix ---------------------------------------------------
+
+    #[test]
+    fn podman_and_docker_are_found_in_that_order() {
+        let a = tempfile::tempdir().unwrap();
+        let b = tempfile::tempdir().unwrap();
+        script(b.path(), "docker", "");
+        script(a.path(), "podman", "");
+        let dirs = [a.path().to_path_buf(), b.path().to_path_buf()];
+        assert_eq!(
+            find_runtimes(&dirs),
+            [
+                runtime(
+                    RuntimeKind::Podman,
+                    a.path().join("podman").to_str().unwrap()
+                ),
+                runtime(
+                    RuntimeKind::Docker,
+                    b.path().join("docker").to_str().unwrap()
+                ),
+            ]
+        );
+        assert_eq!(find_runtimes(&dirs[1..]).len(), 1);
+        assert_eq!(find_runtimes(&dirs[1..])[0].kind, RuntimeKind::Docker);
+        assert!(find_runtimes(&[]).is_empty());
+    }
+
+    #[test]
+    fn automatic_choice_prefers_podman_then_docker() {
+        let both = [docker(), podman()];
+        assert_eq!(pick(&both, RuntimeChoice::Auto), Ok(Some(podman())));
+        assert_eq!(pick(&[docker()], RuntimeChoice::Auto), Ok(Some(docker())));
+        let error = pick(&[], RuntimeChoice::Auto).unwrap_err();
+        assert_eq!(
+            error,
+            "Aucun moteur de conteneurs trouvé : installe Podman (ou Docker), ou choisis « Sur le PC, sans conteneur » dans les Réglages."
+        );
+    }
+
+    #[test]
+    fn a_named_engine_is_that_one_or_an_error() {
+        let both = [podman(), docker()];
+        assert_eq!(pick(&both, RuntimeChoice::Docker), Ok(Some(docker())));
+        assert_eq!(pick(&both, RuntimeChoice::Podman), Ok(Some(podman())));
+        let no_docker = pick(&[podman()], RuntimeChoice::Docker).unwrap_err();
+        assert!(
+            no_docker.starts_with("Docker n'est pas installé"),
+            "{no_docker}"
+        );
+        assert!(
+            no_docker.contains("« Sur le PC, sans conteneur »"),
+            "{no_docker}"
+        );
+        let no_podman = pick(&[docker()], RuntimeChoice::Podman).unwrap_err();
+        assert!(
+            no_podman.starts_with("Podman n'est pas installé"),
+            "{no_podman}"
+        );
+    }
+
+    #[test]
+    fn off_means_no_container() {
+        assert_eq!(pick(&[podman(), docker()], RuntimeChoice::Off), Ok(None));
+        assert_eq!(pick(&[], RuntimeChoice::Off), Ok(None));
+    }
+
+    // --- Image ----------------------------------------------------------------
+
+    #[test]
+    fn an_image_has_fifteen_minutes_to_build() {
+        assert_eq!(BUILD_TIMEOUT, Duration::from_secs(900));
+    }
+
+    #[test]
+    fn the_hash_is_stable_fnv_1a() {
+        assert_eq!(fnv1a(b""), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(fnv1a(b"a"), 0xaf63_dc4c_8601_ec8c);
+        assert_eq!(fnv1a(b"foobar"), 0x8594_4171_f739_67e8);
+    }
+
+    #[test]
+    fn the_containerfile_installs_the_packages_and_the_mcp_bridge() {
+        let file = containerfile(&recipe("claude-code"));
+        let lines: Vec<&str> = file.lines().collect();
+        assert_eq!(lines[0], "FROM docker.io/library/node:22-bookworm-slim");
+        assert!(file.contains(
+            "apt-get install -y --no-install-recommends git curl ca-certificates python3 python3-pip python3-venv ripgrep jq procps"
+        ));
+        assert!(file.contains("rm -rf /var/lib/apt/lists/*"));
+        assert!(lines.contains(
+            &"RUN npm install -g @anthropic-ai/claude-code @agentclientprotocol/claude-agent-acp"
+        ));
+        assert!(lines.contains(&"COPY binome-mcp.js /usr/local/bin/binome-mcp"));
+        assert!(lines.contains(&"RUN chmod +x /usr/local/bin/binome-mcp"));
+        assert!(lines.contains(&"WORKDIR /projet"));
+        assert!(lines.contains(&"ENV HOME=/root"));
+        // Le pont fait partie de l'image : s'il change, l'image aussi.
+        assert!(file.contains(&format!("{:016x}", fnv1a(MCP_BRIDGE.as_bytes()))));
+        assert!(containerfile(&recipe("opencode")).contains("RUN npm install -g opencode-ai\n"));
+    }
+
+    #[test]
+    fn the_image_tag_is_stable_and_follows_the_recipe() {
+        let tag = image_tag("opencode", &recipe("opencode"));
+        assert_eq!(tag, image_tag("opencode", &recipe("opencode")));
+        let (name, hash) = tag.split_once(':').unwrap();
+        assert_eq!(name, "binome-opencode");
+        assert_eq!(hash.len(), 12);
+        assert!(hash.chars().all(|c| c.is_ascii_hexdigit()), "{hash}");
+        // Le même nom, la recette d'un autre harness : une autre image.
+        let other = image_tag("opencode", &recipe("gemini"));
+        assert_ne!(tag, other);
+        // Les douze premiers chiffres de l'empreinte du Containerfile.
+        let full = format!(
+            "{:016x}",
+            fnv1a(containerfile(&recipe("opencode")).as_bytes())
+        );
+        assert_eq!(hash, &full[..12]);
+        let mut changed = recipe("opencode");
+        changed.packages = &["opencode-ai", "autre"];
+        assert_ne!(image_tag("opencode", &changed), tag);
+        assert_eq!(
+            image_tag("pi", &recipe("opencode")).split(':').next(),
+            Some("binome-pi")
+        );
+    }
+
+    /// Un faux moteur de conteneurs : il journalise ses arguments dans `log` ;
+    /// `image inspect` réussit une fois `image` créé ; `build` crée `image`
+    /// (après une pause, si `build-delay` existe) et garde le contexte reçu, ou
+    /// échoue si `build-fails` existe.
+    fn fake_engine(dir: &Path) -> Runtime {
+        script(
+            dir,
+            "podman",
+            r#"d=$(dirname "$0")
+echo "$@" >> "$d/log"
+if [ "$1" = image ] && [ "$2" = inspect ]; then [ -e "$d/image" ]; exit $?; fi
+if [ "$1" = build ]; then
+  if [ -e "$d/build-fails" ]; then echo "étape 1" ; echo "E: paquet introuvable" >&2; echo "erreur finale" >&2; exit 1; fi
+  if [ -e "$d/build-hangs" ]; then exec sleep 30; fi
+  [ -e "$d/build-delay" ] && sleep 0.3
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -f) cp "$2" "$d/contexte-containerfile"; shift ;;
+      *) last="$1" ;;
+    esac
+    shift
+  done
+  cp "$last/binome-mcp.js" "$d/contexte-pont.js"
+  touch "$d/image"
+  exit 0
+fi
+exit 0
+"#,
+        );
+        Runtime {
+            kind: RuntimeKind::Podman,
+            path: dir.join("podman"),
+        }
+    }
+
+    fn log(dir: &Path) -> Vec<String> {
+        std::fs::read_to_string(dir.join("log"))
+            .unwrap_or_default()
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_missing_image_is_built_with_the_right_tag_and_context() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = fake_engine(dir.path());
+        let steps = std::sync::Mutex::new(Vec::new());
+        let tag = ensure_image(&engine, "opencode", &recipe("opencode"), |s| {
+            steps.lock().unwrap().push(s.to_string())
+        })
+        .await
+        .unwrap();
+        assert_eq!(tag, image_tag("opencode", &recipe("opencode")));
+        let calls = log(dir.path());
+        assert_eq!(calls.len(), 2, "{calls:?}");
+        assert_eq!(calls[0], format!("image inspect {tag}"));
+        let build = calls[1]
+            .strip_prefix(&format!("build -t {tag} -f "))
+            .unwrap();
+        let (file, context) = build.split_once("/Containerfile ").unwrap();
+        assert_eq!(
+            file, context,
+            "le Containerfile est dans le dossier du contexte"
+        );
+        // Le contexte contenait le Containerfile et le pont, puis il est supprimé.
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("contexte-containerfile")).unwrap(),
+            containerfile(&recipe("opencode"))
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("contexte-pont.js")).unwrap(),
+            MCP_BRIDGE
+        );
+        assert!(!Path::new(context).exists(), "contexte temporaire supprimé");
+        let steps = steps.into_inner().unwrap();
+        assert_eq!(steps.len(), 1);
+        assert!(steps[0].contains(&tag), "{steps:?}");
+    }
+
+    #[tokio::test]
+    async fn an_existing_image_is_not_rebuilt() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = fake_engine(dir.path());
+        std::fs::write(dir.path().join("image"), "").unwrap();
+        let steps = std::sync::Mutex::new(0);
+        let tag = ensure_image(&engine, "opencode", &recipe("opencode"), |_| {
+            *steps.lock().unwrap() += 1
+        })
+        .await
+        .unwrap();
+        assert_eq!(log(dir.path()), [format!("image inspect {tag}")]);
+        assert_eq!(*steps.lock().unwrap(), 0, "rien à annoncer");
+    }
+
+    #[tokio::test]
+    async fn a_failed_build_reports_the_last_lines_of_the_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = fake_engine(dir.path());
+        std::fs::write(dir.path().join("build-fails"), "").unwrap();
+        let error = ensure_image(&engine, "opencode", &recipe("opencode"), |_| {})
+            .await
+            .unwrap_err();
+        assert!(
+            error.starts_with("La construction de l'image binome-opencode:"),
+            "{error}"
+        );
+        assert!(error.contains("E: paquet introuvable"), "{error}");
+        assert!(error.contains("erreur finale"), "{error}");
+        assert!(
+            !error.contains("étape 1"),
+            "stdout n'est pas l'erreur : {error}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_build_that_hangs_times_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = fake_engine(dir.path());
+        std::fs::write(dir.path().join("build-hangs"), "").unwrap();
+        let error = ensure_image_within(
+            &engine,
+            "opencode",
+            &recipe("opencode"),
+            |_| {},
+            Duration::from_millis(300),
+        )
+        .await
+        .unwrap_err();
+        assert!(error.contains("n'est pas terminée"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn an_engine_that_cannot_run_is_an_error() {
+        let engine = runtime(RuntimeKind::Podman, "/nulle/part/podman");
+        let error = ensure_image(&engine, "opencode", &recipe("opencode"), |_| {})
+            .await
+            .unwrap_err();
+        assert!(error.contains("/nulle/part/podman"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn two_agents_of_a_harness_share_one_build() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = fake_engine(dir.path());
+        std::fs::write(dir.path().join("build-delay"), "").unwrap();
+        let r = recipe("opencode");
+        let (a, b) = tokio::join!(
+            ensure_image(&engine, "opencode", &r, |_| {}),
+            ensure_image(&engine, "opencode", &r, |_| {}),
+        );
+        assert_eq!(a.unwrap(), b.unwrap());
+        let builds = log(dir.path())
+            .iter()
+            .filter(|l| l.starts_with("build "))
+            .count();
+        assert_eq!(builds, 1);
+    }
+
+    // --- Configuration copiée -------------------------------------------------
+
+    #[test]
+    fn the_config_copy_lives_in_the_projects_root() {
+        assert_eq!(
+            home_copy(Path::new("/données"), "opencode"),
+            Path::new("/données/.conteneurs/opencode/home")
+        );
+    }
+
+    fn write(path: &Path, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    fn set_age(path: &Path, seconds_ago: u64) {
+        let file = std::fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(SystemTime::now() - Duration::from_secs(seconds_ago))
+            .unwrap();
+    }
+
+    fn read(path: &Path) -> String {
+        std::fs::read_to_string(path).unwrap()
+    }
+
+    #[test]
+    fn the_config_is_copied_recursively_and_the_pc_is_left_alone() {
+        let pc = tempfile::tempdir().unwrap();
+        let dest = tempfile::tempdir().unwrap();
+        write(
+            &pc.path().join(".config/opencode/opencode.json"),
+            "réglages",
+        );
+        write(&pc.path().join(".config/opencode/sous/auth.json"), "compte");
+        write(&pc.path().join(".local/share/opencode/auth.json"), "clé");
+        write(&pc.path().join(".autre/secret"), "pas demandé");
+        std::fs::set_permissions(
+            pc.path().join(".local/share/opencode/auth.json"),
+            std::fs::Permissions::from_mode(0o600),
+        )
+        .unwrap();
+        let before = std::fs::metadata(pc.path().join(".config/opencode/opencode.json"))
+            .unwrap()
+            .modified()
+            .unwrap();
+
+        sync_config(
+            pc.path(),
+            dest.path(),
+            &[".config/opencode", ".local/share/opencode", ".absent"],
+        );
+
+        assert_eq!(
+            read(&dest.path().join(".config/opencode/opencode.json")),
+            "réglages"
+        );
+        assert_eq!(
+            read(&dest.path().join(".config/opencode/sous/auth.json")),
+            "compte"
+        );
+        assert_eq!(
+            read(&dest.path().join(".local/share/opencode/auth.json")),
+            "clé"
+        );
+        assert!(
+            !dest.path().join(".autre").exists(),
+            "seulement ce qui est demandé"
+        );
+        assert!(!dest.path().join(".absent").exists());
+        let mode = std::fs::metadata(dest.path().join(".local/share/opencode/auth.json"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600, "les droits suivent");
+        // Rien n'a changé sur le PC.
+        assert_eq!(
+            read(&pc.path().join(".config/opencode/opencode.json")),
+            "réglages"
+        );
+        assert_eq!(
+            std::fs::metadata(pc.path().join(".config/opencode/opencode.json"))
+                .unwrap()
+                .modified()
+                .unwrap(),
+            before
+        );
+    }
+
+    #[test]
+    fn a_single_file_can_be_copied_too() {
+        let pc = tempfile::tempdir().unwrap();
+        let dest = tempfile::tempdir().unwrap();
+        write(&pc.path().join(".claude.json"), "{}");
+        sync_config(pc.path(), dest.path(), &[".claude.json"]);
+        assert_eq!(read(&dest.path().join(".claude.json")), "{}");
+    }
+
+    #[test]
+    fn only_what_is_newer_on_the_pc_is_copied_again() {
+        let pc = tempfile::tempdir().unwrap();
+        let dest = tempfile::tempdir().unwrap();
+        let (src, copy) = (pc.path().join(".c/a"), dest.path().join(".c/a"));
+        // Le fichier du PC est écrit après la copie, puis vieilli : sans cela,
+        // il serait le plus récent.
+        write(&copy, "du conteneur");
+        std::thread::sleep(Duration::from_millis(50));
+        write(&src, "du PC");
+        set_age(&src, 100);
+        set_age(&copy, 10);
+        // La copie est plus récente : le conteneur a mis à jour son jeton.
+        sync_config(pc.path(), dest.path(), &[".c"]);
+        assert_eq!(read(&copy), "du conteneur");
+        // Le PC change ensuite : il est plus récent, il gagne.
+        write(&src, "nouveau du PC");
+        sync_config(pc.path(), dest.path(), &[".c"]);
+        assert_eq!(read(&copy), "nouveau du PC");
+        // Un fichier absent de la copie est ajouté, même ancien.
+        write(&pc.path().join(".c/b"), "ancien");
+        set_age(&pc.path().join(".c/b"), 1000);
+        sync_config(pc.path(), dest.path(), &[".c"]);
+        assert_eq!(read(&dest.path().join(".c/b")), "ancien");
+        // Aucune de ces copies n'a touché au PC.
+        assert_eq!(read(&src), "nouveau du PC");
+    }
+
+    #[test]
+    fn symbolic_links_are_ignored() {
+        let pc = tempfile::tempdir().unwrap();
+        let dest = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        write(&outside.path().join("secret"), "hors du dossier");
+        write(&pc.path().join(".c/vrai"), "vrai");
+        std::os::unix::fs::symlink(outside.path().join("secret"), pc.path().join(".c/lien"))
+            .unwrap();
+        std::os::unix::fs::symlink(outside.path(), pc.path().join(".c/dossier")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), pc.path().join(".racine")).unwrap();
+        sync_config(pc.path(), dest.path(), &[".c", ".racine"]);
+        assert_eq!(read(&dest.path().join(".c/vrai")), "vrai");
+        assert!(!dest.path().join(".c/lien").exists());
+        assert!(!dest.path().join(".c/dossier").exists());
+        assert!(!dest.path().join(".racine").exists());
+    }
+
+    #[test]
+    fn a_link_planted_in_the_copy_does_not_redirect_the_writes() {
+        let pc = tempfile::tempdir().unwrap();
+        let dest = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        write(&pc.path().join(".c/sous/a"), "du PC");
+        write(&pc.path().join(".d/b"), "du PC");
+        write(&pc.path().join(".e"), "du PC");
+        // L'agent (root dans le conteneur) a remplacé des dossiers de la copie
+        // et un fichier par des liens vers l'extérieur.
+        std::os::unix::fs::symlink(outside.path(), dest.path().join(".c")).unwrap();
+        std::fs::create_dir(dest.path().join(".d")).unwrap();
+        std::os::unix::fs::symlink(outside.path().join("cible"), dest.path().join(".d/b")).unwrap();
+        std::os::unix::fs::symlink(outside.path().join("cible-e"), dest.path().join(".e")).unwrap();
+
+        sync_config(pc.path(), dest.path(), &[".c", ".d", ".e"]);
+
+        assert_eq!(
+            std::fs::read_dir(outside.path()).unwrap().count(),
+            0,
+            "rien hors de la copie"
+        );
+        assert_eq!(read(&dest.path().join(".c/sous/a")), "du PC");
+        assert_eq!(read(&dest.path().join(".d/b")), "du PC");
+        assert_eq!(read(&dest.path().join(".e")), "du PC");
+        assert!(!dest.path().join(".c").is_symlink());
+    }
+
+    #[test]
+    fn a_file_as_old_as_its_copy_is_left_alone() {
+        let pc = tempfile::tempdir().unwrap();
+        let dest = tempfile::tempdir().unwrap();
+        let (src, copy) = (pc.path().join(".a"), dest.path().join(".a"));
+        write(&src, "du PC");
+        write(&copy, "copie");
+        let when = SystemTime::now() - Duration::from_secs(50);
+        for file in [&src, &copy] {
+            std::fs::File::options()
+                .write(true)
+                .open(file)
+                .unwrap()
+                .set_modified(when)
+                .unwrap();
+        }
+        sync_config(pc.path(), dest.path(), &[".a"]);
+        assert_eq!(read(&copy), "copie");
+    }
+
+    // --- Nom et commande ------------------------------------------------------
+
+    #[test]
+    fn a_container_name_only_uses_what_engines_accept() {
+        assert_eq!(
+            container_name("a1b2c3d4e5f6", "9f8e7d6c5b4a", "x7k2"),
+            "binome-a1b2c3d4e5f6-9f8e7d6c5b4a-x7k2"
+        );
+        assert_eq!(
+            container_name("Projet été", "Ré/dacteur", "AbC"),
+            "binome-projet--t--r--dacteur-abc"
+        );
+        let long = "a".repeat(80);
+        let name = container_name(&long, &long, "zz");
+        assert_eq!(
+            name,
+            format!("binome-{}-{}-zz", "a".repeat(20), "a".repeat(20))
+        );
+        let allowed = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "_.-".contains(c);
+        assert!(container_name("É_.-É", "ÉÉ", "É").chars().all(allowed));
+    }
+
+    /// Les arguments communs de `run`, jusqu'au `-w /projet` compris.
+    fn run_prefix() -> Vec<String> {
+        [
+            "run",
+            "--rm",
+            "-i",
+            "--init",
+            "--name",
+            "binome-p1-a1-ab12",
+            "--network",
+            "host",
+            "--security-opt",
+            "label=disable",
+            "-v",
+            "/données/p1/espace-agents:/projet",
+            "-v",
+            "/données/.conteneurs/opencode/home:/root",
+            "-w",
+            "/projet",
+        ]
+        .map(String::from)
+        .to_vec()
+    }
+
+    #[test]
+    fn the_run_command_shares_only_the_project_and_the_config_copy() {
+        let project = Path::new("/données/p1/espace-agents");
+        let home = Path::new("/données/.conteneurs/opencode/home");
+        for engine in [podman(), docker()] {
+            let cmd = run_command(
+                &engine,
+                "binome-opencode:abc",
+                "binome-p1-a1-ab12",
+                project,
+                home,
+                &recipe("opencode"),
+            );
+            let mut expected = run_prefix();
+            expected.extend(["binome-opencode:abc", "opencode", "acp"].map(String::from));
+            assert_eq!(cmd.program, engine.path);
+            assert_eq!(cmd.args, expected);
+            assert!(cmd.env.is_empty());
+        }
+    }
+
+    #[test]
+    fn the_harness_variables_go_through_dash_e_before_the_image() {
+        let cmd = run_command(
+            &docker(),
+            "binome-pi:abc",
+            "binome-p1-a1-ab12",
+            Path::new("/données/p1/espace-agents"),
+            Path::new("/données/.conteneurs/opencode/home"),
+            &recipe("pi"),
+        );
+        let mut expected = run_prefix();
+        expected
+            .extend(["-e", "PI_ACP_PI_COMMAND=pi", "binome-pi:abc", "pi-acp"].map(String::from));
+        assert_eq!(cmd.args, expected);
+    }
+
+    #[test]
+    fn a_session_container_is_removed_by_name() {
+        for engine in [podman(), docker()] {
+            let cmd = remove_command(&engine, "binome-p1-a1-ab12");
+            assert_eq!(cmd.program, engine.path);
+            assert_eq!(cmd.args, ["rm", "-f", "binome-p1-a1-ab12"]);
+            assert!(cmd.env.is_empty());
+        }
+    }
+
+    #[test]
+    fn every_recipe_names_a_program_and_packages() {
+        for spec in crate::CATALOG {
+            if let Some(recipe) = spec.container {
+                assert!(!recipe.packages.is_empty(), "{}", spec.id);
+                assert!(!recipe.program.is_empty(), "{}", spec.id);
+                assert!(!recipe.config.is_empty(), "{}", spec.id);
+            }
+        }
+        let with: Vec<&str> = crate::CATALOG
+            .iter()
+            .filter(|s| s.container.is_some())
+            .map(|s| s.id)
+            .collect();
+        assert_eq!(
+            with,
+            [
+                "claude-code",
+                "codex",
+                "pi",
+                "opencode",
+                "qwen-code",
+                "gemini"
+            ]
+        );
+    }
+}

@@ -16,6 +16,9 @@ const HOME = mkdtempSync(join(tmpdir(), "binome-e2e-home-"));
 // compris (relatif à la racine du dépôt, où cargo est lancé).
 const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CIBLE = resolve(RACINE, process.env.CARGO_TARGET_DIR || "target", "debug");
+// Le faux `podman` de e2e/harnais fait passer les agents par le chemin « conteneur » :
+// `binome-mcp` y est le pont Node de l'image, lancé avec le Node de Playwright.
+const MCP_JS = resolve(RACINE, "crates/binome-agents/src/binome-mcp.js");
 
 export default defineConfig({
   testDir: "e2e",
@@ -33,6 +36,7 @@ export default defineConfig({
     command:
       `cargo build -q -p binome -p binome-agents --bins && ` +
       `env -i PATH=${HARNAIS}:/usr/bin:/bin HOME=${HOME} BINOME_FAUX_HARNESS=${CIBLE}/binome-faux-harness ` +
+      `BINOME_NODE=${process.execPath} BINOME_MCP_JS=${MCP_JS} ` +
       `${CIBLE}/binome --port ${PORT} --no-open --token e2e --data ${DATA}`,
     cwd: "..",
     url: `http://127.0.0.1:${PORT}/api/health`,

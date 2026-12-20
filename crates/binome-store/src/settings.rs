@@ -25,6 +25,20 @@ pub enum WriteMode {
     Suggestion,
 }
 
+/// Où tournent les agents : dans un conteneur (Podman ou Docker) ou
+/// directement sur le PC.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ContainerPref {
+    /// Podman s'il est installé, sinon Docker.
+    #[default]
+    Auto,
+    Podman,
+    Docker,
+    /// Sur le PC, sans conteneur.
+    Off,
+}
+
 /// Préférences pour un harness du PC (Claude Code, pi, Qwen Code, Codex…) :
 /// le programme qui fait tourner les agents.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -62,6 +76,8 @@ pub struct Settings {
     /// Garde-fou : messages d'agents remis à d'autres agents depuis le dernier
     /// message humain, au-delà desquels on ne remet plus rien.
     pub relay_limit: u32,
+    /// Moteur de conteneurs où tournent les agents.
+    pub containers: ContainerPref,
 }
 
 impl Default for Settings {
@@ -72,6 +88,7 @@ impl Default for Settings {
             default_harness: None,
             write_mode: WriteMode::default(),
             relay_limit: DEFAULT_RELAY_LIMIT,
+            containers: ContainerPref::default(),
         }
     }
 }
@@ -186,6 +203,27 @@ mod tests {
         assert_eq!(s.relay_limit, DEFAULT_RELAY_LIMIT);
         let custom: Settings = serde_json::from_str(r#"{"relayLimit":3}"#).unwrap();
         assert_eq!(custom.relay_limit, 3);
+    }
+
+    #[test]
+    fn agents_run_in_containers_automatically_by_default() {
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(s.containers, ContainerPref::Auto);
+        assert_eq!(
+            serde_json::to_value(Settings::default()).unwrap()["containers"],
+            "auto"
+        );
+        for (text, pref) in [
+            ("auto", ContainerPref::Auto),
+            ("podman", ContainerPref::Podman),
+            ("docker", ContainerPref::Docker),
+            ("off", ContainerPref::Off),
+        ] {
+            let s: Settings =
+                serde_json::from_str(&format!(r#"{{"containers":"{text}"}}"#)).unwrap();
+            assert_eq!(s.containers, pref);
+            assert_eq!(serde_json::to_value(s).unwrap()["containers"], text);
+        }
     }
 
     fn agent(id: &str, name: &str, harness: &str) -> ProjectAgent {

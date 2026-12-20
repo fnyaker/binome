@@ -29,8 +29,14 @@ use crate::acp::{self, AcpCommand, PROTOCOL_VERSION};
 #[derive(Debug, Clone)]
 pub struct SessionConfig {
     pub command: AcpCommand,
-    /// Dossier de travail du harness.
+    /// Dossier de travail du processus lancé, sur le PC.
     pub cwd: PathBuf,
+    /// Dossier que le harness voit, envoyé dans `session/new` : `/projet` dans
+    /// un conteneur. Absent : `cwd`.
+    pub agent_cwd: Option<PathBuf>,
+    /// Commande lancée sans attendre quand la session s'arrête : retirer le
+    /// conteneur (Docker ne l'arrête pas quand on tue son client).
+    pub cleanup: Option<AcpCommand>,
     /// Modèle choisi (valeur de l'option ACP de catégorie `model`).
     pub model: Option<String>,
     /// Effort choisi (option de catégorie `thought_level`).
@@ -55,6 +61,9 @@ pub enum SessionError {
     NeedsAuth(String),
     #[error("le harness a refusé : {0}")]
     Rejected(String),
+    /// Le conteneur n'a pas pu être préparé (image, configuration).
+    #[error("{0}")]
+    Container(String),
 }
 
 /// Ce que le harness écrit pendant un tour.
@@ -115,6 +124,7 @@ pub struct Session {
     shared: Arc<Shared>,
     session_id: String,
     pid: Option<u32>,
+    cleanup: Option<AcpCommand>,
     /// Garde le processus : `kill_on_drop` l'arrête avec la session.
     _child: Child,
 }
@@ -168,6 +178,7 @@ impl Session {
             shared,
             session_id: String::new(),
             pid,
+            cleanup: config.cleanup.clone(),
             _child: child,
         };
         let secs = config.timeout.as_secs();
@@ -192,7 +203,10 @@ impl Session {
         let new = self
             .call(
                 "session/new",
-                json!({ "cwd": config.cwd, "mcpServers": config.mcp_servers }),
+                json!({
+                    "cwd": config.agent_cwd.as_ref().unwrap_or(&config.cwd),
+                    "mcpServers": config.mcp_servers
+                }),
             )
             .await
             .map_err(|e| match e {
@@ -297,6 +311,36 @@ impl Session {
             Ok(Ok(result)) => Ok(result),
             Ok(Err(rpc)) => Err(CallError::Rpc(rpc)),
             Err(_) => Err(CallError::Exited(exit_detail(shared).await)),
+        }
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        let Some(cleanup) = self.cleanup.take() else {
+            return;
+        };
+        // Sans attendre : l'arrêt de la session ne dépend pas du moteur de
+        // conteneurs. Un fil détaché lance la commande et la laisse finir.
+        std::thread::spawn(move || run_cleanup(&cleanup));
+    }
+}
+
+/// Lance la commande de nettoyage et attend sa fin. Réessaie brièvement sur
+/// « Text file busy » (voir [`crate::detect::spawn`]).
+#[mutants::skip] // la reprise sur ETXTBSY ne se reproduit pas à volonté
+fn run_cleanup(cleanup: &AcpCommand) {
+    for _ in 0..10 {
+        let status = std::process::Command::new(&cleanup.program)
+            .args(&cleanup.args)
+            .envs(cleanup.env.iter().cloned())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        match status {
+            Err(e) if crate::detect::is_busy(&e) => std::thread::sleep(Duration::from_millis(20)),
+            _ => return,
         }
     }
 }

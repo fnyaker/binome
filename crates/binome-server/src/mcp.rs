@@ -49,17 +49,28 @@ impl McpLauncher {
 
     /// La description ACP (`mcpServers` de `session/new`) du serveur MCP de
     /// `agent` dans `project`. `None` tant que le programme ou le port sont
-    /// inconnus : l'agent n'a alors pas d'outils.
-    pub fn server(&self, project: &str, agent: &str) -> Option<Value> {
-        let command = self.command()?;
+    /// inconnus : l'agent n'a alors pas d'outils. Dans un conteneur
+    /// (`container`), le pont est le script Node `binome-mcp` de l'image, qui ne
+    /// demande que le port.
+    pub fn server(&self, project: &str, agent: &str, container: bool) -> Option<Value> {
         let port = self.port.load(Ordering::SeqCst);
         if port == 0 {
             return None;
         }
+        let url = endpoint(port, project, agent);
+        if container {
+            return Some(json!({
+                "name": "binome",
+                "command": "binome-mcp",
+                "args": [url, self.token],
+                "env": []
+            }));
+        }
+        let command = self.command()?;
         Some(json!({
             "name": "binome",
             "command": command.to_string_lossy(),
-            "args": ["mcp", "--url", endpoint(port, project, agent), "--token", self.token],
+            "args": ["mcp", "--url", url, "--token", self.token],
             "env": []
         }))
     }
@@ -248,13 +259,13 @@ mod tests {
     fn nothing_can_be_launched_before_the_program_and_the_port_are_known() {
         let mcp = McpLauncher::new("jeton");
         assert_eq!(mcp.command(), None);
-        assert_eq!(mcp.server("p1", "a1"), None);
+        assert_eq!(mcp.server("p1", "a1", false), None);
         mcp.set_port(4242);
-        assert_eq!(mcp.server("p1", "a1"), None, "pas de programme");
+        assert_eq!(mcp.server("p1", "a1", false), None, "pas de programme");
         let mcp = McpLauncher::new("jeton");
         mcp.set_command("/usr/bin/binome".into());
         assert_eq!(mcp.command(), Some(PathBuf::from("/usr/bin/binome")));
-        assert_eq!(mcp.server("p1", "a1"), None, "pas de port");
+        assert_eq!(mcp.server("p1", "a1", false), None, "pas de port");
     }
 
     #[test]
@@ -263,7 +274,7 @@ mod tests {
         mcp.set_command("/usr/bin/binome".into());
         mcp.set_port(4242);
         assert_eq!(
-            mcp.server("proj-1", "a1"),
+            mcp.server("proj-1", "a1", false),
             Some(json!({
                 "name": "binome",
                 "command": "/usr/bin/binome",
@@ -277,11 +288,31 @@ mod tests {
         // Le port change d'un lancement à l'autre : on prend le dernier.
         mcp.set_port(7070);
         assert!(
-            mcp.server("p", "a").unwrap()["args"][2]
+            mcp.server("p", "a", false).unwrap()["args"][2]
                 .as_str()
                 .unwrap()
                 .starts_with("http://127.0.0.1:7070/")
         );
+    }
+
+    #[test]
+    fn in_a_container_the_server_is_the_node_bridge_of_the_image() {
+        let mcp = McpLauncher::new("jeton");
+        assert_eq!(mcp.server("p1", "a1", true), None, "pas de port");
+        mcp.set_port(4242);
+        // Le programme du PC n'est pas utilisé : le pont est dans l'image.
+        assert_eq!(mcp.command(), None);
+        assert_eq!(
+            mcp.server("proj-1", "a b", true),
+            Some(json!({
+                "name": "binome",
+                "command": "binome-mcp",
+                "args": ["http://127.0.0.1:4242/api/projects/proj-1/mcp?agent=a%20b", "jeton"],
+                "env": []
+            }))
+        );
+        mcp.set_command("/usr/bin/binome".into());
+        assert_eq!(mcp.server("p", "a", true).unwrap()["command"], "binome-mcp");
     }
 
     #[test]

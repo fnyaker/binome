@@ -118,7 +118,14 @@ describe("réglages et suppression", () => {
     const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetch);
     await api.settings();
-    const s = { theme: "dark", harnesses: {}, defaultHarness: null, writeMode: "direct", relayLimit: 8 } as const;
+    const s = {
+      theme: "dark",
+      harnesses: {},
+      defaultHarness: null,
+      writeMode: "direct",
+      relayLimit: 8,
+      containers: "podman",
+    } as const;
     await api.saveSettings(s);
     await api.projectSettings("p1", {
       agents: [{ id: "a", name: "Assistant", harness: "opencode", model: null, effort: null }],

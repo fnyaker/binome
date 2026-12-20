@@ -23,7 +23,9 @@ use time::format_description::well_known::Rfc3339;
 
 pub mod settings;
 
-pub use settings::{DEFAULT_RELAY_LIMIT, HarnessPrefs, ProjectAgent, Settings, Theme, WriteMode};
+pub use settings::{
+    ContainerPref, DEFAULT_RELAY_LIMIT, HarnessPrefs, ProjectAgent, Settings, Theme, WriteMode,
+};
 
 const INDEX_FILE: &str = "project.json";
 const SETTINGS_FILE: &str = "reglages.json";
@@ -1014,6 +1016,7 @@ mod tests {
         let mut s = Settings {
             theme: Theme::Dark,
             default_harness: Some("opencode".into()),
+            containers: ContainerPref::Docker,
             ..Default::default()
         };
         s.harnesses.insert(

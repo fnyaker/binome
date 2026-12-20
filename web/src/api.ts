@@ -63,6 +63,15 @@ export interface HarnessPrefs {
   effort: string | null;
 }
 
+/** Où tournent les agents : un moteur de conteneurs, ou sur le PC (`off`). */
+export type ContainerPref = "auto" | "podman" | "docker" | "off";
+
+/** Un moteur de conteneurs trouvé sur le PC. */
+export interface ContainerRuntime {
+  kind: "podman" | "docker";
+  path: string;
+}
+
 export interface Settings {
   theme: Theme;
   harnesses: Record<string, HarnessPrefs>;
@@ -71,6 +80,8 @@ export interface Settings {
   writeMode: WriteMode;
   /** Échanges entre agents avant pause (garde-fou, au moins 1). */
   relayLimit: number;
+  /** Moteur de conteneurs où tournent les agents. */
+  containers: ContainerPref;
 }
 
 /** Option de session ACP à choix : modèle (`model`), effort (`thought_level`)… */
@@ -131,6 +142,7 @@ export interface LocalServer {
 export interface Discovery {
   harnesses: Harness[];
   localServers: LocalServer[];
+  containerRuntimes: ContainerRuntime[];
   scanning: boolean;
 }
 

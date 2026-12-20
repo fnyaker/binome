@@ -1,7 +1,16 @@
 import { For, Show, createResource, createSignal } from "solid-js";
 
 import { ConfigOption, Harness, Settings, api, localActor, setLocalName } from "../api";
-import { harnessPrefs, applyTheme, optionOf, withHarnessPrefs, withRelayLimit } from "../settings";
+import {
+  CONTAINER_CHOICES,
+  applyTheme,
+  containerStatus,
+  harnessPrefs,
+  optionOf,
+  withContainers,
+  withHarnessPrefs,
+  withRelayLimit,
+} from "../settings";
 import Modal from "./Modal";
 
 /** Liste déroulante d'une option de session (modèle, effort). `null` : la
@@ -143,6 +152,20 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                   onChange={(e) => save(withRelayLimit(s(), e.currentTarget.valueAsNumber))}
                 />
               </label>
+              <label class="field">
+                Conteneurs
+                <select
+                  value={s().containers}
+                  onChange={(e) => save(withContainers(s(), e.currentTarget.value as Settings["containers"]))}
+                >
+                  <For each={CONTAINER_CHOICES}>{(c) => <option value={c.value}>{c.label}</option>}</For>
+                </select>
+              </label>
+              <p class="muted small">
+                Chaque agent travaille dans un conteneur où il est root ; seul le dossier de travail du projet
+                est partagé avec ce PC.{" "}
+                <Show when={discovery()}>{(d) => <span class="container-status">{containerStatus(d().containerRuntimes)}.</span>}</Show>
+              </p>
             </section>
 
             <section>
