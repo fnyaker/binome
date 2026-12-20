@@ -5074,3 +5074,31 @@ async fn the_folder_picker_browses_the_home_only() {
         .unwrap();
     assert_eq!(res.status(), 401, "le jeton est exigé");
 }
+
+#[tokio::test]
+async fn the_folder_tool_follows_the_selection_of_the_calling_agent() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    let docs = e.home_dir("Documents");
+    let code = e.home_dir("Code");
+    let mut a2 = agent("a2", "Critique");
+    a2["folders"] = json!(["Code"]);
+    assert_eq!(
+        e.put_project(json!({
+            "agents": [agent("a1", "Assistant"), a2],
+            "extraFolders": [folder(&docs, "Docs", false), folder(&code, "Code", true)],
+        }))
+        .await
+        .status(),
+        200
+    );
+    // Sans session ouverte : d'après les réglages de chaque agent.
+    assert_eq!(
+        e.ok("a2", "lister_dossiers", json!({})).await,
+        "Dossier de travail : /projet (lecture et écriture)\n- Code : /dossiers/Code, lecture et écriture"
+    );
+    assert!(
+        e.ok("a1", "lister_dossiers", json!({}))
+            .await
+            .contains("- Docs : /dossiers/Docs, lecture seule")
+    );
+}
