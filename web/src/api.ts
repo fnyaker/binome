@@ -35,7 +35,8 @@ export function setLocalName(name: string) {
 }
 
 export type WriteMode = "direct" | "suggestion";
-export type Theme = "system" | "light" | "dark";
+/** Thème : Encre (sombre), Papier (clair) ou celui du système. */
+export type Theme = "system" | "encre" | "papier";
 
 /** Un agent : participant IA du projet, fourni par un harness. */
 export interface ProjectAgent {
@@ -60,6 +61,8 @@ export interface ProjectInfo {
   updatedAt: string;
   agents: ProjectAgent[];
   writeMode?: WriteMode | null;
+  /** Accent propre au projet (`#rrggbb`) ; absent : celui des réglages. */
+  accent?: string | null;
 }
 
 /** Préférences d'un harness : actif, modèle et effort par défaut. */
@@ -80,6 +83,8 @@ export interface ContainerRuntime {
 
 export interface Settings {
   theme: Theme;
+  /** Accent de l'application (`#rrggbb`) ; `null` : le citron vert du thème. */
+  accent: string | null;
   harnesses: Record<string, HarnessPrefs>;
   /** Harness qui fournit l'agent « Assistant » des nouveaux projets. */
   defaultHarness: string | null;
@@ -179,7 +184,7 @@ export const api = {
   settings: () => call<Settings>("/api/settings"),
   saveSettings: (s: Settings) =>
     call<Settings>("/api/settings", { method: "PUT", body: JSON.stringify(s) }),
-  projectSettings: (id: string, s: { agents: ProjectAgent[]; writeMode: WriteMode | null }) =>
+  projectSettings: (id: string, s: { agents: ProjectAgent[]; writeMode: WriteMode | null; accent: string | null }) =>
     call<ProjectInfo>(`/api/projects/${id}/settings`, { method: "PUT", body: JSON.stringify(s) }),
   deleteProject: (id: string, confirm: string) =>
     call<void>(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }),
@@ -190,9 +195,10 @@ export function wsUrl(projectId: string, loc: Pick<Location, "protocol" | "host"
   return `${proto}://${loc.host}/ws/projects/${projectId}?token=${sessionToken()}`;
 }
 
-/** Couleur stable dérivée d'un identifiant d'acteur. */
+/** Couleur de présence stable d'un acteur : une des huit des jetons, à
+ * n'employer qu'en pastille (jamais en surface ni en texte). */
 export function actorColor(id: string): string {
   let h = 0;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 360;
-  return `hsl(${h} 65% 45%)`;
+  return `var(--presence-${(h % 8) + 1})`;
 }

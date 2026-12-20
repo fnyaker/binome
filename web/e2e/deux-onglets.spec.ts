@@ -2,7 +2,9 @@ import { type Browser, type Page, expect, test } from "@playwright/test";
 
 /** Ouvre un onglet indépendant (contexte séparé = acteur distinct). */
 async function onglet(browser: Browser, nom: string, erreurs: string[], chemin = "/") {
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 850 } });
+  // Même thème du navigateur que le projet en cours (Encre ou Papier).
+  const colorScheme = test.info().project.use.colorScheme;
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 850 }, colorScheme });
   const page = await ctx.newPage();
   page.on("console", (m) => m.type() === "error" && erreurs.push(`${nom} : ${m.text()}`));
   page.on("pageerror", (e) => erreurs.push(`${nom} : ${e.message}`));

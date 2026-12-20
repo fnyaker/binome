@@ -28,7 +28,7 @@ async function projet(page: Page, nom: string) {
 }
 
 async function second(browser: Browser, url: string) {
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 850 } });
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 850 }, colorScheme: test.info().project.use.colorScheme });
   const page = await ctx.newPage();
   await page.goto("/#token=e2e");
   await page.goto(url);

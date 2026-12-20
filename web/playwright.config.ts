@@ -30,6 +30,12 @@ export default defineConfig({
     trace: "off",
     launchOptions: { executablePath: process.env.PW_CHROMIUM || undefined },
   },
+  // Toute la suite passe dans les deux thèmes : le réglage par défaut (Système)
+  // suit le navigateur, sombre (Encre) puis clair (Papier).
+  projects: [
+    { name: "encre", use: { colorScheme: "dark" } },
+    { name: "papier", use: { colorScheme: "light" } },
+  ],
   webServer: {
     // La compilation garde l'environnement d'origine (cargo introuvable sinon) ;
     // seul le moteur lancé ensuite reçoit l'environnement restreint.

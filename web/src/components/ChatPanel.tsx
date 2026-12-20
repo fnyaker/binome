@@ -160,8 +160,9 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
     >
       <Show when={m().authorKind !== "system"}>
         <header>
-          <span class="author" style={{ color: actorColor(m().authorId) }}>{m().authorName}</span>
-          <time class="muted small" datetime={m().at}>{hour(m().at)}</time>
+          <span class="dot" aria-hidden="true" style={{ background: actorColor(m().authorId) }} />
+          <span class="author">{m().authorName}</span>
+          <time class="muted small mono" datetime={m().at}>{hour(m().at)}</time>
           <Show when={m().status === "cancelled"}><span class="chip">arrêté</span></Show>
           <Show when={m().status === "streaming" && m().authorKind === "agent"}>
             <button class="ghost small msg-stop" aria-label={`Arrêter ${m().authorName}`} onClick={() => props.sync.stop(m().authorId)}>
@@ -446,7 +447,8 @@ export default function ChatPanel(props: {
                   {(a) => (
                     <label class="channel-agent">
                       <input type="checkbox" checked={picked().includes(a.id)} onChange={() => togglePick(a.id)} />
-                      <span style={{ color: actorColor(a.id) }}>{a.name}</span>
+                      <span class="dot" aria-hidden="true" style={{ background: actorColor(a.id) }} />
+                      <span>{a.name}</span>
                     </label>
                   )}
                 </For>
@@ -470,7 +472,8 @@ export default function ChatPanel(props: {
                 const st = () => chat().agents[a.id]?.state ?? "idle";
                 return (
                   <span class="agent-pill" data-agent-id={a.id} data-state={st()} title={chat().agents[a.id]?.detail ?? ""}>
-                    <span class="pill-name" style={{ color: actorColor(a.id) }}>{a.name}</span>
+                    <span class="dot" aria-hidden="true" style={{ background: actorColor(a.id) }} />
+                    <span class="pill-name">{a.name}</span>
                     <span class="muted small">{agentStateLabel(st())}</span>
                   </span>
                 );

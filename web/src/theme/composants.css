@@ -1,0 +1,261 @@
+/* Composants de base « Sillon », communs à l'interface et aux cartes HTML.
+ *
+ * Seuls les jetons de theme/jetons.css y sont employés. Les éléments natifs
+ * (bouton, champ, liste, tableau) sont stylés tels quels, pour qu'une carte en
+ * HTML simple soit déjà dans le thème ; quelques classes complètent :
+ *   .primaire .danger .discret   boutons (principal, destructif, sans cadre)
+ *   .puce [aria-pressed=true]    puce, choisie avec une coche
+ *   .onglets [aria-selected=true] onglets en pilules
+ *   .etiquette .mono             étiquette en capitales, données en mono
+ *   .carte .menu .dialogue       verre niveau 1, 2, 3
+ *   .vide .erreur                états vide et erreur
+ */
+
+html {
+  font-family: var(--font-ui);
+  font-size: var(--size-14);
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--ground);
+  -webkit-font-smoothing: antialiased;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; overflow-wrap: anywhere; margin: 0; }
+h1 { font-size: var(--size-44); font-weight: 700; letter-spacing: -0.03em; line-height: 1.06; }
+h2 { font-size: var(--size-24); font-weight: 600; letter-spacing: -0.015em; line-height: 1.15; }
+h3 { font-size: var(--size-15); font-weight: 600; }
+a { color: var(--accent-ink); }
+code, kbd, samp, pre { font-family: var(--font-mono); font-size: var(--size-13); }
+::selection { background: var(--accent-surface); color: var(--on-accent); }
+
+/* ---- Boutons : pilules (SHP-01), pression 0,96 en 90 ms (MOT-17) ---- */
+button {
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  min-height: var(--control-h-small);
+  padding: 0 var(--space-16);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--duration-instant) var(--ease-standard),
+    border-color var(--duration-instant) var(--ease-standard),
+    color var(--duration-instant) var(--ease-standard),
+    transform var(--duration-instant) var(--ease-standard);
+}
+button:hover { background: color-mix(in srgb, var(--surface-2), var(--text) 9%); }
+button:active:not(:disabled) { transform: scale(var(--scale-pop)); }
+button:disabled { opacity: var(--disabled-opacity); cursor: default; }
+button.primaire, button.primary {
+  background: var(--button-surface);
+  color: var(--on-button);
+  border-color: transparent;
+}
+button.primaire:hover, button.primary:hover { background: var(--button-surface); filter: brightness(1.06); }
+button.danger { background: var(--danger); color: var(--on-danger); border-color: transparent; }
+button.danger:hover { background: var(--danger); filter: brightness(1.06); }
+button.discret {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-dim);
+}
+button.discret:hover { background: var(--hover); color: var(--text); }
+
+/* Focus : anneau de 2 px dans l'encre de l'accent, 3:1 partout (COL-05). */
+:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+
+/* ---- Champs : un puits, bord de contrôle à 3:1 (SHP-04, COL-05) ---- */
+input, select, textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--ground);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-field);
+  padding: var(--space-4) var(--space-12);
+  min-height: var(--control-h-small);
+  transition: border-color var(--duration-instant) var(--ease-standard);
+}
+textarea { min-height: 0; line-height: 1.45; }
+input:hover, select:hover, textarea:hover { border-color: var(--text-dim); }
+input[type="checkbox"], input[type="radio"] {
+  min-height: 0;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  accent-color: var(--accent-ink);
+}
+input[type="color"] { padding: var(--space-2); width: var(--control-h); cursor: pointer; }
+::placeholder { color: var(--text-dim); opacity: 1; }
+
+/* ---- Tableau : en-têtes en étiquettes mono (TYP-06) ---- */
+table { width: 100%; border-collapse: collapse; }
+th {
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: var(--size-11);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+  padding: var(--space-8);
+  border-bottom: 1px solid var(--line);
+}
+td { padding: var(--space-8); border-bottom: 1px solid var(--line); vertical-align: middle; }
+
+/* ---- Étiquette et données mono (TYP-06, TYP-08) ---- */
+.etiquette {
+  font-family: var(--font-mono);
+  font-size: var(--size-11);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* ---- Puce : choisie = remplie et cochée, jamais la couleur seule (COL-06) ---- */
+.puce {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 28px;
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--size-13);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.puce[aria-pressed="true"], .puce.choisie {
+  background: var(--accent-surface);
+  color: var(--on-accent);
+  /* Bord à l'encre : en clair, citron vert et crème ont la même luminance (COL-07). */
+  border-color: var(--accent-ink);
+}
+.puce[aria-pressed="true"]::before, .puce.choisie::before { content: "\2713"; }
+
+/* ---- Onglets en pilules : actif = rempli, gras, aria-selected (COL-06) ---- */
+.onglets { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.onglets > * {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: var(--size-11);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.onglets > [aria-selected="true"], .onglets > .actif {
+  background: var(--accent-surface);
+  color: var(--on-accent);
+  border-color: var(--accent-ink);
+  font-weight: 700;
+}
+
+/* ---- Verre : niveau 1 sans flou, 2 et 3 floutés (SHP-06, SHP-07, SHP-08) ---- */
+.carte {
+  background: var(--glass-1);
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 1px 0 var(--glass-beam), var(--shadow-1);
+  padding: var(--space-12);
+}
+.menu {
+  background: var(--glass-2);
+  backdrop-filter: var(--blur-2);
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-menu);
+  box-shadow: inset 0 1px 0 var(--glass-beam), var(--shadow-2);
+  padding: var(--space-4);
+  animation: binome-pop var(--duration-base) var(--ease-enter);
+}
+.dialogue {
+  background: var(--glass-3);
+  backdrop-filter: var(--blur-3);
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-dialog);
+  box-shadow: inset 0 1px 0 var(--glass-beam), var(--shadow-2);
+  padding: var(--space-24);
+  animation: binome-dialogue var(--duration-base) var(--ease-enter);
+}
+
+/* ---- États vide et erreur (STA-04) ---- */
+.vide {
+  display: grid;
+  place-items: center;
+  gap: var(--space-8);
+  padding: var(--space-32) var(--space-16);
+  color: var(--text-dim);
+  text-align: center;
+}
+/* Le sillon : des anneaux concentriques décentrés, la marque des états vides. */
+.vide::before {
+  content: "";
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle at 68% 32%, var(--line-strong) 0 1px, transparent 1px 5px);
+}
+.erreur {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-4) var(--space-12);
+  align-items: start;
+  padding: var(--space-12) var(--space-16);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  background: var(--surface-1);
+}
+/* Le glyphe porte l'état, pas la couleur seule (COL-06). */
+.erreur::before {
+  content: "\00d7";
+  grid-row: span 3;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--danger);
+  color: var(--on-danger);
+  font-weight: 700;
+  line-height: 1;
+}
+.erreur > :first-child { font-weight: 600; }
+.erreur > p { margin: 0; color: var(--text-dim); }
+.erreur > button { justify-self: start; }
+
+/* ---- Mouvements : transform et opacité seulement (MOT-01, MOT-04) ---- */
+@keyframes binome-pop {
+  from { opacity: 0; transform: translateY(var(--move-small)) scale(var(--scale-pop)); }
+}
+@keyframes binome-dialogue {
+  from { opacity: 0; transform: scale(var(--scale-dialog)); }
+}
+@keyframes binome-montee {
+  from { opacity: 0; transform: translateY(var(--move)); }
+}
+/* Le voile n'anime que l'opacité de son propre fond (MOT-08). */
+@keyframes binome-voile {
+  from { background-color: transparent; }
+}
+
+/* ---- Toucher : 44 px au doigt, la forme visible peut rester petite (SHP-11) ---- */
+@media (pointer: coarse) {
+  button, input, select { min-height: 44px; }
+}
+
+/* Mouvement réduit : plus de pression ni de défilement doux (MOT-15, MOT-17). */
+@media (prefers-reduced-motion: reduce) {
+  button:active:not(:disabled) { transform: none; }
+  html { scroll-behavior: auto; }
+}

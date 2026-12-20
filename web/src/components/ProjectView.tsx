@@ -11,6 +11,7 @@ import Canvas from "./Canvas";
 import DocEditor from "./DocEditor";
 import ProjectSettingsDialog from "./ProjectSettingsDialog";
 import SettingsDialog from "./SettingsDialog";
+import { definirAccents } from "../theme/accent";
 
 export default function ProjectView(props: { projectId: string; onLeave: () => void }) {
   const sync = new ProjectSync(props.projectId, localActor());
@@ -39,6 +40,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     const roster = sync.chat().roster;
     if (roster) setInfo((p) => (p ? { ...p, agents: roster } : p));
   });
+  // L'accent propre du projet remplace celui de l'application tant qu'il est ouvert.
+  createEffect(() => definirAccents({ projet: info()?.accent ?? null }));
+  onCleanup(() => definirAccents({ projet: null }));
   const [discovery] = createResource(api.harnesses);
   const harnessOf = (id: string) => discovery()?.harnesses.find((h) => h.id === id);
   const harnessName = (id: string) => harnessOf(id)?.name ?? id;

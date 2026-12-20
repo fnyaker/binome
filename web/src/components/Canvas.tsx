@@ -170,7 +170,7 @@ export default function Canvas(props: {
               Demander à l'agent
             </button>
           </Show>
-          <button class="ghost" title="Recentrer" onClick={() => setCam({ x: 80, y: 80, z: 1 })}>
+          <button class="ghost mono" title="Recentrer" onClick={() => setCam({ x: 80, y: 80, z: 1 })}>
             {Math.round(cam().z * 100)} %
           </button>
         </div>
@@ -213,9 +213,9 @@ export default function Canvas(props: {
                 }}
               >
                 <svg width="16" height="16" viewBox="0 0 16 16">
-                  <path d="M1 1 L14 7 L8 8.5 L6 14 Z" fill="var(--c)" stroke="white" stroke-width="1" />
+                  <path d="M1 1 L14 7 L8 8.5 L6 14 Z" fill="var(--c)" stroke="var(--ground)" stroke-width="1" />
                 </svg>
-                <span>{p.actor.name}</span>
+                <span class="cursor-name">{p.actor.name}</span>
               </div>
             )}
           </For>
@@ -303,7 +303,8 @@ function Element(props: {
         }}
       >
         <Show when={props.remote}>
-          <span class="remote-tag" style={{ background: actorColor(props.remote!.id) }}>
+          <span class="remote-tag">
+            <span class="dot" aria-hidden="true" style={{ background: actorColor(props.remote!.id) }} />
             {props.remote!.name}
           </span>
         </Show>
@@ -312,7 +313,7 @@ function Element(props: {
           onPointerDown={(e) => drag(e, "move")}
           onDblClick={() => el().target && props.onEnter(el().target!)}
         >
-          <span>{el().kind === "portal" ? "Sous-canevas" : "Note"}</span>
+          <span class="etiquette">{el().kind === "portal" ? "Sous-canevas" : "Note"}</span>
           <button class="icon" title="Supprimer" onPointerDown={(e) => e.stopPropagation()} onClick={remove}>
             ×
           </button>
@@ -341,7 +342,7 @@ function Element(props: {
                 });
               }}
             />
-            <span class="muted small">{inside()} élément(s)</span>
+            <span class="muted small mono">{inside()} élément(s)</span>
             <button onClick={() => el().target && props.onEnter(el().target!)}>Entrer →</button>
           </div>
         </Show>

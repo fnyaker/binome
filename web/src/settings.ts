@@ -154,9 +154,34 @@ export function makeDefaultAgent(list: ProjectAgent[], id: string): ProjectAgent
   return a && !a.spawnedBy ? [a, ...list.filter((x) => x !== a)] : list;
 }
 
-export function applyTheme(theme: Theme) {
+/** Thème lu tel quel : les anciennes valeurs `dark` et `light` deviennent
+ * Encre et Papier (miroir de `binome_store::settings::Theme`). */
+export function normalizeTheme(raw: string | null | undefined): Theme {
+  if (raw === "encre" || raw === "dark") return "encre";
+  if (raw === "papier" || raw === "light") return "papier";
+  return "system";
+}
+
+export const THEME_CHOICES: { value: Theme; label: string }[] = [
+  { value: "system", label: "Système" },
+  { value: "encre", label: "Encre (sombre)" },
+  { value: "papier", label: "Papier (clair)" },
+];
+
+const THEME_KEY = "binome.theme";
+
+/** Pose le thème sur la page (sans attribut : le système choisit) et le garde
+ * pour le poser dès le chargement suivant, avant la réponse du moteur. */
+export function applyTheme(raw: string) {
+  const theme = normalizeTheme(raw);
   if (theme === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
+  localStorage.setItem(THEME_KEY, theme);
+}
+
+/** Dernier thème posé sur ce navigateur. */
+export function cachedTheme(): Theme {
+  return normalizeTheme(localStorage.getItem(THEME_KEY));
 }
 
 /** Nom lisible d'une valeur choisie (modèle, effort), ou la valeur brute. */

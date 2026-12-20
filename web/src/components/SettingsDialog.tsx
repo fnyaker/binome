@@ -3,6 +3,7 @@ import { For, Show, createResource, createSignal } from "solid-js";
 import { ConfigOption, Harness, Settings, api, localActor, setLocalName } from "../api";
 import {
   CONTAINER_CHOICES,
+  THEME_CHOICES,
   applyTheme,
   containerStatus,
   harnessPrefs,
@@ -12,6 +13,8 @@ import {
   withRelayLimit,
   withSubagentLimit,
 } from "../settings";
+import { definirAccents } from "../theme/accent";
+import AccentField from "./AccentField";
 import Modal from "./Modal";
 
 /** Liste déroulante d'une option de session (modèle, effort). `null` : la
@@ -48,6 +51,7 @@ export default function SettingsDialog(props: { onClose: () => void }) {
   const save = async (next: Settings) => {
     mutate(next);
     applyTheme(next.theme);
+    definirAccents({ app: next.accent });
     setSaving(true);
     try {
       await api.saveSettings(next);
@@ -128,11 +132,15 @@ export default function SettingsDialog(props: { onClose: () => void }) {
               <label class="field">
                 Thème
                 <select value={s().theme} onChange={(e) => save({ ...s(), theme: e.currentTarget.value as Settings["theme"] })}>
-                  <option value="system">Comme le système</option>
-                  <option value="light">Clair</option>
-                  <option value="dark">Sombre</option>
+                  <For each={THEME_CHOICES}>{(c) => <option value={c.value}>{c.label}</option>}</For>
                 </select>
               </label>
+              <AccentField
+                label="Accent"
+                inherit="Citron vert"
+                value={s().accent}
+                onChange={(accent) => save({ ...s(), accent })}
+              />
               <label class="field">
                 Les agents écrivent
                 <select
