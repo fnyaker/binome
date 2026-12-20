@@ -7,13 +7,17 @@ test.beforeEach(async ({ page }) => {
 test("le thème choisi dans les réglages est gardé", async ({ page }) => {
   await page.getByTitle("Réglages").click();
   const dialog = page.getByRole("dialog", { name: "Réglages" });
-  await dialog.locator("label", { hasText: "Thème" }).locator("select").selectOption("dark");
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await dialog.locator("label", { hasText: "Thème" }).locator("select").selectOption("encre");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "encre");
   await expect(dialog.getByText("Enregistré automatiquement.")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "encre");
+  // Les autres tests suivent le thème du navigateur : on revient à Système.
+  await page.getByTitle("Réglages").click();
+  await dialog.locator("label", { hasText: "Thème" }).locator("select").selectOption("system");
+  await expect(dialog.getByText("Enregistré automatiquement.")).toBeVisible();
 });
 
 test("le choix des conteneurs est gardé, avec les moteurs détectés", async ({ page }) => {

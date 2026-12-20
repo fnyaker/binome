@@ -5,6 +5,7 @@ import {
   addAgent,
   agentNameError,
   agentRole,
+  enSerie,
   sameIds,
   makeDefaultAgent,
   optionOf,
@@ -12,6 +13,7 @@ import {
   toggleDuplicable,
   updateAgent,
 } from "../settings";
+import AccentField from "./AccentField";
 import Modal from "./Modal";
 import { OptionSelect } from "./SettingsDialog";
 
@@ -37,14 +39,21 @@ export default function ProjectSettingsDialog(props: {
     ),
   );
   const [mode, setMode] = createSignal<WriteMode | null>(props.project.writeMode ?? null);
+  const [accent, setAccent] = createSignal<string | null>(props.project.accent ?? null);
   const [adding, setAdding] = createSignal("");
   // Erreur de nom par identifiant d'agent.
   const [errors, setErrors] = createSignal<Record<string, string>>({});
 
-  const save = async (list: ProjectAgent[], writeMode: WriteMode | null) => {
+  // Les enregistrements partent un par un : deux changements rapprochés
+  // (renommer puis choisir un modèle) arrivent au moteur dans l'ordre.
+  const enregistrer = enSerie((body: { agents: ProjectAgent[]; writeMode: WriteMode | null; accent: string | null }) =>
+    api.projectSettings(props.project.id, body),
+  );
+  const save = async (list: ProjectAgent[], writeMode: WriteMode | null, couleur = accent()) => {
     setAgents(list);
     setMode(writeMode);
-    props.onSaved(await api.projectSettings(props.project.id, { agents: list, writeMode }));
+    setAccent(couleur);
+    props.onSaved(await enregistrer({ agents: list, writeMode, accent: couleur }));
   };
   const rename = (id: string, name: string) => {
     const error = agentNameError(agents(), id, name);
@@ -188,6 +197,15 @@ export default function ProjectSettingsDialog(props: {
             <option value="direct">Directe, annulable</option>
             <option value="suggestion">Suggestion à accepter</option>
           </select>
+        </section>
+        <section>
+          <h3>Apparence</h3>
+          <AccentField
+            label="Accent du projet"
+            inherit="Comme dans les réglages"
+            value={accent()}
+            onChange={(c) => save(agents(), mode(), c)}
+          />
         </section>
       </div>
     </Modal>

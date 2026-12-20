@@ -1,0 +1,9 @@
+/* Feuille du thème Binome : polices, jetons et composants de base.
+ *
+ * L'interface la charge (index.html) ; la construction la sert aussi telle quelle
+ * à l'adresse /binome.css, pour les cartes HTML (vite.config.ts). */
+@import "./polices.css";
+@import "./jetons.css";
+/* Les composants vont dans une couche : tout style sans couche (celui de
+ * l'interface ou d'une carte) les remplace, quel que soit l'ordre des feuilles. */
+@import "./composants.css" layer(binome);

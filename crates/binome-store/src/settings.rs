@@ -5,13 +5,36 @@ use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+/// Thème de l'interface (voir `docs/theme.md`).
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum Theme {
+    /// Suit le système : Encre en sombre, Papier en clair.
     #[default]
     System,
-    Light,
-    Dark,
+    /// Encre, le thème sombre. `dark` est l'ancienne valeur, encore lue.
+    #[serde(alias = "dark")]
+    Encre,
+    /// Papier, le thème clair. `light` est l'ancienne valeur, encore lue.
+    #[serde(alias = "light")]
+    Papier,
+}
+
+/// Vérifie un accent choisi par l'humain : absent (le citron vert du thème),
+/// ou une couleur `#rrggbb`. Rien d'autre n'est accepté, car la valeur finit
+/// dans une variable CSS.
+pub fn validate_accent(accent: Option<&str>) -> Result<(), String> {
+    match accent {
+        None => Ok(()),
+        Some(a)
+            if a.len() == 7
+                && a.starts_with('#')
+                && a[1..].chars().all(|c| c.is_ascii_hexdigit()) =>
+        {
+            Ok(())
+        }
+        Some(a) => Err(format!("l'accent « {a} » n'est pas une couleur #rrggbb")),
+    }
 }
 
 /// Comment un agent écrit dans le projet.
@@ -71,6 +94,9 @@ pub const DEFAULT_SUBAGENT_LIMIT: u32 = 10;
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub theme: Theme,
+    /// Accent de l'application (`#rrggbb`) ; aucun : le citron vert du thème.
+    /// Un projet peut le remplacer.
+    pub accent: Option<String>,
     /// Par identifiant de harness ; un harness absent est actif.
     pub harnesses: BTreeMap<String, HarnessPrefs>,
     /// Harness qui fournit l'agent de chaque nouveau projet.
@@ -89,6 +115,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: Theme::default(),
+            accent: None,
             harnesses: BTreeMap::new(),
             default_harness: None,
             write_mode: WriteMode::default(),
@@ -234,6 +261,59 @@ mod tests {
         assert_eq!(s.relay_limit, DEFAULT_RELAY_LIMIT);
         let custom: Settings = serde_json::from_str(r#"{"relayLimit":3}"#).unwrap();
         assert_eq!(custom.relay_limit, 3);
+    }
+
+    #[test]
+    fn the_themes_are_encre_and_papier_and_old_values_are_still_read() {
+        assert_eq!(Settings::default().theme, Theme::System);
+        for (text, theme) in [
+            ("system", Theme::System),
+            ("encre", Theme::Encre),
+            ("papier", Theme::Papier),
+        ] {
+            let s: Settings = serde_json::from_str(&format!(r#"{{"theme":"{text}"}}"#)).unwrap();
+            assert_eq!(s.theme, theme);
+            assert_eq!(serde_json::to_value(s).unwrap()["theme"], text);
+        }
+        // Valeurs enregistrées avant Encre et Papier.
+        for (old, theme, now) in [
+            ("dark", Theme::Encre, "encre"),
+            ("light", Theme::Papier, "papier"),
+        ] {
+            let s: Settings = serde_json::from_str(&format!(r#"{{"theme":"{old}"}}"#)).unwrap();
+            assert_eq!(s.theme, theme);
+            assert_eq!(serde_json::to_value(s).unwrap()["theme"], now);
+        }
+    }
+
+    #[test]
+    fn no_accent_by_default_and_only_six_digit_hex_colours_are_accepted() {
+        assert_eq!(Settings::default().accent, None);
+        let none: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(none.accent, None);
+        assert_eq!(
+            serde_json::to_value(Settings::default()).unwrap()["accent"],
+            serde_json::Value::Null
+        );
+        assert_eq!(validate_accent(None), Ok(()));
+        for ok in ["#d2ff3c", "#00AAff", "#000000"] {
+            assert_eq!(validate_accent(Some(ok)), Ok(()), "{ok}");
+        }
+        for bad in [
+            "",
+            "d2ff3c",
+            "#d2ff3",
+            "#d2ff3c0",
+            "#g2ff3c",
+            "red",
+            "#fff",
+            "#d2ff3c;}",
+            "rgb(0 0 0)",
+            "#ébcdef",
+        ] {
+            let err = validate_accent(Some(bad)).unwrap_err();
+            assert!(err.contains("accent"), "{bad} : {err}");
+        }
     }
 
     #[test]

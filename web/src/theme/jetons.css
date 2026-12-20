@@ -1,0 +1,234 @@
+/* Jetons du thème Binome, langage « Sillon » du guide UI/UX (voir docs/theme.md).
+ *
+ * C'est le SEUL fichier où une couleur, une durée ou un plan d'empilement
+ * s'écrit en dur (COL-01, MOT-18, SHP-15) : web/src/couleurs-en-dur.test.ts le
+ * vérifie. Les noms des rôles sont ceux du guide (visual/color-and-theming.md).
+ *
+ * Deux palettes, Encre (sombre) et Papier (clair). Chaque rôle vaut
+ * light-dark(Papier, Encre) : c'est `color-scheme` qui choisit, d'après
+ * l'attribut data-theme de <html> (absent : le système décide).
+ */
+
+:root {
+  /* ---- Palette Encre (sombre) ---- */
+  --encre-ground: #0c0c0b;
+  --encre-surface-1: #151513;
+  --encre-surface-2: #1e1e1b;
+  --encre-line: #2a2a26;
+  --encre-line-strong: #75726a;
+  --encre-text: #f1efe8;
+  --encre-text-dim: #a09d92;
+  --encre-accent: #d2ff3c;
+  --encre-on-accent: #0c0c0b;
+  --encre-accent-ink: #d2ff3c;
+  --encre-button: #d2ff3c;
+  --encre-on-button: #0c0c0b;
+  --encre-danger: #ff8a7a;
+  --encre-on-danger: #0c0c0b;
+  --encre-warning: #ffc25c;
+  --encre-on-warning: #0c0c0b;
+  --encre-success: #6fdc8c;
+  --encre-on-success: #0c0c0b;
+  --encre-shadow: #000000;
+  --encre-beam: #ffffff;
+  /* Présence des agents et des humains : pastilles seulement, jamais en surface. */
+  --encre-presence-1: #ff8a65;
+  --encre-presence-2: #ffb74d;
+  --encre-presence-3: #4fc3f7;
+  --encre-presence-4: #b39ddb;
+  --encre-presence-5: #f48fb1;
+  --encre-presence-6: #4dd0c4;
+  --encre-presence-7: #90a4ff;
+  --encre-presence-8: #e0a8ff;
+
+  /* ---- Palette Papier (clair) ---- */
+  --papier-ground: #f3f0e8;
+  --papier-surface-1: #fbf9f4;
+  --papier-surface-2: #e8e4d9;
+  --papier-line: #d6d1c3;
+  --papier-line-strong: #7d7867;
+  --papier-text: #14130f;
+  --papier-text-dim: #5f5b4f;
+  /* Le citron vert sur crème fait 1,02:1 : en clair, l'accent n'est qu'un
+   * surligneur, son encre est celle du texte (COL-03). */
+  --papier-accent: #d2ff3c;
+  --papier-on-accent: #14130f;
+  --papier-accent-ink: #14130f;
+  --papier-button: #14130f;
+  --papier-on-button: #f3f0e8;
+  --papier-danger: #b3261e;
+  --papier-on-danger: #fbf9f4;
+  --papier-warning: #8a5a00;
+  --papier-on-warning: #fbf9f4;
+  --papier-success: #1a6b33;
+  --papier-on-success: #fbf9f4;
+  --papier-shadow: #14130f;
+  --papier-beam: #ffffff;
+  --papier-presence-1: #c2410c;
+  --papier-presence-2: #a16207;
+  --papier-presence-3: #0369a1;
+  --papier-presence-4: #6d28d9;
+  --papier-presence-5: #be185d;
+  --papier-presence-6: #0f766e;
+  --papier-presence-7: #1d4ed8;
+  --papier-presence-8: #9333ea;
+
+  /* ---- Rôles (COL-03, COL-05, COL-08, COL-10) ---- */
+  color-scheme: light dark;
+  --ground: light-dark(var(--papier-ground), var(--encre-ground));
+  --surface-1: light-dark(var(--papier-surface-1), var(--encre-surface-1));
+  --surface-2: light-dark(var(--papier-surface-2), var(--encre-surface-2));
+  --line: light-dark(var(--papier-line), var(--encre-line));
+  --line-strong: light-dark(var(--papier-line-strong), var(--encre-line-strong));
+  --text: light-dark(var(--papier-text), var(--encre-text));
+  --text-dim: light-dark(var(--papier-text-dim), var(--encre-text-dim));
+  /* L'accent et ses deux faces ; un accent propre (projet ou application)
+   * les remplace en style en ligne sur <html> (theme/jetons.ts). */
+  --accent-surface: light-dark(var(--papier-accent), var(--encre-accent));
+  --on-accent: light-dark(var(--papier-on-accent), var(--encre-on-accent));
+  --accent-ink: light-dark(var(--papier-accent-ink), var(--encre-accent-ink));
+  /* Bouton principal : l'accent en sombre, l'encre en clair. */
+  --button-surface: light-dark(var(--papier-button), var(--accent-surface));
+  --on-button: light-dark(var(--papier-on-button), var(--on-accent));
+  --danger: light-dark(var(--papier-danger), var(--encre-danger));
+  --on-danger: light-dark(var(--papier-on-danger), var(--encre-on-danger));
+  --warning: light-dark(var(--papier-warning), var(--encre-warning));
+  --on-warning: light-dark(var(--papier-on-warning), var(--encre-on-warning));
+  --success: light-dark(var(--papier-success), var(--encre-success));
+  --on-success: light-dark(var(--papier-on-success), var(--encre-on-success));
+  --presence-1: light-dark(var(--papier-presence-1), var(--encre-presence-1));
+  --presence-2: light-dark(var(--papier-presence-2), var(--encre-presence-2));
+  --presence-3: light-dark(var(--papier-presence-3), var(--encre-presence-3));
+  --presence-4: light-dark(var(--papier-presence-4), var(--encre-presence-4));
+  --presence-5: light-dark(var(--papier-presence-5), var(--encre-presence-5));
+  --presence-6: light-dark(var(--papier-presence-6), var(--encre-presence-6));
+  --presence-7: light-dark(var(--papier-presence-7), var(--encre-presence-7));
+  --presence-8: light-dark(var(--papier-presence-8), var(--encre-presence-8));
+
+  /* ---- Couches dérivées : des mélanges, jamais des littéraux (COL-09) ---- */
+  --hover: color-mix(in srgb, var(--text) 9%, transparent);
+  --accent-wash: color-mix(in srgb, var(--accent-surface) 22%, transparent);
+  --code-fill: color-mix(in srgb, var(--text) 10%, transparent);
+  /* Voile des dialogues et ombres : indépendants de l'accent (COL-10). */
+  --scrim: light-dark(color-mix(in srgb, var(--papier-text) 32%, transparent),
+    color-mix(in srgb, var(--encre-ground) 60%, transparent));
+  --shadow-contact: light-dark(color-mix(in srgb, var(--papier-shadow) 8%, transparent),
+    color-mix(in srgb, var(--encre-shadow) 26%, transparent));
+  --shadow-ambient: light-dark(color-mix(in srgb, var(--papier-shadow) 12%, transparent),
+    color-mix(in srgb, var(--encre-shadow) 34%, transparent));
+  --shadow-ambient-2: light-dark(color-mix(in srgb, var(--papier-shadow) 14%, transparent),
+    color-mix(in srgb, var(--encre-shadow) 46%, transparent));
+  --shadow-1: 0 1px 1px var(--shadow-contact), 0 10px 26px var(--shadow-ambient);
+  --shadow-2: 0 1px 2px var(--shadow-contact), 0 18px 44px var(--shadow-ambient-2);
+
+  /* ---- Verre à trois niveaux (SHP-06, SHP-07, SHP-08) ---- */
+  --glass-tint: color-mix(in srgb, var(--beam) 3%, color-mix(in srgb, var(--accent-surface) 4%, var(--surface-1)));
+  --beam: light-dark(var(--papier-beam), var(--encre-beam));
+  /* Niveau 1 (cartes du canevas, colonnes) : opaque et sans flou, car les
+   * cartes se chevauchent et sont nombreuses ; 64 % de la surface sur le fond. */
+  --glass-1: color-mix(in srgb, var(--glass-tint) 64%, var(--ground));
+  /* Niveaux 2 (menus, bandeaux) et 3 (dialogues) : translucides et floutés.
+   * 92 % et non 78 % : à 78 %, le texte atténué tombe à 4:1 au-dessus d'un
+   * texte clair ou de l'accent (mesuré par theme/jetons.test.ts). */
+  --glass-2: color-mix(in srgb, var(--glass-tint) 92%, transparent);
+  --glass-3: color-mix(in srgb, var(--glass-tint) 92%, transparent);
+  --glass-thick: color-mix(in srgb, var(--glass-tint) 93%, var(--ground));
+  --blur-2: blur(14px) saturate(150%);
+  --blur-3: blur(22px) saturate(155%);
+  --glass-line: color-mix(in srgb, var(--text) 13%, transparent);
+  --glass-beam: light-dark(color-mix(in srgb, var(--papier-beam) 70%, transparent),
+    color-mix(in srgb, var(--encre-beam) 16%, transparent));
+  --glass-rim: light-dark(color-mix(in srgb, var(--papier-shadow) 8%, transparent),
+    color-mix(in srgb, var(--encre-shadow) 55%, transparent));
+
+  /* ---- Formes (SHP-01) ---- */
+  --radius-pill: 999px;
+  --radius-card: 20px;
+  --radius-cover: 12px;
+  --radius-field: 10px;
+  --radius-menu: 12px;
+  --radius-menu-item: 7px;
+  --radius-dialog: 24px;
+
+  /* ---- Espacement (SHP-02) ---- */
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+
+  /* ---- Tailles des contrôles (SHP-11) ---- */
+  --control-h: 40px;
+  --control-h-small: 34px;
+  --icon-button: 28px;
+
+  /* ---- Typographie (TYP-01 à TYP-08) ---- */
+  --font-display: "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
+  --font-ui: "Instrument Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --size-11: 11px;
+  --size-12: 12px;
+  --size-13: 13px;
+  --size-14: 14px;
+  --size-15: 15px;
+  --size-17: 17px;
+  --size-21: 21px;
+  --size-24: 24px;
+  --size-32: 32px;
+  --size-44: 44px;
+
+  /* ---- Mouvement (MOT) ---- */
+  --duration-instant: 90ms;
+  --duration-fast: 140ms;
+  --duration-base: 200ms;
+  --duration-sheet: 280ms;
+  --duration-screen: 320ms;
+  --ease-enter: cubic-bezier(.05, .7, .1, 1);
+  --ease-exit: cubic-bezier(.3, 0, .8, .15);
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --move-small: 4px;
+  --move: 8px;
+  --scale-pop: .96;
+  --scale-dialog: .97;
+  --scale-card: .98;
+  --disabled-opacity: .45;
+
+  /* ---- Plans d'empilement (SHP-15) ---- */
+  --z-cursor: 10;
+  --z-menu: 20;
+  --z-notice: 50;
+  --z-dialog: 100;
+}
+
+/* Thème imposé par le réglage ; sans attribut, le système choisit. */
+:root[data-theme="encre"] { color-scheme: dark; }
+:root[data-theme="papier"] { color-scheme: light; }
+
+/* Mouvement réduit : mêmes transitions, sans déplacement ni échelle, au plus 140 ms (MOT-15, MOT-17). */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-base: 140ms;
+    --duration-sheet: 140ms;
+    --duration-screen: 140ms;
+    --move-small: 0px;
+    --move: 0px;
+    --scale-pop: 1;
+    --scale-dialog: 1;
+    --scale-card: 1;
+  }
+}
+
+/* Transparence réduite : le verre redevient une surface pleine, sans flou (SHP-09). */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-1: var(--surface-1);
+    --glass-2: var(--surface-1);
+    --glass-3: var(--surface-1);
+    --glass-thick: var(--surface-1);
+    --blur-2: none;
+    --blur-3: none;
+    --glass-beam: transparent;
+  }
+}

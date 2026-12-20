@@ -52,9 +52,14 @@ describe("couleur d'acteur", () => {
   it("est stable et dépend de l'identifiant", () => {
     expect(actorColor("a")).toBe(actorColor("a"));
     expect(actorColor("a")).not.toBe(actorColor("b"));
-    expect(actorColor("a")).toMatch(/^hsl\(\d{1,3} 65% 45%\)$/);
-    // h = ((97 * 31) + 98) mod 360
-    expect(actorColor("ab")).toBe("hsl(225 65% 45%)");
+    // Une des huit couleurs de présence des jetons, jamais une couleur en dur.
+    expect(actorColor("a")).toMatch(/^var\(--presence-[1-8]\)$/);
+    // h = ((97 * 31) + 98) mod 360 = 225 ; 225 mod 8 = 1
+    expect(actorColor("ab")).toBe("var(--presence-2)");
+    expect(actorColor("")).toBe("var(--presence-1)");
+    expect(actorColor("g")).toBe("var(--presence-8)");
+    const toutes = new Set(Array.from({ length: 200 }, (_, i) => actorColor(`acteur-${i}`)));
+    expect(toutes.size).toBe(8);
   });
 });
 
@@ -119,7 +124,8 @@ describe("réglages et suppression", () => {
     vi.stubGlobal("fetch", fetch);
     await api.settings();
     const s = {
-      theme: "dark",
+      theme: "encre",
+      accent: "#ff6b4a",
       harnesses: {},
       defaultHarness: null,
       writeMode: "direct",
@@ -131,6 +137,7 @@ describe("réglages et suppression", () => {
     await api.projectSettings("p1", {
       agents: [{ id: "a", name: "Assistant", harness: "opencode", model: null, effort: null }],
       writeMode: null,
+      accent: "#4a9eff",
     });
     const calls = fetch.mock.calls as unknown as [string, RequestInit][];
     expect(calls.map((c) => [c[0], c[1].method])).toEqual([
@@ -140,6 +147,7 @@ describe("réglages et suppression", () => {
     ]);
     expect(JSON.parse(calls[1][1].body as string)).toEqual(s);
     expect(JSON.parse(calls[2][1].body as string).agents[0].id).toBe("a");
+    expect(JSON.parse(calls[2][1].body as string).accent).toBe("#4a9eff");
   });
 
   it("supprime un projet avec la phrase tapée", async () => {

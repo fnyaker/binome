@@ -285,6 +285,8 @@ struct ProjectSettings {
     agents: Vec<ProjectAgent>,
     #[serde(default)]
     write_mode: Option<WriteMode>,
+    #[serde(default)]
+    accent: Option<String>,
 }
 
 async fn project_settings(
@@ -293,9 +295,12 @@ async fn project_settings(
     Json(body): Json<ProjectSettings>,
 ) -> Result<Json<ProjectInfo>, ApiError> {
     binome_store::settings::validate_agents(&body.agents).map_err(ApiError::BadRequest)?;
+    binome_store::settings::validate_accent(body.accent.as_deref())
+        .map_err(ApiError::BadRequest)?;
     let info = s.store().update_project(&id, |p| {
         p.agents = body.agents;
         p.write_mode = body.write_mode;
+        p.accent = body.accent;
     })?;
     s.agents_changed(&id);
     Ok(Json(info))
@@ -335,6 +340,8 @@ async fn put_settings(
     State(s): State<AppState>,
     Json(settings): Json<Settings>,
 ) -> Result<Json<Settings>, ApiError> {
+    binome_store::settings::validate_accent(settings.accent.as_deref())
+        .map_err(ApiError::BadRequest)?;
     s.store().save_settings(&settings)?;
     s.agents().set_disabled(settings.disabled_harnesses()).await;
     let agents = s.agents().clone();

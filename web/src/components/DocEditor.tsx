@@ -33,7 +33,8 @@ export default function DocEditor(props: { sync: ProjectSync; docId: string; onC
         <div class="readers">
           <For each={readers()}>
             {(p) => (
-              <span class="badge" style={{ background: actorColor(p.actor.id) }} title={p.actor.name}>
+              <span class="reader" title={p.actor.name}>
+                <span class="dot" aria-hidden="true" style={{ background: actorColor(p.actor.id) }} />
                 {p.actor.name.slice(0, 1).toUpperCase()}
               </span>
             )}

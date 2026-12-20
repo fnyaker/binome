@@ -11,6 +11,7 @@ const settings = (): Settings => ({
   relayLimit: 8,
   subagentLimit: 10,
   containers: "auto",
+  accent: null,
 });
 
 const harness = (id: string, options: ConfigOption[] = []): Harness => ({
@@ -124,11 +125,43 @@ describe("agents d'un projet", () => {
 });
 
 describe("thème", () => {
-  it("pose le thème sur la page, ou le retire pour suivre le système", () => {
-    T.applyTheme("dark");
-    expect(document.documentElement.dataset.theme).toBe("dark");
+  it("pose Encre ou Papier sur la page, ou le retire pour suivre le système", () => {
+    T.applyTheme("encre");
+    expect(document.documentElement.dataset.theme).toBe("encre");
+    T.applyTheme("papier");
+    expect(document.documentElement.dataset.theme).toBe("papier");
     T.applyTheme("system");
     expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
+
+  it("lit encore les anciennes valeurs clair et sombre", () => {
+    expect(T.normalizeTheme("dark")).toBe("encre");
+    expect(T.normalizeTheme("light")).toBe("papier");
+    for (const t of ["encre", "papier", "system"] as const) expect(T.normalizeTheme(t)).toBe(t);
+    expect(T.normalizeTheme("rose")).toBe("system");
+    expect(T.normalizeTheme(null)).toBe("system");
+    T.applyTheme("dark");
+    expect(document.documentElement.dataset.theme).toBe("encre");
+  });
+
+  it("garde le dernier thème pour l'appliquer dès le chargement suivant", () => {
+    localStorage.removeItem("binome.theme");
+    expect(T.cachedTheme()).toBe("system");
+    T.applyTheme("papier");
+    expect(localStorage.getItem("binome.theme")).toBe("papier");
+    expect(T.cachedTheme()).toBe("papier");
+    localStorage.setItem("binome.theme", "light");
+    expect(T.cachedTheme()).toBe("papier");
+    T.applyTheme("system");
+    expect(T.cachedTheme()).toBe("system");
+  });
+
+  it("propose Système, Encre et Papier", () => {
+    expect(T.THEME_CHOICES).toEqual([
+      { value: "system", label: "Système" },
+      { value: "encre", label: "Encre (sombre)" },
+      { value: "papier", label: "Papier (clair)" },
+    ]);
   });
 });
 
@@ -157,7 +190,7 @@ describe("withRelayLimit", () => {
   });
 
   it("ne touche pas au reste", () => {
-    const s = { ...settings(), theme: "dark" as const };
+    const s = { ...settings(), theme: "encre" as const };
     expect(T.withRelayLimit(s, 5)).toEqual({ ...s, relayLimit: 5 });
   });
 });
@@ -209,7 +242,7 @@ describe("withSubagentLimit", () => {
   });
 
   it("ne touche pas au reste", () => {
-    const s = { ...settings(), theme: "dark" as const };
+    const s = { ...settings(), theme: "encre" as const };
     expect(T.withSubagentLimit(s, 5)).toEqual({ ...s, subagentLimit: 5 });
   });
 });
@@ -247,5 +280,40 @@ describe("dupliquables et sous-agents", () => {
     expect(T.agentRole(list, list[1])).toBe("dupliquable");
     expect(T.agentRole(list, list[0])).toBeNull();
     expect(T.agentRole(list, ag("u", { spawnedBy: null }))).toBeNull();
+  });
+});
+
+describe("écritures en série", () => {
+  it("chaque appel attend la fin du précédent, dans l'ordre, et rend son résultat", async () => {
+    const journal: string[] = [];
+    const fins: (() => void)[] = [];
+    const ecrire = T.enSerie(async (n: number) => {
+      journal.push(`début ${n}`);
+      await new Promise<void>((r) => fins.push(r));
+      journal.push(`fin ${n}`);
+      return n * 10;
+    });
+    const a = ecrire(1);
+    const b = ecrire(2);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(journal).toEqual(["début 1"]);
+    fins[0]();
+    expect(await a).toBe(10);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(journal).toEqual(["début 1", "fin 1", "début 2"]);
+    fins[1]();
+    expect(await b).toBe(20);
+  });
+
+  it("un échec ne bloque pas les écritures suivantes", async () => {
+    const ecrire = T.enSerie(async (n: number) => {
+      if (n === 1) throw new Error("refusé");
+      return n;
+    });
+    const a = ecrire(1);
+    const b = ecrire(2);
+    await expect(a).rejects.toThrow("refusé");
+    expect(await b).toBe(2);
   });
 });
