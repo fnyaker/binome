@@ -68,6 +68,9 @@ pub struct ProjectInfo {
     /// Surcharge le mode d'écriture des réglages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub write_mode: Option<WriteMode>,
+    /// Accent propre au projet (`#rrggbb`) ; aucun : celui des réglages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent: Option<String>,
 }
 
 /// Accès à la racine des projets.
@@ -132,6 +135,7 @@ impl Store {
             updated_at: now,
             agents: Vec::new(),
             write_mode: None,
+            accent: None,
         };
         write_atomic(&dir.join(INDEX_FILE), &serde_json::to_vec_pretty(&info)?)?;
         self.save_snapshot(&id, &doc)?;
@@ -1015,7 +1019,8 @@ mod tests {
         let store = Store::open(dir.path()).unwrap();
         assert_eq!(store.settings().unwrap(), Settings::default());
         let mut s = Settings {
-            theme: Theme::Dark,
+            theme: Theme::Encre,
+            accent: Some("#ff6b4a".into()),
             default_harness: Some("opencode".into()),
             containers: ContainerPref::Docker,
             ..Default::default()
@@ -1044,6 +1049,7 @@ mod tests {
         let p = store.create_project("p").unwrap();
         assert!(p.agents.is_empty());
         assert_eq!(p.write_mode, None);
+        assert_eq!(p.accent, None, "aucun accent propre par défaut");
         let agents = vec![ProjectAgent {
             id: "a1".into(),
             name: "Rédacteur".into(),
@@ -1058,6 +1064,7 @@ mod tests {
             .update_project(&p.id, |info| {
                 info.agents = agents.clone();
                 info.write_mode = Some(WriteMode::Suggestion);
+                info.accent = Some("#4a9eff".into());
                 info.name = "ignoré".into();
             })
             .unwrap();
@@ -1071,6 +1078,7 @@ mod tests {
         let again = store.project(&p.id).unwrap();
         assert_eq!(again.agents, agents);
         assert_eq!(again.write_mode, Some(WriteMode::Suggestion));
+        assert_eq!(again.accent.as_deref(), Some("#4a9eff"));
         assert!(matches!(
             store.update_project("absent", |_| {}),
             Err(StoreError::NotFound(_))

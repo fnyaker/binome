@@ -448,7 +448,8 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["subagentLimit"], 10);
 
     let wanted = serde_json::json!({
-        "theme": "dark",
+        "theme": "encre",
+        "accent": "#ff6b4a",
         "harnesses": {
             "codex": { "enabled": false, "model": null, "effort": null },
             "opencode": { "enabled": true, "model": "qwen", "effort": "high" }
@@ -487,6 +488,25 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(a.effort.as_deref(), Some("high"));
     assert!(!a.id.is_empty());
 
+    // Une ancienne valeur de thème se lit encore ; un accent invalide est refusé.
+    let old = serde_json::json!({ "theme": "light" });
+    let res = api(&host, reqwest::Method::PUT, "/api/settings")
+        .json(&old)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+    let read: serde_json::Value = res.json().await.unwrap();
+    assert_eq!(read["theme"], "papier");
+    let bad = serde_json::json!({ "accent": "#fff;}" });
+    let res = api(&host, reqwest::Method::PUT, "/api/settings")
+        .json(&bad)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 400);
+    assert_eq!(state.store().settings().unwrap().accent, None);
+
     // Sans harness par défaut, le projet commence sans agent.
     let none = serde_json::json!({ "theme": "dark" });
     api(&host, reqwest::Method::PUT, "/api/settings")
@@ -507,7 +527,8 @@ async fn project_settings_can_be_changed() {
             { "id": "a2", "name": "Critique", "harness": "codex" },
             { "id": "a3", "name": "Codeur", "harness": "opencode" }
         ],
-        "writeMode": "suggestion"
+        "writeMode": "suggestion",
+        "accent": "#4a9eff"
     });
     let res = api(
         &host,
@@ -528,6 +549,22 @@ async fn project_settings_can_be_changed() {
     assert_eq!(info.agents[0].model.as_deref(), Some("gpt"));
     assert_eq!(info.agents[1].harness, "codex");
     assert_eq!(info.write_mode, Some(binome_store::WriteMode::Suggestion));
+    assert_eq!(info.accent.as_deref(), Some("#4a9eff"));
+
+    // Un accent qui n'est pas une couleur #rrggbb est refusé, rien n'est enregistré.
+    let bad = serde_json::json!({ "agents": [], "accent": "red" });
+    let res = api(
+        &host,
+        reqwest::Method::PUT,
+        &format!("/api/projects/{}/settings", p.id),
+    )
+    .json(&bad)
+    .send()
+    .await
+    .unwrap();
+    assert_eq!(res.status(), 400);
+    assert!(res.text().await.unwrap().contains("accent"));
+    assert_eq!(state.store().project(&p.id).unwrap().agents.len(), 3);
 
     // Deux agents du même nom : refusé, rien n'est enregistré.
     let twins = serde_json::json!({
