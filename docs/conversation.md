@@ -172,6 +172,8 @@ Selon le dernier message reçu dans le prompt :
     leurs membres.
   - `lister_agents {}` : nom, harness, modèle de chaque agent ; « (toi) » pour
     l'appelant.
+  - `lister_dossiers {}` : le dossier de travail et les dossiers supplémentaires
+    de l'agent, leur emplacement et leur droit (voir [dossiers.md](dossiers.md)).
 - Pont stdio : sous-commande `binome mcp --url <url complète de l'endpoint>
   --token <jeton>` sur le PC ; dans un conteneur, `binome-mcp <url> <jeton>`, un
   script Node sans dépendance (`crates/binome-agents/src/binome-mcp.js`, installé

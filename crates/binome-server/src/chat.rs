@@ -23,8 +23,10 @@ use binome_core::protocol::{
     Permission, ServerMsg,
 };
 use binome_core::{Actor, ActorKind};
+use binome_store::folders::{self, Checked, Forbidden};
 use binome_store::{
-    ContainerPref, DEFAULT_RELAY_LIMIT, DEFAULT_SUBAGENT_LIMIT, Journal, ProjectAgent, Store,
+    ContainerPref, DEFAULT_RELAY_LIMIT, DEFAULT_SUBAGENT_LIMIT, Journal, ProjectAgent, ProjectInfo,
+    Settings, Store,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -118,15 +120,27 @@ struct SessionKey {
     /// Le moteur de conteneurs, ou `None` : sur le PC. Un changement de réglage
     /// relance la session.
     container: Option<Engine>,
+    /// Le dossier de travail et les dossiers supplémentaires : un changement
+    /// relance la session aussi.
+    place: Place,
+}
+
+/// Où travaille un agent : son dossier de travail sur le PC et les dossiers
+/// supplémentaires qu'il voit, revérifiés au lancement.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Place {
+    workdir: std::path::PathBuf,
+    folders: Vec<Checked>,
 }
 
 impl SessionKey {
-    fn of(agent: &ProjectAgent, container: Option<Engine>) -> Self {
+    fn of(agent: &ProjectAgent, container: Option<Engine>, place: Place) -> Self {
         Self {
             harness: agent.harness.clone(),
             model: agent.model.clone(),
             effort: agent.effort.clone(),
             container,
+            place,
         }
     }
 
@@ -603,8 +617,9 @@ impl Inner {
             project_name,
             agent_names,
             role,
+            place,
         } = resolved;
-        let active = match self.session_for(&agent, launch).await {
+        let active = match self.session_for(&agent, launch, place).await {
             Ok(active) => active,
             Err(SessionError::NeedsAuth(detail)) => {
                 let text = format!(
@@ -631,17 +646,24 @@ impl Inner {
         if !active.instructed.swap(true, Ordering::SeqCst) {
             let human = self.state.lock().unwrap().human_name.clone();
             let container = active.key.container.is_some();
-            blocks.push(instruction(
+            let tools = self
+                .mcp
+                .server(&self.project_id, &agent.id, container)
+                .is_some();
+            let mut text = instruction(
                 &agent.name,
                 &project_name,
                 &human,
                 &agent_names,
-                self.mcp
-                    .server(&self.project_id, &agent.id, container)
-                    .is_some(),
-                container,
+                tools,
                 &role,
+            );
+            text.push_str(&place_instruction(
+                &active.key.place.folders,
+                container,
+                tools,
             ));
+            blocks.push(text);
         }
         blocks.extend(batch.iter().map(|m| present(m, &channel_name)));
 
@@ -783,12 +805,50 @@ impl Inner {
             .settings()
             .map_or(DEFAULT_SUBAGENT_LIMIT, |s| s.subagent_limit);
         let role = Role::of(&agent, &project.agents, limit);
+        let place = self.place_of(&project, &agent, &settings)?;
         Ok(Resolved {
             agent,
             launch,
             project_name: project.name,
             agent_names,
             role,
+            place,
+        })
+    }
+
+    /// Ce qui ne se partage pas : le dossier personnel et celui des projets.
+    fn forbidden<'a>(&'a self, home: &'a Option<std::path::PathBuf>) -> Forbidden<'a> {
+        Forbidden {
+            home: home.as_deref(),
+            projects: self.store.root(),
+        }
+    }
+
+    /// Le dossier de travail du projet et les dossiers que voit l'agent (ceux
+    /// des réglages, puis ceux du projet, filtrés par sa sélection), revérifiés.
+    fn place_of(
+        &self,
+        project: &ProjectInfo,
+        agent: &ProjectAgent,
+        settings: &Settings,
+    ) -> Result<Place, String> {
+        let home = self.agents.home();
+        let forbidden = self.forbidden(&home);
+        let workdir = match &project.workdir {
+            None => self.store.root().join(&self.project_id).join("espace-agents"),
+            Some(dir) => folders::check_path(dir, &forbidden).map_err(|e| {
+                format!(
+                    "Le dossier de travail du projet est inutilisable : {e}. Choisis-en un autre dans les réglages du projet."
+                )
+            })?,
+        };
+        let visible = folders::for_agent(
+            folders::effective(&settings.extra_folders, &project.extra_folders),
+            agent.folders.as_deref(),
+        );
+        Ok(Place {
+            workdir,
+            folders: folders::recheck(visible, &forbidden),
         })
     }
 
@@ -798,6 +858,7 @@ impl Inner {
         &self,
         agent: &ProjectAgent,
         launch: Launch,
+        place: Place,
     ) -> Result<Arc<Active>, SessionError> {
         let key = SessionKey::of(
             agent,
@@ -805,6 +866,7 @@ impl Inner {
                 Launch::Pc(_) => None,
                 Launch::Container(plan) => Some(plan.runtime.clone()),
             },
+            place,
         );
         {
             let mut st = self.state.lock().unwrap();
@@ -827,16 +889,14 @@ impl Inner {
             };
             self.set_state(&mut st, &agent.id, AgentState::Starting, detail);
         }
-        let cwd = self
-            .store
-            .root()
-            .join(&self.project_id)
-            .join("espace-agents");
+        let cwd = key.place.workdir.clone();
         std::fs::create_dir_all(&cwd).map_err(SessionError::Spawn)?;
         let (command, agent_cwd, cleanup) = match launch {
             Launch::Pc(command) => (command, None, None),
             Launch::Container(plan) => {
-                let (command, cleanup) = self.container_launch(agent, &plan, &cwd).await?;
+                let (command, cleanup) = self
+                    .container_launch(agent, &plan, &cwd, &key.place.folders)
+                    .await?;
                 (command, Some(CONTAINER_WORKDIR.into()), Some(cleanup))
             }
         };
@@ -872,13 +932,15 @@ impl Inner {
 
     /// Prépare le conteneur d'un agent : l'image (construite la première fois),
     /// la copie de la configuration du harness, puis la commande qui le lance
-    /// avec le dossier de travail du projet `workspace` sur `/projet`, et celle
-    /// qui le retire à la fin de la session.
+    /// avec le dossier de travail du projet `workspace` sur `/projet` et les
+    /// dossiers supplémentaires valides sur `/dossiers/<nom>`, et celle qui le
+    /// retire à la fin de la session.
     async fn container_launch(
         &self,
         agent: &ProjectAgent,
         plan: &ContainerPlan,
         workspace: &std::path::Path,
+        extra: &[Checked],
     ) -> Result<(AcpCommand, AcpCommand), SessionError> {
         let failed =
             |what: &str, e: std::io::Error| SessionError::Container(format!("{what} : {e}"));
@@ -906,6 +968,16 @@ impl Inner {
             .await;
         }
 
+        let mounts: Vec<container::Mount> = extra
+            .iter()
+            .filter(|c| c.problem.is_none())
+            .map(|c| container::Mount {
+                host: c.folder.path.clone().into(),
+                target: folders::mount_point(&c.folder.name),
+                write: c.folder.write,
+            })
+            .collect();
+        let volumes = container::volumes(plan.runtime.kind, &mounts, container::selinux_enabled());
         let suffix = binome_core::new_id();
         let name = container::container_name(&self.project_id, &agent.id, &suffix[..6]);
         Ok((
@@ -916,6 +988,7 @@ impl Inner {
                 &project_dir,
                 &home_copy,
                 &plan.recipe,
+                &volumes,
             ),
             container::remove_command(&plan.runtime, &name),
         ))
@@ -978,6 +1051,7 @@ struct Resolved {
     project_name: String,
     agent_names: Vec<String>,
     role: Role,
+    place: Place,
 }
 
 /// Où tourne l'agent : sur le PC, ou dans un conteneur.
@@ -1063,15 +1137,15 @@ fn present(m: &ChatMessage, channel_name: &str) -> String {
 const CANVAS_INSTRUCTION: &str = "Le projet a un canevas infini : le canevas principal (id root) et des sous-canevas, reliés par des portails. Pour le lire : lister_canevas, lire_canevas (ids, positions, textes). Pour le modifier : ajouter_note, modifier_element, supprimer_element, creer_sous_canevas. Les positions sont en pixels (x vers la droite, y vers le bas) ; une note fait 220×140 ; laisse environ 40 px entre deux éléments ; sans x ni y, la note se place à droite du contenu. Tes modifications apparaissent en direct chez l'humain, qui peut les annuler.";
 
 /// Consigne donnée à un agent au premier prompt de sa session. `tools` :
-/// l'agent a accès aux outils MCP Binome ; `container` : il tourne dans un
-/// conteneur ; `role` dit ce qu'il peut faire des sous-agents.
+/// l'agent a accès aux outils MCP Binome ; `role` dit ce qu'il peut faire des
+/// sous-agents. Ce qu'elle dit de l'endroit où il travaille vient de
+/// [`place_instruction`].
 fn instruction(
     agent: &str,
     project: &str,
     human: &str,
     agents: &[String],
     tools: bool,
-    container: bool,
     role: &Role,
 ) -> String {
     let mut text = format!(
@@ -1099,12 +1173,107 @@ fn instruction(
             )),
         }
     }
+    text
+}
+
+/// Ce que la consigne dit du conteneur, sans dossier supplémentaire monté.
+const CONTAINER_ALONE: &str = " Tu travailles dans un conteneur où tu es root : tu peux installer des paquets et lancer des commandes. Seul /projet est partagé avec le PC de l'humain ; ce que tu mets ailleurs disparaît à la fin de la session.";
+
+/// Ce que la consigne dit du conteneur quand des dossiers sont montés.
+const CONTAINER_WITH_FOLDERS: &str = " Tu travailles dans un conteneur où tu es root : tu peux installer des paquets et lancer des commandes. Seuls /projet et les dossiers de /dossiers sont partagés avec le PC de l'humain ; ce que tu mets ailleurs disparaît à la fin de la session.";
+
+/// Le droit d'un dossier, en mots.
+fn right(write: bool) -> &'static str {
+    if write {
+        "lecture et écriture"
+    } else {
+        "lecture seule"
+    }
+}
+
+/// Où l'agent trouve un dossier : son point de montage dans un conteneur, son
+/// vrai chemin sur le PC.
+fn location(folder: &binome_store::ExtraFolder, container: bool) -> String {
     if container {
-        text.push_str(
-            " Tu travailles dans un conteneur où tu es root : tu peux installer des paquets et lancer des commandes. Seul /projet est partagé avec le PC de l'humain ; ce que tu mets ailleurs disparaît à la fin de la session.",
-        );
+        folders::mount_point(&folder.name)
+    } else {
+        folder.path.clone()
+    }
+}
+
+/// Ce que la consigne dit de l'endroit où l'agent travaille : le conteneur
+/// (`container`) et les dossiers supplémentaires, où ils sont et leur droit ;
+/// sur le PC, que rien n'est imposé. Sur le PC sans dossier : rien.
+fn place_instruction(folders: &[Checked], container: bool, tools: bool) -> String {
+    let (ok, unavailable): (Vec<&Checked>, Vec<&Checked>) =
+        folders.iter().partition(|c| c.problem.is_none());
+    let mut text = String::new();
+    if container {
+        text.push_str(if ok.is_empty() {
+            CONTAINER_ALONE
+        } else {
+            CONTAINER_WITH_FOLDERS
+        });
+    }
+    if !ok.is_empty() {
+        let list = ok
+            .iter()
+            .map(|c| {
+                format!(
+                    "{} ({})",
+                    location(&c.folder, container),
+                    right(c.folder.write)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        if container {
+            text.push_str(&format!(" Dossiers partagés : {list}."));
+        } else {
+            text.push_str(&format!(
+                " L'humain te confie aussi ces dossiers de son PC : {list}. Tu tournes sur le PC, sans conteneur : ces droits ne sont pas imposés, respecte-les."
+            ));
+        }
+    }
+    if !unavailable.is_empty() {
+        let names: Vec<&str> = unavailable.iter().map(|c| c.folder.name.as_str()).collect();
+        text.push_str(&format!(
+            " Indisponible pour l'instant : {}.",
+            names.join(", ")
+        ));
+    }
+    if tools && !folders.is_empty() {
+        text.push_str(" lister_dossiers les rappelle.");
     }
     text
+}
+
+/// La réponse de `lister_dossiers` : le dossier de travail (`workdir`, tel que
+/// l'agent le voit), puis chaque dossier, son emplacement et son droit.
+fn folders_report(workdir: &str, folders: &[Checked], container: bool) -> String {
+    let mut lines = vec![format!(
+        "Dossier de travail : {workdir} (lecture et écriture)"
+    )];
+    if folders.is_empty() {
+        lines.push("Aucun dossier supplémentaire.".into());
+    }
+    for c in folders {
+        let name = &c.folder.name;
+        lines.push(match &c.problem {
+            None => format!(
+                "- {name} : {}, {}",
+                location(&c.folder, container),
+                right(c.folder.write)
+            ),
+            Some(problem) => format!("- {name} : indisponible ({problem})"),
+        });
+    }
+    if !container && !folders.is_empty() {
+        lines.push(
+            "Sur le PC, sans conteneur, ces droits ne sont pas imposés : respecte-les.".into(),
+        );
+    }
+    lines.join("\n")
 }
 
 /// Sépare les messages en attente d'un agent : ceux du canal du plus ancien
@@ -1212,6 +1381,7 @@ mod tests {
             duplicable: false,
             spawned_by: None,
             based_on: None,
+            folders: None,
         }
     }
 
@@ -1491,30 +1661,14 @@ mod tests {
             limit: 10,
         };
         assert_eq!(
-            instruction(
-                "Critique",
-                "Mon projet",
-                "Maître",
-                &names,
-                false,
-                false,
-                &alone
-            ),
+            instruction("Critique", "Mon projet", "Maître", &names, false, &alone),
             base
         );
         let tools = " Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres.";
         let canvas = " Le projet a un canevas infini : le canevas principal (id root) et des sous-canevas, reliés par des portails. Pour le lire : lister_canevas, lire_canevas (ids, positions, textes). Pour le modifier : ajouter_note, modifier_element, supprimer_element, creer_sous_canevas. Les positions sont en pixels (x vers la droite, y vers le bas) ; une note fait 220×140 ; laisse environ 40 px entre deux éléments ; sans x ni y, la note se place à droite du contenu. Tes modifications apparaissent en direct chez l'humain, qui peut les annuler.";
         // Sans dupliquable, un agent ordinaire n'a rien de plus à savoir.
         assert_eq!(
-            instruction(
-                "Critique",
-                "Mon projet",
-                "Maître",
-                &names,
-                true,
-                false,
-                &alone
-            ),
+            instruction("Critique", "Mon projet", "Maître", &names, true, &alone),
             format!("{base}{tools}{canvas}")
         );
         let ordinary = Role::Ordinary {
@@ -1522,15 +1676,7 @@ mod tests {
             limit: 3,
         };
         assert_eq!(
-            instruction(
-                "Critique",
-                "Mon projet",
-                "Maître",
-                &names,
-                true,
-                false,
-                &ordinary
-            ),
+            instruction("Critique", "Mon projet", "Maître", &names, true, &ordinary),
             format!(
                 "{base}{tools}{canvas} Tu peux créer jusqu'à 3 sous-agents à partir des agents dupliquables (Ouvrier, Scribe) avec creer_sous_agent (donne-lui une mission : elle arrive dans un canal privé entre vous) et les arrêter avec tuer_sous_agent quand ils ont fini."
             )
@@ -1542,7 +1688,6 @@ mod tests {
                 "Maître",
                 &names,
                 true,
-                false,
                 &Role::Duplicable
             ),
             format!(
@@ -1554,56 +1699,115 @@ mod tests {
             base: "Ouvrier".into(),
         };
         assert_eq!(
-            instruction(
-                "Critique",
-                "Mon projet",
-                "Maître",
-                &names,
-                true,
-                false,
-                &sub
-            ),
+            instruction("Critique", "Mon projet", "Maître", &names, true, &sub),
             format!(
                 "{base}{tools}{canvas} Tu es un sous-agent créé par Chef à partir de « Ouvrier » : ta mission arrive dans un canal privé avec Chef, à qui tu rends compte. Tu ne peux pas créer de sous-agents."
             )
         );
         // Sans outils, le rôle ne change rien : l'agent n'a aucun moyen d'agir.
         assert_eq!(
-            instruction(
-                "Critique",
-                "Mon projet",
-                "Maître",
-                &names,
-                false,
-                false,
-                &sub
-            ),
+            instruction("Critique", "Mon projet", "Maître", &names, false, &sub),
             base
         );
-        let container = " Tu travailles dans un conteneur où tu es root : tu peux installer des paquets et lancer des commandes. Seul /projet est partagé avec le PC de l'humain ; ce que tu mets ailleurs disparaît à la fin de la session.";
+    }
+
+    fn checked(path: &str, name: &str, write: bool, problem: Option<&str>) -> Checked {
+        Checked {
+            folder: binome_store::ExtraFolder {
+                path: path.into(),
+                name: name.into(),
+                write,
+            },
+            problem: problem.map(String::from),
+        }
+    }
+
+    const ALONE: &str = " Tu travailles dans un conteneur où tu es root : tu peux installer des paquets et lancer des commandes. Seul /projet est partagé avec le PC de l'humain ; ce que tu mets ailleurs disparaît à la fin de la session.";
+    const WITH_FOLDERS: &str = " Tu travailles dans un conteneur où tu es root : tu peux installer des paquets et lancer des commandes. Seuls /projet et les dossiers de /dossiers sont partagés avec le PC de l'humain ; ce que tu mets ailleurs disparaît à la fin de la session.";
+
+    #[test]
+    fn without_folders_only_the_container_is_described() {
+        assert_eq!(place_instruction(&[], true, true), ALONE);
+        assert_eq!(place_instruction(&[], true, false), ALONE);
+        assert_eq!(place_instruction(&[], false, true), "");
+        assert_eq!(place_instruction(&[], false, false), "");
+    }
+
+    #[test]
+    fn in_a_container_the_instruction_gives_the_mount_points_and_rights() {
+        let folders = [
+            checked("/m/Docs", "Docs", false, None),
+            checked("/m/Code", "Code", true, None),
+        ];
         assert_eq!(
-            instruction(
-                "Critique",
-                "Mon projet",
-                "Maître",
-                &names,
-                false,
-                true,
-                &alone
-            ),
-            format!("{base}{container}")
+            place_instruction(&folders, true, false),
+            format!(
+                "{WITH_FOLDERS} Dossiers partagés : /dossiers/Docs (lecture seule), /dossiers/Code (lecture et écriture)."
+            )
         );
         assert_eq!(
-            instruction(
-                "Critique",
-                "Mon projet",
-                "Maître",
-                &names,
-                true,
-                true,
-                &alone
-            ),
-            format!("{base}{tools}{canvas}{container}")
+            place_instruction(&folders, true, true),
+            format!(
+                "{WITH_FOLDERS} Dossiers partagés : /dossiers/Docs (lecture seule), /dossiers/Code (lecture et écriture). lister_dossiers les rappelle."
+            )
+        );
+    }
+
+    #[test]
+    fn on_the_pc_the_instruction_gives_the_paths_and_says_nothing_is_enforced() {
+        let folders = [checked("/m/Docs", "Docs", false, None)];
+        assert_eq!(
+            place_instruction(&folders, false, false),
+            " L'humain te confie aussi ces dossiers de son PC : /m/Docs (lecture seule). Tu tournes sur le PC, sans conteneur : ces droits ne sont pas imposés, respecte-les."
+        );
+    }
+
+    #[test]
+    fn an_unavailable_folder_is_named_in_the_instruction() {
+        let folders = [
+            checked("/m/Docs", "Docs", false, None),
+            checked("/m/A", "A", false, Some("absent")),
+            checked("/m/B", "B", true, Some("absent")),
+        ];
+        assert_eq!(
+            place_instruction(&folders, true, true),
+            format!(
+                "{WITH_FOLDERS} Dossiers partagés : /dossiers/Docs (lecture seule). Indisponible pour l'instant : A, B. lister_dossiers les rappelle."
+            )
+        );
+        assert_eq!(
+            place_instruction(&folders[1..], false, false),
+            " Indisponible pour l'instant : A, B."
+        );
+        // Aucun n'est monté : le conteneur ne partage que /projet.
+        assert_eq!(
+            place_instruction(&folders[1..], true, true),
+            format!("{ALONE} Indisponible pour l'instant : A, B. lister_dossiers les rappelle.")
+        );
+    }
+
+    #[test]
+    fn the_folder_report_gives_the_workdir_then_each_folder() {
+        assert_eq!(
+            folders_report("/projet", &[], true),
+            "Dossier de travail : /projet (lecture et écriture)\nAucun dossier supplémentaire."
+        );
+        assert_eq!(
+            folders_report("/pc/travail", &[], false),
+            "Dossier de travail : /pc/travail (lecture et écriture)\nAucun dossier supplémentaire."
+        );
+        let folders = [
+            checked("/m/Docs", "Docs", false, None),
+            checked("/m/Code", "Code", true, None),
+            checked("/m/A", "A", false, Some("« /m/A » n'existe pas")),
+        ];
+        assert_eq!(
+            folders_report("/projet", &folders, true),
+            "Dossier de travail : /projet (lecture et écriture)\n- Docs : /dossiers/Docs, lecture seule\n- Code : /dossiers/Code, lecture et écriture\n- A : indisponible (« /m/A » n'existe pas)"
+        );
+        assert_eq!(
+            folders_report("/pc", &folders[..1], false),
+            "Dossier de travail : /pc (lecture et écriture)\n- Docs : /m/Docs, lecture seule\nSur le PC, sans conteneur, ces droits ne sont pas imposés : respecte-les."
         );
     }
 

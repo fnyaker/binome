@@ -369,7 +369,55 @@ pub fn container_name(project: &str, agent: &str, suffix: &str) -> String {
     )
 }
 
+/// Un dossier du PC monté dans le conteneur (dossier supplémentaire).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mount {
+    /// Chemin absolu sur le PC.
+    pub host: PathBuf,
+    /// Chemin dans le conteneur (`/dossiers/<nom>`).
+    pub target: String,
+    /// Lecture et écriture ; sinon, lecture seule (`:ro`).
+    pub write: bool,
+}
+
+/// Les valeurs de `-v` des dossiers supplémentaires : `hôte:cible`, suivi de
+/// `ro` pour la lecture seule et, avec Podman sous SELinux, de `z` (le
+/// dossier est réétiqueté pour être lisible du conteneur).
+pub fn volumes(kind: RuntimeKind, mounts: &[Mount], selinux: bool) -> Vec<String> {
+    mounts
+        .iter()
+        .map(|m| {
+            let mut options = Vec::new();
+            if !m.write {
+                options.push("ro");
+            }
+            if selinux && kind == RuntimeKind::Podman {
+                options.push("z");
+            }
+            let mut volume = format!("{}:{}", m.host.display(), m.target);
+            if !options.is_empty() {
+                volume.push(':');
+                volume.push_str(&options.join(","));
+            }
+            volume
+        })
+        .collect()
+}
+
+/// SELinux est-il actif sur ce PC ?
+#[mutants::skip] // dépend de la machine : la règle est vérifiée par `selinux_at`
+pub fn selinux_enabled() -> bool {
+    selinux_at(Path::new("/sys/fs/selinux"))
+}
+
+/// SELinux est actif (en mode strict ou permissif) quand son système de
+/// fichiers, monté sur `dir`, a un fichier `enforce`.
+fn selinux_at(dir: &Path) -> bool {
+    dir.join("enforce").exists()
+}
+
 /// `<moteur> run …` : lance le programme ACP du harness dans le conteneur.
+/// `extra` : les valeurs de `-v` des dossiers supplémentaires (voir [`volumes`]).
 pub fn run_command(
     runtime: &Runtime,
     image: &str,
@@ -377,6 +425,7 @@ pub fn run_command(
     project_dir: &Path,
     home_copy: &Path,
     recipe: &ContainerRecipe,
+    extra: &[String],
 ) -> AcpCommand {
     let mut args: Vec<String> = [
         "run",
@@ -396,6 +445,10 @@ pub fn run_command(
     args.push(format!("{}:/projet", project_dir.display()));
     args.push("-v".into());
     args.push(format!("{}:/root", home_copy.display()));
+    for volume in extra {
+        args.push("-v".into());
+        args.push(volume.clone());
+    }
     args.extend(["-w", "/projet"].map(String::from));
     for (key, value) in recipe.env {
         args.push("-e".into());
@@ -988,6 +1041,7 @@ exit 0
                 project,
                 home,
                 &recipe("opencode"),
+                &[],
             );
             let mut expected = run_prefix();
             expected.extend(["binome-opencode:abc", "opencode", "acp"].map(String::from));
@@ -1006,10 +1060,91 @@ exit 0
             Path::new("/données/p1/espace-agents"),
             Path::new("/données/.conteneurs/opencode/home"),
             &recipe("pi"),
+            &[],
         );
         let mut expected = run_prefix();
         expected
             .extend(["-e", "PI_ACP_PI_COMMAND=pi", "binome-pi:abc", "pi-acp"].map(String::from));
+        assert_eq!(cmd.args, expected);
+    }
+
+    fn mount(host: &str, target: &str, write: bool) -> Mount {
+        Mount {
+            host: PathBuf::from(host),
+            target: target.into(),
+            write,
+        }
+    }
+
+    #[test]
+    fn an_extra_folder_is_read_only_unless_it_is_writable() {
+        let mounts = [
+            mount("/maison/Docs", "/dossiers/Docs", false),
+            mount("/maison/Code", "/dossiers/Code", true),
+        ];
+        for kind in [RuntimeKind::Podman, RuntimeKind::Docker] {
+            assert_eq!(
+                volumes(kind, &mounts, false),
+                [
+                    "/maison/Docs:/dossiers/Docs:ro",
+                    "/maison/Code:/dossiers/Code"
+                ]
+            );
+        }
+        assert!(volumes(RuntimeKind::Podman, &[], true).is_empty());
+    }
+
+    #[test]
+    fn podman_relabels_the_folders_under_selinux_docker_does_not() {
+        let mounts = [
+            mount("/maison/Docs", "/dossiers/Docs", false),
+            mount("/maison/Code", "/dossiers/Code", true),
+        ];
+        assert_eq!(
+            volumes(RuntimeKind::Podman, &mounts, true),
+            [
+                "/maison/Docs:/dossiers/Docs:ro,z",
+                "/maison/Code:/dossiers/Code:z"
+            ]
+        );
+        assert_eq!(
+            volumes(RuntimeKind::Docker, &mounts, true),
+            volumes(RuntimeKind::Docker, &mounts, false)
+        );
+    }
+
+    #[test]
+    fn selinux_is_active_when_its_file_system_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!selinux_at(dir.path()), "pas de fichier enforce");
+        std::fs::write(dir.path().join("enforce"), "0").unwrap();
+        assert!(selinux_at(dir.path()), "permissif : actif aussi");
+        assert!(!selinux_at(Path::new("/nulle/part")));
+    }
+
+    #[test]
+    fn the_extra_folders_come_after_the_config_copy() {
+        let extra = volumes(
+            RuntimeKind::Podman,
+            &[mount("/maison/Docs", "/dossiers/Docs", false)],
+            false,
+        );
+        let cmd = run_command(
+            &podman(),
+            "binome-opencode:abc",
+            "binome-p1-a1-ab12",
+            Path::new("/données/p1/espace-agents"),
+            Path::new("/données/.conteneurs/opencode/home"),
+            &recipe("opencode"),
+            &extra,
+        );
+        let mut expected = run_prefix();
+        let w = expected.len() - 2;
+        expected.splice(
+            w..w,
+            ["-v", "/maison/Docs:/dossiers/Docs:ro"].map(String::from),
+        );
+        expected.extend(["binome-opencode:abc", "opencode", "acp"].map(String::from));
         assert_eq!(cmd.args, expected);
     }
 

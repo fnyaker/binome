@@ -21,7 +21,10 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
+pub mod folders;
 pub mod settings;
+
+pub use folders::ExtraFolder;
 
 pub use settings::{
     ContainerPref, DEFAULT_RELAY_LIMIT, DEFAULT_SUBAGENT_LIMIT, HarnessPrefs, ProjectAgent,
@@ -71,6 +74,13 @@ pub struct ProjectInfo {
     /// Accent propre au projet (`#rrggbb`) ; aucun : celui des réglages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accent: Option<String>,
+    /// Dossiers du PC partagés avec les agents du projet, en plus de ceux des
+    /// réglages (voir `docs/dossiers.md`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_folders: Vec<ExtraFolder>,
+    /// Dossier de travail choisi par l'humain ; aucun : `espace-agents`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workdir: Option<String>,
 }
 
 /// Accès à la racine des projets.
@@ -136,6 +146,8 @@ impl Store {
             agents: Vec::new(),
             write_mode: None,
             accent: None,
+            extra_folders: Vec::new(),
+            workdir: None,
         };
         write_atomic(&dir.join(INDEX_FILE), &serde_json::to_vec_pretty(&info)?)?;
         self.save_snapshot(&id, &doc)?;
@@ -1050,6 +1062,13 @@ mod tests {
         assert!(p.agents.is_empty());
         assert_eq!(p.write_mode, None);
         assert_eq!(p.accent, None, "aucun accent propre par défaut");
+        assert!(p.extra_folders.is_empty());
+        assert_eq!(p.workdir, None, "espace-agents par défaut");
+        let raw = std::fs::read_to_string(dir.path().join(&p.id).join("project.json")).unwrap();
+        assert!(
+            !raw.contains("extraFolders") && !raw.contains("workdir"),
+            "{raw}"
+        );
         let agents = vec![ProjectAgent {
             id: "a1".into(),
             name: "Rédacteur".into(),
@@ -1059,12 +1078,19 @@ mod tests {
             duplicable: true,
             spawned_by: None,
             based_on: None,
+            folders: Some(vec!["Docs".into()]),
         }];
         let updated = store
             .update_project(&p.id, |info| {
                 info.agents = agents.clone();
                 info.write_mode = Some(WriteMode::Suggestion);
                 info.accent = Some("#4a9eff".into());
+                info.extra_folders = vec![ExtraFolder {
+                    path: "/d".into(),
+                    name: "D".into(),
+                    write: false,
+                }];
+                info.workdir = Some("/travail".into());
                 info.name = "ignoré".into();
             })
             .unwrap();
@@ -1079,6 +1105,8 @@ mod tests {
         assert_eq!(again.agents, agents);
         assert_eq!(again.write_mode, Some(WriteMode::Suggestion));
         assert_eq!(again.accent.as_deref(), Some("#4a9eff"));
+        assert_eq!(again.extra_folders[0].name, "D");
+        assert_eq!(again.workdir.as_deref(), Some("/travail"));
         assert!(matches!(
             store.update_project("absent", |_| {}),
             Err(StoreError::NotFound(_))

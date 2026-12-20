@@ -52,6 +52,27 @@ export interface ProjectAgent {
   spawnedBy?: string | null;
   /** Identifiant de l'agent dupliquable dont il est la copie. */
   basedOn?: string | null;
+  /** Les dossiers supplémentaires qu'il voit : absent ou `null`, tous ;
+   * sinon leurs noms. */
+  folders?: string[] | null;
+}
+
+/** Un dossier du PC partagé avec les agents (voir `docs/dossiers.md`). */
+export interface ExtraFolder {
+  /** Chemin absolu, normalisé par le moteur. */
+  path: string;
+  /** Nom unique : le dossier est monté sur `/dossiers/<nom>`. */
+  name: string;
+  /** Lecture et écriture ; sinon, lecture seule. */
+  write: boolean;
+}
+
+/** Ce que montre le sélecteur de dossier (`GET /api/folders`). */
+export interface FolderListing {
+  path: string;
+  /** `null` au dossier personnel : on ne remonte pas plus haut. */
+  parent: string | null;
+  entries: { name: string; path: string; refused: string | null }[];
 }
 
 export interface ProjectInfo {
@@ -63,6 +84,19 @@ export interface ProjectInfo {
   writeMode?: WriteMode | null;
   /** Accent propre au projet (`#rrggbb`) ; absent : celui des réglages. */
   accent?: string | null;
+  /** Dossiers propres au projet, en plus de ceux des réglages. */
+  extraFolders?: ExtraFolder[];
+  /** Dossier de travail choisi ; absent : `espace-agents`. */
+  workdir?: string | null;
+}
+
+/** Ce que les réglages du projet envoient au moteur. */
+export interface ProjectSettingsBody {
+  agents: ProjectAgent[];
+  writeMode: WriteMode | null;
+  accent: string | null;
+  extraFolders: ExtraFolder[];
+  workdir: string | null;
 }
 
 /** Préférences d'un harness : actif, modèle et effort par défaut. */
@@ -95,6 +129,8 @@ export interface Settings {
   containers: ContainerPref;
   /** Nombre maximal de sous-agents par agent. */
   subagentLimit: number;
+  /** Dossiers du PC partagés avec les agents de tous les projets. */
+  extraFolders: ExtraFolder[];
 }
 
 /** Option de session ACP à choix : modèle (`model`), effort (`thought_level`)… */
@@ -184,8 +220,11 @@ export const api = {
   settings: () => call<Settings>("/api/settings"),
   saveSettings: (s: Settings) =>
     call<Settings>("/api/settings", { method: "PUT", body: JSON.stringify(s) }),
-  projectSettings: (id: string, s: { agents: ProjectAgent[]; writeMode: WriteMode | null; accent: string | null }) =>
+  projectSettings: (id: string, s: ProjectSettingsBody) =>
     call<ProjectInfo>(`/api/projects/${id}/settings`, { method: "PUT", body: JSON.stringify(s) }),
+  /** Sous-dossiers d'un dossier du dossier personnel (le dossier personnel par défaut). */
+  folders: (path?: string) =>
+    call<FolderListing>(path === undefined ? "/api/folders" : `/api/folders?path=${encodeURIComponent(path)}`),
   deleteProject: (id: string, confirm: string) =>
     call<void>(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }),
 };

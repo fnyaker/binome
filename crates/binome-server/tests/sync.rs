@@ -446,6 +446,7 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["relayLimit"], 8);
     assert_eq!(initial["containers"], "auto");
     assert_eq!(initial["subagentLimit"], 10);
+    assert_eq!(initial["extraFolders"], serde_json::json!([]));
 
     let wanted = serde_json::json!({
         "theme": "encre",
@@ -458,7 +459,8 @@ async fn settings_are_saved_and_shape_new_projects() {
         "writeMode": "suggestion",
         "relayLimit": 5,
         "containers": "docker",
-        "subagentLimit": 3
+        "subagentLimit": 3,
+        "extraFolders": []
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&wanted)

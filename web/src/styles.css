@@ -202,7 +202,7 @@ input.inline { border: none; background: none; padding: 0; font-weight: 600; wid
 .accent-note { margin: 0 0 var(--space-4); color: var(--text-dim); text-align: right; }
 .agents-table { font-size: var(--size-13); }
 .agents-table tr.disabled .agent-name { color: var(--text-dim); }
-.agents-table select { max-width: 180px; }
+.agents-table select { max-width: 160px; }
 .row-actions { white-space: nowrap; text-align: right; }
 .inline-form { display: flex; gap: var(--space-8); margin-top: var(--space-8); }
 ul.plain { list-style: none; padding: 0; margin: 0; }
@@ -317,3 +317,18 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
 }
 .mention-menu li { padding: var(--space-4) var(--space-8); border-radius: var(--radius-menu-item); cursor: pointer; }
 .mention-menu li.active { background: var(--accent-wash); font-weight: 600; }
+
+/* ---- Dossiers partagés ---- */
+.folders-table td.mono { word-break: break-all; }
+.folders-warning { color: var(--warning); }
+.folder-picker {
+  margin-top: var(--space-8); padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-field); background: var(--surface-1);
+}
+.picker-path { margin: 0 0 var(--space-4); color: var(--text-dim); word-break: break-all; }
+.picker-list { max-height: 240px; overflow: auto; }
+.picker-list li { padding: var(--space-2) 0; }
+.picker-actions { display: flex; gap: var(--space-8); margin-top: var(--space-8); }
+.agents-table select.folders-choice { max-width: 120px; }
+.agent-folders { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); }
+.workdir { margin: 0 0 var(--space-8); word-break: break-all; }
