@@ -282,3 +282,38 @@ describe("dupliquables et sous-agents", () => {
     expect(T.agentRole(list, ag("u", { spawnedBy: null }))).toBeNull();
   });
 });
+
+describe("écritures en série", () => {
+  it("chaque appel attend la fin du précédent, dans l'ordre, et rend son résultat", async () => {
+    const journal: string[] = [];
+    const fins: (() => void)[] = [];
+    const ecrire = T.enSerie(async (n: number) => {
+      journal.push(`début ${n}`);
+      await new Promise<void>((r) => fins.push(r));
+      journal.push(`fin ${n}`);
+      return n * 10;
+    });
+    const a = ecrire(1);
+    const b = ecrire(2);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(journal).toEqual(["début 1"]);
+    fins[0]();
+    expect(await a).toBe(10);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(journal).toEqual(["début 1", "fin 1", "début 2"]);
+    fins[1]();
+    expect(await b).toBe(20);
+  });
+
+  it("un échec ne bloque pas les écritures suivantes", async () => {
+    const ecrire = T.enSerie(async (n: number) => {
+      if (n === 1) throw new Error("refusé");
+      return n;
+    });
+    const a = ecrire(1);
+    const b = ecrire(2);
+    await expect(a).rejects.toThrow("refusé");
+    expect(await b).toBe(2);
+  });
+});

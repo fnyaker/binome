@@ -6,6 +6,7 @@ import {
   THEME_CHOICES,
   applyTheme,
   containerStatus,
+  enSerie,
   harnessPrefs,
   optionOf,
   withContainers,
@@ -48,13 +49,15 @@ export default function SettingsDialog(props: { onClose: () => void }) {
   const [me, setMe] = createSignal(localActor().name);
   const [saving, setSaving] = createSignal(false);
 
+  // Un enregistrement à la fois : le moteur reçoit les changements dans l'ordre.
+  const enregistrer = enSerie(api.saveSettings);
   const save = async (next: Settings) => {
     mutate(next);
     applyTheme(next.theme);
     definirAccents({ app: next.accent });
     setSaving(true);
     try {
-      await api.saveSettings(next);
+      await enregistrer(next);
       await refetch();
     } finally {
       setSaving(false);

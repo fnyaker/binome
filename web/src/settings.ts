@@ -189,3 +189,14 @@ export function choiceName(h: Harness | undefined, category: string, value: stri
   const o = h && optionOf(h, category);
   return o?.values.find((v) => v.value === value)?.name ?? value;
 }
+
+/** Enchaîne les écritures : chacune part à la fin de la précédente, pour que
+ * le moteur les reçoive dans l'ordre (SPD-41) ; un échec ne bloque pas la suite. */
+export function enSerie<A extends unknown[], R>(f: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+  let file: Promise<unknown> = Promise.resolve();
+  return (...args) => {
+    const suivante = file.then(() => f(...args));
+    file = suivante.catch(() => undefined);
+    return suivante;
+  };
+}

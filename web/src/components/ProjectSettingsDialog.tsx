@@ -5,6 +5,7 @@ import {
   addAgent,
   agentNameError,
   agentRole,
+  enSerie,
   sameIds,
   makeDefaultAgent,
   optionOf,
@@ -43,11 +44,16 @@ export default function ProjectSettingsDialog(props: {
   // Erreur de nom par identifiant d'agent.
   const [errors, setErrors] = createSignal<Record<string, string>>({});
 
+  // Les enregistrements partent un par un : deux changements rapprochés
+  // (renommer puis choisir un modèle) arrivent au moteur dans l'ordre.
+  const enregistrer = enSerie((body: { agents: ProjectAgent[]; writeMode: WriteMode | null; accent: string | null }) =>
+    api.projectSettings(props.project.id, body),
+  );
   const save = async (list: ProjectAgent[], writeMode: WriteMode | null, couleur = accent()) => {
     setAgents(list);
     setMode(writeMode);
     setAccent(couleur);
-    props.onSaved(await api.projectSettings(props.project.id, { agents: list, writeMode, accent: couleur }));
+    props.onSaved(await enregistrer({ agents: list, writeMode, accent: couleur }));
   };
   const rename = (id: string, name: string) => {
     const error = agentNameError(agents(), id, name);
