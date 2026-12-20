@@ -200,6 +200,8 @@
   --z-menu: 20;
   --z-notice: 50;
   --z-dialog: 100;
+  /* L'arrêt d'urgence reste au-dessus de tout, dialogues compris (docs/securite.md). */
+  --z-urgence: 110;
 }
 
 /* Thème imposé par le réglage ; sans attribut, le système choisit. */

@@ -1,6 +1,6 @@
 import { For, Show, createEffect, createResource, createSignal, on } from "solid-js";
 
-import { ExtraFolder, ProjectAgent, ProjectInfo, ProjectSettingsBody, WriteMode, api } from "../api";
+import { ExtraFolder, Overrides, ProjectAgent, ProjectInfo, ProjectSettingsBody, api } from "../api";
 import {
   agentSees,
   effectiveFolders,
@@ -11,6 +11,7 @@ import {
   toggleFolder,
   workdirLabel,
 } from "../dossiers";
+import { overridesOf } from "../heritage";
 import {
   addAgent,
   agentNameError,
@@ -27,10 +28,11 @@ import AccentField from "./AccentField";
 import FolderPicker from "./FolderPicker";
 import FoldersSection from "./FoldersSection";
 import Modal from "./Modal";
+import ReglagesHerites from "./ReglagesHerites";
 import { OptionSelect } from "./SettingsDialog";
 
-/** Agents du projet (le premier est l'agent par défaut), mode d'écriture,
- * apparence, dossiers partagés et dossier de travail. */
+/** Agents du projet (le premier est l'agent par défaut), réglages hérités,
+ * dossiers partagés, dossier de travail, apparence et archivage. */
 export default function ProjectSettingsDialog(props: {
   project: ProjectInfo;
   onSaved: (p: ProjectInfo) => void;
@@ -51,7 +53,8 @@ export default function ProjectSettingsDialog(props: {
       { defer: true },
     ),
   );
-  const [mode, setMode] = createSignal<WriteMode | null>(props.project.writeMode ?? null);
+  const [overrides, setOverrides] = createSignal<Overrides>(overridesOf(props.project));
+  const [archived, setArchived] = createSignal(!!props.project.archived);
   const [accent, setAccent] = createSignal<string | null>(props.project.accent ?? null);
   const [folders, setFolders] = createSignal<ExtraFolder[]>(props.project.extraFolders ?? []);
   const [workdir, setWorkdir] = createSignal<string | null>(props.project.workdir ?? null);
@@ -64,19 +67,30 @@ export default function ProjectSettingsDialog(props: {
   // Les enregistrements partent un par un : deux changements rapprochés
   // (renommer puis choisir un modèle) arrivent au moteur dans l'ordre.
   const enregistrer = enSerie((body: ProjectSettingsBody) => api.projectSettings(props.project.id, body));
+  // Chaque enregistrement envoie tout l'état, avec ce qui change.
   const save = async (
     list: ProjectAgent[],
-    writeMode: WriteMode | null,
-    couleur = accent(),
-    dossiers = folders(),
-    travail = workdir(),
+    change: Partial<{ overrides: Overrides; accent: string | null; dossiers: ExtraFolder[]; travail: string | null; archive: boolean }> = {},
   ) => {
+    const o = change.overrides ?? overrides();
+    const couleur = "accent" in change ? change.accent! : accent();
+    const dossiers = change.dossiers ?? folders();
+    const travail = "travail" in change ? change.travail! : workdir();
+    const archive = change.archive ?? archived();
     setAgents(list);
-    setMode(writeMode);
+    setOverrides(o);
     setAccent(couleur);
     setFolders(dossiers);
     setWorkdir(travail);
-    const info = await enregistrer({ agents: list, writeMode, accent: couleur, extraFolders: dossiers, workdir: travail });
+    setArchived(archive);
+    const info = await enregistrer({
+      ...o,
+      agents: list,
+      accent: couleur,
+      extraFolders: dossiers,
+      workdir: travail,
+      archived: archive,
+    });
     props.onSaved(info);
     return info;
   };
@@ -85,7 +99,7 @@ export default function ProjectSettingsDialog(props: {
   const saveFolders = async (dossiers: ExtraFolder[], list = agents(), travail = workdir()): Promise<string | null> => {
     const before = { list: agents(), dossiers: folders(), travail: workdir() };
     try {
-      const info = await save(list, mode(), accent(), dossiers, travail);
+      const info = await save(list, { dossiers, travail });
       setFolders(info.extraFolders ?? []);
       setWorkdir(info.workdir ?? null);
       return null;
@@ -105,7 +119,7 @@ export default function ProjectSettingsDialog(props: {
   const rename = (id: string, name: string) => {
     const error = agentNameError(agents(), id, name);
     setErrors({ ...errors(), [id]: error ?? "" });
-    if (!error) save(updateAgent(agents(), id, { name: name.trim() }), mode());
+    if (!error) save(updateAgent(agents(), id, { name: name.trim() }));
   };
   const harnessOf = (id: string) => discovery()?.harnesses.find((h) => h.id === id);
   // Harness détectés et actifs ; le même peut être choisi plusieurs fois.
@@ -169,7 +183,7 @@ export default function ProjectSettingsDialog(props: {
                           label={`Modèle de ${pa.name}`}
                           option={h() && optionOf(h()!, "model")}
                           value={pa.model}
-                          onChange={(model) => save(updateAgent(agents(), pa.id, { model }), mode())}
+                          onChange={(model) => save(updateAgent(agents(), pa.id, { model }))}
                         />
                       </td>
                       <td>
@@ -177,7 +191,7 @@ export default function ProjectSettingsDialog(props: {
                           label={`Effort de ${pa.name}`}
                           option={h() && optionOf(h()!, "thought_level")}
                           value={pa.effort}
-                          onChange={(effort) => save(updateAgent(agents(), pa.id, { effort }), mode())}
+                          onChange={(effort) => save(updateAgent(agents(), pa.id, { effort }))}
                         />
                       </td>
                       <td>
@@ -189,7 +203,7 @@ export default function ProjectSettingsDialog(props: {
                             type="checkbox"
                             aria-label={`${pa.name} dupliquable`}
                             checked={!!pa.duplicable}
-                            onChange={() => save(toggleDuplicable(agents(), pa.id), mode())}
+                            onChange={() => save(toggleDuplicable(agents(), pa.id))}
                           />
                         </Show>
                       </td>
@@ -205,7 +219,6 @@ export default function ProjectSettingsDialog(props: {
                                 pa.id,
                                 e.currentTarget.value === "tous" ? null : visible().map((f) => f.name),
                               ),
-                              mode(),
                             )
                           }
                         >
@@ -221,7 +234,7 @@ export default function ProjectSettingsDialog(props: {
                                     type="checkbox"
                                     aria-label={`${pa.name} voit ${f.name}`}
                                     checked={agentSees(pa, f.name)}
-                                    onChange={() => save(toggleFolder(agents(), pa.id, f.name), mode())}
+                                    onChange={() => save(toggleFolder(agents(), pa.id, f.name))}
                                   />{" "}
                                   {f.name}
                                 </label>
@@ -236,7 +249,7 @@ export default function ProjectSettingsDialog(props: {
                             when={i() > 0}
                             fallback={<span class="chip ready">par défaut</span>}
                           >
-                            <button class="link small" onClick={() => save(makeDefaultAgent(agents(), pa.id), mode())}>
+                            <button class="link small" onClick={() => save(makeDefaultAgent(agents(), pa.id))}>
                               Par défaut
                             </button>
                           </Show>
@@ -244,7 +257,7 @@ export default function ProjectSettingsDialog(props: {
                         <button
                           class="icon"
                           title={`Retirer ${pa.name}`}
-                          onClick={() => save(removeAgent(agents(), pa.id), mode())}
+                          onClick={() => save(removeAgent(agents(), pa.id))}
                         >
                           ×
                         </button>
@@ -259,7 +272,7 @@ export default function ProjectSettingsDialog(props: {
             class="inline-form"
             onSubmit={(e) => {
               e.preventDefault();
-              if (adding() && settings()) save(addAgent(agents(), adding(), settings()!), mode());
+              if (adding() && settings()) save(addAgent(agents(), adding(), settings()!));
             }}
           >
             <select aria-label="Harness de l'agent" value={adding()} onChange={(e) => setAdding(e.currentTarget.value)}>
@@ -271,18 +284,17 @@ export default function ProjectSettingsDialog(props: {
             </button>
           </form>
         </section>
-        <section>
-          <h3>Écriture des agents</h3>
-          <select
-            aria-label="Mode d'écriture du projet"
-            value={mode() ?? ""}
-            onChange={(e) => save(agents(), (e.currentTarget.value || null) as WriteMode | null)}
-          >
-            <option value="">Comme dans les réglages ({settings()?.writeMode === "suggestion" ? "suggestion" : "directe, annulable"})</option>
-            <option value="direct">Directe, annulable</option>
-            <option value="suggestion">Suggestion à accepter</option>
-          </select>
-        </section>
+        <Show when={settings()}>
+          {(s) => (
+            <ReglagesHerites
+              settings={s()}
+              projet={overrides()}
+              agents={agents()}
+              onProjet={(o) => save(agents(), { overrides: o })}
+              onAgent={(a) => save(updateAgent(agents(), a.id, a))}
+            />
+          )}
+        </Show>
         <FoldersSection
           folders={folders()}
           inherited={inherited(appFolders(), folders())}
@@ -328,8 +340,21 @@ export default function ProjectSettingsDialog(props: {
             label="Accent du projet"
             inherit="Comme dans les réglages"
             value={accent()}
-            onChange={(c) => save(agents(), mode(), c)}
+            onChange={(c) => save(agents(), { accent: c })}
           />
+        </section>
+        <section>
+          <h3>Archivage</h3>
+          <label class="small">
+            <input
+              type="checkbox"
+              aria-label="Archiver le projet"
+              checked={archived()}
+              onChange={(e) => save(agents(), { archive: e.currentTarget.checked })}
+            />{" "}
+            Projet archivé : les agents et sous-agents sont arrêtés, ne se réveillent plus et ne peuvent plus rien
+            écrire. Tout reste consultable.
+          </label>
         </section>
       </div>
     </Modal>

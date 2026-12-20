@@ -1,6 +1,6 @@
 // État et aides pures de la conversation avec les agents (voir docs/conversation.md).
 
-import type { ProjectAgent } from "./api";
+import type { ApprovalKind, ProjectAgent } from "./api";
 
 export type AuthorKind = "human" | "agent" | "system";
 export type MessageStatus = "streaming" | "done" | "cancelled" | "error";
@@ -73,6 +73,10 @@ export interface Permission {
   messageId: string;
   title: string;
   options: PermissionOption[];
+  /** Catégorie d'approbation ; absente : demande du harness. */
+  kind?: ApprovalKind;
+  /** Mode « la première fois » : un accord sera retenu pour l'agent. */
+  remember?: boolean;
 }
 
 /** Messages du moteur vers les clients. */
@@ -98,7 +102,8 @@ export type ChatClientMsg =
   | { type: "say"; channel: string; text: string; context?: ContextItem[] }
   | { type: "openChannel"; members: string[]; name?: string }
   | { type: "stop"; agentId?: string }
-  | { type: "permit"; requestId: string; optionId: string | null };
+  | { type: "permit"; requestId: string; optionId: string | null }
+  | { type: "emergencyStop"; scope?: "project" | "app" };
 
 export interface ChatState {
   messages: ChatMessage[];

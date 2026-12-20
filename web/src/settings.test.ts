@@ -13,6 +13,10 @@ const settings = (): Settings => ({
   containers: "auto",
   accent: null,
   extraFolders: [],
+  approvals: {},
+  cpus: "auto",
+  memory: "auto",
+  emergencyShortcut: "Ctrl+Shift+Backspace",
 });
 
 const harness = (id: string, options: ConfigOption[] = []): Harness => ({

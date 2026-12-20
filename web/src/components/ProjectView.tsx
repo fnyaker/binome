@@ -316,6 +316,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         attach={attach()}
         onToggle={() => setChatOpen((o) => !o)}
         onOpenSettings={() => setDialog("project")}
+        archived={!!info()?.archived}
       />
     </div>
   );

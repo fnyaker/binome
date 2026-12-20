@@ -15,9 +15,12 @@ import {
   withRelayLimit,
   withSubagentLimit,
 } from "../settings";
+import { MODES_APPROBATION } from "../heritage";
+import { APPROVAL_KINDS, REGLAGES_CHANGES, parseShortcut, shortcutFromEvent } from "../securite";
 import { definirAccents } from "../theme/accent";
 import AccentField from "./AccentField";
 import FoldersSection from "./FoldersSection";
+import LimitField from "./LimitField";
 import Modal from "./Modal";
 
 /** Liste déroulante d'une option de session (modèle, effort). `null` : la
@@ -60,6 +63,8 @@ export default function SettingsDialog(props: { onClose: () => void }) {
     setSaving(true);
     try {
       await enregistrer(next);
+      // Le bouton d'arrêt d'urgence suit le raccourci choisi.
+      window.dispatchEvent(new CustomEvent(REGLAGES_CHANGES, { detail: next }));
       await refetch();
     } finally {
       setSaving(false);
@@ -203,6 +208,69 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                 Chaque agent travaille dans un conteneur où il est root ; seuls le dossier de travail du projet
                 et les dossiers ci-dessous sont partagés avec ce PC.{" "}
                 <Show when={discovery()}>{(d) => <span class="container-status">{containerStatus(d().containerRuntimes)}.</span>}</Show>
+              </p>
+            </section>
+
+            <section class="securite">
+              <h3>Sécurité</h3>
+              <p class="muted small">
+                Ce que les agents peuvent faire sans toi. Chaque projet, et chaque agent, peut remplacer ces
+                réglages dans les réglages du projet.
+              </p>
+              <For each={APPROVAL_KINDS}>
+                {(k) => (
+                  <label class="field">
+                    Approbation : {k.label.toLowerCase()}
+                    <select
+                      aria-label={`Approbation : ${k.label}`}
+                      value={s().approvals[k.kind] ?? "ask"}
+                      onChange={(e) =>
+                        save({ ...s(), approvals: { ...s().approvals, [k.kind]: e.currentTarget.value as "ask" } })
+                      }
+                    >
+                      <For each={MODES_APPROBATION}>{(m) => <option value={m.valeur}>{m.libelle}</option>}</For>
+                    </select>
+                  </label>
+                )}
+              </For>
+              <label class="field">
+                Processeurs par conteneur
+                <LimitField
+                  label="Processeurs par conteneur"
+                  value={s().cpus}
+                  min={1}
+                  auto="Automatique (moitié des cœurs)"
+                  onChange={(cpus) => save({ ...s(), cpus })}
+                />
+              </label>
+              <label class="field">
+                Mémoire par conteneur (Mo)
+                <LimitField
+                  label="Mémoire par conteneur"
+                  value={s().memory}
+                  min={64}
+                  auto="Automatique (4 Go)"
+                  onChange={(memory) => save({ ...s(), memory })}
+                />
+              </label>
+              <label class="field">
+                Raccourci de l'arrêt d'urgence
+                <input
+                  class="mono"
+                  aria-label="Raccourci de l'arrêt d'urgence"
+                  readOnly
+                  value={s().emergencyShortcut}
+                  onKeyDown={(e) => {
+                    if (e.key === "Tab") return;
+                    e.preventDefault();
+                    const combo = shortcutFromEvent(e);
+                    if (combo && parseShortcut(combo)) save({ ...s(), emergencyShortcut: combo });
+                  }}
+                />
+              </label>
+              <p class="muted small">
+                Clique dans le champ et presse le raccourci voulu (avec Ctrl, Alt ou Meta). Il arrête tous les agents
+                et les conteneurs du projet ouvert, ou de toute l'application depuis la liste des projets.
               </p>
             </section>
 

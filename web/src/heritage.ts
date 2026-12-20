@@ -1,0 +1,147 @@
+// Réglages à trois niveaux : l'application donne la valeur, le projet la
+// remplace ou hérite, l'agent la remplace ou hérite du projet. Miroir de
+// `binome_store::heritage` (voir docs/securite.md).
+
+import type { ApprovalKind, ApprovalMode, Overrides, Settings } from "./api";
+import { CONTAINER_CHOICES } from "./settings";
+
+export type Niveau = "application" | "projet" | "agent";
+
+/** La valeur effective et son niveau : celle de l'agent s'il la remplace,
+ * sinon celle du projet, sinon celle de l'application. `null` ou absent : hérité. */
+export function herite<T>(app: T, projet?: T | null, agent?: T | null): { valeur: T; source: Niveau } {
+  if (agent != null) return { valeur: agent, source: "agent" };
+  if (projet != null) return { valeur: projet, source: "projet" };
+  return { valeur: app, source: "application" };
+}
+
+/** Clé d'un réglage : un champ, ou `approvals.<catégorie>`. */
+export type Cle =
+  | "writeMode"
+  | "containers"
+  | "relayLimit"
+  | "subagentLimit"
+  | "cpus"
+  | "memory"
+  | `approvals.${ApprovalKind}`;
+
+type Valeur = string | number;
+
+/** Un réglage tel que l'interface le présente. */
+export interface Reglage {
+  cle: Cle;
+  libelle: string;
+  /** Existe au niveau de l'agent. */
+  agent: boolean;
+  /** Liste de choix, ou champ numérique (`nombre`), ou limite. */
+  sorte: "choix" | "nombre" | "limite";
+  choix?: { valeur: string; libelle: string }[];
+  /** Minimum d'un nombre ou d'une limite. */
+  min?: number;
+}
+
+export const MODES_ECRITURE = [
+  { valeur: "direct", libelle: "directe, annulable" },
+  { valeur: "suggestion", libelle: "suggestion à accepter" },
+];
+
+export const MODES_APPROBATION: { valeur: ApprovalMode; libelle: string }[] = [
+  { valeur: "ask", libelle: "demander à chaque fois" },
+  { valeur: "first", libelle: "demander la première fois" },
+  { valeur: "auto", libelle: "automatique" },
+];
+
+const CONTENEURS = CONTAINER_CHOICES.map((c) => ({ valeur: c.value, libelle: c.label }));
+
+const APPROBATIONS: { kind: ApprovalKind; libelle: string }[] = [
+  { kind: "permission", libelle: "Approbation : demandes du harness" },
+  { kind: "delete", libelle: "Approbation : suppressions" },
+  { kind: "push", libelle: "Approbation : push Git" },
+  { kind: "network", libelle: "Approbation : accès réseau nouveau" },
+  { kind: "flow", libelle: "Approbation : flux créés par un agent" },
+];
+
+export const REGLAGES: Reglage[] = [
+  { cle: "writeMode", libelle: "Écriture des agents", agent: true, sorte: "choix", choix: MODES_ECRITURE },
+  { cle: "containers", libelle: "Conteneurs", agent: true, sorte: "choix", choix: CONTENEURS },
+  { cle: "relayLimit", libelle: "Échanges entre agents avant pause", agent: false, sorte: "nombre", min: 1 },
+  { cle: "subagentLimit", libelle: "Sous-agents par agent", agent: true, sorte: "nombre", min: 0 },
+  { cle: "cpus", libelle: "Processeurs par conteneur", agent: true, sorte: "limite", min: 1 },
+  { cle: "memory", libelle: "Mémoire par conteneur (Mo)", agent: true, sorte: "limite", min: 64 },
+  ...APPROBATIONS.map(
+    (a): Reglage => ({ cle: `approvals.${a.kind}`, libelle: a.libelle, agent: true, sorte: "choix", choix: MODES_APPROBATION }),
+  ),
+];
+
+/** Les réglages d'un niveau. */
+export function reglagesDe(niveau: "projet" | "agent"): Reglage[] {
+  return REGLAGES.filter((r) => niveau === "projet" || r.agent);
+}
+
+const categorie = (cle: Cle): ApprovalKind | null =>
+  cle.startsWith("approvals.") ? (cle.slice("approvals.".length) as ApprovalKind) : null;
+
+/** La valeur qu'un niveau remplace, ou `undefined` s'il hérite. */
+export function lire(o: Overrides | undefined, cle: Cle): Valeur | undefined {
+  const k = categorie(cle);
+  const v = k ? o?.approvals?.[k] : o?.[cle as keyof Omit<Overrides, "approvals">];
+  return v ?? undefined;
+}
+
+/** Le niveau avec ce réglage remplacé, ou hérité (`undefined`). */
+export function ecrire<T extends Overrides>(o: T, cle: Cle, valeur: Valeur | undefined): T {
+  const k = categorie(cle);
+  if (!k) {
+    const { [cle as keyof Overrides]: _, ...reste } = o;
+    return (valeur === undefined ? reste : { ...reste, [cle]: valeur }) as T;
+  }
+  const { [k]: __, ...autres } = o.approvals ?? {};
+  const approvals = valeur === undefined ? autres : { ...autres, [k]: valeur as ApprovalMode };
+  const { approvals: ___, ...reste } = o;
+  return (Object.keys(approvals).length === 0 ? reste : { ...reste, approvals }) as T;
+}
+
+/** La valeur de l'application ; une catégorie d'approbation absente demande. */
+export function valeurApp(s: Settings, cle: Cle): Valeur {
+  const k = categorie(cle);
+  if (k) return s.approvals[k] ?? "ask";
+  return s[cle as Exclude<Cle, `approvals.${string}`>];
+}
+
+/** La valeur en mots. */
+export function afficher(cle: Cle, valeur: Valeur): string {
+  if (cle === "cpus" || cle === "memory") {
+    if (valeur === "auto") return cle === "cpus" ? "automatique (moitié des cœurs)" : "automatique (4 Go)";
+    if (valeur === "none") return "aucune limite";
+    if (cle === "memory") return `${valeur} Mo`;
+    return valeur === 1 ? "1 cœur" : `${valeur} cœurs`;
+  }
+  const choix = REGLAGES.find((r) => r.cle === cle)?.choix;
+  return choix?.find((c) => c.valeur === valeur)?.libelle ?? String(valeur);
+}
+
+/** L'état d'un réglage vu du projet (`agent` nul) ou d'un agent : sa valeur,
+ * d'où elle vient, et si ce niveau la remplace. */
+export function etat(
+  s: Settings,
+  projet: Overrides,
+  agent: Overrides | null,
+  cle: Cle,
+): { valeur: Valeur; source: Niveau; remplace: boolean; libelle: string } {
+  const { valeur, source } = herite(valeurApp(s, cle), lire(projet, cle), agent ? lire(agent, cle) : undefined);
+  const remplace = source === (agent ? "agent" : "projet");
+  const libelle = remplace
+    ? "remplacé"
+    : `hérité ${source === "projet" ? "du projet" : "de l'application"} (${afficher(cle, valeur)})`;
+  return { valeur, source, remplace, libelle };
+}
+
+const CHAMPS = ["writeMode", "containers", "relayLimit", "subagentLimit", "cpus", "memory"] as const;
+
+/** Les seuls réglages remplacés d'un projet (ou d'un agent), sans valeur nulle. */
+export function overridesOf(o: Overrides): Overrides {
+  const out: Record<string, unknown> = {};
+  for (const champ of CHAMPS) if (o[champ] != null) out[champ] = o[champ];
+  if (o.approvals && Object.keys(o.approvals).length > 0) out.approvals = o.approvals;
+  return out as Overrides;
+}

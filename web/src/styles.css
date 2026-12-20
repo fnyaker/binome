@@ -332,3 +332,22 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
 .agents-table select.folders-choice { max-width: 120px; }
 .agent-folders { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); }
 .workdir { margin: 0 0 var(--space-8); word-break: break-all; }
+
+/* Sécurité (docs/securite.md) : l'arrêt d'urgence reste visible partout, au-dessus des panneaux. */
+.emergency {
+  position: fixed; left: var(--space-16); bottom: var(--space-16); z-index: var(--z-urgence);
+  display: flex; align-items: center; gap: var(--space-8);
+  background: var(--glass-2); backdrop-filter: var(--blur-2);
+  border: 1px solid var(--glass-line); border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-2); padding: var(--space-4) var(--space-8);
+}
+.emergency-stop { color: var(--danger); border-color: var(--danger); font-weight: 600; }
+.emergency-report { color: var(--text-dim); }
+.permission-kind { text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: var(--space-4); }
+.permission-card[data-kind="delete"] { border-color: var(--danger); }
+.permission-remember { margin: 0 0 var(--space-8); }
+.archived-banner { color: var(--warning); margin: 0 0 var(--space-4); }
+.limit-field { display: inline-flex; gap: var(--space-4); align-items: center; }
+.limit-field input { width: 7em; }
+.reglages-table td { vertical-align: middle; }
+.reglages-table td:first-child { min-width: 14em; }

@@ -1,0 +1,188 @@
+import { describe, expect, it } from "vitest";
+
+import type { Overrides, ProjectAgent, ProjectInfo, Settings } from "./api";
+import { type Cle, REGLAGES, afficher, ecrire, etat, herite, lire, overridesOf, reglagesDe, valeurApp } from "./heritage";
+
+const app = (patch: Partial<Settings> = {}): Settings => ({
+  theme: "system",
+  accent: null,
+  harnesses: {},
+  defaultHarness: null,
+  writeMode: "direct",
+  relayLimit: 8,
+  containers: "auto",
+  subagentLimit: 10,
+  extraFolders: [],
+  approvals: {},
+  cpus: "auto",
+  memory: "auto",
+  emergencyShortcut: "Ctrl+Shift+Backspace",
+  ...patch,
+});
+
+const agent = (patch: Partial<ProjectAgent> = {}): ProjectAgent => ({
+  id: "a1",
+  name: "Assistant",
+  harness: "opencode",
+  model: null,
+  effort: null,
+  ...patch,
+});
+
+describe("héritage à trois niveaux", () => {
+  it("prend la valeur du niveau le plus bas qui la remplace", () => {
+    expect(herite(1)).toEqual({ valeur: 1, source: "application" });
+    expect(herite(1, 2)).toEqual({ valeur: 2, source: "projet" });
+    expect(herite(1, 2, 3)).toEqual({ valeur: 3, source: "agent" });
+    expect(herite(1, undefined, 3)).toEqual({ valeur: 3, source: "agent" });
+    expect(herite(1, null, null)).toEqual({ valeur: 1, source: "application" });
+    // Zéro est une vraie valeur, pas un héritage.
+    expect(herite(1, 0)).toEqual({ valeur: 0, source: "projet" });
+  });
+
+  it("lit et écrit chaque réglage, catégorie d'approbation comprise", () => {
+    let o: Overrides = ecrire({}, "writeMode", "suggestion");
+    expect(o).toEqual({ writeMode: "suggestion" });
+    o = ecrire(o, "approvals.delete", "first");
+    o = ecrire(o, "approvals.push", "auto");
+    expect(lire(o, "approvals.delete")).toBe("first");
+    expect(lire(o, "writeMode")).toBe("suggestion");
+    expect(lire(o, "cpus")).toBeUndefined();
+    expect(lire(undefined, "cpus")).toBeUndefined();
+    expect(lire(undefined, "approvals.delete")).toBeUndefined();
+    // Une clé longue n'est pas prise pour une catégorie.
+    expect(lire(ecrire({}, "subagentLimit", 3), "subagentLimit")).toBe(3);
+    expect(ecrire({}, "subagentLimit", 3)).toEqual({ subagentLimit: 3 });
+    // Hériter retire la valeur ; sans catégorie, plus d'objet `approvals`.
+    o = ecrire(o, "approvals.delete", undefined);
+    expect(o.approvals).toEqual({ push: "auto" });
+    o = ecrire(o, "approvals.push", undefined);
+    expect("approvals" in o).toBe(false);
+    o = ecrire(o, "writeMode", undefined);
+    expect(o).toEqual({});
+    // Les autres champs de l'agent restent.
+    expect(ecrire(agent({ folders: ["Docs"] }), "cpus", 2)).toEqual(agent({ folders: ["Docs"], cpus: 2 }));
+  });
+
+  it("donne la valeur de l'application, approbations à « demander » par défaut", () => {
+    const s = app({ approvals: { delete: "auto" }, cpus: 4, relayLimit: 3 });
+    expect(valeurApp(s, "approvals.delete")).toBe("auto");
+    expect(valeurApp(s, "approvals.flow")).toBe("ask");
+    expect(valeurApp(s, "cpus")).toBe(4);
+    expect(valeurApp(s, "relayLimit")).toBe(3);
+  });
+
+  it("montre la source de chaque réglage au projet et à l'agent", () => {
+    const s = app({ memory: 2048 });
+    expect(etat(s, {}, null, "memory")).toEqual({
+      valeur: 2048,
+      source: "application",
+      remplace: false,
+      libelle: "hérité de l'application (2048 Mo)",
+    });
+    expect(etat(s, { memory: "none" }, null, "memory")).toEqual({
+      valeur: "none",
+      source: "projet",
+      remplace: true,
+      libelle: "remplacé",
+    });
+    // Vu de l'agent, le projet est le niveau au-dessus.
+    expect(etat(s, { memory: "none" }, agent(), "memory")).toEqual({
+      valeur: "none",
+      source: "projet",
+      remplace: false,
+      libelle: "hérité du projet (aucune limite)",
+    });
+    expect(etat(s, { memory: "none" }, agent({ memory: 512 }), "memory").libelle).toBe("remplacé");
+    expect(etat(s, {}, agent(), "approvals.delete").libelle).toBe("hérité de l'application (demander à chaque fois)");
+  });
+
+  it("affiche chaque valeur en mots", () => {
+    expect(afficher("cpus", "auto")).toBe("automatique (moitié des cœurs)");
+    expect(afficher("cpus", "none")).toBe("aucune limite");
+    expect(afficher("cpus", 1)).toBe("1 cœur");
+    expect(afficher("cpus", 3)).toBe("3 cœurs");
+    expect(afficher("memory", "auto")).toBe("automatique (4 Go)");
+    expect(afficher("memory", 512)).toBe("512 Mo");
+    expect(afficher("writeMode", "suggestion")).toBe("suggestion à accepter");
+    expect(afficher("containers", "off")).toBe("Sur le PC, sans conteneur");
+    expect(afficher("approvals.push", "first")).toBe("demander la première fois");
+    expect(afficher("relayLimit", 8)).toBe("8");
+    // Une valeur inconnue s'affiche telle quelle.
+    expect(afficher("writeMode", "autre")).toBe("autre");
+    expect(afficher("inconnu" as Cle, "x")).toBe("x");
+  });
+
+  it("décrit chaque réglage pour l'interface", () => {
+    const approbation = (cle: string, libelle: string) => ({ cle, libelle, agent: true, sorte: "choix", choix: [
+      { valeur: "ask", libelle: "demander à chaque fois" },
+      { valeur: "first", libelle: "demander la première fois" },
+      { valeur: "auto", libelle: "automatique" },
+    ] });
+    expect(REGLAGES).toEqual([
+      { cle: "writeMode", libelle: "Écriture des agents", agent: true, sorte: "choix", choix: [
+        { valeur: "direct", libelle: "directe, annulable" },
+        { valeur: "suggestion", libelle: "suggestion à accepter" },
+      ] },
+      { cle: "containers", libelle: "Conteneurs", agent: true, sorte: "choix", choix: [
+        { valeur: "auto", libelle: "Automatique (Podman, sinon Docker)" },
+        { valeur: "podman", libelle: "Podman" },
+        { valeur: "docker", libelle: "Docker" },
+        { valeur: "off", libelle: "Sur le PC, sans conteneur" },
+      ] },
+      { cle: "relayLimit", libelle: "Échanges entre agents avant pause", agent: false, sorte: "nombre", min: 1 },
+      { cle: "subagentLimit", libelle: "Sous-agents par agent", agent: true, sorte: "nombre", min: 0 },
+      { cle: "cpus", libelle: "Processeurs par conteneur", agent: true, sorte: "limite", min: 1 },
+      { cle: "memory", libelle: "Mémoire par conteneur (Mo)", agent: true, sorte: "limite", min: 64 },
+      approbation("approvals.permission", "Approbation : demandes du harness"),
+      approbation("approvals.delete", "Approbation : suppressions"),
+      approbation("approvals.push", "Approbation : push Git"),
+      approbation("approvals.network", "Approbation : accès réseau nouveau"),
+      approbation("approvals.flow", "Approbation : flux créés par un agent"),
+    ]);
+  });
+
+  it("propose à l'agent tout sauf le garde-fou du projet", () => {
+    const projet = reglagesDe("projet").map((r) => r.cle);
+    const agentSeul = reglagesDe("agent").map((r) => r.cle);
+    expect(projet).toEqual(REGLAGES.map((r) => r.cle));
+    expect(projet).toContain("relayLimit");
+    expect(agentSeul).not.toContain("relayLimit");
+    expect(agentSeul.length).toBe(projet.length - 1);
+    expect(projet).toEqual([
+      "writeMode",
+      "containers",
+      "relayLimit",
+      "subagentLimit",
+      "cpus",
+      "memory",
+      "approvals.permission",
+      "approvals.delete",
+      "approvals.push",
+      "approvals.network",
+      "approvals.flow",
+    ]);
+  });
+
+  it("ne garde d'un projet que ses réglages remplacés", () => {
+    const projet: ProjectInfo = {
+        id: "p",
+        name: "P",
+        createdAt: "",
+        updatedAt: "",
+        agents: [],
+        writeMode: "suggestion",
+        containers: null,
+        relayLimit: 0,
+        subagentLimit: 2,
+        cpus: "none",
+        memory: 512,
+        approvals: { delete: "auto" },
+        accent: "#123456",
+        archived: true,
+      };
+    expect(overridesOf(projet)).toEqual({ writeMode: "suggestion", relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" } });
+    expect(overridesOf({ approvals: {} })).toEqual({});
+    expect(overridesOf({})).toEqual({});
+  });
+});

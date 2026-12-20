@@ -20,6 +20,14 @@ son projet et les dossiers que l'humain lui confie (voir
 Rien d'autre. Ce que l'agent écrit ailleurs que dans `/projet` et les dossiers
 en écriture disparaît avec le conteneur (`--rm`), à la fin de la session.
 
+## Étiquette et limites
+
+Chaque conteneur porte l'étiquette `--label fr.binome.projet=<id du projet>` :
+l'arrêt d'urgence retrouve ainsi tous les conteneurs de Binome, même ceux d'une
+exécution précédente. Il est lancé avec `--cpus` (la moitié des cœurs par
+défaut) et `--memory` (4096 Mo par défaut), réglables à trois niveaux, ou sans
+limite. Voir [securite.md](securite.md).
+
 ## Réseau : `--network host`
 
 Le conteneur partage le réseau du PC. C'est voulu : les modèles locaux
@@ -80,7 +88,9 @@ Réglages, rubrique Général, « Conteneurs » (`containers` dans `reglages.jso
 
 Les moteurs détectés sont dans `GET /api/harnesses` (`containerRuntimes`),
 cherchés dans les mêmes dossiers que les harness. Un changement du réglage
-relance la session de l'agent à son prochain message.
+relance la session de l'agent à son prochain message. Le réglage existe aussi
+pour un projet et pour un agent, qui remplacent celui de l'application (voir
+[securite.md](securite.md)).
 
 ## Podman et Docker
 
@@ -98,4 +108,3 @@ root.
   renvoie au choix « Sur le PC ».
 - La configuration copiée peut être volumineuse (historique de `.claude`) ; aucun
   filtre n'est appliqué.
-- Pas de limite de ressources (mémoire, processeur) sur les conteneurs.

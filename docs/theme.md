@@ -47,7 +47,7 @@ Le thème choisi est aussi gardé dans le navigateur (`localStorage`,
 | `space-2` à `space-32` | SHP-02 | échelle 2 · 4 · 8 · 12 · 16 · 24 · 32 |
 | `font-display`, `font-ui`, `font-mono`, `size-11` à `size-44` | TYP-01 à TYP-08 | Bricolage Grotesque (titres), Instrument Sans (interface), JetBrains Mono (ids, coordonnées, zoom, heures, compteurs, étiquettes en capitales) |
 | `duration-*`, `ease-*`, `move*`, `scale-*` | MOT | 90 à 320 ms ; pas d'animation de déplacement ni de zoom du canevas |
-| `z-cursor`, `z-menu`, `z-notice`, `z-dialog` | SHP-15 | une échelle nommée |
+| `z-cursor`, `z-menu`, `z-notice`, `z-dialog`, `z-urgence` | SHP-15 | une échelle nommée ; `z-urgence` garde l'arrêt d'urgence au-dessus des dialogues |
 
 ### Verre
 

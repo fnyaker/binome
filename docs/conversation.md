@@ -95,6 +95,8 @@ Client → moteur :
 - `{ type: "say", channel: "fil", text }`
 - `{ type: "stop", agentId?: string }` (absent : tous)
 - `{ type: "permit", requestId, optionId: string | null }` (null : refuser)
+- `{ type: "emergencyStop", scope?: "project" | "app" }` : arrêt d'urgence
+  (voir [securite.md](securite.md))
 
 Moteur → clients (diffusés à tous les onglets du projet) :
 
@@ -106,7 +108,10 @@ Moteur → clients (diffusés à tous les onglets du projet) :
 - `{ type: "activity", messageId, activity: Activity }` : remplace l'activité de
   même id (ou l'ajoute).
 - `{ type: "agentState", agentId, state: AgentState, detail: string | null }`
-- `{ type: "permission", requestId, agentId, messageId, title, options: PermissionOption[] }`
+- `{ type: "permission", requestId, agentId, messageId, title, options: PermissionOption[], kind, remember }`
+  (`kind` : catégorie d'approbation, `remember` : mode « la première fois » ;
+  une demande du harness passe d'abord par son mode d'approbation, voir
+  [securite.md](securite.md))
 - `{ type: "permissionDone", requestId }`
 
 ## Faux harness de test

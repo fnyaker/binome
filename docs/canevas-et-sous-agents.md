@@ -51,7 +51,9 @@ Outils (en plus des cinq de la PR 6), descriptions en français :
   erreur « Rien à modifier : donne texte, x, y, largeur ou hauteur. ». Largeur ou
   hauteur < 20 → erreur. Réponse : `Élément {id} modifié.`
 - `supprimer_element { id }` : supprime l'élément (un portail ne supprime pas
-  son sous-canevas). Réponse : `Élément {id} supprimé.`
+  son sous-canevas). Réponse : `Élément {id} supprimé.` La suppression attend
+  l'accord de l'humain selon le mode d'approbation `delete` (demander à chaque
+  fois par défaut, voir [securite.md](securite.md)).
 - `creer_sous_canevas { nom, parent?, x?, y? }` : crée le sous-canevas et son
   portail (200×120) dans `parent` ; placement du portail comme une note.
   Réponse : `Sous-canevas « {nom} » créé (id {canevas}), portail {portail} sur « {nom du parent} ».`

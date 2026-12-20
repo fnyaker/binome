@@ -164,7 +164,8 @@ n'est imposable : l'interface le dit.
 défaut) :
 
 - les agents et sous-agents du projet sont arrêtés comme par l'arrêt
-  d'urgence, et plus aucun message ne les réveille ; un message de l'humain
+  d'urgence (message système « Projet archivé : les agents et sous-agents
+  sont arrêtés. »), et plus aucun message ne les réveille ; un message de l'humain
   est gardé et reçoit une seule fois la réponse système « Ce projet est
   archivé : les agents ne travaillent pas. Désarchive-le dans les réglages du
   projet pour les relancer. » ;
