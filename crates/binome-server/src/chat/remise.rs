@@ -52,6 +52,38 @@ impl Chat {
         true
     }
 
+    /// Ce que voit une carte de `createur` (absent : de l'humain) : le
+    /// dossier de travail et les dossiers supplémentaires revérifiés — ceux
+    /// que voit son agent, tous pour une carte de l'humain, aucun si l'agent
+    /// n'est plus dans le projet (voir `docs/cartes.md` § 14).
+    pub(crate) fn lieux_carte(
+        &self,
+        createur: Option<&str>,
+    ) -> Result<(std::path::PathBuf, Vec<binome_store::folders::Checked>), String> {
+        use binome_store::folders;
+        let inner = &self.inner;
+        let project = inner
+            .store
+            .project(&inner.project_id)
+            .map_err(|e| format!("Projet illisible : {e}"))?;
+        let settings = inner
+            .store
+            .settings()
+            .map_err(|e| format!("Réglages illisibles : {e}"))?;
+        let home = inner.agents.home();
+        let forbidden = inner.forbidden(&home);
+        let workdir = inner.workdir_of(&project, &forbidden)?;
+        let tous = folders::effective(&settings.extra_folders, &project.extra_folders);
+        let visibles = match createur {
+            None => tous,
+            Some(id) => match project.agents.iter().find(|a| a.id == id) {
+                Some(a) => folders::for_agent(tous, a.folders.as_deref()),
+                None => Vec::new(),
+            },
+        };
+        Ok((workdir, folders::recheck(visibles, &forbidden)))
+    }
+
     /// Le projet, tel qu'il est enregistré.
     pub(crate) fn project(&self) -> Option<binome_store::ProjectInfo> {
         self.inner.store.project(&self.inner.project_id).ok()

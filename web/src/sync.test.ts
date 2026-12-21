@@ -294,6 +294,19 @@ describe("présence", () => {
     expect(sync.chat()).toEqual(emptyChat());
   });
 
+  it("remet les fichiers changés sur le disque à ceux qui écoutent", () => {
+    const { sync, ws } = connected();
+    const vus: unknown[] = [];
+    const fin = sync.surFichiers((m) => vus.push(m));
+    const changements = [{ carte: "c1", chemins: [{ chemin: "a.md", existe: true }] }];
+    ws.receive(JSON.stringify({ type: "fichiers", changements }));
+    expect(vus).toEqual([changements]);
+    fin();
+    ws.receive(JSON.stringify({ type: "fichiers", changements }));
+    expect(vus).toHaveLength(1);
+    expect(sync.chat()).toEqual(emptyChat());
+  });
+
   it("journalise les erreurs du serveur", () => {
     const { ws } = connected();
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});

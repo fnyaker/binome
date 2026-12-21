@@ -228,7 +228,13 @@ pub struct Settings {
     pub card_network: binome_core::cartes::CardNetwork,
     /// Historique du code des cartes, activé par défaut.
     pub card_history: bool,
+    /// Dossier des fichiers déposés dans le canevas ou collés dans le fil,
+    /// relatif au dossier de travail (voir `docs/cartes.md` § 14).
+    pub drop_folder: String,
 }
+
+/// Le dossier des fichiers déposés par défaut.
+pub const DEFAULT_DROP_FOLDER: &str = "deposes";
 
 impl Default for Settings {
     fn default() -> Self {
@@ -261,6 +267,7 @@ impl Default for Settings {
             models_dir: None,
             card_network: binome_core::cartes::CardNetwork::Ask,
             card_history: true,
+            drop_folder: DEFAULT_DROP_FOLDER.into(),
         }
     }
 }
@@ -454,6 +461,8 @@ mod tests {
         assert_eq!(json["cardNetwork"], "ask");
         assert_eq!(json["cardHistory"], true);
         assert_eq!(old.bus_rate, 50, "50 événements par seconde et par carte");
+        assert_eq!(old.drop_folder, "deposes");
+        assert_eq!(json["dropFolder"], "deposes");
     }
 
     #[test]

@@ -39,7 +39,19 @@ export function lireElement(sync: ProjectSync, id: string): ElementLu | null {
   return lu;
 }
 
-export default function CarteVue(props: { sync: ProjectSync; id: string; onCode: () => void }) {
+export interface PropsCarte {
+  sync: ProjectSync;
+  id: string;
+  onCode: () => void;
+  /** La carte occupe tout le canevas (docs/cartes.md § 14). */
+  agrandie?: boolean;
+  onAgrandir?: () => void;
+  onPleinEcran?: () => void;
+  /** Échap pressé dans la carte : elle revient à sa taille. */
+  onEchap?: () => void;
+}
+
+export default function CarteVue(props: PropsCarte) {
   const { sync } = props;
   const el = () => sync.state.elements[props.id];
   const [adresse, setAdresse] = createSignal<string | null>(null);
@@ -83,6 +95,9 @@ export default function CarteVue(props: { sync: ProjectSync; id: string; onCode:
       setErreurs((l) => [...l, e]);
       api.carte.erreur(sync.projectId, props.id, e).catch(() => {});
     },
+    fichiers: (op, q) => api.carte.fichiers(sync.projectId, props.id, op, q),
+    ecrireFichier: (corps) => api.carte.ecrireFichier(sync.projectId, props.id, corps),
+    echap: () => props.onEchap?.(),
     battement: () => garde.battement(),
     pret: () => {
       pret = true;
@@ -140,6 +155,12 @@ export default function CarteVue(props: { sync: ProjectSync; id: string; onCode:
   const finBus = sync.surBus((m) => {
     if (pret && m.cartes.includes(props.id)) pont.envoyerBus(m.evenement);
   });
+  // Les fichiers lus par la carte ont changé sur le disque : elle filtre
+  // elle-même selon ses abonnements.
+  const finFichiers = sync.surFichiers((changements) => {
+    const miens = changements.find((c) => c.carte === props.id);
+    if (pret && miens) pont.envoyerFichiers(miens.chemins);
+  });
   const surMessage = (e: MessageEvent) => pont.recevoir(e);
   const surTheme = new MutationObserver(() => pret && pont.envoyerTheme(themeCourant()));
   const verification = setInterval(() => garde.verifier(), 1000);
@@ -150,6 +171,7 @@ export default function CarteVue(props: { sync: ProjectSync; id: string; onCode:
   onCleanup(() => {
     window.removeEventListener("message", surMessage);
     finBus();
+    finFichiers();
     surTheme.disconnect();
     clearInterval(verification);
     clearTimeout(attente);
@@ -193,6 +215,17 @@ export default function CarteVue(props: { sync: ProjectSync; id: string; onCode:
           </button>
           <button class="small" onPointerDown={(e) => e.stopPropagation()} onClick={recharger}>
             Recharger
+          </button>
+          <button
+            class="small"
+            aria-pressed={props.agrandie ? "true" : "false"}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => props.onAgrandir?.()}
+          >
+            {props.agrandie ? "Réduire" : "Agrandir"}
+          </button>
+          <button class="small" onPointerDown={(e) => e.stopPropagation()} onClick={() => props.onPleinEcran?.()}>
+            Plein écran
           </button>
         </span>
       </div>

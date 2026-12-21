@@ -24,7 +24,7 @@ use crate::{ApiError, AppState};
 const MAX_QUESTION: usize = 4000;
 
 /// Une réponse d'erreur : un statut et un texte montré tel quel.
-pub(crate) struct Refus(StatusCode, String);
+pub(crate) struct Refus(pub(crate) StatusCode, pub(crate) String);
 
 impl IntoResponse for Refus {
     fn into_response(self) -> Response {
@@ -55,7 +55,7 @@ fn interdit(texte: impl Into<String>) -> Refus {
 }
 
 /// La salle du projet et la carte demandée.
-fn salle_et_carte(
+pub(crate) fn salle_et_carte(
     s: &AppState,
     projet: &str,
     carte: &str,

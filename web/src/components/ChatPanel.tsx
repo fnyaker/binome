@@ -1,6 +1,6 @@
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on } from "solid-js";
 
-import { ProjectAgent, actorColor } from "../api";
+import { ProjectAgent, actorColor, api } from "../api";
 import {
   Activity,
   Channel,
@@ -23,6 +23,7 @@ import {
   unreadCounts,
 } from "../chat";
 import { commandesDe, completeCommand, insertCommand } from "../contexte";
+import { imagesDe, mentionCollage, nomCollage } from "../fichiers";
 import { Inline, parseMarkdown } from "../markdown";
 import { permissionLabel } from "../securite";
 import { ProjectSync } from "../sync";
@@ -333,6 +334,32 @@ export default function ChatPanel(props: {
       : completeCommand(text(), caret(), commandesDe(chat().commands, to().map((a) => a.id))),
   );
   let input: HTMLTextAreaElement | undefined;
+  /** Insère des mots (dictée, image collée) au curseur du champ. */
+  const inserer = (mots: string) => {
+    const r = insertText(text(), input?.selectionStart ?? text().length, mots);
+    setText(r.text);
+    setCaret(r.caret);
+    setUnsent(false);
+    queueMicrotask(() => {
+      input?.focus();
+      input?.setSelectionRange(r.caret, r.caret);
+    });
+  };
+  // Une image collée dans le fil est copiée dans le dossier de travail ; le
+  // message dit où (docs/cartes.md § 14). Un texte collé reste un texte.
+  const [collageRate, setCollageRate] = createSignal<string | null>(null);
+  const coller = (e: ClipboardEvent) => {
+    const images = imagesDe(e.clipboardData);
+    if (images.length === 0) return;
+    e.preventDefault();
+    setCollageRate(null);
+    for (const f of images) {
+      api
+        .deposer(sync.projectId, f, nomCollage(f))
+        .then((r) => inserer(mentionCollage(r.chemin)))
+        .catch((err: Error) => setCollageRate(`Image non collée : ${err.message}`));
+    }
+  };
   let list: HTMLDivElement | undefined;
   let stick = true;
 
@@ -618,6 +645,7 @@ export default function ChatPanel(props: {
               onKeyDown={onKeyDown}
               onKeyUp={(e) => !["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key) && syncCaret()}
               onClick={syncCaret}
+              onPaste={coller}
             />
             <div class="chat-send-row">
               <span class="chat-recipients muted small" aria-label="Destinataires">
@@ -626,16 +654,7 @@ export default function ChatPanel(props: {
               <span class="chat-actions">
                 <Micro
                   projectId={sync.projectId}
-                  onText={(dicte) => {
-                    const r = insertText(text(), input?.selectionStart ?? text().length, dicte);
-                    setText(r.text);
-                    setCaret(r.caret);
-                    setUnsent(false);
-                    queueMicrotask(() => {
-                      input?.focus();
-                      input?.setSelectionRange(r.caret, r.caret);
-                    });
-                  }}
+                  onText={inserer}
                   onSend={send}
                   onFocus={() => input?.focus()}
                 />
@@ -643,6 +662,9 @@ export default function ChatPanel(props: {
               </span>
             </div>
             <Show when={unsent()}><p class="error small">Hors ligne : message non envoyé.</p></Show>
+            <Show when={collageRate()}>
+              <p class="error small" role="alert">{collageRate()}</p>
+            </Show>
           </Show>
         </footer>
       </Show>

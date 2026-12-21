@@ -186,6 +186,10 @@ pub struct Overrides {
     /// Historique du code des cartes (projet seulement).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card_history: Option<bool>,
+    /// Dossier des fichiers déposés, dans le dossier de travail (projet
+    /// seulement, voir `docs/cartes.md` § 14).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drop_folder: Option<String>,
 }
 
 /// Les valeurs effectives pour un projet, ou pour un agent d'un projet.
@@ -210,6 +214,7 @@ pub struct Effective {
     pub voice_auto_send: bool,
     pub card_network: CardNetwork,
     pub card_history: bool,
+    pub drop_folder: String,
 }
 
 impl Effective {
@@ -297,6 +302,8 @@ impl Settings {
             // Les cartes sont celles du projet, pas d'un agent.
             card_network: value(&self.card_network, &project.card_network, None),
             card_history: value(&self.card_history, &project.card_history, None),
+            // C'est l'humain qui dépose : le dossier est celui du projet.
+            drop_folder: value(&self.drop_folder, &project.drop_folder, None),
         }
     }
 }
@@ -312,6 +319,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("voiceAutoSend", o.voice_auto_send.is_some()),
         ("cardNetwork", o.card_network.is_some()),
         ("cardHistory", o.card_history.is_some()),
+        ("dropFolder", o.drop_folder.is_some()),
     ];
     if let Some((name, _)) = project_only.iter().find(|(_, set)| agent && *set) {
         return Err(format!("le réglage {name} n'existe pas pour un agent"));
@@ -328,6 +336,9 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
     }
     if let Some(n) = o.bus_rate {
         validate_bus_rate(n)?;
+    }
+    if let Some(d) = &o.drop_folder {
+        binome_core::fichiers::verifier_dossier_depot(d)?;
     }
     validate_limits(o.cpus.unwrap_or_default(), o.memory.unwrap_or_default())
 }
@@ -617,6 +628,42 @@ mod tests {
                 format!("le réglage {name} n'existe pas pour un agent")
             );
         }
+    }
+
+    #[test]
+    fn the_drop_folder_comes_from_the_application_or_the_project() {
+        let app = Settings::default();
+        let none = Overrides::default();
+        assert_eq!(app.effective(&none, None).drop_folder, "deposes");
+        let project = Overrides {
+            drop_folder: Some("medias".into()),
+            ..Default::default()
+        };
+        assert_eq!(app.effective(&project, None).drop_folder, "medias");
+        // L'humain dépose : l'agent n'y a pas de mot.
+        let agent = Overrides {
+            drop_folder: Some("ailleurs".into()),
+            ..Default::default()
+        };
+        assert_eq!(app.effective(&project, Some(&agent)).drop_folder, "medias");
+        assert_eq!(
+            serde_json::to_value(&project).unwrap(),
+            serde_json::json!({ "dropFolder": "medias" })
+        );
+        assert_eq!(validate_overrides(&project, false), Ok(()));
+        assert_eq!(
+            validate_overrides(&agent, true).unwrap_err(),
+            "le réglage dropFolder n'existe pas pour un agent"
+        );
+        let mauvais = Overrides {
+            drop_folder: Some("../x".into()),
+            ..Default::default()
+        };
+        assert!(
+            validate_overrides(&mauvais, false)
+                .unwrap_err()
+                .starts_with("le dossier des fichiers déposés")
+        );
     }
 
     #[test]

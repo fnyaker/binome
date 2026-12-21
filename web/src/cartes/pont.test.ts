@@ -26,6 +26,9 @@ beforeEach(() => {
     demander: vi.fn(async () => {}),
     emettre: vi.fn(async () => ({ sujet: "x", horodatage: 1 })),
     ecouter: vi.fn(async () => null),
+    fichiers: vi.fn(async (op: string) => ({ op })),
+    ecrireFichier: vi.fn(async () => {}),
+    echap: vi.fn(),
     erreur: vi.fn(),
     battement: vi.fn(),
     pret: vi.fn(),
@@ -128,7 +131,7 @@ describe("les appels de la carte", () => {
   });
 
   it("refuse une opération inconnue ou un hôte qui casse", async () => {
-    expect(await appel(1, "fichiers.lire", {})).toEqual(ko(1, "Opération inconnue : « fichiers.lire »."));
+    expect(await appel(1, "fichiers.effacer", {})).toEqual(ko(1, "Opération inconnue : « fichiers.effacer »."));
     expect(await appel(2, "etat.ecrire", null)).toEqual(ko(2, "La clé d'état doit faire de 1 à 200 caractères."));
     hote.ecrireEtat.mockImplementationOnce(() => { throw new Error("document fermé"); });
     expect(await appel(3, "etat.ecrire", { cle: "a", valeur: 1 })).toEqual(ko(3, "document fermé"));
@@ -206,8 +209,55 @@ describe("le bus d'événements", () => {
   });
 });
 
+describe("les fichiers", () => {
+  it("lit, donne l'adresse, liste et vérifie un motif par le moteur", async () => {
+    expect(await appel(1, "fichiers.lire", { chemin: "a.md" })).toEqual(ok(1, { op: "lire" }));
+    expect(hote.fichiers).toHaveBeenLastCalledWith("lire", { chemin: "a.md" });
+    expect(await appel(2, "fichiers.url", { chemin: "a.png" })).toEqual(ok(2, { op: "url" }));
+    expect(hote.fichiers).toHaveBeenLastCalledWith("url", { chemin: "a.png" });
+    expect(await appel(3, "fichiers.lister", { motif: "*.md" })).toEqual(ok(3, { op: "lister" }));
+    expect(hote.fichiers).toHaveBeenLastCalledWith("lister", { motif: "*.md" });
+    expect(await appel(4, "fichiers.motif", { motif: "**" })).toEqual(ok(4, { op: "motif" }));
+    expect(hote.fichiers).toHaveBeenLastCalledWith("motif", { motif: "**" });
+    expect(await appel(5, "fichiers.lire", { chemin: "" })).toEqual(ko(5, "« chemin » doit être un texte non vide."));
+    expect(await appel(6, "fichiers.url", {})).toEqual(ko(6, "« chemin » doit être un texte non vide."));
+    expect(await appel(7, "fichiers.lister", { motif: 3 })).toEqual(ko(7, "« motif » doit être un texte non vide."));
+    expect(await appel(8, "fichiers.motif", {})).toEqual(ko(8, "« motif » doit être un texte non vide."));
+    expect(hote.fichiers).toHaveBeenCalledTimes(4);
+    hote.fichiers.mockRejectedValueOnce(new Error("La carte n'a pas le droit de lire « x »"));
+    expect(await appel(9, "fichiers.lire", { chemin: "x" })).toEqual(ko(9, "La carte n'a pas le droit de lire « x »"));
+  });
+
+  it("écrit un texte ou des octets en base64, par le moteur", async () => {
+    expect(await appel(1, "fichiers.ecrire", { chemin: "a.txt", texte: "x" })).toEqual(ok(1));
+    expect(hote.ecrireFichier).toHaveBeenLastCalledWith({ chemin: "a.txt", texte: "x" });
+    expect(await appel(2, "fichiers.ecrire", { chemin: "b", base64: "AAE=" })).toEqual(ok(2));
+    expect(hote.ecrireFichier).toHaveBeenLastCalledWith({ chemin: "b", base64: "AAE=" });
+    // Un texte vide s'écrit aussi.
+    expect(await appel(3, "fichiers.ecrire", { chemin: "c", texte: "" })).toEqual(ok(3));
+    const contenu = "« texte » ou « base64 » doit être un texte.";
+    expect(await appel(4, "fichiers.ecrire", { chemin: "d", texte: 3 })).toEqual(ko(4, contenu));
+    expect(await appel(5, "fichiers.ecrire", { chemin: "d" })).toEqual(ko(5, contenu));
+    expect(await appel(6, "fichiers.ecrire", { texte: "x" })).toEqual(ko(6, "« chemin » doit être un texte non vide."));
+    expect(hote.ecrireFichier).toHaveBeenCalledTimes(3);
+  });
+
+  it("passe les fichiers changés à la carte, en copie simple", () => {
+    const chemins = new Proxy([{ chemin: "a.md", existe: true }], {});
+    pont.envoyerFichiers(chemins);
+    expect(recu).toEqual([{ binome: 1, evenement: "fichiers", chemins: [{ chemin: "a.md", existe: true }] }]);
+    structuredClone(recu[0]);
+  });
+});
+
 describe("les signaux de la carte", () => {
   const signal = (data: Record<string, unknown>) => pont.recevoir({ source: cadre, data: { binome: 1, ...data } });
+
+  it("Échap dans la carte la rend à sa taille", () => {
+    signal({ signal: "echap" });
+    expect(hote.echap).toHaveBeenCalledTimes(1);
+    expect(hote.pret).not.toHaveBeenCalled();
+  });
 
   it("prête, elle bat", () => {
     signal({ signal: "pret" });

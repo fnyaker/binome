@@ -39,7 +39,14 @@ type ServerMsg =
   | { type: "error"; message: string }
   | { type: "closed"; reason: string }
   | ({ type: "bus" } & MessageBus)
+  | { type: "fichiers"; changements: FichiersCarte[] }
   | ChatServerMsg;
+
+/** Les fichiers d'une carte qui ont changé sur le disque (docs/cartes.md § 14). */
+export interface FichiersCarte {
+  carte: string;
+  chemins: { chemin: string; existe: boolean }[];
+}
 
 /** Un événement du bus des cartes et les cartes qui le reçoivent
  * (docs/cartes.md § 12) : le moteur a déjà fait le routage. */
@@ -73,6 +80,7 @@ export class ProjectSync {
   private unsentOffline = false;
   private presenceTimer: number | undefined;
   private abonnesBus = new Set<(m: MessageBus) => void>();
+  private abonnesFichiers = new Set<(changements: FichiersCarte[]) => void>();
   private pendingPresence: PresenceState | null = null;
 
   constructor(
@@ -109,6 +117,12 @@ export class ProjectSync {
   surBus(f: (m: MessageBus) => void): () => void {
     this.abonnesBus.add(f);
     return () => this.abonnesBus.delete(f);
+  }
+
+  /** Reçoit les fichiers changés sur le disque ; rend de quoi se désabonner. */
+  surFichiers(f: (changements: FichiersCarte[]) => void): () => void {
+    this.abonnesFichiers.add(f);
+    return () => this.abonnesFichiers.delete(f);
   }
 
   /** Partage la présence (limité à ~20 envois par seconde). */
@@ -232,6 +246,9 @@ export class ProjectSync {
         break;
       case "bus":
         for (const f of this.abonnesBus) f({ evenement: msg.evenement, cartes: msg.cartes });
+        break;
+      case "fichiers":
+        for (const f of this.abonnesFichiers) f(msg.changements);
         break;
       case "closed":
         this.setClosedReason(msg.reason);

@@ -11,6 +11,7 @@
 pub mod bus;
 pub mod cartes;
 pub mod changes;
+pub mod fichiers;
 pub mod observations;
 pub mod ops;
 pub mod protocol;

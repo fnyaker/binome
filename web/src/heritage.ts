@@ -39,7 +39,8 @@ export type Cle =
   | "voiceLanguage"
   | "voiceAutoSend"
   | "cardNetwork"
-  | "cardHistory";
+  | "cardHistory"
+  | "dropFolder";
 
 type Valeur = string | number | boolean | string[];
 
@@ -51,9 +52,9 @@ export interface Reglage {
   agent: boolean;
   /** Liste de choix, champ numérique (`nombre`), limite, listes réseau à
    * cocher, domaines à saisir, nombre qu'on laisse vide pour hériter
-   * (`facultatif`), case à cocher, ou modèle de la voix (la liste vient du
-   * moteur). */
-  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele";
+   * (`facultatif`), case à cocher, modèle de la voix (la liste vient du
+   * moteur), ou texte libre (vérifié par le moteur). */
+  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "texte";
   choix?: { valeur: string; libelle: string }[];
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
@@ -133,6 +134,8 @@ export const REGLAGES: Reglage[] = [
   // Les cartes sont celles du projet (docs/cartes.md).
   { cle: "cardNetwork", libelle: "Réseau des cartes", agent: false, sorte: "choix", choix: MODES_RESEAU_CARTES },
   { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
+  // C'est l'humain qui dépose (docs/cartes.md § 14).
+  { cle: "dropFolder", libelle: "Dossier des fichiers déposés", agent: false, sorte: "texte" },
 ];
 
 /** Réglages dont la valeur de l'application dépend du modèle de l'agent
@@ -232,6 +235,7 @@ const CHAMPS = [
   "voiceAutoSend",
   "cardNetwork",
   "cardHistory",
+  "dropFolder",
 ] as const;
 
 /** Les seuls réglages remplacés d'un projet (ou d'un agent), sans valeur nulle. */

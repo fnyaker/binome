@@ -90,6 +90,8 @@ export interface Overrides {
   /** Cartes : projet seulement (docs/cartes.md). */
   cardNetwork?: CardNetwork | null;
   cardHistory?: boolean | null;
+  /** Dossier des fichiers déposés, dans le dossier de travail (projet seulement). */
+  dropFolder?: string | null;
 }
 
 /** Le réseau des cartes : carte par carte, toutes, aucune (docs/cartes.md § 6). */
@@ -256,6 +258,8 @@ export interface Settings {
   cardNetwork: CardNetwork;
   /** Historique du code des cartes. */
   cardHistory: boolean;
+  /** Dossier des fichiers déposés ou collés, relatif au dossier de travail. */
+  dropFolder: string;
 }
 
 /** Un outil de dictée du PC (VoxType, hyprwhspr…). */
@@ -522,13 +526,46 @@ export const carteApi = {
     appelCarte<{ derniere: unknown }>(routeCarte(projet, carte, `/ecouter?${new URLSearchParams({ sujet })}`)).then(
       (r) => r.derniere,
     ),
+  /** `binome.fichiers` : lire, l'adresse, lister, l'expression d'un motif (docs/cartes.md § 14). */
+  fichiers: (projet: string, carte: string, op: string, q: Record<string, string>) =>
+    appelCarte<unknown>(routeCarte(projet, carte, `/fichiers/${op}?${new URLSearchParams(q)}`)),
+  /** `binome.fichiers.ecrire` : le moteur demande l'accord de l'humain. */
+  ecrireFichier: (projet: string, carte: string, corps: { chemin: string; texte?: string; base64?: string }) =>
+    appelCarte<void>(routeCarte(projet, carte, "/fichiers/ecrire"), corps),
   /** Le moteur vérifie et normalise un manifeste. */
   verifierManifeste: (manifeste: unknown) =>
     appelCarte<{ manifeste: Record<string, string[]> }>("/api/cartes/manifeste", { manifeste }),
 };
 
+/** Où poser la carte d'un fichier déposé ; sans canevas, la copie seule. */
+export interface PlaceDepot {
+  canevas: string;
+  x: number;
+  y: number;
+}
+
+/** Copie un fichier (glissé dans le canevas ou collé) dans le dossier de
+ * travail ; avec une place, une carte le montre (docs/cartes.md § 14). */
+async function deposer(projet: string, fichier: Blob, nom: string, place?: PlaceDepot) {
+  const q = new URLSearchParams({ nom });
+  if (place) {
+    q.set("canevas", place.canevas);
+    q.set("x", String(Math.round(place.x)));
+    q.set("y", String(Math.round(place.y)));
+  }
+  const res = await fetch(`/api/projects/${encodeURIComponent(projet)}/fichiers/deposer?${q}`, {
+    method: "POST",
+    headers: { "x-binome-token": sessionToken() },
+    body: fichier,
+  });
+  const texte = await res.text();
+  if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
+  return JSON.parse(texte) as { chemin: string; carte: string | null };
+}
+
 export const api = {
   carte: carteApi,
+  deposer,
   listProjects: () => call<ProjectInfo[]>("/api/projects"),
   createProject: (name: string) =>
     call<ProjectInfo>("/api/projects", { method: "POST", body: JSON.stringify({ name }) }),

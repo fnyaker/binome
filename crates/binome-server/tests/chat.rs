@@ -33,6 +33,8 @@ mod bus;
 mod cartes;
 #[path = "chat/contexte.rs"]
 mod contexte;
+#[path = "chat/fichiers.rs"]
+mod fichiers;
 #[path = "chat/notifier.rs"]
 mod notifier;
 
@@ -4658,7 +4660,7 @@ async fn the_first_prompt_tells_each_agent_its_role() {
     let first = e.prompts_of("Assistant")[0][0].clone();
     assert!(
         first.ends_with(
-            "lister_sujets ; observer_element avec un sujet te prévient quand il est publié."
+            "binome.fichiers.ecrire(chemin, contenu) écrit, avec l'accord de l'humain, ce que manifeste.fichiersEcrits permet, dans un dossier en écriture."
         ),
         "{first}"
     );
@@ -4974,7 +4976,8 @@ async fn on_the_pc_the_instruction_only_gives_the_paths() {
         )),
         "{instruction}"
     );
-    assert!(!instruction.contains("/dossiers/"), "{instruction}");
+    // Pas de point de montage (la phrase des cartes écrit seulement /dossiers/<nom>/…).
+    assert!(!instruction.contains("/dossiers/Docs"), "{instruction}");
     assert_eq!(
         e.ok("a1", "lister_dossiers", json!({})).await,
         format!(

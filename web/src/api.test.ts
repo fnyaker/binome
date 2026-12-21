@@ -152,6 +152,7 @@ describe("réglages et suppression", () => {
       modelsDir: null,
       cardNetwork: "ask",
       cardHistory: true,
+  dropFolder: "deposes",
     } as const;
     await api.saveSettings(s);
     await api.projectSettings("p1", {
@@ -333,6 +334,39 @@ describe("cartes", () => {
       ["/api/projects/p1/cartes/c1/ecouter?sujet=projet%2Fbrochage", "GET", undefined],
     ]);
     expect(calls[0][1].headers).toEqual({ "content-type": "application/json", "x-binome-token": "tok" });
+  });
+
+  it("appelle les routes des fichiers d'une carte", async () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ ok: 1 }), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await api.carte.fichiers("p1", "c1", "lire", { chemin: "a b/c.md" });
+    await api.carte.fichiers("p1", "c1", "lister", { motif: "**/*.md" });
+    await api.carte.ecrireFichier("p1", "c1", { chemin: "a.txt", texte: "x" });
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map((c) => [c[0], c[1].method ?? "GET", c[1].body])).toEqual([
+      ["/api/projects/p1/cartes/c1/fichiers/lire?chemin=a+b%2Fc.md", "GET", undefined],
+      ["/api/projects/p1/cartes/c1/fichiers/lister?motif=**%2F*.md", "GET", undefined],
+      ["/api/projects/p1/cartes/c1/fichiers/ecrire", "POST", JSON.stringify({ chemin: "a.txt", texte: "x" })],
+    ]);
+  });
+
+  it("dépose un fichier tel quel, avec son nom et sa place", async () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ chemin: "deposes/a.png", carte: "c9" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const fichier = new Blob(["octets"]);
+    await expect(api.deposer("p 1", fichier, "a b.png", { canevas: "root", x: 10.6, y: -3 })).resolves.toEqual({
+      chemin: "deposes/a.png",
+      carte: "c9",
+    });
+    await api.deposer("p1", fichier, "c.png");
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls[0][0]).toBe("/api/projects/p%201/fichiers/deposer?nom=a+b.png&canevas=root&x=11&y=-3");
+    expect(calls[0][1]).toEqual({ method: "POST", headers: { "x-binome-token": "tok" }, body: fichier });
+    expect(calls[1][0]).toBe("/api/projects/p1/fichiers/deposer?nom=c.png");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Fichier trop gros : 2,0 Gio au plus.", { status: 413 })));
+    await expect(api.deposer("p1", fichier, "g.bin")).rejects.toThrow(/^Fichier trop gros : 2,0 Gio au plus\.$/);
   });
 
   it("rend la dernière valeur d'un sujet écouté", async () => {

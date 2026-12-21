@@ -1,4 +1,4 @@
-# Cartes HTML/JS interactives (chantier 4a) et bus d'événements (4b)
+# Cartes HTML/JS interactives (chantier 4a), bus d'événements (4b), fichiers liés et plein écran (4c)
 
 Un agent (ou l'humain) construit des **cartes** : des éléments du canevas
 écrits en HTML, CSS et JavaScript libres, qui forment un tableau de bord propre
@@ -9,8 +9,9 @@ l'application, et n'a pas le réseau sans l'accord de l'humain.
 La partie 4a livre la carte isolée, son pont, ses droits, ses erreurs, son
 historique et les outils des agents ; la partie 4b le bus d'événements
 (`emettre`, `ecouter`, § 12), par lequel les cartes se parlent d'un canevas à
-l'autre. Les fichiers liés et le plein écran viennent avec la partie 4c ;
-`binome.flux.lancer` avec le chantier 11.
+l'autre ; la partie 4c les fichiers liés, agrandir et plein écran, le
+glisser-déposer et le collage (§ 14). `binome.flux.lancer` vient avec le
+chantier 11.
 
 ## 1. Modèle
 
@@ -44,7 +45,9 @@ hérité du canevas parent), voir § 6.
   "reseau": ["https://api.exemple.fr", "…"],
   "bibliotheques": ["chart.js", "d3"],
   "publie": ["projet/curseur"],
-  "ecoute": { "projet/brochage": { "type": "object", "required": ["broches"] } }
+  "ecoute": { "projet/brochage": { "type": "object", "required": ["broches"] } },
+  "fichiers": ["meca/**/*.step", "/dossiers/Docs/*.md"],
+  "fichiersEcrits": ["rapports/*.csv"]
 }
 ```
 
@@ -64,8 +67,13 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   sans espace ; un schéma est vérifié à l'écriture du manifeste (« manifeste.ecoute :
   le schéma de « x » est invalide : … »). Normalisé : une liste s'il n'y a aucun
   schéma, sinon un objet ;
+- `fichiers`, `fichiersEcrits` : les motifs des fichiers que la carte lit, et
+  ceux qu'elle écrit (écrire permet aussi de lire), 50 au plus chacun (§ 14) ;
+  un motif est vérifié et normalisé à l'écriture du manifeste
+  (`binome_core::fichiers::Motif`) ;
 - une autre clé est refusée (« Clé inconnue dans le manifeste : « x ». Clés
-  possibles : lit, modifie, reseau, bibliotheques, publie, ecoute. »), pour
+  possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers,
+  fichiersEcrits. »), pour
   qu'une faute de frappe ne passe pas inaperçue.
 
 ## 2. Rendu et isolement
@@ -141,7 +149,11 @@ form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'
 
 Sans réseau (le défaut), `connect-src 'none'` : `fetch`, `XMLHttpRequest`,
 `WebSocket` et `EventSource` échouent. Avec le réseau (§ 6), `connect-src` et
-`img-src` reçoivent les origines accordées (`*` : toutes). Le JavaScript
+`img-src` reçoivent les origines accordées (`*` : toutes). Une carte dont le
+manifeste a des fichiers (§ 14) reçoit aussi l'origine des cartes dans
+`connect-src` et `media-src`, pour lire un gros fichier par son adresse : elle
+n'y trouve que les fichiers statiques et ses propres fichiers (les pages et
+les fichiers des autres cartes demandent un billet ou un jeton). Le JavaScript
 inline est permis : c'est ce qu'est une carte, et elle est isolée par le
 bac à sable et la CSP, pas par l'interdiction du script.
 
@@ -182,6 +194,11 @@ est la fenêtre de la carte, ou son parent).
 | `binome.theme` | `{ nom, sombre, couleur(jeton), surChangement(f) }` (§ 9) |
 | `binome.emettre(sujet, donnees?, portee?)` | publie sur le bus (§ 12) ; promesse de l'événement publié |
 | `binome.ecouter(sujet, f)` | s'abonne : `f(donnees, evenement)`, d'abord avec la dernière valeur du sujet s'il y en a une, puis à chaque événement ; promesse d'une fonction qui désabonne |
+| `binome.fichiers.lire(chemin)` | un texte, ou un `ArrayBuffer` pour un binaire, d'un fichier des motifs de `fichiers` (§ 14) |
+| `binome.fichiers.url(chemin)` | l'adresse du fichier sur l'origine des cartes, pour `<img>`, `<video>` ou une bibliothèque |
+| `binome.fichiers.lister(motif)` | `[{ chemin, taille }]`, triés, 1000 au plus |
+| `binome.fichiers.surChangement(motif, f)` | `f([{ chemin, existe }])` quand des fichiers du motif changent sur le disque ; promesse d'une fonction qui désabonne |
+| `binome.fichiers.ecrire(chemin, contenu)` | un texte ou des octets, si `fichiersEcrits` le permet et que le dossier est en écriture ; suit l'approbation `card` |
 | `binome.flux.lancer` | rejette « Les flux arrivent avec le chantier 11. » |
 
 Une promesse rejetée porte un message en français (« La carte n'a pas le droit
@@ -191,10 +208,10 @@ de lire « x » : ajoute-le à manifeste.lit. »).
 
 | Sens | Message |
 | --- | --- |
-| carte → interface | `{ n, op, args }` : appel (`op` : `etat.ecrire`, `canevas.lire`, `canevas.modifier`, `demander`, `taille`, `bus.emettre`, `bus.ecouter`) |
+| carte → interface | `{ n, op, args }` : appel (`op` : `etat.ecrire`, `canevas.lire`, `canevas.modifier`, `demander`, `taille`, `bus.emettre`, `bus.ecouter`, `fichiers.lire`, `fichiers.url`, `fichiers.lister`, `fichiers.motif`, `fichiers.ecrire`) |
 | interface → carte | `{ n, ok: true, valeur }` ou `{ n, ok: false, erreur }` : réponse |
-| interface → carte | `{ evenement: "etat", etat }`, `{ evenement: "theme", theme }`, `{ evenement: "bus", bus }` (un événement du bus) |
-| carte → interface | `{ signal: "pret" }`, `{ signal: "battement" }`, `{ signal: "erreur", erreur }` |
+| interface → carte | `{ evenement: "etat", etat }`, `{ evenement: "theme", theme }`, `{ evenement: "bus", bus }` (un événement du bus), `{ evenement: "fichiers", chemins }` (des fichiers changés) |
+| carte → interface | `{ signal: "pret" }`, `{ signal: "battement" }`, `{ signal: "erreur", erreur }`, `{ signal: "echap" }` (Échap pressé dans la carte) |
 
 **Limites** (le pont de l'interface, `web/src/cartes/pont.ts`) : 50 appels par
 seconde et par carte (au-delà : « Trop d'appels : 50 par seconde au plus. » ;
@@ -401,7 +418,8 @@ ne perd rien : `historique_carte`, puis `revenir_carte`.
 - Barre du canevas : « + Carte » (une carte vide, son éditeur ouvert), le
   choix « Réseau des cartes » du canevas et sa marque.
 - La carte : une poignée avec « Carte », le titre, les marques (réseau,
-  couleurs propres, erreurs) et les boutons « Code », « Recharger » et ×. Le
+  couleurs propres, erreurs) et les boutons « Code », « Recharger »,
+  « Agrandir » (« Réduire »), « Plein écran » (§ 14) et ×. Le
   cadre de la carte reçoit la souris : on la déplace par la poignée.
 - L'éditeur (CodeMirror 6, licence MIT, embarqué et chargé à la demande) :
   onglets HTML, CSS, JS et Manifeste, « Appliquer » (une seule modification,
@@ -560,7 +578,125 @@ manifeste.ecoute (une liste, ou un objet sujet → schéma JSON qui vérifie les
 données) ; la portée vaut canevas (par défaut), projet ou l'id d'un canevas.
 Tu publies et vois les événements avec publier_evenement, lire_evenements,
 lister_sujets ; observer_element avec un sujet te prévient quand il est
-publié. »
+publié. Une carte lit les fichiers du dossier de travail (chemins relatifs,
+ou /dossiers/<nom>/… pour un dossier supplémentaire) que ses motifs déclarent
+dans manifeste.fichiers (par exemple meca/**/*.step) :
+binome.fichiers.lire(chemin) rend un texte, ou un ArrayBuffer pour un
+binaire ; lister(motif) rend les fichiers et leur taille ; url(chemin) donne
+une adresse pour <img> ou une bibliothèque ; surChangement(motif, f) appelle f
+quand ils changent sur le disque, pour que la carte se recharge seule.
+binome.fichiers.ecrire(chemin, contenu) écrit, avec l'accord de l'humain, ce
+que manifeste.fichiersEcrits permet, dans un dossier en écriture. »
+
+Le schéma du manifeste de `creer_carte` et `modifier_carte` décrit aussi
+`fichiers` et `fichiersEcrits`.
+
+## 14. Fichiers liés, agrandir et plein écran (4c)
+
+Une carte montre et suit des fichiers du projet : une pièce STEP, une note,
+une image, des mesures. Elle ne voit que ce que ses motifs déclarent.
+
+### Chemins et motifs
+
+Vu d'une carte, un chemin est relatif au **dossier de travail** du projet
+(`notes/a.txt`, ou `/projet/notes/a.txt`), ou commence par
+`/dossiers/<nom>/…` pour un **dossier supplémentaire** (docs/dossiers.md). Le
+moteur (`binome_core::fichiers`) refuse `..`, `\`, un caractère de contrôle,
+un chemin absolu ailleurs et un chemin de plus de 1000 caractères ; il retire
+`.` et les `/` doublés. Les messages disent quoi faire (« Chemin hors du
+dossier de travail et des dossiers supplémentaires : « x ». Écris-le relatif
+au dossier de travail, ou /dossiers/<nom>/…. »).
+
+Un motif suit les mêmes règles, avec `*` (dans un nom), `?` (un caractère),
+`**` (seul entre deux `/` : zéro, un ou plusieurs dossiers) et `{a,b}` (sans
+imbrication). Le moteur le traduit en une expression régulière (crate
+`regex`) qu'il donne aussi à la carte (`fichiers.motif`), pour qu'elle trie
+les changements sans recopier ces règles.
+
+**Sur le disque** (`crates/binome-server/src/fichiers`, réutilisable par le
+chantier 7) : chaque chemin est résolu (`canonicalize`) et doit rester sous sa
+racine, ce qui écarte un lien symbolique qui mène dehors ; `lister` ne suit
+pas les liens (`walkdir`), parcourt 100 000 entrées et 32 niveaux au plus.
+
+**Les dossiers d'une carte** : le dossier de travail et les dossiers
+supplémentaires que voit l'agent qui l'a créée ; tous ceux du projet pour une
+carte de l'humain ; aucun dossier supplémentaire si son créateur a quitté le
+projet. Un dossier en lecture seule le reste pour la carte.
+
+### Lire, lister, écrire
+
+Routes de l'interface (le pont de l'interface les appelle pour la carte) :
+
+| Route | Rôle |
+| --- | --- |
+| `GET …/cartes/{carte}/fichiers/lire?chemin=` | `{ sorte: "texte", texte }`, `{ sorte: "binaire", base64 }`, ou au-delà de 1 Mio `{ sorte: "url", url, taille, texte }` |
+| `GET …/fichiers/url?chemin=` | `{ url }` |
+| `GET …/fichiers/lister?motif=` | `{ fichiers: [{ chemin, taille }] }` |
+| `GET …/fichiers/motif?motif=` | `{ motif, expression }` |
+| `POST …/fichiers/ecrire { chemin, texte \| base64 }` | 204 après l'accord de l'humain ; 16 Mio au plus |
+
+Lire ou lister hors des motifs : 403 « La carte n'a pas le droit de lire « x » :
+ajoute un motif à manifeste.fichiers. » ; un fichier absent : 404.
+**Écrire** demande, dans l'ordre : un chemin valide, un projet non archivé, un
+motif de `fichiersEcrits`, un contenu valide, la taille, un dossier en écriture,
+puis l'approbation `card` (« La carte « X » veut écrire le fichier
+notes/a.txt », réglable comme les autres, docs/securite.md). Les dossiers
+manquants sont créés sous la racine.
+
+**Gros fichiers.** Au-delà de 1 Mio, le contenu ne passe pas par
+`postMessage` : la carte le charge par
+`/f/{jeton}/projet/…` (ou `/f/{jeton}/dossiers/<nom>/…`) sur l'origine des
+cartes. Le jeton (aléatoire, autre que le billet de sa page) vaut pour cette
+carte seule, tant que le moteur tourne ; le manifeste est relu à chaque requête ;
+la réponse est envoyée par morceaux de 64 Kio, avec
+`Access-Control-Allow-Origin: *`, `nosniff`, `no-store` et
+`Content-Security-Policy: sandbox; default-src 'none'`. Tout refus répond 404.
+
+### Surveillance
+
+Le moteur surveille (crate `notify`, module `surveillance`, réutilisable) le
+dossier de base de chaque motif des cartes qui ont des fichiers (récursif si
+le motif a `**` ou plusieurs niveaux) ; si ce dossier n'existe pas encore, son
+plus proche parent, jusqu'à ce qu'il apparaisse. Les événements sont **groupés**
+(150 ms de calme, 1 s au plus) ; une simple lecture ne compte pas (pas de
+boucle quand une carte relit). Le moteur envoie alors aux onglets
+`{ type: "fichiers", changements: [{ carte, chemins: [{ chemin, existe }] }] }`,
+pour les seules cartes dont un motif correspond ; l'interface le passe à la
+carte, qui appelle ses abonnés de `surChangement`. Les cibles se recalculent
+quand une carte à fichiers change et après chaque groupe.
+
+### Agrandir et plein écran
+
+« Agrandir » met la carte à la taille du canevas : le monde ne bouge plus, les
+autres éléments et les curseurs se replient (masqués, sans quitter la page :
+leurs cartes ne se rechargent pas), la carte garde sa place dans le document et
+ne se recharge pas ; on ne la déplace ni ne la redimensionne. « Plein écran »
+l'agrandit et met le canevas en plein écran (`requestFullscreen`). **Échap**
+la rend à sa taille, que la touche vienne de la page, de la carte (signal
+`echap` du pont) ou du navigateur qui quitte le plein écran ; changer de
+canevas aussi.
+
+### Déposer et coller
+
+Glisser un fichier dans le canevas le **copie** dans le dossier de travail,
+sous le dossier des fichiers déposés (réglage `dropFolder`, application et
+projet, par défaut `deposes`, relatif, sans `..` ni dossier caché), sous un
+nom libre (`photo.png`, puis `photo (2).png`…, jamais d'écrasement), et pose à
+l'endroit du dépôt une carte liée qui le montre : une image, le texte (si ses
+8 premiers Kio sont du texte), sinon son nom et sa taille. L'original n'est
+jamais déplacé (le navigateur n'en donne qu'une copie). Plusieurs fichiers :
+une carte chacun, en cascade. La carte du fichier est une carte ordinaire
+(`binome_core::cartes::carte_fichier`, manifeste `{ fichiers: [chemin] }`),
+qui suit son fichier ; le vrai modèle « Fichier » vient avec le chantier 13.
+
+Coller une image dans le fil la copie de même et écrit
+`[image collée : deposes/collage.png]` au curseur ; la coller dans le canevas
+(hors d'un champ) la copie et pose sa carte au centre de la vue.
+
+Route : `POST /api/projects/{id}/fichiers/deposer?nom=&canevas=&x=&y=`, le
+corps est le fichier (lu en flux, 2 Gio au plus) → `{ chemin, carte }`
+(`carte` : `null` sans `canevas`). Un projet archivé refuse (403), un canevas
+inconnu aussi (404).
 
 ## Tests
 
@@ -573,12 +709,21 @@ publié. »
 | Intégration (`tests/chat/bus.rs`) | une carte en pilote une autre d'un autre sous-canevas (portées projet, canevas, id), dernières valeurs, manifeste, refus rangés et créateur prévenu, schémas (carte et agent), débit du créateur et de l'agent, outils `publier_evenement`, `lire_evenements`, `lister_sujets`, projet archivé, dernière valeur après un redémarrage, observation d'un sujet (message, sous-agent) |
 | Intégration (`tests/chat/cartes.rs`) | chaque outil MCP avec ses erreurs ; historique et retour ; erreurs et message au créateur ; demande du réseau et approbation ; `modifier` et `demander` d'une carte ; projet archivé ; origine des cartes (page, en-têtes, CSP, billets, hôte, fichiers statiques, rien d'autre) ; vérification d'un manifeste |
 | Front (`cartes/pont-carte.ts`, `cartes/pont.ts`, `cartes/droits.ts`, `cartes/garde.ts`, `sync.ts`) | les deux côtés du pont avec un `postMessage` simulé : appels, réponses, sources refusées, limites, état, thème, erreurs, bus (émettre, s'abonner, dernière valeur, ordre, refus) ; droits ; chien de garde ; remise des événements du bus |
+| Unitaires (`binome-core`, `fichiers`, `cartes/fichier`) | chemins et leurs refus, motifs (`*`, `?`, `**`, `{a,b}`) et leurs expressions, base et récursivité, motifs du manifeste, noms libres d'un dépôt, texte ou image, tailles lisibles, dossier des fichiers déposés, carte d'un fichier sans couleur en dur |
+| Unitaires (`binome-server`, `fichiers`, `surveillance`) | racines, liens symboliques qui sortent, lecture seule, dossiers créés à l'écriture, liste bornée, gros fichiers, dépôt sans écrasement ni reste en cas d'échec ; regroupement des rafales, événements ignorés, surveillance d'un dossier temporaire (création, dossier qui apparaît après coup) |
+| Intégration (`tests/chat/fichiers.rs`) | lire, lister et refus (motifs, `..`, lien symbolique) ; dossiers supplémentaires selon le créateur ; gros fichier par son adresse sur l'origine des cartes ; écrire avec accord, refus et projet archivé ; approbation automatique ; messages d'un changement sur le disque ; dépôt et carte liée ; réglage `dropFolder` ; outils et manifeste |
+| Navigateur (`e2e/fichiers.spec.ts`) | une carte liée à un fichier texte le relit quand il change sur le disque, sans se recharger ; agrandir, Échap (page et carte), plein écran ; un fichier glissé est copié (sans écrasement) et sa carte le montre et le suit ; une image collée dans le fil et dans le canevas |
 | Navigateur (`e2e/cartes.spec.ts`) | une carte qui affiche un état partagé modifié par un agent ; une carte qui tente `fetch` vers l'API et lit `parent.document`, et échoue ; une carte qui boucle est figée et se recharge ; l'éditeur et le retour à une version ; `e2e/bus.spec.ts` : une carte « Curseur » du sous-canevas Électronique pilote, par la portée projet, une carte « Graphique » du sous-canevas Firmware ouvert dans un autre onglet, et la dernière valeur arrive à une carte créée après coup et après un rechargement |
 
 ## Ce qui reste
 
-- Fichiers liés et plein écran (4c), `binome.flux` (chantier 11), modèles de
-  cartes, KaTeX et Three.js (chantier 13).
+- `binome.flux` (chantier 11), modèles de cartes, le modèle « Fichier »,
+  KaTeX et Three.js (chantier 13).
+- Fichiers : pas de requêtes partielles (`Range`) sur `/f/…` (une vidéo se
+  charge en entier) ; un changement des dossiers supplémentaires ne recale la
+  surveillance qu'au prochain changement d'une carte à fichiers ou du disque ;
+  la surveillance suit les limites d'inotify du système
+  (`fs.inotify.max_user_watches`).
 - Bus : l'historique des événements (pour `lire_evenements`) est en mémoire ;
   après un redémarrage, il repart des dernières valeurs. Pas de sujets à motifs
   (`projet/*`) : chaque sujet est déclaré. Un sujet observé dont la carte

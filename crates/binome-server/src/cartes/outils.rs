@@ -17,12 +17,14 @@ pub(crate) fn tool_list() -> Vec<Value> {
     let id = json!({ "type": "string", "description": "L'id de la carte (voir lire_canevas)." });
     let manifeste = json!({
         "type": "object",
-        "description": "Ce que la carte a le droit de faire hors d'elle-même : lit (ids d'éléments qu'elle lit), modifie (ids qu'elle modifie, avec l'accord de l'humain), reseau (origines https://hôte qu'elle joint, avec l'accord de l'humain), bibliotheques (chart.js, d3).",
+        "description": "Ce que la carte a le droit de faire hors d'elle-même : lit (ids d'éléments qu'elle lit), modifie (ids qu'elle modifie, avec l'accord de l'humain), reseau (origines https://hôte qu'elle joint, avec l'accord de l'humain), bibliotheques (chart.js, d3), publie et ecoute (sujets du bus), fichiers (motifs des fichiers qu'elle lit, relatifs au dossier de travail ou /dossiers/<nom>/… : meca/**/*.step, notes/*.{md,txt}), fichiersEcrits (motifs de ceux qu'elle écrit, avec l'accord de l'humain).",
         "properties": {
             "lit": { "type": "array", "items": { "type": "string" } },
             "modifie": { "type": "array", "items": { "type": "string" } },
             "reseau": { "type": "array", "items": { "type": "string" } },
-            "bibliotheques": { "type": "array", "items": { "type": "string", "enum": ["chart.js", "d3"] } }
+            "bibliotheques": { "type": "array", "items": { "type": "string", "enum": ["chart.js", "d3"] } },
+            "fichiers": { "type": "array", "items": { "type": "string" } },
+            "fichiersEcrits": { "type": "array", "items": { "type": "string" } }
         }
     });
     let etat = json!({ "type": "object", "description": "Des clés de l'état partagé de la carte à écrire (null efface une clé) ; la carte les voit aussitôt par binome.etat." });
@@ -454,6 +456,25 @@ pub(crate) fn retour(room: &Room, actor: &Actor, id: &str, n: u32) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::date;
+
+    #[test]
+    fn the_manifest_of_the_tools_tells_about_files() {
+        let outils = super::tool_list();
+        for nom in ["creer_carte", "modifier_carte"] {
+            let o = outils.iter().find(|o| o["name"] == nom).unwrap();
+            let m = &o["inputSchema"]["properties"]["manifeste"];
+            assert!(
+                m["description"]
+                    .as_str()
+                    .unwrap()
+                    .contains("fichiers (motifs"),
+                "{nom}"
+            );
+            for cle in ["fichiers", "fichiersEcrits"] {
+                assert_eq!(m["properties"][cle]["type"], "array", "{nom} {cle}");
+            }
+        }
+    }
 
     #[test]
     fn a_date_is_shown_to_the_minute_with_a_space() {

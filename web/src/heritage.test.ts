@@ -32,6 +32,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   modelsDir: null,
   cardNetwork: "ask",
   cardHistory: true,
+  dropFolder: "deposes",
   ...patch,
 });
 
@@ -226,6 +227,7 @@ describe("héritage à trois niveaux", () => {
         { valeur: "none", libelle: "aucune" },
       ] },
       { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
+      { cle: "dropFolder", libelle: "Dossier des fichiers déposés", agent: false, sorte: "texte" },
     ]);
   });
 
@@ -237,7 +239,9 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 7);
+    expect(agentSeul.length).toBe(projet.length - 8);
+    // C'est l'humain qui dépose.
+    expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
     expect(agentSeul.filter((c) => c.startsWith("card"))).toEqual([]);
     expect(projet).toEqual([
@@ -267,6 +271,7 @@ describe("héritage à trois niveaux", () => {
       "voiceAutoSend",
       "cardNetwork",
       "cardHistory",
+      "dropFolder",
     ]);
   });
 
@@ -277,6 +282,9 @@ describe("héritage à trois niveaux", () => {
     expect(afficher("cardNetwork", "all")).toBe("toutes les cartes");
     expect(etat(s, { cardHistory: false }, null, "cardHistory")).toMatchObject({ valeur: false, remplace: true });
     expect(etat(s, {}, null, "cardNetwork").libelle).toBe("hérité de l'application (carte par carte)");
+    expect(valeurApp(s, "dropFolder")).toBe("deposes");
+    expect(etat(s, {}, null, "dropFolder").libelle).toBe("hérité de l'application (deposes)");
+    expect(etat(s, { dropFolder: "medias" }, null, "dropFolder")).toMatchObject({ valeur: "medias", remplace: true });
   });
 
   it("hérite du contexte, dont la valeur de l'application dépend du modèle", () => {
@@ -360,10 +368,12 @@ describe("héritage à trois niveaux", () => {
         voiceAutoSend: false,
         cardNetwork: "none",
         cardHistory: false,
+        dropFolder: "medias",
       };
     expect(overridesOf(projet)).toEqual({
       writeMode: "suggestion", relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" },
       voiceEngine: "tool", voiceLanguage: "fr", voiceAutoSend: false, cardNetwork: "none", cardHistory: false,
+      dropFolder: "medias",
     });
     expect(overridesOf({ approvals: {} })).toEqual({});
     expect(overridesOf({})).toEqual({});

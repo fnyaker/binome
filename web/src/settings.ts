@@ -92,6 +92,13 @@ export function withBusRate(s: Settings, value: number): Settings {
   return { ...s, busRate: Math.min(1000, Math.max(1, Math.floor(value))) };
 }
 
+/** Le dossier des fichiers déposés ou collés (relatif au dossier de travail) ;
+ * vide, rien ne change. Le moteur refuse « .. », un chemin absolu ou caché. */
+export function withDropFolder(s: Settings, value: string): Settings {
+  const dossier = value.trim();
+  return dossier ? { ...s, dropFolder: dossier } : s;
+}
+
 /** Option de session d'un harness prêt, par catégorie (`model`, `thought_level`). */
 export function optionOf(h: Harness, category: string): ConfigOption | undefined {
   if (h.status.state !== "ready") return undefined;

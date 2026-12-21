@@ -10,7 +10,10 @@ import { fileURLToPath } from "node:url";
 const PORT = 7171;
 // L'origine des cartes (docs/cartes.md) : 7172 sert les faux modèles.
 const PORT_CARTES = 7173;
-const DATA = mkdtempSync(join(tmpdir(), "binome-e2e-"));
+// Le dossier des données est partagé avec les tests (e2e/fichiers.spec.ts
+// écrit dans le dossier de travail d'un projet) : la configuration est relue
+// par chaque processus de test, qui hérite de l'environnement du premier.
+const DATA = (process.env.BINOME_E2E_DATA ??= mkdtempSync(join(tmpdir(), "binome-e2e-")));
 // Le moteur ne voit que le faux harness `opencode` (e2e/harnais) : PATH et
 // HOME isolés, pour que les tests ne dépendent pas de ce qui est installé.
 const HARNAIS = resolve(dirname(fileURLToPath(import.meta.url)), "e2e/harnais");

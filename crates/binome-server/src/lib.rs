@@ -15,6 +15,8 @@
 //! - `GET|PUT|DELETE /api/secrets`        — coffre de secrets (noms seulement en lecture)
 //! - `GET  /api/projects/{id}/audit`      — journal d'audit filtré (`agent`, `kind`, `q`, `before`, `limit`)
 //! - `GET  /api/projects/{id}/handoffs`   — résumés de passation (`agent`, `limit`, voir `docs/contexte.md`)
+//! - `/api/projects/{id}/cartes/{carte}/fichiers/…` — fichiers liés à une carte (voir `docs/cartes.md` § 14)
+//! - `POST /api/projects/{id}/fichiers/deposer` — fichier déposé dans le canevas ou collé dans le fil
 //! - `/api/voix…`                         — saisie vocale : outils du PC, modèles, transcription (voir `docs/voix.md`)
 //! - tout le reste                        — interface web embarquée
 //!
@@ -28,12 +30,14 @@ mod calme;
 mod cartes;
 mod chat;
 mod coffre;
+mod fichiers;
 mod mcp;
 mod notifier;
 mod observations;
 mod reseau;
 mod room;
 mod security;
+mod surveillance;
 mod voix;
 mod ws;
 
@@ -371,6 +375,32 @@ pub fn router(state: AppState) -> Router {
             post(cartes::api::retour),
         )
         .route(
+            "/api/projects/{id}/cartes/{carte}/fichiers/lire",
+            get(cartes::fichiers::lire),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/fichiers/url",
+            get(cartes::fichiers::url),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/fichiers/lister",
+            get(cartes::fichiers::lister),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/fichiers/motif",
+            get(cartes::fichiers::motif),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/fichiers/ecrire",
+            post(cartes::fichiers::ecrire).layer(axum::extract::DefaultBodyLimit::max(
+                cartes::fichiers::MAX_ECRITURE * 2,
+            )),
+        )
+        .route(
+            "/api/projects/{id}/fichiers/deposer",
+            post(cartes::fichiers::deposer).layer(axum::extract::DefaultBodyLimit::disable()),
+        )
+        .route(
             "/api/secrets",
             get(coffre::list).put(coffre::put).delete(coffre::delete),
         )
@@ -573,6 +603,8 @@ async fn put_settings(
     heritage::validate_observation_delay(settings.observation_delay)
         .map_err(ApiError::BadRequest)?;
     heritage::validate_bus_rate(settings.bus_rate).map_err(ApiError::BadRequest)?;
+    binome_core::fichiers::verifier_dossier_depot(&settings.drop_folder)
+        .map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_voice(&settings).map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;

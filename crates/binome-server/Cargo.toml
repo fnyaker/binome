@@ -24,6 +24,9 @@ mime_guess.workspace = true
 futures-util.workspace = true
 reqwest.workspace = true
 tempfile.workspace = true
+walkdir.workspace = true
+notify.workspace = true
+base64.workspace = true
 
 [features]
 # Moteurs de transcription de la voix (voir docs/voix.md).

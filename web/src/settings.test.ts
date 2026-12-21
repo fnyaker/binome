@@ -32,6 +32,7 @@ const settings = (): Settings => ({
   modelsDir: null,
   cardNetwork: "ask",
   cardHistory: true,
+  dropFolder: "deposes",
 });
 
 const harness = (id: string, options: ConfigOption[] = []): Harness => ({
@@ -292,6 +293,19 @@ describe("withBusRate", () => {
     expect(T.withBusRate(settings(), -Infinity)).toEqual(settings());
     const s = { ...settings(), theme: "encre" as const };
     expect(T.withBusRate(s, 5)).toEqual({ ...s, busRate: 5 });
+  });
+});
+
+describe("withDropFolder", () => {
+  it("garde le dossier saisi, sans les blancs autour", () => {
+    expect(T.withDropFolder(settings(), "  medias/recus ").dropFolder).toBe("medias/recus");
+    const s = { ...settings(), theme: "encre" as const };
+    expect(T.withDropFolder(s, "x")).toEqual({ ...s, dropFolder: "x" });
+  });
+
+  it("ignore une saisie vide : le moteur garde le dossier précédent", () => {
+    expect(T.withDropFolder(settings(), "   ")).toEqual(settings());
+    expect(T.withDropFolder(settings(), "")).toEqual(settings());
   });
 });
 

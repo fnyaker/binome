@@ -55,6 +55,8 @@ pub struct Room {
     pub(crate) cartes: crate::cartes::Suivi,
     /// Le bus d'événements des cartes : dernières valeurs, historique, débit.
     pub(crate) bus: Mutex<binome_core::bus::Bus>,
+    /// La surveillance des fichiers que lisent les cartes.
+    pub(crate) liens: crate::cartes::fichiers::Liens,
 }
 
 impl Room {
@@ -72,7 +74,7 @@ impl Room {
         let bus = crate::bus::charger(&journal);
         let (tx, _) = broadcast::channel(1024);
         let chat = Chat::new(id, store.clone(), agents.clone(), tx.clone(), mcp, coffre)?;
-        Ok(Arc::new_cyclic(|me| Self {
+        let room = Arc::new_cyclic(|me| Self {
             id: id.to_string(),
             doc: Mutex::new(doc),
             journal: Mutex::new(journal),
@@ -88,7 +90,10 @@ impl Room {
             spawned: Mutex::new(HashMap::new()),
             cartes: Default::default(),
             bus: Mutex::new(bus),
-        }))
+            liens: Default::default(),
+        });
+        room.regler_fichiers();
+        Ok(room)
     }
 
     /// La conversation du projet.

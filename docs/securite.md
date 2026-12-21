@@ -61,6 +61,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Dossier des modèles (`modelsDir`) | `null` (`~/Binome/modeles`) | non | non |
 | Réseau des cartes (`cardNetwork`, voir [cartes.md](cartes.md) § 6) | `ask` (carte par carte) | oui (puis chaque canevas) | non (une carte est celle du projet) |
 | Historique du code des cartes (`cardHistory`) | `true` | oui | non |
+| Dossier des fichiers déposés (`dropFolder`, relatif au dossier de travail, sans `..` ni dossier caché, voir [cartes.md](cartes.md) § 14) | `deposes` | oui | non |
 | Projet archivé (`archived`) | — | `false` | non |
 
 Les réglages du projet et de l'agent sont rangés **à plat**, à côté des champs
@@ -89,7 +90,7 @@ Une action sensible d'un agent attend l'accord de l'humain, selon sa catégorie 
 | `push` : push Git | aucun encore (chantier 7) |
 | `network` : accès réseau nouveau | un domaine refusé par le proxy du réseau filtré (§ 6) |
 | `flow` : flux créé par un agent | aucun encore (chantiers 9 et 10) |
-| `card` : écriture d'une carte | `binome.canevas.modifier` d'une carte HTML/JS, au nom de son agent créateur (voir [cartes.md](cartes.md) § 6) |
+| `card` : écriture d'une carte | `binome.canevas.modifier` d'une carte HTML/JS, et `binome.fichiers.ecrire` (un fichier de `fichiersEcrits`, dans un dossier en écriture), au nom de son agent créateur (voir [cartes.md](cartes.md) § 6 et 14) |
 
 `tuer_sous_agent` n'est pas une suppression au sens des approbations : rien ne
 se perd (les canaux et les messages restent), et un agent doit pouvoir arrêter

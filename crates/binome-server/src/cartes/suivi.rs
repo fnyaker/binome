@@ -30,8 +30,14 @@ impl Room {
                 .filter_map(|(id, t)| cartes::lire(doc, &id).ok().map(|c| (id, c, t.created)))
                 .collect()
         });
+        let surveiller = changees
+            .iter()
+            .any(|(_, c, _)| c.manifeste.a_des_fichiers());
         for (id, carte, creee) in changees {
             self.code_changed(actor, &id, &carte, creee);
+        }
+        if surveiller {
+            self.regler_fichiers();
         }
     }
 

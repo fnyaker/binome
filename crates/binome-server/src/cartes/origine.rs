@@ -25,13 +25,29 @@ type Cle = (String, String);
 /// billet → carte, et carte → billet.
 type Billets = (HashMap<String, Cle>, HashMap<Cle, String>);
 
-/// Le port de l'origine des cartes et les billets des pages.
+/// Le port de l'origine des cartes, les billets des pages et les jetons
+/// des fichiers.
 #[derive(Default)]
 pub(crate) struct Origine {
     /// 0 tant que l'origine n'est pas démarrée.
     port: AtomicU16,
     /// billet → (projet, carte), et l'inverse.
     billets: Mutex<Billets>,
+    /// jeton des fichiers → (projet, carte), et l'inverse.
+    jetons: Mutex<Billets>,
+}
+
+/// Le billet d'une carte dans `b` : aléatoire, le même tant que le moteur tourne.
+fn billet_de(b: &Mutex<Billets>, projet: &str, carte: &str) -> String {
+    let mut b = b.lock().unwrap();
+    let cle = (projet.to_string(), carte.to_string());
+    if let Some(billet) = b.1.get(&cle) {
+        return billet.clone();
+    }
+    let billet = uuid::Uuid::new_v4().simple().to_string();
+    b.0.insert(billet.clone(), cle.clone());
+    b.1.insert(cle, billet.clone());
+    billet
 }
 
 impl Origine {
@@ -39,21 +55,23 @@ impl Origine {
         Some(self.port.load(Ordering::SeqCst)).filter(|p| *p != 0)
     }
 
-    /// Le billet d'une carte : aléatoire, le même tant que le moteur tourne.
+    /// Le billet de la page d'une carte.
     pub(crate) fn billet(&self, projet: &str, carte: &str) -> String {
-        let mut b = self.billets.lock().unwrap();
-        let cle = (projet.to_string(), carte.to_string());
-        if let Some(billet) = b.1.get(&cle) {
-            return billet.clone();
-        }
-        let billet = uuid::Uuid::new_v4().simple().to_string();
-        b.0.insert(billet.clone(), cle.clone());
-        b.1.insert(cle, billet.clone());
-        billet
+        billet_de(&self.billets, projet, carte)
+    }
+
+    /// Le jeton des gros fichiers d'une carte : un autre que celui de sa
+    /// page, valable pour elle seule (voir `docs/cartes.md` § 14).
+    pub(crate) fn jeton_fichiers(&self, projet: &str, carte: &str) -> String {
+        billet_de(&self.jetons, projet, carte)
     }
 
     fn carte(&self, billet: &str) -> Option<(String, String)> {
         self.billets.lock().unwrap().0.get(billet).cloned()
+    }
+
+    fn carte_du_jeton(&self, jeton: &str) -> Option<(String, String)> {
+        self.jetons.lock().unwrap().0.get(jeton).cloned()
     }
 }
 
@@ -74,6 +92,7 @@ fn router(state: AppState) -> Router {
         .route("/pont.js", get(statique))
         .route("/assets/{fichier}", get(police))
         .route("/bibliotheques/{fichier}", get(bibliotheque))
+        .route("/f/{jeton}/{*chemin}", get(fichier_de_carte))
         .fallback(|| async { StatusCode::NOT_FOUND })
         .layer(middleware::from_fn(nom_local))
         .with_state(state)
@@ -121,7 +140,11 @@ async fn page(
         .get(header::HOST)
         .and_then(|h| h.to_str().ok())
         .unwrap_or("localhost");
-    let csp = cartes::csp(&format!("http://{hote}"), reseau.ouvert());
+    let csp = cartes::csp(
+        &format!("http://{hote}"),
+        reseau.ouvert(),
+        carte.manifeste.a_des_fichiers(),
+    );
     let theme = q
         .theme
         .as_deref()
@@ -200,5 +223,24 @@ async fn bibliotheque(Path(nom): Path<String>) -> Response {
     match cartes::BIBLIOTHEQUES.iter().find(|(_, f)| *f == nom) {
         Some((_, f)) => fichier(&format!("bibliotheques/{f}")),
         None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// `GET /f/{jeton}/{chemin}` : un fichier d'une carte, s'il suit son
+/// manifeste (`projet/…` pour le dossier de travail, `dossiers/<nom>/…`). Tout
+/// refus répond 404. Le fichier part par morceaux, sans être chargé d'un coup.
+async fn fichier_de_carte(
+    State(s): State<AppState>,
+    Path((jeton, chemin)): Path<(String, String)>,
+) -> Response {
+    let Some((projet, id)) = s.origine().carte_du_jeton(&jeton) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Ok(room) = s.room(&projet) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match room.fichier_a_servir(&id, &chemin) {
+        Ok(reel) => super::fichiers::servir(&reel).await,
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
 }

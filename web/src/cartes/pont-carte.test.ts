@@ -242,6 +242,143 @@ describe("le bus d'événements", () => {
   });
 });
 
+const fichiers = (chemins: unknown) => depuisParent({ binome: 1, evenement: "fichiers", chemins });
+const octets = (b: unknown) => [...new Uint8Array(b as ArrayBuffer)];
+
+describe("les fichiers", () => {
+  it("lit un texte ou des octets passés par l'interface", async () => {
+    const t = pont.binome.fichiers.lire("notes/a.md");
+    expect(appels()).toEqual([{ binome: 1, n: 1, op: "fichiers.lire", args: { chemin: "notes/a.md" } }]);
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: { sorte: "texte", texte: "# Bonjour" } });
+    await expect(t).resolves.toBe("# Bonjour");
+    const b = pont.binome.fichiers.lire("img/p.png");
+    depuisParent({ binome: 1, n: 2, ok: true, valeur: { sorte: "binaire", base64: "AAH/" } });
+    const lu = await b;
+    expect(lu).toBeInstanceOf(ArrayBuffer);
+    expect(octets(lu)).toEqual([0, 1, 255]);
+  });
+
+  it("lit un gros fichier par son adresse, sans postMessage", async () => {
+    const charger = vi.fn(async (url: string) =>
+      url.includes("absent")
+        ? new Response("", { status: 404 })
+        : new Response(url.includes("bin") ? new Uint8Array([7, 8]) : "gros texte", { status: 200 }),
+    );
+    pont.arreter();
+    pont = installerPont(init(), { fenetre: window, parent, charger });
+    const t = pont.binome.fichiers.lire("meca/gros.step");
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: { sorte: "url", url: "/f/j/projet/meca/gros.step", taille: 9, texte: true } });
+    await expect(t).resolves.toBe("gros texte");
+    expect(charger).toHaveBeenCalledWith(new URL("/f/j/projet/meca/gros.step", window.location.href).href);
+    const b = pont.binome.fichiers.lire("meca/gros.bin");
+    depuisParent({ binome: 1, n: 2, ok: true, valeur: { sorte: "url", url: "/f/j/projet/meca/gros.bin", taille: 2, texte: false } });
+    expect(octets(await b)).toEqual([7, 8]);
+    const absent = pont.binome.fichiers.lire("absent");
+    depuisParent({ binome: 1, n: 3, ok: true, valeur: { sorte: "url", url: "/f/j/projet/absent", taille: 2, texte: true } });
+    await expect(absent).rejects.toThrow("Lecture impossible : « absent » (404).");
+  });
+
+  it("par défaut, charge avec le fetch de la fenêtre", async () => {
+    const fetch = vi.fn(async () => new Response("x", { status: 200 }));
+    pont.arreter();
+    pont = installerPont(init(), { fenetre: { ...window, fetch, addEventListener: window.addEventListener.bind(window), removeEventListener: window.removeEventListener.bind(window), document, console: window.console, location: window.location } as unknown as Fenetre, parent });
+    const t = pont.binome.fichiers.lire("a");
+    pont.recevoir({ data: { binome: 1, n: 1, ok: true, valeur: { sorte: "url", url: "/f/a", texte: true } }, source: parent });
+    await expect(t).resolves.toBe("x");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("donne l'adresse d'un fichier et liste ceux d'un motif", async () => {
+    const u = pont.binome.fichiers.url("img/p.png");
+    expect(appels()).toEqual([{ binome: 1, n: 1, op: "fichiers.url", args: { chemin: "img/p.png" } }]);
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: { url: "/f/j/projet/img/p.png" } });
+    await expect(u).resolves.toBe(new URL("/f/j/projet/img/p.png", window.location.href).href);
+    const l = pont.binome.fichiers.lister("img/*");
+    expect(appels()[1]).toEqual({ binome: 1, n: 2, op: "fichiers.lister", args: { motif: "img/*" } });
+    depuisParent({ binome: 1, n: 2, ok: true, valeur: { fichiers: [{ chemin: "img/p.png", taille: 3 }] } });
+    await expect(l).resolves.toEqual([{ chemin: "img/p.png", taille: 3 }]);
+  });
+
+  it("écrit un texte, ou des octets en base64", async () => {
+    const t = pont.binome.fichiers.ecrire("out/a.json", "{}");
+    expect(appels()).toEqual([{ binome: 1, n: 1, op: "fichiers.ecrire", args: { chemin: "out/a.json", texte: "{}" } }]);
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: null });
+    await expect(t).resolves.toBeNull();
+    void pont.binome.fichiers.ecrire("out/b", new Uint8Array([0, 1, 255]).buffer);
+    void pont.binome.fichiers.ecrire("out/c", new Uint8Array([9, 0, 0, 9]).subarray(1, 3));
+    expect(appels().slice(1)).toEqual([
+      { binome: 1, n: 2, op: "fichiers.ecrire", args: { chemin: "out/b", base64: "AAH/" } },
+      { binome: 1, n: 3, op: "fichiers.ecrire", args: { chemin: "out/c", base64: "AAA=" } },
+    ]);
+    await expect(pont.binome.fichiers.ecrire("out/d", 3 as unknown as string)).rejects.toThrow(
+      "Le contenu doit être un texte, un ArrayBuffer ou un tableau d'octets.",
+    );
+    expect(appels()).toHaveLength(3);
+  });
+
+  it("suit les changements d'un motif, filtrés par l'expression du moteur", async () => {
+    const vus: unknown[] = [];
+    const p = pont.binome.fichiers.surChangement("notes/*.md", (c) => vus.push(c));
+    expect(appels()).toEqual([{ binome: 1, n: 1, op: "fichiers.motif", args: { motif: "notes/*.md" } }]);
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: { motif: "notes/*.md", expression: "^notes/[^/]*\\.md$" } });
+    const fin = await p;
+    const tout = vi.fn();
+    const pt = pont.binome.fichiers.surChangement("**", tout);
+    depuisParent({ binome: 1, n: 2, ok: true, valeur: { motif: "**", expression: "^.*$" } });
+    await pt;
+    fichiers([
+      { chemin: "notes/a.md", existe: true },
+      { chemin: "notes/a.txt", existe: true },
+      { chemin: "notes/sous/b.md", existe: false },
+    ]);
+    expect(vus).toEqual([[{ chemin: "notes/a.md", existe: true }]]);
+    expect(tout).toHaveBeenCalledTimes(1);
+    // Rien qui corresponde : l'abonné n'est pas appelé.
+    fichiers([{ chemin: "autre.txt", existe: true }]);
+    expect(vus).toHaveLength(1);
+    expect(tout).toHaveBeenCalledTimes(2);
+    // Une copie, et des messages mal formés ignorés.
+    (vus[0] as { chemin: string }[])[0].chemin = "x";
+    fichiers(null);
+    fichiers([null, { chemin: 3 }]);
+    fichiers([{ chemin: "notes/c.md", existe: true }]);
+    expect(vus[1]).toEqual([{ chemin: "notes/c.md", existe: true }]);
+    fin();
+    fichiers([{ chemin: "notes/d.md", existe: true }]);
+    expect(vus).toHaveLength(2);
+  });
+
+  it("un motif refusé rejette et ne reçoit rien", async () => {
+    const f = vi.fn();
+    const p = pont.binome.fichiers.surChangement("a/{b", f);
+    depuisParent({ binome: 1, n: 1, ok: false, erreur: "Accolade non fermée" });
+    await expect(p).rejects.toThrow("Accolade non fermée");
+    fichiers([{ chemin: "a/b", existe: true }]);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("un abonné qui plante est signalé", async () => {
+    const p = pont.binome.fichiers.surChangement("**", () => {
+      throw new Error("boum");
+    });
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: { expression: "^.*$" } });
+    await p;
+    fichiers([{ chemin: "a", existe: true }]);
+    expect(signaux("erreur")).toEqual([{ binome: 1, signal: "erreur", erreur: expect.objectContaining({ message: "Error: boum", champ: "js" }) }]);
+  });
+});
+
+describe("Échap", () => {
+  it("rend la carte à sa taille, même quand elle a le focus", () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+    expect(signaux("echap")).toEqual([{ binome: 1, signal: "echap" }]);
+    pont.arreter();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(signaux("echap")).toHaveLength(1);
+  });
+});
+
 describe("le thème", () => {
   it("donne son nom, s'il est sombre, et suit ses changements sans recharger", () => {
     expect(pont.binome.theme.nom).toBe("encre");

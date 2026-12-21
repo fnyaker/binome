@@ -3,6 +3,7 @@
 //! l'interface et origine des cartes.
 
 pub(crate) mod api;
+pub(crate) mod fichiers;
 pub(crate) mod origine;
 pub(crate) mod outils;
 mod suivi;

@@ -44,6 +44,27 @@ export interface Theme {
   sombre: boolean;
 }
 
+/** Un fichier qui a changé sur le disque (docs/cartes.md § 14). */
+export interface ChangementFichier {
+  chemin: string;
+  existe: boolean;
+}
+
+/** Un abonné aux changements des fichiers : l'expression de son motif
+ * (donnée par le moteur) et sa fonction. */
+interface AbonneFichiers {
+  re: RegExp;
+  f: (changements: ChangementFichier[]) => void;
+}
+
+/** Ce qu'une carte reçoit d'une réponse : ce qu'il faut pour charger. */
+interface Reponse {
+  ok: boolean;
+  status: number;
+  text(): Promise<string>;
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
 export interface Binome {
   carte: { id: string; titre: string };
   etat: {
@@ -67,6 +88,18 @@ export interface Binome {
    * valeur s'il y en a une ; rend de quoi se désabonner. */
   ecouter(sujet: string, f: (donnees: unknown, evenement: Evenement) => void): Promise<() => void>;
   flux: { lancer(nom: string, entree?: unknown): Promise<never> };
+  /** Les fichiers du manifeste (docs/cartes.md § 14). */
+  fichiers: {
+    /** Un texte, ou un ArrayBuffer pour un binaire. */
+    lire(chemin: string): Promise<string | ArrayBuffer>;
+    /** L'adresse du fichier sur l'origine des cartes (`<img>`, une bibliothèque). */
+    url(chemin: string): Promise<string>;
+    lister(motif: string): Promise<{ chemin: string; taille: number }[]>;
+    /** `f(changements)` quand des fichiers du motif changent sur le disque ;
+     * rend de quoi se désabonner. */
+    surChangement(motif: string, f: (changements: ChangementFichier[]) => void): Promise<() => void>;
+    ecrire(chemin: string, contenu: string | ArrayBuffer | ArrayBufferView): Promise<unknown>;
+  };
 }
 
 /** La fenêtre de la carte (avec sa console). */
@@ -75,6 +108,8 @@ export type Fenetre = Window & { console: Console };
 export interface Environnement {
   fenetre: Fenetre;
   parent: { postMessage(message: unknown, cible: string): void };
+  /** Charge une adresse (un gros fichier) ; le `fetch` de la fenêtre par défaut. */
+  charger?: (url: string) => Promise<Reponse>;
 }
 
 /** Les propriétés de l'accent propre d'un projet (theme/accent.ts). */
@@ -108,6 +143,20 @@ function enTexte(v: unknown): string {
 
 const copie = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
 
+/** Des octets en base64, et l'inverse. */
+function versBase64(octets: Uint8Array): string {
+  let binaire = "";
+  for (const o of octets) binaire += String.fromCharCode(o);
+  return btoa(binaire);
+}
+
+function depuisBase64(texte: string): ArrayBuffer {
+  const binaire = atob(texte);
+  const octets = new Uint8Array(binaire.length);
+  for (let i = 0; i < binaire.length; i++) octets[i] = binaire.charCodeAt(i);
+  return octets.buffer;
+}
+
 export function installerPont(init: Init, env: Environnement) {
   const { fenetre, parent } = env;
   const racine = fenetre.document.documentElement;
@@ -118,6 +167,9 @@ export function installerPont(init: Init, env: Environnement) {
   const abonnesEtat = new Set<(e: Record<string, unknown>) => void>();
   const abonnesTheme = new Set<(t: Theme) => void>();
   const abonnesBus = new Set<Abonne>();
+  const abonnesFichiers = new Set<AbonneFichiers>();
+  const charger = env.charger ?? ((url: string) => fenetre.fetch(url));
+  const absolue = (url: string) => new URL(url, fenetre.location.href).href;
 
   const envoyer = (message: Record<string, unknown>) => parent.postMessage({ binome: 1, ...message }, "*");
   const signaler = (erreur: ErreurCarte) => envoyer({ signal: "erreur", erreur });
@@ -178,6 +230,12 @@ export function installerPont(init: Init, env: Environnement) {
     } else if (m.evenement === "bus") {
       const e = m.bus as Evenement | null;
       if (typeof e?.sujet === "string") for (const a of abonnesBus) remettre(a, e);
+    } else if (m.evenement === "fichiers" && Array.isArray(m.chemins)) {
+      const chemins = (m.chemins as ChangementFichier[]).filter((c) => typeof c?.chemin === "string");
+      for (const a of abonnesFichiers) {
+        const siens = chemins.filter((c) => a.re.test(c.chemin));
+        if (siens.length > 0) prevenir(new Set([a.f]), () => copie(siens));
+      }
     }
   };
 
@@ -198,6 +256,12 @@ export function installerPont(init: Init, env: Environnement) {
     });
   };
   const ecouteur = (e: MessageEvent) => recevoir(e);
+  // Échap rend une carte agrandie à sa taille : le focus est souvent dans la
+  // carte, dont les touches n'arrivent pas à l'interface.
+  const surTouche = (e: KeyboardEvent) => {
+    if (e.key === "Escape") envoyer({ signal: "echap" });
+  };
+  fenetre.addEventListener("keydown", surTouche);
   fenetre.addEventListener("error", surErreur);
   fenetre.addEventListener("unhandledrejection", surRejet);
   fenetre.addEventListener("message", ecouteur);
@@ -279,6 +343,38 @@ export function installerPont(init: Init, env: Environnement) {
       return p;
     },
     flux: { lancer: pasEncore("Les flux arrivent avec le chantier 11.") },
+    fichiers: {
+      lire: async (chemin) => {
+        const v = (await appeler("fichiers.lire", { chemin })) as Record<string, unknown>;
+        if (v.sorte === "texte") return v.texte as string;
+        if (v.sorte === "binaire") return depuisBase64(v.base64 as string);
+        // Un gros fichier : par son adresse, sans passer par postMessage.
+        const r = await charger(absolue(v.url as string));
+        if (!r.ok) throw new Error(`Lecture impossible : « ${chemin} » (${r.status}).`);
+        return v.texte ? r.text() : r.arrayBuffer();
+      },
+      url: async (chemin) => absolue(((await appeler("fichiers.url", { chemin })) as { url: string }).url),
+      lister: async (motif) =>
+        ((await appeler("fichiers.lister", { motif })) as { fichiers: { chemin: string; taille: number }[] }).fichiers,
+      surChangement: async (motif, f) => {
+        const { expression } = (await appeler("fichiers.motif", { motif })) as { expression: string };
+        const a: AbonneFichiers = { re: new RegExp(expression), f };
+        abonnesFichiers.add(a);
+        return () => void abonnesFichiers.delete(a);
+      },
+      ecrire: (chemin, contenu) => {
+        if (typeof contenu === "string") return appeler("fichiers.ecrire", { chemin, texte: contenu });
+        const octets =
+          contenu instanceof ArrayBuffer
+            ? new Uint8Array(contenu)
+            : ArrayBuffer.isView(contenu)
+              ? new Uint8Array(contenu.buffer, contenu.byteOffset, contenu.byteLength)
+              : null;
+        if (!octets)
+          return Promise.reject(new Error("Le contenu doit être un texte, un ArrayBuffer ou un tableau d'octets."));
+        return appeler("fichiers.ecrire", { chemin, base64: versBase64(octets) });
+      },
+    },
   };
 
   envoyer({ signal: "pret" });
@@ -291,6 +387,7 @@ export function installerPont(init: Init, env: Environnement) {
       fenetre.removeEventListener("error", surErreur);
       fenetre.removeEventListener("unhandledrejection", surRejet);
       fenetre.removeEventListener("message", ecouteur);
+      fenetre.removeEventListener("keydown", surTouche);
       console.error = consoleError;
     },
   };

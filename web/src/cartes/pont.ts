@@ -31,10 +31,19 @@ export interface Hote {
   emettre(sujet: string, donnees: unknown, portee?: string): Promise<unknown>;
   /** S'abonne par le moteur : rend la dernière valeur du sujet, ou `null`. */
   ecouter(sujet: string): Promise<unknown>;
+  /** Les fichiers par le moteur (docs/cartes.md § 14) : `lire`, `url`
+   * (`{ chemin }`), `lister`, `motif` (`{ motif }`). */
+  fichiers(op: OpFichiers, args: Record<string, string>): Promise<unknown>;
+  /** Écrit un fichier par le moteur, qui demande l'accord de l'humain. */
+  ecrireFichier(corps: { chemin: string; texte?: string; base64?: string }): Promise<void>;
+  /** Échap dans la carte : elle reprend sa taille. */
+  echap(): void;
   erreur(e: ErreurCarte): void;
   battement(): void;
   pret(): void;
 }
+
+export type OpFichiers = "lire" | "url" | "lister" | "motif";
 
 export const MAX_APPELS_PAR_SECONDE = 50;
 export const MAX_CLE = 200;
@@ -128,6 +137,19 @@ export function creerPontHote(
       }
       case "bus.ecouter":
         return hote.ecouter(texteNonVide(a.sujet, "sujet"));
+      case "fichiers.lire":
+      case "fichiers.url":
+        return hote.fichiers(op.slice("fichiers.".length) as OpFichiers, { chemin: texteNonVide(a.chemin, "chemin") });
+      case "fichiers.lister":
+      case "fichiers.motif":
+        return hote.fichiers(op.slice("fichiers.".length) as OpFichiers, { motif: texteNonVide(a.motif, "motif") });
+      case "fichiers.ecrire": {
+        const chemin = texteNonVide(a.chemin, "chemin");
+        if (typeof a.texte === "string") await hote.ecrireFichier({ chemin, texte: a.texte });
+        else if (typeof a.base64 === "string") await hote.ecrireFichier({ chemin, base64: a.base64 });
+        else throw new Refus("« texte » ou « base64 » doit être un texte.");
+        return null;
+      }
       case "taille": {
         if (!dansLimites(a.largeur, 120, 4000) || !dansLimites(a.hauteur, 60, 4000))
           throw new Refus("La taille va de 120 à 4000 × 60 à 4000 pixels.");
@@ -182,6 +204,7 @@ export function creerPontHote(
       if (m?.binome !== 1) return;
       if (typeof m.n === "number" && typeof m.op === "string") appel(m.n, m.op, m.args);
       else if (m.signal === "battement") hote.battement();
+      else if (m.signal === "echap") hote.echap();
       else if (m.signal === "pret") {
         nouveauChargement();
         hote.pret();
@@ -189,6 +212,7 @@ export function creerPontHote(
     },
     envoyerEtat: (etat: Record<string, unknown>) => envoyer({ evenement: "etat", etat }),
     envoyerBus: (evenement: unknown) => envoyer({ evenement: "bus", bus: evenement }),
+    envoyerFichiers: (chemins: unknown) => envoyer({ evenement: "fichiers", chemins }),
     envoyerTheme: (theme: { nom: string; accent: Record<string, string> | null }) =>
       envoyer({ evenement: "theme", theme }),
     /** La carte se recharge : ses erreurs se comptent à nouveau. */

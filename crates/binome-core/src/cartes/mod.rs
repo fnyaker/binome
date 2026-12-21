@@ -5,6 +5,7 @@
 
 mod couleurs;
 mod doc;
+mod fichier;
 mod page;
 mod remplacements;
 
@@ -15,10 +16,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::bus::{self, Sujet};
+use crate::fichiers::{self, Chemin, Motif};
 use crate::schema;
 
 pub use couleurs::couleurs_en_dur;
 pub use doc::{Carte, creer, ecrire_etat, ecrire_valeur, editer, lire, remettre, texte};
+pub use fichier::{Affichage, carte_fichier};
 pub use page::{Page, page};
 pub use remplacements::{Edition, Remplacement, lire_remplacements, planifier};
 
@@ -105,6 +108,10 @@ pub struct Manifest {
     /// Les sujets du bus que la carte publie et ceux qu'elle écoute.
     pub publie: Vec<Sujet>,
     pub ecoute: Vec<Sujet>,
+    /// Les motifs des fichiers que la carte lit, et de ceux qu'elle écrit
+    /// (écrire permet de lire), voir `docs/cartes.md` § 14.
+    pub fichiers: Vec<Motif>,
+    pub fichiers_ecrits: Vec<Motif>,
 }
 
 impl Manifest {
@@ -124,9 +131,11 @@ impl Manifest {
                 "bibliotheques" => m.bibliotheques = bibliotheques(valeur)?,
                 "publie" => m.publie = bus::lire_sujets(cle, valeur)?,
                 "ecoute" => m.ecoute = bus::lire_sujets(cle, valeur)?,
+                "fichiers" => m.fichiers = fichiers::lire_motifs(cle, valeur)?,
+                "fichiersEcrits" => m.fichiers_ecrits = fichiers::lire_motifs(cle, valeur)?,
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits."
                     ));
                 }
             }
@@ -152,7 +161,35 @@ impl Manifest {
                 o.insert(cle.into(), bus::sujets_json(liste));
             }
         }
+        for (cle, liste) in [
+            ("fichiers", &self.fichiers),
+            ("fichiersEcrits", &self.fichiers_ecrits),
+        ] {
+            if !liste.is_empty() {
+                let textes: Vec<&str> = liste.iter().map(Motif::texte).collect();
+                o.insert(cle.into(), json!(textes));
+            }
+        }
         Value::Object(o)
+    }
+
+    /// La carte déclare-t-elle des fichiers (lus ou écrits) ?
+    pub fn a_des_fichiers(&self) -> bool {
+        !self.fichiers.is_empty() || !self.fichiers_ecrits.is_empty()
+    }
+
+    /// Les motifs que la carte lit : `fichiers`, puis `fichiersEcrits`.
+    pub fn motifs_lus(&self) -> impl Iterator<Item = &Motif> {
+        self.fichiers.iter().chain(&self.fichiers_ecrits)
+    }
+
+    /// La carte peut-elle lire ce fichier ? (Écrire permet de lire.)
+    pub fn peut_lire_fichier(&self, chemin: &Chemin) -> bool {
+        self.motifs_lus().any(|m| m.correspond(chemin))
+    }
+
+    pub fn peut_ecrire_fichier(&self, chemin: &Chemin) -> bool {
+        self.fichiers_ecrits.iter().any(|m| m.correspond(chemin))
     }
 
     /// La carte publie-t-elle ce sujet ?
@@ -394,14 +431,33 @@ impl Reseau {
 }
 
 /// La politique de sécurité de la page d'une carte servie par `origine`
-/// (`http://localhost:7071`), avec les origines joignables `reseau`.
-pub fn csp(origine: &str, reseau: Option<&[String]>) -> String {
-    let (connect, img) = match reseau {
-        Some(o) if !o.is_empty() => (o.join(" "), format!(" {}", o.join(" "))),
-        _ => ("'none'".to_string(), String::new()),
+/// (`http://localhost:7071`), avec les origines joignables `reseau`. Une
+/// carte qui a des `fichiers` joint aussi sa propre origine, qui lui sert ses
+/// gros fichiers (et rien d'autre de secret).
+pub fn csp(origine: &str, reseau: Option<&[String]>, fichiers: bool) -> String {
+    let mut connect: Vec<&str> = Vec::new();
+    if fichiers {
+        connect.push(origine);
+    }
+    let img = match reseau {
+        Some(o) if !o.is_empty() => {
+            connect.extend(o.iter().map(String::as_str));
+            format!(" {}", o.join(" "))
+        }
+        _ => String::new(),
+    };
+    let connect = if connect.is_empty() {
+        "'none'".to_string()
+    } else {
+        connect.join(" ")
+    };
+    let media = if fichiers {
+        format!("{origine} data: blob:")
+    } else {
+        "data: blob:".into()
     };
     format!(
-        "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' {origine}; style-src 'unsafe-inline' {origine}; font-src {origine}; img-src {origine} data: blob:{img}; media-src data: blob:; connect-src {connect}; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'"
+        "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' {origine}; style-src 'unsafe-inline' {origine}; font-src {origine}; img-src {origine} data: blob:{img}; media-src {media}; connect-src {connect}; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'"
     )
 }
 
@@ -489,7 +545,7 @@ mod tests {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),
@@ -757,15 +813,75 @@ mod tests {
     }
 
     #[test]
+    fn a_manifest_declares_the_files_it_reads_and_writes() {
+        let m = Manifest::lire(&json!({
+            "fichiers": ["meca/**/*.step", "/projet/notes.md"],
+            "fichiersEcrits": ["sortie/*.json"]
+        }))
+        .unwrap();
+        assert_eq!(
+            m.json(),
+            json!({ "fichiers": ["meca/**/*.step", "notes.md"], "fichiersEcrits": ["sortie/*.json"] })
+        );
+        let c = |t: &str| crate::fichiers::Chemin::lire(t).unwrap();
+        assert!(m.peut_lire_fichier(&c("meca/a/b.step")));
+        assert!(m.peut_lire_fichier(&c("notes.md")));
+        assert!(
+            m.peut_lire_fichier(&c("sortie/a.json")),
+            "écrire permet de lire"
+        );
+        assert!(!m.peut_lire_fichier(&c("autre.md")));
+        assert!(m.peut_ecrire_fichier(&c("sortie/a.json")));
+        assert!(!m.peut_ecrire_fichier(&c("notes.md")));
+        assert!(m.a_des_fichiers());
+        assert!(!Manifest::default().a_des_fichiers());
+        let ecrits = Manifest::lire(&json!({ "fichiersEcrits": ["a"] })).unwrap();
+        assert!(ecrits.a_des_fichiers(), "écrire suffit");
+        assert_eq!(
+            Manifest::lire(&json!({ "fichiers": "x" })).unwrap_err(),
+            "manifeste.fichiers doit être une liste de motifs."
+        );
+        assert_eq!(
+            Manifest::lire(&json!({ "fichiersEcrits": ["../x"] })).unwrap_err(),
+            "manifeste.fichiersEcrits : « .. » est refusé dans un motif : « ../x »."
+        );
+    }
+
+    #[test]
+    fn a_card_with_files_joins_its_own_origin() {
+        let o = "http://localhost:7071";
+        let f = csp(o, None, true);
+        assert!(f.contains("connect-src http://localhost:7071;"), "{f}");
+        assert!(
+            f.contains("media-src http://localhost:7071 data: blob:;"),
+            "{f}"
+        );
+        let r = csp(o, Some(&["https://a.fr".into()]), true);
+        assert!(
+            r.contains("connect-src http://localhost:7071 https://a.fr;"),
+            "{r}"
+        );
+        assert!(csp(o, None, false).contains("media-src data: blob:;"));
+    }
+
+    #[test]
     fn the_csp_blocks_the_network_by_default() {
         let o = "http://localhost:7071";
-        let sans = csp(o, None);
+        let sans = csp(o, None, false);
         assert_eq!(
             sans,
             "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' http://localhost:7071; style-src 'unsafe-inline' http://localhost:7071; font-src http://localhost:7071; img-src http://localhost:7071 data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'"
         );
-        assert_eq!(csp(o, Some(&[])), sans, "une liste vide ne donne rien");
-        let avec = csp(o, Some(&["https://a.fr".into(), "https://b.fr".into()]));
+        assert_eq!(
+            csp(o, Some(&[]), false),
+            sans,
+            "une liste vide ne donne rien"
+        );
+        let avec = csp(
+            o,
+            Some(&["https://a.fr".into(), "https://b.fr".into()]),
+            false,
+        );
         assert!(
             avec.contains("connect-src https://a.fr https://b.fr;"),
             "{avec}"
@@ -774,6 +890,6 @@ mod tests {
             avec.contains("img-src http://localhost:7071 data: blob: https://a.fr https://b.fr;"),
             "{avec}"
         );
-        assert!(csp(o, Some(&["*".into()])).contains("connect-src *;"));
+        assert!(csp(o, Some(&["*".into()]), false).contains("connect-src *;"));
     }
 }

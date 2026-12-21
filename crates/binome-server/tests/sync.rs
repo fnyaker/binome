@@ -489,7 +489,8 @@ async fn settings_are_saved_and_shape_new_projects() {
         "voiceShortcut": "Alt+V",
         "modelsDir": "/srv/modeles",
         "cardNetwork": "none",
-        "cardHistory": false
+        "cardHistory": false,
+        "dropFolder": "medias/recus"
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&wanted)

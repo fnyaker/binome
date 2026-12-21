@@ -16,6 +16,7 @@ import {
   withSubagentLimit,
   withObservationDelay,
   withBusRate,
+  withDropFolder,
 } from "../settings";
 import { MODES_APPROBATION } from "../heritage";
 import { activerNotifications, desactiverNotifications, notificationsActives, notificationsPossibles } from "../notifications";
@@ -241,6 +242,15 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                   aria-label="Bus des cartes : événements par seconde et par carte"
                   value={s().busRate}
                   onChange={(e) => save(withBusRate(s(), e.currentTarget.valueAsNumber))}
+                />
+              </label>
+              <label class="field">
+                Dossier des fichiers déposés
+                <input
+                  type="text"
+                  aria-label="Dossier des fichiers déposés"
+                  value={s().dropFolder}
+                  onChange={(e) => save(withDropFolder(s(), e.currentTarget.value))}
                 />
               </label>
               <label class="field">
