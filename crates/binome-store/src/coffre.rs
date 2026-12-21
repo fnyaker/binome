@@ -277,12 +277,10 @@ impl Masque {
             .secrets
             .iter()
             .flat_map(|(_, value)| {
-                (1..value.len()).filter(move |&k| {
-                    value.is_char_boundary(k)
-                        && raw.len() >= k
-                        && raw.is_char_boundary(raw.len() - k)
-                        && raw.ends_with(&value[..k])
-                })
+                // `raw` finit par `value[..k]` : `raw.len() - k` est une
+                // frontière de caractère.
+                (1..value.len())
+                    .filter(move |&k| value.is_char_boundary(k) && raw.ends_with(&value[..k]))
             })
             .max()
             .unwrap_or(0);
@@ -464,6 +462,7 @@ mod tests {
         assert_eq!(m.streamed("voici x"), "voici x");
         assert_eq!(m.streamed("sk-123456789"), "[secret LONG]");
         assert_eq!(m.streamed(""), "");
+        assert_eq!(m.streamed("éésk"), "éé");
         // Un caractère de plusieurs octets n'est jamais coupé.
         let accent = Masque::new(vec![("E".into(), "éèàù".into())]);
         assert_eq!(accent.streamed("aé"), "a");
