@@ -1,9 +1,12 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 
 import { actorColor } from "../api";
+import { MODES_RESEAU_CARTES, type ModeReseau, modeCanevas } from "../cartes/droits";
 import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
 import * as S from "../schema";
 import { ProjectSync } from "../sync";
+import CarteVue from "./CarteVue";
+import EditeurCarte from "./EditeurCarte";
 import NotifierAgent from "./NotifierAgent";
 
 interface Camera {
@@ -26,6 +29,9 @@ export default function Canvas(props: {
   onAsk: () => void;
   /** Les agents du projet (bouton « Notifier l'agent », marques « observé par »). */
   agents: AgentNomme[];
+  /** Le réseau des cartes du projet (ou de l'application) : celui des canevas
+   * qui ne le règlent pas (docs/cartes.md § 6). */
+  reseauDefaut: ModeReseau;
 }) {
   const { sync } = props;
   const st = sync.state;
@@ -124,13 +130,33 @@ export default function Canvas(props: {
     );
   };
 
+  // ---- Cartes ---------------------------------------------------------------
+
+  const [codeDe, setCodeDe] = createSignal<string | null>(null);
+  const addCarte = () => {
+    const c = viewCenter();
+    let id = "";
+    sync.edit((d) => (id = S.createCarte(d, props.canvasId, c.x - S.CARTE_LARGEUR / 2, c.y - S.CARTE_HAUTEUR / 2)), "nouvelle carte");
+    select(id);
+    setCodeDe(id);
+  };
+  const reseauDuCanevas = () => st.canvases[props.canvasId]?.cardNetwork ?? "";
+  const reseauEffectif = () => modeCanevas(st.canvases, props.canvasId, props.reseauDefaut);
+  const reglerReseau = (mode: string) =>
+    sync.edit((d) => S.setCardNetwork(d, props.canvasId, mode || null), "réseau des cartes");
+
   const select = (id: string | null) => {
     props.onSelect(id);
     sync.presence({ selected: id });
   };
 
   const onKey = (e: KeyboardEvent) => {
-    const editing = ["INPUT", "TEXTAREA"].includes((document.activeElement?.tagName ?? "").toUpperCase());
+    // Une saisie (champ, éditeur de code) ou une fenêtre garde ses touches.
+    const actif = document.activeElement as HTMLElement | null;
+    const editing =
+      ["INPUT", "TEXTAREA", "SELECT"].includes((actif?.tagName ?? "").toUpperCase()) ||
+      !!actif?.isContentEditable ||
+      !!actif?.closest('[role="dialog"]');
     const id = selected();
     if (!editing && id && (e.key === "Delete" || e.key === "Backspace")) {
       e.preventDefault();
@@ -171,6 +197,19 @@ export default function Canvas(props: {
           <NotifierAgent sync={sync} agents={props.agents} />
           <button onClick={() => { const c = viewCenter(); addNote(c.x - 110, c.y - 70); }}>+ Note</button>
           <button onClick={addSubcanvas}>+ Sous-canevas</button>
+          <button onClick={addCarte}>+ Carte</button>
+          <label class="reseau-cartes small">
+            Réseau des cartes
+            <select value={reseauDuCanevas()} onChange={(e) => reglerReseau(e.currentTarget.value)}>
+              <option value="">hérité</option>
+              <For each={MODES_RESEAU_CARTES}>{(m) => <option value={m.valeur}>{m.libelle}</option>}</For>
+            </select>
+          </label>
+          <Show when={reseauEffectif() === "all"}>
+            <span class="observed-tag" title="Toutes les cartes de ce canevas joignent les origines de leur manifeste.">
+              Réseau des cartes : libre
+            </span>
+          </Show>
           <Show when={selected() && st.elements[selected()!]}>
             <button class="ask-agent" aria-label="Demander à l'agent" onClick={props.onAsk}>
               Demander à l'agent
@@ -207,6 +246,7 @@ export default function Canvas(props: {
                 onSelect={() => select(id)}
                 onEnter={props.onNavigate}
                 agents={props.agents}
+                onCode={() => setCodeDe(id)}
               />
             )}
           </For>
@@ -231,6 +271,9 @@ export default function Canvas(props: {
           <div class="empty-hint">Double-clique n'importe où pour poser une note.</div>
         </Show>
       </div>
+      <Show when={codeDe() && st.elements[codeDe()!]}>
+        <EditeurCarte sync={sync} id={codeDe()!} onClose={() => setCodeDe(null)} />
+      </Show>
     </div>
   );
 }
@@ -245,6 +288,7 @@ function Element(props: {
   onSelect: () => void;
   onEnter: (canvas: string) => void;
   agents: AgentNomme[];
+  onCode: () => void;
 }) {
   const { sync } = props;
   const el = () => sync.state.elements[props.id];
@@ -323,12 +367,25 @@ function Element(props: {
           onPointerDown={(e) => drag(e, "move")}
           onDblClick={() => el().target && props.onEnter(el().target!)}
         >
-          <span class="etiquette">{el().kind === "portal" ? "Sous-canevas" : "Note"}</span>
+          <span class="etiquette">{ETIQUETTES[el().kind] ?? "Note"}</span>
+          <Show when={el().kind === "carte"}>
+            <input
+              class="carte-titre"
+              aria-label="Titre de la carte"
+              value={el().text}
+              onPointerDown={(e) => e.stopPropagation()}
+              onInput={(e) => setText(e.currentTarget.value)}
+            />
+          </Show>
           <button class="icon" title="Supprimer" onPointerDown={(e) => e.stopPropagation()} onClick={remove}>
             ×
           </button>
         </div>
 
+        <Show
+          when={el().kind !== "carte"}
+          fallback={<CarteVue sync={sync} id={props.id} onCode={props.onCode} />}
+        >
         <Show
           when={el().kind === "portal"}
           fallback={
@@ -356,11 +413,14 @@ function Element(props: {
             <button onClick={() => el().target && props.onEnter(el().target!)}>Entrer →</button>
           </div>
         </Show>
+        </Show>
         <div class="resize" onPointerDown={(e) => drag(e, "resize")} />
       </div>
     </Show>
   );
 }
+
+const ETIQUETTES: Record<string, string> = { portal: "Sous-canevas", carte: "Carte", note: "Note" };
 
 /** Les marques discrètes « observé par X » d'un élément ou du canevas, que
  * l'humain peut retirer (docs/notifier.md). */

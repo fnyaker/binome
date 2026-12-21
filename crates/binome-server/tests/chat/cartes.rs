@@ -1101,6 +1101,8 @@ async fn the_card_origin_serves_the_page_with_a_strict_policy() {
         .await
         .unwrap();
     let adresse = a["adresse"].as_str().unwrap().to_string();
+    // Le réseau de la carte, pour son en-tête.
+    assert_eq!(a["reseau"], json!({ "sorte": "aucun", "origines": [] }));
     assert!(
         adresse.starts_with(&format!("http://localhost:{port}/c/"))
             && adresse.ends_with("?theme=papier"),
@@ -1197,6 +1199,16 @@ async fn the_card_origin_serves_the_page_with_a_strict_policy() {
         .unwrap()
         .to_string();
     assert!(csp.contains("connect-src https://a.fr;"), "{csp}");
+    let a: Value = e
+        .get_carte(&id, "/adresse?hote=localhost")
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        a["reseau"],
+        json!({ "sorte": "accorde", "origines": ["https://a.fr"] })
+    );
 
     // Rien d'autre : ni API, ni billet inconnu, ni hôte étranger.
     let get = |path: &str| {
@@ -1225,4 +1237,114 @@ async fn the_card_origin_serves_the_page_with_a_strict_policy() {
         })
         .unwrap();
     assert_eq!(get(&format!("/c/{billet}")).await, 404);
+}
+
+#[tokio::test]
+async fn the_network_state_of_a_card_is_named_for_the_interface() {
+    use binome_core::cartes::Reseau;
+    let o = || vec!["https://a.fr".to_string()];
+    for (reseau, sorte) in [
+        (Reseau::Aucun, "aucun"),
+        (Reseau::Ferme, "ferme"),
+        (Reseau::Libre(o()), "libre"),
+        (Reseau::Accorde(o()), "accorde"),
+        (Reseau::Demande(o()), "demande"),
+        (Reseau::Refuse(o()), "refuse"),
+    ] {
+        let origines = if sorte == "aucun" || sorte == "ferme" {
+            json!([])
+        } else {
+            json!(["https://a.fr"])
+        };
+        assert_eq!(
+            binome_server::reseau_json(&reseau),
+            json!({ "sorte": sorte, "origines": origines })
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_interface_checks_a_manifest_with_the_engine() {
+    let e = env(two_agents()).await;
+    let url = format!("http://{}/api/cartes/manifeste", e.host);
+    let post = |body: Value| {
+        let url = url.clone();
+        async move {
+            http()
+                .post(url)
+                .header("x-binome-token", TOKEN)
+                .json(&body)
+                .send()
+                .await
+                .unwrap()
+        }
+    };
+    let res = post(json!({ "manifeste": { "reseau": ["HTTPS://Exemple.fr/v1", "https://exemple.fr"], "lit": [] } })).await;
+    assert_eq!(res.status(), 200);
+    assert_eq!(
+        res.json::<Value>().await.unwrap(),
+        json!({ "manifeste": { "reseau": ["https://exemple.fr"] } })
+    );
+    let res = post(json!({ "manifeste": { "lire": [] } })).await;
+    assert_eq!(res.status(), 400);
+    assert_eq!(
+        res.text().await.unwrap(),
+        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques."
+    );
+    let res = post(json!({})).await;
+    assert_eq!(res.status(), 200);
+    assert_eq!(
+        res.json::<Value>().await.unwrap(),
+        json!({ "manifeste": {} })
+    );
+    // Sans jeton : refusé.
+    let res = http().post(&url).json(&json!({})).send().await.unwrap();
+    assert_eq!(res.status(), 401);
+}
+
+/// Les fichiers statiques de l'origine des cartes viennent de `web/dist`
+/// (construit avant les tests, comme en CI).
+#[tokio::test]
+async fn the_card_origin_serves_the_theme_the_bridge_and_the_libraries() {
+    let e = env(two_agents()).await;
+    let origine = e.cartes_origine().await;
+    let get = |path: String| {
+        let url = format!("http://{origine}{path}");
+        async move { http().get(url).send().await.unwrap() }
+    };
+    let dist = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist/assets");
+    let fichiers: Vec<String> = std::fs::read_dir(&dist)
+        .expect("web/dist construit (npm run build)")
+        .map(|f| f.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    let police = fichiers.iter().find(|f| f.ends_with(".woff2")).unwrap();
+    let script = fichiers.iter().find(|f| f.ends_with(".js")).unwrap();
+    for (path, mime) in [
+        ("/binome.css".to_string(), "text/css"),
+        ("/pont.js".to_string(), "text/javascript"),
+        ("/bibliotheques/d3.js".to_string(), "text/javascript"),
+        ("/bibliotheques/chart.js".to_string(), "text/javascript"),
+        (format!("/assets/{police}"), "font/woff2"),
+    ] {
+        let r = get(path.clone()).await;
+        assert_eq!(r.status(), 200, "{path}");
+        let h = r.headers();
+        assert_eq!(h["access-control-allow-origin"], "*", "{path}");
+        assert_eq!(h["x-content-type-options"], "nosniff", "{path}");
+        assert_eq!(h["cache-control"], "no-cache", "{path}");
+        assert!(
+            h["content-type"].to_str().unwrap().starts_with(mime),
+            "{path} : {:?}",
+            h["content-type"]
+        );
+        assert!(!r.bytes().await.unwrap().is_empty(), "{path}");
+    }
+    // Rien d'autre de l'interface : ni ses scripts, ni un chemin détourné.
+    assert_eq!(get(format!("/assets/{script}")).await.status(), 404);
+    assert_eq!(get("/assets/absente.woff2".into()).await.status(), 404);
+    assert_eq!(
+        get("/assets/..%2Findex.html.woff2".into()).await.status(),
+        404
+    );
+    assert_eq!(get("/bibliotheques/d3.min.js".into()).await.status(), 404);
 }

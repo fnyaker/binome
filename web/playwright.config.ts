@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 // Test d'intégration navigateur : deux onglets sur le vrai moteur Rust.
 // Le moteur embarque web/dist : lancer `npm run build` avant.
 const PORT = 7171;
+// L'origine des cartes (docs/cartes.md) : 7172 sert les faux modèles.
+const PORT_CARTES = 7173;
 const DATA = mkdtempSync(join(tmpdir(), "binome-e2e-"));
 // Le moteur ne voit que le faux harness `opencode` (e2e/harnais) : PATH et
 // HOME isolés, pour que les tests ne dépendent pas de ce qui est installé.
@@ -115,7 +117,7 @@ export default defineConfig({
         `env -i PATH=${HARNAIS}:/usr/bin:/bin HOME=${HOME} BINOME_FAUX_HARNESS=${CIBLE}/binome-faux-harness ` +
         `BINOME_NODE=${process.execPath} BINOME_MCP_JS=${MCP_JS} BINOME_TROUSSEAU=memoire ` +
         `BINOME_CATALOGUE_MODELES=${CATALOGUE} BINOME_FAUX_TRANSCRIPTEUR="${PHRASE_DICTEE}" ` +
-        `${CIBLE}/binome --port ${PORT} --no-open --token e2e --data ${DATA}`,
+        `${CIBLE}/binome --port ${PORT} --port-cartes ${PORT_CARTES} --no-open --token e2e --data ${DATA}`,
       cwd: "..",
       url: `http://127.0.0.1:${PORT}/api/health`,
       timeout: 300_000,

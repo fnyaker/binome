@@ -73,7 +73,9 @@ origine** du moteur :
 
 L'interface demande l'adresse d'une carte au moteur :
 `GET /api/projects/{id}/cartes/{carte}/adresse?hote=<nom de la page>` →
-`{ "adresse": "http://localhost:7071/c/<billet>" }`. Le billet est un jeton
+`{ "adresse": "http://localhost:7071/c/<billet>", "reseau": { "sorte", "origines" } }`
+(`sorte` : `aucun`, `demande`, `accorde`, `refuse`, `libre` ou `ferme`,
+calculé par le moteur : l'en-tête de la carte le montre). Le billet est un jeton
 aléatoire, le même pour une carte pendant toute la vie du moteur ; il ne donne
 accès qu'à cette carte, et à rien d'autre. Le thème suit en paramètre
 (`?theme=encre`, § 9). Sans seconde origine démarrée : 503.
@@ -254,7 +256,7 @@ Descriptions en français ; erreurs en `isError: true`. Un projet archivé refus
 - `erreurs_carte { id }` : `Aucune erreur depuis la dernière modification.`, ou
   une ligne par erreur, la plus ancienne d'abord : `- js ligne 12, colonne 5
   (×3) : TypeError: x is undefined`, suivie de la première ligne de la pile si
-  elle en a une (`  à draw (carte:14:3)`).
+  elle en a une, en retrait de quatre espaces (`    at draw (carte:14:3)`).
 - `historique_carte { id }` : `Historique désactivé dans les réglages du
   projet.`, ou une ligne par version, la plus récente d'abord : `- v3,
   2026-12-21 10:04, Assistant : remplacements (js)`.
@@ -377,8 +379,9 @@ plus anciennes partent). Résumés : « création », « remplacements (html, js
 « manifeste », « modifiée par l'humain », « retour à la version n ».
 
 HTTP : `GET /api/projects/{id}/cartes/{carte}/versions` (la plus récente
-d'abord : `n`, `at`, `actor`, `summary`), `GET …/versions/{n}` (le code),
-`POST …/versions/{n}/retour` (au nom de l'humain). L'agent qui casse une carte
+d'abord : `n`, `at`, `actorId`, `actorName`, `summary`), `GET …/versions/{n}`
+(le code, et le manifeste en JSON dans `manifest`), `POST
+…/versions/{n}/retour { nom? }` (au nom de l'humain). L'agent qui casse une carte
 ne perd rien : `historique_carte`, puis `revenir_carte`.
 
 ## 11. Interface
@@ -391,7 +394,14 @@ ne perd rien : `historique_carte`, puis `revenir_carte`.
 - L'éditeur (CodeMirror 6, licence MIT, embarqué et chargé à la demande) :
   onglets HTML, CSS, JS et Manifeste, « Appliquer » (une seule modification,
   donc une seule version), « Fermer », et l'historique avec « Revenir à cette
-  version ». La coloration prend les jetons du thème.
+  version ». La coloration prend les jetons du thème. Le manifeste est vérifié
+  et normalisé par le moteur avant d'être écrit (`POST /api/cartes/manifeste
+  { manifeste }` → `{ manifeste }`, ou 400 avec le message de
+  `Manifest::lire`) : l'interface ne recopie pas ces règles. « Appliquer »
+  écrit chaque texte par différence (`LoroText.update`) : ce qu'un agent a
+  changé ailleurs dans le même code reste.
+- Les touches Suppr et Retour arrière ne suppriment pas l'élément choisi quand
+  le focus est dans un champ, un éditeur de code ou une fenêtre.
 - Réglages : « Réseau des cartes » (`cardNetwork`) et « Historique du code des
   cartes » (`cardHistory`) dans la section Sécurité de l'application et dans
   les réglages hérités du projet (pas au niveau de l'agent).
@@ -418,8 +428,8 @@ une carte a une erreur, tu reçois un message : corrige-la. »
 | --- | --- |
 | Unitaires (`binome-core`, `cartes`, `ops`) | manifeste, origines, remplacements, couleurs en dur, mode réseau hérité des canevas, état du réseau, CSP, page (échappements, lignes), opérations sur une carte |
 | Unitaires (`binome-store`) | réglages `cardNetwork` et `cardHistory` à trois niveaux, versions des cartes (ajout, limite, lecture) |
-| Unitaires (`binome-server`) | origine des cartes : routes, billets, en-têtes, hôte |
-| Intégration (`tests/chat/cartes.rs`) | chaque outil MCP avec ses erreurs ; historique et retour ; erreurs et message au créateur ; demande du réseau et approbation ; `modifier` et `demander` d'une carte ; projet archivé |
+| Unitaires (`binome-server`, `cartes`) | erreurs (nettoyage, description, compte, limite), résumés, une demande de réseau à la fois, 5 questions par minute, l'acteur d'une carte |
+| Intégration (`tests/chat/cartes.rs`) | chaque outil MCP avec ses erreurs ; historique et retour ; erreurs et message au créateur ; demande du réseau et approbation ; `modifier` et `demander` d'une carte ; projet archivé ; origine des cartes (page, en-têtes, CSP, billets, hôte, fichiers statiques, rien d'autre) ; vérification d'un manifeste |
 | Front (`cartes/pont-carte.ts`, `cartes/pont.ts`, `cartes/droits.ts`, `cartes/garde.ts`) | les deux côtés du pont avec un `postMessage` simulé : appels, réponses, sources refusées, limites, état, thème, erreurs ; droits ; chien de garde |
 | Navigateur (`e2e/cartes.spec.ts`) | une carte qui affiche un état partagé modifié par un agent ; une carte qui tente `fetch` vers l'API et lit `parent.document`, et échoue ; une carte qui boucle est figée et se recharge ; l'éditeur et le retour à une version |
 
@@ -434,3 +444,14 @@ une carte a une erreur, tu reçois un message : corrige-la. »
   l'isolement des sites de Chromium (le défaut sur ordinateur) ; sans lui, une
   boucle fige aussi l'interface.
 - La carte de validation reste dans le fil (pas encore un élément du canevas).
+- Rust et WebAssembly : tout le calcul des cartes est en Rust dans le moteur
+  (manifeste, origines, remplacements, couleurs en dur, droits, CSP, page) ;
+  l'interface n'en garde qu'un miroir de quelques lignes (le mode réseau d'un
+  canevas, pour sa barre). Rien ne tourne encore en WebAssembly dans la page :
+  il faudrait la cible `wasm32-unknown-unknown` et `wasm-bindgen` dans la
+  chaîne de construction et la CI, pour un gain nul sur ces calculs. Ce sera
+  utile pour des cartes dont le code est du Rust compilé (rendu 3D,
+  simulations) : une bibliothèque locale de plus, servie comme Chart.js.
+- Un changement du réglage `cardNetwork` du projet ou de l'application compte
+  au prochain chargement d'une carte (celui d'un canevas la recharge tout de
+  suite).

@@ -29,6 +29,8 @@ const settings = (): Settings => ({
   voiceAutoSend: false,
   voiceShortcut: "Ctrl+Space",
   modelsDir: null,
+  cardNetwork: "ask",
+  cardHistory: true,
 });
 
 const harness = (id: string, options: ConfigOption[] = []): Harness => ({

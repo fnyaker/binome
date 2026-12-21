@@ -58,6 +58,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   createEffect(() => definirAccents({ projet: info()?.accent ?? null }));
   onCleanup(() => definirAccents({ projet: null }));
   const [discovery] = createResource(api.harnesses);
+  // Le réseau des cartes des canevas qui ne le règlent pas : projet, sinon application.
+  const [reglages] = createResource(() => api.settings().catch(() => null));
+  const reseauDefaut = () => info()?.cardNetwork ?? reglages()?.cardNetwork ?? "ask";
   const harnessOf = (id: string) => discovery()?.harnesses.find((h) => h.id === id);
   const harnessName = (id: string) => harnessOf(id)?.name ?? id;
 
@@ -307,6 +310,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           onSelect={setSelected}
           onAsk={ask}
           agents={info()?.agents ?? []}
+          reseauDefaut={reseauDefaut()}
         />
       </Show>
 

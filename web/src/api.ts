@@ -40,7 +40,7 @@ export type Theme = "system" | "encre" | "papier";
 
 /** Les catégories d'actions d'agent qui demandent l'accord de l'humain
  * (voir `docs/securite.md`). */
-export type ApprovalKind = "permission" | "delete" | "push" | "network" | "flow";
+export type ApprovalKind = "permission" | "delete" | "push" | "network" | "flow" | "card";
 /** Demander à chaque fois, la première fois, ou jamais. */
 export type ApprovalMode = "ask" | "first" | "auto";
 /** Limite d'une ressource d'un conteneur : défaut prudent, aucune, ou une
@@ -85,7 +85,13 @@ export interface Overrides {
   voiceModel?: string | null;
   voiceLanguage?: string | null;
   voiceAutoSend?: boolean | null;
+  /** Cartes : projet seulement (docs/cartes.md). */
+  cardNetwork?: CardNetwork | null;
+  cardHistory?: boolean | null;
 }
+
+/** Le réseau des cartes : carte par carte, toutes, aucune (docs/cartes.md § 6). */
+export type CardNetwork = "ask" | "all" | "none";
 
 /** Contexte réglé pour un modèle ; absent : le défaut (annoncé, 80 %). */
 export interface ModelContext {
@@ -242,6 +248,10 @@ export interface Settings {
   voiceShortcut: string;
   /** Dossier des modèles ; `null` : `~/Binome/modeles`. */
   modelsDir: string | null;
+  /** Réseau des cartes des canevas qui ne le règlent pas. */
+  cardNetwork: CardNetwork;
+  /** Historique du code des cartes. */
+  cardHistory: boolean;
 }
 
 /** Un outil de dictée du PC (VoxType, hyprwhspr…). */
@@ -447,7 +457,66 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** Une version du code d'une carte (docs/cartes.md § 10). */
+export interface VersionCarte {
+  n: number;
+  at: string;
+  actorId: string;
+  actorName: string;
+  summary: string;
+}
+
+export interface CodeVersion extends VersionCarte {
+  html: string;
+  css: string;
+  js: string;
+  /** Le manifeste en JSON. */
+  manifest: string;
+}
+
+/** Un appel des routes des cartes : l'erreur porte le message du moteur, tel
+ * quel, pour la carte ou l'humain. */
+async function appelCarte<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
+    headers: { "content-type": "application/json", "x-binome-token": sessionToken() },
+  });
+  const texte = await res.text();
+  if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
+  return (texte ? JSON.parse(texte) : undefined) as T;
+}
+
+const routeCarte = (projet: string, carte: string, reste: string) =>
+  `/api/projects/${encodeURIComponent(projet)}/cartes/${encodeURIComponent(carte)}${reste}`;
+
+/** Les routes des cartes HTML/JS (docs/cartes.md). */
+export const carteApi = {
+  /** L'adresse de la page de la carte sur l'origine des cartes, et son réseau. */
+  adresse: (projet: string, carte: string, hote: string, theme: string | null) => {
+    const q = new URLSearchParams({ hote });
+    if (theme) q.set("theme", theme);
+    return appelCarte<{ adresse: string; reseau: { sorte: string; origines: string[] } }>(
+      routeCarte(projet, carte, `/adresse?${q}`),
+    );
+  },
+  erreur: (projet: string, carte: string, erreur: unknown) =>
+    appelCarte<void>(routeCarte(projet, carte, "/erreurs"), erreur),
+  modifier: (projet: string, carte: string, element: string, champs: Record<string, unknown>) =>
+    appelCarte<void>(routeCarte(projet, carte, "/modifier"), { element, champs }),
+  demander: (projet: string, carte: string, question: string, agent?: string) =>
+    appelCarte<void>(routeCarte(projet, carte, "/demander"), { question, agent }),
+  versions: (projet: string, carte: string) => appelCarte<VersionCarte[]>(routeCarte(projet, carte, "/versions")),
+  version: (projet: string, carte: string, n: number) =>
+    appelCarte<CodeVersion>(routeCarte(projet, carte, `/versions/${n}`)),
+  retour: (projet: string, carte: string, n: number, nom: string) =>
+    appelCarte<void>(routeCarte(projet, carte, `/versions/${n}/retour`), { nom }),
+  /** Le moteur vérifie et normalise un manifeste. */
+  verifierManifeste: (manifeste: unknown) =>
+    appelCarte<{ manifeste: Record<string, string[]> }>("/api/cartes/manifeste", { manifeste }),
+};
+
 export const api = {
+  carte: carteApi,
   listProjects: () => call<ProjectInfo[]>("/api/projects"),
   createProject: (name: string) =>
     call<ProjectInfo>("/api/projects", { method: "POST", body: JSON.stringify({ name }) }),

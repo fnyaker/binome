@@ -88,7 +88,6 @@ pub(crate) async fn adresse(
     Path((projet, carte)): Path<(String, String)>,
     Query(q): Query<AdresseQuery>,
 ) -> Result<Json<Value>, Refus> {
-    salle_et_carte(&s, &projet, &carte)?;
     let port = s.origine().port().ok_or_else(|| {
         Refus(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -101,9 +100,42 @@ pub(crate) async fn adresse(
         Some(t @ ("encre" | "papier")) => format!("?theme={t}"),
         _ => String::new(),
     };
-    Ok(Json(
-        json!({ "adresse": format!("http://{hote}:{port}/c/{billet}{theme}") }),
-    ))
+    let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    let defaut = room
+        .chat()
+        .effective_project()
+        .map_or(cartes::CardNetwork::Ask, |e| e.card_network);
+    Ok(Json(json!({
+        "adresse": format!("http://{hote}:{port}/c/{billet}{theme}"),
+        "reseau": reseau_json(&room.reseau(&c, defaut)),
+    })))
+}
+
+/// L'état du réseau d'une carte pour l'interface : `{ sorte, origines }`.
+pub fn reseau_json(r: &cartes::Reseau) -> Value {
+    use cartes::Reseau::*;
+    let (sorte, origines): (&str, &[String]) = match r {
+        Aucun => ("aucun", &[]),
+        Ferme => ("ferme", &[]),
+        Libre(o) => ("libre", o),
+        Accorde(o) => ("accorde", o),
+        Demande(o) => ("demande", o),
+        Refuse(o) => ("refuse", o),
+    };
+    json!({ "sorte": sorte, "origines": origines })
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ManifesteRecu {
+    #[serde(default)]
+    manifeste: Value,
+}
+
+/// `POST /api/cartes/manifeste` : l'éditeur fait vérifier et normaliser un
+/// manifeste par le moteur avant de l'écrire.
+pub(crate) async fn verifier_manifeste(Json(m): Json<ManifesteRecu>) -> Result<Json<Value>, Refus> {
+    let manifeste = cartes::Manifest::lire(&m.manifeste).map_err(invalide)?;
+    Ok(Json(json!({ "manifeste": manifeste.json() })))
 }
 
 #[derive(Deserialize)]

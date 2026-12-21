@@ -1,0 +1,220 @@
+// Une carte HTML/JS sur le canevas (docs/cartes.md § 2, 4, 6, 8, 11) : son
+// cadre isolé sur l'origine des cartes, son pont, son chien de garde et les
+// marques de son en-tête.
+
+import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+
+import { api, localActor } from "../api";
+import { type ReseauCarte, libelleReseau, manifesteDe } from "../cartes/droits";
+import { creerGarde } from "../cartes/garde";
+import { type ElementLu, type Hote, creerPontHote } from "../cartes/pont";
+import type { ErreurCarte } from "../cartes/pont-carte";
+import * as S from "../schema";
+import type { ProjectSync } from "../sync";
+import { PROPRIETES as PROPRIETES_ACCENT } from "../theme/accent";
+
+/** Le thème de l'interface, tel qu'une carte le reçoit. */
+function themeCourant() {
+  const racine = document.documentElement;
+  const accent =
+    racine.dataset.accent === "propre"
+      ? Object.fromEntries(PROPRIETES_ACCENT.map((p) => [p, racine.style.getPropertyValue(p)]))
+      : null;
+  return { nom: racine.dataset.theme ?? "systeme", accent };
+}
+
+/** Ce qui recharge la carte : son code, son manifeste, ses droits au réseau et
+ * le réseau des cartes de ses canevas. */
+function cleDeChargement(sync: ProjectSync, id: string): string {
+  const e = sync.state.elements[id];
+  const modes = Object.values(sync.state.canvases).map((c) => c.cardNetwork ?? "");
+  return JSON.stringify([e?.html, e?.css, e?.js, e?.manifeste, e?.reseauAccorde, e?.reseauRefuse, modes]);
+}
+
+export function lireElement(sync: ProjectSync, id: string): ElementLu | null {
+  const e = sync.state.elements[id];
+  if (!e) return null;
+  const lu: ElementLu = { id, sorte: e.kind, texte: e.text, x: e.x, y: e.y, largeur: e.w, hauteur: e.h };
+  if (e.kind === "carte") lu.etat = e.etat ?? {};
+  return lu;
+}
+
+export default function CarteVue(props: { sync: ProjectSync; id: string; onCode: () => void }) {
+  const { sync } = props;
+  const el = () => sync.state.elements[props.id];
+  const [adresse, setAdresse] = createSignal<string | null>(null);
+  const [reseau, setReseau] = createSignal<ReseauCarte>({ sorte: "aucun", origines: [] });
+  const [indisponible, setIndisponible] = createSignal<string | null>(null);
+  const [fige, setFige] = createSignal(false);
+  const [erreurs, setErreurs] = createSignal<ErreurCarte[]>([]);
+  const [voirErreurs, setVoirErreurs] = createSignal(false);
+  let cadre: HTMLIFrameElement | undefined;
+  let chargements = 0;
+  let pret = false;
+
+  const garde = creerGarde({
+    maintenant: () => Date.now(),
+    visible: () => document.visibilityState === "visible",
+    figer: () => {
+      setFige(true);
+      hote.erreur({ message: "La carte ne répondait plus.", champ: "page" });
+    },
+  });
+
+  const hote: Hote = {
+    manifeste: () => manifesteDe(el() ?? {}),
+    ecrireEtat: (cle, valeur) => sync.edit((d) => S.ecrireEtatCarte(d, props.id, cle, valeur), "état de la carte"),
+    lireElement: (id) => lireElement(sync, id),
+    taille: (largeur, hauteur) => sync.edit((d) => S.resizeElement(d, props.id, largeur, hauteur), "taille de la carte"),
+    modifier: (element, champs) => api.carte.modifier(sync.projectId, props.id, element, champs),
+    demander: (question, agent) => api.carte.demander(sync.projectId, props.id, question, agent),
+    erreur: (e) => {
+      setErreurs((l) => [...l, e]);
+      api.carte.erreur(sync.projectId, props.id, e).catch(() => {});
+    },
+    battement: () => garde.battement(),
+    pret: () => {
+      pret = true;
+      garde.battement();
+      pont.envoyerEtat(el()?.etat ?? {});
+      pont.envoyerTheme(themeCourant());
+    },
+  };
+  const pont = creerPontHote(hote, () => cadre?.contentWindow ?? null);
+
+  /** (Re)charge la page de la carte depuis le moteur. */
+  const charger = async () => {
+    pret = false;
+    try {
+      const r = await api.carte.adresse(sync.projectId, props.id, location.host, document.documentElement.dataset.theme ?? null);
+      chargements += 1;
+      setReseau(r.reseau);
+      setIndisponible(null);
+      setFige(false);
+      pont.nouveauChargement();
+      garde.charger(chargements === 1);
+      setAdresse(`${r.adresse}${r.adresse.includes("?") ? "&" : "?"}v=${chargements}`);
+    } catch (e) {
+      setIndisponible((e as Error).message);
+    }
+  };
+  const recharger = () => {
+    setErreurs([]);
+    void charger();
+  };
+
+  // Le code change : les erreurs passées ne comptent plus, la carte se
+  // recharge après 300 ms de calme.
+  let attente: ReturnType<typeof setTimeout> | undefined;
+  createEffect(
+    on(
+      () => cleDeChargement(sync, props.id),
+      (_, avant) => {
+        if (avant === undefined) return void charger();
+        setErreurs([]);
+        clearTimeout(attente);
+        attente = setTimeout(() => void charger(), 300);
+      },
+    ),
+  );
+  // L'état change : la carte le reçoit sans se recharger.
+  createEffect(
+    on(
+      () => JSON.stringify(el()?.etat ?? {}),
+      () => pret && pont.envoyerEtat(el()?.etat ?? {}),
+    ),
+  );
+
+  const surMessage = (e: MessageEvent) => pont.recevoir(e);
+  const surTheme = new MutationObserver(() => pret && pont.envoyerTheme(themeCourant()));
+  const verification = setInterval(() => garde.verifier(), 1000);
+  onMount(() => {
+    window.addEventListener("message", surMessage);
+    surTheme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style", "data-accent"] });
+  });
+  onCleanup(() => {
+    window.removeEventListener("message", surMessage);
+    surTheme.disconnect();
+    clearInterval(verification);
+    clearTimeout(attente);
+    garde.arreter();
+  });
+
+  const marqueReseau = () => libelleReseau(reseau());
+  const couleurs = () => el()?.couleursPropres ?? [];
+  const accorder = () => sync.edit((d) => S.accorderReseau(d, props.id, reseau().origines), "réseau accordé");
+
+  return (
+    <div class="carte-corps">
+      <div class="carte-marques">
+        <Show when={marqueReseau()}>
+          <span class="carte-marque" title={reseau().origines.join(", ")}>
+            {marqueReseau()}
+          </span>
+        </Show>
+        <Show when={reseau().sorte === "demande" || reseau().sorte === "refuse"}>
+          <button class="small" onPointerDown={(e) => e.stopPropagation()} onClick={accorder}>
+            Autoriser le réseau
+          </button>
+        </Show>
+        <Show when={couleurs().length > 0}>
+          <span class="carte-marque attention" title={`Couleurs écrites en dur : ${couleurs().join(", ")}`}>
+            Couleurs propres
+          </span>
+        </Show>
+        <Show when={erreurs().length > 0}>
+          <button
+            class="small carte-marque danger"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => setVoirErreurs(!voirErreurs())}
+          >
+            {erreurs().length} erreur{erreurs().length > 1 ? "s" : ""}
+          </button>
+        </Show>
+        <span class="carte-actions">
+          <button class="small" onPointerDown={(e) => e.stopPropagation()} onClick={props.onCode}>
+            Code
+          </button>
+          <button class="small" onPointerDown={(e) => e.stopPropagation()} onClick={recharger}>
+            Recharger
+          </button>
+        </span>
+      </div>
+      <Show when={voirErreurs() && erreurs().length > 0}>
+        <ul class="carte-erreurs" role="list">
+          <For each={erreurs()}>
+            {(e) => (
+              <li class="mono small">
+                {e.champ}
+                {e.ligne ? ` ligne ${e.ligne}` : ""} : {e.message}
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
+      <Show
+        when={!fige() && !indisponible()}
+        fallback={
+          <div class="carte-figee">
+            <p>{indisponible() ?? "Carte figée : elle ne répondait plus."}</p>
+            <button onClick={recharger}>Recharger</button>
+          </div>
+        }
+      >
+        <Show when={adresse()}>
+          <iframe
+            ref={cadre}
+            class="carte-cadre"
+            title={el()?.text || "Carte"}
+            sandbox="allow-scripts"
+            referrerpolicy="no-referrer"
+            src={adresse()!}
+          />
+        </Show>
+      </Show>
+    </div>
+  );
+}
+
+/** Le nom de l'humain qui revient à une version. */
+export const nomHumain = () => localActor().name;

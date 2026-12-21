@@ -226,3 +226,63 @@ describe("observations", () => {
     expect(() => S.removeObservation(doc, "o1")).not.toThrow();
   });
 });
+
+describe("cartes", () => {
+  it("crée une carte vide, comme le moteur", () => {
+    const doc = project();
+    const id = S.createCarte(doc, S.ROOT_CANVAS, 10, 20);
+    doc.commit();
+    expect(json(doc).elements[id]).toEqual({
+      canvas: "root", kind: "carte", x: 10, y: 20, w: 360, h: 240, text: "Carte",
+      html: "", css: "", js: "", manifeste: {}, etat: {},
+    });
+    for (const champ of ["html", "css", "js"]) expect(S.childText(doc, "elements", id, champ)).toBeInstanceOf(LoroText);
+  });
+
+  it("écrit et retire une clé de l'état", () => {
+    const doc = project();
+    const id = S.createCarte(doc, S.ROOT_CANVAS, 0, 0, "Compteur");
+    S.ecrireEtatCarte(doc, id, "n", { a: [1] });
+    expect(json(doc).elements[id].etat).toEqual({ n: { a: [1] } });
+    S.ecrireEtatCarte(doc, id, "autre", 2);
+    expect(json(doc).elements[id].etat).toStrictEqual({ n: { a: [1] }, autre: 2 });
+    S.ecrireEtatCarte(doc, id, "n", null);
+    S.ecrireEtatCarte(doc, id, "autre", undefined);
+    expect(json(doc).elements[id].etat).toStrictEqual({});
+    expect(json(doc).elements[id].text).toBe("Compteur");
+  });
+
+  it("l'état est recréé s'il manque", () => {
+    const doc = project();
+    const id = S.createCarte(doc, S.ROOT_CANVAS, 0, 0);
+    (doc.getMap("elements").get(id) as LoroMap).delete("etat");
+    S.ecrireEtatCarte(doc, id, "n", 1);
+    expect(json(doc).elements[id].etat).toEqual({ n: 1 });
+  });
+
+  it("applique le code et le manifeste en une fois", () => {
+    const doc = project();
+    const id = S.createCarte(doc, S.ROOT_CANVAS, 0, 0);
+    S.appliquerCode(doc, id, { html: "<p>1</p>", css: "p {}", js: "go()" }, { lit: ["n1"] });
+    const e = json(doc).elements[id];
+    expect([e.html, e.css, e.js, e.manifeste]).toEqual(["<p>1</p>", "p {}", "go()", { lit: ["n1"] }]);
+  });
+
+  it("l'humain accorde le réseau", () => {
+    const doc = project();
+    const id = S.createCarte(doc, S.ROOT_CANVAS, 0, 0);
+    (doc.getMap("elements").get(id) as LoroMap).set("reseauRefuse", ["https://a.fr"]);
+    S.accorderReseau(doc, id, ["https://a.fr"]);
+    const e = json(doc).elements[id];
+    expect(e.reseauAccorde).toEqual(["https://a.fr"]);
+    expect(e.reseauRefuse).toBeUndefined();
+  });
+
+  it("règle le réseau des cartes d'un canevas, ou le laisse hériter", () => {
+    const doc = project();
+    S.setCardNetwork(doc, S.ROOT_CANVAS, "all");
+    expect(json(doc).canvases.root.cardNetwork).toBe("all");
+    S.setCardNetwork(doc, S.ROOT_CANVAS, null);
+    expect(json(doc).canvases.root.cardNetwork).toBeUndefined();
+  });
+});

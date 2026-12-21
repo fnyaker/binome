@@ -58,6 +58,7 @@ use serde::Deserialize;
 use tokio::net::TcpListener;
 
 pub use bridge::mcp_bridge;
+pub use cartes::api::reseau_json;
 pub use cartes::origine::serve_cards;
 pub use room::Room;
 
@@ -328,6 +329,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/projects/{id}/audit", get(audit))
         .route("/api/projects/{id}/handoffs", get(handoffs))
         .route("/api/network-lists", get(network_lists))
+        .route(
+            "/api/cartes/manifeste",
+            post(cartes::api::verifier_manifeste),
+        )
         .route(
             "/api/projects/{id}/cartes/{carte}/adresse",
             get(cartes::api::adresse),

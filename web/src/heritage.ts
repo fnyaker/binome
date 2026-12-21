@@ -3,6 +3,7 @@
 // `binome_store::heritage` (voir docs/securite.md).
 
 import type { ApprovalKind, ApprovalMode, Overrides, Settings } from "./api";
+import { MODES_RESEAU_CARTES } from "./cartes/droits";
 import { MODES_RESEAU } from "./reseau";
 import { CONTAINER_CHOICES } from "./settings";
 
@@ -35,7 +36,9 @@ export type Cle =
   | "voiceEngine"
   | "voiceModel"
   | "voiceLanguage"
-  | "voiceAutoSend";
+  | "voiceAutoSend"
+  | "cardNetwork"
+  | "cardHistory";
 
 type Valeur = string | number | boolean | string[];
 
@@ -99,6 +102,7 @@ const APPROBATIONS: { kind: ApprovalKind; libelle: string }[] = [
   { kind: "push", libelle: "Approbation : push Git" },
   { kind: "network", libelle: "Approbation : accès réseau nouveau" },
   { kind: "flow", libelle: "Approbation : flux créés par un agent" },
+  { kind: "card", libelle: "Approbation : écritures des cartes" },
 ];
 
 export const REGLAGES: Reglage[] = [
@@ -123,6 +127,9 @@ export const REGLAGES: Reglage[] = [
   { cle: "voiceModel", libelle: "Voix : modèle", agent: false, sorte: "modele" },
   { cle: "voiceLanguage", libelle: "Voix : langue", agent: false, sorte: "choix", choix: LANGUES },
   { cle: "voiceAutoSend", libelle: "Voix : envoi automatique", agent: false, sorte: "case" },
+  // Les cartes sont celles du projet (docs/cartes.md).
+  { cle: "cardNetwork", libelle: "Réseau des cartes", agent: false, sorte: "choix", choix: MODES_RESEAU_CARTES },
+  { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
 ];
 
 /** Réglages dont la valeur de l'application dépend du modèle de l'agent
@@ -219,6 +226,8 @@ const CHAMPS = [
   "voiceModel",
   "voiceLanguage",
   "voiceAutoSend",
+  "cardNetwork",
+  "cardHistory",
 ] as const;
 
 /** Les seuls réglages remplacés d'un projet (ou d'un agent), sans valeur nulle. */

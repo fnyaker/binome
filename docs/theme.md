@@ -105,9 +105,12 @@ Classes en plus :
 | `.vide` | état vide, avec le sillon |
 | `.erreur` | état d'erreur : glyphe, titre, cause, un bouton « Réessayer » |
 
-Une carte qui écrit ses propres couleurs reste possible ; la signaler, et
-injecter `binome.css` et `data-theme` dans chaque iframe, viendra avec les
-cartes HTML (chantier 4).
+Chaque carte HTML/JS charge `/binome.css` et reçoit `data-theme` (et
+l'accent propre du projet) de l'interface, sans se recharger quand le thème
+change ; `binome.theme.couleur("accent-surface")` donne la valeur calculée
+d'un jeton pour Chart.js ou D3. Une carte qui écrit ses propres couleurs reste
+possible : le moteur la signale (« Couleurs propres » dans son en-tête, et à
+l'agent). Voir [cartes.md](cartes.md) § 9.
 
 ## Tests
 

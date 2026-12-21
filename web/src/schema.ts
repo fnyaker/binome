@@ -7,7 +7,12 @@ export const ROOT_CANVAS = "root";
 
 export interface SectionJSON { name: string; order: number }
 export interface DocumentJSON { title: string; section: string; order: number; body: string }
-export interface CanvasJSON { name: string; parent: string | null }
+export interface CanvasJSON {
+  name: string;
+  parent: string | null;
+  /** Réseau des cartes du canevas (`ask`, `all`, `none`) ; absent : hérité. */
+  cardNetwork?: string;
+}
 export interface ElementJSON {
   canvas: string;
   kind: "note" | "portal" | string;
@@ -17,6 +22,16 @@ export interface ElementJSON {
   h: number;
   text: string;
   target?: string;
+  /** Une carte (docs/cartes.md) : son code, ses droits et son état. */
+  html?: string;
+  css?: string;
+  js?: string;
+  manifeste?: unknown;
+  etat?: Record<string, unknown>;
+  createur?: string;
+  reseauAccorde?: string[];
+  reseauRefuse?: string[];
+  couleursPropres?: string[];
 }
 
 /** Un agent observe un élément ou un canevas (voir docs/notifier.md). */
@@ -128,6 +143,55 @@ export function createElement(
 
 export function createNote(doc: LoroDoc, canvas: string, x: number, y: number, text = ""): string {
   return createElement(doc, canvas, "note", x, y, 220, 140, text);
+}
+
+/** Taille par défaut d'une carte (comme `binome_core::cartes`). */
+export const CARTE_LARGEUR = 360;
+export const CARTE_HAUTEUR = 240;
+
+/** Une carte vide : son code, un manifeste vide, un état vide. */
+export function createCarte(doc: LoroDoc, canvas: string, x: number, y: number, titre = "Carte"): string {
+  const id = createElement(doc, canvas, "carte", x, y, CARTE_LARGEUR, CARTE_HAUTEUR, titre);
+  const e = child(doc, "elements", id);
+  for (const champ of ["html", "css", "js"]) e.setContainer(champ, new LoroText());
+  e.set("manifeste", {});
+  e.setContainer("etat", new LoroMap());
+  return id;
+}
+
+/** Écrit une clé de l'état d'une carte ; `null` la retire. */
+export function ecrireEtatCarte(doc: LoroDoc, id: string, cle: string, valeur: unknown) {
+  const e = child(doc, "elements", id);
+  let etat = e.get("etat");
+  if (!(etat instanceof LoroMap)) etat = e.setContainer("etat", new LoroMap());
+  const m = etat as LoroMap;
+  if (valeur === null || valeur === undefined) m.delete(cle);
+  else m.set(cle, valeur as never);
+}
+
+/** Remplace le code et le manifeste d'une carte (éditeur, retour à une version). */
+export function appliquerCode(
+  doc: LoroDoc,
+  id: string,
+  code: { html: string; css: string; js: string },
+  manifeste: unknown,
+) {
+  for (const champ of ["html", "css", "js"] as const) childText(doc, "elements", id, champ).update(code[champ]);
+  child(doc, "elements", id).set("manifeste", manifeste as never);
+}
+
+/** L'humain accorde à une carte les origines de son manifeste. */
+export function accorderReseau(doc: LoroDoc, id: string, origines: string[]) {
+  const e = child(doc, "elements", id);
+  e.set("reseauAccorde", origines);
+  e.delete("reseauRefuse");
+}
+
+/** Le réseau des cartes d'un canevas ; `null` : hérité du parent. */
+export function setCardNetwork(doc: LoroDoc, canvas: string, mode: string | null) {
+  const c = child(doc, "canvases", canvas);
+  if (mode === null) c.delete("cardNetwork");
+  else c.set("cardNetwork", mode);
 }
 
 /** Crée un sous-canevas et la tuile-portail qui y mène. */
