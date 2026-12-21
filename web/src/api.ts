@@ -38,8 +38,30 @@ export type WriteMode = "direct" | "suggestion";
 /** Thème : Encre (sombre), Papier (clair) ou celui du système. */
 export type Theme = "system" | "encre" | "papier";
 
+/** Les catégories d'actions d'agent qui demandent l'accord de l'humain
+ * (voir `docs/securite.md`). */
+export type ApprovalKind = "permission" | "delete" | "push" | "network" | "flow";
+/** Demander à chaque fois, la première fois, ou jamais. */
+export type ApprovalMode = "ask" | "first" | "auto";
+/** Limite d'une ressource d'un conteneur : défaut prudent, aucune, ou une
+ * valeur (cœurs pour `cpus`, Mo pour `memory`). */
+export type Limit = "auto" | "none" | number;
+
+/** Ce qu'un projet ou un agent remplace ; absent (ou `null`) : hérité. */
+export interface Overrides {
+  writeMode?: WriteMode | null;
+  containers?: ContainerPref | null;
+  /** Projet seulement. */
+  relayLimit?: number | null;
+  subagentLimit?: number | null;
+  cpus?: Limit | null;
+  memory?: Limit | null;
+  /** Une catégorie absente hérite. */
+  approvals?: Partial<Record<ApprovalKind, ApprovalMode>>;
+}
+
 /** Un agent : participant IA du projet, fourni par un harness. */
-export interface ProjectAgent {
+export interface ProjectAgent extends Overrides {
   id: string;
   name: string;
   /** Identifiant du harness qui le fait tourner (`opencode`, `claude`…). */
@@ -75,13 +97,14 @@ export interface FolderListing {
   entries: { name: string; path: string; refused: string | null }[];
 }
 
-export interface ProjectInfo {
+export interface ProjectInfo extends Overrides {
   id: string;
   name: string;
   createdAt: string;
   updatedAt: string;
   agents: ProjectAgent[];
-  writeMode?: WriteMode | null;
+  /** Archivé : les agents sont arrêtés et ne se réveillent plus. */
+  archived?: boolean;
   /** Accent propre au projet (`#rrggbb`) ; absent : celui des réglages. */
   accent?: string | null;
   /** Dossiers propres au projet, en plus de ceux des réglages. */
@@ -90,13 +113,14 @@ export interface ProjectInfo {
   workdir?: string | null;
 }
 
-/** Ce que les réglages du projet envoient au moteur. */
-export interface ProjectSettingsBody {
+/** Ce que les réglages du projet envoient au moteur : les réglages remplacés
+ * sont à plat, à côté des autres champs. */
+export interface ProjectSettingsBody extends Overrides {
   agents: ProjectAgent[];
-  writeMode: WriteMode | null;
   accent: string | null;
   extraFolders: ExtraFolder[];
   workdir: string | null;
+  archived: boolean;
 }
 
 /** Préférences d'un harness : actif, modèle et effort par défaut. */
@@ -131,6 +155,20 @@ export interface Settings {
   subagentLimit: number;
   /** Dossiers du PC partagés avec les agents de tous les projets. */
   extraFolders: ExtraFolder[];
+  /** Mode de chaque catégorie d'approbation ; absente : demander à chaque fois. */
+  approvals: Partial<Record<ApprovalKind, ApprovalMode>>;
+  /** Processeurs d'un conteneur d'agent. */
+  cpus: Limit;
+  /** Mémoire d'un conteneur d'agent. */
+  memory: Limit;
+  /** Raccourci clavier de l'arrêt d'urgence. */
+  emergencyShortcut: string;
+}
+
+/** Ce qu'un arrêt d'urgence a arrêté. */
+export interface StopReport {
+  agents: number;
+  containers: number;
 }
 
 /** Option de session ACP à choix : modèle (`model`), effort (`thought_level`)… */
@@ -225,6 +263,9 @@ export const api = {
   /** Sous-dossiers d'un dossier du dossier personnel (le dossier personnel par défaut). */
   folders: (path?: string) =>
     call<FolderListing>(path === undefined ? "/api/folders" : `/api/folders?path=${encodeURIComponent(path)}`),
+  /** Arrêt d'urgence d'un projet, ou de toute l'application (`project` absent). */
+  emergencyStop: (project?: string) =>
+    call<StopReport>("/api/emergency-stop", { method: "POST", body: JSON.stringify(project ? { project } : {}) }),
   deleteProject: (id: string, confirm: string) =>
     call<void>(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }),
 };

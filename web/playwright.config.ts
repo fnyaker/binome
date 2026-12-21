@@ -27,6 +27,10 @@ export default defineConfig({
   testDir: "e2e",
   timeout: 30_000,
   fullyParallel: false,
+  // Un seul moteur sert toute la suite et plusieurs fichiers réécrivent les
+  // réglages de l'application : en parallèle, l'un efface ce que l'autre vient
+  // d'écrire. On les passe donc l'un après l'autre.
+  workers: 1,
   reporter: process.env.CI ? "github" : "list",
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,

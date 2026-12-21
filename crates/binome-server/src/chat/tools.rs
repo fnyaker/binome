@@ -174,7 +174,10 @@ impl Chat {
                     .find(|a| a.id == agent_id)
                     .ok_or("Tu ne fais plus partie du projet.")?;
                 let place = self.inner.place_of(&project, agent, &settings)?;
-                (place, settings.containers != ContainerPref::Off)
+                let containers = settings
+                    .effective(&project.overrides, Some(&agent.overrides))
+                    .containers;
+                (place, containers != ContainerPref::Off)
             }
         };
         let workdir = if container {

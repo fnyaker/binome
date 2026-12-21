@@ -23,6 +23,7 @@ import {
   unreadCounts,
 } from "../chat";
 import { Inline, parseMarkdown } from "../markdown";
+import { permissionLabel } from "../securite";
 import { ProjectSync } from "../sync";
 
 const TOOL_LABELS = { pending: "en attente", in_progress: "en cours", completed: "terminé", failed: "échec" };
@@ -124,8 +125,18 @@ function ActivityCard(props: { activity: Activity }) {
 
 function PermissionCard(props: { permission: Permission; sync: ProjectSync }) {
   return (
-    <div class="permission-card" data-request-id={props.permission.requestId} role="group" aria-label="Demande d'autorisation">
+    <div
+      class="permission-card"
+      data-request-id={props.permission.requestId}
+      data-kind={props.permission.kind ?? "permission"}
+      role="group"
+      aria-label="Demande d'autorisation"
+    >
+      <div class="permission-kind small muted">{permissionLabel(props.permission.kind)}</div>
       <div class="permission-title">{props.permission.title}</div>
+      <Show when={props.permission.remember}>
+        <p class="small muted permission-remember">Ton accord sera retenu pour cet agent.</p>
+      </Show>
       <div class="permission-actions">
         <For each={props.permission.options}>
           {(o) => (
@@ -210,6 +221,8 @@ export default function ChatPanel(props: {
   onToggle: () => void;
   /** Demande « Demander à l'agent » : éléments à joindre ; `n` change à chaque demande. */
   attach?: { n: number; items: ContextItem[] } | null;
+  /** Projet archivé : les agents ne travaillent pas. */
+  archived?: boolean;
 }) {
   const { sync } = props;
   const chat = () => sync.chat();
@@ -490,6 +503,11 @@ export default function ChatPanel(props: {
         </div>
 
         <footer class="chat-input">
+          <Show when={props.archived}>
+            <p class="small archived-banner" role="note">
+              Projet archivé : les agents sont arrêtés et ne se réveillent pas. Tout reste consultable.
+            </p>
+          </Show>
           <Show
             when={props.agents.length > 0}
             fallback={

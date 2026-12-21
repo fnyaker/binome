@@ -133,6 +133,10 @@ describe("réglages et suppression", () => {
       subagentLimit: 10,
       containers: "podman",
       extraFolders: [{ path: "/maison/Docs", name: "Docs", write: false }] as ExtraFolder[],
+      approvals: { delete: "first" },
+      cpus: 2,
+      memory: "none",
+      emergencyShortcut: "Ctrl+Shift+Backspace",
     } as const;
     await api.saveSettings(s);
     await api.projectSettings("p1", {
@@ -141,6 +145,9 @@ describe("réglages et suppression", () => {
       accent: "#4a9eff",
       extraFolders: [],
       workdir: "/maison/Travail",
+      archived: true,
+      cpus: 1,
+      approvals: { push: "auto" },
     });
     const calls = fetch.mock.calls as unknown as [string, RequestInit][];
     expect(calls.map((c) => [c[0], c[1].method])).toEqual([
@@ -152,6 +159,22 @@ describe("réglages et suppression", () => {
     expect(JSON.parse(calls[2][1].body as string).agents[0].id).toBe("a");
     expect(JSON.parse(calls[2][1].body as string).accent).toBe("#4a9eff");
     expect(JSON.parse(calls[2][1].body as string).workdir).toBe("/maison/Travail");
+    // Les réglages remplacés partent à plat.
+    expect(JSON.parse(calls[2][1].body as string).cpus).toBe(1);
+    expect(JSON.parse(calls[2][1].body as string).approvals).toEqual({ push: "auto" });
+    expect(JSON.parse(calls[2][1].body as string).archived).toBe(true);
+  });
+
+  it("déclenche l'arrêt d'urgence d'un projet ou de toute l'application", async () => {
+    const fetch = vi.fn(async () => new Response('{"agents":2,"containers":1}', { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    expect(await api.emergencyStop("p1")).toEqual({ agents: 2, containers: 1 });
+    await api.emergencyStop();
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map((c) => [c[0], c[1].method, JSON.parse(c[1].body as string)])).toEqual([
+      ["/api/emergency-stop", "POST", { project: "p1" }],
+      ["/api/emergency-stop", "POST", {}],
+    ]);
   });
 
   it("parcourt les dossiers du dossier personnel", async () => {

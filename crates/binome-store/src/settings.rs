@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::folders::ExtraFolder;
+use crate::heritage::{ApprovalKind, ApprovalMode, Limit, Overrides};
 
 /// Thème de l'interface (voir `docs/theme.md`).
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -92,6 +93,10 @@ pub const DEFAULT_RELAY_LIMIT: u32 = 8;
 /// Nombre maximal de sous-agents vivants qu'un même agent peut créer.
 pub const DEFAULT_SUBAGENT_LIMIT: u32 = 10;
 
+/// Raccourci de l'arrêt d'urgence : aucun navigateur ne s'en sert
+/// (`Shift+Échap` ouvre le gestionnaire de tâches de Chrome).
+pub const DEFAULT_EMERGENCY_SHORTCUT: &str = "Ctrl+Shift+Backspace";
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -114,6 +119,15 @@ pub struct Settings {
     /// Dossiers du PC partagés avec les agents de tous les projets (voir
     /// `docs/dossiers.md`).
     pub extra_folders: Vec<ExtraFolder>,
+    /// Mode d'approbation de chaque catégorie ; absente : demander à chaque
+    /// fois (voir `docs/securite.md`).
+    pub approvals: BTreeMap<ApprovalKind, ApprovalMode>,
+    /// Processeurs d'un conteneur d'agent.
+    pub cpus: Limit,
+    /// Mémoire d'un conteneur d'agent.
+    pub memory: Limit,
+    /// Raccourci clavier de l'arrêt d'urgence.
+    pub emergency_shortcut: String,
 }
 
 impl Default for Settings {
@@ -128,6 +142,10 @@ impl Default for Settings {
             containers: ContainerPref::default(),
             subagent_limit: DEFAULT_SUBAGENT_LIMIT,
             extra_folders: Vec::new(),
+            approvals: BTreeMap::new(),
+            cpus: Limit::Auto,
+            memory: Limit::Auto,
+            emergency_shortcut: DEFAULT_EMERGENCY_SHORTCUT.into(),
         }
     }
 }
@@ -177,6 +195,9 @@ pub struct ProjectAgent {
     /// leurs noms.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folders: Option<Vec<String>>,
+    /// Les réglages que l'agent remplace (voir `docs/securite.md`).
+    #[serde(flatten)]
+    pub overrides: Overrides,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -201,6 +222,7 @@ impl ProjectAgent {
             spawned_by: None,
             based_on: None,
             folders: None,
+            overrides: Overrides::default(),
         }
     }
 }
@@ -272,6 +294,25 @@ mod tests {
         assert_eq!(s.relay_limit, DEFAULT_RELAY_LIMIT);
         let custom: Settings = serde_json::from_str(r#"{"relayLimit":3}"#).unwrap();
         assert_eq!(custom.relay_limit, 3);
+    }
+
+    #[test]
+    fn security_settings_have_safe_defaults_and_old_files_still_load() {
+        let old: Settings = serde_json::from_str(r#"{"relayLimit":3}"#).unwrap();
+        assert!(old.approvals.is_empty(), "absent : demander à chaque fois");
+        assert_eq!((old.cpus, old.memory), (Limit::Auto, Limit::Auto));
+        assert_eq!(old.emergency_shortcut, "Ctrl+Shift+Backspace");
+        assert_eq!(old.emergency_shortcut, DEFAULT_EMERGENCY_SHORTCUT);
+        let json = serde_json::to_value(Settings::default()).unwrap();
+        assert_eq!(json["approvals"], serde_json::json!({}));
+        assert_eq!(json["cpus"], "auto");
+        assert_eq!(json["memory"], "auto");
+        assert_eq!(json["emergencyShortcut"], "Ctrl+Shift+Backspace");
+        let s: Settings =
+            serde_json::from_str(r#"{"approvals":{"delete":"auto"},"cpus":2,"memory":"none"}"#)
+                .unwrap();
+        assert_eq!(s.approvals[&ApprovalKind::Delete], ApprovalMode::Auto);
+        assert_eq!((s.cpus, s.memory), (Limit::Fixed(2), Limit::Unlimited));
     }
 
     #[test]
@@ -373,6 +414,8 @@ mod tests {
             spawned_by: None,
             based_on: None,
             folders: None,
+
+            overrides: Overrides::default(),
         }
     }
 

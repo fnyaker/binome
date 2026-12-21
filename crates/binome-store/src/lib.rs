@@ -22,9 +22,11 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 pub mod folders;
+pub mod heritage;
 pub mod settings;
 
 pub use folders::ExtraFolder;
+pub use heritage::{ApprovalKind, ApprovalMode, Effective, Limit, Overrides};
 
 pub use settings::{
     ContainerPref, DEFAULT_RELAY_LIMIT, DEFAULT_SUBAGENT_LIMIT, HarnessPrefs, ProjectAgent,
@@ -68,9 +70,13 @@ pub struct ProjectInfo {
     /// Agents du projet ; le premier est l'agent par défaut.
     #[serde(default)]
     pub agents: Vec<ProjectAgent>,
-    /// Surcharge le mode d'écriture des réglages.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub write_mode: Option<WriteMode>,
+    /// Les réglages que le projet remplace (mode d'écriture, conteneurs,
+    /// limites, approbations…), rangés à plat (voir `docs/securite.md`).
+    #[serde(flatten)]
+    pub overrides: Overrides,
+    /// Projet archivé : les agents sont arrêtés et ne se réveillent plus.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
     /// Accent propre au projet (`#rrggbb`) ; aucun : celui des réglages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accent: Option<String>,
@@ -144,7 +150,8 @@ impl Store {
             created_at: now.clone(),
             updated_at: now,
             agents: Vec::new(),
-            write_mode: None,
+            overrides: Overrides::default(),
+            archived: false,
             accent: None,
             extra_folders: Vec::new(),
             workdir: None,
@@ -326,6 +333,12 @@ impl Journal {
                  activities  TEXT NOT NULL,
                  context     TEXT NOT NULL DEFAULT '[]'
              );
+             CREATE TABLE IF NOT EXISTS approvals (
+                 agent_id TEXT NOT NULL,
+                 kind     TEXT NOT NULL,
+                 at       TEXT NOT NULL,
+                 PRIMARY KEY (agent_id, kind)
+             );
              CREATE TABLE IF NOT EXISTS channels (
                  id         TEXT PRIMARY KEY,
                  name       TEXT NOT NULL,
@@ -353,6 +366,26 @@ impl Journal {
             )?;
         }
         Ok(())
+    }
+
+    /// Retient que l'humain a accordé une catégorie d'actions à un agent
+    /// (mode « la première fois »).
+    pub fn remember_approval(&self, agent_id: &str, kind: ApprovalKind) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO approvals (agent_id, kind, at) VALUES (?1, ?2, ?3)",
+            params![agent_id, word(&kind), now()],
+        )?;
+        Ok(())
+    }
+
+    /// L'humain a-t-il déjà accordé cette catégorie à cet agent ?
+    pub fn is_approved(&self, agent_id: &str, kind: ApprovalKind) -> Result<bool> {
+        let n: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM approvals WHERE agent_id = ?1 AND kind = ?2",
+            params![agent_id, word(&kind)],
+            |r| r.get(0),
+        )?;
+        Ok(n > 0)
     }
 
     /// Enregistre un nouveau canal privé.
@@ -1055,12 +1088,49 @@ mod tests {
     }
 
     #[test]
+    fn a_project_saved_before_the_inheritance_is_read_as_is() {
+        let old = r#"{"id":"p1","name":"Ancien","createdAt":"t","updatedAt":"t",
+            "agents":[{"id":"a1","name":"A","harness":"opencode"}],"writeMode":"suggestion"}"#;
+        let info: ProjectInfo = serde_json::from_str(old).unwrap();
+        assert_eq!(info.overrides.write_mode, Some(WriteMode::Suggestion));
+        assert_eq!(info.agents[0].overrides, Overrides::default());
+        assert!(!info.archived);
+        // Et il se réécrit à la même place, sans champ vide.
+        let json = serde_json::to_value(&info).unwrap();
+        assert_eq!(json["writeMode"], "suggestion");
+        assert!(json.get("overrides").is_none() && json.get("archived").is_none());
+        assert!(json["agents"][0].get("approvals").is_none());
+        let mut agent = info.agents[0].clone();
+        agent.overrides.cpus = Some(Limit::Fixed(2));
+        assert_eq!(serde_json::to_value(&agent).unwrap()["cpus"], 2);
+    }
+
+    #[test]
+    fn an_approval_is_remembered_per_agent_and_kind() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let p = store.create_project("a").unwrap();
+        let j = store.journal(&p.id).unwrap();
+        assert!(!j.is_approved("a1", ApprovalKind::Delete).unwrap());
+        j.remember_approval("a1", ApprovalKind::Delete).unwrap();
+        // Deux fois ne gêne pas.
+        j.remember_approval("a1", ApprovalKind::Delete).unwrap();
+        assert!(j.is_approved("a1", ApprovalKind::Delete).unwrap());
+        assert!(!j.is_approved("a2", ApprovalKind::Delete).unwrap());
+        assert!(!j.is_approved("a1", ApprovalKind::Permission).unwrap());
+        // Gardé dans le journal du projet.
+        let again = store.journal(&p.id).unwrap();
+        assert!(again.is_approved("a1", ApprovalKind::Delete).unwrap());
+    }
+
+    #[test]
     fn project_settings_survive_snapshots() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(dir.path()).unwrap();
         let p = store.create_project("p").unwrap();
         assert!(p.agents.is_empty());
-        assert_eq!(p.write_mode, None);
+        assert_eq!(p.overrides, Overrides::default());
+        assert!(!p.archived, "un projet n'est pas archivé par défaut");
         assert_eq!(p.accent, None, "aucun accent propre par défaut");
         assert!(p.extra_folders.is_empty());
         assert_eq!(p.workdir, None, "espace-agents par défaut");
@@ -1079,11 +1149,13 @@ mod tests {
             spawned_by: None,
             based_on: None,
             folders: Some(vec!["Docs".into()]),
+            overrides: Default::default(),
         }];
         let updated = store
             .update_project(&p.id, |info| {
                 info.agents = agents.clone();
-                info.write_mode = Some(WriteMode::Suggestion);
+                info.overrides.write_mode = Some(WriteMode::Suggestion);
+                info.archived = true;
                 info.accent = Some("#4a9eff".into());
                 info.extra_folders = vec![ExtraFolder {
                     path: "/d".into(),
@@ -1103,7 +1175,8 @@ mod tests {
         store.save_snapshot(&p.id, &doc).unwrap();
         let again = store.project(&p.id).unwrap();
         assert_eq!(again.agents, agents);
-        assert_eq!(again.write_mode, Some(WriteMode::Suggestion));
+        assert_eq!(again.overrides.write_mode, Some(WriteMode::Suggestion));
+        assert!(again.archived);
         assert_eq!(again.accent.as_deref(), Some("#4a9eff"));
         assert_eq!(again.extra_folders[0].name, "D");
         assert_eq!(again.workdir.as_deref(), Some("/travail"));

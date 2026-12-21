@@ -1,5 +1,6 @@
 import { Show, createSignal } from "solid-js";
 
+import ArretUrgence from "./components/ArretUrgence";
 import ProjectList from "./components/ProjectList";
 import ProjectView from "./components/ProjectView";
 
@@ -16,8 +17,11 @@ export function openProject(id: string | null) {
 
 export default function App() {
   return (
-    <Show when={route()} keyed fallback={<ProjectList onOpen={openProject} />}>
-      {(id) => <ProjectView projectId={id} onLeave={() => openProject(null)} />}
-    </Show>
+    <>
+      <ArretUrgence projectId={route()} />
+      <Show when={route()} keyed fallback={<ProjectList onOpen={openProject} />}>
+        {(id) => <ProjectView projectId={id} onLeave={() => openProject(null)} />}
+      </Show>
+    </>
   );
 }

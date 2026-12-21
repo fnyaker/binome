@@ -416,8 +416,25 @@ fn selinux_at(dir: &Path) -> bool {
     dir.join("enforce").exists()
 }
 
+/// L'étiquette posée sur chaque conteneur d'agent, avec l'id de son projet :
+/// l'arrêt d'urgence retrouve ainsi les conteneurs de Binome.
+pub const PROJECT_LABEL: &str = "fr.binome.projet";
+
+/// Ce qui change d'un lancement à l'autre, en plus de l'image et des dossiers
+/// de base.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunOptions {
+    /// L'id du projet, pour l'étiquette [`PROJECT_LABEL`].
+    pub project: String,
+    /// Les valeurs de `-v` des dossiers supplémentaires (voir [`volumes`]).
+    pub volumes: Vec<String>,
+    /// `--cpus`, absent : aucune limite.
+    pub cpus: Option<String>,
+    /// `--memory`, absent : aucune limite.
+    pub memory: Option<String>,
+}
+
 /// `<moteur> run …` : lance le programme ACP du harness dans le conteneur.
-/// `extra` : les valeurs de `-v` des dossiers supplémentaires (voir [`volumes`]).
 pub fn run_command(
     runtime: &Runtime,
     image: &str,
@@ -425,23 +442,21 @@ pub fn run_command(
     project_dir: &Path,
     home_copy: &Path,
     recipe: &ContainerRecipe,
-    extra: &[String],
+    options: &RunOptions,
 ) -> AcpCommand {
-    let mut args: Vec<String> = [
-        "run",
-        "--rm",
-        "-i",
-        "--init",
-        "--name",
-        name,
-        "--network",
-        "host",
-        "--security-opt",
-        "label=disable",
-        "-v",
-    ]
-    .map(String::from)
-    .to_vec();
+    let extra = &options.volumes;
+    let mut args: Vec<String> = ["run", "--rm", "-i", "--init", "--name", name, "--label"]
+        .map(String::from)
+        .to_vec();
+    args.push(format!("{PROJECT_LABEL}={}", options.project));
+    args.extend(["--network", "host", "--security-opt", "label=disable"].map(String::from));
+    if let Some(cpus) = &options.cpus {
+        args.extend(["--cpus".to_string(), cpus.clone()]);
+    }
+    if let Some(memory) = &options.memory {
+        args.extend(["--memory".to_string(), memory.clone()]);
+    }
+    args.push("-v".into());
     args.push(format!("{}:/projet", project_dir.display()));
     args.push("-v".into());
     args.push(format!("{}:/root", home_copy.display()));
@@ -462,6 +477,66 @@ pub fn run_command(
         args,
         env: vec![],
     }
+}
+
+/// `<moteur> ps -aq --filter label=…` : les conteneurs de Binome, d'un projet
+/// ou de tous.
+pub fn list_command(runtime: &Runtime, project: Option<&str>) -> AcpCommand {
+    let filter = match project {
+        Some(id) => format!("label={PROJECT_LABEL}={id}"),
+        None => format!("label={PROJECT_LABEL}"),
+    };
+    AcpCommand {
+        program: runtime.path.clone(),
+        args: vec!["ps".into(), "-aq".into(), "--filter".into(), filter],
+        env: vec![],
+    }
+}
+
+/// Lance une commande du moteur et rend sa sortie, ou une erreur qui la nomme.
+async fn engine_output(command: &AcpCommand) -> Result<String, String> {
+    let mut child = Command::new(&command.program);
+    child
+        .args(&command.args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    let what = command.args.first().map_or("", String::as_str);
+    let output = child
+        .output()
+        .await
+        .map_err(|e| format!("{} {what} : {e}", command.program.display()))?;
+    if !output.status.success() {
+        return Err(format!(
+            "{} {what} a échoué ({})",
+            command.program.display(),
+            output.status
+        ));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Retire de force (`rm -f`) les conteneurs de Binome d'un projet, ou de
+/// tous : l'arrêt d'urgence. Rend le nombre de conteneurs retirés.
+pub async fn remove_labelled(runtime: &Runtime, project: Option<&str>) -> Result<usize, String> {
+    let listed = engine_output(&list_command(runtime, project)).await?;
+    let ids: Vec<&str> = listed
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    if ids.is_empty() {
+        return Ok(0);
+    }
+    let mut args = vec!["rm".to_string(), "-f".to_string()];
+    args.extend(ids.iter().map(|id| id.to_string()));
+    engine_output(&AcpCommand {
+        program: runtime.path.clone(),
+        args,
+        env: vec![],
+    })
+    .await?;
+    Ok(ids.len())
 }
 
 /// `<moteur> rm -f <nom>` : retire le conteneur (Docker ne l'arrête pas quand
@@ -1005,6 +1080,129 @@ exit 0
         assert!(container_name("É_.-É", "ÉÉ", "É").chars().all(allowed));
     }
 
+    /// Les options d'un lancement dans le projet `p1`, sans limite.
+    fn options(volumes: &[String]) -> RunOptions {
+        RunOptions {
+            project: "p1".into(),
+            volumes: volumes.to_vec(),
+            cpus: None,
+            memory: None,
+        }
+    }
+
+    #[test]
+    fn the_limits_come_before_the_mounts() {
+        let cmd = run_command(
+            &podman(),
+            "binome-opencode:abc",
+            "binome-p1-a1-ab12",
+            Path::new("/données/p1/espace-agents"),
+            Path::new("/données/.conteneurs/opencode/home"),
+            &recipe("opencode"),
+            &RunOptions {
+                cpus: Some("4".into()),
+                memory: Some("4096m".into()),
+                ..options(&[])
+            },
+        );
+        let mut expected = run_prefix();
+        let v = expected.iter().position(|a| a == "-v").unwrap();
+        expected.splice(v..v, ["--cpus", "4", "--memory", "4096m"].map(String::from));
+        expected.extend(["binome-opencode:abc", "opencode", "acp"].map(String::from));
+        assert_eq!(cmd.args, expected);
+        // Une seule limite : l'autre est omise.
+        let only_memory = run_command(
+            &podman(),
+            "i",
+            "n",
+            Path::new("/p"),
+            Path::new("/h"),
+            &recipe("opencode"),
+            &RunOptions {
+                memory: Some("512m".into()),
+                ..options(&[])
+            },
+        );
+        assert!(!only_memory.args.contains(&"--cpus".to_string()));
+        let at = only_memory
+            .args
+            .iter()
+            .position(|a| a == "--memory")
+            .unwrap();
+        assert_eq!(only_memory.args[at + 1], "512m");
+    }
+
+    #[test]
+    fn the_containers_of_binome_are_found_by_their_label() {
+        let engine = podman();
+        let one = list_command(&engine, Some("p1"));
+        assert_eq!(one.program, engine.path);
+        assert_eq!(
+            one.args,
+            ["ps", "-aq", "--filter", "label=fr.binome.projet=p1"]
+        );
+        assert_eq!(
+            list_command(&docker(), None).args,
+            ["ps", "-aq", "--filter", "label=fr.binome.projet"]
+        );
+    }
+
+    /// Un faux moteur pour l'arrêt d'urgence : `ps` donne le contenu de
+    /// `conteneurs` (et note son filtre), `rm` note ses arguments.
+    fn sweeping_engine(dir: &Path) -> Runtime {
+        script(
+            dir,
+            "podman",
+            r#"d=$(dirname "$0")
+echo "$@" >> "$d/log"
+if [ "$1" = ps ]; then cat "$d/conteneurs" 2>/dev/null; exit 0; fi
+exit 0
+"#,
+        );
+        Runtime {
+            kind: RuntimeKind::Podman,
+            path: dir.join("podman"),
+        }
+    }
+
+    #[tokio::test]
+    async fn the_emergency_stop_removes_every_labelled_container() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = sweeping_engine(dir.path());
+        assert_eq!(remove_labelled(&engine, Some("p1")).await, Ok(0));
+        assert_eq!(
+            log(dir.path()),
+            ["ps -aq --filter label=fr.binome.projet=p1"],
+            "rien à retirer : pas de rm"
+        );
+        std::fs::write(dir.path().join("conteneurs"), "abc123\n\ndef456\n").unwrap();
+        assert_eq!(remove_labelled(&engine, None).await, Ok(2));
+        assert_eq!(
+            log(dir.path())[1..],
+            [
+                "ps -aq --filter label=fr.binome.projet",
+                "rm -f abc123 def456"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failing_engine_is_reported_by_the_emergency_stop() {
+        let dir = tempfile::tempdir().unwrap();
+        script(dir.path(), "podman", "exit 3\n");
+        let engine = Runtime {
+            kind: RuntimeKind::Podman,
+            path: dir.path().join("podman"),
+        };
+        let err = remove_labelled(&engine, None).await.unwrap_err();
+        assert!(err.contains("ps"), "{err}");
+        let missing = Runtime {
+            kind: RuntimeKind::Podman,
+            path: dir.path().join("absent"),
+        };
+        assert!(remove_labelled(&missing, None).await.is_err());
+    }
+
     /// Les arguments communs de `run`, jusqu'au `-w /projet` compris.
     fn run_prefix() -> Vec<String> {
         [
@@ -1014,6 +1212,8 @@ exit 0
             "--init",
             "--name",
             "binome-p1-a1-ab12",
+            "--label",
+            "fr.binome.projet=p1",
             "--network",
             "host",
             "--security-opt",
@@ -1041,7 +1241,7 @@ exit 0
                 project,
                 home,
                 &recipe("opencode"),
-                &[],
+                &options(&[]),
             );
             let mut expected = run_prefix();
             expected.extend(["binome-opencode:abc", "opencode", "acp"].map(String::from));
@@ -1060,7 +1260,7 @@ exit 0
             Path::new("/données/p1/espace-agents"),
             Path::new("/données/.conteneurs/opencode/home"),
             &recipe("pi"),
-            &[],
+            &options(&[]),
         );
         let mut expected = run_prefix();
         expected
@@ -1136,7 +1336,7 @@ exit 0
             Path::new("/données/p1/espace-agents"),
             Path::new("/données/.conteneurs/opencode/home"),
             &recipe("opencode"),
-            &extra,
+            &options(&extra),
         );
         let mut expected = run_prefix();
         let w = expected.len() - 2;

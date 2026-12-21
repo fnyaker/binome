@@ -13,6 +13,10 @@ const settings = (): Settings => ({
   containers: "auto",
   accent: null,
   extraFolders: [],
+  approvals: {},
+  cpus: "auto",
+  memory: "auto",
+  emergencyShortcut: "Ctrl+Shift+Backspace",
 });
 
 const harness = (id: string, options: ConfigOption[] = []): Harness => ({
@@ -122,6 +126,16 @@ describe("agents d'un projet", () => {
     expect(T.updateAgent(list, "a", { effort: "low" })[1]).toBe(list[1]);
     expect(T.makeDefaultAgent(list, "b").map((a) => a.id)).toEqual(["b", "a"]);
     expect(T.makeDefaultAgent(list, "z")).toBe(list);
+  });
+
+  it("remplace un agent tout entier, réglage hérité compris", () => {
+    const withCpus = T.updateAgent(list, "a", { cpus: 2 });
+    const { cpus: _, ...sans } = withCpus[0];
+    const replaced = T.replaceAgent(withCpus, sans);
+    expect(replaced[0]).toEqual(pa("a", "Assistant"));
+    expect("cpus" in replaced[0]).toBe(false);
+    expect(replaced[1]).toBe(withCpus[1]);
+    expect(T.replaceAgent(list, { ...pa("z", "Z") })).toEqual(list);
   });
 });
 

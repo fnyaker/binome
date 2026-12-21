@@ -2,7 +2,7 @@
 # Faux moteur de conteneurs pour le test navigateur : il se fait appeler
 # `podman` et fait passer les agents par le chemin « conteneur » du moteur.
 # `image inspect` échoue jusqu'à la première construction, `build` réussit, `rm`
-# ne fait rien ; `run` lit ses options comme un vrai moteur, se place dans le
+# et `ps` (arrêt d'urgence) ne font rien ; `run` lit ses options comme un vrai moteur, se place dans le
 # dossier monté sur /projet, et lance le faux harness (`BINOME_FAUX_HARNESS`) à
 # la place du programme du conteneur, avec les arguments qui le suivent.
 d="$HOME/.faux-podman"
@@ -10,14 +10,14 @@ mkdir -p "$d"
 case "$1" in
   image) [ -e "$d/image" ]; exit $? ;;
   build) touch "$d/image"; exit 0 ;;
-  rm) exit 0 ;;
+  rm|ps) exit 0 ;;
 esac
 [ "$1" = run ] || exit 64
 shift
 while [ $# -gt 0 ]; do
   case "$1" in
     --rm|-i|--init) shift ;;
-    --name|--network|--security-opt) shift 2 ;;
+    --name|--label|--network|--security-opt|--cpus|--memory) shift 2 ;;
     -v) case "$2" in *:/projet) host="${2%:/projet}" ;; esac; shift 2 ;;
     -w) shift 2 ;;
     -e) export "$2"; shift 2 ;;

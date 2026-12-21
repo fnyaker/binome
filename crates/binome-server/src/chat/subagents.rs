@@ -8,7 +8,7 @@
 //! sont décrites dans `docs/canevas-et-sous-agents.md`.
 
 use binome_core::protocol::{MessageStatus, ServerMsg};
-use binome_store::{DEFAULT_SUBAGENT_LIMIT, ProjectAgent};
+use binome_store::ProjectAgent;
 
 use super::{Chat, Inner, State, new_message};
 
@@ -167,11 +167,11 @@ impl Chat {
                 base.name.trim()
             ));
         }
+        let caller = project.agents.iter().find(|a| a.id == agent_id);
         let limit = self
             .inner
-            .store
-            .settings()
-            .map_or(DEFAULT_SUBAGENT_LIMIT, |s| s.subagent_limit);
+            .effective(&project, caller.map(|a| &a.overrides))
+            .subagent_limit;
         let alive = project
             .agents
             .iter()
@@ -200,6 +200,7 @@ impl Chat {
             spawned_by: Some(agent_id.to_string()),
             based_on: Some(base.id.clone()),
             folders: base.folders.clone(),
+            overrides: base.overrides.clone(),
         };
         let info = self
             .inner
@@ -343,6 +344,8 @@ mod tests {
             spawned_by: None,
             based_on: None,
             folders: None,
+
+            overrides: Default::default(),
         }
     }
 

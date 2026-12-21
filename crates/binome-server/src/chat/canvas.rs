@@ -9,6 +9,7 @@ use std::collections::HashSet;
 
 use binome_core::loro::LoroDoc;
 use binome_core::ops::{self, ElementInfo};
+use binome_core::protocol::ApprovalKind;
 use binome_core::schema::{self, kind};
 use serde_json::Value;
 
@@ -39,7 +40,6 @@ pub(crate) fn call(
         }),
         "ajouter_note" => add_note(room, agent_id, args),
         "modifier_element" => modify(room, agent_id, args),
-        "supprimer_element" => delete(room, agent_id, args),
         "creer_sous_canevas" => add_subcanvas(room, agent_id, args),
         _ => return None,
     })
@@ -113,16 +113,41 @@ fn modify(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
     Ok(format!("Élément {id} modifié."))
 }
 
-fn delete(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
+/// `supprimer_element` : attend l'accord de l'humain selon le mode
+/// d'approbation des suppressions (voir `docs/securite.md`).
+pub(crate) async fn delete(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
     let id = text_arg(args, "id")?;
     let actor = caller(room, agent_id)?;
-    element_or_error(room, id)?;
+    let element = element_or_error(room, id)?;
+    room.chat()
+        .approve(agent_id, ApprovalKind::Delete, &deletion_title(&element))
+        .await?;
     room.edit(&actor, "élément supprimé", |doc| {
         ops::delete_element(doc, id)
     })
     .map_err(|e| format!("Suppression impossible : {e}"))?;
     Ok(format!("Élément {id} supprimé."))
 }
+
+/// Le titre de la demande de suppression d'un élément.
+fn deletion_title(e: &ElementInfo) -> String {
+    let what = if e.kind == kind::PORTAL {
+        "le portail"
+    } else {
+        "la note"
+    };
+    let line = e.text.replace("\r\n", "\n").replace('\n', " / ");
+    let short: String = line.chars().take(TITLE_LENGTH).collect();
+    let more = if line.chars().count() > TITLE_LENGTH {
+        "…"
+    } else {
+        ""
+    };
+    format!("Supprimer {what} « {short}{more} » ({})", e.id)
+}
+
+/// Longueur du texte d'un élément dans le titre d'une demande.
+const TITLE_LENGTH: usize = 60;
 
 fn add_subcanvas(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
     let name = text_arg(args, "nom")?.trim();
@@ -495,6 +520,41 @@ mod tests {
         ops::create_element(&doc, ROOT_CANVAS, "note", 150.0, 30.0, 50.0, 10.0, "").unwrap();
         ops::create_element(&doc, ROOT_CANVAS, "note", 0.0, 0.0, 10.0, 10.0, "").unwrap();
         assert_eq!(place(&doc, ROOT_CANVAS, None, None), (240.0, 30.0));
+    }
+
+    fn element(kind: &str, text: &str) -> ElementInfo {
+        ElementInfo {
+            id: "e1".into(),
+            canvas: ROOT_CANVAS.into(),
+            kind: kind.into(),
+            x: 0.0,
+            y: 0.0,
+            w: 20.0,
+            h: 20.0,
+            text: text.into(),
+            target: None,
+        }
+    }
+
+    #[test]
+    fn a_deletion_names_the_element_on_one_short_line() {
+        assert_eq!(
+            deletion_title(&element(kind::NOTE, "deux\r\nlignes\nici")),
+            "Supprimer la note « deux / lignes / ici » (e1)"
+        );
+        assert_eq!(
+            deletion_title(&element(kind::PORTAL, "Détails")),
+            "Supprimer le portail « Détails » (e1)"
+        );
+        let sixty = "é".repeat(60);
+        assert_eq!(
+            deletion_title(&element(kind::NOTE, &sixty)),
+            format!("Supprimer la note « {sixty} » (e1)")
+        );
+        assert_eq!(
+            deletion_title(&element(kind::NOTE, &format!("{sixty}x"))),
+            format!("Supprimer la note « {sixty}… » (e1)")
+        );
     }
 
     #[test]

@@ -1,0 +1,299 @@
+//! Sécurité de la conversation : approbations, arrêt d'urgence, projet
+//! archivé. Les règles sont décrites dans `docs/securite.md`.
+
+use std::time::Duration;
+
+use binome_agents::Agents;
+use binome_agents::container;
+use binome_core::protocol::{
+    AgentState, ApprovalKind, Permission, PermissionKind, PermissionOption, ServerMsg,
+};
+use binome_store::ProjectInfo;
+use binome_store::heritage::{ApprovalMode, Effective, Overrides};
+
+use super::{Chat, Inner, PendingPermission, State};
+
+/// Délai de réponse de l'humain à une approbation de Binome : le pont MCP
+/// abandonne une requête à 120 secondes.
+pub(crate) const APPROVAL_TIMEOUT: Duration = Duration::from_secs(100);
+
+/// L'option qui accorde une demande de Binome.
+const ALLOW: &str = "autoriser";
+/// L'option qui la refuse.
+const REFUSE: &str = "refuser";
+
+pub(crate) const HALTED_TEXT: &str = "Arrêt d'urgence : agents, sous-agents et conteneurs arrêtés. Rien ne repart seul : écris un message pour relancer.";
+pub(crate) const ARCHIVING_TEXT: &str = "Projet archivé : les agents et sous-agents sont arrêtés.";
+pub(crate) const ARCHIVED_TEXT: &str = "Ce projet est archivé : les agents ne travaillent pas. Désarchive-le dans les réglages du projet pour les relancer.";
+pub(crate) const ARCHIVED_TOOL_TEXT: &str =
+    "Le projet est archivé : il est en lecture seule pour les agents.";
+
+/// Les outils MCP qui écrivent : refusés dans un projet archivé.
+pub(crate) const WRITE_TOOLS: [&str; 8] = [
+    "ecrire",
+    "ouvrir_canal",
+    "ajouter_note",
+    "modifier_element",
+    "supprimer_element",
+    "creer_sous_canevas",
+    "creer_sous_agent",
+    "tuer_sous_agent",
+];
+
+/// L'option qu'une approbation automatique choisit pour le harness : la
+/// première `allow_once`, sinon la première `allow_always`.
+pub(crate) fn allow_option(options: &[PermissionOption]) -> Option<String> {
+    [PermissionKind::AllowOnce, PermissionKind::AllowAlways]
+        .iter()
+        .find_map(|kind| options.iter().find(|o| o.kind == *kind))
+        .map(|o| o.option_id.clone())
+}
+
+/// Les choix d'une demande de Binome.
+fn binome_options() -> Vec<PermissionOption> {
+    vec![
+        PermissionOption {
+            option_id: ALLOW.into(),
+            name: "Autoriser".into(),
+            kind: PermissionKind::AllowOnce,
+        },
+        PermissionOption {
+            option_id: REFUSE.into(),
+            name: "Refuser".into(),
+            kind: PermissionKind::RejectOnce,
+        },
+    ]
+}
+
+impl Inner {
+    /// Les réglages effectifs du projet, ou d'un de ses agents.
+    pub(super) fn effective(&self, project: &ProjectInfo, agent: Option<&Overrides>) -> Effective {
+        self.store
+            .settings()
+            .unwrap_or_default()
+            .effective(&project.overrides, agent)
+    }
+
+    /// Le mode d'approbation d'une catégorie pour un agent du projet.
+    pub(super) fn approval_mode(&self, agent_id: &str, kind: ApprovalKind) -> ApprovalMode {
+        let Ok(project) = self.store.project(&self.project_id) else {
+            return ApprovalMode::Ask;
+        };
+        let agent = project.agents.iter().find(|a| a.id == agent_id);
+        self.effective(&project, agent.map(|a| &a.overrides))
+            .approval(kind)
+    }
+
+    /// L'action passe-t-elle sans demander ?
+    pub(super) fn granted(&self, agent_id: &str, kind: ApprovalKind, mode: ApprovalMode) -> bool {
+        match mode {
+            ApprovalMode::Auto => true,
+            ApprovalMode::Ask => false,
+            ApprovalMode::First => self
+                .journal
+                .lock()
+                .unwrap()
+                .is_approved(agent_id, kind)
+                .unwrap_or(false),
+        }
+    }
+
+    /// Retient un accord donné en mode « la première fois ».
+    pub(super) fn remember(&self, agent_id: &str, kind: ApprovalKind) {
+        if let Err(e) = self
+            .journal
+            .lock()
+            .unwrap()
+            .remember_approval(agent_id, kind)
+        {
+            Self::log_store_error("approbation non retenue", &e);
+        }
+    }
+
+    /// Arrête tous les agents du projet (tâches, processus, messages en
+    /// cours, demandes, files) ; plus rien ne repart sans l'humain. Rend le
+    /// nombre d'agents qui travaillaient ou avaient une session.
+    pub(super) fn stop_everything(&self, st: &mut State) -> usize {
+        let ids: Vec<String> = st.agents.keys().cloned().collect();
+        let mut stopped = 0;
+        for id in ids {
+            let Some(rt) = st.agents.get(&id) else {
+                continue;
+            };
+            if rt.running || rt.session.is_some() {
+                stopped += 1;
+            }
+            let calm = rt.state == AgentState::Idle && rt.detail.is_none();
+            self.stop_runtime(st, &id);
+            if !calm {
+                self.emit(&ServerMsg::AgentState {
+                    agent_id: id.clone(),
+                    state: AgentState::Idle,
+                    detail: None,
+                });
+            }
+        }
+        // Les demandes de Binome d'un agent qui ne tournait pas.
+        for p in std::mem::take(&mut st.permissions) {
+            self.emit(&ServerMsg::PermissionDone {
+                request_id: p.info.request_id,
+            });
+        }
+        st.halted = true;
+        stopped
+    }
+}
+
+impl Chat {
+    /// Demande à l'humain d'approuver une action de l'agent, selon le mode de
+    /// sa catégorie. `Err` : le texte à rendre à l'agent.
+    pub(crate) async fn approve(
+        &self,
+        agent_id: &str,
+        kind: ApprovalKind,
+        title: &str,
+    ) -> Result<(), String> {
+        let inner = &self.inner;
+        let mode = inner.approval_mode(agent_id, kind);
+        if inner.granted(agent_id, kind, mode) {
+            return Ok(());
+        }
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let request_id = binome_core::new_id();
+        {
+            let mut st = inner.state.lock().unwrap();
+            if st.closed {
+                return Err("Le projet est fermé.".into());
+            }
+            // La carte va sous le message en cours de l'agent, s'il en a un.
+            let message_id = st
+                .in_flight
+                .values()
+                .find(|m| m.author_id == agent_id)
+                .map(|m| m.id.clone());
+            let info = Permission {
+                request_id: request_id.clone(),
+                agent_id: agent_id.to_string(),
+                message_id: message_id.clone().unwrap_or_default(),
+                title: title.to_string(),
+                options: binome_options(),
+                kind,
+                remember: mode == ApprovalMode::First,
+            };
+            inner.emit(&ServerMsg::Permission(info.clone()));
+            st.permissions.push(PendingPermission {
+                info,
+                reply: Some(tx),
+            });
+            if message_id.is_some() {
+                inner.set_state(&mut st, agent_id, AgentState::Waiting, None);
+            }
+        }
+        match tokio::time::timeout(inner.approval_timeout, rx).await {
+            Ok(Ok(Some(choice))) if choice == ALLOW => Ok(()),
+            Ok(Ok(_)) => Err(format!("L'humain a refusé : {title}.")),
+            Ok(Err(_)) => Err(format!("La demande a été annulée : {title}.")),
+            Err(_) => {
+                let mut st = inner.state.lock().unwrap();
+                st.permissions.retain(|p| p.info.request_id != request_id);
+                inner.emit(&ServerMsg::PermissionDone { request_id });
+                inner.resume_after_answer(&mut st, agent_id);
+                Err("L'humain n'a pas répondu à temps.".into())
+            }
+        }
+    }
+
+    /// Arrêt d'urgence du projet : tous ses agents et sous-agents. Les
+    /// conteneurs sont retirés par [`sweep_containers`]. Rend le nombre
+    /// d'agents arrêtés.
+    pub fn emergency_stop(&self) -> usize {
+        let inner = &self.inner;
+        let mut st = inner.state.lock().unwrap();
+        if st.closed {
+            return 0;
+        }
+        let stopped = inner.stop_everything(&mut st);
+        inner.post_system(&mut st, HALTED_TEXT);
+        stopped
+    }
+
+    /// Le projet vient d'être archivé : ses agents s'arrêtent.
+    pub fn archive(&self) {
+        let inner = &self.inner;
+        let mut st = inner.state.lock().unwrap();
+        if st.closed {
+            return;
+        }
+        inner.stop_everything(&mut st);
+        inner.post_system(&mut st, ARCHIVING_TEXT);
+    }
+
+    /// Le projet est-il archivé ?
+    pub(crate) fn is_archived(&self) -> bool {
+        self.inner
+            .store
+            .project(&self.inner.project_id)
+            .is_ok_and(|p| p.archived)
+    }
+}
+
+impl Inner {
+    /// Une demande vient d'être close : un agent qui l'attendait en plein tour
+    /// se remet au travail.
+    pub(super) fn resume_after_answer(&self, st: &mut State, agent_id: &str) {
+        if st
+            .agents
+            .get(agent_id)
+            .is_some_and(|rt| rt.state == AgentState::Waiting)
+        {
+            self.set_state(st, agent_id, AgentState::Thinking, None);
+        }
+    }
+}
+
+/// Retire de force les conteneurs de Binome d'un projet (`Some`) ou de toute
+/// l'application, avec chaque moteur détecté. Rend le nombre retiré.
+pub async fn sweep_containers(agents: &Agents, project: Option<&str>) -> usize {
+    let mut removed = 0;
+    for runtime in agents.snapshot().await.container_runtimes {
+        match container::remove_labelled(&runtime, project).await {
+            Ok(n) => removed += n,
+            Err(e) => tracing::warn!("arrêt d'urgence : {e}"),
+        }
+    }
+    removed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn option(id: &str, kind: PermissionKind) -> PermissionOption {
+        PermissionOption {
+            option_id: id.into(),
+            name: id.into(),
+            kind,
+        }
+    }
+
+    #[test]
+    fn an_automatic_approval_prefers_allowing_once() {
+        let options = [
+            option("non", PermissionKind::RejectOnce),
+            option("toujours", PermissionKind::AllowAlways),
+            option("oui", PermissionKind::AllowOnce),
+        ];
+        assert_eq!(allow_option(&options).as_deref(), Some("oui"));
+        assert_eq!(allow_option(&options[..2]).as_deref(), Some("toujours"));
+        assert_eq!(allow_option(&options[..1]), None);
+        assert_eq!(allow_option(&[]), None);
+    }
+
+    #[test]
+    fn a_binome_request_offers_to_allow_or_refuse() {
+        let options = binome_options();
+        assert_eq!(allow_option(&options).as_deref(), Some(ALLOW));
+        assert_eq!(options[1].option_id, REFUSE);
+        assert!(options[1].kind.is_reject());
+    }
+}

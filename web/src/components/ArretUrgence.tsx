@@ -1,0 +1,65 @@
+import { Show, createResource, createSignal, onCleanup, onMount } from "solid-js";
+
+import { Settings, api } from "../api";
+import { DEFAULT_SHORTCUT, REGLAGES_CHANGES, matchesShortcut, stopSummary } from "../securite";
+
+/** Arrêt d'urgence, toujours visible : dans un projet, il arrête ses agents,
+ * sous-agents et conteneurs ; sur la liste des projets, ou avec « Toute
+ * l'application », tout Binome. Le raccourci des réglages fait de même. */
+export default function ArretUrgence(props: { projectId: string | null }) {
+  const [settings, { mutate }] = createResource(api.settings);
+  const [report, setReport] = createSignal<string | null>(null);
+  const [busy, setBusy] = createSignal(false);
+  const shortcut = () => settings()?.emergencyShortcut ?? DEFAULT_SHORTCUT;
+
+  const stop = async (project: string | null) => {
+    setBusy(true);
+    try {
+      setReport(stopSummary(await api.emergencyStop(project ?? undefined)));
+    } catch (e) {
+      setReport(`Arrêt impossible : ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onKey = (e: KeyboardEvent) => {
+    if (!matchesShortcut(e, shortcut())) return;
+    e.preventDefault();
+    stop(props.projectId);
+  };
+  const onSettings = (e: Event) => mutate((e as CustomEvent<Settings>).detail);
+  onMount(() => {
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener(REGLAGES_CHANGES, onSettings);
+  });
+  onCleanup(() => {
+    window.removeEventListener("keydown", onKey, true);
+    window.removeEventListener(REGLAGES_CHANGES, onSettings);
+  });
+
+  return (
+    <div class="emergency" role="region" aria-label="Arrêt d'urgence">
+      <button
+        class="emergency-stop"
+        aria-label="Arrêt d'urgence"
+        aria-keyshortcuts={shortcut().replace(/Ctrl/, "Control")}
+        title={`Arrête tous les agents, sous-agents et conteneurs${props.projectId ? " du projet" : " de l'application"} (${shortcut()})`}
+        disabled={busy()}
+        onClick={() => stop(props.projectId)}
+      >
+        Arrêt d'urgence
+      </button>
+      <Show when={props.projectId}>
+        <button class="link small emergency-all" disabled={busy()} onClick={() => stop(null)}>
+          Toute l'application
+        </button>
+      </Show>
+      <Show when={report()}>
+        <span class="small emergency-report" role="status">
+          {report()}
+        </span>
+      </Show>
+    </div>
+  );
+}

@@ -1,0 +1,109 @@
+import { For, Match, Show, Switch, createSignal } from "solid-js";
+
+import { Limit, Overrides, ProjectAgent, Settings } from "../api";
+import { Cle, Reglage, afficher, ecrire, etat, reglagesDe } from "../heritage";
+import LimitField from "./LimitField";
+
+/** Rubrique « Réglages hérités » des réglages du projet : pour le projet ou un
+ * de ses agents, chaque réglage avec sa source (hérité ou remplacé) et un
+ * bouton « Hériter » (voir docs/securite.md). */
+export default function ReglagesHerites(props: {
+  settings: Settings;
+  projet: Overrides;
+  agents: ProjectAgent[];
+  onProjet: (o: Overrides) => void;
+  onAgent: (a: ProjectAgent) => void;
+}) {
+  // "" : le projet ; sinon l'id d'un agent.
+  const [niveau, setNiveau] = createSignal("");
+  const agent = () => props.agents.find((a) => a.id === niveau()) ?? null;
+  const nom = () => agent()?.name ?? "Projet";
+  const reglages = () => reglagesDe(agent() ? "agent" : "projet");
+  const changer = (cle: Cle, valeur: string | number | undefined) => {
+    const a = agent();
+    if (a) props.onAgent(ecrire(a, cle, valeur));
+    else props.onProjet(ecrire(props.projet, cle, valeur));
+  };
+
+  const Controle = (p: { r: Reglage }) => {
+    const e = () => etat(props.settings, props.projet, agent(), p.r.cle);
+    const label = () => `${p.r.libelle} (${nom()})`;
+    return (
+      <Switch>
+        <Match when={p.r.sorte === "choix"}>
+          <select aria-label={label()} value={String(e().valeur)} onChange={(ev) => changer(p.r.cle, ev.currentTarget.value)}>
+            <For each={p.r.choix}>{(c) => <option value={c.valeur}>{c.libelle}</option>}</For>
+          </select>
+        </Match>
+        <Match when={p.r.sorte === "nombre"}>
+          <input
+            type="number"
+            min={p.r.min}
+            step="1"
+            aria-label={label()}
+            value={e().valeur}
+            onChange={(ev) => {
+              const v = ev.currentTarget.valueAsNumber;
+              if (Number.isFinite(v)) changer(p.r.cle, Math.max(p.r.min ?? 0, Math.floor(v)));
+            }}
+          />
+        </Match>
+        <Match when={p.r.sorte === "limite"}>
+          <LimitField
+            label={label()}
+            value={e().valeur as Limit}
+            min={p.r.min ?? 1}
+            auto={afficher(p.r.cle, "auto")}
+            onChange={(l) => changer(p.r.cle, l)}
+          />
+        </Match>
+      </Switch>
+    );
+  };
+
+  return (
+    <section class="reglages-herites">
+      <h3>Réglages hérités</h3>
+      <p class="muted small">
+        Chaque réglage vient des Réglages de l'application ; le projet peut le remplacer, et chaque agent peut
+        remplacer celui du projet.
+      </p>
+      <label class="field">
+        Niveau
+        <select aria-label="Niveau des réglages" value={niveau()} onChange={(e) => setNiveau(e.currentTarget.value)}>
+          <option value="">Projet</option>
+          <For each={props.agents}>{(a) => <option value={a.id}>Agent {a.name}</option>}</For>
+        </select>
+      </label>
+      <table class="agents-table reglages-table">
+        <tbody>
+          <For each={reglages()}>
+            {(r) => {
+              const e = () => etat(props.settings, props.projet, agent(), r.cle);
+              return (
+                <tr data-cle={r.cle} data-remplace={e().remplace}>
+                  <td>{r.libelle}</td>
+                  <td>
+                    <Controle r={r} />
+                  </td>
+                  <td>
+                    <span class="chip" classList={{ ready: e().remplace }}>
+                      {e().libelle}
+                    </span>
+                  </td>
+                  <td class="row-actions">
+                    <Show when={e().remplace}>
+                      <button class="link small" aria-label={`Hériter : ${r.libelle} (${nom()})`} onClick={() => changer(r.cle, undefined)}>
+                        Hériter
+                      </button>
+                    </Show>
+                  </td>
+                </tr>
+              );
+            }}
+          </For>
+        </tbody>
+      </table>
+    </section>
+  );
+}
