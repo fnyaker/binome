@@ -9,14 +9,13 @@ use std::time::Duration;
 
 use tokio::task::JoinHandle;
 
-/// Pour chaque clé en attente : son numéro d'armement et sa tâche.
-type Armed = Arc<Mutex<HashMap<String, (u64, JoinHandle<()>)>>>;
+/// Pour chaque clé en attente : la tâche de son minuteur.
+type Armed = Arc<Mutex<HashMap<String, JoinHandle<()>>>>;
 
 /// Des minuteurs, un par clé.
 #[derive(Default)]
 pub struct Calme {
     armed: Armed,
-    next: Mutex<u64>,
 }
 
 impl Calme {
@@ -27,11 +26,6 @@ impl Calme {
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };
-        let generation = {
-            let mut next = self.next.lock().unwrap();
-            *next += 1;
-            *next
-        };
         // L'échéance part de l'appel, pas du premier tour de la tâche.
         let deadline = tokio::time::Instant::now() + delay;
         let armed = Arc::clone(&self.armed);
@@ -41,22 +35,25 @@ impl Calme {
             tokio::time::sleep_until(deadline).await;
             {
                 let mut map = armed.lock().unwrap();
-                // Réarmé entre-temps : ce minuteur n'est plus le bon.
-                if map.get(&owned).is_none_or(|(g, _)| *g != generation) {
+                // Réarmé entre-temps : la clé est à une autre tâche.
+                if map
+                    .get(&owned)
+                    .is_none_or(|task| task.id() != tokio::task::id())
+                {
                     return;
                 }
                 map.remove(&owned);
             }
             action();
         });
-        if let Some((_, old)) = map.insert(key.to_string(), (generation, task)) {
+        if let Some(old) = map.insert(key.to_string(), task) {
             old.abort();
         }
     }
 
     /// Annule le minuteur d'une clé, s'il y en a un.
     pub fn cancel(&self, key: &str) {
-        if let Some((_, task)) = self.armed.lock().unwrap().remove(key) {
+        if let Some(task) = self.armed.lock().unwrap().remove(key) {
             task.abort();
         }
     }
@@ -70,7 +67,7 @@ impl Calme {
 
 impl Drop for Calme {
     fn drop(&mut self) {
-        for (_, (_, task)) in self.armed.lock().unwrap().drain() {
+        for (_, task) in self.armed.lock().unwrap().drain() {
             task.abort();
         }
     }

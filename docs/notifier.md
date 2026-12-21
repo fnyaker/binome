@@ -191,7 +191,8 @@ ils répondent l'erreur des outils d'écriture.
   l'observation attend un nouveau délai. Un projet archivé ou arrêté
   d'urgence ne déclenche rien (le point ne bouge pas : les changements
   partiront au prochain déclenchement). Une observation retirée (par l'agent
-  ou par l'humain) ne déclenche plus rien.
+  ou par l'humain) ne déclenche plus rien, pas plus que celle d'un agent qui a
+  quitté le projet (elle reste visible : l'humain peut la retirer).
 - `notifier` : un message de **Binome** dans le fil, remis à l'agent qui
   observe seulement :
 
@@ -268,7 +269,7 @@ observes. »
 | Unitaires (`binome-core`, `observations`) | rangement, remplacement, retrait, entrées illisibles |
 | Unitaires (`binome-store`) | pairs du moteur et points dans le journal ; `observationDelay` à trois niveaux et ses bornes |
 | Unitaires (`binome-server`, `calme`) | minuteur avec horloge simulée (`tokio::time::pause`) : réarmement, une seule fois, clés indépendantes, annulation |
-| Intégration (`tests/chat/notifier.rs`) | bouton → message (agent par défaut, un autre, `@tous`, rien en attente), point gardé après réouverture, observation → notification après la frappe, observation de canevas avec le réglage, observation → sous-agent et limite, humain qui retire, arguments, projet archivé et arrêt d'urgence |
+| Intégration (`tests/chat/notifier.rs`) | bouton → message (agent par défaut, un autre, `@tous`, rien en attente), point gardé après réouverture, observation → notification après la frappe, observation de canevas avec le réglage, observation → sous-agent et limite, humain qui retire, arguments, deux observations et leurs points, sous-agent occupé, bouton après un arrêt et dans un projet archivé, agent parti, projet archivé et arrêt d'urgence |
 | Front (`notifier.ts`, `chat.ts`, `schema.ts`, `settings.ts`, `heritage.ts`) | menu, compteur, message, marques, retrait, réglage |
 | Navigateur (`e2e/notifier.spec.ts`) | l'agent observe une note, l'humain la modifie, la notification arrive ; le bouton envoie le reste ; l'humain retire l'observation |
 

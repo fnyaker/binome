@@ -37,6 +37,8 @@ describe("bouton « Notifier l'agent »", () => {
     expect(N.enAttente(counts, "tous", agents)).toBe(5);
     expect(N.enAttente({}, "tous", agents)).toBe(0);
     expect(N.enAttente(counts, "", [])).toBe(0);
+    // Sans agent, aucune clé n'est lue, même une clé « undefined ».
+    expect(N.enAttente({ undefined: 4 }, "", [])).toBe(0);
     expect(N.enAttente({}, "", agents)).toBe(0);
   });
 

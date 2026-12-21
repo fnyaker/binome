@@ -327,8 +327,9 @@ impl Room {
 
     /// L'humain a fini : l'observation envoie les changements de ce qu'elle
     /// regarde depuis son dernier déclenchement. Un projet archivé ou arrêté
-    /// d'urgence ne déclenche rien ; un déclenchement encore en cours (l'agent
-    /// ou le sous-agent travaille) fait attendre à nouveau.
+    /// d'urgence, ou un agent qui a quitté le projet, ne déclenche rien ; un
+    /// déclenchement encore en cours (l'agent ou le sous-agent travaille)
+    /// fait attendre à nouveau.
     fn fire(&self, id: &str) {
         let Some(o) = self.read(|d| observations::get(d, id)) else {
             self.forget_observation(id);
@@ -336,6 +337,13 @@ impl Room {
         };
         let chat = self.chat();
         if chat.is_archived() || chat.is_halted() {
+            return;
+        }
+        // L'agent a quitté le projet : personne à prévenir.
+        let present = chat
+            .project()
+            .is_some_and(|p| p.agents.iter().any(|a| a.id == o.agent));
+        if !present {
             return;
         }
         let busy = match o.action.as_str() {

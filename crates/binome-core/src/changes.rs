@@ -585,6 +585,78 @@ mod tests {
     }
 
     #[test]
+    fn what_the_agent_changed_is_not_credited_to_the_human() {
+        // L'agent redimensionne, réécrit et range la note ailleurs ; l'humain
+        // ne fait que la déplacer : seul ce que l'humain a écrit compte.
+        let (moteur, humain) = pair();
+        let (sub, _) =
+            ops::create_subcanvas(&moteur, schema::ROOT_CANVAS, "Ailleurs", 0.0, 300.0).unwrap();
+        let a = note(&moteur, 0.0, "x");
+        let point = moteur.oplog_frontiers();
+        ops::resize_element(&moteur, &a, 300.0, 140.0).unwrap();
+        ops::set_element_text(&moteur, &a, "réécrit par l'agent").unwrap();
+        moteur
+            .get_map(schema::ELEMENTS)
+            .get(&a)
+            .unwrap()
+            .into_container()
+            .unwrap()
+            .into_map()
+            .unwrap()
+            .insert("canvas", sub.as_str())
+            .unwrap();
+        moteur.commit();
+        sync(&moteur, &humain);
+        ops::move_element(&humain, &a, 5.0, 0.0).unwrap();
+        humain.commit();
+        sync(&humain, &moteur);
+        let changes = human_changes(&moteur, &point, &engine).unwrap();
+        assert_eq!(
+            describe(&changes),
+            format!(
+                "Canevas « Ailleurs » (id {sub}) :\n\
+                 - note {a} : déplacée de (0, 0) à (5, 0)"
+            )
+        );
+
+        // L'humain ne change que la hauteur ; ce qu'il remet comme avant
+        // n'est pas un changement.
+        let point = moteur.oplog_frontiers();
+        sync(&moteur, &humain);
+        ops::move_element(&humain, &a, 9.0, 0.0).unwrap();
+        ops::move_element(&humain, &a, 5.0, 0.0).unwrap();
+        ops::resize_element(&humain, &a, 300.0, 250.0).unwrap();
+        humain.commit();
+        sync(&humain, &moteur);
+        let changes = human_changes(&moteur, &point, &engine).unwrap();
+        assert_eq!(
+            describe(&changes),
+            format!(
+                "Canevas « Ailleurs » (id {sub}) :\n\
+                 - note {a} : redimensionnée de 300×140 à 300×250"
+            )
+        );
+    }
+
+    #[test]
+    fn changes_are_read_from_top_to_bottom_whatever_their_ids() {
+        // Les ids sont tirés au hasard : la note au plus grand id est mise en
+        // haut, pour que l'ordre par id et l'ordre de lecture diffèrent.
+        let (moteur, humain) = pair();
+        let point = moteur.oplog_frontiers();
+        sync(&moteur, &humain);
+        let a = note(&humain, 0.0, "a");
+        let b = note(&humain, 0.0, "b");
+        let (haut, bas) = if a > b { (a, b) } else { (b, a) };
+        ops::move_element(&humain, &bas, 0.0, 100.0).unwrap();
+        humain.commit();
+        sync(&humain, &moteur);
+        let changes = human_changes(&moteur, &point, &engine).unwrap();
+        let ids: Vec<_> = changes.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, [haut.as_str(), bas.as_str()]);
+    }
+
+    #[test]
     fn a_moved_portal_and_several_changes_of_one_note_share_its_line() {
         let (moteur, humain) = pair();
         let (_, portal) =

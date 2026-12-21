@@ -69,12 +69,13 @@ impl Humain {
     }
 }
 
-fn is_text(start: &'static str) -> impl Fn(&Value) -> bool {
+fn is_text(start: impl Into<String>) -> impl Fn(&Value) -> bool {
+    let start = start.into();
     move |v| {
         v["type"] == "message"
             && v["message"]["text"]
                 .as_str()
-                .is_some_and(|t| t.starts_with(start))
+                .is_some_and(|t| t.starts_with(&start))
     }
 }
 
@@ -334,11 +335,100 @@ async fn the_human_removes_an_observation_from_the_canvas() {
 }
 
 #[tokio::test]
+async fn two_observations_wait_apart_and_a_removed_one_leaves_no_point() {
+    let e = env(two_agents()).await;
+    let a = note(&e, "a").await;
+    let b = note(&e, "b").await;
+    let mut ids = Vec::new();
+    for id in [&a, &b] {
+        ids.push(
+            e.observe(
+                "a1",
+                json!({ "id": id, "action": "notifier", "delai": 0.2 }),
+            )
+            .await,
+        );
+    }
+    assert_ne!(ids[0], ids[1], "deux éléments, deux observations");
+    // Chaque observation a son point dans le journal, et son minuteur :
+    // modifier les deux notes d'un coup en déclenche deux.
+    let journal = e.state.store().journal(&e.project).unwrap();
+    let point = |o: &str| journal.notify_point(&format!("observation:{o}")).unwrap();
+    assert!(ids.iter().all(|o| point(o).is_some()));
+    let mut h = e.humain("Maître").await;
+    let (ta, tb) = (a.clone(), b.clone());
+    h.edit(&e, move |d| {
+        binome_core::ops::set_element_text(d, &ta, "a relue").unwrap();
+        binome_core::ops::set_element_text(d, &tb, "b relue").unwrap();
+    })
+    .await;
+    // Les deux minuteurs ont la même échéance : l'ordre n'est pas fixé.
+    let mut seen = Vec::new();
+    for _ in 0..2 {
+        let sent =
+            h.c.expect("notification", is_text("@Assistant Observation "))
+                .await;
+        seen.push(sent["message"]["text"].as_str().unwrap().to_string());
+    }
+    for (o, id) in ids.iter().zip([&a, &b]) {
+        let start =
+            format!("@Assistant Observation {o} : l'humain a fini de modifier la note {id}.");
+        assert!(seen.iter().any(|t| t.starts_with(&start)), "{seen:?}");
+    }
+
+    // Retirée, l'observation n'a plus de point ; l'autre garde le sien.
+    assert_eq!(
+        e.ok("a1", "ne_plus_observer", json!({ "id": ids[0] }))
+            .await,
+        format!("Observation {} retirée.", ids[0])
+    );
+    assert_eq!(point(&ids[0]), None);
+    assert!(point(&ids[1]).is_some());
+    // Par l'id de la note : seulement une observation de l'appelant qui la
+    // regarde, et pas une autre de ses observations.
+    assert_eq!(
+        e.fails("a1", "ne_plus_observer", json!({ "id": "inconnu" }))
+            .await,
+        "Observation introuvable : « inconnu ». Utilise lister_observations pour voir les tiennes."
+    );
+    assert_eq!(
+        e.ok("a1", "ne_plus_observer", json!({ "id": b })).await,
+        format!("Observation {} retirée.", ids[1])
+    );
+
+    // Un portail se nomme comme tel.
+    let created = e
+        .ok("a1", "creer_sous_canevas", json!({ "nom": "Détails" }))
+        .await;
+    let portal = created
+        .split("portail ")
+        .nth(1)
+        .and_then(|rest| rest.split(' ').next())
+        .unwrap();
+    let text = e
+        .ok(
+            "a1",
+            "observer_element",
+            json!({ "id": portal, "action": "notifier" }),
+        )
+        .await;
+    assert!(
+        text.starts_with(&format!("Tu observes le portail {portal} (observation ")),
+        "{text}"
+    );
+}
+
+#[tokio::test]
 async fn a_canvas_observation_uses_the_delay_setting_and_reports_every_element() {
     let e = env(two_agents()).await;
-    // Le réglage du projet : 300 ms.
+    // Le réglage du projet : 300 ms ; celui de Critique : 200 ms.
+    let mut critique = agent("a2", "Critique");
+    critique["observationDelay"] = json!(200);
     let res = e
-        .put_project(json!({ "agents": two_agents(), "observationDelay": 300 }))
+        .put_project(json!({
+            "agents": [agent("a1", "Assistant"), critique],
+            "observationDelay": 300
+        }))
         .await;
     assert_eq!(res.status(), 200);
     let (sub, _) = {
@@ -405,6 +495,48 @@ async fn a_canvas_observation_uses_the_delay_setting_and_reports_every_element()
         "{text}"
     );
     assert!(!text.contains(&outside), "{text}");
+
+    // Une simple frappe dans le canevas suffit à réarmer.
+    h.retype(&e, &inside, "dedans 3").await;
+    let again =
+        h.c.expect("deuxième observation", is_text("@Assistant Observation"))
+            .await;
+    let text = again["message"]["text"].as_str().unwrap();
+    assert!(text.contains("après : « dedans 3 »"), "{text}");
+
+    // Une note qui quitte un canevas observé compte pour lui aussi.
+    let text = e
+        .ok(
+            "a2",
+            "observer_element",
+            json!({ "canevas": "root", "action": "notifier" }),
+        )
+        .await;
+    assert!(
+        text.ends_with("(délai : réglage, 0,2 s)."),
+        "le réglage de l'agent : {text}"
+    );
+    let (moved, target) = (outside.clone(), sub.clone());
+    h.edit(&e, move |d| {
+        d.get_map(binome_core::schema::ELEMENTS)
+            .get(&moved)
+            .unwrap()
+            .into_container()
+            .unwrap()
+            .into_map()
+            .unwrap()
+            .insert("canvas", target.as_str())
+            .unwrap();
+    })
+    .await;
+    let left = h.c.expect("départ", is_text("@Critique Observation")).await;
+    let text = left["message"]["text"].as_str().unwrap();
+    assert!(
+        text.contains(&format!(
+            "- note {outside} : venue du canevas « Canevas principal »"
+        )),
+        "{text}"
+    );
 }
 
 #[tokio::test]
@@ -546,6 +678,12 @@ async fn an_observation_can_send_a_subagent_within_the_limits() {
         .find(|a| a["name"] == "Relecteur 2")
         .unwrap();
     assert_eq!(copy["spawnedBy"], "a1");
+    assert_eq!(
+        e.ok("a1", "lister_observations", json!({})).await,
+        format!(
+            "- {obs} : la note {id} « Texte modifié », par Assistant (toi) → sous-agent copie de « Relecteur », délai 0,2 s, consigne : « Relis la note. »"
+        )
+    );
 
     // La limite de sous-agents s'applique : à zéro, l'observation le dit.
     let res = e
@@ -628,4 +766,113 @@ async fn the_observation_tools_are_listed_for_every_agent() {
     ] {
         assert!(names.contains(&tool.to_string()), "{names:?}");
     }
+}
+
+#[tokio::test]
+async fn a_busy_subagent_makes_its_observation_wait_and_a_stop_sends_none() {
+    let mut relecteur = agent("a2", "Relecteur");
+    relecteur["duplicable"] = json!(true);
+    let e = env(vec![agent("a1", "Assistant"), relecteur]).await;
+    let id = note(&e, "Texte").await;
+    // « lent » : le faux harness fait durer le tour du sous-agent.
+    e.observe(
+        "a1",
+        json!({ "id": id, "action": "sous_agent", "base": "Relecteur", "consigne": "Relis lentement.", "delai": 0.2 }),
+    )
+    .await;
+    let spawned = |e: &Env| {
+        e.agents_now()
+            .iter()
+            .filter(|a| a["spawnedBy"] == "a1")
+            .count()
+    };
+    let mut h = e.humain("Maître").await;
+    h.retype(&e, &id, "un").await;
+    h.c.expect(
+        "création",
+        is_text("Assistant a créé le sous-agent « Relecteur 2 »"),
+    )
+    .await;
+
+    // Le sous-agent travaille encore : l'observation attend, sans en créer
+    // un deuxième (l'agent qui observe, lui, ne fait rien).
+    h.retype(&e, &id, "deux").await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(spawned(&e), 1);
+
+    // Après l'arrêt d'urgence, le sous-agent est libre, mais rien ne repart.
+    h.c.send(json!({ "type": "emergencyStop" })).await;
+    h.c.expect("arrêt", is_text("Arrêt d'urgence")).await;
+    h.retype(&e, &id, "trois").await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(spawned(&e), 1);
+}
+
+#[tokio::test]
+async fn the_notify_button_speaks_for_the_human_after_a_stop_but_not_in_an_archive() {
+    let e = env(two_agents()).await;
+    let id = note(&e, "Idée").await;
+    let mut h = e.humain("Maître").await;
+    h.c.send(json!({ "type": "emergencyStop" })).await;
+    h.c.expect("arrêt", is_text("Arrêt d'urgence")).await;
+    h.retype(&e, &id, "Idée revue").await;
+    h.pending(json!({ "a1": 1, "a2": 1 })).await;
+    // Comme un message de l'humain, le bouton relance après l'arrêt.
+    h.c.send(json!({ "type": "notify" })).await;
+    h.c.expect("notification", is_text("@Assistant Changements"))
+        .await;
+    h.c.expect("réponse", is_message("Assistant", "done")).await;
+
+    // Projet archivé : le bouton ne remet rien, et le dit une seule fois.
+    let res = e
+        .put_project(json!({ "agents": two_agents(), "archived": true }))
+        .await;
+    assert_eq!(res.status(), 200);
+    for _ in 0..2 {
+        h.c.send(json!({ "type": "notify", "agentId": "a2" })).await;
+    }
+    h.pending(json!({ "a1": 0, "a2": 1 })).await;
+    h.pending(json!({ "a1": 0, "a2": 1 })).await;
+    let quiet = e.quiet().await;
+    let all = messages(&quiet);
+    let told = all
+        .iter()
+        .filter(|m| {
+            m["text"]
+                .as_str()
+                .unwrap()
+                .starts_with("Ce projet est archivé")
+        })
+        .count();
+    assert_eq!(told, 1, "{quiet}");
+    assert!(
+        !all.iter()
+            .any(|m| m["text"].as_str().unwrap().starts_with("@Critique")),
+        "{quiet}"
+    );
+}
+
+#[tokio::test]
+async fn the_observation_of_an_agent_who_left_the_project_does_nothing() {
+    let e = env(two_agents()).await;
+    let id = note(&e, "x").await;
+    e.observe(
+        "a2",
+        json!({ "id": id, "action": "notifier", "delai": 0.2 }),
+    )
+    .await;
+    let res = e
+        .put_project(json!({ "agents": [agent("a1", "Assistant")] }))
+        .await;
+    assert_eq!(res.status(), 200);
+    let mut h = e.humain("Maître").await;
+    h.retype(&e, &id, "y").await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    let quiet = e.quiet().await;
+    assert!(
+        !messages(&quiet)
+            .iter()
+            .any(|m| m["text"].as_str().unwrap().contains("Observation")),
+        "{quiet}"
+    );
 }

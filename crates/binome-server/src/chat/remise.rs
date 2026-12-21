@@ -9,11 +9,11 @@ use super::{Chat, MAIN_CHANNEL, new_message, securite};
 
 impl Chat {
     /// Publie `text` dans le fil au nom de `author` et le remet aux agents
-    /// `agents` (ids), sans lire les mentions du texte : une note qui cite
-    /// « @tous » ne réveille personne. Un message de l'humain compte comme
-    /// les siens (il relance après un arrêt d'urgence, remet le garde-fou à
-    /// zéro). Un message de Binome ne part pas après un arrêt d'urgence. Un
-    /// projet archivé ne remet rien. Rend `true` si le message est publié.
+    /// `agents` (des ids d'agents du projet), sans lire les mentions du
+    /// texte : une note qui cite « @tous » ne réveille personne. Un message
+    /// de l'humain compte comme les siens (il relance après un arrêt
+    /// d'urgence, remet le garde-fou à zéro). Un message de Binome ne part
+    /// pas après un arrêt d'urgence. Un projet archivé ne remet rien. Rend `true` si le message est publié.
     pub(crate) fn deliver(&self, author: &Actor, text: &str, agents: &[String]) -> bool {
         let inner = &self.inner;
         let mut st = inner.state.lock().unwrap();
@@ -47,9 +47,7 @@ impl Chat {
             message: message.clone(),
         });
         for id in agents {
-            if project.agents.iter().any(|a| &a.id == id) {
-                inner.enqueue(&mut st, id, message.clone());
-            }
+            inner.enqueue(&mut st, id, message.clone());
         }
         true
     }
