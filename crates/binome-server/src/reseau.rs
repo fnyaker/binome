@@ -506,6 +506,22 @@ pub(crate) fn open_gate(
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    #[test]
+    fn the_reader_moves_forward_after_each_read() {
+        // Un lecteur qui n'avance pas relirait le même octet sans fin : ce test
+        // échoue tout de suite au lieu de laisser l'analyse SNI tourner en rond.
+        let mut r = Reader {
+            bytes: &[1, 2, 3, 4, 5],
+            at: 0,
+        };
+        assert_eq!(r.u8(), Some(1));
+        assert_eq!(r.u8(), Some(2));
+        assert_eq!(r.take(2), Some(&[3, 4][..]));
+        assert_eq!(r.at, 4);
+        assert_eq!(r.take(2), None);
+        assert_eq!(r.u8(), Some(5));
+    }
     use tokio::net::TcpListener;
 
     #[test]
