@@ -17,6 +17,11 @@ const settings = (): Settings => ({
   cpus: "auto",
   memory: "auto",
   emergencyShortcut: "Ctrl+Shift+Backspace",
+  network: "allowlist",
+  networkLists: ["fournisseur"],
+  networkAllow: [],
+  networkBlock: [],
+  secrets: [],
 });
 
 const harness = (id: string, options: ConfigOption[] = []): Harness => ({

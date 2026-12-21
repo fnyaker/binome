@@ -47,6 +47,11 @@ export type ApprovalMode = "ask" | "first" | "auto";
  * valeur (cœurs pour `cpus`, Mo pour `memory`). */
 export type Limit = "auto" | "none" | number;
 
+/** Réseau d'un conteneur d'agent : seulement les domaines listés (le plus
+ * sûr, par défaut), tout sauf les domaines bloqués, ou le réseau du PC
+ * (voir `docs/securite.md`). */
+export type NetworkMode = "allowlist" | "blocklist" | "unlimited";
+
 /** Ce qu'un projet ou un agent remplace ; absent (ou `null`) : hérité. */
 export interface Overrides {
   writeMode?: WriteMode | null;
@@ -58,6 +63,21 @@ export interface Overrides {
   memory?: Limit | null;
   /** Une catégorie absente hérite. */
   approvals?: Partial<Record<ApprovalKind, ApprovalMode>>;
+  network?: NetworkMode | null;
+  /** Identifiants des listes toutes faites cochées. */
+  networkLists?: string[] | null;
+  /** Domaines perso autorisés (liste blanche). */
+  networkAllow?: string[] | null;
+  /** Domaines perso bloqués (liste noire). */
+  networkBlock?: string[] | null;
+}
+
+/** Un secret déclaré : son nom (celui de la variable d'environnement) et,
+ * dans un projet, les agents qui le reçoivent (absent : tous). Sa valeur
+ * reste dans le trousseau du système. */
+export interface SecretRef {
+  name: string;
+  agents?: string[] | null;
 }
 
 /** Un agent : participant IA du projet, fourni par un harness. */
@@ -111,6 +131,8 @@ export interface ProjectInfo extends Overrides {
   extraFolders?: ExtraFolder[];
   /** Dossier de travail choisi ; absent : `espace-agents`. */
   workdir?: string | null;
+  /** Secrets propres au projet (noms seulement). */
+  secrets?: SecretRef[];
 }
 
 /** Ce que les réglages du projet envoient au moteur : les réglages remplacés
@@ -163,6 +185,64 @@ export interface Settings {
   memory: Limit;
   /** Raccourci clavier de l'arrêt d'urgence. */
   emergencyShortcut: string;
+  network: NetworkMode;
+  networkLists: string[];
+  networkAllow: string[];
+  networkBlock: string[];
+  /** Secrets de l'application (noms seulement) : ils se changent par
+   * `api.putSecret`, jamais par l'enregistrement des réglages. */
+  secrets: SecretRef[];
+}
+
+/** Une liste toute faite de domaines. */
+export interface NetworkList {
+  id: string;
+  name: string;
+  group: string;
+  domains: string[];
+}
+
+/** Les listes toutes faites (`GET /api/network-lists`) ; la liste du
+ * fournisseur dépend du harness de l'agent. */
+export interface NetworkCatalog {
+  provider: { id: string; name: string; harnesses: Record<string, string[]> };
+  lists: NetworkList[];
+}
+
+/** Un secret tel que l'interface le voit : jamais sa valeur. */
+export interface SecretView {
+  name: string;
+  agents?: string[];
+  hasValue: boolean;
+}
+
+export interface SecretsView {
+  app: SecretView[];
+  project: SecretView[];
+}
+
+/** Ce que décrit une entrée du journal d'audit. */
+export type AuditKind = "tool" | "command" | "file" | "network" | "approval";
+
+export interface AuditEntry {
+  seq: number;
+  at: string;
+  agentId: string;
+  agentName: string;
+  kind: AuditKind;
+  action: string;
+  detail: string;
+  outcome: string;
+}
+
+/** Filtre de lecture du journal d'audit ; un champ vide ne filtre pas. */
+export interface AuditFilter {
+  agent?: string;
+  kind?: AuditKind | "";
+  q?: string;
+  /** Entrées plus anciennes que ce numéro. */
+  before?: number;
+  limit?: number;
 }
 
 /** Ce qu'un arrêt d'urgence a arrêté. */
@@ -266,9 +346,31 @@ export const api = {
   /** Arrêt d'urgence d'un projet, ou de toute l'application (`project` absent). */
   emergencyStop: (project?: string) =>
     call<StopReport>("/api/emergency-stop", { method: "POST", body: JSON.stringify(project ? { project } : {}) }),
+  networkLists: () => call<NetworkCatalog>("/api/network-lists"),
+  /** Secrets de l'application, et ceux du projet s'il est donné. */
+  secrets: (project?: string) =>
+    call<SecretsView>(project ? `/api/secrets?project=${encodeURIComponent(project)}` : "/api/secrets"),
+  /** Déclare ou change un secret ; une valeur vide garde l'ancienne. */
+  putSecret: (body: { project?: string; name: string; value?: string; agents?: string[] | null }) =>
+    call<SecretsView>("/api/secrets", { method: "PUT", body: JSON.stringify(body) }),
+  deleteSecret: (body: { project?: string; name: string }) =>
+    call<SecretsView>("/api/secrets", { method: "DELETE", body: JSON.stringify(body) }),
+  audit: (id: string, filter: AuditFilter = {}) => call<AuditEntry[]>(`/api/projects/${id}/audit${auditQuery(filter)}`),
   deleteProject: (id: string, confirm: string) =>
     call<void>(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }),
 };
+
+/** Les paramètres d'un filtre du journal d'audit, sans les champs vides. */
+export function auditQuery(f: AuditFilter): string {
+  const p = new URLSearchParams();
+  if (f.agent) p.set("agent", f.agent);
+  if (f.kind) p.set("kind", f.kind);
+  if (f.q?.trim()) p.set("q", f.q.trim());
+  if (f.before !== undefined) p.set("before", String(f.before));
+  if (f.limit !== undefined) p.set("limit", String(f.limit));
+  const q = p.toString();
+  return q ? `?${q}` : "";
+}
 
 export function wsUrl(projectId: string, loc: Pick<Location, "protocol" | "host"> = location): string {
   const proto = loc.protocol === "https:" ? "wss" : "ws";

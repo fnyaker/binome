@@ -3,6 +3,7 @@
 // `binome_store::heritage` (voir docs/securite.md).
 
 import type { ApprovalKind, ApprovalMode, Overrides, Settings } from "./api";
+import { MODES_RESEAU } from "./reseau";
 import { CONTAINER_CHOICES } from "./settings";
 
 export type Niveau = "application" | "projet" | "agent";
@@ -23,9 +24,13 @@ export type Cle =
   | "subagentLimit"
   | "cpus"
   | "memory"
-  | `approvals.${ApprovalKind}`;
+  | `approvals.${ApprovalKind}`
+  | "network"
+  | "networkLists"
+  | "networkAllow"
+  | "networkBlock";
 
-type Valeur = string | number;
+type Valeur = string | number | string[];
 
 /** Un réglage tel que l'interface le présente. */
 export interface Reglage {
@@ -33,8 +38,9 @@ export interface Reglage {
   libelle: string;
   /** Existe au niveau de l'agent. */
   agent: boolean;
-  /** Liste de choix, ou champ numérique (`nombre`), ou limite. */
-  sorte: "choix" | "nombre" | "limite";
+  /** Liste de choix, champ numérique (`nombre`), limite, listes réseau à
+   * cocher, ou domaines à saisir. */
+  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines";
   choix?: { valeur: string; libelle: string }[];
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
@@ -71,6 +77,10 @@ export const REGLAGES: Reglage[] = [
   ...APPROBATIONS.map(
     (a): Reglage => ({ cle: `approvals.${a.kind}`, libelle: a.libelle, agent: true, sorte: "choix", choix: MODES_APPROBATION }),
   ),
+  { cle: "network", libelle: "Réseau des conteneurs", agent: true, sorte: "choix", choix: MODES_RESEAU },
+  { cle: "networkLists", libelle: "Réseau : listes cochées", agent: true, sorte: "listes" },
+  { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
+  { cle: "networkBlock", libelle: "Réseau : domaines bloqués", agent: true, sorte: "domaines" },
 ];
 
 /** Les réglages d'un niveau. */
@@ -110,6 +120,7 @@ export function valeurApp(s: Settings, cle: Cle): Valeur {
 
 /** La valeur en mots. */
 export function afficher(cle: Cle, valeur: Valeur): string {
+  if (Array.isArray(valeur)) return valeur.length === 0 ? "aucun" : valeur.join(", ");
   if (cle === "cpus" || cle === "memory") {
     if (valeur === "auto") return cle === "cpus" ? "automatique (moitié des cœurs)" : "automatique (4 Go)";
     if (valeur === "none") return "aucune limite";
@@ -136,7 +147,18 @@ export function etat(
   return { valeur, source, remplace, libelle };
 }
 
-const CHAMPS = ["writeMode", "containers", "relayLimit", "subagentLimit", "cpus", "memory"] as const;
+const CHAMPS = [
+  "writeMode",
+  "containers",
+  "relayLimit",
+  "subagentLimit",
+  "cpus",
+  "memory",
+  "network",
+  "networkLists",
+  "networkAllow",
+  "networkBlock",
+] as const;
 
 /** Les seuls réglages remplacés d'un projet (ou d'un agent), sans valeur nulle. */
 export function overridesOf(o: Overrides): Overrides {

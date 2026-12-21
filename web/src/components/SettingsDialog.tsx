@@ -16,12 +16,16 @@ import {
   withSubagentLimit,
 } from "../settings";
 import { MODES_APPROBATION } from "../heritage";
+import { activerNotifications, desactiverNotifications, notificationsActives, notificationsPossibles } from "../notifications";
+import { MODES_RESEAU } from "../reseau";
 import { APPROVAL_KINDS, REGLAGES_CHANGES, parseShortcut, shortcutFromEvent } from "../securite";
 import { definirAccents } from "../theme/accent";
 import AccentField from "./AccentField";
 import FoldersSection from "./FoldersSection";
 import LimitField from "./LimitField";
 import Modal from "./Modal";
+import { DomainesField, ListesReseau } from "./Reseau";
+import SecretsSection from "./SecretsSection";
 
 /** Liste déroulante d'une option de session (modèle, effort). `null` : la
  * valeur par défaut du harness. */
@@ -51,6 +55,21 @@ export function OptionSelect(props: {
 export default function SettingsDialog(props: { onClose: () => void }) {
   const [settings, { mutate, refetch: reload }] = createResource(api.settings);
   const [discovery, { refetch }] = createResource(api.harnesses);
+  const [catalogue] = createResource(api.networkLists);
+  const [notifs, setNotifs] = createSignal(notificationsActives());
+  const [notifRefus, setNotifRefus] = createSignal(false);
+  const [erreurReseau, setErreurReseau] = createSignal<string | null>(null);
+  // Les domaines sont vérifiés par le moteur : un refus remet les réglages
+  // enregistrés et rend le message.
+  const saveReseau = async (next: Settings) => {
+    try {
+      await save(next);
+      setErreurReseau(null);
+    } catch (e) {
+      await reload();
+      setErreurReseau(errorText(e));
+    }
+  };
   const [me, setMe] = createSignal(localActor().name);
   const [saving, setSaving] = createSignal(false);
 
@@ -268,11 +287,79 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                   }}
                 />
               </label>
+              <label class="field">
+                Notification quand une approbation attend
+                <input
+                  type="checkbox"
+                  aria-label="Notification quand une approbation attend"
+                  disabled={!notificationsPossibles()}
+                  checked={notifs()}
+                  onChange={async (e) => {
+                    if (e.currentTarget.checked) setNotifRefus((await activerNotifications()) !== "granted");
+                    else desactiverNotifications();
+                    setNotifs(notificationsActives());
+                  }}
+                />
+              </label>
+              <Show when={notifRefus()}>
+                <p class="error small" role="alert">
+                  Le navigateur refuse les notifications : autorise-les pour cette page dans ses réglages.
+                </p>
+              </Show>
               <p class="muted small">
                 Clique dans le champ et presse le raccourci voulu (avec Ctrl, Alt ou Meta). Il arrête tous les agents
                 et les conteneurs du projet ouvert, ou de toute l'application depuis la liste des projets.
               </p>
             </section>
+
+            <section class="reseau">
+              <h3>Réseau des conteneurs</h3>
+              <p class="muted small">
+                En liste blanche, un agent ne joint que les domaines cochés ; en liste noire, tout sauf les domaines
+                bloqués. Un domaine refusé se propose dans le fil, où tu peux l'autoriser. Le moteur, ses outils et
+                les modèles locaux restent toujours joignables. Chaque projet et chaque agent peut remplacer ces
+                réglages.
+              </p>
+              <label class="field">
+                Réseau
+                <select
+                  aria-label="Réseau des conteneurs"
+                  value={s().network}
+                  onChange={(e) => saveReseau({ ...s(), network: e.currentTarget.value as Settings["network"] })}
+                >
+                  <For each={MODES_RESEAU}>{(m) => <option value={m.valeur}>{m.libelle}</option>}</For>
+                </select>
+              </label>
+              <ListesReseau
+                label="Listes cochées"
+                catalogue={catalogue()}
+                value={s().networkLists}
+                onChange={(networkLists) => saveReseau({ ...s(), networkLists })}
+              />
+              <label class="field">
+                Domaines autorisés
+                <DomainesField
+                  label="Domaines autorisés"
+                  value={s().networkAllow}
+                  onChange={(networkAllow) => saveReseau({ ...s(), networkAllow })}
+                />
+              </label>
+              <label class="field">
+                Domaines bloqués
+                <DomainesField
+                  label="Domaines bloqués"
+                  value={s().networkBlock}
+                  onChange={(networkBlock) => saveReseau({ ...s(), networkBlock })}
+                />
+              </label>
+              <Show when={erreurReseau()}>
+                <p class="error small" role="alert">
+                  {erreurReseau()}
+                </p>
+              </Show>
+            </section>
+
+            <SecretsSection />
 
             <FoldersSection
               folders={s().extraFolders ?? []}

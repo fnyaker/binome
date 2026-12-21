@@ -17,6 +17,11 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   cpus: "auto",
   memory: "auto",
   emergencyShortcut: "Ctrl+Shift+Backspace",
+  network: "allowlist",
+  networkLists: ["fournisseur"],
+  networkAllow: [],
+  networkBlock: [],
+  secrets: [],
   ...patch,
 });
 
@@ -139,6 +144,14 @@ describe("héritage à trois niveaux", () => {
       approbation("approvals.push", "Approbation : push Git"),
       approbation("approvals.network", "Approbation : accès réseau nouveau"),
       approbation("approvals.flow", "Approbation : flux créés par un agent"),
+      { cle: "network", libelle: "Réseau des conteneurs", agent: true, sorte: "choix", choix: [
+        { valeur: "allowlist", libelle: "liste blanche : seulement les domaines cochés" },
+        { valeur: "blocklist", libelle: "liste noire : tout sauf les domaines bloqués" },
+        { valeur: "unlimited", libelle: "illimité : le réseau du PC" },
+      ] },
+      { cle: "networkLists", libelle: "Réseau : listes cochées", agent: true, sorte: "listes" },
+      { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
+      { cle: "networkBlock", libelle: "Réseau : domaines bloqués", agent: true, sorte: "domaines" },
     ]);
   });
 
@@ -161,7 +174,35 @@ describe("héritage à trois niveaux", () => {
       "approvals.push",
       "approvals.network",
       "approvals.flow",
+      "network",
+      "networkLists",
+      "networkAllow",
+      "networkBlock",
     ]);
+  });
+
+  it("hérite du réseau, listes et domaines compris", () => {
+    const s = app({ networkLists: ["fournisseur", "npm"], networkAllow: ["exemple.fr"] });
+    expect(valeurApp(s, "network")).toBe("allowlist");
+    expect(valeurApp(s, "networkLists")).toEqual(["fournisseur", "npm"]);
+    expect(etat(s, {}, null, "networkAllow")).toMatchObject({ valeur: ["exemple.fr"], source: "application", remplace: false });
+    expect(etat(s, {}, null, "networkAllow").libelle).toBe("hérité de l'application (exemple.fr)");
+    // Une liste vide remplace : ce n'est pas un héritage.
+    const projet = ecrire({}, "networkLists", []);
+    expect(projet).toEqual({ networkLists: [] });
+    expect(etat(s, projet, null, "networkLists")).toMatchObject({ valeur: [], source: "projet", remplace: true });
+    expect(etat(s, projet, agent(), "networkLists").libelle).toBe("hérité du projet (aucun)");
+    const a = ecrire(agent(), "network", "unlimited");
+    expect(etat(s, projet, a, "network")).toMatchObject({ valeur: "unlimited", source: "agent", remplace: true });
+    expect(afficher("network", "blocklist")).toBe("liste noire : tout sauf les domaines bloqués");
+    expect(afficher("networkBlock", ["a.fr", "b.fr"])).toBe("a.fr, b.fr");
+    expect(overridesOf({ network: "blocklist", networkLists: [], networkAllow: null, networkBlock: ["x.fr"] })).toEqual({
+      network: "blocklist",
+      networkLists: [],
+      networkBlock: ["x.fr"],
+    });
+    expect(REGLAGES.find((r) => r.cle === "networkLists")?.sorte).toBe("listes");
+    expect(REGLAGES.find((r) => r.cle === "networkAllow")?.sorte).toBe("domaines");
   });
 
   it("ne garde d'un projet que ses réglages remplacés", () => {

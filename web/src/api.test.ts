@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type ExtraFolder, actorColor, api, localActor, sessionToken, setLocalName, wsUrl } from "./api";
+import { type ExtraFolder, type Settings, actorColor, api, auditQuery, localActor, sessionToken, setLocalName, wsUrl } from "./api";
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -123,7 +123,7 @@ describe("réglages et suppression", () => {
     const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetch);
     await api.settings();
-    const s = {
+    const s: Settings = {
       theme: "encre",
       accent: "#ff6b4a",
       harnesses: {},
@@ -137,7 +137,12 @@ describe("réglages et suppression", () => {
       cpus: 2,
       memory: "none",
       emergencyShortcut: "Ctrl+Shift+Backspace",
-    } as const;
+      network: "allowlist",
+      networkLists: ["fournisseur"],
+      networkAllow: [],
+      networkBlock: [],
+      secrets: [],
+    };
     await api.saveSettings(s);
     await api.projectSettings("p1", {
       agents: [{ id: "a", name: "Assistant", harness: "opencode", model: null, effort: null }],
@@ -197,5 +202,42 @@ describe("réglages et suppression", () => {
     expect(url).toBe("/api/projects/p1");
     expect(init.method).toBe("DELETE");
     expect(JSON.parse(init.body as string)).toEqual({ confirm: "supprimer calcul" });
+  });
+});
+
+describe("réseau, secrets et journal d'audit", () => {
+  it("construit le filtre du journal sans les champs vides", () => {
+    expect(auditQuery({})).toBe("");
+    expect(auditQuery({ agent: "", kind: "", q: "  " })).toBe("");
+    expect(auditQuery({ agent: "a1", kind: "network", q: " github ", before: 42, limit: 10 })).toBe(
+      "?agent=a1&kind=network&q=github&before=42&limit=10",
+    );
+    // Zéro est un vrai numéro.
+    expect(auditQuery({ before: 0 })).toBe("?before=0");
+    expect(auditQuery({ q: "a&b" })).toBe("?q=a%26b");
+  });
+
+  it("appelle les routes du réseau, du coffre et du journal", async () => {
+    const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await api.networkLists();
+    await api.secrets();
+    await api.secrets("p 1");
+    await api.putSecret({ project: "p1", name: "JETON", value: "abcd", agents: ["a1"] });
+    await api.deleteSecret({ name: "JETON" });
+    await api.audit("p1");
+    await api.audit("p1", { kind: "tool" });
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map(([u, i]) => `${i.method ?? "GET"} ${u}`)).toEqual([
+      "GET /api/network-lists",
+      "GET /api/secrets",
+      "GET /api/secrets?project=p%201",
+      "PUT /api/secrets",
+      "DELETE /api/secrets",
+      "GET /api/projects/p1/audit",
+      "GET /api/projects/p1/audit?kind=tool",
+    ]);
+    expect(JSON.parse(calls[3][1].body as string)).toEqual({ project: "p1", name: "JETON", value: "abcd", agents: ["a1"] });
+    expect(JSON.parse(calls[4][1].body as string)).toEqual({ name: "JETON" });
   });
 });

@@ -49,7 +49,7 @@ export default defineConfig({
     command:
       `cargo build -q -p binome -p binome-agents --bins && ` +
       `env -i PATH=${HARNAIS}:/usr/bin:/bin HOME=${HOME} BINOME_FAUX_HARNESS=${CIBLE}/binome-faux-harness ` +
-      `BINOME_NODE=${process.execPath} BINOME_MCP_JS=${MCP_JS} ` +
+      `BINOME_NODE=${process.execPath} BINOME_MCP_JS=${MCP_JS} BINOME_TROUSSEAU=memoire ` +
       `${CIBLE}/binome --port ${PORT} --no-open --token e2e --data ${DATA}`,
     cwd: "..",
     url: `http://127.0.0.1:${PORT}/api/health`,
