@@ -1,0 +1,104 @@
+[
+  {
+    "id": "parakeet-tdt-0.6b-v3",
+    "name": "Parakeet TDT 0.6B v3 (int8)",
+    "engine": "parakeet",
+    "usage": "transcription",
+    "languages": "25 langues européennes",
+    "license": "CC-BY-4.0",
+    "page": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx",
+    "why": "Rapide sur processeur, avec la ponctuation ; 5,15 % d'erreurs en français (FLEURS).",
+    "files": [
+      {
+        "name": "encoder-model.int8.onnx",
+        "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/2b137ccbd5ba5421c1e1391a227af0ab94a9beb5/encoder-model.int8.onnx",
+        "size": 636386400,
+        "sha256": "e8d4ad9e39f32d3fa75d7b688bd125fb9e4e471f84ef633254d8407982c80642"
+      },
+      {
+        "name": "decoder_joint-model.int8.onnx",
+        "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/2b137ccbd5ba5421c1e1391a227af0ab94a9beb5/decoder_joint-model.int8.onnx",
+        "size": 23543873,
+        "sha256": "d72f8bc415771d70a03ce0bc5cb4d585ea1affb38d6c8177b44552915e5863b6"
+      },
+      {
+        "name": "vocab.txt",
+        "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/2b137ccbd5ba5421c1e1391a227af0ab94a9beb5/vocab.txt",
+        "size": 93939,
+        "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"
+      }
+    ]
+  },
+  {
+    "id": "whisper-large-v3-turbo",
+    "name": "Whisper large-v3-turbo (q5_0)",
+    "engine": "whisper",
+    "usage": "transcription",
+    "languages": "une centaine",
+    "license": "MIT",
+    "page": "https://huggingface.co/ggerganov/whisper.cpp",
+    "why": "Le plus de langues.",
+    "files": [
+      {
+        "name": "ggml-large-v3-turbo-q5_0.bin",
+        "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin",
+        "size": 574041195,
+        "sha256": "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"
+      }
+    ]
+  },
+  {
+    "id": "whisper-small",
+    "name": "Whisper small (q5_1)",
+    "engine": "whisper",
+    "usage": "transcription",
+    "languages": "une centaine",
+    "license": "MIT",
+    "page": "https://huggingface.co/ggerganov/whisper.cpp",
+    "why": "Pour un petit PC.",
+    "files": [
+      {
+        "name": "ggml-small-q5_1.bin",
+        "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin",
+        "size": 190085487,
+        "sha256": "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"
+      }
+    ]
+  },
+  {
+    "id": "whisper-tiny",
+    "name": "Whisper tiny (q5_1)",
+    "engine": "whisper",
+    "usage": "transcription",
+    "languages": "une centaine",
+    "license": "MIT",
+    "page": "https://huggingface.co/ggerganov/whisper.cpp",
+    "why": "Pour essayer : très léger, moins précis.",
+    "files": [
+      {
+        "name": "ggml-tiny-q5_1.bin",
+        "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny-q5_1.bin",
+        "size": 32152673,
+        "sha256": "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7"
+      }
+    ]
+  },
+  {
+    "id": "silero-vad",
+    "name": "Silero VAD v6.2",
+    "engine": "silero",
+    "usage": "vad",
+    "languages": "toutes",
+    "license": "MIT",
+    "page": "https://huggingface.co/ggml-org/whisper-vad",
+    "why": "Repère la parole mieux que l'énergie seule, avant la transcription.",
+    "files": [
+      {
+        "name": "ggml-silero-v6.2.0.bin",
+        "url": "https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v6.2.0.bin",
+        "size": 885098,
+        "sha256": "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987"
+      }
+    ]
+  }
+]

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::reseau::NetworkMode;
-use crate::settings::{ContainerPref, Settings, WriteMode};
+use crate::settings::{ContainerPref, Settings, VoiceEngine, WriteMode};
 
 /// D'où vient la valeur effective d'un réglage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,6 +166,15 @@ pub struct Overrides {
     /// Calme attendu avant qu'une observation se déclenche, en ms.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observation_delay: Option<u32>,
+    /// Voix (projet seulement, voir `docs/voix.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_engine: Option<VoiceEngine>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_language: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_auto_send: Option<bool>,
 }
 
 /// Les valeurs effectives pour un projet, ou pour un agent d'un projet.
@@ -183,6 +192,10 @@ pub struct Effective {
     pub network_allow: Vec<String>,
     pub network_block: Vec<String>,
     pub observation_delay: u32,
+    pub voice_engine: VoiceEngine,
+    pub voice_model: String,
+    pub voice_language: String,
+    pub voice_auto_send: bool,
 }
 
 impl Effective {
@@ -255,6 +268,12 @@ impl Settings {
                 &project.observation_delay,
                 agent.map(|a| &a.observation_delay),
             ),
+            // La voix est celle du projet : le champ du fil s'adresse à
+            // plusieurs agents à la fois.
+            voice_engine: value(&self.voice_engine, &project.voice_engine, None),
+            voice_model: value(&self.voice_model, &project.voice_model, None),
+            voice_language: value(&self.voice_language, &project.voice_language, None),
+            voice_auto_send: value(&self.voice_auto_send, &project.voice_auto_send, None),
         }
     }
 }
@@ -262,8 +281,21 @@ impl Settings {
 /// Vérifie des réglages remplacés : limites dans leurs bornes ; pour un
 /// agent, pas de réglage propre au projet.
 pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
-    if agent && o.relay_limit.is_some() {
-        return Err("le réglage relayLimit n'existe pas pour un agent".into());
+    let project_only = [
+        ("relayLimit", o.relay_limit.is_some()),
+        ("voiceEngine", o.voice_engine.is_some()),
+        ("voiceModel", o.voice_model.is_some()),
+        ("voiceLanguage", o.voice_language.is_some()),
+        ("voiceAutoSend", o.voice_auto_send.is_some()),
+    ];
+    if let Some((name, _)) = project_only.iter().find(|(_, set)| agent && *set) {
+        return Err(format!("le réglage {name} n'existe pas pour un agent"));
+    }
+    if let Some(l) = &o.voice_language {
+        crate::settings::validate_language(l)?;
+    }
+    if let Some(m) = &o.voice_model {
+        crate::settings::validate_voice_model(m)?;
     }
     crate::contexte::validate(o.context_max, o.compact_at)?;
     if let Some(ms) = o.observation_delay {
@@ -446,6 +478,109 @@ mod tests {
         assert_eq!(
             validate_observation_delay(99).unwrap_err(),
             "le délai des observations va de 100 ms à 3600000 ms (une heure)"
+        );
+    }
+
+    #[test]
+    fn voice_settings_come_from_the_application_or_the_project() {
+        let app = Settings {
+            voice_engine: VoiceEngine::Tool,
+            voice_model: "whisper-small".into(),
+            voice_language: "fr".into(),
+            voice_auto_send: true,
+            ..Default::default()
+        };
+        let e = app.effective(&Overrides::default(), None);
+        assert_eq!(e.voice_engine, VoiceEngine::Tool);
+        assert_eq!(e.voice_model, "whisper-small");
+        assert_eq!(e.voice_language, "fr");
+        assert!(e.voice_auto_send);
+        let project = Overrides {
+            voice_engine: Some(VoiceEngine::Off),
+            voice_model: Some("auto".into()),
+            voice_language: Some("en".into()),
+            voice_auto_send: Some(false),
+            ..Default::default()
+        };
+        let e = app.effective(&project, None);
+        assert_eq!(e.voice_engine, VoiceEngine::Off);
+        assert_eq!(e.voice_model, "auto");
+        assert_eq!(e.voice_language, "en");
+        assert!(!e.voice_auto_send);
+        // L'agent n'y a pas de mot.
+        let agent = Overrides {
+            voice_engine: Some(VoiceEngine::Binome),
+            voice_model: Some("x".into()),
+            voice_language: Some("de".into()),
+            voice_auto_send: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(app.effective(&project, Some(&agent)), e);
+        assert_eq!(
+            serde_json::to_value(&project).unwrap(),
+            serde_json::json!({
+                "voiceEngine": "off", "voiceModel": "auto",
+                "voiceLanguage": "en", "voiceAutoSend": false
+            })
+        );
+    }
+
+    #[test]
+    fn voice_settings_do_not_exist_for_an_agent_and_are_checked() {
+        let cases = [
+            (
+                Overrides {
+                    voice_engine: Some(VoiceEngine::Off),
+                    ..Default::default()
+                },
+                "voiceEngine",
+            ),
+            (
+                Overrides {
+                    voice_model: Some("auto".into()),
+                    ..Default::default()
+                },
+                "voiceModel",
+            ),
+            (
+                Overrides {
+                    voice_language: Some("fr".into()),
+                    ..Default::default()
+                },
+                "voiceLanguage",
+            ),
+            (
+                Overrides {
+                    voice_auto_send: Some(true),
+                    ..Default::default()
+                },
+                "voiceAutoSend",
+            ),
+        ];
+        for (o, name) in cases {
+            assert_eq!(validate_overrides(&o, false), Ok(()));
+            assert_eq!(
+                validate_overrides(&o, true).unwrap_err(),
+                format!("le réglage {name} n'existe pas pour un agent")
+            );
+        }
+        let bad_language = Overrides {
+            voice_language: Some("FR".into()),
+            ..Default::default()
+        };
+        assert!(
+            validate_overrides(&bad_language, false)
+                .unwrap_err()
+                .contains("langue")
+        );
+        let bad_model = Overrides {
+            voice_model: Some("A".into()),
+            ..Default::default()
+        };
+        assert!(
+            validate_overrides(&bad_model, false)
+                .unwrap_err()
+                .contains("modèle")
         );
     }
 

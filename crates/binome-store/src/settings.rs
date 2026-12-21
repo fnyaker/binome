@@ -68,6 +68,66 @@ pub enum ContainerPref {
     Off,
 }
 
+/// Qui transcrit la voix de l'humain (voir `docs/voix.md`).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum VoiceEngine {
+    /// Binome, avec un modèle installé sur le PC (rien ne part sur Internet).
+    #[default]
+    Binome,
+    /// L'outil de dictée du PC (VoxType, hyprwhspr…).
+    Tool,
+    /// Pas de micro.
+    Off,
+}
+
+/// Touche « maintenir pour parler ».
+pub const DEFAULT_VOICE_SHORTCUT: &str = "Ctrl+Space";
+
+/// `auto`, ou un code de langue ISO 639 (deux ou trois lettres minuscules).
+pub fn validate_language(language: &str) -> Result<(), String> {
+    let code =
+        (2..=3).contains(&language.len()) && language.chars().all(|c| c.is_ascii_lowercase());
+    if language == "auto" || code {
+        Ok(())
+    } else {
+        Err(format!(
+            "langue inconnue : « {language} » (auto, ou un code comme fr)"
+        ))
+    }
+}
+
+/// `auto`, ou un identifiant de modèle (minuscules, chiffres, `-_.:`).
+pub fn validate_voice_model(model: &str) -> Result<(), String> {
+    let id = !model.is_empty()
+        && model.len() <= 100
+        && model
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-_.:".contains(c));
+    if id && !model.contains("..") {
+        Ok(())
+    } else {
+        Err(format!("modèle invalide : « {model} »"))
+    }
+}
+
+/// Absent (`~/Binome/modeles`), ou un chemin absolu.
+pub fn validate_models_dir(dir: Option<&str>) -> Result<(), String> {
+    match dir {
+        Some(d) if !std::path::Path::new(d).is_absolute() => {
+            Err("le dossier des modèles doit être un chemin absolu".into())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Vérifie les réglages de la voix de l'application.
+pub fn validate_voice(s: &Settings) -> Result<(), String> {
+    validate_language(&s.voice_language)?;
+    validate_voice_model(&s.voice_model)?;
+    validate_models_dir(s.models_dir.as_deref())
+}
+
 /// Préférences pour un harness du PC (Claude Code, pi, Qwen Code, Codex…) :
 /// le programme qui fait tourner les agents.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -150,6 +210,18 @@ pub struct Settings {
     /// Calme attendu avant qu'une observation se déclenche, en ms (voir
     /// `docs/notifier.md`).
     pub observation_delay: u32,
+    /// Qui transcrit la voix (voir `docs/voix.md`).
+    pub voice_engine: VoiceEngine,
+    /// `auto` : le premier modèle installé, dans l'ordre du catalogue.
+    pub voice_model: String,
+    /// `auto` : détectée par le modèle.
+    pub voice_language: String,
+    /// Le texte dicté part sans attendre l'humain.
+    pub voice_auto_send: bool,
+    /// Touche « maintenir pour parler ».
+    pub voice_shortcut: String,
+    /// Dossier des modèles ; absent : `~/Binome/modeles`.
+    pub models_dir: Option<String>,
 }
 
 impl Default for Settings {
@@ -174,6 +246,12 @@ impl Default for Settings {
             network_block: Vec::new(),
             secrets: Vec::new(),
             observation_delay: crate::heritage::DEFAULT_OBSERVATION_DELAY_MS,
+            voice_engine: VoiceEngine::default(),
+            voice_model: "auto".into(),
+            voice_language: "auto".into(),
+            voice_auto_send: false,
+            voice_shortcut: DEFAULT_VOICE_SHORTCUT.into(),
+            models_dir: None,
         }
     }
 }
@@ -356,6 +434,80 @@ mod tests {
         assert_eq!(json["networkAllow"], serde_json::json!([]));
         assert_eq!(json["networkBlock"], serde_json::json!([]));
         assert_eq!(json["secrets"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn voice_settings_stay_on_the_pc_and_send_nothing_by_default() {
+        let old: Settings = serde_json::from_str(r#"{"relayLimit":3}"#).unwrap();
+        assert_eq!(old.voice_engine, VoiceEngine::Binome);
+        assert_eq!(old.voice_model, "auto");
+        assert_eq!(old.voice_language, "auto");
+        assert!(!old.voice_auto_send);
+        assert_eq!(old.voice_shortcut, "Ctrl+Space");
+        assert_eq!(old.voice_shortcut, DEFAULT_VOICE_SHORTCUT);
+        assert_eq!(old.models_dir, None);
+        let json = serde_json::to_value(Settings::default()).unwrap();
+        assert_eq!(json["voiceEngine"], "binome");
+        assert_eq!(json["voiceModel"], "auto");
+        assert_eq!(json["voiceLanguage"], "auto");
+        assert_eq!(json["voiceAutoSend"], false);
+        assert_eq!(json["voiceShortcut"], "Ctrl+Space");
+        assert_eq!(json["modelsDir"], serde_json::Value::Null);
+        for (text, engine) in [
+            ("binome", VoiceEngine::Binome),
+            ("tool", VoiceEngine::Tool),
+            ("off", VoiceEngine::Off),
+        ] {
+            let s: Settings =
+                serde_json::from_value(serde_json::json!({ "voiceEngine": text })).unwrap();
+            assert_eq!(s.voice_engine, engine);
+        }
+    }
+
+    #[test]
+    fn voice_values_are_checked() {
+        for ok in ["auto", "fr", "en", "yue"] {
+            assert_eq!(validate_language(ok), Ok(()), "{ok}");
+        }
+        for bad in ["", "f", "FR", "fran", "f1", "fr-FR"] {
+            assert_eq!(
+                validate_language(bad).unwrap_err(),
+                format!("langue inconnue : « {bad} » (auto, ou un code comme fr)")
+            );
+        }
+        for ok in ["auto", "whisper-small", "voxtype:ggml-base.en"] {
+            assert_eq!(validate_voice_model(ok), Ok(()), "{ok}");
+        }
+        let long = "a".repeat(101);
+        assert_eq!(validate_voice_model(&long[..100]), Ok(()));
+        for bad in ["", "Whisper", "a b", "../x", "a..b", long.as_str()] {
+            assert_eq!(
+                validate_voice_model(bad).unwrap_err(),
+                format!("modèle invalide : « {bad} »")
+            );
+        }
+        assert_eq!(validate_models_dir(None), Ok(()));
+        assert_eq!(validate_models_dir(Some("/home/m/modeles")), Ok(()));
+        assert_eq!(
+            validate_models_dir(Some("modeles")).unwrap_err(),
+            "le dossier des modèles doit être un chemin absolu"
+        );
+        let s = Settings {
+            voice_language: "FR".into(),
+            ..Default::default()
+        };
+        assert!(validate_voice(&s).unwrap_err().contains("langue"));
+        let s = Settings {
+            voice_model: "A".into(),
+            ..Default::default()
+        };
+        assert!(validate_voice(&s).unwrap_err().contains("modèle"));
+        let s = Settings {
+            models_dir: Some("x".into()),
+            ..Default::default()
+        };
+        assert!(validate_voice(&s).unwrap_err().contains("absolu"));
+        assert_eq!(validate_voice(&Settings::default()), Ok(()));
     }
 
     #[test]

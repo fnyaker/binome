@@ -1,0 +1,57 @@
+[
+  {
+    "id": "voxtype",
+    "name": "VoxType",
+    "commands": ["voxtype"],
+    "config": [],
+    "service": "voxtype",
+    "shortcut": null,
+    "shortcutToml": { "file": ".config/voxtype/config.toml", "enabled": "hotkey.enabled", "key": "hotkey.key", "modifiers": "hotkey.modifiers" },
+    "toggle": ["record", "toggle"],
+    "modelDirs": [".local/share/voxtype/models"]
+  },
+  {
+    "id": "hyprwhspr",
+    "name": "hyprwhspr",
+    "commands": ["hyprwhspr"],
+    "config": [],
+    "service": "hyprwhspr",
+    "shortcut": null,
+    "shortcutToml": null,
+    "toggle": null,
+    "modelDirs": [".local/share/pywhispercpp/models", ".local/share/hyprwhspr/models"]
+  },
+  {
+    "id": "omarchy-dictate",
+    "name": "omarchy-cmd-dictate",
+    "commands": ["omarchy-cmd-dictate"],
+    "config": [],
+    "service": null,
+    "shortcut": null,
+    "shortcutToml": null,
+    "toggle": null,
+    "modelDirs": []
+  },
+  {
+    "id": "superwhisper",
+    "name": "Superwhisper",
+    "commands": ["superwhisper"],
+    "config": [".config/superwhisper"],
+    "service": null,
+    "shortcut": null,
+    "shortcutToml": null,
+    "toggle": null,
+    "modelDirs": []
+  },
+  {
+    "id": "hex",
+    "name": "Hex",
+    "commands": ["hex"],
+    "config": [".config/hex"],
+    "service": null,
+    "shortcut": null,
+    "shortcutToml": null,
+    "toggle": null,
+    "modelDirs": []
+  }
+]
