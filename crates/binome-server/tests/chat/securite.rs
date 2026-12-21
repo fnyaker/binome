@@ -612,7 +612,7 @@ async fn an_archived_project_stops_its_agents_and_is_read_only_for_them() {
 
 impl Env {
     /// `PUT` des réglages du projet : ces agents et ces réglages remplacés.
-    async fn set_agents_and(&self, agents: Vec<Value>, overrides: Value) {
+    pub(crate) async fn set_agents_and(&self, agents: Vec<Value>, overrides: Value) {
         let mut body = overrides;
         body["agents"] = json!(agents);
         let res = self.put_project(body).await;

@@ -1,0 +1,32 @@
+{
+  "provider": {
+    "id": "fournisseur",
+    "name": "Fournisseur du modèle du harness",
+    "harnesses": {
+      "claude-code": ["api.anthropic.com", "claude.ai", "console.anthropic.com", "platform.claude.com", "statsig.anthropic.com"],
+      "codex": ["api.openai.com", "auth.openai.com", "chatgpt.com"],
+      "pi": ["api.anthropic.com", "api.openai.com", "generativelanguage.googleapis.com", "openrouter.ai"],
+      "opencode": ["opencode.ai", "models.dev", "api.anthropic.com", "api.openai.com", "generativelanguage.googleapis.com", "openrouter.ai"],
+      "qwen-code": ["chat.qwen.ai", "portal.qwen.ai", "dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com"],
+      "gemini": ["generativelanguage.googleapis.com", "cloudcode-pa.googleapis.com", "oauth2.googleapis.com", "accounts.google.com", "www.googleapis.com"],
+      "copilot": ["api.githubcopilot.com", "copilot-proxy.githubusercontent.com", "github.com", "api.github.com"],
+      "cursor": ["cursor.sh", "cursor.com"],
+      "goose": ["api.anthropic.com", "api.openai.com", "generativelanguage.googleapis.com", "openrouter.ai"],
+      "kimi": ["api.moonshot.ai", "api.moonshot.cn", "kimi.com"],
+      "kilo": ["kilocode.ai", "openrouter.ai"],
+      "devin": ["devin.ai"],
+      "grok": ["api.x.ai"]
+    }
+  },
+  "lists": [
+    { "id": "npm", "name": "npm", "group": "Dépôts de paquets", "domains": ["registry.npmjs.org", "registry.yarnpkg.com"] },
+    { "id": "pypi", "name": "PyPI", "group": "Dépôts de paquets", "domains": ["pypi.org", "files.pythonhosted.org"] },
+    { "id": "crates-io", "name": "crates.io", "group": "Dépôts de paquets", "domains": ["crates.io", "static.rust-lang.org"] },
+    { "id": "debian", "name": "Debian", "group": "Dépôts de paquets", "domains": ["deb.debian.org", "security.debian.org"] },
+    { "id": "arch", "name": "Arch Linux", "group": "Dépôts de paquets", "domains": ["archlinux.org", "pkgbuild.com"] },
+    { "id": "github", "name": "GitHub", "group": "Forges Git", "domains": ["github.com", "githubusercontent.com"] },
+    { "id": "gitlab", "name": "GitLab", "group": "Forges Git", "domains": ["gitlab.com"] },
+    { "id": "hugging-face", "name": "Hugging Face", "group": "Modèles", "domains": ["huggingface.co", "hf.co"] },
+    { "id": "conteneurs", "name": "Registres de conteneurs", "group": "Conteneurs", "domains": ["docker.io", "docker.com", "ghcr.io", "quay.io", "registry.k8s.io", "gcr.io", "mcr.microsoft.com"] }
+  ]
+}

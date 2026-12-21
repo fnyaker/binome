@@ -19,23 +19,30 @@ use binome_agents::{
     SessionError, StopReason,
 };
 use binome_core::protocol::{
-    AgentState, AgentStatus, Channel, ChatMessage, ChunkKind, ContextItem, MessageStatus,
-    Permission, ServerMsg,
+    Activity, AgentState, AgentStatus, Channel, ChatMessage, ChunkKind, ContextItem, MessageStatus,
+    Permission, ServerMsg, ToolStatus,
 };
 use binome_core::{Actor, ActorKind};
+use binome_store::coffre::{self, Masque};
 use binome_store::folders::{self, Checked, Forbidden};
 use binome_store::heritage::{self, ApprovalKind, ApprovalMode, Effective};
-use binome_store::{ContainerPref, Journal, ProjectAgent, ProjectInfo, Settings, Store};
+use binome_store::reseau::NetworkMode;
+use binome_store::{
+    AuditKind, ContainerPref, Journal, NewAudit, ProjectAgent, ProjectInfo, Settings, Store,
+};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use tokio::sync::{broadcast, mpsc};
 use tokio::task::JoinHandle;
 
+use crate::coffre::Coffre;
 use crate::mcp::McpLauncher;
+use crate::reseau::Gate;
 use crate::room::{ENGINE_CONN, Outgoing};
 use subagents::Role;
 
 pub(crate) mod canvas;
+mod reseau;
 pub(crate) mod securite;
 pub(crate) mod subagents;
 pub(crate) mod tools;
@@ -64,6 +71,10 @@ struct Inner {
     mcp: Arc<McpLauncher>,
     /// Délai de réponse de l'humain à une approbation de Binome.
     approval_timeout: std::time::Duration,
+    /// Le trousseau des secrets.
+    coffre: Arc<Coffre>,
+    /// Les valeurs de secrets du projet, masquées partout.
+    masque: Mutex<Arc<Masque>>,
 }
 
 #[derive(Default)]
@@ -84,6 +95,10 @@ struct State {
     halted: bool,
     /// Le rappel « projet archivé » a été publié.
     archived_told: bool,
+    /// Le texte reçu du harness pour chaque message en cours (`true` : la
+    /// réflexion), avant masquage des secrets : `in_flight` n'a que ce qui
+    /// peut se montrer.
+    raw: HashMap<(String, bool), String>,
 }
 
 struct Runtime {
@@ -116,6 +131,10 @@ struct Active {
     key: SessionKey,
     /// La consigne a déjà été donnée à cette session.
     instructed: AtomicBool,
+    /// Les noms des secrets reçus, pour la consigne.
+    secret_names: Vec<String>,
+    /// Le proxy et les relais d'un conteneur filtré, fermés avec la session.
+    _gate: Option<Gate>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -131,6 +150,10 @@ struct SessionKey {
     place: Place,
     /// Les limites du conteneur (`--cpus`, `--memory`).
     resources: Resources,
+    /// Le réseau du conteneur est filtré (liste blanche ou noire).
+    filtered: bool,
+    /// Empreinte des secrets reçus : un secret changé relance la session.
+    secrets: u64,
 }
 
 /// Les arguments `--cpus` et `--memory` d'un conteneur, absents sans limite.
@@ -151,10 +174,18 @@ struct Place {
 impl SessionKey {
     fn of(
         agent: &ProjectAgent,
-        container: Option<Engine>,
+        launch: &Launch,
         place: Place,
-        resources: Resources,
+        secrets: &[(String, String)],
     ) -> Self {
+        let (container, resources, filtered) = match launch {
+            Launch::Pc(_) => (None, Resources::default(), false),
+            Launch::Container(plan) => (
+                Some(plan.runtime.clone()),
+                plan.resources.clone(),
+                plan.filtered,
+            ),
+        };
         Self {
             harness: agent.harness.clone(),
             model: agent.model.clone(),
@@ -162,6 +193,8 @@ impl SessionKey {
             container,
             place,
             resources,
+            filtered,
+            secrets: fingerprint(secrets),
         }
     }
 
@@ -186,10 +219,11 @@ impl Chat {
         agents: Agents,
         tx: broadcast::Sender<Outgoing>,
         mcp: Arc<McpLauncher>,
+        coffre: Arc<Coffre>,
     ) -> anyhow::Result<Self> {
         let journal = store.journal(project_id)?;
         journal.fail_streaming_messages()?;
-        Ok(Self {
+        let chat = Self {
             inner: Arc::new(Inner {
                 project_id: project_id.to_string(),
                 store,
@@ -199,8 +233,52 @@ impl Chat {
                 state: Mutex::new(State::default()),
                 mcp,
                 approval_timeout: securite::APPROVAL_TIMEOUT,
+                coffre,
+                masque: Mutex::new(Arc::default()),
             }),
-        })
+        };
+        chat.refresh_masque();
+        Ok(chat)
+    }
+
+    /// Relit les secrets du projet pour les masquer (en tâche de fond : le
+    /// trousseau bloque).
+    pub fn refresh_masque(&self) {
+        let declared = self
+            .inner
+            .store
+            .settings()
+            .is_ok_and(|s| !s.secrets.is_empty())
+            || self
+                .inner
+                .store
+                .project(&self.inner.project_id)
+                .is_ok_and(|p| !p.secrets.is_empty());
+        if !declared {
+            // Aucun secret : rien à masquer, et le trousseau reste fermé.
+            *self.inner.masque.lock().unwrap() = Arc::default();
+            return;
+        }
+        let inner = Arc::clone(&self.inner);
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move {
+                if let Err(e) = inner.load_secrets().await {
+                    tracing::warn!("secrets illisibles : {e}");
+                }
+            });
+        }
+    }
+
+    /// Note une action d'agent au journal d'audit (secrets masqués).
+    pub(crate) fn audit(
+        &self,
+        agent_id: &str,
+        kind: AuditKind,
+        action: &str,
+        detail: &str,
+        outcome: &str,
+    ) {
+        self.inner.audit(agent_id, kind, action, detail, outcome);
     }
 
     /// L'humain écrit dans un canal : `"fil"` ou l'id d'un canal privé.
@@ -284,9 +362,17 @@ impl Chat {
                 .iter()
                 .any(|o| &o.option_id == id && !o.kind.is_reject())
         });
-        if allowed && done.info.remember {
+        // Un domaine se retient seul (voir `chat::reseau`), pas toute la catégorie.
+        if allowed && done.info.remember && done.info.kind != ApprovalKind::Network {
             self.inner.remember(&done.info.agent_id, done.info.kind);
         }
+        self.inner.audit(
+            &done.info.agent_id,
+            AuditKind::Approval,
+            &done.info.title,
+            securite::kind_label(done.info.kind),
+            if allowed { "accordée" } else { "refusée" },
+        );
         if let Some(reply) = done.reply.take() {
             let _ = reply.send(choice);
         }
@@ -388,7 +474,8 @@ impl Inner {
     }
 
     /// Publie un message : enregistré, diffusé, puis remis à ses destinataires.
-    fn post(self: &Arc<Self>, st: &mut State, message: ChatMessage) {
+    fn post(self: &Arc<Self>, st: &mut State, mut message: ChatMessage) {
+        message.text = self.masque().mask(&message.text);
         self.persist_new(&message);
         self.emit(&ServerMsg::Message {
             message: message.clone(),
@@ -571,11 +658,23 @@ impl Inner {
         });
     }
 
-    /// Retire les demandes d'autorisation d'un agent (tour arrêté ou fini).
+    /// Retire les demandes d'autorisation d'un agent (agent arrêté).
     fn drop_permissions_of(&self, st: &mut State, agent_id: &str) {
+        self.drop_permissions(st, |p| p.agent_id == agent_id);
+    }
+
+    /// Retire les demandes d'un agent dont le tour est fini, sauf les cartes
+    /// réseau : rien ne les attend, l'humain peut y répondre plus tard.
+    fn drop_turn_permissions_of(&self, st: &mut State, agent_id: &str) {
+        self.drop_permissions(st, |p| {
+            p.agent_id == agent_id && p.kind != ApprovalKind::Network
+        });
+    }
+
+    fn drop_permissions(&self, st: &mut State, gone: impl Fn(&Permission) -> bool) {
         let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut st.permissions)
             .into_iter()
-            .partition(|p| p.info.agent_id == agent_id);
+            .partition(|p| gone(&p.info));
         st.permissions = kept;
         for p in gone {
             self.emit(&ServerMsg::PermissionDone {
@@ -653,8 +752,9 @@ impl Inner {
             agent_names,
             role,
             place,
+            secrets,
         } = resolved;
-        let active = match self.session_for(&agent, launch, place).await {
+        let active = match self.session_for(&agent, launch, place, secrets).await {
             Ok(active) => active,
             Err(SessionError::NeedsAuth(detail)) => {
                 let text = format!(
@@ -698,6 +798,10 @@ impl Inner {
                 container,
                 tools,
             ));
+            if active.key.filtered {
+                text.push_str(reseau::FILTERED_TEXT);
+            }
+            text.push_str(&secrets_instruction(&active.secret_names));
             blocks.push(text);
         }
         blocks.extend(batch.iter().map(|m| present(m, &channel_name)));
@@ -747,11 +851,18 @@ impl Inner {
             return;
         };
         done.status = status;
+        let masque = self.masque();
+        for (thought, slot) in [(false, &mut done.text), (true, &mut done.thought)] {
+            if let Some(raw) = st.raw.remove(&(message_id.clone(), thought)) {
+                *slot = masque.mask(&raw);
+            }
+        }
         self.persist_update(&done);
         self.emit(&ServerMsg::Message {
             message: done.clone(),
         });
-        self.drop_permissions_of(&mut st, agent_id);
+        // Une carte réseau reste : l'humain peut autoriser le domaine après le tour.
+        self.drop_turn_permissions_of(&mut st, agent_id);
         match failure {
             None => self.set_state(&mut st, agent_id, AgentState::Idle, None),
             Some(e) => {
@@ -804,6 +915,15 @@ impl Inner {
             .settings()
             .map_err(|e| format!("Réglages illisibles : {e}"))?;
         let effective = settings.effective(&project.overrides, Some(&agent.overrides));
+        let secrets = self
+            .agent_secrets(&settings, &project, &agent.id)
+            .await
+            .map_err(|e| {
+                format!(
+                    "L'agent « {} » n'a pas pu lire ses secrets : {e}",
+                    agent.name
+                )
+            })?;
         let launch = match container::pick(
             &discovery.container_runtimes,
             runtime_choice(effective.containers),
@@ -833,6 +953,7 @@ impl Inner {
                     recipe,
                     pc_home: self.agents.home(),
                     resources: resources(&effective),
+                    filtered: effective.network != NetworkMode::Unlimited,
                 })
             }
         };
@@ -846,6 +967,7 @@ impl Inner {
             agent_names,
             role,
             place,
+            secrets,
         })
     }
 
@@ -888,16 +1010,13 @@ impl Inner {
     /// La session de l'agent : celle qui tourne déjà si elle correspond à sa
     /// définition actuelle, sinon une nouvelle.
     async fn session_for(
-        &self,
+        self: &Arc<Self>,
         agent: &ProjectAgent,
         launch: Launch,
         place: Place,
+        secrets: Vec<(String, String)>,
     ) -> Result<Arc<Active>, SessionError> {
-        let (container, resources) = match &launch {
-            Launch::Pc(_) => (None, Resources::default()),
-            Launch::Container(plan) => (Some(plan.runtime.clone()), plan.resources.clone()),
-        };
-        let key = SessionKey::of(agent, container, place, resources);
+        let key = SessionKey::of(agent, &launch, place, &secrets);
         {
             let mut st = self.state.lock().unwrap();
             let rt = st
@@ -921,15 +1040,18 @@ impl Inner {
         }
         let cwd = key.place.workdir.clone();
         std::fs::create_dir_all(&cwd).map_err(SessionError::Spawn)?;
-        let (command, agent_cwd, cleanup) = match launch {
-            Launch::Pc(command) => (command, None, None),
+        let (mut command, agent_cwd, cleanup, gate) = match launch {
+            Launch::Pc(command) => (command, None, None, None),
             Launch::Container(plan) => {
-                let (command, cleanup) = self
-                    .container_launch(agent, &plan, &cwd, &key.place.folders)
+                let (command, cleanup, gate) = self
+                    .container_launch(agent, &plan, &cwd, &key.place.folders, &secrets)
                     .await?;
-                (command, Some(CONTAINER_WORKDIR.into()), Some(cleanup))
+                (command, Some(CONTAINER_WORKDIR.into()), Some(cleanup), gate)
             }
         };
+        // Les valeurs passent par l'environnement du processus lancé : celui
+        // du harness sur le PC, celui du moteur de conteneurs sinon (`-e NOM`).
+        command.env.extend(secrets.iter().cloned());
         let session = Session::start(SessionConfig {
             command,
             cwd,
@@ -949,6 +1071,8 @@ impl Inner {
             session,
             key,
             instructed: AtomicBool::new(false),
+            secret_names: secrets.into_iter().map(|(name, _)| name).collect(),
+            _gate: gate,
         });
         let mut st = self.state.lock().unwrap();
         if st.closed {
@@ -966,12 +1090,13 @@ impl Inner {
     /// dossiers supplémentaires valides sur `/dossiers/<nom>`, et celle qui le
     /// retire à la fin de la session.
     async fn container_launch(
-        &self,
+        self: &Arc<Self>,
         agent: &ProjectAgent,
         plan: &ContainerPlan,
         workspace: &std::path::Path,
         extra: &[Checked],
-    ) -> Result<(AcpCommand, AcpCommand), SessionError> {
+        secrets: &[(String, String)],
+    ) -> Result<(AcpCommand, AcpCommand, Option<Gate>), SessionError> {
         let failed =
             |what: &str, e: std::io::Error| SessionError::Container(format!("{what} : {e}"));
         // Le moteur veut des chemins absolus pour monter des dossiers.
@@ -1007,11 +1132,31 @@ impl Inner {
                 write: c.folder.write,
             })
             .collect();
+        let (gate, network) = if plan.filtered {
+            let relays = self.relayed_ports().await;
+            let policy = reseau::NetworkPolicy {
+                inner: Arc::downgrade(self),
+                agent_id: agent.id.clone(),
+                harness: plan.harness_id.to_string(),
+                session: Arc::default(),
+            };
+            let gate = crate::reseau::open_gate(Arc::new(policy), &relays, Arc::default())
+                .map_err(|e| failed("Réseau filtré du conteneur", e))?;
+            let network = container::NetworkPlan::Filtered {
+                dir: gate.dir().to_path_buf(),
+                relays,
+            };
+            (Some(gate), network)
+        } else {
+            (None, container::NetworkPlan::Host)
+        };
         let options = container::RunOptions {
             project: self.project_id.clone(),
             volumes: container::volumes(plan.runtime.kind, &mounts, container::selinux_enabled()),
             cpus: plan.resources.cpus.clone(),
             memory: plan.resources.memory.clone(),
+            network,
+            pass_env: secrets.iter().map(|(name, _)| name.clone()).collect(),
         };
         let suffix = binome_core::new_id();
         let name = container::container_name(&self.project_id, &agent.id, &suffix[..6]);
@@ -1026,7 +1171,91 @@ impl Inner {
                 &options,
             ),
             container::remove_command(&plan.runtime, &name),
+            gate,
         ))
+    }
+
+    /// Les ports du PC qu'un conteneur filtré joint par ses relais : le moteur
+    /// (pont MCP) et les modèles locaux détectés.
+    async fn relayed_ports(&self) -> Vec<u16> {
+        let mut ports: Vec<u16> = Some(self.mcp.port())
+            .filter(|p| *p != 0)
+            .into_iter()
+            .collect();
+        for server in self.agents.snapshot().await.local_servers {
+            if let Some(port) = reseau::url_port(&server.base_url)
+                && !ports.contains(&port)
+            {
+                ports.push(port);
+            }
+        }
+        ports
+    }
+
+    /// Les secrets que reçoit l'agent `agent_id`, valeurs comprises ; tous
+    /// ceux du projet servent au masquage.
+    async fn agent_secrets(
+        &self,
+        settings: &Settings,
+        project: &ProjectInfo,
+        agent_id: &str,
+    ) -> Result<Vec<(String, String)>, String> {
+        let all = coffre::sources(&settings.secrets, &project.secrets, &self.project_id, None);
+        let values = self.coffre.values(all).await?;
+        *self.masque.lock().unwrap() = Arc::new(Masque::new(values.clone()));
+        let mine: Vec<String> = coffre::sources(
+            &settings.secrets,
+            &project.secrets,
+            &self.project_id,
+            Some(agent_id),
+        )
+        .into_iter()
+        .map(|s| s.name)
+        .collect();
+        Ok(values
+            .into_iter()
+            .filter(|(n, _)| mine.contains(n))
+            .collect())
+    }
+
+    /// Relit toutes les valeurs de secrets du projet, pour les masquer.
+    async fn load_secrets(&self) -> Result<(), String> {
+        let settings = self.store.settings().map_err(|e| e.to_string())?;
+        let project = self
+            .store
+            .project(&self.project_id)
+            .map_err(|e| e.to_string())?;
+        let all = coffre::sources(&settings.secrets, &project.secrets, &self.project_id, None);
+        let values = self.coffre.values(all).await?;
+        *self.masque.lock().unwrap() = Arc::new(Masque::new(values));
+        Ok(())
+    }
+
+    /// Ce qui masque les secrets en ce moment.
+    fn masque(&self) -> Arc<Masque> {
+        Arc::clone(&self.masque.lock().unwrap())
+    }
+
+    /// Note une action d'agent au journal d'audit, secrets masqués.
+    fn audit(&self, agent_id: &str, kind: AuditKind, action: &str, detail: &str, outcome: &str) {
+        let agent_name = self
+            .store
+            .project(&self.project_id)
+            .ok()
+            .and_then(|p| p.agents.into_iter().find(|a| a.id == agent_id))
+            .map_or_else(|| agent_id.to_string(), |a| a.name);
+        let masque = self.masque();
+        let entry = NewAudit {
+            agent_id: agent_id.to_string(),
+            agent_name,
+            kind,
+            action: masque.mask(action),
+            detail: masque.mask(detail),
+            outcome: masque.mask(outcome),
+        };
+        if let Err(e) = self.journal.lock().unwrap().audit(&entry) {
+            Self::log_store_error("audit non enregistré", &e);
+        }
     }
 
     /// Un événement du harness : mise à jour du message en cours et diffusion.
@@ -1035,31 +1264,44 @@ impl Inner {
         match event {
             Event::Text(text) => self.append(&mut st, message_id, ChunkKind::Text, text),
             Event::Thought(text) => self.append(&mut st, message_id, ChunkKind::Thought, text),
-            Event::Activity(activity) => {
+            Event::Activity(mut activity) => {
+                let masque = self.masque();
+                let mut previous = None;
+                if let Activity::Tool { title, .. } = &mut activity {
+                    *title = masque.mask(title);
+                }
                 if let Some(m) = st.in_flight.get_mut(message_id) {
                     match m.activities.iter_mut().find(|a| a.id() == activity.id()) {
-                        Some(slot) => *slot = activity.clone(),
+                        Some(slot) => {
+                            previous = Some(slot.clone());
+                            *slot = activity.clone();
+                        }
                         None => m.activities.push(activity.clone()),
                     }
                 }
+                self.audit_activity(agent_id, previous.as_ref(), &activity);
                 self.emit(&ServerMsg::Activity {
                     message_id: message_id.to_string(),
                     activity,
                 });
             }
             Event::Permission(request) => {
+                let title = self.masque().mask(&request.title);
+                let label = securite::kind_label(ApprovalKind::Permission);
                 let mode = self.approval_mode(agent_id, ApprovalKind::Permission);
                 if self.granted(agent_id, ApprovalKind::Permission, mode)
                     && let Some(option) = securite::allow_option(&request.options)
                 {
                     let _ = request.reply.send(Some(option));
+                    self.audit(agent_id, AuditKind::Approval, &title, label, "automatique");
                     return;
                 }
+                self.audit(agent_id, AuditKind::Approval, &title, label, "demandée");
                 let info = Permission {
                     request_id: binome_core::new_id(),
                     agent_id: agent_id.to_string(),
                     message_id: message_id.to_string(),
-                    title: request.title,
+                    title,
                     options: request.options,
                     kind: ApprovalKind::Permission,
                     remember: mode == ApprovalMode::First,
@@ -1074,18 +1316,58 @@ impl Inner {
         }
     }
 
+    /// Ajoute un morceau au message en cours. Seul ce qui ne peut plus
+    /// devenir un secret est montré, masqué ; le reste attend le morceau
+    /// suivant (ou la fin du message).
     fn append(&self, st: &mut State, message_id: &str, kind: ChunkKind, text: String) {
-        if let Some(m) = st.in_flight.get_mut(message_id) {
-            match kind {
-                ChunkKind::Text => m.text.push_str(&text),
-                ChunkKind::Thought => m.thought.push_str(&text),
-            }
-        }
+        let masque = self.masque();
+        let thought = kind == ChunkKind::Thought;
+        let Some(m) = st.in_flight.get_mut(message_id) else {
+            self.emit(&ServerMsg::Chunk {
+                message_id: message_id.to_string(),
+                kind,
+                text: masque.mask(&text),
+            });
+            return;
+        };
+        let raw = st.raw.entry((message_id.to_string(), thought)).or_default();
+        raw.push_str(&text);
+        let shown = masque.streamed(raw);
+        let slot = if thought { &mut m.thought } else { &mut m.text };
+        let Some(delta) = shown.strip_prefix(slot.as_str()).filter(|d| !d.is_empty()) else {
+            return;
+        };
+        let delta = delta.to_string();
+        *slot = shown;
         self.emit(&ServerMsg::Chunk {
             message_id: message_id.to_string(),
             kind,
-            text,
+            text: delta,
         });
+    }
+
+    /// Note au journal d'audit un outil du harness : quand il apparaît, et
+    /// quand il finit.
+    fn audit_activity(&self, agent_id: &str, previous: Option<&Activity>, activity: &Activity) {
+        let Activity::Tool { title, status, .. } = activity else {
+            return;
+        };
+        let finished = |s: &ToolStatus| matches!(s, ToolStatus::Completed | ToolStatus::Failed);
+        let before = match previous {
+            Some(Activity::Tool { status, .. }) => Some(*status),
+            _ => None,
+        };
+        if before.is_none() {
+            self.audit(agent_id, AuditKind::Command, title, "", "lancé");
+        }
+        if finished(status) && !before.as_ref().is_some_and(finished) {
+            let outcome = if *status == ToolStatus::Failed {
+                "échoué"
+            } else {
+                "terminé"
+            };
+            self.audit(agent_id, AuditKind::Command, title, "", outcome);
+        }
     }
 }
 
@@ -1096,6 +1378,8 @@ struct Resolved {
     agent_names: Vec<String>,
     role: Role,
     place: Place,
+    /// Les secrets reçus : `(nom, valeur)`.
+    secrets: Vec<(String, String)>,
 }
 
 /// Où tourne l'agent : sur le PC, ou dans un conteneur.
@@ -1114,6 +1398,29 @@ struct ContainerPlan {
     /// Dossier personnel du PC, d'où la configuration du harness est copiée.
     pc_home: Option<std::path::PathBuf>,
     resources: Resources,
+    /// Liste blanche ou noire : réseau filtré par le proxy du moteur.
+    filtered: bool,
+}
+
+/// L'empreinte des secrets reçus (FNV-1a) : seule elle reste dans la clé de
+/// session.
+fn fingerprint(secrets: &[(String, String)]) -> u64 {
+    let text: String = secrets
+        .iter()
+        .map(|(name, value)| format!("{name}={value}\n"))
+        .collect();
+    container::fnv1a(text.as_bytes())
+}
+
+/// La phrase de la consigne qui nomme les secrets reçus (jamais leur valeur).
+fn secrets_instruction(names: &[String]) -> String {
+    if names.is_empty() {
+        return String::new();
+    }
+    format!(
+        " Secrets disponibles en variables d'environnement : {}. N'écris jamais leur valeur.",
+        names.join(", ")
+    )
 }
 
 /// Les limites effectives d'un conteneur, avec les cœurs de ce PC.
@@ -1923,7 +2230,10 @@ mod tests {
         );
         let (tx, _) = broadcast::channel(16);
         let mcp = Arc::new(McpLauncher::new("jeton"));
-        let chat = Chat::new(&project.id, store, discovery.clone(), tx, mcp).unwrap();
+        let coffre = Arc::new(Coffre::new(Arc::new(
+            binome_store::coffre::TrousseauMemoire::default(),
+        )));
+        let chat = Chat::new(&project.id, store, discovery.clone(), tx, mcp, coffre).unwrap();
         (chat, project.id, discovery)
     }
 

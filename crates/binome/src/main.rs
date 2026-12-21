@@ -82,6 +82,14 @@ async fn main() -> anyhow::Result<()> {
     let store = Store::open(&data).with_context(|| format!("ouverture de {}", data.display()))?;
     let token = args.token.unwrap_or_else(binome_server::random_token);
     let state = AppState::new(store, token.clone());
+    // Un trousseau en mémoire, sans Secret Service : tests et démonstrations
+    // (les secrets disparaissent à l'arrêt).
+    if std::env::var("BINOME_TROUSSEAU").as_deref() == Ok("memoire") {
+        tracing::warn!("secrets en mémoire seulement (BINOME_TROUSSEAU=memoire)");
+        state.set_vault(std::sync::Arc::new(
+            binome_store::coffre::TrousseauMemoire::default(),
+        ));
+    }
     // Les harness lancent ce même programme (`binome mcp …`) pour parler au moteur.
     state.set_mcp_command(std::env::current_exe().context("chemin de binome introuvable")?);
     if !args.no_agents {

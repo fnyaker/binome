@@ -12,6 +12,9 @@ serde_json.workspace = true
 thiserror.workspace = true
 time.workspace = true
 rusqlite.workspace = true
+mutants.workspace = true
+keyring-core.workspace = true
+zbus-secret-service-keyring-store.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

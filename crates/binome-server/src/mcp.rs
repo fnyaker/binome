@@ -52,6 +52,11 @@ impl McpLauncher {
         self.port.store(port, Ordering::SeqCst);
     }
 
+    /// Le port du moteur, `0` tant qu'il n'est pas ouvert.
+    pub fn port(&self) -> u16 {
+        self.port.load(Ordering::SeqCst)
+    }
+
     /// La description ACP (`mcpServers` de `session/new`) du serveur MCP de
     /// `agent` dans `project`. `None` tant que le programme ou le port sont
     /// inconnus : l'agent n'a alors pas d'outils. Dans un conteneur
@@ -355,7 +360,26 @@ async fn call_tool(room: &Room, agent_id: &str, params: &Value) -> Result<Value,
         Ok(text) => (text, false),
         Err(text) => (text, true),
     };
+    chat.audit(
+        agent_id,
+        binome_store::AuditKind::Tool,
+        name,
+        &short(&args.to_string(), 500),
+        &if is_error {
+            format!("erreur : {}", short(&text, 200))
+        } else {
+            "ok".to_string()
+        },
+    );
     Ok(json!({ "content": [{ "type": "text", "text": text }], "isError": is_error }))
+}
+
+/// Le début d'un texte, au plus `max` caractères (`…` s'il est coupé).
+fn short(text: &str, max: usize) -> String {
+    match text.char_indices().nth(max) {
+        Some((at, _)) => format!("{}…", &text[..at]),
+        None => text.to_string(),
+    }
 }
 
 fn spawn_subagent(chat: &Chat, agent_id: &str, args: &Value) -> Result<String, String> {

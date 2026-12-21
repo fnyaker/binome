@@ -5,8 +5,10 @@ use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::coffre::SecretRef;
 use crate::folders::ExtraFolder;
 use crate::heritage::{ApprovalKind, ApprovalMode, Limit, Overrides};
+use crate::reseau::{NetworkMode, PROVIDER_LIST};
 
 /// Thème de l'interface (voir `docs/theme.md`).
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -128,6 +130,17 @@ pub struct Settings {
     pub memory: Limit,
     /// Raccourci clavier de l'arrêt d'urgence.
     pub emergency_shortcut: String,
+    /// Mode du réseau des conteneurs : liste blanche par défaut.
+    pub network: NetworkMode,
+    /// Listes toutes faites cochées : le fournisseur du harness d'office.
+    pub network_lists: Vec<String>,
+    /// Domaines personnels joignables en liste blanche.
+    pub network_allow: Vec<String>,
+    /// Domaines bloqués en liste noire.
+    pub network_block: Vec<String>,
+    /// Les secrets de l'application, reçus par tous les agents (noms
+    /// seulement : les valeurs sont dans le trousseau du système).
+    pub secrets: Vec<SecretRef>,
 }
 
 impl Default for Settings {
@@ -146,6 +159,11 @@ impl Default for Settings {
             cpus: Limit::Auto,
             memory: Limit::Auto,
             emergency_shortcut: DEFAULT_EMERGENCY_SHORTCUT.into(),
+            network: NetworkMode::Allowlist,
+            network_lists: vec![PROVIDER_LIST.into()],
+            network_allow: Vec::new(),
+            network_block: Vec::new(),
+            secrets: Vec::new(),
         }
     }
 }
@@ -313,6 +331,21 @@ mod tests {
                 .unwrap();
         assert_eq!(s.approvals[&ApprovalKind::Delete], ApprovalMode::Auto);
         assert_eq!((s.cpus, s.memory), (Limit::Fixed(2), Limit::Unlimited));
+    }
+
+    #[test]
+    fn the_network_is_an_allowlist_with_the_provider_checked_by_default() {
+        let old: Settings = serde_json::from_str(r#"{"relayLimit":3}"#).unwrap();
+        assert_eq!(old.network, NetworkMode::Allowlist);
+        assert_eq!(old.network_lists, ["fournisseur"]);
+        assert!(old.network_allow.is_empty() && old.network_block.is_empty());
+        assert!(old.secrets.is_empty());
+        let json = serde_json::to_value(Settings::default()).unwrap();
+        assert_eq!(json["network"], "allowlist");
+        assert_eq!(json["networkLists"], serde_json::json!(["fournisseur"]));
+        assert_eq!(json["networkAllow"], serde_json::json!([]));
+        assert_eq!(json["networkBlock"], serde_json::json!([]));
+        assert_eq!(json["secrets"], serde_json::json!([]));
     }
 
     #[test]

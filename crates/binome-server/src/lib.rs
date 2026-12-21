@@ -11,6 +11,9 @@
 //! - `POST /api/harnesses/{id}/connect`   — nouvelle poignée de main ACP avec un harness
 //! - `GET  /api/folders?path=`            — sous-dossiers du dossier personnel (sélecteur, voir `docs/dossiers.md`)
 //! - `POST /api/emergency-stop`           — arrêt d'urgence d'un projet ou de tout (voir `docs/securite.md`)
+//! - `GET  /api/network-lists`            — listes toutes faites du réseau des conteneurs
+//! - `GET|PUT|DELETE /api/secrets`        — coffre de secrets (noms seulement en lecture)
+//! - `GET  /api/projects/{id}/audit`      — journal d'audit filtré (`agent`, `kind`, `q`, `before`, `limit`)
 //! - tout le reste                        — interface web embarquée
 //!
 //! Toutes les routes `/api` (sauf `health`) et `/ws` exigent le jeton de
@@ -19,7 +22,9 @@
 mod assets;
 mod bridge;
 mod chat;
+mod coffre;
 mod mcp;
+mod reseau;
 mod room;
 mod security;
 mod ws;
@@ -39,6 +44,7 @@ use axum::{Json, Router, middleware};
 use binome_agents::Agents;
 use binome_store::folders::{self, Forbidden, Listing};
 use binome_store::heritage::{self, Overrides};
+use binome_store::reseau as regles_reseau;
 use binome_store::{ExtraFolder, ProjectAgent, ProjectInfo, Settings, Store, StoreError};
 use serde::Deserialize;
 use tokio::net::TcpListener;
@@ -59,6 +65,8 @@ struct Inner {
     rooms: Mutex<HashMap<String, Arc<Room>>>,
     /// Comment lancer le serveur MCP des agents.
     mcp: Arc<mcp::McpLauncher>,
+    /// Le trousseau des secrets.
+    coffre: Arc<coffre::Coffre>,
 }
 
 impl AppState {
@@ -75,6 +83,9 @@ impl AppState {
                 store,
                 agents,
                 mcp: Arc::new(mcp::McpLauncher::new(&token)),
+                coffre: Arc::new(coffre::Coffre::new(Arc::new(
+                    binome_store::coffre::TrousseauSysteme::default(),
+                ))),
                 token,
                 rooms: Mutex::new(HashMap::new()),
             }),
@@ -86,6 +97,24 @@ impl AppState {
     /// lui-même. Sans lui, les agents n'ont pas d'outils Binome.
     pub fn set_mcp_command(&self, command: impl Into<PathBuf>) {
         self.inner.mcp.set_command(command.into());
+    }
+
+    /// Remplace le trousseau des secrets (celui du système par défaut) : un
+    /// trousseau en mémoire pour les tests ou `BINOME_TROUSSEAU=memoire`.
+    pub fn set_vault(&self, vault: Arc<dyn binome_store::coffre::Trousseau>) {
+        self.inner.coffre.set(vault);
+    }
+
+    pub(crate) fn coffre(&self) -> &Arc<coffre::Coffre> {
+        &self.inner.coffre
+    }
+
+    /// Les secrets ont changé : chaque projet ouvert relit ce qu'il masque.
+    fn secrets_changed(&self) {
+        let rooms: Vec<Arc<Room>> = self.inner.rooms.lock().unwrap().values().cloned().collect();
+        for room in rooms {
+            room.chat().refresh_masque();
+        }
     }
 
     pub fn mcp_command(&self) -> Option<PathBuf> {
@@ -115,6 +144,7 @@ impl AppState {
             id,
             &self.inner.agents,
             self.inner.mcp.clone(),
+            self.inner.coffre.clone(),
         )
         .map_err(|e| match e.downcast::<StoreError>() {
             Ok(StoreError::NotFound(id)) | Ok(StoreError::BadId(id)) => ApiError::NotFound(id),
@@ -213,6 +243,12 @@ pub fn router(state: AppState) -> Router {
         .route("/api/folders", get(list_folders))
         .route("/api/emergency-stop", post(emergency_stop))
         .route("/api/projects/{id}/mcp", post(mcp_endpoint))
+        .route("/api/projects/{id}/audit", get(audit))
+        .route("/api/network-lists", get(network_lists))
+        .route(
+            "/api/secrets",
+            get(coffre::list).put(coffre::put).delete(coffre::delete),
+        )
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -337,12 +373,14 @@ struct ProjectSettings {
 async fn project_settings(
     State(s): State<AppState>,
     Path(id): Path<String>,
-    Json(body): Json<ProjectSettings>,
+    Json(mut body): Json<ProjectSettings>,
 ) -> Result<Json<ProjectInfo>, ApiError> {
     binome_store::settings::validate_agents(&body.agents).map_err(ApiError::BadRequest)?;
     heritage::validate_overrides(&body.overrides, false).map_err(ApiError::BadRequest)?;
-    for agent in &body.agents {
+    regles_reseau::normalize_overrides(&mut body.overrides).map_err(ApiError::BadRequest)?;
+    for agent in &mut body.agents {
         heritage::validate_overrides(&agent.overrides, true).map_err(ApiError::BadRequest)?;
+        regles_reseau::normalize_overrides(&mut agent.overrides).map_err(ApiError::BadRequest)?;
     }
     binome_store::settings::validate_accent(body.accent.as_deref())
         .map_err(ApiError::BadRequest)?;
@@ -406,7 +444,11 @@ async fn put_settings(
     binome_store::settings::validate_accent(settings.accent.as_deref())
         .map_err(ApiError::BadRequest)?;
     heritage::validate_limits(settings.cpus, settings.memory).map_err(ApiError::BadRequest)?;
+    regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;
+    // Les secrets se règlent par `/api/secrets` : une page restée ouverte
+    // n'efface pas ceux ajoutés depuis.
+    settings.secrets = saved.secrets.clone();
     settings.extra_folders = s
         .with_forbidden(|f| {
             folders::validate_folders(&settings.extra_folders, &saved.extra_folders, f)
@@ -473,6 +515,21 @@ async fn journal(
     Ok(Json(entries))
 }
 
+/// Le journal d'audit d'un projet, filtré, la plus récente entrée d'abord.
+async fn audit(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Query(filter): Query<binome_store::AuditFilter>,
+) -> Result<Json<Vec<binome_store::AuditEntry>>, ApiError> {
+    s.store().project(&id)?;
+    Ok(Json(s.store().journal(&id)?.audit_entries(&filter)?))
+}
+
+/// Les listes toutes faites du réseau des conteneurs.
+async fn network_lists() -> Json<&'static regles_reseau::Catalog> {
+    Json(regles_reseau::catalog())
+}
+
 async fn list_agents(State(s): State<AppState>) -> Json<binome_agents::Discovery> {
     Json(s.agents().snapshot().await)
 }
@@ -500,6 +557,8 @@ async fn connect_agent(
 pub enum ApiError {
     NotFound(String),
     BadRequest(String),
+    /// Un service du PC est injoignable (le trousseau) : le message le dit.
+    Unavailable(String),
     Internal(anyhow::Error),
 }
 
@@ -519,6 +578,7 @@ impl IntoResponse for ApiError {
                 (StatusCode::NOT_FOUND, format!("introuvable : {id}")).into_response()
             }
             ApiError::BadRequest(m) => (StatusCode::BAD_REQUEST, m).into_response(),
+            ApiError::Unavailable(m) => (StatusCode::INTERNAL_SERVER_ERROR, m).into_response(),
             ApiError::Internal(e) => {
                 tracing::error!("{e:#}");
                 (StatusCode::INTERNAL_SERVER_ERROR, "erreur interne").into_response()

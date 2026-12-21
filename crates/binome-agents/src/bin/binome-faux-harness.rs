@@ -15,6 +15,11 @@
 //!   `outil:lire <canal>`, `outil:agents` ou `outil:json <nom_outil> <json…>`
 //!   (n'importe quel outil, avec ces arguments JSON) appelle l'outil et répond
 //!   `Outil : {résultat}` ;
+//! - `reseau:<hôte>:<port>` demande un tunnel `CONNECT` au proxy de Binome, par
+//!   la socket désignée par `BINOME_PROXY_SOCKET` (le faux moteur de conteneurs
+//!   la donne, là où un vrai conteneur passerait par `HTTPS_PROXY`), et répond
+//!   `Réseau : {ligne d'état}` ;
+//! - `env:<NOM>` répond `Variable : {valeur}` (ou `Variable absente`) ;
 //! - un message suivi d'un bloc « Contexte joint » est répondu avec
 //!   `Contexte : {n} élément(s)` ;
 //! - tout autre argument (par exemple `acp`) est ignoré.
@@ -370,6 +375,19 @@ fn prompt(shared: &Shared, id: &Value, params: &Value) {
     let stop = if let Some((tool, arguments)) = tool_request(&text) {
         call_tool(shared, &tool, arguments);
         "end_turn"
+    } else if let Some(target) = text.strip_prefix("reseau:") {
+        shared.text(
+            "agent_message_chunk",
+            &format!("Réseau : {}", tunnel(first_word(target))),
+        );
+        "end_turn"
+    } else if let Some(name) = text.strip_prefix("env:") {
+        let answer = match std::env::var(first_word(name)) {
+            Ok(value) => format!("Variable : {value}"),
+            Err(_) => "Variable absente".to_string(),
+        };
+        shared.text("agent_message_chunk", &answer);
+        "end_turn"
     } else if text.contains("permission") {
         ask_permission(shared)
     } else if text.contains("lent") {
@@ -395,6 +413,35 @@ fn prompt(shared: &Shared, id: &Value, params: &Value) {
         "end_turn"
     };
     shared.reply(id, json!({ "stopReason": stop }));
+}
+
+/// Le premier mot (une mention peut suivre : `env:NOM @Critique`).
+fn first_word(text: &str) -> &str {
+    text.split_whitespace().next().unwrap_or_default()
+}
+
+/// Demande au proxy de Binome un tunnel vers `target` (`hôte:port`) et rend
+/// la ligne d'état de sa réponse.
+fn tunnel(target: &str) -> String {
+    use std::io::Read;
+    let Some(path) = std::env::var_os("BINOME_PROXY_SOCKET") else {
+        return "pas de proxy".into();
+    };
+    let mut stream = match std::os::unix::net::UnixStream::connect(path) {
+        Ok(s) => s,
+        Err(e) => return format!("proxy injoignable ({e})"),
+    };
+    let _ = write!(
+        stream,
+        "CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n"
+    );
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(20)));
+    let mut answer = Vec::new();
+    let mut byte = [0u8; 1];
+    while !answer.ends_with(b"\r\n") && stream.read(&mut byte).unwrap_or(0) == 1 {
+        answer.push(byte[0]);
+    }
+    String::from_utf8_lossy(&answer).trim().to_string()
 }
 
 /// Appelle un outil du serveur MCP et répond `Outil : {résultat}`.

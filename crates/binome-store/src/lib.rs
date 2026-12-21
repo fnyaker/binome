@@ -21,8 +21,10 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
+pub mod coffre;
 pub mod folders;
 pub mod heritage;
+pub mod reseau;
 pub mod settings;
 
 pub use folders::ExtraFolder;
@@ -87,6 +89,10 @@ pub struct ProjectInfo {
     /// Dossier de travail choisi par l'humain ; aucun : `espace-agents`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workdir: Option<String>,
+    /// Les secrets du projet (noms et agents qui les reçoivent ; les valeurs
+    /// sont dans le trousseau du système).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub secrets: Vec<coffre::SecretRef>,
 }
 
 /// Accès à la racine des projets.
@@ -155,6 +161,7 @@ impl Store {
             accent: None,
             extra_folders: Vec::new(),
             workdir: None,
+            secrets: Vec::new(),
         };
         write_atomic(&dir.join(INDEX_FILE), &serde_json::to_vec_pretty(&info)?)?;
         self.save_snapshot(&id, &doc)?;
@@ -285,6 +292,68 @@ impl Store {
     }
 }
 
+/// Ce qu'une entrée du journal d'audit décrit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AuditKind {
+    /// Un outil MCP de Binome.
+    Tool,
+    /// Une commande ou un outil du harness (ACP).
+    Command,
+    /// Un fichier touché, quand on le sait.
+    File,
+    /// Une connexion réseau autorisée ou refusée.
+    Network,
+    /// Une approbation demandée, accordée ou refusée.
+    Approval,
+}
+
+/// Une action d'agent à ajouter au journal d'audit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewAudit {
+    pub agent_id: String,
+    pub agent_name: String,
+    pub kind: AuditKind,
+    pub action: String,
+    pub detail: String,
+    pub outcome: String,
+}
+
+/// Une entrée du journal d'audit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditEntry {
+    pub seq: i64,
+    pub at: String,
+    pub agent_id: String,
+    pub agent_name: String,
+    pub kind: AuditKind,
+    pub action: String,
+    pub detail: String,
+    pub outcome: String,
+}
+
+/// Le filtre de lecture du journal d'audit ; un champ absent ne filtre pas.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditFilter {
+    pub agent: Option<String>,
+    pub kind: Option<AuditKind>,
+    /// Cherché dans l'action, le détail et le résultat (casse ignorée).
+    #[serde(rename = "q")]
+    pub text: Option<String>,
+    /// Seulement les entrées plus anciennes que celle-ci (pages suivantes).
+    pub before: Option<i64>,
+    pub limit: Option<usize>,
+}
+
+impl AuditFilter {
+    /// Le nombre d'entrées à rendre : 100 par défaut, de 1 à 500.
+    pub fn bounded_limit(&self) -> usize {
+        self.limit.unwrap_or(100).clamp(1, 500)
+    }
+}
+
 /// Journal des mises à jour d'un projet : qui a changé quoi, et quand.
 ///
 /// Chaque entrée garde la mise à jour Loro brute ; on peut donc rejouer
@@ -339,6 +408,22 @@ impl Journal {
                  at       TEXT NOT NULL,
                  PRIMARY KEY (agent_id, kind)
              );
+             CREATE TABLE IF NOT EXISTS network_grants (
+                 agent_id TEXT NOT NULL,
+                 domain   TEXT NOT NULL,
+                 at       TEXT NOT NULL,
+                 PRIMARY KEY (agent_id, domain)
+             );
+             CREATE TABLE IF NOT EXISTS audit (
+                 seq        INTEGER PRIMARY KEY AUTOINCREMENT,
+                 at         TEXT NOT NULL,
+                 agent_id   TEXT NOT NULL,
+                 agent_name TEXT NOT NULL,
+                 kind       TEXT NOT NULL,
+                 action     TEXT NOT NULL,
+                 detail     TEXT NOT NULL,
+                 outcome    TEXT NOT NULL
+             );
              CREATE TABLE IF NOT EXISTS channels (
                  id         TEXT PRIMARY KEY,
                  name       TEXT NOT NULL,
@@ -386,6 +471,94 @@ impl Journal {
             |r| r.get(0),
         )?;
         Ok(n > 0)
+    }
+
+    /// Retient que l'humain a autorisé un domaine à un agent (accès réseau
+    /// nouveau, mode « la première fois »).
+    pub fn grant_domain(&self, agent_id: &str, domain: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO network_grants (agent_id, domain, at) VALUES (?1, ?2, ?3)",
+            params![agent_id, domain, now()],
+        )?;
+        Ok(())
+    }
+
+    /// L'humain a-t-il déjà autorisé ce domaine à cet agent ?
+    pub fn is_domain_granted(&self, agent_id: &str, domain: &str) -> Result<bool> {
+        let n: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM network_grants WHERE agent_id = ?1 AND domain = ?2",
+            params![agent_id, domain],
+            |r| r.get(0),
+        )?;
+        Ok(n > 0)
+    }
+
+    /// Ajoute une action d'agent au journal d'audit (les secrets sont déjà
+    /// masqués par l'appelant).
+    pub fn audit(&self, e: &NewAudit) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO audit (at, agent_id, agent_name, kind, action, detail, outcome)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                now(),
+                e.agent_id,
+                e.agent_name,
+                word(&e.kind),
+                e.action,
+                e.detail,
+                e.outcome
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Les entrées du journal d'audit qui passent le filtre, la plus récente
+    /// d'abord.
+    pub fn audit_entries(&self, f: &AuditFilter) -> Result<Vec<AuditEntry>> {
+        let kind = f.kind.as_ref().map(word);
+        let text = f.text.as_ref().map(|t| {
+            let escaped = t
+                .to_lowercase()
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_");
+            format!("%{escaped}%")
+        });
+        let mut stmt = self.conn.prepare(
+            "SELECT seq, at, agent_id, agent_name, kind, action, detail, outcome FROM audit
+             WHERE (?1 IS NULL OR agent_id = ?1)
+               AND (?2 IS NULL OR kind = ?2)
+               AND (?3 IS NULL OR lower(action) LIKE ?3 ESCAPE '\\'
+                    OR lower(detail) LIKE ?3 ESCAPE '\\'
+                    OR lower(outcome) LIKE ?3 ESCAPE '\\')
+               AND (?4 IS NULL OR seq < ?4)
+             ORDER BY seq DESC LIMIT ?5",
+        )?;
+        let rows = stmt.query_map(
+            params![f.agent, kind, text, f.before, f.bounded_limit() as i64],
+            |r| {
+                Ok((
+                    AuditEntry {
+                        seq: r.get(0)?,
+                        at: r.get(1)?,
+                        agent_id: r.get(2)?,
+                        agent_name: r.get(3)?,
+                        kind: AuditKind::Tool,
+                        action: r.get(5)?,
+                        detail: r.get(6)?,
+                        outcome: r.get(7)?,
+                    },
+                    r.get::<_, String>(4)?,
+                ))
+            },
+        )?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (mut e, kind) = row?;
+            e.kind = from_word(&kind)?;
+            out.push(e);
+        }
+        Ok(out)
     }
 
     /// Enregistre un nouveau canal privé.
@@ -1121,6 +1294,172 @@ mod tests {
         // Gardé dans le journal du projet.
         let again = store.journal(&p.id).unwrap();
         assert!(again.is_approved("a1", ApprovalKind::Delete).unwrap());
+    }
+
+    #[test]
+    fn a_network_grant_is_remembered_per_agent_and_domain() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let p = store.create_project("a").unwrap();
+        let j = store.journal(&p.id).unwrap();
+        assert!(!j.is_domain_granted("a1", "exemple.fr").unwrap());
+        j.grant_domain("a1", "exemple.fr").unwrap();
+        j.grant_domain("a1", "exemple.fr").unwrap();
+        assert!(j.is_domain_granted("a1", "exemple.fr").unwrap());
+        assert!(!j.is_domain_granted("a1", "autre.fr").unwrap());
+        assert!(!j.is_domain_granted("a2", "exemple.fr").unwrap());
+        // Une catégorie d'approbation n'est pas un domaine.
+        assert!(!j.is_approved("a1", ApprovalKind::Network).unwrap());
+        let again = store.journal(&p.id).unwrap();
+        assert!(again.is_domain_granted("a1", "exemple.fr").unwrap());
+    }
+
+    fn entry(agent: &str, kind: AuditKind, action: &str, outcome: &str) -> NewAudit {
+        NewAudit {
+            agent_id: agent.into(),
+            agent_name: format!("Agent {agent}"),
+            kind,
+            action: action.into(),
+            detail: format!("détail de {action}"),
+            outcome: outcome.into(),
+        }
+    }
+
+    #[test]
+    fn the_audit_log_is_kept_and_read_back_filtered_newest_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let p = store.create_project("a").unwrap();
+        let j = store.journal(&p.id).unwrap();
+        assert!(j.audit_entries(&AuditFilter::default()).unwrap().is_empty());
+        j.audit(&entry("a1", AuditKind::Tool, "ecrire", "ok"))
+            .unwrap();
+        j.audit(&entry("a2", AuditKind::Network, "Exemple.fr:443", "refusé"))
+            .unwrap();
+        j.audit(&entry("a1", AuditKind::Approval, "Suppression", "accordée"))
+            .unwrap();
+        j.audit(&entry("a1", AuditKind::Command, "ls", "terminé"))
+            .unwrap();
+        j.audit(&entry("a1", AuditKind::File, "src/a.rs", "lu"))
+            .unwrap();
+
+        let all = j.audit_entries(&AuditFilter::default()).unwrap();
+        assert_eq!(all.len(), 5);
+        assert_eq!(all[0].action, "src/a.rs");
+        assert_eq!(all[4].action, "ecrire");
+        assert!(all[0].seq > all[1].seq);
+        assert_eq!(all[4].agent_name, "Agent a1");
+        assert_eq!(all[4].detail, "détail de ecrire");
+        assert_eq!(all[4].outcome, "ok");
+        assert_eq!(all[4].kind, AuditKind::Tool);
+        assert!(!all[4].at.is_empty());
+
+        let only = |f: AuditFilter| {
+            j.audit_entries(&f)
+                .unwrap()
+                .into_iter()
+                .map(|e| e.action)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            only(AuditFilter {
+                agent: Some("a2".into()),
+                ..Default::default()
+            }),
+            ["Exemple.fr:443"]
+        );
+        assert_eq!(
+            only(AuditFilter {
+                kind: Some(AuditKind::Approval),
+                ..Default::default()
+            }),
+            ["Suppression"]
+        );
+        // Le texte se cherche dans l'action, le détail et le résultat, sans
+        // tenir compte de la casse.
+        assert_eq!(
+            only(AuditFilter {
+                text: Some("exemple".into()),
+                ..Default::default()
+            }),
+            ["Exemple.fr:443"]
+        );
+        assert_eq!(
+            only(AuditFilter {
+                text: Some("ACCORD".into()),
+                ..Default::default()
+            }),
+            ["Suppression"]
+        );
+        assert_eq!(
+            only(AuditFilter {
+                text: Some("de ls".into()),
+                ..Default::default()
+            }),
+            ["ls"]
+        );
+        assert_eq!(
+            only(AuditFilter {
+                text: Some("100%".into()),
+                ..Default::default()
+            }),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            only(AuditFilter {
+                agent: Some("a1".into()),
+                limit: Some(2),
+                ..Default::default()
+            }),
+            ["src/a.rs", "ls"]
+        );
+        let before = all[1].seq;
+        assert_eq!(
+            only(AuditFilter {
+                before: Some(before),
+                ..Default::default()
+            }),
+            ["Suppression", "Exemple.fr:443", "ecrire"]
+        );
+        assert_eq!(
+            only(AuditFilter {
+                agent: Some("a1".into()),
+                kind: Some(AuditKind::Tool),
+                text: Some("ecr".into()),
+                before: Some(before),
+                limit: Some(10),
+            }),
+            ["ecrire"]
+        );
+    }
+
+    #[test]
+    fn the_audit_limit_is_bounded() {
+        assert_eq!(AuditFilter::default().bounded_limit(), 100);
+        let f = |n| {
+            AuditFilter {
+                limit: Some(n),
+                ..Default::default()
+            }
+            .bounded_limit()
+        };
+        assert_eq!(f(0), 1);
+        assert_eq!(f(7), 7);
+        assert_eq!(f(500), 500);
+        assert_eq!(f(501), 500);
+    }
+
+    #[test]
+    fn audit_kinds_have_their_json_names() {
+        for (kind, text) in [
+            (AuditKind::Tool, "tool"),
+            (AuditKind::Command, "command"),
+            (AuditKind::File, "file"),
+            (AuditKind::Network, "network"),
+            (AuditKind::Approval, "approval"),
+        ] {
+            assert_eq!(serde_json::to_value(kind).unwrap(), text);
+        }
     }
 
     #[test]
