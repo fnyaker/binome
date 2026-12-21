@@ -335,6 +335,12 @@ describe("cartes", () => {
     expect(calls[0][1].headers).toEqual({ "content-type": "application/json", "x-binome-token": "tok" });
   });
 
+  it("rend la dernière valeur d'un sujet écouté", async () => {
+    const derniere = { sujet: "x", horodatage: 3 };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ derniere }), { status: 200 })));
+    await expect(api.carte.ecouter("p1", "c1", "x")).resolves.toEqual(derniere);
+  });
+
   it("rend le message du moteur tel quel, sans son code", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("L'humain a refusé : x.", { status: 403 })));
     await expect(api.carte.modifier("p1", "c1", "n1", {})).rejects.toThrow(/^L'humain a refusé : x\.$/);

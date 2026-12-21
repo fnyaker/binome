@@ -260,7 +260,7 @@ export function installerPont(init: Init, env: Environnement) {
       },
     },
     emettre: (sujet, donnees, portee) =>
-      appelBus("bus.emettre", { sujet, donnees: donnees ?? null, ...(portee === undefined ? {} : { portee }) }),
+      appelBus("bus.emettre", { sujet, donnees: donnees ?? null, portee }),
     ecouter: (sujet, f) => {
       const a: Abonne = { sujet, f, vu: 0 };
       abonnesBus.add(a);

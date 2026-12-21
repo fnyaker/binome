@@ -159,7 +159,7 @@ describe("le bus d'événements", () => {
     depuisParent({ binome: 1, n: 1, ok: true, valeur: { horodatage: 3 } });
     await expect(p).resolves.toEqual({ horodatage: 3 });
     void pont.binome.emettre("y");
-    expect(appels()[1]).toEqual({ binome: 1, n: 2, op: "bus.emettre", args: { sujet: "y", donnees: null } });
+    expect(appels()[1]).toEqual({ binome: 1, n: 2, op: "bus.emettre", args: { sujet: "y", donnees: null, portee: undefined } });
   });
 
   it("un refus non attrapé ne compte pas deux fois : le moteur l'a déjà rangé", async () => {
@@ -193,12 +193,14 @@ describe("le bus d'événements", () => {
     expect(vus).toEqual([["b", 5], [{ c: 1 }, 7]]);
     // La carte reçoit une copie.
     (vus[1] as [Record<string, number>])[0].c = 9;
-    fin();
-    bus(evt("x", 8, "après"));
-    expect(vus).toHaveLength(2);
-    // Des messages du bus mal formés sont ignorés.
+    // Des messages mal formés, ou d'une autre sorte, sont ignorés.
     bus(null);
     bus({ sujet: 3 });
+    depuisParent({ binome: 1, evenement: "autre", bus: evt("x", 9, "ailleurs") });
+    expect(vus).toHaveLength(2);
+    fin();
+    bus(evt("x", 10, "après"));
+    expect(vus).toHaveLength(2);
   });
 
   it("chaque abonné reçoit la dernière valeur, même déjà vue par un autre", async () => {
