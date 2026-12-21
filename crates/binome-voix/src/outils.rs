@@ -313,6 +313,9 @@ pub(crate) mod tests {
         let tools = pc.detect().await;
         assert_eq!(tools[0].service, Some(ServiceState::Inactive));
         assert!(!tools[0].working);
+        // Un outil qui ne marche pas ne se pilote pas.
+        assert!(!tools[0].controllable);
+        assert_eq!(tools[0].toggle, None);
     }
 
     #[tokio::test]

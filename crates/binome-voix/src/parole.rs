@@ -250,6 +250,22 @@ mod tests {
     }
 
     #[test]
+    fn the_background_noise_is_the_tenth_percentile() {
+        // 5 % de silence, du bruit à −20 dBFS, de la parole à 0 dBFS : le bruit
+        // de fond est celui du dixième centile, pas le silence.
+        let pad = samples(PAD_MS);
+        let f = samples(FRAME_MS);
+        let a = frames_of(&[(5, 0.0), (45, 0.1), (20, 1.0), (30, 0.1)]);
+        assert_eq!(
+            EnergyDetector.segments(&a).unwrap(),
+            [Segment {
+                start: 50 * f - pad,
+                end: 70 * f + pad
+            }]
+        );
+    }
+
+    #[test]
     fn a_frame_at_the_threshold_is_not_speech() {
         assert!(is_speech(-49.0, -50.0));
         assert!(!is_speech(-50.0, -50.0));
@@ -298,6 +314,8 @@ mod tests {
         );
         let seg = |a, b| Segment { start: a, end: b };
         assert!(chunks(&[], 10).is_empty());
+        // Un multiple exact de `max` : pas de morceau vide à la fin.
+        assert_eq!(chunks(&[seg(0, 20)], 10), [seg(0, 10), seg(10, 20)]);
         assert_eq!(chunks(&[seg(0, 4), seg(5, 9)], 10), [seg(0, 9)]);
         assert_eq!(chunks(&[seg(0, 4), seg(5, 10)], 10), [seg(0, 10)]);
         assert_eq!(

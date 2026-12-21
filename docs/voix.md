@@ -74,7 +74,8 @@ d'installation usuels du dossier personnel). La liste est **une donnée**,
 service, `systemctl --user is-active <service>` répond `active`. Ces outils
 écrivent là où se trouve le curseur : en mode `tool`, le bouton « Dicter » met
 le curseur dans le champ, puis déclenche l'outil s'il est pilotable, sinon
-rappelle son raccourci.
+rappelle son raccourci. Avec la touche « maintenir pour parler », l'outil est
+déclenché à l'appui et de nouveau au relâchement.
 
 ## 4. Modèles
 
@@ -196,5 +197,5 @@ type Voix = {
 | Unitaires Rust | `binome-voix` | catalogue (adresses figées, tailles, empreintes), détection des outils sur un `PATH` et un `HOME` simulés (faux `systemctl`), décodage WAV, mélange, rééchantillonnage, détection de la parole, découpage, transcription avec un faux moteur, choix du modèle et de l'action |
 | Intégration Rust | `binome-voix/tests/gestionnaire.rs` | téléchargement contre un faux serveur HTTP local : progression, reprise (`Range`), serveur sans reprise, empreinte fausse, annulation, suppression, modèles réutilisés |
 | Intégration Rust | `binome-server/tests/voix.rs` | routes, réglages hérités, transcription d'un WAV avec le faux moteur, refus sans modèle |
-| Lent (ignoré) | `cargo test -p binome-voix --release -- --ignored` | vraie transcription de `jfk.wav` (whisper.cpp) avec Whisper tiny, téléchargés à la première exécution dans `BINOME_MODELES_TEST` (défaut : `target/modeles-test`) |
-| Navigateur | `web/e2e/voix.spec.ts` | micro simulé par Chromium (`--use-fake-device-for-media-stream`), faux moteur (`BINOME_FAUX_TRANSCRIPTEUR`) : proposition sans modèle, installation depuis un faux serveur de modèles, dictée au bouton et à la touche, texte non envoyé |
+| Lent (ignoré) | `cargo test -p binome-voix --release -- --ignored` | vraie transcription de `jfk.wav` (whisper.cpp) avec Whisper tiny et Silero VAD, et avec Parakeet si ONNX Runtime ≥ 1.24 est là (`ORT_DYLIB_PATH`), téléchargés à la première exécution dans `BINOME_MODELES_TEST` (défaut : `target/modeles-test`) |
+| Navigateur | `web/e2e/voix.spec.ts` | micro simulé par Chromium (`--use-fake-device-for-media-stream`, qui lit un la continu généré au lancement), faux moteur (`BINOME_FAUX_TRANSCRIPTEUR`) : proposition sans modèle, installation depuis un faux serveur de modèles, dictée au bouton et à la touche, texte non envoyé |

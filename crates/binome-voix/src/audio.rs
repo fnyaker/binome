@@ -295,8 +295,16 @@ pub(crate) mod tests {
         let x = sine(12_000.0, 48_000, 0.5, 0.5);
         let y = resample(&x, 48_000, 16_000);
         assert!(rms(&y[400..7600]) < 0.001, "{}", rms(&y[400..7600]));
-        // Juste au-dessus de 8 kHz aussi : la fenêtre de Hann et la largeur du
-        // filtre coupent net.
+        // Juste au-dessus de 8 kHz aussi : la bande passante (95 % de Nyquist),
+        // la fenêtre de Hann et la largeur du filtre coupent net.
+        for (freq, max) in [(8500.0, 0.01), (9000.0, 0.001)] {
+            let y = resample(&sine(freq, 48_000, 0.5, 0.5), 48_000, 16_000);
+            assert!(
+                rms(&y[400..7600]) < max,
+                "{freq} Hz : {}",
+                rms(&y[400..7600])
+            );
+        }
         let x = sine(10_000.0, 48_000, 0.5, 0.5);
         let y = resample(&x, 48_000, 16_000);
         assert!(rms(&y[400..7600]) < 0.001, "{}", rms(&y[400..7600]));

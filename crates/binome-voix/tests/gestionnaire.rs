@@ -29,6 +29,8 @@ struct Served {
     many: AtomicBool,
     /// Répond 416 à toute demande avec `Range`.
     refuse_range: AtomicBool,
+    /// Répond 206, mais avec tout le fichier depuis le début.
+    wrong_range: AtomicBool,
     requests: AtomicUsize,
     ranges: Mutex<Vec<Option<String>>>,
 }
@@ -58,6 +60,10 @@ async fn serve(
             .unwrap(),
         None => return body(&s, data, StatusCode::OK, None),
     };
+    if s.wrong_range.load(Ordering::SeqCst) {
+        let content_range = format!("bytes 0-{}/{}", data.len() - 1, data.len());
+        return body(&s, data, StatusCode::PARTIAL_CONTENT, Some(content_range));
+    }
     if start >= data.len() || s.refuse_range.load(Ordering::SeqCst) {
         return StatusCode::RANGE_NOT_SATISFIABLE.into_response();
     }
@@ -267,6 +273,27 @@ async fn a_refused_range_on_an_incomplete_file_is_an_error() {
     assert_eq!(
         std::fs::metadata(e.path("m/a.bin.partiel")).unwrap().len(),
         4000
+    );
+}
+
+#[tokio::test]
+async fn a_resume_from_elsewhere_is_refused() {
+    let e = env().await;
+    let bytes = data(10_000, 13);
+    let m = e.manager(e.model("whisper", &[("a.bin", bytes.clone())]));
+    std::fs::create_dir_all(e.path("m")).unwrap();
+    std::fs::write(e.path("m/a.bin.partiel"), &bytes[..4000]).unwrap();
+    e.served.wrong_range.store(true, Ordering::SeqCst);
+    let mut rx = m.subscribe();
+    m.install("m").unwrap();
+    let last = until_done(&mut rx).await.pop().unwrap();
+    assert_eq!(
+        last.message.as_deref(),
+        Some("a.bin : le serveur répond 206 Partial Content")
+    );
+    assert_eq!(
+        std::fs::read(e.path("m/a.bin.partiel")).unwrap(),
+        &bytes[..4000]
     );
 }
 
