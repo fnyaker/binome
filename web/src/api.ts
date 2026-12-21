@@ -74,6 +74,8 @@ export interface Overrides {
   contextMax?: number | null;
   /** Seuil de compactage en % du contexte max (0 : jamais). */
   compactAt?: number | null;
+  /** Calme attendu avant qu'une observation se déclenche, en ms. */
+  observationDelay?: number | null;
 }
 
 /** Contexte réglé pour un modèle ; absent : le défaut (annoncé, 80 %). */
@@ -217,6 +219,8 @@ export interface Settings {
   /** Secrets de l'application (noms seulement) : ils se changent par
    * `api.putSecret`, jamais par l'enregistrement des réglages. */
   secrets: SecretRef[];
+  /** Calme attendu avant qu'une observation se déclenche, en ms (1000). */
+  observationDelay: number;
 }
 
 /** Une liste toute faite de domaines. */

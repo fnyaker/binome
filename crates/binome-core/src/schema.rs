@@ -6,6 +6,8 @@
 //! documents  : Map<id, Map { title, section, order, body: Text }>
 //! canvases   : Map<id, Map { name, parent: id | null }>
 //! elements   : Map<id, Map { canvas, kind, x, y, w, h, text: Text, target? }>
+//! observations : Map<id, Map { agent, agentName, element? | canvas?, action,
+//!                instruction?, base?, delayMs? }>
 //! ```
 //!
 //! L'interface TypeScript (`web/src/schema.ts`) suit exactement ces noms.
@@ -18,6 +20,8 @@ pub const SECTIONS: &str = "sections";
 pub const DOCUMENTS: &str = "documents";
 pub const CANVASES: &str = "canvases";
 pub const ELEMENTS: &str = "elements";
+/// Les observations des agents (voir `docs/notifier.md`).
+pub const OBSERVATIONS: &str = "observations";
 
 /// Identifiant du canevas principal, créé avec chaque projet.
 pub const ROOT_CANVAS: &str = "root";

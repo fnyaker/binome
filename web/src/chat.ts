@@ -122,7 +122,8 @@ export type ChatServerMsg =
   | ({ type: "permission" } & Permission)
   | { type: "permissionDone"; requestId: string }
   | { type: "context"; agentId: string; context: AgentContext | null }
-  | { type: "commands"; agentId: string; commands: HarnessCommand[] };
+  | { type: "commands"; agentId: string; commands: HarnessCommand[] }
+  | { type: "pending"; counts: Record<string, number> };
 
 /** Messages du client vers le moteur. */
 export type ChatClientMsg =
@@ -130,7 +131,8 @@ export type ChatClientMsg =
   | { type: "openChannel"; members: string[]; name?: string }
   | { type: "stop"; agentId?: string }
   | { type: "permit"; requestId: string; optionId: string | null }
-  | { type: "emergencyStop"; scope?: "project" | "app" };
+  | { type: "emergencyStop"; scope?: "project" | "app" }
+  | { type: "notify"; agentId?: string; all?: boolean };
 
 export interface ChatState {
   messages: ChatMessage[];
@@ -141,6 +143,8 @@ export interface ChatState {
   contexts: Record<string, AgentContext | null>;
   /** Commandes annoncées par le harness de chaque agent. */
   commands: Record<string, HarnessCommand[]>;
+  /** Changements de l'humain en attente, par agent, depuis sa dernière notification. */
+  pending: Record<string, number>;
   /** Dernière liste d'agents du projet reçue (création ou arrêt de sous-agents). */
   roster?: ProjectAgent[];
   /** Vrai dès que l'historique est arrivé. */
@@ -154,6 +158,7 @@ export const emptyChat = (): ChatState => ({
   permissions: [],
   contexts: {},
   commands: {},
+  pending: {},
   loaded: false,
 });
 
@@ -169,6 +174,7 @@ export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
         permissions: m.permissions,
         contexts: Object.fromEntries(m.agents.map((a) => [a.agentId, a.context ?? null])),
         commands: Object.fromEntries(m.agents.map((a) => [a.agentId, a.commands ?? []])),
+        pending: s.pending,
       };
     case "message":
       return { ...s, messages: upsert(s.messages, m.message, (x) => x.id) };
@@ -194,6 +200,8 @@ export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
       return { ...s, contexts: { ...s.contexts, [m.agentId]: m.context } };
     case "commands":
       return { ...s, commands: { ...s.commands, [m.agentId]: m.commands } };
+    case "pending":
+      return { ...s, pending: m.counts };
   }
 }
 

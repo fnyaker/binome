@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use crate::chat::securite::{ARCHIVED_TOOL_TEXT, WRITE_TOOLS};
 use crate::chat::tools::{READ_DEFAULT, READ_MAX};
 use crate::chat::{Chat, canvas};
+use crate::observations;
 use crate::room::Room;
 
 /// Version du protocole MCP annoncée quand le client n'en demande pas.
@@ -157,6 +158,7 @@ fn initialize(params: &Value) -> Value {
 fn tool_list(ordinary: bool) -> Value {
     let mut tools = channel_tools();
     tools.extend(canvas_tools());
+    tools.extend(observation_tools());
     if ordinary {
         tools.extend(subagent_tools());
     }
@@ -294,6 +296,42 @@ fn canvas_tools() -> Vec<Value> {
     ]
 }
 
+/// Les outils des observations (voir `docs/notifier.md`).
+fn observation_tools() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "observer_element",
+            "description": "Observe un élément (id) ou un canevas (canevas) : quand l'humain a fini de le modifier (après « delai » secondes sans nouvelle modification), tu reçois un message avec ses changements (action « notifier »), ou Binome crée un sous-agent copie de « base » avec pour mission la consigne et les changements (action « sous_agent »). Observer à nouveau la même chose met l'observation à jour. L'humain voit l'observation et peut la retirer.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string", "description": "L'id de l'élément à observer (voir lire_canevas)." },
+                    "canevas": { "type": "string", "description": "Ou le canevas à observer : son id ou son nom ; tous ses éléments comptent." },
+                    "action": { "type": "string", "enum": ["notifier", "sous_agent"], "description": "notifier : un message pour toi ; sous_agent : un sous-agent copie de base." },
+                    "consigne": { "type": "string", "description": "Ce qu'il faut faire des changements (jointe au message ou à la mission)." },
+                    "base": { "type": "string", "description": "Avec sous_agent : le nom d'un agent dupliquable (voir lister_agents)." },
+                    "delai": { "type": "number", "minimum": 0.1, "maximum": 3600, "description": "Secondes de calme avant le déclenchement (par défaut le réglage, 1 seconde)." }
+                },
+                "required": ["action"]
+            }
+        }),
+        json!({
+            "name": "ne_plus_observer",
+            "description": "Retire une de tes observations : son id, ou l'id de l'élément ou du canevas que tu observes.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "id": { "type": "string", "description": "L'id de l'observation (voir lister_observations), ou de ce que tu observes." } },
+                "required": ["id"]
+            }
+        }),
+        json!({
+            "name": "lister_observations",
+            "description": "Liste les observations du projet : id, ce qui est observé, par qui, l'action, le délai et la consigne ; « (toi) » marque les tiennes.",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+    ]
+}
+
 /// Les outils des sous-agents (agents ordinaires seulement).
 fn subagent_tools() -> Vec<Value> {
     vec![
@@ -351,7 +389,9 @@ async fn call_tool(room: &Room, agent_id: &str, params: &Value) -> Result<Value,
         "lister_dossiers" => chat.tool_folders(agent_id),
         "creer_sous_agent" => spawn_subagent(chat, agent_id, args),
         "tuer_sous_agent" => text_arg(args, "nom").and_then(|nom| chat.tool_kill(agent_id, nom)),
-        other => match canvas::call(room, agent_id, other, args) {
+        other => match canvas::call(room, agent_id, other, args)
+            .or_else(|| observations::call(room, agent_id, other, args))
+        {
             Some(outcome) => outcome,
             None => return Err(format!("Outil inconnu : {other}")),
         },
@@ -581,10 +621,18 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 12);
-        assert_eq!(names(true).len(), 14);
-        assert_eq!(names(true)[..12], names(false)[..]);
-        assert_eq!(names(true)[12..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 15);
+        assert_eq!(names(true).len(), 17);
+        assert_eq!(names(true)[..15], names(false)[..]);
+        assert_eq!(names(true)[15..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(
+            names(false)[12..],
+            [
+                "observer_element",
+                "ne_plus_observer",
+                "lister_observations"
+            ]
+        );
         assert_eq!(
             names(false)[6..9],
             ["lister_canevas", "lire_canevas", "ajouter_note"]

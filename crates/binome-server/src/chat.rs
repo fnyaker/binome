@@ -45,6 +45,7 @@ use subagents::Role;
 
 pub(crate) mod canvas;
 mod contexte;
+mod remise;
 mod reseau;
 pub(crate) mod securite;
 pub(crate) mod subagents;
@@ -1590,7 +1591,7 @@ fn present(m: &ChatMessage, channel_name: &str) -> String {
 }
 
 /// Ce que la consigne dit du canevas (pour un agent qui a les outils).
-const CANVAS_INSTRUCTION: &str = "Le projet a un canevas infini : le canevas principal (id root) et des sous-canevas, reliés par des portails. Pour le lire : lister_canevas, lire_canevas (ids, positions, textes). Pour le modifier : ajouter_note, modifier_element, supprimer_element, creer_sous_canevas. Les positions sont en pixels (x vers la droite, y vers le bas) ; une note fait 220×140 ; laisse environ 40 px entre deux éléments ; sans x ni y, la note se place à droite du contenu. Tes modifications apparaissent en direct chez l'humain, qui peut les annuler.";
+const CANVAS_INSTRUCTION: &str = "Le projet a un canevas infini : le canevas principal (id root) et des sous-canevas, reliés par des portails. Pour le lire : lister_canevas, lire_canevas (ids, positions, textes). Pour le modifier : ajouter_note, modifier_element, supprimer_element, creer_sous_canevas. Les positions sont en pixels (x vers la droite, y vers le bas) ; une note fait 220×140 ; laisse environ 40 px entre deux éléments ; sans x ni y, la note se place à droite du contenu. Tes modifications apparaissent en direct chez l'humain, qui peut les annuler. Pour réagir à ce que l'humain change : observer_element (un élément ou un canevas : tu reçois un message quand il a fini de le modifier), ne_plus_observer, lister_observations. L'humain peut aussi t'envoyer ses changements avec le bouton « Notifier l'agent » : tu reçois ce qu'il a ajouté, supprimé, déplacé ou modifié depuis ta dernière notification.";
 
 /// Consigne donnée à un agent au premier prompt de sa session. `tools` :
 /// l'agent a accès aux outils MCP Binome ; `role` dit ce qu'il peut faire des
@@ -1616,7 +1617,7 @@ fn instruction(
         match role {
             Role::Ordinary { duplicables, limit } if !duplicables.is_empty() => {
                 text.push_str(&format!(
-                    " Tu peux créer jusqu'à {limit} sous-agents à partir des agents dupliquables ({}) avec creer_sous_agent (donne-lui une mission : elle arrive dans un canal privé entre vous) et les arrêter avec tuer_sous_agent quand ils ont fini.",
+                    " Tu peux créer jusqu'à {limit} sous-agents à partir des agents dupliquables ({}) avec creer_sous_agent (donne-lui une mission : elle arrive dans un canal privé entre vous) et les arrêter avec tuer_sous_agent quand ils ont fini ; observer_element avec l'action sous_agent en envoie un quand l'humain a fini de modifier ce que tu observes.",
                     duplicables.join(", ")
                 ));
             }
@@ -2123,7 +2124,7 @@ mod tests {
             base
         );
         let tools = " Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres.";
-        let canvas = " Le projet a un canevas infini : le canevas principal (id root) et des sous-canevas, reliés par des portails. Pour le lire : lister_canevas, lire_canevas (ids, positions, textes). Pour le modifier : ajouter_note, modifier_element, supprimer_element, creer_sous_canevas. Les positions sont en pixels (x vers la droite, y vers le bas) ; une note fait 220×140 ; laisse environ 40 px entre deux éléments ; sans x ni y, la note se place à droite du contenu. Tes modifications apparaissent en direct chez l'humain, qui peut les annuler.";
+        let canvas = " Le projet a un canevas infini : le canevas principal (id root) et des sous-canevas, reliés par des portails. Pour le lire : lister_canevas, lire_canevas (ids, positions, textes). Pour le modifier : ajouter_note, modifier_element, supprimer_element, creer_sous_canevas. Les positions sont en pixels (x vers la droite, y vers le bas) ; une note fait 220×140 ; laisse environ 40 px entre deux éléments ; sans x ni y, la note se place à droite du contenu. Tes modifications apparaissent en direct chez l'humain, qui peut les annuler. Pour réagir à ce que l'humain change : observer_element (un élément ou un canevas : tu reçois un message quand il a fini de le modifier), ne_plus_observer, lister_observations. L'humain peut aussi t'envoyer ses changements avec le bouton « Notifier l'agent » : tu reçois ce qu'il a ajouté, supprimé, déplacé ou modifié depuis ta dernière notification.";
         // Sans dupliquable, un agent ordinaire n'a rien de plus à savoir.
         assert_eq!(
             instruction("Critique", "Mon projet", "Maître", &names, true, &alone),
@@ -2136,7 +2137,7 @@ mod tests {
         assert_eq!(
             instruction("Critique", "Mon projet", "Maître", &names, true, &ordinary),
             format!(
-                "{base}{tools}{canvas} Tu peux créer jusqu'à 3 sous-agents à partir des agents dupliquables (Ouvrier, Scribe) avec creer_sous_agent (donne-lui une mission : elle arrive dans un canal privé entre vous) et les arrêter avec tuer_sous_agent quand ils ont fini."
+                "{base}{tools}{canvas} Tu peux créer jusqu'à 3 sous-agents à partir des agents dupliquables (Ouvrier, Scribe) avec creer_sous_agent (donne-lui une mission : elle arrive dans un canal privé entre vous) et les arrêter avec tuer_sous_agent quand ils ont fini ; observer_element avec l'action sous_agent en envoie un quand l'humain a fini de modifier ce que tu observes."
             )
         );
         assert_eq!(

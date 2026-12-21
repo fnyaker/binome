@@ -1,9 +1,9 @@
 //! Une « salle » par projet ouvert : le document Loro de référence, les
 //! acteurs connectés et la diffusion des changements.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use axum::extract::ws::Message;
 use binome_agents::Agents;
@@ -13,6 +13,7 @@ use binome_core::{Actor, CoreError};
 use binome_store::{Journal, Store};
 use tokio::sync::broadcast;
 
+use crate::calme::Calme;
 use crate::chat::Chat;
 use crate::coffre::Coffre;
 use crate::mcp::McpLauncher;
@@ -41,6 +42,15 @@ pub struct Room {
     /// Projet supprimé : plus de sauvegarde, les connexions se ferment.
     closed: AtomicBool,
     chat: Chat,
+    /// La salle elle-même, pour les minuteurs qui la rappellent.
+    pub(crate) me: Weak<Room>,
+    /// Les pairs Loro qu'a eus le moteur pour ce projet : leurs changements
+    /// sont ceux des agents et du système, jamais de l'humain.
+    pub(crate) engine_peers: Mutex<HashSet<u64>>,
+    /// Les minuteurs du compteur et des observations (voir `docs/notifier.md`).
+    pub(crate) calme: Calme,
+    /// Pour chaque observation `sous_agent`, le dernier sous-agent envoyé.
+    pub(crate) spawned: Mutex<HashMap<String, String>>,
 }
 
 impl Room {
@@ -53,9 +63,11 @@ impl Room {
     ) -> anyhow::Result<Arc<Self>> {
         let doc = store.load_doc(id)?;
         let journal = store.journal(id)?;
+        journal.add_engine_peer(doc.peer_id())?;
+        let engine_peers = journal.engine_peers()?;
         let (tx, _) = broadcast::channel(1024);
         let chat = Chat::new(id, store.clone(), agents.clone(), tx.clone(), mcp, coffre)?;
-        Ok(Arc::new(Self {
+        Ok(Arc::new_cyclic(|me| Self {
             id: id.to_string(),
             doc: Mutex::new(doc),
             journal: Mutex::new(journal),
@@ -65,6 +77,10 @@ impl Room {
             saving: Mutex::new(()),
             closed: AtomicBool::new(false),
             chat,
+            me: me.clone(),
+            engine_peers: Mutex::new(engine_peers),
+            calme: Calme::default(),
+            spawned: Mutex::new(HashMap::new()),
         }))
     }
 
@@ -81,10 +97,12 @@ impl Room {
     /// Applique une mise à jour reçue d'un client, la journalise et la
     /// relaie aux autres connexions.
     pub fn apply_remote(&self, from: ConnId, actor: &Actor, update: &[u8]) -> anyhow::Result<()> {
-        {
+        let (before, after) = {
             let doc = self.doc.lock().unwrap();
+            let before = doc.oplog_vv();
             doc.import(update)?;
-        }
+            (before, doc.oplog_vv())
+        };
         self.journal
             .lock()
             .unwrap()
@@ -94,6 +112,10 @@ impl Room {
             from,
             Message::Binary(Frame::Update(update.to_vec()).encode().into()),
         );
+        if actor.kind == binome_core::ActorKind::Human {
+            self.human_edited(&before, &after);
+        }
+        self.schedule_pending();
         Ok(())
     }
 
@@ -122,7 +144,13 @@ impl Room {
             ENGINE_CONN,
             Message::Binary(Frame::Update(update).encode().into()),
         );
+        self.schedule_pending();
         Ok(out)
+    }
+
+    /// Le journal du projet (points de notification).
+    pub(crate) fn journal(&self) -> std::sync::MutexGuard<'_, Journal> {
+        self.journal.lock().unwrap()
     }
 
     /// Lecture seule du document (pour l'API et, plus tard, l'agent).
@@ -201,7 +229,7 @@ impl Room {
         self.closed.load(Ordering::Acquire)
     }
 
-    fn broadcast_json(&self, from: ConnId, msg: &ServerMsg) {
+    pub(crate) fn broadcast_json(&self, from: ConnId, msg: &ServerMsg) {
         if let Ok(s) = serde_json::to_string(msg) {
             self.broadcast(from, Message::Text(s.into()));
         }

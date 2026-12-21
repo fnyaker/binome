@@ -418,6 +418,20 @@ describe("conversation", () => {
     expect("agentId" in sent[1]).toBe(false);
   });
 
+  it("notify vise l'agent par défaut, un agent ou tous ; le compteur arrive du moteur", () => {
+    const { sync, ws } = connected();
+    expect(sync.notify("")).toBe(true);
+    sync.notify("a2");
+    sync.notify("tous");
+    expect(ws.json().slice(-3)).toEqual([
+      { type: "notify" },
+      { type: "notify", agentId: "a2" },
+      { type: "notify", all: true },
+    ]);
+    ws.receive(JSON.stringify({ type: "pending", counts: { a1: 3 } }));
+    expect(sync.chat().pending).toEqual({ a1: 3 });
+  });
+
   it("permit envoie le choix, ou null pour refuser", () => {
     const { sync, ws } = connected();
     sync.permit("r1", "ok");
@@ -440,6 +454,7 @@ describe("conversation", () => {
     expect(sync.openChannel(["a1"])).toBe(false);
     expect(sync.stop()).toBe(false);
     expect(sync.permit("r", null)).toBe(false);
+    expect(sync.notify("")).toBe(false);
     expect(ws.json()).toEqual([]);
   });
 });

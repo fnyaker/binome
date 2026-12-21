@@ -147,6 +147,9 @@ pub struct Settings {
     /// Les secrets de l'application, reçus par tous les agents (noms
     /// seulement : les valeurs sont dans le trousseau du système).
     pub secrets: Vec<SecretRef>,
+    /// Calme attendu avant qu'une observation se déclenche, en ms (voir
+    /// `docs/notifier.md`).
+    pub observation_delay: u32,
 }
 
 impl Default for Settings {
@@ -170,6 +173,7 @@ impl Default for Settings {
             network_allow: Vec::new(),
             network_block: Vec::new(),
             secrets: Vec::new(),
+            observation_delay: crate::heritage::DEFAULT_OBSERVATION_DELAY_MS,
         }
     }
 }

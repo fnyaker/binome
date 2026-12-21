@@ -30,7 +30,8 @@ export type Cle =
   | "networkAllow"
   | "networkBlock"
   | "contextMax"
-  | "compactAt";
+  | "compactAt"
+  | "observationDelay";
 
 type Valeur = string | number | string[];
 
@@ -86,6 +87,7 @@ export const REGLAGES: Reglage[] = [
   { cle: "networkBlock", libelle: "Réseau : domaines bloqués", agent: true, sorte: "domaines" },
   { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
   { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
+  { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
 ];
 
 /** Réglages dont la valeur de l'application dépend du modèle de l'agent
@@ -175,6 +177,7 @@ const CHAMPS = [
   "networkBlock",
   "contextMax",
   "compactAt",
+  "observationDelay",
 ] as const;
 
 /** Les seuls réglages remplacés d'un projet (ou d'un agent), sans valeur nulle. */

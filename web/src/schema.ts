@@ -19,12 +19,26 @@ export interface ElementJSON {
   target?: string;
 }
 
+/** Un agent observe un élément ou un canevas (voir docs/notifier.md). */
+export interface ObservationJSON {
+  agent: string;
+  agentName: string;
+  element?: string;
+  canvas?: string;
+  action: "notifier" | "sous_agent" | string;
+  instruction?: string;
+  base?: string;
+  delayMs?: number;
+}
+
 export interface ProjectJSON {
   meta: { name: string; schema: number };
   sections: Record<string, SectionJSON>;
   documents: Record<string, DocumentJSON>;
   canvases: Record<string, CanvasJSON>;
   elements: Record<string, ElementJSON>;
+  /** Absent tant qu'aucun agent n'a observé quoi que ce soit. */
+  observations?: Record<string, ObservationJSON>;
 }
 
 export function emptyProject(): ProjectJSON {
@@ -184,6 +198,11 @@ export function removeElement(doc: LoroDoc, id: string) {
   const target = (child(doc, "elements", id).toJSON() as ElementJSON).target;
   if (target) deleteCanvas(doc, target);
   else deleteElement(doc, id);
+}
+
+/** L'humain retire une observation ; déjà retirée, il ne se passe rien. */
+export function removeObservation(doc: LoroDoc, id: string) {
+  map(doc, "observations").delete(id);
 }
 
 /** Chemin du canevas principal jusqu'à `id`. */

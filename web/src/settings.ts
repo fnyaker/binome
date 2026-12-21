@@ -76,6 +76,14 @@ export function withSubagentLimit(s: Settings, value: number): Settings {
   return { ...s, subagentLimit: Math.max(0, Math.floor(value)) };
 }
 
+/** Nouveaux réglages avec le délai des observations, en ms entières entre
+ * 100 et 3 600 000 (une heure) ; une valeur non finie (saisie vide) laisse les
+ * réglages tels quels. Miroir de `binome_store::heritage`. */
+export function withObservationDelay(s: Settings, value: number): Settings {
+  if (!Number.isFinite(value)) return s;
+  return { ...s, observationDelay: Math.min(3_600_000, Math.max(100, Math.floor(value))) };
+}
+
 /** Option de session d'un harness prêt, par catégorie (`model`, `thought_level`). */
 export function optionOf(h: Harness, category: string): ConfigOption | undefined {
   if (h.status.state !== "ready") return undefined;

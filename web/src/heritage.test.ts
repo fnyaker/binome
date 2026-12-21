@@ -22,6 +22,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   networkAllow: [],
   networkBlock: [],
   secrets: [],
+  observationDelay: 1000,
   ...patch,
 });
 
@@ -154,6 +155,7 @@ describe("héritage à trois niveaux", () => {
       { cle: "networkBlock", libelle: "Réseau : domaines bloqués", agent: true, sorte: "domaines" },
       { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
       { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
+      { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
     ]);
   });
 
@@ -182,6 +184,7 @@ describe("héritage à trois niveaux", () => {
       "networkBlock",
       "contextMax",
       "compactAt",
+      "observationDelay",
     ]);
   });
 
@@ -202,6 +205,17 @@ describe("héritage à trois niveaux", () => {
     expect(etat(s, projet, a, "compactAt")).toMatchObject({ valeur: 0, source: "agent", remplace: true });
     expect(overridesOf({ contextMax: 64000, compactAt: 0 })).toEqual({ contextMax: 64000, compactAt: 0 });
     expect(overridesOf({ contextMax: null })).toEqual({});
+  });
+
+  it("hérite du délai des observations", () => {
+    const s = app({ observationDelay: 1000 });
+    expect(etat(s, {}, null, "observationDelay").libelle).toBe("hérité de l'application (1000)");
+    expect(etat(s, { observationDelay: 300 }, agent(), "observationDelay")).toMatchObject({ valeur: 300, source: "projet" });
+    expect(etat(s, {}, agent({ observationDelay: 2000 } as Partial<ProjectAgent>), "observationDelay")).toMatchObject({
+      valeur: 2000,
+      remplace: true,
+    });
+    expect(overridesOf({ observationDelay: 400, cpus: null })).toEqual({ observationDelay: 400 });
   });
 
   it("hérite du réseau, listes et domaines compris", () => {
