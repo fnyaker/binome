@@ -263,8 +263,11 @@ struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     fn take(&mut self, n: usize) -> Option<&'a [u8]> {
-        let out = self.bytes.get(self.at..self.at + n)?;
-        self.at += n;
+        // La fin est calculée une fois et devient la nouvelle position : un
+        // lecteur qui n'avancerait pas ferait boucler l'analyse SNI.
+        let end = self.at.checked_add(n)?;
+        let out = self.bytes.get(self.at..end)?;
+        self.at = end;
         Some(out)
     }
     fn skip(&mut self, n: usize) -> Option<()> {
