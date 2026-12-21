@@ -142,6 +142,7 @@ describe("réglages et suppression", () => {
       networkAllow: [],
       networkBlock: [],
       secrets: [],
+      observationDelay: 1000,
     };
     await api.saveSettings(s);
     await api.projectSettings("p1", {

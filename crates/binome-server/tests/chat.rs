@@ -27,6 +27,9 @@ mod reseau;
 #[path = "chat/coffre.rs"]
 mod coffre;
 
+#[path = "chat/notifier.rs"]
+mod notifier;
+
 type Ws = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 
 const TOKEN: &str = "test-token";
@@ -546,7 +549,7 @@ fn kinds(frames: &[Value]) -> Vec<String> {
 async fn a_message_without_mention_reaches_the_default_agent_and_is_kept() {
     let e = env(two_agents()).await;
     let mut c = e.join("Maître").await;
-    assert_eq!(c.opening, ["welcome", "history", "binary"]);
+    assert_eq!(c.opening, ["welcome", "history", "pending", "binary"]);
     assert_eq!(c.history["messages"], json!([]));
     assert_eq!(
         c.history["agents"],
@@ -2145,6 +2148,9 @@ async fn the_mcp_server_speaks_json_rpc() {
             "modifier_element",
             "supprimer_element",
             "creer_sous_canevas",
+            "observer_element",
+            "ne_plus_observer",
+            "lister_observations",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -3263,6 +3269,9 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "modifier_element",
             "supprimer_element",
             "creer_sous_canevas",
+            "observer_element",
+            "ne_plus_observer",
+            "lister_observations",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -4274,6 +4283,9 @@ async fn the_tool_list_depends_on_the_role() {
         "modifier_element",
         "supprimer_element",
         "creer_sous_canevas",
+        "observer_element",
+        "ne_plus_observer",
+        "lister_observations",
     ];
     let mut ordinary = common.to_vec();
     ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);
@@ -4585,7 +4597,7 @@ async fn the_first_prompt_tells_each_agent_its_role() {
     );
     assert!(
         chef.ends_with(
-            " Tu peux créer jusqu'à 10 sous-agents à partir des agents dupliquables (Ouvrier) avec creer_sous_agent (donne-lui une mission : elle arrive dans un canal privé entre vous) et les arrêter avec tuer_sous_agent quand ils ont fini."
+            " Tu peux créer jusqu'à 10 sous-agents à partir des agents dupliquables (Ouvrier) avec creer_sous_agent (donne-lui une mission : elle arrive dans un canal privé entre vous) et les arrêter avec tuer_sous_agent quand ils ont fini ; observer_element avec l'action sous_agent en envoie un quand l'humain a fini de modifier ce que tu observes."
         ),
         "{chef}"
     );
@@ -4609,7 +4621,10 @@ async fn the_first_prompt_tells_each_agent_its_role() {
     c.say("bonjour").await;
     c.expect("Assistant", is_message("Assistant", "done")).await;
     let first = e.prompts_of("Assistant")[0][0].clone();
-    assert!(first.ends_with("qui peut les annuler."), "{first}");
+    assert!(
+        first.ends_with("depuis ta dernière notification."),
+        "{first}"
+    );
     assert!(!first.contains("sous-agent"), "{first}");
 }
 

@@ -58,6 +58,10 @@ Outils (en plus des cinq de la PR 6), descriptions en français :
   portail (200×120) dans `parent` ; placement du portail comme une note.
   Réponse : `Sous-canevas « {nom} » créé (id {canevas}), portail {portail} sur « {nom du parent} ».`
 
+Les outils `observer_element`, `ne_plus_observer` et `lister_observations`
+(observer un élément ou un canevas, et le bouton « Notifier l'agent ») sont
+décrits dans [notifier.md](notifier.md).
+
 Arguments numériques : nombres JSON (entiers ou décimaux) ; autre type →
 erreur « Argument « x » invalide (nombre attendu). ».
 
@@ -159,11 +163,14 @@ le moteur ajoute :
   en pixels (x vers la droite, y vers le bas) ; une note fait 220×140 ; laisse
   environ 40 px entre deux éléments ; sans x ni y, la note se place à droite du
   contenu. Tes modifications apparaissent en direct chez l'humain, qui peut les
-  annuler. »
+  annuler. », suivie de la phrase des observations ([notifier.md](notifier.md),
+  § 5)
 - agent ordinaire, s'il existe au moins un dupliquable : « Tu peux créer
   jusqu'à {limite} sous-agents à partir des agents dupliquables ({noms}) avec
   creer_sous_agent (donne-lui une mission : elle arrive dans un canal privé
-  entre vous) et les arrêter avec tuer_sous_agent quand ils ont fini. »
+  entre vous) et les arrêter avec tuer_sous_agent quand ils ont fini ;
+  observer_element avec l'action sous_agent en envoie un quand l'humain a fini
+  de modifier ce que tu observes. »
 - dupliquable : « Tu es dupliquable : d'autres agents peuvent créer des copies
   de toi. Tu ne peux pas créer de sous-agents. »
 - sous-agent : « Tu es un sous-agent créé par {créateur} à partir de

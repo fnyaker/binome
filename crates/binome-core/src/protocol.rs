@@ -89,6 +89,15 @@ pub enum ClientMsg {
         #[serde(default)]
         scope: StopScope,
     },
+    /// Bouton « Notifier l'agent » : envoie les changements de l'humain depuis
+    /// la dernière notification à l'agent par défaut, à `agent_id`, ou à tous
+    /// (voir `docs/notifier.md`).
+    Notify {
+        #[serde(default)]
+        agent_id: Option<String>,
+        #[serde(default)]
+        all: bool,
+    },
 }
 
 /// Ce qu'arrête l'arrêt d'urgence.
@@ -202,6 +211,11 @@ pub enum ServerMsg {
     /// dépend de celui-ci) : ils voyagent en JSON tel quel.
     Agents {
         agents: Vec<serde_json::Value>,
+    },
+    /// Nombre de changements de l'humain en attente pour chaque agent (id)
+    /// depuis sa dernière notification.
+    Pending {
+        counts: std::collections::BTreeMap<String, usize>,
     },
 }
 
@@ -728,6 +742,31 @@ mod tests {
                 scope: StopScope::Project
             }
         ));
+    }
+
+    #[test]
+    fn the_notify_button_and_the_pending_counter() {
+        let default: ClientMsg = serde_json::from_str(r#"{"type":"notify"}"#).unwrap();
+        assert!(matches!(
+            default,
+            ClientMsg::Notify {
+                agent_id: None,
+                all: false
+            }
+        ));
+        let one: ClientMsg = serde_json::from_str(r#"{"type":"notify","agentId":"a2"}"#).unwrap();
+        assert!(
+            matches!(one, ClientMsg::Notify { agent_id: Some(ref a), all: false } if a == "a2")
+        );
+        let all: ClientMsg = serde_json::from_str(r#"{"type":"notify","all":true}"#).unwrap();
+        assert!(matches!(all, ClientMsg::Notify { all: true, .. }));
+        let pending = ServerMsg::Pending {
+            counts: [("a1".to_string(), 2), ("a2".to_string(), 0)].into(),
+        };
+        assert_eq!(
+            json(&pending),
+            parse(r#"{"type":"pending","counts":{"a1":2,"a2":0}}"#)
+        );
     }
 
     #[test]

@@ -70,6 +70,8 @@ export interface Overrides {
   networkAllow?: string[] | null;
   /** Domaines perso bloqués (liste noire). */
   networkBlock?: string[] | null;
+  /** Calme attendu avant qu'une observation se déclenche, en ms. */
+  observationDelay?: number | null;
 }
 
 /** Un secret déclaré : son nom (celui de la variable d'environnement) et,
@@ -192,6 +194,8 @@ export interface Settings {
   /** Secrets de l'application (noms seulement) : ils se changent par
    * `api.putSecret`, jamais par l'enregistrement des réglages. */
   secrets: SecretRef[];
+  /** Calme attendu avant qu'une observation se déclenche, en ms (1000). */
+  observationDelay: number;
 }
 
 /** Une liste toute faite de domaines. */

@@ -22,6 +22,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   networkAllow: [],
   networkBlock: [],
   secrets: [],
+  observationDelay: 1000,
   ...patch,
 });
 
@@ -152,6 +153,7 @@ describe("héritage à trois niveaux", () => {
       { cle: "networkLists", libelle: "Réseau : listes cochées", agent: true, sorte: "listes" },
       { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
       { cle: "networkBlock", libelle: "Réseau : domaines bloqués", agent: true, sorte: "domaines" },
+      { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
     ]);
   });
 
@@ -178,7 +180,19 @@ describe("héritage à trois niveaux", () => {
       "networkLists",
       "networkAllow",
       "networkBlock",
+      "observationDelay",
     ]);
+  });
+
+  it("hérite du délai des observations", () => {
+    const s = app({ observationDelay: 1000 });
+    expect(etat(s, {}, null, "observationDelay").libelle).toBe("hérité de l'application (1000)");
+    expect(etat(s, { observationDelay: 300 }, agent(), "observationDelay")).toMatchObject({ valeur: 300, source: "projet" });
+    expect(etat(s, {}, agent({ observationDelay: 2000 } as Partial<ProjectAgent>), "observationDelay")).toMatchObject({
+      valeur: 2000,
+      remplace: true,
+    });
+    expect(overridesOf({ observationDelay: 400, cpus: null })).toEqual({ observationDelay: 400 });
   });
 
   it("hérite du réseau, listes et domaines compris", () => {

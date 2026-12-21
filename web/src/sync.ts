@@ -10,6 +10,7 @@ import { createStore, reconcile } from "solid-js/store";
 
 import { Actor, wsUrl } from "./api";
 import { ChatClientMsg, ContextItem, ChatServerMsg, ChatState, applyChat, emptyChat } from "./chat";
+import { messageNotifier } from "./notifier";
 import { ProjectJSON, emptyProject } from "./schema";
 
 const TAG_UPDATE = 1;
@@ -118,6 +119,11 @@ export class ProjectSync {
   /** Arrête un agent, ou tous si `agentId` est absent. */
   stop(agentId?: string): boolean {
     return this.sendChat({ type: "stop", agentId }) // `agentId` absent : JSON l'omet;
+  }
+
+  /** Bouton « Notifier l'agent » : `""` l'agent par défaut, un id, ou `"tous"`. */
+  notify(cible: string): boolean {
+    return this.sendChat(messageNotifier(cible));
   }
 
   /** Répond à une demande d'autorisation (`null` : refuser). */

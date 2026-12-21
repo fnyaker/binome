@@ -14,6 +14,7 @@ import {
   withHarnessPrefs,
   withRelayLimit,
   withSubagentLimit,
+  withObservationDelay,
 } from "../settings";
 import { MODES_APPROBATION } from "../heritage";
 import { activerNotifications, desactiverNotifications, notificationsActives, notificationsPossibles } from "../notifications";
@@ -212,6 +213,18 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                   aria-label="Sous-agents par agent"
                   value={s().subagentLimit}
                   onChange={(e) => save(withSubagentLimit(s(), e.currentTarget.valueAsNumber))}
+                />
+              </label>
+              <label class="field">
+                Délai des observations (ms)
+                <input
+                  type="number"
+                  min="100"
+                  max="3600000"
+                  step="100"
+                  aria-label="Délai des observations (ms)"
+                  value={s().observationDelay}
+                  onChange={(e) => save(withObservationDelay(s(), e.currentTarget.valueAsNumber))}
                 />
               </label>
               <label class="field">

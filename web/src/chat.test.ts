@@ -48,8 +48,17 @@ const perm = (requestId: string): Permission => ({
 const withMsgs = (...ms: ChatMessage[]): ChatState => ({ ...emptyChat(), messages: ms });
 
 describe("applyChat", () => {
+  it("garde le compteur des changements en attente, même quand l'historique revient", () => {
+    let s = applyChat(emptyChat(), { type: "pending", counts: { a1: 2, a2: 0 } });
+    expect(s.pending).toEqual({ a1: 2, a2: 0 });
+    s = applyChat(s, { type: "history", messages: [], agents: [], permissions: [] });
+    expect(s.pending).toEqual({ a1: 2, a2: 0 });
+    s = applyChat(s, { type: "pending", counts: { a1: 0 } });
+    expect(s.pending).toEqual({ a1: 0 });
+  });
+
   it("part d'un état vide", () => {
-    expect(emptyChat()).toEqual({ messages: [], channels: [], agents: {}, permissions: [], loaded: false });
+    expect(emptyChat()).toEqual({ messages: [], channels: [], agents: {}, permissions: [], pending: {}, loaded: false });
   });
 
   it("history remplace tout", () => {

@@ -95,7 +95,8 @@ export type ChatServerMsg =
   | { type: "agents"; agents: ProjectAgent[] }
   | { type: "agentState"; agentId: string; state: AgentState; detail: string | null }
   | ({ type: "permission" } & Permission)
-  | { type: "permissionDone"; requestId: string };
+  | { type: "permissionDone"; requestId: string }
+  | { type: "pending"; counts: Record<string, number> };
 
 /** Messages du client vers le moteur. */
 export type ChatClientMsg =
@@ -103,20 +104,30 @@ export type ChatClientMsg =
   | { type: "openChannel"; members: string[]; name?: string }
   | { type: "stop"; agentId?: string }
   | { type: "permit"; requestId: string; optionId: string | null }
-  | { type: "emergencyStop"; scope?: "project" | "app" };
+  | { type: "emergencyStop"; scope?: "project" | "app" }
+  | { type: "notify"; agentId?: string; all?: boolean };
 
 export interface ChatState {
   messages: ChatMessage[];
   channels: Channel[];
   agents: Record<string, AgentStatus>;
   permissions: Permission[];
+  /** Changements de l'humain en attente, par agent, depuis sa dernière notification. */
+  pending: Record<string, number>;
   /** Dernière liste d'agents du projet reçue (création ou arrêt de sous-agents). */
   roster?: ProjectAgent[];
   /** Vrai dès que l'historique est arrivé. */
   loaded: boolean;
 }
 
-export const emptyChat = (): ChatState => ({ messages: [], channels: [], agents: {}, permissions: [], loaded: false });
+export const emptyChat = (): ChatState => ({
+  messages: [],
+  channels: [],
+  agents: {},
+  permissions: [],
+  pending: {},
+  loaded: false,
+});
 
 /** Applique un message du moteur : fonction pure, l'état reçu n'est pas modifié. */
 export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
@@ -128,6 +139,7 @@ export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
         loaded: true,
         agents: Object.fromEntries(m.agents.map((a) => [a.agentId, { state: a.state, detail: a.detail }])),
         permissions: m.permissions,
+        pending: s.pending,
       };
     case "message":
       return { ...s, messages: upsert(s.messages, m.message, (x) => x.id) };
@@ -149,6 +161,8 @@ export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
     }
     case "permissionDone":
       return { ...s, permissions: s.permissions.filter((p) => p.requestId !== m.requestId) };
+    case "pending":
+      return { ...s, pending: m.counts };
   }
 }
 

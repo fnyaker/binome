@@ -22,6 +22,7 @@ const settings = (): Settings => ({
   networkAllow: [],
   networkBlock: [],
   secrets: [],
+  observationDelay: 1000,
 });
 
 const harness = (id: string, options: ConfigOption[] = []): Harness => ({
@@ -264,6 +265,24 @@ describe("withSubagentLimit", () => {
   it("ne touche pas au reste", () => {
     const s = { ...settings(), theme: "encre" as const };
     expect(T.withSubagentLimit(s, 5)).toEqual({ ...s, subagentLimit: 5 });
+  });
+});
+
+describe("withObservationDelay", () => {
+  it("garde un entier de millisecondes entre 100 ms et une heure", () => {
+    expect(T.withObservationDelay(settings(), 300).observationDelay).toBe(300);
+    expect(T.withObservationDelay(settings(), 100).observationDelay).toBe(100);
+    expect(T.withObservationDelay(settings(), 99).observationDelay).toBe(100);
+    expect(T.withObservationDelay(settings(), 3_600_000).observationDelay).toBe(3_600_000);
+    expect(T.withObservationDelay(settings(), 3_600_001).observationDelay).toBe(3_600_000);
+    expect(T.withObservationDelay(settings(), 1500.7).observationDelay).toBe(1500);
+  });
+
+  it("ignore une saisie vide ou non finie, et ne touche pas au reste", () => {
+    expect(T.withObservationDelay(settings(), Number.NaN)).toEqual(settings());
+    expect(T.withObservationDelay(settings(), Infinity)).toEqual(settings());
+    const s = { ...settings(), theme: "encre" as const };
+    expect(T.withObservationDelay(s, 500)).toEqual({ ...s, observationDelay: 500 });
   });
 });
 

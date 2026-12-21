@@ -297,6 +297,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           selected={selected()}
           onSelect={setSelected}
           onAsk={ask}
+          agents={info()?.agents ?? []}
         />
       </Show>
 

@@ -97,6 +97,8 @@ Client → moteur :
 - `{ type: "permit", requestId, optionId: string | null }` (null : refuser)
 - `{ type: "emergencyStop", scope?: "project" | "app" }` : arrêt d'urgence
   (voir [securite.md](securite.md))
+- `{ type: "notify", agentId?: string, all?: boolean }` : bouton « Notifier
+  l'agent » (voir [notifier.md](notifier.md))
 
 Moteur → clients (diffusés à tous les onglets du projet) :
 
@@ -113,6 +115,9 @@ Moteur → clients (diffusés à tous les onglets du projet) :
   une demande du harness passe d'abord par son mode d'approbation, voir
   [securite.md](securite.md))
 - `{ type: "permissionDone", requestId }`
+- `{ type: "pending", counts: { [agentId]: number } }` : changements de
+  l'humain en attente pour chaque agent, envoyé juste après `history` puis à
+  chaque changement (voir [notifier.md](notifier.md))
 
 ## Faux harness de test
 

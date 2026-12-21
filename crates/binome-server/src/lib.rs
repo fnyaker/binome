@@ -21,9 +21,12 @@
 
 mod assets;
 mod bridge;
+mod calme;
 mod chat;
 mod coffre;
 mod mcp;
+mod notifier;
+mod observations;
 mod reseau;
 mod room;
 mod security;
@@ -444,6 +447,8 @@ async fn put_settings(
     binome_store::settings::validate_accent(settings.accent.as_deref())
         .map_err(ApiError::BadRequest)?;
     heritage::validate_limits(settings.cpus, settings.memory).map_err(ApiError::BadRequest)?;
+    heritage::validate_observation_delay(settings.observation_delay)
+        .map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;
     // Les secrets se règlent par `/api/secrets` : une page restée ouverte

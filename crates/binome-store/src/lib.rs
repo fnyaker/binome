@@ -430,6 +430,13 @@ impl Journal {
                  members    TEXT NOT NULL,
                  created_by TEXT NOT NULL,
                  at         TEXT NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS engine_peers (
+                 peer TEXT PRIMARY KEY
+             );
+             CREATE TABLE IF NOT EXISTS notify_points (
+                 key       TEXT PRIMARY KEY,
+                 frontiers BLOB NOT NULL
              );",
         )?;
         let journal = Self { conn };
@@ -450,6 +457,50 @@ impl Journal {
                 [],
             )?;
         }
+        Ok(())
+    }
+
+    /// Retient un pair Loro du moteur : ses changements ne sont pas ceux de
+    /// l'humain (voir `docs/notifier.md`). Le pair est écrit en texte, ses
+    /// 64 bits ne tiennent pas dans un entier SQLite signé.
+    pub fn add_engine_peer(&self, peer: u64) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR IGNORE INTO engine_peers (peer) VALUES (?1)",
+            params![peer.to_string()],
+        )?;
+        Ok(())
+    }
+
+    /// Tous les pairs Loro qu'a eus le moteur pour ce projet.
+    pub fn engine_peers(&self) -> Result<std::collections::HashSet<u64>> {
+        let mut stmt = self.conn.prepare("SELECT peer FROM engine_peers")?;
+        let peers = stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(peers.iter().filter_map(|p| p.parse().ok()).collect())
+    }
+
+    /// Le point de l'historique (frontières Loro encodées) retenu sous `key`
+    /// (`agent:<id>`, `observation:<id>`).
+    pub fn notify_point(&self, key: &str) -> Result<Option<Vec<u8>>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT frontiers FROM notify_points WHERE key = ?1")?;
+        let mut rows = stmt.query_map(params![key], |r| r.get::<_, Vec<u8>>(0))?;
+        Ok(rows.next().transpose()?)
+    }
+
+    pub fn set_notify_point(&self, key: &str, frontiers: &[u8]) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO notify_points (key, frontiers) VALUES (?1, ?2)",
+            params![key, frontiers],
+        )?;
+        Ok(())
+    }
+
+    pub fn forget_notify_point(&self, key: &str) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM notify_points WHERE key = ?1", params![key])?;
         Ok(())
     }
 
@@ -1294,6 +1345,31 @@ mod tests {
         // Gardé dans le journal du projet.
         let again = store.journal(&p.id).unwrap();
         assert!(again.is_approved("a1", ApprovalKind::Delete).unwrap());
+    }
+
+    #[test]
+    fn engine_peers_and_notification_points_are_kept_in_the_journal() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let p = store.create_project("a").unwrap();
+        let j = store.journal(&p.id).unwrap();
+        assert!(j.engine_peers().unwrap().is_empty());
+        j.add_engine_peer(7).unwrap();
+        j.add_engine_peer(7).unwrap();
+        // Un identifiant de pair Loro occupe les 64 bits.
+        j.add_engine_peer(u64::MAX).unwrap();
+        let peers = store.journal(&p.id).unwrap().engine_peers().unwrap();
+        assert_eq!(peers, std::collections::HashSet::from([7, u64::MAX]));
+
+        assert_eq!(j.notify_point("agent:a1").unwrap(), None);
+        j.set_notify_point("agent:a1", &[1, 2]).unwrap();
+        j.set_notify_point("agent:a1", &[3]).unwrap();
+        j.set_notify_point("observation:o1", &[]).unwrap();
+        let again = store.journal(&p.id).unwrap();
+        assert_eq!(again.notify_point("agent:a1").unwrap(), Some(vec![3]));
+        assert_eq!(again.notify_point("observation:o1").unwrap(), Some(vec![]));
+        again.forget_notify_point("agent:a1").unwrap();
+        assert_eq!(again.notify_point("agent:a1").unwrap(), None);
     }
 
     #[test]

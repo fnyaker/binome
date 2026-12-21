@@ -156,6 +156,9 @@ pub struct Overrides {
     /// Domaines bloqués (liste noire).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub network_block: Option<Vec<String>>,
+    /// Calme attendu avant qu'une observation se déclenche, en ms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observation_delay: Option<u32>,
 }
 
 /// Les valeurs effectives pour un projet, ou pour un agent d'un projet.
@@ -172,6 +175,7 @@ pub struct Effective {
     pub network_lists: Vec<String>,
     pub network_allow: Vec<String>,
     pub network_block: Vec<String>,
+    pub observation_delay: u32,
 }
 
 impl Effective {
@@ -239,6 +243,11 @@ impl Settings {
                 &project.network_block,
                 agent.map(|a| &a.network_block),
             ),
+            observation_delay: value(
+                &self.observation_delay,
+                &project.observation_delay,
+                agent.map(|a| &a.observation_delay),
+            ),
         }
     }
 }
@@ -249,7 +258,26 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
     if agent && o.relay_limit.is_some() {
         return Err("le réglage relayLimit n'existe pas pour un agent".into());
     }
+    if let Some(ms) = o.observation_delay {
+        validate_observation_delay(ms)?;
+    }
     validate_limits(o.cpus.unwrap_or_default(), o.memory.unwrap_or_default())
+}
+
+/// Délai des observations par défaut : une seconde de calme.
+pub const DEFAULT_OBSERVATION_DELAY_MS: u32 = 1000;
+/// Bornes du délai des observations, en ms.
+pub const MIN_OBSERVATION_DELAY_MS: u32 = 100;
+pub const MAX_OBSERVATION_DELAY_MS: u32 = 3_600_000;
+
+/// Vérifie un délai d'observation (en ms).
+pub fn validate_observation_delay(ms: u32) -> Result<(), String> {
+    if (MIN_OBSERVATION_DELAY_MS..=MAX_OBSERVATION_DELAY_MS).contains(&ms) {
+        return Ok(());
+    }
+    Err(format!(
+        "le délai des observations va de {MIN_OBSERVATION_DELAY_MS} ms à {MAX_OBSERVATION_DELAY_MS} ms (une heure)"
+    ))
 }
 
 /// Vérifie les limites de l'application.
@@ -319,6 +347,7 @@ mod tests {
             network_lists: Some(vec!["npm".into()]),
             network_allow: Some(vec!["a.fr".into()]),
             network_block: None,
+            observation_delay: None,
         };
         let e = app.effective(&project, None);
         assert_eq!(e.write_mode, WriteMode::Suggestion);
@@ -345,6 +374,7 @@ mod tests {
             network_lists: None,
             network_allow: Some(vec![]),
             network_block: Some(vec!["b.fr".into()]),
+            observation_delay: None,
         };
         let e = app.effective(&project, Some(&agent));
         assert_eq!(e.write_mode, WriteMode::Direct);
@@ -358,6 +388,57 @@ mod tests {
         assert_eq!(e.network_lists, ["npm"], "hérité du projet");
         assert!(e.network_allow.is_empty());
         assert_eq!(e.network_block, ["b.fr"]);
+    }
+
+    #[test]
+    fn the_observation_delay_is_one_second_and_follows_the_three_levels() {
+        assert_eq!(DEFAULT_OBSERVATION_DELAY_MS, 1000);
+        let app = Settings::default();
+        assert_eq!(app.observation_delay, 1000);
+        assert_eq!(
+            serde_json::to_value(&app).unwrap()["observationDelay"],
+            1000
+        );
+        let none = Overrides::default();
+        assert_eq!(app.effective(&none, None).observation_delay, 1000);
+        let project = Overrides {
+            observation_delay: Some(300),
+            ..Default::default()
+        };
+        let agent = Overrides {
+            observation_delay: Some(5000),
+            ..Default::default()
+        };
+        assert_eq!(app.effective(&project, None).observation_delay, 300);
+        assert_eq!(
+            app.effective(&project, Some(&agent)).observation_delay,
+            5000
+        );
+        assert_eq!(app.effective(&none, Some(&agent)).observation_delay, 5000);
+        assert_eq!(app.effective(&project, Some(&none)).observation_delay, 300);
+        assert_eq!(
+            serde_json::to_value(&project).unwrap(),
+            serde_json::json!({ "observationDelay": 300 })
+        );
+        // Entre 100 ms et une heure, à chaque niveau.
+        let with = |ms| Overrides {
+            observation_delay: Some(ms),
+            ..Default::default()
+        };
+        for (ms, ok) in [
+            (99, false),
+            (100, true),
+            (3_600_000, true),
+            (3_600_001, false),
+        ] {
+            assert_eq!(validate_overrides(&with(ms), true).is_ok(), ok, "{ms}");
+            assert_eq!(validate_overrides(&with(ms), false).is_ok(), ok, "{ms}");
+            assert_eq!(validate_observation_delay(ms).is_ok(), ok, "{ms}");
+        }
+        assert_eq!(
+            validate_observation_delay(99).unwrap_err(),
+            "le délai des observations va de 100 ms à 3600000 ms (une heure)"
+        );
     }
 
     #[test]

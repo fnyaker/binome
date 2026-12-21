@@ -88,7 +88,7 @@ test("un harness peut fournir plusieurs agents, renommés et réglés dans le pr
   // Réglages : opencode (le faux harness du PC isolé) devient le harness par défaut.
   await page.getByTitle("Réglages").click();
   const reglages = page.getByRole("dialog", { name: "Réglages" });
-  await expect(reglages.getByText("Modèles locaux")).toHaveCount(0);
+  await expect(reglages.getByText("Modèles locaux", { exact: true })).toHaveCount(0);
   await reglages.getByLabel("opencode par défaut").check();
   await expect(reglages.getByText("Enregistré automatiquement.")).toBeVisible();
   await page.keyboard.press("Escape");

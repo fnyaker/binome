@@ -476,7 +476,8 @@ async fn settings_are_saved_and_shape_new_projects() {
         "network": "blocklist",
         "networkLists": ["github"],
         "networkAllow": ["exemple.fr"],
-        "networkBlock": ["pub.exemple.com"]
+        "networkBlock": ["pub.exemple.com"],
+        "observationDelay": 2500
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&wanted)

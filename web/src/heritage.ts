@@ -28,7 +28,8 @@ export type Cle =
   | "network"
   | "networkLists"
   | "networkAllow"
-  | "networkBlock";
+  | "networkBlock"
+  | "observationDelay";
 
 type Valeur = string | number | string[];
 
@@ -81,6 +82,7 @@ export const REGLAGES: Reglage[] = [
   { cle: "networkLists", libelle: "Réseau : listes cochées", agent: true, sorte: "listes" },
   { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
   { cle: "networkBlock", libelle: "Réseau : domaines bloqués", agent: true, sorte: "domaines" },
+  { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
 ];
 
 /** Les réglages d'un niveau. */
@@ -158,6 +160,7 @@ const CHAMPS = [
   "networkLists",
   "networkAllow",
   "networkBlock",
+  "observationDelay",
 ] as const;
 
 /** Les seuls réglages remplacés d'un projet (ou d'un agent), sans valeur nulle. */

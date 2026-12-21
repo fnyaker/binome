@@ -78,12 +78,26 @@ input.inline { border: none; background: none; padding: 0; font-weight: 600; wid
 /* ---- Canevas ---- */
 .canvas-area { display: flex; flex-direction: column; min-width: 0; }
 .toolbar {
-  display: flex; justify-content: space-between; align-items: center; gap: var(--space-12);
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-8) var(--space-12);
   padding: var(--space-8) var(--space-12); background: var(--glass-thick); border-bottom: 1px solid var(--glass-line);
 }
 .crumbs { display: flex; gap: var(--space-4); align-items: center; flex-wrap: wrap; }
-.tools { display: flex; gap: var(--space-8); }
+.tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-8); }
 .ask-agent { background: var(--button-surface); border-color: transparent; color: var(--on-button); }
+/* « Notifier l'agent » : le bouton, son compteur et le choix de l'agent. */
+.notifier { display: inline-flex; align-items: center; gap: var(--space-4); }
+.notify-agent { display: inline-flex; align-items: center; gap: var(--space-8); }
+.notify-agent:disabled .badge { background: var(--surface-2); color: var(--text-dim); }
+/* Marque discrète « observé par X » : une pastille, comme la présence. */
+.observed-tags { display: inline-flex; flex-wrap: wrap; gap: var(--space-4); }
+.element .observed-tags { position: absolute; top: -24px; right: var(--space-12); }
+.observed-tag {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  font-size: var(--size-11); font-weight: 600; color: var(--text-dim);
+  background: var(--surface-1); border: 1px solid var(--line);
+  padding: 0 var(--space-2) 0 var(--space-8); border-radius: var(--radius-pill); white-space: nowrap;
+}
+.observed-tag button.icon { min-width: 0; min-height: 0; padding: 0 var(--space-4); font-size: var(--size-11); }
 /* Déplacement et zoom : aucune transition, c'est de la manipulation directe (MOT-06). */
 .viewport {
   position: relative; flex: 1; overflow: hidden; cursor: grab;
