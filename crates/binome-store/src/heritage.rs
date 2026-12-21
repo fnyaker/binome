@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::reseau::NetworkMode;
 use crate::settings::{ContainerPref, Settings, WriteMode};
 
 /// D'où vient la valeur effective d'un réglage.
@@ -143,6 +144,18 @@ pub struct Overrides {
     /// Une catégorie absente hérite.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub approvals: BTreeMap<ApprovalKind, ApprovalMode>,
+    /// Mode du réseau des conteneurs (voir [`crate::reseau`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network: Option<NetworkMode>,
+    /// Listes toutes faites cochées (liste blanche), remplacées d'un bloc.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network_lists: Option<Vec<String>>,
+    /// Domaines personnels joignables (liste blanche).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network_allow: Option<Vec<String>>,
+    /// Domaines bloqués (liste noire).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network_block: Option<Vec<String>>,
 }
 
 /// Les valeurs effectives pour un projet, ou pour un agent d'un projet.
@@ -155,6 +168,10 @@ pub struct Effective {
     pub cpus: Limit,
     pub memory: Limit,
     approvals: BTreeMap<ApprovalKind, ApprovalMode>,
+    pub network: NetworkMode,
+    pub network_lists: Vec<String>,
+    pub network_allow: Vec<String>,
+    pub network_block: Vec<String>,
 }
 
 impl Effective {
@@ -206,6 +223,22 @@ impl Settings {
             cpus: value(&self.cpus, &project.cpus, agent.map(|a| &a.cpus)),
             memory: value(&self.memory, &project.memory, agent.map(|a| &a.memory)),
             approvals,
+            network: value(&self.network, &project.network, agent.map(|a| &a.network)),
+            network_lists: value(
+                &self.network_lists,
+                &project.network_lists,
+                agent.map(|a| &a.network_lists),
+            ),
+            network_allow: value(
+                &self.network_allow,
+                &project.network_allow,
+                agent.map(|a| &a.network_allow),
+            ),
+            network_block: value(
+                &self.network_block,
+                &project.network_block,
+                agent.map(|a| &a.network_block),
+            ),
         }
     }
 }
@@ -256,6 +289,7 @@ mod tests {
             containers: ContainerPref::Podman,
             cpus: Limit::Fixed(2),
             approvals: approvals(&[(ApprovalKind::Delete, ApprovalMode::First)]),
+            network_block: vec!["pub.fr".into()],
             ..Default::default()
         };
         // Rien de remplacé : l'application.
@@ -266,6 +300,8 @@ mod tests {
         assert_eq!((e.cpus, e.memory), (Limit::Fixed(2), Limit::Auto));
         assert_eq!(e.approval(ApprovalKind::Delete), ApprovalMode::First);
         assert_eq!(e.approval(ApprovalKind::Push), ApprovalMode::Ask);
+        assert_eq!(e.network, NetworkMode::Allowlist);
+        assert_eq!(e.network_lists, ["fournisseur"]);
         assert_eq!(
             app.effective(&Overrides::default(), Some(&Overrides::default())),
             e
@@ -279,6 +315,10 @@ mod tests {
             cpus: Some(Limit::Unlimited),
             memory: Some(Limit::Fixed(512)),
             approvals: approvals(&[(ApprovalKind::Push, ApprovalMode::Auto)]),
+            network: Some(NetworkMode::Blocklist),
+            network_lists: Some(vec!["npm".into()]),
+            network_allow: Some(vec!["a.fr".into()]),
+            network_block: None,
         };
         let e = app.effective(&project, None);
         assert_eq!(e.write_mode, WriteMode::Suggestion);
@@ -288,6 +328,10 @@ mod tests {
         // Les catégories s'héritent une par une.
         assert_eq!(e.approval(ApprovalKind::Push), ApprovalMode::Auto);
         assert_eq!(e.approval(ApprovalKind::Delete), ApprovalMode::First);
+        assert_eq!(e.network, NetworkMode::Blocklist);
+        assert_eq!(e.network_lists, ["npm"]);
+        assert_eq!(e.network_allow, ["a.fr"]);
+        assert_eq!(e.network_block, ["pub.fr"], "hérité de l'application");
 
         let agent = Overrides {
             write_mode: Some(WriteMode::Direct),
@@ -297,6 +341,10 @@ mod tests {
             cpus: Some(Limit::Fixed(1)),
             memory: Some(Limit::Auto),
             approvals: approvals(&[(ApprovalKind::Delete, ApprovalMode::Ask)]),
+            network: Some(NetworkMode::Unlimited),
+            network_lists: None,
+            network_allow: Some(vec![]),
+            network_block: Some(vec!["b.fr".into()]),
         };
         let e = app.effective(&project, Some(&agent));
         assert_eq!(e.write_mode, WriteMode::Direct);
@@ -306,6 +354,10 @@ mod tests {
         assert_eq!(e.approval(ApprovalKind::Delete), ApprovalMode::Ask);
         assert_eq!(e.approval(ApprovalKind::Push), ApprovalMode::Auto);
         assert_eq!(e.approval(ApprovalKind::Flow), ApprovalMode::Ask);
+        assert_eq!(e.network, NetworkMode::Unlimited);
+        assert_eq!(e.network_lists, ["npm"], "hérité du projet");
+        assert!(e.network_allow.is_empty());
+        assert_eq!(e.network_block, ["b.fr"]);
     }
 
     #[test]

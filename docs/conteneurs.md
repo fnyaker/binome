@@ -28,15 +28,15 @@ exécution précédente. Il est lancé avec `--cpus` (la moitié des cœurs par
 défaut) et `--memory` (4096 Mo par défaut), réglables à trois niveaux, ou sans
 limite. Voir [securite.md](securite.md).
 
-## Réseau : `--network host`
+## Réseau : filtré par défaut
 
-Le conteneur partage le réseau du PC. C'est voulu : les modèles locaux
-(`127.0.0.1:11435` pour Omarchy, Ollama, LM Studio…) et le moteur Binome
-(`127.0.0.1`, pour le pont MCP) restent joignables avec les mêmes adresses que
-sur le PC. Le cloisonnement porte donc sur **les fichiers et les processus**,
-pas sur le réseau : un agent peut joindre tout ce que le PC joint, y compris
-ses services locaux. Cela suppose Linux (sous Docker Desktop, `--network host`
-ne donne pas accès au réseau du PC).
+Par défaut (liste blanche ou liste noire), le conteneur est lancé avec
+`--network none` et ne sort que par le proxy du moteur, joint par des sockets
+unix montées sur `/run/binome` ; le script `binome-relais` de l'image rouvre
+sur `127.0.0.1` le proxy (`HTTPS_PROXY=http://127.0.0.1:3128`), le moteur
+(pont MCP) et les modèles locaux, puis lance le harness. Le mode « illimité »
+garde `--network host` : le conteneur partage alors le réseau du PC, y compris
+ses services locaux. Tout est décrit dans [securite.md](securite.md) (§ 6).
 
 ## Configuration copiée
 
@@ -60,8 +60,9 @@ Les chemins copiés sont donnés par la recette de chaque harness
 
 Chaque harness a une image, construite par Binome à partir d'un `Containerfile`
 généré : Node 22 (Debian bookworm), git, curl, Python 3, ripgrep, jq, procps,
-les paquets npm du harness (`npm install -g …`) et le pont MCP
-`/usr/local/bin/binome-mcp`. Elle s'appelle `binome-<harness>:<empreinte>` : 12
+les paquets npm du harness (`npm install -g …`), le pont MCP
+`/usr/local/bin/binome-mcp` et le relais réseau `/usr/local/bin/binome-relais`
+(`crates/binome-agents/src/binome-relais.js`). Elle s'appelle `binome-<harness>:<empreinte>` : 12
 chiffres de l'empreinte (FNV-1a) du `Containerfile`. Quand la recette change,
 l'empreinte change et l'image se reconstruit toute seule ; sinon elle est
 réutilisée (`image inspect`). La première fois prend quelques minutes (délai : 15
@@ -102,6 +103,9 @@ devra passer par `sudo` pour les supprimer. Préférer Podman, ou un Docker sans
 root.
 
 ## Ce qui reste à faire
+
+- En réseau filtré, un harness qui ignore `HTTPS_PROXY` ne sort pas du tout ;
+  Git par SSH non plus.
 
 - Les harness sans recette (Copilot, Cursor, goose, Kimi, Kilo, Devin, Grok) ne
   savent pas encore tourner en conteneur : l'agent échoue avec un message qui

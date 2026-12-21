@@ -22,6 +22,12 @@ use crate::detect;
 /// Le pont MCP installé dans l'image (`/usr/local/bin/binome-mcp <url> <jeton>`).
 pub const MCP_BRIDGE: &str = include_str!("binome-mcp.js");
 
+/// Le relais du réseau filtré installé dans l'image
+/// (`/usr/local/bin/binome-relais <programme> <arguments…>`) : il ouvre les
+/// ports locaux du conteneur vers les sockets du moteur, puis lance le
+/// programme.
+pub const RELAY: &str = include_str!("binome-relais.js");
+
 /// Délai de construction d'une image : le premier lancement télécharge Node et
 /// les paquets du harness.
 pub const BUILD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
@@ -124,11 +130,15 @@ pub fn containerfile(recipe: &ContainerRecipe) -> String {
          RUN npm install -g {packages}\n\
          COPY binome-mcp.js /usr/local/bin/binome-mcp\n\
          RUN chmod +x /usr/local/bin/binome-mcp\n\
+         COPY binome-relais.js /usr/local/bin/binome-relais\n\
+         RUN chmod +x /usr/local/bin/binome-relais\n\
          LABEL fr.binome.pont={bridge:016x}\n\
+         LABEL fr.binome.relais={relay:016x}\n\
          WORKDIR /projet\n\
          ENV HOME=/root\n",
         packages = recipe.packages.join(" "),
         bridge = fnv1a(MCP_BRIDGE.as_bytes()),
+        relay = fnv1a(RELAY.as_bytes()),
     )
 }
 
@@ -209,6 +219,7 @@ async fn build_image(
     let file = context.path().join("Containerfile");
     std::fs::write(&file, containerfile(recipe))
         .and_then(|()| std::fs::write(context.path().join("binome-mcp.js"), MCP_BRIDGE))
+        .and_then(|()| std::fs::write(context.path().join("binome-relais.js"), RELAY))
         .map_err(|e| format!("Dossier de construction : {e}"))?;
     let mut command = Command::new(&runtime.path);
     // `-f` : Docker ne cherche pas `Containerfile` tout seul.
@@ -420,6 +431,40 @@ fn selinux_at(dir: &Path) -> bool {
 /// l'arrêt d'urgence retrouve ainsi les conteneurs de Binome.
 pub const PROJECT_LABEL: &str = "fr.binome.projet";
 
+/// Où le dossier des sockets du moteur est monté dans le conteneur.
+pub const SOCKET_MOUNT: &str = "/run/binome";
+/// La socket du proxy filtrant, dans ce dossier.
+pub const PROXY_SOCKET: &str = "proxy.sock";
+/// Le port du proxy dans le conteneur, sauf s'il est déjà relayé.
+const PROXY_PORT: u16 = 3128;
+/// Ce qui ne passe jamais par le proxy : les ports locaux relayés.
+const NO_PROXY: &str = "localhost,127.0.0.1,::1";
+
+/// La socket qui relaie le port local `port` du conteneur vers le PC.
+pub fn relay_socket(port: u16) -> String {
+    format!("p{port}.sock")
+}
+
+/// Le port du proxy dans le conteneur : 3128, ou le suivant libre.
+pub fn proxy_port(relays: &[u16]) -> u16 {
+    (PROXY_PORT..)
+        .find(|p| !relays.contains(p))
+        .expect("il reste toujours un port")
+}
+
+/// Le réseau d'un conteneur.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum NetworkPlan {
+    /// Le réseau du PC (`--network host`), sans filtre.
+    #[default]
+    Host,
+    /// Aucun réseau (`--network none`) : la seule sortie est le dossier `dir`
+    /// du PC, monté sur [`SOCKET_MOUNT`], où le moteur écoute le proxy
+    /// filtrant et un relais par port local (`relays` : le moteur, les
+    /// modèles locaux).
+    Filtered { dir: PathBuf, relays: Vec<u16> },
+}
+
 /// Ce qui change d'un lancement à l'autre, en plus de l'image et des dossiers
 /// de base.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -432,6 +477,11 @@ pub struct RunOptions {
     pub cpus: Option<String>,
     /// `--memory`, absent : aucune limite.
     pub memory: Option<String>,
+    pub network: NetworkPlan,
+    /// Variables passées par leur nom seul (`-e NOM`) : le moteur de
+    /// conteneurs prend leur valeur dans son propre environnement, et elle
+    /// n'apparaît jamais dans la ligne de commande (les secrets).
+    pub pass_env: Vec<String>,
 }
 
 /// `<moteur> run …` : lance le programme ACP du harness dans le conteneur.
@@ -449,7 +499,11 @@ pub fn run_command(
         .map(String::from)
         .to_vec();
     args.push(format!("{PROJECT_LABEL}={}", options.project));
-    args.extend(["--network", "host", "--security-opt", "label=disable"].map(String::from));
+    let network = match options.network {
+        NetworkPlan::Host => "host",
+        NetworkPlan::Filtered { .. } => "none",
+    };
+    args.extend(["--network", network, "--security-opt", "label=disable"].map(String::from));
     if let Some(cpus) = &options.cpus {
         args.extend(["--cpus".to_string(), cpus.clone()]);
     }
@@ -460,16 +514,32 @@ pub fn run_command(
     args.push(format!("{}:/projet", project_dir.display()));
     args.push("-v".into());
     args.push(format!("{}:/root", home_copy.display()));
+    if let NetworkPlan::Filtered { dir, .. } = &options.network {
+        args.push("-v".into());
+        args.push(format!("{}:{SOCKET_MOUNT}", dir.display()));
+    }
     for volume in extra {
         args.push("-v".into());
         args.push(volume.clone());
     }
     args.extend(["-w", "/projet"].map(String::from));
-    for (key, value) in recipe.env {
+    let mut env: Vec<String> = recipe
+        .env
+        .iter()
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect();
+    env.extend(options.pass_env.iter().cloned());
+    if let NetworkPlan::Filtered { relays, .. } = &options.network {
+        env.extend(proxy_env(relays));
+    }
+    for var in env {
         args.push("-e".into());
-        args.push(format!("{key}={value}"));
+        args.push(var);
     }
     args.push(image.to_string());
+    if matches!(options.network, NetworkPlan::Filtered { .. }) {
+        args.push("binome-relais".into());
+    }
     args.push(recipe.program.to_string());
     args.extend(recipe.args.iter().map(|a| a.to_string()));
     AcpCommand {
@@ -477,6 +547,29 @@ pub fn run_command(
         args,
         env: vec![],
     }
+}
+
+/// Les variables d'un conteneur filtré : le proxy pour tous les clients
+/// HTTP (Node compris), sauf les ports locaux, et la table du relais.
+fn proxy_env(relays: &[u16]) -> Vec<String> {
+    let port = proxy_port(relays);
+    let proxy = format!("http://127.0.0.1:{port}");
+    let mut table = vec![format!("{port}={SOCKET_MOUNT}/{PROXY_SOCKET}")];
+    table.extend(
+        relays
+            .iter()
+            .map(|p| format!("{p}={SOCKET_MOUNT}/{}", relay_socket(*p))),
+    );
+    vec![
+        format!("HTTP_PROXY={proxy}"),
+        format!("HTTPS_PROXY={proxy}"),
+        format!("http_proxy={proxy}"),
+        format!("https_proxy={proxy}"),
+        format!("NO_PROXY={NO_PROXY}"),
+        format!("no_proxy={NO_PROXY}"),
+        "NODE_USE_ENV_PROXY=1".into(),
+        format!("BINOME_RELAIS={}", table.join(",")),
+    ]
 }
 
 /// `<moteur> ps -aq --filter label=…` : les conteneurs de Binome, d'un projet
@@ -675,6 +768,9 @@ mod tests {
         ));
         assert!(lines.contains(&"COPY binome-mcp.js /usr/local/bin/binome-mcp"));
         assert!(lines.contains(&"RUN chmod +x /usr/local/bin/binome-mcp"));
+        assert!(lines.contains(&"COPY binome-relais.js /usr/local/bin/binome-relais"));
+        assert!(lines.contains(&"RUN chmod +x /usr/local/bin/binome-relais"));
+        assert!(file.contains(&format!("{:016x}", fnv1a(RELAY.as_bytes()))));
         assert!(lines.contains(&"WORKDIR /projet"));
         assert!(lines.contains(&"ENV HOME=/root"));
         // Le pont fait partie de l'image : s'il change, l'image aussi.
@@ -731,6 +827,7 @@ if [ "$1" = build ]; then
     shift
   done
   cp "$last/binome-mcp.js" "$d/contexte-pont.js"
+  cp "$last/binome-relais.js" "$d/contexte-relais.js"
   touch "$d/image"
   exit 0
 fi
@@ -781,6 +878,10 @@ exit 0
         assert_eq!(
             std::fs::read_to_string(dir.path().join("contexte-pont.js")).unwrap(),
             MCP_BRIDGE
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("contexte-relais.js")).unwrap(),
+            RELAY
         );
         assert!(!Path::new(context).exists(), "contexte temporaire supprimé");
         let steps = steps.into_inner().unwrap();
@@ -1087,7 +1188,107 @@ exit 0
             volumes: volumes.to_vec(),
             cpus: None,
             memory: None,
+            ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_filtered_container_has_no_network_but_the_sockets_of_its_relays() {
+        let options = RunOptions {
+            network: NetworkPlan::Filtered {
+                dir: PathBuf::from("/run/user/1000/binome-ab12"),
+                relays: vec![7070, 11434],
+            },
+            ..options(&[])
+        };
+        for engine in [podman(), docker()] {
+            let cmd = run_command(
+                &engine,
+                "binome-opencode:abc",
+                "binome-p1-a1-ab12",
+                Path::new("/données/p1/espace-agents"),
+                Path::new("/données/.conteneurs/opencode/home"),
+                &recipe("opencode"),
+                &options,
+            );
+            let mut expected = run_prefix();
+            let net = expected.iter().position(|a| a == "host").unwrap();
+            expected[net] = "none".into();
+            let w = expected.len() - 2;
+            let proxy = "http://127.0.0.1:3128";
+            expected.splice(
+                w..w,
+                ["-v", "/run/user/1000/binome-ab12:/run/binome"].map(String::from),
+            );
+            expected.extend(
+                [
+                    "-e",
+                    &format!("HTTP_PROXY={proxy}"),
+                    "-e",
+                    &format!("HTTPS_PROXY={proxy}"),
+                    "-e",
+                    &format!("http_proxy={proxy}"),
+                    "-e",
+                    &format!("https_proxy={proxy}"),
+                    "-e",
+                    "NO_PROXY=localhost,127.0.0.1,::1",
+                    "-e",
+                    "no_proxy=localhost,127.0.0.1,::1",
+                    "-e",
+                    "NODE_USE_ENV_PROXY=1",
+                    "-e",
+                    "BINOME_RELAIS=3128=/run/binome/proxy.sock,7070=/run/binome/p7070.sock,11434=/run/binome/p11434.sock",
+                    "binome-opencode:abc",
+                    "binome-relais",
+                    "opencode",
+                    "acp",
+                ]
+                .map(String::from),
+            );
+            assert_eq!(cmd.args, expected);
+        }
+    }
+
+    #[test]
+    fn the_proxy_port_avoids_the_relayed_ports() {
+        assert_eq!(proxy_port(&[]), 3128);
+        assert_eq!(proxy_port(&[7070]), 3128);
+        assert_eq!(proxy_port(&[3128]), 3129);
+        assert_eq!(proxy_port(&[3129, 3128, 3130]), 3131);
+        assert_eq!(relay_socket(8080), "p8080.sock");
+        assert_eq!(PROXY_SOCKET, "proxy.sock");
+        assert_eq!(SOCKET_MOUNT, "/run/binome");
+    }
+
+    #[test]
+    fn secrets_are_passed_by_name_never_by_value() {
+        let cmd = run_command(
+            &podman(),
+            "binome-pi:abc",
+            "binome-p1-a1-ab12",
+            Path::new("/données/p1/espace-agents"),
+            Path::new("/données/.conteneurs/opencode/home"),
+            &recipe("pi"),
+            &RunOptions {
+                pass_env: vec!["GITHUB_TOKEN".into(), "CLE".into()],
+                ..options(&[])
+            },
+        );
+        let mut expected = run_prefix();
+        expected.extend(
+            [
+                "-e",
+                "PI_ACP_PI_COMMAND=pi",
+                "-e",
+                "GITHUB_TOKEN",
+                "-e",
+                "CLE",
+                "binome-pi:abc",
+                "pi-acp",
+            ]
+            .map(String::from),
+        );
+        assert_eq!(cmd.args, expected);
     }
 
     #[test]

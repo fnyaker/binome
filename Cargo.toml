@@ -36,3 +36,5 @@ clap = { version = "4", features = ["derive", "env"] }
 open = "5"
 dirs = "7"
 tempfile = "3"
+keyring-core = "1.1"
+zbus-secret-service-keyring-store = { version = "1.0", features = ["crypto-rust"] }

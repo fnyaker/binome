@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use binome_agents::{Agents, Search};
+use binome_agents::{Agents, LocalServerSpec, Search};
 use binome_server::AppState;
 use binome_store::{ContainerPref, Settings, Store};
 use futures_util::{SinkExt, StreamExt};
@@ -20,6 +20,12 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 #[path = "chat/securite.rs"]
 mod securite;
+
+#[path = "chat/reseau.rs"]
+mod reseau;
+
+#[path = "chat/coffre.rs"]
+mod coffre;
 
 type Ws = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 
@@ -114,7 +120,10 @@ struct Env {
 /// `build.pid` et ne finit pas ; `rm` est journalisé ; `ps` donne les noms des
 /// conteneurs lancés (`conteneurs`) ; `run` note le nom du conteneur et lit ses options comme
 /// le ferait un vrai moteur, vérifie chaque montage (`montages.log` ; un
-/// dossier du PC absent fait échouer le lancement), se place dans le dossier monté sur `/projet`,
+/// dossier du PC absent fait échouer le lancement), donne au harness la socket
+/// du proxy montée sur `/run/binome` (`BINOME_PROXY_SOCKET` : un vrai conteneur
+/// passerait par le relais et `HTTPS_PROXY`), saute le relais `binome-relais`,
+/// se place dans le dossier monté sur `/projet`,
 /// ajoute le dossier du moteur au `PATH` (là où l'image aurait `binome-mcp`) et
 /// lance le faux `opencode` à la place du programme du conteneur, avec les
 /// arguments qui suivent.
@@ -141,14 +150,19 @@ while [ $# -gt 0 ]; do
       echo "$2" >> "$d/montages.log"
       src="${2%%:*}"
       [ -d "$src" ] || { echo "Error: statfs $src: no such file or directory" >&2; exit 125; }
-      case "$2" in *:/projet) host="${2%:/projet}" ;; esac
+      case "$2" in
+        *:/projet) host="${2%:/projet}" ;;
+        *:/run/binome) export BINOME_PROXY_SOCKET="${2%:/run/binome}/proxy.sock" ;;
+      esac
       shift 2 ;;
     -w) shift 2 ;;
     -e) export "$2"; shift 2 ;;
     *) break ;;
   esac
 done
-shift 2
+shift
+[ "$1" = binome-relais ] && shift
+shift
 cd "$host" || exit 65
 PATH="$d:$PATH"
 export PATH
@@ -206,13 +220,27 @@ async fn env_mcp(agents: Vec<Value>) -> Env {
 }
 
 async fn env_full(agents: Vec<Value>, prepare: impl FnOnce(&Store), mcp: bool) -> Env {
-    build_env(agents, prepare, mcp, ContainerPref::Off, &[]).await
+    build_env(agents, prepare, mcp, ContainerPref::Off, &[], Vec::new()).await
 }
 
 /// Les agents tournent dans des conteneurs, avec les faux moteurs `engines`
 /// installés sur le PC (voir [`install_engine`]).
 async fn env_container(agents: Vec<Value>, pref: ContainerPref, engines: &[&str]) -> Env {
-    build_env(agents, |_| {}, false, pref, engines).await
+    build_env(agents, |_| {}, false, pref, engines, Vec::new()).await
+}
+
+/// Comme `env_container` avec `podman`, et des serveurs de modèles locaux
+/// détectés sur le PC.
+async fn env_container_with_servers(agents: Vec<Value>, servers: Vec<LocalServerSpec>) -> Env {
+    build_env(
+        agents,
+        |_| {},
+        false,
+        ContainerPref::Auto,
+        &["podman"],
+        servers,
+    )
+    .await
 }
 
 /// Les tests existants vérifient la conversation, pas les conteneurs : ils
@@ -223,6 +251,7 @@ async fn build_env(
     mcp: bool,
     containers: ContainerPref,
     engines: &[&str],
+    servers: Vec<LocalServerSpec>,
 ) -> Env {
     let data = tempfile::tempdir().unwrap();
     let bin = tempfile::tempdir().unwrap();
@@ -239,7 +268,7 @@ async fn build_env(
     let search = Search {
         dirs: vec![bin.path().to_path_buf()],
         home: Some(home.path().to_path_buf()),
-        ..Default::default()
+        servers,
     };
     let discovery =
         Agents::with_search(store.root(), search).handshake_timeout(Duration::from_secs(10));
@@ -2843,8 +2872,9 @@ async fn an_agent_answers_from_a_container_that_only_shares_its_workspace() {
         calls[1]
     );
 
-    // La commande de lancement : réseau du PC, le projet sur /projet, la copie
-    // de la configuration sur /root, rien d'autre.
+    // La commande de lancement : aucun réseau (liste blanche par défaut), le
+    // projet sur /projet, la copie de la configuration sur /root, les sockets
+    // du proxy et des relais sur /run/binome, rien d'autre.
     let run: Vec<&str> = calls[2].split_whitespace().collect();
     assert_eq!(run[..2], ["podman", "run"]);
     assert!(run[2..6] == ["--rm", "-i", "--init", "--name"], "{run:?}");
@@ -2869,12 +2899,12 @@ async fn an_agent_answers_from_a_container_that_only_shares_its_workspace() {
             .display()
     );
     assert_eq!(
-        run[7..],
+        run[7..19],
         [
             "--label",
             label.as_str(),
             "--network",
-            "host",
+            "none",
             "--security-opt",
             "label=disable",
             "--cpus",
@@ -2883,14 +2913,14 @@ async fn an_agent_answers_from_a_container_that_only_shares_its_workspace() {
             "4096m",
             "-v",
             work.as_str(),
-            "-v",
-            home.as_str(),
-            "-w",
-            "/projet",
-            tag.as_str(),
-            "opencode",
-            "acp"
         ]
+    );
+    assert_eq!(run[19..22], ["-v", home.as_str(), "-v"]);
+    assert!(run[22].ends_with(":/run/binome"), "{run:?}");
+    assert_eq!(run[23..25], ["-w", "/projet"]);
+    assert_eq!(
+        run[run.len() - 4..],
+        [tag.as_str(), "binome-relais", "opencode", "acp"]
     );
     assert!(e.workspace().is_dir());
 
@@ -2910,8 +2940,8 @@ async fn an_agent_answers_from_a_container_that_only_shares_its_workspace() {
     assert_eq!(server["args"][1], TOKEN);
     let instruction = &e.prompts_of("Assistant")[0][0];
     assert!(
-        instruction.ends_with(
-            " Tu travailles dans un conteneur où tu es root : tu peux installer des paquets et lancer des commandes. Seul /projet est partagé avec le PC de l'humain ; ce que tu mets ailleurs disparaît à la fin de la session."
+        instruction.contains(
+            " Tu travailles dans un conteneur où tu es root : tu peux installer des paquets et lancer des commandes. Seul /projet est partagé avec le PC de l'humain ; ce que tu mets ailleurs disparaît à la fin de la session. Le réseau du conteneur est filtré"
         ),
         "{instruction}"
     );
@@ -4648,11 +4678,13 @@ impl Env {
             .unwrap()
     }
 
-    /// Les montages vus par le faux moteur, dans l'ordre.
+    /// Les montages vus par le faux moteur, dans l'ordre, sans le dossier des
+    /// sockets du réseau filtré (ce n'est pas un dossier partagé).
     fn mounts(&self) -> Vec<String> {
         std::fs::read_to_string(self.bin.path().join("montages.log"))
             .unwrap_or_default()
             .lines()
+            .filter(|l| !l.ends_with(":/run/binome"))
             .map(String::from)
             .collect()
     }
@@ -4675,11 +4707,13 @@ fn folder(path: &Path, name: &str, write: bool) -> Value {
 }
 
 /// Le texte de `-v` qui suit `volume` dans la commande `run`, dans l'ordre.
+/// Les dossiers montés par un `run`, sans le dossier des sockets du réseau
+/// filtré (ce n'est pas un dossier partagé).
 fn volumes_of(run: &str) -> Vec<String> {
     let words: Vec<&str> = run.split_whitespace().collect();
     words
         .windows(2)
-        .filter(|w| w[0] == "-v")
+        .filter(|w| w[0] == "-v" && !w[1].ends_with(":/run/binome"))
         .map(|w| w[1].to_string())
         .collect()
 }
@@ -4739,7 +4773,7 @@ async fn extra_folders_are_mounted_read_only_unless_writable() {
 
         let instruction = &e.prompts_of("Assistant")[0][0];
         assert!(
-            instruction.ends_with(
+            instruction.contains(
                 " Seuls /projet et les dossiers de /dossiers sont partagés avec le PC de l'humain ; ce que tu mets ailleurs disparaît à la fin de la session. Dossiers partagés : /dossiers/Docs (lecture seule), /dossiers/Code (lecture et écriture). lister_dossiers les rappelle."
             ),
             "{instruction}"
@@ -4857,7 +4891,7 @@ async fn the_agent_lists_its_folders_with_a_tool() {
     assert!(!run.contains("Disque"), "{run}");
     let instruction = &e.prompts_of("Assistant")[0][0];
     assert!(
-        instruction.ends_with(" Dossiers partagés : /dossiers/Docs (lecture seule), /dossiers/Code (lecture et écriture). Indisponible pour l'instant : Disque. lister_dossiers les rappelle."),
+        instruction.contains(" Dossiers partagés : /dossiers/Docs (lecture seule), /dossiers/Code (lecture et écriture). Indisponible pour l'instant : Disque. lister_dossiers les rappelle. Le réseau du conteneur est filtré"),
         "{instruction}"
     );
 }

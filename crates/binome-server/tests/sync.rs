@@ -451,6 +451,10 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["cpus"], "auto");
     assert_eq!(initial["memory"], "auto");
     assert_eq!(initial["emergencyShortcut"], "Ctrl+Shift+Backspace");
+    // Le plus sûr par défaut : liste blanche, fournisseur du modèle coché.
+    assert_eq!(initial["network"], "allowlist");
+    assert_eq!(initial["networkLists"], serde_json::json!(["fournisseur"]));
+    assert_eq!(initial["secrets"], serde_json::json!([]));
 
     let wanted = serde_json::json!({
         "theme": "encre",
@@ -468,7 +472,11 @@ async fn settings_are_saved_and_shape_new_projects() {
         "approvals": { "delete": "first", "permission": "auto" },
         "cpus": 2,
         "memory": "none",
-        "emergencyShortcut": "Ctrl+Alt+P"
+        "emergencyShortcut": "Ctrl+Alt+P",
+        "network": "blocklist",
+        "networkLists": ["github"],
+        "networkAllow": ["exemple.fr"],
+        "networkBlock": ["pub.exemple.com"]
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&wanted)
@@ -477,7 +485,10 @@ async fn settings_are_saved_and_shape_new_projects() {
         .unwrap();
     assert_eq!(saved.status(), 200);
     let again: serde_json::Value = get().await.unwrap().json().await.unwrap();
-    assert_eq!(again, wanted);
+    // Les secrets ne se changent que par /api/secrets : la liste reste vide.
+    let mut expected = wanted.clone();
+    expected["secrets"] = serde_json::json!([]);
+    assert_eq!(again, expected);
     assert_eq!(
         state.store().settings().unwrap().disabled_harnesses(),
         ["codex"]

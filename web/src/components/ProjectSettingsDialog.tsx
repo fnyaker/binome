@@ -30,6 +30,7 @@ import FolderPicker from "./FolderPicker";
 import FoldersSection from "./FoldersSection";
 import Modal from "./Modal";
 import ReglagesHerites from "./ReglagesHerites";
+import SecretsSection from "./SecretsSection";
 import { OptionSelect } from "./SettingsDialog";
 
 /** Agents du projet (le premier est l'agent par défaut), réglages hérités,
@@ -41,6 +42,7 @@ export default function ProjectSettingsDialog(props: {
 }) {
   const [settings] = createResource(api.settings);
   const [discovery] = createResource(api.harnesses);
+  const [catalogue] = createResource(api.networkLists);
   const [agents, setAgents] = createSignal<ProjectAgent[]>(props.project.agents);
   // Liste mise à jour de l'extérieur (création ou arrêt de sous-agents).
   // Seul un changement de la liste des ids est repris : la réponse de notre
@@ -291,11 +293,13 @@ export default function ProjectSettingsDialog(props: {
               settings={s()}
               projet={overrides()}
               agents={agents()}
+              catalogue={catalogue()}
               onProjet={(o) => save(agents(), { overrides: o })}
               onAgent={(a) => save(replaceAgent(agents(), a))}
             />
           )}
         </Show>
+        <SecretsSection projet={{ id: props.project.id, agents: agents() }} />
         <FoldersSection
           folders={folders()}
           inherited={inherited(appFolders(), folders())}

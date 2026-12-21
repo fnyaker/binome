@@ -1,8 +1,9 @@
 import { For, Match, Show, Switch, createSignal } from "solid-js";
 
-import { Limit, Overrides, ProjectAgent, Settings } from "../api";
+import { Limit, NetworkCatalog, Overrides, ProjectAgent, Settings } from "../api";
 import { Cle, Reglage, afficher, ecrire, etat, reglagesDe } from "../heritage";
 import LimitField from "./LimitField";
+import { DomainesField, ListesReseau } from "./Reseau";
 
 /** Rubrique « Réglages hérités » des réglages du projet : pour le projet ou un
  * de ses agents, chaque réglage avec sa source (hérité ou remplacé) et un
@@ -13,13 +14,15 @@ export default function ReglagesHerites(props: {
   agents: ProjectAgent[];
   onProjet: (o: Overrides) => void;
   onAgent: (a: ProjectAgent) => void;
+  /** Les listes toutes faites du réseau. */
+  catalogue?: NetworkCatalog;
 }) {
   // "" : le projet ; sinon l'id d'un agent.
   const [niveau, setNiveau] = createSignal("");
   const agent = () => props.agents.find((a) => a.id === niveau()) ?? null;
   const nom = () => agent()?.name ?? "Projet";
   const reglages = () => reglagesDe(agent() ? "agent" : "projet");
-  const changer = (cle: Cle, valeur: string | number | undefined) => {
+  const changer = (cle: Cle, valeur: string | number | string[] | undefined) => {
     const a = agent();
     if (a) props.onAgent(ecrire(a, cle, valeur));
     else props.onProjet(ecrire(props.projet, cle, valeur));
@@ -56,6 +59,18 @@ export default function ReglagesHerites(props: {
             auto={afficher(p.r.cle, "auto")}
             onChange={(l) => changer(p.r.cle, l)}
           />
+        </Match>
+        <Match when={p.r.sorte === "listes"}>
+          <ListesReseau
+            label={label()}
+            catalogue={props.catalogue}
+            harness={agent()?.harness}
+            value={e().valeur as string[]}
+            onChange={(l) => changer(p.r.cle, l)}
+          />
+        </Match>
+        <Match when={p.r.sorte === "domaines"}>
+          <DomainesField label={label()} value={e().valeur as string[]} onChange={(d) => changer(p.r.cle, d)} />
         </Match>
       </Switch>
     );

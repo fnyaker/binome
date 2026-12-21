@@ -8,8 +8,8 @@ use binome_agents::container;
 use binome_core::protocol::{
     AgentState, ApprovalKind, Permission, PermissionKind, PermissionOption, ServerMsg,
 };
-use binome_store::ProjectInfo;
 use binome_store::heritage::{ApprovalMode, Effective, Overrides};
+use binome_store::{AuditKind, ProjectInfo};
 
 use super::{Chat, Inner, PendingPermission, State};
 
@@ -47,6 +47,17 @@ pub(crate) fn allow_option(options: &[PermissionOption]) -> Option<String> {
         .iter()
         .find_map(|kind| options.iter().find(|o| o.kind == *kind))
         .map(|o| o.option_id.clone())
+}
+
+/// La catégorie d'une approbation, en mots (comme sur la carte).
+pub(crate) fn kind_label(kind: ApprovalKind) -> &'static str {
+    match kind {
+        ApprovalKind::Permission => "Autorisation du harness",
+        ApprovalKind::Delete => "Suppression",
+        ApprovalKind::Push => "Push Git",
+        ApprovalKind::Network => "Accès réseau nouveau",
+        ApprovalKind::Flow => "Flux créé par un agent",
+    }
 }
 
 /// Les choix d'une demande de Binome.
@@ -155,9 +166,12 @@ impl Chat {
     ) -> Result<(), String> {
         let inner = &self.inner;
         let mode = inner.approval_mode(agent_id, kind);
+        let label = kind_label(kind);
         if inner.granted(agent_id, kind, mode) {
+            inner.audit(agent_id, AuditKind::Approval, title, label, "automatique");
             return Ok(());
         }
+        inner.audit(agent_id, AuditKind::Approval, title, label, "demandée");
         let (tx, rx) = tokio::sync::oneshot::channel();
         let request_id = binome_core::new_id();
         {
@@ -198,6 +212,8 @@ impl Chat {
                 st.permissions.retain(|p| p.info.request_id != request_id);
                 inner.emit(&ServerMsg::PermissionDone { request_id });
                 inner.resume_after_answer(&mut st, agent_id);
+                drop(st);
+                inner.audit(agent_id, AuditKind::Approval, title, label, "sans réponse");
                 Err("L'humain n'a pas répondu à temps.".into())
             }
         }
@@ -287,6 +303,21 @@ mod tests {
         assert_eq!(allow_option(&options[..2]).as_deref(), Some("toujours"));
         assert_eq!(allow_option(&options[..1]), None);
         assert_eq!(allow_option(&[]), None);
+    }
+
+    #[test]
+    fn each_approval_kind_has_the_label_of_its_card() {
+        let labels: Vec<&str> = ApprovalKind::ALL.into_iter().map(kind_label).collect();
+        assert_eq!(
+            labels,
+            [
+                "Autorisation du harness",
+                "Suppression",
+                "Push Git",
+                "Accès réseau nouveau",
+                "Flux créé par un agent"
+            ]
+        );
     }
 
     #[test]

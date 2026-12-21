@@ -1,11 +1,13 @@
 import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js";
 
-import { contextFromSelection, ContextItem } from "../chat";
+import { contextFromSelection, ContextItem, Permission } from "../chat";
 import { ProjectInfo, actorColor, api, localActor } from "../api";
 import * as S from "../schema";
 import { agentRole, choiceName } from "../settings";
 import { ProjectSync } from "../sync";
+import { notifierDemandes, nouvellesDemandes } from "../notifications";
 import HarnessPanel from "./HarnessPanel";
+import JournalAudit from "./JournalAudit";
 import ChatPanel from "./ChatPanel";
 import Canvas from "./Canvas";
 import DocEditor from "./DocEditor";
@@ -31,7 +33,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     setChatOpen(true);
     setAttach((a) => ({ n: (a?.n ?? 0) + 1, items }));
   };
-  const [dialog, setDialog] = createSignal<"settings" | "project" | null>(null);
+  const [dialog, setDialog] = createSignal<"settings" | "project" | "audit" | null>(null);
   const [info, { mutate: setInfo }] = createResource(async () =>
     (await api.listProjects()).find((p) => p.id === props.projectId),
   );
@@ -39,6 +41,15 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   createEffect(() => {
     const roster = sync.chat().roster;
     if (roster) setInfo((p) => (p ? { ...p, agents: roster } : p));
+  });
+  // Une approbation qui arrive pendant que l'humain regarde ailleurs : une
+  // notification système, s'il les a allumées.
+  let vues: Permission[] = [];
+  createEffect(() => {
+    const demandes = sync.chat().permissions;
+    const visible = document.visibilityState === "visible" && document.hasFocus();
+    notifierDemandes(nouvellesDemandes(vues, demandes), info()?.name ?? "Binome", visible);
+    vues = demandes;
   });
   // L'accent propre du projet remplace celui de l'application tant qu'il est ouvert.
   createEffect(() => definirAccents({ projet: info()?.accent ?? null }));
@@ -150,6 +161,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         </div>
         <button class="link small" onClick={() => setDialog("settings")}>
           Réglages
+        </button>
+        <button class="link small" onClick={() => setDialog("audit")}>
+          Journal d'audit
         </button>
 
         <h3>
@@ -295,6 +309,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           onSaved={(p) => setInfo(p)}
           onClose={() => setDialog(null)}
         />
+      </Show>
+      <Show when={dialog() === "audit"}>
+        <JournalAudit projectId={props.projectId} agents={info()?.agents ?? []} onClose={() => setDialog(null)} />
       </Show>
       <Show when={sync.status() === "closed"}>
         <div class="closed-banner">
