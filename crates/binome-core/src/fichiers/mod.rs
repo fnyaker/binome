@@ -21,6 +21,9 @@ pub const DEBUT_TEXTE: usize = 8192;
 const MAX_DOSSIER_DEPOT: usize = 200;
 /// Une extension plus longue est coupée avec le nom.
 const MAX_EXTENSION: usize = 16;
+/// Au plus 240 octets par nom déposé : les systèmes de fichiers en
+/// permettent 255, « (999) » compris.
+pub const MAX_OCTETS: usize = 240;
 
 /// Où se trouve un fichier : le dossier de travail, ou un dossier
 /// supplémentaire (son nom).
@@ -298,16 +301,24 @@ pub fn nettoyer_nom(brut: &str) -> String {
     if nom.is_empty() {
         return "fichier".into();
     }
-    if nom.chars().count() <= MAX_NOM {
-        return nom.to_string();
-    }
-    let couper = |t: &str, n: usize| t.chars().take(n).collect::<String>();
+    // Les `n` premiers caractères de `t`, en `octets` au plus : un nom court
+    // reste tel quel, un long est coupé en gardant son extension.
+    let couper = |t: &str, n: usize, octets: usize| {
+        let fin = t
+            .char_indices()
+            .take(n)
+            .map(|(i, c)| i + c.len_utf8())
+            .take_while(|&f| f <= octets)
+            .last()
+            .unwrap_or(0);
+        t[..fin].to_string()
+    };
     match nom.rsplit_once('.') {
         Some((tige, ext)) if ext.chars().count() < MAX_EXTENSION => {
             let garde = MAX_NOM - ext.chars().count() - 1;
-            format!("{}.{ext}", couper(tige, garde))
+            format!("{}.{ext}", couper(tige, garde, MAX_OCTETS - ext.len() - 1))
         }
-        _ => couper(nom, MAX_NOM),
+        _ => couper(nom, MAX_NOM, MAX_OCTETS),
     }
 }
 

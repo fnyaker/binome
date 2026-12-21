@@ -341,6 +341,9 @@ describe("les fichiers", () => {
     (vus[0] as { chemin: string }[])[0].chemin = "x";
     fichiers(null);
     fichiers([null, { chemin: 3 }]);
+    // Un autre événement qui porterait des chemins n'est pas un changement de fichiers.
+    depuisParent({ binome: 1, evenement: "autre", chemins: [{ chemin: "notes/e.md", existe: true }] });
+    expect(vus).toHaveLength(1);
     fichiers([{ chemin: "notes/c.md", existe: true }]);
     expect(vus[1]).toEqual([{ chemin: "notes/c.md", existe: true }]);
     fin();
@@ -370,8 +373,11 @@ describe("les fichiers", () => {
 
 describe("Échap", () => {
   it("rend la carte à sa taille, même quand elle a le focus", () => {
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    // Les autres touches restent à la carte.
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(signaux("echap")).toEqual([]);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(signaux("echap")).toEqual([{ binome: 1, signal: "echap" }]);
     pont.arreter();
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));

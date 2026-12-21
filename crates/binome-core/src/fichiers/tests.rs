@@ -114,6 +114,11 @@ fn a_pattern_matches_like_a_glob() {
     assert!(choix.correspond(&chemin("schemas/a.svg")));
     assert!(choix.correspond(&chemin("schemas/a.kicad_sch")));
     assert!(!choix.correspond(&chemin("schemas/a.png")));
+    // Une virgule hors des accolades est un caractère comme un autre.
+    let virgule = motif("a,b.txt");
+    assert!(virgule.correspond(&chemin("a,b.txt")));
+    assert!(!virgule.correspond(&chemin("a")));
+    assert!(!virgule.correspond(&chemin("b.txt")));
     let etoiles = motif("{a*,b?}.c");
     assert!(etoiles.correspond(&chemin("axyz.c")));
     assert!(etoiles.correspond(&chemin("bz.c")));
@@ -248,6 +253,27 @@ fn a_dropped_file_name_is_cleaned() {
     assert_eq!(nettoyer_nom(&sans), "b".repeat(MAX_NOM));
     let ext_longue = format!("a.{}", "x".repeat(300));
     assert_eq!(nettoyer_nom(&ext_longue).chars().count(), MAX_NOM);
+    // Une extension de moins de 16 caractères est gardée ; de 16, non.
+    let tige = "a".repeat(300);
+    let n = nettoyer_nom(&format!("{tige}.{}", "e".repeat(15)));
+    assert!(n.ends_with(&format!(".{}", "e".repeat(15))), "{n}");
+    assert_eq!(
+        nettoyer_nom(&format!("{tige}.{}", "e".repeat(16))),
+        "a".repeat(MAX_NOM)
+    );
+    // Les noms longs en caractères de plusieurs octets restent sous la limite
+    // des systèmes de fichiers (255 octets), place pour « (999) » comprise.
+    let large = nettoyer_nom(&format!("{}.png", "日".repeat(200)));
+    assert!(large.ends_with(".png"), "{large}");
+    assert!(large.len() <= MAX_OCTETS, "{}", large.len());
+    assert!(
+        large.len() > MAX_OCTETS - 3,
+        "on coupe au plus près : {}",
+        large.len()
+    );
+    let sans_ext = nettoyer_nom(&"日".repeat(200));
+    assert!(sans_ext.len() <= MAX_OCTETS && sans_ext.len() > MAX_OCTETS - 3);
+    assert!(MAX_OCTETS + " (999)".len() <= 255);
 }
 
 #[test]
@@ -258,6 +284,9 @@ fn a_name_without_collision() {
     assert_eq!(noms, ["LISEZMOI", "LISEZMOI (2)"]);
     let noms: Vec<String> = candidats("a.tar.gz").skip(1).take(1).collect();
     assert_eq!(noms, ["a.tar (2).gz"]);
+    // Un nom qui commence par un point n'a pas d'extension.
+    let noms: Vec<String> = candidats(".config").take(2).collect();
+    assert_eq!(noms, [".config", ".config (2)"]);
     assert_eq!(candidats("x").count(), MAX_CANDIDATS);
     assert_eq!(
         candidats("x").last().unwrap(),

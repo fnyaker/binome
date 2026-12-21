@@ -367,6 +367,8 @@ describe("cartes", () => {
     expect(calls[1][0]).toBe("/api/projects/p1/fichiers/deposer?nom=c.png");
     vi.stubGlobal("fetch", vi.fn(async () => new Response("Fichier trop gros : 2,0 Gio au plus.", { status: 413 })));
     await expect(api.deposer("p1", fichier, "g.bin")).rejects.toThrow(/^Fichier trop gros : 2,0 Gio au plus\.$/);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
+    await expect(api.deposer("p1", fichier, "g.bin")).rejects.toThrow(/^Erreur 502$/);
   });
 
   it("rend la dernière valeur d'un sujet écouté", async () => {

@@ -546,6 +546,55 @@ mod tests {
     }
 
     #[test]
+    fn the_limits_are_those_of_the_docs() {
+        assert_eq!(SEUIL_MESSAGE, 1_048_576, "1 Mio");
+        assert_eq!(MAX_ECRITURE, 16_777_216, "16 Mio");
+        assert_eq!(MAX_DEPOT, 2_147_483_648, "2 Gio");
+    }
+
+    /// Une salle sur un dossier temporaire, sans agent.
+    fn salle(dir: &std::path::Path) -> std::sync::Arc<Room> {
+        let store = binome_store::Store::open(dir).unwrap();
+        let projet = store.create_project("Projet").unwrap();
+        let agents = binome_agents::Agents::with_search(dir, binome_agents::Search::default());
+        let mcp = std::sync::Arc::new(crate::mcp::McpLauncher::new("jeton"));
+        let coffre = std::sync::Arc::new(crate::coffre::Coffre::new(std::sync::Arc::new(
+            binome_store::coffre::TrousseauMemoire::default(),
+        )));
+        Room::load(&store, &projet.id, &agents, mcp, coffre).unwrap()
+    }
+
+    #[test]
+    fn the_disk_is_watched_from_the_first_card_that_reads_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let room = salle(dir.path());
+        let surveillee = || room.liens.surveillance.lock().unwrap().is_some();
+        // Pas de carte à fichiers : aucun fil de surveillance.
+        assert!(!surveillee());
+        let humain = Actor {
+            id: "humain".into(),
+            name: "Humain".into(),
+            kind: ActorKind::Human,
+        };
+        let chemin = Chemin::lire("notes/a.txt").unwrap();
+        let (code, manifeste) = cartes::carte_fichier(&chemin, Affichage::Texte);
+        room.edit(&humain, "carte", |doc| {
+            cartes::creer(
+                doc,
+                binome_core::schema::ROOT_CANVAS,
+                (0.0, 0.0, 100.0, 100.0),
+                "a.txt",
+                &code,
+                &manifeste,
+                None,
+            )
+        })
+        .unwrap();
+        room.regler_fichiers();
+        assert!(surveillee());
+    }
+
+    #[test]
     fn an_error_tells_its_status() {
         assert_eq!(
             statut("Fichier introuvable : « a ».".into()).0,

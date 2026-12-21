@@ -354,25 +354,7 @@ where
         .dossier_ecriture(&dossier_chemin, &morceaux_dossier)
         .map_err(erreur)?;
     let nom = fichiers::nettoyer_nom(nom);
-    let mut ouvert = None;
-    for candidat in fichiers::candidats(&nom) {
-        match tokio::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(dossier.join(&candidat))
-            .await
-        {
-            Ok(f) => {
-                ouvert = Some((candidat, f));
-                break;
-            }
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(erreur(format!("Copie impossible : {e}."))),
-        }
-    }
-    let Some((nom, mut fichier)) = ouvert else {
-        return Err(erreur(format!("Trop de fichiers s'appellent « {nom} ».")));
-    };
+    let (nom, mut fichier) = ouvrir_libre(&dossier, &nom).await.map_err(erreur)?;
     let cible = dossier.join(&nom);
     let resultat = copier(&mut fichier, morceaux, max).await;
     drop(fichier);
@@ -384,6 +366,24 @@ where
         racine: Racine::Travail,
         relatif: format!("{}/{nom}", dossier_chemin.relatif),
     })
+}
+
+/// Crée, dans `dossier`, le premier nom libre parmi `nom`, `nom (2)`… ;
+/// une autre erreur qu'un nom pris arrête tout de suite.
+async fn ouvrir_libre(dossier: &Path, nom: &str) -> Result<(String, tokio::fs::File), String> {
+    for candidat in fichiers::candidats(nom) {
+        match tokio::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(dossier.join(&candidat))
+            .await
+        {
+            Ok(f) => return Ok((candidat, f)),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("Copie impossible : {e}.")),
+        }
+    }
+    Err(format!("Trop de fichiers s'appellent « {nom} »."))
 }
 
 async fn copier<S, E>(fichier: &mut tokio::fs::File, mut morceaux: S, max: u64) -> Result<(), Depot>

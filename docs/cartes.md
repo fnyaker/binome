@@ -681,7 +681,9 @@ canevas aussi.
 Glisser un fichier dans le canevas le **copie** dans le dossier de travail,
 sous le dossier des fichiers déposés (réglage `dropFolder`, application et
 projet, par défaut `deposes`, relatif, sans `..` ni dossier caché), sous un
-nom libre (`photo.png`, puis `photo (2).png`…, jamais d'écrasement), et pose à
+nom libre (`photo.png`, puis `photo (2).png`…, jamais d'écrasement ; le nom
+est nettoyé : 120 caractères et 240 octets au plus, sans caractère de
+contrôle ni point de tête), et pose à
 l'endroit du dépôt une carte liée qui le montre : une image, le texte (si ses
 8 premiers Kio sont du texte), sinon son nom et sa taille. L'original n'est
 jamais déplacé (le navigateur n'en donne qu'une copie). Plusieurs fichiers :

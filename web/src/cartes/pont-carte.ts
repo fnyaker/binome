@@ -151,10 +151,7 @@ function versBase64(octets: Uint8Array): string {
 }
 
 function depuisBase64(texte: string): ArrayBuffer {
-  const binaire = atob(texte);
-  const octets = new Uint8Array(binaire.length);
-  for (let i = 0; i < binaire.length; i++) octets[i] = binaire.charCodeAt(i);
-  return octets.buffer;
+  return Uint8Array.from(atob(texte), (c) => c.charCodeAt(0)).buffer;
 }
 
 export function installerPont(init: Init, env: Environnement) {

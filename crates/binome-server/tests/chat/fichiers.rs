@@ -314,6 +314,8 @@ async fn a_big_file_goes_through_an_address_of_the_card_origin_for_that_card_onl
     let gros = "x".repeat(2 * 1024 * 1024);
     e.ecrire_fichier("meca/gros.step", &gros);
     e.ecrire_fichier("meca/petit.step", "petit");
+    // 1 Mio tout juste passe encore par le message.
+    e.ecrire_fichier("meca/moyen.step", "y".repeat(1024 * 1024));
     let id = e
         .carte_fichiers("3D", json!({ "fichiers": ["meca/*.step"] }))
         .await;
@@ -322,6 +324,11 @@ async fn a_big_file_goes_through_an_address_of_the_card_origin_for_that_card_onl
         .await;
     let origine = e.origine_des_cartes().await;
 
+    let (s, body) = e
+        .fichiers_get(&id, "lire", &[("chemin", "meca/moyen.step")])
+        .await;
+    assert_eq!(s, 200);
+    assert_eq!(json_de(&body)["sorte"], "texte");
     let (s, body) = e
         .fichiers_get(&id, "lire", &[("chemin", "meca/gros.step")])
         .await;
@@ -549,6 +556,26 @@ async fn an_automatic_card_approval_writes_at_once() {
     assert_eq!(
         std::fs::read_to_string(e.travail().join("a.txt")).unwrap(),
         "vite"
+    );
+    // 16 Mio tout juste passent, un octet de plus non.
+    let ecrire = |texte: String| {
+        http()
+            .post(e.fichiers_url(&id, "ecrire"))
+            .header("x-binome-token", TOKEN)
+            .json(&json!({ "chemin": "a.txt", "texte": texte }))
+            .send()
+    };
+    let res = ecrire("x".repeat(16 * 1024 * 1024)).await.unwrap();
+    assert_eq!(res.status(), 204);
+    assert_eq!(
+        std::fs::metadata(e.travail().join("a.txt")).unwrap().len(),
+        16 * 1024 * 1024
+    );
+    let res = ecrire("x".repeat(16 * 1024 * 1024 + 1)).await.unwrap();
+    assert_eq!(res.status(), 413);
+    assert_eq!(
+        res.text().await.unwrap(),
+        "Un fichier écrit par une carte fait 16 Mio au plus."
     );
 }
 

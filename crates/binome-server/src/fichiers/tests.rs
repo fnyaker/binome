@@ -315,6 +315,11 @@ async fn a_dropped_file_is_copied_without_collision() {
         b"image"
     );
     assert_eq!(fs::read(&source).unwrap(), b"image", "l'original reste");
+    // Tout juste la taille permise : copié.
+    let juste = deposer(&r, "deposes", "juste.bin", morceaux(), 5)
+        .await
+        .unwrap();
+    assert_eq!(juste, c("deposes/juste.bin"));
     // Trop gros : refusé, et rien ne reste.
     let e = deposer(&r, "deposes", "gros.bin", morceaux(), 4)
         .await
@@ -347,4 +352,20 @@ fn drop_errors_are_told_in_french() {
         "Fichier trop gros : 1,0 Kio au plus."
     );
     assert_eq!(Depot::Erreur("x".into()).texte(), "x");
+}
+
+#[tokio::test]
+async fn a_free_name_is_taken_and_other_errors_stop_at_once() {
+    let w = monde();
+    let dossier = w.travail.join("d");
+    fs::create_dir(&dossier).unwrap();
+    fs::write(dossier.join("a.txt"), "pris").unwrap();
+    let (nom, _) = ouvrir_libre(&dossier, "a.txt").await.unwrap();
+    assert_eq!(nom, "a (2).txt");
+    // Un dossier qui manque n'est pas un nom pris : on ne passe pas en revue
+    // les 999 noms, on le dit.
+    let e = ouvrir_libre(&w.travail.join("absent"), "a.txt")
+        .await
+        .unwrap_err();
+    assert!(e.starts_with("Copie impossible : "), "{e}");
 }

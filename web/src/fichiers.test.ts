@@ -9,6 +9,8 @@ describe("glisser-déposer et coller", () => {
     expect(porteDesFichiers(transfert([]))).toBe(true);
     expect(porteDesFichiers(transfert([], ["text/plain"]))).toBe(false);
     expect(porteDesFichiers(null)).toBe(false);
+    // Un transfert sans types (un vieux navigateur, un test) n'en porte pas.
+    expect(porteDesFichiers({ files: null })).toBe(false);
   });
 
   it("prend les fichiers, et les images seules pour un collage", () => {
