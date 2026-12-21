@@ -1099,6 +1099,10 @@ async fn compaction_updates_carry_their_summary() {
         &update(
             r#"{"sessionUpdate":"compaction_update","compactionId":"c1","status":"completed"}"#,
         ),
+        // `summary: null` efface le résumé retenu.
+        &update(
+            r#"{"sessionUpdate":"compaction_update","compactionId":"c1","status":"completed","summary":null}"#,
+        ),
         // Un résumé complet remplace ce qui a été reçu.
         &update(
             r#"{"sessionUpdate":"compaction_update","compactionId":"c2","status":"completed","summary":[{"type":"text","text":"Tout"},{"type":"image","data":"x"},{"type":"text","text":" ici"}]}"#,
@@ -1134,13 +1138,14 @@ async fn compaction_updates_carry_their_summary() {
         [
             c("c1", CompactionStatus::InProgress, None, None),
             c("c1", CompactionStatus::Completed, Some("Résumé fini"), None),
+            c("c1", CompactionStatus::Completed, None, None),
             c("c2", CompactionStatus::Completed, Some("Tout ici"), None),
             c("c3", CompactionStatus::Failed, None, Some("trop gros")),
             c("c4", CompactionStatus::Cancelled, None, None),
             c("c5", CompactionStatus::Other("_maison".into()), None, None),
         ]
     );
-    assert_eq!(events.len(), 6, "{events:?}");
+    assert_eq!(events.len(), 7, "{events:?}");
 }
 
 /// Un harness en shell qui note l'`initialize` reçu dans `init.json` et

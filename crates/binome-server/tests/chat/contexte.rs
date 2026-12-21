@@ -349,6 +349,30 @@ async fn a_harness_command_is_sent_as_is_and_others_are_messages() {
 }
 
 #[tokio::test]
+async fn a_command_written_by_an_agent_is_only_a_message() {
+    // Seul l'humain commande un harness : un agent qui écrit « /compact »
+    // à un autre lui envoie un message ordinaire.
+    let e = env_mcp(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    c.say("@Critique bonjour").await;
+    c.expect("Critique a sa session", is_message("Critique", "done"))
+        .await;
+    // Dans un canal privé, seul Assistant lit la demande et écrit à Critique.
+    let channel = c.open_channel(Some("Atelier"), &["a1"]).await;
+    let id = channel["id"].as_str().unwrap();
+    c.say_in(id, "outil:ecrire fil @Critique /compact").await;
+    c.expect("Critique répond", is_done_in("Critique", "fil".to_string()))
+        .await;
+    let h = e.quiet().await;
+    let fil = in_channel(&h, "fil");
+    let last = fil.last().unwrap();
+    assert_eq!(last.0, "Critique");
+    assert_ne!(last.1, "Contexte compacté.", "{fil:#?}");
+    assert!(last.1.contains("/compact"), "{fil:#?}");
+    assert!(e.prompts_of("Critique").iter().all(|p| p != &["/compact"]));
+}
+
+#[tokio::test]
 async fn a_harness_compacting_on_its_own_is_shown_in_the_thread() {
     let e = env(two_agents()).await;
     let mut c = e.join("Maître").await;
@@ -391,6 +415,44 @@ async fn a_harness_compacting_on_its_own_is_shown_in_the_thread() {
             .unwrap()
             .is_empty()
     );
+}
+
+#[tokio::test]
+async fn a_session_that_ends_empties_the_gauge() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    c.say("usage:1200/200000").await;
+    c.expect("contexte", is_context("a1")).await;
+    // L'arrêt d'urgence ferme la session : la jauge et les commandes se vident.
+    c.send(json!({ "type": "emergencyStop" })).await;
+    let v = c
+        .expect("commandes vidées", |v| {
+            v["type"] == "commands" && v["agentId"] == "a1"
+        })
+        .await;
+    assert_eq!(v["commands"], json!([]));
+    let v = c.expect("jauge vidée", is_context("a1")).await;
+    assert_eq!(v["context"], Value::Null);
+    let h = e.quiet().await;
+    assert_eq!(h["agents"][0]["context"], Value::Null);
+    assert_eq!(h["agents"][0]["commands"], json!([]));
+
+    // Un agent qui change de modèle repart d'une session neuve.
+    c.say("usage:1500/200000").await;
+    let v = c.expect("contexte", is_context("a1")).await;
+    assert_eq!(v["context"]["used"], 1500);
+    let a1 = with(agent("a1", "Assistant"), json!({ "model": "fort" }));
+    assert_eq!(
+        e.put_project(json!({ "agents": [a1, agent("a2", "Critique")] }))
+            .await
+            .status(),
+        200
+    );
+    let v = c.expect("jauge vidée", is_context("a1")).await;
+    assert_eq!(v["context"], Value::Null);
+    let h = e.quiet().await;
+    assert_eq!(h["agents"][0]["context"], Value::Null);
+    assert_eq!(h["agents"][0]["commands"], json!([]));
 }
 
 #[tokio::test]

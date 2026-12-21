@@ -20,6 +20,10 @@ jetons :
 
 Une session neuve repart de zéro. Après un compactage par le harness, la
 mesure repart de l'estimation du résumé, jusqu'au prochain `usage_update`.
+Une session fermée sans compactage (arrêt d'urgence, projet archivé, agent
+retiré, harness ou modèle changé dans les réglages) vide la jauge et les
+commandes du harness (`context: null`, `commands: []`) ; un résumé de passation
+en attente est alors abandonné (il reste au journal).
 
 Le **contexte max** effectif est le plus petit de celui qui est réglé et du
 `size` annoncé par le harness (un modèle local lancé avec une fenêtre plus
@@ -112,7 +116,9 @@ Un agent sans session ouverte n'a rien à compacter ni à vider : un message
 système le dit. Toute autre commande `/nom …` que le harness d'un agent visé
 annonce (`available_commands_update` : `name`, `description`, `input.hint`)
 lui est envoyée telle quelle, mentions retirées, en prompt (c'est ainsi
-qu'ACP lance une commande). Le champ propose en complétion, après `/`, les
+qu'ACP lance une commande), si c'est le seul message du tour et qu'il vient de
+l'humain : un agent qui écrit `/compact` à un autre lui envoie un message
+ordinaire. Le champ propose en complétion, après `/`, les
 commandes de Binome puis celles des harness des agents visés.
 
 ## Journal des résumés
@@ -175,6 +181,6 @@ type HarnessCommand = { name: string; description: string; hint: string | null }
 | Unitaires (`binome-store`) | réglages par modèle, héritage et bornes ; table `handoffs` |
 | Unitaires (`binome-agents`, `session`) | `usage_update`, `available_commands_update`, `compaction_update` et morceaux de résumé, capacité annoncée, modèle de la session |
 | Unitaires (`binome-server`, `chat::contexte`) | estimation, contexte max effectif, seuil, analyse des commandes, textes |
-| Conversation (`tests/chat/contexte.rs`) | mesure lue ou estimée, compactage au seuil par `/compact` et par session neuve, reprise du fil avec le résumé, `/compacter`, `/vider`, `/contexte`, `/arreter`, commande du harness, compactage par le harness seul, `GET …/handoffs` |
+| Conversation (`tests/chat/contexte.rs`) | mesure lue ou estimée, compactage au seuil par `/compact` et par session neuve, reprise du fil avec le résumé, `/compacter`, `/vider`, `/contexte`, `/arreter`, commande du harness (de l'humain seulement), compactage par le harness seul, jauge vidée à la fermeture de la session, `GET …/handoffs` |
 | Front (`web/src/contexte.ts`) | jauge, complétion des commandes, héritage des deux réglages |
-| Navigateur (`e2e/contexte.spec.ts`) | la jauge suit `usage:`, `/compacter` la fait redescendre, le résumé se relit |
+| Navigateur (`e2e/contexte.spec.ts`) | la jauge suit `usage:`, la complétion propose `/compacter` et `/compact`, `/compacter` fait redescendre la jauge, le résumé se relit, le seuil franchi compacte tout seul |

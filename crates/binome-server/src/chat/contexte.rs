@@ -13,7 +13,9 @@ use binome_store::contexte::ContextSettings;
 use binome_store::passations::{HandoffReason, HandoffWay, NewHandoff};
 use tokio::sync::mpsc;
 
-use super::{Active, Inner, MAIN_CHANNEL, State, channel_recipients, recipients, securite};
+use super::{
+    Active, Inner, MAIN_CHANNEL, Runtime, State, channel_recipients, recipients, securite,
+};
 
 /// Caractères par jeton, pour l'estimation.
 const CHARS_PER_TOKEN: usize = 4;
@@ -392,6 +394,23 @@ impl Inner {
             agent_id: agent_id.to_string(),
             context,
         });
+    }
+
+    /// La session d'un agent est fermée (arrêt, changement de réglages) : sa
+    /// jauge et ses commandes se vident, s'il en avait.
+    pub(super) fn forget_session(&self, agent_id: &str, rt: &mut Runtime) {
+        if !std::mem::take(&mut rt.commands).is_empty() {
+            self.emit(&ServerMsg::Commands {
+                agent_id: agent_id.to_string(),
+                commands: Vec::new(),
+            });
+        }
+        if rt.context.take().is_some() {
+            self.emit(&ServerMsg::Context {
+                agent_id: agent_id.to_string(),
+                context: None,
+            });
+        }
     }
 
     /// Après un tour : les commandes du harness, si elles ont changé, et le

@@ -422,6 +422,7 @@ impl Chat {
             };
             if stale {
                 rt.session = None;
+                self.inner.forget_session(id, rt);
             }
             current.is_some()
         });
