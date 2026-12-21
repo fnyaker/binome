@@ -13,7 +13,7 @@ repository = "https://github.com/fnyaker/binome"
 mutants = "0.0.4"
 binome-core = { path = "crates/binome-core" }
 binome-store = { path = "crates/binome-store" }
-binome-server = { path = "crates/binome-server" }
+binome-server = { path = "crates/binome-server", default-features = false }
 binome-agents = { path = "crates/binome-agents" }
 binome-voix = { path = "crates/binome-voix", default-features = false }
 anyhow = "1"

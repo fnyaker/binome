@@ -222,6 +222,15 @@ impl Agents {
         }
     }
 
+    /// Les dossiers où chercher les commandes (outils de dictée, par exemple) :
+    /// ceux de la recherche donnée, sinon ceux de la machine.
+    pub fn search_dirs(&self) -> Vec<PathBuf> {
+        match &self.search {
+            Some(search) => search.dirs.clone(),
+            None => detect::search_dirs(),
+        }
+    }
+
     pub async fn snapshot(&self) -> Discovery {
         self.inner.read().await.clone()
     }
@@ -523,6 +532,19 @@ sleep 30
         // Une recherche sans dossier personnel n'en invente pas.
         assert_eq!(Agents::with_search(".", Search::default()).home(), None);
         assert_eq!(Agents::new(".").home(), dirs::home_dir());
+    }
+
+    #[test]
+    fn the_command_folders_are_those_of_the_search_or_of_the_machine() {
+        let given = Search {
+            dirs: vec!["/outils".into()],
+            ..Default::default()
+        };
+        assert_eq!(
+            Agents::with_search(".", given).search_dirs(),
+            [PathBuf::from("/outils")]
+        );
+        assert_eq!(Agents::new(".").search_dirs(), detect::search_dirs());
     }
 
     #[test]

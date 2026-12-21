@@ -375,8 +375,10 @@ name = "binome"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "binome-agents",
  "binome-server",
  "binome-store",
+ "binome-voix",
  "clap",
  "dirs",
  "open",
@@ -423,6 +425,7 @@ dependencies = [
  "binome-agents",
  "binome-core",
  "binome-store",
+ "binome-voix",
  "futures-util",
  "mime_guess",
  "mutants",
@@ -430,6 +433,7 @@ dependencies = [
  "rust-embed",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "time",
  "tokio",

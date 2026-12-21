@@ -15,6 +15,7 @@
 //! - `GET|PUT|DELETE /api/secrets`        — coffre de secrets (noms seulement en lecture)
 //! - `GET  /api/projects/{id}/audit`      — journal d'audit filtré (`agent`, `kind`, `q`, `before`, `limit`)
 //! - `GET  /api/projects/{id}/handoffs`   — résumés de passation (`agent`, `limit`, voir `docs/contexte.md`)
+//! - `/api/voix…`                         — saisie vocale : outils du PC, modèles, transcription (voir `docs/voix.md`)
 //! - tout le reste                        — interface web embarquée
 //!
 //! Toutes les routes `/api` (sauf `health`) et `/ws` exigent le jeton de
@@ -31,6 +32,7 @@ mod observations;
 mod reseau;
 mod room;
 mod security;
+mod voix;
 mod ws;
 
 use std::collections::HashMap;
@@ -50,6 +52,7 @@ use binome_store::folders::{self, Forbidden, Listing};
 use binome_store::heritage::{self, Overrides};
 use binome_store::reseau as regles_reseau;
 use binome_store::{ExtraFolder, ProjectAgent, ProjectInfo, Settings, Store, StoreError};
+use binome_voix::Voice;
 use serde::Deserialize;
 use tokio::net::TcpListener;
 
@@ -71,6 +74,9 @@ struct Inner {
     mcp: Arc<mcp::McpLauncher>,
     /// Le trousseau des secrets.
     coffre: Arc<coffre::Coffre>,
+    voice: Arc<Voice>,
+    /// Le dossier des modèles quand le réglage `modelsDir` est absent.
+    default_models: PathBuf,
 }
 
 impl AppState {
@@ -79,9 +85,28 @@ impl AppState {
         Self::with_agents(store, token, agents)
     }
 
-    /// Avec une découverte d'agents donnée (tests, configuration).
+    /// Avec une découverte d'agents donnée (tests, configuration) : la voix
+    /// cherche ses outils au même endroit et range ses modèles dans
+    /// `~/Binome/modeles`.
     pub fn with_agents(store: Store, token: impl Into<String>, agents: Agents) -> Self {
+        let dir = Self::default_models_dir(&store, &agents);
+        let voice = Voice::new(
+            binome_voix::gestionnaire::Manager::new(binome_voix::catalogue::builtin(), dir),
+            binome_voix::outils::builtin(),
+            Self::voice_search(&agents),
+        );
+        Self::with_voice(store, token, agents, voice)
+    }
+
+    /// Avec une voix donnée (faux moteur, autre catalogue).
+    pub fn with_voice(
+        store: Store,
+        token: impl Into<String>,
+        agents: Agents,
+        voice: Arc<Voice>,
+    ) -> Self {
         let token = token.into();
+        let default_models = voice.manager().dir();
         Self {
             inner: Arc::new(Inner {
                 store,
@@ -92,8 +117,38 @@ impl AppState {
                 ))),
                 token,
                 rooms: Mutex::new(HashMap::new()),
+                voice,
+                default_models,
             }),
         }
+    }
+
+    /// `~/Binome/modeles`, ou `<projets>/.modeles` sans dossier personnel.
+    pub fn default_models_dir(store: &Store, agents: &Agents) -> PathBuf {
+        match agents.home() {
+            Some(home) => home.join("Binome").join("modeles"),
+            None => store.root().join(".modeles"),
+        }
+    }
+
+    /// Les outils de dictée se cherchent comme les harness.
+    pub fn voice_search(agents: &Agents) -> binome_voix::Search {
+        let agents = agents.clone();
+        Arc::new(move || (agents.search_dirs(), agents.home()))
+    }
+
+    pub fn voice(&self) -> &Arc<Voice> {
+        &self.inner.voice
+    }
+
+    /// Le dossier des modèles suit le réglage `modelsDir`.
+    fn apply_models_dir(&self, settings: &Settings) {
+        let dir = settings
+            .models_dir
+            .as_ref()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| self.inner.default_models.clone());
+        self.voice().manager().set_dir(dir);
     }
 
     /// Le programme que les harness lancent pour parler au serveur MCP des
@@ -164,6 +219,7 @@ impl AppState {
     pub async fn init(&self) {
         match self.store().settings() {
             Ok(settings) => {
+                self.apply_models_dir(&settings);
                 self.agents()
                     .set_disabled(settings.disabled_harnesses())
                     .await
@@ -246,6 +302,19 @@ pub fn router(state: AppState) -> Router {
         .route("/api/harnesses/{id}/connect", post(connect_agent))
         .route("/api/folders", get(list_folders))
         .route("/api/emergency-stop", post(emergency_stop))
+        .route("/api/voix", get(voix::status))
+        .route("/api/voix/scan", post(voix::scan))
+        .route("/api/voix/modeles/progression", get(voix::progress))
+        .route(
+            "/api/voix/modeles/{id}",
+            post(voix::install).delete(voix::remove),
+        )
+        .route(
+            "/api/voix/transcrire",
+            post(voix::transcribe)
+                .layer(axum::extract::DefaultBodyLimit::max(voix::MAX_AUDIO_BYTES)),
+        )
+        .route("/api/voix/outils/{id}/basculer", post(voix::toggle))
         .route("/api/projects/{id}/mcp", post(mcp_endpoint))
         .route("/api/projects/{id}/audit", get(audit))
         .route("/api/projects/{id}/handoffs", get(handoffs))
@@ -452,6 +521,7 @@ async fn put_settings(
     binome_store::contexte::validate_settings(&settings).map_err(ApiError::BadRequest)?;
     heritage::validate_observation_delay(settings.observation_delay)
         .map_err(ApiError::BadRequest)?;
+    binome_store::settings::validate_voice(&settings).map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;
     // Les secrets se règlent par `/api/secrets` : une page restée ouverte
@@ -463,6 +533,7 @@ async fn put_settings(
         })
         .map_err(ApiError::BadRequest)?;
     s.store().save_settings(&settings)?;
+    s.apply_models_dir(&settings);
     s.agents().set_disabled(settings.disabled_harnesses()).await;
     let agents = s.agents().clone();
     tokio::spawn(async move { agents.connect_idle().await });
@@ -586,6 +657,11 @@ async fn connect_agent(
 pub enum ApiError {
     NotFound(String),
     BadRequest(String),
+    /// L'état ne permet pas la demande (aucun modèle de transcription…).
+    Conflict(String),
+    /// Un moteur de transcription ne répond pas (modèle illisible…) ; le
+    /// message est montré.
+    EngineDown(String),
     /// Un service du PC est injoignable (le trousseau) : le message le dit.
     Unavailable(String),
     Internal(anyhow::Error),
@@ -607,6 +683,8 @@ impl IntoResponse for ApiError {
                 (StatusCode::NOT_FOUND, format!("introuvable : {id}")).into_response()
             }
             ApiError::BadRequest(m) => (StatusCode::BAD_REQUEST, m).into_response(),
+            ApiError::Conflict(m) => (StatusCode::CONFLICT, m).into_response(),
+            ApiError::EngineDown(m) => (StatusCode::SERVICE_UNAVAILABLE, m).into_response(),
             ApiError::Unavailable(m) => (StatusCode::INTERNAL_SERVER_ERROR, m).into_response(),
             ApiError::Internal(e) => {
                 tracing::error!("{e:#}");

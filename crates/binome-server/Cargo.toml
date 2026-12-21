@@ -11,6 +11,7 @@ binome-core.workspace = true
 mutants.workspace = true
 binome-store.workspace = true
 binome-agents.workspace = true
+binome-voix.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -24,6 +25,13 @@ futures-util.workspace = true
 reqwest.workspace = true
 tempfile.workspace = true
 
+[features]
+# Moteurs de transcription de la voix (voir docs/voix.md).
+default = ["whisper", "parakeet"]
+whisper = ["binome-voix/whisper"]
+parakeet = ["binome-voix/parakeet"]
+
 [dev-dependencies]
+sha2.workspace = true
 tokio-tungstenite.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
