@@ -450,3 +450,14 @@ pub(crate) fn retour(room: &Room, actor: &Actor, id: &str, n: u32) -> Result<(),
     room.cartes.resume(id);
     fait
 }
+
+#[cfg(test)]
+mod tests {
+    use super::date;
+
+    #[test]
+    fn a_date_is_shown_to_the_minute_with_a_space() {
+        assert_eq!(date("2026-12-21T10:04:33.123Z"), "2026-12-21 10:04");
+        assert_eq!(date("2026"), "2026");
+    }
+}

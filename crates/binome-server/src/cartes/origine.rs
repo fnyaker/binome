@@ -194,9 +194,11 @@ async fn police(Path(nom): Path<String>) -> Response {
     fichier(&format!("assets/{nom}"))
 }
 
+/// Les bibliothèques connues seulement : le chemin servi vient de la liste,
+/// jamais de la requête.
 async fn bibliotheque(Path(nom): Path<String>) -> Response {
-    if !cartes::BIBLIOTHEQUES.iter().any(|(_, f)| *f == nom) {
-        return StatusCode::NOT_FOUND.into_response();
+    match cartes::BIBLIOTHEQUES.iter().find(|(_, f)| *f == nom) {
+        Some((_, f)) => fichier(&format!("bibliotheques/{f}")),
+        None => StatusCode::NOT_FOUND.into_response(),
     }
-    fichier(&format!("bibliotheques/{nom}"))
 }

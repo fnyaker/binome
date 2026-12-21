@@ -353,6 +353,25 @@ async fn a_card_that_writes_its_own_colors_is_flagged() {
             .await
             .contains("\nCouleurs propres : #ff0000, black\n")
     );
+    // Le titre seul ne touche pas au code : pas d'avertissement.
+    assert_eq!(
+        e.ok(
+            "a1",
+            "modifier_carte",
+            json!({ "id": id, "titre": "Rouge vif" })
+        )
+        .await,
+        format!("Carte {id} modifiée.")
+    );
+    // Le code change mais garde ses couleurs : l'avertissement revient.
+    let text = e
+        .ok(
+            "a1",
+            "modifier_carte",
+            json!({ "id": id, "remplacements": [{ "avant": "<p>x</p>", "après": "<p>y</p>" }] }),
+        )
+        .await;
+    assert!(text.ends_with("ou binome.theme.couleur()."), "{text}");
     // Corrigée, la marque s'en va.
     let text = e
         .ok(
@@ -498,6 +517,14 @@ async fn every_change_of_the_code_is_a_version_one_can_go_back_to() {
     assert_eq!(res.status(), 200);
     assert_eq!(e.lue(&id).code.js, "binome.etat.casse();");
     assert_eq!(e.journal_tail().actor_kind, "human");
+    assert_eq!(e.journal_tail().actor_name, "Humain");
+    // Le nom de l'humain, s'il est donné et non vide.
+    e.post_carte(&id, "/versions/3/retour", json!({ "nom": "Alice" }))
+        .await;
+    assert_eq!(e.journal_tail().actor_name, "Alice");
+    e.post_carte(&id, "/versions/2/retour", json!({ "nom": "  " }))
+        .await;
+    assert_eq!(e.journal_tail().actor_name, "Humain");
     assert_eq!(
         e.post_carte(&id, "/versions/77/retour", json!({}))
             .await
@@ -670,17 +697,15 @@ async fn errors_are_checked_kept_bounded_and_a_human_card_tells_nobody() {
         .unwrap();
     })
     .await;
-    let humaine = loop {
-        let found = e.doc(|d| {
+    let trouver = || {
+        e.doc(|d| {
             binome_core::ops::elements_of(d, "root")
                 .into_iter()
                 .find(|i| binome_core::ops::element_info(d, i).unwrap().text == "Humaine")
-        });
-        if let Some(id) = found {
-            break id;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        })
     };
+    wait_for("la carte de l'humain arrive", || trouver().is_some()).await;
+    let humaine = trouver().unwrap();
     e.post_carte(&humaine, "/erreurs", json!({ "message": "Oups" }))
         .await;
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -689,6 +714,23 @@ async fn errors_are_checked_kept_bounded_and_a_human_card_tells_nobody() {
         e.ok("a1", "erreurs_carte", json!({ "id": humaine })).await,
         "- Oups"
     );
+}
+
+#[tokio::test]
+async fn an_error_of_a_card_whose_creator_left_tells_nobody() {
+    let e = env(two_agents()).await;
+    let id = carte(&e, simple()).await;
+    // Le créateur (a1) quitte le projet : seul Critique reste.
+    let res = e
+        .put_project(json!({ "agents": [two_agents()[1].clone()] }))
+        .await;
+    assert!(res.status().is_success());
+    let res = e
+        .post_carte(&id, "/erreurs", json!({ "message": "Oups" }))
+        .await;
+    assert_eq!(res.status(), 204);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(e.system_messages("Compteur").await.is_empty());
 }
 
 // --- Réseau -----------------------------------------------------------------------
@@ -767,6 +809,37 @@ async fn a_card_that_wants_the_network_waits_for_the_human() {
         p["title"],
         "La carte « Encore » demande le réseau : https://autre.fr"
     );
+}
+
+#[tokio::test]
+async fn a_withdrawn_network_request_is_not_a_refusal() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    let id = second_word(
+        &e.ok(
+            "a1",
+            "creer_carte",
+            json!({ "titre": "Météo", "html": "x", "manifeste": { "reseau": ["https://api.exemple.fr"] } }),
+        )
+        .await,
+    );
+    let p = c.expect("demande du réseau", is_permission).await;
+    // Arrêt d'urgence : la demande est retirée, sans réponse de l'humain.
+    c.send(json!({ "type": "emergencyStop" })).await;
+    let done = c.expect("retirée", |v| v["type"] == "permissionDone").await;
+    assert_eq!(done["requestId"], p["requestId"]);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let el = e.element_json(&id);
+    assert!(el.get("reseauRefuse").is_none(), "{el}");
+    assert!(el.get("reseauAccorde").is_none(), "{el}");
+    // Elle sera redemandée au prochain changement de son code.
+    e.ok(
+        "a1",
+        "modifier_carte",
+        json!({ "id": id, "remplacements": [{ "avant": "x", "après": "y" }] }),
+    )
+    .await;
+    c.expect("redemandée", is_permission).await;
 }
 
 #[tokio::test]
@@ -891,7 +964,7 @@ async fn a_card_changes_an_element_of_its_manifest_with_the_human_s_approval() {
     .await;
     let mut c = e.join("Maître").await;
     let url = e.cartes_url(&id, "/modifier");
-    let body = json!({ "element": note, "champs": { "texte": "après", "x": 10 } });
+    let body = json!({ "element": note, "champs": { "texte": "après", "x": 10, "largeur": 250 } });
     let pending = tokio::spawn(async move {
         http()
             .post(url)
@@ -914,6 +987,9 @@ async fn a_card_changes_an_element_of_its_manifest_with_the_human_s_approval() {
     assert_eq!(res.status(), 204);
     let n = e.element(&note);
     assert_eq!((n.text.as_str(), n.x, n.y), ("après", 10.0, 500.0));
+    // Seule la largeur change : la hauteur reste.
+    let avant = e.element(&autre);
+    assert_eq!((n.w, n.h), (250.0, avant.h));
     let tail = e.journal_tail();
     assert_eq!(tail.actor_id, format!("carte:{id}"));
     assert_eq!(tail.actor_name, "carte « Pilote »");
@@ -1062,14 +1138,14 @@ async fn a_card_asks_an_agent_a_question() {
             .status(),
         400
     );
-    // Cinq par minute au plus (deux déjà).
-    for _ in 0..3 {
-        assert_eq!(
-            e.post_carte(&id, "/demander", json!({ "question": "encore" }))
-                .await
-                .status(),
-            204
-        );
+    // Cinq par minute au plus (deux déjà) : 4000 caractères passent encore,
+    // et un agent vide revient au créateur.
+    for d in [
+        json!({ "question": "x".repeat(4000) }),
+        json!({ "question": "encore", "agent": "  " }),
+        json!({ "question": "encore" }),
+    ] {
+        assert_eq!(e.post_carte(&id, "/demander", d).await.status(), 204);
     }
     let res = e
         .post_carte(&id, "/demander", json!({ "question": "trop" }))
@@ -1347,4 +1423,10 @@ async fn the_card_origin_serves_the_theme_the_bridge_and_the_libraries() {
         404
     );
     assert_eq!(get("/bibliotheques/d3.min.js".into()).await.status(), 404);
+    // Chaque bibliothèque est bien la sienne.
+    for nom in ["d3.js", "chart.js"] {
+        let attendu = std::fs::read(dist.join("../bibliotheques").join(nom)).unwrap();
+        let r = get(format!("/bibliotheques/{nom}")).await;
+        assert!(r.bytes().await.unwrap() == attendu, "{nom}");
+    }
 }

@@ -11,7 +11,9 @@ Suite de `docs/conversation.md` (PR 5 et 6). Deux ajouts :
 
 Rappel du schéma (`crates/binome-core/src/schema.rs`) : `canvases` (id →
 `{ name, parent }`, le canevas principal a l'id `root`), `elements` (id →
-`{ canvas, kind, x, y, w, h, text, target? }`, `kind` = `note` ou `portal`).
+`{ canvas, kind, x, y, w, h, text, target? }`, `kind` = `note`, `portal` ou
+`carte` — une carte HTML/JS, avec ses champs et ses outils décrits dans
+[cartes.md](cartes.md)).
 Coordonnées en pixels, x vers la droite, y vers le bas.
 
 Toute modification passe par `Room::edit` au nom de l'agent (acteur
@@ -38,7 +40,9 @@ Outils (en plus des cinq de la PR 6), descriptions en français :
   par élément, triés par y puis x :
   - note : `- note {id} en ({x}, {y}), {w}×{h} : {texte}` (texte sur une
     seule ligne : retours à la ligne remplacés par ` / `) ;
-  - portail : `- portail {id} en ({x}, {y}), {w}×{h} → sous-canevas « {nom} » (id {target})`.
+  - portail : `- portail {id} en ({x}, {y}), {w}×{h} → sous-canevas « {nom} » (id {target})` ;
+  - carte : `- carte {id} en ({x}, {y}), {w}×{h} : {titre}` (son code se lit
+    avec `lire_carte`).
   Sans élément : `(canevas vide)`. Les nombres sont arrondis à l'entier.
 - `ajouter_note { texte, canevas?, x?, y?, largeur?, hauteur? }` : crée une
   note (220×140 par défaut). Si `x` **ou** `y` manque, la note est placée à
