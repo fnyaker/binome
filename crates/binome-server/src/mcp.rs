@@ -158,6 +158,7 @@ fn initialize(params: &Value) -> Value {
 fn tool_list(ordinary: bool) -> Value {
     let mut tools = channel_tools();
     tools.extend(canvas_tools());
+    tools.extend(crate::cartes::outils::tool_list());
     tools.extend(observation_tools());
     if ordinary {
         tools.extend(subagent_tools());
@@ -390,6 +391,7 @@ async fn call_tool(room: &Room, agent_id: &str, params: &Value) -> Result<Value,
         "creer_sous_agent" => spawn_subagent(chat, agent_id, args),
         "tuer_sous_agent" => text_arg(args, "nom").and_then(|nom| chat.tool_kill(agent_id, nom)),
         other => match canvas::call(room, agent_id, other, args)
+            .or_else(|| crate::cartes::outils::call(room, agent_id, other, args))
             .or_else(|| observations::call(room, agent_id, other, args))
         {
             Some(outcome) => outcome,
@@ -621,12 +623,23 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 15);
-        assert_eq!(names(true).len(), 17);
-        assert_eq!(names(true)[..15], names(false)[..]);
-        assert_eq!(names(true)[15..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 21);
+        assert_eq!(names(true).len(), 23);
+        assert_eq!(names(true)[..21], names(false)[..]);
+        assert_eq!(names(true)[21..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
-            names(false)[12..],
+            names(false)[12..18],
+            [
+                "creer_carte",
+                "modifier_carte",
+                "lire_carte",
+                "erreurs_carte",
+                "historique_carte",
+                "revenir_carte"
+            ]
+        );
+        assert_eq!(
+            names(false)[18..],
             [
                 "observer_element",
                 "ne_plus_observer",

@@ -46,3 +46,10 @@ pub async fn serve(uri: Uri) -> Response {
         None => Html(MISSING_UI).into_response(),
     }
 }
+
+/// Un fichier de l'interface construite et son type MIME.
+pub(crate) fn fichier(path: &str) -> Option<(Vec<u8>, String)> {
+    let file = Web::get(path)?;
+    let mime = mime_guess::from_path(path).first_or_octet_stream();
+    Some((file.data.into_owned(), mime.as_ref().to_string()))
+}

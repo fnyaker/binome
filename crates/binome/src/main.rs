@@ -1,4 +1,4 @@
-//! Point d'entrée : `binome [--port 7070] [--data <dossier>] [--no-open]`, et
+//! Point d'entrée : `binome [--port 7070] [--port-cartes 7071] [--data <dossier>] [--no-open]`, et
 //! `binome mcp --url <adresse> --token <jeton>` : le pont que les harness
 //! lancent pour donner aux agents les outils Binome (voir `binome_server::mcp_bridge`).
 
@@ -21,6 +21,11 @@ struct Args {
     /// Port d'écoute (sur 127.0.0.1 uniquement).
     #[arg(long, default_value_t = 7070, env = "BINOME_PORT")]
     port: u16,
+
+    /// Port de l'origine des cartes HTML/JS (sur 127.0.0.1 uniquement). Par
+    /// défaut : le port d'écoute + 1 (voir `docs/cartes.md`).
+    #[arg(long, env = "BINOME_PORT_CARTES")]
+    port_cartes: Option<u16>,
 
     /// Dossier des projets. Par défaut : ~/Binome/projets.
     #[arg(long, env = "BINOME_DATA")]
@@ -108,6 +113,16 @@ async fn main() -> anyhow::Result<()> {
         "http://127.0.0.1:{}/#token={token}",
         listener.local_addr()?.port()
     );
+
+    // L'origine des cartes : un autre port, donc une autre origine.
+    let port_cartes = args.port_cartes.unwrap_or(match args.port {
+        0 => 0,
+        p => p.checked_add(1).unwrap_or(0),
+    });
+    let cartes = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port_cartes)))
+        .await
+        .with_context(|| format!("le port des cartes {port_cartes} est-il déjà utilisé ?"))?;
+    tokio::spawn(binome_server::serve_cards(cartes, state.clone()));
 
     tracing::info!("projets dans {}", data.display());
     println!("\n  Binome est prêt : {url}\n");

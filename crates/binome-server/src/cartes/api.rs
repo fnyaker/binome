@@ -1,0 +1,400 @@
+//! Les routes des cartes pour l'interface (`/api/projects/{id}/cartes/{carte}/…`,
+//! jeton exigé) : l'adresse de la page, les erreurs, l'écriture hors de la
+//! carte, les demandes aux agents et l'historique. Voir `docs/cartes.md`.
+
+use std::time::Instant;
+
+use axum::Json;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use binome_core::protocol::ApprovalKind;
+use binome_core::{Actor, ActorKind, cartes, ops};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::{Erreur, MAX_DEMANDES, acteur, outils};
+use crate::chat::canvas::{check_size, designation};
+use crate::chat::securite::ARCHIVED_TOOL_TEXT;
+use crate::room::Room;
+use crate::{ApiError, AppState};
+
+/// Longueur maximale d'une question d'une carte à un agent.
+const MAX_QUESTION: usize = 4000;
+
+/// Une réponse d'erreur : un statut et un texte montré tel quel.
+pub(crate) struct Refus(StatusCode, String);
+
+impl IntoResponse for Refus {
+    fn into_response(self) -> Response {
+        (self.0, self.1).into_response()
+    }
+}
+
+impl From<ApiError> for Refus {
+    fn from(e: ApiError) -> Self {
+        let r = e.into_response();
+        Refus(r.status(), String::new())
+    }
+}
+
+fn introuvable(carte: &str) -> Refus {
+    Refus(
+        StatusCode::NOT_FOUND,
+        format!("Carte introuvable : « {carte} »."),
+    )
+}
+
+fn invalide(texte: impl Into<String>) -> Refus {
+    Refus(StatusCode::BAD_REQUEST, texte.into())
+}
+
+fn interdit(texte: impl Into<String>) -> Refus {
+    Refus(StatusCode::FORBIDDEN, texte.into())
+}
+
+/// La salle du projet et la carte demandée.
+fn salle_et_carte(
+    s: &AppState,
+    projet: &str,
+    carte: &str,
+) -> Result<(std::sync::Arc<Room>, cartes::Carte), Refus> {
+    let room = s.room(projet)?;
+    let c = room
+        .read(|doc| cartes::lire(doc, carte))
+        .map_err(|_| introuvable(carte))?;
+    Ok((room, c))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct AdresseQuery {
+    hote: Option<String>,
+    theme: Option<String>,
+}
+
+/// L'autre nom local de la machine que celui de l'interface : la carte vit
+/// sur un autre site, donc dans un autre processus du navigateur.
+fn autre_hote(hote: &str) -> &'static str {
+    if hote.starts_with("localhost") {
+        "127.0.0.1"
+    } else {
+        "localhost"
+    }
+}
+
+/// `GET …/adresse?hote=…&theme=…` : l'adresse de la page de la carte.
+pub(crate) async fn adresse(
+    State(s): State<AppState>,
+    Path((projet, carte)): Path<(String, String)>,
+    Query(q): Query<AdresseQuery>,
+) -> Result<Json<Value>, Refus> {
+    salle_et_carte(&s, &projet, &carte)?;
+    let port = s.origine().port().ok_or_else(|| {
+        Refus(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "L'origine des cartes n'est pas démarrée.".into(),
+        )
+    })?;
+    let billet = s.origine().billet(&projet, &carte);
+    let hote = autre_hote(q.hote.as_deref().unwrap_or("localhost"));
+    let theme = match q.theme.as_deref() {
+        Some(t @ ("encre" | "papier")) => format!("?theme={t}"),
+        _ => String::new(),
+    };
+    Ok(Json(
+        json!({ "adresse": format!("http://{hote}:{port}/c/{billet}{theme}") }),
+    ))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ErreurRecue {
+    message: Option<String>,
+    champ: Option<String>,
+    ligne: Option<u32>,
+    colonne: Option<u32>,
+    pile: Option<String>,
+}
+
+/// `POST …/erreurs` : une erreur de la carte ; la première depuis la
+/// dernière modification du code prévient l'agent qui l'a créée.
+pub(crate) async fn erreur(
+    State(s): State<AppState>,
+    Path((projet, carte)): Path<(String, String)>,
+    Json(e): Json<ErreurRecue>,
+) -> Result<StatusCode, Refus> {
+    let message = e
+        .message
+        .filter(|m| !m.trim().is_empty())
+        .ok_or_else(|| invalide("« message » manquant (texte attendu)."))?;
+    let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    let erreur = Erreur::nouvelle(
+        &message,
+        e.champ.as_deref(),
+        e.ligne,
+        e.colonne,
+        e.pile.as_deref(),
+    );
+    // Le message dit le champ et la ligne ; la colonne est dans erreurs_carte.
+    let lieu = Erreur {
+        colonne: None,
+        ..erreur.clone()
+    }
+    .lieu();
+    let premiere = room.cartes.erreur(&carte, erreur.clone());
+    if premiere && let Some(createur) = &c.createur {
+        let chat = room.chat();
+        if chat
+            .project()
+            .is_some_and(|p| p.agents.iter().any(|a| &a.id == createur))
+        {
+            let lieu = if lieu.is_empty() {
+                String::new()
+            } else {
+                format!(" ({lieu})")
+            };
+            let texte = format!(
+                "@{} La carte « {} » ({carte}) a une erreur : {}{lieu}. Lis le détail avec erreurs_carte et corrige-la avec modifier_carte.",
+                chat.agent_name(createur),
+                c.element.text.trim(),
+                erreur.message
+            );
+            chat.deliver(&Actor::system(), &texte, std::slice::from_ref(createur));
+        }
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Modification {
+    element: String,
+    #[serde(default)]
+    champs: serde_json::Map<String, Value>,
+}
+
+/// Les champs qu'une carte peut changer à un élément.
+#[derive(Default)]
+struct Champs {
+    texte: Option<String>,
+    x: Option<f64>,
+    y: Option<f64>,
+    w: Option<f64>,
+    h: Option<f64>,
+}
+
+fn lire_champs(champs: &serde_json::Map<String, Value>) -> Result<Champs, String> {
+    if champs.is_empty() {
+        return Err("Rien à modifier : donne texte, x, y, largeur ou hauteur.".into());
+    }
+    let mut out = Champs::default();
+    for (cle, valeur) in champs {
+        let nombre = || {
+            valeur
+                .as_f64()
+                .map(Some)
+                .ok_or_else(|| format!("« {cle} » doit être un nombre."))
+        };
+        match cle.as_str() {
+            "texte" => {
+                out.texte = Some(
+                    valeur
+                        .as_str()
+                        .ok_or("« texte » doit être un texte.")?
+                        .to_string(),
+                )
+            }
+            "x" => out.x = nombre()?,
+            "y" => out.y = nombre()?,
+            "largeur" => out.w = nombre()?,
+            "hauteur" => out.h = nombre()?,
+            autre => {
+                return Err(format!(
+                    "Champ inconnu : « {autre} » (texte, x, y, largeur ou hauteur)."
+                ));
+            }
+        }
+    }
+    check_size(out.w)?;
+    check_size(out.h)?;
+    Ok(out)
+}
+
+/// `POST …/modifier` : `canevas.modifier` d'une carte. L'élément doit être
+/// dans `manifeste.modifie` ; l'humain approuve (catégorie « Écriture d'une
+/// carte », au nom de l'agent créateur).
+pub(crate) async fn modifier(
+    State(s): State<AppState>,
+    Path((projet, carte)): Path<(String, String)>,
+    Json(m): Json<Modification>,
+) -> Result<StatusCode, Refus> {
+    let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    if room.chat().is_archived() {
+        return Err(interdit(ARCHIVED_TOOL_TEXT));
+    }
+    if !c.manifeste.peut_modifier(&m.element) {
+        return Err(interdit(format!(
+            "La carte n'a pas le droit de modifier « {} » : ajoute-le à manifeste.modifie.",
+            m.element
+        )));
+    }
+    let cible = room
+        .read(|doc| ops::element_info(doc, &m.element))
+        .map_err(|_| {
+            Refus(
+                StatusCode::NOT_FOUND,
+                format!("Élément introuvable : « {} ».", m.element),
+            )
+        })?;
+    if cible.kind == binome_core::schema::kind::CARTE {
+        return Err(interdit("Une carte ne modifie pas une autre carte."));
+    }
+    let champs = lire_champs(&m.champs).map_err(invalide)?;
+    let titre = format!(
+        "La carte « {} » veut modifier {}",
+        c.element.text.trim(),
+        designation(&cible)
+    );
+    let agent = c.createur.clone().unwrap_or_default();
+    room.chat()
+        .approve(&agent, ApprovalKind::Card, &titre)
+        .await
+        .map_err(interdit)?;
+    let id = m.element.as_str();
+    room.edit(
+        &acteur(&carte, &c.element.text),
+        "élément modifié par une carte",
+        |doc| {
+            if let Some(t) = &champs.texte {
+                ops::set_element_text(doc, id, t)?;
+            }
+            if champs.x.is_some() || champs.y.is_some() {
+                ops::move_element(
+                    doc,
+                    id,
+                    champs.x.unwrap_or(cible.x),
+                    champs.y.unwrap_or(cible.y),
+                )?;
+            }
+            if champs.w.is_some() || champs.h.is_some() {
+                ops::resize_element(
+                    doc,
+                    id,
+                    champs.w.unwrap_or(cible.w),
+                    champs.h.unwrap_or(cible.h),
+                )?;
+            }
+            Ok(())
+        },
+    )
+    .map_err(|e| {
+        Refus(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Modification impossible : {e}"),
+        )
+    })?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Demande {
+    #[serde(default)]
+    question: String,
+    agent: Option<String>,
+}
+
+/// `POST …/demander` : `binome.demander(question, agent?)`. La question part
+/// dans le fil au nom de la carte, vers l'agent nommé, sinon son créateur,
+/// sinon le premier agent du projet. 5 par minute au plus.
+pub(crate) async fn demander(
+    State(s): State<AppState>,
+    Path((projet, carte)): Path<(String, String)>,
+    Json(d): Json<Demande>,
+) -> Result<StatusCode, Refus> {
+    let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    let question = d.question.trim();
+    if question.is_empty() || question.chars().count() > MAX_QUESTION {
+        return Err(invalide(format!(
+            "La question doit faire de 1 à {MAX_QUESTION} caractères."
+        )));
+    }
+    let agents = room.chat().project().map(|p| p.agents).unwrap_or_default();
+    let agent = match d.agent.as_deref().map(str::trim) {
+        Some(nom) if !nom.is_empty() => agents
+            .iter()
+            .find(|a| a.id == nom || a.name.to_lowercase() == nom.to_lowercase())
+            .ok_or_else(|| invalide(format!("Agent inconnu : « {nom} ».")))?,
+        _ => agents
+            .iter()
+            .find(|a| Some(&a.id) == c.createur.as_ref())
+            .or(agents.first())
+            .ok_or_else(|| invalide("Le projet n'a aucun agent."))?,
+    };
+    if !room.cartes.demande_permise(&carte, Instant::now()) {
+        return Err(Refus(
+            StatusCode::TOO_MANY_REQUESTS,
+            format!("Trop de demandes : {MAX_DEMANDES} par minute au plus."),
+        ));
+    }
+    let texte = format!("[carte « {} »] {question}", c.element.text.trim());
+    if !room.chat().deliver(
+        &acteur(&carte, &c.element.text),
+        &texte,
+        std::slice::from_ref(&agent.id),
+    ) {
+        return Err(Refus(
+            StatusCode::CONFLICT,
+            "La question n'est pas partie : le projet est archivé ou arrêté.".into(),
+        ));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `GET …/versions` : l'historique du code, la plus récente d'abord.
+pub(crate) async fn versions(
+    State(s): State<AppState>,
+    Path((projet, carte)): Path<(String, String)>,
+) -> Result<Json<Value>, Refus> {
+    let (room, _) = salle_et_carte(&s, &projet, &carte)?;
+    let liste = room
+        .journal()
+        .card_versions(&carte)
+        .map_err(|e| Refus(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(Json(json!(liste)))
+}
+
+/// `GET …/versions/{n}` : une version et son code.
+pub(crate) async fn version(
+    State(s): State<AppState>,
+    Path((projet, carte, n)): Path<(String, String, u32)>,
+) -> Result<Json<Value>, Refus> {
+    let (room, _) = salle_et_carte(&s, &projet, &carte)?;
+    let version = room.journal().card_version(&carte, n).ok().flatten();
+    version
+        .map(|v| Json(json!(v)))
+        .ok_or_else(|| Refus(StatusCode::NOT_FOUND, format!("Pas de version {n}.")))
+}
+
+#[derive(Deserialize, Default)]
+pub(crate) struct Humain {
+    nom: Option<String>,
+}
+
+/// `POST …/versions/{n}/retour` : l'humain remet la carte à une version.
+pub(crate) async fn retour(
+    State(s): State<AppState>,
+    Path((projet, carte, n)): Path<(String, String, u32)>,
+    body: Option<Json<Humain>>,
+) -> Result<StatusCode, Refus> {
+    let (room, _) = salle_et_carte(&s, &projet, &carte)?;
+    let nom = body
+        .and_then(|Json(h)| h.nom)
+        .map(|n| n.chars().take(64).collect::<String>())
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or_else(|| "Humain".into());
+    let humain = Actor {
+        id: "humain".into(),
+        name: nom,
+        kind: ActorKind::Human,
+    };
+    outils::retour(&room, &humain, &carte, n).map_err(|e| Refus(StatusCode::NOT_FOUND, e))?;
+    Ok(StatusCode::OK)
+}

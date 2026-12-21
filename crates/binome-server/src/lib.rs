@@ -24,6 +24,7 @@
 mod assets;
 mod bridge;
 mod calme;
+mod cartes;
 mod chat;
 mod coffre;
 mod mcp;
@@ -57,6 +58,7 @@ use serde::Deserialize;
 use tokio::net::TcpListener;
 
 pub use bridge::mcp_bridge;
+pub use cartes::origine::serve_cards;
 pub use room::Room;
 
 /// État partagé par toutes les requêtes.
@@ -77,6 +79,8 @@ struct Inner {
     voice: Arc<Voice>,
     /// Le dossier des modèles quand le réglage `modelsDir` est absent.
     default_models: PathBuf,
+    /// L'origine des cartes (port, billets des pages).
+    origine: cartes::origine::Origine,
 }
 
 impl AppState {
@@ -119,6 +123,7 @@ impl AppState {
                 rooms: Mutex::new(HashMap::new()),
                 voice,
                 default_models,
+                origine: Default::default(),
             }),
         }
     }
@@ -135,6 +140,10 @@ impl AppState {
     pub fn voice_search(agents: &Agents) -> binome_voix::Search {
         let agents = agents.clone();
         Arc::new(move || (agents.search_dirs(), agents.home()))
+    }
+
+    pub(crate) fn origine(&self) -> &cartes::origine::Origine {
+        &self.inner.origine
     }
 
     pub fn voice(&self) -> &Arc<Voice> {
@@ -319,6 +328,34 @@ pub fn router(state: AppState) -> Router {
         .route("/api/projects/{id}/audit", get(audit))
         .route("/api/projects/{id}/handoffs", get(handoffs))
         .route("/api/network-lists", get(network_lists))
+        .route(
+            "/api/projects/{id}/cartes/{carte}/adresse",
+            get(cartes::api::adresse),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/erreurs",
+            post(cartes::api::erreur),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/modifier",
+            post(cartes::api::modifier),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/demander",
+            post(cartes::api::demander),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/versions",
+            get(cartes::api::versions),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/versions/{n}",
+            get(cartes::api::version),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/versions/{n}/retour",
+            post(cartes::api::retour),
+        )
         .route(
             "/api/secrets",
             get(coffre::list).put(coffre::put).delete(coffre::delete),

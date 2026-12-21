@@ -57,6 +57,19 @@ impl Chat {
         self.inner.store.project(&self.inner.project_id).ok()
     }
 
+    /// Les réglages effectifs du projet (sans agent).
+    pub(crate) fn effective_project(&self) -> Option<binome_store::Effective> {
+        let project = self.project()?;
+        Some(self.inner.effective(&project, None))
+    }
+
+    /// Le nom d'un agent du projet, ou son id s'il n'y est plus.
+    pub(crate) fn agent_name(&self, agent_id: &str) -> String {
+        self.project()
+            .and_then(|p| p.agents.into_iter().find(|a| a.id == agent_id))
+            .map_or(agent_id.to_string(), |a| a.name)
+    }
+
     /// Un message de Binome dans le fil, que personne ne reçoit.
     pub(crate) fn say_system(&self, text: &str) {
         let mut st = self.inner.state.lock().unwrap();

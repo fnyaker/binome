@@ -486,7 +486,9 @@ async fn settings_are_saved_and_shape_new_projects() {
         "voiceLanguage": "fr",
         "voiceAutoSend": true,
         "voiceShortcut": "Alt+V",
-        "modelsDir": "/srv/modeles"
+        "modelsDir": "/srv/modeles",
+        "cardNetwork": "none",
+        "cardHistory": false
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&wanted)

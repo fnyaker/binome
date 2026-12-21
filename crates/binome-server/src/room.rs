@@ -51,6 +51,8 @@ pub struct Room {
     pub(crate) calme: Calme,
     /// Pour chaque observation `sous_agent`, le dernier sous-agent envoyé.
     pub(crate) spawned: Mutex<HashMap<String, String>>,
+    /// Les erreurs et les demandes des cartes (voir `docs/cartes.md`).
+    pub(crate) cartes: crate::cartes::Suivi,
 }
 
 impl Room {
@@ -81,6 +83,7 @@ impl Room {
             engine_peers: Mutex::new(engine_peers),
             calme: Calme::default(),
             spawned: Mutex::new(HashMap::new()),
+            cartes: Default::default(),
         }))
     }
 
@@ -116,6 +119,7 @@ impl Room {
             self.human_edited(&before, &after);
         }
         self.schedule_pending();
+        self.cards_changed(actor, &before, &after);
         Ok(())
     }
 
@@ -127,13 +131,14 @@ impl Room {
         summary: &str,
         f: impl FnOnce(&LoroDoc) -> Result<T, CoreError>,
     ) -> anyhow::Result<T> {
-        let (out, update) = {
+        let (out, update, before, after) = {
             let doc = self.doc.lock().unwrap();
             let before = doc.oplog_vv();
             let out = f(&doc)?;
             doc.set_next_commit_message(summary);
             doc.commit();
-            (out, doc.export(ExportMode::updates(&before))?)
+            let update = doc.export(ExportMode::updates(&before))?;
+            (out, update, before, doc.oplog_vv())
         };
         self.journal
             .lock()
@@ -145,6 +150,7 @@ impl Room {
             Message::Binary(Frame::Update(update).encode().into()),
         );
         self.schedule_pending();
+        self.cards_changed(actor, &before, &after);
         Ok(out)
     }
 
