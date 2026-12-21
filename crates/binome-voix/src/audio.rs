@@ -103,10 +103,8 @@ pub fn resample(input: &[f32], from: u32, to: u32) -> Vec<f32> {
     (0..len)
         .map(|n| {
             let t = n as f64 / ratio;
-            let first = ((t - half).ceil() as isize).max(0);
-            let end = ((t + half).floor() as isize).min(last);
             let (mut acc, mut norm) = (0.0, 0.0);
-            for k in first..=end {
+            for k in window(t, half, last) {
                 let x = t - k as f64;
                 let w = sinc(cutoff * x) * hann(x / half);
                 acc += input[k as usize] as f64 * w;
@@ -117,6 +115,14 @@ pub fn resample(input: &[f32], from: u32, to: u32) -> Vec<f32> {
             (acc / norm) as f32
         })
         .collect()
+}
+
+/// Les échantillons d'entrée sous la fenêtre de demi-largeur `half` centrée
+/// en `t`, sans sortir de `0..=last`.
+fn window(t: f64, half: f64, last: isize) -> std::ops::RangeInclusive<isize> {
+    let first = ((t - half).ceil() as isize).max(0);
+    let end = ((t + half).floor() as isize).min(last);
+    first..=end
 }
 
 fn sinc(x: f64) -> f64 {
@@ -290,6 +296,14 @@ pub(crate) mod tests {
         assert_eq!(resample(&vec![0.0; 441], 44_100, 16_000).len(), 160);
         assert_eq!(resample(&vec![0.0; 449], 44_100, 16_000).len(), 163);
         assert_eq!(resample(&vec![0.0; 447], 44_100, 16_000).len(), 162);
+    }
+
+    #[test]
+    fn the_window_covers_the_filter_and_stays_inside() {
+        assert_eq!(window(10.0, 3.0, 100), 7..=13);
+        assert_eq!(window(10.5, 3.0, 100), 8..=13);
+        assert_eq!(window(1.0, 3.0, 100), 0..=4);
+        assert_eq!(window(99.0, 3.0, 100), 96..=100);
     }
 
     #[test]
