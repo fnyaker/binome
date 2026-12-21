@@ -129,15 +129,19 @@ pub enum ApprovalKind {
     Network,
     /// Flux de travail créé par un agent (chantiers 9 et 10).
     Flow,
+    /// Écriture d'une carte hors d'elle-même (`binome.canevas.modifier`,
+    /// voir `docs/cartes.md`).
+    Card,
 }
 
 impl ApprovalKind {
-    pub const ALL: [ApprovalKind; 5] = [
+    pub const ALL: [ApprovalKind; 6] = [
         ApprovalKind::Permission,
         ApprovalKind::Delete,
         ApprovalKind::Push,
         ApprovalKind::Network,
         ApprovalKind::Flow,
+        ApprovalKind::Card,
     ];
 }
 

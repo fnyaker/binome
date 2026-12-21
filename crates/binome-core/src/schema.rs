@@ -4,8 +4,10 @@
 //! meta       : Map { name, schema }
 //! sections   : Map<id, Map { name, order }>
 //! documents  : Map<id, Map { title, section, order, body: Text }>
-//! canvases   : Map<id, Map { name, parent: id | null }>
-//! elements   : Map<id, Map { canvas, kind, x, y, w, h, text: Text, target? }>
+//! canvases   : Map<id, Map { name, parent: id | null, cardNetwork? }>
+//! elements   : Map<id, Map { canvas, kind, x, y, w, h, text: Text, target?,
+//!              (carte) html: Text, css: Text, js: Text, manifeste, etat: Map,
+//!              createur?, reseauAccorde?, reseauRefuse?, couleursPropres? }>
 //! observations : Map<id, Map { agent, agentName, element? | canvas?, action,
 //!                instruction?, base?, delayMs? }>
 //! ```
@@ -31,4 +33,6 @@ pub const ROOT_CANVAS: &str = "root";
 pub mod kind {
     pub const NOTE: &str = "note";
     pub const PORTAL: &str = "portal";
+    /// Une carte HTML/JS (voir `docs/cartes.md`).
+    pub const CARTE: &str = "carte";
 }

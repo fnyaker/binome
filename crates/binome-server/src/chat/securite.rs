@@ -59,6 +59,7 @@ pub(crate) fn kind_label(kind: ApprovalKind) -> &'static str {
         ApprovalKind::Push => "Push Git",
         ApprovalKind::Network => "Accès réseau nouveau",
         ApprovalKind::Flow => "Flux créé par un agent",
+        ApprovalKind::Card => "Écriture d'une carte",
     }
 }
 
@@ -317,7 +318,8 @@ mod tests {
                 "Suppression",
                 "Push Git",
                 "Accès réseau nouveau",
-                "Flux créé par un agent"
+                "Flux créé par un agent",
+                "Écriture d'une carte"
             ]
         );
     }

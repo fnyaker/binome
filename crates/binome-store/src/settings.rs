@@ -222,6 +222,10 @@ pub struct Settings {
     pub voice_shortcut: String,
     /// Dossier des modèles ; absent : `~/Binome/modeles`.
     pub models_dir: Option<String>,
+    /// Réseau des cartes : carte par carte par défaut (voir `docs/cartes.md`).
+    pub card_network: binome_core::cartes::CardNetwork,
+    /// Historique du code des cartes, activé par défaut.
+    pub card_history: bool,
 }
 
 impl Default for Settings {
@@ -252,6 +256,8 @@ impl Default for Settings {
             voice_auto_send: false,
             voice_shortcut: DEFAULT_VOICE_SHORTCUT.into(),
             models_dir: None,
+            card_network: binome_core::cartes::CardNetwork::Ask,
+            card_history: true,
         }
     }
 }
@@ -434,6 +440,16 @@ mod tests {
         assert_eq!(json["networkAllow"], serde_json::json!([]));
         assert_eq!(json["networkBlock"], serde_json::json!([]));
         assert_eq!(json["secrets"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn card_settings_are_the_safest_by_default() {
+        let old: Settings = serde_json::from_str(r#"{"relayLimit":3}"#).unwrap();
+        assert_eq!(old.card_network, binome_core::cartes::CardNetwork::Ask);
+        assert!(old.card_history);
+        let json = serde_json::to_value(Settings::default()).unwrap();
+        assert_eq!(json["cardNetwork"], "ask");
+        assert_eq!(json["cardHistory"], true);
     }
 
     #[test]

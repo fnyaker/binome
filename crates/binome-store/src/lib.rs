@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
+pub mod cartes;
 pub mod coffre;
 pub mod contexte;
 pub mod folders;
@@ -442,6 +443,7 @@ impl Journal {
              );",
         )?;
         conn.execute_batch(passations::SCHEMA)?;
+        conn.execute_batch(cartes::SCHEMA)?;
         let journal = Self { conn };
         journal.add_missing_columns()?;
         Ok(journal)

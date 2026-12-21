@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::reseau::NetworkMode;
 use crate::settings::{ContainerPref, Settings, VoiceEngine, WriteMode};
+pub use binome_core::cartes::CardNetwork;
 
 /// D'où vient la valeur effective d'un réglage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -175,6 +176,12 @@ pub struct Overrides {
     pub voice_language: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice_auto_send: Option<bool>,
+    /// Réseau des cartes (projet seulement, voir `docs/cartes.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_network: Option<CardNetwork>,
+    /// Historique du code des cartes (projet seulement).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_history: Option<bool>,
 }
 
 /// Les valeurs effectives pour un projet, ou pour un agent d'un projet.
@@ -196,6 +203,8 @@ pub struct Effective {
     pub voice_model: String,
     pub voice_language: String,
     pub voice_auto_send: bool,
+    pub card_network: CardNetwork,
+    pub card_history: bool,
 }
 
 impl Effective {
@@ -274,6 +283,9 @@ impl Settings {
             voice_model: value(&self.voice_model, &project.voice_model, None),
             voice_language: value(&self.voice_language, &project.voice_language, None),
             voice_auto_send: value(&self.voice_auto_send, &project.voice_auto_send, None),
+            // Les cartes sont celles du projet, pas d'un agent.
+            card_network: value(&self.card_network, &project.card_network, None),
+            card_history: value(&self.card_history, &project.card_history, None),
         }
     }
 }
@@ -287,6 +299,8 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("voiceModel", o.voice_model.is_some()),
         ("voiceLanguage", o.voice_language.is_some()),
         ("voiceAutoSend", o.voice_auto_send.is_some()),
+        ("cardNetwork", o.card_network.is_some()),
+        ("cardHistory", o.card_history.is_some()),
     ];
     if let Some((name, _)) = project_only.iter().find(|(_, set)| agent && *set) {
         return Err(format!("le réglage {name} n'existe pas pour un agent"));
@@ -482,6 +496,62 @@ mod tests {
     }
 
     #[test]
+    fn card_settings_come_from_the_application_or_the_project() {
+        use binome_core::cartes::CardNetwork;
+        let app = Settings::default();
+        let e = app.effective(&Overrides::default(), None);
+        assert_eq!(e.card_network, CardNetwork::Ask, "le plus sûr");
+        assert!(e.card_history, "l'historique est activé");
+        let app = Settings {
+            card_network: CardNetwork::None,
+            card_history: false,
+            ..Default::default()
+        };
+        let e = app.effective(&Overrides::default(), None);
+        assert_eq!((e.card_network, e.card_history), (CardNetwork::None, false));
+        let project = Overrides {
+            card_network: Some(CardNetwork::All),
+            card_history: Some(true),
+            ..Default::default()
+        };
+        let e = app.effective(&project, None);
+        assert_eq!((e.card_network, e.card_history), (CardNetwork::All, true));
+        // L'agent n'y a pas de mot.
+        let agent = Overrides {
+            card_network: Some(CardNetwork::None),
+            card_history: Some(false),
+            ..Default::default()
+        };
+        assert_eq!(app.effective(&project, Some(&agent)), e);
+        assert_eq!(
+            serde_json::to_value(&project).unwrap(),
+            serde_json::json!({ "cardNetwork": "all", "cardHistory": true })
+        );
+        for (o, name) in [
+            (
+                Overrides {
+                    card_network: Some(CardNetwork::Ask),
+                    ..Default::default()
+                },
+                "cardNetwork",
+            ),
+            (
+                Overrides {
+                    card_history: Some(false),
+                    ..Default::default()
+                },
+                "cardHistory",
+            ),
+        ] {
+            assert_eq!(validate_overrides(&o, false), Ok(()));
+            assert_eq!(
+                validate_overrides(&o, true).unwrap_err(),
+                format!("le réglage {name} n'existe pas pour un agent")
+            );
+        }
+    }
+
+    #[test]
     fn voice_settings_come_from_the_application_or_the_project() {
         let app = Settings {
             voice_engine: VoiceEngine::Tool,
@@ -648,7 +718,10 @@ mod tests {
                     .to_string()
             })
             .collect();
-        assert_eq!(names, ["permission", "delete", "push", "network", "flow"]);
+        assert_eq!(
+            names,
+            ["permission", "delete", "push", "network", "flow", "card"]
+        );
         for (mode, text) in [
             (ApprovalMode::Ask, "ask"),
             (ApprovalMode::First, "first"),
