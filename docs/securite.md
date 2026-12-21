@@ -46,6 +46,8 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Réseau des conteneurs (`network`) | `allowlist` | oui | oui |
 | Listes réseau cochées (`networkLists`) | `["fournisseur"]` | oui | oui |
 | Domaines autorisés, bloqués (`networkAllow`, `networkBlock`) | `[]` | oui | oui |
+| Contexte max (`contextMax`, jetons) | celui du modèle (Réglages, « Modèles »), sinon celui annoncé par le harness | oui | oui |
+| Compacter à (`compactAt`, % du contexte max ; 0 : jamais) | celui du modèle, sinon 80 | oui | oui |
 | Secrets (`secrets`, noms seulement, § 7) | aucun | s'ajoutent (et remplacent ceux de même nom) | non (un secret du projet choisit ses agents) |
 | Raccourci d'arrêt d'urgence (`emergencyShortcut`) | `Ctrl+Shift+Backspace` | non | non |
 | Notification d'approbation (§ 9) | éteinte | non (choix du navigateur) | non |

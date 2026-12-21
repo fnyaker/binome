@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as S from "./schema";
 import { ProjectSync, frame } from "./sync";
+import { emptyChat } from "./chat";
 
 /** WebSocket simulé : on pilote l'ouverture, les messages et la fermeture. */
 class FakeSocket {
@@ -341,7 +342,7 @@ describe("conversation", () => {
 
   it("part d'une conversation vide", () => {
     const { sync } = connected();
-    expect(sync.chat()).toEqual({ messages: [], channels: [], agents: {}, permissions: [], loaded: false });
+    expect(sync.chat()).toEqual(emptyChat());
   });
 
   it("applique les messages du moteur au fil", () => {

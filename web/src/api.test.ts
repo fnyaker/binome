@@ -227,6 +227,7 @@ describe("réseau, secrets et journal d'audit", () => {
     await api.deleteSecret({ name: "JETON" });
     await api.audit("p1");
     await api.audit("p1", { kind: "tool" });
+    await api.handoffs("p1", "a 1");
     const calls = fetch.mock.calls as unknown as [string, RequestInit][];
     expect(calls.map(([u, i]) => `${i.method ?? "GET"} ${u}`)).toEqual([
       "GET /api/network-lists",
@@ -236,6 +237,7 @@ describe("réseau, secrets et journal d'audit", () => {
       "DELETE /api/secrets",
       "GET /api/projects/p1/audit",
       "GET /api/projects/p1/audit?kind=tool",
+      "GET /api/projects/p1/handoffs?agent=a%201",
     ]);
     expect(JSON.parse(calls[3][1].body as string)).toEqual({ project: "p1", name: "JETON", value: "abcd", agents: ["a1"] });
     expect(JSON.parse(calls[4][1].body as string)).toEqual({ name: "JETON" });

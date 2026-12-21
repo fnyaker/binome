@@ -28,7 +28,9 @@ export type Cle =
   | "network"
   | "networkLists"
   | "networkAllow"
-  | "networkBlock";
+  | "networkBlock"
+  | "contextMax"
+  | "compactAt";
 
 type Valeur = string | number | string[];
 
@@ -39,8 +41,9 @@ export interface Reglage {
   /** Existe au niveau de l'agent. */
   agent: boolean;
   /** Liste de choix, champ numérique (`nombre`), limite, listes réseau à
-   * cocher, ou domaines à saisir. */
-  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines";
+   * cocher, domaines à saisir, ou nombre qu'on laisse vide pour hériter
+   * (`facultatif`). */
+  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif";
   choix?: { valeur: string; libelle: string }[];
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
@@ -81,7 +84,13 @@ export const REGLAGES: Reglage[] = [
   { cle: "networkLists", libelle: "Réseau : listes cochées", agent: true, sorte: "listes" },
   { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
   { cle: "networkBlock", libelle: "Réseau : domaines bloqués", agent: true, sorte: "domaines" },
+  { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
+  { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
 ];
+
+/** Réglages dont la valeur de l'application dépend du modèle de l'agent
+ * (table « Modèles » des Réglages, voir docs/contexte.md). */
+const PAR_MODELE: Cle[] = ["contextMax", "compactAt"];
 
 /** Les réglages d'un niveau. */
 export function reglagesDe(niveau: "projet" | "agent"): Reglage[] {
@@ -115,7 +124,8 @@ export function ecrire<T extends Overrides>(o: T, cle: Cle, valeur: Valeur | und
 export function valeurApp(s: Settings, cle: Cle): Valeur {
   const k = categorie(cle);
   if (k) return s.approvals[k] ?? "ask";
-  return s[cle as Exclude<Cle, `approvals.${string}`>];
+  if (PAR_MODELE.includes(cle)) return "modele";
+  return s[cle as Exclude<Cle, `approvals.${string}` | "contextMax" | "compactAt">];
 }
 
 /** La valeur en mots. */
@@ -126,6 +136,11 @@ export function afficher(cle: Cle, valeur: Valeur): string {
     if (valeur === "none") return "aucune limite";
     if (cle === "memory") return `${valeur} Mo`;
     return valeur === 1 ? "1 cœur" : `${valeur} cœurs`;
+  }
+  if (cle === "contextMax") return valeur === "modele" ? "selon le modèle" : `${valeur.toLocaleString("fr-FR")} jetons`;
+  if (cle === "compactAt") {
+    if (valeur === "modele") return "selon le modèle (80 % par défaut)";
+    return valeur === 0 ? "jamais" : `${valeur} %`;
   }
   const choix = REGLAGES.find((r) => r.cle === cle)?.choix;
   return choix?.find((c) => c.valeur === valeur)?.libelle ?? String(valeur);
@@ -158,6 +173,8 @@ const CHAMPS = [
   "networkLists",
   "networkAllow",
   "networkBlock",
+  "contextMax",
+  "compactAt",
 ] as const;
 
 /** Les seuls réglages remplacés d'un projet (ou d'un agent), sans valeur nulle. */

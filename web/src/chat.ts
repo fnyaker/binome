@@ -61,6 +61,25 @@ export interface AgentStatus {
   detail: string | null;
 }
 
+/** Le contexte d'une session d'agent, en jetons (voir docs/contexte.md). */
+export interface AgentContext {
+  used: number;
+  /** Contexte max effectif ; inconnu : `null`. */
+  max: number | null;
+  /** Seuil de compactage automatique, en % (0 : jamais). */
+  compactAt: number;
+  /** `used` est une estimation (le harness n'annonce rien). */
+  estimated: boolean;
+}
+
+/** Une commande annoncée par un harness (`available_commands_update`). */
+export interface HarnessCommand {
+  /** Sans la barre oblique. */
+  name: string;
+  description: string;
+  hint: string | null;
+}
+
 export interface PermissionOption {
   optionId: string;
   name: string;
@@ -85,7 +104,13 @@ export type ChatServerMsg =
       type: "history";
       messages: ChatMessage[];
       channels?: Channel[];
-      agents: { agentId: string; state: AgentState; detail: string | null }[];
+      agents: {
+        agentId: string;
+        state: AgentState;
+        detail: string | null;
+        context?: AgentContext | null;
+        commands?: HarnessCommand[];
+      }[];
       permissions: Permission[];
     }
   | { type: "message"; message: ChatMessage }
@@ -95,7 +120,9 @@ export type ChatServerMsg =
   | { type: "agents"; agents: ProjectAgent[] }
   | { type: "agentState"; agentId: string; state: AgentState; detail: string | null }
   | ({ type: "permission" } & Permission)
-  | { type: "permissionDone"; requestId: string };
+  | { type: "permissionDone"; requestId: string }
+  | { type: "context"; agentId: string; context: AgentContext | null }
+  | { type: "commands"; agentId: string; commands: HarnessCommand[] };
 
 /** Messages du client vers le moteur. */
 export type ChatClientMsg =
@@ -110,13 +137,25 @@ export interface ChatState {
   channels: Channel[];
   agents: Record<string, AgentStatus>;
   permissions: Permission[];
+  /** Contexte de chaque agent ; `null` : pas de session. */
+  contexts: Record<string, AgentContext | null>;
+  /** Commandes annoncées par le harness de chaque agent. */
+  commands: Record<string, HarnessCommand[]>;
   /** Dernière liste d'agents du projet reçue (création ou arrêt de sous-agents). */
   roster?: ProjectAgent[];
   /** Vrai dès que l'historique est arrivé. */
   loaded: boolean;
 }
 
-export const emptyChat = (): ChatState => ({ messages: [], channels: [], agents: {}, permissions: [], loaded: false });
+export const emptyChat = (): ChatState => ({
+  messages: [],
+  channels: [],
+  agents: {},
+  permissions: [],
+  contexts: {},
+  commands: {},
+  loaded: false,
+});
 
 /** Applique un message du moteur : fonction pure, l'état reçu n'est pas modifié. */
 export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
@@ -128,6 +167,8 @@ export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
         loaded: true,
         agents: Object.fromEntries(m.agents.map((a) => [a.agentId, { state: a.state, detail: a.detail }])),
         permissions: m.permissions,
+        contexts: Object.fromEntries(m.agents.map((a) => [a.agentId, a.context ?? null])),
+        commands: Object.fromEntries(m.agents.map((a) => [a.agentId, a.commands ?? []])),
       };
     case "message":
       return { ...s, messages: upsert(s.messages, m.message, (x) => x.id) };
@@ -149,6 +190,10 @@ export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
     }
     case "permissionDone":
       return { ...s, permissions: s.permissions.filter((p) => p.requestId !== m.requestId) };
+    case "context":
+      return { ...s, contexts: { ...s.contexts, [m.agentId]: m.context } };
+    case "commands":
+      return { ...s, commands: { ...s.commands, [m.agentId]: m.commands } };
   }
 }
 

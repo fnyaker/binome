@@ -175,6 +175,29 @@ input.inline { border: none; background: none; padding: 0; font-weight: 600; wid
 .project-agents li { flex-wrap: wrap; }
 .project-agents .subagent, .project-agents .duplicable { font-size: var(--size-12); color: var(--text-dim); font-style: italic; }
 
+/* ---- Jauge du contexte (docs/contexte.md) : la barre prend l'accent au seuil ---- */
+.jauge-contexte {
+  flex-basis: 100%; display: flex; align-items: center; gap: var(--space-8);
+  background: none; border: 0; padding: var(--space-2) 0; color: var(--text-dim); cursor: pointer; text-align: left;
+}
+.jauge-barre {
+  position: relative; flex: 1; height: var(--space-4); border-radius: var(--radius-pill);
+  background: var(--surface-2); border: 1px solid var(--line); overflow: hidden;
+}
+.jauge-rempli { position: absolute; inset: 0 auto 0 0; background: var(--line-strong); }
+.jauge-seuil { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--text-dim); }
+.jauge-contexte[data-depasse="true"] .jauge-rempli { background: var(--accent-surface); }
+.jauge-contexte[data-depasse="true"] .jauge-chiffres { color: var(--accent-ink); font-weight: 600; }
+.jauge-chiffres { font-size: var(--size-11); white-space: nowrap; }
+.handoffs { list-style: none; padding: 0; margin: var(--space-8) 0; display: grid; gap: var(--space-8); }
+.handoffs summary { cursor: pointer; }
+.handoff-texte {
+  white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--size-12);
+  background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-field);
+  padding: var(--space-8) var(--space-12); margin: var(--space-8) 0 0;
+}
+.mention-menu .command-hint { color: var(--text-dim); margin-left: var(--space-8); }
+
 /* ---- Fenêtres modales : voile, puis dialogue en verre de niveau 3 ---- */
 .modal-backdrop {
   position: fixed; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: var(--z-dialog);
@@ -363,3 +386,4 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
 .audit-filtres { margin-bottom: var(--space-8); }
 .audit-table td { vertical-align: top; }
 .audit-detail { word-break: break-all; max-width: 28em; }
+.champ-contexte { width: 9em; }

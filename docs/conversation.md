@@ -230,3 +230,21 @@ Moteur → clients :
   Sa réponse texte contient alors `Outil : {texte du résultat}`.
 - Le texte « Contexte joint » reçu est repris dans la réponse : `Contexte : {n}
   élément(s)`.
+
+# Chantier 2 : contexte, compactage, résumés de passation
+
+Détail dans [contexte.md](contexte.md). En bref :
+
+- Sessions ACP : `initialize` annonce `clientCapabilities.session.compaction` ;
+  `usage_update`, `compaction_update` et `compaction_summary_chunk` deviennent
+  les évènements `Usage` et `Compaction` ; les commandes annoncées par
+  `available_commands_update` sont gardées, même hors d'un tour.
+- Protocole WebSocket : chaque agent de `history` gagne `context` et
+  `commands` ; nouveaux messages `{ type: "context", agentId, context }` et
+  `{ type: "commands", agentId, commands }`.
+- Fil : `/compacter`, `/vider`, `/contexte`, `/arreter` (pour un agent ou
+  `@tous`) sont traitées par Binome ; une autre commande annoncée par le
+  harness lui est envoyée telle quelle.
+- Faux harness : annonce la commande `compact` (sauf avec `--sans-compact`),
+  répond à `usage:<utilisé>/<taille>`, à `/compact`, à `compacte-seul` et à la
+  demande de résumé de passation.
