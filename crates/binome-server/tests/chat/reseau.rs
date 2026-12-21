@@ -534,3 +534,96 @@ async fn an_automatic_approval_is_written_to_the_audit_log() {
         [("Écrire un fichier".to_string(), "automatique".to_string())]
     );
 }
+
+#[tokio::test]
+async fn a_detected_local_model_is_relayed_once_into_a_filtered_container() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    // Un faux serveur de modèles (API compatible OpenAI) sur un port local.
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut buf = [0u8; 2048];
+                let _ = s.read(&mut buf).await;
+                let body = r#"{"data":[{"id":"modele"}]}"#;
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = s.write_all(reply.as_bytes()).await;
+            });
+        }
+    });
+    let url: &'static str = Box::leak(format!("http://127.0.0.1:{port}/v1").into_boxed_str());
+    let spec = |id| LocalServerSpec {
+        id,
+        name: "Modèle local",
+        base_url: url,
+        key_file: None,
+    };
+    // Deux serveurs détectés sur le même port : un seul relais.
+    let e = env_container_with_servers(two_agents(), vec![spec("local-a"), spec("local-b")]).await;
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+    let relais = env_value(&e.last_run(), "BINOME_RELAIS").unwrap();
+    let socket = format!("{port}=/run/binome/p{port}.sock");
+    assert_eq!(relais.matches(&socket).count(), 1, "{relais}");
+}
+
+#[tokio::test]
+async fn each_agent_is_filtered_by_its_own_settings() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    // Seul Critique autorise exemple.invalid.
+    let mut agents = two_agents();
+    agents[1]["networkAllow"] = json!(["exemple.invalid"]);
+    e.set_agents(agents).await;
+    let mut c = e.join("Maître").await;
+    c.say("reseau:exemple.invalid:443 @Critique").await;
+    let done = c.expect("Critique", is_message("Critique", "done")).await;
+    assert!(
+        done["message"]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Réseau : HTTP/1.1 502"),
+        "{done}"
+    );
+    c.say("reseau:exemple.invalid:443").await;
+    let done = c.expect("Assistant", is_message("Assistant", "done")).await;
+    assert_eq!(done["message"]["text"], "Réseau : HTTP/1.1 403 Forbidden");
+}
+
+#[tokio::test]
+async fn at_the_end_of_a_turn_only_that_agent_s_cards_are_withdrawn() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    // Critique attend une réponse.
+    c.say("permission @Critique").await;
+    let waiting = c
+        .expect("demande de Critique", |v| {
+            v["type"] == "permission" && v["agentId"] == "a2"
+        })
+        .await;
+    // Assistant demande puis finit son tour : sa carte est retirée, pas
+    // celle de Critique.
+    c.say("permission oubliée").await;
+    let forgotten = c
+        .expect("demande d'Assistant", |v| {
+            v["type"] == "permission" && v["agentId"] == "a1"
+        })
+        .await;
+    c.expect("fin du tour", is_message("Assistant", "done"))
+        .await;
+    c.expect("carte retirée", |v| {
+        v["type"] == "permissionDone" && v["requestId"] == forgotten["requestId"]
+    })
+    .await;
+    let left: Vec<Value> = e.history().await["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["requestId"].clone())
+        .collect();
+    assert_eq!(left, [waiting["requestId"].clone()]);
+}

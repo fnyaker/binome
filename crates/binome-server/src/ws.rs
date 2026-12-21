@@ -49,6 +49,7 @@ async fn session(socket: WebSocket, room: Arc<Room>, state: AppState) -> anyhow:
     //    se perdre entre les deux (Loro ignore les doublons). L'historique de
     //    la conversation est pris au même instant que l'abonnement, car ses
     //    morceaux, eux, ne supportent pas les doublons.
+    room.chat().ensure_masque().await;
     let (mut events, history) = room.chat().subscribe();
     send_json(
         &mut tx,

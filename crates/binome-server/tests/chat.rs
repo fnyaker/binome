@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use binome_agents::{Agents, Search};
+use binome_agents::{Agents, LocalServerSpec, Search};
 use binome_server::AppState;
 use binome_store::{ContainerPref, Settings, Store};
 use futures_util::{SinkExt, StreamExt};
@@ -220,13 +220,27 @@ async fn env_mcp(agents: Vec<Value>) -> Env {
 }
 
 async fn env_full(agents: Vec<Value>, prepare: impl FnOnce(&Store), mcp: bool) -> Env {
-    build_env(agents, prepare, mcp, ContainerPref::Off, &[]).await
+    build_env(agents, prepare, mcp, ContainerPref::Off, &[], Vec::new()).await
 }
 
 /// Les agents tournent dans des conteneurs, avec les faux moteurs `engines`
 /// installés sur le PC (voir [`install_engine`]).
 async fn env_container(agents: Vec<Value>, pref: ContainerPref, engines: &[&str]) -> Env {
-    build_env(agents, |_| {}, false, pref, engines).await
+    build_env(agents, |_| {}, false, pref, engines, Vec::new()).await
+}
+
+/// Comme `env_container` avec `podman`, et des serveurs de modèles locaux
+/// détectés sur le PC.
+async fn env_container_with_servers(agents: Vec<Value>, servers: Vec<LocalServerSpec>) -> Env {
+    build_env(
+        agents,
+        |_| {},
+        false,
+        ContainerPref::Auto,
+        &["podman"],
+        servers,
+    )
+    .await
 }
 
 /// Les tests existants vérifient la conversation, pas les conteneurs : ils
@@ -237,6 +251,7 @@ async fn build_env(
     mcp: bool,
     containers: ContainerPref,
     engines: &[&str],
+    servers: Vec<LocalServerSpec>,
 ) -> Env {
     let data = tempfile::tempdir().unwrap();
     let bin = tempfile::tempdir().unwrap();
@@ -253,7 +268,7 @@ async fn build_env(
     let search = Search {
         dirs: vec![bin.path().to_path_buf()],
         home: Some(home.path().to_path_buf()),
-        ..Default::default()
+        servers,
     };
     let discovery =
         Agents::with_search(store.root(), search).handshake_timeout(Duration::from_secs(10));

@@ -75,6 +75,8 @@ struct Inner {
     coffre: Arc<Coffre>,
     /// Les valeurs de secrets du projet, masquées partout.
     masque: Mutex<Arc<Masque>>,
+    /// Le masque a été lu au moins une fois.
+    masque_loaded: AtomicBool,
 }
 
 #[derive(Default)]
@@ -235,22 +237,17 @@ impl Chat {
                 approval_timeout: securite::APPROVAL_TIMEOUT,
                 coffre,
                 masque: Mutex::new(Arc::default()),
+                masque_loaded: AtomicBool::new(false),
             }),
         };
-        chat.refresh_masque();
         Ok(chat)
     }
 
-    /// Relit les secrets du projet pour les masquer, en tâche de fond.
-    pub fn refresh_masque(&self) {
-        if !self.inner.secrets_declared() {
-            // Aucun secret : rien à masquer, et le trousseau reste fermé.
-            *self.inner.masque.lock().unwrap() = Arc::default();
-            return;
-        }
-        let inner = Arc::clone(&self.inner);
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            runtime.spawn(async move { inner.reload_masque().await });
+    /// Charge ce qu'il faut masquer, s'il ne l'est pas encore : avant de
+    /// servir un client, aucun message ne peut passer en clair.
+    pub async fn ensure_masque(&self) {
+        if !self.inner.masque_loaded.load(Ordering::Acquire) {
+            self.inner.reload_masque().await;
         }
     }
 
@@ -1209,25 +1206,13 @@ impl Inner {
             .collect())
     }
 
-    /// Relit ce qu'il faut masquer ; sans secret déclaré, le trousseau reste
-    /// fermé.
+    /// Relit ce qu'il faut masquer (sans secret déclaré, le trousseau reste
+    /// fermé : `Coffre::values` ne l'ouvre pas).
     async fn reload_masque(&self) {
-        if !self.secrets_declared() {
-            *self.masque.lock().unwrap() = Arc::default();
-            return;
+        match self.load_secrets().await {
+            Ok(()) => self.masque_loaded.store(true, Ordering::Release),
+            Err(e) => tracing::warn!("secrets illisibles : {e}"),
         }
-        if let Err(e) = self.load_secrets().await {
-            tracing::warn!("secrets illisibles : {e}");
-        }
-    }
-
-    /// L'application ou le projet déclarent-ils des secrets ?
-    fn secrets_declared(&self) -> bool {
-        self.store.settings().is_ok_and(|s| !s.secrets.is_empty())
-            || self
-                .store
-                .project(&self.project_id)
-                .is_ok_and(|p| !p.secrets.is_empty())
     }
 
     /// Relit toutes les valeurs de secrets du projet, pour les masquer.

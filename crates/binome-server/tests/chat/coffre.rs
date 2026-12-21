@@ -355,3 +355,54 @@ async fn a_secret_added_while_the_project_is_open_is_masked_as_soon_as_it_is_sav
     assert!(!h.to_string().contains("valeur-projet"));
     assert!(!h.to_string().contains("valeur-application"));
 }
+
+#[tokio::test]
+async fn changing_the_agents_of_a_secret_leaves_the_other_secrets_alone() {
+    let e = env(two_agents()).await;
+    e.memory_vault();
+    for (name, agent) in [("A_SECRET", "a1"), ("B_SECRET", "a2")] {
+        let (status, list) = e
+            .secrets(
+                reqwest::Method::PUT,
+                json!({ "project": e.project, "name": name, "value": format!("valeur-{name}"), "agents": [agent] }),
+            )
+            .await;
+        assert_eq!(status, 200, "{list}");
+    }
+    let (status, list) = e
+        .secrets(
+            reqwest::Method::PUT,
+            json!({ "project": e.project, "name": "A_SECRET", "agents": ["a2"] }),
+        )
+        .await;
+    assert_eq!(status, 200, "{list}");
+    assert_eq!(
+        list["project"],
+        json!([
+            { "name": "A_SECRET", "agents": ["a2"], "hasValue": true },
+            { "name": "B_SECRET", "agents": ["a2"], "hasValue": true }
+        ])
+    );
+}
+
+#[tokio::test]
+async fn a_secret_saved_before_the_project_opens_is_masked_from_the_first_message() {
+    let e = env_with(two_agents(), |store| {
+        let mut s = store.settings().unwrap();
+        s.secrets = vec![binome_store::coffre::SecretRef {
+            name: "DEJA_LA".into(),
+            agents: None,
+        }];
+        store.save_settings(&s).unwrap();
+    })
+    .await;
+    let vault = e.memory_vault();
+    vault
+        .write("application/DEJA_LA", "valeur-deja-la")
+        .unwrap();
+    // Premier message, avant toute session d'agent.
+    let mut c = e.join("Maître").await;
+    c.say("voici valeur-deja-la").await;
+    let human = c.expect("humain", is_message("Maître", "done")).await;
+    assert_eq!(human["message"]["text"], "voici [secret DEJA_LA]");
+}

@@ -20,6 +20,8 @@
 //!   la donne, là où un vrai conteneur passerait par `HTTPS_PROXY`), et répond
 //!   `Réseau : {ligne d'état}` ;
 //! - `env:<NOM>` répond `Variable : {valeur}` (ou `Variable absente`) ;
+//! - un message qui contient `oubli` demande une autorisation puis finit son
+//!   tour sans attendre la réponse ;
 //! - un message suivi d'un bloc « Contexte joint » est répondu avec
 //!   `Contexte : {n} élément(s)` ;
 //! - tout autre argument (par exemple `acp`) est ignoré.
@@ -388,6 +390,8 @@ fn prompt(shared: &Shared, id: &Value, params: &Value) {
         };
         shared.text("agent_message_chunk", &answer);
         "end_turn"
+    } else if text.contains("oubli") {
+        forget_permission(shared)
     } else if text.contains("permission") {
         ask_permission(shared)
     } else if text.contains("lent") {
@@ -474,7 +478,31 @@ fn echo(shared: &Shared, text: &str) {
     shared.text("agent_message_chunk", &format!(" [modèle {model}]"));
 }
 
+/// Demande une autorisation puis finit son tour sans attendre la réponse
+/// (un harness qui abandonne).
+fn forget_permission(shared: &Shared) -> &'static str {
+    request_permission(shared);
+    shared.text("agent_message_chunk", "Demandé puis oublié");
+    "end_turn"
+}
+
 fn ask_permission(shared: &Shared) -> &'static str {
+    request_permission(shared);
+    let answer = shared.replies.lock().unwrap().recv().ok();
+    if shared.cancelled.load(Ordering::SeqCst) {
+        return "cancelled";
+    }
+    let allowed = answer
+        .as_ref()
+        .is_some_and(|a| a["result"]["outcome"]["optionId"] == "autoriser");
+    shared.text(
+        "agent_message_chunk",
+        if allowed { "Autorisé" } else { "Refusé" },
+    );
+    "end_turn"
+}
+
+fn request_permission(shared: &Shared) {
     shared.send(json!({
         "jsonrpc": "2.0",
         "id": PERMISSION_REQUEST_ID,
@@ -488,18 +516,6 @@ fn ask_permission(shared: &Shared) -> &'static str {
             ]
         }
     }));
-    let answer = shared.replies.lock().unwrap().recv().ok();
-    if shared.cancelled.load(Ordering::SeqCst) {
-        return "cancelled";
-    }
-    let allowed = answer
-        .as_ref()
-        .is_some_and(|a| a["result"]["outcome"]["optionId"] == "autoriser");
-    shared.text(
-        "agent_message_chunk",
-        if allowed { "Autorisé" } else { "Refusé" },
-    );
-    "end_turn"
 }
 
 fn slow(shared: &Shared) -> &'static str {
