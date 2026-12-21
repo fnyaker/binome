@@ -68,6 +68,17 @@ export default function CarteVue(props: { sync: ProjectSync; id: string; onCode:
     taille: (largeur, hauteur) => sync.edit((d) => S.resizeElement(d, props.id, largeur, hauteur), "taille de la carte"),
     modifier: (element, champs) => api.carte.modifier(sync.projectId, props.id, element, champs),
     demander: (question, agent) => api.carte.demander(sync.projectId, props.id, question, agent),
+    // Le moteur range lui-même un refus du bus (champ bus) : l'en-tête le montre.
+    emettre: (sujet, donnees, portee) =>
+      api.carte.emettre(sync.projectId, props.id, sujet, donnees, portee).catch((e: Error) => {
+        setErreurs((l) => [...l, { message: e.message, champ: "bus" }]);
+        throw e;
+      }),
+    ecouter: (sujet) =>
+      api.carte.ecouter(sync.projectId, props.id, sujet).catch((e: Error) => {
+        setErreurs((l) => [...l, { message: e.message, champ: "bus" }]);
+        throw e;
+      }),
     erreur: (e) => {
       setErreurs((l) => [...l, e]);
       api.carte.erreur(sync.projectId, props.id, e).catch(() => {});
@@ -125,6 +136,10 @@ export default function CarteVue(props: { sync: ProjectSync; id: string; onCode:
     ),
   );
 
+  // Le bus : le moteur a routé l'événement ; la carte le reçoit si elle en est.
+  const finBus = sync.surBus((m) => {
+    if (pret && m.cartes.includes(props.id)) pont.envoyerBus(m.evenement);
+  });
   const surMessage = (e: MessageEvent) => pont.recevoir(e);
   const surTheme = new MutationObserver(() => pret && pont.envoyerTheme(themeCourant()));
   const verification = setInterval(() => garde.verifier(), 1000);
@@ -134,6 +149,7 @@ export default function CarteVue(props: { sync: ProjectSync; id: string; onCode:
   });
   onCleanup(() => {
     window.removeEventListener("message", surMessage);
+    finBus();
     surTheme.disconnect();
     clearInterval(verification);
     clearTimeout(attente);

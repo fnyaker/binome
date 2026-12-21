@@ -15,6 +15,7 @@ import {
   withRelayLimit,
   withSubagentLimit,
   withObservationDelay,
+  withBusRate,
 } from "../settings";
 import { MODES_APPROBATION } from "../heritage";
 import { activerNotifications, desactiverNotifications, notificationsActives, notificationsPossibles } from "../notifications";
@@ -228,6 +229,18 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                   aria-label="Délai des observations (ms)"
                   value={s().observationDelay}
                   onChange={(e) => save(withObservationDelay(s(), e.currentTarget.valueAsNumber))}
+                />
+              </label>
+              <label class="field">
+                Bus des cartes : événements par seconde et par carte
+                <input
+                  type="number"
+                  min="1"
+                  max="1000"
+                  step="1"
+                  aria-label="Bus des cartes : événements par seconde et par carte"
+                  value={s().busRate}
+                  onChange={(e) => save(withBusRate(s(), e.currentTarget.valueAsNumber))}
                 />
               </label>
               <label class="field">

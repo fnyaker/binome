@@ -84,6 +84,14 @@ export function withObservationDelay(s: Settings, value: number): Settings {
   return { ...s, observationDelay: Math.min(3_600_000, Math.max(100, Math.floor(value))) };
 }
 
+/** Nouveaux réglages avec le débit du bus des cartes, en événements entiers
+ * par seconde entre 1 et 1000 ; une valeur non finie laisse les réglages tels
+ * quels. Miroir de `binome_store::heritage`. */
+export function withBusRate(s: Settings, value: number): Settings {
+  if (!Number.isFinite(value)) return s;
+  return { ...s, busRate: Math.min(1000, Math.max(1, Math.floor(value))) };
+}
+
 /** Option de session d'un harness prêt, par catégorie (`model`, `thought_level`). */
 export function optionOf(h: Harness, category: string): ConfigOption | undefined {
   if (h.status.state !== "ready") return undefined;

@@ -143,11 +143,100 @@ describe("l'objet binome", () => {
     await expect(p).resolves.toBe("vrai");
   });
 
-  it("le bus et les flux ne sont pas encore là", async () => {
-    await expect(pont.binome.emettre("x", 1)).rejects.toThrow("Le bus d'événements arrive avec la partie 4b.");
-    await expect(pont.binome.ecouter("x", () => {})).rejects.toThrow("Le bus d'événements arrive avec la partie 4b.");
+  it("les flux ne sont pas encore là", async () => {
     await expect(pont.binome.flux.lancer("f")).rejects.toThrow("Les flux arrivent avec le chantier 11.");
     expect(appels()).toEqual([]);
+  });
+});
+
+const evt = (sujet: string, horodatage: number, donnees: unknown) => ({ sujet, horodatage, donnees, de: { id: "a1", nom: "A" } });
+const bus = (e: unknown) => depuisParent({ binome: 1, evenement: "bus", bus: e });
+
+describe("le bus d'événements", () => {
+  it("émet par l'interface et rend l'événement", async () => {
+    const p = pont.binome.emettre("x", { v: 1 }, "projet");
+    expect(appels()).toEqual([{ binome: 1, n: 1, op: "bus.emettre", args: { sujet: "x", donnees: { v: 1 }, portee: "projet" } }]);
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: { horodatage: 3 } });
+    await expect(p).resolves.toEqual({ horodatage: 3 });
+    void pont.binome.emettre("y");
+    expect(appels()[1]).toEqual({ binome: 1, n: 2, op: "bus.emettre", args: { sujet: "y", donnees: null } });
+  });
+
+  it("un refus non attrapé ne compte pas deux fois : le moteur l'a déjà rangé", async () => {
+    const rejets = vi.fn();
+    window.addEventListener("unhandledrejection", rejets);
+    const p = pont.binome.emettre("x", 1);
+    depuisParent({ binome: 1, n: 1, ok: false, erreur: "Donnée refusée" });
+    await expect(p).rejects.toThrow("Donnée refusée");
+    void pont.binome.emettre("x", 2);
+    depuisParent({ binome: 1, n: 2, ok: false, erreur: "Donnée refusée" });
+    void pont.binome.ecouter("x", () => {});
+    depuisParent({ binome: 1, n: 3, ok: false, erreur: "La carte n'écoute pas « x »" });
+    await vi.advanceTimersByTimeAsync(10);
+    window.removeEventListener("unhandledrejection", rejets);
+    expect(rejets).not.toHaveBeenCalled();
+    expect(signaux("erreur")).toEqual([]);
+  });
+
+  it("s'abonne : la dernière valeur, puis les suivantes, jamais en arrière", async () => {
+    const vus: unknown[] = [];
+    const p = pont.binome.ecouter("x", (d, e) => vus.push([d, e.horodatage]));
+    expect(appels()).toEqual([{ binome: 1, n: 1, op: "bus.ecouter", args: { sujet: "x" } }]);
+    // Un événement en direct arrive avant la réponse : la dernière valeur, plus ancienne, est ignorée.
+    bus(evt("x", 5, "b"));
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: evt("x", 4, "a") });
+    const fin = await p;
+    expect(vus).toEqual([["b", 5]]);
+    bus(evt("x", 5, "b"));
+    bus(evt("y", 6, "autre sujet"));
+    bus(evt("x", 7, { c: 1 }));
+    expect(vus).toEqual([["b", 5], [{ c: 1 }, 7]]);
+    // La carte reçoit une copie.
+    (vus[1] as [Record<string, number>])[0].c = 9;
+    fin();
+    bus(evt("x", 8, "après"));
+    expect(vus).toHaveLength(2);
+    // Des messages du bus mal formés sont ignorés.
+    bus(null);
+    bus({ sujet: 3 });
+  });
+
+  it("chaque abonné reçoit la dernière valeur, même déjà vue par un autre", async () => {
+    const a: unknown[] = [];
+    const b: unknown[] = [];
+    const pa = pont.binome.ecouter("x", (d) => a.push(d));
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: evt("x", 3, "v") });
+    await pa;
+    const pb = pont.binome.ecouter("x", (d) => b.push(d));
+    depuisParent({ binome: 1, n: 2, ok: true, valeur: evt("x", 3, "v") });
+    await pb;
+    expect([a, b]).toEqual([["v"], ["v"]]);
+    // Sans dernière valeur, rien n'arrive.
+    const c = vi.fn();
+    const pc = pont.binome.ecouter("z", c);
+    depuisParent({ binome: 1, n: 3, ok: true, valeur: null });
+    await pc;
+    expect(c).not.toHaveBeenCalled();
+  });
+
+  it("un abonné qui plante est signalé, les autres reçoivent quand même", async () => {
+    const bon = vi.fn();
+    void pont.binome.ecouter("x", () => {
+      throw new Error("boum");
+    });
+    void pont.binome.ecouter("x", bon);
+    bus(evt("x", 1, "v"));
+    expect(bon).toHaveBeenCalledWith("v", evt("x", 1, "v"));
+    expect(signaux("erreur")).toEqual([{ binome: 1, signal: "erreur", erreur: expect.objectContaining({ message: "Error: boum", champ: "js" }) }]);
+  });
+
+  it("un abonnement refusé ne reçoit rien", async () => {
+    const f = vi.fn();
+    const p = pont.binome.ecouter("x", f);
+    depuisParent({ binome: 1, n: 1, ok: false, erreur: "La carte n'écoute pas « x »" });
+    await expect(p).rejects.toThrow("La carte n'écoute pas « x »");
+    bus(evt("x", 1, "v"));
+    expect(f).not.toHaveBeenCalled();
   });
 });
 

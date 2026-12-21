@@ -33,6 +33,7 @@ export type Cle =
   | "contextMax"
   | "compactAt"
   | "observationDelay"
+  | "busRate"
   | "voiceEngine"
   | "voiceModel"
   | "voiceLanguage"
@@ -122,6 +123,8 @@ export const REGLAGES: Reglage[] = [
   { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
   { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
   { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
+  // Le débit d'une carte est celui de l'agent qui l'a créée (docs/cartes.md § 12).
+  { cle: "busRate", libelle: "Bus des cartes : événements par seconde et par carte", agent: true, sorte: "nombre", min: 1 },
   // La voix est celle du projet : le champ du fil s'adresse à plusieurs agents.
   { cle: "voiceEngine", libelle: "Voix : transcription", agent: false, sorte: "choix", choix: MOTEURS_VOIX },
   { cle: "voiceModel", libelle: "Voix : modèle", agent: false, sorte: "modele" },
@@ -222,6 +225,7 @@ const CHAMPS = [
   "contextMax",
   "compactAt",
   "observationDelay",
+  "busRate",
   "voiceEngine",
   "voiceModel",
   "voiceLanguage",

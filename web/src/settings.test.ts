@@ -23,6 +23,7 @@ const settings = (): Settings => ({
   networkBlock: [],
   secrets: [],
   observationDelay: 1000,
+  busRate: 50,
   voiceEngine: "binome",
   voiceModel: "auto",
   voiceLanguage: "auto",
@@ -273,6 +274,24 @@ describe("withSubagentLimit", () => {
   it("ne touche pas au reste", () => {
     const s = { ...settings(), theme: "encre" as const };
     expect(T.withSubagentLimit(s, 5)).toEqual({ ...s, subagentLimit: 5 });
+  });
+});
+
+describe("withBusRate", () => {
+  it("garde un entier d'événements par seconde entre 1 et 1000", () => {
+    expect(T.withBusRate(settings(), 20).busRate).toBe(20);
+    expect(T.withBusRate(settings(), 1).busRate).toBe(1);
+    expect(T.withBusRate(settings(), 0).busRate).toBe(1);
+    expect(T.withBusRate(settings(), 1000).busRate).toBe(1000);
+    expect(T.withBusRate(settings(), 1001).busRate).toBe(1000);
+    expect(T.withBusRate(settings(), 7.9).busRate).toBe(7);
+  });
+
+  it("ignore une saisie vide ou non finie, et ne touche pas au reste", () => {
+    expect(T.withBusRate(settings(), Number.NaN)).toEqual(settings());
+    expect(T.withBusRate(settings(), -Infinity)).toEqual(settings());
+    const s = { ...settings(), theme: "encre" as const };
+    expect(T.withBusRate(s, 5)).toEqual({ ...s, busRate: 5 });
   });
 });
 

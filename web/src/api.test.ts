@@ -143,6 +143,7 @@ describe("réglages et suppression", () => {
       networkBlock: [],
       secrets: [],
       observationDelay: 1000,
+      busRate: 50,
       voiceEngine: "binome",
       voiceModel: "auto",
       voiceLanguage: "auto",
@@ -313,6 +314,9 @@ describe("cartes", () => {
     await api.carte.version("p1", "c1", 3);
     await api.carte.retour("p1", "c1", 2, "Maître");
     await api.carte.verifierManifeste({ lit: [] });
+    await api.carte.emettre("p1", "c1", "projet/brochage", { a: 1 }, "projet");
+    await api.carte.emettre("p1", "c1", "x", null);
+    await api.carte.ecouter("p1", "c1", "projet/brochage");
     const calls = fetch.mock.calls as unknown as [string, RequestInit][];
     expect(calls.map((c) => [c[0], c[1].method ?? "GET", c[1].body])).toEqual([
       ["/api/projects/p%201/cartes/c%2F1/adresse?hote=127.0.0.1%3A7070&theme=papier", "GET", undefined],
@@ -324,6 +328,9 @@ describe("cartes", () => {
       ["/api/projects/p1/cartes/c1/versions/3", "GET", undefined],
       ["/api/projects/p1/cartes/c1/versions/2/retour", "POST", JSON.stringify({ nom: "Maître" })],
       ["/api/cartes/manifeste", "POST", JSON.stringify({ manifeste: { lit: [] } })],
+      ["/api/projects/p1/cartes/c1/emettre", "POST", JSON.stringify({ sujet: "projet/brochage", donnees: { a: 1 }, portee: "projet" })],
+      ["/api/projects/p1/cartes/c1/emettre", "POST", JSON.stringify({ sujet: "x", donnees: null })],
+      ["/api/projects/p1/cartes/c1/ecouter?sujet=projet%2Fbrochage", "GET", undefined],
     ]);
     expect(calls[0][1].headers).toEqual({ "content-type": "application/json", "x-binome-token": "tok" });
   });

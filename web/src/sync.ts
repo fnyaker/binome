@@ -38,7 +38,15 @@ type ServerMsg =
   | { type: "leave"; actorId: string }
   | { type: "error"; message: string }
   | { type: "closed"; reason: string }
+  | ({ type: "bus" } & MessageBus)
   | ChatServerMsg;
+
+/** Un événement du bus des cartes et les cartes qui le reçoivent
+ * (docs/cartes.md § 12) : le moteur a déjà fait le routage. */
+export interface MessageBus {
+  evenement: { sujet: string; horodatage: number } & Record<string, unknown>;
+  cartes: string[];
+}
 
 export class ProjectSync {
   readonly doc = new LoroDoc();
@@ -64,6 +72,7 @@ export class ProjectSync {
   private retry = 500;
   private unsentOffline = false;
   private presenceTimer: number | undefined;
+  private abonnesBus = new Set<(m: MessageBus) => void>();
   private pendingPresence: PresenceState | null = null;
 
   constructor(
@@ -94,6 +103,12 @@ export class ProjectSync {
   edit(fn: (doc: LoroDoc) => void, message?: string) {
     fn(this.doc);
     this.doc.commit(message ? { message } : undefined);
+  }
+
+  /** Reçoit les événements du bus des cartes ; rend de quoi se désabonner. */
+  surBus(f: (m: MessageBus) => void): () => void {
+    this.abonnesBus.add(f);
+    return () => this.abonnesBus.delete(f);
   }
 
   /** Partage la présence (limité à ~20 envois par seconde). */
@@ -214,6 +229,9 @@ export class ProjectSync {
         break;
       case "error":
         console.error("Binome :", msg.message);
+        break;
+      case "bus":
+        for (const f of this.abonnesBus) f({ evenement: msg.evenement, cartes: msg.cartes });
         break;
       case "closed":
         this.setClosedReason(msg.reason);

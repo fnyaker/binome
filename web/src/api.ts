@@ -80,6 +80,8 @@ export interface Overrides {
   compactAt?: number | null;
   /** Calme attendu avant qu'une observation se déclenche, en ms. */
   observationDelay?: number | null;
+  /** Bus des cartes : événements par seconde et par carte. */
+  busRate?: number | null;
   /** Voix : projet seulement. */
   voiceEngine?: VoiceEngine | null;
   voiceModel?: string | null;
@@ -236,6 +238,8 @@ export interface Settings {
   secrets: SecretRef[];
   /** Calme attendu avant qu'une observation se déclenche, en ms (1000). */
   observationDelay: number;
+  /** Bus des cartes : événements par seconde et par carte (docs/cartes.md § 12). */
+  busRate: number;
   /** Qui transcrit la voix. */
   voiceEngine: VoiceEngine;
   /** `auto` : le premier modèle installé. */
@@ -510,6 +514,14 @@ export const carteApi = {
     appelCarte<CodeVersion>(routeCarte(projet, carte, `/versions/${n}`)),
   retour: (projet: string, carte: string, n: number, nom: string) =>
     appelCarte<void>(routeCarte(projet, carte, `/versions/${n}/retour`), { nom }),
+  /** `binome.emettre` : le moteur publie l'événement et le rend. */
+  emettre: (projet: string, carte: string, sujet: string, donnees: unknown, portee?: string) =>
+    appelCarte<unknown>(routeCarte(projet, carte, "/emettre"), { sujet, donnees, portee }),
+  /** `binome.ecouter` : la dernière valeur du sujet que la carte voit, ou `null`. */
+  ecouter: (projet: string, carte: string, sujet: string) =>
+    appelCarte<{ derniere: unknown }>(routeCarte(projet, carte, `/ecouter?${new URLSearchParams({ sujet })}`)).then(
+      (r) => r.derniere,
+    ),
   /** Le moteur vérifie et normalise un manifeste. */
   verifierManifeste: (manifeste: unknown) =>
     appelCarte<{ manifeste: Record<string, string[]> }>("/api/cartes/manifeste", { manifeste }),

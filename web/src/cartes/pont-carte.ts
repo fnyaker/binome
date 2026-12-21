@@ -16,10 +16,27 @@ export interface Init {
 /** Une erreur de la carte, telle que l'interface la reçoit. */
 export interface ErreurCarte {
   message: string;
-  champ: "js" | "html" | "bibliotheque" | "page";
+  champ: "js" | "html" | "bibliotheque" | "page" | "bus";
   ligne?: number;
   colonne?: number;
   pile?: string;
+}
+
+/** Un événement du bus, tel que la carte le reçoit. */
+export interface Evenement {
+  sujet: string;
+  donnees: unknown;
+  de: { id: string; nom: string };
+  portee: string;
+  canevas?: string;
+  horodatage: number;
+}
+
+/** Un abonné du bus : son sujet, sa fonction et le dernier horodatage vu. */
+interface Abonne {
+  sujet: string;
+  f: (donnees: unknown, evenement: Evenement) => void;
+  vu: number;
 }
 
 export interface Theme {
@@ -44,8 +61,11 @@ export interface Binome {
     couleur(jeton: string): string;
     surChangement(f: (t: Theme) => void): () => void;
   };
-  emettre(nom: string, valeur?: unknown): Promise<never>;
-  ecouter(nom: string, f: (valeur: unknown) => void): Promise<never>;
+  /** Publie sur le bus : rend l'événement publié. */
+  emettre(sujet: string, donnees?: unknown, portee?: string): Promise<unknown>;
+  /** S'abonne à un sujet : `f(donnees, evenement)`, d'abord avec la dernière
+   * valeur s'il y en a une ; rend de quoi se désabonner. */
+  ecouter(sujet: string, f: (donnees: unknown, evenement: Evenement) => void): Promise<() => void>;
   flux: { lancer(nom: string, entree?: unknown): Promise<never> };
 }
 
@@ -97,6 +117,7 @@ export function installerPont(init: Init, env: Environnement) {
   const attente = new Map<number, { ok: (v: unknown) => void; ko: (e: Error) => void }>();
   const abonnesEtat = new Set<(e: Record<string, unknown>) => void>();
   const abonnesTheme = new Set<(t: Theme) => void>();
+  const abonnesBus = new Set<Abonne>();
 
   const envoyer = (message: Record<string, unknown>) => parent.postMessage({ binome: 1, ...message }, "*");
   const signaler = (erreur: ErreurCarte) => envoyer({ signal: "erreur", erreur });
@@ -115,6 +136,12 @@ export function installerPont(init: Init, env: Environnement) {
         signaler({ message: enTexte(e), champ: "js", pile: (e as Error).stack });
       }
     }
+  };
+  /** Donne un événement à un abonné, s'il est plus récent que ce qu'il a vu. */
+  const remettre = (a: Abonne, e: Evenement) => {
+    if (e.sujet !== a.sujet || !(e.horodatage > a.vu)) return;
+    a.vu = e.horodatage;
+    prevenir(new Set([(v: Evenement) => a.f(v.donnees, v)]), () => copie(e));
   };
   const sombre = () =>
     theme === "encre" || (theme === "systeme" && !!fenetre.matchMedia?.("(prefers-color-scheme: dark)").matches);
@@ -148,6 +175,9 @@ export function installerPont(init: Init, env: Environnement) {
       prevenir(abonnesEtat, () => copie(etat));
     } else if (m.evenement === "theme") {
       appliquerTheme((m.theme ?? {}) as Record<string, unknown>);
+    } else if (m.evenement === "bus") {
+      const e = m.bus as Evenement | null;
+      if (typeof e?.sujet === "string") for (const a of abonnesBus) remettre(a, e);
     }
   };
 
@@ -180,7 +210,13 @@ export function installerPont(init: Init, env: Environnement) {
   const battement = setInterval(() => envoyer({ signal: "battement" }), BATTEMENT_MS);
 
   const pasEncore = (texte: string) => () => Promise.reject(new Error(texte));
-  const bus = pasEncore("Le bus d'événements arrive avec la partie 4b.");
+  /** Un appel du bus : son refus est déjà rangé par le moteur (champ bus) ;
+   * marqué comme suivi, il ne remonte pas une seconde fois. */
+  const appelBus = (op: string, args: Record<string, unknown>) => {
+    const p = appeler(op, args);
+    p.catch(() => {});
+    return p;
+  };
   const binome: Binome = {
     carte: { id: init.carte, titre: init.titre },
     etat: {
@@ -223,8 +259,25 @@ export function installerPont(init: Init, env: Environnement) {
         return () => abonnesTheme.delete(f);
       },
     },
-    emettre: bus,
-    ecouter: bus,
+    emettre: (sujet, donnees, portee) =>
+      appelBus("bus.emettre", { sujet, donnees: donnees ?? null, ...(portee === undefined ? {} : { portee }) }),
+    ecouter: (sujet, f) => {
+      const a: Abonne = { sujet, f, vu: 0 };
+      abonnesBus.add(a);
+      const fin = () => abonnesBus.delete(a);
+      const p = appelBus("bus.ecouter", { sujet }).then(
+        (derniere) => {
+          if (derniere) remettre(a, derniere as Evenement);
+          return () => void fin();
+        },
+        (e: unknown) => {
+          fin();
+          throw e;
+        },
+      );
+      p.catch(() => {});
+      return p;
+    },
     flux: { lancer: pasEncore("Les flux arrivent avec le chantier 11.") },
   };
 

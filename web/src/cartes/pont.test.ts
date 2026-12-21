@@ -24,6 +24,8 @@ beforeEach(() => {
     taille: vi.fn(),
     modifier: vi.fn(async () => {}),
     demander: vi.fn(async () => {}),
+    emettre: vi.fn(async () => ({ sujet: "x", horodatage: 1 })),
+    ecouter: vi.fn(async () => null),
     erreur: vi.fn(),
     battement: vi.fn(),
     pret: vi.fn(),
@@ -162,6 +164,45 @@ describe("les appels de la carte", () => {
     seul.recevoir({ source: null, data: { binome: 1, n: 1, op: "taille", args: {} } });
     seul.envoyerEtat({ a: 1 });
     expect(recu).toEqual([]);
+  });
+});
+
+describe("le bus d'événements", () => {
+  it("émet par le moteur et rend l'événement", async () => {
+    expect(await appel(1, "bus.emettre", { sujet: "x", donnees: { v: 1 }, portee: "projet" })).toEqual(
+      ok(1, { sujet: "x", horodatage: 1 }),
+    );
+    expect(hote.emettre).toHaveBeenCalledWith("x", { v: 1 }, "projet");
+    await appel(2, "bus.emettre", { sujet: "x" });
+    expect(hote.emettre).toHaveBeenLastCalledWith("x", null, undefined);
+    expect(await appel(3, "bus.emettre", { sujet: "" })).toEqual(ko(3, "« sujet » doit être un texte non vide."));
+    expect(await appel(4, "bus.emettre", { sujet: "x", portee: 3 })).toEqual(ko(4, "« portee » doit être un texte."));
+    hote.emettre.mockRejectedValueOnce(new Error("Trop d'événements : 50 par seconde au plus."));
+    expect(await appel(5, "bus.emettre", { sujet: "x" })).toEqual(ko(5, "Trop d'événements : 50 par seconde au plus."));
+    expect(hote.emettre).toHaveBeenCalledTimes(3);
+  });
+
+  it("s'abonne par le moteur, qui rend la dernière valeur", async () => {
+    const derniere = { sujet: "x", donnees: 3, horodatage: 9 };
+    hote.ecouter.mockResolvedValueOnce(derniere);
+    expect(await appel(1, "bus.ecouter", { sujet: "x" })).toEqual(ok(1, derniere));
+    expect(hote.ecouter).toHaveBeenCalledWith("x");
+    expect(await appel(2, "bus.ecouter", { sujet: "x" })).toEqual(ok(2, null));
+    expect(await appel(3, "bus.ecouter", {})).toEqual(ko(3, "« sujet » doit être un texte non vide."));
+    expect(hote.ecouter).toHaveBeenCalledTimes(2);
+  });
+
+  it("le moteur limite le bus : il ne compte pas dans les 50 appels", async () => {
+    for (let n = 1; n <= 50; n++) pont.recevoir({ source: cadre, data: { binome: 1, n, op: "taille", args: { largeur: 200, hauteur: 100 } } });
+    expect(await appel(51, "bus.emettre", { sujet: "x" })).toEqual(ok(51, { sujet: "x", horodatage: 1 }));
+    expect((await appel(52, "taille", { largeur: 200, hauteur: 100 }) as { ok: boolean }).ok).toBe(false);
+  });
+
+  it("passe un événement à la carte, en copie simple", () => {
+    const evenement = new Proxy({ sujet: "x", donnees: { a: 1 }, horodatage: 2 }, {});
+    pont.envoyerBus(evenement);
+    expect(recu).toEqual([{ binome: 1, evenement: "bus", bus: { sujet: "x", donnees: { a: 1 }, horodatage: 2 } }]);
+    structuredClone(recu[0]);
   });
 });
 

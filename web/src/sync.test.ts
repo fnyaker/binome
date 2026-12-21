@@ -276,6 +276,24 @@ describe("présence", () => {
     expect(sync.status()).toBe("closed");
   });
 
+  it("remet les événements du bus des cartes à ceux qui écoutent", () => {
+    const { sync, ws } = connected();
+    const vus: unknown[] = [];
+    const fin = sync.surBus((m) => vus.push(m));
+    const autre = vi.fn();
+    sync.surBus(autre);
+    const msg = { type: "bus", evenement: { sujet: "x", horodatage: 1 }, cartes: ["c1"] };
+    ws.receive(JSON.stringify(msg));
+    expect(vus).toEqual([{ evenement: msg.evenement, cartes: ["c1"] }]);
+    expect(autre).toHaveBeenCalledTimes(1);
+    fin();
+    ws.receive(JSON.stringify(msg));
+    expect(vus).toHaveLength(1);
+    expect(autre).toHaveBeenCalledTimes(2);
+    // Ce n'est pas un message de la conversation.
+    expect(sync.chat()).toEqual(emptyChat());
+  });
+
   it("journalise les erreurs du serveur", () => {
     const { ws } = connected();
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});

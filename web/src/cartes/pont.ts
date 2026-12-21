@@ -27,6 +27,10 @@ export interface Hote {
   taille(largeur: number, hauteur: number): void;
   modifier(element: string, champs: Record<string, unknown>): Promise<void>;
   demander(question: string, agent?: string): Promise<void>;
+  /** Publie sur le bus par le moteur : rend l'événement. */
+  emettre(sujet: string, donnees: unknown, portee?: string): Promise<unknown>;
+  /** S'abonne par le moteur : rend la dernière valeur du sujet, ou `null`. */
+  ecouter(sujet: string): Promise<unknown>;
   erreur(e: ErreurCarte): void;
   battement(): void;
   pret(): void;
@@ -117,6 +121,13 @@ export function creerPontHote(
         await hote.demander(a.question, a.agent as string | undefined);
         return null;
       }
+      case "bus.emettre": {
+        const sujet = texteNonVide(a.sujet, "sujet");
+        if (a.portee !== undefined && typeof a.portee !== "string") throw new Refus("« portee » doit être un texte.");
+        return hote.emettre(sujet, a.donnees ?? null, a.portee as string | undefined);
+      }
+      case "bus.ecouter":
+        return hote.ecouter(texteNonVide(a.sujet, "sujet"));
       case "taille": {
         if (!dansLimites(a.largeur, 120, 4000) || !dansLimites(a.hauteur, 60, 4000))
           throw new Refus("La taille va de 120 à 4000 × 60 à 4000 pixels.");
@@ -138,7 +149,8 @@ export function creerPontHote(
   };
 
   const appel = (n: number, op: string, args: unknown) => {
-    if (tropDAppels()) {
+    // Le moteur limite le bus lui-même, selon le réglage busRate.
+    if (op !== "bus.emettre" && tropDAppels()) {
       envoyer({ n, ok: false, erreur: `Trop d'appels : ${MAX_APPELS_PAR_SECONDE} par seconde au plus.` });
       return;
     }
@@ -176,6 +188,7 @@ export function creerPontHote(
       } else if (m.signal === "erreur") erreur(m.erreur);
     },
     envoyerEtat: (etat: Record<string, unknown>) => envoyer({ evenement: "etat", etat }),
+    envoyerBus: (evenement: unknown) => envoyer({ evenement: "bus", bus: evenement }),
     envoyerTheme: (theme: { nom: string; accent: Record<string, string> | null }) =>
       envoyer({ evenement: "theme", theme }),
     /** La carte se recharge : ses erreurs se comptent à nouveau. */

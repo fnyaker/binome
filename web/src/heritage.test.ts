@@ -23,6 +23,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   networkBlock: [],
   secrets: [],
   observationDelay: 1000,
+  busRate: 50,
   voiceEngine: "binome",
   voiceModel: "auto",
   voiceLanguage: "auto",
@@ -210,6 +211,7 @@ describe("héritage à trois niveaux", () => {
       { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
       { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
       { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
+      { cle: "busRate", libelle: "Bus des cartes : événements par seconde et par carte", agent: true, sorte: "nombre", min: 1 },
       { cle: "voiceEngine", libelle: "Voix : transcription", agent: false, sorte: "choix", choix: [
         { valeur: "binome", libelle: "par Binome, sur ce PC" },
         { valeur: "tool", libelle: "par l'outil de dictée du PC" },
@@ -258,6 +260,7 @@ describe("héritage à trois niveaux", () => {
       "contextMax",
       "compactAt",
       "observationDelay",
+      "busRate",
       "voiceEngine",
       "voiceModel",
       "voiceLanguage",
@@ -304,6 +307,11 @@ describe("héritage à trois niveaux", () => {
       remplace: true,
     });
     expect(overridesOf({ observationDelay: 400, cpus: null })).toEqual({ observationDelay: 400 });
+    expect(overridesOf({ busRate: 10, observationDelay: null })).toEqual({ busRate: 10 });
+    expect(etat(app({ busRate: 50 }), {}, agent({ busRate: 5 } as Partial<ProjectAgent>), "busRate")).toMatchObject({
+      valeur: 5,
+      source: "agent",
+    });
   });
 
   it("hérite du réseau, listes et domaines compris", () => {
