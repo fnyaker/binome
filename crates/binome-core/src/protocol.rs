@@ -203,6 +203,16 @@ pub enum ServerMsg {
     Agents {
         agents: Vec<serde_json::Value>,
     },
+    /// Le contexte d'un agent a changé (fin de tour, compactage, `/vider`).
+    Context {
+        agent_id: String,
+        context: Option<AgentContext>,
+    },
+    /// Les commandes annoncées par le harness d'un agent ont changé.
+    Commands {
+        agent_id: String,
+        commands: Vec<HarnessCommand>,
+    },
 }
 
 /// Un message de la conversation.
@@ -360,6 +370,36 @@ pub struct AgentStatus {
     pub agent_id: String,
     pub state: AgentState,
     pub detail: Option<String>,
+    /// Le contexte de sa session ; aucune session : `None`.
+    #[serde(default)]
+    pub context: Option<AgentContext>,
+    /// Les commandes annoncées par son harness.
+    #[serde(default)]
+    pub commands: Vec<HarnessCommand>,
+}
+
+/// Le contexte d'une session d'agent, en jetons (voir `docs/contexte.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentContext {
+    pub used: u64,
+    /// Contexte max effectif ; inconnu : `None`.
+    pub max: Option<u64>,
+    /// Seuil de compactage automatique, en % (0 : jamais).
+    pub compact_at: u8,
+    /// `used` est une estimation (le harness n'envoie pas `usage_update`).
+    pub estimated: bool,
+}
+
+/// Une commande annoncée par un harness (`available_commands_update` d'ACP).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HarnessCommand {
+    /// Sans la barre oblique : `compact`.
+    pub name: String,
+    pub description: String,
+    /// Ce qu'on peut écrire après la commande.
+    pub hint: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -746,11 +786,13 @@ mod tests {
                         agent_id: "a1".into(),
                         state: AgentState::NeedsAuth,
                         detail: Some("connexion".into()),
+                        context: None,
+                        commands: vec![],
                     }],
                     permissions: vec![permission()],
                 },
                 format!(
-                    r#"{{"type":"history","messages":[{MESSAGE_JSON}],"channels":[{CHANNEL_JSON}],"agents":[{{"agentId":"a1","state":"needsAuth","detail":"connexion"}}],"permissions":[{{{PERMISSION_FIELDS}}}]}}"#
+                    r#"{{"type":"history","messages":[{MESSAGE_JSON}],"channels":[{CHANNEL_JSON}],"agents":[{{"agentId":"a1","state":"needsAuth","detail":"connexion","context":null,"commands":[]}}],"permissions":[{{{PERMISSION_FIELDS}}}]}}"#
                 ),
             ),
             (
@@ -796,5 +838,59 @@ mod tests {
             let back: ServerMsg = serde_json::from_str(&want).unwrap();
             assert_eq!(json(&back), parse(&want));
         }
+    }
+
+    #[test]
+    fn context_and_commands_json_shape() {
+        let context = AgentContext {
+            used: 1_200,
+            max: Some(200_000),
+            compact_at: 80,
+            estimated: true,
+        };
+        let command = HarnessCommand {
+            name: "compact".into(),
+            description: "Compacte le contexte".into(),
+            hint: Some("consigne".into()),
+        };
+        assert_eq!(
+            json(&ServerMsg::Context {
+                agent_id: "a1".into(),
+                context: Some(context),
+            }),
+            parse(
+                r#"{"type":"context","agentId":"a1","context":{"used":1200,"max":200000,"compactAt":80,"estimated":true}}"#
+            )
+        );
+        assert_eq!(
+            json(&ServerMsg::Context {
+                agent_id: "a1".into(),
+                context: None,
+            }),
+            parse(r#"{"type":"context","agentId":"a1","context":null}"#)
+        );
+        assert_eq!(
+            json(&ServerMsg::Commands {
+                agent_id: "a1".into(),
+                commands: vec![command.clone()],
+            }),
+            parse(
+                r#"{"type":"commands","agentId":"a1","commands":[{"name":"compact","description":"Compacte le contexte","hint":"consigne"}]}"#
+            )
+        );
+        let status = AgentStatus {
+            agent_id: "a1".into(),
+            state: AgentState::Idle,
+            detail: None,
+            context: Some(context),
+            commands: vec![command],
+        };
+        let back: AgentStatus = serde_json::from_value(json(&status)).unwrap();
+        assert_eq!(back, status);
+        // Un état sans contexte ni commandes (ancien client) se lit encore.
+        let old: AgentStatus =
+            serde_json::from_str(r#"{"agentId":"a1","state":"idle","detail":null}"#).unwrap();
+        assert_eq!(old.context, None);
+        assert!(old.commands.is_empty());
     }
 }

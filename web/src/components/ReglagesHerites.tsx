@@ -2,6 +2,7 @@ import { For, Match, Show, Switch, createSignal } from "solid-js";
 
 import { Limit, NetworkCatalog, Overrides, ProjectAgent, Settings } from "../api";
 import { Cle, Reglage, afficher, ecrire, etat, reglagesDe } from "../heritage";
+import ChampContexte from "./ChampContexte";
 import LimitField from "./LimitField";
 import { DomainesField, ListesReseau } from "./Reseau";
 
@@ -67,6 +68,15 @@ export default function ReglagesHerites(props: {
             harness={agent()?.harness}
             value={e().valeur as string[]}
             onChange={(l) => changer(p.r.cle, l)}
+          />
+        </Match>
+        <Match when={p.r.sorte === "facultatif"}>
+          <ChampContexte
+            label={label()}
+            cle={p.r.cle as "contextMax" | "compactAt"}
+            value={e().remplace ? (e().valeur as number) : null}
+            placeholder={afficher(p.r.cle, e().valeur)}
+            onChange={(v) => changer(p.r.cle, v ?? undefined)}
           />
         </Match>
         <Match when={p.r.sorte === "domaines"}>

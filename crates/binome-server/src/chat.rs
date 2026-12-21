@@ -19,13 +19,15 @@ use binome_agents::{
     SessionError, StopReason,
 };
 use binome_core::protocol::{
-    Activity, AgentState, AgentStatus, Channel, ChatMessage, ChunkKind, ContextItem, MessageStatus,
-    Permission, ServerMsg, ToolStatus,
+    Activity, AgentContext, AgentState, AgentStatus, Channel, ChatMessage, ChunkKind, ContextItem,
+    HarnessCommand, MessageStatus, Permission, ServerMsg, ToolStatus,
 };
 use binome_core::{Actor, ActorKind};
 use binome_store::coffre::{self, Masque};
+use binome_store::contexte::ContextSettings;
 use binome_store::folders::{self, Checked, Forbidden};
 use binome_store::heritage::{self, ApprovalKind, ApprovalMode, Effective};
+use binome_store::passations::HandoffReason;
 use binome_store::reseau::NetworkMode;
 use binome_store::{
     AuditKind, ContainerPref, Journal, NewAudit, ProjectAgent, ProjectInfo, Settings, Store,
@@ -42,6 +44,7 @@ use crate::room::{ENGINE_CONN, Outgoing};
 use subagents::Role;
 
 pub(crate) mod canvas;
+mod contexte;
 mod reseau;
 pub(crate) mod securite;
 pub(crate) mod subagents;
@@ -112,6 +115,14 @@ struct Runtime {
     running: bool,
     session: Option<Arc<Active>>,
     task: Option<JoinHandle<()>>,
+    /// Compactage ou vidage demandé, fait entre deux tours.
+    control: Option<contexte::Control>,
+    /// Résumé de passation à donner à la prochaine session.
+    handoff: Option<String>,
+    /// Dernier contexte annoncé aux clients ; aucune session : `None`.
+    context: Option<AgentContext>,
+    /// Commandes annoncées par le harness.
+    commands: Vec<HarnessCommand>,
 }
 
 impl Runtime {
@@ -123,6 +134,10 @@ impl Runtime {
             running: false,
             session: None,
             task: None,
+            control: None,
+            handoff: None,
+            context: None,
+            commands: Vec::new(),
         }
     }
 }
@@ -137,6 +152,8 @@ struct Active {
     secret_names: Vec<String>,
     /// Le proxy et les relais d'un conteneur filtré, fermés avec la session.
     _gate: Option<Gate>,
+    /// Ce que l'on sait de son contexte.
+    track: Mutex<contexte::Track>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -280,6 +297,9 @@ impl Chat {
         }
         let mut message = new_message(actor, channel, text, MessageStatus::Done);
         message.context = context;
+        if self.inner.command(&mut st, &message) {
+            return;
+        }
         self.inner.post(&mut st, message);
     }
 
@@ -301,20 +321,9 @@ impl Chat {
                 Some(id) => vec![id.to_string()],
                 None => st.agents.keys().cloned().collect(),
             };
-            let mut sessions = Vec::new();
-            for id in ids {
-                let Some(rt) = st.agents.get_mut(&id) else {
-                    continue;
-                };
-                rt.pending.clear();
-                if rt.running
-                    && let Some(active) = &rt.session
-                {
-                    sessions.push(Arc::clone(active));
-                }
-                self.inner.drop_permissions_of(&mut st, &id);
-            }
-            sessions
+            ids.iter()
+                .filter_map(|id| self.inner.halt(&mut st, id))
+                .collect::<Vec<_>>()
         };
         for active in sessions {
             active.session.cancel().await;
@@ -413,6 +422,7 @@ impl Chat {
             };
             if stale {
                 rt.session = None;
+                self.inner.forget_session(id, rt);
             }
             current.is_some()
         });
@@ -463,12 +473,28 @@ impl Inner {
 
     /// Publie un message : enregistré, diffusé, puis remis à ses destinataires.
     fn post(self: &Arc<Self>, st: &mut State, mut message: ChatMessage) {
+        self.publish(&mut message);
+        self.route(st, &message);
+    }
+
+    /// Enregistre et diffuse un message, secrets masqués, sans le remettre.
+    fn publish(&self, message: &mut ChatMessage) {
         message.text = self.masque().mask(&message.text);
-        self.persist_new(&message);
+        self.persist_new(message);
         self.emit(&ServerMsg::Message {
             message: message.clone(),
         });
-        self.route(st, &message);
+    }
+
+    /// Arrête le tour en cours d'un agent et vide sa file ; rend sa session
+    /// à interrompre, s'il travaillait.
+    fn halt(&self, st: &mut State, agent_id: &str) -> Option<Arc<Active>> {
+        let rt = st.agents.get_mut(agent_id)?;
+        rt.pending.clear();
+        rt.control = None;
+        let active = rt.session.as_ref().filter(|_| rt.running).map(Arc::clone);
+        self.drop_permissions_of(st, agent_id);
+        active
     }
 
     fn post_system(self: &Arc<Self>, st: &mut State, text: &str) {
@@ -694,6 +720,8 @@ impl Inner {
                     agent_id: a.id.clone(),
                     state: rt.map_or(AgentState::Idle, |r| r.state),
                     detail: rt.and_then(|r| r.detail.clone()),
+                    context: rt.and_then(|r| r.context),
+                    commands: rt.map(|r| r.commands.clone()).unwrap_or_default(),
                 }
             })
             .collect();
@@ -708,21 +736,36 @@ impl Inner {
     /// Traite la file d'un agent, tour après tour, jusqu'à ce qu'elle soit vide.
     async fn run_agent(self: Arc<Self>, agent_id: String) {
         loop {
-            let batch = {
+            let step = {
                 let mut st = self.state.lock().unwrap();
                 let Some(rt) = st.agents.get_mut(&agent_id) else {
                     return;
                 };
-                if rt.pending.is_empty() {
+                if let Some(control) = rt.control.take() {
+                    Err(control)
+                } else if rt.pending.is_empty() {
                     rt.running = false;
                     rt.task = None;
                     return;
+                } else {
+                    let (batch, rest) = split_first_channel(std::mem::take(&mut rt.pending));
+                    rt.pending = rest;
+                    Ok(batch)
                 }
-                let (batch, rest) = split_first_channel(std::mem::take(&mut rt.pending));
-                rt.pending = rest;
-                batch
             };
-            self.turn(&agent_id, batch).await;
+            match step {
+                Ok(batch) => {
+                    self.turn(&agent_id, batch).await;
+                    // Entre deux tours : le seuil est-il atteint ?
+                    if self.over_threshold(&agent_id) {
+                        self.compact(&agent_id, HandoffReason::Threshold).await;
+                    }
+                }
+                Err(contexte::Control::Compact) => {
+                    self.compact(&agent_id, HandoffReason::Command).await;
+                }
+                Err(contexte::Control::Clear) => self.clear(&agent_id),
+            }
         }
     }
 
@@ -765,8 +808,26 @@ impl Inner {
         let channel_name = self
             .find_channel(&channel)
             .map_or_else(|| channel.clone(), |c| c.name);
+        let settings = self.context_settings(&agent, active.session.model().as_deref());
+        // Une commande du harness part telle quelle, seule.
+        let command = match batch.as_slice() {
+            [m] if m.author_kind == ActorKind::Human => {
+                match contexte::parse(&m.text, &agent_names) {
+                    Some(contexte::Parsed::Other { name, line })
+                        if active.session.has_command(&name) =>
+                    {
+                        Some(line)
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        let raw = command.is_some();
         let mut blocks = Vec::new();
-        if !active.instructed.swap(true, Ordering::SeqCst) {
+        if let Some(line) = command {
+            blocks.push(line);
+        } else if !active.instructed.swap(true, Ordering::SeqCst) {
             let human = self.state.lock().unwrap().human_name.clone();
             let container = active.key.container.is_some();
             let tools = self
@@ -790,9 +851,19 @@ impl Inner {
                 text.push_str(reseau::FILTERED_TEXT);
             }
             text.push_str(&secrets_instruction(&active.secret_names));
+            let handoff = {
+                let mut st = self.state.lock().unwrap();
+                st.agents.get_mut(agent_id).and_then(|rt| rt.handoff.take())
+            };
+            if let Some(summary) = handoff {
+                text.push_str(&contexte::handoff_instruction(&summary));
+                active.track.lock().unwrap().restart(0);
+            }
             blocks.push(text);
         }
-        blocks.extend(batch.iter().map(|m| present(m, &channel_name)));
+        if !raw {
+            blocks.extend(batch.iter().map(|m| present(m, &channel_name)));
+        }
 
         let reply = new_message(
             &Actor {
@@ -820,13 +891,13 @@ impl Inner {
         tokio::pin!(prompt);
         let result = loop {
             tokio::select! {
-                Some(event) = events.recv() => self.on_event(agent_id, &message_id, event),
+                Some(event) = events.recv() => self.on_event(agent_id, &message_id, event, &active, settings),
                 result = &mut prompt => break result,
             }
         };
         // Le tour est fini : ce qui reste dans le canal date d'avant la réponse.
         while let Ok(event) = events.try_recv() {
-            self.on_event(agent_id, &message_id, event);
+            self.on_event(agent_id, &message_id, event, &active, settings);
         }
 
         let (status, failure) = match result {
@@ -851,12 +922,20 @@ impl Inner {
         });
         // Une carte réseau reste : l'humain peut autoriser le domaine après le tour.
         self.drop_turn_permissions_of(&mut st, agent_id);
+        let written: usize = blocks
+            .iter()
+            .chain([&done.text, &done.thought])
+            .map(|t| t.chars().count())
+            .sum();
+        active.track.lock().unwrap().add(written);
+        self.after_turn(&mut st, agent_id, &active, settings);
         match failure {
             None => self.set_state(&mut st, agent_id, AgentState::Idle, None),
             Some(e) => {
                 if let Some(rt) = st.agents.get_mut(agent_id) {
                     rt.session = None;
                 }
+                self.publish_context(&mut st, agent_id, None);
                 let text = format!("L'agent « {} » a rencontré une erreur : {e}", agent.name);
                 self.set_state(&mut st, agent_id, AgentState::Error, Some(e.to_string()));
                 self.post_system(&mut st, &text);
@@ -1061,6 +1140,7 @@ impl Inner {
             instructed: AtomicBool::new(false),
             secret_names: secrets.into_iter().map(|(name, _)| name).collect(),
             _gate: gate,
+            track: Mutex::default(),
         });
         let mut st = self.state.lock().unwrap();
         if st.closed {
@@ -1256,7 +1336,24 @@ impl Inner {
     }
 
     /// Un événement du harness : mise à jour du message en cours et diffusion.
-    fn on_event(&self, agent_id: &str, message_id: &str, event: Event) {
+    fn on_event(
+        self: &Arc<Self>,
+        agent_id: &str,
+        message_id: &str,
+        event: Event,
+        active: &Active,
+        settings: ContextSettings,
+    ) {
+        let event = match event {
+            Event::Usage(usage) => return active.track.lock().unwrap().report(usage),
+            Event::Compaction(c) => {
+                match self.harness_compaction(agent_id, message_id, c, active, settings) {
+                    Some(activity) => Event::Activity(activity),
+                    None => return,
+                }
+            }
+            other => other,
+        };
         let mut st = self.state.lock().unwrap();
         match event {
             Event::Text(text) => self.append(&mut st, message_id, ChunkKind::Text, text),
@@ -1310,6 +1407,7 @@ impl Inner {
                 });
                 self.set_state(&mut st, agent_id, AgentState::Waiting, None);
             }
+            Event::Usage(_) | Event::Compaction(_) => {}
         }
     }
 

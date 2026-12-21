@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use binome_core::protocol::{
-    Activity, PermissionKind, PermissionOption, PlanEntry, PlanStatus, ToolStatus,
+    Activity, HarnessCommand, PermissionKind, PermissionOption, PlanEntry, PlanStatus, ToolStatus,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -77,6 +77,37 @@ pub enum Event {
     Activity(Activity),
     /// Le harness demande l'autorisation de faire quelque chose.
     Permission(PermissionRequest),
+    /// Le contexte utilisé (`usage_update`).
+    Usage(Usage),
+    /// Le harness compacte son contexte (`compaction_update`).
+    Compaction(Compaction),
+}
+
+/// Le contexte d'une session, en jetons, tel que le harness l'annonce.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Usage {
+    pub used: u64,
+    pub size: u64,
+}
+
+/// Où en est un compactage du harness.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Compaction {
+    pub id: String,
+    pub status: CompactionStatus,
+    /// Le résumé reçu jusqu'ici (`summary`, puis `compaction_summary_chunk`).
+    pub summary: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CompactionStatus {
+    InProgress,
+    Completed,
+    Failed,
+    Cancelled,
+    /// Valeur propre au harness (commence par `_`).
+    Other(String),
 }
 
 #[derive(Debug)]
@@ -118,11 +149,16 @@ struct Shared {
     /// Dernières lignes écrites par le harness sur sa sortie d'erreur.
     stderr_tail: Mutex<Vec<String>>,
     stderr_task: Mutex<Option<JoinHandle<()>>>,
+    /// Dernière liste de commandes annoncée (`available_commands_update`),
+    /// pendant un tour ou non.
+    commands: Mutex<Vec<HarnessCommand>>,
 }
 
 pub struct Session {
     shared: Arc<Shared>,
     session_id: String,
+    /// Le modèle de la session, une fois ouverte.
+    model: Option<String>,
     pid: Option<u32>,
     cleanup: Option<AcpCommand>,
     /// Garde le processus : `kill_on_drop` l'arrête avec la session.
@@ -160,6 +196,7 @@ impl Session {
             alive: AtomicBool::new(true),
             stderr_tail: Mutex::new(Vec::new()),
             stderr_task: Mutex::new(None),
+            commands: Mutex::new(Vec::new()),
         });
         let tail = Arc::clone(&shared);
         *shared.stderr_task.lock().unwrap() = Some(tokio::spawn(async move {
@@ -177,6 +214,7 @@ impl Session {
         let mut session = Session {
             shared,
             session_id: String::new(),
+            model: None,
             pid,
             cleanup: config.cleanup.clone(),
             _child: child,
@@ -195,7 +233,9 @@ impl Session {
             "protocolVersion": PROTOCOL_VERSION,
             "clientCapabilities": {
                 "fs": { "readTextFile": false, "writeTextFile": false },
-                "terminal": false
+                "terminal": false,
+                // Binome affiche les compactages du harness (docs/contexte.md).
+                "session": { "compaction": {} }
             },
             "clientInfo": { "name": "binome", "title": "Binome", "version": env!("CARGO_PKG_VERSION") }
         });
@@ -214,7 +254,7 @@ impl Session {
                 e => e.into(),
             })?;
         self.session_id = new["sessionId"].as_str().unwrap_or_default().to_string();
-        let options = acp::parse_options(&new);
+        let mut options = acp::parse_options(&new);
         for (category, wanted) in [("model", &config.model), ("thought_level", &config.effort)] {
             let Some(wanted) = wanted else { continue };
             let Some(option) = options
@@ -225,7 +265,7 @@ impl Session {
             };
             if &option.current_value != wanted {
                 // Un choix refusé laisse le harness à sa valeur par défaut.
-                let _ = self
+                let answer = self
                     .call(
                         "session/set_config_option",
                         json!({
@@ -235,14 +275,42 @@ impl Session {
                         }),
                     )
                     .await;
+                if let Ok(answer) = answer {
+                    options = acp::parse_options(&answer);
+                }
             }
         }
+        self.model = options
+            .iter()
+            .find(|o| o.category.as_deref() == Some("model"))
+            .map(|o| o.current_value.clone());
         Ok(())
     }
 
     /// Identifiant du processus du harness.
     pub fn pid(&self) -> Option<u32> {
         self.pid
+    }
+
+    /// Le modèle de la session : la valeur de l'option `model` une fois les
+    /// choix appliqués ; aucun si le harness n'en propose pas.
+    pub fn model(&self) -> Option<String> {
+        self.model.clone()
+    }
+
+    /// Les commandes que le harness annonce en ce moment.
+    pub fn commands(&self) -> Vec<HarnessCommand> {
+        self.shared.commands.lock().unwrap().clone()
+    }
+
+    /// Le harness annonce-t-il la commande `name` (sans `/`) ?
+    pub fn has_command(&self, name: &str) -> bool {
+        self.shared
+            .commands
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|c| c.name == name)
     }
 
     /// Le processus tourne-t-il encore ?
@@ -387,7 +455,7 @@ async fn write_line(shared: &Shared, msg: &Value) -> std::io::Result<()> {
 /// Lit ce que dit le harness : réponses, notifications, requêtes.
 async fn read_loop(shared: Arc<Shared>, stdout: tokio::process::ChildStdout) {
     let mut lines = BufReader::new(stdout).lines();
-    let mut tools: HashMap<String, (String, ToolStatus)> = HashMap::new();
+    let mut seen = Seen::default();
     while let Ok(Some(line)) = lines.next_line().await {
         let Ok(msg) = serde_json::from_str::<Value>(&line) else {
             continue;
@@ -407,7 +475,10 @@ async fn read_loop(shared: Arc<Shared>, stdout: tokio::process::ChildStdout) {
                 .await;
             }
             (Some("session/update"), None) => {
-                if let Some(event) = translate(&msg["params"]["update"], &mut tools) {
+                let update = &msg["params"]["update"];
+                if update["sessionUpdate"] == "available_commands_update" {
+                    *shared.commands.lock().unwrap() = commands(update);
+                } else if let Some(event) = translate(update, &mut seen) {
                     send(&shared, event);
                 }
             }
@@ -442,10 +513,84 @@ fn send(shared: &Shared, event: Event) {
     }
 }
 
+/// Ce que le lecteur retient d'une notification à l'autre.
+#[derive(Default)]
+struct Seen {
+    /// Titre et état de chaque outil.
+    tools: HashMap<String, (String, ToolStatus)>,
+    /// Le résumé de chaque compactage du harness.
+    summaries: HashMap<String, String>,
+}
+
+/// Les commandes d'un `available_commands_update` ; une commande sans nom
+/// est ignorée.
+fn commands(update: &Value) -> Vec<HarnessCommand> {
+    update["availableCommands"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| {
+            Some(HarnessCommand {
+                name: c["name"].as_str()?.to_string(),
+                description: c["description"].as_str().unwrap_or_default().to_string(),
+                hint: c["input"]["hint"].as_str().map(String::from),
+            })
+        })
+        .collect()
+}
+
+/// Le texte des blocs `text` d'une liste de blocs de contenu.
+fn blocks_text(blocks: &[Value]) -> String {
+    blocks.iter().filter_map(|b| b["text"].as_str()).collect()
+}
+
+/// `compaction_update` → événement ; `summary` remplace le résumé retenu
+/// (`null` l'efface, absent le garde).
+fn compaction(update: &Value, summaries: &mut HashMap<String, String>) -> Option<Event> {
+    let id = update["compactionId"].as_str()?.to_string();
+    match update.get("summary") {
+        Some(Value::Array(blocks)) => {
+            summaries.insert(id.clone(), blocks_text(blocks));
+        }
+        Some(Value::Null) => {
+            summaries.remove(&id);
+        }
+        _ => {}
+    }
+    let status = match update["status"].as_str()? {
+        "in_progress" => CompactionStatus::InProgress,
+        "completed" => CompactionStatus::Completed,
+        "failed" => CompactionStatus::Failed,
+        "cancelled" => CompactionStatus::Cancelled,
+        other => CompactionStatus::Other(other.to_string()),
+    };
+    Some(Event::Compaction(Compaction {
+        summary: summaries.get(&id).filter(|s| !s.is_empty()).cloned(),
+        error: update["error"].as_str().map(String::from),
+        id,
+        status,
+    }))
+}
+
 /// `session/update` → événement, ou rien pour ce qui ne nous intéresse pas.
-fn translate(update: &Value, tools: &mut HashMap<String, (String, ToolStatus)>) -> Option<Event> {
+fn translate(update: &Value, seen: &mut Seen) -> Option<Event> {
     let text = || update["content"]["text"].as_str().map(String::from);
+    let tools = &mut seen.tools;
     match update["sessionUpdate"].as_str()? {
+        "usage_update" => Some(Event::Usage(Usage {
+            used: update["used"].as_u64()?,
+            size: update["size"].as_u64()?,
+        })),
+        "compaction_update" => compaction(update, &mut seen.summaries),
+        "compaction_summary_chunk" => {
+            let id = update["compactionId"].as_str()?;
+            let text = text()?;
+            seen.summaries
+                .entry(id.to_string())
+                .or_default()
+                .push_str(&text);
+            None
+        }
         "agent_message_chunk" => text().map(Event::Text),
         "agent_thought_chunk" => text().map(Event::Thought),
         "tool_call" | "tool_call_update" => {

@@ -14,6 +14,7 @@
 //! - `GET  /api/network-lists`            — listes toutes faites du réseau des conteneurs
 //! - `GET|PUT|DELETE /api/secrets`        — coffre de secrets (noms seulement en lecture)
 //! - `GET  /api/projects/{id}/audit`      — journal d'audit filtré (`agent`, `kind`, `q`, `before`, `limit`)
+//! - `GET  /api/projects/{id}/handoffs`   — résumés de passation (`agent`, `limit`, voir `docs/contexte.md`)
 //! - tout le reste                        — interface web embarquée
 //!
 //! Toutes les routes `/api` (sauf `health`) et `/ws` exigent le jeton de
@@ -244,6 +245,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/emergency-stop", post(emergency_stop))
         .route("/api/projects/{id}/mcp", post(mcp_endpoint))
         .route("/api/projects/{id}/audit", get(audit))
+        .route("/api/projects/{id}/handoffs", get(handoffs))
         .route("/api/network-lists", get(network_lists))
         .route(
             "/api/secrets",
@@ -444,6 +446,7 @@ async fn put_settings(
     binome_store::settings::validate_accent(settings.accent.as_deref())
         .map_err(ApiError::BadRequest)?;
     heritage::validate_limits(settings.cpus, settings.memory).map_err(ApiError::BadRequest)?;
+    binome_store::contexte::validate_settings(&settings).map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;
     // Les secrets se règlent par `/api/secrets` : une page restée ouverte
@@ -523,6 +526,27 @@ async fn audit(
 ) -> Result<Json<Vec<binome_store::AuditEntry>>, ApiError> {
     s.store().project(&id)?;
     Ok(Json(s.store().journal(&id)?.audit_entries(&filter)?))
+}
+
+#[derive(Deserialize)]
+struct HandoffQuery {
+    agent: Option<String>,
+    limit: Option<usize>,
+}
+
+/// Les résumés de passation d'un projet (d'un agent), le plus récent d'abord.
+async fn handoffs(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Query(q): Query<HandoffQuery>,
+) -> Result<Json<Vec<binome_store::passations::Handoff>>, ApiError> {
+    s.store().project(&id)?;
+    let limit = q.limit.unwrap_or(binome_store::passations::DEFAULT_LIMIT);
+    Ok(Json(
+        s.store()
+            .journal(&id)?
+            .handoffs(q.agent.as_deref(), limit)?,
+    ))
 }
 
 /// Les listes toutes faites du réseau des conteneurs.

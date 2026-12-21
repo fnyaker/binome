@@ -1,0 +1,151 @@
+// Contexte des agents : jauge, commandes du fil et réglages (contexte max,
+// seuil de compactage). Miroir de `binome_store::contexte` et de
+// `chat::contexte` côté moteur (voir docs/contexte.md).
+
+import type { Handoff, ModelContext, Overrides, Settings } from "./api";
+import type { AgentContext, HarnessCommand } from "./chat";
+import { type Niveau, herite } from "./heritage";
+
+/** Seuil de compactage par défaut, en %. */
+export const COMPACTER_A = 80;
+
+// Les jetons sont des entiers : pas de décimales à régler.
+const FORMAT = new Intl.NumberFormat("fr-FR");
+
+/** Un nombre de jetons, groupé par milliers. */
+export const jetons = (n: number): string => FORMAT.format(n);
+
+/** Ce que montre la jauge d'un agent. */
+export interface Jauge {
+  /** Utilisé / max, « ≈ » devant une estimation. */
+  texte: string;
+  /** Part remplie, de 0 à 1. */
+  part: number;
+  /** Position du seuil, de 0 à 1 ; aucun : pas de compactage automatique. */
+  seuil: number | null;
+  /** Le seuil est atteint : la barre prend l'accent. */
+  depasse: boolean;
+  estimation: boolean;
+  /** L'infobulle. */
+  titre: string;
+}
+
+/** La jauge d'un contexte ; aucune session : rien. */
+export function jauge(c: AgentContext | null | undefined): Jauge | null {
+  if (!c) return null;
+  // Un contexte max nul vaut inconnu : pas de division par zéro.
+  const max = c.max || null;
+  const actif = max !== null && c.compactAt > 0;
+  const pct = max === null ? null : Math.floor((c.used * 100) / max);
+  const mesure = [pct === null ? null : `${pct} %`, c.estimated ? "estimation" : null].filter(Boolean).join(", ");
+  const total = max === null ? "" : ` / ${jetons(max)}`;
+  const suite =
+    max === null ? "contexte max inconnu" : actif ? `compactage automatique à ${c.compactAt} %` : "pas de compactage automatique";
+  return {
+    texte: `${c.estimated ? "≈ " : ""}${jetons(c.used)}${total}`,
+    part: max === null ? 0 : Math.min(1, c.used / max),
+    seuil: actif ? c.compactAt / 100 : null,
+    depasse: actif && c.used * 100 >= max * c.compactAt,
+    estimation: c.estimated,
+    titre: `Contexte : ${c.estimated ? "environ " : ""}${jetons(c.used)}${total} jetons${mesure ? ` (${mesure})` : ""}, ${suite}`,
+  };
+}
+
+/** Les commandes de Binome, toujours proposées en premier. */
+export const COMMANDES_BINOME: HarnessCommand[] = [
+  { name: "compacter", description: "Compacter le contexte, avec un résumé de passation", hint: null },
+  { name: "vider", description: "Session neuve, sans résumé", hint: null },
+  { name: "contexte", description: "Détail du contexte", hint: null },
+  { name: "arreter", description: "Arrêter le tour en cours", hint: null },
+];
+
+export interface CommandCompletion {
+  /** Position du `/`. */
+  start: number;
+  /** Position du curseur. */
+  end: number;
+  items: HarnessCommand[];
+}
+
+/** Propositions pour la commande en cours de frappe : un `/` en début de
+ * message (après d'éventuelles mentions), le curseur dans son nom. */
+export function completeCommand(text: string, caret: number, harness: HarnessCommand[]): CommandCompletion | null {
+  const avant = text.slice(0, caret);
+  const m = /^((?:@\S+\s+)*)\/([\p{L}\p{N}_:-]*)$/u.exec(avant);
+  if (!m) return null;
+  const tape = m[2].toLowerCase();
+  const items: HarnessCommand[] = [];
+  for (const c of [...COMMANDES_BINOME, ...harness]) {
+    if (c.name.toLowerCase().startsWith(tape) && !items.some((i) => i.name === c.name)) items.push(c);
+  }
+  return items.length === 0 ? null : { start: m[1].length, end: caret, items };
+}
+
+/** Remplace la saisie par `/nom ` et donne la nouvelle position du curseur. */
+export function insertCommand(text: string, c: CommandCompletion, name: string): { text: string; caret: number } {
+  const before = text.slice(0, c.start) + "/" + name;
+  const after = text.slice(c.end);
+  if (after.startsWith(" ")) return { text: before + after, caret: before.length + 1 };
+  return { text: before + " " + after, caret: before.length + 1 };
+}
+
+/** Les commandes annoncées par les harness des agents `ids`, sans doublon. */
+export function commandesDe(commands: Record<string, HarnessCommand[]>, ids: string[]): HarnessCommand[] {
+  const out: HarnessCommand[] = [];
+  for (const id of ids) for (const c of commands[id] ?? []) if (!out.some((o) => o.name === c.name)) out.push(c);
+  return out;
+}
+
+/** Le contexte réglé pour un modèle d'un harness, au niveau de l'application. */
+export function contexteModele(s: Settings, harness: string, model: string | null): ModelContext {
+  return (model && s.harnesses[harness]?.models?.[model]) || {};
+}
+
+/** Les réglages avec le contexte d'un modèle changé ; `null` : le défaut. */
+export function avecContexteModele(s: Settings, harness: string, model: string, change: ModelContext): Settings {
+  const prefs = s.harnesses[harness] ?? { enabled: true, model: null, effort: null };
+  const merged: Record<string, number | null | undefined> = { ...prefs.models?.[model], ...change };
+  const entry = Object.fromEntries(Object.entries(merged).filter(([, v]) => v != null)) as ModelContext;
+  const { [model]: _, ...others } = prefs.models ?? {};
+  const models = Object.keys(entry).length === 0 ? others : { ...others, [model]: entry };
+  return { ...s, harnesses: { ...s.harnesses, [harness]: { ...prefs, models } } };
+}
+
+/** Le contexte effectif d'un agent (ou du projet, `agent` nul) qui tourne
+ * avec `model`, et d'où vient chaque valeur. */
+export function contexteHerite(
+  s: Settings,
+  projet: Overrides,
+  agent: Overrides | null,
+  harness: string,
+  model: string | null,
+): { max: number | null; compactAt: number; sourceMax: Niveau; sourceSeuil: Niveau } {
+  const app = contexteModele(s, harness, model);
+  const max = herite<number | null>(app.contextMax ?? null, projet.contextMax, agent?.contextMax);
+  const seuil = herite(app.compactAt ?? COMPACTER_A, projet.compactAt, agent?.compactAt);
+  return { max: max.valeur, compactAt: seuil.valeur, sourceMax: max.source, sourceSeuil: seuil.source };
+}
+
+const BORNES = {
+  contextMax: (n: number) => n >= 1000 && n <= 100_000_000,
+  compactAt: (n: number) => n === 0 || (n >= 10 && n <= 100),
+};
+
+/** Un nombre saisi : vide, `null` (hériter) ; hors bornes ou illisible,
+ * `undefined` (rien à enregistrer). */
+export function lireNombre(texte: string, cle: keyof typeof BORNES): number | null | undefined {
+  if (texte.trim() === "") return null;
+  const n = Number(texte);
+  return Number.isInteger(n) && BORNES[cle](n) ? n : undefined;
+}
+
+const RAISONS = { threshold: "seuil atteint", command: "à ta demande", harness: "compacté seul par le harness" };
+const VOIES = { harness: "/compact du harness", session: "session neuve" };
+
+/** Une ligne qui décrit un résumé de passation. */
+export function libelleHandoff(h: Pick<Handoff, "reason" | "way" | "used" | "max">): string {
+  const parts = [RAISONS[h.reason]];
+  if (h.reason !== "harness") parts.push(VOIES[h.way]);
+  parts.push(`${jetons(h.used)}${h.max === null ? "" : ` / ${jetons(h.max)}`} jetons`);
+  return parts.join(" · ");
+}

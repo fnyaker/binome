@@ -307,10 +307,11 @@ impl Inner {
     /// et sa file ; son état est oublié.
     pub(super) fn stop_runtime(&self, st: &mut State, agent_id: &str) {
         // La session s'arrête avec l'état retiré (le processus est tué à sa fermeture).
-        if let Some(mut rt) = st.agents.remove(agent_id)
-            && let Some(task) = rt.task.take()
-        {
-            task.abort();
+        if let Some(mut rt) = st.agents.remove(agent_id) {
+            if let Some(task) = rt.task.take() {
+                task.abort();
+            }
+            self.forget_session(agent_id, &mut rt);
         }
         let flying: Vec<String> = st
             .in_flight

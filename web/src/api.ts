@@ -70,6 +70,29 @@ export interface Overrides {
   networkAllow?: string[] | null;
   /** Domaines perso bloqués (liste noire). */
   networkBlock?: string[] | null;
+  /** Contexte max en jetons, pour tous les modèles (voir docs/contexte.md). */
+  contextMax?: number | null;
+  /** Seuil de compactage en % du contexte max (0 : jamais). */
+  compactAt?: number | null;
+}
+
+/** Contexte réglé pour un modèle ; absent : le défaut (annoncé, 80 %). */
+export interface ModelContext {
+  contextMax?: number | null;
+  compactAt?: number | null;
+}
+
+/** Un résumé de passation, écrit par un agent avant un compactage. */
+export interface Handoff {
+  id: string;
+  agentId: string;
+  agentName: string;
+  at: string;
+  reason: "threshold" | "command" | "harness";
+  way: "harness" | "session";
+  used: number;
+  max: number | null;
+  text: string;
 }
 
 /** Un secret déclaré : son nom (celui de la variable d'environnement) et,
@@ -150,6 +173,8 @@ export interface HarnessPrefs {
   enabled: boolean;
   model: string | null;
   effort: string | null;
+  /** Contexte de chaque modèle, par valeur de l'option `model`. */
+  models?: Record<string, ModelContext>;
 }
 
 /** Où tournent les agents : un moteur de conteneurs, ou sur le PC (`off`). */
@@ -356,6 +381,9 @@ export const api = {
   deleteSecret: (body: { project?: string; name: string }) =>
     call<SecretsView>("/api/secrets", { method: "DELETE", body: JSON.stringify(body) }),
   audit: (id: string, filter: AuditFilter = {}) => call<AuditEntry[]>(`/api/projects/${id}/audit${auditQuery(filter)}`),
+  /** Résumés de passation d'un agent, le plus récent d'abord. */
+  handoffs: (id: string, agent: string) =>
+    call<Handoff[]>(`/api/projects/${id}/handoffs?agent=${encodeURIComponent(agent)}`),
   deleteProject: (id: string, confirm: string) =>
     call<void>(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }),
 };

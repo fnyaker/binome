@@ -27,6 +27,9 @@ mod reseau;
 #[path = "chat/coffre.rs"]
 mod coffre;
 
+#[path = "chat/contexte.rs"]
+mod contexte;
+
 type Ws = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 
 const TOKEN: &str = "test-token";
@@ -551,8 +554,8 @@ async fn a_message_without_mention_reaches_the_default_agent_and_is_kept() {
     assert_eq!(
         c.history["agents"],
         json!([
-            { "agentId": "a1", "state": "idle", "detail": null },
-            { "agentId": "a2", "state": "idle", "detail": null }
+            { "agentId": "a1", "state": "idle", "detail": null, "context": null, "commands": [] },
+            { "agentId": "a2", "state": "idle", "detail": null, "context": null, "commands": [] }
         ])
     );
     assert_eq!(c.history["permissions"], json!([]));
@@ -573,6 +576,8 @@ async fn a_message_without_mention_reaches_the_default_agent_and_is_kept() {
             "chunk:text",
             "chunk:text",
             "message:Assistant:done",
+            "commands",
+            "context",
             "state:idle",
         ]
     );

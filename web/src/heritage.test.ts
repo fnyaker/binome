@@ -152,6 +152,8 @@ describe("héritage à trois niveaux", () => {
       { cle: "networkLists", libelle: "Réseau : listes cochées", agent: true, sorte: "listes" },
       { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
       { cle: "networkBlock", libelle: "Réseau : domaines bloqués", agent: true, sorte: "domaines" },
+      { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
+      { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
     ]);
   });
 
@@ -178,7 +180,28 @@ describe("héritage à trois niveaux", () => {
       "networkLists",
       "networkAllow",
       "networkBlock",
+      "contextMax",
+      "compactAt",
     ]);
+  });
+
+  it("hérite du contexte, dont la valeur de l'application dépend du modèle", () => {
+    const s = app();
+    expect(valeurApp(s, "contextMax")).toBe("modele");
+    expect(valeurApp(s, "compactAt")).toBe("modele");
+    expect(afficher("contextMax", "modele")).toBe("selon le modèle");
+    expect(afficher("compactAt", "modele")).toBe("selon le modèle (80 % par défaut)");
+    expect(afficher("contextMax", 32000)).toBe("32\u202f000 jetons");
+    expect(afficher("compactAt", 70)).toBe("70 %");
+    expect(afficher("compactAt", 0)).toBe("jamais");
+    expect(etat(s, {}, null, "contextMax").libelle).toBe("hérité de l'application (selon le modèle)");
+    const projet = ecrire({}, "contextMax", 64000);
+    expect(projet).toEqual({ contextMax: 64000 });
+    expect(etat(s, projet, agent(), "contextMax").libelle).toBe("hérité du projet (64\u202f000 jetons)");
+    const a = ecrire(agent(), "compactAt", 0);
+    expect(etat(s, projet, a, "compactAt")).toMatchObject({ valeur: 0, source: "agent", remplace: true });
+    expect(overridesOf({ contextMax: 64000, compactAt: 0 })).toEqual({ contextMax: 64000, compactAt: 0 });
+    expect(overridesOf({ contextMax: null })).toEqual({});
   });
 
   it("hérite du réseau, listes et domaines compris", () => {
