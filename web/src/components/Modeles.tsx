@@ -1,0 +1,65 @@
+import { For, Show, onCleanup } from "solid-js";
+
+import { ModelProgress, VoiceModel, api } from "../api";
+import { formatSize, modelState } from "../voix";
+
+/** Suit la progression des téléchargements de modèles (SSE) tant que le
+ * composant qui l'appelle est affiché. */
+export function suivreProgression(onProgress: (p: ModelProgress) => void) {
+  const source = new EventSource(api.progressUrl());
+  source.onmessage = (e) => onProgress(JSON.parse(e.data) as ModelProgress);
+  onCleanup(() => source.close());
+}
+
+/** Lignes des modèles : nom, taille, licence, état, et les actions
+ * (installer ou reprendre, annuler, supprimer). */
+export default function Modeles(props: {
+  models: VoiceModel[];
+  onInstall: (id: string) => void;
+  onRemove: (id: string) => void;
+}) {
+  return (
+    <ul class="modeles">
+      <For each={props.models}>
+        {(m) => (
+          <li class="modele" data-id={m.id} data-state={m.state}>
+            <div class="modele-titre">
+              <span class="agent-name">{m.name}</span>
+              <span class="muted small">
+                {formatSize(m.size)} · {m.license}
+              </span>
+            </div>
+            <Show when={m.why}>
+              <div class="muted small">{m.why}</div>
+            </Show>
+            <div class="modele-etat">
+              <span class="chip" classList={{ ready: m.state === "installed", failed: m.state === "error" }} role="status">
+                {modelState(m)}
+              </span>
+              <Show when={m.state === "downloading"}>
+                <progress aria-label={`Téléchargement de ${m.name}`} max={m.size} value={m.received} />
+              </Show>
+              <span class="row-actions">
+                <Show when={m.source === null && m.state !== "installed" && m.state !== "downloading"}>
+                  <button class="small" aria-label={`Installer ${m.name}`} onClick={() => props.onInstall(m.id)}>
+                    {m.state === "absent" ? "Installer" : "Reprendre"}
+                  </button>
+                </Show>
+                <Show when={m.state === "downloading"}>
+                  <button class="small ghost" aria-label={`Annuler ${m.name}`} onClick={() => props.onRemove(m.id)}>
+                    Annuler
+                  </button>
+                </Show>
+                <Show when={m.removable && m.state !== "downloading"}>
+                  <button class="link small" aria-label={`Supprimer ${m.name}`} onClick={() => props.onRemove(m.id)}>
+                    Supprimer
+                  </button>
+                </Show>
+              </span>
+            </div>
+          </li>
+        )}
+      </For>
+    </ul>
+  );
+}

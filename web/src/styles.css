@@ -401,3 +401,20 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
 .audit-table td { vertical-align: top; }
 .audit-detail { word-break: break-all; max-width: 28em; }
 .champ-contexte { width: 9em; }
+
+/* Saisie vocale (docs/voix.md). */
+.chat-actions { display: flex; align-items: center; gap: var(--space-8); }
+.micro.recording { color: var(--danger); border-color: var(--danger); font-weight: 600; }
+.micro-note { max-width: 40ch; }
+.micro-proposition {
+  position: absolute; left: var(--space-12); right: var(--space-12); bottom: 100%; padding: var(--space-12);
+  background: var(--glass-2); backdrop-filter: var(--blur-2);
+  border: 1px solid var(--glass-line); border-radius: var(--radius-menu); box-shadow: var(--shadow-2); z-index: var(--z-menu);
+  animation: binome-pop var(--duration-base) var(--ease-enter);
+}
+.modeles, .outils-voix { list-style: none; margin: var(--space-8) 0; padding: 0; display: grid; gap: var(--space-8); }
+.modele { border: 1px solid var(--line); border-radius: var(--radius-field); padding: var(--space-8) var(--space-12); }
+.modele-titre, .modele-etat { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
+.modele-etat { margin-top: var(--space-4); }
+.modele-etat progress { flex: 1; min-width: 80px; accent-color: var(--accent-ink); }
+.modele .row-actions { margin-left: auto; }

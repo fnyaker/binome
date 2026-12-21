@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Overrides, ProjectAgent, ProjectInfo, Settings } from "./api";
-import { type Cle, REGLAGES, afficher, ecrire, etat, herite, lire, overridesOf, reglagesDe, valeurApp } from "./heritage";
+import { type Cle, LANGUES, REGLAGES, afficher, ecrire, etat, herite, lire, overridesOf, reglagesDe, valeurApp } from "./heritage";
 
 const app = (patch: Partial<Settings> = {}): Settings => ({
   theme: "system",
@@ -23,6 +23,12 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   networkBlock: [],
   secrets: [],
   observationDelay: 1000,
+  voiceEngine: "binome",
+  voiceModel: "auto",
+  voiceLanguage: "auto",
+  voiceAutoSend: false,
+  voiceShortcut: "Ctrl+Space",
+  modelsDir: null,
   ...patch,
 });
 
@@ -117,6 +123,30 @@ describe("héritage à trois niveaux", () => {
     // Une valeur inconnue s'affiche telle quelle.
     expect(afficher("writeMode", "autre")).toBe("autre");
     expect(afficher("inconnu" as Cle, "x")).toBe("x");
+    expect(afficher("voiceEngine", "tool")).toBe("par l'outil de dictée du PC");
+    expect(afficher("voiceModel", "auto")).toBe("automatique (le premier installé)");
+    expect(afficher("voiceModel", "whisper-small")).toBe("whisper-small");
+    expect(afficher("voiceLanguage", "fr")).toBe("français");
+    expect(afficher("voiceLanguage", "auto")).toBe("détectée");
+    expect(afficher("voiceAutoSend", true)).toBe("oui");
+    expect(afficher("voiceAutoSend", false)).toBe("non");
+  });
+
+  it("hérite la voix de l'application, et un « non » du projet la remplace", () => {
+    const s = app({ voiceAutoSend: true, voiceLanguage: "fr" });
+    expect(valeurApp(s, "voiceAutoSend")).toBe(true);
+    expect(valeurApp(s, "voiceModel")).toBe("auto");
+    expect(etat(s, {}, null, "voiceLanguage")).toEqual({ valeur: "fr", source: "application", remplace: false, libelle: "hérité de l'application (français)" });
+    const projet = ecrire({}, "voiceAutoSend", false);
+    expect(projet).toEqual({ voiceAutoSend: false });
+    expect(lire(projet, "voiceAutoSend")).toBe(false);
+    expect(etat(s, projet, null, "voiceAutoSend")).toEqual({ valeur: false, source: "projet", remplace: true, libelle: "remplacé" });
+    expect(etat(s, projet, agent(), "voiceAutoSend").libelle).toBe("hérité du projet (non)");
+    expect(LANGUES.slice(0, 3)).toEqual([
+      { valeur: "auto", libelle: "détectée" },
+      { valeur: "fr", libelle: "français" },
+      { valeur: "en", libelle: "anglais" },
+    ]);
   });
 
   it("décrit chaque réglage pour l'interface", () => {
@@ -156,6 +186,14 @@ describe("héritage à trois niveaux", () => {
       { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
       { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
       { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
+      { cle: "voiceEngine", libelle: "Voix : transcription", agent: false, sorte: "choix", choix: [
+        { valeur: "binome", libelle: "par Binome, sur ce PC" },
+        { valeur: "tool", libelle: "par l'outil de dictée du PC" },
+        { valeur: "off", libelle: "pas de micro" },
+      ] },
+      { cle: "voiceModel", libelle: "Voix : modèle", agent: false, sorte: "modele" },
+      { cle: "voiceLanguage", libelle: "Voix : langue", agent: false, sorte: "choix", choix: LANGUES },
+      { cle: "voiceAutoSend", libelle: "Voix : envoi automatique", agent: false, sorte: "case" },
     ]);
   });
 
@@ -165,7 +203,9 @@ describe("héritage à trois niveaux", () => {
     expect(projet).toEqual(REGLAGES.map((r) => r.cle));
     expect(projet).toContain("relayLimit");
     expect(agentSeul).not.toContain("relayLimit");
-    expect(agentSeul.length).toBe(projet.length - 1);
+    // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
+    expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
+    expect(agentSeul.length).toBe(projet.length - 5);
     expect(projet).toEqual([
       "writeMode",
       "containers",
@@ -185,6 +225,10 @@ describe("héritage à trois niveaux", () => {
       "contextMax",
       "compactAt",
       "observationDelay",
+      "voiceEngine",
+      "voiceModel",
+      "voiceLanguage",
+      "voiceAutoSend",
     ]);
   });
 
@@ -258,8 +302,15 @@ describe("héritage à trois niveaux", () => {
         approvals: { delete: "auto" },
         accent: "#123456",
         archived: true,
+        voiceEngine: "tool",
+        voiceModel: null,
+        voiceLanguage: "fr",
+        voiceAutoSend: false,
       };
-    expect(overridesOf(projet)).toEqual({ writeMode: "suggestion", relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" } });
+    expect(overridesOf(projet)).toEqual({
+      writeMode: "suggestion", relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" },
+      voiceEngine: "tool", voiceLanguage: "fr", voiceAutoSend: false,
+    });
     expect(overridesOf({ approvals: {} })).toEqual({});
     expect(overridesOf({})).toEqual({});
   });

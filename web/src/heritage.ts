@@ -31,9 +31,13 @@ export type Cle =
   | "networkBlock"
   | "contextMax"
   | "compactAt"
-  | "observationDelay";
+  | "observationDelay"
+  | "voiceEngine"
+  | "voiceModel"
+  | "voiceLanguage"
+  | "voiceAutoSend";
 
-type Valeur = string | number | string[];
+type Valeur = string | number | boolean | string[];
 
 /** Un réglage tel que l'interface le présente. */
 export interface Reglage {
@@ -42,9 +46,10 @@ export interface Reglage {
   /** Existe au niveau de l'agent. */
   agent: boolean;
   /** Liste de choix, champ numérique (`nombre`), limite, listes réseau à
-   * cocher, domaines à saisir, ou nombre qu'on laisse vide pour hériter
-   * (`facultatif`). */
-  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif";
+   * cocher, domaines à saisir, nombre qu'on laisse vide pour hériter
+   * (`facultatif`), case à cocher, ou modèle de la voix (la liste vient du
+   * moteur). */
+  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele";
   choix?: { valeur: string; libelle: string }[];
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
@@ -59,6 +64,31 @@ export const MODES_APPROBATION: { valeur: ApprovalMode; libelle: string }[] = [
   { valeur: "ask", libelle: "demander à chaque fois" },
   { valeur: "first", libelle: "demander la première fois" },
   { valeur: "auto", libelle: "automatique" },
+];
+
+export const MOTEURS_VOIX = [
+  { valeur: "binome", libelle: "par Binome, sur ce PC" },
+  { valeur: "tool", libelle: "par l'outil de dictée du PC" },
+  { valeur: "off", libelle: "pas de micro" },
+];
+
+/** Langues de la dictée : `auto`, puis les plus courantes (Whisper en connaît
+ * une centaine, Parakeet les reconnaît seul). */
+export const LANGUES = [
+  { valeur: "auto", libelle: "détectée" },
+  { valeur: "fr", libelle: "français" },
+  { valeur: "en", libelle: "anglais" },
+  { valeur: "de", libelle: "allemand" },
+  { valeur: "es", libelle: "espagnol" },
+  { valeur: "it", libelle: "italien" },
+  { valeur: "pt", libelle: "portugais" },
+  { valeur: "nl", libelle: "néerlandais" },
+  { valeur: "pl", libelle: "polonais" },
+  { valeur: "uk", libelle: "ukrainien" },
+  { valeur: "ru", libelle: "russe" },
+  { valeur: "ar", libelle: "arabe" },
+  { valeur: "zh", libelle: "chinois" },
+  { valeur: "ja", libelle: "japonais" },
 ];
 
 const CONTENEURS = CONTAINER_CHOICES.map((c) => ({ valeur: c.value, libelle: c.label }));
@@ -88,6 +118,11 @@ export const REGLAGES: Reglage[] = [
   { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
   { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
   { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
+  // La voix est celle du projet : le champ du fil s'adresse à plusieurs agents.
+  { cle: "voiceEngine", libelle: "Voix : transcription", agent: false, sorte: "choix", choix: MOTEURS_VOIX },
+  { cle: "voiceModel", libelle: "Voix : modèle", agent: false, sorte: "modele" },
+  { cle: "voiceLanguage", libelle: "Voix : langue", agent: false, sorte: "choix", choix: LANGUES },
+  { cle: "voiceAutoSend", libelle: "Voix : envoi automatique", agent: false, sorte: "case" },
 ];
 
 /** Réglages dont la valeur de l'application dépend du modèle de l'agent
@@ -133,6 +168,8 @@ export function valeurApp(s: Settings, cle: Cle): Valeur {
 /** La valeur en mots. */
 export function afficher(cle: Cle, valeur: Valeur): string {
   if (Array.isArray(valeur)) return valeur.length === 0 ? "aucun" : valeur.join(", ");
+  if (typeof valeur === "boolean") return valeur ? "oui" : "non";
+  if (cle === "voiceModel") return valeur === "auto" ? "automatique (le premier installé)" : String(valeur);
   if (cle === "cpus" || cle === "memory") {
     if (valeur === "auto") return cle === "cpus" ? "automatique (moitié des cœurs)" : "automatique (4 Go)";
     if (valeur === "none") return "aucune limite";
@@ -178,6 +215,10 @@ const CHAMPS = [
   "contextMax",
   "compactAt",
   "observationDelay",
+  "voiceEngine",
+  "voiceModel",
+  "voiceLanguage",
+  "voiceAutoSend",
 ] as const;
 
 /** Les seuls réglages remplacés d'un projet (ou d'un agent), sans valeur nulle. */

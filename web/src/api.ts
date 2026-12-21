@@ -52,6 +52,10 @@ export type Limit = "auto" | "none" | number;
  * (voir `docs/securite.md`). */
 export type NetworkMode = "allowlist" | "blocklist" | "unlimited";
 
+/** Qui transcrit la voix : Binome (modèle local), l'outil de dictée du PC,
+ * ou personne (pas de micro). Voir `docs/voix.md`. */
+export type VoiceEngine = "binome" | "tool" | "off";
+
 /** Ce qu'un projet ou un agent remplace ; absent (ou `null`) : hérité. */
 export interface Overrides {
   writeMode?: WriteMode | null;
@@ -76,6 +80,11 @@ export interface Overrides {
   compactAt?: number | null;
   /** Calme attendu avant qu'une observation se déclenche, en ms. */
   observationDelay?: number | null;
+  /** Voix : projet seulement. */
+  voiceEngine?: VoiceEngine | null;
+  voiceModel?: string | null;
+  voiceLanguage?: string | null;
+  voiceAutoSend?: boolean | null;
 }
 
 /** Contexte réglé pour un modèle ; absent : le défaut (annoncé, 80 %). */
@@ -221,6 +230,89 @@ export interface Settings {
   secrets: SecretRef[];
   /** Calme attendu avant qu'une observation se déclenche, en ms (1000). */
   observationDelay: number;
+  /** Qui transcrit la voix. */
+  voiceEngine: VoiceEngine;
+  /** `auto` : le premier modèle installé. */
+  voiceModel: string;
+  /** `auto` : détectée. */
+  voiceLanguage: string;
+  /** Le texte dicté part sans attendre. */
+  voiceAutoSend: boolean;
+  /** Touche « maintenir pour parler ». */
+  voiceShortcut: string;
+  /** Dossier des modèles ; `null` : `~/Binome/modeles`. */
+  modelsDir: string | null;
+}
+
+/** Un outil de dictée du PC (VoxType, hyprwhspr…). */
+export interface VoiceTool {
+  id: string;
+  name: string;
+  path: string;
+  version: string | null;
+  /** Le binaire répond et son service tourne. */
+  working: boolean;
+  service: "active" | "inactive" | null;
+  shortcut: string | null;
+  /** Binome sait déclencher son enregistrement. */
+  controllable: boolean;
+}
+
+export type ModelState = "absent" | "partial" | "installed" | "downloading" | "error";
+
+/** Un modèle du catalogue, ou trouvé chez un outil du PC (`source`). */
+export interface VoiceModel {
+  id: string;
+  name: string;
+  engine: "whisper" | "parakeet" | "silero";
+  usage: "transcription" | "vad";
+  size: number;
+  languages: string;
+  license: string;
+  why: string;
+  source: string | null;
+  state: ModelState;
+  received: number;
+  message: string | null;
+  usable: boolean;
+  reason: string | null;
+  removable: boolean;
+}
+
+/** Un événement du flux de progression des téléchargements. */
+export interface ModelProgress {
+  id: string;
+  state: ModelState;
+  received: number;
+  total: number;
+  message: string | null;
+}
+
+/** Ce que fait le bouton micro. */
+export type VoiceAction =
+  | { kind: "record"; model: string }
+  | { kind: "propose" }
+  | { kind: "tool"; tool: string }
+  | { kind: "off" };
+
+/** L'état de la voix (`GET /api/voix`). */
+export interface VoiceStatus {
+  settings: { engine: VoiceEngine; model: string; language: string; autoSend: boolean; shortcut: string };
+  tools: VoiceTool[];
+  models: VoiceModel[];
+  engines: string[];
+  modelsDir: string;
+  action: VoiceAction;
+}
+
+/** Ce qu'a donné une transcription. */
+export interface Transcript {
+  text: string;
+  heard: boolean;
+  language: string;
+  duration: number;
+  elapsedMs: number;
+  model: string;
 }
 
 /** Une liste toute faite de domaines. */
@@ -390,6 +482,27 @@ export const api = {
     call<Handoff[]>(`/api/projects/${id}/handoffs?agent=${encodeURIComponent(agent)}`),
   deleteProject: (id: string, confirm: string) =>
     call<void>(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }),
+  /** L'état de la voix, avec les réglages effectifs du projet s'il est donné. */
+  voix: (projet?: string) =>
+    call<VoiceStatus>(projet === undefined ? "/api/voix" : `/api/voix?projet=${encodeURIComponent(projet)}`),
+  scanVoix: () => call<VoiceTool[]>("/api/voix/scan", { method: "POST" }),
+  installModel: (id: string) => call<void>(`/api/voix/modeles/${encodeURIComponent(id)}`, { method: "POST" }),
+  /** Annule le téléchargement en cours, sinon supprime le modèle. */
+  removeModel: (id: string) => call<void>(`/api/voix/modeles/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  toggleTool: (id: string) => call<void>(`/api/voix/outils/${encodeURIComponent(id)}/basculer`, { method: "POST" }),
+  /** Le flux SSE de la progression (le jeton passe dans l'adresse). */
+  progressUrl: () => `/api/voix/modeles/progression?token=${sessionToken()}`,
+  /** Transcrit un enregistrement WAV ; le texte revient sans être envoyé. */
+  transcribe: async (wav: ArrayBuffer, projet?: string): Promise<Transcript> => {
+    const path = projet === undefined ? "/api/voix/transcrire" : `/api/voix/transcrire?projet=${encodeURIComponent(projet)}`;
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "content-type": "audio/wav", "x-binome-token": sessionToken() },
+      body: wav,
+    });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json() as Promise<Transcript>;
+  },
 };
 
 /** Les paramètres d'un filtre du journal d'audit, sans les champs vides. */

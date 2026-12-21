@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +24,63 @@ const CIBLE = resolve(RACINE, process.env.CARGO_TARGET_DIR || "target", "debug")
 // `binome-mcp` y est le pont Node de l'image, lancé avec le Node de Playwright.
 const MCP_JS = resolve(RACINE, "crates/binome-agents/src/binome-mcp.js");
 
+// Voix (e2e/voix.spec.ts) : un faux modèle servi en local, un catalogue qui
+// ne contient que lui, et un faux moteur qui répond toujours la même phrase.
+// Rien ne part sur Internet.
+const PORT_MODELES = 7172;
+const VOIX = mkdtempSync(join(tmpdir(), "binome-e2e-voix-"));
+const FAUX_MODELE = Buffer.alloc(300_000, "faux modèle ");
+writeFileSync(join(VOIX, "ggml-faux.bin"), FAUX_MODELE);
+const CATALOGUE = join(VOIX, "catalogue.json");
+writeFileSync(
+  CATALOGUE,
+  JSON.stringify([
+    {
+      id: "faux",
+      name: "Faux modèle",
+      engine: "whisper",
+      usage: "transcription",
+      languages: "toutes",
+      license: "MIT",
+      page: `http://127.0.0.1:${PORT_MODELES}/`,
+      why: "Pour le test navigateur.",
+      files: [
+        {
+          name: "ggml-faux.bin",
+          url: `http://127.0.0.1:${PORT_MODELES}/ggml-faux.bin`,
+          size: FAUX_MODELE.length,
+          sha256: createHash("sha256").update(FAUX_MODELE).digest("hex"),
+        },
+      ],
+    },
+  ]),
+);
+// Le micro simulé de Chromium lit ce son en boucle : un la continu, que la
+// détection de la parole par l'énergie prend pour de la parole.
+const SON = join(VOIX, "micro.wav");
+writeFileSync(SON, la(48_000, 2));
+const PHRASE_DICTEE = "bonjour depuis le micro";
+
+/** Un WAV mono 16 bits de `secondes` de la à 440 Hz. */
+function la(rate: number, secondes: number): Buffer {
+  const n = rate * secondes;
+  const b = Buffer.alloc(44 + 2 * n);
+  b.write("RIFF", 0);
+  b.writeUInt32LE(36 + 2 * n, 4);
+  b.write("WAVEfmt ", 8);
+  b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24);
+  b.writeUInt32LE(rate * 2, 28);
+  b.writeUInt16LE(2, 32);
+  b.writeUInt16LE(16, 34);
+  b.write("data", 36);
+  b.writeUInt32LE(2 * n, 40);
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(12_000 * Math.sin((2 * Math.PI * 440 * i) / rate)), 44 + 2 * i);
+  return b;
+}
+
 export default defineConfig({
   testDir: "e2e",
   timeout: 30_000,
@@ -35,7 +93,12 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     trace: "off",
-    launchOptions: { executablePath: process.env.PW_CHROMIUM || undefined },
+    launchOptions: {
+      executablePath: process.env.PW_CHROMIUM || undefined,
+      // Micro simulé, accordé sans demander (e2e/voix.spec.ts).
+      args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${SON}`],
+    },
+    permissions: ["microphone"],
   },
   // Toute la suite passe dans les deux thèmes : le réglage par défaut (Système)
   // suit le navigateur, sombre (Encre) puis clair (Papier).
@@ -43,17 +106,27 @@ export default defineConfig({
     { name: "encre", use: { colorScheme: "dark" } },
     { name: "papier", use: { colorScheme: "light" } },
   ],
-  webServer: {
-    // La compilation garde l'environnement d'origine (cargo introuvable sinon) ;
-    // seul le moteur lancé ensuite reçoit l'environnement restreint.
-    command:
-      `cargo build -q -p binome -p binome-agents --bins && ` +
-      `env -i PATH=${HARNAIS}:/usr/bin:/bin HOME=${HOME} BINOME_FAUX_HARNESS=${CIBLE}/binome-faux-harness ` +
-      `BINOME_NODE=${process.execPath} BINOME_MCP_JS=${MCP_JS} BINOME_TROUSSEAU=memoire ` +
-      `${CIBLE}/binome --port ${PORT} --no-open --token e2e --data ${DATA}`,
-    cwd: "..",
-    url: `http://127.0.0.1:${PORT}/api/health`,
-    timeout: 300_000,
-    reuseExistingServer: false,
-  },
+  webServer: [
+    {
+      // La compilation garde l'environnement d'origine (cargo introuvable sinon) ;
+      // seul le moteur lancé ensuite reçoit l'environnement restreint.
+      command:
+        `cargo build -q -p binome -p binome-agents --bins && ` +
+        `env -i PATH=${HARNAIS}:/usr/bin:/bin HOME=${HOME} BINOME_FAUX_HARNESS=${CIBLE}/binome-faux-harness ` +
+        `BINOME_NODE=${process.execPath} BINOME_MCP_JS=${MCP_JS} BINOME_TROUSSEAU=memoire ` +
+        `BINOME_CATALOGUE_MODELES=${CATALOGUE} BINOME_FAUX_TRANSCRIPTEUR="${PHRASE_DICTEE}" ` +
+        `${CIBLE}/binome --port ${PORT} --no-open --token e2e --data ${DATA}`,
+      cwd: "..",
+      url: `http://127.0.0.1:${PORT}/api/health`,
+      timeout: 300_000,
+      reuseExistingServer: false,
+    },
+    {
+      // Le faux serveur de modèles : sert les fichiers de VOIX.
+      command: `${process.execPath} e2e/faux-modeles.mjs ${PORT_MODELES} ${VOIX}`,
+      url: `http://127.0.0.1:${PORT_MODELES}/sante`,
+      timeout: 30_000,
+      reuseExistingServer: false,
+    },
+  ],
 });

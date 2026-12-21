@@ -23,6 +23,12 @@ const settings = (): Settings => ({
   networkBlock: [],
   secrets: [],
   observationDelay: 1000,
+  voiceEngine: "binome",
+  voiceModel: "auto",
+  voiceLanguage: "auto",
+  voiceAutoSend: false,
+  voiceShortcut: "Ctrl+Space",
+  modelsDir: null,
 });
 
 const harness = (id: string, options: ConfigOption[] = []): Harness => ({

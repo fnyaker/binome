@@ -26,6 +26,8 @@ import { commandesDe, completeCommand, insertCommand } from "../contexte";
 import { Inline, parseMarkdown } from "../markdown";
 import { permissionLabel } from "../securite";
 import { ProjectSync } from "../sync";
+import { insertText } from "../voix";
+import Micro from "./Micro";
 
 const TOOL_LABELS = { pending: "en attente", in_progress: "en cours", completed: "terminé", failed: "échec" };
 const PLAN_MARKS = { pending: "[ ]", in_progress: "[~]", completed: "[x]" };
@@ -621,7 +623,24 @@ export default function ChatPanel(props: {
               <span class="chat-recipients muted small" aria-label="Destinataires">
                 → {to().map((a) => a.name).join(", ")}
               </span>
-              <button class="send" aria-label="Envoyer" disabled={!text().trim()} onClick={send}>Envoyer</button>
+              <span class="chat-actions">
+                <Micro
+                  projectId={sync.projectId}
+                  onText={(dicte) => {
+                    const r = insertText(text(), input?.selectionStart ?? text().length, dicte);
+                    setText(r.text);
+                    setCaret(r.caret);
+                    setUnsent(false);
+                    queueMicrotask(() => {
+                      input?.focus();
+                      input?.setSelectionRange(r.caret, r.caret);
+                    });
+                  }}
+                  onSend={send}
+                  onFocus={() => input?.focus()}
+                />
+                <button class="send" aria-label="Envoyer" disabled={!text().trim()} onClick={send}>Envoyer</button>
+              </span>
             </div>
             <Show when={unsent()}><p class="error small">Hors ligne : message non envoyé.</p></Show>
           </Show>

@@ -17,13 +17,15 @@ export default function ReglagesHerites(props: {
   onAgent: (a: ProjectAgent) => void;
   /** Les listes toutes faites du réseau. */
   catalogue?: NetworkCatalog;
+  /** Les modèles de transcription proposés pour la voix (`GET /api/voix`). */
+  modeles?: { valeur: string; libelle: string }[];
 }) {
   // "" : le projet ; sinon l'id d'un agent.
   const [niveau, setNiveau] = createSignal("");
   const agent = () => props.agents.find((a) => a.id === niveau()) ?? null;
   const nom = () => agent()?.name ?? "Projet";
   const reglages = () => reglagesDe(agent() ? "agent" : "projet");
-  const changer = (cle: Cle, valeur: string | number | string[] | undefined) => {
+  const changer = (cle: Cle, valeur: string | number | boolean | string[] | undefined) => {
     const a = agent();
     if (a) props.onAgent(ecrire(a, cle, valeur));
     else props.onProjet(ecrire(props.projet, cle, valeur));
@@ -39,13 +41,27 @@ export default function ReglagesHerites(props: {
             <For each={p.r.choix}>{(c) => <option value={c.valeur}>{c.libelle}</option>}</For>
           </select>
         </Match>
+        <Match when={p.r.sorte === "modele"}>
+          <select aria-label={label()} value={String(e().valeur)} onChange={(ev) => changer(p.r.cle, ev.currentTarget.value)}>
+            <option value="auto">{afficher(p.r.cle, "auto")}</option>
+            <For each={props.modeles ?? []}>{(c) => <option value={c.valeur}>{c.libelle}</option>}</For>
+          </select>
+        </Match>
+        <Match when={p.r.sorte === "case"}>
+          <input
+            type="checkbox"
+            aria-label={label()}
+            checked={e().valeur === true}
+            onChange={(ev) => changer(p.r.cle, ev.currentTarget.checked)}
+          />
+        </Match>
         <Match when={p.r.sorte === "nombre"}>
           <input
             type="number"
             min={p.r.min}
             step="1"
             aria-label={label()}
-            value={e().valeur}
+            value={e().valeur as number}
             onChange={(ev) => {
               const v = ev.currentTarget.valueAsNumber;
               if (Number.isFinite(v)) changer(p.r.cle, Math.max(p.r.min ?? 0, Math.floor(v)));

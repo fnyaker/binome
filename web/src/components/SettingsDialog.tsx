@@ -29,6 +29,7 @@ import LimitField from "./LimitField";
 import Modal from "./Modal";
 import { DomainesField, ListesReseau } from "./Reseau";
 import SecretsSection from "./SecretsSection";
+import VoixSection from "./VoixSection";
 
 /** Liste déroulante d'une option de session (modèle, effort). `null` : la
  * valeur par défaut du harness. */
@@ -375,6 +376,8 @@ export default function SettingsDialog(props: { onClose: () => void }) {
             </section>
 
             <SecretsSection />
+
+            <VoixSection settings={s()} save={save} />
 
             <FoldersSection
               folders={s().extraFolders ?? []}

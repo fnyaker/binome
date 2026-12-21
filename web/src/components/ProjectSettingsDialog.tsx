@@ -45,6 +45,9 @@ export default function ProjectSettingsDialog(props: {
   const [settings] = createResource(api.settings);
   const [discovery] = createResource(api.harnesses);
   const [catalogue] = createResource(api.networkLists);
+  const [voix] = createResource(() => api.voix());
+  const modeles = () =>
+    (voix()?.models ?? []).filter((m) => m.usage === "transcription").map((m) => ({ valeur: m.id, libelle: m.name }));
   const [agents, setAgents] = createSignal<ProjectAgent[]>(props.project.agents);
   // Liste mise à jour de l'extérieur (création ou arrêt de sous-agents).
   // Seul un changement de la liste des ids est repris : la réponse de notre
@@ -328,6 +331,7 @@ export default function ProjectSettingsDialog(props: {
               catalogue={catalogue()}
               onProjet={(o) => save(agents(), { overrides: o })}
               onAgent={(a) => save(replaceAgent(agents(), a))}
+              modeles={modeles()}
             />
           )}
         </Show>

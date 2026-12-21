@@ -52,6 +52,12 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Raccourci d'arrêt d'urgence (`emergencyShortcut`) | `Ctrl+Shift+Backspace` | non | non |
 | Notification d'approbation (§ 9) | éteinte | non (choix du navigateur) | non |
 | Délai des observations (`observationDelay`, ms, voir [notifier.md](notifier.md)) | 1000 | oui | oui |
+| Voix : transcription (`voiceEngine`) | `binome` | oui | non (le champ du fil sert à tous les agents) |
+| Voix : modèle (`voiceModel`) | `auto` | oui | non |
+| Voix : langue (`voiceLanguage`) | `auto` | oui | non |
+| Voix : envoi automatique (`voiceAutoSend`) | `false` | oui | non |
+| Voix : maintenir pour parler (`voiceShortcut`) | `Ctrl+Space` | non | non |
+| Dossier des modèles (`modelsDir`) | `null` (`~/Binome/modeles`) | non | non |
 | Projet archivé (`archived`) | — | `false` | non |
 
 Les réglages du projet et de l'agent sont rangés **à plat**, à côté des champs

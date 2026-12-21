@@ -1,0 +1,89 @@
+import { type Page, expect, test } from "@playwright/test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// Saisie vocale (docs/voix.md) : micro simulé par Chromium (un la continu,
+// voir playwright.config.ts), faux modèle servi en local, faux moteur qui
+// répond toujours la même phrase.
+
+const PHRASE = "bonjour depuis le micro";
+const entetes = { "x-binome-token": "e2e" };
+const champ = (p: Page) => p.locator('textarea[aria-label="Message"]');
+
+async function regler(page: Page, patch: Record<string, unknown>) {
+  const reglages = await (await page.request.get("/api/settings", { headers: entetes })).json();
+  const res = await page.request.put("/api/settings", { headers: entetes, data: { ...reglages, ...patch } });
+  expect(res.ok()).toBeTruthy();
+}
+
+// Les modèles vont dans un dossier à part : le dossier personnel simulé reste
+// celui qu'attend e2e/dossiers.spec.ts. Chaque test part sans modèle.
+test.beforeEach(async ({ page }) => {
+  const modelsDir = mkdtempSync(join(tmpdir(), "binome-e2e-modeles-"));
+  await regler(page, { voiceEngine: "binome", voiceAutoSend: false, voiceShortcut: "Ctrl+Space", modelsDir });
+});
+test.afterEach(async ({ page }) => {
+  await regler(page, { voiceAutoSend: false, modelsDir: null });
+});
+
+/** Le faux harness par défaut, puis un projet. */
+async function projet(page: Page, nom: string) {
+  await regler(page, { defaultHarness: "opencode" });
+  await page.goto("/#token=e2e");
+  await page.locator(".new-project input").fill(nom);
+  await page.locator(".new-project button").click();
+  await expect(page.locator(".status.online")).toBeVisible();
+  await expect(page.locator(".agent-pill")).toContainText("Assistant");
+}
+
+test("sans modèle, le micro propose d'en installer un, puis la dictée écrit dans le champ sans envoyer", async ({ page }) => {
+  await projet(page, "Dictée");
+  await page.getByRole("button", { name: "Dicter" }).click();
+
+  // Aucun modèle : la proposition, avec le faux modèle du catalogue.
+  const proposition = page.getByRole("dialog", { name: "Installer un modèle de transcription" });
+  await expect(proposition).toContainText("Faux modèle");
+  await expect(proposition).toContainText("à installer");
+  await proposition.getByRole("button", { name: "Installer Faux modèle" }).click();
+  await expect(proposition).toBeHidden();
+  await expect(page.locator(".micro-note")).toHaveText("Modèle installé : tu peux dicter.");
+
+  // Au bouton : enregistre, puis transcrit.
+  await champ(page).fill("Note :");
+  await page.getByRole("button", { name: "Dicter" }).click();
+  const stop = page.getByRole("button", { name: "Arrêter la dictée" });
+  await expect(stop).toHaveAttribute("aria-pressed", "true");
+  await page.waitForTimeout(1200);
+  await stop.click();
+  await expect(champ(page)).toHaveValue(`Note : ${PHRASE}`);
+  await expect(page.getByRole("button", { name: "Dicter" })).toBeEnabled();
+  // Le texte attend dans le champ : rien n'est parti.
+  await expect(page.locator("article.chat-message")).toHaveCount(0);
+
+  // À la touche maintenue : la dictée suit le texte déjà là.
+  await champ(page).focus();
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Space");
+  await expect(page.getByRole("button", { name: "Arrêter la dictée" })).toBeVisible();
+  await page.waitForTimeout(1200);
+  await page.keyboard.up("Space");
+  await page.keyboard.up("Control");
+  await expect(champ(page)).toHaveValue(`Note : ${PHRASE} ${PHRASE}`);
+  await expect(page.locator("article.chat-message")).toHaveCount(0);
+});
+
+test("les Réglages listent les modèles et règlent la voix", async ({ page }) => {
+  await page.goto("/#token=e2e");
+  await page.getByTitle("Réglages", { exact: true }).click();
+  const voix = page.getByRole("dialog", { name: "Réglages" }).locator("section.voix");
+  await expect(voix.locator('.modele[data-id="faux"]')).toContainText("à installer");
+  await voix.getByRole("button", { name: "Installer Faux modèle" }).click();
+  await expect(voix.locator('.modele[data-id="faux"]')).toContainText("installé");
+  await voix.getByLabel("Voix : envoi automatique").check();
+  await expect
+    .poll(async () => (await (await page.request.get("/api/settings", { headers: entetes })).json()).voiceAutoSend)
+    .toBe(true);
+  await voix.getByRole("button", { name: "Supprimer Faux modèle" }).click();
+  await expect(voix.locator('.modele[data-id="faux"]')).toContainText("à installer");
+});
