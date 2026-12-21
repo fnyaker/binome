@@ -569,6 +569,12 @@ async fn an_agent_observes_a_topic_and_hears_when_it_is_published() {
     let curseur = e
         .carte_bus("a2", "Curseur", "root", json!({ "publie": ["curseur"] }))
         .await;
+    // Un événement d'avant l'observation ne compte pas.
+    e.emettre(
+        &curseur,
+        json!({ "sujet": "curseur", "donnees": 0, "portee": "projet" }),
+    )
+    .await;
     let text = e
         .ok(
             "a1",
@@ -632,6 +638,28 @@ async fn an_agent_observes_a_topic_and_hears_when_it_is_published() {
              Consigne : Recalcule.\n\n\
              Lis-les avec lire_evenements (sujet « curseur », depuis {point})."
         ),
+    );
+    assert!(point > 0, "{point}");
+    c.expect("réponse", is_message("Assistant", "done")).await;
+    e.quiet().await;
+    // Le déclenchement suivant repart du dernier événement envoyé.
+    e.emettre(
+        &curseur,
+        json!({ "sujet": "curseur", "donnees": 4, "portee": "projet" }),
+    )
+    .await;
+    let msg = c
+        .expect("deuxième observation", |v| {
+            v["type"] == "message"
+                && v["message"]["text"]
+                    .as_str()
+                    .is_some_and(|t| t.starts_with("@Assistant Observation"))
+        })
+        .await;
+    let texte = msg["message"]["text"].as_str().unwrap();
+    assert!(
+        texte.contains("a reçu un événement.\n\n") && texte.ends_with(&format!("depuis {h}).")),
+        "{texte}"
     );
     c.expect("réponse", is_message("Assistant", "done")).await;
     e.quiet().await;

@@ -305,9 +305,10 @@ fn data_must_respect_the_publisher_and_the_listeners_in_scope() {
         Ok(())
     );
     // La taille.
-    let gros = json!("a".repeat(MAX_DONNEES - 2));
+    // 64 Kio : 65 536 octets, guillemets compris.
+    let gros = json!("a".repeat(65_534));
     assert_eq!(verifier_donnees(&[], "x", None, None, &gros), Ok(()));
-    let trop = json!("a".repeat(MAX_DONNEES - 1));
+    let trop = json!("a".repeat(65_535));
     assert_eq!(
         verifier_donnees(&[], "x", None, None, &trop).unwrap_err(),
         "La donnée de « x » dépasse 64 Kio une fois en JSON."
