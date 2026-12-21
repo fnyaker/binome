@@ -59,6 +59,7 @@ function domaine(saisi: string): string | null {
 export function lireDomaines(texte: string): { domaines: string[]; erreur: string | null } {
   const domaines: string[] = [];
   let erreur: string | null = null;
+  // Stryker disable next-line Regex: sans « + », les morceaux vides sont retirés par le filtre, même résultat.
   for (const saisi of texte.split(/[\s,;]+/).filter((x) => x !== "")) {
     const d = domaine(saisi);
     if (d === null) erreur ??= `« ${saisi} » n'est pas un nom de domaine`;

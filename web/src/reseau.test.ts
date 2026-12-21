@@ -67,7 +67,7 @@ describe("réseau des conteneurs", () => {
       erreur: null,
     });
     expect(lireDomaines("10.0.0.2").domaines).toEqual(["10.0.0.2"]);
-    for (const faux of ["http://exemple.fr", "a..b", "-a.fr", "a-.fr", "a/b", `${"a".repeat(64)}.fr`, "*."]) {
+    for (const faux of ["a*.b.fr", "http://exemple.fr", "a..b", "-a.fr", "a-.fr", "a/b", `${"a".repeat(64)}.fr`, "*."]) {
       expect(lireDomaines(`ok.fr ${faux}`)).toEqual({ domaines: ["ok.fr"], erreur: `« ${faux} » n'est pas un nom de domaine` });
     }
     // 63 caractères par étiquette, 253 en tout.
@@ -97,7 +97,7 @@ describe("coffre à secrets", () => {
     expect(valeurSecretErreur("abcd")).toBeNull();
     expect(valeurSecretErreur("")).toBeNull();
     expect(valeurSecretErreur("abc")).toBe("un secret fait au moins 4 caractères : plus court, il ne pourrait pas être masqué");
-    expect(MASQUE).not.toContain("a");
+    expect(MASQUE).toBe("••••••••");
   });
 
   it("dit quels agents reçoivent un secret et en coche un", () => {
@@ -108,6 +108,7 @@ describe("coffre à secrets", () => {
     expect(agentsDuSecret(undefined, roster)).toBe("tous les agents");
     expect(agentsDuSecret(["a2", "perdu"], roster)).toBe("Critique");
     expect(agentsDuSecret([], roster)).toBe("aucun agent");
+    expect(agentsDuSecret(["a1", "a2"], roster)).toBe("Assistant, Critique");
     // Décocher depuis « tous » garde les autres agents.
     expect(basculerAgent(undefined, "a1", roster)).toEqual(["a2"]);
     expect(basculerAgent(["a2"], "a1", roster)).toBeUndefined();
@@ -118,13 +119,19 @@ describe("coffre à secrets", () => {
 
 describe("journal d'audit", () => {
   it("nomme chaque sorte d'entrée", () => {
-    expect(AUDIT_KINDS.map((k) => k.kind)).toEqual(["tool", "command", "file", "network", "approval"]);
+    expect(AUDIT_KINDS).toEqual([
+      { kind: "tool", label: "Outil MCP" },
+      { kind: "command", label: "Commande" },
+      { kind: "file", label: "Fichier" },
+      { kind: "network", label: "Réseau" },
+      { kind: "approval", label: "Approbation" },
+    ]);
     expect(auditKindLabel("network")).toBe("Réseau");
     expect(auditKindLabel("tool")).toBe("Outil MCP");
   });
 
   it("donne le numéro à partir duquel lire les plus anciennes", () => {
     expect(plusAncien([])).toBeUndefined();
-    expect(plusAncien([{ seq: 9 }, { seq: 4 }])).toBe(4);
+    expect(plusAncien([{ seq: 9 }, { seq: 4 }, { seq: 2 }])).toBe(2);
   });
 });

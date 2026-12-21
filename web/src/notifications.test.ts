@@ -49,7 +49,16 @@ describe("notifications système", () => {
     expect(await activerNotifications()).toBe("granted");
     expect(FausseNotification.requestPermission).toHaveBeenCalledOnce();
     expect(notificationsActives()).toBe(true);
+    expect(localStorage.getItem("binome.notifications")).toBe("1");
     desactiverNotifications();
+    expect(notificationsActives()).toBe(false);
+  });
+
+  it("restent éteintes si l'humain ferme la demande sans répondre", async () => {
+    FausseNotification.permission = "default";
+    expect(await activerNotifications()).toBe("default");
+    // Accordée plus tard dans le navigateur : il faut quand même les rallumer.
+    FausseNotification.permission = "granted";
     expect(notificationsActives()).toBe(false);
   });
 
@@ -74,6 +83,7 @@ describe("notifications système", () => {
   it("repère les demandes nouvelles", () => {
     expect(nouvellesDemandes([demande("r1")], [demande("r1"), demande("r2")]).map((p) => p.requestId)).toEqual(["r2"]);
     expect(nouvellesDemandes([demande("r1")], [])).toEqual([]);
+    expect(nouvellesDemandes([demande("r1"), demande("r2")], [demande("r2")])).toEqual([]);
   });
 
   it("préviennent d'une demande seulement si la page n'est pas sous les yeux", async () => {
