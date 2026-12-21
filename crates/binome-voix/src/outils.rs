@@ -200,7 +200,8 @@ pub async fn toggle(tool: &Tool) -> Result<(), String> {
     Err(format!("{} a échoué : {why}", tool.name))
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
+#[cfg(unix)]
 pub(crate) mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;

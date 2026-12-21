@@ -415,5 +415,6 @@ fn cached<'a, T: ?Sized>(
     Ok(slot.as_mut().expect("rempli juste avant").1.as_mut())
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
+#[cfg(unix)]
 mod tests;
