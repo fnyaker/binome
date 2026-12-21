@@ -703,4 +703,19 @@ mod tests {
         assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
         assert_ne!(a, super::random_token());
     }
+
+    #[test]
+    fn each_api_error_has_its_status() {
+        use super::ApiError;
+        use axum::response::IntoResponse;
+        let status = |e: ApiError| e.into_response().status().as_u16();
+        assert_eq!(status(ApiError::NotFound("x".into())), 404);
+        assert_eq!(status(ApiError::BadRequest("x".into())), 400);
+        assert_eq!(status(ApiError::Conflict("x".into())), 409);
+        // Un moteur de transcription qui ne répond pas : 503 ; le trousseau
+        // injoignable garde son 500 (voir docs/securite.md).
+        assert_eq!(status(ApiError::EngineDown("x".into())), 503);
+        assert_eq!(status(ApiError::Unavailable("x".into())), 500);
+        assert_eq!(status(ApiError::Internal(anyhow::anyhow!("x"))), 500);
+    }
 }
