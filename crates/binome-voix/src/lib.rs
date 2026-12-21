@@ -344,11 +344,7 @@ impl Voice {
         let model = choose(&models, &prefs.model)
             .cloned()
             .ok_or(VoiceError::NoModel)?;
-        // Silero s'il est prêt (et pas de faux moteur), sinon l'énergie.
-        let silero = models
-            .iter()
-            .find(|m| m.usage == Usage::Vad && m.ready() && self.fake.is_none())
-            .and_then(|m| m.path.clone());
+        let silero = vad_path(&models, self.fake.is_some());
         let language = prefs.language.clone();
         let me = self.clone();
         tokio::task::spawn_blocking(move || me.transcribe_now(&wav, &model, silero, language))
@@ -403,6 +399,18 @@ impl Voice {
 }
 
 /// Le contenu d'un emplacement de modèle chargé, rechargé si le chemin change.
+/// Silero VAD s'il est prêt (et pas de faux moteur) ; sinon `None` : la
+/// détection par l'énergie.
+fn vad_path(models: &[ModelEntry], fake: bool) -> Option<PathBuf> {
+    if fake {
+        return None;
+    }
+    models
+        .iter()
+        .find(|m| m.usage == Usage::Vad && m.ready())
+        .and_then(|m| m.path.clone())
+}
+
 fn cached<'a, T: ?Sized>(
     slot: &'a mut Option<(PathBuf, Box<T>)>,
     path: &Path,

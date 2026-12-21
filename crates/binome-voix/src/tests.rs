@@ -430,3 +430,38 @@ fn a_loaded_model_is_kept_until_its_path_changes() {
     // Un échec ne garde pas l'ancien modèle sous le nouveau chemin.
     assert!(slot.is_none());
 }
+
+#[test]
+fn silero_sert_s_il_est_pret_et_sans_faux_moteur() {
+    let with_path = |mut m: ModelEntry| {
+        m.path = Some(PathBuf::from(format!("/m/{}", m.id)));
+        m
+    };
+    let vad = with_path(entry("vad", Usage::Vad, State::Installed, true));
+    let wh = with_path(entry("wh", Usage::Transcription, State::Installed, true));
+    let models = vec![wh.clone(), vad.clone()];
+    assert_eq!(vad_path(&models, false), Some(PathBuf::from("/m/vad")));
+    // Le faux moteur garde la détection par l'énergie.
+    assert_eq!(vad_path(&models, true), None);
+    // Un modèle de transcription n'est pas un détecteur.
+    assert_eq!(vad_path(&[wh], false), None);
+    // Pas installé, ou inutilisable : l'énergie.
+    let mut partial = vad.clone();
+    partial.state = State::Partial;
+    assert_eq!(vad_path(&[partial], false), None);
+    let mut unusable = vad;
+    unusable.usable = false;
+    assert_eq!(vad_path(&[unusable], false), None);
+}
+
+#[test]
+fn un_moteur_absent_rend_ses_modeles_inutilisables() {
+    let pc = Pc::new();
+    let models = pc.voice().models();
+    for (id, engine) in [("pk", Engine::Parakeet), ("wh", Engine::Whisper)] {
+        let m = models.iter().find(|m| m.id == id).unwrap();
+        let expected = moteurs::availability(engine);
+        assert_eq!(m.usable, expected.is_ok(), "{id}");
+        assert_eq!(m.reason, expected.err(), "{id}");
+    }
+}
