@@ -529,7 +529,10 @@ async fn a_recording_becomes_text_without_being_sent() {
     assert!(text.starts_with("audio illisible"), "{text}");
     let (code, _) = e.transcribe("?projet=absent", wav(16_000, 0.5)).await;
     assert_eq!(code, 404);
-    // Un enregistrement de plus de 64 Mo est refusé.
+    // Quelques mégaoctets passent (22 s à 48 kHz : 2 Mo)…
+    let (code, text) = e.transcribe("", wav(48_000, 11.0)).await;
+    assert_eq!(code, 200, "{text}");
+    // … un enregistrement de plus de 64 Mo est refusé.
     let (code, _) = e.transcribe("", vec![0; 65 * 1024 * 1024]).await;
     assert_eq!(code, 413);
 }
