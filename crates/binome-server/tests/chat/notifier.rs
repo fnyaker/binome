@@ -546,11 +546,11 @@ async fn observer_element_checks_its_arguments() {
     for (args, error) in [
         (
             json!({ "action": "notifier" }),
-            "Donne id (un élément) ou canevas, pas les deux.",
+            "Donne id (un élément), canevas ou sujet : un seul des trois.",
         ),
         (
             json!({ "id": id, "canevas": "root", "action": "notifier" }),
-            "Donne id (un élément) ou canevas, pas les deux.",
+            "Donne id (un élément), canevas ou sujet : un seul des trois.",
         ),
         (
             json!({ "id": "absent", "action": "notifier" }),

@@ -53,6 +53,8 @@ pub struct Room {
     pub(crate) spawned: Mutex<HashMap<String, String>>,
     /// Les erreurs et les demandes des cartes (voir `docs/cartes.md`).
     pub(crate) cartes: crate::cartes::Suivi,
+    /// Le bus d'événements des cartes : dernières valeurs, historique, débit.
+    pub(crate) bus: Mutex<binome_core::bus::Bus>,
 }
 
 impl Room {
@@ -67,6 +69,7 @@ impl Room {
         let journal = store.journal(id)?;
         journal.add_engine_peer(doc.peer_id())?;
         let engine_peers = journal.engine_peers()?;
+        let bus = crate::bus::charger(&journal);
         let (tx, _) = broadcast::channel(1024);
         let chat = Chat::new(id, store.clone(), agents.clone(), tx.clone(), mcp, coffre)?;
         Ok(Arc::new_cyclic(|me| Self {
@@ -84,6 +87,7 @@ impl Room {
             calme: Calme::default(),
             spawned: Mutex::new(HashMap::new()),
             cartes: Default::default(),
+            bus: Mutex::new(bus),
         }))
     }
 

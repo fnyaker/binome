@@ -29,7 +29,7 @@ pub(crate) const ARCHIVED_TOOL_TEXT: &str =
     "Le projet est archivé : il est en lecture seule pour les agents.";
 
 /// Les outils MCP qui écrivent : refusés dans un projet archivé.
-pub(crate) const WRITE_TOOLS: [&str; 13] = [
+pub(crate) const WRITE_TOOLS: [&str; 14] = [
     "ecrire",
     "observer_element",
     "ne_plus_observer",
@@ -43,6 +43,7 @@ pub(crate) const WRITE_TOOLS: [&str; 13] = [
     "creer_carte",
     "modifier_carte",
     "revenir_carte",
+    "publier_evenement",
 ];
 
 /// L'option qu'une approbation automatique choisit pour le harness : la

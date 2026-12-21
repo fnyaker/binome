@@ -210,6 +210,8 @@ pub struct Settings {
     /// Calme attendu avant qu'une observation se déclenche, en ms (voir
     /// `docs/notifier.md`).
     pub observation_delay: u32,
+    /// Événements du bus des cartes par seconde et par carte.
+    pub bus_rate: u32,
     /// Qui transcrit la voix (voir `docs/voix.md`).
     pub voice_engine: VoiceEngine,
     /// `auto` : le premier modèle installé, dans l'ordre du catalogue.
@@ -250,6 +252,7 @@ impl Default for Settings {
             network_block: Vec::new(),
             secrets: Vec::new(),
             observation_delay: crate::heritage::DEFAULT_OBSERVATION_DELAY_MS,
+            bus_rate: crate::heritage::DEFAULT_BUS_RATE,
             voice_engine: VoiceEngine::default(),
             voice_model: "auto".into(),
             voice_language: "auto".into(),
@@ -450,6 +453,7 @@ mod tests {
         let json = serde_json::to_value(Settings::default()).unwrap();
         assert_eq!(json["cardNetwork"], "ask");
         assert_eq!(json["cardHistory"], true);
+        assert_eq!(old.bus_rate, 50, "50 événements par seconde et par carte");
     }
 
     #[test]

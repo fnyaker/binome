@@ -23,6 +23,7 @@
 
 mod assets;
 mod bridge;
+mod bus;
 mod calme;
 mod cartes;
 mod chat;
@@ -350,6 +351,14 @@ pub fn router(state: AppState) -> Router {
             post(cartes::api::demander),
         )
         .route(
+            "/api/projects/{id}/cartes/{carte}/emettre",
+            post(cartes::api::emettre),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/ecouter",
+            get(cartes::api::ecouter),
+        )
+        .route(
             "/api/projects/{id}/cartes/{carte}/versions",
             get(cartes::api::versions),
         )
@@ -563,6 +572,7 @@ async fn put_settings(
     binome_store::contexte::validate_settings(&settings).map_err(ApiError::BadRequest)?;
     heritage::validate_observation_delay(settings.observation_delay)
         .map_err(ApiError::BadRequest)?;
+    heritage::validate_bus_rate(settings.bus_rate).map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_voice(&settings).map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;

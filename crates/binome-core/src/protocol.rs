@@ -231,6 +231,12 @@ pub enum ServerMsg {
     Pending {
         counts: std::collections::BTreeMap<String, usize>,
     },
+    /// Un événement du bus des cartes, et les cartes qui le reçoivent (celles
+    /// qui écoutent son sujet là où sa portée l'emmène).
+    Bus {
+        evenement: crate::bus::Evenement,
+        cartes: Vec<String>,
+    },
 }
 
 /// Un message de la conversation.
@@ -810,6 +816,30 @@ mod tests {
         assert_eq!(
             json(&pending),
             parse(r#"{"type":"pending","counts":{"a1":2,"a2":0}}"#)
+        );
+    }
+
+    #[test]
+    fn a_bus_event_travels_with_the_cards_that_receive_it() {
+        let msg = ServerMsg::Bus {
+            evenement: crate::bus::Evenement {
+                sujet: "curseur".into(),
+                donnees: serde_json::json!({ "valeur": 3 }),
+                de: crate::bus::Source {
+                    id: "carte:c1".into(),
+                    nom: "carte « Curseur »".into(),
+                },
+                portee: "projet".into(),
+                canevas: None,
+                horodatage: 12,
+            },
+            cartes: vec!["c2".into()],
+        };
+        assert_eq!(
+            json(&msg),
+            parse(
+                r#"{"type":"bus","evenement":{"sujet":"curseur","donnees":{"valeur":3},"de":{"id":"carte:c1","nom":"carte « Curseur »"},"portee":"projet","horodatage":12},"cartes":["c2"]}"#
+            )
         );
     }
 

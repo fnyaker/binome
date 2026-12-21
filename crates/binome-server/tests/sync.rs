@@ -481,6 +481,7 @@ async fn settings_are_saved_and_shape_new_projects() {
         "networkAllow": ["exemple.fr"],
         "networkBlock": ["pub.exemple.com"],
         "observationDelay": 2500,
+        "busRate": 20,
         "voiceEngine": "tool",
         "voiceModel": "whisper-small",
         "voiceLanguage": "fr",
@@ -539,6 +540,13 @@ async fn settings_are_saved_and_shape_new_projects() {
         .unwrap();
     assert_eq!(res.status(), 400);
     assert_eq!(state.store().settings().unwrap().accent, None);
+    // Un débit du bus hors de ses bornes aussi.
+    let res = api(&host, reqwest::Method::PUT, "/api/settings")
+        .json(&serde_json::json!({ "busRate": 0 }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 400);
 
     // Sans harness par défaut, le projet commence sans agent.
     let none = serde_json::json!({ "theme": "dark" });

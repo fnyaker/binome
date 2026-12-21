@@ -27,6 +27,8 @@ mod reseau;
 #[path = "chat/coffre.rs"]
 mod coffre;
 
+#[path = "chat/bus.rs"]
+mod bus;
 #[path = "chat/cartes.rs"]
 mod cartes;
 #[path = "chat/contexte.rs"]
@@ -2160,6 +2162,9 @@ async fn the_mcp_server_speaks_json_rpc() {
             "erreurs_carte",
             "historique_carte",
             "revenir_carte",
+            "publier_evenement",
+            "lire_evenements",
+            "lister_sujets",
             "observer_element",
             "ne_plus_observer",
             "lister_observations",
@@ -3287,6 +3292,9 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "erreurs_carte",
             "historique_carte",
             "revenir_carte",
+            "publier_evenement",
+            "lire_evenements",
+            "lister_sujets",
             "observer_element",
             "ne_plus_observer",
             "lister_observations",
@@ -4307,6 +4315,9 @@ async fn the_tool_list_depends_on_the_role() {
         "erreurs_carte",
         "historique_carte",
         "revenir_carte",
+        "publier_evenement",
+        "lire_evenements",
+        "lister_sujets",
         "observer_element",
         "ne_plus_observer",
         "lister_observations",
@@ -4646,7 +4657,9 @@ async fn the_first_prompt_tells_each_agent_its_role() {
     c.expect("Assistant", is_message("Assistant", "done")).await;
     let first = e.prompts_of("Assistant")[0][0].clone();
     assert!(
-        first.ends_with("Quand une carte a une erreur, tu reçois un message : corrige-la."),
+        first.ends_with(
+            "lister_sujets ; observer_element avec un sujet te prévient quand il est publié."
+        ),
         "{first}"
     );
     assert!(!first.contains("sous-agent"), "{first}");

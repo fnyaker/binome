@@ -94,6 +94,22 @@ impl Chat {
             .is_some_and(|rt| rt.running || !rt.pending.is_empty())
     }
 
+    /// Le débit du bus des cartes (événements par seconde) d'un agent, ou du
+    /// projet pour une carte de l'humain (réglage à trois niveaux).
+    pub(crate) fn bus_rate(&self, agent_id: Option<&str>) -> u32 {
+        let inner = &self.inner;
+        let Ok(project) = inner.store.project(&inner.project_id) else {
+            return binome_store::heritage::DEFAULT_BUS_RATE;
+        };
+        let agent = project
+            .agents
+            .iter()
+            .find(|a| Some(a.id.as_str()) == agent_id);
+        inner
+            .effective(&project, agent.map(|a| &a.overrides))
+            .bus_rate
+    }
+
     /// Le délai des observations de l'agent (réglage à trois niveaux), en ms.
     pub(crate) fn observation_delay(&self, agent_id: &str) -> u32 {
         let inner = &self.inner;

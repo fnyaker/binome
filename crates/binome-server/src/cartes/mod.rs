@@ -46,7 +46,7 @@ impl Erreur {
         Erreur {
             message: couper(message.trim(), MAX_MESSAGE),
             champ: champ
-                .filter(|c| ["js", "html", "bibliotheque", "page"].contains(c))
+                .filter(|c| ["js", "html", "bibliotheque", "page", "bus"].contains(c))
                 .map(String::from),
             ligne,
             colonne,
@@ -239,7 +239,7 @@ mod tests {
             ..Erreur::nouvelle("y", None, None, None, None)
         };
         assert_eq!(w.decrire(), "- y (×3)");
-        for champ in ["html", "bibliotheque", "page"] {
+        for champ in ["html", "bibliotheque", "page", "bus"] {
             assert_eq!(
                 Erreur::nouvelle("m", Some(champ), None, None, None).lieu(),
                 champ

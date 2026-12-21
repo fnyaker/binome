@@ -167,6 +167,10 @@ pub struct Overrides {
     /// Calme attendu avant qu'une observation se déclenche, en ms.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observation_delay: Option<u32>,
+    /// Événements du bus des cartes par seconde et par carte (voir
+    /// `docs/cartes.md`, § 12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bus_rate: Option<u32>,
     /// Voix (projet seulement, voir `docs/voix.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice_engine: Option<VoiceEngine>,
@@ -199,6 +203,7 @@ pub struct Effective {
     pub network_allow: Vec<String>,
     pub network_block: Vec<String>,
     pub observation_delay: u32,
+    pub bus_rate: u32,
     pub voice_engine: VoiceEngine,
     pub voice_model: String,
     pub voice_language: String,
@@ -277,6 +282,12 @@ impl Settings {
                 &project.observation_delay,
                 agent.map(|a| &a.observation_delay),
             ),
+            // Le débit d'une carte est celui de l'agent qui l'a créée.
+            bus_rate: value(
+                &self.bus_rate,
+                &project.bus_rate,
+                agent.map(|a| &a.bus_rate),
+            ),
             // La voix est celle du projet : le champ du fil s'adresse à
             // plusieurs agents à la fois.
             voice_engine: value(&self.voice_engine, &project.voice_engine, None),
@@ -315,6 +326,9 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
     if let Some(ms) = o.observation_delay {
         validate_observation_delay(ms)?;
     }
+    if let Some(n) = o.bus_rate {
+        validate_bus_rate(n)?;
+    }
     validate_limits(o.cpus.unwrap_or_default(), o.memory.unwrap_or_default())
 }
 
@@ -331,6 +345,21 @@ pub fn validate_observation_delay(ms: u32) -> Result<(), String> {
     }
     Err(format!(
         "le délai des observations va de {MIN_OBSERVATION_DELAY_MS} ms à {MAX_OBSERVATION_DELAY_MS} ms (une heure)"
+    ))
+}
+
+/// Débit du bus des cartes par défaut : 50 événements par seconde et par carte.
+pub const DEFAULT_BUS_RATE: u32 = 50;
+/// Au plus 1000 événements par seconde et par carte.
+pub const MAX_BUS_RATE: u32 = 1000;
+
+/// Vérifie un débit du bus (événements par seconde).
+pub fn validate_bus_rate(n: u32) -> Result<(), String> {
+    if (1..=MAX_BUS_RATE).contains(&n) {
+        return Ok(());
+    }
+    Err(format!(
+        "le débit du bus des cartes va de 1 à {MAX_BUS_RATE} événements par seconde"
     ))
 }
 
@@ -492,6 +521,45 @@ mod tests {
         assert_eq!(
             validate_observation_delay(99).unwrap_err(),
             "le délai des observations va de 100 ms à 3600000 ms (une heure)"
+        );
+    }
+
+    #[test]
+    fn the_bus_rate_is_fifty_events_a_second_and_follows_the_three_levels() {
+        assert_eq!(DEFAULT_BUS_RATE, 50);
+        let app = Settings::default();
+        assert_eq!(app.bus_rate, 50);
+        assert_eq!(serde_json::to_value(&app).unwrap()["busRate"], 50);
+        let none = Overrides::default();
+        assert_eq!(app.effective(&none, None).bus_rate, 50);
+        let project = Overrides {
+            bus_rate: Some(10),
+            ..Default::default()
+        };
+        let agent = Overrides {
+            bus_rate: Some(200),
+            ..Default::default()
+        };
+        assert_eq!(app.effective(&project, None).bus_rate, 10);
+        assert_eq!(app.effective(&project, Some(&agent)).bus_rate, 200);
+        assert_eq!(app.effective(&none, Some(&agent)).bus_rate, 200);
+        assert_eq!(
+            serde_json::to_value(&project).unwrap(),
+            serde_json::json!({ "busRate": 10 })
+        );
+        // De 1 à 1000 par seconde, à chaque niveau.
+        let with = |n| Overrides {
+            bus_rate: Some(n),
+            ..Default::default()
+        };
+        for (n, ok) in [(0, false), (1, true), (1000, true), (1001, false)] {
+            assert_eq!(validate_overrides(&with(n), true).is_ok(), ok, "{n}");
+            assert_eq!(validate_overrides(&with(n), false).is_ok(), ok, "{n}");
+            assert_eq!(validate_bus_rate(n).is_ok(), ok, "{n}");
+        }
+        assert_eq!(
+            validate_bus_rate(0).unwrap_err(),
+            "le débit du bus des cartes va de 1 à 1000 événements par seconde"
         );
     }
 

@@ -14,6 +14,7 @@ use loro::{LoroDoc, LoroValue, ValueOrContainer};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::bus::{self, Sujet};
 use crate::schema;
 
 pub use couleurs::couleurs_en_dur;
@@ -101,6 +102,9 @@ pub struct Manifest {
     pub modifie: Vec<String>,
     pub reseau: Vec<String>,
     pub bibliotheques: Vec<String>,
+    /// Les sujets du bus que la carte publie et ceux qu'elle écoute.
+    pub publie: Vec<Sujet>,
+    pub ecoute: Vec<Sujet>,
 }
 
 impl Manifest {
@@ -118,9 +122,11 @@ impl Manifest {
                 "modifie" => m.modifie = ids(cle, valeur)?,
                 "reseau" => m.reseau = origines(valeur)?,
                 "bibliotheques" => m.bibliotheques = bibliotheques(valeur)?,
+                "publie" => m.publie = bus::lire_sujets(cle, valeur)?,
+                "ecoute" => m.ecoute = bus::lire_sujets(cle, valeur)?,
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute."
                     ));
                 }
             }
@@ -141,7 +147,22 @@ impl Manifest {
                 o.insert(cle.into(), json!(liste));
             }
         }
+        for (cle, liste) in [("publie", &self.publie), ("ecoute", &self.ecoute)] {
+            if !liste.is_empty() {
+                o.insert(cle.into(), bus::sujets_json(liste));
+            }
+        }
         Value::Object(o)
+    }
+
+    /// La carte publie-t-elle ce sujet ?
+    pub fn publie_sujet(&self, sujet: &str) -> bool {
+        self.publie.iter().any(|s| s.nom == sujet)
+    }
+
+    /// La carte écoute-t-elle ce sujet ?
+    pub fn ecoute_sujet(&self, sujet: &str) -> bool {
+        self.ecoute.iter().any(|s| s.nom == sujet)
     }
 
     /// La carte peut-elle lire l'élément `id` ? (`modifie` permet de lire.)
@@ -468,7 +489,7 @@ mod tests {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),
@@ -515,6 +536,37 @@ mod tests {
         assert_eq!(
             err(json!({ "reseau": trop })),
             "manifeste.reseau : 20 origines au plus."
+        );
+    }
+
+    #[test]
+    fn a_manifest_declares_its_topics_and_their_schemas() {
+        let schema = json!({ "type": "number" });
+        let m = Manifest::lire(&json!({
+            "publie": ["curseur", "curseur"],
+            "ecoute": { "brochage": schema.clone(), "autre": null }
+        }))
+        .unwrap();
+        assert_eq!(m.publie.len(), 1);
+        assert_eq!(m.publie[0].nom, "curseur");
+        // Un objet JSON range ses clés dans l'ordre alphabétique.
+        assert_eq!(m.ecoute[0].nom, "autre");
+        assert_eq!(m.ecoute[0].schema, None);
+        assert_eq!(m.ecoute[1].schema.as_ref(), Some(&schema));
+        assert_eq!(
+            m.json(),
+            json!({ "publie": ["curseur"], "ecoute": { "brochage": schema, "autre": null } })
+        );
+        assert!(m.publie_sujet("curseur") && !m.publie_sujet("brochage"));
+        assert!(m.ecoute_sujet("brochage") && !m.ecoute_sujet("curseur"));
+        assert_eq!(
+            Manifest::lire(&json!({ "publie": "x" })).unwrap_err(),
+            "manifeste.publie doit être une liste de sujets, ou un objet sujet → schéma JSON."
+        );
+        assert!(Manifest::lire(&json!({ "ecoute": 3 })).is_err());
+        assert_eq!(
+            Manifest::lire(&json!({ "publie": [] })).unwrap().json(),
+            json!({})
         );
     }
 

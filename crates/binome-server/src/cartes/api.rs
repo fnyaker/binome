@@ -14,6 +14,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Erreur, MAX_DEMANDES, acteur, outils};
+use crate::bus::{Auteur, Refus as BusRefus};
 use crate::chat::canvas::{check_size, designation};
 use crate::chat::securite::ARCHIVED_TOOL_TEXT;
 use crate::room::Room;
@@ -166,13 +167,20 @@ pub(crate) async fn erreur(
         e.colonne,
         e.pile.as_deref(),
     );
+    signaler(&room, &carte, &c, erreur);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Range une erreur d'une carte ; la première depuis la dernière modification
+/// du code prévient l'agent qui l'a créée.
+fn signaler(room: &Room, carte: &str, c: &cartes::Carte, erreur: Erreur) {
     // Le message dit le champ et la ligne ; la colonne est dans erreurs_carte.
     let lieu = Erreur {
         colonne: None,
         ..erreur.clone()
     }
     .lieu();
-    let premiere = room.cartes.erreur(&carte, erreur.clone());
+    let premiere = room.cartes.erreur(carte, erreur.clone());
     if premiere && let Some(createur) = &c.createur {
         let chat = room.chat();
         if chat
@@ -193,7 +201,67 @@ pub(crate) async fn erreur(
             chat.deliver(&Actor::system(), &texte, std::slice::from_ref(createur));
         }
     }
-    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Un refus du bus : son statut HTTP. Il est aussi rangé comme une erreur
+/// de la carte (champ `bus`) : l'agent qui l'a créée en est prévenu.
+fn refus_du_bus(room: &Room, carte: &str, c: &cartes::Carte, r: BusRefus) -> Refus {
+    let statut = match &r {
+        BusRefus::Invalide(_) => StatusCode::BAD_REQUEST,
+        BusRefus::Interdit(_) => StatusCode::FORBIDDEN,
+        BusRefus::Debit(_) => StatusCode::TOO_MANY_REQUESTS,
+    };
+    let texte = r.texte();
+    signaler(
+        room,
+        carte,
+        c,
+        Erreur::nouvelle(&texte, Some("bus"), None, None, None),
+    );
+    Refus(statut, texte)
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Emission {
+    #[serde(default)]
+    sujet: String,
+    #[serde(default)]
+    donnees: Value,
+    portee: Option<String>,
+}
+
+/// `POST …/emettre` : `binome.emettre(sujet, donnees, portee?)`. Rend
+/// l'événement publié.
+pub(crate) async fn emettre(
+    State(s): State<AppState>,
+    Path((projet, carte)): Path<(String, String)>,
+    Json(e): Json<Emission>,
+) -> Result<Json<Value>, Refus> {
+    let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    let (evenement, _) = room
+        .publier(Auteur::Carte(&c), &e.sujet, e.donnees, e.portee.as_deref())
+        .map_err(|r| refus_du_bus(&room, &carte, &c, r))?;
+    Ok(Json(json!(evenement)))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Ecoute {
+    #[serde(default)]
+    sujet: String,
+}
+
+/// `GET …/ecouter?sujet=…` : `binome.ecouter(sujet, f)`. Rend la dernière
+/// valeur du sujet que la carte peut voir (`null` : aucune).
+pub(crate) async fn ecouter(
+    State(s): State<AppState>,
+    Path((projet, carte)): Path<(String, String)>,
+    Query(q): Query<Ecoute>,
+) -> Result<Json<Value>, Refus> {
+    let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    let derniere = room
+        .derniere_pour(&c, &q.sujet)
+        .map_err(|r| refus_du_bus(&room, &carte, &c, r))?;
+    Ok(Json(json!({ "derniere": derniere })))
 }
 
 #[derive(Deserialize)]
