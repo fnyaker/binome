@@ -13,9 +13,7 @@ export function encodeWav(channels: Float32Array[], rate: number): ArrayBuffer {
   const data = frames * n * 2;
   const buf = new ArrayBuffer(44 + data);
   const v = new DataView(buf);
-  const text = (at: number, s: string) => {
-    for (let i = 0; i < s.length; i++) v.setUint8(at + i, s.charCodeAt(i));
-  };
+  const text = (at: number, s: string) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
   text(0, "RIFF");
   v.setUint32(4, 36 + data, true);
   text(8, "WAVEfmt ");
@@ -32,6 +30,7 @@ export function encodeWav(channels: Float32Array[], rate: number): ArrayBuffer {
   for (let f = 0; f < frames; f++) {
     for (const c of channels) {
       const s = Math.max(-1, Math.min(1, c[f]));
+      // Stryker disable next-line EqualityOperator : en 0, les deux échelles donnent 0.
       v.setInt16(at, Math.trunc(s < 0 ? s * 32_768 : s * 32_767), true);
       at += 2;
     }

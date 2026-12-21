@@ -293,6 +293,6 @@ describe("voix", () => {
 
   it("rend le message du moteur quand la transcription échoue", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("aucun modèle", { status: 409 })));
-    await expect(api.transcribe(new ArrayBuffer(0))).rejects.toThrow("aucun modèle");
+    await expect(api.transcribe(new ArrayBuffer(0))).rejects.toThrow(new Error("409 aucun modèle"));
   });
 });

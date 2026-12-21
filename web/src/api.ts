@@ -500,7 +500,7 @@ export const api = {
       headers: { "content-type": "audio/wav", "x-binome-token": sessionToken() },
       body: wav,
     });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
     return res.json() as Promise<Transcript>;
   },
 };

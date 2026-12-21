@@ -90,6 +90,9 @@ describe("texte dicté", () => {
     expect(insertText("a b", 1, "x")).toEqual({ text: "a x b", caret: 3 });
     expect(insertText("a\nb", 2, "x")).toEqual({ text: "a\nx b", caret: 3 });
     expect(insertText("fin", 3, "  x  ")).toEqual({ text: "fin x", caret: 5 });
+    // Seuls les voisins immédiats comptent.
+    expect(insertText("a b", 3, "x")).toEqual({ text: "a b x", caret: 5 });
+    expect(insertText("a b", 0, "x")).toEqual({ text: "x a b", caret: 1 });
     // Rien à insérer : rien ne change.
     expect(insertText("abc", 1, "  ")).toEqual({ text: "abc", caret: 1 });
   });
@@ -101,6 +104,7 @@ describe("texte dicté", () => {
     expect(transcriptNote(t({ text: "bonjour" }))).toBeNull();
     expect(transcriptNote(t({ heard: false }))).toBe("Rien entendu.");
     expect(transcriptNote(t({}))).toBe("Aucun mot reconnu.");
+    expect(transcriptNote(t({ text: "  " }))).toBe("Aucun mot reconnu.");
   });
 });
 
@@ -180,6 +184,8 @@ describe("micro et outils", () => {
     expect(isRelease(k("Meta"), "Ctrl+V")).toBe(false);
     expect(isRelease(k("Control"), "Alt+V")).toBe(false);
     expect(isRelease(k("x"), "Ctrl+Space")).toBe(false);
+    expect(isRelease(k("x"), "Ctrl+Shift+V")).toBe(false);
+    expect(isRelease(k("x"), "Meta+V")).toBe(false);
     expect(isRelease(k(" "), "pas un raccourci")).toBe(false);
   });
 

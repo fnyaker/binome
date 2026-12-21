@@ -41,6 +41,27 @@ const agent = (patch: Partial<ProjectAgent> = {}): ProjectAgent => ({
   ...patch,
 });
 
+describe("langues de la dictée", () => {
+  it("commencent par la détection, puis les codes ISO 639-1 nommés en français", () => {
+    expect(LANGUES).toEqual([
+      { valeur: "auto", libelle: "détectée" },
+      { valeur: "fr", libelle: "français" },
+      { valeur: "en", libelle: "anglais" },
+      { valeur: "de", libelle: "allemand" },
+      { valeur: "es", libelle: "espagnol" },
+      { valeur: "it", libelle: "italien" },
+      { valeur: "pt", libelle: "portugais" },
+      { valeur: "nl", libelle: "néerlandais" },
+      { valeur: "pl", libelle: "polonais" },
+      { valeur: "uk", libelle: "ukrainien" },
+      { valeur: "ru", libelle: "russe" },
+      { valeur: "ar", libelle: "arabe" },
+      { valeur: "zh", libelle: "chinois" },
+      { valeur: "ja", libelle: "japonais" },
+    ]);
+  });
+});
+
 describe("héritage à trois niveaux", () => {
   it("prend la valeur du niveau le plus bas qui la remplace", () => {
     expect(herite(1)).toEqual({ valeur: 1, source: "application" });
