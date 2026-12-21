@@ -241,32 +241,23 @@ impl Chat {
         Ok(chat)
     }
 
-    /// Relit les secrets du projet pour les masquer (en tâche de fond : le
-    /// trousseau bloque).
+    /// Relit les secrets du projet pour les masquer, en tâche de fond.
     pub fn refresh_masque(&self) {
-        let declared = self
-            .inner
-            .store
-            .settings()
-            .is_ok_and(|s| !s.secrets.is_empty())
-            || self
-                .inner
-                .store
-                .project(&self.inner.project_id)
-                .is_ok_and(|p| !p.secrets.is_empty());
-        if !declared {
+        if !self.inner.secrets_declared() {
             // Aucun secret : rien à masquer, et le trousseau reste fermé.
             *self.inner.masque.lock().unwrap() = Arc::default();
             return;
         }
         let inner = Arc::clone(&self.inner);
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            runtime.spawn(async move {
-                if let Err(e) = inner.load_secrets().await {
-                    tracing::warn!("secrets illisibles : {e}");
-                }
-            });
+            runtime.spawn(async move { inner.reload_masque().await });
         }
+    }
+
+    /// Relit les secrets du projet pour les masquer, et attend la fin : un
+    /// secret enregistré est masqué dès la réponse de l'API.
+    pub async fn reload_masque(&self) {
+        self.inner.reload_masque().await;
     }
 
     /// Note une action d'agent au journal d'audit (secrets masqués).
@@ -1216,6 +1207,27 @@ impl Inner {
             .into_iter()
             .filter(|(n, _)| mine.contains(n))
             .collect())
+    }
+
+    /// Relit ce qu'il faut masquer ; sans secret déclaré, le trousseau reste
+    /// fermé.
+    async fn reload_masque(&self) {
+        if !self.secrets_declared() {
+            *self.masque.lock().unwrap() = Arc::default();
+            return;
+        }
+        if let Err(e) = self.load_secrets().await {
+            tracing::warn!("secrets illisibles : {e}");
+        }
+    }
+
+    /// L'application ou le projet déclarent-ils des secrets ?
+    fn secrets_declared(&self) -> bool {
+        self.store.settings().is_ok_and(|s| !s.secrets.is_empty())
+            || self
+                .store
+                .project(&self.project_id)
+                .is_ok_and(|p| !p.secrets.is_empty())
     }
 
     /// Relit toutes les valeurs de secrets du projet, pour les masquer.

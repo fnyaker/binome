@@ -196,7 +196,7 @@ pub(crate) async fn put(
             s.store().save_settings(&settings)?;
         }
     }
-    s.secrets_changed();
+    s.secrets_changed().await;
     view(&s, body.project).await
 }
 
@@ -221,6 +221,6 @@ pub(crate) async fn delete(
         .run(move |vault| vault.remove(&key))
         .await
         .map_err(vault_error)?;
-    s.secrets_changed();
+    s.secrets_changed().await;
     view(&s, body.project).await
 }

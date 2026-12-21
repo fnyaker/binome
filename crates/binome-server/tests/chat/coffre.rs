@@ -315,3 +315,43 @@ async fn an_unreachable_keyring_is_said_clearly() {
         "L'agent « Assistant » n'a pas pu lire ses secrets : trousseau fermé"
     );
 }
+
+#[tokio::test]
+async fn a_secret_added_while_the_project_is_open_is_masked_as_soon_as_it_is_saved() {
+    let e = env(two_agents()).await;
+    e.memory_vault();
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+
+    // Un secret de l'application, ajouté projet ouvert : le message de
+    // l'humain qui le colle est masqué tout de suite, avant toute session.
+    let (status, _) = e
+        .secrets(
+            reqwest::Method::PUT,
+            json!({ "name": "APP_SEUL", "value": "valeur-application" }),
+        )
+        .await;
+    assert_eq!(status, 200);
+    c.say("voici valeur-application").await;
+    let human = c.expect("humain", is_message("Maître", "done")).await;
+    assert_eq!(human["message"]["text"], "voici [secret APP_SEUL]");
+    c.expect("réponse", is_message("Assistant", "done")).await;
+
+    // Puis un secret du projet seul.
+    e.secrets(reqwest::Method::DELETE, json!({ "name": "APP_SEUL" }))
+        .await;
+    let (status, _) = e
+        .secrets(
+            reqwest::Method::PUT,
+            json!({ "project": e.project, "name": "PROJET_SEUL", "value": "valeur-projet" }),
+        )
+        .await;
+    assert_eq!(status, 200);
+    c.say("voici valeur-projet").await;
+    let human = c.expect("humain", is_message("Maître", "done")).await;
+    assert_eq!(human["message"]["text"], "voici [secret PROJET_SEUL]");
+    let h = e.quiet().await;
+    assert!(!h.to_string().contains("valeur-projet"));
+    assert!(!h.to_string().contains("valeur-application"));
+}

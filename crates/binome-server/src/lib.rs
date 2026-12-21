@@ -110,10 +110,10 @@ impl AppState {
     }
 
     /// Les secrets ont changé : chaque projet ouvert relit ce qu'il masque.
-    fn secrets_changed(&self) {
+    async fn secrets_changed(&self) {
         let rooms: Vec<Arc<Room>> = self.inner.rooms.lock().unwrap().values().cloned().collect();
         for room in rooms {
-            room.chat().refresh_masque();
+            room.chat().reload_masque().await;
         }
     }
 
