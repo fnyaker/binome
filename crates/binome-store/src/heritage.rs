@@ -156,6 +156,13 @@ pub struct Overrides {
     /// Domaines bloqués (liste noire).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub network_block: Option<Vec<String>>,
+    /// Contexte max en jetons, pour tous les modèles (voir
+    /// [`crate::contexte`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_max: Option<u64>,
+    /// Seuil de compactage en % du contexte max (0 : jamais).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compact_at: Option<u8>,
 }
 
 /// Les valeurs effectives pour un projet, ou pour un agent d'un projet.
@@ -249,6 +256,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
     if agent && o.relay_limit.is_some() {
         return Err("le réglage relayLimit n'existe pas pour un agent".into());
     }
+    crate::contexte::validate(o.context_max, o.compact_at)?;
     validate_limits(o.cpus.unwrap_or_default(), o.memory.unwrap_or_default())
 }
 
@@ -319,6 +327,7 @@ mod tests {
             network_lists: Some(vec!["npm".into()]),
             network_allow: Some(vec!["a.fr".into()]),
             network_block: None,
+            ..Default::default()
         };
         let e = app.effective(&project, None);
         assert_eq!(e.write_mode, WriteMode::Suggestion);
@@ -345,6 +354,7 @@ mod tests {
             network_lists: None,
             network_allow: Some(vec![]),
             network_block: Some(vec!["b.fr".into()]),
+            ..Default::default()
         };
         let e = app.effective(&project, Some(&agent));
         assert_eq!(e.write_mode, WriteMode::Direct);
@@ -488,5 +498,34 @@ mod tests {
         };
         assert!(validate_overrides(&memory, true).is_err());
         assert_eq!(validate_overrides(&Overrides::default(), true), Ok(()));
+    }
+
+    #[test]
+    fn the_context_settings_are_flat_and_checked_at_both_levels() {
+        let o = Overrides {
+            context_max: Some(32_000),
+            compact_at: Some(90),
+            ..Default::default()
+        };
+        let json = serde_json::to_value(&o).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({ "contextMax": 32000, "compactAt": 90 })
+        );
+        assert_eq!(serde_json::from_value::<Overrides>(json).unwrap(), o);
+        assert_eq!(validate_overrides(&o, false), Ok(()));
+        assert_eq!(validate_overrides(&o, true), Ok(()));
+        for agent in [false, true] {
+            let bad_max = Overrides {
+                context_max: Some(12),
+                ..Default::default()
+            };
+            assert!(validate_overrides(&bad_max, agent).is_err());
+            let bad_pct = Overrides {
+                compact_at: Some(101),
+                ..Default::default()
+            };
+            assert!(validate_overrides(&bad_pct, agent).is_err());
+        }
     }
 }

@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::coffre::SecretRef;
+use crate::contexte::ModelContext;
 use crate::folders::ExtraFolder;
 use crate::heritage::{ApprovalKind, ApprovalMode, Limit, Overrides};
 use crate::reseau::{NetworkMode, PROVIDER_LIST};
@@ -77,6 +78,10 @@ pub struct HarnessPrefs {
     pub model: Option<String>,
     /// Effort par défaut (option ACP de catégorie `thought_level`).
     pub effort: Option<String>,
+    /// Contexte de chaque modèle, par valeur de l'option `model` (voir
+    /// `docs/contexte.md`).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub models: BTreeMap<String, ModelContext>,
 }
 
 impl Default for HarnessPrefs {
@@ -85,6 +90,7 @@ impl Default for HarnessPrefs {
             enabled: true,
             model: None,
             effort: None,
+            models: BTreeMap::new(),
         }
     }
 }
@@ -582,6 +588,7 @@ mod tests {
                 enabled: true,
                 model: Some("m".into()),
                 effort: Some("high".into()),
+                ..Default::default()
             },
         );
         assert_ne!(a.id, b.id, "chaque agent a son identifiant");

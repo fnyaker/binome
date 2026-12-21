@@ -24,6 +24,15 @@
 //!   tour sans attendre la réponse ;
 //! - un message suivi d'un bloc « Contexte joint » est répondu avec
 //!   `Contexte : {n} élément(s)` ;
+//! - il annonce la commande `compact` juste après `session/new`, sauf avec
+//!   `--sans-compact` ; un choix d'option inconnu est refusé ;
+//! - `usage:<used>/<size>` envoie `usage_update` et répond `Usage : used/size` ;
+//! - le prompt `/compact` compacte (`compaction_update` en cours, un morceau
+//!   de résumé, terminé), annonce 1 000 jetons utilisés et répond
+//!   « Contexte compacté. » ;
+//! - la consigne du « résumé de passation » est répondue par un résumé qui
+//!   reprend le dernier message reçu ;
+//! - `compacte-seul` compacte pendant le tour, puis répond comme d'habitude ;
 //! - tout autre argument (par exemple `acp`) est ignoré.
 //!
 //! Il est multitâche : pendant qu'il écrit sa réponse, il continue de lire
@@ -52,6 +61,12 @@ struct Shared {
     replies: Mutex<Receiver<Value>>,
     needs_auth: bool,
     crash: bool,
+    /// N'annonce pas la commande `compact`.
+    no_compact: bool,
+    /// Dernière taille de contexte annoncée.
+    size: Mutex<Option<u64>>,
+    /// Dernier message reçu (hors consignes de Binome), pour le résumé.
+    last: Mutex<String>,
     /// Le serveur MCP donné à `session/new`, s'il y en a un.
     mcp: Mutex<Option<McpClient>>,
 }
@@ -203,6 +218,9 @@ fn main() {
         replies: Mutex::new(rx),
         needs_auth: args.iter().any(|a| a == "--needs-auth"),
         crash: args.iter().any(|a| a == "--crash"),
+        no_compact: args.iter().any(|a| a == "--sans-compact"),
+        size: Mutex::new(None),
+        last: Mutex::new(String::new()),
         mcp: Mutex::new(None),
     });
     read_loop(&shared, tx);
@@ -241,14 +259,30 @@ fn read_loop(shared: &Arc<Shared>, replies: Sender<Value>) {
                         &id,
                         json!({ "sessionId": SESSION_ID, "configOptions": shared.config_options() }),
                     );
+                    if !shared.no_compact {
+                        shared.update(json!({
+                            "sessionUpdate": "available_commands_update",
+                            "availableCommands": [
+                                { "name": "compact", "description": "Compacte le contexte", "input": null }
+                            ]
+                        }));
+                    }
                 }
             }
             ("session/set_config_option", Some(id)) => {
                 let value = msg["params"]["value"].as_str().unwrap_or_default();
+                let known = |values: &[&str]| values.contains(&value);
                 match msg["params"]["configId"].as_str() {
-                    Some("model") => *shared.model.lock().unwrap() = value.into(),
-                    Some("thought_level") => *shared.thought_level.lock().unwrap() = value.into(),
-                    _ => {}
+                    Some("model") if known(&["rapide", "fort"]) => {
+                        *shared.model.lock().unwrap() = value.into()
+                    }
+                    Some("thought_level") if known(&["bas", "haut"]) => {
+                        *shared.thought_level.lock().unwrap() = value.into()
+                    }
+                    _ => {
+                        shared.fail(&id, -32602, "valeur inconnue");
+                        continue;
+                    }
                 }
                 shared.reply(&id, json!({ "configOptions": shared.config_options() }));
             }
@@ -374,7 +408,29 @@ fn log_prompt(params: &Value) {
 fn prompt(shared: &Shared, id: &Value, params: &Value) {
     log_prompt(params);
     let (text, context) = split_context(&last_block(params));
-    let stop = if let Some((tool, arguments)) = tool_request(&text) {
+    let handoff = text.contains("résumé de passation");
+    if !handoff && text != "/compact" {
+        *shared.last.lock().unwrap() = text.clone();
+    }
+    let stop = if handoff {
+        let last = shared.last.lock().unwrap().clone();
+        shared.text(
+            "agent_message_chunk",
+            &format!("Décisions : aucune. État : {last}. Fichiers : aucun. Suite : continuer."),
+        );
+        "end_turn"
+    } else if text == "/compact" {
+        compact(shared);
+        let size = shared.size.lock().unwrap().unwrap_or(200_000);
+        shared.update(json!({ "sessionUpdate": "usage_update", "used": 1000, "size": size }));
+        shared.text("agent_message_chunk", "Contexte compacté.");
+        "end_turn"
+    } else if let Some((used, size)) = text.strip_prefix("usage:").and_then(usage) {
+        *shared.size.lock().unwrap() = Some(size);
+        shared.update(json!({ "sessionUpdate": "usage_update", "used": used, "size": size }));
+        shared.text("agent_message_chunk", &format!("Usage : {used}/{size}"));
+        "end_turn"
+    } else if let Some((tool, arguments)) = tool_request(&text) {
         call_tool(shared, &tool, arguments);
         "end_turn"
     } else if let Some(target) = text.strip_prefix("reseau:") {
@@ -407,6 +463,9 @@ fn prompt(shared: &Shared, id: &Value, params: &Value) {
         );
         "end_turn"
     } else {
+        if text.contains("compacte-seul") {
+            compact(shared);
+        }
         echo(shared, &text);
         if let Some(n) = context {
             shared.text(
@@ -417,6 +476,26 @@ fn prompt(shared: &Shared, id: &Value, params: &Value) {
         "end_turn"
     };
     shared.reply(id, json!({ "stopReason": stop }));
+}
+
+/// `<used>/<size>` (une mention peut suivre).
+fn usage(text: &str) -> Option<(u64, u64)> {
+    let (used, size) = first_word(text).split_once('/')?;
+    Some((used.parse().ok()?, size.parse().ok()?))
+}
+
+/// Un compactage du harness : en cours, un morceau de résumé, terminé.
+fn compact(shared: &Shared) {
+    shared.update(json!({
+        "sessionUpdate": "compaction_update", "compactionId": "k1", "status": "in_progress"
+    }));
+    shared.update(json!({
+        "sessionUpdate": "compaction_summary_chunk", "compactionId": "k1",
+        "content": { "type": "text", "text": "Résumé du harness." }
+    }));
+    shared.update(json!({
+        "sessionUpdate": "compaction_update", "compactionId": "k1", "status": "completed"
+    }));
 }
 
 /// Le premier mot (une mention peut suivre : `env:NOM @Critique`).

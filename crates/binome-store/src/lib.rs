@@ -22,8 +22,10 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 pub mod coffre;
+pub mod contexte;
 pub mod folders;
 pub mod heritage;
+pub mod passations;
 pub mod reseau;
 pub mod settings;
 
@@ -432,6 +434,7 @@ impl Journal {
                  at         TEXT NOT NULL
              );",
         )?;
+        conn.execute_batch(passations::SCHEMA)?;
         let journal = Self { conn };
         journal.add_missing_columns()?;
         Ok(journal)
@@ -1249,6 +1252,7 @@ mod tests {
                 enabled: true,
                 model: Some("qwen".into()),
                 effort: Some("high".into()),
+                ..Default::default()
             },
         );
         store.save_settings(&s).unwrap();

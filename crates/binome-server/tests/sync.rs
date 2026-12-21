@@ -699,6 +699,7 @@ async fn startup_applies_settings_and_empties_old_trash() {
             enabled: false,
             model: None,
             effort: None,
+            ..Default::default()
         },
     );
     store.save_settings(&settings).unwrap();

@@ -30,7 +30,10 @@ use tokio::sync::RwLock;
 pub use acp::{AcpCommand, Choice, ConfigOption, Handshake};
 pub use catalog::{AgentSpec, CATALOG, ContainerRecipe, LOCAL_SERVERS, Launch, LocalServerSpec};
 pub use local::LocalServer;
-pub use session::{Event, PermissionRequest, Session, SessionConfig, SessionError, StopReason};
+pub use session::{
+    Compaction, CompactionStatus, Event, PermissionRequest, Session, SessionConfig, SessionError,
+    StopReason, Usage,
+};
 
 /// Délai d'une poignée de main ACP. Large, car un adaptateur `npx` peut
 /// devoir être téléchargé au premier lancement.
