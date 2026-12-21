@@ -186,9 +186,9 @@ impl Manager {
             *g += 1;
             *g
         };
+        // `on_disk` ne porte jamais de message : l'erreur d'avant s'efface.
         let progress = Progress {
             state: State::Downloading,
-            message: None,
             ..on_disk(&spec, &dir)
         };
         let _ = self.events.send(progress.clone());
@@ -222,7 +222,7 @@ impl Manager {
             if !present(&dest, file.size) {
                 let mut step = None;
                 let r = fetch(&self.client, file, &dest, |received| {
-                    // Au plus STEPS événements par fichier.
+                    // Au plus STEPS + 1 événements par fichier (de 0 à STEPS).
                     let now = received * STEPS / file.size.max(1);
                     if step != Some(now) {
                         step = Some(now);
@@ -415,10 +415,13 @@ async fn fetch(
                 ));
             }
             out.write_all(&chunk).await.map_err(io)?;
+            // Le fichier de tokio écrit en arrière-plan : la progression
+            // annoncée est celle qui est sur le disque (une annulation garde
+            // ce qu'elle annonce).
+            out.flush().await.map_err(io)?;
             hasher.update(&chunk);
             on_progress(have);
         }
-        out.flush().await.map_err(io)?;
     }
     if have < file.size {
         return Err(format!(
@@ -464,5 +467,25 @@ mod tests {
         std::fs::create_dir(dir.path().join("d")).unwrap();
         let len = std::fs::metadata(dir.path().join("d")).unwrap().len();
         assert!(!present(&dir.path().join("d"), len));
+    }
+
+    #[tokio::test]
+    async fn each_download_has_its_own_generation() {
+        let catalog = crate::catalogue::parse(
+            &serde_json::json!(["a", "b"].map(|id| serde_json::json!({
+                "id": id, "name": id, "engine": "whisper", "usage": "transcription",
+                "languages": "fr", "license": "MIT", "page": "https://x", "why": "w",
+                "files": [{"name": "ggml.bin", "url": "http://127.0.0.1:9/ggml.bin",
+                           "size": 1, "sha256": "0".repeat(64)}]
+            })))
+            .to_string(),
+        )
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let m = Manager::new(catalog, dir.path().to_path_buf());
+        let generation = |id: &str| m.jobs.lock().unwrap().get(id).map(|j| j.generation);
+        m.install("a").unwrap();
+        m.install("b").unwrap();
+        assert_eq!((generation("a"), generation("b")), (Some(1), Some(2)));
     }
 }

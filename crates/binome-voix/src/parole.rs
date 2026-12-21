@@ -64,6 +64,11 @@ fn level_db(frame: &[f32]) -> f64 {
     10.0 * (power + 1e-24).log10()
 }
 
+/// Une trame est de la parole si elle passe strictement le seuil.
+fn is_speech(level: f64, threshold: f64) -> bool {
+    level > threshold
+}
+
 impl SpeechDetector for EnergyDetector {
     fn segments(&mut self, audio: &[f32]) -> Result<Vec<Segment>, String> {
         let frame = samples(FRAME_MS);
@@ -77,7 +82,11 @@ impl SpeechDetector for EnergyDetector {
 
         // Suites de trames de parole, en comblant les silences courts.
         let mut runs: Vec<(usize, usize)> = Vec::new();
-        for (i, _) in levels.iter().enumerate().filter(|(_, l)| **l > threshold) {
+        for (i, _) in levels
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| is_speech(**l, threshold))
+        {
             match runs.last_mut() {
                 Some(run) if i - run.1 < frames(MIN_SILENCE_MS) => run.1 = i + 1,
                 _ => runs.push((i, i + 1)),
@@ -232,8 +241,61 @@ mod tests {
         assert!(close(secs(s[0]), (0.8, 3.2)), "{:?}", secs(s[0]));
     }
 
+    /// Des trames entières : (nombre de trames, valeur constante).
+    fn frames_of(parts: &[(usize, f32)]) -> Vec<f32> {
+        parts
+            .iter()
+            .flat_map(|&(n, v)| vec![v; n * samples(FRAME_MS)])
+            .collect()
+    }
+
+    #[test]
+    fn a_frame_at_the_threshold_is_not_speech() {
+        assert!(is_speech(-49.0, -50.0));
+        assert!(!is_speech(-50.0, -50.0));
+        assert!(!is_speech(-51.0, -50.0));
+    }
+
+    #[test]
+    fn segments_end_exactly_on_their_frames() {
+        let pad = samples(PAD_MS);
+        let f = samples(FRAME_MS);
+        let a = frames_of(&[(20, 0.0), (10, 0.3), (20, 0.0)]);
+        assert_eq!(
+            EnergyDetector.segments(&a).unwrap(),
+            [Segment {
+                start: 20 * f - pad,
+                end: 30 * f + pad
+            }]
+        );
+        // Une trame, puis 9 trames de silence (moins de 300 ms) : comblé.
+        let a = frames_of(&[(20, 0.0), (1, 0.3), (9, 0.0), (8, 0.3), (20, 0.0)]);
+        assert_eq!(
+            EnergyDetector.segments(&a).unwrap(),
+            [Segment {
+                start: 20 * f - pad,
+                end: 38 * f + pad
+            }]
+        );
+        // 10 trames de silence (300 ms) : deux suites trop courtes, rien.
+        let a = frames_of(&[(20, 0.0), (5, 0.3), (10, 0.0), (5, 0.3), (20, 0.0)]);
+        assert!(EnergyDetector.segments(&a).unwrap().is_empty());
+        let a = frames_of(&[(20, 0.0), (5, 0.3), (9, 0.0), (5, 0.3), (20, 0.0)]);
+        assert_eq!(EnergyDetector.segments(&a).unwrap().len(), 1);
+    }
+
     #[test]
     fn segments_are_grouped_into_chunks() {
+        assert_eq!(
+            chunks(
+                &[
+                    Segment { start: 20, end: 24 },
+                    Segment { start: 25, end: 29 }
+                ],
+                10
+            ),
+            [Segment { start: 20, end: 29 }]
+        );
         let seg = |a, b| Segment { start: a, end: b };
         assert!(chunks(&[], 10).is_empty());
         assert_eq!(chunks(&[seg(0, 4), seg(5, 9)], 10), [seg(0, 9)]);

@@ -294,7 +294,12 @@ pub(crate) mod tests {
         // 12 kHz n'existe pas à 16 kHz (Nyquist : 8 kHz) : filtré, pas replié à 4 kHz.
         let x = sine(12_000.0, 48_000, 0.5, 0.5);
         let y = resample(&x, 48_000, 16_000);
-        assert!(rms(&y[400..7600]) < 0.01, "{}", rms(&y[400..7600]));
+        assert!(rms(&y[400..7600]) < 0.001, "{}", rms(&y[400..7600]));
+        // Juste au-dessus de 8 kHz aussi : la fenêtre de Hann et la largeur du
+        // filtre coupent net.
+        let x = sine(10_000.0, 48_000, 0.5, 0.5);
+        let y = resample(&x, 48_000, 16_000);
+        assert!(rms(&y[400..7600]) < 0.001, "{}", rms(&y[400..7600]));
         // 7 kHz passe encore.
         let x = sine(7000.0, 48_000, 0.5, 0.5);
         let y = resample(&x, 48_000, 16_000);

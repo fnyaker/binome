@@ -25,6 +25,10 @@ struct Served {
     cut_once: AtomicBool,
     /// Envoie par petits morceaux, lentement.
     slow: AtomicBool,
+    /// Envoie par morceaux de 1000 octets, une milliseconde l'un après l'autre.
+    many: AtomicBool,
+    /// Répond 416 à toute demande avec `Range`.
+    refuse_range: AtomicBool,
     requests: AtomicUsize,
     ranges: Mutex<Vec<Option<String>>>,
 }
@@ -54,7 +58,7 @@ async fn serve(
             .unwrap(),
         None => return body(&s, data, StatusCode::OK, None),
     };
-    if start >= data.len() {
+    if start >= data.len() || s.refuse_range.load(Ordering::SeqCst) {
         return StatusCode::RANGE_NOT_SATISFIABLE.into_response();
     }
     let content_range = format!("bytes {start}-{}/{}", data.len() - 1, data.len());
@@ -68,7 +72,17 @@ async fn serve(
 
 fn body(s: &Served, data: Vec<u8>, status: StatusCode, range: Option<String>) -> Response {
     let len = data.len();
-    let body = if s.slow.load(Ordering::SeqCst) {
+    let body = if s.many.load(Ordering::SeqCst) {
+        let chunks: Vec<Vec<u8>> = data.chunks(1000).map(<[u8]>::to_vec).collect();
+        Body::from_stream(futures_util::stream::unfold(
+            chunks.into_iter(),
+            |mut it| async move {
+                let c = it.next()?;
+                tokio::time::sleep(Duration::from_millis(1)).await;
+                Some((Ok::<_, std::io::Error>(c), it))
+            },
+        ))
+    } else if s.slow.load(Ordering::SeqCst) {
         let chunks: Vec<Vec<u8>> = data.chunks(1024).map(<[u8]>::to_vec).collect();
         Body::from_stream(futures_util::stream::unfold(
             chunks.into_iter(),
@@ -217,6 +231,43 @@ async fn a_model_is_downloaded_with_its_progress_and_checked() {
     let again = until_done(&mut rx).await;
     assert_eq!(again.last().unwrap().state, S::Installed);
     assert_eq!(e.served.requests.load(Ordering::SeqCst), before);
+}
+
+#[tokio::test]
+async fn progress_is_sent_about_every_half_percent() {
+    let e = env().await;
+    let m = e.manager(e.model("whisper", &[("a.bin", data(400_000, 11))]));
+    e.served.many.store(true, Ordering::SeqCst);
+    let mut rx = m.subscribe();
+    m.install("m").unwrap();
+    let events = until_done(&mut rx).await;
+    assert_eq!(events.last().unwrap().state, S::Installed);
+    // 400 morceaux, un événement tous les 2000 octets (de 0 à 200 : 201 par
+    // fichier), plus le début et la fin.
+    let n = events.len();
+    assert!((100..=203).contains(&n), "{n} événements");
+}
+
+#[tokio::test]
+async fn a_refused_range_on_an_incomplete_file_is_an_error() {
+    let e = env().await;
+    let bytes = data(10_000, 12);
+    let m = e.manager(e.model("whisper", &[("a.bin", bytes.clone())]));
+    std::fs::create_dir_all(e.path("m")).unwrap();
+    std::fs::write(e.path("m/a.bin.partiel"), &bytes[..4000]).unwrap();
+    e.served.refuse_range.store(true, Ordering::SeqCst);
+    let mut rx = m.subscribe();
+    m.install("m").unwrap();
+    let last = until_done(&mut rx).await.pop().unwrap();
+    assert_eq!(
+        last.message.as_deref(),
+        Some("a.bin : le serveur répond 416 Range Not Satisfiable")
+    );
+    // Le début reste là pour un prochain essai.
+    assert_eq!(
+        std::fs::metadata(e.path("m/a.bin.partiel")).unwrap().len(),
+        4000
+    );
 }
 
 #[tokio::test]
