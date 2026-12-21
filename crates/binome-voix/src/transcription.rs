@@ -121,9 +121,10 @@ mod tests {
     fn speech_wav(parts: &[(f64, f32)]) -> Vec<u8> {
         let samples: Vec<f32> = parts
             .iter()
-            .flat_map(|&(s, a)| sine(300.0, 48_000, s, a))
+            .flat_map(|&(s, a)| sine(300.0, 16_000, s, a))
             .collect();
-        wav(48_000, 1, 16, false, &samples)
+        // À 16 kHz : voir `a_recording_is_transcribed_with_the_chosen_model`.
+        wav(16_000, 1, 16, false, &samples)
     }
 
     /// Un détecteur qui rend des segments fixés.

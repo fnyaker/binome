@@ -281,8 +281,10 @@ async fn a_recording_is_transcribed_with_the_chosen_model() {
     let pc = Pc::new();
     let fake = FakeTranscriber::new(" bonjour Binome ");
     let v = pc.fake(&fake);
-    let speech: Vec<f32> = [sine(300.0, 48_000, 0.5, 0.0), sine(300.0, 48_000, 1.0, 0.3)].concat();
-    let w = wav(48_000, 1, 16, false, &speech);
+    // À 16 kHz : le rééchantillonnage a ses tests (audio.rs), courts, pour que
+    // ses mutants lents échouent vite au lieu de dépasser le délai.
+    let speech: Vec<f32> = [sine(300.0, 16_000, 0.5, 0.0), sine(300.0, 16_000, 1.0, 0.3)].concat();
+    let w = wav(16_000, 1, 16, false, &speech);
     let fr = Prefs {
         language: "fr".into(),
         ..prefs(VoiceEngine::Binome, "auto")

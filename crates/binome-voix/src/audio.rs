@@ -93,7 +93,8 @@ pub fn resample(input: &[f32], from: u32, to: u32) -> Vec<f32> {
         return input.to_vec();
     }
     let ratio = to as f64 / from as f64;
-    let len = (input.len() as f64 * ratio).round() as usize;
+    // En entiers, arrondi au plus proche.
+    let len = ((input.len() as u64 * to as u64 + from as u64 / 2) / from as u64) as usize;
     // Coupure, en fraction de la fréquence d'échantillonnage d'entrée.
     let cutoff = ratio.min(1.0) * PASSBAND;
     // Demi-largeur du filtre, en échantillons d'entrée.
@@ -270,48 +271,50 @@ pub(crate) mod tests {
 
     #[test]
     fn resampling_keeps_the_length_and_the_content() {
-        let x = sine(1000.0, 48_000, 0.5, 0.5);
+        let x = sine(1000.0, 48_000, 0.1, 0.5);
         assert_eq!(resample(&x, 48_000, 48_000), x);
         assert!(resample(&[], 48_000, 16_000).is_empty());
 
         let y = resample(&x, 48_000, 16_000);
-        assert_eq!(y.len(), 8000);
-        let mid = &y[400..7600];
+        assert_eq!(y.len(), 1600);
+        let mid = &y[100..1500];
         assert!((component(mid, 1000.0, 16_000) - 0.5).abs() < 0.01);
         assert!((rms(mid) - 0.5 / 2f64.sqrt()).abs() < 0.01);
 
         // Vers le haut aussi : 8 kHz → 16 kHz.
-        let x = sine(1000.0, 8000, 0.5, 0.5);
+        let x = sine(1000.0, 8000, 0.1, 0.5);
         let y = resample(&x, 8000, 16_000);
-        assert_eq!(y.len(), 8000);
-        assert!((component(&y[400..7600], 1000.0, 16_000) - 0.5).abs() < 0.01);
+        assert_eq!(y.len(), 1600);
+        assert!((component(&y[100..1500], 1000.0, 16_000) - 0.5).abs() < 0.01);
         // 44,1 kHz : la longueur est arrondie.
         assert_eq!(resample(&vec![0.0; 441], 44_100, 16_000).len(), 160);
+        assert_eq!(resample(&vec![0.0; 449], 44_100, 16_000).len(), 163);
+        assert_eq!(resample(&vec![0.0; 447], 44_100, 16_000).len(), 162);
     }
 
     #[test]
     fn resampling_removes_what_cannot_be_kept() {
         // 12 kHz n'existe pas à 16 kHz (Nyquist : 8 kHz) : filtré, pas replié à 4 kHz.
-        let x = sine(12_000.0, 48_000, 0.5, 0.5);
+        let x = sine(12_000.0, 48_000, 0.1, 0.5);
         let y = resample(&x, 48_000, 16_000);
-        assert!(rms(&y[400..7600]) < 0.001, "{}", rms(&y[400..7600]));
+        assert!(rms(&y[100..1500]) < 0.001, "{}", rms(&y[100..1500]));
         // Juste au-dessus de 8 kHz aussi : la bande passante (95 % de Nyquist),
         // la fenêtre de Hann et la largeur du filtre coupent net.
         for (freq, max) in [(8500.0, 0.01), (9000.0, 0.001)] {
-            let y = resample(&sine(freq, 48_000, 0.5, 0.5), 48_000, 16_000);
+            let y = resample(&sine(freq, 48_000, 0.1, 0.5), 48_000, 16_000);
             assert!(
-                rms(&y[400..7600]) < max,
+                rms(&y[100..1500]) < max,
                 "{freq} Hz : {}",
-                rms(&y[400..7600])
+                rms(&y[100..1500])
             );
         }
-        let x = sine(10_000.0, 48_000, 0.5, 0.5);
+        let x = sine(10_000.0, 48_000, 0.1, 0.5);
         let y = resample(&x, 48_000, 16_000);
-        assert!(rms(&y[400..7600]) < 0.001, "{}", rms(&y[400..7600]));
+        assert!(rms(&y[100..1500]) < 0.001, "{}", rms(&y[100..1500]));
         // 7 kHz passe encore.
-        let x = sine(7000.0, 48_000, 0.5, 0.5);
+        let x = sine(7000.0, 48_000, 0.1, 0.5);
         let y = resample(&x, 48_000, 16_000);
-        assert!(component(&y[400..7600], 7000.0, 16_000) > 0.45);
+        assert!(component(&y[100..1500], 7000.0, 16_000) > 0.45);
     }
 
     #[test]
@@ -324,13 +327,13 @@ pub(crate) mod tests {
 
     #[test]
     fn a_wav_is_prepared_for_the_engines() {
-        let stereo: Vec<f32> = sine(440.0, 48_000, 1.0, 0.4)
+        let stereo: Vec<f32> = sine(440.0, 48_000, 0.25, 0.4)
             .into_iter()
             .flat_map(|v| [v, v])
             .collect();
         let y = prepare(&wav(48_000, 2, 16, false, &stereo)).unwrap();
-        assert_eq!(y.len(), 16_000);
-        assert!((component(&y[800..15_200], 440.0, 16_000) - 0.4).abs() < 0.01);
+        assert_eq!(y.len(), 4000);
+        assert!((component(&y[200..3800], 440.0, 16_000) - 0.4).abs() < 0.01);
         assert!(prepare(b"x").is_err());
     }
 }
