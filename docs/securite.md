@@ -52,6 +52,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Raccourci d'arrêt d'urgence (`emergencyShortcut`) | `Ctrl+Shift+Backspace` | non | non |
 | Notification d'approbation (§ 9) | éteinte | non (choix du navigateur) | non |
 | Délai des observations (`observationDelay`, ms, voir [notifier.md](notifier.md)) | 1000 | oui | oui |
+| Bus des cartes : événements par seconde et par carte (`busRate`, de 1 à 1000, voir [cartes.md](cartes.md) § 12) | 50 | oui | oui (celui de l'agent créateur pour ses cartes) |
 | Voix : transcription (`voiceEngine`) | `binome` | oui | non (le champ du fil sert à tous les agents) |
 | Voix : modèle (`voiceModel`) | `auto` | oui | non |
 | Voix : langue (`voiceLanguage`) | `auto` | oui | non |

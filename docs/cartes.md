@@ -1,4 +1,4 @@
-# Cartes HTML/JS interactives (chantier 4a)
+# Cartes HTML/JS interactives (chantier 4a) et bus d'événements (4b)
 
 Un agent (ou l'humain) construit des **cartes** : des éléments du canevas
 écrits en HTML, CSS et JavaScript libres, qui forment un tableau de bord propre
@@ -6,10 +6,11 @@ au projet. La seule limite est la sécurité : une carte ne voit que ce que le
 **pont** `binome` lui donne. Elle ne voit ni le jeton, ni l'API, ni le DOM de
 l'application, et n'a pas le réseau sans l'accord de l'humain.
 
-Cette partie (4a) livre la carte isolée, son pont, ses droits, ses erreurs, son
-historique et les outils des agents. Le bus d'événements (`emettre`,
-`ecouter`) vient avec la partie 4b, les fichiers liés et le plein écran avec la
-partie 4c ; `binome.flux.lancer` avec le chantier 11.
+La partie 4a livre la carte isolée, son pont, ses droits, ses erreurs, son
+historique et les outils des agents ; la partie 4b le bus d'événements
+(`emettre`, `ecouter`, § 12), par lequel les cartes se parlent d'un canevas à
+l'autre. Les fichiers liés et le plein écran viennent avec la partie 4c ;
+`binome.flux.lancer` avec le chantier 11.
 
 ## 1. Modèle
 
@@ -41,7 +42,9 @@ hérité du canevas parent), voir § 6.
   "lit": ["id d'élément", "…"],
   "modifie": ["id d'élément", "…"],
   "reseau": ["https://api.exemple.fr", "…"],
-  "bibliotheques": ["chart.js", "d3"]
+  "bibliotheques": ["chart.js", "d3"],
+  "publie": ["projet/curseur"],
+  "ecoute": { "projet/brochage": { "type": "object", "required": ["broches"] } }
 }
 ```
 
@@ -55,9 +58,15 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   après : `https://Exemple.fr/chemin` s'écrit `https://exemple.fr`), ou `*`
   (tout) ; 20 au plus ; doublons retirés, ordre gardé ;
 - `bibliotheques` : des noms de la liste du § 3 ;
+- `publie`, `ecoute` : les sujets du bus que la carte publie et écoute (§ 12),
+  une liste de sujets ou un objet sujet → schéma JSON (`null` ou `true` : pas
+  de schéma) ; 50 sujets au plus chacun ; un sujet fait de 1 à 200 caractères,
+  sans espace ; un schéma est vérifié à l'écriture du manifeste (« manifeste.ecoute :
+  le schéma de « x » est invalide : … »). Normalisé : une liste s'il n'y a aucun
+  schéma, sinon un objet ;
 - une autre clé est refusée (« Clé inconnue dans le manifeste : « x ». Clés
-  possibles : lit, modifie, reseau, bibliotheques. »), pour qu'une faute de
-  frappe ne passe pas inaperçue.
+  possibles : lit, modifie, reseau, bibliotheques, publie, ecoute. »), pour
+  qu'une faute de frappe ne passe pas inaperçue.
 
 ## 2. Rendu et isolement
 
@@ -171,7 +180,8 @@ est la fenêtre de la carte, ou son parent).
 | `binome.demander(question, agent?)` | un message à un agent (§ 7) |
 | `binome.taille(largeur, hauteur)` | redimensionne la carte (120 à 4000 × 60 à 4000 pixels) |
 | `binome.theme` | `{ nom, sombre, couleur(jeton), surChangement(f) }` (§ 9) |
-| `binome.emettre`, `binome.ecouter` | bus d'événements : rejettent « Le bus d'événements arrive avec la partie 4b. » |
+| `binome.emettre(sujet, donnees?, portee?)` | publie sur le bus (§ 12) ; promesse de l'événement publié |
+| `binome.ecouter(sujet, f)` | s'abonne : `f(donnees, evenement)`, d'abord avec la dernière valeur du sujet s'il y en a une, puis à chaque événement ; promesse d'une fonction qui désabonne |
 | `binome.flux.lancer` | rejette « Les flux arrivent avec le chantier 11. » |
 
 Une promesse rejetée porte un message en français (« La carte n'a pas le droit
@@ -181,20 +191,21 @@ de lire « x » : ajoute-le à manifeste.lit. »).
 
 | Sens | Message |
 | --- | --- |
-| carte → interface | `{ n, op, args }` : appel (`op` : `etat.ecrire`, `canevas.lire`, `canevas.modifier`, `demander`, `taille`) |
+| carte → interface | `{ n, op, args }` : appel (`op` : `etat.ecrire`, `canevas.lire`, `canevas.modifier`, `demander`, `taille`, `bus.emettre`, `bus.ecouter`) |
 | interface → carte | `{ n, ok: true, valeur }` ou `{ n, ok: false, erreur }` : réponse |
-| interface → carte | `{ evenement: "etat", etat }`, `{ evenement: "theme", theme }` |
+| interface → carte | `{ evenement: "etat", etat }`, `{ evenement: "theme", theme }`, `{ evenement: "bus", bus }` (un événement du bus) |
 | carte → interface | `{ signal: "pret" }`, `{ signal: "battement" }`, `{ signal: "erreur", erreur }` |
 
 **Limites** (le pont de l'interface, `web/src/cartes/pont.ts`) : 50 appels par
-seconde et par carte (au-delà : « Trop d'appels : 50 par seconde au plus. »),
+seconde et par carte (au-delà : « Trop d'appels : 50 par seconde au plus. » ;
+`bus.emettre` n'y compte pas, le moteur le limite lui-même, § 12),
 une clé d'état de 1 à 200 caractères, une valeur de 64 Kio au plus une fois en
 JSON.
 
 **Qui écrit ?** `etat.ecrire` et `taille` sont des modifications de la carte
 elle-même, faites par l'interface au nom de l'humain qui l'affiche (comme s'il
-avait bougé la carte). `canevas.modifier` et `demander` passent par le moteur
-(§ 6 et 7), au nom de la carte (acteur système `carte:{id}`, nommé
+avait bougé la carte). `canevas.modifier`, `demander` et le bus passent par le moteur
+(§ 6, 7 et 12), au nom de la carte (acteur système `carte:{id}`, nommé
 « carte « titre » »).
 
 **Chien de garde.** Le pont envoie un battement toutes les 500 ms. Sans
@@ -327,7 +338,8 @@ projet. Rien ne part après un arrêt d'urgence ni dans un projet archivé
 
 Le pont remonte `window.onerror`, les promesses rejetées sans `catch`,
 `console.error` et le gel : `{ message, champ, ligne, colonne, pile }` (`champ`
-: `js`, `html` ou `bibliotheque`, ligne comptée dans ce champ). L'interface les
+: `js`, `html` ou `bibliotheque`, ligne comptée dans ce champ ; `bus` pour un
+refus du bus, rangé par le moteur lui-même, § 12). L'interface les
 envoie au moteur (`POST /api/projects/{id}/cartes/{carte}/erreurs`, une fois
 par erreur distincte et par chargement), qui garde par carte les 50 dernières
 erreurs distinctes (même message, champ et ligne : le compte augmente) depuis
@@ -406,7 +418,126 @@ ne perd rien : `historique_carte`, puis `revenir_carte`.
   cartes » (`cardHistory`) dans la section Sécurité de l'application et dans
   les réglages hérités du projet (pas au niveau de l'agent).
 
-## 12. Consigne des agents
+## 12. Bus d'événements (4b)
+
+Les cartes se parlent par un bus standard, routé par le moteur : un événement
+traverse les onglets et les sous-canevas, et les agents le voient. Tout le
+calcul est en Rust (`binome_core::bus` : sujets, schémas, portées, routage,
+débit, dernières valeurs, historique) ; le moteur le branche sur ses routes, le
+WebSocket, le journal et les outils (`crates/binome-server/src/bus.rs`).
+
+**L'événement** :
+
+```json
+{ "sujet": "projet/curseur", "donnees": { "valeur": 3 },
+  "de": { "id": "carte:c1", "nom": "carte « Curseur »" },
+  "portee": "projet", "horodatage": 1766311200123 }
+```
+
+`de` : une carte (`carte:{id}`, « carte « titre » ») ou un agent (son id et son
+nom). `horodatage` : millisecondes depuis 1970, strictement croissantes dans
+un projet (deux événements n'ont jamais le même : il sert de curseur). Un
+événement vers un canevas porte aussi `canevas` (son id).
+
+**La portée** (`portee`) :
+
+| Portée | Qui le reçoit |
+| --- | --- |
+| `canevas` (défaut d'une carte) | les cartes du canevas de la carte qui publie |
+| `projet` (défaut d'un agent) | les cartes de tous les canevas et sous-canevas |
+| l'id d'un canevas (pour un agent : son id ou son nom) | les cartes de ce canevas ; inconnu : « Canevas introuvable : « x ». » |
+
+Un agent n'a pas de canevas : `canevas` lui est refusé (« Un agent n'a pas de
+canevas : donne la portée projet, ou l'id ou le nom d'un canevas. »).
+
+**Publier** (`binome.emettre` → `POST /api/projects/{id}/cartes/{carte}/emettre
+{ sujet, donnees, portee? }` → l'événement ; `publier_evenement` pour un
+agent). Dans l'ordre, le moteur vérifie :
+
+1. le sujet (1 à 200 caractères, sans espace) — 400 ;
+2. pour une carte, que `manifeste.publie` le déclare (« La carte n'a pas le
+   droit de publier « x » : ajoute-le à manifeste.publie. ») — 403 ;
+3. la portée — 400 ;
+4. le débit : `busRate` événements par seconde (fenêtre glissante d'une
+   seconde) par carte, ou par agent (« Trop d'événements : 50 par seconde au
+   plus. ») — 429 ;
+5. la donnée : 64 Kio au plus en JSON, et les schémas du sujet — celui que la
+   carte qui publie déclare dans `publie`, et ceux des cartes qui le reçoivent
+   (`ecoute`). La première faute refuse l'événement, en français : « Donnée
+   refusée pour « curseur » : elle ne respecte pas le schéma de la carte
+   « Jauge » (c2, manifeste.ecoute) à /valeur : doit valoir au plus 10. » — 400.
+   Les schémas suivent JSON Schema (brouillon 2020-12 par défaut, crate
+   `jsonschema` sans résolution réseau ni fichier : un `$ref` externe est
+   refusé).
+
+Un refus d'une carte est rangé comme une erreur de la carte (champ `bus`,
+§ 8) : l'agent qui l'a créée est prévenu à la première, et la lit avec
+`erreurs_carte` ; l'en-tête de la carte la montre. Côté carte, la promesse
+rejette avec le même message ; non attrapée, elle ne compte pas une seconde
+fois. Un agent reçoit l'erreur en réponse de son outil.
+
+Accepté, l'événement devient la **dernière valeur** de son sujet pour ce qu'il
+atteint (un canevas, ou tout le projet), entre dans l'historique (les 1000
+derniers du projet), est rangé dans le journal du projet (table
+`bus_dernieres`, une ligne par sujet et canevas : la dernière valeur survit à
+un redémarrage du moteur) et part sur le WebSocket : `{ "type": "bus",
+"evenement": {…}, "cartes": ["c2", "c3"] }`, avec les cartes qui le reçoivent
+(celles qui l'écoutent là où va la portée, calculées par le moteur).
+Chaque onglet le passe aux cartes de la liste qu'il affiche ; la carte qui
+publie le reçoit aussi si elle écoute ce sujet (ses autres onglets restent à
+jour).
+
+**Écouter** (`binome.ecouter(sujet, f)` → `GET …/cartes/{carte}/ecouter?sujet=…`
+→ `{ derniere }`). `manifeste.ecoute` doit déclarer le sujet (« La carte
+n'écoute pas « x » : ajoute-le à manifeste.ecoute. », 403). Le moteur rend la
+plus récente des dernières valeurs que la carte peut voir (vers son canevas, ou
+vers tout le projet), sauf si son propre schéma la refuse ; `null` sans valeur.
+Une carte n'a donc pas besoin d'être ouverte au bon moment : celle d'un
+sous-canevas que personne n'a ouvert reçoit la dernière valeur à son
+ouverture. Le pont donne à chaque abonné les événements de son sujet plus
+récents que le dernier qu'il a vu (une dernière valeur qui arrive après un
+événement en direct est ignorée), en copie ; un abonné qui plante est signalé
+comme une erreur `js`, les autres reçoivent quand même.
+
+**Réglage** (héritage à trois niveaux, [securite.md](securite.md) § 3) :
+
+| Réglage (clé JSON) | Application (défaut) | Projet | Agent |
+| --- | --- | --- | --- |
+| Bus des cartes : événements par seconde et par carte (`busRate`) | 50 | oui | oui : celui de l'agent créateur pour ses cartes, et pour lui-même |
+
+De 1 à 1000 (refusé en 400 sinon). Une carte de l'humain suit le projet.
+
+**Outils MCP** (tous les agents qui ont les outils) :
+
+- `publier_evenement { sujet, donnees?, portee? }` : `Événement « curseur »
+  publié (projet, horodatage 1766311200123) : 2 cartes le reçoivent.`
+  (`canevas « Firmware »` pour un canevas ; `aucune carte ne le reçoit`,
+  `1 carte le reçoit`). Refusé dans un projet archivé (outil d'écriture).
+- `lire_evenements { sujet?, depuis?, nombre? }` : les `nombre` (20 par
+  défaut, de 1 à 100) derniers événements, d'un sujet, publiés après
+  l'horodatage `depuis`, le plus ancien d'abord : `- 1766311200123 ·
+  projet/curseur · projet · de carte « Curseur » : {"valeur":3}` (donnée en
+  JSON, coupée à 500 caractères). Aucun : `(aucun événement)`.
+- `lister_sujets {}` : chaque sujet déclaré par une carte ou publié, trié :
+
+  ```
+  - projet/curseur
+    publié par : carte « Curseur » (c1)
+    écouté par : carte « Graphique » (c2, avec schéma)
+    dernière valeur (projet, horodatage 1766311200123, de carte « Curseur ») : {"valeur":3}
+  ```
+
+  Aucun : `(aucun sujet)`.
+- `observer_element { sujet, action, … }` : voir [notifier.md](notifier.md) § 3 ;
+  l'agent est prévenu quand le sujet a été publié, après le délai de calme
+  (une rafale ne donne qu'un message).
+
+Exemple : la carte « Brochage » du sous-canevas Électronique publie
+`projet/brochage` avec la portée `projet` ; la carte « Configuration » du
+sous-canevas Firmware l'écoute et se met à jour, même si personne n'a ouvert
+ce sous-canevas depuis.
+
+## 13. Consigne des agents
 
 Après la phrase du canevas, un agent qui a les outils lit : « Tu peux créer des
 cartes interactives en HTML, CSS et JavaScript (creer_carte), les lire
@@ -420,23 +551,39 @@ ses jetons (var(--accent-surface), var(--text)…) et de
 binome.theme.couleur(), sans écrire tes propres couleurs. Bibliothèques
 locales (manifeste.bibliotheques) : chart.js, d3. Une carte n'a pas le réseau,
 sauf origines déclarées dans manifeste.reseau et accordées par l'humain. Quand
-une carte a une erreur, tu reçois un message : corrige-la. »
+une carte a une erreur, tu reçois un message : corrige-la. Les cartes se
+parlent par un bus d'événements : dans une carte, binome.emettre(sujet,
+donnees, portee) publie et binome.ecouter(sujet, f) s'abonne (f reçoit la
+donnée puis l'événement ; la dernière valeur du sujet arrive dès
+l'abonnement), pour les sujets déclarés dans manifeste.publie et
+manifeste.ecoute (une liste, ou un objet sujet → schéma JSON qui vérifie les
+données) ; la portée vaut canevas (par défaut), projet ou l'id d'un canevas.
+Tu publies et vois les événements avec publier_evenement, lire_evenements,
+lister_sujets ; observer_element avec un sujet te prévient quand il est
+publié. »
 
 ## Tests
 
 | Niveau | Ce qui est vérifié |
 | --- | --- |
 | Unitaires (`binome-core`, `cartes`, `ops`) | manifeste, origines, remplacements, couleurs en dur, mode réseau hérité des canevas, état du réseau, CSP, page (échappements, lignes), opérations sur une carte |
-| Unitaires (`binome-store`) | réglages `cardNetwork` et `cardHistory` à trois niveaux, versions des cartes (ajout, limite, lecture) |
+| Unitaires (`binome-core`, `bus`) | sujets et leurs bornes, `publie`/`ecoute` (liste ou schémas), validation d'un schéma en français, portées, routage vers les cartes qui écoutent, schémas de celle qui publie et de celles qui reçoivent, taille, horloge croissante, débit sur une seconde glissante, dernière valeur par sujet et canevas, historique (sujet, `depuis`, nombre, 1000 au plus), rechargement |
+| Unitaires (`binome-store`) | réglages `cardNetwork`, `cardHistory` et `busRate` à trois niveaux, versions des cartes (ajout, limite, lecture), dernières valeurs du bus |
 | Unitaires (`binome-server`, `cartes`) | erreurs (nettoyage, description, compte, limite), résumés, une demande de réseau à la fois, 5 questions par minute, l'acteur d'une carte |
+| Intégration (`tests/chat/bus.rs`) | une carte en pilote une autre d'un autre sous-canevas (portées projet, canevas, id), dernières valeurs, manifeste, refus rangés et créateur prévenu, schémas (carte et agent), débit du créateur et de l'agent, outils `publier_evenement`, `lire_evenements`, `lister_sujets`, projet archivé, dernière valeur après un redémarrage, observation d'un sujet (message, sous-agent) |
 | Intégration (`tests/chat/cartes.rs`) | chaque outil MCP avec ses erreurs ; historique et retour ; erreurs et message au créateur ; demande du réseau et approbation ; `modifier` et `demander` d'une carte ; projet archivé ; origine des cartes (page, en-têtes, CSP, billets, hôte, fichiers statiques, rien d'autre) ; vérification d'un manifeste |
-| Front (`cartes/pont-carte.ts`, `cartes/pont.ts`, `cartes/droits.ts`, `cartes/garde.ts`) | les deux côtés du pont avec un `postMessage` simulé : appels, réponses, sources refusées, limites, état, thème, erreurs ; droits ; chien de garde |
-| Navigateur (`e2e/cartes.spec.ts`) | une carte qui affiche un état partagé modifié par un agent ; une carte qui tente `fetch` vers l'API et lit `parent.document`, et échoue ; une carte qui boucle est figée et se recharge ; l'éditeur et le retour à une version |
+| Front (`cartes/pont-carte.ts`, `cartes/pont.ts`, `cartes/droits.ts`, `cartes/garde.ts`, `sync.ts`) | les deux côtés du pont avec un `postMessage` simulé : appels, réponses, sources refusées, limites, état, thème, erreurs, bus (émettre, s'abonner, dernière valeur, ordre, refus) ; droits ; chien de garde ; remise des événements du bus |
+| Navigateur (`e2e/cartes.spec.ts`) | une carte qui affiche un état partagé modifié par un agent ; une carte qui tente `fetch` vers l'API et lit `parent.document`, et échoue ; une carte qui boucle est figée et se recharge ; l'éditeur et le retour à une version ; `e2e/bus.spec.ts` : une carte « Curseur » du sous-canevas Électronique pilote, par la portée projet, une carte « Graphique » du sous-canevas Firmware ouvert dans un autre onglet, et la dernière valeur arrive à une carte créée après coup et après un rechargement |
 
 ## Ce qui reste
 
-- Bus d'événements (4b), fichiers liés et plein écran (4c), `binome.flux`
-  (chantier 11), modèles de cartes, KaTeX et Three.js (chantier 13).
+- Fichiers liés et plein écran (4c), `binome.flux` (chantier 11), modèles de
+  cartes, KaTeX et Three.js (chantier 13).
+- Bus : l'historique des événements (pour `lire_evenements`) est en mémoire ;
+  après un redémarrage, il repart des dernières valeurs. Pas de sujets à motifs
+  (`projet/*`) : chaque sujet est déclaré. Un sujet observé dont la carte
+  publie sans cesse (sans jamais 1 seconde de calme) ne déclenche pas : le
+  délai attend le calme.
 - Limites connues de l'isolement : la CSP ne couvre pas WebRTC
   (`RTCPeerConnection`) ni la navigation du cadre de la carte vers une autre
   adresse ; une carte malveillante pourrait y faire sortir ce qu'elle a lu
