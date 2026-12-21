@@ -433,15 +433,20 @@ where
 /// Le dossier des sockets d'une session : court (une adresse de socket Unix
 /// tient en 108 octets), privé à l'humain (0700), retiré à la fin.
 fn socket_dir() -> io::Result<tempfile::TempDir> {
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .filter(|d| d.is_dir() && d.as_os_str().len() < 60);
-    let base = runtime.unwrap_or_else(std::env::temp_dir);
+    let base = socket_base(std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from));
     use std::os::unix::fs::PermissionsExt;
     tempfile::Builder::new()
         .prefix("binome-")
         .permissions(std::fs::Permissions::from_mode(0o700))
         .tempdir_in(base)
+}
+
+/// Où ranger les sockets : le dossier d'exécution de l'humain s'il existe et
+/// laisse la place au nom des sockets, sinon le dossier temporaire.
+fn socket_base(runtime: Option<PathBuf>) -> PathBuf {
+    runtime
+        .filter(|d| d.is_dir() && d.as_os_str().len() < 60)
+        .unwrap_or_else(std::env::temp_dir)
 }
 
 /// Les sockets d'une session : le proxy et les relais. Tout se ferme quand
@@ -656,24 +661,31 @@ mod tests {
     /// Un `ClientHello` TLS minimal, avec `sni` s'il est donné et une
     /// extension de plus avant lui.
     fn hello(sni: Option<&str>) -> Vec<u8> {
+        hello_with(sni, 0, &[])
+    }
+
+    /// Un `ClientHello` : `padding` octets d'extension de remplissage, et
+    /// `after` collé après les extensions (hors d'elles).
+    fn hello_with(sni: Option<&str>, padding: usize, after: &[u8]) -> Vec<u8> {
         let mut ext = vec![0x00, 0x0b, 0x00, 0x02, 0x01, 0x00]; // ec_point_formats
+        if padding > 0 {
+            ext.extend([0x00, 0x15]);
+            ext.extend((padding as u16).to_be_bytes());
+            ext.extend(vec![0u8; padding]);
+        }
         if let Some(name) = sni {
-            let n = name.len() as u16;
-            ext.extend([0x00, 0x00]);
-            ext.extend((n + 5).to_be_bytes());
-            ext.extend((n + 3).to_be_bytes());
-            ext.push(0);
-            ext.extend(n.to_be_bytes());
-            ext.extend(name.as_bytes());
+            ext.extend(sni_extension(name));
         }
         let mut body = vec![0x03, 0x03];
         body.extend([7u8; 32]);
-        body.push(2);
-        body.extend([1, 2]); // session
+        // Un identifiant de session de 32 octets, comme les navigateurs.
+        body.push(32);
+        body.extend([5u8; 32]);
         body.extend([0x00, 0x02, 0x13, 0x01]); // suites
         body.extend([0x01, 0x00]); // compression
         body.extend((ext.len() as u16).to_be_bytes());
         body.extend(ext);
+        body.extend(after);
         let mut hs = vec![0x01];
         hs.extend(&(body.len() as u32).to_be_bytes()[1..]);
         hs.extend(body);
@@ -681,6 +693,17 @@ mod tests {
         record.extend((hs.len() as u16).to_be_bytes());
         record.extend(hs);
         record
+    }
+
+    fn sni_extension(name: &str) -> Vec<u8> {
+        let n = name.len() as u16;
+        let mut ext = vec![0x00, 0x00];
+        ext.extend((n + 5).to_be_bytes());
+        ext.extend((n + 3).to_be_bytes());
+        ext.push(0);
+        ext.extend(n.to_be_bytes());
+        ext.extend(name.as_bytes());
+        ext
     }
 
     #[test]
@@ -712,6 +735,54 @@ mod tests {
         let last = bad_utf8.len() - 1;
         bad_utf8[last] = 0xff;
         assert_eq!(client_hello(&bad_utf8), Hello::Tls(None));
+    }
+
+    #[test]
+    fn the_sni_is_read_only_inside_the_extensions() {
+        // Un enregistrement vide est complet, sans SNI.
+        assert_eq!(
+            client_hello(&[0x16, 0x03, 0x01, 0x00, 0x00]),
+            Hello::Tls(None)
+        );
+        // Des octets après les extensions ne sont pas une extension, même
+        // s'ils en ont l'air.
+        let after = sni_extension("cache.fr");
+        assert_eq!(client_hello(&hello_with(None, 0, &after)), Hello::Tls(None));
+        assert_eq!(
+            client_hello(&hello_with(Some("vrai.fr"), 0, &after)),
+            Hello::Tls(Some("vrai.fr".into()))
+        );
+    }
+
+    #[test]
+    fn the_sockets_go_to_a_short_runtime_dir_or_else_to_tmp() {
+        let tmp = std::env::temp_dir();
+        assert_eq!(socket_base(None), tmp);
+        let root = tempfile::tempdir().unwrap();
+        // Un chemin de 59 caractères existe : il sert ; à 60, trop long.
+        let at = |n: usize| {
+            let used = root.path().as_os_str().len() + 1;
+            let d = root.path().join("d".repeat(n - used));
+            std::fs::create_dir_all(&d).unwrap();
+            assert_eq!(d.as_os_str().len(), n);
+            d
+        };
+        let short = at(59);
+        assert_eq!(socket_base(Some(short.clone())), short);
+        assert_eq!(socket_base(Some(at(60))), tmp);
+        // Absent : le dossier temporaire.
+        assert_eq!(socket_base(Some(root.path().join("absent"))), tmp);
+    }
+
+    #[tokio::test]
+    async fn a_head_of_twelve_kib_is_read_whole() {
+        let mut long = b"GET / HTTP/1.1\r\nHost: a.fr\r\nX-Long: ".to_vec();
+        long.extend(vec![b'a'; 12_000]);
+        let size = long.len();
+        long.extend(b"\r\n\r\nreste");
+        let (head, rest) = read_head(&mut &long[..]).await.unwrap().unwrap();
+        assert_eq!(head.len(), size);
+        assert_eq!(rest, b"reste");
     }
 
     #[test]
@@ -976,6 +1047,59 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_sni_of_a_hello_of_the_largest_record_is_checked() {
+        let (addr, seen) = origin(b"").await;
+        let policy = Arc::new(Liste {
+            allowed: vec!["permis.fr"],
+            ..Default::default()
+        });
+        let p = proxy(Arc::clone(&policy), Upstream::with(&[("permis.fr", addr)])).await;
+        // Un enregistrement TLS de 16 Kio, le plus grand permis.
+        let base = hello_with(Some("interdit.fr"), 1, &[]).len();
+        let big = hello_with(Some("interdit.fr"), 1 + 16 * 1024 + 5 - base, &[]);
+        assert_eq!(big.len(), 16 * 1024 + 5);
+        // Il arrive en deux fois : les 9 derniers octets se font attendre.
+        let mut c = TcpStream::connect(p).await.unwrap();
+        let mut bytes = b"CONNECT permis.fr:443 HTTP/1.1\r\n\r\n".to_vec();
+        bytes.extend(&big[..big.len() - 9]);
+        c.write_all(&bytes).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        c.write_all(&big[big.len() - 9..]).await.unwrap();
+        let mut out = Vec::new();
+        let _ = tokio::time::timeout(Duration::from_secs(5), c.read_to_end(&mut out)).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(seen.lock().unwrap().is_empty());
+        assert_eq!(
+            policy.asked.lock().unwrap()[1],
+            ("interdit.fr".to_string(), 443)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_hello_longer_than_a_record_is_not_awaited() {
+        let (addr, seen) = origin(b"").await;
+        let policy = Arc::new(Liste {
+            allowed: vec!["permis.fr"],
+            ..Default::default()
+        });
+        let p = proxy(policy, Upstream::with(&[("permis.fr", addr)])).await;
+        // Un en-tête qui annonce 64 Kio : passé la taille du plus grand
+        // enregistrement, le proxy cesse d'attendre la suite et transmet ce
+        // qu'il a.
+        let mut c = TcpStream::connect(p).await.unwrap();
+        let mut bytes = b"CONNECT permis.fr:443 HTTP/1.1\r\n\r\n\x16\x03\x01\xff\xff".to_vec();
+        bytes.extend(vec![1u8; 16 * 1024]);
+        c.write_all(&bytes).await.unwrap();
+        let mut waited = 0;
+        while seen.lock().unwrap().is_empty() && waited < 100 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            waited += 1;
+        }
+        assert_eq!(&seen.lock().unwrap()[..5], b"\x16\x03\x01\xff\xff");
+        drop(c);
+    }
+
+    #[tokio::test]
     async fn a_tunnel_that_is_not_tls_passes_once_its_domain_is_allowed() {
         let (addr, seen) = origin(b"SSH-2.0-serveur").await;
         let policy = Arc::new(Liste {
@@ -992,7 +1116,12 @@ mod tests {
     async fn the_gate_opens_the_proxy_and_one_relay_per_local_port_then_closes() {
         let (addr, seen) = origin(b"du moteur").await;
         let policy = Arc::new(Liste::default());
-        let gate = open_gate(policy, &[addr.port()], Arc::new(Upstream::default())).unwrap();
+        let gate = open_gate(
+            Arc::clone(&policy) as Arc<dyn Policy>,
+            &[addr.port()],
+            Arc::new(Upstream::default()),
+        )
+        .unwrap();
         let dir = gate.dir().to_path_buf();
         assert!(dir.as_os_str().len() < 80, "{}", dir.display());
         assert!(
@@ -1028,5 +1157,12 @@ mod tests {
         assert!(out.starts_with(b"HTTP/1.1 403"));
         drop(gate);
         assert!(!dir.exists(), "le dossier des sockets est retiré");
+        // Ses tâches sont arrêtées : plus personne ne tient la politique.
+        let mut waited = 0;
+        while Arc::strong_count(&policy) > 1 && waited < 100 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            waited += 1;
+        }
+        assert_eq!(Arc::strong_count(&policy), 1);
     }
 }
