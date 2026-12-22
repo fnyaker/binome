@@ -95,6 +95,17 @@ export function creerPontHote(
   const envoyer = (m: Record<string, unknown>) =>
     cadre()?.postMessage(JSON.parse(JSON.stringify({ binome: 1, ...m })), "*");
 
+  // Deux écritures de suite partent dans des requêtes différentes : sans file,
+  // la plus ancienne peut arriver la dernière et l'emporter. Une file par
+  // opération : un fichier qui attend l'accord de l'humain ne retient que les
+  // fichiers.
+  const files = new Map<string, Promise<unknown>>();
+  const aLaSuite = (op: string, ecrire: () => Promise<unknown>) => {
+    const suite = (files.get(op) ?? Promise.resolve()).then(ecrire, ecrire);
+    files.set(op, suite);
+    return suite;
+  };
+
   const executer = async (op: string, a: Record<string, unknown>): Promise<unknown> => {
     switch (op) {
       case "etat.ecrire": {
@@ -121,7 +132,7 @@ export function creerPontHote(
         if (!hote.manifeste().modifie.includes(id))
           throw new Refus(`La carte n'a pas le droit de modifier « ${id} » : ajoute-le à manifeste.modifie.`);
         if (typeof a.champs !== "object" || a.champs === null) throw new Refus("« champs » doit être un objet.");
-        await hote.modifier(id, a.champs as Record<string, unknown>);
+        await aLaSuite(op, () => hote.modifier(id, a.champs as Record<string, unknown>));
         return null;
       }
       case "demander": {
@@ -133,7 +144,7 @@ export function creerPontHote(
       case "bus.emettre": {
         const sujet = texteNonVide(a.sujet, "sujet");
         if (a.portee !== undefined && typeof a.portee !== "string") throw new Refus("« portee » doit être un texte.");
-        return hote.emettre(sujet, a.donnees ?? null, a.portee as string | undefined);
+        return aLaSuite(op, () => hote.emettre(sujet, a.donnees ?? null, a.portee as string | undefined));
       }
       case "bus.ecouter":
         return hote.ecouter(texteNonVide(a.sujet, "sujet"));
@@ -145,8 +156,9 @@ export function creerPontHote(
         return hote.fichiers(op.slice("fichiers.".length) as OpFichiers, { motif: texteNonVide(a.motif, "motif") });
       case "fichiers.ecrire": {
         const chemin = texteNonVide(a.chemin, "chemin");
-        if (typeof a.texte === "string") await hote.ecrireFichier({ chemin, texte: a.texte });
-        else if (typeof a.base64 === "string") await hote.ecrireFichier({ chemin, base64: a.base64 });
+        const { texte, base64 } = a;
+        if (typeof texte === "string") await aLaSuite(op, () => hote.ecrireFichier({ chemin, texte }));
+        else if (typeof base64 === "string") await aLaSuite(op, () => hote.ecrireFichier({ chemin, base64 }));
         else throw new Refus("« texte » ou « base64 » doit être un texte.");
         return null;
       }
