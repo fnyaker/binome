@@ -20,7 +20,7 @@ const HARNAIS = resolve(dirname(fileURLToPath(import.meta.url)), "e2e/harnais");
 const HOME = mkdtempSync(join(tmpdir(), "binome-e2e-home-"));
 // Des dossiers à partager avec les agents (e2e/dossiers.spec.ts), et un dossier
 // caché que le sélecteur ne doit pas montrer.
-for (const dossier of ["Documents/notes", "Code", ".ssh"]) mkdirSync(join(HOME, dossier), { recursive: true });
+for (const dossier of ["Documents/notes", "Code", ".ssh", "Binome"]) mkdirSync(join(HOME, dossier), { recursive: true });
 // Binaires construits par cargo : chemins absolus, `CARGO_TARGET_DIR` éventuel
 // compris (relatif à la racine du dépôt, où cargo est lancé).
 const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
