@@ -10,10 +10,12 @@ import {
   delai,
   dictee,
   enCours,
+  fermeture,
   libelle,
   mots,
   phrases,
   premierMot,
+  remettre,
   secondes,
 } from "./conversation";
 
@@ -70,6 +72,42 @@ describe("ce que montre la conversation", () => {
     expect([e.finie, e.avis]).toEqual([true, "aucun modèle"]);
     expect(suivre({ type: "fini" }).finie).toBe(true);
     expect([DEPART.finie, DEPART.etape]).toEqual([false, "ecoute"]);
+  });
+});
+
+describe("ce qui n'est pas parti quand la conversation se ferme", () => {
+  const COUPEE = "La connexion avec Binome s'est coupée.";
+  const RESTE = "Ta demande n'est pas partie : elle est dans le champ, relis-la avant de l'envoyer.";
+  const PERDUE = "Ta dernière phrase n'était pas transcrite : redis-la.";
+  const pret = suivre({ type: "pret", avis: null });
+  const vu = (e: object) => appliquer(pret, etat(e) as never);
+
+  it("revient, exact, avec un avis", () => {
+    expect(fermeture(pret, true)).toEqual({ texte: "", avis: COUPEE });
+    expect(fermeture(vu({ brut: "euh oui", texte: "oui", etape: "depart" }), true)).toEqual({ texte: "euh oui", avis: `${COUPEE} ${RESTE}` });
+    expect(fermeture(vu({ parle: true }), true)).toEqual({ texte: "", avis: `${COUPEE} ${PERDUE}` });
+    expect(fermeture(vu({ brut: "a", transcrit: true }), true)).toEqual({ texte: "a", avis: `${COUPEE} ${RESTE} ${PERDUE}` });
+  });
+
+  it("revient aussi quand le moteur finit sans l'envoyer", () => {
+    expect(fermeture(pret, false)).toEqual({ texte: "", avis: null });
+    expect(fermeture(vu({ brut: "a" }), false)).toEqual({ texte: "a", avis: RESTE });
+    const manque = appliquer(vu({ brut: "a", etape: "retenue" }), { type: "avis", texte: "Raté." });
+    expect(fermeture(manque, false)).toEqual({ texte: "a", avis: `Raté. ${RESTE}` });
+  });
+
+  it("ne revient pas s'il vient de partir", () => {
+    const etapes = { transcrite: 1, finie: 2, condensee: null, envoyee: 3 };
+    for (const type of ["envoyee", "notee"] as const) {
+      const v = appliquer(vu({ brut: "a", texte: "a", etape: "depart" }), { type, message: "m", texte: "a", etapes });
+      expect([v.texte, fermeture(v, true).texte]).toEqual([null, ""]);
+    }
+  });
+
+  it("s'ajoute au champ sans rien écraser", () => {
+    expect(remettre("", "dit")).toBe("dit");
+    expect(remettre("déjà écrit", "dit")).toBe("déjà écrit dit");
+    expect(remettre("déjà écrit\n", "dit")).toBe("déjà écrit\ndit");
   });
 });
 

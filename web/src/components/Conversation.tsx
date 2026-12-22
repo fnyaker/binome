@@ -2,7 +2,7 @@ import { For, Show, createEffect, createResource, createSignal, onCleanup, onMou
 import { Portal } from "solid-js/web";
 
 import { api } from "../api";
-import { type Evenement, type Mode, DEPART, adresse, appliquer, delai, enCours, libelle, premierMot } from "../conversation";
+import { type Evenement, type Mode, DEPART, adresse, appliquer, delai, enCours, fermeture, libelle, premierMot } from "../conversation";
 import { errorText } from "../dossiers";
 import { type MicroOuvert, ouvrirMicro } from "../micro";
 import { REGLAGES_CHANGES } from "../securite";
@@ -20,6 +20,8 @@ export default function Conversation(props: {
   canal: string;
   /** Où montrer la conversation : au-dessus du champ. */
   place: HTMLElement;
+  /** Une demande transcrite qui n'est pas partie revient dans le champ. */
+  onReste: (texte: string) => void;
 }) {
   const [status, { refetch }] = createResource(() => api.voix(props.sync.projectId));
   const [ouverte, setOuverte] = createSignal(false);
@@ -45,6 +47,14 @@ export default function Conversation(props: {
     setOuverte(false);
   };
 
+  /** Ferme sans perdre ce qui est transcrit et pas parti. */
+  const rendre = (coupee: boolean) => {
+    const { texte, avis } = fermeture(vu(), coupee);
+    setEnnui(avis);
+    fermer();
+    if (texte !== "") props.onReste(texte);
+  };
+
   /** Le micro se ferme ; ce qui est dit finit de partir. */
   const finir = () => {
     micro?.fermer();
@@ -60,10 +70,7 @@ export default function Conversation(props: {
       setPremier(null);
     }
     setVu((v) => appliquer(v, e));
-    if (vu().finie) {
-      setEnnui(vu().avis);
-      fermer();
-    }
+    if (vu().finie) rendre(false);
   };
 
   const ouvrir = async () => {
@@ -95,11 +102,7 @@ export default function Conversation(props: {
         prise = s;
       };
       s.onmessage = (e) => ws === s && recevoir(JSON.parse(e.data as string));
-      s.onclose = () => {
-        if (ws !== s) return;
-        setEnnui("La connexion avec Binome s'est coupée.");
-        fermer();
-      };
+      s.onclose = () => ws === s && rendre(true);
     } catch (e) {
       setEnnui(`Micro inaccessible : ${errorText(e)}`);
       fermer();

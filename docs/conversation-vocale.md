@@ -25,6 +25,11 @@ répond **en texte**. La dictée dans le champ ([voix.md](voix.md)) reste à par
 L'horloge de tout cela est celle du son reçu : micro fermé, rien ne part, et les
 tests n'attendent pas.
 
+Si la connexion se coupe, ou si le micro se ferme sur une demande retenue faute
+d'une phrase, le texte transcrit et pas encore parti revient dans le champ de
+saisie, à la suite de ce qui y est déjà écrit, et un avis le dit. Il ne part pas
+seul. Une phrase pas encore transcrite est perdue : l'avis demande de la redire.
+
 Rien ne part sur Internet : la transcription et le condenseur sont sur le PC. Un
 appareil associé ([acces-distant.md](acces-distant.md)) envoie son micro au PC ;
 le révoquer coupe aussi cette connexion.

@@ -24,7 +24,7 @@ import {
 } from "../chat";
 import { commandesDe, completeCommand, insertCommand } from "../contexte";
 import { fichiersDe, imagesDe, porteDesFichiers } from "../fichiers";
-import { dictee } from "../conversation";
+import { dictee, remettre } from "../conversation";
 import { Inline, parseMarkdown } from "../markdown";
 import { permissionLabel } from "../securite";
 import { ProjectSync } from "../sync";
@@ -370,6 +370,14 @@ export default function ChatPanel(props: {
       input?.setSelectionRange(r.caret, r.caret);
     });
   };
+  /** Remet à la fin du champ une demande dite qui n'est pas partie, sans
+   * déplacer le curseur de l'humain s'il est en train d'écrire. */
+  const reprendre = (demande: string) => {
+    const ici = document.activeElement === input ? input?.selectionStart : null;
+    setText((t) => remettre(t, demande));
+    setUnsent(false);
+    if (ici != null) input?.setSelectionRange(ici, ici);
+  };
   // Images jointes et partage d'écran (docs/captures.md).
   const captures = creerCaptures({
     sync,
@@ -714,7 +722,7 @@ export default function ChatPanel(props: {
                   onSend={() => void send()}
                   onFocus={() => input?.focus()}
                 />
-                <Conversation sync={sync} canal={current()} place={placeVoix} />
+                <Conversation sync={sync} canal={current()} place={placeVoix} onReste={reprendre} />
                 <button class="send" aria-label="Envoyer" disabled={!pretAPartir()} onClick={() => void send()}>
                   {captures.envoi() ? "Envoi…" : "Envoyer"}
                 </button>

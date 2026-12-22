@@ -4,6 +4,7 @@
 
 import { type LocalServer, wsUrl } from "./api";
 import type { ChatMessage } from "./chat";
+import { insertText } from "./voix";
 
 export type Mode = "demander" | "noter";
 
@@ -65,6 +66,9 @@ export const DEPART: Vu = {
   derniere: null,
 };
 
+/** La demande est partie : son texte n'est plus à rendre. */
+const PARTIE = { brut: "", texte: null };
+
 export function appliquer(v: Vu, e: Evenement): Vu {
   switch (e.type) {
     case "pret":
@@ -74,9 +78,9 @@ export function appliquer(v: Vu, e: Evenement): Vu {
       return { ...v, ...etat, fait: e.brut === "" ? v.fait : null };
     }
     case "envoyee":
-      return { ...v, avis: null, fait: null, derniere: { message: e.message, etapes: e.etapes } };
+      return { ...v, ...PARTIE, avis: null, fait: null, derniere: { message: e.message, etapes: e.etapes } };
     case "notee":
-      return { ...v, avis: null, fait: `Noté dans la carte Idées : « ${e.texte} »`, derniere: null };
+      return { ...v, ...PARTIE, avis: null, fait: `Noté dans la carte Idées : « ${e.texte} »`, derniere: null };
     case "arret":
       return { ...v, fait: "Agents arrêtés." };
     case "avis":
@@ -99,6 +103,18 @@ export function libelle(v: Vu): string {
 
 /** Il y a une demande à annuler ou à envoyer, même pas encore transcrite. */
 export const enCours = (v: Vu) => v.brut !== "" || v.parle || v.transcrit;
+
+/** La conversation se ferme, `coupee` par le réseau ou finie par le moteur : le
+ * texte transcrit qui n'est pas parti, à remettre dans le champ, et l'avis. */
+export function fermeture(v: Vu, coupee: boolean): { texte: string; avis: string | null } {
+  const avis = [coupee ? "La connexion avec Binome s'est coupée." : v.avis];
+  if (v.brut !== "") avis.push("Ta demande n'est pas partie : elle est dans le champ, relis-la avant de l'envoyer.");
+  if (v.parle || v.transcrit) avis.push("Ta dernière phrase n'était pas transcrite : redis-la.");
+  return { texte: v.brut, avis: avis.filter((a) => a !== null).join(" ") || null };
+}
+
+/** Le champ, avec ce texte à la suite de ce que l'humain y a déjà écrit. */
+export const remettre = (champ: string, texte: string) => insertText(champ, champ.length, texte).text;
 
 export const secondes = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 
