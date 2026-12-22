@@ -353,3 +353,40 @@ fn rotation_keeps_days_then_weeks() {
     let restent: Vec<String> = b.depot.lister(&b.id).into_iter().map(|s| s.nom).collect();
     assert_eq!(restent, [jours[29].clone(), tot, conversion]);
 }
+
+#[test]
+fn two_backups_in_the_same_second_keep_their_order() {
+    let b = Banc::new();
+    let noms: Vec<String> = (0..3)
+        .map(|_| b.faire(Raison::Manuelle, 0).unwrap().nom)
+        .collect();
+    assert_eq!(
+        noms,
+        [5, 6, 7].map(|s| format!("2026-12-22T06-30-0{s}Z-manuelle"))
+    );
+}
+
+#[test]
+fn the_folder_name_wins_over_the_one_in_the_card() {
+    let b = Banc::new();
+    let s = b.faire(Raison::Manuelle, 0).unwrap();
+    let fiche = b.sauve(&s, "sauvegarde.json");
+    let brut = fs::read_to_string(&fiche).unwrap();
+    fs::write(&fiche, brut.replace(&s.nom, "../../ailleurs")).unwrap();
+    assert_eq!(b.depot.lister(&b.id)[0].nom, s.nom);
+}
+
+#[test]
+fn an_abandoned_restore_leaves_nothing_behind() {
+    let b = Banc::new();
+    let s = b.faire(Raison::Manuelle, 0).unwrap();
+    let liste = || fs::read_dir(&b.projets).unwrap().count();
+    let avant = liste();
+    let pret = b
+        .store
+        .preparer_restauration(&b.depot, &b.id, &s.nom)
+        .unwrap();
+    assert_eq!(liste(), avant + 1);
+    drop(pret);
+    assert_eq!(liste(), avant);
+}

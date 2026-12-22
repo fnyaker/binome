@@ -551,6 +551,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn unreadable_files_are_named_up_to_a_limit() {
+        let mut c = Copie {
+            precedente: None,
+            exclus: &[],
+            fichiers: 0,
+            octets: 0,
+            change: false,
+            illisibles: Vec::new(),
+        };
+        for i in 0..=MAX_ILLISIBLES {
+            c.illisible(Path::new(&format!("f{i}")));
+        }
+        assert_eq!(c.illisibles.len(), MAX_ILLISIBLES);
+        assert_eq!(c.illisibles[0], "f0");
+    }
+
+    #[test]
     fn a_name_says_its_date_and_reason() {
         for r in Raison::TOUTES {
             let (date, lu) = lire_nom(&format!("2026-01-02T03-04-05Z-{}", r.mot())).unwrap();
