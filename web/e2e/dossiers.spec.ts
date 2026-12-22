@@ -22,7 +22,7 @@ test("on partage un dossier avec le sélecteur, puis le projet en ajoute un", as
   await expect(dossiers).toContainText("Aucun dossier partagé.");
   await dossiers.getByRole("button", { name: "Ajouter un dossier" }).click();
   const selecteur = dossiers.getByRole("group", { name: "Choisir un dossier à partager" });
-  await expect(selecteur.locator(".picker-list li")).toHaveText(["Code", "Documents"]);
+  await expect(selecteur.locator(".picker-list li")).toHaveText(["Binome — refusé", "Code", "Documents"]);
 
   // Le dossier personnel entier est refusé par le moteur.
   await selecteur.getByRole("button", { name: "Choisir ce dossier" }).click();
