@@ -6,7 +6,6 @@
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 use std::time::Duration;
 
 use binome_agents::{Agents, LocalServerSpec, Search};
@@ -42,65 +41,16 @@ type Ws = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 
 const TOKEN: &str = "test-token";
 
-/// Le binaire du faux harness, construit au besoin. Il appartient à un autre
-/// crate : `cargo test --all` le construit déjà, mais pas `cargo test -p
-/// binome-server` seul.
+/// Le binaire du faux harness. Cargo le construit avec ces tests : ne jamais
+/// lancer `cargo build` d'ici, la compilation affamerait les autres tests.
 fn faux_harness() -> &'static Path {
-    static PATH: OnceLock<PathBuf> = OnceLock::new();
-    PATH.get_or_init(|| {
-        let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-        let out = std::process::Command::new(cargo)
-            .args([
-                "build",
-                "-p",
-                "binome-agents",
-                "--bin",
-                "binome-faux-harness",
-                "--message-format=json",
-            ])
-            .stderr(std::process::Stdio::inherit())
-            .output()
-            .expect("cargo build");
-        assert!(out.status.success(), "le faux harness doit se construire");
-        // Cargo indique le chemin de l'exécutable : on ne le devine pas depuis
-        // celui du test, qui change avec la disposition de `target/`.
-        let path = String::from_utf8_lossy(&out.stdout)
-            .lines()
-            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
-            .find_map(|m| m["executable"].as_str().map(PathBuf::from))
-            .expect("cargo donne le chemin du faux harness");
-        assert!(path.exists(), "{} introuvable", path.display());
-        path
-    })
+    Path::new(env!("CARGO_BIN_EXE_binome-faux-harness-serveur"))
 }
 
-/// Le binaire `binome`, construit au besoin : les harness le lancent (`binome
-/// mcp …`) pour parler au serveur MCP du moteur.
+/// Le pont MCP que les harness lancent (`… mcp --url … --token …`) pour parler
+/// au serveur MCP du moteur, comme le fait `binome mcp`.
 fn binome_bin() -> &'static Path {
-    static PATH: OnceLock<PathBuf> = OnceLock::new();
-    PATH.get_or_init(|| {
-        let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-        let out = std::process::Command::new(cargo)
-            .args([
-                "build",
-                "-p",
-                "binome",
-                "--bin",
-                "binome",
-                "--message-format=json",
-            ])
-            .stderr(std::process::Stdio::inherit())
-            .output()
-            .expect("cargo build");
-        assert!(out.status.success(), "binome doit se construire");
-        let path = String::from_utf8_lossy(&out.stdout)
-            .lines()
-            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
-            .find_map(|m| m["executable"].as_str().map(PathBuf::from))
-            .expect("cargo donne le chemin de binome");
-        assert!(path.exists(), "{} introuvable", path.display());
-        path
-    })
+    Path::new(env!("CARGO_BIN_EXE_binome-pont-test"))
 }
 
 /// Un faux « opencode » : il note son pid, ses prompts, et lance le faux harness.
@@ -2678,7 +2628,7 @@ async fn the_bridge_turns_http_failures_into_json_rpc_errors() {
     assert_eq!(answers[0]["id"], 5);
 }
 
-/// Le vrai programme `binome mcp`, ses entrées et ses sorties.
+/// Le pont dans son propre processus, ses entrées et ses sorties.
 struct BridgeProcess {
     child: tokio::process::Child,
     stdin: Option<tokio::process::ChildStdin>,

@@ -107,3 +107,7 @@ Notifier l'agent, observer un élément (voir [docs/notifier.md](docs/notifier.m
 Saisie vocale (voir [docs/voix.md](docs/voix.md)) : bouton « Dicter » dans le champ de la conversation et touche « maintenir pour parler » (`Ctrl+Space`, réglable) ; Binome transcrit lui-même sur le PC (navigateur → moteur Rust → modèle local Whisper ou Parakeet, détection de la parole Silero VAD), et le texte arrive dans le champ sans être envoyé (réglable). Sans modèle, le micro propose d'en installer un (catalogue figé : adresse, taille, SHA-256, licence ; téléchargement avec progression et reprise, dans `~/Binome/modeles/`, réglable) ou d'utiliser l'outil de dictée du PC (VoxType, hyprwhspr, omarchy, Superwhisper, Hex), dont les modèles déjà téléchargés servent aussi. Rien ne part sur Internet, sauf le téléchargement d'un modèle demandé.
 
 Thème (voir [docs/theme.md](docs/theme.md)) : langage « Sillon » du guide UI/UX, thèmes Encre (sombre) et Papier (clair), un seul accent citron vert (un accent propre par projet ou pour l'application, corrigé à 4,5:1), polices embarquées, un seul fichier de jetons (`web/src/theme/jetons.css`) ; la feuille `/binome.css` (polices, jetons, composants de base) est servie pour les cartes HTML.
+
+## Licence
+
+Binome est un logiciel libre sous licence [AGPL-3.0](LICENSE) (`AGPL-3.0-only`) : on peut l'utiliser, le modifier et le partager, mais qui le distribue modifié ou le propose en ligne doit publier son code. Les bibliothèques, polices et modèles gardent leur propre licence.
