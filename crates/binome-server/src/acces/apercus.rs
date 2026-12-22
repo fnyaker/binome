@@ -70,7 +70,7 @@ impl super::Actif {
 }
 
 fn cookie(port: u16) -> String {
-    format!("binome-apercu-{port}")
+    format!("{}{port}", apercu::COOKIE)
 }
 
 fn porte(h: &HeaderMap, port: u16, billet: &str) -> bool {
@@ -118,7 +118,16 @@ async fn servir(s: &AppState, i: usize, req: Request) -> Response {
             (header::CACHE_CONTROL, "no-store"),
             (header::REFERRER_POLICY, "no-referrer"),
         ];
-        return (StatusCode::SEE_OTHER, entetes).into_response();
+        let mut r = (StatusCode::SEE_OTHER, entetes).into_response();
+        if !porte(req.headers(), port, &billet) {
+            // Le port montrait peut-être une autre application : rien d'elle
+            // (stockage, service worker) ne doit rester pour celle-ci.
+            r.headers_mut().insert(
+                "clear-site-data",
+                header::HeaderValue::from_static("\"storage\""),
+            );
+        }
+        return r;
     }
     if !porte(req.headers(), port, &billet) {
         return refus();

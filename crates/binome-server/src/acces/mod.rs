@@ -158,36 +158,45 @@ impl Acces {
     }
 
     /// D'où vient une requête reçue sur le port de l'interface ; `None` : elle
-    /// est refusée.
+    /// est refusée. Une autre page ouverte dans le navigateur se trahit par
+    /// son `Origin`.
     pub(crate) fn provenance(&self, h: &HeaderMap, de_l_exterieur: bool) -> Option<Provenance> {
-        self.juger(h, de_l_exterieur, |a| a.port)
+        let (p, attendue) = self.juger(h, de_l_exterieur, |a| a.port)?;
+        let origine = h.get(header::ORIGIN).map(|v| v.to_str().unwrap_or("?"));
+        let permise = origine.is_none_or(|o| match attendue {
+            Some(attendue) => o == attendue,
+            None => o.strip_prefix("http://").is_some_and(is_local_authority),
+        });
+        permise.then_some(p)
     }
 
-    /// De même pour l'origine des cartes.
+    /// De même pour l'origine des cartes ; une carte isolée s'annonce sous
+    /// l'origine « null » : `Origin` n'y dit rien d'utile.
     pub(crate) fn provenance_carte(
         &self,
         h: &HeaderMap,
         de_l_exterieur: bool,
     ) -> Option<Provenance> {
-        self.juger(h, de_l_exterieur, |a| a.port_cartes)
+        let (p, _) = self.juger(h, de_l_exterieur, |a| a.port_cartes)?;
+        Some(p)
     }
 
+    /// Juge d'après `Host` ; au loin, rend aussi l'origine de ce port.
     fn juger(
         &self,
         h: &HeaderMap,
         de_l_exterieur: bool,
         port: impl Fn(&Actif) -> u16,
-    ) -> Option<Provenance> {
-        let lire = |nom| h.get(nom).map(|v| v.to_str().unwrap_or("?"));
-        let (hote, origine) = (lire(header::HOST), lire(header::ORIGIN));
+    ) -> Option<(Provenance, Option<String>)> {
+        let hote = h.get(header::HOST).map(|v| v.to_str().unwrap_or("?"));
         if hote.is_none_or(is_local_authority) {
-            return (!de_l_exterieur).then_some(Provenance::Local);
+            return (!de_l_exterieur).then_some((Provenance::Local, None));
         }
         let actif = self.actif()?;
-        let attendu = actif.hote(port(&actif));
-        let hote_ok = hote.is_some_and(|x| x.eq_ignore_ascii_case(&attendu));
-        let origine_ok = origine.is_none_or(|o| o == format!("https://{attendu}"));
-        (hote_ok && origine_ok).then_some(Provenance::Distante)
+        let port = port(&actif);
+        hote?
+            .eq_ignore_ascii_case(&actif.hote(port))
+            .then(|| (Provenance::Distante, Some(actif.origine_de(port))))
     }
 
     /// L'appareil de ce jeton, noté comme vu.
@@ -480,6 +489,21 @@ mod tests {
             Some(Provenance::Distante)
         );
         assert_eq!(a.provenance_carte(&loin, false), None);
+        let isolee = entetes(&[("host", "pc.exemple.ts.net:7071"), ("origin", "null")]);
+        assert_eq!(
+            a.provenance_carte(&isolee, false),
+            Some(Provenance::Distante)
+        );
+        for (origine, attendu) in [
+            ("http://localhost:5173", Some(Provenance::Local)),
+            ("https://localhost:7070", None),
+            ("http://mal.exemple", None),
+            ("https://pc.exemple.ts.net:7070", None),
+            ("null", None),
+        ] {
+            let h = entetes(&[("host", "127.0.0.1:7070"), ("origin", origine)]);
+            assert_eq!(a.provenance(&h, false), attendu, "{origine}");
+        }
     }
 
     #[test]

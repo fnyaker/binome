@@ -28,6 +28,9 @@ pub(crate) enum Cible {
     Tcp(u16),
 }
 
+/// Début du nom des cookies qui ouvrent un aperçu vu de loin.
+pub(crate) const COOKIE: &str = "binome-apercu-";
+
 /// D'où l'humain regarde l'aperçu.
 pub(crate) struct Vue {
     /// L'origine WebSocket de l'application, pour sa politique.
@@ -66,6 +69,20 @@ impl Vue {
             }
         };
         mettre(h, header::HOST, crue.trim_start_matches("http://"));
+        // Les cookies ne distinguent pas les ports : sans cela, une application
+        // recevrait le billet des autres.
+        let autres: Vec<String> = h
+            .get_all(header::COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .flat_map(|v| v.split(';'))
+            .map(|c| c.trim().to_string())
+            .filter(|c| !c.is_empty() && !c.starts_with(COOKIE))
+            .collect();
+        h.remove(header::COOKIE);
+        if !autres.is_empty() {
+            mettre(h, header::COOKIE, &autres.join("; "));
+        }
         for nom in [header::ORIGIN, header::REFERER] {
             let suite = h.get(&nom).and_then(|v| v.to_str().ok());
             if let Some(suite) = suite.and_then(|v| v.strip_prefix(vraie.as_str())) {
@@ -289,5 +306,55 @@ mod tests {
             "(response-origin \"https://exemple.fr\" \"https://*.exemple.fr\")"
         );
         assert!(!h.contains_key(header::X_FRAME_OPTIONS));
+    }
+
+    #[test]
+    fn de_loin_l_application_se_croit_sur_le_pc() {
+        let v = Vue::distante("pc.x:72", 72);
+        assert_eq!(v.ws, "wss://pc.x:72");
+        let mut h = HeaderMap::new();
+        for (nom, valeur) in [
+            ("host", "pc.x:72"),
+            ("origin", "https://pc.x:72"),
+            ("referer", "https://pc.x:72/a?b"),
+            ("cookie", "s=1; binome-apercu-72=x"),
+            ("cookie", "binome-apercu-73=y; t=2"),
+        ] {
+            h.append(nom, HeaderValue::from_static(valeur));
+        }
+        v.vers_l_application(&mut h);
+        assert_eq!(h["host"], "localhost:72");
+        assert_eq!(h["origin"], "http://localhost:72");
+        assert_eq!(h["referer"], "http://localhost:72/a?b");
+        let cookies: Vec<_> = h.get_all("cookie").iter().collect();
+        assert_eq!(cookies, ["s=1; t=2"], "jamais le billet d'un aperçu");
+        let mut autre = HeaderMap::new();
+        autre.insert("origin", HeaderValue::from_static("https://ailleurs"));
+        autre.insert("cookie", HeaderValue::from_static("binome-apercu-72=x"));
+        v.vers_l_application(&mut autre);
+        assert_eq!(
+            autre["origin"], "https://ailleurs",
+            "une autre origine reste elle-même"
+        );
+        assert!(!autre.contains_key("cookie"));
+
+        let mener = |v: &Vue, ou: &'static str| {
+            let mut h = HeaderMap::new();
+            h.insert("location", HeaderValue::from_static(ou));
+            v.vers_le_navigateur(&mut h);
+            h["location"].to_str().unwrap().to_string()
+        };
+        assert_eq!(mener(&v, "http://localhost:72/x"), "https://pc.x:72/x");
+        assert_eq!(mener(&v, "/x"), "/x");
+        let ici = Vue::locale("a:1");
+        assert_eq!(ici.ws, "ws://a:1");
+        assert_eq!(
+            mener(&ici, "http://localhost:72/x"),
+            "http://localhost:72/x"
+        );
+        let mut h = HeaderMap::new();
+        h.insert("host", HeaderValue::from_static("a:1"));
+        ici.vers_l_application(&mut h);
+        assert_eq!(h["host"], "a:1");
     }
 }

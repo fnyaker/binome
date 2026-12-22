@@ -403,6 +403,17 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
 .serveur-saisie > p { margin: 0 0 0 calc(9rem + var(--space-8)); }
 .serveur-saisie textarea { resize: vertical; }
 
+/* ---- Accès depuis un téléphone (docs/acces-distant.md) ---- */
+.acces-code { display: flex; flex-wrap: wrap; gap: var(--space-16); align-items: center; margin: var(--space-12) 0; }
+/* Un QR se lit noir sur blanc, dans les deux thèmes. */
+.acces-code img { width: 240px; height: 240px; border-radius: var(--radius-field); }
+.acces-chiffres { font-size: 1.5rem; letter-spacing: 0.1em; margin: var(--space-8) 0; }
+.association { min-height: 100dvh; display: grid; place-items: center; padding: var(--space-16); }
+.association form { display: grid; gap: var(--space-16); width: min(24rem, 100%); }
+.association h1, .association p { margin: 0; }
+.association label { display: grid; gap: var(--space-4); }
+.association input, .association button { min-height: 44px; }
+
 /* Sécurité (docs/securite.md) : l'arrêt d'urgence reste visible partout, au-dessus des panneaux. */
 .emergency {
   position: fixed; left: var(--space-16); bottom: var(--space-16); z-index: var(--z-urgence);

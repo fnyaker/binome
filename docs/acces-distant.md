@@ -1,0 +1,46 @@
+# Accès depuis un autre appareil
+
+Binome tourne sur le PC ; un téléphone, une tablette ou un autre ordinateur peut s'y connecter. C'est **fermé par défaut**, en HTTPS seulement, réservé aux appareils associés, et Binome ne s'expose jamais lui-même à Internet. La mise en page du téléphone est dans [telephone.md](telephone.md).
+
+Tout se règle sur le PC, dans Réglages, « Accès depuis un téléphone ». Un appareil distant ne voit pas cette rubrique et ne peut pas la changer.
+
+## Ouvrir l'accès
+
+| | Tailscale (conseillé) | Réseau local, avec un certificat |
+| --- | --- | --- |
+| Il faut | Tailscale sur le PC et l'appareil, même compte, HTTPS permis dans le réseau | le même réseau local |
+| Marche dehors | oui, dans le réseau privé de l'humain | non |
+| À installer sur l'appareil | l'application Tailscale | le certificat de Binome |
+| Le moteur écoute sur | le PC seulement (`127.0.0.1`) | le PC, et l'adresse privée choisie |
+
+**Tailscale.** « Ouvrir l'accès » lance `tailscale serve --bg --https=<port> http://127.0.0.1:<port>` pour chaque port : l'interface, les cartes, et un par aperçu. « Fermer » les retire, sans toucher aux autres services publiés. Binome n'utilise jamais Funnel, qui ouvre à Internet. Si Tailscale refuse, son message s'affiche avec les commandes ; sur certains systèmes, il faut d'abord `sudo tailscale set --operator=$USER`.
+
+**Certificat.** Binome fait une autorité locale (`.certificat/` dans le dossier des projets, clé lisible par l'humain seul). Sur l'appareil, ouvrir une fois `https://<adresse>:<port>/certificat-binome.crt` malgré l'avertissement, puis l'installer. Elle ne peut signer que des adresses de réseau privé (10/8, 172.16/12, 192.168/16, 100.64/10) : la voler ne permet pas d'imiter un site. Le certificat du serveur est refait à chaque ouverture, pour 396 jours ; un moteur qui tourne plus longtemps sans redémarrer doit rouvrir l'accès. Si l'adresse du PC change, la choisir de nouveau.
+
+## Associer un appareil
+
+« Associer un appareil » montre un QR et un code de dix caractères, valable cinq minutes, une seule fois, et abandonné après dix essais faux. L'appareil l'échange contre **son** jeton (`POST /api/associer`), gardé dans son navigateur. Sur iOS, l'application installée n'a pas la mémoire de Safari : elle demande son propre code.
+
+Le moteur ne garde qu'une empreinte SHA-256 du jeton (`appareils.json`). « Retirer » ferme aussitôt les connexions de l'appareil ; fermer l'accès les ferme toutes.
+
+## Ce qu'un appareil peut faire
+
+Travailler : projets, fil, cartes, voix, approbations, arrêt d'urgence, recettes. Par défaut il **ne peut pas** changer les réglages (application, projet), les secrets, les modèles de voix, restaurer ou effacer une sauvegarde, supprimer un projet, ni parcourir les dossiers du PC. La case « Peut changer les réglages » le permet, appareil par appareil. Même alors, l'accès distant, le serveur MCP des agents et l'envoi de captures du système restent au PC.
+
+## D'où vient une requête
+
+`security::local_only` tranche (`crates/binome-server/src/acces/`) :
+
+- **PC** : `Host` local, `Origin` locale ou absente, et ni relais (`X-Forwarded-For`) ni écouteur du réseau. Le jeton du moteur, et lui seul.
+- **Appareil** : `Host` égal au nom réglé et à son port, `Origin` en HTTPS identique ou absente. Un jeton d'appareil, et lui seul.
+- Le reste reçoit 403.
+
+## Cartes et aperçus
+
+Les cartes gardent leur origine à part : même nom, port suivant. Sur le PC, chaque aperçu d'application a son nom (`apercu-….localhost`) ; de loin, il prend un **port** (3 réservés par défaut, 0 à 8), le moins récemment demandé cédant le sien. Le port seul ne montre rien : l'adresse donnée par Binome porte un billet, échangé contre un cookie de session. L'application se croit sur `localhost`, ce que les outils de développement attendent. Seule une recette déjà lancée a une adresse de loin.
+
+## Limites
+
+- Essayé avec un faux `tailscale` et un relais HTTPS, dans un Chromium qui simule un téléphone ; **ni avec un vrai Tailscale, ni sur un vrai téléphone**, ni avec le certificat installé sur Android ou iOS.
+- Les cookies ne distinguent pas les ports : deux applications vues de loin partagent les leurs. Ceux de Binome ne leur sont jamais transmis, et le stockage du navigateur est vidé quand un port change d'application.
+- Le mode certificat ne prend que des adresses IPv4.

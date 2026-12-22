@@ -1,0 +1,4 @@
+#!/bin/sh
+# Un faux `tailscale` : connecté, il accepte de publier. e2e/acces.spec.ts
+# joue le rôle de Tailscale Serve.
+[ "$1" != status ] || echo '{"BackendState":"Running","Self":{"DNSName":"pc.exemple.ts.net."}}'

@@ -1,6 +1,6 @@
 # Binome sur téléphone
 
-La même application web que sur le PC, mise en page pour un petit écran et installable sur l'écran d'accueil. L'accès depuis le téléphone (HTTPS, association de l'appareil) est décrit à part.
+La même application web que sur le PC, mise en page pour un petit écran et installable sur l'écran d'accueil. L'accès depuis le téléphone (HTTPS, association de l'appareil) est décrit dans [acces-distant.md](acces-distant.md).
 
 ## La vue étroite
 

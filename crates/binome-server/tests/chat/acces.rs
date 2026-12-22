@@ -386,6 +386,10 @@ async fn cards_and_previews_reach_the_device_on_their_own_ports() {
         "{cookie}"
     );
     let cookie = cookie.split(';').next().unwrap().to_string();
+    assert_eq!(entree.headers()["clear-site-data"], "\"storage\"");
+    let encore = l.depuis("GET", port, chemin).header("cookie", &cookie);
+    let encore = encore.send().await.unwrap();
+    assert!(!encore.headers().contains_key("clear-site-data"));
     let vue = l.depuis("GET", port, "/a").header("cookie", &cookie);
     let texte = vue.send().await.unwrap().text().await.unwrap();
     assert_eq!(texte, format!("version 1 GET /a localhost:{port}"));
@@ -406,8 +410,10 @@ async fn the_local_certificate_serves_https_only_after_a_restart_too() {
     };
     let data = tempfile::tempdir().unwrap();
     let store = Store::open(data.path()).unwrap();
-    let mut s = Settings::default();
-    s.remote = distant;
+    let s = Settings {
+        remote: distant,
+        ..Default::default()
+    };
     store.save_settings(&s).unwrap();
     let state = AppState::new(store, TOKEN);
     let cartes = TcpListener::bind("127.0.0.1:0").await.unwrap();

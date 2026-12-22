@@ -109,6 +109,10 @@ export default defineConfig({
       // Partage d'écran : l'onglet lui-même, sans demander (e2e/captures.spec.ts).
       args: [
         "--site-per-process",
+        // Le nom du PC dans Tailscale mène au relais de e2e/acces.spec.ts.
+        "--host-resolver-rules=MAP pc.exemple.ts.net 127.0.0.3",
+        // Aucun test ne sort du PC : un proxy du système n'a rien à faire ici.
+        "--proxy-server=direct://",
         "--use-fake-device-for-media-stream",
         "--use-fake-ui-for-media-stream",
         `--use-file-for-fake-audio-capture=${SON}`,
