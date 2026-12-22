@@ -20,7 +20,7 @@ require("http").createServer((q, r) => {
 <script>
   // La taille d'un cadre d'un autre processus arrive un peu après la page.
   const mesurer = () => { document.getElementById("l").textContent = "largeur " + innerWidth; };
-  mesurer(); addEventListener("resize", mesurer);
+  mesurer(); setInterval(mesurer, 100);
   localStorage.setItem("a", "1");
   let i; try { i = parent.document.title; } catch { i = "isolée"; }
   fetch("https://exemple.invalid/").catch(() => 0);
