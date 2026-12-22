@@ -628,10 +628,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 24);
-        assert_eq!(names(true).len(), 26);
-        assert_eq!(names(true)[..24], names(false)[..]);
-        assert_eq!(names(true)[24..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 27);
+        assert_eq!(names(true).len(), 29);
+        assert_eq!(names(true)[..27], names(false)[..]);
+        assert_eq!(names(true)[27..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[12..18],
             [
@@ -645,10 +645,14 @@ mod tests {
         );
         assert_eq!(
             names(false)[18..21],
+            ["lister_modeles", "lire_modele", "enregistrer_modele"]
+        );
+        assert_eq!(
+            names(false)[21..24],
             ["publier_evenement", "lire_evenements", "lister_sujets"]
         );
         assert_eq!(
-            names(false)[21..],
+            names(false)[24..],
             [
                 "observer_element",
                 "ne_plus_observer",

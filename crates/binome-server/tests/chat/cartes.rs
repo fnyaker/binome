@@ -318,7 +318,7 @@ async fn modifying_a_card_checks_its_arguments() {
     let fails = |args: Value| e.fails("a1", "modifier_carte", args);
     assert_eq!(
         fails(json!({ "id": id })).await,
-        "Rien à modifier : donne remplacements, titre, manifeste ou etat."
+        "Rien à modifier : donne remplacements, titre, manifeste, etat ou parametres."
     );
     assert_eq!(
         fails(json!({ "id": id, "etat": [1] })).await,
