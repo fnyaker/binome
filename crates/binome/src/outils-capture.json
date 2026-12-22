@@ -1,0 +1,65 @@
+[
+  {
+    "id": "screencapture",
+    "name": "screencapture (macOS)",
+    "commands": ["screencapture"],
+    "session": null,
+    "selection": null,
+    "zone": ["screencapture", "-i", "-x", "{fichier}"],
+    "ecran": ["screencapture", "-x", "{fichier}"]
+  },
+  {
+    "id": "grim",
+    "name": "grim et slurp",
+    "commands": ["grim", "slurp"],
+    "session": "wayland",
+    "selection": ["slurp"],
+    "zone": ["grim", "-g", "{selection}", "{fichier}"],
+    "ecran": ["grim", "{fichier}"]
+  },
+  {
+    "id": "spectacle",
+    "name": "Spectacle (KDE)",
+    "commands": ["spectacle"],
+    "session": null,
+    "selection": null,
+    "zone": ["spectacle", "-b", "-n", "-r", "-o", "{fichier}"],
+    "ecran": ["spectacle", "-b", "-n", "-f", "-o", "{fichier}"]
+  },
+  {
+    "id": "gnome-screenshot",
+    "name": "gnome-screenshot",
+    "commands": ["gnome-screenshot"],
+    "session": null,
+    "selection": null,
+    "zone": ["gnome-screenshot", "-a", "-f", "{fichier}"],
+    "ecran": ["gnome-screenshot", "-f", "{fichier}"]
+  },
+  {
+    "id": "xfce4-screenshooter",
+    "name": "xfce4-screenshooter",
+    "commands": ["xfce4-screenshooter"],
+    "session": null,
+    "selection": null,
+    "zone": ["xfce4-screenshooter", "-r", "-s", "{fichier}"],
+    "ecran": ["xfce4-screenshooter", "-f", "-s", "{fichier}"]
+  },
+  {
+    "id": "maim",
+    "name": "maim",
+    "commands": ["maim"],
+    "session": "x11",
+    "selection": null,
+    "zone": ["maim", "-s", "{fichier}"],
+    "ecran": ["maim", "{fichier}"]
+  },
+  {
+    "id": "scrot",
+    "name": "scrot",
+    "commands": ["scrot"],
+    "session": "x11",
+    "selection": null,
+    "zone": ["scrot", "-s", "{fichier}"],
+    "ecran": ["scrot", "{fichier}"]
+  }
+]
