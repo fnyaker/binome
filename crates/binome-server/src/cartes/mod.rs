@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use binome_core::modeles::Taches;
 use binome_core::{Actor, ActorKind};
 
 /// Au plus 50 erreurs distinctes gardées par carte.
@@ -129,6 +130,8 @@ pub(crate) struct Suivi {
     /// Le résumé de la prochaine version d'une carte, posé par l'outil qui la change.
     resumes: Mutex<HashMap<String, String>>,
     demandes: Mutex<HashMap<String, VecDeque<Instant>>>,
+    /// Où étaient les tâches des kanbans : ce qui change est une arrivée.
+    taches: Mutex<HashMap<String, Taches>>,
 }
 
 impl Suivi {
@@ -172,7 +175,7 @@ impl Suivi {
             .insert(carte.to_string(), resume.to_string());
     }
 
-    fn resume(&self, carte: &str) -> Option<String> {
+    pub(crate) fn resume(&self, carte: &str) -> Option<String> {
         self.resumes.lock().unwrap().remove(carte)
     }
 
@@ -183,6 +186,17 @@ impl Suivi {
 
     fn reseau_fini(&self, carte: &str) {
         self.reseau.lock().unwrap().remove(carte);
+    }
+
+    /// Retient où sont les tâches d'une carte ; rend où elles étaient.
+    pub(crate) fn retenir_taches(&self, carte: &str, taches: Taches) -> Taches {
+        let mut connues = self.taches.lock().unwrap();
+        if taches.is_empty() {
+            connues.remove(carte)
+        } else {
+            connues.insert(carte.to_string(), taches)
+        }
+        .unwrap_or_default()
     }
 
     /// Une demande à un agent est-elle permise maintenant ? Elle compte si oui.

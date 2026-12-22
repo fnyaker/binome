@@ -1,0 +1,52 @@
+{
+  "id": "appareil-electronique",
+  "nom": "Appareil électronique",
+  "version": 1,
+  "description": "Un tableau des tâches et trois sous-canevas (Électronique, Firmware, Mécanique) déjà reliés : le brochage et les cotes saisis dans l'un s'affichent dans les autres.",
+  "canevas": {
+    "notes": ["But de l'appareil, contraintes, budget."],
+    "canevas": [
+      {
+        "nom": "Électronique",
+        "contenu": {
+          "notes": ["Schéma, routage, nomenclature."],
+          "cartes": [
+            {
+              "modele": "tableau",
+              "titre": "Brochage",
+              "parametres": {
+                "colonnes": [{ "nom": "Broche" }, { "nom": "Signal" }, { "nom": "Sens" }, { "nom": "Remarque" }],
+                "publie": "projet/brochage"
+              }
+            },
+            { "modele": "tableau", "titre": "Cotes du boîtier", "parametres": { "ecoute": "projet/cotes" } }
+          ]
+        }
+      },
+      {
+        "nom": "Firmware",
+        "contenu": {
+          "notes": ["Modules, tâches, protocole."],
+          "cartes": [{ "modele": "tableau", "titre": "Brochage reçu", "parametres": { "ecoute": "projet/brochage" } }]
+        }
+      },
+      {
+        "nom": "Mécanique",
+        "contenu": {
+          "notes": ["Boîtier, fixations, matériaux."],
+          "cartes": [
+            {
+              "modele": "tableau",
+              "titre": "Cotes du boîtier",
+              "parametres": {
+                "colonnes": [{ "nom": "Cote" }, { "nom": "Millimètres", "sorte": "nombre" }, { "nom": "Remarque" }],
+                "publie": "projet/cotes"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "cartes": [{ "modele": "kanban", "titre": "Tâches" }]
+  }
+}

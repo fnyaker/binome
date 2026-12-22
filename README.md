@@ -108,6 +108,8 @@ Saisie vocale (voir [docs/voix.md](docs/voix.md)) : bouton « Dicter » dans le 
 
 Sauvegardes (voir [docs/sauvegardes.md](docs/sauvegardes.md)) : chaque projet est copié tout seul chaque jour (réglable) dans `~/Binome/sauvegardes`, la copie est relue, les fichiers inchangés sont des liens, et 7 jours puis 4 semaines sont gardés ; restauration en un clic, même d'un projet supprimé, avec l'état du moment sauvegardé juste avant. Le format des projets est numéroté : un projet ancien est sauvegardé puis converti à l'ouverture, un projet plus récent que Binome s'ouvre en lecture seule.
 
+Modèles de cartes (voir [docs/modeles.md](docs/modeles.md)) : une bibliothèque de modèles livrés (Kanban, Tableau, et un canevas « Appareil électronique » déjà relié), du projet ou communs à tous les projets ; une carte posée est une copie, réglée par ses paramètres sans toucher au code, mise à jour sans écraser de changements ; une colonne de kanban peut réveiller un agent quand une tâche y arrive. Les agents les trouvent et les gardent par `lister_modeles`, `lire_modele`, `creer_carte` et `enregistrer_modele`.
+
 Thème (voir [docs/theme.md](docs/theme.md)) : langage « Sillon » du guide UI/UX, thèmes Encre (sombre) et Papier (clair), un seul accent citron vert (un accent propre par projet ou pour l'application, corrigé à 4,5:1), polices embarquées, un seul fichier de jetons (`web/src/theme/jetons.css`) ; la feuille `/binome.css` (polices, jetons, composants de base) est servie pour les cartes HTML.
 
 ## Licence

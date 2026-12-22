@@ -1,6 +1,6 @@
 //! L'origine des cartes : un second port (celui de l'interface + 1 par
 //! défaut) qui ne sert que les pages des cartes et leurs fichiers statiques.
-//! Une page s'ouvre dans une iframe `sandbox="allow-scripts"` (sans
+//! Une page s'ouvre dans une iframe `sandbox="allow-scripts allow-forms"` (sans
 //! `allow-same-origin`) avec une CSP stricte. Voir `docs/cartes.md` (§ 3).
 
 use std::collections::HashMap;
@@ -166,6 +166,8 @@ async fn page(
         .filter_map(|b| cartes::fichier_bibliotheque(b))
         .collect();
     let etat = serde_json::Value::Object(carte.etat.clone());
+    let parametres =
+        serde_json::Value::Object(room.read(|doc| binome_core::modeles::valeurs(doc, &id)));
     let corps = cartes::page(&Page {
         id: &id,
         titre: carte.element.text.trim(),
@@ -173,6 +175,7 @@ async fn page(
         css: &carte.code.css,
         js: &carte.code.js,
         etat: &etat,
+        parametres: &parametres,
         theme,
         bibliotheques: &bibliotheques,
     });

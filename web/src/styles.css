@@ -488,3 +488,15 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
 .editeur-historique ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-8); overflow: auto; max-height: 60vh; }
 .editeur-historique li { display: flex; flex-direction: column; gap: var(--space-2); }
 .editeur-historique li button { align-self: flex-start; }
+
+/* Modèles de cartes (docs/modeles.md) */
+.bibliotheque ul { list-style: none; margin: var(--space-8) 0 var(--space-16); padding: 0; }
+.bibliotheque li { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-8) 0; border-top: 1px solid var(--line); }
+.bibliotheque li > div { flex: 1; min-width: 0; }
+.bibliotheque p { margin: 0; }
+.reglages-carte { display: grid; gap: var(--space-16); }
+.reglages-carte p { margin: 0; }
+.param-liste { margin: 0; padding: var(--space-8) 0; border: 0; }
+.param-ligne { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-8); padding: var(--space-8) 0; border-bottom: 1px solid var(--line); }
+.param-ligne label { display: grid; gap: var(--space-4); flex: 1 1 140px; }
+.param-gestes { display: flex; gap: var(--space-4); }

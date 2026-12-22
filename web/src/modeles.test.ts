@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+
+import type { ModeleInfo, Parametre } from "./api";
+import { deplacer, ligneNeuve, marqueModele, modeleDe, parNiveau, valeurDe } from "./modeles";
+import type { LienModele } from "./schema";
+
+const modele = (niveau: ModeleInfo["niveau"], id: string, version = 1): ModeleInfo => ({
+  niveau,
+  id,
+  version,
+  nom: id,
+  description: "",
+  parametres: [],
+  canevas: false,
+  largeur: 1,
+  hauteur: 1,
+});
+const lien = (l: Partial<LienModele>): LienModele => ({ id: "k", version: 1, niveau: "livre", empreinte: "e", ...l });
+const p = (sorte: Parametre["sorte"], plus: Partial<Parametre> = {}): Parametre => ({ nom: "x", libelle: "X", sorte, ...plus });
+
+describe("modèles de cartes", () => {
+  it("range par niveau, le projet d'abord", () => {
+    const [a, b, c] = [modele("livre", "a"), modele("projet", "b"), modele("livre", "c")];
+    expect(parNiveau([a, b, c])).toEqual([
+      { titre: "De ce projet", modeles: [b] },
+      { titre: "Livrés avec Binome", modeles: [a, c] },
+    ]);
+    expect(parNiveau([modele("commun", "d")])[0].titre).toBe("Communs à tous les projets");
+  });
+
+  it("retrouve le modèle d'une carte à son niveau", () => {
+    const liste = [modele("projet", "k", 3), modele("livre", "z"), modele("livre", "k", 2)];
+    expect(modeleDe(lien({}), liste)).toBe(liste[2]);
+    expect(modeleDe(lien({ niveau: "commun" }), liste)).toBeUndefined();
+    expect(modeleDe(undefined, liste)).toBeUndefined();
+  });
+
+  it("signale une carte modifiée ou en retard d'une version", () => {
+    const liste = [modele("livre", "k", 2)];
+    expect(marqueModele(undefined, liste)).toBe("");
+    expect(marqueModele(lien({ version: 2 }), liste)).toBe("");
+    expect(marqueModele(lien({ version: 3 }), liste)).toBe("");
+    expect(marqueModele(lien({}), [])).toBe("");
+    expect(marqueModele(lien({}), liste)).toBe("Version 2 disponible");
+    expect(marqueModele(lien({ version: 2, modifiee: true }), liste)).toBe("Modifiée");
+    expect(marqueModele(lien({ modifiee: true }), liste)).toBe("Modifiée · Version 2 disponible");
+  });
+
+  it("donne à chaque paramètre sa valeur, sinon son défaut", () => {
+    expect(valeurDe(p("texte"), { x: "a" })).toBe("a");
+    expect(valeurDe(p("case", { defaut: true }), { x: false })).toBe(false);
+    expect(valeurDe(p("texte", { defaut: "d" }), {})).toBe("d");
+    expect(valeurDe(p("texte"), {})).toBe("");
+    expect(valeurDe(p("agent"), {})).toBe("");
+    expect(valeurDe(p("nombre"), {})).toBe(0);
+    expect(valeurDe(p("case"), {})).toBe(false);
+    expect(valeurDe(p("liste"), {})).toEqual([]);
+    expect(valeurDe(p("choix", { choix: [{ valeur: "a", libelle: "A" }] }), {})).toBe("a");
+    expect(valeurDe(p("choix"), {})).toBe("");
+    expect(valeurDe(p("choix", { choix: [] }), {})).toBe("");
+    expect(ligneNeuve([p("nombre"), p("texte", { nom: "n", defaut: "N" })])).toEqual({ x: 0, n: "N" });
+  });
+
+  it("déplace une ligne d'un cran, sans sortir de la liste", () => {
+    const l = ["a", "b", "c"];
+    expect(deplacer(l, 0, 1)).toEqual(["b", "a", "c"]);
+    expect(deplacer(l, 2, -1)).toEqual(["a", "c", "b"]);
+    expect(deplacer(l, 0, -1)).toBe(l);
+    expect(deplacer(l, 2, 1)).toBe(l);
+    expect(l).toEqual(["a", "b", "c"]);
+  });
+});

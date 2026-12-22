@@ -34,6 +34,8 @@ mod cartes;
 mod contexte;
 #[path = "chat/fichiers.rs"]
 mod fichiers;
+#[path = "chat/modeles.rs"]
+mod modeles;
 #[path = "chat/notifier.rs"]
 mod notifier;
 

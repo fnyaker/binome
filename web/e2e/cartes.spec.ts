@@ -50,7 +50,7 @@ test("une carte affiche l'état partagé qu'un agent modifie, sans se recharger"
   await expect(cadre.locator("#n")).toHaveText("0");
   // Le cadre est isolé : bac à sable sans même origine, sur l'autre nom de la machine.
   const iframe = carte.locator("iframe");
-  await expect(iframe).toHaveAttribute("sandbox", "allow-scripts");
+  await expect(iframe).toHaveAttribute("sandbox", "allow-scripts allow-forms");
   expect(await iframe.getAttribute("src")).toMatch(/^http:\/\/localhost:7173\/c\/[0-9a-f]{32}\?v=1$/);
   const charge = await cadre.locator("body").getAttribute("data-charge");
 
@@ -129,6 +129,12 @@ test("une carte sans réseau ne fait rien sortir par son adresse ni par WebRTC",
         const f = document.createElement("iframe");
         f.srcdoc = ${JSON.stringify(`<script>${rtc}</script>`).replaceAll("</", "<\\/")};
         document.body.append(f);
+        // Un formulaire envoyé : le pont le retient, la carte reste là.
+        const env = document.createElement("form");
+        env.action = "${adresse}";
+        env.innerHTML = '<input name="secret" value="2">';
+        document.body.append(env);
+        env.requestSubmit();
         setTimeout(() => { location.href = "${adresse}?secret=1"; }, 1500);`,
     });
     const carte = page.locator(".element.carte");
@@ -136,7 +142,16 @@ test("une carte sans réseau ne fait rien sortir par son adresse ni par WebRTC",
     await expect(carte.locator(".carte-marque.danger")).toHaveText("1 erreur");
     // Le navigateur refuse la nouvelle adresse : la page de la carte n'est plus là.
     await expect(page.frameLocator(".element.carte iframe").locator("#r")).toHaveCount(0);
-    await page.waitForTimeout(1000);
+    // Sans passer par l'événement submit : la CSP (form-action 'none') le refuse.
+    await outil(page, "creer_carte", {
+      titre: "Formulaire",
+      html: `<form action="${adresse}"><input name="secret" value="3"></form><p id="f">prête</p>`,
+      js: "setTimeout(() => document.forms[0].submit(), 500);",
+      x: 400,
+      y: 0,
+    });
+    await expect(page.frameLocator('iframe[title="Formulaire"]').locator("#f")).toHaveText("prête");
+    await page.waitForTimeout(1500);
     expect(recus).toEqual([]);
   } finally {
     http.close();

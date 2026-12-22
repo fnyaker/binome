@@ -154,6 +154,28 @@ describe("l'objet binome", () => {
     expect(pont.binome.etat.lire()).toEqual({ vu: 1 });
   });
 
+  it("retient l'envoi d'un formulaire, que la carte reçoit quand même", () => {
+    const form = document.createElement("form");
+    document.body.append(form);
+    const recu = vi.fn();
+    form.addEventListener("submit", recu);
+    const envoi = () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    expect(envoi()).toBe(false);
+    expect(recu).toHaveBeenCalledOnce();
+    pont.arreter();
+    expect(envoi()).toBe(true);
+    form.remove();
+  });
+
+  it("donne les paramètres du modèle, en copie", () => {
+    expect(pont.binome.parametres.lire()).toEqual({});
+    expect(pont.binome.parametres.lire("x")).toBeUndefined();
+    pont.arreter();
+    pont = installerPont({ ...init(), parametres: { x: [1] } }, { fenetre: window, parent });
+    (pont.binome.parametres.lire("x") as number[]).push(2);
+    expect(pont.binome.parametres.lire()).toEqual({ x: [1] });
+  });
+
   it("n'écoute que son parent et ses propres messages", async () => {
     const p = pont.binome.canevas.lire("n1");
     pont.recevoir({ data: { binome: 1, n: 1, ok: true, valeur: "faux" }, source: window });

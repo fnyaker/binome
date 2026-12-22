@@ -1,0 +1,53 @@
+{
+  "id": "tableau",
+  "nom": "Tableau",
+  "version": 1,
+  "description": "Une table éditable : ses lignes sont dans la carte, dans un fichier CSV du projet, ou reçues d'une autre carte.",
+  "aide": "Sans fichier, chaque ligne est une clé de l'état : \"ligne:<id>\" vaut { \"ordre\": 1, \"valeurs\": { \"<id de colonne>\": valeur } } ; écris-la avec modifier_carte (etat), null la supprime. Avec le paramètre fichier, la table montre ce fichier CSV et le suit : modifie le fichier. Le paramètre publie donne le sujet du bus où la table envoie ses lignes à chaque changement ({ \"colonnes\": [\"<nom de colonne>\"], \"lignes\": [{ \"<nom de colonne>\": valeur }] }) ; ecoute celui dont elle montre les lignes, en lecture seule.",
+  "largeur": 560,
+  "hauteur": 360,
+  "parametres": [
+    {
+      "nom": "colonnes",
+      "libelle": "Colonnes",
+      "sorte": "liste",
+      "aide": "Avec un fichier CSV ou un sujet écouté, les colonnes viennent de lui.",
+      "defaut": [
+        { "id": "nom", "nom": "Nom" },
+        { "id": "valeur", "nom": "Valeur" }
+      ],
+      "champs": [
+        { "nom": "nom", "libelle": "Nom", "sorte": "texte", "defaut": "Colonne" },
+        {
+          "nom": "sorte",
+          "libelle": "Sorte",
+          "sorte": "choix",
+          "choix": [
+            { "valeur": "texte", "libelle": "texte" },
+            { "valeur": "nombre", "libelle": "nombre" },
+            { "valeur": "case", "libelle": "case à cocher" }
+          ]
+        }
+      ]
+    },
+    {
+      "nom": "fichier",
+      "libelle": "Fichier CSV",
+      "sorte": "fichier",
+      "aide": "Facultatif, relatif au dossier de travail : mesures/essai.csv."
+    },
+    {
+      "nom": "publie",
+      "libelle": "Publier sur le sujet",
+      "sorte": "sujet",
+      "aide": "Facultatif : les autres cartes du projet qui écoutent ce sujet reçoivent les lignes."
+    },
+    { "nom": "ecoute", "libelle": "Montrer les lignes du sujet", "sorte": "sujet", "aide": "Facultatif : la table est alors en lecture seule." }
+  ],
+  "manifeste": {
+    "fichiers": ["{{fichier}}"],
+    "fichiersEcrits": ["{{fichier}}"],
+    "publie": ["{{publie}}"],
+    "ecoute": ["{{ecoute}}"]
+  }
+}

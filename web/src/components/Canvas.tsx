@@ -1,14 +1,16 @@
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from "solid-js";
 
-import { actorColor, api } from "../api";
+import { type ModeleInfo, actorColor, api } from "../api";
 import { MODES_RESEAU_CARTES, type ModeReseau, modeCanevas } from "../cartes/droits";
 import { fichiersDe, imagesDe, nomCollage, placesDepot, porteDesFichiers } from "../fichiers";
 import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
 import * as S from "../schema";
 import { ProjectSync } from "../sync";
+import Bibliotheque from "./Bibliotheque";
 import CarteVue from "./CarteVue";
 import EditeurCarte from "./EditeurCarte";
 import NotifierAgent from "./NotifierAgent";
+import ReglagesCarte from "./ReglagesCarte";
 
 interface Camera {
   x: number;
@@ -147,6 +149,20 @@ export default function Canvas(props: {
     select(id);
     setCodeDe(id);
   };
+  // Les modèles : relus quand ceux du projet changent (un agent en garde un).
+  const [modeles, { refetch: relireModeles }] = createResource(
+    () => JSON.stringify(Object.entries(st.modeles ?? {}).map(([id, m]) => [id, m.version])),
+    () => api.modeles.lister(sync.projectId).catch(() => [] as ModeleInfo[]),
+  );
+  const [bibliotheque, setBibliotheque] = createSignal(false);
+  const [reglagesDe, setReglagesDe] = createSignal<string | null>(null);
+  const poserModele = async (m: ModeleInfo) => {
+    const c = viewCenter();
+    const place = m.canevas ? c : { x: c.x - m.largeur / 2, y: c.y - m.hauteur / 2 };
+    const { elements } = await api.modeles.poser(sync.projectId, m, { canevas: props.canvasId, ...place });
+    setBibliotheque(false);
+    select(elements[0] ?? null);
+  };
   const reseauDuCanevas = () => st.canvases[props.canvasId]?.cardNetwork ?? "";
   const reseauEffectif = () => modeCanevas(st.canvases, props.canvasId, props.reseauDefaut);
   const reglerReseau = (mode: string) =>
@@ -280,6 +296,7 @@ export default function Canvas(props: {
           <button onClick={() => { const c = viewCenter(); addNote(c.x - 110, c.y - 70); }}>+ Note</button>
           <button onClick={addSubcanvas}>+ Sous-canevas</button>
           <button onClick={addCarte}>+ Carte</button>
+          <button onClick={() => setBibliotheque(true)}>+ Modèle</button>
           <label class="reseau-cartes small">
             Réseau des cartes
             <select value={reseauDuCanevas()} onChange={(e) => reglerReseau(e.currentTarget.value)}>
@@ -292,11 +309,16 @@ export default function Canvas(props: {
               Réseau des cartes : libre
             </span>
           </Show>
-          <Show when={selected() && st.elements[selected()!]}>
-            <button class="ask-agent" aria-label="Demander à l'agent" onClick={props.onAsk}>
-              Demander à l'agent
-            </button>
-          </Show>
+          {/* Toujours là : s'il apparaissait avec la sélection, la barre passerait
+              à la ligne et le canevas bougerait sous un clic en cours. */}
+          <button
+            class="ask-agent"
+            aria-label="Demander à l'agent"
+            disabled={!selected() || !st.elements[selected()!]}
+            onClick={props.onAsk}
+          >
+            Demander à l'agent
+          </button>
           <button class="ghost mono" title="Recentrer" onClick={() => setCam({ x: 80, y: 80, z: 1 })}>
             {Math.round(cam().z * 100)} %
           </button>
@@ -336,6 +358,8 @@ export default function Canvas(props: {
                 onEnter={props.onNavigate}
                 agents={props.agents}
                 onCode={() => setCodeDe(id)}
+                onReglages={() => setReglagesDe(id)}
+                modeles={modeles.latest ?? []}
                 agrandie={agrandie() === id}
                 onAgrandir={() => basculerAgrandie(id)}
                 onPleinEcran={() => pleinEcran(id)}
@@ -372,6 +396,27 @@ export default function Canvas(props: {
           </p>
         </Show>
       </div>
+      <Show when={bibliotheque()}>
+        <Bibliotheque
+          projet={sync.projectId}
+          modeles={modeles.latest ?? []}
+          onPoser={poserModele}
+          onChange={relireModeles}
+          onClose={() => setBibliotheque(false)}
+        />
+      </Show>
+      <Show when={reglagesDe() && st.elements[reglagesDe()!] && reglagesDe()} keyed>
+        {(id) => (
+          <ReglagesCarte
+            sync={sync}
+            id={id}
+            modeles={modeles.latest ?? []}
+            agents={props.agents}
+            onChange={relireModeles}
+            onClose={() => setReglagesDe(null)}
+          />
+        )}
+      </Show>
       <Show when={codeDe() && st.elements[codeDe()!]}>
         <EditeurCarte sync={sync} id={codeDe()!} onClose={() => setCodeDe(null)} />
       </Show>
@@ -390,6 +435,8 @@ function Element(props: {
   onEnter: (canvas: string) => void;
   agents: AgentNomme[];
   onCode: () => void;
+  onReglages: () => void;
+  modeles: ModeleInfo[];
   agrandie: boolean;
   onAgrandir: () => void;
   onPleinEcran: () => void;
@@ -500,6 +547,8 @@ function Element(props: {
               sync={sync}
               id={props.id}
               onCode={props.onCode}
+              onReglages={props.onReglages}
+              modeles={props.modeles}
               agrandie={props.agrandie}
               onAgrandir={props.onAgrandir}
               onPleinEcran={props.onPleinEcran}

@@ -31,10 +31,12 @@ pub(crate) fn tool_list() -> Vec<Value> {
     vec![
         json!({
             "name": "creer_carte",
-            "description": "Crée une carte interactive HTML/CSS/JS sur un canevas (360×240 par défaut). Elle tourne isolée : ni réseau, ni accès à Binome, sauf par l'objet binome (état partagé, thème, taille…). Prends les couleurs du thème : var(--text), var(--accent-surface)… de /binome.css, ou binome.theme.couleur(nom). Sans x ni y, elle se place à droite du contenu.",
+            "description": "Crée une carte interactive sur un canevas : une copie d'un modèle (modele, parametres ; voir lister_modeles), ou ton HTML/CSS/JS (titre et html, 360×240 par défaut). Elle tourne isolée : ni réseau, ni accès à Binome, sauf par l'objet binome (état partagé, thème, taille…). Prends les couleurs du thème : var(--text), var(--accent-surface)… de /binome.css, ou binome.theme.couleur(nom). Sans x ni y, elle se place à droite du contenu.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "modele": { "type": "string", "description": "L'id d'un modèle à copier ; sans html, css, js ni manifeste." },
+                    "parametres": { "type": "object", "description": "Les paramètres du modèle à régler (voir lire_modele) ; les autres gardent leur défaut." },
                     "titre": { "type": "string", "description": "Le titre de la carte." },
                     "html": { "type": "string", "description": "Le corps HTML (sans <html> ni <head>)." },
                     "css": { "type": "string", "description": "La feuille de style de la carte." },
@@ -45,13 +47,12 @@ pub(crate) fn tool_list() -> Vec<Value> {
                     "y": { "type": "number" },
                     "largeur": { "type": "number", "minimum": 20 },
                     "hauteur": { "type": "number", "minimum": 20 }
-                },
-                "required": ["titre", "html"]
+                }
             }
         }),
         json!({
             "name": "modifier_carte",
-            "description": "Modifie une carte par remplacements ciblés : chaque « avant » doit apparaître exactement une fois (dans le champ donné, ou dans html, css et js) et devient « après ». Tout s'applique ou rien. Change aussi le titre, le manifeste ou des clés de l'état.",
+            "description": "Modifie une carte par remplacements ciblés : chaque « avant » doit apparaître exactement une fois (dans le champ donné, ou dans html, css et js) et devient « après ». Tout s'applique ou rien. Change aussi le titre, le manifeste, des clés de l'état ou les paramètres de son modèle.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -70,7 +71,9 @@ pub(crate) fn tool_list() -> Vec<Value> {
                     },
                     "titre": { "type": "string" },
                     "manifeste": manifeste,
-                    "etat": etat
+                    "etat": etat,
+                    "parametres": { "type": "object", "description": "Des paramètres du modèle de la carte à changer (null remet le défaut)." },
+                    "mettre_a_jour": { "type": "boolean", "description": "Passe la carte à la dernière version de son modèle : son code est remplacé (l'historique garde l'ancien)." }
                 },
                 "required": ["id"]
             }
@@ -182,6 +185,9 @@ fn dire_reseau(reseau: &Reseau) -> String {
 }
 
 fn creer(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
+    if args.get("modele").is_some_and(|m| !m.is_null()) {
+        return crate::modeles::creer(room, agent_id, args);
+    }
     let titre = text_arg(args, "titre")?;
     let code = Code {
         html: text_arg(args, "html")?.to_string(),
@@ -230,11 +236,13 @@ fn creer(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
 fn modifier(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
     let id = text_arg(args, "id")?;
     let donne = |cle: &str| args.get(cle).is_some_and(|v| !v.is_null());
-    if !["remplacements", "titre", "manifeste", "etat"]
+    let autres = ["remplacements", "titre", "manifeste", "etat"]
         .iter()
-        .any(|c| donne(c))
-    {
-        return Err("Rien à modifier : donne remplacements, titre, manifeste ou etat.".into());
+        .any(|c| donne(c));
+    if !autres && !donne("parametres") && args["mettre_a_jour"] != true {
+        return Err(
+            "Rien à modifier : donne remplacements, titre, manifeste, etat ou parametres.".into(),
+        );
     }
     let etat = match args.get("etat") {
         None | Some(Value::Null) => None,
@@ -255,6 +263,19 @@ fn modifier(room: &Room, agent_id: &str, args: &Value) -> Result<String, String>
         Some(r) => cartes::planifier(&avant.code, r)?,
         None => (Vec::new(), avant.code.clone()),
     };
+    // Le modèle d'abord : les remplacements portent sur le code d'avant, donc
+    // une mise à jour, qui le remplace, ne se combine pas avec eux.
+    if args["mettre_a_jour"] == true && remplacements.is_some() {
+        return Err(
+            "Mets d'abord la carte à jour (mettre_a_jour), puis fais tes remplacements.".into(),
+        );
+    }
+    if let Some(r) = crate::modeles::modifier(room, &actor, id, args) {
+        let texte = r?;
+        if !autres {
+            return Ok(texte);
+        }
+    }
     let mut resume = Vec::new();
     let champs: Vec<&str> = cartes::Champ::TOUS
         .into_iter()
@@ -347,6 +368,18 @@ fn lire(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
         texte.push_str(&format!(
             "Version : {n} (historique_carte pour les autres)\n"
         ));
+    }
+    let modele = crate::modeles::decrire_carte(room, id);
+    if let Some((description, _)) = &modele {
+        texte.push_str(description);
+    }
+    // Le code d'un modèle n'est pas répété : l'agent le lit s'il en a besoin.
+    if let Some((_, true)) = modele {
+        texte.push_str(&format!(
+            "État : {}\nCode : celui du modèle, sans changement (lire_modele avec code pour le lire).",
+            Value::Object(c.etat.clone())
+        ));
+        return Ok(texte);
     }
     texte.push_str(&format!(
         "État : {}\n--- html ---\n{}\n--- css ---\n{}\n--- js ---\n{}",

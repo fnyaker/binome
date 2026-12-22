@@ -1,0 +1,40 @@
+{
+  "id": "kanban",
+  "nom": "Kanban",
+  "version": 1,
+  "description": "Des colonnes et des tâches à déplacer. Une colonne peut réveiller un agent quand une tâche y arrive.",
+  "aide": "Chaque tâche est une clé de l'état : \"tache:<id>\" vaut { \"titre\", \"detail\", \"colonne\", \"ordre\" }, où colonne est l'id d'une colonne (paramètre colonnes) et ordre un nombre croissant de haut en bas. Pour ajouter, déplacer ou modifier une tâche : modifier_carte avec etat { \"tache:<id>\": { … } } (la valeur entière) ; null la supprime. Une colonne dont la regle est agent réveille son agent quand une tâche y arrive, déplacée par l'humain ou par un autre agent.",
+  "largeur": 760,
+  "hauteur": 440,
+  "parametres": [
+    {
+      "nom": "colonnes",
+      "libelle": "Colonnes",
+      "sorte": "liste",
+      "defaut": [
+        { "id": "a-faire", "nom": "À faire" },
+        { "id": "agent", "nom": "À faire par l'agent", "regle": "agent" },
+        { "id": "en-cours", "nom": "En cours" },
+        { "id": "fait", "nom": "Fait" }
+      ],
+      "champs": [
+        { "nom": "nom", "libelle": "Nom", "sorte": "texte", "defaut": "Colonne" },
+        {
+          "nom": "regle",
+          "libelle": "À l'arrivée d'une tâche",
+          "sorte": "choix",
+          "choix": [
+            { "valeur": "rien", "libelle": "ne rien faire" },
+            { "valeur": "agent", "libelle": "réveiller un agent" }
+          ]
+        },
+        {
+          "nom": "agent",
+          "libelle": "Agent",
+          "sorte": "agent",
+          "aide": "Vide : l'agent qui a créé la carte, sinon le premier du projet."
+        }
+      ]
+    }
+  ]
+}

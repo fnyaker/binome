@@ -17,6 +17,7 @@ use axum::response::{IntoResponse, Response};
 use base64::Engine as _;
 use binome_core::cartes::{self, Affichage, Carte};
 use binome_core::fichiers::{Chemin, Motif, Racine, est_image, est_texte};
+use binome_core::modeles::{self, Modele, Niveau};
 use binome_core::protocol::{ApprovalKind, ChangementFichier, FichiersCarte, ServerMsg};
 use binome_core::{Actor, ActorKind, bus, ops};
 use serde::Deserialize;
@@ -509,14 +510,35 @@ pub(crate) async fn deposer(
             cartes::LARGEUR,
             cartes::HAUTEUR,
         );
+        let tableau = tableau_de(&chemin);
         let cree = room
-            .edit(&humain, "fichier déposé", |doc| {
-                cartes::creer(doc, &canevas, place, &nom, &code, &manifeste, None)
+            .edit(&humain, "fichier déposé", |doc| match &tableau {
+                // Une table se montre dans le modèle Tableau.
+                Some(copie) => modeles::creer_carte(doc, &canevas, place, &nom, copie, None),
+                None => cartes::creer(doc, &canevas, place, &nom, &code, &manifeste, None),
             })
             .map_err(|e| Refus(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
         id = Some(cree);
     }
     Ok(Json(json!({ "chemin": chemin.texte(), "carte": id })))
+}
+
+/// Le modèle Tableau réglé sur un fichier CSV ou TSV.
+fn tableau_de(chemin: &binome_core::fichiers::Chemin) -> Option<modeles::Copie<'static>> {
+    static TABLEAU: std::sync::OnceLock<Option<(Niveau, Modele)>> = std::sync::OnceLock::new();
+    let texte = chemin.texte();
+    let minuscules = texte.to_lowercase();
+    if ![".csv", ".tsv"].iter().any(|e| minuscules.ends_with(e)) {
+        return None;
+    }
+    let modele = TABLEAU
+        .get_or_init(|| {
+            let m = modeles::livres().iter().find(|m| m.id == "tableau")?;
+            Some((Niveau::Livre, m.clone()))
+        })
+        .as_ref()?;
+    let parametres = json!({ "fichier": texte });
+    modeles::composer(modele, parametres.as_object()?).ok()
 }
 
 #[cfg(test)]

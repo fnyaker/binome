@@ -9,6 +9,8 @@ export interface Init {
   carte: string;
   titre: string;
   etat: Record<string, unknown>;
+  /** Les paramètres du modèle de la carte (docs/modeles.md) ; `null` sans modèle. */
+  parametres?: Record<string, unknown> | null;
   /** `encre`, `papier` ou `systeme`. */
   theme: string;
   /** Les fins de ligne de la page avant le html et avant le js. */
@@ -74,6 +76,8 @@ export interface Binome {
     ecrire(cle: string, valeur: unknown): Promise<unknown>;
     surChangement(f: (etat: Record<string, unknown>) => void): () => void;
   };
+  /** Les paramètres de son modèle, ou l'un d'eux : la carte se recharge quand ils changent. */
+  parametres: { lire(nom?: string): unknown };
   canevas: {
     lire(id: string): Promise<unknown>;
     modifier(id: string, champs: Record<string, unknown>): Promise<unknown>;
@@ -261,6 +265,10 @@ export function installerPont(init: Init, env: Environnement) {
   const surTouche = (e: KeyboardEvent) => {
     if (e.key === "Escape") envoyer({ signal: "echap" });
   };
+  // Le code de la carte reçoit `submit` ; le formulaire, lui, ne part jamais
+  // (la CSP le refuse, mais le refus remplacerait la page de la carte).
+  const surEnvoi = (e: Event) => e.preventDefault();
+  fenetre.addEventListener("submit", surEnvoi);
   fenetre.addEventListener("keydown", surTouche);
   fenetre.addEventListener("error", surErreur);
   fenetre.addEventListener("unhandledrejection", surRejet);
@@ -295,6 +303,9 @@ export function installerPont(init: Init, env: Environnement) {
         abonnesEtat.add(f);
         return () => abonnesEtat.delete(f);
       },
+    },
+    parametres: {
+      lire: (nom) => copie(nom === undefined ? (init.parametres ?? {}) : init.parametres?.[nom]),
     },
     canevas: {
       lire: (id) => appeler("canevas.lire", { id }),
@@ -389,6 +400,7 @@ export function installerPont(init: Init, env: Environnement) {
       fenetre.removeEventListener("unhandledrejection", surRejet);
       fenetre.removeEventListener("message", ecouteur);
       fenetre.removeEventListener("keydown", surTouche);
+      fenetre.removeEventListener("submit", surEnvoi);
       console.error = consoleError;
     },
   };

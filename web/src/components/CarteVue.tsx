@@ -4,11 +4,12 @@
 
 import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 
-import { api, localActor } from "../api";
+import { type ModeleInfo, api, localActor } from "../api";
 import { type ReseauCarte, libelleReseau, manifesteDe } from "../cartes/droits";
 import { creerGarde } from "../cartes/garde";
 import { type ElementLu, type Hote, creerPontHote } from "../cartes/pont";
 import type { ErreurCarte } from "../cartes/pont-carte";
+import { marqueModele } from "../modeles";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
 import { PROPRIETES as PROPRIETES_ACCENT } from "../theme/accent";
@@ -28,7 +29,7 @@ function themeCourant() {
 function cleDeChargement(sync: ProjectSync, id: string): string {
   const e = sync.state.elements[id];
   const modes = Object.values(sync.state.canvases).map((c) => c.cardNetwork ?? "");
-  return JSON.stringify([e?.html, e?.css, e?.js, e?.manifeste, e?.reseauAccorde, e?.reseauRefuse, modes]);
+  return JSON.stringify([e?.html, e?.css, e?.js, e?.manifeste, e?.parametres, e?.reseauAccorde, e?.reseauRefuse, modes]);
 }
 
 export function lireElement(sync: ProjectSync, id: string): ElementLu | null {
@@ -43,6 +44,9 @@ export interface PropsCarte {
   sync: ProjectSync;
   id: string;
   onCode: () => void;
+  /** Ouvre ses paramètres et son modèle (docs/modeles.md). */
+  onReglages: () => void;
+  modeles: ModeleInfo[];
   /** La carte occupe tout le canevas (docs/cartes.md § 14). */
   agrandie?: boolean;
   onAgrandir?: () => void;
@@ -200,6 +204,11 @@ export default function CarteVue(props: PropsCarte) {
             Couleurs propres
           </span>
         </Show>
+        <Show when={marqueModele(el()?.modele, props.modeles)}>
+          <span class="carte-marque" title="Ouvre Réglages pour la mettre à jour ou en faire un modèle.">
+            {marqueModele(el()?.modele, props.modeles)}
+          </span>
+        </Show>
         <Show when={erreurs().length > 0}>
           <button
             class="small carte-marque danger"
@@ -210,6 +219,9 @@ export default function CarteVue(props: PropsCarte) {
           </button>
         </Show>
         <span class="carte-actions">
+          <button class="small" onPointerDown={(e) => e.stopPropagation()} onClick={props.onReglages}>
+            Réglages
+          </button>
           <button class="small" onPointerDown={(e) => e.stopPropagation()} onClick={props.onCode}>
             Code
           </button>
@@ -255,7 +267,7 @@ export default function CarteVue(props: PropsCarte) {
             ref={cadre}
             class="carte-cadre"
             title={el()?.text || "Carte"}
-            sandbox="allow-scripts"
+            sandbox="allow-scripts allow-forms"
             referrerpolicy="no-referrer"
             src={adresse()!}
           />

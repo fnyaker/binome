@@ -97,6 +97,7 @@ impl Room {
             liens: Default::default(),
         });
         room.regler_fichiers();
+        room.retenir_les_taches();
         Ok(room)
     }
 

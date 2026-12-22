@@ -32,6 +32,7 @@ mod chat;
 mod coffre;
 mod fichiers;
 mod mcp;
+mod modeles;
 mod notifier;
 mod observations;
 mod reseau;
@@ -406,6 +407,22 @@ pub fn router(state: AppState) -> Router {
             post(cartes::fichiers::ecrire).layer(axum::extract::DefaultBodyLimit::max(
                 cartes::fichiers::MAX_ECRITURE * 2,
             )),
+        )
+        .route(
+            "/api/projects/{id}/modeles",
+            get(modeles::lister).post(modeles::enregistrer),
+        )
+        .route(
+            "/api/projects/{id}/modeles/{niveau}/{modele}",
+            axum::routing::delete(modeles::effacer),
+        )
+        .route(
+            "/api/projects/{id}/modeles/{niveau}/{modele}/poser",
+            post(modeles::poser),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/modele",
+            post(modeles::regler),
         )
         .route(
             "/api/projects/{id}/fichiers/deposer",

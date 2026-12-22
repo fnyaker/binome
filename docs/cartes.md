@@ -78,7 +78,7 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
 
 ## 2. Rendu et isolement
 
-Une carte s'affiche dans une `iframe sandbox="allow-scripts"`, **sans**
+Une carte s'affiche dans une `iframe sandbox="allow-scripts allow-forms"`, **sans**
 `allow-same-origin` (son origine est opaque), servie par une **seconde
 origine** du moteur :
 
@@ -154,7 +154,8 @@ manifeste a des fichiers (§ 14) reçoit aussi l'origine des cartes dans
 `connect-src` et `media-src`, pour lire un gros fichier par son adresse : elle
 n'y trouve que les fichiers statiques et ses propres fichiers (les pages et
 les fichiers des autres cartes demandent un billet ou un jeton). Le JavaScript
-inline est permis : c'est ce qu'est une carte, et elle est isolée par le
+inline est permis (et `submit` d'un formulaire arrive au code de la carte,
+sans que rien parte : le pont le retient, et `form-action 'none'`) : c'est ce qu'est une carte, et elle est isolée par le
 bac à sable et la CSP, pas par l'interdiction du script.
 
 **Sorties que la CSP ne couvre pas.** Bloquer `fetch` ne suffit pas à une
@@ -206,6 +207,7 @@ est la fenêtre de la carte, ou son parent).
 | `binome.etat.lire(clé?)` | l'état (une copie), ou la valeur d'une clé ; synchrone, disponible dès la première ligne |
 | `binome.etat.ecrire(clé, valeur)` | écrit une clé (valeur JSON ; `undefined` ou `null` la retire) ; promesse |
 | `binome.etat.surChangement(f)` | `f(état)` à chaque changement, d'où qu'il vienne (autre onglet, agent, la carte) ; rend de quoi se désabonner |
+| `binome.parametres.lire(nom?)` | les paramètres du modèle de la carte, ou l'un d'eux ; elle se recharge quand ils changent ([modeles.md](modeles.md)) |
 | `binome.canevas.lire(id)` | `{ id, sorte, texte, x, y, largeur, hauteur }` (et `etat` pour une carte), si `id` est dans `lit` ou `modifie` |
 | `binome.canevas.modifier(id, champs)` | `texte`, `x`, `y`, `largeur`, `hauteur` d'un élément de `modifie` ; suit l'approbation `card` (§ 6) |
 | `binome.demander(question, agent?)` | un message à un agent (§ 7) |
@@ -255,6 +257,8 @@ bouton « Recharger ». Le gel compte comme une erreur (§ 8).
 Descriptions en français ; erreurs en `isError: true`. Un projet archivé refuse
 `creer_carte`, `modifier_carte` et `revenir_carte`.
 
+- `creer_carte { modele, parametres?, … }` : une copie d'un modèle, voir
+  [modeles.md](modeles.md) § 3.
 - `creer_carte { titre, html, css?, js?, manifeste?, canevas?, x?, y?, largeur?, hauteur? }` :
   placement comme `ajouter_note` (à droite du contenu sans x ni y), 360×240 par
   défaut, 20 pixels au moins. Réponse : `Carte {id} créée sur « {canevas} » en
@@ -704,7 +708,8 @@ nom libre (`photo.png`, puis `photo (2).png`…, jamais d'écrasement ; le nom
 est nettoyé : 120 caractères et 240 octets au plus, sans caractère de
 contrôle ni point de tête), et pose à
 l'endroit du dépôt une carte liée qui le montre : une image, le texte (si ses
-8 premiers Kio sont du texte), sinon son nom et sa taille. L'original n'est
+8 premiers Kio sont du texte), une table éditable (`.csv`, `.tsv` : le modèle
+Tableau), sinon son nom et sa taille. L'original n'est
 jamais déplacé (le navigateur n'en donne qu'une copie). Plusieurs fichiers :
 une carte chacun, en cascade. La carte du fichier est une carte ordinaire
 (`binome_core::cartes::carte_fichier`, manifeste `{ fichiers: [chemin] }`),
@@ -738,8 +743,8 @@ inconnu aussi (404).
 
 ## Ce qui reste
 
-- `binome.flux` (chantier 11), modèles de cartes, le modèle « Fichier »,
-  KaTeX et Three.js (chantier 13).
+- `binome.flux` (chantier 11), le modèle « Fichier », KaTeX et Three.js
+  (chantiers 8 et 13).
 - Fichiers : pas de requêtes partielles (`Range`) sur `/f/…` (une vidéo se
   charge en entier) ; un changement des dossiers supplémentaires ne recale la
   surveillance qu'au prochain changement d'une carte à fichiers ou du disque ;

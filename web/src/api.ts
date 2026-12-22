@@ -523,11 +523,36 @@ export interface CodeVersion extends VersionCarte {
   manifest: string;
 }
 
+/** Un paramètre d'un modèle (docs/modeles.md § 2). */
+export interface Parametre {
+  nom: string;
+  libelle: string;
+  sorte: "texte" | "nombre" | "case" | "choix" | "fichier" | "sujet" | "agent" | "liste";
+  defaut?: unknown;
+  aide?: string;
+  choix?: { valeur: string; libelle: string }[];
+  champs?: Parametre[];
+}
+
+/** Un modèle, sans son code. */
+export interface ModeleInfo {
+  niveau: "livre" | "commun" | "projet";
+  id: string;
+  nom: string;
+  version: number;
+  description: string;
+  parametres: Parametre[];
+  /** Un modèle de canevas : il pose des notes, des cartes et des sous-canevas. */
+  canevas: boolean;
+  largeur: number;
+  hauteur: number;
+}
+
 /** Un appel des routes des cartes : l'erreur porte le message du moteur, tel
  * quel, pour la carte ou l'humain. */
-async function appelCarte<T>(path: string, body?: unknown): Promise<T> {
+async function appelCarte<T>(path: string, body?: unknown, method = "POST"): Promise<T> {
   const res = await fetch(path, {
-    ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
+    ...(body === undefined && method === "POST" ? {} : { method, body: JSON.stringify(body) }),
     headers: { "content-type": "application/json", "x-binome-token": sessionToken() },
   });
   const texte = await res.text();
@@ -578,6 +603,26 @@ export const carteApi = {
     appelCarte<{ manifeste: Record<string, string[]> }>("/api/cartes/manifeste", { manifeste }),
 };
 
+const routeModeles = (projet: string, reste = "") => `/api/projects/${encodeURIComponent(projet)}/modeles${reste}`;
+const routeModele = (projet: string, m: { niveau: string; id: string }, reste = "") =>
+  routeModeles(projet, `/${m.niveau}/${encodeURIComponent(m.id)}${reste}`);
+
+/** Les modèles de cartes et de canevas (docs/modeles.md). */
+export const modelesApi = {
+  lister: (projet: string) => appelCarte<ModeleInfo[]>(routeModeles(projet)),
+  /** Garde une carte comme modèle du projet ou commun. */
+  enregistrer: (projet: string, d: { carte: string; nom: string; description: string; niveau: string }) =>
+    appelCarte<{ id: string; version: number }>(routeModeles(projet), d),
+  effacer: (projet: string, m: { niveau: string; id: string }) =>
+    appelCarte<void>(routeModele(projet, m), undefined, "DELETE"),
+  /** Pose une copie ; rend les ids des éléments posés. */
+  poser: (projet: string, m: { niveau: string; id: string }, place: { canevas: string; x: number; y: number }) =>
+    appelCarte<{ elements: string[] }>(routeModele(projet, m, "/poser"), place),
+  /** Change les paramètres d'une carte ; `maj` : passe aussi à la dernière version du modèle. */
+  regler: (projet: string, carte: string, d: { parametres?: Record<string, unknown>; maj?: boolean }) =>
+    appelCarte<void>(routeCarte(projet, carte, "/modele"), d),
+};
+
 /** Où poser la carte d'un fichier déposé ; sans canevas, la copie seule. */
 export interface PlaceDepot {
   canevas: string;
@@ -606,6 +651,7 @@ async function deposer(projet: string, fichier: Blob, nom: string, place?: Place
 
 export const api = {
   carte: carteApi,
+  modeles: modelesApi,
   deposer,
   listProjects: () => call<ProjectInfo[]>("/api/projects"),
   createProject: (name: string) =>

@@ -159,6 +159,7 @@ fn tool_list(ordinary: bool) -> Value {
     let mut tools = channel_tools();
     tools.extend(canvas_tools());
     tools.extend(crate::cartes::outils::tool_list());
+    tools.extend(crate::modeles::tool_list());
     tools.extend(crate::bus::tool_list());
     tools.extend(observation_tools());
     if ordinary {
@@ -394,6 +395,7 @@ async fn call_tool(room: &Room, agent_id: &str, params: &Value) -> Result<Value,
         "tuer_sous_agent" => text_arg(args, "nom").and_then(|nom| chat.tool_kill(agent_id, nom)),
         other => match canvas::call(room, agent_id, other, args)
             .or_else(|| crate::cartes::outils::call(room, agent_id, other, args))
+            .or_else(|| crate::modeles::call(room, agent_id, other, args))
             .or_else(|| crate::bus::call(room, agent_id, other, args))
             .or_else(|| observations::call(room, agent_id, other, args))
         {

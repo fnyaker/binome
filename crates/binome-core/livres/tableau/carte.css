@@ -1,0 +1,16 @@
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; }
+.zone { flex: 1; overflow: auto; min-height: 0; }
+table { width: 100%; border-collapse: collapse; font-size: var(--size-13); }
+th { position: sticky; top: 0; z-index: 1; padding: 0; background: var(--surface-2); text-align: left; }
+th button { width: 100%; padding: var(--space-8); border: 0; border-radius: 0; background: none; color: var(--text); font-weight: 600; text-align: left; }
+td { padding: 0; border-top: 1px solid var(--line); vertical-align: middle; }
+td input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; padding: var(--space-8); border: 0; border-radius: 0; background: none; color: var(--text); font: inherit; }
+td input:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+td input[type="checkbox"] { margin: var(--space-8); }
+td.nombre, td.nombre input { font-family: var(--font-mono); text-align: right; }
+td.lue { padding: var(--space-8); }
+td.actions, th.actions { width: 1%; }
+.pied { display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: center; padding: var(--space-8); border-top: 1px solid var(--line); }
+#message { color: var(--text-dim); font-size: var(--size-12); }

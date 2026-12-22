@@ -15,6 +15,17 @@ impl Chat {
     /// d'urgence, remet le garde-fou à zéro). Un message de Binome ne part
     /// pas après un arrêt d'urgence. Un projet archivé ne remet rien. Rend `true` si le message est publié.
     pub(crate) fn deliver(&self, author: &Actor, text: &str, agents: &[String]) -> bool {
+        self.remettre(author, text, agents, false)
+    }
+
+    /// Comme [`Chat::deliver`], pour un message qu'un **agent** a provoqué
+    /// (une tâche qu'il déplace en réveille un autre) : il compte dans le
+    /// garde-fou des échanges entre agents (`relayLimit`).
+    pub(crate) fn deliver_relais(&self, author: &Actor, text: &str, agents: &[String]) -> bool {
+        self.remettre(author, text, agents, true)
+    }
+
+    fn remettre(&self, author: &Actor, text: &str, agents: &[String], relais: bool) -> bool {
         let inner = &self.inner;
         let mut st = inner.state.lock().unwrap();
         if st.closed {
@@ -39,6 +50,9 @@ impl Chat {
             st.relay_blocked = false;
             st.halted = false;
             st.human_name = author.name.clone();
+        }
+        if relais && !inner.relais_permis(&mut st, &project) {
+            return false;
         }
         let mut message = new_message(author, MAIN_CHANNEL, text, MessageStatus::Done);
         message.text = inner.masque().mask(&message.text);
@@ -83,6 +97,11 @@ impl Chat {
             },
         };
         Ok((workdir, folders::recheck(visibles, &forbidden)))
+    }
+
+    /// Les projets et les réglages sur le disque.
+    pub(crate) fn store(&self) -> &binome_store::Store {
+        &self.inner.store
     }
 
     /// Le projet, tel qu'il est enregistré.

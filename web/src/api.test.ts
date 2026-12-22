@@ -395,6 +395,25 @@ describe("cartes", () => {
     await expect(api.deposer("p1", fichier, "g.bin")).rejects.toThrow(/^Erreur 502$/);
   });
 
+  it("appelle les routes des modèles", async () => {
+    const fetch = vi.fn(async () => new Response("[]", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const m = { niveau: "projet", id: "m 1" };
+    await api.modeles.lister("p 1");
+    await api.modeles.enregistrer("p1", { carte: "c1", nom: "N", description: "", niveau: "projet" });
+    await api.modeles.effacer("p1", m);
+    await api.modeles.poser("p1", m, { canevas: "root", x: 1, y: 2 });
+    await api.modeles.regler("p1", "c1", { maj: true });
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map((c) => [c[1].method, c[0], c[1].body])).toEqual([
+      [undefined, "/api/projects/p%201/modeles", undefined],
+      ["POST", "/api/projects/p1/modeles", '{"carte":"c1","nom":"N","description":"","niveau":"projet"}'],
+      ["DELETE", "/api/projects/p1/modeles/projet/m%201", undefined],
+      ["POST", "/api/projects/p1/modeles/projet/m%201/poser", '{"canevas":"root","x":1,"y":2}'],
+      ["POST", "/api/projects/p1/cartes/c1/modele", '{"maj":true}'],
+    ]);
+  });
+
   it("rend la dernière valeur d'un sujet écouté", async () => {
     const derniere = { sujet: "x", horodatage: 3 };
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ derniere }), { status: 200 })));

@@ -28,6 +28,7 @@ pub mod contexte;
 pub mod folders;
 pub mod format;
 pub mod heritage;
+pub mod modeles;
 pub mod passations;
 pub mod reseau;
 pub mod sauvegardes;
@@ -903,7 +904,7 @@ fn now() -> String {
 }
 
 /// Écrit dans un fichier temporaire puis renomme : jamais de fichier à moitié écrit.
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let tmp = path.with_extension("tmp");
     fs::write(&tmp, bytes)?;
     fs::rename(&tmp, path)?;

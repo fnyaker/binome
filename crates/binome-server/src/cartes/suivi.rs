@@ -3,12 +3,16 @@
 //! s'il le faut, la demande du réseau à l'humain.
 
 use binome_core::cartes::{self, CardNetwork, Carte, Reseau};
-use binome_core::changes;
 use binome_core::loro::VersionVector;
+use binome_core::modeles::Arrivee;
 use binome_core::protocol::ApprovalKind;
-use binome_core::{Actor, ActorKind};
+use binome_core::{Actor, ActorKind, ops};
+use binome_core::{changes, modeles};
 use binome_store::cartes::NewVersion;
 use serde_json::json;
+use std::time::Instant;
+
+use super::{MAX_DEMANDES, acteur};
 
 use crate::room::Room;
 
@@ -23,8 +27,14 @@ impl Room {
         before: &VersionVector,
         after: &VersionVector,
     ) {
+        let touchees = self.read(|doc| changes::touched(doc, before, after, &|_| false));
+        for (id, t) in &touchees {
+            if t.created || t.fields.contains("etat") {
+                self.taches_deplacees(actor, id);
+            }
+        }
         let changees: Vec<(String, Carte, bool)> = self.read(|doc| {
-            changes::touched(doc, before, after, &|_| false)
+            touchees
                 .into_iter()
                 .filter(|(_, t)| t.created || CODE.iter().any(|f| t.fields.contains(*f)))
                 .filter_map(|(id, t)| cartes::lire(doc, &id).ok().map(|c| (id, c, t.created)))
@@ -75,11 +85,106 @@ impl Room {
                 cartes::ecrire_valeur(doc, id, "couleursPropres", valeur.as_ref())
             });
         }
+        // « modifiée » : le code n'est plus celui du modèle.
+        if self.read(|doc| modeles::est_a_marquer(doc, id, &carte.code)) {
+            let _ = self.edit(&Actor::system(), "carte et son modèle", |doc| {
+                modeles::marquer(doc, id, &carte.code)
+            });
+        }
         let defaut = effectif.map_or(CardNetwork::Ask, |e| e.card_network);
         if let Reseau::Demande(origines) = self.reseau(carte, defaut)
             && let Some(agent) = carte.createur.clone()
         {
             self.demander_reseau(id, &carte.element.text, agent, origines);
+        }
+    }
+
+    /// Retient où sont les tâches de tous les kanbans, à l'ouverture.
+    pub(crate) fn retenir_les_taches(&self) {
+        let toutes = self.read(|doc| {
+            ops::canvases(doc)
+                .iter()
+                .flat_map(|(canevas, _, _)| ops::elements_of(doc, canevas))
+                .filter_map(|id| Some((id.clone(), cartes::lire(doc, &id).ok()?.etat)))
+                .collect::<Vec<_>>()
+        });
+        for (id, etat) in toutes {
+            self.cartes.retenir_taches(&id, modeles::taches(&etat));
+        }
+    }
+
+    /// L'état d'une carte a changé : les tâches arrivées dans une colonne qui
+    /// réveille un agent le réveillent (docs/modeles.md § 4).
+    fn taches_deplacees(&self, actor: &Actor, id: &str) {
+        let Ok((carte, valeurs)) =
+            self.read(|doc| cartes::lire(doc, id).map(|c| (c, modeles::valeurs(doc, id))))
+        else {
+            self.cartes.retenir_taches(id, Default::default());
+            return;
+        };
+        let avant = self.cartes.retenir_taches(id, modeles::taches(&carte.etat));
+        let agents = self.chat().project().map(|p| p.agents).unwrap_or_default();
+        let mut par_agent: Vec<(&binome_store::ProjectAgent, Vec<Arrivee>)> = Vec::new();
+        for a in modeles::arrivees(&valeurs, &avant, &carte.etat) {
+            let nom = a.agent.to_lowercase();
+            let agent = agents
+                .iter()
+                .find(|x| !nom.is_empty() && x.name.to_lowercase() == nom)
+                .or_else(|| {
+                    agents
+                        .iter()
+                        .find(|x| Some(&x.id) == carte.createur.as_ref())
+                })
+                .or(agents.first());
+            // L'agent qui déplace lui-même la tâche le sait déjà.
+            let Some(agent) = agent.filter(|x| x.id != actor.id) else {
+                continue;
+            };
+            match par_agent.iter_mut().find(|(x, _)| x.id == agent.id) {
+                Some((_, liste)) => liste.push(a),
+                None => par_agent.push((agent, vec![a])),
+            }
+        }
+        for (agent, arrivees) in par_agent {
+            self.reveiller(actor, id, &carte, agent, &arrivees);
+        }
+    }
+
+    fn reveiller(
+        &self,
+        actor: &Actor,
+        id: &str,
+        carte: &Carte,
+        agent: &binome_store::ProjectAgent,
+        arrivees: &[Arrivee],
+    ) {
+        let titre = carte.element.text.trim();
+        if !self.cartes.demande_permise(id, Instant::now()) {
+            self.chat().say_system(&format!(
+                "La carte « {titre} » a déjà réveillé des agents {MAX_DEMANDES} fois en une minute : {} n'est pas prévenu de la tâche « {} ». Déplace-la à nouveau plus tard.",
+                agent.name, arrivees[0].titre
+            ));
+            return;
+        }
+        let mut texte = format!("[carte « {titre} »]");
+        for a in arrivees {
+            texte.push_str(&format!(
+                " {} a mis la tâche « {} » ({}) dans « {} ».",
+                actor.name, a.titre, a.tache, a.colonne
+            ));
+            if !a.detail.is_empty() {
+                texte.push_str(&format!("\n{}\n", a.detail));
+            }
+        }
+        texte.push_str(&format!(
+            "\nPour la faire avancer : modifier_carte sur {id} (voir lire_carte)."
+        ));
+        let de = acteur(id, titre);
+        let a = std::slice::from_ref(&agent.id);
+        if actor.kind == ActorKind::Agent {
+            self.chat().deliver_relais(&de, &texte, a);
+        } else {
+            self.chat().deliver(&de, &texte, a);
         }
     }
 

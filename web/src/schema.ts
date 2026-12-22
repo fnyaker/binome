@@ -32,6 +32,19 @@ export interface ElementJSON {
   reseauAccorde?: string[];
   reseauRefuse?: string[];
   couleursPropres?: string[];
+  /** Son modèle et ses paramètres (docs/modeles.md), écrits par le moteur. */
+  modele?: LienModele;
+  parametres?: Record<string, unknown>;
+}
+
+/** D'où vient une carte (`binome_core::modeles::Lien`). */
+export interface LienModele {
+  id: string;
+  version: number;
+  niveau: "livre" | "commun" | "projet";
+  empreinte: string;
+  /** Son code a changé depuis la copie. */
+  modifiee?: boolean;
 }
 
 /** Un agent observe un élément ou un canevas (voir docs/notifier.md). */
@@ -54,6 +67,8 @@ export interface ProjectJSON {
   elements: Record<string, ElementJSON>;
   /** Absent tant qu'aucun agent n'a observé quoi que ce soit. */
   observations?: Record<string, ObservationJSON>;
+  /** Les modèles du projet ; absent tant qu'il n'y en a pas. */
+  modeles?: Record<string, { version: number }>;
 }
 
 export function emptyProject(): ProjectJSON {

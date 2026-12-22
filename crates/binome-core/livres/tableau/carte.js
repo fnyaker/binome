@@ -1,0 +1,228 @@
+// Tableau : ses lignes viennent de l'état, d'un fichier CSV ou d'un sujet du
+// bus (voir l'aide du modèle).
+const $ = (id) => document.getElementById(id);
+const { fichier, publie, ecoute } = binome.parametres.lire();
+let colonnes = binome.parametres.lire("colonnes");
+/** Les lignes venues d'ailleurs que de l'état : [{ cle, valeurs }]. */
+let externes = [];
+let separateur = ",";
+let modifie = false;
+let tri = null;
+const lecture = Boolean(ecoute);
+
+/** Un CSV en lignes de textes : guillemets, sauts de ligne dans une cellule,
+ * virgule, point-virgule ou tabulation. */
+function lireCsv(texte) {
+  texte = texte.replace(/^\ufeff/, "");
+  const premiere = texte.split("\n", 1)[0];
+  const sep = [",", ";", "\t"].sort((a, b) => premiere.split(b).length - premiere.split(a).length)[0];
+  const lignes = [];
+  let ligne = [];
+  let cellule = "";
+  let dedans = false;
+  const finir = () => {
+    ligne.push(cellule);
+    cellule = "";
+  };
+  const terminer = () => {
+    finir();
+    if (ligne.length > 1 || ligne[0] !== "") lignes.push(ligne);
+    ligne = [];
+  };
+  for (let i = 0; i < texte.length; i++) {
+    const c = texte[i];
+    if (dedans) {
+      if (c !== '"') cellule += c;
+      else if (texte[i + 1] === '"') cellule += texte[++i];
+      else dedans = false;
+    } else if (c === '"' && cellule === "") dedans = true;
+    else if (c === sep) finir();
+    else if (c === "\n") terminer();
+    else if (c !== "\r") cellule += c;
+  }
+  terminer();
+  return { lignes, sep };
+}
+
+function ecrireCsv(lignes, sep) {
+  const proteger = (v) => (v.includes(sep) || /["\n\r]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
+  return `${lignes.map((l) => l.map((v) => proteger(String(v ?? ""))).join(sep)).join("\n")}\n`;
+}
+
+const deLEtat = () =>
+  Object.entries(binome.etat.lire())
+    .filter(([cle, l]) => cle.startsWith("ligne:") && l && typeof l === "object")
+    .sort(([a, x], [b, y]) => (x.ordre ?? 0) - (y.ordre ?? 0) || a.localeCompare(b))
+    .map(([cle, l]) => ({ cle, ordre: l.ordre ?? 0, valeurs: l.valeurs ?? {} }));
+const lignes = () => (fichier || ecoute ? externes : deLEtat());
+
+function comparer(a, b) {
+  const [x, y] = [a.valeurs[tri.id] ?? "", b.valeurs[tri.id] ?? ""];
+  const nombres = x !== "" && y !== "" && !Number.isNaN(Number(x)) && !Number.isNaN(Number(y));
+  return tri.sens * (nombres ? Number(x) - Number(y) : String(x).localeCompare(String(y), "fr"));
+}
+
+function envoyer() {
+  if (!publie || lecture) return;
+  const noms = colonnes.map((c) => [c.id, c.nom]);
+  // Les noms à part : un objet JSON ne garde pas l'ordre de ses clés.
+  const donnees = { colonnes: noms.map(([, nom]) => nom), lignes: lignes().map((l) => Object.fromEntries(noms.map(([id, nom]) => [nom, l.valeurs[id] ?? null]))) };
+  void binome.emettre(publie, donnees, "projet");
+}
+
+function changer(l, colonne, valeur) {
+  l.valeurs = { ...l.valeurs, [colonne.id]: valeur };
+  if (fichier) marquer(true);
+  else void binome.etat.ecrire(l.cle, { ordre: l.ordre, valeurs: l.valeurs });
+  envoyer();
+}
+
+function marquer(oui) {
+  modifie = oui;
+  $("enregistrer").disabled = !oui;
+  $("message").textContent = oui ? "Modifications non enregistrées dans le fichier." : "";
+}
+
+function cellule(l, c, rang) {
+  const v = l.valeurs[c.id];
+  if (lecture) return Object.assign(document.createElement("td"), { className: `lue ${c.sorte ?? ""}`, textContent: v ?? "" });
+  const td = Object.assign(document.createElement("td"), { className: c.sorte ?? "" });
+  const i = document.createElement("input");
+  i.setAttribute("aria-label", `${c.nom}, ligne ${rang + 1}`);
+  if (c.sorte === "case") {
+    i.type = "checkbox";
+    i.checked = v === true || v === "true";
+    i.onchange = () => changer(l, c, i.checked);
+  } else {
+    i.value = v ?? "";
+    if (c.sorte === "nombre") i.inputMode = "decimal";
+    i.onchange = () => {
+      const n = Number(i.value.trim().replace(",", "."));
+      const nombre = c.sorte === "nombre" && i.value.trim() !== "";
+      if (nombre && Number.isNaN(n)) {
+        i.value = v ?? "";
+        $("message").textContent = `« ${c.nom} » attend un nombre.`;
+        return;
+      }
+      changer(l, c, nombre ? n : i.value);
+    };
+  }
+  td.append(i);
+  return td;
+}
+
+function dessiner() {
+  const tete = document.createElement("tr");
+  for (const c of colonnes) {
+    const actif = tri?.id === c.id;
+    const b = Object.assign(document.createElement("button"), {
+      type: "button",
+      textContent: `${c.nom}${actif ? (tri.sens > 0 ? " ↑" : " ↓") : ""}`,
+      onclick: () => {
+        tri = !actif ? { id: c.id, sens: 1 } : tri.sens > 0 ? { id: c.id, sens: -1 } : null;
+        dessiner();
+      },
+    });
+    const th = document.createElement("th");
+    th.setAttribute("aria-sort", actif ? (tri.sens > 0 ? "ascending" : "descending") : "none");
+    th.append(b);
+    tete.append(th);
+  }
+  if (!lecture) tete.append(Object.assign(document.createElement("th"), { className: "actions" }));
+  $("tete").replaceChildren(tete);
+  const liste = tri ? [...lignes()].sort(comparer) : lignes();
+  $("corps").replaceChildren(
+    ...liste.map((l, rang) => {
+      const tr = document.createElement("tr");
+      tr.append(...colonnes.map((c) => cellule(l, c, rang)));
+      if (!lecture) {
+        const td = Object.assign(document.createElement("td"), { className: "actions" });
+        const b = Object.assign(document.createElement("button"), { type: "button", className: "icon", textContent: "×", title: "Supprimer la ligne" });
+        b.setAttribute("aria-label", `Supprimer la ligne ${rang + 1}`);
+        b.onclick = () => {
+          if (fichier) {
+            externes = externes.filter((x) => x !== l);
+            marquer(true);
+          } else void binome.etat.ecrire(l.cle, null);
+          dessiner();
+          envoyer();
+        };
+        td.append(b);
+        tr.append(td);
+      }
+      return tr;
+    }),
+  );
+}
+
+$("ajouter").hidden = lecture;
+$("ajouter").onclick = () => {
+  if (fichier) {
+    externes.push({ cle: "", valeurs: {} });
+    marquer(true);
+  } else {
+    const ordre = (deLEtat().at(-1)?.ordre ?? 0) + 1;
+    void binome.etat.ecrire(`ligne:${Math.random().toString(36).slice(2, 10)}`, { ordre, valeurs: {} });
+  }
+  dessiner();
+  $("corps").lastElementChild?.querySelector("input")?.focus();
+};
+
+async function ouvrirFichier() {
+  // Des modifications en cours ne sont pas écrasées par le disque.
+  if (modifie) {
+    $("message").textContent = "Le fichier a changé sur le disque : enregistrer le remplacera.";
+    return;
+  }
+  try {
+    const lu = lireCsv(await binome.fichiers.lire(fichier));
+    separateur = lu.sep;
+    const [noms = [], ...reste] = lu.lignes;
+    colonnes = noms.map((nom, i) => ({ id: String(i), nom, sorte: "texte" }));
+    externes = reste.map((l) => ({ cle: "", valeurs: Object.fromEntries(l.map((v, i) => [String(i), v])) }));
+    marquer(false);
+  } catch (e) {
+    // Un fichier absent : la table commence avec les colonnes des paramètres.
+    externes = [];
+    marquer(false);
+    $("message").textContent = e?.message ?? String(e);
+  }
+  dessiner();
+  envoyer();
+}
+
+$("enregistrer").onclick = async () => {
+  $("message").textContent = "Enregistrement…";
+  const table = [colonnes.map((c) => c.nom), ...externes.map((l) => colonnes.map((c) => l.valeurs[c.id]))];
+  try {
+    await binome.fichiers.ecrire(fichier, ecrireCsv(table, separateur));
+    marquer(false);
+    $("message").textContent = "Fichier enregistré.";
+  } catch (e) {
+    $("message").textContent = e?.message ?? String(e);
+  }
+};
+
+if (ecoute) {
+  $("message").textContent = `En attente de « ${ecoute} ».`;
+  void binome.ecouter(ecoute, (d) => {
+    const recues = Array.isArray(d?.lignes) ? d.lignes.filter((l) => l && typeof l === "object") : [];
+    const noms = Array.isArray(d?.colonnes) ? d.colonnes.map(String) : [...new Set(recues.flatMap((l) => Object.keys(l)))];
+    colonnes = noms.map((nom) => ({ id: nom, nom, sorte: "texte" }));
+    externes = recues.map((valeurs) => ({ cle: "", valeurs }));
+    $("message").textContent = "";
+    dessiner();
+  });
+} else if (fichier) {
+  $("enregistrer").hidden = false;
+  void binome.fichiers.surChangement(fichier, () => void ouvrirFichier());
+  void ouvrirFichier();
+} else {
+  binome.etat.surChangement(() => {
+    // Une cellule en cours de saisie n'est pas redessinée sous les doigts.
+    if (!document.activeElement?.matches("td input:not([type='checkbox'])")) dessiner();
+    envoyer();
+  });
+  envoyer();
+}
+dessiner();
