@@ -9,7 +9,7 @@ use super::securite::{app_approval, emergency};
 use super::*;
 
 /// Une application : sa page dit la version de `version.txt` ; `casse` la
-/// fait échouer au démarrage. Elle répond aussi à une mise à niveau.
+/// fait échouer au démarrage, `lente` ne répond pas. Elle répond aussi à une mise à niveau.
 const APPLICATION: &str = r#"
 const fs = require("fs");
 const version = fs.readFileSync("version.txt", "utf8").trim();
@@ -22,7 +22,8 @@ s.on("upgrade", (q, socket) => {
   socket.write("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: echo\r\n\r\n");
   socket.pipe(socket);
 });
-s.listen(process.env.PORT, "127.0.0.1", () => console.log("prête"));
+if (version === "lente") setInterval(() => {}, 1000);
+else s.listen(process.env.PORT, "127.0.0.1", () => console.log("prête"));
 "#;
 
 impl Env {
@@ -626,6 +627,27 @@ echo '[1:1:1222/1.2:INFO:CONSOLE:9] "Uncaught Error: cassé", source: http://ape
     assert!(
         args.contains(" http://apercu-") && args.trim_end().ends_with("/a?b"),
         "{args}"
+    );
+    // Une version qui démarre encore ne change rien ; une version en échec se dit.
+    let capture = || async {
+        let r = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": { "name": "capturer_apercu", "arguments": {} } });
+        let r = e.rpc("a1", r).await;
+        r["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    e.ecrire_fichier("version.txt", "lente");
+    e.attendre_execution("elle démarre", etat("en-cours")).await;
+    let texte = capture().await;
+    assert!(!texte.contains("Attention"), "{texte}");
+    e.ecrire_fichier("version.txt", "casse");
+    e.attendre_execution("échec", etat("echouee")).await;
+    let texte = capture().await;
+    assert!(
+        texte.contains("la dernière version ne démarre pas"),
+        "{texte}"
     );
     for faux in [
         json!({ "taille": "montre" }),
