@@ -39,6 +39,11 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   backupDays: 7,
   backupWeeks: 4,
   backupExclude: [],
+  imageMaxMb: 5,
+  imageMaxCount: 8,
+  clipSeconds: 5,
+  clipFrames: 4,
+  captureShortcut: "Ctrl+Alt+C",
   ...patch,
 });
 
@@ -236,6 +241,10 @@ describe("héritage à trois niveaux", () => {
       { cle: "dropFolder", libelle: "Dossier des fichiers déposés", agent: false, sorte: "texte" },
       { cle: "backupEvery", libelle: "Sauvegarde automatique toutes les (heures)", agent: false, sorte: "nombre", min: 0 },
       { cle: "backupFiles", libelle: "Sauvegarder les fichiers du projet", agent: false, sorte: "case" },
+      { cle: "imageMaxMb", libelle: "Taille d'une image (Mo)", agent: false, sorte: "nombre", min: 1 },
+      { cle: "imageMaxCount", libelle: "Images par message", agent: false, sorte: "nombre", min: 1 },
+      { cle: "clipSeconds", libelle: "Clip : durée (secondes)", agent: false, sorte: "nombre", min: 1 },
+      { cle: "clipFrames", libelle: "Clip : images gardées", agent: false, sorte: "nombre", min: 2 },
     ]);
   });
 
@@ -247,7 +256,7 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 10);
+    expect(agentSeul.length).toBe(projet.length - 14);
     // C'est l'humain qui dépose.
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
@@ -282,6 +291,10 @@ describe("héritage à trois niveaux", () => {
       "dropFolder",
       "backupEvery",
       "backupFiles",
+      "imageMaxMb",
+      "imageMaxCount",
+      "clipSeconds",
+      "clipFrames",
     ]);
   });
 
@@ -388,11 +401,15 @@ describe("héritage à trois niveaux", () => {
         cardNetwork: "none",
         cardHistory: false,
         dropFolder: "medias",
+        imageMaxMb: 2,
+        imageMaxCount: 3,
+        clipSeconds: 10,
+        clipFrames: 6,
       };
     expect(overridesOf(projet)).toEqual({
       writeMode: "suggestion", relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" },
       voiceEngine: "tool", voiceLanguage: "fr", voiceAutoSend: false, cardNetwork: "none", cardHistory: false,
-      dropFolder: "medias",
+      dropFolder: "medias", imageMaxMb: 2, imageMaxCount: 3, clipSeconds: 10, clipFrames: 6,
     });
     expect(overridesOf({ approvals: {} })).toEqual({});
     expect(overridesOf({})).toEqual({});

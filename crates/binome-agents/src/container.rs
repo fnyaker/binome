@@ -15,6 +15,8 @@ use std::time::Duration;
 use serde::Serialize;
 use tokio::process::Command;
 
+use binome_core::recettes::{Outil, Recettes};
+
 use crate::acp::AcpCommand;
 use crate::catalog::ContainerRecipe;
 use crate::detect;
@@ -120,15 +122,19 @@ pub fn fnv1a(bytes: &[u8]) -> u64 {
     })
 }
 
-/// Le `Containerfile` de l'image d'un harness.
-pub fn containerfile(recipe: &ContainerRecipe) -> String {
+/// Le début de toutes les images : Node, Python, Git et les outils de base.
+/// `uv` donne `uvx`, qui lance la plupart des serveurs MCP écrits en Python.
+const BASE: &str = "FROM docker.io/library/node:22-bookworm-slim\n\
+    RUN apt-get update \\\n \
+    && apt-get install -y --no-install-recommends git curl ca-certificates python3 python3-pip python3-venv ripgrep jq procps \\\n \
+    && rm -rf /var/lib/apt/lists/* \\\n \
+    && pip3 install --break-system-packages --no-cache-dir uv\n";
+
+/// La fin de toutes les images : le pont MCP, le relais réseau et le dossier
+/// de travail.
+fn image_end() -> String {
     format!(
-        "FROM docker.io/library/node:22-bookworm-slim\n\
-         RUN apt-get update \\\n \
-         && apt-get install -y --no-install-recommends git curl ca-certificates python3 python3-pip python3-venv ripgrep jq procps \\\n \
-         && rm -rf /var/lib/apt/lists/*\n\
-         RUN npm install -g {packages}\n\
-         COPY binome-mcp.js /usr/local/bin/binome-mcp\n\
+        "COPY binome-mcp.js /usr/local/bin/binome-mcp\n\
          RUN chmod +x /usr/local/bin/binome-mcp\n\
          COPY binome-relais.js /usr/local/bin/binome-relais\n\
          RUN chmod +x /usr/local/bin/binome-relais\n\
@@ -136,17 +142,65 @@ pub fn containerfile(recipe: &ContainerRecipe) -> String {
          LABEL fr.binome.relais={relay:016x}\n\
          WORKDIR /projet\n\
          ENV HOME=/root\n",
-        packages = recipe.packages.join(" "),
         bridge = fnv1a(MCP_BRIDGE.as_bytes()),
         relay = fnv1a(RELAY.as_bytes()),
     )
 }
 
+/// Le `Containerfile` de l'image d'un harness.
+pub fn containerfile(recipe: &ContainerRecipe) -> String {
+    format!(
+        "{BASE}RUN npm install -g {}\n{}",
+        recipe.packages.join(" "),
+        image_end()
+    )
+}
+
+/// Le `Containerfile` où tournent les recettes d'un projet (voir
+/// `docs/apercu.md`) : la base, les outils et les paquets qu'il demande, sans
+/// harness ni compte.
+pub fn recettes_containerfile(recettes: &Recettes) -> String {
+    let mut paquets: Vec<&str> = Vec::new();
+    let mut lignes = String::new();
+    for outil in &recettes.outils {
+        match outil {
+            Outil::Rust => {
+                paquets.extend(["build-essential", "pkg-config"]);
+                // Les outils vont dans l'image ; ce que télécharge Cargo va
+                // dans /root, gardé d'un lancement à l'autre.
+                lignes.push_str(
+                    "ENV RUSTUP_HOME=/usr/local/rustup PATH=/usr/local/cargo/bin:$PATH\n\
+                     RUN curl -fsSL https://sh.rustup.rs | CARGO_HOME=/usr/local/cargo sh -s -- -y --no-modify-path --profile default --target wasm32-unknown-unknown\n",
+                );
+            }
+            Outil::C => paquets.extend(["build-essential", "cmake"]),
+            Outil::Just => lignes.push_str("RUN npm install -g rust-just\n"),
+        }
+    }
+    paquets.extend(recettes.paquets.iter().map(String::as_str));
+    paquets.sort_unstable();
+    paquets.dedup();
+    let apt = if paquets.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "RUN apt-get update && apt-get install -y --no-install-recommends {} && rm -rf /var/lib/apt/lists/*\n",
+            paquets.join(" ")
+        )
+    };
+    format!("{BASE}{apt}{lignes}{}", image_end())
+}
+
+/// `binome-<nom>:<12 chiffres de l'empreinte du Containerfile>`.
+fn tag_of(name: &str, containerfile: &str) -> String {
+    let hash = format!("{:016x}", fnv1a(containerfile.as_bytes()));
+    format!("binome-{name}:{}", &hash[..12])
+}
+
 /// Nom de l'image : `binome-<harness>:<12 hex du Containerfile>`. Il change
 /// avec la recette : l'image se reconstruit.
 pub fn image_tag(harness_id: &str, recipe: &ContainerRecipe) -> String {
-    let hash = format!("{:016x}", fnv1a(containerfile(recipe).as_bytes()));
-    format!("binome-{harness_id}:{}", &hash[..12])
+    tag_of(harness_id, &containerfile(recipe))
 }
 
 /// S'assure que l'image du harness existe, la construit sinon, et rend son nom.
@@ -176,14 +230,41 @@ pub async fn ensure_image_within(
     progress: impl Fn(&str),
     timeout: Duration,
 ) -> Result<String, String> {
-    let tag = image_tag(harness_id, recipe);
+    ensure_built(
+        runtime,
+        harness_id,
+        &containerfile(recipe),
+        progress,
+        timeout,
+    )
+    .await
+}
+
+/// L'image des recettes d'un projet, construite si elle manque.
+pub async fn ensure_recettes_image(
+    runtime: &Runtime,
+    recettes: &Recettes,
+    progress: impl Fn(&str),
+) -> Result<String, String> {
+    let texte = recettes_containerfile(recettes);
+    ensure_built(runtime, "recettes", &texte, progress, BUILD_TIMEOUT).await
+}
+
+async fn ensure_built(
+    runtime: &Runtime,
+    name: &str,
+    containerfile: &str,
+    progress: impl Fn(&str),
+    timeout: Duration,
+) -> Result<String, String> {
+    let tag = tag_of(name, containerfile);
     let lock = build_lock(&tag);
     let _building = lock.lock().await;
     if has_image(runtime, &tag).await? {
         return Ok(tag);
     }
     progress(&format!("Construction de l'image {tag}…"));
-    build_image(runtime, &tag, recipe, timeout).await?;
+    build_image(runtime, &tag, containerfile, timeout).await?;
     Ok(tag)
 }
 
@@ -212,12 +293,12 @@ async fn has_image(runtime: &Runtime, tag: &str) -> Result<bool, String> {
 async fn build_image(
     runtime: &Runtime,
     tag: &str,
-    recipe: &ContainerRecipe,
+    containerfile: &str,
     timeout: Duration,
 ) -> Result<(), String> {
     let context = tempfile::tempdir().map_err(|e| format!("Dossier de construction : {e}"))?;
     let file = context.path().join("Containerfile");
-    std::fs::write(&file, containerfile(recipe))
+    std::fs::write(&file, containerfile)
         .and_then(|()| std::fs::write(context.path().join("binome-mcp.js"), MCP_BRIDGE))
         .and_then(|()| std::fs::write(context.path().join("binome-relais.js"), RELAY))
         .map_err(|e| format!("Dossier de construction : {e}"))?;
@@ -440,6 +521,15 @@ const PROXY_PORT: u16 = 3128;
 /// Ce qui ne passe jamais par le proxy : les ports locaux relayés.
 const NO_PROXY: &str = "localhost,127.0.0.1,::1";
 
+/// La socket par où le moteur joint l'application qui tourne dans un
+/// conteneur sans réseau.
+pub const APP_SOCKET: &str = "app.sock";
+
+/// La variable qui fait ouvrir cette socket par le relais, vers `port`.
+pub fn app_entry(port: u16) -> String {
+    format!("BINOME_ENTREES={port}={SOCKET_MOUNT}/{APP_SOCKET}")
+}
+
 /// La socket qui relaie le port local `port` du conteneur vers le PC.
 pub fn relay_socket(port: u16) -> String {
     format!("p{port}.sock")
@@ -494,6 +584,53 @@ pub fn run_command(
     recipe: &ContainerRecipe,
     options: &RunOptions,
 ) -> AcpCommand {
+    let env = recipe
+        .env
+        .iter()
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect();
+    let program = std::iter::once(&recipe.program)
+        .chain(recipe.args)
+        .map(|a| a.to_string())
+        .collect();
+    let run = Run {
+        image,
+        name,
+        project_dir,
+        home: home_copy,
+        workdir: "/projet",
+        env,
+        program,
+    };
+    run_program(runtime, run, options)
+}
+
+/// Un programme à lancer dans un conteneur de Binome.
+pub struct Run<'a> {
+    pub image: &'a str,
+    pub name: &'a str,
+    /// Monté sur `/projet`.
+    pub project_dir: &'a Path,
+    /// Monté sur `/root`.
+    pub home: &'a Path,
+    pub workdir: &'a str,
+    /// `NOM=valeur`.
+    pub env: Vec<String>,
+    pub program: Vec<String>,
+}
+
+/// `<moteur> run …` : lance `run` avec le réseau, les limites et les dossiers
+/// d'`options`.
+pub fn run_program(runtime: &Runtime, run: Run, options: &RunOptions) -> AcpCommand {
+    let Run {
+        image,
+        name,
+        project_dir,
+        home,
+        workdir,
+        mut env,
+        program,
+    } = run;
     let extra = &options.volumes;
     let mut args: Vec<String> = ["run", "--rm", "-i", "--init", "--name", name, "--label"]
         .map(String::from)
@@ -513,7 +650,7 @@ pub fn run_command(
     args.push("-v".into());
     args.push(format!("{}:/projet", project_dir.display()));
     args.push("-v".into());
-    args.push(format!("{}:/root", home_copy.display()));
+    args.push(format!("{}:/root", home.display()));
     if let NetworkPlan::Filtered { dir, .. } = &options.network {
         args.push("-v".into());
         args.push(format!("{}:{SOCKET_MOUNT}", dir.display()));
@@ -522,12 +659,7 @@ pub fn run_command(
         args.push("-v".into());
         args.push(volume.clone());
     }
-    args.extend(["-w", "/projet"].map(String::from));
-    let mut env: Vec<String> = recipe
-        .env
-        .iter()
-        .map(|(key, value)| format!("{key}={value}"))
-        .collect();
+    args.extend(["-w", workdir].map(String::from));
     env.extend(options.pass_env.iter().cloned());
     if let NetworkPlan::Filtered { relays, .. } = &options.network {
         env.extend(proxy_env(relays));
@@ -540,8 +672,7 @@ pub fn run_command(
     if matches!(options.network, NetworkPlan::Filtered { .. }) {
         args.push("binome-relais".into());
     }
-    args.push(recipe.program.to_string());
-    args.extend(recipe.args.iter().map(|a| a.to_string()));
+    args.extend(program);
     AcpCommand {
         program: runtime.path.clone(),
         args,
@@ -648,6 +779,53 @@ mod tests {
     use crate::catalog::agent;
     use std::os::unix::fs::PermissionsExt;
     use std::time::SystemTime;
+
+    #[test]
+    fn the_recipes_image_holds_what_the_project_asks_for() {
+        let f = |outils: &str| {
+            let r = format!(
+                r#"{{"version":1,"outils":[{outils}],"paquets":["zlib1g-dev"],"recettes":{{}}}}"#
+            );
+            recettes_containerfile(&Recettes::lire(&r).unwrap())
+        };
+        let nu = recettes_containerfile(&Recettes::default());
+        assert!(nu.starts_with(BASE) && nu.ends_with(&image_end()));
+        assert_eq!(nu.len(), BASE.len() + image_end().len());
+        assert!(f("").contains("--no-install-recommends zlib1g-dev && rm"));
+        let rust = f(r#""rust","c""#);
+        assert!(rust.contains("recommends build-essential cmake pkg-config zlib1g-dev && rm"));
+        assert!(rust.contains("https://sh.rustup.rs"));
+        assert!(!rust.contains("rust-just"));
+        assert!(f(r#""just""#).contains("npm install -g rust-just"));
+        assert!(tag_of("recettes", &nu).starts_with("binome-recettes:"));
+        assert_ne!(tag_of("recettes", &nu), tag_of("recettes", &rust));
+    }
+
+    #[test]
+    fn a_recipe_runs_in_its_folder_with_a_way_in() {
+        let (projet, home) = (PathBuf::from("/p"), PathBuf::from("/h"));
+        let run = Run {
+            image: "i",
+            name: "n",
+            project_dir: &projet,
+            home: &home,
+            workdir: "/projet/web",
+            env: vec!["PORT=8000".into(), app_entry(8000)],
+            program: ["sh", "-c", "x"].map(String::from).to_vec(),
+        };
+        let options = RunOptions {
+            network: NetworkPlan::Filtered {
+                dir: "/s".into(),
+                relays: vec![],
+            },
+            ..RunOptions::default()
+        };
+        let c = run_program(&runtime(RuntimeKind::Podman, "podman"), run, &options);
+        let ligne = c.args.join(" ");
+        assert!(ligne.contains("-v /p:/projet -v /h:/root -v /s:/run/binome -w /projet/web"));
+        assert!(ligne.contains("-e PORT=8000 -e BINOME_ENTREES=8000=/run/binome/app.sock"));
+        assert!(ligne.ends_with(" i binome-relais sh -c x"), "{ligne}");
+    }
 
     fn recipe(id: &str) -> ContainerRecipe {
         agent(id).unwrap().container.unwrap()
@@ -763,6 +941,7 @@ mod tests {
             "apt-get install -y --no-install-recommends git curl ca-certificates python3 python3-pip python3-venv ripgrep jq procps"
         ));
         assert!(file.contains("rm -rf /var/lib/apt/lists/*"));
+        assert!(file.contains("&& pip3 install --break-system-packages --no-cache-dir uv\n"));
         assert!(lines.contains(
             &"RUN npm install -g @anthropic-ai/claude-code @agentclientprotocol/claude-agent-acp"
         ));
@@ -887,6 +1066,21 @@ exit 0
         let steps = steps.into_inner().unwrap();
         assert_eq!(steps.len(), 1);
         assert!(steps[0].contains(&tag), "{steps:?}");
+    }
+
+    #[tokio::test]
+    async fn the_image_of_the_recipes_is_built_from_its_own_containerfile() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = fake_engine(dir.path());
+        let recettes = Recettes::lire(r#"{"version":1,"outils":["rust"],"recettes":{}}"#).unwrap();
+        let tag = ensure_recettes_image(&engine, &recettes, |_| {})
+            .await
+            .unwrap();
+        assert!(tag.starts_with("binome-recettes:"), "{tag}");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("contexte-containerfile")).unwrap(),
+            recettes_containerfile(&recettes)
+        );
     }
 
     #[tokio::test]

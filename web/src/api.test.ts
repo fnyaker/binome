@@ -177,6 +177,11 @@ describe("réglages et suppression", () => {
   backupDays: 7,
   backupWeeks: 4,
   backupExclude: [],
+  imageMaxMb: 5,
+  imageMaxCount: 8,
+  clipSeconds: 5,
+  clipFrames: 4,
+  captureShortcut: "Ctrl+Alt+C",
     } as const;
     await api.saveSettings(s);
     await api.projectSettings("p1", {
@@ -184,6 +189,7 @@ describe("réglages et suppression", () => {
       writeMode: null,
       accent: "#4a9eff",
       extraFolders: [],
+      mcpServers: [],
       workdir: "/maison/Travail",
       archived: true,
       cpus: 1,
@@ -393,6 +399,32 @@ describe("cartes", () => {
     await expect(api.deposer("p1", fichier, "g.bin")).rejects.toThrow(/^Fichier trop gros : 2,0 Gio au plus\.$/);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
     await expect(api.deposer("p1", fichier, "g.bin")).rejects.toThrow(/^Erreur 502$/);
+  });
+
+  it("envoie et relit les images et les captures", async () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const image = { id: "i 1.png", name: "a.png", mime: "image/png", size: 6 };
+    const fetch = vi.fn(async () => new Response(JSON.stringify(image), { status: 201 }));
+    vi.stubGlobal("fetch", fetch);
+    const octets = new Blob(["octets"]);
+    await expect(api.images.ajouter("p 1", octets, "a b.png")).resolves.toEqual(image);
+    await expect(api.images.reglages("p 1")).resolves.toEqual(image);
+    await expect((await api.images.lire("p1", "i 1.png")).text()).resolves.toBe(JSON.stringify(image));
+    await api.images.lireCapture("p1", "c 1.png");
+    await api.images.retirerCapture("p1", "c 1.png");
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    const entetes = { "x-binome-token": "tok" };
+    expect(calls).toEqual([
+      ["/api/projects/p%201/images?nom=a+b.png", { method: "POST", headers: entetes, body: octets }],
+      ["/api/projects/p%201/images", { headers: entetes }],
+      ["/api/projects/p1/images/i%201.png", { headers: entetes }],
+      ["/api/projects/p1/captures/c%201.png", { headers: entetes }],
+      ["/api/projects/p1/captures/c%201.png", { method: "DELETE", headers: entetes }],
+    ]);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Image trop lourde : 5 Mo au plus.", { status: 413 })));
+    await expect(api.images.ajouter("p1", octets, "a")).rejects.toThrow(/^Image trop lourde : 5 Mo au plus\.$/);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
+    await expect(api.images.lire("p1", "a")).rejects.toThrow(/^Erreur 502$/);
   });
 
   it("appelle les routes des modèles", async () => {

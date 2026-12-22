@@ -6,12 +6,14 @@
 //!     project.json   index lisible : id, nom, dates
 //!     projet.loro    instantané Loro complet (état de référence)
 //!     journal.sqlite journal des mises à jour, signées par acteur
+//!     images/        images jointes aux messages (voir `docs/captures.md`)
 //! ```
 //!
 //! Le dossier reste lisible hors de Binome et peut être versionné avec Git.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use binome_core::loro::{ExportMode, LoroDoc};
 use binome_core::protocol::{Channel, ChatMessage, MessageStatus};
@@ -28,10 +30,12 @@ pub mod contexte;
 pub mod folders;
 pub mod format;
 pub mod heritage;
+pub mod images;
 pub mod modeles;
 pub mod passations;
 pub mod reseau;
 pub mod sauvegardes;
+pub mod serveurs_mcp;
 pub mod settings;
 
 pub use folders::ExtraFolder;
@@ -104,6 +108,10 @@ pub struct ProjectInfo {
     /// réglages (voir `docs/dossiers.md`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extra_folders: Vec<ExtraFolder>,
+    /// Serveurs MCP que l'humain ajoute aux agents du projet, en plus de ceux
+    /// des réglages (voir `docs/serveurs-mcp.md`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mcp_servers: Vec<serveurs_mcp::ServeurMcp>,
     /// Dossier de travail choisi par l'humain ; aucun : `espace-agents`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workdir: Option<String>,
@@ -117,13 +125,19 @@ pub struct ProjectInfo {
 #[derive(Debug, Clone)]
 pub struct Store {
     root: PathBuf,
+    /// Tenu de la lecture à l'écriture d'un index de projet : le canevas qui
+    /// s'enregistre ne remet pas d'anciens réglages.
+    index: Arc<Mutex<()>>,
 }
 
 impl Store {
     pub fn open(root: impl Into<PathBuf>) -> Result<Self> {
         let root = root.into();
         fs::create_dir_all(&root)?;
-        Ok(Self { root })
+        Ok(Self {
+            root,
+            index: Arc::default(),
+        })
     }
 
     pub fn root(&self) -> &Path {
@@ -180,6 +194,7 @@ impl Store {
             archived: false,
             accent: None,
             extra_folders: Vec::new(),
+            mcp_servers: Vec::new(),
             workdir: None,
             secrets: Vec::new(),
         };
@@ -208,12 +223,14 @@ impl Store {
     /// Écrit l'instantané et met à jour l'index (nom, date de modification).
     pub fn save_snapshot(&self, id: &str, doc: &LoroDoc) -> Result<()> {
         let dir = self.dir(id)?;
-        let mut info = self.project_modifiable(id)?;
+        self.project_modifiable(id)?;
         let bytes = doc
             .export(ExportMode::Snapshot)
             .map_err(|e| StoreError::Loro(e.to_string()))?;
         write_atomic(&dir.join(SNAPSHOT_FILE), &bytes)?;
 
+        let _index = self.index.lock().unwrap();
+        let mut info = self.project_modifiable(id)?;
         if let Some(name) = ops::project_name(doc) {
             info.name = name;
         }
@@ -228,6 +245,7 @@ impl Store {
         id: &str,
         f: impl FnOnce(&mut ProjectInfo),
     ) -> Result<ProjectInfo> {
+        let _index = self.index.lock().unwrap();
         let current = self.project_modifiable(id)?;
         let mut next = current.clone();
         f(&mut next);
@@ -476,6 +494,7 @@ impl Journal {
         conn.execute_batch(passations::SCHEMA)?;
         conn.execute_batch(cartes::SCHEMA)?;
         conn.execute_batch(bus::SCHEMA)?;
+        conn.execute_batch(images::SCHEMA)?;
         Ok(Self { conn })
     }
 
@@ -745,7 +764,7 @@ impl Journal {
                 serde_json::to_string(&m.context)?
             ],
         )?;
-        Ok(())
+        self.garder_images(m)
     }
 
     /// Remplace le contenu d'un message (texte, réflexion, état, activités).
@@ -783,7 +802,8 @@ impl Journal {
             ""
         };
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT id, channel, author_id, author_name, author_kind, text, thought, at, status, activities, context
+            "SELECT id, channel, author_id, author_name, author_kind, text, thought, at, status, activities, context,
+                    (SELECT images FROM message_images WHERE message_id = messages.id)
              FROM messages {filter} ORDER BY rowid DESC LIMIT ?1"
         ))?;
         let limit = limit as i64;
@@ -796,11 +816,14 @@ impl Journal {
                 .collect::<Result<_, _>>()?,
         };
         let mut out = Vec::new();
-        for (mut m, (kind, status, activities, context)) in rows {
+        for (mut m, (kind, status, activities, context, images)) in rows {
             m.author_kind = from_word(&kind)?;
             m.status = from_word(&status)?;
             m.activities = serde_json::from_str(&activities)?;
             m.context = serde_json::from_str(&context)?;
+            if let Some(images) = images {
+                m.images = serde_json::from_str(&images)?;
+            }
             out.push(m);
         }
         Ok(out)
@@ -856,8 +879,11 @@ impl Journal {
 }
 
 /// Un message tel que la base le donne : les champs simples, puis ceux qui
-/// restent à décoder (genre d'auteur, état, activités, contexte).
-type RawMessage = (ChatMessage, (String, String, String, String));
+/// restent à décoder (genre d'auteur, état, activités, contexte, images).
+type RawMessage = (
+    ChatMessage,
+    (String, String, String, String, Option<String>),
+);
 
 fn raw_message(r: &rusqlite::Row) -> rusqlite::Result<RawMessage> {
     Ok((
@@ -873,8 +899,9 @@ fn raw_message(r: &rusqlite::Row) -> rusqlite::Result<RawMessage> {
             status: MessageStatus::Done,
             activities: Vec::new(),
             context: Vec::new(),
+            images: Vec::new(),
         },
-        (r.get(4)?, r.get(8)?, r.get(9)?, r.get(10)?),
+        (r.get(4)?, r.get(8)?, r.get(9)?, r.get(10)?, r.get(11)?),
     ))
 }
 
@@ -916,6 +943,33 @@ mod tests {
     use super::*;
     use binome_core::protocol::{ContextItem, ContextKind};
     use binome_core::schema::ROOT_CANVAS;
+
+    #[test]
+    fn saving_the_canvas_never_brings_old_settings_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let id = store.create_project("P").unwrap().id;
+        let fini = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                let autre = store.clone();
+                let doc = autre.load_doc(&id).unwrap();
+                while !fini.load(std::sync::atomic::Ordering::Relaxed) {
+                    autre.save_snapshot(&id, &doc).unwrap();
+                }
+            });
+            let perdu = (0..300).find(|i| {
+                let nom = format!("Agent {i}");
+                let agent = serde_json::json!({ "id": "a", "name": nom, "harness": "x" });
+                let agent = serde_json::from_value(agent).unwrap();
+                let ecrit = store.update_project(&id, |p| p.agents = vec![agent]);
+                std::thread::sleep(std::time::Duration::from_micros(200));
+                ecrit.is_err() || store.project(&id).unwrap().agents[0].name != nom
+            });
+            fini.store(true, std::sync::atomic::Ordering::Relaxed);
+            assert_eq!(perdu, None);
+        });
+    }
 
     #[test]
     fn create_list_load() {
@@ -968,6 +1022,7 @@ mod tests {
             status: MessageStatus::Streaming,
             activities: Vec::new(),
             context: Vec::new(),
+            images: vec![],
         }
     }
 
@@ -1530,7 +1585,9 @@ mod tests {
         assert_eq!(p.workdir, None, "espace-agents par défaut");
         let raw = std::fs::read_to_string(dir.path().join(&p.id).join("project.json")).unwrap();
         assert!(
-            !raw.contains("extraFolders") && !raw.contains("workdir"),
+            !raw.contains("extraFolders")
+                && !raw.contains("mcpServers")
+                && !raw.contains("workdir"),
             "{raw}"
         );
         let agents = vec![ProjectAgent {
@@ -1543,6 +1600,7 @@ mod tests {
             spawned_by: None,
             based_on: None,
             folders: Some(vec!["Docs".into()]),
+            mcp: Some(vec!["cao".into()]),
             overrides: Default::default(),
         }];
         let updated = store
@@ -1557,6 +1615,12 @@ mod tests {
                     write: false,
                 }];
                 info.workdir = Some("/travail".into());
+                info.mcp_servers = vec![
+                    serde_json::from_value(serde_json::json!({
+                        "name": "cao", "kind": "command", "command": "uvx"
+                    }))
+                    .unwrap(),
+                ];
                 info.name = "ignoré".into();
             })
             .unwrap();
@@ -1574,6 +1638,7 @@ mod tests {
         assert_eq!(again.accent.as_deref(), Some("#4a9eff"));
         assert_eq!(again.extra_folders[0].name, "D");
         assert_eq!(again.workdir.as_deref(), Some("/travail"));
+        assert_eq!(again.mcp_servers[0].name, "cao");
         assert!(matches!(
             store.update_project("absent", |_| {}),
             Err(StoreError::NotFound(_))

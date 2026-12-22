@@ -1,4 +1,4 @@
-import { defineConfig } from "@playwright/test";
+import { chromium, defineConfig } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,7 +16,7 @@ const PORT_CARTES = PORT + 2;
 // écrit dans le dossier de travail d'un projet) : la configuration est relue
 // par chaque processus de test, qui hérite de l'environnement du premier.
 const DATA = (process.env.BINOME_E2E_DATA ??= mkdtempSync(join(tmpdir(), "binome-e2e-")));
-// Le moteur ne voit que le faux harness `opencode` (e2e/harnais) : PATH et
+// Le moteur ne voit que les faux harness `opencode` et `qwen`, qui lit les images (e2e/harnais) : PATH et
 // HOME isolés, pour que les tests ne dépendent pas de ce qui est installé.
 const HARNAIS = resolve(dirname(fileURLToPath(import.meta.url)), "e2e/harnais");
 const HOME = mkdtempSync(join(tmpdir(), "binome-e2e-home-"));
@@ -106,7 +106,15 @@ export default defineConfig({
       // Isolation des sites : le Chromium « shell » de la CI ne l'a pas par
       // défaut, un navigateur de bureau si. Sans elle, une carte qui boucle
       // fige aussi l'interface (e2e/cartes.spec.ts).
-      args: ["--site-per-process", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${SON}`],
+      // Partage d'écran : l'onglet lui-même, sans demander (e2e/captures.spec.ts).
+      args: [
+        "--site-per-process",
+        "--use-fake-device-for-media-stream",
+        "--use-fake-ui-for-media-stream",
+        `--use-file-for-fake-audio-capture=${SON}`,
+        "--auto-accept-this-tab-capture",
+        "--auto-select-tab-capture-source-by-title=Binome",
+      ],
     },
     permissions: ["microphone"],
   },
@@ -123,7 +131,7 @@ export default defineConfig({
       command:
         `cargo build -q -p binome -p binome-agents --bins && ` +
         `env -i PATH=${HARNAIS}:/usr/bin:/bin HOME=${HOME} BINOME_FAUX_HARNESS=${CIBLE}/binome-faux-harness ` +
-        `BINOME_NODE=${process.execPath} BINOME_MCP_JS=${MCP_JS} BINOME_TROUSSEAU=memoire ` +
+        `BINOME_CHROMIUM=${process.env.PW_CHROMIUM || chromium.executablePath()} BINOME_NODE=${process.execPath} BINOME_MCP_JS=${MCP_JS} BINOME_TROUSSEAU=memoire ` +
         `BINOME_CATALOGUE_MODELES=${CATALOGUE} BINOME_FAUX_TRANSCRIPTEUR="${PHRASE_DICTEE}" ` +
         `${CIBLE}/binome --port ${PORT} --port-cartes ${PORT_CARTES} --no-open --token e2e --data ${DATA}`,
       cwd: "..",

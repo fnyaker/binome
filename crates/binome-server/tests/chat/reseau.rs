@@ -28,7 +28,7 @@ impl Env {
     }
 
     /// Les arguments du dernier `podman run`.
-    fn last_run(&self) -> Vec<String> {
+    pub(super) fn last_run(&self) -> Vec<String> {
         self.engine_calls_starting("podman run")
             .pop()
             .expect("un conteneur a été lancé")
@@ -50,7 +50,7 @@ fn outcomes(entries: &[Value]) -> Vec<String> {
 }
 
 /// La valeur de l'option `-e NOM=…` d'un lancement.
-fn env_value(run: &[String], name: &str) -> Option<String> {
+pub(super) fn env_value(run: &[String], name: &str) -> Option<String> {
     run.iter()
         .find_map(|a| a.strip_prefix(&format!("{name}=")).map(String::from))
 }
@@ -535,10 +535,10 @@ async fn an_automatic_approval_is_written_to_the_audit_log() {
     );
 }
 
-#[tokio::test]
-async fn a_detected_local_model_is_relayed_once_into_a_filtered_container() {
+/// Un faux serveur de modèles (API compatible OpenAI) : son port, et son
+/// adresse.
+pub(super) async fn faux_modeles() -> (u16, &'static str) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    // Un faux serveur de modèles (API compatible OpenAI) sur un port local.
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move {
@@ -555,7 +555,13 @@ async fn a_detected_local_model_is_relayed_once_into_a_filtered_container() {
             });
         }
     });
-    let url: &'static str = Box::leak(format!("http://127.0.0.1:{port}/v1").into_boxed_str());
+    let url = format!("http://127.0.0.1:{port}/v1");
+    (port, Box::leak(url.into_boxed_str()))
+}
+
+#[tokio::test]
+async fn a_detected_local_model_is_relayed_once_into_a_filtered_container() {
+    let (port, url) = faux_modeles().await;
     let spec = |id| LocalServerSpec {
         id,
         name: "Modèle local",

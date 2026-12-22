@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 
 use crate::bus::{self, Sujet};
 use crate::fichiers::{self, Chemin, Motif};
+use crate::recettes;
 use crate::schema;
 
 pub use couleurs::couleurs_en_dur;
@@ -112,6 +113,9 @@ pub struct Manifest {
     /// (écrire permet de lire), voir `docs/cartes.md` § 14.
     pub fichiers: Vec<Motif>,
     pub fichiers_ecrits: Vec<Motif>,
+    /// La recette dont la carte montre l'application (`docs/apercu.md`) :
+    /// l'interface la dessine alors elle-même, son code ne sert pas.
+    pub apercu: Option<String>,
 }
 
 impl Manifest {
@@ -133,9 +137,10 @@ impl Manifest {
                 "ecoute" => m.ecoute = bus::lire_sujets(cle, valeur)?,
                 "fichiers" => m.fichiers = fichiers::lire_motifs(cle, valeur)?,
                 "fichiersEcrits" => m.fichiers_ecrits = fichiers::lire_motifs(cle, valeur)?,
+                "apercu" => m.apercu = Some(recette(valeur)?),
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu."
                     ));
                 }
             }
@@ -169,6 +174,9 @@ impl Manifest {
                 let textes: Vec<&str> = liste.iter().map(Motif::texte).collect();
                 o.insert(cle.into(), json!(textes));
             }
+        }
+        if let Some(recette) = &self.apercu {
+            o.insert("apercu".into(), json!(recette));
         }
         Value::Object(o)
     }
@@ -210,6 +218,14 @@ impl Manifest {
     pub fn peut_modifier(&self, id: &str) -> bool {
         self.modifie.iter().any(|i| i == id)
     }
+}
+
+/// Le nom de la recette d'une carte Aperçu.
+fn recette(v: &Value) -> Result<String, String> {
+    v.as_str()
+        .filter(|n| recettes::est_nom(n))
+        .map(String::from)
+        .ok_or_else(|| "manifeste.apercu doit être le nom d'une recette (« montrer »).".into())
 }
 
 /// Une liste de textes du manifeste : chaque élément est un texte non vide.
@@ -554,11 +570,28 @@ mod tests {
     }
 
     #[test]
+    fn a_preview_card_names_its_recipe() {
+        let v = json!({ "apercu": "montrer-2" });
+        let m = Manifest::lire(&v).unwrap();
+        assert_eq!(m.apercu.as_deref(), Some("montrer-2"));
+        assert_eq!(m.json(), v);
+        for faux in [
+            json!(""),
+            json!("Montrer !"),
+            json!(["montrer"]),
+            json!(null),
+        ] {
+            let e = Manifest::lire(&json!({ "apercu": faux })).unwrap_err();
+            assert!(e.starts_with("manifeste.apercu doit"), "{e}");
+        }
+    }
+
+    #[test]
     fn a_bad_manifest_is_refused_with_a_reason() {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),

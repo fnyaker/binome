@@ -149,7 +149,7 @@ test("un fichier déposé dans le canevas est copié dans le dossier de travail 
   await expect(cadre.locator("#vue")).toContainText("réécrit à côté");
 });
 
-test("une image collée dans le fil ou le canevas est copiée dans le dossier de travail", async ({ page }) => {
+test("une image collée dans le canevas est copiée dans le dossier de travail", async ({ page }) => {
   const travail = await nouveauProjet(page, "Images collées");
   // Un PNG d'un pixel, sans nom : le presse-papiers n'en donne pas toujours.
   const coller = (selecteur: string) =>
@@ -163,18 +163,11 @@ test("une image collée dans le fil ou le canevas est copiée dans le dossier de
       document.querySelector(s)!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
     }, selecteur);
 
-  // Dans le fil : la copie, et le message dit où elle est.
-  const champ = page.locator('textarea[aria-label="Message"]');
-  await champ.fill("regarde");
-  await coller('textarea[aria-label="Message"]');
-  await expect(champ).toHaveValue("regarde [image collée : deposes/collage.png]");
-  expect(existsSync(join(travail, "deposes", "collage.png"))).toBe(true);
-  await expect(page.locator(".element.carte")).toHaveCount(0);
-
-  // Dans le canevas : une seconde copie, et une carte qui la montre.
+  // Une copie, et une carte qui la montre. (Dans le fil, l'image se joint au
+  // message : e2e/captures.spec.ts.)
   await page.locator(".viewport").click({ position: { x: 5, y: 5 } });
   await coller(".viewport");
-  await expect(page.locator(".element.carte .carte-titre")).toHaveValue("collage (2).png");
-  expect(existsSync(join(travail, "deposes", "collage (2).png"))).toBe(true);
+  await expect(page.locator(".element.carte .carte-titre")).toHaveValue("collage.png");
+  expect(existsSync(join(travail, "deposes", "collage.png"))).toBe(true);
   await expect(page.frameLocator(".element.carte iframe").locator("#vue img")).toBeVisible();
 });

@@ -9,7 +9,8 @@ import { createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
 import { Actor, wsUrl } from "./api";
-import { ChatClientMsg, ContextItem, ChatServerMsg, ChatState, applyChat, emptyChat } from "./chat";
+import type { Execution } from "./apercu";
+import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, ImageRef, applyChat, emptyChat } from "./chat";
 import { messageNotifier } from "./notifier";
 import { ProjectJSON, emptyProject } from "./schema";
 
@@ -40,6 +41,7 @@ type ServerMsg =
   | { type: "closed"; reason: string }
   | ({ type: "bus" } & MessageBus)
   | { type: "fichiers"; changements: FichiersCarte[] }
+  | { type: "recettes"; executions: Execution[] }
   | ChatServerMsg;
 
 /** Les fichiers d'une carte qui ont changé sur le disque (docs/cartes.md § 14). */
@@ -84,6 +86,7 @@ export class ProjectSync {
   private presenceTimer: number | undefined;
   private abonnesBus = new Set<(m: MessageBus) => void>();
   private abonnesFichiers = new Set<(changements: FichiersCarte[]) => void>();
+  private abonnesRecettes = new Set<(executions: Execution[]) => void>();
   private pendingPresence: PresenceState | null = null;
 
   constructor(
@@ -124,6 +127,12 @@ export class ProjectSync {
     return () => this.abonnesBus.delete(f);
   }
 
+  /** Reçoit l'état des recettes à chaque changement ; rend de quoi se désabonner. */
+  surRecettes(f: (executions: Execution[]) => void): () => void {
+    this.abonnesRecettes.add(f);
+    return () => this.abonnesRecettes.delete(f);
+  }
+
   /** Reçoit les fichiers changés sur le disque ; rend de quoi se désabonner. */
   surFichiers(f: (changements: FichiersCarte[]) => void): () => void {
     this.abonnesFichiers.add(f);
@@ -140,9 +149,15 @@ export class ProjectSync {
     }, 50);
   }
 
-  /** Écrit dans un canal (`"fil"` ou id), avec du contexte facultatif. Renvoie `false` (rien n'est envoyé) si la connexion est coupée. */
-  say(text: string, channel: string, context?: ContextItem[]): boolean {
-    return this.sendChat({ type: "say", channel, text, ...(context?.length ? { context } : {}) });
+  /** Écrit dans un canal (`"fil"` ou id), avec du contexte et des images (déjà envoyées) facultatifs. Renvoie `false` (rien n'est envoyé) si la connexion est coupée. */
+  say(text: string, channel: string, context?: ContextItem[], images?: ImageRef[]): boolean {
+    return this.sendChat({
+      type: "say",
+      channel,
+      text,
+      ...(context?.length ? { context } : {}),
+      ...(images?.length ? { images } : {}),
+    });
   }
 
   /** Ouvre un canal privé entre ces agents (ids). Le nom est facultatif. */
@@ -255,6 +270,9 @@ export class ProjectSync {
         break;
       case "fichiers":
         for (const f of this.abonnesFichiers) f(msg.changements);
+        break;
+      case "recettes":
+        for (const f of this.abonnesRecettes) f(msg.executions);
         break;
       case "closed":
         this.setClosedReason(msg.reason);

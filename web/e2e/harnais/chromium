@@ -1,0 +1,4 @@
+#!/bin/sh
+# Le Chromium de Playwright, pour les captures de l'aperçu. Sans bac à sable :
+# les machines de CI et les conteneurs ne lui en laissent pas créer.
+exec "$BINOME_CHROMIUM" --no-sandbox "$@"

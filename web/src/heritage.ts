@@ -42,7 +42,11 @@ export type Cle =
   | "cardHistory"
   | "dropFolder"
   | "backupEvery"
-  | "backupFiles";
+  | "backupFiles"
+  | "imageMaxMb"
+  | "imageMaxCount"
+  | "clipSeconds"
+  | "clipFrames";
 
 type Valeur = string | number | boolean | string[];
 
@@ -141,6 +145,11 @@ export const REGLAGES: Reglage[] = [
   // Les sauvegardes sont celles du projet (docs/sauvegardes.md).
   { cle: "backupEvery", libelle: "Sauvegarde automatique toutes les (heures)", agent: false, sorte: "nombre", min: 0 },
   { cle: "backupFiles", libelle: "Sauvegarder les fichiers du projet", agent: false, sorte: "case" },
+  // L'humain joint les images, à plusieurs agents (docs/captures.md).
+  { cle: "imageMaxMb", libelle: "Taille d'une image (Mo)", agent: false, sorte: "nombre", min: 1 },
+  { cle: "imageMaxCount", libelle: "Images par message", agent: false, sorte: "nombre", min: 1 },
+  { cle: "clipSeconds", libelle: "Clip : durée (secondes)", agent: false, sorte: "nombre", min: 1 },
+  { cle: "clipFrames", libelle: "Clip : images gardées", agent: false, sorte: "nombre", min: 2 },
 ];
 
 /** Réglages dont la valeur de l'application dépend du modèle de l'agent
@@ -244,6 +253,10 @@ const CHAMPS = [
   "dropFolder",
   "backupEvery",
   "backupFiles",
+  "imageMaxMb",
+  "imageMaxCount",
+  "clipSeconds",
+  "clipFrames",
 ] as const;
 
 /** Les seuls réglages remplacés d'un projet (ou d'un agent), sans valeur nulle. */

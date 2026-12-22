@@ -18,6 +18,7 @@ use serde::Deserialize;
 use tokio::net::TcpListener;
 
 use crate::AppState;
+use crate::recettes::apercu;
 use crate::security::is_local_authority;
 
 /// Une carte : (projet, carte).
@@ -35,6 +36,8 @@ pub(crate) struct Origine {
     billets: Mutex<Billets>,
     /// jeton des fichiers → (projet, carte), et l'inverse.
     jetons: Mutex<Billets>,
+    /// billet d'un aperçu → (projet, recette), et l'inverse.
+    apercus: Mutex<Billets>,
 }
 
 /// Le billet d'une carte dans `b` : aléatoire, le même tant que le moteur tourne.
@@ -60,7 +63,7 @@ impl Origine {
     /// changeant sa propre adresse.
     pub(crate) fn politique_interface(&self) -> String {
         let cadres = self.port().map_or("'none'".to_string(), |p| {
-            format!("http://localhost:{p} http://127.0.0.1:{p}")
+            format!("http://localhost:{p} http://127.0.0.1:{p} http://*.localhost:{p}")
         });
         format!("frame-src {cadres}; object-src 'none'")
     }
@@ -74,6 +77,16 @@ impl Origine {
     /// page, valable pour elle seule (voir `docs/cartes.md` § 14).
     pub(crate) fn jeton_fichiers(&self, projet: &str, carte: &str) -> String {
         billet_de(&self.jetons, projet, carte)
+    }
+
+    /// Le billet de l'aperçu d'une recette, qui nomme son origine.
+    pub(crate) fn billet_apercu(&self, projet: &str, recette: &str) -> String {
+        billet_de(&self.apercus, projet, recette)
+    }
+
+    /// La recette d'un billet d'aperçu.
+    pub(crate) fn recette(&self, billet: &str) -> Option<(String, String)> {
+        self.apercus.lock().unwrap().0.get(billet).cloned()
     }
 
     fn carte(&self, billet: &str) -> Option<(String, String)> {
@@ -104,18 +117,22 @@ fn router(state: AppState) -> Router {
         .route("/bibliotheques/{fichier}", get(bibliotheque))
         .route("/f/{jeton}/{*chemin}", get(fichier_de_carte))
         .fallback(|| async { StatusCode::NOT_FOUND })
-        .layer(middleware::from_fn(nom_local))
+        .layer(middleware::from_fn_with_state(state.clone(), nom_local))
         .with_state(state)
 }
 
-/// Seuls les noms locaux de la machine sont servis (contre le DNS rebinding).
-async fn nom_local(req: Request, next: Next) -> Response {
-    let local = req
+/// Seuls les noms locaux de la machine sont servis (contre le DNS rebinding) ;
+/// celui d'un aperçu mène à son application, et à rien d'autre.
+async fn nom_local(State(s): State<AppState>, req: Request, next: Next) -> Response {
+    let hote = req
         .headers()
         .get(header::HOST)
         .and_then(|h| h.to_str().ok())
-        .is_some_and(is_local_authority);
-    if !local {
+        .unwrap_or_default();
+    if let Some(billet) = apercu::billet_de(hote).map(String::from) {
+        return apercu::servir(&s, &billet, req).await;
+    }
+    if !is_local_authority(hote) {
         return StatusCode::FORBIDDEN.into_response();
     }
     next.run(req).await

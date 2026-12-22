@@ -458,6 +458,11 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["voiceEngine"], "binome");
     assert_eq!(initial["voiceAutoSend"], false);
     assert_eq!(initial["modelsDir"], serde_json::Value::Null);
+    assert_eq!(initial["imageMaxMb"], 5);
+    assert_eq!(initial["imageMaxCount"], 8);
+    assert_eq!(initial["clipSeconds"], 5);
+    assert_eq!(initial["clipFrames"], 4);
+    assert_eq!(initial["captureShortcut"], "Ctrl+Alt+C");
 
     let wanted = serde_json::json!({
         "theme": "encre",
@@ -472,6 +477,7 @@ async fn settings_are_saved_and_shape_new_projects() {
         "containers": "docker",
         "subagentLimit": 3,
         "extraFolders": [],
+        "mcpServers": [],
         "approvals": { "delete": "first", "permission": "auto" },
         "cpus": 2,
         "memory": "none",
@@ -496,7 +502,12 @@ async fn settings_are_saved_and_shape_new_projects() {
         "backupDir": "/srv/sauvegardes",
         "backupDays": 3,
         "backupWeeks": 2,
-        "backupExclude": ["build"]
+        "backupExclude": ["build"],
+        "imageMaxMb": 2,
+        "imageMaxCount": 3,
+        "clipSeconds": 10,
+        "clipFrames": 6,
+        "captureShortcut": "Alt+C"
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&wanted)
@@ -505,6 +516,15 @@ async fn settings_are_saved_and_shape_new_projects() {
         .unwrap();
     assert_eq!(saved.status(), 200);
     let again: serde_json::Value = get().await.unwrap().json().await.unwrap();
+    // Une limite d'images hors bornes est refusée, rien n'est changé.
+    let mut hors_bornes = wanted.clone();
+    hors_bornes["imageMaxMb"] = serde_json::json!(21);
+    let refus = api(&host, reqwest::Method::PUT, "/api/settings")
+        .json(&hors_bornes)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(refus.status(), 400);
     // Les secrets ne se changent que par /api/secrets : la liste reste vide.
     let mut expected = wanted.clone();
     expected["secrets"] = serde_json::json!([]);

@@ -440,6 +440,16 @@ describe("conversation", () => {
     expect("context" in sent[1]).toBe(false);
   });
 
+  it("say cite les images déjà envoyées", () => {
+    const { sync, ws } = connected();
+    const image = { id: "i1.png", name: "a.png", mime: "image/png", size: 3 };
+    sync.say("", "fil", undefined, [image]);
+    sync.say("sans", "fil", undefined, []);
+    const sent = ws.json().slice(-2);
+    expect(sent[0]).toEqual({ type: "say", channel: "fil", text: "", images: [image] });
+    expect("images" in sent[1]).toBe(false);
+  });
+
   it("openChannel envoie les membres, avec le nom s'il est donné", () => {
     const { sync, ws } = connected();
     expect(sync.openChannel(["a1", "a2"], "Duo")).toBe(true);

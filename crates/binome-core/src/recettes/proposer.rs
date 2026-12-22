@@ -1,0 +1,418 @@
+//! Des recettes d'après ce que contient le projet : justfile, Makefile,
+//! `package.json`, `Cargo.toml`, Compose, ou une simple page HTML.
+
+use std::collections::BTreeMap;
+
+use serde_json::Value;
+
+use super::{DEPLOYER, MONTRER, Outil, Recette, Recettes, Recharge, VERSION};
+
+/// Le nom d'une recette, et les noms courants des commandes qui lui vont, du
+/// meilleur au moins bon.
+const NOMS: [(&str, &[&str]); 6] = [
+    ("lancer", &["lancer", "run"]),
+    ("construire", &["construire", "build", "all"]),
+    ("verifier", &["verifier", "check", "lint", "typecheck"]),
+    ("tester", &["tester", "test"]),
+    (MONTRER, &["montrer", "dev", "serve", "start"]),
+    (DEPLOYER, &["deployer", "deploy", "release"]),
+];
+/// Où chercher l'interface web quand la racine n'en a pas.
+const DOSSIERS_WEB: [&str; 6] = ["", "web", "frontend", "client", "ui", "app"];
+/// Les bibliothèques Rust qui servent des pages.
+const SERVEURS_RUST: [&str; 5] = ["axum", "actix-web", "rocket", "warp", "leptos_axum"];
+
+/// Les recettes proposées ; `lire` rend le texte d'un fichier du projet, par
+/// son chemin relatif. Vide si rien n'est reconnu.
+pub fn proposer(lire: impl Fn(&str) -> Option<String>) -> Recettes {
+    let mut p = Proposition::default();
+    let premier = |noms: &[&str]| noms.iter().find_map(|n| lire(n));
+    if let Some(t) = premier(&["justfile", "Justfile", ".justfile"]) {
+        p.cibles("just", &t);
+        p.outil(Outil::Just);
+    }
+    if let Some(t) = premier(&["Makefile", "makefile", "GNUmakefile"]) {
+        p.cibles("make", &t);
+        p.outil(Outil::C);
+    }
+    let paquet = DOSSIERS_WEB.iter().find_map(|d| {
+        let texte = lire(&joindre(d, "package.json"))?;
+        Some((*d, serde_json::from_str::<Value>(&texte).ok()?))
+    });
+    if let Some((dossier, paquet)) = &paquet {
+        let verrou = |f: &str| lire(&joindre(dossier, f)).is_some();
+        p.npm(dossier, paquet, verrou);
+    }
+    if let Some(t) = lire("Cargo.toml") {
+        p.cargo(&t, lire("src/main.rs").is_some());
+    }
+    if premier(&["compose.yaml", "compose.yml", "docker-compose.yml"]).is_some() {
+        p.ajouter(
+            "services",
+            recette(
+                "docker compose up -d",
+                "Lance les services Compose (Docker sur le PC).",
+            ),
+        );
+    }
+    if lire("index.html").is_some() {
+        p.ajouter(
+            MONTRER,
+            Recette {
+                serveur: true,
+                ..recette(
+                    "python3 -m http.server $PORT --bind 127.0.0.1",
+                    "Sert les pages du dossier.",
+                )
+            },
+        );
+    }
+    p.0
+}
+
+fn joindre(dossier: &str, fichier: &str) -> String {
+    if dossier.is_empty() {
+        fichier.into()
+    } else {
+        format!("{dossier}/{fichier}")
+    }
+}
+
+fn recette(commande: &str, description: &str) -> Recette {
+    Recette {
+        commande: commande.into(),
+        description: description.into(),
+        dossier: String::new(),
+        delai: super::DELAI,
+        serveur: false,
+        port: None,
+        recharge: Recharge::Relance,
+        surveille: vec![],
+    }
+}
+
+struct Proposition(Recettes);
+
+impl Default for Proposition {
+    fn default() -> Self {
+        Proposition(Recettes {
+            version: VERSION,
+            ..Recettes::default()
+        })
+    }
+}
+
+impl Proposition {
+    /// La première proposition garde le nom : justfile et Makefile, écrits
+    /// par l'humain, passent avant ce qu'on devine.
+    fn ajouter(&mut self, nom: &str, r: Recette) {
+        self.0.recettes.entry(nom.into()).or_insert(r);
+    }
+
+    fn outil(&mut self, o: Outil) {
+        if !self.0.outils.contains(&o) {
+            self.0.outils.push(o);
+        }
+    }
+
+    /// Les cibles d'un justfile ou d'un Makefile.
+    fn cibles(&mut self, programme: &str, texte: &str) {
+        let cibles: Vec<&str> = texte.lines().filter_map(cible).collect();
+        for (nom, voulus) in NOMS {
+            if let Some(c) = voulus.iter().find(|v| cibles.contains(v)) {
+                let r = Recette {
+                    serveur: nom == MONTRER,
+                    ..recette(&format!("{programme} {c}"), "")
+                };
+                self.ajouter(nom, r);
+            }
+        }
+    }
+
+    fn npm(&mut self, dossier: &str, paquet: &Value, verrou: impl Fn(&str) -> bool) {
+        let gestionnaire = if verrou("pnpm-lock.yaml") {
+            "corepack pnpm"
+        } else if verrou("yarn.lock") {
+            "corepack yarn"
+        } else {
+            "npm"
+        };
+        let vide = Default::default();
+        let scripts = paquet["scripts"].as_object().unwrap_or(&vide);
+        // `npm run x -- --port` : les deux tirets ne servent qu'à npm.
+        let separe = if gestionnaire == "npm" { " --" } else { "" };
+        for (nom, voulus) in NOMS {
+            let Some((script, corps)) = voulus
+                .iter()
+                .find_map(|v| Some((v, scripts.get(*v)?.as_str()?)))
+            else {
+                continue;
+            };
+            let (options, recharge) = if nom == MONTRER {
+                serveur_web(corps)
+            } else {
+                ("", Recharge::Relance)
+            };
+            let options = if options.is_empty() {
+                String::new()
+            } else {
+                format!("{separe} {options}")
+            };
+            let commande = format!(
+                "[ -d node_modules ] || {gestionnaire} install && {gestionnaire} run {script}{options}"
+            );
+            let r = Recette {
+                dossier: dossier.into(),
+                serveur: nom == MONTRER,
+                recharge,
+                ..recette(&commande, corps)
+            };
+            self.ajouter(nom, r);
+        }
+    }
+
+    fn cargo(&mut self, texte: &str, programme: bool) {
+        self.outil(Outil::Rust);
+        // À côté d'une interface web, les recettes Rust gardent leur nom propre.
+        let suffixe = |p: &Self, nom: &str| {
+            if p.0.recettes.contains_key(nom) {
+                format!("{nom}-rust")
+            } else {
+                nom.to_string()
+            }
+        };
+        let mut recettes: BTreeMap<&str, Recette> = BTreeMap::from([
+            (
+                "construire",
+                recette("cargo build", "Compile le projet Rust."),
+            ),
+            (
+                "verifier",
+                recette(
+                    "cargo fmt --check && cargo clippy --all-targets -- -D warnings",
+                    "Mise en forme et analyse du code Rust.",
+                ),
+            ),
+            ("tester", recette("cargo test", "Les tests Rust.")),
+        ]);
+        if programme {
+            recettes.insert("lancer", recette("cargo run", "Lance le programme."));
+            let sert = |l: &str| {
+                let nom = l.split(['=', '.']).next().unwrap_or("").trim();
+                SERVEURS_RUST.contains(&nom)
+            };
+            if texte.lines().any(sert) {
+                let r = Recette {
+                    serveur: true,
+                    ..recette("cargo run", "L'application doit écouter le port $PORT.")
+                };
+                recettes.insert(MONTRER, r);
+            }
+        }
+        for (nom, r) in recettes {
+            let nom = suffixe(self, nom);
+            self.ajouter(&nom, r);
+        }
+    }
+}
+
+/// Le nom de la cible que définit une ligne de justfile ou de Makefile.
+fn cible(ligne: &str) -> Option<&str> {
+    let (tete, reste) = ligne.split_once(':')?;
+    // `x := 1` est une variable, une ligne en retrait une commande.
+    if reste.starts_with('=') || ligne.starts_with([' ', '\t', '#']) {
+        return None;
+    }
+    tete.trim_start_matches('@').split_whitespace().next()
+}
+
+/// Les options qui font écouter `$PORT` à un serveur de développement, et sa
+/// façon de recharger.
+fn serveur_web(script: &str) -> (&'static str, Recharge) {
+    let mots: Vec<&str> = script.split_whitespace().collect();
+    if mots.contains(&"vite") {
+        (
+            "--host 127.0.0.1 --port $PORT --strictPort",
+            Recharge::Chaud,
+        )
+    } else if mots.contains(&"next") {
+        ("-H 127.0.0.1 -p $PORT", Recharge::Chaud)
+    } else if mots.contains(&"astro") {
+        ("--host 127.0.0.1 --port $PORT", Recharge::Chaud)
+    } else {
+        ("", Recharge::Relance)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    #[test]
+    fn a_target_is_neither_a_variable_nor_a_command() {
+        assert_eq!(cible("tester:"), Some("tester"));
+        assert_eq!(cible("@tester arg: autre"), Some("tester"));
+        for ligne in ["x := 1", "  a: b", "\ta: b", "# a: b", "sans", ":"] {
+            assert_eq!(cible(ligne), None, "{ligne}");
+        }
+    }
+
+    fn projet(fichiers: &[(&str, &str)]) -> Recettes {
+        let f: HashMap<String, String> = fichiers
+            .iter()
+            .map(|(n, t)| (n.to_string(), t.to_string()))
+            .collect();
+        let r = proposer(|n| f.get(n).cloned());
+        // Ce qu'on propose se relit.
+        assert_eq!(Recettes::lire(&r.json()).unwrap().recettes, r.recettes);
+        r
+    }
+
+    fn commandes(r: &Recettes) -> Vec<(&str, &str)> {
+        r.recettes
+            .iter()
+            .map(|(n, r)| (n.as_str(), r.commande.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn an_unknown_project_has_no_proposal() {
+        let r = projet(&[("README.md", "")]);
+        assert!(r.recettes.is_empty() && r.outils.is_empty());
+    }
+
+    #[test]
+    fn npm_scripts_become_recipes() {
+        let r = projet(&[(
+            "package.json",
+            r#"{"scripts":{"dev":"vite","build":"vite build","lint":"eslint .","typecheck":"tsc","test":"vitest run"}}"#,
+        )]);
+        let npm = |s: &str| format!("[ -d node_modules ] || npm install && npm run {s}");
+        assert_eq!(
+            commandes(&r),
+            [
+                ("construire", &*npm("build")),
+                (
+                    "montrer",
+                    &*npm("dev -- --host 127.0.0.1 --port $PORT --strictPort")
+                ),
+                ("tester", &*npm("test")),
+                ("verifier", &*npm("lint")),
+            ]
+        );
+        let m = &r.recettes[MONTRER];
+        assert!(m.serveur && !r.recettes["tester"].serveur);
+        assert_eq!(
+            (m.recharge, m.description.as_str()),
+            (Recharge::Chaud, "vite")
+        );
+        assert_eq!(r.recettes["construire"].recharge, Recharge::Relance);
+    }
+
+    #[test]
+    fn each_package_manager_and_server_has_its_options() {
+        let montrer = |verrou: &str, dev: &str| {
+            let p = format!(r#"{{"scripts":{{"dev":"{dev}"}}}}"#);
+            projet(&[("web/package.json", &p), (verrou, "")]).recettes[MONTRER].clone()
+        };
+        let m = montrer("web/pnpm-lock.yaml", "next dev");
+        assert_eq!(m.dossier, "web");
+        assert_eq!(
+            m.commande,
+            "[ -d node_modules ] || corepack pnpm install && corepack pnpm run dev -H 127.0.0.1 -p $PORT"
+        );
+        assert_eq!(m.recharge, Recharge::Chaud);
+        let m = montrer("web/yarn.lock", "node serveur.js");
+        assert_eq!(
+            m.commande,
+            "[ -d node_modules ] || corepack yarn install && corepack yarn run dev"
+        );
+        assert_eq!(m.recharge, Recharge::Relance);
+        let m = montrer("x", "astro dev");
+        assert!(
+            m.commande
+                .ends_with("npm run dev -- --host 127.0.0.1 --port $PORT")
+        );
+        assert_eq!(m.recharge, Recharge::Chaud);
+    }
+
+    #[test]
+    fn a_rust_project_next_to_a_web_interface() {
+        let r = projet(&[
+            ("Cargo.toml", "[dependencies]\naxum = \"0.8\"\n"),
+            ("src/main.rs", ""),
+        ]);
+        assert_eq!(
+            commandes(&r),
+            [
+                ("construire", "cargo build"),
+                ("lancer", "cargo run"),
+                ("montrer", "cargo run"),
+                ("tester", "cargo test"),
+                (
+                    "verifier",
+                    "cargo fmt --check && cargo clippy --all-targets -- -D warnings"
+                ),
+            ]
+        );
+        assert!(r.recettes[MONTRER].serveur && !r.recettes["lancer"].serveur);
+        assert_eq!(r.outils, [Outil::Rust]);
+        // Sans serveur connu, ou sans programme : pas d'aperçu deviné.
+        let r = projet(&[("Cargo.toml", "axum-extra = 1"), ("src/main.rs", "")]);
+        assert!(!r.recettes.contains_key(MONTRER) && r.recettes.contains_key("lancer"));
+        let r = projet(&[("Cargo.toml", "axum.workspace = true")]);
+        assert_eq!(r.recettes.len(), 3);
+        let r = projet(&[
+            ("Cargo.toml", ""),
+            ("web/package.json", r#"{"scripts":{"build":"tsc"}}"#),
+        ]);
+        let noms: Vec<&str> = r.recettes.keys().map(String::as_str).collect();
+        assert_eq!(
+            noms,
+            ["construire", "construire-rust", "tester", "verifier"]
+        );
+    }
+
+    #[test]
+    fn a_justfile_or_a_makefile_comes_first() {
+        let r = projet(&[
+            (
+                "justfile",
+                "port := '1'\n# dev: rien\n@build arg='x': deps\n  cargo build\ndev:\n  a\n",
+            ),
+            (
+                "Makefile",
+                "CC := gcc\nall: x\n\tgcc a.c\ntest check:\n\t./t\ndeploy:\n\tx\n",
+            ),
+            (
+                "package.json",
+                r#"{"scripts":{"build":"x","test":"y","start":"z"}}"#,
+            ),
+        ]);
+        assert_eq!(
+            commandes(&r),
+            [
+                ("construire", "just build"),
+                ("deployer", "make deploy"),
+                ("montrer", "just dev"),
+                ("tester", "make test"),
+            ]
+        );
+        assert!(r.recettes[MONTRER].serveur && !r.recettes["tester"].serveur);
+        assert_eq!(r.outils, [Outil::Just, Outil::C]);
+    }
+
+    #[test]
+    fn a_page_or_services_alone() {
+        let r = projet(&[("index.html", ""), ("compose.yaml", "")]);
+        assert_eq!(
+            commandes(&r),
+            [
+                ("montrer", "python3 -m http.server $PORT --bind 127.0.0.1"),
+                ("services", "docker compose up -d"),
+            ]
+        );
+        assert!(r.recettes[MONTRER].serveur);
+    }
+}

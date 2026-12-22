@@ -34,10 +34,16 @@ mod cartes;
 mod contexte;
 #[path = "chat/fichiers.rs"]
 mod fichiers;
+#[path = "chat/images.rs"]
+mod images;
 #[path = "chat/modeles.rs"]
 mod modeles;
 #[path = "chat/notifier.rs"]
 mod notifier;
+#[path = "chat/recettes.rs"]
+mod recettes;
+#[path = "chat/serveurs.rs"]
+mod serveurs;
 
 type Ws = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 
@@ -115,14 +121,25 @@ while [ $# -gt 0 ]; do
       [ -d "$src" ] || { echo "Error: statfs $src: no such file or directory" >&2; exit 125; }
       case "$2" in
         *:/projet) host="${2%:/projet}" ;;
-        *:/run/binome) export BINOME_PROXY_SOCKET="${2%:/run/binome}/proxy.sock" ;;
+        *:/run/binome) sockets="${2%:/run/binome}"; export BINOME_PROXY_SOCKET="$sockets/proxy.sock" ;;
       esac
       shift 2 ;;
-    -w) shift 2 ;;
+    -w) dedans="${2#/projet}"; shift 2 ;;
     -e) export "$2"; shift 2 ;;
     *) break ;;
   esac
 done
+case "$1" in
+  binome-recettes*)
+    # Une recette : le vrai relais, avec la seule entrée vers l'application.
+    shift
+    cd "$host$dedans" || exit 65
+    [ "$1" = binome-relais ] || exec "$@"
+    shift
+    unset BINOME_RELAIS
+    [ -z "$BINOME_ENTREES" ] || export BINOME_ENTREES="${BINOME_ENTREES%%=*}=$sockets/app.sock"
+    exec node "$d/binome-relais.js" "$@" ;;
+esac
 shift
 [ "$1" = binome-relais ] && shift
 shift
@@ -138,6 +155,11 @@ exec "$d/opencode" "$@"
     std::fs::write(
         bin.join("binome-mcp.js"),
         binome_agents::container::MCP_BRIDGE,
+    )
+    .unwrap();
+    std::fs::write(
+        bin.join("binome-relais.js"),
+        binome_agents::container::RELAY,
     )
     .unwrap();
     let shim = bin.join("binome-mcp");
@@ -528,12 +550,13 @@ async fn a_message_without_mention_reaches_the_default_agent_and_is_kept() {
     assert_eq!(c.history["permissions"], json!([]));
 
     c.say("bonjour").await;
-    let frames = c.until("réponse terminée", is_state("a1", "idle")).await;
+    let mut frames = c.until("réponse terminée", is_state("a1", "idle")).await;
     assert_eq!(
         kinds(&frames),
         [
             "message:Maître:done",
             "state:starting",
+            "agentImages",
             "message:Assistant:streaming",
             "state:thinking",
             "chunk:thought",
@@ -547,6 +570,11 @@ async fn a_message_without_mention_reaches_the_default_agent_and_is_kept() {
             "context",
             "state:idle",
         ]
+    );
+    // La session ouverte a dit que ce harness ne lit pas les images.
+    assert_eq!(
+        frames.remove(2),
+        json!({ "type": "agentImages", "agentId": "a1", "images": false })
     );
     let human = &frames[0]["message"];
     assert_eq!(human["text"], "bonjour");
@@ -1215,6 +1243,7 @@ async fn unfinished_messages_of_a_previous_run_become_errors() {
                 status: binome_core::protocol::MessageStatus::Streaming,
                 activities: vec![],
                 context: vec![],
+                images: vec![],
             })
             .unwrap();
     })
@@ -1261,6 +1290,7 @@ async fn only_the_last_200_messages_are_sent() {
                     status: binome_core::protocol::MessageStatus::Done,
                     activities: vec![],
                     context: vec![],
+                    images: vec![],
                 })
                 .unwrap();
         }
@@ -2132,6 +2162,11 @@ async fn the_mcp_server_speaks_json_rpc() {
             "observer_element",
             "ne_plus_observer",
             "lister_observations",
+            "lister_recettes",
+            "lancer_recette",
+            "lire_journal",
+            "arreter_recette",
+            "capturer_apercu",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -3265,6 +3300,11 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "observer_element",
             "ne_plus_observer",
             "lister_observations",
+            "lister_recettes",
+            "lancer_recette",
+            "lire_journal",
+            "arreter_recette",
+            "capturer_apercu",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -4291,6 +4331,11 @@ async fn the_tool_list_depends_on_the_role() {
         "observer_element",
         "ne_plus_observer",
         "lister_observations",
+        "lister_recettes",
+        "lancer_recette",
+        "lire_journal",
+        "arreter_recette",
+        "capturer_apercu",
     ];
     let mut ordinary = common.to_vec();
     ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);

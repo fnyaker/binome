@@ -118,3 +118,52 @@ async fn without_a_table_the_program_runs_directly_and_without_program_it_stops(
         Some(70)
     );
 }
+
+#[tokio::test]
+async fn the_engine_reaches_an_application_through_its_socket() {
+    let Some(node) = node() else {
+        eprintln!("node absent : test ignoré");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("binome-relais.js");
+    std::fs::write(&script, RELAY).unwrap();
+    let socket = dir.path().join("app.sock");
+    // Une application n'écoute souvent qu'une des deux adresses locales.
+    for adresse in ["127.0.0.1", "::1"] {
+        if std::net::TcpListener::bind((adresse, 0)).is_err() {
+            eprintln!("{adresse} absente de cette machine : ignorée");
+            continue;
+        }
+        let _ = std::fs::remove_file(&socket);
+        let port = free_port();
+        let app = format!(
+            "require('net').createServer(s=>{{s.end('app');setTimeout(()=>process.exit(),50)}}).listen({port},'{adresse}',()=>console.log('prête'))"
+        );
+        let mut child = tokio::process::Command::new(&node)
+            .arg(&script)
+            .arg(&node)
+            .args(["-e", &app])
+            .env("BINOME_ENTREES", format!("{port}={}", socket.display()))
+            .stdout(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let mut debut = [0u8; 4];
+        child
+            .stdout
+            .as_mut()
+            .unwrap()
+            .read_exact(&mut debut)
+            .await
+            .unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&socket).unwrap().permissions().mode();
+        assert_eq!(mode & 0o666, 0o666, "le moteur n'est pas root");
+        let mut s = tokio::net::UnixStream::connect(&socket).await.unwrap();
+        let mut recu = String::new();
+        s.read_to_string(&mut recu).await.unwrap();
+        assert_eq!(recu, "app", "{adresse}");
+        child.wait().await.unwrap();
+    }
+}

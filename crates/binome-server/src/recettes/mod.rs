@@ -1,0 +1,513 @@
+//! Les recettes du projet en marche (voir `docs/apercu.md`) : lancer,
+//! suivre, arrêter, et relancer l'aperçu quand les fichiers changent. Une
+//! recette à la fois sous un même nom ; un serveur qui répond reste montré
+//! jusqu'à ce que sa nouvelle version réponde à son tour.
+
+pub(crate) mod apercu;
+pub(crate) mod api;
+mod capture;
+mod execution;
+pub(crate) mod outils;
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use binome_core::fichiers::Chemin;
+use binome_core::protocol::ServerMsg;
+use binome_core::recettes::{self, FICHIER, IGNORES, Recettes, Recharge, proposer};
+use binome_store::Store;
+
+pub(crate) use execution::{Etat, Execution};
+
+use crate::fichiers::Racines;
+use crate::room::{ENGINE_CONN, Room};
+use crate::surveillance::{Cible as Surveille, Surveillance};
+
+/// Une rafale d'écritures relance une fois, après ce calme.
+const CALME: Duration = Duration::from_millis(300);
+const ATTENTE_MAX: Duration = Duration::from_secs(3);
+/// Au-delà de tant de relances automatiques en une minute, on arrête : une
+/// recette qui réécrit ses propres fichiers se relancerait sans fin.
+const RELANCES_MAX: usize = 20;
+const FENETRE: Duration = Duration::from_secs(60);
+/// Au plus tant de dossiers surveillés (inotify a une limite par personne).
+const DOSSIERS_MAX: usize = 4000;
+/// Un fichier plus gros est comparé par sa taille et sa date.
+const LU_MAX: u64 = 4 * 1024 * 1024;
+
+const ARCHIVE: &str = "Le projet est archivé : aucune recette ne se lance.";
+
+/// Le dossier personnel des conteneurs de recettes d'un projet : ce que
+/// Cargo, npm… téléchargent y reste d'un lancement à l'autre.
+pub(crate) fn dossier_caches(store: &Store, projet: &str) -> PathBuf {
+    store.root().join(".conteneurs").join("caches").join(projet)
+}
+
+/// Les recettes d'une salle.
+#[derive(Default)]
+pub(crate) struct Atelier {
+    annonce: Mutex<()>,
+    table: Mutex<Table>,
+    surveillance: Mutex<Option<Surveillance>>,
+}
+
+#[derive(Default)]
+struct Table {
+    /// La dernière exécution de chaque recette.
+    dernieres: BTreeMap<String, Arc<Execution>>,
+    /// Les serveurs qui répondent : la version montrée de chacun.
+    montrees: BTreeMap<String, Arc<Execution>>,
+    /// Le contenu connu des fichiers changés, pour ne relancer que sur un
+    /// vrai changement.
+    empreintes: HashMap<PathBuf, u64>,
+    /// Quand les dernières relances automatiques ont eu lieu.
+    relances: VecDeque<Instant>,
+}
+
+/// L'empreinte d'un fichier ; 0 s'il n'existe pas.
+fn empreinte(chemin: &Path) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let Ok(m) = std::fs::metadata(chemin) else {
+        return 0;
+    };
+    let mut h = DefaultHasher::new();
+    if m.len() > LU_MAX {
+        (m.len(), m.modified().ok()).hash(&mut h);
+    } else {
+        std::fs::read(chemin).unwrap_or_default().hash(&mut h);
+    }
+    h.finish().max(1)
+}
+
+/// Les dossiers à surveiller sous `travail`, sans ce qui se fabrique.
+fn dossiers_surveilles(travail: &Path) -> BTreeSet<Surveille> {
+    walkdir::WalkDir::new(travail)
+        .into_iter()
+        .filter_entry(|e| {
+            e.depth() == 0
+                || (e.file_type().is_dir()
+                    && !e.file_name().to_str().is_some_and(|n| IGNORES.contains(&n)))
+        })
+        .filter_map(Result::ok)
+        .take(DOSSIERS_MAX)
+        .map(|e| (e.into_path(), false))
+        .collect()
+}
+
+impl Table {
+    /// Une relance automatique de plus tient-elle dans la limite ?
+    fn compter_relance(&mut self, t: Instant) -> bool {
+        while self
+            .relances
+            .front()
+            .is_some_and(|r| t.duration_since(*r) >= FENETRE)
+        {
+            self.relances.pop_front();
+        }
+        if self.relances.len() >= RELANCES_MAX {
+            return false;
+        }
+        self.relances.push_back(t);
+        true
+    }
+
+    /// Les serveurs que les changements de fichiers relancent : ceux que
+    /// personne n'a arrêtés, même si leur dernière version a échoué.
+    fn a_relancer(&self) -> Vec<Arc<Execution>> {
+        self.dernieres
+            .values()
+            .filter(|e| e.definition.serveur && e.definition.recharge == Recharge::Relance)
+            // Dès l'arrêt demandé, même si le programme met du temps à finir.
+            .filter(|e| !e.arretee())
+            .cloned()
+            .collect()
+    }
+}
+
+impl Room {
+    pub(crate) fn racines_recettes(&self) -> Result<Racines, String> {
+        self.racines_de(None)
+    }
+
+    /// Le fichier des recettes du projet ; `None` s'il n'existe pas.
+    pub(crate) fn recettes(&self) -> Result<Option<Recettes>, String> {
+        let racines = self.racines_recettes()?;
+        if racines.travail().join(FICHIER).symlink_metadata().is_err() {
+            return Ok(None);
+        }
+        let reel = racines.lire_chemin(&Chemin::lire(FICHIER)?)?;
+        let texte = std::fs::read_to_string(reel).map_err(|e| format!("{FICHIER} : {e}."))?;
+        Recettes::lire(&texte).map(Some)
+    }
+
+    /// Des recettes proposées d'après les fichiers du projet.
+    pub(crate) fn proposer_recettes(&self) -> Result<Recettes, String> {
+        let racines = self.racines_recettes()?;
+        Ok(proposer::proposer(|nom| {
+            let reel = racines.lire_chemin(&Chemin::lire(nom).ok()?).ok()?;
+            std::fs::read_to_string(reel).ok()
+        }))
+    }
+
+    /// Écrit les recettes proposées, si le projet n'en a pas encore.
+    pub(crate) fn ecrire_recettes_proposees(&self) -> Result<Recettes, String> {
+        if self.lecture_seule() {
+            return Err("Le projet est ouvert en lecture seule.".into());
+        }
+        let racines = self.racines_recettes()?;
+        if racines.travail().join(FICHIER).symlink_metadata().is_ok() {
+            return Err(format!("{FICHIER} existe déjà."));
+        }
+        let r = self.proposer_recettes()?;
+        if r.recettes.is_empty() {
+            return Err("Rien à proposer : aucun outil connu n'est reconnu dans le projet.".into());
+        }
+        let cible = racines.chemin_ecriture(&Chemin::lire(FICHIER)?)?;
+        std::fs::write(cible, r.json()).map_err(|e| format!("{FICHIER} : {e}."))?;
+        Ok(r)
+    }
+
+    /// Lance la recette `nom`, pour l'agent `agent` ou pour l'humain. Un
+    /// serveur déjà lancé est relancé.
+    pub(crate) fn lancer_recette(
+        &self,
+        nom: &str,
+        agent: Option<&str>,
+    ) -> Result<Arc<Execution>, String> {
+        if self.lecture_seule() {
+            return Err("Le projet est ouvert en lecture seule.".into());
+        }
+        if self.is_closed() || self.chat().is_archived() {
+            return Err(ARCHIVE.into());
+        }
+        let recettes = self.recettes()?.ok_or_else(|| {
+            format!("Le projet n'a pas de recettes : écris {FICHIER} (voir lister_recettes).")
+        })?;
+        let definition = recettes.trouver(nom)?.clone();
+        let execution = {
+            let mut t = self.atelier.table.lock().unwrap();
+            if let Some(d) = t.dernieres.get(nom).filter(|d| !d.etat().finie()) {
+                if !definition.serveur && !d.definition.serveur {
+                    return Err(format!("« {nom} » est déjà en cours."));
+                }
+                if d.etat() != Etat::Prete {
+                    d.arreter();
+                }
+            }
+            // Un port fixe ne sert qu'une version à la fois : l'ancienne le
+            // rend avant que la nouvelle parte.
+            let avant = if definition.serveur && definition.port.is_none() {
+                None
+            } else {
+                let tient = t.dernieres.get(nom).filter(|d| !d.etat().finie()).cloned();
+                t.montrees.remove(nom).or(tient)
+            };
+            if let Some(a) = &avant {
+                a.arreter();
+            }
+            let e = Execution::nouvelle(nom, definition, agent);
+            t.dernieres.insert(nom.to_string(), Arc::clone(&e));
+            execution::demarrer(self.me.clone(), Arc::clone(&e), recettes, avant);
+            e
+        };
+        self.annoncer_recettes();
+        self.regler_recettes();
+        Ok(execution)
+    }
+
+    /// Arrête la recette `nom`, version montrée comprise. Tournait-elle ?
+    pub(crate) fn arreter_recette(&self, nom: &str) -> bool {
+        let mut t = self.atelier.table.lock().unwrap();
+        let montree = t.montrees.remove(nom);
+        let derniere = t.dernieres.get(nom).cloned();
+        drop(t);
+        let mut tournait = false;
+        for e in montree.iter().chain(&derniere) {
+            tournait |= !e.etat().finie();
+            e.arreter();
+        }
+        if let Some(d) = derniere {
+            // Une version en échec n'attend plus de changement non plus.
+            d.oublier_echec();
+        }
+        self.annoncer_recettes();
+        self.regler_recettes();
+        tournait
+    }
+
+    /// Arrête toutes les recettes (arrêt d'urgence, archivage, fermeture).
+    pub(crate) fn arreter_recettes(&self) {
+        let noms: Vec<String> = {
+            let t = self.atelier.table.lock().unwrap();
+            t.dernieres.keys().cloned().collect()
+        };
+        for nom in noms {
+            self.arreter_recette(&nom);
+        }
+    }
+
+    /// Un serveur répond : il devient la version montrée, l'ancienne s'arrête.
+    fn recette_prete(&self, e: &Arc<Execution>) {
+        let mut t = self.atelier.table.lock().unwrap();
+        if e.arretee() {
+            return;
+        }
+        let avant = t.montrees.insert(e.recette.clone(), Arc::clone(e));
+        drop(t);
+        if let Some(a) = avant {
+            a.arreter();
+        }
+        self.annoncer_recettes();
+    }
+
+    /// Une exécution vient de finir.
+    fn recette_finie(&self, e: &Arc<Execution>) {
+        {
+            let mut t = self.atelier.table.lock().unwrap();
+            if t.montrees.get(&e.recette).is_some_and(|m| m.id == e.id) {
+                t.montrees.remove(&e.recette);
+            }
+        }
+        self.annoncer_recettes();
+        // L'agent qui n'a pas attendu la fin est prévenu.
+        if let Some(agent) = e.a_prevenir() {
+            self.chat().deliver(
+                &binome_core::Actor::system(),
+                &outils::rapport(e),
+                std::slice::from_ref(&agent),
+            );
+        }
+    }
+
+    /// Le serveur montré de la recette `nom`.
+    pub(crate) fn recette_montree(&self, nom: &str) -> Option<Arc<Execution>> {
+        self.atelier
+            .table
+            .lock()
+            .unwrap()
+            .montrees
+            .get(nom)
+            .cloned()
+    }
+
+    pub(crate) fn derniere_execution(&self, nom: &str) -> Option<Arc<Execution>> {
+        self.atelier
+            .table
+            .lock()
+            .unwrap()
+            .dernieres
+            .get(nom)
+            .cloned()
+    }
+
+    /// L'état de chaque recette lancée, tel que l'interface le montre.
+    pub(crate) fn executions(&self) -> Vec<serde_json::Value> {
+        let t = self.atelier.table.lock().unwrap();
+        t.dernieres
+            .values()
+            .map(|e| {
+                let montree = t.montrees.get(&e.recette).map(|m| m.id.as_str());
+                e.json(montree)
+            })
+            .collect()
+    }
+
+    /// L'état des recettes pour qui se connecte ; rien si aucune n'a tourné.
+    pub(crate) fn recettes_msg(&self) -> Option<ServerMsg> {
+        let executions = self.executions();
+        (!executions.is_empty()).then_some(ServerMsg::Recettes { executions })
+    }
+
+    /// Une annonce à la fois : sinon un état lu avant un autre pourrait partir
+    /// après lui, et l'interface garderait l'ancien.
+    fn annoncer_recettes(&self) {
+        let _tour = self.atelier.annonce.lock().unwrap();
+        let executions = self.executions();
+        self.broadcast_json(ENGINE_CONN, &ServerMsg::Recettes { executions });
+    }
+
+    /// Surveille le dossier de travail tant qu'un serveur se relance seul.
+    fn regler_recettes(&self) {
+        let actif = !self.atelier.table.lock().unwrap().a_relancer().is_empty();
+        let mut s = self.atelier.surveillance.lock().unwrap();
+        // Une salle qui se ferme arrête d'abord ses recettes.
+        if !actif {
+            *s = None;
+            return;
+        }
+        if s.is_none() {
+            let me = self.me.clone();
+            // La surveillance a son propre fil : il lance dans celui du moteur.
+            let moteur = tokio::runtime::Handle::current();
+            let demarree = Surveillance::demarrer(CALME, ATTENTE_MAX, move |lot| {
+                let _moteur = moteur.enter();
+                if let Some(room) = me.upgrade() {
+                    room.recettes_changees(&lot);
+                }
+            });
+            match demarree {
+                Ok(n) => *s = Some(n),
+                Err(e) => tracing::warn!("aperçu : surveillance impossible : {e}"),
+            }
+        }
+        if let (Some(s), Ok(r)) = (s.as_ref(), self.racines_recettes()) {
+            s.regler(dossiers_surveilles(r.travail()));
+        }
+    }
+
+    /// Des fichiers ont changé : les serveurs concernés sont relancés.
+    fn recettes_changees(&self, lot: &[PathBuf]) {
+        let Ok(racines) = self.racines_recettes() else {
+            return;
+        };
+        let travail = racines.travail();
+        let a_relancer = {
+            let mut t = self.atelier.table.lock().unwrap();
+            let changes: Vec<&str> = lot
+                .iter()
+                .filter(|c| !c.is_dir())
+                .filter(|c| {
+                    let e = empreinte(c);
+                    t.empreintes.insert(c.to_path_buf(), e) != Some(e)
+                })
+                .filter_map(|c| c.strip_prefix(travail).ok()?.to_str())
+                .collect();
+            let mut choisies = t.a_relancer();
+            choisies.retain(|e| changes.iter().any(|c| recettes::relance(&e.definition, c)));
+            choisies
+        };
+        if !self.chat().is_halted() {
+            let actuelles = self.recettes();
+            for e in a_relancer {
+                self.relancer(&e, &actuelles);
+            }
+        }
+        // Un dossier vient peut-être de naître.
+        self.regler_recettes();
+    }
+
+    fn relancer(&self, e: &Arc<Execution>, actuelles: &Result<Option<Recettes>, String>) {
+        let nouvelle = match actuelles {
+            Ok(Some(r)) => r.recettes.get(&e.recette),
+            _ => None,
+        };
+        // Sur le PC, l'humain a accepté cette commande-là : une autre ne part
+        // pas toute seule.
+        if e.sur_le_pc() && nouvelle != Some(&e.definition) {
+            e.noter("La recette a changé : relance-la toi-même pour lancer la nouvelle commande.");
+            return;
+        }
+        if !self
+            .atelier
+            .table
+            .lock()
+            .unwrap()
+            .compter_relance(Instant::now())
+        {
+            e.noter(
+                "Trop de relances en une minute : précise « surveille » dans la recette si elle réécrit ses propres fichiers.",
+            );
+            return;
+        }
+        if let Err(erreur) = self.lancer_recette(&e.recette, e.agent.as_deref()) {
+            e.noter(&erreur);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn automatic_restarts_are_counted_over_one_minute() {
+        let mut t = Table::default();
+        let t0 = Instant::now();
+        for i in 0..RELANCES_MAX {
+            assert!(t.compter_relance(t0 + Duration::from_millis(i as u64)));
+        }
+        assert!(!t.compter_relance(t0 + Duration::from_secs(59)));
+        assert!(t.compter_relance(t0 + FENETRE), "la première est oubliée");
+        assert!(!t.compter_relance(t0 + FENETRE));
+    }
+
+    #[test]
+    fn only_a_server_that_binome_restarts_follows_the_files() {
+        let mut t = Table::default();
+        for (nom, serveur, recharge) in [
+            ("suit", true, "relance"),
+            ("arrete", true, "relance"),
+            ("a-la-main", true, "main"),
+            ("finit", false, "relance"),
+        ] {
+            let d =
+                serde_json::json!({ "commande": "x", "serveur": serveur, "recharge": recharge });
+            let e = Execution::nouvelle(nom, serde_json::from_value(d).unwrap(), None);
+            t.dernieres.insert(nom.into(), e);
+        }
+        t.dernieres["arrete"].arreter();
+        assert_ne!(t.dernieres["arrete"].etat(), Etat::Arretee, "pas encore");
+        let suivies: Vec<_> = t.a_relancer().iter().map(|e| e.recette.clone()).collect();
+        assert_eq!(suivies, ["suit"]);
+    }
+
+    #[test]
+    fn a_big_file_is_compared_by_its_size_and_date() {
+        use std::os::unix::fs::FileExt;
+        assert_eq!(LU_MAX, 4_194_304);
+        let d = tempfile::tempdir().unwrap();
+        let change = |taille: u64| {
+            let f = d.path().join("a");
+            let gros = std::fs::File::create(&f).unwrap();
+            gros.set_len(taille).unwrap();
+            let date = std::time::SystemTime::UNIX_EPOCH;
+            gros.set_modified(date).unwrap();
+            let avant = empreinte(&f);
+            gros.write_at(b"x", 0).unwrap();
+            gros.set_modified(date).unwrap();
+            empreinte(&f) != avant
+        };
+        assert!(change(LU_MAX), "lu en entier");
+        assert!(!change(LU_MAX + 1), "même taille, même date");
+    }
+
+    #[test]
+    fn a_fingerprint_follows_the_content() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("a");
+        assert_eq!(empreinte(&f), 0);
+        std::fs::write(&f, "un").unwrap();
+        let un = empreinte(&f);
+        assert_ne!(un, 0);
+        std::fs::write(&f, "un").unwrap();
+        assert_eq!(empreinte(&f), un, "réécrit à l'identique");
+        std::fs::write(&f, "de").unwrap();
+        assert_ne!(empreinte(&f), un);
+        // Un gros fichier : la taille et la date suffisent.
+        let gros = std::fs::File::create(&f).unwrap();
+        gros.set_len(LU_MAX + 1).unwrap();
+        let avant = empreinte(&f);
+        gros.set_len(LU_MAX + 2).unwrap();
+        assert_ne!(empreinte(&f), avant);
+    }
+
+    #[test]
+    fn built_folders_are_not_watched() {
+        let d = tempfile::tempdir().unwrap();
+        for s in ["src/a", "target/debug", "web/node_modules/x"] {
+            std::fs::create_dir_all(d.path().join(s)).unwrap();
+        }
+        std::fs::write(d.path().join("src/f.rs"), "").unwrap();
+        let vus: Vec<String> = dossiers_surveilles(d.path())
+            .into_iter()
+            .map(|(p, r)| {
+                assert!(!r, "chaque dossier est surveillé pour lui-même");
+                let p = p.strip_prefix(d.path()).unwrap();
+                p.to_str().unwrap().to_string()
+            })
+            .collect();
+        assert_eq!(vus, ["", "src", "src/a", "web"]);
+    }
+}

@@ -65,6 +65,9 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Sauvegarde automatique toutes les n heures (`backupEvery`, 0 : jamais, voir [sauvegardes.md](sauvegardes.md)) | 24 | oui | non |
 | Fichiers du projet dans les sauvegardes (`backupFiles`) | `true` | oui | non |
 | Dossier, durée et exclusions des sauvegardes (`backupDir`, `backupDays`, `backupWeeks`, `backupExclude`) | `~/Binome/sauvegardes`, 7 jours, 4 semaines, `node_modules`, `target`… | non | non |
+| Images jointes (`imageMaxMb` en Mo, `imageMaxCount` par message, voir [captures.md](captures.md)) | 5, 8 | oui | non (l'humain joint, à plusieurs agents) |
+| Clip de l'écran partagé (`clipSeconds`, `clipFrames`) | 5 s, 4 images | oui | non |
+| Raccourci de capture (`captureShortcut`) | `Ctrl+Alt+C` | non | non |
 | Projet archivé (`archived`) | — | `false` | non |
 
 Les réglages du projet et de l'agent sont rangés **à plat**, à côté des champs
@@ -145,7 +148,7 @@ un gestionnaire de tâches) arrêtent :
 - dans un projet : tous ses agents et sous-agents (tâches interrompues,
   processus tués, messages en cours `cancelled`, demandes d'autorisation
   closes, files vidées) et tous ses conteneurs, constructions d'image
-  comprises ;
+  comprises ; ses recettes et son aperçu aussi, lancés par l'humain ou non ;
 - sur la liste des projets, ou avec le bouton « Toute l'application » : la
   même chose pour tous les projets ouverts, et tous les conteneurs de Binome.
 

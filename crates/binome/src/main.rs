@@ -1,6 +1,9 @@
 //! Point d'entrée : `binome [--port 7070] [--port-cartes 7071] [--data <dossier>] [--no-open]`, et
 //! `binome mcp --url <adresse> --token <jeton>` : le pont que les harness
-//! lancent pour donner aux agents les outils Binome (voir `binome_server::mcp_bridge`).
+//! lancent pour donner aux agents les outils Binome (voir `binome_server::mcp_bridge`),
+//! et `binome capture` : une image de l'écran pour le projet ouvert (voir `capture`).
+
+mod capture;
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
@@ -28,7 +31,7 @@ struct Args {
     port_cartes: Option<u16>,
 
     /// Dossier des projets. Par défaut : ~/Binome/projets.
-    #[arg(long, env = "BINOME_DATA")]
+    #[arg(long, env = "BINOME_DATA", global = true)]
     data: Option<PathBuf>,
 
     /// Ne pas ouvrir le navigateur au lancement.
@@ -61,6 +64,9 @@ enum Command {
         #[arg(long)]
         token: String,
     },
+    /// Prend une image de l'écran et la joint au message en cours du projet
+    /// ouvert, sans l'envoyer. À lier à un raccourci du bureau.
+    Capture(capture::Options),
 }
 
 #[tokio::main]
@@ -71,19 +77,16 @@ async fn main() -> anyhow::Result<()> {
         let input = tokio::io::BufReader::new(tokio::io::stdin());
         return binome_server::mcp_bridge(input, tokio::io::stdout(), &url, &token).await;
     }
+    let data = args.data.map_or_else(projets_par_defaut, Ok)?;
+    if let Some(Command::Capture(options)) = args.command {
+        return capture::lancer(options, &data).await;
+    }
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
         .init();
 
-    let data = match args.data {
-        Some(d) => d,
-        None => dirs::home_dir()
-            .context("dossier personnel introuvable ; précisez --data")?
-            .join("Binome")
-            .join("projets"),
-    };
     let store = Store::open(&data).with_context(|| format!("ouverture de {}", data.display()))?;
     let agents = binome_agents::Agents::new(store.root());
     let token = args.token.unwrap_or_else(binome_server::random_token);
@@ -109,10 +112,8 @@ async fn main() -> anyhow::Result<()> {
     let listener = TcpListener::bind(addr)
         .await
         .with_context(|| format!("le port {} est-il déjà utilisé ?", args.port))?;
-    let url = format!(
-        "http://127.0.0.1:{}/#token={token}",
-        listener.local_addr()?.port()
-    );
+    let port = listener.local_addr()?.port();
+    let url = format!("http://127.0.0.1:{port}/#token={token}");
 
     // L'origine des cartes : un autre port, donc une autre origine.
     let port_cartes = args.port_cartes.unwrap_or(match args.port {
@@ -124,6 +125,9 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("le port des cartes {port_cartes} est-il déjà utilisé ?"))?;
     tokio::spawn(binome_server::serve_cards(cartes, state.clone()));
 
+    // `binome capture` trouve le moteur par là, tant qu'il tourne.
+    let _annonce = capture::Annonce::ecrire(&data, port, state.jeton_capture())?;
+
     tracing::info!("projets dans {}", data.display());
     println!("\n  Binome est prêt : {url}\n");
     if !args.no_open
@@ -133,6 +137,11 @@ async fn main() -> anyhow::Result<()> {
     }
 
     binome_server::serve(listener, state).await
+}
+
+fn projets_par_defaut() -> anyhow::Result<PathBuf> {
+    let maison = dirs::home_dir().context("dossier personnel introuvable ; précisez --data")?;
+    Ok(maison.join("Binome").join("projets"))
 }
 
 /// La voix : le catalogue livré (ou celui de `BINOME_CATALOGUE_MODELES`), et

@@ -17,6 +17,8 @@
 //! - `GET  /api/projects/{id}/handoffs`   — résumés de passation (`agent`, `limit`, voir `docs/contexte.md`)
 //! - `/api/projects/{id}/cartes/{carte}/fichiers/…` — fichiers liés à une carte (voir `docs/cartes.md` § 14)
 //! - `POST /api/projects/{id}/fichiers/deposer` — fichier déposé dans le canevas ou collé dans le fil
+//! - `/api/projects/{id}/images…`, `/api/projects/{id}/captures…`, `POST /api/captures`
+//!   — images jointes et captures d'écran (voir `docs/captures.md`)
 //! - `/api/voix…`                         — saisie vocale : outils du PC, modèles, transcription (voir `docs/voix.md`)
 //! - tout le reste                        — interface web embarquée
 //!
@@ -31,10 +33,12 @@ mod cartes;
 mod chat;
 mod coffre;
 mod fichiers;
+mod images;
 mod mcp;
 mod modeles;
 mod notifier;
 mod observations;
+mod recettes;
 mod reseau;
 mod room;
 pub(crate) mod sauvegardes;
@@ -59,6 +63,7 @@ use binome_agents::Agents;
 use binome_store::folders::{self, Forbidden, Listing};
 use binome_store::heritage::{self, Overrides};
 use binome_store::reseau as regles_reseau;
+use binome_store::serveurs_mcp::{self, ServeurMcp};
 use binome_store::{ExtraFolder, ProjectAgent, ProjectInfo, Settings, Store, StoreError};
 use binome_voix::Voice;
 use serde::Deserialize;
@@ -79,6 +84,8 @@ struct Inner {
     store: Store,
     agents: Agents,
     token: String,
+    /// Le jeton de `binome capture`, qui n'ouvre que la route des captures.
+    jeton_capture: String,
     rooms: Mutex<HashMap<String, Arc<Room>>>,
     /// Comment lancer le serveur MCP des agents.
     mcp: Arc<mcp::McpLauncher>,
@@ -130,6 +137,7 @@ impl AppState {
                     binome_store::coffre::TrousseauSysteme::default(),
                 ))),
                 token,
+                jeton_capture: random_token(),
                 rooms: Mutex::new(HashMap::new()),
                 voice,
                 default_models,
@@ -216,6 +224,12 @@ impl AppState {
         &self.inner.token
     }
 
+    /// Le jeton écrit sur le disque pour `binome capture` : il ne sert qu'à
+    /// déposer une capture.
+    pub fn jeton_capture(&self) -> &str {
+        &self.inner.jeton_capture
+    }
+
     /// La salle d'un projet, chargée depuis le disque à la première demande.
     pub fn room(&self, id: &str) -> Result<Arc<Room>, ApiError> {
         let mut rooms = self.inner.rooms.lock().unwrap();
@@ -277,6 +291,7 @@ impl AppState {
         if let Some(room) = room {
             if archived {
                 room.chat().archive();
+                room.arreter_recettes();
             }
             room.chat().refresh_agents();
         }
@@ -294,6 +309,7 @@ impl AppState {
             }
         };
         let agents = rooms.iter().map(|r| r.chat().emergency_stop()).sum();
+        rooms.iter().for_each(|r| r.arreter_recettes());
         let containers = chat::securite::sweep_containers(self.agents(), project).await;
         tracing::warn!(?project, agents, containers, "arrêt d'urgence");
         (agents, containers)
@@ -429,6 +445,34 @@ pub fn router(state: AppState) -> Router {
             post(cartes::fichiers::deposer).layer(axum::extract::DefaultBodyLimit::disable()),
         )
         .route(
+            "/api/projects/{id}/images",
+            get(images::reglages)
+                .post(images::ajouter)
+                .layer(limite_images()),
+        )
+        .route("/api/projects/{id}/images/{image}", get(images::lire))
+        .route("/api/projects/{id}/recettes", get(recettes::api::lister))
+        .route(
+            "/api/projects/{id}/recettes/proposer",
+            post(recettes::api::proposer),
+        )
+        .route(
+            "/api/projects/{id}/recettes/{nom}/lancer",
+            post(recettes::api::lancer),
+        )
+        .route(
+            "/api/projects/{id}/recettes/{nom}/arreter",
+            post(recettes::api::arreter),
+        )
+        .route(
+            "/api/projects/{id}/recettes/{nom}/journal",
+            get(recettes::api::journal),
+        )
+        .route(
+            "/api/projects/{id}/captures/{capture}",
+            get(images::lire_capture).delete(images::retirer_capture),
+        )
+        .route(
             "/api/secrets",
             get(coffre::list).put(coffre::put).delete(coffre::delete),
         )
@@ -447,13 +491,28 @@ pub fn router(state: AppState) -> Router {
             state.clone(),
             security::require_token,
         ));
+    let captures = Router::new()
+        .route(
+            "/api/captures",
+            post(images::capturer).layer(limite_images()),
+        )
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            security::require_capture_token,
+        ));
 
     Router::new()
         .route("/api/health", get(|| async { "ok" }))
+        .merge(captures)
         .merge(protected)
         .fallback(assets::serve)
         .layer(middleware::from_fn(security::local_only))
         .with_state(state)
+}
+
+/// Le plus gros corps lu pour une image.
+fn limite_images() -> axum::extract::DefaultBodyLimit {
+    axum::extract::DefaultBodyLimit::max(images::MAX_CORPS)
 }
 
 /// Jeton de session aléatoire (244 bits d'entropie).
@@ -510,7 +569,7 @@ async fn mcp_endpoint(
         return Err(ApiError::NotFound(agent));
     }
     let answer = match serde_json::from_slice::<serde_json::Value>(&body) {
-        Ok(message) => mcp::handle(&room, &agent, &message).await,
+        Ok(message) => mcp::handle(&s, &room, &agent, &message).await,
         Err(e) => Some(mcp::failure(
             serde_json::Value::Null,
             -32700,
@@ -563,6 +622,8 @@ struct ProjectSettings {
     extra_folders: Vec<ExtraFolder>,
     #[serde(default)]
     workdir: Option<String>,
+    #[serde(default)]
+    mcp_servers: Vec<ServeurMcp>,
 }
 
 async fn project_settings(
@@ -589,6 +650,7 @@ async fn project_settings(
             ))
         })
         .map_err(ApiError::BadRequest)?;
+    let mcp_servers = serveurs_mcp::valider(&body.mcp_servers).map_err(ApiError::BadRequest)?;
     let archiving = body.archived && !current.archived;
     let info = s.store().update_project(&id, |p| {
         p.agents = body.agents;
@@ -597,6 +659,7 @@ async fn project_settings(
         p.accent = body.accent;
         p.extra_folders = extra_folders;
         p.workdir = workdir;
+        p.mcp_servers = mcp_servers;
     })?;
     s.agents_changed(&id, archiving);
     Ok(Json(info))
@@ -623,6 +686,8 @@ async fn delete_project(
     }
     s.close_room(&id, "projet supprimé");
     s.store().trash_project(&id)?;
+    // Ses caches se retéléchargent ; ses fichiers, eux, restent 30 jours.
+    let _ = std::fs::remove_dir_all(recettes::dossier_caches(s.store(), &id));
     tracing::info!(projet = %id, nom = %info.name, "projet supprimé");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -643,12 +708,15 @@ async fn put_settings(
     heritage::validate_observation_delay(settings.observation_delay)
         .map_err(ApiError::BadRequest)?;
     heritage::validate_bus_rate(settings.bus_rate).map_err(ApiError::BadRequest)?;
+    heritage::validate_images(&settings).map_err(ApiError::BadRequest)?;
     binome_core::fichiers::verifier_dossier_depot(&settings.drop_folder)
         .map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_voice(&settings).map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_backups(&settings, s.store().root())
         .map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
+    settings.mcp_servers =
+        serveurs_mcp::valider(&settings.mcp_servers).map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;
     // Les secrets se règlent par `/api/secrets` : une page restée ouverte
     // n'efface pas ceux ajoutés depuis.

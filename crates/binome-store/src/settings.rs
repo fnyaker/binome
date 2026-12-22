@@ -187,6 +187,9 @@ pub struct Settings {
     /// Dossiers du PC partagés avec les agents de tous les projets (voir
     /// `docs/dossiers.md`).
     pub extra_folders: Vec<ExtraFolder>,
+    /// Serveurs MCP proposés aux agents de tous les projets (voir
+    /// `docs/serveurs-mcp.md`).
+    pub mcp_servers: Vec<crate::serveurs_mcp::ServeurMcp>,
     /// Mode d'approbation de chaque catégorie ; absente : demander à chaque
     /// fois (voir `docs/securite.md`).
     pub approvals: BTreeMap<ApprovalKind, ApprovalMode>,
@@ -244,7 +247,20 @@ pub struct Settings {
     pub backup_weeks: u32,
     /// Noms de fichiers et de dossiers jamais sauvegardés.
     pub backup_exclude: Vec<String>,
+    /// Taille maximale d'une image jointe, en Mo (voir `docs/captures.md`).
+    pub image_max_mb: u32,
+    /// Images par message, au plus.
+    pub image_max_count: u32,
+    /// Durée d'un clip du partage d'écran, en secondes.
+    pub clip_seconds: u32,
+    /// Images clés gardées d'un clip, au plus.
+    pub clip_frames: u32,
+    /// Raccourci qui prend une image du partage d'écran.
+    pub capture_shortcut: String,
 }
+
+/// Raccourci qui prend une image du partage d'écran.
+pub const DEFAULT_CAPTURE_SHORTCUT: &str = "Ctrl+Alt+C";
 
 /// Le dossier des fichiers déposés par défaut.
 pub const DEFAULT_DROP_FOLDER: &str = "deposes";
@@ -312,6 +328,7 @@ impl Default for Settings {
             containers: ContainerPref::default(),
             subagent_limit: DEFAULT_SUBAGENT_LIMIT,
             extra_folders: Vec::new(),
+            mcp_servers: Vec::new(),
             approvals: BTreeMap::new(),
             cpus: Limit::Auto,
             memory: Limit::Auto,
@@ -338,6 +355,11 @@ impl Default for Settings {
             backup_days: DEFAULT_BACKUP_DAYS,
             backup_weeks: DEFAULT_BACKUP_WEEKS,
             backup_exclude: crate::sauvegardes::EXCLUS.map(String::from).to_vec(),
+            image_max_mb: crate::heritage::IMAGE_MAX_MB.defaut,
+            image_max_count: crate::heritage::IMAGE_MAX_COUNT.defaut,
+            clip_seconds: crate::heritage::CLIP_SECONDS.defaut,
+            clip_frames: crate::heritage::CLIP_FRAMES.defaut,
+            capture_shortcut: DEFAULT_CAPTURE_SHORTCUT.into(),
         }
     }
 }
@@ -387,6 +409,10 @@ pub struct ProjectAgent {
     /// leurs noms.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folders: Option<Vec<String>>,
+    /// Les serveurs MCP ajoutés que reçoit l'agent : absent, ceux donnés
+    /// d'office ; sinon leurs noms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp: Option<Vec<String>>,
     /// Les réglages que l'agent remplace (voir `docs/securite.md`).
     #[serde(flatten)]
     pub overrides: Overrides,
@@ -414,6 +440,7 @@ impl ProjectAgent {
             spawned_by: None,
             based_on: None,
             folders: None,
+            mcp: None,
             overrides: Overrides::default(),
         }
     }
@@ -760,6 +787,7 @@ mod tests {
             spawned_by: None,
             based_on: None,
             folders: None,
+            mcp: None,
 
             overrides: Overrides::default(),
         }

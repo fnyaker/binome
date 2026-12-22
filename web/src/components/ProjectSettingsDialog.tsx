@@ -1,6 +1,6 @@
 import { For, Show, createEffect, createResource, createSignal, on } from "solid-js";
 
-import { ExtraFolder, Overrides, ProjectAgent, ProjectInfo, ProjectSettingsBody, api } from "../api";
+import { ExtraFolder, Overrides, ProjectAgent, ProjectInfo, ProjectSettingsBody, ServeurMcp, api } from "../api";
 import {
   agentSees,
   effectiveFolders,
@@ -12,6 +12,7 @@ import {
   workdirLabel,
 } from "../dossiers";
 import { overridesOf } from "../heritage";
+import { basculer, effectifs, herites, renommer } from "../serveursMcp";
 import {
   addAgent,
   agentNameError,
@@ -33,6 +34,7 @@ import FoldersSection from "./FoldersSection";
 import Modal from "./Modal";
 import ReglagesHerites from "./ReglagesHerites";
 import SecretsSection from "./SecretsSection";
+import ServeursMcpSection from "./ServeursMcpSection";
 import { OptionSelect } from "./SettingsDialog";
 
 /** Agents du projet (le premier est l'agent par défaut), réglages hérités,
@@ -65,6 +67,7 @@ export default function ProjectSettingsDialog(props: {
   const [archived, setArchived] = createSignal(!!props.project.archived);
   const [accent, setAccent] = createSignal<string | null>(props.project.accent ?? null);
   const [folders, setFolders] = createSignal<ExtraFolder[]>(props.project.extraFolders ?? []);
+  const [serveurs, setServeurs] = createSignal<ServeurMcp[]>(props.project.mcpServers ?? []);
   const [workdir, setWorkdir] = createSignal<string | null>(props.project.workdir ?? null);
   const [pickingWorkdir, setPickingWorkdir] = createSignal(false);
   const [workdirError, setWorkdirError] = createSignal<string | null>(null);
@@ -78,17 +81,26 @@ export default function ProjectSettingsDialog(props: {
   // Chaque enregistrement envoie tout l'état, avec ce qui change.
   const save = async (
     list: ProjectAgent[],
-    change: Partial<{ overrides: Overrides; accent: string | null; dossiers: ExtraFolder[]; travail: string | null; archive: boolean }> = {},
+    change: Partial<{
+      overrides: Overrides;
+      accent: string | null;
+      dossiers: ExtraFolder[];
+      serveurs: ServeurMcp[];
+      travail: string | null;
+      archive: boolean;
+    }> = {},
   ) => {
     const o = change.overrides ?? overrides();
     const couleur = "accent" in change ? change.accent! : accent();
     const dossiers = change.dossiers ?? folders();
+    const mcp = change.serveurs ?? serveurs();
     const travail = "travail" in change ? change.travail! : workdir();
     const archive = change.archive ?? archived();
     setAgents(list);
     setOverrides(o);
     setAccent(couleur);
     setFolders(dossiers);
+    setServeurs(mcp);
     setWorkdir(travail);
     setArchived(archive);
     const info = await enregistrer({
@@ -96,6 +108,7 @@ export default function ProjectSettingsDialog(props: {
       agents: list,
       accent: couleur,
       extraFolders: dossiers,
+      mcpServers: mcp,
       workdir: travail,
       archived: archive,
     });
@@ -118,6 +131,20 @@ export default function ProjectSettingsDialog(props: {
       return errorText(e);
     }
   };
+  // De même pour les serveurs MCP ; les sélections suivent un renommage.
+  const saveServeurs = async (liste: ServeurMcp[], renomme?: { de: string; vers: string }): Promise<string | null> => {
+    const avant = { agents: agents(), serveurs: serveurs() };
+    try {
+      const info = await save(renomme ? renommer(agents(), renomme.de, renomme.vers) : agents(), { serveurs: liste });
+      setServeurs(info.mcpServers ?? []);
+      return null;
+    } catch (e) {
+      setAgents(avant.agents);
+      setServeurs(avant.serveurs);
+      return errorText(e);
+    }
+  };
+  const appServeurs = () => settings()?.mcpServers ?? [];
   const chooseWorkdir = async (path: string | null) => {
     setPickingWorkdir(false);
     setWorkdirError(await saveFolders(folders(), agents(), path));
@@ -343,6 +370,15 @@ export default function ProjectSettingsDialog(props: {
           onChange={(list, renamed) =>
             saveFolders(list, renamed ? renameInSelections(agents(), renamed.from, renamed.to) : agents())
           }
+        />
+        <ServeursMcpSection
+          serveurs={serveurs()}
+          projet={{
+            agents: agents(),
+            herites: herites(appServeurs(), serveurs()),
+            onAgent: (id, s) => save(basculer(agents(), id, effectifs(appServeurs(), serveurs()), s)),
+          }}
+          onChange={saveServeurs}
         />
         <section>
           <h3>Dossier de travail</h3>

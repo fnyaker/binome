@@ -1,0 +1,507 @@
+//! Une exécution de recette, de la préparation à la fin : son processus et
+//! tout ce qu'il lance, son journal borné et sans secrets, son état.
+
+use std::collections::VecDeque;
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, Weak};
+use std::time::{Duration, Instant};
+
+use binome_agents::acp::AcpCommand;
+use binome_core::recettes::{Recette, Recettes, resume};
+use binome_store::coffre::Masque;
+use serde::Serialize;
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader};
+use tokio::process::{Child, Command};
+use tokio::sync::watch;
+
+use super::apercu::{self, Cible};
+use crate::chat::recettes::Lancement;
+use crate::room::Room;
+
+/// Le journal garde la fin d'une sortie, au plus 4 Mio.
+const JOURNAL_MAX: usize = 4_194_304;
+/// Une ligne plus longue (64 Kio) est coupée en plusieurs.
+const LIGNE_MAX: u64 = 65_536;
+/// Entre deux essais d'un serveur qui démarre.
+const PAS: Duration = Duration::from_millis(150);
+/// Laissé à un programme pour finir proprement.
+const GRACE: Duration = Duration::from_secs(3);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Etat {
+    /// L'image se construit, la version d'avant libère son port.
+    Preparation,
+    EnCours,
+    /// Un serveur qui répond.
+    Prete,
+    Reussie,
+    Echouee,
+    Arretee,
+    TropLongue,
+}
+
+impl Etat {
+    pub(crate) fn finie(self) -> bool {
+        !matches!(self, Etat::Preparation | Etat::EnCours | Etat::Prete)
+    }
+}
+
+#[derive(Default)]
+struct Journal {
+    lignes: VecDeque<String>,
+    octets: usize,
+    /// Lignes du début, oubliées.
+    perdues: usize,
+}
+
+impl Journal {
+    fn ajouter(&mut self, ligne: String, max: usize) {
+        self.octets += ligne.len() + 1;
+        self.lignes.push_back(ligne);
+        while self.octets > max && self.lignes.len() > 1 {
+            let vieille = self.lignes.pop_front().expect("il en reste deux");
+            self.octets -= vieille.len() + 1;
+            self.perdues += 1;
+        }
+    }
+}
+
+struct Vie {
+    journal: Journal,
+    code: Option<i32>,
+    duree: Option<Duration>,
+    cible: Option<Cible>,
+    domaines: Option<Vec<String>>,
+    pc: bool,
+}
+
+pub(crate) struct Execution {
+    pub(crate) id: String,
+    pub(crate) recette: String,
+    pub(crate) definition: Recette,
+    /// L'agent qui l'a lancée ; absent : l'humain.
+    pub(crate) agent: Option<String>,
+    debut: Instant,
+    vie: Mutex<Vie>,
+    etat: watch::Sender<Etat>,
+    arret: watch::Sender<bool>,
+    /// Son agent n'a pas attendu la fin : il faut la lui dire.
+    prevenir: AtomicBool,
+}
+
+impl Execution {
+    pub(super) fn nouvelle(nom: &str, definition: Recette, agent: Option<&str>) -> Arc<Execution> {
+        Arc::new(Execution {
+            id: binome_core::new_id(),
+            recette: nom.to_string(),
+            definition,
+            agent: agent.map(String::from),
+            debut: Instant::now(),
+            vie: Mutex::new(Vie {
+                journal: Journal::default(),
+                code: None,
+                duree: None,
+                cible: None,
+                domaines: None,
+                pc: false,
+            }),
+            etat: watch::Sender::new(Etat::Preparation),
+            arret: watch::Sender::new(false),
+            prevenir: AtomicBool::new(false),
+        })
+    }
+
+    pub(crate) fn etat(&self) -> Etat {
+        *self.etat.borrow()
+    }
+
+    pub(crate) fn arreter(&self) {
+        self.arret.send_replace(true);
+    }
+
+    pub(super) fn arretee(&self) -> bool {
+        *self.arret.borrow()
+    }
+
+    /// Un échec que l'humain écarte : la recette n'attend plus de changement.
+    pub(super) fn oublier_echec(&self) {
+        self.etat.send_if_modified(|e| {
+            let echec = matches!(e, Etat::Echouee | Etat::TropLongue);
+            if echec {
+                *e = Etat::Arretee;
+            }
+            echec
+        });
+    }
+
+    pub(super) fn sur_le_pc(&self) -> bool {
+        self.vie.lock().unwrap().pc
+    }
+
+    pub(crate) fn cible(&self) -> Option<Cible> {
+        self.vie.lock().unwrap().cible.clone()
+    }
+
+    pub(crate) fn domaines(&self) -> Option<Vec<String>> {
+        self.vie.lock().unwrap().domaines.clone()
+    }
+
+    /// Une ligne de Binome dans le journal.
+    pub(super) fn noter(&self, texte: &str) {
+        self.ligne(format!("[Binome] {texte}"));
+    }
+
+    fn ligne(&self, ligne: String) {
+        self.vie.lock().unwrap().journal.ajouter(ligne, JOURNAL_MAX);
+    }
+
+    /// Le journal nettoyé ; les lignes du début oubliées sont comptées.
+    pub(crate) fn journal(&self) -> String {
+        let v = self.vie.lock().unwrap();
+        let mut out = String::with_capacity(v.journal.octets);
+        if v.journal.perdues > 0 {
+            out.push_str(&format!(
+                "[Binome] {} lignes du début ne sont plus gardées.\n",
+                v.journal.perdues
+            ));
+        }
+        for l in &v.journal.lignes {
+            out.push_str(l);
+            out.push('\n');
+        }
+        drop(v);
+        resume::nettoyer(&out)
+    }
+
+    /// Ce qu'il faut en retenir.
+    pub(crate) fn resume(&self) -> String {
+        let bon = matches!(self.etat(), Etat::Reussie | Etat::Prete);
+        resume::resumer(&self.journal(), bon)
+    }
+
+    pub(crate) fn code(&self) -> Option<i32> {
+        self.vie.lock().unwrap().code
+    }
+
+    pub(crate) fn duree(&self) -> Duration {
+        let finie = self.vie.lock().unwrap().duree;
+        finie.unwrap_or_else(|| self.debut.elapsed())
+    }
+
+    /// Tel que l'interface le reçoit ; `montree` : l'id de la version servie.
+    pub(super) fn json(&self, montree: Option<&str>) -> Value {
+        let etat = self.etat();
+        json!({
+            "id": self.id,
+            "recette": self.recette,
+            "commande": self.definition.commande,
+            "serveur": self.definition.serveur,
+            "agent": self.agent,
+            "etat": etat,
+            "code": self.code(),
+            "duree": self.duree().as_secs_f64(),
+            "resume": etat.finie().then(|| self.resume()),
+            "montree": montree,
+        })
+    }
+
+    /// Attend que l'exécution finisse, ou que le serveur réponde ; `false`
+    /// si `delai` passe avant.
+    pub(crate) async fn attendre(&self, delai: Duration) -> bool {
+        let mut etat = self.etat.subscribe();
+        let vue = etat.wait_for(|e| e.finie() || *e == Etat::Prete);
+        tokio::time::timeout(delai, vue).await.is_ok()
+    }
+
+    async fn finie(&self) {
+        let _ = self.etat.subscribe().wait_for(|e| e.finie()).await;
+    }
+
+    /// Son agent n'attend plus : il sera prévenu à la fin. `false` si elle
+    /// vient de finir, sans que personne ne le lui dise.
+    pub(super) fn prevenir_a_la_fin(&self) -> bool {
+        self.prevenir.store(true, Ordering::SeqCst);
+        !(self.etat().finie() && self.prevenir.swap(false, Ordering::SeqCst))
+    }
+
+    /// L'agent à qui dire la fin, une seule fois ; pas après un arrêt voulu.
+    pub(super) fn a_prevenir(&self) -> Option<String> {
+        let voulu = self.prevenir.swap(false, Ordering::SeqCst);
+        self.agent
+            .clone()
+            .filter(|_| voulu && self.etat() != Etat::Arretee)
+    }
+
+    fn finir(&self, etat: Etat, code: Option<i32>) {
+        {
+            let mut v = self.vie.lock().unwrap();
+            v.code = code;
+            v.duree = Some(self.debut.elapsed());
+            v.cible = None;
+        }
+        self.etat.send_replace(etat);
+    }
+}
+
+/// Lance l'exécution dans sa propre tâche ; `avant` : la version à attendre
+/// parce qu'elle tient encore le port.
+pub(super) fn demarrer(
+    room: Weak<Room>,
+    e: Arc<Execution>,
+    recettes: Recettes,
+    avant: Option<Arc<Execution>>,
+) {
+    tokio::spawn(async move {
+        let (etat, code) = vivre(&room, &e, &recettes, avant).await;
+        e.finir(etat, code);
+        if let Some(room) = room.upgrade() {
+            room.recette_finie(&e);
+        }
+    });
+}
+
+async fn vivre(
+    room: &Weak<Room>,
+    e: &Arc<Execution>,
+    recettes: &Recettes,
+    avant: Option<Arc<Execution>>,
+) -> (Etat, Option<i32>) {
+    let mut arret = e.arret.subscribe();
+    let preparation = async {
+        if let Some(a) = avant {
+            a.finie().await;
+        }
+        let room = room.upgrade().ok_or("Le projet est fermé.")?;
+        room.chat()
+            .preparer_recette(recettes, &e.definition, e.agent.as_deref(), |etape| {
+                e.noter(etape)
+            })
+            .await
+    };
+    let lancement = tokio::select! {
+        _ = arret.wait_for(|a| *a) => return (Etat::Arretee, None),
+        l = preparation => match l {
+            Ok(l) => l,
+            Err(texte) => {
+                e.noter(&texte);
+                return (Etat::Echouee, None);
+            }
+        },
+    };
+    let mut enfant = match ouvrir(&lancement) {
+        Ok(enfant) => enfant,
+        Err(erreur) => {
+            e.noter(&format!("Lancement impossible : {erreur}."));
+            return (Etat::Echouee, None);
+        }
+    };
+    {
+        let mut v = e.vie.lock().unwrap();
+        v.cible = lancement.cible.clone();
+        v.domaines = lancement.domaines.clone();
+        v.pc = lancement.retirer.is_none();
+    }
+    let lecteurs = [
+        suivre(e, &lancement.masque, enfant.stdout.take().expect("tube")),
+        suivre(e, &lancement.masque, enfant.stderr.take().expect("tube")),
+    ];
+    e.etat.send_replace(Etat::EnCours);
+    if let Some(room) = room.upgrade() {
+        room.annoncer_recettes();
+    }
+    let pid = enfant.id();
+    let fin = tokio::select! {
+        _ = arret.wait_for(|a| *a) => (Etat::Arretee, None),
+        s = enfant.wait() => {
+            let code = s.ok().and_then(|s| s.code());
+            // Un serveur qui rend la main ne sert plus rien.
+            let bon = code == Some(0) && !e.definition.serveur;
+            (if bon { Etat::Reussie } else { Etat::Echouee }, code)
+        }
+        () = trop_long(room, e) => {
+            e.noter(&if e.definition.serveur {
+                format!("Aucune réponse de l'application en {} s : écoute-t-elle bien le port $PORT ?", e.definition.delai)
+            } else {
+                format!("Arrêtée après {} s (« delai » de la recette).", e.definition.delai)
+            });
+            (Etat::TropLongue, None)
+        }
+    };
+    fermer(&mut enfant, pid, lancement.retirer.as_ref()).await;
+    for lecteur in lecteurs {
+        let arreter = lecteur.abort_handle();
+        if tokio::time::timeout(Duration::from_secs(2), lecteur)
+            .await
+            .is_err()
+        {
+            arreter.abort();
+        }
+    }
+    fin
+}
+
+fn ouvrir(l: &Lancement) -> std::io::Result<Child> {
+    Command::new(&l.programme.program)
+        .args(&l.programme.args)
+        .envs(l.programme.env.iter().map(|(k, v)| (k, v)))
+        .current_dir(&l.dossier)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0)
+        .kill_on_drop(true)
+        .spawn()
+}
+
+/// Rend la main quand la recette a trop duré : le délai pour une recette
+/// qui finit, le temps de répondre pour un serveur (ensuite, jamais).
+async fn trop_long(room: &Weak<Room>, e: &Arc<Execution>) {
+    let delai = Duration::from_secs(e.definition.delai.into());
+    let Some(cible) = e.cible() else {
+        return tokio::time::sleep(delai).await;
+    };
+    let reponse = async {
+        while !apercu::repond(&cible).await {
+            tokio::time::sleep(PAS).await;
+        }
+    };
+    if tokio::time::timeout(delai, reponse).await.is_err() {
+        return;
+    }
+    e.etat.send_replace(Etat::Prete);
+    if let Some(room) = room.upgrade() {
+        room.recette_prete(e);
+    }
+    std::future::pending().await
+}
+
+/// Arrête le programme et tout ce qu'il a lancé, puis retire son conteneur.
+async fn fermer(enfant: &mut Child, pid: Option<u32>, retirer: Option<&AcpCommand>) {
+    signaler(pid, rustix::process::Signal::TERM);
+    let _ = tokio::time::timeout(GRACE, enfant.wait()).await;
+    signaler(pid, rustix::process::Signal::KILL);
+    if let Some(c) = retirer {
+        let retrait = Command::new(&c.program)
+            .args(&c.args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .status();
+        let _ = tokio::time::timeout(Duration::from_secs(20), retrait).await;
+    }
+}
+
+/// Envoie un signal au groupe du programme (il en est le chef).
+fn signaler(pid: Option<u32>, signal: rustix::process::Signal) {
+    let groupe = pid
+        .and_then(|p| i32::try_from(p).ok())
+        .and_then(rustix::process::Pid::from_raw);
+    if let Some(groupe) = groupe {
+        // Déjà fini : rien à arrêter.
+        let _ = rustix::process::kill_process_group(groupe, signal);
+    }
+}
+
+/// Recopie une sortie dans le journal, ligne par ligne, secrets masqués.
+fn suivre(
+    e: &Arc<Execution>,
+    masque: &Arc<Masque>,
+    sortie: impl AsyncRead + Send + Unpin + 'static,
+) -> tokio::task::JoinHandle<()> {
+    let (e, masque) = (Arc::clone(e), Arc::clone(masque));
+    tokio::spawn(async move {
+        let mut sortie = BufReader::new(sortie);
+        let mut ligne = Vec::new();
+        loop {
+            ligne.clear();
+            let mut bornee = (&mut sortie).take(LIGNE_MAX);
+            match bornee.read_until(b'\n', &mut ligne).await {
+                Ok(0) | Err(_) => return,
+                Ok(_) => {
+                    let texte = String::from_utf8_lossy(&ligne);
+                    e.ligne(masque.mask(texte.trim_end_matches(['\n', '\r'])));
+                }
+            }
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_log_keeps_the_end_and_counts_what_it_lost() {
+        let mut j = Journal::default();
+        for i in 0..5 {
+            j.ajouter(format!("l{i}"), 6);
+        }
+        assert_eq!((j.perdues, j.octets), (3, 6));
+        assert_eq!(j.lignes, ["l3", "l4"]);
+        j.ajouter("une ligne bien trop longue".into(), 6);
+        assert_eq!(j.lignes.len(), 1, "la dernière ligne reste toujours");
+        assert_eq!((j.perdues, j.octets), (5, 27));
+    }
+
+    #[test]
+    fn an_execution_says_where_it_is() {
+        let d: Recette = serde_json::from_value(json!({ "commande": "x" })).unwrap();
+        let e = Execution::nouvelle("a", d, None);
+        assert!(!e.sur_le_pc(), "on ne le sait qu'au lancement");
+        assert!(!e.arretee());
+        e.arreter();
+        assert!(e.arretee());
+        // Le temps passe jusqu'à la fin, puis s'arrête.
+        std::thread::sleep(Duration::from_millis(5));
+        assert!(e.duree() >= Duration::from_millis(5));
+        e.finir(Etat::Arretee, None);
+        let duree = e.duree();
+        std::thread::sleep(Duration::from_millis(2));
+        assert_eq!(e.duree(), duree);
+        // Le journal dit ce qu'il a oublié, et seulement alors.
+        e.ligne("a".repeat(100));
+        assert!(!e.journal().contains("[Binome]"));
+        e.ligne("b".repeat(JOURNAL_MAX));
+        assert!(
+            e.journal()
+                .starts_with("[Binome] 1 lignes du début ne sont plus gardées."),
+        );
+    }
+
+    #[test]
+    fn an_agent_is_told_once() {
+        let d: Recette = serde_json::from_value(json!({ "commande": "x" })).unwrap();
+        let e = Execution::nouvelle("a", d.clone(), Some("a1"));
+        assert_eq!(e.a_prevenir(), None, "il attend encore");
+        assert!(e.prevenir_a_la_fin());
+        e.finir(Etat::Echouee, Some(2));
+        assert_eq!(e.a_prevenir().as_deref(), Some("a1"));
+        assert_eq!(e.a_prevenir(), None);
+        assert!(!e.prevenir_a_la_fin(), "déjà finie : il lit le résultat");
+        // Un arrêt voulu ne réveille personne.
+        let e = Execution::nouvelle("a", d, Some("a1"));
+        assert!(e.prevenir_a_la_fin());
+        e.finir(Etat::Arretee, None);
+        assert_eq!(e.a_prevenir(), None);
+    }
+
+    #[test]
+    fn only_a_dismissed_failure_becomes_stopped() {
+        let d: Recette = serde_json::from_value(json!({ "commande": "x" })).unwrap();
+        let e = Execution::nouvelle("a", d, None);
+        e.oublier_echec();
+        assert_eq!(e.etat(), Etat::Preparation);
+        for etat in [Etat::Echouee, Etat::TropLongue] {
+            e.finir(etat, None);
+            e.oublier_echec();
+            assert_eq!(e.etat(), Etat::Arretee);
+        }
+        e.finir(Etat::Reussie, Some(0));
+        e.oublier_echec();
+        assert_eq!(e.etat(), Etat::Reussie);
+    }
+}

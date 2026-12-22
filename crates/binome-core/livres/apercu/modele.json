@@ -1,0 +1,19 @@
+{
+  "id": "apercu",
+  "nom": "Aperçu",
+  "version": 1,
+  "description": "L'application du projet en marche, en taille d'ordinateur, de tablette ou de téléphone, et les recettes du projet.",
+  "aide": "Elle montre l'application servie par une recette du projet (.binome/recettes.json, voir lister_recettes) : lance-la avec lancer_recette. La carte suit seule chaque nouvelle version ; capturer_apercu te montre ce que l'humain voit.",
+  "largeur": 760,
+  "hauteur": 560,
+  "parametres": [
+    {
+      "nom": "recette",
+      "libelle": "Recette à montrer",
+      "sorte": "texte",
+      "aide": "Une recette avec « serveur ».",
+      "defaut": "montrer"
+    }
+  ],
+  "manifeste": { "apercu": "{{recette}}" }
+}

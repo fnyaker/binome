@@ -66,8 +66,36 @@ describe("applyChat", () => {
       contexts: {},
       commands: {},
       pending: {},
+      images: {},
       loaded: false,
     });
+  });
+
+  it("suit qui lit les images, agent par agent", () => {
+    let s = applyChat(emptyChat(), {
+      type: "history",
+      messages: [],
+      agents: [
+        { agentId: "a1", state: "idle", detail: null, images: true },
+        { agentId: "a2", state: "idle", detail: null },
+      ],
+      permissions: [],
+    });
+    expect(s.images).toEqual({ a1: true, a2: null });
+    s = applyChat(s, { type: "agentImages", agentId: "a2", images: false });
+    expect(s.images).toEqual({ a1: true, a2: false });
+    s = applyChat(s, { type: "agentImages", agentId: "a1", images: null });
+    expect(s.images).toEqual({ a1: null, a2: false });
+  });
+
+  it("suit les captures en attente ; après une reconnexion, on ne sait plus", () => {
+    const capture = { id: "c1.png", name: "capture.png", mime: "image/png", size: 3 };
+    let s = applyChat(emptyChat(), { type: "captures", captures: [capture] });
+    expect(s.captures).toEqual([capture]);
+    s = applyChat(s, { type: "pending", counts: {} });
+    expect(s.captures).toEqual([capture]);
+    s = applyChat(s, { type: "history", messages: [], agents: [], permissions: [] });
+    expect(s.captures).toBeUndefined();
   });
 
   it("history remplace tout", () => {

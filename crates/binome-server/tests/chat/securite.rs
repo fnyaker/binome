@@ -5,7 +5,7 @@
 use super::*;
 
 /// Règle l'approbation d'une catégorie au niveau de l'application.
-fn app_approval(e: &Env, kind: &str, mode: &str) {
+pub(crate) fn app_approval(e: &Env, kind: &str, mode: &str) {
     let store = e.state.store();
     let mut settings = serde_json::to_value(store.settings().unwrap()).unwrap();
     settings["approvals"][kind] = json!(mode);
@@ -241,7 +241,7 @@ async fn a_deletion_asked_during_a_turn_is_attached_to_the_reply_and_withdrawn_b
 // --- Arrêt d'urgence ---------------------------------------------------------
 
 /// `POST /api/emergency-stop` : la réponse JSON.
-async fn emergency(e: &Env, body: Value) -> Value {
+pub(crate) async fn emergency(e: &Env, body: Value) -> Value {
     let res = http()
         .post(format!("http://{}/api/emergency-stop", e.host))
         .header("x-binome-token", TOKEN)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fichiersDe, imagesDe, mentionCollage, nomCollage, placesDepot, porteDesFichiers } from "./fichiers";
+import { fichiersDe, imagesDe, nomCollage, placesDepot, porteDesFichiers } from "./fichiers";
 
 const transfert = (files: File[], types: string[] = ["Files"]) => ({ files: files as unknown as FileList, types });
 
@@ -35,9 +35,5 @@ describe("glisser-déposer et coller", () => {
     expect(nomCollage(new File(["x"], "capture.png", { type: "image/png" }))).toBe("capture.png");
     expect(nomCollage(new File(["x"], "", { type: "image/jpeg" }))).toBe("collage.jpeg");
     expect(nomCollage(new File(["x"], "", { type: "" }))).toBe("collage.png");
-  });
-
-  it("cite la copie dans le message", () => {
-    expect(mentionCollage("deposes/capture.png")).toBe("[image collée : deposes/capture.png]");
   });
 });

@@ -71,9 +71,11 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   ceux qu'elle écrit (écrire permet aussi de lire), 50 au plus chacun (§ 14) ;
   un motif est vérifié et normalisé à l'écriture du manifeste
   (`binome_core::fichiers::Motif`) ;
+- `apercu` : le nom d'une recette du projet ; l'interface montre alors son
+  application à la place du code de la carte (voir [apercu.md](apercu.md)) ;
 - une autre clé est refusée (« Clé inconnue dans le manifeste : « x ». Clés
   possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers,
-  fichiersEcrits. »), pour
+  fichiersEcrits, apercu. »), pour
   qu'une faute de frappe ne passe pas inaperçue.
 
 ## 2. Rendu et isolement
@@ -164,7 +166,8 @@ essaie :
 
 - *changer sa propre adresse* (`location.href = "https://…?secret"`) : la page
   de Binome est servie avec `Content-Security-Policy: frame-src O` (les deux
-  noms locaux de l'origine des cartes ; `'none'` si elle n'est pas démarrée),
+  noms locaux de l'origine des cartes, et ses noms `*.localhost`, ceux des
+  aperçus, qu'un billet au hasard protège ; `'none'` si elle n'est pas démarrée),
   donc le navigateur refuse au cadre toute autre adresse ;
 - *WebRTC* : la page de la carte porte `Connection-Allowlist:
   (response-origin "https://api.exemple.fr" …)`, avec les seules origines
@@ -715,9 +718,9 @@ une carte chacun, en cascade. La carte du fichier est une carte ordinaire
 (`binome_core::cartes::carte_fichier`, manifeste `{ fichiers: [chemin] }`),
 qui suit son fichier ; le vrai modèle « Fichier » vient avec le chantier 13.
 
-Coller une image dans le fil la copie de même et écrit
-`[image collée : deposes/collage.png]` au curseur ; la coller dans le canevas
-(hors d'un champ) la copie et pose sa carte au centre de la vue.
+Coller une image dans le canevas (hors d'un champ) la copie de même et pose sa
+carte au centre de la vue. Collée ou déposée dans la conversation, elle se joint
+au message (voir [captures.md](captures.md)).
 
 Route : `POST /api/projects/{id}/fichiers/deposer?nom=&canevas=&x=&y=`, le
 corps est le fichier (lu en flux, 2 Gio au plus) → `{ chemin, carte }`
@@ -738,7 +741,7 @@ inconnu aussi (404).
 | Unitaires (`binome-core`, `fichiers`, `cartes/fichier`) | chemins et leurs refus, motifs (`*`, `?`, `**`, `{a,b}`) et leurs expressions, base et récursivité, motifs du manifeste, noms libres d'un dépôt, texte ou image, tailles lisibles, dossier des fichiers déposés, carte d'un fichier sans couleur en dur |
 | Unitaires (`binome-server`, `fichiers`, `surveillance`) | racines, liens symboliques qui sortent, lecture seule, dossiers créés à l'écriture, liste bornée, gros fichiers, dépôt sans écrasement ni reste en cas d'échec ; regroupement des rafales, événements ignorés, surveillance d'un dossier temporaire (création, dossier qui apparaît après coup) |
 | Intégration (`tests/chat/fichiers.rs`) | lire, lister et refus (motifs, `..`, lien symbolique) ; dossiers supplémentaires selon le créateur ; gros fichier par son adresse sur l'origine des cartes ; écrire avec accord, refus et projet archivé ; approbation automatique ; messages d'un changement sur le disque ; dépôt et carte liée ; réglage `dropFolder` ; outils et manifeste |
-| Navigateur (`e2e/fichiers.spec.ts`) | une carte liée à un fichier texte le relit quand il change sur le disque, sans se recharger ; agrandir, Échap (page et carte), plein écran ; un fichier glissé est copié (sans écrasement) et sa carte le montre et le suit ; une image collée dans le fil et dans le canevas |
+| Navigateur (`e2e/fichiers.spec.ts`) | une carte liée à un fichier texte le relit quand il change sur le disque, sans se recharger ; agrandir, Échap (page et carte), plein écran ; un fichier glissé est copié (sans écrasement) et sa carte le montre et le suit ; une image collée dans le canevas |
 | Navigateur (`e2e/cartes.spec.ts`) | une carte qui affiche un état partagé modifié par un agent ; une carte qui tente `fetch` vers l'API et lit `parent.document`, et échoue ; une carte qui boucle est figée et se recharge ; l'éditeur et le retour à une version ; `e2e/bus.spec.ts` : une carte « Curseur » du sous-canevas Électronique pilote, par la portée projet, une carte « Graphique » du sous-canevas Firmware ouvert dans un autre onglet, et la dernière valeur arrive à une carte créée après coup et après un rechargement |
 
 ## Ce qui reste

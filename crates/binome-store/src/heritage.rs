@@ -197,6 +197,15 @@ pub struct Overrides {
     /// Sauvegarde des fichiers du projet (projet seulement).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backup_files: Option<bool>,
+    /// Images jointes et clips (projet seulement, voir `docs/captures.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_max_mb: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_max_count: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip_seconds: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip_frames: Option<u32>,
 }
 
 /// Les valeurs effectives pour un projet, ou pour un agent d'un projet.
@@ -224,6 +233,10 @@ pub struct Effective {
     pub drop_folder: String,
     pub backup_every: u32,
     pub backup_files: bool,
+    pub image_max_mb: u32,
+    pub image_max_count: u32,
+    pub clip_seconds: u32,
+    pub clip_frames: u32,
 }
 
 impl Effective {
@@ -315,6 +328,11 @@ impl Settings {
             drop_folder: value(&self.drop_folder, &project.drop_folder, None),
             backup_every: value(&self.backup_every, &project.backup_every, None),
             backup_files: value(&self.backup_files, &project.backup_files, None),
+            // C'est l'humain qui joint : les images sont celles du projet.
+            image_max_mb: value(&self.image_max_mb, &project.image_max_mb, None),
+            image_max_count: value(&self.image_max_count, &project.image_max_count, None),
+            clip_seconds: value(&self.clip_seconds, &project.clip_seconds, None),
+            clip_frames: value(&self.clip_frames, &project.clip_frames, None),
         }
     }
 }
@@ -333,6 +351,10 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("dropFolder", o.drop_folder.is_some()),
         ("backupEvery", o.backup_every.is_some()),
         ("backupFiles", o.backup_files.is_some()),
+        ("imageMaxMb", o.image_max_mb.is_some()),
+        ("imageMaxCount", o.image_max_count.is_some()),
+        ("clipSeconds", o.clip_seconds.is_some()),
+        ("clipFrames", o.clip_frames.is_some()),
     ];
     if let Some((name, _)) = project_only.iter().find(|(_, set)| agent && *set) {
         return Err(format!("le réglage {name} n'existe pas pour un agent"));
@@ -352,6 +374,14 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
     }
     if let Some(h) = o.backup_every {
         crate::settings::validate_backup_every(h)?;
+    }
+    for (borne, n) in [
+        (IMAGE_MAX_MB, o.image_max_mb),
+        (IMAGE_MAX_COUNT, o.image_max_count),
+        (CLIP_SECONDS, o.clip_seconds),
+        (CLIP_FRAMES, o.clip_frames),
+    ] {
+        borne.verifier(n.unwrap_or(borne.defaut))?;
     }
     if let Some(d) = &o.drop_folder {
         binome_core::fichiers::verifier_dossier_depot(d)?;
@@ -388,6 +418,58 @@ pub fn validate_bus_rate(n: u32) -> Result<(), String> {
     Err(format!(
         "le débit du bus des cartes va de 1 à {MAX_BUS_RATE} événements par seconde"
     ))
+}
+
+/// Un réglage entier : son défaut et ses bornes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Borne {
+    quoi: &'static str,
+    pub defaut: u32,
+    pub min: u32,
+    pub max: u32,
+}
+
+/// Images jointes et clips (voir `docs/captures.md`).
+pub const IMAGE_MAX_MB: Borne = Borne {
+    quoi: "la taille d'une image jointe (en Mo)",
+    defaut: 5,
+    min: 1,
+    max: 20,
+};
+pub const IMAGE_MAX_COUNT: Borne = Borne {
+    quoi: "le nombre d'images par message",
+    defaut: 8,
+    min: 1,
+    max: 20,
+};
+pub const CLIP_SECONDS: Borne = Borne {
+    quoi: "la durée d'un clip (en secondes)",
+    defaut: 5,
+    min: 1,
+    max: 30,
+};
+pub const CLIP_FRAMES: Borne = Borne {
+    quoi: "le nombre d'images d'un clip",
+    defaut: 4,
+    min: 2,
+    max: 20,
+};
+
+impl Borne {
+    pub fn verifier(&self, n: u32) -> Result<(), String> {
+        if (self.min..=self.max).contains(&n) {
+            return Ok(());
+        }
+        Err(format!("{} va de {} à {}", self.quoi, self.min, self.max))
+    }
+}
+
+/// Vérifie les réglages des images et des clips de l'application.
+pub fn validate_images(s: &Settings) -> Result<(), String> {
+    IMAGE_MAX_MB.verifier(s.image_max_mb)?;
+    IMAGE_MAX_COUNT.verifier(s.image_max_count)?;
+    CLIP_SECONDS.verifier(s.clip_seconds)?;
+    CLIP_FRAMES.verifier(s.clip_frames)
 }
 
 /// Vérifie les limites de l'application.
@@ -976,5 +1058,102 @@ mod tests {
             };
             assert!(validate_overrides(&bad_pct, agent).is_err());
         }
+    }
+
+    #[test]
+    fn image_limits_come_from_the_application_or_the_project_and_are_bounded() {
+        let app = Settings::default();
+        assert_eq!(validate_images(&app), Ok(()));
+        let e = app.effective(&Overrides::default(), None);
+        assert_eq!(
+            (
+                e.image_max_mb,
+                e.image_max_count,
+                e.clip_seconds,
+                e.clip_frames
+            ),
+            (5, 8, 5, 4)
+        );
+        assert_eq!(app.capture_shortcut, "Ctrl+Alt+C");
+        let tous = Overrides {
+            image_max_mb: Some(2),
+            image_max_count: Some(3),
+            clip_seconds: Some(9),
+            clip_frames: Some(6),
+            ..Default::default()
+        };
+        assert_eq!(validate_overrides(&tous, false), Ok(()));
+        let e = app.effective(&tous, None);
+        assert_eq!(
+            (
+                e.image_max_mb,
+                e.image_max_count,
+                e.clip_seconds,
+                e.clip_frames
+            ),
+            (2, 3, 9, 6)
+        );
+        // Ces réglages n'existent pas pour un agent, qui n'y change rien.
+        assert_eq!(
+            app.effective(&Overrides::default(), Some(&tous))
+                .image_max_mb,
+            5
+        );
+
+        type Cas = (
+            &'static str,
+            fn(&mut Overrides, u32),
+            fn(&mut Settings, u32),
+            u32,
+            u32,
+        );
+        let cas: [Cas; 4] = [
+            (
+                "imageMaxMb",
+                |o, n| o.image_max_mb = Some(n),
+                |s, n| s.image_max_mb = n,
+                1,
+                20,
+            ),
+            (
+                "imageMaxCount",
+                |o, n| o.image_max_count = Some(n),
+                |s, n| s.image_max_count = n,
+                1,
+                20,
+            ),
+            (
+                "clipSeconds",
+                |o, n| o.clip_seconds = Some(n),
+                |s, n| s.clip_seconds = n,
+                1,
+                30,
+            ),
+            (
+                "clipFrames",
+                |o, n| o.clip_frames = Some(n),
+                |s, n| s.clip_frames = n,
+                2,
+                20,
+            ),
+        ];
+        for (nom, projet, application, min, max) in cas {
+            for (n, bon) in [(min, true), (max, true), (min - 1, false), (max + 1, false)] {
+                let mut o = Overrides::default();
+                projet(&mut o, n);
+                let mut s = Settings::default();
+                application(&mut s, n);
+                assert_eq!(validate_overrides(&o, false).is_ok(), bon, "{nom} {n}");
+                assert_eq!(validate_images(&s).is_ok(), bon, "{nom} {n}");
+            }
+            let mut o = Overrides::default();
+            projet(&mut o, min);
+            let e = validate_overrides(&o, true).unwrap_err();
+            assert!(e.contains(nom), "{e}");
+        }
+        assert_eq!(
+            CLIP_FRAMES.verifier(1).unwrap_err(),
+            "le nombre d'images d'un clip va de 2 à 20"
+        );
     }
 }

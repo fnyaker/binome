@@ -4,7 +4,7 @@
 //! <dossier des sauvegardes>/<id projet>/
 //!   2026-12-22T06-30-05Z-automatique/
 //!     sauvegarde.json  projet, date, raison, format, taille
-//!     project.json, projet.loro, journal.sqlite, espace-agents/…
+//!     project.json, projet.loro, journal.sqlite, images/, espace-agents/…
 //! ```
 //!
 //! Un fichier inchangé est un lien physique vers celui de la sauvegarde
@@ -426,6 +426,16 @@ impl Store {
         verifier(en_cours)?;
         for nom in [JOURNAL_FILE, SNAPSHOT_FILE, INDEX_FILE] {
             copie.donnee(&en_cours.join(nom), nom)?;
+        }
+        // Les images jointes aux messages sont des données de Binome : toujours
+        // copiées, après le journal qui les cite.
+        let images = source.join(crate::images::DOSSIER);
+        if images.is_dir() {
+            copie.dossier(
+                &images,
+                &en_cours.join(crate::images::DOSSIER),
+                Path::new(crate::images::DOSSIER),
+            )?;
         }
         let fichiers = source.join(FICHIERS);
         if options.fichiers && fichiers.is_dir() {

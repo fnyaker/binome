@@ -58,6 +58,8 @@ pub(super) struct NetworkPolicy {
     pub(super) agent_id: String,
     pub(super) harness: String,
     pub(super) session: Arc<NetSession>,
+    /// Les hôtes des serveurs MCP que l'humain a donnés à l'agent.
+    pub(super) mcp_hosts: Vec<String>,
 }
 
 impl Policy for NetworkPolicy {
@@ -89,10 +91,12 @@ impl Inner {
             .store
             .project(&self.project_id)
             .map_err(|e| format!("projet illisible : {e}"))?;
-        let Some(agent) = project.agents.iter().find(|a| a.id == policy.agent_id) else {
+        // Une recette lancée par l'humain suit les réglages du projet.
+        let agent = project.agents.iter().find(|a| a.id == policy.agent_id);
+        if agent.is_none() && policy.agent_id != super::recettes::RECETTES {
             return Err("l'agent n'est plus dans le projet".into());
-        };
-        let effective = self.effective(&project, Some(&agent.overrides));
+        }
+        let effective = self.effective(&project, agent.map(|a| &a.overrides));
         let verdict = Rules::of(&effective, &policy.harness).verdict(host);
         let mode = effective.approval(ApprovalKind::Network);
         let session = &policy.session;
@@ -108,6 +112,9 @@ impl Inner {
                     .unwrap_or(false) =>
             {
                 Some("autorisé par l'humain (retenu)")
+            }
+            Verdict::NotListed if policy.mcp_hosts.iter().any(|h| h == host) => {
+                Some("autorisé (serveur MCP)")
             }
             Verdict::NotListed if mode == ApprovalMode::Auto => Some("autorisé (automatique)"),
             _ => None,

@@ -392,6 +392,17 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
 .agent-folders { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); }
 .workdir { margin: 0 0 var(--space-8); word-break: break-all; }
 
+/* ---- Serveurs MCP ajoutés (docs/serveurs-mcp.md) ---- */
+.serveurs-table td.mono { word-break: break-all; }
+.serveurs-table label { display: block; }
+.serveur-saisie {
+  display: grid; gap: var(--space-8); margin-top: var(--space-8); padding: var(--space-12);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-field); background: var(--surface-1);
+}
+.serveur-saisie > label:not(.serveur-office) { display: grid; grid-template-columns: 9rem 1fr; gap: var(--space-8); align-items: start; }
+.serveur-saisie > p { margin: 0 0 0 calc(9rem + var(--space-8)); }
+.serveur-saisie textarea { resize: vertical; }
+
 /* Sécurité (docs/securite.md) : l'arrêt d'urgence reste visible partout, au-dessus des panneaux. */
 .emergency {
   position: fixed; left: var(--space-16); bottom: var(--space-16); z-index: var(--z-urgence);
@@ -472,6 +483,20 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-8);
   color: var(--text-dim); padding: var(--space-12); text-align: center;
 }
+/* La carte Aperçu (docs/apercu.md) : l'application réduite à sa place. */
+.apercu-tailles { display: inline-flex; gap: var(--space-4); }
+.apercu .carte-marques button[aria-pressed="true"], .apercu .carte-marques button[aria-expanded="true"] { border-color: var(--accent-ink); color: var(--text); }
+.apercu .carte-marques a.small { font-size: var(--size-11); padding: 0 var(--space-8); align-self: center; }
+.apercu-scene { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; }
+.apercu-page { position: absolute; top: 0; left: 50%; border: none; color-scheme: light; background: Canvas; transform-origin: top center; }
+.apercu-echec { max-height: 40%; overflow: auto; padding: var(--space-4) var(--space-16); border-bottom: 1px solid var(--line); color: var(--danger); }
+.apercu-echec p { margin: 0 0 var(--space-4); color: var(--text); }
+.apercu-echec pre, .apercu-journal { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.apercu-journal { max-height: 40%; overflow: auto; padding: var(--space-8) var(--space-16); border-bottom: 1px solid var(--line); }
+.apercu-recettes { margin: 0; padding: var(--space-8) var(--space-16); list-style: none; display: flex; flex-direction: column; gap: var(--space-4); max-height: 40%; overflow: auto; border-bottom: 1px solid var(--line); text-align: left; }
+.apercu-recettes li { display: flex; align-items: center; gap: var(--space-8); }
+.apercu-commande { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.carte-figee .apercu-recettes { border: none; }
 .reseau-cartes { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--text-dim); }
 .reseau-cartes select { min-height: 0; font-size: var(--size-12); }
 /* L'éditeur du code d'une carte : le code à gauche, l'historique à droite. */
@@ -500,3 +525,33 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
 .param-ligne { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-8); padding: var(--space-8) 0; border-bottom: 1px solid var(--line); }
 .param-ligne label { display: grid; gap: var(--space-4); flex: 1 1 140px; }
 .param-gestes { display: flex; gap: var(--space-4); }
+
+/* Images jointes et captures d'écran (docs/captures.md). */
+.chat-images { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-top: var(--space-4); }
+.images-jointes { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-8); margin: 0 0 var(--space-8); padding: 0; }
+.images-jointes li > span { display: flex; justify-content: space-between; align-items: center; }
+.images-jointes img, .vignette img {
+  display: block; width: 96px; height: 64px; object-fit: cover;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-field); background: var(--surface-1);
+}
+.vignette { padding: 0; height: auto; border: 0; background: none; cursor: zoom-in; }
+.vignette img { width: 144px; height: 96px; }
+.image-grande { display: block; max-width: 100%; max-height: 66vh; margin: 0 auto; }
+.images-avertissement { margin-bottom: var(--space-8); padding: var(--space-8); border: 1px solid var(--warning); border-radius: var(--radius-field); }
+.images-avertissement p { margin: 0; }
+.images-avertissement .permission-actions { margin-top: var(--space-8); }
+/* Le témoin du partage reste visible tant que l'écran est partagé. */
+.partage {
+  display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-12);
+  border-bottom: 1px solid var(--danger); background: var(--surface-1);
+}
+.partage-texte { flex: 1; color: var(--danger); font-weight: 600; font-size: var(--size-12); }
+.chat-panel.collapsed .partage {
+  position: fixed; right: var(--space-16); bottom: var(--space-16); z-index: var(--z-notice);
+  border: 1px solid var(--danger); border-radius: var(--radius-pill); box-shadow: var(--shadow-2);
+}
+.editeur-outils { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.editeur-outils .active { background: var(--accent-wash); font-weight: 600; }
+.editeur-image { position: relative; width: fit-content; margin: 0 auto; }
+.editeur-image canvas { display: block; max-width: 100%; max-height: 56vh; cursor: crosshair; touch-action: none; }
+.editeur-zone { position: absolute; border: 2px dashed var(--danger); pointer-events: none; }

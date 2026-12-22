@@ -32,6 +32,8 @@ import Modal from "./Modal";
 import { DomainesField, ListesReseau } from "./Reseau";
 import SauvegardesSection from "./SauvegardesSection";
 import SecretsSection from "./SecretsSection";
+import ServeursMcpSection from "./ServeursMcpSection";
+import CapturesSection from "./CapturesSection";
 import VoixSection from "./VoixSection";
 
 /** Liste déroulante d'une option de session (modèle, effort). `null` : la
@@ -406,10 +408,17 @@ export default function SettingsDialog(props: { onClose: () => void }) {
 
             <VoixSection settings={s()} save={save} />
 
+            <CapturesSection settings={s()} save={save} />
+
             <FoldersSection
               folders={s().extraFolders ?? []}
               onPc={s().containers === "off"}
               onChange={(list) => saveFolders(s(), list)}
+            />
+
+            <ServeursMcpSection
+              serveurs={s().mcpServers ?? []}
+              onChange={(mcpServers) => saveVerifie({ ...s(), mcpServers })}
             />
 
             <section>

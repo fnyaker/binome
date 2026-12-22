@@ -59,6 +59,10 @@ pub struct Room {
     pub(crate) bus: Mutex<binome_core::bus::Bus>,
     /// La surveillance des fichiers que lisent les cartes.
     pub(crate) liens: crate::cartes::fichiers::Liens,
+    /// Les captures d'écran qui attendent dans le compositeur.
+    pub(crate) captures: crate::images::Captures,
+    /// Les recettes lancées et l'aperçu (voir `docs/apercu.md`).
+    pub(crate) atelier: crate::recettes::Atelier,
 }
 
 impl Room {
@@ -95,6 +99,8 @@ impl Room {
             cartes: Default::default(),
             bus: Mutex::new(bus),
             liens: Default::default(),
+            captures: Default::default(),
+            atelier: Default::default(),
         });
         room.regler_fichiers();
         room.retenir_les_taches();
@@ -196,6 +202,7 @@ impl Room {
 
     pub fn set_peer(&self, conn: ConnId, peer: Peer) {
         self.peers.lock().unwrap().insert(conn, peer.clone());
+        self.captures.signe();
         self.broadcast_json(conn, &ServerMsg::Presence { peer });
     }
 
@@ -249,6 +256,7 @@ impl Room {
             self.closed.store(true, Ordering::Release);
         }
         self.chat.shutdown();
+        self.arreter_recettes();
         self.broadcast_json(
             ENGINE_CONN,
             &ServerMsg::Closed {
