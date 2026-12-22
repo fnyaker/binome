@@ -328,7 +328,7 @@ impl Session<'_> {
                     Some(self.conclure().await)
                 }
             },
-            Message::Close(_) => None,
+            // Après un `Close`, il n'y a plus rien à lire : la boucle finit.
             _ => Some(vec![]),
         }
     }

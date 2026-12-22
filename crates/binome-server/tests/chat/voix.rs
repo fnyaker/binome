@@ -413,6 +413,8 @@ async fn attends_annule_et_les_boutons() {
     m.son(600, 0.0).await;
     m.son(900, 9000.0).await;
     m.ecrire(json!({ "type": "fin" })).await;
+    // Le son qui était encore en route ne rouvre rien.
+    m.son(900, 9000.0).await;
     assert_eq!(m.de_type("envoyee").await["texte"], "Dernière phrase");
     m.de_type("fini").await;
     assert_eq!(m.lire().await, None);
