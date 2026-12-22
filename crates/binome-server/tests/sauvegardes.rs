@@ -345,6 +345,8 @@ async fn an_old_project_is_converted_when_it_opens() {
 #[tokio::test]
 async fn a_newer_project_refuses_every_change() {
     let b = Banc::new().await;
+    let actuel = b.state.store().create_project("Actuel").unwrap().id;
+    assert!(!b.state.room(&actuel).unwrap().lecture_seule());
     let id = b.state.store().create_project("Du futur").unwrap().id;
     let index = b.projets().join(&id).join("project.json");
     let mut v: Value = serde_json::from_slice(&fs::read(&index).unwrap()).unwrap();
@@ -353,7 +355,8 @@ async fn a_newer_project_refuses_every_change() {
     let avant = fs::read(b.projets().join(&id).join("projet.loro")).unwrap();
 
     let (_, projets) = b.api(Method::GET, "/api/projects", None).await;
-    assert_eq!(projets[0]["readOnly"], json!(true));
+    let futur = projets.as_array().unwrap().iter().find(|p| p["id"] == *id);
+    assert_eq!(futur.unwrap()["readOnly"], json!(true));
     let room = b.state.room(&id).unwrap();
     assert!(room.lecture_seule());
     assert!(b.contenu(&id).contains("Du futur"));
