@@ -129,11 +129,19 @@ async fn a_capture_waits_in_the_page_of_the_open_project() {
     // L'ouverture est finie quand le document (binaire) arrive.
     while !matches!(ws.next().await.unwrap().unwrap(), Message::Binary(_)) {}
 
+    // Sans terminal (un raccourci du bureau), une notification dit le résultat.
+    outil(bin.path(), "notify-send", "");
     let o = capture(data.path(), bin.path(), &["--projet", "ma maison"]).await;
     assert!(o.status.success(), "{o:?}");
     assert_eq!(
         String::from_utf8(o.stdout).unwrap(),
         "Capture jointe au message en cours de « Ma maison ».\n"
+    );
+    let appels = std::fs::read_to_string(bin.path().join("appels")).unwrap();
+    assert!(
+        appels
+            .ends_with("notify-send Binome Capture jointe au message en cours de « Ma maison ».\n"),
+        "{appels}"
     );
     let captures = tokio::time::timeout(Duration::from_secs(10), async {
         loop {

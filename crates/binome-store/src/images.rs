@@ -177,6 +177,11 @@ mod tests {
     }
 
     #[test]
+    fn an_unsent_image_waits_a_day() {
+        assert_eq!(DELAI_ORPHELINE.as_secs(), 86_400);
+    }
+
+    #[test]
     fn an_image_is_a_file_of_the_project_and_the_journal_keeps_its_reference() {
         let (dir, store, id) = banc();
         let image = store
