@@ -39,12 +39,24 @@ pub(crate) struct Lancement {
     pub(crate) porte: Option<Gate>,
 }
 
-/// Un port libre du PC, en ce moment.
+/// Les ports donnés aux applications. Le système prend les siens plus haut
+/// (à partir de 32768) pour toute connexion qui sort : un port tiré là-bas peut
+/// être repris avant que l'application ne l'ouvre.
+const PORTS: std::ops::Range<u16> = 20_000..30_000;
+
+/// Le prochain port libre du PC ; deux lancements n'ont jamais le même.
 fn port_libre() -> Result<u16, String> {
-    std::net::TcpListener::bind(("127.0.0.1", 0))
-        .and_then(|l| l.local_addr())
-        .map(|a| a.port())
-        .map_err(|e| format!("Aucun port libre : {e}."))
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static RANG: AtomicU32 = AtomicU32::new(0);
+    // Deux moteurs sur le même PC ne commencent pas au même endroit.
+    let depart = std::process::id().wrapping_mul(97);
+    PORTS
+        .map(|_| {
+            let rang = depart.wrapping_add(RANG.fetch_add(1, Ordering::Relaxed));
+            PORTS.start + (rang % PORTS.len() as u32) as u16
+        })
+        .find(|p| std::net::TcpListener::bind(("127.0.0.1", *p)).is_ok())
+        .ok_or_else(|| "Aucun port libre.".into())
 }
 
 /// La commande de la recette. Une construction passe après le reste du PC ;
@@ -241,6 +253,20 @@ impl Chat {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_launch_gets_a_free_port_that_the_system_never_takes() {
+        let donnes: Vec<u16> = (0..=PORTS.len()).map(|_| port_libre().unwrap()).collect();
+        assert!(donnes.iter().all(|p| (20_000..30_000).contains(p)));
+        let premiers: std::collections::HashSet<_> = donnes[..1000].iter().collect();
+        assert_eq!(premiers.len(), 1000, "jamais deux fois le même");
+        // Un port déjà ouvert est sauté.
+        let occupe = std::net::TcpListener::bind(("127.0.0.1", port_libre().unwrap())).unwrap();
+        let occupe = occupe.local_addr().unwrap().port();
+        let pris = std::net::TcpListener::bind(("127.0.0.1", occupe + 1));
+        assert_ne!(port_libre().unwrap(), occupe + 1);
+        drop(pris);
+    }
 
     #[test]
     fn a_build_runs_after_the_rest_a_server_does_not() {

@@ -13,6 +13,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use binome_core::loro::{ExportMode, LoroDoc};
 use binome_core::protocol::{Channel, ChatMessage, MessageStatus};
@@ -126,13 +127,19 @@ pub struct ProjectInfo {
 #[derive(Debug, Clone)]
 pub struct Store {
     root: PathBuf,
+    /// Tenu de la lecture à l'écriture d'un index de projet : le canevas qui
+    /// s'enregistre ne remet pas d'anciens réglages.
+    index: Arc<Mutex<()>>,
 }
 
 impl Store {
     pub fn open(root: impl Into<PathBuf>) -> Result<Self> {
         let root = root.into();
         fs::create_dir_all(&root)?;
-        Ok(Self { root })
+        Ok(Self {
+            root,
+            index: Arc::default(),
+        })
     }
 
     pub fn root(&self) -> &Path {
@@ -218,12 +225,14 @@ impl Store {
     /// Écrit l'instantané et met à jour l'index (nom, date de modification).
     pub fn save_snapshot(&self, id: &str, doc: &LoroDoc) -> Result<()> {
         let dir = self.dir(id)?;
-        let mut info = self.project_modifiable(id)?;
+        self.project_modifiable(id)?;
         let bytes = doc
             .export(ExportMode::Snapshot)
             .map_err(|e| StoreError::Loro(e.to_string()))?;
         write_atomic(&dir.join(SNAPSHOT_FILE), &bytes)?;
 
+        let _index = self.index.lock().unwrap();
+        let mut info = self.project_modifiable(id)?;
         if let Some(name) = ops::project_name(doc) {
             info.name = name;
         }
@@ -238,6 +247,7 @@ impl Store {
         id: &str,
         f: impl FnOnce(&mut ProjectInfo),
     ) -> Result<ProjectInfo> {
+        let _index = self.index.lock().unwrap();
         let current = self.project_modifiable(id)?;
         let mut next = current.clone();
         f(&mut next);
@@ -939,6 +949,33 @@ mod tests {
     use super::*;
     use binome_core::protocol::{ContextItem, ContextKind};
     use binome_core::schema::ROOT_CANVAS;
+
+    #[test]
+    fn saving_the_canvas_never_brings_old_settings_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let id = store.create_project("P").unwrap().id;
+        let fini = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                let autre = store.clone();
+                let doc = autre.load_doc(&id).unwrap();
+                while !fini.load(std::sync::atomic::Ordering::Relaxed) {
+                    autre.save_snapshot(&id, &doc).unwrap();
+                }
+            });
+            let perdu = (0..300).find(|i| {
+                let nom = format!("Agent {i}");
+                let agent = serde_json::json!({ "id": "a", "name": nom, "harness": "x" });
+                let agent = serde_json::from_value(agent).unwrap();
+                let ecrit = store.update_project(&id, |p| p.agents = vec![agent]);
+                std::thread::sleep(std::time::Duration::from_micros(200));
+                ecrit.is_err() || store.project(&id).unwrap().agents[0].name != nom
+            });
+            fini.store(true, std::sync::atomic::Ordering::Relaxed);
+            assert_eq!(perdu, None);
+        });
+    }
 
     #[test]
     fn create_list_load() {

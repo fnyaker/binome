@@ -119,7 +119,8 @@ impl Table {
         self.dernieres
             .values()
             .filter(|e| e.definition.serveur && e.definition.recharge == Recharge::Relance)
-            .filter(|e| e.etat() != Etat::Arretee)
+            // Dès l'arrêt demandé, même si le programme met du temps à finir.
+            .filter(|e| !e.arretee())
             .cloned()
             .collect()
     }
@@ -446,7 +447,8 @@ mod tests {
             let e = Execution::nouvelle(nom, serde_json::from_value(d).unwrap(), None);
             t.dernieres.insert(nom.into(), e);
         }
-        t.dernieres["arrete"].fausse_fin(Etat::Arretee);
+        t.dernieres["arrete"].arreter();
+        assert_ne!(t.dernieres["arrete"].etat(), Etat::Arretee, "pas encore");
         let suivies: Vec<_> = t.a_relancer().iter().map(|e| e.recette.clone()).collect();
         assert_eq!(suivies, ["suit"]);
     }

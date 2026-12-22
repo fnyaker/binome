@@ -235,11 +235,6 @@ impl Execution {
             .filter(|_| voulu && self.etat() != Etat::Arretee)
     }
 
-    #[cfg(test)]
-    pub(super) fn fausse_fin(&self, etat: Etat) {
-        self.finir(etat, None);
-    }
-
     fn finir(&self, etat: Etat, code: Option<i32>) {
         {
             let mut v = self.vie.lock().unwrap();
