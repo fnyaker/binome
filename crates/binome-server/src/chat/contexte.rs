@@ -339,23 +339,12 @@ impl Inner {
     }
 
     /// Demande un compactage ou un vidage, fait par la tâche de l'agent entre
-    /// deux tours. Un agent sans session n'a rien à compacter ni à vider.
+    /// deux tours. Sans session ouverte, elle dit qu'il n'y a rien à faire.
     fn request(self: &Arc<Self>, st: &mut State, agent: &ProjectAgent, control: Control) {
         let rt = st
             .agents
             .entry(agent.id.clone())
             .or_insert_with(super::Runtime::new);
-        if !rt.running && rt.session.is_none() {
-            let what = match control {
-                Control::Compact => "compacter",
-                Control::Clear => "vider",
-            };
-            let text = format!(
-                "« {} » n'a pas de session ouverte : rien à {what}.",
-                agent.name
-            );
-            return self.post_system(st, &text);
-        }
         rt.control = Some(control);
         if !rt.running {
             rt.running = true;
