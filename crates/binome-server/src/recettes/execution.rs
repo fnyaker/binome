@@ -20,10 +20,10 @@ use super::apercu::{self, Cible};
 use crate::chat::recettes::Lancement;
 use crate::room::Room;
 
-/// Le journal garde la fin d'une sortie, au plus tant d'octets.
-const JOURNAL_MAX: usize = 4 * 1024 * 1024;
-/// Une ligne plus longue est coupée en plusieurs.
-const LIGNE_MAX: u64 = 64 * 1024;
+/// Le journal garde la fin d'une sortie, au plus 4 Mio.
+const JOURNAL_MAX: usize = 4_194_304;
+/// Une ligne plus longue (64 Kio) est coupée en plusieurs.
+const LIGNE_MAX: u64 = 65_536;
 /// Entre deux essais d'un serveur qui démarre.
 const PAS: Duration = Duration::from_millis(150);
 /// Laissé à un programme pour finir proprement.

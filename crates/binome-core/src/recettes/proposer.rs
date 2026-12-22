@@ -249,6 +249,15 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
 
+    #[test]
+    fn a_target_is_neither_a_variable_nor_a_command() {
+        assert_eq!(cible("tester:"), Some("tester"));
+        assert_eq!(cible("@tester arg: autre"), Some("tester"));
+        for ligne in ["x := 1", "  a: b", "\ta: b", "# a: b", "sans", ":"] {
+            assert_eq!(cible(ligne), None, "{ligne}");
+        }
+    }
+
     fn projet(fichiers: &[(&str, &str)]) -> Recettes {
         let f: HashMap<String, String> = fichiers
             .iter()

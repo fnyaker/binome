@@ -126,6 +126,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_size_limit_is_reached_exactly() {
+        // Dix lignes de 400 caractères, retour à la ligne compris.
+        let pleine = "a".repeat(399);
+        let mut lignes = vec![pleine.as_str(); CARACTERES / 400];
+        assert_eq!(CARACTERES % 400, 0);
+        assert!(!borner(&lignes, 0).contains("lignes de plus"));
+        lignes.push("b");
+        assert!(borner(&lignes, 0).ends_with("… (1 lignes de plus dans le journal)"));
+    }
+
+    #[test]
     fn colors_titles_and_progress_bars_go_away() {
         assert_eq!(
             nettoyer(
