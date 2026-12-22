@@ -383,6 +383,9 @@ struct Client {
     /// Le type de chaque trame reçue à la connexion, dans l'ordre.
     opening: Vec<String>,
     history: Value,
+    /// Le dernier compteur des changements en attente reçu : il peut arriver
+    /// avant une autre trame attendue, l'ordre n'est pas garanti.
+    pending: Value,
 }
 
 impl Client {
@@ -404,6 +407,7 @@ impl Client {
                         ws,
                         opening,
                         history,
+                        pending: Value::Null,
                     };
                 }
                 Message::Text(t) => {
@@ -447,6 +451,9 @@ impl Client {
                 .unwrap();
             let Message::Text(t) = frame else { continue };
             let v: Value = serde_json::from_str(&t).unwrap();
+            if v["type"] == "pending" {
+                self.pending = v["counts"].clone();
+            }
             let hit = pred(&v);
             seen.push(v);
             if hit {

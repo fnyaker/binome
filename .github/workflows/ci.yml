@@ -16,6 +16,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # whisper.cpp se compile sinon pour le processeur de la machine : repris du
+  # cache sur un autre modèle de processeur, il plante (« illegal instruction »).
+  GGML_NATIVE: "OFF"
 
 jobs:
   # Tests unitaires et d'intégration Rust, puis test navigateur sur le vrai moteur.
@@ -37,6 +40,9 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Un cache par façon de compiler whisper.cpp.
+          env-vars: GGML
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --all
@@ -107,6 +113,9 @@ jobs:
           npm run build
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Un cache par façon de compiler whisper.cpp.
+          env-vars: GGML
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-mutants
