@@ -242,6 +242,15 @@ mod tests {
     }
 
     #[test]
+    fn une_liste_d_appareils_illisible_n_est_pas_une_liste_vide() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        assert!(store.appareils().unwrap().is_empty());
+        std::fs::create_dir(store.fichier_appareils()).unwrap();
+        assert!(store.appareils().is_err());
+    }
+
+    #[test]
     fn un_appareil_se_retrouve_par_son_jeton_jamais_ecrit() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(dir.path()).unwrap();

@@ -370,9 +370,13 @@ async fn a_slow_opening_never_undoes_a_later_closing() {
         )
     };
     let suite = async {
-        while l.journal_tailscale().len() == avant {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+        let appele = async {
+            while l.journal_tailscale().len() == avant {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let appele = tokio::time::timeout(Duration::from_secs(10), appele).await;
+        appele.expect("Tailscale est appelé à chaque ouverture");
         let sante = async || {
             let r = l.depuis("GET", l.port, "/api/health").send().await;
             r.unwrap().status()
