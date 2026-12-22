@@ -123,15 +123,10 @@ pub fn chunks(segments: &[Segment], max: usize) -> Vec<Segment> {
             last.end = s.end;
             continue;
         }
-        let mut start = s.start;
-        while s.end - start > max {
-            out.push(Segment {
-                start,
-                end: start + max,
-            });
-            start += max;
-        }
-        out.push(Segment { start, end: s.end });
+        out.extend((s.start..s.end).step_by(max).map(|start| Segment {
+            start,
+            end: s.end.min(start + max),
+        }));
     }
     out
 }
