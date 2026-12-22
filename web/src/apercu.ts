@@ -88,3 +88,21 @@ export function enCours(e: Execution | undefined): boolean {
 export function adresseDe(adresses: Record<string, string>, e: Execution | undefined): string | null {
   return (e?.montree && adresses[e.recette]) || null;
 }
+
+/** Lit les recettes sans revenir en arrière : si le WebSocket annonce un état
+ * pendant que la réponse arrive, c'est lui le plus récent. */
+export function relecture(lister: () => Promise<TableauRecettes>) {
+  let annonces = 0;
+  let dernieres: Execution[] = [];
+  return {
+    recevoir(executions: Execution[]) {
+      annonces += 1;
+      dernieres = executions;
+    },
+    async lire(): Promise<TableauRecettes> {
+      const avant = annonces;
+      const t = await lister();
+      return annonces === avant ? t : { ...t, executions: dernieres };
+    },
+  };
+}

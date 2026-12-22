@@ -310,6 +310,12 @@ impl Room {
             .collect()
     }
 
+    /// L'état des recettes pour qui se connecte ; rien si aucune n'a tourné.
+    pub(crate) fn recettes_msg(&self) -> Option<ServerMsg> {
+        let executions = self.executions();
+        (!executions.is_empty()).then_some(ServerMsg::Recettes { executions })
+    }
+
     /// Une annonce à la fois : sinon un état lu avant un autre pourrait partir
     /// après lui, et l'interface garderait l'ancien.
     fn annoncer_recettes(&self) {

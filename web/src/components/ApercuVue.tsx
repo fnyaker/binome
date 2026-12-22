@@ -6,7 +6,7 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 
 import { api } from "../api";
-import { type Execution, TAILLES, type TableauRecettes, type Taille, adresseDe, apercuDe, cadrer, dire, enCours } from "../apercu";
+import { type Execution, TAILLES, type TableauRecettes, type Taille, adresseDe, apercuDe, cadrer, dire, enCours, relecture } from "../apercu";
 import type { ProjectSync } from "../sync";
 
 /** Le journal ouvert se relit à ce rythme tant que la recette tourne. */
@@ -32,9 +32,10 @@ export default function ApercuVue(props: {
   const [passage, setPassage] = createSignal(0);
   let scene: HTMLDivElement | undefined;
 
+  const lecture = relecture(() => api.recettes.lister(projet));
   const relire = async () => {
     try {
-      setTableau(await api.recettes.lister(projet));
+      setTableau(await lecture.lire());
     } catch (e) {
       setErreur((e as Error).message);
     }
@@ -92,6 +93,7 @@ export default function ApercuVue(props: {
   };
 
   const fin = props.sync.surRecettes((executions) => {
+    lecture.recevoir(executions);
     const t = tableau();
     // Une recette inconnue : son fichier vient de changer.
     if (t && executions.every((e) => t.recettes[e.recette])) setTableau({ ...t, executions });

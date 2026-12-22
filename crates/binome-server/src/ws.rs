@@ -64,6 +64,9 @@ async fn session(socket: WebSocket, room: Arc<Room>, state: AppState) -> anyhow:
     if let Some(captures) = room.captures_msg() {
         send_json(&mut tx, &captures).await?;
     }
+    if let Some(recettes) = room.recettes_msg() {
+        send_json(&mut tx, &recettes).await?;
+    }
     tx.send(Message::Binary(
         Frame::Snapshot(room.snapshot()?).encode().into(),
     ))
@@ -132,6 +135,9 @@ async fn session(socket: WebSocket, room: Arc<Room>, state: AppState) -> anyhow:
                         send_json(&mut tx, &room.chat().history()).await?;
                         if let Some(captures) = room.captures_msg() {
                             send_json(&mut tx, &captures).await?;
+                        }
+                        if let Some(recettes) = room.recettes_msg() {
+                            send_json(&mut tx, &recettes).await?;
                         }
                     }
                     Err(RecvError::Closed) => break,
