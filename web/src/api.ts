@@ -671,8 +671,9 @@ const routeCarte = (projet: string, carte: string, reste: string) =>
 /** Les routes des cartes HTML/JS (docs/cartes.md). */
 export const carteApi = {
   /** L'adresse de la page de la carte sur l'origine des cartes, et son réseau. */
-  adresse: (projet: string, carte: string, hote: string, theme: string | null) => {
+  adresse: (projet: string, carte: string, hote: string, theme: string | null, gels = 0) => {
     const q = new URLSearchParams({ hote });
+    if (gels) q.set("gels", String(gels));
     if (theme) q.set("theme", theme);
     return appelCarte<{ adresse: string; reseau: { sorte: string; origines: string[] } }>(
       routeCarte(projet, carte, `/adresse?${q}`),

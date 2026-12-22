@@ -13,6 +13,7 @@ use binome_core::{Actor, ActorKind, cartes, ops};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::origine::nom_de_carte;
 use super::{Erreur, MAX_DEMANDES, acteur, outils};
 use crate::acces::Provenance;
 use crate::bus::{Auteur, Refus as BusRefus};
@@ -72,6 +73,10 @@ pub(crate) fn salle_et_carte(
 pub(crate) struct AdresseQuery {
     hote: Option<String>,
     theme: Option<String>,
+    /// Combien de fois la carte s'est figée : au-delà de 0, elle a un nom à
+    /// elle, donc son processus dans le navigateur.
+    #[serde(default)]
+    gels: u32,
 }
 
 /// L'autre nom local de la machine que celui de l'interface : la carte vit
@@ -103,6 +108,9 @@ pub(crate) async fn adresse(
         Provenance::Distante => s.acces().actif().map(|a| a.origine_cartes()),
     };
     let origine = distante.unwrap_or_else(|| {
+        if q.gels > 0 {
+            return format!("http://{}:{port}", nom_de_carte(&billet, q.gels));
+        }
         let hote = autre_hote(q.hote.as_deref().unwrap_or("localhost"));
         format!("http://{hote}:{port}")
     });

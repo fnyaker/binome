@@ -122,6 +122,20 @@ pub(crate) fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
+/// Le nom à elle d'une carte qui s'est figée `gels` fois : un nouveau à chaque
+/// fois, le processus figé garde l'ancien.
+pub(crate) fn nom_de_carte(billet: &str, gels: u32) -> String {
+    format!("carte-{billet}-{gels}.localhost")
+}
+
+/// Cet `Host` est-il le nom d'une carte ? Il mène à cette machine.
+fn est_nom_de_carte(hote: &str) -> bool {
+    hote.split(':')
+        .next()
+        .and_then(|n| n.strip_prefix("carte-")?.strip_suffix(".localhost"))
+        .is_some_and(|n| n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+}
+
 /// Seuls les noms locaux de la machine sont servis (contre le DNS rebinding) ;
 /// celui d'un aperçu mène à son application, et à rien d'autre.
 async fn nom_local(State(s): State<AppState>, req: Request, next: Next) -> Response {
@@ -138,6 +152,9 @@ async fn nom_local(State(s): State<AppState>, req: Request, next: Next) -> Respo
         return apercu::servir(&s, &billet, vue, req).await;
     }
     let exterieur = de_l_exterieur(&req);
+    if est_nom_de_carte(hote) && !exterieur {
+        return next.run(req).await;
+    }
     if s.acces()
         .provenance_carte(req.headers(), exterieur)
         .is_none()
@@ -177,7 +194,7 @@ async fn page(
         .and_then(|h| h.to_str().ok())
         .unwrap_or("localhost");
     // Un autre appareil ne vient qu'en HTTPS.
-    let schema = if is_local_authority(hote) {
+    let schema = if is_local_authority(hote) || est_nom_de_carte(hote) {
         "http"
     } else {
         "https"

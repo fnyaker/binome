@@ -180,6 +180,32 @@ test("une carte qui boucle est figée, puis se recharge", async ({ page }) => {
   await expect(carte.locator(".carte-figee")).toHaveCount(0);
 });
 
+test("une carte qui boucle n'arrête pas les autres, et repart à côté d'elles", async ({ page }) => {
+  await nouveauProjet(page, "Cartes voisines");
+  await outil(page, "creer_carte", {
+    titre: "Voisine",
+    html: '<p id="n">0</p>',
+    js: "let n = 0; setInterval(() => { document.getElementById('n').textContent = ++n; }, 100);",
+  });
+  const voisine = page.frameLocator('iframe[title="Voisine"]').locator("#n");
+  await expect(voisine).not.toHaveText("0");
+  await outil(page, "creer_carte", {
+    titre: "Boucle",
+    html: '<p id="p">prête</p>',
+    // Elle boucle encore une fois seule dans son processus, puis se tient.
+    js: "if (!location.hostname.endsWith('-2.localhost')) setTimeout(() => { for (;;) {} }, 300);",
+  });
+  const boucle = page.locator(".element.carte").filter({ has: page.locator(".carte-figee") });
+  await expect(boucle).toHaveCount(1, { timeout: 30_000 });
+  await expect(boucle.locator(".carte-titre")).toHaveValue("Boucle");
+  const avant = Number(await voisine.textContent({ timeout: 2000 }));
+  await expect.poll(async () => Number(await voisine.textContent({ timeout: 2000 }))).toBeGreaterThan(avant);
+  // La voisine n'est accusée de rien.
+  await expect(page.locator(".carte-marque.danger")).toHaveCount(1);
+  await boucle.locator(".carte-figee").getByRole("button", { name: "Recharger" }).click();
+  await expect(page.frameLocator('iframe[title="Boucle"]').locator("#p")).toHaveText("prête");
+});
+
 test("l'humain édite le code d'une carte et revient à une version", async ({ page }) => {
   await nouveauProjet(page, "Cartes éditées");
   await page.getByRole("button", { name: "+ Carte" }).click();

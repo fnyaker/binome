@@ -1222,6 +1222,37 @@ async fn the_card_origin_serves_the_page_with_a_strict_policy() {
 
     // La page, par l'origine des cartes (nom local exigé).
     let billet = autre.split("/c/").nth(1).unwrap();
+    // Figée, elle repart sous un nom à elle, donc dans son processus.
+    let seule: Value = e
+        .get_carte(&id, "/adresse?hote=localhost&gels=2")
+        .await
+        .json()
+        .await
+        .unwrap();
+    let nom = format!("carte-{billet}-2.localhost:{port}");
+    assert_eq!(seule["adresse"], format!("http://{nom}/c/{billet}"));
+    let sous = |hote: String| {
+        http()
+            .get(format!("http://{origine}/c/{billet}"))
+            .header("host", hote)
+    };
+    let page = sous(nom.clone()).send().await.unwrap();
+    assert_eq!(page.status(), 200);
+    let csp = page.headers()["content-security-policy"].to_str().unwrap();
+    assert!(csp.contains(&format!("img-src http://{nom} ")), "{csp}");
+    let dehors = sous(nom.clone()).header("x-forwarded-for", "10.0.0.9");
+    assert_eq!(dehors.send().await.unwrap().status(), 403);
+    for faux in [
+        format!("carte-{billet}-2.localhost.mal.exemple"),
+        "carte-a.b.localhost".into(),
+        "x-a.localhost".into(),
+    ] {
+        assert_eq!(
+            sous(faux.clone()).send().await.unwrap().status(),
+            403,
+            "{faux}"
+        );
+    }
     let page = http()
         .get(format!("http://{origine}/c/{billet}?theme=papier"))
         .header("host", format!("localhost:{port}"))
