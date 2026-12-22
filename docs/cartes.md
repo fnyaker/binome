@@ -681,7 +681,8 @@ manquants sont créés sous la racine.
 `postMessage` : la carte le charge par
 `/f/{jeton}/projet/…` (ou `/f/{jeton}/dossiers/<nom>/…`) sur l'origine des
 cartes. Le jeton (aléatoire, autre que le billet de sa page) vaut pour cette
-carte seule, tant que le moteur tourne ; le manifeste est relu à chaque requête ;
+carte et ce lecteur (le PC, ou un appareil associé) seuls, tant que le moteur
+tourne et que l'appareil n'est pas révoqué ; le manifeste est relu à chaque requête ;
 la réponse est envoyée par morceaux de 64 Kio, avec
 `Access-Control-Allow-Origin: *`, `nosniff`, `no-store` et
 `Content-Security-Policy: sandbox; default-src 'none'`. Tout refus répond 404.

@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use super::origine::nom_de_carte;
 use super::{Erreur, MAX_DEMANDES, acteur, outils};
-use crate::acces::Provenance;
+use crate::acces::{Associe, Provenance};
 use crate::bus::{Auteur, Refus as BusRefus};
 use crate::chat::canvas::{check_size, designation};
 use crate::chat::securite::ARCHIVED_TOOL_TEXT;
@@ -94,6 +94,7 @@ pub(crate) async fn adresse(
     State(s): State<AppState>,
     Path((projet, carte)): Path<(String, String)>,
     Extension(provenance): Extension<Provenance>,
+    appareil: Option<Extension<Associe>>,
     Query(q): Query<AdresseQuery>,
 ) -> Result<Json<Value>, Refus> {
     let port = s.origine().port().ok_or_else(|| {
@@ -102,7 +103,8 @@ pub(crate) async fn adresse(
             "L'origine des cartes n'est pas démarrée.".into(),
         )
     })?;
-    let billet = s.origine().billet(&projet, &carte);
+    let lecteur = appareil.map(|Extension(a)| a);
+    let billet = s.origine().billet(&projet, &carte, lecteur);
     let distante = match provenance {
         Provenance::Local => None,
         Provenance::Distante => s.acces().actif().map(|a| a.origine_cartes()),

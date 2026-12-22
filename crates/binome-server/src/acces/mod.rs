@@ -16,10 +16,13 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use axum::Router;
+use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{HeaderMap, Method, header};
+use axum::response::Response;
 use binome_store::Store;
 use binome_store::acces::{AccesDistant, Appareil, Mode, trouver};
+use futures_util::{StreamExt, stream};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use tokio::net::TcpListener;
@@ -56,8 +59,24 @@ const RELAIS: &str = "x-forwarded-for";
 /// Se termine quand une connexion doit s'arrêter ([`Acces::coupure`]).
 pub(crate) type Coupure = futures_util::future::BoxFuture<'static, ()>;
 
+/// Arrête la réponse `r` quand `coupure` se termine : une erreur, pour qu'une
+/// réponse coupée ne passe pas pour complète.
+pub(crate) fn jusqu_a(coupure: Coupure, r: Response) -> Response {
+    r.map(|corps| {
+        let etat = Some((corps.into_data_stream(), coupure));
+        Body::from_stream(stream::unfold(etat, |etat| async move {
+            let (mut corps, mut coupure) = etat?;
+            tokio::select! {
+                biased;
+                () = &mut coupure => Some((Err(axum::Error::new("accès coupé")), None)),
+                m = corps.next() => Some((m?, Some((corps, coupure)))),
+            }
+        }))
+    })
+}
+
 /// L'appareil qui a présenté son jeton.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Associe(pub(crate) String);
 
 /// Un code d'association vit cinq minutes, et sert une fois.

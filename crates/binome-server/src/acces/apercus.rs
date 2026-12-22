@@ -1,7 +1,8 @@
 //! Les aperçus vus d'un autre appareil. Sur le PC, chacun a son nom
 //! (`apercu-<billet>.localhost`) ; ici le nom du PC est le même pour tous,
 //! alors chacun prend un port. Le billet ouvre la porte une fois, un cookie
-//! la garde ouverte : un port seul ne montre rien.
+//! la garde ouverte : un port seul ne montre rien. Deux appareils qui regardent
+//! le même aperçu partagent son port, chacun avec son billet.
 
 use std::sync::Mutex;
 
@@ -10,14 +11,16 @@ use axum::extract::{Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 
+use super::Provenance;
 use crate::AppState;
+use crate::cartes::origine::Sujet;
 use crate::recettes::apercu::{self, Vue};
 
 const ENTREE: &str = "/.binome-apercu/";
 
 struct Emplacement {
     port: u16,
-    billet: Option<String>,
+    montre: Option<Sujet>,
     /// Le plus petit sert depuis le plus longtemps.
     tour: u64,
 }
@@ -29,7 +32,7 @@ impl Emplacements {
     pub(super) fn new(ports: Vec<u16>) -> Self {
         let vide = |port| Emplacement {
             port,
-            billet: None,
+            montre: None,
             tour: 0,
         };
         Self(Mutex::new(ports.into_iter().map(vide).collect()))
@@ -39,32 +42,38 @@ impl Emplacements {
         self.0.lock().unwrap().iter().map(|e| e.port).collect()
     }
 
-    /// Le port de ce billet : le sien, un libre, ou celui de l'aperçu demandé
+    /// Le port de cet aperçu : le sien, un libre, ou celui de l'aperçu demandé
     /// il y a le plus longtemps. `None` : aucun port réservé.
-    fn port_de(&self, billet: &str) -> Option<u16> {
+    fn port_de(&self, sujet: &Sujet) -> Option<u16> {
         let mut l = self.0.lock().unwrap();
         let tour = l.iter().map(|e| e.tour).max()? + 1;
         let i = l
             .iter()
-            .position(|e| e.billet.as_deref() == Some(billet))
+            .position(|e| e.montre.as_ref() == Some(sujet))
             .or_else(|| (0..l.len()).min_by_key(|i| l[*i].tour))?;
-        l[i].billet = Some(billet.to_string());
+        l[i].montre = Some(sujet.clone());
         l[i].tour = tour;
         Some(l[i].port)
     }
 
-    /// Le port et le billet de l'emplacement `i`.
-    fn voir(&self, i: usize) -> Option<(u16, String)> {
+    /// Le port de l'emplacement `i`, et ce qu'il montre.
+    fn voir(&self, i: usize) -> Option<(u16, Sujet)> {
         let l = self.0.lock().unwrap();
         let e = l.get(i)?;
-        Some((e.port, e.billet.clone()?))
+        Some((e.port, e.montre.clone()?))
     }
 }
 
 impl super::Actif {
-    /// L'adresse où un autre appareil voit l'aperçu de ce billet.
-    pub(crate) fn adresse_apercu(&self, billet: &str) -> Option<String> {
-        let port = self.emplacements.port_de(billet)?;
+    /// L'adresse où l'appareil de ce billet voit l'aperçu d'une recette.
+    pub(crate) fn adresse_apercu(
+        &self,
+        projet: &str,
+        recette: &str,
+        billet: &str,
+    ) -> Option<String> {
+        let sujet = (projet.to_string(), recette.to_string());
+        let port = self.emplacements.port_de(&sujet)?;
         Some(format!("{}{ENTREE}{billet}", self.origine_de(port)))
     }
 }
@@ -73,13 +82,15 @@ fn cookie(port: u16) -> String {
     format!("{}{port}", apercu::COOKIE)
 }
 
-fn porte(h: &HeaderMap, port: u16, billet: &str) -> bool {
+/// Les billets des cookies de ce port.
+fn billets(h: &HeaderMap, port: u16) -> impl Iterator<Item = &str> {
     h.get_all(header::COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(';'))
         .filter_map(|c| c.trim().split_once('='))
-        .any(|(n, v)| n == cookie(port) && v == billet)
+        .filter(move |(n, _)| *n == cookie(port))
+        .map(|(_, v)| v)
 }
 
 pub(super) fn router(state: AppState, i: usize) -> Router {
@@ -95,7 +106,7 @@ async fn servir(s: &AppState, i: usize, req: Request) -> Response {
     let Some(actif) = s.acces().actif() else {
         return refus();
     };
-    let Some((port, billet)) = actif.emplacements.voir(i) else {
+    let Some((port, montre)) = actif.emplacements.voir(i) else {
         return refus();
     };
     let hote = actif.hote(port);
@@ -106,7 +117,14 @@ async fn servir(s: &AppState, i: usize, req: Request) -> Response {
     if !demande.is_some_and(|h| h.eq_ignore_ascii_case(&hote)) {
         return refus();
     }
-    if req.uri().path().strip_prefix(ENTREE) == Some(&billet) {
+    // Le billet d'un appareil révoqué ne montre plus rien.
+    let ouvrir = |billet: &str| {
+        let ouvert = s.origine().apercu(billet, Provenance::Distante, s.acces());
+        ouvert.filter(|(sujet, _)| *sujet == montre)
+    };
+    if let Some(billet) = req.uri().path().strip_prefix(ENTREE)
+        && ouvrir(billet).is_some()
+    {
         // `Strict` suffit : Binome et l'aperçu sont le même site.
         let c = format!(
             "{}={billet}; Path=/; Secure; HttpOnly; SameSite=Strict",
@@ -119,7 +137,7 @@ async fn servir(s: &AppState, i: usize, req: Request) -> Response {
             (header::REFERRER_POLICY, "no-referrer"),
         ];
         let mut r = (StatusCode::SEE_OTHER, entetes).into_response();
-        if !porte(req.headers(), port, &billet) {
+        if billets(req.headers(), port).all(|b| b != billet) {
             // Le port montrait peut-être une autre application : rien d'elle
             // (stockage, service worker) ne doit rester pour celle-ci.
             r.headers_mut().insert(
@@ -129,10 +147,11 @@ async fn servir(s: &AppState, i: usize, req: Request) -> Response {
         }
         return r;
     }
-    if !porte(req.headers(), port, &billet) {
+    let Some((sujet, coupure)) = billets(req.headers(), port).find_map(ouvrir) else {
         return refus();
-    }
-    apercu::servir(s, &billet, Vue::distante(&hote, port), req).await
+    };
+    let vue = Vue::distante(&hote, port);
+    apercu::servir(s, &sujet, vue, coupure, req).await
 }
 
 #[cfg(test)]
@@ -142,15 +161,20 @@ mod tests {
     #[test]
     fn chaque_apercu_garde_son_port_tant_qu_il_y_a_de_la_place() {
         let e = Emplacements::new(vec![1, 2]);
+        let r = |nom: &str| ("p".to_string(), nom.to_string());
         assert_eq!(e.ports(), [1, 2]);
         assert_eq!(e.voir(0), None);
-        assert_eq!(e.port_de("a"), Some(1));
-        assert_eq!(e.port_de("b"), Some(2));
-        assert_eq!(e.port_de("a"), Some(1));
-        assert_eq!(e.port_de("c"), Some(2), "b attend depuis plus longtemps");
-        assert_eq!(e.voir(1), Some((2, "c".into())));
+        assert_eq!(e.port_de(&r("a")), Some(1));
+        assert_eq!(e.port_de(&r("b")), Some(2));
+        assert_eq!(e.port_de(&r("a")), Some(1));
+        assert_eq!(
+            e.port_de(&r("c")),
+            Some(2),
+            "b attend depuis plus longtemps"
+        );
+        assert_eq!(e.voir(1), Some((2, r("c"))));
         assert_eq!(e.voir(2), None);
-        assert_eq!(Emplacements::new(vec![]).port_de("a"), None);
+        assert_eq!(Emplacements::new(vec![]).port_de(&r("a")), None);
     }
 
     #[test]
@@ -160,10 +184,11 @@ mod tests {
             h.insert(header::COOKIE, v.parse().unwrap());
             h
         };
-        assert!(porte(&h("x=1; binome-apercu-7072=ab"), 7072, "ab"));
-        for faux in ["binome-apercu-7073=ab", "binome-apercu-7072=abc", "ab", ""] {
-            assert!(!porte(&h(faux), 7072, "ab"), "{faux}");
+        let lus = |h: &HeaderMap| billets(h, 7072).map(String::from).collect::<Vec<_>>();
+        assert_eq!(lus(&h("x=1; binome-apercu-7072=ab")), ["ab"]);
+        for faux in ["binome-apercu-7073=ab", "ab", ""] {
+            assert_eq!(lus(&h(faux)), [""; 0], "{faux}");
         }
-        assert!(!porte(&HeaderMap::new(), 7072, "ab"));
+        assert_eq!(lus(&HeaderMap::new()), [""; 0]);
     }
 }

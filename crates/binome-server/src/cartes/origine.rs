@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU16, Ordering};
 
 use axum::Router;
-use axum::extract::{Path, Query, Request, State};
+use axum::extract::{Extension, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -18,13 +18,17 @@ use serde::Deserialize;
 use tokio::net::TcpListener;
 
 use crate::AppState;
-use crate::acces::de_l_exterieur;
+use crate::acces::{Acces, Associe, Coupure, Provenance, de_l_exterieur, jusqu_a};
 use crate::recettes::apercu::{self, Vue};
 use crate::security::is_local_authority;
 
-/// Une carte : (projet, carte).
-type Cle = (String, String);
-/// billet → carte, et carte → billet.
+/// Ce qu'un billet montre : (projet, carte) ou (projet, recette).
+pub(crate) type Sujet = (String, String);
+
+/// Un billet appartient à qui l'a reçu : un appareil, ou le PC (`None`). Il
+/// s'éteint ainsi avec l'appareil, sans toucher à ceux des autres.
+type Cle = (Sujet, Option<Associe>);
+/// billet → clé, et clé → billet.
 type Billets = (HashMap<String, Cle>, HashMap<Cle, String>);
 
 /// Le port de l'origine des cartes, les billets des pages et les jetons
@@ -33,18 +37,19 @@ type Billets = (HashMap<String, Cle>, HashMap<Cle, String>);
 pub(crate) struct Origine {
     /// 0 tant que l'origine n'est pas démarrée.
     port: AtomicU16,
-    /// billet → (projet, carte), et l'inverse.
+    /// Ceux des pages des cartes.
     billets: Mutex<Billets>,
-    /// jeton des fichiers → (projet, carte), et l'inverse.
+    /// Les jetons de leurs fichiers.
     jetons: Mutex<Billets>,
-    /// billet d'un aperçu → (projet, recette), et l'inverse.
+    /// Ceux des aperçus.
     apercus: Mutex<Billets>,
 }
 
-/// Le billet d'une carte dans `b` : aléatoire, le même tant que le moteur tourne.
-fn billet_de(b: &Mutex<Billets>, projet: &str, carte: &str) -> String {
+/// Le billet de `lecteur` dans `b` : aléatoire, le même tant que le moteur
+/// tourne.
+fn billet_de(b: &Mutex<Billets>, projet: &str, objet: &str, lecteur: Option<Associe>) -> String {
     let mut b = b.lock().unwrap();
-    let cle = (projet.to_string(), carte.to_string());
+    let cle = ((projet.to_string(), objet.to_string()), lecteur);
     if let Some(billet) = b.1.get(&cle) {
         return billet.clone();
     }
@@ -52,6 +57,22 @@ fn billet_de(b: &Mutex<Billets>, projet: &str, carte: &str) -> String {
     b.0.insert(billet.clone(), cle.clone());
     b.1.insert(cle, billet.clone());
     billet
+}
+
+/// Ce que montre un billet présenté depuis `p`, et ce qui arrêtera la réponse.
+/// `None` : inconnu, présenté ailleurs que chez son lecteur, ou celui-ci n'a
+/// plus accès. À vérifier à chaque requête.
+fn sujet_de(
+    b: &Mutex<Billets>,
+    billet: &str,
+    p: Provenance,
+    acces: &Acces,
+) -> Option<(Sujet, Coupure)> {
+    let (sujet, lecteur) = b.lock().unwrap().0.get(billet).cloned()?;
+    if lecteur.is_some() != (p == Provenance::Distante) {
+        return None;
+    }
+    Some((sujet, acces.coupure(lecteur)?))
 }
 
 impl Origine {
@@ -71,32 +92,39 @@ impl Origine {
     }
 
     /// Le billet de la page d'une carte.
-    pub(crate) fn billet(&self, projet: &str, carte: &str) -> String {
-        billet_de(&self.billets, projet, carte)
+    pub(crate) fn billet(&self, projet: &str, carte: &str, lecteur: Option<Associe>) -> String {
+        billet_de(&self.billets, projet, carte, lecteur)
     }
 
     /// Le jeton des gros fichiers d'une carte : un autre que celui de sa
     /// page, valable pour elle seule (voir `docs/cartes.md` § 14).
-    pub(crate) fn jeton_fichiers(&self, projet: &str, carte: &str) -> String {
-        billet_de(&self.jetons, projet, carte)
+    pub(crate) fn jeton_fichiers(
+        &self,
+        projet: &str,
+        carte: &str,
+        lecteur: Option<Associe>,
+    ) -> String {
+        billet_de(&self.jetons, projet, carte, lecteur)
     }
 
-    /// Le billet de l'aperçu d'une recette, qui nomme son origine.
-    pub(crate) fn billet_apercu(&self, projet: &str, recette: &str) -> String {
-        billet_de(&self.apercus, projet, recette)
+    /// Le billet de l'aperçu d'une recette ; sur le PC, il nomme son origine.
+    pub(crate) fn billet_apercu(
+        &self,
+        projet: &str,
+        recette: &str,
+        lecteur: Option<Associe>,
+    ) -> String {
+        billet_de(&self.apercus, projet, recette, lecteur)
     }
 
-    /// La recette d'un billet d'aperçu.
-    pub(crate) fn recette(&self, billet: &str) -> Option<(String, String)> {
-        self.apercus.lock().unwrap().0.get(billet).cloned()
-    }
-
-    fn carte(&self, billet: &str) -> Option<(String, String)> {
-        self.billets.lock().unwrap().0.get(billet).cloned()
-    }
-
-    fn carte_du_jeton(&self, jeton: &str) -> Option<(String, String)> {
-        self.jetons.lock().unwrap().0.get(jeton).cloned()
+    /// La recette d'un billet d'aperçu, comme [`sujet_de`].
+    pub(crate) fn apercu(
+        &self,
+        billet: &str,
+        p: Provenance,
+        acces: &Acces,
+    ) -> Option<(Sujet, Coupure)> {
+        sujet_de(&self.apercus, billet, p, acces)
     }
 }
 
@@ -139,7 +167,7 @@ fn est_nom_de_carte(hote: &str) -> bool {
 
 /// Seuls les noms locaux de la machine sont servis (contre le DNS rebinding) ;
 /// celui d'un aperçu mène à son application, et à rien d'autre.
-async fn nom_local(State(s): State<AppState>, req: Request, next: Next) -> Response {
+async fn nom_local(State(s): State<AppState>, mut req: Request, next: Next) -> Response {
     let hote = req
         .headers()
         .get(header::HOST)
@@ -150,18 +178,22 @@ async fn nom_local(State(s): State<AppState>, req: Request, next: Next) -> Respo
             return StatusCode::FORBIDDEN.into_response();
         }
         let vue = Vue::locale(hote);
-        return apercu::servir(&s, &billet, vue, req).await;
+        let montre = s.origine().apercu(&billet, Provenance::Local, s.acces());
+        return match montre {
+            Some((sujet, coupure)) => apercu::servir(&s, &sujet, vue, coupure, req).await,
+            None => StatusCode::NOT_FOUND.into_response(),
+        };
     }
     let exterieur = de_l_exterieur(&req);
-    if est_nom_de_carte(hote) && !exterieur {
-        return next.run(req).await;
-    }
-    if s.acces()
-        .provenance_carte(req.headers(), exterieur)
-        .is_none()
-    {
+    let provenance = if est_nom_de_carte(hote) && !exterieur {
+        Some(Provenance::Local)
+    } else {
+        s.acces().provenance_carte(req.headers(), exterieur)
+    };
+    let Some(provenance) = provenance else {
         return StatusCode::FORBIDDEN.into_response();
-    }
+    };
+    req.extensions_mut().insert(provenance);
     next.run(req).await
 }
 
@@ -173,10 +205,12 @@ struct PageQuery {
 async fn page(
     State(s): State<AppState>,
     Path(billet): Path<String>,
+    Extension(provenance): Extension<Provenance>,
     Query(q): Query<PageQuery>,
     headers: HeaderMap,
 ) -> Response {
-    let Some((projet, id)) = s.origine().carte(&billet) else {
+    let billets = &s.origine().billets;
+    let Some(((projet, id), _)) = sujet_de(billets, &billet, provenance, s.acces()) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let Ok(room) = s.room(&projet) else {
@@ -298,15 +332,17 @@ async fn bibliotheque(Path(nom): Path<String>) -> Response {
 async fn fichier_de_carte(
     State(s): State<AppState>,
     Path((jeton, chemin)): Path<(String, String)>,
+    Extension(provenance): Extension<Provenance>,
 ) -> Response {
-    let Some((projet, id)) = s.origine().carte_du_jeton(&jeton) else {
+    let jetons = &s.origine().jetons;
+    let Some(((projet, id), coupure)) = sujet_de(jetons, &jeton, provenance, s.acces()) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let Ok(room) = s.room(&projet) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     match room.fichier_a_servir(&id, &chemin) {
-        Ok(reel) => super::fichiers::servir(&reel).await,
+        Ok(reel) => jusqu_a(coupure, super::fichiers::servir(&reel).await),
         Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
 }

@@ -21,7 +21,7 @@ Tout se règle sur le PC, dans Réglages, « Accès depuis un téléphone ». Un
 
 « Associer un appareil » montre un QR et un code de dix caractères, valable cinq minutes, une seule fois, et abandonné après dix essais faux. L'appareil l'échange contre **son** jeton (`POST /api/associer`), gardé dans son navigateur. Sur iOS, l'application installée n'a pas la mémoire de Safari : elle demande son propre code.
 
-Le moteur ne garde qu'une empreinte SHA-256 du jeton (`appareils.json`). « Retirer » ferme aussitôt les connexions de l'appareil ; fermer l'accès les ferme toutes. Une connexion s'abonne à ces coupures, puis revérifie l'appareil : une révocation faite pendant qu'elle s'ouvre l'arrête aussi.
+Le moteur ne garde qu'une empreinte SHA-256 du jeton (`appareils.json`). « Retirer » ferme aussitôt les connexions de l'appareil ; fermer l'accès les ferme toutes. Une connexion s'abonne à ces coupures, puis revérifie l'appareil : une révocation faite pendant qu'elle s'ouvre l'arrête aussi. Tout ce que l'appareil connaissait s'éteint avec lui : voir « Cartes et aperçus ».
 
 ## Ce qu'un appareil peut faire
 
@@ -37,7 +37,9 @@ Travailler : projets, fil, cartes, voix, approbations, arrêt d'urgence, recette
 
 ## Cartes et aperçus
 
-Les cartes gardent leur origine à part : même nom, port suivant. Sur le PC, chaque aperçu d'application a son nom (`apercu-….localhost`) ; de loin, il prend un **port** (3 réservés par défaut, 0 à 8), le moins récemment demandé cédant le sien. Le port seul ne montre rien : l'adresse donnée par Binome porte un billet, échangé contre un cookie de session. L'application se croit sur `localhost`, ce que les outils de développement attendent. Seule une recette déjà lancée a une adresse de loin.
+Les cartes gardent leur origine à part : même nom, port suivant. Sur le PC, chaque aperçu d'application a son nom (`apercu-….localhost`) ; de loin, il prend un **port** (3 réservés par défaut, 0 à 8), le moins récemment demandé cédant le sien. Le port seul ne montre rien : l'adresse donnée par Binome porte un billet, échangé contre un cookie de session. Deux appareils qui regardent le même aperçu partagent son port. L'application se croit sur `localhost`, ce que les outils de développement attendent. Seule une recette déjà lancée a une adresse de loin.
+
+Les billets des cartes (`/c/…`), de leurs fichiers (`/f/…`) et des aperçus appartiennent à **un** lecteur : cet appareil, ou le PC. Le moteur vérifie à chaque requête que le lecteur est encore associé, l'accès ouvert, et que la requête vient du bon côté. Révoquer un appareil éteint donc ses adresses et ses cookies, et coupe ce qui dure (WebSocket d'un aperçu, réponse sans fin, gros fichier en route), sans rien changer pour les autres appareils ni pour le PC. Après une fermeture puis une réouverture, un appareil encore associé retrouve les siennes. Une page déjà affichée reste à l'écran de l'appareil : la révocation ne l'efface pas.
 
 ## Limites
 
