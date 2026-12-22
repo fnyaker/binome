@@ -170,6 +170,27 @@ describe("les appels de la carte", () => {
   });
 });
 
+describe("l'ordre des écritures", () => {
+  it.each([
+    ["bus.emettre", "emettre", { sujet: "x" }],
+    ["canevas.modifier", "modifier", { id: "n2", champs: {} }],
+    ["fichiers.ecrire", "ecrireFichier", { chemin: "a", texte: "t" }],
+  ] as const)("%s : la suivante attend la fin de la précédente, réussie ou non", async (op, methode, args) => {
+    let refuser = (_: Error) => {};
+    hote[methode].mockReturnValueOnce(new Promise((_, non) => (refuser = non)));
+    pont.recevoir({ source: cadre, data: { binome: 1, n: 1, op, args } });
+    pont.recevoir({ source: cadre, data: { binome: 1, n: 2, op, args } });
+    await new Promise((r) => setTimeout(r, 5));
+    expect(hote[methode]).toHaveBeenCalledTimes(1);
+    // Une autre sorte d'écriture n'attend pas.
+    await appel(3, "demander", { question: "q" });
+    refuser(new Error("non"));
+    await vi.waitFor(() => expect(recu).toHaveLength(3));
+    expect(recu[1]).toEqual(ko(1, "non"));
+    expect(recu[2]).toMatchObject({ n: 2, ok: true });
+  });
+});
+
 describe("le bus d'événements", () => {
   it("émet par le moteur et rend l'événement", async () => {
     expect(await appel(1, "bus.emettre", { sujet: "x", donnees: { v: 1 }, portee: "projet" })).toEqual(
