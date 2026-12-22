@@ -14,6 +14,11 @@ describe("les cartes d'un même processus", () => {
     expect(v.geler(a)).toBe(true);
     expect(a.recharger).not.toHaveBeenCalled();
     expect(v.gels("a")).toBe(1);
+    // Restée figée, elle n'est pas la voisine de la suivante.
+    const b = carte("b");
+    v.charger(b);
+    expect(v.geler(b)).toBe(true);
+    expect(a.recharger).not.toHaveBeenCalled();
   });
 
   it("à plusieurs, chacune repart dans son processus, puis la coupable se dénonce", () => {
