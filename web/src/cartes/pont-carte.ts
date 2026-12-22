@@ -2,6 +2,8 @@
 // page d'une carte et parle à l'interface par `postMessage`. Construit seul
 // dans `web/dist/pont.js` (entrée `pont-entree.ts`) : aucune dépendance.
 
+import { isoler } from "./isolement";
+
 /** L'objet que le moteur écrit dans la page (`window.__binome`). */
 export interface Init {
   carte: string;
@@ -103,7 +105,7 @@ export interface Binome {
 }
 
 /** La fenêtre de la carte (avec sa console). */
-export type Fenetre = Window & { console: Console };
+export type Fenetre = Window & typeof globalThis;
 
 export interface Environnement {
   fenetre: Fenetre;
@@ -170,6 +172,7 @@ export function installerPont(init: Init, env: Environnement) {
 
   const envoyer = (message: Record<string, unknown>) => parent.postMessage({ binome: 1, ...message }, "*");
   const signaler = (erreur: ErreurCarte) => envoyer({ signal: "erreur", erreur });
+  const rendreIsolement = isoler(fenetre, (message) => signaler({ message, champ: "html" }));
   const appeler = (op: string, args: Record<string, unknown>) =>
     new Promise<unknown>((ok, ko) => {
       numero += 1;
@@ -381,6 +384,7 @@ export function installerPont(init: Init, env: Environnement) {
     /** Retire les écouteurs (tests). */
     arreter: () => {
       clearInterval(battement);
+      rendreIsolement();
       fenetre.removeEventListener("error", surErreur);
       fenetre.removeEventListener("unhandledrejection", surRejet);
       fenetre.removeEventListener("message", ecouteur);

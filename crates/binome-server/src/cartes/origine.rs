@@ -55,6 +55,16 @@ impl Origine {
         Some(self.port.load(Ordering::SeqCst)).filter(|p| *p != 0)
     }
 
+    /// La politique de la page de Binome : ses cadres ne vont que sur
+    /// l'origine des cartes, sinon une carte sortirait des données en
+    /// changeant sa propre adresse.
+    pub(crate) fn politique_interface(&self) -> String {
+        let cadres = self.port().map_or("'none'".to_string(), |p| {
+            format!("http://localhost:{p} http://127.0.0.1:{p}")
+        });
+        format!("frame-src {cadres}; object-src 'none'")
+    }
+
     /// Le billet de la page d'une carte.
     pub(crate) fn billet(&self, projet: &str, carte: &str) -> String {
         billet_de(&self.billets, projet, carte)
@@ -183,6 +193,9 @@ async fn page(
     );
     if let Ok(v) = HeaderValue::from_str(&csp) {
         h.insert(header::CONTENT_SECURITY_POLICY, v);
+    }
+    if let Some(v) = cartes::connexions(reseau.ouvert()).and_then(|c| c.parse().ok()) {
+        h.insert("connection-allowlist", v);
     }
     r
 }

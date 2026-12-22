@@ -461,6 +461,19 @@ pub fn csp(origine: &str, reseau: Option<&[String]>, fichiers: bool) -> String {
     )
 }
 
+/// L'en-tête `Connection-Allowlist` de la page d'une carte : le navigateur
+/// refuse toute autre connexion, WebRTC et DNS compris, que la CSP ne couvre
+/// pas. `None` quand la carte a tout le réseau (`*`).
+pub fn connexions(reseau: Option<&[String]>) -> Option<String> {
+    let origines = reseau.unwrap_or_default();
+    if origines.iter().any(|o| o == "*") {
+        return None;
+    }
+    let mut permises = vec!["response-origin".to_string()];
+    permises.extend(origines.iter().map(|o| format!("\"{o}\"")));
+    Some(format!("({})", permises.join(" ")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -862,6 +875,18 @@ mod tests {
             "{r}"
         );
         assert!(csp(o, None, false).contains("media-src data: blob:;"));
+    }
+
+    #[test]
+    fn connections_are_limited_to_the_granted_origins() {
+        assert_eq!(connexions(None).as_deref(), Some("(response-origin)"));
+        assert_eq!(connexions(Some(&[])).as_deref(), Some("(response-origin)"));
+        assert_eq!(
+            connexions(Some(&["https://a.fr".into(), "http://b.fr:81".into()])).as_deref(),
+            Some(r#"(response-origin "https://a.fr" "http://b.fr:81")"#)
+        );
+        // « Tout » : rien à limiter.
+        assert_eq!(connexions(Some(&["https://a.fr".into(), "*".into()])), None);
     }
 
     #[test]

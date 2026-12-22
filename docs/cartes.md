@@ -157,6 +157,25 @@ les fichiers des autres cartes demandent un billet ou un jeton). Le JavaScript
 inline est permis : c'est ce qu'est une carte, et elle est isolée par le
 bac à sable et la CSP, pas par l'interdiction du script.
 
+**Sorties que la CSP ne couvre pas.** Bloquer `fetch` ne suffit pas à une
+carte sans réseau ; deux autres chemins sont fermés, et le test navigateur les
+essaie :
+
+- *changer sa propre adresse* (`location.href = "https://…?secret"`) : la page
+  de Binome est servie avec `Content-Security-Policy: frame-src O` (les deux
+  noms locaux de l'origine des cartes ; `'none'` si elle n'est pas démarrée),
+  donc le navigateur refuse au cadre toute autre adresse ;
+- *WebRTC* : la page de la carte porte `Connection-Allowlist:
+  (response-origin "https://api.exemple.fr" …)`, avec les seules origines
+  accordées (pas d'en-tête avec `*`). Chromium refuse alors toute autre
+  connexion, WebRTC compris. Pour les navigateurs qui l'ignorent, le pont
+  (`web/src/cartes/isolement.ts`) retire `RTCPeerConnection` avant le code de
+  la carte, ainsi que les cadres imbriqués (`iframe`, `object`…), qui en
+  apporteraient un neuf ; chaque cadre retiré est une erreur de la carte.
+
+Avec cet en-tête, Chromium refuse aussi de suivre une redirection : une carte
+qui a le réseau déclare l'adresse finale de son API.
+
 **Rechargement.** L'interface recharge la carte quand son code (`html`, `css`,
 `js`), son manifeste ou son droit au réseau changent, après 300 ms de calme. Un
 changement de l'état ou du thème ne la recharge pas : le pont le lui passe.
@@ -731,10 +750,10 @@ inconnu aussi (404).
   (`projet/*`) : chaque sujet est déclaré. Un sujet observé dont la carte
   publie sans cesse (sans jamais 1 seconde de calme) ne déclenche pas : le
   délai attend le calme.
-- Limites connues de l'isolement : la CSP ne couvre pas WebRTC
-  (`RTCPeerConnection`) ni la navigation du cadre de la carte vers une autre
-  adresse ; une carte malveillante pourrait y faire sortir ce qu'elle a lu
-  (son état, les éléments de son manifeste). Le chien de garde suppose
+- Limites connues de l'isolement : hors de Chromium, WebRTC n'est fermé que
+  par le pont (§ 2), qu'une carte malveillante habile pourrait contourner.
+  Interface lancée par `npm run dev` : sa page n'a pas la politique
+  `frame-src` du moteur. Le chien de garde suppose
   l'isolement des sites de Chromium (le défaut sur ordinateur) ; sans lui, une
   boucle fige aussi l'interface.
 - La carte de validation reste dans le fil (pas encore un élément du canevas).

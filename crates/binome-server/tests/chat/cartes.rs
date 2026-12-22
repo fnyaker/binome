@@ -57,6 +57,19 @@ impl Env {
     }
 
     /// Démarre l'origine des cartes : son adresse.
+    /// La politique de la page de Binome (`chemin`) sur les cadres.
+    async fn cadres_permis(&self, chemin: &str) -> String {
+        let r = http()
+            .get(format!("http://{}{chemin}", self.host))
+            .send()
+            .await
+            .unwrap();
+        r.headers()["content-security-policy"]
+            .to_str()
+            .unwrap()
+            .to_string()
+    }
+
     async fn cartes_origine(&self) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let host = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
@@ -1229,6 +1242,8 @@ async fn the_card_origin_serves_the_page_with_a_strict_policy() {
         "{csp}"
     );
     assert!(csp.contains("connect-src 'none';"), "{csp}");
+    // WebRTC ne passe pas par la CSP : aucune connexion hors de l'origine.
+    assert_eq!(h["connection-allowlist"], "(response-origin)");
     let body = page.text().await.unwrap();
     assert!(body.contains("data-theme=\"papier\""), "{body}");
     assert!(body.contains("<p>Bonjour</p>"));
@@ -1284,6 +1299,17 @@ async fn the_card_origin_serves_the_page_with_a_strict_policy() {
     assert_eq!(
         a["reseau"],
         json!({ "sorte": "accorde", "origines": ["https://a.fr"] })
+    );
+
+    // Les connexions suivent les origines accordées.
+    let page = http()
+        .get(format!("http://{origine}/c/{billet}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        page.headers()["connection-allowlist"],
+        r#"(response-origin "https://a.fr")"#
     );
 
     // Rien d'autre : ni API, ni billet inconnu, ni hôte étranger.
@@ -1428,5 +1454,32 @@ async fn the_card_origin_serves_the_theme_the_bridge_and_the_libraries() {
         let attendu = std::fs::read(dist.join("../bibliotheques").join(nom)).unwrap();
         let r = get(format!("/bibliotheques/{nom}")).await;
         assert!(r.bytes().await.unwrap() == attendu, "{nom}");
+    }
+}
+
+/// Une carte qui change sa propre adresse ferait sortir ce qu'elle a lu : la
+/// page de Binome ne laisse ses cadres aller que sur l'origine des cartes.
+#[tokio::test]
+async fn the_page_only_frames_the_origin_of_the_cards() {
+    let e = env(two_agents()).await;
+    for chemin in ["/", "/index.html", "/projet/x"] {
+        assert_eq!(
+            e.cadres_permis(chemin).await,
+            "frame-src 'none'; object-src 'none'"
+        );
+    }
+    let origine = e.cartes_origine().await;
+    let port = origine.split(':').nth(1).unwrap();
+    // Le port est connu dès que l'origine répond.
+    http()
+        .get(format!("http://{origine}/c/x"))
+        .send()
+        .await
+        .unwrap();
+    for chemin in ["/", "/index.html", "/projet/x"] {
+        assert_eq!(
+            e.cadres_permis(chemin).await,
+            format!("frame-src http://localhost:{port} http://127.0.0.1:{port}; object-src 'none'")
+        );
     }
 }

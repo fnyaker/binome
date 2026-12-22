@@ -36,6 +36,30 @@ const depuisParent = (data: unknown) => pont.recevoir({ data, source: parent });
 const appels = () => envoyes.filter((m) => (m as { op?: string }).op);
 const signaux = (s: string) => envoyes.filter((m) => (m as { signal?: string }).signal === s);
 
+describe("l'isolement", () => {
+  it("retire un cadre imbriqué, le signale, et s'arrête avec le pont", async () => {
+    document.body.append(document.createElement("iframe"));
+    await Promise.resolve();
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(signaux("erreur")).toEqual([
+      {
+        binome: 1,
+        signal: "erreur",
+        erreur: {
+          message: "Cadre imbriqué retiré (<iframe>) : une carte ne peut pas contenir d'autre page.",
+          champ: "html",
+        },
+      },
+    ]);
+    pont.arreter();
+    const cadre = document.createElement("iframe");
+    document.body.append(cadre);
+    await Promise.resolve();
+    expect(cadre.isConnected).toBe(true);
+    cadre.remove();
+  });
+});
+
 describe("l'objet binome", () => {
   it("se présente et dit qu'il est prêt", () => {
     expect(pont.binome.carte).toEqual({ id: "c1", titre: "Compteur" });
@@ -281,7 +305,7 @@ describe("les fichiers", () => {
   it("par défaut, charge avec le fetch de la fenêtre", async () => {
     const fetch = vi.fn(async () => new Response("x", { status: 200 }));
     pont.arreter();
-    pont = installerPont(init(), { fenetre: { ...window, fetch, addEventListener: window.addEventListener.bind(window), removeEventListener: window.removeEventListener.bind(window), document, console: window.console, location: window.location } as unknown as Fenetre, parent });
+    pont = installerPont(init(), { fenetre: { ...window, MutationObserver, Element, fetch, addEventListener: window.addEventListener.bind(window), removeEventListener: window.removeEventListener.bind(window), document, console: window.console, location: window.location } as unknown as Fenetre, parent });
     const t = pont.binome.fichiers.lire("a");
     pont.recevoir({ data: { binome: 1, n: 1, ok: true, valeur: { sorte: "url", url: "/f/a", texte: true } }, source: parent });
     await expect(t).resolves.toBe("x");
@@ -411,12 +435,12 @@ describe("le thème", () => {
 
   it("seul le thème système demande au navigateur", () => {
     pont.arreter();
-    const sombre = { matchMedia: () => ({ matches: true }), addEventListener: () => {}, removeEventListener: () => {}, document, console };
+    const sombre = { MutationObserver, Element, matchMedia: () => ({ matches: true }), addEventListener: () => {}, removeEventListener: () => {}, document, console };
     pont = installerPont({ ...init(), theme: "papier" }, { fenetre: sombre as unknown as Fenetre, parent });
     expect(pont.binome.theme.sombre).toBe(false);
     pont.arreter();
     // Sans matchMedia, le système compte pour clair.
-    const sans = { addEventListener: () => {}, removeEventListener: () => {}, document, console };
+    const sans = { MutationObserver, Element, addEventListener: () => {}, removeEventListener: () => {}, document, console };
     pont = installerPont({ ...init(), theme: "systeme" }, { fenetre: sans as unknown as Fenetre, parent });
     expect(pont.binome.theme.sombre).toBe(false);
   });
@@ -424,6 +448,8 @@ describe("le thème", () => {
   it("le thème système suit le navigateur", () => {
     pont.arreter();
     const fenetre = {
+      MutationObserver,
+      Element,
       matchMedia: (q: string) => ({ matches: q === "(prefers-color-scheme: dark)" }),
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -505,6 +531,8 @@ describe("les erreurs et le battement", () => {
     const original = vi.fn();
     pont.arreter();
     const fenetre = {
+      MutationObserver,
+      Element,
       console: { error: original },
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -551,10 +579,15 @@ describe("situer une ligne de la page", () => {
 });
 
 describe("le script du pont", () => {
-  it("n'importe rien : /pont.js se construit seul", async () => {
-    const { readFileSync } = await import("node:fs");
+  // Un module partagé avec l'interface serait un fichier à part, que /pont.js
+  // ne peut pas importer : l'isolement n'est qu'à lui et n'importe rien.
+  it("n'importe que son isolement : /pont.js se construit seul", async () => {
+    const { globSync, readFileSync } = await import("node:fs");
     const source = readFileSync("src/cartes/pont-carte.ts", "utf8");
-    expect(source).not.toMatch(/^import(?! type)/m);
+    expect(source.match(/^import(?! type) .*$/gm)).toEqual(['import { isoler } from "./isolement";']);
+    expect(readFileSync("src/cartes/isolement.ts", "utf8")).not.toMatch(/^import(?! type)/m);
+    const autres = globSync("src/**/*.{ts,tsx}").filter((f) => !f.endsWith(".test.ts") && /\/isolement"/.test(readFileSync(f, "utf8")));
+    expect(autres).toEqual(["src/cartes/pont-carte.ts"]);
     const entree = readFileSync("src/cartes/pont-entree.ts", "utf8");
     expect(entree.match(/^import .*$/gm)).toEqual(['import { type Binome, type Init, installerPont } from "./pont-carte";']);
   });
