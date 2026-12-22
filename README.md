@@ -83,7 +83,11 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 | Mutation Rust | `git diff main... -- 'crates/*.rs' > d.diff && cargo mutants --in-place --in-diff d.diff` | Chaque mutant des lignes changées doit être tué par un test |
 | Mutation front | `cd web && npx stryker run --mutate <fichiers changés>` | Score Stryker ≥ 95 % (rapport dans `web/reports/mutation`) |
 
-Sur une PR, la CI ne mute que ce que la PR change ; la mutation complète (`cargo mutants --in-place`, `npm run mutation`) tourne chaque nuit sur `main` et à la demande (onglet Actions, « Run workflow »).
+Sur une PR, la CI ne mute que ce que la PR change ; la mutation complète (`cargo mutants --in-place`, `npm run mutation`) tourne chaque nuit sur `main`, à chaque push sur `main` et à la demande (onglet Actions, « Run workflow »).
+
+D'un envoi à l'autre d'une même PR, la CI ne remute que ce qui n'est pas déjà tué. Côté Rust, `.github/mutants.sh` retient chaque mutant tué avec une empreinte du texte de sa fonction : la fonction change, il est remuté ; elle se déplace seulement, il ne l'est pas. Le travail `mutants-plan` compte ce qui reste et choisit le nombre de machines (une pour 20 mutants, 16 au plus, aucune s'il ne reste rien). Côté front, c'est `stryker run --incremental`. Les autres tests restent complets à chaque envoi. Essai du script : `.github/mutants-essai.sh`.
+
+Ce raccourci peut laisser passer, jusqu'à la mutation complète sur `main` : un mutant Rust déjà tué dont le test a été affaibli ou supprimé depuis, ou dont le résultat dépend de code changé hors de sa fonction (une fonction appelée, un type, une constante) ; un mutant tué par hasard, par un test instable ; côté front, un changement dans un fichier autre que le fichier muté et ses tests. Pour tout remuter sur une PR, supprimer ses caches `mutants-<numéro>-…` et `stryker-<numéro>-…` (onglet Actions, « Caches »).
 
 Un mutant équivalent (qui ne change pas le comportement) est marqué dans le code avec la raison : `// Stryker disable next-line …` côté TypeScript, `#[mutants::skip]` côté Rust.
 
