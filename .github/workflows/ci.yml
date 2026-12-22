@@ -134,6 +134,9 @@ jobs:
             if [ ! -s pr.diff ]; then echo "Aucun fichier Rust modifié"; exit 0; fi
             args="$args --in-diff pr.diff"
           fi
+          # Un mutant qui remplit la mémoire échoue (et compte comme tué) au
+          # lieu d'arrêter la machine.
+          ulimit -d 10485760
           cargo mutants $args
       - if: always()
         uses: actions/upload-artifact@v7

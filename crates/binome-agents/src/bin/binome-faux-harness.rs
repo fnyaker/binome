@@ -30,8 +30,9 @@
 //! - le prompt `/compact` compacte (`compaction_update` en cours, un morceau
 //!   de résumé, terminé), annonce 1 000 jetons utilisés et répond
 //!   « Contexte compacté. » ;
+//!   avec `--sans-usage`, il ne l'annonce pas et réfléchit (« Je relis. ») ;
 //! - la consigne du « résumé de passation » est répondue par un résumé qui
-//!   reprend le dernier message reçu ;
+//!   reprend le dernier message reçu, ou par rien avec `--sans-resume` ;
 //! - `compacte-seul` compacte pendant le tour, puis répond comme d'habitude ;
 //! - tout autre argument (par exemple `acp`) est ignoré.
 //!
@@ -63,6 +64,10 @@ struct Shared {
     crash: bool,
     /// N'annonce pas la commande `compact`.
     no_compact: bool,
+    /// `/compact` n'annonce pas le contexte qui reste.
+    no_usage: bool,
+    /// Le résumé de passation est vide.
+    no_summary: bool,
     /// Dernière taille de contexte annoncée.
     size: Mutex<Option<u64>>,
     /// Dernier message reçu (hors consignes de Binome), pour le résumé.
@@ -219,6 +224,8 @@ fn main() {
         needs_auth: args.iter().any(|a| a == "--needs-auth"),
         crash: args.iter().any(|a| a == "--crash"),
         no_compact: args.iter().any(|a| a == "--sans-compact"),
+        no_usage: args.iter().any(|a| a == "--sans-usage"),
+        no_summary: args.iter().any(|a| a == "--sans-resume"),
         size: Mutex::new(None),
         last: Mutex::new(String::new()),
         mcp: Mutex::new(None),
@@ -414,15 +421,21 @@ fn prompt(shared: &Shared, id: &Value, params: &Value) {
     }
     let stop = if handoff {
         let last = shared.last.lock().unwrap().clone();
-        shared.text(
-            "agent_message_chunk",
-            &format!("Décisions : aucune. État : {last}. Fichiers : aucun. Suite : continuer."),
-        );
+        if !shared.no_summary {
+            shared.text(
+                "agent_message_chunk",
+                &format!("Décisions : aucune. État : {last}. Fichiers : aucun. Suite : continuer."),
+            );
+        }
         "end_turn"
     } else if text == "/compact" {
         compact(shared);
-        let size = shared.size.lock().unwrap().unwrap_or(200_000);
-        shared.update(json!({ "sessionUpdate": "usage_update", "used": 1000, "size": size }));
+        if shared.no_usage {
+            shared.text("agent_thought_chunk", "Je relis.");
+        } else {
+            let size = shared.size.lock().unwrap().unwrap_or(200_000);
+            shared.update(json!({ "sessionUpdate": "usage_update", "used": 1000, "size": size }));
+        }
         shared.text("agent_message_chunk", "Contexte compacté.");
         "end_turn"
     } else if let Some((used, size)) = text.strip_prefix("usage:").and_then(usage) {

@@ -252,6 +252,60 @@ async fn slash_compacter_compacts_on_demand() {
 }
 
 #[tokio::test]
+async fn a_silent_harness_leaves_an_estimate_after_its_compaction() {
+    let e = env(two_agents()).await;
+    e.flags("--sans-usage");
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+    c.say("/compacter").await;
+    e.wait_system("compacté à ta demande par son harness").await;
+    let h = e.quiet().await;
+    // Le résumé, puis l'échange de `/compact` : la demande, la réflexion, la
+    // réponse. À 4 caractères par jeton.
+    let chars: usize = [
+        "Décisions : aucune. État : bonjour. Fichiers : aucun. Suite : continuer.",
+        "/compact",
+        "Je relis.",
+        "Contexte compacté.",
+    ]
+    .iter()
+    .map(|t| t.chars().count())
+    .sum();
+    let context = &h["agents"][0]["context"];
+    assert_eq!(context["estimated"], true);
+    assert_eq!(context["used"], chars.div_ceil(4));
+}
+
+#[tokio::test]
+async fn an_empty_handoff_cancels_the_compaction() {
+    let e = env(two_agents()).await;
+    e.flags("--sans-resume");
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+    c.say("/compacter").await;
+    e.wait_system("Compactage de « Assistant » annulé : le résumé de passation n'a pas abouti.")
+        .await;
+    e.quiet().await;
+    assert!(e.handoffs(&[]).await.1.as_array().unwrap().is_empty());
+    assert_eq!(e.alive_pids().len(), 1, "la session reste");
+}
+
+#[tokio::test]
+async fn an_archived_project_does_not_compact() {
+    let e = env(two_agents()).await;
+    let res = e
+        .put_project(json!({ "agents": two_agents(), "archived": true }))
+        .await;
+    assert_eq!(res.status(), 200);
+    let mut c = e.join("Maître").await;
+    c.say("/compacter").await;
+    let h = e.wait_system("Ce projet est archivé").await;
+    assert_eq!(system_texts(&h).len(), 1);
+}
+
+#[tokio::test]
 async fn slash_vider_starts_again_from_the_instruction() {
     let e = env(two_agents()).await;
     let mut c = e.join("Maître").await;
