@@ -21,7 +21,7 @@ Tout se règle sur le PC, dans Réglages, « Accès depuis un téléphone ». Un
 
 « Associer un appareil » montre un QR et un code de dix caractères, valable cinq minutes, une seule fois, et abandonné après dix essais faux. L'appareil l'échange contre **son** jeton (`POST /api/associer`), gardé dans son navigateur. Sur iOS, l'application installée n'a pas la mémoire de Safari : elle demande son propre code.
 
-Le moteur ne garde qu'une empreinte SHA-256 du jeton (`appareils.json`). « Retirer » ferme aussitôt les connexions de l'appareil ; fermer l'accès les ferme toutes.
+Le moteur ne garde qu'une empreinte SHA-256 du jeton (`appareils.json`). « Retirer » ferme aussitôt les connexions de l'appareil ; fermer l'accès les ferme toutes. Une connexion s'abonne à ces coupures, puis revérifie l'appareil : une révocation faite pendant qu'elle s'ouvre l'arrête aussi.
 
 ## Ce qu'un appareil peut faire
 

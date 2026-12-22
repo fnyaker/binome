@@ -53,6 +53,9 @@ pub(crate) fn de_l_exterieur(req: &Request) -> bool {
 /// L'en-tête qu'un relais ajoute.
 const RELAIS: &str = "x-forwarded-for";
 
+/// Se termine quand une connexion doit s'arrêter ([`Acces::coupure`]).
+pub(crate) type Coupure = futures_util::future::BoxFuture<'static, ()>;
+
 /// L'appareil qui a présenté son jeton.
 #[derive(Debug, Clone)]
 pub(crate) struct Associe(pub(crate) String);
@@ -155,19 +158,29 @@ impl Acces {
 
     /// Attend que la connexion de cet appareil doive s'arrêter : il est
     /// révoqué, ou l'accès se ferme. Celle du PC (`None`) ne s'arrête jamais.
-    pub(crate) fn coupure(&self, appareil: Option<Associe>) -> impl Future<Output = ()> + use<> {
+    ///
+    /// `None` : c'est déjà le cas. L'abonnement précède la vérification, sinon
+    /// une révocation faite entre les deux passerait inaperçue.
+    pub(crate) fn coupure(&self, appareil: Option<Associe>) -> Option<Coupure> {
+        let Some(Associe(id)) = appareil else {
+            return Some(Box::pin(std::future::pending()));
+        };
         let mut coupures = self.coupures.subscribe();
-        async move {
-            let Some(Associe(id)) = appareil else {
-                return std::future::pending().await;
-            };
-            loop {
-                match coupures.recv().await {
-                    Ok(Some(autre)) if autre != id => {}
-                    _ => return,
-                }
-            }
+        if !self.admet(&id) {
+            return None;
         }
+        Some(Box::pin(async move {
+            while matches!(coupures.recv().await, Ok(Some(autre)) if autre != id) {}
+        }))
+    }
+
+    /// Cet appareil est-il encore associé, et l'accès ouvert ?
+    fn admet(&self, id: &str) -> bool {
+        let appareils = self.appareils.lock().unwrap();
+        self.actif().is_some()
+            && appareils
+                .as_ref()
+                .is_ok_and(|l| l.iter().any(|a| a.id == id))
     }
 
     /// D'où vient une requête reçue sur le port de l'interface ; `None` : elle
@@ -526,6 +539,34 @@ mod tests {
             privees(toutes.map(|ip| ip.parse().unwrap())),
             ["192.168.1.20", "10.0.0.3"]
         );
+    }
+
+    /// Une révocation faite après la lecture du jeton, avant l'abonnement,
+    /// n'est annoncée à personne : c'est à l'abonnement de la voir.
+    #[tokio::test]
+    async fn une_connexion_ne_commence_pas_apres_la_revocation() {
+        use futures_util::FutureExt;
+        let (_d, store, a) = acces();
+        let tel = || Some(Associe("1".into()));
+        a.changer(&store, |l| {
+            l.push(Appareil::nouveau("1", "Tel", "j", ""));
+            l.push(Appareil::nouveau("2", "Tablette", "k", ""));
+        })
+        .unwrap();
+        assert!(a.coupure(tel()).is_none(), "l'accès est fermé");
+        assert_eq!(a.coupure(None).unwrap().now_or_never(), None, "le PC");
+        ouvrir(&a);
+        let mut ouverte = a.coupure(tel()).unwrap();
+        a.coupures.send(Some("2".into())).unwrap();
+        assert_eq!((&mut ouverte).now_or_never(), None, "un autre appareil");
+        a.coupures.send(Some("1".into())).unwrap();
+        assert_eq!(ouverte.now_or_never(), Some(()));
+        let ouverte = a.coupure(tel()).unwrap();
+        a.coupures.send(None).unwrap();
+        assert_eq!(ouverte.now_or_never(), Some(()), "l'accès se ferme");
+        a.changer(&store, |l| l.retain(|a| a.id != "1")).unwrap();
+        assert!(a.coupure(tel()).is_none(), "révoqué");
+        assert!(a.coupure(Some(Associe("2".into()))).is_some());
     }
 
     #[tokio::test]
