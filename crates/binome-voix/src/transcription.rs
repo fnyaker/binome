@@ -214,6 +214,11 @@ mod tests {
         transcribe_chunks(&chunks[..1], &mut engine, "auto").unwrap();
         assert_eq!(fake.calls.lock().unwrap()[2], (5, None));
         assert_eq!(transcribe_chunks(&[], &mut engine, "auto").unwrap(), "");
+        fake.ensuite("salut");
+        assert_eq!(
+            transcribe_chunks(&chunks[..2], &mut engine, "fr").unwrap(),
+            "salut bonjour"
+        );
     }
 
     #[test]

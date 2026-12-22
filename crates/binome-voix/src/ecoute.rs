@@ -51,6 +51,10 @@ impl Sensibilite {
     }
 }
 
+fn depasse(niveau: f64, seuil: f64) -> bool {
+    niveau > seuil
+}
+
 /// Ce que l'écoute repère.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Entendu {
@@ -145,7 +149,7 @@ impl Ecoute {
         }
         let seuil = (self.bruit() + self.marge).max(PLANCHER_DB);
         let Some((debut, voix)) = self.phrase else {
-            self.voisees.push_back(niveau > seuil);
+            self.voisees.push_back(depasse(niveau, seuil));
             if self.voisees.len() > FENETRE {
                 self.voisees.pop_front();
             }
@@ -159,7 +163,7 @@ impl Ecoute {
             self.son.drain(..trop);
             return None;
         };
-        let voix = if niveau > seuil - HYSTERESIS_DB {
+        let voix = if depasse(niveau, seuil - HYSTERESIS_DB) {
             self.trames
         } else {
             voix
@@ -260,6 +264,55 @@ mod tests {
 
     fn autour(a: u64, b: u64, ecart: u64) -> bool {
         a.abs_diff(b) <= ecart
+    }
+
+    /// `n` trames d'un niveau exact, en dB.
+    fn trames(n: usize, db: f64) -> Vec<i16> {
+        let a = (32_768.0 * 10f64.powf(db / 20.0)).round() as i16;
+        vec![a; n * 480]
+    }
+
+    #[test]
+    fn l_ecoute_ne_garde_que_ses_dernieres_secondes() {
+        let mut e = Ecoute::new(F, Sensibilite::Normale);
+        assert_eq!(e.recevoir(&trames(200, -40.0)), []);
+        assert_eq!(e.niveaux.len(), MEMOIRE);
+        assert_eq!(e.voisees.len(), FENETRE);
+        assert_eq!(e.son.len(), 480 * 15);
+    }
+
+    #[test]
+    fn le_plancher_ecarte_les_bruits_infimes() {
+        assert!(depasse(1.0, 0.9) && !depasse(1.0, 1.0));
+        let debuts = |db| {
+            let son = [trames(20, -90.0), trames(20, db)].concat();
+            Ecoute::new(F, Sensibilite::Forte).recevoir(&son).len()
+        };
+        assert_eq!(debuts(-55.0), 0);
+        assert_eq!(debuts(-45.0), 1);
+    }
+
+    #[test]
+    fn rien_ne_commence_avant_d_avoir_entendu_le_fond() {
+        let mut e = Ecoute::new(F, Sensibilite::Normale);
+        assert_eq!(
+            e.recevoir(&[trames(5, -60.0), trames(5, -10.0)].concat()),
+            []
+        );
+        assert_eq!(e.recevoir(&trames(1, -10.0)), [Entendu::Debut]);
+    }
+
+    #[test]
+    fn une_fin_de_phrase_qui_baisse_n_est_pas_coupee() {
+        // Le fond à -40 dB : une voix commence à -29 dB et dure jusqu'à -33.
+        let mut e = Ecoute::new(F, Sensibilite::Normale);
+        let debut = [trames(60, -40.0), trames(10, -20.0), trames(30, -31.0)].concat();
+        assert_eq!(e.recevoir(&debut), [Entendu::Debut]);
+        let fini = e.recevoir(&trames(20, -40.0));
+        assert!(
+            matches!(&fini[..], [Entendu::Phrase { fin: 3000, .. }]),
+            "fin à la centième trame"
+        );
     }
 
     #[test]

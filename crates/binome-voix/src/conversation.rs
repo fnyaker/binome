@@ -597,6 +597,7 @@ mod tests {
                 "Dans l'Atelier, ajoute une lampe",
             ),
             ("Bon. Alors ajoute un titre", "Ajoute un titre"),
+            ("Ajoute un titre", "Ajoute un titre"),
         ];
         for (brut, condense) in bon {
             assert!(fidele(brut, condense), "{condense}");
