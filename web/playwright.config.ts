@@ -16,7 +16,7 @@ const PORT_CARTES = PORT + 2;
 // écrit dans le dossier de travail d'un projet) : la configuration est relue
 // par chaque processus de test, qui hérite de l'environnement du premier.
 const DATA = (process.env.BINOME_E2E_DATA ??= mkdtempSync(join(tmpdir(), "binome-e2e-")));
-// Le moteur ne voit que le faux harness `opencode` (e2e/harnais) : PATH et
+// Le moteur ne voit que les faux harness `opencode` et `qwen`, qui lit les images (e2e/harnais) : PATH et
 // HOME isolés, pour que les tests ne dépendent pas de ce qui est installé.
 const HARNAIS = resolve(dirname(fileURLToPath(import.meta.url)), "e2e/harnais");
 const HOME = mkdtempSync(join(tmpdir(), "binome-e2e-home-"));
@@ -103,7 +103,14 @@ export default defineConfig({
     launchOptions: {
       executablePath: process.env.PW_CHROMIUM || undefined,
       // Micro simulé, accordé sans demander (e2e/voix.spec.ts).
-      args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${SON}`],
+      // Partage d'écran : l'onglet lui-même, sans demander (e2e/captures.spec.ts).
+      args: [
+        "--use-fake-device-for-media-stream",
+        "--use-fake-ui-for-media-stream",
+        `--use-file-for-fake-audio-capture=${SON}`,
+        "--auto-accept-this-tab-capture",
+        "--auto-select-tab-capture-source-by-title=Binome",
+      ],
     },
     permissions: ["microphone"],
   },

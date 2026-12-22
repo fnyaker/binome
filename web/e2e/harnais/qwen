@@ -1,0 +1,3 @@
+#!/bin/sh
+# Faux harness `qwen` : le même, qui annonce et lit les images (docs/captures.md).
+exec "$BINOME_FAUX_HARNESS" --images "$@"

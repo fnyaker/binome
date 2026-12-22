@@ -1,5 +1,7 @@
 // Accès au moteur local : jeton de session, identité de l'acteur, API HTTP.
 
+import type { ImageRef } from "./chat";
+
 const TOKEN_KEY = "binome.token";
 
 /** Le jeton arrive dans l'URL ouverte par le moteur (`#token=…`), puis reste
@@ -90,6 +92,11 @@ export interface Overrides {
   /** Cartes : projet seulement (docs/cartes.md). */
   cardNetwork?: CardNetwork | null;
   cardHistory?: boolean | null;
+  /** Images jointes et clips, projet seulement (docs/captures.md). */
+  imageMaxMb?: number | null;
+  imageMaxCount?: number | null;
+  clipSeconds?: number | null;
+  clipFrames?: number | null;
   /** Dossier des fichiers déposés, dans le dossier de travail (projet seulement). */
   dropFolder?: string | null;
   /** Sauvegarde automatique toutes les n heures (0 : jamais), projet seulement. */
@@ -266,6 +273,14 @@ export interface Settings {
   cardHistory: boolean;
   /** Dossier des fichiers déposés ou collés, relatif au dossier de travail. */
   dropFolder: string;
+  /** Taille d'une image jointe, en Mo, et nombre par message (docs/captures.md). */
+  imageMaxMb: number;
+  imageMaxCount: number;
+  /** Durée d'un clip, en secondes, et images qu'il garde. */
+  clipSeconds: number;
+  clipFrames: number;
+  /** Raccourci qui capture l'écran partagé. */
+  captureShortcut: string;
   /** Une sauvegarde automatique toutes les n heures (0 : jamais). */
   backupEvery: number;
   /** Les fichiers du projet (`espace-agents`) aussi. */
@@ -649,8 +664,40 @@ async function deposer(projet: string, fichier: Blob, nom: string, place?: Place
   return JSON.parse(texte) as { chemin: string; carte: string | null };
 }
 
+/** Ce que le compositeur doit savoir des images (docs/captures.md). */
+export interface ReglagesImages {
+  maxMb: number;
+  maxCount: number;
+  clipSeconds: number;
+  clipFrames: number;
+  shortcut: string;
+}
+
+async function appelImages(projet: string, reste: string, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(`/api/projects/${encodeURIComponent(projet)}/${reste}`, {
+    ...init,
+    headers: { "x-binome-token": sessionToken() },
+  });
+  if (!res.ok) throw new Error((await res.text()) || `Erreur ${res.status}`);
+  return res;
+}
+
+/** Les images jointes, et les captures de `binome capture` en attente. */
+export const imagesApi = {
+  reglages: async (projet: string): Promise<ReglagesImages> => (await appelImages(projet, "images")).json(),
+  ajouter: async (projet: string, image: Blob, nom: string): Promise<ImageRef> =>
+    (await appelImages(projet, `images?${new URLSearchParams({ nom })}`, { method: "POST", body: image })).json(),
+  lire: async (projet: string, id: string): Promise<Blob> =>
+    (await appelImages(projet, `images/${encodeURIComponent(id)}`)).blob(),
+  lireCapture: async (projet: string, id: string): Promise<Blob> =>
+    (await appelImages(projet, `captures/${encodeURIComponent(id)}`)).blob(),
+  retirerCapture: (projet: string, id: string): Promise<unknown> =>
+    appelImages(projet, `captures/${encodeURIComponent(id)}`, { method: "DELETE" }),
+};
+
 export const api = {
   carte: carteApi,
+  images: imagesApi,
   modeles: modelesApi,
   deposer,
   listProjects: () => call<ProjectInfo[]>("/api/projects"),

@@ -364,6 +364,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         onToggle={() => setChatOpen((o) => !o)}
         onOpenSettings={() => setDialog("project")}
         archived={!!info()?.archived}
+        canevas={currentCanvas()}
       />
     </div>
   );

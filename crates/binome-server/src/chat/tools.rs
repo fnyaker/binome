@@ -104,7 +104,14 @@ impl Chat {
         let lines: Vec<String> = messages
             .iter()
             .filter(|m| m.status != MessageStatus::Streaming)
-            .map(|m| format!("[{}] {} : {}", clock(&m.at), m.author_name, m.text))
+            .map(|m| {
+                let mut ligne = format!("[{}] {} : {}", clock(&m.at), m.author_name, m.text);
+                if !m.images.is_empty() {
+                    let noms = super::images::noms(&m.images);
+                    ligne.push_str(&format!(" (images jointes : {noms})"));
+                }
+                ligne
+            })
             .collect();
         if lines.is_empty() {
             return Ok("(aucun message)".into());

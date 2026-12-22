@@ -1,6 +1,7 @@
-// Glisser-déposer un fichier dans le canevas, coller une image dans le fil
-// ou le canevas (docs/cartes.md § 14) : le moteur copie le fichier dans le
-// dossier de travail ; l'original n'est jamais déplacé.
+// Glisser-déposer un fichier, coller une image. Dans le canevas
+// (docs/cartes.md § 14), le moteur copie le fichier dans le dossier de travail ;
+// l'original n'est jamais déplacé. Dans la conversation, l'image se joint au
+// message (docs/captures.md).
 
 type Transfert = { files?: FileList | null; types?: readonly string[] } | null;
 
@@ -25,6 +26,3 @@ export function nomCollage(f: File): string {
   if (f.name) return f.name;
   return `collage.${f.type.split("/")[1] || "png"}`;
 }
-
-/** Ce que le message dit d'une image collée : sa copie dans le dossier de travail. */
-export const mentionCollage = (chemin: string) => `[image collée : ${chemin}]`;

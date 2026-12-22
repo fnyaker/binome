@@ -6,6 +6,7 @@
 //!     project.json   index lisible : id, nom, dates
 //!     projet.loro    instantané Loro complet (état de référence)
 //!     journal.sqlite journal des mises à jour, signées par acteur
+//!     images/        images jointes aux messages (voir `docs/captures.md`)
 //! ```
 //!
 //! Le dossier reste lisible hors de Binome et peut être versionné avec Git.
@@ -28,6 +29,7 @@ pub mod contexte;
 pub mod folders;
 pub mod format;
 pub mod heritage;
+pub mod images;
 pub mod modeles;
 pub mod passations;
 pub mod reseau;
@@ -476,6 +478,7 @@ impl Journal {
         conn.execute_batch(passations::SCHEMA)?;
         conn.execute_batch(cartes::SCHEMA)?;
         conn.execute_batch(bus::SCHEMA)?;
+        conn.execute_batch(images::SCHEMA)?;
         Ok(Self { conn })
     }
 
@@ -745,7 +748,7 @@ impl Journal {
                 serde_json::to_string(&m.context)?
             ],
         )?;
-        Ok(())
+        self.garder_images(m)
     }
 
     /// Remplace le contenu d'un message (texte, réflexion, état, activités).
@@ -783,7 +786,8 @@ impl Journal {
             ""
         };
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT id, channel, author_id, author_name, author_kind, text, thought, at, status, activities, context
+            "SELECT id, channel, author_id, author_name, author_kind, text, thought, at, status, activities, context,
+                    (SELECT images FROM message_images WHERE message_id = messages.id)
              FROM messages {filter} ORDER BY rowid DESC LIMIT ?1"
         ))?;
         let limit = limit as i64;
@@ -796,11 +800,14 @@ impl Journal {
                 .collect::<Result<_, _>>()?,
         };
         let mut out = Vec::new();
-        for (mut m, (kind, status, activities, context)) in rows {
+        for (mut m, (kind, status, activities, context, images)) in rows {
             m.author_kind = from_word(&kind)?;
             m.status = from_word(&status)?;
             m.activities = serde_json::from_str(&activities)?;
             m.context = serde_json::from_str(&context)?;
+            if let Some(images) = images {
+                m.images = serde_json::from_str(&images)?;
+            }
             out.push(m);
         }
         Ok(out)
@@ -856,8 +863,11 @@ impl Journal {
 }
 
 /// Un message tel que la base le donne : les champs simples, puis ceux qui
-/// restent à décoder (genre d'auteur, état, activités, contexte).
-type RawMessage = (ChatMessage, (String, String, String, String));
+/// restent à décoder (genre d'auteur, état, activités, contexte, images).
+type RawMessage = (
+    ChatMessage,
+    (String, String, String, String, Option<String>),
+);
 
 fn raw_message(r: &rusqlite::Row) -> rusqlite::Result<RawMessage> {
     Ok((
@@ -873,8 +883,9 @@ fn raw_message(r: &rusqlite::Row) -> rusqlite::Result<RawMessage> {
             status: MessageStatus::Done,
             activities: Vec::new(),
             context: Vec::new(),
+            images: Vec::new(),
         },
-        (r.get(4)?, r.get(8)?, r.get(9)?, r.get(10)?),
+        (r.get(4)?, r.get(8)?, r.get(9)?, r.get(10)?, r.get(11)?),
     ))
 }
 
@@ -968,6 +979,7 @@ mod tests {
             status: MessageStatus::Streaming,
             activities: Vec::new(),
             context: Vec::new(),
+            images: vec![],
         }
     }
 

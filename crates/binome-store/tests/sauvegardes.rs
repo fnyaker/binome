@@ -138,6 +138,41 @@ fn a_backup_restores_the_whole_project() {
 }
 
 #[test]
+fn the_images_of_the_messages_are_always_backed_up() {
+    use binome_core::images::Sorte;
+    let b = Banc::new();
+    let sans = b.faire(Raison::Automatique, 0).unwrap();
+    let image = b
+        .store
+        .ajouter_image(&b.id, "écran.png", Sorte::Png, b"octets")
+        .unwrap();
+    // Même quand les fichiers du projet sont laissés de côté.
+    let s = b
+        .store
+        .sauvegarder(
+            &b.depot,
+            &b.id,
+            Raison::Automatique,
+            &Options {
+                fichiers: false,
+                ..Options::default()
+            },
+            T0 + Duration::hours(1),
+        )
+        .unwrap()
+        .expect("une image de plus est un changement");
+    assert_eq!(s.fichiers, sans.fichiers + 1);
+    let copie = b.sauve(&s, "images").join(&image.id);
+    assert_eq!(fs::read(copie).unwrap(), b"octets");
+    fs::remove_dir_all(b.projet("images")).unwrap();
+    b.store.restaurer(&b.depot, &b.id, &s.nom).unwrap();
+    assert_eq!(
+        b.store.lire_image(&b.id, &image.id).unwrap().0,
+        b"octets".to_vec()
+    );
+}
+
+#[test]
 fn a_deleted_project_comes_back() {
     let b = Banc::new();
     b.note("À garder");

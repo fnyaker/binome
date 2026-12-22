@@ -15,6 +15,7 @@ Un dossier ordinaire par sauvegarde, lisible sans Binome :
     project.json      les réglages du projet
     projet.loro       le canevas et les documents
     journal.sqlite    la conversation, l'historique, l'audit
+    images/           les images jointes aux messages
     espace-agents/    les fichiers du projet
 ```
 

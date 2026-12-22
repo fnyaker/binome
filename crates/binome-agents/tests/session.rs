@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use binome_agents::session::{Compaction, CompactionStatus};
 use binome_agents::{
-    AcpCommand, Event, PermissionRequest, Session, SessionConfig, SessionError, StopReason,
+    AcpCommand, Block, Event, PermissionRequest, Session, SessionConfig, SessionError, StopReason,
 };
 use binome_core::protocol::{
     Activity, HarnessCommand, PermissionKind, PlanEntry, PlanStatus, ToolStatus,
@@ -168,6 +168,42 @@ async fn the_prompt_has_one_block_per_message_and_the_last_one_counts() {
         events.push(e);
     }
     assert_eq!(text_of(&events), "Reçu : deux [modèle rapide]");
+}
+
+#[tokio::test]
+async fn a_harness_says_whether_it_reads_images_and_receives_them_in_order() {
+    // Rien d'annoncé : pas d'image.
+    let sans = start(&[]).await;
+    assert!(!sans.accepts_images());
+    let session = start(&["--images"]).await;
+    assert!(session.accepts_images());
+    let image = |mime: &str| Block::Image {
+        mime: mime.into(),
+        data: "aW1hZ2U=".into(),
+    };
+    let blocks = [
+        Block::Text("[fil] Humain : un".into()),
+        image("image/png"),
+        Block::Text("[fil] Humain : deux".into()),
+        image("image/jpeg"),
+    ];
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    within(session.prompt_blocks(&blocks, tx)).await.unwrap();
+    let mut events = Vec::new();
+    while let Some(e) = within(rx.recv()).await {
+        events.push(e);
+    }
+    assert_eq!(
+        text_of(&events),
+        "Reçu : deux [modèle rapide] Images : image/png (8), image/jpeg (8)"
+    );
+    // Un harness sans vision refuse le tour : Binome ne doit rien lui envoyer.
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let refus = within(sans.prompt_blocks(&blocks, tx)).await;
+    assert!(
+        matches!(refus, Err(SessionError::Rejected(ref m)) if m.contains("image")),
+        "{refus:?}"
+    );
 }
 
 #[tokio::test]

@@ -40,6 +40,13 @@ pub struct Handshake {
     pub options: Vec<ConfigOption>,
 }
 
+impl Handshake {
+    /// L'agent accepte-t-il des images dans un prompt ?
+    pub fn accepts_images(&self) -> bool {
+        self.capabilities["promptCapabilities"]["image"] == true
+    }
+}
+
 /// Une option de session ACP à choix unique.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -331,6 +338,19 @@ pub(crate) mod tests {
         assert_eq!(h.agent_version.as_deref(), Some("0.9"));
         assert_eq!(h.auth_methods, ["Connexion"]);
         assert_eq!(h.capabilities["loadSession"], true);
+    }
+
+    #[test]
+    fn a_handshake_says_whether_images_are_accepted() {
+        let lu = |capacites: Value| {
+            parse(&json!({ "protocolVersion": 1, "agentCapabilities": capacites }))
+                .unwrap()
+                .accepts_images()
+        };
+        assert!(lu(json!({ "promptCapabilities": { "image": true } })));
+        assert!(!lu(json!({ "promptCapabilities": { "image": false } })));
+        assert!(!lu(json!({ "promptCapabilities": {} })));
+        assert!(!lu(Value::Null));
     }
 
     #[tokio::test]

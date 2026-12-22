@@ -378,6 +378,9 @@ impl Inner {
     ) {
         if let Some(rt) = st.agents.get_mut(agent_id) {
             rt.context = context;
+            if context.is_none() {
+                self.annoncer_images(agent_id, rt, None);
+            }
         }
         self.emit(&ServerMsg::Context {
             agent_id: agent_id.to_string(),
@@ -394,6 +397,7 @@ impl Inner {
                 commands: Vec::new(),
             });
         }
+        self.annoncer_images(agent_id, rt, None);
         if rt.context.take().is_some() {
             self.emit(&ServerMsg::Context {
                 agent_id: agent_id.to_string(),

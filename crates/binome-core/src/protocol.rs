@@ -66,6 +66,10 @@ pub enum ClientMsg {
         text: String,
         #[serde(default)]
         context: Vec<ContextItem>,
+        /// Les images jointes, déjà envoyées au moteur (voir
+        /// `docs/captures.md`), telles qu'il les a rendues.
+        #[serde(default)]
+        images: Vec<ImageRef>,
     },
     /// L'humain ouvre un canal privé entre des agents (ids ; au moins un).
     OpenChannel {
@@ -245,6 +249,17 @@ pub enum ServerMsg {
     Fichiers {
         changements: Vec<FichiersCarte>,
     },
+    /// Les captures prises hors du navigateur (`binome capture`) qui attendent
+    /// dans le compositeur : la liste entière, à chaque changement.
+    Captures {
+        captures: Vec<ImageRef>,
+    },
+    /// Le harness d'un agent a dit s'il accepte les images (absent : plus de
+    /// session, on ne sait pas).
+    AgentImages {
+        agent_id: String,
+        images: Option<bool>,
+    },
 }
 
 /// Les fichiers d'une carte qui ont changé.
@@ -281,6 +296,23 @@ pub struct ChatMessage {
     /// Éléments du projet joints par l'humain à sa question.
     #[serde(default)]
     pub context: Vec<ContextItem>,
+    /// Images jointes par l'humain : des références, jamais les octets.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<ImageRef>,
+}
+
+/// Une image jointe : ses octets sont dans le dossier du projet (voir
+/// `docs/captures.md`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageRef {
+    /// Le nom de son fichier : un identifiant et l'extension de son type.
+    pub id: String,
+    /// Le nom montré à l'humain et à l'agent.
+    pub name: String,
+    pub mime: String,
+    /// En octets.
+    pub size: u64,
 }
 
 /// Un élément du projet joint à un message (« Demander à l'agent »).
@@ -423,6 +455,9 @@ pub struct AgentStatus {
     /// Les commandes annoncées par son harness.
     #[serde(default)]
     pub commands: Vec<HarnessCommand>,
+    /// Son harness accepte-t-il les images ? Aucune session : `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub images: Option<bool>,
 }
 
 /// Le contexte d'une session d'agent, en jetons (voir `docs/contexte.md`).
@@ -550,7 +585,7 @@ mod tests {
         let say: ClientMsg =
             serde_json::from_str(r#"{"type":"say","channel":"fil","text":"salut"}"#).unwrap();
         assert!(
-            matches!(say, ClientMsg::Say { ref channel, ref text, ref context } if channel == "fil" && text == "salut" && context.is_empty())
+            matches!(say, ClientMsg::Say { ref channel, ref text, ref context, ref images } if channel == "fil" && text == "salut" && context.is_empty() && images.is_empty())
         );
         let all: ClientMsg = serde_json::from_str(r#"{"type":"stop"}"#).unwrap();
         assert!(matches!(all, ClientMsg::Stop { agent_id: None }));
@@ -595,7 +630,50 @@ mod tests {
                 }]),
             ],
             context: vec![context_item()],
+            images: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_message_carries_references_to_its_images() {
+        let image = ImageRef {
+            id: "ab12.png".into(),
+            name: "capture.png".into(),
+            mime: "image/png".into(),
+            size: 42,
+        };
+        const IMAGE_JSON: &str =
+            r#"{"id":"ab12.png","name":"capture.png","mime":"image/png","size":42}"#;
+        assert_eq!(json(&image), parse(IMAGE_JSON));
+        // Sans image, le champ n'est pas écrit : les messages d'avant ne changent pas.
+        let mut m = message();
+        assert!(json(&m).get("images").is_none());
+        m.images = vec![image.clone()];
+        let back: ChatMessage = serde_json::from_value(json(&m)).unwrap();
+        assert_eq!(back.images, std::slice::from_ref(&image));
+
+        let say: ClientMsg = serde_json::from_str(&format!(
+            r#"{{"type":"say","channel":"fil","text":"","images":[{IMAGE_JSON}]}}"#
+        ))
+        .unwrap();
+        assert!(
+            matches!(say, ClientMsg::Say { ref images, .. } if images == std::slice::from_ref(&image))
+        );
+        assert_eq!(
+            json(&ServerMsg::Captures {
+                captures: vec![image]
+            }),
+            parse(&format!(
+                r#"{{"type":"captures","captures":[{IMAGE_JSON}]}}"#
+            ))
+        );
+        assert_eq!(
+            json(&ServerMsg::AgentImages {
+                agent_id: "a1".into(),
+                images: Some(false)
+            }),
+            parse(r#"{"type":"agentImages","agentId":"a1","images":false}"#)
+        );
     }
 
     fn context_item() -> ContextItem {
@@ -902,6 +980,7 @@ mod tests {
                         detail: Some("connexion".into()),
                         context: None,
                         commands: vec![],
+                        images: None,
                     }],
                     permissions: vec![permission()],
                 },
@@ -998,6 +1077,7 @@ mod tests {
             detail: None,
             context: Some(context),
             commands: vec![command],
+            images: Some(true),
         };
         let back: AgentStatus = serde_json::from_value(json(&status)).unwrap();
         assert_eq!(back, status);
@@ -1006,5 +1086,6 @@ mod tests {
             serde_json::from_str(r#"{"agentId":"a1","state":"idle","detail":null}"#).unwrap();
         assert_eq!(old.context, None);
         assert!(old.commands.is_empty());
+        assert_eq!(old.images, None);
     }
 }

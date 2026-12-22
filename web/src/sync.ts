@@ -9,7 +9,7 @@ import { createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
 import { Actor, wsUrl } from "./api";
-import { ChatClientMsg, ContextItem, ChatServerMsg, ChatState, applyChat, emptyChat } from "./chat";
+import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, ImageRef, applyChat, emptyChat } from "./chat";
 import { messageNotifier } from "./notifier";
 import { ProjectJSON, emptyProject } from "./schema";
 
@@ -140,9 +140,15 @@ export class ProjectSync {
     }, 50);
   }
 
-  /** Écrit dans un canal (`"fil"` ou id), avec du contexte facultatif. Renvoie `false` (rien n'est envoyé) si la connexion est coupée. */
-  say(text: string, channel: string, context?: ContextItem[]): boolean {
-    return this.sendChat({ type: "say", channel, text, ...(context?.length ? { context } : {}) });
+  /** Écrit dans un canal (`"fil"` ou id), avec du contexte et des images (déjà envoyées) facultatifs. Renvoie `false` (rien n'est envoyé) si la connexion est coupée. */
+  say(text: string, channel: string, context?: ContextItem[], images?: ImageRef[]): boolean {
+    return this.sendChat({
+      type: "say",
+      channel,
+      text,
+      ...(context?.length ? { context } : {}),
+      ...(images?.length ? { images } : {}),
+    });
   }
 
   /** Ouvre un canal privé entre ces agents (ids). Le nom est facultatif. */
