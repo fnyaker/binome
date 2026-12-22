@@ -26,10 +26,18 @@ const vue = (page: Page, nom: string) => page.locator(".barre-vues").getByRole("
 
 /** Deux notes et une carte, posées par l'agent. */
 async function garnir(page: Page) {
-  await outil(page, "ajouter_note", { texte: "Première note\nsa suite", x: 0, y: 0 });
-  await expect(page.locator("article.chat-message[data-author-kind='agent']")).toHaveCount(1, { timeout: 15_000 });
-  await outil(page, "ajouter_note", { texte: "Seconde note", x: 0, y: 300 });
-  await outil(page, "creer_carte", { titre: "Compteur", html: "<p id='n'>quarante-deux</p>", x: 0, y: 600 });
+  // Un appel par tour : des messages en attente partent ensemble à l'agent, et
+  // le faux n'exécute que le dernier.
+  const reponses = page.locator("article.chat-message[data-author-kind='agent'][data-status='done']");
+  const appels: [string, unknown][] = [
+    ["ajouter_note", { texte: "Première note\nsa suite", x: 0, y: 0 }],
+    ["ajouter_note", { texte: "Seconde note", x: 0, y: 300 }],
+    ["creer_carte", { titre: "Compteur", html: "<p id='n'>quarante-deux</p>", x: 0, y: 600 }],
+  ];
+  for (const [i, [nom, args]] of appels.entries()) {
+    await outil(page, nom, args);
+    await expect(reponses).toHaveCount(i + 1, { timeout: 15_000 });
+  }
   await vue(page, "Cartes").tap();
   await expect(page.locator(".liste-cartes li")).toHaveCount(3, { timeout: 15_000 });
 }
