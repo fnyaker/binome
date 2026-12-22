@@ -8,6 +8,8 @@ import type { AddressInfo } from "node:net";
 // une carte qui boucle est figée puis se recharge ; l'éditeur et l'historique.
 
 const entetes = { "x-binome-token": "e2e" };
+// Le port du moteur ; les cartes sont servies deux ports plus haut (playwright.config.ts).
+const PORT = Number(process.env.BINOME_E2E_PORT || 7171);
 
 async function envoyer(page: Page, texte: string) {
   await page.locator('textarea[aria-label="Message"]').fill(texte);
@@ -51,7 +53,7 @@ test("une carte affiche l'état partagé qu'un agent modifie, sans se recharger"
   // Le cadre est isolé : bac à sable sans même origine, sur l'autre nom de la machine.
   const iframe = carte.locator("iframe");
   await expect(iframe).toHaveAttribute("sandbox", "allow-scripts allow-forms");
-  expect(await iframe.getAttribute("src")).toMatch(/^http:\/\/localhost:7173\/c\/[0-9a-f]{32}\?v=1$/);
+  expect(await iframe.getAttribute("src")).toMatch(new RegExp(`^http://localhost:${PORT + 2}/c/[0-9a-f]{32}\\?v=1$`));
   const charge = await cadre.locator("body").getAttribute("data-charge");
 
   const id = await carte.getAttribute("data-id");
@@ -81,7 +83,7 @@ test("une carte ne joint pas l'API et ne lit pas la page de Binome", async ({ pa
       "const r = [];",
       "try { r.push('parent:' + parent.document.title); } catch (e) { r.push('parent:refusé'); }",
       "try { r.push('stockage:' + localStorage.length); } catch (e) { r.push('stockage:refusé'); }",
-      "const essais = ['http://127.0.0.1:7171/api/projects', 'http://localhost:7171/api/health', '/pont.js'].map((u) =>",
+      `const essais = ['http://127.0.0.1:${PORT}/api/projects', 'http://localhost:${PORT}/api/health', '/pont.js'].map((u) =>`,
       "  fetch(u, { headers: { 'x-binome-token': 'e2e' } }).then(() => 'fetch:passé', () => 'fetch:refusé'));",
       "Promise.all(essais).then((f) => { document.getElementById('r').textContent = r.concat(f).join(' '); });",
     ].join("\n"),

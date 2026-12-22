@@ -7,9 +7,11 @@ import { fileURLToPath } from "node:url";
 
 // Test d'intégration navigateur : deux onglets sur le vrai moteur Rust.
 // Le moteur embarque web/dist : lancer `npm run build` avant.
-const PORT = 7171;
-// L'origine des cartes (docs/cartes.md) : 7172 sert les faux modèles.
-const PORT_CARTES = 7173;
+// Trois ports de suite : le moteur, les faux modèles, les cartes
+// (docs/cartes.md). `BINOME_E2E_PORT` en choisit d'autres : deux suites
+// tournent alors ensemble, chacune avec son moteur et ses données.
+const PORT = Number(process.env.BINOME_E2E_PORT || 7171);
+const PORT_CARTES = PORT + 2;
 // Le dossier des données est partagé avec les tests (e2e/fichiers.spec.ts
 // écrit dans le dossier de travail d'un projet) : la configuration est relue
 // par chaque processus de test, qui hérite de l'environnement du premier.
@@ -32,7 +34,7 @@ const MCP_JS = resolve(RACINE, "crates/binome-agents/src/binome-mcp.js");
 // Voix (e2e/voix.spec.ts) : un faux modèle servi en local, un catalogue qui
 // ne contient que lui, et un faux moteur qui répond toujours la même phrase.
 // Rien ne part sur Internet.
-const PORT_MODELES = 7172;
+const PORT_MODELES = PORT + 1;
 const VOIX = mkdtempSync(join(tmpdir(), "binome-e2e-voix-"));
 const FAUX_MODELE = Buffer.alloc(300_000, "faux modèle ");
 writeFileSync(join(VOIX, "ggml-faux.bin"), FAUX_MODELE);
