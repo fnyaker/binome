@@ -129,7 +129,7 @@ function ActivityCard(props: { activity: Activity }) {
   );
 }
 
-function PermissionCard(props: { permission: Permission; sync: ProjectSync }) {
+export function PermissionCard(props: { permission: Permission; sync: ProjectSync }) {
   return (
     <div
       class="permission-card"
@@ -236,6 +236,8 @@ export default function ChatPanel(props: {
   archived?: boolean;
   /** Le canevas affiché : une image du fil s'y pose. */
   canevas: string;
+  /** Le nombre de messages non lus, tous onglets réunis (barre du téléphone). */
+  onNonLus?: (n: number) => void;
 }) {
   const { sync } = props;
   const chat = () => sync.chat();
@@ -276,6 +278,7 @@ export default function ChatPanel(props: {
     if (n >= 0) setSeen((s) => (s[id] === n ? s : { ...s, [id]: n }));
   });
   const unread = createMemo(() => unreadCounts(chat().messages, seen(), sync.actor.id));
+  createEffect(() => props.onNonLus?.(Object.values(unread()).reduce((a, b) => a + b, 0)));
 
   // Nouveau canal.
   const [creating, setCreating] = createSignal(false);
@@ -538,7 +541,7 @@ export default function ChatPanel(props: {
             <Show when={thinking()}>
               <button class="stop-all" aria-label="Tout arrêter" onClick={() => sync.stop()}>■ Stop</button>
             </Show>
-            <button class="icon" aria-label="Replier la conversation" title="Replier" onClick={props.onToggle}>»</button>
+            <button class="icon replier" aria-label="Replier la conversation" title="Replier" onClick={props.onToggle}>»</button>
           </div>
           <Show when={creating()}>
             <form class="channel-form" aria-label="Nouveau canal" onSubmit={createChannel}>

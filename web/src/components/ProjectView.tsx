@@ -2,13 +2,17 @@ import { For, Show, createEffect, createMemo, createResource, createSignal, onCl
 
 import { contextFromSelection, ContextItem, Permission } from "../chat";
 import { ProjectInfo, actorColor, api, localActor } from "../api";
+import { VUES, type Vue, lireAppareil } from "../appareil";
+import { creerCouches } from "../couche";
+import { etroite } from "../ecran";
 import * as S from "../schema";
 import { agentRole, choiceName } from "../settings";
 import { ProjectSync } from "../sync";
 import { notifierDemandes, nouvellesDemandes } from "../notifications";
 import HarnessPanel from "./HarnessPanel";
 import JournalAudit from "./JournalAudit";
-import ChatPanel from "./ChatPanel";
+import CartesTelephone from "./CartesTelephone";
+import ChatPanel, { PermissionCard } from "./ChatPanel";
 import { ContexteDialog, JaugeContexte } from "./ContexteAgent";
 import Canvas from "./Canvas";
 import DocEditor from "./DocEditor";
@@ -24,6 +28,27 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   const [canvas, setCanvas] = createSignal(S.ROOT_CANVAS);
   const [openDoc, setOpenDoc] = createSignal<string | null>(null);
   const [chatOpen, setChatOpen] = createSignal(true);
+
+  // Sur téléphone (docs/telephone.md) : une vue à la fois, et ce qui s'ouvre
+  // par-dessus se ferme par le bouton retour du navigateur.
+  const [vue, setVue] = createSignal<Vue>(lireAppareil().vue);
+  const couches = creerCouches(window);
+  onCleanup(couches.arreter);
+  /** L'id de ce qui est ouvert de cette sorte, sur téléphone. */
+  const ouvert = (sorte: "carte" | "doc") => {
+    const c = couches.courante();
+    return etroite() && c?.sorte === sorte ? c.id! : null;
+  };
+  const panneau = () => etroite() && couches.courante()?.sorte === "panneau";
+  const allerA = (v: Vue) => {
+    couches.fermer();
+    setVue(v);
+  };
+  const filVisible = () => (etroite() ? vue() === "fil" && !currentDoc() : chatOpen());
+  const [nonLus, setNonLus] = createSignal(0);
+  let fermerPanneau: HTMLButtonElement | undefined;
+  createEffect(() => panneau() && fermerPanneau?.focus());
+
   // Sélection du canevas, partagée avec « Demander à l'agent ».
   const [selected, setSelected] = createSignal<string | null>(null);
   const [attach, setAttach] = createSignal<{ n: number; items: ContextItem[] } | null>(null);
@@ -32,9 +57,15 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     const items = id ? contextFromSelection(st, [id]) : [];
     if (items.length === 0) return;
     setChatOpen(true);
+    setVue("fil");
     setAttach((a) => ({ n: (a?.n ?? 0) + 1, items }));
   };
   const [dialog, setDialog] = createSignal<"settings" | "project" | "audit" | null>(null);
+  /** Une fenêtre ouverte depuis le panneau du téléphone prend sa place. */
+  const ouvrirFenetre = (d: "settings" | "project" | "audit") => {
+    if (panneau()) couches.fermer();
+    setDialog(d);
+  };
   // L'agent dont on regarde le contexte.
   const [contexteDe, setContexteDe] = createSignal<{ id: string; name: string } | null>(null);
   const [info, { mutate: setInfo }] = createResource(async () =>
@@ -67,9 +98,17 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   // Si le canevas ou le document affiché disparaît (suppression distante), on revient en lieu sûr.
   const currentCanvas = createMemo(() => (st.canvases[canvas()] ? canvas() : S.ROOT_CANVAS));
   const currentDoc = createMemo(() => {
-    const id = openDoc();
+    const id = etroite() ? ouvert("doc") : openDoc();
     return id && st.documents[id] ? id : null;
   });
+
+  const ouvrirDoc = (id: string) => (etroite() ? couches.ouvrir({ sorte: "doc", id }) : setOpenDoc(id));
+  const fermerDoc = () => (etroite() ? couches.fermer() : setOpenDoc(null));
+  /** Un canevas choisi dans la barre latérale. */
+  const choisirCanevas = (id: string) => {
+    setCanvas(id);
+    if (etroite()) allerA(vue() === "fil" ? "cartes" : vue());
+  };
 
   const sections = createMemo(() =>
     Object.entries(st.sections).sort(([, a], [, b]) => a.order - b.order),
@@ -94,11 +133,12 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   const addDocument = (section: string) => {
     let id = "";
     sync.edit((d) => (id = S.createDocument(d, section, "Sans titre")), "nouveau document");
-    setOpenDoc(id);
+    ouvrirDoc(id);
   };
 
   // Annuler / rétablir : seulement les changements de cet acteur, pas ceux des autres.
   const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && panneau()) return couches.fermer();
     if (!(e.ctrlKey || e.metaKey)) return;
     const k = e.key.toLowerCase();
     if (k === "z" && !e.shiftKey) {
@@ -126,7 +166,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
               class="link"
               classList={{ active: currentCanvas() === id }}
               style={{ "padding-left": `${p.depth * 12}px` }}
-              onClick={() => setCanvas(id)}
+              onClick={() => choisirCanevas(id)}
             >
               {c.name || "Sans nom"}
             </button>
@@ -144,9 +184,41 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     <div
       class="project"
       classList={{ "with-doc": !!currentDoc() }}
-      style={{ "grid-template-columns": `260px 1fr${currentDoc() ? " 420px" : ""} ${chatOpen() ? "360px" : "40px"}` }}
+      style={
+        etroite()
+          ? {}
+          : { "grid-template-columns": `260px 1fr${currentDoc() ? " 420px" : ""} ${chatOpen() ? "360px" : "40px"}` }
+      }
     >
-      <aside class="sidebar">
+      <Show when={etroite() && !ouvert("carte")}>
+        <header class="barre-haut">
+          <button
+            class="icon"
+            aria-label="Ouvrir le panneau du projet"
+            aria-expanded={panneau()}
+            onClick={() => couches.ouvrir({ sorte: "panneau" })}
+          >
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M2 5h16M2 10h16M2 15h16" />
+            </svg>
+          </button>
+          <span class="barre-nom">{st.meta.name}</span>
+          <Show when={sync.status() !== "online"}>
+            <span class={`status ${sync.status()}`} role="status">
+              {sync.status() === "connecting" ? "Connexion…" : "Hors ligne"}
+            </span>
+          </Show>
+        </header>
+      </Show>
+      <Show when={panneau()}>
+        <div class="voile-panneau" onClick={couches.fermer} />
+      </Show>
+      <aside class="sidebar" classList={{ ouverte: panneau() }}>
+        <Show when={etroite()}>
+          <button ref={fermerPanneau} class="icon fermer-panneau" aria-label="Fermer le panneau" onClick={couches.fermer}>
+            ×
+          </button>
+        </Show>
         <button class="link back" onClick={props.onLeave}>
           ← Projets
         </button>
@@ -165,16 +237,16 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
             }[sync.status()]
           }
         </div>
-        <button class="link small" onClick={() => setDialog("settings")}>
+        <button class="link small" onClick={() => ouvrirFenetre("settings")}>
           Réglages
         </button>
-        <button class="link small" onClick={() => setDialog("audit")}>
+        <button class="link small" onClick={() => ouvrirFenetre("audit")}>
           Journal d'audit
         </button>
 
         <h3>
           Agents du projet
-          <button class="icon" title="Réglages du projet" onClick={() => setDialog("project")} disabled={!info()}>
+          <button class="icon" title="Réglages du projet" onClick={() => ouvrirFenetre("project")} disabled={!info()}>
             Modifier
           </button>
         </h3>
@@ -200,7 +272,10 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                   agentId={a.id}
                   name={a.name}
                   context={sync.chat().contexts[a.id]}
-                  onOpen={() => setContexteDe({ id: a.id, name: a.name })}
+                  onOpen={() => {
+                    if (panneau()) couches.fermer();
+                    setContexteDe({ id: a.id, name: a.name });
+                  }}
                 />
               </li>
             )}
@@ -213,7 +288,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
             <button
               class="link"
               classList={{ active: currentCanvas() === S.ROOT_CANVAS }}
-              onClick={() => setCanvas(S.ROOT_CANVAS)}
+              onClick={() => choisirCanevas(S.ROOT_CANVAS)}
             >
               {st.canvases[S.ROOT_CANVAS]?.name ?? "Canevas principal"}
             </button>
@@ -250,7 +325,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                       <button
                         class="link"
                         classList={{ active: currentDoc() === did }}
-                        onClick={() => setOpenDoc(did)}
+                        onClick={() => ouvrirDoc(did)}
                       >
                         {d.title || "Sans titre"}
                       </button>
@@ -301,17 +376,38 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         </ul>
       </aside>
 
-      <Show when={sync.ready()} fallback={<div class="loading">Chargement du projet…</div>}>
-        <Canvas
-          sync={sync}
-          canvasId={currentCanvas()}
-          onNavigate={setCanvas}
-          selected={selected()}
-          onSelect={setSelected}
-          onAsk={ask}
-          agents={info()?.agents ?? []}
-          reseauDefaut={reseauDefaut()}
-        />
+      <Show when={!etroite() || (vue() !== "fil" && !currentDoc())}>
+        <Show when={sync.ready()} fallback={<div class="loading">Chargement du projet…</div>}>
+          <Show
+            when={etroite() && vue() === "cartes"}
+            fallback={
+              <Canvas
+                sync={sync}
+                canvasId={currentCanvas()}
+                onNavigate={setCanvas}
+                selected={selected()}
+                onSelect={setSelected}
+                onAsk={ask}
+                agents={info()?.agents ?? []}
+                reseauDefaut={reseauDefaut()}
+                onOuvrir={(id) => {
+                  setVue("cartes");
+                  couches.ouvrir({ sorte: "carte", id });
+                }}
+              />
+            }
+          >
+            <CartesTelephone
+              sync={sync}
+              canvasId={currentCanvas()}
+              onNavigate={setCanvas}
+              ouverte={ouvert("carte")}
+              onOuvrir={(id) => couches.ouvrir({ sorte: "carte", id })}
+              onFermer={couches.fermer}
+              agents={info()?.agents ?? []}
+            />
+          </Show>
+        </Show>
       </Show>
 
       <Show when={dialog() === "settings"}>
@@ -353,19 +449,43 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       </Show>
 
       <Show when={currentDoc()} keyed>
-        {(id) => <DocEditor sync={sync} docId={id} onClose={() => setOpenDoc(null)} />}
+        {(id) => <DocEditor sync={sync} docId={id} onClose={fermerDoc} />}
       </Show>
 
       <ChatPanel
         sync={sync}
         agents={info()?.agents ?? []}
-        open={chatOpen()}
+        open={filVisible()}
         attach={attach()}
-        onToggle={() => setChatOpen((o) => !o)}
+        onToggle={() => (etroite() ? allerA("fil") : setChatOpen((o) => !o))}
+        onNonLus={setNonLus}
         onOpenSettings={() => setDialog("project")}
         archived={!!info()?.archived}
         canevas={currentCanvas()}
       />
+
+      {/* Au pouce : les demandes d'autorisation, puis les vues, quelle que soit la vue. */}
+      <Show when={etroite()}>
+        <Show when={sync.chat().permissions.length > 0}>
+          <div class="approbations" role="region" aria-label="Approbations en attente">
+            <For each={sync.chat().permissions}>{(p) => <PermissionCard permission={p} sync={sync} />}</For>
+          </div>
+        </Show>
+        <Show when={!ouvert("carte")}>
+          <div class="barre-vues" role="tablist" aria-label="Vues du projet">
+            <For each={VUES}>
+              {(v) => (
+                <button role="tab" aria-selected={vue() === v.valeur} onClick={() => allerA(v.valeur)}>
+                  {v.libelle}
+                  <Show when={v.valeur === "fil" && nonLus() > 0}>
+                    <span class="badge" aria-label={`${nonLus()} non lus`}>{nonLus()}</span>
+                  </Show>
+                </button>
+              )}
+            </For>
+          </div>
+        </Show>
+      </Show>
     </div>
   );
 }

@@ -17,3 +17,10 @@ body { display: flex; flex-direction: column; }
 .colonne input, .tache textarea { width: 100%; box-sizing: border-box; }
 .ajout { padding: var(--space-8); }
 .annonce { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+/* Étroit (téléphone) : les colonnes s'empilent et l'ensemble défile ; à droite
+   des tâches, une marge où poser le doigt pour défiler. */
+@media (max-width: 480px) {
+  .colonnes { flex-direction: column; overflow: hidden auto; }
+  .colonne { flex: none; max-width: none; }
+  .taches { overflow: visible; min-height: 0; padding-right: var(--space-32); }
+}

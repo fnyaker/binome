@@ -228,17 +228,19 @@ export default function CarteVue(props: PropsCarte) {
           <button class="small" onPointerDown={(e) => e.stopPropagation()} onClick={recharger}>
             Recharger
           </button>
-          <button
-            class="small"
-            aria-pressed={props.agrandie ? "true" : "false"}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => props.onAgrandir?.()}
-          >
-            {props.agrandie ? "Réduire" : "Agrandir"}
-          </button>
-          <button class="small" onPointerDown={(e) => e.stopPropagation()} onClick={() => props.onPleinEcran?.()}>
-            Plein écran
-          </button>
+          <Show when={props.onAgrandir}>
+            <button
+              class="small"
+              aria-pressed={props.agrandie ? "true" : "false"}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => props.onAgrandir?.()}
+            >
+              {props.agrandie ? "Réduire" : "Agrandir"}
+            </button>
+            <button class="small" onPointerDown={(e) => e.stopPropagation()} onClick={() => props.onPleinEcran?.()}>
+              Plein écran
+            </button>
+          </Show>
         </span>
       </div>
       <Show when={voirErreurs() && erreurs().length > 0}>
