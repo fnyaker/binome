@@ -1,0 +1,84 @@
+//! Les modèles livrés avec Binome, dans `crates/binome-core/livres/`.
+
+use std::sync::OnceLock;
+
+use super::Modele;
+
+/// `(modele.json, html, css, js)` de chaque modèle.
+const SOURCES: [(&str, &str, &str, &str); 3] = [
+    (
+        include_str!("../../livres/kanban/modele.json"),
+        include_str!("../../livres/kanban/carte.html"),
+        include_str!("../../livres/kanban/carte.css"),
+        include_str!("../../livres/kanban/carte.js"),
+    ),
+    (
+        include_str!("../../livres/tableau/modele.json"),
+        include_str!("../../livres/tableau/carte.html"),
+        include_str!("../../livres/tableau/carte.css"),
+        include_str!("../../livres/tableau/carte.js"),
+    ),
+    (
+        include_str!("../../livres/appareil-electronique/modele.json"),
+        "",
+        "",
+        "",
+    ),
+];
+
+/// Les modèles livrés, dans l'ordre où l'interface les montre.
+pub fn livres() -> &'static [Modele] {
+    static LIVRES: OnceLock<Vec<Modele>> = OnceLock::new();
+    LIVRES.get_or_init(|| {
+        SOURCES
+            .iter()
+            .map(|(json, html, css, js)| {
+                let mut m: Modele =
+                    serde_json::from_str(json).expect("un modèle livré est lisible");
+                m.html = html.to_string();
+                m.css = css.to_string();
+                m.js = js.to_string();
+                m
+            })
+            .collect()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Contenu, verifier};
+    use super::*;
+    use crate::cartes::couleurs_en_dur;
+
+    #[test]
+    fn every_shipped_model_is_usable_and_in_the_theme() {
+        let ids: Vec<&str> = livres().iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["kanban", "tableau", "appareil-electronique"]);
+        for m in livres() {
+            let lu = Modele::lire(&serde_json::to_value(m).unwrap()).unwrap();
+            assert_eq!(&lu, m);
+            assert!(!m.description.is_empty(), "{}", m.id);
+            assert!(
+                couleurs_en_dur(&m.html, &m.css, &m.js).is_empty(),
+                "{}",
+                m.id
+            );
+            assert_eq!(m.canevas.is_none(), !m.js.is_empty(), "{}", m.id);
+        }
+    }
+
+    #[test]
+    fn a_shipped_canvas_only_uses_shipped_cards_with_good_parameters() {
+        fn parcourir(c: &Contenu) {
+            for carte in &c.cartes {
+                let m = livres().iter().find(|m| m.id == carte.modele).unwrap();
+                let v = verifier(&m.parametres, &Default::default(), &carte.parametres).unwrap();
+                m.manifeste(&v).unwrap();
+            }
+            c.canevas.iter().for_each(|s| parcourir(&s.contenu));
+        }
+        for m in livres() {
+            m.canevas.iter().for_each(parcourir);
+        }
+    }
+}

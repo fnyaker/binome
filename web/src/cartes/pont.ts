@@ -1,0 +1,221 @@
+// Le pont côté interface (docs/cartes.md § 4) : reçoit les appels et les
+// signaux d'une carte, vérifie sa source, ses droits et ses limites, et lui
+// répond. L'état et la taille sont des modifications locales (au nom de
+// l'humain qui affiche la carte) ; `canevas.modifier`, `demander` et les
+// erreurs passent par le moteur (voir `Hote`).
+
+import type { ErreurCarte } from "./pont-carte";
+
+/** Un élément tel que `binome.canevas.lire` le rend. */
+export interface ElementLu {
+  id: string;
+  sorte: string;
+  texte: string;
+  x: number;
+  y: number;
+  largeur: number;
+  hauteur: number;
+  etat?: Record<string, unknown>;
+}
+
+/** Ce que l'interface fait pour une carte. */
+export interface Hote {
+  manifeste(): { lit: string[]; modifie: string[] };
+  /** `null` retire la clé. */
+  ecrireEtat(cle: string, valeur: unknown): void;
+  lireElement(id: string): ElementLu | null;
+  taille(largeur: number, hauteur: number): void;
+  modifier(element: string, champs: Record<string, unknown>): Promise<void>;
+  demander(question: string, agent?: string): Promise<void>;
+  /** Publie sur le bus par le moteur : rend l'événement. */
+  emettre(sujet: string, donnees: unknown, portee?: string): Promise<unknown>;
+  /** S'abonne par le moteur : rend la dernière valeur du sujet, ou `null`. */
+  ecouter(sujet: string): Promise<unknown>;
+  /** Les fichiers par le moteur (docs/cartes.md § 14) : `lire`, `url`
+   * (`{ chemin }`), `lister`, `motif` (`{ motif }`). */
+  fichiers(op: OpFichiers, args: Record<string, string>): Promise<unknown>;
+  /** Écrit un fichier par le moteur, qui demande l'accord de l'humain. */
+  ecrireFichier(corps: { chemin: string; texte?: string; base64?: string }): Promise<void>;
+  /** Échap dans la carte : elle reprend sa taille. */
+  echap(): void;
+  erreur(e: ErreurCarte): void;
+  battement(): void;
+  pret(): void;
+}
+
+export type OpFichiers = "lire" | "url" | "lister" | "motif";
+
+export const MAX_APPELS_PAR_SECONDE = 50;
+export const MAX_CLE = 200;
+export const MAX_VALEUR = 64 * 1024;
+const MAX_ERREURS_PAR_CHARGEMENT = 50;
+const MAX_MESSAGE = 1000;
+const MAX_PILE = 2000;
+/** Les champs connus d'une erreur ; tout autre devient « page ». */
+const CHAMPS_ERREUR = ["js", "html", "bibliotheque"];
+
+/** Une erreur rendue à la carte. */
+class Refus extends Error {}
+
+const texteNonVide = (v: unknown, nom: string): string => {
+  if (typeof v !== "string" || v === "") throw new Refus(`« ${nom} » doit être un texte non vide.`);
+  return v;
+};
+
+const dansLimites = (v: unknown, min: number, max: number) =>
+  typeof v === "number" && v >= min && v <= max;
+
+const entierPositif = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : undefined);
+
+/** Une erreur reçue de la carte, nettoyée ; `null` si elle n'a pas de message. */
+export function nettoyerErreur(brute: unknown): ErreurCarte | null {
+  const e = Object(brute) as Record<string, unknown>;
+  if (typeof e.message !== "string" || !e.message.trim()) return null;
+  const champ = CHAMPS_ERREUR.includes(e.champ as string) ? (e.champ as ErreurCarte["champ"]) : "page";
+  const out: ErreurCarte = { message: [...e.message].slice(0, MAX_MESSAGE).join(""), champ };
+  const ligne = entierPositif(e.ligne);
+  const colonne = entierPositif(e.colonne);
+  if (ligne !== undefined) out.ligne = ligne;
+  if (colonne !== undefined) out.colonne = colonne;
+  if (typeof e.pile === "string") out.pile = e.pile.slice(0, MAX_PILE);
+  return out;
+}
+
+export function creerPontHote(
+  hote: Hote,
+  cadre: () => { postMessage(m: unknown, cible: string): void } | null,
+  maintenant: () => number = Date.now,
+) {
+  const appels: number[] = [];
+  let erreurs = new Set<string>();
+
+  // Une carte a une origine opaque : on lui écrit avec « * ». Le message est
+  // une copie simple : le magasin Solid donne des proxys, que postMessage ne
+  // copie pas.
+  const envoyer = (m: Record<string, unknown>) =>
+    cadre()?.postMessage(JSON.parse(JSON.stringify({ binome: 1, ...m })), "*");
+
+  const executer = async (op: string, a: Record<string, unknown>): Promise<unknown> => {
+    switch (op) {
+      case "etat.ecrire": {
+        const cle = a.cle;
+        if (typeof cle !== "string" || cle === "" || [...cle].length > MAX_CLE)
+          throw new Refus(`La clé d'état doit faire de 1 à ${MAX_CLE} caractères.`);
+        const valeur = a.valeur ?? null;
+        if (new TextEncoder().encode(JSON.stringify(valeur)).length > MAX_VALEUR)
+          throw new Refus("La valeur d'état dépasse 64 Kio une fois en JSON.");
+        hote.ecrireEtat(cle, valeur);
+        return null;
+      }
+      case "canevas.lire": {
+        const id = texteNonVide(a.id, "id");
+        const m = hote.manifeste();
+        if (!m.lit.includes(id) && !m.modifie.includes(id))
+          throw new Refus(`La carte n'a pas le droit de lire « ${id} » : ajoute-le à manifeste.lit.`);
+        const e = hote.lireElement(id);
+        if (!e) throw new Refus(`Élément introuvable : « ${id} ».`);
+        return e;
+      }
+      case "canevas.modifier": {
+        const id = texteNonVide(a.id, "id");
+        if (!hote.manifeste().modifie.includes(id))
+          throw new Refus(`La carte n'a pas le droit de modifier « ${id} » : ajoute-le à manifeste.modifie.`);
+        if (typeof a.champs !== "object" || a.champs === null) throw new Refus("« champs » doit être un objet.");
+        await hote.modifier(id, a.champs as Record<string, unknown>);
+        return null;
+      }
+      case "demander": {
+        if (typeof a.question !== "string") throw new Refus("« question » doit être un texte.");
+        if (a.agent !== undefined && typeof a.agent !== "string") throw new Refus("« agent » doit être un texte.");
+        await hote.demander(a.question, a.agent as string | undefined);
+        return null;
+      }
+      case "bus.emettre": {
+        const sujet = texteNonVide(a.sujet, "sujet");
+        if (a.portee !== undefined && typeof a.portee !== "string") throw new Refus("« portee » doit être un texte.");
+        return hote.emettre(sujet, a.donnees ?? null, a.portee as string | undefined);
+      }
+      case "bus.ecouter":
+        return hote.ecouter(texteNonVide(a.sujet, "sujet"));
+      case "fichiers.lire":
+      case "fichiers.url":
+        return hote.fichiers(op.slice("fichiers.".length) as OpFichiers, { chemin: texteNonVide(a.chemin, "chemin") });
+      case "fichiers.lister":
+      case "fichiers.motif":
+        return hote.fichiers(op.slice("fichiers.".length) as OpFichiers, { motif: texteNonVide(a.motif, "motif") });
+      case "fichiers.ecrire": {
+        const chemin = texteNonVide(a.chemin, "chemin");
+        if (typeof a.texte === "string") await hote.ecrireFichier({ chemin, texte: a.texte });
+        else if (typeof a.base64 === "string") await hote.ecrireFichier({ chemin, base64: a.base64 });
+        else throw new Refus("« texte » ou « base64 » doit être un texte.");
+        return null;
+      }
+      case "taille": {
+        if (!dansLimites(a.largeur, 120, 4000) || !dansLimites(a.hauteur, 60, 4000))
+          throw new Refus("La taille va de 120 à 4000 × 60 à 4000 pixels.");
+        hote.taille(a.largeur as number, a.hauteur as number);
+        return null;
+      }
+      default:
+        throw new Refus(`Opération inconnue : « ${op} ».`);
+    }
+  };
+
+  /** Le débit est-il dépassé ? Un appel permis est compté. */
+  const tropDAppels = () => {
+    const t = maintenant();
+    while (appels.length && t - appels[0] >= 1000) appels.shift();
+    if (appels.length >= MAX_APPELS_PAR_SECONDE) return true;
+    appels.push(t);
+    return false;
+  };
+
+  const appel = (n: number, op: string, args: unknown) => {
+    // Le moteur limite le bus lui-même, selon le réglage busRate.
+    if (op !== "bus.emettre" && tropDAppels()) {
+      envoyer({ n, ok: false, erreur: `Trop d'appels : ${MAX_APPELS_PAR_SECONDE} par seconde au plus.` });
+      return;
+    }
+    const a = (typeof args === "object" && args !== null ? args : {}) as Record<string, unknown>;
+    executer(op, a).then(
+      (valeur) => envoyer({ n, ok: true, valeur }),
+      (e: unknown) => envoyer({ n, ok: false, erreur: e instanceof Error ? e.message : String(e) }),
+    );
+  };
+
+  const erreur = (brute: unknown) => {
+    const e = nettoyerErreur(brute);
+    if (!e) return;
+    const cle = JSON.stringify([e.message, e.champ, e.ligne]);
+    if (erreurs.has(cle) || erreurs.size >= MAX_ERREURS_PAR_CHARGEMENT) return;
+    erreurs.add(cle);
+    hote.erreur(e);
+  };
+
+  const nouveauChargement = () => {
+    erreurs = new Set();
+  };
+
+  return {
+    recevoir(ev: { data: unknown; source: unknown }) {
+      const source = cadre();
+      if (!source || ev.source !== source) return;
+      const m = ev.data as Record<string, unknown> | null;
+      if (m?.binome !== 1) return;
+      if (typeof m.n === "number" && typeof m.op === "string") appel(m.n, m.op, m.args);
+      else if (m.signal === "battement") hote.battement();
+      else if (m.signal === "echap") hote.echap();
+      else if (m.signal === "pret") {
+        nouveauChargement();
+        hote.pret();
+      } else if (m.signal === "erreur") erreur(m.erreur);
+    },
+    envoyerEtat: (etat: Record<string, unknown>) => envoyer({ evenement: "etat", etat }),
+    envoyerBus: (evenement: unknown) => envoyer({ evenement: "bus", bus: evenement }),
+    envoyerFichiers: (chemins: unknown) => envoyer({ evenement: "fichiers", chemins }),
+    envoyerTheme: (theme: { nom: string; accent: Record<string, string> | null }) =>
+      envoyer({ evenement: "theme", theme }),
+    /** La carte se recharge : ses erreurs se comptent à nouveau. */
+    nouveauChargement,
+  };
+}

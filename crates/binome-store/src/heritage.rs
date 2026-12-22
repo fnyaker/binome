@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::reseau::NetworkMode;
 use crate::settings::{ContainerPref, Settings, VoiceEngine, WriteMode};
+pub use binome_core::cartes::CardNetwork;
 
 /// D'où vient la valeur effective d'un réglage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,6 +167,10 @@ pub struct Overrides {
     /// Calme attendu avant qu'une observation se déclenche, en ms.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observation_delay: Option<u32>,
+    /// Événements du bus des cartes par seconde et par carte (voir
+    /// `docs/cartes.md`, § 12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bus_rate: Option<u32>,
     /// Voix (projet seulement, voir `docs/voix.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice_engine: Option<VoiceEngine>,
@@ -175,6 +180,23 @@ pub struct Overrides {
     pub voice_language: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice_auto_send: Option<bool>,
+    /// Réseau des cartes (projet seulement, voir `docs/cartes.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_network: Option<CardNetwork>,
+    /// Historique du code des cartes (projet seulement).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_history: Option<bool>,
+    /// Dossier des fichiers déposés, dans le dossier de travail (projet
+    /// seulement, voir `docs/cartes.md` § 14).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drop_folder: Option<String>,
+    /// Sauvegarde automatique toutes les n heures (projet seulement, voir
+    /// `docs/sauvegardes.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_every: Option<u32>,
+    /// Sauvegarde des fichiers du projet (projet seulement).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_files: Option<bool>,
 }
 
 /// Les valeurs effectives pour un projet, ou pour un agent d'un projet.
@@ -192,10 +214,16 @@ pub struct Effective {
     pub network_allow: Vec<String>,
     pub network_block: Vec<String>,
     pub observation_delay: u32,
+    pub bus_rate: u32,
     pub voice_engine: VoiceEngine,
     pub voice_model: String,
     pub voice_language: String,
     pub voice_auto_send: bool,
+    pub card_network: CardNetwork,
+    pub card_history: bool,
+    pub drop_folder: String,
+    pub backup_every: u32,
+    pub backup_files: bool,
 }
 
 impl Effective {
@@ -268,12 +296,25 @@ impl Settings {
                 &project.observation_delay,
                 agent.map(|a| &a.observation_delay),
             ),
+            // Le débit d'une carte est celui de l'agent qui l'a créée.
+            bus_rate: value(
+                &self.bus_rate,
+                &project.bus_rate,
+                agent.map(|a| &a.bus_rate),
+            ),
             // La voix est celle du projet : le champ du fil s'adresse à
             // plusieurs agents à la fois.
             voice_engine: value(&self.voice_engine, &project.voice_engine, None),
             voice_model: value(&self.voice_model, &project.voice_model, None),
             voice_language: value(&self.voice_language, &project.voice_language, None),
             voice_auto_send: value(&self.voice_auto_send, &project.voice_auto_send, None),
+            // Les cartes sont celles du projet, pas d'un agent.
+            card_network: value(&self.card_network, &project.card_network, None),
+            card_history: value(&self.card_history, &project.card_history, None),
+            // C'est l'humain qui dépose : le dossier est celui du projet.
+            drop_folder: value(&self.drop_folder, &project.drop_folder, None),
+            backup_every: value(&self.backup_every, &project.backup_every, None),
+            backup_files: value(&self.backup_files, &project.backup_files, None),
         }
     }
 }
@@ -287,6 +328,11 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("voiceModel", o.voice_model.is_some()),
         ("voiceLanguage", o.voice_language.is_some()),
         ("voiceAutoSend", o.voice_auto_send.is_some()),
+        ("cardNetwork", o.card_network.is_some()),
+        ("cardHistory", o.card_history.is_some()),
+        ("dropFolder", o.drop_folder.is_some()),
+        ("backupEvery", o.backup_every.is_some()),
+        ("backupFiles", o.backup_files.is_some()),
     ];
     if let Some((name, _)) = project_only.iter().find(|(_, set)| agent && *set) {
         return Err(format!("le réglage {name} n'existe pas pour un agent"));
@@ -300,6 +346,15 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
     crate::contexte::validate(o.context_max, o.compact_at)?;
     if let Some(ms) = o.observation_delay {
         validate_observation_delay(ms)?;
+    }
+    if let Some(n) = o.bus_rate {
+        validate_bus_rate(n)?;
+    }
+    if let Some(h) = o.backup_every {
+        crate::settings::validate_backup_every(h)?;
+    }
+    if let Some(d) = &o.drop_folder {
+        binome_core::fichiers::verifier_dossier_depot(d)?;
     }
     validate_limits(o.cpus.unwrap_or_default(), o.memory.unwrap_or_default())
 }
@@ -317,6 +372,21 @@ pub fn validate_observation_delay(ms: u32) -> Result<(), String> {
     }
     Err(format!(
         "le délai des observations va de {MIN_OBSERVATION_DELAY_MS} ms à {MAX_OBSERVATION_DELAY_MS} ms (une heure)"
+    ))
+}
+
+/// Débit du bus des cartes par défaut : 50 événements par seconde et par carte.
+pub const DEFAULT_BUS_RATE: u32 = 50;
+/// Au plus 1000 événements par seconde et par carte.
+pub const MAX_BUS_RATE: u32 = 1000;
+
+/// Vérifie un débit du bus (événements par seconde).
+pub fn validate_bus_rate(n: u32) -> Result<(), String> {
+    if (1..=MAX_BUS_RATE).contains(&n) {
+        return Ok(());
+    }
+    Err(format!(
+        "le débit du bus des cartes va de 1 à {MAX_BUS_RATE} événements par seconde"
     ))
 }
 
@@ -478,6 +548,168 @@ mod tests {
         assert_eq!(
             validate_observation_delay(99).unwrap_err(),
             "le délai des observations va de 100 ms à 3600000 ms (une heure)"
+        );
+    }
+
+    #[test]
+    fn the_bus_rate_is_fifty_events_a_second_and_follows_the_three_levels() {
+        assert_eq!(DEFAULT_BUS_RATE, 50);
+        let app = Settings::default();
+        assert_eq!(app.bus_rate, 50);
+        assert_eq!(serde_json::to_value(&app).unwrap()["busRate"], 50);
+        let none = Overrides::default();
+        assert_eq!(app.effective(&none, None).bus_rate, 50);
+        let project = Overrides {
+            bus_rate: Some(10),
+            ..Default::default()
+        };
+        let agent = Overrides {
+            bus_rate: Some(200),
+            ..Default::default()
+        };
+        assert_eq!(app.effective(&project, None).bus_rate, 10);
+        assert_eq!(app.effective(&project, Some(&agent)).bus_rate, 200);
+        assert_eq!(app.effective(&none, Some(&agent)).bus_rate, 200);
+        assert_eq!(
+            serde_json::to_value(&project).unwrap(),
+            serde_json::json!({ "busRate": 10 })
+        );
+        // De 1 à 1000 par seconde, à chaque niveau.
+        let with = |n| Overrides {
+            bus_rate: Some(n),
+            ..Default::default()
+        };
+        for (n, ok) in [(0, false), (1, true), (1000, true), (1001, false)] {
+            assert_eq!(validate_overrides(&with(n), true).is_ok(), ok, "{n}");
+            assert_eq!(validate_overrides(&with(n), false).is_ok(), ok, "{n}");
+            assert_eq!(validate_bus_rate(n).is_ok(), ok, "{n}");
+        }
+        assert_eq!(
+            validate_bus_rate(0).unwrap_err(),
+            "le débit du bus des cartes va de 1 à 1000 événements par seconde"
+        );
+    }
+
+    #[test]
+    fn card_settings_come_from_the_application_or_the_project() {
+        use binome_core::cartes::CardNetwork;
+        let app = Settings::default();
+        let e = app.effective(&Overrides::default(), None);
+        assert_eq!(e.card_network, CardNetwork::Ask, "le plus sûr");
+        assert!(e.card_history, "l'historique est activé");
+        let app = Settings {
+            card_network: CardNetwork::None,
+            card_history: false,
+            ..Default::default()
+        };
+        let e = app.effective(&Overrides::default(), None);
+        assert_eq!((e.card_network, e.card_history), (CardNetwork::None, false));
+        let project = Overrides {
+            card_network: Some(CardNetwork::All),
+            card_history: Some(true),
+            ..Default::default()
+        };
+        let e = app.effective(&project, None);
+        assert_eq!((e.card_network, e.card_history), (CardNetwork::All, true));
+        // L'agent n'y a pas de mot.
+        let agent = Overrides {
+            card_network: Some(CardNetwork::None),
+            card_history: Some(false),
+            ..Default::default()
+        };
+        assert_eq!(app.effective(&project, Some(&agent)), e);
+        assert_eq!(
+            serde_json::to_value(&project).unwrap(),
+            serde_json::json!({ "cardNetwork": "all", "cardHistory": true })
+        );
+        for (o, name) in [
+            (
+                Overrides {
+                    card_network: Some(CardNetwork::Ask),
+                    ..Default::default()
+                },
+                "cardNetwork",
+            ),
+            (
+                Overrides {
+                    card_history: Some(false),
+                    ..Default::default()
+                },
+                "cardHistory",
+            ),
+        ] {
+            assert_eq!(validate_overrides(&o, false), Ok(()));
+            assert_eq!(
+                validate_overrides(&o, true).unwrap_err(),
+                format!("le réglage {name} n'existe pas pour un agent")
+            );
+        }
+    }
+
+    #[test]
+    fn backups_are_set_by_the_application_or_the_project() {
+        let app = Settings::default();
+        let project = Overrides {
+            backup_every: Some(6),
+            backup_files: Some(false),
+            ..Default::default()
+        };
+        let e = app.effective(&project, None);
+        assert_eq!((e.backup_every, e.backup_files), (6, false));
+        let e = app.effective(&Overrides::default(), Some(&project));
+        assert_eq!((e.backup_every, e.backup_files), (24, true), "pas l'agent");
+        assert_eq!(
+            serde_json::to_value(&project).unwrap(),
+            serde_json::json!({ "backupEvery": 6, "backupFiles": false })
+        );
+        assert_eq!(validate_overrides(&project, false), Ok(()));
+        for (json, nom) in [
+            (r#"{"backupEvery":1}"#, "backupEvery"),
+            (r#"{"backupFiles":true}"#, "backupFiles"),
+        ] {
+            let o: Overrides = serde_json::from_str(json).unwrap();
+            assert_eq!(
+                validate_overrides(&o, true).unwrap_err(),
+                format!("le réglage {nom} n'existe pas pour un agent")
+            );
+        }
+        let trop: Overrides = serde_json::from_str(r#"{"backupEvery":8761}"#).unwrap();
+        assert!(validate_overrides(&trop, false).is_err());
+    }
+
+    #[test]
+    fn the_drop_folder_comes_from_the_application_or_the_project() {
+        let app = Settings::default();
+        let none = Overrides::default();
+        assert_eq!(app.effective(&none, None).drop_folder, "deposes");
+        let project = Overrides {
+            drop_folder: Some("medias".into()),
+            ..Default::default()
+        };
+        assert_eq!(app.effective(&project, None).drop_folder, "medias");
+        // L'humain dépose : l'agent n'y a pas de mot.
+        let agent = Overrides {
+            drop_folder: Some("ailleurs".into()),
+            ..Default::default()
+        };
+        assert_eq!(app.effective(&project, Some(&agent)).drop_folder, "medias");
+        assert_eq!(
+            serde_json::to_value(&project).unwrap(),
+            serde_json::json!({ "dropFolder": "medias" })
+        );
+        assert_eq!(validate_overrides(&project, false), Ok(()));
+        assert_eq!(
+            validate_overrides(&agent, true).unwrap_err(),
+            "le réglage dropFolder n'existe pas pour un agent"
+        );
+        let mauvais = Overrides {
+            drop_folder: Some("../x".into()),
+            ..Default::default()
+        };
+        assert!(
+            validate_overrides(&mauvais, false)
+                .unwrap_err()
+                .starts_with("le dossier des fichiers déposés")
         );
     }
 
@@ -648,7 +880,10 @@ mod tests {
                     .to_string()
             })
             .collect();
-        assert_eq!(names, ["permission", "delete", "push", "network", "flow"]);
+        assert_eq!(
+            names,
+            ["permission", "delete", "push", "network", "flow", "card"]
+        );
         for (mode, text) in [
             (ApprovalMode::Ask, "ask"),
             (ApprovalMode::First, "first"),

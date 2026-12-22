@@ -210,6 +210,8 @@ pub struct Settings {
     /// Calme attendu avant qu'une observation se déclenche, en ms (voir
     /// `docs/notifier.md`).
     pub observation_delay: u32,
+    /// Événements du bus des cartes par seconde et par carte.
+    pub bus_rate: u32,
     /// Qui transcrit la voix (voir `docs/voix.md`).
     pub voice_engine: VoiceEngine,
     /// `auto` : le premier modèle installé, dans l'ordre du catalogue.
@@ -222,6 +224,80 @@ pub struct Settings {
     pub voice_shortcut: String,
     /// Dossier des modèles ; absent : `~/Binome/modeles`.
     pub models_dir: Option<String>,
+    /// Réseau des cartes : carte par carte par défaut (voir `docs/cartes.md`).
+    pub card_network: binome_core::cartes::CardNetwork,
+    /// Historique du code des cartes, activé par défaut.
+    pub card_history: bool,
+    /// Dossier des fichiers déposés dans le canevas ou collés dans le fil,
+    /// relatif au dossier de travail (voir `docs/cartes.md` § 14).
+    pub drop_folder: String,
+    /// Une sauvegarde automatique de chaque projet toutes les n heures (0 :
+    /// jamais). Voir `docs/sauvegardes.md`.
+    pub backup_every: u32,
+    /// Les fichiers du projet (`espace-agents`) sont sauvegardés aussi.
+    pub backup_files: bool,
+    /// Dossier des sauvegardes ; absent : `~/Binome/sauvegardes`.
+    pub backup_dir: Option<String>,
+    /// Une sauvegarde automatique gardée par jour, pour les n derniers jours.
+    pub backup_days: u32,
+    /// Puis une par semaine, pour les n dernières semaines.
+    pub backup_weeks: u32,
+    /// Noms de fichiers et de dossiers jamais sauvegardés.
+    pub backup_exclude: Vec<String>,
+}
+
+/// Le dossier des fichiers déposés par défaut.
+pub const DEFAULT_DROP_FOLDER: &str = "deposes";
+
+/// Une sauvegarde automatique par jour par défaut.
+pub const DEFAULT_BACKUP_EVERY: u32 = 24;
+/// Au plus une fois par an.
+pub const MAX_BACKUP_EVERY: u32 = 8760;
+/// Gardées par défaut : 7 jours, puis 4 semaines.
+pub const DEFAULT_BACKUP_DAYS: u32 = 7;
+pub const DEFAULT_BACKUP_WEEKS: u32 = 4;
+/// Au plus dix ans de sauvegardes.
+pub const MAX_BACKUP_DAYS: u32 = 3650;
+pub const MAX_BACKUP_WEEKS: u32 = 520;
+
+/// Vérifie l'intervalle des sauvegardes automatiques (en heures).
+pub fn validate_backup_every(hours: u32) -> Result<(), String> {
+    if hours <= MAX_BACKUP_EVERY {
+        return Ok(());
+    }
+    Err(format!(
+        "une sauvegarde automatique se fait au plus toutes les {MAX_BACKUP_EVERY} heures (un an), ou jamais (0)"
+    ))
+}
+
+/// Vérifie les réglages des sauvegardes. Leur dossier ne peut pas être dans
+/// celui des projets : une sauvegarde contiendrait les précédentes, et un
+/// disque ou un dossier perdu emporterait tout.
+pub fn validate_backups(s: &Settings, projects: &std::path::Path) -> Result<(), String> {
+    validate_backup_every(s.backup_every)?;
+    if !(1..=MAX_BACKUP_DAYS).contains(&s.backup_days) || s.backup_weeks > MAX_BACKUP_WEEKS {
+        return Err(format!(
+            "les sauvegardes se gardent de 1 à {MAX_BACKUP_DAYS} jours, puis jusqu'à {MAX_BACKUP_WEEKS} semaines"
+        ));
+    }
+    if let Some(nom) = s
+        .backup_exclude
+        .iter()
+        .find(|n| n.trim().is_empty() || n.contains('/') || n.as_str() == "espace-agents")
+    {
+        return Err(format!(
+            "« {nom} » n'est pas un nom de fichier ou de dossier à exclure des sauvegardes"
+        ));
+    }
+    match &s.backup_dir {
+        Some(d) if !std::path::Path::new(d).is_absolute() || d.contains("..") => {
+            Err("le dossier des sauvegardes doit être un chemin absolu".into())
+        }
+        Some(d) if crate::folders::is_inside(std::path::Path::new(d), projects) => {
+            Err("les sauvegardes ne peuvent pas être dans le dossier des projets".into())
+        }
+        _ => Ok(()),
+    }
 }
 
 impl Default for Settings {
@@ -246,12 +322,22 @@ impl Default for Settings {
             network_block: Vec::new(),
             secrets: Vec::new(),
             observation_delay: crate::heritage::DEFAULT_OBSERVATION_DELAY_MS,
+            bus_rate: crate::heritage::DEFAULT_BUS_RATE,
             voice_engine: VoiceEngine::default(),
             voice_model: "auto".into(),
             voice_language: "auto".into(),
             voice_auto_send: false,
             voice_shortcut: DEFAULT_VOICE_SHORTCUT.into(),
             models_dir: None,
+            card_network: binome_core::cartes::CardNetwork::Ask,
+            card_history: true,
+            drop_folder: DEFAULT_DROP_FOLDER.into(),
+            backup_every: DEFAULT_BACKUP_EVERY,
+            backup_files: true,
+            backup_dir: None,
+            backup_days: DEFAULT_BACKUP_DAYS,
+            backup_weeks: DEFAULT_BACKUP_WEEKS,
+            backup_exclude: crate::sauvegardes::EXCLUS.map(String::from).to_vec(),
         }
     }
 }
@@ -434,6 +520,71 @@ mod tests {
         assert_eq!(json["networkAllow"], serde_json::json!([]));
         assert_eq!(json["networkBlock"], serde_json::json!([]));
         assert_eq!(json["secrets"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn card_settings_are_the_safest_by_default() {
+        let old: Settings = serde_json::from_str(r#"{"relayLimit":3}"#).unwrap();
+        assert_eq!(old.card_network, binome_core::cartes::CardNetwork::Ask);
+        assert!(old.card_history);
+        let json = serde_json::to_value(Settings::default()).unwrap();
+        assert_eq!(json["cardNetwork"], "ask");
+        assert_eq!(json["cardHistory"], true);
+        assert_eq!(old.bus_rate, 50, "50 événements par seconde et par carte");
+        assert_eq!(old.drop_folder, "deposes");
+        assert_eq!(json["dropFolder"], "deposes");
+    }
+
+    #[test]
+    fn projects_are_backed_up_every_day_on_the_pc_by_default() {
+        let old: Settings = serde_json::from_str(r#"{"relayLimit":3}"#).unwrap();
+        assert_eq!((old.backup_every, old.backup_files), (24, true));
+        assert_eq!((old.backup_days, old.backup_weeks), (7, 4));
+        assert_eq!(old.backup_dir, None);
+        assert_eq!(old.backup_exclude, crate::sauvegardes::EXCLUS);
+        assert_eq!(validate_backups(&old, "/p".as_ref()), Ok(()));
+    }
+
+    #[test]
+    fn backup_settings_are_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let projets = dir.path().join("projets");
+        std::fs::create_dir_all(&projets).unwrap();
+        let lien = dir.path().join("lien");
+        std::os::unix::fs::symlink(&projets, &lien).unwrap();
+        let bon = Settings::default();
+        let essai = |f: &dyn Fn(&mut Settings)| {
+            let mut s = bon.clone();
+            f(&mut s);
+            validate_backups(&s, &projets)
+        };
+        let chemin = |p: &std::path::Path| Some(p.to_str().unwrap().to_string());
+        assert_eq!(essai(&|s| s.backup_every = 0), Ok(()));
+        assert_eq!(essai(&|s| s.backup_every = 8760), Ok(()));
+        assert!(essai(&|s| s.backup_every = 8761).is_err());
+        assert_eq!(
+            essai(&|s| (s.backup_days, s.backup_weeks) = (3650, 520)),
+            Ok(())
+        );
+        assert_eq!(essai(&|s| (s.backup_days, s.backup_weeks) = (1, 0)), Ok(()));
+        assert!(essai(&|s| s.backup_days = 0).is_err());
+        assert!(essai(&|s| s.backup_days = 3651).is_err());
+        assert!(essai(&|s| s.backup_weeks = 521).is_err());
+        for nom in ["", " ", "a/b", "espace-agents"] {
+            assert!(essai(&|s| s.backup_exclude = vec!["ok".into(), nom.into()]).is_err());
+        }
+        assert_eq!(
+            essai(&|s| s.backup_dir = chemin(&dir.path().join("ailleurs"))),
+            Ok(())
+        );
+        assert!(essai(&|s| s.backup_dir = Some("relatif".into())).is_err());
+        assert!(essai(&|s| s.backup_dir = Some("/a/../b".into())).is_err());
+        for dedans in [projets.clone(), projets.join("pas/encore"), lien.join("x")] {
+            assert_eq!(
+                essai(&|s| s.backup_dir = chemin(&dedans)).unwrap_err(),
+                "les sauvegardes ne peuvent pas être dans le dossier des projets"
+            );
+        }
     }
 
     #[test]

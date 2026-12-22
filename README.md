@@ -15,7 +15,7 @@ cargo run --release -p binome
 
 Le moteur affiche une adresse du type `http://127.0.0.1:7070/#token=…` et ouvre le navigateur. Les projets sont rangés dans `~/Binome/projets/` (modifiable avec `--data`).
 
-Options utiles : `--port 7070`, `--data <dossier>`, `--no-open`, `--token <jeton>`, `--no-agents`.
+Options utiles : `--port 7070`, `--port-cartes 7071` (l'origine des cartes HTML/JS, voir [docs/cartes.md](docs/cartes.md) ; par défaut le port + 1), `--data <dossier>`, `--no-open`, `--token <jeton>`, `--no-agents`.
 
 ## Agents du PC
 
@@ -63,8 +63,8 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 | Conversation Rust | `cargo test -p binome-agents --test session` et `cargo test -p binome-server --test chat` | Sessions ACP et conversation de bout en bout contre `binome-faux-harness` (dont l'usage, le compactage par `/compact` ou par session neuve et les commandes du fil, voir [docs/contexte.md](docs/contexte.md)), un faux harness de test (jamais un vrai), et un faux `podman` (ou `docker`) en script shell pour le chemin conteneur, qui vérifie les montages (jamais un vrai moteur) ; le pont Node `binome-mcp.js` y est lancé pour de vrai (test ignoré si `node` manque) |
 | Voix Rust | `cargo test -p binome-voix` et `cargo test -p binome-server --test voix` | Détection des outils de dictée (PATH et HOME simulés), gestionnaire de modèles contre un faux serveur HTTP local (progression, reprise, empreinte, annulation), découpage et rééchantillonnage, faux moteur de transcription |
 | Transcription réelle (lente) | `cargo test --release -p binome-voix --test lent -- --ignored` | Whisper tiny et Silero VAD sur un WAV court, Parakeet si ONNX Runtime ≥ 1.24 est là : télécharge les modèles (jamais en CI) dans `target/modeles-test` ou `BINOME_MODELES_TEST` |
-| Unitaires front | `cd web && npm test` | Schéma, API, synchronisation (WebSocket simulé) avec Vitest |
-| Navigateur | `cd web && npm run build && npm run e2e` | Deux onglets Chromium sur le vrai moteur (Playwright), avec le faux harness, le faux `podman` (`web/e2e/harnais`) et un coffre à secrets en mémoire (`BINOME_TROUSSEAU=memoire`) ; micro simulé, faux modèle servi en local et faux moteur pour la voix |
+| Unitaires front | `cd web && npm test` | Schéma, API, synchronisation (WebSocket simulé), pont des cartes des deux côtés (`postMessage` simulé, bus et fichiers compris), dépôt et collage de fichiers, droits et chien de garde des cartes, avec Vitest |
+| Navigateur | `cd web && npm run build && npm run e2e` | Deux onglets Chromium sur le vrai moteur (Playwright), avec le faux harness, le faux `podman` (`web/e2e/harnais`) et un coffre à secrets en mémoire (`BINOME_TROUSSEAU=memoire`) ; micro simulé, faux modèle servi en local et faux moteur pour la voix ; l'origine des cartes sur le port 7173 (une carte qui affiche un état modifié par un agent, une carte qui tente `fetch` vers l'API et `parent.document` et échoue, une carte figée, l'éditeur et l'historique ; une carte « Curseur » d'un sous-canevas qui pilote une carte « Graphique » d'un autre par le bus, et la dernière valeur à l'ouverture ; une carte liée à un fichier qui le relit quand il change sur le disque, agrandir, plein écran et Échap, un fichier glissé dans le canevas et une image collée, copiés dans le dossier de travail avec leur carte, voir [docs/cartes.md](docs/cartes.md)) |
 | Mutation Rust | `git diff main... -- 'crates/*.rs' > d.diff && cargo mutants --in-place --in-diff d.diff` | Chaque mutant des lignes changées doit être tué par un test |
 | Mutation front | `cd web && npx stryker run --mutate <fichiers changés>` | Score Stryker ≥ 95 % (rapport dans `web/reports/mutation`) |
 
@@ -80,7 +80,7 @@ Un mutant équivalent (qui ne change pas le comportement) est marqué dans le co
 | `crates/binome-store` | Un dossier par projet : instantané Loro, index JSON, journal SQLite signé par acteur |
 | `crates/binome-agents` | Détection des harness du PC (Claude Code, Codex, pi, opencode, Qwen Code…) et des modèles locaux, poignée de main ACP, sessions, conteneurs (Podman, Docker) |
 | `crates/binome-voix` | Saisie vocale : outils de dictée du PC, catalogue et gestionnaire de modèles (partagé avec les modèles locaux à venir), audio en 16 kHz mono, détection de la parole, transcription Whisper (whisper-rs) et Parakeet (parakeet-rs) |
-| `crates/binome-server` | Serveur axum : API, WebSocket temps réel, interface embarquée, sécurité locale |
+| `crates/binome-server` | Serveur axum : API, WebSocket temps réel, interface embarquée, sécurité locale, origine des cartes HTML/JS (second port), fichiers liés aux cartes et leur surveillance (`notify`) |
 | `crates/binome` | Le binaire : options, ouverture du navigateur |
 | `web/` | Interface SolidJS + TypeScript, Loro en WebAssembly |
 
@@ -105,6 +105,10 @@ Contexte des agents (voir [docs/contexte.md](docs/contexte.md)) : le moteur lit 
 Notifier l'agent, observer un élément (voir [docs/notifier.md](docs/notifier.md)) : le bouton « Notifier l'agent » de la barre du canevas, avec le compteur des changements en attente et le choix de l'agent (ou `@tous`), envoie à l'agent ce que l'humain a ajouté, supprimé, déplacé ou modifié depuis la dernière notification de cet agent (différence calculée en Rust sur l'historique Loro, seulement les changements de l'humain). Les agents observent un élément ou un canevas (`observer_element`, `ne_plus_observer`, `lister_observations`) : quand l'humain a fini (une seconde sans modification par défaut, réglage `observationDelay`), l'agent reçoit les changements, ou un sous-agent part avec une mission. Les observations sont dans le document du projet, marquées « observé par X » sur l'élément, et l'humain peut les retirer.
 
 Saisie vocale (voir [docs/voix.md](docs/voix.md)) : bouton « Dicter » dans le champ de la conversation et touche « maintenir pour parler » (`Ctrl+Space`, réglable) ; Binome transcrit lui-même sur le PC (navigateur → moteur Rust → modèle local Whisper ou Parakeet, détection de la parole Silero VAD), et le texte arrive dans le champ sans être envoyé (réglable). Sans modèle, le micro propose d'en installer un (catalogue figé : adresse, taille, SHA-256, licence ; téléchargement avec progression et reprise, dans `~/Binome/modeles/`, réglable) ou d'utiliser l'outil de dictée du PC (VoxType, hyprwhspr, omarchy, Superwhisper, Hex), dont les modèles déjà téléchargés servent aussi. Rien ne part sur Internet, sauf le téléchargement d'un modèle demandé.
+
+Sauvegardes (voir [docs/sauvegardes.md](docs/sauvegardes.md)) : chaque projet est copié tout seul chaque jour (réglable) dans `~/Binome/sauvegardes`, la copie est relue, les fichiers inchangés sont des liens, et 7 jours puis 4 semaines sont gardés ; restauration en un clic, même d'un projet supprimé, avec l'état du moment sauvegardé juste avant. Le format des projets est numéroté : un projet ancien est sauvegardé puis converti à l'ouverture, un projet plus récent que Binome s'ouvre en lecture seule.
+
+Modèles de cartes (voir [docs/modeles.md](docs/modeles.md)) : une bibliothèque de modèles livrés (Kanban, Tableau, et un canevas « Appareil électronique » déjà relié), du projet ou communs à tous les projets ; une carte posée est une copie, réglée par ses paramètres sans toucher au code, mise à jour sans écraser de changements ; une colonne de kanban peut réveiller un agent quand une tâche y arrive. Les agents les trouvent et les gardent par `lister_modeles`, `lire_modele`, `creer_carte` et `enregistrer_modele`.
 
 Thème (voir [docs/theme.md](docs/theme.md)) : langage « Sillon » du guide UI/UX, thèmes Encre (sombre) et Papier (clair), un seul accent citron vert (un accent propre par projet ou pour l'application, corrigé à 4,5:1), polices embarquées, un seul fichier de jetons (`web/src/theme/jetons.css`) ; la feuille `/binome.css` (polices, jetons, composants de base) est servie pour les cartes HTML.
 

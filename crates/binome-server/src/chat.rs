@@ -617,25 +617,32 @@ impl Inner {
             }
             return;
         }
-        if !from_human {
-            let limit = self.effective(&project, None).relay_limit;
-            if st.relay_count >= limit {
-                if !st.relay_blocked {
-                    st.relay_blocked = true;
-                    self.post_system(
-                        st,
-                        &format!(
-                            "Les agents ont échangé {limit} messages sans toi : écris un message pour les relancer."
-                        ),
-                    );
-                }
-                return;
-            }
-            st.relay_count += 1;
+        if !from_human && !self.relais_permis(st, &project) {
+            return;
         }
         for agent in recipients {
             self.enqueue(st, &agent.id, message.clone());
         }
+    }
+
+    /// Un agent en réveille un autre : permis tant que le garde-fou
+    /// (`relayLimit`) n'est pas atteint. Compte l'échange.
+    fn relais_permis(self: &Arc<Self>, st: &mut State, project: &ProjectInfo) -> bool {
+        let limit = self.effective(project, None).relay_limit;
+        if st.relay_count >= limit {
+            if !st.relay_blocked {
+                st.relay_blocked = true;
+                self.post_system(
+                    st,
+                    &format!(
+                        "Les agents ont échangé {limit} messages sans toi : écris un message pour les relancer."
+                    ),
+                );
+            }
+            return false;
+        }
+        st.relay_count += 1;
+        true
     }
 
     /// Met un message dans la file d'un agent et réveille sa tâche.
@@ -1040,10 +1047,32 @@ impl Inner {
     }
 
     /// Ce qui ne se partage pas : le dossier personnel et celui des projets.
-    fn forbidden<'a>(&'a self, home: &'a Option<std::path::PathBuf>) -> Forbidden<'a> {
+    fn forbidden<'a>(
+        &'a self,
+        home: &'a Option<std::path::PathBuf>,
+        backups: &'a std::path::Path,
+    ) -> Forbidden<'a> {
         Forbidden {
             home: home.as_deref(),
             projects: self.store.root(),
+            backups,
+        }
+    }
+
+    /// Le dossier de travail du projet : `espace-agents`, ou celui que
+    /// l'humain a choisi, revérifié.
+    fn workdir_of(
+        &self,
+        project: &ProjectInfo,
+        forbidden: &Forbidden,
+    ) -> Result<std::path::PathBuf, String> {
+        match &project.workdir {
+            None => Ok(self.store.root().join(&self.project_id).join("espace-agents")),
+            Some(dir) => folders::check_path(dir, forbidden).map_err(|e| {
+                format!(
+                    "Le dossier de travail du projet est inutilisable : {e}. Choisis-en un autre dans les réglages du projet."
+                )
+            }),
         }
     }
 
@@ -1056,15 +1085,9 @@ impl Inner {
         settings: &Settings,
     ) -> Result<Place, String> {
         let home = self.agents.home();
-        let forbidden = self.forbidden(&home);
-        let workdir = match &project.workdir {
-            None => self.store.root().join(&self.project_id).join("espace-agents"),
-            Some(dir) => folders::check_path(dir, &forbidden).map_err(|e| {
-                format!(
-                    "Le dossier de travail du projet est inutilisable : {e}. Choisis-en un autre dans les réglages du projet."
-                )
-            })?,
-        };
+        let backups = crate::sauvegardes::dossier(settings, &self.store, &self.agents);
+        let forbidden = self.forbidden(&home, &backups);
+        let workdir = self.workdir_of(project, &forbidden)?;
         let visible = folders::for_agent(
             folders::effective(&settings.extra_folders, &project.extra_folders),
             agent.folders.as_deref(),
@@ -1591,7 +1614,7 @@ fn present(m: &ChatMessage, channel_name: &str) -> String {
 }
 
 /// Ce que la consigne dit du canevas (pour un agent qui a les outils).
-const CANVAS_INSTRUCTION: &str = "Le projet a un canevas infini : le canevas principal (id root) et des sous-canevas, reliés par des portails. Pour le lire : lister_canevas, lire_canevas (ids, positions, textes). Pour le modifier : ajouter_note, modifier_element, supprimer_element, creer_sous_canevas. Les positions sont en pixels (x vers la droite, y vers le bas) ; une note fait 220×140 ; laisse environ 40 px entre deux éléments ; sans x ni y, la note se place à droite du contenu. Tes modifications apparaissent en direct chez l'humain, qui peut les annuler. Pour réagir à ce que l'humain change : observer_element (un élément ou un canevas : tu reçois un message quand il a fini de le modifier), ne_plus_observer, lister_observations. L'humain peut aussi t'envoyer ses changements avec le bouton « Notifier l'agent » : tu reçois ce qu'il a ajouté, supprimé, déplacé ou modifié depuis ta dernière notification.";
+const CANVAS_INSTRUCTION: &str = "Le projet a un canevas infini : le canevas principal (id root) et des sous-canevas, reliés par des portails. Pour le lire : lister_canevas, lire_canevas (ids, positions, textes). Pour le modifier : ajouter_note, modifier_element, supprimer_element, creer_sous_canevas. Les positions sont en pixels (x vers la droite, y vers le bas) ; une note fait 220×140 ; laisse environ 40 px entre deux éléments ; sans x ni y, la note se place à droite du contenu. Tes modifications apparaissent en direct chez l'humain, qui peut les annuler. Pour réagir à ce que l'humain change : observer_element (un élément ou un canevas : tu reçois un message quand il a fini de le modifier), ne_plus_observer, lister_observations. L'humain peut aussi t'envoyer ses changements avec le bouton « Notifier l'agent » : tu reçois ce qu'il a ajouté, supprimé, déplacé ou modifié depuis ta dernière notification. Tu peux créer des cartes interactives en HTML, CSS et JavaScript (creer_carte), les lire (lire_carte), les corriger par remplacements ciblés (modifier_carte), lire leurs erreurs (erreurs_carte), leur historique et revenir à une version (historique_carte, revenir_carte). Avant d'écrire une carte, regarde les modèles (lister_modeles, lire_modele) : creer_carte avec modele et parametres en pose une copie déjà faite (kanban, tableau…), que modifier_carte règle (parametres) ou adapte ; enregistrer_modele garde une carte réussie pour le projet. Dans une carte, l'objet binome donne l'état partagé (binome.etat.lire, ecrire, surChangement), les éléments du manifeste (binome.canevas.lire, modifier), binome.demander, binome.taille et binome.theme. La carte charge déjà /binome.css : sers-toi de ses classes et de ses jetons (var(--accent-surface), var(--text)…) et de binome.theme.couleur(), sans écrire tes propres couleurs. Bibliothèques locales (manifeste.bibliotheques) : chart.js, d3. Une carte n'a pas le réseau, sauf origines déclarées dans manifeste.reseau et accordées par l'humain. Quand une carte a une erreur, tu reçois un message : corrige-la. Les cartes se parlent par un bus d'événements : dans une carte, binome.emettre(sujet, donnees, portee) publie et binome.ecouter(sujet, f) s'abonne (f reçoit la donnée puis l'événement ; la dernière valeur du sujet arrive dès l'abonnement), pour les sujets déclarés dans manifeste.publie et manifeste.ecoute (une liste, ou un objet sujet → schéma JSON qui vérifie les données) ; la portée vaut canevas (par défaut), projet ou l'id d'un canevas. Tu publies et vois les événements avec publier_evenement, lire_evenements, lister_sujets ; observer_element avec un sujet te prévient quand il est publié. Une carte lit les fichiers du dossier de travail (chemins relatifs, ou /dossiers/<nom>/… pour un dossier supplémentaire) que ses motifs déclarent dans manifeste.fichiers (par exemple meca/**/*.step) : binome.fichiers.lire(chemin) rend un texte, ou un ArrayBuffer pour un binaire ; lister(motif) rend les fichiers et leur taille ; url(chemin) donne une adresse pour <img> ou une bibliothèque ; surChangement(motif, f) appelle f quand ils changent sur le disque, pour que la carte se recharge seule. binome.fichiers.ecrire(chemin, contenu) écrit, avec l'accord de l'humain, ce que manifeste.fichiersEcrits permet, dans un dossier en écriture.";
 
 /// Consigne donnée à un agent au premier prompt de sa session. `tools` :
 /// l'agent a accès aux outils MCP Binome ; `role` dit ce qu'il peut faire des
@@ -2124,7 +2147,7 @@ mod tests {
             base
         );
         let tools = " Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres.";
-        let canvas = " Le projet a un canevas infini : le canevas principal (id root) et des sous-canevas, reliés par des portails. Pour le lire : lister_canevas, lire_canevas (ids, positions, textes). Pour le modifier : ajouter_note, modifier_element, supprimer_element, creer_sous_canevas. Les positions sont en pixels (x vers la droite, y vers le bas) ; une note fait 220×140 ; laisse environ 40 px entre deux éléments ; sans x ni y, la note se place à droite du contenu. Tes modifications apparaissent en direct chez l'humain, qui peut les annuler. Pour réagir à ce que l'humain change : observer_element (un élément ou un canevas : tu reçois un message quand il a fini de le modifier), ne_plus_observer, lister_observations. L'humain peut aussi t'envoyer ses changements avec le bouton « Notifier l'agent » : tu reçois ce qu'il a ajouté, supprimé, déplacé ou modifié depuis ta dernière notification.";
+        let canvas = " Le projet a un canevas infini : le canevas principal (id root) et des sous-canevas, reliés par des portails. Pour le lire : lister_canevas, lire_canevas (ids, positions, textes). Pour le modifier : ajouter_note, modifier_element, supprimer_element, creer_sous_canevas. Les positions sont en pixels (x vers la droite, y vers le bas) ; une note fait 220×140 ; laisse environ 40 px entre deux éléments ; sans x ni y, la note se place à droite du contenu. Tes modifications apparaissent en direct chez l'humain, qui peut les annuler. Pour réagir à ce que l'humain change : observer_element (un élément ou un canevas : tu reçois un message quand il a fini de le modifier), ne_plus_observer, lister_observations. L'humain peut aussi t'envoyer ses changements avec le bouton « Notifier l'agent » : tu reçois ce qu'il a ajouté, supprimé, déplacé ou modifié depuis ta dernière notification. Tu peux créer des cartes interactives en HTML, CSS et JavaScript (creer_carte), les lire (lire_carte), les corriger par remplacements ciblés (modifier_carte), lire leurs erreurs (erreurs_carte), leur historique et revenir à une version (historique_carte, revenir_carte). Avant d'écrire une carte, regarde les modèles (lister_modeles, lire_modele) : creer_carte avec modele et parametres en pose une copie déjà faite (kanban, tableau…), que modifier_carte règle (parametres) ou adapte ; enregistrer_modele garde une carte réussie pour le projet. Dans une carte, l'objet binome donne l'état partagé (binome.etat.lire, ecrire, surChangement), les éléments du manifeste (binome.canevas.lire, modifier), binome.demander, binome.taille et binome.theme. La carte charge déjà /binome.css : sers-toi de ses classes et de ses jetons (var(--accent-surface), var(--text)…) et de binome.theme.couleur(), sans écrire tes propres couleurs. Bibliothèques locales (manifeste.bibliotheques) : chart.js, d3. Une carte n'a pas le réseau, sauf origines déclarées dans manifeste.reseau et accordées par l'humain. Quand une carte a une erreur, tu reçois un message : corrige-la. Les cartes se parlent par un bus d'événements : dans une carte, binome.emettre(sujet, donnees, portee) publie et binome.ecouter(sujet, f) s'abonne (f reçoit la donnée puis l'événement ; la dernière valeur du sujet arrive dès l'abonnement), pour les sujets déclarés dans manifeste.publie et manifeste.ecoute (une liste, ou un objet sujet → schéma JSON qui vérifie les données) ; la portée vaut canevas (par défaut), projet ou l'id d'un canevas. Tu publies et vois les événements avec publier_evenement, lire_evenements, lister_sujets ; observer_element avec un sujet te prévient quand il est publié. Une carte lit les fichiers du dossier de travail (chemins relatifs, ou /dossiers/<nom>/… pour un dossier supplémentaire) que ses motifs déclarent dans manifeste.fichiers (par exemple meca/**/*.step) : binome.fichiers.lire(chemin) rend un texte, ou un ArrayBuffer pour un binaire ; lister(motif) rend les fichiers et leur taille ; url(chemin) donne une adresse pour <img> ou une bibliothèque ; surChangement(motif, f) appelle f quand ils changent sur le disque, pour que la carte se recharge seule. binome.fichiers.ecrire(chemin, contenu) écrit, avec l'accord de l'humain, ce que manifeste.fichiersEcrits permet, dans un dossier en écriture.";
         // Sans dupliquable, un agent ordinaire n'a rien de plus à savoir.
         assert_eq!(
             instruction("Critique", "Mon projet", "Maître", &names, true, &alone),

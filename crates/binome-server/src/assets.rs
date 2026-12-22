@@ -3,9 +3,12 @@
 //! En mode debug, `rust-embed` lit les fichiers sur le disque à chaque requête :
 //! un `npm run build` suffit, sans recompiler le moteur.
 
+use axum::extract::State;
 use axum::http::{StatusCode, Uri, header};
 use axum::response::{Html, IntoResponse, Response};
 use rust_embed::RustEmbed;
+
+use crate::AppState;
 
 #[derive(RustEmbed)]
 #[folder = "../../web/dist"]
@@ -19,7 +22,16 @@ const MISSING_UI: &str = "<!doctype html><meta charset=utf-8><title>Binome</titl
 <pre>cd web &amp;&amp; npm install &amp;&amp; npm run build</pre>\
 <p>puis rechargez cette page.</p>";
 
-pub async fn serve(uri: Uri) -> Response {
+pub async fn serve(State(s): State<AppState>, uri: Uri) -> Response {
+    let politique = s.origine().politique_interface();
+    (
+        [(header::CONTENT_SECURITY_POLICY, politique)],
+        contenu(&uri),
+    )
+        .into_response()
+}
+
+fn contenu(uri: &Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
     if path.starts_with("api/") || path.starts_with("ws/") {
         return StatusCode::NOT_FOUND.into_response();
@@ -45,4 +57,11 @@ pub async fn serve(uri: Uri) -> Response {
         Some(index) => ([(header::CACHE_CONTROL, "no-cache")], Html(index.data)).into_response(),
         None => Html(MISSING_UI).into_response(),
     }
+}
+
+/// Un fichier de l'interface construite et son type MIME.
+pub(crate) fn fichier(path: &str) -> Option<(Vec<u8>, String)> {
+    let file = Web::get(path)?;
+    let mime = mime_guess::from_path(path).first_or_octet_stream();
+    Some((file.data.into_owned(), mime.as_ref().to_string()))
 }

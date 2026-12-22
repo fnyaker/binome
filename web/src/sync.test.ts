@@ -211,6 +211,25 @@ describe("connexion", () => {
   });
 });
 
+describe("un projet en lecture seule", () => {
+  it("ne se modifie pas et n'envoie rien", () => {
+    const { sync, ws } = connected();
+    expect(sync.readOnly()).toBe(false);
+    ws.receive(JSON.stringify({ type: "welcome", peers: [], readOnly: true }));
+    expect(sync.readOnly()).toBe(true);
+    const avant = ws.sent.length;
+    let appele = false;
+    sync.edit(() => (appele = true));
+    expect(appele).toBe(false);
+    expect(sync.say("bonjour", "fil")).toBe(false);
+    expect(ws.sent.length).toBe(avant);
+    // Le même projet après une mise à jour de Binome.
+    ws.receive(JSON.stringify({ type: "welcome", peers: [] }));
+    expect(sync.readOnly()).toBe(false);
+    expect(sync.say("bonjour", "fil")).toBe(true);
+  });
+});
+
 describe("présence", () => {
   const peer = (id: string, state: object | null = null) => ({ actor: { id, name: id, kind: "human" }, state });
 
@@ -274,6 +293,37 @@ describe("présence", () => {
     vi.advanceTimersByTime(10_000);
     expect(FakeSocket.all.length).toBe(n);
     expect(sync.status()).toBe("closed");
+  });
+
+  it("remet les événements du bus des cartes à ceux qui écoutent", () => {
+    const { sync, ws } = connected();
+    const vus: unknown[] = [];
+    const fin = sync.surBus((m) => vus.push(m));
+    const autre = vi.fn();
+    sync.surBus(autre);
+    const msg = { type: "bus", evenement: { sujet: "x", horodatage: 1 }, cartes: ["c1"] };
+    ws.receive(JSON.stringify(msg));
+    expect(vus).toEqual([{ evenement: msg.evenement, cartes: ["c1"] }]);
+    expect(autre).toHaveBeenCalledTimes(1);
+    fin();
+    ws.receive(JSON.stringify(msg));
+    expect(vus).toHaveLength(1);
+    expect(autre).toHaveBeenCalledTimes(2);
+    // Ce n'est pas un message de la conversation.
+    expect(sync.chat()).toEqual(emptyChat());
+  });
+
+  it("remet les fichiers changés sur le disque à ceux qui écoutent", () => {
+    const { sync, ws } = connected();
+    const vus: unknown[] = [];
+    const fin = sync.surFichiers((m) => vus.push(m));
+    const changements = [{ carte: "c1", chemins: [{ chemin: "a.md", existe: true }] }];
+    ws.receive(JSON.stringify({ type: "fichiers", changements }));
+    expect(vus).toEqual([changements]);
+    fin();
+    ws.receive(JSON.stringify({ type: "fichiers", changements }));
+    expect(vus).toHaveLength(1);
+    expect(sync.chat()).toEqual(emptyChat());
   });
 
   it("journalise les erreurs du serveur", () => {

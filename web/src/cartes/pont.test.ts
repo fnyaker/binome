@@ -1,0 +1,327 @@
+// Le pont côté interface (docs/cartes.md § 4) avec une carte simulée : les
+// appels arrivent par `recevoir`, les réponses partent par `postMessage`.
+
+import { type Mock, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { type Hote, creerPontHote } from "./pont";
+
+let recu: unknown[];
+let cadre: { postMessage: (m: unknown, cible: string) => void };
+let hote: Record<keyof Hote, Mock>;
+let temps: number;
+let pont: ReturnType<typeof creerPontHote>;
+
+beforeEach(() => {
+  recu = [];
+  temps = 1000;
+  cadre = { postMessage: vi.fn((m: unknown, cible: string) => { expect(cible).toBe("*"); recu.push(m); }) };
+  hote = {
+    manifeste: vi.fn(() => ({ lit: ["n1"], modifie: ["n2"] })),
+    ecrireEtat: vi.fn(),
+    lireElement: vi.fn((id: string) =>
+      id === "absent" ? null : { id, sorte: "note", texte: "t", x: 1, y: 2, largeur: 3, hauteur: 4 },
+    ),
+    taille: vi.fn(),
+    modifier: vi.fn(async () => {}),
+    demander: vi.fn(async () => {}),
+    emettre: vi.fn(async () => ({ sujet: "x", horodatage: 1 })),
+    ecouter: vi.fn(async () => null),
+    fichiers: vi.fn(async (op: string) => ({ op })),
+    ecrireFichier: vi.fn(async () => {}),
+    echap: vi.fn(),
+    erreur: vi.fn(),
+    battement: vi.fn(),
+    pret: vi.fn(),
+  } as unknown as Record<keyof Hote, Mock>;
+  pont = creerPontHote(hote as unknown as Hote, () => cadre, () => temps);
+});
+
+const appel = async (n: number, op: string, args: unknown) => {
+  pont.recevoir({ source: cadre, data: { binome: 1, n, op, args } });
+  await vi.waitFor(() => expect(recu.find((m) => (m as { n: number }).n === n)).toBeDefined());
+  return recu.find((m) => (m as { n: number }).n === n);
+};
+const ok = (n: number, valeur: unknown = null) => ({ binome: 1, n, ok: true, valeur });
+const ko = (n: number, erreur: string) => ({ binome: 1, n, ok: false, erreur });
+
+describe("les appels de la carte", () => {
+  it("écrit l'état au nom de l'humain, dans les limites", async () => {
+    expect(await appel(1, "etat.ecrire", { cle: "n", valeur: { a: [1] } })).toEqual(ok(1));
+    expect(hote.ecrireEtat).toHaveBeenCalledWith("n", { a: [1] });
+    expect(await appel(2, "etat.ecrire", { cle: "n", valeur: null })).toEqual(ok(2));
+    expect(await appel(3, "etat.ecrire", { cle: "n" })).toEqual(ok(3));
+    expect(hote.ecrireEtat).toHaveBeenLastCalledWith("n", null);
+    const cle = "La clé d'état doit faire de 1 à 200 caractères.";
+    expect(await appel(4, "etat.ecrire", { cle: "", valeur: 1 })).toEqual(ko(4, cle));
+    expect(await appel(5, "etat.ecrire", { cle: "é".repeat(201), valeur: 1 })).toEqual(ko(5, cle));
+    expect(await appel(6, "etat.ecrire", { cle: 3, valeur: 1 })).toEqual(ko(6, cle));
+    expect(await appel(7, "etat.ecrire", { cle: "é".repeat(200), valeur: 1 })).toEqual(ok(7));
+    const gros = "La valeur d'état dépasse 64 Kio une fois en JSON.";
+    // 65 536 octets au plus : deux guillemets et des « é » de deux octets.
+    expect(await appel(8, "etat.ecrire", { cle: "g", valeur: "é".repeat(32767) })).toEqual(ok(8));
+    expect(await appel(9, "etat.ecrire", { cle: "g", valeur: "é".repeat(32768) })).toEqual(ko(9, gros));
+    expect(hote.ecrireEtat).toHaveBeenCalledTimes(5);
+  });
+
+  it("rend un élément lu en copie simple (l'état d'une carte est un proxy)", async () => {
+    hote.lireElement.mockReturnValue(new Proxy({ id: "n1", etat: { a: 1 } }, {}));
+    const r = await appel(1, "canevas.lire", { id: "n1" });
+    expect(r).toEqual(ok(1, { id: "n1", etat: { a: 1 } }));
+    structuredClone(r);
+  });
+
+  it("lit un élément du manifeste seulement", async () => {
+    expect(await appel(1, "canevas.lire", { id: "n1" })).toEqual(
+      ok(1, { id: "n1", sorte: "note", texte: "t", x: 1, y: 2, largeur: 3, hauteur: 4 }),
+    );
+    expect((await appel(2, "canevas.lire", { id: "n2" }) as { ok: boolean }).ok).toBe(true);
+    expect(await appel(3, "canevas.lire", { id: "n3" })).toEqual(
+      ko(3, "La carte n'a pas le droit de lire « n3 » : ajoute-le à manifeste.lit."),
+    );
+    hote.manifeste.mockReturnValue({ lit: ["absent"], modifie: [] });
+    expect(await appel(4, "canevas.lire", { id: "absent" })).toEqual(ko(4, "Élément introuvable : « absent »."));
+    expect(await appel(5, "canevas.lire", { id: 7 })).toEqual(ko(5, "« id » doit être un texte non vide."));
+    expect(await appel(6, "canevas.lire", {})).toEqual(ko(6, "« id » doit être un texte non vide."));
+    expect(await appel(7, "canevas.lire", { id: "" })).toEqual(ko(7, "« id » doit être un texte non vide."));
+  });
+
+  it("modifie par le moteur, après le manifeste", async () => {
+    expect(await appel(1, "canevas.modifier", { id: "n2", champs: { texte: "x" } })).toEqual(ok(1));
+    expect(hote.modifier).toHaveBeenCalledWith("n2", { texte: "x" });
+    expect(await appel(2, "canevas.modifier", { id: "n1", champs: { texte: "x" } })).toEqual(
+      ko(2, "La carte n'a pas le droit de modifier « n1 » : ajoute-le à manifeste.modifie."),
+    );
+    expect(await appel(3, "canevas.modifier", { id: "n2", champs: "x" })).toEqual(
+      ko(3, "« champs » doit être un objet."),
+    );
+    expect(await appel(4, "canevas.modifier", { id: "n2", champs: null })).toEqual(
+      ko(4, "« champs » doit être un objet."),
+    );
+    expect(await appel(6, "canevas.modifier", { champs: {} })).toEqual(ko(6, "« id » doit être un texte non vide."));
+    hote.modifier.mockRejectedValueOnce(new Error("L'humain a refusé : la note."));
+    expect(await appel(5, "canevas.modifier", { id: "n2", champs: {} })).toEqual(ko(5, "L'humain a refusé : la note."));
+    expect(hote.modifier).toHaveBeenCalledTimes(2);
+  });
+
+  it("demande à un agent et change la taille", async () => {
+    expect(await appel(1, "demander", { question: "Combien ?", agent: "Critique" })).toEqual(ok(1));
+    expect(hote.demander).toHaveBeenCalledWith("Combien ?", "Critique");
+    expect(await appel(2, "demander", { question: "Et ?" })).toEqual(ok(2));
+    expect(hote.demander).toHaveBeenLastCalledWith("Et ?", undefined);
+    expect(await appel(3, "demander", { question: 3 })).toEqual(ko(3, "« question » doit être un texte."));
+    expect(await appel(4, "demander", { question: "x", agent: 3 })).toEqual(ko(4, "« agent » doit être un texte."));
+    hote.demander.mockRejectedValueOnce("Trop de demandes : 5 par minute au plus.");
+    expect(await appel(5, "demander", { question: "x" })).toEqual(ko(5, "Trop de demandes : 5 par minute au plus."));
+
+    expect(await appel(6, "taille", { largeur: 120, hauteur: 60 })).toEqual(ok(6));
+    expect(await appel(7, "taille", { largeur: 4000, hauteur: 4000 })).toEqual(ok(7));
+    expect(hote.taille).toHaveBeenCalledWith(120, 60);
+    const t = "La taille va de 120 à 4000 × 60 à 4000 pixels.";
+    for (const [n, args] of [
+      [8, { largeur: 119, hauteur: 60 }],
+      [9, { largeur: 120, hauteur: 59 }],
+      [10, { largeur: 4001, hauteur: 60 }],
+      [11, { largeur: 120, hauteur: 4001 }],
+      [12, { largeur: "200", hauteur: 100 }],
+      [13, { largeur: 200 }],
+    ] as const) {
+      expect(await appel(n, "taille", args)).toEqual(ko(n, t));
+    }
+    expect(hote.taille).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuse une opération inconnue ou un hôte qui casse", async () => {
+    expect(await appel(1, "fichiers.effacer", {})).toEqual(ko(1, "Opération inconnue : « fichiers.effacer »."));
+    expect(await appel(2, "etat.ecrire", null)).toEqual(ko(2, "La clé d'état doit faire de 1 à 200 caractères."));
+    hote.ecrireEtat.mockImplementationOnce(() => { throw new Error("document fermé"); });
+    expect(await appel(3, "etat.ecrire", { cle: "a", valeur: 1 })).toEqual(ko(3, "document fermé"));
+  });
+
+  it("50 appels par seconde au plus", async () => {
+    for (let n = 1; n <= 50; n++) pont.recevoir({ source: cadre, data: { binome: 1, n, op: "taille", args: { largeur: 200, hauteur: 100 } } });
+    expect(await appel(51, "taille", { largeur: 200, hauteur: 100 })).toEqual(ko(51, "Trop d'appels : 50 par seconde au plus."));
+    temps += 999;
+    expect((await appel(52, "taille", { largeur: 200, hauteur: 100 }) as { ok: boolean }).ok).toBe(false);
+    temps += 1;
+    expect(await appel(53, "taille", { largeur: 200, hauteur: 100 })).toEqual(ok(53));
+    expect(hote.taille).toHaveBeenCalledTimes(51);
+  });
+
+  it("n'écoute que sa carte et ses messages", async () => {
+    pont.recevoir({ source: {}, data: { binome: 1, n: 1, op: "taille", args: { largeur: 200, hauteur: 100 } } });
+    pont.recevoir({ source: cadre, data: { n: 1, op: "taille", args: { largeur: 200, hauteur: 100 } } });
+    pont.recevoir({ source: cadre, data: { binome: 1, n: "1", op: "taille", args: {} } });
+    pont.recevoir({ source: cadre, data: { binome: 1, n: 1, op: 3 } });
+    pont.recevoir({ source: cadre, data: null });
+    pont.recevoir({ source: cadre, data: { binome: 1, signal: "inconnu", erreur: { message: "x" } } });
+    pont.recevoir({ source: cadre, data: { binome: 1, n: 1 } });
+    pont.recevoir({ source: cadre, data: { binome: 1, op: "taille", args: {} } });
+    // Les réponses partent après un tour : on l'attend.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(recu).toEqual([]);
+    expect(hote.erreur).not.toHaveBeenCalled();
+    expect(hote.battement).not.toHaveBeenCalled();
+    expect(hote.taille).not.toHaveBeenCalled();
+    // Sans cadre (carte retirée), rien ne part.
+    const seul = creerPontHote(hote as unknown as Hote, () => null, () => temps);
+    seul.recevoir({ source: null, data: { binome: 1, n: 1, op: "taille", args: {} } });
+    seul.envoyerEtat({ a: 1 });
+    expect(recu).toEqual([]);
+  });
+});
+
+describe("le bus d'événements", () => {
+  it("émet par le moteur et rend l'événement", async () => {
+    expect(await appel(1, "bus.emettre", { sujet: "x", donnees: { v: 1 }, portee: "projet" })).toEqual(
+      ok(1, { sujet: "x", horodatage: 1 }),
+    );
+    expect(hote.emettre).toHaveBeenCalledWith("x", { v: 1 }, "projet");
+    await appel(2, "bus.emettre", { sujet: "x" });
+    expect(hote.emettre).toHaveBeenLastCalledWith("x", null, undefined);
+    expect(await appel(3, "bus.emettre", { sujet: "" })).toEqual(ko(3, "« sujet » doit être un texte non vide."));
+    expect(await appel(4, "bus.emettre", { sujet: "x", portee: 3 })).toEqual(ko(4, "« portee » doit être un texte."));
+    hote.emettre.mockRejectedValueOnce(new Error("Trop d'événements : 50 par seconde au plus."));
+    expect(await appel(5, "bus.emettre", { sujet: "x" })).toEqual(ko(5, "Trop d'événements : 50 par seconde au plus."));
+    expect(hote.emettre).toHaveBeenCalledTimes(3);
+  });
+
+  it("s'abonne par le moteur, qui rend la dernière valeur", async () => {
+    const derniere = { sujet: "x", donnees: 3, horodatage: 9 };
+    hote.ecouter.mockResolvedValueOnce(derniere);
+    expect(await appel(1, "bus.ecouter", { sujet: "x" })).toEqual(ok(1, derniere));
+    expect(hote.ecouter).toHaveBeenCalledWith("x");
+    expect(await appel(2, "bus.ecouter", { sujet: "x" })).toEqual(ok(2, null));
+    expect(await appel(3, "bus.ecouter", {})).toEqual(ko(3, "« sujet » doit être un texte non vide."));
+    expect(hote.ecouter).toHaveBeenCalledTimes(2);
+  });
+
+  it("le moteur limite le bus : il ne compte pas dans les 50 appels", async () => {
+    for (let n = 1; n <= 50; n++) pont.recevoir({ source: cadre, data: { binome: 1, n, op: "taille", args: { largeur: 200, hauteur: 100 } } });
+    expect(await appel(51, "bus.emettre", { sujet: "x" })).toEqual(ok(51, { sujet: "x", horodatage: 1 }));
+    expect((await appel(52, "taille", { largeur: 200, hauteur: 100 }) as { ok: boolean }).ok).toBe(false);
+  });
+
+  it("passe un événement à la carte, en copie simple", () => {
+    const evenement = new Proxy({ sujet: "x", donnees: { a: 1 }, horodatage: 2 }, {});
+    pont.envoyerBus(evenement);
+    expect(recu).toEqual([{ binome: 1, evenement: "bus", bus: { sujet: "x", donnees: { a: 1 }, horodatage: 2 } }]);
+    structuredClone(recu[0]);
+  });
+});
+
+describe("les fichiers", () => {
+  it("lit, donne l'adresse, liste et vérifie un motif par le moteur", async () => {
+    expect(await appel(1, "fichiers.lire", { chemin: "a.md" })).toEqual(ok(1, { op: "lire" }));
+    expect(hote.fichiers).toHaveBeenLastCalledWith("lire", { chemin: "a.md" });
+    expect(await appel(2, "fichiers.url", { chemin: "a.png" })).toEqual(ok(2, { op: "url" }));
+    expect(hote.fichiers).toHaveBeenLastCalledWith("url", { chemin: "a.png" });
+    expect(await appel(3, "fichiers.lister", { motif: "*.md" })).toEqual(ok(3, { op: "lister" }));
+    expect(hote.fichiers).toHaveBeenLastCalledWith("lister", { motif: "*.md" });
+    expect(await appel(4, "fichiers.motif", { motif: "**" })).toEqual(ok(4, { op: "motif" }));
+    expect(hote.fichiers).toHaveBeenLastCalledWith("motif", { motif: "**" });
+    expect(await appel(5, "fichiers.lire", { chemin: "" })).toEqual(ko(5, "« chemin » doit être un texte non vide."));
+    expect(await appel(6, "fichiers.url", {})).toEqual(ko(6, "« chemin » doit être un texte non vide."));
+    expect(await appel(7, "fichiers.lister", { motif: 3 })).toEqual(ko(7, "« motif » doit être un texte non vide."));
+    expect(await appel(8, "fichiers.motif", {})).toEqual(ko(8, "« motif » doit être un texte non vide."));
+    expect(hote.fichiers).toHaveBeenCalledTimes(4);
+    hote.fichiers.mockRejectedValueOnce(new Error("La carte n'a pas le droit de lire « x »"));
+    expect(await appel(9, "fichiers.lire", { chemin: "x" })).toEqual(ko(9, "La carte n'a pas le droit de lire « x »"));
+  });
+
+  it("écrit un texte ou des octets en base64, par le moteur", async () => {
+    expect(await appel(1, "fichiers.ecrire", { chemin: "a.txt", texte: "x" })).toEqual(ok(1));
+    expect(hote.ecrireFichier).toHaveBeenLastCalledWith({ chemin: "a.txt", texte: "x" });
+    expect(await appel(2, "fichiers.ecrire", { chemin: "b", base64: "AAE=" })).toEqual(ok(2));
+    expect(hote.ecrireFichier).toHaveBeenLastCalledWith({ chemin: "b", base64: "AAE=" });
+    // Un texte vide s'écrit aussi.
+    expect(await appel(3, "fichiers.ecrire", { chemin: "c", texte: "" })).toEqual(ok(3));
+    const contenu = "« texte » ou « base64 » doit être un texte.";
+    expect(await appel(4, "fichiers.ecrire", { chemin: "d", texte: 3 })).toEqual(ko(4, contenu));
+    expect(await appel(5, "fichiers.ecrire", { chemin: "d" })).toEqual(ko(5, contenu));
+    expect(await appel(6, "fichiers.ecrire", { texte: "x" })).toEqual(ko(6, "« chemin » doit être un texte non vide."));
+    expect(hote.ecrireFichier).toHaveBeenCalledTimes(3);
+  });
+
+  it("passe les fichiers changés à la carte, en copie simple", () => {
+    const chemins = new Proxy([{ chemin: "a.md", existe: true }], {});
+    pont.envoyerFichiers(chemins);
+    expect(recu).toEqual([{ binome: 1, evenement: "fichiers", chemins: [{ chemin: "a.md", existe: true }] }]);
+    structuredClone(recu[0]);
+  });
+});
+
+describe("les signaux de la carte", () => {
+  const signal = (data: Record<string, unknown>) => pont.recevoir({ source: cadre, data: { binome: 1, ...data } });
+
+  it("Échap dans la carte la rend à sa taille", () => {
+    signal({ signal: "echap" });
+    expect(hote.echap).toHaveBeenCalledTimes(1);
+    expect(hote.pret).not.toHaveBeenCalled();
+  });
+
+  it("prête, elle bat", () => {
+    signal({ signal: "pret" });
+    signal({ signal: "battement" });
+    expect(hote.pret).toHaveBeenCalledTimes(1);
+    expect(hote.battement).toHaveBeenCalledTimes(1);
+  });
+
+  it("une erreur distincte part une fois par chargement, nettoyée", () => {
+    const e = { message: "Boum", champ: "js", ligne: 3, colonne: 2, pile: "Boum\n at f" };
+    signal({ signal: "erreur", erreur: e });
+    signal({ signal: "erreur", erreur: e });
+    signal({ signal: "erreur", erreur: { ...e, colonne: 9 } });
+    signal({ signal: "erreur", erreur: { ...e, ligne: 4 } });
+    expect(hote.erreur.mock.calls.map((c) => c[0])).toEqual([e, { ...e, ligne: 4 }]);
+    signal({ signal: "erreur", erreur: { message: "x", champ: "ailleurs", ligne: -1, colonne: 1.5, pile: 3 } });
+    signal({ signal: "erreur", erreur: { message: "y", champ: "html", ligne: 0, colonne: 0 } });
+    signal({ signal: "erreur", erreur: { message: "z", champ: "bibliotheque", ligne: 2 } });
+    expect(hote.erreur.mock.calls.slice(2).map((c) => c[0])).toStrictEqual([
+      { message: "x", champ: "page" },
+      { message: "y", champ: "html" },
+      { message: "z", champ: "bibliotheque", ligne: 2 },
+    ]);
+    signal({ signal: "erreur", erreur: { champ: "js" } });
+    signal({ signal: "erreur", erreur: { message: "   " } });
+    signal({ signal: "erreur", erreur: "texte" });
+    signal({ signal: "erreur" });
+    signal({ signal: "erreur", erreur: null });
+    expect(hote.erreur).toHaveBeenCalledTimes(5);
+    // Un nouveau chargement remet le compte à zéro.
+    signal({ signal: "pret" });
+    signal({ signal: "erreur", erreur: e });
+    expect(hote.erreur).toHaveBeenCalledTimes(6);
+  });
+
+  it("50 erreurs distinctes par chargement au plus, coupées", () => {
+    for (let i = 0; i < 60; i++) signal({ signal: "erreur", erreur: { message: `e${i}` } });
+    expect(hote.erreur).toHaveBeenCalledTimes(50);
+    pont.nouveauChargement();
+    signal({ signal: "erreur", erreur: { message: "é".repeat(1500), pile: "p".repeat(2500) } });
+    const e = hote.erreur.mock.calls[50][0] as { message: string; pile: string };
+    expect([...e.message]).toHaveLength(1000);
+    expect(e.pile).toHaveLength(2000);
+  });
+});
+
+describe("ce que l'interface envoie", () => {
+  it("une copie simple de l'état : un proxy ne passe pas postMessage", () => {
+    const etat = { n: { a: 1 } };
+    const proxy = new Proxy(etat, {});
+    pont.envoyerEtat(proxy);
+    const envoye = (recu[0] as { etat: unknown }).etat;
+    expect(envoye).toEqual({ n: { a: 1 } });
+    expect(envoye).not.toBe(proxy);
+    expect((envoye as typeof etat).n).not.toBe(etat.n);
+    structuredClone(recu[0]);
+  });
+
+  it("l'état et le thème", () => {
+    pont.envoyerEtat({ n: 2 });
+    pont.envoyerTheme({ nom: "papier", accent: null });
+    expect(recu).toEqual([
+      { binome: 1, evenement: "etat", etat: { n: 2 } },
+      { binome: 1, evenement: "theme", theme: { nom: "papier", accent: null } },
+    ]);
+  });
+});

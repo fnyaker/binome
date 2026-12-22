@@ -1,0 +1,920 @@
+//! Les cartes HTML/JS (voir `docs/cartes.md`) : manifeste, origines du
+//! réseau, droits réseau hérités des canevas, CSP de la page. Le code des
+//! remplacements ciblés, l'heuristique des couleurs écrites en dur, la page
+//! servie et les opérations sur le document sont dans les sous-modules.
+
+mod couleurs;
+mod doc;
+mod fichier;
+mod page;
+mod remplacements;
+
+use std::collections::HashSet;
+
+use loro::{LoroDoc, LoroValue, ValueOrContainer};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::bus::{self, Sujet};
+use crate::fichiers::{self, Chemin, Motif};
+use crate::schema;
+
+pub use couleurs::couleurs_en_dur;
+pub use doc::{Carte, creer, ecrire_etat, ecrire_valeur, editer, lire, remettre, texte};
+pub use fichier::{Affichage, carte_fichier};
+pub use page::{Page, page};
+pub use remplacements::{Edition, Remplacement, lire_remplacements, planifier};
+
+/// Taille par défaut d'une carte.
+pub const LARGEUR: f64 = 360.0;
+pub const HAUTEUR: f64 = 240.0;
+
+/// Un des trois textes du code d'une carte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Champ {
+    Html,
+    Css,
+    Js,
+}
+
+impl Champ {
+    pub const TOUS: [Champ; 3] = [Champ::Html, Champ::Css, Champ::Js];
+
+    /// Le nom du champ, qui est aussi sa clé dans le document.
+    pub fn nom(self) -> &'static str {
+        match self {
+            Champ::Html => "html",
+            Champ::Css => "css",
+            Champ::Js => "js",
+        }
+    }
+
+    pub fn depuis(nom: &str) -> Option<Champ> {
+        Champ::TOUS.into_iter().find(|c| c.nom() == nom)
+    }
+}
+
+/// Le code d'une carte.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Code {
+    pub html: String,
+    pub css: String,
+    pub js: String,
+}
+
+impl Code {
+    pub fn champ(&self, champ: Champ) -> &str {
+        match champ {
+            Champ::Html => &self.html,
+            Champ::Css => &self.css,
+            Champ::Js => &self.js,
+        }
+    }
+
+    pub fn champ_mut(&mut self, champ: Champ) -> &mut String {
+        match champ {
+            Champ::Html => &mut self.html,
+            Champ::Css => &mut self.css,
+            Champ::Js => &mut self.js,
+        }
+    }
+}
+
+/// Les bibliothèques locales : nom dans le manifeste, fichier servi dans
+/// `/bibliotheques/`.
+pub const BIBLIOTHEQUES: [(&str, &str); 2] = [("chart.js", "chart.js"), ("d3", "d3.js")];
+
+/// Le fichier servi d'une bibliothèque connue.
+pub fn fichier_bibliotheque(nom: &str) -> Option<&'static str> {
+    BIBLIOTHEQUES
+        .iter()
+        .find(|(n, _)| *n == nom)
+        .map(|(_, fichier)| *fichier)
+}
+
+/// Au plus 100 ids dans `lit` et dans `modifie`.
+const MAX_IDS: usize = 100;
+/// Au plus 20 origines dans `reseau`.
+const MAX_ORIGINES: usize = 20;
+
+/// Ce qu'une carte demande : les éléments qu'elle lit ou modifie, les
+/// origines du réseau, les bibliothèques locales.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Manifest {
+    pub lit: Vec<String>,
+    pub modifie: Vec<String>,
+    pub reseau: Vec<String>,
+    pub bibliotheques: Vec<String>,
+    /// Les sujets du bus que la carte publie et ceux qu'elle écoute.
+    pub publie: Vec<Sujet>,
+    pub ecoute: Vec<Sujet>,
+    /// Les motifs des fichiers que la carte lit, et de ceux qu'elle écrit
+    /// (écrire permet de lire), voir `docs/cartes.md` § 14.
+    pub fichiers: Vec<Motif>,
+    pub fichiers_ecrits: Vec<Motif>,
+}
+
+impl Manifest {
+    /// Lit et normalise un manifeste (`null` : vide).
+    pub fn lire(v: &Value) -> Result<Manifest, String> {
+        let objet = match v {
+            Value::Null => return Ok(Manifest::default()),
+            Value::Object(o) => o,
+            _ => return Err("Le manifeste doit être un objet JSON.".into()),
+        };
+        let mut m = Manifest::default();
+        for (cle, valeur) in objet {
+            match cle.as_str() {
+                "lit" => m.lit = ids(cle, valeur)?,
+                "modifie" => m.modifie = ids(cle, valeur)?,
+                "reseau" => m.reseau = origines(valeur)?,
+                "bibliotheques" => m.bibliotheques = bibliotheques(valeur)?,
+                "publie" => m.publie = bus::lire_sujets(cle, valeur)?,
+                "ecoute" => m.ecoute = bus::lire_sujets(cle, valeur)?,
+                "fichiers" => m.fichiers = fichiers::lire_motifs(cle, valeur)?,
+                "fichiersEcrits" => m.fichiers_ecrits = fichiers::lire_motifs(cle, valeur)?,
+                autre => {
+                    return Err(format!(
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits."
+                    ));
+                }
+            }
+        }
+        Ok(m)
+    }
+
+    /// Le manifeste en JSON, sans les listes vides.
+    pub fn json(&self) -> Value {
+        let mut o = serde_json::Map::new();
+        for (cle, liste) in [
+            ("lit", &self.lit),
+            ("modifie", &self.modifie),
+            ("reseau", &self.reseau),
+            ("bibliotheques", &self.bibliotheques),
+        ] {
+            if !liste.is_empty() {
+                o.insert(cle.into(), json!(liste));
+            }
+        }
+        for (cle, liste) in [("publie", &self.publie), ("ecoute", &self.ecoute)] {
+            if !liste.is_empty() {
+                o.insert(cle.into(), bus::sujets_json(liste));
+            }
+        }
+        for (cle, liste) in [
+            ("fichiers", &self.fichiers),
+            ("fichiersEcrits", &self.fichiers_ecrits),
+        ] {
+            if !liste.is_empty() {
+                let textes: Vec<&str> = liste.iter().map(Motif::texte).collect();
+                o.insert(cle.into(), json!(textes));
+            }
+        }
+        Value::Object(o)
+    }
+
+    /// La carte déclare-t-elle des fichiers (lus ou écrits) ?
+    pub fn a_des_fichiers(&self) -> bool {
+        !self.fichiers.is_empty() || !self.fichiers_ecrits.is_empty()
+    }
+
+    /// Les motifs que la carte lit : `fichiers`, puis `fichiersEcrits`.
+    pub fn motifs_lus(&self) -> impl Iterator<Item = &Motif> {
+        self.fichiers.iter().chain(&self.fichiers_ecrits)
+    }
+
+    /// La carte peut-elle lire ce fichier ? (Écrire permet de lire.)
+    pub fn peut_lire_fichier(&self, chemin: &Chemin) -> bool {
+        self.motifs_lus().any(|m| m.correspond(chemin))
+    }
+
+    pub fn peut_ecrire_fichier(&self, chemin: &Chemin) -> bool {
+        self.fichiers_ecrits.iter().any(|m| m.correspond(chemin))
+    }
+
+    /// La carte publie-t-elle ce sujet ?
+    pub fn publie_sujet(&self, sujet: &str) -> bool {
+        self.publie.iter().any(|s| s.nom == sujet)
+    }
+
+    /// La carte écoute-t-elle ce sujet ?
+    pub fn ecoute_sujet(&self, sujet: &str) -> bool {
+        self.ecoute.iter().any(|s| s.nom == sujet)
+    }
+
+    /// La carte peut-elle lire l'élément `id` ? (`modifie` permet de lire.)
+    pub fn peut_lire(&self, id: &str) -> bool {
+        self.lit.iter().chain(&self.modifie).any(|i| i == id)
+    }
+
+    pub fn peut_modifier(&self, id: &str) -> bool {
+        self.modifie.iter().any(|i| i == id)
+    }
+}
+
+/// Une liste de textes du manifeste : chaque élément est un texte non vide.
+fn textes(cle: &str, v: &Value) -> Result<Vec<String>, String> {
+    let liste = v
+        .as_array()
+        .ok_or_else(|| format!("manifeste.{cle} doit être une liste de textes."))?;
+    let mut out: Vec<String> = Vec::new();
+    for item in liste {
+        let t = item
+            .as_str()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .ok_or_else(|| format!("manifeste.{cle} doit être une liste de textes non vides."))?;
+        if !out.iter().any(|o| o == t) {
+            out.push(t.to_string());
+        }
+    }
+    Ok(out)
+}
+
+fn ids(cle: &str, v: &Value) -> Result<Vec<String>, String> {
+    let out = textes(cle, v)?;
+    if out.len() > MAX_IDS {
+        return Err(format!("manifeste.{cle} : {MAX_IDS} ids au plus."));
+    }
+    Ok(out)
+}
+
+fn origines(v: &Value) -> Result<Vec<String>, String> {
+    let brutes = textes("reseau", v)?;
+    let mut out: Vec<String> = Vec::new();
+    for b in brutes {
+        let o = normaliser_origine(&b)?;
+        if !out.contains(&o) {
+            out.push(o);
+        }
+    }
+    if out.len() > MAX_ORIGINES {
+        return Err(format!(
+            "manifeste.reseau : {MAX_ORIGINES} origines au plus."
+        ));
+    }
+    Ok(out)
+}
+
+fn bibliotheques(v: &Value) -> Result<Vec<String>, String> {
+    let out = textes("bibliotheques", v)?;
+    if let Some(inconnue) = out.iter().find(|b| fichier_bibliotheque(b).is_none()) {
+        let connues: Vec<&str> = BIBLIOTHEQUES.iter().map(|(n, _)| *n).collect();
+        return Err(format!(
+            "Bibliothèque inconnue : « {inconnue} ». Bibliothèques locales : {}.",
+            connues.join(", ")
+        ));
+    }
+    Ok(out)
+}
+
+/// Normalise une origine du réseau : `http(s)://hôte[:port]` en minuscules,
+/// sans chemin ; `*` désigne tout.
+pub fn normaliser_origine(brute: &str) -> Result<String, String> {
+    let t = brute.trim();
+    if t == "*" {
+        return Ok("*".into());
+    }
+    let erreur = || {
+        format!("Origine invalide : « {t} » (http://hôte ou https://hôte, port facultatif, ou *).")
+    };
+    let bas = t.to_lowercase();
+    let (schema, reste) = bas
+        .split_once("://")
+        .filter(|(s, _)| *s == "http" || *s == "https")
+        .ok_or_else(erreur)?;
+    // Ce qui suit l'hôte (chemin, requête, fragment) est retiré.
+    let fin = reste.find(['/', '?', '#']).unwrap_or(reste.len());
+    let autorite = &reste[..fin];
+    if autorite.contains('@') {
+        return Err(erreur());
+    }
+    let (hote, port) = match autorite.rsplit_once(':') {
+        Some((h, _)) if !h.ends_with(']') && h.contains(':') => (autorite, None),
+        Some((h, p)) => (h, Some(p)),
+        None => (autorite, None),
+    };
+    let hote_ok = !hote.is_empty()
+        && hote
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-.[]:".contains(c));
+    let port_ok = port.is_none_or(|p| p.parse::<u16>().is_ok_and(|n| n > 0));
+    if !hote_ok || !port_ok {
+        return Err(erreur());
+    }
+    Ok(match port {
+        Some(p) => format!("{schema}://{hote}:{p}"),
+        None => format!("{schema}://{hote}"),
+    })
+}
+
+/// Le réseau des cartes d'un canevas, d'un projet ou de l'application.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CardNetwork {
+    /// Carte par carte : chaque carte qui veut le réseau attend l'accord de
+    /// l'humain (le plus sûr, par défaut).
+    #[default]
+    Ask,
+    /// Toutes les cartes ont les origines de leur manifeste.
+    All,
+    /// Aucune carte n'a le réseau, et rien n'est demandé.
+    None,
+}
+
+impl CardNetwork {
+    pub fn depuis(nom: &str) -> Option<CardNetwork> {
+        match nom {
+            "ask" => Some(CardNetwork::Ask),
+            "all" => Some(CardNetwork::All),
+            "none" => Some(CardNetwork::None),
+            _ => None,
+        }
+    }
+}
+
+/// Le mode réglé sur un canevas, sinon sur son parent, et ainsi de suite ;
+/// `None` si aucun canevas de la chaîne ne le règle.
+pub fn mode_canevas(doc: &LoroDoc, canevas: &str) -> Option<CardNetwork> {
+    let canvases = doc.get_map(schema::CANVASES);
+    let mut vus = HashSet::new();
+    let mut courant = Some(canevas.to_string());
+    while let Some(id) = courant {
+        if !vus.insert(id.clone()) {
+            return None;
+        }
+        let Some(ValueOrContainer::Container(c)) = canvases.get(&id) else {
+            return None;
+        };
+        let Ok(m) = c.into_map() else {
+            return None;
+        };
+        let texte = |cle: &str| match m.get(cle) {
+            Some(ValueOrContainer::Value(LoroValue::String(s))) => Some(s.to_string()),
+            _ => None,
+        };
+        if let Some(mode) = texte("cardNetwork").and_then(|s| CardNetwork::depuis(&s)) {
+            return Some(mode);
+        }
+        courant = texte("parent");
+    }
+    None
+}
+
+/// Où en est le réseau d'une carte.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reseau {
+    /// Le manifeste ne demande rien.
+    Aucun,
+    /// Le canevas ferme le réseau des cartes.
+    Ferme,
+    /// Le canevas donne le réseau à toutes ses cartes.
+    Libre(Vec<String>),
+    /// L'humain l'a accordé.
+    Accorde(Vec<String>),
+    /// La carte attend l'accord de l'humain.
+    Demande(Vec<String>),
+    /// L'humain l'a refusé.
+    Refuse(Vec<String>),
+}
+
+/// Deux listes d'origines sont-elles les mêmes, dans n'importe quel ordre ?
+fn memes(a: &[String], b: &[String]) -> bool {
+    let mut a = a.to_vec();
+    let mut b = b.to_vec();
+    a.sort();
+    b.sort();
+    a == b
+}
+
+/// L'état du réseau d'une carte qui demande `demande`, avec le mode effectif
+/// de son canevas et ce que l'humain a accordé ou refusé.
+pub fn etat_reseau(
+    demande: &[String],
+    mode: CardNetwork,
+    accorde: Option<&[String]>,
+    refuse: Option<&[String]>,
+) -> Reseau {
+    if demande.is_empty() {
+        return Reseau::Aucun;
+    }
+    let liste = demande.to_vec();
+    match mode {
+        CardNetwork::None => Reseau::Ferme,
+        CardNetwork::All => Reseau::Libre(liste),
+        CardNetwork::Ask if accorde.is_some_and(|a| memes(a, demande)) => Reseau::Accorde(liste),
+        CardNetwork::Ask if refuse.is_some_and(|r| memes(r, demande)) => Reseau::Refuse(liste),
+        CardNetwork::Ask => Reseau::Demande(liste),
+    }
+}
+
+impl Reseau {
+    /// Les origines joignables, s'il y en a.
+    pub fn ouvert(&self) -> Option<&[String]> {
+        match self {
+            Reseau::Libre(o) | Reseau::Accorde(o) => Some(o),
+            _ => None,
+        }
+    }
+
+    /// En mots, pour `lire_carte`.
+    pub fn decrire(&self) -> String {
+        match self {
+            Reseau::Aucun => "aucun".into(),
+            Reseau::Ferme => "fermé sur ce canevas".into(),
+            Reseau::Libre(o) => format!("libre sur ce canevas ({})", o.join(", ")),
+            Reseau::Accorde(o) => format!("accordé ({})", o.join(", ")),
+            Reseau::Demande(o) => format!("demandé ({})", o.join(", ")),
+            Reseau::Refuse(o) => format!("refusé ({})", o.join(", ")),
+        }
+    }
+}
+
+/// La politique de sécurité de la page d'une carte servie par `origine`
+/// (`http://localhost:7071`), avec les origines joignables `reseau`. Une
+/// carte qui a des `fichiers` joint aussi sa propre origine, qui lui sert ses
+/// gros fichiers (et rien d'autre de secret).
+pub fn csp(origine: &str, reseau: Option<&[String]>, fichiers: bool) -> String {
+    let mut connect: Vec<&str> = Vec::new();
+    if fichiers {
+        connect.push(origine);
+    }
+    let img = match reseau {
+        Some(o) if !o.is_empty() => {
+            connect.extend(o.iter().map(String::as_str));
+            format!(" {}", o.join(" "))
+        }
+        _ => String::new(),
+    };
+    let connect = if connect.is_empty() {
+        "'none'".to_string()
+    } else {
+        connect.join(" ")
+    };
+    let media = if fichiers {
+        format!("{origine} data: blob:")
+    } else {
+        "data: blob:".into()
+    };
+    format!(
+        "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' {origine}; style-src 'unsafe-inline' {origine}; font-src {origine}; img-src {origine} data: blob:{img}; media-src {media}; connect-src {connect}; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'"
+    )
+}
+
+/// L'en-tête `Connection-Allowlist` de la page d'une carte : le navigateur
+/// refuse toute autre connexion, WebRTC et DNS compris, que la CSP ne couvre
+/// pas. `None` quand la carte a tout le réseau (`*`).
+pub fn connexions(reseau: Option<&[String]>) -> Option<String> {
+    let origines = reseau.unwrap_or_default();
+    if origines.iter().any(|o| o == "*") {
+        return None;
+    }
+    let mut permises = vec!["response-origin".to_string()];
+    permises.extend(origines.iter().map(|o| format!("\"{o}\"")));
+    Some(format!("({})", permises.join(" ")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ops;
+
+    #[test]
+    fn the_three_fields_have_their_name() {
+        assert_eq!(
+            Champ::TOUS.map(Champ::nom),
+            ["html", "css", "js"],
+            "aussi les clés du document"
+        );
+        assert_eq!(Champ::depuis("css"), Some(Champ::Css));
+        assert_eq!(Champ::depuis("js"), Some(Champ::Js));
+        assert_eq!(Champ::depuis("html"), Some(Champ::Html));
+        assert_eq!(Champ::depuis("CSS"), None);
+        let mut code = Code::default();
+        *code.champ_mut(Champ::Js) = "j".into();
+        *code.champ_mut(Champ::Css) = "c".into();
+        *code.champ_mut(Champ::Html) = "h".into();
+        assert_eq!(
+            (
+                code.champ(Champ::Html),
+                code.champ(Champ::Css),
+                code.champ(Champ::Js)
+            ),
+            ("h", "c", "j")
+        );
+    }
+
+    #[test]
+    fn libraries_are_known_by_name() {
+        assert_eq!(fichier_bibliotheque("chart.js"), Some("chart.js"));
+        assert_eq!(fichier_bibliotheque("d3"), Some("d3.js"));
+        assert_eq!(fichier_bibliotheque("three"), None);
+    }
+
+    #[test]
+    fn an_empty_or_null_manifest_asks_for_nothing() {
+        assert_eq!(Manifest::lire(&Value::Null).unwrap(), Manifest::default());
+        assert_eq!(Manifest::lire(&json!({})).unwrap(), Manifest::default());
+        assert_eq!(Manifest::default().json(), json!({}));
+        assert_eq!(
+            Manifest::lire(&json!([])).unwrap_err(),
+            "Le manifeste doit être un objet JSON."
+        );
+    }
+
+    #[test]
+    fn a_manifest_is_read_and_normalized() {
+        let m = Manifest::lire(&json!({
+            "lit": [" a1 ", "a1", "b2"],
+            "modifie": ["c3"],
+            "reseau": ["https://API.exemple.fr/chemin?x", "https://api.exemple.fr", "*"],
+            "bibliotheques": ["d3", "chart.js"]
+        }))
+        .unwrap();
+        assert_eq!(m.lit, ["a1", "b2"], "rognés, sans doublon");
+        assert_eq!(m.modifie, ["c3"]);
+        assert_eq!(m.reseau, ["https://api.exemple.fr", "*"]);
+        assert_eq!(m.bibliotheques, ["d3", "chart.js"]);
+        assert_eq!(
+            m.json(),
+            json!({ "lit": ["a1", "b2"], "modifie": ["c3"], "reseau": ["https://api.exemple.fr", "*"], "bibliotheques": ["d3", "chart.js"] })
+        );
+        assert!(
+            m.peut_lire("a1") && m.peut_lire("c3"),
+            "modifie permet de lire"
+        );
+        assert!(!m.peut_lire("z"));
+        assert!(m.peut_modifier("c3"));
+        assert!(!m.peut_modifier("a1"));
+        let seul = Manifest {
+            reseau: vec!["*".into()],
+            ..Default::default()
+        };
+        assert_eq!(seul.json(), json!({ "reseau": ["*"] }));
+    }
+
+    #[test]
+    fn a_bad_manifest_is_refused_with_a_reason() {
+        let err = |v: Value| Manifest::lire(&v).unwrap_err();
+        assert_eq!(
+            err(json!({ "reseaux": [] })),
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits."
+        );
+        assert_eq!(
+            err(json!({ "lit": "a" })),
+            "manifeste.lit doit être une liste de textes."
+        );
+        assert_eq!(
+            err(json!({ "modifie": ["a", 3] })),
+            "manifeste.modifie doit être une liste de textes non vides."
+        );
+        assert_eq!(
+            err(json!({ "lit": [" "] })),
+            "manifeste.lit doit être une liste de textes non vides."
+        );
+        assert_eq!(
+            err(json!({ "bibliotheques": ["three"] })),
+            "Bibliothèque inconnue : « three ». Bibliothèques locales : chart.js, d3."
+        );
+        assert!(
+            err(json!({ "reseau": ["ftp://x"] })).starts_with("Origine invalide : « ftp://x »")
+        );
+        let cent: Vec<String> = (0..100).map(|i| format!("e{i}")).collect();
+        assert_eq!(
+            Manifest::lire(&json!({ "lit": cent })).unwrap().lit.len(),
+            100
+        );
+        let trop: Vec<String> = (0..101).map(|i| format!("e{i}")).collect();
+        assert_eq!(
+            err(json!({ "lit": trop.clone() })),
+            "manifeste.lit : 100 ids au plus."
+        );
+        assert_eq!(
+            err(json!({ "modifie": trop })),
+            "manifeste.modifie : 100 ids au plus."
+        );
+        let vingt: Vec<String> = (1..=20).map(|i| format!("https://h{i}.fr")).collect();
+        assert_eq!(
+            Manifest::lire(&json!({ "reseau": vingt }))
+                .unwrap()
+                .reseau
+                .len(),
+            20
+        );
+        let trop: Vec<String> = (1..=21).map(|i| format!("https://h{i}.fr")).collect();
+        assert_eq!(
+            err(json!({ "reseau": trop })),
+            "manifeste.reseau : 20 origines au plus."
+        );
+    }
+
+    #[test]
+    fn a_manifest_declares_its_topics_and_their_schemas() {
+        let schema = json!({ "type": "number" });
+        let m = Manifest::lire(&json!({
+            "publie": ["curseur", "curseur"],
+            "ecoute": { "brochage": schema.clone(), "autre": null }
+        }))
+        .unwrap();
+        assert_eq!(m.publie.len(), 1);
+        assert_eq!(m.publie[0].nom, "curseur");
+        // Un objet JSON range ses clés dans l'ordre alphabétique.
+        assert_eq!(m.ecoute[0].nom, "autre");
+        assert_eq!(m.ecoute[0].schema, None);
+        assert_eq!(m.ecoute[1].schema.as_ref(), Some(&schema));
+        assert_eq!(
+            m.json(),
+            json!({ "publie": ["curseur"], "ecoute": { "brochage": schema, "autre": null } })
+        );
+        assert!(m.publie_sujet("curseur") && !m.publie_sujet("brochage"));
+        assert!(m.ecoute_sujet("brochage") && !m.ecoute_sujet("curseur"));
+        assert_eq!(
+            Manifest::lire(&json!({ "publie": "x" })).unwrap_err(),
+            "manifeste.publie doit être une liste de sujets, ou un objet sujet → schéma JSON."
+        );
+        assert!(Manifest::lire(&json!({ "ecoute": 3 })).is_err());
+        assert_eq!(
+            Manifest::lire(&json!({ "publie": [] })).unwrap().json(),
+            json!({})
+        );
+    }
+
+    #[test]
+    fn origins_are_normalized() {
+        let ok = |s: &str| normaliser_origine(s).unwrap();
+        assert_eq!(ok(" * "), "*");
+        assert_eq!(ok("HTTPS://Exemple.FR"), "https://exemple.fr");
+        assert_eq!(ok("http://exemple.fr:8080/a/b"), "http://exemple.fr:8080");
+        assert_eq!(ok("https://exemple.fr?q=1"), "https://exemple.fr");
+        assert_eq!(ok("https://exemple.fr#x"), "https://exemple.fr");
+        assert_eq!(ok("http://[::1]:3000"), "http://[::1]:3000");
+        assert_eq!(ok("http://[::1]"), "http://[::1]");
+        assert_eq!(
+            ok("https://sous-domaine.exemple.fr"),
+            "https://sous-domaine.exemple.fr"
+        );
+        for mauvaise in [
+            "exemple.fr",
+            "ftp://exemple.fr",
+            "https://",
+            "https://:80",
+            "https://exemple.fr:0",
+            "https://exemple.fr:99999",
+            "https://exemple.fr:x",
+            "https://moi@exemple.fr",
+            "https://exem ple.fr",
+            "https://exemple.fr;",
+        ] {
+            assert_eq!(
+                normaliser_origine(mauvaise).unwrap_err(),
+                format!(
+                    "Origine invalide : « {} » (http://hôte ou https://hôte, port facultatif, ou *).",
+                    mauvaise.trim()
+                ),
+                "{mauvaise}"
+            );
+        }
+    }
+
+    #[test]
+    fn card_network_modes_read_their_names() {
+        assert_eq!(CardNetwork::depuis("ask"), Some(CardNetwork::Ask));
+        assert_eq!(CardNetwork::depuis("all"), Some(CardNetwork::All));
+        assert_eq!(CardNetwork::depuis("none"), Some(CardNetwork::None));
+        assert_eq!(CardNetwork::depuis("tout"), None);
+        assert_eq!(CardNetwork::default(), CardNetwork::Ask, "le plus sûr");
+        assert_eq!(serde_json::to_value(CardNetwork::All).unwrap(), "all");
+        assert_eq!(
+            serde_json::from_value::<CardNetwork>(json!("none")).unwrap(),
+            CardNetwork::None
+        );
+    }
+
+    #[test]
+    fn the_canvas_mode_is_inherited_from_the_parents() {
+        let doc = LoroDoc::new();
+        ops::init_project(&doc, "p").unwrap();
+        let (a, _) = ops::create_subcanvas(&doc, "root", "A", 0.0, 0.0).unwrap();
+        let (b, _) = ops::create_subcanvas(&doc, &a, "B", 0.0, 0.0).unwrap();
+        let regler = |id: &str, v: &str| {
+            let c = doc.get_map(schema::CANVASES).get(id).unwrap();
+            c.into_container()
+                .unwrap()
+                .into_map()
+                .unwrap()
+                .insert("cardNetwork", v)
+                .unwrap();
+        };
+        assert_eq!(mode_canevas(&doc, &b), None);
+        regler("root", "all");
+        assert_eq!(mode_canevas(&doc, &b), Some(CardNetwork::All));
+        assert_eq!(mode_canevas(&doc, "root"), Some(CardNetwork::All));
+        regler(&a, "none");
+        assert_eq!(mode_canevas(&doc, &b), Some(CardNetwork::None));
+        assert_eq!(mode_canevas(&doc, "root"), Some(CardNetwork::All));
+        regler(&b, "ask");
+        assert_eq!(mode_canevas(&doc, &b), Some(CardNetwork::Ask));
+        // Une valeur inconnue hérite.
+        regler(&b, "n'importe");
+        assert_eq!(mode_canevas(&doc, &b), Some(CardNetwork::None));
+        assert_eq!(mode_canevas(&doc, "absent"), None);
+    }
+
+    #[test]
+    fn a_cycle_of_canvases_does_not_loop() {
+        let doc = LoroDoc::new();
+        ops::init_project(&doc, "p").unwrap();
+        let (a, _) = ops::create_subcanvas(&doc, "root", "A", 0.0, 0.0).unwrap();
+        let (b, _) = ops::create_subcanvas(&doc, &a, "B", 0.0, 0.0).unwrap();
+        let c = doc.get_map(schema::CANVASES).get(&a).unwrap();
+        c.into_container()
+            .unwrap()
+            .into_map()
+            .unwrap()
+            .insert("parent", b.as_str())
+            .unwrap();
+        assert_eq!(mode_canevas(&doc, &b), None);
+        // Un parent qui n'est pas un canevas : rien.
+        let c = doc.get_map(schema::CANVASES).get(&a).unwrap();
+        c.into_container()
+            .unwrap()
+            .into_map()
+            .unwrap()
+            .insert("parent", "absent")
+            .unwrap();
+        assert_eq!(mode_canevas(&doc, &b), None);
+        doc.get_map(schema::CANVASES).insert("valeur", 3).unwrap();
+        assert_eq!(mode_canevas(&doc, "valeur"), None);
+    }
+
+    #[test]
+    fn the_network_of_a_card_follows_the_mode_and_the_human() {
+        let o = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let demande = o(&["https://a.fr", "https://b.fr"]);
+        let inverse = o(&["https://b.fr", "https://a.fr"]);
+        let autre = o(&["https://a.fr"]);
+        use CardNetwork::{All, Ask};
+        assert_eq!(etat_reseau(&[], All, None, None), Reseau::Aucun);
+        assert_eq!(
+            etat_reseau(&demande, CardNetwork::None, Some(&demande), None),
+            Reseau::Ferme
+        );
+        assert_eq!(
+            etat_reseau(&demande, All, None, None),
+            Reseau::Libre(demande.clone())
+        );
+        assert_eq!(
+            etat_reseau(&demande, Ask, None, None),
+            Reseau::Demande(demande.clone())
+        );
+        assert_eq!(
+            etat_reseau(&demande, Ask, Some(&inverse), None),
+            Reseau::Accorde(demande.clone()),
+            "l'ordre ne compte pas"
+        );
+        assert_eq!(
+            etat_reseau(&demande, Ask, Some(&autre), None),
+            Reseau::Demande(demande.clone()),
+            "un manifeste qui change redemande"
+        );
+        assert_eq!(
+            etat_reseau(&demande, Ask, None, Some(&demande)),
+            Reseau::Refuse(demande.clone())
+        );
+        assert_eq!(
+            etat_reseau(&demande, Ask, None, Some(&autre)),
+            Reseau::Demande(demande.clone())
+        );
+        assert_eq!(
+            etat_reseau(&demande, Ask, Some(&demande), Some(&demande)),
+            Reseau::Accorde(demande.clone()),
+            "l'accord l'emporte"
+        );
+    }
+
+    #[test]
+    fn the_network_state_is_described_and_opened() {
+        let o = vec!["https://a.fr".to_string(), "*".to_string()];
+        assert_eq!(Reseau::Aucun.decrire(), "aucun");
+        assert_eq!(Reseau::Ferme.decrire(), "fermé sur ce canevas");
+        assert_eq!(
+            Reseau::Libre(o.clone()).decrire(),
+            "libre sur ce canevas (https://a.fr, *)"
+        );
+        assert_eq!(
+            Reseau::Accorde(o.clone()).decrire(),
+            "accordé (https://a.fr, *)"
+        );
+        assert_eq!(
+            Reseau::Demande(o.clone()).decrire(),
+            "demandé (https://a.fr, *)"
+        );
+        assert_eq!(
+            Reseau::Refuse(o.clone()).decrire(),
+            "refusé (https://a.fr, *)"
+        );
+        assert_eq!(Reseau::Libre(o.clone()).ouvert(), Some(&o[..]));
+        assert_eq!(Reseau::Accorde(o.clone()).ouvert(), Some(&o[..]));
+        for ferme in [
+            Reseau::Aucun,
+            Reseau::Ferme,
+            Reseau::Demande(o.clone()),
+            Reseau::Refuse(o),
+        ] {
+            assert_eq!(ferme.ouvert(), None);
+        }
+    }
+
+    #[test]
+    fn a_manifest_declares_the_files_it_reads_and_writes() {
+        let m = Manifest::lire(&json!({
+            "fichiers": ["meca/**/*.step", "/projet/notes.md"],
+            "fichiersEcrits": ["sortie/*.json"]
+        }))
+        .unwrap();
+        assert_eq!(
+            m.json(),
+            json!({ "fichiers": ["meca/**/*.step", "notes.md"], "fichiersEcrits": ["sortie/*.json"] })
+        );
+        let c = |t: &str| crate::fichiers::Chemin::lire(t).unwrap();
+        assert!(m.peut_lire_fichier(&c("meca/a/b.step")));
+        assert!(m.peut_lire_fichier(&c("notes.md")));
+        assert!(
+            m.peut_lire_fichier(&c("sortie/a.json")),
+            "écrire permet de lire"
+        );
+        assert!(!m.peut_lire_fichier(&c("autre.md")));
+        assert!(m.peut_ecrire_fichier(&c("sortie/a.json")));
+        assert!(!m.peut_ecrire_fichier(&c("notes.md")));
+        assert!(m.a_des_fichiers());
+        assert!(!Manifest::default().a_des_fichiers());
+        let ecrits = Manifest::lire(&json!({ "fichiersEcrits": ["a"] })).unwrap();
+        assert!(ecrits.a_des_fichiers(), "écrire suffit");
+        assert_eq!(
+            Manifest::lire(&json!({ "fichiers": "x" })).unwrap_err(),
+            "manifeste.fichiers doit être une liste de motifs."
+        );
+        assert_eq!(
+            Manifest::lire(&json!({ "fichiersEcrits": ["../x"] })).unwrap_err(),
+            "manifeste.fichiersEcrits : « .. » est refusé dans un motif : « ../x »."
+        );
+    }
+
+    #[test]
+    fn a_card_with_files_joins_its_own_origin() {
+        let o = "http://localhost:7071";
+        let f = csp(o, None, true);
+        assert!(f.contains("connect-src http://localhost:7071;"), "{f}");
+        assert!(
+            f.contains("media-src http://localhost:7071 data: blob:;"),
+            "{f}"
+        );
+        let r = csp(o, Some(&["https://a.fr".into()]), true);
+        assert!(
+            r.contains("connect-src http://localhost:7071 https://a.fr;"),
+            "{r}"
+        );
+        assert!(csp(o, None, false).contains("media-src data: blob:;"));
+    }
+
+    #[test]
+    fn connections_are_limited_to_the_granted_origins() {
+        assert_eq!(connexions(None).as_deref(), Some("(response-origin)"));
+        assert_eq!(connexions(Some(&[])).as_deref(), Some("(response-origin)"));
+        assert_eq!(
+            connexions(Some(&["https://a.fr".into(), "http://b.fr:81".into()])).as_deref(),
+            Some(r#"(response-origin "https://a.fr" "http://b.fr:81")"#)
+        );
+        // « Tout » : rien à limiter.
+        assert_eq!(connexions(Some(&["https://a.fr".into(), "*".into()])), None);
+    }
+
+    #[test]
+    fn the_csp_blocks_the_network_by_default() {
+        let o = "http://localhost:7071";
+        let sans = csp(o, None, false);
+        assert_eq!(
+            sans,
+            "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' http://localhost:7071; style-src 'unsafe-inline' http://localhost:7071; font-src http://localhost:7071; img-src http://localhost:7071 data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'"
+        );
+        assert_eq!(
+            csp(o, Some(&[]), false),
+            sans,
+            "une liste vide ne donne rien"
+        );
+        let avec = csp(
+            o,
+            Some(&["https://a.fr".into(), "https://b.fr".into()]),
+            false,
+        );
+        assert!(
+            avec.contains("connect-src https://a.fr https://b.fr;"),
+            "{avec}"
+        );
+        assert!(
+            avec.contains("img-src http://localhost:7071 data: blob: https://a.fr https://b.fr;"),
+            "{avec}"
+        );
+        assert!(csp(o, Some(&["*".into()]), false).contains("connect-src *;"));
+    }
+}

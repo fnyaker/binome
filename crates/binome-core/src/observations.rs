@@ -19,9 +19,11 @@ pub struct Observation {
     /// L'agent qui observe (id) et son nom au moment de la demande.
     pub agent: String,
     pub agent_name: String,
-    /// L'élément observé, ou le canevas (un seul des deux).
+    /// L'élément observé, le canevas, ou le sujet du bus des cartes (un seul
+    /// des trois).
     pub element: Option<String>,
     pub canvas: Option<String>,
+    pub sujet: Option<String>,
     /// [`NOTIFY`] ou [`SUBAGENT`].
     pub action: String,
     /// La consigne donnée avec les changements.
@@ -43,6 +45,7 @@ pub fn put(doc: &LoroDoc, o: &Observation) -> Result<()> {
     for (key, value) in [
         ("element", &o.element),
         ("canvas", &o.canvas),
+        ("sujet", &o.sujet),
         ("instruction", &o.instruction),
         ("base", &o.base),
     ] {
@@ -107,6 +110,7 @@ fn read(id: &str, m: &LoroMap) -> Option<Observation> {
         agent_name: text(m, "agentName").unwrap_or_default(),
         element: text(m, "element"),
         canvas: text(m, "canvas"),
+        sujet: text(m, "sujet"),
         action: text(m, "action")?,
         instruction: text(m, "instruction"),
         base: text(m, "base"),
@@ -137,6 +141,7 @@ mod tests {
             agent_name: "Assistant".into(),
             element: Some("n1".into()),
             canvas: None,
+            sujet: None,
             action: NOTIFY.into(),
             instruction: Some("Relis".into()),
             base: None,
@@ -172,13 +177,19 @@ mod tests {
             ..sample("o1")
         };
         put(&doc, &canvas).unwrap();
+        let sujet = Observation {
+            element: None,
+            sujet: Some("projet/brochage".into()),
+            ..sample("o3")
+        };
+        put(&doc, &sujet).unwrap();
         doc.commit();
         let copy = LoroDoc::new();
         copy.import(&doc.export(ExportMode::Snapshot).unwrap())
             .unwrap();
-        assert_eq!(list(&copy), [canvas, sample("o2")]);
+        assert_eq!(list(&copy), [canvas, sample("o2"), sujet]);
         assert_eq!(get(&copy, "o2"), Some(sample("o2")));
-        assert_eq!(get(&copy, "o3"), None);
+        assert_eq!(get(&copy, "o4"), None);
     }
 
     #[test]

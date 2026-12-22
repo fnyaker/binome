@@ -29,7 +29,7 @@ pub(crate) const ARCHIVED_TOOL_TEXT: &str =
     "Le projet est archivé : il est en lecture seule pour les agents.";
 
 /// Les outils MCP qui écrivent : refusés dans un projet archivé.
-pub(crate) const WRITE_TOOLS: [&str; 10] = [
+pub(crate) const WRITE_TOOLS: [&str; 15] = [
     "ecrire",
     "observer_element",
     "ne_plus_observer",
@@ -40,6 +40,11 @@ pub(crate) const WRITE_TOOLS: [&str; 10] = [
     "creer_sous_canevas",
     "creer_sous_agent",
     "tuer_sous_agent",
+    "creer_carte",
+    "modifier_carte",
+    "revenir_carte",
+    "enregistrer_modele",
+    "publier_evenement",
 ];
 
 /// L'option qu'une approbation automatique choisit pour le harness : la
@@ -59,6 +64,7 @@ pub(crate) fn kind_label(kind: ApprovalKind) -> &'static str {
         ApprovalKind::Push => "Push Git",
         ApprovalKind::Network => "Accès réseau nouveau",
         ApprovalKind::Flow => "Flux créé par un agent",
+        ApprovalKind::Card => "Écriture d'une carte",
     }
 }
 
@@ -317,7 +323,8 @@ mod tests {
                 "Suppression",
                 "Push Git",
                 "Accès réseau nouveau",
-                "Flux créé par un agent"
+                "Flux créé par un agent",
+                "Écriture d'une carte"
             ]
         );
     }

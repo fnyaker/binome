@@ -158,6 +158,9 @@ fn initialize(params: &Value) -> Value {
 fn tool_list(ordinary: bool) -> Value {
     let mut tools = channel_tools();
     tools.extend(canvas_tools());
+    tools.extend(crate::cartes::outils::tool_list());
+    tools.extend(crate::modeles::tool_list());
+    tools.extend(crate::bus::tool_list());
     tools.extend(observation_tools());
     if ordinary {
         tools.extend(subagent_tools());
@@ -301,12 +304,13 @@ fn observation_tools() -> Vec<Value> {
     vec![
         json!({
             "name": "observer_element",
-            "description": "Observe un élément (id) ou un canevas (canevas) : quand l'humain a fini de le modifier (après « delai » secondes sans nouvelle modification), tu reçois un message avec ses changements (action « notifier »), ou Binome crée un sous-agent copie de « base » avec pour mission la consigne et les changements (action « sous_agent »). Observer à nouveau la même chose met l'observation à jour. L'humain voit l'observation et peut la retirer.",
+            "description": "Observe un élément (id), un canevas (canevas) ou un sujet du bus des cartes (sujet) : quand l'humain a fini de le modifier, ou quand le sujet a été publié (après « delai » secondes de calme), tu reçois un message avec les changements ou les événements (action « notifier »), ou Binome crée un sous-agent copie de « base » avec pour mission la consigne et ce qui s'est passé (action « sous_agent »). Observer à nouveau la même chose met l'observation à jour. L'humain voit l'observation et peut la retirer.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "id": { "type": "string", "description": "L'id de l'élément à observer (voir lire_canevas)." },
                     "canevas": { "type": "string", "description": "Ou le canevas à observer : son id ou son nom ; tous ses éléments comptent." },
+                    "sujet": { "type": "string", "description": "Ou un sujet du bus des cartes (voir lister_sujets) : chaque publication compte." },
                     "action": { "type": "string", "enum": ["notifier", "sous_agent"], "description": "notifier : un message pour toi ; sous_agent : un sous-agent copie de base." },
                     "consigne": { "type": "string", "description": "Ce qu'il faut faire des changements (jointe au message ou à la mission)." },
                     "base": { "type": "string", "description": "Avec sous_agent : le nom d'un agent dupliquable (voir lister_agents)." },
@@ -390,6 +394,9 @@ async fn call_tool(room: &Room, agent_id: &str, params: &Value) -> Result<Value,
         "creer_sous_agent" => spawn_subagent(chat, agent_id, args),
         "tuer_sous_agent" => text_arg(args, "nom").and_then(|nom| chat.tool_kill(agent_id, nom)),
         other => match canvas::call(room, agent_id, other, args)
+            .or_else(|| crate::cartes::outils::call(room, agent_id, other, args))
+            .or_else(|| crate::modeles::call(room, agent_id, other, args))
+            .or_else(|| crate::bus::call(room, agent_id, other, args))
             .or_else(|| observations::call(room, agent_id, other, args))
         {
             Some(outcome) => outcome,
@@ -621,12 +628,31 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 15);
-        assert_eq!(names(true).len(), 17);
-        assert_eq!(names(true)[..15], names(false)[..]);
-        assert_eq!(names(true)[15..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 27);
+        assert_eq!(names(true).len(), 29);
+        assert_eq!(names(true)[..27], names(false)[..]);
+        assert_eq!(names(true)[27..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
-            names(false)[12..],
+            names(false)[12..18],
+            [
+                "creer_carte",
+                "modifier_carte",
+                "lire_carte",
+                "erreurs_carte",
+                "historique_carte",
+                "revenir_carte"
+            ]
+        );
+        assert_eq!(
+            names(false)[18..21],
+            ["lister_modeles", "lire_modele", "enregistrer_modele"]
+        );
+        assert_eq!(
+            names(false)[21..24],
+            ["publier_evenement", "lire_evenements", "lister_sujets"]
+        );
+        assert_eq!(
+            names(false)[24..],
             [
                 "observer_element",
                 "ne_plus_observer",

@@ -7,7 +7,7 @@ import { AccentCorrige, corrigerAccent, estAccent, lireJetons } from "./jetons";
 /** Les jetons du thème, lus dans le fichier de jetons lui-même. */
 export const JETONS = lireJetons(css);
 
-const PROPRIETES = ["--accent-surface", "--on-accent", "--accent-ink"];
+export const PROPRIETES = ["--accent-surface", "--on-accent", "--accent-ink"];
 
 /** L'accent du projet s'il en a un, sinon celui de l'application, sinon aucun
  * (le citron vert du thème). Une valeur invalide compte comme absente. */

@@ -129,15 +129,19 @@ pub enum ApprovalKind {
     Network,
     /// Flux de travail créé par un agent (chantiers 9 et 10).
     Flow,
+    /// Écriture d'une carte hors d'elle-même (`binome.canevas.modifier`,
+    /// voir `docs/cartes.md`).
+    Card,
 }
 
 impl ApprovalKind {
-    pub const ALL: [ApprovalKind; 5] = [
+    pub const ALL: [ApprovalKind; 6] = [
         ApprovalKind::Permission,
         ApprovalKind::Delete,
         ApprovalKind::Push,
         ApprovalKind::Network,
         ApprovalKind::Flow,
+        ApprovalKind::Card,
     ];
 }
 
@@ -152,6 +156,9 @@ pub enum ServerMsg {
     /// Réponse à `hello` : les acteurs déjà présents.
     Welcome {
         peers: Vec<Peer>,
+        /// Le projet vient d'une version plus récente : rien ne s'y écrit.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        read_only: bool,
     },
     /// Un acteur a rejoint le projet ou changé sa présence.
     Presence {
@@ -227,6 +234,32 @@ pub enum ServerMsg {
     Pending {
         counts: std::collections::BTreeMap<String, usize>,
     },
+    /// Un événement du bus des cartes, et les cartes qui le reçoivent (celles
+    /// qui écoutent son sujet là où sa portée l'emmène).
+    Bus {
+        evenement: crate::bus::Evenement,
+        cartes: Vec<String>,
+    },
+    /// Des fichiers ont changé sur le disque : pour chaque carte qui les
+    /// lit (manifeste.fichiers), lesquels (voir `docs/cartes.md` § 14).
+    Fichiers {
+        changements: Vec<FichiersCarte>,
+    },
+}
+
+/// Les fichiers d'une carte qui ont changé.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FichiersCarte {
+    pub carte: String,
+    pub chemins: Vec<ChangementFichier>,
+}
+
+/// Un fichier qui a changé, tel qu'une carte l'écrit ; `existe` est faux
+/// s'il a été supprimé (ou renommé).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChangementFichier {
+    pub chemin: String,
+    pub existe: bool,
 }
 
 /// Un message de la conversation.
@@ -806,6 +839,48 @@ mod tests {
         assert_eq!(
             json(&pending),
             parse(r#"{"type":"pending","counts":{"a1":2,"a2":0}}"#)
+        );
+    }
+
+    #[test]
+    fn changed_files_travel_with_the_cards_that_read_them() {
+        let msg = ServerMsg::Fichiers {
+            changements: vec![FichiersCarte {
+                carte: "c1".into(),
+                chemins: vec![ChangementFichier {
+                    chemin: "notes/a.md".into(),
+                    existe: false,
+                }],
+            }],
+        };
+        let v = serde_json::to_value(&msg).unwrap();
+        assert_eq!(
+            v,
+            serde_json::json!({ "type": "fichiers", "changements": [{ "carte": "c1", "chemins": [{ "chemin": "notes/a.md", "existe": false }] }] })
+        );
+    }
+
+    #[test]
+    fn a_bus_event_travels_with_the_cards_that_receive_it() {
+        let msg = ServerMsg::Bus {
+            evenement: crate::bus::Evenement {
+                sujet: "curseur".into(),
+                donnees: serde_json::json!({ "valeur": 3 }),
+                de: crate::bus::Source {
+                    id: "carte:c1".into(),
+                    nom: "carte « Curseur »".into(),
+                },
+                portee: "projet".into(),
+                canevas: None,
+                horodatage: 12,
+            },
+            cartes: vec!["c2".into()],
+        };
+        assert_eq!(
+            json(&msg),
+            parse(
+                r#"{"type":"bus","evenement":{"sujet":"curseur","donnees":{"valeur":3},"de":{"id":"carte:c1","nom":"carte « Curseur »"},"portee":"projet","horodatage":12},"cartes":["c2"]}"#
+            )
         );
     }
 

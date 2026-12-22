@@ -1,0 +1,208 @@
+// Kanban : une tâche est une clé d'état « tache:<id> » (voir l'aide du modèle).
+// Les règles des colonnes (réveiller un agent) sont appliquées par le moteur.
+const zone = document.getElementById("colonnes");
+const annonce = document.getElementById("annonce");
+const colonnes = binome.parametres.lire("colonnes");
+let ouverte = null;
+let glisse = null;
+
+const element = (sorte, proprietes = {}, ...enfants) => {
+  const e = Object.assign(document.createElement(sorte), proprietes);
+  e.append(...enfants);
+  return e;
+};
+
+function toutes() {
+  const connues = new Set(colonnes.map((c) => c.id));
+  return Object.entries(binome.etat.lire())
+    .filter(([cle, t]) => cle.startsWith("tache:") && t && typeof t === "object")
+    // Une tâche d'une colonne disparue reste visible dans la première.
+    .map(([cle, t]) => ({ ...t, cle, colonne: connues.has(t.colonne) ? t.colonne : colonnes[0]?.id }))
+    .sort((a, b) => (a.ordre ?? 0) - (b.ordre ?? 0) || a.cle.localeCompare(b.cle));
+}
+const dans = (colonne, sauf) => toutes().filter((t) => t.colonne === colonne && t.cle !== sauf);
+
+function ecrire(cle, champs) {
+  const avant = binome.etat.lire(cle) ?? {};
+  return binome.etat.ecrire(cle, { ...avant, ...champs });
+}
+
+/** Place une tâche dans une colonne, avant la tâche de rang `rang`. */
+function placer(cle, colonne, rang) {
+  const liste = dans(colonne, cle);
+  const avant = liste[rang - 1]?.ordre;
+  const apres = liste[rang]?.ordre;
+  const ordre =
+    avant === undefined ? (apres ?? 1) - 1 : apres === undefined ? avant + 1 : (avant + apres) / 2;
+  void ecrire(cle, { colonne, ordre });
+  const nom = colonnes.find((c) => c.id === colonne)?.nom;
+  annonce.textContent = `« ${binome.etat.lire(cle).titre} » dans « ${nom} », place ${Math.min(rang, liste.length) + 1}.`;
+}
+
+function ajouter(colonne, titre) {
+  const cle = `tache:${Math.random().toString(36).slice(2, 10)}`;
+  const derniere = dans(colonne).at(-1);
+  void ecrire(cle, { titre, detail: "", colonne, ordre: (derniere?.ordre ?? 0) + 1 });
+}
+
+const versTache = (cle) => zone.querySelector(`[data-cle="${CSS.escape(cle)}"]`)?.focus();
+
+function clavier(e, t) {
+  if (e.target !== e.currentTarget) return;
+  if (e.key === "Enter") {
+    e.preventDefault();
+    ouverte = t.cle;
+    return dessiner();
+  }
+  const i = colonnes.findIndex((c) => c.id === t.colonne);
+  const rang = dans(t.colonne).findIndex((x) => x.cle === t.cle);
+  const vers = { ArrowLeft: [i - 1, 0], ArrowRight: [i + 1, 0], ArrowUp: [i, rang - 1], ArrowDown: [i, rang + 1] }[e.key];
+  if (!vers || !colonnes[vers[0]] || vers[1] < 0) return;
+  e.preventDefault();
+  placer(t.cle, colonnes[vers[0]].id, vers[1]);
+  dessiner();
+  versTache(t.cle);
+}
+
+function saisir(e, t, li) {
+  if (e.button !== 0 || ouverte === t.cle) return;
+  const cadre = li.getBoundingClientRect();
+  const depart = { x: e.clientX, y: e.clientY };
+  let vers = null;
+  li.setPointerCapture(e.pointerId);
+  const bouger = (m) => {
+    const [dx, dy] = [m.clientX - depart.x, m.clientY - depart.y];
+    if (!glisse && Math.hypot(dx, dy) < 5) return;
+    glisse = t.cle;
+    li.classList.add("prise");
+    Object.assign(li.style, { width: `${cadre.width}px`, boxSizing: "border-box", left: `${cadre.left + dx}px`, top: `${cadre.top + dy}px` });
+    const sous = document.elementFromPoint(m.clientX, m.clientY)?.closest(".colonne");
+    for (const c of zone.children) c.classList.toggle("cible", c === sous);
+    vers = null;
+    if (sous) {
+      const autres = [...sous.querySelectorAll(".tache:not(.prise)")];
+      const rang = autres.findIndex((a) => {
+        const r = a.getBoundingClientRect();
+        return m.clientY < r.top + r.height / 2;
+      });
+      vers = { colonne: sous.dataset.colonne, rang: rang < 0 ? autres.length : rang };
+    }
+  };
+  const finir = (m) => {
+    for (const [nom, f] of ecoutes) li.removeEventListener(nom, f);
+    const bougee = glisse;
+    glisse = null;
+    if (bougee && vers && m.type === "pointerup") placer(t.cle, vers.colonne, vers.rang);
+    else if (!bougee && m.type === "pointerup") ouverte = t.cle;
+    dessiner();
+  };
+  const ecoutes = [["pointermove", bouger], ["pointerup", finir], ["pointercancel", finir]];
+  for (const [nom, f] of ecoutes) li.addEventListener(nom, f);
+}
+
+function formulaire(t) {
+  const titre = element("input", { value: t.titre ?? "" });
+  titre.setAttribute("aria-label", "Titre");
+  const detail = element("textarea", { value: t.detail ?? "", rows: 4, placeholder: "Détail" });
+  detail.setAttribute("aria-label", "Détail");
+  const fermer = () => {
+    ouverte = null;
+    dessiner();
+  };
+  const f = element(
+    "form",
+    {
+      onsubmit: (e) => {
+        e.preventDefault();
+        void ecrire(t.cle, { titre: titre.value.trim() || t.titre, detail: detail.value.trim() });
+        fermer();
+      },
+    },
+    titre,
+    detail,
+    element(
+      "div",
+      {},
+      element("button", { type: "submit", textContent: "Enregistrer" }),
+      element("button", { type: "button", textContent: "Annuler", onclick: fermer }),
+      element("button", {
+        type: "button",
+        className: "danger",
+        textContent: "Supprimer",
+        onclick: () => {
+          void binome.etat.ecrire(t.cle, null);
+          fermer();
+        },
+      }),
+    ),
+  );
+  queueMicrotask(() => titre.focus());
+  return f;
+}
+
+function carteDe(t) {
+  const li = element("li", { className: "tache", tabIndex: 0 });
+  li.dataset.cle = t.cle;
+  if (ouverte === t.cle) {
+    li.append(formulaire(t));
+    return li;
+  }
+  li.append(element("p", { textContent: t.titre ?? "" }));
+  if (t.detail) li.append(element("p", { className: "detail", textContent: t.detail }));
+  li.setAttribute("aria-label", `${t.titre}. Entrée pour modifier, flèches pour déplacer.`);
+  li.onkeydown = (e) => clavier(e, t);
+  li.onpointerdown = (e) => saisir(e, t, li);
+  return li;
+}
+
+function dessiner() {
+  if (glisse) return;
+  // Une saisie en cours dans « Ajouter » survit à un changement venu d'ailleurs.
+  const saisies = new Map([...zone.querySelectorAll(".ajout input")].map((i) => [i.name, i.value]));
+  const active = document.activeElement?.closest?.(".ajout input")?.name;
+  const tache = document.activeElement?.closest?.(".tache")?.dataset.cle;
+  zone.replaceChildren(
+    ...colonnes.map((c) => {
+      const liste = dans(c.id);
+      const champ = element("input", { name: c.id, placeholder: "Ajouter une tâche", value: saisies.get(c.id) ?? "" });
+      champ.setAttribute("aria-label", `Ajouter une tâche dans « ${c.nom} »`);
+      const s = element(
+        "section",
+        { className: "colonne" },
+        element("h2", {}, c.nom, element("span", { textContent: String(liste.length) })),
+        ...(c.regle === "agent"
+          ? [element("p", { className: "regle", textContent: `Réveille ${c.agent || "l'agent"}` })]
+          : []),
+        element("ul", { className: "taches" }, ...liste.map(carteDe)),
+        element(
+          "form",
+          {
+            className: "ajout",
+            onsubmit: (e) => {
+              e.preventDefault();
+              const titre = champ.value.trim();
+              if (!titre) return;
+              champ.value = "";
+              ajouter(c.id, titre);
+              dessiner();
+              zone.querySelector(`.ajout input[name="${CSS.escape(c.id)}"]`)?.focus();
+            },
+          },
+          champ,
+        ),
+      );
+      s.dataset.colonne = c.id;
+      s.setAttribute("aria-label", c.nom);
+      return s;
+    }),
+  );
+  if (tache && !ouverte) versTache(tache);
+  if (active) zone.querySelector(`.ajout input[name="${CSS.escape(active)}"]`)?.focus();
+}
+
+// Pendant qu'une tâche est ouverte, un changement venu d'ailleurs attend la
+// fin de la saisie : le formulaire ne se vide pas sous les doigts.
+binome.etat.surChangement(() => {
+  if (!ouverte) dessiner();
+});
+dessiner();

@@ -118,6 +118,24 @@ describe("API HTTP", () => {
   });
 });
 
+describe("sauvegardes", () => {
+  it("liste, sauvegarde, restaure et efface", async () => {
+    const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await api.sauvegardes();
+    await api.sauvegarder("p1");
+    await api.restaurer("p1", "n");
+    await api.supprimerSauvegarde("p1", "n");
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map((c) => [c[0], c[1].method])).toEqual([
+      ["/api/sauvegardes", undefined],
+      ["/api/projects/p1/sauvegardes", "POST"],
+      ["/api/sauvegardes/p1/n/restaurer", "POST"],
+      ["/api/sauvegardes/p1/n", "DELETE"],
+    ]);
+  });
+});
+
 describe("réglages et suppression", () => {
   it("lit et enregistre les réglages", async () => {
     const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
@@ -143,12 +161,22 @@ describe("réglages et suppression", () => {
       networkBlock: [],
       secrets: [],
       observationDelay: 1000,
+      busRate: 50,
       voiceEngine: "binome",
       voiceModel: "auto",
       voiceLanguage: "auto",
       voiceAutoSend: false,
       voiceShortcut: "Ctrl+Space",
       modelsDir: null,
+      cardNetwork: "ask",
+      cardHistory: true,
+  dropFolder: "deposes",
+  backupEvery: 24,
+  backupFiles: true,
+  backupDir: null,
+  backupDays: 7,
+  backupWeeks: 4,
+  backupExclude: [],
     } as const;
     await api.saveSettings(s);
     await api.projectSettings("p1", {
@@ -294,5 +322,113 @@ describe("voix", () => {
   it("rend le message du moteur quand la transcription échoue", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("aucun modèle", { status: 409 })));
     await expect(api.transcribe(new ArrayBuffer(0))).rejects.toThrow(new Error("409 aucun modèle"));
+  });
+});
+
+describe("cartes", () => {
+  it("appelle les routes d'une carte", async () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ ok: 1 }), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await api.carte.adresse("p 1", "c/1", "127.0.0.1:7070", "papier");
+    await api.carte.adresse("p1", "c1", "localhost:7070", null);
+    await api.carte.erreur("p1", "c1", { message: "x", champ: "js" });
+    await api.carte.modifier("p1", "c1", "n1", { texte: "t" });
+    await api.carte.demander("p1", "c1", "Combien ?", "Critique");
+    await api.carte.versions("p1", "c1");
+    await api.carte.version("p1", "c1", 3);
+    await api.carte.retour("p1", "c1", 2, "Maître");
+    await api.carte.verifierManifeste({ lit: [] });
+    await api.carte.emettre("p1", "c1", "projet/brochage", { a: 1 }, "projet");
+    await api.carte.emettre("p1", "c1", "x", null);
+    await api.carte.ecouter("p1", "c1", "projet/brochage");
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map((c) => [c[0], c[1].method ?? "GET", c[1].body])).toEqual([
+      ["/api/projects/p%201/cartes/c%2F1/adresse?hote=127.0.0.1%3A7070&theme=papier", "GET", undefined],
+      ["/api/projects/p1/cartes/c1/adresse?hote=localhost%3A7070", "GET", undefined],
+      ["/api/projects/p1/cartes/c1/erreurs", "POST", JSON.stringify({ message: "x", champ: "js" })],
+      ["/api/projects/p1/cartes/c1/modifier", "POST", JSON.stringify({ element: "n1", champs: { texte: "t" } })],
+      ["/api/projects/p1/cartes/c1/demander", "POST", JSON.stringify({ question: "Combien ?", agent: "Critique" })],
+      ["/api/projects/p1/cartes/c1/versions", "GET", undefined],
+      ["/api/projects/p1/cartes/c1/versions/3", "GET", undefined],
+      ["/api/projects/p1/cartes/c1/versions/2/retour", "POST", JSON.stringify({ nom: "Maître" })],
+      ["/api/cartes/manifeste", "POST", JSON.stringify({ manifeste: { lit: [] } })],
+      ["/api/projects/p1/cartes/c1/emettre", "POST", JSON.stringify({ sujet: "projet/brochage", donnees: { a: 1 }, portee: "projet" })],
+      ["/api/projects/p1/cartes/c1/emettre", "POST", JSON.stringify({ sujet: "x", donnees: null })],
+      ["/api/projects/p1/cartes/c1/ecouter?sujet=projet%2Fbrochage", "GET", undefined],
+    ]);
+    expect(calls[0][1].headers).toEqual({ "content-type": "application/json", "x-binome-token": "tok" });
+  });
+
+  it("appelle les routes des fichiers d'une carte", async () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ ok: 1 }), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await api.carte.fichiers("p1", "c1", "lire", { chemin: "a b/c.md" });
+    await api.carte.fichiers("p1", "c1", "lister", { motif: "**/*.md" });
+    await api.carte.ecrireFichier("p1", "c1", { chemin: "a.txt", texte: "x" });
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map((c) => [c[0], c[1].method ?? "GET", c[1].body])).toEqual([
+      ["/api/projects/p1/cartes/c1/fichiers/lire?chemin=a+b%2Fc.md", "GET", undefined],
+      ["/api/projects/p1/cartes/c1/fichiers/lister?motif=**%2F*.md", "GET", undefined],
+      ["/api/projects/p1/cartes/c1/fichiers/ecrire", "POST", JSON.stringify({ chemin: "a.txt", texte: "x" })],
+    ]);
+  });
+
+  it("dépose un fichier tel quel, avec son nom et sa place", async () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ chemin: "deposes/a.png", carte: "c9" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const fichier = new Blob(["octets"]);
+    await expect(api.deposer("p 1", fichier, "a b.png", { canevas: "root", x: 10.6, y: -3 })).resolves.toEqual({
+      chemin: "deposes/a.png",
+      carte: "c9",
+    });
+    await api.deposer("p1", fichier, "c.png");
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls[0][0]).toBe("/api/projects/p%201/fichiers/deposer?nom=a+b.png&canevas=root&x=11&y=-3");
+    expect(calls[0][1]).toEqual({ method: "POST", headers: { "x-binome-token": "tok" }, body: fichier });
+    expect(calls[1][0]).toBe("/api/projects/p1/fichiers/deposer?nom=c.png");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Fichier trop gros : 2,0 Gio au plus.", { status: 413 })));
+    await expect(api.deposer("p1", fichier, "g.bin")).rejects.toThrow(/^Fichier trop gros : 2,0 Gio au plus\.$/);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
+    await expect(api.deposer("p1", fichier, "g.bin")).rejects.toThrow(/^Erreur 502$/);
+  });
+
+  it("appelle les routes des modèles", async () => {
+    const fetch = vi.fn(async () => new Response("[]", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const m = { niveau: "projet", id: "m 1" };
+    await api.modeles.lister("p 1");
+    await api.modeles.enregistrer("p1", { carte: "c1", nom: "N", description: "", niveau: "projet" });
+    await api.modeles.effacer("p1", m);
+    await api.modeles.poser("p1", m, { canevas: "root", x: 1, y: 2 });
+    await api.modeles.regler("p1", "c1", { maj: true });
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map((c) => [c[1].method, c[0], c[1].body])).toEqual([
+      [undefined, "/api/projects/p%201/modeles", undefined],
+      ["POST", "/api/projects/p1/modeles", '{"carte":"c1","nom":"N","description":"","niveau":"projet"}'],
+      ["DELETE", "/api/projects/p1/modeles/projet/m%201", undefined],
+      ["POST", "/api/projects/p1/modeles/projet/m%201/poser", '{"canevas":"root","x":1,"y":2}'],
+      ["POST", "/api/projects/p1/cartes/c1/modele", '{"maj":true}'],
+    ]);
+  });
+
+  it("rend la dernière valeur d'un sujet écouté", async () => {
+    const derniere = { sujet: "x", horodatage: 3 };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ derniere }), { status: 200 })));
+    await expect(api.carte.ecouter("p1", "c1", "x")).resolves.toEqual(derniere);
+  });
+
+  it("rend le message du moteur tel quel, sans son code", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("L'humain a refusé : x.", { status: 403 })));
+    await expect(api.carte.modifier("p1", "c1", "n1", {})).rejects.toThrow(/^L'humain a refusé : x\.$/);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 503 })));
+    await expect(api.carte.adresse("p1", "c1", "h", null)).rejects.toThrow(/^Erreur 503$/);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
+    await expect(api.carte.demander("p1", "c1", "q")).resolves.toBeUndefined();
+    // Un 200 sans corps (retour à une version) aussi.
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 200 })));
+    await expect(api.carte.retour("p1", "c1", 1, "M")).resolves.toBeUndefined();
   });
 });

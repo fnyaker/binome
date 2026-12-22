@@ -40,7 +40,7 @@ export type Theme = "system" | "encre" | "papier";
 
 /** Les catégories d'actions d'agent qui demandent l'accord de l'humain
  * (voir `docs/securite.md`). */
-export type ApprovalKind = "permission" | "delete" | "push" | "network" | "flow";
+export type ApprovalKind = "permission" | "delete" | "push" | "network" | "flow" | "card";
 /** Demander à chaque fois, la première fois, ou jamais. */
 export type ApprovalMode = "ask" | "first" | "auto";
 /** Limite d'une ressource d'un conteneur : défaut prudent, aucune, ou une
@@ -80,12 +80,26 @@ export interface Overrides {
   compactAt?: number | null;
   /** Calme attendu avant qu'une observation se déclenche, en ms. */
   observationDelay?: number | null;
+  /** Bus des cartes : événements par seconde et par carte. */
+  busRate?: number | null;
   /** Voix : projet seulement. */
   voiceEngine?: VoiceEngine | null;
   voiceModel?: string | null;
   voiceLanguage?: string | null;
   voiceAutoSend?: boolean | null;
+  /** Cartes : projet seulement (docs/cartes.md). */
+  cardNetwork?: CardNetwork | null;
+  cardHistory?: boolean | null;
+  /** Dossier des fichiers déposés, dans le dossier de travail (projet seulement). */
+  dropFolder?: string | null;
+  /** Sauvegarde automatique toutes les n heures (0 : jamais), projet seulement. */
+  backupEvery?: number | null;
+  /** Sauvegarde des fichiers du projet, projet seulement. */
+  backupFiles?: boolean | null;
 }
+
+/** Le réseau des cartes : carte par carte, toutes, aucune (docs/cartes.md § 6). */
+export type CardNetwork = "ask" | "all" | "none";
 
 /** Contexte réglé pour un modèle ; absent : le défaut (annoncé, 80 %). */
 export interface ModelContext {
@@ -159,6 +173,8 @@ export interface ProjectInfo extends Overrides {
   agents: ProjectAgent[];
   /** Archivé : les agents sont arrêtés et ne se réveillent plus. */
   archived?: boolean;
+  /** Plus récent que cette version de Binome : lecture seule. */
+  readOnly?: boolean;
   /** Accent propre au projet (`#rrggbb`) ; absent : celui des réglages. */
   accent?: string | null;
   /** Dossiers propres au projet, en plus de ceux des réglages. */
@@ -230,6 +246,8 @@ export interface Settings {
   secrets: SecretRef[];
   /** Calme attendu avant qu'une observation se déclenche, en ms (1000). */
   observationDelay: number;
+  /** Bus des cartes : événements par seconde et par carte (docs/cartes.md § 12). */
+  busRate: number;
   /** Qui transcrit la voix. */
   voiceEngine: VoiceEngine;
   /** `auto` : le premier modèle installé. */
@@ -242,6 +260,47 @@ export interface Settings {
   voiceShortcut: string;
   /** Dossier des modèles ; `null` : `~/Binome/modeles`. */
   modelsDir: string | null;
+  /** Réseau des cartes des canevas qui ne le règlent pas. */
+  cardNetwork: CardNetwork;
+  /** Historique du code des cartes. */
+  cardHistory: boolean;
+  /** Dossier des fichiers déposés ou collés, relatif au dossier de travail. */
+  dropFolder: string;
+  /** Une sauvegarde automatique toutes les n heures (0 : jamais). */
+  backupEvery: number;
+  /** Les fichiers du projet (`espace-agents`) aussi. */
+  backupFiles: boolean;
+  /** Dossier des sauvegardes ; `null` : `~/Binome/sauvegardes`. */
+  backupDir: string | null;
+  /** Une sauvegarde gardée par jour, puis par semaine. */
+  backupDays: number;
+  backupWeeks: number;
+  /** Noms jamais sauvegardés. */
+  backupExclude: string[];
+}
+
+/** Une sauvegarde d'un projet (docs/sauvegardes.md). */
+export interface Sauvegarde {
+  nom: string;
+  projet: string;
+  at: string;
+  raison: "automatique" | "manuelle" | "conversion" | "avant-restauration";
+  format: number;
+  fichiers: number;
+  /** Ce qu'elle ajoute sur le disque. */
+  octets: number;
+  avecFichiers: boolean;
+  illisibles?: string[];
+}
+
+/** Les sauvegardes d'un projet, la plus récente d'abord. */
+export interface ProjetSauvegarde {
+  id: string;
+  nom: string;
+  /** Faux : supprimé, une restauration le ramène. */
+  existe: boolean;
+  sauvegardes: Sauvegarde[];
+  erreur: string | null;
 }
 
 /** Un outil de dictée du PC (VoxType, hyprwhspr…). */
@@ -447,7 +506,153 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** Une version du code d'une carte (docs/cartes.md § 10). */
+export interface VersionCarte {
+  n: number;
+  at: string;
+  actorId: string;
+  actorName: string;
+  summary: string;
+}
+
+export interface CodeVersion extends VersionCarte {
+  html: string;
+  css: string;
+  js: string;
+  /** Le manifeste en JSON. */
+  manifest: string;
+}
+
+/** Un paramètre d'un modèle (docs/modeles.md § 2). */
+export interface Parametre {
+  nom: string;
+  libelle: string;
+  sorte: "texte" | "nombre" | "case" | "choix" | "fichier" | "sujet" | "agent" | "liste";
+  defaut?: unknown;
+  aide?: string;
+  choix?: { valeur: string; libelle: string }[];
+  champs?: Parametre[];
+}
+
+/** Un modèle, sans son code. */
+export interface ModeleInfo {
+  niveau: "livre" | "commun" | "projet";
+  id: string;
+  nom: string;
+  version: number;
+  description: string;
+  parametres: Parametre[];
+  /** Un modèle de canevas : il pose des notes, des cartes et des sous-canevas. */
+  canevas: boolean;
+  largeur: number;
+  hauteur: number;
+}
+
+/** Un appel des routes des cartes : l'erreur porte le message du moteur, tel
+ * quel, pour la carte ou l'humain. */
+async function appelCarte<T>(path: string, body?: unknown, method = "POST"): Promise<T> {
+  const res = await fetch(path, {
+    ...(body === undefined && method === "POST" ? {} : { method, body: JSON.stringify(body) }),
+    headers: { "content-type": "application/json", "x-binome-token": sessionToken() },
+  });
+  const texte = await res.text();
+  if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
+  return (texte ? JSON.parse(texte) : undefined) as T;
+}
+
+const routeCarte = (projet: string, carte: string, reste: string) =>
+  `/api/projects/${encodeURIComponent(projet)}/cartes/${encodeURIComponent(carte)}${reste}`;
+
+/** Les routes des cartes HTML/JS (docs/cartes.md). */
+export const carteApi = {
+  /** L'adresse de la page de la carte sur l'origine des cartes, et son réseau. */
+  adresse: (projet: string, carte: string, hote: string, theme: string | null) => {
+    const q = new URLSearchParams({ hote });
+    if (theme) q.set("theme", theme);
+    return appelCarte<{ adresse: string; reseau: { sorte: string; origines: string[] } }>(
+      routeCarte(projet, carte, `/adresse?${q}`),
+    );
+  },
+  erreur: (projet: string, carte: string, erreur: unknown) =>
+    appelCarte<void>(routeCarte(projet, carte, "/erreurs"), erreur),
+  modifier: (projet: string, carte: string, element: string, champs: Record<string, unknown>) =>
+    appelCarte<void>(routeCarte(projet, carte, "/modifier"), { element, champs }),
+  demander: (projet: string, carte: string, question: string, agent?: string) =>
+    appelCarte<void>(routeCarte(projet, carte, "/demander"), { question, agent }),
+  versions: (projet: string, carte: string) => appelCarte<VersionCarte[]>(routeCarte(projet, carte, "/versions")),
+  version: (projet: string, carte: string, n: number) =>
+    appelCarte<CodeVersion>(routeCarte(projet, carte, `/versions/${n}`)),
+  retour: (projet: string, carte: string, n: number, nom: string) =>
+    appelCarte<void>(routeCarte(projet, carte, `/versions/${n}/retour`), { nom }),
+  /** `binome.emettre` : le moteur publie l'événement et le rend. */
+  emettre: (projet: string, carte: string, sujet: string, donnees: unknown, portee?: string) =>
+    appelCarte<unknown>(routeCarte(projet, carte, "/emettre"), { sujet, donnees, portee }),
+  /** `binome.ecouter` : la dernière valeur du sujet que la carte voit, ou `null`. */
+  ecouter: (projet: string, carte: string, sujet: string) =>
+    appelCarte<{ derniere: unknown }>(routeCarte(projet, carte, `/ecouter?${new URLSearchParams({ sujet })}`)).then(
+      (r) => r.derniere,
+    ),
+  /** `binome.fichiers` : lire, l'adresse, lister, l'expression d'un motif (docs/cartes.md § 14). */
+  fichiers: (projet: string, carte: string, op: string, q: Record<string, string>) =>
+    appelCarte<unknown>(routeCarte(projet, carte, `/fichiers/${op}?${new URLSearchParams(q)}`)),
+  /** `binome.fichiers.ecrire` : le moteur demande l'accord de l'humain. */
+  ecrireFichier: (projet: string, carte: string, corps: { chemin: string; texte?: string; base64?: string }) =>
+    appelCarte<void>(routeCarte(projet, carte, "/fichiers/ecrire"), corps),
+  /** Le moteur vérifie et normalise un manifeste. */
+  verifierManifeste: (manifeste: unknown) =>
+    appelCarte<{ manifeste: Record<string, string[]> }>("/api/cartes/manifeste", { manifeste }),
+};
+
+const routeModeles = (projet: string, reste = "") => `/api/projects/${encodeURIComponent(projet)}/modeles${reste}`;
+const routeModele = (projet: string, m: { niveau: string; id: string }, reste = "") =>
+  routeModeles(projet, `/${m.niveau}/${encodeURIComponent(m.id)}${reste}`);
+
+/** Les modèles de cartes et de canevas (docs/modeles.md). */
+export const modelesApi = {
+  lister: (projet: string) => appelCarte<ModeleInfo[]>(routeModeles(projet)),
+  /** Garde une carte comme modèle du projet ou commun. */
+  enregistrer: (projet: string, d: { carte: string; nom: string; description: string; niveau: string }) =>
+    appelCarte<{ id: string; version: number }>(routeModeles(projet), d),
+  effacer: (projet: string, m: { niveau: string; id: string }) =>
+    appelCarte<void>(routeModele(projet, m), undefined, "DELETE"),
+  /** Pose une copie ; rend les ids des éléments posés. */
+  poser: (projet: string, m: { niveau: string; id: string }, place: { canevas: string; x: number; y: number }) =>
+    appelCarte<{ elements: string[] }>(routeModele(projet, m, "/poser"), place),
+  /** Change les paramètres d'une carte ; `maj` : passe aussi à la dernière version du modèle. */
+  regler: (projet: string, carte: string, d: { parametres?: Record<string, unknown>; maj?: boolean }) =>
+    appelCarte<void>(routeCarte(projet, carte, "/modele"), d),
+};
+
+/** Où poser la carte d'un fichier déposé ; sans canevas, la copie seule. */
+export interface PlaceDepot {
+  canevas: string;
+  x: number;
+  y: number;
+}
+
+/** Copie un fichier (glissé dans le canevas ou collé) dans le dossier de
+ * travail ; avec une place, une carte le montre (docs/cartes.md § 14). */
+async function deposer(projet: string, fichier: Blob, nom: string, place?: PlaceDepot) {
+  const q = new URLSearchParams({ nom });
+  if (place) {
+    q.set("canevas", place.canevas);
+    q.set("x", String(Math.round(place.x)));
+    q.set("y", String(Math.round(place.y)));
+  }
+  const res = await fetch(`/api/projects/${encodeURIComponent(projet)}/fichiers/deposer?${q}`, {
+    method: "POST",
+    headers: { "x-binome-token": sessionToken() },
+    body: fichier,
+  });
+  const texte = await res.text();
+  if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
+  return JSON.parse(texte) as { chemin: string; carte: string | null };
+}
+
 export const api = {
+  carte: carteApi,
+  modeles: modelesApi,
+  deposer,
   listProjects: () => call<ProjectInfo[]>("/api/projects"),
   createProject: (name: string) =>
     call<ProjectInfo>("/api/projects", { method: "POST", body: JSON.stringify({ name }) }),
@@ -482,6 +687,11 @@ export const api = {
     call<Handoff[]>(`/api/projects/${id}/handoffs?agent=${encodeURIComponent(agent)}`),
   deleteProject: (id: string, confirm: string) =>
     call<void>(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }),
+  sauvegardes: () => call<{ dossier: string; projets: ProjetSauvegarde[] }>("/api/sauvegardes"),
+  sauvegarder: (id: string) => call<Sauvegarde>(`/api/projects/${id}/sauvegardes`, { method: "POST" }),
+  restaurer: (id: string, nom: string) =>
+    call<ProjectInfo>(`/api/sauvegardes/${id}/${nom}/restaurer`, { method: "POST" }),
+  supprimerSauvegarde: (id: string, nom: string) => call<void>(`/api/sauvegardes/${id}/${nom}`, { method: "DELETE" }),
   /** L'état de la voix, avec les réglages effectifs du projet s'il est donné. */
   voix: (projet?: string) =>
     call<VoiceStatus>(projet === undefined ? "/api/voix" : `/api/voix?projet=${encodeURIComponent(projet)}`),

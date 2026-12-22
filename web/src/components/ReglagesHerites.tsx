@@ -95,6 +95,15 @@ export default function ReglagesHerites(props: {
             onChange={(v) => changer(p.r.cle, v ?? undefined)}
           />
         </Match>
+        <Match when={p.r.sorte === "texte"}>
+          {/* Vide : le projet hérite de l'application. Le moteur vérifie la valeur. */}
+          <input
+            type="text"
+            aria-label={label()}
+            value={String(e().valeur)}
+            onChange={(ev) => changer(p.r.cle, ev.currentTarget.value.trim() || undefined)}
+          />
+        </Match>
         <Match when={p.r.sorte === "domaines"}>
           <DomainesField label={label()} value={e().valeur as string[]} onChange={(d) => changer(p.r.cle, d)} />
         </Match>

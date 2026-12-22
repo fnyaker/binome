@@ -7,15 +7,22 @@ import { fileURLToPath } from "node:url";
 
 // Test d'intégration navigateur : deux onglets sur le vrai moteur Rust.
 // Le moteur embarque web/dist : lancer `npm run build` avant.
-const PORT = 7171;
-const DATA = mkdtempSync(join(tmpdir(), "binome-e2e-"));
+// Trois ports de suite : le moteur, les faux modèles, les cartes
+// (docs/cartes.md). `BINOME_E2E_PORT` en choisit d'autres : deux suites
+// tournent alors ensemble, chacune avec son moteur et ses données.
+const PORT = Number(process.env.BINOME_E2E_PORT || 7171);
+const PORT_CARTES = PORT + 2;
+// Le dossier des données est partagé avec les tests (e2e/fichiers.spec.ts
+// écrit dans le dossier de travail d'un projet) : la configuration est relue
+// par chaque processus de test, qui hérite de l'environnement du premier.
+const DATA = (process.env.BINOME_E2E_DATA ??= mkdtempSync(join(tmpdir(), "binome-e2e-")));
 // Le moteur ne voit que le faux harness `opencode` (e2e/harnais) : PATH et
 // HOME isolés, pour que les tests ne dépendent pas de ce qui est installé.
 const HARNAIS = resolve(dirname(fileURLToPath(import.meta.url)), "e2e/harnais");
 const HOME = mkdtempSync(join(tmpdir(), "binome-e2e-home-"));
 // Des dossiers à partager avec les agents (e2e/dossiers.spec.ts), et un dossier
 // caché que le sélecteur ne doit pas montrer.
-for (const dossier of ["Documents/notes", "Code", ".ssh"]) mkdirSync(join(HOME, dossier), { recursive: true });
+for (const dossier of ["Documents/notes", "Code", ".ssh", "Binome"]) mkdirSync(join(HOME, dossier), { recursive: true });
 // Binaires construits par cargo : chemins absolus, `CARGO_TARGET_DIR` éventuel
 // compris (relatif à la racine du dépôt, où cargo est lancé).
 const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -27,7 +34,7 @@ const MCP_JS = resolve(RACINE, "crates/binome-agents/src/binome-mcp.js");
 // Voix (e2e/voix.spec.ts) : un faux modèle servi en local, un catalogue qui
 // ne contient que lui, et un faux moteur qui répond toujours la même phrase.
 // Rien ne part sur Internet.
-const PORT_MODELES = 7172;
+const PORT_MODELES = PORT + 1;
 const VOIX = mkdtempSync(join(tmpdir(), "binome-e2e-voix-"));
 const FAUX_MODELE = Buffer.alloc(300_000, "faux modèle ");
 writeFileSync(join(VOIX, "ggml-faux.bin"), FAUX_MODELE);
@@ -96,7 +103,10 @@ export default defineConfig({
     launchOptions: {
       executablePath: process.env.PW_CHROMIUM || undefined,
       // Micro simulé, accordé sans demander (e2e/voix.spec.ts).
-      args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${SON}`],
+      // Isolation des sites : le Chromium « shell » de la CI ne l'a pas par
+      // défaut, un navigateur de bureau si. Sans elle, une carte qui boucle
+      // fige aussi l'interface (e2e/cartes.spec.ts).
+      args: ["--site-per-process", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${SON}`],
     },
     permissions: ["microphone"],
   },
@@ -115,7 +125,7 @@ export default defineConfig({
         `env -i PATH=${HARNAIS}:/usr/bin:/bin HOME=${HOME} BINOME_FAUX_HARNESS=${CIBLE}/binome-faux-harness ` +
         `BINOME_NODE=${process.execPath} BINOME_MCP_JS=${MCP_JS} BINOME_TROUSSEAU=memoire ` +
         `BINOME_CATALOGUE_MODELES=${CATALOGUE} BINOME_FAUX_TRANSCRIPTEUR="${PHRASE_DICTEE}" ` +
-        `${CIBLE}/binome --port ${PORT} --no-open --token e2e --data ${DATA}`,
+        `${CIBLE}/binome --port ${PORT} --port-cartes ${PORT_CARTES} --no-open --token e2e --data ${DATA}`,
       cwd: "..",
       url: `http://127.0.0.1:${PORT}/api/health`,
       timeout: 300_000,

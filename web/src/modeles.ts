@@ -1,0 +1,56 @@
+// La part de calcul des modèles de cartes dans l'interface (docs/modeles.md) :
+// la vérification des valeurs est au moteur.
+
+import type { ModeleInfo, Parametre } from "./api";
+import type { LienModele } from "./schema";
+
+type Valeurs = Record<string, unknown>;
+
+export const NIVEAUX: { niveau: ModeleInfo["niveau"]; titre: string }[] = [
+  { niveau: "projet", titre: "De ce projet" },
+  { niveau: "commun", titre: "Communs à tous les projets" },
+  { niveau: "livre", titre: "Livrés avec Binome" },
+];
+
+/** Les modèles par niveau, sans les niveaux vides. */
+export function parNiveau(modeles: ModeleInfo[]): { titre: string; modeles: ModeleInfo[] }[] {
+  return NIVEAUX.map((n) => ({ titre: n.titre, modeles: modeles.filter((m) => m.niveau === n.niveau) })).filter(
+    (g) => g.modeles.length > 0,
+  );
+}
+
+/** Le modèle d'une carte, dans sa version d'aujourd'hui. */
+export function modeleDe(lien: LienModele | undefined, modeles: ModeleInfo[]): ModeleInfo | undefined {
+  return modeles.find((m) => m.id === lien?.id && m.niveau === lien.niveau);
+}
+
+/** Ce que l'en-tête d'une carte dit de son modèle ; vide si rien à signaler. */
+export function marqueModele(lien: LienModele | undefined, modeles: ModeleInfo[]): string {
+  if (!lien) return "";
+  const actuel = modeleDe(lien, modeles);
+  return [
+    lien.modifiee ? "Modifiée" : "",
+    actuel && actuel.version > lien.version ? `Version ${actuel.version} disponible` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** La valeur d'un paramètre : la sienne, sinon son défaut. */
+export function valeurDe(p: Parametre, valeurs: Valeurs): unknown {
+  return valeurs[p.nom] ?? p.defaut ?? { nombre: 0, case: false, liste: [], choix: p.choix?.[0]?.valeur }[p.sorte as string] ?? "";
+}
+
+/** Une ligne neuve d'un paramètre « liste » : le moteur lui donne son id. */
+export function ligneNeuve(champs: Parametre[]): Valeurs {
+  return Object.fromEntries(champs.map((c) => [c.nom, valeurDe(c, {})]));
+}
+
+/** La liste où la ligne `de` a bougé d'un cran (`pas` : -1 ou 1). */
+export function deplacer<T>(liste: T[], de: number, pas: number): T[] {
+  const vers = de + pas;
+  if (vers < 0 || vers >= liste.length) return liste;
+  const out = [...liste];
+  [out[de], out[vers]] = [out[vers], out[de]];
+  return out;
+}

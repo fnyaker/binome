@@ -131,10 +131,15 @@ pub(crate) async fn delete(room: &Room, agent_id: &str, args: &Value) -> Result<
 
 /// Le titre de la demande de suppression d'un élément.
 fn deletion_title(e: &ElementInfo) -> String {
-    let what = if e.kind == kind::PORTAL {
-        "le portail"
-    } else {
-        "la note"
+    format!("Supprimer {}", designation(e))
+}
+
+/// Un élément tel qu'une demande le nomme : « la note « texte » (id) ».
+pub(crate) fn designation(e: &ElementInfo) -> String {
+    let what = match e.kind.as_str() {
+        kind::PORTAL => "le portail",
+        kind::CARTE => "la carte",
+        _ => "la note",
     };
     let line = e.text.replace("\r\n", "\n").replace('\n', " / ");
     let short: String = line.chars().take(TITLE_LENGTH).collect();
@@ -143,7 +148,7 @@ fn deletion_title(e: &ElementInfo) -> String {
     } else {
         ""
     };
-    format!("Supprimer {what} « {short}{more} » ({})", e.id)
+    format!("{what} « {short}{more} » ({})", e.id)
 }
 
 /// Longueur du texte d'un élément dans le titre d'une demande.
@@ -181,12 +186,12 @@ pub(crate) fn element_or_error(room: &Room, id: &str) -> Result<ElementInfo, Str
 }
 
 /// Un nombre sans décimale : les positions et tailles sont arrondies.
-fn whole(n: f64) -> String {
+pub(crate) fn whole(n: f64) -> String {
     format!("{}", n.round() as i64)
 }
 
 /// Une largeur ou une hauteur donnée doit faire au moins [`MIN_SIZE`].
-fn check_size(size: Option<f64>) -> Result<(), String> {
+pub(crate) fn check_size(size: Option<f64>) -> Result<(), String> {
     match size {
         Some(s) if s < MIN_SIZE => Err(format!(
             "La largeur et la hauteur doivent faire au moins {MIN_SIZE} pixels."
@@ -240,7 +245,7 @@ fn elements_in_reading_order(doc: &LoroDoc, canvas: &str) -> Vec<ElementInfo> {
 /// calculé pour mettre l'élément à droite du contenu (`x` = bord droit le plus
 /// loin + 40, `y` de l'élément qui l'atteint, le premier en ordre de lecture).
 /// Un canevas vide donne (0, 0).
-fn place(doc: &LoroDoc, canvas: &str, x: Option<f64>, y: Option<f64>) -> (f64, f64) {
+pub(crate) fn place(doc: &LoroDoc, canvas: &str, x: Option<f64>, y: Option<f64>) -> (f64, f64) {
     if let (Some(x), Some(y)) = (x, y) {
         return (x, y);
     }
@@ -545,6 +550,14 @@ mod tests {
         assert_eq!(
             deletion_title(&element(kind::PORTAL, "Détails")),
             "Supprimer le portail « Détails » (e1)"
+        );
+        assert_eq!(
+            deletion_title(&element(kind::CARTE, "Météo")),
+            "Supprimer la carte « Météo » (e1)"
+        );
+        assert_eq!(
+            designation(&element(kind::CARTE, "Météo")),
+            "la carte « Météo » (e1)"
         );
         let sixty = "é".repeat(60);
         assert_eq!(

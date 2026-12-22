@@ -34,6 +34,8 @@ pub struct Forbidden<'a> {
     pub home: Option<&'a Path>,
     /// La racine des projets Binome.
     pub projects: &'a Path,
+    /// Le dossier des sauvegardes : un agent ne doit pas pouvoir les effacer.
+    pub backups: &'a Path,
 }
 
 /// Les dossiers du dossier personnel qui gardent des secrets.
@@ -112,7 +114,31 @@ pub fn check_path(path: &str, forbidden: &Forbidden) -> Result<PathBuf, String> 
             "« {shown} » : le dossier des projets Binome ne peut pas être partagé"
         ));
     }
+    let backups = nearest(forbidden.backups);
+    if real.starts_with(&backups) || backups.starts_with(&real) {
+        return Err(format!(
+            "« {shown} » : le dossier des sauvegardes ne peut pas être partagé"
+        ));
+    }
     Ok(real)
+}
+
+/// Le chemin normalisé, même s'il n'existe pas encore : le plus proche parent
+/// qui existe est résolu, la suite est gardée.
+fn nearest(path: &Path) -> PathBuf {
+    for parent in path.ancestors() {
+        if let Ok(real) = std::fs::canonicalize(parent) {
+            return path
+                .strip_prefix(parent)
+                .map_or(path.into(), |r| real.join(r));
+        }
+    }
+    path.to_path_buf()
+}
+
+/// `path` (qui peut ne pas exister encore) est dans `dir`, ou est `dir`.
+pub(crate) fn is_inside(path: &Path, dir: &Path) -> bool {
+    nearest(path).starts_with(nearest(dir))
 }
 
 /// Le chemin normalisé, ou tel quel s'il n'existe pas.
@@ -334,6 +360,7 @@ mod tests {
         root: PathBuf,
         home: PathBuf,
         projects: PathBuf,
+        backups: PathBuf,
     }
 
     impl Pc {
@@ -351,11 +378,13 @@ mod tests {
             }
             std::fs::write(home.join("Documents/fichier.txt"), "x").unwrap();
             let projects = home.join("Binome/projets");
+            let backups = home.join("Copies/sauvegardes");
             Self {
                 _dir: dir,
                 root,
                 home,
                 projects,
+                backups,
             }
         }
 
@@ -363,6 +392,7 @@ mod tests {
             Forbidden {
                 home: Some(&self.home),
                 projects: &self.projects,
+                backups: &self.backups,
             }
         }
 
@@ -472,6 +502,7 @@ mod tests {
         let forbidden = Forbidden {
             home: None,
             projects: &pc.projects,
+            backups: &pc.backups,
         };
         assert_eq!(
             browse(None, &forbidden).unwrap_err(),
@@ -659,8 +690,33 @@ mod tests {
         let forbidden = Forbidden {
             home: Some(&pc.home),
             projects: &odd,
+            backups: &pc.backups,
         };
         assert!(check_path(pc.projects.join("p1").to_str().unwrap(), &forbidden).is_err());
+    }
+
+    #[test]
+    fn the_backups_cannot_be_shared() {
+        let pc = Pc::new();
+        let ailleurs = pc.home.join("Copies");
+        std::fs::create_dir_all(&ailleurs).unwrap();
+        let refus = |p: &Path| pc.check(p.to_str().unwrap()).unwrap_err();
+        let message = |p: &Path| {
+            format!(
+                "« {} » : le dossier des sauvegardes ne peut pas être partagé",
+                p.display()
+            )
+        };
+        // Pas encore créé : son parent le contiendrait.
+        assert_eq!(refus(&ailleurs), message(&ailleurs));
+        let dedans = pc.backups.join("p1");
+        std::fs::create_dir_all(&dedans).unwrap();
+        for p in [&ailleurs, &pc.backups, &dedans] {
+            assert_eq!(refus(p), message(p));
+        }
+        let voisin = pc.home.join("Copies/sauvegardes-anciennes");
+        std::fs::create_dir_all(&voisin).unwrap();
+        assert!(pc.check(voisin.to_str().unwrap()).is_ok());
     }
 
     #[test]
@@ -669,6 +725,7 @@ mod tests {
         let forbidden = Forbidden {
             home: None,
             projects: &pc.projects,
+            backups: &pc.backups,
         };
         assert!(check_path(pc.home.to_str().unwrap(), &forbidden).is_err());
         assert!(check_path(&pc.at(".ssh"), &forbidden).is_ok());
@@ -681,6 +738,7 @@ mod tests {
         let forbidden = Forbidden {
             home: Some(&ghost),
             projects: &pc.projects,
+            backups: &pc.backups,
         };
         assert!(check_path(&pc.at("Documents"), &forbidden).is_ok());
     }

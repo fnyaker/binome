@@ -1,0 +1,616 @@
+// Le pont côté carte (docs/cartes.md § 4), avec un parent simulé : les
+// messages reçus passent par `recevoir`, ceux envoyés par `postMessage`.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { PROPRIETES } from "../theme/accent";
+import { type Fenetre, type Init, PROPRIETES_ACCENT, installerPont, situer } from "./pont-carte";
+
+const init = (): Init => ({
+  carte: "c1",
+  titre: "Compteur",
+  etat: { n: 1, liste: [1, 2] },
+  theme: "encre",
+  lignes: { html: 10, js: 20 },
+});
+
+let envoyes: unknown[];
+let parent: { postMessage: (m: unknown, cible: string) => void };
+let pont: ReturnType<typeof installerPont>;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  envoyes = [];
+  parent = { postMessage: vi.fn((m: unknown, cible: string) => { expect(cible).toBe("*"); envoyes.push(m); }) };
+  document.documentElement.setAttribute("data-theme", "encre");
+  document.documentElement.removeAttribute("style");
+  pont = installerPont(init(), { fenetre: window, parent });
+});
+
+afterEach(() => {
+  pont.arreter();
+  vi.useRealTimers();
+});
+
+const depuisParent = (data: unknown) => pont.recevoir({ data, source: parent });
+const appels = () => envoyes.filter((m) => (m as { op?: string }).op);
+const signaux = (s: string) => envoyes.filter((m) => (m as { signal?: string }).signal === s);
+
+describe("l'isolement", () => {
+  it("retire un cadre imbriqué, le signale, et s'arrête avec le pont", async () => {
+    document.body.append(document.createElement("iframe"));
+    await Promise.resolve();
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(signaux("erreur")).toEqual([
+      {
+        binome: 1,
+        signal: "erreur",
+        erreur: {
+          message: "Cadre imbriqué retiré (<iframe>) : une carte ne peut pas contenir d'autre page.",
+          champ: "html",
+        },
+      },
+    ]);
+    pont.arreter();
+    const cadre = document.createElement("iframe");
+    document.body.append(cadre);
+    await Promise.resolve();
+    expect(cadre.isConnected).toBe(true);
+    cadre.remove();
+  });
+});
+
+describe("l'objet binome", () => {
+  it("se présente et dit qu'il est prêt", () => {
+    expect(pont.binome.carte).toEqual({ id: "c1", titre: "Compteur" });
+    expect(envoyes[0]).toEqual({ binome: 1, signal: "pret" });
+  });
+
+  it("lit l'état tout de suite, en copie", () => {
+    expect(pont.binome.etat.lire()).toEqual({ n: 1, liste: [1, 2] });
+    expect(pont.binome.etat.lire("n")).toBe(1);
+    expect(pont.binome.etat.lire("absente")).toBeUndefined();
+    (pont.binome.etat.lire("liste") as number[]).push(3);
+    (pont.binome.etat.lire() as Record<string, unknown>).n = 9;
+    expect(pont.binome.etat.lire()).toEqual({ n: 1, liste: [1, 2] });
+  });
+
+  it("écrit l'état par l'interface, et le voit tout de suite", async () => {
+    const p = pont.binome.etat.ecrire("n", 2);
+    expect(appels()).toEqual([{ binome: 1, n: 1, op: "etat.ecrire", args: { cle: "n", valeur: 2 } }]);
+    expect(pont.binome.etat.lire("n")).toBe(2);
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: null });
+    await expect(p).resolves.toBeNull();
+    // null ou undefined retire la clé.
+    void pont.binome.etat.ecrire("n", undefined);
+    expect(appels()[1]).toEqual({ binome: 1, n: 2, op: "etat.ecrire", args: { cle: "n", valeur: null } });
+    expect(pont.binome.etat.lire()).toEqual({ liste: [1, 2] });
+    void pont.binome.etat.ecrire("liste", null);
+    expect(pont.binome.etat.lire()).toEqual({});
+  });
+
+  it("suit les changements de l'état, d'où qu'ils viennent", () => {
+    const vus: unknown[] = [];
+    const fin = pont.binome.etat.surChangement((e) => vus.push(e));
+    depuisParent({ binome: 1, evenement: "etat", etat: { n: 5 } });
+    expect(vus).toEqual([{ n: 5 }]);
+    expect(pont.binome.etat.lire()).toEqual({ n: 5 });
+    (vus[0] as Record<string, number>).n = 7;
+    expect(pont.binome.etat.lire("n")).toBe(5);
+    fin();
+    depuisParent({ binome: 1, evenement: "etat", etat: { n: 6 } });
+    expect(vus).toHaveLength(1);
+    expect(pont.binome.etat.lire("n")).toBe(6);
+  });
+
+  it("une erreur d'un abonné est remontée sans arrêter les autres", () => {
+    const vus: number[] = [];
+    pont.binome.etat.surChangement(() => { throw new Error("abonné cassé"); });
+    pont.binome.etat.surChangement(() => vus.push(1));
+    depuisParent({ binome: 1, evenement: "etat", etat: {} });
+    expect(vus).toEqual([1]);
+    expect(signaux("erreur")).toEqual([
+      { binome: 1, signal: "erreur", erreur: expect.objectContaining({ message: "Error: abonné cassé", champ: "js" }) },
+    ]);
+  });
+
+  it("lit et modifie le canevas, demande, change de taille", async () => {
+    const lu = pont.binome.canevas.lire("n1");
+    void pont.binome.canevas.modifier("n1", { texte: "x" });
+    void pont.binome.demander("Combien ?", "Critique");
+    void pont.binome.demander("Et toi ?");
+    void pont.binome.taille(400, 300);
+    expect(appels()).toStrictEqual([
+      { binome: 1, n: 1, op: "canevas.lire", args: { id: "n1" } },
+      { binome: 1, n: 2, op: "canevas.modifier", args: { id: "n1", champs: { texte: "x" } } },
+      { binome: 1, n: 3, op: "demander", args: { question: "Combien ?", agent: "Critique" } },
+      { binome: 1, n: 4, op: "demander", args: { question: "Et toi ?" } },
+      { binome: 1, n: 5, op: "taille", args: { largeur: 400, hauteur: 300 } },
+    ]);
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: { id: "n1", texte: "t" } });
+    await expect(lu).resolves.toEqual({ id: "n1", texte: "t" });
+  });
+
+  it("une réponse refusée rejette avec le message de l'interface", async () => {
+    const p = pont.binome.canevas.lire("x");
+    depuisParent({ binome: 1, n: 1, ok: false, erreur: "La carte n'a pas le droit de lire « x »." });
+    await expect(p).rejects.toThrow("La carte n'a pas le droit de lire « x ».");
+    // Une réponse sans demande, ou déjà reçue, ne fait rien.
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: 1 });
+    depuisParent({ binome: 1, n: 99, ok: true, valeur: 1 });
+    depuisParent({ binome: 1, n: 99, ok: false, erreur: "x" });
+  });
+
+  it("écoute les vrais messages de la fenêtre, jusqu'à l'arrêt", () => {
+    pont.arreter();
+    // Ici le parent est la fenêtre elle-même : jsdom n'accepte qu'une fenêtre pour source.
+    pont = installerPont(init(), { fenetre: window, parent: window as unknown as typeof parent });
+    const message = (etat: unknown) =>
+      window.dispatchEvent(new MessageEvent("message", { data: { binome: 1, evenement: "etat", etat }, source: window }));
+    message({ vu: 1 });
+    expect(pont.binome.etat.lire()).toEqual({ vu: 1 });
+    pont.arreter();
+    message({ vu: 2 });
+    expect(pont.binome.etat.lire()).toEqual({ vu: 1 });
+  });
+
+  it("retient l'envoi d'un formulaire, que la carte reçoit quand même", () => {
+    const form = document.createElement("form");
+    document.body.append(form);
+    const recu = vi.fn();
+    form.addEventListener("submit", recu);
+    const envoi = () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    expect(envoi()).toBe(false);
+    expect(recu).toHaveBeenCalledOnce();
+    pont.arreter();
+    expect(envoi()).toBe(true);
+    form.remove();
+  });
+
+  it("donne les paramètres du modèle, en copie", () => {
+    expect(pont.binome.parametres.lire()).toEqual({});
+    expect(pont.binome.parametres.lire("x")).toBeUndefined();
+    pont.arreter();
+    pont = installerPont({ ...init(), parametres: { x: [1] } }, { fenetre: window, parent });
+    (pont.binome.parametres.lire("x") as number[]).push(2);
+    expect(pont.binome.parametres.lire()).toEqual({ x: [1] });
+  });
+
+  it("n'écoute que son parent et ses propres messages", async () => {
+    const p = pont.binome.canevas.lire("n1");
+    pont.recevoir({ data: { binome: 1, n: 1, ok: true, valeur: "faux" }, source: window });
+    pont.recevoir({ data: { binome: 1, evenement: "etat", etat: { pirate: 1 } }, source: {} });
+    depuisParent({ n: 1, ok: true, valeur: "sans marque" });
+    depuisParent({ binome: 2, n: 1, ok: true, valeur: "autre version" });
+    depuisParent(null);
+    depuisParent("texte");
+    expect(pont.binome.etat.lire()).toEqual({ n: 1, liste: [1, 2] });
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: "vrai" });
+    await expect(p).resolves.toBe("vrai");
+  });
+
+  it("les flux ne sont pas encore là", async () => {
+    await expect(pont.binome.flux.lancer("f")).rejects.toThrow("Les flux arrivent avec le chantier 11.");
+    expect(appels()).toEqual([]);
+  });
+});
+
+const evt = (sujet: string, horodatage: number, donnees: unknown) => ({ sujet, horodatage, donnees, de: { id: "a1", nom: "A" } });
+const bus = (e: unknown) => depuisParent({ binome: 1, evenement: "bus", bus: e });
+
+describe("le bus d'événements", () => {
+  it("émet par l'interface et rend l'événement", async () => {
+    const p = pont.binome.emettre("x", { v: 1 }, "projet");
+    expect(appels()).toEqual([{ binome: 1, n: 1, op: "bus.emettre", args: { sujet: "x", donnees: { v: 1 }, portee: "projet" } }]);
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: { horodatage: 3 } });
+    await expect(p).resolves.toEqual({ horodatage: 3 });
+    void pont.binome.emettre("y");
+    expect(appels()[1]).toEqual({ binome: 1, n: 2, op: "bus.emettre", args: { sujet: "y", donnees: null, portee: undefined } });
+  });
+
+  it("un refus non attrapé ne compte pas deux fois : le moteur l'a déjà rangé", async () => {
+    const rejets = vi.fn();
+    window.addEventListener("unhandledrejection", rejets);
+    const p = pont.binome.emettre("x", 1);
+    depuisParent({ binome: 1, n: 1, ok: false, erreur: "Donnée refusée" });
+    await expect(p).rejects.toThrow("Donnée refusée");
+    void pont.binome.emettre("x", 2);
+    depuisParent({ binome: 1, n: 2, ok: false, erreur: "Donnée refusée" });
+    void pont.binome.ecouter("x", () => {});
+    depuisParent({ binome: 1, n: 3, ok: false, erreur: "La carte n'écoute pas « x »" });
+    await vi.advanceTimersByTimeAsync(10);
+    window.removeEventListener("unhandledrejection", rejets);
+    expect(rejets).not.toHaveBeenCalled();
+    expect(signaux("erreur")).toEqual([]);
+  });
+
+  it("s'abonne : la dernière valeur, puis les suivantes, jamais en arrière", async () => {
+    const vus: unknown[] = [];
+    const p = pont.binome.ecouter("x", (d, e) => vus.push([d, e.horodatage]));
+    expect(appels()).toEqual([{ binome: 1, n: 1, op: "bus.ecouter", args: { sujet: "x" } }]);
+    // Un événement en direct arrive avant la réponse : la dernière valeur, plus ancienne, est ignorée.
+    bus(evt("x", 5, "b"));
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: evt("x", 4, "a") });
+    const fin = await p;
+    expect(vus).toEqual([["b", 5]]);
+    bus(evt("x", 5, "b"));
+    bus(evt("y", 6, "autre sujet"));
+    bus(evt("x", 7, { c: 1 }));
+    expect(vus).toEqual([["b", 5], [{ c: 1 }, 7]]);
+    // La carte reçoit une copie.
+    (vus[1] as [Record<string, number>])[0].c = 9;
+    // Des messages mal formés, ou d'une autre sorte, sont ignorés.
+    bus(null);
+    bus({ sujet: 3 });
+    depuisParent({ binome: 1, evenement: "autre", bus: evt("x", 9, "ailleurs") });
+    expect(vus).toHaveLength(2);
+    fin();
+    bus(evt("x", 10, "après"));
+    expect(vus).toHaveLength(2);
+  });
+
+  it("chaque abonné reçoit la dernière valeur, même déjà vue par un autre", async () => {
+    const a: unknown[] = [];
+    const b: unknown[] = [];
+    const pa = pont.binome.ecouter("x", (d) => a.push(d));
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: evt("x", 3, "v") });
+    await pa;
+    const pb = pont.binome.ecouter("x", (d) => b.push(d));
+    depuisParent({ binome: 1, n: 2, ok: true, valeur: evt("x", 3, "v") });
+    await pb;
+    expect([a, b]).toEqual([["v"], ["v"]]);
+    // Sans dernière valeur, rien n'arrive.
+    const c = vi.fn();
+    const pc = pont.binome.ecouter("z", c);
+    depuisParent({ binome: 1, n: 3, ok: true, valeur: null });
+    await pc;
+    expect(c).not.toHaveBeenCalled();
+  });
+
+  it("un abonné qui plante est signalé, les autres reçoivent quand même", async () => {
+    const bon = vi.fn();
+    void pont.binome.ecouter("x", () => {
+      throw new Error("boum");
+    });
+    void pont.binome.ecouter("x", bon);
+    bus(evt("x", 1, "v"));
+    expect(bon).toHaveBeenCalledWith("v", evt("x", 1, "v"));
+    expect(signaux("erreur")).toEqual([{ binome: 1, signal: "erreur", erreur: expect.objectContaining({ message: "Error: boum", champ: "js" }) }]);
+  });
+
+  it("un abonnement refusé ne reçoit rien", async () => {
+    const f = vi.fn();
+    const p = pont.binome.ecouter("x", f);
+    depuisParent({ binome: 1, n: 1, ok: false, erreur: "La carte n'écoute pas « x »" });
+    await expect(p).rejects.toThrow("La carte n'écoute pas « x »");
+    bus(evt("x", 1, "v"));
+    expect(f).not.toHaveBeenCalled();
+  });
+});
+
+const fichiers = (chemins: unknown) => depuisParent({ binome: 1, evenement: "fichiers", chemins });
+const octets = (b: unknown) => [...new Uint8Array(b as ArrayBuffer)];
+
+describe("les fichiers", () => {
+  it("lit un texte ou des octets passés par l'interface", async () => {
+    const t = pont.binome.fichiers.lire("notes/a.md");
+    expect(appels()).toEqual([{ binome: 1, n: 1, op: "fichiers.lire", args: { chemin: "notes/a.md" } }]);
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: { sorte: "texte", texte: "# Bonjour" } });
+    await expect(t).resolves.toBe("# Bonjour");
+    const b = pont.binome.fichiers.lire("img/p.png");
+    depuisParent({ binome: 1, n: 2, ok: true, valeur: { sorte: "binaire", base64: "AAH/" } });
+    const lu = await b;
+    expect(lu).toBeInstanceOf(ArrayBuffer);
+    expect(octets(lu)).toEqual([0, 1, 255]);
+  });
+
+  it("lit un gros fichier par son adresse, sans postMessage", async () => {
+    const charger = vi.fn(async (url: string) =>
+      url.includes("absent")
+        ? new Response("", { status: 404 })
+        : new Response(url.includes("bin") ? new Uint8Array([7, 8]) : "gros texte", { status: 200 }),
+    );
+    pont.arreter();
+    pont = installerPont(init(), { fenetre: window, parent, charger });
+    const t = pont.binome.fichiers.lire("meca/gros.step");
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: { sorte: "url", url: "/f/j/projet/meca/gros.step", taille: 9, texte: true } });
+    await expect(t).resolves.toBe("gros texte");
+    expect(charger).toHaveBeenCalledWith(new URL("/f/j/projet/meca/gros.step", window.location.href).href);
+    const b = pont.binome.fichiers.lire("meca/gros.bin");
+    depuisParent({ binome: 1, n: 2, ok: true, valeur: { sorte: "url", url: "/f/j/projet/meca/gros.bin", taille: 2, texte: false } });
+    expect(octets(await b)).toEqual([7, 8]);
+    const absent = pont.binome.fichiers.lire("absent");
+    depuisParent({ binome: 1, n: 3, ok: true, valeur: { sorte: "url", url: "/f/j/projet/absent", taille: 2, texte: true } });
+    await expect(absent).rejects.toThrow("Lecture impossible : « absent » (404).");
+  });
+
+  it("par défaut, charge avec le fetch de la fenêtre", async () => {
+    const fetch = vi.fn(async () => new Response("x", { status: 200 }));
+    pont.arreter();
+    pont = installerPont(init(), { fenetre: { ...window, MutationObserver, Element, fetch, addEventListener: window.addEventListener.bind(window), removeEventListener: window.removeEventListener.bind(window), document, console: window.console, location: window.location } as unknown as Fenetre, parent });
+    const t = pont.binome.fichiers.lire("a");
+    pont.recevoir({ data: { binome: 1, n: 1, ok: true, valeur: { sorte: "url", url: "/f/a", texte: true } }, source: parent });
+    await expect(t).resolves.toBe("x");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("donne l'adresse d'un fichier et liste ceux d'un motif", async () => {
+    const u = pont.binome.fichiers.url("img/p.png");
+    expect(appels()).toEqual([{ binome: 1, n: 1, op: "fichiers.url", args: { chemin: "img/p.png" } }]);
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: { url: "/f/j/projet/img/p.png" } });
+    await expect(u).resolves.toBe(new URL("/f/j/projet/img/p.png", window.location.href).href);
+    const l = pont.binome.fichiers.lister("img/*");
+    expect(appels()[1]).toEqual({ binome: 1, n: 2, op: "fichiers.lister", args: { motif: "img/*" } });
+    depuisParent({ binome: 1, n: 2, ok: true, valeur: { fichiers: [{ chemin: "img/p.png", taille: 3 }] } });
+    await expect(l).resolves.toEqual([{ chemin: "img/p.png", taille: 3 }]);
+  });
+
+  it("écrit un texte, ou des octets en base64", async () => {
+    const t = pont.binome.fichiers.ecrire("out/a.json", "{}");
+    expect(appels()).toEqual([{ binome: 1, n: 1, op: "fichiers.ecrire", args: { chemin: "out/a.json", texte: "{}" } }]);
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: null });
+    await expect(t).resolves.toBeNull();
+    void pont.binome.fichiers.ecrire("out/b", new Uint8Array([0, 1, 255]).buffer);
+    void pont.binome.fichiers.ecrire("out/c", new Uint8Array([9, 0, 0, 9]).subarray(1, 3));
+    expect(appels().slice(1)).toEqual([
+      { binome: 1, n: 2, op: "fichiers.ecrire", args: { chemin: "out/b", base64: "AAH/" } },
+      { binome: 1, n: 3, op: "fichiers.ecrire", args: { chemin: "out/c", base64: "AAA=" } },
+    ]);
+    await expect(pont.binome.fichiers.ecrire("out/d", 3 as unknown as string)).rejects.toThrow(
+      "Le contenu doit être un texte, un ArrayBuffer ou un tableau d'octets.",
+    );
+    expect(appels()).toHaveLength(3);
+  });
+
+  it("suit les changements d'un motif, filtrés par l'expression du moteur", async () => {
+    const vus: unknown[] = [];
+    const p = pont.binome.fichiers.surChangement("notes/*.md", (c) => vus.push(c));
+    expect(appels()).toEqual([{ binome: 1, n: 1, op: "fichiers.motif", args: { motif: "notes/*.md" } }]);
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: { motif: "notes/*.md", expression: "^notes/[^/]*\\.md$" } });
+    const fin = await p;
+    const tout = vi.fn();
+    const pt = pont.binome.fichiers.surChangement("**", tout);
+    depuisParent({ binome: 1, n: 2, ok: true, valeur: { motif: "**", expression: "^.*$" } });
+    await pt;
+    fichiers([
+      { chemin: "notes/a.md", existe: true },
+      { chemin: "notes/a.txt", existe: true },
+      { chemin: "notes/sous/b.md", existe: false },
+    ]);
+    expect(vus).toEqual([[{ chemin: "notes/a.md", existe: true }]]);
+    expect(tout).toHaveBeenCalledTimes(1);
+    // Rien qui corresponde : l'abonné n'est pas appelé.
+    fichiers([{ chemin: "autre.txt", existe: true }]);
+    expect(vus).toHaveLength(1);
+    expect(tout).toHaveBeenCalledTimes(2);
+    // Une copie, et des messages mal formés ignorés.
+    (vus[0] as { chemin: string }[])[0].chemin = "x";
+    fichiers(null);
+    fichiers([null, { chemin: 3 }]);
+    // Un autre événement qui porterait des chemins n'est pas un changement de fichiers.
+    depuisParent({ binome: 1, evenement: "autre", chemins: [{ chemin: "notes/e.md", existe: true }] });
+    expect(vus).toHaveLength(1);
+    fichiers([{ chemin: "notes/c.md", existe: true }]);
+    expect(vus[1]).toEqual([{ chemin: "notes/c.md", existe: true }]);
+    fin();
+    fichiers([{ chemin: "notes/d.md", existe: true }]);
+    expect(vus).toHaveLength(2);
+  });
+
+  it("un motif refusé rejette et ne reçoit rien", async () => {
+    const f = vi.fn();
+    const p = pont.binome.fichiers.surChangement("a/{b", f);
+    depuisParent({ binome: 1, n: 1, ok: false, erreur: "Accolade non fermée" });
+    await expect(p).rejects.toThrow("Accolade non fermée");
+    fichiers([{ chemin: "a/b", existe: true }]);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("un abonné qui plante est signalé", async () => {
+    const p = pont.binome.fichiers.surChangement("**", () => {
+      throw new Error("boum");
+    });
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: { expression: "^.*$" } });
+    await p;
+    fichiers([{ chemin: "a", existe: true }]);
+    expect(signaux("erreur")).toEqual([{ binome: 1, signal: "erreur", erreur: expect.objectContaining({ message: "Error: boum", champ: "js" }) }]);
+  });
+});
+
+describe("Échap", () => {
+  it("rend la carte à sa taille, même quand elle a le focus", () => {
+    // Les autres touches restent à la carte.
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(signaux("echap")).toEqual([]);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(signaux("echap")).toEqual([{ binome: 1, signal: "echap" }]);
+    pont.arreter();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(signaux("echap")).toHaveLength(1);
+  });
+});
+
+describe("le thème", () => {
+  it("donne son nom, s'il est sombre, et suit ses changements sans recharger", () => {
+    expect(pont.binome.theme.nom).toBe("encre");
+    expect(pont.binome.theme.sombre).toBe(true);
+    const vus: string[] = [];
+    const fin = pont.binome.theme.surChangement((t) => vus.push(`${t.nom} ${t.sombre}`));
+    depuisParent({ binome: 1, evenement: "theme", theme: { nom: "papier", accent: null } });
+    expect(document.documentElement.getAttribute("data-theme")).toBe("papier");
+    expect(pont.binome.theme.nom).toBe("papier");
+    expect(pont.binome.theme.sombre).toBe(false);
+    depuisParent({ binome: 1, evenement: "theme", theme: { nom: "systeme", accent: null } });
+    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+    expect(vus).toEqual(["papier false", "systeme false"]);
+    fin();
+    depuisParent({ binome: 1, evenement: "theme", theme: { nom: "encre", accent: null } });
+    expect(vus).toHaveLength(2);
+    // Sans nom, le thème reste ; un autre événement n'y touche pas.
+    depuisParent({ binome: 1, evenement: "theme", theme: { accent: null } });
+    expect(pont.binome.theme.nom).toBe("encre");
+    depuisParent({ binome: 1, evenement: "autre", theme: { nom: "papier" } });
+    expect(pont.binome.theme.nom).toBe("encre");
+    expect(document.documentElement.getAttribute("data-theme")).toBe("encre");
+  });
+
+  it("seul le thème système demande au navigateur", () => {
+    pont.arreter();
+    const sombre = { MutationObserver, Element, matchMedia: () => ({ matches: true }), addEventListener: () => {}, removeEventListener: () => {}, document, console };
+    pont = installerPont({ ...init(), theme: "papier" }, { fenetre: sombre as unknown as Fenetre, parent });
+    expect(pont.binome.theme.sombre).toBe(false);
+    pont.arreter();
+    // Sans matchMedia, le système compte pour clair.
+    const sans = { MutationObserver, Element, addEventListener: () => {}, removeEventListener: () => {}, document, console };
+    pont = installerPont({ ...init(), theme: "systeme" }, { fenetre: sans as unknown as Fenetre, parent });
+    expect(pont.binome.theme.sombre).toBe(false);
+  });
+
+  it("le thème système suit le navigateur", () => {
+    pont.arreter();
+    const fenetre = {
+      MutationObserver,
+      Element,
+      matchMedia: (q: string) => ({ matches: q === "(prefers-color-scheme: dark)" }),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      document,
+      console,
+    } as unknown as Fenetre;
+    pont = installerPont({ ...init(), theme: "systeme" }, { fenetre, parent });
+    expect(pont.binome.theme.sombre).toBe(true);
+    expect(pont.binome.theme.nom).toBe("systeme");
+  });
+
+  it("connaît les propriétés de l'accent de l'interface", () => {
+    // Le pont n'importe rien (script autonome) : sa liste doit rester la même.
+    expect(PROPRIETES_ACCENT).toEqual(PROPRIETES);
+  });
+
+  it("pose l'accent du projet, et le retire", () => {
+    const style = document.documentElement.style;
+    depuisParent({
+      binome: 1,
+      evenement: "theme",
+      theme: { nom: "encre", accent: { "--accent-surface": "#123456", "--on-accent": "#ffffff", "--autre": "red" } },
+    });
+    expect(style.getPropertyValue("--accent-surface")).toBe("#123456");
+    expect(style.getPropertyValue("--on-accent")).toBe("#ffffff");
+    expect(style.getPropertyValue("--autre")).toBe("");
+    depuisParent({ binome: 1, evenement: "theme", theme: { nom: "encre", accent: null } });
+    expect(style.getPropertyValue("--accent-surface")).toBe("");
+  });
+
+  it("donne la valeur calculée d'un jeton", () => {
+    const vu: string[] = [];
+    const avant = document.body.children.length;
+    const calcul = vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element) => {
+      // La sonde est dans la page pendant le calcul (sinon pas de style calculé).
+      vu.push(`${(el as HTMLElement).style.color} ${el.isConnected}`);
+      return { color: "rgb(1, 2, 3)" } as CSSStyleDeclaration;
+    });
+    expect(pont.binome.theme.couleur("accent-surface")).toBe("rgb(1, 2, 3)");
+    expect(pont.binome.theme.couleur("--text")).toBe("rgb(1, 2, 3)");
+    expect(pont.binome.theme.couleur("ma--teinte")).toBe("rgb(1, 2, 3)");
+    expect(vu).toEqual(["var(--accent-surface) true", "var(--text) true", "var(--ma--teinte) true"]);
+    expect(document.body.children.length).toBe(avant);
+    calcul.mockRestore();
+  });
+});
+
+describe("les erreurs et le battement", () => {
+  it("bat toutes les 500 ms, jusqu'à l'arrêt", () => {
+    vi.advanceTimersByTime(1600);
+    expect(signaux("battement")).toHaveLength(3);
+    pont.arreter();
+    vi.advanceTimersByTime(2000);
+    expect(signaux("battement")).toHaveLength(3);
+  });
+
+  it("remonte une erreur avec sa ligne dans le champ", () => {
+    const error = new TypeError("x is undefined");
+    window.dispatchEvent(new ErrorEvent("error", { message: "Uncaught TypeError: x is undefined", lineno: 32, colno: 5, error, filename: "http://localhost:7071/c/b" }));
+    expect(signaux("erreur")).toEqual([
+      {
+        binome: 1,
+        signal: "erreur",
+        erreur: { message: "Uncaught TypeError: x is undefined", champ: "js", ligne: 12, colonne: 5, pile: error.stack },
+      },
+    ]);
+  });
+
+  it("une erreur sans objet ni ligne garde son message", () => {
+    window.dispatchEvent(new ErrorEvent("error", { message: "Script error." }));
+    expect(signaux("erreur")[0]).toEqual({ binome: 1, signal: "erreur", erreur: { message: "Script error.", champ: "page" } });
+  });
+
+  it("remonte les promesses rejetées et console.error", () => {
+    window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: new Error("refusée") }));
+    window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: "texte" }));
+    window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: { code: 3 } }));
+    window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: { stack: "pas une erreur" } }));
+    const original = vi.fn();
+    pont.arreter();
+    const fenetre = {
+      MutationObserver,
+      Element,
+      console: { error: original },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      document,
+    } as unknown as Fenetre;
+    pont = installerPont(init(), { fenetre, parent });
+    fenetre.console.error("raté", { a: 1 }, 3);
+    expect(original).toHaveBeenCalledWith("raté", { a: 1 }, 3);
+    const e = signaux("erreur").map((m) => (m as { erreur: unknown }).erreur);
+    expect(e).toStrictEqual([
+      expect.objectContaining({ message: "Error: refusée", champ: "js", pile: expect.stringContaining("refusée") }),
+      { message: "texte", champ: "js" },
+      { message: '{"code":3}', champ: "js" },
+      { message: '{"stack":"pas une erreur"}', champ: "js" },
+      { message: 'raté {"a":1} 3', champ: "js" },
+    ]);
+    pont.arreter();
+    fenetre.console.error("après");
+    expect(original).toHaveBeenLastCalledWith("après");
+    expect(signaux("erreur")).toHaveLength(5);
+  });
+
+  it("un objet impossible à écrire en JSON s'écrit quand même", () => {
+    const boucle: Record<string, unknown> = {};
+    boucle.moi = boucle;
+    window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: boucle }));
+    expect(signaux("erreur")).toEqual([{ binome: 1, signal: "erreur", erreur: { message: "[object Object]", champ: "js" } }]);
+  });
+});
+
+describe("situer une ligne de la page", () => {
+  const lignes = { html: 10, js: 20 };
+  it("dans le js, le html ou la tête", () => {
+    expect(situer(21, lignes, "")).toEqual({ champ: "js", ligne: 1 });
+    expect(situer(20, lignes, "")).toEqual({ champ: "html", ligne: 10 });
+    expect(situer(11, lignes, "")).toEqual({ champ: "html", ligne: 1 });
+    expect(situer(10, lignes, "")).toEqual({ champ: "page", ligne: 10 });
+    expect(situer(0, lignes, "")).toEqual({ champ: "page" });
+    expect(situer(undefined, lignes, undefined)).toEqual({ champ: "page" });
+  });
+  it("dans une bibliothèque", () => {
+    expect(situer(3, lignes, "http://localhost:7071/bibliotheques/d3.js")).toEqual({ champ: "bibliotheque", ligne: 3 });
+  });
+});
+
+describe("le script du pont", () => {
+  // Un module partagé avec l'interface serait un fichier à part, que /pont.js
+  // ne peut pas importer : l'isolement n'est qu'à lui et n'importe rien.
+  it("n'importe que son isolement : /pont.js se construit seul", async () => {
+    const { globSync, readFileSync } = await import("node:fs");
+    const source = readFileSync("src/cartes/pont-carte.ts", "utf8");
+    expect(source.match(/^import(?! type) .*$/gm)).toEqual(['import { isoler } from "./isolement";']);
+    expect(readFileSync("src/cartes/isolement.ts", "utf8")).not.toMatch(/^import(?! type)/m);
+    const autres = globSync("src/**/*.{ts,tsx}").filter((f) => !f.endsWith(".test.ts") && /\/isolement"/.test(readFileSync(f, "utf8")));
+    expect(autres).toEqual(["src/cartes/pont-carte.ts"]);
+    const entree = readFileSync("src/cartes/pont-entree.ts", "utf8");
+    expect(entree.match(/^import .*$/gm)).toEqual(['import { type Binome, type Init, installerPont } from "./pont-carte";']);
+  });
+});

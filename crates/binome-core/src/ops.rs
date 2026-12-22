@@ -219,7 +219,7 @@ pub fn elements_of(doc: &LoroDoc, canvas: &str) -> Vec<String> {
     out
 }
 
-fn element(doc: &LoroDoc, id: &str) -> Result<LoroMap> {
+pub(crate) fn element(doc: &LoroDoc, id: &str) -> Result<LoroMap> {
     child_map(&doc.get_map(schema::ELEMENTS), id)
 }
 

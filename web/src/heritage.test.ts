@@ -23,12 +23,22 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   networkBlock: [],
   secrets: [],
   observationDelay: 1000,
+  busRate: 50,
   voiceEngine: "binome",
   voiceModel: "auto",
   voiceLanguage: "auto",
   voiceAutoSend: false,
   voiceShortcut: "Ctrl+Space",
   modelsDir: null,
+  cardNetwork: "ask",
+  cardHistory: true,
+  dropFolder: "deposes",
+  backupEvery: 24,
+  backupFiles: true,
+  backupDir: null,
+  backupDays: 7,
+  backupWeeks: 4,
+  backupExclude: [],
   ...patch,
 });
 
@@ -196,6 +206,7 @@ describe("héritage à trois niveaux", () => {
       approbation("approvals.push", "Approbation : push Git"),
       approbation("approvals.network", "Approbation : accès réseau nouveau"),
       approbation("approvals.flow", "Approbation : flux créés par un agent"),
+      approbation("approvals.card", "Approbation : écritures des cartes"),
       { cle: "network", libelle: "Réseau des conteneurs", agent: true, sorte: "choix", choix: [
         { valeur: "allowlist", libelle: "liste blanche : seulement les domaines cochés" },
         { valeur: "blocklist", libelle: "liste noire : tout sauf les domaines bloqués" },
@@ -207,6 +218,7 @@ describe("héritage à trois niveaux", () => {
       { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
       { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
       { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
+      { cle: "busRate", libelle: "Bus des cartes : événements par seconde et par carte", agent: true, sorte: "nombre", min: 1 },
       { cle: "voiceEngine", libelle: "Voix : transcription", agent: false, sorte: "choix", choix: [
         { valeur: "binome", libelle: "par Binome, sur ce PC" },
         { valeur: "tool", libelle: "par l'outil de dictée du PC" },
@@ -215,6 +227,15 @@ describe("héritage à trois niveaux", () => {
       { cle: "voiceModel", libelle: "Voix : modèle", agent: false, sorte: "modele" },
       { cle: "voiceLanguage", libelle: "Voix : langue", agent: false, sorte: "choix", choix: LANGUES },
       { cle: "voiceAutoSend", libelle: "Voix : envoi automatique", agent: false, sorte: "case" },
+      { cle: "cardNetwork", libelle: "Réseau des cartes", agent: false, sorte: "choix", choix: [
+        { valeur: "ask", libelle: "carte par carte" },
+        { valeur: "all", libelle: "toutes les cartes" },
+        { valeur: "none", libelle: "aucune" },
+      ] },
+      { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
+      { cle: "dropFolder", libelle: "Dossier des fichiers déposés", agent: false, sorte: "texte" },
+      { cle: "backupEvery", libelle: "Sauvegarde automatique toutes les (heures)", agent: false, sorte: "nombre", min: 0 },
+      { cle: "backupFiles", libelle: "Sauvegarder les fichiers du projet", agent: false, sorte: "case" },
     ]);
   });
 
@@ -226,7 +247,11 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 5);
+    expect(agentSeul.length).toBe(projet.length - 10);
+    // C'est l'humain qui dépose.
+    expect(agentSeul).not.toContain("dropFolder");
+    // Les cartes sont celles du projet.
+    expect(agentSeul.filter((c) => c.startsWith("card"))).toEqual([]);
     expect(projet).toEqual([
       "writeMode",
       "containers",
@@ -239,6 +264,7 @@ describe("héritage à trois niveaux", () => {
       "approvals.push",
       "approvals.network",
       "approvals.flow",
+      "approvals.card",
       "network",
       "networkLists",
       "networkAllow",
@@ -246,11 +272,38 @@ describe("héritage à trois niveaux", () => {
       "contextMax",
       "compactAt",
       "observationDelay",
+      "busRate",
       "voiceEngine",
       "voiceModel",
       "voiceLanguage",
       "voiceAutoSend",
+      "cardNetwork",
+      "cardHistory",
+      "dropFolder",
+      "backupEvery",
+      "backupFiles",
     ]);
+  });
+
+  it("hérite des réglages des cartes", () => {
+    const s = app();
+    expect(valeurApp(s, "cardNetwork")).toBe("ask");
+    expect(valeurApp(s, "cardHistory")).toBe(true);
+    expect(afficher("cardNetwork", "all")).toBe("toutes les cartes");
+    expect(etat(s, { cardHistory: false }, null, "cardHistory")).toMatchObject({ valeur: false, remplace: true });
+    expect(etat(s, {}, null, "cardNetwork").libelle).toBe("hérité de l'application (carte par carte)");
+    expect(valeurApp(s, "dropFolder")).toBe("deposes");
+    expect(etat(s, {}, null, "dropFolder").libelle).toBe("hérité de l'application (deposes)");
+    expect(etat(s, { dropFolder: "medias" }, null, "dropFolder")).toMatchObject({ valeur: "medias", remplace: true });
+  });
+
+  it("hérite des réglages des sauvegardes", () => {
+    const s = app();
+    expect(etat(s, {}, null, "backupEvery").libelle).toBe("hérité de l'application (24 h)");
+    expect(afficher("backupEvery", 0)).toBe("jamais");
+    expect(etat(s, { backupEvery: 0 }, null, "backupEvery")).toMatchObject({ valeur: 0, remplace: true });
+    expect(etat(s, { backupFiles: false }, null, "backupFiles")).toMatchObject({ valeur: false, remplace: true });
+    expect(overridesOf({ backupEvery: 0, backupFiles: false })).toEqual({ backupEvery: 0, backupFiles: false });
   });
 
   it("hérite du contexte, dont la valeur de l'application dépend du modèle", () => {
@@ -281,6 +334,11 @@ describe("héritage à trois niveaux", () => {
       remplace: true,
     });
     expect(overridesOf({ observationDelay: 400, cpus: null })).toEqual({ observationDelay: 400 });
+    expect(overridesOf({ busRate: 10, observationDelay: null })).toEqual({ busRate: 10 });
+    expect(etat(app({ busRate: 50 }), {}, agent({ busRate: 5 } as Partial<ProjectAgent>), "busRate")).toMatchObject({
+      valeur: 5,
+      source: "agent",
+    });
   });
 
   it("hérite du réseau, listes et domaines compris", () => {
@@ -327,10 +385,14 @@ describe("héritage à trois niveaux", () => {
         voiceModel: null,
         voiceLanguage: "fr",
         voiceAutoSend: false,
+        cardNetwork: "none",
+        cardHistory: false,
+        dropFolder: "medias",
       };
     expect(overridesOf(projet)).toEqual({
       writeMode: "suggestion", relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" },
-      voiceEngine: "tool", voiceLanguage: "fr", voiceAutoSend: false,
+      voiceEngine: "tool", voiceLanguage: "fr", voiceAutoSend: false, cardNetwork: "none", cardHistory: false,
+      dropFolder: "medias",
     });
     expect(overridesOf({ approvals: {} })).toEqual({});
     expect(overridesOf({})).toEqual({});

@@ -8,7 +8,11 @@
 //!   serveur et, au jalon M1, par l'agent) ;
 //! - le **protocole** échangé sur le WebSocket.
 
+pub mod bus;
+pub mod cartes;
 pub mod changes;
+pub mod fichiers;
+pub mod modeles;
 pub mod observations;
 pub mod ops;
 pub mod protocol;

@@ -20,6 +20,9 @@ anyhow = "1"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Schémas JSON des sujets du bus des cartes (docs/cartes.md § 12) : sans
+# résolution réseau ni fichier, un $ref externe est refusé.
+jsonschema = { version = "0.67", default-features = false }
 loro = "1.21"
 uuid = { version = "1", features = ["v4", "serde"] }
 time = { version = "0.3", features = ["formatting", "parsing", "serde", "macros"] }
@@ -27,7 +30,7 @@ tokio = { version = "1", features = ["full"] }
 axum = { version = "0.8", features = ["ws"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-rusqlite = { version = "0.44", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["backup", "bundled"] }
 rust-embed = "8"
 mime_guess = "2"
 futures-util = "0.3"
@@ -40,6 +43,13 @@ tempfile = "3"
 keyring-core = "1.1"
 zbus-secret-service-keyring-store = { version = "1.0", features = ["crypto-rust"] }
 sha2 = "0.10"
+# Fichiers liés aux cartes (docs/cartes.md § 14) : motifs traduits en
+# expressions régulières, parcours des dossiers, surveillance du disque
+# (partagée avec le chantier 7), contenu binaire passé en base64.
+regex = "1"
+walkdir = "2"
+notify = "8"
+base64 = "0.22"
 hound = "3.5"
 toml = "0.9"
 # Moteurs de transcription (voir docs/voix.md) : whisper.cpp compilé avec le

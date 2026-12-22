@@ -10,6 +10,7 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
+use binome_core::bus::{self, Evenement};
 use binome_core::changes::{self, Change};
 use binome_core::loro::{LoroDoc, VersionVector};
 use binome_core::observations::{self, NOTIFY, Observation, SUBAGENT};
@@ -58,8 +59,13 @@ fn opt_filled<'a>(args: &'a Value, key: &str) -> Result<Option<&'a str>, String>
 fn observe(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
     let element = opt_filled(args, "id")?;
     let canvas = opt_filled(args, "canevas")?;
-    if element.is_some() == canvas.is_some() {
-        return Err("Donne id (un élément) ou canevas, pas les deux.".into());
+    let sujet = opt_filled(args, "sujet")?;
+    let donnes = [element, canvas, sujet]
+        .iter()
+        .filter(|x| x.is_some())
+        .count();
+    if donnes != 1 {
+        return Err("Donne id (un élément), canevas ou sujet : un seul des trois.".into());
     }
     let action = text_arg(args, "action")?.trim();
     if action != NOTIFY && action != SUBAGENT {
@@ -77,13 +83,19 @@ fn observe(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> 
     let instruction = opt_filled(args, "consigne")?;
     let base = opt_filled(args, "base")?;
     let (_, actor) = room.chat().caller(agent_id)?;
-    // Ce qu'on observe doit exister.
-    let (element, canvas) = match (element, canvas) {
-        (Some(id), _) => {
+    // Ce qu'on observe doit exister (un sujet, lui, peut ne pas encore avoir
+    // été publié).
+    let (element, canvas, sujet) = match (element, canvas, sujet) {
+        (Some(id), _, _) => {
             element_or_error(room, id)?;
-            (Some(id.to_string()), None)
+            (Some(id.to_string()), None, None)
         }
-        (None, reference) => (None, Some(room.read(|d| resolve_canvas(d, reference))?)),
+        (None, None, Some(s)) => (None, None, Some(bus::verifier_sujet(s)?)),
+        (None, reference, _) => (
+            None,
+            Some(room.read(|d| resolve_canvas(d, reference))?),
+            None,
+        ),
     };
     let base = if action == SUBAGENT {
         let base =
@@ -92,10 +104,9 @@ fn observe(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> 
     } else {
         None
     };
-    let existing = room
-        .read(observations::list)
-        .into_iter()
-        .find(|o| o.agent == agent_id && o.element == element && o.canvas == canvas);
+    let existing = room.read(observations::list).into_iter().find(|o| {
+        o.agent == agent_id && o.element == element && o.canvas == canvas && o.sujet == sujet
+    });
     let observation = Observation {
         id: existing
             .as_ref()
@@ -104,6 +115,7 @@ fn observe(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> 
         agent_name: actor.name.trim().to_string(),
         element,
         canvas,
+        sujet,
         action: action.to_string(),
         instruction: instruction.map(String::from),
         base: base.clone(),
@@ -116,15 +128,23 @@ fn observe(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> 
         })
         .map_err(|e| format!("Observation impossible : {e}"))?;
     if existing.is_none() {
-        room.set_point(&key(&observation.id), &now);
+        match observation.sujet {
+            // Un sujet compte ses événements à partir de maintenant.
+            Some(_) => room.set_bus_point(&key(&observation.id), room.bus_horloge()),
+            None => room.set_point(&key(&observation.id), &now),
+        }
     }
     let target = room.read(|d| target_label(d, &observation));
     let what = match &base {
         Some(base) => format!("un sous-agent copie de « {base} » sera créé"),
         None => "tu recevras un message".into(),
     };
+    let quand = match observation.sujet {
+        Some(_) => "il sera publié",
+        None => "l'humain aura fini ses modifications",
+    };
     Ok(format!(
-        "Tu observes {target} (observation {}) : {what} quand l'humain aura fini ses modifications (délai : {}).",
+        "Tu observes {target} (observation {}) : {what} quand {quand} (délai : {}).",
         observation.id,
         delay_label(room, &observation)
     ))
@@ -149,6 +169,9 @@ fn seconds(ms: u64) -> String {
 /// Ce qu'observe une observation, en mots : « la note X », « le portail X »,
 /// « le canevas « Nom » (id X) » ; « l'élément X » s'il n'existe plus.
 fn target_label(doc: &LoroDoc, o: &Observation) -> String {
+    if let Some(sujet) = &o.sujet {
+        return format!("le sujet « {sujet} »");
+    }
     if let Some(id) = &o.element {
         return match ops::element_info(doc, id) {
             Ok(e) if e.kind == kind::PORTAL => format!("le portail {id}"),
@@ -168,8 +191,9 @@ fn unobserve(room: &Room, agent_id: &str, reference: &str) -> Result<String, Str
     let found = all.iter().find(|o| o.id == reference).or_else(|| {
         all.iter().find(|o| {
             o.agent == agent_id
-                && (o.element.as_deref() == Some(reference)
-                    || o.canvas.as_deref() == Some(reference))
+                && [&o.element, &o.canvas, &o.sujet]
+                    .iter()
+                    .any(|x| x.as_deref() == Some(reference))
         })
     });
     let Some(o) = found else {
@@ -303,6 +327,116 @@ impl Room {
         }
     }
 
+    /// Un événement de ce sujet vient d'être publié : ses observations
+    /// attendent à nouveau le calme.
+    pub(crate) fn sujet_publie(&self, sujet: &str) {
+        for o in self.read(observations::list) {
+            if o.sujet.as_deref() == Some(sujet) {
+                self.arm(&o);
+            }
+        }
+    }
+
+    /// Le point d'une observation de sujet : l'horodatage du dernier
+    /// événement qu'elle a envoyé (0 : aucun).
+    fn bus_point(&self, key: &str) -> u64 {
+        self.journal()
+            .notify_point(key)
+            .ok()
+            .flatten()
+            .and_then(|b| <[u8; 8]>::try_from(b.as_slice()).ok())
+            .map_or(0, u64::from_be_bytes)
+    }
+
+    pub(crate) fn set_bus_point(&self, key: &str, horodatage: u64) {
+        if let Err(e) = self
+            .journal()
+            .set_notify_point(key, &horodatage.to_be_bytes())
+        {
+            tracing::warn!("point d'observation non enregistré : {e}");
+        }
+    }
+
+    /// Le sujet a été publié puis le calme est revenu : l'observation envoie
+    /// le nombre d'événements depuis son dernier déclenchement et le dernier.
+    fn fire_topic(&self, o: &Observation, sujet: &str) {
+        let id = o.id.as_str();
+        let point = self.bus_point(&key(id));
+        let recus: Vec<Evenement> = self
+            .bus
+            .lock()
+            .unwrap()
+            .lire(Some(sujet), Some(point), usize::MAX)
+            .into_iter()
+            .cloned()
+            .collect();
+        let Some(dernier) = recus.last() else {
+            return;
+        };
+        let chat = self.chat();
+        let observer = agent_name(self, o);
+        let combien = match recus.len() {
+            1 => "un événement".to_string(),
+            n => format!("{n} événements"),
+        };
+        let resume = format!(
+            "Le dernier, de {} ({}, horodatage {}) :\n{}",
+            dernier.de.nom,
+            self.read(|d| crate::bus::portee_en_mots(d, dernier)),
+            dernier.horodatage,
+            crate::bus::court(&dernier.donnees)
+        );
+        let relire = format!("Lis-les avec lire_evenements (sujet « {sujet} », depuis {point}).");
+        let fin = dernier.horodatage;
+        match (o.action.as_str(), &o.base) {
+            (SUBAGENT, Some(base)) => {
+                let mission = format!(
+                    "{}\n\nLe sujet « {sujet} » a reçu {combien} (observation {id} de {observer}).\n\n{resume}\n\n{relire}\n\nRends compte à {observer} avec ecrire dans ce canal.",
+                    o.instruction
+                        .as_deref()
+                        .unwrap_or("Regarde ces événements.")
+                );
+                self.spawn_for(o, base, &mission);
+                self.set_bus_point(&key(id), fin);
+            }
+            _ => {
+                let mut text = format!(
+                    "@{observer} Observation {id} : le sujet « {sujet} » a reçu {combien}.\n\n{resume}\n\n"
+                );
+                if let Some(instruction) = &o.instruction {
+                    text.push_str(&format!("Consigne : {instruction}\n\n"));
+                }
+                text.push_str(&relire);
+                if chat.deliver(&Actor::system(), &text, std::slice::from_ref(&o.agent)) {
+                    self.set_bus_point(&key(id), fin);
+                }
+            }
+        }
+    }
+
+    /// Crée le sous-agent d'une observation, et le retient (un seul
+    /// déclenchement en cours) ; un refus est dit dans le fil.
+    fn spawn_for(&self, o: &Observation, base: &str, mission: &str) {
+        let chat = self.chat();
+        match chat.tool_spawn(&o.agent, base, None, Some(mission)) {
+            Ok(_) => {
+                let sub = chat.project().and_then(|p| {
+                    p.agents
+                        .into_iter()
+                        .rfind(|a| a.spawned_by.as_deref() == Some(o.agent.as_str()))
+                });
+                if let Some(sub) = sub {
+                    self.spawned.lock().unwrap().insert(o.id.clone(), sub.id);
+                }
+            }
+            Err(e) => chat.say_system(&format!(
+                "L'observation {} de {} n'a pas pu créer de sous-agent : {e}",
+                o.id,
+                agent_name(self, o)
+            )),
+        }
+    }
+
     /// (Ré)arme le minuteur d'une observation.
     fn arm(&self, o: &Observation) {
         let ms = o
@@ -359,6 +493,10 @@ impl Room {
             self.arm(&o);
             return;
         }
+        if let Some(sujet) = &o.sujet {
+            self.fire_topic(&o, sujet);
+            return;
+        }
         let (all, now) = self.changes_since(&key(id));
         let changes: Vec<Change> = all.into_iter().filter(|c| concerns(&o, c)).collect();
         if changes.is_empty() {
@@ -376,21 +514,7 @@ impl Room {
                         .as_deref()
                         .unwrap_or("Regarde ces changements de l'humain.")
                 );
-                match chat.tool_spawn(&o.agent, base, None, Some(&mission)) {
-                    Ok(_) => {
-                        let sub = chat.project().and_then(|p| {
-                            p.agents
-                                .into_iter()
-                                .rfind(|a| a.spawned_by.as_deref() == Some(o.agent.as_str()))
-                        });
-                        if let Some(sub) = sub {
-                            self.spawned.lock().unwrap().insert(id.to_string(), sub.id);
-                        }
-                    }
-                    Err(e) => chat.say_system(&format!(
-                        "L'observation {id} de {observer} n'a pas pu créer de sous-agent : {e}"
-                    )),
-                }
+                self.spawn_for(&o, base, &mission);
                 self.set_point(&key(id), &now);
             }
             _ => {

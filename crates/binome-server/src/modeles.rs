@@ -1,0 +1,666 @@
+//! Les modèles de cartes et de canevas côté moteur (voir `docs/modeles.md`) :
+//! les outils MCP `lister_modeles`, `lire_modele` et `enregistrer_modele`, la
+//! part « modèle » de `creer_carte` et `modifier_carte`, et les routes de
+//! l'interface.
+
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use binome_core::cartes::Carte;
+use binome_core::modeles::{self, Contenu, Lien, Modele, Niveau, Parametre, Sorte};
+use binome_core::{Actor, ActorKind, ops};
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+
+use crate::AppState;
+use crate::cartes::api::{Refus, salle_et_carte};
+use crate::cartes::outils::carte_ou_erreur;
+use crate::chat::canvas::{place, resolve_canvas};
+use crate::chat::securite::ARCHIVED_TOOL_TEXT;
+use crate::mcp::{num_arg, opt_text_arg, text_arg};
+use crate::room::Room;
+
+/// Le nom d'un modèle fait 60 caractères au plus, sa description 500.
+const MAX_NOM: usize = 60;
+const MAX_DESCRIPTION: usize = 500;
+
+/// Les outils des modèles, avec le schéma de leurs arguments.
+pub(crate) fn tool_list() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "lister_modeles",
+            "description": "Les modèles de cartes et de canevas disponibles (livrés avec Binome, communs à tous les projets, du projet) : id, version, description et paramètres. À regarder avant d'écrire une carte.",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
+            "name": "lire_modele",
+            "description": "Un modèle : ses paramètres, comment s'en servir (l'état, les gestes) et, avec code, son HTML, son CSS et son JavaScript.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "modele": { "type": "string", "description": "L'id du modèle (voir lister_modeles)." },
+                    "code": { "type": "boolean", "description": "Donne aussi le code (non par défaut)." }
+                },
+                "required": ["modele"]
+            }
+        }),
+        json!({
+            "name": "enregistrer_modele",
+            "description": "Garde une carte réussie comme modèle du projet, pour la réutiliser. Le même nom en fait une nouvelle version. Une carte venue d'un modèle garde ses paramètres.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "carte": { "type": "string", "description": "L'id de la carte." },
+                    "nom": { "type": "string", "description": "Le nom du modèle." },
+                    "description": { "type": "string", "description": "À quoi il sert, en une phrase." }
+                },
+                "required": ["carte", "nom"]
+            }
+        }),
+    ]
+}
+
+/// Exécute l'outil de modèle `name`. `None` si ce n'en est pas un.
+pub(crate) fn call(
+    room: &Room,
+    agent_id: &str,
+    name: &str,
+    args: &Value,
+) -> Option<Result<String, String>> {
+    let acteur = || room.chat().caller(agent_id).map(|(_, actor)| actor);
+    Some(match name {
+        "lister_modeles" => acteur().map(|_| decrire_liste(&room.modeles())),
+        "lire_modele" => acteur().and_then(|_| lire_modele(room, args)),
+        "enregistrer_modele" => acteur().and_then(|a| {
+            let m = Demande {
+                carte: text_arg(args, "carte")?.into(),
+                nom: text_arg(args, "nom")?.into(),
+                description: opt_text_arg(args, "description")?
+                    .unwrap_or_default()
+                    .into(),
+                niveau: Niveau::Projet,
+            };
+            let m = garder(room, &a, &m)?;
+            Ok(format!(
+                "Modèle {} enregistré dans le projet (version {}).",
+                m.id, m.version
+            ))
+        }),
+        _ => return None,
+    })
+}
+
+impl Room {
+    /// Tous les modèles que ce projet voit : livrés, communs, du projet.
+    pub(crate) fn modeles(&self) -> Vec<(Niveau, Modele)> {
+        let niveau = |n: Niveau| move |m: Modele| (n, m);
+        modeles::livres()
+            .iter()
+            .cloned()
+            .map(niveau(Niveau::Livre))
+            .chain(
+                self.chat()
+                    .store()
+                    .modeles_communs()
+                    .into_iter()
+                    .map(niveau(Niveau::Commun)),
+            )
+            .chain(
+                self.read(modeles::du_projet)
+                    .into_iter()
+                    .map(niveau(Niveau::Projet)),
+            )
+            .collect()
+    }
+
+    /// Le modèle d'où vient une carte, dans sa version d'aujourd'hui.
+    fn modele_de(&self, lien: &Lien) -> Option<(Niveau, Modele)> {
+        self.modeles()
+            .into_iter()
+            .find(|(n, m)| *n == lien.niveau && m.id == lien.id)
+    }
+}
+
+fn introuvable(id: &str) -> String {
+    format!("Modèle introuvable : « {id} ». Utilise lister_modeles pour voir les modèles.")
+}
+
+fn trouver(room: &Room, id: &str) -> Result<(Niveau, Modele), String> {
+    modeles::trouver(&room.modeles(), id.trim())
+        .cloned()
+        .ok_or_else(|| introuvable(id))
+}
+
+fn decrire_liste(liste: &[(Niveau, Modele)]) -> String {
+    liste
+        .iter()
+        .map(|(n, m)| {
+            let sorte = if m.canevas.is_some() {
+                "canevas"
+            } else {
+                "carte"
+            };
+            let noms: Vec<&str> = m.parametres.iter().map(|p| p.nom.as_str()).collect();
+            let parametres = if noms.is_empty() {
+                String::new()
+            } else {
+                format!(" Paramètres : {}.", noms.join(", "))
+            };
+            format!(
+                "- {} ({sorte}, {}, version {}) : {}{parametres}",
+                m.id,
+                n.libelle(),
+                m.version,
+                if m.description.is_empty() {
+                    &m.nom
+                } else {
+                    &m.description
+                }
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn sorte(p: &Parametre) -> String {
+    match p.sorte {
+        Sorte::Texte => "texte".into(),
+        Sorte::Nombre => "nombre".into(),
+        Sorte::Case => "vrai ou faux".into(),
+        Sorte::Choix => p
+            .choix
+            .iter()
+            .map(|c| c.valeur.as_str())
+            .collect::<Vec<_>>()
+            .join(" | "),
+        Sorte::Fichier => "chemin de fichier".into(),
+        Sorte::Sujet => "sujet du bus".into(),
+        Sorte::Agent => "nom d'agent".into(),
+        Sorte::Liste => "liste".into(),
+    }
+}
+
+fn decrire_parametres(parametres: &[Parametre], retrait: &str) -> String {
+    let mut texte = String::new();
+    for p in parametres {
+        texte.push_str(&format!(
+            "{retrait}- {} ({}) : {}",
+            p.nom,
+            sorte(p),
+            p.libelle
+        ));
+        if let Some(d) = &p.defaut {
+            texte.push_str(&format!(", par défaut {d}"));
+        }
+        if !p.aide.is_empty() {
+            texte.push_str(&format!(". {}", p.aide));
+        }
+        texte.push('\n');
+        texte.push_str(&decrire_parametres(&p.champs, &format!("{retrait}  ")));
+    }
+    texte
+}
+
+fn lire_modele(room: &Room, args: &Value) -> Result<String, String> {
+    let (niveau, m) = trouver(room, text_arg(args, "modele")?)?;
+    let mut texte = format!(
+        "Modèle « {} » ({}, {}, version {}).\n",
+        m.nom,
+        m.id,
+        niveau.libelle(),
+        m.version
+    );
+    for t in [&m.description, &m.aide] {
+        if !t.is_empty() {
+            texte.push_str(&format!("{t}\n"));
+        }
+    }
+    if let Some(c) = &m.canevas {
+        texte.push_str(&format!(
+            "Pose avec creer_carte (modele, canevas) :\n{}",
+            decrire_contenu(c, "")
+        ));
+        return Ok(texte);
+    }
+    if !m.parametres.is_empty() {
+        texte.push_str(&format!(
+            "Paramètres :\n{}",
+            decrire_parametres(&m.parametres, "")
+        ));
+    }
+    if args["code"] == true {
+        texte.push_str(&format!(
+            "Manifeste : {}\n--- html ---\n{}\n--- css ---\n{}\n--- js ---\n{}",
+            m.manifeste, m.html, m.css, m.js
+        ));
+    }
+    Ok(texte)
+}
+
+fn decrire_contenu(c: &Contenu, retrait: &str) -> String {
+    let mut texte = String::new();
+    for n in &c.notes {
+        texte.push_str(&format!("{retrait}- note : {n}\n"));
+    }
+    for carte in &c.cartes {
+        texte.push_str(&format!(
+            "{retrait}- carte « {} » ({})\n",
+            carte.titre, carte.modele
+        ));
+    }
+    for s in &c.canevas {
+        texte.push_str(&format!("{retrait}- sous-canevas « {} »\n", s.nom));
+        texte.push_str(&decrire_contenu(&s.contenu, &format!("{retrait}  ")));
+    }
+    texte
+}
+
+/// L'argument `parametres` : un objet, ou rien.
+fn parametres_arg(args: &Value) -> Result<Map<String, Value>, String> {
+    match args.get("parametres") {
+        None | Some(Value::Null) => Ok(Map::new()),
+        Some(Value::Object(m)) => Ok(m.clone()),
+        Some(_) => Err("Argument « parametres » invalide (objet { nom: valeur } attendu).".into()),
+    }
+}
+
+/// Où et comment poser une copie d'un modèle.
+struct Pose<'a> {
+    canevas: &'a str,
+    place: (f64, f64),
+    taille: (Option<f64>, Option<f64>),
+    titre: Option<&'a str>,
+    parametres: Map<String, Value>,
+    createur: Option<&'a str>,
+}
+
+/// Pose un modèle (carte ou canevas) : les ids des éléments posés.
+fn poser_modele(
+    room: &Room,
+    actor: &Actor,
+    modele: &(Niveau, Modele),
+    pose: &Pose,
+) -> Result<Vec<String>, String> {
+    let titre = pose
+        .titre
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .unwrap_or(&modele.1.nom);
+    let tous = room.modeles();
+    // Les refus de `creer_canevas` sont déjà des phrases : ils passent par ici.
+    let mut refus = None;
+    let r = if let Some(contenu) = &modele.1.canevas {
+        if !pose.parametres.is_empty() {
+            return Err("Un modèle de canevas n'a pas de paramètres.".into());
+        }
+        room.edit(actor, "modèle de canevas posé", |doc| {
+            modeles::creer_canevas(doc, pose.canevas, pose.place, contenu, &tous, pose.createur)
+                .map_err(|e| {
+                    refus = Some(e.clone());
+                    binome_core::CoreError::NotFound(e)
+                })
+        })
+    } else {
+        let copie = modeles::composer(modele, &pose.parametres)?;
+        let (w, h) = pose.taille;
+        let cadre = (
+            pose.place.0,
+            pose.place.1,
+            w.unwrap_or(modele.1.largeur),
+            h.unwrap_or(modele.1.hauteur),
+        );
+        room.edit(actor, "carte créée d'après un modèle", |doc| {
+            modeles::creer_carte(doc, pose.canevas, cadre, titre, &copie, pose.createur)
+                .map(|id| vec![id])
+        })
+    };
+    r.map_err(|e| refus.unwrap_or_else(|| format!("Création impossible : {e}")))
+}
+
+/// `creer_carte` avec `modele`.
+pub(crate) fn creer(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
+    if ["html", "css", "js", "manifeste"]
+        .iter()
+        .any(|c| args.get(*c).is_some_and(|v| !v.is_null()))
+    {
+        return Err("Avec modele, le code vient du modèle : règle parametres, puis adapte la carte avec modifier_carte.".into());
+    }
+    let actor = room.chat().caller(agent_id).map(|(_, a)| a)?;
+    let modele = trouver(room, text_arg(args, "modele")?)?;
+    let (x, y) = (num_arg(args, "x")?, num_arg(args, "y")?);
+    let taille = (num_arg(args, "largeur")?, num_arg(args, "hauteur")?);
+    crate::chat::canvas::check_size(taille.0)?;
+    crate::chat::canvas::check_size(taille.1)?;
+    let voulu = opt_text_arg(args, "canevas")?;
+    let (canevas, nom, place) = room.read(|doc| {
+        let canevas = resolve_canvas(doc, voulu)?;
+        let nom = ops::canvas_name(doc, &canevas).unwrap_or_default();
+        let place = place(doc, &canevas, x, y);
+        Ok::<_, String>((canevas, nom, place))
+    })?;
+    let ids = poser_modele(
+        room,
+        &actor,
+        &modele,
+        &Pose {
+            canevas: &canevas,
+            place,
+            taille,
+            titre: opt_text_arg(args, "titre")?,
+            parametres: parametres_arg(args)?,
+            createur: Some(agent_id),
+        },
+    )?;
+    if modele.1.canevas.is_some() {
+        return Ok(format!(
+            "Modèle {} posé sur « {nom} » : {} éléments (voir lire_canevas).",
+            modele.1.id,
+            ids.len()
+        ));
+    }
+    let mut texte = format!(
+        "Carte {} créée sur « {nom} » d'après le modèle {}.",
+        ids[0], modele.1.id
+    );
+    if !modele.1.aide.is_empty() {
+        texte.push_str(&format!("\n{}", modele.1.aide));
+    }
+    Ok(texte)
+}
+
+/// Change les paramètres d'une carte, ou (`maj`) la passe à la version
+/// d'aujourd'hui de son modèle : son code est alors remplacé.
+pub(crate) fn regler_carte(
+    room: &Room,
+    actor: &Actor,
+    id: &str,
+    parametres: &Map<String, Value>,
+    maj: bool,
+) -> Result<String, String> {
+    let lien = room
+        .read(|doc| modeles::lien(doc, id))
+        .ok_or("Cette carte ne vient pas d'un modèle : elle n'a pas de paramètres.")?;
+    let modele = room.modele_de(&lien).ok_or_else(|| {
+        format!(
+            "Le modèle « {} » n'existe plus : adapte le code de la carte.",
+            lien.id
+        )
+    })?;
+    if maj {
+        room.cartes.annoncer(
+            id,
+            &format!("modèle {}, version {}", modele.1.id, modele.1.version),
+        );
+    }
+    let mut refus = None;
+    let r = room.edit(actor, "carte et son modèle", |doc| {
+        modeles::appliquer(doc, id, &modele, parametres, maj).map_err(|e| {
+            refus = Some(e.clone());
+            binome_core::CoreError::NotFound(e)
+        })
+    });
+    // Un résumé que le changement n'a pas consommé ne sert pas plus tard.
+    room.cartes.resume(id);
+    r.map_err(|e| refus.unwrap_or_else(|| e.to_string()))?;
+    Ok(if maj {
+        format!(
+            "Carte {id} passée à la version {} du modèle {}.",
+            modele.1.version, modele.1.id
+        )
+    } else {
+        format!("Carte {id} réglée.")
+    })
+}
+
+/// La part « modèle » de `modifier_carte` ; `None` si rien ne la demande.
+pub(crate) fn modifier(
+    room: &Room,
+    actor: &Actor,
+    id: &str,
+    args: &Value,
+) -> Option<Result<String, String>> {
+    let maj = args["mettre_a_jour"] == true;
+    let donnes = args.get("parametres").is_some_and(|v| !v.is_null());
+    (maj || donnes)
+        .then(|| parametres_arg(args).and_then(|p| regler_carte(room, actor, id, &p, maj)))
+}
+
+/// Ce que `lire_carte` dit du modèle d'une carte, et si son code est encore
+/// celui du modèle.
+pub(crate) fn decrire_carte(room: &Room, id: &str) -> Option<(String, bool)> {
+    let (lien, valeurs) =
+        room.read(|doc| Some((modeles::lien(doc, id)?, modeles::valeurs(doc, id))))?;
+    let actuel = room.modele_de(&lien);
+    let mut texte = format!(
+        "Modèle : {} ({}, version {}{})",
+        lien.id,
+        lien.niveau.libelle(),
+        lien.version,
+        if lien.modifiee { ", code modifié" } else { "" }
+    );
+    let derniere = actuel
+        .as_ref()
+        .is_some_and(|(_, m)| m.version == lien.version);
+    match &actuel {
+        None => texte.push_str(", modèle effacé"),
+        Some((_, m)) if !derniere => texte.push_str(&format!(
+            ", version {} disponible (modifier_carte avec mettre_a_jour, qui remplace le code)",
+            m.version
+        )),
+        _ => {}
+    }
+    texte.push_str(&format!("\nParamètres : {}\n", Value::Object(valeurs)));
+    if let Some((_, m)) = actuel.as_ref().filter(|(_, m)| !m.aide.is_empty()) {
+        texte.push_str(&format!("Mode d'emploi : {}\n", m.aide));
+    }
+    Some((texte, derniere && !lien.modifiee))
+}
+
+/// Garder une carte comme modèle.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Demande {
+    carte: String,
+    nom: String,
+    #[serde(default)]
+    description: String,
+    niveau: Niveau,
+}
+
+fn garder(room: &Room, actor: &Actor, d: &Demande) -> Result<Modele, String> {
+    let nom = d.nom.trim();
+    let id = modeles::identifiant(nom);
+    if id.is_empty() || nom.chars().count() > MAX_NOM {
+        return Err(format!(
+            "Donne au modèle un nom de {MAX_NOM} caractères au plus, avec une lettre ou un chiffre."
+        ));
+    }
+    let description = d.description.trim();
+    if description.chars().count() > MAX_DESCRIPTION {
+        return Err(format!(
+            "La description fait {MAX_DESCRIPTION} caractères au plus."
+        ));
+    }
+    let carte: Carte = carte_ou_erreur(room, &d.carte)?;
+    let (lien, valeurs) = room.read(|doc| {
+        (
+            modeles::lien(doc, &d.carte),
+            modeles::valeurs(doc, &d.carte),
+        )
+    });
+    let origine = lien.and_then(|l| room.modele_de(&l)).map(|(_, m)| m);
+    let avant = room
+        .modeles()
+        .into_iter()
+        .find(|(n, m)| *n == d.niveau && m.id == id)
+        .map(|(_, m)| m);
+    let description = match (&avant, description) {
+        (Some(m), "") => &m.description,
+        _ => description,
+    };
+    let version = avant.as_ref().map_or(1, |m| m.version + 1);
+    let modele = Modele::de_carte(
+        &carte,
+        &valeurs,
+        origine.as_ref(),
+        (&id, nom, description),
+        version,
+    );
+    // Relu comme il le sera à la prochaine ouverture.
+    let modele = Modele::lire(&json!(modele))?;
+    match d.niveau {
+        Niveau::Livre => return Err("Les modèles livrés ne changent pas.".into()),
+        Niveau::Commun => room
+            .chat()
+            .store()
+            .enregistrer_modele(&modele)
+            .map_err(|e| e.to_string()),
+        Niveau::Projet => room
+            .edit(actor, "modèle enregistré", |doc| {
+                modeles::enregistrer(doc, &modele)
+            })
+            .map_err(|e| e.to_string()),
+    }
+    .map_err(|e| format!("Enregistrement impossible : {e}"))?;
+    Ok(modele)
+}
+
+// --- L'interface -------------------------------------------------------------
+
+fn refus(texte: impl Into<String>) -> Refus {
+    Refus(StatusCode::BAD_REQUEST, texte.into())
+}
+
+fn humain() -> Actor {
+    Actor {
+        id: "humain".into(),
+        name: "Humain".into(),
+        kind: ActorKind::Human,
+    }
+}
+
+fn ouvert(room: &Room) -> Result<(), Refus> {
+    if room.lecture_seule() || room.chat().is_archived() {
+        return Err(Refus(StatusCode::FORBIDDEN, ARCHIVED_TOOL_TEXT.into()));
+    }
+    Ok(())
+}
+
+/// `GET /api/projects/{id}/modeles` : tous les modèles, sans leur code.
+pub(crate) async fn lister(
+    State(s): State<AppState>,
+    Path(projet): Path<String>,
+) -> Result<Json<Value>, Refus> {
+    let room = s.room(&projet)?;
+    let liste: Vec<Value> = room
+        .modeles()
+        .into_iter()
+        .map(|(niveau, m)| {
+            json!({
+                "niveau": niveau, "id": m.id, "nom": m.nom, "version": m.version,
+                "description": m.description, "parametres": m.parametres,
+                "canevas": m.canevas.is_some(), "largeur": m.largeur, "hauteur": m.hauteur,
+            })
+        })
+        .collect();
+    Ok(Json(json!(liste)))
+}
+
+/// `POST /api/projects/{id}/modeles` : garde une carte comme modèle.
+pub(crate) async fn enregistrer(
+    State(s): State<AppState>,
+    Path(projet): Path<String>,
+    Json(d): Json<Demande>,
+) -> Result<Json<Value>, Refus> {
+    let room = s.room(&projet)?;
+    ouvert(&room)?;
+    let m = garder(&room, &humain(), &d).map_err(refus)?;
+    Ok(Json(json!({ "id": m.id, "version": m.version })))
+}
+
+fn exact(room: &Room, niveau: Niveau, id: &str) -> Result<(Niveau, Modele), Refus> {
+    room.modeles()
+        .into_iter()
+        .find(|(n, m)| *n == niveau && m.id == id)
+        .ok_or_else(|| {
+            Refus(
+                StatusCode::NOT_FOUND,
+                format!("Modèle introuvable : « {id} »."),
+            )
+        })
+}
+
+/// `DELETE /api/projects/{id}/modeles/{niveau}/{modele}`.
+pub(crate) async fn effacer(
+    State(s): State<AppState>,
+    Path((projet, niveau, id)): Path<(String, Niveau, String)>,
+) -> Result<StatusCode, Refus> {
+    let room = s.room(&projet)?;
+    ouvert(&room)?;
+    exact(&room, niveau, &id)?;
+    match niveau {
+        Niveau::Livre => return Err(refus("Les modèles livrés ne s'effacent pas.")),
+        Niveau::Commun => s
+            .store()
+            .effacer_modele(&id)
+            .map_err(|e| refus(e.to_string()))?,
+        Niveau::Projet => room
+            .edit(&humain(), "modèle effacé", |doc| {
+                modeles::effacer(doc, &id)
+            })
+            .map_err(|e| refus(e.to_string()))?,
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub(crate) struct DemandePose {
+    canevas: String,
+    #[serde(default)]
+    x: f64,
+    #[serde(default)]
+    y: f64,
+}
+
+/// `POST …/modeles/{niveau}/{modele}/poser { canevas, x, y }` : l'humain pose
+/// une copie ; rend les ids des éléments posés.
+pub(crate) async fn poser(
+    State(s): State<AppState>,
+    Path((projet, niveau, id)): Path<(String, Niveau, String)>,
+    Json(d): Json<DemandePose>,
+) -> Result<Json<Value>, Refus> {
+    let room = s.room(&projet)?;
+    ouvert(&room)?;
+    let modele = exact(&room, niveau, &id)?;
+    let pose = Pose {
+        canevas: &d.canevas,
+        place: (d.x, d.y),
+        taille: (None, None),
+        titre: None,
+        parametres: Map::new(),
+        createur: None,
+    };
+    let ids = poser_modele(&room, &humain(), &modele, &pose).map_err(refus)?;
+    Ok(Json(json!({ "elements": ids })))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct DemandeReglage {
+    #[serde(default)]
+    parametres: Map<String, Value>,
+    /// Passe aussi la carte à la version d'aujourd'hui du modèle.
+    #[serde(default)]
+    maj: bool,
+}
+
+/// `POST …/cartes/{carte}/modele { parametres?, maj? }`.
+pub(crate) async fn regler(
+    State(s): State<AppState>,
+    Path((projet, carte)): Path<(String, String)>,
+    Json(d): Json<DemandeReglage>,
+) -> Result<StatusCode, Refus> {
+    let (room, _) = salle_et_carte(&s, &projet, &carte)?;
+    ouvert(&room)?;
+    regler_carte(&room, &humain(), &carte, &d.parametres, d.maj).map_err(refus)?;
+    Ok(StatusCode::NO_CONTENT)
+}

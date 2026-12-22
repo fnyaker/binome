@@ -4,8 +4,12 @@
 //! meta       : Map { name, schema }
 //! sections   : Map<id, Map { name, order }>
 //! documents  : Map<id, Map { title, section, order, body: Text }>
-//! canvases   : Map<id, Map { name, parent: id | null }>
-//! elements   : Map<id, Map { canvas, kind, x, y, w, h, text: Text, target? }>
+//! canvases   : Map<id, Map { name, parent: id | null, cardNetwork? }>
+//! elements   : Map<id, Map { canvas, kind, x, y, w, h, text: Text, target?,
+//!              (carte) html: Text, css: Text, js: Text, manifeste, etat: Map,
+//!              createur?, reseauAccorde?, reseauRefuse?, couleursPropres?,
+//!              modele?, parametres? }>
+//! modeles    : Map<id, modèle de carte du projet> (voir `docs/modeles.md`)
 //! observations : Map<id, Map { agent, agentName, element? | canvas?, action,
 //!                instruction?, base?, delayMs? }>
 //! ```
@@ -23,6 +27,9 @@ pub const ELEMENTS: &str = "elements";
 /// Les observations des agents (voir `docs/notifier.md`).
 pub const OBSERVATIONS: &str = "observations";
 
+/// Les modèles de cartes du projet (voir `docs/modeles.md`).
+pub const MODELES: &str = "modeles";
+
 /// Identifiant du canevas principal, créé avec chaque projet.
 pub const ROOT_CANVAS: &str = "root";
 
@@ -31,4 +38,6 @@ pub const ROOT_CANVAS: &str = "root";
 pub mod kind {
     pub const NOTE: &str = "note";
     pub const PORTAL: &str = "portal";
+    /// Une carte HTML/JS (voir `docs/cartes.md`).
+    pub const CARTE: &str = "carte";
 }

@@ -15,6 +15,17 @@ impl Chat {
     /// d'urgence, remet le garde-fou à zéro). Un message de Binome ne part
     /// pas après un arrêt d'urgence. Un projet archivé ne remet rien. Rend `true` si le message est publié.
     pub(crate) fn deliver(&self, author: &Actor, text: &str, agents: &[String]) -> bool {
+        self.remettre(author, text, agents, false)
+    }
+
+    /// Comme [`Chat::deliver`], pour un message qu'un **agent** a provoqué
+    /// (une tâche qu'il déplace en réveille un autre) : il compte dans le
+    /// garde-fou des échanges entre agents (`relayLimit`).
+    pub(crate) fn deliver_relais(&self, author: &Actor, text: &str, agents: &[String]) -> bool {
+        self.remettre(author, text, agents, true)
+    }
+
+    fn remettre(&self, author: &Actor, text: &str, agents: &[String], relais: bool) -> bool {
         let inner = &self.inner;
         let mut st = inner.state.lock().unwrap();
         if st.closed {
@@ -40,6 +51,9 @@ impl Chat {
             st.halted = false;
             st.human_name = author.name.clone();
         }
+        if relais && !inner.relais_permis(&mut st, &project) {
+            return false;
+        }
         let mut message = new_message(author, MAIN_CHANNEL, text, MessageStatus::Done);
         message.text = inner.masque().mask(&message.text);
         inner.persist_new(&message);
@@ -52,9 +66,60 @@ impl Chat {
         true
     }
 
+    /// Ce que voit une carte de `createur` (absent : de l'humain) : le
+    /// dossier de travail et les dossiers supplémentaires revérifiés — ceux
+    /// que voit son agent, tous pour une carte de l'humain, aucun si l'agent
+    /// n'est plus dans le projet (voir `docs/cartes.md` § 14).
+    pub(crate) fn lieux_carte(
+        &self,
+        createur: Option<&str>,
+    ) -> Result<(std::path::PathBuf, Vec<binome_store::folders::Checked>), String> {
+        use binome_store::folders;
+        let inner = &self.inner;
+        let project = inner
+            .store
+            .project(&inner.project_id)
+            .map_err(|e| format!("Projet illisible : {e}"))?;
+        let settings = inner
+            .store
+            .settings()
+            .map_err(|e| format!("Réglages illisibles : {e}"))?;
+        let home = inner.agents.home();
+        let backups = crate::sauvegardes::dossier(&settings, &inner.store, &inner.agents);
+        let forbidden = inner.forbidden(&home, &backups);
+        let workdir = inner.workdir_of(&project, &forbidden)?;
+        let tous = folders::effective(&settings.extra_folders, &project.extra_folders);
+        let visibles = match createur {
+            None => tous,
+            Some(id) => match project.agents.iter().find(|a| a.id == id) {
+                Some(a) => folders::for_agent(tous, a.folders.as_deref()),
+                None => Vec::new(),
+            },
+        };
+        Ok((workdir, folders::recheck(visibles, &forbidden)))
+    }
+
+    /// Les projets et les réglages sur le disque.
+    pub(crate) fn store(&self) -> &binome_store::Store {
+        &self.inner.store
+    }
+
     /// Le projet, tel qu'il est enregistré.
     pub(crate) fn project(&self) -> Option<binome_store::ProjectInfo> {
         self.inner.store.project(&self.inner.project_id).ok()
+    }
+
+    /// Les réglages effectifs du projet (sans agent).
+    pub(crate) fn effective_project(&self) -> Option<binome_store::Effective> {
+        let project = self.project()?;
+        Some(self.inner.effective(&project, None))
+    }
+
+    /// Le nom d'un agent du projet, ou son id s'il n'y est plus.
+    pub(crate) fn agent_name(&self, agent_id: &str) -> String {
+        self.project()
+            .and_then(|p| p.agents.into_iter().find(|a| a.id == agent_id))
+            .map_or(agent_id.to_string(), |a| a.name)
     }
 
     /// Un message de Binome dans le fil, que personne ne reçoit.
@@ -79,6 +144,22 @@ impl Chat {
             .agents
             .get(agent_id)
             .is_some_and(|rt| rt.running || !rt.pending.is_empty())
+    }
+
+    /// Le débit du bus des cartes (événements par seconde) d'un agent, ou du
+    /// projet pour une carte de l'humain (réglage à trois niveaux).
+    pub(crate) fn bus_rate(&self, agent_id: Option<&str>) -> u32 {
+        let inner = &self.inner;
+        let Ok(project) = inner.store.project(&inner.project_id) else {
+            return binome_store::heritage::DEFAULT_BUS_RATE;
+        };
+        let agent = project
+            .agents
+            .iter()
+            .find(|a| Some(a.id.as_str()) == agent_id);
+        inner
+            .effective(&project, agent.map(|a| &a.overrides))
+            .bus_rate
     }
 
     /// Le délai des observations de l'agent (réglage à trois niveaux), en ms.

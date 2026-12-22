@@ -55,6 +55,7 @@ async fn session(socket: WebSocket, room: Arc<Room>, state: AppState) -> anyhow:
         &mut tx,
         &ServerMsg::Welcome {
             peers: room.peers(),
+            read_only: room.lecture_seule(),
         },
     )
     .await?;

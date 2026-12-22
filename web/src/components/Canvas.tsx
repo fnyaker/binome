@@ -1,10 +1,16 @@
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from "solid-js";
 
-import { actorColor } from "../api";
+import { type ModeleInfo, actorColor, api } from "../api";
+import { MODES_RESEAU_CARTES, type ModeReseau, modeCanevas } from "../cartes/droits";
+import { fichiersDe, imagesDe, nomCollage, placesDepot, porteDesFichiers } from "../fichiers";
 import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
 import * as S from "../schema";
 import { ProjectSync } from "../sync";
+import Bibliotheque from "./Bibliotheque";
+import CarteVue from "./CarteVue";
+import EditeurCarte from "./EditeurCarte";
 import NotifierAgent from "./NotifierAgent";
+import ReglagesCarte from "./ReglagesCarte";
 
 interface Camera {
   x: number;
@@ -26,6 +32,9 @@ export default function Canvas(props: {
   onAsk: () => void;
   /** Les agents du projet (bouton « Notifier l'agent », marques « observé par »). */
   agents: AgentNomme[];
+  /** Le réseau des cartes du projet (ou de l'application) : celui des canevas
+   * qui ne le règlent pas (docs/cartes.md § 6). */
+  reseauDefaut: ModeReseau;
 }) {
   const { sync } = props;
   const st = sync.state;
@@ -34,6 +43,10 @@ export default function Canvas(props: {
   const [cam, setCam] = createSignal<Camera>({ x: 80, y: 80, z: 1 });
   const selected = () => props.selected;
   const [focusId, setFocusId] = createSignal<string | null>(null);
+  // La carte agrandie à la taille du canevas, en plein écran ou non (docs/cartes.md § 14).
+  const [agrandie, setAgrandie] = createSignal<string | null>(null);
+  const [survol, setSurvol] = createSignal(false);
+  const [avisDepot, setAvisDepot] = createSignal<string | null>(null);
 
   // Changement de canevas : on restaure sa caméra et on annonce sa présence.
   createEffect(
@@ -43,6 +56,7 @@ export default function Canvas(props: {
         if (prev) cameras.set(prev, cam());
         setCam(cameras.get(id) ?? { x: 80, y: 80, z: 1 });
         props.onSelect(null);
+        reduire();
         sync.presence({ canvas: id, selected: null });
       },
     ),
@@ -97,6 +111,7 @@ export default function Canvas(props: {
 
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
+    if (agrandie()) return;
     const c = cam();
     const r = viewport.getBoundingClientRect();
     const z = Math.min(3, Math.max(0.2, c.z * Math.exp(-e.deltaY * 0.0015)));
@@ -124,13 +139,118 @@ export default function Canvas(props: {
     );
   };
 
+  // ---- Cartes ---------------------------------------------------------------
+
+  const [codeDe, setCodeDe] = createSignal<string | null>(null);
+  const addCarte = () => {
+    const c = viewCenter();
+    let id = "";
+    sync.edit((d) => (id = S.createCarte(d, props.canvasId, c.x - S.CARTE_LARGEUR / 2, c.y - S.CARTE_HAUTEUR / 2)), "nouvelle carte");
+    select(id);
+    setCodeDe(id);
+  };
+  // Les modèles : relus quand ceux du projet changent (un agent en garde un).
+  const [modeles, { refetch: relireModeles }] = createResource(
+    () => JSON.stringify(Object.entries(st.modeles ?? {}).map(([id, m]) => [id, m.version])),
+    () => api.modeles.lister(sync.projectId).catch(() => [] as ModeleInfo[]),
+  );
+  const [bibliotheque, setBibliotheque] = createSignal(false);
+  const [reglagesDe, setReglagesDe] = createSignal<string | null>(null);
+  const poserModele = async (m: ModeleInfo) => {
+    const c = viewCenter();
+    const place = m.canevas ? c : { x: c.x - m.largeur / 2, y: c.y - m.hauteur / 2 };
+    const { elements } = await api.modeles.poser(sync.projectId, m, { canevas: props.canvasId, ...place });
+    setBibliotheque(false);
+    select(elements[0] ?? null);
+  };
+  const reseauDuCanevas = () => st.canvases[props.canvasId]?.cardNetwork ?? "";
+  const reseauEffectif = () => modeCanevas(st.canvases, props.canvasId, props.reseauDefaut);
+  const reglerReseau = (mode: string) =>
+    sync.edit((d) => S.setCardNetwork(d, props.canvasId, mode || null), "réseau des cartes");
+
+  // ---- Agrandir, plein écran ----------------------------------------------
+
+  /** La carte revient à sa taille ; le plein écran, s'il y en a, se ferme. */
+  function reduire() {
+    setAgrandie(null);
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  }
+  const basculerAgrandie = (id: string) => (agrandie() === id ? reduire() : setAgrandie(id));
+  const pleinEcran = (id: string) => {
+    setAgrandie(id);
+    // Le canevas passe en plein écran, la carte agrandie l'occupe tout entier.
+    viewport.requestFullscreen?.().catch(() => {});
+  };
+  // Le navigateur ferme lui-même le plein écran à Échap : la carte revient à sa taille.
+  const surPleinEcran = () => {
+    if (!document.fullscreenElement) setAgrandie(null);
+  };
+  // La carte agrandie disparaît (supprimée, déplacée ailleurs) : on n'agrandit plus rien.
+  createEffect(() => {
+    const id = agrandie();
+    if (id && !ids().includes(id)) reduire();
+  });
+
+  // ---- Déposer, coller ------------------------------------------------------
+
+  /** Copie les fichiers dans le dossier de travail, une carte chacun, en cascade à partir de (x, y). */
+  const deposer = (fichiers: File[], x: number, y: number, nom: (f: File) => string = (f) => f.name) => {
+    const places = placesDepot(x, y, fichiers.length);
+    setAvisDepot(null);
+    fichiers.forEach((f, i) => {
+      api
+        .deposer(sync.projectId, f, nom(f), { canevas: props.canvasId, ...places[i] })
+        .catch((e: Error) => setAvisDepot(`${nom(f)} : ${e.message}`));
+    });
+  };
+  const onDragOver = (e: DragEvent) => {
+    if (!porteDesFichiers(e.dataTransfer)) return;
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = "copy";
+    setSurvol(true);
+  };
+  const onDragLeave = (e: DragEvent) => {
+    if (!(e.relatedTarget instanceof Node && viewport.contains(e.relatedTarget))) setSurvol(false);
+  };
+  const onDrop = (e: DragEvent) => {
+    setSurvol(false);
+    if (!porteDesFichiers(e.dataTransfer)) return;
+    e.preventDefault();
+    const w = toWorld(e.clientX, e.clientY);
+    deposer(fichiersDe(e.dataTransfer), w.x, w.y);
+  };
+
   const select = (id: string | null) => {
     props.onSelect(id);
     sync.presence({ selected: id });
   };
 
+  // Une saisie (champ, éditeur de code) ou une fenêtre garde ses touches.
+  const enSaisie = () => {
+    const actif = document.activeElement as HTMLElement | null;
+    return (
+      ["INPUT", "TEXTAREA", "SELECT"].includes((actif?.tagName ?? "").toUpperCase()) ||
+      !!actif?.isContentEditable ||
+      !!actif?.closest('[role="dialog"]')
+    );
+  };
+  // Une image collée hors d'un champ va dans le canevas, au centre de la vue.
+  const onPaste = (e: ClipboardEvent) => {
+    if (enSaisie()) return;
+    const images = imagesDe(e.clipboardData);
+    if (images.length === 0) return;
+    e.preventDefault();
+    const c = viewCenter();
+    deposer(images, c.x, c.y, nomCollage);
+  };
+
   const onKey = (e: KeyboardEvent) => {
-    const editing = ["INPUT", "TEXTAREA"].includes((document.activeElement?.tagName ?? "").toUpperCase());
+    const editing = enSaisie();
+    if (e.key === "Escape" && agrandie() && !document.querySelector('[role="dialog"]')) {
+      e.preventDefault();
+      reduire();
+      return;
+    }
     const id = selected();
     if (!editing && id && (e.key === "Delete" || e.key === "Backspace")) {
       e.preventDefault();
@@ -141,10 +261,14 @@ export default function Canvas(props: {
   onMount(() => {
     viewport.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("keydown", onKey);
+    window.addEventListener("paste", onPaste);
+    document.addEventListener("fullscreenchange", surPleinEcran);
   });
   onCleanup(() => {
     cameras.set(props.canvasId, cam());
     window.removeEventListener("keydown", onKey);
+    window.removeEventListener("paste", onPaste);
+    document.removeEventListener("fullscreenchange", surPleinEcran);
   });
 
   // ---- Rendu ----------------------------------------------------------------
@@ -171,11 +295,30 @@ export default function Canvas(props: {
           <NotifierAgent sync={sync} agents={props.agents} />
           <button onClick={() => { const c = viewCenter(); addNote(c.x - 110, c.y - 70); }}>+ Note</button>
           <button onClick={addSubcanvas}>+ Sous-canevas</button>
-          <Show when={selected() && st.elements[selected()!]}>
-            <button class="ask-agent" aria-label="Demander à l'agent" onClick={props.onAsk}>
-              Demander à l'agent
-            </button>
+          <button onClick={addCarte}>+ Carte</button>
+          <button onClick={() => setBibliotheque(true)}>+ Modèle</button>
+          <label class="reseau-cartes small">
+            Réseau des cartes
+            <select value={reseauDuCanevas()} onChange={(e) => reglerReseau(e.currentTarget.value)}>
+              <option value="">hérité</option>
+              <For each={MODES_RESEAU_CARTES}>{(m) => <option value={m.valeur}>{m.libelle}</option>}</For>
+            </select>
+          </label>
+          <Show when={reseauEffectif() === "all"}>
+            <span class="observed-tag" title="Toutes les cartes de ce canevas joignent les origines de leur manifeste.">
+              Réseau des cartes : libre
+            </span>
           </Show>
+          {/* Toujours là : s'il apparaissait avec la sélection, la barre passerait
+              à la ligne et le canevas bougerait sous un clic en cours. */}
+          <button
+            class="ask-agent"
+            aria-label="Demander à l'agent"
+            disabled={!selected() || !st.elements[selected()!]}
+            onClick={props.onAsk}
+          >
+            Demander à l'agent
+          </button>
           <button class="ghost mono" title="Recentrer" onClick={() => setCam({ x: 80, y: 80, z: 1 })}>
             {Math.round(cam().z * 100)} %
           </button>
@@ -185,6 +328,7 @@ export default function Canvas(props: {
       <div
         ref={viewport}
         class="viewport"
+        classList={{ agrandi: !!agrandie(), survol: survol() }}
         style={{
           "background-position": `${cam().x}px ${cam().y}px`,
           "background-size": `${24 * cam().z}px ${24 * cam().z}px`,
@@ -193,8 +337,14 @@ export default function Canvas(props: {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onDblClick={onDblClick}
+        onDragOver={onDragOver}
+        onDragLeave={onDragLeave}
+        onDrop={onDrop}
       >
-        <div class="world" style={{ transform: `translate(${cam().x}px, ${cam().y}px) scale(${cam().z})` }}>
+        <div
+          class="world"
+          style={{ transform: agrandie() ? "none" : `translate(${cam().x}px, ${cam().y}px) scale(${cam().z})` }}
+        >
           <For each={ids()}>
             {(id) => (
               <Element
@@ -207,6 +357,13 @@ export default function Canvas(props: {
                 onSelect={() => select(id)}
                 onEnter={props.onNavigate}
                 agents={props.agents}
+                onCode={() => setCodeDe(id)}
+                onReglages={() => setReglagesDe(id)}
+                modeles={modeles.latest ?? []}
+                agrandie={agrandie() === id}
+                onAgrandir={() => basculerAgrandie(id)}
+                onPleinEcran={() => pleinEcran(id)}
+                onEchap={reduire}
               />
             )}
           </For>
@@ -228,9 +385,41 @@ export default function Canvas(props: {
           </For>
         </div>
         <Show when={ids().length === 0}>
-          <div class="empty-hint">Double-clique n'importe où pour poser une note.</div>
+          <div class="empty-hint">Double-clique n'importe où pour poser une note, ou dépose un fichier.</div>
+        </Show>
+        <Show when={avisDepot()}>
+          <p class="avis-depot error small" role="alert">
+            {avisDepot()}
+            <button class="icon" aria-label="Fermer" onClick={() => setAvisDepot(null)}>
+              ×
+            </button>
+          </p>
         </Show>
       </div>
+      <Show when={bibliotheque()}>
+        <Bibliotheque
+          projet={sync.projectId}
+          modeles={modeles.latest ?? []}
+          onPoser={poserModele}
+          onChange={relireModeles}
+          onClose={() => setBibliotheque(false)}
+        />
+      </Show>
+      <Show when={reglagesDe() && st.elements[reglagesDe()!] && reglagesDe()} keyed>
+        {(id) => (
+          <ReglagesCarte
+            sync={sync}
+            id={id}
+            modeles={modeles.latest ?? []}
+            agents={props.agents}
+            onChange={relireModeles}
+            onClose={() => setReglagesDe(null)}
+          />
+        )}
+      </Show>
+      <Show when={codeDe() && st.elements[codeDe()!]}>
+        <EditeurCarte sync={sync} id={codeDe()!} onClose={() => setCodeDe(null)} />
+      </Show>
     </div>
   );
 }
@@ -245,6 +434,13 @@ function Element(props: {
   onSelect: () => void;
   onEnter: (canvas: string) => void;
   agents: AgentNomme[];
+  onCode: () => void;
+  onReglages: () => void;
+  modeles: ModeleInfo[];
+  agrandie: boolean;
+  onAgrandir: () => void;
+  onPleinEcran: () => void;
+  onEchap: () => void;
 }) {
   const { sync } = props;
   const el = () => sync.state.elements[props.id];
@@ -254,7 +450,8 @@ function Element(props: {
   // Déplacement et redimensionnement : une écriture par image au plus.
   let frame = 0;
   const drag = (e: PointerEvent, mode: "move" | "resize") => {
-    if (e.button !== 0) return;
+    // Une carte agrandie ne se déplace ni ne se redimensionne.
+    if (e.button !== 0 || props.agrandie) return;
     e.preventDefault();
     e.stopPropagation();
     props.onSelect();
@@ -299,13 +496,18 @@ function Element(props: {
       <div
         class={`element ${el().kind}`}
         data-id={props.id}
-        classList={{ selected: props.selected }}
-        style={{
-          transform: `translate(${el().x}px, ${el().y}px)`,
-          width: `${el().w}px`,
-          height: `${el().h}px`,
-          "--remote": props.remote ? actorColor(props.remote.id) : "transparent",
-        }}
+        classList={{ selected: props.selected, agrandie: props.agrandie }}
+        // Agrandie, la carte garde sa place dans le canevas mais en occupe tout le cadre.
+        style={
+          props.agrandie
+            ? { "--remote": "transparent" }
+            : {
+                transform: `translate(${el().x}px, ${el().y}px)`,
+                width: `${el().w}px`,
+                height: `${el().h}px`,
+                "--remote": props.remote ? actorColor(props.remote.id) : "transparent",
+              }
+        }
         onPointerDown={(e) => {
           e.stopPropagation();
           props.onSelect();
@@ -323,12 +525,37 @@ function Element(props: {
           onPointerDown={(e) => drag(e, "move")}
           onDblClick={() => el().target && props.onEnter(el().target!)}
         >
-          <span class="etiquette">{el().kind === "portal" ? "Sous-canevas" : "Note"}</span>
+          <span class="etiquette">{ETIQUETTES[el().kind] ?? "Note"}</span>
+          <Show when={el().kind === "carte"}>
+            <input
+              class="carte-titre"
+              aria-label="Titre de la carte"
+              value={el().text}
+              onPointerDown={(e) => e.stopPropagation()}
+              onInput={(e) => setText(e.currentTarget.value)}
+            />
+          </Show>
           <button class="icon" title="Supprimer" onPointerDown={(e) => e.stopPropagation()} onClick={remove}>
             ×
           </button>
         </div>
 
+        <Show
+          when={el().kind !== "carte"}
+          fallback={
+            <CarteVue
+              sync={sync}
+              id={props.id}
+              onCode={props.onCode}
+              onReglages={props.onReglages}
+              modeles={props.modeles}
+              agrandie={props.agrandie}
+              onAgrandir={props.onAgrandir}
+              onPleinEcran={props.onPleinEcran}
+              onEchap={props.onEchap}
+            />
+          }
+        >
         <Show
           when={el().kind === "portal"}
           fallback={
@@ -356,11 +583,16 @@ function Element(props: {
             <button onClick={() => el().target && props.onEnter(el().target!)}>Entrer →</button>
           </div>
         </Show>
-        <div class="resize" onPointerDown={(e) => drag(e, "resize")} />
+        </Show>
+        <Show when={!props.agrandie}>
+          <div class="resize" onPointerDown={(e) => drag(e, "resize")} />
+        </Show>
       </div>
     </Show>
   );
 }
+
+const ETIQUETTES: Record<string, string> = { portal: "Sous-canevas", carte: "Carte", note: "Note" };
 
 /** Les marques discrètes « observé par X » d'un élément ou du canevas, que
  * l'humain peut retirer (docs/notifier.md). */

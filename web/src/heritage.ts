@@ -3,6 +3,7 @@
 // `binome_store::heritage` (voir docs/securite.md).
 
 import type { ApprovalKind, ApprovalMode, Overrides, Settings } from "./api";
+import { MODES_RESEAU_CARTES } from "./cartes/droits";
 import { MODES_RESEAU } from "./reseau";
 import { CONTAINER_CHOICES } from "./settings";
 
@@ -32,10 +33,16 @@ export type Cle =
   | "contextMax"
   | "compactAt"
   | "observationDelay"
+  | "busRate"
   | "voiceEngine"
   | "voiceModel"
   | "voiceLanguage"
-  | "voiceAutoSend";
+  | "voiceAutoSend"
+  | "cardNetwork"
+  | "cardHistory"
+  | "dropFolder"
+  | "backupEvery"
+  | "backupFiles";
 
 type Valeur = string | number | boolean | string[];
 
@@ -47,9 +54,9 @@ export interface Reglage {
   agent: boolean;
   /** Liste de choix, champ numérique (`nombre`), limite, listes réseau à
    * cocher, domaines à saisir, nombre qu'on laisse vide pour hériter
-   * (`facultatif`), case à cocher, ou modèle de la voix (la liste vient du
-   * moteur). */
-  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele";
+   * (`facultatif`), case à cocher, modèle de la voix (la liste vient du
+   * moteur), ou texte libre (vérifié par le moteur). */
+  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "texte";
   choix?: { valeur: string; libelle: string }[];
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
@@ -99,6 +106,7 @@ const APPROBATIONS: { kind: ApprovalKind; libelle: string }[] = [
   { kind: "push", libelle: "Approbation : push Git" },
   { kind: "network", libelle: "Approbation : accès réseau nouveau" },
   { kind: "flow", libelle: "Approbation : flux créés par un agent" },
+  { kind: "card", libelle: "Approbation : écritures des cartes" },
 ];
 
 export const REGLAGES: Reglage[] = [
@@ -118,11 +126,21 @@ export const REGLAGES: Reglage[] = [
   { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
   { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
   { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
+  // Le débit d'une carte est celui de l'agent qui l'a créée (docs/cartes.md § 12).
+  { cle: "busRate", libelle: "Bus des cartes : événements par seconde et par carte", agent: true, sorte: "nombre", min: 1 },
   // La voix est celle du projet : le champ du fil s'adresse à plusieurs agents.
   { cle: "voiceEngine", libelle: "Voix : transcription", agent: false, sorte: "choix", choix: MOTEURS_VOIX },
   { cle: "voiceModel", libelle: "Voix : modèle", agent: false, sorte: "modele" },
   { cle: "voiceLanguage", libelle: "Voix : langue", agent: false, sorte: "choix", choix: LANGUES },
   { cle: "voiceAutoSend", libelle: "Voix : envoi automatique", agent: false, sorte: "case" },
+  // Les cartes sont celles du projet (docs/cartes.md).
+  { cle: "cardNetwork", libelle: "Réseau des cartes", agent: false, sorte: "choix", choix: MODES_RESEAU_CARTES },
+  { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
+  // C'est l'humain qui dépose (docs/cartes.md § 14).
+  { cle: "dropFolder", libelle: "Dossier des fichiers déposés", agent: false, sorte: "texte" },
+  // Les sauvegardes sont celles du projet (docs/sauvegardes.md).
+  { cle: "backupEvery", libelle: "Sauvegarde automatique toutes les (heures)", agent: false, sorte: "nombre", min: 0 },
+  { cle: "backupFiles", libelle: "Sauvegarder les fichiers du projet", agent: false, sorte: "case" },
 ];
 
 /** Réglages dont la valeur de l'application dépend du modèle de l'agent
@@ -177,6 +195,7 @@ export function afficher(cle: Cle, valeur: Valeur): string {
     return valeur === 1 ? "1 cœur" : `${valeur} cœurs`;
   }
   if (cle === "contextMax") return valeur === "modele" ? "selon le modèle" : `${valeur.toLocaleString("fr-FR")} jetons`;
+  if (cle === "backupEvery") return valeur === 0 ? "jamais" : `${valeur} h`;
   if (cle === "compactAt") {
     if (valeur === "modele") return "selon le modèle (80 % par défaut)";
     return valeur === 0 ? "jamais" : `${valeur} %`;
@@ -215,10 +234,16 @@ const CHAMPS = [
   "contextMax",
   "compactAt",
   "observationDelay",
+  "busRate",
   "voiceEngine",
   "voiceModel",
   "voiceLanguage",
   "voiceAutoSend",
+  "cardNetwork",
+  "cardHistory",
+  "dropFolder",
+  "backupEvery",
+  "backupFiles",
 ] as const;
 
 /** Les seuls réglages remplacés d'un projet (ou d'un agent), sans valeur nulle. */

@@ -1,0 +1,118 @@
+# Modèles de cartes et de canevas
+
+Un modèle est une carte prête à l'emploi, réglable sans code. Une carte posée
+d'après un modèle en est une **copie** : l'agent ou l'humain l'adapte sans
+toucher au modèle.
+
+## 1. Trois niveaux
+
+| Niveau | Où | Qui l'écrit |
+| --- | --- | --- |
+| livré | dans Binome (`crates/binome-core/livres/<id>/`) | personne |
+| commun à tous les projets | `<projets>/.modeles/<id>.json` | l'humain |
+| du projet | dans son document (`modeles`), donc sauvegardé et partagé avec lui | l'humain, un agent |
+
+Pour un même id, le modèle du projet passe avant le commun, puis le livré.
+Livrés : **Kanban**, **Tableau**, et le canevas **Appareil électronique**.
+
+## 2. Ce que contient un modèle
+
+`id`, `nom`, `version`, `description`, `aide` (le mode d'emploi pour un agent),
+`largeur`, `hauteur`, `html`, `css`, `js`, `parametres` et `manifeste`.
+
+Un paramètre : `nom`, `libelle`, `sorte`, `defaut`, `aide`, et `choix` ou
+`champs` selon la sorte :
+
+| Sorte | Valeur |
+| --- | --- |
+| `texte`, `nombre`, `case`, `choix` | un texte, un nombre, vrai ou faux, une valeur de `choix` |
+| `fichier` | un chemin ou un motif de fichier du projet |
+| `sujet` | un sujet du bus |
+| `agent` | le nom d'un agent ; vide : celui qui a créé la carte |
+| `liste` | des lignes, chacune avec les `champs` et un `id` stable donné par le moteur |
+
+Le moteur vérifie les valeurs (`binome_core::modeles`). Dans le manifeste,
+`{{parametre}}` prend la valeur : régler un fichier ou un sujet donne à la carte
+ce droit et rien d'autre ; un paramètre vide ne laisse rien. Ce qu'on a ajouté au
+manifeste d'une carte reste quand un paramètre change.
+
+Dans la carte, `binome.parametres.lire(nom?)` rend les valeurs. Un paramètre qui
+change recharge la carte ; son état reste.
+
+**Une carte garde** `modele: { id, version, niveau, empreinte }` et `parametres`.
+Quand son code n'est plus celui du modèle (`empreinte`), elle porte la marque
+« Modifiée ». Quand le modèle a une version plus récente, elle porte « Version n
+disponible » : rien ne change sans un geste, et la mise à jour, qui remplace le
+code, laisse l'ancien dans l'historique de la carte.
+
+**Un modèle de canevas** a `canevas: { notes, cartes, canevas }` au lieu d'un code :
+des notes, des cartes (`modele`, `titre`, `parametres`, `etat`) et des
+sous-canevas, posés d'un coup. Tout est vérifié avant d'écrire.
+
+## 3. Outils des agents
+
+- `lister_modeles` : une ligne par modèle.
+- `lire_modele { modele, code? }` : paramètres et mode d'emploi ; le code sur
+  demande.
+- `creer_carte { modele, parametres?, titre?, canevas?, x?, y?, largeur?, hauteur? }`.
+- `modifier_carte { id, parametres?, mettre_a_jour? }`, avec ses autres champs
+  (mais pas `remplacements` et `mettre_a_jour` ensemble).
+- `enregistrer_modele { carte, nom, description? }` : dans le projet seulement ;
+  le même nom fait une nouvelle version.
+- `lire_carte` donne le modèle, les paramètres et le mode d'emploi, et ne répète
+  pas un code inchangé.
+
+La consigne du premier tour dit à l'agent de regarder les modèles avant d'écrire
+une carte. Un projet archivé refuse tout ce qui écrit.
+
+## 4. Kanban et Tableau
+
+**Kanban.** Chaque tâche est une clé d'état `tache:<id>` : `{ titre, detail,
+colonne, ordre }`. On la déplace à la souris, au doigt ou aux flèches ; Entrée ou
+un clic l'ouvre. Une colonne dont la règle est « réveiller un agent » lui envoie
+un message quand une tâche y **arrive**, déplacée par l'humain ou par un autre
+agent, page ouverte ou non : c'est le moteur qui suit les tâches. Garde-fous :
+
+- l'agent qui déplace lui-même n'est pas réveillé ;
+- cinq réveils par minute et par carte, puis un message le dit ;
+- un déplacement par un agent compte dans la limite des échanges entre agents
+  (`relayLimit`) ; rien après un arrêt d'urgence ni dans un projet archivé.
+
+Toute carte dont les paramètres et l'état ont cette forme a ces règles.
+
+**Tableau.** Les lignes sont dans l'état (`ligne:<id>`), ou dans un fichier CSV
+(virgule, point-virgule ou tabulation) relu quand il change sur le disque et
+enregistré par un bouton, avec l'accord de l'humain ; ou reçues d'un sujet du
+bus. Un sujet « publie » envoie `{ colonnes, lignes }` à tout le projet. Un
+fichier `.csv` ou `.tsv` déposé dans le canevas s'ouvre ainsi.
+
+## 5. Interface
+
+« + Modèle » ouvre la bibliothèque : poser, ou effacer un modèle du projet ou
+commun. « Réglages », sur une carte, montre ses paramètres, sa mise à jour et
+« Garder comme modèle » (du projet, ou de tous les projets).
+
+## 6. API
+
+| Route | Effet |
+| --- | --- |
+| `GET /api/projects/{id}/modeles` | les modèles, sans leur code |
+| `POST /api/projects/{id}/modeles { carte, nom, description?, niveau }` | garde une carte |
+| `DELETE /api/projects/{id}/modeles/{niveau}/{modele}` | efface ; les cartes restent |
+| `POST …/modeles/{niveau}/{modele}/poser { canevas, x, y }` | `{ elements }` |
+| `POST /api/projects/{id}/cartes/{carte}/modele { parametres?, maj? }` | règle ou met à jour |
+
+## Limites
+
+- Un paramètre se vérifie avec le schéma d'aujourd'hui du modèle, même si la
+  carte a encore le code d'une version passée.
+- Un modèle de canevas ne s'enregistre pas depuis l'interface.
+- « Lancer un flux » à l'arrivée d'une tâche vient avec le chantier 11, les
+  graphiques, diagrammes et vues 2D et 3D avec 13b et 13c.
+
+## Tests
+
+Unitaires (`binome-core`, `modeles`) : paramètres, manifeste, copie, mise à jour,
+canevas, arrivées. Intégration (`tests/chat/modeles.rs`) : outils, routes, règles
+du kanban, garde-fous, redémarrage. Navigateur (`e2e/modeles.spec.ts`) : kanban à
+la souris et au clavier, réglages, CSV, cartes reliées de deux sous-canevas.

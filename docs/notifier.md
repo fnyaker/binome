@@ -136,10 +136,11 @@ tel quel.
 
 ### Outils MCP (tous les agents qui ont les outils)
 
-- `observer_element { id | canevas, action, consigne?, base?, delai? }` :
-  - `id` (un élément, qui doit exister) **ou** `canevas` (id ou nom, comme
-    `lire_canevas`) ; ni l'un ni l'autre, ou les deux → « Donne id (un
-    élément) ou canevas, pas les deux. » ;
+- `observer_element { id | canevas | sujet, action, consigne?, base?, delai? }` :
+  - `id` (un élément, qui doit exister), `canevas` (id ou nom, comme
+    `lire_canevas`) **ou** `sujet` (un sujet du bus des cartes,
+    [cartes.md](cartes.md) § 12, publié ou non) ; aucun, ou plusieurs → « Donne
+    id (un élément), canevas ou sujet : un seul des trois. » ;
   - `action` : `notifier` (un message à l'agent qui observe) ou `sous_agent`
     (Binome crée un sous-agent copie de `base`) ; autre → « Action inconnue :
     « X ». Choisis notifier ou sous_agent. » ;
@@ -231,6 +232,36 @@ ils répondent l'erreur des outils d'écriture.
   est dit dans le fil : « L'observation {oid} de {nom} n'a pas pu créer de
   sous-agent : {erreur} ».
 
+### Observer un sujet du bus des cartes
+
+`observer_element { sujet, action, … }` : chaque publication du sujet (par
+une carte ou un agent, quelle que soit sa portée) réarme le minuteur ;
+l'observation se déclenche après le délai de calme, une rafale (un curseur
+qu'on fait glisser) ne donne donc qu'un message. Son point est l'horodatage du
+dernier événement envoyé (`notify_points`, 8 octets), posé à la création à
+l'horloge du bus : ce qui a été publié avant n'est pas envoyé. Mêmes
+garde-fous que pour un élément (un déclenchement à la fois, projet archivé ou
+arrêté, agent parti). Réponse : `Tu observes le sujet « curseur » (observation
+{oid}) : tu recevras un message quand il sera publié (délai : 0,3 s).` Le
+message :
+
+```
+@Assistant Observation 4c2d1e : le sujet « curseur » a reçu 3 événements.
+
+Le dernier, de carte « Curseur » (projet, horodatage 1766311200123) :
+{"valeur":3}
+
+Consigne : Recalcule.
+
+Lis-les avec lire_evenements (sujet « curseur », depuis 1766311200000).
+```
+
+Avec `sous_agent`, la mission dit la même chose (« Regarde ces événements. »
+sans consigne), suivie de « Rends compte à {nom} avec ecrire dans ce
+canal. ». `lister_observations` écrit « le sujet « curseur » » ;
+`ne_plus_observer` accepte aussi le nom du sujet. Une observation de sujet n'a
+pas de marque sur le canevas.
+
 ### Interface
 
 - Une marque discrète « observé par {nom} » (« (sous-agent) » pour l'autre
@@ -269,13 +300,13 @@ observes. »
 | Unitaires (`binome-core`, `observations`) | rangement, remplacement, retrait, entrées illisibles |
 | Unitaires (`binome-store`) | pairs du moteur et points dans le journal ; `observationDelay` à trois niveaux et ses bornes |
 | Unitaires (`binome-server`, `calme`) | minuteur avec horloge simulée (`tokio::time::pause`) : réarmement, une seule fois, clés indépendantes, annulation |
+| Intégration (`tests/chat/bus.rs`) | observation d'un sujet : une rafale, un message, la liste, le retrait par le sujet, un sous-agent |
 | Intégration (`tests/chat/notifier.rs`) | bouton → message (agent par défaut, un autre, `@tous`, rien en attente), point gardé après réouverture, observation → notification après la frappe, observation de canevas avec le réglage, observation → sous-agent et limite, humain qui retire, arguments, deux observations et leurs points, sous-agent occupé, bouton après un arrêt et dans un projet archivé, agent parti, projet archivé et arrêt d'urgence |
 | Front (`notifier.ts`, `chat.ts`, `schema.ts`, `settings.ts`, `heritage.ts`) | menu, compteur, message, marques, retrait, réglage |
 | Navigateur (`e2e/notifier.spec.ts`) | l'agent observe une note, l'humain la modifie, la notification arrive ; le bouton envoie le reste ; l'humain retire l'observation |
 
 ## Ce qui reste
 
-- `observer_element` sur un **sujet** du bus d'événements : chantier 4b.
 - Les documents (sections, textes) ne sont pas suivis : seulement le canevas.
 - Une observation dont l'élément est supprimé reste (elle se déclenche une
   fois, « supprimé », puis ne voit plus rien) ; l'agent ou l'humain la retire.

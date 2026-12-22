@@ -75,6 +75,7 @@ export const APPROVAL_KINDS: { kind: ApprovalKind; label: string }[] = [
   { kind: "push", label: "Push Git" },
   { kind: "network", label: "Accès réseau nouveau" },
   { kind: "flow", label: "Flux créé par un agent" },
+  { kind: "card", label: "Écriture d'une carte" },
 ];
 
 /** Le titre de la carte d'une demande (anciennes demandes : celle du harness). */

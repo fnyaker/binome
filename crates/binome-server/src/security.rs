@@ -55,7 +55,7 @@ fn token_from(headers: &HeaderMap, query: Option<&str>) -> Option<String> {
 }
 
 /// `host[:port]` désigne-t-il la machine locale ?
-fn is_local_authority(authority: &str) -> bool {
+pub(crate) fn is_local_authority(authority: &str) -> bool {
     let host = if authority.starts_with('[') {
         authority.split_inclusive(']').next().unwrap_or(authority)
     } else {

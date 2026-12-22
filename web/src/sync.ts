@@ -33,12 +33,27 @@ export interface PresenceState {
 }
 
 type ServerMsg =
-  | { type: "welcome"; peers: Peer[] }
+  | { type: "welcome"; peers: Peer[]; readOnly?: boolean }
   | { type: "presence"; peer: Peer }
   | { type: "leave"; actorId: string }
   | { type: "error"; message: string }
   | { type: "closed"; reason: string }
+  | ({ type: "bus" } & MessageBus)
+  | { type: "fichiers"; changements: FichiersCarte[] }
   | ChatServerMsg;
+
+/** Les fichiers d'une carte qui ont changé sur le disque (docs/cartes.md § 14). */
+export interface FichiersCarte {
+  carte: string;
+  chemins: { chemin: string; existe: boolean }[];
+}
+
+/** Un événement du bus des cartes et les cartes qui le reçoivent
+ * (docs/cartes.md § 12) : le moteur a déjà fait le routage. */
+export interface MessageBus {
+  evenement: { sujet: string; horodatage: number } & Record<string, unknown>;
+  cartes: string[];
+}
 
 export class ProjectSync {
   readonly doc = new LoroDoc();
@@ -49,11 +64,14 @@ export class ProjectSync {
   readonly peers: () => Record<string, Peer>;
   /** Raison donnée par le moteur quand il ferme le projet (supprimé…). */
   readonly closedReason: () => string | null;
+  /** Projet plus récent que ce Binome : rien ne s'y écrit (docs/sauvegardes.md). */
+  readonly readOnly: () => boolean;
   /** Conversation avec les agents : messages, états des agents, autorisations. */
   readonly chat: () => ChatState;
 
   private setState: (v: any) => void;
   private setStatus: (s: Status) => void;
+  private setReadOnly: (r: boolean) => void;
   private setReady: (r: boolean) => void;
   private setPeers: (f: (p: Record<string, Peer>) => Record<string, Peer>) => void;
   private setClosedReason: (r: string) => void;
@@ -64,6 +82,8 @@ export class ProjectSync {
   private retry = 500;
   private unsentOffline = false;
   private presenceTimer: number | undefined;
+  private abonnesBus = new Set<(m: MessageBus) => void>();
+  private abonnesFichiers = new Set<(changements: FichiersCarte[]) => void>();
   private pendingPresence: PresenceState | null = null;
 
   constructor(
@@ -75,6 +95,7 @@ export class ProjectSync {
     this.setState = setState;
     // Stryker disable next-line StringLiteral: connect() fixe aussitôt l'état.
     [this.status, this.setStatus] = createSignal<Status>("connecting");
+    [this.readOnly, this.setReadOnly] = createSignal(false);
     [this.ready, this.setReady] = createSignal(false);
     [this.peers, this.setPeers] = createSignal<Record<string, Peer>>({});
     [this.closedReason, this.setClosedReason] = createSignal<string | null>(null);
@@ -92,8 +113,21 @@ export class ProjectSync {
 
   /** Modifie le projet. Toute écriture passe par ici pour être validée et envoyée. */
   edit(fn: (doc: LoroDoc) => void, message?: string) {
+    if (this.readOnly()) return;
     fn(this.doc);
     this.doc.commit(message ? { message } : undefined);
+  }
+
+  /** Reçoit les événements du bus des cartes ; rend de quoi se désabonner. */
+  surBus(f: (m: MessageBus) => void): () => void {
+    this.abonnesBus.add(f);
+    return () => this.abonnesBus.delete(f);
+  }
+
+  /** Reçoit les fichiers changés sur le disque ; rend de quoi se désabonner. */
+  surFichiers(f: (changements: FichiersCarte[]) => void): () => void {
+    this.abonnesFichiers.add(f);
+    return () => this.abonnesFichiers.delete(f);
   }
 
   /** Partage la présence (limité à ~20 envois par seconde). */
@@ -132,7 +166,7 @@ export class ProjectSync {
   }
 
   private sendChat(msg: ChatClientMsg): boolean {
-    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    if (this.ws?.readyState !== WebSocket.OPEN || this.readOnly()) return false;
     this.ws.send(JSON.stringify(msg));
     return true;
   }
@@ -199,6 +233,7 @@ export class ProjectSync {
   private onControl(msg: ServerMsg) {
     switch (msg.type) {
       case "welcome":
+        this.setReadOnly(!!msg.readOnly);
         this.setPeers(() => Object.fromEntries(msg.peers.map((p) => [p.actor.id, p])));
         break;
       case "presence":
@@ -214,6 +249,12 @@ export class ProjectSync {
         break;
       case "error":
         console.error("Binome :", msg.message);
+        break;
+      case "bus":
+        for (const f of this.abonnesBus) f({ evenement: msg.evenement, cartes: msg.cartes });
+        break;
+      case "fichiers":
+        for (const f of this.abonnesFichiers) f(msg.changements);
         break;
       case "closed":
         this.setClosedReason(msg.reason);

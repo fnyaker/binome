@@ -15,6 +15,8 @@
 //! - `GET|PUT|DELETE /api/secrets`        — coffre de secrets (noms seulement en lecture)
 //! - `GET  /api/projects/{id}/audit`      — journal d'audit filtré (`agent`, `kind`, `q`, `before`, `limit`)
 //! - `GET  /api/projects/{id}/handoffs`   — résumés de passation (`agent`, `limit`, voir `docs/contexte.md`)
+//! - `/api/projects/{id}/cartes/{carte}/fichiers/…` — fichiers liés à une carte (voir `docs/cartes.md` § 14)
+//! - `POST /api/projects/{id}/fichiers/deposer` — fichier déposé dans le canevas ou collé dans le fil
 //! - `/api/voix…`                         — saisie vocale : outils du PC, modèles, transcription (voir `docs/voix.md`)
 //! - tout le reste                        — interface web embarquée
 //!
@@ -23,15 +25,21 @@
 
 mod assets;
 mod bridge;
+mod bus;
 mod calme;
+mod cartes;
 mod chat;
 mod coffre;
+mod fichiers;
 mod mcp;
+mod modeles;
 mod notifier;
 mod observations;
 mod reseau;
 mod room;
+pub(crate) mod sauvegardes;
 mod security;
+mod surveillance;
 mod voix;
 mod ws;
 
@@ -57,6 +65,8 @@ use serde::Deserialize;
 use tokio::net::TcpListener;
 
 pub use bridge::mcp_bridge;
+pub use cartes::api::reseau_json;
+pub use cartes::origine::serve_cards;
 pub use room::Room;
 
 /// État partagé par toutes les requêtes.
@@ -77,6 +87,10 @@ struct Inner {
     voice: Arc<Voice>,
     /// Le dossier des modèles quand le réglage `modelsDir` est absent.
     default_models: PathBuf,
+    /// L'origine des cartes (port, billets des pages).
+    origine: cartes::origine::Origine,
+    /// Les sauvegardes en cours et leurs erreurs.
+    sauvegardes: sauvegardes::Suivi,
 }
 
 impl AppState {
@@ -119,6 +133,8 @@ impl AppState {
                 rooms: Mutex::new(HashMap::new()),
                 voice,
                 default_models,
+                origine: Default::default(),
+                sauvegardes: Default::default(),
             }),
         }
     }
@@ -135,6 +151,14 @@ impl AppState {
     pub fn voice_search(agents: &Agents) -> binome_voix::Search {
         let agents = agents.clone();
         Arc::new(move || (agents.search_dirs(), agents.home()))
+    }
+
+    pub(crate) fn origine(&self) -> &cartes::origine::Origine {
+        &self.inner.origine
+    }
+
+    pub(crate) fn sauvegardes(&self) -> &sauvegardes::Suivi {
+        &self.inner.sauvegardes
     }
 
     pub fn voice(&self) -> &Arc<Voice> {
@@ -198,6 +222,7 @@ impl AppState {
         if let Some(r) = rooms.get(id) {
             return Ok(r.clone());
         }
+        self.convertir(id)?;
         let room = Room::load(
             &self.inner.store,
             id,
@@ -237,9 +262,11 @@ impl AppState {
     /// PC et le dossier des projets.
     fn with_forbidden<T>(&self, check: impl FnOnce(&Forbidden) -> T) -> T {
         let home = self.agents().home();
+        let backups = self.dossier_sauvegardes(&self.store().settings().unwrap_or_default());
         check(&Forbidden {
             home: home.as_deref(),
             projects: self.store().root(),
+            backups: &backups,
         })
     }
 
@@ -320,8 +347,100 @@ pub fn router(state: AppState) -> Router {
         .route("/api/projects/{id}/handoffs", get(handoffs))
         .route("/api/network-lists", get(network_lists))
         .route(
+            "/api/cartes/manifeste",
+            post(cartes::api::verifier_manifeste),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/adresse",
+            get(cartes::api::adresse),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/erreurs",
+            post(cartes::api::erreur),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/modifier",
+            post(cartes::api::modifier),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/demander",
+            post(cartes::api::demander),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/emettre",
+            post(cartes::api::emettre),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/ecouter",
+            get(cartes::api::ecouter),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/versions",
+            get(cartes::api::versions),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/versions/{n}",
+            get(cartes::api::version),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/versions/{n}/retour",
+            post(cartes::api::retour),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/fichiers/lire",
+            get(cartes::fichiers::lire),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/fichiers/url",
+            get(cartes::fichiers::url),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/fichiers/lister",
+            get(cartes::fichiers::lister),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/fichiers/motif",
+            get(cartes::fichiers::motif),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/fichiers/ecrire",
+            post(cartes::fichiers::ecrire).layer(axum::extract::DefaultBodyLimit::max(
+                cartes::fichiers::MAX_ECRITURE * 2,
+            )),
+        )
+        .route(
+            "/api/projects/{id}/modeles",
+            get(modeles::lister).post(modeles::enregistrer),
+        )
+        .route(
+            "/api/projects/{id}/modeles/{niveau}/{modele}",
+            axum::routing::delete(modeles::effacer),
+        )
+        .route(
+            "/api/projects/{id}/modeles/{niveau}/{modele}/poser",
+            post(modeles::poser),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/modele",
+            post(modeles::regler),
+        )
+        .route(
+            "/api/projects/{id}/fichiers/deposer",
+            post(cartes::fichiers::deposer).layer(axum::extract::DefaultBodyLimit::disable()),
+        )
+        .route(
             "/api/secrets",
             get(coffre::list).put(coffre::put).delete(coffre::delete),
+        )
+        .route("/api/sauvegardes", get(sauvegardes::lister))
+        .route("/api/projects/{id}/sauvegardes", post(sauvegardes::faire))
+        .route(
+            "/api/sauvegardes/{id}/{nom}",
+            axum::routing::delete(sauvegardes::supprimer),
+        )
+        .route(
+            "/api/sauvegardes/{id}/{nom}/restaurer",
+            post(sauvegardes::restaurer),
         )
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route_layer(middleware::from_fn_with_state(
@@ -360,6 +479,8 @@ pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()>
             let _ = tokio::task::spawn_blocking(move || s.flush_all()).await;
         }
     });
+
+    state.planifier_sauvegardes(sauvegardes::PERIODE);
 
     let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(listener, app)
@@ -521,7 +642,12 @@ async fn put_settings(
     binome_store::contexte::validate_settings(&settings).map_err(ApiError::BadRequest)?;
     heritage::validate_observation_delay(settings.observation_delay)
         .map_err(ApiError::BadRequest)?;
+    heritage::validate_bus_rate(settings.bus_rate).map_err(ApiError::BadRequest)?;
+    binome_core::fichiers::verifier_dossier_depot(&settings.drop_folder)
+        .map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_voice(&settings).map_err(ApiError::BadRequest)?;
+    binome_store::settings::validate_backups(&settings, s.store().root())
+        .map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;
     // Les secrets se règlent par `/api/secrets` : une page restée ouverte
@@ -671,6 +797,7 @@ impl From<StoreError> for ApiError {
     fn from(e: StoreError) -> Self {
         match e {
             StoreError::NotFound(id) | StoreError::BadId(id) => ApiError::NotFound(id),
+            StoreError::ReadOnly(_) => ApiError::Conflict(e.to_string()),
             e => ApiError::Internal(e.into()),
         }
     }

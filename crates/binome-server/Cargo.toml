@@ -24,6 +24,9 @@ mime_guess.workspace = true
 futures-util.workspace = true
 reqwest.workspace = true
 tempfile.workspace = true
+walkdir.workspace = true
+notify.workspace = true
+base64.workspace = true
 
 # Deux binaires pour les tests d'intégration seulement : cargo les construit
 # avec les tests, aucune compilation n'a lieu pendant qu'ils tournent.

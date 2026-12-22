@@ -41,6 +41,8 @@ pub struct Room {
     saving: Mutex<()>,
     /// Projet supprimé : plus de sauvegarde, les connexions se ferment.
     closed: AtomicBool,
+    /// Projet plus récent que Binome : rien ne s'y écrit.
+    lecture_seule: bool,
     chat: Chat,
     /// La salle elle-même, pour les minuteurs qui la rappellent.
     pub(crate) me: Weak<Room>,
@@ -51,6 +53,12 @@ pub struct Room {
     pub(crate) calme: Calme,
     /// Pour chaque observation `sous_agent`, le dernier sous-agent envoyé.
     pub(crate) spawned: Mutex<HashMap<String, String>>,
+    /// Les erreurs et les demandes des cartes (voir `docs/cartes.md`).
+    pub(crate) cartes: crate::cartes::Suivi,
+    /// Le bus d'événements des cartes : dernières valeurs, historique, débit.
+    pub(crate) bus: Mutex<binome_core::bus::Bus>,
+    /// La surveillance des fichiers que lisent les cartes.
+    pub(crate) liens: crate::cartes::fichiers::Liens,
 }
 
 impl Room {
@@ -61,13 +69,15 @@ impl Room {
         mcp: Arc<McpLauncher>,
         coffre: Arc<Coffre>,
     ) -> anyhow::Result<Arc<Self>> {
+        let lecture_seule = store.project(id)?.read_only;
         let doc = store.load_doc(id)?;
         let journal = store.journal(id)?;
         journal.add_engine_peer(doc.peer_id())?;
         let engine_peers = journal.engine_peers()?;
+        let bus = crate::bus::charger(&journal);
         let (tx, _) = broadcast::channel(1024);
         let chat = Chat::new(id, store.clone(), agents.clone(), tx.clone(), mcp, coffre)?;
-        Ok(Arc::new_cyclic(|me| Self {
+        let room = Arc::new_cyclic(|me| Self {
             id: id.to_string(),
             doc: Mutex::new(doc),
             journal: Mutex::new(journal),
@@ -76,17 +86,34 @@ impl Room {
             dirty: AtomicBool::new(false),
             saving: Mutex::new(()),
             closed: AtomicBool::new(false),
+            lecture_seule,
             chat,
             me: me.clone(),
             engine_peers: Mutex::new(engine_peers),
             calme: Calme::default(),
             spawned: Mutex::new(HashMap::new()),
-        }))
+            cartes: Default::default(),
+            bus: Mutex::new(bus),
+            liens: Default::default(),
+        });
+        room.regler_fichiers();
+        room.retenir_les_taches();
+        Ok(room)
     }
 
     /// La conversation du projet.
     pub fn chat(&self) -> &Chat {
         &self.chat
+    }
+
+    pub fn lecture_seule(&self) -> bool {
+        self.lecture_seule
+    }
+
+    /// Refuse d'écrire dans un projet ouvert en lecture seule.
+    fn modifiable(&self) -> anyhow::Result<()> {
+        anyhow::ensure!(!self.lecture_seule, "projet ouvert en lecture seule");
+        Ok(())
     }
 
     pub fn snapshot(&self) -> anyhow::Result<Vec<u8>> {
@@ -97,6 +124,7 @@ impl Room {
     /// Applique une mise à jour reçue d'un client, la journalise et la
     /// relaie aux autres connexions.
     pub fn apply_remote(&self, from: ConnId, actor: &Actor, update: &[u8]) -> anyhow::Result<()> {
+        self.modifiable()?;
         let (before, after) = {
             let doc = self.doc.lock().unwrap();
             let before = doc.oplog_vv();
@@ -116,6 +144,7 @@ impl Room {
             self.human_edited(&before, &after);
         }
         self.schedule_pending();
+        self.cards_changed(actor, &before, &after);
         Ok(())
     }
 
@@ -127,13 +156,15 @@ impl Room {
         summary: &str,
         f: impl FnOnce(&LoroDoc) -> Result<T, CoreError>,
     ) -> anyhow::Result<T> {
-        let (out, update) = {
+        self.modifiable()?;
+        let (out, update, before, after) = {
             let doc = self.doc.lock().unwrap();
             let before = doc.oplog_vv();
             let out = f(&doc)?;
             doc.set_next_commit_message(summary);
             doc.commit();
-            (out, doc.export(ExportMode::updates(&before))?)
+            let update = doc.export(ExportMode::updates(&before))?;
+            (out, update, before, doc.oplog_vv())
         };
         self.journal
             .lock()
@@ -145,6 +176,7 @@ impl Room {
             Message::Binary(Frame::Update(update).encode().into()),
         );
         self.schedule_pending();
+        self.cards_changed(actor, &before, &after);
         Ok(out)
     }
 
