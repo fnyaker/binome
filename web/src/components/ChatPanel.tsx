@@ -1,6 +1,6 @@
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on } from "solid-js";
 
-import { ProjectAgent, actorColor, api } from "../api";
+import { ProjectAgent, actorColor } from "../api";
 import {
   Activity,
   Channel,
@@ -23,11 +23,13 @@ import {
   unreadCounts,
 } from "../chat";
 import { commandesDe, completeCommand, insertCommand } from "../contexte";
-import { imagesDe, mentionCollage, nomCollage } from "../fichiers";
+import { fichiersDe, imagesDe, porteDesFichiers } from "../fichiers";
 import { Inline, parseMarkdown } from "../markdown";
 import { permissionLabel } from "../securite";
 import { ProjectSync } from "../sync";
 import { insertText } from "../voix";
+import { BoutonsImage, ImagesJointes, TemoinPartage, creerCaptures } from "./Captures";
+import ImageJointe from "./ImageJointe";
 import Micro from "./Micro";
 
 const TOOL_LABELS = { pending: "en attente", in_progress: "en cours", completed: "terminé", failed: "échec" };
@@ -162,7 +164,7 @@ function PermissionCard(props: { permission: Permission; sync: ProjectSync }) {
   );
 }
 
-function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSync; permissions: Permission[] }) {
+function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSync; permissions: Permission[]; canevas: string }) {
   const m = () => props.m;
   return (
     <article
@@ -198,6 +200,11 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
           <Markdown text={m().text} agents={props.agents} />
         </Show>
       </Show>
+      <Show when={(m().images ?? []).length > 0}>
+        <div class="context-chips" aria-label="Images jointes">
+          <For each={m().images}>{(i) => <ImageJointe sync={props.sync} image={i} canevas={props.canevas} />}</For>
+        </div>
+      </Show>
       <Show when={(m().context ?? []).length > 0}>
         <div class="context-chips" aria-label="Contexte joint">
           <For each={m().context}>
@@ -227,6 +234,8 @@ export default function ChatPanel(props: {
   attach?: { n: number; items: ContextItem[] } | null;
   /** Projet archivé : les agents ne travaillent pas. */
   archived?: boolean;
+  /** Le canevas affiché : une image du fil s'y pose. */
+  canevas: string;
 }) {
   const { sync } = props;
   const chat = () => sync.chat();
@@ -334,7 +343,7 @@ export default function ChatPanel(props: {
       : completeCommand(text(), caret(), commandesDe(chat().commands, to().map((a) => a.id))),
   );
   let input: HTMLTextAreaElement | undefined;
-  /** Insère des mots (dictée, image collée) au curseur du champ. */
+  /** Insère des mots (dictée) au curseur du champ. */
   const inserer = (mots: string) => {
     const r = insertText(text(), input?.selectionStart ?? text().length, mots);
     setText(r.text);
@@ -345,20 +354,24 @@ export default function ChatPanel(props: {
       input?.setSelectionRange(r.caret, r.caret);
     });
   };
-  // Une image collée dans le fil est copiée dans le dossier de travail ; le
-  // message dit où (docs/cartes.md § 14). Un texte collé reste un texte.
-  const [collageRate, setCollageRate] = createSignal<string | null>(null);
+  // Images jointes et partage d'écran (docs/captures.md).
+  const captures = creerCaptures({
+    sync,
+    agents: () => props.agents,
+    mentionnables: mentionable,
+    destinataires: to,
+    canal: current,
+    texte: text,
+    ouvrir: () => props.open || props.onToggle(),
+  });
+  /** Le champ est là : il y a un agent à qui écrire. */
+  const composable = () => props.open && props.agents.length > 0;
+  /** Une image collée se joint ; un texte collé reste un texte. */
   const coller = (e: ClipboardEvent) => {
     const images = imagesDe(e.clipboardData);
     if (images.length === 0) return;
     e.preventDefault();
-    setCollageRate(null);
-    for (const f of images) {
-      api
-        .deposer(sync.projectId, f, nomCollage(f))
-        .then((r) => inserer(mentionCollage(r.chemin)))
-        .catch((err: Error) => setCollageRate(`Image non collée : ${err.message}`));
-    }
+    void captures.joindre(images);
   };
   let list: HTMLDivElement | undefined;
   let stick = true;
@@ -402,13 +415,26 @@ export default function ChatPanel(props: {
       input?.setSelectionRange(r.caret, r.caret);
     });
   };
-  const send = () => {
-    const t = text().trim();
-    if (!t) return;
-    if (sync.say(t, current(), context())) {
+  // Un texte ou des images ; une commande de Binome n'emporte pas d'image.
+  const pretAPartir = () =>
+    !captures.envoi() && !captures.bloque() && (!!text().trim() || captures.jointes().length > 0);
+  /** Envoie le champ, ou `autre` à sa place (même message, autre agent). */
+  const send = async (autre?: string) => {
+    if (captures.envoi() || (autre === undefined && !pretAPartir())) return;
+    const saisi = text();
+    const t = (autre ?? saisi).trim();
+    const [canal, contexte] = [current(), context()];
+    const avecImages = captures.jointes().length > 0 && !captures.commande();
+    const images = avecImages ? await captures.televerser() : [];
+    if (!images) return;
+    if (sync.say(t, canal, contexte, images)) {
+      if (avecImages) captures.vider();
       setContext([]);
-      setText("");
-      setCaret(0);
+      // Ce qui a été tapé pendant l'envoi des images reste.
+      if (text() === saisi) {
+        setText("");
+        setCaret(0);
+      }
       setUnsent(false);
       stick = true;
     } else setUnsent(true);
@@ -439,12 +465,23 @@ export default function ChatPanel(props: {
     }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
-      send();
+      void send();
     }
   };
 
   return (
-    <aside class="chat-panel" classList={{ collapsed: !props.open }} aria-label="Conversation">
+    <aside
+      class="chat-panel"
+      classList={{ collapsed: !props.open }}
+      aria-label="Conversation"
+      onDragOver={(e) => composable() && porteDesFichiers(e.dataTransfer) && e.preventDefault()}
+      onDrop={(e) => {
+        if (!composable() || !porteDesFichiers(e.dataTransfer)) return;
+        e.preventDefault();
+        void captures.joindre(fichiersDe(e.dataTransfer));
+      }}
+    >
+      <TemoinPartage c={captures} />
       <Show
         when={props.open}
         fallback={
@@ -548,7 +585,7 @@ export default function ChatPanel(props: {
 
         <div class="chat-messages" role="log" aria-label="Messages" ref={list} onScroll={onScroll}>
           <For each={shown()} fallback={<p class="muted small chat-empty">Aucun message pour l'instant.</p>}>
-            {(m) => <Message m={m} agents={mentionable()} sync={sync} permissions={permissionsFor(m.id)} />}
+            {(m) => <Message m={m} agents={mentionable()} sync={sync} permissions={permissionsFor(m.id)} canevas={props.canevas} />}
           </For>
           <For each={current() === FIL ? orphans() : []}>{(p) => <PermissionCard permission={p} sync={sync} />}</For>
         </div>
@@ -629,6 +666,7 @@ export default function ChatPanel(props: {
                 </For>
               </div>
             </Show>
+            <ImagesJointes c={captures} envoyer={(t) => void send(t)} />
             <textarea
               ref={input}
               class="chat-text"
@@ -647,6 +685,7 @@ export default function ChatPanel(props: {
               onClick={syncCaret}
               onPaste={coller}
             />
+            <BoutonsImage c={captures} />
             <div class="chat-send-row">
               <span class="chat-recipients muted small" aria-label="Destinataires">
                 → {to().map((a) => a.name).join(", ")}
@@ -655,16 +694,15 @@ export default function ChatPanel(props: {
                 <Micro
                   projectId={sync.projectId}
                   onText={inserer}
-                  onSend={send}
+                  onSend={() => void send()}
                   onFocus={() => input?.focus()}
                 />
-                <button class="send" aria-label="Envoyer" disabled={!text().trim()} onClick={send}>Envoyer</button>
+                <button class="send" aria-label="Envoyer" disabled={!pretAPartir()} onClick={() => void send()}>
+                  {captures.envoi() ? "Envoi…" : "Envoyer"}
+                </button>
               </span>
             </div>
             <Show when={unsent()}><p class="error small">Hors ligne : message non envoyé.</p></Show>
-            <Show when={collageRate()}>
-              <p class="error small" role="alert">{collageRate()}</p>
-            </Show>
           </Show>
         </footer>
       </Show>

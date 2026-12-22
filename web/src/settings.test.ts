@@ -39,6 +39,11 @@ const settings = (): Settings => ({
   backupDays: 7,
   backupWeeks: 4,
   backupExclude: [],
+  imageMaxMb: 5,
+  imageMaxCount: 8,
+  clipSeconds: 5,
+  clipFrames: 4,
+  captureShortcut: "Ctrl+Alt+C",
 });
 
 const harness = (id: string, options: ConfigOption[] = []): Harness => ({

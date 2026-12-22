@@ -35,6 +35,9 @@ done
 # On saute l'image, le relais éventuel et le programme du conteneur.
 shift
 [ "$1" = binome-relais ] && shift
+programme="$1"
 shift
+# `qwen` lit les images, comme sur le PC (e2e/harnais/qwen).
+[ "$programme" = qwen ] && set -- --images "$@"
 cd "$host" || exit 65
 exec "$BINOME_FAUX_HARNESS" "$@"

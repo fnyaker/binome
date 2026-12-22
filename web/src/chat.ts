@@ -16,6 +16,14 @@ export type Activity =
   | { kind: "tool"; id: string; title: string; status: ToolStatus }
   | { kind: "plan"; id: "plan"; entries: PlanEntry[] };
 
+/** Une image du projet, citée par un message (voir docs/captures.md). */
+export interface ImageRef {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+}
+
 export interface ChatMessage {
   id: string;
   channel: string;
@@ -30,6 +38,8 @@ export interface ChatMessage {
   activities: Activity[];
   /** Éléments joints par « Demander à l'agent » (absent sur d'anciens messages). */
   context: ContextItem[];
+  /** Images jointes ; absent : aucune. */
+  images?: ImageRef[];
 }
 
 /** Id du canal commun, toujours présent. */
@@ -110,6 +120,7 @@ export type ChatServerMsg =
         detail: string | null;
         context?: AgentContext | null;
         commands?: HarnessCommand[];
+        images?: boolean | null;
       }[];
       permissions: Permission[];
     }
@@ -123,11 +134,13 @@ export type ChatServerMsg =
   | { type: "permissionDone"; requestId: string }
   | { type: "context"; agentId: string; context: AgentContext | null }
   | { type: "commands"; agentId: string; commands: HarnessCommand[] }
-  | { type: "pending"; counts: Record<string, number> };
+  | { type: "pending"; counts: Record<string, number> }
+  | { type: "agentImages"; agentId: string; images: boolean | null }
+  | { type: "captures"; captures: ImageRef[] };
 
 /** Messages du client vers le moteur. */
 export type ChatClientMsg =
-  | { type: "say"; channel: string; text: string; context?: ContextItem[] }
+  | { type: "say"; channel: string; text: string; context?: ContextItem[]; images?: ImageRef[] }
   | { type: "openChannel"; members: string[]; name?: string }
   | { type: "stop"; agentId?: string }
   | { type: "permit"; requestId: string; optionId: string | null }
@@ -145,6 +158,11 @@ export interface ChatState {
   commands: Record<string, HarnessCommand[]>;
   /** Changements de l'humain en attente, par agent, depuis sa dernière notification. */
   pending: Record<string, number>;
+  /** Chaque agent lit-il les images ? `null` : pas de session, on ne sait pas. */
+  images: Record<string, boolean | null>;
+  /** Captures de `binome capture` en attente ; absent : on ne sait pas
+   * (reconnexion), le moteur n'envoie la liste que si elle n'est pas vide. */
+  captures?: ImageRef[];
   /** Dernière liste d'agents du projet reçue (création ou arrêt de sous-agents). */
   roster?: ProjectAgent[];
   /** Vrai dès que l'historique est arrivé. */
@@ -159,6 +177,7 @@ export const emptyChat = (): ChatState => ({
   contexts: {},
   commands: {},
   pending: {},
+  images: {},
   loaded: false,
 });
 
@@ -175,6 +194,7 @@ export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
         contexts: Object.fromEntries(m.agents.map((a) => [a.agentId, a.context ?? null])),
         commands: Object.fromEntries(m.agents.map((a) => [a.agentId, a.commands ?? []])),
         pending: s.pending,
+        images: Object.fromEntries(m.agents.map((a) => [a.agentId, a.images ?? null])),
       };
     case "message":
       return { ...s, messages: upsert(s.messages, m.message, (x) => x.id) };
@@ -202,6 +222,10 @@ export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
       return { ...s, commands: { ...s.commands, [m.agentId]: m.commands } };
     case "pending":
       return { ...s, pending: m.counts };
+    case "agentImages":
+      return { ...s, images: { ...s.images, [m.agentId]: m.images } };
+    case "captures":
+      return { ...s, captures: m.captures };
   }
 }
 
