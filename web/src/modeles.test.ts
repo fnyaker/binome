@@ -65,6 +65,7 @@ describe("modèles de cartes", () => {
     const l = ["a", "b", "c"];
     expect(deplacer(l, 0, 1)).toEqual(["b", "a", "c"]);
     expect(deplacer(l, 2, -1)).toEqual(["a", "c", "b"]);
+    expect(deplacer(l, 1, -1)).toEqual(["b", "a", "c"]);
     expect(deplacer(l, 0, -1)).toBe(l);
     expect(deplacer(l, 2, 1)).toBe(l);
     expect(l).toEqual(["a", "b", "c"]);

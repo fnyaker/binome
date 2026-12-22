@@ -172,7 +172,12 @@ test("un modèle de canevas : le brochage saisi dans Électronique s'affiche dan
   await expect(page.locator(".element.portal")).toHaveCount(3);
   await entrer(page, "Électronique");
   const b = cadre(page, "Brochage");
-  await b.getByRole("button", { name: "Ajouter une ligne" }).click();
+  // Dans les 100 ms qui suivent l'affichage d'une carte, Chromium donne encore
+  // le clic à la page qui la porte : on recommence tant que rien ne l'a reçu.
+  await expect(async () => {
+    await b.getByRole("button", { name: "Ajouter une ligne" }).click();
+    await expect(b.getByLabel("Broche, ligne 1")).toBeVisible({ timeout: 500 });
+  }).toPass();
   await b.getByLabel("Broche, ligne 1").fill("PA4");
   await b.getByLabel("Signal, ligne 1").fill("CS");
   await b.getByLabel("Signal, ligne 1").blur();
