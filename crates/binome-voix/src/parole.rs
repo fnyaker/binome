@@ -4,8 +4,6 @@
 //! silence invente du texte. Deux détecteurs : Silero VAD quand il est
 //! installé (voir `transcription`), sinon l'énergie de chaque trame.
 
-use crate::audio::RATE;
-
 /// Une plage d'échantillons (à 16 kHz), `start` compris, `end` exclu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Segment {
@@ -44,9 +42,12 @@ const MIN_SILENCE_MS: usize = 300;
 /// Marge gardée de chaque côté.
 const PAD_MS: usize = 200;
 
+/// Échantillons par milliseconde, à 16 kHz.
+const PER_MS: usize = 16;
+
 /// Échantillons à 16 kHz pour `ms` millisecondes.
 const fn samples(ms: usize) -> usize {
-    ms * RATE as usize / 1000
+    ms * PER_MS
 }
 
 /// Trames pour `ms` millisecondes, arrondi au-dessus.
@@ -138,6 +139,7 @@ pub fn chunks(segments: &[Segment], max: usize) -> Vec<Segment> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audio::RATE;
     use crate::audio::tests::sine;
 
     /// `parts` : (secondes, amplitude) mis bout à bout ; 0 pour du silence.
@@ -333,6 +335,7 @@ mod tests {
         assert_eq!(seg(3, 7).len(), 4);
         assert!(seg(3, 3).is_empty());
         assert!(!seg(3, 4).is_empty());
+        assert_eq!(samples(1000), RATE as usize);
         assert_eq!((samples(30), frames(250), frames(300)), (480, 9, 10));
     }
 }
