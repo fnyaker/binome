@@ -127,6 +127,18 @@ describe("flouter", () => {
       }
   });
 
+  it("un pavé fait la moitié du petit côté de la zone", () => {
+    // Un dégradé vers la droite et le bas : chaque pavé a sa couleur.
+    const p = Uint8ClampedArray.from({ length: 250 * 160 * 4 }, (_, i) => {
+      const n = Math.floor(i / 4);
+      return i % 4 === 1 ? Math.floor(n / 250) * 1.5 : n % 250;
+    });
+    mosaique(p, 250, { x: 0, y: 0, w: 250, h: 160 });
+    // Pavés de 80 : trois colonnes, deux rangs.
+    expect(couleurs(p, 250, { x: 0, y: 0, w: 250, h: 1 }).size).toBe(3);
+    expect(couleurs(p, 250, { x: 0, y: 0, w: 1, h: 160 }).size).toBe(2);
+  });
+
   it("une petite zone devient un seul pavé, sans bande étroite au bord", () => {
     const p = bruit(100, 100);
     const petite = { x: 3, y: 4, w: BLOC_FLOU + 5, h: 10 };
@@ -173,6 +185,9 @@ describe("clip : les images clés", () => {
     expect(imagesCles([plat(1)], 4)).toEqual([0]);
     expect(imagesCles([plat(1), plat(1), plat(1)], 4)).toEqual([0]);
     expect(imagesCles([plat(1), plat(1), plat(99), plat(99), plat(1)], 4)).toEqual([0, 2, 4]);
+    // Au seuil exact, une case sur deux cents, elle compte.
+    const fine = new Array(200).fill(0);
+    expect(imagesCles([fine, fine.map((x, i) => (i === 7 ? 200 : x))], 4)).toEqual([0, 1]);
     // Un glissement lent finit par compter : on compare à la dernière gardée.
     expect(imagesCles([plat(0), plat(10), plat(20), plat(30)], 4)).toEqual([0, 2]);
   });
@@ -200,6 +215,7 @@ describe("qui lit les images", () => {
       harness("voit", pret({ promptCapabilities: { image: true } })),
       harness("aveugle", pret({ promptCapabilities: {} })),
       harness("muet", pret(null)),
+      harness("vide", pret({})),
       harness("connexion", { state: "connecting" }),
     ];
     const dit = (session: boolean | null | undefined, h: string) => imagesSelonHarness(session, h, hs);
@@ -208,6 +224,7 @@ describe("qui lit les images", () => {
     expect(dit(null, "voit")).toBe(true);
     expect(dit(undefined, "aveugle")).toBe(false);
     expect(dit(null, "muet")).toBe(false);
+    expect(dit(null, "vide")).toBe(false);
     expect(dit(null, "connexion")).toBeNull();
     expect(dit(null, "absent")).toBeNull();
     expect(imagesSelonHarness(null, "voit", undefined)).toBeNull();

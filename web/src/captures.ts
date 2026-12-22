@@ -151,6 +151,7 @@ export function imagesCles(signatures: number[][], max: number): number[] {
     const e = ecart(signatures[cles[cles.length - 1].rang], s);
     if (e >= SEUIL) cles.push({ rang, ecart: e });
   });
+  // Stryker disable next-line EqualityOperator: à égalité, la suite garde aussi toutes les images.
   if (cles.length <= max) return cles.map((c) => c.rang);
   const milieu = cles
     .slice(1, -1)
@@ -199,7 +200,7 @@ export function lecture(
 /** « A, B et C ». */
 export function aPlat(agents: Mentionable[]): string {
   const noms = agents.map((a) => a.name);
-  return noms.length < 2 ? noms.join("") : `${noms.slice(0, -1).join(", ")} et ${noms[noms.length - 1]}`;
+  return noms.length < 2 ? (noms[0] ?? "") : `${noms.slice(0, -1).join(", ")} et ${noms[noms.length - 1]}`;
 }
 
 /** Ce qu'il faut dire avant l'envoi ; rien si tous lisent les images. */
