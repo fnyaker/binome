@@ -11,6 +11,7 @@ pub(crate) mod api;
 mod certificat;
 mod tailscale;
 
+use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -459,9 +460,22 @@ impl AppState {
     }
 }
 
+/// Un programme lancé pendant qu'un port se libère le retient jusqu'à ce qu'il
+/// démarre pour de bon : on insiste une seconde avant de le dire pris.
 async fn attacher(adresse: SocketAddr) -> Result<TcpListener, String> {
-    TcpListener::bind(adresse)
+    let insister = async {
+        loop {
+            match TcpListener::bind(adresse).await {
+                Err(e) if e.kind() == ErrorKind::AddrInUse => {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+                fini => return fini,
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(1), insister)
         .await
+        .unwrap_or_else(|_| Err(ErrorKind::AddrInUse.into()))
         .map_err(|e| format!("impossible d'écouter sur {adresse} : {e}"))
 }
 
@@ -604,6 +618,23 @@ mod tests {
         a.changer(&store, |l| l.retain(|a| a.id != "1")).unwrap();
         assert!(a.coupure(tel()).is_none(), "révoqué");
         assert!(a.coupure(Some(Associe("2".into()))).is_some());
+    }
+
+    #[tokio::test]
+    async fn un_port_lache_un_peu_tard_est_attendu_pas_un_port_pris() {
+        let pris = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let adresse = pris.local_addr().unwrap();
+        let e = attacher(adresse).await.unwrap_err();
+        assert!(e.contains("impossible d'écouter"), "{e}");
+        // Une adresse qui n'est pas au PC : rien à attendre.
+        let e = attacher(([192, 0, 2, 1], 0).into()).await.unwrap_err();
+        assert!(!e.contains("in use"), "{e}");
+        let lacher = async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            drop(pris);
+        };
+        let (l, ()) = tokio::join!(attacher(adresse), lacher);
+        assert_eq!(l.unwrap().local_addr().unwrap(), adresse);
     }
 
     #[tokio::test]
