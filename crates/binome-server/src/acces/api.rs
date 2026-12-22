@@ -51,12 +51,18 @@ pub(crate) async fn lire(State(s): State<AppState>) -> Result<Json<Value>, ApiEr
 }
 
 /// `PUT /api/acces` : enregistre les réglages, puis ouvre ou ferme l'accès.
-/// En mode Tailscale, Binome publie lui-même ses ports.
+/// En mode Tailscale, Binome publie lui-même ses ports. Un réglage à la fois :
+/// le dernier demandé l'emporte.
 pub(crate) async fn regler(
     State(s): State<AppState>,
     Json(voulu): Json<AccesDistant>,
 ) -> Result<Json<Value>, ApiError> {
     let voulu = voulu.valider().map_err(ApiError::BadRequest)?;
+    if !voulu.actif {
+        // Sans attendre un réglage en cours, que Tailscale peut retenir.
+        s.acces().fermer();
+    }
+    let seul = s.acces().reglage.lock().await;
     let avant = s.store().settings()?.remote;
     let par_tailscale = |r: &AccesDistant| r.actif && r.mode == Mode::Tailscale;
     let outil = tailscale::trouver(&s.agents().search_dirs());
@@ -70,6 +76,11 @@ pub(crate) async fn regler(
             .await
             .map_err(ApiError::Conflict)?;
     }
+    // Avant de retirer les ports, ce qui peut être long aussi.
+    let mut settings = s.store().settings()?;
+    settings.remote = voulu.clone();
+    s.store().save_settings(&settings)?;
+    s.acces().fermer();
     let mut echec = None;
     if let (true, Some(outil)) = (par_tailscale(&avant), &outil) {
         let finis: Vec<u16> = anciens
@@ -78,14 +89,12 @@ pub(crate) async fn regler(
             .collect();
         echec = tailscale::retirer(outil, &finis).await.err();
     }
-    let mut settings = s.store().settings()?;
-    settings.remote = voulu;
-    s.store().save_settings(&settings)?;
-    s.appliquer_acces().await;
+    s.appliquer_reglages().await;
     if let Some(e) = echec {
         // Fermé pour Binome, qui refuse tout ; Tailscale garde un relais inutile.
         s.acces().erreur.lock().unwrap().get_or_insert(e);
     }
+    drop(seul);
     etat(&s).await
 }
 

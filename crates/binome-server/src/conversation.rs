@@ -29,6 +29,7 @@ use tokio::sync::mpsc;
 
 use crate::acces::Associe;
 use crate::room::Room;
+use crate::security::refus_jeton;
 use crate::{ApiError, AppState};
 
 /// Au-delà, le texte exact part : la conversation n'attend pas un modèle lent.
@@ -73,7 +74,9 @@ pub(crate) async fn ouvrir(
     ws: WebSocketUpgrade,
 ) -> Result<Response, ApiError> {
     let room = state.room(&id)?;
-    let coupee = state.acces().coupure(appareil.map(|Extension(a)| a));
+    let Some(coupee) = state.acces().coupure(appareil.map(|Extension(a)| a)) else {
+        return Ok(refus_jeton());
+    };
     Ok(ws
         .max_message_size(1024 * 1024)
         .on_upgrade(move |mut socket| async move {

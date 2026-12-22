@@ -64,6 +64,7 @@ impl Env {
             .send()
             .await
             .unwrap();
+        assert_eq!(r.headers()["x-frame-options"], "DENY", "{chemin}");
         r.headers()["content-security-policy"]
             .to_str()
             .unwrap()
@@ -1489,14 +1490,16 @@ async fn the_card_origin_serves_the_theme_the_bridge_and_the_libraries() {
 }
 
 /// Une carte qui change sa propre adresse ferait sortir ce qu'elle a lu : la
-/// page de Binome ne laisse ses cadres aller que sur l'origine des cartes.
+/// page de Binome ne laisse ses cadres aller que sur l'origine des cartes. Et
+/// aucune page, même du même site (un aperçu), ne met Binome dans un cadre :
+/// elle y détournerait les clics de l'humain.
 #[tokio::test]
 async fn the_page_only_frames_the_origin_of_the_cards() {
     let e = env(two_agents()).await;
     for chemin in ["/", "/index.html", "/projet/x"] {
         assert_eq!(
             e.cadres_permis(chemin).await,
-            "frame-src 'none'; object-src 'none'"
+            "frame-src 'none'; object-src 'none'; frame-ancestors 'none'"
         );
     }
     let origine = e.cartes_origine().await;
@@ -1511,8 +1514,12 @@ async fn the_page_only_frames_the_origin_of_the_cards() {
         assert_eq!(
             e.cadres_permis(chemin).await,
             format!(
-                "frame-src http://localhost:{port} http://127.0.0.1:{port} http://*.localhost:{port}; object-src 'none'"
+                "frame-src http://localhost:{port} http://127.0.0.1:{port} http://*.localhost:{port}; object-src 'none'; frame-ancestors 'none'"
             )
         );
     }
+    // Les cartes, elles, se montrent dans l'interface.
+    let pont = http().get(format!("http://{origine}/pont.js"));
+    let pont = pont.send().await.unwrap();
+    assert!(!pont.headers().contains_key("x-frame-options"));
 }

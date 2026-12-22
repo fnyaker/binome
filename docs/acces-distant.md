@@ -13,7 +13,7 @@ Tout se règle sur le PC, dans Réglages, « Accès depuis un téléphone ». Un
 | À installer sur l'appareil | l'application Tailscale | le certificat de Binome |
 | Le moteur écoute sur | le PC seulement (`127.0.0.1`) | le PC, et l'adresse privée choisie |
 
-**Tailscale.** « Ouvrir l'accès » lance `tailscale serve --bg --https=<port> http://127.0.0.1:<port>` pour chaque port : l'interface, les cartes, et un par aperçu. « Fermer » les retire, sans toucher aux autres services publiés. Binome n'utilise jamais Funnel, qui ouvre à Internet. Si Tailscale refuse, son message s'affiche avec les commandes ; sur certains systèmes, il faut d'abord `sudo tailscale set --operator=$USER`.
+**Tailscale.** « Ouvrir l'accès » lance `tailscale serve --bg --https=<port> http://127.0.0.1:<port>` pour chaque port : l'interface, les cartes, et un par aperçu. « Fermer » les retire, sans toucher aux autres services publiés. Binome n'utilise jamais Funnel, qui ouvre à Internet. Les réglages s'appliquent un à la fois, dans l'ordre demandé : une ouverture lente ne défait pas une fermeture faite entre-temps. Une fermeture coupe les appareils aussitôt, même si Tailscale fait attendre la suite. Si Tailscale refuse, son message s'affiche avec les commandes ; sur certains systèmes, il faut d'abord `sudo tailscale set --operator=$USER`.
 
 **Certificat.** Binome fait une autorité locale (`.certificat/` dans le dossier des projets, clé lisible par l'humain seul). Sur l'appareil, ouvrir une fois `https://<adresse>:<port>/certificat-binome.crt` malgré l'avertissement, puis l'installer. Elle ne peut signer que des adresses de réseau privé (10/8, 172.16/12, 192.168/16, 100.64/10) : la voler ne permet pas d'imiter un site. Le certificat du serveur est refait à chaque ouverture, pour 396 jours ; un moteur qui tourne plus longtemps sans redémarrer doit rouvrir l'accès. Si l'adresse du PC change, la choisir de nouveau.
 
@@ -21,7 +21,7 @@ Tout se règle sur le PC, dans Réglages, « Accès depuis un téléphone ». Un
 
 « Associer un appareil » montre un QR et un code de dix caractères, valable cinq minutes, une seule fois, et abandonné après dix essais faux. L'appareil l'échange contre **son** jeton (`POST /api/associer`), gardé dans son navigateur. Sur iOS, l'application installée n'a pas la mémoire de Safari : elle demande son propre code.
 
-Le moteur ne garde qu'une empreinte SHA-256 du jeton (`appareils.json`). « Retirer » ferme aussitôt les connexions de l'appareil ; fermer l'accès les ferme toutes.
+Le moteur ne garde qu'une empreinte SHA-256 du jeton (`appareils.json`). « Retirer » ferme aussitôt les connexions de l'appareil ; fermer l'accès les ferme toutes. Une connexion s'abonne à ces coupures, puis revérifie l'appareil : une révocation faite pendant qu'elle s'ouvre l'arrête aussi. Tout ce que l'appareil connaissait s'éteint avec lui : voir « Cartes et aperçus ».
 
 ## Ce qu'un appareil peut faire
 
@@ -37,7 +37,9 @@ Travailler : projets, fil, cartes, voix, approbations, arrêt d'urgence, recette
 
 ## Cartes et aperçus
 
-Les cartes gardent leur origine à part : même nom, port suivant. Sur le PC, chaque aperçu d'application a son nom (`apercu-….localhost`) ; de loin, il prend un **port** (3 réservés par défaut, 0 à 8), le moins récemment demandé cédant le sien. Le port seul ne montre rien : l'adresse donnée par Binome porte un billet, échangé contre un cookie de session. L'application se croit sur `localhost`, ce que les outils de développement attendent. Seule une recette déjà lancée a une adresse de loin.
+Les cartes gardent leur origine à part : même nom, port suivant. Sur le PC, chaque aperçu d'application a son nom (`apercu-….localhost`) ; de loin, il prend un **port** (3 réservés par défaut, 0 à 8), le moins récemment demandé cédant le sien. Le port seul ne montre rien : l'adresse donnée par Binome porte un billet, échangé contre un cookie de session. Deux appareils qui regardent le même aperçu partagent son port. L'application se croit sur `localhost`, ce que les outils de développement attendent. Seule une recette déjà lancée a une adresse de loin.
+
+Les billets des cartes (`/c/…`), de leurs fichiers (`/f/…`) et des aperçus appartiennent à **un** lecteur : cet appareil, ou le PC. Le moteur vérifie à chaque requête que le lecteur est encore associé, l'accès ouvert, et que la requête vient du bon côté. Révoquer un appareil éteint donc ses adresses et ses cookies, et coupe ce qui dure (WebSocket d'un aperçu, réponse sans fin, gros fichier en route), sans rien changer pour les autres appareils ni pour le PC. Après une fermeture puis une réouverture, un appareil encore associé retrouve les siennes. Une page déjà affichée reste à l'écran de l'appareil : la révocation ne l'efface pas.
 
 ## Limites
 

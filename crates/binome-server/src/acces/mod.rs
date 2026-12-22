@@ -16,10 +16,13 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use axum::Router;
+use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{HeaderMap, Method, header};
+use axum::response::Response;
 use binome_store::Store;
 use binome_store::acces::{AccesDistant, Appareil, Mode, trouver};
+use futures_util::{StreamExt, stream};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use tokio::net::TcpListener;
@@ -53,8 +56,27 @@ pub(crate) fn de_l_exterieur(req: &Request) -> bool {
 /// L'en-tête qu'un relais ajoute.
 const RELAIS: &str = "x-forwarded-for";
 
+/// Se termine quand une connexion doit s'arrêter ([`Acces::coupure`]).
+pub(crate) type Coupure = futures_util::future::BoxFuture<'static, ()>;
+
+/// Arrête la réponse `r` quand `coupure` se termine : une erreur, pour qu'une
+/// réponse coupée ne passe pas pour complète.
+pub(crate) fn jusqu_a(coupure: Coupure, r: Response) -> Response {
+    r.map(|corps| {
+        let etat = Some((corps.into_data_stream(), coupure));
+        Body::from_stream(stream::unfold(etat, |etat| async move {
+            let (mut corps, mut coupure) = etat?;
+            tokio::select! {
+                biased;
+                () = &mut coupure => Some((Err(axum::Error::new("accès coupé")), None)),
+                m = corps.next() => Some((m?, Some((corps, coupure)))),
+            }
+        }))
+    })
+}
+
 /// L'appareil qui a présenté son jeton.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Associe(pub(crate) String);
 
 /// Un code d'association vit cinq minutes, et sert une fois.
@@ -130,6 +152,9 @@ pub(crate) struct Acces {
     appareils: Mutex<Result<Vec<Appareil>, String>>,
     /// L'appareil à déconnecter ; `None` : tous.
     coupures: broadcast::Sender<Option<String>>,
+    /// Tenu tant qu'un réglage s'applique : Tailscale peut être lent, et deux
+    /// réglages mêlés laisseraient ouvert un accès que l'humain a fermé.
+    reglage: tokio::sync::Mutex<()>,
 }
 
 fn maintenant() -> String {
@@ -146,6 +171,7 @@ impl Acces {
             code: Mutex::default(),
             appareils: Mutex::new(store.appareils().map_err(|e| e.to_string())),
             coupures: broadcast::channel(16).0,
+            reglage: tokio::sync::Mutex::default(),
         }
     }
 
@@ -153,21 +179,39 @@ impl Acces {
         self.actif.read().unwrap().clone()
     }
 
+    /// Ferme l'accès aussitôt et coupe toutes les connexions des appareils.
+    fn fermer(&self) {
+        let ancien = self.actif.write().unwrap().take();
+        if ancien.is_some() {
+            let _ = self.coupures.send(None);
+        }
+    }
+
     /// Attend que la connexion de cet appareil doive s'arrêter : il est
     /// révoqué, ou l'accès se ferme. Celle du PC (`None`) ne s'arrête jamais.
-    pub(crate) fn coupure(&self, appareil: Option<Associe>) -> impl Future<Output = ()> + use<> {
+    ///
+    /// `None` : c'est déjà le cas. L'abonnement précède la vérification, sinon
+    /// une révocation faite entre les deux passerait inaperçue.
+    pub(crate) fn coupure(&self, appareil: Option<Associe>) -> Option<Coupure> {
+        let Some(Associe(id)) = appareil else {
+            return Some(Box::pin(std::future::pending()));
+        };
         let mut coupures = self.coupures.subscribe();
-        async move {
-            let Some(Associe(id)) = appareil else {
-                return std::future::pending().await;
-            };
-            loop {
-                match coupures.recv().await {
-                    Ok(Some(autre)) if autre != id => {}
-                    _ => return,
-                }
-            }
+        if !self.admet(&id) {
+            return None;
         }
+        Some(Box::pin(async move {
+            while matches!(coupures.recv().await, Ok(Some(autre)) if autre != id) {}
+        }))
+    }
+
+    /// Cet appareil est-il encore associé, et l'accès ouvert ?
+    fn admet(&self, id: &str) -> bool {
+        let appareils = self.appareils.lock().unwrap();
+        self.actif().is_some()
+            && appareils
+                .as_ref()
+                .is_ok_and(|l| l.iter().any(|a| a.id == id))
     }
 
     /// D'où vient une requête reçue sur le port de l'interface ; `None` : elle
@@ -340,15 +384,17 @@ impl AppState {
     /// Ouvre ou ferme l'accès distant selon les réglages. Un échec se lit
     /// dans l'état ; l'accès reste alors fermé.
     pub async fn appliquer_acces(&self) {
+        let _seul = self.acces().reglage.lock().await;
+        self.appliquer_reglages().await;
+    }
+
+    /// Comme [`Self::appliquer_acces`], pour qui tient déjà `reglage`.
+    async fn appliquer_reglages(&self) {
         let reglages = match self.store().settings() {
             Ok(s) => s.remote,
             Err(_) => return,
         };
-        let ancien = self.acces().actif.write().unwrap().take();
-        if ancien.is_some() {
-            let _ = self.acces().coupures.send(None);
-        }
-        drop(ancien);
+        self.acces().fermer();
         *self.acces().erreur.lock().unwrap() = None;
         if !reglages.actif {
             return;
@@ -526,6 +572,34 @@ mod tests {
             privees(toutes.map(|ip| ip.parse().unwrap())),
             ["192.168.1.20", "10.0.0.3"]
         );
+    }
+
+    /// Une révocation faite après la lecture du jeton, avant l'abonnement,
+    /// n'est annoncée à personne : c'est à l'abonnement de la voir.
+    #[tokio::test]
+    async fn une_connexion_ne_commence_pas_apres_la_revocation() {
+        use futures_util::FutureExt;
+        let (_d, store, a) = acces();
+        let tel = || Some(Associe("1".into()));
+        a.changer(&store, |l| {
+            l.push(Appareil::nouveau("1", "Tel", "j", ""));
+            l.push(Appareil::nouveau("2", "Tablette", "k", ""));
+        })
+        .unwrap();
+        assert!(a.coupure(tel()).is_none(), "l'accès est fermé");
+        assert_eq!(a.coupure(None).unwrap().now_or_never(), None, "le PC");
+        ouvrir(&a);
+        let mut ouverte = a.coupure(tel()).unwrap();
+        a.coupures.send(Some("2".into())).unwrap();
+        assert_eq!((&mut ouverte).now_or_never(), None, "un autre appareil");
+        a.coupures.send(Some("1".into())).unwrap();
+        assert_eq!(ouverte.now_or_never(), Some(()));
+        let ouverte = a.coupure(tel()).unwrap();
+        a.coupures.send(None).unwrap();
+        assert_eq!(ouverte.now_or_never(), Some(()), "l'accès se ferme");
+        a.changer(&store, |l| l.retain(|a| a.id != "1")).unwrap();
+        assert!(a.coupure(tel()).is_none(), "révoqué");
+        assert!(a.coupure(Some(Associe("2".into()))).is_some());
     }
 
     #[tokio::test]

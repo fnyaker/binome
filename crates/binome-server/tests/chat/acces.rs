@@ -3,6 +3,7 @@
 //! pas faire, la révocation, les cartes et les aperçus, le certificat local.
 //! `tailscale` est un script.
 
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 use super::fichiers::json_de;
@@ -16,7 +17,8 @@ d=$(dirname "$0")
 echo "$*" >> "$d/tailscale.log"
 case "$1" in
   status) echo '{"BackendState":"Running","Self":{"DNSName":"pc.exemple.ts.net."}}' ;;
-  serve) [ ! -e "$d/refus" ] || { echo "HTTPS n'est pas permis" >&2; exit 1; } ;;
+  serve) [ "$2" != --bg ] || while [ -e "$d/lent" ]; do sleep 0.02; done
+    [ ! -e "$d/refus" ] || { echo "HTTPS n'est pas permis" >&2; exit 1; } ;;
 esac
 "#;
 
@@ -340,6 +342,50 @@ async fn a_device_changes_settings_only_if_allowed_and_revoking_cuts_it() {
     assert_eq!(l.journal_tailscale().last(), Some(&fin));
 }
 
+/// Fermer pendant qu'un autre réglage attend Tailscale : l'accès se coupe
+/// aussitôt, et le réglage lent, fini après, ne le rouvre pas.
+#[tokio::test]
+async fn a_slow_opening_never_undoes_a_later_closing() {
+    let l = loin().await;
+    l.activer().await;
+    let jeton = l.associer("Téléphone").await;
+    let mut ws = l.ws(&jeton).await.unwrap();
+    let lent = l.e.bin.path().join("lent");
+    std::fs::write(&lent, "").unwrap();
+    let avant = l.journal_tailscale().len();
+    let regler = |actif: bool| {
+        l.pc(
+            "PUT",
+            "",
+            json!({ "actif": actif, "nom": NOM, "apercus": 1 }),
+        )
+    };
+    let suite = async {
+        while l.journal_tailscale().len() == avant {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let sante = async || {
+            let r = l.depuis("GET", l.port, "/api/health").send().await;
+            r.unwrap().status()
+        };
+        assert_eq!(sante().await, 200, "le réglage lent n'a rien fermé");
+        let deblocage = async {
+            assert!(se_ferme(&mut ws).await, "sans attendre Tailscale");
+            assert_eq!(sante().await, 403);
+            // Sans verrou, la fermeture irait jusqu'au bout pendant ce temps.
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            std::fs::remove_file(&lent).unwrap();
+        };
+        tokio::join!(regler(false), deblocage).0
+    };
+    let (ouverture, fermeture) = tokio::join!(regler(true), suite);
+    assert_eq!((ouverture.0, fermeture.0), (200, 200));
+    let (_, etat) = l.pc("GET", "", json!(null)).await;
+    assert_eq!(etat["adresse"], Value::Null);
+    assert_eq!(etat["reglages"]["actif"], false);
+    assert!(l.journal_tailscale().last().unwrap().ends_with(" off"));
+}
+
 #[tokio::test]
 async fn a_tailscale_refusal_reaches_the_human_and_nothing_opens() {
     let l = loin().await;
@@ -422,6 +468,252 @@ async fn cards_and_previews_reach_the_device_on_their_own_ports() {
         .vers(&format!("localhost:{port}"), "GET", port, "/a")
         .header("cookie", &cookie);
     assert_eq!(faux.send().await.unwrap().status(), 403);
+}
+
+/// Ce qu'un navigateur garde de Binome : les adresses qu'il a reçues, et le
+/// cookie de l'aperçu.
+struct Connu {
+    page: String,
+    fichier: String,
+    entree: String,
+    cookie: String,
+}
+
+/// Une connexion mise à niveau à travers l'aperçu, qui répond en écho.
+struct Relais(tokio::net::TcpStream);
+
+impl Relais {
+    async fn ouvrir(port: u16, entetes: &str) -> Self {
+        let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let demande =
+            format!("GET /ws HTTP/1.1\r\n{entetes}Connection: Upgrade\r\nUpgrade: echo\r\n\r\n");
+        s.write_all(demande.as_bytes()).await.unwrap();
+        let mut recu = Vec::new();
+        while !recu.ends_with(b"\r\n\r\n") {
+            recu.push(s.read_u8().await.unwrap());
+        }
+        assert!(recu.starts_with(b"HTTP/1.1 101"));
+        let mut r = Self(s);
+        assert!(r.repond().await);
+        r
+    }
+
+    async fn repond(&mut self) -> bool {
+        let mut lu = [0; 6];
+        let echo = async {
+            self.0.write_all(b"coucou").await?;
+            self.0.read_exact(&mut lu).await
+        };
+        let echo = tokio::time::timeout(Duration::from_secs(5), echo).await;
+        echo.is_ok_and(|r| r.is_ok())
+    }
+
+    /// Vrai si le moteur coupe ce relais bientôt, sans rien envoyer.
+    async fn se_coupe(&mut self) -> bool {
+        let fin = tokio::time::timeout(Duration::from_secs(5), self.0.read_u8()).await;
+        fin.is_ok_and(|r| r.is_err())
+    }
+}
+
+/// Vrai si cette réponse sans fin s'arrête bientôt sur une erreur : une
+/// réponse coupée ne passe pas pour complète.
+async fn s_interrompt(mut r: reqwest::Response) -> bool {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match r.chunk().await {
+                Ok(Some(_)) => {}
+                fin => return fin.is_err(),
+            }
+        }
+    })
+    .await
+    .unwrap_or(false)
+}
+
+impl Loin {
+    /// Ce que l'appareil apprend en ouvrant la carte et l'aperçu.
+    async fn connaitre(&self, jeton: &str, carte: &str) -> Connu {
+        let base = format!("/api/projects/{}", self.e.project);
+        let lire = async |chemin: String| {
+            let (code, r) = self.api(jeton, "GET", &chemin, json!(null)).await;
+            assert_eq!(code, 200, "{r}");
+            json_de(&r)
+        };
+        let page = lire(format!("{base}/cartes/{carte}/adresse")).await["adresse"].clone();
+        let page = page.as_str().unwrap();
+        let fichiers = format!("{base}/cartes/{carte}/fichiers");
+        let fichier = lire(format!("{fichiers}/url?chemin=gros.bin")).await["url"].clone();
+        let gros = lire(format!("{fichiers}/lire?chemin=gros.bin")).await;
+        assert_eq!(gros["url"], fichier, "le même jeton");
+        let entree = lire(format!("{base}/recettes")).await["adresses"]["montrer"].clone();
+        let apercu = format!("https://{NOM}:{}", self.cartes + 1);
+        let entree = entree.as_str().unwrap().strip_prefix(&apercu).unwrap();
+        let r = self.depuis("GET", self.cartes + 1, entree).send().await;
+        let r = r.unwrap();
+        assert_eq!(r.status(), 303);
+        let cookie = r.headers()["set-cookie"].to_str().unwrap();
+        Connu {
+            page: page
+                .strip_prefix(&format!("https://{NOM}:{}", self.cartes))
+                .unwrap()
+                .to_string(),
+            fichier: fichier.as_str().unwrap().to_string(),
+            entree: entree.to_string(),
+            cookie: cookie.split(';').next().unwrap().to_string(),
+        }
+    }
+
+    /// Ce que répondent la page, le fichier, l'entrée de l'aperçu et l'aperçu.
+    async fn reponses(&self, c: &Connu) -> [u16; 4] {
+        let apercu = self.cartes + 1;
+        let statut = async |r: reqwest::RequestBuilder| r.send().await.unwrap().status().as_u16();
+        [
+            statut(self.depuis("GET", self.cartes, &c.page)).await,
+            statut(self.depuis("GET", self.cartes, &c.fichier)).await,
+            statut(self.depuis("GET", apercu, &c.entree)).await,
+            statut(self.depuis("GET", apercu, "/a").header("cookie", &c.cookie)).await,
+        ]
+    }
+
+    async fn relais(&self, c: &Connu) -> Relais {
+        let port = self.cartes + 1;
+        let entetes = format!(
+            "Host: {NOM}:{port}\r\nX-Forwarded-For: 100.64.0.9\r\nCookie: {}\r\n",
+            c.cookie
+        );
+        Relais::ouvrir(port, &entetes).await
+    }
+}
+
+/// Révoquer un appareil, ou fermer l'accès, éteint tout ce qu'il connaissait :
+/// ses cartes, leurs fichiers, ses aperçus et les connexions qu'ils tiennent.
+/// Les autres appareils et la page du PC continuent.
+#[tokio::test]
+async fn revoking_or_closing_ends_what_a_device_knew_and_nothing_else() {
+    let l = loin().await;
+    l.activer().await;
+    // Assez gros pour ne pas tenir dans les tampons du réseau.
+    let gros = std::fs::File::create(l.e.travail().join("gros.bin")).unwrap();
+    gros.set_len(256 << 20).unwrap();
+    let carte =
+        l.e.carte_fichiers("Lecteur", json!({ "fichiers": ["*.bin"] }));
+    let carte = carte.await;
+    l.e.application("1");
+    let base = format!("/api/projects/{}", l.e.project);
+    let pc = async |methode: &str, chemin: String| {
+        let r = http()
+            .request(
+                methode.parse().unwrap(),
+                format!("http://{}{chemin}", l.e.host),
+            )
+            .header("x-binome-token", TOKEN);
+        let texte = r.send().await.unwrap().text().await.unwrap();
+        serde_json::from_str::<Value>(&texte).unwrap_or_default()
+    };
+    pc("POST", format!("{base}/recettes/montrer/lancer")).await;
+    l.e.attendre_execution("prête", etat("prete")).await;
+    let tel = l.associer("Téléphone").await;
+    let tablette = l.associer("Tablette").await;
+    let (a, b) = (
+        l.connaitre(&tel, &carte).await,
+        l.connaitre(&tablette, &carte).await,
+    );
+    let encore = l.connaitre(&tel, &carte).await;
+    assert_eq!(encore.page, a.page, "la même page tant qu'il est associé");
+
+    // La page du PC : ses adresses à elle, et un aperçu ouvert.
+    let page = pc("GET", format!("{base}/cartes/{carte}/adresse")).await["adresse"].clone();
+    let page = page.as_str().unwrap().rsplit("/c/").next().unwrap();
+    let page = format!("/c/{page}");
+    let fichier = format!("{base}/cartes/{carte}/fichiers/url?chemin=gros.bin");
+    let fichier = pc("GET", fichier).await["url"].clone();
+    let fichier = fichier.as_str().unwrap();
+    let apercu = pc("GET", format!("{base}/recettes")).await["adresses"]["montrer"].clone();
+    let apercu = apercu.as_str().unwrap().to_string();
+    let apercu = apercu.trim_start_matches("http://").trim_end_matches('/');
+    let mut relais_pc = Relais::ouvrir(l.cartes, &format!("Host: {apercu}\r\n")).await;
+    let local = async |chemin: &str| {
+        let r = http().get(format!("http://127.0.0.1:{}{chemin}", l.cartes));
+        r.send().await.unwrap().status().as_u16()
+    };
+    let le_pc_continue = async || (local(&page).await, local(fichier).await) == (200, 200);
+    assert!(le_pc_continue().await);
+    // Un billet ne sert qu'à celui qui l'a reçu.
+    for chemin in [&a.page, &a.fichier] {
+        assert_eq!(local(chemin).await, 404, "{chemin}");
+    }
+    for chemin in [&page, fichier] {
+        let loin = l.depuis("GET", l.cartes, chemin).send().await.unwrap();
+        assert_eq!(loin.status(), 404, "{chemin}");
+    }
+
+    let ouvert = [200, 200, 303, 200];
+    assert_eq!(l.reponses(&a).await, ouvert);
+    assert_eq!(l.reponses(&b).await, ouvert);
+    let (mut relais_a, mut relais_b) = (l.relais(&a).await, l.relais(&b).await);
+    let flux = l.depuis("GET", l.cartes + 1, "/flux");
+    let flux = flux.header("cookie", &a.cookie).send().await.unwrap();
+    let telechargement = l.depuis("GET", l.cartes, &a.fichier);
+    let telechargement = telechargement.send().await.unwrap();
+
+    let (_, etat) = l.pc("GET", "", json!(null)).await;
+    let id = etat["appareils"][0]["id"].as_str().unwrap();
+    l.pc("DELETE", &format!("/appareils/{id}"), json!(null))
+        .await;
+    assert_eq!(l.reponses(&a).await, [404, 404, 403, 403]);
+    assert!(relais_a.se_coupe().await);
+    assert!(s_interrompt(flux).await);
+    assert!(s_interrompt(telechargement).await);
+    assert_eq!(l.reponses(&b).await, ouvert, "l'autre appareil continue");
+    assert!(relais_b.repond().await);
+    assert!(le_pc_continue().await && relais_pc.repond().await);
+
+    // Le port de l'aperçu se ferme : seule l'origine des cartes répond encore.
+    let ferme = json!({ "actif": false, "nom": NOM, "apercus": 1 });
+    assert_eq!(l.pc("PUT", "", ferme).await.0, 200);
+    for chemin in [&b.page, &b.fichier] {
+        let r = l.depuis("GET", l.cartes, chemin).send().await.unwrap();
+        assert_eq!(r.status(), 403);
+    }
+    let entree = l.depuis("GET", l.cartes + 1, &b.entree).send().await;
+    assert!(entree.is_err());
+    assert!(relais_b.se_coupe().await);
+    assert!(le_pc_continue().await && relais_pc.repond().await);
+
+    // Rouvert, l'appareil encore associé retrouve ses cartes ; l'autre, rien.
+    l.activer().await;
+    assert_eq!(l.reponses(&b).await[..2], [200, 200]);
+    assert_eq!(l.reponses(&a).await, [404, 404, 403, 403]);
+}
+
+/// Un port ne montre que son aperçu du moment : le billet d'un autre, même
+/// bon, n'y ouvre rien.
+#[tokio::test]
+async fn a_ticket_opens_only_the_preview_its_port_shows() {
+    let l = loin().await;
+    l.activer().await;
+    l.e.application("1");
+    let serveur = json!({ "commande": "exec node appli.js", "serveur": true });
+    l.e.recettes(json!({ "autre": serveur, "montrer": serveur }));
+    let jeton = l.associer("Téléphone").await;
+    let recettes = format!("/api/projects/{}/recettes", l.e.project);
+    for nom in ["autre", "montrer"] {
+        let lancer = format!("{recettes}/{nom}/lancer");
+        assert_eq!(l.api(&jeton, "POST", &lancer, json!(null)).await.0, 202);
+    }
+    // Un seul port : le dernier demandé le garde.
+    let r = l.api(&jeton, "GET", &recettes, json!(null)).await.1;
+    let adresses = json_de(&r)["adresses"].clone();
+    let entrer = async |nom: &str| {
+        let adresse = adresses[nom].as_str().unwrap();
+        let chemin = &adresse[adresse.find("/.binome").unwrap()..];
+        let r = l.depuis("GET", l.cartes + 1, chemin).send().await.unwrap();
+        r.status().as_u16()
+    };
+    assert_eq!(entrer("montrer").await, 303);
+    assert_eq!(entrer("autre").await, 403);
 }
 
 #[tokio::test]

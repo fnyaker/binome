@@ -28,7 +28,10 @@ pub async fn serve(State(s): State<AppState>, uri: Uri) -> Response {
         .origine()
         .politique_interface(distants.as_deref().unwrap_or_default());
     (
-        [(header::CONTENT_SECURITY_POLICY, politique)],
+        [
+            (header::CONTENT_SECURITY_POLICY, politique.as_str()),
+            (header::X_FRAME_OPTIONS, "DENY"),
+        ],
         contenu(&uri),
     )
         .into_response()

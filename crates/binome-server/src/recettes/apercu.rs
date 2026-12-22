@@ -15,6 +15,8 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpStream, UnixStream};
 
 use crate::AppState;
+use crate::acces::{Coupure, jusqu_a};
+use crate::cartes::origine::Sujet;
 
 const PREFIXE: &str = "apercu-";
 const SUFFIXE: &str = ".localhost";
@@ -219,16 +221,24 @@ fn absente(texte: &'static str) -> Response {
         .into_response()
 }
 
+/// Les en-têtes de la réponse, tels que le navigateur doit les voir.
+fn finir(vue: &Vue, domaines: Option<&[String]>, mut r: Response) -> Response {
+    vue.vers_le_navigateur(r.headers_mut());
+    regler_entetes(r.headers_mut(), &vue.ws, domaines);
+    r
+}
+
 /// Relaie une requête du navigateur vers l'application montrée, WebSocket
-/// compris (le rechargement à chaud des outils en dépend).
-pub(crate) async fn servir(s: &AppState, billet: &str, vue: Vue, mut req: Request) -> Response {
-    let Some((projet, recette)) = s.origine().recette(billet) else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    let montree = s
-        .room(&projet)
-        .ok()
-        .and_then(|r| r.recette_montree(&recette));
+/// compris (le rechargement à chaud des outils en dépend). `coupure` arrête ce
+/// qui dure : un WebSocket, une réponse qui ne finit pas.
+pub(crate) async fn servir(
+    s: &AppState,
+    (projet, recette): &Sujet,
+    vue: Vue,
+    coupure: Coupure,
+    mut req: Request,
+) -> Response {
+    let montree = s.room(projet).ok().and_then(|r| r.recette_montree(recette));
     let Some((cible, domaines)) = montree.and_then(|e| Some((e.cible()?, e.domaines()))) else {
         return absente("L'application ne tourne pas.");
     };
@@ -242,16 +252,20 @@ pub(crate) async fn servir(s: &AppState, billet: &str, vue: Vue, mut req: Reques
     };
     if reponse.status() == StatusCode::SWITCHING_PROTOCOLS {
         let descendant = hyper::upgrade::on(&mut reponse);
-        tokio::spawn(async move {
+        let relais = async move {
             if let (Ok(a), Ok(b)) = tokio::join!(montant, descendant) {
                 let (mut a, mut b) = (TokioIo::new(a), TokioIo::new(b));
                 let _ = tokio::io::copy_bidirectional(&mut a, &mut b).await;
             }
-        });
+        };
+        tokio::spawn(futures_util::future::select(coupure, Box::pin(relais)));
+        return finir(&vue, domaines.as_deref(), reponse.map(Body::new));
     }
-    vue.vers_le_navigateur(reponse.headers_mut());
-    regler_entetes(reponse.headers_mut(), &vue.ws, domaines.as_deref());
-    reponse.map(Body::new)
+    finir(
+        &vue,
+        domaines.as_deref(),
+        jusqu_a(coupure, reponse.map(Body::new)),
+    )
 }
 
 #[cfg(test)]

@@ -10,13 +10,15 @@ use super::securite::{app_approval, emergency};
 use super::*;
 
 /// Une application : sa page dit la version de `version.txt` ; `casse` la
-/// fait échouer au démarrage, `lente` ne répond pas. Elle répond aussi à une mise à niveau.
+/// fait échouer au démarrage, `lente` ne répond pas. Elle répond aussi à une mise à niveau, et
+/// `/flux` ne finit jamais.
 const APPLICATION: &str = r#"
 const fs = require("fs");
 const version = fs.readFileSync("version.txt", "utf8").trim();
 if (version === "casse") { console.error("Error: version cassée"); process.exit(3); }
 const s = require("http").createServer((q, r) => {
   r.setHeader("X-Frame-Options", "DENY");
+  if (q.url === "/flux") return r.write("sans fin");
   r.end(`version ${version} ${q.method} ${q.url} ${q.headers.host}`);
 });
 s.on("upgrade", (q, socket) => {
@@ -28,7 +30,7 @@ else s.listen(process.env.PORT, "127.0.0.1", () => console.log("prête"));
 "#;
 
 impl Env {
-    fn recettes(&self, recettes: Value) {
+    pub(super) fn recettes(&self, recettes: Value) {
         self.ecrire_fichier(
             ".binome/recettes.json",
             json!({ "version": 1, "recettes": recettes }).to_string(),

@@ -67,7 +67,7 @@ pub async fn require_capture_token(
     exiger(&[state.jeton_capture(), state.token()], req, next).await
 }
 
-fn refus_jeton() -> Response {
+pub(crate) fn refus_jeton() -> Response {
     (
         StatusCode::UNAUTHORIZED,
         "jeton de session manquant ou invalide",

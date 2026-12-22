@@ -14,6 +14,7 @@ use tokio::sync::broadcast::error::RecvError;
 
 use crate::acces::Associe;
 use crate::room::{ConnId, Room};
+use crate::security::refus_jeton;
 use crate::{ApiError, AppState};
 
 static NEXT_CONN: AtomicU64 = AtomicU64::new(1);
@@ -25,7 +26,9 @@ pub async fn upgrade(
     ws: WebSocketUpgrade,
 ) -> Result<Response, ApiError> {
     let room = state.room(&id)?;
-    let coupee = state.acces().coupure(appareil.map(|Extension(a)| a));
+    let Some(coupee) = state.acces().coupure(appareil.map(|Extension(a)| a)) else {
+        return Ok(refus_jeton());
+    };
     Ok(ws
         .max_message_size(64 * 1024 * 1024)
         .on_upgrade(move |socket| async move {

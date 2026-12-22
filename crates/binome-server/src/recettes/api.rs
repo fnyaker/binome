@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{apercu, outils};
-use crate::acces::Provenance;
+use crate::acces::Associe;
 use crate::cartes::api::Refus;
 use crate::room::Room;
 use crate::{ApiError, AppState};
@@ -17,18 +17,18 @@ fn refus(texte: String) -> Refus {
     Refus(StatusCode::CONFLICT, texte)
 }
 
-/// L'adresse de l'aperçu de la recette `nom` ; `None` si l'origine des cartes
+/// L'adresse sur le PC de l'aperçu de la recette `nom` ; `None` si l'origine des cartes
 /// n'est pas démarrée.
 pub(crate) fn adresse(s: &AppState, projet: &str, nom: &str) -> Option<String> {
     let port = s.origine().port()?;
     Some(apercu::adresse(
-        &s.origine().billet_apercu(projet, nom),
+        &s.origine().billet_apercu(projet, nom, None),
         port,
     ))
 }
 
-fn tableau(s: &AppState, projet: &str, room: &Room, provenance: Provenance) -> Value {
-    let actif = (provenance == Provenance::Distante).then(|| s.acces().actif());
+fn tableau(s: &AppState, projet: &str, room: &Room, appareil: Option<Associe>) -> Value {
+    let loin = appareil.map(|a| (a, s.acces().actif()));
     let lues = room.recettes();
     let absent = matches!(lues, Ok(None));
     let (recettes, erreur) = match lues {
@@ -40,13 +40,14 @@ fn tableau(s: &AppState, projet: &str, room: &Room, provenance: Provenance) -> V
         .iter()
         .filter(|(_, r)| r.serveur)
         .filter_map(|(nom, _)| {
-            let adresse = match &actif {
+            let adresse = match &loin {
                 None => adresse(s, projet, nom)?,
                 // À distance, un aperçu prend un port : seulement s'il sert.
-                Some(actif) => {
+                Some((appareil, actif)) => {
                     room.derniere_execution(nom)?;
-                    let billet = s.origine().billet_apercu(projet, nom);
-                    actif.as_ref()?.adresse_apercu(&billet)?
+                    let origine = s.origine();
+                    let billet = origine.billet_apercu(projet, nom, Some(appareil.clone()));
+                    actif.as_ref()?.adresse_apercu(projet, nom, &billet)?
                 }
             };
             Some((nom.clone(), adresse.into()))
@@ -70,21 +71,31 @@ fn tableau(s: &AppState, projet: &str, room: &Room, provenance: Provenance) -> V
 pub(crate) async fn lister(
     State(s): State<AppState>,
     Path(projet): Path<String>,
-    Extension(provenance): Extension<Provenance>,
+    appareil: Option<Extension<Associe>>,
 ) -> Result<Json<Value>, ApiError> {
     let room = s.room(&projet)?;
-    Ok(Json(tableau(&s, &projet, &room, provenance)))
+    Ok(Json(tableau(
+        &s,
+        &projet,
+        &room,
+        appareil.map(|Extension(a)| a),
+    )))
 }
 
 /// `POST …/recettes/proposer` : écrit les recettes proposées.
 pub(crate) async fn proposer(
     State(s): State<AppState>,
     Path(projet): Path<String>,
-    Extension(provenance): Extension<Provenance>,
+    appareil: Option<Extension<Associe>>,
 ) -> Result<Json<Value>, Refus> {
     let room = s.room(&projet)?;
     room.ecrire_recettes_proposees().map_err(refus)?;
-    Ok(Json(tableau(&s, &projet, &room, provenance)))
+    Ok(Json(tableau(
+        &s,
+        &projet,
+        &room,
+        appareil.map(|Extension(a)| a),
+    )))
 }
 
 /// `POST …/recettes/{nom}/lancer` : l'humain lance une recette.
