@@ -23,13 +23,15 @@ pub(super) fn trouver(dossiers: &[PathBuf]) -> Option<PathBuf> {
 /// l'humain (une adresse à ouvrir pour permettre HTTPS) : après `delai`, ce
 /// qu'il a écrit est rendu.
 async fn lancer(outil: &Path, args: &[String], delai: Duration) -> Result<String, String> {
-    let mut enfant = Command::new(outil)
+    let mut commande = Command::new(outil);
+    commande
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
+        .kill_on_drop(true);
+    let mut enfant = binome_agents::detect::spawn(&mut commande)
+        .await
         .map_err(|e| format!("tailscale : {e}"))?;
     let (mut o, mut e) = (enfant.stdout.take().unwrap(), enfant.stderr.take().unwrap());
     let (mut sortie, mut erreurs) = (Vec::new(), Vec::new());

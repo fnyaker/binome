@@ -24,12 +24,14 @@ import {
 } from "../chat";
 import { commandesDe, completeCommand, insertCommand } from "../contexte";
 import { fichiersDe, imagesDe, porteDesFichiers } from "../fichiers";
+import { dictee } from "../conversation";
 import { Inline, parseMarkdown } from "../markdown";
 import { permissionLabel } from "../securite";
 import { ProjectSync } from "../sync";
 import { insertText } from "../voix";
 import { BoutonsImage, ImagesJointes, TemoinPartage, creerCaptures } from "./Captures";
 import ImageJointe from "./ImageJointe";
+import Conversation from "./Conversation";
 import Micro from "./Micro";
 
 const TOOL_LABELS = { pending: "en attente", in_progress: "en cours", completed: "terminé", failed: "échec" };
@@ -200,6 +202,16 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
           <Markdown text={m().text} agents={props.agents} />
         </Show>
       </Show>
+      <Show when={dictee(m())}>
+        {(d) => (
+          <Show when={d().exact} fallback={<span class="muted small">Dit à voix haute</span>}>
+            <details class="dictee small">
+              <summary>Dit à voix haute, texte exact</summary>
+              <p>{d().exact}</p>
+            </details>
+          </Show>
+        )}
+      </Show>
       <Show when={(m().images ?? []).length > 0}>
         <div class="context-chips" aria-label="Images jointes">
           <For each={m().images}>{(i) => <ImageJointe sync={props.sync} image={i} canevas={props.canevas} />}</For>
@@ -240,6 +252,7 @@ export default function ChatPanel(props: {
   onNonLus?: (n: number) => void;
 }) {
   const { sync } = props;
+  let placeVoix!: HTMLDivElement;
   const chat = () => sync.chat();
   const mentionable = createMemo<Mentionable[]>(() => props.agents.map((a) => ({ id: a.id, name: a.name })));
 
@@ -669,6 +682,7 @@ export default function ChatPanel(props: {
                 </For>
               </div>
             </Show>
+            <div ref={placeVoix} />
             <ImagesJointes c={captures} envoyer={(t) => void send(t)} />
             <textarea
               ref={input}
@@ -700,6 +714,7 @@ export default function ChatPanel(props: {
                   onSend={() => void send()}
                   onFocus={() => input?.focus()}
                 />
+                <Conversation sync={sync} canal={current()} place={placeVoix} />
                 <button class="send" aria-label="Envoyer" disabled={!pretAPartir()} onClick={() => void send()}>
                   {captures.envoi() ? "Envoi…" : "Envoyer"}
                 </button>

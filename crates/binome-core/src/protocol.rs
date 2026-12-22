@@ -304,6 +304,10 @@ pub struct ChatMessage {
     /// Images jointes par l'humain : des références, jamais les octets.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<ImageRef>,
+    /// Dit à voix haute (voir `docs/conversation-vocale.md`) : la
+    /// transcription exacte, que `text` peut avoir condensée.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dictee: Option<String>,
 }
 
 /// Une image jointe : ses octets sont dans le dossier du projet (voir
@@ -636,6 +640,7 @@ mod tests {
             ],
             context: vec![context_item()],
             images: Vec::new(),
+            dictee: None,
         }
     }
 

@@ -46,6 +46,8 @@ mod notifier;
 mod recettes;
 #[path = "chat/serveurs.rs"]
 mod serveurs;
+#[path = "chat/voix.rs"]
+mod voix;
 
 type Ws = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 
@@ -207,13 +209,22 @@ async fn env_mcp(agents: Vec<Value>) -> Env {
 }
 
 async fn env_full(agents: Vec<Value>, prepare: impl FnOnce(&Store), mcp: bool) -> Env {
-    build_env(agents, prepare, mcp, ContainerPref::Off, &[], Vec::new()).await
+    build_env(
+        agents,
+        prepare,
+        mcp,
+        ContainerPref::Off,
+        &[],
+        Vec::new(),
+        None,
+    )
+    .await
 }
 
 /// Les agents tournent dans des conteneurs, avec les faux moteurs `engines`
 /// installés sur le PC (voir [`install_engine`]).
 async fn env_container(agents: Vec<Value>, pref: ContainerPref, engines: &[&str]) -> Env {
-    build_env(agents, |_| {}, false, pref, engines, Vec::new()).await
+    build_env(agents, |_| {}, false, pref, engines, Vec::new(), None).await
 }
 
 /// Comme `env_container` avec `podman`, et des serveurs de modèles locaux
@@ -226,6 +237,7 @@ async fn env_container_with_servers(agents: Vec<Value>, servers: Vec<LocalServer
         ContainerPref::Auto,
         &["podman"],
         servers,
+        None,
     )
     .await
 }
@@ -239,6 +251,7 @@ async fn build_env(
     containers: ContainerPref,
     engines: &[&str],
     servers: Vec<LocalServerSpec>,
+    voix: Option<std::sync::Arc<binome_voix::Voice>>,
 ) -> Env {
     let data = tempfile::tempdir().unwrap();
     let bin = tempfile::tempdir().unwrap();
@@ -259,7 +272,10 @@ async fn build_env(
     };
     let discovery =
         Agents::with_search(store.root(), search).handshake_timeout(Duration::from_secs(10));
-    let state = AppState::with_agents(store, TOKEN, discovery);
+    let state = match voix {
+        Some(voix) => AppState::with_voice(store, TOKEN, discovery, voix),
+        None => AppState::with_agents(store, TOKEN, discovery),
+    };
     if mcp {
         state.set_mcp_command(binome_bin());
     }
@@ -1246,6 +1262,7 @@ async fn unfinished_messages_of_a_previous_run_become_errors() {
                 activities: vec![],
                 context: vec![],
                 images: vec![],
+                dictee: None,
             })
             .unwrap();
     })
@@ -1293,6 +1310,7 @@ async fn only_the_last_200_messages_are_sent() {
                     activities: vec![],
                     context: vec![],
                     images: vec![],
+                    dictee: None,
                 })
                 .unwrap();
         }
@@ -2140,6 +2158,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "ecrire",
             "ouvrir_canal",
             "lire_canal",
+            "relire_dictee",
             "lister_canaux",
             "lister_agents",
             "lister_dossiers",
@@ -3278,6 +3297,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "ecrire",
             "ouvrir_canal",
             "lire_canal",
+            "relire_dictee",
             "lister_canaux",
             "lister_agents",
             "lister_dossiers",
@@ -4309,6 +4329,7 @@ async fn the_tool_list_depends_on_the_role() {
         "ecrire",
         "ouvrir_canal",
         "lire_canal",
+        "relire_dictee",
         "lister_canaux",
         "lister_agents",
         "lister_dossiers",

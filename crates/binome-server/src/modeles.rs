@@ -317,6 +317,55 @@ fn poser_modele(
     r.map_err(|e| refus.unwrap_or_else(|| format!("Création impossible : {e}")))
 }
 
+/// Note une idée dite à voix haute dans la carte Idées du projet : la première
+/// trouvée, ou une nouvelle sur le canevas principal. Rend l'id de la carte.
+pub(crate) fn noter_idee(
+    room: &Room,
+    actor: &Actor,
+    texte: &str,
+    brut: &str,
+) -> Result<String, String> {
+    if room.lecture_seule() || room.chat().is_archived() {
+        return Err(ARCHIVED_TOOL_TEXT.into());
+    }
+    const MODELE: &str = "idees";
+    let existante = room.read(|doc| {
+        ops::canvases(doc)
+            .iter()
+            .flat_map(|(id, ..)| ops::elements_of(doc, id))
+            .find(|e| modeles::lien(doc, e).is_some_and(|l| l.id == MODELE))
+    });
+    let carte = match existante {
+        Some(id) => id,
+        None => {
+            let modele = trouver(room, MODELE)?;
+            let place = room.read(|doc| place(doc, binome_core::schema::ROOT_CANVAS, None, None));
+            let pose = Pose {
+                canevas: binome_core::schema::ROOT_CANVAS,
+                place,
+                taille: (None, None),
+                titre: None,
+                parametres: Map::new(),
+                createur: None,
+            };
+            poser_modele(room, actor, &modele, &pose)?.remove(0)
+        }
+    };
+    let le = time::OffsetDateTime::now_utc()
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_default();
+    let mut idee = json!({ "texte": texte, "tri": "nouvelle", "le": le });
+    if brut != texte {
+        idee["brut"] = json!(brut);
+    }
+    let cle = format!("idee:{}", binome_core::new_id());
+    room.edit(actor, "idée notée", |doc| {
+        binome_core::cartes::ecrire_etat(doc, &carte, &cle, Some(&idee))
+    })
+    .map_err(|e| format!("Idée non notée : {e}"))?;
+    Ok(carte)
+}
+
 /// `creer_carte` avec `modele`.
 pub(crate) fn creer(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
     if ["html", "css", "js", "manifeste"]

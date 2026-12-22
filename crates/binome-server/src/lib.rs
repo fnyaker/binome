@@ -33,6 +33,7 @@ mod calme;
 mod cartes;
 mod chat;
 mod coffre;
+mod conversation;
 mod fichiers;
 mod images;
 mod mcp;
@@ -506,6 +507,7 @@ pub fn router(state: AppState) -> Router {
             put(acces::api::permettre).delete(acces::api::revoquer),
         )
         .route("/ws/projects/{id}", get(ws::upgrade))
+        .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             security::require_token,

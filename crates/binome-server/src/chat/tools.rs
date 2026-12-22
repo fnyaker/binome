@@ -215,7 +215,11 @@ impl Chat {
 
     /// Le canal désigné (`fil`, un id ou un nom), s'il existe et si l'agent
     /// en est membre : son id et son nom.
-    fn reachable(&self, agent_id: &str, reference: &str) -> Result<(String, String), String> {
+    pub(super) fn reachable(
+        &self,
+        agent_id: &str,
+        reference: &str,
+    ) -> Result<(String, String), String> {
         let reference = reference.trim();
         if reference.to_lowercase() == MAIN_CHANNEL {
             return Ok((MAIN_CHANNEL.into(), MAIN_CHANNEL.into()));

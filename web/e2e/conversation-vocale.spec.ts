@@ -1,0 +1,111 @@
+import { type Page, expect, test } from "@playwright/test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { options, son } from "./navigateur";
+
+// La conversation vocale continue (docs/conversation-vocale.md) : le micro
+// simulé lit en boucle une phrase puis un silence ; le faux moteur transcrit
+// toujours les mêmes mots.
+
+const MICRO = join(mkdtempSync(join(tmpdir(), "binome-e2e-conversation-")), "micro.wav");
+writeFileSync(MICRO, son(48_000, [[1, false], [1.2, true], [4, false]]));
+test.use({ launchOptions: { executablePath: process.env.PW_CHROMIUM || undefined, args: options(MICRO) } });
+
+const PHRASE = "bonjour depuis le micro";
+const entetes = { "x-binome-token": "e2e" };
+
+async function regler(page: Page, patch: Record<string, unknown>) {
+  const reglages = await (await page.request.get("/api/settings", { headers: entetes })).json();
+  const res = await page.request.put("/api/settings", { headers: entetes, data: { ...reglages, ...patch } });
+  expect(res.ok()).toBeTruthy();
+}
+
+async function projet(page: Page, nom: string) {
+  await page.goto("/#token=e2e");
+  await page.locator(".new-project input").fill(nom);
+  await page.locator(".new-project button").click();
+  await expect(page.locator(".status.online")).toBeVisible();
+  await expect(page.locator(".agent-pill")).toContainText("Assistant");
+}
+
+test.beforeEach(async ({ page }) => {
+  await regler(page, {
+    voiceEngine: "binome",
+    defaultHarness: "opencode",
+    modelsDir: mkdtempSync(join(tmpdir(), "binome-e2e-modeles-")),
+  });
+});
+test.afterEach(async ({ page }) => regler(page, { modelsDir: null }));
+
+async function installer(page: Page) {
+  await page.request.post("/api/voix/modeles/faux", { headers: entetes });
+  await expect
+    .poll(async () => (await (await page.request.get("/api/voix", { headers: entetes })).json()).models[0].state)
+    .toBe("installed");
+}
+
+test("parler suffit : la demande part seule, l'agent répond, le délai se lit", async ({ page }) => {
+  await projet(page, "Conversation");
+  const bouton = page.getByRole("button", { name: "Conversation vocale" });
+  // Sans modèle, elle dit quoi faire.
+  await bouton.click();
+  await expect(page.locator(".micro-note")).toContainText("Il faut un modèle de transcription");
+  await installer(page);
+
+  await bouton.click();
+  await expect(bouton).toHaveAttribute("aria-pressed", "true");
+  const conversation = page.getByRole("region", { name: "Conversation vocale" });
+  await expect(conversation.locator(".conversation-texte")).toHaveText(PHRASE);
+  const demande = page.locator('article.chat-message[data-author-kind="human"]').first();
+  await expect(demande).toContainText(PHRASE);
+  await expect(demande).toContainText("Dit à voix haute");
+  await expect(page.locator('article.chat-message[data-author-kind="agent"]').first()).toBeVisible();
+  await expect(conversation.locator(".conversation-mesure")).toContainText(/Premier mot \d+,\d s après ta phrase/);
+  // Fermer le micro : plus rien ne part.
+  await bouton.click();
+  await expect(conversation).toBeHidden();
+  await expect(bouton).toHaveAttribute("aria-pressed", "false");
+});
+
+test("en mode Noter, les phrases vont dans la carte Idées, qu'on trie ensuite", async ({ page }) => {
+  await installer(page);
+  await projet(page, "Notes");
+  const bouton = page.getByRole("button", { name: "Conversation vocale" });
+  await bouton.click();
+  const conversation = page.getByRole("region", { name: "Conversation vocale" });
+  await conversation.getByRole("button", { name: "Noter", exact: true }).click();
+  await expect(conversation).toContainText("Noté dans la carte Idées");
+  await bouton.click();
+  await expect(conversation).toBeHidden();
+  await expect(page.locator("article.chat-message")).toHaveCount(0);
+
+  const idees = page.frameLocator('.element.carte iframe[title="Idées"]');
+  const premiere = idees.locator("#idees li").first();
+  await expect(premiere).toContainText(PHRASE);
+  await premiere.getByRole("button", { name: "Garder" }).click();
+  await idees.getByRole("button", { name: /Gardées \(1\)/ }).click();
+  await expect(idees.locator("#idees li").first().getByRole("button", { name: "Confier à l'agent" })).toBeVisible();
+  // Au clavier aussi.
+  await idees.getByLabel("Nouvelle idée").fill("un mode zen");
+  await idees.getByLabel("Nouvelle idée").press("Enter");
+  await expect(idees.locator("#idees li", { hasText: "un mode zen" })).toBeVisible();
+});
+
+test("les Réglages règlent la conversation, le projet peut les remplacer", async ({ page }) => {
+  await page.goto("/#token=e2e");
+  await page.getByTitle("Réglages", { exact: true }).click();
+  const voix = page.getByRole("dialog", { name: "Réglages" }).locator("section.voix");
+  await voix.getByLabel("Conversation : silence").fill("1500");
+  await voix.getByLabel("Conversation : silence").press("Tab");
+  await voix.getByLabel("Dire pour arrêter les agents").fill("halte, stop");
+  await voix.getByLabel("Dire pour arrêter les agents").press("Tab");
+  await expect
+    .poll(async () => {
+      const s = await (await page.request.get("/api/settings", { headers: entetes })).json();
+      return [s.voicePause, s.voiceWords.stop];
+    })
+    .toEqual([1500, ["halte", "stop"]]);
+  await regler(page, { voicePause: 800 });
+});

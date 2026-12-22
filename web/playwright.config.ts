@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { options, son } from "./e2e/navigateur";
+
 // Test d'intégration navigateur : deux onglets sur le vrai moteur Rust.
 // Le moteur embarque web/dist : lancer `npm run build` avant.
 // Trois ports de suite : le moteur, les faux modèles, les cartes
@@ -65,28 +67,8 @@ writeFileSync(
 // Le micro simulé de Chromium lit ce son en boucle : un la continu, que la
 // détection de la parole par l'énergie prend pour de la parole.
 const SON = join(VOIX, "micro.wav");
-writeFileSync(SON, la(48_000, 2));
+writeFileSync(SON, son(48_000, [[2, true]]));
 const PHRASE_DICTEE = "bonjour depuis le micro";
-
-/** Un WAV mono 16 bits de `secondes` de la à 440 Hz. */
-function la(rate: number, secondes: number): Buffer {
-  const n = rate * secondes;
-  const b = Buffer.alloc(44 + 2 * n);
-  b.write("RIFF", 0);
-  b.writeUInt32LE(36 + 2 * n, 4);
-  b.write("WAVEfmt ", 8);
-  b.writeUInt32LE(16, 16);
-  b.writeUInt16LE(1, 20);
-  b.writeUInt16LE(1, 22);
-  b.writeUInt32LE(rate, 24);
-  b.writeUInt32LE(rate * 2, 28);
-  b.writeUInt16LE(2, 32);
-  b.writeUInt16LE(16, 34);
-  b.write("data", 36);
-  b.writeUInt32LE(2 * n, 40);
-  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(12_000 * Math.sin((2 * Math.PI * 440 * i) / rate)), 44 + 2 * i);
-  return b;
-}
 
 export default defineConfig({
   testDir: "e2e",
@@ -102,23 +84,7 @@ export default defineConfig({
     trace: "off",
     launchOptions: {
       executablePath: process.env.PW_CHROMIUM || undefined,
-      // Micro simulé, accordé sans demander (e2e/voix.spec.ts).
-      // Isolation des sites : le Chromium « shell » de la CI ne l'a pas par
-      // défaut, un navigateur de bureau si. Sans elle, une carte qui boucle
-      // fige aussi l'interface (e2e/cartes.spec.ts).
-      // Partage d'écran : l'onglet lui-même, sans demander (e2e/captures.spec.ts).
-      args: [
-        "--site-per-process",
-        // Le nom du PC dans Tailscale mène au relais de e2e/acces.spec.ts.
-        "--host-resolver-rules=MAP pc.exemple.ts.net 127.0.0.3",
-        // Aucun test ne sort du PC : un proxy du système n'a rien à faire ici.
-        "--proxy-server=direct://",
-        "--use-fake-device-for-media-stream",
-        "--use-fake-ui-for-media-stream",
-        `--use-file-for-fake-audio-capture=${SON}`,
-        "--auto-accept-this-tab-capture",
-        "--auto-select-tab-capture-source-by-title=Binome",
-      ],
+      args: options(SON),
     },
     permissions: ["microphone"],
   },

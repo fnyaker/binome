@@ -25,19 +25,7 @@ pub async fn upgrade(
     ws: WebSocketUpgrade,
 ) -> Result<Response, ApiError> {
     let room = state.room(&id)?;
-    let mut coupures = state.acces().coupures();
-    // Un appareil révoqué, ou l'accès fermé : la connexion s'arrête aussitôt.
-    let coupee = async move {
-        let Some(Extension(Associe(id))) = appareil else {
-            return std::future::pending().await;
-        };
-        loop {
-            match coupures.recv().await {
-                Ok(Some(autre)) if autre != id => {}
-                _ => return,
-            }
-        }
-    };
+    let coupee = state.acces().coupure(appareil.map(|Extension(a)| a));
     Ok(ws
         .max_message_size(64 * 1024 * 1024)
         .on_upgrade(move |socket| async move {
@@ -174,7 +162,7 @@ async fn session(
 }
 
 /// Un navigateur ne peut pas se déclarer agent ou système.
-fn sanitize(mut actor: Actor) -> Actor {
+pub(crate) fn sanitize(mut actor: Actor) -> Actor {
     actor.kind = ActorKind::Human;
     actor.name = actor.name.chars().take(64).collect();
     actor.id = actor.id.chars().take(64).collect();

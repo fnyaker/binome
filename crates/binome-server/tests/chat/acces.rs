@@ -130,8 +130,16 @@ impl Loin {
     }
 
     async fn ws(&self, jeton: &str) -> Result<Ws, tokio_tungstenite::tungstenite::Error> {
+        self.ws_de("projects", jeton).await
+    }
+
+    async fn ws_de(
+        &self,
+        route: &str,
+        jeton: &str,
+    ) -> Result<Ws, tokio_tungstenite::tungstenite::Error> {
         let url = format!(
-            "ws://127.0.0.1:{}/ws/projects/{}?token={jeton}",
+            "ws://127.0.0.1:{}/ws/{route}/{}?token={jeton}",
             self.port, self.e.project
         );
         let mut r = url.into_client_request().unwrap();
@@ -283,10 +291,12 @@ async fn a_device_changes_settings_only_if_allowed_and_revoking_cuts_it() {
     assert_eq!(json_de(&relu)["remote"]["actif"], true);
 
     let mut ws = l.ws(&jeton).await.unwrap();
+    let mut voix = l.ws_de("voix", &jeton).await.unwrap();
     let mut reste = l.ws(&autre).await.unwrap();
     let (_, etat) = l.pc("DELETE", &chemin, json!(null)).await;
     assert_eq!(etat["appareils"].as_array().unwrap().len(), 1);
     assert!(se_ferme(&mut ws).await, "sa connexion s'arrête");
+    assert!(se_ferme(&mut voix).await, "son micro aussi");
     assert!(l.ws(&jeton).await.is_err());
     assert_eq!(
         l.api(&jeton, "GET", "/api/projects", json!(null)).await.0,

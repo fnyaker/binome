@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use super::Modele;
 
 /// `(modele.json, html, css, js)` de chaque modèle.
-const SOURCES: [(&str, &str, &str, &str); 4] = [
+const SOURCES: [(&str, &str, &str, &str); 5] = [
     (
         include_str!("../../livres/kanban/modele.json"),
         include_str!("../../livres/kanban/carte.html"),
@@ -17,6 +17,12 @@ const SOURCES: [(&str, &str, &str, &str); 4] = [
         include_str!("../../livres/tableau/carte.html"),
         include_str!("../../livres/tableau/carte.css"),
         include_str!("../../livres/tableau/carte.js"),
+    ),
+    (
+        include_str!("../../livres/idees/modele.json"),
+        include_str!("../../livres/idees/carte.html"),
+        include_str!("../../livres/idees/carte.css"),
+        include_str!("../../livres/idees/carte.js"),
     ),
     // L'interface dessine elle-même cette carte : elle n'a pas de code.
     (include_str!("../../livres/apercu/modele.json"), "", "", ""),
@@ -57,7 +63,13 @@ mod tests {
         let ids: Vec<&str> = livres().iter().map(|m| m.id.as_str()).collect();
         assert_eq!(
             ids,
-            ["kanban", "tableau", "apercu", "appareil-electronique"]
+            [
+                "kanban",
+                "tableau",
+                "idees",
+                "apercu",
+                "appareil-electronique"
+            ]
         );
         for m in livres() {
             let lu = Modele::lire(&serde_json::to_value(m).unwrap()).unwrap();

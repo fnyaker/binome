@@ -28,7 +28,13 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   voiceModel: "auto",
   voiceLanguage: "auto",
   voiceAutoSend: false,
-  voiceShortcut: "Ctrl+Space",
+  voicePause: 1000,
+    voiceDelay: 800,
+    voiceCondenser: "",
+    voiceBusy: "wait",
+    voiceSensitivity: "normal",
+    voiceWords: { stop: ["stop"], wait: [], cancel: [] },
+    voiceShortcut: "Ctrl+Space",
   modelsDir: null,
   cardNetwork: "ask",
   cardHistory: true,
@@ -162,6 +168,8 @@ describe("héritage à trois niveaux", () => {
     expect(afficher("voiceEngine", "tool")).toBe("par l'outil de dictée du PC");
     expect(afficher("voiceModel", "auto")).toBe("automatique (le premier installé)");
     expect(afficher("voiceModel", "whisper-small")).toBe("whisper-small");
+    expect(afficher("voiceCondenser", "")).toBe("aucun (texte exact)");
+    expect(afficher("voiceCondenser", "ollama/x")).toBe("ollama/x");
     expect(afficher("voiceLanguage", "fr")).toBe("français");
     expect(afficher("voiceLanguage", "auto")).toBe("détectée");
     expect(afficher("voiceAutoSend", true)).toBe("oui");
@@ -232,6 +240,18 @@ describe("héritage à trois niveaux", () => {
       { cle: "voiceModel", libelle: "Voix : modèle", agent: false, sorte: "modele" },
       { cle: "voiceLanguage", libelle: "Voix : langue", agent: false, sorte: "choix", choix: LANGUES },
       { cle: "voiceAutoSend", libelle: "Voix : envoi automatique", agent: false, sorte: "case" },
+      { cle: "voicePause", libelle: "Conversation : silence qui finit une demande (ms)", agent: false, sorte: "nombre", min: 300 },
+      { cle: "voiceDelay", libelle: "Conversation : délai pour annuler l'envoi (ms)", agent: false, sorte: "nombre", min: 0 },
+      { cle: "voiceCondenser", libelle: "Conversation : condenseur", agent: false, sorte: "condenseur" },
+      { cle: "voiceBusy", libelle: "Conversation : pendant le travail d'un agent", agent: false, sorte: "choix", choix: [
+              { valeur: "wait", libelle: "attendre la fin de son tour" },
+              { valeur: "interrupt", libelle: "l'interrompre" },
+            ] },
+      { cle: "voiceSensitivity", libelle: "Conversation : sensibilité du micro", agent: false, sorte: "choix", choix: [
+              { valeur: "low", libelle: "faible (lieu bruyant)" },
+              { valeur: "normal", libelle: "normale" },
+              { valeur: "high", libelle: "forte (voix basse)" },
+            ] },
       { cle: "cardNetwork", libelle: "Réseau des cartes", agent: false, sorte: "choix", choix: [
         { valeur: "ask", libelle: "carte par carte" },
         { valeur: "all", libelle: "toutes les cartes" },
@@ -256,7 +276,7 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 14);
+    expect(agentSeul.length).toBe(projet.length - 19);
     // C'est l'humain qui dépose.
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
@@ -286,6 +306,11 @@ describe("héritage à trois niveaux", () => {
       "voiceModel",
       "voiceLanguage",
       "voiceAutoSend",
+      "voicePause",
+      "voiceDelay",
+      "voiceCondenser",
+      "voiceBusy",
+      "voiceSensitivity",
       "cardNetwork",
       "cardHistory",
       "dropFolder",

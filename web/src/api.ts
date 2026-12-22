@@ -61,6 +61,8 @@ export type NetworkMode = "allowlist" | "blocklist" | "unlimited";
 
 /** Qui transcrit la voix : Binome (modèle local), l'outil de dictée du PC,
  * ou personne (pas de micro). Voir `docs/voix.md`. */
+export type VoiceBusy = "wait" | "interrupt";
+export type VoiceSensitivity = "low" | "normal" | "high";
 export type VoiceEngine = "binome" | "tool" | "off";
 
 /** Ce qu'un projet ou un agent remplace ; absent (ou `null`) : hérité. */
@@ -94,6 +96,11 @@ export interface Overrides {
   voiceModel?: string | null;
   voiceLanguage?: string | null;
   voiceAutoSend?: boolean | null;
+  voicePause?: number | null;
+  voiceDelay?: number | null;
+  voiceCondenser?: string | null;
+  voiceBusy?: VoiceBusy | null;
+  voiceSensitivity?: VoiceSensitivity | null;
   /** Cartes : projet seulement (docs/cartes.md). */
   cardNetwork?: CardNetwork | null;
   cardHistory?: boolean | null;
@@ -295,6 +302,17 @@ export interface Settings {
   voiceLanguage: string;
   /** Le texte dicté part sans attendre. */
   voiceAutoSend: boolean;
+  /** Conversation continue (docs/conversation-vocale.md) : silence qui finit
+   * une demande, puis délai pour l'annuler, en ms. */
+  voicePause: number;
+  voiceDelay: number;
+  /** `<serveur local>/<modèle>` ; vide : la demande part telle quelle. */
+  voiceCondenser: string;
+  /** Une demande dite pendant qu'un agent travaille. */
+  voiceBusy: VoiceBusy;
+  voiceSensitivity: VoiceSensitivity;
+  /** Les phrases qui commandent, au lieu d'être envoyées. */
+  voiceWords: { stop: string[]; wait: string[]; cancel: string[] };
   /** Touche « maintenir pour parler ». */
   voiceShortcut: string;
   /** Dossier des modèles ; `null` : `~/Binome/modeles`. */

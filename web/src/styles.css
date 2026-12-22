@@ -457,6 +457,23 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
   border: 1px solid var(--glass-line); border-radius: var(--radius-menu); box-shadow: var(--shadow-2); z-index: var(--z-menu);
   animation: binome-pop var(--duration-base) var(--ease-enter);
 }
+.converser.recording { color: var(--danger); border-color: var(--danger); font-weight: 600; }
+.conversation {
+  margin-bottom: var(--space-8); display: grid; gap: var(--space-8); padding: var(--space-12);
+  border: 1px solid var(--line); border-radius: var(--radius-field); background: var(--surface-1);
+}
+.conversation p { margin: 0; }
+.conversation-tete, .conversation-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); flex-wrap: wrap; }
+.conversation-actions { justify-content: flex-end; }
+.conversation-etat { display: inline-flex; align-items: center; gap: var(--space-8); font-size: var(--size-13); }
+.conversation-etat .dot { background: var(--text-dim); }
+.conversation-etat[data-parle="true"] .dot { background: var(--danger); }
+.conversation-modes { display: flex; gap: var(--space-4); }
+.conversation-modes [aria-pressed="true"] { border-color: var(--accent-ink); font-weight: 600; }
+.conversation-texte { max-height: 9em; overflow-y: auto; overflow-wrap: anywhere; }
+.conversation-delai { height: 2px; background: var(--accent-ink); transform-origin: left; animation: conversation-depart linear both; }
+@keyframes conversation-depart { to { transform: scaleX(0); } }
+.dictee p { margin: var(--space-4) 0 0; color: var(--text-dim); overflow-wrap: anywhere; }
 .modeles, .outils-voix { list-style: none; margin: var(--space-8) 0; padding: 0; display: grid; gap: var(--space-8); }
 .modele { border: 1px solid var(--line); border-radius: var(--radius-field); padding: var(--space-8) var(--space-12); }
 .modele-titre, .modele-etat { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }

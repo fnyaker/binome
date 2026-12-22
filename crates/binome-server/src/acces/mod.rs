@@ -153,8 +153,21 @@ impl Acces {
         self.actif.read().unwrap().clone()
     }
 
-    pub(crate) fn coupures(&self) -> broadcast::Receiver<Option<String>> {
-        self.coupures.subscribe()
+    /// Attend que la connexion de cet appareil doive s'arrêter : il est
+    /// révoqué, ou l'accès se ferme. Celle du PC (`None`) ne s'arrête jamais.
+    pub(crate) fn coupure(&self, appareil: Option<Associe>) -> impl Future<Output = ()> + use<> {
+        let mut coupures = self.coupures.subscribe();
+        async move {
+            let Some(Associe(id)) = appareil else {
+                return std::future::pending().await;
+            };
+            loop {
+                match coupures.recv().await {
+                    Ok(Some(autre)) if autre != id => {}
+                    _ => return,
+                }
+            }
+        }
     }
 
     /// D'où vient une requête reçue sur le port de l'interface ; `None` : elle

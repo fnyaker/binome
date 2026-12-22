@@ -7,6 +7,8 @@
 
 pub mod audio;
 pub mod catalogue;
+pub mod conversation;
+pub mod ecoute;
 pub mod externes;
 pub mod gestionnaire;
 pub mod moteurs;
