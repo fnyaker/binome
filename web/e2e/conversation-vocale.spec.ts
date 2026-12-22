@@ -69,6 +69,19 @@ test("parler suffit : la demande part seule, l'agent répond, le délai se lit",
   await expect(bouton).toHaveAttribute("aria-pressed", "false");
 });
 
+test("replier le panneau ferme le micro et remet dans le champ la demande pas encore partie", async ({ page }) => {
+  await installer(page);
+  await regler(page, { voiceDelay: 5000 });
+  await projet(page, "Repli");
+  await page.getByRole("button", { name: "Conversation vocale" }).click();
+  await expect(page.locator(".conversation-texte")).toContainText(PHRASE);
+  await page.getByRole("button", { name: "Replier la conversation" }).click();
+  await page.getByRole("button", { name: "Ouvrir la conversation" }).click();
+  await expect(page.locator(".chat-panel textarea")).toHaveValue(new RegExp(PHRASE));
+  await expect(page.locator("article.chat-message")).toHaveCount(0);
+  await regler(page, { voiceDelay: 500 });
+});
+
 test("en mode Noter, les phrases vont dans la carte Idées, qu'on trie ensuite", async ({ page }) => {
   await installer(page);
   await projet(page, "Notes");

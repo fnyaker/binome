@@ -125,7 +125,8 @@ export default function Conversation(props: {
   onMount(() => window.addEventListener(REGLAGES_CHANGES, relire));
   onCleanup(() => {
     window.removeEventListener(REGLAGES_CHANGES, relire);
-    fermer();
+    // Le panneau se replie : le micro se ferme, la demande va dans le champ.
+    if (ouverte()) rendre(false);
   });
 
   return (
