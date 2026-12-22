@@ -175,7 +175,10 @@ impl Room {
         nom: &str,
         agent: Option<&str>,
     ) -> Result<Arc<Execution>, String> {
-        if self.is_closed() || self.lecture_seule() || self.chat().is_archived() {
+        if self.lecture_seule() {
+            return Err("Le projet est ouvert en lecture seule.".into());
+        }
+        if self.is_closed() || self.chat().is_archived() {
             return Err(ARCHIVE.into());
         }
         let recettes = self.recettes()?.ok_or_else(|| {
@@ -328,7 +331,8 @@ impl Room {
     fn regler_recettes(&self) {
         let actif = !self.atelier.table.lock().unwrap().a_relancer().is_empty();
         let mut s = self.atelier.surveillance.lock().unwrap();
-        if !actif || self.is_closed() {
+        // Une salle qui se ferme arrête d'abord ses recettes.
+        if !actif {
             *s = None;
             return;
         }
@@ -373,7 +377,7 @@ impl Room {
             choisies.retain(|e| changes.iter().any(|c| recettes::relance(&e.definition, c)));
             choisies
         };
-        if !a_relancer.is_empty() && !self.chat().is_halted() {
+        if !self.chat().is_halted() {
             let actuelles = self.recettes();
             for e in a_relancer {
                 self.relancer(&e, &actuelles);
@@ -426,6 +430,45 @@ mod tests {
         assert!(!t.compter_relance(t0 + Duration::from_secs(59)));
         assert!(t.compter_relance(t0 + FENETRE), "la première est oubliée");
         assert!(!t.compter_relance(t0 + FENETRE));
+    }
+
+    #[test]
+    fn only_a_server_that_binome_restarts_follows_the_files() {
+        let mut t = Table::default();
+        for (nom, serveur, recharge) in [
+            ("suit", true, "relance"),
+            ("arrete", true, "relance"),
+            ("a-la-main", true, "main"),
+            ("finit", false, "relance"),
+        ] {
+            let d =
+                serde_json::json!({ "commande": "x", "serveur": serveur, "recharge": recharge });
+            let e = Execution::nouvelle(nom, serde_json::from_value(d).unwrap(), None);
+            t.dernieres.insert(nom.into(), e);
+        }
+        t.dernieres["arrete"].fausse_fin(Etat::Arretee);
+        let suivies: Vec<_> = t.a_relancer().iter().map(|e| e.recette.clone()).collect();
+        assert_eq!(suivies, ["suit"]);
+    }
+
+    #[test]
+    fn a_big_file_is_compared_by_its_size_and_date() {
+        use std::os::unix::fs::FileExt;
+        assert_eq!(LU_MAX, 4_194_304);
+        let d = tempfile::tempdir().unwrap();
+        let change = |taille: u64| {
+            let f = d.path().join("a");
+            let gros = std::fs::File::create(&f).unwrap();
+            gros.set_len(taille).unwrap();
+            let date = std::time::SystemTime::UNIX_EPOCH;
+            gros.set_modified(date).unwrap();
+            let avant = empreinte(&f);
+            gros.write_at(b"x", 0).unwrap();
+            gros.set_modified(date).unwrap();
+            empreinte(&f) != avant
+        };
+        assert!(change(LU_MAX), "lu en entier");
+        assert!(!change(LU_MAX + 1), "même taille, même date");
     }
 
     #[test]

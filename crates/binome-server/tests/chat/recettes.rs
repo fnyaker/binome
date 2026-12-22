@@ -5,6 +5,7 @@
 //! capture, un script.
 
 use super::fichiers::{is_permission, json_de};
+use super::reseau::{env_value, faux_modeles};
 use super::securite::{app_approval, emergency};
 use super::*;
 
@@ -521,6 +522,48 @@ async fn a_fixed_port_serves_one_version_at_a_time() {
 }
 
 #[tokio::test]
+async fn a_new_version_waits_for_the_fixed_port() {
+    let e = sur_le_pc().await;
+    // Elle ne répond jamais, et rend son port sans se presser.
+    e.recettes(json!({ "montrer": {
+        "commande": "echo debut >> suivi; trap 'sleep 0.3; echo fin >> suivi; exit 0' TERM; while :; do sleep 0.05; done",
+        "serveur": true, "port": 4999, "recharge": "main"
+    }}));
+    let suivi = || std::fs::read_to_string(e.travail().join("suivi")).unwrap_or_default();
+    let attendre = async |voulu: &str| {
+        for _ in 0..100 {
+            if suivi() == voulu {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("{}", suivi());
+    };
+    e.recettes_api("POST", "/montrer/lancer").await;
+    attendre("debut\n").await;
+    // Le temps que le signal soit pris en charge.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    e.recettes_api("POST", "/montrer/lancer").await;
+    attendre("debut\nfin\ndebut\n").await;
+    e.recettes_api("POST", "/montrer/arreter").await;
+}
+
+#[tokio::test]
+async fn a_recipe_that_becomes_a_server_replaces_the_running_one() {
+    let e = sur_le_pc().await;
+    let recette = |serveur: bool| {
+        e.recettes(json!({ "montrer": { "commande": "exec sleep 300", "serveur": serveur, "recharge": "main" } }));
+    };
+    recette(false);
+    assert_eq!(e.recettes_api("POST", "/montrer/lancer").await.0, 202);
+    let (code, texte) = e.recettes_api("POST", "/montrer/lancer").await;
+    assert_eq!((code, texte.contains("déjà en cours")), (409, true));
+    recette(true);
+    assert_eq!(e.recettes_api("POST", "/montrer/lancer").await.0, 202);
+    e.recettes_api("POST", "/montrer/arreter").await;
+}
+
+#[tokio::test]
 async fn in_a_container_without_network_the_page_keeps_its_limits() {
     let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
     let origine = e.origine_des_cartes().await;
@@ -655,4 +698,58 @@ echo '[1:1:1222/1.2:INFO:CONSOLE:9] "Uncaught Error: cassé", source: http://ape
     ] {
         e.fails("a1", "capturer_apercu", faux).await;
     }
+}
+
+#[tokio::test]
+async fn a_recipe_has_the_network_of_who_launches_it() {
+    let (modele, url) = faux_modeles().await;
+    let e = env_container_with_servers(
+        two_agents(),
+        vec![LocalServerSpec {
+            id: "local",
+            name: "Local",
+            base_url: url,
+            key_file: None,
+        }],
+    )
+    .await;
+    e.ecrire_fichier(
+        "appel.js",
+        r#"const s = require("net").connect(process.env.BINOME_PROXY_SOCKET);
+s.write("CONNECT exemple.invalid:443 HTTP/1.1\r\nhost: exemple.invalid:443\r\n\r\n");
+s.on("data", (d) => { console.log(String(d).split("\r\n")[0]); s.end(); });"#,
+    );
+    let appeler = |port: Option<u16>| {
+        e.recettes(json!({
+            "appeler": { "commande": "node appel.js" },
+            "servir": { "commande": "node appel.js; exit 1", "serveur": true, "port": port, "recharge": "main" }
+        }));
+    };
+    appeler(Some(modele));
+    let mut agents = two_agents();
+    agents[0]["network"] = json!("unlimited");
+    e.put_project(json!({ "agents": agents, "networkAllow": ["exemple.invalid"] }))
+        .await;
+
+    // L'humain : les réglages du projet. La liste blanche laisse passer.
+    e.recettes_api("POST", "/appeler/lancer").await;
+    e.attendre_execution("finie", etat("reussie")).await;
+    let journal = e.recettes_api("GET", "/appeler/journal").await.1;
+    assert!(journal.contains("HTTP/1.1 502"), "{journal}");
+    // Les modèles locaux se joignent ; le moteur, non.
+    let relais = env_value(&e.last_run(), "BINOME_RELAIS").unwrap();
+    let moteur = e.host.rsplit(':').next().unwrap();
+    assert!(relais.contains(&format!("{modele}=")), "{relais}");
+    assert!(!relais.contains(&format!("{moteur}=")), "{relais}");
+
+    // Le port de l'application n'est pas relayé vers le PC.
+    e.ok("a2", "lancer_recette", json!({ "nom": "servir" }))
+        .await;
+    let relais = env_value(&e.last_run(), "BINOME_RELAIS").unwrap();
+    assert!(!relais.contains(&format!("{modele}=")), "{relais}");
+
+    // Un agent : les siens.
+    e.ok("a1", "lancer_recette", json!({ "nom": "appeler" }))
+        .await;
+    assert!(!e.last_run().contains(&"none".to_string()));
 }
