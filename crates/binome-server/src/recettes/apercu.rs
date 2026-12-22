@@ -28,6 +28,66 @@ pub(crate) enum Cible {
     Tcp(u16),
 }
 
+/// D'où l'humain regarde l'aperçu.
+pub(crate) struct Vue {
+    /// L'origine WebSocket de l'application, pour sa politique.
+    ws: String,
+    /// Vue d'un autre appareil : son origine, et celle que l'application
+    /// croit avoir. Les outils de développement refusent les noms inconnus.
+    masque: Option<(String, String)>,
+}
+
+impl Vue {
+    /// Sur le PC : l'hôte de la requête.
+    pub(crate) fn locale(hote: &str) -> Self {
+        Self {
+            ws: format!("ws://{hote}"),
+            masque: None,
+        }
+    }
+
+    pub(crate) fn distante(hote: &str, port: u16) -> Self {
+        Self {
+            ws: format!("wss://{hote}"),
+            masque: Some((
+                format!("https://{hote}"),
+                format!("http://localhost:{port}"),
+            )),
+        }
+    }
+
+    fn vers_l_application(&self, h: &mut HeaderMap) {
+        let Some((vraie, crue)) = &self.masque else {
+            return;
+        };
+        let mettre = |h: &mut HeaderMap, nom, v: &str| {
+            if let Ok(v) = HeaderValue::from_str(v) {
+                h.insert(nom, v);
+            }
+        };
+        mettre(h, header::HOST, crue.trim_start_matches("http://"));
+        for nom in [header::ORIGIN, header::REFERER] {
+            let suite = h.get(&nom).and_then(|v| v.to_str().ok());
+            if let Some(suite) = suite.and_then(|v| v.strip_prefix(vraie.as_str())) {
+                let v = format!("{crue}{suite}");
+                mettre(h, nom, &v);
+            }
+        }
+    }
+
+    /// Une redirection absolue ramène à l'origine vue de l'appareil.
+    fn vers_le_navigateur(&self, h: &mut HeaderMap) {
+        let Some((vraie, crue)) = &self.masque else {
+            return;
+        };
+        let suite = h.get(header::LOCATION).and_then(|v| v.to_str().ok());
+        let suite = suite.and_then(|v| v.strip_prefix(crue.as_str()));
+        if let Some(v) = suite.and_then(|s| format!("{vraie}{s}").parse().ok()) {
+            h.insert(header::LOCATION, v);
+        }
+    }
+}
+
 trait Flux: AsyncRead + AsyncWrite + Send + Unpin {}
 impl<T: AsyncRead + AsyncWrite + Send + Unpin> Flux for T {}
 
@@ -81,8 +141,8 @@ pub(crate) fn adresse(billet: &str, port: u16) -> String {
 
 /// La politique d'une page dont le réseau est en liste blanche : elle-même,
 /// et les domaines permis à la recette.
-fn csp(hote: &str, domaines: &[String]) -> String {
-    let mut sources = format!("'self' ws://{hote} data: blob: 'unsafe-inline' 'unsafe-eval'");
+fn csp(ws: &str, domaines: &[String]) -> String {
+    let mut sources = format!("'self' {ws} data: blob: 'unsafe-inline' 'unsafe-eval'");
     for d in domaines {
         sources.push_str(&format!(" https://{d} https://*.{d} wss://{d} wss://*.{d}"));
     }
@@ -91,7 +151,7 @@ fn csp(hote: &str, domaines: &[String]) -> String {
 
 /// Ce que Binome change aux en-têtes de l'application : rien n'interdit de
 /// la montrer dans une carte, et sa page garde les limites du réseau.
-fn regler_entetes(h: &mut HeaderMap, hote: &str, domaines: Option<&[String]>) {
+fn regler_entetes(h: &mut HeaderMap, ws: &str, domaines: Option<&[String]>) {
     h.remove(header::X_FRAME_OPTIONS);
     let politiques: Vec<HeaderValue> = h
         .get_all(header::CONTENT_SECURITY_POLICY)
@@ -115,7 +175,7 @@ fn regler_entetes(h: &mut HeaderMap, hote: &str, domaines: Option<&[String]>) {
         h.append(header::CONTENT_SECURITY_POLICY, p);
     }
     if let Some(domaines) = domaines {
-        if let Ok(v) = HeaderValue::from_str(&csp(hote, domaines)) {
+        if let Ok(v) = HeaderValue::from_str(&csp(ws, domaines)) {
             h.append(header::CONTENT_SECURITY_POLICY, v);
         }
         // Le navigateur refuse aussi ce que la CSP ne couvre pas (WebRTC).
@@ -144,7 +204,7 @@ fn absente(texte: &'static str) -> Response {
 
 /// Relaie une requête du navigateur vers l'application montrée, WebSocket
 /// compris (le rechargement à chaud des outils en dépend).
-pub(crate) async fn servir(s: &AppState, billet: &str, mut req: Request) -> Response {
+pub(crate) async fn servir(s: &AppState, billet: &str, vue: Vue, mut req: Request) -> Response {
     let Some((projet, recette)) = s.origine().recette(billet) else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -155,12 +215,7 @@ pub(crate) async fn servir(s: &AppState, billet: &str, mut req: Request) -> Resp
     let Some((cible, domaines)) = montree.and_then(|e| Some((e.cible()?, e.domaines()))) else {
         return absente("L'application ne tourne pas.");
     };
-    let hote = req
-        .headers()
-        .get(header::HOST)
-        .and_then(|h| h.to_str().ok())
-        .unwrap_or_default()
-        .to_string();
+    vue.vers_l_application(req.headers_mut());
     let chemin = req.uri().path_and_query().map_or("/", |p| p.as_str());
     *req.uri_mut() = chemin.parse::<Uri>().unwrap_or_default();
     let montant = hyper::upgrade::on(&mut req);
@@ -177,7 +232,8 @@ pub(crate) async fn servir(s: &AppState, billet: &str, mut req: Request) -> Resp
             }
         });
     }
-    regler_entetes(reponse.headers_mut(), &hote, domaines.as_deref());
+    vue.vers_le_navigateur(reponse.headers_mut());
+    regler_entetes(reponse.headers_mut(), &vue.ws, domaines.as_deref());
     reponse.map(Body::new)
 }
 
@@ -217,7 +273,7 @@ mod tests {
             libre[header::CONTENT_SECURITY_POLICY],
             "img-src 'self'; script-src x"
         );
-        regler_entetes(&mut h, "h:1", Some(&["exemple.fr".into()]));
+        regler_entetes(&mut h, "ws://h:1", Some(&["exemple.fr".into()]));
         let politiques: Vec<&str> = h
             .get_all(header::CONTENT_SECURITY_POLICY)
             .iter()

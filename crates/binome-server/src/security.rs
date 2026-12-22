@@ -2,37 +2,56 @@
 //!
 //! - `local_only` refuse toute requête dont l'en-tête `Host` ou `Origin` ne
 //!   désigne pas la machine locale (protection contre le DNS rebinding et
-//!   contre les autres sites ouverts dans le navigateur).
-//! - `require_token` exige le jeton généré au lancement.
+//!   contre les autres sites ouverts dans le navigateur), ou le nom du PC si
+//!   l'humain a ouvert l'accès distant (voir [`crate::acces`]).
+//! - `require_token` exige le jeton généré au lancement, ou celui d'un
+//!   appareil associé.
 
-use axum::extract::{Request, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::extract::{MatchedPath, Request, State};
+use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
 use crate::AppState;
+use crate::acces::{Associe, Provenance, de_l_exterieur, interdit};
 
 const LOCAL_HOSTS: [&str; 3] = ["127.0.0.1", "localhost", "[::1]"];
 
-pub async fn local_only(req: Request, next: Next) -> Response {
-    let headers = req.headers();
-    let host_ok = headers
-        .get(header::HOST)
-        .and_then(|h| h.to_str().ok())
-        .is_none_or(is_local_authority);
-    let origin_ok = headers
-        .get(header::ORIGIN)
-        .and_then(|h| h.to_str().ok())
-        .is_none_or(|o| o.strip_prefix("http://").is_some_and(is_local_authority));
-    if host_ok && origin_ok {
-        next.run(req).await
-    } else {
-        (StatusCode::FORBIDDEN, "origine non locale refusée").into_response()
+/// Refuse ce qui ne vient ni du PC ni d'un appareil par l'accès distant, et
+/// note d'où vient le reste ([`Provenance`]).
+pub async fn local_only(State(state): State<AppState>, mut req: Request, next: Next) -> Response {
+    let exterieur = de_l_exterieur(&req);
+    match state.acces().provenance(req.headers(), exterieur) {
+        Some(p) => {
+            req.extensions_mut().insert(p);
+            next.run(req).await
+        }
+        None => (StatusCode::FORBIDDEN, "origine non locale refusée").into_response(),
     }
 }
 
-pub async fn require_token(State(state): State<AppState>, req: Request, next: Next) -> Response {
-    exiger(&[state.token()], req, next).await
+/// Le jeton du moteur pour le PC, celui d'un appareil associé pour le reste.
+pub async fn require_token(
+    State(state): State<AppState>,
+    mut req: Request,
+    next: Next,
+) -> Response {
+    if req.extensions().get() != Some(&Provenance::Distante) {
+        return exiger(&[state.token()], req, next).await;
+    }
+    let appareil = token_from(req.headers(), req.uri().query())
+        .and_then(|jeton| state.acces().appareil(state.store(), &jeton));
+    let Some(appareil) = appareil else {
+        return refus_jeton();
+    };
+    let Some(route) = req.extensions().get::<MatchedPath>() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if let Some(raison) = interdit(req.method(), route.as_str(), appareil.reglages) {
+        return (StatusCode::FORBIDDEN, raison).into_response();
+    }
+    req.extensions_mut().insert(Associe(appareil.id));
+    next.run(req).await
 }
 
 /// La route de `binome capture` accepte aussi le jeton écrit sur le disque
@@ -42,12 +61,22 @@ pub async fn require_capture_token(
     req: Request,
     next: Next,
 ) -> Response {
+    if req.extensions().get() == Some(&Provenance::Distante) {
+        return refus_jeton();
+    }
     exiger(&[state.jeton_capture(), state.token()], req, next).await
 }
 
+fn refus_jeton() -> Response {
+    (
+        StatusCode::UNAUTHORIZED,
+        "jeton de session manquant ou invalide",
+    )
+        .into_response()
+}
+
 async fn exiger(admis: &[&str], req: Request, next: Next) -> Response {
-    let given = token_from(req.headers(), req.uri().query());
-    match given {
+    match token_from(req.headers(), req.uri().query()) {
         Some(t)
             if admis
                 .iter()
@@ -55,11 +84,7 @@ async fn exiger(admis: &[&str], req: Request, next: Next) -> Response {
         {
             next.run(req).await
         }
-        _ => (
-            StatusCode::UNAUTHORIZED,
-            "jeton de session manquant ou invalide",
-        )
-            .into_response(),
+        _ => refus_jeton(),
     }
 }
 

@@ -190,6 +190,9 @@ pub struct Settings {
     /// Serveurs MCP proposés aux agents de tous les projets (voir
     /// `docs/serveurs-mcp.md`).
     pub mcp_servers: Vec<crate::serveurs_mcp::ServeurMcp>,
+    /// L'accès depuis un autre appareil, réglé par `/api/acces` (voir
+    /// `docs/acces-distant.md`).
+    pub remote: crate::acces::AccesDistant,
     /// Mode d'approbation de chaque catégorie ; absente : demander à chaque
     /// fois (voir `docs/securite.md`).
     pub approvals: BTreeMap<ApprovalKind, ApprovalMode>,
@@ -329,6 +332,7 @@ impl Default for Settings {
             subagent_limit: DEFAULT_SUBAGENT_LIMIT,
             extra_folders: Vec::new(),
             mcp_servers: Vec::new(),
+            remote: Default::default(),
             approvals: BTreeMap::new(),
             cpus: Limit::Auto,
             memory: Limit::Auto,

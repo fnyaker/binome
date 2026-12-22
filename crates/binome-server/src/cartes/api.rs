@@ -5,7 +5,7 @@
 use std::time::Instant;
 
 use axum::Json;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use binome_core::protocol::ApprovalKind;
@@ -14,6 +14,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Erreur, MAX_DEMANDES, acteur, outils};
+use crate::acces::Provenance;
 use crate::bus::{Auteur, Refus as BusRefus};
 use crate::chat::canvas::{check_size, designation};
 use crate::chat::securite::ARCHIVED_TOOL_TEXT;
@@ -87,6 +88,7 @@ fn autre_hote(hote: &str) -> &'static str {
 pub(crate) async fn adresse(
     State(s): State<AppState>,
     Path((projet, carte)): Path<(String, String)>,
+    Extension(provenance): Extension<Provenance>,
     Query(q): Query<AdresseQuery>,
 ) -> Result<Json<Value>, Refus> {
     let port = s.origine().port().ok_or_else(|| {
@@ -96,7 +98,14 @@ pub(crate) async fn adresse(
         )
     })?;
     let billet = s.origine().billet(&projet, &carte);
-    let hote = autre_hote(q.hote.as_deref().unwrap_or("localhost"));
+    let distante = match provenance {
+        Provenance::Local => None,
+        Provenance::Distante => s.acces().actif().map(|a| a.origine_cartes()),
+    };
+    let origine = distante.unwrap_or_else(|| {
+        let hote = autre_hote(q.hote.as_deref().unwrap_or("localhost"));
+        format!("http://{hote}:{port}")
+    });
     let theme = match q.theme.as_deref() {
         Some(t @ ("encre" | "papier")) => format!("?theme={t}"),
         _ => String::new(),
@@ -107,7 +116,7 @@ pub(crate) async fn adresse(
         .effective_project()
         .map_or(cartes::CardNetwork::Ask, |e| e.card_network);
     Ok(Json(json!({
-        "adresse": format!("http://{hote}:{port}/c/{billet}{theme}"),
+        "adresse": format!("{origine}/c/{billet}{theme}"),
         "reseau": reseau_json(&room.reseau(&c, defaut)),
     })))
 }

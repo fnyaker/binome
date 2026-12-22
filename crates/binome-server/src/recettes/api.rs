@@ -1,13 +1,14 @@
 //! L'API des recettes pour l'interface (voir `docs/apercu.md`).
 
 use axum::Json;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use binome_core::recettes::Recettes;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{apercu, outils};
+use crate::acces::Provenance;
 use crate::cartes::api::Refus;
 use crate::room::Room;
 use crate::{ApiError, AppState};
@@ -26,7 +27,8 @@ pub(crate) fn adresse(s: &AppState, projet: &str, nom: &str) -> Option<String> {
     ))
 }
 
-fn tableau(s: &AppState, projet: &str, room: &Room) -> Value {
+fn tableau(s: &AppState, projet: &str, room: &Room, provenance: Provenance) -> Value {
+    let actif = (provenance == Provenance::Distante).then(|| s.acces().actif());
     let lues = room.recettes();
     let absent = matches!(lues, Ok(None));
     let (recettes, erreur) = match lues {
@@ -37,7 +39,18 @@ fn tableau(s: &AppState, projet: &str, room: &Room) -> Value {
         .recettes
         .iter()
         .filter(|(_, r)| r.serveur)
-        .filter_map(|(nom, _)| Some((nom.clone(), adresse(s, projet, nom)?.into())))
+        .filter_map(|(nom, _)| {
+            let adresse = match &actif {
+                None => adresse(s, projet, nom)?,
+                // À distance, un aperçu prend un port : seulement s'il sert.
+                Some(actif) => {
+                    room.derniere_execution(nom)?;
+                    let billet = s.origine().billet_apercu(projet, nom);
+                    actif.as_ref()?.adresse_apercu(&billet)?
+                }
+            };
+            Some((nom.clone(), adresse.into()))
+        })
         .collect();
     let proposees = absent
         .then(|| room.proposer_recettes().ok())
@@ -57,19 +70,21 @@ fn tableau(s: &AppState, projet: &str, room: &Room) -> Value {
 pub(crate) async fn lister(
     State(s): State<AppState>,
     Path(projet): Path<String>,
+    Extension(provenance): Extension<Provenance>,
 ) -> Result<Json<Value>, ApiError> {
     let room = s.room(&projet)?;
-    Ok(Json(tableau(&s, &projet, &room)))
+    Ok(Json(tableau(&s, &projet, &room, provenance)))
 }
 
 /// `POST …/recettes/proposer` : écrit les recettes proposées.
 pub(crate) async fn proposer(
     State(s): State<AppState>,
     Path(projet): Path<String>,
+    Extension(provenance): Extension<Provenance>,
 ) -> Result<Json<Value>, Refus> {
     let room = s.room(&projet)?;
     room.ecrire_recettes_proposees().map_err(refus)?;
-    Ok(Json(tableau(&s, &projet, &room)))
+    Ok(Json(tableau(&s, &projet, &room, provenance)))
 }
 
 /// `POST …/recettes/{nom}/lancer` : l'humain lance une recette.

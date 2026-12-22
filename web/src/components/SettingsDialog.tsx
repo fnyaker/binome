@@ -25,6 +25,7 @@ import { APPROVAL_KINDS, REGLAGES_CHANGES, parseShortcut, shortcutFromEvent } fr
 import { definirAccents } from "../theme/accent";
 import { COMPACTER_A, avecContexteModele, contexteModele } from "../contexte";
 import AccentField from "./AccentField";
+import AccesSection from "./AccesSection";
 import AppareilSection from "./AppareilSection";
 import ChampContexte from "./ChampContexte";
 import FoldersSection from "./FoldersSection";
@@ -275,6 +276,10 @@ export default function SettingsDialog(props: { onClose: () => void }) {
             </section>
 
             <AppareilSection />
+
+            <Show when={location.protocol !== "https:"}>
+              <AccesSection />
+            </Show>
 
             <section class="securite">
               <h3>Sécurité</h3>

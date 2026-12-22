@@ -34,7 +34,7 @@ impl Env {
     }
 
     /// Une application prête à montrer, en version `version`.
-    fn application(&self, version: &str) {
+    pub(super) fn application(&self, version: &str) {
         self.ecrire_fichier("appli.js", APPLICATION);
         self.ecrire_fichier("version.txt", version);
         self.recettes(json!({ "montrer": { "commande": "exec node appli.js", "serveur": true } }));
@@ -59,7 +59,11 @@ impl Env {
     }
 
     /// Attend que la première exécution du tableau convienne.
-    async fn attendre_execution(&self, quoi: &str, ok: impl Fn(&Value) -> bool) -> Value {
+    pub(super) async fn attendre_execution(
+        &self,
+        quoi: &str,
+        ok: impl Fn(&Value) -> bool,
+    ) -> Value {
         for _ in 0..200 {
             let e = self.tableau().await["executions"][0].clone();
             if ok(&e) {
@@ -90,13 +94,13 @@ impl Env {
 }
 
 /// Un projet dont les agents lancent des recettes sur le PC sans demander.
-async fn sur_le_pc() -> Env {
+pub(super) async fn sur_le_pc() -> Env {
     let e = env(two_agents()).await;
     app_approval(&e, "permission", "auto");
     e
 }
 
-fn etat(voulu: &'static str) -> impl Fn(&Value) -> bool {
+pub(super) fn etat(voulu: &'static str) -> impl Fn(&Value) -> bool {
     move |e| e["etat"] == voulu
 }
 

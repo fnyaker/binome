@@ -1,0 +1,447 @@
+//! L'accès depuis un autre appareil (chantier 24a, `docs/acces-distant.md`) :
+//! fermé par défaut, un jeton par appareil associé, ce qu'un appareil ne peut
+//! pas faire, la révocation, les cartes et les aperçus, le certificat local.
+//! `tailscale` est un script.
+
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+use super::fichiers::json_de;
+use super::recettes::{etat, sur_le_pc};
+use super::*;
+
+const NOM: &str = "pc.exemple.ts.net";
+
+const TAILSCALE: &str = r#"#!/bin/sh
+d=$(dirname "$0")
+echo "$*" >> "$d/tailscale.log"
+case "$1" in
+  status) echo '{"BackendState":"Running","Self":{"DNSName":"pc.exemple.ts.net."}}' ;;
+  serve) [ ! -e "$d/refus" ] || { echo "HTTPS n'est pas permis" >&2; exit 1; } ;;
+esac
+"#;
+
+/// Des ports qui se suivent, comme en vrai : l'aperçu prend celui d'après
+/// les cartes. Hors de la plage où le système pioche les autres.
+async fn cartes_et_suivant() -> TcpListener {
+    for _ in 0..200 {
+        let port = 20_000 + (uuid::Uuid::new_v4().as_u128() % 12_000) as u16;
+        let suivant = TcpListener::bind(("127.0.0.1", port + 1)).await;
+        if let (Ok(l), Ok(_)) = (TcpListener::bind(("127.0.0.1", port)).await, suivant) {
+            return l;
+        }
+    }
+    panic!("aucun port libre");
+}
+
+/// Le PC vu d'un autre appareil, à travers Tailscale Serve.
+struct Loin {
+    e: Env,
+    port: u16,
+    cartes: u16,
+}
+
+async fn loin() -> Loin {
+    let e = sur_le_pc().await;
+    let outil = e.bin.path().join("tailscale");
+    std::fs::write(&outil, TAILSCALE).unwrap();
+    std::fs::set_permissions(&outil, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let l = cartes_et_suivant().await;
+    let cartes = l.local_addr().unwrap().port();
+    tokio::spawn(binome_server::serve_cards(l, e.state.clone()));
+    let port = e.host.rsplit(':').next().unwrap().parse().unwrap();
+    let loin = Loin { e, port, cartes };
+    for _ in 0..100 {
+        if loin.pc("GET", "", json!(null)).await.1["tailscale"]["commandes"][0].is_string() {
+            return loin;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("les ports ne sont pas prêts");
+}
+
+impl Loin {
+    /// `/api/acces…`, depuis le PC.
+    async fn pc(&self, methode: &str, reste: &str, corps: Value) -> (u16, Value) {
+        let r = http()
+            .request(
+                methode.parse().unwrap(),
+                format!("http://{}/api/acces{reste}", self.e.host),
+            )
+            .header("x-binome-token", TOKEN)
+            .json(&corps)
+            .send()
+            .await
+            .unwrap();
+        let code = r.status().as_u16();
+        let texte = r.text().await.unwrap();
+        (code, serde_json::from_str(&texte).unwrap_or(json!(texte)))
+    }
+
+    async fn activer(&self) -> Value {
+        let voulu = json!({ "actif": true, "mode": "tailscale", "nom": NOM, "apercus": 1 });
+        let (code, etat) = self.pc("PUT", "", voulu).await;
+        assert_eq!(code, 200, "{etat}");
+        assert_eq!(etat["erreur"], Value::Null);
+        etat
+    }
+
+    /// Une requête de l'appareil, telle que Tailscale Serve la transmet.
+    fn depuis(&self, methode: &str, port: u16, chemin: &str) -> reqwest::RequestBuilder {
+        self.vers(&format!("{NOM}:{port}"), methode, port, chemin)
+    }
+
+    fn vers(&self, hote: &str, methode: &str, port: u16, chemin: &str) -> reqwest::RequestBuilder {
+        http_sans_suivre()
+            .request(
+                methode.parse().unwrap(),
+                format!("http://127.0.0.1:{port}{chemin}"),
+            )
+            .header("host", hote)
+            .header("x-forwarded-for", "100.64.0.9")
+    }
+
+    async fn api(&self, jeton: &str, methode: &str, chemin: &str, corps: Value) -> (u16, String) {
+        let r = self
+            .depuis(methode, self.port, chemin)
+            .header("x-binome-token", jeton)
+            .json(&corps)
+            .send()
+            .await
+            .unwrap();
+        (r.status().as_u16(), r.text().await.unwrap())
+    }
+
+    /// Associe un appareil et rend son jeton.
+    async fn associer(&self, nom: &str) -> String {
+        let (_, c) = self.pc("POST", "/code", json!(null)).await;
+        let corps = json!({ "code": c["code"], "nom": nom });
+        let (code, r) = self.api("", "POST", "/api/associer", corps).await;
+        assert_eq!(code, 200, "{r}");
+        json_de(&r)["jeton"].as_str().unwrap().to_string()
+    }
+
+    fn journal_tailscale(&self) -> Vec<String> {
+        std::fs::read_to_string(self.e.bin.path().join("tailscale.log"))
+            .unwrap_or_default()
+            .lines()
+            .filter(|l| l.starts_with("serve"))
+            .map(String::from)
+            .collect()
+    }
+
+    async fn ws(&self, jeton: &str) -> Result<Ws, tokio_tungstenite::tungstenite::Error> {
+        let url = format!(
+            "ws://127.0.0.1:{}/ws/projects/{}?token={jeton}",
+            self.port, self.e.project
+        );
+        let mut r = url.into_client_request().unwrap();
+        let nom = format!("{NOM}:{}", self.port);
+        r.headers_mut().insert("host", nom.parse().unwrap());
+        let origine = format!("https://{nom}").parse().unwrap();
+        r.headers_mut().insert("origin", origine);
+        connect_async(r).await.map(|(ws, _)| ws)
+    }
+}
+
+fn http_sans_suivre() -> reqwest::Client {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
+        .danger_accept_invalid_certs(true)
+        .no_proxy()
+        .build()
+        .unwrap()
+}
+
+/// Vrai si le moteur ferme cette connexion bientôt.
+async fn se_ferme(ws: &mut Ws) -> bool {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while let Some(Ok(m)) = ws.next().await {
+            if matches!(m, Message::Close(_)) {
+                break;
+            }
+        }
+    })
+    .await
+    .is_ok()
+}
+
+#[tokio::test]
+async fn closed_until_the_human_opens_it_and_a_code_pairs_one_device() {
+    let l = loin().await;
+    let sante = async || {
+        l.depuis("GET", l.port, "/api/health")
+            .send()
+            .await
+            .unwrap()
+            .status()
+    };
+    assert_eq!(sante().await, 403, "fermé par défaut");
+    let (_, avant) = l.pc("GET", "", json!(null)).await;
+    assert_eq!(avant["adresse"], Value::Null);
+    assert_eq!(avant["tailscale"]["installe"], true);
+    assert_eq!(avant["tailscale"]["nom"], NOM);
+    assert_eq!(l.pc("POST", "/code", json!(null)).await.0, 409);
+    assert_eq!(l.journal_tailscale(), [""; 0], "rien sans l'humain");
+
+    let ouvert = l.activer().await;
+    let origine = format!("https://{NOM}:{}", l.port);
+    assert_eq!(ouvert["adresse"], origine);
+    let publie = |p: u16| format!("serve --bg --https={p} http://127.0.0.1:{p}");
+    assert_eq!(
+        l.journal_tailscale(),
+        [l.port, l.cartes, l.cartes + 1].map(publie)
+    );
+    assert_eq!(sante().await, 200);
+
+    // Le jeton du PC ne sert pas au loin.
+    assert_eq!(
+        l.api(TOKEN, "GET", "/api/projects", json!(null)).await.0,
+        401
+    );
+    let (_, c) = l.pc("POST", "/code", json!(null)).await;
+    let code = c["code"].as_str().unwrap();
+    assert_eq!(c["url"], format!("{origine}/#associer={code}"));
+    assert!(c["qr"].as_str().unwrap().contains("<svg"));
+    assert_eq!(c["secondes"], 300);
+    let faux = json!({ "code": "AAAAAAAAAA", "nom": "x" });
+    assert_eq!(l.api("", "POST", "/api/associer", faux).await.0, 400);
+    let bon = json!({ "code": code, "nom": "Téléphone" });
+    let (_, r) = l.api("", "POST", "/api/associer", bon.clone()).await;
+    let jeton = json_de(&r)["jeton"].as_str().unwrap().to_string();
+    assert_eq!(
+        l.api("", "POST", "/api/associer", bon).await.0,
+        400,
+        "une fois"
+    );
+    assert_eq!(
+        l.api(&jeton, "GET", "/api/projects", json!(null)).await.0,
+        200
+    );
+
+    // Le jeton d'un appareil ne sert pas sur le PC, qui ne s'associe pas.
+    let local = http()
+        .get(format!("http://{}/api/projects", l.e.host))
+        .header("x-binome-token", &jeton);
+    assert_eq!(local.send().await.unwrap().status(), 401);
+    let local = http()
+        .post(format!("http://{}/api/associer", l.e.host))
+        .json(&json!({ "code": "x" }));
+    assert_eq!(local.send().await.unwrap().status(), 400);
+    // Un relais qui se dit local reste dehors.
+    let triche = http()
+        .get(format!("http://{}/api/projects", l.e.host))
+        .header("x-binome-token", TOKEN)
+        .header("x-forwarded-for", "100.64.0.9");
+    assert_eq!(triche.send().await.unwrap().status(), 403);
+
+    let (_, etat) = l.pc("GET", "", json!(null)).await;
+    assert_eq!(etat["appareils"][0]["nom"], "Téléphone");
+    assert!(etat["appareils"][0]["vuLe"].is_string());
+    let disque = std::fs::read_to_string(l.e.data.path().join("appareils.json")).unwrap();
+    assert!(!disque.contains(&jeton) && !etat.to_string().contains("empreinte"));
+}
+
+#[tokio::test]
+async fn a_device_changes_settings_only_if_allowed_and_revoking_cuts_it() {
+    let l = loin().await;
+    l.activer().await;
+    let jeton = l.associer("Téléphone").await;
+    let autre = l.associer("Tablette").await;
+    let reglages = async |corps| l.api(&jeton, "PUT", "/api/settings", corps).await;
+    let (_, lus) = l.api(&jeton, "GET", "/api/settings", json!(null)).await;
+    let mut lus = json_de(&lus);
+    let (code, texte) = reglages(lus.clone()).await;
+    assert_eq!((code, texte.contains("sur le PC")), (403, true), "{texte}");
+    let projet = format!("/api/projects/{}", l.e.project);
+    assert_eq!(l.api(&jeton, "DELETE", &projet, json!({})).await.0, 403);
+    for chemin in ["/api/acces", "/api/captures"] {
+        assert!([401, 403, 405].contains(&l.api(&jeton, "GET", chemin, json!(null)).await.0));
+    }
+    let mcp = format!("{projet}/mcp?agent=a1");
+    assert_eq!(l.api(&jeton, "POST", &mcp, json!({})).await.0, 403);
+    // Travailler, lui, est permis.
+    let creer = json!({ "name": "Depuis le train" });
+    assert!(l.api(&jeton, "POST", "/api/projects", creer).await.0 < 300);
+
+    let (_, etat) = l.pc("GET", "", json!(null)).await;
+    let id = etat["appareils"][0]["id"].as_str().unwrap().to_string();
+    let chemin = format!("/appareils/{id}");
+    let (_, etat) = l.pc("PUT", &chemin, json!({ "reglages": true })).await;
+    assert_eq!(etat["appareils"][0]["reglages"], true);
+    assert_eq!(etat["appareils"][1]["reglages"], false);
+    assert_eq!(
+        l.pc("PUT", "/appareils/x", json!({ "reglages": true }))
+            .await
+            .0,
+        404
+    );
+    // Même permis, il ne touche pas à l'accès distant.
+    lus["remote"]["actif"] = json!(false);
+    assert_eq!(reglages(lus).await.0, 200);
+    let (_, relu) = l.api(&jeton, "GET", "/api/settings", json!(null)).await;
+    assert_eq!(json_de(&relu)["remote"]["actif"], true);
+
+    let mut ws = l.ws(&jeton).await.unwrap();
+    let mut reste = l.ws(&autre).await.unwrap();
+    let (_, etat) = l.pc("DELETE", &chemin, json!(null)).await;
+    assert_eq!(etat["appareils"].as_array().unwrap().len(), 1);
+    assert!(se_ferme(&mut ws).await, "sa connexion s'arrête");
+    assert!(l.ws(&jeton).await.is_err());
+    assert_eq!(
+        l.api(&jeton, "GET", "/api/projects", json!(null)).await.0,
+        401
+    );
+    let salut = json!({ "type": "hello", "actor": { "id": "t", "name": "T", "kind": "human" } });
+    reste
+        .send(Message::Text(salut.to_string().into()))
+        .await
+        .unwrap();
+    assert!(matches!(
+        next(&mut reste).await,
+        Message::Binary(_) | Message::Text(_)
+    ));
+
+    // Fermer l'accès coupe tout le monde et ne publie plus rien.
+    let ferme = json!({ "actif": false, "nom": NOM, "apercus": 1 });
+    let (_, etat) = l.pc("PUT", "", ferme).await;
+    assert_eq!(etat["adresse"], Value::Null);
+    assert!(se_ferme(&mut reste).await);
+    assert_eq!(
+        l.api(&autre, "GET", "/api/projects", json!(null)).await.0,
+        403
+    );
+    let fin = format!("serve --https={} off", l.cartes + 1);
+    assert_eq!(l.journal_tailscale().last(), Some(&fin));
+}
+
+#[tokio::test]
+async fn a_tailscale_refusal_reaches_the_human_and_nothing_opens() {
+    let l = loin().await;
+    std::fs::write(l.e.bin.path().join("refus"), "").unwrap();
+    let voulu = json!({ "actif": true, "nom": NOM });
+    let (code, texte) = l.pc("PUT", "", voulu.clone()).await;
+    assert_eq!(code, 409);
+    assert!(
+        texte.to_string().contains("HTTPS n'est pas permis"),
+        "{texte}"
+    );
+    let (_, etat) = l.pc("GET", "", json!(null)).await;
+    assert_eq!(etat["reglages"]["actif"], false);
+    std::fs::remove_file(l.e.bin.path().join("tailscale")).unwrap();
+    let (code, texte) = l.pc("PUT", "", voulu).await;
+    assert_eq!(
+        (code, texte.to_string().contains("pas installé")),
+        (409, true)
+    );
+    let (code, _) = l.pc("PUT", "", json!({ "actif": true, "nom": "" })).await;
+    assert_eq!(code, 400);
+}
+
+#[tokio::test]
+async fn cards_and_previews_reach_the_device_on_their_own_ports() {
+    let l = loin().await;
+    l.activer().await;
+    let jeton = l.associer("Téléphone").await;
+    let page = l.depuis("GET", l.port, "/").send().await.unwrap();
+    let politique = page.headers()["content-security-policy"].to_str().unwrap();
+    for port in [l.cartes, l.cartes + 1] {
+        assert!(
+            politique.contains(&format!(" https://{NOM}:{port}")),
+            "{politique}"
+        );
+    }
+    let cartes = l.depuis("GET", l.cartes, "/pont.js").send().await.unwrap();
+    assert_eq!(cartes.status(), 200);
+    let ailleurs = l.vers("mal.exemple", "GET", l.cartes, "/pont.js");
+    assert_eq!(ailleurs.send().await.unwrap().status(), 403);
+
+    l.e.application("1");
+    let recettes = format!("/api/projects/{}/recettes", l.e.project);
+    let adresses =
+        async || json_de(&l.api(&jeton, "GET", &recettes, json!(null)).await.1)["adresses"].clone();
+    assert_eq!(
+        adresses().await,
+        json!({}),
+        "aucun port tant qu'elle ne sert pas"
+    );
+    let lancer = format!("{recettes}/montrer/lancer");
+    assert_eq!(l.api(&jeton, "POST", &lancer, json!(null)).await.0, 202);
+    l.e.attendre_execution("prête", etat("prete")).await;
+    let adresse = adresses().await["montrer"].as_str().unwrap().to_string();
+    let port = l.cartes + 1;
+    let chemin = adresse
+        .strip_prefix(&format!("https://{NOM}:{port}"))
+        .unwrap();
+
+    // Le port seul ne montre rien ; l'adresse donne un cookie qui ouvre.
+    let nu = l.depuis("GET", port, "/a").send().await.unwrap();
+    assert_eq!(nu.status(), 403);
+    let entree = l.depuis("GET", port, chemin).send().await.unwrap();
+    assert_eq!(entree.status(), 303);
+    assert_eq!(entree.headers()["location"], "/");
+    let cookie = entree.headers()["set-cookie"].to_str().unwrap();
+    assert!(
+        cookie.ends_with("; Path=/; Secure; HttpOnly; SameSite=Strict"),
+        "{cookie}"
+    );
+    let cookie = cookie.split(';').next().unwrap().to_string();
+    let vue = l.depuis("GET", port, "/a").header("cookie", &cookie);
+    let texte = vue.send().await.unwrap().text().await.unwrap();
+    assert_eq!(texte, format!("version 1 GET /a localhost:{port}"));
+    let faux = l
+        .vers(&format!("localhost:{port}"), "GET", port, "/a")
+        .header("cookie", &cookie);
+    assert_eq!(faux.send().await.unwrap().status(), 403);
+}
+
+#[tokio::test]
+async fn the_local_certificate_serves_https_only_after_a_restart_too() {
+    // Une autre adresse de ce PC, pour ne pas dépendre de son réseau.
+    let distant = binome_store::acces::AccesDistant {
+        actif: true,
+        mode: binome_store::acces::Mode::Certificat,
+        nom: "127.0.0.2".into(),
+        apercus: 0,
+    };
+    let data = tempfile::tempdir().unwrap();
+    let store = Store::open(data.path()).unwrap();
+    let mut s = Settings::default();
+    s.remote = distant;
+    store.save_settings(&s).unwrap();
+    let state = AppState::new(store, TOKEN);
+    let cartes = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    tokio::spawn(binome_server::serve_cards(cartes, state.clone()));
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        // Les cartes d'abord, comme le fait `binome`.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        binome_server::serve(l, state).await
+    });
+    let lire = |schema: &str, chemin: &str| {
+        http_sans_suivre()
+            .get(format!("{schema}://127.0.0.2:{port}{chemin}"))
+            .send()
+    };
+    let mut sante = lire("https", "/api/health").await;
+    for _ in 0..100 {
+        if sante.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        sante = lire("https", "/api/health").await;
+    }
+    assert_eq!(sante.unwrap().status(), 200);
+    assert!(lire("http", "/api/health").await.is_err());
+    assert_eq!(lire("https", "/api/projects").await.unwrap().status(), 401);
+    let crt = lire("https", "/certificat-binome.crt").await.unwrap();
+    assert_eq!(crt.headers()["content-type"], "application/x-x509-ca-cert");
+    assert!(crt.bytes().await.unwrap().starts_with(&[0x30, 0x82]));
+    // Se dire local en passant par le réseau ne marche pas.
+    let triche = http_sans_suivre()
+        .get(format!("https://127.0.0.2:{port}/api/projects"))
+        .header("host", format!("127.0.0.1:{port}"))
+        .header("x-binome-token", TOKEN);
+    assert_eq!(triche.send().await.unwrap().status(), 403);
+}

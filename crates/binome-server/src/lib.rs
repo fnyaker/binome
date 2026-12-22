@@ -25,6 +25,7 @@
 //! Toutes les routes `/api` (sauf `health`) et `/ws` exigent le jeton de
 //! session, en en-tête `x-binome-token` ou en paramètre `?token=`.
 
+mod acces;
 mod assets;
 mod bridge;
 mod bus;
@@ -98,6 +99,7 @@ struct Inner {
     origine: cartes::origine::Origine,
     /// Les sauvegardes en cours et leurs erreurs.
     sauvegardes: sauvegardes::Suivi,
+    acces: acces::Acces,
 }
 
 impl AppState {
@@ -128,6 +130,7 @@ impl AppState {
     ) -> Self {
         let token = token.into();
         let default_models = voice.manager().dir();
+        let acces = acces::Acces::new(&store);
         Self {
             inner: Arc::new(Inner {
                 store,
@@ -143,6 +146,7 @@ impl AppState {
                 default_models,
                 origine: Default::default(),
                 sauvegardes: Default::default(),
+                acces,
             }),
         }
     }
@@ -163,6 +167,15 @@ impl AppState {
 
     pub(crate) fn origine(&self) -> &cartes::origine::Origine {
         &self.inner.origine
+    }
+
+    pub(crate) fn acces(&self) -> &acces::Acces {
+        &self.inner.acces
+    }
+
+    /// Le port de l'interface ; 0 tant qu'elle n'est pas servie.
+    pub(crate) fn port(&self) -> u16 {
+        self.inner.mcp.port()
     }
 
     pub(crate) fn sauvegardes(&self) -> &sauvegardes::Suivi {
@@ -486,6 +499,12 @@ pub fn router(state: AppState) -> Router {
             "/api/sauvegardes/{id}/{nom}/restaurer",
             post(sauvegardes::restaurer),
         )
+        .route("/api/acces", get(acces::api::lire).put(acces::api::regler))
+        .route("/api/acces/code", post(acces::api::code))
+        .route(
+            "/api/acces/appareils/{id}",
+            put(acces::api::permettre).delete(acces::api::revoquer),
+        )
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -503,10 +522,15 @@ pub fn router(state: AppState) -> Router {
 
     Router::new()
         .route("/api/health", get(|| async { "ok" }))
+        .route("/api/associer", post(acces::api::associer))
+        .route("/certificat-binome.crt", get(acces::api::certificat))
         .merge(captures)
         .merge(protected)
         .fallback(assets::serve)
-        .layer(middleware::from_fn(security::local_only))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            security::local_only,
+        ))
         .with_state(state)
 }
 
@@ -540,6 +564,7 @@ pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()>
     });
 
     state.planifier_sauvegardes(sauvegardes::PERIODE);
+    state.appliquer_acces().await;
 
     let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(listener, app)
@@ -721,6 +746,8 @@ async fn put_settings(
     // Les secrets se règlent par `/api/secrets` : une page restée ouverte
     // n'efface pas ceux ajoutés depuis.
     settings.secrets = saved.secrets.clone();
+    // De même pour l'accès distant, réglé par `/api/acces`, sur le PC.
+    settings.remote = saved.remote.clone();
     settings.extra_folders = s
         .with_forbidden(|f| {
             folders::validate_folders(&settings.extra_folders, &saved.extra_folders, f)

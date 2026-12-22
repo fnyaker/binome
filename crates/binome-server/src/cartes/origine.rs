@@ -18,7 +18,8 @@ use serde::Deserialize;
 use tokio::net::TcpListener;
 
 use crate::AppState;
-use crate::recettes::apercu;
+use crate::acces::de_l_exterieur;
+use crate::recettes::apercu::{self, Vue};
 use crate::security::is_local_authority;
 
 /// Une carte : (projet, carte).
@@ -60,12 +61,12 @@ impl Origine {
 
     /// La politique de la page de Binome : ses cadres ne vont que sur
     /// l'origine des cartes, sinon une carte sortirait des données en
-    /// changeant sa propre adresse.
-    pub(crate) fn politique_interface(&self) -> String {
+    /// changeant sa propre adresse. `distants` : celles de l'accès distant.
+    pub(crate) fn politique_interface(&self, distants: &str) -> String {
         let cadres = self.port().map_or("'none'".to_string(), |p| {
             format!("http://localhost:{p} http://127.0.0.1:{p} http://*.localhost:{p}")
         });
-        format!("frame-src {cadres}; object-src 'none'")
+        format!("frame-src {cadres}{distants}; object-src 'none'")
     }
 
     /// Le billet de la page d'une carte.
@@ -108,7 +109,7 @@ pub async fn serve_cards(listener: TcpListener, state: AppState) -> anyhow::Resu
     Ok(())
 }
 
-fn router(state: AppState) -> Router {
+pub(crate) fn router(state: AppState) -> Router {
     Router::new()
         .route("/c/{billet}", get(page))
         .route("/binome.css", get(statique))
@@ -130,9 +131,17 @@ async fn nom_local(State(s): State<AppState>, req: Request, next: Next) -> Respo
         .and_then(|h| h.to_str().ok())
         .unwrap_or_default();
     if let Some(billet) = apercu::billet_de(hote).map(String::from) {
-        return apercu::servir(&s, &billet, req).await;
+        if de_l_exterieur(&req) {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let vue = Vue::locale(hote);
+        return apercu::servir(&s, &billet, vue, req).await;
     }
-    if !is_local_authority(hote) {
+    let exterieur = de_l_exterieur(&req);
+    if s.acces()
+        .provenance_carte(req.headers(), exterieur)
+        .is_none()
+    {
         return StatusCode::FORBIDDEN.into_response();
     }
     next.run(req).await
@@ -167,8 +176,14 @@ async fn page(
         .get(header::HOST)
         .and_then(|h| h.to_str().ok())
         .unwrap_or("localhost");
+    // Un autre appareil ne vient qu'en HTTPS.
+    let schema = if is_local_authority(hote) {
+        "http"
+    } else {
+        "https"
+    };
     let csp = cartes::csp(
-        &format!("http://{hote}"),
+        &format!("{schema}://{hote}"),
         reseau.ouvert(),
         carte.manifeste.a_des_fichiers(),
     );

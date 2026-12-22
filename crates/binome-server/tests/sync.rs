@@ -478,6 +478,7 @@ async fn settings_are_saved_and_shape_new_projects() {
         "subagentLimit": 3,
         "extraFolders": [],
         "mcpServers": [],
+        "remote": { "actif": false, "mode": "tailscale", "nom": "", "apercus": 3 },
         "approvals": { "delete": "first", "permission": "auto" },
         "cpus": 2,
         "memory": "none",
