@@ -128,10 +128,9 @@ pub fn check_path(path: &str, forbidden: &Forbidden) -> Result<PathBuf, String> 
 fn nearest(path: &Path) -> PathBuf {
     for parent in path.ancestors() {
         if let Ok(real) = std::fs::canonicalize(parent) {
-            return match path.strip_prefix(parent) {
-                Ok(rest) if !rest.as_os_str().is_empty() => real.join(rest),
-                _ => real,
-            };
+            return path
+                .strip_prefix(parent)
+                .map_or(path.into(), |r| real.join(r));
         }
     }
     path.to_path_buf()
