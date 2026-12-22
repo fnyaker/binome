@@ -455,6 +455,9 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["network"], "allowlist");
     assert_eq!(initial["networkLists"], serde_json::json!(["fournisseur"]));
     assert_eq!(initial["secrets"], serde_json::json!([]));
+    assert_eq!(initial["voiceEngine"], "binome");
+    assert_eq!(initial["voiceAutoSend"], false);
+    assert_eq!(initial["modelsDir"], serde_json::Value::Null);
 
     let wanted = serde_json::json!({
         "theme": "encre",
@@ -476,7 +479,14 @@ async fn settings_are_saved_and_shape_new_projects() {
         "network": "blocklist",
         "networkLists": ["github"],
         "networkAllow": ["exemple.fr"],
-        "networkBlock": ["pub.exemple.com"]
+        "networkBlock": ["pub.exemple.com"],
+        "observationDelay": 2500,
+        "voiceEngine": "tool",
+        "voiceModel": "whisper-small",
+        "voiceLanguage": "fr",
+        "voiceAutoSend": true,
+        "voiceShortcut": "Alt+V",
+        "modelsDir": "/srv/modeles"
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&wanted)
@@ -699,6 +709,7 @@ async fn startup_applies_settings_and_empties_old_trash() {
             enabled: false,
             model: None,
             effort: None,
+            ..Default::default()
         },
     );
     store.save_settings(&settings).unwrap();

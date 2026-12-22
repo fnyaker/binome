@@ -207,3 +207,22 @@ describe("suppressions", () => {
     expect(json(doc).elements[n]).toBeUndefined();
   });
 });
+
+describe("observations", () => {
+  it("se lisent dans le projet et l'humain les retire", () => {
+    const doc = project();
+    const n = S.createNote(doc, S.ROOT_CANVAS, 0, 0, "observée");
+    const o = doc.getMap("observations").setContainer("o1", new LoroMap());
+    o.set("agent", "a1");
+    o.set("agentName", "Assistant");
+    o.set("element", n);
+    o.set("action", "notifier");
+    doc.commit();
+    expect(json(doc).observations?.o1).toEqual({ agent: "a1", agentName: "Assistant", element: n, action: "notifier" });
+    S.removeObservation(doc, "o1");
+    doc.commit();
+    expect(json(doc).observations).toEqual({});
+    // Une observation déjà retirée (par l'agent, dans un autre onglet) ne gêne pas.
+    expect(() => S.removeObservation(doc, "o1")).not.toThrow();
+  });
+});

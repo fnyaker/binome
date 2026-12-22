@@ -1,0 +1,95 @@
+//! Remettre à des agents précis un message que Binome compose : la
+//! notification du bouton « Notifier l'agent » (au nom de l'humain) et celle
+//! d'une observation (au nom de Binome). Voir `docs/notifier.md`.
+
+use binome_core::protocol::MessageStatus;
+use binome_core::{Actor, ActorKind};
+
+use super::{Chat, MAIN_CHANNEL, new_message, securite};
+
+impl Chat {
+    /// Publie `text` dans le fil au nom de `author` et le remet aux agents
+    /// `agents` (des ids d'agents du projet), sans lire les mentions du
+    /// texte : une note qui cite « @tous » ne réveille personne. Un message
+    /// de l'humain compte comme les siens (il relance après un arrêt
+    /// d'urgence, remet le garde-fou à zéro). Un message de Binome ne part
+    /// pas après un arrêt d'urgence. Un projet archivé ne remet rien. Rend `true` si le message est publié.
+    pub(crate) fn deliver(&self, author: &Actor, text: &str, agents: &[String]) -> bool {
+        let inner = &self.inner;
+        let mut st = inner.state.lock().unwrap();
+        if st.closed {
+            return false;
+        }
+        let human = author.kind == ActorKind::Human;
+        if !human && st.halted {
+            return false;
+        }
+        let Ok(project) = inner.store.project(&inner.project_id) else {
+            return false;
+        };
+        if project.archived {
+            if human && !st.archived_told {
+                st.archived_told = true;
+                inner.post_system(&mut st, securite::ARCHIVED_TEXT);
+            }
+            return false;
+        }
+        if human {
+            st.relay_count = 0;
+            st.relay_blocked = false;
+            st.halted = false;
+            st.human_name = author.name.clone();
+        }
+        let mut message = new_message(author, MAIN_CHANNEL, text, MessageStatus::Done);
+        message.text = inner.masque().mask(&message.text);
+        inner.persist_new(&message);
+        inner.emit(&binome_core::protocol::ServerMsg::Message {
+            message: message.clone(),
+        });
+        for id in agents {
+            inner.enqueue(&mut st, id, message.clone());
+        }
+        true
+    }
+
+    /// Le projet, tel qu'il est enregistré.
+    pub(crate) fn project(&self) -> Option<binome_store::ProjectInfo> {
+        self.inner.store.project(&self.inner.project_id).ok()
+    }
+
+    /// Un message de Binome dans le fil, que personne ne reçoit.
+    pub(crate) fn say_system(&self, text: &str) {
+        let mut st = self.inner.state.lock().unwrap();
+        if !st.closed {
+            self.inner.post_system(&mut st, text);
+        }
+    }
+
+    /// Arrêt d'urgence en cours : rien ne repart seul.
+    pub(crate) fn is_halted(&self) -> bool {
+        self.inner.state.lock().unwrap().halted
+    }
+
+    /// L'agent travaille-t-il, ou a-t-il des messages en attente ?
+    pub(crate) fn is_busy(&self, agent_id: &str) -> bool {
+        self.inner
+            .state
+            .lock()
+            .unwrap()
+            .agents
+            .get(agent_id)
+            .is_some_and(|rt| rt.running || !rt.pending.is_empty())
+    }
+
+    /// Le délai des observations de l'agent (réglage à trois niveaux), en ms.
+    pub(crate) fn observation_delay(&self, agent_id: &str) -> u32 {
+        let inner = &self.inner;
+        let Ok(project) = inner.store.project(&inner.project_id) else {
+            return binome_store::heritage::DEFAULT_OBSERVATION_DELAY_MS;
+        };
+        let agent = project.agents.iter().find(|a| a.id == agent_id);
+        inner
+            .effective(&project, agent.map(|a| &a.overrides))
+            .observation_delay
+    }
+}

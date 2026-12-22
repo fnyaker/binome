@@ -66,6 +66,14 @@ describe("raccourci de l'arrêt d'urgence", () => {
     expect(shortcutFromEvent(key("Meta", { metaKey: true }))).toBeNull();
     expect(shortcutFromEvent(key("a", { shiftKey: true }))).toBeNull();
   });
+
+  it("nomme la barre d'espace « Space »", () => {
+    expect(shortcutFromEvent(key(" ", { ctrlKey: true }))).toBe("Ctrl+Space");
+    expect(matchesShortcut(key(" ", { ctrlKey: true }), "Ctrl+Space")).toBe(true);
+    expect(matchesShortcut(key(" ", { ctrlKey: true }), "Ctrl+space")).toBe(true);
+    expect(matchesShortcut(key("s", { ctrlKey: true }), "Ctrl+Space")).toBe(false);
+    expect(parseShortcut("Alt+space")).toEqual({ ctrl: false, alt: true, shift: false, meta: false, key: "Space" });
+  });
 });
 
 describe("approbations et limites", () => {

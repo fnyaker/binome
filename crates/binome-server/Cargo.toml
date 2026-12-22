@@ -11,6 +11,7 @@ binome-core.workspace = true
 mutants.workspace = true
 binome-store.workspace = true
 binome-agents.workspace = true
+binome-voix.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -24,5 +25,25 @@ futures-util.workspace = true
 reqwest.workspace = true
 tempfile.workspace = true
 
+# Deux binaires pour les tests d'intégration seulement : cargo les construit
+# avec les tests, aucune compilation n'a lieu pendant qu'ils tournent.
+[[bin]]
+name = "binome-pont-test"
+path = "src/bin/binome-pont-test.rs"
+test = false
+
+[[bin]]
+name = "binome-faux-harness-serveur"
+path = "../binome-agents/src/bin/binome-faux-harness.rs"
+test = false
+
+[features]
+# Moteurs de transcription de la voix (voir docs/voix.md).
+default = ["whisper", "parakeet"]
+whisper = ["binome-voix/whisper"]
+parakeet = ["binome-voix/parakeet"]
+
 [dev-dependencies]
+sha2.workspace = true
 tokio-tungstenite.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

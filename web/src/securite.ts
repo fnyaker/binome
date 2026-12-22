@@ -19,8 +19,9 @@ const MODIFIERS = ["ctrl", "alt", "shift", "meta"] as const;
 const NAMES: Record<(typeof MODIFIERS)[number], string> = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "Meta" };
 
 /** Une touche, telle qu'on l'écrit : une lettre en capitale, sinon son nom
- * (`Backspace`, `Escape`…) avec une capitale. */
-const keyName = (key: string): string => key.charAt(0).toUpperCase() + key.slice(1);
+ * (`Backspace`, `Escape`…) avec une capitale ; la barre d'espace est `Space`. */
+export const keyName = (key: string): string =>
+  key === " " ? "Space" : key.charAt(0).toUpperCase() + key.slice(1);
 
 /** Lit `Ctrl+Shift+Backspace`. Il faut Ctrl, Alt ou Meta (Shift seul se tape
  * en écrivant) et une seule touche. */

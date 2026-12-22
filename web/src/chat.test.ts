@@ -48,8 +48,26 @@ const perm = (requestId: string): Permission => ({
 const withMsgs = (...ms: ChatMessage[]): ChatState => ({ ...emptyChat(), messages: ms });
 
 describe("applyChat", () => {
+  it("garde le compteur des changements en attente, même quand l'historique revient", () => {
+    let s = applyChat(emptyChat(), { type: "pending", counts: { a1: 2, a2: 0 } });
+    expect(s.pending).toEqual({ a1: 2, a2: 0 });
+    s = applyChat(s, { type: "history", messages: [], agents: [], permissions: [] });
+    expect(s.pending).toEqual({ a1: 2, a2: 0 });
+    s = applyChat(s, { type: "pending", counts: { a1: 0 } });
+    expect(s.pending).toEqual({ a1: 0 });
+  });
+
   it("part d'un état vide", () => {
-    expect(emptyChat()).toEqual({ messages: [], channels: [], agents: {}, permissions: [], loaded: false });
+    expect(emptyChat()).toEqual({
+      messages: [],
+      channels: [],
+      agents: {},
+      permissions: [],
+      contexts: {},
+      commands: {},
+      pending: {},
+      loaded: false,
+    });
   });
 
   it("history remplace tout", () => {
@@ -153,6 +171,43 @@ const agents = [
   { id: "a2", name: "Le Critique" },
   { id: "a3", name: "Le" },
 ];
+
+describe("contexte et commandes des agents", () => {
+  const ctx = { used: 1200, max: 200000, compactAt: 80, estimated: false };
+  const compact = { name: "compact", description: "Compacte", hint: null };
+
+  it("history donne le contexte et les commandes de chaque agent", () => {
+    const s = applyChat(
+      { ...emptyChat(), contexts: { x: ctx }, commands: { x: [compact] } },
+      {
+        type: "history",
+        messages: [],
+        agents: [
+          { agentId: "a1", state: "idle", detail: null, context: ctx, commands: [compact] },
+          { agentId: "a2", state: "idle", detail: null },
+        ],
+        permissions: [],
+      },
+    );
+    expect(s.contexts).toEqual({ a1: ctx, a2: null });
+    expect(s.commands).toEqual({ a1: [compact], a2: [] });
+    expect(s.agents).toEqual({ a1: { state: "idle", detail: null }, a2: { state: "idle", detail: null } });
+  });
+
+  it("context et commands remplacent ceux d'un agent sans toucher aux autres", () => {
+    let s = applyChat(emptyChat(), { type: "context", agentId: "a1", context: ctx });
+    s = applyChat(s, { type: "context", agentId: "a2", context: { ...ctx, used: 5 } });
+    s = applyChat(s, { type: "context", agentId: "a1", context: null });
+    expect(s.contexts).toEqual({ a1: null, a2: { ...ctx, used: 5 } });
+    s = applyChat(s, { type: "commands", agentId: "a1", commands: [compact] });
+    s = applyChat(s, { type: "commands", agentId: "a2", commands: [] });
+    expect(s.commands).toEqual({ a1: [compact], a2: [] });
+    // Un changement d'état ne les efface pas.
+    s = applyChat(s, { type: "agentState", agentId: "a2", state: "thinking", detail: null });
+    expect(s.contexts.a2?.used).toBe(5);
+    expect(s.commands.a1).toEqual([compact]);
+  });
+});
 
 describe("mentionsIn", () => {
   it("trouve @Nom sans tenir compte de la casse", () => {

@@ -25,7 +25,9 @@ import {
   toggleDuplicable,
   updateAgent,
 } from "../settings";
+import { contexteHerite, jetons } from "../contexte";
 import AccentField from "./AccentField";
+import ChampContexte from "./ChampContexte";
 import FolderPicker from "./FolderPicker";
 import FoldersSection from "./FoldersSection";
 import Modal from "./Modal";
@@ -43,6 +45,9 @@ export default function ProjectSettingsDialog(props: {
   const [settings] = createResource(api.settings);
   const [discovery] = createResource(api.harnesses);
   const [catalogue] = createResource(api.networkLists);
+  const [voix] = createResource(() => api.voix());
+  const modeles = () =>
+    (voix()?.models ?? []).filter((m) => m.usage === "transcription").map((m) => ({ valeur: m.id, libelle: m.name }));
   const [agents, setAgents] = createSignal<ProjectAgent[]>(props.project.agents);
   // Liste mise à jour de l'extérieur (création ou arrêt de sous-agents).
   // Seul un changement de la liste des ids est repris : la réponse de notre
@@ -142,6 +147,8 @@ export default function ProjectSettingsDialog(props: {
                 <th>Harness</th>
                 <th>Modèle</th>
                 <th>Effort</th>
+                <th>Contexte max</th>
+                <th>Compacter à</th>
                 <th>Dupliquable</th>
                 <th>Dossiers</th>
                 <th />
@@ -152,7 +159,7 @@ export default function ProjectSettingsDialog(props: {
                 each={agents()}
                 fallback={
                   <tr>
-                    <td colSpan={7} class="muted small">
+                    <td colSpan={9} class="muted small">
                       Aucun agent : ajoute-en un ci-dessous.
                     </td>
                   </tr>
@@ -160,6 +167,16 @@ export default function ProjectSettingsDialog(props: {
               >
                 {(pa, i) => {
                   const h = () => harnessOf(pa.harness);
+                  // Ce dont l'agent hérite : son modèle (ou celui du harness), puis le projet.
+                  const herite = () =>
+                    settings() &&
+                    contexteHerite(
+                      settings()!,
+                      overrides(),
+                      null,
+                      pa.harness,
+                      pa.model ?? (h() && optionOf(h()!, "model")?.currentValue) ?? null,
+                    );
                   return (
                     <tr>
                       <td>
@@ -195,6 +212,24 @@ export default function ProjectSettingsDialog(props: {
                           option={h() && optionOf(h()!, "thought_level")}
                           value={pa.effort}
                           onChange={(effort) => save(updateAgent(agents(), pa.id, { effort }))}
+                        />
+                      </td>
+                      <td>
+                        <ChampContexte
+                          label={`Contexte max de ${pa.name}`}
+                          cle="contextMax"
+                          value={pa.contextMax}
+                          placeholder={herite()?.max != null ? jetons(herite()!.max!) : "annoncé"}
+                          onChange={(contextMax) => save(updateAgent(agents(), pa.id, { contextMax }))}
+                        />
+                      </td>
+                      <td>
+                        <ChampContexte
+                          label={`Compacter ${pa.name} à`}
+                          cle="compactAt"
+                          value={pa.compactAt}
+                          placeholder={herite() ? `${herite()!.compactAt} %` : ""}
+                          onChange={(compactAt) => save(updateAgent(agents(), pa.id, { compactAt }))}
                         />
                       </td>
                       <td>
@@ -296,6 +331,7 @@ export default function ProjectSettingsDialog(props: {
               catalogue={catalogue()}
               onProjet={(o) => save(agents(), { overrides: o })}
               onAgent={(a) => save(replaceAgent(agents(), a))}
+              modeles={modeles()}
             />
           )}
         </Show>

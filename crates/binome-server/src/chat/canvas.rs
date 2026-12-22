@@ -174,7 +174,7 @@ fn add_subcanvas(room: &Room, agent_id: &str, args: &Value) -> Result<String, St
 }
 
 /// L'élément `id`, ou l'erreur que l'agent lit.
-fn element_or_error(room: &Room, id: &str) -> Result<ElementInfo, String> {
+pub(crate) fn element_or_error(room: &Room, id: &str) -> Result<ElementInfo, String> {
     room.read(|doc| ops::element_info(doc, id)).map_err(|_| {
         format!("Élément introuvable : « {id} ». Utilise lire_canevas pour voir les ids.")
     })
@@ -198,7 +198,7 @@ fn check_size(size: Option<f64>) -> Result<(), String> {
 /// Le canevas désigné par son id ou son nom (casse et espaces de bord
 /// ignorés) ; `root`, `principal` et « Canevas principal » désignent le
 /// canevas principal, comme l'absence de désignation.
-fn resolve_canvas(doc: &LoroDoc, reference: Option<&str>) -> Result<String, String> {
+pub(crate) fn resolve_canvas(doc: &LoroDoc, reference: Option<&str>) -> Result<String, String> {
     let wanted = reference.map_or("", str::trim);
     if wanted.is_empty() {
         return Ok(schema::ROOT_CANVAS.into());

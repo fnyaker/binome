@@ -142,7 +142,14 @@ describe("réglages et suppression", () => {
       networkAllow: [],
       networkBlock: [],
       secrets: [],
-    };
+      observationDelay: 1000,
+      voiceEngine: "binome",
+      voiceModel: "auto",
+      voiceLanguage: "auto",
+      voiceAutoSend: false,
+      voiceShortcut: "Ctrl+Space",
+      modelsDir: null,
+    } as const;
     await api.saveSettings(s);
     await api.projectSettings("p1", {
       agents: [{ id: "a", name: "Assistant", harness: "opencode", model: null, effort: null }],
@@ -227,6 +234,7 @@ describe("réseau, secrets et journal d'audit", () => {
     await api.deleteSecret({ name: "JETON" });
     await api.audit("p1");
     await api.audit("p1", { kind: "tool" });
+    await api.handoffs("p1", "a 1");
     const calls = fetch.mock.calls as unknown as [string, RequestInit][];
     expect(calls.map(([u, i]) => `${i.method ?? "GET"} ${u}`)).toEqual([
       "GET /api/network-lists",
@@ -236,8 +244,55 @@ describe("réseau, secrets et journal d'audit", () => {
       "DELETE /api/secrets",
       "GET /api/projects/p1/audit",
       "GET /api/projects/p1/audit?kind=tool",
+      "GET /api/projects/p1/handoffs?agent=a%201",
     ]);
     expect(JSON.parse(calls[3][1].body as string)).toEqual({ project: "p1", name: "JETON", value: "abcd", agents: ["a1"] });
     expect(JSON.parse(calls[4][1].body as string)).toEqual({ name: "JETON" });
+  });
+});
+
+describe("voix", () => {
+  it("lit l'état, gère les modèles et les outils", async () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const fetch = vi.fn(async () => new Response(null, { status: 202 }));
+    vi.stubGlobal("fetch", fetch);
+    await api.voix();
+    await api.voix("p 1");
+    await api.scanVoix();
+    await api.installModel("whisper-small");
+    await api.removeModel("voxtype:ggml-base.en");
+    await api.toggleTool("voxtype");
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map((c) => [c[0], c[1].method])).toEqual([
+      ["/api/voix", undefined],
+      ["/api/voix?projet=p%201", undefined],
+      ["/api/voix/scan", "POST"],
+      ["/api/voix/modeles/whisper-small", "POST"],
+      ["/api/voix/modeles/voxtype%3Aggml-base.en", "DELETE"],
+      ["/api/voix/outils/voxtype/basculer", "POST"],
+    ]);
+    expect(api.progressUrl()).toBe("/api/voix/modeles/progression?token=tok");
+  });
+
+  it("envoie l'enregistrement en WAV et rend le texte", async () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const fetch = vi.fn(async () => new Response('{"text":"bonjour","heard":true}', { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const wav = new ArrayBuffer(8);
+    await expect(api.transcribe(wav, "p1")).resolves.toEqual({ text: "bonjour", heard: true });
+    await api.transcribe(wav);
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls[0][0]).toBe("/api/voix/transcrire?projet=p1");
+    expect(calls[1][0]).toBe("/api/voix/transcrire");
+    expect(calls[0][1]).toEqual({
+      method: "POST",
+      headers: { "content-type": "audio/wav", "x-binome-token": "tok" },
+      body: wav,
+    });
+  });
+
+  it("rend le message du moteur quand la transcription échoue", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("aucun modèle", { status: 409 })));
+    await expect(api.transcribe(new ArrayBuffer(0))).rejects.toThrow(new Error("409 aucun modèle"));
   });
 });

@@ -6,7 +6,6 @@
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 use std::time::Duration;
 
 use binome_agents::{Agents, LocalServerSpec, Search};
@@ -27,69 +26,25 @@ mod reseau;
 #[path = "chat/coffre.rs"]
 mod coffre;
 
+#[path = "chat/contexte.rs"]
+mod contexte;
+#[path = "chat/notifier.rs"]
+mod notifier;
+
 type Ws = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 
 const TOKEN: &str = "test-token";
 
-/// Le binaire du faux harness, construit au besoin. Il appartient à un autre
-/// crate : `cargo test --all` le construit déjà, mais pas `cargo test -p
-/// binome-server` seul.
+/// Le binaire du faux harness. Cargo le construit avec ces tests : ne jamais
+/// lancer `cargo build` d'ici, la compilation affamerait les autres tests.
 fn faux_harness() -> &'static Path {
-    static PATH: OnceLock<PathBuf> = OnceLock::new();
-    PATH.get_or_init(|| {
-        let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-        let out = std::process::Command::new(cargo)
-            .args([
-                "build",
-                "-p",
-                "binome-agents",
-                "--bin",
-                "binome-faux-harness",
-                "--message-format=json",
-            ])
-            .stderr(std::process::Stdio::inherit())
-            .output()
-            .expect("cargo build");
-        assert!(out.status.success(), "le faux harness doit se construire");
-        // Cargo indique le chemin de l'exécutable : on ne le devine pas depuis
-        // celui du test, qui change avec la disposition de `target/`.
-        let path = String::from_utf8_lossy(&out.stdout)
-            .lines()
-            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
-            .find_map(|m| m["executable"].as_str().map(PathBuf::from))
-            .expect("cargo donne le chemin du faux harness");
-        assert!(path.exists(), "{} introuvable", path.display());
-        path
-    })
+    Path::new(env!("CARGO_BIN_EXE_binome-faux-harness-serveur"))
 }
 
-/// Le binaire `binome`, construit au besoin : les harness le lancent (`binome
-/// mcp …`) pour parler au serveur MCP du moteur.
+/// Le pont MCP que les harness lancent (`… mcp --url … --token …`) pour parler
+/// au serveur MCP du moteur, comme le fait `binome mcp`.
 fn binome_bin() -> &'static Path {
-    static PATH: OnceLock<PathBuf> = OnceLock::new();
-    PATH.get_or_init(|| {
-        let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-        let out = std::process::Command::new(cargo)
-            .args([
-                "build",
-                "-p",
-                "binome",
-                "--bin",
-                "binome",
-                "--message-format=json",
-            ])
-            .stderr(std::process::Stdio::inherit())
-            .output()
-            .expect("cargo build");
-        assert!(out.status.success(), "binome doit se construire");
-        let path = String::from_utf8_lossy(&out.stdout)
-            .lines()
-            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
-            .find_map(|m| m["executable"].as_str().map(PathBuf::from))
-            .expect("cargo donne le chemin de binome");
-        assert!(path.exists(), "{} introuvable", path.display());
-        path
-    })
+    Path::new(env!("CARGO_BIN_EXE_binome-pont-test"))
 }
 
 /// Un faux « opencode » : il note son pid, ses prompts, et lance le faux harness.
@@ -428,6 +383,9 @@ struct Client {
     /// Le type de chaque trame reçue à la connexion, dans l'ordre.
     opening: Vec<String>,
     history: Value,
+    /// Le dernier compteur des changements en attente reçu : il peut arriver
+    /// avant une autre trame attendue, l'ordre n'est pas garanti.
+    pending: Value,
 }
 
 impl Client {
@@ -449,6 +407,7 @@ impl Client {
                         ws,
                         opening,
                         history,
+                        pending: Value::Null,
                     };
                 }
                 Message::Text(t) => {
@@ -492,6 +451,9 @@ impl Client {
                 .unwrap();
             let Message::Text(t) = frame else { continue };
             let v: Value = serde_json::from_str(&t).unwrap();
+            if v["type"] == "pending" {
+                self.pending = v["counts"].clone();
+            }
             let hit = pred(&v);
             seen.push(v);
             if hit {
@@ -546,13 +508,13 @@ fn kinds(frames: &[Value]) -> Vec<String> {
 async fn a_message_without_mention_reaches_the_default_agent_and_is_kept() {
     let e = env(two_agents()).await;
     let mut c = e.join("Maître").await;
-    assert_eq!(c.opening, ["welcome", "history", "binary"]);
+    assert_eq!(c.opening, ["welcome", "history", "pending", "binary"]);
     assert_eq!(c.history["messages"], json!([]));
     assert_eq!(
         c.history["agents"],
         json!([
-            { "agentId": "a1", "state": "idle", "detail": null },
-            { "agentId": "a2", "state": "idle", "detail": null }
+            { "agentId": "a1", "state": "idle", "detail": null, "context": null, "commands": [] },
+            { "agentId": "a2", "state": "idle", "detail": null, "context": null, "commands": [] }
         ])
     );
     assert_eq!(c.history["permissions"], json!([]));
@@ -573,6 +535,8 @@ async fn a_message_without_mention_reaches_the_default_agent_and_is_kept() {
             "chunk:text",
             "chunk:text",
             "message:Assistant:done",
+            "commands",
+            "context",
             "state:idle",
         ]
     );
@@ -2145,6 +2109,9 @@ async fn the_mcp_server_speaks_json_rpc() {
             "modifier_element",
             "supprimer_element",
             "creer_sous_canevas",
+            "observer_element",
+            "ne_plus_observer",
+            "lister_observations",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -2653,7 +2620,7 @@ async fn the_bridge_turns_http_failures_into_json_rpc_errors() {
     assert_eq!(answers[0]["id"], 5);
 }
 
-/// Le vrai programme `binome mcp`, ses entrées et ses sorties.
+/// Le pont dans son propre processus, ses entrées et ses sorties.
 struct BridgeProcess {
     child: tokio::process::Child,
     stdin: Option<tokio::process::ChildStdin>,
@@ -3263,6 +3230,9 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "modifier_element",
             "supprimer_element",
             "creer_sous_canevas",
+            "observer_element",
+            "ne_plus_observer",
+            "lister_observations",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -4274,6 +4244,9 @@ async fn the_tool_list_depends_on_the_role() {
         "modifier_element",
         "supprimer_element",
         "creer_sous_canevas",
+        "observer_element",
+        "ne_plus_observer",
+        "lister_observations",
     ];
     let mut ordinary = common.to_vec();
     ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);
@@ -4585,7 +4558,7 @@ async fn the_first_prompt_tells_each_agent_its_role() {
     );
     assert!(
         chef.ends_with(
-            " Tu peux créer jusqu'à 10 sous-agents à partir des agents dupliquables (Ouvrier) avec creer_sous_agent (donne-lui une mission : elle arrive dans un canal privé entre vous) et les arrêter avec tuer_sous_agent quand ils ont fini."
+            " Tu peux créer jusqu'à 10 sous-agents à partir des agents dupliquables (Ouvrier) avec creer_sous_agent (donne-lui une mission : elle arrive dans un canal privé entre vous) et les arrêter avec tuer_sous_agent quand ils ont fini ; observer_element avec l'action sous_agent en envoie un quand l'humain a fini de modifier ce que tu observes."
         ),
         "{chef}"
     );
@@ -4609,7 +4582,10 @@ async fn the_first_prompt_tells_each_agent_its_role() {
     c.say("bonjour").await;
     c.expect("Assistant", is_message("Assistant", "done")).await;
     let first = e.prompts_of("Assistant")[0][0].clone();
-    assert!(first.ends_with("qui peut les annuler."), "{first}");
+    assert!(
+        first.ends_with("depuis ta dernière notification."),
+        "{first}"
+    );
     assert!(!first.contains("sous-agent"), "{first}");
 }
 

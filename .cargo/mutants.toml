@@ -4,9 +4,18 @@
 #
 # binome-faux-harness est un outil de test (un faux harness ACP) : ses
 # comportements sont vérifiés par les tests de session et de conversation.
+#
+# binome-pont-test est le pont MCP des tests d'intégration du serveur.
+#
+# binome-voix/src/moteurs.rs n'appelle que whisper.cpp et ONNX Runtime : il
+# est exercé par les tests lents (`cargo test -p binome-voix --release --test
+# lent -- --ignored`), qui demandent les vrais modèles et que la CI ne lance
+# pas.
 exclude_globs = [
     "crates/binome/src/main.rs",
     "crates/binome-agents/src/bin/binome-faux-harness.rs",
+    "crates/binome-server/src/bin/binome-pont-test.rs",
+    "crates/binome-voix/src/moteurs.rs",
 ]
 
 # Les tests de conversation attendent surtout des processus : sous un mutant

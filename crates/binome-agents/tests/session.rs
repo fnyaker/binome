@@ -6,10 +6,13 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use binome_agents::session::{Compaction, CompactionStatus};
 use binome_agents::{
     AcpCommand, Event, PermissionRequest, Session, SessionConfig, SessionError, StopReason,
 };
-use binome_core::protocol::{Activity, PermissionKind, PlanEntry, PlanStatus, ToolStatus};
+use binome_core::protocol::{
+    Activity, HarnessCommand, PermissionKind, PlanEntry, PlanStatus, ToolStatus,
+};
 use tokio::sync::mpsc;
 
 fn faux(args: &[&str]) -> AcpCommand {
@@ -1035,4 +1038,284 @@ async fn a_session_that_fails_to_open_is_cleaned_up_too() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("la commande de nettoyage n'a pas tourné");
+}
+
+// ---- Contexte (docs/contexte.md) -------------------------------------------
+
+fn usage_of(events: &[Event]) -> Vec<(u64, u64)> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Usage(u) => Some((u.used, u.size)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn compactions_of(events: &[Event]) -> Vec<Compaction> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Compaction(c) => Some(c.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn usage_updates_become_events() {
+    let dir = tempfile::tempdir().unwrap();
+    let lines = [
+        &update(r#"{"sessionUpdate":"usage_update","used":1200,"size":200000}"#),
+        // Incomplets : ignorés.
+        &update(r#"{"sessionUpdate":"usage_update","used":5}"#),
+        &update(r#"{"sessionUpdate":"usage_update","size":5}"#),
+        &update(
+            r#"{"sessionUpdate":"usage_update","used":1500,"size":200000,"cost":{"amount":0.5,"currency":"USD"}}"#,
+        ),
+    ];
+    let session = Session::start(config(scripted(dir.path(), &lines.map(|l| l.as_str()))))
+        .await
+        .unwrap();
+    let (result, events) = turn(&session, "x").await;
+    assert_eq!(result.unwrap(), StopReason::EndTurn);
+    assert_eq!(usage_of(&events), [(1200, 200_000), (1500, 200_000)]);
+    assert_eq!(events.len(), 2, "{events:?}");
+}
+
+#[tokio::test]
+async fn compaction_updates_carry_their_summary() {
+    let dir = tempfile::tempdir().unwrap();
+    let lines = [
+        &update(
+            r#"{"sessionUpdate":"compaction_update","compactionId":"c1","status":"in_progress"}"#,
+        ),
+        &update(
+            r#"{"sessionUpdate":"compaction_summary_chunk","compactionId":"c1","content":{"type":"text","text":"Résumé "}}"#,
+        ),
+        &update(
+            r#"{"sessionUpdate":"compaction_summary_chunk","compactionId":"c1","content":{"type":"text","text":"fini"}}"#,
+        ),
+        &update(
+            r#"{"sessionUpdate":"compaction_update","compactionId":"c1","status":"completed"}"#,
+        ),
+        // `summary: null` efface le résumé retenu.
+        &update(
+            r#"{"sessionUpdate":"compaction_update","compactionId":"c1","status":"completed","summary":null}"#,
+        ),
+        // Un résumé complet remplace ce qui a été reçu.
+        &update(
+            r#"{"sessionUpdate":"compaction_update","compactionId":"c2","status":"completed","summary":[{"type":"text","text":"Tout"},{"type":"image","data":"x"},{"type":"text","text":" ici"}]}"#,
+        ),
+        &update(
+            r#"{"sessionUpdate":"compaction_update","compactionId":"c3","status":"failed","error":"trop gros"}"#,
+        ),
+        &update(
+            r#"{"sessionUpdate":"compaction_update","compactionId":"c4","status":"cancelled"}"#,
+        ),
+        &update(r#"{"sessionUpdate":"compaction_update","compactionId":"c5","status":"_maison"}"#),
+        // Sans identifiant, ou morceau sans texte : ignorés.
+        &update(r#"{"sessionUpdate":"compaction_update","status":"completed"}"#),
+        &update(r#"{"sessionUpdate":"compaction_summary_chunk","compactionId":"c1"}"#),
+        &update(
+            r#"{"sessionUpdate":"compaction_summary_chunk","content":{"type":"text","text":"x"}}"#,
+        ),
+    ];
+    let session = Session::start(config(scripted(dir.path(), &lines.map(|l| l.as_str()))))
+        .await
+        .unwrap();
+    let (_, events) = turn(&session, "x").await;
+    let c = |id: &str, status: CompactionStatus, summary: Option<&str>, error: Option<&str>| {
+        Compaction {
+            id: id.into(),
+            status,
+            summary: summary.map(String::from),
+            error: error.map(String::from),
+        }
+    };
+    assert_eq!(
+        compactions_of(&events),
+        [
+            c("c1", CompactionStatus::InProgress, None, None),
+            c("c1", CompactionStatus::Completed, Some("Résumé fini"), None),
+            c("c1", CompactionStatus::Completed, None, None),
+            c("c2", CompactionStatus::Completed, Some("Tout ici"), None),
+            c("c3", CompactionStatus::Failed, None, Some("trop gros")),
+            c("c4", CompactionStatus::Cancelled, None, None),
+            c("c5", CompactionStatus::Other("_maison".into()), None, None),
+        ]
+    );
+    assert_eq!(events.len(), 7, "{events:?}");
+}
+
+/// Un harness en shell qui note l'`initialize` reçu dans `init.json` et
+/// annonce des commandes juste après `session/new`, puis d'autres pendant le
+/// premier tour.
+fn capture_init(dir: &Path) -> AcpCommand {
+    let before = update(
+        r#"{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"compact","description":"Compacte","input":null},{"name":"web","description":"Cherche","input":{"hint":"requête"}},{"description":"sans nom"}]}"#,
+    );
+    let during = update(
+        r#"{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"init","description":"Initialise"}]}"#,
+    );
+    script(
+        dir,
+        "init",
+        &format!(
+            r#"read l; echo "$l" > {}/init.json; echo '{{"jsonrpc":"2.0","id":0,"result":{{"protocolVersion":1}}}}'
+{NEW}echo '{before}'
+{READ_PROMPT}echo '{during}'
+{END}"#,
+            dir.display()
+        ),
+    )
+}
+
+#[tokio::test]
+async fn initialize_announces_the_compaction_capability() {
+    let dir = tempfile::tempdir().unwrap();
+    let _session = Session::start(config(capture_init(dir.path())))
+        .await
+        .unwrap();
+    let init: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.path().join("init.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        init["params"]["clientCapabilities"]["session"]["compaction"],
+        serde_json::json!({})
+    );
+}
+
+async fn wait_commands(session: &Session, n: usize) -> Vec<HarnessCommand> {
+    for _ in 0..100 {
+        let commands = session.commands();
+        if commands.len() == n {
+            return commands;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("commandes : {:?}", session.commands());
+}
+
+#[tokio::test]
+async fn announced_commands_are_kept_even_outside_a_turn() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = Session::start(config(capture_init(dir.path())))
+        .await
+        .unwrap();
+    let commands = wait_commands(&session, 2).await;
+    assert_eq!(
+        commands,
+        [
+            HarnessCommand {
+                name: "compact".into(),
+                description: "Compacte".into(),
+                hint: None
+            },
+            HarnessCommand {
+                name: "web".into(),
+                description: "Cherche".into(),
+                hint: Some("requête".into())
+            },
+        ]
+    );
+    assert!(session.has_command("compact"));
+    assert!(!session.has_command("init"));
+    // Une nouvelle annonce remplace la liste.
+    let (_, events) = turn(&session, "x").await;
+    assert!(events.is_empty(), "{events:?}");
+    assert_eq!(session.commands()[0].name, "init");
+    assert_eq!(session.commands().len(), 1);
+    assert!(session.has_command("init"));
+}
+
+#[tokio::test]
+async fn the_session_knows_its_model() {
+    // Le modèle du harness par défaut.
+    assert_eq!(start(&[]).await.model().as_deref(), Some("rapide"));
+    // Le modèle choisi.
+    let mut cfg = config(faux(&[]));
+    cfg.model = Some("fort".into());
+    let session = Session::start(cfg).await.unwrap();
+    assert_eq!(session.model().as_deref(), Some("fort"));
+    // Un choix inconnu laisse celui du harness.
+    let mut cfg = config(faux(&[]));
+    cfg.model = Some("inconnu".into());
+    let session = Session::start(cfg).await.unwrap();
+    assert_eq!(session.model().as_deref(), Some("rapide"));
+    // Un harness sans option de modèle n'en a pas.
+    let dir = tempfile::tempdir().unwrap();
+    let session = Session::start(config(scripted(dir.path(), &[])))
+        .await
+        .unwrap();
+    assert_eq!(session.model(), None);
+}
+
+#[tokio::test]
+async fn the_faux_harness_reports_usage_on_request() {
+    let session = start(&[]).await;
+    let (_, events) = turn(&session, "usage:1200/200000").await;
+    assert_eq!(usage_of(&events), [(1200, 200_000)]);
+    assert_eq!(text_of(&events), "Usage : 1200/200000");
+}
+
+#[tokio::test]
+async fn the_faux_harness_announces_compact_unless_told_not_to() {
+    let session = start(&[]).await;
+    let commands = wait_commands(&session, 1).await;
+    assert_eq!(commands[0].name, "compact");
+    assert_eq!(commands[0].description, "Compacte le contexte");
+    let session = start(&["--sans-compact"]).await;
+    let (_, _) = turn(&session, "bonjour").await;
+    assert!(session.commands().is_empty());
+}
+
+#[tokio::test]
+async fn the_faux_harness_compacts_on_slash_compact() {
+    let session = start(&[]).await;
+    turn(&session, "usage:150000/180000").await.0.unwrap();
+    let (result, events) = turn(&session, "/compact").await;
+    assert_eq!(result.unwrap(), StopReason::EndTurn);
+    let compactions = compactions_of(&events);
+    assert_eq!(compactions.len(), 2, "{events:?}");
+    assert_eq!(compactions[0].status, CompactionStatus::InProgress);
+    assert_eq!(compactions[1].status, CompactionStatus::Completed);
+    assert_eq!(
+        compactions[1].summary.as_deref(),
+        Some("Résumé du harness.")
+    );
+    assert_eq!(usage_of(&events), [(1000, 180_000)], "même taille qu'avant");
+    assert_eq!(text_of(&events), "Contexte compacté.");
+    // Sans taille annoncée : 200 000.
+    let session = start(&[]).await;
+    let (_, events) = turn(&session, "/compact").await;
+    assert_eq!(usage_of(&events), [(1000, 200_000)]);
+}
+
+#[tokio::test]
+async fn the_faux_harness_writes_a_handoff_summary() {
+    let session = start(&[]).await;
+    turn(&session, "[fil] Léa : écris le plan").await.0.unwrap();
+    let (_, events) = turn(
+        &session,
+        "Binome va compacter ton contexte. Écris ton résumé de passation…",
+    )
+    .await;
+    assert_eq!(
+        text_of(&events),
+        "Décisions : aucune. État : écris le plan. Fichiers : aucun. Suite : continuer."
+    );
+}
+
+#[tokio::test]
+async fn the_faux_harness_can_compact_on_its_own() {
+    let session = start(&[]).await;
+    let (_, events) = turn(&session, "compacte-seul").await;
+    let compactions = compactions_of(&events);
+    assert_eq!(compactions.len(), 2, "{events:?}");
+    assert_eq!(
+        compactions[1].summary.as_deref(),
+        Some("Résumé du harness.")
+    );
+    assert!(text_of(&events).starts_with("Reçu : compacte-seul"));
 }

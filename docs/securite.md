@@ -46,9 +46,18 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Réseau des conteneurs (`network`) | `allowlist` | oui | oui |
 | Listes réseau cochées (`networkLists`) | `["fournisseur"]` | oui | oui |
 | Domaines autorisés, bloqués (`networkAllow`, `networkBlock`) | `[]` | oui | oui |
+| Contexte max (`contextMax`, jetons) | celui du modèle (Réglages, « Modèles »), sinon celui annoncé par le harness | oui | oui |
+| Compacter à (`compactAt`, % du contexte max ; 0 : jamais) | celui du modèle, sinon 80 | oui | oui |
 | Secrets (`secrets`, noms seulement, § 7) | aucun | s'ajoutent (et remplacent ceux de même nom) | non (un secret du projet choisit ses agents) |
 | Raccourci d'arrêt d'urgence (`emergencyShortcut`) | `Ctrl+Shift+Backspace` | non | non |
 | Notification d'approbation (§ 9) | éteinte | non (choix du navigateur) | non |
+| Délai des observations (`observationDelay`, ms, voir [notifier.md](notifier.md)) | 1000 | oui | oui |
+| Voix : transcription (`voiceEngine`) | `binome` | oui | non (le champ du fil sert à tous les agents) |
+| Voix : modèle (`voiceModel`) | `auto` | oui | non |
+| Voix : langue (`voiceLanguage`) | `auto` | oui | non |
+| Voix : envoi automatique (`voiceAutoSend`) | `false` | oui | non |
+| Voix : maintenir pour parler (`voiceShortcut`) | `Ctrl+Space` | non | non |
+| Dossier des modèles (`modelsDir`) | `null` (`~/Binome/modeles`) | non | non |
 | Projet archivé (`archived`) | — | `false` | non |
 
 Les réglages du projet et de l'agent sont rangés **à plat**, à côté des champs
@@ -181,9 +190,13 @@ défaut) :
   projet pour les relancer. » ;
 - les outils MCP d'écriture (`ecrire`, `ouvrir_canal`, `ajouter_note`,
   `modifier_element`, `supprimer_element`, `creer_sous_canevas`,
-  `creer_sous_agent`, `tuer_sous_agent`) répondent en erreur « Le projet est
+  `creer_sous_agent`, `tuer_sous_agent`, `observer_element`,
+  `ne_plus_observer`) répondent en erreur « Le projet est
   archivé : il est en lecture seule pour les agents. » ; les outils de lecture
   restent ;
+- aucune observation ne se déclenche, et le bouton « Notifier l'agent » ne
+  remet rien (voir [notifier.md](notifier.md)) ; après un arrêt d'urgence non
+  plus, tant que l'humain n'a pas écrit ;
 - tout reste consultable, et l'humain garde la main sur son projet (canevas,
   documents, réglages).
 

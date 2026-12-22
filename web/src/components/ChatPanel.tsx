@@ -22,9 +22,12 @@ import {
   recipients,
   unreadCounts,
 } from "../chat";
+import { commandesDe, completeCommand, insertCommand } from "../contexte";
 import { Inline, parseMarkdown } from "../markdown";
 import { permissionLabel } from "../securite";
 import { ProjectSync } from "../sync";
+import { insertText } from "../voix";
+import Micro from "./Micro";
 
 const TOOL_LABELS = { pending: "en attente", in_progress: "en cours", completed: "terminé", failed: "échec" };
 const PLAN_MARKS = { pending: "[ ]", in_progress: "[~]", completed: "[x]" };
@@ -323,6 +326,12 @@ export default function ChatPanel(props: {
     const c = currentChannel();
     return c ? channelRecipients(c, mentionable()) : recipients(text(), mentionable());
   });
+  // Commandes de Binome et des harness des destinataires, après « / ».
+  const commandMenu = createMemo(() =>
+    dismissed() || completion()
+      ? null
+      : completeCommand(text(), caret(), commandesDe(chat().commands, to().map((a) => a.id))),
+  );
   let input: HTMLTextAreaElement | undefined;
   let list: HTMLDivElement | undefined;
   let stick = true;
@@ -355,6 +364,17 @@ export default function ChatPanel(props: {
       input?.setSelectionRange(r.caret, r.caret);
     });
   };
+  const chooseCommand = (name: string) => {
+    const c = commandMenu();
+    if (!c) return;
+    const r = insertCommand(text(), c, name);
+    setText(r.text);
+    setCaret(r.caret);
+    queueMicrotask(() => {
+      input?.focus();
+      input?.setSelectionRange(r.caret, r.caret);
+    });
+  };
   const send = () => {
     const t = text().trim();
     if (!t) return;
@@ -368,16 +388,20 @@ export default function ChatPanel(props: {
   };
   const onKeyDown = (e: KeyboardEvent) => {
     const c = completion();
-    if (c) {
+    const cmd = commandMenu();
+    const names = c ? c.names : cmd?.items.map((i) => i.name);
+    if (names) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
-        const n = c.names.length;
+        const n = names.length;
         setPick((p) => (p + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
         return;
       }
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault();
-        choose(c.names[pick()] ?? c.names[0]);
+        const name = names[pick()] ?? names[0];
+        if (c) choose(name);
+        else chooseCommand(name);
         return;
       }
       if (e.key === "Escape") {
@@ -538,6 +562,28 @@ export default function ChatPanel(props: {
                 </ul>
               )}
             </Show>
+            <Show when={commandMenu()}>
+              {(c) => (
+                <ul class="mention-menu" role="listbox" aria-label="Commandes">
+                  <For each={c().items}>
+                    {(item, i) => (
+                      <li
+                        role="option"
+                        aria-selected={i() === pick()}
+                        classList={{ active: i() === pick() }}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          chooseCommand(item.name);
+                        }}
+                      >
+                        <span class="mono">/{item.name}</span>
+                        <span class="command-hint small">{item.hint ? `${item.hint} · ` : ""}{item.description}</span>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              )}
+            </Show>
             <Show when={context().length > 0}>
               <div class="context-chips pending" aria-label="Contexte à joindre">
                 <For each={context()}>
@@ -560,7 +606,7 @@ export default function ChatPanel(props: {
               ref={input}
               class="chat-text"
               aria-label="Message"
-              placeholder={currentChannel() ? "Écris au canal… (tous ses membres reçoivent)" : "Écris un message… (@ pour mentionner)"}
+              placeholder={currentChannel() ? "Écris au canal… (tous ses membres reçoivent)" : "Écris un message… (@ pour mentionner, / pour les commandes)"}
               rows={2}
               value={text()}
               onInput={(e) => {
@@ -577,7 +623,24 @@ export default function ChatPanel(props: {
               <span class="chat-recipients muted small" aria-label="Destinataires">
                 → {to().map((a) => a.name).join(", ")}
               </span>
-              <button class="send" aria-label="Envoyer" disabled={!text().trim()} onClick={send}>Envoyer</button>
+              <span class="chat-actions">
+                <Micro
+                  projectId={sync.projectId}
+                  onText={(dicte) => {
+                    const r = insertText(text(), input?.selectionStart ?? text().length, dicte);
+                    setText(r.text);
+                    setCaret(r.caret);
+                    setUnsent(false);
+                    queueMicrotask(() => {
+                      input?.focus();
+                      input?.setSelectionRange(r.caret, r.caret);
+                    });
+                  }}
+                  onSend={send}
+                  onFocus={() => input?.focus()}
+                />
+                <button class="send" aria-label="Envoyer" disabled={!text().trim()} onClick={send}>Envoyer</button>
+              </span>
             </div>
             <Show when={unsent()}><p class="error small">Hors ligne : message non envoyé.</p></Show>
           </Show>

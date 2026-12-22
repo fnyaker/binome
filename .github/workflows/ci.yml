@@ -16,6 +16,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # whisper.cpp se compile sinon pour le processeur de la machine : repris du
+  # cache sur un autre modèle de processeur, il plante (« illegal instruction »).
+  GGML_NATIVE: "OFF"
 
 jobs:
   # Tests unitaires et d'intégration Rust, puis test navigateur sur le vrai moteur.
@@ -37,6 +40,9 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Un cache par façon de compiler whisper.cpp.
+          env-vars: GGML
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --all
@@ -89,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -107,6 +113,9 @@ jobs:
           npm run build
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Un cache par façon de compiler whisper.cpp.
+          env-vars: GGML
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-mutants
@@ -114,12 +123,15 @@ jobs:
       # Sur une PR : seulement les lignes Rust qu'elle change (--in-diff).
       - name: Mutation (cargo-mutants)
         run: |
-          args="--in-place --no-shuffle -vV --shard ${{ matrix.shard }}/4 --timeout 120"
+          args="--in-place --no-shuffle -vV --shard ${{ matrix.shard }}/8 --timeout 120"
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             git diff "origin/${{ github.base_ref }}...HEAD" -- 'crates/*.rs' > pr.diff
             if [ ! -s pr.diff ]; then echo "Aucun fichier Rust modifié"; exit 0; fi
             args="$args --in-diff pr.diff"
           fi
+          # Un mutant qui remplit la mémoire échoue (et compte comme tué) au
+          # lieu d'arrêter la machine.
+          ulimit -d 10485760
           cargo mutants $args
       - if: always()
         uses: actions/upload-artifact@v7

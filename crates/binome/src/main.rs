@@ -80,8 +80,10 @@ async fn main() -> anyhow::Result<()> {
             .join("projets"),
     };
     let store = Store::open(&data).with_context(|| format!("ouverture de {}", data.display()))?;
+    let agents = binome_agents::Agents::new(store.root());
     let token = args.token.unwrap_or_else(binome_server::random_token);
-    let state = AppState::new(store, token.clone());
+    let voice = voice(&store, &agents)?;
+    let state = AppState::with_voice(store, token.clone(), agents, voice);
     // Un trousseau en mémoire, sans Secret Service : tests et démonstrations
     // (les secrets disparaissent à l'arrêt).
     if std::env::var("BINOME_TROUSSEAU").as_deref() == Ok("memoire") {
@@ -116,4 +118,29 @@ async fn main() -> anyhow::Result<()> {
     }
 
     binome_server::serve(listener, state).await
+}
+
+/// La voix : le catalogue livré (ou celui de `BINOME_CATALOGUE_MODELES`), et
+/// un faux moteur qui répond toujours `BINOME_FAUX_TRANSCRIPTEUR` (test
+/// navigateur).
+fn voice(
+    store: &Store,
+    agents: &binome_agents::Agents,
+) -> anyhow::Result<std::sync::Arc<binome_voix::Voice>> {
+    use binome_voix::{Voice, catalogue, gestionnaire::Manager, outils};
+    let catalog = catalogue::load(
+        std::env::var_os("BINOME_CATALOGUE_MODELES")
+            .map(PathBuf::from)
+            .as_deref(),
+    )
+    .map_err(anyhow::Error::msg)?;
+    let manager = Manager::new(catalog, AppState::default_models_dir(store, agents));
+    let search = AppState::voice_search(agents);
+    Ok(match std::env::var("BINOME_FAUX_TRANSCRIPTEUR") {
+        Ok(text) => {
+            let fake = binome_voix::transcription::FakeTranscriber::new(&text);
+            Voice::with_fake(manager, outils::builtin(), search, fake)
+        }
+        Err(_) => Voice::new(manager, outils::builtin(), search),
+    })
 }

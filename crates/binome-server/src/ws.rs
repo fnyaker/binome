@@ -59,6 +59,7 @@ async fn session(socket: WebSocket, room: Arc<Room>, state: AppState) -> anyhow:
     )
     .await?;
     send_json(&mut tx, &history).await?;
+    send_json(&mut tx, &room.pending_msg()).await?;
     tx.send(Message::Binary(
         Frame::Snapshot(room.snapshot()?).encode().into(),
     ))
@@ -97,6 +98,9 @@ async fn session(socket: WebSocket, room: Arc<Room>, state: AppState) -> anyhow:
                             ClientMsg::Stop { agent_id } => room.chat().stop(agent_id.as_deref()).await,
                             ClientMsg::Permit { request_id, option_id } => {
                                 room.chat().permit(&request_id, option_id);
+                            }
+                            ClientMsg::Notify { agent_id, all } => {
+                                room.notify(&actor, agent_id.as_deref(), all);
                             }
                             ClientMsg::EmergencyStop { scope } => {
                                 let project = match scope {

@@ -1,8 +1,10 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 
 import { actorColor } from "../api";
+import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
 import * as S from "../schema";
 import { ProjectSync } from "../sync";
+import NotifierAgent from "./NotifierAgent";
 
 interface Camera {
   x: number;
@@ -22,6 +24,8 @@ export default function Canvas(props: {
   onSelect: (id: string | null) => void;
   /** Joindre la sélection à un message pour un agent. */
   onAsk: () => void;
+  /** Les agents du projet (bouton « Notifier l'agent », marques « observé par »). */
+  agents: AgentNomme[];
 }) {
   const { sync } = props;
   const st = sync.state;
@@ -162,7 +166,9 @@ export default function Canvas(props: {
             )}
           </For>
         </nav>
+        <Observations sync={sync} cible={{ canvas: props.canvasId }} agents={props.agents} prefixe="canevas " />
         <div class="tools">
+          <NotifierAgent sync={sync} agents={props.agents} />
           <button onClick={() => { const c = viewCenter(); addNote(c.x - 110, c.y - 70); }}>+ Note</button>
           <button onClick={addSubcanvas}>+ Sous-canevas</button>
           <Show when={selected() && st.elements[selected()!]}>
@@ -200,6 +206,7 @@ export default function Canvas(props: {
                 autofocus={focusId() === id}
                 onSelect={() => select(id)}
                 onEnter={props.onNavigate}
+                agents={props.agents}
               />
             )}
           </For>
@@ -237,6 +244,7 @@ function Element(props: {
   autofocus: boolean;
   onSelect: () => void;
   onEnter: (canvas: string) => void;
+  agents: AgentNomme[];
 }) {
   const { sync } = props;
   const el = () => sync.state.elements[props.id];
@@ -290,6 +298,7 @@ function Element(props: {
     <Show when={el()}>
       <div
         class={`element ${el().kind}`}
+        data-id={props.id}
         classList={{ selected: props.selected }}
         style={{
           transform: `translate(${el().x}px, ${el().y}px)`,
@@ -308,6 +317,7 @@ function Element(props: {
             {props.remote!.name}
           </span>
         </Show>
+        <Observations sync={sync} cible={{ element: props.id }} agents={props.agents} prefixe="" />
         <div
           class="handle"
           onPointerDown={(e) => drag(e, "move")}
@@ -347,6 +357,42 @@ function Element(props: {
           </div>
         </Show>
         <div class="resize" onPointerDown={(e) => drag(e, "resize")} />
+      </div>
+    </Show>
+  );
+}
+
+/** Les marques discrètes « observé par X » d'un élément ou du canevas, que
+ * l'humain peut retirer (docs/notifier.md). */
+function Observations(props: {
+  sync: ProjectSync;
+  cible: { element?: string; canvas?: string };
+  agents: AgentNomme[];
+  prefixe: string;
+}) {
+  const liste = () => observationsDe(props.sync.state.observations, props.cible);
+  return (
+    <Show when={liste().length > 0}>
+      <div class={props.cible.element ? "observed-tags" : "observed-tags in-toolbar"}>
+        <For each={liste()}>
+          {([id, o]) => {
+            const libelle = () => `${props.prefixe}${libelleObservation(o, props.agents)}`;
+            return (
+              <span class="observed-tag">
+                {libelle()}
+                <button
+                  class="icon"
+                  aria-label={`Retirer l'observation : ${libelle()}`}
+                  title="Retirer l'observation"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => props.sync.edit((d) => S.removeObservation(d, id), "observation retirée")}
+                >
+                  ×
+                </button>
+              </span>
+            );
+          }}
+        </For>
       </div>
     </Show>
   );

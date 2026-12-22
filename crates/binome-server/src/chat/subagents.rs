@@ -8,7 +8,7 @@
 //! sont décrites dans `docs/canevas-et-sous-agents.md`.
 
 use binome_core::protocol::{MessageStatus, ServerMsg};
-use binome_store::ProjectAgent;
+use binome_store::{ProjectAgent, ProjectInfo};
 
 use super::{Chat, Inner, State, new_message};
 
@@ -108,7 +108,61 @@ fn role_error(agent: &ProjectAgent) -> Option<&'static str> {
     }
 }
 
+/// L'agent dupliquable `base` (nom, casse ignorée) dont `agent_id` peut créer
+/// une copie, ou l'erreur que l'agent lit : rôle de l'appelant, puis base
+/// inconnue, puis base non dupliquable.
+fn spawn_base<'a>(
+    project: &'a ProjectInfo,
+    agent_id: &str,
+    base: &str,
+) -> Result<&'a ProjectAgent, String> {
+    let me = project
+        .agents
+        .iter()
+        .find(|a| a.id == agent_id)
+        .ok_or("Tu ne fais plus partie du projet.")?;
+    if let Some(error) = role_error(me) {
+        return Err(error.into());
+    }
+    let wanted = base.trim().to_lowercase();
+    let Some(base) = project
+        .agents
+        .iter()
+        .find(|a| a.name.trim().to_lowercase() == wanted)
+    else {
+        return Err(format!(
+            "Agent inconnu : « {} ». Utilise lister_agents pour connaître les noms.",
+            base.trim()
+        ));
+    };
+    if !base.duplicable {
+        let names: Vec<_> = project
+            .agents
+            .iter()
+            .filter(|a| a.duplicable)
+            .map(|a| a.name.trim())
+            .collect();
+        let available = if names.is_empty() {
+            "Aucun agent n'est dupliquable dans ce projet.".to_string()
+        } else {
+            format!("Dupliquables : {}.", names.join(", "))
+        };
+        return Err(format!(
+            "« {} » n'est pas dupliquable. {available}",
+            base.name.trim()
+        ));
+    }
+    Ok(base)
+}
+
 impl Chat {
+    /// Le nom de l'agent dupliquable `base` si `agent_id` peut en créer des
+    /// copies (sans compter la limite, vue à la création).
+    pub(crate) fn check_spawn(&self, agent_id: &str, base: &str) -> Result<String, String> {
+        let (project, _) = self.caller(agent_id)?;
+        spawn_base(&project, agent_id, base).map(|b| b.name.trim().to_string())
+    }
+
     /// L'agent est-il ordinaire (donc autorisé à créer et tuer des sous-agents) ?
     pub(crate) fn is_ordinary(&self, agent_id: &str) -> bool {
         self.caller(agent_id)
@@ -131,42 +185,7 @@ impl Chat {
             return Err("Le projet est fermé.".into());
         }
         let (project, actor) = self.caller(agent_id)?;
-        let me = project
-            .agents
-            .iter()
-            .find(|a| a.id == agent_id)
-            .ok_or("Tu ne fais plus partie du projet.")?;
-        if let Some(error) = role_error(me) {
-            return Err(error.into());
-        }
-        let wanted = base.trim().to_lowercase();
-        let Some(base) = project
-            .agents
-            .iter()
-            .find(|a| a.name.trim().to_lowercase() == wanted)
-        else {
-            return Err(format!(
-                "Agent inconnu : « {} ». Utilise lister_agents pour connaître les noms.",
-                base.trim()
-            ));
-        };
-        if !base.duplicable {
-            let names: Vec<_> = project
-                .agents
-                .iter()
-                .filter(|a| a.duplicable)
-                .map(|a| a.name.trim())
-                .collect();
-            let available = if names.is_empty() {
-                "Aucun agent n'est dupliquable dans ce projet.".to_string()
-            } else {
-                format!("Dupliquables : {}.", names.join(", "))
-            };
-            return Err(format!(
-                "« {} » n'est pas dupliquable. {available}",
-                base.name.trim()
-            ));
-        }
+        let base = spawn_base(&project, agent_id, base)?;
         let caller = project.agents.iter().find(|a| a.id == agent_id);
         let limit = self
             .inner
@@ -307,10 +326,11 @@ impl Inner {
     /// et sa file ; son état est oublié.
     pub(super) fn stop_runtime(&self, st: &mut State, agent_id: &str) {
         // La session s'arrête avec l'état retiré (le processus est tué à sa fermeture).
-        if let Some(mut rt) = st.agents.remove(agent_id)
-            && let Some(task) = rt.task.take()
-        {
-            task.abort();
+        if let Some(mut rt) = st.agents.remove(agent_id) {
+            if let Some(task) = rt.task.take() {
+                task.abort();
+            }
+            self.forget_session(agent_id, &mut rt);
         }
         let flying: Vec<String> = st
             .in_flight

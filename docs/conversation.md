@@ -97,6 +97,8 @@ Client → moteur :
 - `{ type: "permit", requestId, optionId: string | null }` (null : refuser)
 - `{ type: "emergencyStop", scope?: "project" | "app" }` : arrêt d'urgence
   (voir [securite.md](securite.md))
+- `{ type: "notify", agentId?: string, all?: boolean }` : bouton « Notifier
+  l'agent » (voir [notifier.md](notifier.md))
 
 Moteur → clients (diffusés à tous les onglets du projet) :
 
@@ -113,6 +115,9 @@ Moteur → clients (diffusés à tous les onglets du projet) :
   une demande du harness passe d'abord par son mode d'approbation, voir
   [securite.md](securite.md))
 - `{ type: "permissionDone", requestId }`
+- `{ type: "pending", counts: { [agentId]: number } }` : changements de
+  l'humain en attente pour chaque agent, envoyé juste après `history` puis à
+  chaque changement (voir [notifier.md](notifier.md))
 
 ## Faux harness de test
 
@@ -230,3 +235,21 @@ Moteur → clients :
   Sa réponse texte contient alors `Outil : {texte du résultat}`.
 - Le texte « Contexte joint » reçu est repris dans la réponse : `Contexte : {n}
   élément(s)`.
+
+# Chantier 2 : contexte, compactage, résumés de passation
+
+Détail dans [contexte.md](contexte.md). En bref :
+
+- Sessions ACP : `initialize` annonce `clientCapabilities.session.compaction` ;
+  `usage_update`, `compaction_update` et `compaction_summary_chunk` deviennent
+  les évènements `Usage` et `Compaction` ; les commandes annoncées par
+  `available_commands_update` sont gardées, même hors d'un tour.
+- Protocole WebSocket : chaque agent de `history` gagne `context` et
+  `commands` ; nouveaux messages `{ type: "context", agentId, context }` et
+  `{ type: "commands", agentId, commands }`.
+- Fil : `/compacter`, `/vider`, `/contexte`, `/arreter` (pour un agent ou
+  `@tous`) sont traitées par Binome ; une autre commande annoncée par le
+  harness lui est envoyée telle quelle.
+- Faux harness : annonce la commande `compact` (sauf avec `--sans-compact`),
+  répond à `usage:<utilisé>/<taille>`, à `/compact`, à `compacte-seul` et à la
+  demande de résumé de passation.

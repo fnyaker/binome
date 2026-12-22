@@ -14,18 +14,22 @@ import {
   withHarnessPrefs,
   withRelayLimit,
   withSubagentLimit,
+  withObservationDelay,
 } from "../settings";
 import { MODES_APPROBATION } from "../heritage";
 import { activerNotifications, desactiverNotifications, notificationsActives, notificationsPossibles } from "../notifications";
 import { MODES_RESEAU } from "../reseau";
 import { APPROVAL_KINDS, REGLAGES_CHANGES, parseShortcut, shortcutFromEvent } from "../securite";
 import { definirAccents } from "../theme/accent";
+import { COMPACTER_A, avecContexteModele, contexteModele } from "../contexte";
 import AccentField from "./AccentField";
+import ChampContexte from "./ChampContexte";
 import FoldersSection from "./FoldersSection";
 import LimitField from "./LimitField";
 import Modal from "./Modal";
 import { DomainesField, ListesReseau } from "./Reseau";
 import SecretsSection from "./SecretsSection";
+import VoixSection from "./VoixSection";
 
 /** Liste déroulante d'une option de session (modèle, effort). `null` : la
  * valeur par défaut du harness. */
@@ -215,6 +219,18 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                 />
               </label>
               <label class="field">
+                Délai des observations (ms)
+                <input
+                  type="number"
+                  min="100"
+                  max="3600000"
+                  step="100"
+                  aria-label="Délai des observations (ms)"
+                  value={s().observationDelay}
+                  onChange={(e) => save(withObservationDelay(s(), e.currentTarget.valueAsNumber))}
+                />
+              </label>
+              <label class="field">
                 Conteneurs
                 <select
                   value={s().containers}
@@ -361,6 +377,8 @@ export default function SettingsDialog(props: { onClose: () => void }) {
 
             <SecretsSection />
 
+            <VoixSection settings={s()} save={save} />
+
             <FoldersSection
               folders={s().extraFolders ?? []}
               onPc={s().containers === "off"}
@@ -409,6 +427,67 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                     }
                   >
                     {(a) => row(s(), a)}
+                  </For>
+                </tbody>
+              </table>
+            </section>
+
+            <section class="modeles">
+              <h3>Modèles</h3>
+              <p class="muted small">
+                Le contexte de chaque modèle : la taille au-delà de laquelle Binome ne compte pas (vide : celle
+                qu'annonce le harness), et le seuil où il compacte de lui-même, avec un résumé de passation (vide :
+                {` ${COMPACTER_A} %`} ; 0 : jamais). Chaque projet et chaque agent peut les remplacer.
+              </p>
+              <table class="agents-table modeles-table">
+                <thead>
+                  <tr>
+                    <th>Harness</th>
+                    <th>Modèle</th>
+                    <th>Contexte max</th>
+                    <th>Compacter à</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For
+                    each={(discovery()?.harnesses ?? []).flatMap((a) =>
+                      (optionOf(a, "model")?.values ?? []).map((v) => ({ a, v })),
+                    )}
+                    fallback={
+                      <tr>
+                        <td colSpan={4} class="muted small">
+                          Aucun modèle annoncé par les harness de ce PC.
+                        </td>
+                      </tr>
+                    }
+                  >
+                    {({ a, v }) => {
+                      const m = () => contexteModele(s(), a.id, v.value);
+                      return (
+                        <tr data-modele={`${a.id}/${v.value}`}>
+                          <td>{a.name}</td>
+                          <td>{v.name}</td>
+                          <td>
+                            <ChampContexte
+                              label={`Contexte max de ${a.name} ${v.name}`}
+                              cle="contextMax"
+                              value={m().contextMax}
+                              placeholder="annoncé"
+                              onChange={(contextMax) => save(avecContexteModele(s(), a.id, v.value, { contextMax }))}
+                            />
+                          </td>
+                          <td>
+                            <ChampContexte
+                              label={`Compacter ${a.name} ${v.name} à`}
+                              cle="compactAt"
+                              value={m().compactAt}
+                              placeholder={`${COMPACTER_A} %`}
+                              onChange={(compactAt) => save(avecContexteModele(s(), a.id, v.value, { compactAt }))}
+                            />
+                          </td>
+                        </tr>
+                      );
+                    }}
                   </For>
                 </tbody>
               </table>

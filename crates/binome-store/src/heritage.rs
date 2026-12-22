@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::reseau::NetworkMode;
-use crate::settings::{ContainerPref, Settings, WriteMode};
+use crate::settings::{ContainerPref, Settings, VoiceEngine, WriteMode};
 
 /// D'où vient la valeur effective d'un réglage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,6 +156,25 @@ pub struct Overrides {
     /// Domaines bloqués (liste noire).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub network_block: Option<Vec<String>>,
+    /// Contexte max en jetons, pour tous les modèles (voir
+    /// [`crate::contexte`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_max: Option<u64>,
+    /// Seuil de compactage en % du contexte max (0 : jamais).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compact_at: Option<u8>,
+    /// Calme attendu avant qu'une observation se déclenche, en ms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observation_delay: Option<u32>,
+    /// Voix (projet seulement, voir `docs/voix.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_engine: Option<VoiceEngine>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_language: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_auto_send: Option<bool>,
 }
 
 /// Les valeurs effectives pour un projet, ou pour un agent d'un projet.
@@ -172,6 +191,11 @@ pub struct Effective {
     pub network_lists: Vec<String>,
     pub network_allow: Vec<String>,
     pub network_block: Vec<String>,
+    pub observation_delay: u32,
+    pub voice_engine: VoiceEngine,
+    pub voice_model: String,
+    pub voice_language: String,
+    pub voice_auto_send: bool,
 }
 
 impl Effective {
@@ -239,6 +263,17 @@ impl Settings {
                 &project.network_block,
                 agent.map(|a| &a.network_block),
             ),
+            observation_delay: value(
+                &self.observation_delay,
+                &project.observation_delay,
+                agent.map(|a| &a.observation_delay),
+            ),
+            // La voix est celle du projet : le champ du fil s'adresse à
+            // plusieurs agents à la fois.
+            voice_engine: value(&self.voice_engine, &project.voice_engine, None),
+            voice_model: value(&self.voice_model, &project.voice_model, None),
+            voice_language: value(&self.voice_language, &project.voice_language, None),
+            voice_auto_send: value(&self.voice_auto_send, &project.voice_auto_send, None),
         }
     }
 }
@@ -246,10 +281,43 @@ impl Settings {
 /// Vérifie des réglages remplacés : limites dans leurs bornes ; pour un
 /// agent, pas de réglage propre au projet.
 pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
-    if agent && o.relay_limit.is_some() {
-        return Err("le réglage relayLimit n'existe pas pour un agent".into());
+    let project_only = [
+        ("relayLimit", o.relay_limit.is_some()),
+        ("voiceEngine", o.voice_engine.is_some()),
+        ("voiceModel", o.voice_model.is_some()),
+        ("voiceLanguage", o.voice_language.is_some()),
+        ("voiceAutoSend", o.voice_auto_send.is_some()),
+    ];
+    if let Some((name, _)) = project_only.iter().find(|(_, set)| agent && *set) {
+        return Err(format!("le réglage {name} n'existe pas pour un agent"));
+    }
+    if let Some(l) = &o.voice_language {
+        crate::settings::validate_language(l)?;
+    }
+    if let Some(m) = &o.voice_model {
+        crate::settings::validate_voice_model(m)?;
+    }
+    crate::contexte::validate(o.context_max, o.compact_at)?;
+    if let Some(ms) = o.observation_delay {
+        validate_observation_delay(ms)?;
     }
     validate_limits(o.cpus.unwrap_or_default(), o.memory.unwrap_or_default())
+}
+
+/// Délai des observations par défaut : une seconde de calme.
+pub const DEFAULT_OBSERVATION_DELAY_MS: u32 = 1000;
+/// Bornes du délai des observations, en ms.
+pub const MIN_OBSERVATION_DELAY_MS: u32 = 100;
+pub const MAX_OBSERVATION_DELAY_MS: u32 = 3_600_000;
+
+/// Vérifie un délai d'observation (en ms).
+pub fn validate_observation_delay(ms: u32) -> Result<(), String> {
+    if (MIN_OBSERVATION_DELAY_MS..=MAX_OBSERVATION_DELAY_MS).contains(&ms) {
+        return Ok(());
+    }
+    Err(format!(
+        "le délai des observations va de {MIN_OBSERVATION_DELAY_MS} ms à {MAX_OBSERVATION_DELAY_MS} ms (une heure)"
+    ))
 }
 
 /// Vérifie les limites de l'application.
@@ -319,6 +387,7 @@ mod tests {
             network_lists: Some(vec!["npm".into()]),
             network_allow: Some(vec!["a.fr".into()]),
             network_block: None,
+            ..Default::default()
         };
         let e = app.effective(&project, None);
         assert_eq!(e.write_mode, WriteMode::Suggestion);
@@ -345,6 +414,7 @@ mod tests {
             network_lists: None,
             network_allow: Some(vec![]),
             network_block: Some(vec!["b.fr".into()]),
+            ..Default::default()
         };
         let e = app.effective(&project, Some(&agent));
         assert_eq!(e.write_mode, WriteMode::Direct);
@@ -358,6 +428,160 @@ mod tests {
         assert_eq!(e.network_lists, ["npm"], "hérité du projet");
         assert!(e.network_allow.is_empty());
         assert_eq!(e.network_block, ["b.fr"]);
+    }
+
+    #[test]
+    fn the_observation_delay_is_one_second_and_follows_the_three_levels() {
+        assert_eq!(DEFAULT_OBSERVATION_DELAY_MS, 1000);
+        let app = Settings::default();
+        assert_eq!(app.observation_delay, 1000);
+        assert_eq!(
+            serde_json::to_value(&app).unwrap()["observationDelay"],
+            1000
+        );
+        let none = Overrides::default();
+        assert_eq!(app.effective(&none, None).observation_delay, 1000);
+        let project = Overrides {
+            observation_delay: Some(300),
+            ..Default::default()
+        };
+        let agent = Overrides {
+            observation_delay: Some(5000),
+            ..Default::default()
+        };
+        assert_eq!(app.effective(&project, None).observation_delay, 300);
+        assert_eq!(
+            app.effective(&project, Some(&agent)).observation_delay,
+            5000
+        );
+        assert_eq!(app.effective(&none, Some(&agent)).observation_delay, 5000);
+        assert_eq!(app.effective(&project, Some(&none)).observation_delay, 300);
+        assert_eq!(
+            serde_json::to_value(&project).unwrap(),
+            serde_json::json!({ "observationDelay": 300 })
+        );
+        // Entre 100 ms et une heure, à chaque niveau.
+        let with = |ms| Overrides {
+            observation_delay: Some(ms),
+            ..Default::default()
+        };
+        for (ms, ok) in [
+            (99, false),
+            (100, true),
+            (3_600_000, true),
+            (3_600_001, false),
+        ] {
+            assert_eq!(validate_overrides(&with(ms), true).is_ok(), ok, "{ms}");
+            assert_eq!(validate_overrides(&with(ms), false).is_ok(), ok, "{ms}");
+            assert_eq!(validate_observation_delay(ms).is_ok(), ok, "{ms}");
+        }
+        assert_eq!(
+            validate_observation_delay(99).unwrap_err(),
+            "le délai des observations va de 100 ms à 3600000 ms (une heure)"
+        );
+    }
+
+    #[test]
+    fn voice_settings_come_from_the_application_or_the_project() {
+        let app = Settings {
+            voice_engine: VoiceEngine::Tool,
+            voice_model: "whisper-small".into(),
+            voice_language: "fr".into(),
+            voice_auto_send: true,
+            ..Default::default()
+        };
+        let e = app.effective(&Overrides::default(), None);
+        assert_eq!(e.voice_engine, VoiceEngine::Tool);
+        assert_eq!(e.voice_model, "whisper-small");
+        assert_eq!(e.voice_language, "fr");
+        assert!(e.voice_auto_send);
+        let project = Overrides {
+            voice_engine: Some(VoiceEngine::Off),
+            voice_model: Some("auto".into()),
+            voice_language: Some("en".into()),
+            voice_auto_send: Some(false),
+            ..Default::default()
+        };
+        let e = app.effective(&project, None);
+        assert_eq!(e.voice_engine, VoiceEngine::Off);
+        assert_eq!(e.voice_model, "auto");
+        assert_eq!(e.voice_language, "en");
+        assert!(!e.voice_auto_send);
+        // L'agent n'y a pas de mot.
+        let agent = Overrides {
+            voice_engine: Some(VoiceEngine::Binome),
+            voice_model: Some("x".into()),
+            voice_language: Some("de".into()),
+            voice_auto_send: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(app.effective(&project, Some(&agent)), e);
+        assert_eq!(
+            serde_json::to_value(&project).unwrap(),
+            serde_json::json!({
+                "voiceEngine": "off", "voiceModel": "auto",
+                "voiceLanguage": "en", "voiceAutoSend": false
+            })
+        );
+    }
+
+    #[test]
+    fn voice_settings_do_not_exist_for_an_agent_and_are_checked() {
+        let cases = [
+            (
+                Overrides {
+                    voice_engine: Some(VoiceEngine::Off),
+                    ..Default::default()
+                },
+                "voiceEngine",
+            ),
+            (
+                Overrides {
+                    voice_model: Some("auto".into()),
+                    ..Default::default()
+                },
+                "voiceModel",
+            ),
+            (
+                Overrides {
+                    voice_language: Some("fr".into()),
+                    ..Default::default()
+                },
+                "voiceLanguage",
+            ),
+            (
+                Overrides {
+                    voice_auto_send: Some(true),
+                    ..Default::default()
+                },
+                "voiceAutoSend",
+            ),
+        ];
+        for (o, name) in cases {
+            assert_eq!(validate_overrides(&o, false), Ok(()));
+            assert_eq!(
+                validate_overrides(&o, true).unwrap_err(),
+                format!("le réglage {name} n'existe pas pour un agent")
+            );
+        }
+        let bad_language = Overrides {
+            voice_language: Some("FR".into()),
+            ..Default::default()
+        };
+        assert!(
+            validate_overrides(&bad_language, false)
+                .unwrap_err()
+                .contains("langue")
+        );
+        let bad_model = Overrides {
+            voice_model: Some("A".into()),
+            ..Default::default()
+        };
+        assert!(
+            validate_overrides(&bad_model, false)
+                .unwrap_err()
+                .contains("modèle")
+        );
     }
 
     #[test]
@@ -488,5 +712,34 @@ mod tests {
         };
         assert!(validate_overrides(&memory, true).is_err());
         assert_eq!(validate_overrides(&Overrides::default(), true), Ok(()));
+    }
+
+    #[test]
+    fn the_context_settings_are_flat_and_checked_at_both_levels() {
+        let o = Overrides {
+            context_max: Some(32_000),
+            compact_at: Some(90),
+            ..Default::default()
+        };
+        let json = serde_json::to_value(&o).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({ "contextMax": 32000, "compactAt": 90 })
+        );
+        assert_eq!(serde_json::from_value::<Overrides>(json).unwrap(), o);
+        assert_eq!(validate_overrides(&o, false), Ok(()));
+        assert_eq!(validate_overrides(&o, true), Ok(()));
+        for agent in [false, true] {
+            let bad_max = Overrides {
+                context_max: Some(12),
+                ..Default::default()
+            };
+            assert!(validate_overrides(&bad_max, agent).is_err());
+            let bad_pct = Overrides {
+                compact_at: Some(101),
+                ..Default::default()
+            };
+            assert!(validate_overrides(&bad_pct, agent).is_err());
+        }
     }
 }

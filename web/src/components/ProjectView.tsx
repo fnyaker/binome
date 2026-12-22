@@ -9,6 +9,7 @@ import { notifierDemandes, nouvellesDemandes } from "../notifications";
 import HarnessPanel from "./HarnessPanel";
 import JournalAudit from "./JournalAudit";
 import ChatPanel from "./ChatPanel";
+import { ContexteDialog, JaugeContexte } from "./ContexteAgent";
 import Canvas from "./Canvas";
 import DocEditor from "./DocEditor";
 import ProjectSettingsDialog from "./ProjectSettingsDialog";
@@ -34,6 +35,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     setAttach((a) => ({ n: (a?.n ?? 0) + 1, items }));
   };
   const [dialog, setDialog] = createSignal<"settings" | "project" | "audit" | null>(null);
+  // L'agent dont on regarde le contexte.
+  const [contexteDe, setContexteDe] = createSignal<{ id: string; name: string } | null>(null);
   const [info, { mutate: setInfo }] = createResource(async () =>
     (await api.listProjects()).find((p) => p.id === props.projectId),
   );
@@ -190,6 +193,12 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                     .join(" · ")}
                   {i() === 0 ? " (par défaut)" : ""}
                 </span>
+                <JaugeContexte
+                  agentId={a.id}
+                  name={a.name}
+                  context={sync.chat().contexts[a.id]}
+                  onOpen={() => setContexteDe({ id: a.id, name: a.name })}
+                />
               </li>
             )}
           </For>
@@ -297,6 +306,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           selected={selected()}
           onSelect={setSelected}
           onAsk={ask}
+          agents={info()?.agents ?? []}
         />
       </Show>
 
@@ -309,6 +319,17 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           onSaved={(p) => setInfo(p)}
           onClose={() => setDialog(null)}
         />
+      </Show>
+      <Show when={contexteDe()} keyed>
+        {(c) => (
+          <ContexteDialog
+            projectId={props.projectId}
+            agentId={c.id}
+            name={c.name}
+            sync={sync}
+            onClose={() => setContexteDe(null)}
+          />
+        )}
       </Show>
       <Show when={dialog() === "audit"}>
         <JournalAudit projectId={props.projectId} agents={info()?.agents ?? []} onClose={() => setDialog(null)} />

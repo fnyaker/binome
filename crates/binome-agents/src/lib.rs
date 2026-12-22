@@ -30,7 +30,10 @@ use tokio::sync::RwLock;
 pub use acp::{AcpCommand, Choice, ConfigOption, Handshake};
 pub use catalog::{AgentSpec, CATALOG, ContainerRecipe, LOCAL_SERVERS, Launch, LocalServerSpec};
 pub use local::LocalServer;
-pub use session::{Event, PermissionRequest, Session, SessionConfig, SessionError, StopReason};
+pub use session::{
+    Compaction, CompactionStatus, Event, PermissionRequest, Session, SessionConfig, SessionError,
+    StopReason, Usage,
+};
 
 /// Délai d'une poignée de main ACP. Large, car un adaptateur `npx` peut
 /// devoir être téléchargé au premier lancement.
@@ -216,6 +219,15 @@ impl Agents {
         match &self.search {
             Some(search) => search.home.clone(),
             None => dirs::home_dir(),
+        }
+    }
+
+    /// Les dossiers où chercher les commandes (outils de dictée, par exemple) :
+    /// ceux de la recherche donnée, sinon ceux de la machine.
+    pub fn search_dirs(&self) -> Vec<PathBuf> {
+        match &self.search {
+            Some(search) => search.dirs.clone(),
+            None => detect::search_dirs(),
         }
     }
 
@@ -520,6 +532,19 @@ sleep 30
         // Une recherche sans dossier personnel n'en invente pas.
         assert_eq!(Agents::with_search(".", Search::default()).home(), None);
         assert_eq!(Agents::new(".").home(), dirs::home_dir());
+    }
+
+    #[test]
+    fn the_command_folders_are_those_of_the_search_or_of_the_machine() {
+        let given = Search {
+            dirs: vec!["/outils".into()],
+            ..Default::default()
+        };
+        assert_eq!(
+            Agents::with_search(".", given).search_dirs(),
+            [PathBuf::from("/outils")]
+        );
+        assert_eq!(Agents::new(".").search_dirs(), detect::search_dirs());
     }
 
     #[test]
