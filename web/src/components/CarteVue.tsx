@@ -2,7 +2,7 @@
 // cadre isolé sur l'origine des cartes, son pont, son chien de garde et les
 // marques de son en-tête.
 
-import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, Show, batch, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 
 import { type ModeleInfo, api, localActor } from "../api";
 import { type ReseauCarte, libelleReseau, manifesteDe } from "../cartes/droits";
@@ -134,12 +134,16 @@ export default function CarteVue(props: PropsCarte) {
       const r = await demanderAdresse(voisinage.gels(props.id));
       chargements += 1;
       voisinage.charger(membre);
-      setReseau(r.reseau);
-      setIndisponible(null);
-      setFige(false);
       pont.nouveauChargement();
       garde.charger(chargements === 1);
-      setAdresse(`${r.adresse}${r.adresse.includes("?") ? "&" : "?"}v=${chargements}`);
+      // Ensemble : sans quoi une carte figée reparaît d'abord à son ancienne
+      // adresse, dans le processus qu'elle bloque.
+      batch(() => {
+        setReseau(r.reseau);
+        setIndisponible(null);
+        setFige(false);
+        setAdresse(`${r.adresse}${r.adresse.includes("?") ? "&" : "?"}v=${chargements}`);
+      });
     } catch (e) {
       setIndisponible((e as Error).message);
     }

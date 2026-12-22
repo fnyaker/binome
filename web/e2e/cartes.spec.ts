@@ -163,6 +163,8 @@ test("une carte sans réseau ne fait rien sortir par son adresse ni par WebRTC",
 
 test("une carte qui boucle est figée, puis se recharge", async ({ page }) => {
   await nouveauProjet(page, "Cartes figées");
+  const chargees: string[] = [];
+  page.on("request", (r) => r.resourceType() === "document" && chargees.push(new URL(r.url()).search));
   await outil(page, "creer_carte", {
     titre: "Boucle",
     html: '<p id="p">prête</p>',
@@ -178,6 +180,8 @@ test("une carte qui boucle est figée, puis se recharge", async ({ page }) => {
   await carte.locator(".carte-figee").getByRole("button", { name: "Recharger" }).click();
   await expect(page.frameLocator(".element.carte iframe").locator("#p")).toHaveText("prête");
   await expect(carte.locator(".carte-figee")).toHaveCount(0);
+  // Pas un instant à son ancienne adresse, dans le processus qui boucle encore.
+  expect(chargees.filter((q) => q.endsWith("v=1"))).toHaveLength(1);
 });
 
 test("une carte qui boucle n'arrête pas les autres, et repart à côté d'elles", async ({ page }) => {
