@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type Execution, TAILLES, adresseDe, apercuDe, cadrer, dire, enCours } from "./apercu";
+import { type Execution, TAILLES, type TableauRecettes, adresseDe, apercuDe, cadrer, dire, enCours, relecture } from "./apercu";
 
 const execution = (e: Partial<Execution>): Execution => ({
   id: "1",
@@ -68,5 +68,29 @@ describe("la carte Aperçu", () => {
     expect(adresseDe(adresses, execution({}))).toBeNull();
     expect(adresseDe(adresses, undefined)).toBeNull();
     expect(adresseDe({}, execution({ montree: "1" }))).toBeNull();
+  });
+});
+
+describe("la relecture des recettes", () => {
+  const tableau = (etat: Execution["etat"]): TableauRecettes => ({
+    recettes: {},
+    erreur: null,
+    proposees: null,
+    executions: [execution({ etat })],
+    adresses: {},
+  });
+  it("rend ce que dit le moteur", async () => {
+    const r = relecture(async () => tableau("prete"));
+    r.recevoir([execution({ etat: "en-cours" })]);
+    expect(await r.lire()).toEqual(tableau("prete"));
+  });
+  it("garde l'état annoncé pendant la lecture : la réponse est plus vieille", async () => {
+    let repondre = (_: TableauRecettes) => {};
+    const r = relecture(() => new Promise<TableauRecettes>((ok) => (repondre = ok)));
+    const lu = r.lire();
+    r.recevoir([execution({ etat: "prete" })]);
+    r.recevoir([execution({ etat: "arretee" })]);
+    repondre({ ...tableau("prete"), erreur: "x" });
+    expect(await lu).toEqual({ ...tableau("arretee"), erreur: "x" });
   });
 });

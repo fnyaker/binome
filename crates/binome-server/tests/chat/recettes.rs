@@ -117,6 +117,8 @@ async fn an_agent_runs_a_recipe_and_reads_a_short_result() {
         .fails("a1", "lancer_recette", json!({ "nom": "tester" }))
         .await;
     assert!(sans.contains(".binome/recettes.json"), "{sans}");
+    let c = e.join("Maître").await;
+    assert!(!c.opening.contains(&"recettes".to_string()));
     e.ecrire_fichier("Cargo.toml", "[package]\nname = \"x\"\n");
     let proposition = e.ok("a1", "lister_recettes", json!({})).await;
     assert!(proposition.contains("cargo test"), "{proposition}");
@@ -137,6 +139,9 @@ async fn an_agent_runs_a_recipe_and_reads_a_short_result() {
         .ok("a1", "lire_journal", json!({ "recette": "tester" }))
         .await;
     assert!(journal.contains("bruit"), "{journal}");
+    // Qui se connecte après coup voit l'état des recettes.
+    let c = e.join("Maître").await;
+    assert_eq!(c.opening.iter().filter(|t| *t == "recettes").count(), 1);
     let filtre = e
         .ok(
             "a1",
