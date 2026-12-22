@@ -48,6 +48,7 @@ pub(crate) fn dossier_caches(store: &Store, projet: &str) -> PathBuf {
 /// Les recettes d'une salle.
 #[derive(Default)]
 pub(crate) struct Atelier {
+    annonce: Mutex<()>,
     table: Mutex<Table>,
     surveillance: Mutex<Option<Surveillance>>,
 }
@@ -309,7 +310,10 @@ impl Room {
             .collect()
     }
 
+    /// Une annonce à la fois : sinon un état lu avant un autre pourrait partir
+    /// après lui, et l'interface garderait l'ancien.
     fn annoncer_recettes(&self) {
+        let _tour = self.atelier.annonce.lock().unwrap();
         let executions = self.executions();
         self.broadcast_json(ENGINE_CONN, &ServerMsg::Recettes { executions });
     }
