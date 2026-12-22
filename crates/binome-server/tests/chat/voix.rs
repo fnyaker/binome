@@ -446,6 +446,13 @@ async fn le_mode_noter_remplit_la_carte_idees_sans_reveiller_personne() {
     m.dire("Bonjour").await;
     m.silence_jusqu_a("envoyee").await;
     assert_eq!(p.idees().len(), 2);
+    // Un projet archivé ne se remplit plus, et l'idée n'est pas perdue sans un mot.
+    p.regler(json!({ "archived": true })).await;
+    let mut m = p.micro("noter").await;
+    m.dire("Trop tard").await;
+    let a = m.silence_jusqu_a("avis").await;
+    assert!(a["texte"].as_str().unwrap().contains("archivé"), "{a}");
+    assert_eq!(p.idees().len(), 2);
 }
 
 #[tokio::test]
