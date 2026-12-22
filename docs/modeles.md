@@ -86,6 +86,9 @@ enregistré par un bouton, avec l'accord de l'humain ; ou reçues d'un sujet du
 bus. Un sujet « publie » envoie `{ colonnes, lignes }` à tout le projet. Un
 fichier `.csv` ou `.tsv` déposé dans le canevas s'ouvre ainsi.
 
+**Aperçu.** L'application du projet en marche ; pas de code, l'interface la
+dessine (voir [apercu.md](apercu.md)).
+
 ## 5. Interface
 
 « + Modèle » ouvre la bibliothèque : poser, ou effacer un modèle du projet ou

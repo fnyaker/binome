@@ -1,0 +1,156 @@
+# Recettes et aperçu
+
+Un projet nomme ses commandes une fois (`tester`, `montrer`…). Les agents et
+l'humain les lancent par leur nom, l'agent lit une sortie courte, et
+l'application tourne dans une carte **Aperçu** qui suit chaque changement.
+
+## 1. Le fichier des recettes
+
+`.binome/recettes.json`, dans le dossier de travail : il se versionne avec le
+projet.
+
+```json
+{
+  "version": 1,
+  "outils": ["rust"],
+  "paquets": ["libssl-dev"],
+  "recettes": {
+    "tester": { "commande": "cargo test", "description": "Toute la suite" },
+    "montrer": { "commande": "npm run dev -- --port $PORT", "dossier": "web", "serveur": true, "recharge": "chaud" }
+  }
+}
+```
+
+| Clé d'une recette | Sens | Défaut |
+| --- | --- | --- |
+| `commande` | donnée à `sh -c` | obligatoire |
+| `description` | montrée à la place de la commande | vide |
+| `dossier` | où elle se lance, dans le dossier de travail | sa racine |
+| `delai` | secondes avant l'arrêt ; pour un serveur, le temps qu'il a pour répondre | 600 |
+| `serveur` | sert une application web sur `$PORT` et ne finit pas | non |
+| `port` | un port fixe, si l'application n'écoute pas `$PORT` | `$PORT` |
+| `recharge` | `relance` (Binome relance la commande), `chaud` (l'outil recharge lui-même) ou `main` | `relance` |
+| `surveille` | motifs des fichiers qui relancent | tout, sauf ce qui se fabrique (`target`, `node_modules`, `dist`…) |
+
+Les noms sont libres (minuscules, chiffres, tirets). Ceux que Binome propose :
+`lancer`, `construire`, `verifier`, `tester`, `montrer`, `deployer`. Deux ont un
+sens pour lui : `montrer` est la recette d'une carte Aperçu neuve, et `deployer`
+demande toujours l'accord d'un « push » (voir § 3).
+
+`outils` (`rust`, `c`, `just`) et `paquets` (Debian) s'ajoutent à l'image des
+recettes, qui a déjà Node, Python et Git. Elle est commune à tous les agents et
+se reconstruit quand ces listes changent.
+
+Sans fichier, Binome le propose d'après `Cargo.toml`, `package.json`, le
+`justfile`, le `Makefile` ou un fichier Compose. L'humain l'accepte d'un bouton
+dans la carte Aperçu ; un agent reçoit la proposition de `lister_recettes` et
+l'écrit lui-même. Un fichier d'une version plus récente est refusé avec un
+message, jamais modifié.
+
+## 2. Où elles tournent
+
+Dans un conteneur, aux réglages de l'agent qui lance (ceux du projet pour
+l'humain) : même moteur, même filtre du réseau, mêmes limites, mêmes dossiers
+supplémentaires et mêmes secrets (voir [conteneurs.md](conteneurs.md) et
+[securite.md](securite.md)). `/root` est un dossier gardé d'un lancement à
+l'autre (`<projets>/.conteneurs/caches/<projet>`) : ce que Cargo ou npm
+téléchargent n'est pas retéléchargé. Il est effacé avec le projet.
+
+Conteneurs coupés : sur le PC, dans le dossier de travail.
+
+Une recette qui n'est pas un serveur a une priorité basse (`nice -n 10`), pour
+que le PC reste fluide. Une seule exécution à la fois sous un même nom. L'arrêt
+(bouton, délai, arrêt d'urgence, archivage, fermeture) tue la commande et tout
+ce qu'elle a lancé, puis retire son conteneur.
+
+## 3. Ce que voient les agents
+
+| Outil | Rôle |
+| --- | --- |
+| `lister_recettes` | les recettes et leur état, ou une proposition |
+| `lancer_recette` | lance, attend (45 s par défaut, `attendre` jusqu'à 600) et rend le résultat avec les erreurs utiles ; plus long, l'agent reprend la main et un message lui dit la fin |
+| `lire_journal` | la fin du journal complet, avec un filtre |
+| `arreter_recette` | arrête, serveur compris |
+| `capturer_apercu` | l'image de l'application, sa console et ses erreurs (`taille`, `chemin`, `attendre`) |
+
+Le résultat court garde les blocs d'erreur des outils courants (rustc, tsc, gcc,
+Python, npm, Vitest, Playwright…), chacun une fois, ou à défaut la fin de la
+sortie. Le journal complet reste en mémoire (4 Mio par recette, la fin). Les
+valeurs du coffre y sont masquées.
+
+**Accords.** En conteneur, une recette ne peut rien de plus que l'agent : pas de
+demande. Sur le PC, chaque lancement par un agent passe par l'approbation
+« Autorisation du harness », avec la commande en clair ; `deployer` passe par
+« Push Git » partout. Une relance automatique sur le PC ne reprend que la
+commande acceptée : si la recette a changé, elle attend un nouveau lancement.
+
+`capturer_apercu` se sert du Chromium, Chrome, Brave ou Edge du PC, sans fenêtre
+et avec un profil jetable. Sans navigateur, l'outil le dit et rien d'autre ne
+change.
+
+## 4. La carte Aperçu
+
+Modèle « Aperçu » de la bibliothèque (ou `creer_carte { modele: "apercu" }`),
+paramètre `recette`. Son manifeste porte `apercu: "<recette>"` ; l'interface la
+dessine elle-même.
+
+- **Tailles** : ordinateur (au moins 1280 de large), tablette (820×1180),
+  téléphone (390×844), réduites à la place de la carte.
+- **Une nouvelle version** démarre à côté de l'ancienne et ne la remplace que
+  lorsqu'elle répond. Si elle échoue, la dernière qui marche reste montrée, avec
+  l'erreur au-dessus. Avec `port`, une seule version peut tourner : l'ancienne
+  s'arrête d'abord.
+- **Relance** : 300 ms de calme après un changement ; un fichier réécrit à
+  l'identique ne compte pas ; 20 relances par minute au plus, pour une recette
+  qui réécrirait ses propres fichiers.
+- « Recettes » les liste toutes, avec leur état, leur journal et de quoi les
+  lancer. « Ouvrir » montre l'application dans un onglet.
+
+## 5. Isolement
+
+L'application vit sur sa propre origine,
+`http://apercu-<billet>.localhost:<port des cartes>/` : le billet est tiré au
+hasard à chaque démarrage du moteur. Elle a donc ses cookies et son stockage à
+elle, et ne voit ni Binome, ni les cartes, ni un autre aperçu. Le moteur relaie
+HTTP et WebSocket (le rechargement à chaud passe) ; en réseau filtré, le
+conteneur n'a pas de réseau et le relais entre par une socket Unix.
+
+Quand le réseau est en liste blanche, la page a les mêmes limites que la
+recette : une CSP et un en-tête `Connection-Allowlist` n'autorisent qu'elle-même
+et les domaines cochés. Le navigateur de `capturer_apercu` ne résout, lui aussi,
+que ces domaines. `X-Frame-Options` et `frame-ancestors` de l'application sont
+retirés, sinon la carte resterait vide.
+
+## 6. API
+
+| Route | Rôle |
+| --- | --- |
+| `GET /api/projects/{id}/recettes` | recettes, erreur du fichier, proposition, exécutions, adresses des aperçus |
+| `POST …/recettes/proposer` | écrit la proposition (409 si un fichier existe) |
+| `POST …/recettes/{nom}/lancer` et `/arreter` | |
+| `GET …/recettes/{nom}/journal?filtre=` | les 2000 dernières lignes, en texte |
+
+Le WebSocket envoie `{ "type": "recettes", "executions": […] }` à chaque
+changement d'état.
+
+## Limites
+
+- L'adresse `*.localhost` est résolue par Chromium et Firefox ; Safari peut la
+  refuser (non essayé).
+- Dans la carte, un cookie `SameSite=Lax` posé par l'application n'est pas
+  renvoyé (la page est dans un cadre d'un autre site) : pour une page de
+  connexion, « Ouvrir » dans un onglet.
+- Le stockage local d'un aperçu repart de zéro quand le moteur redémarre.
+- Avec une liste noire de domaines, la page n'a pas de limite propre : une CSP ne
+  sait pas l'exprimer. Le conteneur, lui, reste filtré.
+- La surveillance suit 4000 dossiers au plus.
+- Les applications graphiques natives et Docker dans le conteneur viennent
+  avec le chantier 23c.
+
+## Tests
+
+`binome-core` (`recettes`), `binome-agents` (image, relais Node pour de vrai),
+`cargo test -p binome-server --test chat recettes` (lancement, accords,
+conteneur, relais HTTP et WebSocket, relance, capture avec un faux navigateur),
+`web/src/apercu.test.ts` et `web/e2e/apercu.spec.ts` (vrai Chromium des deux
+côtés).

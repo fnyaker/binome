@@ -102,6 +102,14 @@ root** dans le dossier du projet et dans la copie de configuration : l'humain
 devra passer par `sudo` pour les supprimer. Préférer Podman, ou un Docker sans
 root.
 
+## Recettes
+
+Les recettes du projet (`tester`, `montrer`…, voir [apercu.md](apercu.md))
+tournent dans leur propre image, `binome-recettes:<empreinte>`, avec Node,
+Python, Git et les outils demandés par `.binome/recettes.json`. Leur `/root` est
+le dossier `<projets>/.conteneurs/caches/<projet>`, sans aucune configuration de
+harness.
+
 ## Ce qui reste à faire
 
 - En réseau filtré, un harness qui ignore `HTTPS_PROXY` ne sort pas du tout ;

@@ -148,7 +148,7 @@ un gestionnaire de tâches) arrêtent :
 - dans un projet : tous ses agents et sous-agents (tâches interrompues,
   processus tués, messages en cours `cancelled`, demandes d'autorisation
   closes, files vidées) et tous ses conteneurs, constructions d'image
-  comprises ;
+  comprises ; ses recettes et son aperçu aussi, lancés par l'humain ou non ;
 - sur la liste des projets, ou avec le bouton « Toute l'application » : la
   même chose pour tous les projets ouverts, et tous les conteneurs de Binome.
 

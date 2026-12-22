@@ -71,9 +71,11 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   ceux qu'elle écrit (écrire permet aussi de lire), 50 au plus chacun (§ 14) ;
   un motif est vérifié et normalisé à l'écriture du manifeste
   (`binome_core::fichiers::Motif`) ;
+- `apercu` : le nom d'une recette du projet ; l'interface montre alors son
+  application à la place du code de la carte (voir [apercu.md](apercu.md)) ;
 - une autre clé est refusée (« Clé inconnue dans le manifeste : « x ». Clés
   possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers,
-  fichiersEcrits. »), pour
+  fichiersEcrits, apercu. »), pour
   qu'une faute de frappe ne passe pas inaperçue.
 
 ## 2. Rendu et isolement
@@ -164,7 +166,8 @@ essaie :
 
 - *changer sa propre adresse* (`location.href = "https://…?secret"`) : la page
   de Binome est servie avec `Content-Security-Policy: frame-src O` (les deux
-  noms locaux de l'origine des cartes ; `'none'` si elle n'est pas démarrée),
+  noms locaux de l'origine des cartes, et ses noms `*.localhost`, ceux des
+  aperçus, qu'un billet au hasard protège ; `'none'` si elle n'est pas démarrée),
   donc le navigateur refuse au cadre toute autre adresse ;
 - *WebRTC* : la page de la carte porte `Connection-Allowlist:
   (response-origin "https://api.exemple.fr" …)`, avec les seules origines
