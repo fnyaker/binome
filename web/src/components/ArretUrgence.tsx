@@ -1,11 +1,14 @@
 import { Show, createResource, createSignal, onCleanup, onMount } from "solid-js";
 
 import { Settings, api } from "../api";
+import { etroite } from "../ecran";
 import { DEFAULT_SHORTCUT, REGLAGES_CHANGES, matchesShortcut, stopSummary } from "../securite";
 
 /** Arrêt d'urgence, toujours visible : dans un projet, il arrête ses agents,
  * sous-agents et conteneurs ; sur la liste des projets, ou avec « Toute
- * l'application », tout Binome. Le raccourci des réglages fait de même. */
+ * l'application », tout Binome. Le raccourci des réglages fait de même.
+ * Sur téléphone, le bouton seul reste en bas ; la suite ne vient qu'avec le
+ * compte rendu, que l'humain referme. */
 export default function ArretUrgence(props: { projectId: string | null }) {
   const [settings, { mutate }] = createResource(api.settings);
   const [report, setReport] = createSignal<string | null>(null);
@@ -39,7 +42,7 @@ export default function ArretUrgence(props: { projectId: string | null }) {
   });
 
   return (
-    <div class="emergency" role="region" aria-label="Arrêt d'urgence">
+    <div class="emergency" classList={{ "dans-projet": !!props.projectId }} role="region" aria-label="Arrêt d'urgence">
       <button
         class="emergency-stop"
         aria-label="Arrêt d'urgence"
@@ -48,18 +51,25 @@ export default function ArretUrgence(props: { projectId: string | null }) {
         disabled={busy()}
         onClick={() => stop(props.projectId)}
       >
-        Arrêt d'urgence
+        {etroite() && props.projectId ? "Arrêt" : "Arrêt d'urgence"}
       </button>
-      <Show when={props.projectId}>
-        <button class="link small emergency-all" disabled={busy()} onClick={() => stop(null)}>
-          Toute l'application
-        </button>
-      </Show>
-      <Show when={report()}>
-        <span class="small emergency-report" role="status">
-          {report()}
-        </span>
-      </Show>
+      <div class="emergency-suite" classList={{ ouverte: !!report() }}>
+        <Show when={props.projectId}>
+          <button class="link small emergency-all" disabled={busy()} onClick={() => stop(null)}>
+            Toute l'application
+          </button>
+        </Show>
+        <Show when={report()}>
+          <span class="small emergency-report" role="status">
+            {report()}
+          </span>
+        </Show>
+        <Show when={etroite() && report()}>
+          <button class="icon" aria-label="Fermer le compte rendu" onClick={() => setReport(null)}>
+            ×
+          </button>
+        </Show>
+      </div>
     </div>
   );
 }

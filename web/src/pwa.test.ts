@@ -1,0 +1,158 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { enregistrerServiceWorker } from "./pwa";
+
+const lire = (f: string) => readFileSync(f, "utf8");
+
+describe("l'enregistrement du service worker", () => {
+  const register = vi.fn(async () => ({}));
+  beforeEach(() => register.mockClear());
+
+  it("se fait seulement dans une page sécurisée qui le permet", () => {
+    enregistrerServiceWorker({ isSecureContext: true, navigator: { serviceWorker: { register } } });
+    expect(register).toHaveBeenCalledExactlyOnceWith("/sw.js");
+    enregistrerServiceWorker({ isSecureContext: false, navigator: { serviceWorker: { register } } });
+    enregistrerServiceWorker({ isSecureContext: true, navigator: {} });
+    expect(register).toHaveBeenCalledTimes(1);
+  });
+
+  it("un refus du navigateur n'empêche pas Binome de marcher", async () => {
+    const refus = vi.fn(async () => Promise.reject(new Error("refusé")));
+    await expect(
+      enregistrerServiceWorker({ isSecureContext: true, navigator: { serviceWorker: { register: refus } } }),
+    ).resolves.toBeUndefined();
+    expect(refus).toHaveBeenCalled();
+  });
+});
+
+describe("le manifeste", () => {
+  const m = JSON.parse(lire("public/manifest.webmanifest"));
+  const jetons = Object.fromEntries(
+    [...lire("src/theme/jetons.css").matchAll(/--((?:encre|papier)-ground): (#\w+);/g)].map((x) => [x[1], x[2]]),
+  );
+
+  it("rend Binome installable, aux couleurs du thème Encre", () => {
+    expect(m).toMatchObject({ name: "Binome", short_name: "Binome", start_url: "/", scope: "/", display: "standalone", lang: "fr" });
+    expect(m.background_color).toBe(jetons["encre-ground"]);
+    expect(m.theme_color).toBe(jetons["encre-ground"]);
+  });
+
+  it("ses icônes sont des PNG à la taille annoncée, dont une masquable", () => {
+    const taille = (f: string) => {
+      const b = readFileSync(`public${f}`);
+      expect(b.subarray(1, 4).toString()).toBe("PNG");
+      return `${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`;
+    };
+    for (const i of m.icons) expect(taille(i.src)).toBe(i.sizes);
+    expect(m.icons.map((i: { sizes: string; purpose: string }) => `${i.sizes} ${i.purpose}`)).toEqual([
+      "192x192 any",
+      "512x512 any",
+      "512x512 maskable",
+    ]);
+    expect(taille("/apple-touch-icon.png")).toBe("180x180");
+  });
+
+  it("la page le nomme, va sous les encoches et suit le clavier virtuel", () => {
+    const html = lire("index.html");
+    expect(html).toContain('rel="manifest" href="/manifest.webmanifest"');
+    expect(html).toContain('rel="apple-touch-icon" href="/apple-touch-icon.png"');
+    expect(html).toContain("viewport-fit=cover");
+    expect(html).toContain("interactive-widget=resizes-content");
+    expect(html).toContain(`content="${jetons["encre-ground"]}"`);
+    expect(html).toContain(`content="${jetons["papier-ground"]}"`);
+  });
+});
+
+// Le service worker est un script classique : on l'exécute avec un faux `self`.
+describe("le service worker", () => {
+  const reseau = vi.fn();
+  const mis: string[] = [];
+  const supprimes: string[] = [];
+  let ecoutes: Record<string, (e: unknown) => void>;
+  const cache = {
+    addAll: async (l: Request[]) => void mis.push(...l.map((r) => new URL(r.url).pathname)),
+    match: async (p: string) => (mis.includes(p) ? `cache:${p}` : undefined),
+  };
+  const caches = {
+    open: async () => cache,
+    keys: async () => ["vieux", "binome-injoignable-1"],
+    delete: async (n: string) => void supprimes.push(n),
+    match: cache.match,
+  };
+
+  beforeEach(async () => {
+    reseau.mockReset();
+    [mis.length, supprimes.length] = [0, 0];
+    ecoutes = {};
+    const self = {
+      addEventListener: (n: string, f: (e: unknown) => void) => (ecoutes[n] = f),
+      skipWaiting: async () => {},
+      clients: { claim: async () => {} },
+      location: { origin: "http://pc" },
+    };
+    const RequeteLocale = class extends Request {
+      constructor(u: string, o?: RequestInit) {
+        super(new URL(u, "http://pc"), o);
+      }
+    };
+    new Function("self", "caches", "fetch", "Request", lire("public/sw.js"))(self, caches, reseau, RequeteLocale);
+    const attendre = async (nom: string) => {
+      let p: Promise<unknown> = Promise.resolve();
+      ecoutes[nom]({ waitUntil: (x: Promise<unknown>) => (p = x) });
+      await p;
+    };
+    await attendre("install");
+    await attendre("activate");
+  });
+
+  /** Ce que répond le service worker ; `null` : il laisse faire le navigateur. */
+  const demander = async (chemin: string, mode = "navigate", method = "GET") => {
+    let r: Promise<unknown> | null = null;
+    ecoutes.fetch({ request: { url: `http://pc${chemin}`, mode, method }, respondWith: (p: Promise<unknown>) => (r = p) });
+    return r === null ? null : await r;
+  };
+
+  it("ne garde que la page « injoignable » et sa feuille de style, et jette les vieux caches", () => {
+    expect(mis).toEqual(["/injoignable.html", "/binome.css"]);
+    expect(supprimes).toEqual(["vieux"]);
+  });
+
+  it("tant que le moteur répond, sert sa réponse, même une erreur à lui", async () => {
+    for (const status of [200, 404, 500]) {
+      reseau.mockResolvedValueOnce({ status });
+      expect(await demander("/?projet=x")).toEqual({ status });
+    }
+    reseau.mockResolvedValueOnce({ status: 200 });
+    expect(await demander("/binome.css", "no-cors")).toEqual({ status: 200 });
+  });
+
+  it("sans réseau, ou quand le relais ne joint plus le PC, montre la page « injoignable »", async () => {
+    reseau.mockRejectedValueOnce(new TypeError("hors ligne"));
+    expect(await demander("/?projet=x")).toBe("cache:/injoignable.html");
+    for (const status of [502, 503, 504]) {
+      reseau.mockResolvedValueOnce({ status });
+      expect(await demander("/")).toBe("cache:/injoignable.html");
+    }
+    reseau.mockRejectedValueOnce(new TypeError("hors ligne"));
+    expect(await demander("/binome.css", "no-cors")).toBe("cache:/binome.css");
+  });
+
+  it("ne touche ni aux API, ni aux données, ni aux scripts", async () => {
+    expect(await demander("/api/projects", "cors")).toBeNull();
+    expect(await demander("/api/projects/x/fichier", "navigate")).toBeNull();
+    expect(await demander("/assets/index-1.js", "cors")).toBeNull();
+    expect(await demander("/", "navigate", "POST")).toBeNull();
+    expect(reseau).not.toHaveBeenCalled();
+  });
+});
+
+describe("la page « injoignable »", () => {
+  it("dit quoi faire et propose de réessayer, sans rien charger d'autre que le thème", () => {
+    const html = lire("public/injoignable.html");
+    expect(html).toContain("Le PC est injoignable");
+    expect(html).toContain("Réessayer");
+    expect([...html.matchAll(/(?:src|href)="([^"]*)"/g)].map((x) => x[1])).toEqual(["/binome.css", ""]);
+  });
+});

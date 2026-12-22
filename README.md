@@ -44,6 +44,10 @@ Par défaut, chaque agent tourne dans un conteneur Podman (ou Docker, si Podman 
 
 Un projet nomme ses commandes dans `.binome/recettes.json` (`tester`, `montrer`…), que Binome propose d'après ses fichiers. L'application servie par `montrer` se voit dans une carte Aperçu, en taille d'ordinateur, de tablette ou de téléphone, et suit chaque changement ; les agents la voient aussi, et reçoivent des sorties courtes. Voir [docs/apercu.md](docs/apercu.md).
 
+### Sur téléphone
+
+La même interface s'adapte à un petit écran (le fil, les cartes une par une, le canevas au doigt), garde une taille de texte par appareil et s'installe sur l'écran d'accueil. Voir [docs/telephone.md](docs/telephone.md).
+
 ## Développer
 
 ```sh
@@ -72,6 +76,7 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 | Unitaires front | `cd web && npm test` | Schéma, API, synchronisation (WebSocket simulé), pont des cartes des deux côtés (`postMessage` simulé, bus et fichiers compris), dépôt et collage de fichiers, droits et chien de garde des cartes, avec Vitest |
 | Serveurs MCP ajoutés | `cargo test -p binome-store serveurs_mcp`, `cargo test -p binome-server --test chat serveurs`, `web/e2e/serveurs-mcp.spec.ts` | Ce que le faux harness reçoit à l'ouverture de sa session, secrets placés et jamais montrés, réseau filtré, réglages (voir [docs/serveurs-mcp.md](docs/serveurs-mcp.md)) |
 | Navigateur | `cd web && npm run build && npm run e2e` | Deux onglets Chromium sur le vrai moteur (Playwright), avec le faux harness, le faux `podman` (`web/e2e/harnais`) et un coffre à secrets en mémoire (`BINOME_TROUSSEAU=memoire`) ; micro simulé, faux modèle servi en local et faux moteur pour la voix ; l'origine des cartes sur le port 7173 (une carte qui affiche un état modifié par un agent, une carte qui tente `fetch` vers l'API et `parent.document` et échoue, une carte figée, l'éditeur et l'historique ; une carte « Curseur » d'un sous-canevas qui pilote une carte « Graphique » d'un autre par le bus, et la dernière valeur à l'ouverture ; une carte liée à un fichier qui le relit quand il change sur le disque, agrandir, plein écran et Échap, un fichier glissé dans le canevas et une image collée, copiés dans le dossier de travail avec leur carte, voir [docs/cartes.md](docs/cartes.md)) |
+| Téléphone | `cd web && npx playwright test telephone` | Écran de 390 et 360 px, doigts simulés (déplacement, pincement, appui long), cibles de 44 px, approbations et arrêt au pouce, page « injoignable » sans réseau (voir [docs/telephone.md](docs/telephone.md)) |
 | Mutation Rust | `git diff main... -- 'crates/*.rs' > d.diff && cargo mutants --in-place --in-diff d.diff` | Chaque mutant des lignes changées doit être tué par un test |
 | Mutation front | `cd web && npx stryker run --mutate <fichiers changés>` | Score Stryker ≥ 95 % (rapport dans `web/reports/mutation`) |
 

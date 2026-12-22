@@ -25,6 +25,7 @@ import { APPROVAL_KINDS, REGLAGES_CHANGES, parseShortcut, shortcutFromEvent } fr
 import { definirAccents } from "../theme/accent";
 import { COMPACTER_A, avecContexteModele, contexteModele } from "../contexte";
 import AccentField from "./AccentField";
+import AppareilSection from "./AppareilSection";
 import ChampContexte from "./ChampContexte";
 import FoldersSection from "./FoldersSection";
 import LimitField from "./LimitField";
@@ -272,6 +273,8 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                 <Show when={discovery()}>{(d) => <span class="container-status">{containerStatus(d().containerRuntimes)}.</span>}</Show>
               </p>
             </section>
+
+            <AppareilSection />
 
             <section class="securite">
               <h3>Sécurité</h3>
