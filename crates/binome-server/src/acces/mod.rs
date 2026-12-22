@@ -152,6 +152,9 @@ pub(crate) struct Acces {
     appareils: Mutex<Result<Vec<Appareil>, String>>,
     /// L'appareil à déconnecter ; `None` : tous.
     coupures: broadcast::Sender<Option<String>>,
+    /// Tenu tant qu'un réglage s'applique : Tailscale peut être lent, et deux
+    /// réglages mêlés laisseraient ouvert un accès que l'humain a fermé.
+    reglage: tokio::sync::Mutex<()>,
 }
 
 fn maintenant() -> String {
@@ -168,11 +171,20 @@ impl Acces {
             code: Mutex::default(),
             appareils: Mutex::new(store.appareils().map_err(|e| e.to_string())),
             coupures: broadcast::channel(16).0,
+            reglage: tokio::sync::Mutex::default(),
         }
     }
 
     pub(crate) fn actif(&self) -> Option<Arc<Actif>> {
         self.actif.read().unwrap().clone()
+    }
+
+    /// Ferme l'accès aussitôt et coupe toutes les connexions des appareils.
+    fn fermer(&self) {
+        let ancien = self.actif.write().unwrap().take();
+        if ancien.is_some() {
+            let _ = self.coupures.send(None);
+        }
     }
 
     /// Attend que la connexion de cet appareil doive s'arrêter : il est
@@ -372,15 +384,17 @@ impl AppState {
     /// Ouvre ou ferme l'accès distant selon les réglages. Un échec se lit
     /// dans l'état ; l'accès reste alors fermé.
     pub async fn appliquer_acces(&self) {
+        let _seul = self.acces().reglage.lock().await;
+        self.appliquer_reglages().await;
+    }
+
+    /// Comme [`Self::appliquer_acces`], pour qui tient déjà `reglage`.
+    async fn appliquer_reglages(&self) {
         let reglages = match self.store().settings() {
             Ok(s) => s.remote,
             Err(_) => return,
         };
-        let ancien = self.acces().actif.write().unwrap().take();
-        if ancien.is_some() {
-            let _ = self.acces().coupures.send(None);
-        }
-        drop(ancien);
+        self.acces().fermer();
         *self.acces().erreur.lock().unwrap() = None;
         if !reglages.actif {
             return;

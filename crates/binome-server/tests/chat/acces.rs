@@ -17,7 +17,8 @@ d=$(dirname "$0")
 echo "$*" >> "$d/tailscale.log"
 case "$1" in
   status) echo '{"BackendState":"Running","Self":{"DNSName":"pc.exemple.ts.net."}}' ;;
-  serve) [ ! -e "$d/refus" ] || { echo "HTTPS n'est pas permis" >&2; exit 1; } ;;
+  serve) [ "$2" != --bg ] || while [ -e "$d/lent" ]; do sleep 0.02; done
+    [ ! -e "$d/refus" ] || { echo "HTTPS n'est pas permis" >&2; exit 1; } ;;
 esac
 "#;
 
@@ -339,6 +340,50 @@ async fn a_device_changes_settings_only_if_allowed_and_revoking_cuts_it() {
     );
     assert_eq!(retires().len(), 4);
     assert_eq!(l.journal_tailscale().last(), Some(&fin));
+}
+
+/// Fermer pendant qu'un autre réglage attend Tailscale : l'accès se coupe
+/// aussitôt, et le réglage lent, fini après, ne le rouvre pas.
+#[tokio::test]
+async fn a_slow_opening_never_undoes_a_later_closing() {
+    let l = loin().await;
+    l.activer().await;
+    let jeton = l.associer("Téléphone").await;
+    let mut ws = l.ws(&jeton).await.unwrap();
+    let lent = l.e.bin.path().join("lent");
+    std::fs::write(&lent, "").unwrap();
+    let avant = l.journal_tailscale().len();
+    let regler = |actif: bool| {
+        l.pc(
+            "PUT",
+            "",
+            json!({ "actif": actif, "nom": NOM, "apercus": 1 }),
+        )
+    };
+    let suite = async {
+        while l.journal_tailscale().len() == avant {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let sante = async || {
+            let r = l.depuis("GET", l.port, "/api/health").send().await;
+            r.unwrap().status()
+        };
+        assert_eq!(sante().await, 200, "le réglage lent n'a rien fermé");
+        let deblocage = async {
+            assert!(se_ferme(&mut ws).await, "sans attendre Tailscale");
+            assert_eq!(sante().await, 403);
+            // Sans verrou, la fermeture irait jusqu'au bout pendant ce temps.
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            std::fs::remove_file(&lent).unwrap();
+        };
+        tokio::join!(regler(false), deblocage).0
+    };
+    let (ouverture, fermeture) = tokio::join!(regler(true), suite);
+    assert_eq!((ouverture.0, fermeture.0), (200, 200));
+    let (_, etat) = l.pc("GET", "", json!(null)).await;
+    assert_eq!(etat["adresse"], Value::Null);
+    assert_eq!(etat["reglages"]["actif"], false);
+    assert!(l.journal_tailscale().last().unwrap().ends_with(" off"));
 }
 
 #[tokio::test]
