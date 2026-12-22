@@ -312,6 +312,21 @@ async fn a_device_changes_settings_only_if_allowed_and_revoking_cuts_it() {
         Message::Binary(_) | Message::Text(_)
     ));
 
+    // Moins d'aperçus : seul le port en trop est retiré.
+    let retires = || {
+        let mut l = l.journal_tailscale();
+        l.retain(|l| l.ends_with(" off"));
+        l
+    };
+    let voulu = |n: u8| json!({ "actif": true, "nom": NOM, "apercus": n });
+    l.pc("PUT", "", voulu(0)).await;
+    let fin = format!("serve --https={} off", l.cartes + 1);
+    assert_eq!(retires(), [fin.as_str()]);
+    l.pc("PUT", "", voulu(1)).await;
+    assert_eq!(retires().len(), 1);
+    assert!(se_ferme(&mut reste).await, "les appareils se reconnectent");
+    let mut reste = l.ws(&autre).await.unwrap();
+
     // Fermer l'accès coupe tout le monde et ne publie plus rien.
     let ferme = json!({ "actif": false, "nom": NOM, "apercus": 1 });
     let (_, etat) = l.pc("PUT", "", ferme).await;
@@ -321,7 +336,7 @@ async fn a_device_changes_settings_only_if_allowed_and_revoking_cuts_it() {
         l.api(&autre, "GET", "/api/projects", json!(null)).await.0,
         403
     );
-    let fin = format!("serve --https={} off", l.cartes + 1);
+    assert_eq!(retires().len(), 4);
     assert_eq!(l.journal_tailscale().last(), Some(&fin));
 }
 
