@@ -132,6 +132,11 @@ pub struct Conversation {
     /// Une phrase manque : la transcription a échoué. Seule une phrase
     /// commencée après, au-delà de ce rang, relance la demande.
     incomplete: Option<usize>,
+    /// Les phrases jusqu'à ce rang sont annulées, même pas encore transcrites.
+    annulees: usize,
+    /// L'humain a demandé l'envoi, à cette heure : il attend la phrase de ce
+    /// rang.
+    envoi: Option<(usize, u64)>,
     /// Quand la voix s'est tue pour la dernière fois.
     fin: u64,
     /// Distingue les demandes : la réponse du condenseur à une demande reprise
@@ -150,6 +155,8 @@ impl Conversation {
             attendues: 0,
             rendues: 0,
             incomplete: None,
+            annulees: 0,
+            envoi: None,
             fin: 0,
             numero: 0,
             prete: None,
@@ -223,17 +230,35 @@ impl Conversation {
     }
 
     /// Une phrase n'a pas pu être transcrite. Ce n'est pas du bruit : sans
-    /// elle, la demande dirait peut-être le contraire.
-    pub fn echouee(&mut self) {
+    /// elle, la demande dirait peut-être le contraire. `false` : la phrase
+    /// était annulée, il n'y a rien à dire.
+    pub fn echouee(&mut self) -> bool {
         self.rendre();
+        if self.rendues <= self.annulees {
+            return false;
+        }
+        self.envoi = None;
         self.incomplete = Some(self.dites());
+        true
     }
 
     /// Le texte d'une phrase ; vide : ce n'était que du bruit.
     pub fn transcrite(&mut self, texte: &str) -> Option<Action> {
         self.rendre();
+        let action = self.lire(texte);
+        let envoi = self.envoi_attendu();
+        action.or(envoi)
+    }
+
+    /// L'envoi demandé, si la dernière phrase qu'il attendait est là.
+    fn envoi_attendu(&mut self) -> Option<Action> {
+        let (_, clic) = self.envoi.take_if(|(rang, _)| self.rendues >= *rang)?;
+        self.expedier(clic)
+    }
+
+    fn lire(&mut self, texte: &str) -> Option<Action> {
         let texte = texte.trim();
-        if mots(texte).is_empty() {
+        if self.rendues <= self.annulees || mots(texte).is_empty() {
             return None;
         }
         self.retenue = false;
@@ -241,10 +266,10 @@ impl Conversation {
         self.incomplete = self.incomplete.filter(|rang| self.rendues <= *rang);
         match self.reglages.mots.comprendre(texte) {
             Sens::Arret => {
-                self.oublier();
+                self.effacer();
                 return Some(Action::Arreter);
             }
-            Sens::Annulation => self.oublier(),
+            Sens::Annulation => self.effacer(),
             Sens::Attente(reste) => {
                 self.retenue = true;
                 if !reste.is_empty() {
@@ -256,8 +281,16 @@ impl Conversation {
         None
     }
 
-    /// Oublie la demande en cours.
+    /// Oublie tout ce qui est dit, même la phrase en cours et celles qui ne
+    /// sont pas encore transcrites.
     pub fn oublier(&mut self) {
+        self.annulees = self.dites();
+        self.envoi = None;
+        self.effacer();
+    }
+
+    /// Oublie ce qui est transcrit : « annule », dit, ne vise pas la suite.
+    fn effacer(&mut self) {
         self.phrases.clear();
         self.retenue = false;
         self.incomplete = None;
@@ -315,8 +348,18 @@ impl Conversation {
         }
     }
 
-    /// L'humain envoie sans attendre : ni pause, ni délai, ni condenseur.
+    /// L'humain envoie : ni pause, ni délai, ni condenseur. La demande part
+    /// entière : elle attend les phrases déjà dites qui restent à transcrire.
     pub fn envoyer(&mut self, maintenant: u64) -> Option<Action> {
+        let dites = self.dites();
+        if dites > self.rendues.max(self.annulees) {
+            self.envoi = Some((dites, maintenant));
+            return None;
+        }
+        self.expedier(maintenant)
+    }
+
+    fn expedier(&mut self, maintenant: u64) -> Option<Action> {
         self.retenue = false;
         self.incomplete = None;
         if self.phrases.is_empty() {
@@ -583,6 +626,90 @@ mod tests {
         c.oublier();
         assert_eq!(c.etape(), Etape::Ecoute);
         assert_eq!(c.brut(), "");
+    }
+
+    #[test]
+    fn annuler_oublie_aussi_ce_qui_n_est_pas_encore_transcrit() {
+        let mut c = Conversation::new(reglages(false));
+        c.phrase(1000);
+        c.phrase(2000);
+        c.phrase(3000);
+        c.debut();
+        c.transcrite("supprime tout");
+        c.oublier();
+        c.transcrite("vraiment tout");
+        assert_eq!(c.brut(), "", "dite avant");
+        assert!(!c.echouee(), "elle ne compte plus");
+        assert_eq!(c.etape(), Etape::Ecoute);
+        c.phrase(4000);
+        assert_eq!(c.transcrite("arrête"), None);
+        assert!(c.vide(), "commencée avant");
+        dire(&mut c, 5000, "ajoute un bouton");
+        assert_eq!(c.brut(), "ajoute un bouton");
+        // « Annule », dit : ce qui est dit après compte, même déjà en route.
+        c.phrase(6000);
+        c.phrase(7000);
+        c.transcrite("annule");
+        c.transcrite("en bleu");
+        assert_eq!(c.brut(), "en bleu");
+    }
+
+    #[test]
+    fn envoyer_attend_tout_ce_qui_est_deja_dit() {
+        let mut c = Conversation::new(reglages(true));
+        c.phrase(1000);
+        c.phrase(2000);
+        c.debut();
+        c.transcrite("supprime le dossier, attends");
+        assert_eq!(c.envoyer(2500), None);
+        assert_eq!(c.transcrite("mais pas"), None);
+        c.phrase(3000);
+        // Une phrase commencée après le clic est une autre demande.
+        c.debut();
+        let t = "supprime le dossier mais pas les images";
+        assert_eq!(c.transcrite("les images"), envoi(t, t, 3000, 2500));
+        c.phrase(4000);
+        assert_eq!(c.transcrite("ajoute un bouton"), None);
+        assert_eq!(c.brut(), "ajoute un bouton");
+        // Du bruit en dernier n'empêche pas l'envoi.
+        c.phrase(5000);
+        assert_eq!(c.envoyer(5100), None);
+        let t = "ajoute un bouton";
+        assert_eq!(c.transcrite(""), envoi(t, t, 5000, 5100));
+        // Le clic l'emporte sur un « attends » dit avant lui.
+        c.phrase(6000);
+        c.envoyer(6100);
+        assert_eq!(c.transcrite("un, attends"), envoi("un", "un", 6000, 6100));
+        assert_eq!(c.etape(), Etape::Ecoute);
+    }
+
+    #[test]
+    fn l_envoi_demande_tombe_si_une_phrase_manque_ou_si_on_annule() {
+        let mut c = Conversation::new(reglages(false));
+        dire(&mut c, 1000, "supprime tout");
+        c.phrase(2000);
+        c.envoyer(2100);
+        assert!(c.echouee());
+        assert_eq!(c.etape(), Etape::Retenue);
+        assert_eq!(dire(&mut c, 3000, "sauf les images"), None);
+        assert_eq!(c.brut(), "supprime tout sauf les images");
+        c.phrase(4000);
+        c.envoyer(4100);
+        c.oublier();
+        c.transcrite("rien");
+        assert_eq!(dire(&mut c, 5000, "un"), None);
+        // Tout est annulé : il n'y a rien à envoyer, ni maintenant ni après.
+        c.phrase(6000);
+        c.oublier();
+        assert_eq!(c.envoyer(6100), None);
+        assert!(!c.echouee());
+        assert_eq!(dire(&mut c, 7000, "deux"), None);
+        assert_eq!(c.brut(), "deux");
+        // « Arrête » arrête, même quand un envoi attend.
+        c.phrase(8000);
+        c.envoyer(8100);
+        assert_eq!(c.transcrite("arrête"), Some(Action::Arreter));
+        assert_eq!(dire(&mut c, 9000, "trois"), None);
     }
 
     #[test]

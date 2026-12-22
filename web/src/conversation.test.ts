@@ -9,6 +9,7 @@ import {
   condenseurs,
   delai,
   dictee,
+  enCours,
   libelle,
   mots,
   phrases,
@@ -32,6 +33,15 @@ describe("ce que montre la conversation", () => {
     expect(dit({ etape: "retenue", brut: "a" })).toBe("J'attends la suite, prends ton temps.");
     expect(dit({ etape: "depart", brut: "a" })).toBe("Je condense…");
     expect(dit({ etape: "depart", brut: "a", texte: "b", delai: 800 })).toBe("Ça part…");
+  });
+
+  it("s'annule ou s'envoie dès la première phrase, même pas encore transcrite", () => {
+    const pret = suivre({ type: "pret", avis: null });
+    const dit = (e: object) => enCours(appliquer(pret, etat(e) as never));
+    expect(enCours(pret)).toBe(false);
+    expect(dit({ brut: "a" })).toBe(true);
+    expect(dit({ parle: true })).toBe(true);
+    expect(dit({ transcrit: true })).toBe(true);
   });
 
   it("garde le texte, exact ou condensé", () => {

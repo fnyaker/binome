@@ -97,6 +97,9 @@ export function libelle(v: Vu): string {
   return v.brut === "" ? "J'écoute." : "J'écoute la suite…";
 }
 
+/** Il y a une demande à annuler ou à envoyer, même pas encore transcrite. */
+export const enCours = (v: Vu) => v.brut !== "" || v.parle || v.transcrit;
+
 export const secondes = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 
 /** Le délai de la dernière demande ; `premier` : ms entre l'envoi et le premier

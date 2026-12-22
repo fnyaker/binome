@@ -40,7 +40,11 @@ Une phrase qui se réduit à une de ces commandes agit tout de suite, sans modè
 | `wait` | « attends », « je continue », « une seconde » | garde la demande ouverte, sans limite ; marche aussi en fin de phrase |
 | `cancel` | « annule », « annule ça », « oublie », « oublie ça » | oublie la demande en cours |
 
-Les boutons « Annuler » et « Envoyer maintenant » font de même. « Fermer le
+Le bouton « Annuler » oublie tout ce qui a été dit avant l'appui, même la phrase
+en cours et celles qui ne sont pas encore transcrites ; « annule », dit à voix
+haute, ne touche pas à ce qui le suit. « Envoyer maintenant » saute la pause, le
+délai et le condenseur, mais attend la phrase en cours et les transcriptions :
+la demande part entière, ou reste retenue si l'une échoue. « Fermer le
 micro » envoie ce qui est déjà dit, sauf s'il y manque une phrase (§ 1).
 
 ## 3. Le condenseur

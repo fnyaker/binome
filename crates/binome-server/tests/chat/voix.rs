@@ -464,6 +464,43 @@ async fn une_phrase_non_transcrite_retient_la_demande() {
 }
 
 #[tokio::test]
+async fn les_boutons_comptent_la_phrase_en_cours() {
+    let p = parole().await;
+    let mut m = p.micro("demander").await;
+    // Annuler au milieu d'une phrase : elle ne compte plus, même transcrite.
+    m.phrases.ensuite("Supprime tout");
+    m.son(600, 0.0).await;
+    m.son(900, 9000.0).await;
+    m.ecrire(json!({ "type": "annuler" })).await;
+    m.son(900, 0.0).await;
+    m.attendre("transcription", |v| v["transcrit"] == true)
+        .await;
+    m.transcrit("").await;
+    // Si sa transcription échoue, il n'y a rien à dire non plus.
+    m.phrases.echouera("plantage");
+    m.son(600, 0.0).await;
+    m.son(900, 9000.0).await;
+    m.ecrire(json!({ "type": "annuler" })).await;
+    m.son(900, 0.0).await;
+    m.dire("Supprime le dossier build").await;
+    let mut lus = vec![m.lire().await.unwrap()];
+    while lus.last().unwrap()["brut"] != "Supprime le dossier build" {
+        lus.push(m.lire().await.unwrap());
+    }
+    assert!(lus.iter().all(|v| v["type"] == "etat"), "{lus:?}");
+    // Envoyer au milieu d'une phrase : la demande part entière.
+    m.phrases.ensuite("mais pas les images");
+    m.son(600, 0.0).await;
+    m.son(900, 9000.0).await;
+    m.ecrire(json!({ "type": "envoyer" })).await;
+    m.son(600, 0.0).await;
+    assert_eq!(
+        m.de_type("envoyee").await["texte"],
+        "Supprime le dossier build mais pas les images"
+    );
+}
+
+#[tokio::test]
 async fn le_mode_noter_remplit_la_carte_idees_sans_reveiller_personne() {
     let p = parole_avec(None, json!({ "voiceCondenser": "local/petit/modele" })).await;
     let mut m = p.micro("noter").await;

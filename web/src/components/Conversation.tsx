@@ -2,7 +2,7 @@ import { For, Show, createEffect, createResource, createSignal, onCleanup, onMou
 import { Portal } from "solid-js/web";
 
 import { api } from "../api";
-import { type Evenement, type Mode, DEPART, adresse, appliquer, delai, libelle, premierMot } from "../conversation";
+import { type Evenement, type Mode, DEPART, adresse, appliquer, delai, enCours, libelle, premierMot } from "../conversation";
 import { errorText } from "../dossiers";
 import { type MicroOuvert, ouvrirMicro } from "../micro";
 import { REGLAGES_CHANGES } from "../securite";
@@ -174,10 +174,10 @@ export default function Conversation(props: {
               <div class="conversation-delai" aria-hidden="true" style={{ "animation-duration": `${vu().delai}ms` }} />
             </Show>
             <div class="conversation-actions">
-              <button class="ghost small" disabled={vu().brut === ""} onClick={() => dire({ type: "annuler" })}>
+              <button class="ghost small" disabled={!enCours(vu())} onClick={() => dire({ type: "annuler" })}>
                 Annuler
               </button>
-              <button class="small" disabled={vu().brut === ""} onClick={() => dire({ type: "envoyer" })}>
+              <button class="small" disabled={!enCours(vu())} onClick={() => dire({ type: "envoyer" })}>
                 {mode() === "noter" ? "Noter maintenant" : "Envoyer maintenant"}
               </button>
             </div>

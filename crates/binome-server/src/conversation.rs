@@ -356,12 +356,12 @@ impl Session<'_> {
                             messages.extend(self.agir(a).await);
                         }
                     }
-                    Err(e) => {
-                        self.conversation.echouee();
+                    Err(e) if self.conversation.echouee() => {
                         messages.push(json!({ "type": "avis", "texte": format!(
                             "Une phrase n'a pas pu être transcrite ({e}) : redis-la, ou envoie la demande sans elle."
                         ) }));
                     }
+                    Err(_) => {}
                 }
             }
             Retour::Condensee(demande, texte) => {
@@ -377,7 +377,7 @@ impl Session<'_> {
     /// sauf s'il y manque une phrase.
     async fn conclure(&mut self) -> Vec<Value> {
         let c = &self.conversation;
-        if !self.fin || c.transcrit() || c.incomplete() {
+        if !self.fin || c.incomplete() {
             return vec![];
         }
         match self.conversation.envoyer(self.ecoute.maintenant()) {
