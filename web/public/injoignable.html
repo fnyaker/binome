@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Binome : PC injoignable</title>
+    <link rel="stylesheet" href="/binome.css" />
+    <style>
+      body { min-height: 100dvh; display: grid; place-items: center; padding: var(--space-24); }
+      main { max-width: 26rem; display: grid; gap: var(--space-16); }
+      h1 { font-size: var(--size-32); }
+      p { margin: 0; font-size: var(--size-17); color: var(--text-dim); }
+      a { justify-self: start; display: inline-flex; align-items: center; min-height: 48px; padding: 0 var(--space-24);
+        border-radius: var(--radius-pill); background: var(--button-surface); color: var(--on-button); font-weight: 600; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Le PC est injoignable</h1>
+      <p>Binome tourne sur ton PC, et ce téléphone n'arrive pas à le joindre.</p>
+      <p>Vérifie que le PC est allumé, que Binome est lancé, et que ce téléphone est sur le même réseau privé.</p>
+      <a href="">Réessayer</a>
+    </main>
+    <script>
+      // Le thème choisi, comme src/settings.ts ; puis un nouvel essai dès que le réseau revient,
+      // et toutes les 3 secondes tant que la page est à l'écran : le PC peut revenir sans que
+      // le téléphone n'en sache rien, ou un peu après son réseau.
+      const theme = localStorage.getItem("binome.theme");
+      if (theme === "encre" || theme === "papier") document.documentElement.dataset.theme = theme;
+      const essayer = async () => {
+        if (document.hidden) return;
+        const r = await fetch("/manifest.webmanifest", { cache: "no-store" }).catch(() => null);
+        if (r?.ok) location.reload();
+      };
+      addEventListener("online", essayer);
+      document.addEventListener("visibilitychange", essayer);
+      setInterval(essayer, 3000);
+    </script>
+  </body>
+</html>

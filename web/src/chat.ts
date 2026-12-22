@@ -40,6 +40,8 @@ export interface ChatMessage {
   context: ContextItem[];
   /** Images jointes ; absent : aucune. */
   images?: ImageRef[];
+  /** Dit à voix haute : la transcription exacte (docs/conversation-vocale.md). */
+  dictee?: string | null;
 }
 
 /** Id du canal commun, toujours présent. */

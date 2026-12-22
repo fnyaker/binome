@@ -44,7 +44,7 @@ impl Env {
     }
 
     /// Une carte de `a1` avec ce manifeste : son id.
-    async fn carte_fichiers(&self, titre: &str, manifeste: Value) -> String {
+    pub(super) async fn carte_fichiers(&self, titre: &str, manifeste: Value) -> String {
         second_word(
             &self
                 .ok(

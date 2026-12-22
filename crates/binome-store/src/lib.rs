@@ -23,10 +23,12 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
+pub mod acces;
 pub mod bus;
 pub mod cartes;
 pub mod coffre;
 pub mod contexte;
+pub mod dictees;
 pub mod folders;
 pub mod format;
 pub mod heritage;
@@ -495,6 +497,7 @@ impl Journal {
         conn.execute_batch(cartes::SCHEMA)?;
         conn.execute_batch(bus::SCHEMA)?;
         conn.execute_batch(images::SCHEMA)?;
+        conn.execute_batch(dictees::SCHEMA)?;
         Ok(Self { conn })
     }
 
@@ -764,6 +767,7 @@ impl Journal {
                 serde_json::to_string(&m.context)?
             ],
         )?;
+        self.garder_dictee(m)?;
         self.garder_images(m)
     }
 
@@ -803,7 +807,8 @@ impl Journal {
         };
         let mut stmt = self.conn.prepare(&format!(
             "SELECT id, channel, author_id, author_name, author_kind, text, thought, at, status, activities, context,
-                    (SELECT images FROM message_images WHERE message_id = messages.id)
+                    (SELECT images FROM message_images WHERE message_id = messages.id),
+                    (SELECT brut FROM message_dictees WHERE message_id = messages.id)
              FROM messages {filter} ORDER BY rowid DESC LIMIT ?1"
         ))?;
         let limit = limit as i64;
@@ -900,6 +905,7 @@ fn raw_message(r: &rusqlite::Row) -> rusqlite::Result<RawMessage> {
             activities: Vec::new(),
             context: Vec::new(),
             images: Vec::new(),
+            dictee: r.get(12)?,
         },
         (r.get(4)?, r.get(8)?, r.get(9)?, r.get(10)?, r.get(11)?),
     ))
@@ -1023,6 +1029,7 @@ mod tests {
             activities: Vec::new(),
             context: Vec::new(),
             images: vec![],
+            dictee: None,
         }
     }
 
@@ -1041,6 +1048,32 @@ mod tests {
         let p = store.create_project("m").unwrap();
         let j = store.journal(&p.id).unwrap();
         (store, p.id, j)
+    }
+
+    #[test]
+    fn un_message_dicte_garde_sa_transcription_exacte() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let info = store.create_project("Voix").unwrap();
+        let j = store.journal(&info.id).unwrap();
+        assert_eq!(j.dictee(None).unwrap(), None);
+        for (id, brut) in [
+            ("m1", Some("euh un")),
+            ("m2", Some("euh deux")),
+            ("m3", None),
+        ] {
+            let mut m = chat_message(id, "condensé");
+            m.dictee = brut.map(String::from);
+            j.add_message(&m).unwrap();
+        }
+        let lus: Vec<_> = j.recent_messages(10).unwrap();
+        let bruts: Vec<_> = lus.iter().map(|m| m.dictee.as_deref()).collect();
+        assert_eq!(bruts, [Some("euh un"), Some("euh deux"), None]);
+        let dictee = |id| j.dictee(id).unwrap().map(|(id, _, b)| (id, b));
+        assert_eq!(dictee(None), Some(("m2".into(), "euh deux".into())));
+        assert_eq!(dictee(Some("m1")), Some(("m1".into(), "euh un".into())));
+        assert_eq!(dictee(Some("m3")), None);
+        assert_eq!(j.dictee(None).unwrap().unwrap().1, lus[1].channel);
     }
 
     #[test]

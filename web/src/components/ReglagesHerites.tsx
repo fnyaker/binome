@@ -1,6 +1,7 @@
 import { For, Match, Show, Switch, createSignal } from "solid-js";
 
-import { Limit, NetworkCatalog, Overrides, ProjectAgent, Settings } from "../api";
+import { Limit, LocalServer, NetworkCatalog, Overrides, ProjectAgent, Settings } from "../api";
+import { condenseurs } from "../conversation";
 import { Cle, Reglage, afficher, ecrire, etat, reglagesDe } from "../heritage";
 import ChampContexte from "./ChampContexte";
 import LimitField from "./LimitField";
@@ -19,6 +20,8 @@ export default function ReglagesHerites(props: {
   catalogue?: NetworkCatalog;
   /** Les modèles de transcription proposés pour la voix (`GET /api/voix`). */
   modeles?: { valeur: string; libelle: string }[];
+  /** Les serveurs de modèles locaux, pour le condenseur. */
+  serveurs?: LocalServer[];
 }) {
   // "" : le projet ; sinon l'id d'un agent.
   const [niveau, setNiveau] = createSignal("");
@@ -45,6 +48,12 @@ export default function ReglagesHerites(props: {
           <select aria-label={label()} value={String(e().valeur)} onChange={(ev) => changer(p.r.cle, ev.currentTarget.value)}>
             <option value="auto">{afficher(p.r.cle, "auto")}</option>
             <For each={props.modeles ?? []}>{(c) => <option value={c.valeur}>{c.libelle}</option>}</For>
+          </select>
+        </Match>
+        <Match when={p.r.sorte === "condenseur"}>
+          <select aria-label={label()} value={String(e().valeur)} onChange={(ev) => changer(p.r.cle, ev.currentTarget.value)}>
+            <option value="">{afficher(p.r.cle, "")}</option>
+            <For each={condenseurs(props.serveurs ?? [], String(e().valeur))}>{(c) => <option value={c.valeur}>{c.libelle}</option>}</For>
           </select>
         </Match>
         <Match when={p.r.sorte === "case"}>

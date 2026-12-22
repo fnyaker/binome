@@ -159,12 +159,14 @@ export default function ApercuVue(props: {
           <button class="small" onClick={props.onReglages}>
             Réglages
           </button>
-          <button class="small" aria-pressed={props.agrandie ? "true" : "false"} onClick={() => props.onAgrandir?.()}>
-            {props.agrandie ? "Réduire" : "Agrandir"}
-          </button>
-          <button class="small" onClick={() => props.onPleinEcran?.()}>
-            Plein écran
-          </button>
+          <Show when={props.onAgrandir}>
+            <button class="small" aria-pressed={props.agrandie ? "true" : "false"} onClick={() => props.onAgrandir?.()}>
+              {props.agrandie ? "Réduire" : "Agrandir"}
+            </button>
+            <button class="small" onClick={() => props.onPleinEcran?.()}>
+              Plein écran
+            </button>
+          </Show>
         </span>
       </div>
 

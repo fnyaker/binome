@@ -79,6 +79,43 @@ pub async fn probe(
     })
 }
 
+/// Une question à un modèle de ce serveur, sans outil ni mémoire : son texte.
+pub async fn demander(
+    serveur: &LocalServer,
+    modele: &str,
+    consigne: &str,
+    texte: &str,
+) -> Result<String, String> {
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut req = client
+        .post(format!("{}/chat/completions", serveur.base_url))
+        .json(&serde_json::json!({
+            "model": modele,
+            "messages": [
+                { "role": "system", "content": consigne },
+                { "role": "user", "content": texte },
+            ],
+            "temperature": 0,
+            "stream": false,
+            // Un modèle qui réfléchit répondrait trop tard ; les serveurs qui
+            // ne connaissent pas cette option l'ignorent.
+            "chat_template_kwargs": { "enable_thinking": false },
+        }));
+    if let Some(k) = &serveur.api_key {
+        req = req.bearer_auth(k);
+    }
+    let r = req.send().await.map_err(|e| e.to_string())?;
+    let r = r.error_for_status().map_err(|e| e.to_string())?;
+    let corps: Value = r.json().await.map_err(|e| e.to_string())?;
+    corps["choices"][0]["message"]["content"]
+        .as_str()
+        .map(String::from)
+        .ok_or_else(|| "réponse sans texte".into())
+}
+
 fn read_key(home: &Path, rel: &str) -> Option<String> {
     let key = std::fs::read_to_string(home.join(rel))
         .ok()?
@@ -124,6 +161,41 @@ mod tests {
         // Rien n'écoute sur ce port : pas de serveur.
         let closed = "http://127.0.0.1:9/v1".to_string();
         assert!(probe(&client, "x", "x", closed, None).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn une_question_rend_le_texte_du_modele_avec_la_cle() {
+        let app = Router::new().route(
+            "/v1/chat/completions",
+            axum::routing::post(|h: HeaderMap, Json(v): Json<Value>| async move {
+                let cle = h.get("authorization").and_then(|v| v.to_str().ok());
+                assert_eq!(cle, Some("Bearer secret"));
+                assert_eq!(v["temperature"], 0);
+                assert_eq!(v["messages"][0]["content"], "consigne");
+                match v["messages"][1]["content"].as_str().unwrap() {
+                    "vide" => Ok(Json(serde_json::json!({}))),
+                    "casse" => Err(axum::http::StatusCode::INTERNAL_SERVER_ERROR),
+                    t => Ok(Json(serde_json::json!({
+                        "choices": [{ "message": { "content": format!("{t} !") } }]
+                    }))),
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let serveur = LocalServer {
+            id: "x",
+            name: "x",
+            base_url: format!("http://{addr}/v1"),
+            models: vec![],
+            has_key: true,
+            api_key: Some("secret".into()),
+        };
+        let dire = async |t: &str| demander(&serveur, "m", "consigne", t).await;
+        assert_eq!(dire("salut").await.as_deref(), Ok("salut !"));
+        assert_eq!(dire("vide").await.unwrap_err(), "réponse sans texte");
+        assert!(dire("casse").await.unwrap_err().contains("500"));
     }
 
     /// Un serveur local qui exige `Bearer <key>` s'il en reçoit une.

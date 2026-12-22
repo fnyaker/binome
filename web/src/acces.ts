@@ -1,0 +1,76 @@
+// L'accès depuis un autre appareil (docs/acces-distant.md) : côté appareil,
+// l'association ; côté PC, ce que montre la rubrique des réglages.
+
+import { type AccesDistant, type EtatAcces, garderJeton } from "./api";
+
+/** Le code du QR (`#associer=…`), retiré de l'adresse. */
+export function lireCode(): string | null {
+  const m = location.hash.match(/^#associer=([A-Za-z0-9]+)$/);
+  if (!m) return null;
+  // Stryker disable next-line StringLiteral: le titre est ignoré par les navigateurs.
+  history.replaceState(null, "", location.pathname + location.search);
+  return m[1];
+}
+
+/** Dix caractères se recopient mieux en deux fois. */
+export const grouper = (code: string) => `${code.slice(0, 5)} ${code.slice(5)}`;
+
+/** Un autre appareil ne joint le PC qu'en HTTPS ; le PC, jamais. */
+const auLoin = (loc: Pick<Location, "protocol">) => loc.protocol === "https:";
+
+export const doitAssocier = (loc: Pick<Location, "protocol">, code: string | null, jeton: string) =>
+  auLoin(loc) && (code !== null || jeton === "");
+
+/** L'appareil a été retiré sur le PC : il faut l'associer de nouveau. */
+export const jetonRefuse = (loc: Pick<Location, "protocol">, e: unknown) =>
+  auLoin(loc) && e instanceof Error && e.message.startsWith("401 ");
+
+/** Un nom à proposer, d'après le navigateur. */
+export function nomAppareil(ua: string): string {
+  const noms: [RegExp, string][] = [
+    [/iPhone/, "iPhone"],
+    [/iPad/, "iPad"],
+    [/Android.*Mobile/, "Téléphone Android"],
+    [/Android/, "Tablette Android"],
+    [/Macintosh/, "Mac"],
+    [/Windows/, "PC Windows"],
+    [/Linux/, "PC Linux"],
+  ];
+  return noms.find(([motif]) => motif.test(ua))?.[1] ?? "Appareil";
+}
+
+/** Échange le code contre le jeton de l'appareil, et le garde. */
+export async function associer(code: string, nom: string): Promise<void> {
+  const res = await fetch("/api/associer", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code, nom }),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  garderJeton((await res.json()).jeton);
+}
+
+/** Le nom du PC à proposer : celui déjà réglé, ou celui qui a été trouvé. */
+export function nomPropose(
+  e: Pick<EtatAcces, "adresses" | "tailscale" | "reglages">,
+  mode: AccesDistant["mode"],
+): string {
+  if (e.reglages.mode === mode && e.reglages.nom) return e.reglages.nom;
+  return (mode === "tailscale" ? e.tailscale.nom : e.adresses[0]) ?? "";
+}
+
+/** Ce qu'il reste à faire pour utiliser Tailscale ; `null` : rien. */
+export function etapes(t: EtatAcces["tailscale"]): string | null {
+  if (!t.installe) return "Tailscale n'est pas sur ce PC : installe-le ici et sur le téléphone, avec le même compte.";
+  if (t.nom === null) return "Tailscale n'est pas connecté : connecte-le sur ce PC, puis rouvre les réglages.";
+  return null;
+}
+
+export function vuIlYA(vuLe: string | null, maintenant = Date.now()): string {
+  if (vuLe === null) return "jamais vu";
+  const min = Math.floor((maintenant - Date.parse(vuLe)) / 60_000);
+  if (min < 1) return "vu à l'instant";
+  if (min < 60) return `vu il y a ${min} min`;
+  const h = Math.floor(min / 60);
+  return h < 24 ? `vu il y a ${h} h` : `vu il y a ${Math.floor(h / 24)} j`;
+}

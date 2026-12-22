@@ -5,14 +5,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Path, State};
+use axum::extract::{Extension, Path, State};
 use axum::response::Response;
 use binome_core::protocol::{ClientMsg, Frame, Peer, ServerMsg, StopScope};
 use binome_core::{Actor, ActorKind};
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::broadcast::error::RecvError;
 
+use crate::acces::Associe;
 use crate::room::{ConnId, Room};
+use crate::security::refus_jeton;
 use crate::{ApiError, AppState};
 
 static NEXT_CONN: AtomicU64 = AtomicU64::new(1);
@@ -20,23 +22,37 @@ static NEXT_CONN: AtomicU64 = AtomicU64::new(1);
 pub async fn upgrade(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    appareil: Option<Extension<Associe>>,
     ws: WebSocketUpgrade,
 ) -> Result<Response, ApiError> {
     let room = state.room(&id)?;
+    let Some(coupee) = state.acces().coupure(appareil.map(|Extension(a)| a)) else {
+        return Ok(refus_jeton());
+    };
     Ok(ws
         .max_message_size(64 * 1024 * 1024)
         .on_upgrade(move |socket| async move {
-            if let Err(e) = session(socket, room, state).await {
+            if let Err(e) = session(socket, room, state, coupee).await {
                 tracing::debug!("connexion fermée : {e:#}");
             }
         }))
 }
 
-async fn session(socket: WebSocket, room: Arc<Room>, state: AppState) -> anyhow::Result<()> {
+async fn session(
+    socket: WebSocket,
+    room: Arc<Room>,
+    state: AppState,
+    coupee: impl Future<Output = ()>,
+) -> anyhow::Result<()> {
+    tokio::pin!(coupee);
     let (mut tx, mut rx) = socket.split();
 
     // 1. Le client se présente.
-    let actor = match tokio::time::timeout(Duration::from_secs(10), rx.next()).await {
+    let hello = tokio::select! {
+        () = &mut coupee => return Ok(()),
+        m = tokio::time::timeout(Duration::from_secs(10), rx.next()) => m,
+    };
+    let actor = match hello {
         Ok(Some(Ok(Message::Text(t)))) => match serde_json::from_str::<ClientMsg>(&t)? {
             ClientMsg::Hello { actor } => sanitize(actor),
             _ => anyhow::bail!("le premier message doit être hello"),
@@ -84,6 +100,7 @@ async fn session(socket: WebSocket, room: Arc<Room>, state: AppState) -> anyhow:
     let result = async {
         loop {
             tokio::select! {
+                () = &mut coupee => break,
                 incoming = rx.next() => {
                     let Some(msg) = incoming else { break };
                     match msg? {
@@ -154,7 +171,7 @@ async fn session(socket: WebSocket, room: Arc<Room>, state: AppState) -> anyhow:
 }
 
 /// Un navigateur ne peut pas se déclarer agent ou système.
-fn sanitize(mut actor: Actor) -> Actor {
+pub(crate) fn sanitize(mut actor: Actor) -> Actor {
     actor.kind = ActorKind::Human;
     actor.name = actor.name.chars().take(64).collect();
     actor.id = actor.id.chars().take(64).collect();

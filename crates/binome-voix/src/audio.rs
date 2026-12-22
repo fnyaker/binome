@@ -3,6 +3,26 @@
 
 use std::io::Cursor;
 
+/// Un WAV mono, 16 bits.
+pub fn encoder_wav(frequence: u32, son: &[i16]) -> Vec<u8> {
+    let taille = 2 * son.len() as u32;
+    let mut b = Vec::with_capacity(44 + taille as usize);
+    b.extend(b"RIFF");
+    b.extend((36 + taille).to_le_bytes());
+    b.extend(b"WAVEfmt ");
+    b.extend(16u32.to_le_bytes());
+    b.extend(1u16.to_le_bytes());
+    b.extend(1u16.to_le_bytes());
+    b.extend(frequence.to_le_bytes());
+    b.extend((frequence * 2).to_le_bytes());
+    b.extend(2u16.to_le_bytes());
+    b.extend(16u16.to_le_bytes());
+    b.extend(b"data");
+    b.extend(taille.to_le_bytes());
+    b.extend(son.iter().flat_map(|v| v.to_le_bytes()));
+    b
+}
+
 /// Fréquence des moteurs de transcription.
 pub const RATE: u32 = 16_000;
 
@@ -203,6 +223,19 @@ pub(crate) mod tests {
             c += v as f64 * a.cos();
         }
         2.0 * (s * s + c * c).sqrt() / x.len() as f64
+    }
+
+    #[test]
+    fn un_wav_ecrit_se_relit() {
+        let son = [0i16, 16_384, -32_768, 1];
+        let b = encoder_wav(48_000, &son);
+        assert_eq!(b.len(), 52);
+        assert_eq!(b[4..8], 44u32.to_le_bytes(), "taille du RIFF");
+        assert_eq!(b[28..32], 96_000u32.to_le_bytes(), "octets par seconde");
+        let relu = decode_wav(&b).unwrap();
+        assert_eq!(relu.rate, 48_000);
+        assert_eq!(to_mono(&relu)[..3], [0.0, 0.5, -1.0]);
+        assert_eq!(to_mono(&relu).len(), 4);
     }
 
     #[test]

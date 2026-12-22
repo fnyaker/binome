@@ -6,7 +6,7 @@ Le moteur est écrit en Rust et sert une interface web sur `127.0.0.1`. Le docum
 
 ## Lancer
 
-Prérequis : Rust 1.85 ou plus récent, Node.js 20 ou plus récent.
+Prérequis : Rust 1.88 ou plus récent, Node.js 20.19 ou 22.12 et plus récent, et de quoi compiler le moteur de dictée (cmake, un compilateur C++ et libclang).
 
 ```sh
 cd web && npm install && npm run build && cd ..
@@ -44,6 +44,12 @@ Par défaut, chaque agent tourne dans un conteneur Podman (ou Docker, si Podman 
 
 Un projet nomme ses commandes dans `.binome/recettes.json` (`tester`, `montrer`…), que Binome propose d'après ses fichiers. L'application servie par `montrer` se voit dans une carte Aperçu, en taille d'ordinateur, de tablette ou de téléphone, et suit chaque changement ; les agents la voient aussi, et reçoivent des sorties courtes. Voir [docs/apercu.md](docs/apercu.md).
 
+### Sur téléphone
+
+La même interface s'adapte à un petit écran (le fil, les cartes une par une, le canevas au doigt), garde une taille de texte par appareil et s'installe sur l'écran d'accueil. Voir [docs/telephone.md](docs/telephone.md).
+
+Un téléphone rejoint le PC en HTTPS, par Tailscale ou sur le réseau local avec un certificat. C'est fermé par défaut ; chaque appareil s'associe avec un QR à usage unique et se retire d'un clic. Voir [docs/acces-distant.md](docs/acces-distant.md).
+
 ## Développer
 
 ```sh
@@ -72,10 +78,16 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 | Unitaires front | `cd web && npm test` | Schéma, API, synchronisation (WebSocket simulé), pont des cartes des deux côtés (`postMessage` simulé, bus et fichiers compris), dépôt et collage de fichiers, droits et chien de garde des cartes, avec Vitest |
 | Serveurs MCP ajoutés | `cargo test -p binome-store serveurs_mcp`, `cargo test -p binome-server --test chat serveurs`, `web/e2e/serveurs-mcp.spec.ts` | Ce que le faux harness reçoit à l'ouverture de sa session, secrets placés et jamais montrés, réseau filtré, réglages (voir [docs/serveurs-mcp.md](docs/serveurs-mcp.md)) |
 | Navigateur | `cd web && npm run build && npm run e2e` | Deux onglets Chromium sur le vrai moteur (Playwright), avec le faux harness, le faux `podman` (`web/e2e/harnais`) et un coffre à secrets en mémoire (`BINOME_TROUSSEAU=memoire`) ; micro simulé, faux modèle servi en local et faux moteur pour la voix ; l'origine des cartes sur le port 7173 (une carte qui affiche un état modifié par un agent, une carte qui tente `fetch` vers l'API et `parent.document` et échoue, une carte figée, l'éditeur et l'historique ; une carte « Curseur » d'un sous-canevas qui pilote une carte « Graphique » d'un autre par le bus, et la dernière valeur à l'ouverture ; une carte liée à un fichier qui le relit quand il change sur le disque, agrandir, plein écran et Échap, un fichier glissé dans le canevas et une image collée, copiés dans le dossier de travail avec leur carte, voir [docs/cartes.md](docs/cartes.md)) |
+| Téléphone | `cd web && npx playwright test telephone` | Écran de 390 et 360 px, doigts simulés (déplacement, pincement, appui long), cibles de 44 px, approbations et arrêt au pouce, page « injoignable » sans réseau (voir [docs/telephone.md](docs/telephone.md)) |
+| Accès distant | `cargo test -p binome-server acces`, `cargo test -p binome-store acces`, `web/e2e/acces.spec.ts` | Fermé par défaut, code à usage unique, jeton refusé après retrait, droits d'un appareil, cartes et aperçus en HTTPS, faux `tailscale`, certificat local vérifié par un client TLS (voir [docs/acces-distant.md](docs/acces-distant.md)) |
 | Mutation Rust | `git diff main... -- 'crates/*.rs' > d.diff && cargo mutants --in-place --in-diff d.diff` | Chaque mutant des lignes changées doit être tué par un test |
 | Mutation front | `cd web && npx stryker run --mutate <fichiers changés>` | Score Stryker ≥ 95 % (rapport dans `web/reports/mutation`) |
 
 Sur une PR, la CI ne mute que ce que la PR change ; la mutation complète (`cargo mutants --in-place`, `npm run mutation`) tourne chaque nuit sur `main` et à la demande (onglet Actions, « Run workflow »).
+
+D'un envoi à l'autre d'une même PR, la CI ne remute que ce qui n'est pas déjà tué. Côté Rust, `.github/mutants.sh` retient chaque mutant tué avec une empreinte du texte de sa fonction : la fonction change, il est remuté ; elle se déplace seulement, il ne l'est pas. Le travail `mutants-plan` compte ce qui reste et choisit le nombre de machines (une pour 20 mutants, 16 au plus, aucune s'il ne reste rien). Côté front, c'est `stryker run --incremental`. Les autres tests restent complets à chaque envoi. Essai du script : `.github/mutants-essai.sh`.
+
+Ce raccourci peut laisser passer, jusqu'à la mutation complète sur `main` : un mutant Rust déjà tué dont le test a été affaibli ou supprimé depuis, ou dont le résultat dépend de code changé hors de sa fonction (une fonction appelée, un type, une constante) ; un mutant tué par hasard, par un test instable ; côté front, un changement dans un fichier autre que le fichier muté et ses tests. Pour tout remuter sur une PR, supprimer ses caches `mutants-<numéro>-…` et `stryker-<numéro>-…` (onglet Actions, « Caches »).
 
 Un mutant équivalent (qui ne change pas le comportement) est marqué dans le code avec la raison : `// Stryker disable next-line …` côté TypeScript, `#[mutants::skip]` côté Rust.
 
@@ -114,6 +126,8 @@ Contexte des agents (voir [docs/contexte.md](docs/contexte.md)) : le moteur lit 
 Notifier l'agent, observer un élément (voir [docs/notifier.md](docs/notifier.md)) : le bouton « Notifier l'agent » de la barre du canevas, avec le compteur des changements en attente et le choix de l'agent (ou `@tous`), envoie à l'agent ce que l'humain a ajouté, supprimé, déplacé ou modifié depuis la dernière notification de cet agent (différence calculée en Rust sur l'historique Loro, seulement les changements de l'humain). Les agents observent un élément ou un canevas (`observer_element`, `ne_plus_observer`, `lister_observations`) : quand l'humain a fini (une seconde sans modification par défaut, réglage `observationDelay`), l'agent reçoit les changements, ou un sous-agent part avec une mission. Les observations sont dans le document du projet, marquées « observé par X » sur l'élément, et l'humain peut les retirer.
 
 Saisie vocale (voir [docs/voix.md](docs/voix.md)) : bouton « Dicter » dans le champ de la conversation et touche « maintenir pour parler » (`Ctrl+Space`, réglable) ; Binome transcrit lui-même sur le PC (navigateur → moteur Rust → modèle local Whisper ou Parakeet, détection de la parole Silero VAD), et le texte arrive dans le champ sans être envoyé (réglable). Sans modèle, le micro propose d'en installer un (catalogue figé : adresse, taille, SHA-256, licence ; téléchargement avec progression et reprise, dans `~/Binome/modeles/`, réglable) ou d'utiliser l'outil de dictée du PC (VoxType, hyprwhspr, omarchy, Superwhisper, Hex), dont les modèles déjà téléchargés servent aussi. Rien ne part sur Internet, sauf le téléchargement d'un modèle demandé.
+
+Conversation vocale (voir [docs/conversation-vocale.md](docs/conversation-vocale.md)) : le bouton « Converser » garde le micro ouvert, chaque demande part à l'agent quand on se tait (pause et délai d'annulation réglables). Écoute qui suit le bruit de fond, « attends », « annule » et « arrête » sans modèle, condenseur facultatif (petit modèle local, réponse vérifiée, texte exact gardé), mode « Noter » qui remplit une carte Idées à trier. La voix n'approuve jamais une action sensible.
 
 Sauvegardes (voir [docs/sauvegardes.md](docs/sauvegardes.md)) : chaque projet est copié tout seul chaque jour (réglable) dans `~/Binome/sauvegardes`, la copie est relue, les fichiers inchangés sont des liens, et 7 jours puis 4 semaines sont gardés ; restauration en un clic, même d'un projet supprimé, avec l'état du moment sauvegardé juste avant. Le format des projets est numéroté : un projet ancien est sauvegardé puis converti à l'ouverture, un projet plus récent que Binome s'ouvre en lecture seule.
 

@@ -1,6 +1,9 @@
 //! Critère de sortie du jalon M0 : deux clients éditent le même canevas en
 //! direct, et le moteur peut lui-même écrire dans le projet.
 
+// Le JSON de tous les réglages est long.
+#![recursion_limit = "256"]
+
 use std::time::Duration;
 
 use binome_core::loro::{ExportMode, LoroDoc};
@@ -457,6 +460,8 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["secrets"], serde_json::json!([]));
     assert_eq!(initial["voiceEngine"], "binome");
     assert_eq!(initial["voiceAutoSend"], false);
+    assert_eq!(initial["voicePause"], 800);
+    assert_eq!(initial["voiceCondenser"], "");
     assert_eq!(initial["modelsDir"], serde_json::Value::Null);
     assert_eq!(initial["imageMaxMb"], 5);
     assert_eq!(initial["imageMaxCount"], 8);
@@ -478,6 +483,7 @@ async fn settings_are_saved_and_shape_new_projects() {
         "subagentLimit": 3,
         "extraFolders": [],
         "mcpServers": [],
+        "remote": { "actif": false, "mode": "tailscale", "nom": "", "apercus": 3 },
         "approvals": { "delete": "first", "permission": "auto" },
         "cpus": 2,
         "memory": "none",
@@ -493,6 +499,12 @@ async fn settings_are_saved_and_shape_new_projects() {
         "voiceLanguage": "fr",
         "voiceAutoSend": true,
         "voiceShortcut": "Alt+V",
+        "voicePause": 1500,
+        "voiceDelay": 0,
+        "voiceCondenser": "ollama/qwen3:4b",
+        "voiceBusy": "interrupt",
+        "voiceSensitivity": "low",
+        "voiceWords": { "stop": ["halte"], "wait": [], "cancel": ["non"] },
         "modelsDir": "/srv/modeles",
         "cardNetwork": "none",
         "cardHistory": false,

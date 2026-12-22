@@ -5,7 +5,7 @@
 use std::time::Instant;
 
 use axum::Json;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use binome_core::protocol::ApprovalKind;
@@ -13,7 +13,9 @@ use binome_core::{Actor, ActorKind, cartes, ops};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::origine::nom_de_carte;
 use super::{Erreur, MAX_DEMANDES, acteur, outils};
+use crate::acces::{Associe, Provenance};
 use crate::bus::{Auteur, Refus as BusRefus};
 use crate::chat::canvas::{check_size, designation};
 use crate::chat::securite::ARCHIVED_TOOL_TEXT;
@@ -71,6 +73,10 @@ pub(crate) fn salle_et_carte(
 pub(crate) struct AdresseQuery {
     hote: Option<String>,
     theme: Option<String>,
+    /// Combien de fois la carte s'est figée : au-delà de 0, elle a un nom à
+    /// elle, donc son processus dans le navigateur.
+    #[serde(default)]
+    gels: u32,
 }
 
 /// L'autre nom local de la machine que celui de l'interface : la carte vit
@@ -87,6 +93,8 @@ fn autre_hote(hote: &str) -> &'static str {
 pub(crate) async fn adresse(
     State(s): State<AppState>,
     Path((projet, carte)): Path<(String, String)>,
+    Extension(provenance): Extension<Provenance>,
+    appareil: Option<Extension<Associe>>,
     Query(q): Query<AdresseQuery>,
 ) -> Result<Json<Value>, Refus> {
     let port = s.origine().port().ok_or_else(|| {
@@ -95,8 +103,19 @@ pub(crate) async fn adresse(
             "L'origine des cartes n'est pas démarrée.".into(),
         )
     })?;
-    let billet = s.origine().billet(&projet, &carte);
-    let hote = autre_hote(q.hote.as_deref().unwrap_or("localhost"));
+    let lecteur = appareil.map(|Extension(a)| a);
+    let billet = s.origine().billet(&projet, &carte, lecteur);
+    let distante = match provenance {
+        Provenance::Local => None,
+        Provenance::Distante => s.acces().actif().map(|a| a.origine_cartes()),
+    };
+    let origine = distante.unwrap_or_else(|| {
+        if q.gels > 0 {
+            return format!("http://{}:{port}", nom_de_carte(&billet, q.gels));
+        }
+        let hote = autre_hote(q.hote.as_deref().unwrap_or("localhost"));
+        format!("http://{hote}:{port}")
+    });
     let theme = match q.theme.as_deref() {
         Some(t @ ("encre" | "papier")) => format!("?theme={t}"),
         _ => String::new(),
@@ -107,7 +126,7 @@ pub(crate) async fn adresse(
         .effective_project()
         .map_or(cartes::CardNetwork::Ask, |e| e.card_network);
     Ok(Json(json!({
-        "adresse": format!("http://{hote}:{port}/c/{billet}{theme}"),
+        "adresse": format!("{origine}/c/{billet}{theme}"),
         "reseau": reseau_json(&room.reseau(&c, defaut)),
     })))
 }

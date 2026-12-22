@@ -1,0 +1,6 @@
+<!-- L'icône de Binome : deux acteurs égaux, dont l'un porte l'accent. Les
+     couleurs sont celles de src/theme/jetons.css, posées par generer.mjs. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <circle cx="200" cy="256" r="112" fill="var(--encre-accent)" />
+  <circle cx="312" cy="256" r="98" fill="none" stroke="var(--encre-text)" stroke-width="28" />
+</svg>

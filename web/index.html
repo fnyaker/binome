@@ -2,8 +2,18 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit : la page va sous les encoches (zones sûres dans styles.css) ;
+         interactive-widget : le clavier virtuel réduit la page au lieu de la couvrir. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+    />
     <title>Binome</title>
+    <!-- Application installable (docs/telephone.md). Les couleurs sont celles de theme/jetons.css. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0c0c0b" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f0e8" />
     <!-- Thème : polices, jetons, composants (servi aussi aux cartes à /binome.css). -->
     <link rel="stylesheet" href="/src/theme/binome.css" />
   </head>

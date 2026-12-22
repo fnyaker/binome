@@ -5,7 +5,7 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 license = "AGPL-3.0-only"
 repository = "https://github.com/fnyaker/binome"
 
@@ -49,6 +49,13 @@ tempfile = "3"
 keyring-core = "1.1"
 zbus-secret-service-keyring-store = { version = "1.0", features = ["crypto-rust"] }
 sha2 = "0.10"
+# Accès depuis un téléphone (docs/acces-distant.md) : certificat local, TLS
+# (déjà là par reqwest), QR d'association, adresses du PC.
+rcgen = "0.13"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+if-addrs = "0.13"
 # Fichiers liés aux cartes (docs/cartes.md § 14) : motifs traduits en
 # expressions régulières, parcours des dossiers, surveillance du disque
 # (partagée avec le chantier 7), contenu binaire passé en base64.

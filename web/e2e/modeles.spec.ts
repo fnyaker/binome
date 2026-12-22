@@ -145,7 +145,10 @@ test("un tableau : saisir, trier, un fichier CSV relu et enregistré", async ({ 
     await t.locator("tbody tr").last().getByLabel(/^Valeur/).fill(valeur);
     await t.locator("tbody tr").last().getByLabel(/^Valeur/).blur();
   }
-  const colonne = (n: number) => t.locator(`tbody td:nth-child(${n}) input`).evaluateAll((l) => l.map((i) => (i as HTMLInputElement).value));
+  // La carte se recharge quand ses réglages changent : lue à cet instant, elle
+  // n'a pas encore de colonnes.
+  const colonne = (n: number) =>
+    t.locator(`tbody td:nth-child(${n}) input`).evaluateAll((l) => l.map((i) => (i as HTMLInputElement).value)).catch(() => null);
   await expect.poll(() => colonne(1)).toEqual(["Zinc", "Argent"]);
   await t.getByRole("button", { name: "Nom" }).click();
   await expect.poll(() => colonne(1)).toEqual(["Argent", "Zinc"]);

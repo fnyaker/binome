@@ -173,6 +173,7 @@ mod tests {
             activities: vec![],
             context: vec![],
             images,
+            dictee: None,
         }
     }
 

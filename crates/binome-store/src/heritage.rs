@@ -7,7 +7,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::reseau::NetworkMode;
-use crate::settings::{ContainerPref, Settings, VoiceEngine, WriteMode};
+use crate::settings::{
+    ContainerPref, Settings, VoiceBusy, VoiceEngine, VoiceSensitivity, WriteMode,
+};
 pub use binome_core::cartes::CardNetwork;
 
 /// D'où vient la valeur effective d'un réglage.
@@ -180,6 +182,16 @@ pub struct Overrides {
     pub voice_language: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice_auto_send: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_pause: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_delay: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_condenser: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_busy: Option<VoiceBusy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_sensitivity: Option<VoiceSensitivity>,
     /// Réseau des cartes (projet seulement, voir `docs/cartes.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card_network: Option<CardNetwork>,
@@ -228,6 +240,11 @@ pub struct Effective {
     pub voice_model: String,
     pub voice_language: String,
     pub voice_auto_send: bool,
+    pub voice_pause: u32,
+    pub voice_delay: u32,
+    pub voice_condenser: String,
+    pub voice_busy: VoiceBusy,
+    pub voice_sensitivity: VoiceSensitivity,
     pub card_network: CardNetwork,
     pub card_history: bool,
     pub drop_folder: String,
@@ -321,6 +338,11 @@ impl Settings {
             voice_model: value(&self.voice_model, &project.voice_model, None),
             voice_language: value(&self.voice_language, &project.voice_language, None),
             voice_auto_send: value(&self.voice_auto_send, &project.voice_auto_send, None),
+            voice_pause: value(&self.voice_pause, &project.voice_pause, None),
+            voice_delay: value(&self.voice_delay, &project.voice_delay, None),
+            voice_condenser: value(&self.voice_condenser, &project.voice_condenser, None),
+            voice_busy: value(&self.voice_busy, &project.voice_busy, None),
+            voice_sensitivity: value(&self.voice_sensitivity, &project.voice_sensitivity, None),
             // Les cartes sont celles du projet, pas d'un agent.
             card_network: value(&self.card_network, &project.card_network, None),
             card_history: value(&self.card_history, &project.card_history, None),
@@ -346,6 +368,11 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("voiceModel", o.voice_model.is_some()),
         ("voiceLanguage", o.voice_language.is_some()),
         ("voiceAutoSend", o.voice_auto_send.is_some()),
+        ("voicePause", o.voice_pause.is_some()),
+        ("voiceDelay", o.voice_delay.is_some()),
+        ("voiceCondenser", o.voice_condenser.is_some()),
+        ("voiceBusy", o.voice_busy.is_some()),
+        ("voiceSensitivity", o.voice_sensitivity.is_some()),
         ("cardNetwork", o.card_network.is_some()),
         ("cardHistory", o.card_history.is_some()),
         ("dropFolder", o.drop_folder.is_some()),
@@ -364,6 +391,15 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
     }
     if let Some(m) = &o.voice_model {
         crate::settings::validate_voice_model(m)?;
+    }
+    if let Some(ms) = o.voice_pause {
+        crate::settings::validate_voice_pause(ms)?;
+    }
+    if let Some(ms) = o.voice_delay {
+        crate::settings::validate_voice_delay(ms)?;
+    }
+    if let Some(c) = &o.voice_condenser {
+        crate::settings::validate_condenser(c)?;
     }
     crate::contexte::validate(o.context_max, o.compact_at)?;
     if let Some(ms) = o.observation_delay {
@@ -837,6 +873,52 @@ mod tests {
                 "voiceLanguage": "en", "voiceAutoSend": false
             })
         );
+    }
+
+    #[test]
+    fn la_conversation_vocale_se_regle_par_projet() {
+        let s = Settings::default();
+        let o: Overrides = serde_json::from_value(serde_json::json!({
+            "voicePause": 2000, "voiceDelay": 0, "voiceCondenser": "ollama/petit",
+            "voiceBusy": "interrupt", "voiceSensitivity": "low",
+        }))
+        .unwrap();
+        assert_eq!(validate_overrides(&o, false), Ok(()));
+        let e = s.effective(&o, None);
+        assert_eq!((e.voice_pause, e.voice_delay), (2000, 0));
+        assert_eq!(e.voice_condenser, "ollama/petit");
+        assert_eq!(e.voice_busy, VoiceBusy::Interrupt);
+        assert_eq!(e.voice_sensitivity, VoiceSensitivity::Low);
+        let e = s.effective(&Overrides::default(), Some(&o));
+        assert_eq!((e.voice_pause, e.voice_busy), (800, VoiceBusy::Wait));
+        for (cle, valeur, faux) in [
+            ("voicePause", serde_json::json!(1000), serde_json::json!(1)),
+            (
+                "voiceDelay",
+                serde_json::json!(0),
+                serde_json::json!(10_001),
+            ),
+            (
+                "voiceCondenser",
+                serde_json::json!(""),
+                serde_json::json!("x"),
+            ),
+        ] {
+            let lire = |v: &serde_json::Value| {
+                serde_json::from_value::<Overrides>(serde_json::json!({ cle: v })).unwrap()
+            };
+            assert_eq!(validate_overrides(&lire(&valeur), false), Ok(()));
+            assert!(
+                validate_overrides(&lire(&valeur), true)
+                    .unwrap_err()
+                    .contains(cle)
+            );
+            assert!(validate_overrides(&lire(&faux), false).is_err(), "{cle}");
+        }
+        for (cle, valeur) in [("voiceBusy", "wait"), ("voiceSensitivity", "high")] {
+            let o: Overrides = serde_json::from_value(serde_json::json!({ cle: valeur })).unwrap();
+            assert!(validate_overrides(&o, true).unwrap_err().contains(cle));
+        }
     }
 
     #[test]

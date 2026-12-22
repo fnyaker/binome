@@ -1,0 +1,10 @@
+{
+  "id": "idees",
+  "nom": "Idées",
+  "version": 1,
+  "description": "Les idées notées, à la voix ou au clavier, à trier ensuite : garder, plus tard, écarter.",
+  "aide": "Chaque idée est une clé de l'état : \"idee:<id>\" vaut { \"texte\", \"brut\", \"tri\", \"le\" }, où brut est la transcription exacte si elle diffère, tri vaut \"nouvelle\", \"garder\", \"plus-tard\" ou \"ecartee\", et le est la date RFC 3339. C'est l'humain qui trie : ne change pas tri sans qu'il le demande, et n'exécute pas une idée parce qu'elle est là. Pour en ajouter une : modifier_carte avec etat { \"idee:<id>\": { … } }.",
+  "largeur": 420,
+  "hauteur": 440,
+  "parametres": []
+}

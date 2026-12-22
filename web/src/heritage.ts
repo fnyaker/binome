@@ -38,6 +38,11 @@ export type Cle =
   | "voiceModel"
   | "voiceLanguage"
   | "voiceAutoSend"
+  | "voicePause"
+  | "voiceDelay"
+  | "voiceCondenser"
+  | "voiceBusy"
+  | "voiceSensitivity"
   | "cardNetwork"
   | "cardHistory"
   | "dropFolder"
@@ -58,9 +63,9 @@ export interface Reglage {
   agent: boolean;
   /** Liste de choix, champ numérique (`nombre`), limite, listes réseau à
    * cocher, domaines à saisir, nombre qu'on laisse vide pour hériter
-   * (`facultatif`), case à cocher, modèle de la voix (la liste vient du
-   * moteur), ou texte libre (vérifié par le moteur). */
-  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "texte";
+   * (`facultatif`), case à cocher, modèle de la voix ou condenseur (la liste
+   * vient du moteur), ou texte libre (vérifié par le moteur). */
+  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte";
   choix?: { valeur: string; libelle: string }[];
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
@@ -81,6 +86,17 @@ export const MOTEURS_VOIX = [
   { valeur: "binome", libelle: "par Binome, sur ce PC" },
   { valeur: "tool", libelle: "par l'outil de dictée du PC" },
   { valeur: "off", libelle: "pas de micro" },
+];
+
+export const PENDANT_LE_TRAVAIL = [
+  { valeur: "wait", libelle: "attendre la fin de son tour" },
+  { valeur: "interrupt", libelle: "l'interrompre" },
+];
+
+export const SENSIBILITES = [
+  { valeur: "low", libelle: "faible (lieu bruyant)" },
+  { valeur: "normal", libelle: "normale" },
+  { valeur: "high", libelle: "forte (voix basse)" },
 ];
 
 /** Langues de la dictée : `auto`, puis les plus courantes (Whisper en connaît
@@ -137,6 +153,11 @@ export const REGLAGES: Reglage[] = [
   { cle: "voiceModel", libelle: "Voix : modèle", agent: false, sorte: "modele" },
   { cle: "voiceLanguage", libelle: "Voix : langue", agent: false, sorte: "choix", choix: LANGUES },
   { cle: "voiceAutoSend", libelle: "Voix : envoi automatique", agent: false, sorte: "case" },
+  { cle: "voicePause", libelle: "Conversation : silence qui finit une demande (ms)", agent: false, sorte: "nombre", min: 300 },
+  { cle: "voiceDelay", libelle: "Conversation : délai pour annuler l'envoi (ms)", agent: false, sorte: "nombre", min: 0 },
+  { cle: "voiceCondenser", libelle: "Conversation : condenseur", agent: false, sorte: "condenseur" },
+  { cle: "voiceBusy", libelle: "Conversation : pendant le travail d'un agent", agent: false, sorte: "choix", choix: PENDANT_LE_TRAVAIL },
+  { cle: "voiceSensitivity", libelle: "Conversation : sensibilité du micro", agent: false, sorte: "choix", choix: SENSIBILITES },
   // Les cartes sont celles du projet (docs/cartes.md).
   { cle: "cardNetwork", libelle: "Réseau des cartes", agent: false, sorte: "choix", choix: MODES_RESEAU_CARTES },
   { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
@@ -197,6 +218,7 @@ export function afficher(cle: Cle, valeur: Valeur): string {
   if (Array.isArray(valeur)) return valeur.length === 0 ? "aucun" : valeur.join(", ");
   if (typeof valeur === "boolean") return valeur ? "oui" : "non";
   if (cle === "voiceModel") return valeur === "auto" ? "automatique (le premier installé)" : String(valeur);
+  if (cle === "voiceCondenser") return valeur === "" ? "aucun (texte exact)" : String(valeur);
   if (cle === "cpus" || cle === "memory") {
     if (valeur === "auto") return cle === "cpus" ? "automatique (moitié des cœurs)" : "automatique (4 Go)";
     if (valeur === "none") return "aucune limite";
@@ -248,6 +270,11 @@ const CHAMPS = [
   "voiceModel",
   "voiceLanguage",
   "voiceAutoSend",
+  "voicePause",
+  "voiceDelay",
+  "voiceCondenser",
+  "voiceBusy",
+  "voiceSensitivity",
   "cardNetwork",
   "cardHistory",
   "dropFolder",

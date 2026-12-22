@@ -46,6 +46,7 @@ use subagents::Role;
 
 pub(crate) mod canvas;
 mod contexte;
+mod dictee;
 mod images;
 pub(crate) mod recettes;
 mod remise;
@@ -1664,6 +1665,7 @@ fn new_message(author: &Actor, channel: &str, text: &str, status: MessageStatus)
         activities: Vec::new(),
         context: Vec::new(),
         images: vec![],
+        dictee: None,
     }
 }
 
@@ -1684,6 +1686,7 @@ fn present(m: &ChatMessage, channel_name: &str) -> String {
         format!("#{channel_name}")
     };
     let mut text = format!("[{place}] {} : {}", m.author_name, m.text);
+    text.push_str(&dictee::mention(m).unwrap_or_default());
     if !m.context.is_empty() {
         text.push_str("\n\nContexte joint :");
         for item in &m.context {

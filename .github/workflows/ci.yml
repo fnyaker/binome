@@ -75,18 +75,36 @@ jobs:
         run: npm run check
       - working-directory: web
         run: npm test
-      # Sur une PR : seulement les fichiers .ts qu'elle modifie ; sinon tout.
+      # Les résultats de l'envoi précédent de la même PR : Stryker ne reteste que
+      # les mutants dont le code ou le test qui les tuait a changé.
+      - if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v6
+        with:
+          path: web/reports/stryker-incremental.json
+          key: stryker-${{ github.event.pull_request.number }}-${{ hashFiles('web/package-lock.json', 'web/stryker.config.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: stryker-${{ github.event.pull_request.number }}-${{ hashFiles('web/package-lock.json', 'web/stryker.config.json') }}-
+      # Sur une PR : seulement les fichiers .ts qu'elle modifie ; la nuit : tout.
       - name: Mutation (Stryker, seuil 95 %)
         working-directory: web
+        env:
+          EVENEMENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            files=$(git diff --name-only --diff-filter=AM "origin/${{ github.base_ref }}...HEAD" -- 'src/*.ts' \
+          if [ "$EVENEMENT" = "pull_request" ]; then
+            files=$(git diff --name-only --diff-filter=AM "origin/$BASE...HEAD" -- 'src/*.ts' \
               | { grep -Ev '\.test\.ts$|vite-env' || true; } | sed 's#^web/##' | paste -sd, -)
             if [ -z "$files" ]; then echo "Aucun fichier .ts modifié"; exit 0; fi
-            npx stryker run --mutate "$files"
+            npx stryker run --incremental --mutate "$files"
+          elif [ "$EVENEMENT" = "push" ]; then
+            echo "Fait par la PR, puis en entier cette nuit"
           else
             npm run mutation
           fi
+      - if: always() && github.event_name == 'pull_request' && hashFiles('web/reports/stryker-incremental.json') != ''
+        uses: actions/cache/save@v6
+        with:
+          path: web/reports/stryker-incremental.json
+          key: stryker-${{ github.event.pull_request.number }}-${{ hashFiles('web/package-lock.json', 'web/stryker.config.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -94,17 +112,77 @@ jobs:
           path: web/reports/mutation
           if-no-files-found: ignore
 
+  # Choisit ce qu'il reste à muter et sur combien de machines. Sur une PR : les
+  # lignes Rust qu'elle change, moins les mutants tués aux envois précédents dont
+  # la fonction n'a pas bougé depuis (.github/mutants.sh). La nuit et à la
+  # demande : tout. Après une fusion : rien, la PR vient de le faire, et 16
+  # machines occupées feraient attendre la PR suivante.
+  mutants-plan:
+    runs-on: ubuntu-latest
+    outputs:
+      lots: ${{ steps.tout.outputs.lots || steps.reste.outputs.lots || '[]' }}
+    steps:
+      - id: tout
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: echo "lots=$(jq -nc '[range(16)]')" >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - if: github.event_name == 'pull_request'
+        run: .github/mutants-essai.sh
+      - id: diff
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          mkdir plan
+          git diff "origin/$BASE...HEAD" -- 'crates/*.rs' > plan/pr.diff
+          if [ -s plan/pr.diff ]; then echo "rust=oui" >> "$GITHUB_OUTPUT"; else echo "Aucun fichier Rust modifié"; fi
+      - if: steps.diff.outputs.rust
+        uses: actions/cache/restore@v6
+        with:
+          path: plan/tues.txt
+          key: mutants-${{ github.event.pull_request.number }}-${{ hashFiles('Cargo.lock', '.cargo/mutants.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: mutants-${{ github.event.pull_request.number }}-${{ hashFiles('Cargo.lock', '.cargo/mutants.toml') }}-
+      - if: steps.diff.outputs.rust
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants
+      # Lister ne compile rien : le Rust déjà présent sur la machine suffit.
+      - id: reste
+        if: steps.diff.outputs.rust
+        run: |
+          cargo mutants --list --json --in-diff plan/pr.diff > liste.json
+          reste=$(.github/mutants.sh trier plan < liste.json)
+          echo "$reste mutants à tester, $(wc -l < plan/previously_caught.txt) déjà tués" | tee -a "$GITHUB_STEP_SUMMARY"
+          lots=$(.github/mutants.sh lots "$reste")
+          echo "lots=$lots" >> "$GITHUB_OUTPUT"
+      - if: steps.diff.outputs.rust
+        uses: actions/upload-artifact@v7
+        with:
+          name: plan-mutants
+          path: plan
+          overwrite: true
+
   # Tests par mutation du moteur, répartis sur plusieurs machines.
   mutants:
+    needs: mutants-plan
+    if: needs.mutants-plan.outputs.lots != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        shard: ${{ fromJSON(needs.mutants-plan.outputs.lots) }}
     steps:
       - uses: actions/checkout@v7
+      # Le même diff et la même liste de tués pour tous les lots : ils doivent
+      # découper la même liste de mutants.
+      - if: github.event_name == 'pull_request'
+        uses: actions/download-artifact@v8
         with:
-          fetch-depth: 0
+          name: plan-mutants
+          path: plan
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -125,22 +203,53 @@ jobs:
         with:
           tool: cargo-mutants
       # --in-place : la copie de travail ignorerait web/dist (listé dans .gitignore).
-      # Sur une PR : seulement les lignes Rust qu'elle change (--in-diff).
+      # Sur une PR : seulement les lignes Rust qu'elle change (--in-diff), sans
+      # les mutants que le plan sait déjà tués (--iterate).
+      # round-robin : les mutants lents se suivent dans la liste, les tranches
+      # par défaut les mettraient tous dans les mêmes lots.
       - name: Mutation (cargo-mutants)
+        env:
+          EVENEMENT: ${{ github.event_name }}
+          LOT: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: |
-          args="--in-place --no-shuffle -vV --shard ${{ matrix.shard }}/16 --timeout 120"
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            git diff "origin/${{ github.base_ref }}...HEAD" -- 'crates/*.rs' > pr.diff
-            if [ ! -s pr.diff ]; then echo "Aucun fichier Rust modifié"; exit 0; fi
-            args="$args --in-diff pr.diff"
+          args=(--in-place --no-shuffle -vV --shard "$LOT" --timeout 120)
+          if [ "$EVENEMENT" = "pull_request" ]; then
+            mkdir -p mutants.out
+            cp plan/previously_caught.txt mutants.out/
+            args+=(--in-diff plan/pr.diff --iterate --sharding round-robin)
           fi
           # Un mutant qui remplit la mémoire échoue (et compte comme tué) au
           # lieu d'arrêter la machine.
           ulimit -d 10485760
-          cargo mutants $args
+          cargo mutants "${args[@]}"
       - if: always()
         uses: actions/upload-artifact@v7
         with:
           name: mutants-${{ matrix.shard }}
           path: mutants.out
           if-no-files-found: ignore
+          overwrite: true
+
+  # Retient ce que les lots ont tué, même si l'un échoue ou si un nouvel envoi
+  # les annule : l'envoi suivant de la PR repart de là.
+  mutants-memoire:
+    needs: [mutants-plan, mutants]
+    if: always() && github.event_name == 'pull_request' && needs.mutants-plan.result == 'success' && needs.mutants-plan.outputs.lots != '[]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: plan-mutants
+          path: plan
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: mutants-*
+          path: lots
+      - run: |
+          mkdir -p lots
+          .github/mutants.sh retenir plan lots
+      - uses: actions/cache/save@v6
+        with:
+          path: plan/tues.txt
+          key: mutants-${{ github.event.pull_request.number }}-${{ hashFiles('Cargo.lock', '.cargo/mutants.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}

@@ -168,16 +168,18 @@
   --font-display: "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
   --font-ui: "Instrument Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --size-11: 11px;
-  --size-12: 12px;
-  --size-13: 13px;
-  --size-14: 14px;
-  --size-15: 15px;
-  --size-17: 17px;
-  --size-21: 21px;
-  --size-24: 24px;
-  --size-32: 32px;
-  --size-44: 44px;
+  /* La taille du texte choisie sur cet appareil (web/src/appareil.ts, docs/telephone.md). */
+  --echelle-texte: 1;
+  --size-11: calc(11px * var(--echelle-texte));
+  --size-12: calc(12px * var(--echelle-texte));
+  --size-13: calc(13px * var(--echelle-texte));
+  --size-14: calc(14px * var(--echelle-texte));
+  --size-15: calc(15px * var(--echelle-texte));
+  --size-17: calc(17px * var(--echelle-texte));
+  --size-21: calc(21px * var(--echelle-texte));
+  --size-24: calc(24px * var(--echelle-texte));
+  --size-32: calc(32px * var(--echelle-texte));
+  --size-44: calc(44px * var(--echelle-texte));
 
   /* ---- Mouvement (MOT) ---- */
   --duration-instant: 90ms;

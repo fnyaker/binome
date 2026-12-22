@@ -6,8 +6,10 @@ import type { ImageRef } from "./chat";
 const TOKEN_KEY = "binome.token";
 
 /** Le jeton arrive dans l'URL ouverte par le moteur (`#token=…`), puis reste
- * en mémoire de session pour ne pas traîner dans l'historique. */
-export function sessionToken(): string {
+ * en mémoire de session pour ne pas traîner dans l'historique. Un autre
+ * appareil (en HTTPS) a le sien, gardé d'une fois à l'autre. */
+export function sessionToken(loc: Pick<Location, "protocol"> = location): string {
+  if (loc.protocol === "https:") return localStorage.getItem(TOKEN_KEY) ?? "";
   const m = location.hash.match(/token=([A-Za-z0-9_-]+)/);
   if (m) {
     sessionStorage.setItem(TOKEN_KEY, m[1]);
@@ -16,6 +18,8 @@ export function sessionToken(): string {
   }
   return sessionStorage.getItem(TOKEN_KEY) ?? import.meta.env.VITE_BINOME_TOKEN ?? "";
 }
+
+export const garderJeton = (jeton: string) => localStorage.setItem(TOKEN_KEY, jeton);
 
 export interface Actor {
   id: string;
@@ -57,6 +61,8 @@ export type NetworkMode = "allowlist" | "blocklist" | "unlimited";
 
 /** Qui transcrit la voix : Binome (modèle local), l'outil de dictée du PC,
  * ou personne (pas de micro). Voir `docs/voix.md`. */
+export type VoiceBusy = "wait" | "interrupt";
+export type VoiceSensitivity = "low" | "normal" | "high";
 export type VoiceEngine = "binome" | "tool" | "off";
 
 /** Ce qu'un projet ou un agent remplace ; absent (ou `null`) : hérité. */
@@ -90,6 +96,11 @@ export interface Overrides {
   voiceModel?: string | null;
   voiceLanguage?: string | null;
   voiceAutoSend?: boolean | null;
+  voicePause?: number | null;
+  voiceDelay?: number | null;
+  voiceCondenser?: string | null;
+  voiceBusy?: VoiceBusy | null;
+  voiceSensitivity?: VoiceSensitivity | null;
   /** Cartes : projet seulement (docs/cartes.md). */
   cardNetwork?: CardNetwork | null;
   cardHistory?: boolean | null;
@@ -291,6 +302,17 @@ export interface Settings {
   voiceLanguage: string;
   /** Le texte dicté part sans attendre. */
   voiceAutoSend: boolean;
+  /** Conversation continue (docs/conversation-vocale.md) : silence qui finit
+   * une demande, puis délai pour l'annuler, en ms. */
+  voicePause: number;
+  voiceDelay: number;
+  /** `<serveur local>/<modèle>` ; vide : la demande part telle quelle. */
+  voiceCondenser: string;
+  /** Une demande dite pendant qu'un agent travaille. */
+  voiceBusy: VoiceBusy;
+  voiceSensitivity: VoiceSensitivity;
+  /** Les phrases qui commandent, au lieu d'être envoyées. */
+  voiceWords: { stop: string[]; wait: string[]; cancel: string[] };
   /** Touche « maintenir pour parler ». */
   voiceShortcut: string;
   /** Dossier des modèles ; `null` : `~/Binome/modeles`. */
@@ -320,6 +342,46 @@ export interface Settings {
   backupWeeks: number;
   /** Noms jamais sauvegardés. */
   backupExclude: string[];
+}
+
+/** Les réglages de l'accès distant (docs/acces-distant.md) ; ils se changent
+ * par `api.reglerAcces`, sur le PC. */
+export interface AccesDistant {
+  actif: boolean;
+  mode: "tailscale" | "certificat";
+  /** Le nom ou l'adresse du PC, vu des autres appareils. */
+  nom: string;
+  /** Aperçus d'applications montrés à la fois. */
+  apercus: number;
+}
+
+export interface AppareilAssocie {
+  id: string;
+  nom: string;
+  associeLe: string;
+  vuLe: string | null;
+  /** Peut changer les réglages, les secrets, et supprimer. */
+  reglages: boolean;
+}
+
+/** L'état de l'accès distant (`GET /api/acces`). */
+export interface EtatAcces {
+  /** L'adresse à ouvrir ; `null` : fermé. */
+  adresse: string | null;
+  erreur: string | null;
+  appareils: AppareilAssocie[];
+  /** Les adresses du PC sur ses réseaux privés. */
+  adresses: string[];
+  tailscale: { installe: boolean; nom: string | null; commandes: string[] };
+  reglages: AccesDistant;
+}
+
+export interface CodeAcces {
+  code: string;
+  url: string;
+  /** Le QR, en SVG. */
+  qr: string;
+  secondes: number;
 }
 
 /** Une sauvegarde d'un projet (docs/sauvegardes.md). */
@@ -609,8 +671,9 @@ const routeCarte = (projet: string, carte: string, reste: string) =>
 /** Les routes des cartes HTML/JS (docs/cartes.md). */
 export const carteApi = {
   /** L'adresse de la page de la carte sur l'origine des cartes, et son réseau. */
-  adresse: (projet: string, carte: string, hote: string, theme: string | null) => {
+  adresse: (projet: string, carte: string, hote: string, theme: string | null, gels = 0) => {
     const q = new URLSearchParams({ hote });
+    if (gels) q.set("gels", String(gels));
     if (theme) q.set("theme", theme);
     return appelCarte<{ adresse: string; reseau: { sorte: string; origines: string[] } }>(
       routeCarte(projet, carte, `/adresse?${q}`),
@@ -795,6 +858,12 @@ export const api = {
   removeModel: (id: string) => call<void>(`/api/voix/modeles/${encodeURIComponent(id)}`, { method: "DELETE" }),
   toggleTool: (id: string) => call<void>(`/api/voix/outils/${encodeURIComponent(id)}/basculer`, { method: "POST" }),
   /** Le flux SSE de la progression (le jeton passe dans l'adresse). */
+  acces: () => call<EtatAcces>("/api/acces"),
+  reglerAcces: (r: AccesDistant) => call<EtatAcces>("/api/acces", { method: "PUT", body: JSON.stringify(r) }),
+  codeAcces: () => call<CodeAcces>("/api/acces/code", { method: "POST" }),
+  permettreAppareil: (id: string, reglages: boolean) =>
+    call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "PUT", body: JSON.stringify({ reglages }) }),
+  retirerAppareil: (id: string) => call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "DELETE" }),
   progressUrl: () => `/api/voix/modeles/progression?token=${sessionToken()}`,
   /** Transcrit un enregistrement WAV ; le texte revient sans être envoyé. */
   transcribe: async (wav: ArrayBuffer, projet?: string): Promise<Transcript> => {

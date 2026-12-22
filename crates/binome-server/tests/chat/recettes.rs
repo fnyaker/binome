@@ -10,13 +10,15 @@ use super::securite::{app_approval, emergency};
 use super::*;
 
 /// Une application : sa page dit la version de `version.txt` ; `casse` la
-/// fait échouer au démarrage, `lente` ne répond pas. Elle répond aussi à une mise à niveau.
+/// fait échouer au démarrage, `lente` ne répond pas. Elle répond aussi à une mise à niveau, et
+/// `/flux` ne finit jamais.
 const APPLICATION: &str = r#"
 const fs = require("fs");
 const version = fs.readFileSync("version.txt", "utf8").trim();
 if (version === "casse") { console.error("Error: version cassée"); process.exit(3); }
 const s = require("http").createServer((q, r) => {
   r.setHeader("X-Frame-Options", "DENY");
+  if (q.url === "/flux") return r.write("sans fin");
   r.end(`version ${version} ${q.method} ${q.url} ${q.headers.host}`);
 });
 s.on("upgrade", (q, socket) => {
@@ -28,7 +30,7 @@ else s.listen(process.env.PORT, "127.0.0.1", () => console.log("prête"));
 "#;
 
 impl Env {
-    fn recettes(&self, recettes: Value) {
+    pub(super) fn recettes(&self, recettes: Value) {
         self.ecrire_fichier(
             ".binome/recettes.json",
             json!({ "version": 1, "recettes": recettes }).to_string(),
@@ -36,7 +38,7 @@ impl Env {
     }
 
     /// Une application prête à montrer, en version `version`.
-    fn application(&self, version: &str) {
+    pub(super) fn application(&self, version: &str) {
         self.ecrire_fichier("appli.js", APPLICATION);
         self.ecrire_fichier("version.txt", version);
         self.recettes(json!({ "montrer": { "commande": "exec node appli.js", "serveur": true } }));
@@ -61,7 +63,11 @@ impl Env {
     }
 
     /// Attend que la première exécution du tableau convienne.
-    async fn attendre_execution(&self, quoi: &str, ok: impl Fn(&Value) -> bool) -> Value {
+    pub(super) async fn attendre_execution(
+        &self,
+        quoi: &str,
+        ok: impl Fn(&Value) -> bool,
+    ) -> Value {
         for _ in 0..200 {
             let e = self.tableau().await["executions"][0].clone();
             if ok(&e) {
@@ -106,13 +112,13 @@ impl Env {
 }
 
 /// Un projet dont les agents lancent des recettes sur le PC sans demander.
-async fn sur_le_pc() -> Env {
+pub(super) async fn sur_le_pc() -> Env {
     let e = env(two_agents()).await;
     app_approval(&e, "permission", "auto");
     e
 }
 
-fn etat(voulu: &'static str) -> impl Fn(&Value) -> bool {
+pub(super) fn etat(voulu: &'static str) -> impl Fn(&Value) -> bool {
     move |e| e["etat"] == voulu
 }
 

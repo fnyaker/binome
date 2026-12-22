@@ -2,11 +2,12 @@
 // cadre isolé sur l'origine des cartes, son pont, son chien de garde et les
 // marques de son en-tête.
 
-import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, Show, batch, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 
 import { type ModeleInfo, api, localActor } from "../api";
 import { type ReseauCarte, libelleReseau, manifesteDe } from "../cartes/droits";
 import { creerGarde } from "../cartes/garde";
+import { joignable, voisinage } from "../cartes/voisinage";
 import { type ElementLu, type Hote, creerPontHote } from "../cartes/pont";
 import type { ErreurCarte } from "../cartes/pont-carte";
 import { marqueModele } from "../modeles";
@@ -71,11 +72,25 @@ export default function CarteVue(props: PropsCarte) {
   const garde = creerGarde({
     maintenant: () => Date.now(),
     visible: () => document.visibilityState === "visible",
-    figer: () => {
-      setFige(true);
-      hote.erreur({ message: "La carte ne répondait plus.", champ: "page" });
-    },
+    figer: () => void soupconner(),
   });
+
+  const demanderAdresse = (gels: number) =>
+    api.carte.adresse(sync.projectId, props.id, location.host, document.documentElement.dataset.theme ?? null, gels);
+
+  /** Elle ne bat plus : est-ce elle, ou une voisine du même processus ? */
+  const membre = { id: props.id, recharger: () => void charger() };
+  const soupconner = async () => {
+    const vus = [chargements, voisinage.gels(props.id)];
+    const isolable = await demanderAdresse(1)
+      .then((r) => joignable(r.adresse))
+      .catch(() => false);
+    // Rechargée entre-temps avec ses voisines.
+    if (chargements !== vus[0] || voisinage.gels(props.id) !== vus[1]) return;
+    if (isolable && !voisinage.geler(membre)) return;
+    setFige(true);
+    hote.erreur({ message: "La carte ne répondait plus.", champ: "page" });
+  };
 
   const hote: Hote = {
     manifeste: () => manifesteDe(el() ?? {}),
@@ -116,14 +131,19 @@ export default function CarteVue(props: PropsCarte) {
   const charger = async () => {
     pret = false;
     try {
-      const r = await api.carte.adresse(sync.projectId, props.id, location.host, document.documentElement.dataset.theme ?? null);
+      const r = await demanderAdresse(voisinage.gels(props.id));
       chargements += 1;
-      setReseau(r.reseau);
-      setIndisponible(null);
-      setFige(false);
+      voisinage.charger(membre);
       pont.nouveauChargement();
       garde.charger(chargements === 1);
-      setAdresse(`${r.adresse}${r.adresse.includes("?") ? "&" : "?"}v=${chargements}`);
+      // Ensemble : sans quoi une carte figée reparaît d'abord à son ancienne
+      // adresse, dans le processus qu'elle bloque.
+      batch(() => {
+        setReseau(r.reseau);
+        setIndisponible(null);
+        setFige(false);
+        setAdresse(`${r.adresse}${r.adresse.includes("?") ? "&" : "?"}v=${chargements}`);
+      });
     } catch (e) {
       setIndisponible((e as Error).message);
     }
@@ -180,6 +200,7 @@ export default function CarteVue(props: PropsCarte) {
     clearInterval(verification);
     clearTimeout(attente);
     garde.arreter();
+    voisinage.sortir(membre);
   });
 
   const marqueReseau = () => libelleReseau(reseau());
@@ -228,17 +249,19 @@ export default function CarteVue(props: PropsCarte) {
           <button class="small" onPointerDown={(e) => e.stopPropagation()} onClick={recharger}>
             Recharger
           </button>
-          <button
-            class="small"
-            aria-pressed={props.agrandie ? "true" : "false"}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => props.onAgrandir?.()}
-          >
-            {props.agrandie ? "Réduire" : "Agrandir"}
-          </button>
-          <button class="small" onPointerDown={(e) => e.stopPropagation()} onClick={() => props.onPleinEcran?.()}>
-            Plein écran
-          </button>
+          <Show when={props.onAgrandir}>
+            <button
+              class="small"
+              aria-pressed={props.agrandie ? "true" : "false"}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => props.onAgrandir?.()}
+            >
+              {props.agrandie ? "Réduire" : "Agrandir"}
+            </button>
+            <button class="small" onPointerDown={(e) => e.stopPropagation()} onClick={() => props.onPleinEcran?.()}>
+              Plein écran
+            </button>
+          </Show>
         </span>
       </div>
       <Show when={voirErreurs() && erreurs().length > 0}>

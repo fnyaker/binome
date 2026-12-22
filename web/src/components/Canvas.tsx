@@ -1,8 +1,11 @@
-import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 
 import { type ModeleInfo, actorColor, api } from "../api";
 import { MODES_RESEAU_CARTES, type ModeReseau, modeCanevas } from "../cartes/droits";
+import { TYPES } from "../cartes/liste";
+import { doigt, etroite } from "../ecran";
 import { fichiersDe, imagesDe, nomCollage, placesDepot, porteDesFichiers } from "../fichiers";
+import { CAMERA_DEPART, type Camera, type Point, creerGestes, toutVoir, zoomer } from "../gestes";
 import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
 import * as S from "../schema";
 import { ProjectSync } from "../sync";
@@ -10,15 +13,11 @@ import Bibliotheque from "./Bibliotheque";
 import { apercuDe } from "../apercu";
 import ApercuVue from "./ApercuVue";
 import CarteVue from "./CarteVue";
+import Chemin from "./Chemin";
 import EditeurCarte from "./EditeurCarte";
 import NotifierAgent from "./NotifierAgent";
 import ReglagesCarte from "./ReglagesCarte";
-
-interface Camera {
-  x: number;
-  y: number;
-  z: number;
-}
+import { creerListeModeles } from "./listeModeles";
 
 // Une caméra par canevas, conservée quand on navigue entre canevas.
 const cameras = new Map<string, Camera>();
@@ -37,12 +36,14 @@ export default function Canvas(props: {
   /** Le réseau des cartes du projet (ou de l'application) : celui des canevas
    * qui ne le règlent pas (docs/cartes.md § 6). */
   reseauDefaut: ModeReseau;
+  /** Sur téléphone : ouvre un élément en plein écran, dans la vue Cartes. */
+  onOuvrir: (id: string) => void;
 }) {
   const { sync } = props;
   const st = sync.state;
   let viewport!: HTMLDivElement;
 
-  const [cam, setCam] = createSignal<Camera>({ x: 80, y: 80, z: 1 });
+  const [cam, setCam] = createSignal<Camera>(CAMERA_DEPART);
   const selected = () => props.selected;
   const [focusId, setFocusId] = createSignal<string | null>(null);
   // La carte agrandie à la taille du canevas, en plein écran ou non (docs/cartes.md § 14).
@@ -50,13 +51,20 @@ export default function Canvas(props: {
   const [survol, setSurvol] = createSignal(false);
   const [avisDepot, setAvisDepot] = createSignal<string | null>(null);
 
+  /** La caméra qui montre tout le canevas. */
+  const ensemble = () => {
+    const r = viewport.getBoundingClientRect();
+    return toutVoir(ids().map((id) => st.elements[id]), r.width, r.height);
+  };
+
   // Changement de canevas : on restaure sa caméra et on annonce sa présence.
   createEffect(
     on(
       () => props.canvasId,
       (id, prev) => {
         if (prev) cameras.set(prev, cam());
-        setCam(cameras.get(id) ?? { x: 80, y: 80, z: 1 });
+        // Un téléphone commence par la vue d'ensemble.
+        setCam(cameras.get(id) ?? (etroite() ? ensemble() : CAMERA_DEPART));
         props.onSelect(null);
         reduire();
         sync.presence({ canvas: id, selected: null });
@@ -67,7 +75,6 @@ export default function Canvas(props: {
   const ids = createMemo(() =>
     Object.keys(st.elements).filter((id) => st.elements[id].canvas === props.canvasId),
   );
-  const path = createMemo(() => S.canvasPath(st, props.canvasId));
   const cursors = createMemo(() =>
     Object.values(sync.peers()).filter(
       (p) => p.state?.canvas === props.canvasId && p.state.x !== undefined,
@@ -96,6 +103,7 @@ export default function Canvas(props: {
 
   let pan: { x: number; y: number; cx: number; cy: number } | null = null;
   const onPointerDown = (e: PointerEvent) => {
+    if (e.pointerType === "touch") return; // voir « Au doigt »
     if (!isBackground(e.target) || e.button !== 0) return;
     (document.activeElement as HTMLElement | null)?.blur();
     select(null);
@@ -116,10 +124,55 @@ export default function Canvas(props: {
     if (agrandie()) return;
     const c = cam();
     const r = viewport.getBoundingClientRect();
-    const z = Math.min(3, Math.max(0.2, c.z * Math.exp(-e.deltaY * 0.0015)));
-    const px = e.clientX - r.left;
-    const py = e.clientY - r.top;
-    setCam({ z, x: px - ((px - c.x) * z) / c.z, y: py - ((py - c.y) * z) / c.z });
+    setCam(zoomer(c, e.clientX - r.left, e.clientY - r.top, c.z * Math.exp(-e.deltaY * 0.0015)));
+  };
+
+  // ---- Au doigt (docs/telephone.md) ---------------------------------------
+
+  // « Déplacer » : l'élément choisi suit le doigt sans appui long.
+  const [deplacer, setDeplacer] = createSignal(false);
+  // L'élément que tient le doigt.
+  const [saisi, setSaisi] = createSignal<string | null>(null);
+  let parDoigt = false;
+  let taille = false;
+  const gestes = creerGestes({
+    camera: cam,
+    poserCamera: setCam,
+    saisir: (id) => {
+      setSaisi(id);
+      navigator.vibrate?.(10);
+      return { bouger: tenir(sync, id, taille ? "resize" : "move", () => cam().z), finir: () => setSaisi(null) };
+    },
+  });
+  const elementDe = (t: EventTarget | null) => (t as Element).closest<HTMLElement>(".element")?.dataset.id ?? null;
+  const auDoigt = (f: (e: PointerEvent, p: Point) => void) => (e: PointerEvent) => {
+    if (e.pointerType !== "touch" || agrandie()) return;
+    const r = viewport.getBoundingClientRect();
+    f(e, { x: e.clientX - r.left, y: e.clientY - r.top });
+  };
+  const doigtPose = auDoigt((e, p) => {
+    // Dans un champ en cours de saisie, l'appui long choisit du texte.
+    const id = e.target === document.activeElement ? null : elementDe(e.target);
+    const choisi = deplacer() && id === selected();
+    taille = choisi && (e.target as Element).classList.contains("resize");
+    gestes.poser(e.pointerId, p, id, choisi);
+  });
+  const doigtBouge = auDoigt((e, p) => gestes.bouger(e.pointerId, p));
+  const doigtLeve = (e: PointerEvent) => gestes.lever(e.pointerId);
+  // Un appui choisit l'élément ; ses champs et ses boutons répondent ensuite
+  // (styles.css) : rien ne change sous un doigt qui se promène.
+  const onClick = (e: MouseEvent) => {
+    if (!parDoigt || agrandie() || gestes.aBouge()) return;
+    const id = elementDe(e.target);
+    if (id ? id === selected() : !isBackground(e.target)) return;
+    if (!id) (document.activeElement as HTMLElement | null)?.blur();
+    select(id);
+  };
+  createEffect(on(selected, () => setDeplacer(false)));
+  const choisie = () => !!selected() && !!st.elements[selected()!];
+  const zoomerAuCentre = (facteur: number) => {
+    const r = viewport.getBoundingClientRect();
+    setCam(zoomer(cam(), r.width / 2, r.height / 2, cam().z * facteur, 0.1));
   };
 
   const addNote = (x: number, y: number) => {
@@ -151,11 +204,7 @@ export default function Canvas(props: {
     select(id);
     setCodeDe(id);
   };
-  // Les modèles : relus quand ceux du projet changent (un agent en garde un).
-  const [modeles, { refetch: relireModeles }] = createResource(
-    () => JSON.stringify(Object.entries(st.modeles ?? {}).map(([id, m]) => [id, m.version])),
-    () => api.modeles.lister(sync.projectId).catch(() => [] as ModeleInfo[]),
-  );
+  const [modeles, relireModeles] = creerListeModeles(sync);
   const [bibliotheque, setBibliotheque] = createSignal(false);
   const [reglagesDe, setReglagesDe] = createSignal<string | null>(null);
   const poserModele = async (m: ModeleInfo) => {
@@ -262,6 +311,14 @@ export default function Canvas(props: {
   };
   onMount(() => {
     viewport.addEventListener("wheel", onWheel, { passive: false });
+    // En capture : un geste commence où que tombe le doigt, élément compris.
+    viewport.addEventListener("pointerdown", (e) => (parDoigt = e.pointerType === "touch"), true);
+    viewport.addEventListener("pointerdown", doigtPose, true);
+    viewport.addEventListener("pointermove", doigtBouge, true);
+    viewport.addEventListener("pointerup", doigtLeve, true);
+    viewport.addEventListener("pointercancel", doigtLeve, true);
+    // Sinon un champ de texte ferait défiler le sien, malgré `touch-action`.
+    viewport.addEventListener("touchmove", (e) => !agrandie() && e.preventDefault(), { passive: false });
     window.addEventListener("keydown", onKey);
     window.addEventListener("paste", onPaste);
     document.addEventListener("fullscreenchange", surPleinEcran);
@@ -278,21 +335,19 @@ export default function Canvas(props: {
   return (
     <div class="canvas-area">
       <div class="toolbar">
-        <nav class="crumbs">
-          <For each={path()}>
-            {(id, i) => (
-              <>
-                <Show when={i() > 0}>
-                  <span class="muted">›</span>
-                </Show>
-                <button class="link" classList={{ active: id === props.canvasId }} onClick={() => props.onNavigate(id)}>
-                  {st.canvases[id]?.name || "Sans nom"}
-                </button>
-              </>
-            )}
-          </For>
-        </nav>
+        <Chemin sync={sync} canvasId={props.canvasId} onNavigate={props.onNavigate} />
         <Observations sync={sync} cible={{ canvas: props.canvasId }} agents={props.agents} prefixe="canevas " />
+        {/* Sur téléphone, la vue ne bouge pas quand cette ligne paraît : la barre est en bas. */}
+        <Show when={etroite() ? choisie() : doigt()}>
+          <div class="gestes-element" role="group" aria-label="Élément choisi">
+            <Show when={etroite()}>
+              <button onClick={() => props.onOuvrir(selected()!)}>Ouvrir</button>
+            </Show>
+            <button aria-pressed={deplacer()} disabled={!choisie()} onClick={() => setDeplacer((d) => !d)}>
+              Déplacer
+            </button>
+          </div>
+        </Show>
         <div class="tools">
           <NotifierAgent sync={sync} agents={props.agents} />
           <button onClick={() => { const c = viewCenter(); addNote(c.x - 110, c.y - 70); }}>+ Note</button>
@@ -321,9 +376,18 @@ export default function Canvas(props: {
           >
             Demander à l'agent
           </button>
-          <button class="ghost mono" title="Recentrer" onClick={() => setCam({ x: 80, y: 80, z: 1 })}>
-            {Math.round(cam().z * 100)} %
-          </button>
+          <Show
+            when={etroite() || doigt()}
+            fallback={
+              <button class="ghost mono" title="Recentrer" onClick={() => setCam(CAMERA_DEPART)}>
+                {Math.round(cam().z * 100)} %
+              </button>
+            }
+          >
+            {/* Sans clavier, pas de Ctrl+Z. */}
+            <button onClick={() => sync.undo.undo()}>Annuler</button>
+            <button onClick={() => sync.undo.redo()}>Rétablir</button>
+          </Show>
         </div>
       </div>
 
@@ -339,6 +403,8 @@ export default function Canvas(props: {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onDblClick={onDblClick}
+        onClick={onClick}
+        onContextMenu={(e) => parDoigt && !agrandie() && e.preventDefault()}
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}
@@ -354,6 +420,8 @@ export default function Canvas(props: {
                 id={id}
                 zoom={cam().z}
                 selected={selected() === id}
+                saisi={saisi() === id}
+                deplacable={deplacer() && selected() === id}
                 remote={selectionColor(id)}
                 autofocus={focusId() === id}
                 onSelect={() => select(id)}
@@ -387,7 +455,22 @@ export default function Canvas(props: {
           </For>
         </div>
         <Show when={ids().length === 0}>
-          <div class="empty-hint">Double-clique n'importe où pour poser une note, ou dépose un fichier.</div>
+          <div class="empty-hint">
+            {doigt()
+              ? "« + Note » pose une première note."
+              : "Double-clique n'importe où pour poser une note, ou dépose un fichier."}
+          </div>
+        </Show>
+        <Show when={(etroite() || doigt()) && !agrandie()}>
+          <div class="boutons-zoom" role="group" aria-label="Vue">
+            <button aria-label="Agrandir la vue" onClick={() => zoomerAuCentre(1.5)}>+</button>
+            <button aria-label="Réduire la vue" onClick={() => zoomerAuCentre(1 / 1.5)}>−</button>
+            <button aria-label="Tout voir" onClick={() => setCam(ensemble())}>
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M2 6V2h4M12 2h4v4M16 12v4h-4M6 16H2v-4" />
+              </svg>
+            </button>
+          </div>
         </Show>
         <Show when={avisDepot()}>
           <p class="avis-depot error small" role="alert">
@@ -426,11 +509,33 @@ export default function Canvas(props: {
   );
 }
 
+/** Déplace ou redimensionne un élément selon le chemin du pointeur, en pixels :
+ * une écriture par image au plus. */
+function tenir(sync: ProjectSync, id: string, mode: "move" | "resize", zoom: () => number) {
+  const { x, y, w, h } = sync.state.elements[id];
+  let frame = 0;
+  let next = { x: 0, y: 0 };
+  return (dx: number, dy: number) => {
+    next = { x: dx / zoom(), y: dy / zoom() };
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      sync.edit((d) =>
+        mode === "move" ? S.moveElement(d, id, x + next.x, y + next.y) : S.resizeElement(d, id, w + next.x, h + next.y),
+      );
+    });
+  };
+}
+
 function Element(props: {
   sync: ProjectSync;
   id: string;
   zoom: number;
   selected: boolean;
+  /** Tenu par un doigt. */
+  saisi: boolean;
+  /** « Déplacer » est allumé : le coin qui redimensionne se montre au doigt. */
+  deplacable: boolean;
   remote?: { id: string; name: string };
   autofocus: boolean;
   onSelect: () => void;
@@ -449,30 +554,17 @@ function Element(props: {
   const setText = (v: string) =>
     sync.edit((d) => S.childText(d, "elements", props.id, "text").update(v));
 
-  // Déplacement et redimensionnement : une écriture par image au plus.
-  let frame = 0;
   const drag = (e: PointerEvent, mode: "move" | "resize") => {
-    // Une carte agrandie ne se déplace ni ne se redimensionne.
-    if (e.button !== 0 || props.agrandie) return;
+    // Une carte agrandie ne se déplace ni ne se redimensionne ; au doigt, c'est le canevas qui décide.
+    if (e.button !== 0 || props.agrandie || e.pointerType === "touch") return;
     e.preventDefault();
     e.stopPropagation();
     props.onSelect();
-    const start = { x: e.clientX, y: e.clientY, ex: el().x, ey: el().y, w: el().w, h: el().h };
+    const start = { x: e.clientX, y: e.clientY };
+    const bouger = tenir(sync, props.id, mode, () => props.zoom);
     const target = e.currentTarget as HTMLElement;
     target.setPointerCapture(e.pointerId);
-    let next = { x: 0, y: 0 };
-    const move = (ev: PointerEvent) => {
-      next = { x: (ev.clientX - start.x) / props.zoom, y: (ev.clientY - start.y) / props.zoom };
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        sync.edit((d) =>
-          mode === "move"
-            ? S.moveElement(d, props.id, start.ex + next.x, start.ey + next.y)
-            : S.resizeElement(d, props.id, start.w + next.x, start.h + next.y),
-        );
-      });
-    };
+    const move = (ev: PointerEvent) => bouger(ev.clientX - start.x, ev.clientY - start.y);
     const up = () => {
       target.removeEventListener("pointermove", move);
       target.removeEventListener("pointerup", up);
@@ -498,7 +590,7 @@ function Element(props: {
       <div
         class={`element ${el().kind}`}
         data-id={props.id}
-        classList={{ selected: props.selected, agrandie: props.agrandie }}
+        classList={{ selected: props.selected, agrandie: props.agrandie, saisi: props.saisi, deplacable: props.deplacable }}
         // Agrandie, la carte garde sa place dans le canevas mais en occupe tout le cadre.
         style={
           props.agrandie
@@ -512,7 +604,7 @@ function Element(props: {
         }
         onPointerDown={(e) => {
           e.stopPropagation();
-          props.onSelect();
+          if (e.pointerType !== "touch") props.onSelect();
         }}
       >
         <Show when={props.remote}>
@@ -527,7 +619,7 @@ function Element(props: {
           onPointerDown={(e) => drag(e, "move")}
           onDblClick={() => el().target && props.onEnter(el().target!)}
         >
-          <span class="etiquette">{ETIQUETTES[el().kind] ?? "Note"}</span>
+          <span class="etiquette">{TYPES[el().kind] ?? TYPES.note}</span>
           <Show when={el().kind === "carte"}>
             <input
               class="carte-titre"
@@ -607,8 +699,6 @@ function Element(props: {
     </Show>
   );
 }
-
-const ETIQUETTES: Record<string, string> = { portal: "Sous-canevas", carte: "Carte", note: "Note" };
 
 /** Les marques discrètes « observé par X » d'un élément ou du canevas, que
  * l'humain peut retirer (docs/notifier.md). */

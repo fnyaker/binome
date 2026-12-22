@@ -212,6 +212,16 @@ fn channel_tools() -> Vec<Value> {
             }
         },
         {
+            "name": "relire_dictee",
+            "description": "Rend la transcription exacte d'un message que l'humain a dit à voix haute et qu'un petit modèle a condensé. À utiliser si le texte condensé est ambigu.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "message": { "type": "string", "description": "L'id donné avec le message ; absent : le dernier message dicté." }
+                }
+            }
+        },
+        {
             "name": "lister_canaux",
             "description": "Liste le fil et les canaux privés dont tu es membre, avec leurs membres.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -397,6 +407,9 @@ async fn call_tool(
             let count = count_arg(args)?;
             chat.tool_read(agent_id, canal, count)
         }),
+        "relire_dictee" => {
+            opt_text_arg(args, "message").and_then(|id| chat.tool_dictee(agent_id, id))
+        }
         "lister_canaux" => chat.tool_channels(agent_id),
         "lister_agents" => chat.tool_agents(agent_id),
         "lister_dossiers" => chat.tool_folders(agent_id),
@@ -604,17 +617,18 @@ mod tests {
             .map(|t| t["name"].as_str().unwrap())
             .collect();
         assert_eq!(
-            names[..6],
+            names[..7],
             [
                 "ecrire",
                 "ouvrir_canal",
                 "lire_canal",
+                "relire_dictee",
                 "lister_canaux",
                 "lister_agents",
                 "lister_dossiers"
             ]
         );
-        assert_eq!(tools[5]["inputSchema"]["properties"], json!({}));
+        assert_eq!(tools[6]["inputSchema"]["properties"], json!({}));
         for tool in tools.as_array().unwrap() {
             assert!(!tool["description"].as_str().unwrap().is_empty());
             assert_eq!(tool["inputSchema"]["type"], "object");
@@ -648,12 +662,12 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 32);
-        assert_eq!(names(true).len(), 34);
-        assert_eq!(names(true)[..32], names(false)[..]);
-        assert_eq!(names(true)[32..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 33);
+        assert_eq!(names(true).len(), 35);
+        assert_eq!(names(true)[..33], names(false)[..]);
+        assert_eq!(names(true)[33..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
-            names(false)[12..18],
+            names(false)[13..19],
             [
                 "creer_carte",
                 "modifier_carte",
@@ -664,15 +678,15 @@ mod tests {
             ]
         );
         assert_eq!(
-            names(false)[18..21],
+            names(false)[19..22],
             ["lister_modeles", "lire_modele", "enregistrer_modele"]
         );
         assert_eq!(
-            names(false)[21..24],
+            names(false)[22..25],
             ["publier_evenement", "lire_evenements", "lister_sujets"]
         );
         assert_eq!(
-            names(false)[27..],
+            names(false)[28..],
             [
                 "lister_recettes",
                 "lancer_recette",
@@ -682,7 +696,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            names(false)[24..27],
+            names(false)[25..28],
             [
                 "observer_element",
                 "ne_plus_observer",
@@ -690,7 +704,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            names(false)[6..9],
+            names(false)[7..10],
             ["lister_canevas", "lire_canevas", "ajouter_note"]
         );
     }

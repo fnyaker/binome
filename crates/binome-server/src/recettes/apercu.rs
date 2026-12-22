@@ -15,6 +15,8 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpStream, UnixStream};
 
 use crate::AppState;
+use crate::acces::{Coupure, jusqu_a};
+use crate::cartes::origine::Sujet;
 
 const PREFIXE: &str = "apercu-";
 const SUFFIXE: &str = ".localhost";
@@ -26,6 +28,83 @@ pub(crate) enum Cible {
     Unix(PathBuf),
     /// Un port du PC.
     Tcp(u16),
+}
+
+/// Début du nom des cookies qui ouvrent un aperçu vu de loin.
+pub(crate) const COOKIE: &str = "binome-apercu-";
+
+/// D'où l'humain regarde l'aperçu.
+pub(crate) struct Vue {
+    /// L'origine WebSocket de l'application, pour sa politique.
+    ws: String,
+    /// Vue d'un autre appareil : son origine, et celle que l'application
+    /// croit avoir. Les outils de développement refusent les noms inconnus.
+    masque: Option<(String, String)>,
+}
+
+impl Vue {
+    /// Sur le PC : l'hôte de la requête.
+    pub(crate) fn locale(hote: &str) -> Self {
+        Self {
+            ws: format!("ws://{hote}"),
+            masque: None,
+        }
+    }
+
+    pub(crate) fn distante(hote: &str, port: u16) -> Self {
+        Self {
+            ws: format!("wss://{hote}"),
+            masque: Some((
+                format!("https://{hote}"),
+                format!("http://localhost:{port}"),
+            )),
+        }
+    }
+
+    fn vers_l_application(&self, h: &mut HeaderMap) {
+        let Some((vraie, crue)) = &self.masque else {
+            return;
+        };
+        let mettre = |h: &mut HeaderMap, nom, v: &str| {
+            if let Ok(v) = HeaderValue::from_str(v) {
+                h.insert(nom, v);
+            }
+        };
+        mettre(h, header::HOST, crue.trim_start_matches("http://"));
+        // Les cookies ne distinguent pas les ports : sans cela, une application
+        // recevrait le billet des autres.
+        let autres: Vec<String> = h
+            .get_all(header::COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .flat_map(|v| v.split(';'))
+            .map(|c| c.trim().to_string())
+            .filter(|c| !c.is_empty() && !c.starts_with(COOKIE))
+            .collect();
+        h.remove(header::COOKIE);
+        if !autres.is_empty() {
+            mettre(h, header::COOKIE, &autres.join("; "));
+        }
+        for nom in [header::ORIGIN, header::REFERER] {
+            let suite = h.get(&nom).and_then(|v| v.to_str().ok());
+            if let Some(suite) = suite.and_then(|v| v.strip_prefix(vraie.as_str())) {
+                let v = format!("{crue}{suite}");
+                mettre(h, nom, &v);
+            }
+        }
+    }
+
+    /// Une redirection absolue ramène à l'origine vue de l'appareil.
+    fn vers_le_navigateur(&self, h: &mut HeaderMap) {
+        let Some((vraie, crue)) = &self.masque else {
+            return;
+        };
+        let suite = h.get(header::LOCATION).and_then(|v| v.to_str().ok());
+        let suite = suite.and_then(|v| v.strip_prefix(crue.as_str()));
+        if let Some(v) = suite.and_then(|s| format!("{vraie}{s}").parse().ok()) {
+            h.insert(header::LOCATION, v);
+        }
+    }
 }
 
 trait Flux: AsyncRead + AsyncWrite + Send + Unpin {}
@@ -81,8 +160,8 @@ pub(crate) fn adresse(billet: &str, port: u16) -> String {
 
 /// La politique d'une page dont le réseau est en liste blanche : elle-même,
 /// et les domaines permis à la recette.
-fn csp(hote: &str, domaines: &[String]) -> String {
-    let mut sources = format!("'self' ws://{hote} data: blob: 'unsafe-inline' 'unsafe-eval'");
+fn csp(ws: &str, domaines: &[String]) -> String {
+    let mut sources = format!("'self' {ws} data: blob: 'unsafe-inline' 'unsafe-eval'");
     for d in domaines {
         sources.push_str(&format!(" https://{d} https://*.{d} wss://{d} wss://*.{d}"));
     }
@@ -91,7 +170,7 @@ fn csp(hote: &str, domaines: &[String]) -> String {
 
 /// Ce que Binome change aux en-têtes de l'application : rien n'interdit de
 /// la montrer dans une carte, et sa page garde les limites du réseau.
-fn regler_entetes(h: &mut HeaderMap, hote: &str, domaines: Option<&[String]>) {
+fn regler_entetes(h: &mut HeaderMap, ws: &str, domaines: Option<&[String]>) {
     h.remove(header::X_FRAME_OPTIONS);
     let politiques: Vec<HeaderValue> = h
         .get_all(header::CONTENT_SECURITY_POLICY)
@@ -115,7 +194,7 @@ fn regler_entetes(h: &mut HeaderMap, hote: &str, domaines: Option<&[String]>) {
         h.append(header::CONTENT_SECURITY_POLICY, p);
     }
     if let Some(domaines) = domaines {
-        if let Ok(v) = HeaderValue::from_str(&csp(hote, domaines)) {
+        if let Ok(v) = HeaderValue::from_str(&csp(ws, domaines)) {
             h.append(header::CONTENT_SECURITY_POLICY, v);
         }
         // Le navigateur refuse aussi ce que la CSP ne couvre pas (WebRTC).
@@ -142,25 +221,28 @@ fn absente(texte: &'static str) -> Response {
         .into_response()
 }
 
+/// Les en-têtes de la réponse, tels que le navigateur doit les voir.
+fn finir(vue: &Vue, domaines: Option<&[String]>, mut r: Response) -> Response {
+    vue.vers_le_navigateur(r.headers_mut());
+    regler_entetes(r.headers_mut(), &vue.ws, domaines);
+    r
+}
+
 /// Relaie une requête du navigateur vers l'application montrée, WebSocket
-/// compris (le rechargement à chaud des outils en dépend).
-pub(crate) async fn servir(s: &AppState, billet: &str, mut req: Request) -> Response {
-    let Some((projet, recette)) = s.origine().recette(billet) else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    let montree = s
-        .room(&projet)
-        .ok()
-        .and_then(|r| r.recette_montree(&recette));
+/// compris (le rechargement à chaud des outils en dépend). `coupure` arrête ce
+/// qui dure : un WebSocket, une réponse qui ne finit pas.
+pub(crate) async fn servir(
+    s: &AppState,
+    (projet, recette): &Sujet,
+    vue: Vue,
+    coupure: Coupure,
+    mut req: Request,
+) -> Response {
+    let montree = s.room(projet).ok().and_then(|r| r.recette_montree(recette));
     let Some((cible, domaines)) = montree.and_then(|e| Some((e.cible()?, e.domaines()))) else {
         return absente("L'application ne tourne pas.");
     };
-    let hote = req
-        .headers()
-        .get(header::HOST)
-        .and_then(|h| h.to_str().ok())
-        .unwrap_or_default()
-        .to_string();
+    vue.vers_l_application(req.headers_mut());
     let chemin = req.uri().path_and_query().map_or("/", |p| p.as_str());
     *req.uri_mut() = chemin.parse::<Uri>().unwrap_or_default();
     let montant = hyper::upgrade::on(&mut req);
@@ -170,15 +252,20 @@ pub(crate) async fn servir(s: &AppState, billet: &str, mut req: Request) -> Resp
     };
     if reponse.status() == StatusCode::SWITCHING_PROTOCOLS {
         let descendant = hyper::upgrade::on(&mut reponse);
-        tokio::spawn(async move {
+        let relais = async move {
             if let (Ok(a), Ok(b)) = tokio::join!(montant, descendant) {
                 let (mut a, mut b) = (TokioIo::new(a), TokioIo::new(b));
                 let _ = tokio::io::copy_bidirectional(&mut a, &mut b).await;
             }
-        });
+        };
+        tokio::spawn(futures_util::future::select(coupure, Box::pin(relais)));
+        return finir(&vue, domaines.as_deref(), reponse.map(Body::new));
     }
-    regler_entetes(reponse.headers_mut(), &hote, domaines.as_deref());
-    reponse.map(Body::new)
+    finir(
+        &vue,
+        domaines.as_deref(),
+        jusqu_a(coupure, reponse.map(Body::new)),
+    )
 }
 
 #[cfg(test)]
@@ -217,7 +304,7 @@ mod tests {
             libre[header::CONTENT_SECURITY_POLICY],
             "img-src 'self'; script-src x"
         );
-        regler_entetes(&mut h, "h:1", Some(&["exemple.fr".into()]));
+        regler_entetes(&mut h, "ws://h:1", Some(&["exemple.fr".into()]));
         let politiques: Vec<&str> = h
             .get_all(header::CONTENT_SECURITY_POLICY)
             .iter()
@@ -233,5 +320,55 @@ mod tests {
             "(response-origin \"https://exemple.fr\" \"https://*.exemple.fr\")"
         );
         assert!(!h.contains_key(header::X_FRAME_OPTIONS));
+    }
+
+    #[test]
+    fn de_loin_l_application_se_croit_sur_le_pc() {
+        let v = Vue::distante("pc.x:72", 72);
+        assert_eq!(v.ws, "wss://pc.x:72");
+        let mut h = HeaderMap::new();
+        for (nom, valeur) in [
+            ("host", "pc.x:72"),
+            ("origin", "https://pc.x:72"),
+            ("referer", "https://pc.x:72/a?b"),
+            ("cookie", "s=1; binome-apercu-72=x"),
+            ("cookie", "binome-apercu-73=y; t=2"),
+        ] {
+            h.append(nom, HeaderValue::from_static(valeur));
+        }
+        v.vers_l_application(&mut h);
+        assert_eq!(h["host"], "localhost:72");
+        assert_eq!(h["origin"], "http://localhost:72");
+        assert_eq!(h["referer"], "http://localhost:72/a?b");
+        let cookies: Vec<_> = h.get_all("cookie").iter().collect();
+        assert_eq!(cookies, ["s=1; t=2"], "jamais le billet d'un aperçu");
+        let mut autre = HeaderMap::new();
+        autre.insert("origin", HeaderValue::from_static("https://ailleurs"));
+        autre.insert("cookie", HeaderValue::from_static("binome-apercu-72=x"));
+        v.vers_l_application(&mut autre);
+        assert_eq!(
+            autre["origin"], "https://ailleurs",
+            "une autre origine reste elle-même"
+        );
+        assert!(!autre.contains_key("cookie"));
+
+        let mener = |v: &Vue, ou: &'static str| {
+            let mut h = HeaderMap::new();
+            h.insert("location", HeaderValue::from_static(ou));
+            v.vers_le_navigateur(&mut h);
+            h["location"].to_str().unwrap().to_string()
+        };
+        assert_eq!(mener(&v, "http://localhost:72/x"), "https://pc.x:72/x");
+        assert_eq!(mener(&v, "/x"), "/x");
+        let ici = Vue::locale("a:1");
+        assert_eq!(ici.ws, "ws://a:1");
+        assert_eq!(
+            mener(&ici, "http://localhost:72/x"),
+            "http://localhost:72/x"
+        );
+        let mut h = HeaderMap::new();
+        h.insert("host", HeaderValue::from_static("a:1"));
+        ici.vers_l_application(&mut h);
+        assert_eq!(h["host"], "a:1");
     }
 }

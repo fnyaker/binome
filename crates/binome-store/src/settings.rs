@@ -81,6 +81,95 @@ pub enum VoiceEngine {
     Off,
 }
 
+/// Que faire d'une demande dictée pendant que l'agent travaille (voir
+/// `docs/conversation-vocale.md`).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum VoiceBusy {
+    /// Elle attend la fin du tour.
+    #[default]
+    Wait,
+    /// Elle l'interrompt.
+    Interrupt,
+}
+
+/// À quel point le micro ouvert retient un son pour de la voix.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum VoiceSensitivity {
+    Low,
+    #[default]
+    Normal,
+    High,
+}
+
+/// Les phrases qui commandent la conversation, au lieu d'être envoyées.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VoiceWords {
+    /// Arrête les agents.
+    pub stop: Vec<String>,
+    /// L'humain n'a pas fini.
+    pub wait: Vec<String>,
+    /// Oublie la demande en cours.
+    pub cancel: Vec<String>,
+}
+
+impl Default for VoiceWords {
+    fn default() -> Self {
+        let liste = |m: &[&str]| m.iter().map(|m| m.to_string()).collect();
+        Self {
+            stop: liste(&["arrête", "arrête tout", "arrête-toi", "stop"]),
+            wait: liste(&["attends", "je continue", "une seconde"]),
+            cancel: liste(&["annule", "annule ça", "oublie", "oublie ça"]),
+        }
+    }
+}
+
+/// Silence qui finit une demande, en ms. Reprendre la parole pendant le délai
+/// qui suit la rouvre : l'humain a la somme des deux pour réfléchir.
+pub const DEFAULT_VOICE_PAUSE_MS: u32 = 800;
+/// Délai pour annuler une demande avant son envoi, en ms.
+pub const DEFAULT_VOICE_DELAY_MS: u32 = 500;
+
+/// La pause va de 300 ms à 10 s : plus courte, elle couperait les phrases.
+pub fn validate_voice_pause(ms: u32) -> Result<(), String> {
+    if (300..=10_000).contains(&ms) {
+        return Ok(());
+    }
+    Err("la pause qui finit une demande va de 300 à 10000 ms".into())
+}
+
+pub fn validate_voice_delay(ms: u32) -> Result<(), String> {
+    if ms <= 10_000 {
+        return Ok(());
+    }
+    Err("le délai avant l'envoi va de 0 à 10000 ms".into())
+}
+
+/// Vide (pas de condenseur), ou `<serveur local>/<modèle>`.
+pub fn validate_condenser(c: &str) -> Result<(), String> {
+    let nomme = c
+        .split_once('/')
+        .is_some_and(|(s, m)| !s.is_empty() && !m.is_empty());
+    if c.is_empty() || (nomme && c.len() <= 200 && !c.chars().any(char::is_control)) {
+        return Ok(());
+    }
+    Err(format!(
+        "condenseur invalide : « {c} » (un modèle d'un serveur local de ce PC)"
+    ))
+}
+
+fn validate_voice_words(w: &VoiceWords) -> Result<(), String> {
+    for liste in [&w.stop, &w.wait, &w.cancel] {
+        let mots = liste.iter().map(|m| m.trim().chars().count());
+        if liste.len() > 20 || mots.clone().any(|n| n == 0 || n > 40) {
+            return Err("vingt phrases par commande au plus, de 1 à 40 caractères".into());
+        }
+    }
+    Ok(())
+}
+
 /// Touche « maintenir pour parler ».
 pub const DEFAULT_VOICE_SHORTCUT: &str = "Ctrl+Space";
 
@@ -125,6 +214,10 @@ pub fn validate_models_dir(dir: Option<&str>) -> Result<(), String> {
 pub fn validate_voice(s: &Settings) -> Result<(), String> {
     validate_language(&s.voice_language)?;
     validate_voice_model(&s.voice_model)?;
+    validate_voice_pause(s.voice_pause)?;
+    validate_voice_delay(s.voice_delay)?;
+    validate_condenser(&s.voice_condenser)?;
+    validate_voice_words(&s.voice_words)?;
     validate_models_dir(s.models_dir.as_deref())
 }
 
@@ -190,6 +283,9 @@ pub struct Settings {
     /// Serveurs MCP proposés aux agents de tous les projets (voir
     /// `docs/serveurs-mcp.md`).
     pub mcp_servers: Vec<crate::serveurs_mcp::ServeurMcp>,
+    /// L'accès depuis un autre appareil, réglé par `/api/acces` (voir
+    /// `docs/acces-distant.md`).
+    pub remote: crate::acces::AccesDistant,
     /// Mode d'approbation de chaque catégorie ; absente : demander à chaque
     /// fois (voir `docs/securite.md`).
     pub approvals: BTreeMap<ApprovalKind, ApprovalMode>,
@@ -225,6 +321,15 @@ pub struct Settings {
     pub voice_auto_send: bool,
     /// Touche « maintenir pour parler ».
     pub voice_shortcut: String,
+    /// Conversation vocale (voir `docs/conversation-vocale.md`) : silence qui
+    /// finit une demande, puis délai pour l'annuler, en ms.
+    pub voice_pause: u32,
+    pub voice_delay: u32,
+    /// Le petit modèle local qui condense la demande ; vide : aucun.
+    pub voice_condenser: String,
+    pub voice_busy: VoiceBusy,
+    pub voice_sensitivity: VoiceSensitivity,
+    pub voice_words: VoiceWords,
     /// Dossier des modèles ; absent : `~/Binome/modeles`.
     pub models_dir: Option<String>,
     /// Réseau des cartes : carte par carte par défaut (voir `docs/cartes.md`).
@@ -329,6 +434,7 @@ impl Default for Settings {
             subagent_limit: DEFAULT_SUBAGENT_LIMIT,
             extra_folders: Vec::new(),
             mcp_servers: Vec::new(),
+            remote: Default::default(),
             approvals: BTreeMap::new(),
             cpus: Limit::Auto,
             memory: Limit::Auto,
@@ -345,6 +451,12 @@ impl Default for Settings {
             voice_language: "auto".into(),
             voice_auto_send: false,
             voice_shortcut: DEFAULT_VOICE_SHORTCUT.into(),
+            voice_pause: DEFAULT_VOICE_PAUSE_MS,
+            voice_delay: DEFAULT_VOICE_DELAY_MS,
+            voice_condenser: String::new(),
+            voice_busy: VoiceBusy::default(),
+            voice_sensitivity: VoiceSensitivity::default(),
+            voice_words: VoiceWords::default(),
             models_dir: None,
             card_network: binome_core::cartes::CardNetwork::Ask,
             card_history: true,
@@ -942,5 +1054,48 @@ mod tests {
         assert!(confirms_delete("Calcul quantique", "  Supprimer   CALCUL "));
         assert!(!confirms_delete("Calcul quantique", "supprimer"));
         assert!(!confirms_delete("Calcul quantique", "supprimer quantique"));
+    }
+
+    #[test]
+    fn la_conversation_vocale_a_ses_defauts_et_ses_bornes() {
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!((s.voice_pause, s.voice_delay), (800, 500));
+        assert_eq!(s.voice_condenser, "");
+        assert_eq!(s.voice_busy, VoiceBusy::Wait);
+        assert_eq!(s.voice_sensitivity, VoiceSensitivity::Normal);
+        assert!(s.voice_words.stop.contains(&"arrête".to_string()));
+        for (ms, ok) in [(299, false), (300, true), (10_000, true), (10_001, false)] {
+            assert_eq!(validate_voice_pause(ms).is_ok(), ok, "{ms}");
+        }
+        assert!(validate_voice_delay(0).is_ok() && validate_voice_delay(10_000).is_ok());
+        assert!(validate_voice_delay(10_001).is_err());
+        let long = format!("ollama/{}", "a".repeat(193));
+        for ok in ["", "ollama/qwen3:4b", "omarchy/org/modele", &long] {
+            assert!(validate_condenser(ok).is_ok(), "{ok}");
+        }
+        let trop = format!("{long}a");
+        for bad in ["qwen", "/qwen", "ollama/", "ollama/a\nb", &trop] {
+            assert!(validate_condenser(bad).is_err(), "{bad}");
+        }
+        let avec = |f: &dyn Fn(&mut Settings)| {
+            let mut s = Settings::default();
+            f(&mut s);
+            validate_voice(&s)
+        };
+        assert!(avec(&|s| s.voice_pause = 0).unwrap_err().contains("pause"));
+        assert!(
+            avec(&|s| s.voice_delay = 20_000)
+                .unwrap_err()
+                .contains("délai")
+        );
+        assert!(
+            avec(&|s| s.voice_condenser = "x".into())
+                .unwrap_err()
+                .contains("condenseur")
+        );
+        assert!(avec(&|s| s.voice_words.stop = vec!["a".repeat(40); 20]).is_ok());
+        assert!(avec(&|s| s.voice_words.stop = vec!["a".into(); 21]).is_err());
+        assert!(avec(&|s| s.voice_words.wait = vec!["a".repeat(41)]).is_err());
+        assert!(avec(&|s| s.voice_words.cancel = vec![" ".into()]).is_err());
     }
 }

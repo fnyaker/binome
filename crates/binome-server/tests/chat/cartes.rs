@@ -64,6 +64,7 @@ impl Env {
             .send()
             .await
             .unwrap();
+        assert_eq!(r.headers()["x-frame-options"], "DENY", "{chemin}");
         r.headers()["content-security-policy"]
             .to_str()
             .unwrap()
@@ -1222,6 +1223,37 @@ async fn the_card_origin_serves_the_page_with_a_strict_policy() {
 
     // La page, par l'origine des cartes (nom local exigé).
     let billet = autre.split("/c/").nth(1).unwrap();
+    // Figée, elle repart sous un nom à elle, donc dans son processus.
+    let seule: Value = e
+        .get_carte(&id, "/adresse?hote=localhost&gels=2")
+        .await
+        .json()
+        .await
+        .unwrap();
+    let nom = format!("carte-{billet}-2.localhost:{port}");
+    assert_eq!(seule["adresse"], format!("http://{nom}/c/{billet}"));
+    let sous = |hote: String| {
+        http()
+            .get(format!("http://{origine}/c/{billet}"))
+            .header("host", hote)
+    };
+    let page = sous(nom.clone()).send().await.unwrap();
+    assert_eq!(page.status(), 200);
+    let csp = page.headers()["content-security-policy"].to_str().unwrap();
+    assert!(csp.contains(&format!("img-src http://{nom} ")), "{csp}");
+    let dehors = sous(nom.clone()).header("x-forwarded-for", "10.0.0.9");
+    assert_eq!(dehors.send().await.unwrap().status(), 403);
+    for faux in [
+        format!("carte-{billet}-2.localhost.mal.exemple"),
+        "carte-a.b.localhost".into(),
+        "x-a.localhost".into(),
+    ] {
+        assert_eq!(
+            sous(faux.clone()).send().await.unwrap().status(),
+            403,
+            "{faux}"
+        );
+    }
     let page = http()
         .get(format!("http://{origine}/c/{billet}?theme=papier"))
         .header("host", format!("localhost:{port}"))
@@ -1458,14 +1490,16 @@ async fn the_card_origin_serves_the_theme_the_bridge_and_the_libraries() {
 }
 
 /// Une carte qui change sa propre adresse ferait sortir ce qu'elle a lu : la
-/// page de Binome ne laisse ses cadres aller que sur l'origine des cartes.
+/// page de Binome ne laisse ses cadres aller que sur l'origine des cartes. Et
+/// aucune page, même du même site (un aperçu), ne met Binome dans un cadre :
+/// elle y détournerait les clics de l'humain.
 #[tokio::test]
 async fn the_page_only_frames_the_origin_of_the_cards() {
     let e = env(two_agents()).await;
     for chemin in ["/", "/index.html", "/projet/x"] {
         assert_eq!(
             e.cadres_permis(chemin).await,
-            "frame-src 'none'; object-src 'none'"
+            "frame-src 'none'; object-src 'none'; frame-ancestors 'none'"
         );
     }
     let origine = e.cartes_origine().await;
@@ -1480,8 +1514,12 @@ async fn the_page_only_frames_the_origin_of_the_cards() {
         assert_eq!(
             e.cadres_permis(chemin).await,
             format!(
-                "frame-src http://localhost:{port} http://127.0.0.1:{port} http://*.localhost:{port}; object-src 'none'"
+                "frame-src http://localhost:{port} http://127.0.0.1:{port} http://*.localhost:{port}; object-src 'none'; frame-ancestors 'none'"
             )
         );
     }
+    // Les cartes, elles, se montrent dans l'interface.
+    let pont = http().get(format!("http://{origine}/pont.js"));
+    let pont = pont.send().await.unwrap();
+    assert!(!pont.headers().contains_key("x-frame-options"));
 }

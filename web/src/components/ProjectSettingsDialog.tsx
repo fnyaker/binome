@@ -359,6 +359,7 @@ export default function ProjectSettingsDialog(props: {
               onProjet={(o) => save(agents(), { overrides: o })}
               onAgent={(a) => save(replaceAgent(agents(), a))}
               modeles={modeles()}
+              serveurs={discovery()?.localServers}
             />
           )}
         </Show>

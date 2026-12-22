@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use axum::Json;
 use axum::body::Body;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use base64::Engine as _;
@@ -25,6 +25,7 @@ use serde_json::{Value, json};
 
 use super::api::{Refus, salle_et_carte};
 use crate::AppState;
+use crate::acces::Associe;
 use crate::chat::securite::ARCHIVED_TOOL_TEXT;
 use crate::fichiers::{Contenu, Depot, Racines, deposer as copier_depot, lire_contenu};
 use crate::room::{ENGINE_CONN, Room};
@@ -267,6 +268,7 @@ fn fichier_lu(
 pub(crate) async fn lire(
     State(s): State<AppState>,
     Path((projet, carte)): Path<(String, String)>,
+    appareil: Option<Extension<Associe>>,
     Query(q): Query<DemandeChemin>,
 ) -> Result<Json<Value>, Refus> {
     let (_, chemin, reel) = fichier_lu(&s, &projet, &carte, &q.chemin)?;
@@ -278,7 +280,9 @@ pub(crate) async fn lire(
             "base64": base64::engine::general_purpose::STANDARD.encode(octets),
         }),
         Contenu::Gros { taille, texte } => {
-            let jeton = s.origine().jeton_fichiers(&projet, &carte);
+            let jeton = s
+                .origine()
+                .jeton_fichiers(&projet, &carte, appareil.map(|Extension(a)| a));
             json!({
                 "sorte": "url",
                 "url": adresse_fichier(&jeton, &chemin),
@@ -294,10 +298,13 @@ pub(crate) async fn lire(
 pub(crate) async fn url(
     State(s): State<AppState>,
     Path((projet, carte)): Path<(String, String)>,
+    appareil: Option<Extension<Associe>>,
     Query(q): Query<DemandeChemin>,
 ) -> Result<Json<Value>, Refus> {
     let (_, chemin, _) = fichier_lu(&s, &projet, &carte, &q.chemin)?;
-    let jeton = s.origine().jeton_fichiers(&projet, &carte);
+    let jeton = s
+        .origine()
+        .jeton_fichiers(&projet, &carte, appareil.map(|Extension(a)| a));
     Ok(Json(json!({ "url": adresse_fichier(&jeton, &chemin) })))
 }
 

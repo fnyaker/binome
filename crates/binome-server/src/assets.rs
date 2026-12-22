@@ -23,9 +23,15 @@ const MISSING_UI: &str = "<!doctype html><meta charset=utf-8><title>Binome</titl
 <p>puis rechargez cette page.</p>";
 
 pub async fn serve(State(s): State<AppState>, uri: Uri) -> Response {
-    let politique = s.origine().politique_interface();
+    let distants = s.acces().actif().map(|a| a.cadres());
+    let politique = s
+        .origine()
+        .politique_interface(distants.as_deref().unwrap_or_default());
     (
-        [(header::CONTENT_SECURITY_POLICY, politique)],
+        [
+            (header::CONTENT_SECURITY_POLICY, politique.as_str()),
+            (header::X_FRAME_OPTIONS, "DENY"),
+        ],
         contenu(&uri),
     )
         .into_response()

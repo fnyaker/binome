@@ -90,6 +90,14 @@ origine** du moteur :
   **site** que l'interface : Chromium la fait tourner dans un autre processus,
   et une carte qui boucle ne fige pas l'interface (§ 4).
 
+Les cartes partagent ce processus : une carte qui boucle les fige toutes. Au
+premier gel à plusieurs, l'interface les recharge chacune sous un nom à elle
+(`carte-<billet>-<n>.localhost`, donc un site et un processus par carte), sans
+accuser personne ; celle qui se fige encore est la coupable, et repart sous un
+nouveau nom quand on la recharge. Un processus par carte dès le départ
+prendrait trop de mémoire. Un navigateur qui ne joint pas les noms
+`*.localhost`, ou un autre appareil, garde le processus commun.
+
 L'interface demande l'adresse d'une carte au moteur :
 `GET /api/projects/{id}/cartes/{carte}/adresse?hote=<nom de la page>` →
 `{ "adresse": "http://localhost:7071/c/<billet>", "reseau": { "sorte", "origines" } }`
@@ -166,8 +174,8 @@ essaie :
 
 - *changer sa propre adresse* (`location.href = "https://…?secret"`) : la page
   de Binome est servie avec `Content-Security-Policy: frame-src O` (les deux
-  noms locaux de l'origine des cartes, et ses noms `*.localhost`, ceux des
-  aperçus, qu'un billet au hasard protège ; `'none'` si elle n'est pas démarrée),
+  noms locaux de l'origine des cartes, et ses noms `*.localhost`, ceux d'une
+  carte figée et des aperçus, qu'un billet au hasard protège ; `'none'` si elle n'est pas démarrée),
   donc le navigateur refuse au cadre toute autre adresse ;
 - *WebRTC* : la page de la carte porte `Connection-Allowlist:
   (response-origin "https://api.exemple.fr" …)`, avec les seules origines
@@ -673,7 +681,8 @@ manquants sont créés sous la racine.
 `postMessage` : la carte le charge par
 `/f/{jeton}/projet/…` (ou `/f/{jeton}/dossiers/<nom>/…`) sur l'origine des
 cartes. Le jeton (aléatoire, autre que le billet de sa page) vaut pour cette
-carte seule, tant que le moteur tourne ; le manifeste est relu à chaque requête ;
+carte et ce lecteur (le PC, ou un appareil associé) seuls, tant que le moteur
+tourne et que l'appareil n'est pas révoqué ; le manifeste est relu à chaque requête ;
 la réponse est envoyée par morceaux de 64 Kio, avec
 `Access-Control-Allow-Origin: *`, `nosniff`, `no-store` et
 `Content-Security-Policy: sandbox; default-src 'none'`. Tout refus répond 404.

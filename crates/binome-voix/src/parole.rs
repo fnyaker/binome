@@ -60,7 +60,7 @@ const fn frames(ms: usize) -> usize {
 pub struct EnergyDetector;
 
 /// Énergie d'une trame, en dB pleine échelle.
-fn level_db(frame: &[f32]) -> f64 {
+pub(crate) fn level_db(frame: &[f32]) -> f64 {
     let power = frame.iter().map(|&v| (v as f64).powi(2)).sum::<f64>() / frame.len() as f64;
     10.0 * (power + 1e-24).log10()
 }

@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+
+import type { ElementJSON } from "../schema";
+import { listeCartes, voisines } from "./liste";
+
+const el = (p: Partial<ElementJSON>): ElementJSON => ({ canvas: "root", kind: "note", x: 0, y: 0, w: 100, h: 100, text: "", ...p });
+
+describe("la liste des cartes d'un canevas", () => {
+  it("se lit de haut en bas, puis de gauche à droite, et laisse les autres canevas", () => {
+    const l = listeCartes(
+      {
+        bas: el({ y: 500, text: "Bas" }),
+        droite: el({ x: 300, text: "Droite" }),
+        gauche: el({ x: 10, text: "Gauche" }),
+        ailleurs: el({ canvas: "autre", text: "Ailleurs" }),
+      },
+      "root",
+    );
+    expect(l.map((c) => c.id)).toEqual(["gauche", "droite", "bas"]);
+  });
+
+  it("deux éléments au même endroit gardent toujours le même ordre", () => {
+    expect(listeCartes({ b: el({}), a: el({}) }, "root").map((c) => c.id)).toEqual(["a", "b"]);
+    expect(listeCartes({ a: el({}), b: el({}) }, "root").map((c) => c.id)).toEqual(["a", "b"]);
+  });
+
+  it("donne le titre et le type de chacun", () => {
+    const l = listeCartes(
+      {
+        a: el({ y: 1, text: "\n  Première ligne \nla suite" }),
+        b: el({ y: 2, kind: "carte", text: "Kanban" }),
+        c: el({ y: 3, kind: "carte", text: "Site", manifeste: { apercu: "montrer" } }),
+        d: el({ y: 4, kind: "portal", text: "Étude", target: "sous" }),
+        e: el({ y: 5, text: "  \n " }),
+        f: el({ y: 6, kind: "inconnu", text: "Autre" }),
+      },
+      "root",
+    );
+    expect(l).toEqual([
+      { id: "a", titre: "Première ligne", type: "Note", canevas: undefined },
+      { id: "b", titre: "Kanban", type: "Carte", canevas: undefined },
+      { id: "c", titre: "Site", type: "Aperçu", canevas: undefined },
+      { id: "d", titre: "Étude", type: "Sous-canevas", canevas: "sous" },
+      { id: "e", titre: "Sans titre", type: "Note", canevas: undefined },
+      { id: "f", titre: "Autre", type: "Note", canevas: undefined },
+    ]);
+  });
+});
+
+describe("précédente et suivante", () => {
+  const l = listeCartes(
+    { a: el({ y: 1 }), p: el({ y: 2, kind: "portal", target: "sous" }), b: el({ y: 3 }), c: el({ y: 4 }) },
+    "root",
+  );
+
+  it("saute les sous-canevas, qui s'ouvrent autrement", () => {
+    expect(voisines(l, "a")).toEqual({ precedente: null, suivante: "b", rang: 1, total: 3 });
+    expect(voisines(l, "b")).toEqual({ precedente: "a", suivante: "c", rang: 2, total: 3 });
+    expect(voisines(l, "c")).toEqual({ precedente: "b", suivante: null, rang: 3, total: 3 });
+  });
+
+  it("une carte disparue n'a pas de voisines", () => {
+    expect(voisines(l, "x")).toBeNull();
+  });
+});
