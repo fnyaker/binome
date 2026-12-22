@@ -83,7 +83,7 @@ jobs:
           path: web/reports/stryker-incremental.json
           key: stryker-${{ github.event.pull_request.number }}-${{ hashFiles('web/package-lock.json', 'web/stryker.config.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: stryker-${{ github.event.pull_request.number }}-${{ hashFiles('web/package-lock.json', 'web/stryker.config.json') }}-
-      # Sur une PR : seulement les fichiers .ts qu'elle modifie ; sinon tout.
+      # Sur une PR : seulement les fichiers .ts qu'elle modifie ; la nuit : tout.
       - name: Mutation (Stryker, seuil 95 %)
         working-directory: web
         env:
@@ -95,6 +95,8 @@ jobs:
               | { grep -Ev '\.test\.ts$|vite-env' || true; } | sed 's#^web/##' | paste -sd, -)
             if [ -z "$files" ]; then echo "Aucun fichier .ts modifié"; exit 0; fi
             npx stryker run --incremental --mutate "$files"
+          elif [ "$EVENEMENT" = "push" ]; then
+            echo "Fait par la PR, puis en entier cette nuit"
           else
             npm run mutation
           fi
@@ -112,14 +114,16 @@ jobs:
 
   # Choisit ce qu'il reste à muter et sur combien de machines. Sur une PR : les
   # lignes Rust qu'elle change, moins les mutants tués aux envois précédents dont
-  # la fonction n'a pas bougé depuis (.github/mutants.sh). Sinon : tout.
+  # la fonction n'a pas bougé depuis (.github/mutants.sh). La nuit et à la
+  # demande : tout. Après une fusion : rien, la PR vient de le faire, et 16
+  # machines occupées feraient attendre la PR suivante.
   mutants-plan:
     runs-on: ubuntu-latest
     outputs:
       lots: ${{ steps.tout.outputs.lots || steps.reste.outputs.lots || '[]' }}
     steps:
       - id: tout
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: echo "lots=$(jq -nc '[range(16)]')" >> "$GITHUB_OUTPUT"
       - if: github.event_name == 'pull_request'
         uses: actions/checkout@v7

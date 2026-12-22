@@ -6,7 +6,7 @@ Le moteur est écrit en Rust et sert une interface web sur `127.0.0.1`. Le docum
 
 ## Lancer
 
-Prérequis : Rust 1.85 ou plus récent, Node.js 20 ou plus récent.
+Prérequis : Rust 1.88 ou plus récent, Node.js 20.19 ou 22.12 et plus récent, et de quoi compiler le moteur de dictée (cmake, un compilateur C++ et libclang).
 
 ```sh
 cd web && npm install && npm run build && cd ..
@@ -83,7 +83,7 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 | Mutation Rust | `git diff main... -- 'crates/*.rs' > d.diff && cargo mutants --in-place --in-diff d.diff` | Chaque mutant des lignes changées doit être tué par un test |
 | Mutation front | `cd web && npx stryker run --mutate <fichiers changés>` | Score Stryker ≥ 95 % (rapport dans `web/reports/mutation`) |
 
-Sur une PR, la CI ne mute que ce que la PR change ; la mutation complète (`cargo mutants --in-place`, `npm run mutation`) tourne chaque nuit sur `main`, à chaque push sur `main` et à la demande (onglet Actions, « Run workflow »).
+Sur une PR, la CI ne mute que ce que la PR change ; la mutation complète (`cargo mutants --in-place`, `npm run mutation`) tourne chaque nuit sur `main` et à la demande (onglet Actions, « Run workflow »).
 
 D'un envoi à l'autre d'une même PR, la CI ne remute que ce qui n'est pas déjà tué. Côté Rust, `.github/mutants.sh` retient chaque mutant tué avec une empreinte du texte de sa fonction : la fonction change, il est remuté ; elle se déplace seulement, il ne l'est pas. Le travail `mutants-plan` compte ce qui reste et choisit le nombre de machines (une pour 20 mutants, 16 au plus, aucune s'il ne reste rien). Côté front, c'est `stryker run --incremental`. Les autres tests restent complets à chaque envoi. Essai du script : `.github/mutants-essai.sh`.
 
