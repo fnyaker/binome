@@ -59,8 +59,12 @@ impl Humain {
         .await;
     }
 
-    /// Attend le compteur `counts` (les autres agents comptent aussi).
+    /// Attend que le dernier compteur reçu soit `counts` (les autres agents
+    /// comptent aussi) ; il a pu arriver pendant l'attente d'une autre trame.
     async fn pending(&mut self, counts: Value) {
+        if self.c.pending == counts {
+            return;
+        }
         self.c
             .expect(&format!("compteur {counts}"), |v| {
                 v["type"] == "pending" && v["counts"] == counts
