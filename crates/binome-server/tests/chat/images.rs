@@ -237,6 +237,12 @@ async fn too_many_images_or_a_made_up_one_refuse_the_whole_message() {
     let m = c.expect("le refus", is_message("Binome", "done")).await;
     let texte = m["message"]["text"].as_str().unwrap();
     assert!(texte.contains(" 2 images au plus "), "{texte}");
+    // Juste le nombre permis passe.
+    c.send(dire("@Œil deux", &[&a, &b])).await;
+    let m = c
+        .expect("le message", |v| v["message"]["text"] == "@Œil deux")
+        .await;
+    assert_eq!(m["message"]["images"], json!([a, b]));
     let mut fausse = a.clone();
     fausse["id"] = json!("../project.json");
     c.send(dire("piège", &[&fausse])).await;
