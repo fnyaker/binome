@@ -1,0 +1,248 @@
+//! Le lancement d'une recette (voir `docs/apercu.md`) : où elle tourne (dans
+//! un conteneur du projet, ou sur le PC si les conteneurs sont coupés), avec
+//! quel réseau, quels dossiers et quels secrets. Les droits sont ceux de
+//! l'agent qui la lance, ou ceux du projet pour l'humain.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use binome_agents::acp::AcpCommand;
+use binome_agents::container::{self, Runtime as Engine};
+use binome_core::recettes::{Recette, Recettes};
+use binome_store::coffre::Masque;
+use binome_store::folders;
+use binome_store::heritage::Effective;
+use binome_store::reseau::{NetworkMode, Rules};
+use binome_store::{ProjectAgent, ProjectInfo};
+
+use super::reseau::NetworkPolicy;
+use super::{Chat, resources, runtime_choice};
+use crate::recettes::apercu::Cible;
+use crate::reseau::Gate;
+
+/// Qui lance une recette quand ce n'est pas un agent.
+pub(crate) const RECETTES: &str = "recettes";
+
+/// Une recette prête à partir.
+pub(crate) struct Lancement {
+    pub(crate) programme: AcpCommand,
+    /// Où se lance le programme, sur le PC.
+    pub(crate) dossier: PathBuf,
+    /// Ce qui retire le conteneur à la fin.
+    pub(crate) retirer: Option<AcpCommand>,
+    /// Où répond l'application d'un serveur.
+    pub(crate) cible: Option<Cible>,
+    /// Les seuls domaines que sa page peut joindre (réseau en liste blanche).
+    pub(crate) domaines: Option<Vec<String>>,
+    pub(crate) masque: Arc<Masque>,
+    /// Le réseau filtré du conteneur, ouvert tant que la recette tourne.
+    pub(crate) porte: Option<Gate>,
+}
+
+/// Un port libre du PC, en ce moment.
+fn port_libre() -> Result<u16, String> {
+    std::net::TcpListener::bind(("127.0.0.1", 0))
+        .and_then(|l| l.local_addr())
+        .map(|a| a.port())
+        .map_err(|e| format!("Aucun port libre : {e}."))
+}
+
+/// La commande de la recette. Une construction passe après le reste du PC ;
+/// un serveur répond à l'humain, il garde sa priorité.
+fn programme(r: &Recette) -> Vec<String> {
+    let shell = ["sh", "-c", &r.commande];
+    let mots: &[&str] = if r.serveur { &[] } else { &["nice", "-n", "10"] };
+    mots.iter().chain(&shell).map(|m| m.to_string()).collect()
+}
+
+impl Chat {
+    /// Le projet, l'agent `agent` et les réglages qui valent pour lui.
+    fn droits(
+        &self,
+        agent: Option<&str>,
+    ) -> Result<(ProjectInfo, Option<ProjectAgent>, Effective), String> {
+        let project = self
+            .inner
+            .store
+            .project(&self.inner.project_id)
+            .map_err(|e| format!("Projet illisible : {e}"))?;
+        let trouve = agent
+            .map(|id| {
+                project
+                    .agents
+                    .iter()
+                    .find(|a| a.id == id)
+                    .cloned()
+                    .ok_or("L'agent qui a lancé la recette n'est plus dans le projet.")
+            })
+            .transpose()?;
+        let effective = self
+            .inner
+            .effective(&project, trouve.as_ref().map(|a| &a.overrides));
+        Ok((project, trouve, effective))
+    }
+
+    /// Le moteur de conteneurs des recettes de cet appelant (`None` : le PC).
+    pub(crate) async fn moteur_des_recettes(
+        &self,
+        agent: Option<&str>,
+    ) -> Result<Option<Engine>, String> {
+        let (_, _, effective) = self.droits(agent)?;
+        let discovery = self.inner.agents.snapshot().await;
+        container::pick(
+            &discovery.container_runtimes,
+            runtime_choice(effective.containers),
+        )
+    }
+
+    /// Prépare le lancement de `recette` : l'image (construite si elle
+    /// manque), le réseau, les dossiers et les secrets.
+    pub(crate) async fn preparer_recette(
+        &self,
+        recettes: &Recettes,
+        recette: &Recette,
+        agent: Option<&str>,
+        etape: impl Fn(&str),
+    ) -> Result<Lancement, String> {
+        let inner = &self.inner;
+        let (project, _, effective) = self.droits(agent)?;
+        let appelant = agent.unwrap_or(RECETTES);
+        let settings = inner
+            .store
+            .settings()
+            .map_err(|e| format!("Réglages illisibles : {e}"))?;
+        let secrets = inner.agent_secrets(&settings, &project, appelant).await?;
+        let (travail, dossiers) = self.lieux_carte(agent)?;
+        std::fs::create_dir_all(&travail)
+            .map_err(|e| format!("Dossier de travail inutilisable : {e}."))?;
+        let moteur = self.moteur_des_recettes(agent).await?;
+        let filtered = moteur.is_some() && effective.network != NetworkMode::Unlimited;
+        let port = match (recette.serveur, recette.port) {
+            (false, _) => None,
+            (true, Some(p)) => Some(p),
+            (true, None) => Some(port_libre()?),
+        };
+        let mut lancement = Lancement {
+            programme: AcpCommand {
+                program: PathBuf::new(),
+                args: Vec::new(),
+                env: secrets.clone(),
+            },
+            dossier: travail.join(&recette.dossier),
+            retirer: None,
+            cible: port.map(Cible::Tcp),
+            domaines: None,
+            masque: inner.masque(),
+            porte: None,
+        };
+        let mots = programme(recette);
+        let Some(moteur) = moteur else {
+            if !lancement.dossier.is_dir() {
+                return Err(format!(
+                    "Le dossier « {} » de la recette n'existe pas.",
+                    recette.dossier
+                ));
+            }
+            lancement.programme.program = mots[0].clone().into();
+            lancement.programme.args = mots[1..].to_vec();
+            let env = &mut lancement.programme.env;
+            env.extend(port.map(|p| ("PORT".to_string(), p.to_string())));
+            // Un outil qui ouvre un navigateur en ouvrirait un à chaque relance.
+            env.push(("BROWSER".into(), "none".into()));
+            return Ok(lancement);
+        };
+
+        let image = container::ensure_recettes_image(&moteur, recettes, etape).await?;
+        let rate = |e: std::io::Error| format!("Conteneur de la recette : {e}.");
+        let caches = crate::recettes::dossier_caches(&inner.store, &inner.project_id);
+        std::fs::create_dir_all(&caches).map_err(rate)?;
+        let caches = caches.canonicalize().map_err(rate)?;
+        let travail = travail.canonicalize().map_err(rate)?;
+        let mut env = vec!["BROWSER=none".to_string()];
+        env.extend(port.map(|p| format!("PORT={p}")));
+        let network = if filtered {
+            // Les modèles locaux, que l'application peut appeler ; pas le
+            // moteur : une recette n'a rien à lui demander.
+            let moteur_http = inner.mcp.port();
+            let mut relays = inner.relayed_ports().await;
+            relays.retain(|p| *p != moteur_http && Some(*p) != port);
+            let policy = NetworkPolicy {
+                inner: Arc::downgrade(inner),
+                agent_id: appelant.to_string(),
+                harness: String::new(),
+                session: Arc::default(),
+            };
+            let gate =
+                crate::reseau::open_gate(Arc::new(policy), &relays, Arc::default()).map_err(rate)?;
+            let dir = gate.dir().to_path_buf();
+            if let Some(p) = port {
+                env.push(container::app_entry(p));
+                lancement.cible = Some(Cible::Unix(dir.join(container::APP_SOCKET)));
+            }
+            if effective.network == NetworkMode::Allowlist {
+                lancement.domaines = Some(Rules::of(&effective, "").domains);
+            }
+            lancement.porte = Some(gate);
+            container::NetworkPlan::Filtered { dir, relays }
+        } else {
+            container::NetworkPlan::Host
+        };
+        let mounts: Vec<container::Mount> = dossiers
+            .into_iter()
+            .filter(|c| c.problem.is_none())
+            .map(|c| container::Mount {
+                target: folders::mount_point(&c.folder.name),
+                host: c.folder.path.into(),
+                write: c.folder.write,
+            })
+            .collect();
+        let limites = resources(&effective);
+        let options = container::RunOptions {
+            project: inner.project_id.clone(),
+            volumes: container::volumes(moteur.kind, &mounts, container::selinux_enabled()),
+            cpus: limites.cpus,
+            memory: limites.memory,
+            network,
+            pass_env: secrets.iter().map(|(name, _)| name.clone()).collect(),
+        };
+        let suffixe = binome_core::new_id();
+        let nom = container::container_name(&inner.project_id, RECETTES, &suffixe[..6]);
+        let workdir = match recette.dossier.trim_matches('/') {
+            "" => super::CONTAINER_WORKDIR.to_string(),
+            d => format!("{}/{d}", super::CONTAINER_WORKDIR),
+        };
+        let mut commande = container::run_program(
+            &moteur,
+            container::Run {
+                image: &image,
+                name: &nom,
+                project_dir: &travail,
+                home: &caches,
+                workdir: &workdir,
+                env,
+                program: mots,
+            },
+            &options,
+        );
+        commande.env.extend(secrets);
+        lancement.programme = commande;
+        lancement.dossier = travail;
+        lancement.retirer = Some(container::remove_command(&moteur, &nom));
+        Ok(lancement)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_build_runs_after_the_rest_a_server_does_not() {
+        let lire = |serveur: bool| -> Recette {
+            serde_json::from_value(serde_json::json!({ "commande": "a && b", "serveur": serveur }))
+                .unwrap()
+        };
+        assert_eq!(programme(&lire(false)), ["nice", "-n", "10", "sh", "-c", "a && b"]);
+        assert_eq!(programme(&lire(true)), ["sh", "-c", "a && b"]);
+    }
+}

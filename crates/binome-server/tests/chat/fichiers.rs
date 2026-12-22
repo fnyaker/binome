@@ -11,14 +11,14 @@ use super::*;
 
 impl Env {
     /// Le dossier de travail du projet (`espace-agents` par défaut).
-    fn travail(&self) -> PathBuf {
+    pub(crate) fn travail(&self) -> PathBuf {
         let d = self.data.path().join(&self.project).join("espace-agents");
         std::fs::create_dir_all(&d).unwrap();
         d
     }
 
     /// Écrit un fichier du dossier de travail.
-    fn ecrire_fichier(&self, chemin: &str, contenu: impl AsRef<[u8]>) {
+    pub(crate) fn ecrire_fichier(&self, chemin: &str, contenu: impl AsRef<[u8]>) {
         let p = self.travail().join(chemin);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, contenu).unwrap();
@@ -75,7 +75,7 @@ impl Env {
 
 impl Env {
     /// Démarre l'origine des cartes : son adresse.
-    async fn origine_des_cartes(&self) -> String {
+    pub(crate) async fn origine_des_cartes(&self) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let host = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
         tokio::spawn(binome_server::serve_cards(listener, self.state.clone()));
@@ -104,11 +104,11 @@ impl Env {
     }
 }
 
-fn is_permission(v: &Value) -> bool {
+pub(crate) fn is_permission(v: &Value) -> bool {
     v["type"] == "permission"
 }
 
-fn json_de(body: &str) -> Value {
+pub(crate) fn json_de(body: &str) -> Value {
     serde_json::from_str(body).unwrap_or_else(|_| panic!("pas du JSON : {body}"))
 }
 

@@ -61,6 +61,8 @@ pub struct Room {
     pub(crate) liens: crate::cartes::fichiers::Liens,
     /// Les captures d'écran qui attendent dans le compositeur.
     pub(crate) captures: crate::images::Captures,
+    /// Les recettes lancées et l'aperçu (voir `docs/apercu.md`).
+    pub(crate) atelier: crate::recettes::Atelier,
 }
 
 impl Room {
@@ -98,6 +100,7 @@ impl Room {
             bus: Mutex::new(bus),
             liens: Default::default(),
             captures: Default::default(),
+            atelier: Default::default(),
         });
         room.regler_fichiers();
         room.retenir_les_taches();
@@ -253,6 +256,7 @@ impl Room {
             self.closed.store(true, Ordering::Release);
         }
         self.chat.shutdown();
+        self.arreter_recettes();
         self.broadcast_json(
             ENGINE_CONN,
             &ServerMsg::Closed {

@@ -19,7 +19,9 @@ use crate::chat::securite::{ARCHIVED_TOOL_TEXT, WRITE_TOOLS};
 use crate::chat::tools::{READ_DEFAULT, READ_MAX};
 use crate::chat::{Chat, canvas};
 use crate::observations;
+use crate::recettes::outils as recettes;
 use crate::room::Room;
+use crate::AppState;
 
 /// Version du protocole MCP annoncée quand le client n'en demande pas.
 const PROTOCOL_VERSION: &str = "2025-06-18";
@@ -111,7 +113,12 @@ fn percent_encode(text: &str) -> String {
 
 /// Traite un message JSON-RPC venu de l'agent `agent_id` du projet de `room`.
 /// `None` : rien à répondre (notification).
-pub async fn handle(room: &Room, agent_id: &str, message: &Value) -> Option<Value> {
+pub async fn handle(
+    s: &AppState,
+    room: &Room,
+    agent_id: &str,
+    message: &Value,
+) -> Option<Value> {
     let Some(object) = message.as_object() else {
         return Some(failure(Value::Null, -32600, "Requête invalide."));
     };
@@ -129,7 +136,7 @@ pub async fn handle(room: &Room, agent_id: &str, message: &Value) -> Option<Valu
             id,
             json!({ "tools": tool_list(room.chat().is_ordinary(agent_id)) }),
         ),
-        "tools/call" => match call_tool(room, agent_id, params).await {
+        "tools/call" => match call_tool(s, room, agent_id, params).await {
             Ok(result) => success(id, result),
             Err(message) => failure(id, -32602, &message),
         },
@@ -162,6 +169,7 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(crate::modeles::tool_list());
     tools.extend(crate::bus::tool_list());
     tools.extend(observation_tools());
+    tools.extend(recettes::tool_list());
     if ordinary {
         tools.extend(subagent_tools());
     }
@@ -366,13 +374,19 @@ fn subagent_tools() -> Vec<Value> {
 
 /// `tools/call` : le résultat de l'outil, ou une erreur de protocole si
 /// l'outil n'existe pas.
-async fn call_tool(room: &Room, agent_id: &str, params: &Value) -> Result<Value, String> {
+async fn call_tool(
+    s: &AppState,
+    room: &Room,
+    agent_id: &str,
+    params: &Value,
+) -> Result<Value, String> {
     let chat = room.chat();
     let name = params["name"]
         .as_str()
         .ok_or("Requête invalide : pas de nom d'outil.")?;
     let empty = json!({});
     let args = params.get("arguments").unwrap_or(&empty);
+    let mut image = None;
     let outcome = match name {
         // Un projet archivé est en lecture seule pour les agents.
         write if WRITE_TOOLS.contains(&write) && chat.is_archived() => {
@@ -400,7 +414,14 @@ async fn call_tool(room: &Room, agent_id: &str, params: &Value) -> Result<Value,
             .or_else(|| observations::call(room, agent_id, other, args))
         {
             Some(outcome) => outcome,
-            None => return Err(format!("Outil inconnu : {other}")),
+            None => match recettes::call(s, room, agent_id, other, args).await {
+                Some(Ok(rendu)) => {
+                    image = rendu.png;
+                    Ok(rendu.texte)
+                }
+                Some(Err(e)) => Err(e),
+                None => return Err(format!("Outil inconnu : {other}")),
+            },
         },
     };
     let (text, is_error) = match outcome {
@@ -418,7 +439,11 @@ async fn call_tool(room: &Room, agent_id: &str, params: &Value) -> Result<Value,
             "ok".to_string()
         },
     );
-    Ok(json!({ "content": [{ "type": "text", "text": text }], "isError": is_error }))
+    let mut content = vec![json!({ "type": "text", "text": text })];
+    if let Some(donnees) = image {
+        content.push(json!({ "type": "image", "data": donnees, "mimeType": "image/png" }));
+    }
+    Ok(json!({ "content": content, "isError": is_error }))
 }
 
 /// Le début d'un texte, au plus `max` caractères (`…` s'il est coupé).

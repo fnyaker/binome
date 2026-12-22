@@ -89,10 +89,12 @@ impl Inner {
             .store
             .project(&self.project_id)
             .map_err(|e| format!("projet illisible : {e}"))?;
-        let Some(agent) = project.agents.iter().find(|a| a.id == policy.agent_id) else {
+        // Une recette lancée par l'humain suit les réglages du projet.
+        let agent = project.agents.iter().find(|a| a.id == policy.agent_id);
+        if agent.is_none() && policy.agent_id != super::recettes::RECETTES {
             return Err("l'agent n'est plus dans le projet".into());
-        };
-        let effective = self.effective(&project, Some(&agent.overrides));
+        }
+        let effective = self.effective(&project, agent.map(|a| &a.overrides));
         let verdict = Rules::of(&effective, &policy.harness).verdict(host);
         let mode = effective.approval(ApprovalKind::Network);
         let session = &policy.session;

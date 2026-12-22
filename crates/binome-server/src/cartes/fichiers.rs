@@ -90,7 +90,7 @@ impl Room {
         self.racines_de(carte.createur.as_deref())
     }
 
-    fn racines_de(&self, createur: Option<&str>) -> Result<Racines, String> {
+    pub(crate) fn racines_de(&self, createur: Option<&str>) -> Result<Racines, String> {
         let (travail, dossiers) = self.chat().lieux_carte(createur)?;
         let dossiers: Vec<(String, PathBuf, bool)> = dossiers
             .into_iter()

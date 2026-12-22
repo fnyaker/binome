@@ -1,0 +1,322 @@
+//! Les outils MCP des recettes : `lister_recettes`, `lancer_recette`,
+//! `lire_journal`, `arreter_recette` et `capturer_apercu`. Les sorties sont
+//! courtes, le journal complet se lit à la demande. Voir `docs/apercu.md`.
+
+use std::time::Duration;
+
+use base64::Engine as _;
+use binome_core::protocol::ApprovalKind;
+use binome_core::recettes::{DEPLOYER, FICHIER, MONTRER};
+use serde_json::{Value, json};
+
+use super::execution::{Etat, Execution};
+use super::{api, capture};
+use crate::mcp::{num_arg, opt_text_arg, text_arg};
+use crate::room::Room;
+use crate::AppState;
+
+/// Ce qu'un appel attend, par défaut et au plus : au-delà, l'agent reprend
+/// la main et il est prévenu à la fin.
+const ATTENTE: f64 = 45.0;
+const ATTENTE_MAX: f64 = 600.0;
+const LIGNES: usize = 100;
+const LIGNES_MAX: usize = 1000;
+/// Le journal rendu à un agent, en caractères.
+const CARACTERES_MAX: usize = 40_000;
+
+/// Les tailles d'écran de l'aperçu, comme dans la carte.
+const TAILLES: [(&str, (u32, u32)); 3] = [
+    ("pc", (1280, 800)),
+    ("tablette", (820, 1180)),
+    ("telephone", (390, 844)),
+];
+
+/// Ce que rend un outil : un texte, et parfois une image PNG.
+pub(crate) struct Rendu {
+    pub(crate) texte: String,
+    pub(crate) png: Option<String>,
+}
+
+impl From<String> for Rendu {
+    fn from(texte: String) -> Self {
+        Rendu { texte, png: None }
+    }
+}
+
+pub(crate) fn tool_list() -> Vec<Value> {
+    let nom = json!({ "type": "string", "description": "Le nom de la recette." });
+    vec![
+        json!({
+            "name": "lister_recettes",
+            "description": format!("Les commandes courtes du projet ({FICHIER}) et leur état. Sans fichier : une proposition d'après le projet, à écrire (puis à corriger) toi-même. Noms habituels : lancer, construire, verifier, tester, montrer (l'application, vue par l'humain dans une carte Aperçu), deployer."),
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
+            "name": "lancer_recette",
+            "description": "Lance une recette et rend une sortie courte : le résultat et les erreurs utiles. Préfère-la aux longues commandes. Si elle dure plus que « attendre », tu reprends la main et tu seras prévenu de la fin. Un serveur (montrer) est relancé seul quand les fichiers changent.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "nom": nom,
+                    "attendre": { "type": "number", "minimum": 0, "maximum": ATTENTE_MAX, "description": "Secondes à attendre la fin (45 par défaut)." }
+                },
+                "required": ["nom"]
+            }
+        }),
+        json!({
+            "name": "lire_journal",
+            "description": "La fin du journal complet de la dernière exécution d'une recette.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "recette": nom,
+                    "filtre": { "type": "string", "description": "Ne garde que les lignes qui contiennent ce texte." },
+                    "lignes": { "type": "number", "minimum": 1, "maximum": LIGNES_MAX, "description": "100 par défaut." }
+                },
+                "required": ["recette"]
+            }
+        }),
+        json!({
+            "name": "arreter_recette",
+            "description": "Arrête une recette en cours, serveur compris.",
+            "inputSchema": { "type": "object", "properties": { "nom": nom }, "required": ["nom"] }
+        }),
+        json!({
+            "name": "capturer_apercu",
+            "description": "Une image de l'application servie par une recette (montrer par défaut), avec les messages et les erreurs de sa console. Regarde ton travail avant de dire que c'est fini.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "recette": nom,
+                    "chemin": { "type": "string", "description": "La page : /reglages, /?a=1 (/ par défaut)." },
+                    "taille": { "type": "string", "enum": TAILLES.map(|(n, _)| n), "description": "pc par défaut." },
+                    "attendre": { "type": "number", "minimum": 0, "maximum": 30, "description": "Secondes laissées à la page avant l'image (3 par défaut)." }
+                }
+            }
+        }),
+    ]
+}
+
+/// La fin d'un journal : au plus `lignes` lignes, parmi celles qui
+/// contiennent `filtre`.
+pub(super) fn extrait(journal: &str, filtre: Option<&str>, lignes: usize) -> String {
+    let filtre = filtre.unwrap_or_default().to_lowercase();
+    let gardees: Vec<&str> = journal
+        .lines()
+        .filter(|l| l.to_lowercase().contains(&filtre))
+        .collect();
+    gardees[gardees.len().saturating_sub(lignes)..].join("\n")
+}
+
+fn bilan(e: &Execution) -> String {
+    let duree = format!("{:.1} s", e.duree().as_secs_f64());
+    let nom = &e.recette;
+    match e.etat() {
+        Etat::Preparation => format!("« {nom} » se prépare depuis {duree}."),
+        Etat::EnCours => format!("« {nom} » est en cours depuis {duree}."),
+        Etat::Prete => format!("« {nom} » répond : l'humain la voit dans une carte Aperçu."),
+        Etat::Reussie => format!("« {nom} » a réussi en {duree}."),
+        Etat::Echouee => match e.code() {
+            Some(c) => format!("« {nom} » a échoué en {duree} (code {c})."),
+            None => format!("« {nom} » a échoué en {duree}."),
+        },
+        Etat::Arretee => format!("« {nom} » a été arrêtée après {duree}."),
+        Etat::TropLongue => format!("« {nom} » a dépassé son délai ({duree})."),
+    }
+}
+
+/// Le résultat d'une exécution, tel qu'un agent le lit.
+pub(super) fn rapport(e: &Execution) -> String {
+    let resume = e.resume();
+    if resume.is_empty() {
+        return bilan(e);
+    }
+    format!("{}\n\n{resume}", bilan(e))
+}
+
+fn lister(room: &Room) -> Result<String, String> {
+    let Some(r) = room.recettes()? else {
+        let p = room.proposer_recettes()?;
+        if p.recettes.is_empty() {
+            return Ok(format!(
+                "Pas encore de recettes, et rien de connu dans le projet. Écris {FICHIER}, par exemple :\n{}",
+                json!({ "version": 1, "recettes": {
+                    "tester": { "commande": "…" },
+                    "montrer": { "commande": "… --port $PORT", "serveur": true }
+                }})
+            ));
+        }
+        return Ok(format!(
+            "Pas encore de recettes. Proposition, à vérifier puis à écrire dans {FICHIER} :\n{}",
+            p.json()
+        ));
+    };
+    let lignes: Vec<String> = r
+        .recettes
+        .iter()
+        .map(|(nom, d)| {
+            let sorte = if d.serveur { " (serveur)" } else { "" };
+            let texte = if d.description.is_empty() {
+                &d.commande
+            } else {
+                &d.description
+            };
+            let etat = room
+                .derniere_execution(nom)
+                .map(|e| format!(" — {}", bilan(&e)))
+                .unwrap_or_default();
+            format!("- {nom}{sorte} : {texte}{etat}")
+        })
+        .collect();
+    Ok(lignes.join("\n"))
+}
+
+async fn lancer(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
+    let nom = text_arg(args, "nom")?;
+    let attendre = num_arg(args, "attendre")?.unwrap_or(ATTENTE);
+    if !(0.0..=ATTENTE_MAX).contains(&attendre) {
+        return Err(format!("« attendre » va de 0 à {ATTENTE_MAX} secondes."));
+    }
+    let recettes = room.recettes()?.ok_or_else(|| {
+        format!("Le projet n'a pas de recettes : écris {FICHIER} (voir lister_recettes).")
+    })?;
+    let commande = &recettes.trouver(nom)?.commande;
+    let titre = format!("Lancer « {nom} » : {commande}");
+    // Dans un conteneur, une recette ne peut rien de plus que l'agent. Sur le
+    // PC, c'est une commande comme une autre ; publier sort du PC.
+    if nom == DEPLOYER {
+        room.chat().approve(agent, ApprovalKind::Push, &titre).await?;
+    } else if room.chat().moteur_des_recettes(Some(agent)).await?.is_none() {
+        room.chat()
+            .approve(agent, ApprovalKind::Permission, &titre)
+            .await?;
+    }
+    // Le fichier a pu changer pendant que l'humain lisait la demande.
+    if room.recettes()?.as_ref() != Some(&recettes) {
+        return Err("Les recettes ont changé entre-temps : relance-la.".into());
+    }
+    let e = room.lancer_recette(nom, Some(agent))?;
+    if e.attendre(Duration::from_secs_f64(attendre)).await || !e.prevenir_a_la_fin() {
+        return Ok(rapport(&e));
+    }
+    Ok(format!(
+        "{} Tu seras prévenu de la fin ; lire_journal montre où elle en est.",
+        bilan(&e)
+    ))
+}
+
+fn lire_journal(room: &Room, args: &Value) -> Result<String, String> {
+    let nom = text_arg(args, "recette")?;
+    let filtre = opt_text_arg(args, "filtre")?;
+    let lignes = num_arg(args, "lignes")?.map_or(LIGNES, |n| (n as usize).clamp(1, LIGNES_MAX));
+    let e = room
+        .derniere_execution(nom)
+        .ok_or_else(|| format!("« {nom} » n'a pas encore été lancée."))?;
+    let texte = extrait(&e.journal(), filtre, lignes);
+    if texte.is_empty() {
+        return Ok(format!("{} Aucune ligne.", bilan(&e)));
+    }
+    let trop = texte.chars().count().saturating_sub(CARACTERES_MAX);
+    let fin: String = texte.chars().skip(trop).collect();
+    Ok(format!("{}\n\n{fin}", bilan(&e)))
+}
+
+/// La page demandée : un chemin de l'application, jamais une autre adresse.
+fn page(chemin: Option<&str>) -> Result<&str, String> {
+    let chemin = chemin.unwrap_or("/");
+    if chemin.starts_with('/') && !chemin.chars().any(|c| c.is_control() || c == ' ') {
+        return Ok(chemin);
+    }
+    Err("« chemin » commence par / et n'a pas d'espace.".into())
+}
+
+async fn capturer(s: &AppState, room: &Room, args: &Value) -> Result<Rendu, String> {
+    let nom = opt_text_arg(args, "recette")?.unwrap_or(MONTRER);
+    let chemin = page(opt_text_arg(args, "chemin")?)?;
+    let voulue = opt_text_arg(args, "taille")?.unwrap_or("pc");
+    let (_, taille) = TAILLES
+        .into_iter()
+        .find(|(n, _)| *n == voulue)
+        .ok_or("« taille » vaut pc, tablette ou telephone.")?;
+    let attente = num_arg(args, "attendre")?.unwrap_or(3.0).clamp(0.0, 30.0);
+    let montree = room.recette_montree(nom).ok_or_else(|| {
+        format!("Aucune application ne répond : lance d'abord la recette « {nom} ».")
+    })?;
+    let navigateur = capture::navigateur(&s.agents().search_dirs()).ok_or(
+        "Aucun Chromium, Chrome, Brave ou Edge sur ce PC : la capture est impossible, demande à l'humain de regarder la carte Aperçu.",
+    )?;
+    let base = api::adresse(s, &room.id, nom).ok_or("L'origine des cartes n'est pas démarrée.")?;
+    let adresse = format!("{}{chemin}", base.trim_end_matches('/'));
+    let c = capture::capturer(
+        &navigateur,
+        &adresse,
+        taille,
+        Duration::from_secs_f64(attente),
+        montree.domaines().as_deref(),
+    )
+    .await?;
+    let mut texte = format!("{chemin} en {}×{}.", taille.0, taille.1);
+    let perdue = room
+        .derniere_execution(nom)
+        .is_some_and(|d| d.id != montree.id && d.etat().finie());
+    if perdue {
+        texte.push_str(" Attention : la dernière version ne démarre pas, c'est la précédente qui est montrée (lire_journal).");
+    }
+    if c.console.is_empty() {
+        texte.push_str(" Console vide.");
+    } else {
+        texte.push_str(&format!(" Console :\n{}", c.console.join("\n")));
+    }
+    Ok(Rendu {
+        texte,
+        png: Some(base64::engine::general_purpose::STANDARD.encode(c.png)),
+    })
+}
+
+/// Répond à l'outil `nom` s'il est d'ici.
+pub(crate) async fn call(
+    s: &AppState,
+    room: &Room,
+    agent: &str,
+    nom: &str,
+    args: &Value,
+) -> Option<Result<Rendu, String>> {
+    let texte = match nom {
+        "lister_recettes" => lister(room),
+        "lancer_recette" => lancer(room, agent, args).await,
+        "lire_journal" => lire_journal(room, args),
+        "arreter_recette" => text_arg(args, "nom").map(|nom| {
+            if room.arreter_recette(nom) {
+                format!("« {nom} » s'arrête.")
+            } else {
+                format!("« {nom} » ne tournait pas.")
+            }
+        }),
+        "capturer_apercu" => return Some(capturer(s, room, args).await),
+        _ => return None,
+    };
+    Some(texte.map(Rendu::from))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_excerpt_is_the_end_of_what_matches() {
+        let j = "Un a\ndeux\nun B\nun c";
+        assert_eq!(extrait(j, None, 2), "un B\nun c");
+        assert_eq!(extrait(j, Some("UN"), 10), "Un a\nun B\nun c");
+        assert_eq!(extrait(j, Some("UN"), 1), "un c");
+        assert_eq!(extrait(j, Some("zéro"), 1), "");
+    }
+
+    #[test]
+    fn a_page_stays_in_the_application() {
+        assert_eq!(page(None), Ok("/"));
+        assert_eq!(page(Some("/a?b=1#c")), Ok("/a?b=1#c"));
+        for faux in ["http://x", "@evil.example/", "/a b", "/a\n", ""] {
+            assert!(page(Some(faux)).is_err(), "{faux}");
+        }
+    }
+}

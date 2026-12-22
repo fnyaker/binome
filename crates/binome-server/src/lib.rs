@@ -38,6 +38,7 @@ mod mcp;
 mod modeles;
 mod notifier;
 mod observations;
+mod recettes;
 mod reseau;
 mod room;
 pub(crate) mod sauvegardes;
@@ -289,6 +290,7 @@ impl AppState {
         if let Some(room) = room {
             if archived {
                 room.chat().archive();
+                room.arreter_recettes();
             }
             room.chat().refresh_agents();
         }
@@ -306,6 +308,7 @@ impl AppState {
             }
         };
         let agents = rooms.iter().map(|r| r.chat().emergency_stop()).sum();
+        rooms.iter().for_each(|r| r.arreter_recettes());
         let containers = chat::securite::sweep_containers(self.agents(), project).await;
         tracing::warn!(?project, agents, containers, "arrêt d'urgence");
         (agents, containers)
@@ -447,6 +450,23 @@ pub fn router(state: AppState) -> Router {
                 .layer(limite_images()),
         )
         .route("/api/projects/{id}/images/{image}", get(images::lire))
+        .route("/api/projects/{id}/recettes", get(recettes::api::lister))
+        .route(
+            "/api/projects/{id}/recettes/proposer",
+            post(recettes::api::proposer),
+        )
+        .route(
+            "/api/projects/{id}/recettes/{nom}/lancer",
+            post(recettes::api::lancer),
+        )
+        .route(
+            "/api/projects/{id}/recettes/{nom}/arreter",
+            post(recettes::api::arreter),
+        )
+        .route(
+            "/api/projects/{id}/recettes/{nom}/journal",
+            get(recettes::api::journal),
+        )
         .route(
             "/api/projects/{id}/captures/{capture}",
             get(images::lire_capture).delete(images::retirer_capture),
@@ -548,7 +568,7 @@ async fn mcp_endpoint(
         return Err(ApiError::NotFound(agent));
     }
     let answer = match serde_json::from_slice::<serde_json::Value>(&body) {
-        Ok(message) => mcp::handle(&room, &agent, &message).await,
+        Ok(message) => mcp::handle(&s, &room, &agent, &message).await,
         Err(e) => Some(mcp::failure(
             serde_json::Value::Null,
             -32700,
@@ -661,6 +681,8 @@ async fn delete_project(
     }
     s.close_room(&id, "projet supprimé");
     s.store().trash_project(&id)?;
+    // Ses caches se retéléchargent ; ses fichiers, eux, restent 30 jours.
+    let _ = std::fs::remove_dir_all(recettes::dossier_caches(s.store(), &id));
     tracing::info!(projet = %id, nom = %info.name, "projet supprimé");
     Ok(StatusCode::NO_CONTENT)
 }

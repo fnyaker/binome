@@ -254,6 +254,11 @@ pub enum ServerMsg {
     Captures {
         captures: Vec<ImageRef>,
     },
+    /// L'état des recettes lancées (voir `docs/apercu.md`) : toutes, à chaque
+    /// changement. Leur forme appartient au serveur.
+    Recettes {
+        executions: Vec<serde_json::Value>,
+    },
     /// Le harness d'un agent a dit s'il accepte les images (absent : plus de
     /// session, on ne sait pas).
     AgentImages {

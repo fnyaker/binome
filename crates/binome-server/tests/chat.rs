@@ -40,6 +40,8 @@ mod images;
 mod modeles;
 #[path = "chat/notifier.rs"]
 mod notifier;
+#[path = "chat/recettes.rs"]
+mod recettes;
 
 type Ws = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 
@@ -117,14 +119,25 @@ while [ $# -gt 0 ]; do
       [ -d "$src" ] || { echo "Error: statfs $src: no such file or directory" >&2; exit 125; }
       case "$2" in
         *:/projet) host="${2%:/projet}" ;;
-        *:/run/binome) export BINOME_PROXY_SOCKET="${2%:/run/binome}/proxy.sock" ;;
+        *:/run/binome) sockets="${2%:/run/binome}"; export BINOME_PROXY_SOCKET="$sockets/proxy.sock" ;;
       esac
       shift 2 ;;
-    -w) shift 2 ;;
+    -w) dedans="${2#/projet}"; shift 2 ;;
     -e) export "$2"; shift 2 ;;
     *) break ;;
   esac
 done
+case "$1" in
+  binome-recettes*)
+    # Une recette : le vrai relais, avec la seule entrée vers l'application.
+    shift
+    cd "$host$dedans" || exit 65
+    [ "$1" = binome-relais ] || exec "$@"
+    shift
+    unset BINOME_RELAIS
+    [ -z "$BINOME_ENTREES" ] || export BINOME_ENTREES="${BINOME_ENTREES%%=*}=$sockets/app.sock"
+    exec node "$d/binome-relais.js" "$@" ;;
+esac
 shift
 [ "$1" = binome-relais ] && shift
 shift
@@ -140,6 +153,11 @@ exec "$d/opencode" "$@"
     std::fs::write(
         bin.join("binome-mcp.js"),
         binome_agents::container::MCP_BRIDGE,
+    )
+    .unwrap();
+    std::fs::write(
+        bin.join("binome-relais.js"),
+        binome_agents::container::RELAY,
     )
     .unwrap();
     let shim = bin.join("binome-mcp");
