@@ -32,9 +32,29 @@ pub async fn local_only(req: Request, next: Next) -> Response {
 }
 
 pub async fn require_token(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    exiger(&[state.token()], req, next).await
+}
+
+/// La route de `binome capture` accepte aussi le jeton écrit sur le disque
+/// pour elle, que les autres routes refusent.
+pub async fn require_capture_token(
+    State(state): State<AppState>,
+    req: Request,
+    next: Next,
+) -> Response {
+    exiger(&[state.jeton_capture(), state.token()], req, next).await
+}
+
+async fn exiger(admis: &[&str], req: Request, next: Next) -> Response {
     let given = token_from(req.headers(), req.uri().query());
     match given {
-        Some(t) if constant_time_eq(t.as_bytes(), state.token().as_bytes()) => next.run(req).await,
+        Some(t)
+            if admis
+                .iter()
+                .any(|a| constant_time_eq(t.as_bytes(), a.as_bytes())) =>
+        {
+            next.run(req).await
+        }
         _ => (
             StatusCode::UNAUTHORIZED,
             "jeton de session manquant ou invalide",

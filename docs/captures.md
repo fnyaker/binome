@@ -85,11 +85,11 @@ ajouter un : son `id`, les `commands` nécessaires, et ses commandes `zone` et
 `ecran`, où `{fichier}` est l'image à écrire.
 
 **Comment elle trouve le moteur.** En démarrant, le moteur écrit `.moteur.json`
-(son port et son jeton) dans le dossier des projets, lisible par l'humain seul
-(droits 0600), et le retire en s'arrêtant. Les conteneurs des agents ne voient pas
-ce fichier ; un agent réglé « Sur le PC, sans conteneur » peut lire tout ce que
-l'humain peut lire, celui-ci compris. La commande envoie l'image à `127.0.0.1`, avec le jeton, jamais par un
-proxy.
+(son port et un jeton) dans le dossier des projets, lisible par l'humain seul
+(droits 0600), et le retire en s'arrêtant. Ce jeton n'est pas celui de l'interface :
+il ne sert qu'à déposer une capture. Un agent réglé « Sur le PC, sans conteneur »,
+qui peut lire ce fichier, n'y gagne donc rien d'autre. La commande envoie l'image à
+`127.0.0.1`, jamais par un proxy.
 
 Une capture en attente reste **en mémoire** : ni sur le disque, ni chez un agent.
 Elle disparaît quand elle est envoyée ou écartée, ou quand le moteur s'arrête.

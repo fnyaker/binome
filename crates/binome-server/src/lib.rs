@@ -82,6 +82,8 @@ struct Inner {
     store: Store,
     agents: Agents,
     token: String,
+    /// Le jeton de `binome capture`, qui n'ouvre que la route des captures.
+    jeton_capture: String,
     rooms: Mutex<HashMap<String, Arc<Room>>>,
     /// Comment lancer le serveur MCP des agents.
     mcp: Arc<mcp::McpLauncher>,
@@ -133,6 +135,7 @@ impl AppState {
                     binome_store::coffre::TrousseauSysteme::default(),
                 ))),
                 token,
+                jeton_capture: random_token(),
                 rooms: Mutex::new(HashMap::new()),
                 voice,
                 default_models,
@@ -217,6 +220,12 @@ impl AppState {
 
     pub fn token(&self) -> &str {
         &self.inner.token
+    }
+
+    /// Le jeton écrit sur le disque pour `binome capture` : il ne sert qu'à
+    /// déposer une capture.
+    pub fn jeton_capture(&self) -> &str {
+        &self.inner.jeton_capture
     }
 
     /// La salle d'un projet, chargée depuis le disque à la première demande.
@@ -443,10 +452,6 @@ pub fn router(state: AppState) -> Router {
             get(images::lire_capture).delete(images::retirer_capture),
         )
         .route(
-            "/api/captures",
-            post(images::capturer).layer(limite_images()),
-        )
-        .route(
             "/api/secrets",
             get(coffre::list).put(coffre::put).delete(coffre::delete),
         )
@@ -465,9 +470,19 @@ pub fn router(state: AppState) -> Router {
             state.clone(),
             security::require_token,
         ));
+    let captures = Router::new()
+        .route(
+            "/api/captures",
+            post(images::capturer).layer(limite_images()),
+        )
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            security::require_capture_token,
+        ));
 
     Router::new()
         .route("/api/health", get(|| async { "ok" }))
+        .merge(captures)
         .merge(protected)
         .fallback(assets::serve)
         .layer(middleware::from_fn(security::local_only))

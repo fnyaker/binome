@@ -21,6 +21,9 @@ impl Drop for Moteur {
     }
 }
 
+/// Le jeton de l'interface.
+const JETON: &str = "interface";
+
 fn binome(data: &Path) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_binome"));
     c.env("BINOME_DATA", data)
@@ -31,7 +34,7 @@ fn binome(data: &Path) -> Command {
 /// Lance le moteur et attend qu'il soit prêt.
 fn moteur(data: &Path) -> Moteur {
     let mut child = binome(data)
-        .args(["--port", "0", "--no-open", "--no-agents"])
+        .args(["--port", "0", "--no-open", "--no-agents", "--token", JETON])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
@@ -101,7 +104,7 @@ async fn a_capture_waits_in_the_page_of_the_open_project() {
         "le jeton n'est lisible que par l'humain"
     );
     let a: Value = serde_json::from_slice(&std::fs::read(&annonce).unwrap()).unwrap();
-    let (port, jeton) = (&a["port"], a["token"].as_str().unwrap());
+    let (port, jeton) = (&a["port"], JETON);
 
     // Aucun projet ouvert : le moteur refuse, la commande le répète.
     let o = capture(data.path(), bin.path(), &[]).await;
@@ -119,6 +122,14 @@ async fn a_capture_waits_in_the_page_of_the_open_project() {
         .await
         .unwrap();
     let id = projet["id"].as_str().unwrap();
+    // Le jeton écrit sur le disque n'ouvre rien d'autre que les captures.
+    let refus = http
+        .get(format!("http://127.0.0.1:{port}/api/projects"))
+        .header("x-binome-token", a["token"].as_str().unwrap())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(refus.status(), 401);
     let url = format!("ws://127.0.0.1:{port}/ws/projects/{id}?token={jeton}");
     let (mut ws, _) = tokio_tungstenite::connect_async(url).await.unwrap();
     let bonjour =

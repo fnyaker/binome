@@ -126,7 +126,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(binome_server::serve_cards(cartes, state.clone()));
 
     // `binome capture` trouve le moteur par là, tant qu'il tourne.
-    let _annonce = capture::Annonce::ecrire(&data, port, &token)?;
+    let _annonce = capture::Annonce::ecrire(&data, port, state.jeton_capture())?;
 
     tracing::info!("projets dans {}", data.display());
     println!("\n  Binome est prêt : {url}\n");
