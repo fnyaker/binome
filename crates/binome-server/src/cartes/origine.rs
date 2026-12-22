@@ -62,11 +62,12 @@ impl Origine {
     /// La politique de la page de Binome : ses cadres ne vont que sur
     /// l'origine des cartes, sinon une carte sortirait des données en
     /// changeant sa propre adresse. `distants` : celles de l'accès distant.
+    /// Et personne ne met Binome dans un cadre, pour y détourner les clics.
     pub(crate) fn politique_interface(&self, distants: &str) -> String {
         let cadres = self.port().map_or("'none'".to_string(), |p| {
             format!("http://localhost:{p} http://127.0.0.1:{p} http://*.localhost:{p}")
         });
-        format!("frame-src {cadres}{distants}; object-src 'none'")
+        format!("frame-src {cadres}{distants}; object-src 'none'; frame-ancestors 'none'")
     }
 
     /// Le billet de la page d'une carte.

@@ -119,7 +119,9 @@ Quand le réseau est en liste blanche, la page a les mêmes limites que la
 recette : une CSP et un en-tête `Connection-Allowlist` n'autorisent qu'elle-même
 et les domaines cochés. Le navigateur de `capturer_apercu` ne résout, lui aussi,
 que ces domaines. `X-Frame-Options` et `frame-ancestors` de l'application sont
-retirés, sinon la carte resterait vide.
+retirés, sinon la carte resterait vide. L'interface de Binome, elle, refuse
+tout cadre (`frame-ancestors 'none'`, `X-Frame-Options: DENY`) : une application
+montrée ne peut pas la recouvrir pour détourner un clic.
 
 ## 6. API
 
