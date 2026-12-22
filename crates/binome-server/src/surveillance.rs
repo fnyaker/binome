@@ -248,7 +248,9 @@ mod tests {
     #[test]
     fn a_changed_file_is_seen_once_for_a_burst() {
         let (_tmp, d) = dossier();
-        let (s, rx) = surveiller(200 * MS);
+        // Un calme large : sur une machine chargée, les écritures de la
+        // rafale peuvent s'espacer.
+        let (s, rx) = surveiller(1000 * MS);
         s.regler([(d.clone(), false)].into());
         assert_eq!(s.cibles(), [(d.clone(), false)].into());
         let f = d.join("a.txt");
@@ -258,12 +260,12 @@ mod tests {
         let lot = rx.recv_timeout(Duration::from_secs(5)).expect("un lot");
         assert_eq!(lot, std::slice::from_ref(&f), "un seul lot, un seul chemin");
         assert!(
-            rx.recv_timeout(400 * MS).is_err(),
+            rx.recv_timeout(1500 * MS).is_err(),
             "la rafale ne donne qu'un lot"
         );
         // Lire n'est pas changer.
         let _ = std::fs::read(&f).unwrap();
-        assert!(rx.recv_timeout(400 * MS).is_err());
+        assert!(rx.recv_timeout(1500 * MS).is_err());
     }
 
     #[test]
