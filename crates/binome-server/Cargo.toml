@@ -25,6 +25,18 @@ futures-util.workspace = true
 reqwest.workspace = true
 tempfile.workspace = true
 
+# Deux binaires pour les tests d'intégration seulement : cargo les construit
+# avec les tests, aucune compilation n'a lieu pendant qu'ils tournent.
+[[bin]]
+name = "binome-pont-test"
+path = "src/bin/binome-pont-test.rs"
+test = false
+
+[[bin]]
+name = "binome-faux-harness-serveur"
+path = "../binome-agents/src/bin/binome-faux-harness.rs"
+test = false
+
 [features]
 # Moteurs de transcription de la voix (voir docs/voix.md).
 default = ["whisper", "parakeet"]
