@@ -1,4 +1,4 @@
-import { defineConfig } from "@playwright/test";
+import { chromium, defineConfig } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -131,7 +131,7 @@ export default defineConfig({
       command:
         `cargo build -q -p binome -p binome-agents --bins && ` +
         `env -i PATH=${HARNAIS}:/usr/bin:/bin HOME=${HOME} BINOME_FAUX_HARNESS=${CIBLE}/binome-faux-harness ` +
-        `BINOME_NODE=${process.execPath} BINOME_MCP_JS=${MCP_JS} BINOME_TROUSSEAU=memoire ` +
+        `BINOME_CHROMIUM=${process.env.PW_CHROMIUM || chromium.executablePath()} BINOME_NODE=${process.execPath} BINOME_MCP_JS=${MCP_JS} BINOME_TROUSSEAU=memoire ` +
         `BINOME_CATALOGUE_MODELES=${CATALOGUE} BINOME_FAUX_TRANSCRIPTEUR="${PHRASE_DICTEE}" ` +
         `${CIBLE}/binome --port ${PORT} --port-cartes ${PORT_CARTES} --no-open --token e2e --data ${DATA}`,
       cwd: "..",

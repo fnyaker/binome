@@ -44,9 +44,9 @@ use crate::room::{ENGINE_CONN, Outgoing};
 use subagents::Role;
 
 pub(crate) mod canvas;
-pub(crate) mod recettes;
 mod contexte;
 mod images;
+pub(crate) mod recettes;
 mod remise;
 mod reseau;
 pub(crate) mod securite;

@@ -15,13 +15,13 @@ use std::sync::atomic::{AtomicU16, Ordering};
 
 use serde_json::{Value, json};
 
+use crate::AppState;
 use crate::chat::securite::{ARCHIVED_TOOL_TEXT, WRITE_TOOLS};
 use crate::chat::tools::{READ_DEFAULT, READ_MAX};
 use crate::chat::{Chat, canvas};
 use crate::observations;
 use crate::recettes::outils as recettes;
 use crate::room::Room;
-use crate::AppState;
 
 /// Version du protocole MCP annoncée quand le client n'en demande pas.
 const PROTOCOL_VERSION: &str = "2025-06-18";
@@ -113,12 +113,7 @@ fn percent_encode(text: &str) -> String {
 
 /// Traite un message JSON-RPC venu de l'agent `agent_id` du projet de `room`.
 /// `None` : rien à répondre (notification).
-pub async fn handle(
-    s: &AppState,
-    room: &Room,
-    agent_id: &str,
-    message: &Value,
-) -> Option<Value> {
+pub async fn handle(s: &AppState, room: &Room, agent_id: &str, message: &Value) -> Option<Value> {
     let Some(object) = message.as_object() else {
         return Some(failure(Value::Null, -32600, "Requête invalide."));
     };
@@ -653,10 +648,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 27);
-        assert_eq!(names(true).len(), 29);
-        assert_eq!(names(true)[..27], names(false)[..]);
-        assert_eq!(names(true)[27..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 32);
+        assert_eq!(names(true).len(), 34);
+        assert_eq!(names(true)[..32], names(false)[..]);
+        assert_eq!(names(true)[32..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[12..18],
             [
@@ -677,7 +672,17 @@ mod tests {
             ["publier_evenement", "lire_evenements", "lister_sujets"]
         );
         assert_eq!(
-            names(false)[24..],
+            names(false)[27..],
+            [
+                "lister_recettes",
+                "lancer_recette",
+                "lire_journal",
+                "arreter_recette",
+                "capturer_apercu"
+            ]
+        );
+        assert_eq!(
+            names(false)[24..27],
             [
                 "observer_element",
                 "ne_plus_observer",

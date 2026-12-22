@@ -189,8 +189,7 @@ impl Recettes {
 
 impl Recette {
     fn verifier(&self, nom: &str) -> Result<(), String> {
-        let tenu = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
-        if nom.is_empty() || nom.len() > MAX_NOM || !nom.chars().all(tenu) {
+        if !est_nom(nom) {
             return Err(format!(
                 "un nom a de 1 à {MAX_NOM} minuscules sans accent, chiffres ou tirets"
             ));
@@ -217,6 +216,12 @@ impl Recette {
         }
         Ok(())
     }
+}
+
+/// De 1 à 40 minuscules sans accent, chiffres ou tirets.
+pub fn est_nom(nom: &str) -> bool {
+    let tenu = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
+    (1..=MAX_NOM).contains(&nom.len()) && nom.chars().all(tenu)
 }
 
 /// Un chemin relatif qui ne sort pas de son dossier.

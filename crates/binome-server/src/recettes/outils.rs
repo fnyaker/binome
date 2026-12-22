@@ -11,9 +11,9 @@ use serde_json::{Value, json};
 
 use super::execution::{Etat, Execution};
 use super::{api, capture};
+use crate::AppState;
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
 use crate::room::Room;
-use crate::AppState;
 
 /// Ce qu'un appel attend, par défaut et au plus : au-delà, l'agent reprend
 /// la main et il est prévenu à la fin.
@@ -185,8 +185,15 @@ async fn lancer(room: &Room, agent: &str, args: &Value) -> Result<String, String
     // Dans un conteneur, une recette ne peut rien de plus que l'agent. Sur le
     // PC, c'est une commande comme une autre ; publier sort du PC.
     if nom == DEPLOYER {
-        room.chat().approve(agent, ApprovalKind::Push, &titre).await?;
-    } else if room.chat().moteur_des_recettes(Some(agent)).await?.is_none() {
+        room.chat()
+            .approve(agent, ApprovalKind::Push, &titre)
+            .await?;
+    } else if room
+        .chat()
+        .moteur_des_recettes(Some(agent))
+        .await?
+        .is_none()
+    {
         room.chat()
             .approve(agent, ApprovalKind::Permission, &titre)
             .await?;

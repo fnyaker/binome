@@ -1,5 +1,6 @@
 // Accès au moteur local : jeton de session, identité de l'acteur, API HTTP.
 
+import type { TableauRecettes } from "./apercu";
 import type { ImageRef } from "./chat";
 
 const TOKEN_KEY = "binome.token";
@@ -638,6 +639,24 @@ export const modelesApi = {
     appelCarte<void>(routeCarte(projet, carte, "/modele"), d),
 };
 
+const routeRecettes = (projet: string, nom = "", reste = "") =>
+  `/api/projects/${encodeURIComponent(projet)}/recettes${nom && `/${encodeURIComponent(nom)}`}${reste}`;
+
+/** Les recettes du projet et son aperçu (docs/apercu.md). */
+export const recettesApi = {
+  lister: (projet: string) => appelCarte<TableauRecettes>(routeRecettes(projet)),
+  /** Écrit les recettes proposées d'après les fichiers du projet. */
+  proposer: (projet: string) => appelCarte<TableauRecettes>(routeRecettes(projet, "", "/proposer"), {}),
+  lancer: (projet: string, nom: string) => appelCarte<void>(routeRecettes(projet, nom, "/lancer"), {}),
+  arreter: (projet: string, nom: string) => appelCarte<void>(routeRecettes(projet, nom, "/arreter"), {}),
+  journal: async (projet: string, nom: string) => {
+    const res = await fetch(routeRecettes(projet, nom, "/journal"), { headers: { "x-binome-token": sessionToken() } });
+    const texte = await res.text();
+    if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
+    return texte;
+  },
+};
+
 /** Où poser la carte d'un fichier déposé ; sans canevas, la copie seule. */
 export interface PlaceDepot {
   canevas: string;
@@ -699,6 +718,7 @@ export const api = {
   carte: carteApi,
   images: imagesApi,
   modeles: modelesApi,
+  recettes: recettesApi,
   deposer,
   listProjects: () => call<ProjectInfo[]>("/api/projects"),
   createProject: (name: string) =>

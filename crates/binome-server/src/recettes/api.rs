@@ -20,7 +20,10 @@ fn refus(texte: String) -> Refus {
 /// n'est pas démarrée.
 pub(crate) fn adresse(s: &AppState, projet: &str, nom: &str) -> Option<String> {
     let port = s.origine().port()?;
-    Some(apercu::adresse(&s.origine().billet_apercu(projet, nom), port))
+    Some(apercu::adresse(
+        &s.origine().billet_apercu(projet, nom),
+        port,
+    ))
 }
 
 fn tableau(s: &AppState, projet: &str, room: &Room) -> Value {

@@ -105,8 +105,13 @@ async fn an_agent_runs_a_recipe_and_reads_a_short_result() {
     let e = sur_le_pc().await;
     // Sans fichier : une proposition d'après le projet, à écrire.
     let rien = e.ok("a1", "lister_recettes", json!({})).await;
-    assert!(rien.starts_with("Pas encore de recettes, et rien"), "{rien}");
-    let sans = e.fails("a1", "lancer_recette", json!({ "nom": "tester" })).await;
+    assert!(
+        rien.starts_with("Pas encore de recettes, et rien"),
+        "{rien}"
+    );
+    let sans = e
+        .fails("a1", "lancer_recette", json!({ "nom": "tester" }))
+        .await;
     assert!(sans.contains(".binome/recettes.json"), "{sans}");
     e.ecrire_fichier("Cargo.toml", "[package]\nname = \"x\"\n");
     let proposition = e.ok("a1", "lister_recettes", json!({})).await;
@@ -118,7 +123,9 @@ async fn an_agent_runs_a_recipe_and_reads_a_short_result() {
         "ailleurs": { "commande": "true", "dossier": "absent" }
     }));
     std::fs::create_dir_all(e.travail().join("sous")).unwrap();
-    let rate = e.ok("a1", "lancer_recette", json!({ "nom": "tester" })).await;
+    let rate = e
+        .ok("a1", "lancer_recette", json!({ "nom": "tester" }))
+        .await;
     assert!(rate.starts_with("« tester » a échoué en "), "{rate}");
     assert!(rate.contains("(code 4)."), "{rate}");
     assert!(rate.ends_with("\n\nerror: raté\n  à la ligne 3"), "{rate}");
@@ -127,33 +134,57 @@ async fn an_agent_runs_a_recipe_and_reads_a_short_result() {
         .await;
     assert!(journal.contains("bruit"), "{journal}");
     let filtre = e
-        .ok("a1", "lire_journal", json!({ "recette": "tester", "filtre": "LIGNE" }))
+        .ok(
+            "a1",
+            "lire_journal",
+            json!({ "recette": "tester", "filtre": "LIGNE" }),
+        )
         .await;
     assert!(filtre.ends_with("\n\n  à la ligne 3"), "{filtre}");
     let rien = e
-        .ok("a1", "lire_journal", json!({ "recette": "tester", "filtre": "zzz" }))
+        .ok(
+            "a1",
+            "lire_journal",
+            json!({ "recette": "tester", "filtre": "zzz" }),
+        )
         .await;
     assert!(rien.ends_with("Aucune ligne."), "{rien}");
 
     // Une construction laisse passer le reste du PC.
-    let bon = e.ok("a1", "lancer_recette", json!({ "nom": "construire" })).await;
+    let bon = e
+        .ok("a1", "lancer_recette", json!({ "nom": "construire" }))
+        .await;
     assert!(bon.starts_with("« construire » a réussi en "), "{bon}");
     assert!(bon.ends_with("Finished en 2 s"), "{bon}");
     let journal = e
-        .ok("a1", "lire_journal", json!({ "recette": "construire", "lignes": 2 }))
+        .ok(
+            "a1",
+            "lire_journal",
+            json!({ "recette": "construire", "lignes": 2 }),
+        )
         .await;
     assert!(journal.ends_with("\n\n10\nFinished en 2 s"), "{journal}");
-    let absent = e.ok("a1", "lancer_recette", json!({ "nom": "ailleurs" })).await;
+    let absent = e
+        .ok("a1", "lancer_recette", json!({ "nom": "ailleurs" }))
+        .await;
     assert!(absent.contains("Le dossier « absent »"), "{absent}");
 
     let liste = e.ok("a1", "lister_recettes", json!({})).await;
-    assert!(liste.contains("- construire : Tout construire — « construire » a réussi"), "{liste}");
+    assert!(
+        liste.contains("- construire : Tout construire — « construire » a réussi"),
+        "{liste}"
+    );
     let inconnue = e.fails("a1", "lancer_recette", json!({ "nom": "x" })).await;
-    assert!(inconnue.contains("ailleurs, construire, tester"), "{inconnue}");
+    assert!(
+        inconnue.contains("ailleurs, construire, tester"),
+        "{inconnue}"
+    );
     let trop = json!({ "nom": "tester", "attendre": 601 });
     let trop = e.fails("a1", "lancer_recette", trop).await;
     assert_eq!(trop, "« attendre » va de 0 à 600 secondes.");
-    let jamais = e.fails("a1", "lire_journal", json!({ "recette": "x" })).await;
+    let jamais = e
+        .fails("a1", "lire_journal", json!({ "recette": "x" }))
+        .await;
     assert!(jamais.contains("pas encore été lancée"), "{jamais}");
 }
 
@@ -164,15 +195,23 @@ async fn a_long_recipe_gives_the_hand_back_and_tells_the_end() {
         "tester": { "commande": "while [ ! -e fini ]; do sleep 0.05; done; echo 'error: trop tard'; exit 1" }
     }));
     let debut = e
-        .ok("a1", "lancer_recette", json!({ "nom": "tester", "attendre": 0 }))
+        .ok(
+            "a1",
+            "lancer_recette",
+            json!({ "nom": "tester", "attendre": 0 }),
+        )
         .await;
     assert!(debut.contains("Tu seras prévenu de la fin"), "{debut}");
-    let double = e.fails("a1", "lancer_recette", json!({ "nom": "tester" })).await;
+    let double = e
+        .fails("a1", "lancer_recette", json!({ "nom": "tester" }))
+        .await;
     assert_eq!(double, "« tester » est déjà en cours.");
     e.ecrire_fichier("fini", "");
     let h = e
         .wait_history("l'agent est prévenu", |h| {
-            texts(h, "Assistant").iter().any(|t| t.contains("trop tard"))
+            texts(h, "Assistant")
+                .iter()
+                .any(|t| t.contains("trop tard"))
                 || texts(h, "Binome").iter().any(|t| t.contains("trop tard"))
         })
         .await;
@@ -199,17 +238,20 @@ async fn a_recipe_stops_with_everything_it_started() {
         panic!("la recette n'a pas démarré");
     };
     let mort = |pid: String| {
-        std::fs::read_to_string(format!("/proc/{pid}/stat"))
-            .map_or(true, |s| s.contains(") Z "))
+        std::fs::read_to_string(format!("/proc/{pid}/stat")).map_or(true, |s| s.contains(") Z "))
     };
     let lancer = json!({ "nom": "long", "attendre": 0 });
     e.ok("a1", "lancer_recette", lancer.clone()).await;
     let p = pid().await;
-    let arret = e.ok("a1", "arreter_recette", json!({ "nom": "long" })).await;
+    let arret = e
+        .ok("a1", "arreter_recette", json!({ "nom": "long" }))
+        .await;
     assert_eq!(arret, "« long » s'arrête.");
     e.attendre_execution("arrêtée", etat("arretee")).await;
     assert!(mort(p), "le petit-fils aussi");
-    let encore = e.ok("a1", "arreter_recette", json!({ "nom": "long" })).await;
+    let encore = e
+        .ok("a1", "arreter_recette", json!({ "nom": "long" }))
+        .await;
     assert_eq!(encore, "« long » ne tournait pas.");
 
     // L'arrêt d'urgence arrête aussi ce que l'humain a lancé.
@@ -224,7 +266,10 @@ async fn a_recipe_stops_with_everything_it_started() {
     assert!(trop.starts_with("« lent » a dépassé son délai"), "{trop}");
     assert!(trop.contains("Arrêtée après 1 s"), "{trop}");
     assert!(mort(pid().await));
-    assert!(e.quiet().await["messages"].as_array().unwrap().len() <= 1, "rien à dire à l'agent");
+    assert!(
+        e.quiet().await["messages"].as_array().unwrap().len() <= 1,
+        "rien à dire à l'agent"
+    );
 }
 
 #[tokio::test]
@@ -236,7 +281,12 @@ async fn on_the_pc_the_human_accepts_the_command() {
     }));
     let mut c = e.join("Maître").await;
     for (nom, sorte, choix, attendu) in [
-        ("tester", "permission", "refuser", "L'humain a refusé : Lancer « tester » : echo fait > temoin."),
+        (
+            "tester",
+            "permission",
+            "refuser",
+            "L'humain a refusé : Lancer « tester » : echo fait > temoin.",
+        ),
         ("deployer", "push", "autoriser", "« deployer » a réussi"),
     ] {
         let args = json!({ "nom": nom });
@@ -259,11 +309,14 @@ async fn an_archived_project_runs_nothing() {
     e.recettes(json!({ "tester": { "commande": "sleep 300" } }));
     e.recettes_api("POST", "/tester/lancer").await;
     e.attendre_execution("en cours", etat("en-cours")).await;
-    e.put_project(json!({ "agents": two_agents(), "archived": true })).await;
+    e.put_project(json!({ "agents": two_agents(), "archived": true }))
+        .await;
     e.attendre_execution("arrêtée", etat("arretee")).await;
     let (code, texte) = e.recettes_api("POST", "/tester/lancer").await;
     assert_eq!((code, texte.contains("archivé")), (409, true), "{texte}");
-    let refus = e.fails("a1", "lancer_recette", json!({ "nom": "tester" })).await;
+    let refus = e
+        .fails("a1", "lancer_recette", json!({ "nom": "tester" }))
+        .await;
     assert!(refus.contains("archivé"), "{refus}");
 }
 
@@ -281,7 +334,11 @@ async fn the_human_accepts_the_proposed_recipes() {
     let t = json_de(&t);
     assert!(t["recettes"]["tester"].is_object(), "{t}");
     assert_eq!(t["proposees"], Value::Null);
-    assert_eq!(e.recettes_api("POST", "/proposer").await.0, 409, "jamais écrasé");
+    assert_eq!(
+        e.recettes_api("POST", "/proposer").await.0,
+        409,
+        "jamais écrasé"
+    );
     // Un fichier faux se voit, il ne casse rien.
     e.ecrire_fichier(".binome/recettes.json", "{");
     let t = e.tableau().await;
@@ -294,12 +351,17 @@ async fn the_application_is_shown_on_its_own_origin() {
     let e = sur_le_pc().await;
     let origine = e.origine_des_cartes().await;
     e.application("1");
-    assert_eq!(e.page_apercu(&origine, "/").await.status(), 503, "rien ne tourne");
+    assert_eq!(
+        e.page_apercu(&origine, "/").await.status(),
+        503,
+        "rien ne tourne"
+    );
     let mut c = e.join("Maître").await;
     assert_eq!(e.recettes_api("POST", "/montrer/lancer").await.0, 202);
     let vu = c
         .expect("elle répond", |v| {
-            v["type"] == "recettes" && v["executions"][0]["etat"] == "prete"
+            v["type"] == "recettes"
+                && v["executions"][0]["etat"] == "prete"
                 && v["executions"][0]["montree"] == v["executions"][0]["id"]
         })
         .await;
@@ -311,7 +373,9 @@ async fn the_application_is_shown_on_its_own_origin() {
     assert!(texte.starts_with("version 1 GET /a?b=1 apercu-"), "{texte}");
     // Un billet inventé ne mène à rien, et l'origine des cartes reste fermée.
     for (hote, attendu) in [("apercu-0123.localhost", 404), ("ailleurs.localhost", 403)] {
-        let r = http().get(format!("http://{origine}/")).header("host", hote);
+        let r = http()
+            .get(format!("http://{origine}/"))
+            .header("host", hote);
         assert_eq!(r.send().await.unwrap().status(), attendu, "{hote}");
     }
     // Le WebSocket du rechargement à chaud passe aussi.
@@ -349,7 +413,9 @@ async fn a_change_shows_the_new_version_and_a_broken_one_keeps_the_old() {
     let e = sur_le_pc().await;
     let origine = e.origine_des_cartes().await;
     e.application("1");
-    let lancee = e.ok("a1", "lancer_recette", json!({ "nom": "montrer" })).await;
+    let lancee = e
+        .ok("a1", "lancer_recette", json!({ "nom": "montrer" }))
+        .await;
     assert!(lancee.starts_with("« montrer » répond"), "{lancee}");
     let texte = |t: &str| t.split(' ').nth(1).unwrap().to_string();
     let version = || async { texte(&e.page_apercu(&origine, "/").await.text().await.unwrap()) };
@@ -358,7 +424,10 @@ async fn a_change_shows_the_new_version_and_a_broken_one_keeps_the_old() {
 
     e.ecrire_fichier("version.txt", "casse");
     let casse = e.attendre_execution("échec", etat("echouee")).await;
-    assert_eq!(casse["montree"], un["id"], "la version d'avant reste montrée");
+    assert_eq!(
+        casse["montree"], un["id"],
+        "la version d'avant reste montrée"
+    );
     assert_eq!(casse["code"], 3);
     assert!(casse["resume"].as_str().unwrap().contains("version cassée"));
     assert_eq!(version().await, "1");
@@ -366,7 +435,9 @@ async fn a_change_shows_the_new_version_and_a_broken_one_keeps_the_old() {
     e.ecrire_fichier("sous/nouveau.txt", "");
     e.ecrire_fichier("version.txt", "2");
     let deux = e
-        .attendre_execution("nouvelle version", |x| x["etat"] == "prete" && x["id"] != un["id"])
+        .attendre_execution("nouvelle version", |x| {
+            x["etat"] == "prete" && x["id"] != un["id"]
+        })
         .await;
     assert_eq!(deux["montree"], deux["id"]);
     assert_eq!(version().await, "2");
@@ -387,8 +458,14 @@ async fn a_change_shows_the_new_version_and_a_broken_one_keeps_the_old() {
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    let journal = e.recettes_api("GET", "/montrer/journal?filtre=chang").await.1;
-    assert!(journal.starts_with("[Binome] La recette a changé"), "{journal}");
+    let journal = e
+        .recettes_api("GET", "/montrer/journal?filtre=chang")
+        .await
+        .1;
+    assert!(
+        journal.starts_with("[Binome] La recette a changé"),
+        "{journal}"
+    );
     assert!(!e.travail().join("intrus").exists());
     assert_eq!(version().await, "2");
 }
@@ -400,10 +477,17 @@ async fn a_server_that_never_answers_or_leaves_is_a_failure() {
         e.recettes(json!({ "montrer": { "commande": commande, "serveur": true, "delai": 1, "recharge": "main" } }));
     };
     recette("exec sleep 300");
-    let muet = e.ok("a1", "lancer_recette", json!({ "nom": "montrer" })).await;
-    assert!(muet.contains("Aucune réponse de l'application en 1 s"), "{muet}");
+    let muet = e
+        .ok("a1", "lancer_recette", json!({ "nom": "montrer" }))
+        .await;
+    assert!(
+        muet.contains("Aucune réponse de l'application en 1 s"),
+        "{muet}"
+    );
     recette("true");
-    let parti = e.ok("a1", "lancer_recette", json!({ "nom": "montrer" })).await;
+    let parti = e
+        .ok("a1", "lancer_recette", json!({ "nom": "montrer" }))
+        .await;
     assert!(parti.contains("a échoué en"), "{parti}");
 }
 
@@ -421,7 +505,9 @@ async fn a_fixed_port_serves_one_version_at_a_time() {
     }}));
     for v in ["1", "2"] {
         e.ecrire_fichier("version.txt", v);
-        let r = e.ok("a1", "lancer_recette", json!({ "nom": "montrer" })).await;
+        let r = e
+            .ok("a1", "lancer_recette", json!({ "nom": "montrer" }))
+            .await;
         assert!(r.starts_with("« montrer » répond"), "{r}");
         let page = e.page_apercu(&origine, "/").await.text().await.unwrap();
         assert!(page.starts_with(&format!("version {v} ")), "{page}");
@@ -439,14 +525,20 @@ async fn in_a_container_without_network_the_page_keeps_its_limits() {
         "tester": { "commande": "echo fait > temoin" }
     }));
     // Dans un conteneur, l'agent ne demande rien : la recette n'a que ses droits.
-    let r = e.ok("a1", "lancer_recette", json!({ "nom": "montrer" })).await;
+    let r = e
+        .ok("a1", "lancer_recette", json!({ "nom": "montrer" }))
+        .await;
     assert!(r.starts_with("« montrer » répond"), "{r}");
     let page = e.page_apercu(&origine, "/").await;
-    let csp = page.headers()["content-security-policy"].to_str().unwrap().to_string();
+    let csp = page.headers()["content-security-policy"]
+        .to_str()
+        .unwrap()
+        .to_string();
     assert!(csp.starts_with("default-src 'self'"), "{csp}");
     assert!(page.headers().contains_key("connection-allowlist"));
     assert!(page.text().await.unwrap().starts_with("version 1 "));
-    e.ok("a1", "lancer_recette", json!({ "nom": "tester" })).await;
+    e.ok("a1", "lancer_recette", json!({ "nom": "tester" }))
+        .await;
     assert!(e.travail().join("temoin").exists());
 
     let moteur = std::fs::read_to_string(e.bin.path().join("moteur.log")).unwrap();
@@ -457,13 +549,19 @@ async fn in_a_container_without_network_the_page_keeps_its_limits() {
     assert_eq!(runs.len(), 2, "{moteur}");
     assert!(runs[0].contains("--network none") && runs[0].contains("-w /projet/web"));
     assert!(runs[0].contains(&format!("/.conteneurs/caches/{}:/root", e.project)));
-    assert!(runs[1].ends_with("binome-relais nice -n 10 sh -c echo fait > temoin"), "{}", runs[1]);
+    assert!(
+        runs[1].ends_with("binome-relais nice -n 10 sh -c echo fait > temoin"),
+        "{}",
+        runs[1]
+    );
 
     // Sans filtre, la page n'a pas de limite de plus.
-    e.ok("a1", "arreter_recette", json!({ "nom": "montrer" })).await;
+    e.ok("a1", "arreter_recette", json!({ "nom": "montrer" }))
+        .await;
     e.put_project(json!({ "agents": two_agents(), "network": "unlimited" }))
         .await;
-    e.ok("a1", "lancer_recette", json!({ "nom": "montrer" })).await;
+    e.ok("a1", "lancer_recette", json!({ "nom": "montrer" }))
+        .await;
     let page = e.page_apercu(&origine, "/").await;
     assert_eq!(page.status(), 200);
     assert!(!page.headers().contains_key("content-security-policy"));
@@ -473,9 +571,13 @@ async fn in_a_container_without_network_the_page_keeps_its_limits() {
 async fn an_agent_sees_the_application() {
     let e = sur_le_pc().await;
     let sans = e.fails("a1", "capturer_apercu", json!({})).await;
-    assert!(sans.contains("lance d'abord la recette « montrer »"), "{sans}");
+    assert!(
+        sans.contains("lance d'abord la recette « montrer »"),
+        "{sans}"
+    );
     e.application("1");
-    e.ok("a1", "lancer_recette", json!({ "nom": "montrer" })).await;
+    e.ok("a1", "lancer_recette", json!({ "nom": "montrer" }))
+        .await;
     let sans = e.fails("a1", "capturer_apercu", json!({})).await;
     assert!(sans.contains("Aucun Chromium"), "{sans}");
     // Le « navigateur » écrit ses arguments dans l'image, et une erreur.
@@ -516,8 +618,14 @@ echo '[1:1:1222/1.2:INFO:CONSOLE:9] "Uncaught Error: cassé", source: http://ape
     let args = String::from_utf8(image).unwrap();
     assert!(args.contains("--window-size=390,844"), "{args}");
     assert!(args.contains("--virtual-time-budget=1500"), "{args}");
-    assert!(args.contains(" http://apercu-") && args.trim_end().ends_with("/a?b"), "{args}");
-    for faux in [json!({ "taille": "montre" }), json!({ "chemin": "http://x" })] {
+    assert!(
+        args.contains(" http://apercu-") && args.trim_end().ends_with("/a?b"),
+        "{args}"
+    );
+    for faux in [
+        json!({ "taille": "montre" }),
+        json!({ "chemin": "http://x" }),
+    ] {
         e.fails("a1", "capturer_apercu", faux).await;
     }
 }

@@ -24,14 +24,28 @@ while [ $# -gt 0 ]; do
     -v)
       case "$2" in
         *:/projet) host="${2%:/projet}" ;;
-        *:/run/binome) export BINOME_PROXY_SOCKET="${2%:/run/binome}/proxy.sock" ;;
+        *:/run/binome) sockets="${2%:/run/binome}"; export BINOME_PROXY_SOCKET="${2%:/run/binome}/proxy.sock" ;;
       esac
       shift 2 ;;
-    -w) shift 2 ;;
+    -w) dedans="${2#/projet}"; shift 2 ;;
     -e) export "$2"; shift 2 ;;
     *) break ;;
   esac
 done
+# Une recette (docs/apercu.md) : la vraie commande, par le vrai relais, avec la
+# seule entrée vers l'application.
+case "$1" in
+  binome-recettes*)
+    shift
+    cd "$host$dedans" || exit 65
+    PATH="$(dirname "$BINOME_NODE"):$PATH"
+    export PATH
+    [ "$1" = binome-relais ] || exec "$@"
+    shift
+    unset BINOME_RELAIS
+    [ -z "$BINOME_ENTREES" ] || export BINOME_ENTREES="${BINOME_ENTREES%%=*}=$sockets/app.sock"
+    exec node "$(dirname "$BINOME_MCP_JS")/binome-relais.js" "$@" ;;
+esac
 # On saute l'image, le relais éventuel et le programme du conteneur.
 shift
 [ "$1" = binome-relais ] && shift

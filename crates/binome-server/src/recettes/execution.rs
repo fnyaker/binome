@@ -333,7 +333,10 @@ async fn vivre(
     fermer(&mut enfant, pid, lancement.retirer.as_ref()).await;
     for lecteur in lecteurs {
         let arreter = lecteur.abort_handle();
-        if tokio::time::timeout(Duration::from_secs(2), lecteur).await.is_err() {
+        if tokio::time::timeout(Duration::from_secs(2), lecteur)
+            .await
+            .is_err()
+        {
             arreter.abort();
         }
     }

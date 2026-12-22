@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use super::Modele;
 
 /// `(modele.json, html, css, js)` de chaque modèle.
-const SOURCES: [(&str, &str, &str, &str); 3] = [
+const SOURCES: [(&str, &str, &str, &str); 4] = [
     (
         include_str!("../../livres/kanban/modele.json"),
         include_str!("../../livres/kanban/carte.html"),
@@ -18,6 +18,8 @@ const SOURCES: [(&str, &str, &str, &str); 3] = [
         include_str!("../../livres/tableau/carte.css"),
         include_str!("../../livres/tableau/carte.js"),
     ),
+    // L'interface dessine elle-même cette carte : elle n'a pas de code.
+    (include_str!("../../livres/apercu/modele.json"), "", "", ""),
     (
         include_str!("../../livres/appareil-electronique/modele.json"),
         "",
@@ -53,7 +55,10 @@ mod tests {
     #[test]
     fn every_shipped_model_is_usable_and_in_the_theme() {
         let ids: Vec<&str> = livres().iter().map(|m| m.id.as_str()).collect();
-        assert_eq!(ids, ["kanban", "tableau", "appareil-electronique"]);
+        assert_eq!(
+            ids,
+            ["kanban", "tableau", "apercu", "appareil-electronique"]
+        );
         for m in livres() {
             let lu = Modele::lire(&serde_json::to_value(m).unwrap()).unwrap();
             assert_eq!(&lu, m);
@@ -63,7 +68,9 @@ mod tests {
                 "{}",
                 m.id
             );
-            assert_eq!(m.canevas.is_none(), !m.js.is_empty(), "{}", m.id);
+            // Sans code : un canevas, ou la carte que l'interface dessine.
+            let sans_code = m.canevas.is_some() || m.manifeste.get("apercu").is_some();
+            assert_eq!(sans_code, m.js.is_empty(), "{}", m.id);
         }
     }
 

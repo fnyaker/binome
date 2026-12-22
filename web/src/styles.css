@@ -472,6 +472,20 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-8);
   color: var(--text-dim); padding: var(--space-12); text-align: center;
 }
+/* La carte Aperçu (docs/apercu.md) : l'application réduite à sa place. */
+.apercu-tailles { display: inline-flex; gap: var(--space-4); }
+.apercu .carte-marques button[aria-pressed="true"], .apercu .carte-marques button[aria-expanded="true"] { border-color: var(--accent-ink); color: var(--text); }
+.apercu .carte-marques a.small { font-size: var(--size-11); padding: 0 var(--space-8); align-self: center; }
+.apercu-scene { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; }
+.apercu-page { position: absolute; top: 0; left: 50%; border: none; color-scheme: light; background: Canvas; transform-origin: top center; }
+.apercu-echec { max-height: 40%; overflow: auto; padding: var(--space-4) var(--space-16); border-bottom: 1px solid var(--line); color: var(--danger); }
+.apercu-echec p { margin: 0 0 var(--space-4); color: var(--text); }
+.apercu-echec pre, .apercu-journal { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.apercu-journal { max-height: 40%; overflow: auto; padding: var(--space-8) var(--space-16); border-bottom: 1px solid var(--line); }
+.apercu-recettes { margin: 0; padding: var(--space-8) var(--space-16); list-style: none; display: flex; flex-direction: column; gap: var(--space-4); max-height: 40%; overflow: auto; border-bottom: 1px solid var(--line); text-align: left; }
+.apercu-recettes li { display: flex; align-items: center; gap: var(--space-8); }
+.apercu-commande { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.carte-figee .apercu-recettes { border: none; }
 .reseau-cartes { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--text-dim); }
 .reseau-cartes select { min-height: 0; font-size: var(--size-12); }
 /* L'éditeur du code d'une carte : le code à gauche, l'historique à droite. */

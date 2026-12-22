@@ -3,8 +3,8 @@
 //! recette à la fois sous un même nom ; un serveur qui répond reste montré
 //! jusqu'à ce que sa nouvelle version réponde à son tour.
 
-pub(crate) mod api;
 pub(crate) mod apercu;
+pub(crate) mod api;
 mod capture;
 mod execution;
 pub(crate) mod outils;
@@ -42,11 +42,7 @@ const ARCHIVE: &str = "Le projet est archivé : aucune recette ne se lance.";
 /// Le dossier personnel des conteneurs de recettes d'un projet : ce que
 /// Cargo, npm… téléchargent y reste d'un lancement à l'autre.
 pub(crate) fn dossier_caches(store: &Store, projet: &str) -> PathBuf {
-    store
-        .root()
-        .join(".conteneurs")
-        .join("caches")
-        .join(projet)
+    store.root().join(".conteneurs").join("caches").join(projet)
 }
 
 /// Les recettes d'une salle.
@@ -364,11 +360,7 @@ impl Room {
                 .filter_map(|c| c.strip_prefix(travail).ok()?.to_str())
                 .collect();
             let mut choisies = t.a_relancer();
-            choisies.retain(|e| {
-                changes
-                    .iter()
-                    .any(|c| recettes::relance(&e.definition, c))
-            });
+            choisies.retain(|e| changes.iter().any(|c| recettes::relance(&e.definition, c)));
             choisies
         };
         if !a_relancer.is_empty() && !self.chat().is_halted() {

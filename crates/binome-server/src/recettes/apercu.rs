@@ -43,7 +43,10 @@ async fn joindre(cible: &Cible) -> io::Result<Box<dyn Flux>> {
 }
 
 /// Envoie la requête à l'application, sur une connexion à elle.
-async fn envoyer(cible: &Cible, req: Request) -> Result<hyper::Response<hyper::body::Incoming>, String> {
+async fn envoyer(
+    cible: &Cible,
+    req: Request,
+) -> Result<hyper::Response<hyper::body::Incoming>, String> {
     let flux = joindre(cible).await.map_err(|e| e.to_string())?;
     let (mut client, connexion) = hyper::client::conn::http1::handshake(TokioIo::new(flux))
         .await
@@ -98,7 +101,11 @@ fn regler_entetes(h: &mut HeaderMap, hote: &str, domaines: Option<&[String]>) {
                 .to_str()
                 .ok()?
                 .split(';')
-                .filter(|d| !d.trim_start().to_ascii_lowercase().starts_with("frame-ancestors"))
+                .filter(|d| {
+                    !d.trim_start()
+                        .to_ascii_lowercase()
+                        .starts_with("frame-ancestors")
+                })
                 .collect();
             HeaderValue::from_str(&gardees.join(";")).ok()
         })
@@ -141,7 +148,10 @@ pub(crate) async fn servir(s: &AppState, billet: &str, mut req: Request) -> Resp
     let Some((projet, recette)) = s.origine().recette(billet) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let montree = s.room(&projet).ok().and_then(|r| r.recette_montree(&recette));
+    let montree = s
+        .room(&projet)
+        .ok()
+        .and_then(|r| r.recette_montree(&recette));
     let Some((cible, domaines)) = montree.and_then(|e| Some((e.cible()?, e.domaines()))) else {
         return absente("L'application ne tourne pas.");
     };

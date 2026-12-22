@@ -51,7 +51,11 @@ fn port_libre() -> Result<u16, String> {
 /// un serveur répond à l'humain, il garde sa priorité.
 fn programme(r: &Recette) -> Vec<String> {
     let shell = ["sh", "-c", &r.commande];
-    let mots: &[&str] = if r.serveur { &[] } else { &["nice", "-n", "10"] };
+    let mots: &[&str] = if r.serveur {
+        &[]
+    } else {
+        &["nice", "-n", "10"]
+    };
     mots.iter().chain(&shell).map(|m| m.to_string()).collect()
 }
 
@@ -172,8 +176,8 @@ impl Chat {
                 harness: String::new(),
                 session: Arc::default(),
             };
-            let gate =
-                crate::reseau::open_gate(Arc::new(policy), &relays, Arc::default()).map_err(rate)?;
+            let gate = crate::reseau::open_gate(Arc::new(policy), &relays, Arc::default())
+                .map_err(rate)?;
             let dir = gate.dir().to_path_buf();
             if let Some(p) = port {
                 env.push(container::app_entry(p));
@@ -242,7 +246,10 @@ mod tests {
             serde_json::from_value(serde_json::json!({ "commande": "a && b", "serveur": serveur }))
                 .unwrap()
         };
-        assert_eq!(programme(&lire(false)), ["nice", "-n", "10", "sh", "-c", "a && b"]);
+        assert_eq!(
+            programme(&lire(false)),
+            ["nice", "-n", "10", "sh", "-c", "a && b"]
+        );
         assert_eq!(programme(&lire(true)), ["sh", "-c", "a && b"]);
     }
 }

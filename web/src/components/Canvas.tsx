@@ -7,6 +7,8 @@ import { type AgentNomme, libelleObservation, observationsDe } from "../notifier
 import * as S from "../schema";
 import { ProjectSync } from "../sync";
 import Bibliotheque from "./Bibliotheque";
+import { apercuDe } from "../apercu";
+import ApercuVue from "./ApercuVue";
 import CarteVue from "./CarteVue";
 import EditeurCarte from "./EditeurCarte";
 import NotifierAgent from "./NotifierAgent";
@@ -543,6 +545,19 @@ function Element(props: {
         <Show
           when={el().kind !== "carte"}
           fallback={
+            <Show
+              when={!apercuDe(el())}
+              fallback={
+                <ApercuVue
+                  sync={sync}
+                  id={props.id}
+                  onReglages={props.onReglages}
+                  agrandie={props.agrandie}
+                  onAgrandir={props.onAgrandir}
+                  onPleinEcran={props.onPleinEcran}
+                />
+              }
+            >
             <CarteVue
               sync={sync}
               id={props.id}
@@ -554,6 +569,7 @@ function Element(props: {
               onPleinEcran={props.onPleinEcran}
               onEchap={props.onEchap}
             />
+            </Show>
           }
         >
         <Show

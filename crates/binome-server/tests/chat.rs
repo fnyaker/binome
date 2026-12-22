@@ -2160,6 +2160,11 @@ async fn the_mcp_server_speaks_json_rpc() {
             "observer_element",
             "ne_plus_observer",
             "lister_observations",
+            "lister_recettes",
+            "lancer_recette",
+            "lire_journal",
+            "arreter_recette",
+            "capturer_apercu",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -3293,6 +3298,11 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "observer_element",
             "ne_plus_observer",
             "lister_observations",
+            "lister_recettes",
+            "lancer_recette",
+            "lire_journal",
+            "arreter_recette",
+            "capturer_apercu",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -4319,6 +4329,11 @@ async fn the_tool_list_depends_on_the_role() {
         "observer_element",
         "ne_plus_observer",
         "lister_observations",
+        "lister_recettes",
+        "lancer_recette",
+        "lire_journal",
+        "arreter_recette",
+        "capturer_apercu",
     ];
     let mut ordinary = common.to_vec();
     ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);
