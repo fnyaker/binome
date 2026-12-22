@@ -10,7 +10,9 @@
 // chaque connexion, octet pour octet, à la socket Unix du moteur Binome (montée
 // sur /run/binome). Le proxy filtrant, le moteur (pont MCP) et les modèles
 // locaux restent ainsi joignables à leurs adresses habituelles, et rien
-// d'autre. Une fois tous les ports ouverts, il lance le programme du harness
+// d'autre. BINOME_ENTREES, au même format, fait l'inverse : le moteur joint par
+// la socket une application qui écoute ce port dans le conteneur (l'aperçu,
+// docs/apercu.md). Une fois tous les ports ouverts, il lance le programme du harness
 // (entrée, sortie et erreurs partagées) et s'arrête avec lui.
 "use strict";
 
@@ -27,8 +29,8 @@ function table(text) {
     });
 }
 
-function relay(client, socket) {
-  const upstream = net.connect(socket);
+function relay(client, target) {
+  const upstream = net.connect(target);
   client.pipe(upstream);
   upstream.pipe(client);
   client.on("error", () => upstream.destroy());
@@ -49,16 +51,30 @@ function launch(argv) {
   child.on("exit", (code, signal) => process.exit(code ?? (signal ? 128 : 1)));
 }
 
-const entries = table(process.env.BINOME_RELAIS);
-let waiting = entries.length;
+const servers = [
+  ...table(process.env.BINOME_RELAIS).map(({ port, socket }) => ({
+    name: `port ${port}`,
+    target: socket,
+    listen: (server, ready) => server.listen(port, "127.0.0.1", ready),
+  })),
+  // « localhost » : une application peut n'écouter qu'en IPv4 ou qu'en IPv6.
+  ...table(process.env.BINOME_ENTREES).map(({ port, socket }) => ({
+    name: socket,
+    target: { host: "localhost", port },
+    // Le moteur n'est pas root : il doit pouvoir écrire dans la socket. Son
+    // dossier, lui, n'est lisible que par l'humain.
+    listen: (server, ready) => server.listen({ path: socket, writableAll: true, readableAll: true }, ready),
+  })),
+];
+let waiting = servers.length;
 if (waiting === 0) launch(process.argv.slice(2));
-for (const { port, socket } of entries) {
-  const server = net.createServer((client) => relay(client, socket));
+for (const { name, target, listen } of servers) {
+  const server = net.createServer((client) => relay(client, target));
   server.on("error", (e) => {
-    process.stderr.write(`binome-relais : port ${port} : ${e.message}\n`);
+    process.stderr.write(`binome-relais : ${name} : ${e.message}\n`);
     process.exit(70);
   });
-  server.listen(port, "127.0.0.1", () => {
+  listen(server, () => {
     waiting -= 1;
     if (waiting === 0) launch(process.argv.slice(2));
   });
