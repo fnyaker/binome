@@ -27,7 +27,7 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use tokio::net::TcpListener;
 use tokio::sync::broadcast;
-use tokio::task::JoinHandle;
+use tokio::task::JoinSet;
 
 use crate::AppState;
 use crate::security::is_local_authority;
@@ -109,13 +109,6 @@ pub(crate) struct Actif {
     port: u16,
     port_cartes: u16,
     pub(crate) emplacements: Emplacements,
-    ecoutes: Vec<JoinHandle<()>>,
-}
-
-impl Drop for Actif {
-    fn drop(&mut self) {
-        self.ecoutes.iter().for_each(|t| t.abort());
-    }
 }
 
 impl Actif {
@@ -152,6 +145,8 @@ pub(crate) struct Acces {
     appareils: Mutex<Result<Vec<Appareil>, String>>,
     /// L'appareil à déconnecter ; `None` : tous.
     coupures: broadcast::Sender<Option<String>>,
+    /// Ce qui écoute sur les ports de l'accès.
+    ecoutes: Mutex<JoinSet<()>>,
     /// Tenu tant qu'un réglage s'applique : Tailscale peut être lent, et deux
     /// réglages mêlés laisseraient ouvert un accès que l'humain a fermé.
     reglage: tokio::sync::Mutex<()>,
@@ -171,6 +166,7 @@ impl Acces {
             code: Mutex::default(),
             appareils: Mutex::new(store.appareils().map_err(|e| e.to_string())),
             coupures: broadcast::channel(16).0,
+            ecoutes: Mutex::default(),
             reglage: tokio::sync::Mutex::default(),
         }
     }
@@ -182,9 +178,17 @@ impl Acces {
     /// Ferme l'accès aussitôt et coupe toutes les connexions des appareils.
     fn fermer(&self) {
         let ancien = self.actif.write().unwrap().take();
+        self.ecoutes.lock().unwrap().abort_all();
         if ancien.is_some() {
             let _ = self.coupures.send(None);
         }
+    }
+
+    /// Attend que les ports de l'accès soient rendus : une écoute arrêtée ne
+    /// lâche pas le sien tout de suite.
+    async fn liberer(&self) {
+        let mut anciennes = std::mem::take(&mut *self.ecoutes.lock().unwrap());
+        anciennes.shutdown().await;
     }
 
     /// Attend que la connexion de cet appareil doive s'arrêter : il est
@@ -395,13 +399,15 @@ impl AppState {
             Err(_) => return,
         };
         self.acces().fermer();
+        self.acces().liberer().await;
         *self.acces().erreur.lock().unwrap() = None;
         if !reglages.actif {
             return;
         }
         match self.ouvrir_acces(&reglages).await {
-            Ok(actif) => {
+            Ok((actif, ecoutes)) => {
                 tracing::info!(adresse = %actif.origine(), "accès distant ouvert");
+                *self.acces().ecoutes.lock().unwrap() = ecoutes;
                 *self.acces().actif.write().unwrap() = Some(Arc::new(actif));
             }
             Err(e) => {
@@ -411,10 +417,11 @@ impl AppState {
         }
     }
 
-    async fn ouvrir_acces(&self, r: &AccesDistant) -> Result<Actif, String> {
+    /// Un échec arrête aussi les écoutes déjà ouvertes : elles vont ensemble.
+    async fn ouvrir_acces(&self, r: &AccesDistant) -> Result<(Actif, JoinSet<()>), String> {
         let ports = self.ports_acces(r)?;
         let emplacements = Emplacements::new(ports[2..].to_vec());
-        let mut ecoutes = Vec::new();
+        let mut ecoutes = JoinSet::new();
         let apercu = |i: usize| apercus::router(self.clone(), i);
         match r.mode {
             // Tailscale Serve relaie vers le PC : seuls les aperçus ont
@@ -423,9 +430,9 @@ impl AppState {
                 for (i, port) in ports[2..].iter().enumerate() {
                     let l = attacher((Ipv4Addr::LOCALHOST, *port).into()).await?;
                     let app = apercu(i);
-                    ecoutes.push(tokio::spawn(async move {
+                    ecoutes.spawn(async move {
                         let _ = axum::serve(l, app).await;
-                    }));
+                    });
                 }
             }
             Mode::Certificat => {
@@ -438,17 +445,17 @@ impl AppState {
                 let apps = apps.into_iter().chain((0..).map(apercu));
                 for (port, app) in ports.iter().zip(apps) {
                     let l = attacher((ip, *port).into()).await?;
-                    ecoutes.push(servir_tls(l, tls.clone(), app));
+                    ecoutes.spawn(servir_tls(l, tls.clone(), app));
                 }
             }
         }
-        Ok(Actif {
+        let actif = Actif {
             nom: r.nom.clone(),
             port: ports[0],
             port_cartes: ports[1],
             emplacements,
-            ecoutes,
-        })
+        };
+        Ok((actif, ecoutes))
     }
 }
 
@@ -459,11 +466,9 @@ async fn attacher(adresse: SocketAddr) -> Result<TcpListener, String> {
 }
 
 /// Sert `app` en HTTPS ; ses requêtes sont marquées [`ParReseau`].
-fn servir_tls(l: TcpListener, tls: Arc<rustls::ServerConfig>, app: Router) -> JoinHandle<()> {
+async fn servir_tls(l: TcpListener, tls: Arc<rustls::ServerConfig>, app: Router) {
     let app = app.layer(axum::Extension(ParReseau));
-    tokio::spawn(async move {
-        let _ = axum::serve(certificat::Ecoute::new(l, tls), app).await;
-    })
+    let _ = axum::serve(certificat::Ecoute::new(l, tls), app).await;
 }
 
 #[cfg(test)]
@@ -484,7 +489,6 @@ mod tests {
             port: 7070,
             port_cartes: 7071,
             emplacements: Emplacements::new(vec![7072, 7073]),
-            ecoutes: Vec::new(),
         }));
     }
 
@@ -607,12 +611,11 @@ mod tests {
         let (_d, _s, a) = acces();
         ouvrir(&a);
         let (vivante, fin) = tokio::sync::oneshot::channel::<()>();
-        let mut actif = Arc::into_inner(a.actif.write().unwrap().take().unwrap()).unwrap();
-        actif.ecoutes.push(tokio::spawn(async move {
+        a.ecoutes.lock().unwrap().spawn(async move {
             let _vivante = vivante;
             std::future::pending().await
-        }));
-        drop(actif);
+        });
+        a.fermer();
         let fin = tokio::time::timeout(Duration::from_secs(5), fin).await;
         assert!(fin.expect("l'écoute s'arrête").is_err());
     }

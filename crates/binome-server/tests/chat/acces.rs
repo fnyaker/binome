@@ -3,6 +3,8 @@
 //! pas faire, la révocation, les cartes et les aperçus, le certificat local.
 //! `tailscale` est un script.
 
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
@@ -22,14 +24,21 @@ case "$1" in
 esac
 "#;
 
-/// Des ports qui se suivent, comme en vrai : l'aperçu prend celui d'après
-/// les cartes. Hors de la plage où le système pioche les autres.
-async fn cartes_et_suivant() -> TcpListener {
+/// Des ports qui se suivent, comme en vrai : les aperçus prennent les deux
+/// d'après les cartes. Entre les ports des applications (`PORTS` dans
+/// `chat/recettes.rs`) et ceux où pioche le système ; chaque test a les siens,
+/// car ceux des aperçus restent libres jusqu'à l'ouverture de l'accès.
+async fn cartes_et_suivants() -> TcpListener {
+    static RANG: AtomicU32 = AtomicU32::new(0);
     for _ in 0..200 {
-        let port = 20_000 + (uuid::Uuid::new_v4().as_u128() % 12_000) as u16;
-        let suivant = TcpListener::bind(("127.0.0.1", port + 1)).await;
-        if let (Ok(l), Ok(_)) = (TcpListener::bind(("127.0.0.1", port)).await, suivant) {
-            return l;
+        let rang = std::process::id().wrapping_mul(97) + RANG.fetch_add(1, Ordering::Relaxed);
+        let port = 30_000 + (rang % 900) as u16 * 3;
+        let mut libres = Vec::new();
+        for p in port..port + 3 {
+            libres.extend(TcpListener::bind(("127.0.0.1", p)).await);
+        }
+        if libres.len() == 3 {
+            return libres.swap_remove(0);
         }
     }
     panic!("aucun port libre");
@@ -47,7 +56,7 @@ async fn loin() -> Loin {
     let outil = e.bin.path().join("tailscale");
     std::fs::write(&outil, TAILSCALE).unwrap();
     std::fs::set_permissions(&outil, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let l = cartes_et_suivant().await;
+    let l = cartes_et_suivants().await;
     let cartes = l.local_addr().unwrap().port();
     tokio::spawn(binome_server::serve_cards(l, e.state.clone()));
     let port = e.host.rsplit(':').next().unwrap().parse().unwrap();
@@ -384,6 +393,31 @@ async fn a_slow_opening_never_undoes_a_later_closing() {
     assert_eq!(etat["adresse"], Value::Null);
     assert_eq!(etat["reglages"]["actif"], false);
     assert!(l.journal_tailscale().last().unwrap().ends_with(" off"));
+}
+
+/// Régler un accès ouvert le rouvre sur les mêmes ports.
+#[tokio::test]
+async fn an_open_access_can_be_changed_and_keeps_its_ports() {
+    let l = loin().await;
+    l.activer().await;
+    let etat = l.activer().await;
+    assert!(etat["adresse"].is_string(), "{etat}");
+}
+
+#[tokio::test]
+async fn an_opening_that_fails_leaves_no_port_open() {
+    let l = loin().await;
+    let pris = TcpListener::bind(("127.0.0.1", l.cartes + 2))
+        .await
+        .unwrap();
+    let voulu = json!({ "actif": true, "mode": "tailscale", "nom": NOM, "apercus": 2 });
+    let (_, etat) = l.pc("PUT", "", voulu).await;
+    assert_eq!(etat["adresse"], Value::Null);
+    assert!(etat["erreur"].is_string(), "{etat}");
+    let premier = TcpListener::bind(("127.0.0.1", l.cartes + 1)).await;
+    assert!(premier.is_ok(), "{premier:?}");
+    drop((pris, premier));
+    l.activer().await;
 }
 
 #[tokio::test]
