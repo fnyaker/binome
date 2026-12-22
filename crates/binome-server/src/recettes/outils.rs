@@ -2,7 +2,7 @@
 //! `lire_journal`, `arreter_recette` et `capturer_apercu`. Les sorties sont
 //! courtes, le journal complet se lit à la demande. Voir `docs/apercu.md`.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use binome_core::protocol::ApprovalKind;
@@ -10,7 +10,7 @@ use binome_core::recettes::{DEPLOYER, FICHIER, MONTRER};
 use serde_json::{Value, json};
 
 use super::execution::{Etat, Execution};
-use super::{api, capture};
+use super::{RELANCES_MAX, api, capture};
 use crate::AppState;
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
 use crate::room::Room;
@@ -202,9 +202,19 @@ async fn lancer(room: &Room, agent: &str, args: &Value) -> Result<String, String
     if room.recettes()?.as_ref() != Some(&recettes) {
         return Err("Les recettes ont changé entre-temps : relance-la.".into());
     }
-    let e = room.lancer_recette(nom, Some(agent))?;
-    if e.attendre(Duration::from_secs_f64(attendre)).await || !e.prevenir_a_la_fin() {
-        return Ok(rapport(&e));
+    let mut e = room.lancer_recette(nom, Some(agent))?;
+    let fin = Instant::now() + Duration::from_secs_f64(attendre);
+    for _ in 0..=RELANCES_MAX {
+        let reste = fin.saturating_duration_since(Instant::now());
+        if !e.attendre(reste).await && e.prevenir_a_la_fin() {
+            break;
+        }
+        // Un fichier changé pendant qu'elle démarrait : la suivante l'a
+        // remplacée, c'est elle qui compte.
+        match room.derniere_execution(nom) {
+            Some(d) if d.id != e.id => e = d,
+            _ => return Ok(rapport(&e)),
+        }
     }
     Ok(format!(
         "{} Tu seras prévenu de la fin ; lire_journal montre où elle en est.",

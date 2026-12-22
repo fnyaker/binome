@@ -23,7 +23,7 @@ s.on("upgrade", (q, socket) => {
   socket.write("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: echo\r\n\r\n");
   socket.pipe(socket);
 });
-if (version === "lente") setInterval(() => {}, 1000);
+if (version === "lente") setInterval(() => console.log("patience"), 20);
 else s.listen(process.env.PORT, "127.0.0.1", () => console.log("prête"));
 "#;
 
@@ -70,6 +70,20 @@ impl Env {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         panic!("{quoi} : {}", self.tableau().await);
+    }
+
+    /// Attend que la version « lente » ait lu ses fichiers et démarre encore.
+    async fn attendre_lente(&self) {
+        self.attendre_execution("elle démarre", etat("en-cours"))
+            .await;
+        for _ in 0..200 {
+            let journal = self.recettes_api("GET", "/montrer/journal").await.1;
+            if journal.contains("patience") {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("la version lente n'a rien dit");
     }
 
     /// Demande une page de l'aperçu de `montrer`, comme un navigateur.
@@ -244,8 +258,16 @@ async fn a_recipe_stops_with_everything_it_started() {
         }
         panic!("la recette n'a pas démarré");
     };
-    let mort = |pid: String| {
-        std::fs::read_to_string(format!("/proc/{pid}/stat")).map_or(true, |s| s.contains(") Z "))
+    // Le signal est parti ; le système finit le programme peu après.
+    let mort = async |pid: String| {
+        let stat = format!("/proc/{pid}/stat");
+        for _ in 0..40 {
+            if std::fs::read_to_string(&stat).map_or(true, |s| s.contains(") Z ")) {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        false
     };
     let lancer = json!({ "nom": "long", "attendre": 0 });
     e.ok("a1", "lancer_recette", lancer.clone()).await;
@@ -255,7 +277,7 @@ async fn a_recipe_stops_with_everything_it_started() {
         .await;
     assert_eq!(arret, "« long » s'arrête.");
     e.attendre_execution("arrêtée", etat("arretee")).await;
-    assert!(mort(p), "le petit-fils aussi");
+    assert!(mort(p).await, "le petit-fils aussi");
     let encore = e
         .ok("a1", "arreter_recette", json!({ "nom": "long" }))
         .await;
@@ -266,13 +288,13 @@ async fn a_recipe_stops_with_everything_it_started() {
     let p = pid().await;
     emergency(&e, json!({})).await;
     e.attendre_execution("arrêtée", etat("arretee")).await;
-    assert!(mort(p));
+    assert!(mort(p).await);
 
     // Le délai de la recette.
     let trop = e.ok("a1", "lancer_recette", json!({ "nom": "lent" })).await;
     assert!(trop.starts_with("« lent » a dépassé son délai"), "{trop}");
     assert!(trop.contains("Arrêtée après 1 s"), "{trop}");
-    assert!(mort(pid().await));
+    assert!(mort(pid().await).await);
     assert!(
         e.quiet().await["messages"].as_array().unwrap().len() <= 1,
         "rien à dire à l'agent"
@@ -570,7 +592,7 @@ async fn in_a_container_without_network_the_page_keeps_its_limits() {
     e.ecrire_fichier("web/appli.js", APPLICATION);
     e.ecrire_fichier("web/version.txt", "1");
     e.recettes(json!({
-        "montrer": { "commande": "exec node appli.js", "serveur": true, "dossier": "web" },
+        "montrer": { "commande": "exec node appli.js", "serveur": true, "dossier": "web", "recharge": "main" },
         "tester": { "commande": "echo fait > temoin" }
     }));
     // Dans un conteneur, l'agent ne demande rien : la recette n'a que ses droits.
@@ -682,7 +704,7 @@ echo '[1:1:1222/1.2:INFO:CONSOLE:9] "Uncaught Error: cassé", source: http://ape
             .to_string()
     };
     e.ecrire_fichier("version.txt", "lente");
-    e.attendre_execution("elle démarre", etat("en-cours")).await;
+    e.attendre_lente().await;
     let texte = capture().await;
     assert!(!texte.contains("Attention"), "{texte}");
     e.ecrire_fichier("version.txt", "casse");
@@ -752,4 +774,28 @@ s.on("data", (d) => { console.log(String(d).split("\r\n")[0]); s.end(); });"#,
     e.ok("a1", "lancer_recette", json!({ "nom": "appeler" }))
         .await;
     assert!(!e.last_run().contains(&"none".to_string()));
+}
+
+#[tokio::test]
+async fn an_agent_waits_for_the_version_that_replaces_the_one_it_launched() {
+    let e = sur_le_pc().await;
+    e.application("lente");
+    let lancer = e.ok("a1", "lancer_recette", json!({ "nom": "montrer" }));
+    let corriger = async {
+        e.attendre_lente().await;
+        e.ecrire_fichier("version.txt", "2");
+    };
+    let (r, ()) = tokio::join!(lancer, corriger);
+    assert!(r.starts_with("« montrer » répond"), "{r}");
+    // Un arrêt voulu n'attend personne.
+    e.ok("a1", "arreter_recette", json!({ "nom": "montrer" }))
+        .await;
+    e.ecrire_fichier("version.txt", "lente");
+    let lancer = e.ok("a1", "lancer_recette", json!({ "nom": "montrer" }));
+    let arreter = async {
+        e.attendre_execution("elle démarre", etat("en-cours")).await;
+        e.recettes_api("POST", "/montrer/arreter").await;
+    };
+    let (r, ()) = tokio::join!(lancer, arreter);
+    assert!(!r.contains("répond"), "{r}");
 }
