@@ -103,7 +103,10 @@ export default defineConfig({
     launchOptions: {
       executablePath: process.env.PW_CHROMIUM || undefined,
       // Micro simulé, accordé sans demander (e2e/voix.spec.ts).
-      args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${SON}`],
+      // Isolation des sites : le Chromium « shell » de la CI ne l'a pas par
+      // défaut, un navigateur de bureau si. Sans elle, une carte qui boucle
+      // fige aussi l'interface (e2e/cartes.spec.ts).
+      args: ["--site-per-process", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${SON}`],
     },
     permissions: ["microphone"],
   },
