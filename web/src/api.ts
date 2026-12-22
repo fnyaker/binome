@@ -153,7 +153,29 @@ export interface ProjectAgent extends Overrides {
   /** Les dossiers supplémentaires qu'il voit : absent ou `null`, tous ;
    * sinon leurs noms. */
   folders?: string[] | null;
+  /** Les serveurs MCP ajoutés qu'il reçoit : absent ou `null`, ceux donnés
+   * d'office ; sinon leurs noms. */
+  mcp?: string[] | null;
 }
+
+/** Une variable d'environnement ou un en-tête ; `${secret:NOM}` est remplacé
+ * au lancement. */
+export interface VariableMcp {
+  name: string;
+  value: string;
+}
+
+/** Un serveur MCP ajouté par l'humain (voir `docs/serveurs-mcp.md`). */
+export type ServeurMcp = {
+  name: string;
+  /** Donné d'office aux agents sans sélection. */
+  everyone: boolean;
+  /** Ports du PC à ouvrir dans un conteneur au réseau filtré. */
+  ports?: number[];
+} & (
+  | { kind: "command"; command: string; args: string[]; env: VariableMcp[] }
+  | { kind: "http" | "sse"; url: string; headers: VariableMcp[] }
+);
 
 /** Un dossier du PC partagé avec les agents (voir `docs/dossiers.md`). */
 export interface ExtraFolder {
@@ -187,6 +209,8 @@ export interface ProjectInfo extends Overrides {
   accent?: string | null;
   /** Dossiers propres au projet, en plus de ceux des réglages. */
   extraFolders?: ExtraFolder[];
+  /** Serveurs MCP propres au projet, en plus de ceux des réglages. */
+  mcpServers?: ServeurMcp[];
   /** Dossier de travail choisi ; absent : `espace-agents`. */
   workdir?: string | null;
   /** Secrets propres au projet (noms seulement). */
@@ -199,6 +223,7 @@ export interface ProjectSettingsBody extends Overrides {
   agents: ProjectAgent[];
   accent: string | null;
   extraFolders: ExtraFolder[];
+  mcpServers: ServeurMcp[];
   workdir: string | null;
   archived: boolean;
 }
@@ -237,6 +262,8 @@ export interface Settings {
   subagentLimit: number;
   /** Dossiers du PC partagés avec les agents de tous les projets. */
   extraFolders: ExtraFolder[];
+  /** Serveurs MCP proposés aux agents de tous les projets. */
+  mcpServers?: ServeurMcp[];
   /** Mode de chaque catégorie d'approbation ; absente : demander à chaque fois. */
   approvals: Partial<Record<ApprovalKind, ApprovalMode>>;
   /** Processeurs d'un conteneur d'agent. */

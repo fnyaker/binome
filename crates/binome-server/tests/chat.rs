@@ -42,6 +42,8 @@ mod modeles;
 mod notifier;
 #[path = "chat/recettes.rs"]
 mod recettes;
+#[path = "chat/serveurs.rs"]
+mod serveurs;
 
 type Ws = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 

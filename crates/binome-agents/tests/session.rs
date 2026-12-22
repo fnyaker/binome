@@ -874,6 +874,28 @@ async fn session_new_receives_the_mcp_servers() {
     assert_eq!(new["params"]["mcpServers"], serde_json::json!([server]));
 }
 
+#[tokio::test]
+async fn a_server_the_harness_cannot_reach_is_not_sent() {
+    let web = |kind: &str| serde_json::json!({ "type": kind, "name": kind, "url": "http://h/", "headers": [] });
+    let servers = vec![web("http"), web("sse")];
+    let refused = |s: &Session| -> Vec<String> {
+        s.mcp_refused()
+            .iter()
+            .map(|(name, transport)| format!("{name}:{transport}"))
+            .collect()
+    };
+    for (args, expected) in [
+        (&[][..], &["http:http", "sse:sse"][..]),
+        (&["--mcp-http"], &["sse:sse"]),
+    ] {
+        let mut cfg = config(faux(args));
+        cfg.mcp_servers = servers.clone();
+        let session = Session::start(cfg).await.unwrap();
+        assert_eq!(refused(&session), expected);
+    }
+    assert!(start(&[]).await.mcp_refused().is_empty());
+}
+
 async fn mcp_session(dir: &Path) -> Session {
     let mut cfg = config(faux(&[]));
     cfg.mcp_servers = vec![fake_mcp(dir)];

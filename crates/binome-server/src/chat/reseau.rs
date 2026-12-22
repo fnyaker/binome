@@ -58,6 +58,8 @@ pub(super) struct NetworkPolicy {
     pub(super) agent_id: String,
     pub(super) harness: String,
     pub(super) session: Arc<NetSession>,
+    /// Les hôtes des serveurs MCP que l'humain a donnés à l'agent.
+    pub(super) mcp_hosts: Vec<String>,
 }
 
 impl Policy for NetworkPolicy {
@@ -110,6 +112,9 @@ impl Inner {
                     .unwrap_or(false) =>
             {
                 Some("autorisé par l'humain (retenu)")
+            }
+            Verdict::NotListed if policy.mcp_hosts.iter().any(|h| h == host) => {
+                Some("autorisé (serveur MCP)")
             }
             Verdict::NotListed if mode == ApprovalMode::Auto => Some("autorisé (automatique)"),
             _ => None,

@@ -63,6 +63,7 @@ use binome_agents::Agents;
 use binome_store::folders::{self, Forbidden, Listing};
 use binome_store::heritage::{self, Overrides};
 use binome_store::reseau as regles_reseau;
+use binome_store::serveurs_mcp::{self, ServeurMcp};
 use binome_store::{ExtraFolder, ProjectAgent, ProjectInfo, Settings, Store, StoreError};
 use binome_voix::Voice;
 use serde::Deserialize;
@@ -621,6 +622,8 @@ struct ProjectSettings {
     extra_folders: Vec<ExtraFolder>,
     #[serde(default)]
     workdir: Option<String>,
+    #[serde(default)]
+    mcp_servers: Vec<ServeurMcp>,
 }
 
 async fn project_settings(
@@ -647,6 +650,7 @@ async fn project_settings(
             ))
         })
         .map_err(ApiError::BadRequest)?;
+    let mcp_servers = serveurs_mcp::valider(&body.mcp_servers).map_err(ApiError::BadRequest)?;
     let archiving = body.archived && !current.archived;
     let info = s.store().update_project(&id, |p| {
         p.agents = body.agents;
@@ -655,6 +659,7 @@ async fn project_settings(
         p.accent = body.accent;
         p.extra_folders = extra_folders;
         p.workdir = workdir;
+        p.mcp_servers = mcp_servers;
     })?;
     s.agents_changed(&id, archiving);
     Ok(Json(info))
@@ -710,6 +715,8 @@ async fn put_settings(
     binome_store::settings::validate_backups(&settings, s.store().root())
         .map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
+    settings.mcp_servers =
+        serveurs_mcp::valider(&settings.mcp_servers).map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;
     // Les secrets se règlent par `/api/secrets` : une page restée ouverte
     // n'efface pas ceux ajoutés depuis.

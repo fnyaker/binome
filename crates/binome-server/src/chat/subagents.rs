@@ -219,6 +219,7 @@ impl Chat {
             spawned_by: Some(agent_id.to_string()),
             based_on: Some(base.id.clone()),
             folders: base.folders.clone(),
+            mcp: base.mcp.clone(),
             overrides: base.overrides.clone(),
         };
         let info = self
@@ -364,6 +365,7 @@ mod tests {
             spawned_by: None,
             based_on: None,
             folders: None,
+            mcp: None,
 
             overrides: Default::default(),
         }

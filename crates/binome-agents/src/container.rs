@@ -123,10 +123,12 @@ pub fn fnv1a(bytes: &[u8]) -> u64 {
 }
 
 /// Le début de toutes les images : Node, Python, Git et les outils de base.
+/// `uv` donne `uvx`, qui lance la plupart des serveurs MCP écrits en Python.
 const BASE: &str = "FROM docker.io/library/node:22-bookworm-slim\n\
     RUN apt-get update \\\n \
     && apt-get install -y --no-install-recommends git curl ca-certificates python3 python3-pip python3-venv ripgrep jq procps \\\n \
-    && rm -rf /var/lib/apt/lists/*\n";
+    && rm -rf /var/lib/apt/lists/* \\\n \
+    && pip3 install --break-system-packages --no-cache-dir uv\n";
 
 /// La fin de toutes les images : le pont MCP, le relais réseau et le dossier
 /// de travail.
@@ -939,6 +941,7 @@ mod tests {
             "apt-get install -y --no-install-recommends git curl ca-certificates python3 python3-pip python3-venv ripgrep jq procps"
         ));
         assert!(file.contains("rm -rf /var/lib/apt/lists/*"));
+        assert!(file.contains("&& pip3 install --break-system-packages --no-cache-dir uv\n"));
         assert!(lines.contains(
             &"RUN npm install -g @anthropic-ai/claude-code @agentclientprotocol/claude-agent-acp"
         ));
@@ -1063,6 +1066,21 @@ exit 0
         let steps = steps.into_inner().unwrap();
         assert_eq!(steps.len(), 1);
         assert!(steps[0].contains(&tag), "{steps:?}");
+    }
+
+    #[tokio::test]
+    async fn the_image_of_the_recipes_is_built_from_its_own_containerfile() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = fake_engine(dir.path());
+        let recettes = Recettes::lire(r#"{"version":1,"outils":["rust"],"recettes":{}}"#).unwrap();
+        let tag = ensure_recettes_image(&engine, &recettes, |_| {})
+            .await
+            .unwrap();
+        assert!(tag.starts_with("binome-recettes:"), "{tag}");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("contexte-containerfile")).unwrap(),
+            recettes_containerfile(&recettes)
+        );
     }
 
     #[tokio::test]

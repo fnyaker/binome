@@ -189,6 +189,7 @@ describe("réglages et suppression", () => {
       writeMode: null,
       accent: "#4a9eff",
       extraFolders: [],
+      mcpServers: [],
       workdir: "/maison/Travail",
       archived: true,
       cpus: 1,

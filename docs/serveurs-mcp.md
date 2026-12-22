@@ -1,0 +1,93 @@
+# Serveurs MCP ajoutés par l'humain
+
+En plus des outils de Binome, l'humain donne aux agents d'autres serveurs MCP :
+un logiciel de CAO, une base de données, un service en ligne. Binome les
+décrit au harness à l'ouverture de la session (`mcpServers` de `session/new`) ;
+c'est le harness qui les lance ou les joint, et qui demande l'autorisation
+d'utiliser leurs outils.
+
+## Modèle
+
+| Champ | Rôle |
+| --- | --- |
+| `name` | nom unique (casse ignorée) : lettres sans accent, chiffres, `-` et `_`, 32 caractères au plus ; `binome` est pris |
+| `kind` | `command` (défaut de l'interface), `http` (Streamable HTTP) ou `sse` (ancien protocole) |
+| `command`, `args`, `env` | pour `command` : le programme, ses arguments, ses variables `{ name, value }` |
+| `url`, `headers` | pour `http` et `sse` : l'adresse, ses en-têtes `{ name, value }` |
+| `ports` | ports du PC que le serveur doit joindre (voir « Réseau ») |
+| `everyone` | donné d'office à chaque agent sans sélection ; **`false` par défaut** |
+
+Une commande n'est pas lue par un shell : l'interface la découpe en mots
+(guillemets compris) sans interpréter `$` ni `|`. Pour un script, écrire
+`sh -c '…'`.
+
+| Niveau | Où | Effet |
+| --- | --- | --- |
+| Application | `mcpServers` de `reglages.json` (Réglages, « Serveurs MCP ») | proposés à tous les projets |
+| Projet | `mcpServers` de `project.json` (Réglages du projet) | s'ajoutent ; un serveur du projet **remplace** celui de l'application du même nom |
+| Agent | `mcp` : liste de noms | seulement ceux-là ; absent, ceux donnés d'office |
+
+Dans l'interface, un serveur ajouté à un projet est donné d'office à ses
+agents ; un serveur ajouté aux réglages attend d'être coché. Un sous-agent
+reprend le choix de l'agent dont il est la copie. « Coller une configuration »
+lit la forme que donnent les pages des serveurs MCP
+(`{ "mcpServers": { "nom": { "command": …, "args": … } } }`).
+
+Un changement (serveur, sélection, valeur d'un secret) relance la session de
+l'agent à son prochain message.
+
+## Secrets
+
+`${secret:NOM}`, dans un argument, une variable, une adresse (pas dans son nom
+d'hôte) ou un en-tête, est remplacé au lancement par la valeur du secret du
+projet ou de l'application (coffre, [securite.md](securite.md)). Les réglages
+ne gardent que le nom. La référence est écrite par l'humain : elle marche même
+si le secret n'est pas donné à l'agent en variable d'environnement. Le harness
+connaît alors la valeur (il lance le serveur avec), et un agent qui peut lire
+les processus de son conteneur aussi ; elle reste masquée dans le fil et les
+journaux.
+
+Un secret sans valeur : l'agent travaille sans ce serveur, et le fil le dit.
+
+## Où tourne le serveur, et son réseau
+
+| Agent | `command` | `http`, `sse` |
+| --- | --- | --- |
+| dans un conteneur | dans ce conteneur : le programme doit être dans l'image ou s'installer (`npx`, `uvx`…) | joint depuis le conteneur |
+| sur le PC | sur le PC, avec les droits de l'humain | joint depuis le PC |
+
+Dans un conteneur au réseau filtré (défaut) :
+
+- l'hôte d'une adresse distante est autorisé pour les agents qui reçoivent le
+  serveur, et pour lui seul (journal d'audit : « autorisé (serveur MCP) ») ;
+  la liste noire l'emporte ;
+- le port d'une adresse locale (`localhost`, `127.0.0.1`) et les `ports`
+  déclarés sont relayés vers le PC. L'agent peut donc joindre ces ports du PC,
+  et aucun autre ;
+- un serveur lancé par commande qui sort sur Internet passe par le proxy, comme
+  l'agent : ses domaines se cochent ou s'autorisent depuis le fil. Un
+  programme qui ignore `HTTPS_PROXY` ne sort pas.
+
+Le harness annonce s'il sait joindre une adresse (`mcpCapabilities`). Sinon le
+serveur n'est pas donné, et le fil le dit.
+
+## Exemple : un logiciel de CAO
+
+FreeCAD ouvert sur le PC, avec son extension MCP qui écoute sur le port 9875 :
+
+| Champ | Valeur |
+| --- | --- |
+| Nom | `freecad` |
+| Commande | `uvx freecad-mcp` |
+| Ports du PC | `9875` |
+
+L'agent pilote FreeCAD, exporte la pièce dans son dossier de travail, et
+l'affiche dans une carte liée au fichier ([cartes.md](cartes.md)). `uvx`
+télécharge le serveur au premier lancement : cocher la liste « PyPI » du réseau.
+
+## Limites
+
+- Binome ne vérifie pas qu'un serveur démarre : c'est le harness qui le lance,
+  et chacun le signale à sa façon.
+- Un serveur ajouté est du code tiers : ses réponses entrent dans le contexte
+  de l'agent. N'ajouter que ceux en qui on a confiance.

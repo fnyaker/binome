@@ -115,7 +115,8 @@ impl Chat {
             .store
             .settings()
             .map_err(|e| format!("Réglages illisibles : {e}"))?;
-        let secrets = inner.agent_secrets(&settings, &project, appelant).await?;
+        let values = inner.project_secrets(&settings, &project).await?;
+        let secrets = inner.received_secrets(&settings, &project, appelant, values);
         let (travail, dossiers) = self.lieux_carte(agent)?;
         std::fs::create_dir_all(&travail)
             .map_err(|e| format!("Dossier de travail inutilisable : {e}."))?;
@@ -175,6 +176,7 @@ impl Chat {
                 agent_id: appelant.to_string(),
                 harness: String::new(),
                 session: Arc::default(),
+                mcp_hosts: Vec::new(),
             };
             let gate = crate::reseau::open_gate(Arc::new(policy), &relays, Arc::default())
                 .map_err(rate)?;

@@ -41,6 +41,7 @@ use crate::coffre::Coffre;
 use crate::mcp::McpLauncher;
 use crate::reseau::Gate;
 use crate::room::{ENGINE_CONN, Outgoing};
+use serveurs::Externes;
 use subagents::Role;
 
 pub(crate) mod canvas;
@@ -50,6 +51,7 @@ pub(crate) mod recettes;
 mod remise;
 mod reseau;
 pub(crate) mod securite;
+mod serveurs;
 pub(crate) mod subagents;
 pub(crate) mod tools;
 
@@ -156,6 +158,8 @@ struct Active {
     instructed: AtomicBool,
     /// Les noms des secrets reçus, pour la consigne.
     secret_names: Vec<String>,
+    /// Les noms des serveurs MCP ajoutés reçus, pour la consigne.
+    mcp_names: Vec<String>,
     /// Le proxy et les relais d'un conteneur filtré, fermés avec la session.
     _gate: Option<Gate>,
     /// Ce que l'on sait de son contexte.
@@ -179,6 +183,8 @@ struct SessionKey {
     filtered: bool,
     /// Empreinte des secrets reçus : un secret changé relance la session.
     secrets: u64,
+    /// Empreinte des serveurs MCP ajoutés reçus.
+    mcp: u64,
 }
 
 /// Les arguments `--cpus` et `--memory` d'un conteneur, absents sans limite.
@@ -202,6 +208,7 @@ impl SessionKey {
         launch: &Launch,
         place: Place,
         secrets: &[(String, String)],
+        externes: &Externes,
     ) -> Self {
         let (container, resources, filtered) = match launch {
             Launch::Pc(_) => (None, Resources::default(), false),
@@ -220,6 +227,7 @@ impl SessionKey {
             resources,
             filtered,
             secrets: fingerprint(secrets),
+            mcp: externes.empreinte(),
         }
     }
 
@@ -822,8 +830,12 @@ impl Inner {
             role,
             place,
             secrets,
+            externes,
         } = resolved;
-        let active = match self.session_for(&agent, launch, place, secrets).await {
+        let active = match self
+            .session_for(&agent, launch, place, secrets, externes)
+            .await
+        {
             Ok(active) => active,
             Err(SessionError::NeedsAuth(detail)) => {
                 let text = format!(
@@ -889,6 +901,7 @@ impl Inner {
                 text.push_str(reseau::FILTERED_TEXT);
             }
             text.push_str(&secrets_instruction(&active.secret_names));
+            text.push_str(&serveurs::consigne(&active.mcp_names));
             let handoff = {
                 let mut st = self.state.lock().unwrap();
                 st.agents.get_mut(agent_id).and_then(|rt| rt.handoff.take())
@@ -1028,8 +1041,8 @@ impl Inner {
             .settings()
             .map_err(|e| format!("Réglages illisibles : {e}"))?;
         let effective = settings.effective(&project.overrides, Some(&agent.overrides));
-        let secrets = self
-            .agent_secrets(&settings, &project, &agent.id)
+        let values = self
+            .project_secrets(&settings, &project)
             .await
             .map_err(|e| {
                 format!(
@@ -1037,6 +1050,8 @@ impl Inner {
                     agent.name
                 )
             })?;
+        let externes = Externes::de(&settings, &project, &agent, &values);
+        let secrets = self.received_secrets(&settings, &project, &agent.id, values);
         let launch = match container::pick(
             &discovery.container_runtimes,
             runtime_choice(effective.containers),
@@ -1081,6 +1096,7 @@ impl Inner {
             role,
             place,
             secrets,
+            externes,
         })
     }
 
@@ -1144,8 +1160,9 @@ impl Inner {
         launch: Launch,
         place: Place,
         secrets: Vec<(String, String)>,
+        externes: Externes,
     ) -> Result<Arc<Active>, SessionError> {
-        let key = SessionKey::of(agent, &launch, place, &secrets);
+        let key = SessionKey::of(agent, &launch, place, &secrets, &externes);
         {
             let mut st = self.state.lock().unwrap();
             let rt = st
@@ -1173,7 +1190,7 @@ impl Inner {
             Launch::Pc(command) => (command, None, None, None),
             Launch::Container(plan) => {
                 let (command, cleanup, gate) = self
-                    .container_launch(agent, &plan, &cwd, &key.place.folders, &secrets)
+                    .container_launch(agent, &plan, &cwd, &key.place.folders, &secrets, &externes)
                     .await?;
                 (command, Some(CONTAINER_WORKDIR.into()), Some(cleanup), gate)
             }
@@ -1192,15 +1209,30 @@ impl Inner {
                 .mcp
                 .server(&self.project_id, &agent.id, key.container.is_some())
                 .into_iter()
+                .chain(externes.descriptions)
                 .collect(),
             timeout: HANDSHAKE_TIMEOUT,
         })
         .await?;
+        let mut mcp_names = externes.noms;
+        let mut ecartes = externes.ecartes;
+        for (nom, transport) in session.mcp_refused() {
+            mcp_names.retain(|n| n != nom);
+            let raison = format!(
+                "son harness ne sait pas joindre une adresse {}",
+                transport.to_uppercase()
+            );
+            ecartes.push((nom.clone(), raison));
+        }
+        if let Some(avis) = serveurs::avis(&agent.name, &ecartes) {
+            self.post_system(&mut self.state.lock().unwrap(), &avis);
+        }
         let active = Arc::new(Active {
             session,
             key,
             instructed: AtomicBool::new(false),
             secret_names: secrets.into_iter().map(|(name, _)| name).collect(),
+            mcp_names,
             _gate: gate,
             track: Mutex::default(),
         });
@@ -1227,6 +1259,7 @@ impl Inner {
         workspace: &std::path::Path,
         extra: &[Checked],
         secrets: &[(String, String)],
+        externes: &Externes,
     ) -> Result<(AcpCommand, AcpCommand, Option<Gate>), SessionError> {
         let failed =
             |what: &str, e: std::io::Error| SessionError::Container(format!("{what} : {e}"));
@@ -1264,12 +1297,18 @@ impl Inner {
             })
             .collect();
         let (gate, network) = if plan.filtered {
-            let relays = self.relayed_ports().await;
+            let mut relays = self.relayed_ports().await;
+            for port in &externes.ports {
+                if !relays.contains(port) {
+                    relays.push(*port);
+                }
+            }
             let policy = reseau::NetworkPolicy {
                 inner: Arc::downgrade(self),
                 agent_id: agent.id.clone(),
                 harness: plan.harness_id.to_string(),
                 session: Arc::default(),
+                mcp_hosts: externes.hotes.clone(),
             };
             let gate = crate::reseau::open_gate(Arc::new(policy), &relays, Arc::default())
                 .map_err(|e| failed("Réseau filtré du conteneur", e))?;
@@ -1323,30 +1362,35 @@ impl Inner {
         ports
     }
 
-    /// Les secrets que reçoit l'agent `agent_id`, valeurs comprises ; tous
-    /// ceux du projet servent au masquage.
-    async fn agent_secrets(
+    /// Tous les secrets du projet, valeurs comprises : ils servent aussi au
+    /// masquage.
+    async fn project_secrets(
         &self,
         settings: &Settings,
         project: &ProjectInfo,
-        agent_id: &str,
     ) -> Result<Vec<(String, String)>, String> {
         let all = coffre::sources(&settings.secrets, &project.secrets, &self.project_id, None);
         let values = self.coffre.values(all).await?;
         *self.masque.lock().unwrap() = Arc::new(Masque::new(values.clone()));
-        let mine: Vec<String> = coffre::sources(
+        Ok(values)
+    }
+
+    /// Ceux de `values` que reçoit l'agent `agent_id`.
+    fn received_secrets(
+        &self,
+        settings: &Settings,
+        project: &ProjectInfo,
+        agent_id: &str,
+        mut values: Vec<(String, String)>,
+    ) -> Vec<(String, String)> {
+        let mine = coffre::sources(
             &settings.secrets,
             &project.secrets,
             &self.project_id,
             Some(agent_id),
-        )
-        .into_iter()
-        .map(|s| s.name)
-        .collect();
-        Ok(values
-            .into_iter()
-            .filter(|(n, _)| mine.contains(n))
-            .collect())
+        );
+        values.retain(|(name, _)| mine.iter().any(|s| &s.name == name));
+        values
     }
 
     /// Relit ce qu'il faut masquer (sans secret déclaré, le trousseau reste
@@ -1538,6 +1582,8 @@ struct Resolved {
     place: Place,
     /// Les secrets reçus : `(nom, valeur)`.
     secrets: Vec<(String, String)>,
+    /// Les serveurs MCP ajoutés par l'humain que reçoit l'agent.
+    externes: Externes,
 }
 
 /// Où tourne l'agent : sur le PC, ou dans un conteneur.
@@ -1902,6 +1948,7 @@ mod tests {
             spawned_by: None,
             based_on: None,
             folders: None,
+            mcp: None,
 
             overrides: Default::default(),
         }

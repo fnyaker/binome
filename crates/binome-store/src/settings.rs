@@ -187,6 +187,9 @@ pub struct Settings {
     /// Dossiers du PC partagés avec les agents de tous les projets (voir
     /// `docs/dossiers.md`).
     pub extra_folders: Vec<ExtraFolder>,
+    /// Serveurs MCP proposés aux agents de tous les projets (voir
+    /// `docs/serveurs-mcp.md`).
+    pub mcp_servers: Vec<crate::serveurs_mcp::ServeurMcp>,
     /// Mode d'approbation de chaque catégorie ; absente : demander à chaque
     /// fois (voir `docs/securite.md`).
     pub approvals: BTreeMap<ApprovalKind, ApprovalMode>,
@@ -325,6 +328,7 @@ impl Default for Settings {
             containers: ContainerPref::default(),
             subagent_limit: DEFAULT_SUBAGENT_LIMIT,
             extra_folders: Vec::new(),
+            mcp_servers: Vec::new(),
             approvals: BTreeMap::new(),
             cpus: Limit::Auto,
             memory: Limit::Auto,
@@ -405,6 +409,10 @@ pub struct ProjectAgent {
     /// leurs noms.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folders: Option<Vec<String>>,
+    /// Les serveurs MCP ajoutés que reçoit l'agent : absent, ceux donnés
+    /// d'office ; sinon leurs noms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp: Option<Vec<String>>,
     /// Les réglages que l'agent remplace (voir `docs/securite.md`).
     #[serde(flatten)]
     pub overrides: Overrides,
@@ -432,6 +440,7 @@ impl ProjectAgent {
             spawned_by: None,
             based_on: None,
             folders: None,
+            mcp: None,
             overrides: Overrides::default(),
         }
     }
@@ -778,6 +787,7 @@ mod tests {
             spawned_by: None,
             based_on: None,
             folders: None,
+            mcp: None,
 
             overrides: Overrides::default(),
         }

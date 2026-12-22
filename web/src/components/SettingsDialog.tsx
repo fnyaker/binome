@@ -32,6 +32,7 @@ import Modal from "./Modal";
 import { DomainesField, ListesReseau } from "./Reseau";
 import SauvegardesSection from "./SauvegardesSection";
 import SecretsSection from "./SecretsSection";
+import ServeursMcpSection from "./ServeursMcpSection";
 import CapturesSection from "./CapturesSection";
 import VoixSection from "./VoixSection";
 
@@ -413,6 +414,11 @@ export default function SettingsDialog(props: { onClose: () => void }) {
               folders={s().extraFolders ?? []}
               onPc={s().containers === "off"}
               onChange={(list) => saveFolders(s(), list)}
+            />
+
+            <ServeursMcpSection
+              serveurs={s().mcpServers ?? []}
+              onChange={(mcpServers) => saveVerifie({ ...s(), mcpServers })}
             />
 
             <section>

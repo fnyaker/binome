@@ -42,7 +42,8 @@ pub struct SessionConfig {
     /// Effort choisi (option de catégorie `thought_level`).
     pub effort: Option<String>,
     /// Serveurs MCP à donner au harness (`mcpServers` de `session/new`), tels
-    /// que l'ACP les décrit : `{ name, command, args, env }`.
+    /// que l'ACP les décrit : `{ name, command, args, env }`, ou
+    /// `{ type, name, url, headers }` pour ceux qui se joignent par HTTP.
     pub mcp_servers: Vec<Value>,
     /// Délai pour lancer le processus et ouvrir la session.
     pub timeout: Duration,
@@ -183,6 +184,8 @@ pub struct Session {
     model: Option<String>,
     /// `promptCapabilities.image` de la réponse à `initialize`.
     images: bool,
+    /// Les serveurs MCP que le harness ne sait pas joindre : nom et transport.
+    mcp_refused: Vec<(String, String)>,
     pid: Option<u32>,
     cleanup: Option<AcpCommand>,
     /// Garde le processus : `kill_on_drop` l'arrête avec la session.
@@ -240,6 +243,7 @@ impl Session {
             session_id: String::new(),
             model: None,
             images: false,
+            mcp_refused: Vec::new(),
             pid,
             cleanup: config.cleanup.clone(),
             _child: child,
@@ -266,12 +270,25 @@ impl Session {
         });
         let answer = self.call("initialize", init).await?;
         self.images = answer["agentCapabilities"]["promptCapabilities"]["image"] == true;
+        // `mcpCapabilities` dit quels transports le harness connaît ; une
+        // commande (sans `type`) l'est toujours.
+        let known = &answer["agentCapabilities"]["mcpCapabilities"];
+        let mut servers = Vec::new();
+        for server in &config.mcp_servers {
+            match server["type"].as_str() {
+                Some(transport) if known[transport] != true => self.mcp_refused.push((
+                    server["name"].as_str().unwrap_or_default().to_string(),
+                    transport.to_string(),
+                )),
+                _ => servers.push(server),
+            }
+        }
         let new = self
             .call(
                 "session/new",
                 json!({
                     "cwd": config.agent_cwd.as_ref().unwrap_or(&config.cwd),
-                    "mcpServers": config.mcp_servers
+                    "mcpServers": servers
                 }),
             )
             .await
@@ -322,6 +339,12 @@ impl Session {
     /// choix appliqués ; aucun si le harness n'en propose pas.
     pub fn model(&self) -> Option<String> {
         self.model.clone()
+    }
+
+    /// Les serveurs MCP qui n'ont pas été donnés, le harness ne connaissant
+    /// pas leur transport (`http`, `sse`) : `(nom, transport)`.
+    pub fn mcp_refused(&self) -> &[(String, String)] {
+        &self.mcp_refused
     }
 
     /// Le harness accepte-t-il des images dans un prompt ?

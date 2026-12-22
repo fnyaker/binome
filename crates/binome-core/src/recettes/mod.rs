@@ -274,6 +274,10 @@ mod tests {
         );
         let court = une(json!({ "commande": "a", "delai": 5 })).unwrap();
         assert!(court.json().contains("\"delai\": 5"));
+        assert!(
+            !court.json().contains("recharge"),
+            "le défaut ne s'écrit pas"
+        );
     }
 
     #[test]

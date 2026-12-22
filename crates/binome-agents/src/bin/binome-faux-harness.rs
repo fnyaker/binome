@@ -38,6 +38,7 @@
 //!   réponse « Images : {type} ({longueur du base64}), … » ; sans, il refuse un
 //!   prompt qui en contient. Le journal des prompts note chaque image
 //!   `image:{type}:{base64}` à sa place ;
+//! - avec `--mcp-http`, il annonce `mcpCapabilities.http` ;
 //! - tout autre argument (par exemple `acp`) est ignoré.
 //!
 //! Il est multitâche : pendant qu'il écrit sa réponse, il continue de lire
@@ -74,6 +75,8 @@ struct Shared {
     no_summary: bool,
     /// Accepte les images.
     images: bool,
+    /// `--mcp-http` : il annonce savoir joindre un serveur MCP par HTTP.
+    mcp_http: bool,
     /// Dernière taille de contexte annoncée.
     size: Mutex<Option<u64>>,
     /// Dernier message reçu (hors consignes de Binome), pour le résumé.
@@ -233,6 +236,7 @@ fn main() {
         no_usage: args.iter().any(|a| a == "--sans-usage"),
         no_summary: args.iter().any(|a| a == "--sans-resume"),
         images: args.iter().any(|a| a == "--images"),
+        mcp_http: args.iter().any(|a| a == "--mcp-http"),
         size: Mutex::new(None),
         last: Mutex::new(String::new()),
         mcp: Mutex::new(None),
@@ -258,7 +262,10 @@ fn read_loop(shared: &Arc<Shared>, replies: Sender<Value>) {
                 json!({
                     "protocolVersion": 1,
                     "agentInfo": { "name": "faux-harness", "version": "1.0" },
-                    "agentCapabilities": { "promptCapabilities": { "image": shared.images } },
+                    "agentCapabilities": {
+                        "promptCapabilities": { "image": shared.images },
+                        "mcpCapabilities": { "http": shared.mcp_http, "sse": false }
+                    },
                     "authMethods": []
                 }),
             ),

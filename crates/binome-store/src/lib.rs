@@ -34,6 +34,7 @@ pub mod modeles;
 pub mod passations;
 pub mod reseau;
 pub mod sauvegardes;
+pub mod serveurs_mcp;
 pub mod settings;
 
 pub use folders::ExtraFolder;
@@ -106,6 +107,10 @@ pub struct ProjectInfo {
     /// réglages (voir `docs/dossiers.md`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extra_folders: Vec<ExtraFolder>,
+    /// Serveurs MCP que l'humain ajoute aux agents du projet, en plus de ceux
+    /// des réglages (voir `docs/serveurs-mcp.md`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mcp_servers: Vec<serveurs_mcp::ServeurMcp>,
     /// Dossier de travail choisi par l'humain ; aucun : `espace-agents`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workdir: Option<String>,
@@ -182,6 +187,7 @@ impl Store {
             archived: false,
             accent: None,
             extra_folders: Vec::new(),
+            mcp_servers: Vec::new(),
             workdir: None,
             secrets: Vec::new(),
         };
@@ -1542,7 +1548,9 @@ mod tests {
         assert_eq!(p.workdir, None, "espace-agents par défaut");
         let raw = std::fs::read_to_string(dir.path().join(&p.id).join("project.json")).unwrap();
         assert!(
-            !raw.contains("extraFolders") && !raw.contains("workdir"),
+            !raw.contains("extraFolders")
+                && !raw.contains("mcpServers")
+                && !raw.contains("workdir"),
             "{raw}"
         );
         let agents = vec![ProjectAgent {
@@ -1555,6 +1563,7 @@ mod tests {
             spawned_by: None,
             based_on: None,
             folders: Some(vec!["Docs".into()]),
+            mcp: Some(vec!["cao".into()]),
             overrides: Default::default(),
         }];
         let updated = store
@@ -1569,6 +1578,12 @@ mod tests {
                     write: false,
                 }];
                 info.workdir = Some("/travail".into());
+                info.mcp_servers = vec![
+                    serde_json::from_value(serde_json::json!({
+                        "name": "cao", "kind": "command", "command": "uvx"
+                    }))
+                    .unwrap(),
+                ];
                 info.name = "ignoré".into();
             })
             .unwrap();
@@ -1586,6 +1601,7 @@ mod tests {
         assert_eq!(again.accent.as_deref(), Some("#4a9eff"));
         assert_eq!(again.extra_folders[0].name, "D");
         assert_eq!(again.workdir.as_deref(), Some("/travail"));
+        assert_eq!(again.mcp_servers[0].name, "cao");
         assert!(matches!(
             store.update_project("absent", |_| {}),
             Err(StoreError::NotFound(_))

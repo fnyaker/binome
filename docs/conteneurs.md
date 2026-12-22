@@ -59,7 +59,7 @@ Les chemins copiés sont donnés par la recette de chaque harness
 ## Image et reconstruction
 
 Chaque harness a une image, construite par Binome à partir d'un `Containerfile`
-généré : Node 22 (Debian bookworm), git, curl, Python 3, ripgrep, jq, procps,
+généré : Node 22 (Debian bookworm), git, curl, Python 3, uv, ripgrep, jq, procps,
 les paquets npm du harness (`npm install -g …`), le pont MCP
 `/usr/local/bin/binome-mcp` et le relais réseau `/usr/local/bin/binome-relais`
 (`crates/binome-agents/src/binome-relais.js`). Elle s'appelle `binome-<harness>:<empreinte>` : 12
