@@ -13,7 +13,10 @@ répond **en texte**. La dictée dans le champ ([voix.md](voix.md)) reste à par
    de fond : un son continu, même fort, finit par compter comme du silence, et
    un choc bref ne fait pas une phrase.
 3. Chaque phrase est transcrite sur le PC, dans l'ordre, et s'affiche. Une
-   phrase où rien ne se reconnaît est du bruit : elle est oubliée.
+   phrase où rien ne se reconnaît est du bruit : elle est oubliée. Une phrase
+   dont la transcription **échoue** n'est pas du bruit : un avis le dit et la
+   demande est retenue. Elle ne repart que si l'humain parle à nouveau (ce qu'il
+   disait déjà ne compte pas) ou appuie sur « Envoyer maintenant ».
 4. Après le silence réglé (`voicePause`), la demande est finie. Un condenseur,
    s'il est choisi, la réécrit (§ 3).
 5. Après le délai d'annulation (`voiceDelay`), elle part. **Reprendre la parole
@@ -38,7 +41,7 @@ Une phrase qui se réduit à une de ces commandes agit tout de suite, sans modè
 | `cancel` | « annule », « annule ça », « oublie », « oublie ça » | oublie la demande en cours |
 
 Les boutons « Annuler » et « Envoyer maintenant » font de même. « Fermer le
-micro » envoie ce qui est déjà dit.
+micro » envoie ce qui est déjà dit, sauf s'il y manque une phrase (§ 1).
 
 ## 3. Le condenseur
 

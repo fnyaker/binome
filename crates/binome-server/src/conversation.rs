@@ -350,12 +350,18 @@ impl Session<'_> {
         match r {
             Retour::Transcrite(r) => {
                 self.transcrite = maintenant;
-                let texte = r.unwrap_or_else(|e| {
-                    messages.push(json!({ "type": "avis", "texte": e }));
-                    String::new()
-                });
-                if let Some(a) = self.conversation.transcrite(&texte) {
-                    messages.extend(self.agir(a).await);
+                match r {
+                    Ok(texte) => {
+                        if let Some(a) = self.conversation.transcrite(&texte) {
+                            messages.extend(self.agir(a).await);
+                        }
+                    }
+                    Err(e) => {
+                        self.conversation.echouee();
+                        messages.push(json!({ "type": "avis", "texte": format!(
+                            "Une phrase n'a pas pu être transcrite ({e}) : redis-la, ou envoie la demande sans elle."
+                        ) }));
+                    }
                 }
             }
             Retour::Condensee(demande, texte) => {
@@ -367,9 +373,11 @@ impl Session<'_> {
         messages
     }
 
-    /// Le micro fermé, l'heure n'avance plus : ce qui est transcrit part.
+    /// Le micro fermé, l'heure n'avance plus : ce qui est transcrit part,
+    /// sauf s'il y manque une phrase.
     async fn conclure(&mut self) -> Vec<Value> {
-        if !self.fin || self.conversation.transcrit() {
+        let c = &self.conversation;
+        if !self.fin || c.transcrit() || c.incomplete() {
             return vec![];
         }
         match self.conversation.envoyer(self.ecoute.maintenant()) {

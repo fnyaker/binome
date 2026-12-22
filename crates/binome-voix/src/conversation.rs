@@ -88,7 +88,7 @@ fn premiers_mots(phrase: &str, n: usize) -> String {
 pub enum Etape {
     /// Rien, ou une demande que l'humain est en train de dire.
     Ecoute,
-    /// L'humain a dit d'attendre.
+    /// L'humain a dit d'attendre, ou une phrase n'a pas pu être transcrite.
     Retenue,
     /// Finie : elle part à `depart` si rien ne l'annule.
     Depart { depart: u64 },
@@ -127,6 +127,11 @@ pub struct Conversation {
     retenue: bool,
     /// Phrases parties à la transcription.
     attendues: usize,
+    /// Phrases qui en sont revenues : elles reviennent dans l'ordre.
+    rendues: usize,
+    /// Une phrase manque : la transcription a échoué. Seule une phrase
+    /// commencée après, au-delà de ce rang, relance la demande.
+    incomplete: Option<usize>,
     /// Quand la voix s'est tue pour la dernière fois.
     fin: u64,
     /// Distingue les demandes : la réponse du condenseur à une demande reprise
@@ -143,6 +148,8 @@ impl Conversation {
             parle: false,
             retenue: false,
             attendues: 0,
+            rendues: 0,
+            incomplete: None,
             fin: 0,
             numero: 0,
             prete: None,
@@ -162,7 +169,7 @@ impl Conversation {
     pub fn etape(&self) -> Etape {
         match &self.prete {
             Some(p) => Etape::Depart { depart: p.depart },
-            None if self.retenue => Etape::Retenue,
+            None if self.retenue || self.incomplete() => Etape::Retenue,
             None => Etape::Ecoute,
         }
     }
@@ -172,13 +179,23 @@ impl Conversation {
         self.attendues > 0
     }
 
+    /// Il manque une phrase à la demande : elle ne part pas d'elle-même.
+    pub fn incomplete(&self) -> bool {
+        self.incomplete.is_some()
+    }
+
+    /// Le rang de la dernière phrase dite, même pas encore finie.
+    fn dites(&self) -> usize {
+        self.rendues + self.attendues + usize::from(self.parle)
+    }
+
     pub fn delai(&self) -> u64 {
         self.reglages.delai
     }
 
-    /// Reste-t-il quelque chose à transcrire ou à envoyer ?
+    /// Plus rien à transcrire, ni à envoyer sans l'humain.
     pub fn vide(&self) -> bool {
-        self.phrases.is_empty() && self.attendues == 0 && !self.parle
+        (self.phrases.is_empty() || self.incomplete()) && self.attendues == 0 && !self.parle
     }
 
     /// L'humain reprend la parole : la demande n'était pas finie.
@@ -200,14 +217,28 @@ impl Conversation {
         self.fin = fin;
     }
 
+    fn rendre(&mut self) {
+        self.attendues = self.attendues.saturating_sub(1);
+        self.rendues += 1;
+    }
+
+    /// Une phrase n'a pas pu être transcrite. Ce n'est pas du bruit : sans
+    /// elle, la demande dirait peut-être le contraire.
+    pub fn echouee(&mut self) {
+        self.rendre();
+        self.incomplete = Some(self.dites());
+    }
+
     /// Le texte d'une phrase ; vide : ce n'était que du bruit.
     pub fn transcrite(&mut self, texte: &str) -> Option<Action> {
-        self.attendues = self.attendues.saturating_sub(1);
+        self.rendre();
         let texte = texte.trim();
         if mots(texte).is_empty() {
             return None;
         }
         self.retenue = false;
+        // Ce qui était déjà dit quand la phrase a manqué ne la remplace pas.
+        self.incomplete = self.incomplete.filter(|rang| self.rendues <= *rang);
         match self.reglages.mots.comprendre(texte) {
             Sens::Arret => {
                 self.oublier();
@@ -229,6 +260,7 @@ impl Conversation {
     pub fn oublier(&mut self) {
         self.phrases.clear();
         self.retenue = false;
+        self.incomplete = None;
         self.rouvrir();
     }
 
@@ -248,7 +280,8 @@ impl Conversation {
         if let Some(p) = &self.prete {
             return (p.texte.is_some() && maintenant >= p.depart).then(|| self.partir());
         }
-        let calme = !self.parle && self.attendues == 0 && !self.retenue;
+        let retenue = self.retenue || self.incomplete();
+        let calme = !self.parle && self.attendues == 0 && !retenue;
         if !calme || self.phrases.is_empty() || maintenant < self.fin + self.reglages.pause {
             return None;
         }
@@ -285,6 +318,7 @@ impl Conversation {
     /// L'humain envoie sans attendre : ni pause, ni délai, ni condenseur.
     pub fn envoyer(&mut self, maintenant: u64) -> Option<Action> {
         self.retenue = false;
+        self.incomplete = None;
         if self.phrases.is_empty() {
             return None;
         }
@@ -486,6 +520,69 @@ mod tests {
         dire(&mut c, 1000, "un, attends");
         dire(&mut c, 2000, "");
         assert_eq!(c.etape(), Etape::Retenue);
+    }
+
+    /// Une demande à laquelle il manque une phrase.
+    fn trouee() -> Conversation {
+        let mut c = Conversation::new(reglages(false));
+        dire(&mut c, 1000, "supprime tout");
+        assert!(!c.incomplete());
+        c.debut();
+        c.phrase(2000);
+        c.echouee();
+        c
+    }
+
+    #[test]
+    fn une_phrase_non_transcrite_retient_la_demande() {
+        let mut c = trouee();
+        assert!(c.incomplete());
+        assert!(!c.transcrit());
+        assert_eq!(c.etape(), Etape::Retenue);
+        assert_eq!(c.tic(60_000), None);
+        assert_eq!(c.etape(), Etape::Retenue);
+        assert_eq!(c.brut(), "supprime tout", "rien n'est perdu");
+        assert!(c.vide(), "rien ne partira sans l'humain");
+        // Le bruit ne la relance pas, une phrase si.
+        dire(&mut c, 61_000, "");
+        assert_eq!(c.etape(), Etape::Retenue);
+        dire(&mut c, 62_000, "sauf les images");
+        assert!(!c.incomplete());
+        assert!(!c.vide());
+        assert_eq!(c.etape(), Etape::Ecoute);
+        c.tic(63_000);
+        assert_eq!(c.texte(), Some("supprime tout sauf les images"));
+    }
+
+    #[test]
+    fn ce_qui_etait_deja_dit_ne_remplace_pas_la_phrase_manquante() {
+        let mut c = Conversation::new(reglages(false));
+        c.phrase(1000);
+        c.phrase(2000);
+        c.phrase(3000);
+        c.debut();
+        c.transcrite("supprime tout");
+        c.echouee();
+        c.transcrite("ni les vidéos");
+        assert_eq!(c.etape(), Etape::Retenue);
+        c.phrase(4000);
+        c.transcrite("voilà");
+        assert_eq!(c.etape(), Etape::Retenue, "commencée avant l'échec");
+        assert_eq!(c.tic(60_000), None);
+        dire(&mut c, 61_000, "sauf les images");
+        assert_eq!(c.etape(), Etape::Ecoute);
+    }
+
+    #[test]
+    fn envoyer_ou_annuler_leve_la_retenue_d_une_phrase_manquante() {
+        let mut c = trouee();
+        let t = "supprime tout";
+        assert_eq!(c.envoyer(3000), envoi(t, t, 2000, 3000));
+        assert_eq!(c.etape(), Etape::Ecoute);
+        let mut c = trouee();
+        c.oublier();
+        assert_eq!(c.etape(), Etape::Ecoute);
+        assert_eq!(c.brut(), "");
     }
 
     #[test]

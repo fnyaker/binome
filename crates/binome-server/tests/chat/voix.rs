@@ -183,6 +183,10 @@ impl Micro {
     /// L'humain dit une phrase, que le faux moteur transcrira ainsi.
     async fn dire(&mut self, texte: &str) {
         self.phrases.ensuite(texte);
+        self.parler().await;
+    }
+
+    async fn parler(&mut self) {
         self.son(600, 0.0).await;
         self.son(900, 9000.0).await;
         self.son(900, 0.0).await;
@@ -418,6 +422,45 @@ async fn attends_annule_et_les_boutons() {
     assert_eq!(m.de_type("envoyee").await["texte"], "Dernière phrase");
     m.de_type("fini").await;
     assert_eq!(m.lire().await, None);
+}
+
+#[tokio::test]
+async fn une_phrase_non_transcrite_retient_la_demande() {
+    let p = parole().await;
+    let mut m = p.micro("demander").await;
+    m.dire("Supprime le dossier build").await;
+    m.transcrit("Supprime le dossier build").await;
+    m.phrases.echouera("plantage");
+    m.parler().await;
+    let a = m.de_type("avis").await;
+    let dit = a["texte"].as_str().unwrap();
+    assert!(dit.contains("plantage") && dit.contains("redis-la"), "{a}");
+    let e = m.de_type("etat").await;
+    assert_eq!(e["etape"], "retenue", "{e}");
+    // Le silence n'envoie rien : la demande n'est là qu'avec sa suite.
+    for _ in 0..20 {
+        m.son(1000, 0.0).await;
+    }
+    m.dire("mais pas les images").await;
+    let envoyee = m.silence_jusqu_a("envoyee").await;
+    assert_eq!(
+        envoyee["texte"],
+        "Supprime le dossier build mais pas les images"
+    );
+    // Fermer le micro n'envoie pas non plus une demande incomplète.
+    m.dire("Supprime tout").await;
+    m.transcrit("Supprime tout").await;
+    m.phrases.echouera("plantage");
+    m.parler().await;
+    m.de_type("avis").await;
+    m.ecrire(json!({ "type": "fin" })).await;
+    let mut lus = Vec::new();
+    while let Some(v) = m.lire().await {
+        lus.push(v);
+    }
+    assert_eq!(lus.pop().unwrap()["type"], "fini");
+    assert!(lus.iter().all(|v| v["type"] == "etat"), "{lus:?}");
+    assert_eq!(lus.pop().unwrap()["brut"], "Supprime tout");
 }
 
 #[tokio::test]

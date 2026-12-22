@@ -25,7 +25,7 @@ pub struct FakeTranscriber {
     pub text: String,
     pub calls: Calls,
     /// Ce qu'il rend d'abord, dans l'ordre ; `text` ensuite.
-    suite: Arc<Mutex<std::collections::VecDeque<String>>>,
+    suite: Arc<Mutex<std::collections::VecDeque<Result<String, String>>>>,
 }
 
 impl FakeTranscriber {
@@ -38,7 +38,12 @@ impl FakeTranscriber {
     }
 
     pub fn ensuite(&self, text: &str) {
-        self.suite.lock().unwrap().push_back(text.into());
+        self.suite.lock().unwrap().push_back(Ok(text.into()));
+    }
+
+    /// Le moteur échouera à cette place.
+    pub fn echouera(&self, erreur: &str) {
+        self.suite.lock().unwrap().push_back(Err(erreur.into()));
     }
 }
 
@@ -49,7 +54,7 @@ impl Transcriber for FakeTranscriber {
             .unwrap()
             .push((audio.len(), language.map(str::to_string)));
         let suivant = self.suite.lock().unwrap().pop_front();
-        Ok(suivant.unwrap_or_else(|| self.text.clone()))
+        suivant.unwrap_or_else(|| Ok(self.text.clone()))
     }
 }
 
@@ -218,6 +223,11 @@ mod tests {
         assert_eq!(
             transcribe_chunks(&chunks[..2], &mut engine, "fr").unwrap(),
             "salut bonjour"
+        );
+        fake.echouera("plantage");
+        assert_eq!(
+            transcribe_chunks(&chunks[..1], &mut engine, "fr"),
+            Err(TranscribeError::Engine("plantage".into()))
         );
     }
 
