@@ -298,8 +298,10 @@ impl Session<'_> {
         match m {
             Message::Binary(b) if !self.fin => {
                 let son: Vec<i16> = b
-                    .chunks_exact(2)
-                    .map(|o| i16::from_le_bytes([o[0], o[1]]))
+                    .as_chunks()
+                    .0
+                    .iter()
+                    .map(|o| i16::from_le_bytes(*o))
                     .collect();
                 for entendu in self.ecoute.recevoir(&son) {
                     self.entendre(entendu);
