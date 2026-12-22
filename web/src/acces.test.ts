@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { associer, doitAssocier, etapes, grouper, jetonRefuse, lireCode, nomAppareil, nomPropose, vuIlYA } from "./acces";
-import { sessionToken } from "./api";
+import { api, sessionToken } from "./api";
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -23,6 +23,10 @@ describe("le code d'association", () => {
     history.replaceState(null, "", "/#token=abc");
     expect(lireCode()).toBeNull();
     expect(location.hash).toBe("#token=abc");
+    for (const autre of ["#x#associer=ABC", "#associer=ABC&x"]) {
+      history.replaceState(null, "", `/${autre}`);
+      expect(lireCode()).toBeNull();
+    }
   });
 
   it("se montre en deux groupes", () => {
@@ -82,6 +86,24 @@ describe("l'appareil", () => {
 });
 
 describe("la rubrique du PC", () => {
+  it("parle aux routes de l'accès", async () => {
+    const appel = vi.fn(async (_u: string, _i: RequestInit) => Response.json({}));
+    vi.stubGlobal("fetch", appel);
+    const r = { actif: true, mode: "tailscale" as const, nom: "pc", apercus: 1 };
+    await api.acces();
+    await api.reglerAcces(r);
+    await api.codeAcces();
+    await api.permettreAppareil("a1", true);
+    await api.retirerAppareil("a1");
+    expect(appel.mock.calls.map(([u, i]) => [i.method, u, i.body])).toEqual([
+      [undefined, "/api/acces", undefined],
+      ["PUT", "/api/acces", JSON.stringify(r)],
+      ["POST", "/api/acces/code", undefined],
+      ["PUT", "/api/acces/appareils/a1", '{"reglages":true}'],
+      ["DELETE", "/api/acces/appareils/a1", undefined],
+    ]);
+  });
+
   const etat = {
     adresses: ["192.168.1.20", "10.0.0.2"],
     tailscale: { installe: true, nom: "pc.x.ts.net", commandes: [] },
@@ -109,6 +131,7 @@ describe("la rubrique du PC", () => {
     const m = Date.parse("2026-12-22T12:00:00Z");
     expect(vuIlYA(null, m)).toBe("jamais vu");
     expect(vuIlYA("2026-12-22T11:59:10Z", m)).toBe("vu à l'instant");
+    expect(vuIlYA("2026-12-22T11:59:00Z", m)).toBe("vu il y a 1 min");
     expect(vuIlYA("2026-12-22T11:58:00Z", m)).toBe("vu il y a 2 min");
     expect(vuIlYA("2026-12-22T11:00:00Z", m)).toBe("vu il y a 1 h");
     expect(vuIlYA("2026-12-21T12:00:00Z", m)).toBe("vu il y a 1 j");
