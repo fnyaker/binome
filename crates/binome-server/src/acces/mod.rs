@@ -185,13 +185,6 @@ impl Acces {
         }
     }
 
-    /// Attend que les ports de l'accès soient rendus : une écoute arrêtée ne
-    /// lâche pas le sien tout de suite.
-    async fn liberer(&self) {
-        let mut anciennes = std::mem::take(&mut *self.ecoutes.lock().unwrap());
-        anciennes.shutdown().await;
-    }
-
     /// Attend que la connexion de cet appareil doive s'arrêter : il est
     /// révoqué, ou l'accès se ferme. Celle du PC (`None`) ne s'arrête jamais.
     ///
@@ -400,7 +393,6 @@ impl AppState {
             Err(_) => return,
         };
         self.acces().fermer();
-        self.acces().liberer().await;
         *self.acces().erreur.lock().unwrap() = None;
         if !reglages.actif {
             return;
@@ -460,8 +452,9 @@ impl AppState {
     }
 }
 
-/// Un programme lancé pendant qu'un port se libère le retient jusqu'à ce qu'il
-/// démarre pour de bon : on insiste une seconde avant de le dire pris.
+/// Une écoute arrêtée ne lâche pas son port tout de suite, et un programme lancé
+/// à ce moment le retient jusqu'à ce qu'il démarre pour de bon : on insiste une
+/// seconde avant de le dire pris.
 async fn attacher(adresse: SocketAddr) -> Result<TcpListener, String> {
     let insister = async {
         loop {
