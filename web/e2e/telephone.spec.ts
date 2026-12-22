@@ -61,7 +61,9 @@ const sansDebord = async (page: Page, ou: string) => {
  * zoom, et une case cochée par son étiquette compte avec elle. */
 const tropPetites = (racine: Locator) =>
   racine.evaluate(async (r) => {
-    // Une fenêtre qui s'ouvre grandit encore : on attend sa taille finale.
+    // Un bouton touché reste un instant enfoncé, donc réduit ; une fenêtre qui
+    // s'ouvre grandit encore : on attend leur taille finale.
+    while (document.querySelector("button:active")) await new Promise(requestAnimationFrame);
     await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
     return [...r.querySelectorAll<HTMLElement>("button, select, input, textarea, a[href], summary")]
       .filter((e) => !e.closest(".world") && e.checkVisibility({ visibilityProperty: true }) && !(e as HTMLInputElement).hidden)
@@ -301,6 +303,9 @@ for (const [largeur, hauteur] of [
         const fenetre = page.getByRole("dialog", { name: titre, exact: true });
         await expect(fenetre).toBeVisible();
         await expect(fenetre.locator("section, table").first()).toBeVisible();
+        // Le chemin d'un outil peut être bien plus long que sur cette machine.
+        if (titre === "Réglages")
+          await fenetre.locator(".container-status").evaluate((e) => e.append(` /home/${"dossier".repeat(12)}/podman`));
         await sansDebord(page, titre);
         // Seuls les tableaux défilent, dans leur cadre.
         const [contenu, cadre] = await fenetre.evaluate((e) => [e.scrollWidth, e.clientWidth]);
