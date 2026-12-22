@@ -119,7 +119,7 @@ impl Parametre {
                 })
                 .filter(|i| !i.is_empty())
                 .unwrap_or_else(|| "ligne".into());
-            let id = libre(&base, |c| pris.iter().any(|p| p == c));
+            let id = libre(&base, &pris);
             pris.push(id.clone());
             propre.insert("id".into(), json!(id));
             out.push(Value::Object(propre));
@@ -129,14 +129,12 @@ impl Parametre {
 }
 
 /// `base`, sinon `base-2`, `base-3`… : le premier qui n'est pas pris.
-pub fn libre(base: &str, pris: impl Fn(&str) -> bool) -> String {
-    let mut candidat = base.to_string();
-    let mut n = 1;
-    while pris(&candidat) {
-        n += 1;
-        candidat = format!("{base}-{n}");
-    }
-    candidat
+fn libre(base: &str, pris: &[String]) -> String {
+    let suivants = (2..pris.len() + 2).map(|n| format!("{base}-{n}"));
+    std::iter::once(base.to_string())
+        .chain(suivants)
+        .find(|c| !pris.contains(c))
+        .unwrap_or_default() // jamais : il y a un candidat de plus que d'ids pris
 }
 
 /// Un identifiant lisible : minuscules sans accent, chiffres et tirets.
@@ -445,5 +443,15 @@ mod tests {
             ),
             json!({ "fichiers": ["a.csv", "x/3/"], "o": { "k": "a.csv" }, "b": true })
         );
+    }
+
+    #[test]
+    fn a_free_name_skips_every_taken_one() {
+        let pris = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(libre("a", &[]), "a");
+        assert_eq!(libre("a", &pris(&["b"])), "a");
+        assert_eq!(libre("a", &pris(&["a"])), "a-2");
+        assert_eq!(libre("a", &pris(&["a", "a-2"])), "a-3");
+        assert_eq!(libre("a", &pris(&["a", "a-3"])), "a-2");
     }
 }

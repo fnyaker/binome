@@ -93,7 +93,7 @@ test("un kanban : ajouter, glisser, déplacer au clavier, réveiller l'agent", a
 });
 
 test("les réglages d'une carte changent ses colonnes, et on la garde comme modèle", async ({ page }) => {
-  await nouveauProjet(page, "Réglages de carte");
+  await nouveauProjet(page, "Cartes réglées");
   await poser(page, "Kanban");
   const c = carte(page, "Kanban");
   await c.getByRole("button", { name: "Réglages" }).click();

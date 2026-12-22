@@ -534,20 +534,20 @@ mod tests {
                 { "modele": "m", "titre": "C1", "parametres": { "f": "a.csv" }, "etat": { "k": 1 } },
                 { "modele": "m", "titre": "C2" }
             ],
-            "canevas": [{ "nom": "Sous", "contenu": { "cartes": [{ "modele": "m", "titre": "C3" }] } }]
+            "canevas": [{ "nom": "Sous", "contenu": { "cartes": [{ "modele": "m", "titre": "C3" }] } }, { "nom": "Vide", "contenu": {} }]
         }))
         .unwrap();
         let ids = creer_canevas(&doc, "root", (10.0, 20.0), &contenu, &modeles, None).unwrap();
         let e = |i: usize| ops::element_info(&doc, &ids[i]).unwrap();
         let place = |i: usize| (e(i).x, e(i).y);
-        assert_eq!(ids.len(), 5);
+        assert_eq!(ids.len(), 6);
         assert_eq!(
-            [place(0), place(1), place(2)],
-            [(10.0, 20.0), (270.0, 20.0), (530.0, 20.0)]
+            [place(0), place(1), place(2), place(3)],
+            [(10.0, 20.0), (270.0, 20.0), (530.0, 20.0), (790.0, 20.0)]
         );
-        assert_eq!([place(3), place(4)], [(10.0, 200.0), (350.0, 200.0)]);
-        assert_eq!((e(3).w, e(3).h), (300.0, 200.0));
-        assert_eq!(cartes::lire(&doc, &ids[3]).unwrap().etat["k"], 1);
+        assert_eq!([place(4), place(5)], [(10.0, 200.0), (350.0, 200.0)]);
+        assert_eq!((e(4).w, e(4).h), (300.0, 200.0));
+        assert_eq!(cartes::lire(&doc, &ids[4]).unwrap().etat["k"], 1);
         let v = serde_json::to_value(doc.get_deep_value()).unwrap();
         let dedans: Vec<&Value> = v["elements"]
             .as_object()

@@ -17,7 +17,7 @@ pub use doc::{
     est_a_marquer, lien, marquer, valeurs,
 };
 pub use livres::livres;
-pub use parametres::{Choix, Parametre, Sorte, identifiant, libre, reporter, reprendre, verifier};
+pub use parametres::{Choix, Parametre, Sorte, identifiant, reporter, reprendre, verifier};
 pub use taches::{Arrivee, Taches, arrivees, taches};
 
 use crate::cartes::{Code, Manifest};
@@ -243,6 +243,7 @@ mod tests {
         };
         // Valeur de référence : elle est gardée dans les documents.
         assert_eq!(c("", "", ""), "d94d12186c0f2fb7");
+        assert_eq!(c("<p>é</p>", "b{}", "1;"), "5c224c4c130fdd38");
         assert_eq!(c("a", "b", "c"), c("a", "b", "c"));
         assert_ne!(c("ab", "", ""), c("a", "b", ""));
         assert_ne!(c("a", "", ""), c("a", "", "x"));
