@@ -246,6 +246,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn une_ecoute_fermee_rend_son_port() {
+        let dir = tempfile::tempdir().unwrap();
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let adresse = l.local_addr().unwrap();
+        let tls = serveur(dir.path(), "127.0.0.1".parse().unwrap()).unwrap();
+        let ecoute = Ecoute::new(l, tls);
+        assert!(TcpListener::bind(adresse).await.is_err());
+        drop(ecoute);
+        for _ in 0..100 {
+            if TcpListener::bind(adresse).await.is_ok() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("le port est resté pris");
+    }
+
+    #[tokio::test]
     async fn l_autorite_ne_vaut_que_pour_un_reseau_prive() {
         let dir = tempfile::tempdir().unwrap();
         let a = ouvrir(dir.path(), "127.0.0.1").await;
