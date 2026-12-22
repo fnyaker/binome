@@ -20,7 +20,7 @@ use binome_agents::{
 };
 use binome_core::protocol::{
     Activity, AgentContext, AgentState, AgentStatus, Channel, ChatMessage, ChunkKind, ContextItem,
-    HarnessCommand, MessageStatus, Permission, ServerMsg, ToolStatus,
+    HarnessCommand, ImageRef, MessageStatus, Permission, ServerMsg, ToolStatus,
 };
 use binome_core::{Actor, ActorKind};
 use binome_store::coffre::{self, Masque};
@@ -45,6 +45,7 @@ use subagents::Role;
 
 pub(crate) mod canvas;
 mod contexte;
+mod images;
 mod remise;
 mod reseau;
 pub(crate) mod securite;
@@ -124,6 +125,8 @@ struct Runtime {
     context: Option<AgentContext>,
     /// Commandes annoncées par le harness.
     commands: Vec<HarnessCommand>,
+    /// Son harness accepte-t-il les images ? Sans session, on ne sait pas.
+    images: Option<bool>,
 }
 
 impl Runtime {
@@ -139,6 +142,7 @@ impl Runtime {
             handoff: None,
             context: None,
             commands: Vec::new(),
+            images: None,
         }
     }
 }
@@ -243,6 +247,11 @@ impl Chat {
     ) -> anyhow::Result<Self> {
         let journal = store.journal(project_id)?;
         journal.fail_streaming_messages()?;
+        if let Err(e) =
+            store.purger_images(project_id, &journal, binome_store::images::DELAI_ORPHELINE)
+        {
+            tracing::warn!("images orphelines : {e}");
+        }
         let chat = Self {
             inner: Arc::new(Inner {
                 project_id: project_id.to_string(),
@@ -288,8 +297,16 @@ impl Chat {
     }
 
     /// L'humain écrit dans un canal : `"fil"` ou l'id d'un canal privé.
-    pub fn say(&self, actor: &Actor, channel: &str, text: &str, context: Vec<ContextItem>) {
-        if text.trim().is_empty() {
+    /// Un message a un texte, des images, ou les deux.
+    pub fn say(
+        &self,
+        actor: &Actor,
+        channel: &str,
+        text: &str,
+        context: Vec<ContextItem>,
+        images: Vec<ImageRef>,
+    ) {
+        if text.trim().is_empty() && images.is_empty() {
             return;
         }
         let mut st = self.inner.state.lock().unwrap();
@@ -298,7 +315,18 @@ impl Chat {
         }
         let mut message = new_message(actor, channel, text, MessageStatus::Done);
         message.context = context;
+        message.images = match self.inner.verifier_images(&images) {
+            Ok(images) => images,
+            Err(refus) => return self.inner.avis_canal(channel, &refus),
+        };
         if self.inner.command(&mut st, &message) {
+            if !message.images.is_empty() {
+                let noms = images::noms(&message.images);
+                let texte = format!(
+                    "Une commande ne transmet pas d'image : écris un message pour montrer {noms}."
+                );
+                self.inner.avis_canal(channel, &texte);
+            }
             return;
         }
         self.inner.post(&mut st, message);
@@ -730,6 +758,7 @@ impl Inner {
                     detail: rt.and_then(|r| r.detail.clone()),
                     context: rt.and_then(|r| r.context),
                     commands: rt.map(|r| r.commands.clone()).unwrap_or_default(),
+                    images: rt.and_then(|r| r.images),
                 }
             })
             .collect();
@@ -872,6 +901,10 @@ impl Inner {
         if !raw {
             blocks.extend(batch.iter().map(|m| present(m, &channel_name)));
         }
+        let accepte = active.session.accepts_images();
+        let envoi = self
+            .envoi(agent_id, &agent.name, &blocks, &batch, accepte, !raw)
+            .await;
 
         let reply = new_message(
             &Actor {
@@ -895,7 +928,7 @@ impl Inner {
         }
 
         let (events_tx, mut events) = mpsc::unbounded_channel();
-        let prompt = active.session.prompt(&blocks, events_tx);
+        let prompt = active.session.prompt_blocks(&envoi.blocs, events_tx);
         tokio::pin!(prompt);
         let result = loop {
             tokio::select! {
@@ -935,7 +968,11 @@ impl Inner {
             .chain([&done.text, &done.thought])
             .map(|t| t.chars().count())
             .sum();
-        active.track.lock().unwrap().add(written);
+        active
+            .track
+            .lock()
+            .unwrap()
+            .add(written + envoi.caracteres());
         self.after_turn(&mut st, agent_id, &active, settings);
         match failure {
             None => self.set_state(&mut st, agent_id, AgentState::Idle, None),
@@ -1172,6 +1209,7 @@ impl Inner {
         }
         if let Some(rt) = st.agents.get_mut(&agent.id) {
             rt.session = Some(Arc::clone(&active));
+            self.annoncer_images(&agent.id, rt, Some(active.session.accepts_images()));
         }
         Ok(active)
     }
@@ -2665,7 +2703,7 @@ mod tests {
             name: "Maître".into(),
             kind: ActorKind::Human,
         };
-        chat.say(&human, "fil", "bonjour", vec![]);
+        chat.say(&human, "fil", "bonjour", vec![], vec![]);
         let ServerMsg::History { messages, .. } = chat.history() else {
             panic!("historique attendu")
         };

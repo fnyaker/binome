@@ -17,6 +17,8 @@
 //! - `GET  /api/projects/{id}/handoffs`   — résumés de passation (`agent`, `limit`, voir `docs/contexte.md`)
 //! - `/api/projects/{id}/cartes/{carte}/fichiers/…` — fichiers liés à une carte (voir `docs/cartes.md` § 14)
 //! - `POST /api/projects/{id}/fichiers/deposer` — fichier déposé dans le canevas ou collé dans le fil
+//! - `/api/projects/{id}/images…`, `/api/projects/{id}/captures…`, `POST /api/captures`
+//!   — images jointes et captures d'écran (voir `docs/captures.md`)
 //! - `/api/voix…`                         — saisie vocale : outils du PC, modèles, transcription (voir `docs/voix.md`)
 //! - tout le reste                        — interface web embarquée
 //!
@@ -31,6 +33,7 @@ mod cartes;
 mod chat;
 mod coffre;
 mod fichiers;
+mod images;
 mod mcp;
 mod modeles;
 mod notifier;
@@ -429,6 +432,21 @@ pub fn router(state: AppState) -> Router {
             post(cartes::fichiers::deposer).layer(axum::extract::DefaultBodyLimit::disable()),
         )
         .route(
+            "/api/projects/{id}/images",
+            get(images::reglages)
+                .post(images::ajouter)
+                .layer(limite_images()),
+        )
+        .route("/api/projects/{id}/images/{image}", get(images::lire))
+        .route(
+            "/api/projects/{id}/captures/{capture}",
+            get(images::lire_capture).delete(images::retirer_capture),
+        )
+        .route(
+            "/api/captures",
+            post(images::capturer).layer(limite_images()),
+        )
+        .route(
             "/api/secrets",
             get(coffre::list).put(coffre::put).delete(coffre::delete),
         )
@@ -454,6 +472,11 @@ pub fn router(state: AppState) -> Router {
         .fallback(assets::serve)
         .layer(middleware::from_fn(security::local_only))
         .with_state(state)
+}
+
+/// Le plus gros corps lu pour une image.
+fn limite_images() -> axum::extract::DefaultBodyLimit {
+    axum::extract::DefaultBodyLimit::max(images::MAX_CORPS)
 }
 
 /// Jeton de session aléatoire (244 bits d'entropie).
@@ -643,6 +666,7 @@ async fn put_settings(
     heritage::validate_observation_delay(settings.observation_delay)
         .map_err(ApiError::BadRequest)?;
     heritage::validate_bus_rate(settings.bus_rate).map_err(ApiError::BadRequest)?;
+    heritage::validate_images(&settings).map_err(ApiError::BadRequest)?;
     binome_core::fichiers::verifier_dossier_depot(&settings.drop_folder)
         .map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_voice(&settings).map_err(ApiError::BadRequest)?;

@@ -34,6 +34,8 @@ mod cartes;
 mod contexte;
 #[path = "chat/fichiers.rs"]
 mod fichiers;
+#[path = "chat/images.rs"]
+mod images;
 #[path = "chat/modeles.rs"]
 mod modeles;
 #[path = "chat/notifier.rs"]
@@ -528,12 +530,13 @@ async fn a_message_without_mention_reaches_the_default_agent_and_is_kept() {
     assert_eq!(c.history["permissions"], json!([]));
 
     c.say("bonjour").await;
-    let frames = c.until("réponse terminée", is_state("a1", "idle")).await;
+    let mut frames = c.until("réponse terminée", is_state("a1", "idle")).await;
     assert_eq!(
         kinds(&frames),
         [
             "message:Maître:done",
             "state:starting",
+            "agentImages",
             "message:Assistant:streaming",
             "state:thinking",
             "chunk:thought",
@@ -547,6 +550,11 @@ async fn a_message_without_mention_reaches_the_default_agent_and_is_kept() {
             "context",
             "state:idle",
         ]
+    );
+    // La session ouverte a dit que ce harness ne lit pas les images.
+    assert_eq!(
+        frames.remove(2),
+        json!({ "type": "agentImages", "agentId": "a1", "images": false })
     );
     let human = &frames[0]["message"];
     assert_eq!(human["text"], "bonjour");

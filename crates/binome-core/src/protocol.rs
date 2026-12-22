@@ -66,10 +66,10 @@ pub enum ClientMsg {
         text: String,
         #[serde(default)]
         context: Vec<ContextItem>,
-        /// Les ids des images jointes, déjà envoyées au moteur (voir
-        /// `docs/captures.md`).
+        /// Les images jointes, déjà envoyées au moteur (voir
+        /// `docs/captures.md`), telles qu'il les a rendues.
         #[serde(default)]
-        images: Vec<String>,
+        images: Vec<ImageRef>,
     },
     /// L'humain ouvre un canal privé entre des agents (ids ; au moins un).
     OpenChannel {
@@ -650,13 +650,15 @@ mod tests {
         assert!(json(&m).get("images").is_none());
         m.images = vec![image.clone()];
         let back: ChatMessage = serde_json::from_value(json(&m)).unwrap();
-        assert_eq!(back.images, [image.clone()]);
+        assert_eq!(back.images, std::slice::from_ref(&image));
 
-        let say: ClientMsg = serde_json::from_str(
-            r#"{"type":"say","channel":"fil","text":"","images":["ab12.png"]}"#,
-        )
+        let say: ClientMsg = serde_json::from_str(&format!(
+            r#"{{"type":"say","channel":"fil","text":"","images":[{IMAGE_JSON}]}}"#
+        ))
         .unwrap();
-        assert!(matches!(say, ClientMsg::Say { ref images, .. } if images == &["ab12.png"]));
+        assert!(
+            matches!(say, ClientMsg::Say { ref images, .. } if images == std::slice::from_ref(&image))
+        );
         assert_eq!(
             json(&ServerMsg::Captures {
                 captures: vec![image]

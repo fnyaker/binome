@@ -61,6 +61,9 @@ async fn session(socket: WebSocket, room: Arc<Room>, state: AppState) -> anyhow:
     .await?;
     send_json(&mut tx, &history).await?;
     send_json(&mut tx, &room.pending_msg()).await?;
+    if let Some(captures) = room.captures_msg() {
+        send_json(&mut tx, &captures).await?;
+    }
     tx.send(Message::Binary(
         Frame::Snapshot(room.snapshot()?).encode().into(),
     ))
@@ -90,8 +93,8 @@ async fn session(socket: WebSocket, room: Arc<Room>, state: AppState) -> anyhow:
                                 room.set_peer(conn, Peer { actor: actor.clone(), state });
                             }
                             ClientMsg::Hello { .. } => {}
-                            ClientMsg::Say { channel, text, context } => {
-                                room.chat().say(&actor, &channel, &text, context);
+                            ClientMsg::Say { channel, text, context, images } => {
+                                room.chat().say(&actor, &channel, &text, context, images);
                             }
                             ClientMsg::OpenChannel { name, members } => {
                                 room.chat().open_channel(&actor, name.as_deref(), &members);
@@ -127,6 +130,9 @@ async fn session(socket: WebSocket, room: Arc<Room>, state: AppState) -> anyhow:
                     Err(RecvError::Lagged(_)) => {
                         tx.send(Message::Binary(Frame::Snapshot(room.snapshot()?).encode().into())).await?;
                         send_json(&mut tx, &room.chat().history()).await?;
+                        if let Some(captures) = room.captures_msg() {
+                            send_json(&mut tx, &captures).await?;
+                        }
                     }
                     Err(RecvError::Closed) => break,
                 },

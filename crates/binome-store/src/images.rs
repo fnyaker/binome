@@ -64,6 +64,21 @@ impl Store {
         })
     }
 
+    /// La référence d'une image rangée dans le projet, d'après ce que cite un
+    /// client : le type et la taille viennent du disque.
+    pub fn verifier_image(&self, projet: &str, citee: &ImageRef) -> Result<ImageRef> {
+        let introuvable = || StoreError::NotFound(citee.id.clone());
+        let sorte = sorte_de(&citee.id).ok_or_else(introuvable)?;
+        let fichier = self.dossier_images(projet)?.join(&citee.id);
+        let size = fs::metadata(fichier).map_err(|_| introuvable())?.len();
+        Ok(ImageRef {
+            id: citee.id.clone(),
+            name: nom_propre(&citee.name),
+            mime: sorte.mime().into(),
+            size,
+        })
+    }
+
     /// Les octets d'une image et son type MIME.
     pub fn lire_image(&self, projet: &str, id: &str) -> Result<(Vec<u8>, &'static str)> {
         let introuvable = || StoreError::NotFound(id.to_string());
@@ -178,11 +193,28 @@ mod tests {
             (PNG.to_vec(), "image/png")
         );
 
+        // Ce que cite un client est relu sur le disque, sauf le nom, nettoyé.
+        let mut citee = image.clone();
+        citee.mime = "text/html".into();
+        citee.size = 0;
+        citee.name = "../écran.png".into();
+        assert_eq!(store.verifier_image(&id, &citee).unwrap(), image);
+        citee.id = "../project.json".into();
+        assert!(matches!(
+            store.verifier_image(&id, &citee),
+            Err(StoreError::NotFound(_))
+        ));
+        citee.id = "absente.png".into();
+        assert!(matches!(
+            store.verifier_image(&id, &citee),
+            Err(StoreError::NotFound(_))
+        ));
+
         let j = store.journal(&id).unwrap();
         j.add_message(&message("m1", vec![image.clone()])).unwrap();
         j.add_message(&message("m2", vec![])).unwrap();
         let lus = store.journal(&id).unwrap().recent_messages(10).unwrap();
-        assert_eq!(lus[0].images, [image.clone()]);
+        assert_eq!(lus[0].images, std::slice::from_ref(&image));
         assert!(lus[1].images.is_empty());
         assert_eq!(j.recent_messages_in("fil", 2).unwrap()[0].images, [image]);
         // Les octets ne sont pas dans le journal.
