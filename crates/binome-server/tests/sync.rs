@@ -477,6 +477,7 @@ async fn settings_are_saved_and_shape_new_projects() {
         "containers": "docker",
         "subagentLimit": 3,
         "extraFolders": [],
+        "mcpServers": [],
         "approvals": { "delete": "first", "permission": "auto" },
         "cpus": 2,
         "memory": "none",
