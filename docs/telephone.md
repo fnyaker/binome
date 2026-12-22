@@ -40,7 +40,7 @@ Réglages, « Cet appareil » : la taille du texte (quatre tailles) et la vue ou
 
 Dans une page sécurisée (HTTPS, ou `localhost` sur le PC) : menu du navigateur, « Installer l'application » (Android) ou Partager, « Sur l'écran d'accueil » (iOS).
 
-Le service worker (`web/public/sw.js`) ne garde que la page « Le PC est injoignable » et la feuille du thème. Il les montre quand le réseau manque, ou quand le relais répond 502 à 504 à la place du PC. Les données, les API et les scripts ne passent jamais par lui, et rien ne vient du cache tant que le moteur répond.
+Le service worker (`web/public/sw.js`) ne garde que la page « Le PC est injoignable » et la feuille du thème. Il les montre quand le réseau manque, ou quand le relais répond 502 à 504 à la place du PC. Les données, les API et les scripts ne passent jamais par lui, et rien ne vient du cache tant que le moteur répond. La page réessaie seule, toutes les 3 secondes et au retour du réseau.
 
 Les icônes viennent de `web/icones/icone.svg` et des jetons du thème : `cd web && node icones/generer.mjs` les redessine.
 

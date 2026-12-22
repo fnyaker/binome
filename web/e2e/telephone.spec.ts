@@ -422,6 +422,18 @@ test.describe("application installable", () => {
     await context.setOffline(false);
     await expect(page.locator(".new-project input")).toBeVisible();
   });
+
+  test("le PC répond enfin, sans que le réseau du téléphone ait changé : Binome revient seul", async ({ page, context }) => {
+    // Le téléphone n'annonce rien : c'était le PC, ou le réseau privé, qui manquait.
+    await page.addInitScript(() => addEventListener("online", (e) => e.stopImmediatePropagation(), true));
+    await page.goto("/#token=e2e");
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Le PC est injoignable" })).toBeVisible();
+    await context.setOffline(false);
+    await expect(page.locator(".new-project input")).toBeVisible({ timeout: 10_000 });
+  });
 });
 
 test("sur PC, rien ne change : trois colonnes, pas de barre d'onglets", async ({ page }) => {

@@ -22,10 +22,19 @@
       <a href="">Réessayer</a>
     </main>
     <script>
-      // Le thème choisi, comme src/settings.ts ; puis un nouvel essai dès que le réseau revient.
+      // Le thème choisi, comme src/settings.ts ; puis un nouvel essai dès que le réseau revient,
+      // et toutes les 3 secondes tant que la page est à l'écran : le PC peut revenir sans que
+      // le téléphone n'en sache rien, ou un peu après son réseau.
       const theme = localStorage.getItem("binome.theme");
       if (theme === "encre" || theme === "papier") document.documentElement.dataset.theme = theme;
-      addEventListener("online", () => location.reload());
+      const essayer = async () => {
+        if (document.hidden) return;
+        const r = await fetch("/manifest.webmanifest", { cache: "no-store" }).catch(() => null);
+        if (r?.ok) location.reload();
+      };
+      addEventListener("online", essayer);
+      document.addEventListener("visibilitychange", essayer);
+      setInterval(essayer, 3000);
     </script>
   </body>
 </html>
