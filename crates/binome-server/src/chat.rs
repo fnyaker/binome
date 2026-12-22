@@ -1578,6 +1578,7 @@ fn new_message(author: &Actor, channel: &str, text: &str, status: MessageStatus)
         status,
         activities: Vec::new(),
         context: Vec::new(),
+        images: vec![],
     }
 }
 

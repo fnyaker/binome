@@ -1215,6 +1215,7 @@ async fn unfinished_messages_of_a_previous_run_become_errors() {
                 status: binome_core::protocol::MessageStatus::Streaming,
                 activities: vec![],
                 context: vec![],
+                images: vec![],
             })
             .unwrap();
     })
@@ -1261,6 +1262,7 @@ async fn only_the_last_200_messages_are_sent() {
                     status: binome_core::protocol::MessageStatus::Done,
                     activities: vec![],
                     context: vec![],
+                    images: vec![],
                 })
                 .unwrap();
         }

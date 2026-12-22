@@ -33,6 +33,10 @@
 //! - la consigne du « résumé de passation » est répondue par un résumé qui
 //!   reprend le dernier message reçu ;
 //! - `compacte-seul` compacte pendant le tour, puis répond comme d'habitude ;
+//! - avec `--images`, il annonce `promptCapabilities.image` et ajoute à sa
+//!   réponse « Images : {type} ({longueur du base64}), … » ; sans, il refuse un
+//!   prompt qui en contient. Le journal des prompts note chaque image
+//!   `image:{type}:{base64}` à sa place ;
 //! - tout autre argument (par exemple `acp`) est ignoré.
 //!
 //! Il est multitâche : pendant qu'il écrit sa réponse, il continue de lire
@@ -63,6 +67,8 @@ struct Shared {
     crash: bool,
     /// N'annonce pas la commande `compact`.
     no_compact: bool,
+    /// Accepte les images.
+    images: bool,
     /// Dernière taille de contexte annoncée.
     size: Mutex<Option<u64>>,
     /// Dernier message reçu (hors consignes de Binome), pour le résumé.
@@ -219,6 +225,7 @@ fn main() {
         needs_auth: args.iter().any(|a| a == "--needs-auth"),
         crash: args.iter().any(|a| a == "--crash"),
         no_compact: args.iter().any(|a| a == "--sans-compact"),
+        images: args.iter().any(|a| a == "--images"),
         size: Mutex::new(None),
         last: Mutex::new(String::new()),
         mcp: Mutex::new(None),
@@ -244,7 +251,7 @@ fn read_loop(shared: &Arc<Shared>, replies: Sender<Value>) {
                 json!({
                     "protocolVersion": 1,
                     "agentInfo": { "name": "faux-harness", "version": "1.0" },
-                    "agentCapabilities": {},
+                    "agentCapabilities": { "promptCapabilities": { "image": shared.images } },
                     "authMethods": []
                 }),
             ),
@@ -289,6 +296,10 @@ fn read_loop(shared: &Arc<Shared>, replies: Sender<Value>) {
             ("session/prompt", Some(id)) => {
                 if shared.crash {
                     std::process::exit(3);
+                }
+                if !shared.images && !images(&msg["params"]).is_empty() {
+                    shared.fail(&id, -32602, "ce harness n'accepte pas d'image");
+                    continue;
                 }
                 shared.cancelled.store(false, Ordering::SeqCst);
                 let shared = Arc::clone(shared);
@@ -385,16 +396,34 @@ fn log_session(params: &Value) {
     }
 }
 
+/// Les images du prompt : leur type et leurs octets en base64.
+fn images(params: &Value) -> Vec<(&str, &str)> {
+    params["prompt"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|b| b["type"] == "image")
+        .filter_map(|b| Some((b["mimeType"].as_str()?, b["data"].as_str()?)))
+        .collect()
+}
+
 /// Note le prompt dans le fichier désigné par `BINOME_FAUX_LOG`, s'il y en a un.
 fn log_prompt(params: &Value) {
     let Some(path) = std::env::var_os("BINOME_FAUX_LOG") else {
         return;
     };
-    let blocks: Vec<&str> = params["prompt"]
+    let blocks: Vec<String> = params["prompt"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|b| b["text"].as_str())
+        .filter_map(|b| match b["type"].as_str()? {
+            "image" => Some(format!(
+                "image:{}:{}",
+                b["mimeType"].as_str()?,
+                b["data"].as_str()?
+            )),
+            _ => b["text"].as_str().map(String::from),
+        })
         .collect();
     if let Ok(mut file) = std::fs::OpenOptions::new()
         .create(true)
@@ -471,6 +500,16 @@ fn prompt(shared: &Shared, id: &Value, params: &Value) {
             shared.text(
                 "agent_message_chunk",
                 &format!(" Contexte : {n} élément(s)"),
+            );
+        }
+        let recues: Vec<String> = images(params)
+            .iter()
+            .map(|(mime, data)| format!("{mime} ({})", data.len()))
+            .collect();
+        if !recues.is_empty() {
+            shared.text(
+                "agent_message_chunk",
+                &format!(" Images : {}", recues.join(", ")),
             );
         }
         "end_turn"

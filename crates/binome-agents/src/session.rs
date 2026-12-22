@@ -66,6 +66,28 @@ pub enum SessionError {
     Container(String),
 }
 
+/// Un bloc d'un prompt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Block {
+    Text(String),
+    /// Une image en base64 : seulement si [`Session::accepts_images`].
+    Image {
+        mime: String,
+        data: String,
+    },
+}
+
+impl Block {
+    fn json(&self) -> Value {
+        match self {
+            Block::Text(t) => json!({ "type": "text", "text": t }),
+            Block::Image { mime, data } => {
+                json!({ "type": "image", "mimeType": mime, "data": data })
+            }
+        }
+    }
+}
+
 /// Ce que le harness écrit pendant un tour.
 #[derive(Debug)]
 pub enum Event {
@@ -159,6 +181,8 @@ pub struct Session {
     session_id: String,
     /// Le modèle de la session, une fois ouverte.
     model: Option<String>,
+    /// `promptCapabilities.image` de la réponse à `initialize`.
+    images: bool,
     pid: Option<u32>,
     cleanup: Option<AcpCommand>,
     /// Garde le processus : `kill_on_drop` l'arrête avec la session.
@@ -215,6 +239,7 @@ impl Session {
             shared,
             session_id: String::new(),
             model: None,
+            images: false,
             pid,
             cleanup: config.cleanup.clone(),
             _child: child,
@@ -239,7 +264,8 @@ impl Session {
             },
             "clientInfo": { "name": "binome", "title": "Binome", "version": env!("CARGO_PKG_VERSION") }
         });
-        self.call("initialize", init).await?;
+        let answer = self.call("initialize", init).await?;
+        self.images = answer["agentCapabilities"]["promptCapabilities"]["image"] == true;
         let new = self
             .call(
                 "session/new",
@@ -298,6 +324,11 @@ impl Session {
         self.model.clone()
     }
 
+    /// Le harness accepte-t-il des images dans un prompt ?
+    pub fn accepts_images(&self) -> bool {
+        self.images
+    }
+
     /// Les commandes que le harness annonce en ce moment.
     pub fn commands(&self) -> Vec<HarnessCommand> {
         self.shared.commands.lock().unwrap().clone()
@@ -326,11 +357,18 @@ impl Session {
         blocks: &[String],
         events: mpsc::UnboundedSender<Event>,
     ) -> Result<StopReason, SessionError> {
+        let blocks: Vec<Block> = blocks.iter().cloned().map(Block::Text).collect();
+        self.prompt_blocks(&blocks, events).await
+    }
+
+    /// Comme [`Session::prompt`], avec des blocs de texte et d'image.
+    pub async fn prompt_blocks(
+        &self,
+        blocks: &[Block],
+        events: mpsc::UnboundedSender<Event>,
+    ) -> Result<StopReason, SessionError> {
         *self.shared.sink.lock().unwrap() = Some(events);
-        let prompt: Vec<Value> = blocks
-            .iter()
-            .map(|t| json!({ "type": "text", "text": t }))
-            .collect();
+        let prompt: Vec<Value> = blocks.iter().map(Block::json).collect();
         let result = self
             .call(
                 "session/prompt",
