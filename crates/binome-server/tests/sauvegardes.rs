@@ -182,6 +182,26 @@ async fn the_list_names_every_project_even_deleted() {
     );
     let nom = projets[1]["sauvegardes"][0]["nom"].as_str().unwrap();
 
+    // Un projet qui existe garde son nom actuel, pas celui de sa sauvegarde.
+    b.api(
+        Method::POST,
+        &format!("/api/projects/{garde}/sauvegardes"),
+        None,
+    )
+    .await;
+    let copie = b.depot.lister(&garde)[0].nom.clone();
+    let fiche = b
+        .depot
+        .dossier()
+        .join(&garde)
+        .join(copie)
+        .join("sauvegarde.json");
+    let texte = std::fs::read_to_string(&fiche).unwrap();
+    std::fs::write(&fiche, texte.replace("Gardé", "Ancien nom")).unwrap();
+    assert_eq!(b.depot.lister(&garde)[0].projet, "Ancien nom");
+    let (_, liste) = b.api(Method::GET, "/api/sauvegardes", None).await;
+    assert_eq!(liste["projets"][0]["nom"], "Gardé");
+
     let chemin = format!("/api/sauvegardes/{perdu}/{nom}");
     let (statut, _) = b
         .api(Method::POST, &format!("{chemin}/restaurer"), None)
