@@ -274,7 +274,8 @@ impl Acces {
         let Some(c) = garde.as_mut() else {
             return false;
         };
-        let bon = c.fin > Instant::now() && c.code == saisi;
+        let reste = c.fin.saturating_duration_since(Instant::now());
+        let bon = !reste.is_zero() && c.code == saisi;
         c.essais += 1;
         if bon || c.essais >= ESSAIS {
             *garde = None;
@@ -313,13 +314,12 @@ pub(crate) fn interdit(methode: &Method, route: &str, reglages: bool) -> Option<
     )
 }
 
-/// Les adresses du PC sur un réseau privé.
-fn adresses() -> Vec<String> {
-    if_addrs::get_if_addrs()
-        .unwrap_or_default()
+/// Parmi les adresses du PC, celles d'un réseau privé.
+fn privees(toutes: impl IntoIterator<Item = IpAddr>) -> Vec<String> {
+    toutes
         .into_iter()
-        .filter(|i| binome_store::acces::est_privee(i.ip()))
-        .map(|i| i.ip().to_string())
+        .filter(|ip| binome_store::acces::est_privee(*ip))
+        .map(|ip| ip.to_string())
         .collect()
 }
 
@@ -389,7 +389,7 @@ impl AppState {
                     crate::router(self.clone()),
                     crate::cartes::origine::router(self.clone()),
                 ];
-                let apps = apps.into_iter().chain((0..ports.len() - 2).map(apercu));
+                let apps = apps.into_iter().chain((0..).map(apercu));
                 for (port, app) in ports.iter().zip(apps) {
                     let l = attacher((ip, *port).into()).await?;
                     ecoutes.push(servir_tls(l, tls.clone(), app));
@@ -517,6 +517,30 @@ mod tests {
             let h = entetes(&[("host", "127.0.0.1:7070"), ("origin", origine)]);
             assert_eq!(a.provenance(&h, false), attendu, "{origine}");
         }
+    }
+
+    #[test]
+    fn seules_les_adresses_privees_sont_proposees() {
+        let toutes = ["127.0.0.1", "192.168.1.20", "8.8.8.8", "10.0.0.3"];
+        assert_eq!(
+            privees(toutes.map(|ip| ip.parse().unwrap())),
+            ["192.168.1.20", "10.0.0.3"]
+        );
+    }
+
+    #[tokio::test]
+    async fn fermer_l_acces_arrete_ses_ecoutes() {
+        let (_d, _s, a) = acces();
+        ouvrir(&a);
+        let (vivante, fin) = tokio::sync::oneshot::channel::<()>();
+        let mut actif = Arc::into_inner(a.actif.write().unwrap().take().unwrap()).unwrap();
+        actif.ecoutes.push(tokio::spawn(async move {
+            let _vivante = vivante;
+            std::future::pending().await
+        }));
+        drop(actif);
+        let fin = tokio::time::timeout(Duration::from_secs(5), fin).await;
+        assert!(fin.expect("l'écoute s'arrête").is_err());
     }
 
     #[test]

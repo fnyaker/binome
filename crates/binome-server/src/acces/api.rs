@@ -9,7 +9,7 @@ use binome_store::acces::{AccesDistant, Appareil, Mode};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Provenance, VIE_CODE, adresses, certificat, maintenant, tailscale};
+use super::{Provenance, VIE_CODE, certificat, maintenant, privees, tailscale};
 use crate::{ApiError, AppState, random_token};
 
 /// Ce que l'interface montre d'un appareil : jamais son empreinte.
@@ -29,12 +29,13 @@ async fn etat(s: &AppState) -> Result<Json<Value>, ApiError> {
         None => None,
     };
     let appareils = s.acces().appareils();
+    let cartes_reseau = if_addrs::get_if_addrs().unwrap_or_default();
     let erreur = s.acces().erreur.lock().unwrap().clone();
     Ok(Json(json!({
         "adresse": s.acces().actif().map(|a| a.origine()),
         "erreur": erreur.or_else(|| appareils.as_ref().err().cloned()),
         "appareils": appareils.unwrap_or_default().iter().map(vue).collect::<Vec<_>>(),
-        "adresses": adresses(),
+        "adresses": privees(cartes_reseau.iter().map(|c| c.ip())),
         "tailscale": {
             "installe": outil.is_some(),
             "nom": nom,
