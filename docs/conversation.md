@@ -214,13 +214,19 @@ Selon le dernier message reçu dans le prompt :
 ## Protocole WebSocket (ajouts)
 
 Client → moteur :
-- `{ type: "say", channel, text, context? }` (`channel` = `"fil"` ou id de canal)
+- `{ type: "say", channel, text, context?, images? }` (`channel` = `"fil"` ou id de
+  canal ; `images: ImageRef[]`, déjà envoyées au moteur, voir [captures.md](captures.md))
 - `{ type: "openChannel", name?: string, members: string[] }` (ids d'agents ;
   au moins un)
 
 Moteur → clients :
 - `history` gagne `channels: Channel[]`.
 - `{ type: "channel", channel: Channel }` : canal créé (ou renommé).
+- `ChatMessage` gagne `images?: ImageRef[]`, `ImageRef { id, name, mime, size }`.
+- `{ type: "agentImages", agentId, images: boolean | null }` : la session de
+  l'agent lit-elle les images (`null` : pas de session) ; aussi dans `history`.
+- `{ type: "captures", captures: ImageRef[] }` : captures de `binome capture` en
+  attente ; envoyé à l'ouverture s'il y en a, puis à chaque changement.
 
 ## Faux harness (ajouts)
 
@@ -235,6 +241,8 @@ Moteur → clients :
   Sa réponse texte contient alors `Outil : {texte du résultat}`.
 - Le texte « Contexte joint » reçu est repris dans la réponse : `Contexte : {n}
   élément(s)`.
+- Avec `--images`, il annonce `promptCapabilities.image` et répond `Images : {type}
+  ({longueur})` ; sans, il refuse un prompt qui en contient.
 
 # Chantier 2 : contexte, compactage, résumés de passation
 
