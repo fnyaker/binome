@@ -500,3 +500,23 @@ async fn an_agent_reading_a_channel_sees_that_images_were_joined() {
         "{lu}"
     );
 }
+
+#[tokio::test]
+async fn the_capture_token_only_leaves_captures() {
+    let e = env(two_agents()).await;
+    let jeton = e.state.jeton_capture();
+    // Propre à ce démarrage, impossible à deviner.
+    assert_eq!(jeton.len(), 64);
+    let avec = |methode: reqwest::Method, chemin: &str| {
+        http()
+            .request(methode, format!("http://{}{chemin}", e.host))
+            .header("x-binome-token", jeton)
+            .body(PNG.to_vec())
+            .send()
+    };
+    let _c = e.join("Maître").await;
+    let r = avec(reqwest::Method::POST, "/api/captures").await.unwrap();
+    assert_eq!(r.status(), 201);
+    let r = avec(reqwest::Method::GET, "/api/projects").await.unwrap();
+    assert_eq!(r.status(), 401);
+}
