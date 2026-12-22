@@ -556,6 +556,16 @@ async fn the_human_uses_the_library() {
             .await
             .contains("- mon-kanban (carte, commun à tous les projets, version 1)")
     );
+    // Les versions se comptent par niveau et par nom.
+    for (niveau, nom, version) in [
+        ("commun", "Un autre", 1),
+        ("projet", "Mon kanban", 1),
+        ("commun", "Mon kanban", 2),
+    ] {
+        let d = json!({ "carte": id, "nom": nom, "niveau": niveau });
+        let (s, r) = e.modeles(Method::POST, "/modeles", d).await;
+        assert_eq!((s, &r["version"]), (200, &json!(version)), "{niveau} {nom}");
+    }
     assert_eq!(
         e.modeles(Method::POST, "/modeles", garder("livre")).await.0,
         400

@@ -1,4 +1,4 @@
-import { type Page, expect, test } from "@playwright/test";
+import { type FrameLocator, type Page, expect, test } from "@playwright/test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -40,6 +40,16 @@ async function entrer(page: Page, nom: string) {
 const carte = (page: Page, titre: string) =>
   page.locator(".element.carte").filter({ has: page.locator(`iframe[title="${titre}"]`) });
 const cadre = (page: Page, titre: string) => page.frameLocator(`.element.carte iframe[title="${titre}"]`);
+
+/** Ajoute la première ligne d'un tableau qui vient d'apparaître. Dans les
+ * 100 ms qui suivent l'affichage d'une carte, Chromium donne encore le clic à
+ * la page qui la porte : on recommence tant que la carte ne l'a pas reçu. */
+async function premiereLigne(t: FrameLocator, colonne: string) {
+  await expect(async () => {
+    await t.getByRole("button", { name: "Ajouter une ligne" }).click();
+    await expect(t.getByLabel(`${colonne}, ligne 1`)).toBeVisible({ timeout: 500 });
+  }).toPass();
+}
 
 test("un kanban : ajouter, glisser, déplacer au clavier, réveiller l'agent", async ({ page }) => {
   await nouveauProjet(page, "Kanban");
@@ -128,8 +138,9 @@ test("un tableau : saisir, trier, un fichier CSV relu et enregistré", async ({ 
   const id = await nouveauProjet(page, "Tableau");
   await poser(page, "Tableau");
   const t = cadre(page, "Tableau");
+  await premiereLigne(t, "Nom");
   for (const [nom, valeur] of [["Zinc", "9"], ["Argent", "10"]]) {
-    await t.getByRole("button", { name: "Ajouter une ligne" }).click();
+    if (nom !== "Zinc") await t.getByRole("button", { name: "Ajouter une ligne" }).click();
     await t.locator("tbody tr").last().getByLabel(/^Nom/).fill(nom);
     await t.locator("tbody tr").last().getByLabel(/^Valeur/).fill(valeur);
     await t.locator("tbody tr").last().getByLabel(/^Valeur/).blur();
@@ -172,12 +183,7 @@ test("un modèle de canevas : le brochage saisi dans Électronique s'affiche dan
   await expect(page.locator(".element.portal")).toHaveCount(3);
   await entrer(page, "Électronique");
   const b = cadre(page, "Brochage");
-  // Dans les 100 ms qui suivent l'affichage d'une carte, Chromium donne encore
-  // le clic à la page qui la porte : on recommence tant que rien ne l'a reçu.
-  await expect(async () => {
-    await b.getByRole("button", { name: "Ajouter une ligne" }).click();
-    await expect(b.getByLabel("Broche, ligne 1")).toBeVisible({ timeout: 500 });
-  }).toPass();
+  await premiereLigne(b, "Broche");
   await b.getByLabel("Broche, ligne 1").fill("PA4");
   await b.getByLabel("Signal, ligne 1").fill("CS");
   await b.getByLabel("Signal, ligne 1").blur();

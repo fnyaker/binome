@@ -133,8 +133,7 @@ test("un fichier déposé dans le canevas est copié dans le dossier de travail 
 
   // La copie, sous le dossier des fichiers déposés ; la carte qui la montre.
   const copie = join(travail, "deposes", "note.txt");
-  await expect.poll(() => existsSync(copie)).toBe(true);
-  expect(readFileSync(copie, "utf8")).toBe("bonjour du disque");
+  await expect.poll(() => existsSync(copie) && readFileSync(copie, "utf8")).toBe("bonjour du disque");
   const carte = page.locator(".element.carte");
   await expect(carte.locator(".carte-titre")).toHaveValue("note.txt");
   const cadre = page.frameLocator('iframe[title="note.txt"]');

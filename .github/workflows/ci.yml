@@ -100,7 +100,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -128,7 +128,7 @@ jobs:
       # Sur une PR : seulement les lignes Rust qu'elle change (--in-diff).
       - name: Mutation (cargo-mutants)
         run: |
-          args="--in-place --no-shuffle -vV --shard ${{ matrix.shard }}/8 --timeout 120"
+          args="--in-place --no-shuffle -vV --shard ${{ matrix.shard }}/16 --timeout 120"
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             git diff "origin/${{ github.base_ref }}...HEAD" -- 'crates/*.rs' > pr.diff
             if [ ! -s pr.diff ]; then echo "Aucun fichier Rust modifié"; exit 0; fi
