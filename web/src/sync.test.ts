@@ -211,6 +211,25 @@ describe("connexion", () => {
   });
 });
 
+describe("un projet en lecture seule", () => {
+  it("ne se modifie pas et n'envoie rien", () => {
+    const { sync, ws } = connected();
+    expect(sync.readOnly()).toBe(false);
+    ws.receive(JSON.stringify({ type: "welcome", peers: [], readOnly: true }));
+    expect(sync.readOnly()).toBe(true);
+    const avant = ws.sent.length;
+    let appele = false;
+    sync.edit(() => (appele = true));
+    expect(appele).toBe(false);
+    expect(sync.say("bonjour", "fil")).toBe(false);
+    expect(ws.sent.length).toBe(avant);
+    // Le même projet après une mise à jour de Binome.
+    ws.receive(JSON.stringify({ type: "welcome", peers: [] }));
+    expect(sync.readOnly()).toBe(false);
+    expect(sync.say("bonjour", "fil")).toBe(true);
+  });
+});
+
 describe("présence", () => {
   const peer = (id: string, state: object | null = null) => ({ actor: { id, name: id, kind: "human" }, state });
 

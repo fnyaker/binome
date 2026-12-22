@@ -156,6 +156,9 @@ pub enum ServerMsg {
     /// Réponse à `hello` : les acteurs déjà présents.
     Welcome {
         peers: Vec<Peer>,
+        /// Le projet vient d'une version plus récente : rien ne s'y écrit.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        read_only: bool,
     },
     /// Un acteur a rejoint le projet ou changé sa présence.
     Presence {

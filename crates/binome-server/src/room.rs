@@ -41,6 +41,8 @@ pub struct Room {
     saving: Mutex<()>,
     /// Projet supprimé : plus de sauvegarde, les connexions se ferment.
     closed: AtomicBool,
+    /// Projet plus récent que Binome : rien ne s'y écrit.
+    lecture_seule: bool,
     chat: Chat,
     /// La salle elle-même, pour les minuteurs qui la rappellent.
     pub(crate) me: Weak<Room>,
@@ -67,6 +69,7 @@ impl Room {
         mcp: Arc<McpLauncher>,
         coffre: Arc<Coffre>,
     ) -> anyhow::Result<Arc<Self>> {
+        let lecture_seule = store.project(id)?.read_only;
         let doc = store.load_doc(id)?;
         let journal = store.journal(id)?;
         journal.add_engine_peer(doc.peer_id())?;
@@ -83,6 +86,7 @@ impl Room {
             dirty: AtomicBool::new(false),
             saving: Mutex::new(()),
             closed: AtomicBool::new(false),
+            lecture_seule,
             chat,
             me: me.clone(),
             engine_peers: Mutex::new(engine_peers),
@@ -101,6 +105,16 @@ impl Room {
         &self.chat
     }
 
+    pub fn lecture_seule(&self) -> bool {
+        self.lecture_seule
+    }
+
+    /// Refuse d'écrire dans un projet ouvert en lecture seule.
+    fn modifiable(&self) -> anyhow::Result<()> {
+        anyhow::ensure!(!self.lecture_seule, "projet ouvert en lecture seule");
+        Ok(())
+    }
+
     pub fn snapshot(&self) -> anyhow::Result<Vec<u8>> {
         let doc = self.doc.lock().unwrap();
         Ok(doc.export(ExportMode::Snapshot)?)
@@ -109,6 +123,7 @@ impl Room {
     /// Applique une mise à jour reçue d'un client, la journalise et la
     /// relaie aux autres connexions.
     pub fn apply_remote(&self, from: ConnId, actor: &Actor, update: &[u8]) -> anyhow::Result<()> {
+        self.modifiable()?;
         let (before, after) = {
             let doc = self.doc.lock().unwrap();
             let before = doc.oplog_vv();
@@ -140,6 +155,7 @@ impl Room {
         summary: &str,
         f: impl FnOnce(&LoroDoc) -> Result<T, CoreError>,
     ) -> anyhow::Result<T> {
+        self.modifiable()?;
         let (out, update, before, after) = {
             let doc = self.doc.lock().unwrap();
             let before = doc.oplog_vv();

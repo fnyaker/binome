@@ -62,6 +62,9 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Réseau des cartes (`cardNetwork`, voir [cartes.md](cartes.md) § 6) | `ask` (carte par carte) | oui (puis chaque canevas) | non (une carte est celle du projet) |
 | Historique du code des cartes (`cardHistory`) | `true` | oui | non |
 | Dossier des fichiers déposés (`dropFolder`, relatif au dossier de travail, sans `..` ni dossier caché, voir [cartes.md](cartes.md) § 14) | `deposes` | oui | non |
+| Sauvegarde automatique toutes les n heures (`backupEvery`, 0 : jamais, voir [sauvegardes.md](sauvegardes.md)) | 24 | oui | non |
+| Fichiers du projet dans les sauvegardes (`backupFiles`) | `true` | oui | non |
+| Dossier, durée et exclusions des sauvegardes (`backupDir`, `backupDays`, `backupWeeks`, `backupExclude`) | `~/Binome/sauvegardes`, 7 jours, 4 semaines, `node_modules`, `target`… | non | non |
 | Projet archivé (`archived`) | — | `false` | non |
 
 Les réglages du projet et de l'agent sont rangés **à plat**, à côté des champs

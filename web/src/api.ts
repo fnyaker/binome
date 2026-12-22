@@ -92,6 +92,10 @@ export interface Overrides {
   cardHistory?: boolean | null;
   /** Dossier des fichiers déposés, dans le dossier de travail (projet seulement). */
   dropFolder?: string | null;
+  /** Sauvegarde automatique toutes les n heures (0 : jamais), projet seulement. */
+  backupEvery?: number | null;
+  /** Sauvegarde des fichiers du projet, projet seulement. */
+  backupFiles?: boolean | null;
 }
 
 /** Le réseau des cartes : carte par carte, toutes, aucune (docs/cartes.md § 6). */
@@ -169,6 +173,8 @@ export interface ProjectInfo extends Overrides {
   agents: ProjectAgent[];
   /** Archivé : les agents sont arrêtés et ne se réveillent plus. */
   archived?: boolean;
+  /** Plus récent que cette version de Binome : lecture seule. */
+  readOnly?: boolean;
   /** Accent propre au projet (`#rrggbb`) ; absent : celui des réglages. */
   accent?: string | null;
   /** Dossiers propres au projet, en plus de ceux des réglages. */
@@ -260,6 +266,41 @@ export interface Settings {
   cardHistory: boolean;
   /** Dossier des fichiers déposés ou collés, relatif au dossier de travail. */
   dropFolder: string;
+  /** Une sauvegarde automatique toutes les n heures (0 : jamais). */
+  backupEvery: number;
+  /** Les fichiers du projet (`espace-agents`) aussi. */
+  backupFiles: boolean;
+  /** Dossier des sauvegardes ; `null` : `~/Binome/sauvegardes`. */
+  backupDir: string | null;
+  /** Une sauvegarde gardée par jour, puis par semaine. */
+  backupDays: number;
+  backupWeeks: number;
+  /** Noms jamais sauvegardés. */
+  backupExclude: string[];
+}
+
+/** Une sauvegarde d'un projet (docs/sauvegardes.md). */
+export interface Sauvegarde {
+  nom: string;
+  projet: string;
+  at: string;
+  raison: "automatique" | "manuelle" | "conversion" | "avant-restauration";
+  format: number;
+  fichiers: number;
+  /** Ce qu'elle ajoute sur le disque. */
+  octets: number;
+  avecFichiers: boolean;
+  illisibles?: string[];
+}
+
+/** Les sauvegardes d'un projet, la plus récente d'abord. */
+export interface ProjetSauvegarde {
+  id: string;
+  nom: string;
+  /** Faux : supprimé, une restauration le ramène. */
+  existe: boolean;
+  sauvegardes: Sauvegarde[];
+  erreur: string | null;
 }
 
 /** Un outil de dictée du PC (VoxType, hyprwhspr…). */
@@ -600,6 +641,11 @@ export const api = {
     call<Handoff[]>(`/api/projects/${id}/handoffs?agent=${encodeURIComponent(agent)}`),
   deleteProject: (id: string, confirm: string) =>
     call<void>(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }),
+  sauvegardes: () => call<{ dossier: string; projets: ProjetSauvegarde[] }>("/api/sauvegardes"),
+  sauvegarder: (id: string) => call<Sauvegarde>(`/api/projects/${id}/sauvegardes`, { method: "POST" }),
+  restaurer: (id: string, nom: string) =>
+    call<ProjectInfo>(`/api/sauvegardes/${id}/${nom}/restaurer`, { method: "POST" }),
+  supprimerSauvegarde: (id: string, nom: string) => call<void>(`/api/sauvegardes/${id}/${nom}`, { method: "DELETE" }),
   /** L'état de la voix, avec les réglages effectifs du projet s'il est donné. */
   voix: (projet?: string) =>
     call<VoiceStatus>(projet === undefined ? "/api/voix" : `/api/voix?projet=${encodeURIComponent(projet)}`),

@@ -118,6 +118,24 @@ describe("API HTTP", () => {
   });
 });
 
+describe("sauvegardes", () => {
+  it("liste, sauvegarde, restaure et efface", async () => {
+    const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await api.sauvegardes();
+    await api.sauvegarder("p1");
+    await api.restaurer("p1", "n");
+    await api.supprimerSauvegarde("p1", "n");
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map((c) => [c[0], c[1].method])).toEqual([
+      ["/api/sauvegardes", undefined],
+      ["/api/projects/p1/sauvegardes", "POST"],
+      ["/api/sauvegardes/p1/n/restaurer", "POST"],
+      ["/api/sauvegardes/p1/n", "DELETE"],
+    ]);
+  });
+});
+
 describe("réglages et suppression", () => {
   it("lit et enregistre les réglages", async () => {
     const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
@@ -153,6 +171,12 @@ describe("réglages et suppression", () => {
       cardNetwork: "ask",
       cardHistory: true,
   dropFolder: "deposes",
+  backupEvery: 24,
+  backupFiles: true,
+  backupDir: null,
+  backupDays: 7,
+  backupWeeks: 4,
+  backupExclude: [],
     } as const;
     await api.saveSettings(s);
     await api.projectSettings("p1", {

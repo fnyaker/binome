@@ -30,6 +30,7 @@ import FoldersSection from "./FoldersSection";
 import LimitField from "./LimitField";
 import Modal from "./Modal";
 import { DomainesField, ListesReseau } from "./Reseau";
+import SauvegardesSection from "./SauvegardesSection";
 import SecretsSection from "./SecretsSection";
 import VoixSection from "./VoixSection";
 
@@ -96,11 +97,12 @@ export default function SettingsDialog(props: { onClose: () => void }) {
     }
   };
 
-  // Les dossiers sont vérifiés par le moteur : un refus remet la liste
+  // Les dossiers et les sauvegardes sont vérifiés par le moteur : un refus remet la liste
   // enregistrée et rend le message ; une réussite reprend les chemins normalisés.
-  const saveFolders = async (s: Settings, extraFolders: ExtraFolder[]): Promise<string | null> => {
+  const saveFolders = (s: Settings, extraFolders: ExtraFolder[]) => saveVerifie({ ...s, extraFolders });
+  const saveVerifie = async (next: Settings): Promise<string | null> => {
     try {
-      await save({ ...s, extraFolders });
+      await save(next);
       await reload();
       return null;
     } catch (e) {
@@ -399,6 +401,8 @@ export default function SettingsDialog(props: { onClose: () => void }) {
             </section>
 
             <SecretsSection />
+
+            <SauvegardesSection settings={s()} save={saveVerifie} />
 
             <VoixSection settings={s()} save={save} />
 

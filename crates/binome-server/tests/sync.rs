@@ -490,7 +490,13 @@ async fn settings_are_saved_and_shape_new_projects() {
         "modelsDir": "/srv/modeles",
         "cardNetwork": "none",
         "cardHistory": false,
-        "dropFolder": "medias/recus"
+        "dropFolder": "medias/recus",
+        "backupEvery": 6,
+        "backupFiles": false,
+        "backupDir": "/srv/sauvegardes",
+        "backupDays": 3,
+        "backupWeeks": 2,
+        "backupExclude": ["build"]
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&wanted)

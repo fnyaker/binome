@@ -33,6 +33,12 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   cardNetwork: "ask",
   cardHistory: true,
   dropFolder: "deposes",
+  backupEvery: 24,
+  backupFiles: true,
+  backupDir: null,
+  backupDays: 7,
+  backupWeeks: 4,
+  backupExclude: [],
   ...patch,
 });
 
@@ -228,6 +234,8 @@ describe("héritage à trois niveaux", () => {
       ] },
       { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
       { cle: "dropFolder", libelle: "Dossier des fichiers déposés", agent: false, sorte: "texte" },
+      { cle: "backupEvery", libelle: "Sauvegarde automatique toutes les (heures)", agent: false, sorte: "nombre", min: 0 },
+      { cle: "backupFiles", libelle: "Sauvegarder les fichiers du projet", agent: false, sorte: "case" },
     ]);
   });
 
@@ -239,7 +247,7 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 8);
+    expect(agentSeul.length).toBe(projet.length - 10);
     // C'est l'humain qui dépose.
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
@@ -272,6 +280,8 @@ describe("héritage à trois niveaux", () => {
       "cardNetwork",
       "cardHistory",
       "dropFolder",
+      "backupEvery",
+      "backupFiles",
     ]);
   });
 
@@ -285,6 +295,15 @@ describe("héritage à trois niveaux", () => {
     expect(valeurApp(s, "dropFolder")).toBe("deposes");
     expect(etat(s, {}, null, "dropFolder").libelle).toBe("hérité de l'application (deposes)");
     expect(etat(s, { dropFolder: "medias" }, null, "dropFolder")).toMatchObject({ valeur: "medias", remplace: true });
+  });
+
+  it("hérite des réglages des sauvegardes", () => {
+    const s = app();
+    expect(etat(s, {}, null, "backupEvery").libelle).toBe("hérité de l'application (24 h)");
+    expect(afficher("backupEvery", 0)).toBe("jamais");
+    expect(etat(s, { backupEvery: 0 }, null, "backupEvery")).toMatchObject({ valeur: 0, remplace: true });
+    expect(etat(s, { backupFiles: false }, null, "backupFiles")).toMatchObject({ valeur: false, remplace: true });
+    expect(overridesOf({ backupEvery: 0, backupFiles: false })).toEqual({ backupEvery: 0, backupFiles: false });
   });
 
   it("hérite du contexte, dont la valeur de l'application dépend du modèle", () => {

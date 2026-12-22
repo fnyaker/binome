@@ -40,7 +40,9 @@ export type Cle =
   | "voiceAutoSend"
   | "cardNetwork"
   | "cardHistory"
-  | "dropFolder";
+  | "dropFolder"
+  | "backupEvery"
+  | "backupFiles";
 
 type Valeur = string | number | boolean | string[];
 
@@ -136,6 +138,9 @@ export const REGLAGES: Reglage[] = [
   { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
   // C'est l'humain qui dépose (docs/cartes.md § 14).
   { cle: "dropFolder", libelle: "Dossier des fichiers déposés", agent: false, sorte: "texte" },
+  // Les sauvegardes sont celles du projet (docs/sauvegardes.md).
+  { cle: "backupEvery", libelle: "Sauvegarde automatique toutes les (heures)", agent: false, sorte: "nombre", min: 0 },
+  { cle: "backupFiles", libelle: "Sauvegarder les fichiers du projet", agent: false, sorte: "case" },
 ];
 
 /** Réglages dont la valeur de l'application dépend du modèle de l'agent
@@ -190,6 +195,7 @@ export function afficher(cle: Cle, valeur: Valeur): string {
     return valeur === 1 ? "1 cœur" : `${valeur} cœurs`;
   }
   if (cle === "contextMax") return valeur === "modele" ? "selon le modèle" : `${valeur.toLocaleString("fr-FR")} jetons`;
+  if (cle === "backupEvery") return valeur === 0 ? "jamais" : `${valeur} h`;
   if (cle === "compactAt") {
     if (valeur === "modele") return "selon le modèle (80 % par défaut)";
     return valeur === 0 ? "jamais" : `${valeur} %`;
@@ -236,6 +242,8 @@ const CHAMPS = [
   "cardNetwork",
   "cardHistory",
   "dropFolder",
+  "backupEvery",
+  "backupFiles",
 ] as const;
 
 /** Les seuls réglages remplacés d'un projet (ou d'un agent), sans valeur nulle. */

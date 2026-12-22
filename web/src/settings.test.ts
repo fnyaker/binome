@@ -33,6 +33,12 @@ const settings = (): Settings => ({
   cardNetwork: "ask",
   cardHistory: true,
   dropFolder: "deposes",
+  backupEvery: 24,
+  backupFiles: true,
+  backupDir: null,
+  backupDays: 7,
+  backupWeeks: 4,
+  backupExclude: [],
 });
 
 const harness = (id: string, options: ConfigOption[] = []): Harness => ({

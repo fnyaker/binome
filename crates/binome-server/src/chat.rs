@@ -1040,10 +1040,15 @@ impl Inner {
     }
 
     /// Ce qui ne se partage pas : le dossier personnel et celui des projets.
-    fn forbidden<'a>(&'a self, home: &'a Option<std::path::PathBuf>) -> Forbidden<'a> {
+    fn forbidden<'a>(
+        &'a self,
+        home: &'a Option<std::path::PathBuf>,
+        backups: &'a std::path::Path,
+    ) -> Forbidden<'a> {
         Forbidden {
             home: home.as_deref(),
             projects: self.store.root(),
+            backups,
         }
     }
 
@@ -1073,7 +1078,8 @@ impl Inner {
         settings: &Settings,
     ) -> Result<Place, String> {
         let home = self.agents.home();
-        let forbidden = self.forbidden(&home);
+        let backups = crate::sauvegardes::dossier(settings, &self.store, &self.agents);
+        let forbidden = self.forbidden(&home, &backups);
         let workdir = self.workdir_of(project, &forbidden)?;
         let visible = folders::for_agent(
             folders::effective(&settings.extra_folders, &project.extra_folders),

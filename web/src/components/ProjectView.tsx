@@ -338,6 +338,11 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       <Show when={dialog() === "audit"}>
         <JournalAudit projectId={props.projectId} agents={info()?.agents ?? []} onClose={() => setDialog(null)} />
       </Show>
+      <Show when={sync.readOnly()}>
+        <div class="closed-banner" role="note">
+          Lecture seule : ce projet vient d'une version plus récente de Binome. Mets Binome à jour pour le modifier.
+        </div>
+      </Show>
       <Show when={sync.status() === "closed"}>
         <div class="closed-banner">
           Ce projet n'est plus disponible ({sync.closedReason()}).{" "}

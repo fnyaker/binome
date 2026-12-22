@@ -190,6 +190,13 @@ pub struct Overrides {
     /// seulement, voir `docs/cartes.md` § 14).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drop_folder: Option<String>,
+    /// Sauvegarde automatique toutes les n heures (projet seulement, voir
+    /// `docs/sauvegardes.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_every: Option<u32>,
+    /// Sauvegarde des fichiers du projet (projet seulement).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_files: Option<bool>,
 }
 
 /// Les valeurs effectives pour un projet, ou pour un agent d'un projet.
@@ -215,6 +222,8 @@ pub struct Effective {
     pub card_network: CardNetwork,
     pub card_history: bool,
     pub drop_folder: String,
+    pub backup_every: u32,
+    pub backup_files: bool,
 }
 
 impl Effective {
@@ -304,6 +313,8 @@ impl Settings {
             card_history: value(&self.card_history, &project.card_history, None),
             // C'est l'humain qui dépose : le dossier est celui du projet.
             drop_folder: value(&self.drop_folder, &project.drop_folder, None),
+            backup_every: value(&self.backup_every, &project.backup_every, None),
+            backup_files: value(&self.backup_files, &project.backup_files, None),
         }
     }
 }
@@ -320,6 +331,8 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("cardNetwork", o.card_network.is_some()),
         ("cardHistory", o.card_history.is_some()),
         ("dropFolder", o.drop_folder.is_some()),
+        ("backupEvery", o.backup_every.is_some()),
+        ("backupFiles", o.backup_files.is_some()),
     ];
     if let Some((name, _)) = project_only.iter().find(|(_, set)| agent && *set) {
         return Err(format!("le réglage {name} n'existe pas pour un agent"));
@@ -336,6 +349,9 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
     }
     if let Some(n) = o.bus_rate {
         validate_bus_rate(n)?;
+    }
+    if let Some(h) = o.backup_every {
+        crate::settings::validate_backup_every(h)?;
     }
     if let Some(d) = &o.drop_folder {
         binome_core::fichiers::verifier_dossier_depot(d)?;
@@ -628,6 +644,37 @@ mod tests {
                 format!("le réglage {name} n'existe pas pour un agent")
             );
         }
+    }
+
+    #[test]
+    fn backups_are_set_by_the_application_or_the_project() {
+        let app = Settings::default();
+        let project = Overrides {
+            backup_every: Some(6),
+            backup_files: Some(false),
+            ..Default::default()
+        };
+        let e = app.effective(&project, None);
+        assert_eq!((e.backup_every, e.backup_files), (6, false));
+        let e = app.effective(&Overrides::default(), Some(&project));
+        assert_eq!((e.backup_every, e.backup_files), (24, true), "pas l'agent");
+        assert_eq!(
+            serde_json::to_value(&project).unwrap(),
+            serde_json::json!({ "backupEvery": 6, "backupFiles": false })
+        );
+        assert_eq!(validate_overrides(&project, false), Ok(()));
+        for (json, nom) in [
+            (r#"{"backupEvery":1}"#, "backupEvery"),
+            (r#"{"backupFiles":true}"#, "backupFiles"),
+        ] {
+            let o: Overrides = serde_json::from_str(json).unwrap();
+            assert_eq!(
+                validate_overrides(&o, true).unwrap_err(),
+                format!("le réglage {nom} n'existe pas pour un agent")
+            );
+        }
+        let trop: Overrides = serde_json::from_str(r#"{"backupEvery":8761}"#).unwrap();
+        assert!(validate_overrides(&trop, false).is_err());
     }
 
     #[test]

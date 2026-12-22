@@ -33,7 +33,7 @@ export interface PresenceState {
 }
 
 type ServerMsg =
-  | { type: "welcome"; peers: Peer[] }
+  | { type: "welcome"; peers: Peer[]; readOnly?: boolean }
   | { type: "presence"; peer: Peer }
   | { type: "leave"; actorId: string }
   | { type: "error"; message: string }
@@ -64,11 +64,14 @@ export class ProjectSync {
   readonly peers: () => Record<string, Peer>;
   /** Raison donnée par le moteur quand il ferme le projet (supprimé…). */
   readonly closedReason: () => string | null;
+  /** Projet plus récent que ce Binome : rien ne s'y écrit (docs/sauvegardes.md). */
+  readonly readOnly: () => boolean;
   /** Conversation avec les agents : messages, états des agents, autorisations. */
   readonly chat: () => ChatState;
 
   private setState: (v: any) => void;
   private setStatus: (s: Status) => void;
+  private setReadOnly: (r: boolean) => void;
   private setReady: (r: boolean) => void;
   private setPeers: (f: (p: Record<string, Peer>) => Record<string, Peer>) => void;
   private setClosedReason: (r: string) => void;
@@ -92,6 +95,7 @@ export class ProjectSync {
     this.setState = setState;
     // Stryker disable next-line StringLiteral: connect() fixe aussitôt l'état.
     [this.status, this.setStatus] = createSignal<Status>("connecting");
+    [this.readOnly, this.setReadOnly] = createSignal(false);
     [this.ready, this.setReady] = createSignal(false);
     [this.peers, this.setPeers] = createSignal<Record<string, Peer>>({});
     [this.closedReason, this.setClosedReason] = createSignal<string | null>(null);
@@ -109,6 +113,7 @@ export class ProjectSync {
 
   /** Modifie le projet. Toute écriture passe par ici pour être validée et envoyée. */
   edit(fn: (doc: LoroDoc) => void, message?: string) {
+    if (this.readOnly()) return;
     fn(this.doc);
     this.doc.commit(message ? { message } : undefined);
   }
@@ -161,7 +166,7 @@ export class ProjectSync {
   }
 
   private sendChat(msg: ChatClientMsg): boolean {
-    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    if (this.ws?.readyState !== WebSocket.OPEN || this.readOnly()) return false;
     this.ws.send(JSON.stringify(msg));
     return true;
   }
@@ -228,6 +233,7 @@ export class ProjectSync {
   private onControl(msg: ServerMsg) {
     switch (msg.type) {
       case "welcome":
+        this.setReadOnly(!!msg.readOnly);
         this.setPeers(() => Object.fromEntries(msg.peers.map((p) => [p.actor.id, p])));
         break;
       case "presence":

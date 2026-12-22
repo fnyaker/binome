@@ -36,6 +36,7 @@ mod notifier;
 mod observations;
 mod reseau;
 mod room;
+pub(crate) mod sauvegardes;
 mod security;
 mod surveillance;
 mod voix;
@@ -87,6 +88,8 @@ struct Inner {
     default_models: PathBuf,
     /// L'origine des cartes (port, billets des pages).
     origine: cartes::origine::Origine,
+    /// Les sauvegardes en cours et leurs erreurs.
+    sauvegardes: sauvegardes::Suivi,
 }
 
 impl AppState {
@@ -130,6 +133,7 @@ impl AppState {
                 voice,
                 default_models,
                 origine: Default::default(),
+                sauvegardes: Default::default(),
             }),
         }
     }
@@ -150,6 +154,10 @@ impl AppState {
 
     pub(crate) fn origine(&self) -> &cartes::origine::Origine {
         &self.inner.origine
+    }
+
+    pub(crate) fn sauvegardes(&self) -> &sauvegardes::Suivi {
+        &self.inner.sauvegardes
     }
 
     pub fn voice(&self) -> &Arc<Voice> {
@@ -213,6 +221,7 @@ impl AppState {
         if let Some(r) = rooms.get(id) {
             return Ok(r.clone());
         }
+        self.convertir(id)?;
         let room = Room::load(
             &self.inner.store,
             id,
@@ -252,9 +261,11 @@ impl AppState {
     /// PC et le dossier des projets.
     fn with_forbidden<T>(&self, check: impl FnOnce(&Forbidden) -> T) -> T {
         let home = self.agents().home();
+        let backups = self.dossier_sauvegardes(&self.store().settings().unwrap_or_default());
         check(&Forbidden {
             home: home.as_deref(),
             projects: self.store().root(),
+            backups: &backups,
         })
     }
 
@@ -404,6 +415,16 @@ pub fn router(state: AppState) -> Router {
             "/api/secrets",
             get(coffre::list).put(coffre::put).delete(coffre::delete),
         )
+        .route("/api/sauvegardes", get(sauvegardes::lister))
+        .route("/api/projects/{id}/sauvegardes", post(sauvegardes::faire))
+        .route(
+            "/api/sauvegardes/{id}/{nom}",
+            axum::routing::delete(sauvegardes::supprimer),
+        )
+        .route(
+            "/api/sauvegardes/{id}/{nom}/restaurer",
+            post(sauvegardes::restaurer),
+        )
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -441,6 +462,8 @@ pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()>
             let _ = tokio::task::spawn_blocking(move || s.flush_all()).await;
         }
     });
+
+    state.planifier_sauvegardes(sauvegardes::PERIODE);
 
     let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(listener, app)
@@ -606,6 +629,8 @@ async fn put_settings(
     binome_core::fichiers::verifier_dossier_depot(&settings.drop_folder)
         .map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_voice(&settings).map_err(ApiError::BadRequest)?;
+    binome_store::settings::validate_backups(&settings, s.store().root())
+        .map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;
     // Les secrets se règlent par `/api/secrets` : une page restée ouverte
@@ -755,6 +780,7 @@ impl From<StoreError> for ApiError {
     fn from(e: StoreError) -> Self {
         match e {
             StoreError::NotFound(id) | StoreError::BadId(id) => ApiError::NotFound(id),
+            StoreError::ReadOnly(_) => ApiError::Conflict(e.to_string()),
             e => ApiError::Internal(e.into()),
         }
     }

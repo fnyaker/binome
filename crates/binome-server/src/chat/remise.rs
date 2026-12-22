@@ -71,7 +71,8 @@ impl Chat {
             .settings()
             .map_err(|e| format!("Réglages illisibles : {e}"))?;
         let home = inner.agents.home();
-        let forbidden = inner.forbidden(&home);
+        let backups = crate::sauvegardes::dossier(&settings, &inner.store, &inner.agents);
+        let forbidden = inner.forbidden(&home, &backups);
         let workdir = inner.workdir_of(&project, &forbidden)?;
         let tous = folders::effective(&settings.extra_folders, &project.extra_folders);
         let visibles = match createur {

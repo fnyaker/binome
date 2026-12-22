@@ -26,9 +26,11 @@ pub mod cartes;
 pub mod coffre;
 pub mod contexte;
 pub mod folders;
+pub mod format;
 pub mod heritage;
 pub mod passations;
 pub mod reseau;
+pub mod sauvegardes;
 pub mod settings;
 
 pub use folders::ExtraFolder;
@@ -62,6 +64,10 @@ pub enum StoreError {
     Core(#[from] binome_core::CoreError),
     #[error("Loro : {0}")]
     Loro(String),
+    #[error("« {0} » vient d'une version plus récente de Binome : il s'ouvre en lecture seule")]
+    ReadOnly(String),
+    #[error("la sauvegarde est abîmée ({0})")]
+    Abimee(String),
 }
 
 pub type Result<T, E = StoreError> = std::result::Result<T, E>;
@@ -70,6 +76,13 @@ pub type Result<T, E = StoreError> = std::result::Result<T, E>;
 #[serde(rename_all = "camelCase")]
 pub struct ProjectInfo {
     pub id: String,
+    /// Numéro du format du projet (voir [`format`]) ; absent : 1.
+    #[serde(default = "format::format_initial")]
+    pub format: u32,
+    /// Projet plus récent que cette version de Binome : il s'ouvre en lecture
+    /// seule. Calculé à la lecture, jamais écrit.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read_only: bool,
     pub name: String,
     pub created_at: String,
     pub updated_at: String,
@@ -122,7 +135,7 @@ impl Store {
         for entry in fs::read_dir(&self.root)? {
             let path = entry?.path().join(INDEX_FILE);
             if let Ok(raw) = fs::read(&path)
-                && let Ok(info) = serde_json::from_slice::<ProjectInfo>(&raw)
+                && let Ok(info) = format::lire_index(&raw)
             {
                 out.push(info);
             }
@@ -134,7 +147,7 @@ impl Store {
     pub fn project(&self, id: &str) -> Result<ProjectInfo> {
         let raw = fs::read(self.dir(id)?.join(INDEX_FILE))
             .map_err(|_| StoreError::NotFound(id.to_string()))?;
-        Ok(serde_json::from_slice(&raw)?)
+        format::lire_index(&raw)
     }
 
     /// Crée un projet avec son canevas principal.
@@ -156,6 +169,8 @@ impl Store {
         let now = now();
         let info = ProjectInfo {
             id: id.clone(),
+            format: format::FORMAT_ACTUEL,
+            read_only: false,
             name: name.to_string(),
             created_at: now.clone(),
             updated_at: now,
@@ -192,21 +207,17 @@ impl Store {
     /// Écrit l'instantané et met à jour l'index (nom, date de modification).
     pub fn save_snapshot(&self, id: &str, doc: &LoroDoc) -> Result<()> {
         let dir = self.dir(id)?;
+        let mut info = self.project_modifiable(id)?;
         let bytes = doc
             .export(ExportMode::Snapshot)
             .map_err(|e| StoreError::Loro(e.to_string()))?;
         write_atomic(&dir.join(SNAPSHOT_FILE), &bytes)?;
 
-        let index = dir.join(INDEX_FILE);
-        if let Ok(raw) = fs::read(&index) {
-            let mut info: ProjectInfo = serde_json::from_slice(&raw)?;
-            if let Some(name) = ops::project_name(doc) {
-                info.name = name;
-            }
-            info.updated_at = now();
-            write_atomic(&index, &serde_json::to_vec_pretty(&info)?)?;
+        if let Some(name) = ops::project_name(doc) {
+            info.name = name;
         }
-        Ok(())
+        info.updated_at = now();
+        write_atomic(&dir.join(INDEX_FILE), &serde_json::to_vec_pretty(&info)?)
     }
 
     /// Modifie les réglages d'un projet (agents, mode d'écriture). L'identité,
@@ -216,10 +227,12 @@ impl Store {
         id: &str,
         f: impl FnOnce(&mut ProjectInfo),
     ) -> Result<ProjectInfo> {
-        let current = self.project(id)?;
+        let current = self.project_modifiable(id)?;
         let mut next = current.clone();
         f(&mut next);
         next.id = current.id;
+        next.format = current.format;
+        next.read_only = false;
         next.name = current.name;
         next.created_at = current.created_at;
         next.updated_at = now();
@@ -278,22 +291,34 @@ impl Store {
         )
     }
 
+    /// Le journal d'un projet. Celui d'un projet en lecture seule est une copie
+    /// en mémoire : ce qu'on y écrit ne va jamais sur le disque.
     pub fn journal(&self, id: &str) -> Result<Journal> {
-        Journal::open(&self.dir(id)?.join(JOURNAL_FILE))
+        let path = self.dir(id)?.join(JOURNAL_FILE);
+        if !self.project(id).is_ok_and(|p| p.read_only) {
+            return Journal::open(&path);
+        }
+        let mut conn = Connection::open_in_memory()?;
+        conn.restore("main", &path, None::<fn(rusqlite::backup::Progress)>)?;
+        Journal::prepare(conn)
     }
 
     /// Dossier d'un projet. Refuse tout identifiant qui sortirait de la racine.
     fn dir(&self, id: &str) -> Result<PathBuf> {
-        let ok = !id.is_empty()
-            && id.len() <= 64
-            && id
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-        if !ok {
+        if !id_valide(id) {
             return Err(StoreError::BadId(id.to_string()));
         }
         Ok(self.root.join(id))
     }
+}
+
+/// Un identifiant de projet : jamais un chemin.
+pub(crate) fn id_valide(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 /// Ce qu'une entrée du journal d'audit décrit.
@@ -380,7 +405,11 @@ pub struct JournalEntry {
 
 impl Journal {
     fn open(path: &Path) -> Result<Self> {
-        let conn = Connection::open(path)?;
+        Self::prepare(Connection::open(path)?)
+    }
+
+    /// Crée les tables qui manquent.
+    fn prepare(conn: Connection) -> Result<Self> {
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              CREATE TABLE IF NOT EXISTS journal (
@@ -446,25 +475,7 @@ impl Journal {
         conn.execute_batch(passations::SCHEMA)?;
         conn.execute_batch(cartes::SCHEMA)?;
         conn.execute_batch(bus::SCHEMA)?;
-        let journal = Self { conn };
-        journal.add_missing_columns()?;
-        Ok(journal)
-    }
-
-    /// Un journal écrit avant les canaux n'a pas la colonne `context` des
-    /// messages : on l'ajoute, sans toucher à ce qu'il contient.
-    fn add_missing_columns(&self) -> Result<()> {
-        let mut stmt = self.conn.prepare("PRAGMA table_info(messages)")?;
-        let columns = stmt
-            .query_map([], |r| r.get::<_, String>(1))?
-            .collect::<Result<Vec<_>, _>>()?;
-        if !columns.iter().any(|c| c == "context") {
-            self.conn.execute(
-                "ALTER TABLE messages ADD COLUMN context TEXT NOT NULL DEFAULT '[]'",
-                [],
-            )?;
-        }
-        Ok(())
+        Ok(Self { conn })
     }
 
     /// Retient un pair Loro du moteur : ses changements ne sont pas ceux de
@@ -1104,47 +1115,6 @@ mod tests {
         assert_eq!(ids("c1", 2), ["m4", "m5"]);
         assert_eq!(ids("fil", 10), ["m1", "m3"]);
         assert!(ids("absent", 10).is_empty());
-    }
-
-    #[test]
-    fn a_journal_without_the_context_column_is_upgraded() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = Store::open(dir.path()).unwrap();
-        let p = store.create_project("ancien").unwrap();
-        {
-            // Le journal d'une version qui ne connaissait ni canaux ni contexte.
-            let conn = Connection::open(dir.path().join(&p.id).join(JOURNAL_FILE)).unwrap();
-            conn.execute_batch(
-                "DROP TABLE messages;
-                 CREATE TABLE messages (
-                     id TEXT PRIMARY KEY, channel TEXT NOT NULL, author_id TEXT NOT NULL,
-                     author_name TEXT NOT NULL, author_kind TEXT NOT NULL, text TEXT NOT NULL,
-                     thought TEXT NOT NULL, at TEXT NOT NULL, status TEXT NOT NULL,
-                     activities TEXT NOT NULL
-                 );
-                 INSERT INTO messages VALUES
-                     ('m0','fil','h','Maître','human','vieux','','2025-01-01T00:00:00Z','done','[]');",
-            )
-            .unwrap();
-        }
-        let j = store.journal(&p.id).unwrap();
-        let old = j.recent_messages(10).unwrap();
-        assert_eq!(old.len(), 1);
-        assert_eq!(old[0].text, "vieux");
-        assert!(old[0].context.is_empty());
-        let mut fresh = chat_message("m1", "neuf");
-        fresh.context = vec![ContextItem {
-            id: "n".into(),
-            kind: ContextKind::Document,
-            title: "Doc".into(),
-            text: "t".into(),
-        }];
-        j.add_message(&fresh).unwrap();
-        assert_eq!(j.recent_messages(10).unwrap()[1], fresh);
-        // Une seconde ouverture ne retente pas la migration.
-        let again = store.journal(&p.id).unwrap();
-        assert_eq!(again.recent_messages(10).unwrap().len(), 2);
-        assert!(again.channels().unwrap().is_empty());
     }
 
     #[test]
