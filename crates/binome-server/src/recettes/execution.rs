@@ -235,6 +235,11 @@ impl Execution {
             .filter(|_| voulu && self.etat() != Etat::Arretee)
     }
 
+    #[cfg(test)]
+    pub(super) fn fausse_fin(&self, etat: Etat) {
+        self.finir(etat, None);
+    }
+
     fn finir(&self, etat: Etat, code: Option<i32>) {
         {
             let mut v = self.vie.lock().unwrap();
@@ -445,6 +450,31 @@ mod tests {
         j.ajouter("une ligne bien trop longue".into(), 6);
         assert_eq!(j.lignes.len(), 1, "la dernière ligne reste toujours");
         assert_eq!((j.perdues, j.octets), (5, 27));
+    }
+
+    #[test]
+    fn an_execution_says_where_it_is() {
+        let d: Recette = serde_json::from_value(json!({ "commande": "x" })).unwrap();
+        let e = Execution::nouvelle("a", d, None);
+        assert!(!e.sur_le_pc(), "on ne le sait qu'au lancement");
+        assert!(!e.arretee());
+        e.arreter();
+        assert!(e.arretee());
+        // Le temps passe jusqu'à la fin, puis s'arrête.
+        std::thread::sleep(Duration::from_millis(5));
+        assert!(e.duree() >= Duration::from_millis(5));
+        e.finir(Etat::Arretee, None);
+        let duree = e.duree();
+        std::thread::sleep(Duration::from_millis(2));
+        assert_eq!(e.duree(), duree);
+        // Le journal dit ce qu'il a oublié, et seulement alors.
+        e.ligne("a".repeat(100));
+        assert!(!e.journal().contains("[Binome]"));
+        e.ligne("b".repeat(JOURNAL_MAX));
+        assert!(
+            e.journal()
+                .starts_with("[Binome] 1 lignes du début ne sont plus gardées."),
+        );
     }
 
     #[test]

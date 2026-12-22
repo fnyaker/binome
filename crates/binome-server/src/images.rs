@@ -266,3 +266,11 @@ impl AppState {
             .collect()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn nothing_over_twenty_megabytes_is_read() {
+        assert_eq!(super::MAX_CORPS, 20_971_520);
+    }
+}

@@ -396,6 +396,10 @@ async fn a_newer_project_refuses_every_change() {
         .await;
     assert_eq!(statut, 409);
     assert!(message.as_str().unwrap().contains("lecture seule"));
+    let recette = format!("/api/projects/{id}/recettes/tester/lancer");
+    let (statut, message) = b.api(Method::POST, &recette, None).await;
+    assert_eq!(statut, 409);
+    assert!(message.to_string().contains("lecture seule"), "{message}");
     assert_eq!(
         fs::read(b.projets().join(&id).join("projet.loro")).unwrap(),
         avant

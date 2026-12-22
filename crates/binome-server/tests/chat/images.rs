@@ -143,6 +143,13 @@ async fn an_agent_that_reads_images_receives_them_and_the_history_keeps_referenc
 #[tokio::test]
 async fn an_agent_that_does_not_read_images_gets_the_text_and_the_thread_says_so() {
     let e = env_images().await;
+    // « Autre » n'est pas proposé : son harness ne les lit pas non plus.
+    e.set_agents(vec![
+        agent("a1", "Assistant"),
+        json!({ "id": "a2", "name": "Œil", "harness": "qwen-code" }),
+        agent("a3", "Autre"),
+    ])
+    .await;
     let mut c = e.join("Maître").await;
     let (a, b) = (e.image("a.png").await, e.image("b.png").await);
     // Une image peut partir sans texte.
@@ -225,6 +232,11 @@ async fn too_many_images_or_a_made_up_one_refuse_the_whole_message() {
         m["message"]["text"],
         "Message non envoyé : 1 image au plus par message (réglage « Images par message »)."
     );
+    e.regler_projet(json!({ "imageMaxCount": 2 })).await;
+    c.send(dire("trop", &[&a, &b, &a])).await;
+    let m = c.expect("le refus", is_message("Binome", "done")).await;
+    let texte = m["message"]["text"].as_str().unwrap();
+    assert!(texte.contains(" 2 images au plus "), "{texte}");
     let mut fausse = a.clone();
     fausse["id"] = json!("../project.json");
     c.send(dire("piège", &[&fausse])).await;
@@ -499,4 +511,24 @@ async fn an_agent_reading_a_channel_sees_that_images_were_joined() {
         lu.contains("Maître : voici le plan (images jointes : plan.png)\n"),
         "{lu}"
     );
+}
+
+#[tokio::test]
+async fn the_capture_token_only_leaves_captures() {
+    let e = env(two_agents()).await;
+    let jeton = e.state.jeton_capture();
+    // Propre à ce démarrage, impossible à deviner.
+    assert_eq!(jeton.len(), 64);
+    let avec = |methode: reqwest::Method, chemin: &str| {
+        http()
+            .request(methode, format!("http://{}{chemin}", e.host))
+            .header("x-binome-token", jeton)
+            .body(PNG.to_vec())
+            .send()
+    };
+    let _c = e.join("Maître").await;
+    let r = avec(reqwest::Method::POST, "/api/captures").await.unwrap();
+    assert_eq!(r.status(), 201);
+    let r = avec(reqwest::Method::GET, "/api/projects").await.unwrap();
+    assert_eq!(r.status(), 401);
 }
