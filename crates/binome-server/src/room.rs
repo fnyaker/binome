@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, Weak};
 use axum::extract::ws::Message;
 use binome_agents::Agents;
 use binome_core::loro::{ExportMode, LoroDoc};
-use binome_core::protocol::{Frame, Peer, ServerMsg};
+use binome_core::protocol::{Frame, Peer, ServerMsg, Version};
 use binome_core::{Actor, CoreError};
 use binome_store::{Journal, Store};
 use tokio::sync::broadcast;
@@ -63,6 +63,17 @@ pub struct Room {
     pub(crate) captures: crate::images::Captures,
     /// Les recettes lancées et l'aperçu (voir `docs/apercu.md`).
     pub(crate) atelier: crate::recettes::Atelier,
+}
+
+/// La version du document, telle que Loro la lit dans le navigateur.
+fn versions(doc: &LoroDoc) -> Vec<Version> {
+    doc.oplog_frontiers()
+        .iter()
+        .map(|id| Version {
+            peer: id.peer.to_string(),
+            counter: id.counter,
+        })
+        .collect()
 }
 
 impl Room {
@@ -163,14 +174,15 @@ impl Room {
         f: impl FnOnce(&LoroDoc) -> Result<T, CoreError>,
     ) -> anyhow::Result<T> {
         self.modifiable()?;
-        let (out, update, before, after) = {
+        let (out, update, before, after, avant, apres) = {
             let doc = self.doc.lock().unwrap();
             let before = doc.oplog_vv();
+            let avant = versions(&doc);
             let out = f(&doc)?;
             doc.set_next_commit_message(summary);
             doc.commit();
             let update = doc.export(ExportMode::updates(&before))?;
-            (out, update, before, doc.oplog_vv())
+            (out, update, before, doc.oplog_vv(), avant, versions(&doc))
         };
         self.journal
             .lock()
@@ -181,6 +193,18 @@ impl Room {
             ENGINE_CONN,
             Message::Binary(Frame::Update(update).encode().into()),
         );
+        // L'humain voit ce qu'un agent vient d'écrire, et peut l'annuler.
+        if actor.kind == binome_core::ActorKind::Agent {
+            self.broadcast_json(
+                ENGINE_CONN,
+                &ServerMsg::Ecriture {
+                    actor: actor.clone(),
+                    summary: summary.to_string(),
+                    avant,
+                    apres,
+                },
+            );
+        }
         self.schedule_pending();
         self.cards_changed(actor, &before, &after);
         Ok(out)
