@@ -85,7 +85,7 @@ async fn an_agent_finds_and_reads_the_models() {
     let lignes: Vec<&str> = liste.lines().collect();
     assert_eq!(lignes.len(), 5);
     assert!(
-        lignes[0].starts_with("- kanban (carte, livré, version 1) : Des colonnes")
+        lignes[0].starts_with("- kanban (carte, livré, version 2) : Des colonnes")
             && lignes[0].ends_with("Paramètres : colonnes."),
         "{liste}"
     );
@@ -95,7 +95,7 @@ async fn an_agent_finds_and_reads_the_models() {
     let lu = e
         .ok("a1", "lire_modele", json!({ "modele": "kanban" }))
         .await;
-    assert!(lu.starts_with("Modèle « Kanban » (kanban, livré, version 1).\nDes colonnes"));
+    assert!(lu.starts_with("Modèle « Kanban » (kanban, livré, version 2).\nDes colonnes"));
     assert!(lu.contains("tache:<id>"), "{lu}");
     assert!(
         lu.contains("- colonnes (liste) : Colonnes, par défaut ["),
@@ -161,7 +161,7 @@ async fn a_card_comes_from_a_model_and_is_set_by_its_parameters() {
     let id = second_word(&texte);
     assert!(
         texte.starts_with(&format!(
-            "Carte {id} créée sur « Canevas principal » d'après le modèle tableau.\nSans fichier, "
+            "Carte {id} créée sur « Canevas principal » en (5, 6) d'après le modèle tableau.\nSans fichier, "
         )),
         "{texte}"
     );
@@ -182,7 +182,7 @@ async fn a_card_comes_from_a_model_and_is_set_by_its_parameters() {
     // Relire ne répète pas le code du modèle.
     let lue = e.ok("a1", "lire_carte", json!({ "id": id })).await;
     assert!(
-        lue.contains("Modèle : tableau (livré, version 1)\nParamètres : {"),
+        lue.contains("Modèle : tableau (livré, version 2)\nParamètres : {"),
         "{lue}"
     );
     assert!(lue.contains("Mode d'emploi : Sans fichier"), "{lue}");
@@ -225,7 +225,7 @@ async fn a_card_comes_from_a_model_and_is_set_by_its_parameters() {
         .await;
     assert_eq!(e.json(&id)["modele"]["modifiee"], true);
     let lue = e.ok("a1", "lire_carte", json!({ "id": id })).await;
-    assert!(lue.contains("(livré, version 1, code modifié)"), "{lue}");
+    assert!(lue.contains("(livré, version 2, code modifié)"), "{lue}");
     assert!(lue.contains("--- js ---\n// Tableau"), "{lue}");
     // Mettre à jour rend le code du modèle et garde les paramètres.
     let r = e
@@ -237,7 +237,7 @@ async fn a_card_comes_from_a_model_and_is_set_by_its_parameters() {
         .await;
     assert_eq!(
         r,
-        format!("Carte {id} passée à la version 1 du modèle tableau.")
+        format!("Carte {id} passée à la version 2 du modèle tableau.")
     );
     assert!(e.json(&id)["modele"].get("modifiee").is_none());
     let h = e.ok("a1", "historique_carte", json!({ "id": id })).await;
@@ -245,7 +245,7 @@ async fn a_card_comes_from_a_model_and_is_set_by_its_parameters() {
         h.lines()
             .next()
             .unwrap()
-            .ends_with("modèle tableau, version 1"),
+            .ends_with("modèle tableau, version 2"),
         "{h}"
     );
 }
@@ -628,8 +628,30 @@ async fn a_canvas_model_brings_linked_subcanvases() {
         .await;
     assert_eq!(
         r,
-        "Modèle appareil-electronique posé sur « Canevas principal » : 5 éléments (voir lire_canevas)."
+        "Modèle appareil-electronique posé sur « Canevas principal » en (0, 0) : 5 éléments (voir lire_canevas)."
     );
+    // Sa place est annoncée à l'interface ; un second se pose dessous, sans rien recouvrir.
+    let (_, modeles) = e
+        .modeles(reqwest::Method::GET, "/modeles", json!(null))
+        .await;
+    let m = modeles
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == "appareil-electronique")
+        .unwrap();
+    assert_eq!(
+        (&m["largeur"], &m["hauteur"]),
+        (&json!(1000.0), &json!(620.0))
+    );
+    let second = e
+        .ok(
+            "a1",
+            "creer_carte",
+            json!({ "modele": "appareil-electronique", "canevas": "root" }),
+        )
+        .await;
+    assert!(second.contains("en (0, 660) : 5"), "{second}");
     let arbre = e.ok("a1", "lister_canevas", json!({})).await;
     for nom in ["Électronique", "Firmware", "Mécanique"] {
         assert!(arbre.contains(nom), "{arbre}");
@@ -730,6 +752,47 @@ async fn a_task_that_arrives_wakes_the_agent_of_its_column_once() {
     e.ecrire(&humain(), &k, "tache:1", t);
     e.ecrire(&humain(), &k, "autre", json!(1));
     assert_eq!(e.de_la_carte().await.len(), 1);
+}
+
+/// Dupliquer un kanban, ou annuler sa suppression, ne redonne pas ses tâches à
+/// l'agent.
+#[tokio::test]
+async fn a_board_that_appears_with_its_tasks_wakes_nobody() {
+    let e = env(two_agents()).await;
+    let k = poser(
+        &e,
+        json!({ "modele": "kanban", "parametres": colonnes("critique") }),
+    )
+    .await;
+    let json = e.json(&k);
+    let salle = e.state.room(&e.project).unwrap();
+    let copie = salle
+        .edit(&humain(), "copie", |d| {
+            let m = binome_core::modeles::livres()[0].clone();
+            let m = (binome_core::modeles::Niveau::Livre, m);
+            let valeurs = json["parametres"].as_object().unwrap();
+            let c = binome_core::modeles::composer(&m, valeurs).unwrap();
+            let id = binome_core::modeles::creer_carte(
+                d,
+                "root",
+                (0.0, 0.0, 100.0, 100.0),
+                "Copie",
+                &c,
+                None,
+            )?;
+            c::ecrire_etat(d, &id, "tache:1", Some(&tache("Déjà là", "agent")))?;
+            Ok(id)
+        })
+        .unwrap();
+    assert!(e.de_la_carte().await.is_empty());
+    // Une tâche qui y arrive ensuite, si.
+    e.ecrire(&humain(), &copie, "tache:2", tache("Neuve", "agent"));
+    let recus = e.de_la_carte().await;
+    assert_eq!(recus.len(), 1);
+    assert!(
+        recus[0].contains("Neuve") && !recus[0].contains("Déjà là"),
+        "{recus:?}"
+    );
 }
 
 #[tokio::test]

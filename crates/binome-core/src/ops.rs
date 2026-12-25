@@ -53,6 +53,9 @@ pub fn create_document(doc: &LoroDoc, section: &str, title: &str, body: &str) ->
     Ok(id)
 }
 
+/// La taille d'une tuile-portail.
+pub const PORTAIL: (f64, f64) = (200.0, 120.0);
+
 /// Crée un sous-canevas et la tuile-portail qui y mène depuis `parent`.
 /// Renvoie `(id du canevas, id du portail)`.
 pub fn create_subcanvas(
@@ -69,7 +72,7 @@ pub fn create_subcanvas(
         .insert_container(&canvas_id, LoroMap::new())?;
     c.insert("name", name)?;
     c.insert("parent", parent)?;
-    let portal = create_element(doc, parent, kind::PORTAL, x, y, 200.0, 120.0, name)?;
+    let portal = create_element(doc, parent, kind::PORTAL, x, y, PORTAIL.0, PORTAIL.1, name)?;
     element(doc, &portal)?.insert("target", canvas_id.as_str())?;
     Ok((canvas_id, portal))
 }
