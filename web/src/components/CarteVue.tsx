@@ -150,7 +150,8 @@ export default function CarteVue(props: PropsCarte) {
   const pont = creerPontHote(hote, () => cadre?.contentWindow ?? null);
 
   /** (Re)charge la page de la carte depuis le moteur. */
-  const charger = async () => {
+  let attente: ReturnType<typeof setTimeout> | undefined;
+  const charger = async (essais = 4) => {
     pret = false;
     try {
       const r = await demanderAdresse(voisinage.gels(props.id));
@@ -168,7 +169,9 @@ export default function CarteVue(props: PropsCarte) {
         setAdresse(vide() ? null : `${r.adresse}${r.adresse.includes("?") ? "&" : "?"}v=${chargements}`);
       });
     } catch (e) {
-      setIndisponible((e as Error).message);
+      // Une carte neuve (posée, collée, rétablie) peut n'être pas encore arrivée au moteur.
+      if (essais > 0) attente = setTimeout(() => void charger(essais - 1), 250);
+      else setIndisponible((e as Error).message);
     }
   };
   const recharger = () => {
@@ -178,7 +181,6 @@ export default function CarteVue(props: PropsCarte) {
 
   // Le code change : les erreurs passées ne comptent plus, la carte se
   // recharge après 300 ms de calme.
-  let attente: ReturnType<typeof setTimeout> | undefined;
   createEffect(
     on(
       () => cleDeChargement(sync, props.id),

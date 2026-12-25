@@ -318,6 +318,11 @@ test("ce qu'un agent pose se voit, dit sa place, et s'annule", async ({ page }) 
 
 test("une carte vide dit quoi faire, et l'éditeur ne perd pas de code", async ({ browser, page }) => {
   await nouveauProjet(page, "Code");
+  // Le moteur répond avant d'avoir reçu la carte : elle réessaie.
+  let refus = 0;
+  await page.route("**/cartes/*/adresse**", (r) =>
+    refus++ === 0 ? r.fulfill({ status: 404, body: "Carte introuvable." }) : r.continue(),
+  );
   await page.getByRole("button", { name: "+ Carte" }).click();
   const editeur = page.getByRole("dialog");
   const zone = (langue: string) => editeur.locator(`.zone-code[data-langue='${langue}'] .cm-content`);
