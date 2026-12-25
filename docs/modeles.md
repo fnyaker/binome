@@ -83,7 +83,10 @@ Toute carte dont les paramètres et l'état ont cette forme a ces règles.
 **Tableau.** Les lignes sont dans l'état (`ligne:<id>`), ou dans un fichier CSV
 (virgule, point-virgule ou tabulation) relu quand il change sur le disque et
 enregistré par un bouton, avec l'accord de l'humain ; ou reçues d'un sujet du
-bus. Un sujet « publie » envoie `{ colonnes, lignes }` à tout le projet. Un
+bus. Un sujet « publie » envoie `{ colonnes, lignes }` (type `table`) à tout le
+projet. La ligne choisie se partage sur le sujet « selection »
+(`projet/selection` au départ) : ses ids sont ceux de sa première cellule remplie,
+séparés par des virgules, et la ligne d'un élément choisi ailleurs se marque. Un
 fichier `.csv` ou `.tsv` déposé dans le canevas s'ouvre ainsi. Entrée descend
 d'une ligne et en ajoute une au bout. Un changement venu d'ailleurs ne redessine
 pas la cellule en cours de saisie : il paraît quand on la quitte.

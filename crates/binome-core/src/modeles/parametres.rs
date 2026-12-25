@@ -233,8 +233,8 @@ pub fn reprendre(schema: &[Parametre], avant: &Map<String, Value>) -> Map<String
         .collect()
 }
 
-/// Remplace `{{parametre}}` dans tous les textes de `modele`. Dans une liste,
-/// un texte qui ne contient que des paramètres vides disparaît : un fichier
+/// Remplace `{{parametre}}` dans tous les textes de `modele`, clés des objets
+/// comprises. Dans une liste, ou pour une clé, un texte qui ne contient que des paramètres vides disparaît : un fichier
 /// ou un sujet facultatif ne laisse rien dans le manifeste.
 pub fn reporter(modele: &Value, valeurs: &Map<String, Value>) -> Value {
     match modele {
@@ -246,7 +246,8 @@ pub fn reporter(modele: &Value, valeurs: &Map<String, Value>) -> Value {
             .collect(),
         Value::Object(o) => o
             .iter()
-            .map(|(c, v)| (c.clone(), reporter(v, valeurs)))
+            .map(|(c, v)| (remplacer(c, valeurs), reporter(v, valeurs)))
+            .filter(|(c, _)| !c.is_empty())
             .collect(),
         autre => autre.clone(),
     }
@@ -438,10 +439,10 @@ mod tests {
         let valeurs = objet(json!({ "f": "a.csv", "vide": "", "n": 3 }));
         assert_eq!(
             reporter(
-                &json!({ "fichiers": ["{{f}}", "{{vide}}", "x/{{n}}/{{vide}}"], "o": { "k": "{{f}}" }, "b": true }),
+                &json!({ "fichiers": ["{{f}}", "{{vide}}", "x/{{n}}/{{vide}}"], "o": { "k": "{{f}}", "{{vide}}": 1, "{{f}}": "table" }, "b": true }),
                 &valeurs
             ),
-            json!({ "fichiers": ["a.csv", "x/3/"], "o": { "k": "a.csv" }, "b": true })
+            json!({ "fichiers": ["a.csv", "x/3/"], "o": { "k": "a.csv", "a.csv": "table" }, "b": true })
         );
     }
 

@@ -311,6 +311,9 @@ pub struct Settings {
     pub observation_delay: u32,
     /// Événements du bus des cartes par seconde et par carte.
     pub bus_rate: u32,
+    /// La façon de travailler donnée aux agents ; vide : celle de Binome (voir
+    /// [`crate::heritage::DEFAULT_AGENT_GUIDANCE`]).
+    pub agent_guidance: String,
     /// Qui transcrit la voix (voir `docs/voix.md`).
     pub voice_engine: VoiceEngine,
     /// `auto` : le premier modèle installé, dans l'ordre du catalogue.
@@ -448,6 +451,7 @@ impl Default for Settings {
             secrets: Vec::new(),
             observation_delay: crate::heritage::DEFAULT_OBSERVATION_DELAY_MS,
             bus_rate: crate::heritage::DEFAULT_BUS_RATE,
+            agent_guidance: String::new(),
             voice_engine: VoiceEngine::default(),
             voice_model: "auto".into(),
             voice_language: "auto".into(),

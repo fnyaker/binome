@@ -289,6 +289,142 @@ describe("le bus d'événements", () => {
   });
 });
 
+const repondre = (n: number, valeur: unknown) => depuisParent({ binome: 1, n, ok: true, valeur });
+const refuser = (n: number, erreur: string) => depuisParent({ binome: 1, n, ok: false, erreur });
+const attendre = () => vi.advanceTimersByTimeAsync(0);
+
+describe("les échanges standard", () => {
+  it("un canal écrit et suit par le bus, sans revoir sa propre écriture", async () => {
+    const c = pont.binome.canal("x", "projet");
+    const f = vi.fn();
+    c.surChangement(f);
+    c.ecrire({ valeur: 1 });
+    expect(appels()).toEqual([
+      { binome: 1, n: 1, op: "bus.ecouter", args: { sujet: "x" } },
+      { binome: 1, n: 2, op: "bus.emettre", args: { sujet: "x", donnees: { valeur: 1 }, portee: "projet" } },
+    ]);
+    bus({ ...evt("x", 1, { valeur: 1 }), de: { id: "carte:c1", nom: "Compteur" } });
+    expect(f).not.toHaveBeenCalled();
+    bus(evt("x", 2, { valeur: 2 }));
+    expect(f).toHaveBeenCalledWith({ valeur: 2 }, evt("x", 2, { valeur: 2 }));
+    // Ce qui attend son tour est confié à l'interface.
+    c.ecrire(3);
+    expect(signaux("garder")).toEqual([{ binome: 1, signal: "garder", sujet: "x", donnees: 3, portee: "projet" }]);
+  });
+
+  it("un abonné du canal qui plante est signalé, les autres reçoivent quand même", () => {
+    const c = pont.binome.canal("x");
+    c.surChangement(() => {
+      throw new Error("boum");
+    });
+    const bon = vi.fn();
+    c.surChangement(bon);
+    bus(evt("x", 1, 1));
+    expect(bon).toHaveBeenCalledTimes(1);
+    expect(signaux("erreur")).toHaveLength(1);
+  });
+
+  it("relit les derniers événements, 100 par défaut", async () => {
+    const p = pont.binome.historique("x");
+    void pont.binome.historique("x", 5);
+    expect(appels()).toEqual([
+      { binome: 1, n: 1, op: "bus.historique", args: { sujet: "x", nombre: 100 } },
+      { binome: 1, n: 2, op: "bus.historique", args: { sujet: "x", nombre: 5 } },
+    ]);
+    repondre(1, [evt("x", 1, "a")]);
+    await expect(p).resolves.toEqual([evt("x", 1, "a")]);
+  });
+
+  it("pose une question et rend la réponse, ou l'erreur", async () => {
+    const p = pont.binome.appeler("calcul", { a: 1 }, { delai: 500, portee: "projet" });
+    const q = pont.binome.appeler("calcul");
+    expect(appels()).toEqual([
+      { binome: 1, n: 1, op: "bus.appeler", args: { sujet: "calcul", donnees: { a: 1 }, delai: 500, portee: "projet" } },
+      { binome: 1, n: 2, op: "bus.appeler", args: { sujet: "calcul", donnees: null, delai: undefined, portee: undefined } },
+    ]);
+    repondre(1, 3);
+    refuser(2, "Pas de réponse");
+    await expect(p).resolves.toBe(3);
+    await expect(q).rejects.toThrow("Pas de réponse");
+  });
+
+  it("répond aux questions du sujet, que les abonnés ordinaires ne voient pas", async () => {
+    const abonne = vi.fn();
+    void pont.binome.ecouter("calcul", abonne);
+    const f = vi.fn(async (d: unknown) => ((d as { a: number }).a += 1));
+    const p = pont.binome.repondre("calcul", f);
+    expect(appels()[1]).toEqual({ binome: 1, n: 2, op: "bus.ecouter", args: { sujet: "calcul" } });
+    repondre(2, evt("calcul", 1, "une valeur gardée"));
+    const fin = await p;
+    expect(f).not.toHaveBeenCalled();
+    const question = { ...evt("calcul", 7, { a: 1 }), appel: true };
+    bus(question);
+    await attendre();
+    expect(f).toHaveBeenCalledWith({ a: 2 }, question);
+    expect(appels()[2]).toEqual({ binome: 1, n: 3, op: "bus.repondre", args: { appel: 7, donnees: 2 } });
+    expect(abonne).not.toHaveBeenCalled();
+    bus({ ...evt("autre", 8, 1), appel: true });
+    bus(evt("calcul", 9, "un événement ordinaire"));
+    await attendre();
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(abonne).toHaveBeenCalledTimes(1);
+    fin();
+    const avant = appels().length;
+    bus({ ...evt("calcul", 10, { a: 1 }), appel: true });
+    await attendre();
+    expect(f).toHaveBeenCalledTimes(1);
+    // Sans répondeur, la carte se tait : une autre peut répondre.
+    expect(appels()).toHaveLength(avant);
+  });
+
+  it("une réponse vide vaut null, une erreur part vers celui qui demande", async () => {
+    void pont.binome.repondre("vide", () => undefined);
+    void pont.binome.repondre("erreur", () => {
+      throw new Error("pièce inconnue");
+    });
+    void pont.binome.repondre("texte", () => Promise.reject({ code: 4 }));
+    for (const [i, s] of ["vide", "erreur", "texte"].entries()) bus({ ...evt(s, i + 1, 0), appel: true });
+    await attendre();
+    const args = appels().filter((a) => (a as { op: string }).op === "bus.repondre").map((a) => (a as { args: unknown }).args);
+    expect(args).toHaveLength(3);
+    expect(args).toEqual(
+      expect.arrayContaining([
+        { appel: 1, donnees: null },
+        { appel: 2, erreur: "pièce inconnue" },
+        { appel: 3, erreur: '{"code":4}' },
+      ]),
+    );
+    expect(signaux("erreur")).toEqual([]);
+  });
+
+  it("le dernier répondeur du sujet l'emporte ; retirer l'ancien ne le touche pas", async () => {
+    const [a, b] = [vi.fn(), vi.fn()];
+    const pa = pont.binome.repondre("q", a);
+    void pont.binome.repondre("q", b);
+    repondre(1, null);
+    (await pa)();
+    bus({ ...evt("q", 1, 0), appel: true });
+    await attendre();
+    expect([a.mock.calls.length, b.mock.calls.length]).toEqual([0, 1]);
+  });
+
+  it("un sujet non déclaré : la promesse est rejetée, rien ne répond", async () => {
+    const rejets = vi.fn();
+    window.addEventListener("unhandledrejection", rejets);
+    const f = vi.fn();
+    const p = pont.binome.repondre("q", f);
+    void pont.binome.repondre("r", f);
+    refuser(1, "La carte n'écoute pas « q »");
+    refuser(2, "La carte n'écoute pas « r »");
+    await expect(p).rejects.toThrow("La carte n'écoute pas « q »");
+    bus({ ...evt("q", 1, 0), appel: true });
+    await vi.advanceTimersByTimeAsync(10);
+    window.removeEventListener("unhandledrejection", rejets);
+    expect(f).not.toHaveBeenCalled();
+    expect(rejets).not.toHaveBeenCalled();
+  });
+});
+
 const fichiers = (chemins: unknown) => depuisParent({ binome: 1, evenement: "fichiers", chemins });
 const octets = (b: unknown) => [...new Uint8Array(b as ArrayBuffer)];
 
@@ -631,17 +767,24 @@ describe("situer une ligne de la page", () => {
 
 describe("le script du pont", () => {
   // Un module partagé avec l'interface serait un fichier à part, que /pont.js
-  // ne peut pas importer : l'isolement n'est qu'à lui et n'importe rien ; ce
-  // qui défile, partagé avec le canevas, est copié par la construction.
-  it("n'importe que son isolement et ce qui défile : /pont.js se construit seul", async () => {
+  // ne peut pas importer : l'isolement et le canal ne sont qu'à lui et
+  // n'importent rien ; ce qui défile, partagé avec le canevas, est copié par
+  // la construction.
+  it("n'importe que son canal, son isolement et ce qui défile : /pont.js se construit seul", async () => {
     const { globSync, readFileSync } = await import("node:fs");
     const source = readFileSync("src/cartes/pont-carte.ts", "utf8");
-    expect(source.match(/^import(?! type) .*$/gm)).toEqual(['import { SUITE_MS, peutDefiler } from "../defiler";', 'import { isoler } from "./isolement";']);
+    expect(source.match(/^import(?! type) .*$/gm)).toEqual([
+      'import { SUITE_MS, peutDefiler } from "../defiler";',
+      'import { type Canal, creerCanal } from "./canal";',
+      'import { isoler } from "./isolement";',
+    ]);
     expect(readFileSync("src/defiler.ts", "utf8")).not.toMatch(/^import(?! type)/m);
     expect(readFileSync("vite.config.ts", "utf8")).toContain('const COPIES_DU_PONT = ["../defiler"];');
-    expect(readFileSync("src/cartes/isolement.ts", "utf8")).not.toMatch(/^import(?! type)/m);
-    const autres = globSync("src/**/*.{ts,tsx}").filter((f) => !f.endsWith(".test.ts") && /\/isolement"/.test(readFileSync(f, "utf8")));
-    expect(autres).toEqual(["src/cartes/pont-carte.ts"]);
+    for (const module of ["canal", "isolement"]) {
+      expect(readFileSync(`src/cartes/${module}.ts`, "utf8")).not.toMatch(/^import(?! type)/m);
+      const autres = globSync("src/**/*.{ts,tsx}").filter((f) => !f.endsWith(".test.ts") && readFileSync(f, "utf8").includes(`/${module}"`));
+      expect(autres).toEqual(["src/cartes/pont-carte.ts"]);
+    }
     const entree = readFileSync("src/cartes/pont-entree.ts", "utf8");
     expect(entree.match(/^import .*$/gm)).toEqual(['import { type Binome, type Init, installerPont } from "./pont-carte";']);
   });

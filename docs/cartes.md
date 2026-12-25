@@ -62,8 +62,9 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   (tout) ; 20 au plus ; doublons retirés, ordre gardé ;
 - `bibliotheques` : des noms de la liste du § 3 ;
 - `publie`, `ecoute` : les sujets du bus que la carte publie et écoute (§ 12),
-  une liste de sujets ou un objet sujet → schéma JSON (`null` ou `true` : pas
-  de schéma) ; 50 sujets au plus chacun ; un sujet fait de 1 à 200 caractères,
+  une liste de sujets ou un objet sujet → type d'échange (`"valeur"`,
+  `"table"`… voir [echanges.md](echanges.md) § 4) ou schéma JSON (`null` ou
+  `true` : pas de schéma) ; 50 sujets au plus chacun ; un sujet fait de 1 à 200 caractères,
   sans espace ; un schéma est vérifié à l'écriture du manifeste (« manifeste.ecoute :
   le schéma de « x » est invalide : … »). Normalisé : une liste s'il n'y a aucun
   schéma, sinon un objet ;
@@ -228,6 +229,9 @@ est la fenêtre de la carte, ou son parent).
 | `binome.theme` | `{ nom, sombre, couleur(jeton), surChangement(f) }` (§ 9) |
 | `binome.emettre(sujet, donnees?, portee?)` | publie sur le bus (§ 12) ; promesse de l'événement publié |
 | `binome.ecouter(sujet, f)` | s'abonne : `f(donnees, evenement)`, d'abord avec la dernière valeur du sujet s'il y en a une, puis à chaque événement ; promesse d'une fonction qui désabonne |
+| `binome.historique(sujet, n)` | les `n` derniers événements du sujet, le plus ancien d'abord |
+| `binome.canal(sujet)` | une valeur partagée : `{ lire, ecrire, surChangement, fermer }` ([echanges.md](echanges.md) § 2) |
+| `binome.appeler(sujet, donnees?, { portee, delai }?)`, `binome.repondre(sujet, f)` | une question à une autre carte et sa réponse ([echanges.md](echanges.md) § 3) |
 | `binome.fichiers.lire(chemin)` | un texte, ou un `ArrayBuffer` pour un binaire, d'un fichier des motifs de `fichiers` (§ 14) |
 | `binome.fichiers.url(chemin)` | l'adresse du fichier sur l'origine des cartes, pour `<img>`, `<video>` ou une bibliothèque |
 | `binome.fichiers.lister(motif)` | `[{ chemin, taille }]`, triés, 1000 au plus |
@@ -242,14 +246,15 @@ de lire « x » : ajoute-le à manifeste.lit. »).
 
 | Sens | Message |
 | --- | --- |
-| carte → interface | `{ n, op, args }` : appel (`op` : `etat.ecrire`, `canevas.lire`, `canevas.modifier`, `demander`, `taille`, `bus.emettre`, `bus.ecouter`, `fichiers.lire`, `fichiers.url`, `fichiers.lister`, `fichiers.motif`, `fichiers.ecrire`) |
+| carte → interface | `{ n, op, args }` : appel (`op` : `etat.ecrire`, `canevas.lire`, `canevas.modifier`, `demander`, `taille`, `bus.emettre`, `bus.ecouter`, `bus.historique`, `bus.appeler`, `bus.repondre`, `fichiers.lire`, `fichiers.url`, `fichiers.lister`, `fichiers.motif`, `fichiers.ecrire`) |
 | interface → carte | `{ n, ok: true, valeur }` ou `{ n, ok: false, erreur }` : réponse |
 | interface → carte | `{ evenement: "etat", etat }`, `{ evenement: "theme", theme }`, `{ evenement: "bus", bus }` (un événement du bus), `{ evenement: "fichiers", chemins }` (des fichiers changés) |
-| carte → interface | `{ signal: "pret" }`, `{ signal: "battement" }`, `{ signal: "erreur", erreur }`, `{ signal: "echap" }` (Échap pressé dans la carte), `{ signal: "annuler" }` et `{ signal: "retablir" }` (Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y hors d'un champ), `{ signal: "molette", molette }` (un défilement ou un pincement que la carte n'a pas fait sien) |
+| carte → interface | `{ signal: "pret" }`, `{ signal: "battement" }`, `{ signal: "erreur", erreur }`, `{ signal: "garder", sujet, donnees, portee? }` (une valeur d'un canal qui attend son tour), `{ signal: "echap" }` (Échap pressé dans la carte), `{ signal: "annuler" }` et `{ signal: "retablir" }` (Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y hors d'un champ), `{ signal: "molette", molette }` (un défilement ou un pincement que la carte n'a pas fait sien) |
 
 **Limites** (le pont de l'interface, `web/src/cartes/pont.ts`) : 50 appels par
 seconde et par carte (au-delà : « Trop d'appels : 50 par seconde au plus. » ;
-`bus.emettre` n'y compte pas, le moteur le limite lui-même, § 12),
+`bus.emettre`, `bus.appeler` et `bus.repondre` n'y comptent pas, le moteur les
+limite lui-même, § 12),
 une clé d'état de 1 à 200 caractères, une valeur de 64 Kio au plus une fois en
 JSON.
 
@@ -334,6 +339,27 @@ Descriptions en français ; erreurs en `isError: true`. Un projet archivé refus
 - `revenir_carte { id, version }` : remet le code et le manifeste de cette
   version (une nouvelle version « retour à la version n »). Réponse :
   `Carte {id} revenue à la version {n}.`
+- `essayer_carte { id, avec?, gestes?, taille?, theme?, attendre? }` : ouvre la
+  carte **pour de vrai**, dans l'interface de Binome et dans le projet, y fait
+  des gestes et rend l'image, le résultat de chaque geste, les erreurs, la
+  console, les événements échangés pendant l'essai et le texte affiché. Rien
+  n'imite le canevas, donc un agent n'a pas à fabriquer de banc d'essai.
+  - `avec` : jusqu'à 3 autres cartes, ouvertes à côté, pour essayer un échange ;
+  - `gestes` : 30 au plus, dans l'ordre : `cliquer`, `double_cliquer`,
+    `survoler`, `ecrire`, `touche`, `glisser`, `defiler`, `attendre`. La `cible`
+    est un sélecteur, ou le texte ou l'étiquette d'un élément ; sinon `x` et
+    `y`. Ce sont de vrais événements de souris et de clavier. Un geste raté dit
+    pourquoi et arrête les suivants ;
+  - `taille` : `carte` (celle du canevas) ou `telephone` (390 × 844) ;
+    `theme` : `encre` ou `papier`.
+
+  Les gestes changent vraiment l'état, les fichiers et le bus, au nom de
+  l'agent. Une erreur survenue pendant l'essai est dans la réponse, sans
+  message de plus dans le fil. Il faut un Chromium sur le PC, comme pour
+  [navigateur.md](navigateur.md) ; il s'ouvre sans fenêtre, avec un profil
+  jetable, et se ferme aussitôt. Sa page (`/?essai=<billet>`) porte un billet
+  qui ne vaut que le temps de l'essai (`navigateur/essai.rs`,
+  `web/src/components/Essai.tsx`).
 
 `modifier_element` change le titre, la position et la taille d'une carte ;
 `supprimer_element` la supprime (« Supprimer la carte « … » », approbation
@@ -490,6 +516,9 @@ ne perd rien : `historique_carte`, puis `revenir_carte`.
 
 ## 12. Bus d'événements (4b)
 
+Comment choisir entre valeur partagée, événement et question, et les types de
+données communs : [echanges.md](echanges.md). Ce paragraphe décrit le transport.
+
 Les cartes se parlent par un bus standard, routé par le moteur : un événement
 traverse les onglets et les sous-canevas, et les agents le voient. Tout le
 calcul est en Rust (`binome_core::bus` : sujets, schémas, portées, routage,
@@ -513,8 +542,8 @@ un projet (deux événements n'ont jamais le même : il sert de curseur). Un
 
 | Portée | Qui le reçoit |
 | --- | --- |
-| `canevas` (défaut d'une carte) | les cartes du canevas de la carte qui publie |
-| `projet` (défaut d'un agent) | les cartes de tous les canevas et sous-canevas |
+| `canevas` (défaut d'une carte, sauf pour un sujet `projet/…`) | les cartes du canevas de la carte qui publie |
+| `projet` (défaut d'un agent, et des sujets `projet/…`) | les cartes de tous les canevas et sous-canevas |
 | l'id d'un canevas (pour un agent : son id ou son nom) | les cartes de ce canevas ; inconnu : « Canevas introuvable : « x ». » |
 
 Un agent n'a pas de canevas : `canevas` lui est refusé (« Un agent n'a pas de
@@ -557,8 +586,8 @@ Chaque onglet le passe aux cartes de la liste qu'il affiche ; la carte qui
 publie le reçoit aussi si elle écoute ce sujet (ses autres onglets restent à
 jour).
 
-**Écouter** (`binome.ecouter(sujet, f)` → `GET …/cartes/{carte}/ecouter?sujet=…`
-→ `{ derniere }`). `manifeste.ecoute` doit déclarer le sujet (« La carte
+**Écouter** (`binome.ecouter(sujet, f)` → `GET …/cartes/{carte}/ecouter?sujet=…&historique=n`
+→ `{ derniere, historique }`). `manifeste.ecoute` doit déclarer le sujet (« La carte
 n'écoute pas « x » : ajoute-le à manifeste.ecoute. », 403). Le moteur rend la
 plus récente des dernières valeurs que la carte peut voir (vers son canevas, ou
 vers tout le projet), sauf si son propre schéma la refuse ; `null` sans valeur.
@@ -598,6 +627,7 @@ De 1 à 1000 (refusé en 400 sinon). Une carte de l'humain suit le projet.
   ```
 
   Aucun : `(aucun sujet)`.
+- `guide_echanges {}` et `appeler_carte { … }` : voir [echanges.md](echanges.md) § 6.
 - `observer_element { sujet, action, … }` : voir [notifier.md](notifier.md) § 3 ;
   l'agent est prévenu quand le sujet a été publié, après le délai de calme
   (une rafale ne donne qu'un message).
@@ -622,15 +652,10 @@ binome.theme.couleur(), sans écrire tes propres couleurs. Bibliothèques
 locales (manifeste.bibliotheques) : chart.js, d3. Une carte n'a pas le réseau,
 sauf origines déclarées dans manifeste.reseau et accordées par l'humain. Quand
 une carte a une erreur, tu reçois un message : corrige-la. Les cartes se
-parlent par un bus d'événements : dans une carte, binome.emettre(sujet,
-donnees, portee) publie et binome.ecouter(sujet, f) s'abonne (f reçoit la
-donnée puis l'événement ; la dernière valeur du sujet arrive dès
-l'abonnement), pour les sujets déclarés dans manifeste.publie et
-manifeste.ecoute (une liste, ou un objet sujet → schéma JSON qui vérifie les
-données) ; la portée vaut canevas (par défaut), projet ou l'id d'un canevas.
-Tu publies et vois les événements avec publier_evenement, lire_evenements,
-lister_sujets ; observer_element avec un sujet te prévient quand il est
-publié. Une carte lit les fichiers du dossier de travail (chemins relatifs,
+parlent en temps réel par un bus, avec des échanges standard : lis
+guide_echanges avant d'écrire des cartes qui communiquent, et n'invente pas ton
+propre protocole. […] » (les façons d'échanger, voir [echanges.md](echanges.md)),
+puis : « Une carte lit les fichiers du dossier de travail (chemins relatifs,
 ou /dossiers/<nom>/… pour un dossier supplémentaire) que ses motifs déclarent
 dans manifeste.fichiers (par exemple meca/**/*.step) :
 binome.fichiers.lire(chemin) rend un texte, ou un ArrayBuffer pour un
@@ -642,6 +667,11 @@ que manifeste.fichiersEcrits permet, dans un dossier en écriture. »
 
 Le schéma du manifeste de `creer_carte` et `modifier_carte` décrit aussi
 `fichiers` et `fichiersEcrits`.
+
+Sa façon de travailler est ailleurs, dans un texte que l'humain peut récrire
+(`agentGuidance`, voir [conversation.md](conversation.md)) : c'est lui qui lui
+demande de travailler dans le vrai canevas, sans banc qui l'imite, et d'essayer
+chaque carte avec `essayer_carte`.
 
 ## 14. Fichiers liés, agrandir et plein écran (4c)
 
@@ -764,6 +794,7 @@ inconnu aussi (404).
 | Unitaires (`binome-server`, `cartes`) | erreurs (nettoyage, description, compte, limite), résumés, une demande de réseau à la fois, 5 questions par minute, l'acteur d'une carte |
 | Intégration (`tests/chat/bus.rs`) | une carte en pilote une autre d'un autre sous-canevas (portées projet, canevas, id), dernières valeurs, manifeste, refus rangés et créateur prévenu, schémas (carte et agent), débit du créateur et de l'agent, outils `publier_evenement`, `lire_evenements`, `lister_sujets`, projet archivé, dernière valeur après un redémarrage, observation d'un sujet (message, sous-agent) |
 | Intégration (`tests/chat/cartes.rs`) | chaque outil MCP avec ses erreurs ; historique et retour ; erreurs et message au créateur ; demande du réseau et approbation ; `modifier` et `demander` d'une carte ; projet archivé ; origine des cartes (page, en-têtes, CSP, billets, hôte, fichiers statiques, rien d'autre) ; vérification d'un manifeste |
+| Intégration (`tests/chat/essai.rs`), navigateur (`e2e/echanges.spec.ts`) | `essayer_carte` : gestes, refus, image, console, erreurs, événements, billet, taille de téléphone ; avec un faux Chromium, puis pour de vrai |
 | Front (`cartes/pont-carte.ts`, `cartes/pont.ts`, `cartes/droits.ts`, `cartes/garde.ts`, `sync.ts`) | les deux côtés du pont avec un `postMessage` simulé : appels, réponses, sources refusées, limites, état, thème, erreurs, bus (émettre, s'abonner, dernière valeur, ordre, refus) ; droits ; chien de garde ; remise des événements du bus |
 | Unitaires (`binome-core`, `fichiers`, `cartes/fichier`) | chemins et leurs refus, motifs (`*`, `?`, `**`, `{a,b}`) et leurs expressions, base et récursivité, motifs du manifeste, noms libres d'un dépôt, texte ou image, tailles lisibles, dossier des fichiers déposés, carte d'un fichier sans couleur en dur |
 | Unitaires (`binome-server`, `fichiers`, `surveillance`) | racines, liens symboliques qui sortent, lecture seule, dossiers créés à l'écriture, liste bornée, gros fichiers, dépôt sans écrasement ni reste en cas d'échec ; regroupement des rafales, événements ignorés, surveillance d'un dossier temporaire (création, dossier qui apparaît après coup) |

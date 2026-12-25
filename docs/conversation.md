@@ -300,3 +300,18 @@ Détail dans [contexte.md](contexte.md). En bref :
 
 Faux harness : `raconte` joue un tour en plusieurs étapes (`lentement` : avec des
 pauses), `permission:<outil>` demande l'accord pour cet outil.
+
+## La consigne des agents
+
+Binome donne à chaque agent un texte qui dit comment travailler : prévenir
+pendant le travail, se servir du canevas, travailler dans le vrai canevas sans
+fabriquer de banc qui l'imite, essayer chaque carte en place, partir des modèles
+et des échanges standard, se partager le travail. Le texte livré est
+`crates/binome-store/src/consigne.md`, servi par `GET /api/consigne-agents`.
+
+L'humain le récrit dans les réglages (« Consigne des agents », `agentGuidance`),
+pour l'application, un projet ou un agent ; le niveau le plus proche de l'agent
+remplace les autres. Vide, c'est le texte de Binome. `{humain}` y devient le nom
+de l'humain. Changé pendant une session, il est redonné à l'agent avec le
+message suivant. Ce que sont les outils n'est pas dans ce texte : un humain qui
+le récrit ne peut pas les faire oublier.

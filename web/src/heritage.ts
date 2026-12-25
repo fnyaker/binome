@@ -34,6 +34,7 @@ export type Cle =
   | "compactAt"
   | "observationDelay"
   | "busRate"
+  | "agentGuidance"
   | "voiceEngine"
   | "voiceModel"
   | "voiceLanguage"
@@ -64,9 +65,10 @@ export interface Reglage {
   /** Liste de choix, champ numérique (`nombre`), limite, listes réseau à
    * cocher, domaines à saisir, nombre qu'on laisse vide pour hériter
    * (`facultatif`), case à cocher, modèle de la voix ou condenseur (la liste
-   * vient du moteur), texte libre (vérifié par le moteur), ou durée gardée en
-   * millisecondes et montrée en secondes (`secondes`). */
-  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte" | "secondes";
+   * vient du moteur), texte libre (vérifié par le moteur), durée gardée en
+   * millisecondes et montrée en secondes (`secondes`), ou long texte que
+   * Binome fournit d'office (`consigne`). */
+  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte" | "secondes" | "consigne";
   choix?: { valeur: string; libelle: string }[];
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
@@ -126,6 +128,7 @@ const APPROBATIONS: { kind: ApprovalKind; libelle: string }[] = [
 ];
 
 export const REGLAGES: Reglage[] = [
+  { cle: "agentGuidance", libelle: "Consigne des agents", agent: true, sorte: "consigne" },
   { cle: "containers", libelle: "Conteneurs", agent: true, sorte: "choix", choix: CONTENEURS },
   { cle: "relayLimit", libelle: "Échanges entre agents avant pause", agent: false, sorte: "nombre", min: 1 },
   { cle: "subagentLimit", libelle: "Sous-agents par agent", agent: true, sorte: "nombre", min: 0 },
@@ -183,7 +186,7 @@ export function reglagesDe(niveau: "projet" | "agent"): Reglage[] {
 const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   {
     titre: "Travail des agents",
-    cles: ["relayLimit", "subagentLimit", "contextMax", "compactAt", "observationDelay"],
+    cles: ["agentGuidance", "relayLimit", "subagentLimit", "contextMax", "compactAt", "observationDelay"],
   },
   { titre: "Conteneurs", cles: ["containers", "cpus", "memory"] },
   { titre: "Approbations", prefixe: "Approbation : ", cles: APPROBATIONS.map((a): Cle => `approvals.${a.kind}`) },
@@ -297,6 +300,7 @@ const CHAMPS = [
   "compactAt",
   "observationDelay",
   "busRate",
+  "agentGuidance",
   "voiceEngine",
   "voiceModel",
   "voiceLanguage",

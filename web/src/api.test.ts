@@ -163,6 +163,7 @@ describe("réglages et suppression", () => {
       secrets: [],
       observationDelay: 1000,
       busRate: 50,
+      agentGuidance: "",
       voiceEngine: "binome",
       voiceModel: "auto",
       voiceLanguage: "auto",
@@ -512,10 +513,34 @@ describe("cartes", () => {
     ]);
   });
 
+  it("lit la consigne de Binome", async () => {
+    const fetch = vi.fn(async (_: string) => new Response(JSON.stringify({ texte: "Travaille bien." }), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(api.consigneAgents()).resolves.toBe("Travaille bien.");
+    expect(fetch.mock.calls[0][0]).toBe("/api/consigne-agents");
+  });
+
   it("rend la dernière valeur d'un sujet écouté", async () => {
     const derniere = { sujet: "x", horodatage: 3 };
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ derniere }), { status: 200 })));
     await expect(api.carte.ecouter("p1", "c1", "x")).resolves.toEqual(derniere);
+  });
+
+  it("relit un sujet, pose une question et y répond", async () => {
+    const reponses = [{ derniere: null, historique: [{ sujet: "x" }] }, { donnees: 3 }, { prise: true }, { prise: false }];
+    const fetch = vi.fn(async () => new Response(JSON.stringify(reponses.shift()), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(api.carte.historique("p1", "c1", "projet/x", 5)).resolves.toEqual([{ sujet: "x" }]);
+    await expect(api.carte.appeler("p1", "c1", "x", 1, { delai: 500 })).resolves.toBe(3);
+    await api.carte.repondre("p1", "c1", 7, { donnees: 2 });
+    await api.carte.repondre("p1", "c1", 7, { erreur: "non" });
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map((c) => [c[0], c[1].body])).toEqual([
+      ["/api/projects/p1/cartes/c1/ecouter?sujet=projet%2Fx&historique=5", undefined],
+      ["/api/projects/p1/cartes/c1/appeler", JSON.stringify({ sujet: "x", donnees: 1, delai: 500 })],
+      ["/api/projects/p1/cartes/c1/repondre", JSON.stringify({ appel: 7, donnees: 2 })],
+      ["/api/projects/p1/cartes/c1/repondre", JSON.stringify({ appel: 7, erreur: "non" })],
+    ]);
   });
 
   it("rend le message du moteur tel quel, sans son code", async () => {

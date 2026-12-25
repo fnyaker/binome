@@ -111,6 +111,8 @@ export class ProjectSync {
   constructor(
     readonly projectId: string,
     readonly actor: Actor,
+    /** Le billet d'un essai : le moteur agit alors au nom de l'agent. */
+    private readonly essai?: string,
   ) {
     const [state, setState] = createStore<ProjectJSON>(emptyProject());
     this.state = state;
@@ -287,7 +289,7 @@ export class ProjectSync {
   private connect() {
     if (this.closed) return;
     this.setStatus("connecting");
-    const ws = new WebSocket(wsUrl(this.projectId));
+    const ws = new WebSocket(wsUrl(this.projectId) + (this.essai ? `&essai=${this.essai}` : ""));
     ws.binaryType = "arraybuffer";
     this.ws = ws;
 

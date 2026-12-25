@@ -1,12 +1,18 @@
 // Tableau : ses lignes viennent de l'état, d'un fichier CSV ou d'un sujet du
 // bus (voir l'aide du modèle).
 const $ = (id) => document.getElementById(id);
-const { fichier, publie, ecoute } = binome.parametres.lire();
+const { fichier, publie, ecoute, selection } = binome.parametres.lire();
+/** Les lignes partent à tout le projet, et ce qui est choisi se partage. */
+const sortie = publie && !ecoute ? binome.canal(publie, "projet") : null;
+const choix = selection ? binome.canal(selection) : null;
 // À l'écoute, les colonnes arrivent avec les lignes.
 let colonnes = ecoute ? [] : binome.parametres.lire("colonnes");
 /** Les lignes venues d'ailleurs que de l'état : [{ cle, valeurs }]. */
 let externes = [];
 let separateur = ",";
+/** Les lignes affichées, dans leur ordre, et les noms choisis. */
+let rangees = [];
+let choisis = new Set();
 let modifie = false;
 let tri = null;
 const lecture = Boolean(ecoute);
@@ -64,11 +70,11 @@ function comparer(a, b) {
 }
 
 function envoyer() {
-  if (!publie || lecture) return;
+  if (!sortie) return;
   const noms = colonnes.map((c) => [c.id, c.nom]);
   // Les noms à part : un objet JSON ne garde pas l'ordre de ses clés.
   const donnees = { colonnes: noms.map(([, nom]) => nom), lignes: lignes().map((l) => Object.fromEntries(noms.map(([id, nom]) => [nom, l.valeurs[id] ?? null]))) };
-  void binome.emettre(publie, donnees, "projet");
+  sortie.ecrire(donnees);
 }
 
 function changer(l, colonne, valeur) {
@@ -140,6 +146,7 @@ function dessiner() {
     ? `Rien reçu sur « ${ecoute} » : la carte qui publie ce sujet n'a pas encore de lignes.`
     : "Aucune ligne. Ajoutes-en une ci-dessous ; Entrée passe à la ligne suivante.";
   const liste = tri ? [...lignes()].sort(comparer) : lignes();
+  rangees = liste;
   $("corps").replaceChildren(
     ...liste.map((l, rang) => {
       const tr = document.createElement("tr");
@@ -162,6 +169,42 @@ function dessiner() {
       return tr;
     }),
   );
+  montrerChoix();
+}
+
+/** Une cellule peut porter plusieurs noms : « R1, R2 » dans une nomenclature. */
+const noms = (v) => String(v ?? "").split(",").map((n) => n.trim()).filter(Boolean);
+const estChoisie = (l) => colonnes.some((c) => noms(l.valeurs[c.id]).some((n) => choisis.has(n)));
+
+/** Marque les lignes qui portent un nom choisi, ici ou dans une autre carte. */
+function montrerChoix(defiler) {
+  let premiere = null;
+  [...$("corps").children].forEach((tr, i) => {
+    const oui = choisis.size > 0 && estChoisie(rangees[i]);
+    tr.classList.toggle("choisie", oui);
+    tr.setAttribute("aria-selected", String(oui));
+    if (oui) premiere ??= tr;
+  });
+  if (defiler) premiere?.scrollIntoView({ block: "nearest" });
+}
+
+/** L'humain est sur une ligne : sa première cellule remplie dit ce que c'est. */
+function choisir(e) {
+  const l = rangees[[...$("corps").children].indexOf(e.target.closest("tr"))];
+  const premiere = colonnes.find((c) => noms(l?.valeurs[c.id]).length > 0);
+  if (!premiere || estChoisie(l)) return;
+  const ids = noms(l.valeurs[premiere.id]);
+  choisis = new Set(ids);
+  montrerChoix();
+  choix.ecrire({ ids });
+}
+if (choix) {
+  $("corps").addEventListener("click", choisir);
+  $("corps").addEventListener("focusin", choisir);
+  choix.surChangement((d) => {
+    choisis = new Set(Array.isArray(d?.ids) ? d.ids : []);
+    montrerChoix(true);
+  });
 }
 
 // Entrée descend d'une ligne ; à la dernière, elle en ajoute une.
