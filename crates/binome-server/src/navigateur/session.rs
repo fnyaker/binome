@@ -17,7 +17,7 @@ use tokio::time::Instant;
 
 use super::cdp::{self, Cdp, Evenement};
 use super::page::{self, Taille};
-use crate::chat::navigateur::{BLOQUES_MAX, PolitiqueNavigateur, cle};
+use crate::chat::navigateur::{PolitiqueNavigateur, cle, retenir};
 use crate::reseau::{Tache, est_le_pc};
 use crate::room::Room;
 
@@ -399,10 +399,8 @@ impl Session {
                     o.demandes.clear();
                 }
                 let u = reqwest::Url::parse(p["request"]["url"].as_str().unwrap_or_default());
-                if let Some((hote, port)) = u.ok().as_ref().and_then(hote_et_port)
-                    && o.demandes.len() < BLOQUES_MAX
-                {
-                    o.demandes.insert(cle(&hote, port));
+                if let Some((hote, port)) = u.ok().as_ref().and_then(hote_et_port) {
+                    retenir(&mut o.demandes, cle(&hote, port));
                 }
                 return;
             }

@@ -21,9 +21,14 @@ use crate::reseau::{Policy, est_du_reseau_local, est_le_pc};
 const ATTENTE: Duration = Duration::from_secs(90);
 const REGARD: Duration = Duration::from_millis(200);
 /// Une page hostile ne remplit pas la mémoire.
-pub(crate) const BLOQUES_MAX: usize = 1000;
+const DOMAINES_MAX: usize = 1000;
 pub(crate) const COUPE: &str =
     "Le navigateur est coupé dans les réglages (« Navigateur des agents »).";
+
+/// Ajoute `cle`, sauf si l'ensemble est plein ; `true` : elle est nouvelle.
+pub(crate) fn retenir(ensemble: &mut BTreeSet<String>, cle: String) -> bool {
+    ensemble.len() < DOMAINES_MAX && ensemble.insert(cle)
+}
 
 /// La politique du proxy d'un navigateur.
 pub(crate) struct PolitiqueNavigateur {
@@ -60,7 +65,7 @@ impl Policy for PolitiqueNavigateur {
         let r = self.juger(host, port);
         if r.is_err() {
             let mut bloques = self.bloques.lock().unwrap();
-            if bloques.len() < BLOQUES_MAX && bloques.insert(cle(host, port)) {
+            if retenir(&mut bloques, cle(host, port)) {
                 self.change.send_replace(());
             }
         }
@@ -282,5 +287,16 @@ mod tests {
         let p = |h| parents(h).collect::<Vec<_>>();
         assert_eq!(p("a.b.fr"), ["a.b.fr", "b.fr"]);
         assert_eq!(p("localhost:80"), ["localhost:80"]);
+    }
+
+    #[test]
+    fn a_hostile_page_cannot_fill_the_memory() {
+        let mut e = BTreeSet::new();
+        assert!((0..DOMAINES_MAX).all(|i| retenir(&mut e, format!("{i}.fr"))));
+        assert!(!retenir(&mut e, "encore.fr".into()));
+        assert_eq!(e.len(), DOMAINES_MAX);
+        let mut e = BTreeSet::new();
+        assert!(retenir(&mut e, "a.fr".into()));
+        assert!(!retenir(&mut e, "a.fr".into()));
     }
 }
