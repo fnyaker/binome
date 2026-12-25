@@ -1,0 +1,22 @@
+{
+  "nom": "Tester puis corriger",
+  "description": "Lance une commande ; si elle échoue, un agent corrige et l'on recommence.",
+  "noeuds": [
+    { "nom": "Départ", "sorte": "depart", "params": {
+      "champs": [{ "nom": "consigne", "type": "texte_long", "aide": "Une précision pour l'agent", "facultatif": true }],
+      "declencheurs": [{ "genre": "commande" }, { "genre": "outil" }] } },
+    { "nom": "Essais", "sorte": "boucle", "params": { "tours": 4 } },
+    { "nom": "Tests", "sorte": "script", "params": {
+      "langage": "shell", "code": "# Remplace par la commande de ton projet.\nnpm test 2>&1", "delai": 900 } },
+    { "nom": "Correction", "sorte": "agent", "params": {
+      "consigne": "Les tests échouent. Corrige la cause dans le code, sans affaiblir ni retirer un test, puis dis en une phrase ce que tu as changé.\n\n{{ entree.consigne }}\n\nSortie des tests :\n{{ tests.erreur }}" } },
+    { "nom": "Résultat", "sorte": "resultat", "params": { "valeur": "{{ correction.sortie }}" } }
+  ],
+  "liens": [
+    { "de": "Départ", "vers": "Essais" },
+    { "de": "Essais", "sortie": "encore", "vers": "Tests" },
+    { "de": "Tests", "sortie": "erreur", "vers": "Correction" },
+    { "de": "Correction", "vers": "Essais" },
+    { "de": "Essais", "sortie": "fini", "vers": "Résultat" }
+  ]
+}

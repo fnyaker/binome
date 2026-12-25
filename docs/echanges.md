@@ -1,7 +1,7 @@
 # Échanges entre cartes
 
 La façon standard de faire communiquer des cartes en temps réel. Un agent n'a
-pas à inventer de protocole : il lit `guide_echanges`, prend l'une des quatre
+pas à inventer de protocole : il lit `guide_echanges`, prend l'une des
 façons ci-dessous, puis essaie l'échange avec `essayer_carte`
 ([cartes.md](cartes.md) § 5). Le transport est le bus d'événements
 ([cartes.md](cartes.md) § 12) : portées, droits du manifeste, débit et
@@ -19,6 +19,7 @@ d'autre à changer pour ajouter un type ou préciser une règle.
 | Une valeur que plusieurs cartes montrent ou changent | `binome.canal` |
 | Quelque chose qui arrive : mesure, clic, fin de calcul | `binome.emettre`, `binome.ecouter`, `binome.historique` |
 | Demander à une autre carte et attendre sa réponse | `binome.appeler`, `binome.repondre` |
+| Faire faire plusieurs étapes, avec un agent, un script ou l'accord de l'humain | `binome.flux.lancer` ([flux.md](flux.md) § 7) |
 | L'état d'une seule carte | `binome.etat` |
 
 ## 2. Un canal
@@ -101,6 +102,10 @@ le projet :
 Les réglages d'une carte montrent ses échanges : chaque sujet, son type, et les
 cartes à qui elle est reliée. Les paramètres de sujet d'un modèle proposent
 ceux du projet.
+
+Un flux de travail se sert des mêmes sujets et des mêmes types : son étape
+« Prévenir les cartes » envoie un événement, et son déclencheur « événement » en attend un
+([flux.md](flux.md) § 4).
 
 ## 6. Outils des agents
 

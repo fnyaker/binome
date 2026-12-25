@@ -23,7 +23,8 @@ import {
 import type { AvisAttendu } from "../apercu";
 import { etroite } from "../ecran";
 import { etapes, outilsDe, texteDe } from "../activite";
-import { commandesDe, completeCommand, insertCommand } from "../contexte";
+import { listerFlux } from "../flux/modele";
+import { commandesDe, commandesFlux, completeCommand, insertCommand } from "../contexte";
 import { avisDossiers, dossiersDe, fichiersDe, imagesDe, porteDesFichiers } from "../fichiers";
 import { dictee, remettre } from "../conversation";
 import { Inline, parseMarkdown } from "../markdown";
@@ -35,6 +36,7 @@ import { BoutonsImage, ImagesJointes, TemoinPartage, creerCaptures } from "./Cap
 import Icone from "./Icone";
 import ImageJointe from "./ImageJointe";
 import Conversation from "./Conversation";
+import AttentesFlux from "./flux/Attentes";
 import Micro, { AppelDuMicro } from "./Micro";
 
 const hour = (at: string) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
@@ -234,6 +236,9 @@ export default function ChatPanel(props: {
   /** Les avis que des agents attendent sur l'aperçu. */
   avis: AvisAttendu[];
   onVoirApercu: (a: AvisAttendu) => void;
+  /** Ce que les flux attendent de l'humain : combien, et de quoi aller le voir. */
+  attentesFlux: number;
+  onVoirFlux: (flux: string) => void;
   /** Projet archivé : les agents ne travaillent pas. */
   archived?: boolean;
   /** Le canevas affiché : une image du fil s'y pose. */
@@ -284,7 +289,7 @@ export default function ChatPanel(props: {
   const nonLus = createMemo(() => Object.values(unread()).reduce((a, b) => a + b, 0));
   createEffect(() => props.onNonLus?.(nonLus()));
   /** Repliée, la conversation dit ce qui attend : messages et autorisations. */
-  const aVoir = () => nonLus() + chat().permissions.length + props.avis.length;
+  const aVoir = () => nonLus() + chat().permissions.length + props.avis.length + props.attentesFlux;
 
   // Nouveau canal.
   const [creating, setCreating] = createSignal(false);
@@ -349,7 +354,10 @@ export default function ChatPanel(props: {
   const commandMenu = createMemo(() =>
     dismissed() || completion()
       ? null
-      : completeCommand(text(), caret(), commandesDe(chat().commands, to().map((a) => a.id))),
+      : completeCommand(text(), caret(), [
+          ...commandesFlux(listerFlux(sync.state)),
+          ...commandesDe(chat().commands, to().map((a) => a.id)),
+        ]),
   );
   let input: HTMLTextAreaElement | undefined;
   /** Insère des mots (dictée) au curseur du champ. */
@@ -617,6 +625,9 @@ export default function ChatPanel(props: {
 
         <footer class="chat-input">
           {/* Sur téléphone, c'est au-dessus des vues (ProjectView). */}
+          <Show when={!etroite()}>
+            <AttentesFlux sync={sync} onVoir={props.onVoirFlux} />
+          </Show>
           <For each={etroite() ? [] : props.avis}>
             {(a) => <AvisCard avis={a} onVoir={() => props.onVoirApercu(a)} />}
           </For>

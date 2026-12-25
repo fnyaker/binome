@@ -10,8 +10,8 @@ La partie 4a livre la carte isolée, son pont, ses droits, ses erreurs, son
 historique et les outils des agents ; la partie 4b le bus d'événements
 (`emettre`, `ecouter`, § 12), par lequel les cartes se parlent d'un canevas à
 l'autre ; la partie 4c les fichiers liés, agrandir et plein écran, le
-glisser-déposer et le collage (§ 14). `binome.flux.lancer` vient avec le
-chantier 11.
+glisser-déposer et le collage (§ 14). Une carte lance aussi un flux de travail
+([flux.md](flux.md) § 7).
 
 ## 1. Modèle
 
@@ -76,9 +76,12 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   application à la place du code de la carte (voir [apercu.md](apercu.md)) ;
 - `navigateur` : `true` ; l'interface montre alors le navigateur des agents
   (voir [navigateur.md](navigateur.md)) ;
+- `flux` : les flux de travail que la carte peut lancer, par leur nom ;
+  `editeurFlux` et `demandeFlux` : l'interface montre alors les flux du projet,
+  ou une question d'un flux (voir [flux.md](flux.md)) ;
 - une autre clé est refusée (« Clé inconnue dans le manifeste : « x ». Clés
   possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers,
-  fichiersEcrits, apercu, navigateur. »), pour
+  fichiersEcrits, apercu, navigateur, flux, editeurFlux. »), pour
   qu'une faute de frappe ne passe pas inaperçue.
 
 ## 2. Rendu et isolement
@@ -268,7 +271,7 @@ est la fenêtre de la carte, ou son parent).
 | `binome.fichiers.lister(motif)` | `[{ chemin, taille }]`, triés, 1000 au plus |
 | `binome.fichiers.surChangement(motif, f)` | `f([{ chemin, existe }])` quand des fichiers du motif changent sur le disque ; promesse d'une fonction qui désabonne |
 | `binome.fichiers.ecrire(chemin, contenu)` | un texte ou des octets, si `fichiersEcrits` le permet et que le dossier est en écriture ; suit l'approbation `card` |
-| `binome.flux.lancer` | rejette « Les flux arrivent avec le chantier 11. » |
+| `binome.flux.lancer(nom, entree?)` | lance un flux nommé dans `flux` ; promesse de son résultat, rejetée s'il échoue, refuse ou est arrêté ([flux.md](flux.md) § 7) |
 
 Une promesse rejetée porte un message en français (« La carte n'a pas le droit
 de lire « x » : ajoute-le à manifeste.lit. »).
@@ -837,7 +840,7 @@ inconnu aussi (404).
 
 ## Ce qui reste
 
-- `binome.flux` (chantier 11), le modèle « Fichier », KaTeX et Three.js
+- Le modèle « Fichier », KaTeX et Three.js
   (chantiers 8 et 13).
 - Fichiers : pas de requêtes partielles (`Range`) sur `/f/…` (une vidéo se
   charge en entier) ; un changement des dossiers supplémentaires ne recale la

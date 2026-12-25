@@ -208,6 +208,42 @@ pub fn delete_element(doc: &LoroDoc, id: &str) -> Result<()> {
     Ok(())
 }
 
+/// Ce que Binome a noté sur un élément, hors de ce que l'humain y écrit.
+pub fn marque(doc: &LoroDoc, id: &str, cle: &str) -> Option<String> {
+    string_of(&element(doc, id).ok()?, cle)
+}
+
+pub fn marquer(doc: &LoroDoc, id: &str, cle: &str, valeur: &str) -> Result<()> {
+    element(doc, id)?.insert(cle, valeur)?;
+    Ok(())
+}
+
+/// Le titre et le texte d'un document, par son id ou son titre.
+pub fn document(doc: &LoroDoc, reference: &str) -> Option<(String, String)> {
+    let docs = doc.get_map(schema::DOCUMENTS);
+    let lire = |d: &LoroMap| {
+        let corps = match d.get("body") {
+            Some(ValueOrContainer::Container(c)) => c.into_text().ok()?.to_string(),
+            _ => String::new(),
+        };
+        Some((string_of(d, "title").unwrap_or_default(), corps))
+    };
+    if let Ok(d) = child_map(&docs, reference) {
+        return lire(&d);
+    }
+    let voulu = reference.trim().to_lowercase();
+    let mut trouve = None;
+    docs.for_each(|_, v| {
+        if let ValueOrContainer::Container(c) = v
+            && let Ok(d) = c.into_map()
+            && string_of(&d, "title").is_some_and(|t| t.trim().to_lowercase() == voulu)
+        {
+            trouve = trouve.take().or_else(|| lire(&d));
+        }
+    });
+    trouve
+}
+
 /// Les éléments posés sur un canevas, sous forme d'identifiants.
 pub fn elements_of(doc: &LoroDoc, canvas: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -259,6 +295,23 @@ fn number_of(map: &LoroMap, key: &str) -> f64 {
 mod tests {
     use super::*;
     use loro::ExportMode;
+
+    #[test]
+    fn a_document_is_found_by_its_id_or_title_and_an_element_carries_marks() {
+        let doc = LoroDoc::new();
+        init_project(&doc, "P").unwrap();
+        let s = create_section(&doc, "S", 0.0).unwrap();
+        let d = create_document(&doc, &s, "Cahier des charges", "Tout").unwrap();
+        let lu = Some(("Cahier des charges".to_string(), "Tout".to_string()));
+        assert_eq!(document(&doc, &d), lu);
+        assert_eq!(document(&doc, " cahier DES charges "), lu);
+        assert_eq!(document(&doc, "Autre"), None);
+        let n = create_note(&doc, schema::ROOT_CANVAS, 0.0, 0.0, "x").unwrap();
+        assert_eq!(marque(&doc, &n, "flux"), None);
+        marquer(&doc, &n, "flux", "a:b").unwrap();
+        assert_eq!(marque(&doc, &n, "flux").as_deref(), Some("a:b"));
+        assert!(marquer(&doc, "absent", "flux", "x").is_err());
+    }
 
     #[test]
     fn project_round_trip() {

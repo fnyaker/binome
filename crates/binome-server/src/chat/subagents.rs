@@ -26,10 +26,15 @@ pub(crate) enum Role {
     Duplicable,
     /// Créé par un autre agent, à partir d'un dupliquable.
     Subagent { creator: String, base: String },
+    /// Créé par un flux, le temps d'une étape.
+    Flux,
 }
 
 impl Role {
     pub(crate) fn of(agent: &ProjectAgent, agents: &[ProjectAgent], limit: u32) -> Role {
+        if super::flux::est_jetable(agent) {
+            return Role::Flux;
+        }
         if agent.is_subagent() {
             return Role::Subagent {
                 creator: name_of(agents, agent.spawned_by.as_deref()),
@@ -67,7 +72,9 @@ fn is_ordinary(agent: &ProjectAgent) -> bool {
 
 /// Ce qu'on ajoute à une ligne de `lister_agents` : le rôle de l'agent.
 pub(crate) fn role_suffix(agent: &ProjectAgent, agents: &[ProjectAgent]) -> String {
-    if agent.is_subagent() {
+    if super::flux::est_jetable(agent) {
+        " — agent jetable d'un flux".into()
+    } else if agent.is_subagent() {
         format!(
             " — sous-agent de {} (copie de {})",
             name_of(agents, agent.spawned_by.as_deref()),
@@ -82,7 +89,7 @@ pub(crate) fn role_suffix(agent: &ProjectAgent, agents: &[ProjectAgent]) -> Stri
 
 /// Le nom d'une copie de `base` : « base 2 », « base 3 »… le premier libre.
 /// Parmi les `n + 1` premiers noms, au plus `n` sont pris (un par agent).
-fn free_name(agents: &[ProjectAgent], base: &str) -> String {
+pub(super) fn free_name(agents: &[ProjectAgent], base: &str) -> String {
     (2..=agents.len() + 2)
         .map(|n| format!("{base} {n}"))
         .find(|name| !name_taken(agents, name))
@@ -90,7 +97,7 @@ fn free_name(agents: &[ProjectAgent], base: &str) -> String {
 }
 
 /// Un agent porte-t-il déjà ce nom (casse et espaces de bord ignorés) ?
-fn name_taken(agents: &[ProjectAgent], name: &str) -> bool {
+pub(super) fn name_taken(agents: &[ProjectAgent], name: &str) -> bool {
     agents
         .iter()
         .any(|a| a.name.trim().to_lowercase() == name.trim().to_lowercase())
@@ -347,6 +354,7 @@ impl Inner {
             }
         }
         self.drop_permissions_of(st, agent_id);
+        st.attentes.retain(|_, a| a.agent != agent_id);
     }
 }
 
@@ -398,6 +406,11 @@ mod tests {
                 base: "Ouvrier".into()
             }
         );
+        // Celui d'un flux n'a pas de créateur à qui rendre compte.
+        let mut jetable = agent("j", "Ouvrier 3");
+        jetable.spawned_by = Some("flux:e1".into());
+        assert_eq!(Role::of(&jetable, &agents, 4), Role::Flux);
+        assert_eq!(role_suffix(&jetable, &agents), " — agent jetable d'un flux");
         // Un créateur qui n'existe plus est nommé par son identifiant.
         let orphan = &agents[2];
         assert_eq!(

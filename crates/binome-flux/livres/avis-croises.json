@@ -1,0 +1,29 @@
+{
+  "nom": "Avis croisés",
+  "description": "Deux agents répondent chacun de leur côté, en même temps ; un troisième compare et tranche.",
+  "noeuds": [
+    { "nom": "Départ", "sorte": "depart", "params": {
+      "champs": [{ "nom": "question", "type": "texte_long" }],
+      "declencheurs": [{ "genre": "commande" }, { "genre": "outil" }] } },
+    { "nom": "Premier avis", "sorte": "agent", "params": {
+      "neuf": true, "consigne": "Réponds à cette question, avec tes raisons et ce dont tu n'es pas sûr.\n\n{{ entree.question }}" } },
+    { "nom": "Second avis", "sorte": "agent", "params": {
+      "neuf": true, "consigne": "Réponds à cette question en cherchant d'abord ce qui pourrait être faux dans la réponse évidente.\n\n{{ entree.question }}" } },
+    { "nom": "Les deux avis", "sorte": "reunir" },
+    { "nom": "Synthèse", "sorte": "agent", "params": {
+      "neuf": true,
+      "consigne": "Deux avis ont été donnés sans se consulter. Dis où ils s'accordent, où ils divergent, puis tranche.\n\nQuestion : {{ entree.question }}\n\nPremier avis :\n{{ premier-avis.sortie }}\n\nSecond avis :\n{{ second-avis.sortie }}" } },
+    { "nom": "Note", "sorte": "afficher", "params": {
+      "titre": "{{ entree.question }}", "texte": "{{ synthese.sortie }}" } },
+    { "nom": "Résultat", "sorte": "resultat", "params": { "valeur": "{{ synthese.sortie }}" } }
+  ],
+  "liens": [
+    { "de": "Départ", "vers": "Premier avis" },
+    { "de": "Départ", "vers": "Second avis" },
+    { "de": "Premier avis", "vers": "Les deux avis" },
+    { "de": "Second avis", "vers": "Les deux avis" },
+    { "de": "Les deux avis", "vers": "Synthèse" },
+    { "de": "Synthèse", "vers": "Note" },
+    { "de": "Note", "vers": "Résultat" }
+  ]
+}

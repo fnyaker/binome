@@ -20,7 +20,7 @@ use binome_core::protocol::ServerMsg;
 use binome_core::recettes::{self, FICHIER, IGNORES, Recettes, Recharge};
 use binome_store::Store;
 
-pub(crate) use execution::{Etat, Execution};
+pub(crate) use execution::{Etat, Execution, retirer_conteneur, signaler};
 
 use crate::room::{ENGINE_CONN, Room};
 use crate::surveillance::{Cible as Surveille, Surveillance};
@@ -84,7 +84,7 @@ fn empreinte(chemin: &Path) -> u64 {
 }
 
 /// Les dossiers à surveiller sous `travail`, sans ce qui se fabrique.
-fn dossiers_surveilles(travail: &Path) -> BTreeSet<Surveille> {
+pub(crate) fn dossiers_surveilles(travail: &Path) -> BTreeSet<Surveille> {
     walkdir::WalkDir::new(travail)
         .into_iter()
         .filter_entry(|e| {

@@ -477,6 +477,35 @@ describe("ce que le moteur écrit", () => {
     expect(recues).toEqual([[]]);
   });
 
+  it("suit les exécutions des flux et prévient de la fin de l'une d'elles", async () => {
+    const { sync } = connected();
+    const dire = (id: string, etat: string, debut: string, complet = false) =>
+      last().receive(JSON.stringify({ type: "flux", executions: [{ id, etat, debut }], complet }));
+    expect(sync.flux()).toEqual([]);
+    const finies: string[] = [];
+    const attendre = (id: string) => sync.finDuFlux(id).then(() => finies.push(id));
+    dire("deja", "reussie", "1");
+    void attendre("deja");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(finies).toEqual(["deja"]);
+    void attendre("x");
+    void attendre("y");
+    dire("x", "en-cours", "2");
+    dire("y", "attente", "3");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(finies).toEqual(["deja"]);
+    dire("x", "echouee", "2");
+    dire("x", "echouee", "2");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(finies).toEqual(["deja", "x"]);
+    expect(sync.flux().map((e) => [e.id, e.etat])).toEqual([["y", "attente"], ["x", "echouee"], ["deja", "reussie"]]);
+    dire("z", "reussie", "4", true);
+    expect(sync.flux().map((e) => e.id)).toEqual(["z"]);
+  });
+
   it("dit ce qu'un agent a touché, et l'annule ; annuler se rétablit", () => {
     const { sync, remote } = connected();
     const recues: unknown[] = [];

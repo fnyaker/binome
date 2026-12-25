@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import type { Fiche } from "./flux/modele";
+
 import type { Settings } from "./api";
 import type { HarnessCommand } from "./chat";
 import {
   COMMANDES_BINOME,
   avecContexteModele,
   commandesDe,
+  commandesFlux,
   completeCommand,
   contexteHerite,
   contexteModele,
@@ -144,6 +147,21 @@ const app = (): Settings =>
       pi: { enabled: true, model: null, effort: null },
     },
   }) as unknown as Settings;
+
+describe("commandes des flux", () => {
+  it("propose ceux qu'on a allumés et qui se lancent par leur nom", () => {
+    const f = (id: string, actif: boolean, declencheurs: object[], champs: object[] = [], description = "") =>
+      ({
+        id, actif, nom: `Flux ${id}`, description, liens: [],
+        noeuds: [{ id: "d", sorte: "depart", nom: "Départ", x: 0, y: 0, params: { declencheurs, champs } }],
+      }) as unknown as Fiche;
+    const c = [{ genre: "outil" }, { genre: "commande" }];
+    expect(commandesFlux([f("É", true, c, [{ nom: "sujet" }, { nom: "b" }], "Relit"), f("b", true, c), f("c", false, c), f("d", true, [{ genre: "outil" }])])).toEqual([
+      { name: "flux-e", description: "Relit", hint: "sujet" },
+      { name: "flux-b", description: "Flux b", hint: null },
+    ]);
+  });
+});
 
 describe("réglages du contexte", () => {
   it("lit la valeur d'un modèle, vide sans réglage", () => {

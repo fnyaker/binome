@@ -7,6 +7,8 @@ import { enCeMoment } from "./activite";
 import type { AvisAttendu } from "./apercu";
 import type { ProjectAgent } from "./api";
 import type { AgentState, ChatState } from "./chat";
+import type { Fiche } from "./flux/modele";
+import { type Recit, questions } from "./flux/recits";
 
 const CLE = "binome.notifications";
 
@@ -102,6 +104,15 @@ export function avisNouveaux(avant: AvisAttendu[], apres: AvisAttendu[]): Avis[]
     .filter((a) => !avant.some((b) => b.recette === a.recette && b.question === a.question))
     .map((a) => ({ etiquette: `avis:${a.recette}`, texte: `${a.nom} attend ton avis.` }));
 }
+
+/** Ce que les flux attendent de l'humain : une réponse, ou une relecture. */
+export const attentesFlux = (recits: Recit[], fiches: Fiche[]): Avis[] => [
+  ...questions(recits).map((q) => ({ etiquette: `flux:${q.execution}:${q.etape}:${q.debut}`, texte: `Le flux « ${q.nom} » attend ta réponse.` })),
+  ...fiches.filter((f) => f.aValider).map((f) => ({ etiquette: `flux:${f.id}`, texte: `Le flux « ${f.nom} » attend ta relecture.` })),
+];
+
+/** Les avis de `apres` qui n'étaient pas dans `avant`. */
+export const nouveaux = (avant: Avis[], apres: Avis[]): Avis[] => apres.filter((a) => !avant.some((b) => b.etiquette === a.etiquette));
 
 /** Montre cet avis, si l'humain les a allumés et ne regarde pas la page. */
 export async function prevenir(a: Avis, projet: string, regardee: boolean): Promise<void> {

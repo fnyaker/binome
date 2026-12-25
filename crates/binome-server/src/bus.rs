@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
 use crate::chat::canvas::resolve_canvas;
+use crate::chat::flux::PREFIXE;
 use crate::mcp::{opt_text_arg, text_arg};
 use crate::room::{ENGINE_CONN, Room};
 
@@ -64,7 +65,15 @@ impl Refus {
 /// Qui publie : une carte, ou un agent (son id et son nom).
 pub(crate) enum Auteur<'a> {
     Carte(&'a Carte),
-    Agent { id: &'a str, nom: &'a str },
+    Agent {
+        id: &'a str,
+        nom: &'a str,
+    },
+    /// Une étape « Publier » d'un flux.
+    Flux {
+        id: &'a str,
+        nom: &'a str,
+    },
 }
 
 /// Les questions posées qui attendent leur réponse, par horodatage.
@@ -234,15 +243,20 @@ impl Room {
                 };
                 (de, portee.nom().to_string(), canevas, c.createur.clone())
             }
-            Auteur::Agent { id, nom } => {
-                // Un agent n'a pas de canevas : tout le projet par défaut.
+            Auteur::Agent { id, nom } | Auteur::Flux { id, nom } => {
+                // Il n'a pas de canevas : tout le projet par défaut.
                 let portee = portee.map(str::trim).filter(|p| !p.is_empty());
                 let canevas = match portee.map(|p| Portee::lire(Some(p))) {
                     None | Some(Portee::Projet) => None,
                     Some(Portee::Canevas) => {
-                        return Err(Refus::Invalide(
-                            "Un agent n'a pas de canevas : donne la portée projet, ou l'id ou le nom d'un canevas.".into(),
-                        ));
+                        let qui = if id.starts_with(PREFIXE) {
+                            "Un flux"
+                        } else {
+                            "Un agent"
+                        };
+                        return Err(Refus::Invalide(format!(
+                            "{qui} n'a pas de canevas : donne la portée projet, ou l'id ou le nom d'un canevas."
+                        )));
                     }
                     Some(Portee::Id(r)) => Some(
                         self.read(|d| resolve_canvas(d, Some(&r)))
@@ -320,6 +334,7 @@ impl Room {
             },
         );
         self.sujet_publie(&evenement.sujet);
+        self.evenement_pour_flux(&evenement);
         Ok((evenement, n))
     }
 

@@ -190,9 +190,15 @@ describe("l'objet binome", () => {
     await expect(p).resolves.toBe("vrai");
   });
 
-  it("les flux ne sont pas encore là", async () => {
-    await expect(pont.binome.flux.lancer("f")).rejects.toThrow("Les flux arrivent avec le chantier 11.");
-    expect(appels()).toEqual([]);
+  it("lance un flux, avec une entrée ou sans, et rend son résultat", async () => {
+    const p = pont.binome.flux.lancer("Trier", { x: 1 });
+    pont.binome.flux.lancer("Trier").catch(() => {});
+    expect(appels()).toEqual([
+      { binome: 1, n: 1, op: "flux.lancer", args: { nom: "Trier", entree: { x: 1 } } },
+      { binome: 1, n: 2, op: "flux.lancer", args: { nom: "Trier", entree: {} } },
+    ]);
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: "trié" });
+    await expect(p).resolves.toBe("trié");
   });
 });
 

@@ -13,7 +13,10 @@ Prends le premier qui convient ; n'écris pas ton propre protocole (minuteur qui
    binome.repondre("projet/calcul", async (d) => ({ valeur: d.a + d.b }));   // carte qui sait
    const r = await binome.appeler("projet/calcul", { a: 1, b: 2 });          // carte qui demande (10 s au plus)
    La carte qui répond doit être ouverte. Ouverte deux fois, elle peut recevoir la question deux fois : la première réponse compte.
-5. L'état d'une seule carte (partagé entre onglets, gardé dans le projet) : binome.etat, pas le bus.
+5. Faire faire plusieurs étapes (agent, script, accord de l'humain) : un flux de travail, pas du code dans la carte.
+   const r = await binome.flux.lancer("relecture", { texte });   // le résultat, une fois fini ; un refus ou un échec rejette
+   La carte nomme ses flux dans son manifeste : "flux": ["relecture"]. Un flux publie sur les mêmes sujets, avec les mêmes types, et un sujet peut le lancer (lister_flux, creer_flux).
+6. L'état d'une seule carte (partagé entre onglets, gardé dans le projet) : binome.etat, pas le bus.
 
 Déclare chaque sujet avec son type, des deux côtés :
    "publie": { "projet/seuil": "valeur" }, "ecoute": { "projet/seuil": "valeur" }

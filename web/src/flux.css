@@ -1,0 +1,179 @@
+/* Les flux de travail (docs/flux.md, components/flux/) : la carte, le dessin,
+ * le panneau d'une étape, les questions. La largeur de la carte décide. */
+
+.flux { container: flux / inline-size; position: relative; font-size: var(--size-14); }
+.flux p { margin: 0; }
+.flux-defile { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-12); }
+.flux-barre { flex: none; display: flex; align-items: center; gap: var(--space-8); min-height: 46px; padding: var(--space-4) var(--space-8); border-bottom: 1px solid var(--line); }
+.flux-barre-fin { margin-left: auto; display: flex; align-items: center; gap: var(--space-4); }
+.flux button.petit { gap: var(--space-4); }
+.flux-titre, .element .flux-nom, .flux-nom {
+  flex: 1 1 60px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-display); font-size: var(--size-15); font-weight: 600;
+}
+.flux-nom { min-height: 32px; padding: 0 var(--space-4); border-color: transparent; background: none; }
+.flux-nom:hover { border-color: var(--line-strong); }
+.flux-titre { flex: 0 1 auto; }
+.flux-etat { display: inline-flex; align-items: center; gap: var(--space-8); white-space: nowrap; }
+.carte-marque.encours { color: var(--text); border-color: var(--accent-ink); background: var(--accent-wash); }
+.flux-a-valider, .flux-message { display: flex; align-items: center; gap: var(--space-12); }
+.flux-a-valider { background: var(--accent-wash); }
+.flux :is(.flux-a-valider, .flux-message) > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.flux-avis { color: var(--warning); }
+
+/* ---- La liste ---- */
+.flux-lignes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-8); }
+.flux-fiche, .flux-execution { border: 1px solid var(--glass-line); border-radius: var(--radius-cover); background: var(--glass-1); }
+.flux-fiche { display: grid; gap: var(--space-8); padding: var(--space-8) var(--space-12) var(--space-12); }
+.flux-fiche-tete { display: flex; align-items: center; gap: var(--space-8); }
+button.flux-ligne-ouvrir {
+  flex: 1; min-width: 0; display: grid; justify-content: start; justify-items: start; gap: var(--space-2); padding: var(--space-4); margin-left: calc(-1 * var(--space-4));
+  border: 0; border-radius: var(--radius-field); background: none; text-align: left; white-space: normal; font-weight: 400;
+}
+button.flux-ligne-ouvrir:hover { background: var(--hover); }
+.flux-ligne-ouvrir > * { max-width: 100%; overflow-wrap: anywhere; }
+.flux-ligne-ouvrir strong { font-size: var(--size-14); }
+.flux-fiche-pied { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-12); }
+.flux-fiche.eteint .flux-case span { text-decoration: line-through; }
+button.flux-derniere { margin-left: auto; min-height: 0; padding: var(--space-2); gap: var(--space-8); border: 0; background: none; }
+.flux-execution { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-12); padding: var(--space-4) var(--space-12); }
+.flux-execution .flux-ligne-ouvrir { flex: 1 1 180px; }
+.flux-accueil { display: grid; gap: var(--space-4); max-width: 62ch; margin-bottom: var(--space-16); }
+.flux-neufs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: var(--space-8); margin-bottom: var(--space-16); }
+button.flux-modele {
+  display: grid; align-content: start; justify-content: start; justify-items: start; gap: var(--space-4); width: 100%; height: 100%; padding: var(--space-12);
+  border-color: var(--glass-line); border-radius: var(--radius-cover); background: var(--glass-1); text-align: left; white-space: normal; font-weight: 400;
+}
+button.flux-modele:hover { background: var(--surface-2); border-color: var(--line-strong); }
+.flux-modele-garde { position: relative; }
+.flux-modele-garde .icon { position: absolute; top: var(--space-4); right: var(--space-4); }
+.flux-modele-garde .flux-modele { padding-right: 40px; }
+
+/* ---- Le dessin et son panneau ---- */
+.flux-atelier { flex: 1; min-height: 0; display: flex; position: relative; overflow: hidden; border-radius: 0 0 var(--radius-card) var(--radius-card); }
+.flux-scene {
+  flex: 1; min-width: 0; position: relative; overflow: hidden; outline: none; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+  background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 24px 24px; background-color: var(--ground);
+}
+.flux-scene:active, .flux-scene.tirant { cursor: grabbing; }
+.flux-monde { position: absolute; left: 0; top: 0; width: 1px; height: 1px; transform-origin: 0 0; }
+.flux-liens { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
+.flux-lien { fill: none; stroke: var(--line-strong); stroke-width: 2; pointer-events: none; }
+.echec > .flux-lien { stroke: var(--danger); stroke-dasharray: 5 5; }
+.pris > .flux-lien { stroke: var(--success); stroke-width: 3; }
+.choisi > .flux-lien, .flux-lien.tire, g:hover > .flux-lien { stroke: var(--accent-ink); stroke-width: 3; }
+.flux-lien-prise { fill: none; stroke: transparent; stroke-width: 18; pointer-events: stroke; cursor: pointer; }
+
+.flux-etape { position: absolute; left: 0; top: 0; width: 220px; height: 84px; }
+button.flux-etape-corps {
+  width: 100%; height: 100%; display: flex; align-items: center; justify-content: flex-start; gap: var(--space-12); padding: var(--space-8) var(--space-16) var(--space-8) var(--space-12);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-cover); background: var(--surface-1); box-shadow: var(--shadow-1);
+  text-align: left; white-space: normal; font-weight: 400; cursor: grab;
+}
+button.flux-etape-corps:active:not(:disabled) { transform: none; }
+button.flux-etape-corps:hover { background: var(--surface-2); }
+.flux-etape-icone { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--radius-field); background: var(--surface-2); color: var(--accent-ink); }
+.flux-etape-texte { flex: 1; min-width: 0; display: grid; gap: var(--space-2); }
+.flux-etape-texte strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-14); }
+.flux-etape-texte .small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.3; overflow-wrap: anywhere; }
+.flux-etape.choisie .flux-etape-corps, .flux-etape.cible .flux-etape-corps { border-color: var(--accent-ink); box-shadow: var(--shadow-1), 0 0 0 2px var(--accent-ink); }
+.flux-etape.cible .flux-etape-corps { background: var(--accent-wash); }
+.flux-etape.grave .flux-etape-corps { border-color: var(--danger); }
+.flux-etape-avis { position: absolute; top: -9px; right: -9px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--warning); color: var(--on-warning); font-size: var(--size-12); font-weight: 700; }
+.flux-etape-avis.grave { background: var(--danger); color: var(--on-danger); }
+
+/* Pendant qu'il tourne : le mot dit l'état, la couleur le double. */
+.flux-etape-etat { position: absolute; left: var(--space-4); bottom: calc(100% + var(--space-2)); font-weight: 600; white-space: nowrap; }
+.flux-etape.jamais { opacity: .6; }
+.flux-etape.finie .flux-etape-corps { border-color: var(--success); }
+.flux-etape.finie .flux-etape-etat { color: var(--success); }
+.flux-etape.echouee .flux-etape-corps { border-color: var(--danger); }
+.flux-etape.echouee .flux-etape-etat { color: var(--danger); }
+.flux-etape.humain .flux-etape-corps { border-color: var(--warning); }
+.flux-etape.humain .flux-etape-etat { color: var(--warning); }
+.flux-etape.en-cours .flux-etape-corps { border-color: var(--accent-ink); background: linear-gradient(var(--accent-wash), var(--accent-wash)), var(--surface-1); animation: flux-travail calc(var(--duration-screen) * 5) var(--ease-standard) infinite alternate; }
+.flux-etape.choisie.choisie .flux-etape-corps { border-color: var(--accent-ink); }
+@keyframes flux-travail { to { box-shadow: var(--shadow-1), 0 0 0 4px var(--accent-wash); } }
+@media (prefers-reduced-motion: reduce) { .flux-etape.en-cours .flux-etape-corps { animation: none; } }
+
+.flux-port { position: absolute; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--ground); transform: translate(-50%, -50%); left: 100%; }
+.flux-port.entree { left: 0; top: 50%; }
+.flux-port.echec { border-color: var(--danger); }
+button.flux-port.sortie { display: grid; place-items: center; width: 20px; height: 20px; min-height: 0; min-width: 0; padding: 0; color: var(--text); background: var(--surface-1); cursor: crosshair; }
+button.flux-port.sortie.relie { width: 14px; height: 14px; }
+button.flux-port.sortie:active:not(:disabled) { transform: translate(-50%, -50%); }
+/* La prise est plus large que le rond. */
+button.flux-port.sortie::after { content: ""; position: absolute; inset: -6px -10px -6px -4px; }
+button.flux-port.sortie:is(:hover, :focus-visible) { background: var(--accent-surface); color: var(--on-accent); border-color: var(--accent-ink); }
+.flux-port-nom { position: absolute; left: calc(100% + var(--space-12)); transform: translateY(-100%); color: var(--text-dim); font-size: var(--size-11); white-space: nowrap; pointer-events: none; }
+.flux-port-nom.echec { color: var(--danger); display: none; }
+.flux-etape:is(:hover, .choisie, :focus-within) .flux-port-nom.echec { display: block; }
+button.flux-couper { position: absolute; left: -14px; top: -14px; border: 1px solid var(--accent-ink); border-radius: 50%; background: var(--surface-1); color: var(--text); }
+.flux-zoom { position: absolute; left: var(--space-8); bottom: var(--space-8); display: flex; border: 1px solid var(--glass-line); border-radius: var(--radius-pill); background: var(--glass-thick); cursor: default; }
+
+.flux-panneau { flex: none; width: 330px; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--surface-1); }
+.flux-panneau-tete { flex: none; display: flex; align-items: flex-start; gap: var(--space-8); padding: var(--space-12); border-bottom: 1px solid var(--line); }
+.flux-panneau-titre { flex: 1; min-width: 0; display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
+.flux-panneau-titre strong { font-family: var(--font-display); font-size: var(--size-15); }
+.flux-panneau-corps { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--space-16); padding: var(--space-12); }
+.flux-panneau-corps > * { flex: none; }
+.flux-panneau h4 { margin: 0; font-size: var(--size-14); }
+.flux-reglage, .flux-liste, .flux-champ, .flux-gabarit, .flux-formulaire, .flux-essai { display: grid; gap: var(--space-8); min-width: 0; }
+.flux-reglage { gap: var(--space-4); }
+.flux :is(input:not([type="checkbox"]), select, textarea), .flux-question :is(input:not([type="checkbox"]), select, textarea) { width: 100%; min-width: 0; }
+.flux .flux-barre .flux-nom { width: auto; }
+.element .flux textarea, .carte-ouverte .flux textarea, .flux-question textarea {
+  flex: none; resize: vertical; padding: var(--space-8) var(--space-12); border: 1px solid var(--line-strong); border-radius: var(--radius-field); background: var(--ground); line-height: 1.45;
+}
+.flux-code { font-size: var(--size-13); white-space: pre; }
+.fautif :is(input, select, textarea) { border-color: var(--danger); }
+.flux-champ { padding: var(--space-8); border: 1px solid var(--line); border-radius: var(--radius-field); }
+.flux-rangee { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
+.flux-rangee > :is(input, select, strong, .flux-vers) { flex: 1 1 0; }
+.flux-rangee > .icon { flex: none; }
+.flux-rangee > input[type="number"] { flex: 0 1 80px; }
+.flux-case { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
+.flux-case:has(.flux-case-aide) { align-items: flex-start; }
+.flux-case-aide { display: block; }
+.flux-puces { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.flux-liste > .petit, .flux-inserer, .flux-retirer { justify-self: start; align-self: flex-start; }
+.flux-valeurs { display: grid; gap: var(--space-4); padding: var(--space-8); border-radius: var(--radius-field); background: var(--surface-2); }
+.flux-valeurs .puce { background: var(--surface-1); font-weight: 500; }
+.flux-valeurs .puce { white-space: normal; text-align: left; }
+.flux-vers { justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; }
+.flux-suite { display: grid; gap: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--line); }
+.flux-plus { border-top: 1px solid var(--line); padding-top: var(--space-12); }
+.flux-plus > summary { cursor: pointer; font-weight: 600; }
+.flux-plus[open] { display: grid; gap: var(--space-12); }
+.flux-plus[open] > * + * { margin-top: var(--space-8); }
+.flux-valeur { margin: 0; max-height: 320px; overflow: auto; padding: var(--space-8); border-radius: var(--radius-field); background: var(--code-fill); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.flux-famille { display: grid; gap: var(--space-4); }
+button.flux-sorte { width: 100%; height: auto; justify-content: flex-start; gap: var(--space-12); padding: var(--space-8); border-color: transparent; border-radius: var(--radius-field); background: none; text-align: left; white-space: normal; font-weight: 400; }
+button.flux-sorte:hover { background: var(--hover); }
+.flux-sorte .icone { color: var(--accent-ink); }
+.flux-sorte > span { display: grid; }
+
+/* ---- Les questions ---- */
+.flux-question { display: grid; gap: var(--space-8); margin: 0 0 var(--space-8); }
+.flux-question p { margin: 0; }
+.flux-question-tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-8); }
+.flux-question-texte { max-height: 220px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.flux-question button:not(.icon) { justify-self: start; }
+.flux-gestes { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+
+/* ---- Étroite : le panneau passe par-dessus le dessin ---- */
+@container flux (max-width: 700px) {
+  .flux-panneau { position: absolute; inset: 0; width: auto; border-left: 0; }
+  /* Suivi : le dessin en haut, le détail dessous. */
+  .suivi { flex-direction: column; }
+  .suivi .flux-panneau { position: static; flex: 1 1 50%; border-top: 1px solid var(--line); }
+  .suivi .flux-scene { flex: 1 1 50%; }
+  .flux-barre { flex-wrap: wrap; }
+}
+@media (pointer: coarse) {
+  button.flux-port.sortie::after { inset: -14px -18px -14px -8px; }
+  .flux-zoom button { min-width: 44px; min-height: 44px; }
+}
+@media (pointer: coarse) {
+  button.flux-port.sortie { min-width: 0 !important; min-height: 0 !important; }
+}

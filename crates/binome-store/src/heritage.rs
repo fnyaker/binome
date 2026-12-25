@@ -238,6 +238,17 @@ pub struct Overrides {
     pub clip_seconds: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clip_frames: Option<u32>,
+    /// Flux de travail (projet seulement, voir `docs/flux.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow_limit: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow_step_minutes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow_minutes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow_depth: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow_history: Option<u32>,
 }
 
 /// Les valeurs effectives pour un projet, ou pour un agent d'un projet.
@@ -277,6 +288,11 @@ pub struct Effective {
     pub image_max_count: u32,
     pub clip_seconds: u32,
     pub clip_frames: u32,
+    pub flow_limit: u32,
+    pub flow_step_minutes: u32,
+    pub flow_minutes: u32,
+    pub flow_depth: u32,
+    pub flow_history: u32,
 }
 
 impl Effective {
@@ -391,6 +407,12 @@ impl Settings {
             image_max_count: value(&self.image_max_count, &project.image_max_count, None),
             clip_seconds: value(&self.clip_seconds, &project.clip_seconds, None),
             clip_frames: value(&self.clip_frames, &project.clip_frames, None),
+            // Un flux est au projet, même quand un agent le lance.
+            flow_limit: value(&self.flow_limit, &project.flow_limit, None),
+            flow_step_minutes: value(&self.flow_step_minutes, &project.flow_step_minutes, None),
+            flow_minutes: value(&self.flow_minutes, &project.flow_minutes, None),
+            flow_depth: value(&self.flow_depth, &project.flow_depth, None),
+            flow_history: value(&self.flow_history, &project.flow_history, None),
         }
     }
 }
@@ -418,6 +440,11 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("imageMaxCount", o.image_max_count.is_some()),
         ("clipSeconds", o.clip_seconds.is_some()),
         ("clipFrames", o.clip_frames.is_some()),
+        ("flowLimit", o.flow_limit.is_some()),
+        ("flowStepMinutes", o.flow_step_minutes.is_some()),
+        ("flowMinutes", o.flow_minutes.is_some()),
+        ("flowDepth", o.flow_depth.is_some()),
+        ("flowHistory", o.flow_history.is_some()),
     ];
     if let Some((name, _)) = project_only.iter().find(|(_, set)| agent && *set) {
         return Err(format!("le réglage {name} n'existe pas pour un agent"));
@@ -455,6 +482,11 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         (IMAGE_MAX_COUNT, o.image_max_count),
         (CLIP_SECONDS, o.clip_seconds),
         (CLIP_FRAMES, o.clip_frames),
+        (FLOW_LIMIT, o.flow_limit),
+        (FLOW_STEP_MINUTES, o.flow_step_minutes),
+        (FLOW_MINUTES, o.flow_minutes),
+        (FLOW_DEPTH, o.flow_depth),
+        (FLOW_HISTORY, o.flow_history),
     ] {
         borne.verifier(n.unwrap_or(borne.defaut))?;
     }
@@ -546,6 +578,47 @@ pub const CLIP_FRAMES: Borne = Borne {
     min: 2,
     max: 20,
 };
+
+/// Flux de travail (voir `docs/flux.md`).
+pub const FLOW_LIMIT: Borne = Borne {
+    quoi: "le nombre de flux en même temps",
+    defaut: 3,
+    min: 1,
+    max: 20,
+};
+pub const FLOW_STEP_MINUTES: Borne = Borne {
+    quoi: "la durée d'une étape de flux (en minutes)",
+    defaut: 10,
+    min: 1,
+    max: 1440,
+};
+pub const FLOW_MINUTES: Borne = Borne {
+    quoi: "la durée d'un flux (en minutes)",
+    defaut: 60,
+    min: 1,
+    max: 1440,
+};
+pub const FLOW_DEPTH: Borne = Borne {
+    quoi: "le nombre de flux lancés l'un par l'autre",
+    defaut: 3,
+    min: 1,
+    max: 10,
+};
+pub const FLOW_HISTORY: Borne = Borne {
+    quoi: "le nombre d'exécutions gardées par flux",
+    defaut: 50,
+    min: 1,
+    max: 1000,
+};
+
+/// Vérifie les réglages des flux de l'application.
+pub fn validate_flows(s: &Settings) -> Result<(), String> {
+    FLOW_LIMIT.verifier(s.flow_limit)?;
+    FLOW_STEP_MINUTES.verifier(s.flow_step_minutes)?;
+    FLOW_MINUTES.verifier(s.flow_minutes)?;
+    FLOW_DEPTH.verifier(s.flow_depth)?;
+    FLOW_HISTORY.verifier(s.flow_history)
+}
 
 impl Borne {
     pub fn verifier(&self, n: u32) -> Result<(), String> {
@@ -1361,6 +1434,91 @@ mod tests {
         assert_eq!(
             CLIP_FRAMES.verifier(1).unwrap_err(),
             "le nombre d'images d'un clip va de 2 à 20"
+        );
+    }
+
+    #[test]
+    fn flow_limits_come_from_the_application_or_the_project_and_are_bounded() {
+        let app = Settings::default();
+        assert_eq!(validate_flows(&app), Ok(()));
+        let vus = |e: Effective| {
+            [
+                e.flow_limit,
+                e.flow_step_minutes,
+                e.flow_minutes,
+                e.flow_depth,
+                e.flow_history,
+            ]
+        };
+        assert_eq!(
+            vus(app.effective(&Overrides::default(), None)),
+            [3, 10, 60, 3, 50]
+        );
+        type Cas = (
+            &'static str,
+            fn(&mut Overrides, u32),
+            fn(&mut Settings, u32),
+            u32,
+            u32,
+        );
+        let cas: [Cas; 5] = [
+            (
+                "flowLimit",
+                |o, n| o.flow_limit = Some(n),
+                |s, n| s.flow_limit = n,
+                1,
+                20,
+            ),
+            (
+                "flowStepMinutes",
+                |o, n| o.flow_step_minutes = Some(n),
+                |s, n| s.flow_step_minutes = n,
+                1,
+                1440,
+            ),
+            (
+                "flowMinutes",
+                |o, n| o.flow_minutes = Some(n),
+                |s, n| s.flow_minutes = n,
+                1,
+                1440,
+            ),
+            (
+                "flowDepth",
+                |o, n| o.flow_depth = Some(n),
+                |s, n| s.flow_depth = n,
+                1,
+                10,
+            ),
+            (
+                "flowHistory",
+                |o, n| o.flow_history = Some(n),
+                |s, n| s.flow_history = n,
+                1,
+                1000,
+            ),
+        ];
+        let mut tous = Overrides::default();
+        for (rang, (nom, projet, application, min, max)) in (4..).zip(cas) {
+            for (n, bon) in [(min, true), (max, true), (min - 1, false), (max + 1, false)] {
+                let mut o = Overrides::default();
+                projet(&mut o, n);
+                let mut s = Settings::default();
+                application(&mut s, n);
+                assert_eq!(validate_overrides(&o, false).is_ok(), bon, "{nom} {n}");
+                assert_eq!(validate_flows(&s).is_ok(), bon, "{nom} {n}");
+            }
+            projet(&mut tous, rang);
+            let mut o = Overrides::default();
+            projet(&mut o, min);
+            let e = validate_overrides(&o, true).unwrap_err();
+            assert!(e.contains(nom), "{e}");
+        }
+        assert_eq!(vus(app.effective(&tous, None)), [4, 5, 6, 7, 8]);
+        // Un agent n'y change rien.
+        assert_eq!(
+            vus(app.effective(&Overrides::default(), Some(&tous))),
+            [3, 10, 60, 3, 50]
         );
     }
 }

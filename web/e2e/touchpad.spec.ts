@@ -84,6 +84,8 @@ test("deux doigts déplacent, pincer zoome vers le pointeur, la molette zoome en
 test("un long texte défile sous les doigts sans pousser la vue", async ({ page }) => {
   await nouveauProjet(page, "Touchpad texte");
   await page.getByRole("button", { name: "+ Note" }).click();
+  // Tapé trop tôt, « Entrée » appuierait encore sur « + Note ».
+  await expect(page.locator(".element.note textarea")).toBeFocused();
   await page.keyboard.type("ligne\n".repeat(40));
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");

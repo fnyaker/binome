@@ -69,6 +69,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Dossier, durée et exclusions des sauvegardes (`backupDir`, `backupDays`, `backupWeeks`, `backupExclude`) | `~/Binome/sauvegardes`, 7 jours, 4 semaines, `node_modules`, `target`… | non | non |
 | Images jointes (`imageMaxMb` en Mo, `imageMaxCount` par message, voir [captures.md](captures.md)) | 5, 8 | oui | non (l'humain joint, à plusieurs agents) |
 | Clip de l'écran partagé (`clipSeconds`, `clipFrames`) | 5 s, 4 images | oui | non |
+| Flux de travail (`flowLimit`, `flowStepMinutes`, `flowMinutes`, `flowDepth`, `flowHistory`, voir [flux.md](flux.md) § 6) | 3 à la fois, 10 min par étape, 60 min par flux, 3 l'un dans l'autre, 50 exécutions gardées | oui | non |
 | Raccourci de capture (`captureShortcut`) | `Ctrl+Alt+C` | non | non |
 | Projet archivé (`archived`) | — | `false` | non |
 
@@ -98,7 +99,7 @@ Une action sensible d'un agent attend l'accord de l'humain, selon sa catégorie 
 | `delete` : suppression | l'outil MCP `supprimer_element` |
 | `push` : push Git | aucun encore (chantier 7) |
 | `network` : accès réseau nouveau | un domaine refusé par le proxy du réseau filtré (§ 6) |
-| `flow` : flux créé par un agent | aucun encore (chantiers 9 et 10) |
+| `flow` : flux créé par un agent | les outils MCP `creer_flux` et `modifier_flux` : le flux est écrit, mais ne s'exécute pas avant l'accord de l'humain (voir [flux.md](flux.md) § 9) |
 | `card` : écriture d'une carte | `binome.canevas.modifier` d'une carte HTML/JS, et `binome.fichiers.ecrire` (un fichier de `fichiersEcrits`, dans un dossier en écriture), au nom de son agent créateur (voir [cartes.md](cartes.md) § 6 et 14) |
 
 `tuer_sous_agent` n'est pas une suppression au sens des approbations : rien ne

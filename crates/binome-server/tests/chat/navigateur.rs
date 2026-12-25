@@ -111,6 +111,7 @@ impl Env {
             opening: Vec::new(),
             history: Value::Null,
             pending: Value::Null,
+            flux: Value::Null,
         }
     }
 

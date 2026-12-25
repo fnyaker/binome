@@ -140,6 +140,7 @@ mod tests {
             "historique",
             "appeler",
             "repondre",
+            "flux.lancer",
         ] {
             assert!(guide.contains(&format!("binome.{f}")), "{f}");
         }
