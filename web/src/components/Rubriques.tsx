@@ -1,6 +1,7 @@
 import { For, type JSX, Show, createSignal, createUniqueId, onCleanup } from "solid-js";
 
 import { doigt, etroite } from "../ecran";
+import { type Retour, retours } from "../retours";
 import { type Rubrique, type Trouvaille, chercher, voisine } from "../rubriques";
 import Icone from "./Icone";
 
@@ -31,20 +32,28 @@ export default function Rubriques(props: {
   const rubrique = () => props.rubriques.find((r) => r.id === active())!;
   let panneau!: HTMLDivElement;
   let attente: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(attente));
+  // Sur téléphone, le bouton retour du navigateur ramène à la liste.
+  let retour: Retour | null = null;
+  onCleanup(() => {
+    clearTimeout(attente);
+    retour?.retirer();
+  });
 
   const onglet = (id: string) => document.getElementById(`${base}-onglet-${id}`);
   const ouvrir = (id: string) => {
     clearTimeout(attente);
     setActive(id);
+    if (etroite() && !ouverte()) retour = retours.ouvrir(aLaListe);
     setOuverte(true);
     panneau.scrollTop = 0;
     if (etroite()) panneau.focus({ preventScroll: true });
   };
-  const revenir = () => {
+  const aLaListe = () => {
+    retour = null;
     setOuverte(false);
     onglet(active())?.focus();
   };
+  const revenir = () => (retour ? retour.fermer() : aLaListe());
 
   /** Montre un réglage du panneau, dès que ses données l'y ont mis. */
   const montrer = (nom: string, fin = Date.now() + PATIENCE) => {

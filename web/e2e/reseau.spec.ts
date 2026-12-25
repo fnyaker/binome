@@ -57,7 +57,7 @@ test("un domaine refusé se propose dans le fil, « Autoriser ce domaine » l'ou
   await expect(journal.locator("tbody tr[data-kind='approval']")).toHaveCount(2);
   await journal.getByLabel("Rechercher").fill("rien-de-tel");
   await journal.getByLabel("Rechercher").press("Enter");
-  await expect(journal.locator("tbody")).toContainText("Aucune entrée.");
+  await expect(journal.locator("tbody")).toContainText("Rien ne correspond à ces filtres.");
 });
 
 test("un secret de la rubrique Secrets arrive à l'agent, masqué dans le fil", async ({ page }) => {

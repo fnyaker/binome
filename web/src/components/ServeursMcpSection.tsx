@@ -1,7 +1,8 @@
-import { For, Show, createSignal } from "solid-js";
+import { For, Show, createSignal, type JSX, onCleanup } from "solid-js";
 
-import type { ProjectAgent, ServeurMcp } from "../api";
-import { type Saisie, ajouter, lireConfiguration, recoit, resume, saisieDe, saisieVide, serveurDe } from "../serveursMcp";
+import { type ProjectAgent, type ServeurMcp, api } from "../api";
+import { errorText } from "../dossiers";
+import { type Saisie, ajouter, lireConfiguration, recoit, resume, saisieDe, saisieVide, serveurDe, sontOutils } from "../serveursMcp";
 import { Choix, Confirmer } from "./Champs";
 import Icone from "./Icone";
 import Ligne, { Groupe } from "./Ligne";
@@ -19,7 +20,7 @@ const GENRES: { valeur: ServeurMcp["kind"]; libelle: string }[] = [
 export default function ServeursMcpSection(props: {
   serveurs: ServeurMcp[];
   /** Vu d'un projet : ses agents, et les serveurs des réglages. */
-  projet?: { agents: ProjectAgent[]; herites: ServeurMcp[]; onAgent: (id: string, s: ServeurMcp) => void };
+  projet?: { id: string; agents: ProjectAgent[]; herites: ServeurMcp[]; onAgent: (id: string, s: ServeurMcp) => void };
   onChange: (liste: ServeurMcp[], renomme?: { de: string; vers: string }) => Promise<string | null>;
 }) {
   const [saisie, setSaisie] = createSignal<Saisie | null>(null);
@@ -27,6 +28,74 @@ export default function ServeursMcpSection(props: {
   const [modifie, setModifie] = createSignal<string | null>(null);
   const [collage, setCollage] = createSignal<string | null>(null);
   const [erreur, setErreur] = createSignal<string | null>(null);
+  // L'essai : du serveur saisi (`""`) ou d'un serveur de la liste.
+  const [essai, setEssai] = createSignal<{
+    nom: string;
+    outils?: { nom: string; description: string }[];
+    faute?: string;
+  } | null>(null);
+  let coupure: AbortController | undefined;
+  onCleanup(() => coupure?.abort());
+  const arreterEssai = () => {
+    coupure?.abort();
+    coupure = undefined;
+    setEssai(null);
+  };
+  const essayer = async (nom: string, s: ServeurMcp) => {
+    arreterEssai();
+    setErreur(null);
+    const c = (coupure = new AbortController());
+    setEssai({ nom });
+    try {
+      const { outils } = await api.essayerServeur(s, props.projet?.id, c.signal);
+      if (coupure === c) setEssai({ nom, outils });
+    } catch (e) {
+      if (coupure === c) setEssai({ nom, faute: errorText(e) });
+    }
+  };
+  const enEssai = (nom: string) => {
+    const e = essai();
+    return e?.nom === nom && !e.outils && !e.faute;
+  };
+  const Essai = (p: { nom: string }) => (
+    <Show when={essai()?.nom === p.nom && essai()}>
+      {(e) => (
+        <div class="essai-mcp">
+          <Show when={enEssai(p.nom)}>
+            <p class="small" role="status">
+              Essai depuis ce PC… Un premier lancement peut prendre une minute.
+            </p>
+            <button type="button" class="petit discret" onClick={arreterEssai}>
+              Arrêter
+            </button>
+          </Show>
+          <Show when={e().faute}>
+            <p class="error small" role="alert">
+              {e().faute}
+            </p>
+          </Show>
+          <Show when={e().outils}>
+            {(outils) => (
+              <>
+                <p class="small" role="status">
+                  Ça marche : {sontOutils(outils().length)}.
+                </p>
+                <ul class="small">
+                  <For each={outils()}>
+                    {(o) => (
+                      <li>
+                        <span class="mono">{o.nom}</span> <span class="muted">{o.description}</span>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </>
+            )}
+          </Show>
+        </div>
+      )}
+    </Show>
+  );
   // Ajouté à un projet, un serveur sert d'abord à ses agents ; dans les
   // réglages, l'humain choisit s'il va à tous les projets.
   const office = () => props.projet !== undefined;
@@ -36,6 +105,7 @@ export default function ServeursMcpSection(props: {
     setModifie(null);
     setCollage(null);
     setErreur(null);
+    if (essai()?.nom === "") arreterEssai();
   };
   const ouvrir = (s: Saisie, nom: string | null) => {
     fermer();
@@ -61,6 +131,12 @@ export default function ServeursMcpSection(props: {
     const liste = props.serveurs.map((x) => (x.name === ancien ? s : x));
     return envoyer(liste, s.name === ancien ? undefined : { de: ancien, vers: s.name });
   };
+  const essayerSaisie = () => {
+    const s = serveurDe(saisie()!);
+    if (typeof s === "string") return setErreur(s);
+    // Le nom peut attendre l'enregistrement.
+    return essayer("", { ...s, name: s.name || "essai" });
+  };
   const importer = (e: Event) => {
     e.preventDefault();
     const lus = lireConfiguration(collage()!, office());
@@ -85,8 +161,14 @@ export default function ServeursMcpSection(props: {
           À tous les agents
         </label>
       </Show>
-      <Show when={!herite} fallback={<span class="etat-herite">Hérité de l'application</span>}>
-        <div class="element-actions">
+      <Show when={herite}>
+        <span class="etat-herite">Hérité de l'application</span>
+      </Show>
+      <div class="element-actions">
+        <button class="petit discret" aria-label={`Essayer ${s.name}`} disabled={enEssai(s.name)} onClick={() => void essayer(s.name, s)}>
+          Essayer
+        </button>
+        <Show when={!herite}>
           <button class="petit discret" aria-label={`Modifier ${s.name}`} onClick={() => ouvrir(saisieDe(s), s.name)}>
             Modifier
           </button>
@@ -96,8 +178,8 @@ export default function ServeursMcpSection(props: {
             confirme="Retirer pour de bon"
             onOui={() => envoyer(props.serveurs.filter((x) => x.name !== s.name))}
           />
-        </div>
-      </Show>
+        </Show>
+      </div>
       <Show when={props.projet && roster().length > 0}>
         <div class="element-cases" role="group" aria-label={`Agents qui reçoivent ${s.name}`}>
           <span class="ligne-aide">Reçu par</span>
@@ -116,12 +198,14 @@ export default function ServeursMcpSection(props: {
           </For>
         </div>
       </Show>
+      <Essai nom={s.name} />
     </li>
   );
   const vide = () => props.serveurs.length === 0 && (props.projet?.herites.length ?? 0) === 0;
-  const Pied = (p: { valider: string }) => (
+  const Pied = (p: { valider: string; children?: JSX.Element }) => (
     <div class="groupe-pied">
       <Erreur />
+      {p.children}
       <button type="button" onClick={fermer}>
         Annuler
       </button>
@@ -225,7 +309,7 @@ export default function ServeursMcpSection(props: {
                   />
                 )}
               </Ligne>
-              <Ligne nom="Ports du PC" aide="Ceux que le serveur joint sur ce PC, depuis un conteneur au réseau filtré.">
+              <Ligne nom="Ports du PC" aide="Facultatif : ceux du logiciel que le serveur pilote. Un agent dans un conteneur n'en joint aucun autre.">
                 {(l) => (
                   <input {...l} class="mono" placeholder="9875" value={s().ports} onInput={(e) => changer({ ports: e.currentTarget.value })} />
                 )}
@@ -233,7 +317,12 @@ export default function ServeursMcpSection(props: {
               <Ligne nom="Donner à tous les agents">
                 {(l) => <input {...l} type="checkbox" checked={s().everyone} onChange={(e) => changer({ everyone: e.currentTarget.checked })} />}
               </Ligne>
-              <Pied valider="Enregistrer le serveur" />
+              <Essai nom="" />
+              <Pied valider="Enregistrer le serveur">
+                <button type="button" disabled={enEssai("")} onClick={() => void essayerSaisie()}>
+                  Essayer la connexion
+                </button>
+              </Pied>
             </form>
           </Groupe>
         )}
@@ -241,7 +330,11 @@ export default function ServeursMcpSection(props: {
       <Show when={collage() !== null}>
         <Groupe titre="Coller une configuration">
           <form aria-label="Configuration MCP" onSubmit={importer}>
-            <Ligne nom="Configuration" large>
+            <Ligne
+              nom="Configuration"
+              aide={"Le bloc JSON que donne la page du serveur. Une clé collée ici reste en clair : enregistre-la dans les secrets et écris ${secret:NOM} à sa place."}
+              large
+            >
               {(l) => (
                 <textarea
                   {...l}

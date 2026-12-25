@@ -47,6 +47,7 @@ mod reseau;
 mod room;
 pub(crate) mod sauvegardes;
 mod security;
+mod serveurs_essai;
 mod surveillance;
 mod voix;
 mod ws;
@@ -371,6 +372,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/harnesses/{id}/connect", post(connect_agent))
         .route("/api/folders", get(list_folders))
         .route("/api/emergency-stop", post(emergency_stop))
+        .route("/api/serveurs-mcp/essai", post(serveurs_essai::essayer))
         .route("/api/voix", get(voix::status))
         .route("/api/voix/scan", post(voix::scan))
         .route("/api/voix/modeles/progression", get(voix::progress))

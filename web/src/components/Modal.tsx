@@ -1,10 +1,13 @@
-import { JSX, Show, onCleanup, onMount } from "solid-js";
+import { JSX, Show, onCleanup, onMount, untrack } from "solid-js";
 
+import { etroite } from "../ecran";
 import { boucler, empiler } from "../fenetres";
+import { retours } from "../retours";
 import Icone from "./Icone";
 
 /** Fenêtre modale : titre fixe, corps qui défile, pied éventuel. Échap ou un
- * clic hors du cadre la ferme ; le focus revient à ce qui l'a ouverte. */
+ * clic hors du cadre la ferme ; le focus revient à ce qui l'a ouverte. Sur téléphone,
+ * le bouton retour du navigateur la ferme aussi. */
 export default function Modal(props: {
   title: string;
   onClose: () => void;
@@ -15,9 +18,12 @@ export default function Modal(props: {
   children: JSX.Element;
 }) {
   let cadre!: HTMLDivElement;
+  const retour = untrack(etroite) ? retours.ouvrir(() => props.onClose()) : null;
+  onCleanup(() => retour?.retirer());
+  const fermer = () => (retour ? retour.fermer() : props.onClose());
   const avant = document.activeElement as HTMLElement | null;
   onMount(() => {
-    const depiler = empiler(() => props.onClose());
+    const depiler = empiler(fermer);
     // Un champ `autofocus` du contenu passe avant le cadre.
     const premier = cadre.querySelector<HTMLElement>("[autofocus]");
     (premier ?? cadre).focus({ preventScroll: true });
@@ -32,7 +38,7 @@ export default function Modal(props: {
     <div
       class="modal-backdrop"
       onPointerDown={(e) => (appuiDehors = e.target === e.currentTarget)}
-      onClick={(e) => appuiDehors && e.target === e.currentTarget && props.onClose()}
+      onClick={(e) => appuiDehors && e.target === e.currentTarget && fermer()}
     >
       <div
         ref={cadre}
@@ -46,7 +52,7 @@ export default function Modal(props: {
       >
         <header>
           <h2>{props.title}</h2>
-          <button class="icon" title="Fermer" onClick={props.onClose}>
+          <button class="icon" title="Fermer" onClick={fermer}>
             <Icone nom="fermer" />
           </button>
         </header>

@@ -160,6 +160,15 @@ export default function ProjectSettingsDialog(props: {
       setErreur(errorText(e));
     }
   };
+  /** Un réglage de « Comportement » : son refus s'affiche sur sa ligne. */
+  const saveHerite = async (list: ProjectAgent[], o = overrides()): Promise<string | null> => {
+    try {
+      await tenter(list, { overrides: o });
+      return null;
+    } catch (e) {
+      return errorText(e);
+    }
+  };
   // Les dossiers sont vérifiés par le moteur : un refus rend le message, une
   // réussite reprend les chemins normalisés.
   const saveFolders = async (dossiers: ExtraFolder[], list = agents(), travail = workdir()): Promise<string | null> => {
@@ -433,8 +442,8 @@ export default function ProjectSettingsDialog(props: {
                     projet={overrides()}
                     agents={agents()}
                     catalogue={catalogue.error ? undefined : catalogue()}
-                    onProjet={(o) => save(agents(), { overrides: o })}
-                    onAgent={(a) => save(replaceAgent(agents(), a))}
+                    onProjet={(o) => saveHerite(agents(), o)}
+                    onAgent={(a) => saveHerite(replaceAgent(agents(), a))}
                     modeles={modeles()}
                     serveurs={discovery()?.localServers}
                   />
@@ -446,6 +455,7 @@ export default function ProjectSettingsDialog(props: {
               <ServeursMcpSection
                 serveurs={serveurs()}
                 projet={{
+                  id: props.project.id,
                   agents: agents(),
                   herites: herites(appServeurs(), serveurs()),
                   onAgent: (id, s) => save(basculer(agents(), id, effectifs(appServeurs(), serveurs()), s)),

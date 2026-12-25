@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Sauvegarde, Settings } from "./api";
-import { avecGarde, avecExclus, avecIntervalle, avecDossier, decrire, raisonEnMots } from "./sauvegardes";
+import { avecDossier, avecExclus, decrire, raisonEnMots, retour } from "./sauvegardes";
 
 const reglages = { backupEvery: 24, backupDays: 7, backupWeeks: 4, backupDir: null, backupExclude: ["target"] } as unknown as Settings;
 
@@ -34,26 +34,23 @@ describe("une sauvegarde en mots", () => {
 });
 
 describe("les saisies", () => {
-  it("borne l'intervalle, en heures entières", () => {
-    expect(avecIntervalle(reglages, 6.7)).toEqual({ ...reglages, backupEvery: 6 });
-    expect(avecIntervalle(reglages, -1).backupEvery).toBe(0);
-    expect(avecIntervalle(reglages, 9000).backupEvery).toBe(8760);
-    expect(avecIntervalle(reglages, Number.NaN)).toBe(reglages);
-  });
-
-  it("borne ce qui est gardé", () => {
-    expect(avecGarde(reglages, "backupDays", 3.2)).toEqual({ ...reglages, backupDays: 3 });
-    expect(avecGarde(reglages, "backupDays", 0).backupDays).toBe(1);
-    expect(avecGarde(reglages, "backupDays", 9999).backupDays).toBe(3650);
-    expect(avecGarde(reglages, "backupWeeks", -3).backupWeeks).toBe(0);
-    expect(avecGarde(reglages, "backupWeeks", 9999).backupWeeks).toBe(520);
-    expect(avecGarde(reglages, "backupWeeks", Number.NaN)).toBe(reglages);
-  });
-
   it("lit la liste des noms exclus et le dossier", () => {
     expect(avecExclus(reglages, " target, node_modules ,,").backupExclude).toEqual(["target", "node_modules"]);
     expect(avecExclus(reglages, "").backupExclude).toEqual([]);
     expect(avecDossier(reglages, " /mnt/disque ").backupDir).toBe("/mnt/disque");
     expect(avecDossier(reglages, "  ").backupDir).toBeNull();
+  });
+});
+
+describe("revenir sur une restauration", () => {
+  const p = (...sauvegardes: Sauvegarde[]) => ({ id: "p", nom: "P", existe: true, sauvegardes, erreur: null });
+  const ancienne = s({ nom: "1", raison: "avant-restauration" });
+  const faite = s({ nom: "2" });
+  const neuve = s({ nom: "3", raison: "avant-restauration" });
+  it("trouve la copie faite juste avant, pas une plus ancienne", () => {
+    expect(retour(p(s({ nom: "4" }), neuve, faite, ancienne), p(faite, ancienne))).toBe(neuve);
+    expect(retour(p(faite, ancienne), p(faite, ancienne))).toBeUndefined();
+    expect(retour(undefined, p())).toBeUndefined();
+    expect(retour(p(neuve), null)).toBeUndefined();
   });
 });

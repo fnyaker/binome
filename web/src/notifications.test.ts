@@ -1,31 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Permission } from "./chat";
+import type { ProjectAgent } from "./api";
+import { type AgentState, type ChatMessage, type Permission, emptyChat } from "./chat";
 import {
   activerNotifications,
   desactiverNotifications,
   notificationsActives,
   notificationsPossibles,
-  notifierAvis,
-  notifierDemandes,
-  nouvellesDemandes,
+  type Avis,
+  CALME,
+  avisNouveaux,
+  creerGuet,
+  prevenir,
 } from "./notifications";
 
-const demande = (requestId: string, title = "Accès réseau refusé : exemple.fr"): Permission => ({
-  requestId,
-  agentId: "a1",
-  messageId: "m1",
-  title,
-  options: [],
-  kind: "network",
-});
+const AVIS = { etiquette: "a1", texte: "Assistant a fini." };
 
 class FausseNotification {
   static permission: NotificationPermission = "default";
   static requestPermission = vi.fn(async () => FausseNotification.permission);
+  static derniere: FausseNotification;
   static envoyees: { title: string; options?: NotificationOptions }[] = [];
+  onclick?: () => void;
   constructor(title: string, options?: NotificationOptions) {
     FausseNotification.envoyees.push({ title, options });
+    FausseNotification.derniere = this;
   }
 }
 
@@ -78,39 +77,154 @@ describe("notifications système", () => {
     expect(notificationsPossibles()).toBe(false);
     expect(notificationsActives()).toBe(false);
     expect(await activerNotifications()).toBe("denied");
-    expect(notifierDemandes([demande("r1")], "Projet", false)).toBe(0);
+    await prevenir(AVIS, "Projet", false);
   });
 
-  it("repère les demandes nouvelles", () => {
-    expect(nouvellesDemandes([demande("r1")], [demande("r1"), demande("r2")]).map((p) => p.requestId)).toEqual(["r2"]);
-    expect(nouvellesDemandes([demande("r1")], [])).toEqual([]);
-    expect(nouvellesDemandes([demande("r1"), demande("r2")], [demande("r2")])).toEqual([]);
-  });
-
-  it("préviennent d'une demande seulement si la page n'est pas sous les yeux", async () => {
+  it("ne partent que si l'humain ne regarde pas la page", async () => {
     FausseNotification.permission = "granted";
-    expect(notifierDemandes([demande("r1")], "Projet", false)).toBe(0);
+    await prevenir(AVIS, "Projet", false);
     await activerNotifications();
-    expect(notifierDemandes([demande("r1")], "Projet", true)).toBe(0);
-    expect(notifierDemandes([demande("r1"), demande("r2", "Supprimer x")], "Projet", false)).toBe(2);
+    await prevenir(AVIS, "Projet", true);
+    expect(FausseNotification.envoyees).toEqual([]);
+    await prevenir(AVIS, "Projet", false);
     expect(FausseNotification.envoyees).toEqual([
-      { title: "Binome : une approbation attend", options: { body: "Projet — Accès réseau refusé : exemple.fr", tag: "r1" } },
-      { title: "Binome : une approbation attend", options: { body: "Projet — Supprimer x", tag: "r2" } },
+      { title: "Projet", options: { body: "Assistant a fini.", tag: "a1", data: "/" } },
+    ]);
+    const focus = vi.spyOn(window, "focus").mockImplementation(() => {});
+    FausseNotification.derniere.onclick!();
+    expect(focus).toHaveBeenCalledOnce();
+  });
+
+  it("passent par le service worker quand il est là (téléphone)", async () => {
+    const showNotification = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { serviceWorker: { getRegistration: async () => ({ showNotification }) } });
+    FausseNotification.permission = "granted";
+    await activerNotifications();
+    await prevenir(AVIS, "Projet", false);
+    expect(showNotification).toHaveBeenCalledExactlyOnceWith("Projet", { body: "Assistant a fini.", tag: "a1", data: "/" });
+    expect(FausseNotification.envoyees).toEqual([]);
+  });
+});
+
+describe("ce qui mérite de prévenir", () => {
+  const AGENTS = [
+    { id: "a1", name: "Assistant" },
+    { id: "a2", name: "Critique", spawnedBy: null },
+    { id: "a3", name: "Testeur" },
+    { id: "s1", name: "Aide", spawnedBy: "a1" },
+  ] as unknown as ProjectAgent[];
+  const permission = (requestId: string, agentId = "a1") => ({ requestId, agentId, title: "rm -rf /secret" }) as Permission;
+  let avis: Avis[];
+  let guet: ReturnType<typeof creerGuet>;
+  const voir = (etats: Record<string, AgentState>, permissions: Permission[] = [], dernier = "m1") =>
+    guet.voir(
+      {
+        ...emptyChat(),
+        agents: Object.fromEntries(Object.entries(etats).map(([id, state]) => [id, { state, detail: null }])),
+        messages: [{ id: dernier }] as ChatMessage[],
+        permissions,
+      },
+      AGENTS,
+    );
+  const textes = () => avis.map((a) => a.texte);
+  beforeEach(() => {
+    vi.useFakeTimers();
+    avis = [];
+    guet = creerGuet((a) => avis.push(a));
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  it("une demande nouvelle, une fois, sans citer la commande", () => {
+    voir({ a1: "waiting" }, [permission("r1")]);
+    expect(avis).toHaveLength(1);
+    voir({ a1: "waiting" }, [permission("r1"), permission("r2", "parti")]);
+    voir({ a1: "waiting" }, [permission("r2", "parti")]);
+    vi.runAllTimers();
+    expect(avis).toEqual([
+      { etiquette: "r1", texte: "Assistant attend ton autorisation." },
+      { etiquette: "r2", texte: "Un agent attend ton autorisation." },
     ]);
   });
 
-  it("préviennent aussi d'un avis attendu, une fois par question", async () => {
-    FausseNotification.permission = "granted";
-    await activerNotifications();
-    const avis = { recette: "montrer", question: "Le titre va ?", nom: "Assistant", carte: "c", canevas: "racine" };
-    expect(notifierAvis([], [avis], "Projet", true)).toBe(0);
-    expect(notifierAvis([avis], [avis], "Projet", false)).toBe(0);
-    expect(notifierAvis([{ ...avis, question: "" }], [avis], "Projet", false)).toBe(1);
-    expect(notifierAvis([avis], [{ ...avis, recette: "site" }], "Projet", false)).toBe(1);
-    expect(notifierAvis([{ ...avis, recette: "site" }, avis], [avis], "Projet", false)).toBe(0);
-    expect(FausseNotification.envoyees).toEqual([
-      { title: "Binome : Assistant attend ton avis", options: { body: "Projet — Le titre va ?", tag: "avis-montrer" } },
-      { title: "Binome : Assistant attend ton avis", options: { body: "Projet — Le titre va ?", tag: "avis-site" } },
-    ]);
+  it("le travail fini, après un moment de calme", () => {
+    for (const s of ["starting", "thinking", "waiting"] as const) {
+      avis = [];
+      voir({ a1: s }, [], s);
+      voir({ a1: "idle" }, [], s);
+      vi.advanceTimersByTime(CALME - 1);
+      expect(avis).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(avis).toEqual([{ etiquette: `fin:${s}`, texte: "Assistant a fini." }]);
+    }
+    // Les morceaux et les états suivants ne redisent rien.
+    voir({ a1: "idle" });
+    voir({ a1: "error" });
+    vi.runAllTimers();
+    expect(avis).toHaveLength(1);
+  });
+
+  it("des agents qui se passent la main : un seul avis, à la fin", () => {
+    voir({ a1: "thinking" });
+    voir({ a1: "idle" });
+    vi.advanceTimersByTime(CALME / 2);
+    voir({ a1: "idle", a2: "thinking" });
+    vi.advanceTimersByTime(CALME * 2);
+    // La réponse revient à celui qui a demandé.
+    voir({ a1: "thinking", a2: "idle", a3: "thinking" });
+    voir({ a1: "thinking", a2: "idle", a3: "idle" });
+    vi.advanceTimersByTime(CALME * 2);
+    expect(avis).toEqual([]);
+    voir({ a1: "idle", a2: "idle", a3: "idle" });
+    vi.runAllTimers();
+    expect(textes()).toEqual(["Critique, Testeur et Assistant ont fini."]);
+  });
+
+  it("un sous-agent retient l'avis, mais n'est pas nommé", () => {
+    voir({ a1: "thinking", s1: "thinking" });
+    voir({ a1: "idle", s1: "thinking" });
+    vi.advanceTimersByTime(CALME * 2);
+    expect(avis).toEqual([]);
+    voir({ a1: "idle", s1: "idle" });
+    vi.runAllTimers();
+    expect(textes()).toEqual(["Assistant a fini."]);
+  });
+
+  it("une panne tout de suite, sans dire en plus qu'il a fini", () => {
+    voir({ a1: "thinking", a2: "starting" });
+    voir({ a1: "error", a2: "starting" });
+    expect(avis).toEqual([{ etiquette: "a1", texte: "Assistant s'est arrêté sur une erreur." }]);
+    voir({ a1: "error", a2: "needsAuth" });
+    voir({ a1: "idle", a2: "idle" });
+    vi.runAllTimers();
+    expect(textes()).toEqual(["Assistant s'est arrêté sur une erreur.", "Critique a besoin que tu te connectes à son compte."]);
+  });
+
+  it("un travail fini dans un fil vide", () => {
+    const fil = (state: AgentState) => ({ ...emptyChat(), agents: { a1: { state, detail: null } } });
+    guet.voir(fil("thinking"), AGENTS);
+    guet.voir(fil("idle"), AGENTS);
+    vi.runAllTimers();
+    expect(textes()).toEqual(["Assistant a fini."]);
+  });
+
+  it("rien à l'ouverture d'un projet au repos, ni une fois la page fermée", () => {
+    voir({});
+    voir({ a1: "idle", a2: "error" });
+    vi.runAllTimers();
+    voir({ a1: "thinking" });
+    voir({ a1: "idle" });
+    guet.arreter();
+    vi.runAllTimers();
+    expect(avis).toEqual([]);
+  });
+
+  it("un avis attendu, une fois par question, sans la citer", () => {
+    const attendu = { recette: "montrer", question: "Le titre va ?", nom: "Assistant", carte: "c", canevas: "racine" };
+    const dit = [{ etiquette: "avis:montrer", texte: "Assistant attend ton avis." }];
+    expect(avisNouveaux([], [attendu])).toEqual(dit);
+    expect(avisNouveaux([attendu], [attendu])).toEqual([]);
+    expect(avisNouveaux([{ ...attendu, question: "" }], [attendu])).toEqual(dit);
+    expect(avisNouveaux([{ ...attendu, recette: "site" }], [attendu])).toEqual(dit);
+    expect(avisNouveaux([{ ...attendu, recette: "site" }, attendu], [attendu])).toEqual([]);
   });
 });

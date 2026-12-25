@@ -416,18 +416,6 @@ describe("écritures en série", () => {
   });
 });
 
-describe("entierBorne", () => {
-  it("arrondit et ramène entre les bornes", () => {
-    expect(T.entierBorne(4.9, 1, 10)).toBe(4);
-    expect(T.entierBorne(-3, 1, 10)).toBe(1);
-    expect(T.entierBorne(99, 1, 10)).toBe(10);
-    expect(T.entierBorne(99, 1)).toBe(99);
-  });
-  it("refuse une saisie vide", () => {
-    expect(T.entierBorne(NaN, 1, 10)).toBeNull();
-  });
-});
-
 describe("absenceOption", () => {
   it("dit pourquoi rien n'est proposé", () => {
     const h = harness("opencode");

@@ -16,6 +16,8 @@ export default function SecretsSection(props: { projet?: { id: string; agents: P
   const [nom, setNom] = createSignal("");
   const [valeur, setValeur] = createSignal("");
   const [erreur, setErreur] = createSignal<string | null>(null);
+  const [fait, setFait] = createSignal<string | null>(null);
+  let champValeur!: HTMLInputElement;
   // Lire une ressource en échec relance son erreur.
   const lus = () => (vue.error ? undefined : vue());
   const roster = () => props.projet?.agents.filter((a) => !a.spawnedBy) ?? [];
@@ -23,6 +25,7 @@ export default function SecretsSection(props: { projet?: { id: string; agents: P
   const herites = () => (props.projet ? (lus()?.app ?? []).filter((a) => !liste().some((s) => s.name === a.name)) : []);
 
   const envoyer = async (corps: () => Promise<{ app: SecretView[]; project: SecretView[] }>) => {
+    setFait(null);
     try {
       mutate(await corps());
       setErreur(null);
@@ -38,10 +41,13 @@ export default function SecretsSection(props: { projet?: { id: string; agents: P
     const faute = nomSecretErreur(n) ?? valeurSecretErreur(valeur());
     if (faute) return setErreur(faute);
     const existant = liste().find((s) => s.name === n);
+    if (valeur() === "" && !existant?.hasValue && !(props.projet && lus()?.app.some((s) => s.name === n)))
+      return setErreur(`Donne aussi la valeur de ${n}.`);
     const ok = await envoyer(() =>
       api.putSecret({ project: props.projet?.id, name: n, value: valeur(), agents: props.projet ? existant?.agents : undefined }),
     );
     if (ok) {
+      setFait(`${n} est enregistré : les agents l'ont à leur prochain message.`);
       setNom("");
       setValeur("");
     }
@@ -77,6 +83,16 @@ export default function SecretsSection(props: { projet?: { id: string; agents: P
                   </Show>
                 </div>
                 <div class="element-actions">
+                  <button
+                    class="petit discret"
+                    aria-label={`Remplacer la valeur de ${s.name}`}
+                    onClick={() => {
+                      setNom(s.name);
+                      champValeur.focus();
+                    }}
+                  >
+                    Remplacer
+                  </button>
                   <Confirmer
                     nom="Supprimer"
                     titre={`Supprimer le secret ${s.name}`}
@@ -135,6 +151,7 @@ export default function SecretsSection(props: { projet?: { id: string; agents: P
             {(l) => (
               <input
                 {...l}
+                ref={champValeur}
                 type="password"
                 autocomplete="new-password"
                 aria-label="Valeur du secret"
@@ -144,6 +161,11 @@ export default function SecretsSection(props: { projet?: { id: string; agents: P
             )}
           </Ligne>
           <div class="groupe-pied">
+            <Show when={fait()}>
+              <p class="small" role="status">
+                {fait()}
+              </p>
+            </Show>
             <Show when={erreur() ?? (vue.error && errorText(vue.error))}>
               {(t) => (
                 <p class="error small" role="alert">

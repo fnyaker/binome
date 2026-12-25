@@ -1,7 +1,7 @@
 // Les sauvegardes des projets, côté interface (docs/sauvegardes.md) : textes
 // et saisies de la rubrique « Sauvegardes ». Le moteur vérifie tout.
 
-import type { Sauvegarde, Settings } from "./api";
+import type { ProjetSauvegarde, Sauvegarde, Settings } from "./api";
 import { formatSize } from "./voix";
 
 const RAISONS: Record<Sauvegarde["raison"], string> = {
@@ -30,19 +30,15 @@ export function decrire(s: Sauvegarde): string {
   return parties.join(", ");
 }
 
-const borne = (v: number, min: number, max: number) => Math.min(max, Math.max(min, Math.floor(v)));
-
-/** L'intervalle des sauvegardes automatiques, en heures (0 : jamais). */
-export function avecIntervalle(s: Settings, heures: number): Settings {
-  return Number.isFinite(heures) ? { ...s, backupEvery: borne(heures, 0, 8760) } : s;
-}
-
-const BORNES = { backupDays: [1, 3650], backupWeeks: [0, 520] } as const;
-
-/** Combien de jours, puis de semaines, sont gardés. */
-export function avecGarde(s: Settings, cle: keyof typeof BORNES, n: number): Settings {
-  const [min, max] = BORNES[cle];
-  return Number.isFinite(n) ? { ...s, [cle]: borne(n, min, max) } : s;
+/** Après une restauration, la copie de l'état d'avant : la nouvelle sauvegarde
+ * « avant une restauration » du projet, qu'il n'avait pas quand on l'a restauré. */
+export function retour(
+  maintenant: ProjetSauvegarde | undefined,
+  avant: ProjetSauvegarde | null,
+): Sauvegarde | undefined {
+  if (avant === null) return undefined;
+  const connues = avant.sauvegardes.map((s) => s.nom);
+  return maintenant?.sauvegardes.find((s) => s.raison === "avant-restauration" && !connues.includes(s.nom));
 }
 
 /** Les noms exclus, séparés par des virgules. */

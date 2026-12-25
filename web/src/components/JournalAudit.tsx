@@ -22,6 +22,7 @@ export default function JournalAudit(props: { projectId: string; agents: Project
   const [erreur, setErreur] = createSignal<string | null>(null);
   const [page] = createResource(filtre, async (f) => {
     setPlus([]);
+    setErreur(null);
     const r = await api.audit(props.projectId, f);
     setFin(r.length < PAGE);
     return r;
@@ -95,7 +96,7 @@ export default function JournalAudit(props: { projectId: string; agents: Project
                 fallback={
                   <tr>
                     <td colSpan={5} class="liste-vide">
-                      {page.loading ? "Chargement…" : "Aucune entrée."}
+                      {page.loading ? "Chargement…" : page.error ? "" : filtre().agent || filtre().kind || filtre().q ? "Rien ne correspond à ces filtres." : "Rien encore : ce que font les agents s'écrit ici."}
                     </td>
                   </tr>
                 }

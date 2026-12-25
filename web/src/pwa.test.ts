@@ -70,6 +70,8 @@ describe("le service worker", () => {
   const reseau = vi.fn();
   const mis: string[] = [];
   const supprimes: string[] = [];
+  let pages: { url: string; focus: () => void }[] = [];
+  const ouvertes: string[] = [];
   let ecoutes: Record<string, (e: unknown) => void>;
   const cache = {
     addAll: async (l: Request[]) => void mis.push(...l.map((r) => new URL(r.url).pathname)),
@@ -77,7 +79,7 @@ describe("le service worker", () => {
   };
   const caches = {
     open: async () => cache,
-    keys: async () => ["vieux", "binome-injoignable-1"],
+    keys: async () => ["binome-injoignable-0", "binome-dictees", "binome-injoignable-1"],
     delete: async (n: string) => void supprimes.push(n),
     match: cache.match,
   };
@@ -89,7 +91,7 @@ describe("le service worker", () => {
     const self = {
       addEventListener: (n: string, f: (e: unknown) => void) => (ecoutes[n] = f),
       skipWaiting: async () => {},
-      clients: { claim: async () => {} },
+      clients: { claim: async () => {}, matchAll: async () => pages, openWindow: async (u: string) => void ouvertes.push(u) },
       location: { origin: "http://pc" },
     };
     const RequeteLocale = class extends Request {
@@ -114,9 +116,27 @@ describe("le service worker", () => {
     return r === null ? null : await r;
   };
 
-  it("ne garde que la page « injoignable » et sa feuille de style, et jette les vieux caches", () => {
+  it("ne garde que la page « injoignable » et sa feuille de style, et jette ses vieux caches, pas les dictées en attente", () => {
     expect(mis).toEqual(["/injoignable.html", "/binome.css"]);
-    expect(supprimes).toEqual(["vieux"]);
+    expect(supprimes).toEqual(["binome-injoignable-0"]);
+  });
+
+  it("une notification touchée ramène à la page du projet, ou l'ouvre", async () => {
+    const focus = vi.fn();
+    const toucher = async () => {
+      let p: Promise<unknown> = Promise.resolve();
+      const notification = { close: vi.fn(), data: "/?projet=x" };
+      ecoutes.notificationclick({ notification, waitUntil: (x: Promise<unknown>) => (p = x) });
+      await p;
+      expect(notification.close).toHaveBeenCalledOnce();
+    };
+    pages = [{ url: "http://pc/", focus: vi.fn() }, { url: "http://pc/?projet=x#ici", focus }];
+    await toucher();
+    expect(focus).toHaveBeenCalledOnce();
+    expect(ouvertes).toEqual([]);
+    pages = [];
+    await toucher();
+    expect(ouvertes).toEqual(["http://pc/?projet=x"]);
   });
 
   it("tant que le moteur répond, sert sa réponse, même une erreur à lui", async () => {

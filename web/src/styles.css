@@ -156,23 +156,25 @@ button.ghost { color: var(--text-dim); }
 .permission-remember { margin: 0 0 var(--space-8); }
 .archived-banner { color: var(--warning); margin: 0 0 var(--space-4); }
 .permission-card[data-kind="network"] { border-color: var(--warning); }
-/* Saisie vocale (docs/voix.md). */
-.micro.recording { color: var(--danger); border-color: var(--danger); font-weight: 600; }
-.micro-note { max-width: 40ch; }
+/* Saisie vocale (docs/voix.md) : ce que fait le micro s'écrit au-dessus du champ. */
+.micro-note { margin: 0 0 var(--space-8); }
+.micro-ligne { display: flex; align-items: center; gap: var(--space-8); margin-bottom: var(--space-8); }
+.micro-ligne > :first-child { flex: 1; }
+.proposition-tete { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .micro-proposition {
   position: absolute; left: var(--space-12); right: var(--space-12); bottom: 100%; padding: var(--space-12);
   background: var(--glass-2); backdrop-filter: var(--blur-2);
   border: 1px solid var(--glass-line); border-radius: var(--radius-menu); box-shadow: var(--shadow-2); z-index: var(--z-menu);
   animation: binome-pop var(--duration-base) var(--ease-enter);
 }
-.converser.recording { color: var(--danger); border-color: var(--danger); font-weight: 600; }
-.conversation {
+.chat-actions .conversation {
   margin-bottom: var(--space-8); display: grid; gap: var(--space-8); padding: var(--space-12);
   border: 1px solid var(--line); border-radius: var(--radius-field); background: var(--surface-1);
 }
 .conversation p { margin: 0; }
 .conversation-tete, .conversation-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); flex-wrap: wrap; }
 .conversation-actions { justify-content: flex-end; }
+.conversation .conversation-actions { margin-top: var(--space-4); }
 .conversation-etat { display: inline-flex; align-items: center; gap: var(--space-8); font-size: var(--size-13); }
 .conversation-etat .dot { background: var(--text-dim); }
 .conversation-etat[data-parle="true"] .dot { background: var(--danger); }

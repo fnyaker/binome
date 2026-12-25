@@ -64,8 +64,9 @@ export interface Reglage {
   /** Liste de choix, champ numérique (`nombre`), limite, listes réseau à
    * cocher, domaines à saisir, nombre qu'on laisse vide pour hériter
    * (`facultatif`), case à cocher, modèle de la voix ou condenseur (la liste
-   * vient du moteur), ou texte libre (vérifié par le moteur). */
-  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte";
+   * vient du moteur), texte libre (vérifié par le moteur), ou durée gardée en
+   * millisecondes et montrée en secondes (`secondes`). */
+  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte" | "secondes";
   choix?: { valeur: string; libelle: string }[];
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
@@ -147,11 +148,11 @@ export const REGLAGES: Reglage[] = [
   { cle: "voiceEngine", libelle: "Voix : transcription", agent: false, sorte: "choix", choix: MOTEURS_VOIX },
   { cle: "voiceModel", libelle: "Voix : modèle", agent: false, sorte: "modele" },
   { cle: "voiceLanguage", libelle: "Voix : langue", agent: false, sorte: "choix", choix: LANGUES },
-  { cle: "voiceAutoSend", libelle: "Voix : envoi automatique", agent: false, sorte: "case" },
-  { cle: "voicePause", libelle: "Conversation : silence qui finit une demande (ms)", agent: false, sorte: "nombre", min: 300 },
-  { cle: "voiceDelay", libelle: "Conversation : délai pour annuler l'envoi (ms)", agent: false, sorte: "nombre", min: 0 },
-  { cle: "voiceCondenser", libelle: "Conversation : condenseur", agent: false, sorte: "condenseur" },
-  { cle: "voiceBusy", libelle: "Conversation : pendant le travail d'un agent", agent: false, sorte: "choix", choix: PENDANT_LE_TRAVAIL },
+  { cle: "voiceAutoSend", libelle: "Voix : envoyer le message aussitôt dicté", agent: false, sorte: "case" },
+  { cle: "voicePause", libelle: "Conversation : silence qui finit une demande (secondes)", agent: false, sorte: "secondes", min: 0.3 },
+  { cle: "voiceDelay", libelle: "Conversation : temps pour annuler l'envoi (secondes)", agent: false, sorte: "secondes", min: 0 },
+  { cle: "voiceCondenser", libelle: "Conversation : retirer les hésitations avec", agent: false, sorte: "condenseur" },
+  { cle: "voiceBusy", libelle: "Conversation : si l'agent travaille quand tu parles", agent: false, sorte: "choix", choix: PENDANT_LE_TRAVAIL },
   { cle: "voiceSensitivity", libelle: "Conversation : sensibilité du micro", agent: false, sorte: "choix", choix: SENSIBILITES },
   // Les cartes sont celles du projet (docs/cartes.md).
   { cle: "cardNetwork", libelle: "Réseau des cartes", agent: false, sorte: "choix", choix: MODES_RESEAU_CARTES },
@@ -188,9 +189,9 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   { titre: "Approbations", prefixe: "Approbation : ", cles: APPROBATIONS.map((a): Cle => `approvals.${a.kind}`) },
   { titre: "Réseau", prefixe: "Réseau : ", cles: ["network", "networkLists", "networkAllow", "networkBlock", "browser"] },
   { titre: "Cartes et fichiers", cles: ["cardNetwork", "cardHistory", "busRate", "dropFolder"] },
-  { titre: "Dictée", prefixe: "Voix : ", cles: ["voiceEngine", "voiceModel", "voiceLanguage", "voiceAutoSend"] },
+  { titre: "Dicter", prefixe: "Voix : ", cles: ["voiceEngine", "voiceModel", "voiceLanguage", "voiceAutoSend"] },
   {
-    titre: "Conversation continue",
+    titre: "Converser",
     prefixe: "Conversation : ",
     cles: ["voicePause", "voiceDelay", "voiceCondenser", "voiceBusy", "voiceSensitivity"],
   },
@@ -248,26 +249,16 @@ export function valeurApp(s: Settings, cle: Cle): Valeur {
   return s[cle as Exclude<Cle, `approvals.${string}` | "contextMax" | "compactAt">];
 }
 
-/** La valeur en mots. */
+/** En mots, une valeur que son champ ne montre pas seul : automatique, vide
+ * ou héritée. */
 export function afficher(cle: Cle, valeur: Valeur): string {
-  if (Array.isArray(valeur)) return valeur.length === 0 ? "aucun" : valeur.join(", ");
-  if (typeof valeur === "boolean") return valeur ? "oui" : "non";
-  if (cle === "voiceModel") return valeur === "auto" ? "automatique (le premier installé)" : String(valeur);
-  if (cle === "voiceCondenser") return valeur === "" ? "aucun (texte exact)" : String(valeur);
-  if (cle === "cpus" || cle === "memory") {
-    if (valeur === "auto") return cle === "cpus" ? "automatique (moitié des cœurs)" : "automatique (4 Go)";
-    if (valeur === "none") return "aucune limite";
-    if (cle === "memory") return `${valeur} Mo`;
-    return valeur === 1 ? "1 cœur" : `${valeur} cœurs`;
-  }
+  if (cle === "voiceModel") return "automatique (le premier installé)";
+  if (cle === "voiceCondenser") return "aucun (texte exact)";
+  if (cle === "cpus") return "automatique (moitié des cœurs)";
+  if (cle === "memory") return "automatique (4 Go)";
   if (cle === "contextMax") return valeur === "modele" ? "selon le modèle" : `${valeur.toLocaleString("fr-FR")} jetons`;
-  if (cle === "backupEvery") return valeur === 0 ? "jamais" : `${valeur} h`;
-  if (cle === "compactAt") {
-    if (valeur === "modele") return "selon le modèle (80 % par défaut)";
-    return valeur === 0 ? "jamais" : `${valeur} %`;
-  }
-  const choix = REGLAGES.find((r) => r.cle === cle)?.choix;
-  return choix?.find((c) => c.valeur === valeur)?.libelle ?? String(valeur);
+  if (valeur === "modele") return "selon le modèle (80 %)";
+  return valeur === 0 ? "jamais" : `${valeur} %`;
 }
 
 /** L'état d'un réglage vu du projet (`agent` nul) ou d'un agent : sa valeur,
@@ -280,9 +271,8 @@ export function etat(
 ): { valeur: Valeur; source: Niveau; remplace: boolean; libelle: string } {
   const { valeur, source } = herite(valeurApp(s, cle), lire(projet, cle), agent ? lire(agent, cle) : undefined);
   const remplace = source === (agent ? "agent" : "projet");
-  const libelle = remplace
-    ? "remplacé"
-    : `hérité ${source === "projet" ? "du projet" : "de l'application"} (${afficher(cle, valeur)})`;
+  // La valeur est déjà dans le champ, à côté.
+  const libelle = remplace ? "remplacé" : `hérité ${source === "projet" ? "du projet" : "de l'application"}`;
   return { valeur, source, remplace, libelle };
 }
 

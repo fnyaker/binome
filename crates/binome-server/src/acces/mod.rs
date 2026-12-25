@@ -329,7 +329,9 @@ impl Acces {
 /// Ce qu'un appareil n'a pas le droit de faire ; `None` : permis. `route` est
 /// le motif de la route, pas l'adresse demandée.
 pub(crate) fn interdit(methode: &Method, route: &str, reglages: bool) -> Option<&'static str> {
-    if route.starts_with("/api/acces") || route.ends_with("/mcp") || route == "/api/captures" {
+    // L'essai d'un serveur MCP lance un programme sur le PC.
+    let au_pc = ["/api/captures", "/api/serveurs-mcp/essai"].contains(&route);
+    if route.starts_with("/api/acces") || route.ends_with("/mcp") || au_pc {
         return Some("Cela se fait seulement sur le PC.");
     }
     let lecture = methode == Method::GET;
@@ -734,6 +736,7 @@ mod tests {
             (&post, "/api/acces/code"),
             (&post, "/api/projects/{id}/mcp"),
             (&post, "/api/captures"),
+            (&post, "/api/serveurs-mcp/essai"),
         ] {
             assert!(
                 interdit(m, r, true)

@@ -15,16 +15,21 @@ export function suivreProgression(onProgress: (p: ModelProgress) => void) {
  * (installer ou reprendre, annuler, supprimer). */
 export default function Modeles(props: {
   models: VoiceModel[];
+  /** Marque le premier, le meilleur choix par défaut du catalogue. */
+  conseille?: boolean;
   onInstall: (id: string) => void;
   onRemove: (id: string) => void;
 }) {
   return (
     <ul class="modeles">
       <For each={props.models}>
-        {(m) => (
+        {(m, i) => (
           <li class="modele" data-id={m.id} data-state={m.state}>
             <div class="modele-titre">
               <span class="agent-name">{m.name}</span>
+              <Show when={props.conseille && i() === 0 && props.models.length > 1}>
+                <span class="chip ready">conseillé</span>
+              </Show>
               <span class="muted small">
                 {formatSize(m.size)} · {m.license}
               </span>

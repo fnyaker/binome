@@ -1,6 +1,6 @@
-import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount, untrack } from "solid-js";
 
-import { contextFromSelection, ContextItem, Permission } from "../chat";
+import { contextFromSelection, ContextItem } from "../chat";
 import { ProjectInfo, actorColor, api, localActor } from "../api";
 import { VUES, type Vue, lireAppareil } from "../appareil";
 import { creerCouches } from "../couche";
@@ -12,7 +12,7 @@ import { agentRole, choiceName } from "../settings";
 import { regrouper } from "../quand";
 import { ProjectSync } from "../sync";
 import { type AvisAttendu, avisAttendus } from "../apercu";
-import { notifierAvis, notifierDemandes, nouvellesDemandes } from "../notifications";
+import { type Avis, avisNouveaux, creerGuet, prevenir } from "../notifications";
 import Icone from "./Icone";
 import Modal from "./Modal";
 import JournalAudit from "./JournalAudit";
@@ -70,8 +70,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   const [dialog, setDialog] = createSignal<"settings" | "project" | "audit" | null>(null);
   /** Une fenêtre ouverte depuis le panneau du téléphone prend sa place. */
   const ouvrirFenetre = (d: "settings" | "project" | "audit") => {
-    if (panneau()) couches.fermer();
-    setDialog(d);
+    if (panneau()) couches.fermer(() => setDialog(d));
+    else setDialog(d);
   };
   // L'agent dont on regarde le contexte.
   const [contexteDe, setContexteDe] = createSignal<{ id: string; name: string } | null>(null);
@@ -98,19 +98,19 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   };
   /** Sur téléphone, sauf ceux de la carte ouverte. */
   const avisAilleurs = () => avis().filter((a) => a.carte !== ouvert("carte"));
-  // Une approbation ou un avis qui arrive pendant que l'humain regarde ailleurs : une
-  // notification système, s'il les a allumées.
-  const sousLesYeux = () => document.visibilityState === "visible" && document.hasFocus();
+  // Les agents attendent l'humain (autorisation, avis), ou ont fini, pendant qu'il
+  // regarde ailleurs : une notification du système, s'il les a allumées.
+  const signaler = (a: Avis) => {
+    const regardee = document.visibilityState === "visible" && document.hasFocus();
+    void prevenir(a, untrack(info)?.name ?? "Binome", regardee);
+  };
+  const guet = creerGuet(signaler);
+  onCleanup(guet.arreter);
+  createEffect(() => guet.voir(sync.chat(), untrack(info)?.agents ?? []));
   let avisVus: AvisAttendu[] = [];
   createEffect(() => {
-    notifierAvis(avisVus, avis(), info()?.name ?? "Binome", sousLesYeux());
+    for (const a of avisNouveaux(avisVus, avis())) signaler(a);
     avisVus = avis();
-  });
-  let vues: Permission[] = [];
-  createEffect(() => {
-    const demandes = sync.chat().permissions;
-    notifierDemandes(nouvellesDemandes(vues, demandes), info()?.name ?? "Binome", sousLesYeux());
-    vues = demandes;
   });
   // L'accent propre du projet remplace celui de l'application tant qu'il est ouvert.
   createEffect(() => definirAccents({ projet: info()?.accent ?? null }));
@@ -244,7 +244,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         </header>
       </Show>
       <Show when={panneau()}>
-        <div class="voile-panneau" onClick={couches.fermer} />
+        <div class="voile-panneau" onClick={() => couches.fermer()} />
       </Show>
       <aside class="sidebar" classList={{ ouverte: panneau() }}>
         <header class="cote-tete">
@@ -254,7 +254,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
               Projets
             </button>
             <Show when={etroite()}>
-              <button ref={fermerPanneau} class="icon fermer-panneau" aria-label="Fermer le panneau" onClick={couches.fermer}>
+              <button ref={fermerPanneau} class="icon fermer-panneau" aria-label="Fermer le panneau" onClick={() => couches.fermer()}>
                 <Icone nom="fermer" />
               </button>
             </Show>
@@ -377,8 +377,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                     name={a.name}
                     context={sync.chat().contexts[a.id]}
                     onOpen={() => {
-                      if (panneau()) couches.fermer();
-                      setContexteDe({ id: a.id, name: a.name });
+                      const ouvrir = () => setContexteDe({ id: a.id, name: a.name });
+                      if (panneau()) couches.fermer(ouvrir);
+                      else ouvrir();
                     }}
                   />
                 </li>
@@ -469,7 +470,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
               onNavigate={setCanvas}
               ouverte={ouvert("carte")}
               onOuvrir={(id) => couches.ouvrir({ sorte: "carte", id })}
-              onFermer={couches.fermer}
+              onFermer={() => couches.fermer()}
               agents={info()?.agents ?? []}
             />
           </Show>

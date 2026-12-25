@@ -1,4 +1,4 @@
-import { For, Show, createResource } from "solid-js";
+import { For, Show, createResource, createSignal } from "solid-js";
 
 import { api } from "../api";
 import { AgentContext, FIL } from "../chat";
@@ -21,7 +21,7 @@ export function JaugeContexte(props: { agentId: string; name: string; context: A
       data-agent-id={props.agentId}
       data-depasse={j()?.depasse ?? false}
       aria-label={`Contexte de ${props.name}`}
-      title={j()?.titre ?? "Pas de session ouverte"}
+      title={j()?.titre ?? "Rien en mémoire pour l'instant"}
       onClick={props.onOpen}
     >
       <span class="jauge-barre" aria-hidden="true">
@@ -44,7 +44,9 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
     () => ({ id: props.agentId, c: context() }),
     ({ id }) => api.handoffs(props.projectId, id),
   );
-  const commande = (c: string) => props.sync.say(`@${props.name} /${c}`, FIL);
+  const [fait, setFait] = createSignal<string | null>(null);
+  const commande = (c: string, suite: string) =>
+    setFait(props.sync.say(`@${props.name} /${c}`, FIL) ? suite : "Binome ne répond pas : rien n'est parti.");
   const j = () => jauge(context());
   const lus = () => (handoffs.error ? [] : (handoffs() ?? []));
   return (
@@ -53,14 +55,23 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
       onClose={props.onClose}
       pied={
         <>
+          <Show when={fait()}>
+            <p class="small" role="status">
+              {fait()}
+            </p>
+          </Show>
           <Confirmer
             nom="Vider"
             titre="Vider : repartir d'une session neuve, sans résumé"
             confirme="Vider sans résumé"
             disabled={!context()}
-            onOui={() => commande("vider")}
+            onOui={() => commande("vider", "Demandé : l'agent repart de zéro à son prochain message.")}
           />
-          <button class="primaire" onClick={() => commande("compacter")} disabled={!context()}>
+          <button
+            class="primaire"
+            onClick={() => commande("compacter", "Demandé : le résultat s'affiche dans le fil, et le résumé ci-dessus.")}
+            disabled={!context()}
+          >
             Compacter
           </button>
         </>
@@ -68,7 +79,7 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
     >
       <div class="contexte-agent">
         <div class="groupe-lignes contexte-mesure">
-          <Show when={j()} fallback={<p class="muted">Pas de session ouverte : le contexte est vide.</p>}>
+          <Show when={j()} fallback={<p class="muted">Rien en mémoire : l'agent n'a pas encore travaillé, ou sa session est fermée.</p>}>
             {(m) => (
               <>
                 <span class="contexte-chiffres mono">{m().texte}</span>
@@ -78,7 +89,11 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
             )}
           </Show>
         </div>
-        <Groupe nu titre="Résumés de passation">
+        <p class="groupe-aide">
+          Le contexte est ce que l'agent garde en tête. « Compacter » en fait un résumé et continue avec lui ; « Vider » repart de
+          zéro, sans résumé. Le fil, lui, ne change pas.
+        </p>
+        <Groupe nu titre="Résumés gardés">
           <Show when={handoffs.error}>
             <p class="error small" role="alert">
               {errorText(handoffs.error)}

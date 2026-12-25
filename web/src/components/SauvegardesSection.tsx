@@ -1,9 +1,9 @@
 import { For, Show, createResource, createSignal } from "solid-js";
 
-import { Settings, api } from "../api";
+import { ProjetSauvegarde, Settings, api } from "../api";
 import { dateHeure } from "../dates";
 import { errorText } from "../dossiers";
-import { avecDossier, avecExclus, avecGarde, avecIntervalle, decrire } from "../sauvegardes";
+import { avecDossier, avecExclus, decrire, retour } from "../sauvegardes";
 import { Confirmer, Nombre } from "./Champs";
 import { suivi } from "./HarnessSection";
 import Ligne, { Groupe } from "./Ligne";
@@ -16,15 +16,23 @@ export default function SauvegardesSection(props: { settings: Settings; save: (s
   const [message, setMessage] = createSignal<string | null>(null);
   const [erreur, setErreur] = createSignal<string | null>(null);
   const [occupe, setOccupe] = createSignal(false);
+  /** Le dernier réglage refusé, montré sur sa ligne. */
+  const [refus, setRefus] = createSignal<{ nom: string; texte: string } | null>(null);
+  const refusDe = (nom: string) => (refus()?.nom === nom ? refus()!.texte : null);
+  // Le projet restauré, tel qu'il était avant, pour revenir en arrière.
+  const [revenu, setRevenu] = createSignal<ProjetSauvegarde | null>(null);
+  const rattrapage = () => retour(lu()?.projets.find((p) => p.id === revenu()?.id), revenu());
   const s = () => props.settings;
 
-  const regler = async (next: Settings) => {
-    setErreur(await props.save(next));
+  const regler = async (nom: string, change: Partial<Settings>) => {
+    const texte = await props.save({ ...s(), ...change });
+    setRefus(texte === null ? null : { nom, texte });
     await refetch();
   };
   const agir = async (f: () => Promise<unknown>, fait: string) => {
     setErreur(null);
     setMessage(null);
+    setRevenu(null);
     setOccupe(true);
     try {
       await f();
@@ -35,6 +43,10 @@ export default function SauvegardesSection(props: { settings: Settings; save: (s
       setOccupe(false);
     }
     await refetch();
+  };
+  const restaurer = async (p: ProjetSauvegarde, nom: string, at: string) => {
+    await agir(() => api.restaurer(p.id, nom), `« ${p.nom} » est revenu au ${dateHeure(at)}.`);
+    if (erreur() === null) setRevenu(p);
   };
   const lu = () => (liste.error ? undefined : liste());
 
@@ -70,7 +82,7 @@ export default function SauvegardesSection(props: { settings: Settings; save: (s
           </button>
         </Show>
         <ul class="liste-sauvegardes">
-          <For each={p().sauvegardes}>
+          <For each={p().sauvegardes} fallback={<li class="muted small">Aucune copie pour l'instant.</li>}>
             {(b) => (
               <li data-raison={b.raison}>
                 <div class="element-texte">
@@ -81,7 +93,7 @@ export default function SauvegardesSection(props: { settings: Settings; save: (s
                   <button
                     class="petit discret"
                     disabled={occupe()}
-                    onClick={() => agir(() => api.restaurer(id, b.nom), `« ${p().nom} » est revenu au ${dateHeure(b.at)}.`)}
+                    onClick={() => void restaurer(p(), b.nom, b.at)}
                   >
                     Restaurer
                   </button>
@@ -100,51 +112,77 @@ export default function SauvegardesSection(props: { settings: Settings; save: (s
     );
   };
 
-  const nombre = (label: string, valeur: number, min: number, change: (n: number) => Settings) => (
-    <Ligne nom={label}>{(l) => <Nombre {...l} min={min} valeur={valeur} onChange={(n) => regler(change(n))} />}</Ligne>
+  const nombre = (cle: "backupEvery" | "backupDays" | "backupWeeks", nom: string, min: number, max: number, aide?: string) => (
+    <Ligne nom={nom} aide={aide} refus={refusDe(nom)}>
+      {(l) => <Nombre {...l} min={min} max={max} valeur={s()[cle]} onChange={(n) => regler(nom, { [cle]: n })} />}
+    </Ligne>
   );
 
   return (
     <section class="sauvegardes">
-      <Groupe titre="Sauvegardes" aide="Un dossier de travail choisi hors de Binome n'est pas copié.">
-        <Ligne nom="Sauvegarde automatique toutes les (heures)" aide="0 : jamais.">
-          {(l) => <Nombre {...l} min={0} max={8760} valeur={s().backupEvery} onChange={(n) => regler(avecIntervalle(s(), n))} />}
-        </Ligne>
-        {nombre("Garder une sauvegarde par jour, pendant (jours)", s().backupDays, 1, (n) => avecGarde(s(), "backupDays", n))}
-        {nombre("Puis une par semaine, pendant (semaines)", s().backupWeeks, 0, (n) => avecGarde(s(), "backupWeeks", n))}
-        <Ligne nom="Sauvegarder aussi les fichiers du projet">
+      <Groupe
+        titre="Sauvegardes"
+        aide="Binome copie chaque projet tout seul. Un dossier de travail choisi hors de Binome n'est pas copié."
+      >
+        {nombre("backupEvery", "Sauvegarde automatique toutes les (heures)", 0, 8760, "0 : jamais.")}
+        {nombre("backupDays", "Garder une sauvegarde par jour, pendant (jours)", 1, 3650)}
+        {nombre("backupWeeks", "Puis une par semaine, pendant (semaines)", 0, 520)}
+        <Ligne nom="Sauvegarder aussi les fichiers du projet" refus={refusDe("fichiers")}>
           {(l) => (
             <input
               {...l}
               type="checkbox"
               checked={s().backupFiles}
-              onChange={(e) => regler({ ...s(), backupFiles: e.currentTarget.checked })}
+              onChange={(e) => regler("fichiers", { backupFiles: e.currentTarget.checked })}
             />
           )}
         </Ligne>
-        <Ligne nom="Jamais sauvegardés" aide="Des noms, séparés par des virgules." large>
+        <Ligne nom="Jamais sauvegardés" aide="Des noms de fichiers ou de dossiers, séparés par des virgules." large refus={refusDe("exclus")}>
           {(l) => (
             <input
               {...l}
               class="mono"
               value={s().backupExclude.join(", ")}
-              onChange={(e) => regler(avecExclus(s(), e.currentTarget.value))}
+              onChange={(e) => regler("exclus", avecExclus(s(), e.currentTarget.value))}
             />
           )}
         </Ligne>
-        <Ligne nom="Dossier des sauvegardes" aide="Sur un autre disque, il protège aussi d'une panne de celui-ci." large>
+        <Ligne
+          nom="Dossier des sauvegardes"
+          aide="Sur un autre disque, il protège aussi d'une panne de celui-ci."
+          large
+          refus={refusDe("dossier")}
+        >
           {(l) => (
             <input
               {...l}
               class="mono"
               value={s().backupDir ?? ""}
               placeholder={lu()?.dossier}
-              onChange={(e) => regler(avecDossier(s(), e.currentTarget.value))}
+              onChange={(e) => regler("dossier", avecDossier(s(), e.currentTarget.value))}
             />
           )}
         </Ligne>
       </Groupe>
-      <Groupe nu titre="Projets sauvegardés" action={<span class="small muted" role="status">{occupe() ? "En cours…" : message()}</span>}>
+      <Groupe
+        nu
+        titre="Projets sauvegardés"
+        aide="Restaurer remplace le projet par sa copie ; son état du moment est sauvegardé juste avant."
+      >
+        <Show when={occupe() || message() || rattrapage()}>
+          <div class="element-actions">
+            <span class="small" role="status">
+              {occupe() ? "En cours…" : message()}
+            </span>
+            <Show when={!occupe() && rattrapage()}>
+              {(b) => (
+                <button class="petit" onClick={() => void restaurer(revenu()!, b().nom, b().at)}>
+                  Annuler cette restauration
+                </button>
+              )}
+            </Show>
+          </div>
+        </Show>
         <Show when={erreur() ?? (liste.error && errorText(liste.error))}>
           <p class="error small" role="alert">
             {erreur() ?? errorText(liste.error)}

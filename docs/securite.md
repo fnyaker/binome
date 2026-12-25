@@ -17,7 +17,8 @@ La deuxième partie (15b) ajoute :
    illimité), par un proxy du moteur ;
 7. le coffre à secrets, dans le trousseau du système ;
 8. le journal d'audit ;
-9. la notification système quand une approbation ou un avis attend l'humain.
+9. la notification système quand une approbation ou un avis attend l'humain, ou que
+   les agents ont fini.
 
 ## 1. Héritage des réglages
 
@@ -50,7 +51,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Compacter à (`compactAt`, % du contexte max ; 0 : jamais) | celui du modèle, sinon 80 | oui | oui |
 | Secrets (`secrets`, noms seulement, § 7) | aucun | s'ajoutent (et remplacent ceux de même nom) | non (un secret du projet choisit ses agents) |
 | Raccourci d'arrêt d'urgence (`emergencyShortcut`) | `Ctrl+Shift+Backspace` | non | non |
-| Notification d'approbation (§ 9) | éteinte | non (choix du navigateur) | non |
+| Notifications (§ 9) | éteinte | non (choix du navigateur) | non |
 | Délai des observations (`observationDelay`, ms, voir [notifier.md](notifier.md)) | 1000 | oui | oui |
 | Bus des cartes : événements par seconde et par carte (`busRate`, de 1 à 1000, voir [cartes.md](cartes.md) § 12) | 50 | oui | oui (celui de l'agent créateur pour ses cartes) |
 | Voix : transcription (`voiceEngine`) | `binome` | oui | non (le champ du fil sert à tous les agents) |
@@ -361,13 +362,12 @@ d'audit » ouvre une fenêtre filtrable par agent, sorte et texte.
 
 ## 9. Notification système
 
-Réglage « Notification quand une approbation ou un avis attend » (section Sécurité des
-Réglages), **éteint par défaut**. L'allumer demande la permission du
-navigateur (API Notification), et seulement à ce moment ; l'éteindre ne
-demande rien. Allumé, une demande d'approbation qui arrive pendant que la page
-n'est pas sous les yeux de l'humain (onglet caché ou fenêtre sans focus)
-affiche « Binome : une approbation attend » avec le projet et le titre de la
-carte. Le choix est gardé dans le navigateur (`localStorage`).
+Réglage « Me prévenir quand les agents ont fini ou m'attendent »
+(Réglages, rubrique « Appareils »), **éteint par défaut**. L'allumer demande la
+permission du navigateur, et seulement à ce moment. Allumé, il ne prévient que
+si la page n'est pas sous les yeux de l'humain. L'avis nomme le projet et
+l'agent, **jamais la commande ni le contenu** : il peut s'afficher sur un écran
+verrouillé. Détails dans [telephone.md](telephone.md).
 
 ## Tests
 

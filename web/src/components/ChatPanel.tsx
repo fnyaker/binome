@@ -35,7 +35,7 @@ import { BoutonsImage, ImagesJointes, TemoinPartage, creerCaptures } from "./Cap
 import Icone from "./Icone";
 import ImageJointe from "./ImageJointe";
 import Conversation from "./Conversation";
-import Micro from "./Micro";
+import Micro, { AppelDuMicro } from "./Micro";
 
 const hour = (at: string) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
@@ -503,12 +503,17 @@ export default function ChatPanel(props: {
       <Show
         when={props.open}
         fallback={
+          <>
+          <Show when={props.agents.length > 0}>
+            <AppelDuMicro projectId={sync.projectId} onOuvrir={props.onToggle} />
+          </Show>
           <button class="icon chat-toggle" aria-label="Ouvrir la conversation" title="Ouvrir la conversation" onClick={props.onToggle}>
             <Icone nom="fil" taille={20} />
             <Show when={aVoir() > 0}>
               <span class="badge" aria-label={`${aVoir()} à voir`}>{aVoir()}</span>
             </Show>
           </button>
+          </>
         }
       >
         <header class="chat-head">
@@ -718,6 +723,7 @@ export default function ChatPanel(props: {
                 <BoutonsImage c={captures} />
                 <Micro
                   projectId={sync.projectId}
+                  place={placeVoix}
                   onText={inserer}
                   onSend={() => void send()}
                   onFocus={() => input?.focus()}

@@ -1,8 +1,8 @@
 import { For, Show, createSignal } from "solid-js";
 
 import { majuscule } from "../heritage";
+import { lireBorne } from "../nombre";
 import { parseShortcut, shortcutFromEvent } from "../securite";
-import { entierBorne } from "../settings";
 import type { Lien } from "./Ligne";
 
 /** Une liste déroulante. La valeur choisie reste montrée même quand elle n'est
@@ -41,7 +41,8 @@ export function Choix(
   );
 }
 
-/** Un nombre entier entre ses bornes ; vidé, il revient à la valeur enregistrée. */
+/** Un nombre entre ses bornes, entier sauf `pas` décimal ; trop grand ou trop
+ * petit, il est ramené à la borne, vidé, il revient à la valeur enregistrée. */
 export function Nombre(
   props: Partial<Lien> & {
     label?: string;
@@ -65,7 +66,7 @@ export function Nombre(
       disabled={props.disabled}
       value={props.valeur}
       onChange={(e) => {
-        const n = entierBorne(e.currentTarget.valueAsNumber, props.min, props.max);
+        const n = lireBorne(e.currentTarget.value, props.min, props.max, props.pas);
         e.currentTarget.value = String(n ?? props.valeur);
         if (n !== null && n !== props.valeur) props.onChange(n);
       }}

@@ -49,14 +49,18 @@ async function installer(page: Page) {
 
 test("parler suffit : la demande part seule, l'agent répond, le délai se lit", async ({ page }) => {
   await projet(page, "Conversation");
-  const bouton = page.getByRole("button", { name: "Conversation vocale" });
-  // Sans modèle, elle dit quoi faire.
+  const bouton = page.locator("button.converser");
+  // Sans modèle, elle en propose un, installé en un clic.
   await bouton.click();
-  await expect(page.locator(".micro-note")).toContainText("Il faut un modèle de transcription");
-  await installer(page);
+  const manque = page.getByRole("dialog", { name: "Installer un modèle de transcription" });
+  await expect(manque).toContainText("Pour converser, il manque un modèle");
+  await manque.getByRole("button", { name: "Installer Faux modèle" }).click();
+  await expect(page.locator(".micro-note")).toHaveText("Modèle installé : tu peux converser.");
 
   await bouton.click();
   await expect(bouton).toHaveAttribute("aria-pressed", "true");
+  // Le micro est pris : la dictée attend.
+  await expect(page.getByRole("button", { name: "Dicter" })).toBeDisabled();
   const conversation = page.getByRole("region", { name: "Conversation vocale" });
   await expect(conversation.locator(".conversation-texte")).toHaveText(PHRASE);
   const demande = page.locator('article.chat-message[data-author-kind="human"]').first();
@@ -74,7 +78,7 @@ test("replier le panneau ferme le micro et remet dans le champ la demande pas en
   await installer(page);
   await regler(page, { voiceDelay: 5000 });
   await projet(page, "Repli");
-  await page.getByRole("button", { name: "Conversation vocale" }).click();
+  await page.locator("button.converser").click();
   await expect(page.locator(".conversation-texte")).toContainText(PHRASE);
   await page.getByRole("button", { name: "Replier la conversation" }).click();
   await page.getByRole("button", { name: "Ouvrir la conversation" }).click();
@@ -86,7 +90,7 @@ test("replier le panneau ferme le micro et remet dans le champ la demande pas en
 test("en mode Noter, les phrases vont dans la carte Idées, qu'on trie ensuite", async ({ page }) => {
   await installer(page);
   await projet(page, "Notes");
-  const bouton = page.getByRole("button", { name: "Conversation vocale" });
+  const bouton = page.locator("button.converser");
   await bouton.click();
   const conversation = page.getByRole("region", { name: "Conversation vocale" });
   await conversation.getByRole("button", { name: "Noter", exact: true }).click();
@@ -110,7 +114,7 @@ test("en mode Noter, les phrases vont dans la carte Idées, qu'on trie ensuite",
 test("les Réglages règlent la conversation, le projet peut les remplacer", async ({ page }) => {
   await page.goto("/#token=e2e");
   const voix = (await reglages(page, "Voix")).locator("section.voix");
-  await voix.getByLabel("Conversation : silence").fill("1500");
+  await voix.getByLabel("Conversation : silence").fill("1.5");
   await voix.getByLabel("Conversation : silence").press("Tab");
   await voix.getByLabel("Dire pour arrêter les agents").fill("halte, stop");
   await voix.getByLabel("Dire pour arrêter les agents").press("Tab");

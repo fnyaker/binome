@@ -170,10 +170,11 @@ input.inline { flex: 1; min-width: 0; min-height: 30px; padding: 0 var(--space-8
 .chat-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-8) var(--space-8); }
 .chat-images { display: contents; }
 .chat-actions button.icon { width: 34px; height: 34px; border-radius: 50%; }
-.chat-actions .recording { color: var(--on-danger); background: var(--danger); }
+.chat-actions .recording, .chat-actions .recording:is(:hover, :active) { color: var(--on-danger); background: var(--danger); }
 .chat-actions .send { order: 1; width: 36px; height: 36px; margin-left: auto; padding: 0; border-radius: 50%; }
 .chat-actions .send:disabled { background: var(--surface-2); color: var(--text-dim); }
-.chat-actions .micro-note { order: 2; flex-basis: 100%; padding: 0 var(--space-8); }
+.micro-geste { display: grid; line-height: 1.2; text-align: left; }
+.micro-geste small { font-size: var(--size-11); font-weight: 400; }
 
 /* ---- Vue étroite (docs/telephone.md) ---- */
 :root[data-vue="etroite"] {
@@ -194,6 +195,11 @@ input.inline { flex: 1; min-width: 0; min-height: 30px; padding: 0 var(--space-8
   & .chat-tabs > * { flex: none; }
   & .chat-input { padding-bottom: var(--space-8); }
   & .chat-text { max-height: 30dvh; }
+  /* Le gros bouton du pouce : maintenir pour parler (docs/voix.md). */
+  & .chat-actions .micro {
+    flex: 1; width: auto; height: 56px; gap: var(--space-8); border: 1px solid var(--line-strong); border-radius: var(--radius-pill);
+    padding: 0 var(--space-8); overflow: hidden; font-weight: 600; touch-action: none; user-select: none; -webkit-touch-callout: none;
+  }
 
   /* L'arrêt d'urgence, au bout de la barre du bas ; son compte rendu, en haut. */
   & .emergency.dans-projet {

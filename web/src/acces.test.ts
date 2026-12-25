@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { associer, doitAssocier, etapes, grouper, jetonRefuse, lireCode, nomAppareil, nomPropose, vuIlYA } from "./acces";
+import { associer, doitAssocier, manque, grouper, jetonRefuse, lireCode, nomAppareil, nomPropose,
+  nouveau, vuIlYA } from "./acces";
 import { api, sessionToken } from "./api";
 
 beforeEach(() => {
@@ -82,6 +83,8 @@ describe("l'appareil", () => {
     vi.stubGlobal("fetch", async () => new Response("Ce code n'est plus valable.", { status: 400 }));
     await expect(associer("x", "y")).rejects.toThrow(/^Ce code n'est plus valable\.$/);
     expect(localStorage.length).toBe(0);
+    vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("Failed to fetch")));
+    await expect(associer("x", "y")).rejects.toThrow(/^Le PC ne répond pas/);
   });
 });
 
@@ -122,9 +125,15 @@ describe("la rubrique du PC", () => {
 
   it("dit ce qui manque à Tailscale", () => {
     const t = etat.tailscale;
-    expect(etapes({ ...t, installe: false })).toMatch(/installe-le/);
-    expect(etapes({ ...t, nom: null })).toMatch(/connecte-le/);
-    expect(etapes(t)).toBeNull();
+    expect(manque({ ...t, installe: false, nom: null })).toBe("installer");
+    expect(manque({ ...t, nom: null })).toBe("connecter");
+    expect(manque(t)).toBeNull();
+  });
+
+  it("reconnaît l'appareil qui vient d'être associé", () => {
+    const a = (id: string) => ({ id, nom: id, associeLe: "", vuLe: null, reglages: false });
+    expect(nouveau([a("x")], [a("x"), a("y")])).toEqual(a("y"));
+    expect(nouveau([a("x"), a("y")], [a("x")])).toBeNull();
   });
 
   it("dit quand un appareil a servi", () => {
