@@ -402,6 +402,9 @@ impl Room {
 
 #[cfg(test)]
 mod tests {
+    use binome_agents::{Agents, Search};
+    use binome_store::settings::ContainerPref;
+
     use super::*;
 
     #[test]
@@ -434,6 +437,30 @@ mod tests {
         assert_ne!(t.dernieres["arrete"].etat(), Etat::Arretee, "pas encore");
         let suivies: Vec<_> = t.a_relancer().iter().map(|e| e.recette.clone()).collect();
         assert_eq!(suivies, ["suit"]);
+    }
+
+    /// Le même, vu d'un vrai Binome qu'on quitte : crates/binome/tests/arret.rs.
+    #[tokio::test]
+    async fn closing_binome_waits_for_every_recipe_to_end() {
+        let d = tempfile::tempdir().unwrap();
+        let store = Store::open(d.path()).unwrap();
+        let mut reglages = store.settings().unwrap();
+        reglages.containers = ContainerPref::Off;
+        store.save_settings(&reglages).unwrap();
+        let id = store.create_project("Appli").unwrap().id;
+        let fichier = d.path().join(&id).join("espace-agents").join(FICHIER);
+        std::fs::create_dir_all(fichier.parent().unwrap()).unwrap();
+        let texte = r#"{"version":1,"recettes":{"a":{"commande":"sleep 300"},"b":{"commande":"sleep 300"}}}"#;
+        std::fs::write(fichier, texte).unwrap();
+        let etat = crate::AppState::with_agents(
+            store,
+            "jeton",
+            Agents::with_search(d.path(), Search::default()),
+        );
+        let salle = etat.room(&id).unwrap();
+        let lancees = ["a", "b"].map(|nom| salle.lancer_recette(nom, None).unwrap());
+        etat.eteindre_recettes().await;
+        assert_eq!(lancees.map(|e| e.etat()), [Etat::Arretee; 2]);
     }
 
     #[test]

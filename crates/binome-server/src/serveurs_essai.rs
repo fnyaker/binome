@@ -271,6 +271,8 @@ impl Flux {
             if let Some(r) = reponse(&recu, id) {
                 return r;
             }
+            // Un serveur bavard ne retient pas l'échéance de l'essai.
+            tokio::task::yield_now().await;
         }
     }
 }
@@ -400,6 +402,7 @@ async fn par_sse(d: &Value) -> Result<Vec<Outil>, String> {
         if evenement == "endpoint" {
             break data;
         }
+        tokio::task::yield_now().await;
     };
     let cible = base.join(&ou).map_err(|e| e.to_string())?;
     // Les en-têtes portent des clés : elles ne partent pas ailleurs.
