@@ -125,8 +125,7 @@ export default function ApercuAvis(props: {
           <>
             <Show when={c() === "annuler"}>
               <p class="small">
-                {agent().nom} remettra l'application comme avant son dernier changement. Binome ne touche pas aux fichiers
-                lui-même.
+                Binome remet les fichiers comme avant le dernier changement de {agent().nom}, qui s'occupe du reste.
               </p>
             </Show>
             <textarea

@@ -218,6 +218,7 @@ impl Room {
             image: false,
         };
         let id = version.id.clone();
+        self.arreter_flux_de_version();
         let en_attente = self.changer_epreuves(|t| {
             t.montrer(version, limite);
             t.en_attente().len()
@@ -236,6 +237,7 @@ impl Room {
                 _ => format!("Rien ne la teste : {}", self.raison(&id)),
             },
         };
+        self.flux_de_version(agent.1, &id, recette, question);
         let suite = if en_attente < limite {
             "Tu peux commencer la suite sans attendre : l'humain verra cette version à son retour."
         } else {
@@ -417,6 +419,8 @@ impl Room {
             texte: texte.trim().into(),
             quand: now_rfc3339(),
         };
+        let rejet = choix != ChoixAvis::Bon;
+        let flux = rejet && self.arreter_flux_de_version();
         let jugee = self.changer_epreuves(|t| {
             let siennes = |v: &VersionMontree| v.recette == recette;
             // Sans version en attente, il change d'avis sur la dernière.
@@ -431,14 +435,14 @@ impl Room {
                     v.avis = Some(avis.clone());
                 }
             }
-            let coupes = choix != ChoixAvis::Bon && t.couper(REJETEE);
+            let coupes = rejet && t.couper(REJETEE);
             Some((t.trouver(&id)?.clone(), coupes))
         });
         let Some((v, coupes)) = jugee else {
             return "";
         };
-        if choix != ChoixAvis::Bon {
-            return if coupes {
+        if rejet {
+            return if coupes || flux {
                 " Les tests qui tournaient sur cette version sont arrêtés."
             } else {
                 ""
@@ -501,6 +505,11 @@ impl Room {
         let Some(v) = self.epreuves(|t| t.versions().first().cloned()) else {
             return Ok(None);
         };
+        if let Some(flux) = self.flux_de_version_en_cours() {
+            return Err(format!(
+                "Le flux « {flux} » travaille encore sur la dernière version montrée : attends qu'il ait fini."
+            ));
+        }
         match v.tests.etat {
             EtatTests::EnCours => Err("Les tests complets de la dernière version montrée tournent encore : attends leur résultat, il t'arrivera dans le fil.".into()),
             EtatTests::Echoues => Err("Les tests complets de la dernière version montrée ont échoué : corrige, puis relance-les avec tester_version.".into()),

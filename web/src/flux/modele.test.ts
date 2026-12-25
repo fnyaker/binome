@@ -199,6 +199,7 @@ describe("les déclencheurs", () => {
     expect(dire({ genre: "commande" })).toBe("/mon-flux");
     expect(dire({ genre: "outil" })).toBe("appel d'un agent");
     expect(dire({ genre: "avant_push" })).toBe("avant d'envoyer du code");
+    expect(dire({ genre: "version_montree" })).toBe("version montrée");
     expect(dire({ genre: "fin_de_tour" })).toBe("fin du tour d'un agent");
     expect(dire({ genre: "fin_de_tour", agent: "Zoé" })).toBe("fin du tour de Zoé");
     expect(dire({ genre: "minuteur", minutes: 5 })).toBe("toutes les 5 min");

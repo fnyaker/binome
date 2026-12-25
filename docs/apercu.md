@@ -169,6 +169,11 @@ les arrêter et lire leur journal. « Versions » liste les 30 dernières, avec 
 image et l'avis donné ; un clic sur l'image la compare à la dernière version
 trouvée bonne, sinon à celle d'avant.
 
+Un flux de travail peut s'y ajouter : le déclencheur « Un agent montre une
+version » (voir [flux.md](flux.md) § 4) le lance à côté des tests, par exemple
+pour qu'un autre agent relise ou complète. Il s'arrête avec eux, et l'agent ne
+peut pas pousser tant qu'il travaille.
+
 Un projet sans recette `tester` le dit dans la carte. Sur le PC, sans accord
 donné d'avance (« Autorisation du harness »), la commande attend l'accord de
 l'humain dans la carte. L'agent ne peut pas pousser tant que ces tests tournent,

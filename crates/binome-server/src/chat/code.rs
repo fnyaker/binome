@@ -6,16 +6,21 @@ use std::sync::Arc;
 
 use axum::extract::ws::Message;
 use binome_agents::{Agents, session::Event};
+use binome_core::ActorKind;
 use binome_core::fichiers::{Chemin, Racine};
 use binome_core::protocol::Activity;
 use binome_store::folders::{self, Checked, Forbidden, mount_point};
 use binome_store::{ProjectInfo, Store};
 use tokio::sync::broadcast;
 
-use super::{Chat, SessionKey};
+use super::{Chat, MAIN_CHANNEL, SessionKey};
 use crate::code::{Code, EnTour, Reglages};
 use crate::fichiers::Racines;
 use crate::room::{ENGINE_CONN, Outgoing};
+
+/// Parmi tant de messages du fil, les derniers de l'humain, au plus tant.
+const MESSAGES_RELUS: usize = 200;
+const DEMANDES: usize = 10;
 
 /// Où le conteneur voit le dossier de travail.
 const PROJET: &str = "/projet";
@@ -200,6 +205,18 @@ impl Chat {
     /// Les fichiers du projet et leurs versions.
     pub(crate) fn code(&self) -> &Arc<Code> {
         &self.inner.code
+    }
+
+    /// Les derniers messages de l'humain dans le fil, du plus ancien au plus
+    /// récent : ce qu'il a demandé, et les avis qu'il a donnés.
+    pub(crate) fn dernieres_demandes(&self) -> String {
+        let journal = self.inner.journal.lock().unwrap();
+        let recents = journal
+            .recent_messages_in(MAIN_CHANNEL, MESSAGES_RELUS)
+            .unwrap_or_default();
+        let siens = recents.iter().filter(|m| m.author_kind == ActorKind::Human);
+        let textes: Vec<&str> = siens.map(|m| m.text.as_str()).collect();
+        textes[textes.len().saturating_sub(DEMANDES)..].join("\n\n")
     }
 
     /// Le dernier message d'un agent, tous canaux confondus.

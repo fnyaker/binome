@@ -421,3 +421,121 @@ async fn a_shown_version_keeps_its_picture_and_its_question() {
         (&json!("Ça va ?"), &json!("a2"))
     );
 }
+
+/// Un flux qui part avec chaque version montrée, et attend `fait` pour finir.
+fn flux_de_version(refus: bool) -> Value {
+    json!({ "nom": "Compléter", "noeuds": [
+        { "nom": "Départ", "sorte": "depart", "params": { "declencheurs": [{ "genre": "version_montree" }] } },
+        { "nom": "Travail", "sorte": "script", "params": { "langage": "shell",
+            "code": "touch parti; while [ ! -e fait ]; do sleep 0.05; done" } },
+        { "nom": "Résultat", "sorte": "resultat", "params": { "refus": refus,
+            "valeur": "{{ entree.agent }} / {{ entree.question }} / {{ entree.recette }} / {{ entree.demande }}" } },
+    ], "liens": [{ "de": "Départ", "vers": "Travail" }, { "de": "Travail", "vers": "Résultat" }] })
+}
+
+impl Env {
+    fn flux_ajoute(&self, v: Value) -> String {
+        let flux = binome_flux::Flux::lire(&v).unwrap();
+        let salle = self.state.room(&self.project).unwrap();
+        let moi = binome_core::Actor {
+            id: "h".into(),
+            name: "Maître".into(),
+            kind: binome_core::ActorKind::Human,
+        };
+        salle
+            .edit(&moi, "flux", |d| binome_flux::doc::creer(d, &flux))
+            .unwrap()
+    }
+
+    async fn attendre_etat_flux(&self, flux: &str, i: usize, voulu: &str) {
+        let url = format!(
+            "http://{}/api/projects/{}/flux/executions?flux={flux}",
+            self.host, self.project
+        );
+        let mut vu = Value::Null;
+        for _ in 0..200 {
+            let r = http()
+                .get(&url)
+                .header("x-binome-token", TOKEN)
+                .send()
+                .await;
+            vu = r.unwrap().json().await.unwrap();
+            if vu[i]["etat"] == voulu {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("{voulu} attendu : {vu}");
+    }
+}
+
+#[tokio::test]
+async fn a_flow_works_on_the_shown_version_until_it_is_rejected() {
+    let e = sur_le_pc().await;
+    e.regler_apercu(|s| s.preview_tests = binome_store::settings::PreviewTests::Off);
+    e.montree().await;
+    let id = e.flux_ajoute(flux_de_version(false));
+    let mut c = e.join("Maître").await;
+    c.say("dis:Fais un total juste").await;
+    e.quiet().await;
+    // Rejetée : le flux s'arrête, sans rien dire à l'agent d'un échec.
+    e.ok("a1", "demander_avis", json!({ "question": "un" }))
+        .await;
+    e.attendre_etat_flux(&id, 0, "en-cours").await;
+    let refus = e.fails("a1", "pousser", json!({})).await;
+    assert!(
+        refus.contains("Le flux « Compléter » travaille encore"),
+        "{refus}"
+    );
+    c.send(avis("changer")).await;
+    e.attendre_etat_flux(&id, 0, "arretee").await;
+    e.wait_history("arrêtés", |h| {
+        texts(h, "Maître")
+            .iter()
+            .any(|t| t.contains("à changer. Les tests qui tournaient"))
+    })
+    .await;
+    // Une version plus récente prend la place de la précédente.
+    e.ok("a1", "demander_avis", json!({ "question": "deux" }))
+        .await;
+    e.attendre_etat_flux(&id, 0, "en-cours").await;
+    e.ok("a1", "demander_avis", json!({ "question": "trois" }))
+        .await;
+    e.attendre_etat_flux(&id, 1, "arretee").await;
+    // Il sait qui montre quoi, et ce que l'humain a demandé ; il le rend au fil.
+    e.ecrire_fichier("fait", "");
+    e.attendre_etat_flux(&id, 0, "reussie").await;
+    let h = e
+        .wait_history("son compte rendu", |h| {
+            !texts(h, "Flux « Compléter »").is_empty()
+        })
+        .await;
+    let dit = &texts(&h, "Flux « Compléter »")[0];
+    assert!(
+        dit.starts_with("Assistant / trois / montrer / dis:Fais un total juste\n\n"),
+        "{dit}"
+    );
+    assert!(dit.contains("à changer."), "{dit}");
+}
+
+#[tokio::test]
+async fn a_flow_that_refuses_the_version_sends_the_agent_back() {
+    let e = sur_le_pc().await;
+    e.regler_apercu(|s| s.preview_tests = binome_store::settings::PreviewTests::Off);
+    e.montree().await;
+    e.ecrire_fichier("fait", "");
+    e.flux_ajoute(flux_de_version(true));
+    e.ok("a1", "demander_avis", json!({ "question": "un" }))
+        .await;
+    let h = e
+        .wait_history("le refus", |h| {
+            texts(h, "Assistant").iter().any(|t| t.contains("refuse"))
+        })
+        .await;
+    let dit = texts(&h, "Binome").join("\n");
+    assert!(
+        dit.contains("Le flux « Compléter » refuse la version montrée")
+            && dit.contains("Assistant / un / montrer"),
+        "{dit}"
+    );
+}
