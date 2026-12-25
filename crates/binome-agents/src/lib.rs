@@ -15,6 +15,7 @@
 
 pub mod acp;
 pub mod catalog;
+pub mod connexion;
 pub mod container;
 pub mod detect;
 pub mod local;

@@ -356,14 +356,18 @@ pub fn home_copy(root: &Path, harness_id: &str) -> PathBuf {
 /// toucher au PC : seuls les fichiers absents de la copie ou plus récents sur
 /// le PC sont copiés ; les liens symboliques et les chemins absents sont
 /// ignorés. Une erreur sur un fichier est notée et n'arrête pas le reste : la
-/// session démarre avec ce qui a pu être copié.
-pub fn sync_config(home_pc: &Path, dest: &Path, config: &[&str]) {
+/// session démarre avec ce qui a pu être copié. Le fichier `sauf` est laissé à
+/// [`crate::connexion`].
+pub fn sync_config(home_pc: &Path, dest: &Path, config: &[&str], sauf: Option<&str>) {
     for rel in config {
-        sync_entry(home_pc, dest, Path::new(rel));
+        sync_entry(home_pc, dest, Path::new(rel), sauf.map(Path::new));
     }
 }
 
-fn sync_entry(home_pc: &Path, dest: &Path, rel: &Path) {
+fn sync_entry(home_pc: &Path, dest: &Path, rel: &Path, sauf: Option<&Path>) {
+    if sauf == Some(rel) {
+        return;
+    }
     let src = home_pc.join(rel);
     let Ok(meta) = std::fs::symlink_metadata(&src) else {
         return;
@@ -377,7 +381,7 @@ fn sync_entry(home_pc: &Path, dest: &Path, rel: &Path) {
             return;
         };
         for entry in entries.flatten() {
-            sync_entry(home_pc, dest, &rel.join(entry.file_name()));
+            sync_entry(home_pc, dest, &rel.join(entry.file_name()), sauf);
         }
     } else if meta.is_file() {
         let target = dest.join(rel);
@@ -391,7 +395,7 @@ fn sync_entry(home_pc: &Path, dest: &Path, rel: &Path) {
 }
 
 /// Le fichier du PC est-il à copier : absent de la copie, ou plus récent ?
-fn is_newer(src: &std::fs::Metadata, target: &Path) -> bool {
+pub(crate) fn is_newer(src: &std::fs::Metadata, target: &Path) -> bool {
     let Ok(copy) = std::fs::symlink_metadata(target) else {
         return true;
     };
@@ -409,7 +413,7 @@ fn is_newer(src: &std::fs::Metadata, target: &Path) -> bool {
 /// copie est partagée avec le conteneur, où l'agent est root : un lien
 /// symbolique qu'il y aurait posé ne doit pas rediriger nos écritures hors de
 /// la copie.
-fn real_dir(dest: &Path, rel: &Path) -> std::io::Result<PathBuf> {
+pub(crate) fn real_dir(dest: &Path, rel: &Path) -> std::io::Result<PathBuf> {
     let mut path = dest.to_path_buf();
     std::fs::create_dir_all(&path)?;
     for part in rel.components() {
@@ -1212,6 +1216,7 @@ exit 0
             pc.path(),
             dest.path(),
             &[".config/opencode", ".local/share/opencode", ".absent"],
+            None,
         );
 
         assert_eq!(
@@ -1255,7 +1260,7 @@ exit 0
         let pc = tempfile::tempdir().unwrap();
         let dest = tempfile::tempdir().unwrap();
         write(&pc.path().join(".claude.json"), "{}");
-        sync_config(pc.path(), dest.path(), &[".claude.json"]);
+        sync_config(pc.path(), dest.path(), &[".claude.json"], None);
         assert_eq!(read(&dest.path().join(".claude.json")), "{}");
     }
 
@@ -1272,19 +1277,30 @@ exit 0
         set_age(&src, 100);
         set_age(&copy, 10);
         // La copie est plus récente : le conteneur a mis à jour son jeton.
-        sync_config(pc.path(), dest.path(), &[".c"]);
+        sync_config(pc.path(), dest.path(), &[".c"], None);
         assert_eq!(read(&copy), "du conteneur");
         // Le PC change ensuite : il est plus récent, il gagne.
         write(&src, "nouveau du PC");
-        sync_config(pc.path(), dest.path(), &[".c"]);
+        sync_config(pc.path(), dest.path(), &[".c"], None);
         assert_eq!(read(&copy), "nouveau du PC");
         // Un fichier absent de la copie est ajouté, même ancien.
         write(&pc.path().join(".c/b"), "ancien");
         set_age(&pc.path().join(".c/b"), 1000);
-        sync_config(pc.path(), dest.path(), &[".c"]);
+        sync_config(pc.path(), dest.path(), &[".c"], None);
         assert_eq!(read(&dest.path().join(".c/b")), "ancien");
         // Aucune de ces copies n'a touché au PC.
         assert_eq!(read(&src), "nouveau du PC");
+    }
+
+    #[test]
+    fn the_login_is_left_to_the_one_who_renews_it() {
+        let pc = tempfile::tempdir().unwrap();
+        let dest = tempfile::tempdir().unwrap();
+        write(&pc.path().join(".c/reglages"), "du PC");
+        write(&pc.path().join(".c/connexion"), "secret");
+        sync_config(pc.path(), dest.path(), &[".c"], Some(".c/connexion"));
+        assert_eq!(read(&dest.path().join(".c/reglages")), "du PC");
+        assert!(!dest.path().join(".c/connexion").exists());
     }
 
     #[test]
@@ -1298,7 +1314,7 @@ exit 0
             .unwrap();
         std::os::unix::fs::symlink(outside.path(), pc.path().join(".c/dossier")).unwrap();
         std::os::unix::fs::symlink(outside.path(), pc.path().join(".racine")).unwrap();
-        sync_config(pc.path(), dest.path(), &[".c", ".racine"]);
+        sync_config(pc.path(), dest.path(), &[".c", ".racine"], None);
         assert_eq!(read(&dest.path().join(".c/vrai")), "vrai");
         assert!(!dest.path().join(".c/lien").exists());
         assert!(!dest.path().join(".c/dossier").exists());
@@ -1320,7 +1336,7 @@ exit 0
         std::os::unix::fs::symlink(outside.path().join("cible"), dest.path().join(".d/b")).unwrap();
         std::os::unix::fs::symlink(outside.path().join("cible-e"), dest.path().join(".e")).unwrap();
 
-        sync_config(pc.path(), dest.path(), &[".c", ".d", ".e"]);
+        sync_config(pc.path(), dest.path(), &[".c", ".d", ".e"], None);
 
         assert_eq!(
             std::fs::read_dir(outside.path()).unwrap().count(),
@@ -1349,7 +1365,7 @@ exit 0
                 .set_modified(when)
                 .unwrap();
         }
-        sync_config(pc.path(), dest.path(), &[".a"]);
+        sync_config(pc.path(), dest.path(), &[".a"], None);
         assert_eq!(read(&copy), "copie");
     }
 

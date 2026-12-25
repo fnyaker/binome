@@ -403,7 +403,12 @@ impl Session {
             )
             .await;
         *self.shared.sink.lock().unwrap() = None;
-        let result = result.map_err(SessionError::from)?;
+        let result = result.map_err(|e| match e {
+            CallError::Rpc(rpc) if rpc.code == AUTH_REQUIRED => {
+                SessionError::NeedsAuth(rpc.message)
+            }
+            e => e.into(),
+        })?;
         Ok(match result["stopReason"].as_str().unwrap_or("end_turn") {
             "end_turn" => StopReason::EndTurn,
             "cancelled" => StopReason::Cancelled,
@@ -493,8 +498,11 @@ impl From<CallError> for SessionError {
     }
 }
 
+/// Le code ACP « authentification requise ».
+const AUTH_REQUIRED: i64 = -32000;
+
 fn needs_auth(e: &RpcError) -> bool {
-    e.code == -32000 || e.message.to_lowercase().contains("auth")
+    e.code == AUTH_REQUIRED || e.message.to_lowercase().contains("auth")
 }
 
 /// Explique pourquoi le processus s'est arrêté : « (dernières lignes d'erreur) ».

@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::extract::ws::Message;
+use binome_agents::connexion::{Connexion, Suivi};
 use binome_agents::container::{self, Runtime as Engine, RuntimeChoice};
 use binome_agents::{
     AcpCommand, Agents, ContainerRecipe, Event, HANDSHAKE_TIMEOUT, Session, SessionConfig,
@@ -174,6 +175,8 @@ struct Active {
     mcp_names: Vec<String>,
     /// Le proxy et les relais d'un conteneur filtré, fermés avec la session.
     _gate: Option<Gate>,
+    /// Garde à jour la connexion que voit le conteneur.
+    _suivi: Option<Suivi>,
     /// Ce que l'on sait de son contexte.
     track: Mutex<contexte::Track>,
 }
@@ -864,10 +867,7 @@ impl Inner {
         {
             Ok(active) => active,
             Err(SessionError::NeedsAuth(detail)) => {
-                let text = format!(
-                    "L'agent « {} » doit se connecter dans son harness : {detail}",
-                    agent.name
-                );
+                let text = deconnecte(&agent, &detail);
                 return self.fail(agent_id, AgentState::NeedsAuth, &text, &detail);
             }
             Err(e) => {
@@ -1030,8 +1030,18 @@ impl Inner {
                     rt.session = None;
                 }
                 self.publish_context(&mut st, agent_id, None);
-                let text = format!("L'agent « {} » a rencontré une erreur : {e}", agent.name);
-                self.set_state(&mut st, agent_id, AgentState::Error, Some(e.to_string()));
+                let (state, detail, text) = match e {
+                    SessionError::NeedsAuth(detail) => {
+                        let text = deconnecte(&agent, &detail);
+                        (AgentState::NeedsAuth, detail, text)
+                    }
+                    e => (
+                        AgentState::Error,
+                        e.to_string(),
+                        format!("L'agent « {} » a rencontré une erreur : {e}", agent.name),
+                    ),
+                };
+                self.set_state(&mut st, agent_id, state, Some(detail));
                 self.post_system(&mut st, &text);
             }
         }
@@ -1109,15 +1119,16 @@ impl Inner {
                         harness.name
                     ));
                 };
-                Launch::Container(ContainerPlan {
+                Launch::Container(Box::new(ContainerPlan {
                     runtime,
                     harness_id: harness.id,
                     harness_name: harness.name,
+                    command: harness.path.clone(),
                     recipe,
                     pc_home: self.agents.home(),
                     resources: resources(&effective),
                     filtered: effective.network != NetworkMode::Unlimited,
-                })
+                }))
             }
         };
         let agent_names = project.agents.iter().map(|a| a.name.clone()).collect();
@@ -1221,13 +1232,19 @@ impl Inner {
         }
         let cwd = key.place.workdir.clone();
         std::fs::create_dir_all(&cwd).map_err(SessionError::Spawn)?;
-        let (mut command, agent_cwd, cleanup, gate) = match launch {
-            Launch::Pc(command) => (command, None, None, None),
+        let (mut command, agent_cwd, cleanup, gate, suivi) = match launch {
+            Launch::Pc(command) => (command, None, None, None, None),
             Launch::Container(plan) => {
-                let (command, cleanup, gate) = self
+                let (command, cleanup, gate, suivi) = self
                     .container_launch(agent, &plan, &cwd, &key.place.folders, &secrets, &externes)
                     .await?;
-                (command, Some(CONTAINER_WORKDIR.into()), Some(cleanup), gate)
+                (
+                    command,
+                    Some(CONTAINER_WORKDIR.into()),
+                    Some(cleanup),
+                    gate,
+                    suivi,
+                )
             }
         };
         // Les valeurs passent par l'environnement du processus lancé : celui
@@ -1270,6 +1287,7 @@ impl Inner {
             secret_names: secrets.into_iter().map(|(name, _)| name).collect(),
             mcp_names,
             _gate: gate,
+            _suivi: suivi,
             track: Mutex::default(),
         });
         let mut st = self.state.lock().unwrap();
@@ -1296,7 +1314,7 @@ impl Inner {
         extra: &[Checked],
         secrets: &[(String, String)],
         externes: &Externes,
-    ) -> Result<(AcpCommand, AcpCommand, Option<Gate>), SessionError> {
+    ) -> Result<(AcpCommand, AcpCommand, Option<Gate>, Option<Suivi>), SessionError> {
         let failed =
             |what: &str, e: std::io::Error| SessionError::Container(format!("{what} : {e}"));
         // Le moteur veut des chemins absolus pour monter des dossiers.
@@ -1318,12 +1336,19 @@ impl Inner {
 
         let home_copy = container::home_copy(&root, plan.harness_id);
         std::fs::create_dir_all(&home_copy).map_err(|e| failed("Configuration du conteneur", e))?;
+        let mut suivi = None;
         if let Some(home) = plan.pc_home.clone() {
-            let (copy, recipe) = (home_copy.clone(), plan.recipe);
+            let (pc, copy, recipe) = (home.clone(), home_copy.clone(), plan.recipe);
             let _ = tokio::task::spawn_blocking(move || {
-                container::sync_config(&home, &copy, recipe.config)
+                container::sync_config(&pc, &copy, recipe.config, recipe.login.map(|l| l.file))
             })
             .await;
+            if let Some(login) = plan.recipe.login {
+                let mut connexion =
+                    Connexion::new(login, home, home_copy.clone(), plan.command.clone());
+                connexion.tenir().await;
+                suivi = Some(connexion.suivre());
+            }
         }
 
         let mounts: Vec<container::Mount> = extra
@@ -1381,6 +1406,7 @@ impl Inner {
             ),
             container::remove_command(&plan.runtime, &name),
             gate,
+            suivi,
         ))
     }
 
@@ -1654,7 +1680,21 @@ struct Resolved {
 enum Launch {
     /// Commande ACP du harness détecté.
     Pc(AcpCommand),
-    Container(ContainerPlan),
+    Container(Box<ContainerPlan>),
+}
+
+/// Ce que l'humain lit quand un harness a perdu sa connexion.
+fn deconnecte(agent: &ProjectAgent, detail: &str) -> String {
+    match binome_agents::catalog::agent(&agent.harness).and_then(|h| Some((h.name, h.sign_in?))) {
+        Some((harness, commande)) => format!(
+            "L'agent « {} » n'est plus connecté à {harness} ({detail}). Sur le PC, lance « {commande} » dans un terminal, puis renvoie ton message.",
+            agent.name
+        ),
+        None => format!(
+            "L'agent « {} » doit se connecter dans son harness : {detail}",
+            agent.name
+        ),
+    }
 }
 
 /// Ce qu'il faut pour lancer un harness dans un conteneur.
@@ -1662,6 +1702,8 @@ struct ContainerPlan {
     runtime: Engine,
     harness_id: &'static str,
     harness_name: &'static str,
+    /// La commande du harness sur le PC, qui renouvelle sa connexion.
+    command: std::path::PathBuf,
     recipe: ContainerRecipe,
     /// Dossier personnel du PC, d'où la configuration du harness est copiée.
     pc_home: Option<std::path::PathBuf>,

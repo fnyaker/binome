@@ -59,7 +59,8 @@ modèle, effort). Le premier agent du projet est l'agent par défaut.
 - Stop : notification `session/cancel` ; les demandes d'autorisation en cours
   reçoivent `cancelled`.
 - `session/new` en erreur d'authentification (code -32000 ou message contenant
-  « auth ») → état `needsAuth` avec détail.
+  « auth »), ou `session/prompt` par le code -32000 → état `needsAuth` avec
+  détail, et la commande pour se reconnecter si on la connaît.
 - Les processus d'un projet s'arrêtent quand la salle du projet se ferme ou que
   le projet est supprimé ; un agent retiré ou modifié (harness, modèle, effort)
   voit sa session relancée au message suivant.

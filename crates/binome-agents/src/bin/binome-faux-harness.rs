@@ -32,6 +32,7 @@
 //!   `Contexte : {n} élément(s)` ;
 //! - il annonce la commande `compact` juste après `session/new`, sauf avec
 //!   `--sans-compact` ; un choix d'option inconnu est refusé ;
+//! - `connexion-perdue` : le tour échoue, la connexion est refusée ;
 //! - `usage:<used>/<size>` envoie `usage_update` et répond `Usage : used/size` ;
 //! - le prompt `/compact` compacte (`compaction_update` en cours, un morceau
 //!   de résumé, terminé), annonce 1 000 jetons utilisés et répond
@@ -319,6 +320,10 @@ fn read_loop(shared: &Arc<Shared>, replies: Sender<Value>) {
                 }
                 if !shared.images && !images(&msg["params"]).is_empty() {
                     shared.fail(&id, -32602, "ce harness n'accepte pas d'image");
+                    continue;
+                }
+                if last_block(&msg["params"]) == "connexion-perdue" {
+                    shared.fail(&id, -32000, "jeton refusé");
                     continue;
                 }
                 shared.cancelled.store(false, Ordering::SeqCst);
