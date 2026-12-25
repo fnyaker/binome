@@ -6,7 +6,7 @@ Le moteur est écrit en Rust et sert une interface web sur `127.0.0.1`. Le docum
 
 ## Lancer
 
-Prérequis : Rust 1.88 ou plus récent, Node.js 20.19 ou 22.12 et plus récent, et de quoi compiler le moteur de dictée (cmake, un compilateur C++ et libclang).
+Prérequis : Rust 1.89 ou plus récent, Node.js 20.19 ou 22.12 et plus récent, et de quoi compiler le moteur de dictée (cmake, un compilateur C++ et libclang).
 
 ```sh
 cd web && npm install && npm run build && cd ..
@@ -150,6 +150,8 @@ Modèles de cartes (voir [docs/modeles.md](docs/modeles.md)) : une bibliothèque
 Flux de travail (voir [docs/flux.md](docs/flux.md)) : quatorze sortes d'étapes, branches en parallèle, boucles bornées, sous-flux, essai d'une étape seule, historique et arrêt ; huit déclencheurs en plus du bouton ; les agents les lisent, les écrivent (avec l'accord de l'humain) et les lancent par MCP, une carte par `binome.flux.lancer`. Le déclencheur « avant l'envoi de code » relit ce qu'un push emporte, avant l'accord de l'humain.
 
 Code et Git (voir [docs/code.md](docs/code.md)) : une carte « Code » suit en direct ce que les agents changent, garde une version de chaque tour (sans toucher au dépôt du projet), l'annule en entier, par fichier ou par bloc ; l'humain y modifie, propose, cite et commente, commite et pousse. Un agent commite et pousse avec son accord. Git tourne dans un conteneur sans réseau quand les agents y sont ; seul l'envoi part du PC.
+
+Fichiers (voir [docs/fichier.md](docs/fichier.md)) : une carte « Fichier » montre n'importe quel fichier du projet, suit ses changements et garde ses versions. Un fichier déposé dans le canevas s'y ouvre, et un agent en ouvre un chez l'humain avec `montrer_fichier`.
 
 Thème (voir [docs/theme.md](docs/theme.md)) : langage « Sillon » du guide UI/UX, thèmes Encre (sombre) et Papier (clair), un seul accent citron vert (un accent propre par projet ou pour l'application, corrigé à 4,5:1), polices embarquées, un seul fichier de jetons (`web/src/theme/jetons.css`) ; la feuille `/binome.css` (polices, jetons, composants de base) est servie pour les cartes HTML.
 

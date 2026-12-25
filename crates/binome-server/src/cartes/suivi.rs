@@ -47,8 +47,8 @@ impl Room {
         let surveiller = changees
             .iter()
             .any(|(_, c, _)| c.manifeste.a_des_fichiers());
-        // La surveillance du code suit la carte Code.
-        if changees.iter().any(|(_, c, _)| c.manifeste.code) {
+        // La surveillance du code suit les cartes Code et Fichier.
+        if changees.iter().any(|(_, c, _)| c.manifeste.suit_le_code()) {
             self.chat().code().carte(true);
         } else if partie && self.chat().code().a_une_carte() {
             self.regler_code();
@@ -61,10 +61,10 @@ impl Room {
         }
     }
 
-    /// La carte Code est-elle là ? Le disque se surveille pour elle.
+    /// Une carte Code ou Fichier est-elle là ? Le disque se surveille pour elle.
     pub(crate) fn regler_code(&self) {
         let cartes = self.read(binome_core::bus::cartes_du_projet);
-        let existe = cartes.iter().any(|c| c.manifeste.code);
+        let existe = cartes.iter().any(|c| c.manifeste.suit_le_code());
         self.chat().code().carte(existe);
     }
 

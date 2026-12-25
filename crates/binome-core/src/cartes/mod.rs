@@ -5,7 +5,6 @@
 
 mod couleurs;
 mod doc;
-mod fichier;
 mod page;
 mod remplacements;
 
@@ -22,7 +21,6 @@ use crate::schema;
 
 pub use couleurs::couleurs_en_dur;
 pub use doc::{Carte, creer, ecrire_etat, ecrire_valeur, editer, lire, remettre, texte};
-pub use fichier::{Affichage, carte_fichier};
 pub use page::{Page, page};
 pub use remplacements::{Edition, Remplacement, lire_remplacements, planifier};
 
@@ -135,6 +133,9 @@ pub struct Manifest {
     pub navigateur: bool,
     /// La carte montre le code du projet et ses versions (`docs/code.md`).
     pub code: bool,
+    /// La carte montre un fichier du projet, celui de son paramètre
+    /// `chemin` (`docs/fichier.md`).
+    pub fichier: bool,
     /// Les flux de travail que la carte peut lancer, par leur nom
     /// (`docs/flux.md`).
     pub flux: Vec<String>,
@@ -174,6 +175,11 @@ impl Manifest {
                         .as_bool()
                         .ok_or("manifeste.code vaut true ou false.")?;
                 }
+                "fichier" => {
+                    m.fichier = valeur
+                        .as_bool()
+                        .ok_or("manifeste.fichier vaut true ou false.")?;
+                }
                 "flux" => m.flux = textes(cle, valeur)?,
                 "editeurFlux" => {
                     m.editeur_flux = valeur
@@ -188,7 +194,7 @@ impl Manifest {
                 }
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, flux, editeurFlux."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, fichier, flux, editeurFlux."
                     ));
                 }
             }
@@ -233,6 +239,9 @@ impl Manifest {
         if self.code {
             o.insert("code".into(), json!(true));
         }
+        if self.fichier {
+            o.insert("fichier".into(), json!(true));
+        }
         if self.editeur_flux {
             o.insert("editeurFlux".into(), json!(true));
         }
@@ -243,6 +252,12 @@ impl Manifest {
             );
         }
         Value::Object(o)
+    }
+
+    /// La carte montre-t-elle les fichiers du projet par l'API du code ? Le
+    /// disque se surveille pour elle.
+    pub fn suit_le_code(&self) -> bool {
+        self.code || self.fichier
     }
 
     /// La carte peut-elle lancer ce flux ?
@@ -682,6 +697,25 @@ mod tests {
     }
 
     #[test]
+    fn a_card_may_show_one_file_of_the_project() {
+        let v = json!({ "fichier": true });
+        let m = Manifest::lire(&v).unwrap();
+        assert!(m.fichier && !m.code);
+        assert!(m.suit_le_code(), "le disque se surveille pour elle");
+        assert_eq!(m.json(), v);
+        assert!(!m.a_des_fichiers(), "elle passe par l'API du code");
+        let code = Manifest::lire(&json!({ "code": true })).unwrap();
+        assert!(code.suit_le_code() && !code.fichier);
+        let non = Manifest::lire(&json!({ "fichier": false })).unwrap();
+        assert!(!non.suit_le_code());
+        assert_eq!(non.json(), json!({}));
+        assert_eq!(
+            Manifest::lire(&json!({ "fichier": "a.md" })).unwrap_err(),
+            "manifeste.fichier vaut true ou false."
+        );
+    }
+
+    #[test]
     fn a_browser_card_says_so() {
         let v = json!({ "navigateur": true });
         let m = Manifest::lire(&v).unwrap();
@@ -729,7 +763,7 @@ mod tests {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, flux, editeurFlux."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, fichier, flux, editeurFlux."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),

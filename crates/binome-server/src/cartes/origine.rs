@@ -27,9 +27,9 @@ pub(crate) type Sujet = (String, String);
 
 /// Un billet appartient à qui l'a reçu : un appareil, ou le PC (`None`). Il
 /// s'éteint ainsi avec l'appareil, sans toucher à ceux des autres.
-type Cle = (Sujet, Option<Associe>);
+pub(super) type Cle = (Sujet, Option<Associe>);
 /// billet → clé, et clé → billet.
-type Billets = (HashMap<String, Cle>, HashMap<Cle, String>);
+pub(super) type Billets = (HashMap<String, Cle>, HashMap<Cle, String>);
 
 /// Le port de l'origine des cartes, les billets des pages et les jetons
 /// des fichiers.
@@ -43,11 +43,18 @@ pub(crate) struct Origine {
     jetons: Mutex<Billets>,
     /// Ceux des aperçus.
     apercus: Mutex<Billets>,
+    /// Ceux des pages HTML du projet (voir [`super::pages`]).
+    pub(super) pages: Mutex<Billets>,
 }
 
 /// Le billet de `lecteur` dans `b` : aléatoire, le même tant que le moteur
 /// tourne.
-fn billet_de(b: &Mutex<Billets>, projet: &str, objet: &str, lecteur: Option<Associe>) -> String {
+pub(super) fn billet_de(
+    b: &Mutex<Billets>,
+    projet: &str,
+    objet: &str,
+    lecteur: Option<Associe>,
+) -> String {
     let mut b = b.lock().unwrap();
     let cle = ((projet.to_string(), objet.to_string()), lecteur);
     if let Some(billet) = b.1.get(&cle) {
@@ -62,7 +69,7 @@ fn billet_de(b: &Mutex<Billets>, projet: &str, objet: &str, lecteur: Option<Asso
 /// Ce que montre un billet présenté depuis `p`, et ce qui arrêtera la réponse.
 /// `None` : inconnu, présenté ailleurs que chez son lecteur, ou celui-ci n'a
 /// plus accès. À vérifier à chaque requête.
-fn sujet_de(
+pub(super) fn sujet_de(
     b: &Mutex<Billets>,
     billet: &str,
     p: Provenance,
@@ -146,6 +153,7 @@ pub(crate) fn router(state: AppState) -> Router {
         .route("/assets/{fichier}", get(police))
         .route("/bibliotheques/{fichier}", get(bibliotheque))
         .route("/f/{jeton}/{*chemin}", get(fichier_de_carte))
+        .route("/h/{billet}/{*chemin}", get(super::pages::servir))
         .fallback(|| async { StatusCode::NOT_FOUND })
         .layer(middleware::from_fn_with_state(state.clone(), nom_local))
         .with_state(state)
@@ -202,6 +210,21 @@ struct PageQuery {
     theme: Option<String>,
 }
 
+/// L'origine que nomme une requête : `http://127.0.0.1:7071`.
+pub(super) fn origine_demandee(headers: &HeaderMap) -> String {
+    let hote = headers
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("localhost");
+    // Un autre appareil ne vient qu'en HTTPS.
+    let schema = if is_local_authority(hote) || est_nom_de_carte(hote) {
+        "http"
+    } else {
+        "https"
+    };
+    format!("{schema}://{hote}")
+}
+
 async fn page(
     State(s): State<AppState>,
     Path(billet): Path<String>,
@@ -224,18 +247,8 @@ async fn page(
         .effective_project()
         .map_or(CardNetwork::Ask, |e| e.card_network);
     let reseau = room.reseau(&carte, defaut);
-    let hote = headers
-        .get(header::HOST)
-        .and_then(|h| h.to_str().ok())
-        .unwrap_or("localhost");
-    // Un autre appareil ne vient qu'en HTTPS.
-    let schema = if is_local_authority(hote) || est_nom_de_carte(hote) {
-        "http"
-    } else {
-        "https"
-    };
     let csp = cartes::csp(
-        &format!("{schema}://{hote}"),
+        &origine_demandee(&headers),
         reseau.ouvert(),
         carte.manifeste.a_des_fichiers(),
         carte.manifeste.a_un_ouvrier(),

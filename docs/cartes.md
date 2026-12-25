@@ -78,12 +78,14 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   (voir [navigateur.md](navigateur.md)) ;
 - `code` : `true` ; l'interface montre alors les fichiers du projet, leurs
   versions et Git (voir [code.md](code.md)) ;
+- `fichier` : `true` ; l'interface montre alors le fichier du paramètre
+  `chemin` (voir [fichier.md](fichier.md)) ;
 - `flux` : les flux de travail que la carte peut lancer, par leur nom ;
   `editeurFlux` et `demandeFlux` : l'interface montre alors les flux du projet,
   ou une question d'un flux (voir [flux.md](flux.md)) ;
 - une autre clé est refusée (« Clé inconnue dans le manifeste : « x ». Clés
   possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers,
-  fichiersEcrits, apercu, navigateur, code, flux, editeurFlux. »), pour
+  fichiersEcrits, apercu, navigateur, code, fichier, flux, editeurFlux. »), pour
   qu'une faute de frappe ne passe pas inaperçue.
 
 ## 2. Rendu et isolement
@@ -803,15 +805,13 @@ projet, par défaut `deposes`, relatif, sans `..` ni dossier caché), sous un
 nom libre (`photo.png`, puis `photo (2).png`…, jamais d'écrasement ; le nom
 est nettoyé : 120 caractères et 240 octets au plus, sans caractère de
 contrôle ni point de tête), et pose à
-l'endroit du dépôt une carte liée qui le montre : une image, le texte (si ses
-8 premiers Kio sont du texte), sinon son nom et sa taille. L'original n'est
+l'endroit du dépôt une carte Fichier qui le montre et le suit (voir
+[fichier.md](fichier.md)). L'original n'est
 jamais déplacé (le navigateur n'en donne qu'une copie). Certains
 s'ouvrent dans leur modèle : `.csv` et `.tsv` dans Tableau, `.mmd` et `.mermaid`
 dans Diagramme, `.dxf` dans Vue 2D, `.step`, `.stl`, `.3mf`, `.obj`, `.glb` et
 leurs pareils dans Vue 3D, `.kicad_sch` et `.kicad_pcb` dans Électronique. Plusieurs fichiers :
-une carte chacun, en cascade. La carte du fichier est une carte ordinaire
-(`binome_core::cartes::carte_fichier`, manifeste `{ fichiers: [chemin] }`),
-qui suit son fichier ; le vrai modèle « Fichier » vient avec le chantier 13.
+une carte chacun, en cascade.
 
 Coller une image dans le canevas (hors d'un champ) la copie de même et pose sa
 carte au centre de la vue. Collée ou déposée dans la conversation, elle se joint
@@ -834,9 +834,9 @@ inconnu aussi (404).
 | Intégration (`tests/chat/cartes.rs`) | chaque outil MCP avec ses erreurs ; historique et retour ; erreurs et message au créateur ; demande du réseau et approbation ; `modifier` et `demander` d'une carte ; projet archivé ; origine des cartes (page, en-têtes, CSP, billets, hôte, fichiers statiques, rien d'autre) ; vérification d'un manifeste |
 | Intégration (`tests/chat/essai.rs`), navigateur (`e2e/echanges.spec.ts`) | `essayer_carte` : gestes, refus, image, console, erreurs, événements, billet, taille de téléphone ; avec un faux Chromium, puis pour de vrai |
 | Front (`cartes/pont-carte.ts`, `cartes/pont.ts`, `cartes/droits.ts`, `cartes/garde.ts`, `sync.ts`) | les deux côtés du pont avec un `postMessage` simulé : appels, réponses, sources refusées, limites, état, thème, erreurs, bus (émettre, s'abonner, dernière valeur, ordre, refus) ; droits ; chien de garde ; remise des événements du bus |
-| Unitaires (`binome-core`, `fichiers`, `cartes/fichier`) | chemins et leurs refus, motifs (`*`, `?`, `**`, `{a,b}`) et leurs expressions, base et récursivité, motifs du manifeste, noms libres d'un dépôt, texte ou image, tailles lisibles, dossier des fichiers déposés, carte d'un fichier sans couleur en dur |
+| Unitaires (`binome-core`, `fichiers`) | chemins et leurs refus, motifs (`*`, `?`, `**`, `{a,b}`) et leurs expressions, base et récursivité, motifs du manifeste, noms libres d'un dépôt, texte ou image, tailles lisibles, dossier des fichiers déposés |
 | Unitaires (`binome-server`, `fichiers`, `surveillance`) | racines, liens symboliques qui sortent, lecture seule, dossiers créés à l'écriture, liste bornée, gros fichiers, dépôt sans écrasement ni reste en cas d'échec ; regroupement des rafales, événements ignorés, surveillance d'un dossier temporaire (création, dossier qui apparaît après coup) |
-| Intégration (`tests/chat/fichiers.rs`) | lire, lister et refus (motifs, `..`, lien symbolique) ; dossiers supplémentaires selon le créateur ; gros fichier par son adresse sur l'origine des cartes ; écrire avec accord, refus et projet archivé ; approbation automatique ; messages d'un changement sur le disque ; dépôt et carte liée ; réglage `dropFolder` ; outils et manifeste |
+| Intégration (`tests/chat/fichiers.rs`) | lire, lister et refus (motifs, `..`, lien symbolique) ; dossiers supplémentaires selon le créateur ; gros fichier par son adresse sur l'origine des cartes ; écrire avec accord, refus et projet archivé ; approbation automatique ; messages d'un changement sur le disque ; dépôt et sa carte ; réglage `dropFolder` ; outils et manifeste |
 | Navigateur (`e2e/fichiers.spec.ts`) | une carte liée à un fichier texte le relit quand il change sur le disque, sans se recharger ; agrandir, Échap (page et carte), plein écran ; un fichier glissé est copié (sans écrasement) et sa carte le montre et le suit ; une image collée dans le canevas |
 | Navigateur (`e2e/cartes.spec.ts`) | une carte qui affiche un état partagé modifié par un agent ; une carte qui tente `fetch` vers l'API et lit `parent.document`, et échoue ; une carte qui boucle est figée et se recharge ; l'éditeur et le retour à une version ; `e2e/bus.spec.ts` : une carte « Curseur » du sous-canevas Électronique pilote, par la portée projet, une carte « Graphique » du sous-canevas Firmware ouvert dans un autre onglet, et la dernière valeur arrive à une carte créée après coup et après un rechargement |
 

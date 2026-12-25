@@ -26,7 +26,7 @@ impl Env {
         )
     }
 
-    fn json(&self, id: &str) -> Value {
+    pub(super) fn json(&self, id: &str) -> Value {
         self.doc(|d| serde_json::to_value(d.get_deep_value()).unwrap())["elements"][id].clone()
     }
 
@@ -83,14 +83,14 @@ async fn an_agent_finds_and_reads_the_models() {
     let e = env(two_agents()).await;
     let liste = e.ok("a1", "lister_modeles", json!({})).await;
     let lignes: Vec<&str> = liste.lines().collect();
-    assert_eq!(lignes.len(), 13);
+    assert_eq!(lignes.len(), 14);
     assert!(
         lignes[0].starts_with("- kanban (carte, livré, version 2) : Des colonnes")
             && lignes[0].ends_with("Paramètres : colonnes."),
         "{liste}"
     );
-    assert!(lignes[12].starts_with("- appareil-electronique (canevas, livré, version 2)"));
-    assert!(!lignes[11].contains("Paramètres"));
+    assert!(lignes[13].starts_with("- appareil-electronique (canevas, livré, version 2)"));
+    assert!(!lignes[12].contains("Paramètres"));
 
     let lu = e
         .ok("a1", "lire_modele", json!({ "modele": "kanban" }))
@@ -480,7 +480,7 @@ async fn the_human_uses_the_library() {
         (json!("kanban"), json!("livre"), json!(false))
     );
     assert_eq!(liste[0]["parametres"][0]["nom"], "colonnes");
-    assert_eq!(liste[12]["canevas"], true);
+    assert_eq!(liste[13]["canevas"], true);
     assert!(liste[0].get("js").is_none());
 
     let (s, r) = e
@@ -700,7 +700,12 @@ async fn a_dropped_file_opens_in_the_card_made_for_it() {
         assert_eq!(el["modele"]["id"], modele, "{nom}");
         assert_eq!(el["parametres"]["fichier"], format!("deposes/{nom}"));
     }
-    assert!(deposer("a.txt").await.get("modele").is_none());
+    // Le reste s'ouvre dans la carte Fichier.
+    for nom in ["a.txt", "rapport.pdf", "sans-extension"] {
+        let el = deposer(nom).await;
+        assert_eq!(el["modele"]["id"], "fichier", "{nom}");
+        assert_eq!(el["parametres"]["chemin"], format!("deposes/{nom}"));
+    }
 }
 
 #[tokio::test]

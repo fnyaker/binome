@@ -242,6 +242,20 @@ pub enum ServerMsg {
         state: AgentState,
         detail: Option<String>,
     },
+    /// Un agent montre un fichier à l'humain (outil `montrer_fichier`, voir
+    /// `docs/fichier.md`) : sa carte Fichier, et où regarder dedans.
+    MontrerFichier {
+        carte: String,
+        chemin: String,
+        /// À partir de 1.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ligne: Option<u32>,
+        /// En secondes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        instant: Option<f64>,
+    },
     /// Un agent demande l'autorisation de faire quelque chose.
     Permission(Permission),
     /// La demande d'autorisation a reçu sa réponse (ou est caduque).
@@ -723,6 +737,28 @@ mod tests {
             serde_json::json!({ "type": "code", "fichiers": ["a.rs"], "versions": true, "git": false, "propositions": false })
         );
         assert!(json(&msg(None))["fichiers"].is_null());
+    }
+
+    #[test]
+    fn showing_a_file_only_says_the_places_it_knows() {
+        let msg = |page, ligne, instant| ServerMsg::MontrerFichier {
+            carte: "c1".into(),
+            chemin: "a.pdf".into(),
+            page,
+            ligne,
+            instant,
+        };
+        assert_eq!(
+            json(&msg(None, None, None)),
+            serde_json::json!({ "type": "montrerFichier", "carte": "c1", "chemin": "a.pdf" })
+        );
+        assert_eq!(
+            json(&msg(Some(3), Some(4), Some(84.5))),
+            serde_json::json!({
+                "type": "montrerFichier", "carte": "c1", "chemin": "a.pdf",
+                "page": 3, "ligne": 4, "instant": 84.5
+            })
+        );
     }
 
     #[test]

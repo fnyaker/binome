@@ -665,9 +665,13 @@ async fn a_dropped_file_is_copied_and_shown_by_a_linked_card() {
     assert_eq!(lue.createur, None, "une carte de l'humain");
     assert_eq!(
         lue.manifeste.json(),
-        json!({ "fichiers": ["deposes/photo.png"] })
+        json!({ "fichier": true, "ecoute": { "projet/fichier": "fichier" } })
     );
-    assert!(lue.code.js.contains("const sorte = \"image\";"));
+    assert_eq!((lue.element.w, lue.element.h), (640.0, 520.0));
+    assert_eq!(
+        e.json(&carte)["parametres"],
+        json!({ "chemin": "deposes/photo.png" })
+    );
     let tail = e.journal_tail();
     assert_eq!(tail.summary, "fichier déposé");
     // Le même nom : une copie à côté, sans écraser.
@@ -675,27 +679,6 @@ async fn a_dropped_file_is_copied_and_shown_by_a_linked_card() {
         .deposer(&[("nom", "photo.png"), ("canevas", "root")], "autre")
         .await;
     assert_eq!(json_de(&body)["chemin"], "deposes/photo (2).png");
-    // Un texte, un binaire inconnu.
-    let (_, body) = e
-        .deposer(&[("nom", "lisez-moi.md"), ("canevas", "root")], "# Titre")
-        .await;
-    let texte = json_de(&body)["carte"].as_str().unwrap().to_string();
-    assert!(
-        e.carte_lue(&texte)
-            .code
-            .js
-            .contains("const sorte = \"texte\";")
-    );
-    let (_, body) = e
-        .deposer(&[("nom", "piece.bin"), ("canevas", "root")], vec![0u8, 1])
-        .await;
-    let autre = json_de(&body)["carte"].as_str().unwrap().to_string();
-    assert!(
-        e.carte_lue(&autre)
-            .code
-            .js
-            .contains("const sorte = \"autre\";")
-    );
     // Collé dans le fil : la copie, sans carte.
     let (s, body) = e.deposer(&[("nom", "capture.png")], "img").await;
     assert_eq!(s, 200, "{body}");
@@ -703,11 +686,6 @@ async fn a_dropped_file_is_copied_and_shown_by_a_linked_card() {
         json_de(&body),
         json!({ "chemin": "deposes/capture.png", "carte": null })
     );
-    // La carte relit le fichier déposé.
-    let (_, body) = e
-        .fichiers_get(&texte, "lire", &[("chemin", "deposes/lisez-moi.md")])
-        .await;
-    assert_eq!(json_de(&body)["texte"], "# Titre");
 
     // Les refus.
     let (s, body) = e.deposer(&[("canevas", "root")], "x").await;

@@ -71,7 +71,8 @@ plus reste dans la liste, marquée « ancienne version ».
 ## 4. Outils des agents
 
 - `montrer_fichier { chemin, page?, ligne?, instant? }` : ouvre le fichier chez l'humain, dans
-  sa carte Fichier si elle existe, sinon dans une nouvelle, posée à une place libre.
+  sa carte Fichier si elle existe, sinon dans une nouvelle, posée à une place libre. Un agent ne
+  montre que ce qu'il voit ; la réponse dit si l'humain n'a pas le projet ouvert.
 - `annotations { chemin?, toutes? }` : celles qui sont ouvertes (`toutes` : aussi les résolues),
   avec leur id, leur place, leur extrait et leurs réponses.
 - `repondre_annotation { id, message?, resoudre? }`.
@@ -114,6 +115,21 @@ type Infos = {
 | `POST document/preparer` | construit l'image ; même réponse |
 | `GET document/pdf?chemin=&version=&cote=` | le PDF, avec `Range` |
 | `GET recents` | `{ chemin, quand }[]` : 30 au plus, les derniers changés |
+
+Ce que l'interface doit savoir de ces routes :
+
+- `ecriture` vaut `false` pour une version, un projet archivé et un dossier en lecture seule. Un texte
+  de plus de 1 Mio, ou qui n'en est pas un, a la vue `autre`.
+- Une version dont le contenu n'a pas été gardé répond **410**, avec la raison en texte ; une version ou
+  un côté qui n'a pas ce fichier, 404 (`existe: false` dans `infos` pour un côté vide).
+- `PUT octets` rend `{ empreinte }`, la base de l'enregistrement suivant. `base` vide : le fichier ne
+  doit pas exister encore. Le 409 est un texte simple, sans différence ; 413 au-delà de 50 Mio.
+- `page-html` : l'adresse est `/h/<billet>/<nom>` ; les voisins viennent du disque, même pour une
+  ancienne version de la page. 400 si le fichier n'est pas du HTML, 503 sans origine des cartes.
+- `classeur` : les nombres ont un point décimal, les dates s'écrivent `2026-12-25 14:30`, les booléens
+  `VRAI` et `FAUX` ; une formule montre sa dernière valeur ; les feuilles masquées sont listées. 404 pour
+  une feuille inconnue, 400 pour un fichier illisible ou protégé, 413 pour un classeur trop gros
+  (50 Mio, ou trop une fois décompressé).
 
 `montrer_fichier` envoie `{ type: "montrerFichier", carte, chemin, page?, ligne?, instant? }` : les clients
 qui regardent ce projet vont à la carte (un avis seulement, si l'humain est en train d'écrire).

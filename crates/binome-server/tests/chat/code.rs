@@ -7,7 +7,12 @@ use super::securite::app_approval;
 use super::*;
 
 impl Env {
-    async fn code_api(&self, methode: &str, reste: &str, corps: Option<Value>) -> (u16, String) {
+    pub(super) async fn code_api(
+        &self,
+        methode: &str,
+        reste: &str,
+        corps: Option<Value>,
+    ) -> (u16, String) {
         let url = format!(
             "http://{}/api/projects/{}/code/{reste}",
             self.host, self.project
@@ -22,14 +27,14 @@ impl Env {
         (r.status().as_u16(), r.text().await.unwrap())
     }
 
-    async fn code_get(&self, reste: &str) -> Value {
+    pub(super) async fn code_get(&self, reste: &str) -> Value {
         let (statut, corps) = self.code_api("GET", reste, None).await;
         assert_eq!(statut, 200, "{reste} : {corps}");
         json_de(&corps)
     }
 
     /// Les versions, la plus récente d'abord : « auteur : titre [fichiers] ».
-    async fn versions(&self) -> Vec<String> {
+    pub(super) async fn versions(&self) -> Vec<String> {
         let v = self.code_get("versions").await;
         let mot = |v: &Value| v.as_str().unwrap().to_string();
         v.as_array()

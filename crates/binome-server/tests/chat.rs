@@ -42,6 +42,8 @@ mod contexte;
 mod depot;
 #[path = "chat/essai.rs"]
 mod essai;
+#[path = "chat/fichier.rs"]
+mod fichier;
 #[path = "chat/fichiers.rs"]
 mod fichiers;
 #[path = "chat/flux.rs"]
@@ -2354,6 +2356,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "fichiers_modifies_par_humain",
             "propositions",
             "repondre_proposition",
+            "montrer_fichier",
             "commiter",
             "pousser",
             "lister_flux",
@@ -3535,6 +3538,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "fichiers_modifies_par_humain",
             "propositions",
             "repondre_proposition",
+            "montrer_fichier",
             "commiter",
             "pousser",
             "lister_flux",
@@ -4616,6 +4620,7 @@ async fn the_tool_list_depends_on_the_role() {
         "fichiers_modifies_par_humain",
         "propositions",
         "repondre_proposition",
+        "montrer_fichier",
         "commiter",
         "pousser",
         "lister_flux",
@@ -4962,7 +4967,7 @@ async fn the_first_prompt_tells_each_agent_its_role() {
     let first = e.prompts_of("Assistant")[0][0].clone();
     assert!(
         first.ends_with(
-            "réponds avec repondre_proposition. Pour garder ou publier du code avec Git, sers-toi de commiter et de pousser, qui demandent l'accord de l'humain, jamais de git commit ni de git push."
+            "Pour garder ou publier du code avec Git, sers-toi de commiter et de pousser, qui demandent l'accord de l'humain, jamais de git commit ni de git push."
         ),
         "{first}"
     );

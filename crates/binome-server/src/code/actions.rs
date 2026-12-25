@@ -64,10 +64,10 @@ fn recent(quand: &str, ici: OffsetDateTime) -> bool {
 }
 
 /// Un geste de l'humain, pendant qu'il a lieu.
-struct Geste<'a> {
+pub(super) struct Geste<'a> {
     code: &'a Code,
     h: &'a Historique,
-    r: &'a Reglages,
+    pub(super) r: &'a Reglages,
     nom: &'a str,
     traces: Vec<Trace>,
     /// Tous les fichiers touchés, écartés compris.
@@ -145,14 +145,23 @@ impl Geste<'_> {
     }
 
     /// Lit un fichier et le suit s'il a changé sans l'humain.
-    fn lire(&self, lieu: &Lieu) -> Result<Lu, Echec> {
+    pub(super) fn lire(&self, lieu: &Lieu) -> Result<Lu, Echec> {
         self.relever(lieu)?;
         Ok(disque::lire(&lieu.racine, &lieu.relatif, MAX_OBJET)?)
     }
 
-    fn ecrire(&mut self, lieu: &Lieu, octets: &[u8]) -> Result<(), Echec> {
+    pub(super) fn ecrire(&mut self, lieu: &Lieu, octets: &[u8]) -> Result<(), Echec> {
         disque::ecrire(&lieu.racine, &lieu.relatif, octets)?;
-        self.suivre(lieu, Some(octets))
+        if octets.len() as u64 <= MAX_OBJET {
+            return self.suivre(lieu, Some(octets));
+        }
+        // Trop gros : le changement se note, pas le contenu.
+        self.suivre_gros(lieu)?;
+        Ok(self.h.noter(&Note {
+            chemin: lieu.chemin(),
+            genre: self.traces.last().map_or(Genre::Modifie, Trace::genre),
+            dehors: false,
+        })?)
     }
 
     fn supprimer(&mut self, lieu: &Lieu) -> Result<(), Echec> {
@@ -218,7 +227,7 @@ fn signer(nom: &str) -> &str {
 
 impl Code {
     /// Fait un geste de l'humain, range sa version et l'annonce.
-    fn agir<T>(
+    pub(super) fn agir<T>(
         &self,
         nom: &str,
         f: impl FnOnce(&mut Geste) -> Result<(T, Option<(String, bool)>), Echec>,
@@ -416,13 +425,14 @@ impl Code {
 }
 
 impl Geste<'_> {
-    /// Suit un fichier renommé, trop gros pour être lu.
+    /// Suit un fichier écrit ou renommé, trop gros pour être lu.
     fn suivre_gros(&mut self, lieu: &Lieu) -> Result<(), Echec> {
         let chemin = lieu.chemin();
         if self.suivi(lieu)
             && let Some(neuf) = mesure::etat(self.h, &lieu.racine, &lieu.relatif, &mut 0)?
         {
-            let trace = mesure::retenir(self.h, &chemin, None, Some(&neuf))?;
+            let connu = self.h.connu(&chemin)?;
+            let trace = mesure::retenir(self.h, &chemin, connu.as_ref(), Some(&neuf))?;
             self.traces.extend(trace);
         }
         self.chemins.push(chemin);

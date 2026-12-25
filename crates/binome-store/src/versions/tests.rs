@@ -246,7 +246,8 @@ fn the_oldest_versions_leave_first() {
     let (d, h) = ouvrir();
     let ids: Vec<i64> = (1..=4).map(|i| gros(&h, i, 1000)).collect();
     let tout = h.place().unwrap();
-    assert!((5000..5200).contains(&tout), "cinq contenus : {tout}");
+    // La marge couvre l'enrobage de chaque compresseur (miniz, zlib-rs).
+    assert!((5000..5500).contains(&tout), "cinq contenus : {tout}");
     h.purger(tout).unwrap();
     assert_eq!(h.versions(None, None, 9).unwrap().len(), 4, "tout tient");
     h.purger(tout - 1).unwrap();
