@@ -73,6 +73,8 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   (`binome_core::fichiers::Motif`) ;
 - `apercu` : le nom d'une recette du projet ; l'interface montre alors son
   application à la place du code de la carte (voir [apercu.md](apercu.md)) ;
+- `navigateur` : `true` ; l'interface montre alors le navigateur des agents
+  (voir [navigateur.md](navigateur.md)) ;
 - une autre clé est refusée (« Clé inconnue dans le manifeste : « x ». Clés
   possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers,
   fichiersEcrits, apercu, navigateur. »), pour

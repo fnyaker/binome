@@ -100,7 +100,8 @@ describe("le clavier dans la page", () => {
     expect(touche(" ")).toBe("Space");
   });
   it("envoie les touches nommées et les raccourcis", () => {
-    expect(touche("Enter")).toBe("Enter");
+    for (const k of ["Backspace", "Tab", "Enter", "PageUp", "PageDown", "End", "Home", "Delete"]) expect(touche(k)).toBe(k);
+    for (const k of ["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"]) expect(touche(k)).toBe(k);
     expect(touche("Tab", { shiftKey: true })).toBe("Shift+Tab");
     expect(touche("a", { ctrlKey: true })).toBe("Control+a");
     expect(touche("ArrowLeft", { altKey: true, metaKey: true })).toBe("Alt+Meta+ArrowLeft");
