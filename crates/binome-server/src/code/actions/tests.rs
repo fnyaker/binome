@@ -311,6 +311,12 @@ fn an_ignored_file_is_written_without_versions() {
     assert!(!garde.unwrap());
     // Sans place pour les versions, l'humain écrit quand même.
     b.regler(|e| e.limite = 0);
+    b.poser("b", "un\n");
+    b.code.nouveautes("x");
+    b.enregistrer("b", "deux\n", "Z");
+    let notes = b.code.nouveautes("x");
+    assert_eq!(notes.len(), 1);
+    assert_eq!((notes[0].genre, notes[0].dehors), (Genre::Modifie, false));
     b.code.enregistrer("a", "a\n", None, "Z").unwrap();
     assert_eq!(b.lire("a").unwrap(), "a\n");
     assert!(b.versions().is_empty());

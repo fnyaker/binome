@@ -5,7 +5,7 @@
 
 use binome_core::fichiers::est_texte;
 use binome_store::versions::{
-    Auteur, Genre, Historique, MAX_OBJET, Note, Nouvelle, Trace, empreinte,
+    Auteur, Connu, Genre, Historique, MAX_OBJET, Note, Nouvelle, Trace, empreinte,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -87,13 +87,10 @@ impl Geste<'_> {
         }
         let chemin = lieu.chemin();
         let connu = self.h.connu(&chemin)?;
-        let neuf = mesure::etat(self.h, &lieu.racine, &lieu.relatif, &mut self.place())?;
+        let mut place = self.r.limite;
+        let neuf = mesure::etat(self.h, &lieu.racine, &lieu.relatif, &mut place)?;
         let trace = mesure::retenir(self.h, &chemin, connu.as_ref(), neuf.as_ref())?;
         self.code.relever(self.h, self.r, trace)
-    }
-
-    fn place(&self) -> u64 {
-        self.r.limite
     }
 
     /// Retient ce que l'humain vient d'écrire (`None` : de supprimer).
@@ -129,17 +126,13 @@ impl Geste<'_> {
                     if mesure::se_garde(octets) {
                         self.h.garder(&e, octets)?;
                     }
-                    // Un agent a pu écrire par-dessus aussitôt : ce sera à la
-                    // prochaine mesure de le voir.
-                    let lu = mesure::etat(self.h, &lieu.racine, &lieu.relatif, &mut 0)?;
-                    Some(
-                        lu.filter(|l| l.empreinte == e)
-                            .unwrap_or(binome_store::versions::Connu {
-                                taille: octets.len() as u64,
-                                date: 0,
-                                empreinte: e,
-                            }),
-                    )
+                    // À relire à la prochaine mesure : un agent a pu écrire
+                    // par-dessus aussitôt.
+                    Some(Connu {
+                        taille: octets.len() as u64,
+                        date: 0,
+                        empreinte: e,
+                    })
                 }
             };
             let trace = mesure::retenir(self.h, &chemin, connu.as_ref(), neuf.as_ref())?;

@@ -69,6 +69,8 @@ async fn a_turn_becomes_a_version_and_what_came_before_is_from_outside() {
     assert_eq!(v[1].message, None);
     assert_eq!(b.annonces(), [dit(&["a", "b"]), dit(&["c"])]);
     assert_eq!(b.code.versions_du_message("m1").unwrap(), [v[2].id]);
+    assert_eq!(b.code.versions_du_message("m2").unwrap(), [v[0].id]);
+    assert!(b.code.versions_du_message("m9").unwrap().is_empty());
     // Un tour qui ne change rien ne laisse rien.
     tour(&b, "x", "m3", |_| ()).await;
     assert_eq!(b.versions().len(), 3);

@@ -219,3 +219,28 @@ fn verrou<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 #[cfg(test)]
 mod banc;
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Error, ErrorKind};
+
+    use super::*;
+
+    #[test]
+    fn a_disk_error_has_its_status() {
+        let statut = |k| match Echec::from(Error::from(k)) {
+            Echec::Refus(s, _) => s.as_u16(),
+            Echec::Conflit(_) => 0,
+        };
+        assert_eq!(statut(ErrorKind::NotFound), 404);
+        assert_eq!(statut(ErrorKind::NotADirectory), 404);
+        assert_eq!(statut(ErrorKind::PermissionDenied), 403);
+        assert_eq!(statut(ErrorKind::StorageFull), 500);
+        let io = StoreError::Io(ErrorKind::PermissionDenied.into());
+        assert!(matches!(Echec::from(io), Echec::Refus(s, _) if s == 403));
+        assert!(matches!(
+            Echec::from(StoreError::NotFound("x".into())),
+            Echec::Refus(s, _) if s == 500
+        ));
+    }
+}
