@@ -47,7 +47,10 @@ fn atteints<'a>(
     let mut vus = BTreeSet::new();
     let mut pile: Vec<&str> = departs.map(|l| l.vers.as_str()).collect();
     while let Some(id) = pile.pop() {
-        if !sans.contains(id) && vus.insert(id) {
+        if sans.contains(id) {
+            continue;
+        }
+        if vus.insert(id) {
             pile.extend(flux.partants(id).map(|l| l.vers.as_str()));
         }
     }
@@ -138,8 +141,8 @@ impl Marche {
     /// qu'aucune branche n'atteindra plus sont ignorées.
     pub fn partir(&mut self) -> Vec<Part> {
         let mut out = Vec::new();
-        loop {
-            let mut change = false;
+        let mut change = true;
+        while std::mem::take(&mut change) {
             for n in &self.flux.noeuds {
                 match self.etat(&n.id) {
                     Etat::Attente => {
@@ -179,10 +182,8 @@ impl Marche {
                     _ => {}
                 }
             }
-            if !change {
-                return out;
-            }
         }
+        out
     }
 
     /// Une étape en cours a fini, par cette sortie. Une boucle qui sort par

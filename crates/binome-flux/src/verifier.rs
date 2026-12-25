@@ -645,6 +645,10 @@ mod tests {
                 "« s » : Le projet n'a pas de flux « rien »."
             ]
         );
+        let mut sans_nom = f.clone();
+        sans_nom.noeuds[1].nom.clear();
+        let l = bloquants(&sans_nom, &projet());
+        assert!(l.iter().all(|t| !t.contains("«  »")), "{l:?}");
         assert_eq!(
             bloquants(&Flux::default(), &projet()),
             ["Il manque l'étape de départ."]

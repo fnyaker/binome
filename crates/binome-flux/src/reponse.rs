@@ -24,17 +24,17 @@ pub fn reprise(champs: &[Champ], erreur: &str) -> String {
 /// Le dernier objet JSON du texte : un modèle écrit souvent autour.
 fn dernier_objet(texte: &str) -> Option<Value> {
     let mut trouve = None;
-    let mut debut = 0;
-    while let Some(i) = texte[debut..].find('{') {
-        let ici = debut + i;
+    let mut fin = 0;
+    for (ici, _) in texte.match_indices('{') {
+        // Une accolade dans l'objet déjà lu.
+        if ici < fin {
+            continue;
+        }
         let mut lecture = serde_json::Deserializer::from_str(&texte[ici..]).into_iter::<Value>();
-        debut = match lecture.next() {
-            Some(Ok(v)) => {
-                trouve = Some(v);
-                ici + lecture.byte_offset()
-            }
-            _ => ici + 1,
-        };
+        if let Some(Ok(v)) = lecture.next() {
+            trouve = Some(v);
+            fin = ici + lecture.byte_offset();
+        }
     }
     trouve
 }
@@ -70,6 +70,8 @@ mod tests {
             "Voici :\n```json\n{ \"bon\": true }\n```\nVoilà.",
             r#"D'abord {"bon": false}, puis {pas du json} et enfin {"bon": "oui"}"#,
             r#"é{{"bon": true}"#,
+            r#"xx{"bon": false}{"bon": true}"#,
+            r#"Voilà {"bon": true, "mot": "{\"bon\": false}"}"#,
         ] {
             assert_eq!(lire(&champs(), t).unwrap()["bon"], true, "{t}");
         }
