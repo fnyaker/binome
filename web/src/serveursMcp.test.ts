@@ -16,6 +16,7 @@ import {
   saisieDe,
   saisieVide,
   serveurDe,
+  sontOutils,
 } from "./serveursMcp";
 
 const commande = (name: string, everyone = false): ServeurMcp => ({
@@ -170,9 +171,9 @@ describe("configuration collée", () => {
   });
 
   it("dit ce qui ne va pas", () => {
-    expect(lireConfiguration("{", true)).toBe("ce n'est pas du JSON");
+    expect(lireConfiguration("{", true)).toBe("Ce texte n'est pas du JSON : copie tout le bloc, accolades comprises.");
     for (const vide of ["{}", "[]", '["a"]', "null", "3", '"abc"', '{"mcpServers":{}}']) {
-      expect(lireConfiguration(vide, true)).toBe("aucun serveur dans cette configuration");
+      expect(lireConfiguration(vide, true)).toBe("Aucun serveur dans cette configuration.");
     }
     for (const faux of ['{"a":{}}', '{"a":3}', '{"a":null}', '{"a":["x"]}']) {
       expect(lireConfiguration(faux, true)).toBe("« a » n'a ni commande ni adresse");
@@ -216,4 +217,8 @@ describe("listes et sélections", () => {
     expect(x.mcp).toEqual(["z", "b"]);
     expect(y).toEqual(agent("y"));
   });
+});
+
+it("compte les outils d'un essai", () => {
+  expect([0, 1, 2].map(sontOutils)).toEqual(["aucun outil", "1 outil", "2 outils"]);
 });

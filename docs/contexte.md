@@ -149,7 +149,7 @@ type HarnessCommand = { name: string; description: string; hint: string | null }
 - Barre latérale, « Agents du projet » : une jauge par agent, utilisé / max en
   chiffres (police mono), barre remplie en proportion ; au-delà du seuil, la
   barre prend l'accent ; « ≈ » devant une estimation. Un clic ouvre
-  « Contexte de … » : le détail, les boutons « Compacter » et « Vider », et les
+  « Contexte de … » : le détail, les boutons « Compacter » et « Vider » (qui demande un second appui), et les
   résumés de passation de l'agent, à relire.
 - Réglages, rubrique « Modèles » : une ligne par harness et par modèle
   proposé, colonnes « Contexte max » (vide : annoncé par le harness) et

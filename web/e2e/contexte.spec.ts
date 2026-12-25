@@ -60,6 +60,12 @@ test("la jauge suit le contexte annoncé et /compacter le fait redescendre", asy
   await expect(resumes).toHaveCount(1);
   await resumes.first().locator("summary").click();
   await expect(resumes.first().locator("pre.handoff-texte")).toContainText("Décisions : aucune.");
+
+  // Vider demande deux fois, et la jauge repart.
+  await dialogue.getByRole("button", { name: "Vider" }).click();
+  await dialogue.getByRole("button", { name: "Vider pour de bon" }).click();
+  await expect(dialogue.getByRole("status")).toContainText("repart de zéro");
+  await expect(jaugeDe(page).locator(".jauge-chiffres")).toHaveText("pas de session");
 });
 
 test("le seuil franchi compacte tout seul entre deux tours", async ({ page }) => {

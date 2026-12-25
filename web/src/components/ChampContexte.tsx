@@ -1,8 +1,15 @@
+import { Show, createSignal } from "solid-js";
+
 import { lireNombre } from "../contexte";
 
+const BORNES = {
+  contextMax: { min: 1000, max: 100_000_000, refus: "Au moins 1 000 jetons." },
+  compactAt: { min: 0, max: 100, refus: "De 10 à 100, ou 0 : jamais." },
+};
+
 /** Champ d'un réglage de contexte (`contextMax` en jetons, `compactAt` en %) :
- * vide, il hérite ; une valeur hors bornes est refusée et le champ revient à
- * la valeur enregistrée. */
+ * vide, il hérite ; une valeur hors bornes est refusée, le champ le dit et
+ * revient à la valeur enregistrée. */
 export default function ChampContexte(props: {
   label: string;
   cle: "contextMax" | "compactAt";
@@ -11,21 +18,31 @@ export default function ChampContexte(props: {
   placeholder: string;
   onChange: (v: number | null) => void;
 }) {
+  const [refus, setRefus] = createSignal(false);
   return (
-    <input
-      type="number"
-      class="mono champ-contexte"
-      step="1"
-      min={props.cle === "contextMax" ? 1000 : 0}
-      max={props.cle === "contextMax" ? 100000000 : 100}
-      aria-label={props.label}
-      placeholder={props.placeholder}
-      value={props.value ?? ""}
-      onChange={(e) => {
-        const v = lireNombre(e.currentTarget.value, props.cle);
-        if (v === undefined) e.currentTarget.value = String(props.value ?? "");
-        else props.onChange(v);
-      }}
-    />
+    <>
+      <input
+        type="number"
+        class="mono champ-contexte"
+        step="1"
+        min={BORNES[props.cle].min}
+        max={BORNES[props.cle].max}
+        aria-label={props.label}
+        aria-invalid={refus()}
+        placeholder={props.placeholder}
+        value={props.value ?? ""}
+        onChange={(e) => {
+          const v = lireNombre(e.currentTarget.value, props.cle);
+          setRefus(v === undefined);
+          if (v === undefined) e.currentTarget.value = String(props.value ?? "");
+          else props.onChange(v);
+        }}
+      />
+      <Show when={refus()}>
+        <div class="error small" role="alert">
+          {BORNES[props.cle].refus}
+        </div>
+      </Show>
+    </>
   );
 }

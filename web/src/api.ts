@@ -849,6 +849,13 @@ export const api = {
   restaurer: (id: string, nom: string) =>
     call<ProjectInfo>(`/api/sauvegardes/${id}/${nom}/restaurer`, { method: "POST" }),
   supprimerSauvegarde: (id: string, nom: string) => call<void>(`/api/sauvegardes/${id}/${nom}`, { method: "DELETE" }),
+  /** Joint un serveur MCP une fois, depuis le PC : ses outils, ou la raison de l'échec. */
+  essayerServeur: (serveur: ServeurMcp, projet?: string, signal?: AbortSignal) =>
+    call<{ outils: { nom: string; description: string }[] }>("/api/serveurs-mcp/essai", {
+      method: "POST",
+      body: JSON.stringify({ serveur, projet }),
+      signal,
+    }),
   /** L'état de la voix, avec les réglages effectifs du projet s'il est donné. */
   voix: (projet?: string) =>
     call<VoiceStatus>(projet === undefined ? "/api/voix" : `/api/voix?projet=${encodeURIComponent(projet)}`),

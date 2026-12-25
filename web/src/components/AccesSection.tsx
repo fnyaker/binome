@@ -1,8 +1,10 @@
 import { For, Show, createResource, createSignal, onCleanup } from "solid-js";
 
-import { etapes, grouper, nomPropose, vuIlYA } from "../acces";
+import { grouper, manque, nomPropose, nouveau, vuIlYA } from "../acces";
 import { type AccesDistant, type AppareilAssocie, type CodeAcces, type EtatAcces, api } from "../api";
 import { errorText } from "../dossiers";
+import BoutonSur from "./BoutonSur";
+import ChampNombre from "./ChampNombre";
 
 const MODES: { valeur: AccesDistant["mode"]; libelle: string }[] = [
   { valeur: "tailscale", libelle: "Par Tailscale (conseillé)" },
@@ -12,7 +14,8 @@ const MODES: { valeur: AccesDistant["mode"]; libelle: string }[] = [
 /** Rubrique « Accès depuis un téléphone » : l'ouvrir, associer un appareil,
  * le retirer (docs/acces-distant.md). Elle n'existe que sur le PC. */
 export default function AccesSection() {
-  const [etat, { mutate }] = createResource(() => api.acces());
+  const [etat, { mutate, refetch }] = createResource(() => api.acces());
+  const [fait, setFait] = createSignal<string | null>(null);
   const [erreur, setErreur] = createSignal<string | null>(null);
   const [occupe, setOccupe] = createSignal(false);
   const [code, setCode] = createSignal<CodeAcces | null>(null);
@@ -28,6 +31,7 @@ export default function AccesSection() {
 
   const agir = async (f: () => Promise<EtatAcces | void>) => {
     setErreur(null);
+    setFait(null);
     setOccupe(true);
     try {
       const e = await f();
@@ -50,14 +54,18 @@ export default function AccesSection() {
     agir(async () => {
       fermerCode();
       const c = await api.codeAcces();
-      const avant = etat()?.appareils.length;
+      const avant = etat()?.appareils ?? [];
       const fin = Date.now() + c.secondes * 1000;
       setCode(c);
       // Le code disparaît dès que l'appareil est associé, ou qu'il est périmé.
       suivi = setInterval(async () => {
         const e = await api.acces().catch(() => undefined);
         if (e) mutate(e);
-        if (Date.now() > fin || (e && e.appareils.length !== avant)) fermerCode();
+        const venu = e && nouveau(avant, e.appareils);
+        if (venu) setFait(`« ${venu.nom} » est associé.`);
+        else if (Date.now() > fin) setFait("Le code n'est plus valable : demandes-en un autre.");
+        else return;
+        fermerCode();
       }, 2000);
     });
 
@@ -75,9 +83,19 @@ export default function AccesSection() {
         />
       </td>
       <td class="row-actions">
-        <button class="link small" disabled={occupe()} onClick={() => agir(() => api.retirerAppareil(a.id))}>
-          Retirer
-        </button>
+        <BoutonSur
+          libelle="Retirer"
+          confirmer="Retirer pour de bon"
+          nom={`Retirer ${a.nom}`}
+          disabled={occupe()}
+          onConfirme={() =>
+            void agir(async () => {
+              const e = await api.retirerAppareil(a.id);
+              setFait(`« ${a.nom} » n'a plus accès à ce PC.`);
+              return e;
+            })
+          }
+        />
       </td>
     </tr>
   );
@@ -86,13 +104,17 @@ export default function AccesSection() {
     <section class="acces">
       <h3>Accès depuis un téléphone</h3>
       <p class="muted small">
-        Fermé par défaut. Une fois ouvert, seuls les appareils que tu associes entrent, en HTTPS, et jamais depuis
-        Internet.
+        Binome sur ton téléphone, ta tablette ou un autre PC. Seuls les appareils que tu associes ici entrent.
       </p>
-      <Show when={etat()} fallback={<p class="muted small">{etat.error ? errorText(etat.error) : "Lecture…"}</p>}>
+      <Show
+        when={etat.error ? undefined : etat()}
+        fallback={<p class="muted small">{etat.error ? errorText(etat.error) : "Lecture…"}</p>}
+      >
         {(e) => {
           const m = () => mode() ?? e().reglages.mode;
           const ouvert = () => e().adresse !== null;
+          const absent = () => (m() === "tailscale" ? manque(e().tailscale) : null);
+          const sansReseau = () => m() === "certificat" && e().adresses.length === 0;
           return (
             <>
               <label class="field">
@@ -108,31 +130,61 @@ export default function AccesSection() {
                   <For each={MODES}>{(c) => <option value={c.valeur}>{c.libelle}</option>}</For>
                 </select>
               </label>
-              <Show when={m() === "tailscale" && etapes(e().tailscale)}>{(t) => <p class="muted small">{t()}</p>}</Show>
-              <label class="field">
-                {m() === "tailscale" ? "Nom de ce PC dans Tailscale" : "Adresse de ce PC sur le réseau"}
-                <input
-                  class="mono"
-                  list="adresses-du-pc"
-                  disabled={ouvert()}
-                  value={nom() ?? nomPropose(e(), m())}
-                  onInput={(x) => setNom(x.currentTarget.value)}
-                />
-              </label>
-              <datalist id="adresses-du-pc">
-                <For each={m() === "certificat" ? e().adresses : []}>{(a) => <option value={a} />}</For>
-              </datalist>
-              <label class="field">
-                Aperçus d'applications à la fois (un port chacun)
-                <input
-                  type="number"
-                  min="0"
-                  max="8"
-                  disabled={ouvert()}
-                  value={apercus() ?? e().reglages.apercus}
-                  onChange={(x) => setApercus(x.currentTarget.valueAsNumber || 0)}
-                />
-              </label>
+              <Show when={!ouvert() && absent()}>
+                {(quoi) => (
+                  <div class="acces-etapes">
+                    <p class="small">
+                      Tailscale relie tes appareils entre eux, chez toi comme dehors. Il est gratuit pour un usage personnel.
+                    </p>
+                    <ol class="small">
+                      <Show when={quoi() === "installer"}>
+                        <li>
+                          Installe-le sur ce PC et sur le téléphone :{" "}
+                          <a href="https://tailscale.com/download" target="_blank" rel="noreferrer">
+                            tailscale.com/download
+                          </a>
+                        </li>
+                      </Show>
+                      <li>
+                        Connecte-le sur les deux, avec le même compte (sur ce PC :{" "}
+                        <span class="mono">sudo tailscale up</span>)
+                      </li>
+                    </ol>
+                    <button disabled={etat.loading} onClick={() => void refetch()}>
+                      {etat.loading ? "Vérification…" : "C'est fait, vérifier"}
+                    </button>
+                  </div>
+                )}
+              </Show>
+              <Show when={sansReseau()}>
+                <p class="small">Ce PC n'est sur aucun réseau local : connecte-le au même Wi-Fi que le téléphone.</p>
+              </Show>
+              <Show when={ouvert() || !(absent() || sansReseau())}>
+                <label class="field">
+                  {m() === "tailscale" ? "Nom de ce PC dans Tailscale" : "Adresse de ce PC sur le réseau"}
+                  <input
+                    class="mono"
+                    list="adresses-du-pc"
+                    disabled={ouvert()}
+                    value={nom() ?? nomPropose(e(), m())}
+                    onInput={(x) => setNom(x.currentTarget.value)}
+                  />
+                </label>
+                <datalist id="adresses-du-pc">
+                  <For each={m() === "certificat" ? e().adresses : []}>{(a) => <option value={a} />}</For>
+                </datalist>
+                <label class="field">
+                  Aperçus d'applications à la fois
+                  <ChampNombre
+                    label="Aperçus d'applications à la fois"
+                    min={0}
+                    max={8}
+                    disabled={ouvert()}
+                    value={apercus() ?? e().reglages.apercus}
+                    onChange={setApercus}
+                  />
+                </label>
+              </Show>
               <Show when={e().adresse}>
                 {(a) => (
                   <p role="status">
@@ -142,17 +194,17 @@ export default function AccesSection() {
               </Show>
               <Show when={ouvert() && m() === "certificat"}>
                 <p class="muted small">
-                  Une seule fois par téléphone : ouvre <span class="mono">{e().adresse}/certificat-binome.crt</span> dessus
-                  malgré l'avertissement, puis installe ce certificat dans ses réglages de sécurité. Il ne vaut que pour
-                  des adresses de réseau privé.
+                  Une fois par téléphone, avant de l'associer : ouvre-y{" "}
+                  <span class="mono">{e().adresse}/certificat-binome.crt</span> malgré l'avertissement, puis installe ce
+                  certificat dans ses réglages de sécurité.
                 </p>
               </Show>
               <div class="inline-form">
                 <Show
                   when={ouvert()}
                   fallback={
-                    <button disabled={occupe()} onClick={() => regler(e(), true)}>
-                      Ouvrir l'accès
+                    <button disabled={occupe() || absent() !== null || sansReseau()} onClick={() => regler(e(), true)}>
+                      {occupe() ? "Ouverture…" : "Ouvrir l'accès"}
                     </button>
                   }
                 >
@@ -164,6 +216,11 @@ export default function AccesSection() {
                   </button>
                 </Show>
               </div>
+              <Show when={fait()}>
+                <p class="small" role="status">
+                  {fait()}
+                </p>
+              </Show>
               <Show when={erreur() ?? e().erreur}>
                 {(t) => (
                   <p class="error small" role="alert">
@@ -180,7 +237,10 @@ export default function AccesSection() {
               <Show when={code()}>
                 {(c) => (
                   <div class="acces-code">
-                    <img alt="QR à lire avec l'appareil photo du téléphone" src={`data:image/svg+xml,${encodeURIComponent(c().qr)}`} />
+                    <img
+                      alt="QR à lire avec l'appareil photo du téléphone"
+                      src={`data:image/svg+xml,${encodeURIComponent(c().qr)}`}
+                    />
                     <div>
                       <p>Lis ce QR avec le téléphone, ou ouvre l'adresse ci-dessus et tape ce code :</p>
                       <p class="mono acces-chiffres">{grouper(c().code)}</p>
@@ -190,7 +250,14 @@ export default function AccesSection() {
                   </div>
                 )}
               </Show>
-              <Show when={e().appareils.length > 0}>
+              <Show
+                when={e().appareils.length > 0}
+                fallback={
+                  <Show when={ouvert() && !code()}>
+                    <p class="muted small">Aucun appareil associé : personne n'entre encore.</p>
+                  </Show>
+                }
+              >
                 <table class="agents-table">
                   <thead>
                     <tr>

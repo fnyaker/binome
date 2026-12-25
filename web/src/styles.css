@@ -222,6 +222,7 @@ input.inline { border: none; background: none; padding: 0; font-weight: 600; wid
 .jauge-contexte[data-depasse="true"] .jauge-chiffres { color: var(--accent-ink); font-weight: 600; }
 .jauge-chiffres { font-size: var(--size-11); white-space: nowrap; }
 .handoffs { list-style: none; padding: 0; margin: var(--space-8) 0; display: grid; gap: var(--space-8); }
+.contexte-actions { margin-bottom: var(--space-16); }
 .handoffs summary { cursor: pointer; }
 .handoff-texte {
   white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--size-12);
@@ -404,8 +405,12 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
 .serveur-saisie > label:not(.serveur-office) { display: grid; grid-template-columns: 9rem 1fr; gap: var(--space-8); align-items: start; }
 .serveur-saisie > p { margin: 0 0 0 calc(9rem + var(--space-8)); }
 .serveur-saisie textarea { resize: vertical; }
+.serveur-office { display: flex; align-items: center; gap: var(--space-8); }
+.essai-mcp p { margin: 0; }
+.essai-mcp ul { margin: var(--space-4) 0 0; padding-left: var(--space-16); }
 
 /* ---- Accès depuis un téléphone (docs/acces-distant.md) ---- */
+.acces-etapes { margin-bottom: var(--space-8); }
 .acces-code { display: flex; flex-wrap: wrap; gap: var(--space-16); align-items: center; margin: var(--space-12) 0; }
 /* Un QR se lit noir sur blanc, dans les deux thèmes. */
 .acces-code img { width: 240px; height: 240px; border-radius: var(--radius-field); }
@@ -434,6 +439,7 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
 .limit-field { display: inline-flex; gap: var(--space-4); align-items: center; }
 .limit-field input { width: 7em; }
 .reglages-table td { vertical-align: middle; }
+.reglages-table select { max-width: 24em; }
 .reglages-table td:first-child { min-width: 14em; }
 /* Réseau des conteneurs, secrets et journal d'audit (docs/securite.md). */
 .listes-reseau { display: flex; flex-wrap: wrap; gap: var(--space-8); }
@@ -448,6 +454,9 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
 .audit-table td { vertical-align: top; }
 .audit-detail { word-break: break-all; max-width: 28em; }
 .champ-contexte { width: 9em; }
+.reglages-table .champ-contexte { width: 15em; }
+
+.bouton-sur { color: var(--danger) !important; font-weight: 600; }
 
 /* Saisie vocale (docs/voix.md). */
 .chat-actions { display: flex; align-items: center; gap: var(--space-8); }
@@ -688,7 +697,7 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
   & .chat-actions { flex: 1; }
   & .chat-actions .micro {
     flex: 1; height: 56px; flex-direction: column; gap: 0; line-height: 1.2;
-    border-color: var(--line-strong); touch-action: none; user-select: none; -webkit-touch-callout: none;
+    border: 1px solid var(--line-strong); touch-action: none; user-select: none; -webkit-touch-callout: none;
   }
   & .micro small { display: block; font-size: var(--size-11); font-weight: 400; }
   & .chat-input > .error { order: 4; }

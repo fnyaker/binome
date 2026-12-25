@@ -1,6 +1,6 @@
-import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount, untrack } from "solid-js";
 
-import { contextFromSelection, ContextItem, Permission } from "../chat";
+import { contextFromSelection, ContextItem } from "../chat";
 import { ProjectInfo, actorColor, api, localActor } from "../api";
 import { VUES, type Vue, lireAppareil } from "../appareil";
 import { creerCouches } from "../couche";
@@ -8,7 +8,7 @@ import { etroite } from "../ecran";
 import * as S from "../schema";
 import { agentRole, choiceName } from "../settings";
 import { ProjectSync } from "../sync";
-import { notifierDemandes, nouvellesDemandes } from "../notifications";
+import { avisDe, prevenir } from "../notifications";
 import HarnessPanel from "./HarnessPanel";
 import JournalAudit from "./JournalAudit";
 import CartesTelephone from "./CartesTelephone";
@@ -76,14 +76,14 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     const roster = sync.chat().roster;
     if (roster) setInfo((p) => (p ? { ...p, agents: roster } : p));
   });
-  // Une approbation qui arrive pendant que l'humain regarde ailleurs : une
-  // notification système, s'il les a allumées.
-  let vues: Permission[] = [];
+  // Un agent attend une autorisation, ou s'arrête, pendant que l'humain regarde
+  // ailleurs : une notification du système, s'il les a allumées.
+  let vu = sync.chat();
   createEffect(() => {
-    const demandes = sync.chat().permissions;
-    const visible = document.visibilityState === "visible" && document.hasFocus();
-    notifierDemandes(nouvellesDemandes(vues, demandes), info()?.name ?? "Binome", visible);
-    vues = demandes;
+    const avant = vu;
+    vu = sync.chat();
+    const regardee = document.visibilityState === "visible" && document.hasFocus();
+    void prevenir(avisDe(avant, vu, untrack(info)?.agents ?? []), untrack(info)?.name ?? "Binome", regardee);
   });
   // L'accent propre du projet remplace celui de l'application tant qu'il est ouvert.
   createEffect(() => definirAccents({ projet: info()?.accent ?? null }));

@@ -9,20 +9,28 @@ catalogue.
 
 ## 1. Parcours
 
-1. Dans le champ du fil, le bouton « Dicter » (ou la touche « maintenir pour
-   parler », `Ctrl+Space` par défaut) ouvre le micro. Un second clic, ou le
-   relâchement de la touche, l'arrête.
+1. Dans le champ du fil, le bouton « Dicter » ouvre le micro : un appui bref
+   l'ouvre et un second l'arrête, un appui maintenu l'arrête en le relâchant. La
+   touche « maintenir pour parler » (`Ctrl+Space` par défaut) fait de même au
+   clavier. Échap, ou « Annuler », jette ce qui est dit. Sur téléphone, c'est le
+   gros bouton du pouce, en bas de l'écran.
 2. Le navigateur enregistre avec `MediaRecorder`, décode l'enregistrement
-   (`AudioContext.decodeAudioData`, code natif du navigateur) et l'envoie au
-   moteur en WAV, à la fréquence du navigateur.
+   (code natif du navigateur) et l'envoie au moteur en WAV mono, à 16 kHz.
 3. Le moteur (crate `binome-voix`, en Rust) mélange les canaux en mono,
    rééchantillonne à 16 kHz, repère la parole (détection d'activité vocale),
    découpe en morceaux de 30 secondes au plus et transcrit chaque morceau.
 4. Le texte s'insère **à la place du curseur, sans être envoyé** (réglage
-   « Envoi automatique », non par défaut). Sans parole entendue, rien n'est
-   inséré et un message le dit.
+   « Envoyer le message aussitôt dicté », non par défaut). Sans parole entendue,
+   rien n'est inséré et un message le dit ; un micro refusé ou absent aussi, avec
+   quoi faire.
 
-Sans modèle installé, le bouton ouvre une proposition : installer un modèle du
+**Réseau coupé** (le téléphone en marchant) : la dictée est gardée sur l'appareil
+(`web/src/attente.ts`, cache `binome-dictees` du navigateur), le compositeur
+montre combien attendent, et chacune part une seule fois quand Binome répond de
+nouveau, même avec deux onglets ouverts. Son texte arrive dans le champ, à
+relire : une dictée gardée ne s'envoie jamais seule. « Jeter » les efface.
+
+Sans modèle installé, « Dicter » comme « Converser » ouvrent une proposition : installer un modèle du
 catalogue (taille, langues, licence, avec la progression du téléchargement), ou
 utiliser l'outil de dictée du PC détecté, avec son raccourci (et un bouton qui
 le déclenche quand sa commande est pilotable).

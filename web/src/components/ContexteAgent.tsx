@@ -1,9 +1,10 @@
-import { For, Show, createResource } from "solid-js";
+import { For, Show, createResource, createSignal } from "solid-js";
 
 import { api } from "../api";
 import { AgentContext, FIL } from "../chat";
 import { jauge, libelleHandoff } from "../contexte";
 import { ProjectSync } from "../sync";
+import BoutonSur from "./BoutonSur";
 import Modal from "./Modal";
 
 /** La jauge du contexte d'un agent, dans la barre latérale : utilisé / max en
@@ -17,7 +18,7 @@ export function JaugeContexte(props: { agentId: string; name: string; context: A
       data-agent-id={props.agentId}
       data-depasse={j()?.depasse ?? false}
       aria-label={`Contexte de ${props.name}`}
-      title={j()?.titre ?? "Pas de session ouverte"}
+      title={j()?.titre ?? "Rien en mémoire pour l'instant"}
       onClick={props.onOpen}
     >
       <span class="jauge-barre" aria-hidden="true">
@@ -38,22 +39,41 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
   // Relu à chaque changement du contexte : un compactage ajoute un résumé.
   const [handoffs] = createResource(
     () => ({ id: props.agentId, c: context() }),
-    ({ id }) => api.handoffs(props.projectId, id),
+    ({ id }) => api.handoffs(props.projectId, id).catch(() => []),
   );
-  const commande = (c: string) => props.sync.say(`@${props.name} /${c}`, FIL);
+  const [fait, setFait] = createSignal<string | null>(null);
+  const commande = (c: string, suite: string) =>
+    setFait(props.sync.say(`@${props.name} /${c}`, FIL) ? suite : "Binome ne répond pas : rien n'est parti.");
   return (
     <Modal title={`Contexte de ${props.name}`} onClose={props.onClose}>
       <div class="contexte-agent">
-        <p class="small">{jauge(context())?.titre ?? "Pas de session ouverte : le contexte est vide."}</p>
-        <div class="inline-form">
-          <button onClick={() => commande("compacter")} disabled={!context()}>
+        <p class="small">
+          {jauge(context())?.titre ?? "Rien en mémoire : l'agent n'a pas encore travaillé, ou sa session est fermée."}
+        </p>
+        <p class="muted small">
+          Le contexte est ce que l'agent garde en tête. « Compacter » en fait un résumé et continue avec lui ; « Vider »
+          repart de zéro, sans résumé. Le fil, lui, ne change pas.
+        </p>
+        <div class="inline-form contexte-actions">
+          <button
+            onClick={() => commande("compacter", "Demandé : le résultat s'affiche dans le fil, et le résumé ci-dessous.")}
+            disabled={!context()}
+          >
             Compacter
           </button>
-          <button class="ghost" onClick={() => commande("vider")} disabled={!context()}>
-            Vider
-          </button>
+          <BoutonSur
+            libelle="Vider"
+            confirmer="Vider pour de bon"
+            disabled={!context()}
+            onConfirme={() => commande("vider", "Demandé : l'agent repart de zéro à son prochain message.")}
+          />
         </div>
-        <h3>Résumés de passation</h3>
+        <Show when={fait()}>
+          <p class="small" role="status">
+            {fait()}
+          </p>
+        </Show>
+        <h3>Résumés gardés</h3>
         <ul class="handoffs" aria-label="Résumés de passation">
           <For each={handoffs() ?? []} fallback={<li class="muted small">Aucun résumé pour l'instant.</li>}>
             {(h) => (

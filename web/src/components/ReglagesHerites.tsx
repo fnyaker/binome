@@ -2,8 +2,9 @@ import { For, Match, Show, Switch, createSignal } from "solid-js";
 
 import { Limit, LocalServer, NetworkCatalog, Overrides, ProjectAgent, Settings } from "../api";
 import { condenseurs } from "../conversation";
-import { Cle, Reglage, afficher, ecrire, etat, reglagesDe } from "../heritage";
+import { Cle, Reglage, afficher, ecrire, etat, groupesDe, libelleCourt, reglagesDe } from "../heritage";
 import ChampContexte from "./ChampContexte";
+import ChampNombre from "./ChampNombre";
 import LimitField from "./LimitField";
 import { DomainesField, ListesReseau } from "./Reseau";
 
@@ -14,8 +15,9 @@ export default function ReglagesHerites(props: {
   settings: Settings;
   projet: Overrides;
   agents: ProjectAgent[];
-  onProjet: (o: Overrides) => void;
-  onAgent: (a: ProjectAgent) => void;
+  /** Enregistre ; rend le refus du moteur, ou `null`. */
+  onProjet: (o: Overrides) => Promise<string | null>;
+  onAgent: (a: ProjectAgent) => Promise<string | null>;
   /** Les listes toutes faites du réseau. */
   catalogue?: NetworkCatalog;
   /** Les modèles de transcription proposés pour la voix (`GET /api/voix`). */
@@ -28,10 +30,12 @@ export default function ReglagesHerites(props: {
   const agent = () => props.agents.find((a) => a.id === niveau()) ?? null;
   const nom = () => agent()?.name ?? "Projet";
   const reglages = () => reglagesDe(agent() ? "agent" : "projet");
-  const changer = (cle: Cle, valeur: string | number | boolean | string[] | undefined) => {
+  /** Le dernier refus, montré sous son réglage. */
+  const [refus, setRefus] = createSignal<{ cle: Cle; texte: string } | null>(null);
+  const changer = async (cle: Cle, valeur: string | number | boolean | string[] | undefined) => {
     const a = agent();
-    if (a) props.onAgent(ecrire(a, cle, valeur));
-    else props.onProjet(ecrire(props.projet, cle, valeur));
+    const texte = await (a ? props.onAgent(ecrire(a, cle, valeur)) : props.onProjet(ecrire(props.projet, cle, valeur)));
+    setRefus(texte === null ? null : { cle, texte });
   };
 
   const Controle = (p: { r: Reglage }) => {
@@ -40,20 +44,34 @@ export default function ReglagesHerites(props: {
     return (
       <Switch>
         <Match when={p.r.sorte === "choix"}>
-          <select aria-label={label()} value={String(e().valeur)} onChange={(ev) => changer(p.r.cle, ev.currentTarget.value)}>
+          <select
+            aria-label={label()}
+            value={String(e().valeur)}
+            onChange={(ev) => changer(p.r.cle, ev.currentTarget.value)}
+          >
             <For each={p.r.choix}>{(c) => <option value={c.valeur}>{c.libelle}</option>}</For>
           </select>
         </Match>
         <Match when={p.r.sorte === "modele"}>
-          <select aria-label={label()} value={String(e().valeur)} onChange={(ev) => changer(p.r.cle, ev.currentTarget.value)}>
+          <select
+            aria-label={label()}
+            value={String(e().valeur)}
+            onChange={(ev) => changer(p.r.cle, ev.currentTarget.value)}
+          >
             <option value="auto">{afficher(p.r.cle, "auto")}</option>
             <For each={props.modeles ?? []}>{(c) => <option value={c.valeur}>{c.libelle}</option>}</For>
           </select>
         </Match>
         <Match when={p.r.sorte === "condenseur"}>
-          <select aria-label={label()} value={String(e().valeur)} onChange={(ev) => changer(p.r.cle, ev.currentTarget.value)}>
+          <select
+            aria-label={label()}
+            value={String(e().valeur)}
+            onChange={(ev) => changer(p.r.cle, ev.currentTarget.value)}
+          >
             <option value="">{afficher(p.r.cle, "")}</option>
-            <For each={condenseurs(props.serveurs ?? [], String(e().valeur))}>{(c) => <option value={c.valeur}>{c.libelle}</option>}</For>
+            <For each={condenseurs(props.serveurs ?? [], String(e().valeur))}>
+              {(c) => <option value={c.valeur}>{c.libelle}</option>}
+            </For>
           </select>
         </Match>
         <Match when={p.r.sorte === "case"}>
@@ -65,16 +83,22 @@ export default function ReglagesHerites(props: {
           />
         </Match>
         <Match when={p.r.sorte === "nombre"}>
-          <input
-            type="number"
-            min={p.r.min}
-            step="1"
-            aria-label={label()}
+          <ChampNombre
+            label={label()}
+            min={p.r.min ?? 0}
+            max={1e9}
             value={e().valeur as number}
-            onChange={(ev) => {
-              const v = ev.currentTarget.valueAsNumber;
-              if (Number.isFinite(v)) changer(p.r.cle, Math.max(p.r.min ?? 0, Math.floor(v)));
-            }}
+            onChange={(v) => void changer(p.r.cle, v)}
+          />
+        </Match>
+        <Match when={p.r.sorte === "secondes"}>
+          <ChampNombre
+            label={label()}
+            min={p.r.min ?? 0}
+            max={10}
+            pas={0.1}
+            value={(e().valeur as number) / 1000}
+            onChange={(v) => void changer(p.r.cle, Math.round(v * 1000))}
           />
         </Match>
         <Match when={p.r.sorte === "limite"}>
@@ -124,44 +148,62 @@ export default function ReglagesHerites(props: {
     <section class="reglages-herites">
       <h3>Réglages hérités</h3>
       <p class="muted small">
-        Chaque réglage vient des Réglages de l'application ; le projet peut le remplacer, et chaque agent peut
-        remplacer celui du projet.
+        Ce projet suit les Réglages de l'application, et ses agents suivent le projet. Change une valeur pour la remplacer
+        ici ; « Hériter » revient en arrière.
       </p>
       <label class="field">
-        Niveau
+        Régler
         <select aria-label="Niveau des réglages" value={niveau()} onChange={(e) => setNiveau(e.currentTarget.value)}>
-          <option value="">Projet</option>
-          <For each={props.agents}>{(a) => <option value={a.id}>Agent {a.name}</option>}</For>
+          <option value="">tout le projet</option>
+          <For each={props.agents}>{(a) => <option value={a.id}>l'agent {a.name}</option>}</For>
         </select>
       </label>
       <table class="agents-table reglages-table">
-        <tbody>
-          <For each={reglages()}>
-            {(r) => {
-              const e = () => etat(props.settings, props.projet, agent(), r.cle);
-              return (
-                <tr data-cle={r.cle} data-remplace={e().remplace}>
-                  <td>{r.libelle}</td>
-                  <td>
-                    <Controle r={r} />
-                  </td>
-                  <td>
-                    <span class="chip" classList={{ ready: e().remplace }}>
-                      {e().libelle}
-                    </span>
-                  </td>
-                  <td class="row-actions">
-                    <Show when={e().remplace}>
-                      <button class="link small" aria-label={`Hériter : ${r.libelle} (${nom()})`} onClick={() => changer(r.cle, undefined)}>
-                        Hériter
-                      </button>
-                    </Show>
-                  </td>
-                </tr>
-              );
-            }}
-          </For>
-        </tbody>
+        <For each={groupesDe(reglages())}>
+          {(g) => (
+            <tbody>
+              <tr>
+                <th colSpan={4} scope="rowgroup">
+                  {g.titre}
+                </th>
+              </tr>
+              <For each={g.reglages}>
+                {(r) => {
+                  const e = () => etat(props.settings, props.projet, agent(), r.cle);
+                  return (
+                    <tr data-cle={r.cle} data-remplace={e().remplace}>
+                      <td>{libelleCourt(g.titre, r.libelle)}</td>
+                      <td>
+                        <Controle r={r} />
+                        <Show when={refus()?.cle === r.cle}>
+                          <p class="error small" role="alert">
+                            {refus()!.texte}
+                          </p>
+                        </Show>
+                      </td>
+                      <td>
+                        <span class="chip" classList={{ ready: e().remplace }}>
+                          {e().libelle}
+                        </span>
+                      </td>
+                      <td class="row-actions">
+                        <Show when={e().remplace}>
+                          <button
+                            class="link small"
+                            aria-label={`Hériter : ${r.libelle} (${nom()})`}
+                            onClick={() => changer(r.cle, undefined)}
+                          >
+                            Hériter
+                          </button>
+                        </Show>
+                      </td>
+                    </tr>
+                  );
+                }}
+              </For>
+            </tbody>
+          )}
+        </For>
       </table>
     </section>
   );

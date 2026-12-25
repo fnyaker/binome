@@ -114,10 +114,11 @@ test("les Réglages règlent la conversation, le projet peut les remplacer", asy
   await page.goto("/#token=e2e");
   await page.getByTitle("Réglages", { exact: true }).click();
   const voix = page.getByRole("dialog", { name: "Réglages" }).locator("section.voix");
-  await voix.getByLabel("Conversation : silence").fill("1500");
+  await voix.getByLabel("Conversation : silence").fill("1.5");
   await voix.getByLabel("Conversation : silence").press("Tab");
-  await voix.getByLabel("Dire pour arrêter les agents").fill("halte, stop");
-  await voix.getByLabel("Dire pour arrêter les agents").press("Tab");
+  await voix.getByText("Mots qui commandent").click();
+  await voix.getByLabel("Pour arrêter les agents").fill("halte, stop");
+  await voix.getByLabel("Pour arrêter les agents").press("Tab");
   await expect
     .poll(async () => {
       const s = await (await page.request.get("/api/settings", { headers: entetes })).json();

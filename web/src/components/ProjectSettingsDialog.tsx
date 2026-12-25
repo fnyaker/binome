@@ -47,7 +47,7 @@ export default function ProjectSettingsDialog(props: {
   const [settings] = createResource(api.settings);
   const [discovery] = createResource(api.harnesses);
   const [catalogue] = createResource(api.networkLists);
-  const [voix] = createResource(() => api.voix());
+  const [voix] = createResource(() => api.voix().catch(() => undefined));
   const modeles = () =>
     (voix()?.models ?? []).filter((m) => m.usage === "transcription").map((m) => ({ valeur: m.id, libelle: m.name }));
   const [agents, setAgents] = createSignal<ProjectAgent[]>(props.project.agents);
@@ -114,6 +114,18 @@ export default function ProjectSettingsDialog(props: {
     });
     props.onSaved(info);
     return info;
+  };
+  // Un réglage refusé par le moteur : l'état d'avant revient, avec le message.
+  const saveHerite = async (list: ProjectAgent[], o = overrides()): Promise<string | null> => {
+    const avant = { agents: agents(), overrides: overrides() };
+    try {
+      await save(list, { overrides: o });
+      return null;
+    } catch (e) {
+      setAgents(avant.agents);
+      setOverrides(avant.overrides);
+      return errorText(e);
+    }
   };
   // Dossiers et dossier de travail sont vérifiés par le moteur : un refus remet
   // l'état d'avant et rend le message ; une réussite reprend les chemins normalisés.
@@ -356,8 +368,8 @@ export default function ProjectSettingsDialog(props: {
               projet={overrides()}
               agents={agents()}
               catalogue={catalogue()}
-              onProjet={(o) => save(agents(), { overrides: o })}
-              onAgent={(a) => save(replaceAgent(agents(), a))}
+              onProjet={(o) => saveHerite(agents(), o)}
+              onAgent={(a) => saveHerite(replaceAgent(agents(), a))}
               modeles={modeles()}
               serveurs={discovery()?.localServers}
             />
@@ -375,6 +387,7 @@ export default function ProjectSettingsDialog(props: {
         <ServeursMcpSection
           serveurs={serveurs()}
           projet={{
+            id: props.project.id,
             agents: agents(),
             herites: herites(appServeurs(), serveurs()),
             onAgent: (id, s) => save(basculer(agents(), id, effectifs(appServeurs(), serveurs()), s)),

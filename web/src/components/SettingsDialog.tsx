@@ -19,7 +19,6 @@ import {
   withDropFolder,
 } from "../settings";
 import { MODES_APPROBATION } from "../heritage";
-import { activerNotifications, desactiverNotifications, notificationsActives, notificationsPossibles } from "../notifications";
 import { MODES_RESEAU } from "../reseau";
 import { APPROVAL_KINDS, REGLAGES_CHANGES, parseShortcut, shortcutFromEvent } from "../securite";
 import { definirAccents } from "../theme/accent";
@@ -67,8 +66,6 @@ export default function SettingsDialog(props: { onClose: () => void }) {
   const [settings, { mutate, refetch: reload }] = createResource(api.settings);
   const [discovery, { refetch }] = createResource(api.harnesses);
   const [catalogue] = createResource(api.networkLists);
-  const [notifs, setNotifs] = createSignal(notificationsActives());
-  const [notifRefus, setNotifRefus] = createSignal(false);
   const [erreurReseau, setErreurReseau] = createSignal<string | null>(null);
   // Les domaines sont vérifiés par le moteur : un refus remet les réglages
   // enregistrés et rend le message.
@@ -338,25 +335,6 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                   }}
                 />
               </label>
-              <label class="field">
-                Notification quand une approbation attend
-                <input
-                  type="checkbox"
-                  aria-label="Notification quand une approbation attend"
-                  disabled={!notificationsPossibles()}
-                  checked={notifs()}
-                  onChange={async (e) => {
-                    if (e.currentTarget.checked) setNotifRefus((await activerNotifications()) !== "granted");
-                    else desactiverNotifications();
-                    setNotifs(notificationsActives());
-                  }}
-                />
-              </label>
-              <Show when={notifRefus()}>
-                <p class="error small" role="alert">
-                  Le navigateur refuse les notifications : autorise-les pour cette page dans ses réglages.
-                </p>
-              </Show>
               <p class="muted small">
                 Clique dans le champ et presse le raccourci voulu (avec Ctrl, Alt ou Meta). Il arrête tous les agents
                 et les conteneurs du projet ouvert, ou de toute l'application depuis la liste des projets.
@@ -414,7 +392,7 @@ export default function SettingsDialog(props: { onClose: () => void }) {
 
             <SauvegardesSection settings={s()} save={saveVerifie} />
 
-            <VoixSection settings={s()} save={save} />
+            <VoixSection settings={s()} save={saveVerifie} />
 
             <CapturesSection settings={s()} save={save} />
 

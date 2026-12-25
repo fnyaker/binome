@@ -49,6 +49,18 @@ journaux.
 
 Un secret sans valeur : l'agent travaille sans ce serveur, et le fil le dit.
 
+## Essayer un serveur
+
+« Essayer la connexion » (pendant la saisie) ou « Essayer » (sur la ligne) lance
+ou joint le serveur depuis le PC, demande ses outils, les montre, puis l'arrête.
+Un échec dit pourquoi : programme absent, secret sans valeur, adresse
+injoignable, réponse qui n'est pas du MCP. L'essai dure 60 secondes au plus
+(`uvx` ou `npx` téléchargent parfois au premier lancement) et s'arrête d'un
+geste. `POST /api/serveurs-mcp/essai`, `{ serveur, projet? }`, rend
+`{ outils: [{ nom, description }] }` ; les secrets sont masqués dans les erreurs,
+une redirection vers un autre site n'est pas suivie, et un appareil distant n'y a
+pas droit : l'essai lance une commande sur le PC.
+
 ## Où tourne le serveur, et son réseau
 
 | Agent | `command` | `http`, `sse` |
@@ -87,7 +99,8 @@ télécharge le serveur au premier lancement : cocher la liste « PyPI » du ré
 
 ## Limites
 
-- Binome ne vérifie pas qu'un serveur démarre : c'est le harness qui le lance,
-  et chacun le signale à sa façon.
+- L'essai se fait depuis le PC. Un agent dans un conteneur lance son propre
+  serveur, avec les programmes de l'image et son réseau filtré : un essai réussi
+  ne garantit pas qu'il y démarre.
 - Un serveur ajouté est du code tiers : ses réponses entrent dans le contexte
   de l'agent. N'ajouter que ceux en qui on a confiance.

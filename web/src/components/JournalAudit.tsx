@@ -18,13 +18,16 @@ export default function JournalAudit(props: { projectId: string; agents: Project
   const [erreur, setErreur] = createSignal<string | null>(null);
   const [page] = createResource(filtre, async (f) => {
     setPlus([]);
+    setErreur(null);
     const r = await api.audit(props.projectId, f);
     setFin(r.length < PAGE);
     return r;
   });
-  const entrees = () => [...(page() ?? []), ...plus()];
+  // Lire une ressource en erreur lève : la fenêtre se viderait au lieu de le dire.
+  const entrees = () => [...((page.error ? undefined : page()) ?? []), ...plus()];
   const changer = (patch: AuditFilter) => setFiltre({ ...filtre(), ...patch });
   const suite = async () => {
+    setErreur(null);
     try {
       const r = await api.audit(props.projectId, { ...filtre(), before: plusAncien(entrees()) });
       setPlus([...plus(), ...r]);
@@ -70,14 +73,14 @@ export default function JournalAudit(props: { projectId: string; agents: Project
               fallback={
                 <tr>
                   <td colSpan={6} class="muted small">
-                    {page.loading ? "Chargement…" : "Aucune entrée."}
+                    {page.loading ? "Chargement…" : page.error ? "" : filtre().agent || filtre().kind || filtre().q ? "Rien ne correspond à ces filtres." : "Rien encore : ce que font les agents s'écrit ici."}
                   </td>
                 </tr>
               }
             >
               {(e) => (
                 <tr data-kind={e.kind}>
-                  <td class="small muted">{new Date(e.at).toLocaleString()}</td>
+                  <td class="small muted">{new Date(e.at).toLocaleString("fr-FR")}</td>
                   <td>{e.agentName}</td>
                   <td class="small">{auditKindLabel(e.kind)}</td>
                   <td>{e.action}</td>

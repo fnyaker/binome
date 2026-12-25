@@ -27,7 +27,7 @@ Un dossier ordinaire par sauvegarde, lisible sans Binome :
   lui-même. Sur un disque sans liens, le fichier est copié.
 - Les liens symboliques sont copiés tels quels, jamais suivis.
 - `node_modules`, `target`, `.venv`, `venv`, `__pycache__` et `.cache` sont
-  laissés de côté (réglage « Jamais sauvegardés ») : ils se reconstruisent.
+  laissés de côté (réglage « Dossiers à laisser de côté ») : ils se reconstruisent.
 - Un fichier illisible est nommé dans la fiche, il n'arrête pas la sauvegarde.
 - **La copie est relue** avant d'être gardée : index, document et journal. Un
   projet abîmé ne produit donc pas de sauvegarde et ne pousse pas les bonnes
@@ -67,6 +67,9 @@ agent.
 3. le projet se ferme (les agents s'arrêtent, les fenêtres ouvertes sont
    prévenues), son dossier part dans la corbeille pour 30 jours et la copie
    prend sa place d'un seul renommage.
+
+« Annuler cette restauration », affiché aussitôt après, remet l'état sauvegardé
+à l'étape 2.
 
 Un projet supprimé reste dans la liste et revient de la même façon. Une
 sauvegarde faite sans les fichiers du projet laisse ceux d'aujourd'hui.

@@ -41,3 +41,15 @@ self.addEventListener("fetch", (e) => {
     ),
   );
 });
+
+// Une notification touchée (src/notifications.ts) ramène à la page du projet.
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const adresse = new URL(e.notification.data ?? "/", self.location.origin).href;
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((pages) => {
+      const page = pages.find((p) => p.url.split("#")[0] === adresse);
+      return page ? page.focus() : self.clients.openWindow(adresse);
+    }),
+  );
+});

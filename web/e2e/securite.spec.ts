@@ -74,7 +74,7 @@ test("une suppression attend l'accord, et « la première fois » retient l'acco
   await page.getByTitle("Réglages du projet").click();
   const reglages = page.getByRole("dialog", { name: "Réglages du projet" });
   const ligne = reglages.locator("tr[data-cle='approvals.permission']");
-  await expect(ligne.locator(".chip")).toHaveText("hérité de l'application (demander à chaque fois)");
+  await expect(ligne.locator(".chip")).toHaveText("hérité de l'application");
   await reglages.getByLabel("Approbation : demandes du harness (Projet)").selectOption("first");
   await expect(ligne.locator(".chip")).toHaveText("remplacé");
   await page.keyboard.press("Escape");
@@ -93,15 +93,15 @@ test("une suppression attend l'accord, et « la première fois » retient l'acco
   // « Hériter » rend le réglage de l'application.
   await page.getByTitle("Réglages du projet").click();
   await reglages.getByRole("button", { name: "Hériter : Approbation : demandes du harness (Projet)" }).click();
-  await expect(ligne.locator(".chip")).toHaveText("hérité de l'application (demander à chaque fois)");
+  await expect(ligne.locator(".chip")).toHaveText("hérité de l'application");
   // Un agent remplace le projet, puis en hérite de nouveau.
-  await reglages.getByLabel("Niveau des réglages").selectOption({ label: "Agent Assistant" });
+  await reglages.getByLabel("Niveau des réglages").selectOption({ label: "l'agent Assistant" });
   const memoire = reglages.locator("tr[data-cle='memory']");
-  await expect(memoire.locator(".chip")).toHaveText("hérité de l'application (automatique (4 Go))");
+  await expect(memoire.locator(".chip")).toHaveText("hérité de l'application");
   await reglages.getByLabel("Mémoire par conteneur (Mo) (Assistant)").selectOption("none");
   await expect(memoire.locator(".chip")).toHaveText("remplacé");
   await reglages.getByRole("button", { name: "Hériter : Mémoire par conteneur (Mo) (Assistant)" }).click();
-  await expect(memoire.locator(".chip")).toHaveText("hérité de l'application (automatique (4 Go))");
+  await expect(memoire.locator(".chip")).toHaveText("hérité de l'application");
   await expect
     .poll(async () => {
       const liste = await (await page.request.get("/api/projects", { headers: { "x-binome-token": "e2e" } })).json();

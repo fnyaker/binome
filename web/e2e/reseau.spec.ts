@@ -55,7 +55,7 @@ test("un domaine refusé se propose dans le fil, « Autoriser ce domaine » l'ou
   await expect(journal.locator("tbody tr[data-kind='approval']")).toHaveCount(2);
   await journal.getByLabel("Rechercher").fill("rien-de-tel");
   await journal.getByLabel("Rechercher").press("Enter");
-  await expect(journal.locator("tbody")).toContainText("Aucune entrée.");
+  await expect(journal.locator("tbody")).toContainText("Rien ne correspond à ces filtres.");
 });
 
 test("un secret de la rubrique Secrets arrive à l'agent, masqué dans le fil", async ({ page }) => {
@@ -81,7 +81,9 @@ test("un secret de la rubrique Secrets arrive à l'agent, masqué dans le fil", 
 
   // Les autres tests gardent un coffre vide.
   await page.getByRole("button", { name: "Réglages", exact: true }).click();
-  await reglages.locator("section.secrets").getByTitle("Supprimer le secret JETON_E2E").click();
+  await secrets.getByRole("button", { name: "Supprimer le secret JETON_E2E" }).click();
+  await expect(ligne).toBeVisible();
+  await secrets.getByRole("button", { name: "Supprimer pour de bon" }).click();
   await expect(reglages.locator("section.secrets")).toContainText("Aucun secret.");
 });
 
@@ -90,7 +92,7 @@ test("la rubrique Réseau change le mode et les domaines aux trois niveaux", asy
   await page.getByTitle("Réglages du projet").click();
   const dialog = page.getByRole("dialog", { name: "Réglages du projet" });
   const mode = dialog.locator("tr[data-cle='network']");
-  await expect(mode.locator(".chip")).toHaveText("hérité de l'application (liste blanche : seulement les domaines cochés)");
+  await expect(mode.locator(".chip")).toHaveText("hérité de l'application");
   await dialog.getByLabel("Réseau : listes cochées (Projet) : GitHub").check();
   await expect(dialog.locator("tr[data-cle='networkLists'] .chip")).toHaveText("remplacé");
   const domaines = dialog.getByLabel("Réseau : domaines autorisés (Projet)");
@@ -101,8 +103,8 @@ test("la rubrique Réseau change le mode et les domaines aux trois niveaux", asy
   await domaines.blur();
   await expect(dialog.locator("tr[data-cle='networkAllow'] .chip")).toHaveText("remplacé");
   // L'agent hérite du projet.
-  await dialog.getByLabel("Niveau des réglages").selectOption({ label: "Agent Assistant" });
-  await expect(dialog.locator("tr[data-cle='networkAllow'] .chip")).toHaveText("hérité du projet (exemple.fr)");
+  await dialog.getByLabel("Niveau des réglages").selectOption({ label: "l'agent Assistant" });
+  await expect(dialog.locator("tr[data-cle='networkAllow'] .chip")).toHaveText("hérité du projet");
   await dialog.getByLabel("Réseau des conteneurs (Assistant)").selectOption("unlimited");
   await expect(mode.locator(".chip")).toHaveText("remplacé");
   const p = (await (await page.request.get("/api/projects", { headers: entetes })).json()).find(

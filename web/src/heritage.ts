@@ -64,8 +64,9 @@ export interface Reglage {
   /** Liste de choix, champ numérique (`nombre`), limite, listes réseau à
    * cocher, domaines à saisir, nombre qu'on laisse vide pour hériter
    * (`facultatif`), case à cocher, modèle de la voix ou condenseur (la liste
-   * vient du moteur), ou texte libre (vérifié par le moteur). */
-  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte";
+   * vient du moteur), texte libre (vérifié par le moteur), ou durée gardée en
+   * millisecondes et montrée en secondes (`secondes`). */
+  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte" | "secondes";
   choix?: { valeur: string; libelle: string }[];
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
@@ -153,8 +154,8 @@ export const REGLAGES: Reglage[] = [
   { cle: "voiceModel", libelle: "Voix : modèle", agent: false, sorte: "modele" },
   { cle: "voiceLanguage", libelle: "Voix : langue", agent: false, sorte: "choix", choix: LANGUES },
   { cle: "voiceAutoSend", libelle: "Voix : envoi automatique", agent: false, sorte: "case" },
-  { cle: "voicePause", libelle: "Conversation : silence qui finit une demande (ms)", agent: false, sorte: "nombre", min: 300 },
-  { cle: "voiceDelay", libelle: "Conversation : délai pour annuler l'envoi (ms)", agent: false, sorte: "nombre", min: 0 },
+  { cle: "voicePause", libelle: "Conversation : silence qui finit une demande (secondes)", agent: false, sorte: "secondes", min: 0.3 },
+  { cle: "voiceDelay", libelle: "Conversation : temps pour annuler l'envoi (secondes)", agent: false, sorte: "secondes", min: 0 },
   { cle: "voiceCondenser", libelle: "Conversation : condenseur", agent: false, sorte: "condenseur" },
   { cle: "voiceBusy", libelle: "Conversation : pendant le travail d'un agent", agent: false, sorte: "choix", choix: PENDANT_LE_TRAVAIL },
   { cle: "voiceSensitivity", libelle: "Conversation : sensibilité du micro", agent: false, sorte: "choix", choix: SENSIBILITES },
@@ -245,9 +246,8 @@ export function etat(
 ): { valeur: Valeur; source: Niveau; remplace: boolean; libelle: string } {
   const { valeur, source } = herite(valeurApp(s, cle), lire(projet, cle), agent ? lire(agent, cle) : undefined);
   const remplace = source === (agent ? "agent" : "projet");
-  const libelle = remplace
-    ? "remplacé"
-    : `hérité ${source === "projet" ? "du projet" : "de l'application"} (${afficher(cle, valeur)})`;
+  // La valeur est déjà dans le champ, à côté.
+  const libelle = remplace ? "remplacé" : `hérité ${source === "projet" ? "du projet" : "de l'application"}`;
   return { valeur, source, remplace, libelle };
 }
 
@@ -285,6 +285,31 @@ const CHAMPS = [
   "clipSeconds",
   "clipFrames",
 ] as const;
+
+const GROUPES: { titre: string; cles: RegExp }[] = [
+  { titre: "Agents", cles: /^(writeMode|relayLimit|subagentLimit|observationDelay|contextMax|compactAt)$/ },
+  { titre: "Approbations", cles: /^approvals\./ },
+  { titre: "Conteneurs", cles: /^(containers|cpus|memory)$/ },
+  { titre: "Réseau", cles: /^network/ },
+  { titre: "Voix", cles: /^voice/ },
+  { titre: "Cartes et fichiers", cles: /^(card|bus|drop)/ },
+  { titre: "Sauvegardes", cles: /^backup/ },
+  { titre: "Images", cles: /^(image|clip)/ },
+];
+
+/** Les réglages d'un niveau, rangés par sujet ; un sujet vide disparaît. */
+export function groupesDe(reglages: Reglage[]): { titre: string; reglages: Reglage[] }[] {
+  return GROUPES.map((g) => ({ titre: g.titre, reglages: reglages.filter((r) => g.cles.test(r.cle)) })).filter(
+    (g) => g.reglages.length > 0,
+  );
+}
+
+/** Le libellé sous le titre de son groupe : « Approbation : push Git » devient
+ * « Push Git » sous « Approbations ». */
+export function libelleCourt(titre: string, libelle: string): string {
+  const [sujet, reste] = libelle.split(" : ");
+  return reste && titre.startsWith(sujet) ? reste[0].toUpperCase() + reste.slice(1) : libelle;
+}
 
 /** Les seuls réglages remplacés d'un projet (ou d'un agent), sans valeur nulle. */
 export function overridesOf(o: Overrides): Overrides {

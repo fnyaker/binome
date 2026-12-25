@@ -39,6 +39,12 @@ test("un projet revient à une sauvegarde", async ({ page }, info) => {
   await projet.locator("li").getByRole("button", { name: "Restaurer" }).click();
   await expect(page.locator(".sauvegardes [role=status]")).toContainText(`« ${nom} » est revenu au`);
   await expect(page.locator(".closed-banner")).toContainText("projet restauré depuis une sauvegarde");
+  // Une restauration se défait, puis se refait.
+  await expect(projet).toHaveAttribute("open", "");
+  await page.getByRole("button", { name: "Annuler cette restauration" }).click();
+  await expect(projet.locator("li[data-raison='avant-restauration']")).toHaveCount(2);
+  await page.getByRole("button", { name: "Annuler cette restauration" }).click();
+  await expect(projet.locator("li[data-raison='avant-restauration']")).toHaveCount(3);
   await page.keyboard.press("Escape");
   await page.locator(".closed-banner").getByRole("button", { name: "Retour aux projets" }).click();
   await page.getByRole("button", { name: nom, exact: true }).click();
@@ -48,7 +54,7 @@ test("un projet revient à une sauvegarde", async ({ page }, info) => {
   // L'état d'avant est là aussi ; effacer demande deux fois.
   await page.getByRole("button", { name: "Réglages", exact: true }).click();
   await projet.locator("summary").click();
-  const avant = projet.locator("li[data-raison='avant-restauration']");
+  const avant = projet.locator("li[data-raison='avant-restauration']").first();
   await expect(avant).toContainText("avant une restauration");
   await avant.getByRole("button", { name: "Effacer" }).click();
   await avant.getByRole("button", { name: "Effacer pour de bon" }).click();

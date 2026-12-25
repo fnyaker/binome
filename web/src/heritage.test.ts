@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Overrides, ProjectAgent, ProjectInfo, Settings } from "./api";
-import { type Cle, LANGUES, REGLAGES, afficher, ecrire, etat, herite, lire, overridesOf, reglagesDe, valeurApp } from "./heritage";
+import { type Cle, LANGUES, REGLAGES, afficher, ecrire, etat, groupesDe, herite, libelleCourt, lire, overridesOf, reglagesDe, valeurApp } from "./heritage";
 
 const app = (patch: Partial<Settings> = {}): Settings => ({
   theme: "system",
@@ -132,7 +132,7 @@ describe("héritage à trois niveaux", () => {
       valeur: 2048,
       source: "application",
       remplace: false,
-      libelle: "hérité de l'application (2048 Mo)",
+      libelle: "hérité de l'application",
     });
     expect(etat(s, { memory: "none" }, null, "memory")).toEqual({
       valeur: "none",
@@ -145,10 +145,10 @@ describe("héritage à trois niveaux", () => {
       valeur: "none",
       source: "projet",
       remplace: false,
-      libelle: "hérité du projet (aucune limite)",
+      libelle: "hérité du projet",
     });
     expect(etat(s, { memory: "none" }, agent({ memory: 512 }), "memory").libelle).toBe("remplacé");
-    expect(etat(s, {}, agent(), "approvals.delete").libelle).toBe("hérité de l'application (demander à chaque fois)");
+    expect(etat(s, {}, agent(), "approvals.delete").libelle).toBe("hérité de l'application");
   });
 
   it("affiche chaque valeur en mots", () => {
@@ -180,12 +180,12 @@ describe("héritage à trois niveaux", () => {
     const s = app({ voiceAutoSend: true, voiceLanguage: "fr" });
     expect(valeurApp(s, "voiceAutoSend")).toBe(true);
     expect(valeurApp(s, "voiceModel")).toBe("auto");
-    expect(etat(s, {}, null, "voiceLanguage")).toEqual({ valeur: "fr", source: "application", remplace: false, libelle: "hérité de l'application (français)" });
+    expect(etat(s, {}, null, "voiceLanguage")).toEqual({ valeur: "fr", source: "application", remplace: false, libelle: "hérité de l'application" });
     const projet = ecrire({}, "voiceAutoSend", false);
     expect(projet).toEqual({ voiceAutoSend: false });
     expect(lire(projet, "voiceAutoSend")).toBe(false);
     expect(etat(s, projet, null, "voiceAutoSend")).toEqual({ valeur: false, source: "projet", remplace: true, libelle: "remplacé" });
-    expect(etat(s, projet, agent(), "voiceAutoSend").libelle).toBe("hérité du projet (non)");
+    expect(etat(s, projet, agent(), "voiceAutoSend").libelle).toBe("hérité du projet");
     expect(LANGUES.slice(0, 3)).toEqual([
       { valeur: "auto", libelle: "détectée" },
       { valeur: "fr", libelle: "français" },
@@ -240,8 +240,8 @@ describe("héritage à trois niveaux", () => {
       { cle: "voiceModel", libelle: "Voix : modèle", agent: false, sorte: "modele" },
       { cle: "voiceLanguage", libelle: "Voix : langue", agent: false, sorte: "choix", choix: LANGUES },
       { cle: "voiceAutoSend", libelle: "Voix : envoi automatique", agent: false, sorte: "case" },
-      { cle: "voicePause", libelle: "Conversation : silence qui finit une demande (ms)", agent: false, sorte: "nombre", min: 300 },
-      { cle: "voiceDelay", libelle: "Conversation : délai pour annuler l'envoi (ms)", agent: false, sorte: "nombre", min: 0 },
+      { cle: "voicePause", libelle: "Conversation : silence qui finit une demande (secondes)", agent: false, sorte: "secondes", min: 0.3 },
+      { cle: "voiceDelay", libelle: "Conversation : temps pour annuler l'envoi (secondes)", agent: false, sorte: "secondes", min: 0 },
       { cle: "voiceCondenser", libelle: "Conversation : condenseur", agent: false, sorte: "condenseur" },
       { cle: "voiceBusy", libelle: "Conversation : pendant le travail d'un agent", agent: false, sorte: "choix", choix: [
               { valeur: "wait", libelle: "attendre la fin de son tour" },
@@ -329,15 +329,15 @@ describe("héritage à trois niveaux", () => {
     expect(valeurApp(s, "cardHistory")).toBe(true);
     expect(afficher("cardNetwork", "all")).toBe("toutes les cartes");
     expect(etat(s, { cardHistory: false }, null, "cardHistory")).toMatchObject({ valeur: false, remplace: true });
-    expect(etat(s, {}, null, "cardNetwork").libelle).toBe("hérité de l'application (carte par carte)");
+    expect(etat(s, {}, null, "cardNetwork").libelle).toBe("hérité de l'application");
     expect(valeurApp(s, "dropFolder")).toBe("deposes");
-    expect(etat(s, {}, null, "dropFolder").libelle).toBe("hérité de l'application (deposes)");
+    expect(etat(s, {}, null, "dropFolder").libelle).toBe("hérité de l'application");
     expect(etat(s, { dropFolder: "medias" }, null, "dropFolder")).toMatchObject({ valeur: "medias", remplace: true });
   });
 
   it("hérite des réglages des sauvegardes", () => {
     const s = app();
-    expect(etat(s, {}, null, "backupEvery").libelle).toBe("hérité de l'application (24 h)");
+    expect(etat(s, {}, null, "backupEvery").libelle).toBe("hérité de l'application");
     expect(afficher("backupEvery", 0)).toBe("jamais");
     expect(etat(s, { backupEvery: 0 }, null, "backupEvery")).toMatchObject({ valeur: 0, remplace: true });
     expect(etat(s, { backupFiles: false }, null, "backupFiles")).toMatchObject({ valeur: false, remplace: true });
@@ -353,10 +353,10 @@ describe("héritage à trois niveaux", () => {
     expect(afficher("contextMax", 32000)).toBe("32\u202f000 jetons");
     expect(afficher("compactAt", 70)).toBe("70 %");
     expect(afficher("compactAt", 0)).toBe("jamais");
-    expect(etat(s, {}, null, "contextMax").libelle).toBe("hérité de l'application (selon le modèle)");
+    expect(etat(s, {}, null, "contextMax").libelle).toBe("hérité de l'application");
     const projet = ecrire({}, "contextMax", 64000);
     expect(projet).toEqual({ contextMax: 64000 });
-    expect(etat(s, projet, agent(), "contextMax").libelle).toBe("hérité du projet (64\u202f000 jetons)");
+    expect(etat(s, projet, agent(), "contextMax").libelle).toBe("hérité du projet");
     const a = ecrire(agent(), "compactAt", 0);
     expect(etat(s, projet, a, "compactAt")).toMatchObject({ valeur: 0, source: "agent", remplace: true });
     expect(overridesOf({ contextMax: 64000, compactAt: 0 })).toEqual({ contextMax: 64000, compactAt: 0 });
@@ -365,7 +365,7 @@ describe("héritage à trois niveaux", () => {
 
   it("hérite du délai des observations", () => {
     const s = app({ observationDelay: 1000 });
-    expect(etat(s, {}, null, "observationDelay").libelle).toBe("hérité de l'application (1000)");
+    expect(etat(s, {}, null, "observationDelay").libelle).toBe("hérité de l'application");
     expect(etat(s, { observationDelay: 300 }, agent(), "observationDelay")).toMatchObject({ valeur: 300, source: "projet" });
     expect(etat(s, {}, agent({ observationDelay: 2000 } as Partial<ProjectAgent>), "observationDelay")).toMatchObject({
       valeur: 2000,
@@ -384,12 +384,12 @@ describe("héritage à trois niveaux", () => {
     expect(valeurApp(s, "network")).toBe("allowlist");
     expect(valeurApp(s, "networkLists")).toEqual(["fournisseur", "npm"]);
     expect(etat(s, {}, null, "networkAllow")).toMatchObject({ valeur: ["exemple.fr"], source: "application", remplace: false });
-    expect(etat(s, {}, null, "networkAllow").libelle).toBe("hérité de l'application (exemple.fr)");
+    expect(etat(s, {}, null, "networkAllow").libelle).toBe("hérité de l'application");
     // Une liste vide remplace : ce n'est pas un héritage.
     const projet = ecrire({}, "networkLists", []);
     expect(projet).toEqual({ networkLists: [] });
     expect(etat(s, projet, null, "networkLists")).toMatchObject({ valeur: [], source: "projet", remplace: true });
-    expect(etat(s, projet, agent(), "networkLists").libelle).toBe("hérité du projet (aucun)");
+    expect(etat(s, projet, agent(), "networkLists").libelle).toBe("hérité du projet");
     const a = ecrire(agent(), "network", "unlimited");
     expect(etat(s, projet, a, "network")).toMatchObject({ valeur: "unlimited", source: "agent", remplace: true });
     expect(afficher("network", "blocklist")).toBe("liste noire : tout sauf les domaines bloqués");
@@ -438,5 +438,29 @@ describe("héritage à trois niveaux", () => {
     });
     expect(overridesOf({ approvals: {} })).toEqual({});
     expect(overridesOf({})).toEqual({});
+  });
+});
+
+describe("les réglages par sujet", () => {
+  it("ont chacun une seule place", () => {
+    const g = groupesDe(REGLAGES);
+    expect(g.map((x) => x.titre)).toEqual([
+      "Agents", "Approbations", "Conteneurs", "Réseau", "Voix", "Cartes et fichiers", "Sauvegardes", "Images",
+    ]);
+    expect(g.flatMap((x) => x.reglages.map((r) => r.cle)).sort()).toEqual(REGLAGES.map((r) => r.cle).sort());
+    expect(g[1].reglages).toHaveLength(6);
+    // Un agent n'a pas de réglage de voix ni de sauvegarde.
+    expect(groupesDe(reglagesDe("agent")).map((x) => x.titre)).toEqual(["Agents", "Approbations", "Conteneurs", "Réseau", "Cartes et fichiers"]);
+  });
+});
+
+describe("libelleCourt", () => {
+  it("ne répète pas le titre du groupe", () => {
+    expect(libelleCourt("Approbations", "Approbation : push Git")).toBe("Push Git");
+    expect(libelleCourt("Réseau", "Réseau : domaines bloqués")).toBe("Domaines bloqués");
+  });
+  it("garde ce qui distingue le réglage", () => {
+    expect(libelleCourt("Images", "Clip : durée (secondes)")).toBe("Clip : durée (secondes)");
+    expect(libelleCourt("Agents", "Écriture des agents")).toBe("Écriture des agents");
   });
 });
