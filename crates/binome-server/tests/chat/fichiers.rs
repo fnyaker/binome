@@ -687,7 +687,7 @@ async fn a_dropped_file_is_copied_and_shown_by_a_linked_card() {
             .contains("const sorte = \"texte\";")
     );
     let (_, body) = e
-        .deposer(&[("nom", "piece.step"), ("canevas", "root")], vec![0u8, 1])
+        .deposer(&[("nom", "piece.bin"), ("canevas", "root")], vec![0u8, 1])
         .await;
     let autre = json_de(&body)["carte"].as_str().unwrap().to_string();
     assert!(

@@ -1,0 +1,33 @@
+{
+  "id": "diagramme",
+  "nom": "Diagramme",
+  "version": 1,
+  "description": "Un diagramme écrit en Mermaid et dessiné à côté : organigramme, séquence, états, Gantt, classes, base de données, carte mentale.",
+  "aide": "Le texte Mermaid est la clé d'état source : écris-la avec modifier_carte (etat), le dessin suit en direct. Avec le paramètre fichier (.mmd), c'est ce fichier : modifie-le. Avec ecoute, la carte montre en lecture seule le texte reçu d'un sujet (type texte). Un clic sur un nœud partage son nom et son id sur le sujet selection, et les nœuds choisis ailleurs sont marqués. Vérifie le dessin avec essayer_carte.",
+  "largeur": 560,
+  "hauteur": 400,
+  "parametres": [
+    {
+      "nom": "fichier",
+      "libelle": "Fichier Mermaid",
+      "sorte": "fichier",
+      "motif": "**/*.{mmd,mermaid}",
+      "aide": "Facultatif, relatif au dossier de travail : docs/flux.mmd. Un fichier absent se crée en enregistrant."
+    },
+    { "nom": "ecoute", "libelle": "Montrer le diagramme du sujet", "sorte": "sujet", "aide": "Facultatif : le diagramme est alors en lecture seule." },
+    {
+      "nom": "selection",
+      "libelle": "Partager le nœud choisi sur le sujet",
+      "sorte": "sujet",
+      "defaut": "projet/selection",
+      "aide": "Le nœud choisi se montre dans les autres cartes, et l'inverse. Vide : le diagramme garde son choix pour lui."
+    }
+  ],
+  "manifeste": {
+    "bibliotheques": ["mermaid", "plan"],
+    "fichiers": ["{{fichier}}"],
+    "fichiersEcrits": ["{{fichier}}"],
+    "publie": { "{{selection}}": "selection" },
+    "ecoute": { "{{ecoute}}": "texte", "{{selection}}": "selection" }
+  }
+}

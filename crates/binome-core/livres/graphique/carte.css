@@ -1,0 +1,26 @@
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; font-size: var(--size-13); }
+.barre { display: flex; gap: var(--space-8); align-items: flex-start; padding: var(--space-8) var(--space-12) 0; }
+.legende { flex: 1; display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); min-width: 0; }
+.legende button { display: inline-flex; gap: var(--space-8); align-items: center; padding: var(--space-4) 0; min-height: 0; border: 0; background: none; color: var(--text); font-weight: 400; }
+.legende button[aria-pressed="false"] { color: var(--text-dim); text-decoration: line-through; }
+.legende button[aria-pressed="false"] i { opacity: 0.3; }
+.legende i { width: 12px; height: 12px; border-radius: 3px; background: var(--teinte); }
+.legende .derniere { font-family: var(--font-mono); }
+#voir { flex: none; padding: var(--space-4) var(--space-12); font-size: var(--size-12); }
+.dessin { flex: 1; min-height: 0; position: relative; margin: var(--space-8) var(--space-12); }
+.table { flex: 1; min-height: 0; overflow: auto; margin-top: var(--space-8); border-top: 1px solid var(--line); }
+table { width: 100%; border-collapse: collapse; }
+th { position: sticky; top: 0; padding: var(--space-8); background: var(--surface-2); text-align: left; font-weight: 600; }
+td { padding: var(--space-4) var(--space-8); border-top: 1px solid var(--line); }
+.nombre { font-family: var(--font-mono); text-align: right; }
+tr.choisie td { background: var(--accent-wash); }
+.vide { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: var(--space-12); padding: var(--space-16); min-height: 0; overflow: auto; }
+.vide p { margin: 0; text-align: center; color: var(--text-dim); }
+.vide label { display: block; margin-bottom: var(--space-8); }
+.vide textarea { width: 100%; box-sizing: border-box; font-family: var(--font-mono); font-size: var(--size-12); resize: vertical; }
+.gestes { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-8); }
+.erreur { margin: var(--space-8) var(--space-12) 0; color: var(--danger); }
+.pied { display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: center; padding: 0 var(--space-12) var(--space-8); color: var(--text-dim); font-size: var(--size-12); }
+.pied button { padding: var(--space-4) var(--space-12); font-size: var(--size-12); }

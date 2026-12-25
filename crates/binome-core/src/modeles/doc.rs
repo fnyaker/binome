@@ -120,25 +120,56 @@ const ECART: f64 = 40.0;
 /// La taille d'une note et d'un portail (comme `ops`).
 const NOTE: (f64, f64) = (220.0, 140.0);
 
+/// Une rangée ne dépasse pas cette largeur : tout se lit d'un coup d'œil.
+const RANGEE: f64 = 1800.0;
+
+type Places = Vec<(f64, f64)>;
+
+/// Range des éléments en rangées, à partir de `(x, y)`. Rend leurs places,
+/// puis la largeur et la hauteur prises.
+fn ranger(tailles: &[(f64, f64)], (x, y): (f64, f64)) -> (Places, (f64, f64)) {
+    let (mut dx, mut dy, mut rangee) = (0.0, 0.0, 0.0_f64);
+    let mut prise = (0.0_f64, 0.0_f64);
+    let places = tailles
+        .iter()
+        .map(|&(l, h)| {
+            if dx > 0.0 && dx + l > RANGEE {
+                (dx, dy, rangee) = (0.0, dy + rangee + ECART, 0.0);
+            }
+            let place = (x + dx, y + dy);
+            rangee = rangee.max(h);
+            prise = (prise.0.max(dx + l), dy + rangee);
+            dx += l + ECART;
+            place
+        })
+        .collect();
+    (places, prise)
+}
+
+/// Les places d'un contenu posé en `(x, y)` : ses notes et ses sous-canevas,
+/// ses cartes (de ces tailles) dessous ; et la place prise en tout.
+fn placer(
+    contenu: &Contenu,
+    cartes: &[(f64, f64)],
+    (x, y): (f64, f64),
+) -> (Places, Places, (f64, f64)) {
+    let tuiles = vec![NOTE; contenu.notes.len() + contenu.canevas.len()];
+    let (dessus, prise) = ranger(&tuiles, (x, y));
+    let entre = if dessus.is_empty() { 0.0 } else { ECART };
+    let (dessous, prise2) = ranger(cartes, (x, y + prise.1 + entre));
+    let entre = if dessous.is_empty() { 0.0 } else { entre };
+    let tout = (prise.0.max(prise2.0), prise.1 + entre + prise2.1);
+    (dessus, dessous, tout)
+}
+
 /// La place que prend sur un canevas le contenu d'un modèle (voir [`poser`]).
 fn emprise(contenu: &Contenu, modeles: &[Modele]) -> (f64, f64) {
-    let rangee = |tailles: &[(f64, f64)]| {
-        let large: f64 = tailles.iter().map(|t| t.0 + ECART).sum();
-        let haut = tailles.iter().map(|t| t.1).fold(0.0, f64::max);
-        ((large - ECART).max(0.0), haut)
-    };
-    let dessus = rangee(&vec![NOTE; contenu.notes.len() + contenu.canevas.len()]);
     let taille = |c: &super::CarteDeModele| {
         let m = modeles.iter().find(|m| m.id == c.modele)?;
         Some((m.largeur, m.hauteur))
     };
-    let dessous = rangee(&contenu.cartes.iter().filter_map(taille).collect::<Vec<_>>());
-    let entre = if dessus.1 > 0.0 && dessous.1 > 0.0 {
-        ECART
-    } else {
-        0.0
-    };
-    (dessus.0.max(dessous.0), dessus.1 + entre + dessous.1)
+    let cartes: Vec<_> = contenu.cartes.iter().filter_map(taille).collect();
+    placer(contenu, &cartes, (0.0, 0.0)).2
 }
 
 impl Modele {
@@ -153,7 +184,7 @@ impl Modele {
 }
 
 /// Pose le contenu d'un modèle de canevas à partir de `(x, y)` : les notes et
-/// les sous-canevas sur une ligne, les cartes dessous. Tout est vérifié avant
+/// les sous-canevas en rangées, les cartes dessous. Tout est vérifié avant
 /// d'écrire. Rend les ids des éléments posés.
 pub fn creer_canevas(
     doc: &LoroDoc,
@@ -193,39 +224,39 @@ fn verifier_contenu(
 fn poser(
     doc: &LoroDoc,
     canevas: &str,
-    (x, y): (f64, f64),
+    origine: (f64, f64),
     contenu: &Contenu,
     modeles: &[(Niveau, Modele)],
     createur: Option<&str>,
 ) -> Result<Vec<String>> {
+    let copies = contenu
+        .cartes
+        .iter()
+        .map(|c| copie_de(c, modeles).map_err(CoreError::NotFound))
+        .collect::<Result<Vec<_>>>()?;
+    let tailles: Vec<_> = copies
+        .iter()
+        .map(|c| (c.modele.largeur, c.modele.hauteur))
+        .collect();
+    let (dessus, dessous, _) = placer(contenu, &tailles, origine);
+    let (notes, portails) = dessus.split_at(contenu.notes.len());
     let mut ids = Vec::new();
-    let mut cx = x;
-    for note in &contenu.notes {
-        ids.push(ops::create_note(doc, canevas, cx, y, note)?);
-        cx += NOTE.0 + ECART;
+    for (note, (x, y)) in contenu.notes.iter().zip(notes) {
+        ids.push(ops::create_note(doc, canevas, *x, *y, note)?);
     }
-    for sous in &contenu.canevas {
-        let (enfant, portail) = ops::create_subcanvas(doc, canevas, &sous.nom, cx, y)?;
+    for (sous, (x, y)) in contenu.canevas.iter().zip(portails) {
+        let (enfant, portail) = ops::create_subcanvas(doc, canevas, &sous.nom, *x, *y)?;
         ids.push(portail);
-        cx += NOTE.0 + ECART;
         poser(doc, &enfant, (0.0, 0.0), &sous.contenu, modeles, createur)?;
     }
-    let dessous = if ids.is_empty() {
-        y
-    } else {
-        y + NOTE.1 + ECART
-    };
-    let mut cx = x;
-    for c in &contenu.cartes {
-        let copie = copie_de(c, modeles).map_err(CoreError::NotFound)?;
-        let taille = (copie.modele.largeur, copie.modele.hauteur);
-        let place = (cx, dessous, taille.0, taille.1);
-        let id = creer_carte(doc, canevas, place, &c.titre, &copie, createur)?;
+    for (((c, copie), (l, h)), (x, y)) in
+        contenu.cartes.iter().zip(&copies).zip(tailles).zip(dessous)
+    {
+        let id = creer_carte(doc, canevas, (x, y, l, h), &c.titre, copie, createur)?;
         for (cle, valeur) in &c.etat {
             cartes::ecrire_etat(doc, &id, cle, Some(valeur))?;
         }
         ids.push(id);
-        cx += taille.0 + ECART;
     }
     Ok(ids)
 }
@@ -557,6 +588,18 @@ mod tests {
     }
 
     #[test]
+    fn a_row_is_filled_up_to_its_width() {
+        // Pile la largeur d'une rangée tient ; un peu plus passe dessous.
+        let haut = |l: f64| ranger(&[(300.0, 10.0), (l, 20.0)], (0.0, 0.0)).0[1];
+        assert_eq!(haut(1460.0), (340.0, 0.0));
+        assert_eq!(haut(1461.0), (0.0, 50.0));
+        // Trop large pour toute rangée : seul sur la sienne, sans en sauter une.
+        let (places, prise) = ranger(&[(2000.0, 10.0), (5.0, 5.0)], (1.0, 2.0));
+        assert_eq!(places, [(1.0, 2.0), (1.0, 52.0)]);
+        assert_eq!(prise, (2000.0, 55.0));
+    }
+
+    #[test]
     fn a_canvas_model_lays_out_its_content() {
         let doc = projet();
         let modeles = [(Niveau::Projet, modele())];
@@ -594,6 +637,32 @@ mod tests {
         assert_eq!(cadre(json!({ "notes": ["x"] })), (220.0, 140.0));
         let deux = json!([{ "modele": "m", "titre": "" }, { "modele": "m", "titre": "" }]);
         assert_eq!(cadre(json!({ "cartes": deux })), (640.0, 200.0));
+        // Cinq cartes de 300 tiennent sur une rangée de 1800, la sixième va dessous.
+        let cartes = |n: usize| json!(vec![json!({ "modele": "m", "titre": "" }); n]);
+        assert_eq!(cadre(json!({ "cartes": cartes(5) })), (1660.0, 200.0));
+        assert_eq!(cadre(json!({ "cartes": cartes(6) })), (1660.0, 440.0));
+        assert_eq!(
+            cadre(json!({ "cartes": cartes(6), "notes": ["x"] })),
+            (1660.0, 620.0)
+        );
+        let six: Contenu =
+            serde_json::from_value(json!({ "cartes": cartes(6), "notes": vec!["x"; 8] })).unwrap();
+        let doc6 = projet();
+        let poses = creer_canevas(&doc6, "root", (10.0, 20.0), &six, &modeles, None).unwrap();
+        let place = |i: usize| {
+            let e = ops::element_info(&doc6, &poses[i]).unwrap();
+            (e.x, e.y)
+        };
+        assert_eq!(
+            [place(6), place(7), place(8), place(12), place(13)],
+            [
+                (1570.0, 20.0),
+                (10.0, 200.0),
+                (10.0, 380.0),
+                (1370.0, 380.0),
+                (10.0, 620.0)
+            ]
+        );
         assert_eq!(cartes::lire(&doc, &ids[4]).unwrap().etat["k"], 1);
         let v = serde_json::to_value(doc.get_deep_value()).unwrap();
         let dedans: Vec<&Value> = v["elements"]

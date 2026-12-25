@@ -17,6 +17,14 @@ export const VUES = [
   { valeur: "canevas", libelle: "Canevas" },
 ] as const;
 
+/** Ce que fait le défilement sur le canevas (molette.ts) ; pincer zoome toujours. */
+export const MOLETTES = [
+  { valeur: "auto", libelle: "Deviner" },
+  { valeur: "touchpad", libelle: "Le défilement déplace" },
+  { valeur: "souris", libelle: "Le défilement zoome" },
+] as const;
+
+export type ModeMolette = (typeof MOLETTES)[number]["valeur"];
 export type TailleTexte = (typeof TAILLES_TEXTE)[number]["valeur"];
 export type Vue = (typeof VUES)[number]["valeur"];
 
@@ -24,9 +32,10 @@ export interface Appareil {
   texte: TailleTexte;
   /** La vue ouverte au départ, sur téléphone. */
   vue: Vue;
+  molette: ModeMolette;
 }
 
-export const APPAREIL_DEFAUT: Appareil = { texte: "normale", vue: "fil" };
+export const APPAREIL_DEFAUT: Appareil = { texte: "normale", vue: "fil", molette: "auto" };
 
 const choisir = <T>(choix: readonly { valeur: T }[], v: unknown, defaut: T): T =>
   choix.find((c) => c.valeur === v)?.valeur ?? defaut;
@@ -43,6 +52,7 @@ export function lireAppareil(): Appareil {
   return {
     texte: choisir(TAILLES_TEXTE, lu?.texte, APPAREIL_DEFAUT.texte),
     vue: choisir(VUES, lu?.vue, APPAREIL_DEFAUT.vue),
+    molette: choisir(MOLETTES, lu?.molette, APPAREIL_DEFAUT.molette),
   };
 }
 

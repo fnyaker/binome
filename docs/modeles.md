@@ -13,20 +13,21 @@ toucher au modèle.
 | du projet | dans son document (`modeles`), donc sauvegardé et partagé avec lui | l'humain, un agent |
 
 Pour un même id, le modèle du projet passe avant le commun, puis le livré.
-Livrés : **Kanban**, **Tableau**, et le canevas **Appareil électronique**.
+Livrés : **Kanban**, **Tableau**, **Graphique**, **Diagramme**, **Vue 2D**, **Vue 3D**,
+**Électronique**, **Idées**, **Aperçu**, **Navigateur**, et le canevas **Appareil électronique**.
 
 ## 2. Ce que contient un modèle
 
 `id`, `nom`, `version`, `description`, `aide` (le mode d'emploi pour un agent),
 `largeur`, `hauteur`, `html`, `css`, `js`, `parametres` et `manifeste`.
 
-Un paramètre : `nom`, `libelle`, `sorte`, `defaut`, `aide`, et `choix` ou
-`champs` selon la sorte :
+Un paramètre : `nom`, `libelle`, `sorte`, `defaut`, `aide`, et `choix`,
+`champs` ou `motif` selon la sorte :
 
 | Sorte | Valeur |
 | --- | --- |
 | `texte`, `nombre`, `case`, `choix` | un texte, un nombre, vrai ou faux, une valeur de `choix` |
-| `fichier` | un chemin ou un motif de fichier du projet |
+| `fichier` | un chemin ou un motif de fichier du projet ; avec `motif` (`**/*.{csv,tsv}`), les réglages proposent les fichiers qui le suivent |
 | `sujet` | un sujet du bus |
 | `agent` | le nom d'un agent ; vide : celui qui a créé la carte |
 | `liste` | des lignes, chacune avec les `champs` et un `id` stable donné par le moteur |
@@ -47,7 +48,8 @@ code, laisse l'ancien dans l'historique de la carte.
 
 **Un modèle de canevas** a `canevas: { notes, cartes, canevas }` au lieu d'un code :
 des notes, des cartes (`modele`, `titre`, `parametres`, `etat`) et des
-sous-canevas, posés d'un coup. Tout est vérifié avant d'écrire.
+sous-canevas, posés d'un coup, en rangées qui tiennent à l'écran. Tout est vérifié
+avant d'écrire.
 
 ## 3. Outils des agents
 
@@ -65,7 +67,7 @@ sous-canevas, posés d'un coup. Tout est vérifié avant d'écrire.
 La consigne du premier tour dit à l'agent de regarder les modèles avant d'écrire
 une carte. Un projet archivé refuse tout ce qui écrit.
 
-## 4. Kanban et Tableau
+## 4. Les modèles livrés
 
 **Kanban.** Chaque tâche est une clé d'état `tache:<id>` : `{ titre, detail,
 colonne, ordre }`. On la déplace à la souris, au doigt ou aux flèches ; Entrée ou
@@ -83,10 +85,55 @@ Toute carte dont les paramètres et l'état ont cette forme a ces règles.
 **Tableau.** Les lignes sont dans l'état (`ligne:<id>`), ou dans un fichier CSV
 (virgule, point-virgule ou tabulation) relu quand il change sur le disque et
 enregistré par un bouton, avec l'accord de l'humain ; ou reçues d'un sujet du
-bus. Un sujet « publie » envoie `{ colonnes, lignes }` à tout le projet. Un
+bus. Un sujet « publie » envoie `{ colonnes, lignes }` (type `table`) à tout le
+projet. La ligne choisie se partage sur le sujet « selection »
+(`projet/selection` au départ) : ses ids sont ceux de sa première cellule remplie,
+séparés par des virgules, et la ligne d'un élément choisi ailleurs se marque. Un
 fichier `.csv` ou `.tsv` déposé dans le canevas s'ouvre ainsi. Entrée descend
 d'une ligne et en ajoute une au bout. Un changement venu d'ailleurs ne redessine
 pas la cellule en cours de saisie : il paraît quand on la quitte.
+
+**Graphique.** Les données viennent d'un sujet du bus (un point à la fois, types
+`valeur` et `mesures`, ou une `table` entière), d'un fichier CSV ou JSON suivi, ou
+de l'état (`donnees`, un texte collé). Courbe, barres, aires ou nuage ; laissée
+à « auto », la forme suit les données. L'abscisse et les séries se
+choisissent par leur nom. Huit séries au plus : la légende les allume et les
+éteint, « Valeurs » montre la table.
+
+**Diagramme.** Un texte Mermaid, de l'état (`source`), d'un fichier `.mmd` ou
+d'un sujet (type `texte`, en lecture seule), dessiné pendant qu'on l'écrit. Une
+erreur dit sa ligne et laisse le dernier bon dessin. Vide, la carte propose un
+exemple par genre. Un clic sur un nœud partage son nom et son id sur le sujet
+« selection ». Un diagramme ne lance ni script ni lien (`securityLevel: strict`).
+
+**Vue 2D.** Un DXF en texte, un SVG ou une image, suivi quand il change, avec
+ses couches. « Mesurer » prend deux points, accrochés aux points
+remarquables d'un DXF ; les mesures sont dans l'état (`mesure:<id>`) et partent, si on le
+règle, en `table` (Cote, Valeur, Unité). Une image n'a pas d'échelle : « Régler
+l'échelle » la donne d'après une longueur connue. Un SVG est montré sans script,
+sans geste et sans rien qui vienne d'ailleurs. Un DXF binaire n'est pas lu, et
+les hachures ne sont pas dessinées : la carte le dit.
+
+**Vue 3D.** Une pièce ou un assemblage : STEP, IGES et BREP (lus par
+OpenCascade dans un ouvrier, la carte reste vive), STL, 3MF, OBJ, glTF et PLY.
+On la tourne, on la coupe, on en cache des morceaux, on la mesure entre deux
+points (les coins s'accrochent). Relue quand le fichier change, elle garde le
+point de vue. Une pièce choisie part par son nom sur « selection ». Les
+mesures vont dans l'état et en `table`, comme en 2D. Un STL, un OBJ ou un PLY
+n'a pas d'unité : des millimètres, sauf si on en choisit une autre. Un `.gltf`
+dont les données sont dans d'autres fichiers est refusé (prendre le `.glb`), et la
+coupe montre l'intérieur des faces, sans les remplir.
+
+**Électronique.** Un schéma (`.kicad_sch`) ou un circuit (`.kicad_pcb`) de
+KiCad 6 et plus, lu par Binome lui-même. Un schéma ouvre aussi ses feuilles (le
+paramètre `feuilles` dit quels fichiers la carte a le droit de lire). Un composant se
+cherche par son repère ou sa valeur ; choisi, il part par son repère sur
+« selection » : la carte du schéma et celle du circuit se répondent, et le
+schéma va à la bonne feuille. La nomenclature part en `table` (Repères,
+Quantité, Valeur, Empreinte) sur le sujet `publie`. Un circuit se mesure entre deux
+pastilles, trous ou coins. La carte ne modifie pas ces fichiers ; elle ne montre
+ni les images d'un schéma, ni les cotes d'un circuit, et écrit à l'endroit les textes du
+dos.
 
 **Idées.** Chaque idée est une clé `idee:<id>` : `{ texte, tri, le, brut?,
 confiee? }` ; `confiee` retient qu'elle a été confiée à l'agent.
@@ -99,6 +146,11 @@ dessine (voir [apercu.md](apercu.md)).
 
 **Navigateur.** Le vrai navigateur que pilotent les agents, en direct ; pas de
 code non plus (voir [navigateur.md](navigateur.md)).
+
+**Appareil électronique.** Un canevas : les tâches, et trois sous-canevas
+reliés par le bus. Le schéma, le circuit et la nomenclature ; le brochage, saisi
+en Électronique et reçu en Firmware ; les relevés de l'appareil, tracés en direct
+depuis `projet/releves` ; le boîtier en 3D et ses cotes.
 
 ## 5. Interface
 
@@ -115,6 +167,7 @@ commun (deux clics). « Réglages », sur une carte, montre ses paramètres, sa 
 | `DELETE /api/projects/{id}/modeles/{niveau}/{modele}` | efface ; les cartes restent |
 | `POST …/modeles/{niveau}/{modele}/poser { canevas, x, y }` | `{ elements }` |
 | `POST /api/projects/{id}/cartes/{carte}/modele { parametres?, maj? }` | règle ou met à jour |
+| `GET /api/projects/{id}/cartes/{carte}/fichiers/proposer?motif=` | `{ fichiers }` : ceux que les réglages proposent |
 
 ## Limites
 
@@ -122,11 +175,14 @@ commun (deux clics). « Réglages », sur une carte, montre ses paramètres, sa 
   carte a encore le code d'une version passée.
 - Un modèle de canevas ne s'enregistre pas depuis l'interface.
 - « Lancer un flux » à l'arrivée d'une tâche vient avec le chantier 11, les
-  graphiques, diagrammes et vues 2D et 3D avec 13b et 13c.
+  vues 3D et l'électronique avec 13c.
 
 ## Tests
 
 Unitaires (`binome-core`, `modeles`) : paramètres, manifeste, copie, mise à jour,
 canevas, arrivées. Intégration (`tests/chat/modeles.rs`) : outils, routes, règles
 du kanban, garde-fous, redémarrage. Navigateur (`e2e/modeles.spec.ts`) : kanban à
-la souris et au clavier, réglages, CSV, cartes reliées de deux sous-canevas.
+la souris et au clavier, réglages, CSV, cartes reliées de deux sous-canevas ;
+(`e2e/cartes-dessin.spec.ts`) Graphique, Diagramme et Vue 2D sur de vrais fichiers ;
+(`e2e/cartes-3d.spec.ts`) un assemblage STEP, un STL, et l'ouvrier qui ne sort pas ;
+(`e2e/cartes-electronique.spec.ts`) un schéma, sa feuille et son circuit.

@@ -2,6 +2,8 @@
 // page d'une carte et parle à l'interface par `postMessage`. Construit seul
 // dans `web/dist/pont.js` (entrée `pont-entree.ts`) : aucune dépendance.
 
+import { SUITE_MS, peutDefiler } from "../defiler";
+import { type Canal, creerCanal } from "./canal";
 import { isoler } from "./isolement";
 
 /** L'objet que le moteur écrit dans la page (`window.__binome`). */
@@ -34,7 +36,12 @@ export interface Evenement {
   portee: string;
   canevas?: string;
   horodatage: number;
+  /** Une question (`binome.appeler`), qui attend la réponse d'une carte. */
+  appel?: boolean;
 }
+
+/** Ce qui répond à une question : une valeur, ou une promesse. */
+type Repondeur = (donnees: unknown, evenement: Evenement) => unknown;
 
 /** Un abonné du bus : son sujet, sa fonction et le dernier horodatage vu. */
 interface Abonne {
@@ -84,6 +91,8 @@ export interface Binome {
   };
   demander(question: string, agent?: string): Promise<unknown>;
   taille(largeur: number, hauteur: number): Promise<unknown>;
+  /** Ouvre les réglages de la carte : pour une carte qui attend un paramètre. */
+  reglages(): Promise<unknown>;
   theme: Theme & {
     couleur(jeton: string): string;
     surChangement(f: (t: Theme) => void): () => void;
@@ -93,6 +102,16 @@ export interface Binome {
   /** S'abonne à un sujet : `f(donnees, evenement)`, d'abord avec la dernière
    * valeur s'il y en a une ; rend de quoi se désabonner. */
   ecouter(sujet: string, f: (donnees: unknown, evenement: Evenement) => void): Promise<() => void>;
+  /** Les derniers événements d'un sujet écouté (100 par défaut), le plus ancien d'abord. */
+  historique(sujet: string, nombre?: number): Promise<Evenement[]>;
+  /** Une valeur partagée entre cartes, en temps réel (docs/echanges.md). */
+  canal(sujet: string, portee?: string): Canal;
+  /** Pose une question aux cartes qui répondent au sujet ; rend la première
+   * réponse. `delai` en millisecondes (10 s par défaut). */
+  appeler(sujet: string, donnees?: unknown, options?: { delai?: number; portee?: string }): Promise<unknown>;
+  /** Répond aux questions d'un sujet : ce que rend `f`, ou son erreur, part
+   * vers la carte qui demande. Rend de quoi cesser de répondre. */
+  repondre(sujet: string, f: Repondeur): Promise<() => void>;
   flux: { lancer(nom: string, entree?: unknown): Promise<never> };
   /** Les fichiers du manifeste (docs/cartes.md § 14). */
   fichiers: {
@@ -170,6 +189,7 @@ export function installerPont(init: Init, env: Environnement) {
   const abonnesEtat = new Set<(e: Record<string, unknown>) => void>();
   const abonnesTheme = new Set<(t: Theme) => void>();
   const abonnesBus = new Set<Abonne>();
+  const repondeurs = new Map<string, Repondeur>();
   const abonnesFichiers = new Set<AbonneFichiers>();
   const charger = env.charger ?? ((url: string) => fenetre.fetch(url));
   const absolue = (url: string) => new URL(url, fenetre.location.href).href;
@@ -233,7 +253,9 @@ export function installerPont(init: Init, env: Environnement) {
       appliquerTheme((m.theme ?? {}) as Record<string, unknown>);
     } else if (m.evenement === "bus") {
       const e = m.bus as Evenement | null;
-      if (typeof e?.sujet === "string") for (const a of abonnesBus) remettre(a, e);
+      if (typeof e?.sujet !== "string") return;
+      if (e.appel) void traiterQuestion(e);
+      else for (const a of abonnesBus) remettre(a, e);
     } else if (m.evenement === "fichiers" && Array.isArray(m.chemins)) {
       const chemins = (m.chemins as ChangementFichier[]).filter((c) => typeof c?.chemin === "string");
       for (const a of abonnesFichiers) {
@@ -276,6 +298,36 @@ export function installerPont(init: Init, env: Environnement) {
   // Le code de la carte reçoit `submit` ; le formulaire, lui, ne part jamais
   // (la CSP le refuse, mais le refus remplacerait la page de la carte).
   const surEnvoi = (e: Event) => e.preventDefault();
+  // La molette et le touchpad au-dessus d'une carte n'arrivent pas au canevas :
+  // ce qu'elle n'en fait pas (défiler, retenir l'événement) y remonte.
+  let finGeste = -Infinity;
+  let dedans: boolean;
+  const relayer = (e: WheelEvent) => {
+    if (e.defaultPrevented) return;
+    const { deltaMode, deltaX, deltaY, ctrlKey, metaKey, clientX: x, clientY: y } = e;
+    const { wheelDeltaY } = e as WheelEvent & { wheelDeltaY?: number };
+    if (!ctrlKey && !metaKey) {
+      const defile = peutDefiler(e.target as Element, null, deltaX, deltaY);
+      const t = Date.now();
+      if (t - finGeste >= SUITE_MS) dedans = defile;
+      finGeste = t;
+      if (dedans) {
+        // Au bout, le reste du geste ne pousse pas la vue.
+        if (!defile) e.preventDefault();
+        return;
+      }
+    }
+    e.preventDefault();
+    envoyer({ signal: "molette", molette: { deltaMode, deltaX, deltaY, wheelDeltaY, ctrlKey, metaKey, x, y } });
+  };
+  // Posé à chaque fois pendant la descente : il passe après les écouteurs de la
+  // carte, qui ont pu retenir l'événement.
+  const surMolette = () => {
+    fenetre.removeEventListener("wheel", relayer);
+    fenetre.addEventListener("wheel", relayer, { passive: false });
+  };
+  // Stryker disable next-line BooleanLiteral: équivalent, cet écouteur ne retient jamais rien.
+  fenetre.addEventListener("wheel", surMolette, { capture: true, passive: true });
   fenetre.addEventListener("submit", surEnvoi);
   fenetre.addEventListener("keydown", surTouche);
   fenetre.addEventListener("error", surErreur);
@@ -296,6 +348,43 @@ export function installerPont(init: Init, env: Environnement) {
     const p = appeler(op, args);
     p.catch(() => {});
     return p;
+  };
+  const traiterQuestion = async (e: Evenement) => {
+    const f = repondeurs.get(e.sujet);
+    if (!f) return;
+    const appel = e.horodatage;
+    try {
+      const donnees = (await f(copie(e.donnees), copie(e))) ?? null;
+      await appelBus("bus.repondre", { appel, donnees });
+    } catch (x) {
+      void appelBus("bus.repondre", { appel, erreur: x instanceof Error ? x.message : enTexte(x) });
+    }
+  };
+  const emettre: Binome["emettre"] = (sujet, donnees, portee) =>
+    appelBus("bus.emettre", { sujet, donnees: donnees ?? null, portee });
+  const ecouter: Binome["ecouter"] = (sujet, f) => {
+    const a: Abonne = { sujet, f, vu: 0 };
+    abonnesBus.add(a);
+    const fin = () => abonnesBus.delete(a);
+    const p = appelBus("bus.ecouter", { sujet }).then(
+      (derniere) => {
+        if (derniere) remettre(a, derniere as Evenement);
+        return () => void fin();
+      },
+      (e: unknown) => {
+        fin();
+        throw e;
+      },
+    );
+    p.catch(() => {});
+    return p;
+  };
+  const lien = {
+    garder: (sujet: string, donnees: unknown, portee?: string) => envoyer({ signal: "garder", sujet, donnees, portee }),
+    carte: init.carte,
+    emettre,
+    ecouter,
+    proteger: (f: () => void) => prevenir(new Set([f]), () => undefined),
   };
   const binome: Binome = {
     carte: { id: init.carte, titre: init.titre },
@@ -321,6 +410,7 @@ export function installerPont(init: Init, env: Environnement) {
     },
     demander: (question, agent) => appeler("demander", agent === undefined ? { question } : { question, agent }),
     taille: (largeur, hauteur) => appeler("taille", { largeur, hauteur }),
+    reglages: () => appeler("reglages", {}),
     theme: {
       get nom() {
         return theme;
@@ -342,17 +432,21 @@ export function installerPont(init: Init, env: Environnement) {
         return () => abonnesTheme.delete(f);
       },
     },
-    emettre: (sujet, donnees, portee) =>
-      appelBus("bus.emettre", { sujet, donnees: donnees ?? null, portee }),
-    ecouter: (sujet, f) => {
-      const a: Abonne = { sujet, f, vu: 0 };
-      abonnesBus.add(a);
-      const fin = () => abonnesBus.delete(a);
+    emettre,
+    ecouter,
+    historique: (sujet, nombre = 100) => appelBus("bus.historique", { sujet, nombre }) as Promise<Evenement[]>,
+    canal: (sujet, portee) => creerCanal(lien, sujet, portee),
+    // Sans réponse, la promesse est rejetée : non suivi, ce rejet se signale.
+    appeler: (sujet, donnees, { delai, portee } = {}) =>
+      appeler("bus.appeler", { sujet, donnees: donnees ?? null, delai, portee }),
+    repondre: (sujet, f) => {
+      repondeurs.set(sujet, f);
+      const fin = () => {
+        if (repondeurs.get(sujet) === f) repondeurs.delete(sujet);
+      };
+      // Le moteur vérifie que la carte écoute ce sujet.
       const p = appelBus("bus.ecouter", { sujet }).then(
-        (derniere) => {
-          if (derniere) remettre(a, derniere as Evenement);
-          return () => void fin();
-        },
+        () => fin,
         (e: unknown) => {
           fin();
           throw e;
@@ -409,6 +503,8 @@ export function installerPont(init: Init, env: Environnement) {
       fenetre.removeEventListener("message", ecouteur);
       fenetre.removeEventListener("keydown", surTouche);
       fenetre.removeEventListener("submit", surEnvoi);
+      fenetre.removeEventListener("wheel", surMolette, { capture: true });
+      fenetre.removeEventListener("wheel", relayer);
       console.error = consoleError;
     },
   };

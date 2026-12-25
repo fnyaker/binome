@@ -13,6 +13,10 @@ use serde_json::{Value, json};
 use crate::cartes::{self, Carte};
 use crate::schema;
 
+mod echanges;
+
+pub use echanges::{TypeEchange, conseils, guide, schema_du_type, types};
+
 /// Longueur maximale d'un nom de sujet, en caractères.
 pub const MAX_SUJET: usize = 200;
 /// Au plus 50 sujets dans `publie` et dans `ecoute`.
@@ -24,7 +28,8 @@ pub const MAX_HISTORIQUE: usize = 1000;
 /// La fenêtre de la limite de débit, en millisecondes.
 const FENETRE_MS: u64 = 1000;
 
-/// Un sujet que déclare le manifeste d'une carte, avec son schéma facultatif.
+/// Un sujet que déclare le manifeste d'une carte, avec son schéma facultatif :
+/// un schéma JSON, ou le nom d'un type d'échange (voir [`types`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sujet {
     pub nom: String,
@@ -52,7 +57,7 @@ pub fn verifier_sujet(brut: &str) -> Result<String, String> {
 }
 
 /// Lit `publie` ou `ecoute` d'un manifeste : une liste de sujets, ou un objet
-/// sujet → schéma JSON (`null` ou `true` : pas de schéma).
+/// sujet → type d'échange ou schéma JSON (`null` ou `true` : pas de schéma).
 pub fn lire_sujets(cle: &str, v: &Value) -> Result<Vec<Sujet>, String> {
     let brutes: Vec<(&str, Option<&Value>)> = match v {
         Value::Array(liste) => liste
@@ -89,7 +94,9 @@ pub fn lire_sujets(cle: &str, v: &Value) -> Result<Vec<Sujet>, String> {
 }
 
 fn forme(cle: &str) -> String {
-    format!("manifeste.{cle} doit être une liste de sujets, ou un objet sujet → schéma JSON.")
+    format!(
+        "manifeste.{cle} doit être une liste de sujets, ou un objet sujet → type d'échange ou schéma JSON."
+    )
 }
 
 /// Les sujets en JSON : une liste sans schéma, sinon un objet sujet → schéma
@@ -106,8 +113,13 @@ pub fn sujets_json(liste: &[Sujet]) -> Value {
 }
 
 /// Prépare un schéma JSON (brouillon 2020-12 par défaut, ou celui de
-/// `$schema`). Aucune référence externe n'est suivie : ni réseau, ni fichier.
+/// `$schema`) ; un texte nomme un type d'échange. Aucune référence externe
+/// n'est suivie : ni réseau, ni fichier.
 pub fn compiler(schema: &Value) -> Result<jsonschema::Validator, String> {
+    let schema = match schema.as_str() {
+        Some(nom) => schema_du_type(nom)?,
+        None => schema,
+    };
     jsonschema::validator_for(schema).map_err(|e| e.to_string())
 }
 
@@ -170,6 +182,16 @@ impl Portee {
         }
     }
 
+    /// La portée d'un événement d'une carte : celle qu'elle donne, sinon tout
+    /// le projet pour un sujet `projet/…`.
+    pub fn de_carte(brute: Option<&str>, sujet: &str) -> Portee {
+        let donnee = brute.is_some_and(|b| !b.trim().is_empty());
+        if !donnee && sujet.starts_with("projet/") {
+            return Portee::Projet;
+        }
+        Portee::lire(brute)
+    }
+
     pub fn nom(&self) -> &str {
         match self {
             Portee::Canevas => "canevas",
@@ -199,6 +221,10 @@ pub struct Evenement {
     pub canevas: Option<String>,
     /// Millisecondes depuis 1970, strictement croissantes dans un projet.
     pub horodatage: u64,
+    /// Une question (`binome.appeler`) : elle attend une réponse et ne devient
+    /// pas la dernière valeur du sujet.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub appel: bool,
 }
 
 impl Evenement {
@@ -332,11 +358,14 @@ impl Bus {
         true
     }
 
-    /// Range un événement : dernière valeur de son sujet et historique.
+    /// Range un événement : dernière valeur de son sujet (sauf une question)
+    /// et historique.
     pub fn ranger(&mut self, e: Evenement) {
         self.horloge = self.horloge.max(e.horodatage);
-        self.dernieres
-            .insert((e.sujet.clone(), e.canevas.clone()), e.clone());
+        if !e.appel {
+            self.dernieres
+                .insert((e.sujet.clone(), e.canevas.clone()), e.clone());
+        }
         self.historique.push_back(e);
         if self.historique.len() > MAX_HISTORIQUE {
             self.historique.pop_front();
@@ -350,6 +379,20 @@ impl Bus {
             .into_iter()
             .filter_map(|c| self.dernieres.get(&(sujet.to_string(), c)))
             .max_by_key(|e| e.horodatage)
+    }
+
+    /// Les `nombre` derniers événements d'un sujet qu'une carte de ce canevas
+    /// peut voir, sans les questions, le plus ancien d'abord.
+    pub fn passes(&self, sujet: &str, canevas: &str, nombre: usize) -> Vec<&Evenement> {
+        let mut choisis: Vec<&Evenement> = self
+            .historique
+            .iter()
+            .rev()
+            .filter(|e| e.sujet == sujet && !e.appel && e.atteint(canevas))
+            .take(nombre)
+            .collect();
+        choisis.reverse();
+        choisis
     }
 
     /// Toutes les dernières valeurs, par sujet puis canevas.

@@ -1,6 +1,8 @@
 import { Show, createSignal } from "solid-js";
 
+import type { Essai } from "./essai";
 import ArretUrgence from "./components/ArretUrgence";
+import VueEssai from "./components/Essai";
 import ProjectList from "./components/ProjectList";
 import ProjectView from "./components/ProjectView";
 
@@ -15,7 +17,8 @@ export function openProject(id: string | null) {
   setRoute(id);
 }
 
-export default function App() {
+export default function App(props: { essai: Essai | null }) {
+  if (props.essai) return <VueEssai essai={props.essai} />;
   return (
     <>
       <ArretUrgence projectId={route()} />

@@ -1,7 +1,7 @@
 /// <reference types="vitest/config" />
 import { copyFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { type Plugin, defineConfig } from "vite";
+import { type Plugin, build, defineConfig } from "vite";
 import solid from "vite-plugin-solid";
 import wasm from "vite-plugin-wasm";
 
@@ -11,6 +11,21 @@ import wasm from "vite-plugin-wasm";
 const BIBLIOTHEQUES: [string, string][] = [
   ["chart.js/dist/chart.umd.min.js", "chart.js"],
   ["d3/dist/d3.min.js", "d3.js"],
+  ["mermaid/dist/mermaid.min.js", "mermaid.js"],
+  // Chargés par l'ouvrier d'occt.js, à côté de leurs licences (LGPL-2.1).
+  ["occt-import-js/dist/occt-import-js.js", "occt-import-js.js"],
+  ["occt-import-js/dist/occt-import-js.wasm", "occt-import-js.wasm"],
+  ["occt-import-js/dist/license.occt-import-js.txt", "occt-import-js.licence.txt"],
+  ["occt-import-js/dist/license.occt.txt", "occt.licence.txt"],
+];
+
+// Celles de Binome (docs/cartes.md § 3) : la source, le fichier et le nom global.
+// Chacune est un script classique complet, sans morceau partagé.
+const MAISON: [string, string, string][] = [
+  ["src/bibliotheques/donnees.ts", "donnees.js", "Donnees"],
+  ["src/bibliotheques/plan/index.ts", "plan.js", "Plan"],
+  ["src/bibliotheques/trois/index.ts", "trois.js", "Trois"],
+  ["src/bibliotheques/occt.ts", "occt.js", "Occt"],
 ];
 
 function bibliotheques(): Plugin {
@@ -22,12 +37,37 @@ function bibliotheques(): Plugin {
     renderChunk(code, chunk) {
       return chunk.name === "pont" ? `(() => {\n${code}\n})();\n` : null;
     },
-    writeBundle(options) {
+    async writeBundle(options) {
       const dir = `${options.dir ?? "dist"}/bibliotheques`;
       mkdirSync(dir, { recursive: true });
       for (const [source, nom] of BIBLIOTHEQUES) {
         copyFileSync(fileURLToPath(new URL(`./node_modules/${source}`, import.meta.url)), `${dir}/${nom}`);
       }
+      for (const [entry, fichier, name] of MAISON) {
+        await build({
+          configFile: false,
+          logLevel: "warn",
+          publicDir: false,
+          build: { target: "esnext", outDir: dir, emptyOutDir: false, lib: { entry, name, formats: ["iife"], fileName: () => fichier } },
+        });
+      }
+    },
+  };
+}
+
+// Ce que le pont partage avec l'interface est copié dans /pont.js, au lieu
+// d'un fichier à part qu'un script classique ne pourrait pas importer.
+const COPIES_DU_PONT = ["../defiler"];
+
+function pontSeul(): Plugin {
+  return {
+    name: "binome-pont-seul",
+    apply: "build",
+    enforce: "pre",
+    async resolveId(source, importer) {
+      if (!COPIES_DU_PONT.includes(source) || !importer?.endsWith("/cartes/pont-carte.ts")) return null;
+      const r = await this.resolve(source, importer, { skipSelf: true });
+      return r && `${r.id}?pont`;
     },
   };
 }
@@ -35,7 +75,7 @@ function bibliotheques(): Plugin {
 // En développement, `npm run dev` sert l'interface sur :5173 et relaie l'API et
 // le WebSocket vers le moteur Rust (lancé avec `--token dev --no-open`).
 export default defineConfig({
-  plugins: [solid(), wasm(), bibliotheques()],
+  plugins: [solid(), wasm(), pontSeul(), bibliotheques()],
   build: {
     target: "esnext",
     outDir: "dist",

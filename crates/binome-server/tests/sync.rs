@@ -532,6 +532,7 @@ async fn settings_are_saved_and_shape_new_projects() {
         "browser": "off",
         "observationDelay": 2500,
         "busRate": 20,
+        "agentGuidance": "Sois bref, {humain}.",
         "voiceEngine": "tool",
         "voiceModel": "whisper-small",
         "voiceLanguage": "fr",
@@ -624,6 +625,24 @@ async fn settings_are_saved_and_shape_new_projects() {
         .await
         .unwrap();
     assert_eq!(res.status(), 400);
+    // Une consigne trop longue aussi ; celle de Binome se lit à part.
+    let res = api(&host, reqwest::Method::PUT, "/api/settings")
+        .json(&serde_json::json!({ "agentGuidance": "x".repeat(20_001) }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 400);
+    let de_binome: serde_json::Value = api(&host, reqwest::Method::GET, "/api/consigne-agents")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        de_binome,
+        serde_json::json!({ "texte": binome_store::heritage::DEFAULT_AGENT_GUIDANCE })
+    );
 
     // Sans harness par défaut, le projet commence sans agent.
     let none = serde_json::json!({ "theme": "dark" });

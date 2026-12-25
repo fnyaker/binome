@@ -22,10 +22,14 @@ beforeEach(() => {
       id === "absent" ? null : { id, sorte: "note", texte: "t", x: 1, y: 2, largeur: 3, hauteur: 4 },
     ),
     taille: vi.fn(),
+    reglages: vi.fn(),
     modifier: vi.fn(async () => {}),
     demander: vi.fn(async () => {}),
     emettre: vi.fn(async () => ({ sujet: "x", horodatage: 1 })),
     ecouter: vi.fn(async () => null),
+    historique: vi.fn(async () => [1, 2]),
+    appeler: vi.fn(async () => ({ somme: 3 })),
+    repondre: vi.fn(async () => {}),
     fichiers: vi.fn(async (op: string) => ({ op })),
     ecrireFichier: vi.fn(async () => {}),
     echap: vi.fn(),
@@ -33,6 +37,7 @@ beforeEach(() => {
     erreur: vi.fn(),
     battement: vi.fn(),
     pret: vi.fn(),
+    molette: vi.fn(),
   } as unknown as Record<keyof Hote, Mock>;
   pont = creerPontHote(hote as unknown as Hote, () => cadre, () => temps);
 });
@@ -62,6 +67,11 @@ describe("les appels de la carte", () => {
     expect(await appel(8, "etat.ecrire", { cle: "g", valeur: "é".repeat(32767) })).toEqual(ok(8));
     expect(await appel(9, "etat.ecrire", { cle: "g", valeur: "é".repeat(32768) })).toEqual(ko(9, gros));
     expect(hote.ecrireEtat).toHaveBeenCalledTimes(5);
+  });
+
+  it("ouvre les réglages de la carte à sa demande", async () => {
+    expect(await appel(1, "reglages", {})).toEqual(ok(1));
+    expect(hote.reglages).toHaveBeenCalledTimes(1);
   });
 
   it("rend un élément lu en copie simple (l'état d'une carte est un proxy)", async () => {
@@ -220,7 +230,40 @@ describe("le bus d'événements", () => {
   it("le moteur limite le bus : il ne compte pas dans les 50 appels", async () => {
     for (let n = 1; n <= 50; n++) pont.recevoir({ source: cadre, data: { binome: 1, n, op: "taille", args: { largeur: 200, hauteur: 100 } } });
     expect(await appel(51, "bus.emettre", { sujet: "x" })).toEqual(ok(51, { sujet: "x", horodatage: 1 }));
+    expect(await appel(53, "bus.appeler", { sujet: "x" })).toEqual(ok(53, { somme: 3 }));
+    expect(await appel(54, "bus.repondre", { appel: 1 })).toEqual(ok(54));
     expect((await appel(52, "taille", { largeur: 200, hauteur: 100 }) as { ok: boolean }).ok).toBe(false);
+  });
+
+  it("relit les derniers événements", async () => {
+    expect(await appel(1, "bus.historique", { sujet: "x", nombre: 5 })).toEqual(ok(1, [1, 2]));
+    expect(hote.historique).toHaveBeenCalledWith("x", 5);
+    expect(await appel(2, "bus.historique", { nombre: 5 })).toEqual(ko(2, "« sujet » doit être un texte non vide."));
+    expect(await appel(3, "bus.historique", { sujet: "x", nombre: 0 })).toEqual(ko(3, "« nombre » doit être un entier positif."));
+  });
+
+  it("pose une question, sans retenir les suivantes", async () => {
+    let fin = (_: unknown) => {};
+    hote.appeler.mockReturnValueOnce(new Promise((r) => (fin = r)));
+    pont.recevoir({ source: cadre, data: { binome: 1, n: 1, op: "bus.appeler", args: { sujet: "x", donnees: 1, delai: 500, portee: "projet" } } });
+    expect(await appel(2, "bus.appeler", { sujet: "x" })).toEqual(ok(2, { somme: 3 }));
+    fin("tard");
+    await vi.waitFor(() => expect(recu[1]).toEqual(ok(1, "tard")));
+    expect(hote.appeler.mock.calls).toEqual([
+      ["x", 1, { delai: 500, portee: "projet" }],
+      ["x", null, { delai: undefined, portee: undefined }],
+    ]);
+    expect(await appel(3, "bus.appeler", { sujet: "x", delai: "a" })).toEqual(ko(3, "« delai » doit être un entier positif."));
+    expect(await appel(4, "bus.appeler", { sujet: "x", portee: 1 })).toEqual(ko(4, "« portee » doit être un texte."));
+    expect(await appel(5, "bus.appeler", {})).toEqual(ko(5, "« sujet » doit être un texte non vide."));
+  });
+
+  it("passe la réponse de la carte, ou son erreur", async () => {
+    expect(await appel(1, "bus.repondre", { appel: 7, donnees: { v: 1 } })).toEqual(ok(1));
+    await appel(2, "bus.repondre", { appel: 7 });
+    await appel(3, "bus.repondre", { appel: 7, erreur: "non" });
+    expect(hote.repondre.mock.calls).toEqual([[7, { donnees: { v: 1 } }], [7, { donnees: null }], [7, { erreur: "non" }]]);
+    expect(await appel(4, "bus.repondre", {})).toEqual(ko(4, "« appel » doit être un entier positif."));
   });
 
   it("passe un événement à la carte, en copie simple", () => {
@@ -228,6 +271,46 @@ describe("le bus d'événements", () => {
     pont.envoyerBus(evenement);
     expect(recu).toEqual([{ binome: 1, evenement: "bus", bus: { sujet: "x", donnees: { a: 1 }, horodatage: 2 } }]);
     structuredClone(recu[0]);
+  });
+});
+
+describe("ce qu'une carte laisse en se fermant", () => {
+  const garder = (sujet: unknown, donnees?: unknown, portee?: unknown) =>
+    pont.recevoir({ source: cadre, data: { binome: 1, signal: "garder", sujet, donnees, portee } });
+
+  it("part à la fermeture, la dernière valeur de chaque sujet, une fois", async () => {
+    hote.emettre.mockRejectedValueOnce(new Error("refusé"));
+    garder("a", 1);
+    garder("a", 2, "projet");
+    garder("b");
+    expect(hote.emettre).not.toHaveBeenCalled();
+    pont.fermer();
+    pont.fermer();
+    await vi.waitFor(() => expect(hote.emettre).toHaveBeenCalledTimes(2));
+    expect(hote.emettre.mock.calls).toEqual([["a", 2, "projet"], ["b", null, undefined]]);
+  });
+
+  it("ne part pas si la carte l'a envoyée elle-même, et passe après ce qui est en route", async () => {
+    let finir = () => {};
+    hote.emettre.mockImplementationOnce(() => new Promise<void>((f) => (finir = f)));
+    garder("a", 1);
+    garder("b", 5);
+    pont.recevoir({ source: cadre, data: { binome: 1, n: 1, op: "bus.emettre", args: { sujet: "a", donnees: 1 } } });
+    pont.fermer();
+    await new Promise((f) => setTimeout(f));
+    expect(hote.emettre.mock.calls).toEqual([["a", 1, undefined]]);
+    finir();
+    await vi.waitFor(() => expect(hote.emettre).toHaveBeenCalledTimes(2));
+    expect(hote.emettre).toHaveBeenLastCalledWith("b", 5, undefined);
+  });
+
+  it("un message mal formé est ignoré", async () => {
+    garder("", 1);
+    garder(3, 1);
+    garder("a", 1, 4);
+    pont.fermer();
+    await new Promise((f) => setTimeout(f));
+    expect(hote.emettre).not.toHaveBeenCalled();
   });
 });
 
@@ -349,5 +432,23 @@ describe("ce que l'interface envoie", () => {
       { binome: 1, evenement: "etat", etat: { n: 2 } },
       { binome: 1, evenement: "theme", theme: { nom: "papier", accent: null } },
     ]);
+  });
+});
+
+describe("la molette d'une carte", () => {
+  const molette = { deltaMode: 0, deltaX: 1, deltaY: 2, wheelDeltaY: -6, ctrlKey: true, metaKey: false, x: 3, y: 4 };
+  const dire = (m: unknown) => pont.recevoir({ source: cadre, data: { binome: 1, signal: "molette", molette: m } });
+
+  it("arrive à l'interface, nettoyée", () => {
+    dire({ ...molette, autre: "x" });
+    expect(hote.molette).toHaveBeenCalledWith(molette);
+    dire({ ...molette, wheelDeltaY: undefined, ctrlKey: "oui", metaKey: true });
+    expect(hote.molette).toHaveBeenLastCalledWith({ ...molette, wheelDeltaY: undefined, ctrlKey: false, metaKey: true });
+  });
+
+  it("est ignorée si elle ne veut rien dire", () => {
+    for (const m of [null, 3, { ...molette, deltaMode: 3 }, { ...molette, deltaX: "1" }, { ...molette, deltaY: NaN }, { ...molette, x: Infinity }, { ...molette, y: undefined }])
+      dire(m);
+    expect(hote.molette).not.toHaveBeenCalled();
   });
 });

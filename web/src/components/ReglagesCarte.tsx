@@ -1,9 +1,10 @@
 // Les réglages d'une carte (docs/modeles.md § 5) : les paramètres de son
 // modèle, sa mise à jour, et la garder comme modèle.
 
-import { For, Index, Show, createSignal } from "solid-js";
+import { For, Index, Show, createMemo, createResource, createSignal } from "solid-js";
 
 import { type ModeleInfo, type Parametre, api } from "../api";
+import { dire, libelleSujet, liensDe, sujetsDuProjet } from "../cartes/echanges";
 import { errorText } from "../dossiers";
 import { deplacer, ligneNeuve, modeleDe, valeurDe } from "../modeles";
 import type { AgentNomme } from "../notifier";
@@ -12,6 +13,37 @@ import Icone from "./Icone";
 import Modal from "./Modal";
 
 type Valeurs = Record<string, unknown>;
+
+/** Les sujets déjà utilisés dans le projet, proposés aux champs « sujet ». */
+const LISTE_SUJETS = "reglages-carte-sujets";
+
+/** Les fichiers du projet que ce paramètre peut prendre, à choisir ou à taper. */
+function ChampFichier(props: { projet: string; carte: string; p: Parametre; valeur: string; nom: string; onChange: (v: string) => void }) {
+  const [liste] = createResource(async () => {
+    try {
+      return (await api.carte.proposerFichiers(props.projet, props.carte, props.p.motif!)).fichiers;
+    } catch {
+      // Rien à proposer (dossier de travail absent…) : le chemin se tape.
+      return [];
+    }
+  });
+  const id = () => `reglages-carte-fichiers-${props.p.nom}`;
+  return (
+    <>
+      <input
+        type="text"
+        list={id()}
+        aria-label={props.nom}
+        placeholder={liste()?.length ? "Choisis ou tape un chemin" : "Chemin dans le dossier de travail"}
+        value={props.valeur}
+        onInput={(e) => props.onChange(e.currentTarget.value)}
+      />
+      <datalist id={id()}>
+        <For each={liste()}>{(f) => <option value={f} />}</For>
+      </datalist>
+    </>
+  );
+}
 
 /** Le champ d'un paramètre simple. */
 function Champ(props: {
@@ -39,6 +71,7 @@ function Champ(props: {
             <input
               type={props.p.sorte === "nombre" ? "number" : "text"}
               step="any"
+              list={props.p.sorte === "sujet" ? LISTE_SUJETS : undefined}
               aria-label={props.nom}
               value={String(props.valeur)}
               // À chaque frappe : « Appliquer » s'allume sans avoir à quitter le champ.
@@ -140,6 +173,8 @@ export default function ReglagesCarte(props: {
   const el = () => props.sync.state.elements[props.id];
   const lien = () => el()?.modele;
   const modele = () => modeleDe(lien(), props.modeles);
+  const sujets = createMemo(() => sujetsDuProjet(props.sync.state.elements));
+  const echanges = createMemo(() => liensDe(props.sync.state.elements, props.id));
   const enRetard = () => (modele()?.version ?? 0) > (lien()?.version ?? 0);
   // Une copie : rien n'est écrit avant « Appliquer ».
   const [valeurs, setValeurs] = createSignal<Valeurs>(JSON.parse(JSON.stringify(el()?.parametres ?? {})));
@@ -219,6 +254,9 @@ export default function ReglagesCarte(props: {
         <Show when={(modele()?.parametres.length ?? 0) > 0}>
           <section>
             <h3 class="etiquette">Paramètres</h3>
+            <datalist id={LISTE_SUJETS}>
+              <For each={sujets()}>{(s) => <option value={s.sujet}>{libelleSujet(s)}</option>}</For>
+            </datalist>
             <For each={modele()!.parametres}>
               {(p) => (
                 <>
@@ -227,13 +265,27 @@ export default function ReglagesCarte(props: {
                     fallback={
                       <label class="param">
                         <span>{p.libelle}</span>
-                        <Champ
-                          p={p}
-                          nom={p.libelle}
-                          valeur={valeurDe(p, valeurs())}
-                          agents={props.agents}
-                          onChange={(v) => regler(p.nom, v)}
-                        />
+                        <Show
+                          when={p.sorte === "fichier" && p.motif}
+                          fallback={
+                            <Champ
+                              p={p}
+                              nom={p.libelle}
+                              valeur={valeurDe(p, valeurs())}
+                              agents={props.agents}
+                              onChange={(v) => regler(p.nom, v)}
+                            />
+                          }
+                        >
+                          <ChampFichier
+                            projet={projet}
+                            carte={props.id}
+                            p={p}
+                            nom={p.libelle}
+                            valeur={String(valeurDe(p, valeurs()))}
+                            onChange={(v) => regler(p.nom, v)}
+                          />
+                        </Show>
                       </label>
                     }
                   >
@@ -256,6 +308,24 @@ export default function ReglagesCarte(props: {
                 Appliquer
               </button>
             </div>
+          </section>
+        </Show>
+        <Show when={echanges().length > 0}>
+          <section>
+            <h3 class="etiquette">Échanges avec les autres cartes</h3>
+            <ul class="echanges-carte">
+              <For each={echanges()}>
+                {(l) => (
+                  <li>
+                    <code>{l.sujet}</code>
+                    <Show when={l.type}>
+                      <span class="muted small">{l.type}</span>
+                    </Show>
+                    <span class="small">{dire(l)}</span>
+                  </li>
+                )}
+              </For>
+            </ul>
           </section>
         </Show>
         <section>
