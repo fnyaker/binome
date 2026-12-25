@@ -9,8 +9,10 @@ import {
   notificationsPossibles,
   type Avis,
   CALME,
+  attentesFlux,
   avisNouveaux,
   creerGuet,
+  nouveaux,
   prevenir,
 } from "./notifications";
 
@@ -226,5 +228,19 @@ describe("ce qui mérite de prévenir", () => {
     expect(avisNouveaux([{ ...attendu, question: "" }], [attendu])).toEqual(dit);
     expect(avisNouveaux([{ ...attendu, recette: "site" }], [attendu])).toEqual(dit);
     expect(avisNouveaux([{ ...attendu, recette: "site" }, attendu], [attendu])).toEqual([]);
+  });
+
+  it("ce que les flux attendent, une fois chacun", () => {
+    const demande = { etape: "n", titre: "Accord", genre: "validation" as const, texte: "secret", champs: null, debut: "2026-01-01T00:00:00Z" };
+    const recit = { id: "e", flux: "f", nom: "Relire", etat: "en-cours" as const, debut: "", origine: { genre: "main" }, etapes: {}, demandes: [demande] };
+    const fiche = { id: "g", nom: "Point", description: "", noeuds: [], liens: [], actif: true, auteur: "a", auteurNom: "Zoé", aValider: true };
+    const dit = attentesFlux([recit], [fiche, { ...fiche, id: "h", aValider: false }]);
+    expect(dit).toEqual([
+      { etiquette: "flux:e:n:2026-01-01T00:00:00Z", texte: "Le flux « Relire » attend ta réponse." },
+      { etiquette: "flux:g", texte: "Le flux « Point » attend ta relecture." },
+    ]);
+    expect(nouveaux([], dit)).toEqual(dit);
+    expect(nouveaux([dit[0]], dit)).toEqual([dit[1]]);
+    expect(nouveaux(dit, [dit[0]])).toEqual([]);
   });
 });

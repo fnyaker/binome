@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import type { ProjectJSON } from "../schema";
 import * as E from "./ecrire";
-import { type Fiche, fluxDe, fluxNeuf } from "./modele";
+import { type Fiche, depart, fluxDe, fluxNeuf } from "./modele";
 
 let doc: LoroDoc;
 let id: string;
@@ -110,4 +110,15 @@ describe("écrire un flux", () => {
     E.relier(doc, "nu", x, "sortie", x);
     expect(fluxDe(doc.toJSON() as ProjectJSON, "nu")!.liens).toHaveLength(1);
   });
+});
+
+it("écrit ce que l'interface tient déjà, sans ses marques", () => {
+  // Une valeur lue dans l'état de la page porte un symbole, que Loro refuse.
+  const lue = { nom: "sujet", [Symbol("marque")]: 1 };
+  const d2 = new LoroDoc();
+  const id = E.creerFlux(d2, { ...fluxNeuf("A", "Zoé"), noeuds: [{ id: "d", sorte: "depart", nom: "Départ", x: 0, y: 0, params: { champs: [lue] } }], liens: [] });
+  const d = depart(fluxDe(d2.toJSON() as never, id)!)!;
+  expect(d.params).toEqual({ champs: [{ nom: "sujet" }] });
+  E.reglerEtape(d2, id, d.id, { champs: [lue, lue] });
+  expect(depart(fluxDe(d2.toJSON() as never, id)!)!.params).toEqual({ champs: [{ nom: "sujet" }, { nom: "sujet" }] });
 });

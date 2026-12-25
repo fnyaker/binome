@@ -26,9 +26,11 @@ import { garderVue, vueGardee } from "../vues";
 import ActionsCarte from "./ActionsCarte";
 import Bibliotheque from "./Bibliotheque";
 import { apercuDe } from "../apercu";
+import { estCarteFlux, estDesFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
 import ApercuVue from "./ApercuVue";
 import NavigateurVue from "./NavigateurVue";
+import CarteDesFlux from "./flux/FluxVue";
 import CarteVue from "./CarteVue";
 import Chemin from "./Chemin";
 import EditeurCarte from "./EditeurCarte";
@@ -432,6 +434,18 @@ export default function Canvas(props: {
     await sync.pose(elements);
     choisir(elements);
     amener(elements.map((id) => st.elements[id]));
+  };
+  /** La carte Flux de ce canevas ; sans elle, on en pose une. */
+  const ouvrirFlux = async () => {
+    const id = ids().find((x) => estCarteFlux(st.elements[x]));
+    if (id) {
+      select(id);
+      return amener([st.elements[id]]);
+    }
+    const m = (modeles.latest ?? []).find((x) => x.id === "flux");
+    await (m ? poserModele(m) : Promise.reject(new Error("modèle introuvable"))).catch((e: Error) =>
+      setAvisDepot(`La carte Flux ne s'est pas posée : ${e.message}`),
+    );
   };
   const reseauDuCanevas = () => st.canvases[props.canvasId]?.cardNetwork ?? "";
   const reseauEffectif = () => modeCanevas(st.canvases, props.canvasId, props.reseauDefaut);
@@ -879,6 +893,7 @@ export default function Canvas(props: {
                 <Outil nom="note" libelle="Note" action={() => addNote()} />
                 <Outil nom="carte" libelle="Carte" action={addCarte} />
                 <Outil nom="modele" libelle="Modèle" action={() => setBibliotheque(true)} />
+                <Outil nom="flux" libelle="Flux" action={ouvrirFlux} />
                 <Outil nom="sousCanevas" libelle="Sous-canevas" action={addSubcanvas} />
                 {demandable()}
               </div>
@@ -1202,20 +1217,36 @@ function Element(props: {
                   />
                 }
               >
-                <CarteVue
-                  {...communs}
-                  repliees={repliees()}
-                  sync={sync}
-                  id={props.id}
-                  onCode={props.onCode}
-                  onReglages={props.onReglages}
-                  modeles={props.modeles}
-                  agrandie={props.agrandie}
-                  onAgrandir={props.onAgrandir}
-                  onPleinEcran={props.onPleinEcran}
-                  onEchap={props.onEchap}
-                  onAnnuler={props.onAnnuler}
-                />
+                <Show
+                  when={!estDesFlux(el())}
+                  fallback={
+                    <CarteDesFlux
+                      {...communs}
+                      repliees={repliees()}
+                      sync={sync}
+                      id={props.id}
+                      agents={props.agents}
+                      agrandie={props.agrandie}
+                      onAgrandir={props.onAgrandir}
+                      onPleinEcran={props.onPleinEcran}
+                    />
+                  }
+                >
+                  <CarteVue
+                    {...communs}
+                    repliees={repliees()}
+                    sync={sync}
+                    id={props.id}
+                    onCode={props.onCode}
+                    onReglages={props.onReglages}
+                    modeles={props.modeles}
+                    agrandie={props.agrandie}
+                    onAgrandir={props.onAgrandir}
+                    onPleinEcran={props.onPleinEcran}
+                    onEchap={props.onEchap}
+                    onAnnuler={props.onAnnuler}
+                  />
+                </Show>
               </Show>
             </Show>
           }

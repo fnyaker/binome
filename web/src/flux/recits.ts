@@ -170,3 +170,15 @@ export function dernieres(recits: Recit[]): Record<string, Recit> {
   for (const r of recits) out[r.flux] ??= r;
   return out;
 }
+
+/** Ce que l'éditeur montre déjà, ou que l'histoire dit ailleurs. */
+const REGLAGES = ["agent", "neuf", "serveur", "harness", "modele", "effort", "champs", "essais", "delai", "langage", "code", "dossier", "carte", "portee", "declencheur"];
+
+/** Ce qu'une étape a reçu, sans ses réglages. `depart` : ce qu'on a donné au
+ * flux, où une valeur seule garde son nom. */
+export function recu(entree: unknown, depart = false): unknown {
+  if (typeof entree !== "object" || entree === null || Array.isArray(entree)) return entree ?? undefined;
+  const reste = Object.entries(entree).filter(([c]) => (depart ? c !== "declencheur" : !REGLAGES.includes(c)));
+  if (reste.length === 0) return undefined;
+  return reste.length === 1 && !depart ? reste[0][1] : Object.fromEntries(reste);
+}

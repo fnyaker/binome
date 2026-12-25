@@ -27,6 +27,9 @@ function etape(doc: LoroDoc, id: string, noeud: string): LoroMap | null {
   return n instanceof LoroMap ? n : null;
 }
 
+/** Un réglage lu dans l'état de la page porte une marque de Solid, que Loro refuse. */
+const brut = (v: unknown) => JSON.parse(JSON.stringify(v)) as never;
+
 function poserEtape(noeuds: LoroMap, n: Noeud) {
   const c = noeuds.setContainer(n.id, new LoroMap());
   c.set("sorte", n.sorte);
@@ -34,7 +37,7 @@ function poserEtape(noeuds: LoroMap, n: Noeud) {
   c.set("x", Math.round(n.x));
   c.set("y", Math.round(n.y));
   const p = c.setContainer("params", new LoroMap());
-  for (const [cle, v] of Object.entries(n.params)) p.set(cle, v as never);
+  for (const [cle, v] of Object.entries(n.params)) p.set(cle, brut(v));
 }
 
 function poserLien(liens: LoroMap, de: string, sortie: string, vers: string) {
@@ -99,7 +102,7 @@ export function reglerEtape(doc: LoroDoc, id: string, noeud: string, params: Par
   const m = sous(n, "params");
   for (const [cle, v] of Object.entries(params)) {
     if (v === undefined || v === null || v === "" || v === false) m.delete(cle);
-    else m.set(cle, v as never);
+    else m.set(cle, brut(v));
   }
 }
 

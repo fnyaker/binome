@@ -12,7 +12,10 @@ import { agentRole, choiceName } from "../settings";
 import { regrouper } from "../quand";
 import { ProjectSync } from "../sync";
 import { type AvisAttendu, avisAttendus } from "../apercu";
-import { type Avis, avisNouveaux, creerGuet, prevenir } from "../notifications";
+import { placeLibre } from "../captures";
+import { estCarteFlux, listerFlux } from "../flux/modele";
+import { vouloirFlux } from "../flux/voulu";
+import { type Avis, attentesFlux, avisNouveaux, creerGuet, nouveaux, prevenir } from "../notifications";
 import Icone from "./Icone";
 import Modal from "./Modal";
 import JournalAudit from "./JournalAudit";
@@ -20,6 +23,7 @@ import CartesTelephone from "./CartesTelephone";
 import ChatPanel, { AvisCard, PermissionCard } from "./ChatPanel";
 import { ContexteDialog, JaugeContexte } from "./ContexteAgent";
 import Canvas from "./Canvas";
+import AttentesFlux from "./flux/Attentes";
 import DocEditor from "./DocEditor";
 import ProjectSettingsDialog from "./ProjectSettingsDialog";
 import SettingsDialog from "./SettingsDialog";
@@ -89,13 +93,40 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
   const [vise, setVise] = createSignal<{ n: number; id: string } | null>(null);
-  const voirApercu = (a: AvisAttendu) => {
+  const voirApercu = (a: Pick<AvisAttendu, "canevas" | "carte">) => {
     setCanvas(a.canevas);
     if (etroite()) {
       setVue("cartes");
       couches.ouvrir({ sorte: "carte", id: a.carte });
     } else setVise((v) => ({ n: (v?.n ?? 0) + 1, id: a.carte }));
   };
+  /** Ouvre un flux dans la carte Flux ; il n'y en a pas : elle se pose d'abord. */
+  const voirFlux = async (flux: string) => {
+    const cartes = Object.entries(st.elements).filter(([, e]) => estCarteFlux(e));
+    let carte = (cartes.find(([, e]) => e.canvas === currentCanvas()) ?? cartes[0])?.[0];
+    try {
+      if (!carte) {
+        const m = { niveau: "livre", id: "flux" };
+        const { elements } = await api.modeles.poser(props.projectId, m, placeLibre(Object.values(st.elements), currentCanvas()));
+        await sync.pose(elements);
+        carte = elements[0];
+      }
+      vouloirFlux(flux);
+      voirApercu({ canevas: st.elements[carte].canvas, carte });
+    } catch (e) {
+      console.error("la carte Flux ne s'ouvre pas", e);
+    }
+  };
+  const attentes = createMemo(() => attentesFlux(sync.flux(), listerFlux(st)), [], {
+    equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
+  let attentesVues: Avis[] = [];
+  createEffect(() => {
+    for (const a of nouveaux(attentesVues, attentes())) signaler(a);
+    attentesVues = attentes();
+  });
+  /** La carte Flux ouverte les montre déjà. */
+  const fluxAilleurs = () => attentes().length > 0 && !(ouvert("carte") && estCarteFlux(st.elements[ouvert("carte")!] ?? {}));
   /** Sur téléphone, sauf ceux de la carte ouverte. */
   const avisAilleurs = () => avis().filter((a) => a.carte !== ouvert("carte"));
   // Les agents attendent l'humain (autorisation, avis), ou ont fini, pendant qu'il
@@ -546,6 +577,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         attach={attach()}
         avis={avis()}
         onVoirApercu={voirApercu}
+        attentesFlux={attentes().length}
+        onVoirFlux={voirFlux}
         onToggle={() => (etroite() ? allerA("fil") : setChatOpen((o) => !o))}
         onNonLus={setNonLus}
         onOpenSettings={() => setDialog("project")}
@@ -555,8 +588,11 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
 
       {/* Au pouce : les demandes d'autorisation, puis les vues, quelle que soit la vue. */}
       <Show when={etroite()}>
-        <Show when={sync.chat().permissions.length > 0 || avisAilleurs().length > 0}>
+        <Show when={sync.chat().permissions.length > 0 || avisAilleurs().length > 0 || fluxAilleurs()}>
           <div class="approbations" role="region" aria-label="Approbations en attente">
+            <Show when={fluxAilleurs()}>
+              <AttentesFlux sync={sync} onVoir={voirFlux} />
+            </Show>
             <For each={avisAilleurs()}>{(a) => <AvisCard avis={a} onVoir={() => voirApercu(a)} />}</For>
             <For each={sync.chat().permissions}>{(p) => <PermissionCard permission={p} sync={sync} />}</For>
           </div>

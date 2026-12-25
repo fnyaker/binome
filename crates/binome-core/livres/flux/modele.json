@@ -1,0 +1,10 @@
+{
+  "id": "flux",
+  "nom": "Flux",
+  "version": 1,
+  "description": "Les flux de travail du projet : des étapes qui s'enchaînent (agents, scripts, conditions, questions à l'humain). On les dessine, on les lance, on les suit en direct.",
+  "aide": "Elle montre à l'humain les flux du projet et leurs exécutions. Une seule suffit par canevas. Pour écrire ou lancer un flux, sers-toi des outils de flux, pas de cette carte.",
+  "largeur": 960,
+  "hauteur": 620,
+  "manifeste": { "editeurFlux": true }
+}

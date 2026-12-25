@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ElementJSON } from "../schema";
 import {
+  recu,
   type Demande,
   type Etat,
   type Recit,
@@ -100,5 +101,19 @@ describe("les questions posées à l'humain", () => {
     const elements = { n: {} as ElementJSON, a: e("x", "1"), b: e("x", "2"), c: e("y", "2") };
     expect(carteDe({ execution: "x", etape: "2" }, elements)).toBe("b");
     expect(carteDe({ execution: "z", etape: "2" }, elements)).toBeNull();
+  });
+});
+
+describe("ce qu'une étape a reçu", () => {
+  it("sans ses réglages, et nu s'il ne reste qu'une chose", () => {
+    expect(recu({ agent: "Zoé", neuf: true, champs: [], consigne: "Relis" })).toBe("Relis");
+    expect(recu({ consigne: "Résume", texte: "Long", modele: "m", effort: "", harness: "h", serveur: "s", essais: 2, delai: 60 })).toEqual({ consigne: "Résume", texte: "Long" });
+    expect(recu({ langage: "shell", code: "ls", dossier: "x" })).toBeUndefined();
+    expect(recu({ declencheur: "main", sujet: "x" }, true)).toEqual({ sujet: "x" });
+    expect(recu({ declencheur: "main" }, true)).toBeUndefined();
+    expect(recu("texte")).toBe("texte");
+    expect(recu([1])).toEqual([1]);
+    expect(recu(null)).toBeUndefined();
+    expect(recu(undefined)).toBeUndefined();
   });
 });

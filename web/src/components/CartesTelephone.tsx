@@ -4,6 +4,7 @@
 import { For, type JSX, Show, createEffect, createMemo, createSignal } from "solid-js";
 
 import { apercuDe } from "../apercu";
+import { estDesFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
 import { iconeDe, listeCartes, voisines } from "../cartes/liste";
 import type { AgentNomme } from "../notifier";
@@ -16,6 +17,7 @@ import NavigateurVue from "./NavigateurVue";
 import EditeurCarte from "./EditeurCarte";
 import Icone from "./Icone";
 import ReglagesCarte from "./ReglagesCarte";
+import CarteDesFlux from "./flux/FluxVue";
 import { creerListeModeles } from "./listeModeles";
 import "../canevas.css";
 
@@ -157,14 +159,16 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: AgentNomme[] })
               when={!estNavigateur(el())}
               fallback={<NavigateurVue sync={sync} agents={props.agents} entete={entete} onReglages={reglages} />}
             >
-              <CarteVue
-                sync={sync}
-                id={props.id}
-                modeles={modeles.latest ?? []}
-                entete={entete}
-                onCode={() => setFenetre("code")}
-                onReglages={reglages}
-              />
+              <Show when={!estDesFlux(el())} fallback={<CarteDesFlux sync={sync} id={props.id} agents={props.agents} entete={entete} />}>
+                <CarteVue
+                  sync={sync}
+                  id={props.id}
+                  modeles={modeles.latest ?? []}
+                  entete={entete}
+                  onCode={() => setFenetre("code")}
+                  onReglages={reglages}
+                />
+              </Show>
             </Show>
           }
         >

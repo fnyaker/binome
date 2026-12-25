@@ -15,6 +15,8 @@ import {
   declencheursDe,
   direDeclencheur,
   direJours,
+  estDesFlux,
+  exemple,
   entreeDe,
   estCarteFlux,
   fluxDe,
@@ -29,6 +31,7 @@ import {
   renommerCitations,
   resumeEtape,
   sorties,
+  sources,
   testsDe,
   valeurs,
 } from "./modele";
@@ -117,7 +120,7 @@ describe("les étapes", () => {
     expect(sorties("boucle")).toEqual(["encore", "fini"]);
     expect(sorties("resultat")).toEqual([]);
     expect(["sortie", "erreur", "oui", "non", "accepte", "refuse", "encore", "fini", "autre"].map(libelleSortie)).toEqual([
-      "Ensuite", "En cas d'échec", "Oui", "Non", "Accepté", "Refusé", "À chaque tour", "Une fois fini", "autre",
+      "Ensuite", "En cas d'échec", "Oui", "Non", "Accepté", "Refusé", "Chaque tour", "Fini", "autre",
     ]);
   });
 
@@ -128,6 +131,7 @@ describe("les étapes", () => {
     expect(paramsNeufs("saisie", "")).toEqual({ champs: [{ nom: "reponse", type: "texte_long" }], carte: true });
     expect(paramsNeufs("condition", "")).toEqual({ tests: [{ valeur: "", test: "contient", attendu: "" }] });
     expect(paramsNeufs("boucle", "")).toEqual({ tours: 3 });
+    expect(paramsNeufs("publier", "")).toEqual({ portee: "projet" });
     expect(paramsNeufs("lire", "Zoé")).toEqual({});
   });
 
@@ -258,6 +262,49 @@ describe("les valeurs qu'une étape peut citer", () => {
       z: null,
     });
     expect(renommerCitations("{{ }}", "Juge", "x")).toBe("{{ }}");
+  });
+});
+
+describe("essayer une étape seule", () => {
+  const a = n("a", "agent", {}, "Le Juge");
+  const cles = (x: Noeud) => sources(f([a, x]), x).map((s) => s.cle);
+
+  it("demande ce qu'elle cite, une fois", () => {
+    const x = n("x", "agent", {
+      consigne: "{{ entree.sujet }} {{ le-juge.sortie.note }} {{Le Juge.sortie}} {{ inconnue.sortie }} {{ entree }}",
+      champs: [{ aide: "{{ precedent }}" }], essais: 2, rien: null,
+    });
+    expect(sources(f([a, x]), x)).toEqual([
+      { cle: "entree.sujet", libelle: "Au lancement : sujet" },
+      { cle: "Le Juge", libelle: "Donné par « Le Juge »" },
+      { cle: "precedent", libelle: "L'étape d'avant" },
+    ]);
+  });
+
+  it("et l'étape d'avant quand elle s'en sert sans le dire", () => {
+    expect(cles(n("x", "script", { code: "{{ entree.x }}" }))).toEqual(["precedent"]);
+    expect(cles(n("x", "script", { entree: "{{ entree.x }}" }))).toEqual(["entree.x"]);
+    expect(cles(n("x", "condition", { tests: [{ valeur: "{{ entree.x }}", test: "est" }] }))).toEqual(["entree.x"]);
+    expect(cles(n("x", "condition", { tests: [{ test: "est_vrai" }] }))).toEqual(["precedent"]);
+    expect(cles(n("x", "resultat"))).toEqual(["precedent"]);
+    expect(cles(n("x", "resultat", { valeur: "fixe" }))).toEqual([]);
+    expect(cles(n("x", "agent"))).toEqual([]);
+  });
+
+  it("range les exemples comme le moteur les lit", () => {
+    expect(exemple({ "entree.n": "3", "entree.t": "trois", precedent: '{"a":1}', "Le Juge": "oui" })).toEqual({
+      entree: { n: 3, t: "trois" }, precedent: { a: 1 }, etapes: { "Le Juge": "oui" },
+    });
+    expect(exemple({})).toEqual({ entree: {}, precedent: null, etapes: {} });
+  });
+});
+
+describe("les cartes des flux", () => {
+  it("se reconnaissent à leur manifeste", () => {
+    expect(estDesFlux({ manifeste: { editeurFlux: true } })).toBe(true);
+    expect(estDesFlux({ manifeste: { demandeFlux: { execution: "e", etape: "n" } } })).toBe(true);
+    expect(estDesFlux({ manifeste: { flux: ["*"] } })).toBe(false);
+    expect(estDesFlux({})).toBe(false);
   });
 });
 

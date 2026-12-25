@@ -145,8 +145,8 @@ const LIBELLES: Record<string, string> = {
   non: "Non",
   accepte: "Accepté",
   refuse: "Refusé",
-  encore: "À chaque tour",
-  fini: "Une fois fini",
+  encore: "Chaque tour",
+  fini: "Fini",
 };
 export const libelleSortie = (sortie: string): string => LIBELLES[sortie] ?? sortie;
 
@@ -220,6 +220,9 @@ export function questionDe(el: { manifeste?: unknown }): { execution: string; et
   const d = (el.manifeste as { demandeFlux?: { execution?: unknown; etape?: unknown } } | null | undefined)?.demandeFlux;
   return typeof d?.execution === "string" && typeof d.etape === "string" ? { execution: d.execution, etape: d.etape } : null;
 }
+
+/** Une carte que l'interface dessine pour les flux : leur liste, ou une question. */
+export const estDesFlux = (el: { manifeste?: unknown }): boolean => estCarteFlux(el) || questionDe(el) !== null;
 
 /** Le flux seul, tel que le moteur le lit : pour le vérifier, le garder, le copier. */
 export const nu = ({ nom, description, noeuds, liens }: Flux): Flux => ({ nom, description, noeuds, liens });
@@ -438,6 +441,8 @@ export function paramsNeufs(sorte: Sorte, agent: string | undefined): Params {
       return { tests: [{ valeur: "", test: "contient", attendu: "" }] };
     case "boucle":
       return { tours: 3 };
+    case "publier":
+      return { portee: "projet" };
     default:
       return {};
   }
@@ -469,4 +474,55 @@ export function fluxNeuf(nom: string, agent: string | undefined): Flux {
     ],
     liens: [{ id: "lien", de: "depart", sortie: "sortie", vers: "agent" }],
   };
+}
+
+/** Ce qu'une étape cite, à remplir pour l'essayer seule. */
+export interface Source {
+  /** `entree.sujet`, `precedent`, ou le nom d'une étape. */
+  cle: string;
+  libelle: string;
+}
+
+function citees(v: unknown): string[][] {
+  if (typeof v === "string") return [...v.matchAll(/\{\{([^{}]*)\}\}/g)].map((m) => m[1].split(".").map((c) => c.trim()));
+  if (typeof v === "object" && v !== null) return Object.values(v).flatMap(citees);
+  return [];
+}
+
+export function sources(f: Flux, n: Noeud): Source[] {
+  const out = new Map<string, Source>();
+  const noter = (cle: string, libelle: string) => out.set(cle, { cle, libelle });
+  const chemins = Object.entries(n.params).flatMap(([cle, v]) => (cle === "code" ? [] : citees(v)));
+  // Un script sans entrée, un test sans valeur, un résultat vide prennent l'étape d'avant.
+  const precedent =
+    (n.sorte === "script" && !texte(n.params.entree)) || testsDe(n).some((t) => !texte(t.valeur)) || (n.sorte === "resultat" && !texte(n.params.valeur));
+  for (const [racine, champ] of chemins) {
+    const s = identifiant(racine);
+    const etape = f.noeuds.find((e) => identifiant(e.nom) === s);
+    if (s === "entree" && champ) noter(`entree.${champ}`, `Au lancement : ${champ}`);
+    else if (s === "precedent") noter("precedent", "L'étape d'avant");
+    else if (etape) noter(etape.nom, `Donné par « ${etape.nom} »`);
+  }
+  if (precedent) noter("precedent", "L'étape d'avant");
+  return [...out.values()];
+}
+
+/** Un texte tapé : sa valeur s'il est du JSON, sinon lui-même. */
+export function enValeur(t: string): unknown {
+  try {
+    return JSON.parse(t);
+  } catch {
+    return t;
+  }
+}
+
+/** Les exemples tapés, par source, dans la forme que le moteur attend. */
+export function exemple(valeurs: Record<string, string>): { entree: Params; precedent: unknown; etapes: Params } {
+  const out = { entree: {} as Params, precedent: null as unknown, etapes: {} as Params };
+  for (const [cle, t] of Object.entries(valeurs)) {
+    if (cle === "precedent") out.precedent = enValeur(t);
+    else if (cle.startsWith("entree.")) out.entree[cle.slice("entree.".length)] = enValeur(t);
+    else out.etapes[cle] = enValeur(t);
+  }
+  return out;
 }
