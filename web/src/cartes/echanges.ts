@@ -47,6 +47,7 @@ export function sujetsDuProjet(elements: Record<string, ElementEchange>): SujetP
       }
     }
   }
+  // Stryker disable next-line EqualityOperator: chaque sujet n'y est qu'une fois
   return [...sujets.values()].sort((a, b) => (a.sujet < b.sujet ? -1 : 1));
 }
 

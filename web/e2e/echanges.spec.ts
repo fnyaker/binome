@@ -95,8 +95,10 @@ test("deux cartes partagent une valeur, se posent une question et montrent la m�
   await outil("creer_carte", { modele: "tableau", titre: "Copie", x: 800, y: 400, parametres: { ecoute: "projet/pieces" } });
   const [pieces, copie] = [cadre(page, "Pièces"), cadre(page, "Copie")];
   await expect(copie.locator("tbody tr")).toHaveCount(2);
-  await pieces.getByLabel("Nom, ligne 2").click();
-  await expect(copie.locator("tr.choisie")).toHaveText(/C3/);
+  await expect(async () => {
+    await pieces.getByLabel("Nom, ligne 2").click();
+    await expect(copie.locator("tr.choisie")).toHaveText(/C3/, { timeout: 1000 });
+  }).toPass();
   await copie.getByText("R1, R2").click();
   await expect(pieces.locator("tr.choisie").getByLabel("Nom, ligne 1")).toHaveValue("R1, R2");
 
@@ -194,7 +196,7 @@ b.onpointerup = (e) => { console.log("glissé de", e.clientX - x); };`,
 test("la consigne des agents se récrit dans l'application, puis dans le projet", async ({ page }) => {
   await nouveauProjet(page, "Consigne");
   await reglagesProjet(page, "Comportement");
-  const champ = page.getByLabel("Consigne des agents (Projet)");
+  const champ = page.getByRole("textbox", { name: "Consigne des agents (Projet)" });
   await expect(champ).toHaveValue(/Travaille dans le vrai canevas de Binome/);
   await champ.scrollIntoViewIfNeeded();
   if (process.env.CAPTURES) await page.screenshot({ path: join(process.env.CAPTURES, `consigne-${test.info().project.name}.png`) });

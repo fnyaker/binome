@@ -249,7 +249,7 @@ de lire « x » : ajoute-le à manifeste.lit. »).
 | carte → interface | `{ n, op, args }` : appel (`op` : `etat.ecrire`, `canevas.lire`, `canevas.modifier`, `demander`, `taille`, `bus.emettre`, `bus.ecouter`, `bus.historique`, `bus.appeler`, `bus.repondre`, `fichiers.lire`, `fichiers.url`, `fichiers.lister`, `fichiers.motif`, `fichiers.ecrire`) |
 | interface → carte | `{ n, ok: true, valeur }` ou `{ n, ok: false, erreur }` : réponse |
 | interface → carte | `{ evenement: "etat", etat }`, `{ evenement: "theme", theme }`, `{ evenement: "bus", bus }` (un événement du bus), `{ evenement: "fichiers", chemins }` (des fichiers changés) |
-| carte → interface | `{ signal: "pret" }`, `{ signal: "battement" }`, `{ signal: "erreur", erreur }`, `{ signal: "echap" }` (Échap pressé dans la carte), `{ signal: "annuler" }` et `{ signal: "retablir" }` (Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y hors d'un champ) |
+| carte → interface | `{ signal: "pret" }`, `{ signal: "battement" }`, `{ signal: "erreur", erreur }`, `{ signal: "garder", sujet, donnees, portee? }` (une valeur d'un canal qui attend son tour), `{ signal: "echap" }` (Échap pressé dans la carte), `{ signal: "annuler" }` et `{ signal: "retablir" }` (Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y hors d'un champ) |
 
 **Limites** (le pont de l'interface, `web/src/cartes/pont.ts`) : 50 appels par
 seconde et par carte (au-delà : « Trop d'appels : 50 par seconde au plus. » ;

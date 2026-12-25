@@ -22,10 +22,16 @@ describe("sujetsDuProjet", () => {
     ]);
   });
 
+  it("une carte sans texte est « Sans titre »", () => {
+    const nue: ElementEchange = { kind: "carte", canvas: "root", manifeste: { publie: ["x"] } };
+    expect(sujetsDuProjet({ nue })[0].publie).toEqual(["Sans titre"]);
+  });
+
   it("se dit en une ligne pour le choix d'un sujet", () => {
     const [local, brochage, clic] = sujetsDuProjet(elements);
     expect(libelleSujet(brochage)).toBe("table · publié par Brochage");
     expect(libelleSujet(clic)).toBe("publié par Copie");
+    expect(libelleSujet(local)).toBe("publié par Brochage, Voisine");
     expect(libelleSujet({ ...local, publie: [] })).toBe("écouté par Autre, Voisine");
   });
 });

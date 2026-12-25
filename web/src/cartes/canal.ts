@@ -25,6 +25,9 @@ export interface Lien {
   /** L'id de la carte. */
   carte: string;
   emettre(sujet: string, donnees: unknown, portee?: string): Promise<unknown>;
+  /** Confie à l'interface une valeur qui attend : elle l'envoie si la carte se
+   * ferme avant. */
+  garder(sujet: string, donnees: unknown, portee?: string): void;
   ecouter(sujet: string, f: (donnees: unknown, evenement: Evenement) => void): Promise<() => void>;
   /** Appelle `f` ; son erreur est signalée sans remonter. */
   proteger(f: () => void): void;
@@ -42,7 +45,8 @@ const copie = (v: unknown) => JSON.parse(JSON.stringify(v ?? null)) as unknown;
 const enCle = (v: unknown) =>
   JSON.stringify(v, (_, x: unknown) =>
     typeof x === "object" && x !== null && !Array.isArray(x)
-      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)))
+      ? // Stryker disable next-line EqualityOperator: seul compte que l'ordre soit toujours le même
+        Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)))
       : x,
   );
 
@@ -52,6 +56,7 @@ export function creerCanal(lien: Lien, sujet: string, portee?: string): Canal {
   const abonnes = new Set<Suivi>();
   let abonnement: Promise<() => void> | null = null;
   /** Ce que la carte a écrit et n'a pas encore vu revenir, dans l'ordre. */
+  // Stryker disable next-line ArrayDeclaration: un texte qui n'est pas du JSON n'est la clé de rien
   let parties: string[] = [];
   let aEnvoyer: { valeur: unknown } | null = null;
   let occupe = false;
@@ -93,6 +98,7 @@ export function creerCanal(lien: Lien, sujet: string, portee?: string): Canal {
       if ((e as Error).message.startsWith("Trop d'événements")) {
         attente = REPRISE_MS;
         aEnvoyer ??= { valeur };
+        lien.garder(sujet, aEnvoyer.valeur, portee);
       }
     }
     setTimeout(() => {
@@ -105,6 +111,7 @@ export function creerCanal(lien: Lien, sujet: string, portee?: string): Canal {
     abonnes.clear();
     abonnement?.then((fin) => fin()).catch(() => {});
     abonnement = null;
+    // Stryker disable next-line ArrayDeclaration: un texte qui n'est pas du JSON n'est la clé de rien
     parties = [];
   };
 
@@ -113,6 +120,7 @@ export function creerCanal(lien: Lien, sujet: string, portee?: string): Canal {
     ecrire: (valeur) => {
       aEnvoyer = { valeur: copie(valeur) };
       courante = aEnvoyer;
+      if (occupe) lien.garder(sujet, aEnvoyer.valeur, portee);
       void envoyer();
     },
     surChangement: (f) => {

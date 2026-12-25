@@ -41,6 +41,8 @@ Ce que le canal règle pour la carte (`web/src/cartes/canal.ts`) :
 - **le débit** : écrite à chaque mouvement d'un curseur, seule la dernière
   valeur part, une fois toutes les 40 ms au plus ; si le moteur dit « Trop
   d'événements », il réessaie une seconde plus tard avec la valeur du moment ;
+- **la fermeture** : une valeur qui attend son tour est confiée à l'interface,
+  qui l'envoie si la carte se ferme avant (signal `garder`) ;
 - **l'écho** : sa propre écriture ne lui revient pas, donc pas de boucle ;
 - **l'accord** : deux cartes qui écrivent en même temps finissent sur la même
   valeur, la dernière que le moteur a rangée ;

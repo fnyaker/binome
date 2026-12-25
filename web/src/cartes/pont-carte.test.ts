@@ -306,6 +306,9 @@ describe("les échanges standard", () => {
     expect(f).not.toHaveBeenCalled();
     bus(evt("x", 2, { valeur: 2 }));
     expect(f).toHaveBeenCalledWith({ valeur: 2 }, evt("x", 2, { valeur: 2 }));
+    // Ce qui attend son tour est confié à l'interface.
+    c.ecrire(3);
+    expect(signaux("garder")).toEqual([{ binome: 1, signal: "garder", sujet: "x", donnees: 3, portee: "projet" }]);
   });
 
   it("un abonné du canal qui plante est signalé, les autres reçoivent quand même", () => {
@@ -365,9 +368,12 @@ describe("les échanges standard", () => {
     expect(f).toHaveBeenCalledTimes(1);
     expect(abonne).toHaveBeenCalledTimes(1);
     fin();
+    const avant = appels().length;
     bus({ ...evt("calcul", 10, { a: 1 }), appel: true });
     await attendre();
     expect(f).toHaveBeenCalledTimes(1);
+    // Sans répondeur, la carte se tait : une autre peut répondre.
+    expect(appels()).toHaveLength(avant);
   });
 
   it("une réponse vide vaut null, une erreur part vers celui qui demande", async () => {

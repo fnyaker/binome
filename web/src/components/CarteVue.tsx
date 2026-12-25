@@ -226,6 +226,7 @@ export default function CarteVue(props: PropsCarte) {
   });
   onCleanup(() => {
     window.removeEventListener("message", surMessage);
+    pont.fermer();
     finBus();
     finFichiers();
     surTheme.disconnect();

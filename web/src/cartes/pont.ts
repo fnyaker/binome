@@ -127,6 +127,13 @@ export function creerPontHote(
     return suite;
   };
 
+  /** Par sujet, la valeur d'un canal qui attend son tour dans la carte. */
+  const gardees = new Map<string, [donnees: unknown, portee?: string]>();
+  const garder = ({ sujet, donnees, portee }: Record<string, unknown>) => {
+    if (typeof sujet !== "string" || !sujet || (portee !== undefined && typeof portee !== "string")) return;
+    gardees.set(sujet, [donnees ?? null, portee]);
+  };
+
   const executer = async (op: string, a: Record<string, unknown>): Promise<unknown> => {
     switch (op) {
       case "etat.ecrire": {
@@ -165,6 +172,7 @@ export function creerPontHote(
       case "bus.emettre": {
         const sujet = texteNonVide(a.sujet, "sujet");
         const portee = lirePortee(a.portee);
+        gardees.delete(sujet);
         return aLaSuite(op, () => hote.emettre(sujet, a.donnees ?? null, portee));
       }
       case "bus.ecouter":
@@ -255,13 +263,20 @@ export function creerPontHote(
       else if (m.signal === "pret") {
         nouveauChargement();
         hote.pret();
-      } else if (m.signal === "erreur") erreur(m.erreur);
+      } else if (m.signal === "garder") garder(m);
+      else if (m.signal === "erreur") erreur(m.erreur);
     },
     envoyerEtat: (etat: Record<string, unknown>) => envoyer({ evenement: "etat", etat }),
     envoyerBus: (evenement: unknown) => envoyer({ evenement: "bus", bus: evenement }),
     envoyerFichiers: (chemins: unknown) => envoyer({ evenement: "fichiers", chemins }),
     envoyerTheme: (theme: { nom: string; accent: Record<string, string> | null }) =>
       envoyer({ evenement: "theme", theme }),
+    /** La carte n'est plus affichée : ce qui y attendait part quand même. */
+    fermer() {
+      for (const [sujet, [donnees, portee]] of gardees)
+        aLaSuite("bus.emettre", () => hote.emettre(sujet, donnees, portee)).catch(() => {});
+      gardees.clear();
+    },
     /** La carte se recharge : ses erreurs se comptent à nouveau. */
     nouveauChargement,
   };

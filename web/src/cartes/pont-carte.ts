@@ -347,6 +347,7 @@ export function installerPont(init: Init, env: Environnement) {
     return p;
   };
   const lien = {
+    garder: (sujet: string, donnees: unknown, portee?: string) => envoyer({ signal: "garder", sujet, donnees, portee }),
     carte: init.carte,
     emettre,
     ecouter,

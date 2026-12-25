@@ -267,6 +267,46 @@ describe("le bus d'événements", () => {
   });
 });
 
+describe("ce qu'une carte laisse en se fermant", () => {
+  const garder = (sujet: unknown, donnees?: unknown, portee?: unknown) =>
+    pont.recevoir({ source: cadre, data: { binome: 1, signal: "garder", sujet, donnees, portee } });
+
+  it("part à la fermeture, la dernière valeur de chaque sujet, une fois", async () => {
+    hote.emettre.mockRejectedValueOnce(new Error("refusé"));
+    garder("a", 1);
+    garder("a", 2, "projet");
+    garder("b");
+    expect(hote.emettre).not.toHaveBeenCalled();
+    pont.fermer();
+    pont.fermer();
+    await vi.waitFor(() => expect(hote.emettre).toHaveBeenCalledTimes(2));
+    expect(hote.emettre.mock.calls).toEqual([["a", 2, "projet"], ["b", null, undefined]]);
+  });
+
+  it("ne part pas si la carte l'a envoyée elle-même, et passe après ce qui est en route", async () => {
+    let finir = () => {};
+    hote.emettre.mockImplementationOnce(() => new Promise<void>((f) => (finir = f)));
+    garder("a", 1);
+    garder("b", 5);
+    pont.recevoir({ source: cadre, data: { binome: 1, n: 1, op: "bus.emettre", args: { sujet: "a", donnees: 1 } } });
+    pont.fermer();
+    await new Promise((f) => setTimeout(f));
+    expect(hote.emettre.mock.calls).toEqual([["a", 1, undefined]]);
+    finir();
+    await vi.waitFor(() => expect(hote.emettre).toHaveBeenCalledTimes(2));
+    expect(hote.emettre).toHaveBeenLastCalledWith("b", 5, undefined);
+  });
+
+  it("un message mal formé est ignoré", async () => {
+    garder("", 1);
+    garder(3, 1);
+    garder("a", 1, 4);
+    pont.fermer();
+    await new Promise((f) => setTimeout(f));
+    expect(hote.emettre).not.toHaveBeenCalled();
+  });
+});
+
 describe("les fichiers", () => {
   it("lit, donne l'adresse, liste et vérifie un motif par le moteur", async () => {
     expect(await appel(1, "fichiers.lire", { chemin: "a.md" })).toEqual(ok(1, { op: "lire" }));

@@ -11,6 +11,7 @@ let abonne: ((d: unknown, e: Evenement) => void) | undefined;
 let refus: Error | undefined;
 let ecoutes: string[];
 let fins: number;
+let gardes: unknown[][];
 let canal: Canal;
 let heure: number;
 
@@ -20,6 +21,7 @@ const lien = {
     emis.push(a);
     return new Promise<void>((ok, ko) => reponses.push({ ok, ko }));
   },
+  garder: (...a: unknown[]) => void gardes.push(a),
   ecouter: (sujet: string, f: (d: unknown, e: Evenement) => void) => {
     ecoutes.push(sujet);
     if (refus) return Promise.reject(refus);
@@ -39,6 +41,7 @@ const calme = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 beforeEach(() => {
   vi.useFakeTimers();
   emis = [];
+  gardes = [];
   reponses = [];
   ecoutes = [];
   fins = 0;
@@ -93,6 +96,23 @@ describe("écrire", () => {
     reponses[1].ko(new Error("Trop d'événements : 5 par seconde au plus."));
     await calme(REPRISE_MS);
     expect(emis[2]).toEqual(["s", 2, "projet"]);
+  });
+
+  it("confie à l'interface ce qui attend, au cas où la carte se ferme", async () => {
+    canal.ecrire(1);
+    expect(gardes).toEqual([]);
+    canal.ecrire(2);
+    canal.ecrire(3);
+    expect(gardes).toEqual([["s", 2, "projet"], ["s", 3, "projet"]]);
+    reponses[0].ok();
+    await calme(ECART_MS);
+    reponses[1].ko(new Error("Trop d'événements : 5 par seconde au plus."));
+    await calme(0);
+    expect(gardes).toHaveLength(3);
+    expect(gardes[2]).toEqual(["s", 3, "projet"]);
+    await calme(REPRISE_MS);
+    expect(emis).toHaveLength(3);
+    expect(gardes).toHaveLength(3);
   });
 
   it("un autre refus n'est pas répété, et n'arrête pas les écritures suivantes", async () => {
@@ -160,6 +180,31 @@ describe("suivre", () => {
     arrive(2, "carte:c1");
     expect(f).not.toHaveBeenCalled();
     expect(canal.lire()).toBe(2);
+  });
+
+  it("une autre carte qui écrit comme moi avant ne passe pas pour mon écriture", async () => {
+    const f = vi.fn();
+    canal.surChangement(f);
+    canal.ecrire(1);
+    reponses[0].ok();
+    canal.ecrire(2);
+    await calme(ECART_MS);
+    arrive(1);
+    expect(f).toHaveBeenCalledWith(1, expect.anything());
+  });
+
+  it("un refus n'oublie que l'écriture refusée", async () => {
+    const f = vi.fn();
+    canal.surChangement(f);
+    for (const [i, v] of [1, 2, 3].entries()) {
+      canal.ecrire(v);
+      if (v === 3) reponses[i].ko(new Error("Donnée refusée"));
+      else reponses[i].ok();
+      await calme(ECART_MS);
+    }
+    // 2 est parti après et reviendra : 1 est dépassé.
+    arrive(1, "carte:c1");
+    expect(f).not.toHaveBeenCalled();
   });
 
   it("la même carte ouverte dans un autre onglet se suit", () => {
@@ -267,5 +312,16 @@ describe("cesser", () => {
     expect(ecoutes).toHaveLength(3);
     arrive(3);
     expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it("le refus tardif d'un ancien abonnement ne touche pas le nouveau", async () => {
+    refus = new Error("La carte n'écoute pas « s »");
+    const fin = canal.surChangement(vi.fn());
+    fin();
+    refus = undefined;
+    canal.surChangement(vi.fn());
+    await calme(0);
+    canal.surChangement(vi.fn());
+    expect(ecoutes).toHaveLength(2);
   });
 });
