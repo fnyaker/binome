@@ -8,6 +8,7 @@ pub(crate) mod lancer;
 mod lecture;
 pub(crate) mod outils;
 mod pousser;
+mod relecture;
 #[cfg(test)]
 mod tests;
 
@@ -19,10 +20,10 @@ use std::time::Duration;
 
 use binome_agents::container;
 use binome_core::fichiers::{Chemin, est_texte};
+use binome_core::protocol::ServerMsg;
 use binome_store::Store;
 use binome_store::settings::GitIdentity;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 
 use self::lancer::{Commande, Conteneur, Git, Sortie, dernieres};
 use self::lecture::{Changement, Commit, Fichier, Genre};
@@ -49,6 +50,8 @@ const SANS_IDENTITE: &str =
 #[derive(Default)]
 pub(crate) struct Depot {
     verrou: tokio::sync::Mutex<()>,
+    /// Un seul envoi d'agent à la fois passe devant les flux.
+    relecture: Arc<tokio::sync::Mutex<()>>,
 }
 
 /// Le dossier des dépôts nus de Binome pour un projet, d'où il pousse. Aucun
@@ -60,16 +63,14 @@ pub(crate) fn dossier_nu(store: &Store, projet: &str) -> PathBuf {
 /// Dit à l'interface que l'état de Git a changé (`code` avec `git: true`,
 /// voir `docs/code.md` § 5).
 pub(crate) fn annoncer_git(room: &Room) {
-    let message = json!({
-        "type": "code",
-        "fichiers": [],
-        "versions": false,
-        "git": true,
-        "propositions": false,
-    });
-    room.broadcast(
+    room.broadcast_json(
         ENGINE_CONN,
-        axum::extract::ws::Message::Text(message.to_string().into()),
+        &ServerMsg::Code {
+            fichiers: Some(Vec::new()),
+            versions: false,
+            git: true,
+            propositions: false,
+        },
     );
 }
 

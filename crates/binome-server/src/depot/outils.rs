@@ -2,8 +2,13 @@
 //! fichiers et le message, ou l'adresse et les commits, puis décide (voir
 //! `docs/code.md`, § 4).
 
+use std::sync::Arc;
+use std::time::Duration;
+
+use binome_core::Actor;
 use binome_core::protocol::ApprovalKind;
 use serde_json::{Value, json};
+use tokio::sync::oneshot;
 
 use super::lecture::{Fichier, Genre};
 use super::pousser::Envoi;
@@ -127,8 +132,17 @@ pub(crate) async fn commiter(room: &Room, agent: &str, args: &Value) -> Result<S
     Ok(format!("Commit {court} sur « {sur} » : {combien}."))
 }
 
+/// Ce qu'un agent attend au plus quand des flux relisent son envoi : le pont
+/// MCP abandonne à 120 secondes.
+pub(crate) const PATIENCE: Duration = Duration::from_secs(90);
+
 /// `pousser {}`.
-pub(crate) async fn pousser(room: &Room, agent: &str, regle: &Regle) -> Result<String, String> {
+pub(crate) async fn pousser(
+    room: &Room,
+    agent: &str,
+    regle: &'static Regle,
+    patience: Duration,
+) -> Result<String, String> {
     let envoi = room.preparer_envoi(regle, None).await?;
     if envoi.a_jour {
         return Ok(format!(
@@ -136,15 +150,62 @@ pub(crate) async fn pousser(room: &Room, agent: &str, regle: &Regle) -> Result<S
             envoi.branche
         ));
     }
+    if !room.envoi_relu() {
+        return mener(room, agent, regle, &envoi).await;
+    }
+    // Des flux relisent, peut-être longtemps : l'envoi continue sans l'agent.
+    let tour = Arc::clone(&room.depot.relecture)
+        .try_lock_owned()
+        .map_err(|_| "Des flux relisent déjà ton envoi précédent : attends leur réponse.")?;
+    let salle = room.me.upgrade().ok_or("Le projet est fermé.")?;
+    let (id, branche) = (agent.to_string(), envoi.branche.clone());
+    let (dire, fin) = oneshot::channel();
+    let travail = tokio::spawn(async move {
+        let _tour = tour;
+        let rendu = mener(&salle, &id, regle, &envoi).await;
+        if let Err(rendu) = dire.send(rendu) {
+            // L'agent a repris la main : on lui écrit.
+            let texte = match rendu {
+                Ok(t) => t,
+                Err(t) => format!("Ton envoi de « {} » : {t}", envoi.branche),
+            };
+            salle.chat().deliver_relais(&Actor::system(), &texte, &[id]);
+        }
+    });
+    // L'agent arrêté pendant qu'il attend arrête aussi son envoi.
+    let garde = Arreter(travail.abort_handle());
+    match tokio::time::timeout(patience, fin).await {
+        Ok(rendu) => rendu.map_err(|_| "L'envoi a été arrêté.")?,
+        Err(_) => {
+            std::mem::forget(garde);
+            Ok(format!(
+                "Des flux de travail relisent « {branche} » avant l'envoi. Ne pousse pas de nouveau : tu recevras un message à la fin."
+            ))
+        }
+    }
+}
+
+/// Arrête une tâche quand on ne l'attend plus.
+struct Arreter(tokio::task::AbortHandle);
+
+impl Drop for Arreter {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// Les flux d'abord, puis l'accord de l'humain, puis l'envoi.
+async fn mener(room: &Room, agent: &str, regle: &Regle, envoi: &Envoi) -> Result<String, String> {
+    room.relire_envoi(Some(agent), envoi).await?;
     room.chat()
         .approve_detail(
             agent,
             ApprovalKind::Push,
             &format!("Pousser « {} »", envoi.branche),
-            &detail_envoi(&envoi),
+            &detail_envoi(envoi),
         )
         .await?;
-    room.envoyer(regle, &envoi).await?;
+    room.envoyer(regle, envoi).await?;
     Ok(format!(
         "« {} » est poussée vers {}.",
         envoi.branche,

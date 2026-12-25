@@ -1,10 +1,12 @@
 // La carte Code vue de l'interface (docs/code.md) : les types du moteur (§ 5)
 // et ce qui se calcule sans la page.
 
+import type { Evenement } from "./cartes/pont-carte";
 import type { ContextItem } from "./chat";
 import { blocs, lignes } from "./differences";
 import { compter } from "./mots";
 import type { AgentNomme } from "./notifier";
+import type { MessageBus } from "./sync";
 
 export interface Auteur {
   sorte: "agent" | "humain" | "dehors";
@@ -286,6 +288,27 @@ export const concerne = (e: EvenementCode, chemin: string): boolean => !e.fichie
 export function aSuivre(e: EvenementCode, ignorer: (chemin: string) => boolean): string | null {
   return e.fichiers?.findLast((c) => !ignorer(c)) ?? null;
 }
+
+/** Le sujet commun à toutes les cartes : le fichier à montrer (docs/echanges.md § 5). */
+export const SUJET_FICHIER = "projet/fichier";
+
+const ligneDe = (v: unknown): number | null => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : null);
+
+/** Le fichier qu'une autre carte ou un agent demande à `carte` de montrer. */
+export function fichierDemande(m: MessageBus, carte: string): { chemin: string; lignes?: { de: number; a: number } } | null {
+  const { sujet, donnees, de, appel } = m.evenement as unknown as Evenement;
+  if (sujet !== SUJET_FICHIER || appel || !m.cartes.includes(carte) || de.id === carte) return null;
+  const d = donnees as { chemin?: unknown; ligne?: unknown; fin?: unknown } | null;
+  if (typeof d?.chemin !== "string") return null;
+  const chemin = d.chemin.replace(/^(\.\/|\/projet\/)/, "");
+  if (!chemin) return null;
+  const debut = ligneDe(d.ligne);
+  return debut ? { chemin, lignes: { de: debut, a: Math.max(debut, ligneDe(d.fin) ?? debut) } } : { chemin };
+}
+
+/** Ce que la carte publie quand l'humain ouvre un fichier. */
+export const fichierOuvert = (chemin: string, lignes?: { de: number; a: number }) =>
+  lignes ? { chemin, ligne: lignes.de, fin: lignes.a } : { chemin };
 
 // ---- Fins de ligne ----------------------------------------------------------
 

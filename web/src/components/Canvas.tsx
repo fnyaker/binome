@@ -30,10 +30,12 @@ import ActionsCarte from "./ActionsCarte";
 import Bibliotheque from "./Bibliotheque";
 import { apercuDe } from "../apercu";
 import { carteCode, estCode } from "../code";
+import { estCarteFlux, estDesFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
 import ApercuVue from "./ApercuVue";
 import CodeVue from "./CodeVue";
 import NavigateurVue from "./NavigateurVue";
+import CarteDesFlux from "./flux/FluxVue";
 import CarteVue from "./CarteVue";
 import Chemin from "./Chemin";
 import EditeurCarte from "./EditeurCarte";
@@ -474,6 +476,18 @@ export default function Canvas(props: {
     if (st.elements[id].canvas !== props.canvasId) props.onNavigate(st.elements[id].canvas);
     choisir([id]);
     amener([st.elements[id]]);
+  };
+  /** La carte Flux de ce canevas ; sans elle, on en pose une. */
+  const ouvrirFlux = async () => {
+    const id = ids().find((x) => estCarteFlux(st.elements[x]));
+    if (id) {
+      select(id);
+      return amener([st.elements[id]]);
+    }
+    const m = (modeles.latest ?? []).find((x) => x.id === "flux");
+    await (m ? poserModele(m) : Promise.reject(new Error("modèle introuvable"))).catch((e: Error) =>
+      setAvisDepot(`La carte Flux ne s'est pas posée : ${e.message}`),
+    );
   };
   const reseauDuCanevas = () => st.canvases[props.canvasId]?.cardNetwork ?? "";
   const reseauEffectif = () => modeCanevas(st.canvases, props.canvasId, props.reseauDefaut);
@@ -927,6 +941,7 @@ export default function Canvas(props: {
                 <Show when={modeleCode()}>
                   <Outil nom="code" libelle="Code" action={voirCode} />
                 </Show>
+                <Outil nom="flux" libelle="Flux" action={ouvrirFlux} />
                 <Outil nom="sousCanevas" libelle="Sous-canevas" action={addSubcanvas} />
                 {demandable()}
               </div>
@@ -1266,6 +1281,21 @@ function Element(props: {
                   />
                 }
               >
+                <Show
+                  when={!estDesFlux(el())}
+                  fallback={
+                    <CarteDesFlux
+                      {...communs}
+                      repliees={repliees()}
+                      sync={sync}
+                      id={props.id}
+                      agents={props.agents}
+                      agrandie={props.agrandie}
+                      onAgrandir={props.onAgrandir}
+                      onPleinEcran={props.onPleinEcran}
+                    />
+                  }
+                >
                   <CarteVue
                     {...communs}
                     repliees={repliees()}
@@ -1281,6 +1311,7 @@ function Element(props: {
                     onAnnuler={props.onAnnuler}
                   />
               </Show>
+                </Show>
               </Show>
             </Show>
           }

@@ -6,16 +6,20 @@
 import { type JSX, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
 
+import { carteApi } from "../api";
 import { brouillonsDe } from "../brouillons";
 import {
   type Entree,
   type EtatGit,
   type EvenementCode,
   type Fichier,
+  SUJET_FICHIER,
   aSuivre,
   cheminSaisi,
   dossierDe,
   dossiersVers,
+  fichierDemande,
+  fichierOuvert,
   joindre,
   nomDe,
 } from "../code";
@@ -228,6 +232,13 @@ export default function CodeVue(props: {
     }),
   );
 
+  /** L'humain ouvre un fichier : les autres cartes et les agents l'apprennent. */
+  const choisirFichier = (chemin: string, lignes?: Plage) => {
+    ouvrirFichier(chemin, lignes);
+    // Une carte d'avant n'a pas le droit de publier : elle s'en passe.
+    if (!seule()) void carteApi.emettre(sync.projectId, props.id, SUJET_FICHIER, fichierOuvert(chemin, lignes)).catch(() => {});
+  };
+
   // ---- En direct ---------------------------------------------------------------
 
   let geste = 0;
@@ -244,15 +255,30 @@ export default function CodeVue(props: {
   let finTravail = 0;
   createEffect(on(travaille, (oui, avant) => avant && !oui && (finTravail = Date.now())));
 
+  /** L'humain vient de toucher la carte, ou écrit : on ne lui change pas son fichier. */
+  const occupe = () => {
+    const c = contenu();
+    return Date.now() - geste < MAINS_MS || (c?.t === "fichier" && !!brouillons.lire(c.chemin));
+  };
+  onCleanup(
+    sync.surBus((m) => {
+      const d = fichierDemande(m, props.id);
+      if (!d) return;
+      const montrer = () => {
+        setOnglet("fichiers");
+        ouvrirFichier(d.chemin, d.lignes);
+      };
+      if (occupe()) dire(`${(m.evenement.de as { nom: string }).nom} montre ${nomDe(d.chemin)}.`, { libelle: "Voir", agir: montrer });
+      else montrer();
+    }),
+  );
   const suivreAgent = async (chemin: string) => {
     const c = contenu();
     if (onglet() !== "fichiers" || (c?.t === "fichier" && c.chemin === chemin)) return;
     // Un fichier supprimé, une image : rien à suivre.
     const f = await relire(chemin).catch(() => null);
     if (f?.sorte !== "texte") return;
-    const occupe = Date.now() - geste < MAINS_MS;
-    const ici = contenu();
-    if (occupe || (ici?.t === "fichier" && brouillons.lire(ici.chemin))) {
+    if (occupe()) {
       dire(`${nomDe(chemin)} vient de changer.`, { libelle: "Voir", agir: () => ouvrirFichier(chemin) });
     } else ouvrirFichier(chemin);
   };
@@ -361,7 +387,7 @@ export default function CodeVue(props: {
     etroit,
     suivre,
     contenu,
-    ouvrirFichier,
+    ouvrirFichier: choisirFichier,
     ouvrirDiff: (chemin, source) => setContenu({ t: "diff", chemin, source }),
     fermerContenu: () => setContenu(null),
     disque: (chemin) => disques()[chemin],

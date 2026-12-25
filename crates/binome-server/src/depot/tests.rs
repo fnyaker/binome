@@ -9,7 +9,7 @@ use std::process::Command as Processus;
 use axum::extract::ws::Message;
 use binome_agents::{Agents, Search};
 use binome_store::settings::{ContainerPref, ProjectAgent};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::*;
 use crate::AppState;
@@ -1201,12 +1201,19 @@ async fn an_agent_pushes_what_the_human_has_read() {
     let b = banc(false);
     b.depot().await;
     let (distant, adresse) = b.distant("sha1");
-    let e = outils::pousser(&b.salle, "a1", &LOCALE).await.unwrap_err();
+    let e = outils::pousser(&b.salle, "a1", &LOCALE, outils::PATIENCE)
+        .await
+        .unwrap_err();
     assert_eq!(e, super::pousser::SANS_ADRESSE);
     b.git(&["remote", "add", "origin", &adresse]);
     let id = b.git(&["rev-parse", "HEAD"]);
 
-    let (carte, rendu) = valider(&b, "refuser", outils::pousser(&b.salle, "a1", &LOCALE)).await;
+    let (carte, rendu) = valider(
+        &b,
+        "refuser",
+        outils::pousser(&b.salle, "a1", &LOCALE, outils::PATIENCE),
+    )
+    .await;
     assert_eq!(
         (&carte["kind"], &carte["title"]),
         (&json!("push"), &json!("Pousser « main »"))
@@ -1216,14 +1223,21 @@ async fn an_agent_pushes_what_the_human_has_read() {
     assert!(rendu.is_err());
     assert_eq!(b.git_dans(&distant, &["for-each-ref"]), "");
 
-    let (_, rendu) = valider(&b, "autoriser", outils::pousser(&b.salle, "a1", &LOCALE)).await;
+    let (_, rendu) = valider(
+        &b,
+        "autoriser",
+        outils::pousser(&b.salle, "a1", &LOCALE, outils::PATIENCE),
+    )
+    .await;
     assert_eq!(
         rendu.unwrap(),
         format!("« main » est poussée vers {adresse}.")
     );
     assert_eq!(b.git_dans(&distant, &["rev-parse", "main"]), id);
     // Plus rien à pousser : on ne dérange pas l'humain.
-    let rien = outils::pousser(&b.salle, "a1", &LOCALE).await.unwrap();
+    let rien = outils::pousser(&b.salle, "a1", &LOCALE, outils::PATIENCE)
+        .await
+        .unwrap();
     assert_eq!(rien, "Rien à pousser : le distant a déjà « main ».");
 }
 
@@ -1297,4 +1311,120 @@ async fn the_interface_hears_of_each_change() {
     assert_eq!(annonces().len(), 1);
     b.etat().await;
     assert_eq!(annonces().len(), 0, "lire ne change rien");
+}
+
+/// Un flux « avant l'envoi » d'une seule étape, en service.
+fn garde(b: &Banc, etape: serde_json::Value) {
+    let flux = binome_flux::Flux::lire(&json!({
+        "nom": "Garde",
+        "noeuds": [
+            { "nom": "Départ", "sorte": "depart", "params": { "declencheurs": [{ "genre": "avant_push" }] } },
+            etape,
+        ],
+        "liens": [{ "de": "Départ", "vers": etape["nom"] }],
+    }))
+    .unwrap();
+    let humain = binome_core::Actor {
+        id: "h".into(),
+        name: "Maître".into(),
+        kind: binome_core::ActorKind::Human,
+    };
+    b.salle
+        .edit(&humain, "flux", |d| binome_flux::doc::creer(d, &flux))
+        .unwrap();
+}
+
+#[tokio::test]
+async fn flows_judge_what_leaves_before_the_human() {
+    let b = banc(false);
+    b.depot().await;
+    let (distant, adresse) = b.distant("sha1");
+    b.pousser(Some(&adresse)).await.unwrap();
+    b.ecrire("a.txt", "deux\n");
+    b.ecrire("é b.txt", "neuf\n");
+    let id = b.commiter("Deux", &["a.txt", "é b.txt"]).await.unwrap();
+    let envoi = b.salle.preparer_envoi(&LOCALE, None).await.unwrap();
+    // Sans flux, rien ne se lit et rien ne s'attend.
+    assert!(!b.salle.envoi_relu());
+    b.salle.relire_envoi(None, &envoi).await.unwrap();
+
+    let sortie = "{{ entree.depot }}|{{ entree.distant }}|{{ entree.branche }}|{{ entree.commits }}|{{ entree.fichiers }}|{{ entree.agent }}|{{ entree.diff }}";
+    garde(
+        &b,
+        json!({ "nom": "Non", "sorte": "resultat", "params": { "refus": true, "valeur": sortie } }),
+    );
+    assert!(b.salle.envoi_relu());
+    let e = b.salle.relire_envoi(None, &envoi).await.unwrap_err();
+    assert!(
+        e.starts_with("Le flux « Garde » refuse cet envoi. .|origin|main|"),
+        "{e}"
+    );
+    for attendu in [
+        format!("{id} Deux").as_str(),
+        "a.txt",
+        "é b.txt",
+        "+deux",
+        "-un",
+        "+neuf",
+    ] {
+        assert!(e.contains(attendu), "{attendu} : {e}");
+    }
+    assert!(!e.contains("Premier"), "déjà poussé : {e}");
+
+    // Un agent n'arrive pas jusqu'à l'humain, et rien ne part.
+    let avant = b.git_dans(&distant, &["rev-parse", "main"]);
+    let e = outils::pousser(&b.salle, "a2", &LOCALE, outils::PATIENCE)
+        .await
+        .unwrap_err();
+    assert!(e.contains("|Bob|"), "{e}");
+    assert_eq!(b.git_dans(&distant, &["rev-parse", "main"]), avant);
+}
+
+/// Le fil du projet, en JSON.
+fn fil(b: &Banc) -> String {
+    serde_json::to_string(&b.salle.chat().history()).unwrap()
+}
+
+#[tokio::test]
+async fn an_agent_does_not_wait_for_a_long_review() {
+    let b = banc(false);
+    b.depot().await;
+    let (distant, adresse) = b.distant("sha1");
+    b.pousser(Some(&adresse)).await.unwrap();
+    b.ecrire("a.txt", "deux\n");
+    let id = b.commiter("Deux", &["a.txt"]).await.unwrap();
+    let feu = b.chemin("feu");
+    let code = format!("while [ ! -e '{}' ]; do sleep 0.05; done", feu.display());
+    garde(
+        &b,
+        json!({ "nom": "Relit", "sorte": "script", "params": { "langage": "shell", "code": code } }),
+    );
+    let court = Duration::from_millis(100);
+    let dit = outils::pousser(&b.salle, "a1", &LOCALE, court)
+        .await
+        .unwrap();
+    assert!(
+        dit.starts_with("Des flux de travail relisent « main »"),
+        "{dit}"
+    );
+    assert_eq!(
+        outils::pousser(&b.salle, "a1", &LOCALE, court)
+            .await
+            .unwrap_err(),
+        "Des flux relisent déjà ton envoi précédent : attends leur réponse."
+    );
+    // La relecture finie, l'humain est consulté, puis l'agent prévenu.
+    let fin = async {
+        std::fs::write(&feu, "").unwrap();
+        for _ in 0..400 {
+            if fil(&b).contains("est poussée vers") {
+                return Ok("prévenu".to_string());
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        Err(fil(&b))
+    };
+    let (_, rendu) = valider(&b, "autoriser", fin).await;
+    assert_eq!(rendu.unwrap(), "prévenu");
+    assert_eq!(b.git_dans(&distant, &["rev-parse", "main"]), id);
 }

@@ -5,6 +5,7 @@ import { For, type JSX, Show, createEffect, createMemo, createSignal } from "sol
 
 import { apercuDe } from "../apercu";
 import { estCode } from "../code";
+import { estDesFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
 import { iconeDe, listeCartes, voisines } from "../cartes/liste";
 import type { AgentNomme } from "../notifier";
@@ -18,6 +19,7 @@ import NavigateurVue from "./NavigateurVue";
 import EditeurCarte from "./EditeurCarte";
 import Icone from "./Icone";
 import ReglagesCarte from "./ReglagesCarte";
+import CarteDesFlux from "./flux/FluxVue";
 import { creerListeModeles } from "./listeModeles";
 import "../canevas.css";
 
@@ -163,6 +165,7 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: AgentNomme[] })
                 when={!estCode(el())}
                 fallback={<CodeVue sync={sync} id={props.id} agents={props.agents} entete={entete} onReglages={reglages} />}
               >
+              <Show when={!estDesFlux(el())} fallback={<CarteDesFlux sync={sync} id={props.id} agents={props.agents} entete={entete} />}>
                 <CarteVue
                   sync={sync}
                   id={props.id}
@@ -171,6 +174,7 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: AgentNomme[] })
                   onCode={() => setFenetre("code")}
                   onReglages={reglages}
                 />
+              </Show>
               </Show>
             </Show>
           }

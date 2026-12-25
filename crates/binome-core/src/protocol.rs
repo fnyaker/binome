@@ -299,6 +299,14 @@ pub enum ServerMsg {
         git: bool,
         propositions: bool,
     },
+    /// Les exécutions de flux qui ont changé (voir `docs/flux.md`) ; `complet` :
+    /// toutes celles à connaître, à la connexion. Leur forme appartient au
+    /// serveur.
+    Flux {
+        executions: Vec<serde_json::Value>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        complet: bool,
+    },
     /// Le harness d'un agent a dit s'il accepte les images (absent : plus de
     /// session, on ne sait pas).
     AgentImages {

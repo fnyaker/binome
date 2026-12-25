@@ -84,6 +84,22 @@ fn delai() -> u32 {
     DELAI
 }
 
+impl Default for Recette {
+    /// Une commande à lancer dans le dossier de travail, sans rien de plus.
+    fn default() -> Recette {
+        Recette {
+            commande: String::new(),
+            description: String::new(),
+            dossier: String::new(),
+            delai: DELAI,
+            serveur: false,
+            port: None,
+            recharge: Recharge::default(),
+            surveille: Vec::new(),
+        }
+    }
+}
+
 fn est_delai(d: &u32) -> bool {
     *d == DELAI
 }

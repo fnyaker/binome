@@ -53,7 +53,12 @@ export type Cle =
   | "imageMaxMb"
   | "imageMaxCount"
   | "clipSeconds"
-  | "clipFrames";
+  | "clipFrames"
+  | "flowLimit"
+  | "flowStepMinutes"
+  | "flowMinutes"
+  | "flowDepth"
+  | "flowHistory";
 
 type Valeur = string | number | boolean | string[];
 
@@ -173,6 +178,12 @@ export const REGLAGES: Reglage[] = [
   { cle: "imageMaxCount", libelle: "Images par message", agent: false, sorte: "nombre", min: 1 },
   { cle: "clipSeconds", libelle: "Clip : durée (secondes)", agent: false, sorte: "nombre", min: 1 },
   { cle: "clipFrames", libelle: "Clip : images gardées", agent: false, sorte: "nombre", min: 2 },
+  // Un flux est au projet, même quand un agent le lance (docs/flux.md).
+  { cle: "flowLimit", libelle: "Flux en même temps", agent: false, sorte: "nombre", min: 1 },
+  { cle: "flowStepMinutes", libelle: "Durée d'une étape (minutes)", agent: false, sorte: "nombre", min: 1 },
+  { cle: "flowMinutes", libelle: "Durée d'un flux (minutes)", agent: false, sorte: "nombre", min: 1 },
+  { cle: "flowDepth", libelle: "Flux lancés l'un par l'autre", agent: false, sorte: "nombre", min: 1 },
+  { cle: "flowHistory", libelle: "Exécutions gardées par flux", agent: false, sorte: "nombre", min: 1 },
 ];
 
 /** Réglages dont la valeur de l'application dépend du modèle de l'agent
@@ -202,6 +213,7 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
     cles: ["voicePause", "voiceDelay", "voiceCondenser", "voiceBusy", "voiceSensitivity"],
   },
   { titre: "Images et captures", cles: ["imageMaxMb", "imageMaxCount", "clipSeconds", "clipFrames"] },
+  { titre: "Flux", cles: ["flowLimit", "flowStepMinutes", "flowMinutes", "flowDepth", "flowHistory"] },
   { titre: "Sauvegardes", cles: ["backupEvery", "backupFiles"] },
 ];
 
@@ -323,6 +335,11 @@ const CHAMPS = [
   "imageMaxCount",
   "clipSeconds",
   "clipFrames",
+  "flowLimit",
+  "flowStepMinutes",
+  "flowMinutes",
+  "flowDepth",
+  "flowHistory",
 ] as const;
 
 /** Les seuls réglages remplacés d'un projet (ou d'un agent), sans valeur nulle. */

@@ -126,9 +126,11 @@ async fn pousser(
     Json(o): Json<Ou>,
 ) -> EtatOuRefus {
     let room = s.room(&id)?;
-    let envoi = room.preparer_envoi(&REGLE, o.adresse.as_deref()).await;
-    room.envoyer(&REGLE, &envoi.map_err(refus)?)
+    let envoi = room
+        .preparer_envoi(&REGLE, o.adresse.as_deref())
         .await
         .map_err(refus)?;
+    room.relire_envoi(None, &envoi).await.map_err(refus)?;
+    room.envoyer(&REGLE, &envoi).await.map_err(refus)?;
     Ok(Json(room.etat_git().await))
 }

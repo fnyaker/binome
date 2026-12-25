@@ -20,6 +20,9 @@ avec le bouton retour).
   départ) ouvre le fichier que l'agent vient de changer, sauf si l'humain a une
   modification non enregistrée. Dans le fil, un fichier touché par un outil
   s'ouvre dans la carte d'un clic.
+- **Avec les autres cartes.** Elle écoute et publie `projet/fichier` (type `fichier`, voir
+  [echanges.md](echanges.md) § 5) : une carte ou un agent peut y montrer un fichier à une
+  ligne, et sait lequel l'humain ouvre.
 - **Vide.** Dossier vide : « Demander à un agent » ou « Créer un fichier ».
   Aucun changement : dit ce qui s'y rangera. Pas de dépôt Git : « Créer le dépôt ».
 - Ce que `.gitignore` écarte ne se montre pas ; un binaire ou un fichier de

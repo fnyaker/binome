@@ -1,0 +1,25 @@
+{
+  "nom": "Relire les réponses",
+  "description": "Quand un agent finit, un autre vérifie qu'il a bien fait ce qui était demandé ; sinon, il le remet au travail.",
+  "noeuds": [
+    { "nom": "Départ", "sorte": "depart", "params": {
+      "declencheurs": [{ "genre": "fin_de_tour", "agent": "", "renvois": 2 }] } },
+    { "nom": "Relecture", "sorte": "agent", "params": {
+      "neuf": true,
+      "consigne": "Un agent vient de répondre. Vérifie qu'il a fait tout ce qui était demandé, et que ce qu'il affirme est vrai (regarde les fichiers si besoin). Ne chipote pas : refuse seulement s'il manque quelque chose d'important.\n\nDemande :\n{{ entree.demande }}\n\nRéponse de {{ entree.agent }} :\n{{ entree.reponse }}",
+      "champs": [
+        { "nom": "bon", "type": "case", "aide": "Vrai si la demande est satisfaite" },
+        { "nom": "raison", "type": "texte_long", "aide": "Ce qui manque, dit à l'agent", "facultatif": true }
+      ] } },
+    { "nom": "Bien fait", "sorte": "condition", "params": {
+      "tests": [{ "valeur": "{{ relecture.sortie.bon }}", "test": "est_vrai" }] } },
+    { "nom": "Accepter", "sorte": "resultat", "params": { "valeur": "Relu" } },
+    { "nom": "Refuser", "sorte": "resultat", "params": { "refus": true, "valeur": "{{ relecture.sortie.raison }}" } }
+  ],
+  "liens": [
+    { "de": "Départ", "vers": "Relecture" },
+    { "de": "Relecture", "vers": "Bien fait" },
+    { "de": "Bien fait", "sortie": "oui", "vers": "Accepter" },
+    { "de": "Bien fait", "sortie": "non", "vers": "Refuser" }
+  ]
+}

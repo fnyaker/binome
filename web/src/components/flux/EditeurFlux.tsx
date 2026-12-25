@@ -1,0 +1,292 @@
+// L'éditeur d'un flux (docs/flux.md § 3) : le dessin, le panneau de l'étape
+// choisie, le choix d'une étape neuve, et de quoi le lancer.
+
+import { For, Match, Show, Switch, createEffect, createSignal, on, onCleanup } from "solid-js";
+
+import { api } from "../../api";
+import {
+  ajouterEtape,
+  creerFlux,
+  delier,
+  deplacerEtape,
+  ranger,
+  reglerFlux,
+  relier,
+  supprimerEtape,
+  supprimerFlux,
+} from "../../flux/ecrire";
+import { FAMILLES, type Fiche, type Probleme, SORTES, type Sorte, entreeDe, listerFlux, nomLibre, nu, paramsNeufs } from "../../flux/modele";
+import { enCours } from "../../flux/recits";
+import { libre, placeApres, placeSeule } from "../../flux/trace";
+import type { Point } from "../../gestes";
+import type { AgentNomme } from "../../notifier";
+import type { ProjectSync } from "../../sync";
+import Icone from "../Icone";
+import MenuBouton from "../MenuBouton";
+import Dessin, { type GestesDessin } from "./Dessin";
+import Lancement from "./Lancement";
+import PanneauEtape, { TetePanneau } from "./PanneauEtape";
+import { titreElement } from "./reglages";
+
+/** On relit le flux quand la main se pose. */
+const VERIFIER_MS = 350;
+
+type Panneau = { genre: "etape"; id: string } | { genre: "choix"; depuis?: { de: string; sortie: string }; place?: Point } | { genre: "lancer" };
+
+export default function EditeurFlux(props: {
+  sync: ProjectSync;
+  flux: Fiche;
+  agents: AgentNomme[];
+  onRetour: () => void;
+  onSuivre: (execution: string) => void;
+  onOuvrir: (flux: string) => void;
+}) {
+  const { sync } = props;
+  const id = props.flux.id;
+  const [panneau, setPanneau] = createSignal<Panneau | null>(null);
+  const [problemes, setProblemes] = createSignal<Probleme[] | null>(null);
+  const [message, setMessage] = createSignal<{ texte: string; erreur?: boolean } | null>(null);
+  let places: Record<string, [number, number]> = {};
+
+  const dire = (texte: string) => setMessage({ texte });
+  const agir = async (f: () => Promise<unknown>, fini?: string) => {
+    setMessage(null);
+    try {
+      await f();
+      if (fini) dire(fini);
+    } catch (e) {
+      setMessage({ texte: (e as Error).message, erreur: true });
+    }
+  };
+
+  // La vérification est au moteur ; une réponse dépassée par une autre se perd.
+  let passage = 0;
+  const contenu = () => JSON.stringify([nu(props.flux), props.agents.map((a) => a.name), listerFlux(sync.state).map((f) => f.nom)]);
+  createEffect(
+    on(contenu, () => {
+      const moi = ++passage;
+      const t = setTimeout(async () => {
+        try {
+          const v = await api.flux.verifier(sync.projectId, nu(props.flux));
+          if (moi !== passage) return;
+          setProblemes(v.problemes);
+          places = v.places;
+        } catch {
+          // Le moteur ne répond pas : l'éditeur reste utilisable, sans avis.
+        }
+      }, VERIFIER_MS);
+      onCleanup(() => clearTimeout(t));
+    }),
+  );
+  onCleanup(() => passage++);
+  const graves = () => (problemes() ?? []).filter((p) => p.grave);
+
+  const choisie = () => {
+    const p = panneau();
+    return p?.genre === "etape" ? (props.flux.noeuds.find((n) => n.id === p.id) ?? null) : null;
+  };
+  // Retirée par un autre : son panneau se ferme.
+  createEffect(() => panneau()?.genre === "etape" && !choisie() && setPanneau(null));
+  const choisir = (e: string | null) => setPanneau(e ? { genre: "etape", id: e } : null);
+
+  const ajouter = (sorte: Sorte, depuis?: { de: string; sortie: string }, place?: Point) => {
+    const f = props.flux;
+    const de = depuis && f.noeuds.find((n) => n.id === depuis.de);
+    const p = place ? libre(f.noeuds, place) : de ? placeApres(f, de, depuis.sortie) : placeSeule(f);
+    const nom = nomLibre(SORTES[sorte].nom, f.noeuds.map((n) => n.nom));
+    let neuve = "";
+    sync.edit(
+      (d) => (neuve = ajouterEtape(d, id, { sorte, nom, params: paramsNeufs(sorte, props.agents[0]?.name), ...p }, de ? depuis : undefined)),
+      "étape ajoutée",
+    );
+    if (neuve) choisir(neuve);
+  };
+  const supprimer = (etape: string) => {
+    const n = props.flux.noeuds.find((x) => x.id === etape);
+    if (!n || n.sorte === "depart") return dire("Le départ ne se retire pas : un flux commence toujours par lui.");
+    sync.edit((d) => supprimerEtape(d, id, etape), `étape ${n.nom} retirée`);
+    setPanneau(null);
+  };
+  const gestes: GestesDessin = {
+    deplacer: (e, p) => sync.edit((d) => deplacerEtape(d, id, e, p), "étape déplacée"),
+    relier: (de, sortie, vers) => sync.edit((d) => relier(d, id, de, sortie, vers), "étapes reliées"),
+    delier: (l) => sync.edit((d) => delier(d, id, l), "étapes déliées"),
+    supprimer,
+    choisirSuite: (de, sortie, place) => setPanneau({ genre: "choix", depuis: { de, sortie }, place }),
+  };
+
+  const lancer = () => {
+    setMessage(null);
+    if (graves().length > 0) return montrerProbleme();
+    if (entreeDe(props.flux).length > 0) setPanneau({ genre: "lancer" });
+    else void agir(async () => props.onSuivre((await api.flux.lancer(sync.projectId, id, {})).execution));
+  };
+  const montrerProbleme = () => {
+    const p = graves()[0] ?? problemes()?.[0];
+    // Le panneau de l'étape le dit déjà, sous le réglage en cause.
+    if (p?.noeud) choisir(p.noeud);
+    else if (p) setMessage({ texte: p.texte, erreur: p.grave });
+  };
+  const dupliquer = () => {
+    let neuf = "";
+    const nom = nomLibre(props.flux.nom, listerFlux(sync.state).map((f) => f.nom));
+    sync.edit((d) => (neuf = creerFlux(d, { ...nu(props.flux), nom })), `flux ${nom} copié`);
+    if (neuf) props.onOuvrir(neuf);
+  };
+  const retirer = () => {
+    sync.edit((d) => supprimerFlux(d, id), `flux ${props.flux.nom} supprimé`);
+    props.onRetour();
+  };
+  const enMarche = () => sync.flux().find((r) => r.flux === id && enCours(r) && r.origine.genre !== "essai");
+
+  return (
+    <>
+      <div class="flux-barre">
+        <button class="icon" aria-label="Tous les flux" title="Tous les flux" onClick={props.onRetour}>
+          <Icone nom="retour" />
+        </button>
+        <input
+          class="flux-nom"
+          aria-label="Nom du flux"
+          placeholder="Sans nom"
+          value={props.flux.nom}
+          onChange={(e) => {
+            const v = e.currentTarget.value.trim();
+            if (v) sync.edit((d) => reglerFlux(d, id, "nom", v), "flux renommé");
+            else e.currentTarget.value = props.flux.nom;
+          }}
+        />
+        <Show when={problemes()}>
+          {(l) => (
+            <Show when={l().length > 0} fallback={<span class="carte-marque marche" role="status">Prêt</span>}>
+              <button class={`carte-marque ${graves().length > 0 ? "danger" : "attention"}`} onClick={montrerProbleme}>
+                {graves().length > 0 ? `${graves().length} à corriger` : `${l().length} avis`}
+              </button>
+            </Show>
+          )}
+        </Show>
+        <span class="flux-barre-fin">
+          <button class="petit" onClick={() => setPanneau({ genre: "choix" })}>
+            <Icone nom="plus" taille={16} />
+            Étape
+          </button>
+          <Show when={enMarche()}>{(r) => <button class="petit" onClick={() => props.onSuivre(r().id)}>Suivre</button>}</Show>
+          <button class="petit primary" disabled={props.flux.aValider} onClick={lancer}>
+            <Icone nom="lecture" taille={16} />
+            Lancer
+          </button>
+          <MenuBouton icone="points" libelle="Actions du flux">
+            {(fermer) => {
+              const Ligne = (l: { nom: string; agir: () => void }) => (
+                <button class="menu-ligne" onClick={() => (fermer(), l.agir())}>
+                  {l.nom}
+                </button>
+              );
+              return (
+                <>
+                  <Ligne
+                    nom="Ce qui le lance"
+                    agir={() => choisir(props.flux.noeuds.find((n) => n.sorte === "depart")?.id ?? null)}
+                  />
+                  <Ligne nom="Ranger les étapes" agir={() => sync.edit((d) => ranger(d, id, places), "étapes rangées")} />
+                  <Ligne nom="Dupliquer" agir={dupliquer} />
+                  <Ligne
+                    nom="Garder pour tous les projets"
+                    agir={() => agir(() => api.flux.garder(nu(props.flux)), "Gardé : « Nouveau flux » le propose dans tous tes projets.")}
+                  />
+                  <Ligne nom="Supprimer" agir={retirer} />
+                </>
+              );
+            }}
+          </MenuBouton>
+        </span>
+      </div>
+      <Show when={props.flux.aValider}>
+        <p class="carte-note flux-a-valider">
+          <span>
+            <strong>{props.flux.auteurNom || "Un agent"}</strong> a écrit ce flux. Relis ses étapes avant de le laisser tourner.
+          </span>
+          <button class="petit primary" onClick={() => agir(() => api.flux.valider(sync.projectId, id, sync.actor))}>
+            Valider
+          </button>
+        </p>
+      </Show>
+      <Show when={message()}>
+        {(m) => (
+          <p class="carte-note small flux-message" classList={{ error: m().erreur }} role={m().erreur ? "alert" : "status"}>
+            <span>{m().texte}</span>
+            <button class="icon" aria-label="Fermer le message" title="Fermer" onClick={() => setMessage(null)}>
+              <Icone nom="fermer" taille={14} />
+            </button>
+          </p>
+        )}
+      </Show>
+      <div class="flux-atelier" classList={{ "a-panneau": !!panneau() }}>
+        <Dessin
+          flux={props.flux}
+          choisi={choisie()?.id ?? null}
+          onChoisir={choisir}
+          titre={(e) => titreElement(sync.state, e)}
+          problemes={problemes() ?? []}
+          gestes={sync.readOnly() ? undefined : gestes}
+        />
+        <Switch>
+          <Match when={choisie()?.id} keyed>
+            {(e) => (
+              <PanneauEtape
+                sync={sync}
+                flux={props.flux}
+                noeud={props.flux.noeuds.find((n) => n.id === e) ?? choisie()!}
+                problemes={problemes() ?? []}
+                agents={props.agents}
+                onFermer={() => setPanneau(null)}
+                onSupprimer={() => supprimer(e)}
+                onChoisir={choisir}
+                onAjouter={(sortie, sorte) => ajouter(sorte, { de: e, sortie })}
+              />
+            )}
+          </Match>
+          <Match when={(() => { const p = panneau(); return p?.genre === "choix" ? p : null; })()}>
+            {(p) => (
+              <aside class="flux-panneau" aria-label="Ajouter une étape">
+                <TetePanneau
+                  titre="Ajouter une étape"
+                  aide={p().depuis ? `Après « ${props.flux.noeuds.find((n) => n.id === p().depuis!.de)?.nom ?? ""} »` : "Tu la relieras ensuite."}
+                  onFermer={() => setPanneau(null)}
+                />
+                <div class="flux-panneau-corps">
+                  <For each={FAMILLES}>
+                    {(f) => (
+                      <div class="flux-famille">
+                        <span class="etiquette">{f.titre}</span>
+                        <For each={f.sortes}>
+                          {(s) => (
+                            <button class="flux-sorte" onClick={() => ajouter(s, p().depuis, p().place)}>
+                              <Icone nom={SORTES[s].icone} />
+                              <span>
+                                <strong>{SORTES[s].nom}</strong>
+                                <span class="muted small">{SORTES[s].aide}</span>
+                              </span>
+                            </button>
+                          )}
+                        </For>
+                      </div>
+                    )}
+                  </For>
+                </div>
+              </aside>
+            )}
+          </Match>
+          <Match when={panneau()?.genre === "lancer"}>
+            <aside class="flux-panneau" aria-label="Lancer le flux">
+              <TetePanneau titre="Lancer" aide="Ce que le flux demande" onFermer={() => setPanneau(null)} />
+              <div class="flux-panneau-corps">
+                <Lancement projet={sync.projectId} flux={props.flux} onLance={props.onSuivre} />
+              </div>
+            </aside>
+          </Match>
+        </Switch>
+      </div>
+    </>
+  );
+}

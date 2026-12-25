@@ -135,6 +135,13 @@ pub struct Manifest {
     pub navigateur: bool,
     /// La carte montre le code du projet et ses versions (`docs/code.md`).
     pub code: bool,
+    /// Les flux de travail que la carte peut lancer, par leur nom
+    /// (`docs/flux.md`).
+    pub flux: Vec<String>,
+    /// La carte montre les flux du projet et leur éditeur.
+    pub editeur_flux: bool,
+    /// La carte pose la question d'une étape : l'exécution et l'étape.
+    pub demande_flux: Option<(String, String)>,
 }
 
 impl Manifest {
@@ -167,9 +174,21 @@ impl Manifest {
                         .as_bool()
                         .ok_or("manifeste.code vaut true ou false.")?;
                 }
+                "flux" => m.flux = textes(cle, valeur)?,
+                "editeurFlux" => {
+                    m.editeur_flux = valeur
+                        .as_bool()
+                        .ok_or("manifeste.editeurFlux vaut true ou false.")?;
+                }
+                "demandeFlux" => {
+                    let lire = |c: &str| Some(valeur.get(c)?.as_str()?.to_string());
+                    let deux = lire("execution").zip(lire("etape"));
+                    m.demande_flux =
+                        Some(deux.ok_or("manifeste.demandeFlux nomme execution et etape.")?);
+                }
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, flux, editeurFlux."
                     ));
                 }
             }
@@ -185,6 +204,7 @@ impl Manifest {
             ("modifie", &self.modifie),
             ("reseau", &self.reseau),
             ("bibliotheques", &self.bibliotheques),
+            ("flux", &self.flux),
         ] {
             if !liste.is_empty() {
                 o.insert(cle.into(), json!(liste));
@@ -213,7 +233,24 @@ impl Manifest {
         if self.code {
             o.insert("code".into(), json!(true));
         }
+        if self.editeur_flux {
+            o.insert("editeurFlux".into(), json!(true));
+        }
+        if let Some((execution, etape)) = &self.demande_flux {
+            o.insert(
+                "demandeFlux".into(),
+                json!({ "execution": execution, "etape": etape }),
+            );
+        }
         Value::Object(o)
+    }
+
+    /// La carte peut-elle lancer ce flux ?
+    pub fn peut_lancer(&self, flux: &str) -> bool {
+        let voulu = crate::modeles::identifiant(flux);
+        self.flux
+            .iter()
+            .any(|f| crate::modeles::identifiant(f) == voulu)
     }
 
     /// La carte déclare-t-elle des fichiers (lus ou écrits) ?
@@ -663,11 +700,36 @@ mod tests {
     }
 
     #[test]
+    fn a_manifest_names_the_flows_it_may_start() {
+        let m = Manifest::lire(&json!({ "flux": [" Tri ", "Relire"] })).unwrap();
+        assert_eq!(m.flux, ["Tri", "Relire"]);
+        assert!(m.peut_lancer("tri") && m.peut_lancer("Relire"));
+        assert!(!m.peut_lancer("Trier") && !Manifest::default().peut_lancer("Tri"));
+        let revenu = m.json();
+        assert_eq!(revenu["flux"], json!(["Tri", "Relire"]));
+        assert!(Manifest::lire(&json!({ "flux": "Tri" })).is_err());
+        assert!(Manifest::lire(&json!({ "flux": [""] })).is_err());
+    }
+
+    #[test]
+    fn a_manifest_says_which_part_of_the_interface_draws_the_card() {
+        let m = Manifest::lire(&json!({ "editeurFlux": true })).unwrap();
+        assert!(m.editeur_flux && m.demande_flux.is_none());
+        assert_eq!(m.json()["editeurFlux"], true);
+        let d = json!({ "demandeFlux": { "execution": "x", "etape": "n" } });
+        let m = Manifest::lire(&d).unwrap();
+        assert_eq!(m.demande_flux, Some(("x".into(), "n".into())));
+        assert_eq!(m.json()["demandeFlux"], d["demandeFlux"]);
+        assert!(Manifest::lire(&json!({ "demandeFlux": { "execution": "x" } })).is_err());
+        assert!(Manifest::lire(&json!({ "editeurFlux": "oui" })).is_err());
+    }
+
+    #[test]
     fn a_bad_manifest_is_refused_with_a_reason() {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, flux, editeurFlux."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),

@@ -3,6 +3,7 @@
 import { apercuDe } from "../apercu";
 import { estCode } from "../code";
 import type { NomIcone } from "../components/Icone";
+import { estCarteFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
 import type { ElementJSON } from "../schema";
 
@@ -14,6 +15,7 @@ export function iconeDe(e: Pick<ElementJSON, "kind" | "manifeste">): NomIcone {
   if (e.kind !== "carte") return "note";
   if (apercuDe(e)) return "ecran";
   if (estCode(e)) return "code";
+  if (estCarteFlux(e)) return "flux";
   return estNavigateur(e) ? "reseau" : "carte";
 }
 
@@ -35,7 +37,7 @@ export function listeCartes(elements: Record<string, ElementJSON>, canevas: stri
       id,
       icone: iconeDe(e),
       titre: e.text.trim().split("\n")[0].trim() || "Sans titre",
-      type: apercuDe(e) ? "Aperçu" : estCode(e) ? "Code" : estNavigateur(e) ? "Navigateur" : (TYPES[e.kind] ?? TYPES.note),
+      type: apercuDe(e) ? "Aperçu" : estCode(e) ? "Code" : estCarteFlux(e) ? "Flux" : estNavigateur(e) ? "Navigateur" : (TYPES[e.kind] ?? TYPES.note),
       canevas: e.target,
     }));
 }

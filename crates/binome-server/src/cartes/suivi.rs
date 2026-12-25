@@ -28,6 +28,7 @@ impl Room {
         after: &VersionVector,
     ) {
         let touchees = self.read(|doc| changes::touched(doc, before, after, &|_| false));
+        self.document_change(actor, &touchees);
         for (id, t) in &touchees {
             if t.created || t.fields.contains("etat") {
                 self.taches_deplacees(actor, id, t.created);

@@ -217,9 +217,13 @@ fn a_version_shows_both_sides_of_a_file() {
     b.poser("a", "un\n");
     b.poser("bin", b"\0");
     b.poser("parti", "p\n");
+    b.poser("devenu", "texte\n");
+    b.poser("redevenu", b"\0");
     b.mesurer();
     b.poser("a", "deux\n");
     b.poser("bin", b"\0\0");
+    b.poser("devenu", b"\0");
+    b.poser("redevenu", "texte\n");
     b.poser("neuf", "n\n");
     std::fs::remove_file(b.p("parti")).unwrap();
     b.mesurer();
@@ -233,6 +237,8 @@ fn a_version_shows_both_sides_of_a_file() {
     assert_eq!(paire("neuf"), (None, s("n\n"), true));
     assert_eq!(paire("parti"), (s("p\n"), None, true));
     assert_eq!(paire("bin"), (None, None, false));
+    assert_eq!(paire("devenu"), (s("texte\n"), None, false));
+    assert_eq!(paire("redevenu"), (None, s("texte\n"), false));
     assert_eq!(refus(b.code.paire(v, "z")).0, 404);
     assert_eq!(refus(b.code.paire(v + 1, "a")).0, 404);
     b.enregistrer("a", "trois\n", "Z");

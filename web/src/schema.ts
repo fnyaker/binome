@@ -3,6 +3,8 @@
 
 import { LoroDoc, LoroMap, LoroText } from "loro-crdt";
 
+import type { FluxJSON } from "./flux/modele";
+
 export const ROOT_CANVAS = "root";
 
 export interface SectionJSON { name: string; order: number }
@@ -69,6 +71,8 @@ export interface ProjectJSON {
   elements: Record<string, ElementJSON>;
   /** Absent tant qu'aucun agent n'a observé quoi que ce soit. */
   observations?: Record<string, ObservationJSON>;
+  /** Les flux de travail (docs/flux.md) ; absent tant qu'il n'y en a pas. */
+  flux?: Record<string, FluxJSON>;
   /** Les modèles du projet ; absent tant qu'il n'y en a pas. */
   modeles?: Record<string, { version: number }>;
 }

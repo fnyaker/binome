@@ -67,6 +67,8 @@ pub struct Room {
     pub(crate) atelier: crate::recettes::Atelier,
     /// Les navigateurs des agents (voir `docs/navigateur.md`).
     pub(crate) navigateurs: crate::navigateur::Navigateurs,
+    /// Les flux de travail en marche (voir `docs/flux.md`).
+    pub(crate) flux: crate::flux::Marches,
     /// Les cartes que des agents essaient (outil `essayer_carte`).
     pub(crate) essais: crate::navigateur::essai::Essais,
     /// Git dans le dossier du projet (voir `docs/code.md` § 4).
@@ -146,12 +148,14 @@ impl Room {
             captures: Default::default(),
             atelier: Default::default(),
             navigateurs: Default::default(),
+            flux: Default::default(),
             essais: Default::default(),
             depot: Default::default(),
         });
         room.regler_fichiers();
         room.regler_code();
         room.retenir_les_taches();
+        room.reprendre_les_flux();
         Ok(room)
     }
 
@@ -322,6 +326,7 @@ impl Room {
             let _saving = self.saving.lock().unwrap();
             self.closed.store(true, Ordering::Release);
         }
+        self.arreter_les_flux();
         self.chat.shutdown();
         self.arreter_recettes();
         self.fermer_navigateurs();

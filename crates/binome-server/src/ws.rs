@@ -99,6 +99,9 @@ async fn session(
     if let Some(recettes) = room.recettes_msg() {
         send_json(&mut tx, &recettes).await?;
     }
+    if let Some(flux) = room.flux_msg() {
+        send_json(&mut tx, &flux).await?;
+    }
     tx.send(Message::Binary(
         Frame::Snapshot(room.snapshot()?).encode().into(),
     ))
@@ -133,12 +136,17 @@ async fn session(
                             }
                             ClientMsg::Hello { .. } => {}
                             ClientMsg::Say { channel, text, context, images } => {
-                                room.chat().say(&actor, &channel, &text, context, images);
+                                if !room.commande_flux(&actor, &channel, &text) {
+                                    room.chat().say(&actor, &channel, &text, context, images);
+                                }
                             }
                             ClientMsg::OpenChannel { name, members } => {
                                 room.chat().open_channel(&actor, name.as_deref(), &members);
                             }
-                            ClientMsg::Stop { agent_id } => room.chat().stop(agent_id.as_deref()).await,
+                            ClientMsg::Stop { agent_id } => {
+                                room.arreter_les_relectures(agent_id.as_deref());
+                                room.chat().stop(agent_id.as_deref()).await;
+                            }
                             ClientMsg::Permit { request_id, option_id } => {
                                 room.chat().permit(&request_id, option_id);
                             }
@@ -177,6 +185,9 @@ async fn session(
                         }
                         if let Some(recettes) = room.recettes_msg() {
                             send_json(&mut tx, &recettes).await?;
+                        }
+                        if let Some(flux) = room.flux_msg() {
+                            send_json(&mut tx, &flux).await?;
                         }
                     }
                     Err(RecvError::Closed) => break,

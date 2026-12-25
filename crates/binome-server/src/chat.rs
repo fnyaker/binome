@@ -51,6 +51,7 @@ mod contexte;
 mod depot;
 mod dictee;
 mod ensemble;
+pub(crate) mod flux;
 mod images;
 pub(crate) mod navigateur;
 pub(crate) mod recettes;
@@ -95,6 +96,8 @@ struct Inner {
     masque_loaded: AtomicBool,
     /// Les fichiers du projet et leurs versions (voir `docs/code.md`).
     code: Arc<crate::code::Code>,
+    /// La salle du projet, pour les flux de fin de tour.
+    salle: std::sync::OnceLock<std::sync::Weak<crate::room::Room>>,
 }
 
 #[derive(Default)]
@@ -119,6 +122,8 @@ struct State {
     /// réflexion), avant masquage des secrets : `in_flight` n'a que ce qui
     /// peut se montrer.
     raw: HashMap<(String, bool), String>,
+    /// Les messages dont un flux attend la réponse, par id.
+    attentes: HashMap<String, flux::Attente>,
 }
 
 struct Runtime {
@@ -146,6 +151,10 @@ struct Runtime {
     retours: HashSet<String>,
     /// Son harness accepte-t-il les images ? Sans session, on ne sait pas.
     images: Option<bool>,
+    /// L'exécution de flux que sert le tour en cours.
+    sert: Option<String>,
+    /// Ce qu'un flux de fin de tour lui a fait reprendre.
+    renvoi: Option<flux::Renvoi>,
 }
 
 impl Runtime {
@@ -164,6 +173,8 @@ impl Runtime {
             oubli: None,
             retours: HashSet::new(),
             images: None,
+            sert: None,
+            renvoi: None,
         }
     }
 }
@@ -299,6 +310,7 @@ impl Chat {
                 masque: Mutex::new(Arc::default()),
                 masque_loaded: AtomicBool::new(false),
                 code,
+                salle: Default::default(),
             }),
         };
         Ok(chat)
@@ -505,6 +517,7 @@ impl Chat {
             rt.session = None;
             rt.pending.clear();
         }
+        st.attentes.clear();
         st.permissions.clear();
         drop(st);
         self.inner.code.fermer();
@@ -560,6 +573,8 @@ impl Inner {
         let rt = st.agents.get_mut(agent_id)?;
         rt.pending.clear();
         rt.control = None;
+        st.attentes.retain(|_, a| a.agent != agent_id);
+        let rt = st.agents.get_mut(agent_id)?;
         let active = rt.session.as_ref().filter(|_| rt.running).map(Arc::clone);
         self.drop_permissions_of(st, agent_id);
         active
@@ -838,14 +853,23 @@ impl Inner {
                     rt.task = None;
                     return;
                 } else {
-                    let (batch, rest) = split_first_channel(std::mem::take(&mut rt.pending));
-                    rt.pending = rest;
-                    Ok(batch)
+                    let pending = std::mem::take(&mut rt.pending);
+                    let (batch, rest) = flux::lot(pending, &st.attentes);
+                    let attente = batch.first().and_then(|m| st.attentes.remove(&m.id));
+                    if let Some(rt) = st.agents.get_mut(&agent_id) {
+                        rt.pending = rest;
+                        rt.sert = attente.as_ref().map(|a| a.execution.clone());
+                    }
+                    Ok((batch, attente))
                 }
             };
             match step {
-                Ok(batch) => {
-                    self.turn(&agent_id, batch).await;
+                Ok((batch, attente)) => {
+                    let fin = self.turn(&agent_id, batch, attente.as_ref()).await;
+                    if let Some(a) = attente {
+                        // Le flux s'est arrêté entre-temps : personne n'attend.
+                        let _ = a.fin.send(fin);
+                    }
                     // Entre deux tours : le seuil est-il atteint ?
                     if self.over_threshold(&agent_id) {
                         self.compact(&agent_id, HandoffReason::Threshold).await;
@@ -860,11 +884,20 @@ impl Inner {
     }
 
     /// Un tour : démarre la session si besoin, envoie les messages groupés et
-    /// diffuse la réponse au fil de l'eau.
-    async fn turn(self: &Arc<Self>, agent_id: &str, batch: Vec<ChatMessage>) {
+    /// diffuse la réponse au fil de l'eau. Rend la réponse, ou pourquoi il n'y
+    /// en a pas ; `attente` : un flux l'attend, elle ne va à personne d'autre.
+    async fn turn(
+        self: &Arc<Self>,
+        agent_id: &str,
+        batch: Vec<ChatMessage>,
+        attente: Option<&flux::Attente>,
+    ) -> Result<ChatMessage, String> {
         let resolved = match self.resolve(agent_id).await {
             Ok(r) => r,
-            Err(error) => return self.fail(agent_id, AgentState::Error, &error, &error),
+            Err(error) => {
+                self.fail(agent_id, AgentState::Error, &error, &error);
+                return Err(error);
+            }
         };
         let Resolved {
             agent,
@@ -885,11 +918,13 @@ impl Inner {
             Ok(active) => active,
             Err(SessionError::NeedsAuth(detail)) => {
                 let text = deconnecte(&agent, &detail);
-                return self.fail(agent_id, AgentState::NeedsAuth, &text, &detail);
+                self.fail(agent_id, AgentState::NeedsAuth, &text, &detail);
+                return Err(text);
             }
             Err(e) => {
                 let text = format!("L'agent « {} » n'a pas pu démarrer : {e}", agent.name);
-                return self.fail(agent_id, AgentState::Error, &text, &e.to_string());
+                self.fail(agent_id, AgentState::Error, &text, &e.to_string());
+                return Err(text);
             }
         };
 
@@ -972,7 +1007,10 @@ impl Inner {
         if !raw {
             // Une commande du harness ne montrerait pas cet avis à l'agent.
             blocks.extend(crate::code::outils::avis(&tour.debut(&agent.id).await));
-            blocks.extend(self.rattrapage(&agent.id, &active, &batch, &channel_name));
+            // Une étape de flux ne reçoit que sa consigne.
+            if attente.is_none() {
+                blocks.extend(self.rattrapage(&agent.id, &active, &batch, &channel_name));
+            }
             blocks.extend(batch.iter().map(|m| present(m, &channel_name)));
         }
         let accepte = active.session.accepts_images();
@@ -991,6 +1029,9 @@ impl Inner {
             MessageStatus::Streaming,
         );
         let message_id = reply.id.clone();
+        if let Some(a) = attente {
+            (a.commence)(&message_id);
+        }
         {
             let mut st = self.state.lock().unwrap();
             self.persist_new(&reply);
@@ -1026,34 +1067,47 @@ impl Inner {
             Ok(_) => (MessageStatus::Done, None),
             Err(e) => (MessageStatus::Error, Some(e)),
         };
-        let mut st = self.state.lock().unwrap();
-        let Some(mut done) = st.in_flight.remove(&message_id) else {
-            return;
+        let done = {
+            let mut st = self.state.lock().unwrap();
+            let Some(mut done) = st.in_flight.remove(&message_id) else {
+                return Err(flux::ARRETE.into());
+            };
+            done.status = status;
+            let masque = self.masque();
+            for (thought, slot) in [(false, &mut done.text), (true, &mut done.thought)] {
+                if let Some(raw) = st.raw.remove(&(message_id.clone(), thought)) {
+                    *slot = masque.mask(&raw);
+                }
+            }
+            self.persist_update(&done);
+            self.emit(&ServerMsg::Message {
+                message: done.clone(),
+            });
+            // Une carte réseau reste : l'humain peut autoriser le domaine après le tour.
+            self.drop_turn_permissions_of(&mut st, agent_id);
+            let written: usize = blocks
+                .iter()
+                .chain([&done.text, &done.thought])
+                .map(|t| t.chars().count())
+                .sum();
+            active
+                .track
+                .lock()
+                .unwrap()
+                .add(written + envoi.caracteres());
+            self.after_turn(&mut st, agent_id, &active, settings);
+            done
         };
-        done.status = status;
-        let masque = self.masque();
-        for (thought, slot) in [(false, &mut done.text), (true, &mut done.thought)] {
-            if let Some(raw) = st.raw.remove(&(message_id.clone(), thought)) {
-                *slot = masque.mask(&raw);
+        let mut demandeurs = demandeurs;
+        if status == MessageStatus::Done && attente.is_none() {
+            // Un flux de fin de tour peut le remettre au travail.
+            match self.fin_de_tour(&agent, &batch, &done, demandeurs).await {
+                Some(d) => demandeurs = d,
+                None => return Ok(done),
             }
         }
-        self.persist_update(&done);
-        self.emit(&ServerMsg::Message {
-            message: done.clone(),
-        });
-        // Une carte réseau reste : l'humain peut autoriser le domaine après le tour.
-        self.drop_turn_permissions_of(&mut st, agent_id);
-        let written: usize = blocks
-            .iter()
-            .chain([&done.text, &done.thought])
-            .map(|t| t.chars().count())
-            .sum();
-        active
-            .track
-            .lock()
-            .unwrap()
-            .add(written + envoi.caracteres());
-        self.after_turn(&mut st, agent_id, &active, settings);
+        let mut st = self.state.lock().unwrap();
+        let mut erreur = None;
         match failure {
             None => self.set_state(&mut st, agent_id, AgentState::Idle, None),
             Some(e) => {
@@ -1074,10 +1128,15 @@ impl Inner {
                 };
                 self.set_state(&mut st, agent_id, state, Some(detail));
                 self.post_system(&mut st, &text);
+                erreur = Some(text);
             }
         }
-        if status == MessageStatus::Done && !done.text.trim().is_empty() {
+        if status == MessageStatus::Done && attente.is_none() && !done.text.trim().is_empty() {
             self.route(&mut st, &done, &demandeurs);
+        }
+        match status {
+            MessageStatus::Done => Ok(done),
+            _ => Err(erreur.unwrap_or_else(|| flux::ARRETE.into())),
         }
     }
 
@@ -1098,6 +1157,15 @@ impl Inner {
         let Some(agent) = project.agents.iter().find(|a| a.id == agent_id).cloned() else {
             return Err(format!("L'agent {agent_id} n'est plus dans le projet."));
         };
+        self.resolve_agent(project, agent).await
+    }
+
+    /// Comme [`Inner::resolve`], pour un agent déjà défini.
+    async fn resolve_agent(
+        &self,
+        project: ProjectInfo,
+        agent: ProjectAgent,
+    ) -> Result<Resolved, String> {
         let discovery = self.agents.snapshot().await;
         let error = Err;
         let Some(harness) = discovery.agents.iter().find(|h| h.id == agent.harness) else {
@@ -1495,7 +1563,7 @@ impl Inner {
     }
 
     /// Ce qui masque les secrets en ce moment.
-    fn masque(&self) -> Arc<Masque> {
+    pub(crate) fn masque(&self) -> Arc<Masque> {
         Arc::clone(&self.masque.lock().unwrap())
     }
 
@@ -1789,7 +1857,7 @@ fn new_message(author: &Actor, channel: &str, text: &str, status: MessageStatus)
 }
 
 /// La date et l'heure de maintenant, en RFC 3339.
-fn now_rfc3339() -> String {
+pub(crate) fn now_rfc3339() -> String {
     OffsetDateTime::now_utc()
         .format(&Rfc3339)
         .unwrap_or_default()
@@ -1870,6 +1938,9 @@ fn instruction(
             Role::Ordinary { .. } => {}
             Role::Duplicable => text.push_str(
                 " Tu es dupliquable : d'autres agents peuvent créer des copies de toi. Tu ne peux pas créer de sous-agents.",
+            ),
+            Role::Flux => text.push_str(
+                " Tu as été créé pour une étape d'un flux de travail et tu disparais ensuite. Tu ne peux pas créer de sous-agents.",
             ),
             Role::Subagent { creator, base } => text.push_str(&format!(
                 " Tu es un sous-agent créé par {creator} à partir de « {base} » : ta mission arrive dans un canal privé avec {creator}, à qui tu rends compte. Tu ne peux pas créer de sous-agents."

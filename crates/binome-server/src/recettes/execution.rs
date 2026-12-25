@@ -384,19 +384,23 @@ async fn fermer(enfant: &mut Child, pid: Option<u32>, retirer: Option<&AcpComman
     let _ = tokio::time::timeout(GRACE, enfant.wait()).await;
     signaler(pid, rustix::process::Signal::KILL);
     if let Some(c) = retirer {
-        let retrait = Command::new(&c.program)
-            .args(&c.args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .status();
-        let _ = tokio::time::timeout(Duration::from_secs(20), retrait).await;
+        retirer_conteneur(c).await;
     }
 }
 
+pub(crate) async fn retirer_conteneur(c: &AcpCommand) {
+    let retrait = Command::new(&c.program)
+        .args(&c.args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .status();
+    let _ = tokio::time::timeout(Duration::from_secs(20), retrait).await;
+}
+
 /// Envoie un signal au groupe du programme (il en est le chef).
-fn signaler(pid: Option<u32>, signal: rustix::process::Signal) {
+pub(crate) fn signaler(pid: Option<u32>, signal: rustix::process::Signal) {
     let groupe = pid
         .and_then(|p| i32::try_from(p).ok())
         .and_then(rustix::process::Pid::from_raw);

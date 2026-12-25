@@ -190,6 +190,11 @@ describe("réglages et suppression", () => {
   imageMaxCount: 8,
   clipSeconds: 5,
   clipFrames: 4,
+  flowLimit: 3,
+  flowStepMinutes: 10,
+  flowMinutes: 60,
+  flowDepth: 3,
+  flowHistory: 50,
   captureShortcut: "Ctrl+Alt+C",
     } as const;
     await api.saveSettings(s);
@@ -443,6 +448,46 @@ describe("cartes", () => {
     await expect(api.recettes.journal("p1", "montrer")).rejects.toThrow(/^Rien de lancé\.$/);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
     await expect(api.recettes.journal("p1", "montrer")).rejects.toThrow(/^Erreur 502$/);
+  });
+
+  it("lance, suit et garde des flux", async () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response('{"execution":"x"}', { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const f = { nom: "F", description: "", noeuds: [], liens: [] };
+    const exemple = { entree: {}, precedent: null, etapes: {} };
+    const moi = { id: "h", name: "Maître", kind: "human" as const };
+    await api.flux.verifier("p 1", f);
+    await expect(api.flux.lancer("p1", "f1", { a: 1 })).resolves.toEqual({ execution: "x" });
+    await api.flux.deCarte("p1", "c1", "Tri", { a: 1 });
+    await api.flux.essayer("p1", "f1", "e1", exemple);
+    await api.flux.valider("p1", "f1", moi);
+    await api.flux.executions("p1");
+    await api.flux.executions("p1", "f1");
+    await api.flux.recit("p1", "x");
+    await api.flux.arreter("p1", "x");
+    await api.flux.relancer("p1", "x");
+    await api.flux.repondre("p1", "x", "e1", { ok: true });
+    await api.flux.modeles();
+    await api.flux.garder(f);
+    await api.flux.oublier("a b");
+    const p = "/api/projects/p1/flux";
+    expect(fetch.mock.calls.map(([url, i]) => [i.method, url, i.body && JSON.parse(i.body as string)])).toEqual([
+      ["POST", "/api/projects/p%201/flux/verifier", f],
+      ["POST", `${p}/f1/lancer`, { entree: { a: 1 } }],
+      ["POST", "/api/projects/p1/cartes/c1/flux", { nom: "Tri", entree: { a: 1 } }],
+      ["POST", `${p}/f1/etapes/e1/essayer`, exemple],
+      ["POST", `${p}/f1/valider`, moi],
+      ["GET", `${p}/executions`, undefined],
+      ["GET", `${p}/executions?flux=f1`, undefined],
+      ["GET", `${p}/executions/x`, undefined],
+      ["POST", `${p}/executions/x/arreter`, {}],
+      ["POST", `${p}/executions/x/relancer`, {}],
+      ["POST", `${p}/executions/x/repondre`, { etape: "e1", valeur: { ok: true } }],
+      ["GET", "/api/flux/modeles", undefined],
+      ["PUT", "/api/flux/modeles", f],
+      ["DELETE", "/api/flux/modeles/a%20b", undefined],
+    ]);
   });
 
   it("propose, définit et photographie les recettes d'un projet", async () => {

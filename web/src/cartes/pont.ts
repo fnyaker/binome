@@ -35,6 +35,8 @@ export interface Hote {
   emettre(sujet: string, donnees: unknown, portee?: string): Promise<unknown>;
   /** S'abonne par le moteur : rend la dernière valeur du sujet, ou `null`. */
   ecouter(sujet: string): Promise<unknown>;
+  /** Lance un flux que le manifeste nomme : rend son résultat une fois fini. */
+  lancerFlux(nom: string, entree: unknown): Promise<unknown>;
   /** Les derniers événements d'un sujet que la carte écoute. */
   historique(sujet: string, nombre: number): Promise<unknown>;
   /** Pose une question par le moteur, et rend la réponse d'une autre carte. */
@@ -203,6 +205,8 @@ export function creerPontHote(
       }
       case "bus.ecouter":
         return hote.ecouter(texteNonVide(a.sujet, "sujet"));
+      case "flux.lancer":
+        return hote.lancerFlux(texteNonVide(a.nom, "nom"), a.entree ?? {});
       case "bus.historique":
         return hote.historique(texteNonVide(a.sujet, "sujet"), entierAttendu(a.nombre, "nombre"));
       case "bus.appeler": {

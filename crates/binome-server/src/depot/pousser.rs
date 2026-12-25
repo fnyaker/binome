@@ -34,7 +34,7 @@ pub(super) struct Envoi {
     pub(super) branche: String,
     /// Le commit qui part.
     pub(super) id: String,
-    distant: String,
+    pub(super) distant: String,
     adresse: String,
     /// Donnée par l'humain : à écrire dans le dépôt du projet.
     nouvelle: bool,

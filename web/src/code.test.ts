@@ -29,6 +29,8 @@ import {
   empreinteBloc,
   extrait,
   estCode,
+  fichierDemande,
+  fichierOuvert,
   joindre,
   langueDe,
   lireCitation,
@@ -259,6 +261,36 @@ describe("suivre l'agent", () => {
     expect(aSuivre(e([]), () => false)).toBeNull();
     // « Beaucoup de fichiers » : aucun ne se distingue.
     expect(aSuivre(e(null), () => false)).toBeNull();
+  });
+});
+
+describe("projet/fichier, le sujet commun", () => {
+  const m = (donnees: unknown, plus: object = {}, cartes = ["c", "x"]) => ({
+    evenement: { sujet: "projet/fichier", horodatage: 1, donnees, de: { id: "x", nom: "X" }, ...plus },
+    cartes,
+  });
+
+  it("montre le fichier demandé, à ses lignes", () => {
+    expect(fichierDemande(m({ chemin: "src/a.rs" }), "c")).toEqual({ chemin: "src/a.rs" });
+    expect(fichierDemande(m({ chemin: "./a", ligne: 3 }), "c")).toEqual({ chemin: "a", lignes: { de: 3, a: 3 } });
+    expect(fichierDemande(m({ chemin: "/projet/b/./c", ligne: 1, fin: 24 }), "c")).toEqual({ chemin: "b/./c", lignes: { de: 1, a: 24 } });
+    expect(fichierDemande(m({ chemin: "/dossiers/Docs/a", ligne: 5, fin: 2 }), "c")?.lignes).toEqual({ de: 5, a: 5 });
+    for (const ligne of [0, -1, 1.5, "3", null]) expect(fichierDemande(m({ chemin: "a", ligne }), "c")).toEqual({ chemin: "a" });
+  });
+
+  it("laisse ce qui n'est pas pour elle", () => {
+    const d = { chemin: "a" };
+    expect(fichierDemande(m(d, { sujet: "projet/autre" }), "c")).toBeNull();
+    expect(fichierDemande(m(d, { appel: true }), "c")).toBeNull();
+    expect(fichierDemande(m(d, {}, ["x"]), "c")).toBeNull();
+    // Sa propre annonce ne lui revient pas.
+    expect(fichierDemande(m(d), "x")).toBeNull();
+    for (const rien of [null, {}, { chemin: 3 }, { chemin: "" }, { chemin: "./" }]) expect(fichierDemande(m(rien), "c")).toBeNull();
+  });
+
+  it("dit ce que l'humain ouvre", () => {
+    expect(fichierOuvert("a")).toEqual({ chemin: "a" });
+    expect(fichierOuvert("a", { de: 2, a: 4 })).toEqual({ chemin: "a", ligne: 2, fin: 4 });
   });
 });
 

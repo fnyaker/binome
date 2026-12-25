@@ -65,7 +65,7 @@ impl Env {
     }
 
     /// Attend un message de l'agent dans cet état ; rend ce message.
-    async fn fini(&self, c: &mut Client, agent: &'static str, statut: &'static str) -> Value {
+    async fn tour_fini(&self, c: &mut Client, agent: &'static str, statut: &'static str) -> Value {
         c.expect("la fin du tour", is_message(agent, statut)).await["message"].clone()
     }
 }
@@ -141,13 +141,13 @@ async fn a_stopped_or_failed_turn_keeps_its_version() {
     c.say("code:ecrit a a\\n\nattend jamais").await;
     c.expect("il a écrit", |v| v["type"] == "activity").await;
     c.send(json!({ "type": "stop", "agentId": "a1" })).await;
-    e.fini(&mut c, "Assistant", "cancelled").await;
+    e.tour_fini(&mut c, "Assistant", "cancelled").await;
     assert_eq!(
         e.versions().await,
         ["Assistant : code:ecrit a a\\n [cree a +1 -0]"]
     );
     c.say("code:ecrit b b\\n\nechoue").await;
-    e.fini(&mut c, "Assistant", "error").await;
+    e.tour_fini(&mut c, "Assistant", "error").await;
     assert_eq!(
         e.versions().await[0],
         "Assistant : code:ecrit b b\\n [cree b +1 -0]"
@@ -174,7 +174,7 @@ async fn two_agents_at_work_each_get_their_files() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     e.ecrire_fichier("stop-a", "");
-    e.fini(&mut c, "Assistant", "done").await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
     let v = e.versions().await;
     assert_eq!(
         v,
@@ -184,7 +184,7 @@ async fn two_agents_at_work_each_get_their_files() {
         ]
     );
     e.ecrire_fichier("stop-b", "");
-    e.fini(&mut c, "Critique", "done").await;
+    e.tour_fini(&mut c, "Critique", "done").await;
     assert_eq!(
         e.versions().await[0],
         "Critique : code:ecrit b b\\n [cree b +1 -0, cree stop-b +0 -0]"
@@ -196,7 +196,7 @@ async fn the_human_saves_and_the_agent_is_told() {
     let e = env_mcp(vec![agent("a1", "Assistant")]).await;
     let mut c = e.join("Maître").await;
     c.say("bonjour").await;
-    e.fini(&mut c, "Assistant", "done").await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
     let (statut, corps) = e
         .code_api(
             "PUT",
@@ -220,7 +220,7 @@ async fn the_human_saves_and_the_agent_is_told() {
     assert_eq!(conflit["disque"]["sorte"], "texte");
     assert_eq!(conflit["fusion"]["conflits"], 1);
     c.say("encore").await;
-    e.fini(&mut c, "Assistant", "done").await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
     let prompts = e.prompts_of("Assistant");
     assert!(prompts[0][0].contains("carte Code"), "{}", prompts[0][0]);
     assert_eq!(prompts[0].len(), 2, "rien à dire au premier tour");
@@ -231,7 +231,7 @@ async fn the_human_saves_and_the_agent_is_told() {
     let r = e.ok("a1", "fichiers_modifies_par_humain", json!({})).await;
     assert_eq!(r, "- src/a.rs (créé)");
     c.say("fin").await;
-    e.fini(&mut c, "Assistant", "done").await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
     assert_eq!(e.prompts_of("Assistant")[2].len(), 1);
 }
 
@@ -354,12 +354,12 @@ async fn undoing_from_the_preview_puts_the_files_back() {
     let mut c = e.join("Maître").await;
     c.say("code:ecrit version.txt 2\\n\necrit autre deux\\n")
         .await;
-    e.fini(&mut c, "Assistant", "done").await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
     e.ecrire_fichier("autre", "trois\n");
     let annuler =
         json!({ "type": "avis", "recette": "montrer", "choix": "annuler", "texte": "Trop vif." });
     c.send(annuler.clone()).await;
-    e.fini(&mut c, "Assistant", "done").await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
     assert_eq!(e.lu("version.txt").unwrap(), "1");
     assert_eq!(e.lu("autre").unwrap(), "trois\n");
     let h = e.history().await;
@@ -369,7 +369,7 @@ async fn undoing_from_the_preview_puts_the_files_back() {
     );
     // Son dernier tour n'a rien changé : c'est à lui d'annuler.
     c.send(annuler).await;
-    e.fini(&mut c, "Assistant", "done").await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
     let h = e.history().await;
     let dit = texts(&h, "Maître").pop().unwrap();
     assert!(dit.contains("annule ton dernier changement"), "{dit}");
@@ -417,7 +417,7 @@ async fn in_a_container_the_paths_are_those_of_the_project() {
     std::fs::write(&p, script).unwrap();
     let mut c = e.join("Maître").await;
     c.say("code:ecrit src/a a\\n").await;
-    let m = e.fini(&mut c, "Assistant", "done").await;
+    let m = e.tour_fini(&mut c, "Assistant", "done").await;
     assert_eq!(m["activities"][0]["files"], json!(["src/a"]));
     assert_eq!(
         e.versions().await,
@@ -476,11 +476,11 @@ async fn the_room_for_versions_is_a_setting() {
     assert_eq!(regler(json!(0)).await, 200);
     let mut c = e.join("Maître").await;
     c.say("code:ecrit a a\\n").await;
-    e.fini(&mut c, "Assistant", "done").await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
     assert_eq!(e.versions().await, Vec::<String>::new());
     assert_eq!(regler(json!(10)).await, 200);
     c.say("code:ecrit a b\\n").await;
-    e.fini(&mut c, "Assistant", "done").await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
     assert_eq!(e.versions().await.len(), 1);
 }
 
@@ -493,7 +493,7 @@ async fn a_passage_of_code_is_attached_by_its_address() {
         "context": [{ "kind": "code", "id": "src/a.rs:L1-2", "title": "src/a.rs:L1-2", "text": "fn a()" }]
     }))
     .await;
-    e.fini(&mut c, "Assistant", "done").await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
     let prompt = e.prompts_of("Assistant")[0].last().unwrap().clone();
     assert!(
         prompt.ends_with("Contexte joint :\n- code « src/a.rs:L1-2 » :\nfn a()"),

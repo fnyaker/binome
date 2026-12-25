@@ -14,7 +14,7 @@ toucher au modèle.
 
 Pour un même id, le modèle du projet passe avant le commun, puis le livré.
 Livrés : **Kanban**, **Tableau**, **Graphique**, **Diagramme**, **Vue 2D**, **Vue 3D**,
-**Électronique**, **Idées**, **Aperçu**, **Navigateur**, et le canevas **Appareil électronique**.
+**Électronique**, **Idées**, **Flux** ([flux.md](flux.md)), **Aperçu**, **Navigateur**, et le canevas **Appareil électronique**.
 
 ## 2. Ce que contient un modèle
 

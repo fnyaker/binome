@@ -504,6 +504,11 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["imageMaxCount"], 8);
     assert_eq!(initial["clipSeconds"], 5);
     assert_eq!(initial["clipFrames"], 4);
+    assert_eq!(initial["flowLimit"], 3);
+    assert_eq!(initial["flowStepMinutes"], 10);
+    assert_eq!(initial["flowMinutes"], 60);
+    assert_eq!(initial["flowDepth"], 3);
+    assert_eq!(initial["flowHistory"], 50);
     assert_eq!(initial["captureShortcut"], "Ctrl+Alt+C");
 
     let wanted = serde_json::json!({
@@ -559,6 +564,11 @@ async fn settings_are_saved_and_shape_new_projects() {
         "imageMaxCount": 3,
         "clipSeconds": 10,
         "clipFrames": 6,
+        "flowLimit": 4,
+        "flowStepMinutes": 5,
+        "flowMinutes": 6,
+        "flowDepth": 7,
+        "flowHistory": 8,
         "captureShortcut": "Alt+C"
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")

@@ -11,13 +11,13 @@ use super::*;
 const VALUE: &str = "sk-test-0123456789";
 
 impl Env {
-    fn memory_vault(&self) -> Arc<TrousseauMemoire> {
+    pub(super) fn memory_vault(&self) -> Arc<TrousseauMemoire> {
         let vault = Arc::new(TrousseauMemoire::default());
         self.state.set_vault(vault.clone());
         vault
     }
 
-    async fn secrets(&self, method: reqwest::Method, body: Value) -> (u16, Value) {
+    pub(super) async fn secrets(&self, method: reqwest::Method, body: Value) -> (u16, Value) {
         let res = http()
             .request(method, format!("http://{}/api/secrets", self.host))
             .header("x-binome-token", TOKEN)

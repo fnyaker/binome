@@ -52,6 +52,11 @@ const settings = (): Settings => ({
   imageMaxCount: 8,
   clipSeconds: 5,
   clipFrames: 4,
+  flowLimit: 3,
+  flowStepMinutes: 10,
+  flowMinutes: 60,
+  flowDepth: 3,
+  flowHistory: 50,
   captureShortcut: "Ctrl+Alt+C",
 });
 

@@ -27,6 +27,7 @@ import AppareilSection from "./AppareilSection";
 import CapturesSection from "./CapturesSection";
 import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import { AIDE_RACCOURCI, Choix, Nombre, Raccourci } from "./Champs";
+import FluxSection from "./FluxSection";
 import FoldersSection from "./FoldersSection";
 import HarnessSection, { suivreHarness } from "./HarnessSection";
 import Ligne, { Groupe } from "./Ligne";
@@ -408,6 +409,9 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                   </Match>
                   <Match when={id === "images"}>
                     <CapturesSection settings={s()} save={save} />
+                  </Match>
+                  <Match when={id === "flux"}>
+                    <FluxSection settings={s()} save={save} />
                   </Match>
                   <Match when={id === "appareils"}>
                     <AppareilSection />

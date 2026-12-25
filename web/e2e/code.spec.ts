@@ -56,7 +56,7 @@ test("la carte suit l'agent, montre sa version, et l'annule d'un clic", async ({
   await expect(carte(page).locator(".diff-ligne.plus")).toContainText("fn a() { 1 }");
   await version.getByRole("button", { name: "Annuler cette version" }).click();
   await expect.poll(() => readFileSync(join(travail, "src/a.rs"), "utf8")).toBe("fn a() {}\n");
-  expect(existsSync(join(travail, "src/b.rs"))).toBe(false);
+  await expect.poll(() => existsSync(join(travail, "src/b.rs"))).toBe(false);
 });
 
 test("un bloc rejeté revient à son avant, les autres restent", async ({ page }) => {
@@ -207,4 +207,14 @@ test("sur téléphone : la liste, puis le fichier, puis retour", async ({ browse
   await page.getByRole("button", { name: "Fermer le fichier" }).click();
   await expect(page.getByRole("tree")).toBeVisible();
   await contexte.close();
+});
+
+test("un agent montre un passage, et apprend ce que l'humain ouvre", async ({ page }) => {
+  await projetAvecCode(page, "Code partagé", { "src/a.txt": "un\ndeux\ntrois\n", "b.txt": "b\n" });
+  const donnees = JSON.stringify({ sujet: "projet/fichier", donnees: { chemin: "src/a.txt", ligne: 2 } });
+  await envoyer(page, `outil:json publier_evenement ${donnees}`);
+  await expect(texte(page)).toContainText("deux");
+  await carte(page).getByRole("treeitem", { name: "b.txt" }).click();
+  await envoyer(page, 'outil:json lire_evenements {"sujet":"projet/fichier"}');
+  await expect(page.getByText('de carte « Code » : {"chemin":"b.txt"}').first()).toBeVisible();
 });

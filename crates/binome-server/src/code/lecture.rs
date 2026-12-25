@@ -362,7 +362,7 @@ fn chercher(racines: &Racines, q: &str, casse: bool, fin: Instant) -> Result<Tro
             continue;
         };
         out.tronque |= arbre.tronque;
-        for (relatif, fiche) in &arbre.fichiers {
+        for relatif in arbre.fichiers.keys() {
             let chemin = format!("{}{relatif}", racine.prefixe());
             if plier(relatif).contains(&q) {
                 if out.noms.len() == MAX_TROUVES {
@@ -371,7 +371,7 @@ fn chercher(racines: &Racines, q: &str, casse: bool, fin: Instant) -> Result<Tro
                     out.noms.push(chemin.clone());
                 }
             }
-            if fiche.taille > MAX_OUVERT || out.lignes.len() > MAX_TROUVES {
+            if out.lignes.len() > MAX_TROUVES {
                 continue;
             }
             if Instant::now() > fin {

@@ -121,7 +121,7 @@ button.menu-ligne, label.menu-ligne {
 .canevas-bas .zoom { grid-column: 3; justify-self: end; }
 .zoom-taux { width: 4.6em; padding: 0; border: 0; background: none; color: var(--text-dim); font-size: var(--size-12); font-weight: 500; }
 .zoom-taux:hover { background: var(--hover); color: var(--text); }
-@container scene (max-width: 800px) {
+@container scene (max-width: 880px) {
   .dock button:not(.ask-agent) { padding: 0; width: var(--control-h); }
   .dock button:not(.ask-agent) span { display: none; }
 }
@@ -129,7 +129,7 @@ button.menu-ligne, label.menu-ligne {
   .dock .ask-agent { padding: 0; width: var(--control-h); }
   .dock .ask-agent .long { display: none; }
 }
-@container scene (max-width: 420px) { .zoom-taux { display: none; } }
+@container scene (max-width: 480px) { .zoom-taux { display: none; } }
 
 /* Moins qu'un téléphone de large (trois colonnes sur un petit écran) : le zoom
    passe au-dessus de la barre d'outils, qui se partage la place. */
