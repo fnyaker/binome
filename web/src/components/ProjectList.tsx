@@ -67,14 +67,21 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
                 <For each={liste()} fallback={<li class="vide">Aucun projet</li>}>
                   {(p) => (
                     <li>
-                      <button class="link" onClick={() => props.onOpen(p.id)}>
-                        <span class="projet-nom">{p.name}</span>
-                        <Show when={p.archived}>
-                          <span class="chip">archivé</span>
-                        </Show>
-                        <time class="muted" datetime={p.updatedAt} title={new Date(p.updatedAt).toLocaleString("fr-FR")}>
-                          {ilYA(p.updatedAt, Date.now())}
-                        </time>
+                      <button
+                        class="link"
+                        aria-labelledby={`nom-${p.id}`}
+                        aria-describedby={`etat-${p.id}`}
+                        onClick={() => props.onOpen(p.id)}
+                      >
+                        <span class="projet-nom" id={`nom-${p.id}`}>{p.name}</span>
+                        <span class="projet-etat" id={`etat-${p.id}`}>
+                          <Show when={p.archived}>
+                            <span class="chip">archivé</span>
+                          </Show>
+                          <time class="muted" datetime={p.updatedAt} title={new Date(p.updatedAt).toLocaleString("fr-FR")}>
+                            {ilYA(p.updatedAt, Date.now())}
+                          </time>
+                        </span>
                       </button>
                       <button class="icon" title={`Supprimer ${p.name}`} aria-label={`Supprimer ${p.name}`} onClick={() => setDeleting(p)}>
                         <Icone nom="supprimer" />

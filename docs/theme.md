@@ -17,8 +17,17 @@ guide.
 | `web/src/theme/binome.css` | Les trois réunis. L'interface la charge (`index.html`) ; la construction la sert aussi telle quelle à **`/binome.css`**, pour les cartes HTML. |
 | `web/src/theme/jetons.ts` | Lit `jetons.css` tel quel (hex, `var()`, `light-dark()`, `color-mix()`), calcule luminance et contrastes WCAG, corrige un accent propre. |
 | `web/src/theme/accent.ts` | Pose sur `<html>` l'accent du projet ouvert, sinon celui de l'application. |
-| `web/src/styles.css` | La mise en page de l'interface, en jetons seulement. |
+| `web/src/styles.css` | Ce que tous les écrans partagent (fenêtres, champs, vue étroite), en jetons seulement. |
+| `web/src/projet.css` | L'accueil et la page d'un projet : colonnes, barre latérale, arrêt d'urgence, conversation. |
+| `web/src/canevas.css` | Le canevas : barre du haut, dock d'outils, zoom, cartes. |
 | `web/src/reglages.css` | Les fenêtres de réglages, le journal d'audit et le sélecteur de dossier, en jetons seulement. |
+
+Trois pièces communes, à reprendre plutôt que d'en refaire :
+`components/Icone.tsx` (le seul jeu d'icônes ; un bouton à icône seule porte un
+`aria-label`), `components/Modal.tsx` (toute fenêtre : focus gardé dedans, puis
+rendu à la fermeture ; ce n'est pas un `<dialog>`, qui rendrait l'arrêt
+d'urgence inerte) et `components/Rubriques.tsx` (des réglages rangés en
+rubriques, avec recherche).
 
 ## Thèmes
 

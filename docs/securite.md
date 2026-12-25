@@ -157,7 +157,8 @@ un gestionnaire de tâches) arrêtent :
   processus tués, messages en cours `cancelled`, demandes d'autorisation
   closes, files vidées) et tous ses conteneurs, constructions d'image
   comprises ; ses recettes et son aperçu aussi, lancés par l'humain ou non ;
-- sur la liste des projets, ou avec le bouton « Toute l'application » : la
+- sur la liste des projets, ou avec le bouton « Toute l'application »
+  (« Tout » au pied de la barre latérale, là où la place manque) : la
   même chose pour tous les projets ouverts, et tous les conteneurs de Binome.
 
 Les conteneurs sont retrouvés par leur étiquette : chaque conteneur d'agent

@@ -28,6 +28,7 @@
 .projects button.link:hover { background: none; }
 .projects button.link:focus-visible { outline-offset: -2px; }
 .projet-nom { flex: 1; min-width: 0; font-family: var(--font-display); font-size: var(--size-17); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.projet-etat { flex: none; display: flex; align-items: center; gap: var(--space-8); }
 .projects time { font-family: var(--font-mono); font-size: var(--size-12); white-space: nowrap; }
 .home .agents > ul { display: grid; gap: var(--space-4); margin: 0 0 var(--space-8); }
 .home .me { display: flex; gap: var(--space-12); align-items: center; padding-top: var(--space-24); border-top: 1px solid var(--line); color: var(--text-dim); }
@@ -164,7 +165,7 @@ input.inline { flex: 1; min-width: 0; min-height: 30px; padding: 0 var(--space-8
 .chat-recipients { display: block; padding: 0 var(--space-4) var(--space-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composeur { background: var(--ground); border: 1px solid var(--line-strong); border-radius: var(--radius-card); }
 .composeur:focus-within { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
-.chat-text { display: block; width: 100%; max-height: 220px; padding: var(--space-12) var(--space-16) var(--space-4); border: 0; background: none; resize: none; field-sizing: content; }
+.chat-text { display: block; width: 100%; min-height: 44px; max-height: 220px; padding: var(--space-12) var(--space-16) var(--space-4); border: 0; background: none; resize: none; field-sizing: content; }
 .chat-text:focus-visible { outline: none; }
 .chat-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-8) var(--space-8); }
 .chat-images { display: contents; }
