@@ -13,8 +13,8 @@ button.link, button.icon, button.ghost {
 }
 button.link { justify-content: flex-start; text-align: left; color: var(--text); white-space: normal; }
 button.link:hover { background: var(--hover); }
-button.link.active { font-weight: 700; background: var(--accent-wash); box-shadow: inset 2px 0 0 var(--accent-ink); }
-button.icon { color: var(--text-dim); font-size: var(--size-15); line-height: 1; min-width: var(--icon-button); min-height: var(--icon-button); }
+button.link.active { font-weight: 700; background: var(--accent-wash); }
+button.icon { justify-content: center; padding: var(--space-4); color: var(--text-dim); font-size: var(--size-15); line-height: 1; min-width: var(--icon-button); min-height: var(--icon-button); }
 button.icon:hover, button.ghost:hover { color: var(--text); background: var(--hover); }
 button.ghost { color: var(--text-dim); }
 .muted { color: var(--text-dim); }
@@ -236,15 +236,20 @@ input.inline { border: none; background: none; padding: 0; font-weight: 600; wid
   animation: binome-voile var(--duration-base) var(--ease-standard);
 }
 .modal {
+  display: flex; flex-direction: column; overflow: hidden; outline: none;
   background: var(--glass-3); backdrop-filter: var(--blur-3);
   border: 1px solid var(--glass-line); border-radius: var(--radius-dialog);
-  padding: var(--space-16) var(--space-24) var(--space-24);
-  width: min(520px, 94vw); max-height: 88vh; overflow: auto;
+  width: min(520px, 94vw); max-height: 88vh;
   box-shadow: inset 0 1px 0 var(--glass-beam), var(--shadow-2);
   animation: binome-dialogue var(--duration-base) var(--ease-enter);
 }
 .modal.wide { width: min(900px, 96vw); }
-.modal header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-8); }
+.modal.a-rubriques { width: min(1040px, 96vw); height: min(760px, 88vh); }
+/* Le titre et le pied restent en place ; seul le corps défile. */
+.modal > header { flex: none; display: flex; justify-content: space-between; align-items: center; gap: var(--space-12); padding: var(--space-16) var(--space-16) var(--space-12) var(--space-24); }
+.modal-corps { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 var(--space-24) var(--space-24); }
+.modal.a-rubriques > .modal-corps { overflow: hidden; padding: 0; }
+.modal-pied { flex: none; display: flex; justify-content: flex-end; align-items: center; gap: var(--space-8); padding: var(--space-12) var(--space-24); border-top: 1px solid var(--line); }
 .modal h2 { font-size: var(--size-21); font-weight: 700; }
 /* Un long chemin du PC se coupe au lieu de faire déborder la fenêtre. */
 .settings { overflow-wrap: break-word; }
@@ -278,10 +283,10 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .liste-sauvegardes { list-style: none; padding: 0; margin: var(--space-8) 0 0; }
 .liste-sauvegardes li { display: flex; align-items: baseline; gap: var(--space-8); }
 .liste-sauvegardes li > span { flex: 1; }
-.hover-only { visibility: hidden; }
-li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible; }
+.hover-only { opacity: 0; }
+:is(li, .section-head):is(:hover, :focus-within) > .hover-only { opacity: 1; }
 /* Au doigt, pas de survol : ce qui n'apparaît qu'au survol reste affiché (SHP-12). */
-@media (hover: none) { .hover-only { visibility: visible; } }
+@media (hover: none) { .hover-only { opacity: 1; } }
 .agent-name-input { width: 140px; }
 .agents-table td .error { margin-top: var(--space-2); }
 
@@ -605,11 +610,12 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
     appearance: none; flex: none; display: inline-grid; place-items: center;
     width: 44px; height: 44px; margin: 0; border: 0; background: none;
   }
-  input:is([type="checkbox"], [type="radio"])::before {
-    content: ""; display: grid; place-items: center; width: 22px; height: 22px; font-weight: 700;
+  input:is([type="checkbox"], [type="radio"]):checked { background: none; }
+  input:is([type="checkbox"], [type="radio"])::before, input:is([type="checkbox"], [type="radio"]):checked::before {
+    content: ""; display: grid; margin: 0; transform: none; place-items: center; width: 22px; height: 22px; font-weight: 700;
     background: var(--ground); border: 1px solid var(--line-strong); border-radius: var(--radius-menu-item);
   }
-  input[type="radio"]::before { border-radius: 50%; }
+  input[type="radio"]::before, input[type="radio"]:checked::before { border-radius: 50%; }
   input:is([type="checkbox"], [type="radio"]):checked::before {
     content: "\2713"; background: var(--accent-surface); color: var(--on-accent); border-color: var(--accent-ink);
   }
@@ -731,13 +737,12 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
 
   /* Les fenêtres prennent tout l'écran ; un large tableau défile dans son cadre. */
   & .modal {
-    width: 100vw; max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0; overflow-x: hidden;
-    padding: calc(var(--space-8) + env(safe-area-inset-top, 0px)) calc(var(--space-16) + env(safe-area-inset-right, 0px)) calc(var(--barre) + var(--space-16)) calc(var(--space-16) + env(safe-area-inset-left, 0px));
+    width: 100vw; max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
   }
-  & .modal > header {
-    position: sticky; top: 0; z-index: var(--z-cursor); margin: 0 calc(-1 * var(--space-16)); padding: 0 var(--space-16);
-    background: var(--surface-1); border-bottom: 1px solid var(--line);
-  }
+  & .modal > header { padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16); background: var(--surface-1); border-bottom: 1px solid var(--line); }
+  /* L'arrêt d'urgence reste au-dessus : la fin du texte passe au-dessus de lui. */
+  & .modal-corps { padding: var(--space-16) var(--space-16) calc(var(--barre) + var(--space-16)); overflow-x: hidden; }
   & .modal table { display: block; overflow-x: auto; }
   & .modal :is(input, select, textarea, fieldset) { max-width: 100%; min-width: 0; }
   & .modal table :is(input, select):not([type="checkbox"], [type="radio"]) { min-width: 9rem; }
