@@ -32,8 +32,8 @@ nomme les étapes par leur nom.
 
 **Valeurs.** Un texte cite une valeur entre doubles accolades :
 `{{ entree.sujet }}` (ce que le flux a reçu), `{{ precedent }}` (l'étape
-d'avant), `{{ relecture.verdict }}` (l'étape « Relecture », champ `verdict`). Une
-valeur insérée n'est jamais relue comme un gabarit. Un script reçoit son `entree`
+d'avant), `{{ relecture.sortie.verdict }}` (ce que donne l'étape « Relecture »,
+champ `verdict`), `{{ relecture.erreur }}` (pourquoi elle a échoué). Une valeur insérée n'est jamais relue comme un gabarit. Un script reçoit son `entree`
 sur son entrée standard, en JSON ; sans `entree`, il reçoit toutes les valeurs du
 flux. N'écris pas une valeur dans le code du script : elle deviendrait du code.
 
