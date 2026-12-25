@@ -45,22 +45,26 @@ Outils (en plus des cinq de la PR 6), descriptions en français :
     avec `lire_carte`).
   Sans élément : `(canevas vide)`. Les nombres sont arrondis à l'entier.
 - `ajouter_note { texte, canevas?, x?, y?, largeur?, hauteur? }` : crée une
-  note (220×140 par défaut). Si `x` **ou** `y` manque, la note est placée à
-  droite du contenu : `x` = max(x + w) des éléments du canevas + 40, `y` = y de
-  l'élément qui atteint ce max (le premier trouvé en cas d'égalité) ; canevas
-  vide → (0, 0). Un `x` ou un `y` donné seul est gardé, l'autre est calculé
-  ainsi. Réponse : `Note {id} ajoutée sur « {nom du canevas} » en ({x}, {y}).`
+  note (220×140 par défaut). Si `x` **ou** `y` manque, la note prend la première
+  place libre dans l'ordre de lecture, à 40 px au moins de tout élément, par
+  rangées de 1600 px ; canevas vide → (0, 0). Un `x` ou un `y` donné seul est
+  gardé. Réponse : `Note {id} ajoutée sur « {nom du canevas} » en ({x}, {y}).`,
+  suivie, si elle en touche d'autres, de `Attention : il recouvre … Déplace-le
+  avec modifier_element.` (trois éléments nommés au plus). Tout outil qui pose
+  un élément suit la même règle et finit de la même façon.
 - `modifier_element { id, texte?, x?, y?, largeur?, hauteur? }` : remplace le
   texte (le titre pour un portail), déplace, redimensionne. Aucun champ →
   erreur « Rien à modifier : donne texte, x, y, largeur ou hauteur. ». Largeur ou
-  hauteur < 20 → erreur. Réponse : `Élément {id} modifié.`
+  hauteur < 20 → erreur. Réponse : `Élément {id} modifié.` ; déplacé ou
+  redimensionné, `Élément {id} modifié : il est en ({x}, {y}), {w}×{h}.` et
+  l'avertissement de recouvrement.
 - `supprimer_element { id }` : supprime l'élément (un portail ne supprime pas
   son sous-canevas). Réponse : `Élément {id} supprimé.` La suppression attend
   l'accord de l'humain selon le mode d'approbation `delete` (demander à chaque
   fois par défaut, voir [securite.md](securite.md)).
 - `creer_sous_canevas { nom, parent?, x?, y? }` : crée le sous-canevas et son
   portail (200×120) dans `parent` ; placement du portail comme une note.
-  Réponse : `Sous-canevas « {nom} » créé (id {canevas}), portail {portail} sur « {nom du parent} ».`
+  Réponse : `Sous-canevas « {nom} » créé (id {canevas}), portail {portail} sur « {nom du parent} » en ({x}, {y}).`
 
 Les outils `observer_element`, `ne_plus_observer` et `lister_observations`
 (observer un élément ou un canevas, et le bouton « Notifier l'agent ») sont
@@ -165,8 +169,8 @@ le moteur ajoute :
   lire_canevas (ids, positions, textes). Pour le modifier : ajouter_note,
   modifier_element, supprimer_element, creer_sous_canevas. Les positions sont
   en pixels (x vers la droite, y vers le bas) ; une note fait 220×140 ; laisse
-  environ 40 px entre deux éléments ; sans x ni y, la note se place à droite du
-  contenu. Tes modifications apparaissent en direct chez l'humain, qui peut les
+  environ 40 px entre deux éléments ; sans x ni y, un élément prend la première
+  place libre, sans rien recouvrir : c'est le plus sûr. Tes modifications apparaissent en direct chez l'humain, qui peut les
   annuler. », suivie de la phrase des observations ([notifier.md](notifier.md),
   § 5)
 - agent ordinaire, s'il existe au moins un dupliquable : « Tu peux créer
@@ -186,6 +190,33 @@ le moteur ajoute :
 Moteur → clients : `{ type: "agents", agents: ProjectAgent[] }` : la liste
 complète des agents du projet a changé (sous-agent créé ou tué). Le client
 remplace `info.agents`.
+
+Moteur → clients : `{ type: "ecriture", actor, summary, avant, apres }` : un
+agent vient d'écrire dans le projet. `avant` et `apres` sont les versions du
+document (listes de `{ peer, counter }`) : l'interface en tire les éléments
+touchés et de quoi annuler ces seules écritures.
+
+## Gestes du canevas (interface)
+
+- **Poser** (`web/src/place.ts`) : note, sous-canevas, carte, modèle, fichier et
+  copie prennent la place libre la plus proche du milieu de la vue, et la vue
+  vient dessus s'ils dépassent. Un double-clic pose une note là où il tombe.
+- **Choisir** : clic ; Maj+clic ajoute ou retire ; Maj+glisser tire un cadre ;
+  Ctrl+A choisit tout ; Échap quitte le champ, puis la sélection. Un groupe se
+  déplace d'un bloc.
+- **Agir sur la sélection** : Suppr, Ctrl+D (dupliquer), Ctrl+C / X / V (aussi
+  d'un projet à l'autre), flèches (20 px) ; le clic droit ajoute « Mettre
+  devant » et « Mettre derrière » (`z` de l'élément).
+- **Vue** : molette, fond ou bouton du milieu glissé, Ctrl+0 (100 %), Maj+1 (tout
+  voir). Elle est gardée par navigateur et par canevas (`web/src/vues.ts`). Si
+  rien n'est visible, un avis propose « Tout voir ».
+- **Annuler** (`web/src/annulation.ts`) : Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y, ses
+  propres gestes seulement ; un glissement est une seule étape ; ce que le moteur
+  pose à la demande de l'humain (modèle, fichier déposé) compte comme son geste.
+  Dans une carte, hors d'un champ, ces touches agissent aussi.
+- **Avis au bas du canevas** : une suppression s'annule sur place ; les écritures
+  d'un agent se suivent dans une ligne avec « Voir » (choisit ce qu'il a touché et
+  y amène la vue) et « Annuler » (ses écritures de cette ligne, rien d'autre).
 
 ## Interface
 
@@ -225,8 +256,6 @@ choix :
   canevas principal) ; si plusieurs canevas portent le même nom, celui dont
   l'id est le plus petit gagne ; les ids, les alias et les noms sont essayés
   dans cet ordre.
-- « Premier trouvé en cas d'égalité » (placement automatique) s'entend dans
-  l'ordre de lecture de `lire_canevas` : y, puis x, puis id.
 - `ajouter_note` refuse aussi une largeur ou une hauteur < 20, avec le même
   message que `modifier_element` : « La largeur et la hauteur doivent faire au
   moins 20 pixels. ».

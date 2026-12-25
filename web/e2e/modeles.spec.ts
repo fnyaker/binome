@@ -127,8 +127,8 @@ test("les réglages d'une carte changent ses colonnes, et on la garde comme mod�
   await expect(cadre(page, "Mon suivi").locator(".colonne h2").first()).toHaveText("Idées0");
   // Il s'efface en deux clics ; sa carte reste.
   await page.getByRole("button", { name: "+ Modèle" }).click();
-  await page.getByRole("button", { name: "Effacer", exact: true }).click();
-  await page.getByRole("button", { name: "Effacer pour de bon" }).click();
+  await page.getByRole("button", { name: /^Effacer (?!pour de bon)/ }).click();
+  await page.getByRole("button", { name: /^Effacer pour de bon/ }).click();
   await expect(page.getByText("De ce projet")).toHaveCount(0);
   await page.getByTitle("Fermer").click();
   await expect(carte(page, "Mon suivi")).toHaveCount(1);
