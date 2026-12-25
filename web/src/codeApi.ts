@@ -82,6 +82,9 @@ const ESSAIS = 3;
 /** Le fichier demandé n'existe pas, ou plus. */
 export const introuvable = (e: unknown): boolean => e instanceof Refus && e.statut === 404;
 
+/** Le nom voulu est déjà pris. */
+export const dejaPris = (e: unknown): boolean => e instanceof Refus && e.statut === 409;
+
 /** Le disque que joint un refus 409, s'il en joint un. */
 function dispute(e: unknown): { disque: Fichier; fusion: { texte: string; conflits: number } } | null {
   if (!(e instanceof Refus) || e.statut !== 409) return null;

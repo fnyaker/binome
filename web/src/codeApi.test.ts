@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Fichier } from "./code";
-import { codeApi, enregistrer, introuvable } from "./codeApi";
+import { codeApi, dejaPris, enregistrer, introuvable } from "./codeApi";
 
 const appels: { route: string; methode: string; corps: unknown; jeton: string }[] = [];
 let reponses: { statut: number; corps: unknown }[] = [];
@@ -88,6 +88,10 @@ describe("les routes du § 5", () => {
     expect(introuvable(await c.fichier("a").catch((e) => e))).toBe(true);
     expect(introuvable(await c.fichier("a").catch((e) => e))).toBe(false);
     expect(introuvable(new Error("404"))).toBe(false);
+    reponses = [{ statut: 409, corps: "Pris" }, { statut: 404, corps: "Introuvable" }];
+    expect(dejaPris(await c.renommer("a", "b").catch((e) => e))).toBe(true);
+    expect(dejaPris(await c.renommer("a", "b").catch((e) => e))).toBe(false);
+    expect(dejaPris(new Error("409"))).toBe(false);
   });
 
   it("un moteur muet se dit en français", async () => {

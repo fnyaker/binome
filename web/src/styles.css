@@ -121,6 +121,7 @@ button.ghost { color: var(--text-dim); }
   text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-12); padding: var(--space-2) var(--space-8);
   border-radius: var(--radius-pill); background: var(--surface-2); border: 1px solid var(--line); cursor: default;
 }
+button.context-chip { min-height: 0; font-weight: 400; font-family: var(--font-mono); cursor: pointer; }
 .chip-remove { border: none; background: none; padding: 0 var(--space-2); min-height: 0; line-height: 1; color: var(--text-dim); cursor: pointer; }
 .chip-remove:hover { color: var(--danger); background: none; }
 .md p { margin: var(--space-2) 0; white-space: pre-wrap; overflow-wrap: anywhere; }

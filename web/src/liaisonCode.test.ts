@@ -22,7 +22,8 @@ describe("le lien entre le fil et la carte Code", () => {
     l.ouvrir("a");
     l.citer(item);
     l.parler();
-    const branches = { ouvrir: vi.fn(), citer: vi.fn(), parler: vi.fn() };
+    expect(l.sansHistorique()).toBe(false);
+    const branches = { ouvrir: vi.fn(), citer: vi.fn(), parler: vi.fn(), sansHistorique: () => true };
     l.brancher(branches);
     l.ouvrir("a", { de: 1, a: 2 });
     l.citer(item);
@@ -30,6 +31,7 @@ describe("le lien entre le fil et la carte Code", () => {
     expect(branches.citer.mock.calls).toEqual([[item]]);
     l.parler();
     expect(branches.parler).toHaveBeenCalledTimes(1);
+    expect(l.sansHistorique()).toBe(true);
   });
 });
 

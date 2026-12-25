@@ -8,6 +8,7 @@ import { type VersionCarte, api, localActor } from "../api";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
 import Modal from "./Modal";
+import { chargerEditeur, chargerLangue } from "./editeurCode";
 
 type Onglet = "html" | "css" | "js" | "manifeste";
 const ONGLETS: { id: Onglet; libelle: string }[] = [
@@ -22,39 +23,17 @@ function ZoneCode(props: { langue: Onglet; valeur: string; onChange: (v: string)
   let hote!: HTMLDivElement;
   let detruire = () => {};
   onMount(async () => {
-    const [{ EditorView, basicSetup }, { html }, { css }, { javascript }, { json }, langage, { tags }] =
-      await Promise.all([
-        import("codemirror"),
-        import("@codemirror/lang-html"),
-        import("@codemirror/lang-css"),
-        import("@codemirror/lang-javascript"),
-        import("@codemirror/lang-json"),
-        import("@codemirror/language"),
-        import("@lezer/highlight"),
-      ]);
-    const langues = { html: html(), css: css(), js: javascript(), manifeste: json() };
-    // La coloration prend les jetons du thème (docs/theme.md).
-    const coloration = langage.HighlightStyle.define([
-      { tag: [tags.keyword, tags.tagName], color: "var(--accent-ink)" },
-      { tag: [tags.string, tags.attributeValue], color: "var(--success)" },
-      { tag: [tags.number, tags.bool, tags.atom], color: "var(--warning)" },
-      { tag: [tags.comment], color: "var(--text-dim)", fontStyle: "italic" },
-      { tag: [tags.invalid], color: "var(--danger)" },
+    const [{ EditorView, basicSetup, commun }, langue] = await Promise.all([
+      chargerEditeur(),
+      chargerLangue(props.langue === "manifeste" ? "json" : props.langue),
     ]);
     const vue = new EditorView({
       doc: props.valeur,
       parent: hote,
       extensions: [
         basicSetup,
-        langues[props.langue],
-        langage.syntaxHighlighting(coloration),
-        EditorView.theme({
-          "&": { color: "var(--text)", backgroundColor: "var(--ground)", height: "100%" },
-          ".cm-gutters": { backgroundColor: "var(--surface-1)", color: "var(--text-dim)", border: "none" },
-          ".cm-content": { fontFamily: "var(--font-mono)", caretColor: "var(--text)" },
-          ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--hover)" },
-          "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--accent-wash)" },
-        }),
+        langue!,
+        commun,
         EditorView.updateListener.of((u) => u.docChanged && props.onChange(u.state.doc.toString())),
       ],
     });

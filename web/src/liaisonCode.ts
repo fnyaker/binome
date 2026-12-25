@@ -27,6 +27,8 @@ interface Branches {
   citer: (item: ContextItem) => void;
   /** Ouvre le fil, prêt à écrire. */
   parler: () => void;
+  /** Le réglage « Versions des fichiers » est à zéro. */
+  sansHistorique: () => boolean;
 }
 
 function creerLiaison() {
@@ -42,6 +44,7 @@ function creerLiaison() {
     ouvrir: (chemin: string, lignes?: Plage) => branches?.ouvrir(chemin, lignes),
     citer: (item: ContextItem) => branches?.citer(item),
     parler: () => branches?.parler(),
+    sansHistorique: () => branches?.sansHistorique() ?? false,
   };
 }
 
