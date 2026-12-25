@@ -38,10 +38,6 @@ import SecretsSection from "./SecretsSection";
 import ServeursMcpSection from "./ServeursMcpSection";
 import VoixSection from "./VoixSection";
 
-const MODES_ECRITURE = [
-  { valeur: "direct", libelle: "Directement (annulable)" },
-  { valeur: "suggestion", libelle: "En suggestion à accepter" },
-];
 const THEMES = THEME_CHOICES.map((c) => ({ valeur: c.value, libelle: c.label }));
 const CONTENEURS = CONTAINER_CHOICES.map((c) => ({ valeur: c.value, libelle: c.label }));
 
@@ -131,16 +127,6 @@ export default function SettingsDialog(props: { onClose: () => void }) {
         </p>
       </Show>
       <Groupe titre="Travail des agents">
-        <Ligne nom="Les agents écrivent">
-          {(l) => (
-            <Choix
-              {...l}
-              valeur={s().writeMode}
-              options={MODES_ECRITURE}
-              onChange={(v) => save({ ...s(), writeMode: v as Settings["writeMode"] })}
-            />
-          )}
-        </Ligne>
         <Ligne nom="Échanges entre agents avant pause">
           {(l) => <Nombre {...l} min={1} valeur={s().relayLimit} onChange={(n) => save(withRelayLimit(s(), n))} />}
         </Ligne>

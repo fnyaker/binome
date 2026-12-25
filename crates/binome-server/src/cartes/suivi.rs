@@ -30,7 +30,7 @@ impl Room {
         let touchees = self.read(|doc| changes::touched(doc, before, after, &|_| false));
         for (id, t) in &touchees {
             if t.created || t.fields.contains("etat") {
-                self.taches_deplacees(actor, id);
+                self.taches_deplacees(actor, id, t.created);
             }
         }
         let changees: Vec<(String, Carte, bool)> = self.read(|doc| {
@@ -115,7 +115,9 @@ impl Room {
 
     /// L'état d'une carte a changé : les tâches arrivées dans une colonne qui
     /// réveille un agent le réveillent (docs/modeles.md § 4).
-    fn taches_deplacees(&self, actor: &Actor, id: &str) {
+    /// Une carte qui apparaît avec ses tâches (dupliquée, collée, remise après
+    /// une suppression) n'en déplace aucune.
+    fn taches_deplacees(&self, actor: &Actor, id: &str, creee: bool) {
         let Ok((carte, valeurs)) =
             self.read(|doc| cartes::lire(doc, id).map(|c| (c, modeles::valeurs(doc, id))))
         else {
@@ -123,6 +125,9 @@ impl Room {
             return;
         };
         let avant = self.cartes.retenir_taches(id, modeles::taches(&carte.etat));
+        if creee {
+            return;
+        }
         let agents = self.chat().project().map(|p| p.agents).unwrap_or_default();
         let mut par_agent: Vec<(&binome_store::ProjectAgent, Vec<Arrivee>)> = Vec::new();
         for a in modeles::arrivees(&valeurs, &avant, &carte.etat) {

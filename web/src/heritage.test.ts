@@ -111,12 +111,12 @@ describe("héritage à trois niveaux", () => {
   });
 
   it("lit et écrit chaque réglage, catégorie d'approbation comprise", () => {
-    let o: Overrides = ecrire({}, "writeMode", "suggestion");
-    expect(o).toEqual({ writeMode: "suggestion" });
+    let o: Overrides = ecrire({}, "containers", "off");
+    expect(o).toEqual({ containers: "off" });
     o = ecrire(o, "approvals.delete", "first");
     o = ecrire(o, "approvals.push", "auto");
     expect(lire(o, "approvals.delete")).toBe("first");
-    expect(lire(o, "writeMode")).toBe("suggestion");
+    expect(lire(o, "containers")).toBe("off");
     expect(lire(o, "cpus")).toBeUndefined();
     expect(lire(undefined, "cpus")).toBeUndefined();
     expect(lire(undefined, "approvals.delete")).toBeUndefined();
@@ -128,7 +128,7 @@ describe("héritage à trois niveaux", () => {
     expect(o.approvals).toEqual({ push: "auto" });
     o = ecrire(o, "approvals.push", undefined);
     expect("approvals" in o).toBe(false);
-    o = ecrire(o, "writeMode", undefined);
+    o = ecrire(o, "containers", undefined);
     expect(o).toEqual({});
     // Les autres champs de l'agent restent.
     expect(ecrire(agent({ folders: ["Docs"] }), "cpus", 2)).toEqual(agent({ folders: ["Docs"], cpus: 2 }));
@@ -174,12 +174,11 @@ describe("héritage à trois niveaux", () => {
     expect(afficher("cpus", 3)).toBe("3 cœurs");
     expect(afficher("memory", "auto")).toBe("automatique (4 Go)");
     expect(afficher("memory", 512)).toBe("512 Mo");
-    expect(afficher("writeMode", "suggestion")).toBe("suggestion à accepter");
     expect(afficher("containers", "off")).toBe("Sur le PC, sans conteneur");
     expect(afficher("approvals.push", "first")).toBe("demander la première fois");
     expect(afficher("relayLimit", 8)).toBe("8");
     // Une valeur inconnue s'affiche telle quelle.
-    expect(afficher("writeMode", "autre")).toBe("autre");
+    expect(afficher("containers", "autre")).toBe("autre");
     expect(afficher("inconnu" as Cle, "x")).toBe("x");
     expect(afficher("voiceEngine", "tool")).toBe("par l'outil de dictée du PC");
     expect(afficher("voiceModel", "auto")).toBe("automatique (le premier installé)");
@@ -216,10 +215,6 @@ describe("héritage à trois niveaux", () => {
       { valeur: "auto", libelle: "automatique" },
     ] });
     expect(REGLAGES).toEqual([
-      { cle: "writeMode", libelle: "Écriture des agents", agent: true, sorte: "choix", choix: [
-        { valeur: "direct", libelle: "directe, annulable" },
-        { valeur: "suggestion", libelle: "suggestion à accepter" },
-      ] },
       { cle: "containers", libelle: "Conteneurs", agent: true, sorte: "choix", choix: [
         { valeur: "auto", libelle: "Automatique (Podman, sinon Docker)" },
         { valeur: "podman", libelle: "Podman" },
@@ -302,8 +297,8 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
     expect(agentSeul.filter((c) => c.startsWith("card"))).toEqual([]);
+    // « Suggestion à accepter » n'a jamais rien changé aux outils des agents.
     expect(projet).toEqual([
-      "writeMode",
       "containers",
       "relayLimit",
       "subagentLimit",
@@ -455,7 +450,7 @@ describe("héritage à trois niveaux", () => {
         clipFrames: 6,
       };
     expect(overridesOf(projet)).toEqual({
-      writeMode: "suggestion", relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" },
+      relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" },
       voiceEngine: "tool", voiceLanguage: "fr", voiceAutoSend: false, cardNetwork: "none", cardHistory: false,
       dropFolder: "medias", imageMaxMb: 2, imageMaxCount: 3, clipSeconds: 10, clipFrames: 6,
     });

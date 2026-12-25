@@ -15,7 +15,7 @@ use serde_json::{Map, Value, json};
 use crate::AppState;
 use crate::cartes::api::{Refus, salle_et_carte};
 use crate::cartes::outils::carte_ou_erreur;
-use crate::chat::canvas::{place, resolve_canvas};
+use crate::chat::canvas::{avertir_recouvrement, place, resolve_canvas, whole};
 use crate::chat::securite::ARCHIVED_TOOL_TEXT;
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
 use crate::room::Room;
@@ -339,7 +339,9 @@ pub(crate) fn noter_idee(
         Some(id) => id,
         None => {
             let modele = trouver(room, MODELE)?;
-            let place = room.read(|doc| place(doc, binome_core::schema::ROOT_CANVAS, None, None));
+            let taille = (modele.1.largeur, modele.1.hauteur);
+            let place =
+                room.read(|doc| place(doc, binome_core::schema::ROOT_CANVAS, None, None, taille));
             let pose = Pose {
                 canevas: binome_core::schema::ROOT_CANVAS,
                 place,
@@ -366,6 +368,12 @@ pub(crate) fn noter_idee(
     Ok(carte)
 }
 
+/// La place que prend un modèle une fois posé.
+fn encombrement(room: &Room, modele: &Modele) -> (f64, f64) {
+    let tous: Vec<Modele> = room.modeles().into_iter().map(|(_, m)| m).collect();
+    modele.taille(&tous)
+}
+
 /// Pose la carte Navigateur au nom de l'agent, si le projet n'en a pas.
 pub(crate) fn poser_navigateur(room: &Room, agent_id: &str) -> Result<(), String> {
     const MODELE: &str = "navigateur";
@@ -381,9 +389,10 @@ pub(crate) fn poser_navigateur(room: &Room, agent_id: &str) -> Result<(), String
     let (_, actor) = room.chat().caller(agent_id)?;
     let modele = trouver(room, MODELE)?;
     let canevas = binome_core::schema::ROOT_CANVAS;
+    let taille = encombrement(room, &modele.1);
     let pose = Pose {
         canevas,
-        place: room.read(|doc| place(doc, canevas, None, None)),
+        place: room.read(|doc| place(doc, canevas, None, None, taille)),
         taille: (None, None),
         titre: None,
         parametres: Map::new(),
@@ -407,10 +416,12 @@ pub(crate) fn creer(room: &Room, agent_id: &str, args: &Value) -> Result<String,
     crate::chat::canvas::check_size(taille.0)?;
     crate::chat::canvas::check_size(taille.1)?;
     let voulu = opt_text_arg(args, "canevas")?;
+    let (w, h) = encombrement(room, &modele.1);
+    let prise = (taille.0.unwrap_or(w), taille.1.unwrap_or(h));
     let (canevas, nom, place) = room.read(|doc| {
         let canevas = resolve_canvas(doc, voulu)?;
         let nom = ops::canvas_name(doc, &canevas).unwrap_or_default();
-        let place = place(doc, &canevas, x, y);
+        let place = place(doc, &canevas, x, y, prise);
         Ok::<_, String>((canevas, nom, place))
     })?;
     let ids = poser_modele(
@@ -426,16 +437,19 @@ pub(crate) fn creer(room: &Room, agent_id: &str, args: &Value) -> Result<String,
             createur: Some(agent_id),
         },
     )?;
+    let ou = format!("sur « {nom} » en ({}, {})", whole(place.0), whole(place.1));
     if modele.1.canevas.is_some() {
         return Ok(format!(
-            "Modèle {} posé sur « {nom} » : {} éléments (voir lire_canevas).",
+            "Modèle {} posé {ou} : {} éléments (voir lire_canevas).",
             modele.1.id,
             ids.len()
         ));
     }
     let mut texte = format!(
-        "Carte {} créée sur « {nom} » d'après le modèle {}.",
-        ids[0], modele.1.id
+        "Carte {} créée {ou} d'après le modèle {}.{}",
+        ids[0],
+        modele.1.id,
+        room.read(|doc| avertir_recouvrement(doc, &ids[0]))
     );
     if !modele.1.aide.is_empty() {
         texte.push_str(&format!("\n{}", modele.1.aide));
@@ -631,10 +645,11 @@ pub(crate) async fn lister(
         .modeles()
         .into_iter()
         .map(|(niveau, m)| {
+            let (largeur, hauteur) = encombrement(&room, &m);
             json!({
                 "niveau": niveau, "id": m.id, "nom": m.nom, "version": m.version,
                 "description": m.description, "parametres": m.parametres,
-                "canevas": m.canevas.is_some(), "largeur": m.largeur, "hauteur": m.hauteur,
+                "canevas": m.canevas.is_some(), "largeur": largeur, "hauteur": hauteur,
             })
         })
         .collect();

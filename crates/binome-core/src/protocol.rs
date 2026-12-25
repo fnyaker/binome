@@ -179,6 +179,15 @@ pub enum ServerMsg {
     Closed {
         reason: String,
     },
+    /// Un agent vient d'écrire dans le document : la mise à jour est déjà
+    /// partie. `avant` et `apres` sont les versions du document autour d'elle,
+    /// de quoi la montrer et l'annuler.
+    Ecriture {
+        actor: Actor,
+        summary: String,
+        avant: Vec<Version>,
+        apres: Vec<Version>,
+    },
     /// Conversation en cours, envoyée juste après `welcome`.
     History {
         messages: Vec<ChatMessage>,
@@ -265,6 +274,14 @@ pub enum ServerMsg {
         agent_id: String,
         images: Option<bool>,
     },
+}
+
+/// Une version du document : le dernier changement d'un pair Loro. Le pair
+/// voyage en texte, il dépasse les entiers de JavaScript.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Version {
+    pub peer: String,
+    pub counter: i32,
 }
 
 /// Les fichiers d'une carte qui ont changé.

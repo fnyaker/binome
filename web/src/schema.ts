@@ -21,6 +21,8 @@ export interface ElementJSON {
   w: number;
   h: number;
   text: string;
+  /** Son rang quand des éléments se recouvrent : le plus grand est devant. */
+  z?: number;
   target?: string;
   /** Une carte (docs/cartes.md) : son code, ses droits et son état. */
   html?: string;
@@ -240,6 +242,72 @@ export function deleteElement(doc: LoroDoc, id: string) {
   map(doc, "elements").delete(id);
 }
 
+/** Met des éléments d'un canevas devant tous les autres, ou derrière ; ils
+ * gardent leur ordre entre eux. */
+export function empiler(doc: LoroDoc, ids: string[], devant: boolean) {
+  const elements = map(doc, "elements").toJSON() as Record<string, ElementJSON>;
+  const rang = (id: string) => elements[id].z ?? 0;
+  const canevas = elements[ids[0]]?.canvas;
+  const autres = Object.keys(elements).filter((id) => elements[id].canvas === canevas && !ids.includes(id));
+  const tries = ids.filter((id) => elements[id]).sort((a, b) => rang(a) - rang(b));
+  const debut = devant ? Math.max(0, ...autres.map(rang)) + 1 : Math.min(0, ...autres.map(rang)) - tries.length;
+  tries.forEach((id, i) => child(doc, "elements", id).set("z", debut + i));
+}
+
+/** Un élément copié, avec le contenu de son sous-canevas. */
+export interface Copie {
+  element: ElementJSON;
+  sous?: { nom: string; reseau?: string; contenu: Copie[] };
+}
+
+/** Copie ces éléments, tels qu'ils sont. */
+export function copier(p: ProjectJSON, ids: string[]): Copie[] {
+  return ids
+    .filter((id) => p.elements[id])
+    .map((id) => {
+      const element = JSON.parse(JSON.stringify(p.elements[id])) as ElementJSON;
+      const c = element.target && p.canvases[element.target];
+      if (!c) return { element };
+      const dedans = Object.keys(p.elements).filter((e) => p.elements[e].canvas === element.target);
+      return { element, sous: { nom: c.name, reseau: c.cardNetwork, contenu: copier(p, dedans) } };
+    });
+}
+
+/** Ce qu'une copie ne reprend pas : sa place dans l'arbre, et les accords
+ * donnés à l'original (le réseau se redemande). */
+const PROPRES = new Set(["canvas", "target", "createur", "reseauAccorde", "reseauRefuse"]);
+const TEXTES = new Set(["text", "html", "css", "js"]);
+
+/** Colle des copies sur un canevas, décalées de (dx, dy) ; rend leurs ids. */
+export function coller(doc: LoroDoc, canvas: string, copies: Copie[], dx = 0, dy = 0): string[] {
+  return copies.map(({ element, sous }) => {
+    const id = newId();
+    const e = map(doc, "elements").setContainer(id, new LoroMap());
+    e.set("canvas", canvas);
+    for (const [cle, valeur] of Object.entries(element)) {
+      if (PROPRES.has(cle)) continue;
+      if (TEXTES.has(cle)) e.setContainer(cle, new LoroText()).insert(0, valeur as string);
+      else if (cle === "etat") {
+        const etat = e.setContainer(cle, new LoroMap());
+        for (const [k, v] of Object.entries(valeur as object)) etat.set(k, v);
+      } else e.set(cle, valeur as never);
+    }
+    e.set("x", element.x + dx);
+    e.set("y", element.y + dy);
+    if (sous) {
+      const cible = newId();
+      const c = map(doc, "canvases").setContainer(cible, new LoroMap());
+      c.set("name", sous.nom);
+      c.set("parent", canvas);
+      // « toutes les cartes ont le réseau » est un accord : il se redonne.
+      if (sous.reseau && sous.reseau !== "all") c.set("cardNetwork", sous.reseau);
+      e.set("target", cible);
+      coller(doc, cible, sous.contenu);
+    }
+    return id;
+  });
+}
+
 /** Supprime une section et les documents qu'elle contient. */
 export function deleteSection(doc: LoroDoc, id: string) {
   const docs = map(doc, "documents");
@@ -283,6 +351,19 @@ export function removeElement(doc: LoroDoc, id: string) {
 export function removeObservation(doc: LoroDoc, id: string) {
   map(doc, "observations").delete(id);
 }
+
+/** Les sous-canevas de `parent`, par nom : l'ordre du document, lui, change
+ * d'un chargement à l'autre. */
+export function sousCanevas(p: ProjectJSON, parent: string): [string, CanvasJSON][] {
+  return Object.entries(p.canvases)
+    .filter(([, c]) => c.parent === parent)
+    // Stryker disable next-line EqualityOperator: deux canevas n'ont jamais le même id.
+    .sort(([a, x], [b, y]) => x.name.localeCompare(y.name, "fr", { numeric: true }) || (a < b ? -1 : 1));
+}
+
+/** Combien d'éléments tient un canevas, sous-canevas compris. */
+export const contenuDe = (p: ProjectJSON, canevas: string) =>
+  Object.values(p.elements).filter((e) => canvasPath(p, e.canvas).includes(canevas)).length;
 
 /** Chemin du canevas principal jusqu'à `id`. */
 export function canvasPath(p: ProjectJSON, id: string): string[] {

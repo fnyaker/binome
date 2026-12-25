@@ -245,7 +245,7 @@ de lire « x » : ajoute-le à manifeste.lit. »).
 | carte → interface | `{ n, op, args }` : appel (`op` : `etat.ecrire`, `canevas.lire`, `canevas.modifier`, `demander`, `taille`, `bus.emettre`, `bus.ecouter`, `fichiers.lire`, `fichiers.url`, `fichiers.lister`, `fichiers.motif`, `fichiers.ecrire`) |
 | interface → carte | `{ n, ok: true, valeur }` ou `{ n, ok: false, erreur }` : réponse |
 | interface → carte | `{ evenement: "etat", etat }`, `{ evenement: "theme", theme }`, `{ evenement: "bus", bus }` (un événement du bus), `{ evenement: "fichiers", chemins }` (des fichiers changés) |
-| carte → interface | `{ signal: "pret" }`, `{ signal: "battement" }`, `{ signal: "erreur", erreur }`, `{ signal: "echap" }` (Échap pressé dans la carte) |
+| carte → interface | `{ signal: "pret" }`, `{ signal: "battement" }`, `{ signal: "erreur", erreur }`, `{ signal: "echap" }` (Échap pressé dans la carte), `{ signal: "annuler" }` et `{ signal: "retablir" }` (Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y hors d'un champ) |
 
 **Limites** (le pont de l'interface, `web/src/cartes/pont.ts`) : 50 appels par
 seconde et par carte (au-delà : « Trop d'appels : 50 par seconde au plus. » ;
@@ -273,7 +273,7 @@ Descriptions en français ; erreurs en `isError: true`. Un projet archivé refus
 - `creer_carte { modele, parametres?, … }` : une copie d'un modèle, voir
   [modeles.md](modeles.md) § 3.
 - `creer_carte { titre, html, css?, js?, manifeste?, canevas?, x?, y?, largeur?, hauteur? }` :
-  placement comme `ajouter_note` (à droite du contenu sans x ni y), 360×240 par
+  placement comme `ajouter_note` (première place libre sans x ni y), 360×240 par
   défaut, 20 pixels au moins. Réponse : `Carte {id} créée sur « {canevas} » en
   ({x}, {y}).`, suivie au besoin de la phrase des couleurs (§ 9) et de celle du
   réseau : ` Elle demande le réseau ({origines}) : l'humain doit l'accorder.`,
@@ -461,7 +461,8 @@ ne perd rien : `historique_carte`, puis `revenir_carte`.
   (« Réduire »), « Plein écran » (§ 14), « Supprimer » ; une carte de moins de
   320 px les range dans un menu. Dessous, les marques (réseau, couleurs propres,
   erreurs) s'il y en a. Le cadre de la carte reçoit la souris : on la déplace
-  par l'en-tête.
+  par l'en-tête. Sans code, elle n'a pas de cadre : elle dit quoi faire et
+  propose « Écrire son code ».
 - La page d'une carte a 16 px de marge ; `body { margin: 0 }` la retire.
 - L'éditeur (CodeMirror 6, licence MIT, embarqué et chargé à la demande) :
   onglets HTML, CSS, JS et Manifeste, « Appliquer » (une seule modification,
@@ -471,7 +472,9 @@ ne perd rien : `historique_carte`, puis `revenir_carte`.
   { manifeste }` → `{ manifeste }`, ou 400 avec le message de
   `Manifest::lire`) : l'interface ne recopie pas ces règles. « Appliquer »
   écrit chaque texte par différence (`LoroText.update`) : ce qu'un agent a
-  changé ailleurs dans le même code reste.
+  changé ailleurs dans le même code reste. Un point marque l'onglet modifié ;
+  fermer avec du code non appliqué demande une seconde fois ; si le code change
+  ailleurs pendant ce temps, l'éditeur le dit et propose de le reprendre.
 - Les touches Suppr et Retour arrière ne suppriment pas l'élément choisi quand
   le focus est dans un champ, un éditeur de code ou une fenêtre.
 - Réglages : « Réseau des cartes » (`cardNetwork`) et « Historique du code des

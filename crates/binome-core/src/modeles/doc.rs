@@ -120,6 +120,38 @@ const ECART: f64 = 40.0;
 /// La taille d'une note et d'un portail (comme `ops`).
 const NOTE: (f64, f64) = (220.0, 140.0);
 
+/// La place que prend sur un canevas le contenu d'un modèle (voir [`poser`]).
+fn emprise(contenu: &Contenu, modeles: &[Modele]) -> (f64, f64) {
+    let rangee = |tailles: &[(f64, f64)]| {
+        let large: f64 = tailles.iter().map(|t| t.0 + ECART).sum();
+        let haut = tailles.iter().map(|t| t.1).fold(0.0, f64::max);
+        ((large - ECART).max(0.0), haut)
+    };
+    let dessus = rangee(&vec![NOTE; contenu.notes.len() + contenu.canevas.len()]);
+    let taille = |c: &super::CarteDeModele| {
+        let m = modeles.iter().find(|m| m.id == c.modele)?;
+        Some((m.largeur, m.hauteur))
+    };
+    let dessous = rangee(&contenu.cartes.iter().filter_map(taille).collect::<Vec<_>>());
+    let entre = if dessus.1 > 0.0 && dessous.1 > 0.0 {
+        ECART
+    } else {
+        0.0
+    };
+    (dessus.0.max(dessous.0), dessus.1 + entre + dessous.1)
+}
+
+impl Modele {
+    /// La place que prend ce modèle une fois posé ; `modeles` : ceux dont un
+    /// modèle de canevas prend ses cartes.
+    pub fn taille(&self, modeles: &[Modele]) -> (f64, f64) {
+        match &self.canevas {
+            Some(contenu) => emprise(contenu, modeles),
+            None => (self.largeur, self.hauteur),
+        }
+    }
+}
+
 /// Pose le contenu d'un modèle de canevas à partir de `(x, y)` : les notes et
 /// les sous-canevas sur une ligne, les cartes dessous. Tout est vérifié avant
 /// d'écrire. Rend les ids des éléments posés.
@@ -547,6 +579,21 @@ mod tests {
         );
         assert_eq!([place(4), place(5)], [(10.0, 200.0), (350.0, 200.0)]);
         assert_eq!((e(4).w, e(4).h), (300.0, 200.0));
+        // La place annoncée avant de poser : quatre tuiles, puis deux cartes dessous.
+        let cartes_connues = [modele()];
+        let mut m = modele();
+        assert_eq!(m.taille(&cartes_connues), (300.0, 200.0));
+        m.canevas = Some(contenu.clone());
+        assert_eq!(m.taille(&cartes_connues), (1000.0, 380.0));
+        let cadre = |v: Value| {
+            let mut m = modele();
+            m.canevas = Some(serde_json::from_value(v).unwrap());
+            m.taille(&cartes_connues)
+        };
+        assert_eq!(cadre(json!({})), (0.0, 0.0));
+        assert_eq!(cadre(json!({ "notes": ["x"] })), (220.0, 140.0));
+        let deux = json!([{ "modele": "m", "titre": "" }, { "modele": "m", "titre": "" }]);
+        assert_eq!(cadre(json!({ "cartes": deux })), (640.0, 200.0));
         assert_eq!(cartes::lire(&doc, &ids[4]).unwrap().etat["k"], 1);
         let v = serde_json::to_value(doc.get_deep_value()).unwrap();
         let dedans: Vec<&Value> = v["elements"]

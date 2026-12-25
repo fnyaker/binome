@@ -19,7 +19,6 @@ export function herite<T>(app: T, projet?: T | null, agent?: T | null): { valeur
 
 /** Clé d'un réglage : un champ, ou `approvals.<catégorie>`. */
 export type Cle =
-  | "writeMode"
   | "containers"
   | "relayLimit"
   | "subagentLimit"
@@ -71,11 +70,6 @@ export interface Reglage {
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
 }
-
-export const MODES_ECRITURE = [
-  { valeur: "direct", libelle: "directe, annulable" },
-  { valeur: "suggestion", libelle: "suggestion à accepter" },
-];
 
 export const MODES_APPROBATION: { valeur: ApprovalMode; libelle: string }[] = [
   { valeur: "ask", libelle: "demander à chaque fois" },
@@ -131,7 +125,6 @@ const APPROBATIONS: { kind: ApprovalKind; libelle: string }[] = [
 ];
 
 export const REGLAGES: Reglage[] = [
-  { cle: "writeMode", libelle: "Écriture des agents", agent: true, sorte: "choix", choix: MODES_ECRITURE },
   { cle: "containers", libelle: "Conteneurs", agent: true, sorte: "choix", choix: CONTENEURS },
   { cle: "relayLimit", libelle: "Échanges entre agents avant pause", agent: false, sorte: "nombre", min: 1 },
   { cle: "subagentLimit", libelle: "Sous-agents par agent", agent: true, sorte: "nombre", min: 0 },
@@ -189,7 +182,7 @@ export function reglagesDe(niveau: "projet" | "agent"): Reglage[] {
 const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   {
     titre: "Travail des agents",
-    cles: ["writeMode", "relayLimit", "subagentLimit", "contextMax", "compactAt", "observationDelay"],
+    cles: ["relayLimit", "subagentLimit", "contextMax", "compactAt", "observationDelay"],
   },
   { titre: "Conteneurs", cles: ["containers", "cpus", "memory"] },
   { titre: "Approbations", prefixe: "Approbation : ", cles: APPROBATIONS.map((a): Cle => `approvals.${a.kind}`) },
@@ -300,7 +293,6 @@ export function origine(e: { source: Niveau; remplace: boolean }): string {
 }
 
 const CHAMPS = [
-  "writeMode",
   "containers",
   "relayLimit",
   "subagentLimit",

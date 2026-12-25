@@ -36,7 +36,6 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 
 | Réglage (clé JSON) | Application (défaut) | Projet | Agent |
 | --- | --- | --- | --- |
-| Mode d'écriture (`writeMode`) | `direct` | oui | oui |
 | Conteneurs (`containers`) | `auto` | oui | oui |
 | Échanges entre agents avant pause (`relayLimit`) | 8 | oui | non (le compteur est celui du projet) |
 | Sous-agents par agent (`subagentLimit`) | 10 | oui | oui |
@@ -73,7 +72,8 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 
 Les réglages du projet et de l'agent sont rangés **à plat**, à côté des champs
 existants (`writeMode` du projet garde sa place : les projets déjà enregistrés
-se relisent tels quels). `approvals` est un objet `{ catégorie: mode }` dont
+se relisent tels quels ; ce réglage n'est plus proposé : « suggestion » n'a
+jamais retenu les écritures des agents, qui restent directes et annulables). `approvals` est un objet `{ catégorie: mode }` dont
 une catégorie absente hérite. Un agent qui porte `relayLimit` est refusé à
 l'enregistrement (« le réglage relayLimit n'existe pas pour un agent »).
 

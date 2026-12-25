@@ -2,7 +2,8 @@
 // bus (voir l'aide du modèle).
 const $ = (id) => document.getElementById(id);
 const { fichier, publie, ecoute } = binome.parametres.lire();
-let colonnes = binome.parametres.lire("colonnes");
+// À l'écoute, les colonnes arrivent avec les lignes.
+let colonnes = ecoute ? [] : binome.parametres.lire("colonnes");
 /** Les lignes venues d'ailleurs que de l'état : [{ cle, valeurs }]. */
 let externes = [];
 let separateur = ",";
@@ -73,7 +74,10 @@ function envoyer() {
 function changer(l, colonne, valeur) {
   l.valeurs = { ...l.valeurs, [colonne.id]: valeur };
   if (fichier) marquer(true);
-  else void binome.etat.ecrire(l.cle, { ordre: l.ordre, valeurs: l.valeurs });
+  else {
+    $("message").textContent = "";
+    void binome.etat.ecrire(l.cle, { ordre: l.ordre, valeurs: l.valeurs });
+  }
   envoyer();
 }
 
@@ -124,12 +128,17 @@ function dessiner() {
       },
     });
     const th = document.createElement("th");
+    th.className = c.sorte ?? "";
     th.setAttribute("aria-sort", actif ? (tri.sens > 0 ? "ascending" : "descending") : "none");
     th.append(b);
     tete.append(th);
   }
   if (!lecture) tete.append(Object.assign(document.createElement("th"), { className: "actions" }));
   $("tete").replaceChildren(tete);
+  $("vide").hidden = lignes().length > 0;
+  $("vide").textContent = lecture
+    ? `Rien reçu sur « ${ecoute} » : la carte qui publie ce sujet n'a pas encore de lignes.`
+    : "Aucune ligne. Ajoutes-en une ci-dessous ; Entrée passe à la ligne suivante.";
   const liste = tri ? [...lignes()].sort(comparer) : lignes();
   $("corps").replaceChildren(
     ...liste.map((l, rang) => {
@@ -155,7 +164,20 @@ function dessiner() {
   );
 }
 
-$("ajouter").hidden = lecture;
+// Entrée descend d'une ligne ; à la dernière, elle en ajoute une.
+$("corps").onkeydown = (e) => {
+  if (e.key !== "Enter" || !e.target.matches("input:not([type='checkbox'])")) return;
+  e.preventDefault();
+  const tr = e.target.closest("tr");
+  const rang = [...tr.children].indexOf(e.target.parentElement);
+  // Quitter la cellule écrit sa valeur.
+  e.target.blur();
+  if (tr.isConnected && !tr.nextElementSibling) $("ajouter").click();
+  const i = [...$("corps").children].indexOf(tr);
+  (i < 0 ? $("corps").lastElementChild : (tr.nextElementSibling ?? tr))?.children[rang]?.querySelector("input")?.focus();
+};
+
+$("pied").hidden = lecture;
 $("ajouter").onclick = () => {
   if (fichier) {
     externes.push({ cle: "", valeurs: {} });
@@ -204,7 +226,6 @@ $("enregistrer").onclick = async () => {
 };
 
 if (ecoute) {
-  $("message").textContent = `En attente de « ${ecoute} ».`;
   void binome.ecouter(ecoute, (d) => {
     const recues = Array.isArray(d?.lignes) ? d.lignes.filter((l) => l && typeof l === "object") : [];
     const noms = Array.isArray(d?.colonnes) ? d.colonnes.map(String) : [...new Set(recues.flatMap((l) => Object.keys(l)))];
@@ -218,11 +239,22 @@ if (ecoute) {
   void binome.fichiers.surChangement(fichier, () => void ouvrirFichier());
   void ouvrirFichier();
 } else {
+  // Une cellule en cours de saisie n'est pas redessinée sous les doigts : le
+  // changement venu d'ailleurs paraît quand on la quitte.
+  const enSaisie = () => document.activeElement?.matches("td input:not([type='checkbox'])");
+  let attend = false;
   binome.etat.surChangement(() => {
-    // Une cellule en cours de saisie n'est pas redessinée sous les doigts.
-    if (!document.activeElement?.matches("td input:not([type='checkbox'])")) dessiner();
+    if (enSaisie()) attend = true;
+    else dessiner();
     envoyer();
   });
+  $("corps").addEventListener("focusout", () =>
+    setTimeout(() => {
+      if (!attend || enSaisie()) return;
+      attend = false;
+      dessiner();
+    }),
+  );
   envoyer();
 }
 dessiner();

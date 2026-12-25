@@ -286,3 +286,103 @@ describe("cartes", () => {
     expect(json(doc).canvases.root.cardNetwork).toBeUndefined();
   });
 });
+
+describe("ordre et copie", () => {
+  it("met des éléments devant ou derrière les autres de leur canevas", () => {
+    const doc = project();
+    const [a, b, c] = ["a", "b", "c"].map((t) => S.createNote(doc, "root", 0, 0, t));
+    const ailleurs = S.createNote(doc, "autre", 0, 0, "d");
+    const z = (...ids: string[]) => ids.map((id) => json(doc).elements[id].z);
+    S.empiler(doc, [ailleurs], true);
+    S.empiler(doc, [ailleurs], true);
+    expect(z(ailleurs, a)).toEqual([1, undefined]);
+    S.empiler(doc, [a], true);
+    S.empiler(doc, [b], true);
+    expect(z(a, b, c)).toEqual([1, 2, undefined]);
+    // L'ordre entre eux reste ; un id disparu est ignoré.
+    S.empiler(doc, [b, a, "absent"], true);
+    expect(z(a, b)).toEqual([1, 2]);
+    S.empiler(doc, [b, a], false);
+    expect(z(a, b, c)).toEqual([-2, -1, undefined]);
+    S.empiler(doc, [c], false);
+    expect(z(c)).toEqual([-3]);
+    S.empiler(doc, [], true);
+    expect(z(a, b, c)).toEqual([-2, -1, -3]);
+  });
+
+  it("copie une carte avec son code et son état, sans les accords donnés à l'original", () => {
+    const doc = project();
+    const id = S.createCarte(doc, "root", 10, 20, "Météo");
+    S.appliquerCode(doc, id, { html: "<p>", css: "p{}", js: "1" }, { reseau: ["https://a.fr"] });
+    S.ecrireEtatCarte(doc, id, "n", 3);
+    S.accorderReseau(doc, id, ["https://a.fr"]);
+    const e = doc.getMap("elements").get(id) as LoroMap;
+    e.set("createur", "a1");
+    e.set("reseauRefuse", []);
+    e.set("modele", { id: "m" });
+    const [copie] = S.coller(doc, "root", S.copier(json(doc), [id, "absent"]), 5, -5);
+    expect(json(doc).elements[copie]).toEqual({
+      canvas: "root", kind: "carte", x: 15, y: 15, w: 360, h: 240, text: "Météo",
+      html: "<p>", css: "p{}", js: "1", manifeste: { reseau: ["https://a.fr"] }, etat: { n: 3 }, modele: { id: "m" },
+    });
+    // La copie vit sa vie : ses textes et son état se modifient.
+    for (const cle of ["text", "html", "css", "js"] as const) S.childText(doc, "elements", copie, cle).update("2");
+    expect(json(doc).elements[copie]).toMatchObject({ text: "2", html: "2", css: "2", js: "2" });
+    // Deux humains qui y écrivent en même temps ne s'effacent pas.
+    expect((doc.getMap("elements").get(copie) as LoroMap).get("etat")).toBeInstanceOf(LoroMap);
+    S.ecrireEtatCarte(doc, copie, "n", 4);
+    expect(json(doc).elements[id]).toMatchObject({ text: "Météo", js: "1", etat: { n: 3 } });
+  });
+
+  it("copie un portail dont le sous-canevas a disparu, sans garder le lien", () => {
+    const doc = project();
+    const { canvasId, portal } = S.createSubcanvas(doc, "root", "Détails", 0, 0);
+    doc.getMap("canvases").delete(canvasId);
+    const [copie] = S.coller(doc, "root", S.copier(json(doc), [portal]));
+    expect(json(doc).elements[copie].target).toBeUndefined();
+  });
+
+  it("copie un sous-canevas avec tout son contenu", () => {
+    const doc = project();
+    const { canvasId, portal } = S.createSubcanvas(doc, "root", "Détails", 0, 0);
+    S.createNote(doc, canvasId, 7, 8, "dedans");
+    const fond = S.createSubcanvas(doc, canvasId, "Fond", 0, 0);
+    S.createNote(doc, fond.canvasId, 1, 2, "au fond");
+    S.setCardNetwork(doc, canvasId, "all");
+    S.setCardNetwork(doc, fond.canvasId, "none");
+    const [copie] = S.coller(doc, "root", S.copier(json(doc), [portal]), 300);
+    const p = json(doc);
+    const cible = p.elements[copie].target!;
+    expect(cible).not.toBe(canvasId);
+    expect(p.elements[copie]).toMatchObject({ x: 300, y: 0, text: "Détails", kind: "portal" });
+    expect(p.canvases[cible]).toEqual({ name: "Détails", parent: "root" });
+    const dedans = Object.values(p.elements).filter((e) => e.canvas === cible);
+    expect(dedans.map((e) => e.text).sort()).toEqual(["Fond", "dedans"].sort());
+    expect(dedans.find((e) => e.text === "dedans")).toMatchObject({ x: 7, y: 8 });
+    const auFond = dedans.find((e) => e.target)!.target!;
+    expect(p.canvases[auFond]).toEqual({ name: "Fond", parent: cible, cardNetwork: "none" });
+    expect(Object.values(p.elements).filter((e) => e.canvas === auFond).map((e) => e.text)).toEqual(["au fond"]);
+  });
+});
+
+describe("sousCanevas et contenuDe", () => {
+  const doc = project();
+  const [b, a] = ["Étape 10", "Étape 2"].map((n) => S.createSubcanvas(doc, S.ROOT_CANVAS, n, 0, 0).canvasId);
+  const [d, c] = ["Zinc", "Zinc"].map((n) => S.createSubcanvas(doc, a, n, 0, 0).canvasId).sort().reverse();
+  S.createNote(doc, c, 0, 0);
+  const p = () => doc.toJSON() as S.ProjectJSON;
+
+  it("rangent les sous-canevas par nom, toujours dans le même ordre", () => {
+    expect(S.sousCanevas(p(), S.ROOT_CANVAS).map(([id]) => id)).toEqual([a, b]);
+    // À nom égal, par id, quel que soit l'ordre du document.
+    const q = p();
+    expect(S.sousCanevas(q, a).map(([id]) => id)).toEqual([c, d]);
+    q.canvases = Object.fromEntries(Object.entries(q.canvases).reverse());
+    expect(S.sousCanevas(q, a).map(([id]) => id)).toEqual([c, d]);
+    expect(S.sousCanevas(q, a)[0][1].name).toBe("Zinc");
+  });
+
+  it("comptent les éléments d'un canevas, sous-canevas compris", () => {
+    expect([S.ROOT_CANVAS, a, b, c].map((id) => S.contenuDe(p(), id))).toEqual([5, 3, 0, 1]);
+  });
+});

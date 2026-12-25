@@ -5,12 +5,15 @@ import { ProjectInfo, actorColor, api, localActor } from "../api";
 import { VUES, type Vue, lireAppareil } from "../appareil";
 import { creerCouches } from "../couche";
 import { etroite } from "../ecran";
+import { compter } from "../mots";
+import { clavierLibre } from "../saisie";
 import * as S from "../schema";
 import { agentRole, choiceName } from "../settings";
 import { regrouper } from "../quand";
 import { ProjectSync } from "../sync";
 import { notifierDemandes, nouvellesDemandes } from "../notifications";
 import Icone from "./Icone";
+import Modal from "./Modal";
 import JournalAudit from "./JournalAudit";
 import CartesTelephone from "./CartesTelephone";
 import ChatPanel, { PermissionCard } from "./ChatPanel";
@@ -56,9 +59,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   // Sélection du canevas, partagée avec « Demander à l'agent ».
   const [selected, setSelected] = createSignal<string | null>(null);
   const [attach, setAttach] = createSignal<{ n: number; items: ContextItem[] } | null>(null);
-  const ask = () => {
-    const id = selected();
-    const items = id ? contextFromSelection(st, [id]) : [];
+  const ask = (ids: string[]) => {
+    const items = contextFromSelection(st, ids);
     if (items.length === 0) return;
     setChatOpen(true);
     setVue("fil");
@@ -128,19 +130,24 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     Object.entries(st.documents)
       .filter(([, d]) => d.section === section)
       .sort(([, a], [, b]) => a.order - b.order);
-  const childCanvases = (parent: string) =>
-    Object.entries(st.canvases).filter(([, c]) => c.parent === parent);
 
   const addSection = () => {
     sync.edit((d) => S.createSection(d, "Nouvelle section", Date.now()), "nouvelle section");
   };
-  const removeSection = (id: string, name: string) => {
-    sync.edit((d) => S.deleteSection(d, id), `suppression de la section ${name}`);
-  };
-  const removeCanvas = (id: string, name: string) => {
-    if (currentCanvas() === id || S.canvasPath(st, currentCanvas()).includes(id)) setCanvas(S.ROOT_CANVAS);
-    sync.edit((d) => S.deleteCanvas(d, id), `suppression du sous-canevas ${name}`);
-  };
+  /** Une section ou un sous-canevas à supprimer avec ce qu'il contient : ce
+   * contenu ne se voit pas d'ici, l'humain confirme. Vide, il part aussitôt. */
+  const [aSupprimer, setASupprimer] = createSignal<{ titre: string; quoi: string; agir: () => void } | null>(null);
+  const supprimer = (titre: string, nom: string, n: number, mot: string, agir: () => void) =>
+    n === 0 ? agir() : setASupprimer({ titre, quoi: `« ${nom || "Sans nom"} » · ${compter(n, mot)}`, agir });
+  const removeSection = (id: string, name: string) =>
+    supprimer("Supprimer la section ?", name, docsOf(id).length, "document", () =>
+      sync.edit((d) => S.deleteSection(d, id), `suppression de la section ${name}`),
+    );
+  const removeCanvas = (id: string, name: string) =>
+    supprimer("Supprimer le sous-canevas ?", name, S.contenuDe(st, id), "élément", () => {
+      if (S.canvasPath(st, currentCanvas()).includes(id)) setCanvas(S.ROOT_CANVAS);
+      sync.edit((d) => S.deleteCanvas(d, id), `suppression du sous-canevas ${name}`);
+    });
   const addDocument = (section: string) => {
     let id = "";
     sync.edit((d) => (id = S.createDocument(d, section, "Sans titre")), "nouveau document");
@@ -150,7 +157,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   // Annuler / rétablir : seulement les changements de cet acteur, pas ceux des autres.
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Escape" && panneau()) return couches.fermer();
-    if (!(e.ctrlKey || e.metaKey)) return;
+    // Un champ annule sa propre frappe ; une fenêtre cache ce qui changerait.
+    if (!(e.ctrlKey || e.metaKey) || !clavierLibre()) return;
     const k = e.key.toLowerCase();
     if (k === "z" && !e.shiftKey) {
       e.preventDefault();
@@ -169,7 +177,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   onCleanup(() => window.clearInterval(timer));
 
   const CanvasTree = (p: { parent: string; depth: number }) => (
-    <For each={childCanvases(p.parent)}>
+    <For each={S.sousCanevas(st, p.parent)}>
       {([id, c]) => (
         <>
           <li>
@@ -234,7 +242,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
             class="project-name"
             aria-label="Nom du projet"
             value={st.meta.name}
-            onChange={(e) => sync.edit((d) => S.renameProject(d, e.currentTarget.value), "renommage")}
+            onChange={(e) => sync.edit((d) => S.renameProject(d, e.currentTarget.value), "projet renommé")}
           />
           <div class={`status ${sync.status()}`} role="status">
             {
@@ -278,7 +286,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                     class="inline"
                     aria-label="Nom de la section"
                     value={s.name}
-                    onChange={(e) => sync.edit((d) => S.renameSection(d, sid, e.currentTarget.value))}
+                    onChange={(e) => sync.edit((d) => S.renameSection(d, sid, e.currentTarget.value), "section renommée")}
                   />
                   <button class="icon" title="Nouveau document" aria-label={`Nouveau document dans ${s.name}`} onClick={() => addDocument(sid)}>
                     <Icone nom="plus" taille={16} />
@@ -455,6 +463,26 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           onSaved={(p) => setInfo(p)}
           onClose={() => setDialog(null)}
         />
+      </Show>
+      <Show when={aSupprimer()} keyed>
+        {(s) => (
+          <Modal
+            title={s.titre}
+            onClose={() => setASupprimer(null)}
+            pied={
+              <>
+                <button autofocus onClick={() => setASupprimer(null)}>
+                  Annuler
+                </button>
+                <button class="danger" onClick={() => (setASupprimer(null), s.agir())}>
+                  Supprimer
+                </button>
+              </>
+            }
+          >
+            <p class="doc-suppression">{s.quoi}</p>
+          </Modal>
+        )}
       </Show>
       <Show when={contexteDe()} keyed>
         {(c) => (

@@ -331,7 +331,7 @@ fn canvas_tools() -> Vec<Value> {
         }),
         json!({
             "name": "ajouter_note",
-            "description": "Ajoute une note sur un canevas (220×140 pixels par défaut). Sans x ni y, elle se place à droite du contenu. L'humain voit la note apparaître en direct.",
+            "description": "Ajoute une note sur un canevas (220×140 pixels par défaut). Sans x ni y, elle prend la première place libre. L'humain voit la note apparaître en direct.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -372,7 +372,7 @@ fn canvas_tools() -> Vec<Value> {
         }),
         json!({
             "name": "creer_sous_canevas",
-            "description": "Crée un sous-canevas et le portail qui y mène, sur un canevas (le principal par défaut). Sans x ni y, le portail se place à droite du contenu.",
+            "description": "Crée un sous-canevas et le portail qui y mène, sur un canevas (le principal par défaut). Sans x ni y, le portail prend la première place libre.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

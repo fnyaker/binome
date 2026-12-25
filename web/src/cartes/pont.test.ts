@@ -29,6 +29,7 @@ beforeEach(() => {
     fichiers: vi.fn(async (op: string) => ({ op })),
     ecrireFichier: vi.fn(async () => {}),
     echap: vi.fn(),
+    annuler: vi.fn(),
     erreur: vi.fn(),
     battement: vi.fn(),
     pret: vi.fn(),
@@ -277,6 +278,10 @@ describe("les signaux de la carte", () => {
   it("Échap dans la carte la rend à sa taille", () => {
     signal({ signal: "echap" });
     expect(hote.echap).toHaveBeenCalledTimes(1);
+    expect(hote.annuler).not.toHaveBeenCalled();
+    signal({ signal: "annuler" });
+    signal({ signal: "retablir" });
+    expect(vi.mocked(hote.annuler).mock.calls).toEqual([[false], [true]]);
     expect(hote.pret).not.toHaveBeenCalled();
   });
 

@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex, Weak};
 
 use axum::extract::ws::Message;
 use binome_agents::Agents;
-use binome_core::loro::{ExportMode, LoroDoc};
-use binome_core::protocol::{Frame, Peer, ServerMsg};
+use binome_core::loro::{ExportMode, IdSpan, LoroDoc, VersionVector};
+use binome_core::protocol::{Frame, Peer, ServerMsg, Version};
 use binome_core::{Actor, CoreError};
 use binome_store::{Journal, Store};
 use tokio::sync::broadcast;
@@ -65,6 +65,41 @@ pub struct Room {
     pub(crate) atelier: crate::recettes::Atelier,
     /// Les navigateurs des agents (voir `docs/navigateur.md`).
     pub(crate) navigateurs: crate::navigateur::Navigateurs,
+}
+
+/// La version du document, telle que Loro la lit dans le navigateur.
+fn versions(doc: &LoroDoc) -> Vec<Version> {
+    doc.oplog_frontiers()
+        .iter()
+        .map(|id| Version {
+            peer: id.peer.to_string(),
+            counter: id.counter,
+        })
+        .collect()
+}
+
+/// Les gestes qu'un navigateur envoie par petits pas (glisser, régler une carte).
+const CONTINUS: [&str; 4] = [
+    "déplacement",
+    "redimensionnement",
+    "état de la carte",
+    "taille de la carte",
+];
+/// Longueur maximale du résumé qu'un navigateur donne à son geste.
+const RESUME_MAX: usize = 120;
+
+/// Ce que l'interface dit du changement reçu (le message de sa validation) ;
+/// rien pour une frappe, ni quand plusieurs gestes arrivent ensemble (retour
+/// de connexion).
+fn geste(doc: &LoroDoc, before: &VersionVector, after: &VersionVector) -> Option<String> {
+    let mut dits = after.iter().flat_map(|(&pair, &fin)| {
+        let debut = before.get(&pair).copied().unwrap_or(0);
+        doc.export_json_in_id_span(IdSpan::new(pair, debut, fin.max(debut)))
+    });
+    let dit = dits.next()?.msg?;
+    dits.next()
+        .is_none()
+        .then(|| dit.chars().take(RESUME_MAX).collect())
 }
 
 impl Room {
@@ -134,16 +169,22 @@ impl Room {
     /// relaie aux autres connexions.
     pub fn apply_remote(&self, from: ConnId, actor: &Actor, update: &[u8]) -> anyhow::Result<()> {
         self.modifiable()?;
-        let (before, after) = {
+        let (before, after, geste) = {
             let doc = self.doc.lock().unwrap();
             let before = doc.oplog_vv();
             doc.import(update)?;
-            (before, doc.oplog_vv())
+            let after = doc.oplog_vv();
+            let geste = geste(&doc, &before, &after);
+            (before, after, geste)
         };
-        self.journal
-            .lock()
-            .unwrap()
-            .append(actor, "édition", update)?;
+        {
+            let journal = self.journal.lock().unwrap();
+            match geste {
+                // Ce qui s'écrit par petits pas se suit dans une même entrée.
+                Some(g) if !CONTINUS.contains(&g.as_str()) => journal.append(actor, &g, update)?,
+                g => journal.append_suite(actor, g.as_deref().unwrap_or("édition"), update)?,
+            }
+        }
         self.dirty.store(true, Ordering::Release);
         self.broadcast(
             from,
@@ -166,14 +207,15 @@ impl Room {
         f: impl FnOnce(&LoroDoc) -> Result<T, CoreError>,
     ) -> anyhow::Result<T> {
         self.modifiable()?;
-        let (out, update, before, after) = {
+        let (out, update, before, after, avant, apres) = {
             let doc = self.doc.lock().unwrap();
             let before = doc.oplog_vv();
+            let avant = versions(&doc);
             let out = f(&doc)?;
             doc.set_next_commit_message(summary);
             doc.commit();
             let update = doc.export(ExportMode::updates(&before))?;
-            (out, update, before, doc.oplog_vv())
+            (out, update, before, doc.oplog_vv(), avant, versions(&doc))
         };
         self.journal
             .lock()
@@ -184,6 +226,18 @@ impl Room {
             ENGINE_CONN,
             Message::Binary(Frame::Update(update).encode().into()),
         );
+        // L'humain voit ce qu'un agent vient d'écrire, et peut l'annuler.
+        if actor.kind == binome_core::ActorKind::Agent {
+            self.broadcast_json(
+                ENGINE_CONN,
+                &ServerMsg::Ecriture {
+                    actor: actor.clone(),
+                    summary: summary.to_string(),
+                    avant,
+                    apres,
+                },
+            );
+        }
         self.schedule_pending();
         self.cards_changed(actor, &before, &after);
         Ok(out)
@@ -282,5 +336,48 @@ impl Room {
     fn broadcast(&self, from: ConnId, msg: Message) {
         // Aucune connexion abonnée n'est pas une erreur.
         let _ = self.tx.send(Outgoing { from, msg });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Ce que le moteur lit dans une mise à jour qui valide ces messages.
+    fn lu(messages: &[Option<&str>]) -> Option<String> {
+        let (moteur, navigateur) = (LoroDoc::new(), LoroDoc::new());
+        let ecrire = |m: Option<&str>| {
+            navigateur.get_list("elements").push(1).unwrap();
+            m.inspect(|m| navigateur.set_next_commit_message(m));
+            navigateur.commit();
+        };
+        // Un geste d'avant, déjà reçu, ne compte pas.
+        ecrire(Some("avant"));
+        let envoyer = |depuis: &VersionVector| {
+            moteur
+                .import(&navigateur.export(ExportMode::updates(depuis)).unwrap())
+                .unwrap();
+        };
+        envoyer(&VersionVector::default());
+        let before = moteur.oplog_vv();
+        for m in messages {
+            ecrire(*m);
+        }
+        envoyer(&before);
+        geste(&moteur, &before, &moteur.oplog_vv())
+    }
+
+    #[test]
+    fn a_received_change_says_its_gesture() {
+        assert_eq!(
+            lu(&[Some("nouvelle note")]).as_deref(),
+            Some("nouvelle note")
+        );
+        // Une frappe ne dit rien ; plusieurs gestes d'un coup non plus.
+        assert_eq!(lu(&[None]), None);
+        assert_eq!(lu(&[Some("nouvelle note"), Some("suppression")]), None);
+        assert_eq!(lu(&[]), None);
+        // Un résumé démesuré est coupé.
+        assert_eq!(lu(&[Some(&"é".repeat(500))]), Some("é".repeat(RESUME_MAX)));
     }
 }

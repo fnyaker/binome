@@ -23,6 +23,9 @@ const NOTE_HEIGHT: f64 = 140.0;
 const MIN_SIZE: f64 = 20.0;
 /// Espace laissé entre le contenu et un élément placé automatiquement.
 const GAP: f64 = 40.0;
+/// Largeur d'une rangée d'éléments placés automatiquement : au-delà, on passe
+/// à la ligne.
+const RANGEE: f64 = 1600.0;
 
 /// Exécute l'outil de canevas `name`. `None` si ce n'est pas un outil de
 /// canevas.
@@ -57,31 +60,24 @@ fn add_note(room: &Room, agent_id: &str, args: &Value) -> Result<String, String>
     let (w, h) = (num_arg(args, "largeur")?, num_arg(args, "hauteur")?);
     check_size(w)?;
     check_size(h)?;
+    let (w, h) = (w.unwrap_or(NOTE_WIDTH), h.unwrap_or(NOTE_HEIGHT));
     let actor = caller(room, agent_id)?;
     let (canvas, canvas_name, x, y) = room.read(|doc| {
         let canvas = resolve_canvas(doc, canvas)?;
-        let (x, y) = place(doc, &canvas, x, y);
+        let (x, y) = place(doc, &canvas, x, y, (w, h));
         let name = ops::canvas_name(doc, &canvas).unwrap_or_default();
         Ok::<_, String>((canvas, name, x, y))
     })?;
     let id = room
         .edit(&actor, "note ajoutée", |doc| {
-            ops::create_element(
-                doc,
-                &canvas,
-                kind::NOTE,
-                x,
-                y,
-                w.unwrap_or(NOTE_WIDTH),
-                h.unwrap_or(NOTE_HEIGHT),
-                text,
-            )
+            ops::create_element(doc, &canvas, kind::NOTE, x, y, w, h, text)
         })
         .map_err(|e| format!("Ajout impossible : {e}"))?;
     Ok(format!(
-        "Note {id} ajoutée sur « {canvas_name} » en ({}, {}).",
+        "Note {id} ajoutée sur « {canvas_name} » en ({}, {}).{}",
         whole(x),
-        whole(y)
+        whole(y),
+        room.read(|doc| avertir_recouvrement(doc, &id))
     ))
 }
 
@@ -110,7 +106,18 @@ fn modify(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
         Ok(())
     })
     .map_err(|e| format!("Modification impossible : {e}"))?;
-    Ok(format!("Élément {id} modifié."))
+    if x.or(y).or(w).or(h).is_none() {
+        return Ok(format!("Élément {id} modifié."));
+    }
+    let e = element_or_error(room, id)?;
+    Ok(format!(
+        "Élément {id} modifié : il est en ({}, {}), {}×{}.{}",
+        whole(e.x),
+        whole(e.y),
+        whole(e.w),
+        whole(e.h),
+        room.read(|doc| avertir_recouvrement(doc, id))
+    ))
 }
 
 /// `supprimer_element` : attend l'accord de l'humain selon le mode
@@ -164,7 +171,7 @@ fn add_subcanvas(room: &Room, agent_id: &str, args: &Value) -> Result<String, St
     let actor = caller(room, agent_id)?;
     let (parent, parent_name, x, y) = room.read(|doc| {
         let parent = resolve_canvas(doc, parent)?;
-        let (x, y) = place(doc, &parent, x, y);
+        let (x, y) = place(doc, &parent, x, y, ops::PORTAIL);
         let name = ops::canvas_name(doc, &parent).unwrap_or_default();
         Ok::<_, String>((parent, name, x, y))
     })?;
@@ -174,7 +181,10 @@ fn add_subcanvas(room: &Room, agent_id: &str, args: &Value) -> Result<String, St
         })
         .map_err(|e| format!("Création impossible : {e}"))?;
     Ok(format!(
-        "Sous-canevas « {name} » créé (id {canvas}), portail {portal} sur « {parent_name} »."
+        "Sous-canevas « {name} » créé (id {canvas}), portail {portal} sur « {parent_name} » en ({}, {}).{}",
+        whole(x),
+        whole(y),
+        room.read(|doc| avertir_recouvrement(doc, &portal))
     ))
 }
 
@@ -241,25 +251,84 @@ fn elements_in_reading_order(doc: &LoroDoc, canvas: &str) -> Vec<ElementInfo> {
     infos
 }
 
-/// Où poser un élément : `x` et `y` donnés sont gardés ; celui qui manque est
-/// calculé pour mettre l'élément à droite du contenu (`x` = bord droit le plus
-/// loin + 40, `y` de l'élément qui l'atteint, le premier en ordre de lecture).
-/// Un canevas vide donne (0, 0).
-pub(crate) fn place(doc: &LoroDoc, canvas: &str, x: Option<f64>, y: Option<f64>) -> (f64, f64) {
-    if let (Some(x), Some(y)) = (x, y) {
-        return (x, y);
-    }
-    let mut spot: Option<(f64, f64)> = None;
-    let mut right = f64::NEG_INFINITY;
-    for e in elements_in_reading_order(doc, canvas) {
-        if e.x + e.w > right {
-            right = e.x + e.w;
-            spot = Some((right + GAP, e.y));
-        }
-    }
-    let (free_x, free_y) = spot.unwrap_or((0.0, 0.0));
-    (x.unwrap_or(free_x), y.unwrap_or(free_y))
+/// Où poser un élément de taille `(w, h)` : `x` et `y` donnés sont gardés tels
+/// quels ; ce qui manque est la première place libre, en ordre de lecture,
+/// dans des rangées de [`RANGEE`] pixels qui partent du coin du contenu. Seul
+/// un `x` et un `y` donnés ensemble peuvent recouvrir un élément (voir
+/// [`avertir_recouvrement`]). Un canevas vide donne (0, 0).
+pub(crate) fn place(
+    doc: &LoroDoc,
+    canvas: &str,
+    x: Option<f64>,
+    y: Option<f64>,
+    (w, h): (f64, f64),
+) -> (f64, f64) {
+    let la = elements_in_reading_order(doc, canvas);
+    let bord = |f: fn(&ElementInfo) -> f64| la.iter().map(f).reduce(f64::min).unwrap_or(0.0);
+    let (gauche, haut) = (bord(|e| e.x), bord(|e| e.y));
+    // Une place collée au contenu commence à son coin, à droite d'un élément
+    // ou sous lui.
+    let candidats = |donne: Option<f64>, debut: f64, fin: fn(&ElementInfo) -> f64| {
+        let mut l = donne.map_or_else(
+            || {
+                let apres = la.iter().map(|e| fin(e) + GAP);
+                std::iter::once(debut).chain(apres).collect()
+            },
+            |v| vec![v],
+        );
+        l.sort_by(f64::total_cmp);
+        l.dedup();
+        l
+    };
+    let xs = candidats(x, gauche, |e| e.x + e.w);
+    let ys = candidats(y, haut, |e| e.y + e.h);
+    let tient = |cx: f64| x.is_some() || y.is_some() || cx == gauche || cx + w <= gauche + RANGEE;
+    let libre = |cx: f64, cy: f64| {
+        la.iter()
+            .all(|e| !se_touchent((cx, cy, w, h), (e.x, e.y, e.w, e.h), GAP))
+    };
+    ys.iter()
+        .flat_map(|&cy| xs.iter().map(move |&cx| (cx, cy)))
+        .find(|&(cx, cy)| tient(cx) && libre(cx, cy))
+        // Une place donnée en entier est gardée, même occupée.
+        .unwrap_or((xs[0], ys[0]))
 }
+
+/// Deux boîtes `(x, y, l, h)` sont à moins de `ecart` l'une de l'autre.
+fn se_touchent(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64), ecart: f64) -> bool {
+    a.0 < b.0 + b.2 + ecart
+        && b.0 < a.0 + a.2 + ecart
+        && a.1 < b.1 + b.3 + ecart
+        && b.1 < a.1 + a.3 + ecart
+}
+
+/// Ce qu'un élément recouvre, dit à l'agent qui vient de le poser ; vide s'il
+/// ne recouvre rien.
+pub(crate) fn avertir_recouvrement(doc: &LoroDoc, id: &str) -> String {
+    let Ok(e) = ops::element_info(doc, id) else {
+        return String::new();
+    };
+    let boite = |e: &ElementInfo| (e.x, e.y, e.w, e.h);
+    let dessous: Vec<String> = elements_in_reading_order(doc, &e.canvas)
+        .iter()
+        .filter(|a| a.id != e.id && se_touchent(boite(&e), boite(a), 0.0))
+        .map(designation)
+        .collect();
+    if dessous.is_empty() {
+        return String::new();
+    }
+    let reste = match dessous.len().saturating_sub(RECOUVERTS) {
+        0 => String::new(),
+        n => format!(" et {n} de plus"),
+    };
+    format!(
+        " Attention : il recouvre {}{reste}. Déplace-le avec modifier_element.",
+        dessous[..dessous.len().min(RECOUVERTS)].join(", ")
+    )
+}
+
+/// Combien d'éléments recouverts sont nommés.
+const RECOUVERTS: usize = 3;
 
 fn count_label(n: usize) -> String {
     match n {
@@ -499,32 +568,110 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_free_spot_is_to_the_right_of_the_content() {
-        let doc = project();
-        assert_eq!(place(&doc, ROOT_CANVAS, None, None), (0.0, 0.0));
-        ops::create_element(&doc, ROOT_CANVAS, "note", 10.0, 20.0, 100.0, 50.0, "").unwrap();
-        // x = max(x + w) + 40, y de l'élément qui atteint ce max.
-        assert_eq!(place(&doc, ROOT_CANVAS, None, None), (150.0, 20.0));
-        ops::create_element(&doc, ROOT_CANVAS, "note", 200.0, 300.0, 10.0, 10.0, "").unwrap();
-        assert_eq!(place(&doc, ROOT_CANVAS, None, None), (250.0, 300.0));
-        // Un x ou un y donné seul est gardé.
-        assert_eq!(place(&doc, ROOT_CANVAS, Some(-5.0), None), (-5.0, 300.0));
-        assert_eq!(place(&doc, ROOT_CANVAS, None, Some(7.5)), (250.0, 7.5));
-        assert_eq!(place(&doc, ROOT_CANVAS, Some(1.0), Some(2.0)), (1.0, 2.0));
-        // Un autre canevas ne compte pas.
-        let (sub, _) = ops::create_subcanvas(&doc, ROOT_CANVAS, "S", 0.0, 0.0).unwrap();
-        assert_eq!(place(&doc, &sub, None, None), (0.0, 0.0));
-        assert_eq!(place(&doc, &sub, Some(9.0), None), (9.0, 0.0));
+    const TAILLE: (f64, f64) = (100.0, 50.0);
+
+    fn poser(doc: &LoroDoc, canvas: &str, (x, y, w, h): (f64, f64, f64, f64)) -> String {
+        ops::create_element(doc, canvas, "note", x, y, w, h, "n").unwrap()
     }
 
     #[test]
-    fn on_a_tie_the_first_element_in_reading_order_gives_the_height() {
+    fn a_free_spot_is_the_first_one_in_reading_order() {
         let doc = project();
-        ops::create_element(&doc, ROOT_CANVAS, "note", 100.0, 80.0, 100.0, 10.0, "").unwrap();
-        ops::create_element(&doc, ROOT_CANVAS, "note", 150.0, 30.0, 50.0, 10.0, "").unwrap();
-        ops::create_element(&doc, ROOT_CANVAS, "note", 0.0, 0.0, 10.0, 10.0, "").unwrap();
-        assert_eq!(place(&doc, ROOT_CANVAS, None, None), (240.0, 30.0));
+        let libre = |x, y| place(&doc, ROOT_CANVAS, x, y, TAILLE);
+        assert_eq!(libre(None, None), (0.0, 0.0));
+        poser(&doc, ROOT_CANVAS, (10.0, 20.0, 100.0, 50.0));
+        // À droite, à 40 pixels.
+        assert_eq!(libre(None, None), (150.0, 20.0));
+        // Un trou trop étroit ne sert pas ; assez large, si.
+        poser(&doc, ROOT_CANVAS, (289.0, 20.0, 100.0, 50.0));
+        assert_eq!(libre(None, None), (429.0, 20.0));
+        assert_eq!(
+            place(&doc, ROOT_CANVAS, None, None, (99.0, 50.0)),
+            (150.0, 20.0)
+        );
+        // Un x ou un y donné seul est gardé, et ne recouvre rien.
+        assert_eq!(libre(Some(-5.0), None), (-5.0, 110.0));
+        assert_eq!(libre(None, Some(30.0)), (429.0, 30.0));
+        // Sous le contenu, le bord gauche est libre.
+        assert_eq!(libre(None, Some(500.0)), (10.0, 500.0));
+        // Donnés tous les deux, ils sont gardés, même occupés.
+        assert_eq!(libre(Some(11.0), Some(21.0)), (11.0, 21.0));
+        // Un autre canevas ne compte pas.
+        let (sub, _) = ops::create_subcanvas(&doc, ROOT_CANVAS, "S", 0.0, 0.0).unwrap();
+        assert_eq!(place(&doc, &sub, None, None, TAILLE), (0.0, 0.0));
+        assert_eq!(place(&doc, &sub, Some(9.0), None, TAILLE), (9.0, 0.0));
+    }
+
+    #[test]
+    fn a_full_row_goes_on_below() {
+        let doc = project();
+        let note = (NOTE_WIDTH, NOTE_HEIGHT);
+        for _ in 0..8 {
+            let (x, y) = place(&doc, ROOT_CANVAS, None, None, note);
+            poser(&doc, ROOT_CANVAS, (x, y, note.0, note.1));
+        }
+        let mut places: Vec<_> = elements_in_reading_order(&doc, ROOT_CANVAS)
+            .iter()
+            .map(|e| (e.x, e.y))
+            .collect();
+        // Six par rangée : la sixième finit à 1520, la septième dépasserait 1600.
+        assert_eq!(
+            places.split_off(5),
+            [(1300.0, 0.0), (0.0, 180.0), (260.0, 180.0)]
+        );
+        // Un élément plus large qu'une rangée va au début de la suivante.
+        assert_eq!(
+            place(&doc, ROOT_CANVAS, None, None, (2000.0, 10.0)),
+            (0.0, 360.0)
+        );
+        // Une rangée se remplit jusqu'à son bord, compris.
+        assert_eq!(
+            place(&doc, ROOT_CANVAS, None, None, (1080.0, 10.0)),
+            (520.0, 180.0)
+        );
+        // Une hauteur donnée n'a pas de bord droit.
+        assert_eq!(
+            place(&doc, ROOT_CANVAS, None, Some(0.0), note),
+            (1560.0, 0.0)
+        );
+    }
+
+    #[test]
+    fn boxes_touch_when_closer_than_the_gap() {
+        let a = (0.0, 0.0, 10.0, 10.0);
+        for (b, attendu) in [
+            ((9.0, 9.0, 5.0, 5.0), true),
+            ((10.0, 0.0, 5.0, 5.0), false),
+            ((-5.0, 0.0, 5.0, 5.0), false),
+            ((0.0, 10.0, 5.0, 5.0), false),
+            ((0.0, -5.0, 5.0, 5.0), false),
+        ] {
+            assert_eq!(se_touchent(a, b, 0.0), attendu, "{b:?}");
+            assert_eq!(se_touchent(b, a, 0.0), attendu, "{b:?}");
+            assert!(se_touchent(a, b, 1.0), "{b:?}");
+        }
+    }
+
+    #[test]
+    fn an_agent_learns_what_it_covers() {
+        let doc = project();
+        let id = poser(&doc, ROOT_CANVAS, (0.0, 0.0, 100.0, 100.0));
+        let dit = || avertir_recouvrement(&doc, &id);
+        poser(&doc, ROOT_CANVAS, (100.0, 0.0, 100.0, 100.0));
+        assert_eq!(dit(), "");
+        assert_eq!(avertir_recouvrement(&doc, "absent"), "");
+        let un = poser(&doc, ROOT_CANVAS, (1.0, 1.0, 10.0, 10.0));
+        assert_eq!(
+            dit(),
+            format!(
+                " Attention : il recouvre la note « n » ({un}). Déplace-le avec modifier_element."
+            )
+        );
+        for i in 2..5 {
+            poser(&doc, ROOT_CANVAS, (1.0, f64::from(i), 10.0, 10.0));
+        }
+        assert!(dit().contains(") et 1 de plus. Déplace"), "{}", dit());
+        assert_eq!(dit().matches("la note").count(), 3);
     }
 
     fn element(kind: &str, text: &str) -> ElementInfo {

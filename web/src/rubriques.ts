@@ -35,7 +35,6 @@ const APPLICATION: Rubrique[] = [
     icone: "agent",
     reglages: [
       { nom: "Harness", mots: "modèle effort contexte max compacter détection par défaut claude codex opencode" },
-      { nom: "Les agents écrivent", mots: "suggestion directe" },
       { nom: "Échanges entre agents avant pause", mots: "relais garde-fou" },
       { nom: "Sous-agents par agent" },
       { nom: "Délai des observations (ms)" },

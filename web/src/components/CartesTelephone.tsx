@@ -39,7 +39,8 @@ export default function CartesTelephone(props: {
   const noter = () => {
     let id = "";
     sync.edit((d) => (id = S.createNote(d, props.canvasId, 0, 0)), "nouvelle note");
-    props.onOuvrir(id);
+    // Lecture seule : rien n'a été écrit.
+    if (id) props.onOuvrir(id);
   };
 
   return (
@@ -117,7 +118,7 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: AgentNomme[] })
   const [fenetre, setFenetre] = createSignal<"code" | "reglages" | null>(null);
   const reglages = () => setFenetre("reglages");
   const fermer = () => setFenetre(null);
-  const ecrire = (v: string) => sync.edit((d) => S.childText(d, "elements", props.id, "text").update(v));
+  const ecrire = (v: string) => sync.edit((d) => S.childText(d, "elements", props.id, "text").update(v), undefined, props.id);
   const entete = (actions?: JSX.Element) => (
     <header class="carte-entete">
       <Icone nom={iconeDe(el())} />
