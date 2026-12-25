@@ -50,8 +50,9 @@ pub(crate) enum Lu {
     Autre,
 }
 
-fn dossier() -> OFlags {
-    OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC
+/// De quoi ouvrir un dossier sans jamais suivre de lien.
+pub(super) fn dossier() -> OFlags {
+    OFlags::from_iter([OFlags::DIRECTORY, OFlags::NOFOLLOW, OFlags::CLOEXEC])
 }
 
 /// Le dossier et le nom d'un chemin relatif.
@@ -77,7 +78,7 @@ pub(crate) fn ouvrir_dossier(racine: &Path, relatif: &str, creer: bool) -> io::R
 
 /// Ouvre un fichier ordinaire du dossier `ici` ; un tube n'attend pas.
 fn ouvrir_fichier(ici: &OwnedFd, nom: &str) -> io::Result<Option<(File, Stat)>> {
-    let options = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let options = OFlags::from_iter([OFlags::NOFOLLOW, OFlags::NONBLOCK, OFlags::CLOEXEC]);
     let f = match rustix::fs::openat(ici, nom, options, Mode::empty()) {
         // Un lien, ou une socket.
         Err(rustix::io::Errno::LOOP | rustix::io::Errno::NXIO) => return Ok(None),
@@ -89,8 +90,8 @@ fn ouvrir_fichier(ici: &OwnedFd, nom: &str) -> io::Result<Option<(File, Stat)>> 
 
 /// Une erreur qui dit que le chemin ne mène à rien.
 fn absent(e: &io::Error) -> bool {
+    // Un lien au milieu du chemin : « pas un dossier ».
     matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
-        || e.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error())
 }
 
 /// Lit un fichier de la racine, `max` octets au plus.
@@ -102,17 +103,19 @@ pub(crate) fn lire(racine: &Path, relatif: &str, max: u64) -> io::Result<Lu> {
         Err(e) => Err(e),
         Ok(None) => Ok(Lu::Autre),
         Ok(Some((f, s))) => {
-            let mut octets = Vec::new();
-            if s.st_size as u64 <= max {
-                f.take(max + 1).read_to_end(&mut octets)?;
-                // Il grossit pendant qu'on le lit.
-                if octets.len() as u64 <= max {
-                    return Ok(Lu::Fichier(fiche(&s), Some(octets)));
-                }
-            }
-            Ok(Lu::Fichier(fiche(&s), None))
+            let court = s.st_size as u64 <= max;
+            let octets = if court { au_plus(f, max)? } else { None };
+            Ok(Lu::Fichier(fiche(&s), octets))
         }
     }
+}
+
+/// Tout ce que `f` contient, s'il n'a pas plus de `max` octets : il peut
+/// grossir pendant qu'on le lit.
+fn au_plus(f: impl Read, max: u64) -> io::Result<Option<Vec<u8>>> {
+    let mut octets = Vec::new();
+    f.take(max + 1).read_to_end(&mut octets)?;
+    Ok((octets.len() as u64 <= max).then_some(octets))
 }
 
 /// Le début d'un fichier du dossier ouvert `ici`, `max` octets au plus.
@@ -133,11 +136,16 @@ pub(crate) fn ecrire(racine: &Path, relatif: &str, octets: &[u8]) -> io::Result<
     let droits = match rustix::fs::statat(&ici, nom, AtFlags::SYMLINK_NOFOLLOW) {
         Ok(s) if sorte(&s) == FileType::RegularFile => Some(Mode::from_raw_mode(s.st_mode)),
         Ok(_) => return Err(io::Error::other("ce n'est pas un fichier")),
-        Err(e) if e.kind() == ErrorKind::NotFound => None,
-        Err(e) => return Err(e.into()),
+        // Pas encore là ; une autre erreur se redira en le posant.
+        Err(_) => None,
     };
     let temporaire = format!("{EN_COURS}{}", binome_core::new_id());
-    let options = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC;
+    let options = OFlags::from_iter([
+        OFlags::WRONLY,
+        OFlags::CREATE,
+        OFlags::EXCL,
+        OFlags::CLOEXEC,
+    ]);
     let f = rustix::fs::openat(&ici, &temporaire, options, Mode::from_raw_mode(0o666))?;
     let pose = || -> io::Result<()> {
         let mut f = File::from(f);
@@ -209,6 +217,9 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let r = d.path();
         assert_eq!(lire(r, "a/b/c.txt", 9).unwrap(), Lu::Absent);
+        assert!(!r.join("a").exists(), "lire ne crée rien");
+        // Une vraie erreur n'est pas une absence.
+        assert!(lire(r, &"x".repeat(300), 9).is_err());
         ecrire(r, "a/b/c.txt", b"123456789").unwrap();
         let Lu::Fichier(f, Some(o)) = lire(r, "a/b/c.txt", 9).unwrap() else {
             panic!()
@@ -264,6 +275,20 @@ mod tests {
         supprimer(r, "lien").unwrap();
         assert!(dehors.path().join("secret").exists());
         assert!(!r.join("lien").is_symlink());
+    }
+
+    #[test]
+    fn a_file_that_grows_is_not_cut_in_silence() {
+        assert_eq!(au_plus(&b"1234"[..], 4).unwrap().unwrap(), b"1234");
+        assert_eq!(au_plus(&b"12345"[..], 4).unwrap(), None);
+        assert_eq!(au_plus(&b""[..], 0).unwrap().unwrap(), b"");
+    }
+
+    #[test]
+    fn a_failed_write_leaves_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        assert!(ecrire(d.path(), &"x".repeat(300), b"x").is_err());
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 0);
     }
 
     #[test]

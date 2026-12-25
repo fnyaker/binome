@@ -1,9 +1,9 @@
 //! Comparer deux textes et fusionner à trois, ligne à ligne.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::Serialize;
-use similar::{Algorithm, DiffTag, TextDiff, TextMerge, capture_diff_slices_deadline};
+use similar::{DiffTag, TextDiff, TextMerge};
 
 /// Un texte conçu pour être lent à comparer s'arrête là : le compte des
 /// lignes est alors moins fin, jamais faux.
@@ -15,8 +15,10 @@ const CONTEXTE: usize = 3;
 pub(crate) fn compter(avant: &str, apres: &str) -> (u32, u32) {
     let a: Vec<&str> = avant.split_inclusive('\n').collect();
     let b: Vec<&str> = apres.split_inclusive('\n').collect();
-    let fin = Instant::now() + DELAI;
-    capture_diff_slices_deadline(Algorithm::Myers, &a, &b, Some(fin))
+    TextDiff::configure()
+        .timeout(DELAI)
+        .diff_slices(&a, &b)
+        .ops()
         .iter()
         .filter(|op| op.tag() != DiffTag::Equal)
         .fold((0, 0), |(plus, moins), op| {

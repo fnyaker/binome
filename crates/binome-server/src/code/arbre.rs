@@ -36,7 +36,7 @@ const MAX_PROFONDEUR: usize = 64;
 const MAX_REGLES: u64 = 256 * 1024;
 /// Au plus autant d'entrées dans la liste d'un dossier.
 pub(crate) const MAX_ENTREES: usize = 2000;
-/// Au-delà de 1 Mio, un fichier se liste sans s'ouvrir.
+/// Au-delà de 1 Mio, un fichier se liste mais ne s'ouvre pas.
 pub(crate) const MAX_OUVERT: u64 = 1024 * 1024;
 
 /// Les règles `.gitignore` d'une racine, du dossier le plus haut au plus
@@ -91,9 +91,13 @@ impl Regles {
 }
 
 fn ouvrir_sous(ici: &OwnedFd, nom: &str) -> io::Result<OwnedFd> {
-    use rustix::fs::{Mode, OFlags};
-    let options = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-    Ok(rustix::fs::openat(ici, nom, options, Mode::empty())?)
+    let sans_droits = rustix::fs::Mode::empty();
+    Ok(rustix::fs::openat(
+        ici,
+        nom,
+        disque::dossier(),
+        sans_droits,
+    )?)
 }
 
 fn joindre(dossier: &str, nom: &str) -> String {
@@ -101,6 +105,16 @@ fn joindre(dossier: &str, nom: &str) -> String {
         nom.to_string()
     } else {
         format!("{dossier}/{nom}")
+    }
+}
+
+impl Arbre {
+    /// Un dossier qui ne s'ouvre pas : disparu entre-temps, il n'y a rien à
+    /// en dire ; illisible, le parcours n'a pas tout vu.
+    fn manque(&mut self, e: &io::Error) {
+        if e.kind() != ErrorKind::NotFound {
+            self.tronque = true;
+        }
     }
 }
 
@@ -201,8 +215,7 @@ fn descendre(
             FileType::Directory if regles.pile.len() < MAX_PROFONDEUR => {
                 match ouvrir_sous(ici, &nom) {
                     Ok(sous) => descendre(&sous, &chemin, regles, arbre, reste),
-                    Err(e) if e.kind() == ErrorKind::NotFound => {}
-                    Err(_) => arbre.tronque = true,
+                    Err(e) => arbre.manque(&e),
                 }
             }
             FileType::Directory => arbre.tronque = true,
@@ -320,13 +333,9 @@ pub(crate) fn lister(
         }
         let taille = if dossier { 0 } else { s.st_size as u64 };
         let sorte = (!dossier).then(|| {
-            // Le début suffit, et un lien se lit par ce qu'il vise.
-            let debut = if lien || taille > MAX_OUVERT {
-                Vec::new()
-            } else {
-                let lu = disque::debut(&ici, &nom, DEBUT_TEXTE as u64);
-                lu.ok().flatten().unwrap_or_default()
-            };
+            // Le début suffit ; d'un lien, rien ne se lit.
+            let lu = disque::debut(&ici, &nom, DEBUT_TEXTE as u64);
+            let debut = lu.ok().flatten().unwrap_or_default();
             sorte(&nom, taille, &debut)
         });
         out.push(Entree {
@@ -396,6 +405,7 @@ mod tests {
             ("src/prive/y", ""),
             ("src/sortie/z", ""),
             ("gen.rs", ""),
+            ("z/gen.rs", ""),
         ]);
         assert_eq!(
             vus(&d, ""),
@@ -408,6 +418,7 @@ mod tests {
                 "src/prive/y",
                 "src/utile.log",
                 "src/z.garde",
+                "z/gen.rs",
             ]
         );
         // D'un sous-dossier, les règles du dessus comptent aussi.
@@ -422,7 +433,7 @@ mod tests {
         );
         assert!(vus(&d, "prive").is_empty());
         let a = parcourir(d.path(), "").unwrap();
-        assert_eq!(a.dossiers, ["", ".binome", "src", "src/prive"]);
+        assert_eq!(a.dossiers, ["", ".binome", "src", "src/prive", "z"]);
         assert_eq!(a.fichiers["a.rs"].taille, 3);
         assert!(a.fichiers["a.rs"].date > 0);
         // Fichier par fichier, la même réponse.
@@ -465,6 +476,24 @@ mod tests {
         std::fs::write(dehors.path().join("regles"), "d\n").unwrap();
         symlink(dehors.path().join("regles"), d.path().join(".gitignore")).unwrap();
         assert!(vus(&d, "").contains(&"d".to_string()));
+    }
+
+    #[test]
+    fn a_long_gitignore_is_read_to_its_end() {
+        let regles = format!("{}\nx\n", "#".repeat(5000));
+        let d = banc(&[(".gitignore", &regles), ("x", ""), ("y", "")]);
+        assert_eq!(vus(&d, ""), [".gitignore", "y"]);
+    }
+
+    #[test]
+    fn a_vanished_folder_is_nothing_an_unreadable_one_is_said() {
+        let mut a = Arbre::default();
+        a.manque(&ErrorKind::NotFound.into());
+        assert!(!a.tronque);
+        a.manque(&ErrorKind::PermissionDenied.into());
+        assert!(a.tronque);
+        a.manque(&ErrorKind::NotFound.into());
+        assert!(a.tronque);
     }
 
     #[test]

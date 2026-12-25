@@ -1,7 +1,6 @@
 //! Lire : la liste d'un dossier, un fichier, une image, la recherche, et
 //! l'avant et l'après d'une version.
 
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -69,18 +68,10 @@ pub(super) fn refuser_git(relatif: &str) -> Result<(), Echec> {
 fn resoudre(racine: &Path, relatif: &str) -> Option<String> {
     let mut reste: Vec<&str> = Vec::new();
     let mut ici = relatif;
-    loop {
-        match racine.join(ici).symlink_metadata() {
-            Err(e)
-                if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
-                    && !ici.is_empty() =>
-            {
-                let (parent, nom) = ici.rsplit_once('/').unwrap_or(("", ici));
-                reste.push(nom);
-                ici = parent;
-            }
-            _ => break,
-        }
+    while !ici.is_empty() && racine.join(ici).symlink_metadata().is_err() {
+        let (parent, nom) = ici.rsplit_once('/').unwrap_or(("", ici));
+        reste.push(nom);
+        ici = parent;
     }
     let reel = racine.join(ici).canonicalize().ok()?;
     let reel = reel.strip_prefix(racine).ok()?.to_str()?;
