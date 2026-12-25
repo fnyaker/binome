@@ -42,7 +42,8 @@ test("une note observée prévient l'agent quand l'humain a fini, et le bouton e
   // Le bouton, lui, a son propre point : un changement attend l'agent.
   await expect(bouton).toHaveAttribute("aria-label", "Notifier l'agent : 1 changement en attente");
   await expect(bouton.locator(".badge")).toHaveText("1");
-  await expect(page.getByLabel("Agent à notifier")).toHaveValue("");
+  // Un seul agent : rien à choisir.
+  await expect(page.getByLabel("Agent à notifier")).toHaveCount(0);
   await bouton.click();
   const notification = messages(page).filter({ hasText: "Changements du canevas depuis ta dernière notification" });
   await expect(notification.first()).toHaveAttribute("data-author-kind", "human");

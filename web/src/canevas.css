@@ -1,0 +1,405 @@
+/* Le canevas, ses éléments, les cartes et leurs fenêtres, les documents
+ * (docs/cartes.md § 11, docs/telephone.md). Jetons du thème seulement. */
+
+.canvas-area { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+
+/* ---- Barre haute : une ligne, quelle que soit la largeur ---- */
+.canevas-barre {
+  container: barre / inline-size; position: relative; z-index: var(--z-menu); flex: none;
+  display: flex; align-items: center; gap: var(--space-8); height: 48px; padding: 0 var(--space-12);
+  background: var(--glass-thick); border-bottom: 1px solid var(--glass-line);
+}
+.crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); overflow: hidden; color: var(--text-dim); }
+.crumbs button.link {
+  display: block; flex: 0 1 auto; min-width: 3em; padding: var(--space-4) var(--space-8); color: var(--text-dim);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.crumbs button.link:focus-visible { outline-offset: -2px; }
+.crumbs button.link.active { flex-shrink: .4; background: none; color: var(--text); }
+.temoin { flex: none; display: grid; place-items: center; width: var(--icon-button); height: var(--icon-button); color: var(--text-dim); }
+
+/* Des commandes réunies dans une même pilule. */
+.commandes, .dock { display: flex; align-items: center; gap: var(--space-2); flex: none; }
+.commandes button.icon { width: var(--control-h-small); height: var(--control-h-small); border-radius: var(--radius-pill); }
+
+/* « Notifier l'agent » : le bouton, son compteur et le choix de l'agent en un
+   seul contrôle. */
+.notifier {
+  flex: none; display: flex; align-items: stretch; height: var(--control-h-small);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--surface-2);
+}
+.notifier > * { border: 0; min-height: 0; background-color: transparent; border-radius: var(--radius-pill); font-size: var(--size-13); }
+.notify-agent { padding: 0 var(--space-12); }
+.notify-agent:disabled { opacity: 1; color: var(--text-dim); }
+.notify-agent:disabled:hover { background: none; }
+.notifier select { width: 11em; padding: 0 var(--space-32) 0 var(--space-12); }
+.notifier:has(select) .notify-agent { border-radius: var(--radius-pill) 0 0 var(--radius-pill); }
+.notifier select { border-left: 1px solid var(--line-strong); border-radius: 0 var(--radius-pill) var(--radius-pill) 0; }
+@container barre (max-width: 640px) {
+  .notifier-texte { display: none; }
+  /* Le nom de l'agent se lit dans la liste ; ici, son chevron suffit. */
+  .notifier select { width: 34px; padding: 0 0 0 34px; background-position: right 15px center, right 10px center; }
+}
+
+@container barre (max-width: 280px) { .temoin, .canevas-barre > .commandes { display: none; } }
+
+/* ---- Petit volet accroché à un bouton ---- */
+.menu-bouton { position: relative; flex: none; display: flex; }
+.menu-volet {
+  position: absolute; top: calc(100% + var(--space-4)); right: 0; z-index: var(--z-menu); width: max-content; min-width: 200px;
+  max-width: min(320px, 90vw); outline: none; color: var(--text);
+}
+button.menu-ligne, label.menu-ligne {
+  display: flex; align-items: center; justify-content: flex-start; gap: var(--space-8); width: 100%;
+  min-height: var(--control-h-small); padding: var(--space-4) var(--space-8); border: 0; border-radius: var(--radius-menu-item);
+  background: none; font-size: var(--size-14); font-weight: 500; cursor: pointer;
+}
+.menu-ligne:hover { background: var(--hover); }
+.menu-volet .etiquette { padding: var(--space-8) var(--space-8) var(--space-4); }
+.reseau-cartes { margin: 0; padding: 0; border: 0; }
+.menu-observations { display: grid; margin-top: var(--space-4); border-top: 1px solid var(--line); }
+.menu-observations .observed-tags { padding: 0 var(--space-8) var(--space-8); }
+
+/* ---- La vue et ce qui flotte dessus ---- */
+.canevas-scene { container: scene / inline-size; position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden; }
+/* Déplacement et zoom : aucune transition, c'est de la manipulation directe (MOT-06). */
+.viewport {
+  position: relative; flex: 1; overflow: hidden; cursor: grab;
+  background-color: var(--ground);
+  background-image: radial-gradient(circle, var(--line) 1px, transparent 1px);
+  touch-action: none;
+}
+.viewport:active { cursor: grabbing; }
+.world { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 1px; height: 1px; }
+/* Un fichier survole le canevas : l'anneau d'accent dit qu'on peut le déposer. */
+.viewport.survol { box-shadow: inset 0 0 0 2px var(--accent-ink); }
+.avis-depot {
+  position: absolute; left: 50%; top: var(--space-16); transform: translateX(-50%); z-index: var(--z-notice);
+  display: flex; align-items: center; gap: var(--space-8); margin: 0; width: max-content; max-width: 94%;
+  background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-cover);
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-12);
+}
+
+/* En bas : la barre d'outils, au centre tant qu'il y a la place, et le zoom à droite. */
+.canevas-bas {
+  position: absolute; inset: auto var(--space-12) var(--space-12); z-index: var(--z-cursor); pointer-events: none;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); gap: var(--space-8); align-items: center;
+}
+.dock, .canevas-bas .commandes {
+  pointer-events: auto; padding: var(--space-4); background: var(--glass-thick);
+  border: 1px solid var(--glass-line); border-radius: var(--radius-pill); box-shadow: var(--shadow-2);
+}
+.dock { grid-column: 2; }
+.dock button { border-color: transparent; background: none; padding: 0 var(--space-12); font-size: var(--size-13); gap: var(--space-4); }
+.dock button:not(:disabled):hover { background: var(--hover); }
+.dock .court { display: none; }
+.dock .ask-agent, .dock .ask-agent:not(:disabled):hover { margin-left: var(--space-4); background: var(--button-surface); color: var(--on-button); }
+/* Sans sélection, le bouton s'efface sans devenir illisible. */
+.dock .ask-agent:disabled { opacity: 1; background: var(--surface-2); color: var(--text-dim); }
+.canevas-bas .zoom { grid-column: 3; justify-self: end; }
+.zoom-taux { width: 4.6em; padding: 0; border: 0; background: none; color: var(--text-dim); font-size: var(--size-12); font-weight: 500; }
+.zoom-taux:hover { background: var(--hover); color: var(--text); }
+@container scene (max-width: 800px) {
+  .dock button:not(.ask-agent) { padding: 0; width: var(--control-h); }
+  .dock button:not(.ask-agent) span { display: none; }
+}
+@container scene (max-width: 560px) {
+  .dock .ask-agent { padding: 0; width: var(--control-h); }
+  .dock .ask-agent .long { display: none; }
+}
+@container scene (max-width: 420px) { .zoom-taux { display: none; } }
+
+/* Moins qu'un téléphone de large (trois colonnes sur un petit écran) : le zoom
+   passe au-dessus de la barre d'outils, qui se partage la place. */
+@container scene (max-width: 370px) {
+  .canevas-bas { grid-template-columns: minmax(0, 1fr); inset: auto var(--space-4) var(--space-4); }
+  .dock, .canevas-bas .zoom { grid-column: 1; }
+  .canevas-bas .zoom { grid-row: 1; }
+  .dock button:not(.ask-agent), .dock .ask-agent { flex: 1 1 0; width: auto; min-width: 0; }
+}
+
+/* ---- Canevas vide : les premières actions ---- */
+.empty-hint {
+  position: absolute; inset: 0 0 72px; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-16);
+  padding: var(--space-16); text-align: center; color: var(--text-dim);
+}
+.empty-hint h2 { color: var(--text); }
+.empty-hint p { margin: 0; }
+.premiers-pas { display: grid; grid-template-columns: repeat(3, minmax(0, 190px)); gap: var(--space-12); }
+.premiers-pas button {
+  pointer-events: auto; display: grid; justify-items: start; align-content: start; justify-content: start; gap: var(--space-4); padding: var(--space-16);
+  background: var(--glass-1); border: 1px solid var(--glass-line); border-radius: var(--radius-card);
+  box-shadow: inset 0 1px 0 var(--glass-beam), var(--shadow-1); text-align: left; white-space: normal; font-weight: 400;
+}
+.premiers-pas button:hover { background: var(--surface-2); border-color: var(--line-strong); }
+.premiers-pas .icone { color: var(--accent-ink); margin-bottom: var(--space-4); }
+@container scene (max-width: 520px) {
+  .premiers-pas { grid-template-columns: minmax(0, 300px); width: 100%; justify-content: center; }
+  .premiers-pas button { grid-template-columns: auto 1fr; column-gap: var(--space-12); padding: var(--space-12) var(--space-16); }
+  .premiers-pas .icone { grid-row: span 2; align-self: center; margin: 0; }
+}
+
+/* ---- Éléments : cartes à 20 px, verre de niveau 1 sans flou (SHP-06, SHP-07) ---- */
+.element {
+  position: absolute; left: 0; top: 0; padding: 0;
+  display: flex; flex-direction: column;
+  background: var(--glass-1);
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 1px 0 var(--glass-beam), var(--shadow-1), 0 0 0 2px var(--remote);
+  cursor: default;
+}
+.element.carte { background: var(--surface-1); padding: 0; }
+/* Un sous-canevas se distingue par sa forme et son étiquette, pas par une teinte (COL-02). */
+.element.portal { background: var(--surface-2); border-color: var(--line-strong); }
+/* Sélection : anneau à l'encre de l'accent, visible en clair comme en sombre (COL-07).
+   L'élément choisi passe devant ceux qui le couvrent. */
+.element.selected { z-index: var(--z-cursor); border-color: var(--accent-ink); box-shadow: inset 0 1px 0 var(--glass-beam), var(--shadow-1), 0 0 0 1px var(--accent-ink); }
+.element:has(.menu-volet) { z-index: var(--z-menu); }
+.element.saisi { box-shadow: var(--shadow-2), 0 0 0 3px var(--accent-ink); }
+
+.element .handle {
+  position: relative; flex: none; display: flex; align-items: center; gap: var(--space-8); height: 36px;
+  padding: 0 var(--space-4) 0 var(--space-12); color: var(--text-dim); cursor: grab; user-select: none;
+}
+.element.carte .handle { border-bottom: 1px solid var(--line); }
+.element.agrandie .handle { cursor: default; }
+/* Le titre ne prend que sa largeur : le reste de l'en-tête sert à déplacer. */
+.carte-titre {
+  field-sizing: content; flex: 0 1 auto; min-width: 3em; max-width: 100%; min-height: 0; margin: 0; padding: var(--space-2) var(--space-4);
+  border: 0; border-radius: var(--radius-menu-item); background: none; text-overflow: ellipsis;
+  font-family: var(--font-display); font-weight: 600; font-size: var(--size-13); color: var(--text);
+}
+.element .carte-titre { margin-left: calc(-1 * var(--space-4)); }
+.carte-titre:focus-visible { outline-offset: -1px; }
+
+/* Les actions paraissent au survol, à la sélection et au focus ; le titre a
+   toute la largeur le reste du temps. */
+.actions-carte { flex: none; margin-left: auto; display: flex; align-items: center; }
+.actions-carte > button.icon, .actions-carte .menu-bouton > button { min-width: 26px; min-height: 26px; }
+.element:not(.agrandie) .actions-carte { position: absolute; right: var(--space-4); opacity: 0; }
+.element:not(.agrandie):is(.selected, :focus-within, :has(.menu-volet)) .actions-carte { position: static; opacity: 1; }
+@media (hover: hover) { .element:not(.agrandie):hover .actions-carte { position: static; opacity: 1; } }
+
+.element textarea {
+  flex: 1; min-height: 0; border: 0; resize: none; background: transparent; border-radius: 0 0 var(--radius-card) var(--radius-card);
+  padding: var(--space-2) var(--space-16) var(--space-12) var(--space-12); outline: none; font-size: var(--size-14); line-height: 1.45;
+}
+.portal-body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 0 var(--space-12) var(--space-12); }
+.portal-body input { border: 0; background: none; padding: 0; min-height: 0; font-family: var(--font-display); font-size: var(--size-17); font-weight: 600; }
+.portal-pied { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
+.portal-pied button { min-height: 28px; padding: 0 var(--space-8) 0 var(--space-12); font-size: var(--size-13); gap: var(--space-2); }
+
+/* Le coin qui redimensionne : un arc parallèle à celui de l'élément. */
+.resize { position: absolute; right: 0; bottom: 0; width: 20px; height: 20px; cursor: nwse-resize; border-radius: 0 0 var(--radius-card) 0; }
+.resize::after {
+  content: ""; position: absolute; right: 4px; bottom: 4px; width: 13px; height: 13px; opacity: 0;
+  border: solid var(--text-dim); border-width: 0 2px 2px 0; border-radius: 0 0 14px 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+.element:is(:hover, .selected) .resize::after { opacity: 1; }
+
+/* Une carte agrandie (docs/cartes.md § 14) : le monde ne bouge plus, la carte
+   occupe tout le cadre, le reste se replie sans quitter la page (les autres
+   cartes ne se rechargent pas). */
+.viewport.agrandi { cursor: default; touch-action: auto; }
+.viewport.agrandi .world { inset: 0; width: auto; height: auto; }
+.viewport.agrandi :is(.element:not(.agrandie), .cursor, .empty-hint) { visibility: hidden; }
+.element.agrandie { inset: var(--space-8); }
+.viewport:fullscreen .element.agrandie { inset: 0; border-radius: 0; }
+
+/* Au-dessus d'un élément : qui l'a choisi, qui l'observe. */
+.remote-tag, .observed-tag {
+  display: inline-flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-8); white-space: nowrap;
+  font-size: var(--size-11); font-weight: 600; color: var(--text);
+  background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-pill);
+}
+.remote-tag { position: absolute; top: -24px; left: var(--space-12); }
+.observed-tag { padding-right: var(--space-2); color: var(--text-dim); }
+.observed-tags { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.element > .observed-tags { position: absolute; top: -24px; right: var(--space-12); }
+.observed-tag button.icon { min-width: 0; min-height: 0; padding: var(--space-2); }
+.cursor { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; z-index: var(--z-cursor); }
+.cursor-name {
+  position: absolute; left: 14px; top: 12px; white-space: nowrap; font-size: var(--size-11); font-weight: 600;
+  background: var(--surface-1); color: var(--text); border: 1px solid var(--line);
+  padding: 0 var(--space-8); border-radius: var(--radius-pill);
+}
+
+/* ---- Cartes HTML/JS : l'en-tête, les marques s'il y en a, le cadre isolé ---- */
+.carte-corps { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.carte-marques { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-8); border-bottom: 1px solid var(--line); }
+.carte-marque {
+  display: inline-flex; align-items: center; min-height: 22px; padding: 0 var(--space-8); white-space: nowrap;
+  font-size: var(--size-11); font-weight: 600; color: var(--text-dim); text-decoration: none;
+  border: 1px solid var(--line); border-radius: var(--radius-pill);
+}
+:is(button, a).carte-marque { color: var(--text); background: var(--surface-2); border-color: var(--line-strong); }
+.carte-marque.attention { color: var(--warning); border-color: var(--warning); }
+.carte-marque.danger { color: var(--danger); border-color: var(--danger); background: none; }
+.carte-erreurs { flex: none; margin: 0; padding: var(--space-8) var(--space-12); max-height: 30%; overflow: auto; border-bottom: 1px solid var(--line); list-style: none; color: var(--danger); overflow-wrap: anywhere; }
+.carte-cadre { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--ground); border-radius: 0 0 var(--radius-card) var(--radius-card); }
+.carte-figee {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-12);
+  color: var(--text-dim); padding: var(--space-12); text-align: center;
+}
+.carte-figee p { margin: 0; }
+
+/* La carte Aperçu (docs/apercu.md) : l'application réduite à sa place. */
+.apercu-tailles { display: flex; gap: var(--space-2); }
+.apercu-tailles button.icon { min-width: 26px; min-height: 22px; padding: 0; }
+.apercu-tailles [aria-pressed="true"], .apercu .carte-marque[aria-expanded="true"] { background: var(--accent-surface); color: var(--on-accent); border-color: var(--accent-ink); }
+.apercu-commandes { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.apercu-scene { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; border-radius: 0 0 var(--radius-card) var(--radius-card); }
+.apercu-page { position: absolute; top: 0; left: 50%; border: none; color-scheme: light; background: Canvas; transform-origin: top center; }
+.apercu-echec, .apercu-journal, .apercu-recettes { flex: none; max-height: 40%; overflow: auto; margin: 0; padding: var(--space-8) var(--space-12); border-bottom: 1px solid var(--line); }
+.apercu-echec { color: var(--danger); }
+.apercu-echec p { margin: 0 0 var(--space-4); color: var(--text); }
+.apercu-echec pre, .apercu-journal { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.apercu-recettes { list-style: none; display: flex; flex-direction: column; gap: var(--space-4); text-align: left; }
+.apercu-recettes li { display: flex; align-items: center; gap: var(--space-8); }
+.apercu-recettes button.small { min-height: 26px; padding: 0 var(--space-12); }
+.apercu-commande { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.carte-figee .apercu-recettes { border: none; }
+
+/* ---- L'éditeur du code d'une carte : le code à gauche, l'historique à droite ---- */
+.editeur-carte { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: var(--space-24); height: min(520px, 62vh); }
+.editeur-principal { display: flex; flex-direction: column; gap: var(--space-12); min-width: 0; min-height: 0; }
+.onglet-code { flex: 1; min-height: 0; display: flex; }
+.onglet-code[hidden] { display: none; }
+.zone-code { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-field); overflow: hidden; }
+.zone-code .cm-editor { height: 100%; }
+.zone-code:focus-within { border-color: var(--accent-ink); }
+.zone-code .cm-editor.cm-focused { outline: none; }
+.editeur-message { flex: 1; min-width: 0; margin: 0; }
+.editeur-historique { display: flex; flex-direction: column; gap: var(--space-12); min-width: 0; min-height: 0; }
+.editeur-historique ul { margin: 0; padding: 0; list-style: none; overflow: auto; }
+.editeur-historique li { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-8) 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.editeur-historique li button { align-self: flex-start; margin-left: calc(-1 * var(--space-4)); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- La bibliothèque de modèles (docs/modeles.md) ---- */
+.bibliotheque + .bibliotheque { margin-top: var(--space-24); }
+.bibliotheque ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: var(--space-12); list-style: none; margin: var(--space-8) 0 0; padding: 0; }
+.bibliotheque li {
+  display: grid; grid-template: auto 1fr / auto minmax(0, 1fr); gap: var(--space-12); padding: var(--space-16);
+  background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-card);
+}
+.modele-icone { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-cover); background: var(--surface-2); color: var(--accent-ink); }
+.modele-texte strong { font-family: var(--font-display); font-size: var(--size-15); font-weight: 600; }
+.modele-texte p { margin: var(--space-2) 0 0; }
+.modele-pied { grid-column: span 2; align-self: end; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-8); }
+.modele-pied > .mono { margin-right: auto; }
+
+/* ---- Les réglages d'une carte ---- */
+.reglages-carte { display: grid; gap: var(--space-24); }
+.reglages-carte p { margin: 0; }
+.reglages-carte section { display: grid; gap: var(--space-16); }
+.reglages-carte section + section { padding-top: var(--space-24); border-top: 1px solid var(--line); }
+.reglages-carte .actions { display: flex; justify-content: flex-end; }
+.reglages-modele { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); }
+.param { display: grid; gap: var(--space-4); min-width: 0; font-size: var(--size-13); color: var(--text-dim); }
+.param :is(input, select) { font-size: var(--size-14); color: var(--text); min-height: var(--control-h); }
+.param input[type="checkbox"] { min-height: 0; }
+.param-case { display: flex; align-items: center; gap: var(--space-8); }
+.param-liste { margin: 0; padding: 0; border: 0; display: grid; gap: var(--space-8); justify-items: start; }
+.param-liste legend { padding: 0; margin-bottom: var(--space-4); font-size: var(--size-13); color: var(--text-dim); }
+.param-ligne {
+  justify-self: stretch; display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-8); padding: var(--space-12);
+  background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-cover);
+}
+.param-ligne .param { flex: 1 1 140px; }
+.param-gestes { display: flex; gap: var(--space-4); height: var(--control-h); align-items: center; }
+
+/* ---- Document ---- */
+.doc-panel { display: flex; flex-direction: column; background: var(--glass-1); border-left: 1px solid var(--glass-line); min-width: 0; }
+.doc-panel > header { flex: none; display: flex; align-items: center; gap: var(--space-4); height: 48px; padding: 0 var(--space-8) 0 var(--space-16); border-bottom: 1px solid var(--line); }
+.doc-title {
+  flex: 1; min-width: 0; min-height: 0; border: 0; background: none; padding: var(--space-4) var(--space-8); margin-left: calc(-1 * var(--space-8));
+  font-family: var(--font-display); font-size: var(--size-17); font-weight: 700; text-overflow: ellipsis;
+}
+.doc-title:focus-visible { outline-offset: -2px; }
+.readers { display: flex; gap: var(--space-4); }
+.reader {
+  display: inline-flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-8); min-height: 20px;
+  font-family: var(--font-mono); font-size: var(--size-11); font-weight: 600;
+  border-radius: var(--radius-pill); background: var(--surface-2); color: var(--text);
+}
+.doc-body { flex: 1; border: 0; border-radius: 0; resize: none; outline: none; padding: var(--space-16); font-size: var(--size-15); line-height: 1.55; background: transparent; }
+.doc-suppression { margin: 0; color: var(--text-dim); overflow-wrap: anywhere; }
+
+/* ---- Au doigt (docs/telephone.md) ---- */
+.gestes-element {
+  position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: var(--z-cursor); display: flex; gap: var(--space-4);
+  padding: var(--space-4); background: var(--glass-thick); border: 1px solid var(--glass-line); border-radius: var(--radius-pill); box-shadow: var(--shadow-2);
+}
+.gestes-element button { border-color: transparent; background: none; }
+.gestes-element [aria-pressed="true"] { background: var(--accent-surface); color: var(--on-accent); border-color: var(--accent-ink); }
+@media (pointer: coarse) {
+  .canevas-barre { height: 52px; }
+  .notifier { height: 46px; }
+  .notifier select { width: 11em; }
+  .carte-marques { gap: var(--space-8); }
+  .dock button:not(.ask-agent) { width: auto; }
+  /* Un élément se choisit d'abord, ses champs et ses boutons répondent
+     ensuite. Une carte répond agrandie, ou dans la vue Cartes. */
+  .viewport:not(.agrandi) .element:not(.selected) > *,
+  .viewport:not(.agrandi) :is(.carte-cadre, .apercu-page) { pointer-events: none; }
+  .world { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .element :is(textarea, input):focus { user-select: text; -webkit-user-select: text; }
+  /* L'en-tête garde sa hauteur : la cible de 44 px le dépasse. */
+  .element:not(.agrandie) .handle .carte-titre { min-height: 0 !important; }
+  .element:not(.agrandie) .actions-carte { margin-block: -4px; }
+  .resize { width: 44px; height: 44px; visibility: hidden; }
+  .resize::after { width: 26px; height: 26px; border-width: 0 4px 4px 0; border-color: var(--accent-ink); }
+  .element.deplacable .resize { visibility: visible; }
+}
+
+/* ---- Vue étroite (ecran.ts) : les commandes sous la vue, au pouce ---- */
+:root[data-vue="etroite"] {
+  --dock-h: 60px;
+  & .canevas-scene { flex-direction: column; }
+  & .canevas-bas { display: contents; }
+  & .dock {
+    order: 1; height: var(--dock-h); padding: 0 var(--space-4); gap: 0; align-items: stretch;
+    border: 0; border-top: 1px solid var(--glass-line); border-radius: 0; box-shadow: none;
+  }
+  & .dock button {
+    flex: 1 1 0; width: auto; min-width: 0 !important; margin: 0; padding: 0; flex-direction: column; gap: var(--space-2);
+    background: none; color: var(--text-dim); border-radius: var(--radius-cover); font-size: var(--size-11);
+  }
+  & .dock button span { display: inline; }
+  & .dock button .long { display: none; }
+  & .dock .ask-agent:not(:disabled) { color: var(--accent-ink); }
+  & .dock .ask-agent:disabled { opacity: var(--disabled-opacity); }
+  /* L'historique à gauche, le zoom à droite, au-dessus de la barre. */
+  & .canevas-bas .commandes { position: absolute; bottom: calc(var(--dock-h) + var(--space-8)); z-index: var(--z-cursor); flex-direction: column; padding: 0; }
+  & .canevas-bas .commandes[aria-label="Historique"] { left: var(--space-8); }
+  & .canevas-bas .zoom { right: var(--space-8); flex-direction: column-reverse; }
+  & .zoom-taux { display: none; }
+  & .gestes-element { bottom: calc(var(--dock-h) + var(--space-8)); }
+  & .empty-hint { inset: 0; }
+
+  /* La liste des éléments, puis un élément à la fois. */
+  & .cartes-telephone { flex: 1; min-height: 0; overflow-y: auto; }
+  & .cartes-telephone .crumbs { padding: var(--space-4) var(--space-8); border-bottom: 1px solid var(--line); }
+  & .liste-cartes { list-style: none; margin: 0; padding: 0 var(--space-12) var(--space-24); }
+  & .liste-cartes li:not(.vide) { border-bottom: 1px solid var(--line); }
+  & .liste-cartes li:not(.vide) button { width: 100%; min-height: 56px !important; padding: var(--space-8) var(--space-4); gap: var(--space-12); border: 0; border-radius: 0; background: none; text-align: left; }
+  & .liste-cartes li:not(.vide) .icone { color: var(--text-dim); }
+  & .liste-titre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--size-15); }
+  & .carte-ouverte { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--surface-1); }
+  & .carte-ouverte > textarea { flex: 1; border: 0; border-radius: 0; resize: none; padding: var(--space-16); background: none; outline: none; }
+  & .carte-entete { flex: none; display: flex; align-items: center; gap: var(--space-8); height: 48px; padding: 0 var(--space-4) 0 var(--space-16); border-bottom: 1px solid var(--line); color: var(--text-dim); }
+  & .carte-ouverte :is(.carte-cadre, .apercu-scene) { border-radius: 0; }
+  & .barre-carte { justify-content: space-between; }
+  & .barre-carte button { padding: 0 var(--space-12); }
+  & .barre-carte .precedente .icone { transform: rotate(180deg); }
+  & .carte-rang { white-space: nowrap; color: var(--text-dim); font-size: var(--size-13); }
+
+  /* L'arrêt d'urgence reste au bout de la barre du bas, fenêtre ouverte ou non. */
+  & .modal-pied { padding: var(--space-8) var(--place-urgence) calc(var(--space-8) + var(--bas-sur)) var(--space-12); }
+  & .editeur-carte { grid-template-columns: minmax(0, 1fr); height: auto; }
+  & .onglet-code { height: 50dvh; flex: none; }
+  & .modal-pied:has(.editeur-message) { flex-wrap: wrap; }
+}

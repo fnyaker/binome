@@ -37,12 +37,12 @@ describe("la liste des cartes d'un canevas", () => {
       "root",
     );
     expect(l).toEqual([
-      { id: "a", titre: "Première ligne", type: "Note", canevas: undefined },
-      { id: "b", titre: "Kanban", type: "Carte", canevas: undefined },
-      { id: "c", titre: "Site", type: "Aperçu", canevas: undefined },
-      { id: "d", titre: "Étude", type: "Sous-canevas", canevas: "sous" },
-      { id: "e", titre: "Sans titre", type: "Note", canevas: undefined },
-      { id: "f", titre: "Autre", type: "Note", canevas: undefined },
+      { id: "a", icone: "note", titre: "Première ligne", type: "Note", canevas: undefined },
+      { id: "b", icone: "carte", titre: "Kanban", type: "Carte", canevas: undefined },
+      { id: "c", icone: "ecran", titre: "Site", type: "Aperçu", canevas: undefined },
+      { id: "d", icone: "sousCanevas", titre: "Étude", type: "Sous-canevas", canevas: "sous" },
+      { id: "e", icone: "note", titre: "Sans titre", type: "Note", canevas: undefined },
+      { id: "f", icone: "note", titre: "Autre", type: "Note", canevas: undefined },
     ]);
   });
 });

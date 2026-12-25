@@ -120,7 +120,7 @@ for (const [largeur, hauteur] of [
       expect(await tropPetites(page.locator("body"))).toEqual([]);
       await vue(page, "Canevas").tap();
       await expect(page.locator(".viewport")).toBeVisible();
-      await expect(page.locator(".empty-hint")).toContainText("+ Note");
+      await expect(page.locator(".empty-hint")).toContainText("Écrire une note");
       await sansDebord(page, "canevas");
       expect(await tropPetites(page.locator("body"))).toEqual([]);
       await vue(page, "Fil").tap();

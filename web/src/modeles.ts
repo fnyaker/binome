@@ -2,6 +2,7 @@
 // la vérification des valeurs est au moteur.
 
 import type { ModeleInfo, Parametre } from "./api";
+import type { NomIcone } from "./components/Icone";
 import type { LienModele } from "./schema";
 
 type Valeurs = Record<string, unknown>;
@@ -17,6 +18,13 @@ export function parNiveau(modeles: ModeleInfo[]): { titre: string; modeles: Mode
   return NIVEAUX.map((n) => ({ titre: n.titre, modeles: modeles.filter((m) => m.niveau === n.niveau) })).filter(
     (g) => g.modeles.length > 0,
   );
+}
+
+const ICONES: Record<string, NomIcone> = { kanban: "colonnes", tableau: "tableau", idees: "idee", apercu: "ecran" };
+
+/** L'icône d'un modèle : la sienne s'il est livré, sinon celle de sa sorte. */
+export function iconeModele(m: Pick<ModeleInfo, "id" | "niveau" | "canevas">): NomIcone {
+  return (m.niveau === "livre" && ICONES[m.id]) || (m.canevas ? "sousCanevas" : "carte");
 }
 
 /** Le modèle d'une carte, dans sa version d'aujourd'hui. */

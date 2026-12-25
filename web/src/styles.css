@@ -75,120 +75,6 @@ input.inline { border: none; background: none; padding: 0; font-weight: 600; wid
 .journal li { font-size: var(--size-12); }
 .loading { display: grid; place-items: center; color: var(--text-dim); }
 
-/* ---- Canevas ---- */
-.canvas-area { display: flex; flex-direction: column; min-width: 0; }
-.toolbar {
-  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-8) var(--space-12);
-  padding: var(--space-8) var(--space-12); background: var(--glass-thick); border-bottom: 1px solid var(--glass-line);
-}
-.crumbs { display: flex; gap: var(--space-4); align-items: center; flex-wrap: wrap; }
-.tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-8); }
-.ask-agent { background: var(--button-surface); border-color: transparent; color: var(--on-button); }
-/* « Notifier l'agent » : le bouton, son compteur et le choix de l'agent. */
-.notifier { display: inline-flex; align-items: center; gap: var(--space-4); }
-.notify-agent { display: inline-flex; align-items: center; gap: var(--space-8); }
-.notify-agent:disabled .badge { background: var(--surface-2); color: var(--text-dim); }
-/* Marque discrète « observé par X » : une pastille, comme la présence. */
-.observed-tags { display: inline-flex; flex-wrap: wrap; gap: var(--space-4); }
-.element .observed-tags { position: absolute; top: -24px; right: var(--space-12); }
-.observed-tag {
-  display: inline-flex; align-items: center; gap: var(--space-2);
-  font-size: var(--size-11); font-weight: 600; color: var(--text-dim);
-  background: var(--surface-1); border: 1px solid var(--line);
-  padding: 0 var(--space-2) 0 var(--space-8); border-radius: var(--radius-pill); white-space: nowrap;
-}
-.observed-tag button.icon { min-width: 0; min-height: 0; padding: 0 var(--space-4); font-size: var(--size-11); }
-/* Déplacement et zoom : aucune transition, c'est de la manipulation directe (MOT-06). */
-.viewport {
-  position: relative; flex: 1; overflow: hidden; cursor: grab;
-  background-color: var(--ground);
-  background-image: radial-gradient(circle, var(--line) 1px, transparent 1px);
-  touch-action: none;
-}
-.viewport:active { cursor: grabbing; }
-.world { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 1px; height: 1px; }
-/* Une carte agrandie (docs/cartes.md § 14) : le monde ne bouge plus, la carte
-   occupe tout le cadre, le reste se replie sans quitter la page (les autres
-   cartes ne se rechargent pas). */
-.viewport.agrandi { cursor: default; }
-.viewport.agrandi .world { inset: 0; width: auto; height: auto; }
-.viewport.agrandi .element:not(.agrandie),
-.viewport.agrandi .cursor,
-.viewport.agrandi .empty-hint { visibility: hidden; }
-.element.agrandie { inset: var(--space-8); border-radius: var(--radius-card); }
-.viewport:fullscreen .element.agrandie { inset: 0; border-radius: 0; }
-/* Un fichier survole le canevas : l'anneau d'accent dit qu'on peut le déposer. */
-.viewport.survol { box-shadow: inset 0 0 0 2px var(--accent-ink); }
-.avis-depot {
-  position: absolute; left: 50%; bottom: var(--space-16); transform: translateX(-50%);
-  display: inline-flex; align-items: center; gap: var(--space-8); margin: 0;
-  background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-pill);
-  padding: var(--space-4) var(--space-12); z-index: var(--z-notice);
-}
-.empty-hint {
-  position: absolute; inset: 0; display: grid; place-items: center;
-  color: var(--text-dim); pointer-events: none;
-}
-/* Éléments du canevas : cartes à 20 px, verre de niveau 1 sans flou (SHP-06, SHP-07). */
-.element {
-  position: absolute; left: 0; top: 0;
-  display: flex; flex-direction: column;
-  background: var(--glass-1);
-  border: 1px solid var(--glass-line);
-  border-radius: var(--radius-card);
-  box-shadow: inset 0 1px 0 var(--glass-beam), var(--shadow-1), 0 0 0 2px var(--remote);
-  cursor: default;
-}
-/* Un sous-canevas se distingue par sa forme et son étiquette, pas par une teinte (COL-02). */
-.element.portal { background: var(--surface-2); border-color: var(--line-strong); }
-/* Sélection : anneau à l'encre de l'accent, visible en clair comme en sombre (COL-07). */
-.element.selected { border-color: var(--accent-ink); box-shadow: inset 0 1px 0 var(--glass-beam), var(--shadow-1), 0 0 0 2px var(--accent-ink); }
-.element .handle {
-  display: flex; justify-content: space-between; align-items: center;
-  color: var(--text-dim); padding: var(--space-4) var(--space-8) var(--space-2) var(--space-16); cursor: move;
-  border-bottom: 1px solid var(--line); user-select: none;
-}
-.element textarea {
-  flex: 1; border: none; resize: none; background: transparent; border-radius: 0 0 var(--radius-card) var(--radius-card);
-  padding: var(--space-8) var(--space-16) var(--space-12); outline: none; font-size: var(--size-14); line-height: 1.45;
-}
-.portal-body { flex: 1; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-8) var(--space-16); min-height: 0; }
-.portal-body input {
-  font-family: var(--font-display); font-weight: 600; border: none; background: none;
-  font-size: var(--size-15); outline: none; padding: 0; min-height: 0;
-}
-.portal-body button { align-self: flex-start; min-height: 28px; padding: 0 var(--space-12); }
-.resize { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; border-radius: 0 0 var(--radius-card) 0; }
-.remote-tag {
-  position: absolute; top: -24px; left: var(--space-12);
-  display: inline-flex; align-items: center; gap: var(--space-4);
-  font-size: var(--size-11); font-weight: 600; color: var(--text);
-  background: var(--surface-1); border: 1px solid var(--line);
-  padding: 0 var(--space-8); border-radius: var(--radius-pill); white-space: nowrap;
-}
-.cursor { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; z-index: var(--z-cursor); }
-.cursor-name {
-  position: absolute; left: 14px; top: 12px; white-space: nowrap; font-size: var(--size-11); font-weight: 600;
-  background: var(--surface-1); color: var(--text); border: 1px solid var(--line);
-  padding: 0 var(--space-8); border-radius: var(--radius-pill);
-}
-
-/* ---- Document ---- */
-.doc-panel { display: flex; flex-direction: column; background: var(--glass-1); border-left: 1px solid var(--glass-line); min-width: 0; }
-.doc-panel header { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-12); border-bottom: 1px solid var(--line); }
-.doc-title {
-  flex: 1; font-family: var(--font-display); font-size: var(--size-21); font-weight: 700;
-  border: none; outline: none; min-width: 0; background: none; padding: 0;
-}
-.readers { display: flex; gap: var(--space-4); }
-.reader {
-  display: inline-flex; align-items: center; gap: var(--space-4);
-  font-family: var(--font-mono); font-size: var(--size-11); font-weight: 600;
-  padding: 0 var(--space-8); min-height: 20px; border-radius: var(--radius-pill);
-  background: var(--surface-2); color: var(--text);
-}
-.doc-body { flex: 1; border: none; border-radius: 0; resize: none; outline: none; padding: var(--space-16); font-size: var(--size-15); line-height: 1.55; background: transparent; }
-
 /* ---- Agents ---- */
 .agents ul { list-style: none; margin: var(--space-8) 0; padding: 0; }
 .agents li.agent { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); padding: var(--space-4) 0; }
@@ -487,81 +373,6 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .modele-etat { margin-top: var(--space-4); }
 .modele-etat progress { flex: 1; min-width: 80px; accent-color: var(--accent-ink); }
 .modele .row-actions { margin-left: auto; }
-/* Cartes HTML/JS (docs/cartes.md § 11) : une poignée avec titre et marques,
-   puis le cadre isolé de la carte. */
-/* `.carte` est aussi le verre des composants (theme/composants.css) : sans son retrait. */
-.element.carte { background: var(--surface-1); padding: 0; }
-.element .carte-titre {
-  flex: 1; min-width: 0; min-height: 0; margin: 0 var(--space-8); padding: 0;
-  border: none; background: none; outline: none;
-  font-family: var(--font-display); font-weight: 600; font-size: var(--size-13); color: var(--text);
-}
-.carte-corps { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.carte-marques {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4);
-  padding: var(--space-2) var(--space-8); border-bottom: 1px solid var(--line);
-}
-.carte-marques button.small { min-height: 0; padding: 0 var(--space-8); font-size: var(--size-11); }
-.carte-actions { margin-left: auto; display: inline-flex; gap: var(--space-4); }
-.carte-marque {
-  font-size: var(--size-11); font-weight: 600; color: var(--text-dim);
-  border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 0 var(--space-8); white-space: nowrap;
-}
-.carte-marque.attention { color: var(--warning); border-color: var(--warning); }
-.carte-marque.danger { color: var(--danger); border-color: var(--danger); background: none; }
-.carte-erreurs { margin: 0; padding: var(--space-4) var(--space-16); max-height: 30%; overflow: auto; border-bottom: 1px solid var(--line); }
-.carte-erreurs li { color: var(--danger); }
-.carte-cadre {
-  flex: 1; width: 100%; min-height: 0; border: none; background: var(--ground);
-  border-radius: 0 0 var(--radius-card) var(--radius-card);
-}
-.carte-figee {
-  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-8);
-  color: var(--text-dim); padding: var(--space-12); text-align: center;
-}
-/* La carte Aperçu (docs/apercu.md) : l'application réduite à sa place. */
-.apercu-tailles { display: inline-flex; gap: var(--space-4); }
-.apercu .carte-marques button[aria-pressed="true"], .apercu .carte-marques button[aria-expanded="true"] { border-color: var(--accent-ink); color: var(--text); }
-.apercu .carte-marques a.small { font-size: var(--size-11); padding: 0 var(--space-8); align-self: center; }
-.apercu-scene { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; }
-.apercu-page { position: absolute; top: 0; left: 50%; border: none; color-scheme: light; background: Canvas; transform-origin: top center; }
-.apercu-echec { max-height: 40%; overflow: auto; padding: var(--space-4) var(--space-16); border-bottom: 1px solid var(--line); color: var(--danger); }
-.apercu-echec p { margin: 0 0 var(--space-4); color: var(--text); }
-.apercu-echec pre, .apercu-journal { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.apercu-journal { max-height: 40%; overflow: auto; padding: var(--space-8) var(--space-16); border-bottom: 1px solid var(--line); }
-.apercu-recettes { margin: 0; padding: var(--space-8) var(--space-16); list-style: none; display: flex; flex-direction: column; gap: var(--space-4); max-height: 40%; overflow: auto; border-bottom: 1px solid var(--line); text-align: left; }
-.apercu-recettes li { display: flex; align-items: center; gap: var(--space-8); }
-.apercu-commande { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.carte-figee .apercu-recettes { border: none; }
-.reseau-cartes { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--text-dim); }
-.reseau-cartes select { min-height: 0; font-size: var(--size-12); }
-/* L'éditeur du code d'une carte : le code à gauche, l'historique à droite. */
-.editeur-carte { display: grid; grid-template-columns: 1fr 220px; gap: var(--space-16); min-height: 420px; }
-.editeur-principal { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
-.onglets { display: flex; gap: var(--space-4); }
-.onglets button.active { border-color: var(--accent-ink); color: var(--text); }
-.onglet-code { flex: 1; min-height: 320px; display: flex; }
-.onglet-code[hidden] { display: none; }
-.zone-code { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-field); overflow: hidden; }
-.zone-code .cm-editor { height: 100%; max-height: 60vh; }
-.editeur-historique { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
-.editeur-historique h3 { margin: 0; font-size: var(--size-14); }
-.editeur-historique ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-8); overflow: auto; max-height: 60vh; }
-.editeur-historique li { display: flex; flex-direction: column; gap: var(--space-2); }
-.editeur-historique li button { align-self: flex-start; }
-
-/* Modèles de cartes (docs/modeles.md) */
-.bibliotheque ul { list-style: none; margin: var(--space-8) 0 var(--space-16); padding: 0; }
-.bibliotheque li { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-8) 0; border-top: 1px solid var(--line); }
-.bibliotheque li > div { flex: 1; min-width: 0; }
-.bibliotheque p { margin: 0; }
-.reglages-carte { display: grid; gap: var(--space-16); }
-.reglages-carte p { margin: 0; }
-.param-liste { margin: 0; padding: var(--space-8) 0; border: 0; }
-.param-ligne { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-8); padding: var(--space-8) 0; border-bottom: 1px solid var(--line); }
-.param-ligne label { display: grid; gap: var(--space-4); flex: 1 1 140px; }
-.param-gestes { display: flex; gap: var(--space-4); }
-
 /* Images jointes et captures d'écran (docs/captures.md). */
 .chat-images { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-top: var(--space-4); }
 .images-jointes { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-8); margin: 0 0 var(--space-8); padding: 0; }
@@ -593,12 +404,6 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .editeur-zone { position: absolute; border: 2px dashed var(--danger); pointer-events: none; }
 
 /* ---- Au doigt (docs/telephone.md) : 44 px partout, rien au survol ---- */
-.element.saisi { box-shadow: var(--shadow-2), 0 0 0 3px var(--accent-ink); }
-.boutons-zoom { position: absolute; right: var(--space-8); bottom: var(--space-8); z-index: var(--z-cursor); display: grid; gap: var(--space-8); }
-.boutons-zoom button { width: 44px; padding: 0; background: var(--glass-thick); }
-.viewport.agrandi { touch-action: auto; }
-.gestes-element { display: flex; gap: var(--space-8); }
-.gestes-element [aria-pressed="true"] { background: var(--accent-surface); color: var(--on-accent); border-color: var(--accent-ink); }
 @media (pointer: coarse) {
   /* !important : la cible l'emporte sur chaque petite taille prévue pour la souris. */
   button, select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 44px !important; }
@@ -620,16 +425,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
     content: "\2713"; background: var(--accent-surface); color: var(--on-accent); border-color: var(--accent-ink);
   }
   input[type="radio"]:checked::before { content: "\25CF"; }
-  .carte-actions, .carte-marques, .row-actions, .param-gestes, .picker-actions { flex-wrap: wrap; gap: var(--space-8); }
-
-  /* Le canevas : un élément se choisit d'abord, ses champs et ses boutons
-     répondent ensuite. Une carte répond agrandie, ou dans la vue Cartes. */
-  .viewport:not(.agrandi) .element:not(.selected) > *,
-  .viewport:not(.agrandi) :is(.carte-cadre, .apercu-page) { pointer-events: none; }
-  .world { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  .element :is(textarea, input):focus { user-select: text; -webkit-user-select: text; }
-  .resize { width: 44px; height: 44px; visibility: hidden; border-right: 4px solid var(--accent-ink); border-bottom: 4px solid var(--accent-ink); }
-  .element.deplacable .resize { visibility: visible; }
+  .row-actions, .param-gestes, .picker-actions { flex-wrap: wrap; gap: var(--space-8); }
 }
 
 /* ---- Vue étroite (docs/telephone.md) : une vue à la fois, les gestes en bas.
@@ -655,9 +451,6 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
   }
   & .barre-vues button { flex: 1; min-width: 0; padding: 0 var(--space-4); border-color: transparent; background: none; color: var(--text-dim); }
   & .barre-vues [aria-selected="true"] { background: var(--accent-surface); color: var(--on-accent); border-color: var(--accent-ink); font-weight: 700; }
-  & .barre-carte { justify-content: space-between; }
-  & .barre-carte button { padding: 0 var(--space-12); }
-  & .carte-rang { white-space: nowrap; color: var(--text-dim); font-size: var(--size-13); }
 
   /* Le panneau des projets et des agents. */
   & .sidebar {
@@ -692,28 +485,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
   & .approbations { flex: none; max-height: 45dvh; overflow-y: auto; padding: 0 var(--space-12); border-top: 1px solid var(--glass-line); background: var(--glass-thick); }
   & .approbations button { flex: 1; }
 
-  /* Les cartes. */
   & :is(.canvas-area, .doc-panel, .loading) { flex: 1; min-height: 0; border: 0; }
-  & .cartes-telephone { flex: 1; min-height: 0; overflow-y: auto; }
-  & .cartes-telephone .crumbs { padding: var(--space-4) var(--space-8); }
-  & .liste-cartes { list-style: none; margin: 0; padding: 0 var(--space-12) var(--space-24); }
-  & .liste-cartes li { border-bottom: 1px solid var(--line); }
-  & .liste-cartes li.muted { padding: var(--space-24) var(--space-8); border: 0; }
-  & .liste-cartes button { width: 100%; min-height: 56px !important; padding: var(--space-8); gap: var(--space-12); border: 0; border-radius: 0; background: none; text-align: left; }
-  & .liste-titre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--size-15); }
-  & .carte-ouverte { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--surface-1); }
-  & .carte-ouverte > textarea { flex: 1; border: 0; border-radius: 0; resize: none; padding: var(--space-16); background: none; }
-  & .carte-ouverte > .carte-titre { flex: none; border: 0; border-radius: 0; background: none; font-family: var(--font-display); font-weight: 600; padding: 0 var(--space-12); }
-  & .carte-ouverte .carte-cadre { border-radius: 0; }
-
-  /* Le canevas : ses commandes passent sous la vue, sur une ligne qui défile. */
-  & .toolbar { order: 1; flex-flow: column nowrap; align-items: stretch; border: 0; border-top: 1px solid var(--glass-line); }
-  & .tools { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; }
-  & .tools > * { flex: none; }
-  & .tools > .notifier { order: 1; }
-  & .gestes-element > button { flex: 1; }
-  & .toolbar .crumbs:has(> button:only-child) { display: none; }
-  & .avis-depot { width: max-content; max-width: 94vw; }
 
   /* L'arrêt d'urgence, au bout de la barre du bas ; son compte rendu, en haut. */
   & .emergency.dans-projet {
@@ -750,6 +522,5 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
   & .accent-controls { flex-wrap: wrap; }
   & .serveur-saisie > label:not(.serveur-office) { grid-template-columns: 1fr; }
   & .serveur-saisie > p { margin: 0; }
-  & .editeur-carte { grid-template-columns: 1fr; }
   & .liste-sauvegardes li { flex-wrap: wrap; }
 }

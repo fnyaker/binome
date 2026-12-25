@@ -352,7 +352,7 @@ l'application :
 | Mode | Effet |
 | --- | --- |
 | `ask` (défaut) : carte par carte | une carte dont le manifeste demande le réseau attend l'accord de l'humain |
-| `all` : toutes les cartes | les cartes du canevas (et de ses sous-canevas qui héritent) ont d'office les origines de leur manifeste ; une marque discrète le rappelle dans la barre du canevas (« Réseau des cartes : libre »), sans fenêtre à fermer |
+| `all` : toutes les cartes | les cartes du canevas (et de ses sous-canevas qui héritent) ont d'office les origines de leur manifeste ; un témoin le rappelle dans la barre du canevas (« Réseau des cartes : libre »), sans fenêtre à fermer |
 | `none` : aucune | aucune carte n'a le réseau, et rien n'est demandé |
 
 Une carte n'a jamais que les origines de son manifeste (`*` pour tout). En mode
@@ -369,7 +369,7 @@ manifeste qui change redemande. La demande :
   « Autoriser le réseau », qui écrit `reseauAccorde` (l'humain décide
   directement). « Réseau refusé » s'affiche après un refus.
 
-Le mode d'un canevas se règle dans sa barre (« Réseau des cartes » : hérité,
+Le mode d'un canevas se règle dans « Options du canevas » (« Réseau des cartes » : hérité,
 carte par carte, toutes les cartes, aucune) ; il est rangé dans le document du
 projet (`canvases/{id}.cardNetwork`), que seul l'humain modifie (les agents et
 les cartes n'ont aucun outil pour cela).
@@ -449,12 +449,18 @@ ne perd rien : `historique_carte`, puis `revenir_carte`.
 
 ## 11. Interface
 
-- Barre du canevas : « + Carte » (une carte vide, son éditeur ouvert), le
-  choix « Réseau des cartes » du canevas et sa marque.
-- La carte : une poignée avec « Carte », le titre, les marques (réseau,
-  couleurs propres, erreurs) et les boutons « Code », « Recharger »,
-  « Agrandir » (« Réduire »), « Plein écran » (§ 14) et ×. Le
-  cadre de la carte reçoit la souris : on la déplace par la poignée.
+- En haut du canevas, une ligne : le chemin, Annuler et Rétablir, « Notifier
+  l'agent », et « Options du canevas » (« Réseau des cartes », observations).
+  En bas : Note, Carte (vide, son éditeur ouvert), Modèle, Sous-canevas,
+  « Demander à l'agent », et le zoom. Un nouvel élément se pose à la place libre
+  la plus proche (`web/src/place.ts`), amenée dans la vue.
+- La carte : un en-tête avec son titre et ses actions en icônes, au survol, à la
+  sélection et au focus : « Réglages », « Code », « Recharger », « Agrandir »
+  (« Réduire »), « Plein écran » (§ 14), « Supprimer » ; une carte de moins de
+  320 px les range dans un menu. Dessous, les marques (réseau, couleurs propres,
+  erreurs) s'il y en a. Le cadre de la carte reçoit la souris : on la déplace
+  par l'en-tête.
+- La page d'une carte a 16 px de marge ; `body { margin: 0 }` la retire.
 - L'éditeur (CodeMirror 6, licence MIT, embarqué et chargé à la demande) :
   onglets HTML, CSS, JS et Manifeste, « Appliquer » (une seule modification,
   donc une seule version), « Fermer », et l'historique avec « Revenir à cette

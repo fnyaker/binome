@@ -12,7 +12,7 @@ Un projet montre une vue à la fois, choisie dans la barre du bas :
 | --- | --- |
 | Fil | la conversation ; le brouillon survit au passage par une autre vue |
 | Cartes | les éléments du canevas en liste, de haut en bas ; une carte s'ouvre en plein écran, avec Retour, précédente et suivante ; un sous-canevas s'ouvre à la place de la liste |
-| Canevas | la vue d'ensemble |
+| Canevas | la vue d'ensemble ; les commandes sous la vue, le zoom et l'historique au-dessus d'elles |
 
 - Le bouton en haut à gauche ouvre le panneau du projet : agents, canevas, documents, réglages, journal.
 - Le bouton retour du navigateur ferme la carte, le document ou le panneau ouvert (`web/src/couche.ts`). Il ne ferme pas les fenêtres de réglages : elles ont leur bouton Fermer, toujours visible.

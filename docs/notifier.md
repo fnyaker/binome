@@ -75,7 +75,7 @@ masculin.
 
 ## 2. Le bouton « Notifier l'agent »
 
-Dans la barre du canevas : le bouton, un compteur et un menu.
+Dans la barre du canevas : le bouton, un compteur et, à plusieurs agents, le choix de l'agent.
 
 - **Le point de chaque agent** : la table `notify_points` du journal garde,
   sous la clé `agent:<id>`, les frontières Loro de sa dernière notification.
