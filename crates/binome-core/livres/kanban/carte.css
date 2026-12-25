@@ -6,6 +6,7 @@ body { display: flex; flex-direction: column; }
 .colonne h2 { margin: 0; padding: var(--space-8) var(--space-12); font-size: var(--size-13); font-weight: 600; display: flex; gap: var(--space-8); align-items: baseline; }
 .colonne h2 span { color: var(--text-dim); font-weight: 400; font-family: var(--font-mono); font-size: var(--size-11); }
 .colonne .regle { margin: 0; padding: 0 var(--space-12) var(--space-8); color: var(--text-dim); font-size: var(--size-11); }
+.conseil { margin: 0; padding: 0 var(--space-12) var(--space-8); color: var(--text-dim); font-size: var(--size-12); }
 .taches { flex: 1; overflow-y: auto; margin: 0; padding: 0 var(--space-8); list-style: none; min-height: 40px; }
 .tache { margin: 0 0 var(--space-8); padding: var(--space-8); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-menu-item); cursor: grab; touch-action: none; font-size: var(--size-13); overflow-wrap: anywhere; }
 .tache:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
@@ -14,6 +15,7 @@ body { display: flex; flex-direction: column; }
 .tache .detail { color: var(--text-dim); font-size: var(--size-12); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .tache form { display: grid; gap: var(--space-8); }
 .tache form div { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.tache form button { padding: var(--space-4) var(--space-8); font-size: var(--size-12); }
 .colonne input, .tache textarea { width: 100%; box-sizing: border-box; }
 .ajout { padding: var(--space-8); }
 .annonce { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }

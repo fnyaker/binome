@@ -155,15 +155,30 @@ function carteDe(t) {
   return li;
 }
 
+/** Une colonne sans tâche dit quoi faire : la première d'un tableau vide, et
+ * celle qui réveille un agent. */
+function conseil(c, i, total) {
+  if (total === 0 && i === 0) return "Écris une première tâche ci-dessous, puis glisse-la de colonne en colonne.";
+  if (c.regle === "agent") return "Glisse une tâche ici pour la confier à l'agent.";
+  return "";
+}
+
 function dessiner() {
   if (glisse) return;
+  if (colonnes.length === 0) {
+    zone.replaceChildren(element("p", { className: "vide", textContent: "Aucune colonne : ajoutes-en dans les réglages de la carte." }));
+    return;
+  }
+  const total = toutes().length;
+  const defilement = new Map([...zone.children].map((c) => [c.dataset.colonne, c.querySelector(".taches")?.scrollTop ?? 0]));
   // Une saisie en cours dans « Ajouter » survit à un changement venu d'ailleurs.
   const saisies = new Map([...zone.querySelectorAll(".ajout input")].map((i) => [i.name, i.value]));
   const active = document.activeElement?.closest?.(".ajout input")?.name;
   const tache = document.activeElement?.closest?.(".tache")?.dataset.cle;
   zone.replaceChildren(
-    ...colonnes.map((c) => {
+    ...colonnes.map((c, i) => {
       const liste = dans(c.id);
+      const aide = liste.length === 0 ? conseil(c, i, total) : "";
       const champ = element("input", { name: c.id, placeholder: "Ajouter une tâche", value: saisies.get(c.id) ?? "" });
       champ.setAttribute("aria-label", `Ajouter une tâche dans « ${c.nom} »`);
       const s = element(
@@ -173,6 +188,7 @@ function dessiner() {
         ...(c.regle === "agent"
           ? [element("p", { className: "regle", textContent: `Réveille ${c.agent || "l'agent"}` })]
           : []),
+        ...(aide ? [element("p", { className: "conseil", textContent: aide })] : []),
         element("ul", { className: "taches" }, ...liste.map(carteDe)),
         element(
           "form",
@@ -196,6 +212,7 @@ function dessiner() {
       return s;
     }),
   );
+  for (const c of zone.children) c.querySelector(".taches").scrollTop = defilement.get(c.dataset.colonne) ?? 0;
   if (tache && !ouverte) versTache(tache);
   if (active) zone.querySelector(`.ajout input[name="${CSS.escape(active)}"]`)?.focus();
 }

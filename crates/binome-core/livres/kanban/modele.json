@@ -1,7 +1,7 @@
 {
   "id": "kanban",
   "nom": "Kanban",
-  "version": 1,
+  "version": 2,
   "description": "Des colonnes et des tâches à déplacer. Une colonne peut réveiller un agent quand une tâche y arrive.",
   "aide": "Chaque tâche est une clé de l'état : \"tache:<id>\" vaut { \"titre\", \"detail\", \"colonne\", \"ordre\" }, où colonne est l'id d'une colonne (paramètre colonnes) et ordre un nombre croissant de haut en bas. Pour ajouter, déplacer ou modifier une tâche : modifier_carte avec etat { \"tache:<id>\": { … } } (la valeur entière) ; null la supprime. Une colonne dont la regle est agent réveille son agent quand une tâche y arrive, déplacée par l'humain ou par un autre agent.",
   "largeur": 760,
