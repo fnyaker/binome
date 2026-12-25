@@ -192,7 +192,7 @@ remplace `info.agents`.
 - Réglages (globaux) : champ « Sous-agents par agent » (entier ≥ 0, défaut
   10), à côté de « Échanges entre agents avant pause » (`withSubagentLimit`
   dans `web/src/settings.ts`, même règle que `withRelayLimit` mais minimum 0).
-- Réglages du projet : colonne « Dupliquable » (case à cocher, libellé
+- Réglages du projet : « Dupliquable » dans la fiche de l'agent (case à cocher, libellé
   accessible « {nom} dupliquable ») pour les agents qui ne sont pas des
   sous-agents ; un sous-agent affiche à la place « sous-agent de {créateur} »
   et ne peut pas devenir l'agent par défaut. `addAgent` crée des agents non

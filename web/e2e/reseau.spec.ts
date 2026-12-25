@@ -1,5 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 
+import { reglages as ouvrir, reglagesProjet } from "./rubriques";
+
 // Réseau filtré, coffre à secrets et journal d'audit (docs/securite.md), sur
 // le vrai moteur avec le faux harness et le faux moteur de conteneurs ; le
 // coffre est en mémoire (`BINOME_TROUSSEAU=memoire`, playwright.config.ts).
@@ -60,8 +62,7 @@ test("un domaine refusé se propose dans le fil, « Autoriser ce domaine » l'ou
 
 test("un secret de la rubrique Secrets arrive à l'agent, masqué dans le fil", async ({ page }) => {
   await projet(page, "Secrets");
-  await page.getByRole("button", { name: "Réglages", exact: true }).click();
-  const reglages = page.getByRole("dialog", { name: "Réglages" });
+  const reglages = await ouvrir(page, "Secrets");
   const secrets = reglages.locator("section.secrets");
   await secrets.getByLabel("Nom du secret").fill("JETON_E2E");
   await secrets.getByLabel("Valeur du secret").fill("abc");
@@ -69,7 +70,7 @@ test("un secret de la rubrique Secrets arrive à l'agent, masqué dans le fil", 
   await expect(secrets.getByRole("alert")).toContainText("au moins 4 caractères");
   await secrets.getByLabel("Valeur du secret").fill("valeur-tres-secrete");
   await secrets.getByRole("button", { name: "Enregistrer le secret" }).click();
-  const ligne = secrets.locator("tr[data-secret='JETON_E2E']");
+  const ligne = secrets.locator("[data-secret='JETON_E2E']");
   await expect(ligne).toContainText("••••••••");
   await expect(secrets.getByLabel("Valeur du secret")).toHaveValue("");
   await expect(reglages).not.toContainText("valeur-tres-secrete");
@@ -80,31 +81,31 @@ test("un secret de la rubrique Secrets arrive à l'agent, masqué dans le fil", 
   await expect(page.locator("body")).not.toContainText("valeur-tres-secrete");
 
   // Les autres tests gardent un coffre vide.
-  await page.getByRole("button", { name: "Réglages", exact: true }).click();
+  await ouvrir(page, "Secrets");
   await reglages.locator("section.secrets").getByTitle("Supprimer le secret JETON_E2E").click();
+  await reglages.getByRole("button", { name: "Supprimer pour de bon" }).click();
   await expect(reglages.locator("section.secrets")).toContainText("Aucun secret.");
 });
 
 test("la rubrique Réseau change le mode et les domaines aux trois niveaux", async ({ page }) => {
   await projet(page, "Réseau réglé");
-  await page.getByTitle("Réglages du projet").click();
-  const dialog = page.getByRole("dialog", { name: "Réglages du projet" });
-  const mode = dialog.locator("tr[data-cle='network']");
-  await expect(mode.locator(".chip")).toHaveText("hérité de l'application (liste blanche : seulement les domaines cochés)");
+  const dialog = await reglagesProjet(page, "Comportement");
+  const mode = dialog.locator("[data-cle='network']");
+  await expect(mode.locator(".etat-herite")).toHaveText("Hérité");
   await dialog.getByLabel("Réseau : listes cochées (Projet) : GitHub").check();
-  await expect(dialog.locator("tr[data-cle='networkLists'] .chip")).toHaveText("remplacé");
+  await expect(dialog.locator("[data-cle='networkLists'] .etat-herite")).toHaveText("Remplacé");
   const domaines = dialog.getByLabel("Réseau : domaines autorisés (Projet)");
   await domaines.fill("pas un domaine/");
   await domaines.blur();
-  await expect(dialog.locator("tr[data-cle='networkAllow'] [role='alert']")).toContainText("n'est pas un nom de domaine");
+  await expect(dialog.locator("[data-cle='networkAllow'] [role='alert']")).toContainText("n'est pas un nom de domaine");
   await domaines.fill("*.Exemple.FR.");
   await domaines.blur();
-  await expect(dialog.locator("tr[data-cle='networkAllow'] .chip")).toHaveText("remplacé");
+  await expect(dialog.locator("[data-cle='networkAllow'] .etat-herite")).toHaveText("Remplacé");
   // L'agent hérite du projet.
   await dialog.getByLabel("Niveau des réglages").selectOption({ label: "Agent Assistant" });
-  await expect(dialog.locator("tr[data-cle='networkAllow'] .chip")).toHaveText("hérité du projet (exemple.fr)");
+  await expect(dialog.locator("[data-cle='networkAllow'] .etat-herite")).toHaveText("Hérité du projet");
   await dialog.getByLabel("Réseau des conteneurs (Assistant)").selectOption("unlimited");
-  await expect(mode.locator(".chip")).toHaveText("remplacé");
+  await expect(mode.locator(".etat-herite")).toHaveText("Remplacé");
   const p = (await (await page.request.get("/api/projects", { headers: entetes })).json()).find(
     (x: { name: string }) => x.name === "Réseau réglé",
   );

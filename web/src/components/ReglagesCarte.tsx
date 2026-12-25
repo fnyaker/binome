@@ -8,6 +8,7 @@ import { errorText } from "../dossiers";
 import { deplacer, ligneNeuve, modeleDe, valeurDe } from "../modeles";
 import type { AgentNomme } from "../notifier";
 import type { ProjectSync } from "../sync";
+import Icone from "./Icone";
 import Modal from "./Modal";
 
 type Valeurs = Record<string, unknown>;
@@ -23,7 +24,10 @@ function Champ(props: {
 }) {
   const choix = () =>
     props.p.sorte === "agent"
-      ? [{ valeur: "", libelle: "celui de la carte" }, ...props.agents.map((a) => ({ valeur: a.name, libelle: a.name }))]
+      ? [
+          { valeur: "", libelle: "celui de la carte" },
+          ...props.agents.map((a) => ({ valeur: a.name, libelle: a.name })),
+        ]
       : (props.p.choix ?? []);
   return (
     <Show
@@ -78,8 +82,8 @@ function Lignes(props: { p: Parametre; valeur: Valeurs[]; agents: AgentNomme[]; 
           <div class="param-ligne">
             <For each={champs()}>
               {(c) => (
-                <label class="small muted">
-                  {c.libelle}
+                <label class="param">
+                  <span>{c.libelle}</span>
                   <Champ
                     p={c}
                     nom={`${c.libelle}, ligne ${i + 1}`}
@@ -92,25 +96,28 @@ function Lignes(props: { p: Parametre; valeur: Valeurs[]; agents: AgentNomme[]; 
             </For>
             <span class="param-gestes">
               <button
-                class="small"
+                class="icon"
+                title="Monter"
                 disabled={i === 0}
                 aria-label={`Monter la ligne ${i + 1}`}
                 onClick={() => props.onChange(deplacer(props.valeur, i, -1))}
               >
-                Monter
+                <Icone nom="monter" />
               </button>
               <button
-                class="small"
+                class="icon"
+                title="Retirer"
                 aria-label={`Retirer la ligne ${i + 1}`}
                 onClick={() => props.onChange(props.valeur.filter((_, j) => j !== i))}
               >
-                Retirer
+                <Icone nom="supprimer" />
               </button>
             </span>
           </div>
         )}
       </Index>
-      <button class="small" onClick={() => props.onChange([...props.valeur, ligneNeuve(champs())])}>
+      <button onClick={() => props.onChange([...props.valeur, ligneNeuve(champs())])}>
+        <Icone nom="plus" taille={16} />
         Ajouter une ligne
       </button>
     </fieldset>
@@ -156,12 +163,17 @@ export default function ReglagesCarte(props: {
   const mettreAJour = () =>
     agir(async () => {
       await api.modeles.regler(projet, props.id, { maj: true });
-      return "La carte est à jour. L'ancien code est dans son historique (bouton Code).";
+      return "Carte à jour. L'ancien code reste dans son historique.";
     });
   const garder = () =>
     agir(async () => {
       const niveau = commun() ? "commun" : "projet";
-      const r = await api.modeles.enregistrer(projet, { carte: props.id, nom: nom(), description: description(), niveau });
+      const r = await api.modeles.enregistrer(projet, {
+        carte: props.id,
+        nom: nom(),
+        description: description(),
+        niveau,
+      });
       await props.onChange();
       return `Modèle enregistré, version ${r.version}.`;
     });
@@ -180,29 +192,30 @@ export default function ReglagesCarte(props: {
           </p>
         </Show>
         <Show when={lien()}>
-          <p class="muted small">
-            D'après le modèle {modele()?.nom ?? `« ${lien()!.id} », effacé depuis`}, version {lien()!.version}
-            {lien()!.modifiee ? ", code modifié" : ""}.
-          </p>
-          <Show when={enRetard()}>
-            <p>
-              La version {modele()!.version} est disponible.{" "}
-              {lien()!.modifiee ? "Elle remplacerait tes changements du code ; l'historique les garde. " : ""}
-              <button onClick={mettreAJour}>Mettre à jour</button>
-            </p>
-          </Show>
+          <div class="reglages-modele">
+            <span class="muted small">
+              Modèle {modele()?.nom ?? `« ${lien()!.id} », effacé depuis`} · version {lien()!.version}
+              {lien()!.modifiee ? " · code modifié" : ""}
+            </span>
+            <Show when={enRetard()}>
+              <button onClick={mettreAJour}>Passer à la version {modele()!.version}</button>
+              <Show when={lien()!.modifiee}>
+                <span class="muted small">Tes changements du code restent dans son historique.</span>
+              </Show>
+            </Show>
+          </div>
         </Show>
         <Show when={(modele()?.parametres.length ?? 0) > 0}>
           <section>
-            <h3>Paramètres</h3>
+            <h3 class="etiquette">Paramètres</h3>
             <For each={modele()!.parametres}>
               {(p) => (
                 <>
                   <Show
                     when={p.sorte === "liste"}
                     fallback={
-                      <label class="field">
-                        {p.libelle}
+                      <label class="param">
+                        <span>{p.libelle}</span>
                         <Champ
                           p={p}
                           nom={p.libelle}
@@ -234,17 +247,18 @@ export default function ReglagesCarte(props: {
           </section>
         </Show>
         <section>
-          <h3>Garder comme modèle</h3>
-          <p class="muted small">
-            Une copie réutilisable de cette carte, avec ses paramètres mais sans ses données. Le même nom fait une nouvelle
-            version.
-          </p>
-          <label class="field">
-            Nom du modèle
-            <input aria-label="Nom du modèle" value={nom()} maxLength={60} onInput={(e) => setNom(e.currentTarget.value)} />
+          <h3 class="etiquette">Garder comme modèle</h3>
+          <label class="param">
+            <span>Nom du modèle</span>
+            <input
+              aria-label="Nom du modèle"
+              value={nom()}
+              maxLength={60}
+              onInput={(e) => setNom(e.currentTarget.value)}
+            />
           </label>
-          <label class="field">
-            Description
+          <label class="param">
+            <span>Description</span>
             <input
               aria-label="Description"
               value={description()}
@@ -252,9 +266,9 @@ export default function ReglagesCarte(props: {
               onInput={(e) => setDescription(e.currentTarget.value)}
             />
           </label>
-          <label class="field">
-            Disponible dans tous les projets
+          <label class="param-case">
             <input type="checkbox" checked={commun()} onChange={(e) => setCommun(e.currentTarget.checked)} />
+            Disponible dans tous les projets
           </label>
           <div class="actions">
             <button disabled={!nom().trim()} onClick={garder}>

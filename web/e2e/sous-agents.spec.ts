@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { reglagesProjet } from "./rubriques";
+
 // Agents dupliquables et sous-agents (voir docs/canevas-et-sous-agents.md).
 
 test("un agent crée un sous-agent à partir d'un dupliquable", async ({ page }) => {
@@ -17,8 +19,7 @@ test("un agent crée un sous-agent à partir d'un dupliquable", async ({ page })
   await expect(page.locator(".agent-pill")).toContainText("Assistant");
 
   // Réglages du projet : « Assistant » devient dupliquable, un second agent s'ajoute.
-  await page.getByTitle("Réglages du projet").click();
-  const projet = page.getByRole("dialog", { name: "Réglages du projet" });
+  const projet = await reglagesProjet(page, "Agents");
   await projet.getByLabel("Assistant dupliquable").check();
   await projet.getByLabel("Harness de l'agent").selectOption("opencode");
   await projet.getByRole("button", { name: "Ajouter un agent" }).click();

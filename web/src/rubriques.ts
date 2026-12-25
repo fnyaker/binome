@@ -1,0 +1,211 @@
+// Les rubriques des deux fenêtres de réglages : leur nom, leur icône et ce
+// qu'on y règle. La liste, le titre du panneau et la recherche en viennent
+// tous ; e2e/rubriques.spec.ts vérifie que chaque réglage cité s'y trouve.
+
+import type { NomIcone } from "./components/Icone";
+import { REGLAGES } from "./heritage";
+import { APPROVAL_KINDS } from "./securite";
+
+export interface ReglageCite {
+  /** Le `data-reglage` d'une ligne ou d'un groupe du panneau. */
+  nom: string;
+  /** Les autres mots sous lesquels on le cherche. */
+  mots?: string;
+}
+
+export interface Rubrique {
+  id: string;
+  nom: string;
+  icone: NomIcone;
+  reglages: ReglageCite[];
+}
+
+const ACCES: ReglageCite = { nom: "Accès depuis un téléphone", mots: "tailscale certificat qr associer appareil https distant" };
+
+const APPLICATION: Rubrique[] = [
+  {
+    id: "general",
+    nom: "Général",
+    icone: "reglages",
+    reglages: [{ nom: "Ton nom", mots: "pseudo" }, { nom: "Thème", mots: "encre papier sombre clair apparence" }, { nom: "Accent", mots: "couleur" }],
+  },
+  {
+    id: "agents",
+    nom: "Agents et modèles",
+    icone: "agent",
+    reglages: [
+      { nom: "Harness", mots: "modèle effort contexte max compacter détection par défaut claude codex opencode" },
+      { nom: "Les agents écrivent", mots: "suggestion directe" },
+      { nom: "Échanges entre agents avant pause", mots: "relais garde-fou" },
+      { nom: "Sous-agents par agent" },
+      { nom: "Délai des observations (ms)" },
+    ],
+  },
+  {
+    id: "securite",
+    nom: "Sécurité et conteneurs",
+    icone: "bouclier",
+    reglages: [
+      ...APPROVAL_KINDS.map((k) => ({ nom: `Approbation : ${k.label}`, mots: "permission autoriser demander" })),
+      { nom: "Conteneurs", mots: "podman docker isolation" },
+      { nom: "Processeurs par conteneur", mots: "cpu cœurs limite" },
+      { nom: "Mémoire par conteneur (Mo)", mots: "ram limite" },
+      { nom: "Raccourci de l'arrêt d'urgence", mots: "clavier touche stop" },
+    ],
+  },
+  {
+    id: "reseau",
+    nom: "Réseau",
+    icone: "reseau",
+    reglages: [
+      { nom: "Réseau des conteneurs", mots: "liste blanche noire illimité internet" },
+      { nom: "Listes cochées", mots: "npm pypi github domaines" },
+      { nom: "Domaines autorisés" },
+      { nom: "Domaines bloqués" },
+      { nom: "Navigateur des agents", mots: "chromium site web internet" },
+    ],
+  },
+  { id: "secrets", nom: "Secrets", icone: "cle", reglages: [{ nom: "Secrets de l'application", mots: "jeton clé api token mot de passe" }] },
+  { id: "mcp", nom: "Serveurs MCP", icone: "prise", reglages: [{ nom: "Serveurs MCP", mots: "outils commande adresse" }] },
+  {
+    id: "cartes",
+    nom: "Cartes",
+    icone: "carte",
+    reglages: [
+      { nom: "Réseau des cartes", mots: "internet" },
+      { nom: "Historique du code des cartes", mots: "versions" },
+      { nom: "Événements par seconde et par carte", mots: "bus débit" },
+    ],
+  },
+  {
+    id: "dossiers",
+    nom: "Dossiers et sauvegardes",
+    icone: "dossier",
+    reglages: [
+      { nom: "Dossiers partagés", mots: "écriture lecture" },
+      { nom: "Dossier des fichiers déposés", mots: "coller glisser" },
+      { nom: "Sauvegarde automatique toutes les (heures)", mots: "intervalle" },
+      { nom: "Garder une sauvegarde par jour, pendant (jours)" },
+      { nom: "Puis une par semaine, pendant (semaines)" },
+      { nom: "Sauvegarder aussi les fichiers du projet" },
+      { nom: "Jamais sauvegardés", mots: "exclure" },
+      { nom: "Dossier des sauvegardes" },
+      { nom: "Projets sauvegardés", mots: "restaurer sauvegarder maintenant effacer" },
+    ],
+  },
+  {
+    id: "voix",
+    nom: "Voix",
+    icone: "voix",
+    reglages: [
+      { nom: "Transcription", mots: "dicter micro whisper" },
+      { nom: "Modèle", mots: "transcription" },
+      { nom: "Langue" },
+      { nom: "Envoyer le texte dicté sans attendre", mots: "automatique" },
+      { nom: "Maintenir pour parler", mots: "raccourci touche clavier" },
+      { nom: "Silence qui finit une demande (ms)", mots: "conversation" },
+      { nom: "Délai pour annuler l'envoi (ms)", mots: "conversation" },
+      { nom: "Condenseur", mots: "conversation hésitations" },
+      { nom: "Pendant qu'un agent travaille", mots: "conversation interrompre" },
+      { nom: "Sensibilité du micro" },
+      { nom: "Dire pour arrêter les agents", mots: "commande vocale" },
+      { nom: "Dire pour garder la demande ouverte", mots: "commande vocale" },
+      { nom: "Dire pour oublier la demande", mots: "commande vocale" },
+      { nom: "Modèles de transcription", mots: "installer télécharger" },
+      { nom: "Dossier des modèles" },
+      { nom: "Outils de dictée du PC", mots: "détection" },
+    ],
+  },
+  {
+    id: "images",
+    nom: "Images et captures",
+    icone: "image",
+    reglages: [
+      { nom: "Taille d'une image (Mo)" },
+      { nom: "Images par message" },
+      { nom: "Clip : durée (secondes)", mots: "vidéo" },
+      { nom: "Clip : images gardées", mots: "vidéo" },
+      { nom: "Capturer l'écran partagé", mots: "raccourci touche clavier" },
+    ],
+  },
+  {
+    id: "appareils",
+    nom: "Appareils",
+    icone: "ecran",
+    reglages: [
+      { nom: "Taille du texte", mots: "police grand" },
+      { nom: "Vue ouverte au départ, sur téléphone", mots: "fil cartes canevas" },
+      { nom: "Notification quand une approbation attend", mots: "alerte navigateur" },
+      ACCES,
+    ],
+  },
+];
+
+/** Les rubriques des Réglages ; l'accès d'un téléphone ne se règle que sur le
+ * PC lui-même (`local`). */
+export const rubriquesApplication = (local: boolean): Rubrique[] =>
+  APPLICATION.map((r) => ({ ...r, reglages: r.reglages.filter((x) => local || x !== ACCES) }));
+
+/** Les rubriques des Réglages du projet. */
+export const RUBRIQUES_PROJET: Rubrique[] = [
+  {
+    id: "agents",
+    nom: "Agents",
+    icone: "agent",
+    reglages: [{ nom: "Agents du projet", mots: "nom modèle effort contexte compacter dupliquable dossiers défaut ajouter retirer harness" }],
+  },
+  { id: "comportement", nom: "Comportement", icone: "reglages", reglages: REGLAGES.map((r) => ({ nom: r.libelle, mots: "hériter remplacer" })) },
+  {
+    id: "dossiers",
+    nom: "Dossiers",
+    icone: "dossier",
+    reglages: [{ nom: "Dossier de travail", mots: "espace-agents" }, { nom: "Dossiers partagés", mots: "écriture lecture" }],
+  },
+  { id: "mcp", nom: "Serveurs MCP", icone: "prise", reglages: [{ nom: "Serveurs MCP", mots: "outils commande adresse" }] },
+  { id: "secrets", nom: "Secrets", icone: "cle", reglages: [{ nom: "Secrets du projet", mots: "jeton clé api token mot de passe" }] },
+  {
+    id: "apparence",
+    nom: "Apparence et archivage",
+    icone: "palette",
+    reglages: [{ nom: "Accent du projet", mots: "couleur" }, { nom: "Archiver le projet", mots: "arrêter lecture seule" }],
+  },
+];
+
+export interface Trouvaille {
+  rubrique: Rubrique;
+  /** Le réglage à montrer ; aucun : la rubrique elle-même. */
+  reglage: string | null;
+}
+
+const plier = (texte: string): string =>
+  // Stryker disable next-line MethodExpression: tout en capitales ou tout en minuscules, c'est la même comparaison
+  texte
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase();
+
+/** Les réglages où se trouve chaque mot cherché : les rubriques de ce nom,
+ * puis les libellés, puis les mots-clés. */
+export function chercher(rubriques: Rubrique[], saisie: string): Trouvaille[] {
+  const mots = plier(saisie).split(/\s/).filter(Boolean);
+  if (mots.length === 0) return [];
+  const dans = (texte: string) => mots.every((m) => plier(texte).includes(m));
+  const reglages = rubriques.flatMap((rubrique) => rubrique.reglages.map((r) => ({ rubrique, reglage: r.nom, mots: r.mots ?? "" })));
+  return [
+    ...rubriques.filter((r) => plier(r.nom).startsWith(mots.join(" "))).map((rubrique) => ({ rubrique, reglage: null })),
+    ...reglages.filter((r) => dans(r.reglage)),
+    ...reglages.filter((r) => !dans(r.reglage) && dans(`${r.reglage} ${r.mots}`)),
+  ].map(({ rubrique, reglage }) => ({ rubrique, reglage }));
+}
+
+/** La rubrique où mène une touche de la liste ; `null` : pas la sienne. */
+export function voisine(ids: string[], actuelle: string, touche: string): string | null {
+  const i = ids.indexOf(actuelle);
+  const pas: Record<string, number> = {
+    ArrowDown: (i + 1) % ids.length,
+    ArrowUp: (i + ids.length - 1) % ids.length,
+    Home: 0,
+    End: ids.length - 1,
+  };
+  return touche in pas ? ids[pas[touche]] : null;
+}

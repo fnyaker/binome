@@ -10,6 +10,7 @@ import { enregistrerServiceWorker } from "./pwa";
 import { applyTheme, cachedTheme } from "./settings";
 import { definirAccents } from "./theme/accent";
 import "./styles.css";
+import "./projet.css";
 import "./components/activite.css";
 
 // Le dernier thème connu est posé tout de suite, avant la réponse du moteur.

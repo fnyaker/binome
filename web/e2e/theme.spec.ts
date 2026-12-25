@@ -1,5 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 
+import { reglages, reglagesProjet } from "./rubriques";
+
 // Thème Encre / Papier : variables calculées par le navigateur, polices
 // embarquées, feuille des cartes, accent propre au projet (docs/theme.md).
 
@@ -13,9 +15,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("basculer entre Encre et Papier change les couleurs calculées, et le choix est gardé", async ({ page }) => {
-  await page.getByTitle("Réglages").click();
-  const dialog = page.getByRole("dialog", { name: "Réglages" });
-  const theme = dialog.locator("label", { hasText: "Thème" }).locator("select");
+  const dialog = await reglages(page, "Général");
+  const theme = dialog.getByLabel("Thème");
   await expect(theme.locator("option")).toHaveText(["Système", "Encre (sombre)", "Papier (clair)"]);
 
   await theme.selectOption("papier");
@@ -34,7 +35,7 @@ test("basculer entre Encre et Papier change les couleurs calculées, et le choix
   expect(await fond(page)).toBe("rgb(12, 12, 11)");
 
   // Les autres tests suivent le système (projets « encre » et « papier ») : on y revient.
-  await page.getByTitle("Réglages").click();
+  await reglages(page, "Général");
   await theme.selectOption("system");
   await expect(dialog.getByText("Enregistré automatiquement.")).toBeVisible();
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./);
@@ -76,8 +77,7 @@ test("un accent propre au projet remplace le citron vert, puis s'en va", async (
   await expect(page.locator(".status.online")).toBeVisible();
   expect(await variable(page, "--accent-surface")).toMatch(/light-dark/);
 
-  await page.getByTitle("Réglages du projet").click();
-  const projet = page.getByRole("dialog", { name: "Réglages du projet" });
+  const projet = await reglagesProjet(page, "Apparence et archivage");
   await projet.getByLabel("Accent du projet", { exact: true }).selectOption("propre");
   await projet.getByLabel(/Couleur de l'accent/).fill("#1b2a6b");
   await expect.poll(() => variable(page, "--accent-surface")).toBe("#1b2a6b");

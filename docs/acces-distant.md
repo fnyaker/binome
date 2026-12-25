@@ -2,7 +2,7 @@
 
 Binome tourne sur le PC ; un téléphone, une tablette ou un autre ordinateur peut s'y connecter. C'est **fermé par défaut**, en HTTPS seulement, réservé aux appareils associés, et Binome ne s'expose jamais lui-même à Internet. La mise en page du téléphone est dans [telephone.md](telephone.md).
 
-Tout se règle sur le PC, dans Réglages, « Accès depuis un téléphone ». Un appareil distant ne voit pas cette rubrique et ne peut pas la changer.
+Tout se règle sur le PC, dans Réglages, rubrique « Appareils », « Accès depuis un téléphone ». Un appareil distant ne voit pas ces réglages et ne peut pas les changer.
 
 ## Ouvrir l'accès
 

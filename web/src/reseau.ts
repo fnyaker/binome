@@ -6,9 +6,9 @@
 import type { AuditKind, BrowserAccess, NetworkCatalog, NetworkMode } from "./api";
 
 export const MODES_RESEAU: { valeur: NetworkMode; libelle: string }[] = [
-  { valeur: "allowlist", libelle: "liste blanche : seulement les domaines cochés" },
-  { valeur: "blocklist", libelle: "liste noire : tout sauf les domaines bloqués" },
-  { valeur: "unlimited", libelle: "illimité : le réseau du PC" },
+  { valeur: "allowlist", libelle: "liste blanche : domaines cochés" },
+  { valeur: "blocklist", libelle: "liste noire : sauf les bloqués" },
+  { valeur: "unlimited", libelle: "illimité : réseau du PC" },
 ];
 
 /** Le navigateur que pilotent les agents (docs/navigateur.md). */
@@ -136,4 +136,18 @@ export const auditKindLabel = (k: AuditKind): string => AUDIT_KINDS.find((x) => 
 /** Le numéro de la plus ancienne entrée affichée : la page suivante part de là. */
 export function plusAncien(entries: { seq: number }[]): number | undefined {
   return entries.at(-1)?.seq;
+}
+
+/** Le détail d'une entrée : les arguments d'un outil, un par un ; sinon (ou
+ * coupés par le moteur) le texte tel quel. */
+export function detailAudit(detail: string): { nom: string | null; valeur: string }[] {
+  if (detail === "") return [];
+  try {
+    const lu: unknown = JSON.parse(detail);
+    if (lu instanceof Object && !Array.isArray(lu))
+      return Object.entries(lu).map(([nom, v]) => ({ nom, valeur: typeof v === "string" ? v : JSON.stringify(v) }));
+  } catch {
+    // Du texte : rendu plus bas.
+  }
+  return [{ nom: null, valeur: detail }];
 }

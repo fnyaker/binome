@@ -1291,7 +1291,7 @@ async fn the_card_origin_serves_the_page_with_a_strict_policy() {
         .text()
         .await
         .unwrap();
-    assert!(body.contains("<html lang=\"fr\">"), "{body}");
+    assert!(body.contains("<html lang=\"fr\" data-carte>"), "{body}");
 
     // Avec le réseau accordé, la CSP l'ouvre.
     e.state

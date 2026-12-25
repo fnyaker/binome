@@ -4,6 +4,7 @@ import { VoiceStatus, api } from "../api";
 import { errorText } from "../dossiers";
 import { REGLAGES_CHANGES, matchesShortcut } from "../securite";
 import { MicState, applyProgress, encodeWav, isRelease, micLabel, pickMime, proposals, toolHint, transcriptNote } from "../voix";
+import Icone from "./Icone";
 import Modeles, { suivreProgression } from "./Modeles";
 
 /** Bouton « Dicter » du champ de la conversation, et la touche « maintenir
@@ -149,7 +150,7 @@ export default function Micro(props: {
   return (
     <Show when={status() && status()!.action.kind !== "off"}>
       <button
-        class="micro ghost"
+        class="micro icon"
         classList={{ recording: state() === "recording" }}
         aria-label={micLabel(state())}
         aria-pressed={state() === "recording"}
@@ -158,8 +159,11 @@ export default function Micro(props: {
         disabled={state() === "busy"}
         onClick={() => (state() === "recording" ? arreter() : void demarrer())}
       >
-        {state() === "busy" ? "Transcription…" : state() === "recording" ? "Arrêter" : "Dicter"}
+        <Icone nom={state() === "recording" ? "stop" : "micro"} />
       </button>
+      <Show when={state() === "busy"}>
+        <span class="micro-etat muted small">Transcription…</span>
+      </Show>
       <Show when={note()}>
         <span class="micro-note muted small" role="status">
           {note()}

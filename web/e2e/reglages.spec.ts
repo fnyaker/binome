@@ -1,13 +1,14 @@
 import { expect, test } from "@playwright/test";
 
+import { reglages as ouvrir, reglagesProjet } from "./rubriques";
+
 test.beforeEach(async ({ page }) => {
   await page.goto("/#token=e2e");
 });
 
 test("le thème choisi dans les réglages est gardé", async ({ page }) => {
-  await page.getByTitle("Réglages").click();
-  const dialog = page.getByRole("dialog", { name: "Réglages" });
-  await dialog.locator("label", { hasText: "Thème" }).locator("select").selectOption("encre");
+  const dialog = await ouvrir(page, "Général");
+  await dialog.getByLabel("Thème").selectOption("encre");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "encre");
   await expect(dialog.getByText("Enregistré automatiquement.")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -15,15 +16,14 @@ test("le thème choisi dans les réglages est gardé", async ({ page }) => {
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "encre");
   // Les autres tests suivent le thème du navigateur : on revient à Système.
-  await page.getByTitle("Réglages").click();
-  await dialog.locator("label", { hasText: "Thème" }).locator("select").selectOption("system");
+  await ouvrir(page, "Général");
+  await dialog.getByLabel("Thème").selectOption("system");
   await expect(dialog.getByText("Enregistré automatiquement.")).toBeVisible();
 });
 
 test("le choix des conteneurs est gardé, avec les moteurs détectés", async ({ page }) => {
-  await page.getByTitle("Réglages").click();
-  const dialog = page.getByRole("dialog", { name: "Réglages" });
-  const choix = dialog.locator("label", { hasText: "Conteneurs" }).locator("select");
+  const dialog = await ouvrir(page, "Sécurité et conteneurs");
+  const choix = dialog.getByLabel("Conteneurs", { exact: true });
   await expect(choix).toHaveValue("auto");
   await expect(choix.locator("option")).toHaveText([
     "Automatique (Podman, sinon Docker)",
@@ -38,7 +38,7 @@ test("le choix des conteneurs est gardé, avec les moteurs détectés", async ({
   await expect(dialog.getByText("Enregistré automatiquement.")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.reload();
-  await page.getByTitle("Réglages").click();
+  await ouvrir(page, "Sécurité et conteneurs");
   await expect(choix).toHaveValue("off");
   // Les autres tests passent par le conteneur : on remet le choix automatique.
   await choix.selectOption("auto");
@@ -86,8 +86,7 @@ test("on supprime ce qu'on crée : section, sous-canevas", async ({ page }) => {
 
 test("un harness peut fournir plusieurs agents, renommés et réglés dans le projet", async ({ page }) => {
   // Réglages : opencode (le faux harness du PC isolé) devient le harness par défaut.
-  await page.getByTitle("Réglages").click();
-  const reglages = page.getByRole("dialog", { name: "Réglages" });
+  const reglages = await ouvrir(page, "Agents et modèles");
   await expect(reglages.getByText("Modèles locaux", { exact: true })).toHaveCount(0);
   await reglages.getByLabel("opencode par défaut").check();
   await expect(reglages.getByText("Enregistré automatiquement.")).toBeVisible();
@@ -101,8 +100,7 @@ test("un harness peut fournir plusieurs agents, renommés et réglés dans le pr
   await expect(agents).toContainText("(par défaut)");
 
   // Réglages du projet : second agent du même harness.
-  await page.getByTitle("Réglages du projet").click();
-  const projet = page.getByRole("dialog", { name: "Réglages du projet" });
+  const projet = await reglagesProjet(page, "Agents");
   await projet.getByLabel("Harness de l'agent").selectOption("opencode");
   await projet.getByRole("button", { name: "Ajouter un agent" }).click();
   const nom = projet.getByLabel("Nom de l'agent Assistant 2");

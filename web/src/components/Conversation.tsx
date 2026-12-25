@@ -7,6 +7,7 @@ import { errorText } from "../dossiers";
 import { type MicroOuvert, ouvrirMicro } from "../micro";
 import { REGLAGES_CHANGES } from "../securite";
 import type { ProjectSync } from "../sync";
+import Icone from "./Icone";
 
 const MODES: { valeur: Mode; libelle: string; aide: string }[] = [
   { valeur: "demander", libelle: "Demander", aide: "Chaque demande part à l'agent." },
@@ -133,14 +134,14 @@ export default function Conversation(props: {
     <Show when={status.latest?.settings.engine === "binome"}>
       <button
         ref={bouton}
-        class="converser ghost"
+        class="converser icon"
         classList={{ recording: ouverte() }}
         aria-label="Conversation vocale"
         aria-pressed={ouverte()}
         title="Conversation vocale : parle, chaque demande part quand tu te tais"
         onClick={() => (ouverte() ? finir() : void ouvrir())}
       >
-        {ouverte() ? "Fermer le micro" : "Converser"}
+        <Icone nom={ouverte() ? "stop" : "voix"} />
       </button>
       <Show when={ennui()}>
         <span class="micro-note muted small" role="status">

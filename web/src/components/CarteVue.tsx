@@ -2,7 +2,7 @@
 // cadre isolé sur l'origine des cartes, son pont, son chien de garde et les
 // marques de son en-tête.
 
-import { For, Show, batch, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, type JSX, Show, batch, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 
 import { type ModeleInfo, api, localActor } from "../api";
 import { type ReseauCarte, libelleReseau, manifesteDe } from "../cartes/droits";
@@ -11,9 +11,11 @@ import { joignable, voisinage } from "../cartes/voisinage";
 import { type ElementLu, type Hote, creerPontHote } from "../cartes/pont";
 import type { ErreurCarte } from "../cartes/pont-carte";
 import { marqueModele } from "../modeles";
+import { compter } from "../mots";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
 import { PROPRIETES as PROPRIETES_ACCENT } from "../theme/accent";
+import ActionsCarte from "./ActionsCarte";
 
 /** Le thème de l'interface, tel qu'une carte le reçoit. */
 function themeCourant() {
@@ -30,7 +32,16 @@ function themeCourant() {
 function cleDeChargement(sync: ProjectSync, id: string): string {
   const e = sync.state.elements[id];
   const modes = Object.values(sync.state.canvases).map((c) => c.cardNetwork ?? "");
-  return JSON.stringify([e?.html, e?.css, e?.js, e?.manifeste, e?.parametres, e?.reseauAccorde, e?.reseauRefuse, modes]);
+  return JSON.stringify([
+    e?.html,
+    e?.css,
+    e?.js,
+    e?.manifeste,
+    e?.parametres,
+    e?.reseauAccorde,
+    e?.reseauRefuse,
+    modes,
+  ]);
 }
 
 export function lireElement(sync: ProjectSync, id: string): ElementLu | null {
@@ -48,6 +59,11 @@ export interface PropsCarte {
   /** Ouvre ses paramètres et son modèle (docs/modeles.md). */
   onReglages: () => void;
   modeles: ModeleInfo[];
+  /** Son en-tête, autour de ses actions. */
+  entete: (actions: JSX.Element) => JSX.Element;
+  onSupprimer?: () => void;
+  /** Trop étroite pour ses actions : elles passent dans un menu. */
+  repliees?: boolean;
   /** La carte occupe tout le canevas (docs/cartes.md § 14). */
   agrandie?: boolean;
   onAgrandir?: () => void;
@@ -96,7 +112,8 @@ export default function CarteVue(props: PropsCarte) {
     manifeste: () => manifesteDe(el() ?? {}),
     ecrireEtat: (cle, valeur) => sync.edit((d) => S.ecrireEtatCarte(d, props.id, cle, valeur), "état de la carte"),
     lireElement: (id) => lireElement(sync, id),
-    taille: (largeur, hauteur) => sync.edit((d) => S.resizeElement(d, props.id, largeur, hauteur), "taille de la carte"),
+    taille: (largeur, hauteur) =>
+      sync.edit((d) => S.resizeElement(d, props.id, largeur, hauteur), "taille de la carte"),
     modifier: (element, champs) => api.carte.modifier(sync.projectId, props.id, element, champs),
     demander: (question, agent) => api.carte.demander(sync.projectId, props.id, question, agent),
     // Le moteur range lui-même un refus du bus (champ bus) : l'en-tête le montre.
@@ -190,7 +207,10 @@ export default function CarteVue(props: PropsCarte) {
   const verification = setInterval(() => garde.verifier(), 1000);
   onMount(() => {
     window.addEventListener("message", surMessage);
-    surTheme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style", "data-accent"] });
+    surTheme.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme", "style", "data-accent"],
+    });
   });
   onCleanup(() => {
     window.removeEventListener("message", surMessage);
@@ -207,96 +227,102 @@ export default function CarteVue(props: PropsCarte) {
   const couleurs = () => el()?.couleursPropres ?? [];
   const accorder = () => sync.edit((d) => S.accorderReseau(d, props.id, reseau().origines), "réseau accordé");
 
+  const demandeReseau = () => reseau().sorte === "demande" || reseau().sorte === "refuse";
+  const marque = () => marqueModele(el()?.modele, props.modeles);
+  const vide = () => !el()?.html && !el()?.css && !el()?.js;
+
   return (
-    <div class="carte-corps">
-      <div class="carte-marques">
-        <Show when={marqueReseau()}>
-          <span class="carte-marque" title={reseau().origines.join(", ")}>
-            {marqueReseau()}
-          </span>
-        </Show>
-        <Show when={reseau().sorte === "demande" || reseau().sorte === "refuse"}>
-          <button class="small" onPointerDown={(e) => e.stopPropagation()} onClick={accorder}>
-            Autoriser le réseau
-          </button>
-        </Show>
-        <Show when={couleurs().length > 0}>
-          <span class="carte-marque attention" title={`Couleurs écrites en dur : ${couleurs().join(", ")}`}>
-            Couleurs propres
-          </span>
-        </Show>
-        <Show when={marqueModele(el()?.modele, props.modeles)}>
-          <span class="carte-marque" title="Ouvre Réglages pour la mettre à jour ou en faire un modèle.">
-            {marqueModele(el()?.modele, props.modeles)}
-          </span>
-        </Show>
-        <Show when={erreurs().length > 0}>
-          <button
-            class="small carte-marque danger"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => setVoirErreurs(!voirErreurs())}
-          >
-            {erreurs().length} erreur{erreurs().length > 1 ? "s" : ""}
-          </button>
-        </Show>
-        <span class="carte-actions">
-          <button class="small" onPointerDown={(e) => e.stopPropagation()} onClick={props.onReglages}>
-            Réglages
-          </button>
-          <button class="small" onPointerDown={(e) => e.stopPropagation()} onClick={props.onCode}>
-            Code
-          </button>
-          <button class="small" onPointerDown={(e) => e.stopPropagation()} onClick={recharger}>
-            Recharger
-          </button>
-          <Show when={props.onAgrandir}>
-            <button
-              class="small"
-              aria-pressed={props.agrandie ? "true" : "false"}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => props.onAgrandir?.()}
-            >
-              {props.agrandie ? "Réduire" : "Agrandir"}
-            </button>
-            <button class="small" onPointerDown={(e) => e.stopPropagation()} onClick={() => props.onPleinEcran?.()}>
-              Plein écran
-            </button>
-          </Show>
-        </span>
-      </div>
-      <Show when={voirErreurs() && erreurs().length > 0}>
-        <ul class="carte-erreurs" role="list">
-          <For each={erreurs()}>
-            {(e) => (
-              <li class="mono small">
-                {e.champ}
-                {e.ligne ? ` ligne ${e.ligne}` : ""} : {e.message}
-              </li>
-            )}
-          </For>
-        </ul>
-      </Show>
-      <Show
-        when={!fige() && !indisponible()}
-        fallback={
-          <div class="carte-figee">
-            <p>{indisponible() ?? "Carte figée : elle ne répondait plus."}</p>
-            <button onClick={recharger}>Recharger</button>
+    <>
+      {props.entete(
+        <ActionsCarte
+          onReglages={props.onReglages}
+          onCode={props.onCode}
+          onRecharger={recharger}
+          agrandie={props.agrandie}
+          onAgrandir={props.onAgrandir}
+          onPleinEcran={props.onPleinEcran}
+          onSupprimer={props.onSupprimer}
+          repliees={props.repliees}
+        />,
+      )}
+      <div class="carte-corps">
+        <Show when={marqueReseau() || demandeReseau() || couleurs().length > 0 || marque() || erreurs().length > 0}>
+          <div class="carte-marques">
+            <Show when={marqueReseau()}>
+              <span class="carte-marque" title={reseau().origines.join(", ")}>
+                {marqueReseau()}
+              </span>
+            </Show>
+            <Show when={demandeReseau()}>
+              <button class="carte-marque" onClick={accorder}>
+                Autoriser le réseau
+              </button>
+            </Show>
+            <Show when={couleurs().length > 0}>
+              <span class="carte-marque attention" title={`Couleurs écrites en dur : ${couleurs().join(", ")}`}>
+                Couleurs propres
+              </span>
+            </Show>
+            <Show when={marque()}>
+              <button class="carte-marque" onClick={props.onReglages}>
+                {marque()}
+              </button>
+            </Show>
+            <Show when={erreurs().length > 0}>
+              <button
+                class="carte-marque danger"
+                aria-expanded={voirErreurs() ? "true" : "false"}
+                onClick={() => setVoirErreurs(!voirErreurs())}
+              >
+                {compter(erreurs().length, "erreur")}
+              </button>
+            </Show>
           </div>
-        }
-      >
-        <Show when={adresse()}>
-          <iframe
-            ref={cadre}
-            class="carte-cadre"
-            title={el()?.text || "Carte"}
-            sandbox="allow-scripts allow-forms"
-            referrerpolicy="no-referrer"
-            src={adresse()!}
-          />
         </Show>
-      </Show>
-    </div>
+        <Show when={voirErreurs() && erreurs().length > 0}>
+          <ul class="carte-erreurs" role="list">
+            <For each={erreurs()}>
+              {(e) => (
+                <li class="mono small">
+                  {e.champ}
+                  {e.ligne ? ` ligne ${e.ligne}` : ""} : {e.message}
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
+        <Show
+          when={!fige() && !indisponible() && !vide()}
+          fallback={
+            <div class="carte-figee">
+              <Show
+                when={fige() || indisponible()}
+                fallback={
+                  <>
+                    <p>Carte vide</p>
+                    <button onClick={props.onCode}>Écrire son code</button>
+                  </>
+                }
+              >
+                <p>{indisponible() ?? "Carte figée : elle ne répondait plus."}</p>
+                <button onClick={recharger}>Recharger</button>
+              </Show>
+            </div>
+          }
+        >
+          <Show when={adresse()}>
+            <iframe
+              ref={cadre}
+              class="carte-cadre"
+              title={el()?.text || "Carte"}
+              sandbox="allow-scripts allow-forms"
+              referrerpolicy="no-referrer"
+              src={adresse()!}
+            />
+          </Show>
+        </Show>
+      </div>
+    </>
   );
 }
 
