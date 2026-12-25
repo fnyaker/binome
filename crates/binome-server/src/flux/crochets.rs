@@ -56,14 +56,6 @@ pub(crate) struct Guet {
     fins: HashMap<String, Instant>,
 }
 
-impl Drop for Guet {
-    fn drop(&mut self) {
-        if let Some(h) = self.horloge.take() {
-            h.abort();
-        }
-    }
-}
-
 /// Un flux qui refuse, et ce qu'il en dit.
 pub(crate) struct Refus {
     pub(crate) flux: String,
@@ -161,6 +153,13 @@ impl Guet {
         }
         Err(premiere)
     }
+
+    /// Le flux vient-il de finir ? Ce qui change est sans doute de lui.
+    fn echo(&self, flux: &str, t: Instant) -> bool {
+        self.fins
+            .get(flux)
+            .is_some_and(|fin| t.duration_since(*fin) < ECHO)
+    }
 }
 
 impl Room {
@@ -243,7 +242,7 @@ impl Room {
             return;
         }
         guet.fiches = fiches;
-        if !self.lecture_seule() && !self.is_closed() {
+        if !self.is_closed() {
             let mut copies = BTreeMap::new();
             for f in &guet.fiches {
                 let texte = serde_json::to_string_pretty(&f.flux.json()).unwrap_or_default();
@@ -382,10 +381,7 @@ impl Room {
             }
         }
         for (flux, fichiers) in par_flux.into_iter().filter(|(_, f)| !f.is_empty()) {
-            let echo = {
-                let guet = self.flux.guet.lock().unwrap();
-                guet.fins.get(&flux).is_some_and(|t| t.elapsed() < ECHO)
-            };
+            let echo = self.flux.guet.lock().unwrap().echo(&flux, Instant::now());
             // Le flux a sans doute écrit lui-même ces fichiers.
             if echo || self.flux.vivantes().iter().any(|e| e.flux == flux) {
                 continue;
@@ -596,7 +592,7 @@ impl Room {
     /// L'humain arrête un agent (ou tous) : la relecture qu'il attend aussi.
     pub(crate) fn arreter_les_relectures(&self, agent: Option<&str>) {
         for e in self.flux.vivantes() {
-            let attend = e.origine.genre == "fin_de_tour" && e.bloque.is_some();
+            let attend = e.origine.genre == "fin_de_tour";
             if attend && agent.is_none_or(|a| e.bloque.as_deref() == Some(a)) {
                 e.arreter();
             }
@@ -709,6 +705,9 @@ mod tests {
             jours: vec![],
         };
         assert_eq!(dit(prochain(&toutes, &t), paris), "12-25 09:29:30");
+        // Une durée ne connaît pas l'heure qui saute.
+        let nuit = a("2026-03-29T01:30:00+01:00[Europe/Paris]");
+        assert_eq!(dit(prochain(&toutes, &nuit), paris), "03-29 04:00:00");
         assert_eq!(prochain(&Declencheur::Commande {}, &t), None);
     }
 
@@ -728,6 +727,92 @@ mod tests {
         assert_eq!(echus(&mut m, &t), ["f:0"]);
         assert!(echus(&mut m, &t).is_empty());
         assert_eq!(dit(Some(m["f:0"].1), "Europe/Paris"), "12-25 09:05:00");
+        // À l'heure juste, il part.
+        let t = a("2026-12-25T09:05:00+01:00[Europe/Paris]");
+        assert_eq!(echus(&mut m, &t), ["f:0"]);
+    }
+
+    #[test]
+    fn a_flow_that_just_ended_is_not_started_by_its_own_files() {
+        let mut g = Guet::default();
+        let t = Instant::now();
+        g.fins.insert("f".into(), t);
+        assert!(g.echo("f", t + ECHO - Duration::from_millis(1)));
+        assert!(!g.echo("f", t + ECHO));
+        assert!(!g.echo("autre", t));
+    }
+
+    #[tokio::test]
+    async fn timers_are_kept_watched_and_start_their_flow() {
+        let dossier = tempfile::tempdir().unwrap();
+        let store = binome_store::Store::open(dossier.path()).unwrap();
+        let projet = store.create_project("P").unwrap().id;
+        let etat = crate::AppState::new(store, "jeton");
+        let room = etat.room(&projet).unwrap();
+        let toutes = |minutes: u32| {
+            Flux::lire(&json!({ "nom": "Horloge", "noeuds": [
+                { "nom": "Départ", "sorte": "depart",
+                  "params": { "declencheurs": [{ "genre": "minuteur", "minutes": minutes }] } },
+                { "nom": "Fin", "sorte": "resultat", "params": { "valeur": "{{ entree.date }}" } }],
+                "liens": [{ "de": "Départ", "vers": "Fin" }] }))
+            .unwrap()
+        };
+        let modifier = |f: &dyn Fn(&binome_core::loro::LoroDoc)| {
+            let fait = room.edit(&Actor::system(), "flux", |d| {
+                f(d);
+                Ok(())
+            });
+            fait.unwrap();
+            room.flux_changes();
+        };
+        modifier(&|d| drop(binome_flux::doc::creer(d, &toutes(5)).unwrap()));
+        let id = room.fiches_flux()[0].id.clone();
+        let depart = || room.flux.guet.lock().unwrap().minuteurs[&format!("{id}:0")].1;
+        let premier = depart();
+        // Un autre flux change : le minuteur garde son heure.
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        let vide = Flux::lire(&json!({ "nom": "Autre" })).unwrap();
+        modifier(&|d| drop(binome_flux::doc::creer(d, &vide).unwrap()));
+        assert_eq!(depart(), premier);
+        // Le sien change : il repart de maintenant.
+        modifier(&|d| binome_flux::doc::remplacer(d, &id, &toutes(600)).unwrap());
+        let second = depart();
+        assert!(second > premier + 9.hours());
+
+        let zone = |t: Timestamp| t.in_tz("UTC").unwrap();
+        assert_eq!(
+            room.minuteurs_echus(&zone(second - 1.hour())),
+            (vec![], REGARD)
+        );
+        assert_eq!(
+            room.minuteurs_echus(&zone(second - 5.seconds())),
+            (vec![], Duration::from_secs(5))
+        );
+        assert_eq!(
+            room.minuteurs_echus(&zone(second)),
+            (vec![id.clone()], REGARD)
+        );
+
+        // L'horloge de la salle lance ce qui est dû.
+        {
+            let mut guet = room.flux.guet.lock().unwrap();
+            for (_, quand) in guet.minuteurs.values_mut() {
+                *quand = Timestamp::UNIX_EPOCH;
+            }
+            room.regler_minuteurs(&mut guet);
+        }
+        let mut recits = Vec::new();
+        for _ in 0..200 {
+            recits = room.recits_flux(Some(&id), 10);
+            if recits.first().is_some_and(|r| r.etat.finie()) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(recits.len(), 1);
+        assert_eq!(recits[0].origine.genre, "minuteur");
+        let date = recits[0].sortie.as_str().unwrap();
+        assert!(date.starts_with(&ZonedDateTime::now().strftime("%Y-").to_string()));
     }
 
     #[test]

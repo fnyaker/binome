@@ -42,6 +42,16 @@ const QUESTION: (f64, f64) = (340.0, 300.0);
 /// Où un élément du canevas dit quelle étape l'écrit.
 const MARQUE: &str = "flux";
 
+/// Combien de secondes l'étape peut durer ; `None` : autant qu'il faut.
+fn delai(n: &Noeud, minutes: u32) -> Option<u64> {
+    match (n.entier("delai", 0, 0..=DELAI_MAX), n.sorte) {
+        // L'humain répond quand il peut ; un flux appelé a sa propre durée.
+        (0, Sorte::Saisie | Sorte::Validation | Sorte::SousFlux) => None,
+        (0, _) => Some(u64::from(minutes) * 60),
+        (s, _) => Some(s),
+    }
+}
+
 /// Exécute l'étape, avec ses nouveaux essais et son délai.
 pub(super) async fn executer(
     room: &Arc<Room>,
@@ -54,12 +64,7 @@ pub(super) async fn executer(
         .chat()
         .effective_project()
         .map_or(10, |p| p.flow_step_minutes);
-    let delai = match n.entier("delai", 0, 0..=DELAI_MAX) {
-        // L'humain répond quand il peut ; un flux appelé a sa propre durée.
-        0 if humain || n.sorte == Sorte::SousFlux => None,
-        0 => Some(u64::from(minutes) * 60),
-        s => Some(s),
-    };
+    let delai = delai(n, minutes);
     let essais = n.entier("essais", 1, 1..=ESSAIS_MAX);
     let mut fait = 1;
     loop {
@@ -589,6 +594,27 @@ impl Drop for ArretAvec {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_step_has_a_time_limit_unless_someone_else_sets_the_pace() {
+        let de = |sorte, params: Value| {
+            let n = Noeud {
+                id: "n".into(),
+                sorte,
+                nom: "N".into(),
+                x: 0.0,
+                y: 0.0,
+                params: params.as_object().unwrap().clone(),
+            };
+            delai(&n, 10)
+        };
+        for sorte in [Sorte::Saisie, Sorte::Validation, Sorte::SousFlux] {
+            assert_eq!(de(sorte, json!({})), None);
+            assert_eq!(de(sorte, json!({ "delai": 5 })), Some(5));
+        }
+        assert_eq!(de(Sorte::Script, json!({})), Some(600));
+        assert_eq!(de(Sorte::Script, json!({ "delai": 5 })), Some(5));
+    }
 
     #[test]
     fn a_script_is_one_quoted_command() {

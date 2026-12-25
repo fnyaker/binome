@@ -2,6 +2,10 @@
 //! boucles, l'arrêt, l'humain, les déclencheurs, les crochets et les outils.
 
 use super::*;
+
+#[path = "flux/departs.rs"]
+mod departs;
+
 use binome_core::protocol::ApprovalKind;
 use binome_core::{Actor, ops};
 use binome_flux::{Flux, doc};

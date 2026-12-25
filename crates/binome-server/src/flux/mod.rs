@@ -272,7 +272,7 @@ impl Room {
             parent: l.parent.as_ref().map(|p| p.id.clone()),
             profondeur,
             bloque: l.bloque,
-            hors_file: l.attendu || l.parent.is_some(),
+            hors_file: l.attendu,
             essai,
         };
         let e = Execution::nouvelle(depart, &chat.masque());

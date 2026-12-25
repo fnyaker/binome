@@ -442,6 +442,8 @@ struct Client {
     /// Le dernier compteur des changements en attente reçu : il peut arriver
     /// avant une autre trame attendue, l'ordre n'est pas garanti.
     pending: Value,
+    /// Les exécutions de flux reçues à la connexion.
+    flux: Value,
 }
 
 impl Client {
@@ -455,6 +457,7 @@ impl Client {
             .unwrap();
         let mut opening = Vec::new();
         let mut history = Value::Null;
+        let mut flux = Value::Null;
         loop {
             match next(&mut ws).await {
                 Message::Binary(_) => {
@@ -464,13 +467,16 @@ impl Client {
                         opening,
                         history,
                         pending: Value::Null,
+                        flux,
                     };
                 }
                 Message::Text(t) => {
                     let v: Value = serde_json::from_str(&t).unwrap();
                     opening.push(v["type"].as_str().unwrap().to_string());
-                    if v["type"] == "history" {
-                        history = v;
+                    match v["type"].as_str() {
+                        Some("history") => history = v,
+                        Some("flux") => flux = v,
+                        _ => {}
                     }
                 }
                 other => panic!("inattendu : {other:?}"),

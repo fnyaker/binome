@@ -383,11 +383,11 @@ impl Chat {
         let demande = session.prompt(&blocs, tx);
         tokio::pin!(demande);
         let mut recu = String::new();
-        let mut lire = |e: Event| match e {
-            Event::Text(t) => recu.push_str(&t),
-            // Il n'a pas d'outils : tout ce qu'il demande est refusé.
-            Event::Permission(p) => drop(p.reply.send(None)),
-            _ => {}
+        let mut lire = |e: Event| {
+            // Il n'a pas d'outils : une demande laissée sans réponse est refusée.
+            if let Event::Text(t) = e {
+                recu.push_str(&t);
+            }
         };
         let fin = loop {
             tokio::select! {
@@ -453,6 +453,13 @@ impl Drop for Oubli {
     }
 }
 
+impl super::State {
+    /// L'agent peut-il encore travailler, ou l'a-t-on arrêté entre-temps ?
+    fn peut_reprendre(&self, agent_id: &str) -> bool {
+        !self.closed && !self.halted && self.agents.contains_key(agent_id)
+    }
+}
+
 impl Inner {
     /// Les flux de fin de tour jugent la réponse d'un agent. Rend à qui elle
     /// revient ; `None` : elle est refusée, et l'agent est déjà remis au
@@ -493,7 +500,7 @@ impl Inner {
         };
         let mut st = self.state.lock().unwrap();
         // Arrêté pendant la relecture : il ne repart pas.
-        if st.closed || st.halted || !st.agents.contains_key(&agent.id) {
+        if !st.peut_reprendre(&agent.id) {
             return Some(demandeurs);
         }
         let mut message = new_message(
@@ -571,6 +578,20 @@ mod tests {
         );
         assert_eq!(tour(vec![m("1", "x")]), ("1".into(), "".into()));
         assert_eq!(tour(vec![]), ("".into(), "".into()));
+    }
+
+    #[test]
+    fn an_agent_goes_back_to_work_only_if_nothing_stopped_it() {
+        let etat = |closed, halted| super::super::State {
+            closed,
+            halted,
+            agents: HashMap::from([("a".to_string(), super::super::Runtime::new())]),
+            ..Default::default()
+        };
+        assert!(etat(false, false).peut_reprendre("a"));
+        assert!(!etat(false, false).peut_reprendre("b"), "retiré du projet");
+        assert!(!etat(true, false).peut_reprendre("a"));
+        assert!(!etat(false, true).peut_reprendre("a"));
     }
 
     #[test]
