@@ -1,7 +1,7 @@
 /// <reference types="vitest/config" />
 import { copyFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { type Plugin, defineConfig } from "vite";
+import { type Plugin, build, defineConfig } from "vite";
 import solid from "vite-plugin-solid";
 import wasm from "vite-plugin-wasm";
 
@@ -11,6 +11,14 @@ import wasm from "vite-plugin-wasm";
 const BIBLIOTHEQUES: [string, string][] = [
   ["chart.js/dist/chart.umd.min.js", "chart.js"],
   ["d3/dist/d3.min.js", "d3.js"],
+  ["mermaid/dist/mermaid.min.js", "mermaid.js"],
+];
+
+// Celles de Binome (docs/cartes.md § 3) : la source, le fichier et le nom global.
+// Chacune est un script classique complet, sans morceau partagé.
+const MAISON: [string, string, string][] = [
+  ["src/bibliotheques/donnees.ts", "donnees.js", "Donnees"],
+  ["src/bibliotheques/plan/index.ts", "plan.js", "Plan"],
 ];
 
 function bibliotheques(): Plugin {
@@ -22,11 +30,19 @@ function bibliotheques(): Plugin {
     renderChunk(code, chunk) {
       return chunk.name === "pont" ? `(() => {\n${code}\n})();\n` : null;
     },
-    writeBundle(options) {
+    async writeBundle(options) {
       const dir = `${options.dir ?? "dist"}/bibliotheques`;
       mkdirSync(dir, { recursive: true });
       for (const [source, nom] of BIBLIOTHEQUES) {
         copyFileSync(fileURLToPath(new URL(`./node_modules/${source}`, import.meta.url)), `${dir}/${nom}`);
+      }
+      for (const [entry, fichier, name] of MAISON) {
+        await build({
+          configFile: false,
+          logLevel: "warn",
+          publicDir: false,
+          build: { target: "esnext", outDir: dir, emptyOutDir: false, lib: { entry, name, formats: ["iife"], fileName: () => fichier } },
+        });
       }
     },
   };

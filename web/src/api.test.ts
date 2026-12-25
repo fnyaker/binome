@@ -395,11 +395,13 @@ describe("cartes", () => {
     vi.stubGlobal("fetch", fetch);
     await api.carte.fichiers("p1", "c1", "lire", { chemin: "a b/c.md" });
     await api.carte.fichiers("p1", "c1", "lister", { motif: "**/*.md" });
+    await api.carte.proposerFichiers("p1", "c1", "**/*.csv");
     await api.carte.ecrireFichier("p1", "c1", { chemin: "a.txt", texte: "x" });
     const calls = fetch.mock.calls as unknown as [string, RequestInit][];
     expect(calls.map((c) => [c[0], c[1].method ?? "GET", c[1].body])).toEqual([
       ["/api/projects/p1/cartes/c1/fichiers/lire?chemin=a+b%2Fc.md", "GET", undefined],
       ["/api/projects/p1/cartes/c1/fichiers/lister?motif=**%2F*.md", "GET", undefined],
+      ["/api/projects/p1/cartes/c1/fichiers/proposer?motif=**%2F*.csv", "GET", undefined],
       ["/api/projects/p1/cartes/c1/fichiers/ecrire", "POST", JSON.stringify({ chemin: "a.txt", texte: "x" })],
     ]);
   });

@@ -474,6 +474,10 @@ pub fn router(state: AppState) -> Router {
             get(cartes::fichiers::lister),
         )
         .route(
+            "/api/projects/{id}/cartes/{carte}/fichiers/proposer",
+            get(cartes::fichiers::proposer),
+        )
+        .route(
             "/api/projects/{id}/cartes/{carte}/fichiers/motif",
             get(cartes::fichiers::motif),
         )

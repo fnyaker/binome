@@ -83,7 +83,13 @@ impl Code {
 
 /// Les bibliothèques locales : nom dans le manifeste, fichier servi dans
 /// `/bibliotheques/`.
-pub const BIBLIOTHEQUES: [(&str, &str); 2] = [("chart.js", "chart.js"), ("d3", "d3.js")];
+pub const BIBLIOTHEQUES: [(&str, &str); 5] = [
+    ("chart.js", "chart.js"),
+    ("d3", "d3.js"),
+    ("mermaid", "mermaid.js"),
+    ("donnees", "donnees.js"),
+    ("plan", "plan.js"),
+];
 
 /// Le fichier servi d'une bibliothèque connue.
 pub fn fichier_bibliotheque(nom: &str) -> Option<&'static str> {
@@ -697,7 +703,7 @@ mod tests {
         );
         assert_eq!(
             err(json!({ "bibliotheques": ["three"] })),
-            "Bibliothèque inconnue : « three ». Bibliothèques locales : chart.js, d3."
+            "Bibliothèque inconnue : « three ». Bibliothèques locales : chart.js, d3, mermaid, donnees, plan."
         );
         assert!(
             err(json!({ "reseau": ["ftp://x"] })).starts_with("Origine invalide : « ftp://x »")

@@ -22,6 +22,7 @@ beforeEach(() => {
       id === "absent" ? null : { id, sorte: "note", texte: "t", x: 1, y: 2, largeur: 3, hauteur: 4 },
     ),
     taille: vi.fn(),
+    reglages: vi.fn(),
     modifier: vi.fn(async () => {}),
     demander: vi.fn(async () => {}),
     emettre: vi.fn(async () => ({ sujet: "x", horodatage: 1 })),
@@ -67,6 +68,11 @@ describe("les appels de la carte", () => {
     expect(await appel(8, "etat.ecrire", { cle: "g", valeur: "é".repeat(32767) })).toEqual(ok(8));
     expect(await appel(9, "etat.ecrire", { cle: "g", valeur: "é".repeat(32768) })).toEqual(ko(9, gros));
     expect(hote.ecrireEtat).toHaveBeenCalledTimes(5);
+  });
+
+  it("ouvre les réglages de la carte à sa demande", async () => {
+    expect(await appel(1, "reglages", {})).toEqual(ok(1));
+    expect(hote.reglages).toHaveBeenCalledTimes(1);
   });
 
   it("rend un élément lu en copie simple (l'état d'une carte est un proxy)", async () => {

@@ -125,6 +125,7 @@ export default function CarteVue(props: PropsCarte) {
     manifeste: () => manifesteDe(el() ?? {}),
     ecrireEtat: (cle, valeur) => sync.edit((d) => S.ecrireEtatCarte(d, props.id, cle, valeur), "état de la carte", props.id),
     lireElement: (id) => lireElement(sync, id),
+    reglages: () => props.onReglages(),
     taille: (largeur, hauteur) =>
       sync.edit((d) => S.resizeElement(d, props.id, largeur, hauteur), "taille de la carte", props.id),
     modifier: (element, champs) => api.carte.modifier(sync.projectId, props.id, element, champs),

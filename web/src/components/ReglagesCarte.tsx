@@ -1,7 +1,7 @@
 // Les réglages d'une carte (docs/modeles.md § 5) : les paramètres de son
 // modèle, sa mise à jour, et la garder comme modèle.
 
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+import { For, Index, Show, createMemo, createResource, createSignal } from "solid-js";
 
 import { type ModeleInfo, type Parametre, api } from "../api";
 import { dire, libelleSujet, liensDe, sujetsDuProjet } from "../cartes/echanges";
@@ -16,6 +16,34 @@ type Valeurs = Record<string, unknown>;
 
 /** Les sujets déjà utilisés dans le projet, proposés aux champs « sujet ». */
 const LISTE_SUJETS = "reglages-carte-sujets";
+
+/** Les fichiers du projet que ce paramètre peut prendre, à choisir ou à taper. */
+function ChampFichier(props: { projet: string; carte: string; p: Parametre; valeur: string; nom: string; onChange: (v: string) => void }) {
+  const [liste] = createResource(async () => {
+    try {
+      return (await api.carte.proposerFichiers(props.projet, props.carte, props.p.motif!)).fichiers;
+    } catch {
+      // Rien à proposer (dossier de travail absent…) : le chemin se tape.
+      return [];
+    }
+  });
+  const id = () => `reglages-carte-fichiers-${props.p.nom}`;
+  return (
+    <>
+      <input
+        type="text"
+        list={id()}
+        aria-label={props.nom}
+        placeholder={liste()?.length ? "Choisis ou tape un chemin" : "Chemin dans le dossier de travail"}
+        value={props.valeur}
+        onInput={(e) => props.onChange(e.currentTarget.value)}
+      />
+      <datalist id={id()}>
+        <For each={liste()}>{(f) => <option value={f} />}</For>
+      </datalist>
+    </>
+  );
+}
 
 /** Le champ d'un paramètre simple. */
 function Champ(props: {
@@ -237,13 +265,27 @@ export default function ReglagesCarte(props: {
                     fallback={
                       <label class="param">
                         <span>{p.libelle}</span>
-                        <Champ
-                          p={p}
-                          nom={p.libelle}
-                          valeur={valeurDe(p, valeurs())}
-                          agents={props.agents}
-                          onChange={(v) => regler(p.nom, v)}
-                        />
+                        <Show
+                          when={p.sorte === "fichier" && p.motif}
+                          fallback={
+                            <Champ
+                              p={p}
+                              nom={p.libelle}
+                              valeur={valeurDe(p, valeurs())}
+                              agents={props.agents}
+                              onChange={(v) => regler(p.nom, v)}
+                            />
+                          }
+                        >
+                          <ChampFichier
+                            projet={projet}
+                            carte={props.id}
+                            p={p}
+                            nom={p.libelle}
+                            valeur={String(valeurDe(p, valeurs()))}
+                            onChange={(v) => regler(p.nom, v)}
+                          />
+                        </Show>
                       </label>
                     }
                   >

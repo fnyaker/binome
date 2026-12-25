@@ -83,14 +83,14 @@ async fn an_agent_finds_and_reads_the_models() {
     let e = env(two_agents()).await;
     let liste = e.ok("a1", "lister_modeles", json!({})).await;
     let lignes: Vec<&str> = liste.lines().collect();
-    assert_eq!(lignes.len(), 7);
+    assert_eq!(lignes.len(), 10);
     assert!(
         lignes[0].starts_with("- kanban (carte, livré, version 2) : Des colonnes")
             && lignes[0].ends_with("Paramètres : colonnes."),
         "{liste}"
     );
-    assert!(lignes[6].starts_with("- appareil-electronique (canevas, livré, version 1)"));
-    assert!(!lignes[5].contains("Paramètres"));
+    assert!(lignes[9].starts_with("- appareil-electronique (canevas, livré, version 1)"));
+    assert!(!lignes[8].contains("Paramètres"));
 
     let lu = e
         .ok("a1", "lire_modele", json!({ "modele": "kanban" }))
@@ -480,7 +480,7 @@ async fn the_human_uses_the_library() {
         (json!("kanban"), json!("livre"), json!(false))
     );
     assert_eq!(liste[0]["parametres"][0]["nom"], "colonnes");
-    assert_eq!(liste[6]["canevas"], true);
+    assert_eq!(liste[9]["canevas"], true);
     assert!(liste[0].get("js").is_none());
 
     let (s, r) = e
@@ -664,7 +664,7 @@ async fn a_canvas_model_brings_linked_subcanvases() {
 }
 
 #[tokio::test]
-async fn a_dropped_csv_opens_in_a_table() {
+async fn a_dropped_file_opens_in_the_card_made_for_it() {
     let e = env(two_agents()).await;
     let deposer = |nom: &'static str| {
         let e = &e;
@@ -689,7 +689,46 @@ async fn a_dropped_csv_opens_in_a_table() {
         assert_eq!(el["parametres"]["fichier"], format!("deposes/{nom}"));
         assert_eq!(el["text"], nom);
     }
+    for (nom, modele) in [
+        ("flux.mmd", "diagramme"),
+        ("flux.mermaid", "diagramme"),
+        ("plaque.DXF", "vue-2d"),
+    ] {
+        let el = deposer(nom).await;
+        assert_eq!(el["modele"]["id"], modele, "{nom}");
+        assert_eq!(el["parametres"]["fichier"], format!("deposes/{nom}"));
+    }
     assert!(deposer("a.txt").await.get("modele").is_none());
+}
+
+#[tokio::test]
+async fn the_settings_of_a_card_are_offered_the_files_of_the_project() {
+    let e = env(two_agents()).await;
+    let travail = e.travail();
+    std::fs::create_dir_all(travail.join("mesures")).unwrap();
+    for nom in ["mesures/b.csv", "mesures/a.tsv", "notes.md"] {
+        std::fs::write(travail.join(nom), "x").unwrap();
+    }
+    // Un tableau sans fichier : son manifeste n'en lit encore aucun.
+    let c = poser(&e, json!({ "modele": "tableau" })).await;
+    let demander = |motif: &'static str| {
+        let (e, c) = (&e, &c);
+        async move {
+            http()
+                .get(format!(
+                    "http://{}/api/projects/{}/cartes/{c}/fichiers/proposer",
+                    e.host, e.project
+                ))
+                .query(&[("motif", motif)])
+                .header("x-binome-token", TOKEN)
+                .send()
+                .await
+                .unwrap()
+        }
+    };
+    let v: Value = demander("**/*.{csv,tsv}").await.json().await.unwrap();
+    assert_eq!(v, json!({ "fichiers": ["mesures/a.tsv", "mesures/b.csv"] }));
+    assert_eq!(demander("../*").await.status(), 400);
 }
 
 // --- Les règles du kanban ----------------------------------------------------

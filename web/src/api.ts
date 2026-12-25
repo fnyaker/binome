@@ -661,6 +661,8 @@ export interface Parametre {
   sorte: "texte" | "nombre" | "case" | "choix" | "fichier" | "sujet" | "agent" | "liste";
   defaut?: unknown;
   aide?: string;
+  /** Pour un fichier : le motif de ceux qu'on propose. */
+  motif?: string;
   choix?: { valeur: string; libelle: string }[];
   champs?: Parametre[];
 }
@@ -740,6 +742,9 @@ export const carteApi = {
   /** `binome.fichiers` : lire, l'adresse, lister, l'expression d'un motif (docs/cartes.md § 14). */
   fichiers: (projet: string, carte: string, op: string, q: Record<string, string>) =>
     appelCarte<unknown>(routeCarte(projet, carte, `/fichiers/${op}?${new URLSearchParams(q)}`)),
+  /** Les fichiers à proposer à un paramètre de la carte (docs/modeles.md § 5). */
+  proposerFichiers: (projet: string, carte: string, motif: string) =>
+    appelCarte<{ fichiers: string[] }>(routeCarte(projet, carte, `/fichiers/proposer?${new URLSearchParams({ motif })}`)),
   /** `binome.fichiers.ecrire` : le moteur demande l'accord de l'humain. */
   ecrireFichier: (projet: string, carte: string, corps: { chemin: string; texte?: string; base64?: string }) =>
     appelCarte<void>(routeCarte(projet, carte, "/fichiers/ecrire"), corps),

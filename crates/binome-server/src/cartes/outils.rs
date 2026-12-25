@@ -23,7 +23,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
             "lit": { "type": "array", "items": { "type": "string" } },
             "modifie": { "type": "array", "items": { "type": "string" } },
             "reseau": { "type": "array", "items": { "type": "string" } },
-            "bibliotheques": { "type": "array", "items": { "type": "string", "enum": ["chart.js", "d3"] } },
+            "bibliotheques": { "type": "array", "items": { "type": "string", "enum": binome_core::cartes::BIBLIOTHEQUES.map(|(n, _)| n) } },
             "fichiers": { "type": "array", "items": { "type": "string" } },
             "fichiersEcrits": { "type": "array", "items": { "type": "string" } }
         }

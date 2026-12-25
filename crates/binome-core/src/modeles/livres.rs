@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use super::Modele;
 
 /// `(modele.json, html, css, js)` de chaque modèle.
-const SOURCES: [(&str, &str, &str, &str); 7] = [
+const SOURCES: [(&str, &str, &str, &str); 10] = [
     (
         include_str!("../../livres/kanban/modele.json"),
         include_str!("../../livres/kanban/carte.html"),
@@ -17,6 +17,24 @@ const SOURCES: [(&str, &str, &str, &str); 7] = [
         include_str!("../../livres/tableau/carte.html"),
         include_str!("../../livres/tableau/carte.css"),
         include_str!("../../livres/tableau/carte.js"),
+    ),
+    (
+        include_str!("../../livres/graphique/modele.json"),
+        include_str!("../../livres/graphique/carte.html"),
+        include_str!("../../livres/graphique/carte.css"),
+        include_str!("../../livres/graphique/carte.js"),
+    ),
+    (
+        include_str!("../../livres/diagramme/modele.json"),
+        include_str!("../../livres/diagramme/carte.html"),
+        include_str!("../../livres/diagramme/carte.css"),
+        include_str!("../../livres/diagramme/carte.js"),
+    ),
+    (
+        include_str!("../../livres/vue-2d/modele.json"),
+        include_str!("../../livres/vue-2d/carte.html"),
+        include_str!("../../livres/vue-2d/carte.css"),
+        include_str!("../../livres/vue-2d/carte.js"),
     ),
     (
         include_str!("../../livres/idees/modele.json"),
@@ -73,6 +91,9 @@ mod tests {
             [
                 "kanban",
                 "tableau",
+                "graphique",
+                "diagramme",
+                "vue-2d",
                 "idees",
                 "flux",
                 "apercu",
@@ -84,8 +105,9 @@ mod tests {
             let lu = Modele::lire(&serde_json::to_value(m).unwrap()).unwrap();
             assert_eq!(&lu, m);
             assert!(!m.description.is_empty(), "{}", m.id);
-            assert!(
-                couleurs_en_dur(&m.html, &m.css, &m.js).is_empty(),
+            assert_eq!(
+                couleurs_en_dur(&m.html, &m.css, &m.js),
+                Vec::<String>::new(),
                 "{}",
                 m.id
             );

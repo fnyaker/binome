@@ -34,6 +34,7 @@
       "nom": "fichier",
       "libelle": "Fichier CSV",
       "sorte": "fichier",
+      "motif": "**/*.{csv,tsv}",
       "aide": "Facultatif, relatif au dossier de travail : mesures/essai.csv."
     },
     {
