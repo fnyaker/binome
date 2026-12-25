@@ -3,6 +3,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { reglages } from "./rubriques";
+
 // Saisie vocale (docs/voix.md) : micro simulé par Chromium (un la continu,
 // voir playwright.config.ts), faux modèle servi en local, faux moteur qui
 // répond toujours la même phrase.
@@ -75,8 +77,7 @@ test("sans modèle, le micro propose d'en installer un, puis la dictée écrit d
 
 test("les Réglages listent les modèles et règlent la voix", async ({ page }) => {
   await page.goto("/#token=e2e");
-  await page.getByTitle("Réglages", { exact: true }).click();
-  const voix = page.getByRole("dialog", { name: "Réglages" }).locator("section.voix");
+  const voix = (await reglages(page, "Voix")).locator("section.voix");
   await expect(voix.locator('.modele[data-id="faux"]')).toContainText("à installer");
   await voix.getByRole("button", { name: "Installer Faux modèle" }).click();
   await expect(voix.locator('.modele[data-id="faux"]')).toContainText("installé");

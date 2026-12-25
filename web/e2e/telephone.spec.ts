@@ -1,5 +1,7 @@
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
+import { rubrique } from "./rubriques";
+
 // Binome sur un téléphone (docs/telephone.md) : vue étroite, gestes au doigt,
 // approbations et arrêt d'urgence au pouce, réglages de l'appareil, application
 // installable. Un téléphone simulé : écran, doigts et absence de survol.
@@ -310,17 +312,23 @@ for (const [largeur, hauteur] of [
         await (titre === "Réglages du projet" ? page.locator(".sidebar").getByTitle(bouton) : b).tap();
         const fenetre = page.getByRole("dialog", { name: titre, exact: true });
         await expect(fenetre).toBeVisible();
-        await expect(fenetre.locator("section, table").first()).toBeVisible();
-        // Le chemin d'un outil peut être bien plus long que sur cette machine.
-        if (titre === "Réglages")
-          await fenetre.locator(".container-status").evaluate((e) => e.append(` /home/${"dossier".repeat(12)}/podman`));
-        await sansDebord(page, titre);
-        // Seuls les tableaux défilent, dans leur cadre.
-        const [contenu, cadre] = await fenetre.evaluate((e) => [e.scrollWidth, e.clientWidth]);
-        expect(contenu, `${titre} déborde`).toBeLessThanOrEqual(cadre);
         expect(await tropPetites(fenetre), titre).toEqual([]);
-        // Tout en bas, la fermeture reste sous la main.
-        await fenetre.evaluate((e) => e.scrollTo(0, e.scrollHeight));
+        // Chaque rubrique ; le journal n'en a pas.
+        const noms = await fenetre.getByRole("tab").allInnerTexts();
+        for (const nom of noms.length > 0 ? noms : [titre]) {
+          if (noms.length > 0) await rubrique(fenetre, nom);
+          // Le chemin d'un outil peut être bien plus long que sur cette machine.
+          if (nom === "Sécurité et conteneurs")
+            await fenetre.locator(".container-status").evaluate((e) => e.append(` /home/${"dossier".repeat(12)}/podman`));
+          await sansDebord(page, nom);
+          const zones = await fenetre.evaluate((e) =>
+            [e, ...e.querySelectorAll(".modal-corps, .rubrique-panneau, .audit-entrees")].map((z) => z.scrollWidth - z.clientWidth),
+          );
+          expect(Math.max(...zones), `${titre}, ${nom} : déborde`).toBeLessThanOrEqual(0);
+          expect(await tropPetites(fenetre), `${titre}, ${nom}`).toEqual([]);
+          // Tout en bas, la fermeture reste sous la main.
+          await fenetre.locator(".rubrique-panneau, .audit-entrees").evaluate((e) => e.scrollTo(0, e.scrollHeight));
+        }
         await expect(fenetre.getByTitle("Fermer")).toBeInViewport({ ratio: 1 });
         await fenetre.getByTitle("Fermer").tap();
         await expect(fenetre).toHaveCount(0);
@@ -384,12 +392,13 @@ test.describe("réglages de cet appareil", () => {
     page.on("request", (r) => r.method() !== "GET" && envois.push(r.url()));
     await page.getByTitle("Réglages", { exact: true }).tap();
     const fenetre = page.getByRole("dialog", { name: "Réglages" });
-    const rubrique = fenetre.locator("section", { hasText: "Cet appareil" });
+    await rubrique(fenetre, "Appareils");
+    const section = fenetre.locator("section.appareil");
     const taille = () => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
     expect(await taille()).toBe(14);
-    await rubrique.getByLabel("Taille du texte").selectOption("tres-grande");
+    await section.getByLabel("Taille du texte").selectOption("tres-grande");
     expect(await taille()).toBeCloseTo(18.2);
-    await rubrique.getByLabel("Vue ouverte au départ, sur téléphone").selectOption("cartes");
+    await section.getByLabel("Vue ouverte au départ, sur téléphone").selectOption("cartes");
     await sansDebord(page, "texte très grand");
     expect(envois).toEqual([]);
 

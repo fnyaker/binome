@@ -2,7 +2,10 @@ import { For, Show, createSignal } from "solid-js";
 
 import { ExtraFolder } from "../api";
 import { addFolder, folderNameError, removeFolder, renameFolder, rightLabel, setFolderWrite } from "../dossiers";
+import { majuscule } from "../heritage";
 import FolderPicker from "./FolderPicker";
+import Icone from "./Icone";
+import { Groupe } from "./Ligne";
 
 /** Rubrique « Dossiers » des réglages et des réglages du projet : les
  * dossiers du PC partagés avec les agents. `onChange` reçoit la nouvelle
@@ -28,98 +31,92 @@ export default function FoldersSection(props: {
   const empty = () => props.folders.length === 0 && (props.inherited ?? []).length === 0;
   return (
     <section class="folders">
-      <h3>Dossiers</h3>
-      <p class="muted small">
-        Dossiers de ce PC partagés avec les agents, en lecture seule sauf si « écriture » est cochée. Dans un
-        conteneur, chacun est monté sur /dossiers/nom.
-      </p>
-      <Show when={props.onPc}>
-        <p class="small folders-warning" role="note">
-          Les agents tournent sur le PC, sans conteneur : ces droits ne sont pas imposés. L'agent reçoit seulement
-          les chemins, avec la consigne de les respecter.
-        </p>
-      </Show>
-      <table class="agents-table folders-table">
-        <thead>
-          <tr>
-            <th>Nom</th>
-            <th>Chemin</th>
-            <th>Écriture</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
+      <Groupe
+        nu
+        titre="Dossiers partagés"
+        aide={
+          props.onPc
+            ? undefined
+            : "En lecture seule, sauf si « Écriture » est coché. Dans un conteneur, chacun est monté sur /dossiers/nom."
+        }
+        action={
+          <Show when={!picking()}>
+            <button class="petit" onClick={() => setPicking(true)}>
+              <Icone nom="plus" taille={16} />
+              Ajouter un dossier
+            </button>
+          </Show>
+        }
+      >
+        <Show when={props.onPc}>
+          <p class="groupe-avertissement" role="note">
+            Les agents tournent sur le PC, sans conteneur : rien ne leur impose ces droits, ils en reçoivent seulement la consigne.
+          </p>
+        </Show>
+        <Show when={picking()}>
+          <FolderPicker
+            title="Choisir un dossier à partager"
+            onPick={(path) => {
+              setPicking(false);
+              change(addFolder(props.folders, path));
+            }}
+            onCancel={() => setPicking(false)}
+          />
+        </Show>
+        <Show when={error()}>
+          <p class="error small" role="alert">
+            {error()}
+          </p>
+        </Show>
+        <ul class="liste-reglages">
           <For each={props.inherited ?? []}>
             {(h) => (
-              <tr classList={{ disabled: h.replaced }}>
-                <td>{h.folder.name}</td>
-                <td class="mono small">{h.folder.path}</td>
-                <td class="small">{rightLabel(h.folder.write)}</td>
-                <td class="row-actions">
-                  <span class="chip">{h.replaced ? "remplacé par le projet" : "hérité des réglages"}</span>
-                </td>
-              </tr>
+              <li class="herite" classList={{ remplace: h.replaced }} data-dossier={h.folder.name}>
+                <div class="element-texte">
+                  <span class="element-nom">{h.folder.name}</span>
+                  <span class="mono small muted chemin">{h.folder.path}</span>
+                </div>
+                <span class="small muted">{majuscule(rightLabel(h.folder.write))}</span>
+                <span class="etat-herite">{h.replaced ? "Remplacé par le projet" : "Hérité de l'application"}</span>
+              </li>
             )}
           </For>
           <For each={props.folders}>
             {(folder, i) => (
-              <tr>
-                <td>
+              <li data-dossier={folder.name}>
+                <div class="element-texte">
                   <input
-                    class="agent-name-input"
                     aria-label={`Nom du dossier ${folder.name}`}
                     value={folder.name}
                     onChange={(e) => rename(i(), e.currentTarget.value)}
                   />
-                </td>
-                <td class="mono small">{folder.path}</td>
-                <td>
+                  <span class="mono small muted chemin">{folder.path}</span>
+                </div>
+                <label class="element-case">
                   <input
                     type="checkbox"
                     aria-label={`${folder.name} en écriture`}
                     checked={folder.write}
                     onChange={(e) => change(setFolderWrite(props.folders, i(), e.currentTarget.checked))}
                   />
-                </td>
-                <td class="row-actions">
-                  <button class="icon" title={`Retirer ${folder.name}`} onClick={() => change(removeFolder(props.folders, i()))}>
-                    ×
-                  </button>
-                </td>
-              </tr>
+                  Écriture
+                </label>
+                <button
+                  class="petit discret"
+                  title={`Retirer ${folder.name}`}
+                  aria-label={`Retirer ${folder.name}`}
+                  onClick={() => change(removeFolder(props.folders, i()))}
+                >
+                  Retirer
+                </button>
+              </li>
             )}
           </For>
           <Show when={empty()}>
-            <tr>
-              <td colSpan={4} class="muted small">
-                Aucun dossier partagé.
-              </td>
-            </tr>
+            <li class="liste-vide">Aucun dossier partagé.</li>
           </Show>
-        </tbody>
-      </table>
-      <Show when={error()}>
-        <p class="error small" role="alert">
-          {error()}
-        </p>
-      </Show>
-      <Show
-        when={picking()}
-        fallback={
-          <div class="inline-form">
-            <button onClick={() => setPicking(true)}>Ajouter un dossier</button>
-          </div>
-        }
-      >
-        <FolderPicker
-          title="Choisir un dossier à partager"
-          onPick={(path) => {
-            setPicking(false);
-            change(addFolder(props.folders, path));
-          }}
-          onCancel={() => setPicking(false)}
-        />
-      </Show>
+        </ul>
+      </Groupe>
     </section>
   );
 }

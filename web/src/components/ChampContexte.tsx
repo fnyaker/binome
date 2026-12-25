@@ -1,9 +1,10 @@
 import { lireNombre } from "../contexte";
+import type { Lien } from "./Ligne";
 
 /** Champ d'un réglage de contexte (`contextMax` en jetons, `compactAt` en %) :
  * vide, il hérite ; une valeur hors bornes est refusée et le champ revient à
  * la valeur enregistrée. */
-export default function ChampContexte(props: {
+export default function ChampContexte(props: Partial<Lien> & {
   label: string;
   cle: "contextMax" | "compactAt";
   value: number | null | undefined;
@@ -14,7 +15,9 @@ export default function ChampContexte(props: {
   return (
     <input
       type="number"
-      class="mono champ-contexte"
+      class="champ-contexte"
+      id={props.id}
+      aria-describedby={props["aria-describedby"]}
       step="1"
       min={props.cle === "contextMax" ? 1000 : 0}
       max={props.cle === "contextMax" ? 100000000 : 100}

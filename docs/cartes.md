@@ -473,8 +473,8 @@ ne perd rien : `historique_carte`, puis `revenir_carte`.
 - Les touches Suppr et Retour arrière ne suppriment pas l'élément choisi quand
   le focus est dans un champ, un éditeur de code ou une fenêtre.
 - Réglages : « Réseau des cartes » (`cardNetwork`) et « Historique du code des
-  cartes » (`cardHistory`) dans la section Sécurité de l'application et dans
-  les réglages hérités du projet (pas au niveau de l'agent).
+  cartes » (`cardHistory`) dans la rubrique « Cartes » de l'application et dans
+  « Comportement » pour le projet (pas au niveau de l'agent).
 
 ## 12. Bus d'événements (4b)
 

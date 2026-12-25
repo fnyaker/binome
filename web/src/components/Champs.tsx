@@ -1,0 +1,129 @@
+import { For, Show, createSignal } from "solid-js";
+
+import { majuscule } from "../heritage";
+import { parseShortcut, shortcutFromEvent } from "../securite";
+import { entierBorne } from "../settings";
+import type { Lien } from "./Ligne";
+
+/** Une liste déroulante. La valeur choisie reste montrée même quand elle n'est
+ * pas (ou plus) proposée, par exemple un modèle retiré. */
+export function Choix(
+  props: Partial<Lien> & {
+    label?: string;
+    valeur: string;
+    options: readonly { valeur: string; libelle: string }[];
+    disabled?: boolean;
+    onChange: (v: string) => void;
+  },
+) {
+  const absente = () => !props.options.some((o) => o.valeur === props.valeur);
+  return (
+    <select
+      id={props.id}
+      aria-describedby={props["aria-describedby"]}
+      aria-label={props.label}
+      disabled={props.disabled}
+      onChange={(e) => props.onChange(e.currentTarget.value)}
+    >
+      <Show when={absente()}>
+        <option value={props.valeur} selected>
+          {props.valeur} (introuvable)
+        </option>
+      </Show>
+      <For each={props.options}>
+        {(o) => (
+          <option value={o.valeur} selected={o.valeur === props.valeur}>
+            {majuscule(o.libelle)}
+          </option>
+        )}
+      </For>
+    </select>
+  );
+}
+
+/** Un nombre entier entre ses bornes ; vidé, il revient à la valeur enregistrée. */
+export function Nombre(
+  props: Partial<Lien> & {
+    label?: string;
+    valeur: number;
+    min: number;
+    max?: number;
+    pas?: number;
+    disabled?: boolean;
+    onChange: (n: number) => void;
+  },
+) {
+  return (
+    <input
+      type="number"
+      id={props.id}
+      aria-describedby={props["aria-describedby"]}
+      aria-label={props.label}
+      min={props.min}
+      max={props.max}
+      step={props.pas ?? 1}
+      disabled={props.disabled}
+      value={props.valeur}
+      onChange={(e) => {
+        const n = entierBorne(e.currentTarget.valueAsNumber, props.min, props.max);
+        e.currentTarget.value = String(n ?? props.valeur);
+        if (n !== null && n !== props.valeur) props.onChange(n);
+      }}
+    />
+  );
+}
+
+/** Un raccourci : le champ prend la combinaison pressée. Tab et Échap gardent
+ * leur rôle. */
+export function Raccourci(props: Partial<Lien> & { label?: string; valeur: string; onChange: (combinaison: string) => void }) {
+  return (
+    <input
+      class="mono"
+      id={props.id}
+      aria-describedby={props["aria-describedby"]}
+      aria-label={props.label}
+      readOnly
+      value={props.valeur}
+      onKeyDown={(e) => {
+        if (e.key === "Tab" || e.key === "Escape") return;
+        e.preventDefault();
+        const combinaison = shortcutFromEvent(e);
+        if (combinaison && parseShortcut(combinaison)) props.onChange(combinaison);
+      }}
+    />
+  );
+}
+
+/** Ce que dit l'aide d'un champ de raccourci. */
+export const AIDE_RACCOURCI = "Choisis le champ, puis presse les touches (avec Ctrl, Alt ou Meta).";
+
+/** Un bouton qui demande une seconde fois : ce qu'il fait ne se rattrape pas.
+ * Quitté, il oublie la première. */
+export function Confirmer(props: {
+  nom: string;
+  /** Le nom à la seconde demande. */
+  confirme: string;
+  titre?: string;
+  disabled?: boolean;
+  onOui: () => void;
+}) {
+  const [demande, setDemande] = createSignal(false);
+  return (
+    <button
+      type="button"
+      class="petit"
+      classList={{ danger: demande(), discret: !demande() }}
+      title={props.titre}
+      aria-label={props.titre && !demande() ? props.titre : undefined}
+      disabled={props.disabled}
+      onBlur={() => setDemande(false)}
+      onClick={() => {
+        if (!demande()) return setDemande(true);
+        setDemande(false);
+        props.onOui();
+      }}
+    >
+      {demande() ? props.confirme : props.nom}
+    </button>
+  );
+}

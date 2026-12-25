@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
 
 import type { Overrides, ProjectAgent, ProjectInfo, Settings } from "./api";
-import { type Cle, LANGUES, REGLAGES, afficher, ecrire, etat, herite, lire, overridesOf, reglagesDe, valeurApp } from "./heritage";
+import {
+  type Cle,
+  LANGUES,
+  REGLAGES,
+  afficher,
+  ecrire,
+  etat,
+  herite,
+  lire,
+  majuscule,
+  origine,
+  overridesOf,
+  parTheme,
+  reglagesDe,
+  valeurApp,
+} from "./heritage";
 
 const app = (patch: Partial<Settings> = {}): Settings => ({
   theme: "system",
@@ -221,9 +236,9 @@ describe("héritage à trois niveaux", () => {
       approbation("approvals.flow", "Approbation : flux créés par un agent"),
       approbation("approvals.card", "Approbation : écritures des cartes"),
       { cle: "network", libelle: "Réseau des conteneurs", agent: true, sorte: "choix", choix: [
-        { valeur: "allowlist", libelle: "liste blanche : seulement les domaines cochés" },
-        { valeur: "blocklist", libelle: "liste noire : tout sauf les domaines bloqués" },
-        { valeur: "unlimited", libelle: "illimité : le réseau du PC" },
+        { valeur: "allowlist", libelle: "liste blanche : domaines cochés" },
+        { valeur: "blocklist", libelle: "liste noire : sauf les bloqués" },
+        { valeur: "unlimited", libelle: "illimité : réseau du PC" },
       ] },
       { cle: "networkLists", libelle: "Réseau : listes cochées", agent: true, sorte: "listes" },
       { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
@@ -392,7 +407,7 @@ describe("héritage à trois niveaux", () => {
     expect(etat(s, projet, agent(), "networkLists").libelle).toBe("hérité du projet (aucun)");
     const a = ecrire(agent(), "network", "unlimited");
     expect(etat(s, projet, a, "network")).toMatchObject({ valeur: "unlimited", source: "agent", remplace: true });
-    expect(afficher("network", "blocklist")).toBe("liste noire : tout sauf les domaines bloqués");
+    expect(afficher("network", "blocklist")).toBe("liste noire : sauf les bloqués");
     expect(afficher("networkBlock", ["a.fr", "b.fr"])).toBe("a.fr, b.fr");
     expect(overridesOf({ network: "blocklist", networkLists: [], networkAllow: null, networkBlock: ["x.fr"] })).toEqual({
       network: "blocklist",
@@ -438,5 +453,59 @@ describe("héritage à trois niveaux", () => {
     });
     expect(overridesOf({ approvals: {} })).toEqual({});
     expect(overridesOf({})).toEqual({});
+  });
+});
+
+describe("réglages rangés par thème", () => {
+  it("range chaque réglage une fois, sans thème vide", () => {
+    for (const niveau of ["projet", "agent"] as const) {
+      const themes = parTheme(niveau);
+      const cles = themes.flatMap((t) => t.reglages.map((r) => r.reglage.cle));
+      expect([...cles].sort()).toEqual(reglagesDe(niveau).map((r) => r.cle).sort());
+      expect(themes.every((t) => t.reglages.length > 0)).toBe(true);
+    }
+    expect(parTheme("projet").map((t) => t.titre)).toEqual([
+      "Travail des agents",
+      "Conteneurs",
+      "Approbations",
+      "Réseau",
+      "Cartes et fichiers",
+      "Dictée",
+      "Conversation continue",
+      "Images et captures",
+      "Sauvegardes",
+    ]);
+    expect(parTheme("agent").map((t) => t.titre)).toEqual([
+      "Travail des agents",
+      "Conteneurs",
+      "Approbations",
+      "Réseau",
+      "Cartes et fichiers",
+    ]);
+  });
+
+  it("ne répète pas le thème dans le nom court", () => {
+    const nom = (cle: Cle) => parTheme("projet").flatMap((t) => t.reglages).find((r) => r.reglage.cle === cle)!.nom;
+    expect(nom("approvals.delete")).toBe("Suppressions");
+    expect(nom("networkLists")).toBe("Listes cochées");
+    expect(nom("voiceModel")).toBe("Modèle");
+    expect(nom("voicePause")).toBe("Silence qui finit une demande (ms)");
+    // Ailleurs, ce qui précède « : » dit quelque chose.
+    expect(nom("busRate")).toBe("Bus des cartes : événements par seconde et par carte");
+    expect(nom("clipSeconds")).toBe("Clip : durée (secondes)");
+    expect(nom("network")).toBe("Réseau des conteneurs");
+  });
+
+  it("dit en un mot d'où vient la valeur", () => {
+    const s = app();
+    expect(origine(etat(s, {}, null, "memory"))).toBe("Hérité");
+    expect(origine(etat(s, {}, agent(), "memory"))).toBe("Hérité");
+    expect(origine(etat(s, { memory: 512 }, null, "memory"))).toBe("Remplacé");
+    expect(origine(etat(s, { memory: 512 }, agent(), "memory"))).toBe("Hérité du projet");
+  });
+
+  it("met la majuscule d'un choix", () => {
+    expect(majuscule("écriture")).toBe("Écriture");
+    expect(majuscule("")).toBe("");
   });
 });

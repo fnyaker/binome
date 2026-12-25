@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { options, son } from "./navigateur";
+import { reglages } from "./rubriques";
 
 // La conversation vocale continue (docs/conversation-vocale.md) : le micro
 // simulé lit en boucle une phrase puis un silence ; le faux moteur transcrit
@@ -108,8 +109,7 @@ test("en mode Noter, les phrases vont dans la carte Idées, qu'on trie ensuite",
 
 test("les Réglages règlent la conversation, le projet peut les remplacer", async ({ page }) => {
   await page.goto("/#token=e2e");
-  await page.getByTitle("Réglages", { exact: true }).click();
-  const voix = page.getByRole("dialog", { name: "Réglages" }).locator("section.voix");
+  const voix = (await reglages(page, "Voix")).locator("section.voix");
   await voix.getByLabel("Conversation : silence").fill("1500");
   await voix.getByLabel("Conversation : silence").press("Tab");
   await voix.getByLabel("Dire pour arrêter les agents").fill("halte, stop");

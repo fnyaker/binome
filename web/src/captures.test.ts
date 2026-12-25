@@ -4,7 +4,6 @@ import {
   BLOC_FLOU,
   adresser,
   aPlat,
-  bornerImages,
   cadre,
   estCommandeBinome,
   imagesCles,
@@ -282,21 +281,6 @@ describe("poser dans le canevas", () => {
     expect(placeLibre([], "c")).toEqual({ canevas: "c", x: 0, y: 0 });
     expect(placeLibre([e("autre", 900, 900, 10)], "c")).toEqual({ canevas: "c", x: 0, y: 0 });
     expect(placeLibre([e("c", 10, 50, 200), e("c", 100, -20, 40)], "c")).toEqual({ canevas: "c", x: 242, y: -20 });
-  });
-});
-
-describe("réglages des images", () => {
-  it("reste dans les bornes du moteur, en entiers", () => {
-    expect(bornerImages("imageMaxMb", 0)).toBe(1);
-    expect(bornerImages("imageMaxMb", 21)).toBe(20);
-    expect(bornerImages("imageMaxCount", 0)).toBe(1);
-    expect(bornerImages("imageMaxCount", 99)).toBe(20);
-    expect(bornerImages("clipSeconds", 0)).toBe(1);
-    expect(bornerImages("clipSeconds", 99)).toBe(30);
-    expect(bornerImages("clipFrames", 1)).toBe(2);
-    expect(bornerImages("clipFrames", 99)).toBe(20);
-    expect(bornerImages("clipFrames", 6.9)).toBe(6);
-    expect(bornerImages("clipFrames", NaN)).toBeNull();
   });
 });
 

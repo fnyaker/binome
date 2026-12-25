@@ -37,7 +37,7 @@ niveaux de [securite.md](securite.md) § 1 :
 
 | Réglage (clé JSON) | Application (défaut) | Projet | Agent |
 | --- | --- | --- | --- |
-| Contexte max (`contextMax`, jetons) | par modèle, dans la table « Modèles » des Réglages ; absent : le `size` annoncé | oui | oui |
+| Contexte max (`contextMax`, jetons) | par modèle, dans les Réglages, « Agents et modèles » ; absent : le `size` annoncé | oui | oui |
 | Compacter à (`compactAt`, % du contexte max) | par modèle, **80** par défaut ; `0` : jamais automatiquement | oui | oui |
 
 Au niveau de l'application, la valeur est **par modèle** :
@@ -151,12 +151,12 @@ type HarnessCommand = { name: string; description: string; hint: string | null }
   barre prend l'accent ; « ≈ » devant une estimation. Un clic ouvre
   « Contexte de … » : le détail, les boutons « Compacter » et « Vider », et les
   résumés de passation de l'agent, à relire.
-- Réglages, rubrique « Modèles » : une ligne par harness et par modèle
-  proposé, colonnes « Contexte max » (vide : annoncé par le harness) et
+- Réglages, rubrique « Agents et modèles » : dans la fiche de chaque harness,
+  « Contexte de chaque modèle », une ligne par modèle proposé, colonnes « Contexte max » (vide : annoncé par le harness) et
   « Compacter à » (vide : 80 %).
-- Réglages du projet : colonnes « Contexte max » et « Compacter à » dans la
-  table des agents (vide : hérité, la valeur héritée en indication), et les
-  deux réglages au niveau du projet dans « Réglages hérités ».
+- Réglages du projet : « Contexte max » et « Compacter à » dans la fiche de
+  chaque agent (vide : hérité, la valeur héritée en indication), et les deux
+  réglages au niveau du projet dans « Comportement ».
 
 ## Faux harness (ajouts)
 

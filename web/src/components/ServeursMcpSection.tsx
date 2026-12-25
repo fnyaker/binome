@@ -2,12 +2,15 @@ import { For, Show, createSignal } from "solid-js";
 
 import type { ProjectAgent, ServeurMcp } from "../api";
 import { type Saisie, ajouter, lireConfiguration, recoit, resume, saisieDe, saisieVide, serveurDe } from "../serveursMcp";
+import { Choix, Confirmer } from "./Champs";
+import Icone from "./Icone";
+import Ligne, { Groupe } from "./Ligne";
 
-const GENRES: Record<ServeurMcp["kind"], string> = {
-  command: "Commande",
-  http: "Adresse HTTP",
-  sse: "Adresse HTTP (ancien protocole SSE)",
-};
+const GENRES: { valeur: ServeurMcp["kind"]; libelle: string }[] = [
+  { valeur: "command", libelle: "Commande" },
+  { valeur: "http", libelle: "Adresse HTTP" },
+  { valeur: "sse", libelle: "Adresse HTTP (ancien, SSE)" },
+];
 
 /** Rubrique « Serveurs MCP » des réglages et des réglages du projet : des
  * outils en plus pour les agents, par exemple un logiciel de CAO (voir
@@ -66,187 +69,193 @@ export default function ServeursMcpSection(props: {
   };
 
   const ligne = (s: ServeurMcp, herite: boolean) => (
-    <tr data-serveur={s.name}>
-      <td class="mono">{s.name}</td>
-      <td class="mono small">{resume(s)}</td>
-      <td>
-        <Show
-          when={props.projet}
-          fallback={
-            <input
-              type="checkbox"
-              aria-label={`${s.name} à tous les agents`}
-              checked={s.everyone}
-              onChange={() => envoyer(props.serveurs.map((x) => (x.name === s.name ? { ...x, everyone: !x.everyone } : x)))}
-            />
-          }
-        >
+    <li data-serveur={s.name} classList={{ herite }}>
+      <div class="element-texte">
+        <span class="element-nom mono">{s.name}</span>
+        <span class="mono small muted chemin">{resume(s)}</span>
+      </div>
+      <Show when={!props.projet}>
+        <label class="element-case">
+          <input
+            type="checkbox"
+            aria-label={`${s.name} à tous les agents`}
+            checked={s.everyone}
+            onChange={() => envoyer(props.serveurs.map((x) => (x.name === s.name ? { ...x, everyone: !x.everyone } : x)))}
+          />
+          À tous les agents
+        </label>
+      </Show>
+      <Show when={!herite} fallback={<span class="etat-herite">Hérité de l'application</span>}>
+        <div class="element-actions">
+          <button class="petit discret" aria-label={`Modifier ${s.name}`} onClick={() => ouvrir(saisieDe(s), s.name)}>
+            Modifier
+          </button>
+          <Confirmer
+            nom="Retirer"
+            titre={`Retirer ${s.name}`}
+            confirme="Retirer pour de bon"
+            onOui={() => envoyer(props.serveurs.filter((x) => x.name !== s.name))}
+          />
+        </div>
+      </Show>
+      <Show when={props.projet && roster().length > 0}>
+        <div class="element-cases" role="group" aria-label={`Agents qui reçoivent ${s.name}`}>
+          <span class="ligne-aide">Reçu par</span>
           <For each={roster()}>
             {(a) => (
-              <label class="small">
+              <label>
                 <input
                   type="checkbox"
                   aria-label={`${a.name} reçoit ${s.name}`}
                   checked={recoit(a, s)}
                   onChange={() => props.projet!.onAgent(a.id, s)}
-                />{" "}
+                />
                 {a.name}
               </label>
             )}
           </For>
-        </Show>
-      </td>
-      <td class="row-actions">
-        <Show when={!herite} fallback={<span class="chip">hérité des réglages</span>}>
-          <button class="link small" aria-label={`Modifier ${s.name}`} onClick={() => ouvrir(saisieDe(s), s.name)}>
-            Modifier
-          </button>
-          <button
-            class="icon"
-            title={`Retirer ${s.name}`}
-            onClick={() => envoyer(props.serveurs.filter((x) => x.name !== s.name))}
-          >
-            ×
-          </button>
-        </Show>
-      </td>
-    </tr>
+        </div>
+      </Show>
+    </li>
   );
   const vide = () => props.serveurs.length === 0 && (props.projet?.herites.length ?? 0) === 0;
+  const Pied = (p: { valider: string }) => (
+    <div class="groupe-pied">
+      <Erreur />
+      <button type="button" onClick={fermer}>
+        Annuler
+      </button>
+      <button type="submit" class="primaire">
+        {p.valider}
+      </button>
+    </div>
+  );
+  const Erreur = () => (
+    <Show when={erreur()}>
+      <p class="error small" role="alert">
+        {erreur()}
+      </p>
+    </Show>
+  );
 
   return (
     <section class="serveurs-mcp">
-      <h3>Serveurs MCP</h3>
-      <p class="muted small">
-        Des outils en plus pour les agents, par exemple pour piloter un logiciel de CAO. Une commande est lancée là où
-        tourne l'agent, dans son conteneur ou sur le PC.
-        {props.projet
-          ? " Coche les agents qui les reçoivent."
-          : " Proposés à tous les projets ; un serveur non coché attend d'être choisi dans les réglages d'un projet."}
-      </p>
-      <table class="agents-table serveurs-table">
-        <thead>
-          <tr>
-            <th>Nom</th>
-            <th>Commande ou adresse</th>
-            <th>{props.projet ? "Agents" : "À tous les agents"}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
+      <Groupe
+        nu
+        cle="Serveurs MCP"
+        aide={
+          props.projet
+            ? "Coche les agents qui reçoivent chaque serveur."
+            : "Proposés à tous les projets. Un serveur qui n'est pas « à tous les agents » se choisit dans les réglages de chaque projet."
+        }
+        action={
+          <Show when={saisie() === null && collage() === null}>
+            <div class="element-actions">
+              <button
+                class="petit discret"
+                onClick={() => {
+                  fermer();
+                  setCollage("");
+                }}
+              >
+                Coller une configuration
+              </button>
+              <button class="petit" onClick={() => ouvrir(saisieVide(office()), null)}>
+                <Icone nom="plus" taille={16} />
+                Ajouter un serveur
+              </button>
+            </div>
+          </Show>
+        }
+      >
+        <Show when={saisie() === null && collage() === null}>
+          <Erreur />
+        </Show>
+        <ul class="liste-reglages">
           <For each={props.projet?.herites ?? []}>{(s) => ligne(s, true)}</For>
           <For each={props.serveurs}>{(s) => ligne(s, false)}</For>
           <Show when={vide()}>
-            <tr>
-              <td colSpan={4} class="muted small">
-                Aucun serveur ajouté.
-              </td>
-            </tr>
+            <li class="liste-vide">Aucun serveur ajouté.</li>
           </Show>
-        </tbody>
-      </table>
+        </ul>
+      </Groupe>
       <Show when={saisie()}>
         {(s) => (
-          <form class="serveur-saisie" aria-label="Serveur MCP" onSubmit={valider}>
-            <label>
-              <span>Nom</span>
-              <input class="mono" placeholder="freecad" value={s().name} onInput={(e) => changer({ name: e.currentTarget.value })} />
-            </label>
-            <label>
-              <span>Se joint par</span>
-              <select
-                value={s().kind}
-                onChange={(e) => changer({ kind: e.currentTarget.value as ServeurMcp["kind"] })}
+          <Groupe titre={modifie() === null ? "Nouveau serveur" : `Modifier « ${modifie()} »`}>
+            <form aria-label="Serveur MCP" onSubmit={valider}>
+              <Ligne nom="Nom">
+                {(l) => (
+                  <input {...l} class="mono" placeholder="freecad" value={s().name} onInput={(e) => changer({ name: e.currentTarget.value })} />
+                )}
+              </Ligne>
+              <Ligne nom="Se joint par">
+                {(l) => (
+                  <Choix
+                    {...l}
+                    valeur={s().kind}
+                    options={GENRES}
+                    onChange={(kind) => changer({ kind: kind as ServeurMcp["kind"] })}
+                  />
+                )}
+              </Ligne>
+              <Ligne nom={s().kind === "command" ? "Commande" : "Adresse"} large>
+                {(l) => (
+                  <input
+                    {...l}
+                    class="mono"
+                    placeholder={s().kind === "command" ? "uvx freecad-mcp" : "http://localhost:9876/mcp"}
+                    value={s().cible}
+                    onInput={(e) => changer({ cible: e.currentTarget.value })}
+                  />
+                )}
+              </Ligne>
+              <Ligne
+                nom={s().kind === "command" ? "Variables" : "En-têtes"}
+                aide={"Une par ligne. Une clé va dans les secrets : ${secret:NOM} prend sa valeur."}
+                large
               >
-                <For each={Object.entries(GENRES)}>{([k, titre]) => <option value={k}>{titre}</option>}</For>
-              </select>
-            </label>
-            <label>
-              <span>{s().kind === "command" ? "Commande" : "Adresse"}</span>
-              <input
-                class="mono"
-                placeholder={s().kind === "command" ? "uvx freecad-mcp" : "http://localhost:9876/mcp"}
-                value={s().cible}
-                onInput={(e) => changer({ cible: e.currentTarget.value })}
-              />
-            </label>
-            <label>
-              <span>{s().kind === "command" ? "Variables" : "En-têtes"}</span>
-              <textarea
-                class="mono"
-                rows={2}
-                placeholder={s().kind === "command" ? "CLE=${secret:MA_CLE}" : "Authorization: Bearer ${secret:MA_CLE}"}
-                value={s().variables}
-                onInput={(e) => changer({ variables: e.currentTarget.value })}
-              />
-            </label>
-            <p class="muted small">
-              Une par ligne. {"${secret:NOM}"} prend la valeur d'un secret : une clé écrite ici resterait en clair dans
-              les réglages.
-            </p>
-            <label>
-              <span>Ports du PC</span>
-              <input
-                class="mono"
-                placeholder="9875"
-                value={s().ports}
-                onInput={(e) => changer({ ports: e.currentTarget.value })}
-              />
-            </label>
-            <p class="muted small">
-              Ceux que le serveur doit joindre sur ce PC, par exemple celui du logiciel piloté. Utile seulement dans un
-              conteneur au réseau filtré ; le port d'une adresse locale est ouvert d'office.
-            </p>
-            <label class="serveur-office">
-              <input type="checkbox" checked={s().everyone} onChange={(e) => changer({ everyone: e.currentTarget.checked })} />
-              Donner à tous les agents
-            </label>
-            <div class="inline-form">
-              <button type="submit">Enregistrer le serveur</button>
-              <button type="button" onClick={fermer}>
-                Annuler
-              </button>
-            </div>
-          </form>
+                {(l) => (
+                  <textarea
+                    {...l}
+                    class="mono"
+                    rows={2}
+                    placeholder={s().kind === "command" ? "CLE=${secret:MA_CLE}" : "Authorization: Bearer ${secret:MA_CLE}"}
+                    value={s().variables}
+                    onInput={(e) => changer({ variables: e.currentTarget.value })}
+                  />
+                )}
+              </Ligne>
+              <Ligne nom="Ports du PC" aide="Ceux que le serveur joint sur ce PC, depuis un conteneur au réseau filtré.">
+                {(l) => (
+                  <input {...l} class="mono" placeholder="9875" value={s().ports} onInput={(e) => changer({ ports: e.currentTarget.value })} />
+                )}
+              </Ligne>
+              <Ligne nom="Donner à tous les agents">
+                {(l) => <input {...l} type="checkbox" checked={s().everyone} onChange={(e) => changer({ everyone: e.currentTarget.checked })} />}
+              </Ligne>
+              <Pied valider="Enregistrer le serveur" />
+            </form>
+          </Groupe>
         )}
       </Show>
       <Show when={collage() !== null}>
-        <form class="serveur-saisie" aria-label="Configuration MCP" onSubmit={importer}>
-          <label>
-            <span>Configuration</span>
-            <textarea
-              class="mono"
-              rows={6}
-              placeholder={'{ "mcpServers": { "freecad": { "command": "uvx", "args": ["freecad-mcp"] } } }'}
-              value={collage()!}
-              onInput={(e) => setCollage(e.currentTarget.value)}
-            />
-          </label>
-          <div class="inline-form">
-            <button type="submit">Ajouter ces serveurs</button>
-            <button type="button" onClick={fermer}>
-              Annuler
-            </button>
-          </div>
-        </form>
-      </Show>
-      <Show when={erreur()}>
-        <p class="error small" role="alert">
-          {erreur()}
-        </p>
-      </Show>
-      <Show when={saisie() === null && collage() === null}>
-        <div class="inline-form">
-          <button onClick={() => ouvrir(saisieVide(office()), null)}>Ajouter un serveur</button>
-          <button
-            onClick={() => {
-              fermer();
-              setCollage("");
-            }}
-          >
-            Coller une configuration
-          </button>
-        </div>
+        <Groupe titre="Coller une configuration">
+          <form aria-label="Configuration MCP" onSubmit={importer}>
+            <Ligne nom="Configuration" large>
+              {(l) => (
+                <textarea
+                  {...l}
+                  class="mono"
+                  rows={6}
+                  placeholder={'{ "mcpServers": { "freecad": { "command": "uvx", "args": ["freecad-mcp"] } } }'}
+                  value={collage()!}
+                  onInput={(e) => setCollage(e.currentTarget.value)}
+                />
+              )}
+            </Ligne>
+            <Pied valider="Ajouter ces serveurs" />
+          </form>
+        </Groupe>
       </Show>
     </section>
   );

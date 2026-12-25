@@ -41,17 +41,17 @@ export default function Modeles(props: {
               </Show>
               <span class="row-actions">
                 <Show when={m.source === null && m.state !== "installed" && m.state !== "downloading"}>
-                  <button class="small" aria-label={`Installer ${m.name}`} onClick={() => props.onInstall(m.id)}>
+                  <button class="petit" aria-label={`Installer ${m.name}`} onClick={() => props.onInstall(m.id)}>
                     {m.state === "absent" ? "Installer" : "Reprendre"}
                   </button>
                 </Show>
                 <Show when={m.state === "downloading"}>
-                  <button class="small ghost" aria-label={`Annuler ${m.name}`} onClick={() => props.onRemove(m.id)}>
+                  <button class="petit discret" aria-label={`Annuler ${m.name}`} onClick={() => props.onRemove(m.id)}>
                     Annuler
                   </button>
                 </Show>
                 <Show when={m.removable && m.state !== "downloading"}>
-                  <button class="link small" aria-label={`Supprimer ${m.name}`} onClick={() => props.onRemove(m.id)}>
+                  <button class="petit discret" aria-label={`Supprimer ${m.name}`} onClick={() => props.onRemove(m.id)}>
                     Supprimer
                   </button>
                 </Show>
