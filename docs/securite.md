@@ -115,6 +115,14 @@ Une approbation automatique (mode `auto`, ou `first` déjà accordée) répond
 au harness, pour `permission`, avec sa première option `allow_once` (sinon
 `allow_always`) ; sans option d'accord, la carte s'affiche quand même.
 
+**Outils de Binome** : quand un harness demande l'accord pour un outil MCP de
+Binome (`mcp__binome__…`), Binome accepte à la place de l'humain : ces outils
+n'agissent que dans le projet et suivent déjà les catégories ci-dessus (une
+suppression se demande toujours). Exceptions, où la demande du harness reste :
+`lancer_recette` et `arreter_recette`, qui lancent ou arrêtent des programmes.
+Seul compte le nom d'outil que le harness donne à part (`toolCall.name` ou
+`_meta.claudeCode.toolName`), jamais le titre, qui peut être une commande.
+
 **La carte de validation** est la demande d'autorisation existante, avec deux
 champs de plus (`Permission` du protocole) :
 

@@ -136,6 +136,10 @@ pub enum CompactionStatus {
 #[derive(Debug)]
 pub struct PermissionRequest {
     pub title: String,
+    /// Le nom technique de l'outil, quand le harness le donne à part du titre
+    /// (`mcp__binome__ecrire`) : un titre peut être une commande écrite par
+    /// l'agent, pas ce nom.
+    pub tool: Option<String>,
     pub options: Vec<PermissionOption>,
     /// `Some(optionId)` : option choisie ; `None` : demande annulée.
     /// Abandonner l'expéditeur annule aussi la demande.
@@ -585,10 +589,66 @@ fn send(shared: &Shared, event: Event) {
 /// Ce que le lecteur retient d'une notification à l'autre.
 #[derive(Default)]
 struct Seen {
-    /// Titre et état de chaque outil.
-    tools: HashMap<String, (String, ToolStatus)>,
+    /// Ce que l'on sait de chaque outil.
+    tools: HashMap<String, Tool>,
     /// Le résumé de chaque compactage du harness.
     summaries: HashMap<String, String>,
+}
+
+/// Un outil, tel que ses notifications l'ont décrit jusqu'ici.
+struct Tool {
+    title: String,
+    status: ToolStatus,
+    category: Option<String>,
+    detail: Option<String>,
+}
+
+/// Ce que montre un outil : ses textes et ses changements de fichiers, dans
+/// l'ordre. Rien à montrer : `None`.
+fn tool_detail(content: &Value) -> Option<String> {
+    let parts: Vec<String> = content
+        .as_array()?
+        .iter()
+        .filter_map(|part| match part["type"].as_str()? {
+            "content" => part["content"]["text"]
+                .as_str()
+                .map(|t| unfenced(t.trim()).to_string()),
+            "diff" => Some(diff(
+                part["path"].as_str().unwrap_or_default(),
+                part["oldText"].as_str().unwrap_or_default(),
+                part["newText"].as_str().unwrap_or_default(),
+            )),
+            _ => None,
+        })
+        .filter(|t| !t.is_empty())
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("\n"))
+}
+
+/// Un texte qui n'est qu'un bloc de code Markdown, sans ses clôtures.
+fn unfenced(text: &str) -> &str {
+    text.strip_prefix("```")
+        .and_then(|t| t.strip_suffix("```"))
+        .and_then(|t| t.split_once('\n'))
+        .map_or(text, |(_, body)| body.trim_end())
+}
+
+/// Le chemin, puis les lignes retirées (`- `) et ajoutées (`+ `), sans celles
+/// du début et de la fin qui n'ont pas changé.
+fn diff(path: &str, old: &str, new: &str) -> String {
+    let (old, new): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
+    let start = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    let (old, new) = (&old[start..], &new[start..]);
+    let end = old
+        .iter()
+        .rev()
+        .zip(new.iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let mut lines = vec![path.to_string()];
+    lines.extend(old[..old.len() - end].iter().map(|l| format!("- {l}")));
+    lines.extend(new[..new.len() - end].iter().map(|l| format!("+ {l}")));
+    lines.join("\n")
 }
 
 /// Les commandes d'un `available_commands_update` ; une commande sans nom
@@ -664,19 +724,31 @@ fn translate(update: &Value, seen: &mut Seen) -> Option<Event> {
         "agent_thought_chunk" => text().map(Event::Thought),
         "tool_call" | "tool_call_update" => {
             let id = update["toolCallId"].as_str()?.to_string();
-            let entry = tools
-                .entry(id.clone())
-                .or_insert_with(|| ("Outil".to_string(), ToolStatus::Pending));
+            let entry = tools.entry(id.clone()).or_insert_with(|| Tool {
+                title: "Outil".into(),
+                status: ToolStatus::Pending,
+                category: None,
+                detail: None,
+            });
             if let Some(title) = update["title"].as_str() {
-                entry.0 = title.to_string();
+                entry.title = title.to_string();
             }
             if let Some(status) = update["status"].as_str().and_then(tool_status) {
-                entry.1 = status;
+                entry.status = status;
+            }
+            if let Some(category) = update["kind"].as_str() {
+                entry.category = Some(category.to_string());
+            }
+            if let Some(detail) = tool_detail(&update["content"]) {
+                entry.detail = Some(detail);
             }
             Some(Event::Activity(Activity::Tool {
                 id,
-                title: entry.0.clone(),
-                status: entry.1,
+                title: entry.title.clone(),
+                status: entry.status,
+                category: entry.category.clone(),
+                detail: entry.detail.clone(),
+                at: 0,
             }))
         }
         "plan" => Some(Event::Activity(Activity::plan(
@@ -726,6 +798,11 @@ async fn request_permission(shared: &Arc<Shared>, id: Value, params: &Value) {
         .as_str()
         .unwrap_or("Autorisation demandée")
         .to_string();
+    let call = &params["toolCall"];
+    let tool = call["name"]
+        .as_str()
+        .or_else(|| call["_meta"]["claudeCode"]["toolName"].as_str())
+        .map(String::from);
     let (reply, answer) = oneshot::channel();
     let mut cancelled = shared.cancel.subscribe();
     let has_sink = shared.sink.lock().unwrap().is_some();
@@ -734,6 +811,7 @@ async fn request_permission(shared: &Arc<Shared>, id: Value, params: &Value) {
             shared,
             Event::Permission(PermissionRequest {
                 title,
+                tool,
                 options,
                 reply,
             }),
