@@ -288,8 +288,10 @@ impl Room {
                 let demande = t.avis.get(&e.recette);
                 let mut v = e.json(montree);
                 v["avis"] = serde_json::json!(demande.map(|d| &d.question));
-                v["interlocuteur"] =
-                    serde_json::json!(avis::interlocuteur(&agents, demande, e).map(|a| &a.name));
+                v["interlocuteur"] = avis::interlocuteur(&agents, demande, e).map_or(
+                    serde_json::Value::Null,
+                    |a| serde_json::json!({ "id": a.id, "nom": a.name, "harness": a.harness }),
+                );
                 v
             })
             .collect()

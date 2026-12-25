@@ -929,7 +929,7 @@ async fn an_agent_asks_for_an_opinion_and_the_human_answers_in_the_card() {
     assert_eq!(e.recettes_api("POST", "/montrer/lancer").await.0, 202);
     let x = e.attendre_execution("prête", etat("prete")).await;
     assert_eq!(x["avis"], Value::Null);
-    assert_eq!(x["interlocuteur"], "Assistant", "l'agent par défaut");
+    assert_eq!(x["interlocuteur"]["nom"], "Assistant", "l'agent par défaut");
 
     let trop = "é".repeat(501);
     let trop = e
@@ -943,7 +943,11 @@ async fn an_agent_asks_for_an_opinion_and_the_human_answers_in_the_card() {
         .attendre_execution("avis demandé", |x| !x["avis"].is_null())
         .await;
     assert_eq!(x["avis"], "Le bouton est-il assez grand ?");
-    assert_eq!(x["interlocuteur"], "Critique", "celui qui demande");
+    assert_eq!(
+        x["interlocuteur"],
+        json!({ "id": "a2", "nom": "Critique", "harness": "opencode" }),
+        "celui qui demande"
+    );
     // La carte est là : une seconde demande n'en pose pas d'autre.
     let r = e.ok("a2", "demander_avis", json!({})).await;
     assert!(r.starts_with("L'avis est demandé"), "{r}");

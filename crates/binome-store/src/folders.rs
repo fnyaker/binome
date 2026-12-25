@@ -287,6 +287,8 @@ pub struct Listing {
     pub path: String,
     /// Son parent, `None` au dossier personnel (on ne remonte pas plus haut).
     pub parent: Option<String>,
+    /// Pourquoi le dossier affiché ne peut pas être choisi (`None` : il peut l'être).
+    pub refused: Option<String>,
     pub entries: Vec<Entry>,
 }
 
@@ -342,8 +344,10 @@ pub fn browse(path: Option<&str>, forbidden: &Forbidden) -> Result<Listing, Stri
     } else {
         dir.parent().map(|p| p.to_string_lossy().into_owned())
     };
+    let path = dir.to_string_lossy().into_owned();
     Ok(Listing {
-        path: dir.to_string_lossy().into_owned(),
+        refused: check_path(&path, forbidden).err(),
+        path,
         parent,
         entries,
     })
@@ -424,6 +428,10 @@ mod tests {
         let listing = browse(None, &pc.forbidden()).unwrap();
         assert_eq!(listing.path, pc.home.to_str().unwrap());
         assert_eq!(listing.parent, None, "on ne remonte pas au-dessus");
+        let refus = listing.refused.as_deref().unwrap_or_default();
+        assert!(refus.contains("personnel entier"), "{refus}");
+        let documents = browse(Some(&pc.at("Documents")), &pc.forbidden()).unwrap();
+        assert_eq!(documents.refused, None);
         // Triés sans tenir compte de la casse ; ni fichiers ni dossiers cachés.
         assert_eq!(names(&listing), ["archives", "Binome", "Documents"]);
         let docs = &listing.entries[2];

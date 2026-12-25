@@ -1,5 +1,6 @@
 // État et aides pures de la conversation avec les agents (voir docs/conversation.md).
 
+import type { ChoixAvis } from "./apercu";
 import type { ApprovalKind, ProjectAgent } from "./api";
 
 export type AuthorKind = "human" | "agent" | "system";
@@ -146,6 +147,7 @@ export type ChatClientMsg =
   | { type: "openChannel"; members: string[]; name?: string }
   | { type: "stop"; agentId?: string }
   | { type: "permit"; requestId: string; optionId: string | null }
+  | { type: "avis"; recette: string; choix: ChoixAvis; texte: string; images: ImageRef[] }
   | { type: "emergencyStop"; scope?: "project" | "app" }
   | { type: "notify"; agentId?: string; all?: boolean };
 

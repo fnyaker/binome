@@ -9,7 +9,7 @@ import { createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
 import { Actor, wsUrl } from "./api";
-import type { Execution } from "./apercu";
+import type { ChoixAvis, Execution } from "./apercu";
 import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, ImageRef, applyChat, emptyChat } from "./chat";
 import { messageNotifier } from "./notifier";
 import { ProjectJSON, emptyProject } from "./schema";
@@ -173,6 +173,12 @@ export class ProjectSync {
   /** Bouton « Notifier l'agent » : `""` l'agent par défaut, un id, ou `"tous"`. */
   notify(cible: string): boolean {
     return this.sendChat(messageNotifier(cible));
+  }
+
+  /** Donne l'avis de l'humain sur un aperçu : le moteur l'écrit dans le fil,
+   * pour l'agent concerné (docs/apercu.md § 5). */
+  avis(recette: string, choix: ChoixAvis, texte = "", images: ImageRef[] = []): boolean {
+    return this.sendChat({ type: "avis", recette, choix, texte, images });
   }
 
   /** Répond à une demande d'autorisation (`null` : refuser). */

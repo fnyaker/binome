@@ -4,7 +4,7 @@ import { type ModeleInfo, actorColor, api } from "../api";
 import { MODES_RESEAU_CARTES, type ModeReseau, modeCanevas } from "../cartes/droits";
 import { TYPES } from "../cartes/liste";
 import { doigt, etroite } from "../ecran";
-import { fichiersDe, imagesDe, nomCollage, placesDepot, porteDesFichiers } from "../fichiers";
+import { avisDossiers, dossiersDe, fichiersDe, imagesDe, nomCollage, placesDepot, porteDesFichiers } from "../fichiers";
 import { CAMERA_DEPART, type Camera, type Point, creerGestes, toutVoir, zoomer } from "../gestes";
 import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
 import * as S from "../schema";
@@ -248,10 +248,11 @@ export default function Canvas(props: {
   const deposer = (fichiers: File[], x: number, y: number, nom: (f: File) => string = (f) => f.name) => {
     const places = placesDepot(x, y, fichiers.length);
     setAvisDepot(null);
+    const dire = (avis: string) => setAvisDepot((a) => (a ? `${a} ${avis}` : avis));
     fichiers.forEach((f, i) => {
       api
         .deposer(sync.projectId, f, nom(f), { canevas: props.canvasId, ...places[i] })
-        .catch((e: Error) => setAvisDepot(`${nom(f)} : ${e.message}`));
+        .catch((e: Error) => dire(`${nom(f)} : ${e.message}`));
     });
   };
   const onDragOver = (e: DragEvent) => {
@@ -269,6 +270,7 @@ export default function Canvas(props: {
     e.preventDefault();
     const w = toWorld(e.clientX, e.clientY);
     deposer(fichiersDe(e.dataTransfer), w.x, w.y);
+    setAvisDepot(avisDossiers(dossiersDe(e.dataTransfer)));
   };
 
   const select = (id: string | null) => {
@@ -643,6 +645,7 @@ function Element(props: {
                 <ApercuVue
                   sync={sync}
                   id={props.id}
+                  agent={props.agents[0]?.name}
                   onReglages={props.onReglages}
                   agrandie={props.agrandie}
                   onAgrandir={props.onAgrandir}

@@ -19,13 +19,22 @@ export interface Execution {
   resume: string | null;
   /** L'id de la version montrée, qui peut être plus ancienne. */
   montree: string | null;
+  /** Un agent demande l'avis de l'humain : sa question, parfois vide. */
+  avis: string | null;
+  /** L'agent qui reçoit l'avis ; `null` : le projet n'en a pas. */
+  interlocuteur: { id: string; nom: string; harness: string } | null;
 }
 
 export interface Recette {
   commande: string;
   description?: string;
   serveur?: boolean;
+  dossier?: string;
+  port?: number;
 }
+
+/** Ce que l'humain pense d'un aperçu (`ChoixAvis` du protocole). */
+export type ChoixAvis = "bon" | "changer" | "annuler";
 
 /** La réponse de `GET …/recettes`. */
 export interface TableauRecettes {
@@ -33,6 +42,8 @@ export interface TableauRecettes {
   erreur: string | null;
   /** D'après les fichiers du projet, tant qu'il n'a pas de recettes. */
   proposees: Record<string, Recette> | null;
+  /** Les applications vues dans les sous-dossiers, tant que rien ne se montre. */
+  applications: { dossier: string; commande: string }[];
   executions: Execution[];
   adresses: Record<string, string>;
 }
@@ -83,6 +94,35 @@ export function dire(e: Execution | undefined): string {
 export function enCours(e: Execution | undefined): boolean {
   return !!e && ["preparation", "en-cours", "prete"].includes(e.etat);
 }
+
+export const enEchec = (e: Execution | undefined): boolean => e?.etat === "echouee" || e?.etat === "trop-longue";
+
+/** Pourquoi l'application ne se montre pas, ou plus. */
+export function direEchec(e: Execution): string {
+  if (e.montree) return "La nouvelle version ne démarre pas : voici la dernière qui marche.";
+  if (e.etat === "trop-longue") return "L'application n'a pas répondu à temps.";
+  return `L'application s'est arrêtée${e.code === null ? "" : ` (code ${e.code})`}.`;
+}
+
+/** Le port que l'application annonce dans son journal (« http://localhost:3000 »,
+ * « listening on port 3000 ») : le dernier cité. */
+export function portAnnonce(journal: string): number | null {
+  const vus = [...journal.matchAll(/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})\b|\bport[ :=]+(\d{2,5})\b/gi)];
+  const port = Number(vus.at(-1)?.slice(1).find(Boolean));
+  return port > 0 && port < 65536 ? port : null;
+}
+
+/** Les dernières lignes d'un journal. */
+export const finJournal = (journal: string, lignes: number): string =>
+  journal.trimEnd().split("\n").slice(-lignes).join("\n");
+
+/** Ce que l'humain demande à l'agent d'un clic, plutôt que de l'écrire. */
+export const demandes = {
+  preparer: (recette: string) =>
+    `Prépare l'aperçu de ce projet. Écris la recette « ${recette} » (voir lister_recettes) : elle sert l'application sur $PORT. Lance-la, vérifie-la avec capturer_apercu, puis demande-moi mon avis avec demander_avis.`,
+  corriger: (recette: string, probleme: string) =>
+    `L'aperçu ne marche pas. Corrige-le, relance la recette « ${recette} », puis vérifie avec capturer_apercu.\n\n\`\`\`\n${probleme.trim() || "Rien d'écrit dans le journal."}\n\`\`\``,
+};
 
 /** L'adresse à montrer, si une version répond. */
 export function adresseDe(adresses: Record<string, string>, e: Execution | undefined): string | null {

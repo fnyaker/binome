@@ -14,8 +14,19 @@ export default function FolderPicker(props: { title: string; onPick: (path: stri
   );
   return (
     <div class="folder-picker" role="group" aria-label={props.title}>
-      <Show when={!listing.error} fallback={<p class="error small">{errorText(listing.error)}</p>}>
-        <Show when={listing()} fallback={<p class="muted small">Chargement…</p>}>
+      <Show when={!listing.error} fallback={
+        <>
+          <p class="error small" role="alert">{errorText(listing.error)}</p>
+          <div class="picker-actions">
+            {/* Un dossier retiré ou illisible : on repart du dossier personnel. */}
+            <button onClick={() => setPath(undefined)}>Revenir au dossier personnel</button>
+            <button class="link" onClick={props.onCancel}>
+              Annuler
+            </button>
+          </div>
+        </>
+      }>
+        <Show when={listing.latest} fallback={<p class="muted small">Chargement…</p>}>
           {(l) => (
             <>
               <p class="mono small picker-path">{l().path}</p>
@@ -36,14 +47,20 @@ export default function FolderPicker(props: { title: string; onPick: (path: stri
                         {e.name}
                       </button>
                       <Show when={e.refused}>
-                        <span class="muted small"> — refusé</span>
+                        <span class="muted small" title={e.refused!}> — refusé</span>
                       </Show>
                     </li>
                   )}
                 </For>
               </ul>
+              <Show when={l().refused}>
+                {/* Au dossier personnel, on n'a encore rien choisi : ce n'est pas une erreur. */}
+                <p class="muted small">{l().parent ? `${l().refused}.` : "Ouvre le dossier à choisir."}</p>
+              </Show>
               <div class="picker-actions">
-                <button onClick={() => props.onPick(l().path)}>Choisir ce dossier</button>
+                <button disabled={!!l().refused} onClick={() => props.onPick(l().path)}>
+                  Choisir ce dossier
+                </button>
                 <button class="link" onClick={props.onCancel}>
                   Annuler
                 </button>

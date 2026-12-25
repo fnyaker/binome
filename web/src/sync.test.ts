@@ -478,6 +478,17 @@ describe("conversation", () => {
     expect("agentId" in sent[1]).toBe(false);
   });
 
+  it("avis envoie le choix de l'humain, avec son texte et ses images", () => {
+    const { sync, ws } = connected();
+    const image = { id: "i.png", name: "apercu.png", mime: "image/png", size: 3 };
+    expect(sync.avis("montrer", "bon")).toBe(true);
+    sync.avis("montrer", "changer", "Plus grand", [image]);
+    expect(ws.json().slice(-2)).toEqual([
+      { type: "avis", recette: "montrer", choix: "bon", texte: "", images: [] },
+      { type: "avis", recette: "montrer", choix: "changer", texte: "Plus grand", images: [image] },
+    ]);
+  });
+
   it("notify vise l'agent par défaut, un agent ou tous ; le compteur arrive du moteur", () => {
     const { sync, ws } = connected();
     expect(sync.notify("")).toBe(true);

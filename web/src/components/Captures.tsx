@@ -1,7 +1,7 @@
 import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 
 import { ProjectAgent, api } from "../api";
-import { adresser, estCommandeBinome, imagesSelonHarness, lecture, texteLecture, trier } from "../captures";
+import { adresser, citer, estCommandeBinome, imagesSelonHarness, lecture, texteLecture, trier } from "../captures";
 import { FIL, ImageRef, Mentionable } from "../chat";
 import { errorText } from "../dossiers";
 import { nomCollage } from "../fichiers";
@@ -36,6 +36,8 @@ export function creerCaptures(props: {
   destinataires: () => Mentionable[];
   canal: () => string;
   texte: () => string;
+  /** Écrit à la place du curseur, dans le message en cours. */
+  inserer: (mots: string) => void;
   /** Montre le compositeur, s'il est replié. */
   ouvrir: () => void;
 }) {
@@ -47,6 +49,7 @@ export function creerCaptures(props: {
 
   const [jointes, setJointes] = createSignal<Jointe[]>([]);
   const [avis, setAvis] = createSignal<string | null>(null);
+  const [note, setNote] = createSignal<string | null>(null);
   const [partage, setPartage] = createSignal<Partage | null>(null);
   const [clip, setClip] = createSignal(false);
   const [envoi, setEnvoi] = createSignal(false);
@@ -57,6 +60,8 @@ export function creerCaptures(props: {
   const ajouter = (nom: string, blob: Blob, capture?: string) =>
     setJointes((l) => [...l, { cle: suivante++, nom, blob, url: URL.createObjectURL(blob), capture }]);
   const libres = () => limites().maxCount - jointes().length;
+  // Le message est parti (ou effacé) : la note sur ses fichiers aussi.
+  createEffect(on(props.texte, (t) => t === "" && setNote(null), { defer: true }));
   const essayer = async (f: () => Promise<void>) => {
     try {
       await f();
@@ -65,10 +70,26 @@ export function creerCaptures(props: {
     }
   };
 
-  /** Joint des fichiers collés, déposés ou choisis. */
-  const joindre = async (fichiers: File[]) => {
-    const { prises, avis } = trier(fichiers, libres(), limites().maxCount);
-    setAvis(avis);
+  /** Joint des images collées, déposées ou choisies. Un autre fichier est
+   * copié dans le dossier de travail, et le message en donne le chemin. */
+  const joindre = async (fichiers: File[], refus: string | null = null) => {
+    const { prises, autres, avis } = trier(fichiers, libres(), limites().maxCount);
+    setAvis([refus, avis].filter(Boolean).join(" ") || null);
+    setNote(null);
+    const chemins: string[] = [];
+    for (const f of autres) {
+      await essayer(async () => {
+        const nom = f.name || "fichier";
+        const r = await api.deposer(projet, f, nom).catch((e) => {
+          throw new Error(`${nom} : ${errorText(e)}`);
+        });
+        chemins.push(r.chemin);
+      });
+    }
+    if (chemins.length > 0) {
+      props.inserer(citer(chemins));
+      setNote("Copié dans le dossier de travail, où l'agent peut le lire. L'envoi du message lui en donne le chemin.");
+    }
     for (const f of prises) {
       await essayer(async () => {
         const image = await lireImage(f, nomCollage(f), limites().maxMb * MO);
@@ -91,6 +112,7 @@ export function creerCaptures(props: {
     setJointes([]);
     setQuandMeme(false);
     setAvis(null);
+    setNote(null);
     toutes.forEach(oublier);
   };
   const remplacer = (j: Jointe, nom: string, blob: Blob) => {
@@ -244,6 +266,7 @@ export function creerCaptures(props: {
     canal: props.canal,
     jointes,
     avis,
+    note,
     partage,
     clip,
     envoi,
@@ -350,6 +373,9 @@ export function ImagesJointes(props: {
             </Show>
           </div>
         )}
+      </Show>
+      <Show when={c.note()}>
+        <p class="muted small" role="status">{c.note()}</p>
       </Show>
       <Show when={c.avis()}>
         <p class="error small" role="alert">{c.avis()}</p>

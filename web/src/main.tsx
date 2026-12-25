@@ -6,6 +6,7 @@ import { api, sessionToken } from "./api";
 import { appliquerTexte, lireAppareil } from "./appareil";
 import EcranAssociation from "./components/EcranAssociation";
 import { suivreEcran } from "./ecran";
+import { garderLaPage } from "./fichiers";
 import { enregistrerServiceWorker } from "./pwa";
 import { applyTheme, cachedTheme } from "./settings";
 import { definirAccents } from "./theme/accent";
@@ -15,6 +16,7 @@ import "./styles.css";
 applyTheme(cachedTheme());
 appliquerTexte(lireAppareil().texte);
 suivreEcran(window);
+garderLaPage(window);
 const code = lireCode();
 const jeton = sessionToken(); // retire le jeton de l'URL dès le chargement
 const racine = document.getElementById("app")!;

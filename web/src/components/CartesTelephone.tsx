@@ -115,7 +115,7 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: AgentNomme[] })
             />
           }
         >
-          <ApercuVue sync={sync} id={props.id} onReglages={reglages} />
+          <ApercuVue sync={sync} id={props.id} agent={props.agents[0]?.name} onReglages={reglages} />
         </Show>
         <Show when={fenetre() === "code"}>
           <EditeurCarte sync={sync} id={props.id} onClose={fermer} />

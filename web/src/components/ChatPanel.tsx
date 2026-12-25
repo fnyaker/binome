@@ -23,7 +23,7 @@ import {
   unreadCounts,
 } from "../chat";
 import { commandesDe, completeCommand, insertCommand } from "../contexte";
-import { fichiersDe, imagesDe, porteDesFichiers } from "../fichiers";
+import { avisDossiers, dossiersDe, fichiersDe, imagesDe, porteDesFichiers } from "../fichiers";
 import { dictee, remettre } from "../conversation";
 import { Inline, parseMarkdown } from "../markdown";
 import { permissionLabel } from "../securite";
@@ -386,6 +386,7 @@ export default function ChatPanel(props: {
     destinataires: to,
     canal: current,
     texte: text,
+    inserer,
     ouvrir: () => props.open || props.onToggle(),
   });
   /** Le champ est là : il y a un agent à qui écrire. */
@@ -502,7 +503,7 @@ export default function ChatPanel(props: {
       onDrop={(e) => {
         if (!composable() || !porteDesFichiers(e.dataTransfer)) return;
         e.preventDefault();
-        void captures.joindre(fichiersDe(e.dataTransfer));
+        void captures.joindre(fichiersDe(e.dataTransfer), avisDossiers(dossiersDe(e.dataTransfer)));
       }}
     >
       <TemoinPartage c={captures} />

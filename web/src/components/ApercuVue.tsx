@@ -6,15 +6,37 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 
 import { api } from "../api";
-import { type Execution, TAILLES, type TableauRecettes, type Taille, adresseDe, apercuDe, cadrer, dire, enCours, relecture } from "../apercu";
+import {
+  type Execution,
+  TAILLES,
+  type TableauRecettes,
+  type Taille,
+  adresseDe,
+  apercuDe,
+  cadrer,
+  demandes,
+  dire,
+  direEchec,
+  enCours,
+  enEchec,
+  relecture,
+} from "../apercu";
+import { FIL } from "../chat";
 import type { ProjectSync } from "../sync";
+import ApercuAccueil from "./ApercuAccueil";
+import ApercuAvis from "./ApercuAvis";
 
 /** Le journal ouvert se relit à ce rythme tant que la recette tourne. */
 const RELECTURE_MS = 1500;
+/** Tant que rien ne tourne, le projet se relit : une recette ou une page peut
+ * arriver d'un agent. */
+const GUET_MS = 3000;
 
 export default function ApercuVue(props: {
   sync: ProjectSync;
   id: string;
+  /** Le nom de l'agent par défaut du projet. */
+  agent?: string;
   onReglages: () => void;
   agrandie?: boolean;
   onAgrandir?: () => void;
@@ -24,6 +46,7 @@ export default function ApercuVue(props: {
   const recette = () => apercuDe(props.sync.state.elements[props.id] ?? {}) ?? "";
   const [tableau, setTableau] = createSignal<TableauRecettes | null>(null);
   const [erreur, setErreur] = createSignal<string | null>(null);
+  const [note, setNote] = createSignal<string | null>(null);
   const [taille, setTaille] = createSignal<Taille>("pc");
   const [place, setPlace] = createSignal({ largeur: 0, hauteur: 0 });
   const [liste, setListe] = createSignal(false);
@@ -43,6 +66,7 @@ export default function ApercuVue(props: {
   /** Une action : son erreur se montre, l'état revient par le WebSocket. */
   const agir = async (action: () => Promise<unknown>) => {
     setErreur(null);
+    setNote(null);
     try {
       await action();
       await relire();
@@ -65,9 +89,13 @@ export default function ApercuVue(props: {
     { equals: (a, b) => a?.cle === b?.cle && a?.adresse === b?.adresse },
   );
   const cadre = () => cadrer(taille(), place().largeur, place().hauteur);
-  const ancienne = () => {
-    const e = execution();
-    return !!e?.montree && e.montree !== e.id;
+  /** L'agent à qui demander quelque chose : le premier du projet. */
+  const agent = () => (props.sync.readOnly() ? null : (props.agent ?? null));
+  const demander = (texte: string) => {
+    setErreur(null);
+    setNote(null);
+    if (props.sync.say(texte, FIL)) setNote(`Demandé à ${agent()}, dans le fil.`);
+    else setErreur("Pas envoyé : la connexion est coupée.");
   };
 
   const lireJournal = async (nom: string) => {
@@ -102,11 +130,15 @@ export default function ApercuVue(props: {
   const mesure = new ResizeObserver(([e]) =>
     setPlace({ largeur: e.contentRect.width, hauteur: e.contentRect.height }),
   );
+  const guet = setInterval(() => {
+    if (!enCours(execution()) && !execution()?.montree && document.visibilityState === "visible") void relire();
+  }, GUET_MS);
   onMount(() => {
     void relire();
     mesure.observe(scene!);
   });
   onCleanup(() => {
+    clearInterval(guet);
     fin();
     mesure.disconnect();
   });
@@ -114,30 +146,37 @@ export default function ApercuVue(props: {
   const sans = (e: Event) => e.stopPropagation();
   const lancer = (nom: string) => agir(() => api.recettes.lancer(projet, nom));
   const arreter = (nom: string) => agir(() => api.recettes.arreter(projet, nom));
+  const puisLancer = (preparer: () => Promise<void>) =>
+    agir(async () => {
+      await preparer();
+      await api.recettes.lancer(projet, recette());
+    });
 
   return (
     <div class="carte-corps apercu">
       <div class="carte-marques" onPointerDown={sans}>
         <span
           class="carte-marque"
-          classList={{ danger: ["echouee", "trop-longue"].includes(execution()?.etat ?? "") }}
+          classList={{ danger: enEchec(execution()) }}
           role="status"
         >
           {dire(execution())}
         </span>
-        <span class="apercu-tailles" role="group" aria-label="Taille de l'écran">
-          <For each={TAILLES}>
-            {(t) => (
-              <button class="small" aria-pressed={taille() === t.id ? "true" : "false"} onClick={() => setTaille(t.id)}>
-                {t.libelle}
-              </button>
-            )}
-          </For>
-        </span>
+        <Show when={page()}>
+          <span class="apercu-tailles" role="group" aria-label="Taille de l'écran">
+            <For each={TAILLES}>
+              {(t) => (
+                <button class="small" aria-pressed={taille() === t.id ? "true" : "false"} onClick={() => setTaille(t.id)}>
+                  {t.libelle}
+                </button>
+              )}
+            </For>
+          </span>
+        </Show>
         <span class="carte-actions">
-          <Show when={definition()}>
+          <Show when={definition() && (enCours(execution()) || page())}>
             <button class="small" title={definition()!.commande} onClick={() => lancer(recette())}>
-              {enCours(execution()) ? "Relancer" : "Lancer"}
+              Relancer
             </button>
           </Show>
           <Show when={enCours(execution()) || execution()?.montree}>
@@ -175,11 +214,45 @@ export default function ApercuVue(props: {
           {erreur() ?? tableau()?.erreur}
         </p>
       </Show>
+      <Show when={note()}>
+        <p class="carte-erreurs small" role="status">
+          {note()}
+        </p>
+      </Show>
       <Show when={liste() && tableau()}>
         <ul class="apercu-recettes" role="list" onPointerDown={sans}>
           <For
             each={Object.entries(tableau()!.recettes)}
-            fallback={<li class="muted small">Le projet n'a pas encore de recettes.</li>}
+            fallback={
+              <Show
+                when={tableau()!.proposees}
+                fallback={
+                  <li class="muted small">
+                    Une recette est une commande du projet qui a un nom : tester, construire, montrer… Il n'y en a pas
+                    encore.
+                  </li>
+                }
+              >
+                {(proposees) => (
+                  <>
+                    <li class="muted small">D'après les fichiers du projet, Binome propose :</li>
+                    <For each={Object.entries(proposees())}>
+                      {([nom, r]) => (
+                        <li>
+                          <strong>{nom}</strong>
+                          <span class="mono small apercu-commande" title={r.commande}>{r.commande}</span>
+                        </li>
+                      )}
+                    </For>
+                    <li>
+                      <button class="small" onClick={() => agir(() => api.recettes.proposer(projet))}>
+                        Utiliser ces recettes
+                      </button>
+                    </li>
+                  </>
+                )}
+              </Show>
+            }
           >
             {([nom, r]) => (
               <li>
@@ -214,19 +287,29 @@ export default function ApercuVue(props: {
             )}
           </For>
         </ul>
-        <Show when={suivie()}>
-          <pre class="apercu-journal mono small" aria-label={`Journal de ${suivie()}`} onPointerDown={sans}>
-            {journal() || "Rien d'écrit."}
-          </pre>
-        </Show>
       </Show>
 
-      <Show when={["echouee", "trop-longue"].includes(execution()?.etat ?? "")}>
+      <Show when={suivie()}>
+        <pre class="apercu-journal mono small" aria-label={`Journal de ${suivie()}`} onPointerDown={sans}>
+          {journal() || "Rien d'écrit."}
+        </pre>
+      </Show>
+      <Show when={enEchec(execution()) && !tableau()?.erreur}>
         <div class="apercu-echec" role="alert" onPointerDown={sans}>
-          <Show when={ancienne()}>
-            <p class="small">La nouvelle version ne démarre pas : voici la dernière qui marche.</p>
+          <Show when={page()}>
+            <p class="small">{direEchec(execution()!)}</p>
           </Show>
           <pre class="mono small">{execution()!.resume}</pre>
+          <div class="apercu-avis-ligne">
+            <button class="small" aria-expanded={suivie() === recette() ? "true" : "false"} onClick={() => suivre(recette())}>
+              Journal complet
+            </button>
+            <Show when={page() && agent()}>
+              <button class="small" onClick={() => demander(demandes.corriger(recette(), execution()!.resume ?? ""))}>
+                Demander à {agent()} de corriger
+              </button>
+            </Show>
+          </div>
         </div>
       </Show>
       <div class="apercu-scene" ref={scene}>
@@ -234,17 +317,19 @@ export default function ApercuVue(props: {
           when={page()}
           keyed
           fallback={
-            <div class="carte-figee">
-              <Show when={tableau()}>
-                <Accueil
-                  recette={recette()}
-                  tableau={tableau()!}
-                  execution={execution()}
-                  onLancer={() => lancer(recette())}
-                  onProposer={() => agir(() => api.recettes.proposer(projet))}
-                />
-              </Show>
-            </div>
+            <Show when={tableau()} fallback={<div class="carte-figee">Chargement…</div>}>
+              <ApercuAccueil
+                projet={projet}
+                recette={recette()}
+                tableau={tableau()!}
+                execution={execution()}
+                agent={agent()}
+                onLancer={() => lancer(recette())}
+                onDefinir={(c) => puisLancer(() => api.recettes.definir(projet, recette(), c))}
+                onProposer={(dossier) => puisLancer(() => api.recettes.proposer(projet, dossier))}
+                onDemander={demander}
+              />
+            </Show>
           }
         >
           {(p) => (
@@ -262,60 +347,9 @@ export default function ApercuVue(props: {
           )}
         </Show>
       </div>
-    </div>
-  );
-}
-
-/** Ce que montre la carte tant qu'aucune version ne répond : quoi faire. */
-function Accueil(props: {
-  recette: string;
-  tableau: TableauRecettes;
-  execution: Execution | undefined;
-  onLancer: () => void;
-  onProposer: () => void;
-}) {
-  const definition = () => props.tableau.recettes[props.recette];
-  return (
-    <Show
-      when={!enCours(props.execution)}
-      fallback={<p>L'application démarre…</p>}
-    >
-      <Show
-        when={definition()}
-        fallback={
-          <Show
-            when={props.tableau.proposees}
-            fallback={
-              <p>
-                Le projet n'a pas de recette « {props.recette} ». Un agent peut l'écrire dans{" "}
-                <span class="mono">.binome/recettes.json</span>.
-              </p>
-            }
-          >
-            <p>Le projet n'a pas encore de recettes. D'après ses fichiers, Binome propose :</p>
-            <ul class="apercu-recettes" role="list">
-              <For each={Object.entries(props.tableau.proposees!)}>
-                {([nom, r]) => (
-                  <li>
-                    <strong>{nom}</strong>
-                    <span class="mono small">{r.commande}</span>
-                  </li>
-                )}
-              </For>
-            </ul>
-            <button class="primary" onPointerDown={(e) => e.stopPropagation()} onClick={props.onProposer}>
-              Utiliser ces recettes
-            </button>
-          </Show>
-        }
-      >
-        <p>
-          L'application ne tourne pas. Commande : <span class="mono">{definition()!.commande}</span>
-        </p>
-        <button class="primary" onPointerDown={(e) => e.stopPropagation()} onClick={props.onLancer}>
-          Lancer l'application
-        </button>
+      <Show when={page() && execution()?.interlocuteur && !props.sync.readOnly()}>
+        <ApercuAvis sync={props.sync} execution={execution()!} taille={taille()} />
       </Show>
-    </Show>
+    </div>
   );
 }

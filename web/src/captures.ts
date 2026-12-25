@@ -10,27 +10,25 @@ const TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 // ---- Joindre ---------------------------------------------------------------
 
-/** Les fichiers à joindre parmi ceux collés, déposés ou choisis, quand il
- * reste `libres` places sur `max`, et ce qu'il faut dire des autres. */
+/** Les images à joindre parmi les fichiers collés, déposés ou choisis, quand il
+ * reste `libres` places sur `max`, et les autres fichiers. */
 export function trier<F extends { name: string; type: string }>(
   fichiers: F[],
   libres: number,
   max: number,
-): { prises: F[]; avis: string | null } {
+): { prises: F[]; autres: F[]; avis: string | null } {
   const images = fichiers.filter((f) => TYPES.includes(f.type));
-  const autres = fichiers.filter((f) => !TYPES.includes(f.type)).map((f) => f.name || "fichier sans nom");
+  const autres = fichiers.filter((f) => !TYPES.includes(f.type));
   const prises = images.slice(0, Math.max(0, libres));
-  const avis: string[] = [];
-  if (autres.length > 0) {
-    avis.push(`Pas joint : ${autres.join(", ")}. Seules les images PNG, JPEG, GIF et WebP se joignent.`);
-  }
-  if (prises.length < images.length) {
-    avis.push(
-      `${max} image${max > 1 ? "s" : ""} au plus par message (réglage « Images par message ») : le reste n'est pas joint.`,
-    );
-  }
-  return { prises, avis: avis.join(" ") || null };
+  const avis =
+    prises.length < images.length
+      ? `${max} image${max > 1 ? "s" : ""} au plus par message (réglage « Images par message ») : le reste n'est pas joint.`
+      : null;
+  return { prises, autres, avis };
 }
+
+/** Ce qu'on écrit dans le message d'un fichier copié dans le dossier de travail. */
+export const citer = (chemins: string[]) => chemins.map((c) => `\`${c}\``).join(" ");
 
 /** Un réencodage à essayer. */
 export interface Tentative {
