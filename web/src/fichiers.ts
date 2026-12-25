@@ -11,6 +11,7 @@ export const porteDesFichiers = (t: Transfert) => !!t?.types?.includes("Files");
 /** Les noms des dossiers d'un glisser-déposer : le navigateur les donne comme
  * des fichiers, que personne ne peut lire. */
 export const dossiersDe = (t: Transfert): string[] =>
+  // Stryker disable next-line ArrayDeclaration: ce qui n'est pas un élément déposé n'a pas de webkitGetAsEntry
   [...(t?.items ?? [])].flatMap((i) => {
     const e = i.webkitGetAsEntry?.();
     return e?.isDirectory ? [e.name] : [];

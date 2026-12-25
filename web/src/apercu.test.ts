@@ -97,6 +97,8 @@ describe("la carte Aperçu", () => {
       ["prêt en 300 ms", null],
       ["http://exemple.fr:8080", null],
       ["localhost:99999", null],
+      ["localhost:65535", 65535],
+      ["localhost:65536", null],
       ["localhost:00", null],
       ["localhost:123456", null],
       ["support 3000", null],

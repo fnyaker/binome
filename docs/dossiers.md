@@ -107,15 +107,16 @@ les droits ne sont pas imposés.
 Le sélecteur parcourt le dossier personnel seulement, par l'API :
 
 `GET /api/folders?path=<chemin absolu>` (défaut : le dossier personnel) →
-`{ path, parent, entries: [{ name, path, refused }] }`
+`{ path, parent, refused, entries: [{ name, path, refused }] }`
 
 - `path` est normalisé et doit être dans le dossier personnel (sinon 400) ;
   `parent` est `null` au dossier personnel ;
 - `entries` : les sous-dossiers seulement (pas de fichiers), triés par nom,
   **sans les dossiers cachés** (nom commençant par un point : `.ssh`, `.gnupg`,
   `.config`…), ni les liens qui sortent du dossier personnel ; au plus 500 ;
-- `refused` : `null`, ou la raison pour laquelle ce dossier ne peut pas être
-  choisi (le dossier des projets Binome, par exemple).
+- `refused` (le dossier ouvert et chaque entrée) : `null`, ou la raison pour
+  laquelle il ne peut pas être choisi (le dossier des projets Binome, par
+  exemple). Le sélecteur la montre et désactive « Choisir ce dossier ».
 
 ## Tests
 

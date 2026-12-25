@@ -133,9 +133,11 @@ export function adresseDe(adresses: Record<string, string>, e: Execution | undef
  * pendant que la réponse arrive, c'est lui le plus récent. */
 export function relecture(lister: () => Promise<TableauRecettes>) {
   let annonces = 0;
+  // Stryker disable next-line ArrayDeclaration: lue seulement après une annonce, qui la remplace
   let dernieres: Execution[] = [];
   return {
     recevoir(executions: Execution[]) {
+      // Stryker disable next-line AssignmentOperator: seul compte que le nombre change
       annonces += 1;
       dernieres = executions;
     },

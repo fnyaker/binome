@@ -407,6 +407,55 @@ describe("cartes", () => {
     await expect(api.deposer("p1", fichier, "g.bin")).rejects.toThrow(/^Erreur 502$/);
   });
 
+  it("liste, lance et arrête les recettes, et lit leur journal", async () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response('{"recettes":{}}', { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(api.recettes.lister("p 1")).resolves.toEqual({ recettes: {} });
+    await api.recettes.lancer("p1", "montrer");
+    await api.recettes.arreter("p1", "montrer");
+    await expect(api.recettes.journal("p1", "montrer")).resolves.toBe('{"recettes":{}}');
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "/api/projects/p%201/recettes",
+      "/api/projects/p1/recettes/montrer/lancer",
+      "/api/projects/p1/recettes/montrer/arreter",
+      "/api/projects/p1/recettes/montrer/journal",
+    ]);
+    expect(fetch.mock.calls[1][1]).toMatchObject({ method: "POST", body: "{}" });
+    expect(fetch.mock.calls[2][1]).toMatchObject({ method: "POST", body: "{}" });
+    expect(fetch.mock.calls[3][1]).toEqual({ headers: { "x-binome-token": "tok" } });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Rien de lancé.", { status: 409 })));
+    await expect(api.recettes.journal("p1", "montrer")).rejects.toThrow(/^Rien de lancé\.$/);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
+    await expect(api.recettes.journal("p1", "montrer")).rejects.toThrow(/^Erreur 502$/);
+  });
+
+  it("propose, définit et photographie les recettes d'un projet", async () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetch);
+    await api.recettes.proposer("p 1");
+    await api.recettes.proposer("p1", "web");
+    await api.recettes.definir("p1", "a b", { commande: "node s.js", dossier: "web", port: 3000 });
+    expect(fetch.mock.calls.map(([url, init]) => [url, init.method, init.body])).toEqual([
+      ["/api/projects/p%201/recettes/proposer", "POST", "{}"],
+      ["/api/projects/p1/recettes/proposer", "POST", '{"dossier":"web"}'],
+      ["/api/projects/p1/recettes/a%20b", "PUT", '{"commande":"node s.js","dossier":"web","port":3000}'],
+    ]);
+
+    const image = vi.fn(async (_url: string, _init: RequestInit) => new Response("octets", { status: 200 }));
+    vi.stubGlobal("fetch", image);
+    await expect((await api.recettes.capture("p1", "montrer", "telephone")).text()).resolves.toBe("octets");
+    expect(image.mock.calls[0]).toEqual([
+      "/api/projects/p1/recettes/montrer/capture?taille=telephone",
+      { method: "POST", headers: { "x-binome-token": "tok" } },
+    ]);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Aucun navigateur.", { status: 409 })));
+    await expect(api.recettes.capture("p1", "montrer", "telephone")).rejects.toThrow(/^Aucun navigateur\.$/);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
+    await expect(api.recettes.capture("p1", "montrer", "telephone")).rejects.toThrow(/^Erreur 502$/);
+  });
+
   it("envoie et relit les images et les captures", async () => {
     sessionStorage.setItem("binome.token", "tok");
     const image = { id: "i 1.png", name: "a.png", mime: "image/png", size: 6 };
