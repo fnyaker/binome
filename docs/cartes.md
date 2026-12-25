@@ -205,9 +205,24 @@ Servies hors ligne par l'origine des cartes, copiées de `node_modules` dans
 | --- | --- | --- | --- |
 | `chart.js` | `/bibliotheques/chart.js` (`chart.js/dist/chart.umd.min.js`, global `Chart`) | 4.6.3 | MIT |
 | `d3` | `/bibliotheques/d3.js` (`d3/dist/d3.min.js`, global `d3`) | 7.9.2 | ISC |
+| `mermaid` | `/bibliotheques/mermaid.js` (global `mermaid`) | 13.0.0 | MIT |
+| `donnees` | `/bibliotheques/donnees.js` (`web/src/bibliotheques/donnees.ts`, global `Donnees`) | Binome | AGPL-3.0 |
+| `plan` | `/bibliotheques/plan.js` (`web/src/bibliotheques/plan/`, global `Plan`) | Binome | AGPL-3.0 |
 
-KaTeX et Three.js viendront avec les modèles de cartes (chantier 13). Une carte
-peut aussi écrire elle-même `<script src="/bibliotheques/d3.js">`.
+Les deux dernières sont à Binome, pour que chaque carte ne les réécrive pas :
+
+- **`Donnees`** lit ce qui se montre en graphique ou en table. `deTexte(texte)`
+  (CSV ou JSON) et `deBus(donnees, horodatage)` rendent `{ colonnes: [{ nom,
+  sorte }], lignes }`, `sorte` valant `nombre`, `date` ou `texte` ; `tableDeFlux()` et
+  `ajouterPoint(table, point, max)` gardent les derniers points d'un flux ;
+  `graduations`, `dateCourte` et `ecrireNombre` écrivent les axes.
+- **`Plan`** montre un dessin. `naviguer(element, { boite, dessiner, cliquer?,
+  survoler?, kMax? })` donne le zoom et le déplacement (souris, molette, doigts, clavier) à
+  n'importe quel dessin ; `lireDxf(texte)` rend une scène (couches, traits,
+  textes, accroches), que `preparer(scene, choisis?)` dessine sur un canvas ;
+  `accrocher`, `trouver` et `boite` y cherchent un point, un objet, un cadre.
+
+Une carte peut aussi écrire elle-même `<script src="/bibliotheques/d3.js">`.
 
 ## 4. Le pont `binome`
 
@@ -226,6 +241,7 @@ est la fenêtre de la carte, ou son parent).
 | `binome.canevas.modifier(id, champs)` | `texte`, `x`, `y`, `largeur`, `hauteur` d'un élément de `modifie` ; suit l'approbation `card` (§ 6) |
 | `binome.demander(question, agent?)` | un message à un agent (§ 7) |
 | `binome.taille(largeur, hauteur)` | redimensionne la carte (120 à 4000 × 60 à 4000 pixels) |
+| `binome.reglages()` | ouvre les réglages de la carte : pour un bouton « Choisir un fichier » sur une carte vide |
 | `binome.theme` | `{ nom, sombre, couleur(jeton), surChangement(f) }` (§ 9) |
 | `binome.emettre(sujet, donnees?, portee?)` | publie sur le bus (§ 12) ; promesse de l'événement publié |
 | `binome.ecouter(sujet, f)` | s'abonne : `f(donnees, evenement)`, d'abord avec la dernière valeur du sujet s'il y en a une, puis à chaque événement ; promesse d'une fonction qui désabonne |
@@ -246,7 +262,7 @@ de lire « x » : ajoute-le à manifeste.lit. »).
 
 | Sens | Message |
 | --- | --- |
-| carte → interface | `{ n, op, args }` : appel (`op` : `etat.ecrire`, `canevas.lire`, `canevas.modifier`, `demander`, `taille`, `bus.emettre`, `bus.ecouter`, `bus.historique`, `bus.appeler`, `bus.repondre`, `fichiers.lire`, `fichiers.url`, `fichiers.lister`, `fichiers.motif`, `fichiers.ecrire`) |
+| carte → interface | `{ n, op, args }` : appel (`op` : `etat.ecrire`, `canevas.lire`, `canevas.modifier`, `demander`, `taille`, `reglages`, `bus.emettre`, `bus.ecouter`, `bus.historique`, `bus.appeler`, `bus.repondre`, `fichiers.lire`, `fichiers.url`, `fichiers.lister`, `fichiers.motif`, `fichiers.ecrire`) |
 | interface → carte | `{ n, ok: true, valeur }` ou `{ n, ok: false, erreur }` : réponse |
 | interface → carte | `{ evenement: "etat", etat }`, `{ evenement: "theme", theme }`, `{ evenement: "bus", bus }` (un événement du bus), `{ evenement: "fichiers", chemins }` (des fichiers changés) |
 | carte → interface | `{ signal: "pret" }`, `{ signal: "battement" }`, `{ signal: "erreur", erreur }`, `{ signal: "garder", sujet, donnees, portee? }` (une valeur d'un canal qui attend son tour), `{ signal: "echap" }` (Échap pressé dans la carte), `{ signal: "annuler" }` et `{ signal: "retablir" }` (Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y hors d'un champ), `{ signal: "molette", molette }` (un défilement ou un pincement que la carte n'a pas fait sien) |
@@ -649,7 +665,7 @@ manifeste (binome.canevas.lire, modifier), binome.demander, binome.taille et
 binome.theme. La carte charge déjà /binome.css : sers-toi de ses classes et de
 ses jetons (var(--accent-surface), var(--text)…) et de
 binome.theme.couleur(), sans écrire tes propres couleurs. Bibliothèques
-locales (manifeste.bibliotheques) : chart.js, d3. Une carte n'a pas le réseau,
+locales (manifeste.bibliotheques) : chart.js, d3, mermaid, donnees, plan. Une carte n'a pas le réseau,
 sauf origines déclarées dans manifeste.reseau et accordées par l'humain. Quand
 une carte a une erreur, tu reçois un message : corrige-la. Les cartes se
 parlent en temps réel par un bus, avec des échanges standard : lis
@@ -768,9 +784,10 @@ nom libre (`photo.png`, puis `photo (2).png`…, jamais d'écrasement ; le nom
 est nettoyé : 120 caractères et 240 octets au plus, sans caractère de
 contrôle ni point de tête), et pose à
 l'endroit du dépôt une carte liée qui le montre : une image, le texte (si ses
-8 premiers Kio sont du texte), une table éditable (`.csv`, `.tsv` : le modèle
-Tableau), sinon son nom et sa taille. L'original n'est
-jamais déplacé (le navigateur n'en donne qu'une copie). Plusieurs fichiers :
+8 premiers Kio sont du texte), sinon son nom et sa taille. L'original n'est
+jamais déplacé (le navigateur n'en donne qu'une copie). Certains
+s'ouvrent dans leur modèle : `.csv` et `.tsv` dans Tableau, `.mmd` et `.mermaid`
+dans Diagramme, `.dxf` dans Vue 2D. Plusieurs fichiers :
 une carte chacun, en cascade. La carte du fichier est une carte ordinaire
 (`binome_core::cartes::carte_fichier`, manifeste `{ fichiers: [chemin] }`),
 qui suit son fichier ; le vrai modèle « Fichier » vient avec le chantier 13.

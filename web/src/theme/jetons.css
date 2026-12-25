@@ -32,6 +32,17 @@
   --encre-shadow: #000000;
   --encre-beam: #ffffff;
   /* Présence des agents et des humains : pastilles seulement, jamais en surface. */
+  /* Séries d'un graphique, dans cet ordre : voisines distinctes pour toutes les
+   * vues des couleurs. En clair, quatre sont pâles : le graphique a toujours une
+   * légende et une vue en table (docs/theme.md). */
+  --encre-serie-1: #338ced;
+  --encre-serie-2: #e76624;
+  --encre-serie-3: #00a888;
+  --encre-serie-4: #d28e05;
+  --encre-serie-5: #e24d8b;
+  --encre-serie-6: #0aac23;
+  --encre-serie-7: #9887ef;
+  --encre-serie-8: #eb6263;
   --encre-presence-1: #ff8a65;
   --encre-presence-2: #ffb74d;
   --encre-presence-3: #4fc3f7;
@@ -64,6 +75,14 @@
   --papier-on-success: #fbf9f4;
   --papier-shadow: #14130f;
   --papier-beam: #ffffff;
+  --papier-serie-1: #257de0;
+  --papier-serie-2: #f47230;
+  --papier-serie-3: #00b894;
+  --papier-serie-4: #f2a600;
+  --papier-serie-5: #ee7fac;
+  --papier-serie-6: #008a17;
+  --papier-serie-7: #6a4ce2;
+  --papier-serie-8: #ec4647;
   --papier-presence-1: #c2410c;
   --papier-presence-2: #a16207;
   --papier-presence-3: #0369a1;
@@ -96,6 +115,14 @@
   --on-warning: light-dark(var(--papier-on-warning), var(--encre-on-warning));
   --success: light-dark(var(--papier-success), var(--encre-success));
   --on-success: light-dark(var(--papier-on-success), var(--encre-on-success));
+  --serie-1: light-dark(var(--papier-serie-1), var(--encre-serie-1));
+  --serie-2: light-dark(var(--papier-serie-2), var(--encre-serie-2));
+  --serie-3: light-dark(var(--papier-serie-3), var(--encre-serie-3));
+  --serie-4: light-dark(var(--papier-serie-4), var(--encre-serie-4));
+  --serie-5: light-dark(var(--papier-serie-5), var(--encre-serie-5));
+  --serie-6: light-dark(var(--papier-serie-6), var(--encre-serie-6));
+  --serie-7: light-dark(var(--papier-serie-7), var(--encre-serie-7));
+  --serie-8: light-dark(var(--papier-serie-8), var(--encre-serie-8));
   --presence-1: light-dark(var(--papier-presence-1), var(--encre-presence-1));
   --presence-2: light-dark(var(--papier-presence-2), var(--encre-presence-2));
   --presence-3: light-dark(var(--papier-presence-3), var(--encre-presence-3));

@@ -1,0 +1,22 @@
+<div class="barre">
+  <div id="legende" class="legende"></div>
+  <button id="voir" type="button" aria-pressed="false" hidden>Valeurs</button>
+</div>
+<p id="erreur" class="erreur" role="alert" hidden></p>
+<div id="dessin" class="dessin"><canvas id="toile" role="img"></canvas></div>
+<div id="table" class="table" tabindex="0" hidden></div>
+<form id="vide" class="vide" hidden>
+  <p id="attente"></p>
+  <div id="saisie">
+    <label for="colle">Colle des données, avec le nom des colonnes en première ligne.</label>
+    <textarea id="colle" rows="5" spellcheck="false" placeholder="Mois;Ventes;Retours&#10;Janvier;120;8&#10;Février;142;5"></textarea>
+    <div class="gestes">
+      <button class="primary" type="submit">Dessiner</button>
+      <button id="regler" type="button">Choisir un fichier ou un sujet</button>
+    </div>
+  </div>
+</form>
+<div id="pied" class="pied">
+  <button id="modifier" type="button" hidden>Modifier les données</button>
+  <span id="message" role="status"></span>
+</div>

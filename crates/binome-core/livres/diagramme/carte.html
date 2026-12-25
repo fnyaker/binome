@@ -1,0 +1,19 @@
+<div class="barre">
+  <button id="ecrire" type="button" aria-pressed="false">Modifier</button>
+  <button id="enregistrer" type="button" hidden>Enregistrer le fichier</button>
+  <span id="message" role="status"></span>
+  <span class="zoom">
+    <button id="moins" class="icon" type="button" title="Réduire" aria-label="Réduire">−</button>
+    <button id="tout" type="button" title="Montrer tout le diagramme">Tout voir</button>
+    <button id="plus" class="icon" type="button" title="Agrandir" aria-label="Agrandir">+</button>
+  </span>
+</div>
+<p id="erreur" class="erreur" role="alert" hidden></p>
+<div class="corps">
+  <textarea id="source" spellcheck="false" aria-label="Texte du diagramme (Mermaid)" hidden></textarea>
+  <div id="vue" class="vue" tabindex="0" role="group" aria-label="Diagramme"><div id="dessin"></div></div>
+  <div id="vide" class="vide" hidden>
+    <p id="attente">Pars d'un exemple, puis change le texte. Un agent peut aussi le dessiner pour toi.</p>
+    <div id="exemples" class="exemples"></div>
+  </div>
+</div>

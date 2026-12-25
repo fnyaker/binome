@@ -21,6 +21,7 @@ pub use parametres::{Choix, Parametre, Sorte, identifiant, reporter, reprendre, 
 pub use taches::{Arrivee, Taches, arrivees, taches};
 
 use crate::cartes::{Code, Manifest};
+use crate::fichiers::Motif;
 
 /// Taille maximale du code d'un modèle enregistré.
 const MAX_CODE: usize = 1 << 20;
@@ -146,6 +147,9 @@ impl Modele {
         if m.html.len() + m.css.len() + m.js.len() > MAX_CODE {
             return Err("Le code d'un modèle fait 1 Mio au plus.".into());
         }
+        for p in m.parametres.iter().filter(|p| !p.motif.is_empty()) {
+            Motif::lire(&p.motif).map_err(|e| format!("Paramètre « {} » : {e}", p.nom))?;
+        }
         let valeurs = verifier(&m.parametres, &Map::new(), &Map::new())?;
         m.manifeste(&valeurs)?;
         Ok(m)
@@ -206,6 +210,13 @@ mod tests {
                 json!([{ "nom": "n", "libelle": "N", "sorte": "nombre", "defaut": "x" }])
             )
             .contains("nombre attendu")
+        );
+        assert!(
+            avec(
+                "parametres",
+                json!([{ "nom": "f", "libelle": "F", "sorte": "fichier", "motif": "../*" }])
+            )
+            .starts_with("Paramètre « f » : ")
         );
         let mut m = minimal("m");
         m["html"] = json!("a".repeat(MAX_CODE - 2));

@@ -27,6 +27,8 @@ export interface Hote {
   ecrireEtat(cle: string, valeur: unknown): void;
   lireElement(id: string): ElementLu | null;
   taille(largeur: number, hauteur: number): void;
+  /** Ouvre les réglages de la carte. */
+  reglages(): void;
   modifier(element: string, champs: Record<string, unknown>): Promise<void>;
   demander(question: string, agent?: string): Promise<void>;
   /** Publie sur le bus par le moteur : rend l'événement. */
@@ -234,6 +236,9 @@ export function creerPontHote(
         hote.taille(a.largeur as number, a.hauteur as number);
         return null;
       }
+      case "reglages":
+        hote.reglages();
+        return null;
       default:
         throw new Refus(`Opération inconnue : « ${op} ».`);
     }
