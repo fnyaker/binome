@@ -55,16 +55,15 @@ fn atteints<'a>(
 }
 
 /// Ce qu'une boucle répète : les étapes atteintes par « encore » et pas par
-/// « fini », sans repasser par elle ni par une boucle qui la contient.
+/// « fini », sans repasser par elle ni par ce qui la précède.
 pub fn corps(flux: &Flux, boucle: &str) -> BTreeSet<String> {
     let mut bornes = BTreeSet::from([boucle]);
     if let Some(depart) = flux.depart() {
-        // Une boucle sans laquelle on n'arrive pas ici contient celle-ci, ou
-        // la précède.
+        // Une étape sans laquelle on n'arrive pas ici précède la boucle, ou est
+        // une boucle qui la contient.
         bornes.extend(
             flux.noeuds
                 .iter()
-                .filter(|n| n.sorte == Sorte::Boucle && n.id != boucle)
                 .filter(|n| {
                     let sans = BTreeSet::from([n.id.as_str()]);
                     !atteints(flux, flux.partants(&depart.id), &sans).contains(boucle)
@@ -126,13 +125,9 @@ impl Marche {
 
     /// Le lien est-il pris ? `None` : on ne sait pas encore.
     fn pris(&self, l: &Lien) -> Option<bool> {
-        // Ce qui sort d'une boucle attend qu'elle ait fini.
-        let retenu = self.corps.iter().any(|(b, c)| {
-            c.contains(&l.de) && !c.contains(&l.vers) && *b != l.vers && !self.etat(b).regle()
-        });
         match self.etat(&l.de) {
-            _ if retenu => None,
             Etat::Attente | Etat::EnCours => None,
+            // Ce qui la suit attend, avec tout ce qu'il mène : « fini » dira.
             Etat::Tour => (l.sortie == ENCORE).then_some(true),
             Etat::Fini(sortie) => Some(*sortie == l.sortie),
             Etat::Ignore => Some(false),
@@ -299,6 +294,7 @@ mod tests {
     fn branches_run_together_and_the_merge_waits_for_all() {
         let mut m = Marche::nouvelle(flux(&[], "d>a d>b a>r b>r r>z"));
         assert_eq!(part(&mut m), "a b");
+        assert_eq!(m.flux().noeuds.len(), 5);
         assert_eq!(part(&mut m), "", "une étape ne part qu'une fois");
         assert_eq!(*m.etat("a"), Etat::EnCours);
         m.finir("b", "sortie");
@@ -462,6 +458,9 @@ mod tests {
         assert_eq!(cercle(&flux(&[], "d>a a>b b>c")), None);
         let f = flux(&[], "d>a a>b b>a b>c");
         let l = cercle(&f).unwrap();
+        // Revenir avant la boucle : l'étape « a » attendrait « x », qui l'attend.
+        let g = flux(&[("b", "boucle")], "d>a a>b b.encore>x x>a b.fini>z");
+        assert!(cercle(&g).is_some());
         assert_eq!((l.de.as_str(), l.vers.as_str()), ("a", "b"));
         // Revenir à une boucle depuis après sa fin tourne en rond aussi.
         let f = flux(&[("b", "boucle")], "d>b b.encore>x x>b b.fini>z z>b");

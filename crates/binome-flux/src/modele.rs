@@ -783,4 +783,21 @@ mod tests {
         );
         assert!(lire_champs(&[], &Value::Null).unwrap().is_empty());
     }
+
+    #[test]
+    fn a_step_that_cannot_fail_has_one_exit() {
+        assert_eq!(Sorte::Depart.sorties(), [SORTIE]);
+        assert_eq!(Sorte::Reunir.sorties(), [SORTIE]);
+        assert_eq!(Sorte::Agent.sorties(), [SORTIE, ERREUR]);
+    }
+
+    #[test]
+    fn a_whole_number_stays_whole_while_it_is_exact() {
+        let lire = |t: &str| {
+            let c: Champ = serde_json::from_value(json!({ "nom": "n", "type": "nombre" })).unwrap();
+            c.lire(&json!(t)).unwrap()
+        };
+        assert_eq!(lire("999999999999999"), json!(999_999_999_999_999_i64));
+        assert_eq!(lire("1000000000000000"), json!(1e15));
+    }
 }
