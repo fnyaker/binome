@@ -361,7 +361,7 @@ d'audit » ouvre une fenêtre filtrable par agent, sorte et texte.
 
 ## 9. Notification système
 
-Réglage « Notification quand une approbation attend » (section Sécurité des
+Réglage « Notification quand une approbation ou un avis attend » (section Sécurité des
 Réglages), **éteint par défaut**. L'allumer demande la permission du
 navigateur (API Notification), et seulement à ce moment ; l'éteindre ne
 demande rien. Allumé, une demande d'approbation qui arrive pendant que la page

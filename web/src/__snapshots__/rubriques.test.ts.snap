@@ -72,7 +72,7 @@ Images et captures [images, image]
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas
-  Notification quand une approbation attend | alerte navigateur
+  Notification quand une approbation ou un avis attend | alerte navigateur
   Accès depuis un téléphone | tailscale certificat qr associer appareil https distant"
 `;
 
@@ -148,7 +148,7 @@ Images et captures [images, image]
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas
-  Notification quand une approbation attend | alerte navigateur"
+  Notification quand une approbation ou un avis attend | alerte navigateur"
 `;
 
 exports[`rubriques des deux fenêtres > projet : le plan 1`] = `

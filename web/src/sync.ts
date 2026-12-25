@@ -90,7 +90,7 @@ export class ProjectSync {
   private abonnesBus = new Set<(m: MessageBus) => void>();
   private abonnesFichiers = new Set<(changements: FichiersCarte[]) => void>();
   /** Annoncées depuis cette connexion ? */
-  private recettesRecues = false;
+  private recettesRecues?: boolean;
   private abonnesRecettes = new Set<(executions: Execution[]) => void>();
   private pendingPresence: PresenceState | null = null;
 

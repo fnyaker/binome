@@ -107,6 +107,7 @@ describe("notifications système", () => {
     expect(notifierAvis([avis], [avis], "Projet", false)).toBe(0);
     expect(notifierAvis([{ ...avis, question: "" }], [avis], "Projet", false)).toBe(1);
     expect(notifierAvis([avis], [{ ...avis, recette: "site" }], "Projet", false)).toBe(1);
+    expect(notifierAvis([{ ...avis, recette: "site" }, avis], [avis], "Projet", false)).toBe(0);
     expect(FausseNotification.envoyees).toEqual([
       { title: "Binome : Assistant attend ton avis", options: { body: "Projet — Le titre va ?", tag: "avis-montrer" } },
       { title: "Binome : Assistant attend ton avis", options: { body: "Projet — Le titre va ?", tag: "avis-site" } },

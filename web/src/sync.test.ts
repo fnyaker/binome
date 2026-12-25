@@ -490,6 +490,7 @@ describe("conversation", () => {
   });
 
   it("garde les recettes annoncées, et les oublie si le moteur n'en a plus au retour", () => {
+    expect(new ProjectSync("p1", actor).executions()).toEqual([]);
     const { sync, ws, remote } = connected();
     const executions = [{ recette: "montrer" }];
     const accueil = JSON.stringify({ type: "welcome", peers: [] });
