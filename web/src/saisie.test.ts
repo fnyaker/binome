@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { champActif, clavierLibre } from "./saisie";
 
@@ -26,5 +26,9 @@ describe("à qui vont les touches", () => {
   it("sinon au projet, un bouton focalisé compris", () => {
     poser("<input><button data-ici>Ajouter</button>");
     expect([champActif(), clavierLibre()]).toEqual([false, true]);
+    // Une page qui change n'a parfois aucun élément actif.
+    const actif = vi.spyOn(document, "activeElement", "get").mockReturnValue(null);
+    expect(champActif()).toBe(false);
+    actif.mockRestore();
   });
 });

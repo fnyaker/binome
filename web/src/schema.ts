@@ -357,6 +357,7 @@ export function removeObservation(doc: LoroDoc, id: string) {
 export function sousCanevas(p: ProjectJSON, parent: string): [string, CanvasJSON][] {
   return Object.entries(p.canvases)
     .filter(([, c]) => c.parent === parent)
+    // Stryker disable next-line EqualityOperator: deux canevas n'ont jamais le même id.
     .sort(([a, x], [b, y]) => x.name.localeCompare(y.name, "fr", { numeric: true }) || (a < b ? -1 : 1));
 }
 
