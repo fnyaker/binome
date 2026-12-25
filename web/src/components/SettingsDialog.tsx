@@ -3,7 +3,7 @@ import { For, Match, Show, Switch, createResource, createSignal } from "solid-js
 import { CardNetwork, Settings, api, localActor, setLocalName } from "../api";
 import { MODES_RESEAU_CARTES } from "../cartes/droits";
 import { errorText } from "../dossiers";
-import { MODES_APPROBATION } from "../heritage";
+import { DEPARTS_TESTS, MODES_APPROBATION } from "../heritage";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "../reseau";
 import { rubriquesApplication } from "../rubriques";
 import { APPROVAL_KINDS, REGLAGES_CHANGES } from "../securite";
@@ -158,6 +158,39 @@ export default function SettingsDialog(props: { onClose: () => void }) {
               valeur={s().observationDelay}
               onChange={(n) => save(withObservationDelay(s(), n))}
             />
+          )}
+        </Ligne>
+      </Groupe>
+      <Groupe titre="Versions montrées">
+        <Ligne
+          nom="Montrer une version avant tous les tests"
+          aide="L'agent te montre l'application dès que l'essentiel marche. Rien n'est fini avant ton avis et des tests réussis."
+        >
+          {(l) => (
+            <input
+              {...l}
+              type="checkbox"
+              checked={s().previewFirst}
+              onChange={(e) => save({ ...s(), previewFirst: e.currentTarget.checked })}
+            />
+          )}
+        </Ligne>
+        <Ligne
+          nom="Tests complets d'une version montrée"
+          aide="La recette « tester » du projet, en arrière-plan, sur une copie du code. Elle s'arrête si tu rejettes la version."
+        >
+          {(l) => (
+            <Choix
+              {...l}
+              valeur={s().previewTests}
+              options={DEPARTS_TESTS}
+              onChange={(v) => save({ ...s(), previewTests: v as Settings["previewTests"] })}
+            />
+          )}
+        </Ligne>
+        <Ligne nom="Versions montrées en attente de ton avis" aide="Au-delà, l'agent attend ta réponse avant de montrer autre chose.">
+          {(l) => (
+            <Nombre {...l} min={1} max={10} valeur={s().previewPending} onChange={(n) => save({ ...s(), previewPending: n })} />
           )}
         </Ligne>
       </Groupe>

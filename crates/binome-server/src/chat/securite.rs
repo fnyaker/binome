@@ -194,7 +194,7 @@ impl Inner {
 
 /// Ce que la consigne ajoute quand le projet montre d'abord et teste ensuite
 /// (voir `docs/apercu.md` § 6).
-const MONTRER_TOT: &str = "Montre tôt. Quand ton travail se voit dans une application, fais-en d'abord une version avec le strict nécessaire : elle compile, elle démarre, un test rapide dit que l'essentiel marche. Regarde-la avec capturer_apercu, puis demande l'avis avec demander_avis avant d'écrire tous les tests. Binome lance aussitôt la recette « tester » en arrière-plan, et l'arrête si la version est rejetée. Rien n'est fini, ni bon à commiter, sans un avis favorable et des tests complets réussis. Si le projet demande d'écrire les tests avant le code, suis sa règle.";
+const MONTRER_TOT: &str = "Montre tôt. Quand ton travail se voit dans une application, fais-en d'abord une version avec le strict nécessaire : elle compile, elle démarre, un test rapide dit que l'essentiel marche. Regarde-la avec capturer_apercu, puis demande l'avis avec demander_avis avant d'écrire tous les tests. Binome se charge de lancer la recette « tester » en arrière-plan, et l'arrête si la version est rejetée. Rien n'est fini, ni bon à commiter, sans un avis favorable et des tests complets réussis. Si le projet demande d'écrire les tests avant le code, suis sa règle.";
 
 impl Chat {
     /// Cette sorte d'action de l'agent passe-t-elle sans demander ?

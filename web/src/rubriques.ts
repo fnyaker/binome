@@ -39,6 +39,9 @@ const APPLICATION: Rubrique[] = [
       { nom: "Échanges entre agents avant pause", mots: "relais garde-fou" },
       { nom: "Sous-agents par agent" },
       { nom: "Délai des observations (ms)" },
+      { nom: "Montrer une version avant tous les tests", mots: "aperçu avis rapide brouillon" },
+      { nom: "Tests complets d'une version montrée", mots: "aperçu arrière-plan épreuve copie" },
+      { nom: "Versions montrées en attente de ton avis", mots: "aperçu file limite" },
     ],
   },
   {

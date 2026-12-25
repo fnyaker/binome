@@ -54,6 +54,9 @@ export type Cle =
   | "imageMaxCount"
   | "clipSeconds"
   | "clipFrames"
+  | "previewFirst"
+  | "previewTests"
+  | "previewPending"
   | "flowLimit"
   | "flowStepMinutes"
   | "flowMinutes"
@@ -122,6 +125,13 @@ export const LANGUES = [
   { valeur: "ja", libelle: "japonais" },
 ];
 
+/** Quand partent les tests complets d'une version montrée (docs/apercu.md § 6). */
+export const DEPARTS_TESTS = [
+  { valeur: "now", libelle: "dès qu'elle est montrée" },
+  { valeur: "after", libelle: "quand je l'ai trouvée bonne" },
+  { valeur: "off", libelle: "jamais" },
+];
+
 const CONTENEURS = CONTAINER_CHOICES.map((c) => ({ valeur: c.value, libelle: c.label }));
 
 const APPROBATIONS: { kind: ApprovalKind; libelle: string }[] = [
@@ -178,6 +188,10 @@ export const REGLAGES: Reglage[] = [
   { cle: "imageMaxCount", libelle: "Images par message", agent: false, sorte: "nombre", min: 1 },
   { cle: "clipSeconds", libelle: "Clip : durée (secondes)", agent: false, sorte: "nombre", min: 1 },
   { cle: "clipFrames", libelle: "Clip : images gardées", agent: false, sorte: "nombre", min: 2 },
+  // Une version montrée est celle du projet (docs/apercu.md § 6).
+  { cle: "previewFirst", libelle: "Montrer une version avant tous les tests", agent: false, sorte: "case" },
+  { cle: "previewTests", libelle: "Tests complets d'une version montrée", agent: false, sorte: "choix", choix: DEPARTS_TESTS },
+  { cle: "previewPending", libelle: "Versions montrées en attente de ton avis", agent: false, sorte: "nombre", min: 1 },
   // Un flux est au projet, même quand un agent le lance (docs/flux.md).
   { cle: "flowLimit", libelle: "Flux en même temps", agent: false, sorte: "nombre", min: 1 },
   { cle: "flowStepMinutes", libelle: "Durée d'une étape (minutes)", agent: false, sorte: "nombre", min: 1 },
@@ -213,6 +227,7 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
     cles: ["voicePause", "voiceDelay", "voiceCondenser", "voiceBusy", "voiceSensitivity"],
   },
   { titre: "Images et captures", cles: ["imageMaxMb", "imageMaxCount", "clipSeconds", "clipFrames"] },
+  { titre: "Versions montrées", cles: ["previewFirst", "previewTests", "previewPending"] },
   { titre: "Flux", cles: ["flowLimit", "flowStepMinutes", "flowMinutes", "flowDepth", "flowHistory"] },
   { titre: "Sauvegardes", cles: ["backupEvery", "backupFiles"] },
 ];
@@ -335,6 +350,9 @@ const CHAMPS = [
   "imageMaxCount",
   "clipSeconds",
   "clipFrames",
+  "previewFirst",
+  "previewTests",
+  "previewPending",
   "flowLimit",
   "flowStepMinutes",
   "flowMinutes",

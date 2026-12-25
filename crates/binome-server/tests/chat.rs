@@ -5274,6 +5274,7 @@ async fn the_guidance_follows_the_three_levels_and_counts_during_a_session() {
     assert!(
         premier.contains("\n\nTu travailles avec Maître, pas à sa place")
             && premier.contains("ni banc d'essai qui imite Binome")
+            && premier.contains("\n\nMontre tôt. ")
             && !premier.contains("{humain}"),
         "{premier}"
     );
@@ -5284,8 +5285,11 @@ async fn the_guidance_follows_the_three_levels_and_counts_during_a_session() {
         "{de_l_agent}"
     );
     // Changée en cours de route, elle est redite une fois.
-    e.put_settings(|s| s["agentGuidance"] = json!("Sois bref."))
-        .await;
+    e.put_settings(|s| {
+        s["agentGuidance"] = json!("Sois bref.");
+        s["previewFirst"] = json!(false);
+    })
+    .await;
     c.say("@Assistant un").await;
     e.quiet().await;
     c.say("@Assistant deux").await;

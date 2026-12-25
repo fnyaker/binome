@@ -101,7 +101,8 @@ repli sur le PC. Un dépôt plus haut que le dossier de travail est ignoré.
 - **Agents.** Outils `commiter { message, fichiers? }` et `pousser { }`. Approbations
   `commit` et `push`, « demander à chaque fois » par défaut : la carte dit les fichiers et le
   message, ou l'adresse, la branche et les commits. La consigne dit de passer
-  par eux.
+  par eux. `pousser` est refusé tant que les tests de la dernière version montrée tournent,
+  ou s'ils ont échoué (voir [apercu.md](apercu.md) § 6).
 
 ## 5. API
 

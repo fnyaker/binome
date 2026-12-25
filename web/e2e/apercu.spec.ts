@@ -244,3 +244,70 @@ test("l'agent demande un avis, l'humain répond dans la carte avec une capture",
   await expect(fil.locator('article[data-author-kind="human"]').last()).toContainText("annule ton dernier changement");
   await page.request.post(`/api/projects/${id}/recettes/montrer/arreter`, { headers: entetes, data: {} });
 });
+
+test("une version montrée est testée derrière, et un rejet arrête ses tests", async ({ page }) => {
+  const { id, carte, ecrire } = await apercuDans(page, "Montrer");
+  const copie = join(DATA, ".epreuves", id);
+  ecrire("index.html", "<h1>Un</h1>");
+  ecrire(
+    ".binome/recettes.json",
+    JSON.stringify({
+      version: 1,
+      recettes: {
+        montrer: { commande: "exec python3 -m http.server $PORT --bind 127.0.0.1", serveur: true },
+        tester: { commande: "echo parti; while [ ! -e feu ]; do sleep 0.1; done; echo 'error: le total est faux' >&2; exit $(cat feu)" },
+      },
+    }),
+  );
+  const montrer = async (question: string) => {
+    await page.locator('textarea[aria-label="Message"]').fill(`outil:json demander_avis ${JSON.stringify({ question })}`);
+    await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+    await expect(avis).toContainText(question, { timeout: 15_000 });
+  };
+  const avis = carte.getByRole("region", { name: "Ton avis" });
+  const tests = carte.getByRole("region", { name: "Tests complets" });
+  await carte.getByRole("button", { name: "Lancer l'application" }).click();
+  await expect(page.frameLocator(".apercu-page").locator("h1")).toHaveText("Un");
+  // Rien montré encore : l'historique dit à quoi il sert.
+  await carte.getByRole("button", { name: "Versions", exact: true }).click();
+  await expect(carte.getByRole("list", { name: "Versions montrées" })).toContainText("se range ici");
+
+  await montrer("Le titre un va ?");
+  await expect(tests).toContainText("tournent sur une copie du code");
+  const vignettes = carte.locator(".apercu-vignette img");
+  await expect(vignettes).toHaveCount(1, { timeout: 20_000 });
+  await tests.getByRole("button", { name: "Journal des tests" }).click();
+  await expect(tests.getByLabel("Journal des tests").last()).toContainText("parti");
+  await tests.getByRole("button", { name: "Journal des tests" }).click();
+
+  // Rejetée : ses tests s'arrêtent.
+  await avis.getByRole("button", { name: "À changer" }).click();
+  await avis.getByLabel("Ton avis en détail").fill("Écris deux.");
+  await avis.getByRole("button", { name: "Envoyer à Assistant" }).click();
+  await expect(tests).toContainText("Tests arrêtés.");
+  await expect(tests.getByRole("button", { name: "Relancer les tests" })).toHaveCount(0);
+
+  // La suivante est bonne, mais ses tests échouent : on lit pourquoi.
+  ecrire("index.html", "<h1>Deux</h1>");
+  await montrer("Et maintenant ?");
+  await expect(vignettes).toHaveCount(2, { timeout: 20_000 });
+  await avis.getByRole("button", { name: "Bon", exact: true }).click();
+  await expect(tests).toContainText("tournent sur une copie du code");
+  writeFileSync(join(copie, "feu"), "1");
+  await expect(tests).toContainText("ont échoué");
+  await expect(tests).toContainText("le total est faux");
+  await tests.getByRole("button", { name: "Relancer les tests" }).click();
+  await expect(tests).toContainText("tournent sur une copie du code");
+  writeFileSync(join(copie, "feu"), "0");
+  await expect(tests).toContainText("Prête à commiter");
+
+  const liste = carte.getByRole("list", { name: "Versions montrées" });
+  await expect(liste.getByRole("listitem").nth(0)).toContainText("Bonne, tests réussis");
+  await expect(liste.getByRole("listitem").nth(1)).toContainText("Toi : Écris deux.");
+  await liste.getByRole("button").first().click();
+  const comparaison = page.getByRole("dialog", { name: "Version montrée" });
+  await expect(comparaison.getByRole("img", { name: "L'application avant" })).toBeVisible();
+  await expect(comparaison.getByRole("img", { name: "L'application dans cette version" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.request.post(`/api/projects/${id}/recettes/montrer/arreter`, { headers: entetes, data: {} });
+});

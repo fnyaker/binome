@@ -56,8 +56,8 @@ chaque projet peut remplacer ; dossier, durées et noms exclus. Le dossier ne
 peut pas être dans celui des projets, et ne peut pas être partagé avec un
 agent.
 
-Les versions des fichiers (`versions/`, voir [code.md](code.md)) n'y entrent
-pas ; restaurer un projet garde celles qu'il a.
+Les versions des fichiers (`versions/`, voir [code.md](code.md)) et les versions
+montrées (`apercus/`, voir [apercu.md](apercu.md) § 6) n'y entrent pas ; restaurer un projet garde celles qu'il a.
 
 ## 3. Restaurer
 
