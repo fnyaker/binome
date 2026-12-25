@@ -132,6 +132,14 @@ Python, Git et les outils demandés par `.binome/recettes.json`. Leur `/root` es
 le dossier `<projets>/.conteneurs/caches/<projet>`, sans aucune configuration de
 harness.
 
+## Git
+
+Quand le projet ou un de ses agents tourne en conteneur, Git tourne lui aussi
+dans l'image des recettes, sans réseau (`--network none`), et jamais sur le PC
+dans le dossier du projet : un agent peut écrire dans `.git` de quoi lancer un
+programme. Sans moteur de conteneurs, Git répond par une erreur ; il ne se
+rabat pas sur le PC. Voir [code.md](code.md) § 4.
+
 ## Ce qui reste à faire
 
 - En réseau filtré, un harness qui ignore `HTTPS_PROXY` ne sort pas du tout ;

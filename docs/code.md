@@ -74,15 +74,20 @@ Un agent peut écrire dans `.git` : la configuration et les crochets d'un dépô
 lancent des programmes. **Git ne tourne donc jamais sur le PC dans le dossier
 du projet quand les agents sont en conteneur** : il tourne dans un conteneur du
 projet, sans réseau, comme une recette. Sans conteneur, l'agent a déjà les
-droits de l'humain : Git tourne sur le PC.
+droits de l'humain : Git tourne sur le PC. Un seul agent en conteneur suffit pour
+que Git y soit aussi ; sans moteur de conteneurs, c'est une erreur, jamais un
+repli sur le PC. Un dépôt plus haut que le dossier de travail est ignoré.
 
 - **Commiter** : l'humain choisit les fichiers et écrit le message. Auteur : son identité
   Git (`git config --global user.name`, `user.email` du PC, demandée si elle
-  manque). Un commit demandé par un agent ajoute `Co-authored-by: <agent> <agent@binome.local>`.
+  manque, puis gardée dans `gitIdentity`, voir [securite.md](securite.md) § 1). Un commit demandé par un agent ajoute `Co-authored-by: <agent> <agent@binome.local>`.
 - **Pousser** : les accès sont sur le PC, pas dans le conteneur. Le conteneur rend un
   paquet (`git bundle`) des commits ; Binome l'ouvre dans un dépôt nu à lui, vide de
   toute configuration du projet, et pousse de là. Seules les adresses `https://`,
   `ssh://` et `utilisateur@hôte:chemin` sont admises. Jamais de `--force`.
+  Une adresse donnée s'écrit dans le dépôt après un envoi réussi seulement. `retard`
+  compte depuis le dernier état connu : Binome ne va rien chercher sur le distant.
+  Les objets Git LFS ne partent pas.
 - **Agents.** Outils `commiter { message, fichiers? }` et `pousser { }`. Approbations
   `commit` et `push`, « demander à chaque fois » par défaut : la carte dit les fichiers et le
   message, ou l'adresse, la branche et les commits. La consigne dit de passer
