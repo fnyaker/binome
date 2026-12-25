@@ -1,5 +1,6 @@
 //! Les outils MCP des recettes : `lister_recettes`, `lancer_recette`,
-//! `lire_journal`, `arreter_recette`, `capturer_apercu` et `demander_avis`.
+//! `lire_journal`, `arreter_recette`, `capturer_apercu`, `demander_avis` et
+//! `tester_version`.
 //! Les sorties sont courtes, le journal complet se lit à la demande. Voir `docs/apercu.md`.
 
 use std::time::{Duration, Instant};
@@ -102,7 +103,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
         }),
         json!({
             "name": "demander_avis",
-            "description": "Demande à l'humain son avis sur l'application montrée, dans la carte Aperçu (posée s'il n'y en a pas) : bon, à changer, ou annuler. Vérifie d'abord avec capturer_apercu, puis finis ton tour : la réponse arrive dans le fil.",
+            "description": "Demande à l'humain son avis sur l'application montrée, dans la carte Aperçu (posée s'il n'y en a pas) : bon, à changer, ou annuler. Montre dès que l'essentiel marche, sans attendre les tests complets : Binome lance la recette « tester » derrière, sur une copie figée du code. Vérifie d'abord avec capturer_apercu ; la réponse arrive dans le fil.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -110,6 +111,11 @@ pub(crate) fn tool_list() -> Vec<Value> {
                     "recette": nom
                 }
             }
+        }),
+        json!({
+            "name": "tester_version",
+            "description": "Relance les tests complets (la recette « tester ») de la dernière version montrée, en arrière-plan, sur une copie figée du code actuel : après une correction qui ne change pas ce que l'humain voit. demander_avis les lance déjà.",
+            "inputSchema": { "type": "object", "properties": {} }
         }),
     ]
 }
@@ -334,6 +340,19 @@ async fn capturer(s: &AppState, room: &Room, args: &Value) -> Result<Rendu, Stri
     })
 }
 
+/// Garde l'image d'une version qui vient d'être montrée, sans faire attendre
+/// l'agent : l'humain la compare à la suivante.
+fn garder_image(s: &AppState, room: &Room, version: String, nom: String) {
+    let (s, me) = (s.clone(), room.me.clone());
+    tokio::spawn(async move {
+        let Some(room) = me.upgrade() else { return };
+        // Sans navigateur, ou si l'application s'arrête : pas d'image.
+        if let Ok(p) = photographier(&s, &room, &nom, "/", "pc", POSE).await {
+            room.garder_image(&version, &p.capture.png);
+        }
+    });
+}
+
 /// Répond à l'outil `nom` s'il est d'ici.
 pub(crate) async fn call(
     s: &AppState,
@@ -353,7 +372,14 @@ pub(crate) async fn call(
                 format!("« {nom} » ne tournait pas.")
             }
         }),
-        "demander_avis" => room.demander_avis(agent, args),
+        "demander_avis" => room
+            .demander_avis(agent, args)
+            .await
+            .map(|(texte, version, nom)| {
+                garder_image(s, room, version, nom);
+                texte
+            }),
+        "tester_version" => room.tester_version(agent).await,
         "capturer_apercu" => return Some(capturer(s, room, args).await),
         _ => return None,
     };

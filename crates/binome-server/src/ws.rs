@@ -99,6 +99,9 @@ async fn session(
     if let Some(recettes) = room.recettes_msg() {
         send_json(&mut tx, &recettes).await?;
     }
+    if let Some(montrees) = room.montrees_msg() {
+        send_json(&mut tx, &montrees).await?;
+    }
     if let Some(flux) = room.flux_msg() {
         send_json(&mut tx, &flux).await?;
     }
@@ -185,6 +188,9 @@ async fn session(
                         }
                         if let Some(recettes) = room.recettes_msg() {
                             send_json(&mut tx, &recettes).await?;
+                        }
+                        if let Some(montrees) = room.montrees_msg() {
+                            send_json(&mut tx, &montrees).await?;
                         }
                         if let Some(flux) = room.flux_msg() {
                             send_json(&mut tx, &flux).await?;

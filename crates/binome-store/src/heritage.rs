@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::reseau::NetworkMode;
 use crate::settings::{
-    ContainerPref, Settings, VoiceBusy, VoiceEngine, VoiceSensitivity, WriteMode,
+    ContainerPref, PreviewTests, Settings, VoiceBusy, VoiceEngine, VoiceSensitivity, WriteMode,
 };
 pub use binome_core::cartes::CardNetwork;
 
@@ -253,6 +253,13 @@ pub struct Overrides {
     pub flow_depth: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow_history: Option<u32>,
+    /// Versions montrées (projet seulement, voir `docs/apercu.md` § 6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_first: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_tests: Option<PreviewTests>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_pending: Option<u32>,
 }
 
 /// Les valeurs effectives pour un projet, ou pour un agent d'un projet.
@@ -298,6 +305,9 @@ pub struct Effective {
     pub flow_minutes: u32,
     pub flow_depth: u32,
     pub flow_history: u32,
+    pub preview_first: bool,
+    pub preview_tests: PreviewTests,
+    pub preview_pending: u32,
 }
 
 impl Effective {
@@ -420,6 +430,10 @@ impl Settings {
             flow_minutes: value(&self.flow_minutes, &project.flow_minutes, None),
             flow_depth: value(&self.flow_depth, &project.flow_depth, None),
             flow_history: value(&self.flow_history, &project.flow_history, None),
+            // Une version montrée est celle du projet, quel que soit l'agent.
+            preview_first: value(&self.preview_first, &project.preview_first, None),
+            preview_tests: value(&self.preview_tests, &project.preview_tests, None),
+            preview_pending: value(&self.preview_pending, &project.preview_pending, None),
         }
     }
 }
@@ -453,6 +467,9 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("flowMinutes", o.flow_minutes.is_some()),
         ("flowDepth", o.flow_depth.is_some()),
         ("flowHistory", o.flow_history.is_some()),
+        ("previewFirst", o.preview_first.is_some()),
+        ("previewTests", o.preview_tests.is_some()),
+        ("previewPending", o.preview_pending.is_some()),
     ];
     if let Some((name, _)) = project_only.iter().find(|(_, set)| agent && *set) {
         return Err(format!("le réglage {name} n'existe pas pour un agent"));
@@ -496,6 +513,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         (FLOW_MINUTES, o.flow_minutes),
         (FLOW_DEPTH, o.flow_depth),
         (FLOW_HISTORY, o.flow_history),
+        (PREVIEW_PENDING, o.preview_pending),
     ] {
         borne.verifier(n.unwrap_or(borne.defaut))?;
     }
@@ -626,6 +644,14 @@ pub const FLOW_HISTORY: Borne = Borne {
     defaut: 50,
     min: 1,
     max: 1000,
+};
+
+/// Versions montrées en attente d'un avis (voir `docs/apercu.md` § 6).
+pub const PREVIEW_PENDING: Borne = Borne {
+    quoi: "le nombre de versions montrées en attente d'un avis",
+    defaut: 1,
+    min: 1,
+    max: 10,
 };
 
 /// Vérifie les réglages des flux de l'application.
@@ -1492,6 +1518,53 @@ mod tests {
             CLIP_FRAMES.verifier(1).unwrap_err(),
             "le nombre d'images d'un clip va de 2 à 20"
         );
+    }
+
+    #[test]
+    fn a_shown_version_follows_the_application_then_the_project() {
+        let app = Settings::default();
+        let vus = |e: Effective| (e.preview_first, e.preview_tests, e.preview_pending);
+        let rien = Overrides::default();
+        assert_eq!(
+            vus(app.effective(&rien, None)),
+            (true, PreviewTests::Now, 1)
+        );
+        let projet = Overrides {
+            preview_first: Some(false),
+            preview_tests: Some(PreviewTests::After),
+            preview_pending: Some(10),
+            ..Default::default()
+        };
+        assert_eq!(
+            vus(app.effective(&projet, None)),
+            (false, PreviewTests::After, 10)
+        );
+        assert_eq!(
+            serde_json::to_value(&projet).unwrap(),
+            serde_json::json!({ "previewFirst": false, "previewTests": "after", "previewPending": 10 })
+        );
+        assert_eq!(validate_overrides(&projet, false), Ok(()));
+        for (json, nom) in [
+            (r#"{"previewFirst":true}"#, "previewFirst"),
+            (r#"{"previewTests":"off"}"#, "previewTests"),
+            (r#"{"previewPending":2}"#, "previewPending"),
+        ] {
+            let o: Overrides = serde_json::from_str(json).unwrap();
+            assert_eq!(
+                validate_overrides(&o, true).unwrap_err(),
+                format!("le réglage {nom} n'existe pas pour un agent")
+            );
+        }
+        for n in [0, 11] {
+            let o = Overrides {
+                preview_pending: Some(n),
+                ..Default::default()
+            };
+            assert_eq!(
+                validate_overrides(&o, false).unwrap_err(),
+                "le nombre de versions montrées en attente d'un avis va de 1 à 10"
+            );
+        }
     }
 
     #[test]

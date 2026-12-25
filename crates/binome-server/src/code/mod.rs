@@ -9,7 +9,7 @@
 mod actions;
 pub(crate) mod api;
 mod arbre;
-mod disque;
+pub(crate) mod disque;
 mod fusion;
 mod lecture;
 mod mesure;

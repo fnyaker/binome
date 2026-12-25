@@ -93,6 +93,20 @@ pub enum VoiceBusy {
     Interrupt,
 }
 
+/// Quand partent les tests complets d'une version montrée (voir
+/// `docs/apercu.md` § 6).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum PreviewTests {
+    /// Dès qu'elle est montrée, pendant que l'humain regarde.
+    #[default]
+    Now,
+    /// Quand l'humain l'a trouvée bonne.
+    After,
+    /// Jamais.
+    Off,
+}
+
 /// À quel point le micro ouvert retient un son pour de la voix.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -377,6 +391,13 @@ pub struct Settings {
     pub flow_depth: u32,
     /// Exécutions gardées par flux (voir `docs/flux.md`).
     pub flow_history: u32,
+    /// Les agents montrent une première version avant d'écrire tous les tests
+    /// (voir `docs/apercu.md` § 6).
+    pub preview_first: bool,
+    /// Quand partent les tests complets d'une version montrée.
+    pub preview_tests: PreviewTests,
+    /// Versions montrées que l'humain n'a pas encore vues, au plus.
+    pub preview_pending: u32,
     /// Raccourci qui prend une image du partage d'écran.
     pub capture_shortcut: String,
     /// L'auteur des commits, demandé quand la configuration globale de Git
@@ -530,6 +551,9 @@ impl Default for Settings {
             flow_minutes: crate::heritage::FLOW_MINUTES.defaut,
             flow_depth: crate::heritage::FLOW_DEPTH.defaut,
             flow_history: crate::heritage::FLOW_HISTORY.defaut,
+            preview_first: true,
+            preview_tests: PreviewTests::Now,
+            preview_pending: crate::heritage::PREVIEW_PENDING.defaut,
             capture_shortcut: DEFAULT_CAPTURE_SHORTCUT.into(),
             git_identity: None,
         }

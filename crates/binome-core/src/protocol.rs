@@ -290,6 +290,11 @@ pub enum ServerMsg {
     Recettes {
         executions: Vec<serde_json::Value>,
     },
+    /// Les versions que les agents ont montrées, la plus récente d'abord (voir
+    /// `docs/apercu.md` § 6) : toutes, à chaque changement.
+    Montrees {
+        versions: Vec<serde_json::Value>,
+    },
     /// Ce qui a changé dans le code du projet (voir `docs/code.md`) : sur le
     /// disque (`fichiers` absent : beaucoup, tout relire), dans les versions,
     /// dans le dépôt Git, dans les propositions.

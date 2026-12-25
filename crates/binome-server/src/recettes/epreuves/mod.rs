@@ -1,0 +1,585 @@
+//! Montrer d'abord, tester ensuite (voir `docs/apercu.md` § 6) : une version
+//! montrée à l'humain est testée en arrière-plan, sur une copie figée du
+//! dossier de travail. S'il la rejette, les tests s'arrêtent ; s'ils échouent,
+//! l'agent corrige ; bonne et testée, elle est prête à commiter.
+
+pub(crate) mod api;
+mod copie;
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, Weak};
+
+use binome_core::Actor;
+use binome_core::protocol::{ApprovalKind, ChoixAvis, ServerMsg};
+use binome_core::recettes::{MONTRER, Recette, Recettes, TESTER};
+use binome_store::Store;
+use binome_store::apercus::{AvisRendu, EtatTests, MAX_VERSIONS, Tests, VersionMontree};
+use binome_store::settings::PreviewTests;
+
+use super::execution::{self, Etat, Execution};
+use crate::chat::now_rfc3339;
+use crate::room::{ENGINE_CONN, Room};
+
+/// Où vit la copie figée d'un projet ; elle se refait.
+pub(crate) fn dossier_copie(store: &Store, projet: &str) -> PathBuf {
+    store.root().join(".epreuves").join(projet)
+}
+
+/// Les versions montrées d'une salle, et les tests qui tournent.
+#[derive(Default)]
+pub(super) struct Epreuves {
+    table: Mutex<Table>,
+    annonce: Mutex<()>,
+    /// Une copie, donc une épreuve à la fois : la suivante attend que la
+    /// précédente ait tout arrêté.
+    copie: Arc<tokio::sync::Mutex<()>>,
+}
+
+#[derive(Default)]
+struct Table {
+    /// Lues au premier besoin, la plus récente d'abord.
+    versions: Option<Vec<VersionMontree>>,
+    course: Option<Course>,
+    /// Les derniers tests lancés, pour leur journal.
+    derniers: Option<(String, Arc<Execution>)>,
+}
+
+/// Les tests d'une version, de la copie à la fin.
+struct Course {
+    version: String,
+    arret: Arc<AtomicBool>,
+    execution: Option<Arc<Execution>>,
+    /// L'agent qui les a demandés lui-même : il veut savoir s'ils réussissent.
+    prevenir: bool,
+}
+
+/// Pourquoi des tests s'arrêtent.
+const REJETEE: &str = "Tu as rejeté cette version.";
+const REMPLACEE: &str = "Une version plus récente est montrée.";
+const FERMEE: &str = "Binome s'est fermé avant la fin.";
+pub(super) const ARRETES: &str = "Arrêtés à la demande.";
+
+impl Table {
+    fn versions(&mut self) -> &mut Vec<VersionMontree> {
+        self.versions.get_or_insert_default()
+    }
+
+    fn trouver(&mut self, id: &str) -> Option<&mut VersionMontree> {
+        self.versions().iter_mut().find(|v| v.id == id)
+    }
+
+    /// Arrête les tests en cours ; `false` : rien ne tournait.
+    fn couper(&mut self, raison: &str) -> bool {
+        let Some(c) = self.course.take() else {
+            return false;
+        };
+        c.arret.store(true, Ordering::Relaxed);
+        if let Some(e) = &c.execution {
+            e.arreter();
+        }
+        if let Some(v) = self.trouver(&c.version) {
+            v.tests.etat = EtatTests::Coupes;
+            v.tests.raison = raison.into();
+        }
+        true
+    }
+
+    /// Range une version neuve. Au-delà de `limite` versions sans avis, elle
+    /// remplace la plus récente d'entre elles.
+    fn montrer(&mut self, v: VersionMontree, limite: usize) {
+        while let en_attente = self.en_attente()
+            && en_attente.len() >= limite
+        {
+            let id = en_attente[0].clone();
+            if self.course.as_ref().is_some_and(|c| c.version == id) {
+                self.couper(REMPLACEE);
+            }
+            self.versions().retain(|v| v.id != id);
+        }
+        self.versions().insert(0, v);
+        self.versions().truncate(MAX_VERSIONS);
+    }
+
+    /// Les versions que l'humain n'a pas encore jugées, la plus récente d'abord.
+    fn en_attente(&mut self) -> Vec<String> {
+        let sans_avis = self.versions().iter().filter(|v| v.avis.is_none());
+        sans_avis.map(|v| v.id.clone()).collect()
+    }
+}
+
+fn mot(choix: ChoixAvis) -> &'static str {
+    match choix {
+        ChoixAvis::Bon => "bon",
+        ChoixAvis::Changer => "changer",
+        ChoixAvis::Annuler => "annuler",
+    }
+}
+
+fn est_bonne(v: &VersionMontree) -> bool {
+    v.avis.as_ref().is_some_and(|a| a.choix == "bon")
+}
+
+/// Ce que l'agent lit quand les tests de sa version ont échoué.
+fn echec(v: &VersionMontree) -> String {
+    let suite = if est_bonne(v) {
+        "L'humain a déjà trouvé cette version bonne"
+    } else {
+        "L'humain regarde peut-être encore cette version"
+    };
+    format!(
+        "Les tests complets de la version montrée ont échoué (recette « {TESTER} », sur une copie figée du code). {suite} : corrige sans changer ce qu'il voit, sans retirer ni affaiblir un test, puis relance-les avec tester_version. Si l'aspect doit changer, montre une nouvelle version avec demander_avis.\n\n{}",
+        v.tests.resume
+    )
+}
+
+impl Room {
+    fn epreuves<T>(&self, f: impl FnOnce(&mut Table) -> T) -> T {
+        let mut t = self.atelier.epreuves.table.lock().unwrap();
+        if t.versions.is_none() {
+            let mut lues = self.chat().store().versions_montrees(&self.id);
+            for v in &mut lues {
+                if v.tests.etat == EtatTests::EnCours {
+                    v.tests.etat = EtatTests::Coupes;
+                    v.tests.raison = FERMEE.into();
+                }
+            }
+            t.versions = Some(lues);
+        }
+        f(&mut t)
+    }
+
+    /// Change les versions, les garde sur le disque et les annonce.
+    fn changer_epreuves<T>(&self, f: impl FnOnce(&mut Table) -> T) -> T {
+        // Une annonce à la fois, dans l'ordre des changements.
+        let _tour = self.atelier.epreuves.annonce.lock().unwrap();
+        let (rendu, versions) = self.epreuves(|t| (f(t), t.versions().clone()));
+        if !self.lecture_seule()
+            && let Err(e) = self
+                .chat()
+                .store()
+                .garder_versions_montrees(&self.id, &versions)
+        {
+            tracing::warn!("versions montrées non gardées : {e}");
+        }
+        self.broadcast_json(ENGINE_CONN, &message(&versions));
+        rendu
+    }
+
+    /// Les versions montrées pour qui se connecte ; rien s'il n'y en a pas.
+    pub(crate) fn montrees_msg(&self) -> Option<ServerMsg> {
+        let versions = self.epreuves(|t| t.versions().clone());
+        (!versions.is_empty()).then(|| message(&versions))
+    }
+
+    /// La dernière version de `recette` encore sans avis.
+    pub(super) fn version_a_voir(&self, recette: &str) -> Option<VersionMontree> {
+        self.epreuves(|t| {
+            let mut v = t.versions().iter();
+            v.find(|v| v.avis.is_none() && v.recette == recette)
+                .cloned()
+        })
+    }
+
+    /// Arrête les tests en arrière-plan ; tournaient-ils ?
+    pub(super) fn couper_epreuve(&self, raison: &str) -> bool {
+        if self.epreuves(|t| t.course.is_none()) {
+            return false;
+        }
+        self.changer_epreuves(|t| t.couper(raison))
+    }
+
+    /// Ce qui tourne, pour attendre sa fin avant de quitter.
+    pub(super) fn epreuve_en_cours(&self) -> Option<Arc<Execution>> {
+        self.epreuves(|t| t.course.as_ref()?.execution.clone())
+    }
+
+    /// Une nouvelle version est montrée : la ranger, lancer ses tests. Rend son
+    /// id et ce que l'agent doit en savoir.
+    pub(super) async fn montrer_version(
+        &self,
+        agent: (&str, &str),
+        recette: &str,
+        question: &str,
+    ) -> (String, String) {
+        let reglages = self.chat().effective_project();
+        let (quand_tester, limite) = reglages.map_or((PreviewTests::Off, 1), |r| {
+            (r.preview_tests, r.preview_pending as usize)
+        });
+        let version = VersionMontree {
+            id: binome_core::new_id(),
+            quand: now_rfc3339(),
+            recette: recette.into(),
+            agent: agent.0.into(),
+            nom: agent.1.into(),
+            question: question.into(),
+            avis: None,
+            tests: Tests::default(),
+            image: false,
+        };
+        let id = version.id.clone();
+        let en_attente = self.changer_epreuves(|t| {
+            t.montrer(version, limite);
+            t.en_attente().len()
+        });
+        let tests = match quand_tester {
+            PreviewTests::Off => {
+                self.sans_tests(&id, "");
+                String::new()
+            }
+            PreviewTests::After => {
+                "Les tests complets partiront quand l'humain l'aura trouvée bonne.".into()
+            }
+            PreviewTests::Now => match self.tester_seul(&id, agent.0).await {
+                EtatTests::EnCours => "Les tests complets tournent en arrière-plan, sur une copie figée du code : tu seras prévenu s'ils échouent.".into(),
+                EtatTests::Accord => "Les tests complets partiront quand l'humain aura accepté leur commande dans la carte.".into(),
+                _ => format!("Rien ne la teste : {}", self.raison(&id)),
+            },
+        };
+        let suite = if en_attente < limite {
+            "Tu peux commencer la suite sans attendre : l'humain verra cette version à son retour."
+        } else {
+            "Finis ton tour sans commencer autre chose : la réponse de l'humain t'arrivera dans le fil."
+        };
+        let morceaux: Vec<&str> = [tests.as_str(), suite]
+            .into_iter()
+            .filter(|m| !m.is_empty())
+            .collect();
+        (id, morceaux.join(" "))
+    }
+
+    fn raison(&self, id: &str) -> String {
+        self.epreuves(|t| {
+            t.trouver(id)
+                .map(|v| v.tests.raison.clone())
+                .unwrap_or_default()
+        })
+    }
+
+    fn sans_tests(&self, id: &str, raison: &str) {
+        self.changer_epreuves(|t| {
+            if let Some(v) = t.trouver(id) {
+                v.tests = Tests {
+                    etat: EtatTests::Absents,
+                    raison: raison.into(),
+                    ..Tests::default()
+                };
+            }
+        });
+    }
+
+    /// Lance les tests sans que personne ne l'ait demandé. Sur le PC, une
+    /// commande que l'humain n'a pas acceptée l'attend dans la carte.
+    async fn tester_seul(&self, id: &str, agent: &str) -> EtatTests {
+        let permis = match self.chat().moteur_des_recettes(Some(agent)).await {
+            Ok(moteur) => moteur.is_some() || self.chat().accorde(agent, ApprovalKind::Permission),
+            Err(raison) => {
+                self.sans_tests(id, &raison);
+                return EtatTests::Absents;
+            }
+        };
+        if permis {
+            return match self.lancer_epreuve(id, Some(agent), false) {
+                Ok(()) => EtatTests::EnCours,
+                Err(raison) => {
+                    self.sans_tests(id, &raison);
+                    EtatTests::Absents
+                }
+            };
+        }
+        match self.recette_tester() {
+            Ok((_, recette)) => {
+                self.changer_epreuves(|t| {
+                    if let Some(v) = t.trouver(id) {
+                        v.tests.etat = EtatTests::Accord;
+                        v.tests.commande = recette.commande;
+                    }
+                });
+                EtatTests::Accord
+            }
+            Err(raison) => {
+                self.sans_tests(id, &raison);
+                EtatTests::Absents
+            }
+        }
+    }
+
+    fn recette_tester(&self) -> Result<(Recettes, Recette), String> {
+        let sans = || format!("le projet n'a pas de recette « {TESTER} ».");
+        let recettes = self.recettes()?.ok_or_else(sans)?;
+        let r = recettes.recettes.get(TESTER).cloned().ok_or_else(sans)?;
+        if r.serveur {
+            return Err(format!(
+                "la recette « {TESTER} » est un serveur, elle ne finit pas."
+            ));
+        }
+        Ok((recettes, r))
+    }
+
+    /// Teste la version `id` sur une copie figée, pour `agent` ou pour
+    /// l'humain. Les tests qui tournaient s'arrêtent.
+    fn lancer_epreuve(&self, id: &str, agent: Option<&str>, prevenir: bool) -> Result<(), String> {
+        if self.lecture_seule() {
+            return Err("Le projet est ouvert en lecture seule.".into());
+        }
+        if self.is_closed() || self.chat().is_archived() {
+            return Err(super::ARCHIVE.into());
+        }
+        let (recettes, recette) = self.recette_tester()?;
+        let arret = Arc::new(AtomicBool::new(false));
+        self.changer_epreuves(|t| {
+            t.couper(REMPLACEE);
+            let v = t.trouver(id).ok_or("Cette version n'est plus gardée.")?;
+            v.tests = Tests {
+                etat: EtatTests::EnCours,
+                commande: recette.commande.clone(),
+                ..Tests::default()
+            };
+            t.course = Some(Course {
+                version: id.into(),
+                arret: Arc::clone(&arret),
+                execution: None,
+                prevenir,
+            });
+            Ok::<(), String>(())
+        })?;
+        let depart = Depart {
+            version: id.into(),
+            agent: agent.map(String::from),
+            recettes,
+            recette,
+            arret,
+        };
+        let copie = Arc::clone(&self.atelier.epreuves.copie);
+        let me = self.me.clone();
+        tokio::spawn(async move {
+            let _tour = copie.lock().await;
+            if let Err(raison) = depart.courir(&me).await
+                && let Some(room) = me.upgrade()
+            {
+                room.epreuve_finie(&depart.arret, None, &raison);
+            }
+        });
+        Ok(())
+    }
+
+    /// Les tests d'une version sont finis, ou n'ont pas pu partir (`raison`).
+    fn epreuve_finie(&self, arret: &Arc<AtomicBool>, e: Option<&Execution>, raison: &str) {
+        let fini = self.changer_epreuves(|t| {
+            // Coupés : c'est déjà dit.
+            let c = t.course.take_if(|c| Arc::ptr_eq(&c.arret, arret))?;
+            let v = t.trouver(&c.version)?;
+            v.tests.raison = raison.into();
+            v.tests.etat = match e.map(|e| e.etat()) {
+                None => EtatTests::Absents,
+                Some(Etat::Reussie) => EtatTests::Reussis,
+                Some(Etat::Arretee) => EtatTests::Coupes,
+                Some(_) => EtatTests::Echoues,
+            };
+            if let Some(e) = e {
+                v.tests.duree = Some(e.duree().as_secs_f64());
+                v.tests.resume = e.resume();
+            }
+            Some((v.clone(), c.prevenir))
+        });
+        let Some((v, prevenir)) = fini else {
+            return;
+        };
+        let texte = match v.tests.etat {
+            EtatTests::Echoues => echec(&v),
+            EtatTests::Reussis if est_bonne(&v) => {
+                "Les tests complets ont réussi et l'humain a trouvé cette version bonne : elle est prête à commiter.".into()
+            }
+            EtatTests::Reussis if prevenir => {
+                "Les tests complets de la version montrée ont réussi. L'avis de l'humain manque encore.".into()
+            }
+            EtatTests::Absents if prevenir => {
+                format!("Les tests complets n'ont pas pu partir : {raison}")
+            }
+            _ => return,
+        };
+        // Compté comme un échange entre agents : un agent qui échoue et relance
+        // sans fin finit par s'arrêter.
+        self.chat()
+            .deliver_relais(&Actor::system(), &texte, &[v.agent]);
+    }
+
+    /// L'humain a donné son avis sur `recette` : il vaut pour toutes ses
+    /// versions en attente. Rend ce que le message à l'agent en dit.
+    pub(super) async fn juger_versions(
+        &self,
+        recette: &str,
+        choix: ChoixAvis,
+        texte: &str,
+    ) -> &'static str {
+        let avis = AvisRendu {
+            choix: mot(choix).into(),
+            texte: texte.trim().into(),
+            quand: now_rfc3339(),
+        };
+        let jugee = self.changer_epreuves(|t| {
+            let siennes = |v: &VersionMontree| v.recette == recette;
+            // Sans version en attente, il change d'avis sur la dernière.
+            let premiere = t
+                .versions()
+                .iter()
+                .position(|v| siennes(v) && v.avis.is_none())
+                .or_else(|| t.versions().iter().position(siennes))?;
+            let id = t.versions()[premiere].id.clone();
+            for v in t.versions() {
+                if v.id == id || siennes(v) && v.avis.is_none() {
+                    v.avis = Some(avis.clone());
+                }
+            }
+            let coupes = choix != ChoixAvis::Bon && t.couper(REJETEE);
+            Some((t.trouver(&id)?.clone(), coupes))
+        });
+        let Some((v, coupes)) = jugee else {
+            return "";
+        };
+        if choix != ChoixAvis::Bon {
+            return if coupes {
+                " Les tests qui tournaient sur cette version sont arrêtés."
+            } else {
+                ""
+            };
+        }
+        let etat = match v.tests.etat {
+            EtatTests::ApresAvis => self.tester_seul(&v.id, &v.agent).await,
+            etat => etat,
+        };
+        match etat {
+            EtatTests::Reussis => " Les tests complets ont réussi : elle est prête à commiter.",
+            EtatTests::EnCours => {
+                " Les tests complets tournent encore : attends leur résultat avant de commiter, il t'arrivera ici."
+            }
+            EtatTests::Echoues => {
+                " Mais les tests complets ont échoué : corrige sans changer ce que je vois, puis relance-les avec tester_version."
+            }
+            _ => "",
+        }
+    }
+
+    /// Garde l'image d'une version montrée.
+    pub(super) fn garder_image(&self, id: &str, png: &[u8]) {
+        self.changer_epreuves(|t| {
+            let Some(v) = t.trouver(id) else { return };
+            let ecrite = self
+                .chat()
+                .store()
+                .image_montree(&self.id, id)
+                .and_then(|p| Ok(std::fs::write(p, png)?));
+            v.image = ecrite.is_ok();
+        });
+    }
+
+    /// Outil `tester_version` : l'agent a corrigé, les tests repartent sur le
+    /// code d'aujourd'hui.
+    pub(super) async fn tester_version(&self, agent: &str) -> Result<String, String> {
+        let derniere = self.epreuves(|t| t.versions().first().cloned());
+        let v = derniere.ok_or("Aucune version montrée : commence par demander_avis.")?;
+        if v.avis.is_some() && !est_bonne(&v) {
+            return Err("L'humain a rejeté la dernière version : montre la nouvelle avec demander_avis, ses tests partiront avec elle.".into());
+        }
+        let (_, recette) = self.recette_tester()?;
+        let chat = self.chat();
+        if chat.moteur_des_recettes(Some(agent)).await?.is_none() {
+            let titre = format!("Lancer « {TESTER} » : {}", recette.commande);
+            chat.approve(agent, ApprovalKind::Permission, &titre)
+                .await?;
+            if self.recette_tester()?.1 != recette {
+                return Err("La recette a changé entre-temps : relance.".into());
+            }
+        }
+        self.lancer_epreuve(&v.id, Some(agent), true)?;
+        Ok("Les tests complets repartent sur une copie figée du code actuel. Finis ton tour : tu seras prévenu du résultat.".into())
+    }
+
+    /// Un agent veut pousser : la dernière version montrée doit avoir passé ses
+    /// tests. `Ok` : ce que l'humain doit savoir d'elle, s'il y a à dire.
+    pub(crate) fn version_avant_envoi(&self) -> Result<Option<&'static str>, String> {
+        let Some(v) = self.epreuves(|t| t.versions().first().cloned()) else {
+            return Ok(None);
+        };
+        match v.tests.etat {
+            EtatTests::EnCours => Err("Les tests complets de la dernière version montrée tournent encore : attends leur résultat, il t'arrivera dans le fil.".into()),
+            EtatTests::Echoues => Err("Les tests complets de la dernière version montrée ont échoué : corrige, puis relance-les avec tester_version.".into()),
+            EtatTests::Reussis if est_bonne(&v) => Ok(None),
+            _ if v.avis.is_none() => Ok(Some("Tu n'as pas encore donné ton avis sur la dernière version montrée.")),
+            _ if !est_bonne(&v) => Ok(Some("Tu as rejeté la dernière version montrée.")),
+            _ => Ok(Some("La dernière version montrée n'a pas été testée jusqu'au bout.")),
+        }
+    }
+}
+
+fn message(versions: &[VersionMontree]) -> ServerMsg {
+    let json = |v| serde_json::to_value(v).expect("une version s'écrit");
+    ServerMsg::Montrees {
+        versions: versions.iter().map(json).collect(),
+    }
+}
+
+/// Le nom d'un aperçu dans une phrase.
+pub(super) fn nom_apercu(recette: &str) -> String {
+    if recette == MONTRER {
+        "l'aperçu".to_string()
+    } else {
+        format!("l'aperçu « {recette} »")
+    }
+}
+
+/// Des tests prêts à partir.
+struct Depart {
+    version: String,
+    agent: Option<String>,
+    recettes: Recettes,
+    recette: Recette,
+    arret: Arc<AtomicBool>,
+}
+
+impl Depart {
+    /// Fige le code, lance les tests et attend leur fin.
+    async fn courir(&self, me: &Weak<Room>) -> Result<(), String> {
+        const FERME: &str = "Le projet est fermé.";
+        let (source, cible) = {
+            let room = me.upgrade().ok_or(FERME)?;
+            let racines = room.racines_recettes()?;
+            let cible = dossier_copie(room.chat().store(), &room.id);
+            (racines.travail().to_path_buf(), cible)
+        };
+        let (arret, vers) = (Arc::clone(&self.arret), cible.clone());
+        let copie = tokio::task::spawn_blocking(move || {
+            copie::figer(&source, &vers, copie::BORNES, &arret)
+        });
+        copie.await.map_err(|e| e.to_string())??;
+        let e = Execution::ailleurs(
+            TESTER,
+            self.recette.clone(),
+            self.agent.as_deref(),
+            Some(cible),
+        );
+        {
+            let room = me.upgrade().ok_or(FERME)?;
+            let tient = room.epreuves(|t| {
+                let c = t
+                    .course
+                    .as_mut()
+                    .filter(|c| Arc::ptr_eq(&c.arret, &self.arret));
+                let tient = c.map(|c| c.execution = Some(Arc::clone(&e))).is_some();
+                if tient {
+                    t.derniers = Some((self.version.clone(), Arc::clone(&e)));
+                }
+                tient
+            });
+            if !tient {
+                return Ok(());
+            }
+            execution::demarrer(me.clone(), Arc::clone(&e), self.recettes.clone(), None);
+        }
+        e.finie().await;
+        if let Some(room) = me.upgrade() {
+            room.epreuve_finie(&self.arret, Some(&e), "");
+        }
+        Ok(())
+    }
+}

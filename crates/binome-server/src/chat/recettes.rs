@@ -120,13 +120,15 @@ impl Chat {
     }
 
     /// Prépare le lancement de `recette` : l'image (construite si elle
-    /// manque), le réseau, les dossiers et les secrets.
+    /// manque), le réseau, les dossiers et les secrets. `ailleurs` : le dossier
+    /// qui remplace celui de travail.
     pub(crate) async fn preparer_recette(
         &self,
         recettes: &Recettes,
         recette: &Recette,
         agent: Option<&str>,
         etape: impl Fn(&str),
+        ailleurs: Option<PathBuf>,
     ) -> Result<Lancement, String> {
         let inner = &self.inner;
         let (project, _, effective) = self.droits(agent)?;
@@ -138,6 +140,7 @@ impl Chat {
         let values = inner.project_secrets(&settings, &project).await?;
         let secrets = inner.received_secrets(&settings, &project, appelant, values);
         let (travail, dossiers) = self.lieux_carte(agent)?;
+        let travail = ailleurs.unwrap_or(travail);
         std::fs::create_dir_all(&travail)
             .map_err(|e| format!("Dossier de travail inutilisable : {e}."))?;
         let moteur = self.moteur_des_recettes(agent).await?;

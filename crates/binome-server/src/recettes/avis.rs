@@ -10,9 +10,11 @@ use binome_core::protocol::{ChoixAvis, ImageRef};
 use binome_core::recettes::MONTRER;
 use binome_core::schema;
 use binome_store::ProjectAgent;
+use binome_store::apercus::VersionMontree;
 use serde_json::{Value, json};
 
 use super::Execution;
+use super::epreuves::nom_apercu;
 use crate::chat::MAIN_CHANNEL;
 use crate::mcp::opt_text_arg;
 use crate::room::Room;
@@ -26,6 +28,16 @@ pub(super) struct Demande {
     agent: String,
     /// Ce qu'il veut savoir ; vide : l'avis en général.
     pub(super) question: String,
+}
+
+impl Demande {
+    /// La demande faite pour une version montrée.
+    pub(super) fn de(v: &VersionMontree) -> Demande {
+        Demande {
+            agent: v.agent.clone(),
+            question: v.question.clone(),
+        }
+    }
 }
 
 /// À qui va l'avis : l'agent qui le demande, sinon celui qui a lancé
@@ -73,20 +85,18 @@ impl Retour {
     }
 }
 
-/// Le message que l'agent reçoit ; `retour` : ce qui est déjà annulé.
+/// Le message que l'agent reçoit ; `retour` : ce qui est déjà annulé ; `tests` :
+/// où en sont ceux de la version jugée.
 fn message(
     agent: Option<&str>,
     recette: &str,
     choix: ChoixAvis,
     retour: Option<&Retour>,
+    tests: &str,
     texte: &str,
 ) -> String {
     let nom = agent.map(|a| format!("@{a} ")).unwrap_or_default();
-    let apercu = if recette == MONTRER {
-        "l'aperçu".to_string()
-    } else {
-        format!("l'aperçu « {recette} »")
-    };
+    let apercu = nom_apercu(recette);
     let avis = match choix {
         ChoixAvis::Bon => format!("Mon avis sur {apercu} : c'est bon."),
         ChoixAvis::Changer => format!("Mon avis sur {apercu} : à changer."),
@@ -99,8 +109,8 @@ fn message(
         ),
     };
     match texte.trim() {
-        "" => format!("{nom}{avis}"),
-        t => format!("{nom}{avis}\n\n{t}"),
+        "" => format!("{nom}{avis}{tests}"),
+        t => format!("{nom}{avis}{tests}\n\n{t}"),
     }
 }
 
@@ -116,8 +126,14 @@ impl Room {
         })
     }
 
-    /// Outil `demander_avis` : la carte Aperçu passe à « avis demandé ».
-    pub(super) fn demander_avis(&self, agent: &str, args: &Value) -> Result<String, String> {
+    /// Outil `demander_avis` : la carte Aperçu passe à « avis demandé », et la
+    /// version montrée est testée derrière. Rend aussi l'id de cette version et
+    /// sa recette.
+    pub(super) async fn demander_avis(
+        &self,
+        agent: &str,
+        args: &Value,
+    ) -> Result<(String, String, String), String> {
         let nom = opt_text_arg(args, "recette")?.unwrap_or(MONTRER);
         let question = opt_text_arg(args, "question")?.unwrap_or_default().trim();
         if question.chars().count() > QUESTION_MAX {
@@ -150,10 +166,11 @@ impl Room {
         self.chat().say_system(&format!(
             "{nom_agent} demande ton avis sur l'aperçu.{suite}"
         ));
-        texte.push_str(
-            "L'avis est demandé dans la carte Aperçu. Finis ton tour : la réponse de l'humain t'arrivera dans le fil.",
-        );
-        Ok(texte)
+        let (version, suite) = self
+            .montrer_version((agent, &nom_agent), nom, question)
+            .await;
+        texte.push_str(&format!("L'avis est demandé dans la carte Aperçu. {suite}"));
+        Ok((texte, version, nom.to_string()))
     }
 
     /// Remet les fichiers comme avant le dernier tour de l'agent ; `None` : il
@@ -201,7 +218,8 @@ impl Room {
             _ => None,
         };
         let agent = agent.map(|a| a.name.as_str());
-        let texte = message(agent, nom, choix, retour.as_ref(), texte);
+        let tests = self.juger_versions(nom, choix, texte).await;
+        let texte = message(agent, nom, choix, retour.as_ref(), tests, texte);
         self.chat()
             .say(actor, MAIN_CHANNEL, &texte, Vec::new(), images);
         self.annoncer_recettes();
@@ -215,15 +233,22 @@ mod tests {
     #[test]
     fn an_opinion_is_a_plain_message_for_its_agent() {
         assert_eq!(
-            message(Some("Œil"), MONTRER, ChoixAvis::Bon, None, " "),
+            message(Some("Œil"), MONTRER, ChoixAvis::Bon, None, "", " "),
             "@Œil Mon avis sur l'aperçu : c'est bon."
         );
         assert_eq!(
-            message(None, "site", ChoixAvis::Changer, None, " Plus grand.\n"),
-            "Mon avis sur l'aperçu « site » : à changer.\n\nPlus grand."
+            message(
+                None,
+                "site",
+                ChoixAvis::Changer,
+                None,
+                " Coupés.",
+                " Plus grand.\n"
+            ),
+            "Mon avis sur l'aperçu « site » : à changer. Coupés.\n\nPlus grand."
         );
         assert!(
-            message(None, MONTRER, ChoixAvis::Annuler, None, "")
+            message(None, MONTRER, ChoixAvis::Annuler, None, "", "")
                 .contains("annule ton dernier changement")
         );
     }
@@ -240,18 +265,19 @@ mod tests {
                 MONTRER,
                 ChoixAvis::Annuler,
                 Some(&r),
+                "",
                 "Trop vif."
             ),
             "@Œil Mon avis sur l'aperçu : ton dernier changement est annulé. Binome a remis comme avant : a, b. Relis ces fichiers avant d'y toucher, et ne refais pas ce changement.\n\nTrop vif."
         );
         r.laisses = vec![("c".into(), "changé".into()), ("d".into(), "parti".into())];
         assert!(
-            message(None, "site", ChoixAvis::Annuler, Some(&r), "").contains(
+            message(None, "site", ChoixAvis::Annuler, Some(&r), "", "").contains(
                 ": a, b. Laissé tel quel, à remettre toi-même : c (changé), d (parti). Relis"
             )
         );
         assert_eq!(
-            message(None, MONTRER, ChoixAvis::Bon, Some(&r), ""),
+            message(None, MONTRER, ChoixAvis::Bon, Some(&r), "", ""),
             "Mon avis sur l'aperçu : c'est bon."
         );
     }

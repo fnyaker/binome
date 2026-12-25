@@ -18,6 +18,8 @@ pub const FICHIER: &str = ".binome/recettes.json";
 pub const VERSION: u32 = 1;
 /// La recette qui sert l'application à montrer.
 pub const MONTRER: &str = "montrer";
+/// La recette qui passe tous les tests.
+pub const TESTER: &str = "tester";
 /// La recette qui publie : toujours soumise à l'accord de l'humain.
 pub const DEPLOYER: &str = "deployer";
 

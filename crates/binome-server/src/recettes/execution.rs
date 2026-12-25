@@ -2,6 +2,7 @@
 //! tout ce qu'il lance, son journal borné et sans secrets, son état.
 
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -84,6 +85,8 @@ pub(crate) struct Execution {
     pub(crate) definition: Recette,
     /// L'agent qui l'a lancée ; absent : l'humain.
     pub(crate) agent: Option<String>,
+    /// Où elle tourne à la place du dossier de travail.
+    ailleurs: Option<PathBuf>,
     debut: Instant,
     vie: Mutex<Vie>,
     etat: watch::Sender<Etat>,
@@ -94,11 +97,22 @@ pub(crate) struct Execution {
 
 impl Execution {
     pub(super) fn nouvelle(nom: &str, definition: Recette, agent: Option<&str>) -> Arc<Execution> {
+        Self::ailleurs(nom, definition, agent, None)
+    }
+
+    /// Comme [`Execution::nouvelle`], dans le dossier `ailleurs`.
+    pub(super) fn ailleurs(
+        nom: &str,
+        definition: Recette,
+        agent: Option<&str>,
+        ailleurs: Option<PathBuf>,
+    ) -> Arc<Execution> {
         Arc::new(Execution {
             id: binome_core::new_id(),
             recette: nom.to_string(),
             definition,
             agent: agent.map(String::from),
+            ailleurs,
             debut: Instant::now(),
             vie: Mutex::new(Vie {
                 journal: Journal::default(),
@@ -276,9 +290,13 @@ async fn vivre(
         }
         let room = room.upgrade().ok_or("Le projet est fermé.")?;
         room.chat()
-            .preparer_recette(recettes, &e.definition, e.agent.as_deref(), |etape| {
-                e.noter(etape)
-            })
+            .preparer_recette(
+                recettes,
+                &e.definition,
+                e.agent.as_deref(),
+                |etape| e.noter(etape),
+                e.ailleurs.clone(),
+            )
             .await
     };
     let lancement = tokio::select! {

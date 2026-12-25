@@ -7,6 +7,7 @@ pub(crate) mod apercu;
 pub(crate) mod api;
 mod avis;
 pub(crate) mod capture;
+pub(crate) mod epreuves;
 mod execution;
 mod mise_en_place;
 pub(crate) mod outils;
@@ -51,6 +52,7 @@ pub(crate) struct Atelier {
     annonce: Mutex<()>,
     table: Mutex<Table>,
     surveillance: Mutex<Option<Surveillance>>,
+    epreuves: epreuves::Epreuves,
 }
 
 #[derive(Default)]
@@ -200,6 +202,7 @@ impl Room {
 
     /// Arrête toutes les recettes (arrêt d'urgence, archivage, fermeture).
     pub(crate) fn arreter_recettes(&self) {
+        self.couper_epreuve(epreuves::ARRETES);
         let noms: Vec<String> = {
             let t = self.atelier.table.lock().unwrap();
             t.dernieres.keys().cloned().collect()
@@ -217,6 +220,7 @@ impl Room {
             let montrees = t.montrees.values().cloned();
             montrees.chain(t.dernieres.values().cloned()).collect()
         };
+        let toutes: Vec<_> = toutes.into_iter().chain(self.epreuve_en_cours()).collect();
         self.arreter_recettes();
         for e in toutes {
             e.finie().await;
@@ -225,11 +229,17 @@ impl Room {
 
     /// Un serveur répond : il devient la version montrée, l'ancienne s'arrête.
     fn recette_prete(&self, e: &Arc<Execution>) {
+        let a_voir = self.version_a_voir(&e.recette);
         let mut t = self.atelier.table.lock().unwrap();
         if e.arretee() {
             return;
         }
         let avant = t.montrees.insert(e.recette.clone(), Arc::clone(e));
+        // Relancée, l'application se montre encore à l'humain qui n'a rien dit.
+        if let Some(v) = a_voir {
+            let demande = avis::Demande::de(&v);
+            t.avis.entry(e.recette.clone()).or_insert(demande);
+        }
         drop(t);
         if let Some(a) = avant {
             a.arreter();

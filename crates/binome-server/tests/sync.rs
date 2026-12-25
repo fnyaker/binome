@@ -509,6 +509,9 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["flowMinutes"], 60);
     assert_eq!(initial["flowDepth"], 3);
     assert_eq!(initial["flowHistory"], 50);
+    assert_eq!(initial["previewFirst"], true);
+    assert_eq!(initial["previewTests"], "now");
+    assert_eq!(initial["previewPending"], 1);
     assert_eq!(initial["captureShortcut"], "Ctrl+Alt+C");
 
     let wanted = serde_json::json!({
@@ -569,6 +572,9 @@ async fn settings_are_saved_and_shape_new_projects() {
         "flowMinutes": 6,
         "flowDepth": 7,
         "flowHistory": 8,
+        "previewFirst": false,
+        "previewTests": "after",
+        "previewPending": 2,
         "captureShortcut": "Alt+C"
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
@@ -639,6 +645,13 @@ async fn settings_are_saved_and_shape_new_projects() {
     // Une place des versions du code hors de ses bornes aussi.
     let res = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&serde_json::json!({ "codeHistory": 100_001 }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 400);
+    // Une file de versions montrées hors de ses bornes aussi.
+    let res = api(&host, reqwest::Method::PUT, "/api/settings")
+        .json(&serde_json::json!({ "previewPending": 11 }))
         .send()
         .await
         .unwrap();
