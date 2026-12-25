@@ -391,7 +391,8 @@ pub(super) fn touche(texte: &str) -> Result<[Value; 2], String> {
             (c.to_string(), code, vk)
         }
     };
-    let commande = modificateurs & (2 | 4) != 0;
+    // Control (2) ou Meta (4).
+    let commande = modificateurs & 0b110 != 0;
     // Une touche avec Control n'écrit rien.
     let ecrit = match cle.as_str() {
         _ if commande || modificateurs & 1 != 0 => None,
