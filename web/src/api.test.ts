@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type ExtraFolder, type ServeurMcp, type Settings, actorColor, api, auditQuery, localActor, sessionToken, setLocalName, wsUrl } from "./api";
+import { type ExtraFolder, type ServeurMcp, type Settings, actorColor, api, auditQuery, garderJeton, localActor, sessionToken, setLocalName, wsUrl } from "./api";
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -338,13 +338,23 @@ describe("voix", () => {
   });
 });
 
+describe("jeton d'un autre appareil", () => {
+  it("vide tant qu'il n'est pas associé, gardé ensuite", () => {
+    localStorage.clear();
+    expect(sessionToken({ protocol: "https:" })).toBe("");
+    garderJeton("tel");
+    expect(sessionToken({ protocol: "https:" })).toBe("tel");
+    localStorage.clear();
+  });
+});
+
 describe("cartes", () => {
   it("appelle les routes d'une carte", async () => {
     sessionStorage.setItem("binome.token", "tok");
     const fetch = vi.fn(async () => new Response(JSON.stringify({ ok: 1 }), { status: 200 }));
     vi.stubGlobal("fetch", fetch);
     await api.carte.adresse("p 1", "c/1", "127.0.0.1:7070", "papier");
-    await api.carte.adresse("p1", "c1", "localhost:7070", null);
+    await api.carte.adresse("p1", "c1", "localhost:7070", null, 2);
     await api.carte.erreur("p1", "c1", { message: "x", champ: "js" });
     await api.carte.modifier("p1", "c1", "n1", { texte: "t" });
     await api.carte.demander("p1", "c1", "Combien ?", "Critique");
@@ -358,7 +368,7 @@ describe("cartes", () => {
     const calls = fetch.mock.calls as unknown as [string, RequestInit][];
     expect(calls.map((c) => [c[0], c[1].method ?? "GET", c[1].body])).toEqual([
       ["/api/projects/p%201/cartes/c%2F1/adresse?hote=127.0.0.1%3A7070&theme=papier", "GET", undefined],
-      ["/api/projects/p1/cartes/c1/adresse?hote=localhost%3A7070", "GET", undefined],
+      ["/api/projects/p1/cartes/c1/adresse?hote=localhost%3A7070&gels=2", "GET", undefined],
       ["/api/projects/p1/cartes/c1/erreurs", "POST", JSON.stringify({ message: "x", champ: "js" })],
       ["/api/projects/p1/cartes/c1/modifier", "POST", JSON.stringify({ element: "n1", champs: { texte: "t" } })],
       ["/api/projects/p1/cartes/c1/demander", "POST", JSON.stringify({ question: "Combien ?", agent: "Critique" })],

@@ -355,10 +355,11 @@ export function removeObservation(doc: LoroDoc, id: string) {
 /** Les sous-canevas de `parent`, par nom : l'ordre du document, lui, change
  * d'un chargement à l'autre. */
 export function sousCanevas(p: ProjectJSON, parent: string): [string, CanvasJSON][] {
+  // Stryker disable next-line EqualityOperator: deux canevas n'ont jamais le même id.
+  const parId = (a: string, b: string) => (a < b ? -1 : 1);
   return Object.entries(p.canvases)
     .filter(([, c]) => c.parent === parent)
-    // Stryker disable next-line EqualityOperator: deux canevas n'ont jamais le même id.
-    .sort(([a, x], [b, y]) => x.name.localeCompare(y.name, "fr", { numeric: true }) || (a < b ? -1 : 1));
+    .sort(([a, x], [b, y]) => x.name.localeCompare(y.name, "fr", { numeric: true }) || parId(a, b));
 }
 
 /** Combien d'éléments tient un canevas, sous-canevas compris. */
