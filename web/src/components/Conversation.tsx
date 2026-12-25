@@ -1,17 +1,21 @@
 import { For, Show, createEffect, createResource, createSignal, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
 
-import { api } from "../api";
+import { type VoiceStatus, api } from "../api";
 import { type Evenement, type Mode, DEPART, adresse, appliquer, delai, enCours, fermeture, libelle, premierMot } from "../conversation";
-import { errorText } from "../dossiers";
-import { type MicroOuvert, ouvrirMicro } from "../micro";
+import { type MicroOuvert, microTenu, ouvrirMicro, propose, setPropose, tenirMicro } from "../micro";
 import { REGLAGES_CHANGES } from "../securite";
 import type { ProjectSync } from "../sync";
+import { erreurMicro } from "../voix";
+import PropositionModele from "./PropositionModele";
 
 const MODES: { valeur: Mode; libelle: string; aide: string }[] = [
   { valeur: "demander", libelle: "Demander", aide: "Chaque demande part à l'agent." },
   { valeur: "noter", libelle: "Noter", aide: "Chaque phrase va dans la carte Idées, sans rien lancer." },
 ];
+
+/** Sans parole après ce temps, le micro est peut-être coupé (ms). */
+const SILENCE = 10_000;
 
 /** Bouton « Converser » du champ de la conversation : le micro reste ouvert,
  * chaque demande part quand tu te tais (docs/conversation-vocale.md). */
@@ -23,7 +27,11 @@ export default function Conversation(props: {
   /** Une demande transcrite qui n'est pas partie revient dans le champ. */
   onReste: (texte: string) => void;
 }) {
-  const [status, { refetch }] = createResource(() => api.voix(props.sync.projectId));
+  const [status, { refetch }] = createResource<VoiceStatus | undefined>((_, { value }) =>
+    api.voix(props.sync.projectId).catch(() => value),
+  );
+  const [muet, setMuet] = createSignal(false);
+  let attenteParole: ReturnType<typeof setTimeout> | undefined;
   const [ouverte, setOuverte] = createSignal(false);
   const [vu, setVu] = createSignal(DEPART);
   const [mode, setMode] = createSignal<Mode>("demander");
@@ -39,6 +47,8 @@ export default function Conversation(props: {
   };
 
   const fermer = () => {
+    clearTimeout(attenteParole);
+    if (ouverte()) tenirMicro(null);
     micro?.fermer();
     micro = null;
     const s = ws;
@@ -70,16 +80,22 @@ export default function Conversation(props: {
       setPremier(null);
     }
     setVu((v) => appliquer(v, e));
+    if (e.type === "pret") attenteParole = setTimeout(() => setMuet(true), SILENCE);
+    if (vu().parle) {
+      clearTimeout(attenteParole);
+      setMuet(false);
+    }
     if (vu().finie) rendre(false);
   };
 
   const ouvrir = async () => {
     setEnnui(null);
     const st = await refetch();
-    if (st?.action.kind !== "record") {
-      setEnnui("Il faut un modèle de transcription : clique d'abord sur « Dicter » pour en installer un.");
-      return;
-    }
+    if (!st) return setEnnui("Le PC ne répond pas : réessaie dans un instant.");
+    if (st.action.kind !== "record") return setPropose("converser");
+    if (microTenu() !== null) return;
+    tenirMicro("conversation");
+    setMuet(false);
     setVu(DEPART);
     setOuverte(true);
     try {
@@ -104,7 +120,7 @@ export default function Conversation(props: {
       s.onmessage = (e) => ws === s && recevoir(JSON.parse(e.data as string));
       s.onclose = () => ws === s && rendre(true);
     } catch (e) {
-      setEnnui(`Micro inaccessible : ${errorText(e)}`);
+      setEnnui(erreurMicro(e));
       fermer();
     }
   };
@@ -121,6 +137,9 @@ export default function Conversation(props: {
     if (d && premier() === null && premierMot(props.sync.chat().messages, d.message)) setPremier(performance.now() - envoi());
   });
 
+  // La dictée sert : l'avis d'avant ne dit plus rien d'utile.
+  createEffect(() => microTenu() === "dictee" && setEnnui(null));
+
   const relire = () => void refetch();
   onMount(() => window.addEventListener(REGLAGES_CHANGES, relire));
   onCleanup(() => {
@@ -135,17 +154,30 @@ export default function Conversation(props: {
         ref={bouton}
         class="converser ghost"
         classList={{ recording: ouverte() }}
-        aria-label="Conversation vocale"
         aria-pressed={ouverte()}
-        title="Conversation vocale : parle, chaque demande part quand tu te tais"
+        disabled={microTenu() === "dictee"}
+        title="Converser : le micro reste ouvert, chaque demande part seule quand tu te tais"
         onClick={() => (ouverte() ? finir() : void ouvrir())}
       >
         {ouverte() ? "Fermer le micro" : "Converser"}
       </button>
       <Show when={ennui()}>
-        <span class="micro-note muted small" role="status">
-          {ennui()}
-        </span>
+        <Portal mount={props.place}>
+          <p class="micro-note muted small" role="status">
+            {ennui()}
+          </p>
+        </Portal>
+      </Show>
+      <Show when={propose() === "converser"}>
+        <PropositionModele
+          projectId={props.sync.projectId}
+          but="converser"
+          onFermer={() => setPropose(null)}
+          onPret={() => {
+            setPropose(null);
+            setEnnui("Modèle installé : tu peux converser.");
+          }}
+        />
       </Show>
       <Show when={ouverte()}>
         <Portal mount={props.place}>
@@ -173,7 +205,7 @@ export default function Conversation(props: {
                 </For>
               </div>
             </div>
-            <p class="conversation-texte">{vu().texte ?? (vu().brut || <span class="muted">Dis ta demande, puis tais-toi.</span>)}</p>
+            <p class="conversation-texte">{vu().texte ?? (vu().brut || <span class="muted">Dis ta demande, puis tais-toi : elle part seule.</span>)}</p>
             <Show when={vu().texte !== null && vu().delai}>
               <div class="conversation-delai" aria-hidden="true" style={{ "animation-duration": `${vu().delai}ms` }} />
             </Show>
@@ -185,6 +217,11 @@ export default function Conversation(props: {
                 {mode() === "noter" ? "Noter maintenant" : "Envoyer maintenant"}
               </button>
             </div>
+            <Show when={muet()}>
+              <p class="small" role="status">
+                Je n'entends rien. Vérifie que le bon micro est choisi dans le navigateur, et qu'il n'est pas coupé.
+              </p>
+            </Show>
             <Show when={vu().avis}>
               <p class="error small" role="alert">
                 {vu().avis}

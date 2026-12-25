@@ -52,7 +52,37 @@ export function insertText(text: string, caret: number, dicte: string): { text: 
 /** Pourquoi rien n'est arrivé dans le champ, ou `null` si du texte est venu. */
 export function transcriptNote(t: Transcript): string | null {
   if (t.text.trim() !== "") return null;
-  return t.heard ? "Aucun mot reconnu." : "Rien entendu.";
+  return t.heard ? "Aucun mot reconnu : parle plus près du micro, ou vérifie la langue dans Réglages, Voix." : RIEN_ENTENDU;
+}
+
+export const RIEN_ENTENDU =
+  "Rien entendu. Vérifie que le bon micro est choisi dans le navigateur, et qu'il n'est pas coupé.";
+
+/** Pourquoi le navigateur n'ouvre pas le micro, et quoi faire. */
+export function erreurMicro(e: unknown): string {
+  const nom = e instanceof Error || e instanceof DOMException ? e.name : "";
+  if (nom === "NotAllowedError")
+    return "Le navigateur refuse le micro : autorise-le pour cette page (icône à gauche de l'adresse), puis recommence.";
+  if (nom === "NotFoundError") return "Aucun micro trouvé : branche-en un, puis recommence.";
+  if (nom === "NotReadableError") return "Le micro est pris par une autre application : ferme-la, puis recommence.";
+  // Hors HTTPS et de localhost, le navigateur ne montre pas du tout les micros.
+  if (!navigator.mediaDevices) return "Ce navigateur ne donne le micro qu'à une page en HTTPS.";
+  return `Le micro ne s'ouvre pas : ${e instanceof Error ? e.message : String(e)}`;
+}
+
+/** Le PC est injoignable : `fetch` échoue, ou le relais répond à sa place. */
+export const horsLigne = (e: unknown): boolean =>
+  e instanceof TypeError || (e instanceof Error && /^50[24] /.test(e.message));
+
+/** `m:ss`. */
+export const duree = (secondes: number): string =>
+  `${Math.floor(secondes / 60)}:${String(Math.floor(secondes) % 60).padStart(2, "0")}`;
+
+/** L'état des dictées gardées sur l'appareil, en mots. */
+export function enAttente(n: number, coupe: boolean): string {
+  const quoi = n === 1 ? "1 dictée gardée sur cet appareil" : `${n} dictées gardées sur cet appareil`;
+  if (!coupe) return `${quoi}.`;
+  return `${quoi} : ${n === 1 ? "elle part" : "elles partent"} dès que le PC répond.`;
 }
 
 /** Une taille en Mo (une décimale sous 10 Mo) ou en Go. */
@@ -90,9 +120,12 @@ export function modelState(m: VoiceModel): string {
   return m.state === "installed" ? `${base}, inutilisable : ${m.reason}` : `${base} (inutilisable : ${m.reason})`;
 }
 
-/** Les modèles de transcription à proposer quand aucun n'est installé. */
-export function proposals(models: VoiceModel[]): VoiceModel[] {
-  return models.filter((m) => m.usage === "transcription" && m.source === null && m.state !== "installed" && m.usable);
+/** Les modèles de transcription à proposer quand aucun n'est prêt : celui que
+ * l'humain a choisi, sinon tous ceux du catalogue qui marchent sur ce PC. */
+export function proposals(models: VoiceModel[], choisi = "auto"): VoiceModel[] {
+  const libres = models.filter((m) => m.usage === "transcription" && m.source === null && m.state !== "installed" && m.usable);
+  const voulu = libres.filter((m) => m.id === choisi);
+  return voulu.length > 0 ? voulu : libres;
 }
 
 interface KeyLike {
@@ -131,8 +164,10 @@ export function pickMime(isSupported: (mime: string) => boolean): string {
   return FORMATS.find(isSupported) ?? "";
 }
 
-export type MicState = "idle" | "recording" | "busy";
+/** Un appui plus long que cela est « maintenir pour parler » : relâcher
+ * arrête. Plus court, la dictée dure jusqu'au second appui. */
+export const APPUI_LONG = 400;
 
-export function micLabel(s: MicState): string {
-  return { idle: "Dicter", recording: "Arrêter la dictée", busy: "Transcription en cours" }[s];
-}
+/** L'état en texte d'une dictée en cours. */
+export const RAPPEL = "Le texte ira dans le champ.";
+export const RAPPEL_ENVOI = "Le message partira aussitôt.";

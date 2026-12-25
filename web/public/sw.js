@@ -2,7 +2,8 @@
 // pas, la page « injoignable » remplace l'erreur du navigateur. Rien d'autre
 // n'est gardé : ni données, ni API, et jamais une réponse à la place du moteur.
 
-const CACHE = "binome-injoignable-1";
+const FAMILLE = "binome-injoignable-";
+const CACHE = `${FAMILLE}1`;
 const PAGE = "/injoignable.html";
 const THEME = "/binome.css";
 
@@ -20,7 +21,8 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((noms) => Promise.all(noms.filter((n) => n !== CACHE).map((n) => caches.delete(n))))
+      // Les dictées en attente (src/attente.ts) ont leur propre cache : on n'y touche pas.
+      .then((noms) => Promise.all(noms.filter((n) => n.startsWith(FAMILLE) && n !== CACHE).map((n) => caches.delete(n))))
       .then(() => self.clients.claim()),
   );
 });

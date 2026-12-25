@@ -1,13 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ModelProgress, Transcript, VoiceModel, VoiceTool } from "./api";
 import {
+  RIEN_ENTENDU,
   applyProgress,
+  duree,
+  enAttente,
   encodeWav,
+  erreurMicro,
   formatSize,
+  horsLigne,
   insertText,
   isRelease,
-  micLabel,
   modelState,
   percent,
   pickMime,
@@ -102,9 +106,9 @@ describe("texte dicté", () => {
       text: "", heard: true, language: "fr", duration: 1, elapsedMs: 10, model: "m", ...patch,
     });
     expect(transcriptNote(t({ text: "bonjour" }))).toBeNull();
-    expect(transcriptNote(t({ heard: false }))).toBe("Rien entendu.");
-    expect(transcriptNote(t({}))).toBe("Aucun mot reconnu.");
-    expect(transcriptNote(t({ text: "  " }))).toBe("Aucun mot reconnu.");
+    expect(transcriptNote(t({ heard: false }))).toBe(RIEN_ENTENDU);
+    expect(transcriptNote(t({}))).toContain("la langue");
+    expect(transcriptNote(t({ text: "  " }))).toContain("la langue");
   });
 });
 
@@ -167,6 +171,9 @@ describe("modèles", () => {
       model({ id: "f", usable: false }),
     ];
     expect(proposals(list).map((m) => m.id)).toEqual(["a", "e"]);
+    // Le modèle choisi dans les réglages, s'il est à installer.
+    expect(proposals(list, "e").map((m) => m.id)).toEqual(["e"]);
+    expect(proposals(list, "b").map((m) => m.id)).toEqual(["a", "e"]);
   });
 });
 
@@ -202,9 +209,32 @@ describe("micro et outils", () => {
     expect(pickMime(() => false)).toBe("");
   });
 
-  it("nomme le bouton selon ce qu'il fait", () => {
-    expect(micLabel("idle")).toBe("Dicter");
-    expect(micLabel("recording")).toBe("Arrêter la dictée");
-    expect(micLabel("busy")).toBe("Transcription en cours");
+  it("dit pourquoi le micro ne s'ouvre pas, et quoi faire", () => {
+    vi.stubGlobal("navigator", { mediaDevices: {} });
+    const e = (nom: string) => new DOMException("Permission denied", nom);
+    expect(erreurMicro(e("NotAllowedError"))).toContain("autorise-le pour cette page");
+    expect(erreurMicro(e("NotFoundError"))).toContain("Aucun micro trouvé");
+    expect(erreurMicro(e("NotReadableError"))).toContain("autre application");
+    expect(erreurMicro(new Error("bizarre"))).toBe("Le micro ne s'ouvre pas : bizarre");
+    expect(erreurMicro("bizarre")).toBe("Le micro ne s'ouvre pas : bizarre");
+    vi.stubGlobal("navigator", {});
+    expect(erreurMicro(new TypeError("undefined"))).toContain("HTTPS");
+  });
+
+  it("reconnaît une coupure du réseau, pas un refus du moteur", () => {
+    expect(horsLigne(new TypeError("Failed to fetch"))).toBe(true);
+    expect(horsLigne(new Error("502 Bad Gateway"))).toBe(true);
+    expect(horsLigne(new Error("504 "))).toBe(true);
+    expect(horsLigne(new Error("503 le modèle est illisible"))).toBe(false);
+    expect(horsLigne(new Error("409 code 502 "))).toBe(false);
+    expect(horsLigne("502 ")).toBe(false);
+  });
+
+  it("écrit une durée et ce qui attend", () => {
+    expect([0, 9.9, 60, 605].map(duree)).toEqual(["0:00", "0:09", "1:00", "10:05"]);
+    expect(enAttente(1, true)).toBe("1 dictée gardée sur cet appareil : elle part dès que le PC répond.");
+    expect(enAttente(2, true)).toBe("2 dictées gardées sur cet appareil : elles partent dès que le PC répond.");
+    expect(enAttente(1, false)).toBe("1 dictée gardée sur cet appareil.");
   });
 });
+afterEach(() => vi.unstubAllGlobals());

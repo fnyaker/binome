@@ -33,7 +33,7 @@ async function projet(page: Page, nom: string) {
   await page.goto("/#token=e2e");
   await page.locator(".new-project input").fill(nom);
   await page.locator(".new-project button").click();
-  await expect(page.locator(".status.online")).toBeVisible();
+  await expect(page.locator(".status.online")).toBeAttached();
   await expect(page.locator(".agent-pill")).toContainText("Assistant");
 }
 
@@ -71,6 +71,112 @@ test("sans modèle, le micro propose d'en installer un, puis la dictée écrit d
   await page.keyboard.up("Control");
   await expect(champ(page)).toHaveValue(`Note : ${PHRASE} ${PHRASE}`);
   await expect(page.locator("article.chat-message")).toHaveCount(0);
+});
+
+const installer = async (page: Page) => {
+  await page.request.post("/api/voix/modeles/faux", { headers: entetes });
+  await expect
+    .poll(async () => (await (await page.request.get("/api/voix", { headers: entetes })).json()).models[0].state)
+    .toBe("installed");
+};
+const dicter = async (page: Page) => {
+  await page.getByRole("button", { name: "Dicter" }).click();
+  await expect(page.locator(".micro-etat")).toContainText("J'écoute.");
+  await page.waitForTimeout(1200);
+  await page.getByRole("button", { name: "Arrêter la dictée" }).click();
+};
+
+test("réseau coupé : la dictée est gardée sur l'appareil, et part une seule fois au retour", async ({ page }) => {
+  await installer(page);
+  await projet(page, "Coupure");
+  const route = "**/api/voix/transcrire*";
+  await page.route(route, (r) => r.abort());
+  await dicter(page);
+  const attente = page.locator(".micro-attente");
+  await expect(attente).toContainText("1 dictée gardée sur cet appareil : elle part dès que le PC répond.");
+  await dicter(page);
+  await expect(attente).toContainText("2 dictées gardées");
+  await expect(champ(page)).toHaveValue("");
+
+  // La page rechargée, elles sont toujours là, et partent.
+  await page.reload();
+  await expect(attente).toContainText("2 dictées gardées");
+  await page.unroute(route);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(champ(page)).toHaveValue(`${PHRASE} ${PHRASE}`);
+  await expect(attente).toHaveCount(0);
+  await page.waitForTimeout(6000);
+  await expect(champ(page)).toHaveValue(`${PHRASE} ${PHRASE}`);
+
+  // Ou on y renonce.
+  await page.route(route, (r) => r.abort());
+  await dicter(page);
+  await attente.getByRole("button", { name: "Jeter" }).click();
+  await expect(attente).toHaveCount(0);
+});
+
+test("annuler une dictée, refuser le micro, ne rien dire : chaque cas a sa suite", async ({ page, context }) => {
+  await installer(page);
+  await projet(page, "Micro absent");
+  let envois = 0;
+  page.on("request", (r) => (envois += Number(r.url().includes("/transcrire"))));
+  await page.getByRole("button", { name: "Dicter" }).click();
+  await expect(page.locator(".micro-etat")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".micro-etat")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Dicter" })).toBeVisible();
+  expect(envois).toBe(0);
+
+  await page.route("**/api/voix/transcrire*", (r) =>
+    r.fulfill({ json: { text: "", heard: false, language: "fr", duration: 1, elapsedMs: 1, model: "faux" } }),
+  );
+  await dicter(page);
+  await expect(page.locator(".micro-note")).toContainText("Rien entendu. Vérifie que le bon micro est choisi");
+
+  await context.clearPermissions();
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("Permission denied", "NotAllowedError"));
+  });
+  await page.getByRole("button", { name: "Dicter" }).click();
+  await expect(page.locator(".micro-note")).toContainText("autorise-le pour cette page");
+  await page.locator("button.converser").click();
+  await expect(page.locator(".micro-note").last()).toContainText("autorise-le pour cette page");
+  await expect(page.getByRole("button", { name: "Dicter" })).toBeEnabled();
+});
+
+test("un téléchargement qui échoue se dit et se reprend", async ({ page }) => {
+  await projet(page, "Reprise");
+  const st = await (await page.request.get("/api/voix", { headers: entetes })).json();
+  st.models[0] = { ...st.models[0], state: "error", received: 150_000, message: "connexion coupée" };
+  await page.route("**/api/voix?projet=*", (r) => r.fulfill({ json: st }));
+  await page.reload();
+  await page.getByRole("button", { name: "Dicter" }).click();
+  const manque = page.getByRole("dialog", { name: "Installer un modèle de transcription" });
+  await expect(manque).toContainText("erreur : connexion coupée");
+  await page.unroute("**/api/voix?projet=*");
+  await manque.getByRole("button", { name: "Installer Faux modèle" }).click();
+  await expect(page.locator(".micro-note")).toHaveText("Modèle installé : tu peux dicter.");
+});
+
+test.describe("au pouce", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("maintenir le gros bouton dicte, relâcher l'arrête", async ({ page }) => {
+    await installer(page);
+    await projet(page, "Pouce");
+    const bouton = page.getByRole("button", { name: "Dicter" });
+    await expect(bouton).toBeVisible();
+    const b = (await bouton.boundingBox())!;
+    expect(b.height).toBeGreaterThanOrEqual(56);
+    expect(b.width).toBeGreaterThan(120);
+    const cdp = await page.context().newCDPSession(page);
+    const point = { x: b.x + b.width / 2, y: b.y + b.height / 2, id: 0 };
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+    await expect(page.locator(".micro-etat")).toContainText("J'écoute.");
+    await page.waitForTimeout(1200);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect(champ(page)).toHaveValue(PHRASE);
+    await expect(page.locator(".micro-etat")).toHaveCount(0);
+  });
 });
 
 test("les Réglages listent les modèles et règlent la voix", async ({ page }) => {

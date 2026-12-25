@@ -718,6 +718,7 @@ export default function ChatPanel(props: {
               <span class="chat-actions">
                 <Micro
                   projectId={sync.projectId}
+                  place={placeVoix}
                   onText={inserer}
                   onSend={() => void send()}
                   onFocus={() => input?.focus()}
