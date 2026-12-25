@@ -588,6 +588,18 @@ mod tests {
     }
 
     #[test]
+    fn a_row_is_filled_up_to_its_width() {
+        // Pile la largeur d'une rangée tient ; un peu plus passe dessous.
+        let haut = |l: f64| ranger(&[(300.0, 10.0), (l, 20.0)], (0.0, 0.0)).0[1];
+        assert_eq!(haut(1460.0), (340.0, 0.0));
+        assert_eq!(haut(1461.0), (0.0, 50.0));
+        // Trop large pour toute rangée : seul sur la sienne, sans en sauter une.
+        let (places, prise) = ranger(&[(2000.0, 10.0), (5.0, 5.0)], (1.0, 2.0));
+        assert_eq!(places, [(1.0, 2.0), (1.0, 52.0)]);
+        assert_eq!(prise, (2000.0, 55.0));
+    }
+
+    #[test]
     fn a_canvas_model_lays_out_its_content() {
         let doc = projet();
         let modeles = [(Niveau::Projet, modele())];
