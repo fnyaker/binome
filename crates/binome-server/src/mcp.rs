@@ -848,6 +848,15 @@ mod tests {
         ] {
             assert!(!sans_demande(outil), "{outil}");
         }
+        // Sur une page du PC, seul le geste dans la page se passe de demande.
+        assert!(geste_de_page("mcp__binome__agir_page"));
+        for outil in [
+            "mcp__binome__lancer_recette",
+            "mcp__autre__agir_page",
+            "Bash",
+        ] {
+            assert!(!geste_de_page(outil), "{outil}");
+        }
     }
 
     #[test]

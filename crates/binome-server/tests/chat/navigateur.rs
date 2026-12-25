@@ -947,6 +947,15 @@ async fn the_rules_of_the_network_decide_what_is_asked() {
     assert!(r.starts_with("Page « Un »"), "{r}");
     let ((_, erreur), _) = ouvrir(&e, &mut c, "http://encore.invalid", NON).await;
     assert!(erreur);
+    // Liste noire : tout le reste est permis, mais un port du PC se demande.
+    let mut a1 = agent("a1", "Assistant");
+    a1["network"] = json!("blocklist");
+    e.set_agents(vec![a1]).await;
+    let encore = json!({ "adresse": "http://encore.invalid" });
+    let r = e.fails("a1", "ouvrir_page", encore).await;
+    assert!(r.contains(PERMIS), "{r}");
+    let ((_, erreur), _) = ouvrir(&e, &mut c, "localhost:1", NON).await;
+    assert!(erreur);
 }
 
 #[tokio::test]
