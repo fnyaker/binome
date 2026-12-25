@@ -11,12 +11,13 @@ import * as S from "../schema";
 import { agentRole, choiceName } from "../settings";
 import { regrouper } from "../quand";
 import { ProjectSync } from "../sync";
-import { notifierDemandes, nouvellesDemandes } from "../notifications";
+import { type AvisAttendu, avisAttendus } from "../apercu";
+import { notifierAvis, notifierDemandes, nouvellesDemandes } from "../notifications";
 import Icone from "./Icone";
 import Modal from "./Modal";
 import JournalAudit from "./JournalAudit";
 import CartesTelephone from "./CartesTelephone";
-import ChatPanel, { PermissionCard } from "./ChatPanel";
+import ChatPanel, { AvisCard, PermissionCard } from "./ChatPanel";
 import { ContexteDialog, JaugeContexte } from "./ContexteAgent";
 import Canvas from "./Canvas";
 import DocEditor from "./DocEditor";
@@ -82,13 +83,33 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     const roster = sync.chat().roster;
     if (roster) setInfo((p) => (p ? { ...p, agents: roster } : p));
   });
-  // Une approbation qui arrive pendant que l'humain regarde ailleurs : une
+  // Les avis que des agents attendent, et de quoi aller les donner.
+  const avis = createMemo(() => avisAttendus(sync.executions(), st.elements), [], {
+    // Un changement ailleurs sur le canevas ne redessine pas la demande.
+    equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
+  const [vise, setVise] = createSignal<{ n: number; id: string } | null>(null);
+  const voirApercu = (a: AvisAttendu) => {
+    setCanvas(a.canevas);
+    if (etroite()) {
+      setVue("cartes");
+      couches.ouvrir({ sorte: "carte", id: a.carte });
+    } else setVise((v) => ({ n: (v?.n ?? 0) + 1, id: a.carte }));
+  };
+  /** Sur téléphone, sauf ceux de la carte ouverte. */
+  const avisAilleurs = () => avis().filter((a) => a.carte !== ouvert("carte"));
+  // Une approbation ou un avis qui arrive pendant que l'humain regarde ailleurs : une
   // notification système, s'il les a allumées.
+  const sousLesYeux = () => document.visibilityState === "visible" && document.hasFocus();
+  let avisVus: AvisAttendu[] = [];
+  createEffect(() => {
+    notifierAvis(avisVus, avis(), info()?.name ?? "Binome", sousLesYeux());
+    avisVus = avis();
+  });
   let vues: Permission[] = [];
   createEffect(() => {
     const demandes = sync.chat().permissions;
-    const visible = document.visibilityState === "visible" && document.hasFocus();
-    notifierDemandes(nouvellesDemandes(vues, demandes), info()?.name ?? "Binome", visible);
+    notifierDemandes(nouvellesDemandes(vues, demandes), info()?.name ?? "Binome", sousLesYeux());
     vues = demandes;
   });
   // L'accent propre du projet remplace celui de l'application tant qu'il est ouvert.
@@ -432,6 +453,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                 selected={selected()}
                 onSelect={setSelected}
                 onAsk={ask}
+                viser={vise()}
                 agents={info()?.agents ?? []}
                 reseauDefaut={reseauDefaut()}
                 onOuvrir={(id) => {
@@ -521,6 +543,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         agents={info()?.agents ?? []}
         open={filVisible()}
         attach={attach()}
+        avis={avis()}
+        onVoirApercu={voirApercu}
         onToggle={() => (etroite() ? allerA("fil") : setChatOpen((o) => !o))}
         onNonLus={setNonLus}
         onOpenSettings={() => setDialog("project")}
@@ -530,8 +554,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
 
       {/* Au pouce : les demandes d'autorisation, puis les vues, quelle que soit la vue. */}
       <Show when={etroite()}>
-        <Show when={sync.chat().permissions.length > 0}>
+        <Show when={sync.chat().permissions.length > 0 || avisAilleurs().length > 0}>
           <div class="approbations" role="region" aria-label="Approbations en attente">
+            <For each={avisAilleurs()}>{(a) => <AvisCard avis={a} onVoir={() => voirApercu(a)} />}</For>
             <For each={sync.chat().permissions}>{(p) => <PermissionCard permission={p} sync={sync} />}</For>
           </div>
         </Show>

@@ -42,9 +42,12 @@ recettes, qui a déjà Node, Python et Git. Elle est commune à tous les agents 
 se reconstruit quand ces listes changent.
 
 Sans fichier, Binome le propose d'après `Cargo.toml`, `package.json`, le
-`justfile`, le `Makefile` ou un fichier Compose. L'humain l'accepte d'un bouton
-dans la carte Aperçu ; un agent reçoit la proposition de `lister_recettes` et
-l'écrit lui-même. Un fichier d'une version plus récente est refusé avec un
+`justfile`, le `Makefile`, un fichier Compose, un petit serveur Node ou Python
+(`server.js`, `app.py`… avec le port qu'il écrit en dur) ou une page
+`index.html`. S'il n'y a rien à la racine, il cherche dans les sous-dossiers,
+sur deux niveaux. L'humain l'accepte d'un bouton dans la carte Aperçu, ou donne
+sa commande ; un agent reçoit la proposition de `lister_recettes` et l'écrit
+lui-même. Un fichier d'une version plus récente est refusé avec un
 message, jamais modifié.
 
 ## 2. Où elles tournent
@@ -60,7 +63,7 @@ Conteneurs coupés : sur le PC, dans le dossier de travail.
 
 Une recette qui n'est pas un serveur a une priorité basse (`nice -n 10`), pour
 que le PC reste fluide. Une seule exécution à la fois sous un même nom. L'arrêt
-(bouton, délai, arrêt d'urgence, archivage, fermeture) tue la commande et tout
+(bouton, délai, arrêt d'urgence, archivage, fin de Binome) tue la commande et tout
 ce qu'elle a lancé, puis retire son conteneur.
 
 ## 3. Ce que voient les agents
@@ -72,6 +75,7 @@ ce qu'elle a lancé, puis retire son conteneur.
 | `lire_journal` | la fin du journal complet, avec un filtre |
 | `arreter_recette` | arrête, serveur compris |
 | `capturer_apercu` | l'image de l'application, sa console et ses erreurs (`taille`, `chemin`, `attendre`) |
+| `demander_avis` | demande l'avis de l'humain sur l'aperçu, avec une `question` (§ 5) |
 
 Le résultat court garde les blocs d'erreur des outils courants (rustc, tsc, gcc,
 Python, npm, Vitest, Playwright…), chacun une fois, ou à défaut la fin de la
@@ -92,7 +96,18 @@ change.
 
 Modèle « Aperçu » de la bibliothèque (ou `creer_carte { modele: "apercu" }`),
 paramètre `recette`. Son manifeste porte `apercu: "<recette>"` ; l'interface la
-dessine elle-même.
+dessine elle-même. Tant que rien ne répond, elle dit où on en est et quoi faire :
+
+| Ce qui se passe | Ce que la carte propose |
+| --- | --- |
+| rien de reconnu | demander à l'agent, ou donner une commande |
+| une application reconnue, ou plusieurs en sous-dossiers | la montrer d'un bouton, ou une autre commande |
+| elle démarre | ce qu'elle écrit, et « Montrer le port … » si elle en annonce un autre que `$PORT` |
+| elle a échoué ou s'est arrêtée | la raison, relancer, demander à l'agent de corriger, changer la commande |
+| `recettes.json` illisible | l'erreur, et demander à l'agent de corriger |
+
+Un `port` fixe déjà pris par un autre programme est un échec dit clairement : la
+carte ne montre jamais l'application de quelqu'un d'autre.
 
 - **Tailles** : ordinateur (au moins 1280 de large), tablette (820×1180),
   téléphone (390×844), réduites à la place de la carte.
@@ -106,7 +121,30 @@ dessine elle-même.
 - « Recettes » les liste toutes, avec leur état, leur journal et de quoi les
   lancer. « Ouvrir » montre l'application dans un onglet.
 
-## 5. Isolement
+## 5. L'avis de l'humain
+
+Sous l'application, l'humain répond d'un geste :
+
+- **Bon** ;
+- **À changer** : un texte, et une capture de l'aperçu d'un clic ;
+- **Annuler ce changement**, après confirmation.
+
+L'avis part dans le fil comme un message de l'humain, à l'agent qui l'a demandé,
+sinon à celui qui a lancé l'application, sinon à l'agent par défaut. La carte dit
+qu'il est transmis, puis ce que l'agent en fait, en direct, comme le fil.
+
+Un agent le demande avec `demander_avis` : la carte affiche sa question (posée
+sur le canevas si elle n'y est pas), et il finit son tour ; la réponse le
+réveille. Où que soit la carte, « … attend ton avis » reste au-dessus du champ
+de message (au-dessus des vues sur téléphone) avec « Voir l'aperçu », qui y
+mène. La conversation repliée le compte dans sa pastille, et une notification
+système prévient si elles sont allumées et que Binome n'est pas sous les yeux.
+
+« Annuler ce changement » **demande à l'agent** de défaire ce qu'il a fait.
+Binome ne remet aucun fichier lui-même : il ne sait pas séparer le dernier
+changement de l'agent de ce que l'humain a modifié entre-temps.
+
+## 6. Isolement
 
 L'application vit sur sa propre origine,
 `http://apercu-<billet>.localhost:<port des cartes>/` : le billet est tiré au
@@ -123,20 +161,33 @@ retirés, sinon la carte resterait vide. L'interface de Binome, elle, refuse
 tout cadre (`frame-ancestors 'none'`, `X-Frame-Options: DENY`) : une application
 montrée ne peut pas la recouvrir pour détourner un clic.
 
-## 6. API
+## 7. API
 
 | Route | Rôle |
 | --- | --- |
-| `GET /api/projects/{id}/recettes` | recettes, erreur du fichier, proposition, exécutions, adresses des aperçus |
-| `POST …/recettes/proposer` | écrit la proposition (409 si un fichier existe) |
+| `GET /api/projects/{id}/recettes` | recettes, erreur du fichier, proposition, applications des sous-dossiers, exécutions, adresses des aperçus |
+| `POST …/recettes/proposer` | écrit la proposition, ou `montrer` pour `{ "dossier": "web" }` (409 si le fichier, ou `montrer`, existe déjà) |
+| `PUT …/recettes/{nom}` | la commande donnée par l'humain : `{ commande, dossier, port }` |
+| `POST …/recettes/{nom}/capture?taille=` | l'image de l'aperçu, en PNG |
 | `POST …/recettes/{nom}/lancer` et `/arreter` | |
 | `GET …/recettes/{nom}/journal?filtre=` | les 2000 dernières lignes, en texte |
 
 Le WebSocket envoie `{ "type": "recettes", "executions": […] }` à chaque
-changement d'état.
+changement d'état, avec l'avis attendu (`avis`) et l'agent concerné
+(`interlocuteur`). L'avis part par
+`{ "type": "avis", "recette", "choix": "bon" | "changer" | "annuler", "texte", "images" }`.
 
 ## Limites
 
+- La capture jointe à un avis montre la page d'accueil de l'application, pas
+  l'endroit où l'humain a navigué : la page est d'une autre origine. Pour
+  celui-ci, « Partager l'écran » (voir [captures.md](captures.md)).
+- Un avis demandé est oublié si le moteur redémarre ; le message reste dans le
+  fil.
+- Binome tué net (`kill -9`, panne) n'arrête pas ses recettes : sans conteneur,
+  elles restent en marche sur le PC.
+- Un outil à rechargement à chaud (Vite…) montre lui-même ses erreurs par-dessus
+  la page : Binome ne peut pas garder la version d'avant.
 - L'adresse `*.localhost` est résolue par Chromium et Firefox ; Safari peut la
   refuser (non essayé).
 - Dans la carte, un cookie `SameSite=Lax` posé par l'application n'est pas

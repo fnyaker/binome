@@ -17,6 +17,7 @@ import {
   tentatives,
   texteLecture,
   trier,
+  citer,
   versImage,
   aChange,
 } from "./captures";
@@ -30,9 +31,10 @@ describe("trier les fichiers joints", () => {
 
   it("garde les images des quatre types, dans la limite", () => {
     const tous = [f("a.png", "image/png"), f("b.jpg", "image/jpeg"), f("c.gif", "image/gif"), f("d.webp", "image/webp")];
-    expect(trier(tous, 4, 8)).toEqual({ prises: tous, avis: null });
+    expect(trier(tous, 4, 8)).toEqual({ prises: tous, autres: [], avis: null });
     expect(trier(tous, 3, 8)).toEqual({
       prises: tous.slice(0, 3),
+      autres: [],
       avis: "8 images au plus par message (réglage « Images par message ») : le reste n'est pas joint.",
     });
     expect(trier(tous, 0, 1).avis).toContain("1 image au plus");
@@ -41,16 +43,11 @@ describe("trier les fichiers joints", () => {
     expect(trier(tous, -1, 1).prises).toEqual([]);
   });
 
-  it("dit ce qui n'est pas une image", () => {
+  it("met à part ce qui n'est pas une image : ces fichiers se copient, sans limite de nombre", () => {
     const bon = f("a.png", "image/png");
-    expect(trier([f("x.svg", "image/svg+xml"), bon, f("", "")], 8, 8)).toEqual({
-      prises: [bon],
-      avis: "Pas joint : x.svg, fichier sans nom. Seules les images PNG, JPEG, GIF et WebP se joignent.",
-    });
-    expect(trier([f("x.pdf", "application/pdf"), bon, bon], 1, 1).avis).toBe(
-      "Pas joint : x.pdf. Seules les images PNG, JPEG, GIF et WebP se joignent. " +
-        "1 image au plus par message (réglage « Images par message ») : le reste n'est pas joint.",
-    );
+    const [svg, pdf] = [f("x.svg", "image/svg+xml"), f("y.pdf", "application/pdf")];
+    expect(trier([svg, bon, pdf], 1, 1)).toEqual({ prises: [bon], autres: [svg, pdf], avis: null });
+    expect(citer(["depots/x.svg", "depots/y (2).pdf"])).toBe("`depots/x.svg` `depots/y (2).pdf`");
   });
 });
 

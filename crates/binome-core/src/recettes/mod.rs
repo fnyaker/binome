@@ -134,6 +134,26 @@ pub struct Recettes {
 }
 
 impl Recettes {
+    /// Un fichier neuf, sans recette.
+    pub fn vides() -> Recettes {
+        Recettes {
+            version: VERSION,
+            ..Recettes::default()
+        }
+    }
+
+    /// Les mêmes recettes, vues d'un dossier plus haut : chacune se lance
+    /// dans `dossier`.
+    pub fn dans(mut self, dossier: &str) -> Recettes {
+        for r in self.recettes.values_mut() {
+            r.dossier = match r.dossier.as_str() {
+                "" => dossier.to_string(),
+                d => format!("{dossier}/{d}"),
+            };
+        }
+        self
+    }
+
     /// Lit et vérifie le fichier ; l'erreur dit quoi corriger.
     pub fn lire(texte: &str) -> Result<Recettes, String> {
         #[derive(Deserialize)]
@@ -188,6 +208,20 @@ impl Recettes {
 }
 
 impl Recette {
+    /// Une recette qui lance `commande`, sans rien d'autre de réglé.
+    pub fn nouvelle(commande: &str) -> Recette {
+        Recette {
+            commande: commande.into(),
+            description: String::new(),
+            dossier: String::new(),
+            delai: DELAI,
+            serveur: false,
+            port: None,
+            recharge: Recharge::Relance,
+            surveille: Vec::new(),
+        }
+    }
+
     fn verifier(&self, nom: &str) -> Result<(), String> {
         if !est_nom(nom) {
             return Err(format!(
@@ -244,6 +278,21 @@ mod tests {
 
     fn lire(v: Value) -> Result<Recettes, String> {
         Recettes::lire(&v.to_string())
+    }
+
+    #[test]
+    fn recipes_of_a_subfolder_run_there() {
+        let r = lire(json!({ "version": 1, "recettes": {
+            "a": { "commande": "x" }, "b": { "commande": "y", "dossier": "web" }
+        }}))
+        .unwrap()
+        .dans("site");
+        assert_eq!(r.recettes["a"].dossier, "site");
+        assert_eq!(r.recettes["b"].dossier, "site/web");
+        assert_eq!(
+            Recettes::vides().json(),
+            "{\n  \"version\": 1,\n  \"recettes\": {}\n}\n"
+        );
     }
 
     fn une(champs: Value) -> Result<Recettes, String> {

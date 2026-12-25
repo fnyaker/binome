@@ -53,6 +53,10 @@ export default function FolderPicker(props: { title: string; onPick: (path: stri
                 )}
               </For>
             </ul>
+            <Show when={l().refused}>
+              {/* Au dossier personnel, on n'a encore rien choisi : ce n'est pas une erreur. */}
+              <p class="muted small">{l().parent ? `${l().refused}.` : "Ouvre le dossier à choisir."}</p>
+            </Show>
           </>
         )}
       </Show>
@@ -69,7 +73,7 @@ export default function FolderPicker(props: { title: string; onPick: (path: stri
           }
         >
           {(l) => (
-            <button class="primaire" onClick={() => props.onPick(l().path)}>
+            <button class="primaire" disabled={!!l().refused} onClick={() => props.onPick(l().path)}>
               Choisir ce dossier
             </button>
           )}

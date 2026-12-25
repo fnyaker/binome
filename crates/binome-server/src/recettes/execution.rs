@@ -216,7 +216,7 @@ impl Execution {
         tokio::time::timeout(delai, vue).await.is_ok()
     }
 
-    async fn finie(&self) {
+    pub(super) async fn finie(&self) {
         let _ = self.etat.subscribe().wait_for(|e| e.finie()).await;
     }
 

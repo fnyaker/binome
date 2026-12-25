@@ -6,7 +6,7 @@
 //! l'humain seul), prend l'image avec un outil du PC décrit dans
 //! `outils-capture.json`, et la lui confie : rien ne part à un agent.
 
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -95,31 +95,40 @@ fn choisir<'a>(
     dirs: &[PathBuf],
 ) -> anyhow::Result<&'a Outil> {
     let installe = |o: &Outil| o.commands.iter().all(|c| find_command(c, dirs).is_some());
-    let connus = || {
-        let ids: Vec<&str> = outils.iter().map(|o| o.id.as_str()).collect();
-        ids.join(", ")
+    let sert = |o: &Outil| {
+        let ici = (o.id == "screencapture") == cfg!(target_os = "macos");
+        let bonne = match (o.session.as_deref(), session) {
+            (Some(voulue), Some(session)) => voulue == session,
+            _ => true,
+        };
+        ici && bonne
     };
     if let Some(id) = voulu {
-        let outil = outils
-            .iter()
-            .find(|o| o.id == id)
-            .with_context(|| format!("Outil inconnu : {id}. Outils connus : {}.", connus()))?;
+        let outil = outils.iter().find(|o| o.id == id).with_context(|| {
+            let ids: Vec<&str> = outils.iter().map(|o| o.id.as_str()).collect();
+            format!("Outil inconnu : {id}. Outils connus : {}.", ids.join(", "))
+        })?;
         if !installe(outil) {
-            bail!("{} n'est pas installé sur ce PC.", outil.name);
+            bail!(
+                "{} n'est pas installé sur ce PC (il faut : {}).",
+                outil.name,
+                outil.commands.join(", ")
+            );
         }
         return Ok(outil);
     }
-    let sert = |o: &Outil| match (o.session.as_deref(), session) {
-        (Some(voulue), Some(session)) => voulue == session,
-        _ => true,
-    };
     outils
         .iter()
         .find(|o| sert(o) && installe(o))
         .with_context(|| {
+            let noms: Vec<&str> = outils
+                .iter()
+                .filter(|o| sert(o))
+                .map(|o| o.name.as_str())
+                .collect();
             format!(
-                "Aucun outil de capture trouvé sur ce PC. Installe l'un de ceux-ci : {}.",
-                connus()
+                "Aucun outil de capture trouvé sur ce PC. Installe l'un de ceux-ci : {}. Ou envoie une image déjà prise : binome capture --fichier image.png.",
+                noms.join(", ")
             )
         })
 }
@@ -202,13 +211,42 @@ async fn capturer(options: &Options, data: &Path, dirs: &[PathBuf]) -> anyhow::R
             )
         }
     };
+    match confier(&moteur, &options.projet, &nom, octets.clone()).await {
+        Ok(projet) => Ok(projet),
+        // L'image vient d'être prise : elle ne se perd pas.
+        Err(e) if options.fichier.is_none() => match garder(&octets) {
+            Ok(f) => bail!("{e} L'image est gardée : {}.", f.display()),
+            Err(_) => Err(e),
+        },
+        Err(e) => Err(e),
+    }
+}
+
+/// Garde une image que le moteur n'a pas prise, dans le dossier temporaire.
+fn garder(octets: &[u8]) -> anyhow::Result<PathBuf> {
+    let (mut fichier, chemin) = tempfile::Builder::new()
+        .prefix("capture-binome-")
+        .suffix(".png")
+        .tempfile()?
+        .keep()?;
+    fichier.write_all(octets)?;
+    Ok(chemin)
+}
+
+/// Envoie l'image au moteur ; rend le nom du projet qui l'a reçue.
+async fn confier(
+    moteur: &Moteur,
+    projet: &str,
+    nom: &str,
+    octets: Vec<u8>,
+) -> anyhow::Result<String> {
     // Jamais par un proxy : le jeton et l'image restent sur la machine.
     let reponse = reqwest::Client::builder()
         .no_proxy()
         .build()?
         .post(format!("http://127.0.0.1:{}/api/captures", moteur.port))
-        .query(&[("nom", nom.as_str()), ("projet", &options.projet)])
-        .header("x-binome-token", moteur.token)
+        .query(&[("nom", nom), ("projet", projet)])
+        .header("x-binome-token", &moteur.token)
         .body(octets)
         .send()
         .await
@@ -303,7 +341,14 @@ mod tests {
 
         let aucun = message(choix(None, None));
         assert!(aucun.contains("Aucun outil de capture"), "{aucun}");
-        assert!(aucun.contains("grim, spectacle"), "{aucun}");
+        assert!(aucun.contains("grim et slurp, Spectacle"), "{aucun}");
+        assert!(aucun.contains("--fichier"), "{aucun}");
+        assert!(
+            !aucun.contains("macOS"),
+            "seulement ce qui marche ici : {aucun}"
+        );
+        let x11 = message(choix(None, Some("x11")));
+        assert!(!x11.contains("grim") && x11.contains("maim"), "{x11}");
 
         faux(bin.path(), "grim", "");
         faux(bin.path(), "scrot", "");
@@ -316,7 +361,7 @@ mod tests {
         assert_eq!(choix(Some("grim"), Some("x11")).unwrap(), "grim");
         assert_eq!(
             message(choix(Some("maim"), None)),
-            "maim n'est pas installé sur ce PC."
+            "maim n'est pas installé sur ce PC (il faut : maim)."
         );
         assert!(message(choix(Some("rien"), None)).starts_with("Outil inconnu : rien."));
     }

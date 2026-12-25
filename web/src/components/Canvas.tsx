@@ -5,7 +5,15 @@ import { type ModeleInfo, actorColor, api } from "../api";
 import { MODES_RESEAU_CARTES, type ModeReseau, modeCanevas } from "../cartes/droits";
 import { TYPES, iconeDe } from "../cartes/liste";
 import { doigt, etroite } from "../ecran";
-import { fichiersDe, imagesDe, nomCollage, porteDesFichiers, tailleDepot } from "../fichiers";
+import {
+  avisDossiers,
+  dossiersDe,
+  fichiersDe,
+  imagesDe,
+  nomCollage,
+  porteDesFichiers,
+  tailleDepot,
+} from "../fichiers";
 import { type Boite, CAMERA_DEPART, type Camera, type Point, creerGestes, toutVoir, zoomer } from "../gestes";
 import { compter } from "../mots";
 import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
@@ -59,6 +67,8 @@ export default function Canvas(props: {
   reseauDefaut: ModeReseau;
   /** Sur téléphone : ouvre un élément en plein écran, dans la vue Cartes. */
   onOuvrir: (id: string) => void;
+  /** Un élément de ce canevas à amener sous les yeux. */
+  viser?: { n: number; id: string } | null;
 }) {
   const { sync } = props;
   const st = sync.state;
@@ -134,6 +144,22 @@ export default function Canvas(props: {
   const select = (id: string | null) => choisir(id ? [id] : []);
   const basculer = (id: string) =>
     choisir(choisis().includes(id) ? choisis().filter((x) => x !== id) : [...choisis(), id]);
+
+  createEffect(
+    on(
+      () => props.viser?.n,
+      () => {
+        const el = props.viser && st.elements[props.viser.id];
+        if (!el) return;
+        if (agrandie() !== props.viser!.id) reduire();
+        const r = viewport.getBoundingClientRect();
+        setCam(toutVoir([el], r.width, r.height - bas()));
+        select(props.viser!.id);
+      },
+      { defer: true },
+    ),
+  );
+
   const cursors = createMemo(() =>
     Object.values(sync.peers()).filter(
       (p) => p.state?.canvas === props.canvasId && p.state.x !== undefined,
@@ -440,6 +466,7 @@ export default function Canvas(props: {
   /** Copie les fichiers dans le dossier de travail, une carte chacun, côte à côte près de `centre`. */
   const deposer = async (fichiers: File[], centre?: Point, nom: (f: File) => string = (f) => f.name) => {
     setAvisDepot(null);
+    const dire = (avis: string) => setAvisDepot((a) => (a ? `${a} ${avis}` : avis));
     const prises = boites();
     const depots = fichiers.map(async (f) => {
       const taille = tailleDepot(nom(f));
@@ -448,7 +475,7 @@ export default function Canvas(props: {
       try {
         return (await api.deposer(sync.projectId, f, nom(f), { canevas: props.canvasId, ...p })).carte;
       } catch (e) {
-        setAvisDepot(`${nom(f)} : ${(e as Error).message}`);
+        dire(`${nom(f)} : ${(e as Error).message}`);
         return null;
       }
     });
@@ -472,6 +499,7 @@ export default function Canvas(props: {
     if (!porteDesFichiers(e.dataTransfer)) return;
     e.preventDefault();
     void deposer(fichiersDe(e.dataTransfer), toWorld(e.clientX, e.clientY));
+    setAvisDepot(avisDossiers(dossiersDe(e.dataTransfer)));
   };
 
   /** Le canevas a la main : ni saisie, ni fenêtre, ni carte agrandie. */
@@ -1151,6 +1179,7 @@ function Element(props: {
                   repliees={repliees()}
                   sync={sync}
                   id={props.id}
+                  agents={props.agents}
                   onReglages={props.onReglages}
                   agrandie={props.agrandie}
                   onAgrandir={props.onAgrandir}

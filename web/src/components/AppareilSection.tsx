@@ -38,7 +38,7 @@ export default function AppareilSection() {
           )}
         </Ligne>
         <Ligne
-          nom="Notification quand une approbation attend"
+          nom="Notification quand une approbation ou un avis attend"
           aide={
             <Show when={aideNotif()}>
               <span role={refus() ? "alert" : undefined} classList={{ error: refus() }}>

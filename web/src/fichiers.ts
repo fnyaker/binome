@@ -3,13 +3,42 @@
 // l'original n'est jamais déplacé. Dans la conversation, l'image se joint au
 // message (docs/captures.md).
 
-type Transfert = { files?: FileList | null; types?: readonly string[] } | null;
+type Transfert = { files?: FileList | null; types?: readonly string[]; items?: DataTransferItemList | null } | null;
 
 /** Le transfert porte-t-il des fichiers (et non un texte ou un lien) ? */
 export const porteDesFichiers = (t: Transfert) => !!t?.types?.includes("Files");
 
-/** Les fichiers d'un glisser-déposer ou d'un collage. */
-export const fichiersDe = (t: Transfert): File[] => [...(t?.files ?? [])];
+/** Les noms des dossiers d'un glisser-déposer : le navigateur les donne comme
+ * des fichiers, que personne ne peut lire. */
+export const dossiersDe = (t: Transfert): string[] =>
+  // Stryker disable next-line ArrayDeclaration: ce qui n'est pas un élément déposé n'a pas de webkitGetAsEntry
+  [...(t?.items ?? [])].flatMap((i) => {
+    const e = i.webkitGetAsEntry?.();
+    return e?.isDirectory ? [e.name] : [];
+  });
+
+/** Quoi faire d'un dossier déposé ; `null` s'il n'y en a pas. */
+export const avisDossiers = (noms: string[]): string | null =>
+  noms.length === 0
+    ? null
+    : `${noms.join(", ")} : un dossier ne se copie pas. Partage-le avec les agents dans Réglages du projet, « Dossiers ».`;
+
+/** Les fichiers d'un glisser-déposer ou d'un collage, sans les dossiers. */
+export function fichiersDe(t: Transfert): File[] {
+  const dossiers = dossiersDe(t);
+  return [...(t?.files ?? [])].filter((f) => !dossiers.includes(f.name));
+}
+
+/** Un fichier lâché à côté ne remplace pas Binome par ce fichier. */
+export function garderLaPage(w: Pick<Window, "addEventListener">) {
+  for (const sorte of ["dragover", "drop"] as const) {
+    w.addEventListener(sorte, (e) => {
+      if (e.defaultPrevented || !porteDesFichiers(e.dataTransfer)) return;
+      e.preventDefault();
+      e.dataTransfer!.dropEffect = "none";
+    });
+  }
+}
 
 /** Les images d'un collage : on ne colle pas un fichier quelconque dans le fil. */
 export const imagesDe = (t: Transfert): File[] => fichiersDe(t).filter((f) => f.type.startsWith("image/"));

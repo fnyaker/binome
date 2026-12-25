@@ -118,6 +118,12 @@ export interface EnActivite {
   attente: number;
 }
 
+/** Ce que devient un message de l'humain : l'agent s'y met, ou le lira. */
+export function suiteDuMessage(a: EnActivite | undefined): string | null {
+  if (!a?.actif) return null;
+  return a.attente > 0 ? `${a.nom} le lira à la fin de ce tour.` : `${a.nom} : ${a.quoi}`;
+}
+
 /** Ce que fait chaque agent du projet, dans l'ordre du projet. */
 export function enCeMoment(
   agents: Mentionable[],

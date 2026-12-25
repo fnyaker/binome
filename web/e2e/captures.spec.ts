@@ -102,6 +102,14 @@ test("une image collée se retouche : l'original d'une zone floutée ne part jam
   await glisser(0.48, 0.0, 0.999, 0.999);
   await editeur.getByRole("radio", { name: "Dessiner" }).click();
   await glisser(0.01, 0.1, 0.04, 0.9);
+  // Le trait se voit : la couleur « danger » du thème, pas du noir.
+  const trait = await toile.evaluate((c: HTMLCanvasElement) => {
+    const p = c.getContext("2d")!.getImageData(0, 0, Math.round(c.width * 0.1), c.height).data;
+    let rouges = 0;
+    for (let i = 0; i < p.length; i += 4) if (p[i] > 120 && p[i] > p[i + 1] * 1.3 && p[i] > p[i + 2] * 1.3) rouges += 1;
+    return rouges;
+  });
+  expect(trait).toBeGreaterThan(20);
   await editeur.getByRole("button", { name: "Annuler le geste" }).click();
   await editeur.getByRole("radio", { name: "Recadrer" }).click();
   await glisser(0.0, 0.0, 0.999, 0.5);
@@ -149,7 +157,9 @@ test("un agent qui ne lit pas les images : dit avant l'envoi, un autre est propo
     { name: "plan.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg/>") },
   ]);
   await expect(jointes(page)).toHaveCount(1);
-  await expect(page.locator(".chat-input .error")).toContainText("Pas joint : plan.svg");
+  // Ce qui n'est pas une image se copie dans le dossier de travail.
+  await expect(champ(page)).toHaveValue("`deposes/plan.svg`");
+  await expect(page.locator(".chat-input")).toContainText("Copié dans le dossier de travail");
   const avertissement = page.locator(".images-avertissement");
   await expect(avertissement).toContainText("Assistant ne lit pas les images");
   await champ(page).fill("que vois-tu ?");

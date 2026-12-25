@@ -174,7 +174,7 @@ fn tool_list(ordinary: bool) -> Value {
 }
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 40] = [
+const LIBELLES: [(&str, &str); 41] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -208,6 +208,7 @@ const LIBELLES: [(&str, &str); 40] = [
     ("lire_journal", "Lit le journal d'une recette"),
     ("arreter_recette", "Arrête une recette"),
     ("capturer_apercu", "Capture l'aperçu"),
+    ("demander_avis", "Demande ton avis sur l'aperçu"),
     ("ouvrir_page", "Ouvre une page dans son navigateur"),
     ("lire_page", "Lit la page de son navigateur"),
     ("agir_page", "Agit dans la page de son navigateur"),
@@ -743,10 +744,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 38);
-        assert_eq!(names(true).len(), 40);
-        assert_eq!(names(true)[..38], names(false)[..]);
-        assert_eq!(names(true)[38..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 39);
+        assert_eq!(names(true).len(), 41);
+        assert_eq!(names(true)[..39], names(false)[..]);
+        assert_eq!(names(true)[39..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[13..19],
             [
@@ -774,6 +775,7 @@ mod tests {
                 "lire_journal",
                 "arreter_recette",
                 "capturer_apercu",
+                "demander_avis",
                 "ouvrir_page",
                 "lire_page",
                 "agir_page",

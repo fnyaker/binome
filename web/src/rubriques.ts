@@ -134,7 +134,7 @@ const APPLICATION: Rubrique[] = [
     reglages: [
       { nom: "Taille du texte", mots: "police grand" },
       { nom: "Vue ouverte au départ, sur téléphone", mots: "fil cartes canevas" },
-      { nom: "Notification quand une approbation attend", mots: "alerte navigateur" },
+      { nom: "Notification quand une approbation ou un avis attend", mots: "alerte navigateur" },
       ACCES,
     ],
   },

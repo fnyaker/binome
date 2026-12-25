@@ -358,19 +358,19 @@ async fn an_archived_project_runs_nothing() {
 #[tokio::test]
 async fn the_human_accepts_the_proposed_recipes() {
     let e = env(two_agents()).await;
-    let vide = e.recettes_api("POST", "/proposer").await;
+    let vide = e.recettes_json("POST", "/proposer", json!({})).await;
     assert_eq!(vide.0, 409, "{}", vide.1);
     e.ecrire_fichier("Cargo.toml", "[package]\nname = \"x\"\n");
     let t = e.tableau().await;
     assert_eq!(t["recettes"], json!({}));
     assert!(t["proposees"]["tester"].is_object(), "{t}");
-    let (code, t) = e.recettes_api("POST", "/proposer").await;
-    assert_eq!(code, 200);
-    let t = json_de(&t);
+    let (code, t) = e.recettes_json("POST", "/proposer", json!({})).await;
+    assert_eq!(code, 204, "{t}");
+    let t = e.tableau().await;
     assert!(t["recettes"]["tester"].is_object(), "{t}");
     assert_eq!(t["proposees"], Value::Null);
     assert_eq!(
-        e.recettes_api("POST", "/proposer").await.0,
+        e.recettes_json("POST", "/proposer", json!({})).await.0,
         409,
         "jamais écrasé"
     );
@@ -656,7 +656,13 @@ async fn an_agent_sees_the_application() {
     e.ok("a1", "lancer_recette", json!({ "nom": "montrer" }))
         .await;
     let sans = e.fails("a1", "capturer_apercu", json!({})).await;
-    assert!(sans.contains("Aucun Chromium"), "{sans}");
+    assert!(
+        sans.contains("Aucun Chromium") && sans.contains("demander_avis"),
+        "{sans}"
+    );
+    let (code, texte) = e.recettes_api("POST", "/montrer/capture?taille=pc").await;
+    assert_eq!((code, texte.contains("Aucun Chromium")), (409, true));
+    assert!(!texte.contains("demander_avis"), "{texte}");
     // Le « navigateur » écrit ses arguments dans l'image, et une erreur.
     let faux = e.bin.path().join("chromium");
     std::fs::write(
@@ -699,6 +705,14 @@ echo '[1:1:1222/1.2:INFO:CONSOLE:9] "Uncaught Error: cassé", source: http://ape
         args.contains(" http://apercu-") && args.trim_end().ends_with("/a?b"),
         "{args}"
     );
+    // L'humain prend la même image pour la joindre à son avis.
+    let (code, args) = e
+        .recettes_api("POST", "/montrer/capture?taille=tablette")
+        .await;
+    assert_eq!(code, 200, "{args}");
+    assert!(args.contains("--window-size=820,1180"), "{args}");
+    let (code, texte) = e.recettes_api("POST", "/montrer/capture?taille=x").await;
+    assert_eq!((code, texte.contains("tablette")), (409, true), "{texte}");
     // Une version qui démarre encore ne change rien ; une version en échec se dit.
     let capture = || async {
         let r = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call",
@@ -804,4 +818,174 @@ async fn an_agent_waits_for_the_version_that_replaces_the_one_it_launched() {
     };
     let (r, ()) = tokio::join!(lancer, arreter);
     assert!(!r.contains("répond"), "{r}");
+}
+
+impl Env {
+    async fn recettes_json(&self, methode: &str, reste: &str, corps: Value) -> (u16, String) {
+        let url = format!(
+            "http://{}/api/projects/{}/recettes{reste}",
+            self.host, self.project
+        );
+        let r = http()
+            .request(methode.parse().unwrap(), url)
+            .header("x-binome-token", TOKEN)
+            .json(&corps)
+            .send()
+            .await
+            .unwrap();
+        (r.status().as_u16(), r.text().await.unwrap())
+    }
+}
+
+#[tokio::test]
+async fn the_human_can_point_at_the_application() {
+    let e = env(two_agents()).await;
+    let t = e.tableau().await;
+    assert_eq!(t["applications"], json!([]), "rien encore");
+    // L'application est dans un sous-dossier : Binome la trouve.
+    e.ecrire_fichier("site/index.html", "<h1>Bonjour</h1>");
+    e.ecrire_fichier("Cargo.toml", "[package]\nname = \"x\"\n");
+    let t = e.tableau().await;
+    assert_eq!(
+        t["applications"],
+        json!([{ "dossier": "site", "commande": "python3 -m http.server $PORT --bind 127.0.0.1" }])
+    );
+    let (code, texte) = e
+        .recettes_json("POST", "/proposer", json!({ "dossier": "ailleurs" }))
+        .await;
+    assert_eq!(code, 409);
+    assert!(texte.contains("Aucune application reconnue"), "{texte}");
+    let site = json!({ "dossier": "site" });
+    let r = e.recettes_json("POST", "/proposer", site.clone()).await;
+    assert_eq!(r.0, 204, "{}", r.1);
+    let t = e.tableau().await;
+    assert_eq!(t["recettes"]["montrer"]["dossier"], "site");
+    assert_eq!(t["recettes"]["montrer"]["serveur"], true);
+    assert_eq!(t["recettes"]["tester"]["commande"], "cargo test");
+    assert_eq!(t["applications"], json!([]), "il n'y a plus rien à choisir");
+    let r = e.recettes_json("POST", "/proposer", site).await;
+    assert_eq!((r.0, r.1.contains("existe déjà")), (409, true));
+
+    // Ou l'humain donne sa commande ; le reste du fichier ne change pas.
+    let commande = json!({ "commande": " node a.js ", "dossier": "/api/", "port": 3000 });
+    assert_eq!(e.recettes_json("PUT", "/montrer", commande).await.0, 204);
+    let t = e.tableau().await;
+    assert_eq!(
+        t["recettes"]["montrer"],
+        json!({ "commande": "node a.js", "description": "Sert les pages du dossier.",
+            "dossier": "api", "serveur": true, "port": 3000 })
+    );
+    assert!(t["recettes"]["tester"].is_object());
+    for (corps, attendu) in [
+        (json!({ "commande": " " }), "commande de 1 à"),
+        (
+            json!({ "commande": "x", "dossier": "../dehors" }),
+            "rester dans le dossier",
+        ),
+    ] {
+        let r = e.recettes_json("PUT", "/montrer", corps).await;
+        assert_eq!((r.0, r.1.contains(attendu)), (409, true), "{}", r.1);
+    }
+    assert_eq!(e.tableau().await["recettes"], t["recettes"]);
+    // Un fichier illisible n'est jamais remplacé.
+    e.ecrire_fichier(".binome/recettes.json", "{");
+    let corps = json!({ "commande": "x" });
+    assert_eq!(e.recettes_json("PUT", "/montrer", corps).await.0, 409);
+    assert_eq!(
+        std::fs::read_to_string(e.travail().join(".binome/recettes.json")).unwrap(),
+        "{"
+    );
+    assert_eq!(e.tableau().await["applications"], json!([]));
+}
+
+#[tokio::test]
+async fn a_port_taken_by_another_program_is_not_shown() {
+    let e = sur_le_pc().await;
+    let autre = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = autre.local_addr().unwrap().port();
+    e.recettes(json!({ "montrer": {
+        "commande": "touch parti; sleep 300", "serveur": true, "port": port, "recharge": "main"
+    }}));
+    let r = e
+        .ok("a1", "lancer_recette", json!({ "nom": "montrer" }))
+        .await;
+    assert!(r.contains(&format!("Le port {port} est déjà pris")), "{r}");
+    assert!(!e.travail().join("parti").exists());
+}
+
+#[tokio::test]
+async fn an_agent_asks_for_an_opinion_and_the_human_answers_in_the_card() {
+    let e = sur_le_pc().await;
+    let sans = e.fails("a2", "demander_avis", json!({})).await;
+    assert!(
+        sans.contains("lance d'abord la recette « montrer »"),
+        "{sans}"
+    );
+    e.application("1");
+    let mut c = e.join("Maître").await;
+    // Un avis sur ce qui n'a jamais tourné ne dit rien à personne.
+    c.send(json!({ "type": "avis", "recette": "montrer", "choix": "bon" }))
+        .await;
+    assert_eq!(e.recettes_api("POST", "/montrer/lancer").await.0, 202);
+    let x = e.attendre_execution("prête", etat("prete")).await;
+    assert_eq!(x["avis"], Value::Null);
+    assert_eq!(x["interlocuteur"]["nom"], "Assistant", "l'agent par défaut");
+
+    let trop = "é".repeat(501);
+    let trop = e
+        .fails("a2", "demander_avis", json!({ "question": trop }))
+        .await;
+    assert_eq!(trop, "« question » a 500 caractères au plus.");
+    let juste = json!({ "question": "é".repeat(500), "recette": "inconnue" });
+    let juste = e.fails("a2", "demander_avis", juste).await;
+    assert!(
+        juste.starts_with("Aucune application ne répond"),
+        "500 caractères passent : {juste}"
+    );
+    let question = json!({ "question": " Le bouton est-il assez grand ? " });
+    let r = e.ok("a2", "demander_avis", question).await;
+    assert!(r.starts_with("Une carte Aperçu a été posée"), "{r}");
+    let x = e
+        .attendre_execution("avis demandé", |x| !x["avis"].is_null())
+        .await;
+    assert_eq!(x["avis"], "Le bouton est-il assez grand ?");
+    assert_eq!(
+        x["interlocuteur"],
+        json!({ "id": "a2", "nom": "Critique", "harness": "opencode" }),
+        "celui qui demande"
+    );
+    // La carte est là : une seconde demande n'en pose pas d'autre.
+    let r = e.ok("a2", "demander_avis", json!({})).await;
+    assert!(r.starts_with("L'avis est demandé"), "{r}");
+    let h = e.quiet().await;
+    assert_eq!(
+        texts(&h, "Binome"),
+        [
+            "Critique demande ton avis sur l'aperçu. Le bouton est-il assez grand ?",
+            "Critique demande ton avis sur l'aperçu."
+        ]
+    );
+
+    c.send(
+        json!({ "type": "avis", "recette": "montrer", "choix": "changer", "texte": "Plus grand." }),
+    )
+    .await;
+    e.wait_history("l'agent a l'avis", |h| {
+        texts(h, "Critique")
+            .iter()
+            .any(|t| t.contains("Plus grand."))
+    })
+    .await;
+    let h = e.quiet().await;
+    assert_eq!(
+        texts(&h, "Maître"),
+        ["@Critique Mon avis sur l'aperçu : à changer.\n\nPlus grand."]
+    );
+    assert!(texts(&h, "Assistant").is_empty(), "lui n'a rien reçu");
+    let x = e.tableau().await["executions"][0].clone();
+    assert_eq!(x["avis"], Value::Null, "la demande est réglée");
+    // Arrêter l'application règle aussi la demande.
+    e.ok("a2", "demander_avis", json!({})).await;
+    e.recettes_api("POST", "/montrer/arreter").await;
+    assert_eq!(e.tableau().await["executions"][0]["avis"], Value::Null);
 }

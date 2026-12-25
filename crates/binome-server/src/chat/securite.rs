@@ -29,7 +29,7 @@ pub(crate) const ARCHIVED_TOOL_TEXT: &str =
     "Le projet est archivé : il est en lecture seule pour les agents.";
 
 /// Les outils MCP qui écrivent : refusés dans un projet archivé.
-pub(crate) const WRITE_TOOLS: [&str; 18] = [
+pub(crate) const WRITE_TOOLS: [&str; 19] = [
     "ecrire",
     "observer_element",
     "ne_plus_observer",
@@ -46,6 +46,7 @@ pub(crate) const WRITE_TOOLS: [&str; 18] = [
     "enregistrer_modele",
     "publier_evenement",
     "lancer_recette",
+    "demander_avis",
     "ouvrir_page",
     "agir_page",
 ];

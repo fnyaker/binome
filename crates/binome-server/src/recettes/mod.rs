@@ -5,8 +5,10 @@
 
 pub(crate) mod apercu;
 pub(crate) mod api;
+mod avis;
 pub(crate) mod capture;
 mod execution;
+mod mise_en_place;
 pub(crate) mod outils;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
@@ -14,14 +16,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use binome_core::fichiers::Chemin;
 use binome_core::protocol::ServerMsg;
-use binome_core::recettes::{self, FICHIER, IGNORES, Recettes, Recharge, proposer};
+use binome_core::recettes::{self, FICHIER, IGNORES, Recettes, Recharge};
 use binome_store::Store;
 
 pub(crate) use execution::{Etat, Execution};
 
-use crate::fichiers::Racines;
 use crate::room::{ENGINE_CONN, Room};
 use crate::surveillance::{Cible as Surveille, Surveillance};
 
@@ -62,6 +62,8 @@ struct Table {
     /// Le contenu connu des fichiers changés, pour ne relancer que sur un
     /// vrai changement.
     empreintes: HashMap<PathBuf, u64>,
+    /// Les avis que des agents attendent, par recette montrée.
+    avis: BTreeMap<String, avis::Demande>,
     /// Quand les dernières relances automatiques ont eu lieu.
     relances: VecDeque<Instant>,
 }
@@ -127,48 +129,6 @@ impl Table {
 }
 
 impl Room {
-    pub(crate) fn racines_recettes(&self) -> Result<Racines, String> {
-        self.racines_de(None)
-    }
-
-    /// Le fichier des recettes du projet ; `None` s'il n'existe pas.
-    pub(crate) fn recettes(&self) -> Result<Option<Recettes>, String> {
-        let racines = self.racines_recettes()?;
-        if racines.travail().join(FICHIER).symlink_metadata().is_err() {
-            return Ok(None);
-        }
-        let reel = racines.lire_chemin(&Chemin::lire(FICHIER)?)?;
-        let texte = std::fs::read_to_string(reel).map_err(|e| format!("{FICHIER} : {e}."))?;
-        Recettes::lire(&texte).map(Some)
-    }
-
-    /// Des recettes proposées d'après les fichiers du projet.
-    pub(crate) fn proposer_recettes(&self) -> Result<Recettes, String> {
-        let racines = self.racines_recettes()?;
-        Ok(proposer::proposer(|nom| {
-            let reel = racines.lire_chemin(&Chemin::lire(nom).ok()?).ok()?;
-            std::fs::read_to_string(reel).ok()
-        }))
-    }
-
-    /// Écrit les recettes proposées, si le projet n'en a pas encore.
-    pub(crate) fn ecrire_recettes_proposees(&self) -> Result<Recettes, String> {
-        if self.lecture_seule() {
-            return Err("Le projet est ouvert en lecture seule.".into());
-        }
-        let racines = self.racines_recettes()?;
-        if racines.travail().join(FICHIER).symlink_metadata().is_ok() {
-            return Err(format!("{FICHIER} existe déjà."));
-        }
-        let r = self.proposer_recettes()?;
-        if r.recettes.is_empty() {
-            return Err("Rien à proposer : aucun outil connu n'est reconnu dans le projet.".into());
-        }
-        let cible = racines.chemin_ecriture(&Chemin::lire(FICHIER)?)?;
-        std::fs::write(cible, r.json()).map_err(|e| format!("{FICHIER} : {e}."))?;
-        Ok(r)
-    }
-
     /// Lance la recette `nom`, pour l'agent `agent` ou pour l'humain. Un
     /// serveur déjà lancé est relancé.
     pub(crate) fn lancer_recette(
@@ -221,6 +181,7 @@ impl Room {
     pub(crate) fn arreter_recette(&self, nom: &str) -> bool {
         let mut t = self.atelier.table.lock().unwrap();
         let montree = t.montrees.remove(nom);
+        t.avis.remove(nom);
         let derniere = t.dernieres.get(nom).cloned();
         drop(t);
         let mut tournait = false;
@@ -245,6 +206,20 @@ impl Room {
         };
         for nom in noms {
             self.arreter_recette(&nom);
+        }
+    }
+
+    /// Arrête toutes les recettes et attend leur fin, conteneurs retirés :
+    /// aucune application ne survit à Binome.
+    pub(crate) async fn eteindre_recettes(&self) {
+        let toutes: Vec<_> = {
+            let t = self.atelier.table.lock().unwrap();
+            let montrees = t.montrees.values().cloned();
+            montrees.chain(t.dernieres.values().cloned()).collect()
+        };
+        self.arreter_recettes();
+        for e in toutes {
+            e.finie().await;
         }
     }
 
@@ -304,12 +279,20 @@ impl Room {
 
     /// L'état de chaque recette lancée, tel que l'interface le montre.
     pub(crate) fn executions(&self) -> Vec<serde_json::Value> {
+        let agents = self.chat().project().map(|p| p.agents).unwrap_or_default();
         let t = self.atelier.table.lock().unwrap();
         t.dernieres
             .values()
             .map(|e| {
                 let montree = t.montrees.get(&e.recette).map(|m| m.id.as_str());
-                e.json(montree)
+                let demande = t.avis.get(&e.recette);
+                let mut v = e.json(montree);
+                v["avis"] = serde_json::json!(demande.map(|d| &d.question));
+                v["interlocuteur"] = avis::interlocuteur(&agents, demande, e).map_or(
+                    serde_json::Value::Null,
+                    |a| serde_json::json!({ "id": a.id, "nom": a.name, "harness": a.harness }),
+                );
+                v
             })
             .collect()
     }

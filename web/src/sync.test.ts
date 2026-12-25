@@ -612,6 +612,55 @@ describe("conversation", () => {
     expect("agentId" in sent[1]).toBe(false);
   });
 
+  it("annonce l'état des recettes à qui s'y abonne, jusqu'à ce qu'il parte", () => {
+    const { sync, ws } = connected();
+    const recu = vi.fn();
+    const partir = sync.surRecettes(recu);
+    ws.receive(JSON.stringify({ type: "recettes", executions: [{ recette: "montrer" }] }));
+    expect(recu.mock.calls).toEqual([[[{ recette: "montrer" }]]]);
+    partir();
+    ws.receive(JSON.stringify({ type: "recettes", executions: [] }));
+    expect(recu).toHaveBeenCalledTimes(1);
+  });
+
+  it("garde les recettes annoncées, et les oublie si le moteur n'en a plus au retour", () => {
+    expect(new ProjectSync("p1", actor).executions()).toEqual([]);
+    const { sync, ws, remote } = connected();
+    const executions = [{ recette: "montrer" }];
+    const accueil = JSON.stringify({ type: "welcome", peers: [] });
+    expect(sync.executions()).toEqual([]);
+    ws.receive(JSON.stringify({ type: "recettes", executions }));
+    expect(sync.executions()).toEqual(executions);
+
+    ws.close();
+    vi.advanceTimersByTime(500);
+    last().open();
+    last().receive(accueil);
+    last().receive(JSON.stringify({ type: "recettes", executions }));
+    last().receive(snapshot(remote));
+    expect(sync.executions()).toEqual(executions);
+
+    last().close();
+    vi.advanceTimersByTime(500);
+    last().open();
+    last().receive(accueil);
+    // Pas encore : une coupure d'un instant ne fait pas clignoter les demandes.
+    expect(sync.executions()).toEqual(executions);
+    last().receive(snapshot(remote));
+    expect(sync.executions()).toEqual([]);
+  });
+
+  it("avis envoie le choix de l'humain, avec son texte et ses images", () => {
+    const { sync, ws } = connected();
+    const image = { id: "i.png", name: "apercu.png", mime: "image/png", size: 3 };
+    expect(sync.avis("montrer", "bon")).toBe(true);
+    sync.avis("montrer", "changer", "Plus grand", [image]);
+    expect(ws.json().slice(-2)).toEqual([
+      { type: "avis", recette: "montrer", choix: "bon", texte: "", images: [] },
+      { type: "avis", recette: "montrer", choix: "changer", texte: "Plus grand", images: [image] },
+    ]);
+  });
+
   it("notify vise l'agent par défaut, un agent ou tous ; le compteur arrive du moteur", () => {
     const { sync, ws } = connected();
     expect(sync.notify("")).toBe(true);

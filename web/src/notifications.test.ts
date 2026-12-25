@@ -6,6 +6,7 @@ import {
   desactiverNotifications,
   notificationsActives,
   notificationsPossibles,
+  notifierAvis,
   notifierDemandes,
   nouvellesDemandes,
 } from "./notifications";
@@ -95,6 +96,21 @@ describe("notifications système", () => {
     expect(FausseNotification.envoyees).toEqual([
       { title: "Binome : une approbation attend", options: { body: "Projet — Accès réseau refusé : exemple.fr", tag: "r1" } },
       { title: "Binome : une approbation attend", options: { body: "Projet — Supprimer x", tag: "r2" } },
+    ]);
+  });
+
+  it("préviennent aussi d'un avis attendu, une fois par question", async () => {
+    FausseNotification.permission = "granted";
+    await activerNotifications();
+    const avis = { recette: "montrer", question: "Le titre va ?", nom: "Assistant", carte: "c", canevas: "racine" };
+    expect(notifierAvis([], [avis], "Projet", true)).toBe(0);
+    expect(notifierAvis([avis], [avis], "Projet", false)).toBe(0);
+    expect(notifierAvis([{ ...avis, question: "" }], [avis], "Projet", false)).toBe(1);
+    expect(notifierAvis([avis], [{ ...avis, recette: "site" }], "Projet", false)).toBe(1);
+    expect(notifierAvis([{ ...avis, recette: "site" }, avis], [avis], "Projet", false)).toBe(0);
+    expect(FausseNotification.envoyees).toEqual([
+      { title: "Binome : Assistant attend ton avis", options: { body: "Projet — Le titre va ?", tag: "avis-montrer" } },
+      { title: "Binome : Assistant attend ton avis", options: { body: "Projet — Le titre va ?", tag: "avis-site" } },
     ]);
   });
 });

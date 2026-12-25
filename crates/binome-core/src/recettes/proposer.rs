@@ -1,11 +1,12 @@
 //! Des recettes d'après ce que contient le projet : justfile, Makefile,
-//! `package.json`, `Cargo.toml`, Compose, ou une simple page HTML.
+//! `package.json`, `Cargo.toml`, Compose, un petit serveur Node ou Python, ou
+//! une simple page HTML.
 
 use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::{DEPLOYER, MONTRER, Outil, Recette, Recettes, Recharge, VERSION};
+use super::{DEPLOYER, MONTRER, Outil, Recette, Recettes, Recharge};
 
 /// Le nom d'une recette, et les noms courants des commandes qui lui vont, du
 /// meilleur au moins bon.
@@ -21,6 +22,10 @@ const NOMS: [(&str, &[&str]); 6] = [
 const DOSSIERS_WEB: [&str; 6] = ["", "web", "frontend", "client", "ui", "app"];
 /// Les bibliothèques Rust qui servent des pages.
 const SERVEURS_RUST: [&str; 5] = ["axum", "actix-web", "rocket", "warp", "leptos_axum"];
+
+/// Les programmes qui servent souvent l'application, quand rien d'autre ne le dit.
+const SERVEURS_NODE: [&str; 4] = ["server.js", "serveur.js", "app.js", "index.js"];
+const SERVEURS_PYTHON: [&str; 4] = ["app.py", "main.py", "server.py", "serveur.py"];
 
 /// Les recettes proposées ; `lire` rend le texte d'un fichier du projet, par
 /// son chemin relatif. Vide si rien n'est reconnu.
@@ -55,6 +60,9 @@ pub fn proposer(lire: impl Fn(&str) -> Option<String>) -> Recettes {
             ),
         );
     }
+    if !p.0.recettes.contains_key(MONTRER) {
+        p.programme(&lire);
+    }
     if lire("index.html").is_some() {
         p.ajouter(
             MONTRER,
@@ -80,14 +88,8 @@ fn joindre(dossier: &str, fichier: &str) -> String {
 
 fn recette(commande: &str, description: &str) -> Recette {
     Recette {
-        commande: commande.into(),
         description: description.into(),
-        dossier: String::new(),
-        delai: super::DELAI,
-        serveur: false,
-        port: None,
-        recharge: Recharge::Relance,
-        surveille: vec![],
+        ..Recette::nouvelle(commande)
     }
 }
 
@@ -95,10 +97,7 @@ struct Proposition(Recettes);
 
 impl Default for Proposition {
     fn default() -> Self {
-        Proposition(Recettes {
-            version: VERSION,
-            ..Recettes::default()
-        })
+        Proposition(Recettes::vides())
     }
 }
 
@@ -171,6 +170,69 @@ impl Proposition {
         }
     }
 
+    /// Un petit serveur Node ou Python, reconnu à ce qu'il contient.
+    fn programme(&mut self, lire: impl Fn(&str) -> Option<String>) {
+        let cherche = |noms: &[&'static str], signes: &[&str]| {
+            noms.iter().find_map(|n| {
+                let code = lire(n)?;
+                signes
+                    .iter()
+                    .any(|s| code.contains(s))
+                    .then_some((*n, code))
+            })
+        };
+        let mut servir = |commande: String, description: &str, port| {
+            let r = Recette {
+                serveur: true,
+                port,
+                ..recette(&commande, description)
+            };
+            self.ajouter(MONTRER, r);
+        };
+        if let Some((nom, code)) = cherche(&SERVEURS_NODE, &["listen("]) {
+            let avant = if lire("package.json").is_some_and(|p| p.contains("\"dependencies\"")) {
+                "[ -d node_modules ] || npm install && "
+            } else {
+                ""
+            };
+            let commande = format!("{avant}exec node {nom}");
+            return servir(commande, "Le serveur Node du projet.", port_fixe(&code));
+        }
+        let dependances = |seule: &'static str| {
+            if lire("requirements.txt").is_some() {
+                "-r requirements.txt"
+            } else {
+                seule
+            }
+        };
+        if lire("manage.py").is_some() {
+            let suite = "python manage.py runserver --noreload 127.0.0.1:$PORT";
+            let commande = python("django-admin", dependances("django"), suite);
+            return servir(commande, "L'application Django.", None);
+        }
+        let Some((nom, code)) = cherche(&SERVEURS_PYTHON, &["Flask(", "FastAPI(", "PORT"]) else {
+            return;
+        };
+        let module = nom.trim_end_matches(".py");
+        let (commande, description) = if code.contains("Flask(") {
+            let suite = format!("flask --app {module} run --host 127.0.0.1 --port $PORT");
+            (
+                python("flask", dependances("flask"), &suite),
+                "L'application Flask.",
+            )
+        } else if code.contains("FastAPI(") {
+            let suite = format!("uvicorn {module}:app --host 127.0.0.1 --port $PORT");
+            let paquets = dependances("fastapi uvicorn");
+            (python("uvicorn", paquets, &suite), "L'application FastAPI.")
+        } else {
+            (
+                format!("exec python3 {nom}"),
+                "Le serveur Python du projet.",
+            )
+        };
+        servir(commande, description, None);
+    }
+
     fn cargo(&mut self, texte: &str, programme: bool) {
         self.outil(Outil::Rust);
         // À côté d'une interface web, les recettes Rust gardent leur nom propre.
@@ -216,6 +278,24 @@ impl Proposition {
     }
 }
 
+/// Le port que l'application écoute quoi qu'on lui dise (`listen(3000`) ;
+/// `None` si elle lit `PORT`, ou si on ne sait pas.
+fn port_fixe(code: &str) -> Option<u16> {
+    if code.contains("PORT") {
+        return None;
+    }
+    let suite = code.split_once("listen(")?.1;
+    let chiffres: String = suite.chars().take_while(char::is_ascii_digit).collect();
+    chiffres.parse().ok().filter(|p| *p > 0)
+}
+
+/// Prépare un environnement Python où l'outil `outil` existe.
+fn python(outil: &str, dependances: &str, suite: &str) -> String {
+    format!(
+        "[ -x .venv/bin/{outil} ] || {{ python3 -m venv .venv && .venv/bin/pip install {dependances}; }} && exec .venv/bin/{suite}"
+    )
+}
+
 /// Le nom de la cible que définit une ligne de justfile ou de Makefile.
 fn cible(ligne: &str) -> Option<&str> {
     let (tete, reste) = ligne.split_once(':')?;
@@ -239,6 +319,11 @@ fn serveur_web(script: &str) -> (&'static str, Recharge) {
         ("-H 127.0.0.1 -p $PORT", Recharge::Chaud)
     } else if mots.contains(&"astro") {
         ("--host 127.0.0.1 --port $PORT", Recharge::Chaud)
+    } else if mots.contains(&"nuxt") || mots.starts_with(&["ng", "serve"]) {
+        ("--port $PORT", Recharge::Chaud)
+    } else if mots.contains(&"react-scripts") {
+        // Il lit PORT lui-même.
+        ("", Recharge::Chaud)
     } else {
         ("", Recharge::Relance)
     }
@@ -329,6 +414,15 @@ mod tests {
             "[ -d node_modules ] || corepack yarn install && corepack yarn run dev"
         );
         assert_eq!(m.recharge, Recharge::Relance);
+        for (dev, fin) in [
+            ("nuxt dev", "npm run dev -- --port $PORT"),
+            ("ng serve", "npm run dev -- --port $PORT"),
+            ("react-scripts start", "npm run dev"),
+        ] {
+            let m = montrer("x", dev);
+            assert!(m.commande.ends_with(fin), "{}", m.commande);
+            assert_eq!(m.recharge, Recharge::Chaud, "{dev}");
+        }
         let m = montrer("x", "astro dev");
         assert!(
             m.commande
@@ -401,6 +495,85 @@ mod tests {
         );
         assert!(r.recettes[MONTRER].serveur && !r.recettes["tester"].serveur);
         assert_eq!(r.outils, [Outil::Just, Outil::C]);
+    }
+
+    #[test]
+    fn a_small_server_is_recognised_by_what_it_contains() {
+        let montrer = |fichiers: &[(&str, &str)]| {
+            let r = projet(fichiers).recettes.remove(MONTRER)?;
+            assert!(r.serveur);
+            Some((r.commande, r.port))
+        };
+        let vu = |c: &str, p: Option<u16>| Some((c.to_string(), p));
+        let node = "http.createServer(f).listen(process.env.PORT)";
+        assert_eq!(
+            montrer(&[("server.js", node), ("index.html", "")]),
+            vu("exec node server.js", None),
+            "le serveur passe avant la page"
+        );
+        // Un port écrit en dur devient celui de la recette.
+        assert_eq!(
+            montrer(&[("app.js", "x.listen(3000, f)")]),
+            vu("exec node app.js", Some(3000))
+        );
+        assert_eq!(
+            montrer(&[("app.js", "x.listen(p)")]),
+            vu("exec node app.js", None)
+        );
+        assert_eq!(montrer(&[("app.js", "console.log(1)")]), None);
+        assert_eq!(
+            montrer(&[
+                ("index.js", node),
+                ("package.json", r#"{"dependencies":{"express":"5"}}"#)
+            ]),
+            vu(
+                "[ -d node_modules ] || npm install && exec node index.js",
+                None
+            )
+        );
+        // Un script du projet passe avant.
+        assert_eq!(
+            montrer(&[
+                ("index.js", node),
+                ("package.json", r#"{"scripts":{"start":"node ."}}"#)
+            ]),
+            vu("[ -d node_modules ] || npm install && npm run start", None)
+        );
+        assert_eq!(
+            montrer(&[("app.py", "app = Flask(__name__)")]),
+            vu(
+                "[ -x .venv/bin/flask ] || { python3 -m venv .venv && .venv/bin/pip install flask; } && exec .venv/bin/flask --app app run --host 127.0.0.1 --port $PORT",
+                None
+            )
+        );
+        assert_eq!(
+            montrer(&[("main.py", "app = FastAPI()"), ("requirements.txt", "")]),
+            vu(
+                "[ -x .venv/bin/uvicorn ] || { python3 -m venv .venv && .venv/bin/pip install -r requirements.txt; } && exec .venv/bin/uvicorn main:app --host 127.0.0.1 --port $PORT",
+                None
+            )
+        );
+        assert_eq!(
+            montrer(&[("manage.py", "")]),
+            vu(
+                "[ -x .venv/bin/django-admin ] || { python3 -m venv .venv && .venv/bin/pip install django; } && exec .venv/bin/python manage.py runserver --noreload 127.0.0.1:$PORT",
+                None
+            )
+        );
+        assert_eq!(
+            montrer(&[("server.py", "int(os.environ['PORT'])")]),
+            vu("exec python3 server.py", None)
+        );
+        assert_eq!(montrer(&[("main.py", "print(1)")]), None);
+    }
+
+    #[test]
+    fn a_hard_coded_port_is_read_in_the_code() {
+        assert_eq!(port_fixe("a.listen(8080)"), Some(8080));
+        assert_eq!(port_fixe("a.listen(process.env.PORT || 3000)"), None);
+        assert_eq!(port_fixe("a.listen(3000) // PORT"), None);
+        assert_eq!(port_fixe("a.listen(0)"), None);
+        assert_eq!(port_fixe("rien"), None);
     }
 
     #[test]

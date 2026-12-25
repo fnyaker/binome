@@ -10,7 +10,7 @@ import { createStore, reconcile } from "solid-js/store";
 
 import { Annulation } from "./annulation";
 import { Actor, wsUrl } from "./api";
-import type { Execution } from "./apercu";
+import type { ChoixAvis, Execution } from "./apercu";
 import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, ImageRef, applyChat, emptyChat } from "./chat";
 import { messageNotifier } from "./notifier";
 import { ProjectJSON, emptyProject, removeElement } from "./schema";
@@ -81,6 +81,8 @@ export class ProjectSync {
   readonly closedReason: () => string | null;
   /** Projet plus récent que ce Binome : rien ne s'y écrit (docs/sauvegardes.md). */
   readonly readOnly: () => boolean;
+  /** Les recettes lancées, telles que le moteur les annonce (docs/apercu.md). */
+  readonly executions: () => Execution[];
   /** Conversation avec les agents : messages, états des agents, autorisations. */
   readonly chat: () => ChatState;
 
@@ -90,6 +92,7 @@ export class ProjectSync {
   private setReady: (r: boolean) => void;
   private setPeers: (f: (p: Record<string, Peer>) => Record<string, Peer>) => void;
   private setClosedReason: (r: string) => void;
+  private setExecutions: (e: Execution[]) => void;
   private setChat: (f: (c: ChatState) => ChatState) => void;
 
   private ws: WebSocket | null = null;
@@ -100,6 +103,8 @@ export class ProjectSync {
   private abonnesBus = new Set<(m: MessageBus) => void>();
   private abonnesFichiers = new Set<(changements: FichiersCarte[]) => void>();
   private abonnesEcritures = new Set<(e: Ecriture) => void>();
+  /** Annoncées depuis cette connexion ? */
+  private recettesRecues?: boolean;
   private abonnesRecettes = new Set<(executions: Execution[]) => void>();
   private pendingPresence: PresenceState | null = null;
 
@@ -117,6 +122,7 @@ export class ProjectSync {
     [this.peers, this.setPeers] = createSignal<Record<string, Peer>>({});
     [this.closedReason, this.setClosedReason] = createSignal<string | null>(null);
 
+    [this.executions, this.setExecutions] = createSignal<Execution[]>([]);
     [this.chat, this.setChat] = createSignal<ChatState>(emptyChat());
 
     this.undo = new Annulation(this.doc);
@@ -246,6 +252,12 @@ export class ProjectSync {
     return this.sendChat(messageNotifier(cible));
   }
 
+  /** Donne l'avis de l'humain sur un aperçu : le moteur l'écrit dans le fil,
+   * pour l'agent concerné (docs/apercu.md § 5). */
+  avis(recette: string, choix: ChoixAvis, texte = "", images: ImageRef[] = []): boolean {
+    return this.sendChat({ type: "avis", recette, choix, texte, images });
+  }
+
   /** Répond à une demande d'autorisation (`null` : refuser). */
   permit(requestId: string, optionId: string | null): boolean {
     return this.sendChat({ type: "permit", requestId, optionId });
@@ -309,6 +321,9 @@ export class ProjectSync {
         this.ws.send(frame(TAG_UPDATE, this.doc.export({ mode: "update", from: serverVV })));
         this.unsentOffline = false;
       }
+      // Le moteur n'annonce rien avant l'instantané quand rien n'a été lancé :
+      // ce qu'on savait d'avant la coupure ne vaut plus.
+      if (!this.recettesRecues) this.setExecutions([]);
       this.retry = 500;
       this.setReady(true);
       this.setStatus("online");
@@ -320,6 +335,7 @@ export class ProjectSync {
     switch (msg.type) {
       case "welcome":
         this.setReadOnly(!!msg.readOnly);
+        this.recettesRecues = false;
         this.setPeers(() => Object.fromEntries(msg.peers.map((p) => [p.actor.id, p])));
         break;
       case "presence":
@@ -346,6 +362,8 @@ export class ProjectSync {
         for (const f of this.abonnesEcritures) f(msg);
         break;
       case "recettes":
+        this.recettesRecues = true;
+        this.setExecutions(msg.executions);
         for (const f of this.abonnesRecettes) f(msg.executions);
         break;
       case "closed":

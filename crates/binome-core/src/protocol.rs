@@ -102,6 +102,25 @@ pub enum ClientMsg {
         #[serde(default)]
         all: bool,
     },
+    /// L'avis de l'humain sur l'aperçu d'une recette (voir `docs/apercu.md`) :
+    /// il devient un message du fil pour l'agent concerné.
+    Avis {
+        recette: String,
+        choix: ChoixAvis,
+        #[serde(default)]
+        texte: String,
+        #[serde(default)]
+        images: Vec<ImageRef>,
+    },
+}
+
+/// Ce que l'humain pense d'un aperçu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChoixAvis {
+    Bon,
+    Changer,
+    Annuler,
 }
 
 /// Ce qu'arrête l'arrêt d'urgence.
@@ -587,6 +606,18 @@ pub struct Peer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_opinion_on_a_preview() {
+        let m: ClientMsg =
+            serde_json::from_str(r#"{"type":"avis","recette":"montrer","choix":"changer"}"#)
+                .unwrap();
+        assert!(matches!(
+            m,
+            ClientMsg::Avis { ref recette, choix: ChoixAvis::Changer, ref texte, ref images }
+                if recette == "montrer" && texte.is_empty() && images.is_empty()
+        ));
+    }
 
     #[test]
     fn frames_round_trip() {

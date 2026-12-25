@@ -1,6 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 // Les recettes et la carte Aperçu (docs/apercu.md) : l'application du projet
 // tourne dans le (faux) conteneur, sans réseau, et se montre dans une carte.
@@ -9,6 +9,8 @@ test.use({ viewport: { width: 1600, height: 1000 } });
 
 const entetes = { "x-binome-token": "e2e" };
 const DATA = process.env.BINOME_E2E_DATA!;
+/** Un port à soi, pour une application qui écrit le sien en dur. */
+const PORT_APPLI = Number(process.env.BINOME_E2E_PORT || 7171) + 3;
 
 const APPLICATION = `
 const fs = require("fs");
@@ -53,8 +55,12 @@ test("l'application du projet se montre, suit les changements et garde la derni�
   await page.getByRole("button", { name: "+ Modèle" }).click();
   await page.getByRole("button", { name: "Poser Aperçu", exact: true }).click();
   const carte = page.locator(".element.carte");
+  const etat = carte.locator(".carte-marques [role=status]");
   // Pas encore de recettes : Binome les propose d'après le projet.
+  await expect(carte).toContainText("Binome a reconnu une application");
+  await carte.getByRole("button", { name: "Recettes", exact: true }).click();
   await carte.getByRole("button", { name: "Utiliser ces recettes" }).click();
+  await carte.getByRole("button", { name: "Recettes", exact: true }).click();
   await expect(carte.getByRole("button", { name: "Lancer l'application" })).toBeVisible();
   expect(existsSync(join(travail, ".binome/recettes.json"))).toBe(true);
   // Le projet précise les siennes ; une commande sans npm, absent d'ici.
@@ -71,7 +77,7 @@ test("l'application du projet se montre, suit les changements et garde la derni�
   await carte.getByRole("button", { name: "Lancer l'application" }).click();
   const appli = page.frameLocator(".apercu-page");
   await expect(appli.locator("h1")).toHaveText("version 1");
-  await expect(carte.getByRole("status")).toHaveText("En marche");
+  await expect(etat).toHaveText("En marche");
   await expect(appli.locator("#i")).toHaveText("isolée");
 
   // La taille d'un téléphone est celle que voit la page.
@@ -93,13 +99,13 @@ test("l'application du projet se montre, suit les changements et garde la derni�
   await expect(echec).toHaveCount(0);
 
   // Les autres recettes se lancent d'ici, avec leur journal.
-  await carte.getByRole("button", { name: "Recettes" }).click();
+  await carte.getByRole("button", { name: "Recettes", exact: true }).click();
   await carte.getByRole("button", { name: "Lancer verifier" }).click();
   const ligne = carte.getByRole("listitem").filter({ hasText: "Relire le code" });
   await expect(ligne).toContainText("Échouée");
   await carte.getByRole("button", { name: "Journal de verifier" }).click();
   await expect(carte.locator(".apercu-journal")).toContainText("tout va bien");
-  await carte.getByRole("button", { name: "Recettes" }).click();
+  await carte.getByRole("button", { name: "Recettes", exact: true }).click();
 
   // L'agent voit la même chose que l'humain, console comprise.
   const agents = (await (await page.request.get("/api/projects", { headers: entetes })).json()).find(
@@ -124,6 +130,117 @@ test("l'application du projet se montre, suit les changements et garde la derni�
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844]);
 
   await carte.getByRole("button", { name: "Arrêter", exact: true }).click();
-  await expect(carte.getByRole("status")).toHaveText("Arrêtée");
+  await expect(etat).toHaveText("Arrêtée");
   await expect(carte.getByRole("button", { name: "Lancer l'application" })).toBeVisible();
+});
+
+/** Un projet neuf avec sa carte Aperçu, et de quoi écrire dans son dossier. */
+async function apercuDans(page: Page, nom: string) {
+  const id = await nouveauProjet(page, nom);
+  const travail = join(DATA, id, "espace-agents");
+  const ecrire = (fichier: string, contenu: string) => {
+    mkdirSync(dirname(join(travail, fichier)), { recursive: true });
+    writeFileSync(join(travail, fichier), contenu);
+  };
+  await page.getByRole("button", { name: "+ Modèle" }).click();
+  await page.getByRole("button", { name: "Poser Aperçu", exact: true }).click();
+  return { id, ecrire, carte: page.locator(".element.carte"), fil: page.locator(".chat-panel") };
+}
+
+test("un projet vide dit toujours quoi faire ensuite", async ({ page }) => {
+  const { carte, ecrire, fil } = await apercuDans(page, "Aperçu vide");
+  await expect(carte).toContainText("Rien à montrer pour l'instant");
+  await carte.getByRole("button", { name: "Demander à Assistant" }).click();
+  await expect(fil.locator('article[data-author-kind="human"]')).toContainText("Écris la recette « montrer »");
+  await expect(carte).toContainText("Demandé à Assistant, dans le fil.");
+
+  // Une commande donnée à la main, qui rate : l'erreur, et de quoi continuer.
+  await carte.getByRole("button", { name: "Donner une commande" }).click();
+  await carte.getByLabel("Commande qui lance l'application").fill("echo 'Error: raté' >&2; exit 2");
+  await carte.getByRole("button", { name: "Enregistrer et lancer" }).click();
+  await expect(carte).toContainText("L'application s'est arrêtée (code 2).");
+  await carte.getByRole("button", { name: "Demander à Assistant de corriger" }).click();
+  await expect(fil.locator('article[data-author-kind="human"]').last()).toContainText("Error: raté");
+
+  // Une application qui n'écoute pas $PORT : Binome lit le port qu'elle annonce.
+  ecrire("s.js", `require("http").createServer((q, r) => r.end("en dur")).listen(${PORT_APPLI}, "127.0.0.1", () => console.log("http://localhost:${PORT_APPLI}"));`);
+  await carte.getByRole("button", { name: "Changer la commande" }).click();
+  await carte.getByLabel("Commande qui lance l'application").fill("exec node s.js");
+  await carte.getByRole("button", { name: "Enregistrer et lancer" }).click();
+  await expect(carte.locator(".apercu-debut")).toContainText(`localhost:${PORT_APPLI}`);
+  await carte.getByRole("button", { name: `Montrer le port ${PORT_APPLI}` }).click({ timeout: 15_000 });
+  await expect(page.frameLocator(".apercu-page").locator("body")).toHaveText("en dur");
+  await carte.getByRole("button", { name: "Arrêter", exact: true }).click();
+
+  // Des recettes illisibles se disent, et se corrigent.
+  ecrire(".binome/recettes.json", "{");
+  await expect(carte).toContainText("Binome ne peut pas lire les recettes du projet.");
+  await expect(carte.getByRole("button", { name: "Demander à Assistant de corriger" })).toBeVisible();
+});
+
+test("l'agent demande un avis, l'humain répond dans la carte avec une capture", async ({ page }) => {
+  const { id, carte, ecrire, fil } = await apercuDans(page, "Avis");
+  // La page apparaît dans un sous-dossier pendant que la carte est ouverte.
+  ecrire("site/index.html", "<h1>Bonjour</h1>");
+  await carte.getByRole("button", { name: "Montrer site" }).click();
+  await expect(page.frameLocator(".apercu-page").locator("h1")).toHaveText("Bonjour");
+  const avis = carte.getByRole("region", { name: "Ton avis" });
+
+  await page.locator('textarea[aria-label="Message"]').fill('outil:json demander_avis {"question":"Le titre va ?"}');
+  await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+  await expect(avis).toContainText("Assistant demande ton avis. Le titre va ?");
+
+  // La carte est hors champ : la demande se voit quand même, et y ramène.
+  const attendu = fil.getByRole("group", { name: "Avis demandé" });
+  const vue = (await page.locator(".viewport").boundingBox())!;
+  await page.mouse.move(vue.x + 8, vue.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(vue.x + 8, vue.y + vue.height * 3);
+  await page.mouse.up();
+  await expect(carte).not.toBeInViewport();
+  await page.getByRole("button", { name: "Replier la conversation" }).click();
+  await expect(fil.locator(".chat-toggle .badge")).toHaveText("1");
+  await fil.locator(".chat-toggle").click();
+  await expect(attendu).toContainText("Assistant attend ton avis.");
+  await attendu.getByRole("button", { name: "Voir l'aperçu" }).click();
+  await expect(carte).toBeInViewport({ ratio: 1 });
+
+  // Sur téléphone, elle est au pouce et ouvre la carte.
+  const bureau = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  const auPouce = page.locator(".approbations").getByRole("group", { name: "Avis demandé" });
+  await auPouce.getByRole("button", { name: "Voir l'aperçu" }).click();
+  await expect(page.locator(".carte-ouverte")).toContainText("Assistant demande ton avis. Le titre va ?");
+  await expect(auPouce).toHaveCount(0);
+  await page.getByRole("button", { name: "Retour à la liste" }).click();
+  await page.setViewportSize(bureau);
+
+  await avis.getByRole("button", { name: "À changer" }).click();
+  await expect(avis.getByRole("button", { name: "Envoyer à Assistant" })).toBeDisabled();
+  await avis.getByLabel("Ton avis en détail").fill("Plus grand, raconte lentement.");
+  // Effacer une lettre n'efface pas la carte.
+  await page.keyboard.press("Backspace");
+  await avis.getByRole("button", { name: "Joindre une capture" }).click();
+  await expect(avis.getByRole("img", { name: "apercu.png" })).toBeVisible({ timeout: 20_000 });
+  await expect(avis).toContainText("Assistant ne lit pas les images");
+  await avis.getByRole("button", { name: "Envoyer à Assistant" }).click();
+  const recu = fil.locator('article[data-author-kind="human"]').last();
+  await expect(recu).toContainText("@Assistant Mon avis sur l'aperçu : à changer.");
+  await expect(recu).toContainText("Plus grand");
+  await expect(recu.getByRole("button", { name: "Agrandir apercu.png" })).toBeVisible();
+  await expect(avis).toContainText("Avis transmis à Assistant, dans le fil.");
+  await expect(avis).not.toContainText("demande ton avis");
+  await expect(attendu).toHaveCount(0);
+  // L'agent se met au travail : on le voit dans le fil et dans la carte.
+  await expect(fil.locator(".agent-pill .pill-quoi")).toHaveText("Lit le canevas", { timeout: 15_000 });
+  await expect(avis.locator(".apercu-suite")).toHaveText("Assistant : Lit le canevas");
+  await expect(avis.locator(".apercu-suite")).toHaveCount(0, { timeout: 15_000 });
+  await expect(avis).toContainText("Avis transmis à Assistant, dans le fil.");
+
+  await avis.getByRole("button", { name: "Bon", exact: true }).click();
+  await expect(fil.locator('article[data-author-kind="human"]').last()).toContainText("c'est bon");
+  await avis.getByRole("button", { name: "Annuler ce changement" }).click();
+  await avis.getByRole("button", { name: "Demander l'annulation" }).click();
+  await expect(fil.locator('article[data-author-kind="human"]').last()).toContainText("annule ton dernier changement");
+  await page.request.post(`/api/projects/${id}/recettes/montrer/arreter`, { headers: entetes, data: {} });
 });

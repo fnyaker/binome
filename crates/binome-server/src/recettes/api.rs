@@ -2,11 +2,13 @@
 
 use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
-use axum::http::StatusCode;
-use binome_core::recettes::Recettes;
+use axum::http::{StatusCode, header};
+use axum::response::IntoResponse;
+use binome_core::recettes::{MONTRER, Recettes};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::mise_en_place::Commande;
 use super::{apercu, outils};
 use crate::acces::Associe;
 use crate::cartes::api::Refus;
@@ -57,9 +59,19 @@ fn tableau(s: &AppState, projet: &str, room: &Room, appareil: Option<Associe>) -
         .then(|| room.proposer_recettes().ok())
         .flatten()
         .filter(|p| !p.recettes.is_empty());
+    // Rien ne dit encore comment montrer le projet : on cherche plus bas.
+    let montre = |r: &std::collections::BTreeMap<_, _>| r.contains_key(MONTRER);
+    let a_chercher = erreur.is_none()
+        && !montre(&recettes.recettes)
+        && !proposees.as_ref().is_some_and(|p| montre(&p.recettes));
+    let applications = a_chercher
+        .then(|| room.applications().ok())
+        .flatten()
+        .unwrap_or_default();
     json!({
         "recettes": recettes.recettes,
         "erreur": erreur,
+        "applications": applications,
         "proposees": proposees.map(|p| p.recettes),
         "executions": room.executions(),
         "adresses": adresses,
@@ -82,20 +94,56 @@ pub(crate) async fn lister(
     )))
 }
 
+#[derive(Deserialize)]
+pub(crate) struct Proposition {
+    /// Le sous-dossier de l'application à montrer ; absent : tout ce que
+    /// Binome propose pour le projet.
+    dossier: Option<String>,
+}
+
 /// `POST …/recettes/proposer` : écrit les recettes proposées.
 pub(crate) async fn proposer(
     State(s): State<AppState>,
     Path(projet): Path<String>,
-    appareil: Option<Extension<Associe>>,
-) -> Result<Json<Value>, Refus> {
+    Json(p): Json<Proposition>,
+) -> Result<StatusCode, Refus> {
     let room = s.room(&projet)?;
-    room.ecrire_recettes_proposees().map_err(refus)?;
-    Ok(Json(tableau(
-        &s,
-        &projet,
-        &room,
-        appareil.map(|Extension(a)| a),
-    )))
+    match p.dossier {
+        None => room.ecrire_recettes_proposees(),
+        Some(d) => room.montrer_dossier(&d),
+    }
+    .map_err(refus)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PUT …/recettes/{nom}` : la commande que l'humain donne pour montrer son
+/// application.
+pub(crate) async fn definir(
+    State(s): State<AppState>,
+    Path((projet, nom)): Path<(String, String)>,
+    Json(c): Json<Commande>,
+) -> Result<StatusCode, Refus> {
+    s.room(&projet)?.definir_recette(&nom, c).map_err(refus)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub(crate) struct CaptureQuery {
+    taille: String,
+}
+
+/// `POST …/recettes/{nom}/capture?taille=` : l'image de l'aperçu, que
+/// l'humain joint à son avis.
+pub(crate) async fn capture(
+    State(s): State<AppState>,
+    Path((projet, nom)): Path<(String, String)>,
+    Query(q): Query<CaptureQuery>,
+) -> Result<impl IntoResponse, Refus> {
+    let room = s.room(&projet)?;
+    let photo = outils::photographier(&s, &room, &nom, "/", &q.taille, outils::POSE)
+        .await
+        .map_err(refus)?;
+    Ok(([(header::CONTENT_TYPE, "image/png")], photo.capture.png))
 }
 
 /// `POST …/recettes/{nom}/lancer` : l'humain lance une recette.
