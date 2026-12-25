@@ -34,7 +34,7 @@ export const versionsDe = (versions: VersionMontree[], recette: string): Version
 /** Bonne pour l'humain, et tous ses tests passent. */
 export const prete = (v: VersionMontree): boolean => v.avis?.choix === "bon" && v.tests.etat === "reussis";
 
-const duree = (v: VersionMontree) => (v.tests.duree === null || v.tests.duree < 1 ? "" : ` en ${direDuree(v.tests.duree)}`);
+const duree = ({ tests }: VersionMontree) => ((tests.duree ?? 0) < 1 ? "" : ` en ${direDuree(tests.duree!)}`);
 
 /** Où en sont ses tests, en une phrase ; `null` : le projet n'en veut pas. */
 export function direTests(v: VersionMontree): string | null {
