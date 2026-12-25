@@ -1,6 +1,6 @@
 //! Les outils MCP des recettes : `lister_recettes`, `lancer_recette`,
-//! `lire_journal`, `arreter_recette` et `capturer_apercu`. Les sorties sont
-//! courtes, le journal complet se lit à la demande. Voir `docs/apercu.md`.
+//! `lire_journal`, `arreter_recette`, `capturer_apercu` et `demander_avis`.
+//! Les sorties sont courtes, le journal complet se lit à la demande. Voir `docs/apercu.md`.
 
 use std::time::{Duration, Instant};
 
@@ -24,12 +24,18 @@ const LIGNES_MAX: usize = 1000;
 /// Le journal rendu à un agent, en caractères.
 const CARACTERES_MAX: usize = 40_000;
 
+/// Laissé à la page avant l'image, par défaut.
+pub(super) const POSE: Duration = Duration::from_secs(3);
+
 /// Les tailles d'écran de l'aperçu, comme dans la carte.
 const TAILLES: [(&str, (u32, u32)); 3] = [
     ("pc", (1280, 800)),
     ("tablette", (820, 1180)),
     ("telephone", (390, 844)),
 ];
+
+const SANS_NAVIGATEUR: &str =
+    "Aucun Chromium, Chrome, Brave ou Edge sur ce PC : la capture est impossible.";
 
 /// Ce que rend un outil : un texte, et parfois une image PNG.
 pub(crate) struct Rendu {
@@ -91,6 +97,17 @@ pub(crate) fn tool_list() -> Vec<Value> {
                     "chemin": { "type": "string", "description": "La page : /reglages, /?a=1 (/ par défaut)." },
                     "taille": { "type": "string", "enum": TAILLES.map(|(n, _)| n), "description": "pc par défaut." },
                     "attendre": { "type": "number", "minimum": 0, "maximum": 30, "description": "Secondes laissées à la page avant l'image (3 par défaut)." }
+                }
+            }
+        }),
+        json!({
+            "name": "demander_avis",
+            "description": "Demande à l'humain son avis sur l'application montrée, dans la carte Aperçu (posée s'il n'y en a pas) : bon, à changer, ou annuler. Vérifie d'abord avec capturer_apercu, puis finis ton tour : la réponse arrive dans le fil.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "question": { "type": "string", "description": "Ce que tu viens de changer et ce que tu veux savoir, en une phrase." },
+                    "recette": nom
                 }
             }
         }),
@@ -247,35 +264,62 @@ fn page(chemin: Option<&str>) -> Result<&str, String> {
     Err("« chemin » commence par / et n'a pas d'espace.".into())
 }
 
-async fn capturer(s: &AppState, room: &Room, args: &Value) -> Result<Rendu, String> {
-    let nom = opt_text_arg(args, "recette")?.unwrap_or(MONTRER);
-    let chemin = page(opt_text_arg(args, "chemin")?)?;
-    let voulue = opt_text_arg(args, "taille")?.unwrap_or("pc");
+/// L'aperçu tel qu'on vient de le prendre.
+pub(super) struct Photo {
+    taille: (u32, u32),
+    /// L'id de la version montrée.
+    montree: String,
+    pub(super) capture: capture::Capture,
+}
+
+/// L'image de l'aperçu de `nom`, à la taille `voulue`.
+pub(super) async fn photographier(
+    s: &AppState,
+    room: &Room,
+    nom: &str,
+    chemin: &str,
+    voulue: &str,
+    pose: Duration,
+) -> Result<Photo, String> {
     let (_, taille) = TAILLES
         .into_iter()
         .find(|(n, _)| *n == voulue)
         .ok_or("« taille » vaut pc, tablette ou telephone.")?;
-    let attente = num_arg(args, "attendre")?.unwrap_or(3.0).clamp(0.0, 30.0);
     let montree = room.recette_montree(nom).ok_or_else(|| {
         format!("Aucune application ne répond : lance d'abord la recette « {nom} ».")
     })?;
-    let navigateur = capture::navigateur(&s.agents().search_dirs()).ok_or(
-        "Aucun Chromium, Chrome, Brave ou Edge sur ce PC : la capture est impossible, demande à l'humain de regarder la carte Aperçu.",
-    )?;
+    let navigateur = capture::navigateur(&s.agents().search_dirs()).ok_or(SANS_NAVIGATEUR)?;
     let base = api::adresse(s, &room.id, nom).ok_or("L'origine des cartes n'est pas démarrée.")?;
     let adresse = format!("{}{chemin}", base.trim_end_matches('/'));
-    let c = capture::capturer(
-        &navigateur,
-        &adresse,
+    let domaines = montree.domaines();
+    let c = capture::capturer(&navigateur, &adresse, taille, pose, domaines.as_deref()).await?;
+    Ok(Photo {
         taille,
-        Duration::from_secs_f64(attente),
-        montree.domaines().as_deref(),
-    )
-    .await?;
+        montree: montree.id.clone(),
+        capture: c,
+    })
+}
+
+async fn capturer(s: &AppState, room: &Room, args: &Value) -> Result<Rendu, String> {
+    let nom = opt_text_arg(args, "recette")?.unwrap_or(MONTRER);
+    let chemin = page(opt_text_arg(args, "chemin")?)?;
+    let voulue = opt_text_arg(args, "taille")?.unwrap_or("pc");
+    let pose =
+        num_arg(args, "attendre")?.map_or(POSE, |a| Duration::from_secs_f64(a.clamp(0.0, 30.0)));
+    let photo = photographier(s, room, nom, chemin, voulue, pose)
+        .await
+        .map_err(|e| {
+            if e == SANS_NAVIGATEUR {
+                format!("{e} Demande à l'humain de regarder la carte Aperçu (demander_avis).")
+            } else {
+                e
+            }
+        })?;
+    let (c, taille) = (photo.capture, photo.taille);
     let mut texte = format!("{chemin} en {}×{}.", taille.0, taille.1);
     let perdue = room
         .derniere_execution(nom)
-        .is_some_and(|d| d.id != montree.id && d.etat().finie());
+        .is_some_and(|d| d.id != photo.montree && d.etat().finie());
     if perdue {
         texte.push_str(" Attention : la dernière version ne démarre pas, c'est la précédente qui est montrée (lire_journal).");
     }
@@ -309,6 +353,7 @@ pub(crate) async fn call(
                 format!("« {nom} » ne tournait pas.")
             }
         }),
+        "demander_avis" => room.demander_avis(agent, args),
         "capturer_apercu" => return Some(capturer(s, room, args).await),
         _ => return None,
     };

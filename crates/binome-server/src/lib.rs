@@ -329,6 +329,12 @@ impl AppState {
         (agents, containers)
     }
 
+    /// Arrête les recettes de tous les projets et attend leur fin.
+    async fn eteindre_recettes(&self) {
+        let rooms: Vec<Arc<Room>> = self.inner.rooms.lock().unwrap().values().cloned().collect();
+        futures_util::future::join_all(rooms.iter().map(|r| r.eteindre_recettes())).await;
+    }
+
     /// Ferme et retire la salle d'un projet, si elle est ouverte.
     fn close_room(&self, id: &str, reason: &str) {
         if let Some(room) = self.inner.rooms.lock().unwrap().remove(id) {
@@ -471,6 +477,14 @@ pub fn router(state: AppState) -> Router {
             post(recettes::api::proposer),
         )
         .route(
+            "/api/projects/{id}/recettes/{nom}",
+            put(recettes::api::definir),
+        )
+        .route(
+            "/api/projects/{id}/recettes/{nom}/capture",
+            post(recettes::api::capture),
+        )
+        .route(
             "/api/projects/{id}/recettes/{nom}/lancer",
             post(recettes::api::lancer),
         )
@@ -550,7 +564,26 @@ pub fn random_token() -> String {
     )
 }
 
-/// Lance le serveur et la sauvegarde périodique, jusqu'à Ctrl+C.
+/// Attend qu'on demande au moteur de s'arrêter : Ctrl+C, ou le signal que
+/// envoient `kill`, systemd et la fermeture de la session.
+async fn fin_demandee() {
+    use tokio::signal::unix::{SignalKind, signal};
+    let attendre = |sorte| async move {
+        match signal(sorte) {
+            Ok(mut s) => {
+                s.recv().await;
+            }
+            Err(_) => std::future::pending().await,
+        }
+    };
+    tokio::select! {
+        () = attendre(SignalKind::interrupt()) => {}
+        () = attendre(SignalKind::terminate()) => {}
+        () = attendre(SignalKind::hangup()) => {}
+    }
+}
+
+/// Lance le serveur et la sauvegarde périodique, jusqu'à ce qu'on l'arrête.
 pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()> {
     // Les serveurs MCP des agents se connectent au port réellement ouvert.
     state.inner.mcp.set_port(listener.local_addr()?.port());
@@ -568,10 +601,13 @@ pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()>
     state.planifier_sauvegardes(sauvegardes::PERIODE);
     state.appliquer_acces().await;
 
+    let arret = state.clone();
     let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(listener, app)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
+        .with_graceful_shutdown(async move {
+            fin_demandee().await;
+            // Les applications lancées ne survivent pas à Binome.
+            arret.eteindre_recettes().await;
         })
         .await?;
     state.flush_all();

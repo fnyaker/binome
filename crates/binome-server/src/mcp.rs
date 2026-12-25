@@ -662,10 +662,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 33);
-        assert_eq!(names(true).len(), 35);
-        assert_eq!(names(true)[..33], names(false)[..]);
-        assert_eq!(names(true)[33..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 34);
+        assert_eq!(names(true).len(), 36);
+        assert_eq!(names(true)[..34], names(false)[..]);
+        assert_eq!(names(true)[34..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[13..19],
             [
@@ -692,7 +692,8 @@ mod tests {
                 "lancer_recette",
                 "lire_journal",
                 "arreter_recette",
-                "capturer_apercu"
+                "capturer_apercu",
+                "demander_avis"
             ]
         );
         assert_eq!(
