@@ -4,3 +4,4 @@
 export { cadrer, montrer, naviguer, versPlan, zoomer } from "./vue";
 export { accrocher, boite, preparer, sceneVide, trouver, visible } from "./scene";
 export { lireDxf } from "./dxf";
+export { lireKicad, nomenclature } from "./kicad";

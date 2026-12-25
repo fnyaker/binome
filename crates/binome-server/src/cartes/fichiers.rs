@@ -550,10 +550,18 @@ pub(crate) async fn deposer(
 }
 
 /// Le modèle qui montre un fichier déposé, d'après son extension.
-const MODELES_DE_FICHIERS: [(&str, &[&str]); 3] = [
+const MODELES_DE_FICHIERS: [(&str, &[&str]); 5] = [
     ("tableau", &[".csv", ".tsv"]),
     ("diagramme", &[".mmd", ".mermaid"]),
     ("vue-2d", &[".dxf"]),
+    ("electronique", &[".kicad_sch", ".kicad_pcb"]),
+    (
+        "vue-3d",
+        &[
+            ".step", ".stp", ".stl", ".3mf", ".obj", ".glb", ".gltf", ".ply", ".iges", ".igs",
+            ".brep", ".brp",
+        ],
+    ),
 ];
 
 /// La carte d'un modèle livré, réglée sur le fichier déposé.

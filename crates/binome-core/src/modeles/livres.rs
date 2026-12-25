@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use super::Modele;
 
 /// `(modele.json, html, css, js)` de chaque modèle.
-const SOURCES: [(&str, &str, &str, &str); 9] = [
+const SOURCES: [(&str, &str, &str, &str); 11] = [
     (
         include_str!("../../livres/kanban/modele.json"),
         include_str!("../../livres/kanban/carte.html"),
@@ -35,6 +35,18 @@ const SOURCES: [(&str, &str, &str, &str); 9] = [
         include_str!("../../livres/vue-2d/carte.html"),
         include_str!("../../livres/vue-2d/carte.css"),
         include_str!("../../livres/vue-2d/carte.js"),
+    ),
+    (
+        include_str!("../../livres/vue-3d/modele.json"),
+        include_str!("../../livres/vue-3d/carte.html"),
+        include_str!("../../livres/vue-3d/carte.css"),
+        include_str!("../../livres/vue-3d/carte.js"),
+    ),
+    (
+        include_str!("../../livres/electronique/modele.json"),
+        include_str!("../../livres/electronique/carte.html"),
+        include_str!("../../livres/electronique/carte.css"),
+        include_str!("../../livres/electronique/carte.js"),
     ),
     (
         include_str!("../../livres/idees/modele.json"),
@@ -93,6 +105,8 @@ mod tests {
                 "graphique",
                 "diagramme",
                 "vue-2d",
+                "vue-3d",
+                "electronique",
                 "idees",
                 "apercu",
                 "navigateur",

@@ -129,6 +129,10 @@ describe("deBus et le flux", () => {
     expect(D.deBus({ valeur: 3, nom: "Tension" }, 5)).toEqual({ t: 5, valeurs: { Tension: 3 } });
     expect(D.deBus({ valeur: "x", nom: "" }, 5)).toEqual({ t: 5, valeurs: { Valeur: null } });
     expect(D.deBus({ valeur: 1, nom: 4 }, 5)).toEqual({ t: 5, valeurs: { Valeur: 1 } });
+    // Des mesures à plat, à côté de leur moment.
+    expect(D.deBus({ t: 9, tension: 3.3, courant: 0.1 }, 5)).toEqual({ t: 9, valeurs: { tension: 3.3, courant: 0.1 } });
+    for (const table of [{ t: 9 }, { tension: 3, courant: 1 }]) expect(D.estPoint(D.deBus(table, 5)), JSON.stringify(table)).toBe(false);
+    expect(() => D.deBus({ t: 9, tension: 3, nom: "x" }, 5)).toThrow("n'est pas une table");
     expect(D.deBus({ lignes: [{ a: 1 }] }, 5)).toEqual({ colonnes: [col("a", "nombre")], lignes: [[1]] });
     expect(() => D.deBus(null, 5)).toThrow("n'est pas une table");
     expect(D.estPoint({ t: 1, valeurs: {} })).toBe(true);
@@ -221,6 +225,7 @@ describe("les axes et les nombres", () => {
     expect(D.dateCourte(minuit, jour)).toMatch(/^25 déc\.?$/);
     expect(D.dateCourte(minuit, 3 * jour)).toMatch(/^25 déc\.?$/);
     expect(D.dateCourte(minuit, 600_000)).toBe("00:00:00");
+    expect(D.dateCourte(ici(2026, 11, 25, 14), jour)).toBe("14:00");
     for (const [m, s, dit] of [[30, 0, "00:30"], [0, 30, "00:00"]] as const) expect(D.dateCourte(ici(2026, 11, 25, 0, m, s), jour)).toBe(dit);
     expect(D.dateCourte(t, 367 * jour)).toMatch(/^déc\.? 2026$/);
   });

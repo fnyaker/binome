@@ -1,0 +1,32 @@
+{
+  "id": "vue-3d",
+  "nom": "Vue 3D",
+  "version": 1,
+  "description": "Une pièce ou un assemblage à tourner, couper et mesurer : STEP, STL, 3MF, OBJ, glTF, PLY, IGES ou BREP.",
+  "aide": "La carte montre le fichier et le suit quand il change, sans bouger la vue. Une pièce choisie part par son nom sur le sujet selection ({ \"ids\": [\"Couvercle\"], \"sorte\": \"piece\" }), et une pièce choisie ailleurs s'y éclaire : donne des noms clairs aux pièces. Les mesures sont dans l'état : \"mesure:<id>\" vaut { \"nom\": \"Largeur\", \"a\": [x, y, z], \"b\": [x, y, z] }, dans l'unité du fichier, z vers le haut ; écris-les avec modifier_carte (etat), null en supprime une. La clé unite (\"mm\", \"cm\", \"m\", \"po\") dit l'unité d'un fichier qui n'en a pas (STL, OBJ, PLY). Avec publie, les mesures partent en table (Cote, Valeur, Unité) à chaque changement.",
+  "largeur": 640,
+  "hauteur": 460,
+  "parametres": [
+    {
+      "nom": "fichier",
+      "libelle": "Fichier",
+      "sorte": "fichier",
+      "motif": "**/*.{step,stp,stl,3mf,obj,glb,gltf,ply,iges,igs,brep,brp}",
+      "aide": "Une pièce, relative au dossier de travail : meca/boitier.step."
+    },
+    { "nom": "publie", "libelle": "Publier les mesures sur le sujet", "sorte": "sujet", "aide": "Facultatif : un Tableau ou un Graphique qui écoute ce sujet les reçoit." },
+    {
+      "nom": "selection",
+      "libelle": "Partager la pièce choisie sur le sujet",
+      "sorte": "sujet",
+      "defaut": "projet/selection",
+      "aide": "Une pièce choisie ici s'éclaire dans les autres cartes du sujet, et l'inverse. Vide : la carte garde son choix pour elle."
+    }
+  ],
+  "manifeste": {
+    "bibliotheques": ["trois", "occt"],
+    "fichiers": ["{{fichier}}"],
+    "publie": { "{{publie}}": "table", "{{selection}}": "selection" },
+    "ecoute": { "{{selection}}": "selection" }
+  }
+}

@@ -1,5 +1,5 @@
 import { type FrameLocator, type Page, expect, test } from "@playwright/test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 // Les cartes Graphique, Diagramme et Vue 2D (docs/modeles.md) : de vrais
@@ -250,16 +250,20 @@ test("une image sans échelle se règle d'après une longueur connue, et un fich
 test.describe("au téléphone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test("les trois cartes tiennent dans l'écran, et vides elles disent quoi faire", async ({ page }) => {
+  test("les cartes tiennent dans l'écran, et vides elles disent quoi faire", async ({ page }) => {
     test.setTimeout(60_000);
     const { outil, ecrire } = await nouveauProjet(page, "Dessins étroits");
     ecrire("a.csv", "mois;ventes;achats\njanvier;12;8\nfévrier;19;11\nmars;7;9\n");
     ecrire("a.mmd", "flowchart TD\n  a[Mesurer] --> b{Bon ?}\n  b -- oui --> c[Garder]\n  b -- non --> a\n");
     ecrire("a.dxf", DXF(100));
+    ecrire("a.stl", "solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 3 0 0\nvertex 0 2 1\nendloop\nendfacet\nendsolid a\n");
+    ecrire("a.kicad_sch", readFileSync(join(import.meta.dirname, "exemples", "alim.kicad_sch")));
     const cas = [
       ["graphique", "a.csv", "#graphe canvas, canvas", "Dessiner"],
       ["diagramme", "a.mmd", "#dessin svg", "Organigramme"],
       ["vue-2d", "a.dxf", "#toile", "Choisir un fichier"],
+      ["vue-3d", "a.stl", "#toile", "Choisir un fichier"],
+      ["electronique", "a.kicad_sch", "#toile", "Choisir un fichier"],
     ];
     const ouverte = page.locator(".carte-ouverte");
     const c = page.frameLocator(".carte-ouverte iframe");

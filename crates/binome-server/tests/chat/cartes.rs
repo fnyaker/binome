@@ -1458,6 +1458,16 @@ async fn the_card_origin_serves_the_theme_the_bridge_and_the_libraries() {
         ("/pont.js".to_string(), "text/javascript"),
         ("/bibliotheques/d3.js".to_string(), "text/javascript"),
         ("/bibliotheques/chart.js".to_string(), "text/javascript"),
+        ("/bibliotheques/trois.js".to_string(), "text/javascript"),
+        ("/bibliotheques/occt.js".to_string(), "text/javascript"),
+        (
+            "/bibliotheques/occt-import-js.js".to_string(),
+            "text/javascript",
+        ),
+        (
+            "/bibliotheques/occt-import-js.wasm".to_string(),
+            "application/wasm",
+        ),
         (format!("/assets/{police}"), "font/woff2"),
     ] {
         let r = get(path.clone()).await;
