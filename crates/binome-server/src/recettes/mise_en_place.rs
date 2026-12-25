@@ -8,6 +8,7 @@ use binome_core::recettes::proposer::proposer;
 use binome_core::recettes::{FICHIER, IGNORES, MONTRER, Recette, Recettes};
 use serde::{Deserialize, Serialize};
 
+use super::Ailleurs;
 use crate::fichiers::Racines;
 use crate::room::Room;
 
@@ -77,7 +78,22 @@ impl Room {
 
     /// Le fichier des recettes du projet ; `None` s'il n'existe pas.
     pub(crate) fn recettes(&self) -> Result<Option<Recettes>, String> {
-        let racines = self.racines_recettes()?;
+        self.recettes_dans(None)
+    }
+
+    fn racines_dans(&self, ailleurs: Option<&Ailleurs>) -> Result<Racines, String> {
+        match ailleurs {
+            Some(a) => Racines::nouvelles(&a.dossier, &[]),
+            None => self.racines_recettes(),
+        }
+    }
+
+    /// Celles d'une copie de travail : l'agent a pu les changer.
+    pub(crate) fn recettes_dans(
+        &self,
+        ailleurs: Option<&Ailleurs>,
+    ) -> Result<Option<Recettes>, String> {
+        let racines = self.racines_dans(ailleurs)?;
         if racines.travail().join(FICHIER).symlink_metadata().is_err() {
             return Ok(None);
         }
@@ -88,7 +104,14 @@ impl Room {
 
     /// Des recettes proposées d'après les fichiers du projet.
     pub(crate) fn proposer_recettes(&self) -> Result<Recettes, String> {
-        Ok(proposees(&self.racines_recettes()?, ""))
+        self.proposer_recettes_dans(None)
+    }
+
+    pub(crate) fn proposer_recettes_dans(
+        &self,
+        ailleurs: Option<&Ailleurs>,
+    ) -> Result<Recettes, String> {
+        Ok(proposees(&self.racines_dans(ailleurs)?, ""))
     }
 
     /// Les applications reconnues dans les sous-dossiers, quand rien ne dit

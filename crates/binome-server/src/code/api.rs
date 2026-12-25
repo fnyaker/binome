@@ -10,9 +10,10 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use binome_core::{Actor, ActorKind};
 use binome_store::versions::{MAX_VERSIONS, Proposition, Version};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::actions::{Annulation, Base, Enregistre};
+use super::copies::{Copie, MiseAJour, Reprise, noms};
 use super::lecture::{Fichier, Liste, Paire, Trouves};
 use super::propositions::Demande;
 use super::{Code, Echec, invalide};
@@ -304,6 +305,116 @@ async fn retirer(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Une copie de travail et où en est son agent.
+#[derive(Serialize)]
+struct CopieVue {
+    #[serde(flatten)]
+    copie: Copie,
+    /// L'agent est encore dans le projet.
+    vivant: bool,
+    /// Il travaille : sa copie change encore.
+    occupe: bool,
+}
+
+async fn copies(State(s): State<AppState>, Path(id): Path<String>) -> Rendu<Json<Vec<CopieVue>>> {
+    let room = s.room(&id)?;
+    let copies = sur(&room, |c| c.copies()).await?;
+    let agents = room.chat().project().map(|p| p.agents).unwrap_or_default();
+    let vues = copies.into_iter().map(|copie| CopieVue {
+        vivant: agents.iter().any(|a| a.id == copie.id),
+        occupe: room.chat().is_busy(&copie.id),
+        copie,
+    });
+    Ok(Json(vues.collect()))
+}
+
+async fn paire_copie(
+    State(s): State<AppState>,
+    Path((id, copie)): Path<(String, String)>,
+    Query(q): Query<Ou>,
+) -> Rendu<Json<Paire>> {
+    sur(&*s.room(&id)?, move |c| c.paire_copie(&copie, &q.chemin))
+        .await
+        .map(Json)
+}
+
+/// On ne touche pas à la copie d'un agent qui y travaille.
+fn copie_au_repos(room: &Room, agent: &str) -> Result<(), Echec> {
+    if !room.chat().is_busy(agent) {
+        return Ok(());
+    }
+    Err(Echec::Refus(
+        StatusCode::CONFLICT,
+        format!(
+            "{} travaille dans cette copie : attends la fin de son tour, ou arrête-le.",
+            room.chat().agent_name(agent)
+        ),
+    ))
+}
+
+#[derive(Deserialize)]
+struct Reprendre {
+    chemins: Option<Vec<String>>,
+    sceau: Option<String>,
+}
+
+async fn reprendre_copie(
+    State(s): State<AppState>,
+    Path((id, copie)): Path<(String, String)>,
+    Json(r): Json<Reprendre>,
+) -> Rendu<Json<Vec<String>>> {
+    let room = s.room(&id)?;
+    copie_au_repos(&room, &copie)?;
+    let message = room.chat().dernier_message(&copie);
+    sur(&room, move |c| {
+        let resume = format!("Travail de {}", c.copie(&copie)?.nom);
+        let faits = c.reprendre_copie(&Reprise {
+            cle: copie.clone(),
+            chemins: r.chemins,
+            sceau: r.sceau,
+            resume,
+            message,
+            essai: false,
+        })?;
+        let avis = format!(
+            "L'humain a repris dans le projet, depuis ta copie : {}.",
+            noms(&faits)
+        );
+        c.prevenir_copie(&copie, avis)?;
+        Ok(faits)
+    })
+    .await
+    .map(Json)
+}
+
+async fn avancer_copie(
+    State(s): State<AppState>,
+    Path((id, copie)): Path<(String, String)>,
+) -> Rendu<Json<MiseAJour>> {
+    let room = s.room(&id)?;
+    copie_au_repos(&room, &copie)?;
+    sur(&room, move |c| {
+        let fait = c.mettre_a_jour_copie(&copie)?;
+        if !fait.est_vide() {
+            c.prevenir_copie(&copie, fait.texte())?;
+        }
+        Ok(fait)
+    })
+    .await
+    .map(Json)
+}
+
+async fn effacer_copie(
+    State(s): State<AppState>,
+    Path((id, copie)): Path<(String, String)>,
+) -> Rendu<StatusCode> {
+    let room = s.room(&id)?;
+    copie_au_repos(&room, &copie)?;
+    room.arreter_recettes_en_copie(|agent| agent == copie);
+    sur(&room, move |c| c.effacer_copie(&copie)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Les routes, à poser derrière le jeton.
 pub(crate) fn routes() -> Router<AppState> {
     let base = "/api/projects/{id}/code";
@@ -317,6 +428,11 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(&route("versions"), get(versions))
         .route(&route("versions/{version}/fichier"), get(paire))
         .route(&route("versions/{version}/annuler"), post(annuler))
+        .route(&route("copies"), get(copies))
+        .route(&route("copies/{copie}"), delete(effacer_copie))
+        .route(&route("copies/{copie}/fichier"), get(paire_copie))
+        .route(&route("copies/{copie}/reprendre"), post(reprendre_copie))
+        .route(&route("copies/{copie}/mettre-a-jour"), post(avancer_copie))
         .route(&route("propositions"), get(propositions).post(proposer))
         .route(&route("propositions/{proposition}"), delete(retirer))
         .layer(DefaultBodyLimit::max(MAX_CORPS))

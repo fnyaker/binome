@@ -2,6 +2,7 @@
 //! tout ce qu'il lance, son journal borné et sans secrets, son état.
 
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -84,6 +85,8 @@ pub(crate) struct Execution {
     pub(crate) definition: Recette,
     /// L'agent qui l'a lancée ; absent : l'humain.
     pub(crate) agent: Option<String>,
+    /// La copie de travail où elle tourne ; absente : le projet.
+    pub(super) ailleurs: Option<PathBuf>,
     debut: Instant,
     vie: Mutex<Vie>,
     etat: watch::Sender<Etat>,
@@ -93,12 +96,18 @@ pub(crate) struct Execution {
 }
 
 impl Execution {
-    pub(super) fn nouvelle(nom: &str, definition: Recette, agent: Option<&str>) -> Arc<Execution> {
+    pub(super) fn nouvelle(
+        nom: &str,
+        definition: Recette,
+        agent: Option<&str>,
+        ailleurs: Option<PathBuf>,
+    ) -> Arc<Execution> {
         Arc::new(Execution {
             id: binome_core::new_id(),
             recette: nom.to_string(),
             definition,
             agent: agent.map(String::from),
+            ailleurs,
             debut: Instant::now(),
             vie: Mutex::new(Vie {
                 journal: Journal::default(),
@@ -276,9 +285,13 @@ async fn vivre(
         }
         let room = room.upgrade().ok_or("Le projet est fermé.")?;
         room.chat()
-            .preparer_recette(recettes, &e.definition, e.agent.as_deref(), |etape| {
-                e.noter(etape)
-            })
+            .preparer_recette(
+                recettes,
+                &e.definition,
+                e.agent.as_deref(),
+                e.ailleurs.as_deref(),
+                |etape| e.noter(etape),
+            )
             .await
     };
     let lancement = tokio::select! {
@@ -454,7 +467,7 @@ mod tests {
     #[test]
     fn an_execution_says_where_it_is() {
         let d: Recette = serde_json::from_value(json!({ "commande": "x" })).unwrap();
-        let e = Execution::nouvelle("a", d, None);
+        let e = Execution::nouvelle("a", d, None, None);
         assert!(!e.sur_le_pc(), "on ne le sait qu'au lancement");
         assert!(!e.arretee());
         e.arreter();
@@ -479,7 +492,7 @@ mod tests {
     #[test]
     fn an_agent_is_told_once() {
         let d: Recette = serde_json::from_value(json!({ "commande": "x" })).unwrap();
-        let e = Execution::nouvelle("a", d.clone(), Some("a1"));
+        let e = Execution::nouvelle("a", d.clone(), Some("a1"), None);
         assert_eq!(e.a_prevenir(), None, "il attend encore");
         assert!(e.prevenir_a_la_fin());
         e.finir(Etat::Echouee, Some(2));
@@ -487,7 +500,7 @@ mod tests {
         assert_eq!(e.a_prevenir(), None);
         assert!(!e.prevenir_a_la_fin(), "déjà finie : il lit le résultat");
         // Un arrêt voulu ne réveille personne.
-        let e = Execution::nouvelle("a", d, Some("a1"));
+        let e = Execution::nouvelle("a", d, Some("a1"), None);
         assert!(e.prevenir_a_la_fin());
         e.finir(Etat::Arretee, None);
         assert_eq!(e.a_prevenir(), None);
@@ -496,7 +509,7 @@ mod tests {
     #[test]
     fn only_a_dismissed_failure_becomes_stopped() {
         let d: Recette = serde_json::from_value(json!({ "commande": "x" })).unwrap();
-        let e = Execution::nouvelle("a", d, None);
+        let e = Execution::nouvelle("a", d, None, None);
         e.oublier_echec();
         assert_eq!(e.etat(), Etat::Preparation);
         for etat in [Etat::Echouee, Etat::TropLongue] {

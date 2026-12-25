@@ -144,6 +144,8 @@ pub(crate) struct Arbre {
     pub(crate) fichiers: BTreeMap<String, Fiche>,
     /// Les dossiers, celui du départ compris.
     pub(crate) dossiers: Vec<String>,
+    /// Les liens, jamais suivis.
+    pub(crate) liens: Vec<String>,
     /// Tout n'a pas été vu.
     pub(crate) tronque: bool,
 }
@@ -219,6 +221,7 @@ fn descendre(
                 }
             }
             FileType::Directory => arbre.tronque = true,
+            FileType::Symlink => arbre.liens.push(chemin),
             _ => {}
         }
     }
@@ -462,6 +465,8 @@ mod tests {
         symlink(dehors.path().join("secret"), d.path().join("lien")).unwrap();
         symlink("..", d.path().join("a/boucle")).unwrap();
         assert_eq!(vus(&d, ""), ["a/b/c", "d"]);
+        let a = parcourir(d.path(), "").unwrap();
+        assert_eq!(a.liens, ["a/boucle", "a/trou", "lien"]);
         assert!(parcourir(d.path(), "a/trou").is_err());
         assert!(parcourir(d.path(), "absent").is_err());
         let compte = |max: usize| {

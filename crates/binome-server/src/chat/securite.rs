@@ -29,7 +29,7 @@ pub(crate) const ARCHIVED_TOOL_TEXT: &str =
     "Le projet est archivé : il est en lecture seule pour les agents.";
 
 /// Les outils MCP qui écrivent : refusés dans un projet archivé.
-pub(crate) const WRITE_TOOLS: [&str; 27] = [
+pub(crate) const WRITE_TOOLS: [&str; 29] = [
     "ecrire",
     "observer_element",
     "ne_plus_observer",
@@ -54,6 +54,8 @@ pub(crate) const WRITE_TOOLS: [&str; 27] = [
     "repondre_proposition",
     "commiter",
     "pousser",
+    "mettre_a_jour_copie",
+    "rendre_copie",
     "creer_flux",
     "modifier_flux",
     "lancer_flux",
@@ -78,6 +80,7 @@ pub(crate) fn kind_label(kind: ApprovalKind) -> &'static str {
         ApprovalKind::Network => "Accès réseau nouveau",
         ApprovalKind::Flow => "Flux créé par un agent",
         ApprovalKind::Card => "Écriture d'une carte",
+        ApprovalKind::Merge => "Travail d'un agent à reprendre",
     }
 }
 

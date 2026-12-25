@@ -69,6 +69,17 @@ pub enum BrowserAccess {
     Open,
 }
 
+/// Où un agent travaille (voir `docs/copies.md`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Workspace {
+    /// Dans le dossier du projet, avec les autres.
+    #[default]
+    Shared,
+    /// Dans sa propre copie : son travail revient une fois accepté.
+    Copy,
+}
+
 /// Limite d'une ressource d'un conteneur : le défaut prudent, aucune limite,
 /// ou une valeur (cœurs pour `cpus`, Mo pour `memory`). En JSON : `"auto"`,
 /// `"none"` ou un nombre.
@@ -175,6 +186,9 @@ pub struct Overrides {
     /// Où va le navigateur des agents (voir `docs/navigateur.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub browser: Option<BrowserAccess>,
+    /// Le dossier du projet, ou une copie à lui.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<Workspace>,
     /// Contexte max en jetons, pour tous les modèles (voir
     /// [`crate::contexte`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -270,6 +284,7 @@ pub struct Effective {
     pub network_allow: Vec<String>,
     pub network_block: Vec<String>,
     pub browser: BrowserAccess,
+    pub workspace: Workspace,
     pub observation_delay: u32,
     pub bus_rate: u32,
     /// Jamais vide.
@@ -366,6 +381,11 @@ impl Settings {
                 agent.map(|a| &a.network_block),
             ),
             browser: value(&self.browser, &project.browser, agent.map(|a| &a.browser)),
+            workspace: value(
+                &self.workspace,
+                &project.workspace,
+                agent.map(|a| &a.workspace),
+            ),
             observation_delay: value(
                 &self.observation_delay,
                 &project.observation_delay,
@@ -934,6 +954,31 @@ mod tests {
     }
 
     #[test]
+    fn an_agent_works_in_the_project_unless_a_level_gives_it_a_copy() {
+        let app = Settings::default();
+        let rien = Overrides::default();
+        assert_eq!(app.effective(&rien, None).workspace, Workspace::Shared);
+        let copie = Overrides {
+            workspace: Some(Workspace::Copy),
+            ..Default::default()
+        };
+        assert_eq!(app.effective(&copie, None).workspace, Workspace::Copy);
+        let e = app.effective(&copie, Some(&rien));
+        assert_eq!(e.workspace, Workspace::Copy, "l'agent hérite");
+        let ici = Overrides {
+            workspace: Some(Workspace::Shared),
+            ..Default::default()
+        };
+        let e = app.effective(&copie, Some(&ici));
+        assert_eq!(e.workspace, Workspace::Shared);
+        assert_eq!(
+            serde_json::to_value(&copie).unwrap(),
+            serde_json::json!({ "workspace": "copy" })
+        );
+        assert!(validate_overrides(&copie, true).is_ok());
+    }
+
+    #[test]
     fn the_browser_follows_the_network_rules_unless_a_level_says_otherwise() {
         let app = Settings::default();
         let e = app.effective(&Overrides::default(), None);
@@ -1300,7 +1345,8 @@ mod tests {
                 "push",
                 "network",
                 "flow",
-                "card"
+                "card",
+                "merge"
             ]
         );
         for (mode, text) in [

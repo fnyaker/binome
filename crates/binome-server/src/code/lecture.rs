@@ -212,10 +212,10 @@ pub(crate) struct Trouves {
 /// L'avant et l'après d'un fichier dans une version.
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct Paire {
-    avant: Option<String>,
-    apres: Option<String>,
+    pub(super) avant: Option<String>,
+    pub(super) apres: Option<String>,
     /// Les deux se montrent (ou n'existaient pas).
-    garde: bool,
+    pub(super) garde: bool,
 }
 
 /// Le type d'une image, pour le navigateur.
