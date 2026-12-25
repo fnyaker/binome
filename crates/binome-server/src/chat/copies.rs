@@ -199,7 +199,7 @@ impl Chat {
             .filter(|f| faits.contains(&f.chemin))
             .collect();
         let vrai = reprise(false);
-        let titre = format!("Reprendre le travail de {nom} : {}", vrai.resume);
+        let titre = format!("{nom} rend son travail : {}", vrai.resume);
         self.approve_detail(agent, ApprovalKind::Merge, &titre, &liste(&montres))
             .await
             .map_err(|e| {

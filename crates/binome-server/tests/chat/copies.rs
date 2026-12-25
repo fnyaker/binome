@@ -81,7 +81,7 @@ async fn an_agent_in_its_copy_gives_its_work_back_once_accepted() {
         let ((texte, est_erreur), ()) = tokio::join!(rendre(), async {
             let p = c.expect("la demande", |v| v["type"] == "permission").await;
             assert_eq!(p["kind"], "merge");
-            assert_eq!(p["title"], "Reprendre le travail de Assistant : Fini");
+            assert_eq!(p["title"], "Assistant rend son travail : Fini");
             assert_eq!(
                 p["detail"],
                 "- a.txt (modifié, +1 −1)\n- b.txt (créé, +1 −0)"
@@ -165,7 +165,7 @@ async fn the_human_takes_updates_and_erases_a_copy() {
     assert_eq!(e.lu("a").unwrap(), "deux\n");
     assert_eq!(
         e.versions().await,
-        ["Assistant : Travail de Assistant [modifie a +1 -1]"]
+        ["Assistant : Repris depuis sa copie [modifie a +1 -1]"]
     );
     e.ecrire_fichier("p", "p\n");
     let (statut, fait) = e.sur_copie("POST", "/mettre-a-jour", json!({})).await;

@@ -103,6 +103,14 @@
 .code-extrait { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
 .code mark { background: var(--accent-wash); color: inherit; font-weight: 600; }
 
+/* ---- Copies ---- */
+.code-compte { min-width: 17px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--accent-surface); color: var(--on-accent); font-size: var(--size-11); line-height: 17px; text-align: center; }
+.code-copie-dit { padding: var(--space-4) var(--space-12) 0 var(--space-24); color: var(--text-dim); }
+.code-copie-dit.probleme { color: var(--danger); overflow-wrap: anywhere; }
+.code-copie-gestes { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-8); padding: var(--space-8) var(--space-8) 0 var(--space-12); }
+.code-copie-gestes > .icon { margin-left: auto; }
+.code [data-copie="À relire"] { color: var(--accent-ink); }
+
 /* ---- Changements et Git ---- */
 .code-ligne.haute { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-8); padding-block: var(--space-8); line-height: 1.4; }
 .code-ligne.sous { padding-left: var(--space-24); }

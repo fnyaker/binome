@@ -362,7 +362,8 @@ mod tests {
                 "Push Git",
                 "Accès réseau nouveau",
                 "Flux créé par un agent",
-                "Écriture d'une carte"
+                "Écriture d'une carte",
+                "Travail d'un agent à reprendre"
             ]
         );
     }

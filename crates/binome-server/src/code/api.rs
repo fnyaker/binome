@@ -367,12 +367,11 @@ async fn reprendre_copie(
     copie_au_repos(&room, &copie)?;
     let message = room.chat().dernier_message(&copie);
     sur(&room, move |c| {
-        let resume = format!("Travail de {}", c.copie(&copie)?.nom);
         let faits = c.reprendre_copie(&Reprise {
             cle: copie.clone(),
             chemins: r.chemins,
             sceau: r.sceau,
-            resume,
+            resume: "Repris depuis sa copie".into(),
             message,
             essai: false,
         })?;

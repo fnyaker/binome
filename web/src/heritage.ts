@@ -35,6 +35,7 @@ export type Cle =
   | "observationDelay"
   | "busRate"
   | "agentGuidance"
+  | "workspace"
   | "voiceEngine"
   | "voiceModel"
   | "voiceLanguage"
@@ -122,6 +123,11 @@ export const LANGUES = [
   { valeur: "ja", libelle: "japonais" },
 ];
 
+export const DOSSIERS_DE_TRAVAIL = [
+  { valeur: "shared", libelle: "celui du projet, le même pour tous" },
+  { valeur: "copy", libelle: "une copie pour chaque agent" },
+];
+
 const CONTENEURS = CONTAINER_CHOICES.map((c) => ({ valeur: c.value, libelle: c.label }));
 
 const APPROBATIONS: { kind: ApprovalKind; libelle: string }[] = [
@@ -132,10 +138,12 @@ const APPROBATIONS: { kind: ApprovalKind; libelle: string }[] = [
   { kind: "network", libelle: "Approbation : accès réseau nouveau" },
   { kind: "flow", libelle: "Approbation : flux créés par un agent" },
   { kind: "card", libelle: "Approbation : écritures des cartes" },
+  { kind: "merge", libelle: "Approbation : travail rendu depuis une copie" },
 ];
 
 export const REGLAGES: Reglage[] = [
   { cle: "agentGuidance", libelle: "Consigne des agents", agent: true, sorte: "consigne" },
+  { cle: "workspace", libelle: "Dossier de travail des agents", agent: true, sorte: "choix", choix: DOSSIERS_DE_TRAVAIL },
   { cle: "containers", libelle: "Conteneurs", agent: true, sorte: "choix", choix: CONTENEURS },
   { cle: "relayLimit", libelle: "Échanges entre agents avant pause", agent: false, sorte: "nombre", min: 1 },
   { cle: "subagentLimit", libelle: "Sous-agents par agent", agent: true, sorte: "nombre", min: 0 },
@@ -200,7 +208,7 @@ export function reglagesDe(niveau: "projet" | "agent"): Reglage[] {
 const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   {
     titre: "Travail des agents",
-    cles: ["agentGuidance", "relayLimit", "subagentLimit", "contextMax", "compactAt", "observationDelay"],
+    cles: ["agentGuidance", "workspace", "relayLimit", "subagentLimit", "contextMax", "compactAt", "observationDelay"],
   },
   { titre: "Conteneurs", cles: ["containers", "cpus", "memory"] },
   { titre: "Approbations", prefixe: "Approbation : ", cles: APPROBATIONS.map((a): Cle => `approvals.${a.kind}`) },
@@ -316,6 +324,7 @@ const CHAMPS = [
   "observationDelay",
   "busRate",
   "agentGuidance",
+  "workspace",
   "voiceEngine",
   "voiceModel",
   "voiceLanguage",

@@ -22,8 +22,10 @@ describe("le lien entre le fil et la carte Code", () => {
     l.ouvrir("a");
     l.citer(item);
     l.parler();
+    l.regler("x");
     expect(l.sansHistorique()).toBe(false);
-    const branches = { ouvrir: vi.fn(), citer: vi.fn(), parler: vi.fn(), sansHistorique: () => true };
+    expect(l.enCopie()).toBe(false);
+    const branches = { ouvrir: vi.fn(), citer: vi.fn(), parler: vi.fn(), sansHistorique: () => true, enCopie: () => true, regler: vi.fn() };
     l.brancher(branches);
     l.ouvrir("a", { de: 1, a: 2 });
     l.citer(item);
@@ -32,6 +34,9 @@ describe("le lien entre le fil et la carte Code", () => {
     l.parler();
     expect(branches.parler).toHaveBeenCalledTimes(1);
     expect(l.sansHistorique()).toBe(true);
+    expect(l.enCopie()).toBe(true);
+    l.regler("x");
+    expect(branches.regler.mock.calls).toEqual([["x"]]);
   });
 });
 

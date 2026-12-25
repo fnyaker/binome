@@ -25,10 +25,12 @@ import {
 } from "../code";
 import { type CodeApi, codeApi, dejaPris, introuvable } from "../codeApi";
 import { type Plage, garderVueCode, liaisonDe, vueCodeGardee } from "../liaisonCode";
+import { nombreARelire } from "../copies";
 import type { AgentNomme } from "../notifier";
 import type { ProjectSync } from "../sync";
 import ActionsCarte from "./ActionsCarte";
 import CodeChangements from "./CodeChangements";
+import CodeCopies, { type SuiviCopies, suivreCopies } from "./CodeCopies";
 import CodeDifference, { type SourceDiff } from "./CodeDifference";
 import CodeFichier from "./CodeFichier";
 import CodeFichiers from "./CodeFichiers";
@@ -49,10 +51,11 @@ const TRAINE_MS = 5000;
 /** Le temps de lire un avis et d'annuler. */
 const AVIS_MS = 12_000;
 
-type Onglet = "fichiers" | "changements" | "git";
+type Onglet = "fichiers" | "changements" | "copies" | "git";
 const ONGLETS: { id: Onglet; libelle: string; icone: NomIcone }[] = [
   { id: "fichiers", libelle: "Fichiers", icone: "dossier" },
   { id: "changements", libelle: "Changements", icone: "historique" },
+  { id: "copies", libelle: "Copies", icone: "reunion" },
   { id: "git", libelle: "Git", icone: "branche" },
 ];
 
@@ -103,6 +106,10 @@ export interface ContexteCode {
   dernierGit: { lire: () => EtatGit | null; poser: (g: EtatGit) => void };
   /** Le réglage « Versions des fichiers » est à zéro. */
   sansHistorique: () => boolean;
+  /** Les copies de travail des agents, si le projet en donne, et où ça se règle. */
+  copies: SuiviCopies;
+  enCopie: () => boolean;
+  regler: (reglage: string) => void;
 }
 
 export default function CodeVue(props: {
@@ -377,6 +384,7 @@ export default function CodeVue(props: {
     if (!e.ctrlKey) e.stopPropagation();
   };
 
+  const copies = suivreCopies(sync, api);
   let dernierGit: EtatGit | null = null;
   const ctx: ContexteCode = {
     sync,
@@ -412,6 +420,9 @@ export default function CodeVue(props: {
     parler: liaison.parler,
     dernierGit: { lire: () => dernierGit, poser: (g) => (dernierGit = g) },
     sansHistorique: liaison.sansHistorique,
+    copies,
+    enCopie: liaison.enCopie,
+    regler: liaison.regler,
   };
   const seulContenu = () => etroit() && !!contenu();
   /** Le contenu se recrée quand il montre autre chose, pas quand il change. */
@@ -457,15 +468,22 @@ export default function CodeVue(props: {
                   }}
                   // Pas l'écoute de Solid : les flèches n'arrivent pas jusqu'à la page.
                   on:keydown={(e: KeyboardEvent) => {
-                    const pas = { ArrowRight: 1, ArrowLeft: 2 }[e.key];
+                    const pas = { ArrowRight: 1, ArrowLeft: ONGLETS.length - 1 }[e.key];
                     if (!pas) return;
-                    const n = ONGLETS[(i + pas) % 3].id;
+                    const n = ONGLETS[(i + pas) % ONGLETS.length].id;
                     setOnglet(n);
                     document.getElementById(`${props.id}-${n}`)?.focus();
                   }}
                 >
                   <Icone nom={o.icone} taille={15} />
                   {o.libelle}
+                  <Show when={o.id === "copies" && nombreARelire(copies.liste() ?? [])}>
+                    {(n) => (
+                      <span class="code-compte" title={`${n()} à relire`}>
+                        {n()}
+                      </span>
+                    )}
+                  </Show>
                 </button>
               ))}
             </div>
@@ -530,6 +548,9 @@ export default function CodeVue(props: {
                 <Match when={onglet() === "changements"}>
                   <CodeChangements ctx={ctx} onTous={() => setChangementsDe(null)} travaille={travaille()} />
                 </Match>
+                <Match when={onglet() === "copies"}>
+                  <CodeCopies ctx={ctx} />
+                </Match>
                 <Match when={onglet() === "git"}>
                   <CodeGit ctx={ctx} />
                 </Match>
@@ -543,12 +564,13 @@ export default function CodeVue(props: {
                 keyed
                 fallback={
                   <div class="code-rien">
-                    <Icone nom={{ fichiers: "document", changements: "historique", git: "branche" }[onglet()] as NomIcone} taille={22} />
+                    <Icone nom={{ fichiers: "document", changements: "historique", copies: "reunion", git: "branche" }[onglet()] as NomIcone} taille={22} />
                     <p>
                       {
                         {
                           fichiers: "Choisis un fichier pour le lire ou le modifier.",
                           changements: "Choisis un changement pour voir ce qui a été écrit, bloc par bloc.",
+                          copies: "Choisis un fichier pour voir ce qu'un agent a changé dans sa copie, avant de le reprendre.",
                           git: "Choisis un fichier pour voir ce qui a changé depuis le dernier commit.",
                         }[onglet()]
                       }

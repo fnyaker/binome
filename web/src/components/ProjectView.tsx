@@ -74,6 +74,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     setVue("fil");
     setAttach((a) => ({ n: (a?.n ?? 0) + 1, items }));
   };
+  /** Le réglage que montrent les réglages du projet en s'ouvrant. */
+  const [aMontrer, setAMontrer] = createSignal<string>();
   const [dialog, setDialog] = createSignal<"settings" | "project" | "audit" | null>(null);
   /** Une fenêtre ouverte depuis le panneau du téléphone prend sa place. */
   const ouvrirFenetre = (d: "settings" | "project" | "audit") => {
@@ -138,6 +140,12 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     citer: (item) => joindre([item]),
     parler: () => joindre([]),
     sansHistorique: () => (info()?.codeHistory ?? reglages()?.codeHistory) === 0,
+    enCopie: () =>
+      (info()?.agents ?? []).some((a) => a.workspace === "copy") || (info()?.workspace ?? reglages()?.workspace) === "copy",
+    regler: (reglage) => {
+      setAMontrer(reglage);
+      setDialog("project");
+    },
   });
   const [vise, setVise] = createSignal<{ n: number; id: string } | null>(null);
   const voirApercu = (a: Pick<AvisAttendu, "canevas" | "carte">) => {
@@ -562,7 +570,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         <ProjectSettingsDialog
           project={info() as ProjectInfo}
           onSaved={(p) => setInfo(p)}
-          onClose={() => setDialog(null)}
+          montrer={aMontrer()}
+          onClose={() => (setDialog(null), setAMontrer(undefined))}
         />
       </Show>
       <Show when={aSupprimer()} keyed>

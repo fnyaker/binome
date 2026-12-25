@@ -8,6 +8,7 @@ exports[`rubriques des deux fenêtres > application, sur le PC : le plan 1`] = `
 Agents et modèles [agents, agent]
   Harness | modèle effort contexte max compacter détection par défaut claude codex opencode
   Consigne des agents | prompt instructions façon de travailler règles
+  Dossier de travail des agents | copie séparée worktree isoler parallèle
   Échanges entre agents avant pause | relais garde-fou
   Sous-agents par agent | 
   Délai des observations (ms) | 
@@ -19,6 +20,7 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Accès réseau nouveau | permission autoriser demander
   Approbation : Flux créé par un agent | permission autoriser demander
   Approbation : Écriture d'une carte | permission autoriser demander
+  Approbation : Travail d'un agent à reprendre | permission autoriser demander
   Conteneurs | podman docker isolation
   Processeurs par conteneur | cpu cœurs limite
   Mémoire par conteneur (Mo) | ram limite
@@ -92,6 +94,7 @@ exports[`rubriques des deux fenêtres > application, à distance : le plan 1`] =
 Agents et modèles [agents, agent]
   Harness | modèle effort contexte max compacter détection par défaut claude codex opencode
   Consigne des agents | prompt instructions façon de travailler règles
+  Dossier de travail des agents | copie séparée worktree isoler parallèle
   Échanges entre agents avant pause | relais garde-fou
   Sous-agents par agent | 
   Délai des observations (ms) | 
@@ -103,6 +106,7 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Accès réseau nouveau | permission autoriser demander
   Approbation : Flux créé par un agent | permission autoriser demander
   Approbation : Écriture d'une carte | permission autoriser demander
+  Approbation : Travail d'un agent à reprendre | permission autoriser demander
   Conteneurs | podman docker isolation
   Processeurs par conteneur | cpu cœurs limite
   Mémoire par conteneur (Mo) | ram limite
@@ -172,6 +176,7 @@ exports[`rubriques des deux fenêtres > projet : le plan 1`] = `
   Agents du projet | nom modèle effort contexte compacter dupliquable dossiers défaut ajouter retirer harness
 Comportement [comportement, reglages]
   Consigne des agents | hériter remplacer
+  Dossier de travail des agents | hériter remplacer
   Conteneurs | hériter remplacer
   Échanges entre agents avant pause | hériter remplacer
   Sous-agents par agent | hériter remplacer
@@ -184,6 +189,7 @@ Comportement [comportement, reglages]
   Approbation : accès réseau nouveau | hériter remplacer
   Approbation : flux créés par un agent | hériter remplacer
   Approbation : écritures des cartes | hériter remplacer
+  Approbation : travail rendu depuis une copie | hériter remplacer
   Réseau des conteneurs | hériter remplacer
   Réseau : listes cochées | hériter remplacer
   Réseau : domaines autorisés | hériter remplacer

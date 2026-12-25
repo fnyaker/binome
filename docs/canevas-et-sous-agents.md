@@ -116,7 +116,7 @@ Listés dans `tools/list` **seulement** pour un agent ordinaire (un dupliquable
 ou un sous-agent ne les voit pas ; s'il les appelle quand même : erreur de
 rôle ci-dessous, `isError: true`).
 
-- `creer_sous_agent { base, nom?, mission? }` :
+- `creer_sous_agent { base, nom?, mission?, copie? }` :
   - `base` : nom d'un agent dupliquable du projet (insensible à la casse).
     Inconnu → « Agent inconnu : « X ». Utilise lister_agents pour connaître les
     noms. » ; pas dupliquable → « « X » n'est pas dupliquable. Dupliquables : A,
@@ -131,6 +131,8 @@ rôle ci-dessous, `isError: true`).
     diffusion `{ type: "agents", agents: ProjectAgent[] }` à tous les onglets
     et message système dans le fil : « {appelant} a créé le sous-agent
     « {nom} » (copie de {base}). »
+  - `copie` : vrai, il travaille dans sa propre copie des fichiers ; faux, dans
+    le dossier du projet ; absent, comme la base (voir [copies.md](copies.md)).
   - `mission` (non vide) : ouvre un canal privé appelant + sous-agent (règles
     de `ouvrir_canal`) et y publie la mission au nom de l'appelant, ce qui
     réveille le sous-agent.
