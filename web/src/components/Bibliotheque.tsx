@@ -17,13 +17,16 @@ export default function Bibliotheque(props: {
   const [erreur, setErreur] = createSignal<string | null>(null);
   // Effacer un modèle ne se rattrape pas : le bouton demande une seconde fois.
   const [aEffacer, setAEffacer] = createSignal<ModeleInfo | null>(null);
+  const [occupe, setOccupe] = createSignal(false);
   const agir = async (f: () => Promise<unknown>) => {
     setErreur(null);
+    setOccupe(true);
     try {
       await f();
     } catch (e) {
       setErreur(errorText(e));
     }
+    setOccupe(false);
   };
   const effacer = (m: ModeleInfo) => {
     if (aEffacer() !== m) return setAEffacer(m);
@@ -59,11 +62,17 @@ export default function Bibliotheque(props: {
                       <p class="muted small">{m.description}</p>
                     </div>
                     <Show when={m.niveau !== "livre"}>
-                      <button class="small" onClick={() => effacer(m)}>
+                      <button
+                        class="small"
+                        aria-label={`${aEffacer() === m ? "Effacer pour de bon" : "Effacer"} ${m.nom}`}
+                        disabled={occupe()}
+                        onClick={() => effacer(m)}
+                        onBlur={() => setAEffacer(null)}
+                      >
                         {aEffacer() === m ? "Effacer pour de bon" : "Effacer"}
                       </button>
                     </Show>
-                    <button aria-label={`Poser ${m.nom}`} onClick={() => agir(() => props.onPoser(m))}>
+                    <button disabled={occupe()} aria-label={`Poser ${m.nom}`} onClick={() => agir(() => props.onPoser(m))}>
                       Poser
                     </button>
                   </li>
