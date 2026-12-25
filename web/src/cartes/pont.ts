@@ -31,6 +31,8 @@ export interface Hote {
   emettre(sujet: string, donnees: unknown, portee?: string): Promise<unknown>;
   /** S'abonne par le moteur : rend la dernière valeur du sujet, ou `null`. */
   ecouter(sujet: string): Promise<unknown>;
+  /** Lance un flux que le manifeste nomme : rend son résultat une fois fini. */
+  lancerFlux(nom: string, entree: unknown): Promise<unknown>;
   /** Les fichiers par le moteur (docs/cartes.md § 14) : `lire`, `url`
    * (`{ chemin }`), `lister`, `motif` (`{ motif }`). */
   fichiers(op: OpFichiers, args: Record<string, string>): Promise<unknown>;
@@ -150,6 +152,8 @@ export function creerPontHote(
       }
       case "bus.ecouter":
         return hote.ecouter(texteNonVide(a.sujet, "sujet"));
+      case "flux.lancer":
+        return hote.lancerFlux(texteNonVide(a.nom, "nom"), a.entree ?? {});
       case "fichiers.lire":
       case "fichiers.url":
         return hote.fichiers(op.slice("fichiers.".length) as OpFichiers, { chemin: texteNonVide(a.chemin, "chemin") });

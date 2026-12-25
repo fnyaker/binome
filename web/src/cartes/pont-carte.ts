@@ -93,7 +93,9 @@ export interface Binome {
   /** S'abonne à un sujet : `f(donnees, evenement)`, d'abord avec la dernière
    * valeur s'il y en a une ; rend de quoi se désabonner. */
   ecouter(sujet: string, f: (donnees: unknown, evenement: Evenement) => void): Promise<() => void>;
-  flux: { lancer(nom: string, entree?: unknown): Promise<never> };
+  /** Lance un flux de `manifeste.flux` : rend son résultat, une fois fini
+   * (docs/flux.md) ; l'échec du flux est une erreur. */
+  flux: { lancer(nom: string, entree?: unknown): Promise<unknown> };
   /** Les fichiers du manifeste (docs/cartes.md § 14). */
   fichiers: {
     /** Un texte, ou un ArrayBuffer pour un binaire. */
@@ -289,7 +291,6 @@ export function installerPont(init: Init, env: Environnement) {
   };
   const battement = setInterval(() => envoyer({ signal: "battement" }), BATTEMENT_MS);
 
-  const pasEncore = (texte: string) => () => Promise.reject(new Error(texte));
   /** Un appel du bus : son refus est déjà rangé par le moteur (champ bus) ;
    * marqué comme suivi, il ne remonte pas une seconde fois. */
   const appelBus = (op: string, args: Record<string, unknown>) => {
@@ -361,7 +362,7 @@ export function installerPont(init: Init, env: Environnement) {
       p.catch(() => {});
       return p;
     },
-    flux: { lancer: pasEncore("Les flux arrivent avec le chantier 11.") },
+    flux: { lancer: (nom, entree) => appeler("flux.lancer", { nom, entree: entree ?? {} }) },
     fichiers: {
       lire: async (chemin) => {
         const v = (await appeler("fichiers.lire", { chemin })) as Record<string, unknown>;

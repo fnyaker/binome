@@ -67,6 +67,12 @@ Images et captures [images, image]
   Clip : durée (secondes) | vidéo
   Clip : images gardées | vidéo
   Capturer l'écran partagé | raccourci touche clavier
+Flux [flux, flux]
+  Flux en même temps | exécutions limite automatisation
+  Durée d'une étape (minutes) | délai temps
+  Durée d'un flux (minutes) | délai temps
+  Flux lancés l'un par l'autre | sous-flux profondeur
+  Exécutions gardées par flux | historique journal
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas
@@ -141,6 +147,12 @@ Images et captures [images, image]
   Clip : durée (secondes) | vidéo
   Clip : images gardées | vidéo
   Capturer l'écran partagé | raccourci touche clavier
+Flux [flux, flux]
+  Flux en même temps | exécutions limite automatisation
+  Durée d'une étape (minutes) | délai temps
+  Durée d'un flux (minutes) | délai temps
+  Flux lancés l'un par l'autre | sous-flux profondeur
+  Exécutions gardées par flux | historique journal
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas
@@ -189,6 +201,11 @@ Comportement [comportement, reglages]
   Images par message | hériter remplacer
   Clip : durée (secondes) | hériter remplacer
   Clip : images gardées | hériter remplacer
+  Flux en même temps | hériter remplacer
+  Durée d'une étape (minutes) | hériter remplacer
+  Durée d'un flux (minutes) | hériter remplacer
+  Flux lancés l'un par l'autre | hériter remplacer
+  Exécutions gardées par flux | hériter remplacer
 Dossiers [dossiers, dossier]
   Dossier de travail | espace-agents
   Dossiers partagés | écriture lecture

@@ -4,6 +4,7 @@
 
 import type { Handoff, ModelContext, Overrides, Settings } from "./api";
 import type { AgentContext, HarnessCommand } from "./chat";
+import { type Fiche, declencheursDe, entreeDe, identifiant } from "./flux/modele";
 import { type Niveau, herite } from "./heritage";
 
 /** Seuil de compactage par défaut, en %. */
@@ -87,6 +88,13 @@ export function insertCommand(text: string, c: CommandCompletion, name: string):
   const after = text.slice(c.end);
   if (after.startsWith(" ")) return { text: before + after, caret: before.length + 1 };
   return { text: before + " " + after, caret: before.length + 1 };
+}
+
+/** Les flux qui se lancent par `/nom` (docs/flux.md). */
+export function commandesFlux(flux: Fiche[]): HarnessCommand[] {
+  return flux
+    .filter((f) => f.actif && declencheursDe(f).some((d) => d.genre === "commande"))
+    .map((f) => ({ name: identifiant(f.nom), description: f.description || f.nom, hint: entreeDe(f)[0]?.nom ?? null }));
 }
 
 /** Les commandes annoncées par les harness des agents `ids`, sans doublon. */

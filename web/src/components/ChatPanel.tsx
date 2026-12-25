@@ -23,7 +23,8 @@ import {
 import type { AvisAttendu } from "../apercu";
 import { etroite } from "../ecran";
 import { etapes, outilsDe, texteDe } from "../activite";
-import { commandesDe, completeCommand, insertCommand } from "../contexte";
+import { listerFlux } from "../flux/modele";
+import { commandesDe, commandesFlux, completeCommand, insertCommand } from "../contexte";
 import { avisDossiers, dossiersDe, fichiersDe, imagesDe, porteDesFichiers } from "../fichiers";
 import { dictee, remettre } from "../conversation";
 import { Inline, parseMarkdown } from "../markdown";
@@ -349,7 +350,10 @@ export default function ChatPanel(props: {
   const commandMenu = createMemo(() =>
     dismissed() || completion()
       ? null
-      : completeCommand(text(), caret(), commandesDe(chat().commands, to().map((a) => a.id))),
+      : completeCommand(text(), caret(), [
+          ...commandesFlux(listerFlux(sync.state)),
+          ...commandesDe(chat().commands, to().map((a) => a.id)),
+        ]),
   );
   let input: HTMLTextAreaElement | undefined;
   /** Insère des mots (dictée) au curseur du champ. */

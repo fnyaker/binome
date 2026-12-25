@@ -290,7 +290,7 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 19);
+    expect(agentSeul.length).toBe(projet.length - 24);
     // C'est l'humain qui dépose.
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
@@ -476,6 +476,7 @@ describe("réglages rangés par thème", () => {
       "Dicter",
       "Converser",
       "Images et captures",
+      "Flux",
       "Sauvegardes",
     ]);
     expect(parTheme("agent").map((t) => t.titre)).toEqual([

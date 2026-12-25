@@ -26,6 +26,7 @@ beforeEach(() => {
     demander: vi.fn(async () => {}),
     emettre: vi.fn(async () => ({ sujet: "x", horodatage: 1 })),
     ecouter: vi.fn(async () => null),
+    lancerFlux: vi.fn(async () => "fait"),
     fichiers: vi.fn(async (op: string) => ({ op })),
     ecrireFichier: vi.fn(async () => {}),
     echap: vi.fn(),
@@ -205,6 +206,14 @@ describe("le bus d'événements", () => {
     hote.emettre.mockRejectedValueOnce(new Error("Trop d'événements : 50 par seconde au plus."));
     expect(await appel(5, "bus.emettre", { sujet: "x" })).toEqual(ko(5, "Trop d'événements : 50 par seconde au plus."));
     expect(hote.emettre).toHaveBeenCalledTimes(3);
+  });
+
+  it("lance un flux par le moteur, avec une entrée ou sans", async () => {
+    expect(await appel(1, "flux.lancer", { nom: "Tri", entree: { x: 1 } })).toEqual(ok(1, "fait"));
+    expect(hote.lancerFlux).toHaveBeenLastCalledWith("Tri", { x: 1 });
+    expect(await appel(2, "flux.lancer", { nom: "Tri" })).toEqual(ok(2, "fait"));
+    expect(hote.lancerFlux).toHaveBeenLastCalledWith("Tri", {});
+    expect(await appel(3, "flux.lancer", {})).toEqual(ko(3, "« nom » doit être un texte non vide."));
   });
 
   it("s'abonne par le moteur, qui rend la dernière valeur", async () => {

@@ -10,6 +10,7 @@ import { creerGarde } from "../cartes/garde";
 import { joignable, voisinage } from "../cartes/voisinage";
 import { type ElementLu, type Hote, creerPontHote } from "../cartes/pont";
 import type { ErreurCarte } from "../cartes/pont-carte";
+import { lancerDeCarte } from "../flux/lancer";
 import { marqueModele } from "../modeles";
 import { compter } from "../mots";
 import * as S from "../schema";
@@ -120,6 +121,7 @@ export default function CarteVue(props: PropsCarte) {
       sync.edit((d) => S.resizeElement(d, props.id, largeur, hauteur), "taille de la carte", props.id),
     modifier: (element, champs) => api.carte.modifier(sync.projectId, props.id, element, champs),
     demander: (question, agent) => api.carte.demander(sync.projectId, props.id, question, agent),
+    lancerFlux: (nom, entree) => lancerDeCarte(sync, props.id, nom, entree),
     // Le moteur range lui-même un refus du bus (champ bus) : l'en-tête le montre.
     emettre: (sujet, donnees, portee) =>
       api.carte.emettre(sync.projectId, props.id, sujet, donnees, portee).catch((e: Error) => {

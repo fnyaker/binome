@@ -2,6 +2,8 @@
 
 import type { Recette, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
+import type { Flux, Probleme } from "./flux/modele";
+import type { Recit } from "./flux/recits";
 
 const TOKEN_KEY = "binome.token";
 
@@ -752,6 +754,43 @@ export const modelesApi = {
 const routeRecettes = (projet: string, nom = "", reste = "") =>
   `/api/projects/${encodeURIComponent(projet)}/recettes${nom && `/${encodeURIComponent(nom)}`}${reste}`;
 
+const routeFlux = (projet: string, reste: string) => `/api/projects/${encodeURIComponent(projet)}/flux${reste}`;
+type Lancee = Promise<{ execution: string }>;
+
+/** Les flux de travail (docs/flux.md § 8). Les dessiner passe par le document. */
+export const fluxApi = {
+  /** Ce qui ne va pas, et où le moteur rangerait les étapes. */
+  verifier: (projet: string, flux: Flux) =>
+    appelCarte<{ problemes: Probleme[]; places: Record<string, [number, number]> }>(routeFlux(projet, "/verifier"), flux),
+  lancer: (projet: string, flux: string, entree: unknown): Lancee =>
+    appelCarte(routeFlux(projet, `/${flux}/lancer`), { entree }),
+  /** Lance un flux au nom d'une carte, qui doit y avoir droit. */
+  deCarte: (projet: string, carte: string, nom: string, entree: unknown): Lancee =>
+    appelCarte(routeCarte(projet, carte, "/flux"), { nom, entree }),
+  /** Exécute une seule étape, avec des valeurs d'exemple. */
+  essayer: (projet: string, flux: string, etape: string, exemple: { entree: unknown; precedent: unknown; etapes: Record<string, unknown> }): Lancee =>
+    appelCarte(routeFlux(projet, `/${flux}/etapes/${etape}/essayer`), exemple),
+  valider: (projet: string, flux: string, humain: Actor) => appelCarte<void>(routeFlux(projet, `/${flux}/valider`), humain),
+  executions: (projet: string, flux?: string) =>
+    appelCarte<Recit[]>(routeFlux(projet, `/executions${flux ? `?flux=${flux}` : ""}`), undefined, "GET"),
+  /** Une exécution avec toutes ses valeurs. */
+  recit: (projet: string, execution: string) => appelCarte<Recit>(routeFlux(projet, `/executions/${execution}`), undefined, "GET"),
+  arreter: (projet: string, execution: string) => appelCarte<void>(routeFlux(projet, `/executions/${execution}/arreter`), {}),
+  relancer: (projet: string, execution: string): Lancee => appelCarte(routeFlux(projet, `/executions/${execution}/relancer`), {}),
+  repondre: (projet: string, execution: string, etape: string, valeur: unknown) =>
+    appelCarte<void>(routeFlux(projet, `/executions/${execution}/repondre`), { etape, valeur }),
+  modeles: () => appelCarte<ModelesFlux>("/api/flux/modeles", undefined, "GET"),
+  /** Garde ce flux pour tous les projets, ou l'oublie. */
+  garder: (flux: Flux) => appelCarte<void>("/api/flux/modeles", flux, "PUT"),
+  oublier: (id: string) => appelCarte<void>(`/api/flux/modeles/${encodeURIComponent(id)}`, undefined, "DELETE"),
+};
+
+/** Les flux à copier dans un projet. */
+export interface ModelesFlux {
+  livres: { id: string; flux: Flux }[];
+  communs: { id: string; flux: Flux }[];
+}
+
 /** Les recettes du projet et son aperçu (docs/apercu.md). */
 export const recettesApi = {
   lister: (projet: string) => appelCarte<TableauRecettes>(routeRecettes(projet)),
@@ -842,6 +881,7 @@ export const api = {
   images: imagesApi,
   modeles: modelesApi,
   recettes: recettesApi,
+  flux: fluxApi,
   deposer,
   listProjects: () => call<ProjectInfo[]>("/api/projects"),
   createProject: (name: string) =>

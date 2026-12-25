@@ -12,6 +12,7 @@ import { Annulation } from "./annulation";
 import { Actor, wsUrl } from "./api";
 import type { ChoixAvis, Execution } from "./apercu";
 import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, ImageRef, applyChat, emptyChat } from "./chat";
+import { type MessageFlux, type Recit, enCours, recevoir } from "./flux/recits";
 import { messageNotifier } from "./notifier";
 import { ProjectJSON, emptyProject, removeElement } from "./schema";
 
@@ -43,6 +44,7 @@ type ServerMsg =
   | ({ type: "bus" } & MessageBus)
   | { type: "fichiers"; changements: FichiersCarte[] }
   | { type: "recettes"; executions: Execution[] }
+  | ({ type: "flux" } & MessageFlux)
   | ({ type: "ecriture" } & Ecriture)
   | ChatServerMsg;
 
@@ -83,6 +85,8 @@ export class ProjectSync {
   readonly readOnly: () => boolean;
   /** Les recettes lancées, telles que le moteur les annonce (docs/apercu.md). */
   readonly executions: () => Execution[];
+  /** Les exécutions des flux, la plus récente d'abord (docs/flux.md). */
+  readonly flux: () => Recit[];
   /** Conversation avec les agents : messages, états des agents, autorisations. */
   readonly chat: () => ChatState;
 
@@ -93,6 +97,7 @@ export class ProjectSync {
   private setPeers: (f: (p: Record<string, Peer>) => Record<string, Peer>) => void;
   private setClosedReason: (r: string) => void;
   private setExecutions: (e: Execution[]) => void;
+  private setFlux: (f: (l: Recit[]) => Recit[]) => void;
   private setChat: (f: (c: ChatState) => ChatState) => void;
 
   private ws: WebSocket | null = null;
@@ -106,6 +111,7 @@ export class ProjectSync {
   /** Annoncées depuis cette connexion ? */
   private recettesRecues?: boolean;
   private abonnesRecettes = new Set<(executions: Execution[]) => void>();
+  private abonnesFlux = new Set<() => void>();
   private pendingPresence: PresenceState | null = null;
 
   constructor(
@@ -123,6 +129,7 @@ export class ProjectSync {
     [this.closedReason, this.setClosedReason] = createSignal<string | null>(null);
 
     [this.executions, this.setExecutions] = createSignal<Execution[]>([]);
+    [this.flux, this.setFlux] = createSignal<Recit[]>([]);
     [this.chat, this.setChat] = createSignal<ChatState>(emptyChat());
 
     this.undo = new Annulation(this.doc);
@@ -208,6 +215,20 @@ export class ProjectSync {
   surRecettes(f: (executions: Execution[]) => void): () => void {
     this.abonnesRecettes.add(f);
     return () => this.abonnesRecettes.delete(f);
+  }
+
+  /** Attend la fin de cette exécution d'un flux, annoncée par le moteur. */
+  finDuFlux(id: string): Promise<void> {
+    return new Promise((ok) => {
+      const voir = () => {
+        const r = this.flux().find((e) => e.id === id);
+        if (!r || enCours(r)) return;
+        this.abonnesFlux.delete(voir);
+        ok();
+      };
+      this.abonnesFlux.add(voir);
+      voir();
+    });
   }
 
   /** Reçoit les fichiers changés sur le disque ; rend de quoi se désabonner. */
@@ -365,6 +386,10 @@ export class ProjectSync {
         this.recettesRecues = true;
         this.setExecutions(msg.executions);
         for (const f of this.abonnesRecettes) f(msg.executions);
+        break;
+      case "flux":
+        this.setFlux((l) => recevoir(l, msg));
+        for (const f of [...this.abonnesFlux]) f();
         break;
       case "closed":
         this.setClosedReason(msg.reason);
