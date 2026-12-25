@@ -68,10 +68,14 @@ button.menu-ligne, label.menu-ligne {
   background-color: var(--ground);
   background-image: radial-gradient(circle, var(--line) 1px, transparent 1px);
   touch-action: none; user-select: none;
+  /* Deux doigts en travers ne font pas « page précédente ». */
+  overscroll-behavior: contain;
 }
-.viewport :is(textarea, input, .carte-erreurs) { user-select: text; }
+.viewport :is(textarea, input, .carte-erreurs) { user-select: text; overscroll-behavior: contain; }
 /* Bouton tenu : le cadre d'une carte, une autre page, ne prend pas le geste. */
 .viewport.tenu iframe { pointer-events: none; }
+/* La vue glisse sous deux doigts : ce qui passe sous le pointeur ne les prend pas. */
+.viewport.glisse .carte-corps { pointer-events: none; }
 .viewport:active { cursor: grabbing; }
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 1px; height: 1px; }
 /* Un fichier survole le canevas : l'anneau d'accent dit qu'on peut le déposer. */

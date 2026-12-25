@@ -11,6 +11,7 @@ import { joignable, voisinage } from "../cartes/voisinage";
 import { type ElementLu, type Hote, creerPontHote } from "../cartes/pont";
 import type { ErreurCarte } from "../cartes/pont-carte";
 import { marqueModele } from "../modeles";
+import { depuisCadre } from "../molette";
 import { compter } from "../mots";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
@@ -141,6 +142,11 @@ export default function CarteVue(props: PropsCarte) {
     fichiers: (op, q) => api.carte.fichiers(sync.projectId, props.id, op, q),
     ecrireFichier: (corps) => api.carte.ecrireFichier(sync.projectId, props.id, corps),
     echap: () => props.onEchap?.(),
+    molette: ({ x, y, ...m }) => {
+      if (!cadre) return;
+      const ou = depuisCadre({ x, y }, cadre.getBoundingClientRect(), cadre.offsetWidth);
+      cadre.dispatchEvent(new CustomEvent("molette-carte", { bubbles: true, detail: { ...m, ...ou } }));
+    },
     annuler: (retablir) => props.onAnnuler?.(retablir),
     battement: () => garde.battement(),
     pret: () => {

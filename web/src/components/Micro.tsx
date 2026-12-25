@@ -365,7 +365,8 @@ export default function Micro(props: {
             </button>
           </div>
         </Show>
-        <Show when={note()}>
+        {/* Le mot de la fin attend la fin : jamais deux annonces à la fois. */}
+        <Show when={(transcrit() === 0 || coupe()) && note()}>
           <p class="micro-note muted small" role="status">
             {note()}
           </p>
