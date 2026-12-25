@@ -408,6 +408,20 @@ async fn authentication_errors_are_reported_as_such() {
     assert!(err.to_string().contains("authentification"));
 }
 
+#[tokio::test]
+async fn a_login_lost_during_a_turn_is_reported_as_such() {
+    let session = Session::start(config(faux(&[]))).await.unwrap();
+    let (tx, _events) = tokio::sync::mpsc::unbounded_channel();
+    let err = session
+        .prompt(&["connexion-perdue".into()], tx)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&err, SessionError::NeedsAuth(m) if m == "jeton refusé"),
+        "{err:?}"
+    );
+}
+
 fn new_error(code: i64, message: &str) -> String {
     format!(
         r#"read l; echo '{{"jsonrpc":"2.0","id":0,"result":{{"protocolVersion":1}}}}'
