@@ -425,13 +425,14 @@ describe("Échap", () => {
       return e.defaultPrevented;
     };
     expect(presser({ key: "z", ctrlKey: true })).toBe(true);
+    expect([signaux("annuler").length, signaux("retablir").length]).toEqual([1, 0]);
     expect(presser({ key: "Z", metaKey: true, shiftKey: true })).toBe(true);
     expect(presser({ key: "y", ctrlKey: true })).toBe(true);
     expect([signaux("annuler").length, signaux("retablir").length]).toEqual([1, 2]);
     expect(presser({ key: "z" })).toBe(false);
     expect(presser({ key: "a", ctrlKey: true })).toBe(false);
     // Visant la fenêtre elle-même, sans élément.
-    expect(presser({ key: "a", ctrlKey: true }, window)).toBe(false);
+    expect(presser({ key: "z", ctrlKey: true }, window)).toBe(true);
     for (const sorte of ["input", "textarea", "select"]) {
       const champ = document.body.appendChild(document.createElement(sorte));
       expect(presser({ key: "z", ctrlKey: true }, champ)).toBe(false);
@@ -442,7 +443,7 @@ describe("Échap", () => {
     siennes.addEventListener("keydown", (e) => e.preventDefault());
     presser({ key: "z", ctrlKey: true }, siennes);
     siennes.remove();
-    expect([signaux("annuler").length, signaux("retablir").length]).toEqual([1, 2]);
+    expect([signaux("annuler").length, signaux("retablir").length]).toEqual([2, 2]);
   });
 
   it("rend la carte à sa taille, même quand elle a le focus", () => {

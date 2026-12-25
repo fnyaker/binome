@@ -18,7 +18,7 @@ export class Annulation {
   private loro: UndoManager;
   private numero = 0;
   /** Annuler ou rétablir est en cours : ce n'est pas un nouveau geste. */
-  private enCours = false;
+  private enCours?: boolean;
   private passes: Pas[] = [];
   private futurs: Pas[] = [];
 

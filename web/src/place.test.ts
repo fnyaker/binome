@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Boite } from "./gestes";
+import { type Boite, toutVoir } from "./gestes";
 import { PAS, autour, boiteVue, milieu, montrer, placeLibre, seTouchent } from "./place";
 
 const b = (x: number, y: number, w: number, h: number): Boite => ({ x, y, w, h });
@@ -61,6 +61,13 @@ describe("placeLibre", () => {
     expect(placeLibre(1000, 280, [b(0, 300, 10, 300)], VUE)).toEqual({ x: 0, y: 0 });
   });
 
+  it("cherche jusqu'au bout de la vue avant d'en sortir", () => {
+    // Dessous serait plus près, mais dépasserait.
+    expect(placeLibre(160, 100, [b(0, 0, 800, 600)], VUE)).toEqual({ x: 820, y: 260 });
+    // D'un bord à l'autre d'une vue plus large que haute.
+    expect(placeLibre(200, 100, [b(-400, -900, 1100, 2400)], VUE, { x: 0, y: 300 })).toEqual({ x: 720, y: 260 });
+  });
+
   it("sort de la vue quand elle est pleine, au plus près", () => {
     expect(placeLibre(200, 100, [VUE], VUE)).toEqual({ x: 400, y: 620 });
     // Plus grand que la vue : il commence quand même en son milieu.
@@ -80,6 +87,15 @@ describe("montrer", () => {
     expect(montrer(c, b(300, -1, 100, 100), 1000, 600)).toEqual({ x: 0, y: 25, z: 1 });
     expect(montrer(c, b(300, 501, 100, 100), 1000, 600)).toEqual({ x: 0, y: -25, z: 1 });
     expect(montrer({ x: 10, y: 10, z: 0.5 }, b(3000, 0, 100, 100), 1000, 600)).toEqual({ x: -574, y: 24, z: 0.5 });
+  });
+  it("compte la position et la taille à l'échelle de la vue", () => {
+    expect(montrer({ x: 0, y: 0, z: 0.5 }, b(100, 1400, 100, 200), 1000, 600)).toEqual({ x: 0, y: -224, z: 0.5 });
+  });
+  it("ne recule que si l'élément et ses marges dépassent, en largeur ou en hauteur", () => {
+    expect(montrer(c, b(2000, 0, 952, 100), 1000, 600)).toEqual({ x: -1976, y: 24, z: 1 });
+    expect(montrer(c, b(0, 2000, 100, 552), 1000, 600)).toEqual({ x: 24, y: -1976, z: 1 });
+    for (const trop of [b(2000, 0, 960, 100), b(0, 2000, 100, 560)])
+      expect(montrer(c, trop, 1000, 600)).toEqual(toutVoir([trop], 1000, 600));
   });
   it("recule si l'élément dépasse la vue", () => {
     const large = b(0, 0, 2000, 100);

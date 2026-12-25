@@ -144,6 +144,7 @@ export class ProjectSync {
       await new Promise<void>((ok) => {
         const fin = this.doc.subscribe(() => {
           if (!la()) return;
+          // Stryker disable next-line CallExpression: resté abonné, il rappellerait `ok` pour rien.
           fin();
           ok();
         });
@@ -157,11 +158,11 @@ export class ProjectSync {
   touches(ecritures: Ecriture[]): string[] {
     const ids = new Set<string>();
     for (const e of ecritures) {
-      for (const [conteneur, diff] of this.doc.diff(e.avant, e.apres, true)) {
-        const chemin = this.doc.getPathToContainer(conteneur) ?? [];
-        if (chemin[0] !== "elements") continue;
+      for (const [conteneur, diff] of this.doc.diff(e.avant, e.apres)) {
+        const chemin = this.doc.getPathToContainer(conteneur);
+        if (chemin?.[0] !== "elements") continue;
         if (chemin.length > 1) ids.add(String(chemin[1]));
-        else for (const id of Object.keys((diff as { updated?: object }).updated ?? {})) ids.add(id);
+        else for (const id of Object.keys((diff as { updated: object }).updated)) ids.add(id);
       }
     }
     return [...ids];
@@ -169,8 +170,16 @@ export class ProjectSync {
 
   /** Annule ce que des agents ont écrit, la plus récente d'abord ; Ctrl+Z le remet. */
   annulerEcritures(ecritures: Ecriture[]) {
+    // Celles qui se suivent s'annulent d'un bloc : un élément déplacé puis
+    // supprimé, recréé à part, ne retrouverait pas sa place.
+    const blocs: Pick<Ecriture, "avant" | "apres">[] = [];
+    for (const { avant, apres } of ecritures) {
+      const dernier = blocs.at(-1);
+      if (dernier && JSON.stringify(dernier.apres) === JSON.stringify(avant)) dernier.apres = apres;
+      else blocs.push({ avant, apres });
+    }
     this.edit((d) => {
-      for (const e of [...ecritures].reverse()) d.applyDiff(d.diff(e.apres, e.avant));
+      for (const b of blocs.reverse()) d.applyDiff(d.diff(b.apres, b.avant));
     }, "écriture d'un agent annulée");
   }
 

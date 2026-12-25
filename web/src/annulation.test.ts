@@ -12,12 +12,13 @@ const ecrire = (cle: string) => {
   a.ecrit();
 };
 /** Le moteur écrit pour l'humain : le changement arrive d'ailleurs. */
-const poser = (cle: string) => {
+const poser = (cle: string, entretemps = () => {}) => {
   const moteur = new LoroDoc();
   moteur.import(doc.export({ mode: "snapshot" }));
   moteur.getMap("e").set(cle, 1);
   moteur.commit();
   doc.import(moteur.export({ mode: "update" }));
+  entretemps();
   a.noter(() => doc.getMap("e").delete(cle));
 };
 
@@ -82,6 +83,21 @@ describe("Annulation", () => {
     a.undo();
     expect(cles()).toBe("c");
     vi.useRealTimers();
+  });
+
+  it("sépare d'une pose les gestes d'avant et d'après, même rapprochés", () => {
+    // Un geste fait pendant que la réponse du moteur était en route.
+    poser("a", () => ecrire("b"));
+    ecrire("c");
+    a.undo();
+    expect(cles()).toBe("ab");
+  });
+
+  it("s'annule même quand la pose est tout ce qu'il y a", () => {
+    poser("a");
+    expect(a.canUndo()).toBe(true);
+    a.undo();
+    expect([cles(), a.canUndo(), a.canRedo()]).toEqual(["", false, true]);
   });
 
   it("sépare un geste du précédent, même rapproché", () => {

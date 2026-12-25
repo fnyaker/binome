@@ -266,7 +266,7 @@ export function copier(p: ProjectJSON, ids: string[]): Copie[] {
     .filter((id) => p.elements[id])
     .map((id) => {
       const element = JSON.parse(JSON.stringify(p.elements[id])) as ElementJSON;
-      const c = p.canvases[element.target ?? ""];
+      const c = element.target && p.canvases[element.target];
       if (!c) return { element };
       const dedans = Object.keys(p.elements).filter((e) => p.elements[e].canvas === element.target);
       return { element, sous: { nom: c.name, reseau: c.cardNetwork, contenu: copier(p, dedans) } };

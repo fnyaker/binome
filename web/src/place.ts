@@ -51,8 +51,9 @@ export function placeLibre(w: number, h: number, boites: Boite[], vue: Boite, ce
   const rang = (v: number) => Math.round(v / PAS) * PAS;
   const depart = { x: rang(centre.x - w / 2), y: rang(centre.y - h / 2) };
   const chercher = (rayon: number, convient: (b: Boite) => boolean) => {
+    // Stryker disable next-line EqualityOperator: aucune place de la vue n'est à `rayon` pas tout juste.
     for (let r = 0; r <= rayon; r++) {
-      for (const c of r === 0 ? [{ x: 0, y: 0 }] : anneau(r)) {
+      for (const c of anneau(r)) {
         const b = { x: depart.x + c.x * PAS, y: depart.y + c.y * PAS, w, h };
         if (convient(b) && boites.every((a) => !seTouchent(a, b, PAS))) return { x: b.x, y: b.y };
       }

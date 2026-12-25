@@ -306,6 +306,8 @@ describe("ordre et copie", () => {
     expect(z(a, b, c)).toEqual([-2, -1, undefined]);
     S.empiler(doc, [c], false);
     expect(z(c)).toEqual([-3]);
+    S.empiler(doc, [], true);
+    expect(z(a, b, c)).toEqual([-2, -1, -3]);
   });
 
   it("copie une carte avec son code et son état, sans les accords donnés à l'original", () => {
@@ -324,9 +326,20 @@ describe("ordre et copie", () => {
       html: "<p>", css: "p{}", js: "1", manifeste: { reseau: ["https://a.fr"] }, etat: { n: 3 }, modele: { id: "m" },
     });
     // La copie vit sa vie : ses textes et son état se modifient.
-    S.childText(doc, "elements", copie, "js").update("2");
+    for (const cle of ["text", "html", "css", "js"] as const) S.childText(doc, "elements", copie, cle).update("2");
+    expect(json(doc).elements[copie]).toMatchObject({ text: "2", html: "2", css: "2", js: "2" });
+    // Deux humains qui y écrivent en même temps ne s'effacent pas.
+    expect((doc.getMap("elements").get(copie) as LoroMap).get("etat")).toBeInstanceOf(LoroMap);
     S.ecrireEtatCarte(doc, copie, "n", 4);
-    expect(json(doc).elements[id]).toMatchObject({ js: "1", etat: { n: 3 } });
+    expect(json(doc).elements[id]).toMatchObject({ text: "Météo", js: "1", etat: { n: 3 } });
+  });
+
+  it("copie un portail dont le sous-canevas a disparu, sans garder le lien", () => {
+    const doc = project();
+    const { canvasId, portal } = S.createSubcanvas(doc, "root", "Détails", 0, 0);
+    doc.getMap("canvases").delete(canvasId);
+    const [copie] = S.coller(doc, "root", S.copier(json(doc), [portal]));
+    expect(json(doc).elements[copie].target).toBeUndefined();
   });
 
   it("copie un sous-canevas avec tout son contenu", () => {

@@ -25,6 +25,9 @@ describe("le presse-papiers du canevas", () => {
     expect(a.derniers()).toEqual([]);
     a.mettre(t, [note("un"), note("deux")]);
     expect(t.getData("text/plain")).toBe("un\n\ndeux");
+    // Les noms que lisent les autres onglets, d'une version à l'autre.
+    expect([...t.d.keys()]).toEqual(["application/x-binome", "text/plain"]);
+    expect(localStorage.getItem("binome.presse")).toContain(t.getData("application/x-binome"));
     expect(a.prendre(t)).toEqual({ copies: [note("un"), note("deux")] });
     const b = await onglet();
     expect(b.prendre(t)).toEqual({ copies: [note("un"), note("deux")] });

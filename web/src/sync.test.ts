@@ -402,15 +402,18 @@ describe("ce que le moteur écrit", () => {
     const deux = "deux";
     recevoir(remote, () => (un = S.createNote(remote, "root", 0, 0, "un")));
     await sync.pose([un]);
-    const attente = sync.pose([deux]);
-    recevoir(remote, () => S.createNote(remote, "root", 0, 0, "autre"));
-    recevoir(remote, () => {
-      const e = remote.getMap("elements").setContainer(deux, new LoroMap());
-      e.set("canvas", "root");
-    });
+    let pose = false;
+    const creer = (id: string) =>
+      recevoir(remote, () => remote.getMap("elements").setContainer(id, new LoroMap()).set("canvas", "root"));
+    const attente = sync.pose(["trois", deux]).then(() => (pose = true));
+    creer("trois");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(pose).toBe(false);
+    creer(deux);
     await attente;
     sync.undo.undo();
-    expect(sync.state.elements[deux]).toBeUndefined();
+    expect(sync.state.elements[deux] ?? sync.state.elements.trois).toBeUndefined();
     expect(sync.state.elements[un]).toBeDefined();
     sync.undo.undo();
     expect(sync.state.elements[un]).toBeUndefined();
@@ -422,6 +425,61 @@ describe("ce que le moteur écrit", () => {
       S.deleteElement(remote, un);
     });
     expect(() => sync.undo.undo()).not.toThrow();
+  });
+
+  it("annule ce qui reste d'une pose dont un autre a déjà supprimé une partie", async () => {
+    const { sync, remote } = connected();
+    let ids: string[] = [];
+    recevoir(remote, () => (ids = ["a", "b"].map((t) => S.createNote(remote, "root", 0, 0, t))));
+    await sync.pose(ids);
+    recevoir(remote, () => S.deleteElement(remote, ids[0]));
+    sync.undo.undo();
+    expect(sync.state.elements).toEqual({});
+  });
+
+  it("fond en une étape les écritures rapprochées d'un même geste", () => {
+    const { sync } = connected();
+    sync.undo.separer();
+    sync.edit((d) => S.createNote(d, "root", 0, 0, "a"));
+    sync.edit((d) => S.createNote(d, "root", 0, 0, "b"));
+    sync.undo.undo();
+    expect(sync.state.elements).toEqual({});
+  });
+
+  it("annule plusieurs écritures d'un agent en remontant le temps, suppression comprise", () => {
+    const { sync, remote } = connected();
+    let id = "";
+    recevoir(remote, () => (id = S.createNote(remote, "root", 5, 0, "à moi")));
+    const e = [
+      recevoir(remote, () => S.moveElement(remote, id, 50, 0)),
+      recevoir(remote, () => S.moveElement(remote, id, 80, 0)),
+      recevoir(remote, () => S.deleteElement(remote, id)),
+    ] as Ecriture[];
+    expect(sync.touches([e[2]])).toEqual([id]);
+    expect(sync.touches(e)).toEqual([id]);
+    sync.annulerEcritures(e);
+    expect(sync.state.elements[id]).toMatchObject({ x: 5, text: "à moi" });
+  });
+
+  it("annule des écritures séparées par celles d'un autre, la plus récente d'abord", () => {
+    const { sync, remote } = connected();
+    let id = "";
+    recevoir(remote, () => (id = S.createNote(remote, "root", 5, 0, "à moi")));
+    const a = recevoir(remote, () => S.moveElement(remote, id, 50, 0));
+    recevoir(remote, () => S.childText(remote, "elements", id, "text").update("changé par un autre"));
+    const b = recevoir(remote, () => S.moveElement(remote, id, 80, 0));
+    sync.annulerEcritures([a, b] as Ecriture[]);
+    expect(sync.state.elements[id]).toMatchObject({ x: 5, text: "changé par un autre" });
+  });
+
+  it("transmet l'état des recettes à qui s'y est abonné", () => {
+    const { sync } = connected();
+    const recues: unknown[] = [];
+    const fin = sync.surRecettes((x) => recues.push(x));
+    last().receive(JSON.stringify({ type: "recettes", executions: [] }));
+    fin();
+    last().receive(JSON.stringify({ type: "recettes", executions: [] }));
+    expect(recues).toEqual([[]]);
   });
 
   it("dit ce qu'un agent a touché, et l'annule ; annuler se rétablit", () => {
