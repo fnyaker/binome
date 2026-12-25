@@ -65,6 +65,8 @@ chaque projet peut copier.
   à ajouter. Le « + » d'un port fait de même d'un clic.
 - Tout se fait aussi sans la souris : le panneau de l'étape relie chaque sortie
   par une liste, et règle le reste.
+- Molette, touchpad et doigts font comme sur le canevas : deux doigts déplacent le
+  dessin, pincer ou un cran de souris zoome.
 - Un problème se lit sur l'étape et sous le réglage en cause. « Prêt » veut dire
   que rien n'empêche le flux de partir.
 - « Essayer » exécute une seule étape, avec des valeurs d'exemple. L'étape agit

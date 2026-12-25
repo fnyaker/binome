@@ -184,6 +184,27 @@ test.describe("à la souris", () => {
     await expect(carte.getByRole("button", { name: "Ne plus garder Nouveau flux" })).toHaveCount(0);
   });
 
+  test("deux doigts déplacent le dessin, pincer le zoome, et le canevas reste en place", async ({ page }) => {
+    await nouveauProjet(page, "Doigts");
+    await page.getByRole("button", { name: "+ Flux", exact: true }).click();
+    const carte = page.locator(".element.carte");
+    await carte.getByRole("button", { name: /Partir de zéro/ }).click();
+    const e = etape(carte, "Travail");
+    await expect(e).toBeVisible();
+    // La carte d'abord choisie finit de se mettre en vue.
+    await page.waitForTimeout(500);
+    const [avant, ou, large] = [await milieu(e), (await carte.boundingBox())!, (await e.boundingBox())!.width];
+    await page.mouse.move(avant.x, avant.y + 120);
+    await page.waitForTimeout(350);
+    await page.mouse.wheel(-13, 21);
+    await expect.poll(async () => { const m = await milieu(e); return [Math.round(m.x - avant.x), Math.round(m.y - avant.y)]; }).toEqual([13, -21]);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -20);
+    await page.keyboard.up("Control");
+    await expect.poll(async () => (await e.boundingBox())!.width / large).toBeCloseTo(Math.exp(0.2), 1);
+    expect(await carte.boundingBox()).toEqual(ou);
+  });
+
   test("un flux d'agent se relit, puis pose ses questions", async ({ page }) => {
     await nouveauProjet(page, "Relire");
     await outil(page, "creer_flux", { flux: PUBLIER });

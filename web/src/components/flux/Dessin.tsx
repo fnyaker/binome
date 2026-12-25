@@ -4,11 +4,13 @@
 
 import { For, type JSX, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 
+import { lireAppareil } from "../../appareil";
 import { etroite } from "../../ecran";
 import { type Flux, type Lien, type Noeud, type Probleme, SORTES, libelleSortie, resumeEtape, sorties } from "../../flux/modele";
 import { type Etape, direEtape } from "../../flux/recits";
 import { type Trajet, arrivee, boiteDe, cadre, chemin, milieu, montrerEtape, peutRelier, sortieDe, sous, tracer, trajet } from "../../flux/trace";
 import { type Camera, type Point, creerGestes, toutVoir, zoomer } from "../../gestes";
+import { creerMolette } from "../../molette";
 import Icone from "../Icone";
 
 export interface GestesDessin {
@@ -88,12 +90,18 @@ export default function Dessin(props: {
     bougee = true;
     setCam(zoomer(cam(), scene.clientWidth / 2, scene.clientHeight / 2, cam().z * f));
   };
+  // Comme sur le canevas : deux doigts déplacent, pincer ou un cran zoome.
+  const molette = creerMolette();
   const surMolette = (e: WheelEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    const [g, c, k] = [molette(e, lireAppareil().molette, () => false), cam(), echelle()];
     bougee = true;
-    const p = enVue(e);
-    setCam(zoomer(cam(), p.x, p.y, cam().z * Math.exp(-e.deltaY * 0.0015)));
+    if (g.sorte === "vue") setCam({ ...c, x: c.x - g.dx / k, y: c.y - g.dy / k });
+    else if (g.sorte === "zoom") {
+      const p = enVue(e);
+      setCam(zoomer(c, p.x, p.y, c.z * g.facteur));
+    }
   };
   // Une étape choisie, ou qui se met au travail, se montre en entier.
   createEffect(on(() => suivie()?.id, (id) => id && scene.clientWidth > 0 && montrer(cam()), { defer: true }));

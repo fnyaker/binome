@@ -414,6 +414,17 @@ mod tests {
     }
 
     #[test]
+    fn a_link_that_goes_elsewhere_leaves_its_place() {
+        let doc = LoroDoc::new();
+        let id = creer(&doc, &flux(relecture())).unwrap();
+        let mut autre = relecture();
+        autre["liens"][1]["sortie"] = json!("erreur");
+        remplacer(&doc, &id, &flux(autre.clone())).unwrap();
+        let f = trouver(&doc, &id).unwrap();
+        assert_eq!(range(f.flux.json())["liens"], range(autre)["liens"]);
+    }
+
+    #[test]
     fn a_link_without_both_ends_is_not_read() {
         let doc = LoroDoc::new();
         let id = creer(&doc, &flux(relecture())).unwrap();

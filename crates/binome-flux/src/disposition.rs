@@ -149,6 +149,40 @@ mod tests {
     }
 
     #[test]
+    fn links_come_in_any_order() {
+        let p = place(json!({ "nom": "f",
+            "noeuds": [
+                { "nom": "a", "sorte": "script" }, { "nom": "b", "sorte": "script" },
+                { "nom": "c", "sorte": "script" }, { "nom": "d", "sorte": "script" }
+            ],
+            "liens": [
+                { "de": "c", "vers": "d" }, { "de": "b", "vers": "c" }, { "de": "a", "vers": "b" }
+            ] }));
+        assert_eq!(
+            ["a", "b", "c", "d"].map(|n| p[n].0),
+            [0.0, 300.0, 600.0, 900.0]
+        );
+    }
+
+    #[test]
+    fn a_step_stands_between_those_that_lead_to_it() {
+        let p = place(json!({ "nom": "f",
+            "noeuds": [
+                { "nom": "v", "sorte": "validation" }, { "nom": "haut", "sorte": "script" },
+                { "nom": "milieu", "sorte": "script" }, { "nom": "bas", "sorte": "script" },
+                { "nom": "seule", "sorte": "script" }, { "nom": "entre", "sorte": "script" }
+            ],
+            "liens": [
+                { "de": "v", "sortie": "accepte", "vers": "haut" },
+                { "de": "v", "sortie": "refuse", "vers": "milieu" },
+                { "de": "v", "sortie": "erreur", "vers": "bas" },
+                { "de": "bas", "vers": "seule" },
+                { "de": "milieu", "vers": "entre" }, { "de": "bas", "vers": "entre" }
+            ] }));
+        assert!(p["entre"].1 < p["seule"].1);
+    }
+
+    #[test]
     fn a_circle_does_not_go_on_forever() {
         let p = place(json!({ "nom": "f",
             "noeuds": [{ "nom": "a", "sorte": "script" }, { "nom": "b", "sorte": "script" }],
