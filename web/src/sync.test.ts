@@ -489,6 +489,32 @@ describe("conversation", () => {
     expect(recu).toHaveBeenCalledTimes(1);
   });
 
+  it("garde les recettes annoncées, et les oublie si le moteur n'en a plus au retour", () => {
+    const { sync, ws, remote } = connected();
+    const executions = [{ recette: "montrer" }];
+    const accueil = JSON.stringify({ type: "welcome", peers: [] });
+    expect(sync.executions()).toEqual([]);
+    ws.receive(JSON.stringify({ type: "recettes", executions }));
+    expect(sync.executions()).toEqual(executions);
+
+    ws.close();
+    vi.advanceTimersByTime(500);
+    last().open();
+    last().receive(accueil);
+    last().receive(JSON.stringify({ type: "recettes", executions }));
+    last().receive(snapshot(remote));
+    expect(sync.executions()).toEqual(executions);
+
+    last().close();
+    vi.advanceTimersByTime(500);
+    last().open();
+    last().receive(accueil);
+    // Pas encore : une coupure d'un instant ne fait pas clignoter les demandes.
+    expect(sync.executions()).toEqual(executions);
+    last().receive(snapshot(remote));
+    expect(sync.executions()).toEqual([]);
+  });
+
   it("avis envoie le choix de l'humain, avec son texte et ses images", () => {
     const { sync, ws } = connected();
     const image = { id: "i.png", name: "apercu.png", mime: "image/png", size: 3 };

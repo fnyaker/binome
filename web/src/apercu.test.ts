@@ -6,6 +6,7 @@ import {
   type TableauRecettes,
   adresseDe,
   apercuDe,
+  avisAttendus,
   cadrer,
   demandes,
   dire,
@@ -38,6 +39,23 @@ describe("la carte Aperçu", () => {
     expect(apercuDe({ manifeste: { apercu: "montrer" } })).toBe("montrer");
     for (const manifeste of [undefined, null, "x", {}, { apercu: 3 }, { apercu: "" }]) {
       expect(apercuDe({ manifeste })).toBeNull();
+    }
+  });
+
+  it("dit quels avis attendent, et dans quelle carte répondre", () => {
+    const interlocuteur = { id: "a1", nom: "Assistant", harness: "x" };
+    const attendu = execution({ avis: "", montree: "1", interlocuteur });
+    const cartes = {
+      n: { canvas: "root", manifeste: null },
+      autre: { canvas: "root", manifeste: { apercu: "site" } },
+      c: { canvas: "sous", manifeste: { apercu: "montrer" } },
+    };
+    expect(avisAttendus([attendu, { ...attendu, recette: "site", avis: "Va ?" }], cartes)).toEqual([
+      { recette: "montrer", question: "", nom: "Assistant", carte: "c", canevas: "sous" },
+      { recette: "site", question: "Va ?", nom: "Assistant", carte: "autre", canevas: "root" },
+    ]);
+    for (const sans of [{ avis: null }, { montree: null }, { interlocuteur: null }, { recette: "sans carte" }]) {
+      expect(avisAttendus([{ ...attendu, ...sans }], cartes)).toEqual([]);
     }
   });
 

@@ -1,19 +1,23 @@
 // Les cartes sur téléphone (docs/telephone.md) : le canevas en liste, puis un
 // élément à la fois, en plein écran.
 
-import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { For, type JSX, Show, createEffect, createMemo, createSignal } from "solid-js";
 
 import { apercuDe } from "../apercu";
-import { listeCartes, voisines } from "../cartes/liste";
+import { estNavigateur } from "../navigateur";
+import { iconeDe, listeCartes, voisines } from "../cartes/liste";
 import type { AgentNomme } from "../notifier";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
 import ApercuVue from "./ApercuVue";
 import CarteVue from "./CarteVue";
 import Chemin from "./Chemin";
+import NavigateurVue from "./NavigateurVue";
 import EditeurCarte from "./EditeurCarte";
+import Icone from "./Icone";
 import ReglagesCarte from "./ReglagesCarte";
 import { creerListeModeles } from "./listeModeles";
+import "../canevas.css";
 
 export default function CartesTelephone(props: {
   sync: ProjectSync;
@@ -32,6 +36,12 @@ export default function CartesTelephone(props: {
   // La carte ouverte a disparu (supprimée ailleurs) : retour à la liste.
   createEffect(() => props.ouverte && !place() && props.onFermer());
 
+  const noter = () => {
+    let id = "";
+    sync.edit((d) => (id = S.createNote(d, props.canvasId, 0, 0)), "nouvelle note");
+    props.onOuvrir(id);
+  };
+
   return (
     <Show
       when={place() && props.ouverte}
@@ -42,14 +52,23 @@ export default function CartesTelephone(props: {
           <ul class="liste-cartes" role="list">
             <For
               each={liste()}
-              fallback={<li class="muted">Rien sur ce canevas. La vue Canevas permet d'y poser une note ou une carte.</li>}
+              fallback={
+                <li class="vide">
+                  Rien sur ce canevas
+                  <button onClick={noter}>
+                    <Icone nom="note" />
+                    Écrire une note
+                  </button>
+                </li>
+              }
             >
               {(c) => (
                 <li>
                   <button onClick={() => (c.canevas ? props.onNavigate(c.canevas) : props.onOuvrir(c.id))}>
+                    <Icone nom={c.icone} />
                     <span class="liste-titre">{c.titre}</span>
                     <span class="etiquette">{c.type}</span>
-                    <span aria-hidden="true">›</span>
+                    <Icone nom="chevron" taille={16} />
                   </button>
                 </li>
               )}
@@ -63,16 +82,26 @@ export default function CartesTelephone(props: {
           <Contenu sync={sync} id={id} agents={props.agents} />
           <nav class="barre-carte" aria-label="Cartes">
             <button aria-label="Retour à la liste" onClick={props.onFermer}>
+              <Icone nom="retour" />
               Retour
             </button>
-            <button aria-label="Carte précédente" disabled={!place()?.precedente} onClick={() => props.onOuvrir(place()!.precedente!)}>
-              ←
+            <button
+              class="precedente"
+              aria-label="Carte précédente"
+              disabled={!place()?.precedente}
+              onClick={() => props.onOuvrir(place()!.precedente!)}
+            >
+              <Icone nom="chevron" />
             </button>
             <span class="carte-rang mono">
               {place()?.rang} / {place()?.total}
             </span>
-            <button aria-label="Carte suivante" disabled={!place()?.suivante} onClick={() => props.onOuvrir(place()!.suivante!)}>
-              →
+            <button
+              aria-label="Carte suivante"
+              disabled={!place()?.suivante}
+              onClick={() => props.onOuvrir(place()!.suivante!)}
+            >
+              <Icone nom="chevron" />
             </button>
           </nav>
         </main>
@@ -89,33 +118,56 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: AgentNomme[] })
   const reglages = () => setFenetre("reglages");
   const fermer = () => setFenetre(null);
   const ecrire = (v: string) => sync.edit((d) => S.childText(d, "elements", props.id, "text").update(v));
+  const entete = (actions?: JSX.Element) => (
+    <header class="carte-entete">
+      <Icone nom={iconeDe(el())} />
+      <Show when={el().kind === "carte"} fallback={<span class="etiquette">Note</span>}>
+        <input
+          class="carte-titre"
+          aria-label="Titre de la carte"
+          placeholder="Sans titre"
+          value={el().text}
+          onInput={(e) => ecrire(e.currentTarget.value)}
+        />
+      </Show>
+      {actions}
+    </header>
+  );
   return (
     <Show when={el()}>
       <Show
         when={el().kind === "carte"}
         fallback={
-          <textarea
-            aria-label="Texte de la note"
-            placeholder="Écris une idée, une question, une hypothèse…"
-            value={el().text}
-            onInput={(e) => ecrire(e.currentTarget.value)}
-          />
+          <>
+            {entete()}
+            <textarea
+              aria-label="Texte de la note"
+              placeholder="Écris une idée, une question, une hypothèse…"
+              value={el().text}
+              onInput={(e) => ecrire(e.currentTarget.value)}
+            />
+          </>
         }
       >
-        <input class="carte-titre" aria-label="Titre de la carte" value={el().text} onInput={(e) => ecrire(e.currentTarget.value)} />
         <Show
           when={apercuDe(el())}
           fallback={
-            <CarteVue
-              sync={sync}
-              id={props.id}
-              modeles={modeles.latest ?? []}
-              onCode={() => setFenetre("code")}
-              onReglages={reglages}
-            />
+            <Show
+              when={!estNavigateur(el())}
+              fallback={<NavigateurVue sync={sync} agents={props.agents} entete={entete} onReglages={reglages} />}
+            >
+              <CarteVue
+                sync={sync}
+                id={props.id}
+                modeles={modeles.latest ?? []}
+                entete={entete}
+                onCode={() => setFenetre("code")}
+                onReglages={reglages}
+              />
+            </Show>
           }
         >
-          <ApercuVue sync={sync} id={props.id} agent={props.agents[0]?.name} onReglages={reglages} />
+          <ApercuVue sync={sync} id={props.id} agents={props.agents} entete={entete} onReglages={reglages} />
         </Show>
         <Show when={fenetre() === "code"}>
           <EditeurCarte sync={sync} id={props.id} onClose={fermer} />

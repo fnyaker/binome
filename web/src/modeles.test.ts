@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ModeleInfo, Parametre } from "./api";
-import { deplacer, ligneNeuve, marqueModele, modeleDe, parNiveau, valeurDe } from "./modeles";
+import { deplacer, iconeModele, ligneNeuve, marqueModele, modeleDe, parNiveau, valeurDe } from "./modeles";
 import type { LienModele } from "./schema";
 
 const modele = (niveau: ModeleInfo["niveau"], id: string, version = 1): ModeleInfo => ({
@@ -69,5 +69,16 @@ describe("modèles de cartes", () => {
     expect(deplacer(l, 0, -1)).toBe(l);
     expect(deplacer(l, 2, 1)).toBe(l);
     expect(l).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("l'icône d'un modèle", () => {
+  it("est la sienne s'il est livré, sinon celle de sa sorte", () => {
+    const m = (id: string, niveau: "livre" | "projet", canevas = false) => iconeModele({ id, niveau, canevas });
+    expect(["kanban", "tableau", "idees", "apercu"].map((id) => m(id, "livre"))).toEqual(["colonnes", "tableau", "idee", "ecran"]);
+    expect(m("appareil-electronique", "livre", true)).toBe("sousCanevas");
+    // Un modèle du projet peut porter le même id : il n'est pas celui de Binome.
+    expect(m("kanban", "projet")).toBe("carte");
+    expect(m("autre", "projet", true)).toBe("sousCanevas");
   });
 });

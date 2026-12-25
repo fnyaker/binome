@@ -116,6 +116,8 @@ pub struct Manifest {
     /// La recette dont la carte montre l'application (`docs/apercu.md`) :
     /// l'interface la dessine alors elle-même, son code ne sert pas.
     pub apercu: Option<String>,
+    /// La carte montre le navigateur des agents (`docs/navigateur.md`).
+    pub navigateur: bool,
 }
 
 impl Manifest {
@@ -138,9 +140,14 @@ impl Manifest {
                 "fichiers" => m.fichiers = fichiers::lire_motifs(cle, valeur)?,
                 "fichiersEcrits" => m.fichiers_ecrits = fichiers::lire_motifs(cle, valeur)?,
                 "apercu" => m.apercu = Some(recette(valeur)?),
+                "navigateur" => {
+                    m.navigateur = valeur
+                        .as_bool()
+                        .ok_or("manifeste.navigateur vaut true ou false.")?;
+                }
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur."
                     ));
                 }
             }
@@ -177,6 +184,9 @@ impl Manifest {
         }
         if let Some(recette) = &self.apercu {
             o.insert("apercu".into(), json!(recette));
+        }
+        if self.navigateur {
+            o.insert("navigateur".into(), json!(true));
         }
         Value::Object(o)
     }
@@ -587,11 +597,29 @@ mod tests {
     }
 
     #[test]
+    fn a_browser_card_says_so() {
+        let v = json!({ "navigateur": true });
+        let m = Manifest::lire(&v).unwrap();
+        assert!(m.navigateur);
+        assert_eq!(m.json(), v);
+        assert_eq!(
+            Manifest::lire(&json!({ "navigateur": false }))
+                .unwrap()
+                .json(),
+            json!({})
+        );
+        assert_eq!(
+            Manifest::lire(&json!({ "navigateur": "oui" })).unwrap_err(),
+            "manifeste.navigateur vaut true ou false."
+        );
+    }
+
+    #[test]
     fn a_bad_manifest_is_refused_with_a_reason() {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),

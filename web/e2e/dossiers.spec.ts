@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { reglages as ouvrir, reglagesProjet, rubrique } from "./rubriques";
+
 // Dossiers supplémentaires partagés avec les agents (voir docs/dossiers.md).
 // Le dossier personnel du moteur (playwright.config.ts) contient Documents,
 // Code et un .ssh caché.
@@ -16,8 +18,7 @@ test("on partage un dossier avec le sélecteur, puis le projet en ajoute un", as
   await page.goto("/#token=e2e");
 
   // Réglages : ajouter Documents, choisi dans le sélecteur.
-  await page.getByTitle("Réglages").click();
-  const dialog = page.getByRole("dialog", { name: "Réglages" });
+  const dialog = await ouvrir(page, "Dossiers et sauvegardes");
   const dossiers = dialog.locator("section.folders");
   await expect(dossiers).toContainText("Aucun dossier partagé.");
   await dossiers.getByRole("button", { name: "Ajouter un dossier" }).click();
@@ -49,20 +50,19 @@ test("on partage un dossier avec le sélecteur, puis le projet en ajoute un", as
   await expect(dialog.getByText("Enregistré automatiquement.")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.reload();
-  await page.getByTitle("Réglages").click();
+  await ouvrir(page, "Dossiers et sauvegardes");
   await expect(dossiers.getByLabel("Nom du dossier Docs")).toHaveValue("Docs");
   await expect(dossiers.getByLabel("Docs en écriture")).toBeChecked();
-  await expect(dossiers.locator("td.mono")).toHaveText(/\/Documents$/);
+  await expect(dossiers.locator("[data-dossier='Docs'] .chemin")).toHaveText(/\/Documents$/);
   await page.keyboard.press("Escape");
 
   // Un projet hérite de Docs et ajoute Code ; l'agent n'en voit qu'un.
   await page.locator(".new-project input").fill("Dossiers");
   await page.locator(".new-project button").click();
   await expect(page.locator(".status.online")).toBeVisible();
-  await page.getByTitle("Réglages du projet").click();
-  const projet = page.getByRole("dialog", { name: "Réglages du projet" });
+  const projet = await reglagesProjet(page, "Dossiers");
   const siens = projet.locator("section.folders");
-  await expect(siens.locator("tr", { hasText: "Docs" })).toContainText("hérité des réglages");
+  await expect(siens.locator("[data-dossier='Docs']")).toContainText("Hérité de l'application");
   await siens.getByRole("button", { name: "Ajouter un dossier" }).click();
   const choix = siens.getByRole("group", { name: "Choisir un dossier à partager" });
   await choix.getByRole("button", { name: "Code" }).click();
@@ -70,6 +70,7 @@ test("on partage un dossier avec le sélecteur, puis le projet en ajoute un", as
   await expect(siens.getByLabel("Nom du dossier Code")).toHaveValue("Code");
   await expect(siens.getByLabel("Code en écriture")).not.toBeChecked();
 
+  await rubrique(projet, "Agents");
   await projet.getByLabel("Dossiers de Assistant").selectOption("selection");
   await expect(projet.getByLabel("Assistant voit Docs")).toBeChecked();
   await projet.getByLabel("Assistant voit Docs").uncheck();
@@ -101,8 +102,7 @@ test("le projet choisit son dossier de travail, puis revient à espace-agents", 
   await page.locator(".new-project input").fill("Travail");
   await page.locator(".new-project button").click();
   await expect(page.locator(".status.online")).toBeVisible();
-  await page.getByTitle("Réglages du projet").click();
-  const projet = page.getByRole("dialog", { name: "Réglages du projet" });
+  const projet = await reglagesProjet(page, "Dossiers");
   const travail = projet.locator(".workdir");
   await expect(travail).toHaveText("espace-agents, dans le dossier du projet");
   await projet.getByRole("button", { name: "Choisir un dossier de travail" }).click();

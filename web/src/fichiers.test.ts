@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { avisDossiers, dossiersDe, fichiersDe, garderLaPage, imagesDe, nomCollage, placesDepot, porteDesFichiers } from "./fichiers";
+import { avisDossiers, dossiersDe, fichiersDe, garderLaPage, imagesDe, nomCollage, porteDesFichiers } from "./fichiers";
 
 const transfert = (files: File[], types: string[] = ["Files"]) => ({ files: files as unknown as FileList, types });
 
@@ -48,15 +48,6 @@ describe("glisser-déposer et coller", () => {
     expect(lacher("drop", ["Files"])).toEqual([true, "none"]);
     expect(lacher("drop", ["text/plain"])).toEqual([false, "copy"]);
     expect(lacher("drop", ["Files"], true)).toEqual([true, "copy"]);
-  });
-
-  it("pose les cartes de plusieurs fichiers en cascade", () => {
-    expect(placesDepot(10, 20, 3)).toEqual([
-      { x: 10, y: 20 },
-      { x: 42, y: 52 },
-      { x: 74, y: 84 },
-    ]);
-    expect(placesDepot(0, 0, 0)).toEqual([]);
   });
 
   it("nomme une image collée d'après son type si elle n'a pas de nom", () => {

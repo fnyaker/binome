@@ -14,7 +14,18 @@ export interface PlanEntry {
 }
 
 export type Activity =
-  | { kind: "tool"; id: string; title: string; status: ToolStatus }
+  | {
+      kind: "tool";
+      id: string;
+      title: string;
+      status: ToolStatus;
+      /** Catégorie ACP (`read`, `edit`, `execute`…). */
+      category?: string;
+      /** Ce qu'il a lu, changé ou affiché, raccourci par le moteur. */
+      detail?: string;
+      /** Où il commence dans le texte du message ; absent : au début. */
+      at?: number;
+    }
   | { kind: "plan"; id: "plan"; entries: PlanEntry[] };
 
 /** Une image du projet, citée par un message (voir docs/captures.md). */

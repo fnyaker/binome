@@ -1,5 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 
+import { reglagesProjet } from "./rubriques";
+
 // Canaux privés entre agents, outils MCP Binome et « Demander à l'agent »,
 // avec deux agents du faux harness `opencode` (voir docs/conversation.md, PR 6).
 
@@ -27,8 +29,7 @@ async function projet(page: Page, nom: string) {
   await expect(page.locator(".status.online")).toBeVisible();
   await expect(page.locator(".agent-pill")).toContainText("Assistant");
 
-  await page.getByTitle("Réglages du projet").click();
-  const dialogue = page.getByRole("dialog", { name: "Réglages du projet" });
+  const dialogue = await reglagesProjet(page, "Agents");
   await dialogue.getByLabel("Harness de l'agent").selectOption("opencode");
   await dialogue.getByRole("button", { name: "Ajouter un agent" }).click();
   const champ = dialogue.getByLabel("Nom de l'agent Assistant 2");

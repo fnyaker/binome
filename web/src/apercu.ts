@@ -104,6 +104,32 @@ export function direEchec(e: Execution): string {
   return `L'application s'est arrêtée${e.code === null ? "" : ` (code ${e.code})`}.`;
 }
 
+/** Un avis que l'humain n'a pas encore donné, et la carte où le donner. */
+export interface AvisAttendu {
+  recette: string;
+  /** Parfois vide. */
+  question: string;
+  /** Le nom de l'agent qui attend. */
+  nom: string;
+  carte: string;
+  canevas: string;
+}
+
+/** Les avis attendus. Sans application en marche ou sans carte Aperçu, il n'y a
+ * nulle part où répondre : la demande reste dans le fil. */
+export function avisAttendus(
+  executions: Execution[],
+  elements: Record<string, { canvas: string; manifeste?: unknown }>,
+): AvisAttendu[] {
+  return executions.flatMap((e) => {
+    if (e.avis === null || !e.montree || !e.interlocuteur) return [];
+    const carte = Object.keys(elements).find((id) => apercuDe(elements[id]) === e.recette);
+    if (!carte) return [];
+    const canevas = elements[carte].canvas;
+    return [{ recette: e.recette, question: e.avis, nom: e.interlocuteur.nom, carte, canevas }];
+  });
+}
+
 /** Le port que l'application annonce dans son journal (« http://localhost:3000 »,
  * « listening on port 3000 ») : le dernier cité. */
 export function portAnnonce(journal: string): number | null {

@@ -58,6 +58,9 @@ export type Limit = "auto" | "none" | number;
  * sûr, par défaut), tout sauf les domaines bloqués, ou le réseau du PC
  * (voir `docs/securite.md`). */
 export type NetworkMode = "allowlist" | "blocklist" | "unlimited";
+/** Navigateur des agents : aucun, selon les règles du réseau (le plus sûr,
+ * par défaut), ou tout Internet (voir `docs/navigateur.md`). */
+export type BrowserAccess = "off" | "rules" | "open";
 
 /** Qui transcrit la voix : Binome (modèle local), l'outil de dictée du PC,
  * ou personne (pas de micro). Voir `docs/voix.md`. */
@@ -83,6 +86,7 @@ export interface Overrides {
   networkAllow?: string[] | null;
   /** Domaines perso bloqués (liste noire). */
   networkBlock?: string[] | null;
+  browser?: BrowserAccess | null;
   /** Contexte max en jetons, pour tous les modèles (voir docs/contexte.md). */
   contextMax?: number | null;
   /** Seuil de compactage en % du contexte max (0 : jamais). */
@@ -289,6 +293,8 @@ export interface Settings {
   networkLists: string[];
   networkAllow: string[];
   networkBlock: string[];
+  /** Navigateur des agents. */
+  browser: BrowserAccess;
   /** Secrets de l'application (noms seulement) : ils se changent par
    * `api.putSecret`, jamais par l'enregistrement des réglages. */
   secrets: SecretRef[];

@@ -39,7 +39,7 @@ export default function ApercuAccueil(props: {
   const Saisir = (p: { children: JSX.Element }) => <button class="ghost" onClick={() => setSaisie(true)}>{p.children}</button>;
 
   return (
-    <div class="carte-figee" onPointerDown={(e) => e.stopPropagation()}>
+    <div class="carte-figee">
       <Show when={!saisie()} fallback={
         <SaisieCommande
           definition={definition() ?? proposee()}
@@ -90,7 +90,7 @@ export default function ApercuAccueil(props: {
                             s'affiche ici.
                           </p>
                           <div class="apercu-gestes">
-                            <Demander texte={demandes.preparer(props.recette)}>Demander à {props.agent}</Demander>
+                            <Demander texte={demandes.preparer(props.recette)}>Demander à {props.agent} de le préparer</Demander>
                             <Saisir>Donner une commande</Saisir>
                           </div>
                         </>

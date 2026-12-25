@@ -104,7 +104,7 @@ impl Room {
             q => format!(" {q}"),
         };
         self.chat().say_system(&format!(
-            "{nom_agent} demande ton avis sur l'aperçu.{suite} Réponds dans la carte Aperçu."
+            "{nom_agent} demande ton avis sur l'aperçu.{suite}"
         ));
         texte.push_str(
             "L'avis est demandé dans la carte Aperçu. Finis ton tour : la réponse de l'humain t'arrivera dans le fil.",

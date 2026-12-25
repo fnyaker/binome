@@ -366,6 +366,32 @@ pub(crate) fn noter_idee(
     Ok(carte)
 }
 
+/// Pose la carte Navigateur au nom de l'agent, si le projet n'en a pas.
+pub(crate) fn poser_navigateur(room: &Room, agent_id: &str) -> Result<(), String> {
+    const MODELE: &str = "navigateur";
+    let existe = room.read(|doc| {
+        ops::canvases(doc)
+            .iter()
+            .flat_map(|(id, ..)| ops::elements_of(doc, id))
+            .any(|e| binome_core::cartes::lire(doc, &e).is_ok_and(|c| c.manifeste.navigateur))
+    });
+    if existe {
+        return Ok(());
+    }
+    let (_, actor) = room.chat().caller(agent_id)?;
+    let modele = trouver(room, MODELE)?;
+    let canevas = binome_core::schema::ROOT_CANVAS;
+    let pose = Pose {
+        canevas,
+        place: room.read(|doc| place(doc, canevas, None, None)),
+        taille: (None, None),
+        titre: None,
+        parametres: Map::new(),
+        createur: Some(agent_id),
+    };
+    poser_modele(room, &actor, &modele, &pose).map(|_| ())
+}
+
 /// `creer_carte` avec `modele`.
 pub(crate) fn creer(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
     if ["html", "css", "js", "manifeste"]

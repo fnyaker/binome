@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { reglages as ouvrir, reglagesProjet } from "./rubriques";
+
 // Serveurs MCP ajoutés par l'humain (voir docs/serveurs-mcp.md).
 
 const entetes = { "x-binome-token": "e2e" };
@@ -14,7 +16,7 @@ test("on propose un serveur MCP, puis le projet en colle un et choisit ses agent
   await page.goto("/#token=e2e");
 
   // Réglages : une commande, refusée puis corrigée.
-  await page.getByTitle("Réglages").click();
+  await ouvrir(page, "Serveurs MCP");
   const section = page.locator("section.serveurs-mcp");
   await expect(section).toContainText("Aucun serveur ajouté.");
   await section.getByRole("button", { name: "Ajouter un serveur" }).click();
@@ -27,7 +29,7 @@ test("on propose un serveur MCP, puis le projet en colle un et choisit ses agent
   await expect(section.getByRole("alert")).toContainText("choisis un autre nom");
   await section.getByLabel("Nom").fill("cao");
   await section.getByRole("button", { name: "Enregistrer le serveur" }).click();
-  const cao = section.locator("tr[data-serveur=cao]");
+  const cao = section.locator("[data-serveur=cao]");
   await expect(cao).toContainText("uvx 'serveur cao'");
   await expect(section.getByLabel("cao à tous les agents")).not.toBeChecked();
   await page.keyboard.press("Escape");
@@ -36,14 +38,14 @@ test("on propose un serveur MCP, puis le projet en colle un et choisit ses agent
   await page.locator(".new-project input").fill("Atelier CAO");
   await page.locator(".new-project button").click();
   await expect(page.locator(".status.online")).toBeVisible();
-  await page.getByTitle("Réglages du projet").click();
-  await expect(cao).toContainText("hérité des réglages");
+  await reglagesProjet(page, "Serveurs MCP");
+  await expect(cao).toContainText("Hérité de l'application");
   const recoitCao = section.getByLabel("Assistant reçoit cao");
   await expect(recoitCao).not.toBeChecked();
   await section.getByRole("button", { name: "Coller une configuration" }).click();
   await section.getByRole("textbox", { name: "Configuration" }).fill('{ "mcpServers": { "web": { "url": "http://localhost:9876/mcp" } } }');
   await section.getByRole("button", { name: "Ajouter ces serveurs" }).click();
-  await expect(section.locator("tr[data-serveur=web]")).toContainText("http://localhost:9876/mcp");
+  await expect(section.locator("[data-serveur=web]")).toContainText("http://localhost:9876/mcp");
   await expect(section.getByLabel("Assistant reçoit web")).toBeChecked();
   await recoitCao.check();
 

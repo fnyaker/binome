@@ -961,8 +961,8 @@ async fn an_agent_asks_for_an_opinion_and_the_human_answers_in_the_card() {
     assert_eq!(
         texts(&h, "Binome"),
         [
-            "Critique demande ton avis sur l'aperçu. Le bouton est-il assez grand ? Réponds dans la carte Aperçu.",
-            "Critique demande ton avis sur l'aperçu. Réponds dans la carte Aperçu."
+            "Critique demande ton avis sur l'aperçu. Le bouton est-il assez grand ?",
+            "Critique demande ton avis sur l'aperçu."
         ]
     );
 

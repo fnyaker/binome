@@ -1,9 +1,11 @@
-import { Show, createEffect, createResource, createSignal, on, onCleanup } from "solid-js";
+import { Show, createEffect, createMemo, createResource, createSignal, on, onCleanup } from "solid-js";
 
+import { enCeMoment, suiteDuMessage } from "../activite";
 import { api } from "../api";
 import type { ChoixAvis, Execution, Taille } from "../apercu";
 import { imagesSelonHarness } from "../captures";
 import { errorText } from "../dossiers";
+import type { AgentNomme } from "../notifier";
 import type { ProjectSync } from "../sync";
 import EditeurImage from "./EditeurImage";
 import { type Image, lireImage } from "./imagesNavigateur";
@@ -12,7 +14,12 @@ const MO = 1024 * 1024;
 
 /** L'avis de l'humain sur l'aperçu (docs/apercu.md § 5) : bon, à changer
  * (un texte, une image) ou à annuler. L'agent le reçoit dans le fil. */
-export default function ApercuAvis(props: { sync: ProjectSync; execution: Execution; taille: Taille }) {
+export default function ApercuAvis(props: {
+  sync: ProjectSync;
+  agents: AgentNomme[];
+  execution: Execution;
+  taille: Taille;
+}) {
   const projet = props.sync.projectId;
   const agent = () => props.execution.interlocuteur!;
   const [choix, setChoix] = createSignal<Exclude<ChoixAvis, "bon"> | null>(null);
@@ -20,7 +27,8 @@ export default function ApercuAvis(props: { sync: ProjectSync; execution: Execut
   const [image, setImage] = createSignal<(Image & { url: string }) | null>(null);
   const [retouche, setRetouche] = createSignal(false);
   const [occupe, setOccupe] = createSignal<"capture" | "envoi" | null>(null);
-  const [note, setNote] = createSignal<string | null>(null);
+  /** À qui le dernier avis est parti. */
+  const [transmis, setTransmis] = createSignal<{ id: string; nom: string } | null>(null);
   const [erreur, setErreur] = createSignal<string | null>(null);
   const [limites] = createResource(choix, () => api.images.reglages(projet));
   const max = () => (limites.latest?.maxMb ?? 5) * MO;
@@ -40,7 +48,7 @@ export default function ApercuAvis(props: { sync: ProjectSync; execution: Execut
   };
   onCleanup(() => joindre(null));
   const ouvrir = (c: "changer" | "annuler") => {
-    setNote(null);
+    setTransmis(null);
     setChoix(c);
   };
   const fermer = () => {
@@ -54,7 +62,7 @@ export default function ApercuAvis(props: { sync: ProjectSync; execution: Execut
     on(
       () => [props.execution.avis, props.execution.montree] as const,
       ([demande, montree], avant) => {
-        if (demande !== null || montree !== avant?.[1]) setNote(null);
+        if (demande !== null || montree !== avant?.[1]) setTransmis(null);
       },
     ),
   );
@@ -81,9 +89,9 @@ export default function ApercuAvis(props: { sync: ProjectSync; execution: Execut
       if (!props.sync.avis(props.execution.recette, c, c === "bon" ? "" : texte(), images)) {
         throw new Error("Pas envoyé : la connexion est coupée. Ton avis reste ici.");
       }
-      const nom = agent().nom;
+      const { id, nom } = agent();
       fermer();
-      setNote(`Envoyé à ${nom}, dans le fil.`);
+      setTransmis({ id, nom });
     });
 
   return (
@@ -91,13 +99,18 @@ export default function ApercuAvis(props: { sync: ProjectSync; execution: Execut
       class="apercu-avis"
       classList={{ demande: props.execution.avis !== null }}
       aria-label="Ton avis"
-      onPointerDown={(e) => e.stopPropagation()}
     >
       <div class="apercu-avis-ligne">
-        <p class="small" role="status">
-          <Show when={props.execution.avis !== null} fallback={note() ?? `Ton avis, pour ${agent().nom} :`}>
-            <strong>{agent().nom} demande ton avis.</strong> {props.execution.avis}
-          </Show>
+        <p class="small">
+          <span role="status">
+            <Show
+              when={props.execution.avis !== null}
+              fallback={transmis() ? `Avis transmis à ${transmis()!.nom}, dans le fil.` : `Ton avis, pour ${agent().nom} :`}
+            >
+              <strong>{agent().nom} demande ton avis.</strong> {props.execution.avis}
+            </Show>
+          </span>
+          <Show when={transmis()}>{(t) => <Suite sync={props.sync} agents={props.agents} agent={t().id} />}</Show>
         </p>
         <Show when={!choix()}>
           <button class="small" classList={{ primary: props.execution.avis !== null }} disabled={!!occupe()} onClick={() => void donner("bon")}>
@@ -183,5 +196,22 @@ export default function ApercuAvis(props: { sync: ProjectSync; execution: Execut
         )}
       </Show>
     </section>
+  );
+}
+
+/** Ce que fait l'agent du message qu'on vient de lui envoyer, en direct. */
+export function Suite(props: { sync: ProjectSync; agents: AgentNomme[]; agent: string }) {
+  const suite = createMemo(() =>
+    suiteDuMessage(enCeMoment(props.agents, props.sync.chat()).find((a) => a.id === props.agent)),
+  );
+  return (
+    <Show when={suite()}>
+      {(s) => (
+        <span class="apercu-suite">
+          <span class="battement" aria-hidden="true" />
+          {s()}
+        </span>
+      )}
+    </Show>
   );
 }

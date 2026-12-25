@@ -159,6 +159,7 @@ describe("réglages et suppression", () => {
       networkLists: ["fournisseur"],
       networkAllow: [],
       networkBlock: [],
+      browser: "rules",
       secrets: [],
       observationDelay: 1000,
       busRate: 50,

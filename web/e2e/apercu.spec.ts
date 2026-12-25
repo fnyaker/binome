@@ -55,7 +55,7 @@ test("l'application du projet se montre, suit les changements et garde la derni�
   await page.getByRole("button", { name: "+ Modèle" }).click();
   await page.getByRole("button", { name: "Poser Aperçu", exact: true }).click();
   const carte = page.locator(".element.carte");
-  const etat = carte.locator(".carte-marque");
+  const etat = carte.locator(".carte-marques [role=status]");
   // Pas encore de recettes : Binome les propose d'après le projet.
   await expect(carte).toContainText("Binome a reconnu une application");
   await carte.getByRole("button", { name: "Recettes", exact: true }).click();
@@ -190,9 +190,34 @@ test("l'agent demande un avis, l'humain répond dans la carte avec une capture",
   await page.getByRole("button", { name: "Envoyer", exact: true }).click();
   await expect(avis).toContainText("Assistant demande ton avis. Le titre va ?");
 
+  // La carte est hors champ : la demande se voit quand même, et y ramène.
+  const attendu = fil.getByRole("group", { name: "Avis demandé" });
+  const vue = (await page.locator(".viewport").boundingBox())!;
+  await page.mouse.move(vue.x + 8, vue.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(vue.x + 8, vue.y + vue.height * 3);
+  await page.mouse.up();
+  await expect(carte).not.toBeInViewport();
+  await page.getByRole("button", { name: "Replier la conversation" }).click();
+  await expect(fil.locator(".chat-toggle .badge")).toHaveText("1");
+  await fil.locator(".chat-toggle").click();
+  await expect(attendu).toContainText("Assistant attend ton avis.");
+  await attendu.getByRole("button", { name: "Voir l'aperçu" }).click();
+  await expect(carte).toBeInViewport({ ratio: 1 });
+
+  // Sur téléphone, elle est au pouce et ouvre la carte.
+  const bureau = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  const auPouce = page.locator(".approbations").getByRole("group", { name: "Avis demandé" });
+  await auPouce.getByRole("button", { name: "Voir l'aperçu" }).click();
+  await expect(page.locator(".carte-ouverte")).toContainText("Assistant demande ton avis. Le titre va ?");
+  await expect(auPouce).toHaveCount(0);
+  await page.getByRole("button", { name: "Retour à la liste" }).click();
+  await page.setViewportSize(bureau);
+
   await avis.getByRole("button", { name: "À changer" }).click();
   await expect(avis.getByRole("button", { name: "Envoyer à Assistant" })).toBeDisabled();
-  await avis.getByLabel("Ton avis en détail").fill("Plus grand.");
+  await avis.getByLabel("Ton avis en détail").fill("Plus grand, raconte lentement.");
   // Effacer une lettre n'efface pas la carte.
   await page.keyboard.press("Backspace");
   await avis.getByRole("button", { name: "Joindre une capture" }).click();
@@ -203,8 +228,14 @@ test("l'agent demande un avis, l'humain répond dans la carte avec une capture",
   await expect(recu).toContainText("@Assistant Mon avis sur l'aperçu : à changer.");
   await expect(recu).toContainText("Plus grand");
   await expect(recu.getByRole("button", { name: "Agrandir apercu.png" })).toBeVisible();
-  await expect(avis).toContainText("Envoyé à Assistant, dans le fil.");
+  await expect(avis).toContainText("Avis transmis à Assistant, dans le fil.");
   await expect(avis).not.toContainText("demande ton avis");
+  await expect(attendu).toHaveCount(0);
+  // L'agent se met au travail : on le voit dans le fil et dans la carte.
+  await expect(fil.locator(".agent-pill .pill-quoi")).toHaveText("Lit le canevas", { timeout: 15_000 });
+  await expect(avis.locator(".apercu-suite")).toHaveText("Assistant : Lit le canevas");
+  await expect(avis.locator(".apercu-suite")).toHaveCount(0, { timeout: 15_000 });
+  await expect(avis).toContainText("Avis transmis à Assistant, dans le fil.");
 
   await avis.getByRole("button", { name: "Bon", exact: true }).click();
   await expect(fil.locator('article[data-author-kind="human"]').last()).toContainText("c'est bon");

@@ -68,6 +68,8 @@ export class ProjectSync {
   readonly closedReason: () => string | null;
   /** Projet plus récent que ce Binome : rien ne s'y écrit (docs/sauvegardes.md). */
   readonly readOnly: () => boolean;
+  /** Les recettes lancées, telles que le moteur les annonce (docs/apercu.md). */
+  readonly executions: () => Execution[];
   /** Conversation avec les agents : messages, états des agents, autorisations. */
   readonly chat: () => ChatState;
 
@@ -77,6 +79,7 @@ export class ProjectSync {
   private setReady: (r: boolean) => void;
   private setPeers: (f: (p: Record<string, Peer>) => Record<string, Peer>) => void;
   private setClosedReason: (r: string) => void;
+  private setExecutions: (e: Execution[]) => void;
   private setChat: (f: (c: ChatState) => ChatState) => void;
 
   private ws: WebSocket | null = null;
@@ -86,6 +89,8 @@ export class ProjectSync {
   private presenceTimer: number | undefined;
   private abonnesBus = new Set<(m: MessageBus) => void>();
   private abonnesFichiers = new Set<(changements: FichiersCarte[]) => void>();
+  /** Annoncées depuis cette connexion ? */
+  private recettesRecues = false;
   private abonnesRecettes = new Set<(executions: Execution[]) => void>();
   private pendingPresence: PresenceState | null = null;
 
@@ -103,6 +108,7 @@ export class ProjectSync {
     [this.peers, this.setPeers] = createSignal<Record<string, Peer>>({});
     [this.closedReason, this.setClosedReason] = createSignal<string | null>(null);
 
+    [this.executions, this.setExecutions] = createSignal<Execution[]>([]);
     [this.chat, this.setChat] = createSignal<ChatState>(emptyChat());
 
     this.undo = new UndoManager(this.doc, { mergeInterval: 800, maxUndoSteps: 300 });
@@ -244,6 +250,9 @@ export class ProjectSync {
         this.ws.send(frame(TAG_UPDATE, this.doc.export({ mode: "update", from: serverVV })));
         this.unsentOffline = false;
       }
+      // Le moteur n'annonce rien avant l'instantané quand rien n'a été lancé :
+      // ce qu'on savait d'avant la coupure ne vaut plus.
+      if (!this.recettesRecues) this.setExecutions([]);
       this.retry = 500;
       this.setReady(true);
       this.setStatus("online");
@@ -255,6 +264,7 @@ export class ProjectSync {
     switch (msg.type) {
       case "welcome":
         this.setReadOnly(!!msg.readOnly);
+        this.recettesRecues = false;
         this.setPeers(() => Object.fromEntries(msg.peers.map((p) => [p.actor.id, p])));
         break;
       case "presence":
@@ -278,6 +288,8 @@ export class ProjectSync {
         for (const f of this.abonnesFichiers) f(msg.changements);
         break;
       case "recettes":
+        this.recettesRecues = true;
+        this.setExecutions(msg.executions);
         for (const f of this.abonnesRecettes) f(msg.executions);
         break;
       case "closed":

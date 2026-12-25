@@ -2,6 +2,8 @@ import { Show } from "solid-js";
 
 import { JETONS, noteAccent } from "../theme/accent";
 import { corrigerAccent, estAccent } from "../theme/jetons";
+import { Choix } from "./Champs";
+import Ligne from "./Ligne";
 
 /** Choix d'un accent : aucun (hérité, ou le citron vert du thème) ou une
  * couleur propre, dont l'encre corrigée est signalée (COL-04). */
@@ -15,18 +17,28 @@ export default function AccentField(props: {
   const propre = () => estAccent(props.value);
   const note = () => (propre() ? noteAccent(corrigerAccent(props.value!, JETONS)) : null);
   return (
-    <div class="accent-field">
-      <label class="field">
-        {props.label}
-        <span class="accent-controls">
-          <select
-            aria-label={props.label}
-            value={propre() ? "propre" : ""}
-            onChange={(e) => props.onChange(e.currentTarget.value ? JETONS.get("encre-accent")! : null)}
-          >
-            <option value="">{props.inherit}</option>
-            <option value="propre">Couleur propre</option>
-          </select>
+    <Ligne
+      nom={props.label}
+      aide={
+        <Show when={note()}>
+          <span class="accent-note mono" role="status">
+            {note()}
+          </span>
+        </Show>
+      }
+    >
+      {(l) => (
+        <>
+          <Choix
+            {...l}
+            label={props.label}
+            valeur={propre() ? "propre" : ""}
+            options={[
+              { valeur: "", libelle: props.inherit },
+              { valeur: "propre", libelle: "Couleur propre" },
+            ]}
+            onChange={(v) => props.onChange(v ? JETONS.get("encre-accent")! : null)}
+          />
           <Show when={propre()}>
             <input
               type="color"
@@ -35,13 +47,8 @@ export default function AccentField(props: {
               onChange={(e) => props.onChange(e.currentTarget.value)}
             />
           </Show>
-        </span>
-      </label>
-      <Show when={note()}>
-        <p class="accent-note small mono" role="status">
-          {note()}
-        </p>
-      </Show>
-    </div>
+        </>
+      )}
+    </Ligne>
   );
 }

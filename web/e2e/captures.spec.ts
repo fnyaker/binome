@@ -2,6 +2,8 @@ import { type Page, expect, test } from "@playwright/test";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { reglages } from "./rubriques";
+
 // Images jointes et captures d'écran (docs/captures.md) : coller, choisir,
 // retoucher sans que l'original parte, partager l'écran, agents qui lisent les
 // images (faux harness `qwen`) ou non (`opencode`), `binome capture`.
@@ -258,8 +260,7 @@ test("une capture de « binome capture » attend dans le compositeur, jamais env
 
 test("les Réglages règlent les images et le raccourci", async ({ page }) => {
   await page.goto("/#token=e2e");
-  await page.getByTitle("Réglages", { exact: true }).click();
-  const section = page.getByRole("dialog", { name: "Réglages" }).locator("section.captures");
+  const section = (await reglages(page, "Images et captures")).locator("section.captures");
   const lu = async () => (await page.request.get("/api/settings", { headers: entetes })).json();
   await section.getByLabel("Images par message").fill("99");
   await section.getByLabel("Images par message").press("Tab");

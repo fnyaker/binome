@@ -1,0 +1,174 @@
+import { For, Index, Show, createMemo, createSignal, onCleanup } from "solid-js";
+
+import {
+  type EnActivite,
+  type Outil,
+  duree,
+  enCeMoment,
+  etatOutil,
+  faitMaintenant,
+  finDePensee,
+  outilEnCours,
+  planDe,
+  sorteDeLigne,
+} from "../activite";
+import { actorColor } from "../api";
+import type { ChatMessage, ChatState, Mentionable } from "../chat";
+
+/** L'heure, à la seconde, tant que le composant est affiché. */
+function horloge() {
+  const [t, setT] = createSignal(Date.now());
+  const timer = window.setInterval(() => setT(Date.now()), 1000);
+  onCleanup(() => window.clearInterval(timer));
+  return t;
+}
+
+function Depuis(props: { at: string }) {
+  const t = horloge();
+  return <span class="depuis mono">{duree(t() - Date.parse(props.at))}</span>;
+}
+
+/** Ce que fait chaque agent en ce moment : une ligne par agent au travail,
+ * les autres en pastilles. */
+export function EnCeMoment(props: {
+  agents: Mentionable[];
+  chat: ChatState;
+  canal: string;
+  onCanal: (id: string) => void;
+}) {
+  const lignes = createMemo(() => enCeMoment(props.agents, props.chat));
+  return (
+    <div class="en-ce-moment" role="group" aria-label="Agents">
+      <Index each={lignes()} fallback={<span class="muted small">Aucun agent</span>}>
+        {(l) => <Agent l={l()} canal={props.canal} onCanal={props.onCanal} />}
+      </Index>
+    </div>
+  );
+}
+
+function Agent(props: { l: EnActivite; canal: string; onCanal: (id: string) => void }) {
+  const l = () => props.l;
+  const ailleurs = () => (l().canal && l().canal!.id !== props.canal ? l().canal : null);
+  return (
+    <div class="agent-pill" classList={{ actif: l().actif }} data-agent-id={l().id} data-state={l().etat}>
+      <span class="dot" aria-hidden="true" style={{ background: actorColor(l().id) }} />
+      <span class="pill-name">{l().nom}</span>
+      <span class="pill-quoi" title={l().quoi}>{l().quoi}</span>
+      <Show when={l().depuis}>{(at) => <Depuis at={at()} />}</Show>
+      <Show when={l().plan}>{(p) => <span class="pill-suite">{p()}</span>}</Show>
+      <Show when={ailleurs()}>
+        {(c) => (
+          <button class="link small pill-suite" onClick={() => props.onCanal(c().id)}>
+            {c().id === "fil" ? "Voir dans le fil" : `Voir dans « ${c().nom} »`}
+          </button>
+        )}
+      </Show>
+      <Show when={l().attente > 0}>
+        <span class="pill-suite">
+          {l().attente === 1 ? "Lira ton message" : `Lira tes ${l().attente} messages`} à la fin de ce tour
+        </span>
+      </Show>
+    </div>
+  );
+}
+
+/** Sous le message qui s'écrit : l'étape en cours et la fin de la réflexion.
+ * Un outil en cours est déjà nommé juste au-dessus : on ne le répète pas. */
+export function EnTrain(props: { m: ChatMessage; attend: boolean }) {
+  const quoi = () =>
+    props.attend ? "Attend ton accord" : outilEnCours(props.m) ? "Au travail" : faitMaintenant(props.m);
+  return (
+    <div class="en-train">
+      <Show when={quoi() === "Réfléchit" && finDePensee(props.m.thought)}>
+        {(p) => <p class="pensee">{p()}</p>}
+      </Show>
+      <span class="en-train-quoi">
+        <span class="battement" aria-hidden="true" />
+        <span role="status">{quoi()}</span>
+        <Depuis at={props.m.at} />
+      </span>
+    </div>
+  );
+}
+
+export function Reflexion(props: { m: ChatMessage }) {
+  return (
+    <Show when={props.m.thought}>
+      <details class="thought">
+        <summary>Réflexion</summary>
+        <div class="thought-text">{props.m.thought}</div>
+      </details>
+    </Show>
+  );
+}
+
+const MARQUES = { pending: "à faire", in_progress: "en cours", completed: "fait" };
+
+export function Plan(props: { m: ChatMessage }) {
+  const plan = () => planDe(props.m);
+  return (
+    <Show when={plan().length > 0}>
+      <ul class="activity plan" aria-label="Plan">
+        <Index each={plan()}>
+          {(e) => (
+            <li data-status={e().status}>
+              <span class="marque" role="img" aria-label={MARQUES[e().status]} /> {e().content}
+            </li>
+          )}
+        </Index>
+      </ul>
+    </Show>
+  );
+}
+
+/** Outils montrés d'emblée ; les précédents se déplient. */
+const VISIBLES = 3;
+
+/** Les outils utilisés à un endroit du message. */
+export function Outils(props: { outils: Outil[]; fini: boolean }) {
+  const avant = () => props.outils.slice(0, -VISIBLES);
+  return (
+    <div class="outils">
+      <Show when={avant().length > 0}>
+        <details class="outils-avant">
+          <summary>{avant().length === 1 ? "1 action avant" : `${avant().length} actions avant`}</summary>
+          <Index each={avant()}>{(o) => <UnOutil o={o()} fini={props.fini} />}</Index>
+        </details>
+      </Show>
+      <Index each={props.outils.slice(-VISIBLES)}>{(o) => <UnOutil o={o()} fini={props.fini} />}</Index>
+    </div>
+  );
+}
+
+function UnOutil(props: { o: Outil; fini: boolean }) {
+  const etat = () => etatOutil(props.o, props.fini);
+  const Titre = () => (
+    <>
+      <span class="activity-title">{props.o.title}</span>
+      <Show when={etat()}>{(e) => <span class="activity-etat">{e()}</span>}</Show>
+    </>
+  );
+  return (
+    <Show
+      when={props.o.detail}
+      fallback={
+        <div class="activity tool" data-status={props.o.status}>
+          <Titre />
+        </div>
+      }
+    >
+      {(detail) => (
+        <details class="activity tool" data-status={props.o.status}>
+          <summary>
+            <Titre />
+          </summary>
+          <pre>
+            <For each={detail().split("\n")}>
+              {(ligne) => <span class={sorteDeLigne(props.o, ligne) ?? undefined}>{ligne + "\n"}</span>}
+            </For>
+          </pre>
+        </details>
+      )}
+    </Show>
+  );
+}

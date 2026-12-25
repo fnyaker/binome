@@ -256,7 +256,7 @@ fn lire_journal(room: &Room, args: &Value) -> Result<String, String> {
 }
 
 /// La page demandée : un chemin de l'application, jamais une autre adresse.
-fn page(chemin: Option<&str>) -> Result<&str, String> {
+pub(crate) fn page(chemin: Option<&str>) -> Result<&str, String> {
     let chemin = chemin.unwrap_or("/");
     if chemin.starts_with('/') && !chemin.chars().any(|c| c.is_control() || c == ' ') {
         return Ok(chemin);

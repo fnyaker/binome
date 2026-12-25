@@ -130,9 +130,15 @@ Sous l'application, l'humain répond d'un geste :
 - **Annuler ce changement**, après confirmation.
 
 L'avis part dans le fil comme un message de l'humain, à l'agent qui l'a demandé,
-sinon à celui qui a lancé l'application, sinon à l'agent par défaut. Un agent le
-demande avec `demander_avis` : la carte affiche sa question (posée sur le canevas
-si elle n'y est pas), et il finit son tour ; la réponse le réveille.
+sinon à celui qui a lancé l'application, sinon à l'agent par défaut. La carte dit
+qu'il est transmis, puis ce que l'agent en fait, en direct, comme le fil.
+
+Un agent le demande avec `demander_avis` : la carte affiche sa question (posée
+sur le canevas si elle n'y est pas), et il finit son tour ; la réponse le
+réveille. Où que soit la carte, « … attend ton avis » reste au-dessus du champ
+de message (au-dessus des vues sur téléphone) avec « Voir l'aperçu », qui y
+mène. La conversation repliée le compte dans sa pastille, et une notification
+système prévient si elles sont allumées et que Binome n'est pas sous les yeux.
 
 « Annuler ce changement » **demande à l'agent** de défaire ce qu'il a fait.
 Binome ne remet aucun fichier lui-même : il ne sait pas séparer le dernier

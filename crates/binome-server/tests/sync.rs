@@ -456,6 +456,7 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["emergencyShortcut"], "Ctrl+Shift+Backspace");
     // Le plus sûr par défaut : liste blanche, fournisseur du modèle coché.
     assert_eq!(initial["network"], "allowlist");
+    assert_eq!(initial["browser"], "rules");
     assert_eq!(initial["networkLists"], serde_json::json!(["fournisseur"]));
     assert_eq!(initial["secrets"], serde_json::json!([]));
     assert_eq!(initial["voiceEngine"], "binome");
@@ -492,6 +493,7 @@ async fn settings_are_saved_and_shape_new_projects() {
         "networkLists": ["github"],
         "networkAllow": ["exemple.fr"],
         "networkBlock": ["pub.exemple.com"],
+        "browser": "off",
         "observationDelay": 2500,
         "busRate": 20,
         "voiceEngine": "tool",

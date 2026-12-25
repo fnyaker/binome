@@ -404,6 +404,16 @@ pub enum Activity {
         id: String,
         title: String,
         status: ToolStatus,
+        /// Sa catégorie ACP (`read`, `edit`, `execute`, `search`…).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        category: Option<String>,
+        /// Ce qu'il a lu, changé ou affiché, raccourci.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+        /// Où il commence dans le texte du message, en unités UTF-16 (celles
+        /// des chaînes de JavaScript) : l'interface le montre à sa place.
+        #[serde(default, skip_serializing_if = "is_start")]
+        at: usize,
     },
     Plan {
         /// Toujours `"plan"` : un message n'a qu'un plan.
@@ -412,7 +422,24 @@ pub enum Activity {
     },
 }
 
+/// Une position au début du message ne s'écrit pas.
+fn is_start(at: &usize) -> bool {
+    *at == 0
+}
+
 impl Activity {
+    /// Un outil dont on ne connaît que le titre et l'état.
+    pub fn tool(id: &str, title: &str, status: ToolStatus) -> Self {
+        Activity::Tool {
+            id: id.into(),
+            title: title.into(),
+            status,
+            category: None,
+            detail: None,
+            at: 0,
+        }
+    }
+
     /// Le plan d'un message.
     pub fn plan(entries: Vec<PlanEntry>) -> Self {
         Activity::Plan {
@@ -585,6 +612,24 @@ mod tests {
     }
 
     #[test]
+    fn a_tool_only_writes_what_it_knows() {
+        let mut outil = Activity::tool("t1", "Lit", ToolStatus::Pending);
+        let court = serde_json::json!({
+            "kind": "tool", "id": "t1", "title": "Lit", "status": "pending",
+        });
+        assert_eq!(serde_json::to_value(&outil).unwrap(), court);
+        assert_eq!(serde_json::from_value::<Activity>(court).unwrap(), outil);
+
+        // Plus loin dans le texte, sa place compte et revient à la lecture.
+        if let Activity::Tool { at, .. } = &mut outil {
+            *at = 7;
+        }
+        let json = serde_json::to_value(&outil).unwrap();
+        assert_eq!(json["at"], 7);
+        assert_eq!(serde_json::from_value::<Activity>(json).unwrap(), outil);
+    }
+
+    #[test]
     fn client_msg_json_shape() {
         let m: ClientMsg = serde_json::from_str(
             r#"{"type":"hello","actor":{"id":"a","name":"Maître","kind":"human"}}"#,
@@ -659,11 +704,7 @@ mod tests {
             at: "2026-01-02T03:04:05Z".into(),
             status: MessageStatus::Streaming,
             activities: vec![
-                Activity::Tool {
-                    id: "t1".into(),
-                    title: "Lecture".into(),
-                    status: ToolStatus::InProgress,
-                },
+                Activity::tool("t1", "Lecture", ToolStatus::InProgress),
                 Activity::plan(vec![PlanEntry {
                     content: "Étape".into(),
                     status: PlanStatus::Pending,
@@ -1005,11 +1046,7 @@ mod tests {
 
     #[test]
     fn conversation_server_messages() {
-        let tool = Activity::Tool {
-            id: "t1".into(),
-            title: "Lecture".into(),
-            status: ToolStatus::Completed,
-        };
+        let tool = Activity::tool("t1", "Lecture", ToolStatus::Completed);
         let cases: Vec<(ServerMsg, String)> = vec![
             (
                 ServerMsg::History {

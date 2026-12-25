@@ -43,6 +43,43 @@ pub(crate) trait Policy: Send + Sync + 'static {
 pub(crate) struct Upstream {
     /// Adresses imposées (tests) : elles passent sans contrôle.
     overrides: HashMap<String, SocketAddr>,
+    /// Pour le navigateur des agents (voir `docs/navigateur.md`).
+    navigateur: bool,
+}
+
+/// Un nom du PC lui-même, aperçus de Binome compris (`*.localhost`).
+pub(crate) fn est_le_pc(host: &str) -> bool {
+    host == "localhost"
+        || host.ends_with(".localhost")
+        || host.parse::<IpAddr>().is_ok_and(is_local)
+}
+
+/// Une adresse d'un réseau privé : la box, une imprimante, un autre PC.
+fn est_privee(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            // 100.64/10 : les adresses de Tailscale et des opérateurs.
+            v4.is_private() || v4.is_link_local() || (a == 100 && (64..128).contains(&b))
+        }
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => est_privee(IpAddr::V4(v4)),
+            None => v6.is_unique_local() || v6.is_unicast_link_local(),
+        },
+    }
+}
+
+/// Un hôte qui dit lui-même être du réseau local.
+pub(crate) fn est_du_reseau_local(host: &str) -> bool {
+    match host.parse::<IpAddr>() {
+        Ok(ip) => est_privee(ip),
+        Err(_) => {
+            !host.contains('.')
+                || [".local", ".lan", ".home", ".internal", ".home.arpa"]
+                    .iter()
+                    .any(|s| host.ends_with(s))
+        }
+    }
 }
 
 /// Une adresse du PC lui-même ?
@@ -59,19 +96,45 @@ impl Upstream {
     fn with(overrides: &[(&str, SocketAddr)]) -> Self {
         Self {
             overrides: overrides.iter().map(|(h, a)| (h.to_string(), *a)).collect(),
+            navigateur: false,
         }
+    }
+
+    /// Celui du navigateur des agents : il joint le PC quand la politique
+    /// l'a permis, et un nom d'Internet ne le mène jamais au réseau local.
+    pub(crate) fn du_navigateur() -> Self {
+        Self {
+            overrides: HashMap::new(),
+            navigateur: true,
+        }
+    }
+
+    /// Ces adresses de `host` peuvent-elles être jointes ?
+    fn permises(&self, host: &str, addrs: Vec<SocketAddr>) -> Vec<SocketAddr> {
+        let prive = !self.navigateur || est_du_reseau_local(host);
+        addrs
+            .into_iter()
+            .filter(|a| !is_local(a.ip()) && (prive || !est_privee(a.ip())))
+            .collect()
     }
 
     async fn connect(&self, host: &str, port: u16) -> io::Result<TcpStream> {
         if let Some(addr) = self.overrides.get(host) {
             return TcpStream::connect(addr).await;
         }
+        if self.navigateur && est_le_pc(host) {
+            // Certains serveurs de développement n'écoutent qu'en IPv6.
+            return match TcpStream::connect(("127.0.0.1", port)).await {
+                Ok(s) => Ok(s),
+                Err(_) => TcpStream::connect(("::1", port)).await,
+            };
+        }
         let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host, port)).await?.collect();
-        let remote: Vec<SocketAddr> = addrs.into_iter().filter(|a| !is_local(a.ip())).collect();
+        let remote = self.permises(host, addrs);
         if remote.is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
-                "adresse du PC, joignable seulement par les relais",
+                "adresse du PC ou du réseau local",
             ));
         }
         TcpStream::connect(&remote[..]).await
@@ -474,6 +537,32 @@ impl Drop for Gate {
     }
 }
 
+/// Une tâche arrêtée quand elle n'a plus de propriétaire.
+pub(crate) struct Tache(JoinHandle<()>);
+
+impl Drop for Tache {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// Le proxy du navigateur, sur un port du PC : Chromium ne sait pas joindre
+/// une socket Unix. Rend ce port.
+pub(crate) async fn ouvrir_proxy_local(policy: Arc<dyn Policy>) -> io::Result<(u16, Tache)> {
+    let ecoute = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
+    let port = ecoute.local_addr()?.port();
+    let upstream = Arc::new(Upstream::du_navigateur());
+    let tache = tokio::spawn(async move {
+        while let Ok((stream, _)) = ecoute.accept().await {
+            let (policy, upstream) = (Arc::clone(&policy), Arc::clone(&upstream));
+            tokio::spawn(async move {
+                let _ = serve(stream, policy.as_ref(), &upstream).await;
+            });
+        }
+    });
+    Ok((port, Tache(tache)))
+}
+
 /// Ouvre le proxy (`proxy.sock`) et un relais par port local de `relays`.
 pub(crate) fn open_gate(
     policy: Arc<dyn Policy>,
@@ -509,6 +598,65 @@ pub(crate) fn open_gate(
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    #[test]
+    fn the_browser_never_reaches_the_home_network_by_a_public_name() {
+        for pc in [
+            "localhost",
+            "apercu-a.localhost",
+            "127.0.0.1",
+            "::1",
+            "0.0.0.0",
+        ] {
+            assert!(est_le_pc(pc), "{pc}");
+        }
+        for ailleurs in ["exemple.fr", "localhost.fr", "xlocalhost", "192.168.1.1"] {
+            assert!(!est_le_pc(ailleurs), "{ailleurs}");
+        }
+        for local in [
+            "192.168.1.1",
+            "10.0.0.1",
+            "172.16.0.1",
+            "169.254.1.1",
+            "100.64.0.1",
+            "100.127.0.1",
+            "fd00::1",
+            "fe80::1",
+            "::ffff:10.0.0.1",
+            "nas",
+            "nas.local",
+            "box.lan",
+            "a.home",
+            "x.internal",
+            "x.home.arpa",
+        ] {
+            assert!(est_du_reseau_local(local), "{local}");
+        }
+        for public in [
+            "1.1.1.1",
+            "100.63.0.1",
+            "100.128.0.1",
+            "101.64.0.1",
+            "2606:4700::1",
+            "exemple.fr",
+            "local.fr",
+        ] {
+            assert!(!est_du_reseau_local(public), "{public}");
+        }
+        let a = |ip: &str| SocketAddr::new(ip.parse().unwrap(), 80);
+        let toutes = || vec![a("127.0.0.1"), a("192.168.1.1"), a("1.1.1.1")];
+        let navigateur = Upstream::du_navigateur();
+        assert_eq!(navigateur.permises("exemple.fr", toutes()), [a("1.1.1.1")]);
+        assert_eq!(
+            navigateur.permises("nas.local", toutes()),
+            [a("192.168.1.1"), a("1.1.1.1")]
+        );
+        assert_eq!(
+            Upstream::default().permises("exemple.fr", toutes()),
+            [a("192.168.1.1"), a("1.1.1.1")],
+            "un conteneur garde ses règles"
+        );
+    }
 
     #[test]
     fn the_reader_moves_forward_after_each_read() {
@@ -1007,10 +1155,7 @@ mod tests {
         for target in ["localhost:22", "127.0.0.1:7070"] {
             let out = exchange(p, format!("CONNECT {target} HTTP/1.1\r\n\r\n").as_bytes()).await;
             assert!(out.starts_with("HTTP/1.1 502 Bad Gateway\r\n"), "{out}");
-            assert!(
-                out.contains("adresse du PC, joignable seulement par les relais"),
-                "{out}"
-            );
+            assert!(out.contains("adresse du PC ou du réseau local"), "{out}");
         }
         let out = exchange(p, b"CONNECT nulle-part.invalid:443 HTTP/1.1\r\n\r\n").await;
         assert!(out.starts_with("HTTP/1.1 502"), "{out}");
