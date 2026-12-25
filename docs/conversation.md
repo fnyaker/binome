@@ -261,3 +261,41 @@ Détail dans [contexte.md](contexte.md). En bref :
 - Faux harness : annonce la commande `compact` (sauf avec `--sans-compact`),
   répond à `usage:<utilisé>/<taille>`, à `/compact`, à `compacte-seul` et à la
   demande de résumé de passation.
+
+# Suivre les agents et travailler ensemble
+
+## Suivre en direct
+
+- `Activity` (outil) gagne `category?` (catégorie ACP), `detail?` (ce que l'outil
+  a lu, changé ou affiché : secrets masqués, puis début et fin au-delà de
+  4 000 caractères) et `at?` : sa place dans le texte du message, en unités
+  UTF-16, `0` si absent. L'interface montre le texte et les outils dans l'ordre
+  où ils sont venus (`web/src/activite.ts`). Le moteur sépare par un paragraphe
+  le texte d'avant et d'après un outil, et ne rediffuse pas une notification
+  qui ne change rien.
+- Un outil de Binome porte un titre en clair (« Lit le canevas »), de la table
+  `LIBELLES` de `mcp.rs` ; un test vérifie que chaque outil y est.
+- Au-dessus du fil, une ligne par agent au travail : ce qu'il fait, l'étape de
+  son plan, depuis quand, dans quel canal, et les messages qu'il lira à la fin
+  de son tour. Le démarrage et les erreurs y sont écrits en toutes lettres.
+- Claude Code reçoit `CLAUDE_CODE_THINKING_DISPLAY=summarized` : sans cette
+  variable, son adaptateur n'envoie aucune réflexion et l'agent semble figé.
+
+## Travailler ensemble
+
+- **Retour au demandeur** : dans le fil, la réponse d'un agent sollicité par un
+  autre revient à celui-ci, mentionné ou non. Cette réponse n'est pas une
+  nouvelle demande : y répondre ne relance personne, sauf mention. Ces retours
+  comptent dans `relayLimit`.
+- **Rattrapage** : avant les messages remis, un agent reçoit ce qui s'est dit
+  dans le canal sans lui (12 messages au plus, 800 caractères chacun). Rien
+  d'antérieur à un `/vider` ou à un résumé de passation n'est redonné.
+- **Équipe** : si les agents du projet changent, sa session l'apprend au tour
+  suivant. `lister_agents` dit qui est « au travail » ou « libre ».
+- **Consigne** (`chat/ensemble.rs`) : annoncer, signaler chaque étape, proposer
+  des options quand un choix compte, se partager le travail, se relire. Elle est
+  redonnée après un compactage du harness, qui a pu la perdre.
+- **Autorisations** : voir [securite.md](securite.md), « Outils de Binome ».
+
+Faux harness : `raconte` joue un tour en plusieurs étapes (`lentement` : avec des
+pauses), `permission:<outil>` demande l'accord pour cet outil.

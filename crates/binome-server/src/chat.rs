@@ -8,7 +8,7 @@
 //!
 //! Les règles sont décrites dans `docs/conversation.md`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -47,6 +47,7 @@ use subagents::Role;
 pub(crate) mod canvas;
 mod contexte;
 mod dictee;
+mod ensemble;
 mod images;
 pub(crate) mod recettes;
 mod remise;
@@ -127,8 +128,14 @@ struct Runtime {
     handoff: Option<String>,
     /// Dernier contexte annoncé aux clients ; aucune session : `None`.
     context: Option<AgentContext>,
+    /// Contexte vidé ou résumé à ce moment : ce qui s'est dit avant ne lui
+    /// est pas redonné.
+    oubli: Option<OffsetDateTime>,
     /// Commandes annoncées par le harness.
     commands: Vec<HarnessCommand>,
+    /// Les réponses d'agents qui lui reviennent parce qu'il les avait
+    /// demandées : y répondre ne relance pas leur auteur.
+    retours: HashSet<String>,
     /// Son harness accepte-t-il les images ? Sans session, on ne sait pas.
     images: Option<bool>,
 }
@@ -146,6 +153,8 @@ impl Runtime {
             handoff: None,
             context: None,
             commands: Vec::new(),
+            oubli: None,
+            retours: HashSet::new(),
             images: None,
         }
     }
@@ -157,6 +166,8 @@ struct Active {
     key: SessionKey,
     /// La consigne a déjà été donnée à cette session.
     instructed: AtomicBool,
+    /// Ce qu'il sait déjà du projet et de ses canaux.
+    vu: Mutex<ensemble::Vu>,
     /// Les noms des secrets reçus, pour la consigne.
     secret_names: Vec<String>,
     /// Les noms des serveurs MCP ajoutés reçus, pour la consigne.
@@ -513,7 +524,7 @@ impl Inner {
     /// Publie un message : enregistré, diffusé, puis remis à ses destinataires.
     fn post(self: &Arc<Self>, st: &mut State, mut message: ChatMessage) {
         self.publish(&mut message);
-        self.route(st, &message);
+        self.route(st, &message, &[]);
     }
 
     /// Enregistre et diffuse un message, secrets masqués, sans le remettre.
@@ -615,8 +626,9 @@ impl Inner {
         Ok((channel, true))
     }
 
-    /// Remet un message aux agents qui doivent le recevoir.
-    fn route(self: &Arc<Self>, st: &mut State, message: &ChatMessage) {
+    /// Remet un message aux agents qui doivent le recevoir : ceux qu'il
+    /// mentionne, et les `demandeurs`, dont c'est la réponse.
+    fn route(self: &Arc<Self>, st: &mut State, message: &ChatMessage, demandeurs: &[String]) {
         let from_human = message.author_kind == ActorKind::Human;
         if from_human {
             st.relay_count = 0;
@@ -639,7 +651,13 @@ impl Inner {
         }
         st.archived_told = false;
         let recipients = if message.channel == MAIN_CHANNEL {
-            recipients(&project.agents, message)
+            let mut destinataires = recipients(&project.agents, message);
+            for a in &project.agents {
+                if demandeurs.contains(&a.id) && !destinataires.iter().any(|d| d.id == a.id) {
+                    destinataires.push(a);
+                }
+            }
+            destinataires
         } else {
             let Some(channel) = self.find_channel(&message.channel) else {
                 return;
@@ -659,6 +677,13 @@ impl Inner {
             return;
         }
         for agent in recipients {
+            if demandeurs.contains(&agent.id) {
+                st.agents
+                    .entry(agent.id.clone())
+                    .or_insert_with(Runtime::new)
+                    .retours
+                    .insert(message.id.clone());
+            }
             self.enqueue(st, &agent.id, message.clone());
         }
     }
@@ -875,6 +900,11 @@ impl Inner {
             _ => None,
         };
         let raw = command.is_some();
+        let demandeurs = {
+            let mut st = self.state.lock().unwrap();
+            let retours = st.agents.get_mut(agent_id).map(|rt| &mut rt.retours);
+            ensemble::demandeurs(&batch, retours)
+        };
         let mut blocks = Vec::new();
         if let Some(line) = command {
             blocks.push(line);
@@ -912,8 +942,12 @@ impl Inner {
                 active.track.lock().unwrap().restart(0);
             }
             blocks.push(text);
+            active.vu.lock().unwrap().agents = agent_names.clone();
+        } else if let Some(avis) = active.vu.lock().unwrap().equipe(&agent_names) {
+            blocks.push(avis);
         }
         if !raw {
+            blocks.extend(self.rattrapage(&agent.id, &active, &batch, &channel_name));
             blocks.extend(batch.iter().map(|m| present(m, &channel_name)));
         }
         let accepte = active.session.accepts_images();
@@ -1002,7 +1036,7 @@ impl Inner {
             }
         }
         if status == MessageStatus::Done && !done.text.trim().is_empty() {
-            self.route(&mut st, &done);
+            self.route(&mut st, &done, &demandeurs);
         }
     }
 
@@ -1179,7 +1213,7 @@ impl Inner {
             let detail = match &launch {
                 Launch::Pc(_) => None,
                 Launch::Container(plan) => Some(format!(
-                    "Préparation du conteneur de {}… (première fois : quelques minutes)",
+                    "Préparation du conteneur de {}…",
                     plan.harness_name
                 )),
             };
@@ -1232,6 +1266,7 @@ impl Inner {
             session,
             key,
             instructed: AtomicBool::new(false),
+            vu: Mutex::default(),
             secret_names: secrets.into_iter().map(|(name, _)| name).collect(),
             mcp_names,
             _gate: gate,
@@ -1269,12 +1304,15 @@ impl Inner {
             .map_err(|e| failed("Dossier des projets", e))?;
         let project_dir =
             std::fs::canonicalize(workspace).map_err(|e| failed("Dossier du projet", e))?;
-        let image = container::ensure_image(
-            &plan.runtime,
-            plan.harness_id,
-            &plan.recipe,
-            |step| tracing::info!(agent = %agent.name, "{step}"),
-        )
+        let image = container::ensure_image(&plan.runtime, plan.harness_id, &plan.recipe, |step| {
+            tracing::info!(agent = %agent.name, "{step}");
+            let detail = format!(
+                "Première installation de {} dans son conteneur : quelques minutes",
+                plan.harness_name
+            );
+            let mut st = self.state.lock().unwrap();
+            self.set_state(&mut st, &agent.id, AgentState::Starting, Some(detail));
+        })
         .await
         .map_err(SessionError::Container)?;
 
@@ -1469,10 +1507,18 @@ impl Inner {
             Event::Activity(mut activity) => {
                 let masque = self.masque();
                 let mut previous = None;
-                if let Activity::Tool { title, .. } = &mut activity {
-                    *title = masque.mask(title);
+                if let Activity::Tool { title, detail, .. } = &mut activity {
+                    *title = match crate::mcp::libelle(title) {
+                        Some(libelle) => libelle.to_string(),
+                        None => masque.mask(title),
+                    };
+                    *detail = detail.take().map(|d| ensemble::extrait(&masque.mask(&d)));
                 }
                 if let Some(m) = st.in_flight.get_mut(message_id) {
+                    ensemble::placer(&mut activity, m);
+                    if m.activities.contains(&activity) {
+                        return;
+                    }
                     match m.activities.iter_mut().find(|a| a.id() == activity.id()) {
                         Some(slot) => {
                             previous = Some(slot.clone());
@@ -1488,7 +1534,21 @@ impl Inner {
                 });
             }
             Event::Permission(request) => {
-                let title = self.masque().mask(&request.title);
+                if request
+                    .tool
+                    .as_deref()
+                    .is_some_and(crate::mcp::sans_demande)
+                    && let Some(option) = securite::allow_option(&request.options)
+                {
+                    // Un outil de Binome suit déjà les approbations de Binome :
+                    // demander deux fois n'apprend rien à l'humain.
+                    let _ = request.reply.send(Some(option));
+                    return;
+                }
+                let title = match crate::mcp::libelle(&request.title) {
+                    Some(libelle) => libelle.to_string(),
+                    None => self.masque().mask(&request.title),
+                };
                 let label = securite::kind_label(ApprovalKind::Permission);
                 let mode = self.approval_mode(agent_id, ApprovalKind::Permission);
                 if self.granted(agent_id, ApprovalKind::Permission, mode)
@@ -1534,6 +1594,9 @@ impl Inner {
             return;
         };
         let raw = st.raw.entry((message_id.to_string(), thought)).or_default();
+        if !thought {
+            raw.push_str(ensemble::saut(m, raw));
+        }
         raw.push_str(&text);
         let shown = masque.streamed(raw);
         let slot = if thought { &mut m.thought } else { &mut m.text };
@@ -1721,6 +1784,7 @@ fn instruction(
         "Tu es l'agent « {agent} » du projet Binome « {project} ». Participants : l'humain {human} et les agents {}. Pour t'adresser à quelqu'un, écris @Nom ; sans mention, ta réponse reste dans le fil sans réveiller personne.",
         agents.join(", ")
     );
+    text.push_str(&ensemble::consigne(human, agents.len() > 1, tools));
     if tools {
         text.push_str(
             " Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres. ",
@@ -2234,8 +2298,24 @@ mod tests {
         };
         assert_eq!(
             instruction("Critique", "Mon projet", "Maître", &names, false, &alone),
-            base
+            format!("{base}{}", ensemble::consigne("Maître", true, false))
         );
+        // Seul dans le projet, rien n'est dit de collègues.
+        assert_eq!(
+            instruction(
+                "Assistant",
+                "Mon projet",
+                "Maître",
+                &names[..1],
+                false,
+                &alone
+            ),
+            format!(
+                "Tu es l'agent « Assistant » du projet Binome « Mon projet ». Participants : l'humain Maître et les agents Assistant. Pour t'adresser à quelqu'un, écris @Nom ; sans mention, ta réponse reste dans le fil sans réveiller personne.{}",
+                ensemble::consigne("Maître", false, false)
+            )
+        );
+        let base = format!("{base}{}", ensemble::consigne("Maître", true, true));
         let tools = " Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres.";
         let canvas = " Le projet a un canevas infini : le canevas principal (id root) et des sous-canevas, reliés par des portails. Pour le lire : lister_canevas, lire_canevas (ids, positions, textes). Pour le modifier : ajouter_note, modifier_element, supprimer_element, creer_sous_canevas. Les positions sont en pixels (x vers la droite, y vers le bas) ; une note fait 220×140 ; laisse environ 40 px entre deux éléments ; sans x ni y, la note se place à droite du contenu. Tes modifications apparaissent en direct chez l'humain, qui peut les annuler. Pour réagir à ce que l'humain change : observer_element (un élément ou un canevas : tu reçois un message quand il a fini de le modifier), ne_plus_observer, lister_observations. L'humain peut aussi t'envoyer ses changements avec le bouton « Notifier l'agent » : tu reçois ce qu'il a ajouté, supprimé, déplacé ou modifié depuis ta dernière notification. Tu peux créer des cartes interactives en HTML, CSS et JavaScript (creer_carte), les lire (lire_carte), les corriger par remplacements ciblés (modifier_carte), lire leurs erreurs (erreurs_carte), leur historique et revenir à une version (historique_carte, revenir_carte). Avant d'écrire une carte, regarde les modèles (lister_modeles, lire_modele) : creer_carte avec modele et parametres en pose une copie déjà faite (kanban, tableau…), que modifier_carte règle (parametres) ou adapte ; enregistrer_modele garde une carte réussie pour le projet. Dans une carte, l'objet binome donne l'état partagé (binome.etat.lire, ecrire, surChangement), les éléments du manifeste (binome.canevas.lire, modifier), binome.demander, binome.taille et binome.theme. La carte charge déjà /binome.css : sers-toi de ses classes et de ses jetons (var(--accent-surface), var(--text)…) et de binome.theme.couleur(), sans écrire tes propres couleurs. Bibliothèques locales (manifeste.bibliotheques) : chart.js, d3. Une carte n'a pas le réseau, sauf origines déclarées dans manifeste.reseau et accordées par l'humain. Quand une carte a une erreur, tu reçois un message : corrige-la. Les cartes se parlent par un bus d'événements : dans une carte, binome.emettre(sujet, donnees, portee) publie et binome.ecouter(sujet, f) s'abonne (f reçoit la donnée puis l'événement ; la dernière valeur du sujet arrive dès l'abonnement), pour les sujets déclarés dans manifeste.publie et manifeste.ecoute (une liste, ou un objet sujet → schéma JSON qui vérifie les données) ; la portée vaut canevas (par défaut), projet ou l'id d'un canevas. Tu publies et vois les événements avec publier_evenement, lire_evenements, lister_sujets ; observer_element avec un sujet te prévient quand il est publié. Une carte lit les fichiers du dossier de travail (chemins relatifs, ou /dossiers/<nom>/… pour un dossier supplémentaire) que ses motifs déclarent dans manifeste.fichiers (par exemple meca/**/*.step) : binome.fichiers.lire(chemin) rend un texte, ou un ArrayBuffer pour un binaire ; lister(motif) rend les fichiers et leur taille ; url(chemin) donne une adresse pour <img> ou une bibliothèque ; surChangement(motif, f) appelle f quand ils changent sur le disque, pour que la carte se recharge seule. binome.fichiers.ecrire(chemin, contenu) écrit, avec l'accord de l'humain, ce que manifeste.fichiersEcrits permet, dans un dossier en écriture.";
         // Sans dupliquable, un agent ordinaire n'a rien de plus à savoir.
@@ -2279,7 +2359,7 @@ mod tests {
         // Sans outils, le rôle ne change rien : l'agent n'a aucun moyen d'agir.
         assert_eq!(
             instruction("Critique", "Mon projet", "Maître", &names, false, &sub),
-            base
+            instruction("Critique", "Mon projet", "Maître", &names, false, &alone)
         );
     }
 

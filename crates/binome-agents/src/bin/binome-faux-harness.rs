@@ -22,6 +22,12 @@
 //! - `env:<NOM>` répond `Variable : {valeur}` (ou `Variable absente`) ;
 //! - un message qui contient `oubli` demande une autorisation puis finit son
 //!   tour sans attendre la réponse ;
+//! - `permission:<outil>` demande l'autorisation d'utiliser cet outil, nommé à
+//!   part de son titre ; tout autre message avec `permission` celle d'écrire un
+//!   fichier ;
+//! - un message qui contient `raconte` écrit, réfléchit, lit le canevas avec un
+//!   outil de Binome, change un fichier et conclut ; avec `lentement`, une
+//!   pause sépare les étapes ;
 //! - un message suivi d'un bloc « Contexte joint » est répondu avec
 //!   `Contexte : {n} élément(s)` ;
 //! - il annonce la commande `compact` juste après `session/new`, sauf avec
@@ -497,8 +503,12 @@ fn prompt(shared: &Shared, id: &Value, params: &Value) {
         "end_turn"
     } else if text.contains("oubli") {
         forget_permission(shared)
+    } else if text.contains("raconte") {
+        tell(shared, text.contains("lentement"))
+    } else if let Some((_, tool)) = text.split_once("permission:") {
+        ask_permission(shared, Some(first_word(tool)))
     } else if text.contains("permission") {
-        ask_permission(shared)
+        ask_permission(shared, None)
     } else if text.contains("lent") {
         slow(shared)
     } else if let Some(rest) = text.split("relaie à ").nth(1) {
@@ -619,13 +629,45 @@ fn echo(shared: &Shared, text: &str) {
 /// Demande une autorisation puis finit son tour sans attendre la réponse
 /// (un harness qui abandonne).
 fn forget_permission(shared: &Shared) -> &'static str {
-    request_permission(shared);
+    request_permission(shared, None);
     shared.text("agent_message_chunk", "Demandé puis oublié");
     "end_turn"
 }
 
-fn ask_permission(shared: &Shared) -> &'static str {
-    request_permission(shared);
+/// Un tour en plusieurs étapes, comme en font les vrais agents.
+fn tell(shared: &Shared, slowly: bool) -> &'static str {
+    let pause = Duration::from_millis(if slowly { 2500 } else { 0 });
+    shared.text("agent_message_chunk", "Je regarde le canevas.");
+    shared.text("agent_thought_chunk", "Il y a sans doute déjà un plan.");
+    let read = json!({
+        "sessionUpdate": "tool_call", "toolCallId": "r1", "kind": "other",
+        "title": "mcp__binome__lire_canevas", "status": "in_progress"
+    });
+    shared.update(read.clone());
+    // Les vrais harness répètent une notification sans rien y changer.
+    shared.update(read);
+    thread::sleep(pause);
+    shared.update(json!({
+        "sessionUpdate": "tool_call_update", "toolCallId": "r1", "status": "completed",
+        "content": [{ "type": "content", "content": { "type": "text", "text": "Canevas vide" } }]
+    }));
+    shared.text("agent_message_chunk", "Il est vide.");
+    shared.text("agent_message_chunk", " J'écris le plan.");
+    shared.update(json!({
+        "sessionUpdate": "tool_call", "toolCallId": "e1", "kind": "edit",
+        "title": "Edit plan.md", "status": "in_progress",
+        "content": [{ "type": "diff", "path": "plan.md", "oldText": "# Plan\nvide", "newText": "# Plan\n1. Lire\n2. Écrire" }]
+    }));
+    thread::sleep(pause);
+    shared.update(json!({
+        "sessionUpdate": "tool_call_update", "toolCallId": "e1", "status": "completed"
+    }));
+    shared.text("agent_message_chunk", "Le plan est prêt.");
+    "end_turn"
+}
+
+fn ask_permission(shared: &Shared, tool: Option<&str>) -> &'static str {
+    request_permission(shared, tool);
     let answer = shared.replies.lock().unwrap().recv().ok();
     if shared.cancelled.load(Ordering::SeqCst) {
         return "cancelled";
@@ -640,14 +682,18 @@ fn ask_permission(shared: &Shared) -> &'static str {
     "end_turn"
 }
 
-fn request_permission(shared: &Shared) {
+fn request_permission(shared: &Shared, tool: Option<&str>) {
+    let mut call = json!({ "toolCallId": "t-perm", "title": tool.unwrap_or("Écrire un fichier") });
+    if let Some(tool) = tool {
+        call["name"] = json!(tool);
+    }
     shared.send(json!({
         "jsonrpc": "2.0",
         "id": PERMISSION_REQUEST_ID,
         "method": "session/request_permission",
         "params": {
             "sessionId": SESSION_ID,
-            "toolCall": { "toolCallId": "t-perm", "title": "Écrire un fichier" },
+            "toolCall": call,
             "options": [
                 { "optionId": "autoriser", "name": "Autoriser", "kind": "allow_once" },
                 { "optionId": "refuser", "name": "Refuser", "kind": "reject_once" }

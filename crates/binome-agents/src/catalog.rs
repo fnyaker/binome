@@ -75,7 +75,9 @@ pub const CATALOG: &[AgentSpec] = &[
             ],
             program: "claude-agent-acp",
             args: &[],
-            env: &[],
+            // Sans elle, les modèles récents ne rendent aucune réflexion :
+            // l'agent semble figé tant qu'il n'écrit pas.
+            env: &[("CLAUDE_CODE_THINKING_DISPLAY", "summarized")],
             config: &[".claude", ".claude.json"],
         }),
     },

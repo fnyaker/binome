@@ -138,9 +138,11 @@ impl Chat {
         Ok(lines.join("\n"))
     }
 
-    /// Les agents du projet : nom, harness, modèle ; « (toi) » pour l'appelant.
+    /// Les agents du projet : nom, harness, modèle, au travail ou libre ;
+    /// « (toi) » pour l'appelant.
     pub(crate) fn tool_agents(&self, agent_id: &str) -> Result<String, String> {
         let (project, _) = self.caller(agent_id)?;
+        let st = self.inner.state.lock().unwrap();
         let lines: Vec<String> = project
             .agents
             .iter()
@@ -148,8 +150,13 @@ impl Chat {
                 let model = a.model.as_deref().unwrap_or("modèle par défaut");
                 let me = if a.id == agent_id { " (toi)" } else { "" };
                 let role = role_suffix(a, &project.agents);
+                let etat = match st.agents.get(&a.id) {
+                    _ if a.id == agent_id => "",
+                    Some(rt) if rt.running => ", au travail",
+                    _ => ", libre",
+                };
                 format!(
-                    "- {} : harness {}, {model}{role}{me}",
+                    "- {} : harness {}, {model}{role}{etat}{me}",
                     a.name.trim(),
                     a.harness
                 )
