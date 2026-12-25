@@ -29,7 +29,7 @@ pub(crate) const ARCHIVED_TOOL_TEXT: &str =
     "Le projet est archivé : il est en lecture seule pour les agents.";
 
 /// Les outils MCP qui écrivent : refusés dans un projet archivé.
-pub(crate) const WRITE_TOOLS: [&str; 22] = [
+pub(crate) const WRITE_TOOLS: [&str; 24] = [
     "ecrire",
     "observer_element",
     "ne_plus_observer",
@@ -52,6 +52,8 @@ pub(crate) const WRITE_TOOLS: [&str; 22] = [
     "ouvrir_page",
     "agir_page",
     "repondre_proposition",
+    "commiter",
+    "pousser",
 ];
 
 /// L'option qu'une approbation automatique choisit pour le harness : la
@@ -68,6 +70,7 @@ pub(crate) fn kind_label(kind: ApprovalKind) -> &'static str {
     match kind {
         ApprovalKind::Permission => "Autorisation du harness",
         ApprovalKind::Delete => "Suppression",
+        ApprovalKind::Commit => "Commit Git",
         ApprovalKind::Push => "Push Git",
         ApprovalKind::Network => "Accès réseau nouveau",
         ApprovalKind::Flow => "Flux créé par un agent",
@@ -187,6 +190,18 @@ impl Chat {
         kind: ApprovalKind,
         title: &str,
     ) -> Result<(), String> {
+        self.approve_detail(agent_id, kind, title, "").await
+    }
+
+    /// Comme [`Chat::approve`], avec ce que l'humain doit lire avant de
+    /// répondre (`detail`, sur plusieurs lignes).
+    pub(crate) async fn approve_detail(
+        &self,
+        agent_id: &str,
+        kind: ApprovalKind,
+        title: &str,
+        detail: &str,
+    ) -> Result<(), String> {
         let inner = &self.inner;
         let mode = inner.approval_mode(agent_id, kind);
         let label = kind_label(kind);
@@ -213,6 +228,7 @@ impl Chat {
                 agent_id: agent_id.to_string(),
                 message_id: message_id.clone().unwrap_or_default(),
                 title: title.to_string(),
+                detail: inner.masque().mask(detail),
                 options: binome_options(),
                 kind,
                 remember: mode == ApprovalMode::First,
@@ -336,6 +352,7 @@ mod tests {
             [
                 "Autorisation du harness",
                 "Suppression",
+                "Commit Git",
                 "Push Git",
                 "Accès réseau nouveau",
                 "Flux créé par un agent",

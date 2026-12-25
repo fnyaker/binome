@@ -546,3 +546,12 @@ describe("contextPreview", () => {
     expect(contextPreview("a".repeat(201))).toBe("a".repeat(200) + "…");
   });
 });
+
+describe("message inconnu", () => {
+  it("laisse la conversation telle quelle", () => {
+    // Un moteur plus récent, ou un message pour une autre partie de l'interface.
+    const s = emptyChat();
+    const code = { type: "code", fichiers: [], versions: false, git: true, propositions: false };
+    expect(applyChat(s, code as unknown as Parameters<typeof applyChat>[1])).toBe(s);
+  });
+});

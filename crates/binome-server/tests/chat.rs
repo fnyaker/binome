@@ -40,6 +40,8 @@ mod cartes;
 mod contexte;
 #[path = "chat/essai.rs"]
 mod essai;
+#[path = "chat/depot.rs"]
+mod depot;
 #[path = "chat/fichiers.rs"]
 mod fichiers;
 #[path = "chat/images.rs"]
@@ -2344,6 +2346,8 @@ async fn the_mcp_server_speaks_json_rpc() {
             "fichiers_modifies_par_humain",
             "propositions",
             "repondre_proposition",
+            "commiter",
+            "pousser",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -3516,6 +3520,8 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "fichiers_modifies_par_humain",
             "propositions",
             "repondre_proposition",
+            "commiter",
+            "pousser",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -4588,6 +4594,8 @@ async fn the_tool_list_depends_on_the_role() {
         "fichiers_modifies_par_humain",
         "propositions",
         "repondre_proposition",
+        "commiter",
+        "pousser",
     ];
     let mut ordinary = common.to_vec();
     ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);
@@ -4924,7 +4932,9 @@ async fn the_first_prompt_tells_each_agent_its_role() {
     c.expect("Assistant", is_message("Assistant", "done")).await;
     let first = e.prompts_of("Assistant")[0][0].clone();
     assert!(
-        first.ends_with("Quand il te propose un changement, réponds avec repondre_proposition."),
+        first.ends_with(
+            "réponds avec repondre_proposition. Pour garder ou publier du code avec Git, sers-toi de commiter et de pousser, qui demandent l'accord de l'humain, jamais de git commit ni de git push."
+        ),
         "{first}"
     );
     assert!(!first.contains("sous-agent"), "{first}");

@@ -369,6 +369,40 @@ pub struct Settings {
     pub clip_frames: u32,
     /// Raccourci qui prend une image du partage d'écran.
     pub capture_shortcut: String,
+    /// L'auteur des commits, demandé quand la configuration globale de Git
+    /// n'en a pas (voir `docs/code.md` § 4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub git_identity: Option<GitIdentity>,
+}
+
+/// Le nom et l'adresse d'un auteur de commits.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GitIdentity {
+    pub name: String,
+    pub email: String,
+}
+
+impl GitIdentity {
+    /// Une identité que Git accepte telle quelle, sans espace autour.
+    pub fn new(name: &str, email: &str) -> Result<Self, String> {
+        let (name, email) = (name.trim(), email.trim());
+        let propre = |t: &str| {
+            !t.is_empty()
+                && t.chars().count() <= 200
+                && !t.chars().any(|c| c.is_control() || "<>".contains(c))
+        };
+        if !propre(name) {
+            return Err("Le nom de l'auteur est vide ou contient un caractère refusé.".into());
+        }
+        if !propre(email) || !email.contains('@') || email.contains(char::is_whitespace) {
+            return Err(format!("« {email} » n'est pas une adresse e-mail."));
+        }
+        Ok(Self {
+            name: name.into(),
+            email: email.into(),
+        })
+    }
 }
 
 /// Raccourci qui prend une image du partage d'écran.
@@ -482,6 +516,7 @@ impl Default for Settings {
             clip_seconds: crate::heritage::CLIP_SECONDS.defaut,
             clip_frames: crate::heritage::CLIP_FRAMES.defaut,
             capture_shortcut: DEFAULT_CAPTURE_SHORTCUT.into(),
+            git_identity: None,
         }
     }
 }
@@ -617,6 +652,27 @@ pub fn confirms_delete(name: &str, typed: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_git_identity_is_one_git_accepts() {
+        let ok = GitIdentity::new(" Ada L. ", " ada@exemple.fr ").unwrap();
+        assert_eq!((&*ok.name, &*ok.email), ("Ada L.", "ada@exemple.fr"));
+        assert!(GitIdentity::new(&"n".repeat(200), "a@b").is_ok());
+        for nom in ["", "  ", "a<b", "a\nb", &"n".repeat(201)] {
+            assert!(GitIdentity::new(nom, "a@b").unwrap_err().contains("nom"));
+        }
+        for adresse in ["", "ada", "a b@c", "a@b>", "a@\u{1}"] {
+            let e = GitIdentity::new("Ada", adresse).unwrap_err();
+            assert!(e.contains("e-mail"), "{adresse}");
+        }
+        // Absente par défaut, et gardée une fois donnée.
+        let mut s = Settings::default();
+        assert!(!serde_json::to_string(&s).unwrap().contains("gitIdentity"));
+        s.git_identity = Some(ok);
+        let json = serde_json::to_value(&s).unwrap();
+        assert_eq!(json["gitIdentity"]["email"], "ada@exemple.fr");
+        assert_eq!(serde_json::from_value::<Settings>(json).unwrap(), s);
+    }
 
     #[test]
     fn missing_fields_take_defaults() {

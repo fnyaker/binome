@@ -19,6 +19,7 @@ use crate::AppState;
 use crate::chat::securite::{ARCHIVED_TOOL_TEXT, WRITE_TOOLS};
 use crate::chat::tools::{READ_DEFAULT, READ_MAX};
 use crate::chat::{Chat, canvas};
+use crate::depot::outils as depot;
 use crate::navigateur::outils as navigateur;
 use crate::observations;
 use crate::recettes::outils as recettes;
@@ -168,6 +169,7 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(recettes::tool_list());
     tools.extend(navigateur::tool_list());
     tools.extend(crate::code::outils::tool_list());
+    tools.extend(depot::tool_list());
     if ordinary {
         tools.extend(subagent_tools());
     }
@@ -175,7 +177,7 @@ fn tool_list(ordinary: bool) -> Value {
 }
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 47] = [
+const LIBELLES: [(&str, &str); 49] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -224,6 +226,8 @@ const LIBELLES: [(&str, &str); 47] = [
     ),
     ("propositions", "Lit tes propositions"),
     ("repondre_proposition", "Répond à ta proposition"),
+    ("commiter", "Fait un commit"),
+    ("pousser", "Pousse les commits"),
     ("creer_sous_agent", "Crée un sous-agent"),
     ("tuer_sous_agent", "Arrête un sous-agent"),
 ];
@@ -484,6 +488,8 @@ async fn call_tool(
             Err(ARCHIVED_TOOL_TEXT.to_string())
         }
         "supprimer_element" => canvas::delete(room, agent_id, args).await,
+        "commiter" => depot::commiter(room, agent_id, args).await,
+        "pousser" => depot::pousser(room, agent_id, &crate::depot::REGLE).await,
         "ecrire" => text_arg(args, "canal").and_then(|canal| {
             let texte = text_arg(args, "texte")?;
             chat.tool_write(agent_id, canal, texte)
@@ -759,10 +765,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 42);
-        assert_eq!(names(true).len(), 44);
-        assert_eq!(names(true)[..42], names(false)[..]);
-        assert_eq!(names(true)[42..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 44);
+        assert_eq!(names(true).len(), 46);
+        assert_eq!(names(true)[..44], names(false)[..]);
+        assert_eq!(names(true)[44..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[13..19],
             [
@@ -805,7 +811,9 @@ mod tests {
                 "fermer_navigateur",
                 "fichiers_modifies_par_humain",
                 "propositions",
-                "repondre_proposition"
+                "repondre_proposition",
+                "commiter",
+                "pousser"
             ]
         );
         assert_eq!(
@@ -860,6 +868,8 @@ mod tests {
             "creer_sous_agent",
             "ouvrir_page",
             "lire_page",
+            "commiter",
+            "pousser",
         ] {
             assert!(sans_demande(&format!("mcp__binome__{outil}")), "{outil}");
         }

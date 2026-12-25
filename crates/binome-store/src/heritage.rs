@@ -1220,7 +1220,15 @@ mod tests {
             .collect();
         assert_eq!(
             names,
-            ["permission", "delete", "push", "network", "flow", "card"]
+            [
+                "permission",
+                "delete",
+                "commit",
+                "push",
+                "network",
+                "flow",
+                "card"
+            ]
         );
         for (mode, text) in [
             (ApprovalMode::Ask, "ask"),

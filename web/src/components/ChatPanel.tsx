@@ -114,6 +114,9 @@ export function PermissionCard(props: { permission: Permission; sync: ProjectSyn
     >
       <div class="permission-kind small muted">{permissionLabel(props.permission.kind)}</div>
       <div class="permission-title">{props.permission.title}</div>
+      <Show when={props.permission.detail}>
+        {(d) => <div class="permission-detail small" role="region" tabindex="0" aria-label="Détail de la demande">{d()}</div>}
+      </Show>
       <Show when={props.permission.remember}>
         <p class="small muted permission-remember">Ton accord sera retenu pour cet agent.</p>
       </Show>
