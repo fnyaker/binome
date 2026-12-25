@@ -26,6 +26,9 @@ beforeEach(() => {
     demander: vi.fn(async () => {}),
     emettre: vi.fn(async () => ({ sujet: "x", horodatage: 1 })),
     ecouter: vi.fn(async () => null),
+    historique: vi.fn(async () => [1, 2]),
+    appeler: vi.fn(async () => ({ somme: 3 })),
+    repondre: vi.fn(async () => {}),
     fichiers: vi.fn(async (op: string) => ({ op })),
     ecrireFichier: vi.fn(async () => {}),
     echap: vi.fn(),
@@ -220,7 +223,40 @@ describe("le bus d'événements", () => {
   it("le moteur limite le bus : il ne compte pas dans les 50 appels", async () => {
     for (let n = 1; n <= 50; n++) pont.recevoir({ source: cadre, data: { binome: 1, n, op: "taille", args: { largeur: 200, hauteur: 100 } } });
     expect(await appel(51, "bus.emettre", { sujet: "x" })).toEqual(ok(51, { sujet: "x", horodatage: 1 }));
+    expect(await appel(53, "bus.appeler", { sujet: "x" })).toEqual(ok(53, { somme: 3 }));
+    expect(await appel(54, "bus.repondre", { appel: 1 })).toEqual(ok(54));
     expect((await appel(52, "taille", { largeur: 200, hauteur: 100 }) as { ok: boolean }).ok).toBe(false);
+  });
+
+  it("relit les derniers événements", async () => {
+    expect(await appel(1, "bus.historique", { sujet: "x", nombre: 5 })).toEqual(ok(1, [1, 2]));
+    expect(hote.historique).toHaveBeenCalledWith("x", 5);
+    expect(await appel(2, "bus.historique", { nombre: 5 })).toEqual(ko(2, "« sujet » doit être un texte non vide."));
+    expect(await appel(3, "bus.historique", { sujet: "x", nombre: 0 })).toEqual(ko(3, "« nombre » doit être un entier positif."));
+  });
+
+  it("pose une question, sans retenir les suivantes", async () => {
+    let fin = (_: unknown) => {};
+    hote.appeler.mockReturnValueOnce(new Promise((r) => (fin = r)));
+    pont.recevoir({ source: cadre, data: { binome: 1, n: 1, op: "bus.appeler", args: { sujet: "x", donnees: 1, delai: 500, portee: "projet" } } });
+    expect(await appel(2, "bus.appeler", { sujet: "x" })).toEqual(ok(2, { somme: 3 }));
+    fin("tard");
+    await vi.waitFor(() => expect(recu[1]).toEqual(ok(1, "tard")));
+    expect(hote.appeler.mock.calls).toEqual([
+      ["x", 1, { delai: 500, portee: "projet" }],
+      ["x", null, { delai: undefined, portee: undefined }],
+    ]);
+    expect(await appel(3, "bus.appeler", { sujet: "x", delai: "a" })).toEqual(ko(3, "« delai » doit être un entier positif."));
+    expect(await appel(4, "bus.appeler", { sujet: "x", portee: 1 })).toEqual(ko(4, "« portee » doit être un texte."));
+    expect(await appel(5, "bus.appeler", {})).toEqual(ko(5, "« sujet » doit être un texte non vide."));
+  });
+
+  it("passe la réponse de la carte, ou son erreur", async () => {
+    expect(await appel(1, "bus.repondre", { appel: 7, donnees: { v: 1 } })).toEqual(ok(1));
+    await appel(2, "bus.repondre", { appel: 7 });
+    await appel(3, "bus.repondre", { appel: 7, erreur: "non" });
+    expect(hote.repondre.mock.calls).toEqual([[7, { donnees: { v: 1 } }], [7, { donnees: null }], [7, { erreur: "non" }]]);
+    expect(await appel(4, "bus.repondre", {})).toEqual(ko(4, "« appel » doit être un entier positif."));
   });
 
   it("passe un événement à la carte, en copie simple", () => {

@@ -691,7 +691,7 @@ mod tests {
         assert!(m.ecoute_sujet("brochage") && !m.ecoute_sujet("curseur"));
         assert_eq!(
             Manifest::lire(&json!({ "publie": "x" })).unwrap_err(),
-            "manifeste.publie doit être une liste de sujets, ou un objet sujet → schéma JSON."
+            "manifeste.publie doit être une liste de sujets, ou un objet sujet → type d'échange ou schéma JSON."
         );
         assert!(Manifest::lire(&json!({ "ecoute": 3 })).is_err());
         assert_eq!(

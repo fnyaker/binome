@@ -174,7 +174,7 @@ fn tool_list(ordinary: bool) -> Value {
 }
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 41] = [
+const LIBELLES: [(&str, &str); 44] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -191,12 +191,15 @@ const LIBELLES: [(&str, &str); 41] = [
     ("creer_carte", "Crée une carte"),
     ("modifier_carte", "Modifie une carte"),
     ("lire_carte", "Lit une carte"),
+    ("essayer_carte", "Essaie une carte"),
     ("erreurs_carte", "Cherche les erreurs d'une carte"),
     ("historique_carte", "Regarde l'historique d'une carte"),
     ("revenir_carte", "Remet une carte à une version précédente"),
     ("lister_modeles", "Regarde les modèles de cartes"),
     ("lire_modele", "Lit un modèle de carte"),
     ("enregistrer_modele", "Enregistre un modèle de carte"),
+    ("guide_echanges", "Lit comment les cartes communiquent"),
+    ("appeler_carte", "Interroge une carte"),
     ("publier_evenement", "Envoie un événement aux cartes"),
     ("lire_evenements", "Lit les événements des cartes"),
     ("lister_sujets", "Regarde les sujets des cartes"),
@@ -489,6 +492,7 @@ async fn call_tool(
         "lister_canaux" => chat.tool_channels(agent_id),
         "lister_agents" => chat.tool_agents(agent_id),
         "lister_dossiers" => chat.tool_folders(agent_id),
+        "appeler_carte" => crate::bus::appeler_carte(room, agent_id, args).await,
         "creer_sous_agent" => spawn_subagent(chat, agent_id, args),
         "tuer_sous_agent" => text_arg(args, "nom").and_then(|nom| chat.tool_kill(agent_id, nom)),
         other => match canvas::call(room, agent_id, other, args)
@@ -744,10 +748,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 39);
-        assert_eq!(names(true).len(), 41);
-        assert_eq!(names(true)[..39], names(false)[..]);
-        assert_eq!(names(true)[39..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 42);
+        assert_eq!(names(true).len(), 44);
+        assert_eq!(names(true)[..42], names(false)[..]);
+        assert_eq!(names(true)[42..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[13..19],
             [
@@ -764,11 +768,17 @@ mod tests {
             ["lister_modeles", "lire_modele", "enregistrer_modele"]
         );
         assert_eq!(
-            names(false)[22..25],
-            ["publier_evenement", "lire_evenements", "lister_sujets"]
+            names(false)[22..27],
+            [
+                "guide_echanges",
+                "publier_evenement",
+                "lire_evenements",
+                "lister_sujets",
+                "appeler_carte"
+            ]
         );
         assert_eq!(
-            names(false)[28..],
+            names(false)[30..],
             [
                 "lister_recettes",
                 "lancer_recette",
@@ -776,6 +786,7 @@ mod tests {
                 "arreter_recette",
                 "capturer_apercu",
                 "demander_avis",
+                "essayer_carte",
                 "ouvrir_page",
                 "lire_page",
                 "agir_page",
@@ -784,7 +795,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            names(false)[25..28],
+            names(false)[27..30],
             [
                 "observer_element",
                 "ne_plus_observer",

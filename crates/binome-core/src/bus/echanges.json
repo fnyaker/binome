@@ -1,0 +1,95 @@
+[
+  {
+    "nom": "valeur",
+    "role": "une valeur seule : curseur, bouton, capteur, réglage",
+    "schema": {
+      "type": "object",
+      "required": ["valeur"],
+      "properties": {
+        "valeur": { "type": ["number", "string", "boolean", "null"] },
+        "nom": { "type": "string" },
+        "unite": { "type": "string" }
+      }
+    },
+    "exemple": { "valeur": 21.5, "nom": "Température", "unite": "°C" }
+  },
+  {
+    "nom": "mesures",
+    "role": "un point d'un flux continu, une valeur par série ; t en millisecondes depuis 1970",
+    "schema": {
+      "type": "object",
+      "required": ["valeurs"],
+      "properties": {
+        "valeurs": { "type": "object", "additionalProperties": { "type": ["number", "null"] } },
+        "t": { "type": "number" }
+      }
+    },
+    "exemple": { "valeurs": { "tension": 3.31, "courant": 0.12 }, "t": 1766311200123 }
+  },
+  {
+    "nom": "table",
+    "role": "des lignes entières, remplacées à chaque envoi : brochage, cotes, nomenclature, résultats",
+    "schema": {
+      "type": "object",
+      "required": ["lignes"],
+      "properties": {
+        "colonnes": { "type": "array", "items": { "type": "string" } },
+        "lignes": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "exemple": { "colonnes": ["Broche", "Signal"], "lignes": [{ "Broche": "PA4", "Signal": "CS" }] }
+  },
+  {
+    "nom": "selection",
+    "role": "ce que l'humain a choisi, à montrer partout ; ids vide : plus rien",
+    "schema": {
+      "type": "object",
+      "required": ["ids"],
+      "properties": {
+        "ids": { "type": "array", "items": { "type": "string" } },
+        "sorte": { "type": "string" }
+      }
+    },
+    "exemple": { "ids": ["R12", "C3"], "sorte": "composant" }
+  },
+  {
+    "nom": "fichier",
+    "role": "un fichier à ouvrir ou à montrer, à une ligne ou une page",
+    "schema": {
+      "type": "object",
+      "required": ["chemin"],
+      "properties": {
+        "chemin": { "type": "string", "minLength": 1 },
+        "ligne": { "type": "integer", "minimum": 1 },
+        "fin": { "type": "integer", "minimum": 1 },
+        "page": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "exemple": { "chemin": "src/main.rs", "ligne": 10, "fin": 24 }
+  },
+  {
+    "nom": "texte",
+    "role": "un texte entier ; format : texte, markdown, mermaid, json…",
+    "schema": {
+      "type": "object",
+      "required": ["texte"],
+      "properties": { "texte": { "type": "string" }, "format": { "type": "string" } }
+    },
+    "exemple": { "texte": "flowchart LR\n  A --> B", "format": "mermaid" }
+  },
+  {
+    "nom": "avancement",
+    "role": "où en est un travail long ; progression de 0 à 1",
+    "schema": {
+      "type": "object",
+      "required": ["nom", "etat"],
+      "properties": {
+        "nom": { "type": "string" },
+        "etat": { "enum": ["attente", "en-cours", "fini", "erreur"] },
+        "progression": { "type": "number", "minimum": 0, "maximum": 1 },
+        "message": { "type": "string" }
+      }
+    },
+    "exemple": { "nom": "Compilation", "etat": "en-cours", "progression": 0.4 }
+  }
+]

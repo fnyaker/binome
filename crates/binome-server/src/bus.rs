@@ -2,11 +2,13 @@
 //! la publication par une carte (`binome.emettre`) ou par un agent
 //! (`publier_evenement`), son routage par le WebSocket, la dernière valeur
 //! d'un sujet (gardée dans le journal du projet) et les outils MCP
-//! `publier_evenement`, `lire_evenements` et `lister_sujets`. Le calcul
+//! `publier_evenement`, `lire_evenements`, `lister_sujets`, `guide_echanges`
+//! et `appeler_carte` (voir `docs/echanges.md`). Le calcul
 //! (portées, routage, schémas, débit) est dans `binome_core::bus`.
 
-use std::collections::BTreeSet;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::collections::{BTreeSet, HashMap};
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use binome_core::bus::{self, Bus, Evenement, Portee, Source};
 use binome_core::cartes::Carte;
@@ -15,6 +17,7 @@ use binome_core::ops;
 use binome_core::protocol::ServerMsg;
 use binome_store::Journal;
 use serde_json::{Value, json};
+use tokio::sync::oneshot;
 
 use crate::chat::canvas::resolve_canvas;
 use crate::mcp::{opt_text_arg, text_arg};
@@ -25,6 +28,11 @@ const COURT: usize = 500;
 /// `lire_evenements` : 20 événements par défaut, 100 au plus.
 const LIRE_DEFAUT: usize = 20;
 const LIRE_MAX: u64 = 100;
+/// Une carte relit au plus tant d'événements passés d'un sujet.
+const PASSES_MAX: usize = 1000;
+/// Le délai d'une question, en millisecondes : par défaut, et ses bornes.
+const DELAI_DEFAUT: u64 = 10_000;
+const DELAI_BORNES: std::ops::RangeInclusive<u64> = 100..=60_000;
 
 /// Un refus du bus ; sa sorte donne le statut HTTP de la route d'une carte.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,12 +43,20 @@ pub(crate) enum Refus {
     Interdit(String),
     /// Trop d'événements (429).
     Debit(String),
+    /// Personne n'a répondu à la question à temps (504).
+    SansReponse(String),
+    /// La carte interrogée a répondu par une erreur (502).
+    Echec(String),
 }
 
 impl Refus {
     pub(crate) fn texte(self) -> String {
         match self {
-            Refus::Invalide(t) | Refus::Interdit(t) | Refus::Debit(t) => t,
+            Refus::Invalide(t)
+            | Refus::Interdit(t)
+            | Refus::Debit(t)
+            | Refus::SansReponse(t)
+            | Refus::Echec(t) => t,
         }
     }
 }
@@ -49,6 +65,24 @@ impl Refus {
 pub(crate) enum Auteur<'a> {
     Carte(&'a Carte),
     Agent { id: &'a str, nom: &'a str },
+}
+
+/// Les questions posées qui attendent leur réponse, par horodatage.
+#[derive(Default)]
+pub(crate) struct Questions(Mutex<HashMap<u64, Question>>);
+
+struct Question {
+    sujet: String,
+    reponse: oneshot::Sender<Result<Value, String>>,
+}
+
+/// Retire la question quand on cesse de l'attendre, répondue ou non.
+struct Attente<'a>(&'a Questions, u64);
+
+impl Drop for Attente<'_> {
+    fn drop(&mut self) {
+        self.0.0.lock().unwrap().remove(&self.1);
+    }
 }
 
 /// Maintenant, en millisecondes depuis 1970.
@@ -110,6 +144,69 @@ impl Room {
         donnees: Value,
         portee: Option<&str>,
     ) -> Result<(Evenement, usize), Refus> {
+        self.publier_ou_demander(auteur, sujet, donnees, portee, None)
+    }
+
+    /// Pose une question aux cartes qui écoutent `sujet` et attend la première
+    /// réponse, `delai` millisecondes au plus.
+    pub(crate) async fn appeler(
+        &self,
+        auteur: Auteur<'_>,
+        sujet: &str,
+        donnees: Value,
+        portee: Option<&str>,
+        delai: Option<u64>,
+    ) -> Result<Value, Refus> {
+        let delai = delai.unwrap_or(DELAI_DEFAUT);
+        if !DELAI_BORNES.contains(&delai) {
+            return Err(Refus::Invalide(
+                "Le délai d'une question va de 100 à 60000 millisecondes.".into(),
+            ));
+        }
+        let (tx, rx) = oneshot::channel();
+        let (e, _) = self.publier_ou_demander(auteur, sujet, donnees, portee, Some(tx))?;
+        let _attente = Attente(&self.questions, e.horodatage);
+        match tokio::time::timeout(Duration::from_millis(delai), rx).await {
+            Ok(Ok(Ok(v))) => Ok(v),
+            Ok(Ok(Err(erreur))) => Err(Refus::Echec(erreur)),
+            _ => Err(Refus::SansReponse(format!(
+                "Pas de réponse à « {} » après {} s : la carte qui y répond (binome.repondre) doit être affichée dans Binome.",
+                e.sujet,
+                delai as f64 / 1000.0
+            ))),
+        }
+    }
+
+    /// La réponse d'une carte à la question `appel`. `false` : une autre a
+    /// déjà répondu, ou personne n'attend plus.
+    pub(crate) fn repondre(
+        &self,
+        c: &Carte,
+        appel: u64,
+        reponse: Result<Value, String>,
+    ) -> Result<bool, Refus> {
+        let mut questions = self.questions.0.lock().unwrap();
+        let Some(q) = questions.get(&appel) else {
+            return Ok(false);
+        };
+        if !c.manifeste.ecoute_sujet(&q.sujet) {
+            return Err(Refus::Interdit(format!(
+                "La carte n'écoute pas « {} » : ajoute-le à manifeste.ecoute.",
+                q.sujet
+            )));
+        }
+        let q = questions.remove(&appel);
+        Ok(q.is_some_and(|q| q.reponse.send(reponse).is_ok()))
+    }
+
+    fn publier_ou_demander(
+        &self,
+        auteur: Auteur,
+        sujet: &str,
+        donnees: Value,
+        portee: Option<&str>,
+        question: Option<oneshot::Sender<Result<Value, String>>>,
+    ) -> Result<(Evenement, usize), Refus> {
         let sujet = bus::verifier_sujet(sujet).map_err(Refus::Invalide)?;
         let (de, nom_portee, canevas, reglage) = match auteur {
             Auteur::Carte(c) => {
@@ -118,7 +215,7 @@ impl Room {
                         "La carte n'a pas le droit de publier « {sujet} » : ajoute-le à manifeste.publie."
                     )));
                 }
-                let portee = Portee::lire(portee);
+                let portee = Portee::de_carte(portee, &sujet);
                 let canevas = match &portee {
                     Portee::Canevas => Some(c.element.canvas.clone()),
                     Portee::Projet => None,
@@ -174,10 +271,21 @@ impl Room {
             .and_then(|id| cartes.iter().find(|c| c.element.id == id));
         bus::verifier_donnees(&cartes, &sujet, canevas.as_deref(), publieur, &donnees)
             .map_err(Refus::Invalide)?;
-        let destinataires: Vec<String> = bus::destinataires(&cartes, &sujet, canevas.as_deref())
-            .iter()
-            .map(|c| c.element.id.clone())
-            .collect();
+        let mut destinataires: Vec<String> =
+            bus::destinataires(&cartes, &sujet, canevas.as_deref())
+                .iter()
+                .map(|c| c.element.id.clone())
+                .collect();
+        let appel = question.is_some();
+        if appel {
+            // Une carte ne se répond pas à elle-même.
+            destinataires.retain(|id| publieur.is_none_or(|p| &p.element.id != id));
+            if destinataires.is_empty() {
+                return Err(Refus::SansReponse(format!(
+                    "Aucune carte ne répond à « {sujet} » : il en faut une qui l'écoute (manifeste.ecoute) et y répond (binome.repondre)."
+                )));
+            }
+        }
         let evenement = {
             let mut b = self.bus.lock().unwrap();
             let e = Evenement {
@@ -187,19 +295,21 @@ impl Room {
                 portee: nom_portee,
                 canevas,
                 horodatage: b.horodatage(t),
+                appel,
             };
             b.ranger(e.clone());
             e
         };
-        let enregistre = serde_json::to_string(&evenement)
-            .map_err(|e| e.to_string())
-            .and_then(|j| {
-                self.journal()
-                    .bus_ecrire_derniere(&evenement.sujet, evenement.canevas.as_deref(), &j)
-                    .map_err(|e| e.to_string())
-            });
-        if let Err(e) = enregistre {
-            tracing::warn!("dernière valeur du bus non enregistrée : {e}");
+        if let Some(reponse) = question {
+            // Avant l'envoi : une réponse immédiate trouve la question.
+            let q = Question {
+                sujet: evenement.sujet.clone(),
+                reponse,
+            };
+            let mut questions = self.questions.0.lock().unwrap();
+            questions.insert(evenement.horodatage, q);
+        } else {
+            self.garder_derniere(&evenement);
         }
         let n = destinataires.len();
         self.broadcast_json(
@@ -213,36 +323,58 @@ impl Room {
         Ok((evenement, n))
     }
 
-    /// La dernière valeur d'un sujet qu'une carte écoute, pour son canevas ;
-    /// une valeur que son schéma refuse ne lui est pas donnée.
-    pub(crate) fn derniere_pour(&self, c: &Carte, sujet: &str) -> Result<Option<Evenement>, Refus> {
+    /// Écrit la dernière valeur d'un sujet dans le journal du projet.
+    fn garder_derniere(&self, evenement: &Evenement) {
+        let enregistre = serde_json::to_string(evenement)
+            .map_err(|e| e.to_string())
+            .and_then(|j| {
+                self.journal()
+                    .bus_ecrire_derniere(&evenement.sujet, evenement.canevas.as_deref(), &j)
+                    .map_err(|e| e.to_string())
+            });
+        if let Err(e) = enregistre {
+            tracing::warn!("dernière valeur du bus non enregistrée : {e}");
+        }
+    }
+
+    /// Ce qu'une carte voit d'un sujet qu'elle écoute : sa dernière valeur,
+    /// et ses `nombre` derniers événements. Ce que son schéma refuse ne lui
+    /// est pas donné.
+    pub(crate) fn sujet_pour(
+        &self,
+        c: &Carte,
+        sujet: &str,
+        nombre: usize,
+    ) -> Result<(Option<Evenement>, Vec<Evenement>), Refus> {
         let sujet = bus::verifier_sujet(sujet).map_err(Refus::Invalide)?;
         let Some(declare) = c.manifeste.ecoute.iter().find(|s| s.nom == sujet) else {
             return Err(Refus::Interdit(format!(
                 "La carte n'écoute pas « {sujet} » : ajoute-le à manifeste.ecoute."
             )));
         };
-        let e = self
-            .bus
-            .lock()
-            .unwrap()
-            .derniere(&sujet, &c.element.canvas)
-            .cloned();
-        Ok(e.filter(|e| {
-            declare
-                .schema
-                .as_ref()
-                .is_none_or(|s| bus::valider(s, &e.donnees).is_ok())
-        }))
+        let bus = self.bus.lock().unwrap();
+        let derniere = bus.derniere(&sujet, &c.element.canvas).cloned();
+        let passes = bus.passes(&sujet, &c.element.canvas, nombre.min(PASSES_MAX));
+        let passes: Vec<Evenement> = passes.into_iter().cloned().collect();
+        drop(bus);
+        let schema = declare.schema.as_ref().and_then(|s| bus::compiler(s).ok());
+        let convient =
+            |e: &Evenement| -> bool { schema.as_ref().is_none_or(|s| s.is_valid(&e.donnees)) };
+        Ok((
+            derniere.filter(convient),
+            passes.into_iter().filter(convient).collect(),
+        ))
     }
 
     /// La dernière valeur d'un sujet pour la carte `carte` (voir
-    /// [`Room::derniere_pour`]) ; une erreur en texte.
+    /// [`Room::sujet_pour`]) ; une erreur en texte.
     pub fn bus_derniere(&self, carte: &str, sujet: &str) -> Result<Option<Evenement>, String> {
         let c = self
             .read(|d| binome_core::cartes::lire(d, carte))
             .map_err(|_| format!("Carte introuvable : « {carte} »."))?;
-        self.derniere_pour(&c, sujet).map_err(Refus::texte)
+        self.sujet_pour(&c, sujet, 0)
+            .map(|(derniere, _)| derniere)
+            .map_err(Refus::texte)
     }
 
     /// Le dernier horodatage donné par le bus du projet (0 : aucun).
@@ -255,6 +387,11 @@ impl Room {
 pub(crate) fn tool_list() -> Vec<Value> {
     let sujet = json!({ "type": "string", "description": "Le sujet (projet/brochage, curseur…), sans espace." });
     vec![
+        json!({
+            "name": "guide_echanges",
+            "description": "À lire avant d'écrire des cartes qui communiquent : la façon standard d'échanger en temps réel entre cartes (canal partagé, événements, question et réponse), les types de données, et les sujets déjà utilisés dans le projet.",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
         json!({
             "name": "publier_evenement",
             "description": "Publie un événement sur le bus des cartes : les cartes qui écoutent ce sujet (manifeste.ecoute) le reçoivent, et il devient la dernière valeur du sujet. La donnée doit respecter les schémas que les cartes déclarent pour ce sujet.",
@@ -282,8 +419,22 @@ pub(crate) fn tool_list() -> Vec<Value> {
         }),
         json!({
             "name": "lister_sujets",
-            "description": "Les sujets du bus des cartes : les cartes qui les publient et les écoutent (avec ou sans schéma), et leur dernière valeur.",
+            "description": "Les sujets du bus des cartes : les cartes qui les publient et les écoutent (avec leur type), et leur dernière valeur.",
             "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
+            "name": "appeler_carte",
+            "description": "Pose une question aux cartes qui répondent à un sujet (binome.repondre) et rend la première réponse. La carte doit être affichée chez l'humain.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "sujet": sujet,
+                    "donnees": { "description": "La question (toute valeur JSON)." },
+                    "portee": { "type": "string", "description": "projet (par défaut), ou l'id ou le nom d'un canevas." },
+                    "delai": { "type": "integer", "minimum": 100, "maximum": 60000, "default": 10000, "description": "Le temps d'attente, en millisecondes." }
+                },
+                "required": ["sujet"]
+            }
         }),
     ]
 }
@@ -296,11 +447,48 @@ pub(crate) fn call(
     args: &Value,
 ) -> Option<Result<String, String>> {
     Some(match name {
+        "guide_echanges" => guide(room, agent_id),
         "publier_evenement" => publier(room, agent_id, args),
         "lire_evenements" => lire(room, agent_id, args),
         "lister_sujets" => lister(room, agent_id),
         _ => return None,
     })
+}
+
+fn guide(room: &Room, agent_id: &str) -> Result<String, String> {
+    Ok(format!(
+        "{}\n\nSujets de ce projet :\n{}",
+        bus::guide(),
+        lister(room, agent_id)?
+    ))
+}
+
+/// `appeler_carte` : à part de [`call`], car il attend.
+pub(crate) async fn appeler_carte(
+    room: &Room,
+    agent_id: &str,
+    args: &Value,
+) -> Result<String, String> {
+    let (_, actor) = room.chat().caller(agent_id)?;
+    let sujet = text_arg(args, "sujet")?;
+    let portee = opt_text_arg(args, "portee")?;
+    let delai = match args.get("delai") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(
+            v.as_u64()
+                .ok_or("Argument « delai » invalide (des millisecondes, entier, attendu).")?,
+        ),
+    };
+    let donnees = args.get("donnees").cloned().unwrap_or(Value::Null);
+    let auteur = Auteur::Agent {
+        id: agent_id,
+        nom: &actor.name,
+    };
+    let reponse = room
+        .appeler(auteur, sujet, donnees, portee, delai)
+        .await
+        .map_err(Refus::texte)?;
+    Ok(format!("Réponse : {reponse}"))
 }
 
 fn publier(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
@@ -342,6 +530,20 @@ fn lire(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
             .filter(|n| (1..=LIRE_MAX).contains(n))
             .ok_or("Argument « nombre » invalide : de 1 à 100.")? as usize,
     };
+    Ok(decrire_evenements(room, sujet, depuis, nombre))
+}
+
+/// Les événements d'après `depuis`, comme les rend `lire_evenements`.
+pub(crate) fn depuis(room: &Room, depuis: Option<u64>, nombre: usize) -> String {
+    decrire_evenements(room, None, depuis, nombre)
+}
+
+fn decrire_evenements(
+    room: &Room,
+    sujet: Option<&str>,
+    depuis: Option<u64>,
+    nombre: usize,
+) -> String {
     let liste: Vec<Evenement> = room
         .bus
         .lock()
@@ -351,7 +553,7 @@ fn lire(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
         .cloned()
         .collect();
     if liste.is_empty() {
-        return Ok("(aucun événement)".into());
+        return "(aucun événement)".into();
     }
     let lignes: Vec<String> = room.read(|d| {
         liste
@@ -368,12 +570,17 @@ fn lire(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
             })
             .collect()
     });
-    Ok(lignes.join("\n"))
+    lignes.join("\n")
 }
 
-/// Une carte dans `lister_sujets` : « carte « Titre » (id, avec schéma) ».
-fn carte_en_mots(c: &Carte, schema: bool) -> String {
-    let avec = if schema { ", avec schéma" } else { "" };
+/// Une carte dans `lister_sujets` : « carte « Titre » (id, type table) », ou
+/// « avec schéma » pour un schéma à elle.
+fn carte_en_mots(c: &Carte, sujet: &bus::Sujet) -> String {
+    let avec = match (sujet.type_echange(), &sujet.schema) {
+        (Some(t), _) => format!(", type {t}"),
+        (None, Some(_)) => ", avec schéma".into(),
+        (None, None) => String::new(),
+    };
     format!(
         "carte « {} » ({}{avec})",
         c.element.text.trim(),
@@ -407,7 +614,7 @@ fn lister(room: &Room, agent_id: &str) -> Result<String, String> {
                 liste
                     .iter()
                     .find(|s| s.nom == sujet)
-                    .map(|s| carte_en_mots(c, s.schema.is_some()))
+                    .map(|s| carte_en_mots(c, s))
             })
             .collect()
     };
@@ -485,6 +692,7 @@ mod tests {
             portee: "projet".into(),
             canevas: None,
             horodatage: 1,
+            appel: false,
         };
         assert_eq!(portee_en_mots(&doc, &e), "projet");
         e.canevas = Some(sub);

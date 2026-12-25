@@ -4,6 +4,7 @@
 //! direct dans une carte et peut prendre la main.
 
 mod cdp;
+pub(crate) mod essai;
 pub(crate) mod outils;
 mod page;
 mod session;
@@ -36,9 +37,9 @@ pub(crate) struct Navigateurs {
     change: watch::Sender<()>,
 }
 
-/// Les options de Chromium. Son propre bac à sable reste en place, son profil
-/// est jetable, et il ne résout aucun nom : le proxy s'en charge.
-fn options(profil: &Path, proxy: u16) -> Vec<String> {
+/// Les options communes de Chromium. Son propre bac à sable reste en place et
+/// son profil est jetable.
+fn options_communes(profil: &Path) -> Vec<String> {
     let mut o: Vec<String> = [
         "--headless",
         "--remote-debugging-pipe",
@@ -60,15 +61,25 @@ fn options(profil: &Path, proxy: u16) -> Vec<String> {
         "--password-store=basic",
         "--use-mock-keychain",
         "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-        // Sans cela, les adresses du PC éviteraient le proxy.
-        "--proxy-bypass-list=<-loopback>",
-        "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
     ]
     .map(String::from)
     .into();
-    o.push(format!("--proxy-server=http://127.0.0.1:{proxy}"));
     o.push(format!("--user-data-dir={}", profil.display()));
     o.push("about:blank".into());
+    o
+}
+
+/// Les options du navigateur d'un agent : il ne résout aucun nom, le proxy
+/// s'en charge.
+fn options(profil: &Path, proxy: u16) -> Vec<String> {
+    let mut o = options_communes(profil);
+    // Sans cela, les adresses du PC éviteraient le proxy.
+    o.insert(0, "--proxy-bypass-list=<-loopback>".into());
+    o.insert(
+        0,
+        "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1".into(),
+    );
+    o.insert(0, format!("--proxy-server=http://127.0.0.1:{proxy}"));
     o
 }
 

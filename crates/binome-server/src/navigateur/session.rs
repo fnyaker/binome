@@ -40,7 +40,7 @@ pub(super) const PRISE: &str = "L'humain a pris la main sur le navigateur : atte
 /// Dans la page : prépare un champ à recevoir `v`. Rend « fait » (la valeur
 /// est mise), « taper » (il a le curseur, son texte est choisi) ou « non: »
 /// et la raison.
-const REMPLIR: &str = r#"function (v) {
+pub(super) const REMPLIR: &str = r#"function (v) {
   const t = this, nom = t.tagName;
   if (t.disabled || t.readOnly) return "non:Ce champ est désactivé ou en lecture seule.";
   const annoncer = () => { for (const e of ["input", "change"]) t.dispatchEvent(new Event(e, { bubbles: true })); };

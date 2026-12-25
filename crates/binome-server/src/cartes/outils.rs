@@ -3,6 +3,7 @@
 //! `docs/cartes.md` (§ 9).
 
 use binome_core::Actor;
+use binome_core::bus;
 use binome_core::cartes::{self, CardNetwork, Carte, Code, Manifest, Reseau};
 use binome_core::loro::LoroDoc;
 use binome_core::ops;
@@ -17,7 +18,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
     let id = json!({ "type": "string", "description": "L'id de la carte (voir lire_canevas)." });
     let manifeste = json!({
         "type": "object",
-        "description": "Ce que la carte a le droit de faire hors d'elle-même : lit (ids d'éléments qu'elle lit), modifie (ids qu'elle modifie, avec l'accord de l'humain), reseau (origines https://hôte qu'elle joint, avec l'accord de l'humain), bibliotheques (chart.js, d3), publie et ecoute (sujets du bus), fichiers (motifs des fichiers qu'elle lit, relatifs au dossier de travail ou /dossiers/<nom>/… : meca/**/*.step, notes/*.{md,txt}), fichiersEcrits (motifs de ceux qu'elle écrit, avec l'accord de l'humain).",
+        "description": "Ce que la carte a le droit de faire hors d'elle-même : lit (ids d'éléments qu'elle lit), modifie (ids qu'elle modifie, avec l'accord de l'humain), reseau (origines https://hôte qu'elle joint, avec l'accord de l'humain), bibliotheques (chart.js, d3), publie et ecoute (sujets du bus et leur type : { \"projet/curseur\": \"valeur\" }, voir guide_echanges), fichiers (motifs des fichiers qu'elle lit, relatifs au dossier de travail ou /dossiers/<nom>/… : meca/**/*.step, notes/*.{md,txt}), fichiersEcrits (motifs de ceux qu'elle écrit, avec l'accord de l'humain).",
         "properties": {
             "lit": { "type": "array", "items": { "type": "string" } },
             "modifie": { "type": "array", "items": { "type": "string" } },
@@ -167,6 +168,15 @@ fn avertir_couleurs(couleurs: &[String]) -> String {
     )
 }
 
+/// Ce que la réponse dit des sujets de la carte (voir `guide_echanges`).
+fn dire_echanges(room: &Room, id: &str) -> String {
+    let conseils = bus::conseils(&room.read(bus::cartes_du_projet), id);
+    if conseils.is_empty() {
+        return String::new();
+    }
+    format!(" Échanges : {}", conseils.join(" "))
+}
+
 /// Ce que la réponse dit du réseau de la carte.
 fn dire_reseau(reseau: &Reseau) -> String {
     match reseau {
@@ -225,12 +235,13 @@ fn creer(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
         .map_err(|e| format!("Création impossible : {e}"))?;
     let carte = carte_ou_erreur(room, &id)?;
     Ok(format!(
-        "Carte {id} créée sur « {nom} » en ({}, {}).{}{}{}",
+        "Carte {id} créée sur « {nom} » en ({}, {}).{}{}{}{}",
         whole(x),
         whole(y),
         room.read(|doc| avertir_recouvrement(doc, &id)),
         avertir_couleurs(&couleurs),
-        dire_reseau(&room.reseau(&carte, mode_projet(room)))
+        dire_reseau(&room.reseau(&carte, mode_projet(room))),
+        dire_echanges(room, &id)
     ))
 }
 
@@ -317,6 +328,7 @@ fn modifier(room: &Room, agent_id: &str, args: &Value) -> Result<String, String>
     if manifeste.is_some() {
         let carte = carte_ou_erreur(room, id)?;
         texte.push_str(&dire_reseau(&room.reseau(&carte, mode_projet(room))));
+        texte.push_str(&dire_echanges(room, id));
     }
     Ok(texte)
 }

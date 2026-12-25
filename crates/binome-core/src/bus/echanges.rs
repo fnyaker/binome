@@ -1,0 +1,215 @@
+//! Les échanges standard entre cartes (voir `docs/echanges.md`) : les types
+//! de données que le manifeste nomme à la place d'un schéma, le guide que
+//! lisent les agents, et les conseils sur les sujets d'une carte.
+
+use std::sync::OnceLock;
+
+use serde::Deserialize;
+use serde_json::Value;
+
+use super::{Carte, Sujet};
+
+/// Un type d'échange : ce qu'une donnée du bus contient.
+#[derive(Debug, Deserialize)]
+pub struct TypeEchange {
+    pub nom: String,
+    /// À quoi il sert, en quelques mots.
+    pub role: String,
+    pub schema: Value,
+    pub exemple: Value,
+}
+
+/// Les types d'échange, dans l'ordre où le guide les montre.
+pub fn types() -> &'static [TypeEchange] {
+    static TYPES: OnceLock<Vec<TypeEchange>> = OnceLock::new();
+    TYPES.get_or_init(|| {
+        serde_json::from_str(include_str!("echanges.json")).expect("les types sont lisibles")
+    })
+}
+
+/// Le schéma d'un type ; l'erreur donne les types possibles.
+pub fn schema_du_type(nom: &str) -> Result<&'static Value, String> {
+    match types().iter().find(|t| t.nom == nom) {
+        Some(t) => Ok(&t.schema),
+        None => {
+            let noms: Vec<&str> = types().iter().map(|t| t.nom.as_str()).collect();
+            Err(format!(
+                "type d'échange inconnu : « {nom} » (types : {})",
+                noms.join(", ")
+            ))
+        }
+    }
+}
+
+/// Le mode d'emploi des échanges, pour les agents.
+pub fn guide() -> String {
+    let types: Vec<String> = types()
+        .iter()
+        .map(|t| format!("- {} : {}. Exemple : {}", t.nom, t.role, t.exemple))
+        .collect();
+    format!(
+        "{}\nTypes (des clés en plus sont permises ; si aucun ne va, donne ton schéma JSON) :\n{}",
+        include_str!("guide.md"),
+        types.join("\n")
+    )
+}
+
+impl Sujet {
+    /// Le type d'échange que nomme le manifeste.
+    pub fn type_echange(&self) -> Option<&str> {
+        self.schema.as_ref()?.as_str()
+    }
+}
+
+/// Ce qu'on dit à l'agent des sujets de la carte `id` : ceux qui n'ont pas de
+/// type, et ceux qu'une autre carte déclare avec un autre.
+pub fn conseils(cartes: &[Carte], id: &str) -> Vec<String> {
+    let sujets = |c: &Carte| -> Vec<Sujet> {
+        let m = &c.manifeste;
+        m.publie.iter().chain(&m.ecoute).cloned().collect()
+    };
+    let Some(carte) = cartes.iter().find(|c| c.element.id == id) else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = Vec::new();
+    for s in sujets(carte) {
+        // Un schéma à soi dit déjà ce que contient la donnée.
+        let mien = s.type_echange();
+        if s.schema.is_some() && mien.is_none() {
+            continue;
+        }
+        let autre = cartes.iter().filter(|c| c.element.id != id).find_map(|c| {
+            let autre = sujets(c).into_iter().find(|a| {
+                a.nom == s.nom && a.type_echange().is_some() && a.type_echange() != mien
+            })?;
+            Some((autre, c.element.text.trim().to_string()))
+        });
+        let conseil = match autre {
+            Some((a, titre)) => format!(
+                "« {} » est de type {} dans la carte « {titre} » : déclare-le ainsi.",
+                s.nom,
+                a.type_echange().unwrap_or_default()
+            ),
+            None if mien.is_none() => format!(
+                "« {} » n'a pas de type d'échange : voir guide_echanges.",
+                s.nom
+            ),
+            None => continue,
+        };
+        if !out.contains(&conseil) {
+            out.push(conseil);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bus::{compiler, valider};
+    use crate::cartes::{self, Code, Manifest};
+    use crate::ops;
+    use serde_json::json;
+
+    #[test]
+    fn every_type_accepts_its_example_and_is_in_the_guide() {
+        let noms: Vec<&str> = types().iter().map(|t| t.nom.as_str()).collect();
+        assert_eq!(
+            noms,
+            [
+                "valeur",
+                "mesures",
+                "table",
+                "selection",
+                "fichier",
+                "texte",
+                "avancement"
+            ]
+        );
+        let guide = guide();
+        for t in types() {
+            compiler(&t.schema).unwrap();
+            valider(&t.schema, &t.exemple).unwrap();
+            assert!(valider(&t.schema, &json!({})).is_err(), "{}", t.nom);
+            assert!(guide.contains(&format!("- {} : {}.", t.nom, t.role)));
+        }
+        for f in [
+            "canal",
+            "emettre",
+            "ecouter",
+            "historique",
+            "appeler",
+            "repondre",
+        ] {
+            assert!(guide.contains(&format!("binome.{f}")), "{f}");
+        }
+    }
+
+    #[test]
+    fn a_type_is_named_instead_of_a_schema() {
+        let v = json!({ "valeur": 3 });
+        assert_eq!(valider(&json!("valeur"), &v), Ok(()));
+        assert_eq!(
+            valider(&json!("table"), &v).unwrap_err(),
+            "à la racine : la clé \"lignes\" manque"
+        );
+        let m = Manifest::lire(&json!({ "publie": { "projet/x": "valeur", "y": null } })).unwrap();
+        assert_eq!(m.publie[0].type_echange(), Some("valeur"));
+        assert_eq!(m.publie[1].type_echange(), None);
+        assert_eq!(
+            m.json(),
+            json!({ "publie": { "projet/x": "valeur", "y": null } })
+        );
+        assert_eq!(
+            Manifest::lire(&json!({ "ecoute": { "x": "nombre" } })).unwrap_err(),
+            "manifeste.ecoute : le schéma de « x » est invalide : type d'échange inconnu : « nombre » (types : valeur, mesures, table, selection, fichier, texte, avancement)"
+        );
+    }
+
+    #[test]
+    fn advice_names_untyped_and_mismatched_subjects() {
+        let doc = loro::LoroDoc::new();
+        ops::init_project(&doc, "Test").unwrap();
+        let poser = |titre: &str, manifeste: Value| {
+            let m = Manifest::lire(&manifeste).unwrap();
+            let place = (0.0, 0.0, 100.0, 100.0);
+            cartes::creer(
+                &doc,
+                crate::schema::ROOT_CANVAS,
+                place,
+                titre,
+                &Code::default(),
+                &m,
+                None,
+            )
+            .unwrap()
+        };
+        let libre = json!({ "type": "object" });
+        let table = poser(
+            "Brochage ",
+            json!({ "publie": { "a": "table", "s": libre } }),
+        );
+        let nue = poser("Nue", json!({ "ecoute": ["a", "b", "s"], "publie": ["b"] }));
+        let faux = poser("Faux", json!({ "ecoute": { "a": "valeur", "z": "texte" } }));
+        let cartes = crate::bus::cartes_du_projet(&doc);
+        assert_eq!(
+            conseils(&cartes, &nue)
+                .iter()
+                .filter(|c| !c.starts_with("« a »"))
+                .collect::<Vec<_>>(),
+            [
+                "« b » n'a pas de type d'échange : voir guide_echanges.",
+                "« s » n'a pas de type d'échange : voir guide_echanges."
+            ]
+        );
+        assert_eq!(
+            conseils(&cartes, &faux),
+            ["« a » est de type table dans la carte « Brochage » : déclare-le ainsi."]
+        );
+        assert_eq!(
+            conseils(&cartes, &table),
+            ["« a » est de type valeur dans la carte « Faux » : déclare-le ainsi."]
+        );
+        assert!(conseils(&cartes, "absent").is_empty());
+    }
+}

@@ -246,6 +246,11 @@ button.menu-ligne, label.menu-ligne {
 }
 
 /* ---- Cartes HTML/JS : l'en-tête, les marques s'il y en a, le cadre isolé ---- */
+/* La page d'un essai (essayer_carte) : les cartes l'une sous l'autre, sans canevas autour. */
+.essai { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-16); padding: var(--space-16); }
+.essai > .element { position: relative; flex: none; }
+.essai.pleine { padding: 0; gap: 0; }
+.essai.pleine > .element { width: 100vw; height: 100vh; border: 0; border-radius: 0; }
 .carte-corps { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .carte-marques { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-8); border-bottom: 1px solid var(--line); }
 .carte-marque {
@@ -347,6 +352,8 @@ button.menu-ligne, label.menu-ligne {
 }
 .param-ligne .param { flex: 1 1 140px; }
 .reglages-carte .actions { align-items: center; gap: var(--space-12); }
+.echanges-carte { display: flex; flex-direction: column; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+.echanges-carte li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-8); overflow-wrap: anywhere; }
 .param-gestes { display: flex; gap: var(--space-4); height: var(--control-h); align-items: center; }
 
 /* ---- Document ---- */

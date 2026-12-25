@@ -20,7 +20,64 @@ fn evenement(sujet: &str, canevas: Option<&str>, horodatage: u64) -> Evenement {
         portee: canevas.unwrap_or("projet").into(),
         canevas: canevas.map(String::from),
         horodatage,
+        appel: false,
     }
+}
+
+#[test]
+fn a_project_topic_reaches_the_whole_project_by_default() {
+    for vide in [None, Some(""), Some("  ")] {
+        assert_eq!(Portee::de_carte(vide, "projet/x"), Portee::Projet);
+        assert_eq!(Portee::de_carte(vide, "projets/x"), Portee::Canevas);
+        assert_eq!(Portee::de_carte(vide, "x"), Portee::Canevas);
+    }
+    assert_eq!(
+        Portee::de_carte(Some("canevas"), "projet/x"),
+        Portee::Canevas
+    );
+    assert_eq!(
+        Portee::de_carte(Some("c1"), "projet/x"),
+        Portee::Id("c1".into())
+    );
+}
+
+#[test]
+fn a_question_is_kept_in_the_history_but_is_never_the_last_value() {
+    let mut bus = Bus::default();
+    bus.ranger(evenement("x", None, 1));
+    bus.ranger(Evenement {
+        appel: true,
+        ..evenement("x", None, 2)
+    });
+    assert_eq!(bus.derniere("x", "c1").unwrap().horodatage, 1);
+    assert_eq!(bus.lire(Some("x"), None, 10).len(), 2);
+    let j = serde_json::to_value(evenement("x", None, 1)).unwrap();
+    assert!(j.get("appel").is_none(), "absent : pas une question");
+}
+
+#[test]
+fn a_card_reads_the_recent_events_it_can_see() {
+    let mut bus = Bus::default();
+    for (sujet, canevas, t) in [
+        ("x", None, 1),
+        ("x", Some("c1"), 2),
+        ("x", Some("c2"), 3),
+        ("y", None, 4),
+        ("x", None, 5),
+    ] {
+        bus.ranger(evenement(sujet, canevas, t));
+    }
+    bus.ranger(Evenement {
+        appel: true,
+        ..evenement("x", None, 6)
+    });
+    let vus = |c, n| -> Vec<u64> {
+        let l = bus.passes("x", c, n);
+        l.iter().map(|e| e.horodatage).collect()
+    };
+    assert_eq!(vus("c1", 10), [1, 2, 5]);
+    assert_eq!(vus("c1", 2), [2, 5]);
+    assert_eq!(vus("c2", 10), [1, 3, 5]);
 }
 
 #[test]
@@ -79,11 +136,11 @@ fn topics_are_a_list_or_an_object_of_schemas() {
     assert_eq!(sujets_json(&[]), json!([]));
     assert_eq!(
         lire_sujets("publie", &json!("a")).unwrap_err(),
-        "manifeste.publie doit être une liste de sujets, ou un objet sujet → schéma JSON."
+        "manifeste.publie doit être une liste de sujets, ou un objet sujet → type d'échange ou schéma JSON."
     );
     assert_eq!(
         lire_sujets("ecoute", &json!(["a", 3])).unwrap_err(),
-        "manifeste.ecoute doit être une liste de sujets, ou un objet sujet → schéma JSON."
+        "manifeste.ecoute doit être une liste de sujets, ou un objet sujet → type d'échange ou schéma JSON."
     );
     assert_eq!(
         lire_sujets("publie", &json!(["a b"])).unwrap_err(),

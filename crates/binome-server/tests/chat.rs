@@ -36,6 +36,8 @@ mod bus;
 mod cartes;
 #[path = "chat/contexte.rs"]
 mod contexte;
+#[path = "chat/essai.rs"]
+mod essai;
 #[path = "chat/fichiers.rs"]
 mod fichiers;
 #[path = "chat/images.rs"]
@@ -1750,7 +1752,7 @@ async fn an_agent_opens_a_channel_with_a_tool() {
     let critique = e.prompts_of("Critique").concat();
     assert!(critique[0].starts_with("Tu es l'agent « Critique »"));
     assert!(critique[0].contains(
-        " Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres. Le projet a un canevas infini"
+        "Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres. Le projet a un canevas infini"
     ));
     assert_eq!(critique[1], "[#Assistant · Critique] Assistant : message");
     // Le canal est dans l'historique, et le garde-fou compte ce relais.
@@ -2316,9 +2318,11 @@ async fn the_mcp_server_speaks_json_rpc() {
             "lister_modeles",
             "lire_modele",
             "enregistrer_modele",
+            "guide_echanges",
             "publier_evenement",
             "lire_evenements",
             "lister_sujets",
+            "appeler_carte",
             "observer_element",
             "ne_plus_observer",
             "lister_observations",
@@ -2328,6 +2332,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "arreter_recette",
             "capturer_apercu",
             "demander_avis",
+            "essayer_carte",
             "ouvrir_page",
             "lire_page",
             "agir_page",
@@ -3482,9 +3487,11 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "lister_modeles",
             "lire_modele",
             "enregistrer_modele",
+            "guide_echanges",
             "publier_evenement",
             "lire_evenements",
             "lister_sujets",
+            "appeler_carte",
             "observer_element",
             "ne_plus_observer",
             "lister_observations",
@@ -3494,6 +3501,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "arreter_recette",
             "capturer_apercu",
             "demander_avis",
+            "essayer_carte",
             "ouvrir_page",
             "lire_page",
             "agir_page",
@@ -4548,9 +4556,11 @@ async fn the_tool_list_depends_on_the_role() {
         "lister_modeles",
         "lire_modele",
         "enregistrer_modele",
+        "guide_echanges",
         "publier_evenement",
         "lire_evenements",
         "lister_sujets",
+        "appeler_carte",
         "observer_element",
         "ne_plus_observer",
         "lister_observations",
@@ -4560,6 +4570,7 @@ async fn the_tool_list_depends_on_the_role() {
         "arreter_recette",
         "capturer_apercu",
         "demander_avis",
+        "essayer_carte",
         "ouvrir_page",
         "lire_page",
         "agir_page",
@@ -5189,6 +5200,50 @@ async fn the_agent_lists_its_folders_with_a_tool() {
     assert!(
         instruction.contains(" Dossiers partagés : /dossiers/Docs (lecture seule), /dossiers/Code (lecture et écriture). Indisponible pour l'instant : Disque. lister_dossiers les rappelle. Le réseau du conteneur est filtré"),
         "{instruction}"
+    );
+}
+
+#[tokio::test]
+async fn the_guidance_follows_the_three_levels_and_counts_during_a_session() {
+    let e = env(two_agents()).await;
+    let mut critique = agent("a2", "Critique");
+    critique["agentGuidance"] = json!("Relis tout, {humain} compte dessus.");
+    e.put_project(json!({ "agents": [agent("a1", "Assistant"), critique] }))
+        .await;
+    let mut c = e.join("Maître").await;
+    for a in ["@Assistant bonjour", "@Critique bonjour"] {
+        c.say(a).await;
+        e.quiet().await;
+    }
+    // Celle de Binome d'office : le vrai canevas, pas de banc à côté.
+    let premier = &e.prompts_of("Assistant")[0][0];
+    assert!(
+        premier.contains("\n\nTu travailles avec Maître, pas à sa place")
+            && premier.contains("ni banc d'essai qui imite Binome")
+            && !premier.contains("{humain}"),
+        "{premier}"
+    );
+    let de_l_agent = &e.prompts_of("Critique")[0][0];
+    assert!(
+        de_l_agent.contains("\n\nRelis tout, Maître compte dessus.\n\n")
+            && !de_l_agent.contains("banc d'essai"),
+        "{de_l_agent}"
+    );
+    // Changée en cours de route, elle est redite une fois.
+    e.put_settings(|s| s["agentGuidance"] = json!("Sois bref."))
+        .await;
+    c.say("@Assistant un").await;
+    e.quiet().await;
+    c.say("@Assistant deux").await;
+    e.quiet().await;
+    let suivants = e.prompts_of("Assistant");
+    assert_eq!(
+        suivants[1][0],
+        "Ta façon de travailler a changé, suis maintenant ceci :\n\nSois bref."
+    );
+    assert!(
+        suivants[2].iter().all(|b| !b.contains("Sois bref.")),
+        "{suivants:?}"
     );
 }
 

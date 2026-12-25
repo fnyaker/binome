@@ -31,6 +31,12 @@ export interface Hote {
   emettre(sujet: string, donnees: unknown, portee?: string): Promise<unknown>;
   /** S'abonne par le moteur : rend la dernière valeur du sujet, ou `null`. */
   ecouter(sujet: string): Promise<unknown>;
+  /** Les derniers événements d'un sujet que la carte écoute. */
+  historique(sujet: string, nombre: number): Promise<unknown>;
+  /** Pose une question par le moteur, et rend la réponse d'une autre carte. */
+  appeler(sujet: string, donnees: unknown, options: { delai?: number; portee?: string }): Promise<unknown>;
+  /** La réponse de la carte à la question `appel`. */
+  repondre(appel: number, reponse: { donnees: unknown } | { erreur: string }): Promise<void>;
   /** Les fichiers par le moteur (docs/cartes.md § 14) : `lire`, `url`
    * (`{ chemin }`), `lister`, `motif` (`{ motif }`). */
   fichiers(op: OpFichiers, args: Record<string, string>): Promise<unknown>;
@@ -53,6 +59,8 @@ export const MAX_VALEUR = 64 * 1024;
 const MAX_ERREURS_PAR_CHARGEMENT = 50;
 const MAX_MESSAGE = 1000;
 const MAX_PILE = 2000;
+/** Ce que le moteur limite lui-même, selon le réglage busRate. */
+const LIMITES_PAR_LE_MOTEUR = ["bus.emettre", "bus.appeler", "bus.repondre"];
 /** Les champs connus d'une erreur ; tout autre devient « page ». */
 const CHAMPS_ERREUR = ["js", "html", "bibliotheque"];
 
@@ -62,6 +70,17 @@ class Refus extends Error {}
 const texteNonVide = (v: unknown, nom: string): string => {
   if (typeof v !== "string" || v === "") throw new Refus(`« ${nom} » doit être un texte non vide.`);
   return v;
+};
+
+const lirePortee = (v: unknown): string | undefined => {
+  if (v !== undefined && typeof v !== "string") throw new Refus("« portee » doit être un texte.");
+  return v;
+};
+
+const entierAttendu = (v: unknown, nom: string): number => {
+  const n = entierPositif(v);
+  if (n === undefined) throw new Refus(`« ${nom} » doit être un entier positif.`);
+  return n;
 };
 
 const dansLimites = (v: unknown, min: number, max: number) =>
@@ -145,11 +164,24 @@ export function creerPontHote(
       }
       case "bus.emettre": {
         const sujet = texteNonVide(a.sujet, "sujet");
-        if (a.portee !== undefined && typeof a.portee !== "string") throw new Refus("« portee » doit être un texte.");
-        return aLaSuite(op, () => hote.emettre(sujet, a.donnees ?? null, a.portee as string | undefined));
+        const portee = lirePortee(a.portee);
+        return aLaSuite(op, () => hote.emettre(sujet, a.donnees ?? null, portee));
       }
       case "bus.ecouter":
         return hote.ecouter(texteNonVide(a.sujet, "sujet"));
+      case "bus.historique":
+        return hote.historique(texteNonVide(a.sujet, "sujet"), entierAttendu(a.nombre, "nombre"));
+      case "bus.appeler": {
+        const sujet = texteNonVide(a.sujet, "sujet");
+        const delai = a.delai === undefined ? undefined : entierAttendu(a.delai, "delai");
+        return hote.appeler(sujet, a.donnees ?? null, { delai, portee: lirePortee(a.portee) });
+      }
+      case "bus.repondre": {
+        const { erreur } = a;
+        const reponse = typeof erreur === "string" ? { erreur } : { donnees: a.donnees ?? null };
+        await hote.repondre(entierAttendu(a.appel, "appel"), reponse);
+        return null;
+      }
       case "fichiers.lire":
       case "fichiers.url":
         return hote.fichiers(op.slice("fichiers.".length) as OpFichiers, { chemin: texteNonVide(a.chemin, "chemin") });
@@ -185,8 +217,7 @@ export function creerPontHote(
   };
 
   const appel = (n: number, op: string, args: unknown) => {
-    // Le moteur limite le bus lui-même, selon le réglage busRate.
-    if (op !== "bus.emettre" && tropDAppels()) {
+    if (!LIMITES_PAR_LE_MOTEUR.includes(op) && tropDAppels()) {
       envoyer({ n, ok: false, erreur: `Trop d'appels : ${MAX_APPELS_PAR_SECONDE} par seconde au plus.` });
       return;
     }

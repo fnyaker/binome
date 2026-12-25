@@ -13,6 +13,8 @@ td input:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -
 td input[type="checkbox"] { margin: var(--space-8); }
 td.nombre, td.nombre input { font-family: var(--font-mono); text-align: right; }
 td.lue { padding: var(--space-8); }
+tr.choisie td { background: var(--accent-wash); }
+tr.choisie td:first-child { box-shadow: inset 3px 0 0 var(--accent-ink); }
 td.actions, th.actions { width: 1%; }
 td.actions button { padding: var(--space-4) var(--space-8); border: 0; background: none; color: var(--text-dim); }
 td.actions button:hover, td.actions button:focus-visible { color: var(--danger); }
