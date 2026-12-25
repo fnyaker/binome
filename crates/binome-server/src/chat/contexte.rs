@@ -3,6 +3,7 @@
 //! `docs/contexte.md`.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use binome_agents::{Compaction, CompactionStatus, Event, SessionError, StopReason, Usage};
 use binome_core::protocol::{
@@ -11,6 +12,7 @@ use binome_core::protocol::{
 use binome_store::ProjectAgent;
 use binome_store::contexte::ContextSettings;
 use binome_store::passations::{HandoffReason, HandoffWay, NewHandoff};
+use time::OffsetDateTime;
 use tokio::sync::mpsc;
 
 use super::{
@@ -480,16 +482,18 @@ impl Inner {
                 .lock()
                 .unwrap()
                 .restart(summary.chars().count());
+            // Son résumé a pu perdre la consigne : elle revient au tour suivant.
+            active.instructed.store(false, Ordering::SeqCst);
             self.post_system(
                 &mut st,
                 &format!("Le harness de « {name} » a compacté son contexte."),
             );
         }
-        Some(Activity::Tool {
-            id: format!("compaction-{}", c.id),
-            title: HARNESS_COMPACTION.into(),
+        Some(Activity::tool(
+            &format!("compaction-{}", c.id),
+            HARNESS_COMPACTION,
             status,
-        })
+        ))
     }
 
     #[mutants::skip] // journalisation seulement : l'échec d'écriture est signalé, pas géré
@@ -609,6 +613,7 @@ impl Inner {
                 .restart(summary.chars().count());
             let (_, result) = self.side_turn(&active, "/compact").await;
             if result.is_ok() {
+                active.instructed.store(false, Ordering::SeqCst);
                 let mut st = self.state.lock().unwrap();
                 let context = active.track.lock().unwrap().context(settings);
                 self.publish_context(&mut st, agent_id, Some(context));
@@ -622,6 +627,7 @@ impl Inner {
         self.drop_session(&mut st, agent_id, &active);
         if let Some(rt) = st.agents.get_mut(agent_id) {
             rt.handoff = Some(summary);
+            rt.oubli = Some(OffsetDateTime::now_utc());
         }
         self.set_state(&mut st, agent_id, AgentState::Idle, None);
         let text = compacted_by_binome(&agent.name, reason, &before);
@@ -652,6 +658,7 @@ impl Inner {
             return;
         };
         rt.handoff = None;
+        rt.oubli = Some(OffsetDateTime::now_utc());
         let text = if rt.session.take().is_some() {
             self.publish_context(&mut st, agent_id, None);
             format!(

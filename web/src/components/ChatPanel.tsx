@@ -1,15 +1,13 @@
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on } from "solid-js";
+import { For, Index, Match, Show, Switch, createEffect, createMemo, createSignal, on } from "solid-js";
 
 import { ProjectAgent, actorColor } from "../api";
 import {
-  Activity,
   Channel,
   ChatMessage,
   ContextItem,
   FIL,
   Mentionable,
   Permission,
-  agentStateLabel,
   channelMessages,
   channelRecipients,
   completeMention,
@@ -22,6 +20,7 @@ import {
   recipients,
   unreadCounts,
 } from "../chat";
+import { etapes, outilsDe, texteDe } from "../activite";
 import { commandesDe, completeCommand, insertCommand } from "../contexte";
 import { fichiersDe, imagesDe, porteDesFichiers } from "../fichiers";
 import { dictee, remettre } from "../conversation";
@@ -29,13 +28,11 @@ import { Inline, parseMarkdown } from "../markdown";
 import { permissionLabel } from "../securite";
 import { ProjectSync } from "../sync";
 import { insertText } from "../voix";
+import { EnCeMoment, EnTrain, Outils, Plan, Reflexion } from "./Activite";
 import { BoutonsImage, ImagesJointes, TemoinPartage, creerCaptures } from "./Captures";
 import ImageJointe from "./ImageJointe";
 import Conversation from "./Conversation";
 import Micro from "./Micro";
-
-const TOOL_LABELS = { pending: "en attente", in_progress: "en cours", completed: "terminé", failed: "échec" };
-const PLAN_MARKS = { pending: "[ ]", in_progress: "[~]", completed: "[x]" };
 
 const hour = (at: string) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
@@ -103,34 +100,6 @@ function Markdown(props: { text: string; agents: Mentionable[] }) {
   );
 }
 
-function ActivityCard(props: { activity: Activity }) {
-  return (
-    <Switch>
-      <Match when={props.activity.kind === "tool" && props.activity}>
-        {(a) => (
-          <div class="activity tool" data-status={(a() as any).status} aria-label="Outil">
-            <span class="activity-title">{(a() as any).title}</span>
-            <span class="chip">{TOOL_LABELS[(a() as any).status as keyof typeof TOOL_LABELS]}</span>
-          </div>
-        )}
-      </Match>
-      <Match when={props.activity.kind === "plan" && props.activity}>
-        {(a) => (
-          <ul class="activity plan" aria-label="Plan">
-            <For each={(a() as any).entries as { content: string; status: keyof typeof PLAN_MARKS }[]}>
-              {(e) => (
-                <li data-status={e.status}>
-                  <span aria-hidden="true">{PLAN_MARKS[e.status]}</span> {e.content}
-                </li>
-              )}
-            </For>
-          </ul>
-        )}
-      </Match>
-    </Switch>
-  );
-}
-
 export function PermissionCard(props: { permission: Permission; sync: ProjectSync }) {
   return (
     <div
@@ -190,17 +159,17 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
           </Show>
         </header>
       </Show>
-      <Show when={m().thought}>
-        <details class="thought">
-          <summary>Réflexion</summary>
-          <div class="thought-text">{m().thought}</div>
-        </details>
-      </Show>
-      <For each={m().activities}>{(a) => <ActivityCard activity={a} />}</For>
-      <Show when={m().text}>
-        <Show when={m().authorKind !== "system"} fallback={<div class="system-text">{m().text}</div>}>
-          <Markdown text={m().text} agents={props.agents} />
-        </Show>
+      <Reflexion m={m()} />
+      <Plan m={m()} />
+      <Show when={m().authorKind !== "system"} fallback={<div class="system-text">{m().text}</div>}>
+        <Index each={etapes(m())}>
+          {(e) => (
+            <Switch>
+              <Match when={texteDe(e())}>{(t) => <Markdown text={t()} agents={props.agents} />}</Match>
+              <Match when={outilsDe(e())}>{(o) => <Outils outils={o()} fini={m().status !== "streaming"} />}</Match>
+            </Switch>
+          )}
+        </Index>
       </Show>
       <Show when={dictee(m())}>
         {(d) => (
@@ -229,7 +198,7 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
         </div>
       </Show>
       <Show when={m().status === "streaming" && m().authorKind === "agent"}>
-        <span class="typing" role="status" aria-label="En cours de réponse">…</span>
+        <EnTrain m={m()} attend={props.permissions.length > 0} />
       </Show>
       <For each={props.permissions}>{(p) => <PermissionCard permission={p} sync={props.sync} />}</For>
     </article>
@@ -591,25 +560,18 @@ export default function ChatPanel(props: {
               </div>
             </form>
           </Show>
-          <div class="agent-pills">
-            <For each={props.agents} fallback={<span class="muted small">Aucun agent</span>}>
-              {(a) => {
-                const st = () => chat().agents[a.id]?.state ?? "idle";
-                return (
-                  <span class="agent-pill" data-agent-id={a.id} data-state={st()} title={chat().agents[a.id]?.detail ?? ""}>
-                    <span class="dot" aria-hidden="true" style={{ background: actorColor(a.id) }} />
-                    <span class="pill-name">{a.name}</span>
-                    <span class="muted small">{agentStateLabel(st())}</span>
-                  </span>
-                );
-              }}
-            </For>
-          </div>
+          <EnCeMoment agents={props.agents} chat={chat()} canal={current()} onCanal={setTab} />
         </header>
 
         <div class="chat-messages" role="log" aria-label="Messages" ref={list} onScroll={onScroll}>
-          <For each={shown()} fallback={<p class="muted small chat-empty">Aucun message pour l'instant.</p>}>
-            {(m) => <Message m={m} agents={mentionable()} sync={sync} permissions={permissionsFor(m.id)} canevas={props.canevas} />}
+          {/* Par id : un morceau reçu change le message sans le recréer, ce qui
+              est déplié ou sélectionné le reste. */}
+          <For each={shown().map((m) => m.id)} fallback={<p class="muted small chat-empty">Aucun message pour l'instant.</p>}>
+            {(id) => (
+              <Show when={shown().find((m) => m.id === id)}>
+                {(m) => <Message m={m()} agents={mentionable()} sync={sync} permissions={permissionsFor(id)} canevas={props.canevas} />}
+              </Show>
+            )}
           </For>
           <For each={current() === FIL ? orphans() : []}>{(p) => <PermissionCard permission={p} sync={sync} />}</For>
         </div>
