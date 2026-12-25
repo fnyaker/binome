@@ -85,6 +85,23 @@ pub struct Discovery {
     pub scanning: bool,
 }
 
+/// Les variables d'un adaptateur lancé sur le PC : le chemin de la commande
+/// du harness, et celles de sa recette de conteneur, pour qu'il se comporte
+/// pareil aux deux endroits.
+fn adapter_env(spec: &AgentSpec, path_env: Option<&str>, path: &Path) -> Vec<(String, String)> {
+    let recipe = spec.container.map_or(&[][..], |c| c.env);
+    path_env
+        .map(|var| (var.to_string(), path.to_string_lossy().into_owned()))
+        .into_iter()
+        .chain(
+            recipe
+                .iter()
+                .filter(|(name, _)| path_env != Some(*name))
+                .map(|(name, value)| (name.to_string(), value.to_string())),
+        )
+        .collect()
+}
+
 /// Construit la commande ACP d'un agent trouvé en `path`.
 pub fn acp_command(spec: &AgentSpec, path: &Path, dirs: &[PathBuf]) -> Result<AcpCommand, String> {
     match spec.launch {
@@ -97,9 +114,7 @@ pub fn acp_command(spec: &AgentSpec, path: &Path, dirs: &[PathBuf]) -> Result<Ac
             Some(npx) => Ok(AcpCommand {
                 program: npx,
                 args: vec!["-y".into(), package.into()],
-                env: path_env
-                    .map(|var| vec![(var.to_string(), path.to_string_lossy().into_owned())])
-                    .unwrap_or_default(),
+                env: adapter_env(spec, path_env, path),
             }),
             None => Err(format!(
                 "{} passe par l'adaptateur ACP {package}, qui demande Node.js (npx introuvable)",
@@ -404,6 +419,27 @@ sleep 30
         assert_eq!(cmd.program, npx);
         assert_eq!(cmd.args, ["-y", "@agentclientprotocol/codex-acp"]);
         assert!(cmd.env.is_empty());
+    }
+
+    #[test]
+    fn claude_shows_its_reasoning_on_the_pc_and_in_a_container() {
+        let dir = tempfile::tempdir().unwrap();
+        let npx = dir.path().join("npx");
+        std::fs::write(&npx, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&npx, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let spec = catalog::agent("claude-code").unwrap();
+        let cmd = acp_command(spec, Path::new("/x/claude"), &[dir.path().to_path_buf()]).unwrap();
+        assert_eq!(
+            cmd.env,
+            [(
+                "CLAUDE_CODE_THINKING_DISPLAY".to_string(),
+                "summarized".to_string()
+            )]
+        );
+        assert_eq!(
+            spec.container.unwrap().env,
+            [("CLAUDE_CODE_THINKING_DISPLAY", "summarized")]
+        );
     }
 
     #[test]

@@ -400,6 +400,18 @@ async fn a_harness_command_is_sent_as_is_and_others_are_messages() {
     let (_, list) = e.handoffs(&[]).await;
     assert_eq!(list[0]["reason"], "harness");
     assert_eq!(list[0]["text"], "Résumé du harness.");
+    // Le résumé du harness a pu perdre la consigne : elle est redonnée.
+    c.say("la suite").await;
+    c.expect("réponse", |v| {
+        is_message("Assistant", "done")(v)
+            && v["message"]["text"] == "Reçu : la suite [modèle rapide]"
+    })
+    .await;
+    let last = e.prompts_of("Assistant").pop().unwrap();
+    assert!(
+        last[0].starts_with("Tu es l'agent « Assistant »"),
+        "{last:?}"
+    );
 }
 
 #[tokio::test]
@@ -411,6 +423,7 @@ async fn a_command_written_by_an_agent_is_only_a_message() {
     c.say("@Critique bonjour").await;
     c.expect("Critique a sa session", is_message("Critique", "done"))
         .await;
+    limit_relays(&e, 1);
     // Dans un canal privé, seul Assistant lit la demande et écrit à Critique.
     let channel = c.open_channel(Some("Atelier"), &["a1"]).await;
     let id = channel["id"].as_str().unwrap();
@@ -419,7 +432,7 @@ async fn a_command_written_by_an_agent_is_only_a_message() {
         .await;
     let h = e.quiet().await;
     let fil = in_channel(&h, "fil");
-    let last = fil.last().unwrap();
+    let last = fil.iter().rfind(|(a, _)| a != "Binome").unwrap();
     assert_eq!(last.0, "Critique");
     assert_ne!(last.1, "Contexte compacté.", "{fil:#?}");
     assert!(last.1.contains("/compact"), "{fil:#?}");

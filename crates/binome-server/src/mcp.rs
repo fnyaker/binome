@@ -171,6 +171,68 @@ fn tool_list(ordinary: bool) -> Value {
     Value::Array(tools)
 }
 
+/// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
+const LIBELLES: [(&str, &str); 35] = [
+    ("ecrire", "Écrit un message"),
+    ("ouvrir_canal", "Parle à d'autres agents"),
+    ("lire_canal", "Relit la conversation"),
+    ("relire_dictee", "Relit le texte exact de ta dictée"),
+    ("lister_canaux", "Regarde ses canaux"),
+    ("lister_agents", "Regarde qui peut aider"),
+    ("lister_dossiers", "Regarde ses dossiers"),
+    ("lister_canevas", "Regarde les canevas"),
+    ("lire_canevas", "Lit le canevas"),
+    ("ajouter_note", "Ajoute une note au canevas"),
+    ("modifier_element", "Modifie un élément du canevas"),
+    ("supprimer_element", "Supprime un élément du canevas"),
+    ("creer_sous_canevas", "Crée un sous-canevas"),
+    ("creer_carte", "Crée une carte"),
+    ("modifier_carte", "Modifie une carte"),
+    ("lire_carte", "Lit une carte"),
+    ("erreurs_carte", "Cherche les erreurs d'une carte"),
+    ("historique_carte", "Regarde l'historique d'une carte"),
+    ("revenir_carte", "Remet une carte à une version précédente"),
+    ("lister_modeles", "Regarde les modèles de cartes"),
+    ("lire_modele", "Lit un modèle de carte"),
+    ("enregistrer_modele", "Enregistre un modèle de carte"),
+    ("publier_evenement", "Envoie un événement aux cartes"),
+    ("lire_evenements", "Lit les événements des cartes"),
+    ("lister_sujets", "Regarde les sujets des cartes"),
+    ("observer_element", "Surveille un élément du canevas"),
+    ("ne_plus_observer", "Arrête de surveiller un élément"),
+    ("lister_observations", "Regarde ce qui est surveillé"),
+    ("lister_recettes", "Regarde les recettes"),
+    ("lancer_recette", "Lance une recette"),
+    ("lire_journal", "Lit le journal d'une recette"),
+    ("arreter_recette", "Arrête une recette"),
+    ("capturer_apercu", "Capture l'aperçu"),
+    ("creer_sous_agent", "Crée un sous-agent"),
+    ("tuer_sous_agent", "Arrête un sous-agent"),
+];
+
+/// Les outils qui agissent hors du projet Binome (ils lancent ou arrêtent des
+/// programmes) : la demande du harness reste.
+const AVEC_DEMANDE: [&str; 2] = ["lancer_recette", "arreter_recette"];
+
+/// Le libellé de l'outil Binome que désigne `titre`, écrit comme le font les
+/// harness : `mcp__binome__ecrire` (Claude Code), `binome: ecrire` (Codex),
+/// `binome_ecrire` (opencode). `None` : ce n'est pas un outil de Binome.
+pub(crate) fn libelle(titre: &str) -> Option<&'static str> {
+    let nom = ["mcp__binome__", "binome: ", "binome_"]
+        .iter()
+        .find_map(|prefixe| titre.strip_prefix(prefixe))?;
+    LIBELLES.iter().find(|(n, _)| *n == nom).map(|(_, l)| *l)
+}
+
+/// L'outil, nommé à part par le harness, est-il un outil de Binome qui n'a
+/// pas besoin de la demande du harness ? Binome a ses propres approbations
+/// (`docs/securite.md`) et ses effets s'annulent dans le projet.
+pub(crate) fn sans_demande(outil: &str) -> bool {
+    outil
+        .strip_prefix("mcp__binome__")
+        .is_some_and(|nom| LIBELLES.iter().any(|(n, _)| *n == nom) && !AVEC_DEMANDE.contains(&nom))
+}
+
 /// Les outils de conversation : écrire, canaux, lecture, agents.
 fn channel_tools() -> Vec<Value> {
     let tools = json!([
@@ -228,7 +290,7 @@ fn channel_tools() -> Vec<Value> {
         },
         {
             "name": "lister_agents",
-            "description": "Liste les agents du projet : nom, harness et modèle ; « (toi) » marque ton entrée ; « dupliquable » ou « sous-agent de … » précise le rôle.",
+            "description": "Liste les agents du projet : nom, harness et modèle ; « (toi) » marque ton entrée ; « au travail » ou « libre » dit qui peut aider ; « dupliquable » ou « sous-agent de … » précise le rôle.",
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
@@ -707,6 +769,58 @@ mod tests {
             names(false)[7..10],
             ["lister_canevas", "lire_canevas", "ajouter_note"]
         );
+    }
+
+    #[test]
+    fn every_tool_says_in_plain_words_what_it_does() {
+        let mut listed: Vec<String> = tool_list(true)
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect();
+        let mut named: Vec<&str> = LIBELLES.iter().map(|(n, _)| *n).collect();
+        listed.sort();
+        named.sort();
+        assert_eq!(named, listed);
+        for titre in [
+            "mcp__binome__lire_canevas",
+            "binome: lire_canevas",
+            "binome_lire_canevas",
+        ] {
+            assert_eq!(libelle(titre), Some("Lit le canevas"), "{titre}");
+        }
+        for titre in [
+            "lire_canevas",
+            "mcp__autre__lire_canevas",
+            "mcp__binome__inconnu",
+            "Read a.rs",
+        ] {
+            assert_eq!(libelle(titre), None, "{titre}");
+        }
+    }
+
+    #[test]
+    fn the_harness_need_not_ask_for_the_tools_binome_already_controls() {
+        for outil in [
+            "ecrire",
+            "ajouter_note",
+            "supprimer_element",
+            "creer_sous_agent",
+        ] {
+            assert!(sans_demande(&format!("mcp__binome__{outil}")), "{outil}");
+        }
+        for outil in [
+            "mcp__binome__lancer_recette",
+            "mcp__binome__arreter_recette",
+            "mcp__binome__inconnu",
+            "mcp__autre__ecrire",
+            "mcp__binome__ecrire; rm -rf /",
+            "ecrire",
+            "Bash",
+        ] {
+            assert!(!sans_demande(outil), "{outil}");
+        }
     }
 
     #[test]

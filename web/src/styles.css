@@ -194,13 +194,7 @@ input.inline { border: none; background: none; padding: 0; font-weight: 600; wid
 .chip-remove { border: none; background: none; padding: 0 var(--space-2); min-height: 0; line-height: 1; color: var(--text-dim); cursor: pointer; }
 .chip-remove:hover { color: var(--danger); background: none; }
 .stop-all, .msg-stop { color: var(--danger); }
-.agent-pills { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); margin-top: var(--space-8); }
-.agent-pill { display: inline-flex; gap: var(--space-4); align-items: center; font-size: var(--size-12); }
 .pill-name { font-weight: 600; }
-/* L'agent qui écrit porte l'accent ; l'état reste écrit en toutes lettres (COL-06). */
-.agent-pill[data-state="thinking"] .muted, .agent-pill[data-state="starting"] .muted { color: var(--accent-ink); font-weight: 600; }
-.agent-pill[data-state="waiting"] .muted, .agent-pill[data-state="needsAuth"] .muted { color: var(--warning); }
-.agent-pill[data-state="error"] .muted { color: var(--danger); }
 .chat-messages { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-12); display: flex; flex-direction: column; gap: var(--space-12); }
 .chat-message header { display: flex; align-items: center; gap: var(--space-8); }
 .chat-message .author { font-weight: 600; }
@@ -214,18 +208,6 @@ input.inline { border: none; background: none; padding: 0; font-weight: 600; wid
 .md pre code { background: none; padding: 0; }
 .md a { color: var(--accent-ink); }
 .mention { background: var(--accent-wash); color: var(--text); font-weight: 600; border-radius: var(--space-4); padding: 0 var(--space-2); }
-.thought { font-size: var(--size-12); color: var(--text-dim); margin: var(--space-2) 0; }
-.thought summary { cursor: pointer; }
-.thought-text { white-space: pre-wrap; padding: var(--space-4) 0 var(--space-4) var(--space-12); border-left: 2px solid var(--line); }
-.activity.tool {
-  display: flex; justify-content: space-between; gap: var(--space-8); font-size: var(--size-12);
-  border: 1px solid var(--line); border-radius: var(--radius-field); padding: var(--space-4) var(--space-8); margin: var(--space-4) 0;
-}
-.activity.tool[data-status="failed"] .chip { color: var(--danger); border-color: currentColor; }
-.activity.tool[data-status="completed"] .chip { color: var(--success); border-color: currentColor; }
-.activity.plan { list-style: none; margin: var(--space-4) 0; padding: var(--space-4) var(--space-8); border: 1px solid var(--line); border-radius: var(--radius-field); font-size: var(--size-12); }
-.activity.plan li[data-status="completed"] { color: var(--text-dim); text-decoration: line-through; }
-.typing { color: var(--text-dim); }
 .permission-card { border: 1px solid var(--accent-ink); border-radius: var(--radius-cover); padding: var(--space-12); margin: var(--space-8) 0; background: var(--surface-1); }
 .permission-title { font-weight: 600; margin-bottom: var(--space-8); }
 .permission-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }

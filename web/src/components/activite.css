@@ -1,0 +1,53 @@
+/* L'activité des agents : ce qu'ils font en ce moment, et leurs messages
+ * étape par étape (Activite.tsx). */
+
+.en-ce-moment { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); margin-top: var(--space-8); max-height: 40vh; overflow-y: auto; }
+.agent-pill { display: inline-flex; align-items: baseline; gap: var(--space-4) var(--space-8); font-size: var(--size-12); min-width: 0; }
+.agent-pill .dot { align-self: center; }
+.pill-name { font-weight: 600; }
+.pill-quoi { color: var(--text-dim); }
+/* Au travail : toute la largeur, l'étape en cours sur une ligne. */
+.agent-pill.actif {
+  flex: 1 0 100%; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto;
+  padding: var(--space-8) var(--space-12); border: 1px solid var(--line); border-radius: var(--radius-field); background: var(--surface-1);
+}
+.agent-pill.actif .pill-quoi { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-pill .pill-suite { grid-column: 2 / -1; justify-self: start; color: var(--text-dim); overflow-wrap: anywhere; text-align: left; white-space: normal; }
+.agent-pill button.pill-suite { color: var(--accent-ink); }
+/* L'état reste écrit en toutes lettres (COL-06). */
+.agent-pill:is([data-state="waiting"], [data-state="needsAuth"]) .pill-quoi { color: var(--warning); white-space: normal; }
+.agent-pill[data-state="error"] .pill-quoi { color: var(--danger); white-space: normal; overflow-wrap: anywhere; }
+.agent-pill[data-state="starting"] .pill-quoi { white-space: normal; }
+.depuis { color: var(--text-dim); font-size: var(--size-11); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.en-train { margin-top: var(--space-8); font-size: var(--size-12); color: var(--text-dim); }
+.en-train-quoi { display: flex; align-items: center; gap: var(--space-8); overflow-wrap: anywhere; }
+.pensee { margin: 0 0 var(--space-4); font-style: italic; white-space: pre-wrap; overflow-wrap: anywhere; }
+.battement { flex: none; width: var(--space-8); height: var(--space-8); border-radius: var(--radius-pill); background: var(--accent-ink); animation: battement calc(var(--duration-screen) * 4) var(--ease-standard) infinite alternate; }
+@keyframes battement { to { opacity: var(--disabled-opacity); } }
+@media (prefers-reduced-motion: reduce) { .battement { animation: none; } }
+
+.thought { font-size: var(--size-12); color: var(--text-dim); margin: var(--space-4) 0; }
+.thought summary, .outils-avant > summary, details.activity > summary { cursor: pointer; }
+.thought-text { white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--space-4) 0 var(--space-4) var(--space-12); border-left: 2px solid var(--line); }
+
+/* Les outils : un filet à gauche, pas une boîte par action. */
+.outils { margin: var(--space-8) 0; padding-left: var(--space-12); border-left: 2px solid var(--line); font-size: var(--size-12); display: flex; flex-direction: column; gap: var(--space-4); }
+.outils-avant { color: var(--text-dim); }
+.outils-avant > .activity { margin-top: var(--space-4); }
+.activity.tool { min-width: 0; color: var(--text-dim); }
+.activity.tool:not(details), .activity.tool > summary { overflow-wrap: anywhere; }
+.activity.tool[data-status="in_progress"] .activity-title { color: var(--text); }
+.activity-etat { margin-left: var(--space-8); font-weight: 600; }
+.activity.tool[data-status="failed"] .activity-etat { color: var(--danger); }
+.activity.tool pre { margin: var(--space-4) 0; padding: var(--space-8); max-height: 240px; overflow: auto; background: var(--code-fill); border-radius: var(--radius-field); font-size: var(--size-11); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.activity.tool .ajout { color: var(--success); }
+.activity.tool .retrait { color: var(--danger); }
+
+.activity.plan { list-style: none; margin: var(--space-8) 0; padding: 0; font-size: var(--size-12); display: flex; flex-direction: column; gap: var(--space-4); }
+.activity.plan li { display: flex; gap: var(--space-8); align-items: baseline; }
+.activity.plan .marque { flex: none; width: var(--space-8); height: var(--space-8); border: 1px solid var(--line-strong); border-radius: var(--radius-pill); }
+.activity.plan [data-status="in_progress"] { font-weight: 600; }
+.activity.plan [data-status="in_progress"] .marque { border-color: var(--accent-ink); }
+.activity.plan [data-status="completed"] { color: var(--text-dim); }
+.activity.plan [data-status="completed"] .marque { background: var(--success); border-color: transparent; }

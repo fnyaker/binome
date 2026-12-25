@@ -1218,11 +1218,11 @@ mod tests {
         first.author_kind = ActorKind::Human;
         first.status = MessageStatus::Done;
         first.thought = "pensée".into();
-        first.activities = vec![binome_core::protocol::Activity::Tool {
-            id: "t".into(),
-            title: "Outil".into(),
-            status: binome_core::protocol::ToolStatus::Pending,
-        }];
+        first.activities = vec![binome_core::protocol::Activity::tool(
+            "t",
+            "Outil",
+            binome_core::protocol::ToolStatus::Pending,
+        )];
         j.add_message(&first).unwrap();
         j.add_message(&chat_message("m2", "deux")).unwrap();
         j.add_message(&chat_message("m3", "trois")).unwrap();
