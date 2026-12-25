@@ -42,7 +42,7 @@ pub(super) fn ouvrir(
     let attentes: Attentes = Arc::new(Mutex::new(Some(HashMap::new())));
     tokio::spawn(async move {
         while let Some(m) = a_envoyer.recv().await {
-            if ecriture.write_all(&m).await.is_err() || ecriture.flush().await.is_err() {
+            if ecriture.write_all(&m).await.is_err() {
                 break;
             }
         }

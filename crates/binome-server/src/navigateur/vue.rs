@@ -212,15 +212,8 @@ impl Carte {
             Some(a) => sessions.iter().find(|s| &s.agent == a),
             None => sessions.last(),
         };
-        let meme = match (&self.regard, session) {
-            (Some(r), Some(s)) => Arc::ptr_eq(&r.session, s),
-            (None, None) => true,
-            _ => false,
-        };
-        if !meme {
-            let session = session.cloned();
-            self.regard = session.map(|s| Regard::nouveau(s, Arc::clone(&self.room)));
-        }
+        // Le nouveau regard d'abord : le même navigateur n'est pas quitté.
+        self.regard = session.map(|s| Regard::nouveau(Arc::clone(s), Arc::clone(&self.room)));
     }
 
     async fn dire(&mut self, v: Value) -> Result<(), axum::Error> {

@@ -540,9 +540,37 @@ mod tests {
             .collect();
         assert_eq!(lignes(&page, 1).len(), PROFONDEUR);
         assert_eq!(lignes(&[n("1", "list", "", &["1"])], 1).len(), PROFONDEUR);
+        // De même sous des éléments qui ne se montrent pas.
+        let muets: Vec<Value> = (1..PROFONDEUR as i64)
+            .map(|i| n(&i.to_string(), "generic", "", &[&(i + 1).to_string()]))
+            .chain([n(&PROFONDEUR.to_string(), "list", "", &[])])
+            .collect();
+        assert_eq!(lignes(&muets, 1), ["- list"]);
+        assert!(lignes(&[&[n("0", "generic", "", &["1"])], &muets[..]].concat(), 1).is_empty());
         let long = "é".repeat(LIGNE + 1);
         assert_eq!(propre(&long), format!("{}…", "é".repeat(LIGNE)));
         assert_eq!(propre(&long[2..]), long[2..]);
+    }
+
+    #[test]
+    fn a_text_after_an_element_is_not_taken_for_its_own() {
+        let page = [
+            n("1", "list", "", &["2", "5"]),
+            n("2", "listitem", "", &["3", "4"]),
+            n("3", "link", "Suite", &[]),
+            n("4", "StaticText", "dedans", &[]),
+            n("5", "StaticText", "dehors", &[]),
+        ];
+        assert_eq!(
+            lignes(&page, 1),
+            [
+                "- list",
+                "  - listitem",
+                "    - link \"Suite\" [1e3]",
+                "    dedans",
+                "  dehors"
+            ]
+        );
     }
 
     #[test]
@@ -638,6 +666,7 @@ mod tests {
 
     #[test]
     fn keys_are_named_like_on_a_keyboard() {
+        assert_eq!(touche("Control+Control+a"), touche("Control+a"));
         let [bas, haut] = touche("Enter").unwrap();
         assert_eq!(
             bas,

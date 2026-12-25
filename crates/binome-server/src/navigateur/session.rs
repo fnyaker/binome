@@ -329,7 +329,6 @@ impl Session {
                     // Le cadre principal d'un onglet porte l'id de sa cible.
                     cadre: cible.clone(),
                     session: session.clone(),
-                    adresse: texte(&p["targetInfo"]["url"]),
                     cible: cible.clone(),
                     ..Default::default()
                 });
@@ -995,6 +994,7 @@ mod tests {
 
     #[test]
     fn an_unused_browser_closes_unless_someone_watches() {
+        assert_eq!(OISIF.as_secs(), 900);
         assert!(oisif(OISIF, 0));
         assert!(!oisif(OISIF - Duration::from_secs(1), 0));
         assert!(!oisif(OISIF * 2, 1));

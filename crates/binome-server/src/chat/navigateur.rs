@@ -218,8 +218,8 @@ impl Inner {
             _ if mode == ApprovalMode::First && parents(cle).any(retenu) => {
                 Some("autorisé par l'humain (retenu)")
             }
-            Verdict::NotListed if pc => None,
-            Verdict::NotListed if acces == BrowserAccess::Open && !est_du_reseau_local(host) => {
+            Verdict::NotListed if pc || est_du_reseau_local(host) => None,
+            Verdict::NotListed if acces == BrowserAccess::Open => {
                 Some("autorisé (navigateur ouvert)")
             }
             Verdict::NotListed if mode == ApprovalMode::Auto => Some("autorisé (automatique)"),

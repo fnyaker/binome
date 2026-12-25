@@ -4,6 +4,7 @@
 // note chaque ordre reçu à côté de lui, dans chromium.journal.
 //
 // Une page : { titre, noeuds: [[rôle, nom, id]], charge: [adresses],
+//   cadres: { id: noeuds }, muet: vrai si son titre n'est pas annoncé,
 //   renvoi: adresse, console: texte, lente: ms, clic: { va | ouvre | demande } }
 const fs = require("fs");
 const http = require("http");
@@ -11,7 +12,7 @@ const http = require("http");
 const journal = process.argv[1] + ".journal";
 const proxy = process.argv.find((a) => a.startsWith("--proxy-server=")).split("http://")[1];
 const noter = (v) => fs.appendFileSync(journal, JSON.stringify(v) + "\n");
-noter({ demarre: process.pid });
+noter({ demarre: process.pid, proxy });
 
 const dire = (v) => fs.writeSync(4, JSON.stringify(v) + "\0");
 const onglets = new Map();
@@ -77,7 +78,7 @@ async function charger(o, adresse, neuve = true) {
     ? { id: o.id, url: adresse }
     : { id: o.id, url: "chrome-error://chromewebdata/", unreachableUrl: adresse };
   evenement("Page.frameNavigated", { frame });
-  titrer(o, o.page.titre ?? "");
+  if (!o.page.muet) titrer(o, o.page.titre ?? "");
   if (o.page.console) {
     evenement("Runtime.consoleAPICalled", { type: "error", args: [{ value: o.page.console }] });
   }
@@ -116,9 +117,10 @@ async function repondre({ method, params, sessionId }) {
       charger(o, o.histoire[o.index], false);
       return {};
     case "Page.getFrameTree":
-      return { frameTree: { frame: { id: o.id } } };
+      return { frameTree: { frame: { id: o.id }, childFrames: Object.keys(o.page.cadres ?? {})
+        .map((id) => ({ frame: { id, parentId: o.id } })) } };
     case "Accessibility.getFullAXTree": {
-      const noeuds = (o.page.noeuds ?? []).map(([role, nom, id], i) => ({
+      const noeuds = ((params.frameId === o.id ? o.page.noeuds : o.page.cadres[params.frameId]) ?? []).map(([role, nom, id], i) => ({
         nodeId: `n${i}`, role: { value: role }, name: { value: nom }, backendDOMNodeId: id }));
       const racine = { nodeId: "r", role: { value: "RootWebArea" }, childIds: noeuds.map((n) => n.nodeId) };
       return { nodes: [racine, ...noeuds] };

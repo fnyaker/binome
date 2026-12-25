@@ -5,7 +5,7 @@
 
 use super::fichiers::is_permission;
 use super::recettes::{etat, sur_le_pc};
-use super::securite::emergency;
+use super::securite::{app_approval, emergency};
 use super::*;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -52,6 +52,16 @@ impl Env {
             .filter(|v| v["m"] == methode)
             .map(|v| v["p"].clone())
             .collect()
+    }
+
+    /// L'adresse du proxy du dernier navigateur ouvert.
+    fn proxy(&self) -> String {
+        let j = std::fs::read_to_string(self.bin.path().join("chromium.journal")).unwrap();
+        j.lines()
+            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+            .filter_map(|v| v["proxy"].as_str().map(String::from))
+            .next_back()
+            .unwrap()
     }
 
     fn pids_chromium(&self) -> Vec<u32> {
@@ -102,6 +112,11 @@ impl Env {
             history: Value::Null,
             pending: Value::Null,
         }
+    }
+
+    /// Le mode des accords du réseau.
+    fn regler_accord(&self, mode: &str) {
+        app_approval(self, "network", mode);
     }
 
     async fn regler(&self, champ: &str, v: Value) {
@@ -290,7 +305,7 @@ async fn an_agent_acts_in_the_page() {
         json!({
             "/": { "titre": "Un", "noeuds": [["link", "Suite", 4], ["textbox", "Nom", 5]],
                    "clic": { "va": format!("http://localhost:{p}/deux") } },
-            "/deux": { "titre": "Deux", "noeuds": [["button", "Ouvrir", 6]],
+            "/deux": { "titre": "Deux", "lente": 700, "noeuds": [["button", "Ouvrir", 6]],
                        "clic": { "ouvre": format!("http://localhost:{p}/trois") } },
             "/trois": { "titre": "Trois", "noeuds": [["button", "Effacer", 8]],
                         "clic": { "demande": "Sûr ?" } }
@@ -325,8 +340,10 @@ async fn an_agent_acts_in_the_page() {
     assert_eq!(e.ordres("Input.insertText").len(), 1);
 
     let suite = reference(&page, "Suite");
+    // La page suivante se fait attendre : la réponse vient quand elle est là.
     let deux = agir(json!({ "action": "cliquer", "ref": suite })).await;
     assert!(deux.starts_with("Page « Deux »"), "{deux}");
+    assert!(!deux.contains("se charge encore"), "{deux}");
     let clic = e
         .ordre("Input.dispatchMouseEvent", |m| m["type"] == "mousePressed")
         .await;
@@ -393,9 +410,9 @@ async fn an_agent_acts_in_the_page() {
     .await;
     agir(json!({ "action": "defiler_bas" })).await;
     agir(json!({ "action": "defiler_haut", "x": 3, "y": 4 })).await;
-    for (x, dy) in [(640.0, 600.0), (3.0, -600.0)] {
+    for (x, y, dy) in [(640.0, 400.0, 600.0), (3.0, 4.0, -600.0)] {
         e.ordre("Input.dispatchMouseEvent", |m| {
-            m["type"] == "mouseWheel" && m["x"] == x && m["deltaY"] == dy
+            m["type"] == "mouseWheel" && m["x"] == x && m["y"] == y && m["deltaY"] == dy
         })
         .await;
     }
@@ -620,9 +637,9 @@ async fn the_human_watches_takes_the_hand_and_gives_it_back() {
     assert!(repondu["vu"]["question"].is_null());
     for (geste, methode, voulu) in [
         (
-            json!({ "type": "texte", "texte": "é" }),
+            json!({ "type": "texte", "texte": "é".repeat(5000) }),
             "Input.insertText",
-            json!({ "text": "é" }),
+            json!({ "text": "é".repeat(5000) }),
         ),
         (
             json!({ "type": "souris", "genre": "roule", "x": 1, "y": 2, "dy": 30 }),
@@ -672,6 +689,16 @@ async fn the_human_watches_takes_the_hand_and_gives_it_back() {
     carte
         .expect("la taille", |v| v["vu"]["taille"]["nom"] == "telephone")
         .await;
+
+    // Une autre carte qui se ferme ne la rend pas à sa place.
+    let mut autre_carte = e.carte().await;
+    autre_carte
+        .expect("l'état", |v| v["vu"]["humain"] == true)
+        .await;
+    drop(autre_carte);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let r = e.fails("a1", "lire_page", json!({})).await;
+    assert!(r.contains("L'humain a pris la main"), "{r}");
 
     // Il rend la main : l'agent, qui avait essayé, est prévenu.
     carte
@@ -816,9 +843,27 @@ async fn an_emergency_stop_or_a_removed_agent_closes_the_browser() {
     let (e, _c, _) = ouvert(|_| json!({ "/": { "titre": "Un" } })).await;
     e.set_agents(vec![agent("a2", "Critique")]).await;
     e.chromium_ferme().await;
-    let (e, _c, _) = ouvert(|_| json!({ "/": { "titre": "Un" } })).await;
+    let (e, _c, port) = ouvert(|_| json!({ "/": { "titre": "Un" } })).await;
+    let proxy = e.proxy();
+    assert!(tokio::net::TcpStream::connect(&proxy).await.is_ok());
     emergency(&e, json!({})).await;
     e.chromium_ferme().await;
+    // Son proxy ne lui survit pas, et rien ne se rouvre pendant l'arrêt.
+    for i in 0.. {
+        if tokio::net::TcpStream::connect(&proxy).await.is_err() {
+            break;
+        }
+        assert!(i < 100, "le proxy répond encore");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let arret = e
+        .fails(
+            "a1",
+            "ouvrir_page",
+            json!({ "adresse": format!("localhost:{port}") }),
+        )
+        .await;
+    assert!(arret.contains("Le projet est arrêté"), "{arret}");
 }
 
 #[tokio::test]
@@ -839,4 +884,119 @@ async fn a_project_opens_four_browsers_at_most() {
     e.ok("a1", "fermer_navigateur", json!({})).await;
     let r = e.fails("a5", "ouvrir_page", binome).await;
     assert!(r.contains("c'est Binome"), "{r}");
+}
+
+/// Un nom qui n'existe pas : permis, le site est introuvable, sans attendre
+/// l'humain ; sinon l'outil attendrait sa réponse.
+const PERMIS: &str = "ne s'ouvre pas";
+
+#[tokio::test]
+async fn the_rules_of_the_network_decide_what_is_asked() {
+    let e = env(two_agents()).await;
+    e.poser_chromium();
+    let port = site(|_| json!({ "/": { "titre": "Un" } })).await;
+    let local = json!({ "adresse": format!("localhost:{port}") });
+    let mut a1 = agent("a1", "Assistant");
+    a1["networkAllow"] = json!(["liste.invalid"]);
+    let mut a2 = agent("a2", "Critique");
+    a2["network"] = json!("unlimited");
+    e.set_agents(vec![a1, a2]).await;
+    let mut c = e.join("Maître").await;
+    // Dans la liste de cet agent : rien à demander.
+    let r = e
+        .fails(
+            "a1",
+            "ouvrir_page",
+            json!({ "adresse": "http://liste.invalid" }),
+        )
+        .await;
+    assert!(r.contains(PERMIS), "{r}");
+    // Réseau illimité : le PC non plus.
+    let r = e.ok("a2", "ouvrir_page", local.clone()).await;
+    assert!(r.starts_with("Page « Un »"), "{r}");
+    // Automatique : les sites passent, jamais le PC ni le réseau local.
+    e.regler_accord("auto");
+    let r = e
+        .fails(
+            "a1",
+            "ouvrir_page",
+            json!({ "adresse": "http://autre.invalid" }),
+        )
+        .await;
+    assert!(r.contains(PERMIS), "{r}");
+    for adresse in [
+        "localhost:1",
+        "http://192.168.1.1",
+        "http://imprimante.local",
+    ] {
+        let ((_, erreur), carte) = ouvrir(&e, &mut c, adresse, NON).await;
+        assert!(erreur, "{adresse}");
+        assert!(carte.contains("\"remember\":false"), "{carte}");
+    }
+    // La première fois : l'accord survit à la fermeture, pour ce site seul.
+    e.regler_accord("first");
+    let adresse = format!("localhost:{port}");
+    let ((r, erreur), carte) = ouvrir(&e, &mut c, &adresse, OUI).await;
+    assert!(!erreur, "{r}");
+    assert!(carte.contains("\"remember\":true"), "{carte}");
+    e.ok("a1", "fermer_navigateur", json!({})).await;
+    let r = e.ok("a1", "ouvrir_page", local).await;
+    assert!(r.starts_with("Page « Un »"), "{r}");
+    let ((_, erreur), _) = ouvrir(&e, &mut c, "http://encore.invalid", NON).await;
+    assert!(erreur);
+}
+
+#[tokio::test]
+async fn each_agent_keeps_its_browser_when_another_closes() {
+    let e = env(two_agents()).await;
+    e.poser_chromium();
+    let port = site(|_| {
+        json!({ "/": { "titre": "Lente", "muet": true, "lente": 600, "noeuds": [["heading", "Haut", 1]],
+                       "cadres": { "c1": [["button", "Dedans", 9]], "c2": [] } } })
+    })
+    .await;
+    let mut carte = e.carte().await;
+    let adresse = format!("localhost:{port}");
+    for a in ["a1", "a2"] {
+        carte
+            .send(json!({ "type": "aller", "agent": a, "adresse": adresse }))
+            .await;
+        carte
+            .expect("elle se charge", |v| {
+                v["vu"]["agent"] == a && v["vu"]["charge"] == true
+            })
+            .await;
+        // Son titre n'est pas annoncé : il est lu quand elle est là.
+        carte
+            .expect("son titre", |v| {
+                v["vu"]["titre"] == "Lente" && v["vu"]["charge"] == false
+            })
+            .await;
+        carte
+            .send(json!({ "type": "main", "prendre": false, "nom": "Maître" }))
+            .await;
+        carte.expect("rendue", |v| v["vu"]["humain"] == false).await;
+    }
+    e.ok("a1", "fermer_navigateur", json!({})).await;
+    carte
+        .expect("reste a2", |v| v["ouverts"] == json!(["a2"]))
+        .await;
+    let lu = e.ok("a2", "lire_page", json!({})).await;
+    assert!(
+        lu.contains("- heading \"Haut\"\nDans un cadre de la page :\n- button \"Dedans\" ["),
+        "{lu}"
+    );
+    assert_eq!(lu.matches("Dans un cadre").count(), 1, "{lu}");
+    assert!(lu.starts_with("Page « Lente »"), "{lu}");
+    // Un projet archivé n'a plus de navigateur, même pour l'humain.
+    let res = e
+        .put_project(json!({ "agents": two_agents(), "archived": true }))
+        .await;
+    assert_eq!(res.status(), 200);
+    e.chromium_ferme().await;
+    carte
+        .send(json!({ "type": "aller", "agent": "a1", "adresse": adresse }))
+        .await;
+    let non = carte.expect("le refus", |v| v["type"] == "erreur").await;
+    assert!(non["texte"].as_str().unwrap().contains("coupé"), "{non}");
 }
