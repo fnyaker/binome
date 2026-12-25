@@ -167,7 +167,7 @@ export function TeteContenu(props: { ctx: ContexteCode; chemin: string; detail?:
   return (
     <header class="code-tete">
       <Show when={props.ctx.etroit()}>
-        <button class="icon" aria-label="Retour à la liste" title="Retour à la liste" onClick={() => props.ctx.fermerContenu()}>
+        <button class="icon" aria-label="Fermer le fichier" title="Fermer le fichier" onClick={() => props.ctx.fermerContenu()}>
           <Icone nom="retour" taille={16} />
         </button>
       </Show>

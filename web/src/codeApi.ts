@@ -20,7 +20,7 @@ export const PAGE_VERSIONS = 50;
 
 export function codeApi(projet: string) {
   const racine = `/api/projects/${encodeURIComponent(projet)}/code`;
-  const appeler = async <T>(method: string, route: string, q: Parametres = {}, corps?: unknown): Promise<T> => {
+  const appeler = async <T>(method: string, route: string, q: Parametres = {}, corps?: unknown, entier = false): Promise<T> => {
     const donnes = Object.entries(q).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]]));
     const suite = donnes.length > 0 ? `?${new URLSearchParams(donnes)}` : "";
     const res = await fetch(racine + route + suite, {
@@ -30,8 +30,9 @@ export function codeApi(projet: string) {
     }).catch(() => {
       throw new Error("Binome ne répond pas. Réessaie dans un instant.");
     });
+    if (!res.ok) throw new Refus(await res.text(), res.status);
+    if (entier) return (await res.blob()) as T;
     const texte = await res.text();
-    if (!res.ok) throw new Refus(texte, res.status);
     return (texte ? JSON.parse(texte) : undefined) as T;
   };
   const nom = () => localActor().name;
@@ -40,6 +41,8 @@ export function codeApi(projet: string) {
   return {
     dossier: (chemin: string) => lire<{ entrees: Entree[]; tronque: boolean }>("/dossier", { chemin }),
     fichier: (chemin: string) => lire<Fichier>("/fichier", { chemin }),
+    /** Les octets d'une image du projet. */
+    image: (chemin: string) => appeler<Blob>("GET", "/image", { chemin }, undefined, true),
     ecrire: (chemin: string, texte: string, base: Base | null) =>
       appeler<{ empreinte: string }>("PUT", "/fichier", {}, { chemin, texte, base, nom: nom() }),
     renommer: (de: string, vers: string) => faire<void>("/renommer", { de, vers, nom: nom() }),

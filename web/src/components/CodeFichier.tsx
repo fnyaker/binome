@@ -288,7 +288,7 @@ export default function CodeFichier(props: {
           />
           <CodeLignes ctx={ctx} chemin={chemin} texte={texte()} choix={choix()} dernier={disque()?.dernier ?? null} />
         </Match>
-        <Match when={disque()}>{(f) => <SansTexte fichier={f()} />}</Match>
+        <Match when={disque()}>{(f) => <SansTexte ctx={ctx} fichier={f()} />}</Match>
         <Match when={absent()}>
           <div class="code-rien">
             <Icone nom="document" taille={22} />
@@ -325,18 +325,49 @@ function Bandeau(props: { texte: string; children: JSX.Element }) {
   );
 }
 
-function SansTexte(props: { fichier: Fichier }) {
+function SansTexte(props: { ctx: ContexteCode; fichier: Fichier }) {
+  const [image, setImage] = createSignal<string | null>(null);
+  // Relue quand elle change sur le disque ; l'ancienne reste en attendant.
+  createEffect(
+    on(
+      () => props.fichier.sorte === "image" && props.fichier.empreinte,
+      (empreinte) => {
+        if (!empreinte) return;
+        let adresse: string | undefined;
+        let perime = false;
+        onCleanup(() => {
+          perime = true;
+          if (adresse) URL.revokeObjectURL(adresse);
+        });
+        props.ctx.api.image(props.fichier.chemin).then(
+          (b) => !perime && setImage((adresse = URL.createObjectURL(b))),
+          () => !perime && setImage(null),
+        );
+      },
+    ),
+  );
   const mot = () =>
     ({
       gros: "Ce fichier est trop gros pour s'ouvrir ici.",
       binaire: "Ce fichier n'est pas du texte.",
-      image: "Les images ne s'ouvrent pas encore ici.",
+      image: "Cette image ne se lit pas.",
       texte: "",
     })[props.fichier.sorte ?? "binaire"];
   return (
-    <div class="code-rien">
-      <Icone nom={props.fichier.sorte === "image" ? "image" : "document"} taille={22} />
-      <p>{mot()}</p>
-    </div>
+    <Show
+      when={image()}
+      fallback={
+        <div class="code-rien">
+          <Icone nom={props.fichier.sorte === "image" ? "image" : "document"} taille={22} />
+          <p>{mot()}</p>
+        </div>
+      }
+    >
+      {(src) => (
+        <div class="code-image">
+          <img src={src()} alt={nomDe(props.fichier.chemin)} onError={() => setImage(null)} />
+        </div>
+      )}
+    </Show>
   );
 }

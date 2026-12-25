@@ -423,3 +423,42 @@ describe("une ligne trouvée", () => {
     expect(extrait(`${"x".repeat(41)}mot`, "mot", false)[0]).toBe(`…${"x".repeat(24)}`);
   });
 });
+
+describe("aux bords", () => {
+  it("chemins et tailles", () => {
+    expect(cheminSaisi("/etc/a/b")).toEqual({ erreur: "Le chemin part du dossier du projet, ou de /dossiers/<nom>." });
+    expect(couper("src/a.rs", 8)).toBe("src/a.rs");
+    expect(couper("crates/binome-server/src/code/a.rs", 18)).toBe("crates/…/code/a.rs");
+    expect([taille(1024 ** 2), taille(1100)]).toEqual(["1 Mio", "1,1 Kio"]);
+    expect(lireCitation("autre\na.rs:L3")).toBeNull();
+    expect(Object.values(GENRES).map((g) => g.mot)).toEqual(["créé", "modifié", "supprimé", "renommé", "en conflit"]);
+  });
+
+  it("les fichiers cités par un titre", () => {
+    const f = (texte: string) => ({ texte, fichier: texte });
+    expect(decouperTitre("a.rs", ["a.rs"]).morceaux).toEqual([f("a.rs")]);
+    expect(decouperTitre("a.rs b.md", ["a.rs", "b.md"]).morceaux).toEqual([f("a.rs"), { texte: " " }, f("b.md")]);
+    // Le plus long d'abord : le bon fichier s'ouvre.
+    expect(decouperTitre("Lire a.rs.bak", ["a.rs", "a.rs.bak"]).morceaux[1]).toEqual(f("a.rs.bak"));
+  });
+
+  it("autant de fins de ligne des deux sortes : une nouvelle ligne prend la longue", () => {
+    expect(depuisEditeur("a\nx\nb\nc", "a\r\nb\nc")).toBe("a\r\nx\r\nb\nc");
+  });
+
+  it("une page relue ne répète rien", () => {
+    const v = (id: number) => ({ id }) as Version;
+    expect(recentes([v(9), v(8), v(7)], [v(9), v(8), v(7), v(6)]).map((x) => x.id)).toEqual([9, 8, 7, 6]);
+  });
+
+  it("l'arbre : une ligne inconnue, un dossier ouvert encore vide", () => {
+    const l = arbre({ "": [entree("d", true)] }, new Set(["d"]));
+    expect(allerArbre(l, "inconnu", "ArrowRight")).toBeNull();
+    expect(allerArbre(l, "inconnu", "ArrowLeft")).toBeNull();
+    expect(allerArbre(l, "d", "ArrowRight")).toBeNull();
+  });
+
+  it("une longue ligne trouvée par son fichier reste entière", () => {
+    expect(extrait("x".repeat(60), "q", false)).toEqual(["x".repeat(60)]);
+  });
+});

@@ -199,3 +199,40 @@ describe("un mot en cours", () => {
     expect(mot()).toBe("x");
   });
 });
+
+describe("aux bords", () => {
+  it("un seul des textes en danger s'enregistre : l'autre l'est toujours", () => {
+    const b = neuf();
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("plein");
+    });
+    b.ecrire("a", "1", base);
+    b.ecrire("b", "2", base);
+    vi.advanceTimersByTime(300);
+    b.effacer("a");
+    expect(b.enDanger()).toBe(true);
+    b.effacer("b");
+    expect(b.enDanger()).toBe(false);
+  });
+
+  it("un autre onglet écrit n'importe quoi : le texte d'ici reste", () => {
+    const b = neuf();
+    b.ecrire("a", "1", base);
+    vi.advanceTimersByTime(300);
+    window.dispatchEvent(new StorageEvent("storage", { key: `${CLE}a`, newValue: "{" }));
+    expect(b.lire("a")?.texte).toBe("1");
+  });
+
+  it("arrêté, il écrit aussitôt, puis ne réagit plus à la page", () => {
+    const b = neuf();
+    b.ecrire("a", "1", base);
+    b.arreter();
+    expect(garde("a").texte).toBe("1");
+    b.ecrire("a", "2", base);
+    window.dispatchEvent(new Event("pagehide"));
+    window.dispatchEvent(new Event("beforeunload"));
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(garde("a").texte).toBe("1");
+  });
+});

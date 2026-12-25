@@ -146,3 +146,28 @@ describe("enregistrer un fichier", () => {
     await expect(enregistrer(c, "a", "b", base)).rejects.toThrow('{"autre":1}');
   });
 });
+
+it("un refus qui ne décrit pas de conflit se dit tel quel", async () => {
+  const conflit = { disque: { texte: "x", empreinte: "f" }, fusion: { texte: "y", conflits: 1 } };
+  for (const r of [{ statut: 500, corps: conflit }, { statut: 409, corps: "Pris." }, { statut: 409, corps: { disque: conflit.disque } }, { statut: 409, corps: { fusion: conflit.fusion } }]) {
+    reponses = [r];
+    await expect(enregistrer(c, "a", "b", base)).rejects.toThrow(typeof r.corps === "string" ? r.corps : JSON.stringify(r.corps));
+  }
+  vi.stubGlobal("fetch", async () => Promise.reject(new Error("coupé")));
+  await expect(enregistrer(c, "a", "b", base)).rejects.toThrow("Binome ne répond pas. Réessaie dans un instant.");
+});
+
+it("envoie du JSON", async () => {
+  const f = vi.fn(async (_r: string, _i: RequestInit) => new Response("null"));
+  vi.stubGlobal("fetch", f);
+  await c.renommer("a", "b");
+  expect((f.mock.calls[0][1].headers as Record<string, string>)["content-type"]).toBe("application/json");
+});
+
+it("lit une image telle quelle, et dit pourquoi elle manque", async () => {
+  reponses = [{ statut: 200, corps: "octets" }, { statut: 404, corps: "Plus là." }];
+  const b = await c.image("a b.png");
+  expect(await b.text()).toBe("octets");
+  expect(appels[0]).toMatchObject({ methode: "GET", route: `${R}/image?chemin=a+b.png` });
+  await expect(c.image("x.png")).rejects.toThrow("Plus là.");
+});

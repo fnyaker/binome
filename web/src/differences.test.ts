@@ -243,3 +243,38 @@ describe("fusion à trois", () => {
     expect(resoudre(fusionner(base, base, base), [])).toBe(base);
   });
 });
+
+describe("aux bords", () => {
+  it("les mots changés : la fin d'un mot commune ne le coupe pas", () => {
+    expect(mots("let x = chaton;", "let x = raton;")).toEqual({ avant: [8, 14], apres: [8, 13] });
+    expect(mots("f xa;", "f a;")).toEqual({ avant: [2, 4], apres: [2, 3] });
+    expect(mots("f a;", "f xa;")).toEqual({ avant: [2, 3], apres: [2, 4] });
+  });
+
+  it("les mots changés : un début et une fin qui se recouvrent comptent une fois", () => {
+    expect(mots("((", "(((")).toEqual({ avant: [2, 2], apres: [2, 3] });
+    expect(mots("(1)", "(2)")).toEqual({ avant: [1, 2], apres: [1, 2] });
+    expect(mots("x)", "y)")).toEqual({ avant: [0, 1], apres: [0, 1] });
+    expect(mots("x  ", "y  ")).toBeNull();
+  });
+
+  it("deux lignes inchangées de trop se replient", () => {
+    const [a, b] = [["a", "b", "x"], ["a", "b", "y"]];
+    expect(rangees(a, b, blocs(a, b), 0, new Set())[0]).toMatchObject({ t: "pli", de: 0, a: 2 });
+  });
+
+  it("une fusion n'a ni morceau vide ni morceaux communs à la suite", () => {
+    const f = fusionner("a\nb\nc\nd\ne", "X\nb\nX\nd\nE", "Y\nb\nY\nd\ne");
+    expect(f.morceaux.map((m) => (m.t === "commun" ? m.lignes : m.rang))).toEqual([0, ["b"], 1, ["d", "E"]]);
+  });
+
+  it("un côté qui commence comme l'autre reste un conflit", () => {
+    expect(fusionner("o", "a", "a\nb").conflits).toBe(1);
+    expect(fusionner("o", "a\nb", "a").conflits).toBe(1);
+  });
+
+  it("un ajout plus haut sur le disque ne décale pas le conflit", () => {
+    const c = fusionner("a\nb\nc", "a\nb\nM", "N\na\nb\nD").morceaux.at(-1);
+    expect(c).toMatchObject({ t: "conflit", mien: ["M"], disque: ["D"] });
+  });
+});

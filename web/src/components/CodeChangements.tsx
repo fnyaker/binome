@@ -199,7 +199,8 @@ export default function CodeChangements(props: { ctx: ContexteCode; onTous: () =
                             <span class="code-nom">{bilan(v().fichiers).fichiers}</span>
                             <Bilan {...bilan(v().fichiers)} />
                           </span>
-                          <Show when={v().titre}>
+                          {/* « Modifie a.txt » sous « a.txt » ne dirait rien de plus. */}
+                          <Show when={v().titre && !(v().auteur.sorte === "humain" && !plusieurs() && v().titre.endsWith(bilan(v().fichiers).fichiers))}>
                             <span class="code-version-titre small">{v().titre}</span>
                           </Show>
                         </button>
@@ -300,6 +301,8 @@ function UneProposition(props: { ctx: ContexteCode; p: Proposition }) {
       lire: async () => ({ avant: b.base?.texte ?? null, apres: b.texte, garde: true }),
     });
   };
+  /** Une proposition finie s'efface de la liste. */
+  const effacer = () => ctx.api.retirer(props.p.id).then(() => garder(""), ctx.echouer);
   return (
     <div class="code-proposition">
       <button class="code-ligne haute" title={props.p.chemin} onClick={voir}>
@@ -315,19 +318,15 @@ function UneProposition(props: { ctx: ContexteCode; p: Proposition }) {
       <Show when={props.p.reponse}>
         <p class="code-reponse small">{props.p.reponse}</p>
       </Show>
-      <Show when={!ctx.seule() && props.p.etat !== "appliquee"}>
-        <Show
-          when={texte()}
-          fallback={
-            <Show when={props.p.etat === "attente"}>
-              <button class="court" onClick={() => ctx.api.retirer(props.p.id).catch(ctx.echouer)}>
-                Retirer
-              </button>
-            </Show>
-          }
-        >
+      <Show when={!ctx.seule()}>
+        <Show when={props.p.etat !== "appliquee" && texte()}>
           <button class="court" onClick={reprendre}>
             {props.p.etat === "attente" ? "Retirer et reprendre" : "Reprendre mon texte"}
+          </button>
+        </Show>
+        <Show when={props.p.etat !== "attente" || !texte()}>
+          <button class="court discret" onClick={effacer}>
+            {props.p.etat === "attente" ? "Retirer" : "Effacer"}
           </button>
         </Show>
       </Show>
