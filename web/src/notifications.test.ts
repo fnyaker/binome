@@ -135,6 +135,7 @@ describe("ce qui mérite de prévenir", () => {
 
   it("une demande nouvelle, une fois, sans citer la commande", () => {
     voir({ a1: "waiting" }, [permission("r1")]);
+    expect(avis).toHaveLength(1);
     voir({ a1: "waiting" }, [permission("r1"), permission("r2", "parti")]);
     voir({ a1: "waiting" }, [permission("r2", "parti")]);
     vi.runAllTimers();
@@ -195,6 +196,14 @@ describe("ce qui mérite de prévenir", () => {
     voir({ a1: "idle", a2: "idle" });
     vi.runAllTimers();
     expect(textes()).toEqual(["Assistant s'est arrêté sur une erreur.", "Critique a besoin que tu te connectes à son compte."]);
+  });
+
+  it("un travail fini dans un fil vide", () => {
+    const fil = (state: AgentState) => ({ ...emptyChat(), agents: { a1: { state, detail: null } } });
+    guet.voir(fil("thinking"), AGENTS);
+    guet.voir(fil("idle"), AGENTS);
+    vi.runAllTimers();
+    expect(textes()).toEqual(["Assistant a fini."]);
   });
 
   it("rien à l'ouverture d'un projet au repos, ni une fois la page fermée", () => {

@@ -3,6 +3,7 @@
 
 import type { ProjectAgent, ServeurMcp, VariableMcp } from "./api";
 
+// Stryker disable next-line MethodExpression: tout en majuscules se compare aussi bien
 const cle = (nom: string) => nom.trim().toLowerCase();
 
 /** Ce que l'humain tape dans le formulaire. */
@@ -72,6 +73,7 @@ export function lireVariables(texte: string, separateur: "=" | ":"): VariableMcp
 
 function lirePorts(texte: string): number[] | string {
   const ports: number[] = [];
+  // Stryker disable next-line Regex: sans le +, les mots vides en plus sont passés
   for (const mot of texte.split(/[\s,;]+/)) {
     if (mot === "") continue;
     const port = Number(mot);

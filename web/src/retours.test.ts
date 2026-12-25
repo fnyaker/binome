@@ -164,4 +164,14 @@ describe("le bouton retour du téléphone", () => {
     // On n'y reste pas : sinon le retour suivant ne ferait rien.
     expect(n.ou()).toBe(0);
   });
+
+  it("avancer vers une rubrique fermée revient à la fenêtre, toujours ouverte", () => {
+    ouvrir("fenêtre");
+    ouvrir("rubrique");
+    retour();
+    n.avancer();
+    vi.runAllTimers();
+    expect(ferme.mock.calls).toEqual([["rubrique"]]);
+    expect(n.ou()).toBe(1);
+  });
 });

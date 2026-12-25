@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type ExtraFolder, type Settings, actorColor, api, auditQuery, localActor, sessionToken, setLocalName, wsUrl } from "./api";
+import { type ExtraFolder, type ServeurMcp, type Settings, actorColor, api, auditQuery, localActor, sessionToken, setLocalName, wsUrl } from "./api";
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -469,5 +469,16 @@ describe("cartes", () => {
     // Un 200 sans corps (retour à une version) aussi.
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 200 })));
     await expect(api.carte.retour("p1", "c1", 1, "M")).resolves.toBeUndefined();
+  });
+
+  it("essaie un serveur MCP, et s'arrête sur demande", async () => {
+    const fetch = vi.fn(async () => new Response('{"outils":[]}', { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const serveur = { name: "perceuse" } as ServeurMcp;
+    const { signal } = new AbortController();
+    await expect(api.essayerServeur(serveur, "p1", signal)).resolves.toEqual({ outils: [] });
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect([init.method, url, init.body]).toEqual(["POST", "/api/serveurs-mcp/essai", '{"serveur":{"name":"perceuse"},"projet":"p1"}']);
+    expect(init.signal).toBe(signal);
   });
 });

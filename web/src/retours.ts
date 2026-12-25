@@ -28,6 +28,7 @@ export function creerRetours(w: Fenetre) {
     h.go(-n);
   };
   // Page rechargée : rien n'est ouvert.
+  // Stryker disable next-line StringLiteral: les navigateurs ignorent ce titre
   if (h.state?.retours) h.replaceState({ ...h.state, retours: 0 }, "");
   w.addEventListener("popstate", () => {
     enRoute = false;
@@ -55,6 +56,7 @@ export function creerRetours(w: Fenetre) {
       if (pile.at(-1)?.retiree) pile[pile.length - 1] = o;
       else {
         pile.push(o);
+        // Stryker disable next-line StringLiteral: les navigateurs ignorent ce titre
         h.pushState({ ...h.state, retours: pile.length }, "");
       }
       return {
@@ -65,7 +67,6 @@ export function creerRetours(w: Fenetre) {
           else if (!enRoute) reculer(pile.length - i);
         },
         retirer() {
-          if (!pile.includes(o)) return;
           o.retiree = true;
           setTimeout(nettoyer);
         },

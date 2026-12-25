@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ouvrirMicro } from "./micro";
+import { appelee, ouvrirMicro } from "./micro";
 
 // Le micro ouvert en continu, avec un faux navigateur : ce qu'on lui demande,
 // ce qu'il rend, et surtout qu'il se ferme toujours.
@@ -54,6 +54,8 @@ beforeEach(() => {
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
 });
 afterEach(() => void vi.unstubAllGlobals());
+
+it("aucune dictée n'est demandée au départ", () => expect(appelee()).toBe(false));
 
 describe("le micro ouvert en continu", () => {
   it("nettoie le son, le prend à 16 kHz et le rend tel quel", async () => {
