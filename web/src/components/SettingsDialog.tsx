@@ -4,7 +4,7 @@ import { CardNetwork, Settings, api, localActor, setLocalName } from "../api";
 import { MODES_RESEAU_CARTES } from "../cartes/droits";
 import { errorText } from "../dossiers";
 import { MODES_APPROBATION } from "../heritage";
-import { MODES_RESEAU } from "../reseau";
+import { MODES_NAVIGATEUR, MODES_RESEAU } from "../reseau";
 import { rubriquesApplication } from "../rubriques";
 import { APPROVAL_KINDS, REGLAGES_CHANGES } from "../securite";
 import {
@@ -269,6 +269,16 @@ export default function SettingsDialog(props: { onClose: () => void }) {
               label="Domaines bloqués"
               value={s().networkBlock}
               onChange={(networkBlock) => save({ ...s(), networkBlock })}
+            />
+          )}
+        </Ligne>
+        <Ligne nom="Navigateur des agents">
+          {(l) => (
+            <Choix
+              {...l}
+              valeur={s().browser}
+              options={MODES_NAVIGATEUR}
+              onChange={(v) => save({ ...s(), browser: v as Settings["browser"] })}
             />
           )}
         </Ligne>

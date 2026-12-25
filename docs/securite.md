@@ -46,6 +46,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Réseau des conteneurs (`network`) | `allowlist` | oui | oui |
 | Listes réseau cochées (`networkLists`) | `["fournisseur"]` | oui | oui |
 | Domaines autorisés, bloqués (`networkAllow`, `networkBlock`) | `[]` | oui | oui |
+| Navigateur des agents (`browser`, voir [navigateur.md](navigateur.md)) | `rules` | oui | oui |
 | Contexte max (`contextMax`, jetons) | celui du modèle (Réglages, « Agents et modèles »), sinon celui annoncé par le harness | oui | oui |
 | Compacter à (`compactAt`, % du contexte max ; 0 : jamais) | celui du modèle, sinon 80 | oui | oui |
 | Secrets (`secrets`, noms seulement, § 7) | aucun | s'ajoutent (et remplacent ceux de même nom) | non (un secret du projet choisit ses agents) |
@@ -118,7 +119,9 @@ au harness, pour `permission`, avec sa première option `allow_once` (sinon
 Binome (`mcp__binome__…`), Binome accepte à la place de l'humain : ces outils
 n'agissent que dans le projet et suivent déjà les catégories ci-dessus (une
 suppression se demande toujours). Exceptions, où la demande du harness reste :
-`lancer_recette` et `arreter_recette`, qui lancent ou arrêtent des programmes.
+`lancer_recette` et `arreter_recette`, qui lancent ou arrêtent des programmes ;
+`agir_page`, qui peut envoyer un formulaire, sauf quand la page est sur le PC
+([navigateur.md](navigateur.md)).
 Seul compte le nom d'outil que le harness donne à part (`toolCall.name` ou
 `_meta.claudeCode.toolName`), jamais le titre, qui peut être une commande.
 

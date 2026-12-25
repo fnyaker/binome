@@ -14,7 +14,9 @@ import { ProjectSync } from "../sync";
 import ActionsCarte from "./ActionsCarte";
 import Bibliotheque from "./Bibliotheque";
 import { apercuDe } from "../apercu";
+import { estNavigateur } from "../navigateur";
 import ApercuVue from "./ApercuVue";
+import NavigateurVue from "./NavigateurVue";
 import CarteVue from "./CarteVue";
 import Chemin from "./Chemin";
 import EditeurCarte from "./EditeurCarte";
@@ -796,19 +798,35 @@ function Element(props: {
                 />
               }
             >
-              <CarteVue
-                {...communs}
-                repliees={repliees()}
-                sync={sync}
-                id={props.id}
-                onCode={props.onCode}
-                onReglages={props.onReglages}
-                modeles={props.modeles}
-                agrandie={props.agrandie}
-                onAgrandir={props.onAgrandir}
-                onPleinEcran={props.onPleinEcran}
-                onEchap={props.onEchap}
-              />
+              <Show
+                when={!estNavigateur(el())}
+                fallback={
+                  <NavigateurVue
+                    {...communs}
+                    repliees={repliees()}
+                    sync={sync}
+                    agents={props.agents}
+                    onReglages={props.onReglages}
+                    agrandie={props.agrandie}
+                    onAgrandir={props.onAgrandir}
+                    onPleinEcran={props.onPleinEcran}
+                  />
+                }
+              >
+                <CarteVue
+                  {...communs}
+                  repliees={repliees()}
+                  sync={sync}
+                  id={props.id}
+                  onCode={props.onCode}
+                  onReglages={props.onReglages}
+                  modeles={props.modeles}
+                  agrandie={props.agrandie}
+                  onAgrandir={props.onAgrandir}
+                  onPleinEcran={props.onPleinEcran}
+                  onEchap={props.onEchap}
+                />
+              </Show>
             </Show>
           }
         >

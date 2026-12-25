@@ -42,6 +42,8 @@ mod fichiers;
 mod images;
 #[path = "chat/modeles.rs"]
 mod modeles;
+#[path = "chat/navigateur.rs"]
+mod navigateur;
 #[path = "chat/notifier.rs"]
 mod notifier;
 #[path = "chat/recettes.rs"]
@@ -743,10 +745,13 @@ async fn an_agent_relays_to_another_with_the_message_format() {
     };
     let assistant = e.prompts_of("Assistant");
     assert!(assistant[0][0].starts_with(&consigne("Assistant")));
-    assert_eq!(
-        assistant[0][1..],
-        ["[fil] Maître : @Assistant relaie à @Critique"]
-    );
+    // Critique, réveillé en même temps, a pu répondre avant qu'Assistant ne
+    // démarre : il l'apprend alors « pour information », et rien d'autre.
+    let mut recus = assistant[0][1..].to_vec();
+    recus.retain(|m| {
+        m != "Dit ici sans toi, pour information (n'y réponds pas) :\n[fil] Critique : Je transmets à @Critique."
+    });
+    assert_eq!(recus, ["[fil] Maître : @Assistant relaie à @Critique"]);
     assert_eq!(
         assistant[1].last().unwrap(),
         "[fil] Critique : Reçu : Je transmets à @Critique. [modèle rapide]"
@@ -2322,6 +2327,11 @@ async fn the_mcp_server_speaks_json_rpc() {
             "lire_journal",
             "arreter_recette",
             "capturer_apercu",
+            "ouvrir_page",
+            "lire_page",
+            "agir_page",
+            "voir_page",
+            "fermer_navigateur",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -3482,6 +3492,11 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "lire_journal",
             "arreter_recette",
             "capturer_apercu",
+            "ouvrir_page",
+            "lire_page",
+            "agir_page",
+            "voir_page",
+            "fermer_navigateur",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -4514,6 +4529,11 @@ async fn the_tool_list_depends_on_the_role() {
         "lire_journal",
         "arreter_recette",
         "capturer_apercu",
+        "ouvrir_page",
+        "lire_page",
+        "agir_page",
+        "voir_page",
+        "fermer_navigateur",
     ];
     let mut ordinary = common.to_vec();
     ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);

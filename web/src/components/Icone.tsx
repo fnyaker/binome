@@ -6,6 +6,7 @@ const TRACES = {
   agrandir: "M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7",
   annuler: "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
   arret: "M8 3h8l5 5v8l-5 5H8l-5-5V8zM9 9h6v6H9z",
+  avancer: "M5 12h14M13 6l6 6-6 6",
   bouclier: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
   camera: "M3 8h4l2-3h6l2 3h4v11H3zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z",
   carte: "M4 5h16v14H4zM4 10h16M8 14h5",

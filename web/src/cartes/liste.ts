@@ -2,6 +2,7 @@
 
 import { apercuDe } from "../apercu";
 import type { NomIcone } from "../components/Icone";
+import { estNavigateur } from "../navigateur";
 import type { ElementJSON } from "../schema";
 
 export const TYPES: Record<string, string> = { portal: "Sous-canevas", carte: "Carte", note: "Note" };
@@ -10,7 +11,8 @@ export const TYPES: Record<string, string> = { portal: "Sous-canevas", carte: "C
 export function iconeDe(e: Pick<ElementJSON, "kind" | "manifeste">): NomIcone {
   if (e.kind === "portal") return "sousCanevas";
   if (e.kind !== "carte") return "note";
-  return apercuDe(e) ? "ecran" : "carte";
+  if (apercuDe(e)) return "ecran";
+  return estNavigateur(e) ? "reseau" : "carte";
 }
 
 export interface CarteListee {
@@ -31,7 +33,7 @@ export function listeCartes(elements: Record<string, ElementJSON>, canevas: stri
       id,
       icone: iconeDe(e),
       titre: e.text.trim().split("\n")[0].trim() || "Sans titre",
-      type: apercuDe(e) ? "Aperçu" : (TYPES[e.kind] ?? TYPES.note),
+      type: apercuDe(e) ? "Aperçu" : estNavigateur(e) ? "Navigateur" : (TYPES[e.kind] ?? TYPES.note),
       canevas: e.target,
     }));
 }

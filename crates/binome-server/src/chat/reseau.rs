@@ -11,7 +11,7 @@ use binome_core::protocol::{
 };
 use binome_store::AuditKind;
 use binome_store::heritage::ApprovalMode;
-use binome_store::reseau::{Rules, Verdict};
+use binome_store::reseau::{Rules, Verdict, covers};
 
 use super::{Inner, PendingPermission};
 use crate::reseau::Policy;
@@ -44,11 +44,27 @@ fn options() -> Vec<PermissionOption> {
 /// l'humain, ceux qui ont une carte ouverte, et ce qui est déjà au journal
 /// d'audit (une fois par domaine et par résultat).
 #[derive(Default)]
-pub(super) struct NetSession {
+pub(crate) struct NetSession {
     granted: Mutex<HashSet<String>>,
     refused: Mutex<HashSet<String>>,
     asked: Mutex<HashSet<String>>,
     logged: Mutex<HashSet<(String, String)>>,
+}
+
+impl NetSession {
+    /// L'humain a ouvert `host` : lui et ses sous-domaines.
+    pub(super) fn accorder(&self, host: &str) {
+        self.refused.lock().unwrap().remove(host);
+        self.granted.lock().unwrap().insert(host.to_string());
+    }
+
+    pub(super) fn couvre(&self, host: &str) -> bool {
+        self.granted.lock().unwrap().iter().any(|g| covers(g, host))
+    }
+
+    pub(super) fn est_refuse(&self, host: &str) -> bool {
+        self.refused.lock().unwrap().contains(host)
+    }
 }
 
 /// La politique du proxy d'une session : l'agent, son harness, et le projet
@@ -72,7 +88,7 @@ impl Policy for NetworkPolicy {
 }
 
 /// Pourquoi la règle refuse un domaine.
-fn reason(verdict: Verdict) -> &'static str {
+pub(super) fn reason(verdict: Verdict) -> &'static str {
     match verdict {
         Verdict::Blocked => "ce domaine est dans la liste noire",
         _ => "ce domaine n'est dans aucune liste cochée",
@@ -119,37 +135,52 @@ impl Inner {
             Verdict::NotListed if mode == ApprovalMode::Auto => Some("autorisé (automatique)"),
             _ => None,
         };
-        let target = format!("{host}:{port}");
+        self.noter_reseau(policy, host, &format!("{host}:{port}"), allowed, verdict);
+        if allowed.is_some() {
+            return Ok(());
+        }
+        let title = format!("Accès réseau refusé : {host}");
+        self.offer_domain(policy, host, title, mode == ApprovalMode::First);
+        Err(reason(verdict).into())
+    }
+
+    /// Écrit au journal d'audit ce qui a été décidé pour `host`, une fois par
+    /// session et par résultat.
+    pub(super) fn noter_reseau(
+        &self,
+        policy: &NetworkPolicy,
+        host: &str,
+        target: &str,
+        allowed: Option<&str>,
+        verdict: Verdict,
+    ) {
         let outcome = allowed.unwrap_or("refusé");
         let detail = if allowed.is_some() {
             ""
         } else {
             reason(verdict)
         };
-        if session
-            .logged
-            .lock()
-            .unwrap()
-            .insert((host.to_string(), outcome.to_string()))
-        {
+        let nouveau = (host.to_string(), outcome.to_string());
+        if policy.session.logged.lock().unwrap().insert(nouveau) {
             self.audit(
                 &policy.agent_id,
                 AuditKind::Network,
-                &target,
+                target,
                 detail,
                 outcome,
             );
         }
-        if allowed.is_some() {
-            return Ok(());
-        }
-        self.offer_domain(policy, host, mode == ApprovalMode::First);
-        Err(reason(verdict).into())
     }
 
     /// Propose à l'humain d'autoriser le domaine, une fois par session (pas
     /// s'il l'a déjà laissé bloqué, ni si une carte l'attend déjà).
-    fn offer_domain(self: &Arc<Self>, policy: &NetworkPolicy, host: &str, remember: bool) {
+    pub(super) fn offer_domain(
+        self: &Arc<Self>,
+        policy: &NetworkPolicy,
+        host: &str,
+        title: String,
+        remember: bool,
+    ) {
         let session = Arc::clone(&policy.session);
         if session.refused.lock().unwrap().contains(host)
             || !session.asked.lock().unwrap().insert(host.to_string())
@@ -157,7 +188,6 @@ impl Inner {
             return;
         }
         let (tx, rx) = tokio::sync::oneshot::channel();
-        let title = format!("Accès réseau refusé : {host}");
         {
             let mut st = self.state.lock().unwrap();
             if st.closed {

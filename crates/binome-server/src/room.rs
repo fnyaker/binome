@@ -63,6 +63,8 @@ pub struct Room {
     pub(crate) captures: crate::images::Captures,
     /// Les recettes lancées et l'aperçu (voir `docs/apercu.md`).
     pub(crate) atelier: crate::recettes::Atelier,
+    /// Les navigateurs des agents (voir `docs/navigateur.md`).
+    pub(crate) navigateurs: crate::navigateur::Navigateurs,
 }
 
 impl Room {
@@ -101,6 +103,7 @@ impl Room {
             liens: Default::default(),
             captures: Default::default(),
             atelier: Default::default(),
+            navigateurs: Default::default(),
         });
         room.regler_fichiers();
         room.retenir_les_taches();
@@ -257,6 +260,7 @@ impl Room {
         }
         self.chat.shutdown();
         self.arreter_recettes();
+        self.fermer_navigateurs();
         self.broadcast_json(
             ENGINE_CONN,
             &ServerMsg::Closed {

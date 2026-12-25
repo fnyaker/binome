@@ -1,0 +1,10 @@
+{
+  "id": "navigateur",
+  "nom": "Navigateur",
+  "version": 1,
+  "description": "Le navigateur que pilotent les agents, en direct. L'humain peut prendre la main, par exemple pour se connecter à un site.",
+  "aide": "Elle montre à l'humain le navigateur que tu pilotes (ouvrir_page, lire_page, agir_page, voir_page). Elle se pose seule à la première page ouverte.",
+  "largeur": 860,
+  "hauteur": 640,
+  "manifeste": { "navigateur": true }
+}

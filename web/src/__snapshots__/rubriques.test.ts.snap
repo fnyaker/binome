@@ -27,6 +27,7 @@ Réseau [reseau, reseau]
   Listes cochées | npm pypi github domaines
   Domaines autorisés | 
   Domaines bloqués | 
+  Navigateur des agents | chromium site web internet
 Secrets [secrets, cle]
   Secrets de l'application | jeton clé api token mot de passe
 Serveurs MCP [mcp, prise]
@@ -102,6 +103,7 @@ Réseau [reseau, reseau]
   Listes cochées | npm pypi github domaines
   Domaines autorisés | 
   Domaines bloqués | 
+  Navigateur des agents | chromium site web internet
 Secrets [secrets, cle]
   Secrets de l'application | jeton clé api token mot de passe
 Serveurs MCP [mcp, prise]
@@ -169,6 +171,7 @@ Comportement [comportement, reglages]
   Réseau : listes cochées | hériter remplacer
   Réseau : domaines autorisés | hériter remplacer
   Réseau : domaines bloqués | hériter remplacer
+  Navigateur des agents | hériter remplacer
   Contexte max (jetons) | hériter remplacer
   Compacter à (% du contexte max) | hériter remplacer
   Délai des observations (ms) | hériter remplacer

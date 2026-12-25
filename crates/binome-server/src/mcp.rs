@@ -19,6 +19,7 @@ use crate::AppState;
 use crate::chat::securite::{ARCHIVED_TOOL_TEXT, WRITE_TOOLS};
 use crate::chat::tools::{READ_DEFAULT, READ_MAX};
 use crate::chat::{Chat, canvas};
+use crate::navigateur::outils as navigateur;
 use crate::observations;
 use crate::recettes::outils as recettes;
 use crate::room::Room;
@@ -165,6 +166,7 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(crate::bus::tool_list());
     tools.extend(observation_tools());
     tools.extend(recettes::tool_list());
+    tools.extend(navigateur::tool_list());
     if ordinary {
         tools.extend(subagent_tools());
     }
@@ -172,7 +174,7 @@ fn tool_list(ordinary: bool) -> Value {
 }
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 35] = [
+const LIBELLES: [(&str, &str); 40] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -206,13 +208,24 @@ const LIBELLES: [(&str, &str); 35] = [
     ("lire_journal", "Lit le journal d'une recette"),
     ("arreter_recette", "Arrête une recette"),
     ("capturer_apercu", "Capture l'aperçu"),
+    ("ouvrir_page", "Ouvre une page dans son navigateur"),
+    ("lire_page", "Lit la page de son navigateur"),
+    ("agir_page", "Agit dans la page de son navigateur"),
+    ("voir_page", "Regarde la page de son navigateur"),
+    ("fermer_navigateur", "Ferme son navigateur"),
     ("creer_sous_agent", "Crée un sous-agent"),
     ("tuer_sous_agent", "Arrête un sous-agent"),
 ];
 
 /// Les outils qui agissent hors du projet Binome (ils lancent ou arrêtent des
-/// programmes) : la demande du harness reste.
-const AVEC_DEMANDE: [&str; 2] = ["lancer_recette", "arreter_recette"];
+/// programmes, envoient un formulaire à un site) : la demande du harness reste.
+const AVEC_DEMANDE: [&str; 3] = ["lancer_recette", "arreter_recette", "agir_page"];
+
+/// Un geste dans la page du navigateur : sans demande si le site est sur le PC
+/// (une application qu'on essaie), voir `docs/navigateur.md`.
+pub(crate) fn geste_de_page(outil: &str) -> bool {
+    outil == "mcp__binome__agir_page"
+}
 
 /// Le libellé de l'outil Binome que désigne `titre`, écrit comme le font les
 /// harness : `mcp__binome__ecrire` (Claude Code), `binome: ecrire` (Codex),
@@ -484,14 +497,20 @@ async fn call_tool(
             .or_else(|| observations::call(room, agent_id, other, args))
         {
             Some(outcome) => outcome,
-            None => match recettes::call(s, room, agent_id, other, args).await {
-                Some(Ok(rendu)) => {
-                    image = rendu.png;
-                    Ok(rendu.texte)
+            None => {
+                let rendu = match recettes::call(s, room, agent_id, other, args).await {
+                    Some(r) => Some(r),
+                    None => navigateur::call(s, room, agent_id, other, args).await,
+                };
+                match rendu {
+                    Some(Ok(rendu)) => {
+                        image = rendu.png;
+                        Ok(rendu.texte)
+                    }
+                    Some(Err(e)) => Err(e),
+                    None => return Err(format!("Outil inconnu : {other}")),
                 }
-                Some(Err(e)) => Err(e),
-                None => return Err(format!("Outil inconnu : {other}")),
-            },
+            }
         },
     };
     let (text, is_error) = match outcome {
@@ -724,10 +743,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 33);
-        assert_eq!(names(true).len(), 35);
-        assert_eq!(names(true)[..33], names(false)[..]);
-        assert_eq!(names(true)[33..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 38);
+        assert_eq!(names(true).len(), 40);
+        assert_eq!(names(true)[..38], names(false)[..]);
+        assert_eq!(names(true)[38..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[13..19],
             [
@@ -754,7 +773,12 @@ mod tests {
                 "lancer_recette",
                 "lire_journal",
                 "arreter_recette",
-                "capturer_apercu"
+                "capturer_apercu",
+                "ouvrir_page",
+                "lire_page",
+                "agir_page",
+                "voir_page",
+                "fermer_navigateur"
             ]
         );
         assert_eq!(
@@ -807,12 +831,15 @@ mod tests {
             "ajouter_note",
             "supprimer_element",
             "creer_sous_agent",
+            "ouvrir_page",
+            "lire_page",
         ] {
             assert!(sans_demande(&format!("mcp__binome__{outil}")), "{outil}");
         }
         for outil in [
             "mcp__binome__lancer_recette",
             "mcp__binome__arreter_recette",
+            "mcp__binome__agir_page",
             "mcp__binome__inconnu",
             "mcp__autre__ecrire",
             "mcp__binome__ecrire; rm -rf /",
@@ -820,6 +847,15 @@ mod tests {
             "Bash",
         ] {
             assert!(!sans_demande(outil), "{outil}");
+        }
+        // Sur une page du PC, seul le geste dans la page se passe de demande.
+        assert!(geste_de_page("mcp__binome__agir_page"));
+        for outil in [
+            "mcp__binome__lancer_recette",
+            "mcp__autre__agir_page",
+            "Bash",
+        ] {
+            assert!(!geste_de_page(outil), "{outil}");
         }
     }
 

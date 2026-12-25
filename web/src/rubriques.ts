@@ -62,6 +62,7 @@ const APPLICATION: Rubrique[] = [
       { nom: "Listes cochées", mots: "npm pypi github domaines" },
       { nom: "Domaines autorisés" },
       { nom: "Domaines bloqués" },
+      { nom: "Navigateur des agents", mots: "chromium site web internet" },
     ],
   },
   { id: "secrets", nom: "Secrets", icone: "cle", reglages: [{ nom: "Secrets de l'application", mots: "jeton clé api token mot de passe" }] },
