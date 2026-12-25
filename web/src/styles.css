@@ -454,7 +454,7 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
 .audit-table td { vertical-align: top; }
 .audit-detail { word-break: break-all; max-width: 28em; }
 .champ-contexte { width: 9em; }
-.reglages-table .champ-contexte { width: 15em; }
+.reglages-table .champ-contexte { width: 17em; }
 
 .bouton-sur { color: var(--danger) !important; font-weight: 600; }
 

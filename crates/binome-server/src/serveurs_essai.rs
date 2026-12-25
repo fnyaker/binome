@@ -344,6 +344,7 @@ impl ParHttp {
             404 | 405 => {
                 Err("Rien ne parle MCP à cette adresse : vérifie son chemin (souvent /mcp).".into())
             }
+            300..=399 => Err("Ce serveur renvoie vers une autre adresse : donne la sienne.".into()),
             code => Err(format!("Le serveur répond par une erreur {code}.")),
         }
     }

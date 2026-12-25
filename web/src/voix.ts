@@ -60,7 +60,7 @@ export const RIEN_ENTENDU =
 
 /** Pourquoi le navigateur n'ouvre pas le micro, et quoi faire. */
 export function erreurMicro(e: unknown): string {
-  const nom = e instanceof Error || e instanceof DOMException ? e.name : "";
+  const nom = (e as Error).name;
   if (nom === "NotAllowedError")
     return "Le navigateur refuse le micro : autorise-le pour cette page (icône à gauche de l'adresse), puis recommence.";
   if (nom === "NotFoundError") return "Aucun micro trouvé : branche-en un, puis recommence.";
@@ -122,7 +122,7 @@ export function modelState(m: VoiceModel): string {
 
 /** Les modèles de transcription à proposer quand aucun n'est prêt : celui que
  * l'humain a choisi, sinon tous ceux du catalogue qui marchent sur ce PC. */
-export function proposals(models: VoiceModel[], choisi = "auto"): VoiceModel[] {
+export function proposals(models: VoiceModel[], choisi?: string): VoiceModel[] {
   const libres = models.filter((m) => m.usage === "transcription" && m.source === null && m.state !== "installed" && m.usable);
   const voulu = libres.filter((m) => m.id === choisi);
   return voulu.length > 0 ? voulu : libres;
@@ -167,7 +167,3 @@ export function pickMime(isSupported: (mime: string) => boolean): string {
 /** Un appui plus long que cela est « maintenir pour parler » : relâcher
  * arrête. Plus court, la dictée dure jusqu'au second appui. */
 export const APPUI_LONG = 400;
-
-/** L'état en texte d'une dictée en cours. */
-export const RAPPEL = "Le texte ira dans le champ.";
-export const RAPPEL_ENVOI = "Le message partira aussitôt.";

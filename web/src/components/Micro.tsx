@@ -8,8 +8,6 @@ import { microTenu, propose, setPropose, tenirMicro } from "../micro";
 import { REGLAGES_CHANGES, matchesShortcut } from "../securite";
 import {
   APPUI_LONG,
-  RAPPEL,
-  RAPPEL_ENVOI,
   RIEN_ENTENDU,
   duree,
   enAttente,
@@ -305,7 +303,7 @@ export default function Micro(props: {
           <div class="micro-ligne micro-etat">
             <span class="conversation-etat" data-parle="true" role="status">
               <span class="dot" aria-hidden="true" />
-              J'écoute. {status()!.settings.autoSend ? RAPPEL_ENVOI : RAPPEL}
+              J'écoute. {status()!.settings.autoSend ? "Le message partira aussitôt." : "Le texte ira dans le champ."}
             </span>
             <span class="mono small">{duree(secondes())}</span>
             <button class="ghost small" title="Échap" onClick={annuler}>

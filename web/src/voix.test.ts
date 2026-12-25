@@ -107,6 +107,7 @@ describe("texte dicté", () => {
     });
     expect(transcriptNote(t({ text: "bonjour" }))).toBeNull();
     expect(transcriptNote(t({ heard: false }))).toBe(RIEN_ENTENDU);
+    expect(RIEN_ENTENDU).toMatch(/^Rien entendu\. Vérifie/);
     expect(transcriptNote(t({}))).toContain("la langue");
     expect(transcriptNote(t({ text: "  " }))).toContain("la langue");
   });

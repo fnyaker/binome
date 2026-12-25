@@ -2,6 +2,7 @@
 //! reçoit, secrets, réseau filtré, harness qui ne sait pas les joindre.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use binome_store::coffre::{Trousseau, TrousseauMemoire};
 use binome_store::reseau::NetworkMode;
@@ -291,10 +292,11 @@ async fn essayer(e: &Env, serveur: Value, projet: Option<&str>) -> (u16, Value) 
 const SERVEUR: &str = r#"
 echo "bavardage"
 while read -r ligne; do case "$ligne" in
+  *'"notifications/initialized"'*) pret=1 ;;
   *'"initialize"'*) echo '{"jsonrpc":"2.0","id":0,"method":"ping"}'
     echo '{"jsonrpc":"2.0","id":0,"result":{}}' ;;
   *'"cursor":"b"'*) echo '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"exporter"}]}}' ;;
-  *'"tools/list"'*) printf '{"jsonrpc":"2.0","id":1,"result":{"nextCursor":"b","tools":[{"name":"%s","description":"Pose un cube.\\nLongue suite."}]}}\n' "$NOM" ;;
+  *'"tools/list"'*) [ "$pret" ] || exit 1; printf '{"jsonrpc":"2.0","id":1,"result":{"nextCursor":"b","tools":[{"name":"%s","description":"Pose un cube.\\nLongue suite."}]}}\n' "$NOM" ;;
 esac; done"#;
 
 fn en_shell(script: &str) -> Value {
@@ -368,20 +370,31 @@ async fn un_essai_rend_les_outils_d_une_commande_ou_la_raison_de_l_echec() {
     assert!(dit.as_str().unwrap().contains("choisis un autre nom"));
 }
 
+/// Les redirections servies.
+static TOURS: AtomicUsize = AtomicUsize::new(0);
+
 /// Un serveur MCP HTTP : `/mcp` répond en JSON puis en SSE et veut sa session
 /// et sa clé ; `/sse` et `/ecrire` parlent l'ancien protocole ; `/ailleurs`
-/// renvoie vers un autre hôte.
+/// renvoie vers un autre hôte. `/detour` mène à `/mcp`, `/fuite` à un autre
+/// serveur, et `/boucle` à elle-même.
 async fn serveur_http() -> u16 {
     use axum::Router;
     use axum::extract::State;
     use axum::http::{HeaderMap, StatusCode};
-    use axum::response::IntoResponse;
+    use axum::response::{IntoResponse, Redirect};
     use axum::routing::{get, post};
     type Fil = tokio::sync::broadcast::Sender<String>;
 
     fn resultat(m: &Value) -> Option<Value> {
-        let r = match m["method"].as_str()? {
+        // Le protocole : pas d'outils avant « prêt ».
+        static PRET: AtomicBool = AtomicBool::new(false);
+        let methode = m["method"].as_str()?;
+        if methode != "tools/list" {
+            PRET.store(methode == "notifications/initialized", Ordering::SeqCst);
+        }
+        let r = match methode {
             "initialize" => json!({}),
+            "tools/list" if !PRET.load(Ordering::SeqCst) => json!({}),
             "tools/list" => json!({ "tools": [{ "name": "poser", "description": "Pose." }] }),
             _ => return None,
         };
@@ -419,6 +432,21 @@ async fn serveur_http() -> u16 {
     let fil: Fil = tokio::sync::broadcast::channel(8).0;
     let app = Router::new()
         .route("/mcp", post(mcp))
+        .route("/detour", post(|| async { Redirect::temporary("/mcp") }))
+        .route(
+            "/fuite",
+            post(|| async {
+                TOURS.fetch_add(1, Ordering::SeqCst);
+                Redirect::temporary("http://localhost:9/mcp")
+            }),
+        )
+        .route(
+            "/boucle",
+            post(|| async {
+                TOURS.fetch_add(1, Ordering::SeqCst);
+                Redirect::temporary("/boucle")
+            }),
+        )
         .route("/page", post(|| async { "<h1>bonjour</h1>" }))
         .route(
             "/panne",
@@ -459,7 +487,7 @@ async fn un_essai_joint_une_adresse_dans_les_deux_protocoles() {
         })
     };
     let outils = json!([{ "nom": "poser", "description": "Pose." }]);
-    for (kind, chemin) in [("http", "/mcp"), ("sse", "/sse")] {
+    for (kind, chemin) in [("http", "/mcp"), ("http", "/detour"), ("sse", "/sse")] {
         let (code, dit) = essayer(&e, adresse(kind, chemin, "cle"), None).await;
         assert_eq!((code, &dit["outils"]), (200, &outils), "{kind} {dit}");
     }
@@ -468,12 +496,16 @@ async fn un_essai_joint_une_adresse_dans_les_deux_protocoles() {
         ("http", "/rien", "cle", "vérifie son chemin"),
         ("http", "/page", "cle", "pas en MCP"),
         ("http", "/panne", "cle", "erreur 500"),
+        ("http", "/fuite", "cle", "renvoie vers une autre adresse"),
+        ("http", "/boucle", "cle", "renvoie vers une autre adresse"),
         ("sse", "/ailleurs", "cle", "Binome n'y va pas"),
     ] {
         let (code, dit) = essayer(&e, adresse(kind, chemin, cle), None).await;
         assert_eq!(code, 409);
         assert!(dit.as_str().unwrap().contains(attendu), "{chemin} : {dit}");
     }
+    // `/fuite` une fois, `/boucle` cinq fois au plus.
+    assert_eq!(TOURS.load(Ordering::SeqCst), 6);
     let libre = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut personne = adresse("http", "/mcp", "cle");
     personne["url"] = json!(format!("http://{}/mcp", libre.local_addr().unwrap()));

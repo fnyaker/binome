@@ -65,7 +65,7 @@ export function avisDe(
 
 /** Montre ces avis, si l'humain les a allumés et ne regarde pas la page. */
 export async function prevenir(avis: Avis[], projet: string, regardee: boolean): Promise<void> {
-  if (avis.length === 0 || regardee || !notificationsActives()) return;
+  if (regardee || !notificationsActives()) return;
   // Sur téléphone, seul le service worker peut notifier ; il rouvre la page.
   const sw = await navigator.serviceWorker?.getRegistration();
   for (const a of avis) {

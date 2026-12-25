@@ -214,26 +214,16 @@ export function valeurApp(s: Settings, cle: Cle): Valeur {
   return s[cle as Exclude<Cle, `approvals.${string}` | "contextMax" | "compactAt">];
 }
 
-/** La valeur en mots. */
+/** En mots, une valeur que son champ ne montre pas seul : automatique, vide
+ * ou héritée. */
 export function afficher(cle: Cle, valeur: Valeur): string {
-  if (Array.isArray(valeur)) return valeur.length === 0 ? "aucun" : valeur.join(", ");
-  if (typeof valeur === "boolean") return valeur ? "oui" : "non";
-  if (cle === "voiceModel") return valeur === "auto" ? "automatique (le premier installé)" : String(valeur);
-  if (cle === "voiceCondenser") return valeur === "" ? "aucun (texte exact)" : String(valeur);
-  if (cle === "cpus" || cle === "memory") {
-    if (valeur === "auto") return cle === "cpus" ? "automatique (moitié des cœurs)" : "automatique (4 Go)";
-    if (valeur === "none") return "aucune limite";
-    if (cle === "memory") return `${valeur} Mo`;
-    return valeur === 1 ? "1 cœur" : `${valeur} cœurs`;
-  }
+  if (cle === "voiceModel") return "automatique (le premier installé)";
+  if (cle === "voiceCondenser") return "aucun (texte exact)";
+  if (cle === "cpus") return "automatique (moitié des cœurs)";
+  if (cle === "memory") return "automatique (4 Go)";
   if (cle === "contextMax") return valeur === "modele" ? "selon le modèle" : `${valeur.toLocaleString("fr-FR")} jetons`;
-  if (cle === "backupEvery") return valeur === 0 ? "jamais" : `${valeur} h`;
-  if (cle === "compactAt") {
-    if (valeur === "modele") return "selon le modèle (80 % par défaut)";
-    return valeur === 0 ? "jamais" : `${valeur} %`;
-  }
-  const choix = REGLAGES.find((r) => r.cle === cle)?.choix;
-  return choix?.find((c) => c.valeur === valeur)?.libelle ?? String(valeur);
+  if (valeur === "modele") return "selon le modèle (80 %)";
+  return valeur === 0 ? "jamais" : `${valeur} %`;
 }
 
 /** L'état d'un réglage vu du projet (`agent` nul) ou d'un agent : sa valeur,
@@ -286,20 +276,21 @@ const CHAMPS = [
   "clipFrames",
 ] as const;
 
-const GROUPES: { titre: string; cles: RegExp }[] = [
-  { titre: "Agents", cles: /^(writeMode|relayLimit|subagentLimit|observationDelay|contextMax|compactAt)$/ },
-  { titre: "Approbations", cles: /^approvals\./ },
-  { titre: "Conteneurs", cles: /^(containers|cpus|memory)$/ },
-  { titre: "Réseau", cles: /^network/ },
-  { titre: "Voix", cles: /^voice/ },
-  { titre: "Cartes et fichiers", cles: /^(card|bus|drop)/ },
-  { titre: "Sauvegardes", cles: /^backup/ },
-  { titre: "Images", cles: /^(image|clip)/ },
+/** Chaque sujet, et le début des clés qu'il réunit. */
+const GROUPES: { titre: string; cles: string[] }[] = [
+  { titre: "Agents", cles: ["writeMode", "relayLimit", "subagentLimit", "observationDelay", "contextMax", "compactAt"] },
+  { titre: "Approbations", cles: ["approvals."] },
+  { titre: "Conteneurs", cles: ["containers", "cpus", "memory"] },
+  { titre: "Réseau", cles: ["network"] },
+  { titre: "Voix", cles: ["voice"] },
+  { titre: "Cartes et fichiers", cles: ["card", "bus", "drop"] },
+  { titre: "Sauvegardes", cles: ["backup"] },
+  { titre: "Images", cles: ["image", "clip"] },
 ];
 
 /** Les réglages d'un niveau, rangés par sujet ; un sujet vide disparaît. */
 export function groupesDe(reglages: Reglage[]): { titre: string; reglages: Reglage[] }[] {
-  return GROUPES.map((g) => ({ titre: g.titre, reglages: reglages.filter((r) => g.cles.test(r.cle)) })).filter(
+  return GROUPES.map((g) => ({ titre: g.titre, reglages: reglages.filter((r) => g.cles.some((c) => r.cle.startsWith(c))) })).filter(
     (g) => g.reglages.length > 0,
   );
 }
