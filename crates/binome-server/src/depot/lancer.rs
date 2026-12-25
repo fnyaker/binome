@@ -256,6 +256,12 @@ struct Tete {
     erreur: usize,
 }
 
+/// Ce que `n` commandes d'un lot rendent au plus : la sortie, l'erreur et, en
+/// comptant large, l'en-tête de chacune.
+fn borne_du_lot(n: usize) -> usize {
+    (SORTIE_MAX + 2 * ERREUR_MAX) * n
+}
+
 /// Lit ce que rend `lot.js`. Il vient d'un conteneur où l'agent est root :
 /// rien n'est supposé juste.
 fn lire_lot(mut octets: &[u8]) -> Option<Vec<Sortie>> {
@@ -409,7 +415,7 @@ impl Git {
             .chain([SORTIE_MAX.to_string()])
             .collect();
         let (run, rm) = conteneur.programme(self, programme);
-        let max = (SORTIE_MAX + 2 * ERREUR_MAX) * commandes.len();
+        let max = borne_du_lot(commandes.len());
         let rendu = match executer(run, entree.as_bytes(), None, max, delai).await {
             Ok(s) => s,
             Err(e) => {
@@ -464,6 +470,13 @@ mod tests {
         let mut c = Command::new("sh");
         c.args(["-c", script]);
         c
+    }
+
+    #[test]
+    fn a_batch_may_fill_every_answer() {
+        assert_eq!(borne_du_lot(0), 0);
+        assert_eq!(borne_du_lot(1), SORTIE_MAX + ERREUR_MAX + ERREUR_MAX);
+        assert_eq!(borne_du_lot(3), 3 * borne_du_lot(1));
     }
 
     #[test]
