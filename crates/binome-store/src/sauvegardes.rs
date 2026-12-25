@@ -544,6 +544,12 @@ impl Restauration {
             if !self.avec_fichiers && fichiers.is_dir() {
                 fs::rename(fichiers, self.pret.join(FICHIERS))?;
             }
+            // Les versions des fichiers ne se sauvegardent pas : elles suivent
+            // le projet, et la restauration en devient une.
+            let versions = ancien.join(crate::versions::DOSSIER);
+            if versions.is_dir() {
+                fs::rename(versions, self.pret.join(crate::versions::DOSSIER))?;
+            }
         }
         fs::rename(&self.pret, &place)?;
         self.store.project(&self.id)

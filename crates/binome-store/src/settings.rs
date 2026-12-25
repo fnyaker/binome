@@ -314,6 +314,8 @@ pub struct Settings {
     /// La façon de travailler donnée aux agents ; vide : celle de Binome (voir
     /// [`crate::heritage::DEFAULT_AGENT_GUIDANCE`]).
     pub agent_guidance: String,
+    /// Place des versions du code, en Mo (voir `docs/code.md` § 2).
+    pub code_history: u32,
     /// Qui transcrit la voix (voir `docs/voix.md`).
     pub voice_engine: VoiceEngine,
     /// `auto` : le premier modèle installé, dans l'ordre du catalogue.
@@ -452,6 +454,7 @@ impl Default for Settings {
             observation_delay: crate::heritage::DEFAULT_OBSERVATION_DELAY_MS,
             bus_rate: crate::heritage::DEFAULT_BUS_RATE,
             agent_guidance: String::new(),
+            code_history: crate::heritage::CODE_HISTORY.defaut,
             voice_engine: VoiceEngine::default(),
             voice_model: "auto".into(),
             voice_language: "auto".into(),

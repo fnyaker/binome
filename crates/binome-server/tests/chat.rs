@@ -23,6 +23,8 @@ mod securite;
 #[path = "chat/reseau.rs"]
 mod reseau;
 
+#[path = "chat/code.rs"]
+mod code;
 #[path = "chat/coffre.rs"]
 mod coffre;
 #[path = "chat/connexion.rs"]
@@ -1893,7 +1895,8 @@ async fn a_turn_is_told_step_by_step() {
             },
             {
                 "kind": "tool", "id": "e1", "title": "Edit plan.md", "status": "completed",
-                "category": "edit", "detail": "plan.md\n- vide\n+ 1. Lire\n+ 2. Écrire", "at": 53
+                "category": "edit", "detail": "plan.md\n- vide\n+ 1. Lire\n+ 2. Écrire", "at": 53,
+                "files": ["plan.md"]
             }
         ])
     );
@@ -2338,6 +2341,9 @@ async fn the_mcp_server_speaks_json_rpc() {
             "agir_page",
             "voir_page",
             "fermer_navigateur",
+            "fichiers_modifies_par_humain",
+            "propositions",
+            "repondre_proposition",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -3507,6 +3513,9 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "agir_page",
             "voir_page",
             "fermer_navigateur",
+            "fichiers_modifies_par_humain",
+            "propositions",
+            "repondre_proposition",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -4576,6 +4585,9 @@ async fn the_tool_list_depends_on_the_role() {
         "agir_page",
         "voir_page",
         "fermer_navigateur",
+        "fichiers_modifies_par_humain",
+        "propositions",
+        "repondre_proposition",
     ];
     let mut ordinary = common.to_vec();
     ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);
@@ -4912,9 +4924,7 @@ async fn the_first_prompt_tells_each_agent_its_role() {
     c.expect("Assistant", is_message("Assistant", "done")).await;
     let first = e.prompts_of("Assistant")[0][0].clone();
     assert!(
-        first.ends_with(
-            "binome.fichiers.ecrire(chemin, contenu) écrit, avec l'accord de l'humain, ce que manifeste.fichiersEcrits permet, dans un dossier en écriture."
-        ),
+        first.ends_with("Quand il te propose un changement, réponds avec repondre_proposition."),
         "{first}"
     );
     assert!(!first.contains("sous-agent"), "{first}");

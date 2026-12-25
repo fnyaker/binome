@@ -229,6 +229,10 @@ pub struct Overrides {
     /// Sauvegarde des fichiers du projet (projet seulement).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backup_files: Option<bool>,
+    /// Place des versions du code, en Mo (projet seulement, voir
+    /// `docs/code.md` § 2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_history: Option<u32>,
     /// Images jointes et clips (projet seulement, voir `docs/captures.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_max_mb: Option<u32>,
@@ -273,6 +277,7 @@ pub struct Effective {
     pub drop_folder: String,
     pub backup_every: u32,
     pub backup_files: bool,
+    pub code_history: u32,
     pub image_max_mb: u32,
     pub image_max_count: u32,
     pub clip_seconds: u32,
@@ -386,6 +391,8 @@ impl Settings {
             drop_folder: value(&self.drop_folder, &project.drop_folder, None),
             backup_every: value(&self.backup_every, &project.backup_every, None),
             backup_files: value(&self.backup_files, &project.backup_files, None),
+            // Les fichiers sont ceux du projet, que tous ses agents partagent.
+            code_history: value(&self.code_history, &project.code_history, None),
             // C'est l'humain qui joint : les images sont celles du projet.
             image_max_mb: value(&self.image_max_mb, &project.image_max_mb, None),
             image_max_count: value(&self.image_max_count, &project.image_max_count, None),
@@ -414,6 +421,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("dropFolder", o.drop_folder.is_some()),
         ("backupEvery", o.backup_every.is_some()),
         ("backupFiles", o.backup_files.is_some()),
+        ("codeHistory", o.code_history.is_some()),
         ("imageMaxMb", o.image_max_mb.is_some()),
         ("imageMaxCount", o.image_max_count.is_some()),
         ("clipSeconds", o.clip_seconds.is_some()),
@@ -451,6 +459,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         crate::settings::validate_backup_every(h)?;
     }
     for (borne, n) in [
+        (CODE_HISTORY, o.code_history),
         (IMAGE_MAX_MB, o.image_max_mb),
         (IMAGE_MAX_COUNT, o.image_max_count),
         (CLIP_SECONDS, o.clip_seconds),
@@ -520,6 +529,14 @@ pub struct Borne {
     pub min: u32,
     pub max: u32,
 }
+
+/// La place des versions du code (voir `docs/code.md` § 2) ; 0 : ne rien garder.
+pub const CODE_HISTORY: Borne = Borne {
+    quoi: "la place des versions du code (en Mo)",
+    defaut: 300,
+    min: 0,
+    max: 100_000,
+};
 
 /// Images jointes et clips (voir `docs/captures.md`).
 pub const IMAGE_MAX_MB: Borne = Borne {
@@ -769,6 +786,38 @@ mod tests {
         assert_eq!(
             validate_overrides(&niveau(&trop), false).unwrap_err(),
             "la consigne des agents fait 20000 caractères au plus"
+        );
+    }
+
+    #[test]
+    fn the_place_of_the_code_versions_is_the_projects() {
+        let app = Settings::default();
+        assert_eq!(app.code_history, 300);
+        let ancien: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(ancien.code_history, 300);
+        let rien = Overrides::default();
+        assert_eq!(app.effective(&rien, None).code_history, 300);
+        let projet = Overrides {
+            code_history: Some(0),
+            ..Default::default()
+        };
+        assert_eq!(app.effective(&projet, None).code_history, 0);
+        assert_eq!(
+            serde_json::to_value(&projet).unwrap(),
+            serde_json::json!({ "codeHistory": 0 })
+        );
+        assert_eq!(validate_overrides(&projet, false), Ok(()));
+        assert_eq!(
+            validate_overrides(&projet, true).unwrap_err(),
+            "le réglage codeHistory n'existe pas pour un agent"
+        );
+        let trop = Overrides {
+            code_history: Some(100_001),
+            ..Default::default()
+        };
+        assert_eq!(
+            validate_overrides(&trop, false).unwrap_err(),
+            "la place des versions du code (en Mo) va de 0 à 100000"
         );
     }
 

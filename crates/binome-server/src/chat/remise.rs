@@ -74,29 +74,8 @@ impl Chat {
         &self,
         createur: Option<&str>,
     ) -> Result<(std::path::PathBuf, Vec<binome_store::folders::Checked>), String> {
-        use binome_store::folders;
         let inner = &self.inner;
-        let project = inner
-            .store
-            .project(&inner.project_id)
-            .map_err(|e| format!("Projet illisible : {e}"))?;
-        let settings = inner
-            .store
-            .settings()
-            .map_err(|e| format!("Réglages illisibles : {e}"))?;
-        let home = inner.agents.home();
-        let backups = crate::sauvegardes::dossier(&settings, &inner.store, &inner.agents);
-        let forbidden = inner.forbidden(&home, &backups);
-        let workdir = inner.workdir_of(&project, &forbidden)?;
-        let tous = folders::effective(&settings.extra_folders, &project.extra_folders);
-        let visibles = match createur {
-            None => tous,
-            Some(id) => match project.agents.iter().find(|a| a.id == id) {
-                Some(a) => folders::for_agent(tous, a.folders.as_deref()),
-                None => Vec::new(),
-            },
-        };
-        Ok((workdir, folders::recheck(visibles, &forbidden)))
+        super::code::lieux(&inner.store, &inner.agents, &inner.project_id, createur)
     }
 
     /// Les projets et les réglages sur le disque.

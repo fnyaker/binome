@@ -19,6 +19,7 @@
 //! - `POST /api/projects/{id}/fichiers/deposer` — fichier déposé dans le canevas ou collé dans le fil
 //! - `/api/projects/{id}/images…`, `/api/projects/{id}/captures…`, `POST /api/captures`
 //!   — images jointes et captures d'écran (voir `docs/captures.md`)
+//! - `/api/projects/{id}/code/…`          — fichiers, versions et propositions (voir `docs/code.md`)
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
 //! - `/api/voix…`                         — saisie vocale : outils du PC, modèles, transcription (voir `docs/voix.md`)
 //! - tout le reste                        — interface web embarquée
@@ -33,6 +34,7 @@ mod bus;
 mod calme;
 mod cartes;
 mod chat;
+mod code;
 mod coffre;
 mod conversation;
 mod fichiers;
@@ -541,6 +543,7 @@ pub fn router(state: AppState) -> Router {
             "/api/acces/appareils/{id}",
             put(acces::api::permettre).delete(acces::api::revoquer),
         )
+        .merge(code::api::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))
@@ -801,6 +804,9 @@ async fn put_settings(
     heritage::validate_bus_rate(settings.bus_rate).map_err(ApiError::BadRequest)?;
     heritage::validate_agent_guidance(&settings.agent_guidance).map_err(ApiError::BadRequest)?;
     heritage::validate_images(&settings).map_err(ApiError::BadRequest)?;
+    heritage::CODE_HISTORY
+        .verifier(settings.code_history)
+        .map_err(ApiError::BadRequest)?;
     binome_core::fichiers::verifier_dossier_depot(&settings.drop_folder)
         .map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_voice(&settings).map_err(ApiError::BadRequest)?;

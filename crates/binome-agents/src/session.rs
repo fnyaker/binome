@@ -601,6 +601,21 @@ struct Tool {
     status: ToolStatus,
     category: Option<String>,
     detail: Option<String>,
+    /// Les chemins cités, tels que l'agent les écrit.
+    files: Vec<String>,
+}
+
+/// Au plus autant de fichiers cités par un outil.
+const MAX_FILES: usize = 100;
+
+/// Les chemins que cite une notification d'outil : ses emplacements, puis les
+/// fichiers dont elle montre la différence.
+fn cited(update: &Value) -> impl Iterator<Item = &str> {
+    let paths = |list: &'static str| update[list].as_array().into_iter().flatten();
+    paths("locations")
+        .chain(paths("content").filter(|c| c["type"] == "diff"))
+        .filter_map(|c| c["path"].as_str())
+        .filter(|p| !p.is_empty())
 }
 
 /// Ce que montre un outil : ses textes et ses changements de fichiers, dans
@@ -729,6 +744,7 @@ fn translate(update: &Value, seen: &mut Seen) -> Option<Event> {
                 status: ToolStatus::Pending,
                 category: None,
                 detail: None,
+                files: Vec::new(),
             });
             if let Some(title) = update["title"].as_str() {
                 entry.title = title.to_string();
@@ -742,6 +758,11 @@ fn translate(update: &Value, seen: &mut Seen) -> Option<Event> {
             if let Some(detail) = tool_detail(&update["content"]) {
                 entry.detail = Some(detail);
             }
+            for path in cited(update) {
+                if entry.files.len() < MAX_FILES && !entry.files.iter().any(|f| f == path) {
+                    entry.files.push(path.to_string());
+                }
+            }
             Some(Event::Activity(Activity::Tool {
                 id,
                 title: entry.title.clone(),
@@ -749,6 +770,7 @@ fn translate(update: &Value, seen: &mut Seen) -> Option<Event> {
                 category: entry.category.clone(),
                 detail: entry.detail.clone(),
                 at: 0,
+                files: entry.files.clone(),
             }))
         }
         "plan" => Some(Event::Activity(Activity::plan(

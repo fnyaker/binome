@@ -102,8 +102,19 @@ impl Racines {
         &self.travail
     }
 
+    /// Toutes les racines : la leur, leur vrai dossier, et si elles sont en
+    /// écriture.
+    pub(crate) fn toutes(&self) -> Vec<(Racine, &Path, bool)> {
+        std::iter::once((Racine::Travail, self.travail.as_path(), true))
+            .chain(self.dossiers.iter().map(|d| {
+                let racine = Racine::Dossier(d.nom.clone());
+                (racine, d.chemin.as_path(), d.ecriture)
+            }))
+            .collect()
+    }
+
     /// Le vrai dossier d'une racine, et s'il est en écriture.
-    fn racine(&self, racine: &Racine) -> Result<(&Path, bool), String> {
+    pub(crate) fn racine(&self, racine: &Racine) -> Result<(&Path, bool), String> {
         match racine {
             Racine::Travail => Ok((&self.travail, true)),
             Racine::Dossier(nom) => self

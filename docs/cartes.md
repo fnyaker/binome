@@ -76,9 +76,11 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   application à la place du code de la carte (voir [apercu.md](apercu.md)) ;
 - `navigateur` : `true` ; l'interface montre alors le navigateur des agents
   (voir [navigateur.md](navigateur.md)) ;
+- `code` : `true` ; l'interface montre alors les fichiers du projet, leurs
+  versions et Git (voir [code.md](code.md)) ;
 - une autre clé est refusée (« Clé inconnue dans le manifeste : « x ». Clés
   possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers,
-  fichiersEcrits, apercu, navigateur. »), pour
+  fichiersEcrits, apercu, navigateur, code. »), pour
   qu'une faute de frappe ne passe pas inaperçue.
 
 ## 2. Rendu et isolement

@@ -425,3 +425,23 @@ fn an_abandoned_restore_leaves_nothing_behind() {
     drop(pret);
     assert_eq!(liste(), avant);
 }
+
+#[test]
+fn the_versions_of_the_files_are_not_backed_up_but_survive_a_restore() {
+    let b = Banc::new();
+    b.ecrire("versions/versions.sqlite", "l'historique");
+    b.ecrire("espace-agents/a.txt", "un");
+    let s = b.faire(Raison::Manuelle, 0).unwrap();
+    assert!(!b.sauve(&s, "versions").exists());
+    b.ecrire("espace-agents/a.txt", "deux");
+    b.store.restaurer(&b.depot, &b.id, &s.nom).unwrap();
+    assert_eq!(
+        fs::read_to_string(b.projet("espace-agents/a.txt")).unwrap(),
+        "un"
+    );
+    // La restauration sera une version : elle s'annule.
+    assert_eq!(
+        fs::read_to_string(b.projet("versions/versions.sqlite")).unwrap(),
+        "l'historique"
+    );
+}

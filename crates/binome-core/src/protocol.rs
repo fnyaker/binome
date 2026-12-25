@@ -287,6 +287,15 @@ pub enum ServerMsg {
     Recettes {
         executions: Vec<serde_json::Value>,
     },
+    /// Ce qui a changé dans le code du projet (voir `docs/code.md`) : sur le
+    /// disque (`fichiers` absent : beaucoup, tout relire), dans les versions,
+    /// dans le dépôt Git, dans les propositions.
+    Code {
+        fichiers: Option<Vec<String>>,
+        versions: bool,
+        git: bool,
+        propositions: bool,
+    },
     /// Le harness d'un agent a dit s'il accepte les images (absent : plus de
     /// session, on ne sait pas).
     AgentImages {
@@ -376,6 +385,9 @@ pub enum ContextKind {
     Note,
     Canvas,
     Document,
+    /// Des lignes d'un fichier du projet (voir `docs/code.md`) : `id` et
+    /// `title` valent `src/a.rs:L10-24`.
+    Code,
 }
 
 impl ContextKind {
@@ -385,6 +397,7 @@ impl ContextKind {
             ContextKind::Note => "note",
             ContextKind::Canvas => "canvas",
             ContextKind::Document => "document",
+            ContextKind::Code => "code",
         }
     }
 }
@@ -431,6 +444,10 @@ pub enum Activity {
         /// des chaînes de JavaScript) : l'interface le montre à sa place.
         #[serde(default, skip_serializing_if = "is_start")]
         at: usize,
+        /// Les fichiers du projet qu'il a cités (`src/a.rs`,
+        /// `/dossiers/Docs/b.md`, voir `docs/code.md`).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<String>,
     },
     Plan {
         /// Toujours `"plan"` : un message n'a qu'un plan.
@@ -454,6 +471,7 @@ impl Activity {
             category: None,
             detail: None,
             at: 0,
+            files: Vec::new(),
         }
     }
 
@@ -643,6 +661,15 @@ mod tests {
         }
         let json = serde_json::to_value(&outil).unwrap();
         assert_eq!(json["at"], 7);
+        assert!(json.get("files").is_none());
+        assert_eq!(serde_json::from_value::<Activity>(json).unwrap(), outil);
+
+        // Les fichiers qu'il a cités aussi ; un ancien journal n'en a pas.
+        if let Activity::Tool { files, .. } = &mut outil {
+            *files = vec!["src/a.rs".into()];
+        }
+        let json = serde_json::to_value(&outil).unwrap();
+        assert_eq!(json["files"], serde_json::json!(["src/a.rs"]));
         assert_eq!(serde_json::from_value::<Activity>(json).unwrap(), outil);
     }
 
@@ -666,6 +693,21 @@ mod tests {
 
     fn parse(s: &str) -> serde_json::Value {
         serde_json::from_str(s).unwrap()
+    }
+
+    #[test]
+    fn the_code_message_says_what_to_read_again() {
+        let msg = |fichiers| ServerMsg::Code {
+            fichiers,
+            versions: true,
+            git: false,
+            propositions: false,
+        };
+        assert_eq!(
+            json(&msg(Some(vec!["a.rs".into()]))),
+            serde_json::json!({ "type": "code", "fichiers": ["a.rs"], "versions": true, "git": false, "propositions": false })
+        );
+        assert!(json(&msg(None))["fichiers"].is_null());
     }
 
     #[test]
@@ -830,6 +872,7 @@ mod tests {
             (ContextKind::Note, "note"),
             (ContextKind::Canvas, "canvas"),
             (ContextKind::Document, "document"),
+            (ContextKind::Code, "code"),
         ] {
             assert_eq!(json(&kind), word);
             assert_eq!(kind.as_str(), word);
