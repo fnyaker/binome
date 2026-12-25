@@ -13,20 +13,21 @@ toucher au modèle.
 | du projet | dans son document (`modeles`), donc sauvegardé et partagé avec lui | l'humain, un agent |
 
 Pour un même id, le modèle du projet passe avant le commun, puis le livré.
-Livrés : **Kanban**, **Tableau**, et le canevas **Appareil électronique**.
+Livrés : **Kanban**, **Tableau**, **Graphique**, **Diagramme**, **Vue 2D**, **Idées**,
+**Aperçu**, **Navigateur**, et le canevas **Appareil électronique**.
 
 ## 2. Ce que contient un modèle
 
 `id`, `nom`, `version`, `description`, `aide` (le mode d'emploi pour un agent),
 `largeur`, `hauteur`, `html`, `css`, `js`, `parametres` et `manifeste`.
 
-Un paramètre : `nom`, `libelle`, `sorte`, `defaut`, `aide`, et `choix` ou
-`champs` selon la sorte :
+Un paramètre : `nom`, `libelle`, `sorte`, `defaut`, `aide`, et `choix`,
+`champs` ou `motif` selon la sorte :
 
 | Sorte | Valeur |
 | --- | --- |
 | `texte`, `nombre`, `case`, `choix` | un texte, un nombre, vrai ou faux, une valeur de `choix` |
-| `fichier` | un chemin ou un motif de fichier du projet |
+| `fichier` | un chemin ou un motif de fichier du projet ; avec `motif` (`**/*.{csv,tsv}`), les réglages proposent les fichiers qui le suivent |
 | `sujet` | un sujet du bus |
 | `agent` | le nom d'un agent ; vide : celui qui a créé la carte |
 | `liste` | des lignes, chacune avec les `champs` et un `id` stable donné par le moteur |
@@ -65,7 +66,7 @@ sous-canevas, posés d'un coup. Tout est vérifié avant d'écrire.
 La consigne du premier tour dit à l'agent de regarder les modèles avant d'écrire
 une carte. Un projet archivé refuse tout ce qui écrit.
 
-## 4. Kanban et Tableau
+## 4. Les modèles livrés
 
 **Kanban.** Chaque tâche est une clé d'état `tache:<id>` : `{ titre, detail,
 colonne, ordre }`. On la déplace à la souris, au doigt ou aux flèches ; Entrée ou
@@ -90,6 +91,27 @@ séparés par des virgules, et la ligne d'un élément choisi ailleurs se marque
 fichier `.csv` ou `.tsv` déposé dans le canevas s'ouvre ainsi. Entrée descend
 d'une ligne et en ajoute une au bout. Un changement venu d'ailleurs ne redessine
 pas la cellule en cours de saisie : il paraît quand on la quitte.
+
+**Graphique.** Les données viennent d'un sujet du bus (un point à la fois, types
+`valeur` et `mesures`, ou une `table` entière), d'un fichier CSV ou JSON suivi, ou
+de l'état (`donnees`, un texte collé). Courbe, barres, aires ou nuage ; laissée
+à « auto », la forme suit les données. L'abscisse et les séries se
+choisissent par leur nom. Huit séries au plus : la légende les allume et les
+éteint, « Valeurs » montre la table.
+
+**Diagramme.** Un texte Mermaid, de l'état (`source`), d'un fichier `.mmd` ou
+d'un sujet (type `texte`, en lecture seule), dessiné pendant qu'on l'écrit. Une
+erreur dit sa ligne et laisse le dernier bon dessin. Vide, la carte propose un
+exemple par genre. Un clic sur un nœud partage son nom et son id sur le sujet
+« selection ». Un diagramme ne lance ni script ni lien (`securityLevel: strict`).
+
+**Vue 2D.** Un DXF en texte, un SVG ou une image, suivi quand il change, avec
+ses couches. « Mesurer » prend deux points, accrochés aux points
+remarquables d'un DXF ; les mesures sont dans l'état (`mesure:<id>`) et partent, si on le
+règle, en `table` (Cote, Valeur, Unité). Une image n'a pas d'échelle : « Régler
+l'échelle » la donne d'après une longueur connue. Un SVG est montré sans script,
+sans geste et sans rien qui vienne d'ailleurs. Un DXF binaire n'est pas lu, et
+les hachures ne sont pas dessinées : la carte le dit.
 
 **Idées.** Chaque idée est une clé `idee:<id>` : `{ texte, tri, le, brut?,
 confiee? }` ; `confiee` retient qu'elle a été confiée à l'agent.
@@ -118,6 +140,7 @@ commun (deux clics). « Réglages », sur une carte, montre ses paramètres, sa 
 | `DELETE /api/projects/{id}/modeles/{niveau}/{modele}` | efface ; les cartes restent |
 | `POST …/modeles/{niveau}/{modele}/poser { canevas, x, y }` | `{ elements }` |
 | `POST /api/projects/{id}/cartes/{carte}/modele { parametres?, maj? }` | règle ou met à jour |
+| `GET /api/projects/{id}/cartes/{carte}/fichiers/proposer?motif=` | `{ fichiers }` : ceux que les réglages proposent |
 
 ## Limites
 
@@ -125,11 +148,12 @@ commun (deux clics). « Réglages », sur une carte, montre ses paramètres, sa 
   carte a encore le code d'une version passée.
 - Un modèle de canevas ne s'enregistre pas depuis l'interface.
 - « Lancer un flux » à l'arrivée d'une tâche vient avec le chantier 11, les
-  graphiques, diagrammes et vues 2D et 3D avec 13b et 13c.
+  vues 3D et l'électronique avec 13c.
 
 ## Tests
 
 Unitaires (`binome-core`, `modeles`) : paramètres, manifeste, copie, mise à jour,
 canevas, arrivées. Intégration (`tests/chat/modeles.rs`) : outils, routes, règles
 du kanban, garde-fous, redémarrage. Navigateur (`e2e/modeles.spec.ts`) : kanban à
-la souris et au clavier, réglages, CSV, cartes reliées de deux sous-canevas.
+la souris et au clavier, réglages, CSV, cartes reliées de deux sous-canevas ;
+(`e2e/cartes-dessin.spec.ts`) Graphique, Diagramme et Vue 2D sur de vrais fichiers.

@@ -91,6 +91,8 @@ export interface Binome {
   };
   demander(question: string, agent?: string): Promise<unknown>;
   taille(largeur: number, hauteur: number): Promise<unknown>;
+  /** Ouvre les réglages de la carte : pour une carte qui attend un paramètre. */
+  reglages(): Promise<unknown>;
   theme: Theme & {
     couleur(jeton: string): string;
     surChangement(f: (t: Theme) => void): () => void;
@@ -408,6 +410,7 @@ export function installerPont(init: Init, env: Environnement) {
     },
     demander: (question, agent) => appeler("demander", agent === undefined ? { question } : { question, agent }),
     taille: (largeur, hauteur) => appeler("taille", { largeur, hauteur }),
+    reglages: () => appeler("reglages", {}),
     theme: {
       get nom() {
         return theme;

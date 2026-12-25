@@ -42,6 +42,10 @@ pub struct Parametre {
     pub defaut: Option<Value>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub aide: String,
+    /// Pour un fichier : le motif de ceux que l'interface propose
+    /// (`**/*.csv`) ; vide, elle ne propose rien.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub motif: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choix: Vec<Choix>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

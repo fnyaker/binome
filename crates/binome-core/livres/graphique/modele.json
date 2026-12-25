@@ -1,0 +1,53 @@
+{
+  "id": "graphique",
+  "nom": "Graphique",
+  "version": 1,
+  "description": "Des courbes, des barres, des aires ou un nuage de points : depuis un fichier CSV ou JSON, un flux de mesures en direct, ou des données collées.",
+  "aide": "Les données viennent, dans cet ordre, du paramètre ecoute (un sujet du bus : type table, montrée telle quelle, ou mesures et valeur, ajoutées en direct au graphique), de fichier (CSV ou JSON, relu quand il change), sinon de la clé d'état donnees : un texte CSV, ou un tableau JSON d'objets ; écris-la avec modifier_carte (etat). abscisse et series nomment les colonnes ; vides, la première colonne et toutes celles de nombres. Avec des noms en abscisse, un clic partage le nom choisi sur le sujet selection.",
+  "largeur": 560,
+  "hauteur": 360,
+  "parametres": [
+    {
+      "nom": "forme",
+      "libelle": "Forme",
+      "sorte": "choix",
+      "choix": [
+        { "valeur": "auto", "libelle": "selon les données" },
+        { "valeur": "courbe", "libelle": "courbes" },
+        { "valeur": "barres", "libelle": "barres" },
+        { "valeur": "aires", "libelle": "aires empilées" },
+        { "valeur": "nuage", "libelle": "nuage de points" }
+      ]
+    },
+    {
+      "nom": "fichier",
+      "libelle": "Fichier CSV ou JSON",
+      "sorte": "fichier",
+      "motif": "**/*.{csv,tsv,json}",
+      "aide": "Facultatif, relatif au dossier de travail : mesures/essai.csv. Le graphique suit le fichier."
+    },
+    {
+      "nom": "ecoute",
+      "libelle": "Montrer les données du sujet",
+      "sorte": "sujet",
+      "aide": "Facultatif : une table, ou des mesures en direct d'une autre carte ou d'un agent."
+    },
+    { "nom": "abscisse", "libelle": "Colonne de l'abscisse", "sorte": "texte", "aide": "Vide : la première colonne." },
+    { "nom": "series", "libelle": "Colonnes à montrer", "sorte": "texte", "aide": "Séparées par des virgules. Vide : toutes les colonnes de nombres." },
+    { "nom": "unite", "libelle": "Unité", "sorte": "texte", "aide": "Écrite sur l'axe et dans la bulle : °C, V, ms." },
+    { "nom": "points", "libelle": "Points gardés en direct", "sorte": "nombre", "defaut": 300, "aide": "Pour des mesures en direct : les plus anciennes s'en vont." },
+    {
+      "nom": "selection",
+      "libelle": "Partager le nom choisi sur le sujet",
+      "sorte": "sujet",
+      "defaut": "projet/selection",
+      "aide": "Quand l'abscisse porte des noms. Vide : le graphique garde son choix pour lui."
+    }
+  ],
+  "manifeste": {
+    "bibliotheques": ["chart.js", "donnees"],
+    "fichiers": ["{{fichier}}"],
+    "publie": { "{{selection}}": "selection" },
+    "ecoute": { "{{ecoute}}": null, "{{selection}}": "selection" }
+  }
+}

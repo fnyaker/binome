@@ -224,6 +224,15 @@ describe("contrastes des jetons (COL-05)", () => {
       expect(contraste(c(texte, t), c(fond, t)), `${texte} sur ${fond}`).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("les séries d'un graphique se voient sur leur carte et se distinguent", () => {
+    const series = Array.from({ length: 8 }, (_, i) => `serie-${i + 1}`);
+    // En Papier, quatre teintes sont pâles : d'où la légende et la vue en table.
+    for (const [t, seuil] of [["encre", 3], ["papier", 1.9]] as [NomTheme, number][]) {
+      for (const s of series) expect(contraste(c(s, t), superposer(c("surface-1", t), c("ground", t))), `${t} ${s}`).toBeGreaterThanOrEqual(seuil);
+      expect(new Set(series.map((s) => versHex(c(s, t)))).size).toBe(8);
+    }
+  });
+
   it.each(THEMES)("%s : bordure de contrôle, anneau de focus et pastilles à 3:1", (t) => {
     const graphiques = ["line-strong", "accent-ink", ...Array.from({ length: 8 }, (_, i) => `presence-${i + 1}`)];
     for (const g of graphiques)

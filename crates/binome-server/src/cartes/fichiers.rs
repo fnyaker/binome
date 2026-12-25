@@ -332,6 +332,25 @@ pub(crate) async fn lister(
     Ok(Json(json!({ "fichiers": liste })))
 }
 
+/// `GET …/fichiers/proposer?motif=` : les fichiers que l'humain peut donner à
+/// un paramètre de la carte, avant que son manifeste ne les lise. La route est
+/// à l'interface : le pont n'y mène pas.
+pub(crate) async fn proposer(
+    State(s): State<AppState>,
+    Path((projet, carte)): Path<(String, String)>,
+    Query(q): Query<DemandeMotif>,
+) -> Result<Json<Value>, Refus> {
+    let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    let motif = Motif::lire(&q.motif).map_err(invalide)?;
+    let racines = room.racines_carte(&c).map_err(statut)?;
+    let liste: Vec<String> = racines
+        .lister(&motif, &|_| true)
+        .into_iter()
+        .map(|(ch, _)| ch.texte())
+        .collect();
+    Ok(Json(json!({ "fichiers": liste })))
+}
+
 /// `GET …/fichiers/motif?motif=` : un motif vérifié et son expression
 /// régulière, pour que la carte filtre elle-même ses changements
 /// (`binome.fichiers.surChangement`).
@@ -517,7 +536,7 @@ pub(crate) async fn deposer(
             cartes::LARGEUR,
             cartes::HAUTEUR,
         );
-        let tableau = tableau_de(&chemin);
+        let tableau = modele_de(&chemin);
         let cree = room
             .edit(&humain, "fichier déposé", |doc| match &tableau {
                 // Une table se montre dans le modèle Tableau.
@@ -530,20 +549,26 @@ pub(crate) async fn deposer(
     Ok(Json(json!({ "chemin": chemin.texte(), "carte": id })))
 }
 
-/// Le modèle Tableau réglé sur un fichier CSV ou TSV.
-fn tableau_de(chemin: &binome_core::fichiers::Chemin) -> Option<modeles::Copie<'static>> {
-    static TABLEAU: std::sync::OnceLock<Option<(Niveau, Modele)>> = std::sync::OnceLock::new();
+/// Le modèle qui montre un fichier déposé, d'après son extension.
+const MODELES_DE_FICHIERS: [(&str, &[&str]); 3] = [
+    ("tableau", &[".csv", ".tsv"]),
+    ("diagramme", &[".mmd", ".mermaid"]),
+    ("vue-2d", &[".dxf"]),
+];
+
+/// La carte d'un modèle livré, réglée sur le fichier déposé.
+fn modele_de(chemin: &binome_core::fichiers::Chemin) -> Option<modeles::Copie<'static>> {
+    static MODELES: std::sync::OnceLock<Vec<(Niveau, Modele)>> = std::sync::OnceLock::new();
     let texte = chemin.texte();
     let minuscules = texte.to_lowercase();
-    if ![".csv", ".tsv"].iter().any(|e| minuscules.ends_with(e)) {
-        return None;
-    }
-    let modele = TABLEAU
-        .get_or_init(|| {
-            let m = modeles::livres().iter().find(|m| m.id == "tableau")?;
-            Some((Niveau::Livre, m.clone()))
-        })
-        .as_ref()?;
+    let (id, _) = MODELES_DE_FICHIERS
+        .iter()
+        .find(|(_, ext)| ext.iter().any(|e| minuscules.ends_with(e)))?;
+    let livres = MODELES.get_or_init(|| {
+        let m = modeles::livres().iter().cloned();
+        m.map(|m| (Niveau::Livre, m)).collect()
+    });
+    let modele = livres.iter().find(|(_, m)| m.id == *id)?;
     let parametres = json!({ "fichier": texte });
     modeles::composer(modele, parametres.as_object()?).ok()
 }

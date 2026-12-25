@@ -51,6 +51,7 @@ Le thème choisi est aussi gardé dans le navigateur (`localStorage`,
 | `accent-surface`, `on-accent`, `accent-ink`, `button-surface`, `on-button` | COL-02, COL-03 | un seul accent, le citron vert ; en Papier son encre est celle du texte et le bouton principal est à l'encre |
 | `danger`, `warning`, `success` et leurs `on-` | COL-08 | politique « à jetons » : une valeur par rôle et par thème, toujours doublée d'un mot ou d'un glyphe |
 | `presence-1` à `presence-8` | COL-02, COL-06 | couleurs des acteurs (humains, agents), **en pastille seulement**, jamais en surface ni en texte ; `actorColor()` renvoie `var(--presence-n)` |
+| `serie-1` à `serie-8` | COL-06 | les séries d'un graphique et les couches d'un plan, dans cet ordre, sans jamais y revenir : une neuvième série n'est pas montrée. Voisines distinctes pour les daltoniens. En Papier quatre sont pâles : un graphique a toujours une légende et une vue en table |
 | `scrim`, `shadow-1`, `shadow-2` | COL-10, SHP-05 | indépendants de l'accent |
 | `glass-1`, `glass-2`, `glass-3`, `glass-thick`, `blur-2`, `blur-3`, `glass-beam`, `glass-rim` | SHP-06 à SHP-09 | voir « Verre » |
 | `radius-*` (pilule 999, carte 20, couverture 12, champ 10, menu 12, dialogue 24) | SHP-01 | les éléments du canevas sont des cartes à 20 px |

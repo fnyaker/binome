@@ -259,7 +259,13 @@ fn fonctions(texte: &str, out: &mut Vec<String>) {
         if FONCTIONS.contains(&nom)
             && let Some(fin) = texte[at..].find(')')
         {
-            ajouter(out, &texte[at - nom.len()..=at + fin]);
+            let trouvee = &texte[at - nom.len()..=at + fin];
+            // Un mélange fait d'un jeton suit le thème : ce n'est pas une
+            // couleur à elle (`color-mix(in srgb, var(--accent) 20%, …)`).
+            let derivee = trouvee.contains("var(--") || trouvee.contains("${");
+            if nom != "color-mix" || !derivee {
+                ajouter(out, trouvee);
+            }
         }
     }
 }
@@ -367,6 +373,33 @@ mod tests {
             "le texte n'est pas du style"
         );
         assert!(couleurs_en_dur("", "", "").is_empty());
+    }
+
+    #[test]
+    fn a_mix_made_from_a_token_follows_the_theme() {
+        assert!(css("p { color: color-mix(in srgb, var(--accent) 20%, transparent) }").is_empty());
+        assert!(
+            couleurs_en_dur(
+                "",
+                "",
+                "a = `color-mix(in srgb, ${teinte} 20%, transparent)`"
+            )
+            .is_empty()
+        );
+        assert_eq!(
+            css("p { color: color-mix(in srgb, gold 20%, transparent) }")
+                .first()
+                .unwrap(),
+            "gold"
+        );
+        assert_eq!(
+            couleurs_en_dur("", "", "a = 'color-mix(in srgb, gold 20%, transparent)'"),
+            ["color-mix(in srgb, gold 20%, transparent)"]
+        );
+        assert_eq!(
+            couleurs_en_dur("", "", "a = `rgba(255, 0, 0, ${part})`"),
+            ["rgba(255, 0, 0, ${part})"]
+        );
     }
 
     #[test]
