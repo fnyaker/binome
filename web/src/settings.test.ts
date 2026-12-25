@@ -25,6 +25,7 @@ const settings = (): Settings => ({
   secrets: [],
   observationDelay: 1000,
   busRate: 50,
+  agentGuidance: "",
   voiceEngine: "binome",
   voiceModel: "auto",
   voiceLanguage: "auto",

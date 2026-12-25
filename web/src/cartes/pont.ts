@@ -35,6 +35,12 @@ export interface Hote {
   ecouter(sujet: string): Promise<unknown>;
   /** Lance un flux que le manifeste nomme : rend son résultat une fois fini. */
   lancerFlux(nom: string, entree: unknown): Promise<unknown>;
+  /** Les derniers événements d'un sujet que la carte écoute. */
+  historique(sujet: string, nombre: number): Promise<unknown>;
+  /** Pose une question par le moteur, et rend la réponse d'une autre carte. */
+  appeler(sujet: string, donnees: unknown, options: { delai?: number; portee?: string }): Promise<unknown>;
+  /** La réponse de la carte à la question `appel`. */
+  repondre(appel: number, reponse: { donnees: unknown } | { erreur: string }): Promise<void>;
   /** Les fichiers par le moteur (docs/cartes.md § 14) : `lire`, `url`
    * (`{ chemin }`), `lister`, `motif` (`{ motif }`). */
   fichiers(op: OpFichiers, args: Record<string, string>): Promise<unknown>;
@@ -79,6 +85,8 @@ export const MAX_VALEUR = 64 * 1024;
 const MAX_ERREURS_PAR_CHARGEMENT = 50;
 const MAX_MESSAGE = 1000;
 const MAX_PILE = 2000;
+/** Ce que le moteur limite lui-même, selon le réglage busRate. */
+const LIMITES_PAR_LE_MOTEUR = ["bus.emettre", "bus.appeler", "bus.repondre"];
 /** Les champs connus d'une erreur ; tout autre devient « page ». */
 const CHAMPS_ERREUR = ["js", "html", "bibliotheque"];
 
@@ -88,6 +96,17 @@ class Refus extends Error {}
 const texteNonVide = (v: unknown, nom: string): string => {
   if (typeof v !== "string" || v === "") throw new Refus(`« ${nom} » doit être un texte non vide.`);
   return v;
+};
+
+const lirePortee = (v: unknown): string | undefined => {
+  if (v !== undefined && typeof v !== "string") throw new Refus("« portee » doit être un texte.");
+  return v;
+};
+
+const entierAttendu = (v: unknown, nom: string): number => {
+  const n = entierPositif(v);
+  if (n === undefined) throw new Refus(`« ${nom} » doit être un entier positif.`);
+  return n;
 };
 
 const dansLimites = (v: unknown, min: number, max: number) =>
@@ -134,6 +153,13 @@ export function creerPontHote(
     return suite;
   };
 
+  /** Par sujet, la valeur d'un canal qui attend son tour dans la carte. */
+  const gardees = new Map<string, [donnees: unknown, portee?: string]>();
+  const garder = ({ sujet, donnees, portee }: Record<string, unknown>) => {
+    if (typeof sujet !== "string" || !sujet || (portee !== undefined && typeof portee !== "string")) return;
+    gardees.set(sujet, [donnees ?? null, portee]);
+  };
+
   const executer = async (op: string, a: Record<string, unknown>): Promise<unknown> => {
     switch (op) {
       case "etat.ecrire": {
@@ -171,13 +197,27 @@ export function creerPontHote(
       }
       case "bus.emettre": {
         const sujet = texteNonVide(a.sujet, "sujet");
-        if (a.portee !== undefined && typeof a.portee !== "string") throw new Refus("« portee » doit être un texte.");
-        return aLaSuite(op, () => hote.emettre(sujet, a.donnees ?? null, a.portee as string | undefined));
+        const portee = lirePortee(a.portee);
+        gardees.delete(sujet);
+        return aLaSuite(op, () => hote.emettre(sujet, a.donnees ?? null, portee));
       }
       case "bus.ecouter":
         return hote.ecouter(texteNonVide(a.sujet, "sujet"));
       case "flux.lancer":
         return hote.lancerFlux(texteNonVide(a.nom, "nom"), a.entree ?? {});
+      case "bus.historique":
+        return hote.historique(texteNonVide(a.sujet, "sujet"), entierAttendu(a.nombre, "nombre"));
+      case "bus.appeler": {
+        const sujet = texteNonVide(a.sujet, "sujet");
+        const delai = a.delai === undefined ? undefined : entierAttendu(a.delai, "delai");
+        return hote.appeler(sujet, a.donnees ?? null, { delai, portee: lirePortee(a.portee) });
+      }
+      case "bus.repondre": {
+        const { erreur } = a;
+        const reponse = typeof erreur === "string" ? { erreur } : { donnees: a.donnees ?? null };
+        await hote.repondre(entierAttendu(a.appel, "appel"), reponse);
+        return null;
+      }
       case "fichiers.lire":
       case "fichiers.url":
         return hote.fichiers(op.slice("fichiers.".length) as OpFichiers, { chemin: texteNonVide(a.chemin, "chemin") });
@@ -213,8 +253,7 @@ export function creerPontHote(
   };
 
   const appel = (n: number, op: string, args: unknown) => {
-    // Le moteur limite le bus lui-même, selon le réglage busRate.
-    if (op !== "bus.emettre" && tropDAppels()) {
+    if (!LIMITES_PAR_LE_MOTEUR.includes(op) && tropDAppels()) {
       envoyer({ n, ok: false, erreur: `Trop d'appels : ${MAX_APPELS_PAR_SECONDE} par seconde au plus.` });
       return;
     }
@@ -256,13 +295,20 @@ export function creerPontHote(
       else if (m.signal === "pret") {
         nouveauChargement();
         hote.pret();
-      } else if (m.signal === "erreur") erreur(m.erreur);
+      } else if (m.signal === "garder") garder(m);
+      else if (m.signal === "erreur") erreur(m.erreur);
     },
     envoyerEtat: (etat: Record<string, unknown>) => envoyer({ evenement: "etat", etat }),
     envoyerBus: (evenement: unknown) => envoyer({ evenement: "bus", bus: evenement }),
     envoyerFichiers: (chemins: unknown) => envoyer({ evenement: "fichiers", chemins }),
     envoyerTheme: (theme: { nom: string; accent: Record<string, string> | null }) =>
       envoyer({ evenement: "theme", theme }),
+    /** La carte n'est plus affichée : ce qui y attendait part quand même. */
+    fermer() {
+      for (const [sujet, [donnees, portee]] of gardees)
+        aLaSuite("bus.emettre", () => hote.emettre(sujet, donnees, portee)).catch(() => {});
+      gardees.clear();
+    },
     /** La carte se recharge : ses erreurs se comptent à nouveau. */
     nouveauChargement,
   };

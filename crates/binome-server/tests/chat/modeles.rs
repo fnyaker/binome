@@ -174,7 +174,8 @@ async fn a_card_comes_from_a_model_and_is_set_by_its_parameters() {
     assert_eq!(el["createur"], "a1");
     assert_eq!(
         el["manifeste"],
-        json!({ "fichiers": ["m.csv"], "fichiersEcrits": ["m.csv"] })
+        json!({ "fichiers": ["m.csv"], "fichiersEcrits": ["m.csv"],
+            "publie": { "projet/selection": "selection" }, "ecoute": { "projet/selection": "selection" } })
     );
     assert_eq!(el["modele"]["id"], "tableau");
     assert_eq!(el["parametres"]["fichier"], "m.csv");
@@ -182,7 +183,7 @@ async fn a_card_comes_from_a_model_and_is_set_by_its_parameters() {
     // Relire ne répète pas le code du modèle.
     let lue = e.ok("a1", "lire_carte", json!({ "id": id })).await;
     assert!(
-        lue.contains("Modèle : tableau (livré, version 2)\nParamètres : {"),
+        lue.contains("Modèle : tableau (livré, version 3)\nParamètres : {"),
         "{lue}"
     );
     assert!(lue.contains("Mode d'emploi : Sans fichier"), "{lue}");
@@ -225,7 +226,7 @@ async fn a_card_comes_from_a_model_and_is_set_by_its_parameters() {
         .await;
     assert_eq!(e.json(&id)["modele"]["modifiee"], true);
     let lue = e.ok("a1", "lire_carte", json!({ "id": id })).await;
-    assert!(lue.contains("(livré, version 2, code modifié)"), "{lue}");
+    assert!(lue.contains("(livré, version 3, code modifié)"), "{lue}");
     assert!(lue.contains("--- js ---\n// Tableau"), "{lue}");
     // Mettre à jour rend le code du modèle et garde les paramètres.
     let r = e
@@ -237,7 +238,7 @@ async fn a_card_comes_from_a_model_and_is_set_by_its_parameters() {
         .await;
     assert_eq!(
         r,
-        format!("Carte {id} passée à la version 2 du modèle tableau.")
+        format!("Carte {id} passée à la version 3 du modèle tableau.")
     );
     assert!(e.json(&id)["modele"].get("modifiee").is_none());
     let h = e.ok("a1", "historique_carte", json!({ "id": id })).await;
@@ -245,7 +246,7 @@ async fn a_card_comes_from_a_model_and_is_set_by_its_parameters() {
         h.lines()
             .next()
             .unwrap()
-            .ends_with("modèle tableau, version 2"),
+            .ends_with("modèle tableau, version 3"),
         "{h}"
     );
 }

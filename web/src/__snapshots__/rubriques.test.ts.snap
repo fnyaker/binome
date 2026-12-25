@@ -7,6 +7,7 @@ exports[`rubriques des deux fenêtres > application, sur le PC : le plan 1`] = `
   Accent | couleur
 Agents et modèles [agents, agent]
   Harness | modèle effort contexte max compacter détection par défaut claude codex opencode
+  Consigne des agents | prompt instructions façon de travailler règles
   Échanges entre agents avant pause | relais garde-fou
   Sous-agents par agent | 
   Délai des observations (ms) | 
@@ -88,6 +89,7 @@ exports[`rubriques des deux fenêtres > application, à distance : le plan 1`] =
   Accent | couleur
 Agents et modèles [agents, agent]
   Harness | modèle effort contexte max compacter détection par défaut claude codex opencode
+  Consigne des agents | prompt instructions façon de travailler règles
   Échanges entre agents avant pause | relais garde-fou
   Sous-agents par agent | 
   Délai des observations (ms) | 
@@ -165,6 +167,7 @@ exports[`rubriques des deux fenêtres > projet : le plan 1`] = `
 "Agents [agents, agent]
   Agents du projet | nom modèle effort contexte compacter dupliquable dossiers défaut ajouter retirer harness
 Comportement [comportement, reglages]
+  Consigne des agents | hériter remplacer
   Conteneurs | hériter remplacer
   Échanges entre agents avant pause | hériter remplacer
   Sous-agents par agent | hériter remplacer

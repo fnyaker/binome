@@ -40,6 +40,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   secrets: [],
   observationDelay: 1000,
   busRate: 50,
+  agentGuidance: "",
   voiceEngine: "binome",
   voiceModel: "auto",
   voiceLanguage: "auto",
@@ -208,6 +209,7 @@ describe("héritage à trois niveaux", () => {
       { valeur: "auto", libelle: "automatique" },
     ] });
     expect(REGLAGES).toEqual([
+      { cle: "agentGuidance", libelle: "Consigne des agents", agent: true, sorte: "consigne" },
       { cle: "containers", libelle: "Conteneurs", agent: true, sorte: "choix", choix: [
         { valeur: "auto", libelle: "Automatique (Podman, sinon Docker)" },
         { valeur: "podman", libelle: "Podman" },
@@ -297,6 +299,7 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul.filter((c) => c.startsWith("card"))).toEqual([]);
     // « Suggestion à accepter » n'a jamais rien changé aux outils des agents.
     expect(projet).toEqual([
+      "agentGuidance",
       "containers",
       "relayLimit",
       "subagentLimit",

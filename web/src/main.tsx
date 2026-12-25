@@ -6,6 +6,7 @@ import { api, sessionToken } from "./api";
 import { appliquerTexte, lireAppareil } from "./appareil";
 import EcranAssociation from "./components/EcranAssociation";
 import { suivreEcran } from "./ecran";
+import { lireEssai } from "./essai";
 import { garderLaPage } from "./fichiers";
 import { enregistrerServiceWorker } from "./pwa";
 import { applyTheme, cachedTheme } from "./settings";
@@ -21,13 +22,14 @@ suivreEcran(window);
 garderLaPage(window);
 const code = lireCode();
 const jeton = sessionToken(); // retire le jeton de l'URL dès le chargement
+const essai = lireEssai(location.search);
 const racine = document.getElementById("app")!;
 
 const ouvrir = () => {
-  const fermer = render(() => <App />, racine);
+  const fermer = render(() => <App essai={essai} />, racine);
   api.settings().then(
     (s) => {
-      applyTheme(s.theme);
+      applyTheme(essai?.theme ?? s.theme);
       definirAccents({ app: s.accent });
     },
     (e) => {
@@ -54,6 +56,6 @@ const demander = (code: string | null, retire: boolean) => {
   );
 };
 
-if (import.meta.env.PROD) void enregistrerServiceWorker(window);
+if (import.meta.env.PROD && !essai) void enregistrerServiceWorker(window);
 if (doitAssocier(location, code, jeton)) demander(code, false);
 else ouvrir();

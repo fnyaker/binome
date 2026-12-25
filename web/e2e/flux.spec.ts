@@ -263,13 +263,20 @@ test.describe("à la souris", () => {
       y: 1200,
       html: "<button id='b'>Envoyer le mot</button><p id='r'></p>",
       js: "document.getElementById('b').onclick = async () => { document.getElementById('r').textContent = await binome.flux.lancer('echo', { demande: 'cinq' }); };",
-      manifeste: { flux: ["echo"] },
+      manifeste: { flux: ["echo"], publie: { "projet/mot": "texte" } },
     });
     await expect(page.locator(".element.carte")).toHaveCount(2, { timeout: 15_000 });
     await page.getByRole("button", { name: "Voir", exact: true }).click();
     const cadre = page.frameLocator("iframe.carte-cadre");
     await cadre.getByRole("button", { name: "Envoyer le mot" }).click();
     await expect(cadre.locator("#r")).toHaveText("reçu cinq", { timeout: 15_000 });
+
+    // Un flux parle aux cartes sur leurs sujets : ils se proposent.
+    const flux = carte.filter({ has: page.locator(".flux-barre") });
+    await page.getByRole("button", { name: "Tout voir", exact: true }).click();
+    await flux.getByRole("button", { name: "Étape", exact: true }).click();
+    await flux.getByRole("button", { name: /^Prévenir les cartes/ }).click();
+    await expect(flux.locator('datalist option[value="projet/mot"]')).toHaveText("texte · publié par Bouton");
   });
 });
 

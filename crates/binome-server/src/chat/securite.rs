@@ -8,8 +8,8 @@ use binome_agents::container;
 use binome_core::protocol::{
     AgentState, ApprovalKind, Permission, PermissionKind, PermissionOption, ServerMsg,
 };
-use binome_store::heritage::{ApprovalMode, Effective, Overrides};
-use binome_store::{AuditKind, ProjectInfo};
+use binome_store::heritage::{ApprovalMode, DEFAULT_AGENT_GUIDANCE, Effective, Overrides};
+use binome_store::{AuditKind, ProjectAgent, ProjectInfo};
 
 use super::{Chat, Inner, PendingPermission, State};
 
@@ -29,7 +29,7 @@ pub(crate) const ARCHIVED_TOOL_TEXT: &str =
     "Le projet est archivé : il est en lecture seule pour les agents.";
 
 /// Les outils MCP qui écrivent : refusés dans un projet archivé.
-pub(crate) const WRITE_TOOLS: [&str; 22] = [
+pub(crate) const WRITE_TOOLS: [&str; 24] = [
     "ecrire",
     "observer_element",
     "ne_plus_observer",
@@ -42,9 +42,11 @@ pub(crate) const WRITE_TOOLS: [&str; 22] = [
     "tuer_sous_agent",
     "creer_carte",
     "modifier_carte",
+    "essayer_carte",
     "revenir_carte",
     "enregistrer_modele",
     "publier_evenement",
+    "appeler_carte",
     "lancer_recette",
     "demander_avis",
     "ouvrir_page",
@@ -98,6 +100,14 @@ impl Inner {
             .settings()
             .unwrap_or_default()
             .effective(&project.overrides, agent)
+    }
+
+    /// La façon de travailler donnée à un agent.
+    pub(super) fn consigne_de(&self, agent: &ProjectAgent) -> String {
+        match self.store.project(&self.project_id) {
+            Ok(p) => self.effective(&p, Some(&agent.overrides)).agent_guidance,
+            Err(_) => DEFAULT_AGENT_GUIDANCE.to_string(),
+        }
     }
 
     /// Le mode d'approbation d'une catégorie pour un agent du projet.

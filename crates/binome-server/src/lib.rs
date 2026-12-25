@@ -380,6 +380,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/projects/{id}", axum::routing::delete(delete_project))
         .route("/api/projects/{id}/settings", put(project_settings))
         .route("/api/settings", get(get_settings).put(put_settings))
+        .route("/api/consigne-agents", get(get_agent_guidance))
         .route("/api/projects/{id}/journal", get(journal))
         .route("/api/harnesses", get(list_agents))
         .route("/api/harnesses/scan", post(scan_agents))
@@ -427,6 +428,14 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/projects/{id}/cartes/{carte}/emettre",
             post(cartes::api::emettre),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/appeler",
+            post(cartes::api::appeler),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/repondre",
+            post(cartes::api::repondre),
         )
         .route(
             "/api/projects/{id}/cartes/{carte}/ecouter",
@@ -834,6 +843,12 @@ async fn get_settings(State(s): State<AppState>) -> Result<Json<Settings>, ApiEr
     Ok(Json(s.store().settings()?))
 }
 
+/// La consigne que Binome donne d'office aux agents, que les réglages montrent
+/// et laissent récrire.
+async fn get_agent_guidance() -> Json<serde_json::Value> {
+    Json(serde_json::json!({ "texte": heritage::DEFAULT_AGENT_GUIDANCE }))
+}
+
 /// Enregistre les réglages et les applique : un agent coché est contacté.
 async fn put_settings(
     State(s): State<AppState>,
@@ -846,6 +861,7 @@ async fn put_settings(
     heritage::validate_observation_delay(settings.observation_delay)
         .map_err(ApiError::BadRequest)?;
     heritage::validate_bus_rate(settings.bus_rate).map_err(ApiError::BadRequest)?;
+    heritage::validate_agent_guidance(&settings.agent_guidance).map_err(ApiError::BadRequest)?;
     heritage::validate_images(&settings).map_err(ApiError::BadRequest)?;
     heritage::validate_flows(&settings).map_err(ApiError::BadRequest)?;
     binome_core::fichiers::verifier_dossier_depot(&settings.drop_folder)

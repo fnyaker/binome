@@ -200,7 +200,11 @@ fn signaler(room: &Room, carte: &str, c: &cartes::Carte, erreur: Erreur) {
     }
     .lieu();
     let premiere = room.cartes.erreur(carte, erreur.clone());
-    if premiere && let Some(createur) = &c.createur {
+    // L'agent qui essaie la carte lit l'erreur dans la réponse de son outil.
+    if premiere
+        && !room.essais.en_cours(carte)
+        && let Some(createur) = &c.createur
+    {
         let chat = room.chat();
         if chat
             .project()
@@ -229,14 +233,17 @@ fn refus_du_bus(room: &Room, carte: &str, c: &cartes::Carte, r: BusRefus) -> Ref
         BusRefus::Invalide(_) => StatusCode::BAD_REQUEST,
         BusRefus::Interdit(_) => StatusCode::FORBIDDEN,
         BusRefus::Debit(_) => StatusCode::TOO_MANY_REQUESTS,
+        BusRefus::SansReponse(_) => StatusCode::GATEWAY_TIMEOUT,
+        BusRefus::Echec(_) => StatusCode::BAD_GATEWAY,
     };
+    // Une question sans réponse, ou refusée par l'autre carte, n'est pas une
+    // faute de celle-ci : son code la reçoit et en fait ce qu'il veut.
+    let faute = !matches!(r, BusRefus::SansReponse(_) | BusRefus::Echec(_));
     let texte = r.texte();
-    signaler(
-        room,
-        carte,
-        c,
-        Erreur::nouvelle(&texte, Some("bus"), None, None, None),
-    );
+    if faute {
+        let erreur = Erreur::nouvelle(&texte, Some("bus"), None, None, None);
+        signaler(room, carte, c, erreur);
+    }
     Refus(statut, texte)
 }
 
@@ -264,23 +271,83 @@ pub(crate) async fn emettre(
 }
 
 #[derive(Deserialize)]
+pub(crate) struct Appel {
+    #[serde(default)]
+    sujet: String,
+    #[serde(default)]
+    donnees: Value,
+    portee: Option<String>,
+    delai: Option<u64>,
+}
+
+/// `POST …/appeler` : `binome.appeler(sujet, donnees, options)`. Attend la
+/// première réponse d'une autre carte : `{ donnees }`.
+pub(crate) async fn appeler(
+    State(s): State<AppState>,
+    Path((projet, carte)): Path<(String, String)>,
+    Json(a): Json<Appel>,
+) -> Result<Json<Value>, Refus> {
+    let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    let reponse = room
+        .appeler(
+            Auteur::Carte(&c),
+            &a.sujet,
+            a.donnees,
+            a.portee.as_deref(),
+            a.delai,
+        )
+        .await
+        .map_err(|r| refus_du_bus(&room, &carte, &c, r))?;
+    Ok(Json(json!({ "donnees": reponse })))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Reponse {
+    appel: u64,
+    #[serde(default)]
+    donnees: Value,
+    /// La carte n'a pas su répondre, et pourquoi.
+    erreur: Option<String>,
+}
+
+/// `POST …/repondre` : la réponse d'une carte (`binome.repondre`). `prise` :
+/// `false` si une autre l'a devancée.
+pub(crate) async fn repondre(
+    State(s): State<AppState>,
+    Path((projet, carte)): Path<(String, String)>,
+    Json(r): Json<Reponse>,
+) -> Result<Json<Value>, Refus> {
+    let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    let prise = room
+        .repondre(&c, r.appel, r.erreur.map_or(Ok(r.donnees), Err))
+        .map_err(|r| refus_du_bus(&room, &carte, &c, r))?;
+    Ok(Json(json!({ "prise": prise })))
+}
+
+#[derive(Deserialize)]
 pub(crate) struct Ecoute {
     #[serde(default)]
     sujet: String,
+    /// Combien d'événements passés rendre aussi.
+    #[serde(default)]
+    historique: usize,
 }
 
-/// `GET …/ecouter?sujet=…` : `binome.ecouter(sujet, f)`. Rend la dernière
-/// valeur du sujet que la carte peut voir (`null` : aucune).
+/// `GET …/ecouter?sujet=…&historique=n` : `binome.ecouter(sujet, f)` et
+/// `binome.historique(sujet, n)`. Rend la dernière valeur du sujet que la
+/// carte peut voir (`null` : aucune) et ses derniers événements.
 pub(crate) async fn ecouter(
     State(s): State<AppState>,
     Path((projet, carte)): Path<(String, String)>,
     Query(q): Query<Ecoute>,
 ) -> Result<Json<Value>, Refus> {
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
-    let derniere = room
-        .derniere_pour(&c, &q.sujet)
+    let (derniere, historique) = room
+        .sujet_pour(&c, &q.sujet, q.historique)
         .map_err(|r| refus_du_bus(&room, &carte, &c, r))?;
-    Ok(Json(json!({ "derniere": derniere })))
+    Ok(Json(
+        json!({ "derniere": derniere, "historique": historique }),
+    ))
 }
 
 #[derive(Deserialize)]

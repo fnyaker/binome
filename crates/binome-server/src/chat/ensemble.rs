@@ -26,6 +26,8 @@ const EXTRAIT_FIN: usize = 3000;
 pub(super) struct Vu {
     /// Les agents du projet, tels qu'on les lui a présentés.
     pub(super) agents: Vec<String>,
+    /// La consigne de travail qu'il a reçue.
+    pub(super) consigne: String,
     /// Les canaux où il a déjà travaillé.
     canaux: HashSet<String>,
     /// Les messages qu'il connaît.
@@ -42,6 +44,18 @@ impl Vu {
         Some(format!(
             "Les agents du projet sont maintenant : {}.",
             agents.join(", ")
+        ))
+    }
+
+    /// Ce qu'il faut lui dire si l'humain a changé la consigne depuis : elle
+    /// compte dès le message suivant, sans session neuve.
+    pub(super) fn nouvelle_consigne(&mut self, consigne: &str) -> Option<String> {
+        if self.consigne == consigne {
+            return None;
+        }
+        self.consigne = consigne.to_string();
+        Some(format!(
+            "Ta façon de travailler a changé, suis maintenant ceci :\n\n{consigne}"
         ))
     }
 }
@@ -69,26 +83,10 @@ pub(super) fn demandeurs(
     out
 }
 
-/// Ce que la consigne dit de la façon de travailler avec l'humain, et avec
-/// les autres agents quand il y en a (`equipe`).
-pub(super) fn consigne(human: &str, equipe: bool, tools: bool) -> String {
-    let mut text = format!(
-        " Tu travailles avec {human}, pas à sa place : on te suit en direct. Avant de commencer, dis en une phrase ce que tu vas faire. Pendant le travail, signale en une phrase chaque étape finie, chaque surprise et chaque changement d'idée, au moment où ils arrivent, sans tout garder pour la fin. Pour un travail en plusieurs étapes, tiens à jour ta liste de tâches : elle s'affiche dans le fil. Si un choix change le résultat, présente deux ou trois options avec ta préférence et attends la réponse ; sinon avance, et dis ce que tu as choisi."
-    );
-    if tools {
-        text.push_str(
-            " Le canevas est votre espace commun : lis-le avant de commencer, et mets-y ce qui doit rester (plan, décisions, résultats), pas seulement dans le fil.",
-        );
-    }
-    if equipe {
-        text.push_str(
-            " Les autres agents sont tes collègues. Avant un travail en plusieurs parties, vois ce que chacun peut prendre et partage-le ; fais relire par un autre ce qui compte avant de le rendre ; ne refais pas ce qu'un autre a fait. Une demande à un agent dit le but, les fichiers utiles et le résultat attendu. Sa réponse te revient d'elle-même, et la tienne revient à qui te sollicite : inutile de vous mentionner pour répondre, ni d'écrire pour seulement remercier. Quand les réponses sont là, fais-en la synthèse pour l'humain.",
-        );
-        if tools {
-            text.push_str(" lister_agents dit qui est libre.");
-        }
-    }
-    text
+/// La façon de travailler donnée à l'agent (réglage `agentGuidance`, à trois
+/// niveaux), avec le nom de l'humain.
+pub(super) fn consigne(texte: &str, human: &str) -> String {
+    texte.trim().replace("{humain}", human)
 }
 
 /// Ce qui sépare le texte déjà écrit (`raw`) de ce qui suit un outil : un
@@ -277,15 +275,21 @@ mod tests {
     }
 
     #[test]
-    fn the_instruction_only_speaks_of_what_the_agent_has() {
-        let seul = consigne("Maître", false, false);
-        assert!(seul.starts_with(" Tu travailles avec Maître"), "{seul}");
-        assert!(!seul.contains("canevas") && !seul.contains("collègues"));
-        let outils = consigne("Maître", false, true);
-        assert!(outils.contains("canevas") && !outils.contains("collègues"));
-        let equipe = consigne("Maître", true, false);
-        assert!(equipe.contains("collègues") && !equipe.contains("lister_agents"));
-        assert!(consigne("Maître", true, true).ends_with("lister_agents dit qui est libre."));
+    fn the_guidance_names_the_human_and_is_told_again_when_it_changes() {
+        assert_eq!(
+            consigne("\nAide {humain}, avec {humain}.\n", "Maître"),
+            "Aide Maître, avec Maître."
+        );
+        let mut vu = Vu {
+            consigne: "A".into(),
+            ..Default::default()
+        };
+        assert_eq!(vu.nouvelle_consigne("A"), None);
+        assert_eq!(
+            vu.nouvelle_consigne("B").as_deref(),
+            Some("Ta façon de travailler a changé, suis maintenant ceci :\n\nB")
+        );
+        assert_eq!(vu.nouvelle_consigne("B"), None);
     }
 
     #[test]

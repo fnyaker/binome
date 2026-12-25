@@ -74,6 +74,8 @@ export interface PropsCarte {
   onEchap?: () => void;
   /** Ctrl+Z pressé dans la carte, hors d'un champ. */
   onAnnuler?: (retablir: boolean) => void;
+  /** Sa page est chargée. */
+  onPret?: () => void;
 }
 
 export default function CarteVue(props: PropsCarte) {
@@ -114,6 +116,11 @@ export default function CarteVue(props: PropsCarte) {
     hote.erreur({ message: "La carte ne répondait plus.", champ: "page" });
   };
 
+  /** Le moteur range lui-même un refus du bus (champ bus) : l'en-tête le montre. */
+  const refusDuBus = (e: Error): never => {
+    setErreurs((l) => [...l, { message: e.message, champ: "bus" }]);
+    throw e;
+  };
   const hote: Hote = {
     manifeste: () => manifesteDe(el() ?? {}),
     ecrireEtat: (cle, valeur) => sync.edit((d) => S.ecrireEtatCarte(d, props.id, cle, valeur), "état de la carte", props.id),
@@ -123,17 +130,13 @@ export default function CarteVue(props: PropsCarte) {
     modifier: (element, champs) => api.carte.modifier(sync.projectId, props.id, element, champs),
     demander: (question, agent) => api.carte.demander(sync.projectId, props.id, question, agent),
     lancerFlux: (nom, entree) => lancerDeCarte(sync, props.id, nom, entree),
-    // Le moteur range lui-même un refus du bus (champ bus) : l'en-tête le montre.
     emettre: (sujet, donnees, portee) =>
-      api.carte.emettre(sync.projectId, props.id, sujet, donnees, portee).catch((e: Error) => {
-        setErreurs((l) => [...l, { message: e.message, champ: "bus" }]);
-        throw e;
-      }),
-    ecouter: (sujet) =>
-      api.carte.ecouter(sync.projectId, props.id, sujet).catch((e: Error) => {
-        setErreurs((l) => [...l, { message: e.message, champ: "bus" }]);
-        throw e;
-      }),
+      api.carte.emettre(sync.projectId, props.id, sujet, donnees, portee).catch(refusDuBus),
+    ecouter: (sujet) => api.carte.ecouter(sync.projectId, props.id, sujet).catch(refusDuBus),
+    historique: (sujet, nombre) => api.carte.historique(sync.projectId, props.id, sujet, nombre).catch(refusDuBus),
+    // Sans réponse, ce n'est pas une faute de la carte : à elle d'en décider.
+    appeler: (sujet, donnees, options) => api.carte.appeler(sync.projectId, props.id, sujet, donnees, options),
+    repondre: (appel, reponse) => api.carte.repondre(sync.projectId, props.id, appel, reponse).catch(refusDuBus),
     erreur: (e) => {
       setErreurs((l) => [...l, e]);
       api.carte.erreur(sync.projectId, props.id, e).catch(() => {});
@@ -153,6 +156,7 @@ export default function CarteVue(props: PropsCarte) {
       garde.battement();
       pont.envoyerEtat(el()?.etat ?? {});
       pont.envoyerTheme(themeCourant());
+      props.onPret?.();
     },
   };
   const pont = creerPontHote(hote, () => cadre?.contentWindow ?? null);
@@ -230,6 +234,7 @@ export default function CarteVue(props: PropsCarte) {
   });
   onCleanup(() => {
     window.removeEventListener("message", surMessage);
+    pont.fermer();
     finBus();
     finFichiers();
     surTheme.disconnect();

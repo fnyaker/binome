@@ -3,6 +3,7 @@ import { For, Show, createSignal } from "solid-js";
 import { Limit, LocalServer, NetworkCatalog, Overrides, ProjectAgent, Settings } from "../api";
 import { condenseurs } from "../conversation";
 import { Cle, Reglage, afficher, ecrire, etat, lire, majuscule, origine, parTheme, reglagesDe } from "../heritage";
+import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import ChampContexte from "./ChampContexte";
 import { Choix, Nombre } from "./Champs";
 import Ligne, { Groupe, type Lien } from "./Ligne";
@@ -121,6 +122,8 @@ export default function ReglagesHerites(props: {
             onChange={(ev) => changer(r.cle, ev.currentTarget.value.trim() || undefined)}
           />
         );
+      case "consigne":
+        return <ChampConsigne {...commun} valeur={String(e().valeur)} onChange={(v) => changer(r.cle, v)} />;
       case "domaines":
         return <DomainesField {...commun} value={e().valeur as string[]} onChange={(d) => changer(r.cle, d)} />;
     }
@@ -132,8 +135,8 @@ export default function ReglagesHerites(props: {
       <Ligne
         nom={court}
         cle={r.libelle}
-        aide={r.sorte === "domaines" ? "Un par ligne." : undefined}
-        large={r.sorte === "listes"}
+        aide={r.sorte === "domaines" ? "Un par ligne." : r.sorte === "consigne" ? AIDE_CONSIGNE : undefined}
+        large={r.sorte === "listes" || r.sorte === "consigne"}
         sansChamp={r.sorte === "listes"}
         refus={refus()?.cle === r.cle ? refus()!.texte : null}
         donnees={{

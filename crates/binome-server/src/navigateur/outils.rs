@@ -39,6 +39,7 @@ const ACTIONS: [&str; 14] = [
 pub(crate) fn tool_list() -> Vec<Value> {
     let taille = json!({ "type": "string", "enum": page::TAILLES.map(|t| t.nom), "description": "L'écran : pc (au départ), tablette ou telephone." });
     vec![
+        super::essai::outil(),
         json!({
             "name": "ouvrir_page",
             "description": "Ouvre une page dans ton navigateur, un vrai Chromium que l'humain voit en direct dans une carte. Donne « adresse », ou « recette » pour l'application que sert une recette du projet (la bonne façon d'essayer ce que tu fais). Un site nouveau se demande à l'humain : l'appel attend sa réponse. Rend la page en texte, comme lire_page.",
@@ -245,6 +246,10 @@ pub(crate) async fn call(
     let session = || ouvert(room.navigateurs.de(agent));
     let mut png = None;
     let texte = match nom {
+        "essayer_carte" => super::essai::essayer(s, room, agent, args).await.map(|r| {
+            png = r.png;
+            r.texte
+        }),
         "ouvrir_page" => ouvrir(s, room, agent, args).await,
         "agir_page" => match session() {
             Ok(n) => agir(&n, args).await,

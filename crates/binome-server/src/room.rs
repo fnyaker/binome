@@ -57,6 +57,8 @@ pub struct Room {
     pub(crate) cartes: crate::cartes::Suivi,
     /// Le bus d'événements des cartes : dernières valeurs, historique, débit.
     pub(crate) bus: Mutex<binome_core::bus::Bus>,
+    /// Les questions entre cartes qui attendent leur réponse.
+    pub(crate) questions: crate::bus::Questions,
     /// La surveillance des fichiers que lisent les cartes.
     pub(crate) liens: crate::cartes::fichiers::Liens,
     /// Les captures d'écran qui attendent dans le compositeur.
@@ -67,6 +69,8 @@ pub struct Room {
     pub(crate) navigateurs: crate::navigateur::Navigateurs,
     /// Les flux de travail en marche (voir `docs/flux.md`).
     pub(crate) flux: crate::flux::Marches,
+    /// Les cartes que des agents essaient (outil `essayer_carte`).
+    pub(crate) essais: crate::navigateur::essai::Essais,
 }
 
 /// La version du document, telle que Loro la lit dans le navigateur.
@@ -137,11 +141,13 @@ impl Room {
             spawned: Mutex::new(HashMap::new()),
             cartes: Default::default(),
             bus: Mutex::new(bus),
+            questions: Default::default(),
             liens: Default::default(),
             captures: Default::default(),
             atelier: Default::default(),
             navigateurs: Default::default(),
             flux: Default::default(),
+            essais: Default::default(),
         });
         room.regler_fichiers();
         room.retenir_les_taches();

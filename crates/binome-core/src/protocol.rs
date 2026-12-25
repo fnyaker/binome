@@ -1058,6 +1058,7 @@ mod tests {
                 portee: "projet".into(),
                 canevas: None,
                 horodatage: 12,
+                appel: false,
             },
             cartes: vec!["c2".into()],
         };

@@ -28,7 +28,7 @@ import { Choix } from "../Champs";
 import { OptionSelect } from "../HarnessSection";
 import Icone from "../Icone";
 import EssaiEtape from "./EssaiEtape";
-import { Case, ChoixElement, Declencheurs, Gabarit, ListeChamps, ListeTests, Reglage } from "./reglages";
+import { Case, ChoixElement, ChoixSujet, Declencheurs, Gabarit, ListeChamps, ListeTests, Reglage } from "./reglages";
 
 const JETABLE = "\u0000jetable";
 
@@ -465,7 +465,7 @@ export default function PanneauEtape(props: {
 
           <Match when={est("publier")}>
             <Reglage nom="Sujet" aide="Les cartes qui l'écoutent le reçoivent aussitôt." problemes={siens()} champ="sujet">
-              {(l) => <input {...l} class="mono" placeholder="projet/mon-sujet" value={texte("sujet")} onInput={(e) => regler({ sujet: e.currentTarget.value })} />}
+              {(l) => <ChoixSujet lien={l} projet={sync.state} valeur={texte("sujet")} onChange={(sujet) => regler({ sujet })} />}
             </Reglage>
             <Texte cle="donnees" nom="Données" lignes={3} placeholder="{{ precedent }}" />
             <Reglage nom="Pour qui">

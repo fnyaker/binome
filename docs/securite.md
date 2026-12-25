@@ -60,6 +60,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Voix : envoi automatique (`voiceAutoSend`) | `false` | oui | non |
 | Voix : maintenir pour parler (`voiceShortcut`) | `Ctrl+Space` | non | non |
 | Dossier des modèles (`modelsDir`) | `null` (`~/Binome/modeles`) | non | non |
+| Consigne des agents (`agentGuidance`, 20 000 caractères au plus, voir [conversation.md](conversation.md)) | vide : le texte de Binome | oui | oui |
 | Réseau des cartes (`cardNetwork`, voir [cartes.md](cartes.md) § 6) | `ask` (carte par carte) | oui (puis chaque canevas) | non (une carte est celle du projet) |
 | Historique du code des cartes (`cardHistory`) | `true` | oui | non |
 | Dossier des fichiers déposés (`dropFolder`, relatif au dossier de travail, sans `..` ni dossier caché, voir [cartes.md](cartes.md) § 14) | `deposes` | oui | non |

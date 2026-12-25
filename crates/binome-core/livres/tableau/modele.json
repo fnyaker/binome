@@ -1,9 +1,9 @@
 {
   "id": "tableau",
   "nom": "Tableau",
-  "version": 2,
+  "version": 3,
   "description": "Une table éditable : ses lignes sont dans la carte, dans un fichier CSV du projet, ou reçues d'une autre carte.",
-  "aide": "Sans fichier, chaque ligne est une clé de l'état : \"ligne:<id>\" vaut { \"ordre\": 1, \"valeurs\": { \"<id de colonne>\": valeur } } ; écris-la avec modifier_carte (etat), null la supprime. Avec le paramètre fichier, la table montre ce fichier CSV et le suit : modifie le fichier. Le paramètre publie donne le sujet du bus où la table envoie ses lignes à chaque changement ({ \"colonnes\": [\"<nom de colonne>\"], \"lignes\": [{ \"<nom de colonne>\": valeur }] }) ; ecoute celui dont elle montre les lignes, en lecture seule.",
+  "aide": "Sans fichier, chaque ligne est une clé de l'état : \"ligne:<id>\" vaut { \"ordre\": 1, \"valeurs\": { \"<id de colonne>\": valeur } } ; écris-la avec modifier_carte (etat), null la supprime. Avec le paramètre fichier, la table montre ce fichier CSV et le suit : modifie le fichier. Le paramètre publie donne le sujet du bus où la table envoie ses lignes à chaque changement (type table de guide_echanges) ; ecoute celui dont elle montre les lignes, en lecture seule. La ligne où est l'humain part sur le sujet selection (type selection, son premier nom rempli) et les lignes qui portent un nom choisi ailleurs sont marquées.",
   "largeur": 560,
   "hauteur": 360,
   "parametres": [
@@ -42,12 +42,19 @@
       "sorte": "sujet",
       "aide": "Facultatif : les autres cartes du projet qui écoutent ce sujet reçoivent les lignes."
     },
-    { "nom": "ecoute", "libelle": "Montrer les lignes du sujet", "sorte": "sujet", "aide": "Facultatif : la table est alors en lecture seule." }
+    { "nom": "ecoute", "libelle": "Montrer les lignes du sujet", "sorte": "sujet", "aide": "Facultatif : la table est alors en lecture seule." },
+    {
+      "nom": "selection",
+      "libelle": "Partager la ligne choisie sur le sujet",
+      "sorte": "sujet",
+      "defaut": "projet/selection",
+      "aide": "La ligne choisie se montre dans les autres cartes, et l'inverse. Vide : la table garde son choix pour elle."
+    }
   ],
   "manifeste": {
     "fichiers": ["{{fichier}}"],
     "fichiersEcrits": ["{{fichier}}"],
-    "publie": ["{{publie}}"],
-    "ecoute": ["{{ecoute}}"]
+    "publie": { "{{publie}}": "table", "{{selection}}": "selection" },
+    "ecoute": { "{{ecoute}}": "table", "{{selection}}": "selection" }
   }
 }

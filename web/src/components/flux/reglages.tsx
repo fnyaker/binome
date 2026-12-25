@@ -1,8 +1,9 @@
 // Les pièces du panneau d'une étape (docs/flux.md § 3) : un texte où citer des
 // valeurs, une liste de champs, des tests, ce qui lance le flux.
 
-import { For, Index, type JSX, Match, Show, Switch, createSignal } from "solid-js";
+import { For, Index, type JSX, Match, Show, Switch, createSignal, createUniqueId } from "solid-js";
 
+import { libelleSujet, sujetsDuProjet } from "../../cartes/echanges";
 import {
   type Champ,
   type Declencheur,
@@ -20,6 +21,27 @@ import type { ProjectJSON } from "../../schema";
 import { Choix } from "../Champs";
 import Icone from "../Icone";
 import { Champ as Etiquette, type Lien } from "../Ligne";
+
+/** Un sujet du bus : ceux des cartes du projet se proposent (docs/echanges.md). */
+export function ChoixSujet(props: { lien?: Partial<Lien>; label?: string; projet: ProjectJSON; valeur: string; onChange: (sujet: string) => void }) {
+  const liste = createUniqueId();
+  return (
+    <>
+      <input
+        {...props.lien}
+        aria-label={props.label}
+        class="mono"
+        placeholder="projet/mon-sujet"
+        list={liste}
+        value={props.valeur}
+        onInput={(e) => props.onChange(e.currentTarget.value)}
+      />
+      <datalist id={liste}>
+        <For each={sujetsDuProjet(props.projet.elements)}>{(s) => <option value={s.sujet}>{libelleSujet(s)}</option>}</For>
+      </datalist>
+    </>
+  );
+}
 
 /** Une valeur du panneau : son étiquette, une aide, et ce qui ne va pas. */
 export function Reglage(props: {
@@ -369,9 +391,7 @@ export function Declencheurs(props: { flux: Fiche; projet: ProjectJSON; agents: 
                   )}
                 </Match>
                 <Match when={de("evenement")}>
-                  {(x) => (
-                    <input aria-label="Sujet" class="mono" placeholder="projet/mon-sujet" value={x().sujet} onInput={(e) => changer(i, { sujet: e.currentTarget.value })} />
-                  )}
+                  {(x) => <ChoixSujet label="Sujet" projet={props.projet} valeur={x().sujet} onChange={(sujet) => changer(i, { sujet })} />}
                 </Match>
                 <Match when={de("element")}>
                   {(x) => <ChoixElement label="Élément surveillé" projet={props.projet} valeur={x().element} onChange={(element) => changer(i, { element })} />}

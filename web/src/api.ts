@@ -97,6 +97,8 @@ export interface Overrides {
   observationDelay?: number | null;
   /** Bus des cartes : événements par seconde et par carte. */
   busRate?: number | null;
+  /** La façon de travailler donnée aux agents ; vide : celle de Binome. */
+  agentGuidance?: string | null;
   /** Voix : projet seulement. */
   voiceEngine?: VoiceEngine | null;
   voiceModel?: string | null;
@@ -310,6 +312,8 @@ export interface Settings {
   observationDelay: number;
   /** Bus des cartes : événements par seconde et par carte (docs/cartes.md § 12). */
   busRate: number;
+  /** La façon de travailler donnée aux agents ; vide : celle de Binome (docs/conversation.md). */
+  agentGuidance: string;
   /** Qui transcrit la voix. */
   voiceEngine: VoiceEngine;
   /** `auto` : le premier modèle installé. */
@@ -720,6 +724,19 @@ export const carteApi = {
     appelCarte<{ derniere: unknown }>(routeCarte(projet, carte, `/ecouter?${new URLSearchParams({ sujet })}`)).then(
       (r) => r.derniere,
     ),
+  /** `binome.historique` : les derniers événements du sujet, le plus ancien d'abord. */
+  historique: (projet: string, carte: string, sujet: string, nombre: number) =>
+    appelCarte<{ historique: unknown[] }>(
+      routeCarte(projet, carte, `/ecouter?${new URLSearchParams({ sujet, historique: String(nombre) })}`),
+    ).then((r) => r.historique),
+  /** `binome.appeler` : la réponse d'une autre carte. */
+  appeler: (projet: string, carte: string, sujet: string, donnees: unknown, options: { delai?: number; portee?: string }) =>
+    appelCarte<{ donnees: unknown }>(routeCarte(projet, carte, "/appeler"), { sujet, donnees, ...options }).then(
+      (r) => r.donnees,
+    ),
+  /** `binome.repondre` : la réponse de la carte à une question. */
+  repondre: (projet: string, carte: string, appel: number, reponse: { donnees: unknown } | { erreur: string }) =>
+    appelCarte<void>(routeCarte(projet, carte, "/repondre"), { appel, ...reponse }),
   /** `binome.fichiers` : lire, l'adresse, lister, l'expression d'un motif (docs/cartes.md § 14). */
   fichiers: (projet: string, carte: string, op: string, q: Record<string, string>) =>
     appelCarte<unknown>(routeCarte(projet, carte, `/fichiers/${op}?${new URLSearchParams(q)}`)),
@@ -892,6 +909,8 @@ export const api = {
   scanHarnesses: () => call<void>("/api/harnesses/scan", { method: "POST" }),
   connectHarness: (id: string) => call<HarnessStatus>(`/api/harnesses/${id}/connect`, { method: "POST" }),
   settings: () => call<Settings>("/api/settings"),
+  /** La consigne que Binome donne d'office aux agents. */
+  consigneAgents: () => call<{ texte: string }>("/api/consigne-agents").then((r) => r.texte),
   saveSettings: (s: Settings) =>
     call<Settings>("/api/settings", { method: "PUT", body: JSON.stringify(s) }),
   projectSettings: (id: string, s: ProjectSettingsBody) =>

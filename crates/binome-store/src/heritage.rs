@@ -189,6 +189,10 @@ pub struct Overrides {
     /// `docs/cartes.md`, § 12).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bus_rate: Option<u32>,
+    /// La façon de travailler donnée aux agents ; vide : celle de Binome
+    /// (voir `docs/conversation.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_guidance: Option<String>,
     /// Voix (projet seulement, voir `docs/voix.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice_engine: Option<VoiceEngine>,
@@ -264,6 +268,8 @@ pub struct Effective {
     pub browser: BrowserAccess,
     pub observation_delay: u32,
     pub bus_rate: u32,
+    /// Jamais vide.
+    pub agent_guidance: String,
     pub voice_engine: VoiceEngine,
     pub voice_model: String,
     pub voice_language: String,
@@ -366,6 +372,18 @@ impl Settings {
                 &project.bus_rate,
                 agent.map(|a| &a.bus_rate),
             ),
+            agent_guidance: {
+                let texte = value(
+                    &self.agent_guidance,
+                    &project.agent_guidance,
+                    agent.map(|a| &a.agent_guidance),
+                );
+                if texte.trim().is_empty() {
+                    DEFAULT_AGENT_GUIDANCE.to_string()
+                } else {
+                    texte
+                }
+            },
             // La voix est celle du projet : le champ du fil s'adresse à
             // plusieurs agents à la fois.
             voice_engine: value(&self.voice_engine, &project.voice_engine, None),
@@ -453,6 +471,9 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
     if let Some(n) = o.bus_rate {
         validate_bus_rate(n)?;
     }
+    if let Some(texte) = &o.agent_guidance {
+        validate_agent_guidance(texte)?;
+    }
     if let Some(h) = o.backup_every {
         crate::settings::validate_backup_every(h)?;
     }
@@ -503,6 +524,23 @@ pub fn validate_bus_rate(n: u32) -> Result<(), String> {
     }
     Err(format!(
         "le débit du bus des cartes va de 1 à {MAX_BUS_RATE} événements par seconde"
+    ))
+}
+
+/// La façon de travailler donnée d'office aux agents ; `{humain}` y devient le
+/// nom de l'humain.
+pub const DEFAULT_AGENT_GUIDANCE: &str = include_str!("consigne.md");
+/// Longueur maximale d'une consigne, en caractères : elle part au début de
+/// chaque session.
+pub const MAX_AGENT_GUIDANCE: usize = 20_000;
+
+/// Vérifie une consigne des agents.
+pub fn validate_agent_guidance(texte: &str) -> Result<(), String> {
+    if texte.chars().count() <= MAX_AGENT_GUIDANCE {
+        return Ok(());
+    }
+    Err(format!(
+        "la consigne des agents fait {MAX_AGENT_GUIDANCE} caractères au plus"
     ))
 }
 
@@ -757,6 +795,53 @@ mod tests {
         assert_eq!(
             validate_observation_delay(99).unwrap_err(),
             "le délai des observations va de 100 ms à 3600000 ms (une heure)"
+        );
+    }
+
+    #[test]
+    fn the_guidance_is_binomes_unless_a_level_writes_its_own() {
+        let app = Settings::default();
+        assert_eq!(serde_json::to_value(&app).unwrap()["agentGuidance"], "");
+        let none = Overrides::default();
+        let de = |app: &Settings, p: &Overrides, a: Option<&Overrides>| {
+            app.effective(p, a).agent_guidance
+        };
+        assert_eq!(de(&app, &none, None), DEFAULT_AGENT_GUIDANCE);
+        // Ce qu'elle doit dire : le vrai canevas, pas de banc, les échanges standard.
+        for mot in [
+            "{humain}",
+            "vrai canevas",
+            "banc d'essai",
+            "essayer_carte",
+            "guide_echanges",
+        ] {
+            assert!(DEFAULT_AGENT_GUIDANCE.contains(mot), "{mot}");
+        }
+        let app = Settings {
+            agent_guidance: "Sois bref.".into(),
+            ..Settings::default()
+        };
+        let niveau = |t: &str| Overrides {
+            agent_guidance: Some(t.into()),
+            ..Overrides::default()
+        };
+        assert_eq!(de(&app, &none, None), "Sois bref.");
+        let projet = niveau("Projet.");
+        assert_eq!(de(&app, &projet, None), "Projet.");
+        assert_eq!(de(&app, &projet, Some(&none)), "Projet.");
+        assert_eq!(de(&app, &projet, Some(&niveau("Agent."))), "Agent.");
+        // Vide à un niveau : le texte de Binome, quoi que disent les autres.
+        assert_eq!(de(&app, &niveau(" "), None), DEFAULT_AGENT_GUIDANCE);
+        assert_eq!(
+            serde_json::to_value(niveau("x")).unwrap(),
+            serde_json::json!({ "agentGuidance": "x" })
+        );
+        let juste = "é".repeat(MAX_AGENT_GUIDANCE);
+        assert_eq!(validate_overrides(&niveau(&juste), true), Ok(()));
+        let trop = juste + "é";
+        assert_eq!(
+            validate_overrides(&niveau(&trop), false).unwrap_err(),
+            "la consigne des agents fait 20000 caractères au plus"
         );
     }
 

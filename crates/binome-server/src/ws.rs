@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Extension, Path, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::response::Response;
 use binome_core::protocol::{ClientMsg, Frame, Peer, ServerMsg, StopScope};
 use binome_core::{Actor, ActorKind};
@@ -19,20 +19,35 @@ use crate::{ApiError, AppState};
 
 static NEXT_CONN: AtomicU64 = AtomicU64::new(1);
 
+#[derive(serde::Deserialize)]
+pub struct Demande {
+    /// Le billet d'un essai de carte (voir `navigateur::essai`).
+    essai: Option<String>,
+}
+
 pub async fn upgrade(
     State(state): State<AppState>,
     Path(id): Path<String>,
     appareil: Option<Extension<Associe>>,
+    Query(q): Query<Demande>,
     ws: WebSocketUpgrade,
 ) -> Result<Response, ApiError> {
     let room = state.room(&id)?;
     let Some(coupee) = state.acces().coupure(appareil.map(|Extension(a)| a)) else {
         return Ok(refus_jeton());
     };
+    // La page où un agent essaie une carte agit en son nom.
+    let essayeur = match q.essai {
+        Some(billet) => match room.essais.agent(&billet) {
+            Some(agent) => Some(agent),
+            None => return Ok(refus_jeton()),
+        },
+        None => None,
+    };
     Ok(ws
         .max_message_size(64 * 1024 * 1024)
         .on_upgrade(move |socket| async move {
-            if let Err(e) = session(socket, room, state, coupee).await {
+            if let Err(e) = session(socket, room, state, essayeur, coupee).await {
                 tracing::debug!("connexion fermée : {e:#}");
             }
         }))
@@ -42,6 +57,7 @@ async fn session(
     socket: WebSocket,
     room: Arc<Room>,
     state: AppState,
+    essayeur: Option<Actor>,
     coupee: impl Future<Output = ()>,
 ) -> anyhow::Result<()> {
     tokio::pin!(coupee);
@@ -54,7 +70,7 @@ async fn session(
     };
     let actor = match hello {
         Ok(Some(Ok(Message::Text(t)))) => match serde_json::from_str::<ClientMsg>(&t)? {
-            ClientMsg::Hello { actor } => sanitize(actor),
+            ClientMsg::Hello { actor } => essayeur.clone().unwrap_or_else(|| sanitize(actor)),
             _ => anyhow::bail!("le premier message doit être hello"),
         },
         _ => anyhow::bail!("pas de hello"),
@@ -90,13 +106,16 @@ async fn session(
         Frame::Snapshot(room.snapshot()?).encode().into(),
     ))
     .await?;
-    room.set_peer(
-        conn,
-        Peer {
-            actor: actor.clone(),
-            state: serde_json::Value::Null,
-        },
-    );
+    // Une page d'essai n'est pas quelqu'un de plus devant le canevas.
+    if essayeur.is_none() {
+        room.set_peer(
+            conn,
+            Peer {
+                actor: actor.clone(),
+                state: serde_json::Value::Null,
+            },
+        );
+    }
     tracing::info!(projet = %room.id, acteur = %actor.name, "connexion");
 
     // 3. Boucle : messages du client d'un côté, diffusion de la salle de l'autre.

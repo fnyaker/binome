@@ -25,6 +25,7 @@ import AccentField from "./AccentField";
 import AccesSection from "./AccesSection";
 import AppareilSection from "./AppareilSection";
 import CapturesSection from "./CapturesSection";
+import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import { AIDE_RACCOURCI, Choix, Nombre, Raccourci } from "./Champs";
 import FluxSection from "./FluxSection";
 import FoldersSection from "./FoldersSection";
@@ -136,6 +137,11 @@ export default function SettingsDialog(props: { onClose: () => void }) {
         </p>
       </Show>
       <Groupe titre="Travail des agents">
+        <Ligne nom="Consigne des agents" aide={AIDE_CONSIGNE} large>
+          {(l) => (
+            <ChampConsigne {...l} valeur={s().agentGuidance} onChange={(agentGuidance) => save({ ...s(), agentGuidance })} />
+          )}
+        </Ligne>
         <Ligne nom="Échanges entre agents avant pause">
           {(l) => <Nombre {...l} min={1} valeur={s().relayLimit} onChange={(n) => save(withRelayLimit(s(), n))} />}
         </Ligne>
