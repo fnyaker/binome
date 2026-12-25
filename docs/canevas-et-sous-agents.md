@@ -207,8 +207,15 @@ touchés et de quoi annuler ces seules écritures.
 - **Agir sur la sélection** : Suppr, Ctrl+D (dupliquer), Ctrl+C / X / V (aussi
   d'un projet à l'autre), flèches (20 px) ; le clic droit ajoute « Mettre
   devant » et « Mettre derrière » (`z` de l'élément).
-- **Vue** : molette, fond ou bouton du milieu glissé, Ctrl+0 (100 %), Maj+1 (tout
-  voir). Elle est gardée par navigateur et par canevas (`web/src/vues.ts`). Si
+- **Vue** : deux doigts sur le touchpad la déplacent, pincer zoome vers le
+  pointeur, la molette de la souris zoome, le fond ou le bouton du milieu glissé
+  la déplace, Ctrl+0 (100 %), Maj+1 (tout voir). Le navigateur ne dit pas si un
+  défilement vient d'une molette ou d'un touchpad : Binome le devine au début de
+  chaque geste (`web/src/molette.ts`) ; s'il se trompe, « Défilement sur le
+  canevas » (Réglages, « Appareils ») tranche. Un geste commencé sur un texte ou
+  une liste qui défile les fait défiler sans pousser la vue. Au-dessus d'une
+  carte, pincer zoome le canevas (jamais la page du navigateur) et deux doigts le
+  déplacent quand la carte n'en fait rien ([cartes.md](cartes.md) § 4). Elle est gardée par navigateur et par canevas (`web/src/vues.ts`). Si
   rien n'est visible, un avis propose « Tout voir ».
 - **Annuler** (`web/src/annulation.ts`) : Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y, ses
   propres gestes seulement, chacun son étape ; un glissement en est une, la frappe

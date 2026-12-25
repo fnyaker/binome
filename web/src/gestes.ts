@@ -21,7 +21,7 @@ export const APPUI_LONG_MS = 450;
 /** En deçà, un doigt tremble : ce n'est pas un geste. */
 export const SEUIL_PX = 10;
 const ZOOM_MAX = 3;
-const ZOOM_MIN = 0.2;
+export const ZOOM_MIN = 0.2;
 /** Un petit écran voit le canevas de plus loin. */
 const ZOOM_MIN_DOIGT = 0.1;
 const MARGE = 16;
