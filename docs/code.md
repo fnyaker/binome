@@ -1,0 +1,143 @@
+# Code et Git (chantier 7)
+
+L'humain voit en direct ce que les agents changent dans les fichiers, revient
+en arrière, modifie lui-même, propose, cite, commente, puis commite et pousse.
+Tout se passe dans une carte « Code » du canevas (modèle `code`, manifeste
+`{ "code": true }`, comme l'Aperçu : l'interface la dessine elle-même).
+
+## 1. Ce que montre la carte
+
+Trois onglets à gauche, le contenu à droite (sur téléphone : l'un, puis l'autre,
+avec le bouton retour).
+
+| Onglet | Contenu |
+| --- | --- |
+| Fichiers | l'arbre du dossier de travail et des dossiers supplémentaires, dossier par dossier ; recherche par nom et dans le texte ; créer, renommer, supprimer |
+| Changements | les versions, la plus récente en haut : « Assistant, 14:32, 3 fichiers, +40 −12 », « Toi », « Hors de Binome » ; une version s'ouvre sur ses fichiers et leurs différences |
+| Git | la branche, les fichiers modifiés depuis le dernier commit, le message, « Commiter », « Pousser », les derniers commits |
+
+- **En direct.** Un fichier ouvert suit le disque. « Suivre » (allumé au
+  départ) ouvre le fichier que l'agent vient de changer, sauf si l'humain a une
+  modification non enregistrée. Dans le fil, un fichier touché par un outil
+  s'ouvre dans la carte d'un clic.
+- **Vide.** Dossier vide : « Demander à un agent » ou « Créer un fichier ».
+  Aucun changement : dit ce qui s'y rangera. Pas de dépôt Git : « Créer le dépôt ».
+- Ce que `.gitignore` écarte ne se montre pas ; un binaire ou un fichier de
+  plus de 1 Mio se liste sans s'ouvrir (une image s'affiche).
+
+## 2. Versions
+
+Binome garde lui-même l'avant et l'après de chaque fichier changé, sans Git et
+sans toucher au dépôt du projet : `<projet>/versions/` (contenus compressés,
+rangés par empreinte SHA-256, et `versions.sqlite`). Le dossier n'entre pas
+dans les sauvegardes.
+
+- **Quand.** Au début d'un tour, ce qui a changé depuis la dernière mesure
+  devient une version « Hors de Binome ». À la fin du tour (réussi, arrêté ou
+  en erreur), ce qui a changé devient une version de l'agent, liée à son
+  message. Un enregistrement de l'humain est une version à lui ; deux à moins
+  de deux minutes, sur le même fichier, n'en font qu'une.
+- **À qui.** Un seul agent au travail : à lui. Plusieurs : à celui dont un outil a
+  cité le fichier (`locations` et `diff` d'ACP) ; sinon l'auteur est
+  « Plusieurs agents ».
+- **Quoi.** Les fichiers du dossier de travail et des dossiers en écriture,
+  hors `.gitignore`, `.git` et dossiers fabriqués (`node_modules`, `target`…).
+  Au-delà de 1 Mio, ou binaire au-delà de 5 Mio : le changement se note, pas le contenu.
+- **Revenir.** « Annuler cette version » remet l'avant de chaque fichier, ou d'un
+  seul. Un fichier changé depuis est fusionné ; si la fusion a un conflit, il
+  est laissé tel quel et la carte le dit. Un retour est lui-même une version,
+  donc s'annule. « Annuler ce changement » de l'Aperçu fait ce retour pour le
+  dernier tour de l'agent, et le prévient.
+- **Place.** `codeHistory` (Mo, défaut 300, `0` : ne rien garder), application puis
+  projet. Les plus anciennes partent d'abord.
+
+## 3. Modifier, proposer, citer, commenter
+
+- **Modifier.** L'humain écrit et enregistre (Ctrl+S). Si le fichier a changé entre-temps, le
+  moteur fusionne à trois ; en cas de conflit, la carte montre les deux et
+  l'humain choisit. Au tour suivant, chaque agent reçoit la liste des fichiers
+  que l'humain a changés depuis son dernier tour.
+- **Proposer.** Au lieu d'enregistrer : « Proposer à… » envoie la différence et un
+  mot à un agent. Il répond par `repondre_proposition { id, decision:
+  "appliquer" | "refuser", message? }` ; appliquée, c'est Binome qui fusionne.
+  La proposition garde son état (en attente, appliquée, refusée, retirée).
+- **Revoir.** Dans une différence, chaque bloc se garde ou se rejette ; un rejet remet
+  l'avant de ce bloc.
+- **Citer.** Des lignes choisies, « Citer dans le fil » : une pastille
+  `src/a.rs:L10-24` se joint au message, avec le passage.
+- **Commenter.** Un mot sur des lignes part, avec le passage, au dernier agent qui a changé
+  le fichier (ou à l'agent choisi).
+
+## 4. Git
+
+Un agent peut écrire dans `.git` : la configuration et les crochets d'un dépôt
+lancent des programmes. **Git ne tourne donc jamais sur le PC dans le dossier
+du projet quand les agents sont en conteneur** : il tourne dans un conteneur du
+projet, sans réseau, comme une recette. Sans conteneur, l'agent a déjà les
+droits de l'humain : Git tourne sur le PC.
+
+- **Commiter** : l'humain choisit les fichiers et écrit le message. Auteur : son identité
+  Git (`git config --global user.name`, `user.email` du PC, demandée si elle
+  manque). Un commit demandé par un agent ajoute `Co-authored-by: <agent> <agent@binome.local>`.
+- **Pousser** : les accès sont sur le PC, pas dans le conteneur. Le conteneur rend un
+  paquet (`git bundle`) des commits ; Binome l'ouvre dans un dépôt nu à lui, vide de
+  toute configuration du projet, et pousse de là. Seules les adresses `https://`,
+  `ssh://` et `utilisateur@hôte:chemin` sont admises. Jamais de `--force`.
+- **Agents.** Outils `commiter { message, fichiers? }` et `pousser { }`. Approbations
+  `commit` et `push`, « demander à chaque fois » par défaut : la carte dit les fichiers et le
+  message, ou l'adresse, la branche et les commits. La consigne dit de passer
+  par eux.
+
+## 5. API
+
+Sous `/api/projects/{id}/code`. JSON camelCase ; une erreur est un texte français.
+Un `chemin` suit `binome_core::fichiers::Chemin` (`src/a.rs`, `/dossiers/Docs/b.md`).
+
+```ts
+type Auteur = { sorte: "agent" | "humain" | "dehors"; id: string | null; nom: string };
+type Genre = "cree" | "modifie" | "supprime";
+type Changement = { chemin: string; genre: Genre; plus: number; moins: number; garde: boolean };
+type Version = { id: number; quand: string; auteur: Auteur; message: string | null; titre: string; fichiers: Changement[] };
+type Entree = { nom: string; chemin: string; dossier: boolean; ecriture: boolean; taille: number; sorte: "texte" | "image" | "binaire" | "gros" | null };
+type Fichier = { chemin: string; texte: string | null; empreinte: string; ecriture: boolean; sorte: Entree["sorte"]; dernier: Auteur | null };
+type Paire = { avant: string | null; apres: string | null; garde: boolean };
+type Proposition = { id: number; chemin: string; commentaire: string; agent: string; etat: "attente" | "appliquee" | "refusee" | "retiree"; reponse: string | null; quand: string; plus: number; moins: number };
+type EtatGit = {
+  etat: "absent" | "pret" | "erreur"; raison: string | null;
+  branche: string | null; branches: string[];
+  distant: { nom: string; adresse: string } | null; avance: number; retard: number;
+  fichiers: { chemin: string; genre: Genre | "renomme" | "conflit"; de: string | null }[];
+  commits: { id: string; titre: string; auteur: string; quand: string; pousse: boolean }[];
+  identite: { nom: string; email: string } | null;
+};
+```
+
+| Route | Rôle |
+| --- | --- |
+| `GET dossier?chemin=` | `{ entrees: Entree[], tronque: boolean }` (racine : chemin vide ; elle liste aussi les dossiers supplémentaires, `/dossiers/<nom>`) |
+| `GET fichier?chemin=` | `Fichier` |
+| `PUT fichier` `{ chemin, texte, base: { texte, empreinte } \| null, nom }` | `{ empreinte }` ; 409 `{ disque: Fichier, fusion: { texte, conflits: number } }` ; `base: null` : création, 409 s'il existe |
+| `POST renommer` `{ de, vers, nom }`, `DELETE fichier?chemin=&nom=` | rien |
+| `GET chercher?q=&casse=` | `{ noms: string[], lignes: { chemin, ligne, texte }[], tronque }` (500 au plus) |
+| `GET versions?chemin=&avant=&limite=` | `Version[]` (`avant` : id, pour la suite) |
+| `GET versions/{v}/fichier?chemin=` | `Paire` |
+| `POST versions/{v}/annuler` `{ chemins: string[] \| null, nom }` | `{ faits: string[], refuses: { chemin, raison }[] }` |
+| `GET propositions`, `POST propositions` `{ chemin, base, texte, commentaire, agent, nom }`, `DELETE propositions/{p}` | `Proposition[]`, `Proposition`, rien |
+| `GET git` | `EtatGit` |
+| `GET git/fichier?chemin=` | `Paire` (dernier commit, disque) |
+| `GET git/commits/{id}` | `{ message, fichiers: Changement[] }` |
+| `GET git/commits/{id}/fichier?chemin=` | `Paire` |
+| `POST git/depot`, `POST git/branche` `{ nom, creer }` | `EtatGit` |
+| `POST git/commit` `{ message, chemins, identite? }`, `POST git/pousser` `{ adresse? }` | `EtatGit` |
+
+WebSocket, moteur → clients : `{ type: "code", fichiers: string[] | null, versions: boolean, git: boolean, propositions: boolean }`
+(`fichiers` : ce qui a changé sur le disque, `null` : beaucoup, tout relire). La
+surveillance ne tourne que si une carte Code existe ou qu'une version se mesure.
+
+L'activité d'un outil gagne `files: string[]` (absent : aucun) : les fichiers qu'il a cités.
+Un `ContextItem` gagne la sorte `code` (`id` et `title` : `src/a.rs:L10-24`, le passage dans son texte).
+
+## 6. Pas dans cette livraison
+
+Un worktree par agent (il sert au tournoi et aux tests en parallèle, chantiers 16
+et 23b), la carte Terminal, les diagnostics de langage (LSP), `git pull`.
