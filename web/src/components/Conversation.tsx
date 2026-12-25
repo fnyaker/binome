@@ -7,6 +7,7 @@ import { type MicroOuvert, microTenu, ouvrirMicro, propose, setPropose, tenirMic
 import { REGLAGES_CHANGES } from "../securite";
 import type { ProjectSync } from "../sync";
 import { erreurMicro } from "../voix";
+import Icone from "./Icone";
 import PropositionModele from "./PropositionModele";
 
 const MODES: { valeur: Mode; libelle: string; aide: string }[] = [
@@ -152,14 +153,15 @@ export default function Conversation(props: {
     <Show when={status.latest?.settings.engine === "binome"}>
       <button
         ref={bouton}
-        class="converser ghost"
+        class="converser icon"
         classList={{ recording: ouverte() }}
+        aria-label={ouverte() ? "Fermer le micro" : "Converser"}
         aria-pressed={ouverte()}
         disabled={microTenu() === "dictee"}
         title="Converser : le micro reste ouvert, chaque demande part seule quand tu te tais"
         onClick={() => (ouverte() ? finir() : void ouvrir())}
       >
-        {ouverte() ? "Fermer le micro" : "Converser"}
+        <Icone nom={ouverte() ? "stop" : "voix"} />
       </button>
       <Show when={ennui()}>
         <Portal mount={props.place}>

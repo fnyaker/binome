@@ -27,7 +27,7 @@ Un dossier ordinaire par sauvegarde, lisible sans Binome :
   lui-même. Sur un disque sans liens, le fichier est copié.
 - Les liens symboliques sont copiés tels quels, jamais suivis.
 - `node_modules`, `target`, `.venv`, `venv`, `__pycache__` et `.cache` sont
-  laissés de côté (réglage « Dossiers à laisser de côté ») : ils se reconstruisent.
+  laissés de côté (réglage « Jamais sauvegardés ») : ils se reconstruisent.
 - Un fichier illisible est nommé dans la fiche, il n'arrête pas la sauvegarde.
 - **La copie est relue** avant d'être gardée : index, document et journal. Un
   projet abîmé ne produit donc pas de sauvegarde et ne pousse pas les bonnes
@@ -51,7 +51,7 @@ l'autre. Après une sauvegarde, restent : celles des dernières 24 h, la derniè
 de chacun des 7 derniers jours sauvegardés, la dernière de chacune des 4
 dernières semaines sauvegardées. Un projet laissé un an garde les siennes.
 
-Réglages (Réglages, « Sauvegardes ») : intervalle et fichiers du projet, que
+Réglages (rubrique « Dossiers et sauvegardes ») : intervalle et fichiers du projet, que
 chaque projet peut remplacer ; dossier, durées et noms exclus. Le dossier ne
 peut pas être dans celui des projets, et ne peut pas être partagé avec un
 agent.

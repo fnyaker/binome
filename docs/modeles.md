@@ -89,9 +89,12 @@ fichier `.csv` ou `.tsv` déposé dans le canevas s'ouvre ainsi.
 **Aperçu.** L'application du projet en marche ; pas de code, l'interface la
 dessine (voir [apercu.md](apercu.md)).
 
+**Navigateur.** Le vrai navigateur que pilotent les agents, en direct ; pas de
+code non plus (voir [navigateur.md](navigateur.md)).
+
 ## 5. Interface
 
-« + Modèle » ouvre la bibliothèque : poser, ou effacer un modèle du projet ou
+« Modèle » ouvre la bibliothèque : poser, ou effacer un modèle du projet ou
 commun. « Réglages », sur une carte, montre ses paramètres, sa mise à jour et
 « Garder comme modèle » (du projet, ou de tous les projets).
 

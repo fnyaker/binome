@@ -1,0 +1,205 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`rubriques des deux fenêtres > application, sur le PC : le plan 1`] = `
+"Général [general, reglages]
+  Ton nom | pseudo
+  Thème | encre papier sombre clair apparence
+  Accent | couleur
+Agents et modèles [agents, agent]
+  Harness | modèle effort contexte max compacter détection par défaut claude codex opencode
+  Les agents écrivent | suggestion directe
+  Échanges entre agents avant pause | relais garde-fou
+  Sous-agents par agent | 
+  Délai des observations (ms) | 
+Sécurité et conteneurs [securite, bouclier]
+  Approbation : Autorisation du harness | permission autoriser demander
+  Approbation : Suppression | permission autoriser demander
+  Approbation : Push Git | permission autoriser demander
+  Approbation : Accès réseau nouveau | permission autoriser demander
+  Approbation : Flux créé par un agent | permission autoriser demander
+  Approbation : Écriture d'une carte | permission autoriser demander
+  Conteneurs | podman docker isolation
+  Processeurs par conteneur | cpu cœurs limite
+  Mémoire par conteneur (Mo) | ram limite
+  Raccourci de l'arrêt d'urgence | clavier touche stop
+Réseau [reseau, reseau]
+  Réseau des conteneurs | liste blanche noire illimité internet
+  Listes cochées | npm pypi github domaines
+  Domaines autorisés | 
+  Domaines bloqués | 
+  Navigateur des agents | chromium site web internet
+Secrets [secrets, cle]
+  Secrets de l'application | jeton clé api token mot de passe
+Serveurs MCP [mcp, prise]
+  Serveurs MCP | outils commande adresse
+Cartes [cartes, carte]
+  Réseau des cartes | internet
+  Historique du code des cartes | versions
+  Événements par seconde et par carte | bus débit
+Dossiers et sauvegardes [dossiers, dossier]
+  Dossiers partagés | écriture lecture
+  Dossier des fichiers déposés | coller glisser
+  Sauvegarde automatique toutes les (heures) | intervalle
+  Garder une sauvegarde par jour, pendant (jours) | 
+  Puis une par semaine, pendant (semaines) | 
+  Sauvegarder aussi les fichiers du projet | 
+  Jamais sauvegardés | exclure
+  Dossier des sauvegardes | 
+  Projets sauvegardés | restaurer sauvegarder maintenant effacer
+Voix [voix, voix]
+  Transcription | dicter micro whisper outils de dictée du pc détection couper
+  Modèles de transcription | installer télécharger
+  Modèle utilisé | transcription
+  Dossier des modèles | 
+  Langue | dicter
+  Envoyer le message aussitôt dicté | automatique
+  Maintenir pour parler | raccourci touche clavier dicter
+  Silence qui finit une demande (secondes) | conversation converser
+  Temps pour annuler l'envoi (secondes) | conversation délai converser
+  Sensibilité du micro | conversation converser
+  Si l'agent travaille quand tu parles | conversation interrompre converser
+  Retirer les hésitations avec | conversation condenseur ollama converser
+  Dire pour arrêter les agents | commande vocale
+  Dire pour garder la demande ouverte | commande vocale
+  Dire pour oublier la demande | commande vocale
+Images et captures [images, image]
+  Taille d'une image (Mo) | 
+  Images par message | 
+  Clip : durée (secondes) | vidéo
+  Clip : images gardées | vidéo
+  Capturer l'écran partagé | raccourci touche clavier
+Appareils [appareils, ecran]
+  Taille du texte | police grand
+  Vue ouverte au départ, sur téléphone | fil cartes canevas
+  Me prévenir quand les agents ont fini ou attendent mon accord | notification alerte approbation navigateur
+  Accès depuis un téléphone | tailscale certificat qr associer appareil https distant"
+`;
+
+exports[`rubriques des deux fenêtres > application, à distance : le plan 1`] = `
+"Général [general, reglages]
+  Ton nom | pseudo
+  Thème | encre papier sombre clair apparence
+  Accent | couleur
+Agents et modèles [agents, agent]
+  Harness | modèle effort contexte max compacter détection par défaut claude codex opencode
+  Les agents écrivent | suggestion directe
+  Échanges entre agents avant pause | relais garde-fou
+  Sous-agents par agent | 
+  Délai des observations (ms) | 
+Sécurité et conteneurs [securite, bouclier]
+  Approbation : Autorisation du harness | permission autoriser demander
+  Approbation : Suppression | permission autoriser demander
+  Approbation : Push Git | permission autoriser demander
+  Approbation : Accès réseau nouveau | permission autoriser demander
+  Approbation : Flux créé par un agent | permission autoriser demander
+  Approbation : Écriture d'une carte | permission autoriser demander
+  Conteneurs | podman docker isolation
+  Processeurs par conteneur | cpu cœurs limite
+  Mémoire par conteneur (Mo) | ram limite
+  Raccourci de l'arrêt d'urgence | clavier touche stop
+Réseau [reseau, reseau]
+  Réseau des conteneurs | liste blanche noire illimité internet
+  Listes cochées | npm pypi github domaines
+  Domaines autorisés | 
+  Domaines bloqués | 
+  Navigateur des agents | chromium site web internet
+Secrets [secrets, cle]
+  Secrets de l'application | jeton clé api token mot de passe
+Serveurs MCP [mcp, prise]
+  Serveurs MCP | outils commande adresse
+Cartes [cartes, carte]
+  Réseau des cartes | internet
+  Historique du code des cartes | versions
+  Événements par seconde et par carte | bus débit
+Dossiers et sauvegardes [dossiers, dossier]
+  Dossiers partagés | écriture lecture
+  Dossier des fichiers déposés | coller glisser
+  Sauvegarde automatique toutes les (heures) | intervalle
+  Garder une sauvegarde par jour, pendant (jours) | 
+  Puis une par semaine, pendant (semaines) | 
+  Sauvegarder aussi les fichiers du projet | 
+  Jamais sauvegardés | exclure
+  Dossier des sauvegardes | 
+  Projets sauvegardés | restaurer sauvegarder maintenant effacer
+Voix [voix, voix]
+  Transcription | dicter micro whisper outils de dictée du pc détection couper
+  Modèles de transcription | installer télécharger
+  Modèle utilisé | transcription
+  Dossier des modèles | 
+  Langue | dicter
+  Envoyer le message aussitôt dicté | automatique
+  Maintenir pour parler | raccourci touche clavier dicter
+  Silence qui finit une demande (secondes) | conversation converser
+  Temps pour annuler l'envoi (secondes) | conversation délai converser
+  Sensibilité du micro | conversation converser
+  Si l'agent travaille quand tu parles | conversation interrompre converser
+  Retirer les hésitations avec | conversation condenseur ollama converser
+  Dire pour arrêter les agents | commande vocale
+  Dire pour garder la demande ouverte | commande vocale
+  Dire pour oublier la demande | commande vocale
+Images et captures [images, image]
+  Taille d'une image (Mo) | 
+  Images par message | 
+  Clip : durée (secondes) | vidéo
+  Clip : images gardées | vidéo
+  Capturer l'écran partagé | raccourci touche clavier
+Appareils [appareils, ecran]
+  Taille du texte | police grand
+  Vue ouverte au départ, sur téléphone | fil cartes canevas
+  Me prévenir quand les agents ont fini ou attendent mon accord | notification alerte approbation navigateur"
+`;
+
+exports[`rubriques des deux fenêtres > projet : le plan 1`] = `
+"Agents [agents, agent]
+  Agents du projet | nom modèle effort contexte compacter dupliquable dossiers défaut ajouter retirer harness
+Comportement [comportement, reglages]
+  Écriture des agents | hériter remplacer
+  Conteneurs | hériter remplacer
+  Échanges entre agents avant pause | hériter remplacer
+  Sous-agents par agent | hériter remplacer
+  Processeurs par conteneur | hériter remplacer
+  Mémoire par conteneur (Mo) | hériter remplacer
+  Approbation : demandes du harness | hériter remplacer
+  Approbation : suppressions | hériter remplacer
+  Approbation : push Git | hériter remplacer
+  Approbation : accès réseau nouveau | hériter remplacer
+  Approbation : flux créés par un agent | hériter remplacer
+  Approbation : écritures des cartes | hériter remplacer
+  Réseau des conteneurs | hériter remplacer
+  Réseau : listes cochées | hériter remplacer
+  Réseau : domaines autorisés | hériter remplacer
+  Réseau : domaines bloqués | hériter remplacer
+  Navigateur des agents | hériter remplacer
+  Contexte max (jetons) | hériter remplacer
+  Compacter à (% du contexte max) | hériter remplacer
+  Délai des observations (ms) | hériter remplacer
+  Bus des cartes : événements par seconde et par carte | hériter remplacer
+  Voix : transcription | hériter remplacer
+  Voix : modèle | hériter remplacer
+  Voix : langue | hériter remplacer
+  Voix : envoyer le message aussitôt dicté | hériter remplacer
+  Conversation : silence qui finit une demande (secondes) | hériter remplacer
+  Conversation : temps pour annuler l'envoi (secondes) | hériter remplacer
+  Conversation : retirer les hésitations avec | hériter remplacer
+  Conversation : si l'agent travaille quand tu parles | hériter remplacer
+  Conversation : sensibilité du micro | hériter remplacer
+  Réseau des cartes | hériter remplacer
+  Historique du code des cartes | hériter remplacer
+  Dossier des fichiers déposés | hériter remplacer
+  Sauvegarde automatique toutes les (heures) | hériter remplacer
+  Sauvegarder les fichiers du projet | hériter remplacer
+  Taille d'une image (Mo) | hériter remplacer
+  Images par message | hériter remplacer
+  Clip : durée (secondes) | hériter remplacer
+  Clip : images gardées | hériter remplacer
+Dossiers [dossiers, dossier]
+  Dossier de travail | espace-agents
+  Dossiers partagés | écriture lecture
+Serveurs MCP [mcp, prise]
+  Serveurs MCP | outils commande adresse
+Secrets [secrets, cle]
+  Secrets du projet | jeton clé api token mot de passe
+Apparence et archivage [apparence, palette]
+  Accent du projet | couleur
+  Archiver le projet | arrêter lecture seule"
+`;

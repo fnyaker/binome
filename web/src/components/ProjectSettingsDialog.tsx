@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createResource, createSignal, on } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createResource, createSignal, on } from "solid-js";
 
 import { ExtraFolder, Overrides, ProjectAgent, ProjectInfo, ProjectSettingsBody, ServeurMcp, api } from "../api";
 import {
@@ -27,29 +27,39 @@ import {
   updateAgent,
 } from "../settings";
 import { contexteHerite, jetons } from "../contexte";
+import { RUBRIQUES_PROJET } from "../rubriques";
 import AccentField from "./AccentField";
 import ChampContexte from "./ChampContexte";
+import { Choix, Confirmer } from "./Champs";
 import FolderPicker from "./FolderPicker";
 import FoldersSection from "./FoldersSection";
+import { OptionSelect, suivi, suivreHarness } from "./HarnessSection";
+import Icone from "./Icone";
+import Ligne, { Champ, Groupe } from "./Ligne";
 import Modal from "./Modal";
 import ReglagesHerites from "./ReglagesHerites";
+import Rubriques from "./Rubriques";
 import SecretsSection from "./SecretsSection";
 import ServeursMcpSection from "./ServeursMcpSection";
-import { OptionSelect } from "./SettingsDialog";
 
-/** Agents du projet (le premier est l'agent par défaut), réglages hérités,
- * dossiers partagés, dossier de travail, apparence et archivage. */
+/** Réglages du projet, une rubrique à la fois (rubriques.ts) : agents (le
+ * premier est l'agent par défaut), comportement, dossiers, serveurs MCP,
+ * secrets, apparence et archivage. */
 export default function ProjectSettingsDialog(props: {
   project: ProjectInfo;
   onSaved: (p: ProjectInfo) => void;
   onClose: () => void;
 }) {
-  const [settings] = createResource(api.settings);
-  const [discovery] = createResource(api.harnesses);
+  const [lecture] = createResource(api.settings);
+  const [harnesses, { refetch }] = createResource(api.harnesses);
+  // Lire une ressource en échec relance son erreur.
+  const settings = () => (lecture.error ? undefined : lecture());
+  const discovery = () => (harnesses.error ? undefined : harnesses());
+  suivreHarness(discovery, refetch);
   const [catalogue] = createResource(api.networkLists);
-  const [voix] = createResource(() => api.voix().catch(() => undefined));
+  const [voix] = createResource(() => api.voix());
   const modeles = () =>
-    (voix()?.models ?? []).filter((m) => m.usage === "transcription").map((m) => ({ valeur: m.id, libelle: m.name }));
+    ((voix.error ? undefined : voix())?.models ?? []).filter((m) => m.usage === "transcription").map((m) => ({ valeur: m.id, libelle: m.name }));
   const [agents, setAgents] = createSignal<ProjectAgent[]>(props.project.agents);
   // Liste mise à jour de l'extérieur (création ou arrêt de sous-agents).
   // Seul un changement de la liste des ids est repris : la réponse de notre
@@ -78,8 +88,10 @@ export default function ProjectSettingsDialog(props: {
   // Les enregistrements partent un par un : deux changements rapprochés
   // (renommer puis choisir un modèle) arrivent au moteur dans l'ordre.
   const enregistrer = enSerie((body: ProjectSettingsBody) => api.projectSettings(props.project.id, body));
+  const [enCours, setEnCours] = createSignal(0);
+  const [erreur, setErreur] = createSignal<string | null>(null);
   // Chaque enregistrement envoie tout l'état, avec ce qui change.
-  const save = async (
+  const tenter = async (
     list: ProjectAgent[],
     change: Partial<{
       overrides: Overrides;
@@ -90,6 +102,15 @@ export default function ProjectSettingsDialog(props: {
       archive: boolean;
     }> = {},
   ) => {
+    const avant = {
+      list: agents(),
+      overrides: overrides(),
+      accent: accent(),
+      dossiers: folders(),
+      serveurs: serveurs(),
+      travail: workdir(),
+      archive: archived(),
+    };
     const o = change.overrides ?? overrides();
     const couleur = "accent" in change ? change.accent! : accent();
     const dossiers = change.dossiers ?? folders();
@@ -103,56 +124,70 @@ export default function ProjectSettingsDialog(props: {
     setServeurs(mcp);
     setWorkdir(travail);
     setArchived(archive);
-    const info = await enregistrer({
-      ...o,
-      agents: list,
-      accent: couleur,
-      extraFolders: dossiers,
-      mcpServers: mcp,
-      workdir: travail,
-      archived: archive,
-    });
-    props.onSaved(info);
-    return info;
-  };
-  // Un réglage refusé par le moteur : l'état d'avant revient, avec le message.
-  const saveHerite = async (list: ProjectAgent[], o = overrides()): Promise<string | null> => {
-    const avant = { agents: agents(), overrides: overrides() };
+    setEnCours((n) => n + 1);
     try {
-      await save(list, { overrides: o });
+      const info = await enregistrer({
+        ...o,
+        agents: list,
+        accent: couleur,
+        extraFolders: dossiers,
+        mcpServers: mcp,
+        workdir: travail,
+        archived: archive,
+      });
+      setErreur(null);
+      props.onSaved(info);
+      return info;
+    } catch (e) {
+      // Un refus du moteur remet l'état d'avant.
+      setAgents(avant.list);
+      setOverrides(avant.overrides);
+      setAccent(avant.accent);
+      setFolders(avant.dossiers);
+      setServeurs(avant.serveurs);
+      setWorkdir(avant.travail);
+      setArchived(avant.archive);
+      throw e;
+    } finally {
+      setEnCours((n) => n - 1);
+    }
+  };
+  /** Enregistre ; un refus s'affiche en haut de la rubrique. */
+  const save = async (...args: Parameters<typeof tenter>): Promise<void> => {
+    try {
+      await tenter(...args);
+    } catch (e) {
+      setErreur(errorText(e));
+    }
+  };
+  /** Un réglage de « Comportement » : son refus s'affiche sur sa ligne. */
+  const saveHerite = async (list: ProjectAgent[], o = overrides()): Promise<string | null> => {
+    try {
+      await tenter(list, { overrides: o });
       return null;
     } catch (e) {
-      setAgents(avant.agents);
-      setOverrides(avant.overrides);
       return errorText(e);
     }
   };
-  // Dossiers et dossier de travail sont vérifiés par le moteur : un refus remet
-  // l'état d'avant et rend le message ; une réussite reprend les chemins normalisés.
+  // Les dossiers sont vérifiés par le moteur : un refus rend le message, une
+  // réussite reprend les chemins normalisés.
   const saveFolders = async (dossiers: ExtraFolder[], list = agents(), travail = workdir()): Promise<string | null> => {
-    const before = { list: agents(), dossiers: folders(), travail: workdir() };
     try {
-      const info = await save(list, { dossiers, travail });
+      const info = await tenter(list, { dossiers, travail });
       setFolders(info.extraFolders ?? []);
       setWorkdir(info.workdir ?? null);
       return null;
     } catch (e) {
-      setAgents(before.list);
-      setFolders(before.dossiers);
-      setWorkdir(before.travail);
       return errorText(e);
     }
   };
   // De même pour les serveurs MCP ; les sélections suivent un renommage.
   const saveServeurs = async (liste: ServeurMcp[], renomme?: { de: string; vers: string }): Promise<string | null> => {
-    const avant = { agents: agents(), serveurs: serveurs() };
     try {
-      const info = await save(renomme ? renommer(agents(), renomme.de, renomme.vers) : agents(), { serveurs: liste });
+      const info = await tenter(renomme ? renommer(agents(), renomme.de, renomme.vers) : agents(), { serveurs: liste });
       setServeurs(info.mcpServers ?? []);
       return null;
     } catch (e) {
-      setAgents(avant.agents);
-      setServeurs(avant.serveurs);
       return errorText(e);
     }
   };
@@ -173,281 +208,292 @@ export default function ProjectSettingsDialog(props: {
   const available = () =>
     (discovery()?.harnesses ?? []).filter((h) => settings() && (settings()!.harnesses[h.id]?.enabled ?? true));
 
-  return (
-    <Modal title="Réglages du projet" onClose={props.onClose} wide>
-      <div class="settings">
-        <section>
-          <h3>Agents du projet</h3>
-          <p class="muted small">Le premier est l'agent par défaut. Un harness peut fournir plusieurs agents ; à plusieurs, ils pourront se parler dans des canaux que tu vois toujours.</p>
-          <table class="agents-table">
-            <thead>
-              <tr>
-                <th>Nom</th>
-                <th>Harness</th>
-                <th>Modèle</th>
-                <th>Effort</th>
-                <th>Contexte max</th>
-                <th>Compacter à</th>
-                <th>Dupliquable</th>
-                <th>Dossiers</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              <For
-                each={agents()}
-                fallback={
-                  <tr>
-                    <td colSpan={9} class="muted small">
-                      Aucun agent : ajoute-en un ci-dessous.
-                    </td>
-                  </tr>
-                }
-              >
-                {(pa, i) => {
-                  const h = () => harnessOf(pa.harness);
-                  // Ce dont l'agent hérite : son modèle (ou celui du harness), puis le projet.
-                  const herite = () =>
-                    settings() &&
-                    contexteHerite(
-                      settings()!,
-                      overrides(),
-                      null,
-                      pa.harness,
-                      pa.model ?? (h() && optionOf(h()!, "model")?.currentValue) ?? null,
-                    );
-                  return (
-                    <tr>
-                      <td>
-                        <input
-                          class="agent-name-input"
-                          aria-label={`Nom de l'agent ${pa.name}`}
-                          value={pa.name}
-                          onChange={(e) => rename(pa.id, e.currentTarget.value)}
-                        />
-                        <Show when={errors()[pa.id]}>
-                          <div class="error">
-                            <small>{errors()[pa.id]}</small>
-                          </div>
-                        </Show>
-                      </td>
-                      <td>
-                        <span>{h()?.name ?? pa.harness}</span>
-                        <Show when={!h()}>
-                          <div class="error small">absent de ce PC</div>
-                        </Show>
-                      </td>
-                      <td>
-                        <OptionSelect
-                          label={`Modèle de ${pa.name}`}
-                          option={h() && optionOf(h()!, "model")}
-                          value={pa.model}
-                          onChange={(model) => save(updateAgent(agents(), pa.id, { model }))}
-                        />
-                      </td>
-                      <td>
-                        <OptionSelect
-                          label={`Effort de ${pa.name}`}
-                          option={h() && optionOf(h()!, "thought_level")}
-                          value={pa.effort}
-                          onChange={(effort) => save(updateAgent(agents(), pa.id, { effort }))}
-                        />
-                      </td>
-                      <td>
-                        <ChampContexte
-                          label={`Contexte max de ${pa.name}`}
-                          cle="contextMax"
-                          value={pa.contextMax}
-                          placeholder={herite()?.max != null ? jetons(herite()!.max!) : "annoncé"}
-                          onChange={(contextMax) => save(updateAgent(agents(), pa.id, { contextMax }))}
-                        />
-                      </td>
-                      <td>
-                        <ChampContexte
-                          label={`Compacter ${pa.name} à`}
-                          cle="compactAt"
-                          value={pa.compactAt}
-                          placeholder={herite() ? `${herite()!.compactAt} %` : ""}
-                          onChange={(compactAt) => save(updateAgent(agents(), pa.id, { compactAt }))}
-                        />
-                      </td>
-                      <td>
-                        <Show
-                          when={!pa.spawnedBy}
-                          fallback={<span class="muted small">{agentRole(agents(), pa)}</span>}
-                        >
-                          <input
-                            type="checkbox"
-                            aria-label={`${pa.name} dupliquable`}
-                            checked={!!pa.duplicable}
-                            onChange={() => save(toggleDuplicable(agents(), pa.id))}
-                          />
-                        </Show>
-                      </td>
-                      <td>
-                        <select
-                          class="folders-choice"
-                          aria-label={`Dossiers de ${pa.name}`}
-                          value={pa.folders == null ? "tous" : "selection"}
-                          onChange={(e) =>
-                            save(
-                              setSelection(
-                                agents(),
-                                pa.id,
-                                e.currentTarget.value === "tous" ? null : visible().map((f) => f.name),
-                              ),
-                            )
-                          }
-                        >
-                          <option value="tous">Tous</option>
-                          <option value="selection">Sélection</option>
-                        </select>
-                        <Show when={pa.folders != null}>
-                          <div class="agent-folders">
-                            <For each={visible()} fallback={<span class="muted small">Aucun dossier.</span>}>
-                              {(f) => (
-                                <label class="small">
-                                  <input
-                                    type="checkbox"
-                                    aria-label={`${pa.name} voit ${f.name}`}
-                                    checked={agentSees(pa, f.name)}
-                                    onChange={() => save(toggleFolder(agents(), pa.id, f.name))}
-                                  />{" "}
-                                  {f.name}
-                                </label>
-                              )}
-                            </For>
-                          </div>
-                        </Show>
-                      </td>
-                      <td class="row-actions">
-                        <Show when={!pa.spawnedBy}>
-                          <Show
-                            when={i() > 0}
-                            fallback={<span class="chip ready">par défaut</span>}
-                          >
-                            <button class="link small" onClick={() => save(makeDefaultAgent(agents(), pa.id))}>
-                              Par défaut
-                            </button>
-                          </Show>
-                        </Show>
-                        <button
-                          class="icon"
-                          title={`Retirer ${pa.name}`}
-                          onClick={() => save(removeAgent(agents(), pa.id))}
-                        >
-                          ×
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                }}
-              </For>
-            </tbody>
-          </table>
-          <form
-            class="inline-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (adding() && settings()) save(addAgent(agents(), adding(), settings()!));
-            }}
-          >
-            <select aria-label="Harness de l'agent" value={adding()} onChange={(e) => setAdding(e.currentTarget.value)}>
-              <option value="">Choisir un harness…</option>
-              <For each={available()}>{(h) => <option value={h.id}>{h.name}</option>}</For>
-            </select>
-            <button type="submit" disabled={!adding()}>
-              Ajouter un agent
-            </button>
-          </form>
-        </section>
-        <Show when={settings()}>
-          {(s) => (
-            <ReglagesHerites
-              settings={s()}
-              projet={overrides()}
-              agents={agents()}
-              catalogue={catalogue()}
-              onProjet={(o) => saveHerite(agents(), o)}
-              onAgent={(a) => saveHerite(replaceAgent(agents(), a))}
-              modeles={modeles()}
-              serveurs={discovery()?.localServers}
-            />
-          )}
-        </Show>
-        <SecretsSection projet={{ id: props.project.id, agents: agents() }} />
-        <FoldersSection
-          folders={folders()}
-          inherited={inherited(appFolders(), folders())}
-          onPc={settings()?.containers === "off"}
-          onChange={(list, renamed) =>
-            saveFolders(list, renamed ? renameInSelections(agents(), renamed.from, renamed.to) : agents())
-          }
-        />
-        <ServeursMcpSection
-          serveurs={serveurs()}
-          projet={{
-            id: props.project.id,
-            agents: agents(),
-            herites: herites(appServeurs(), serveurs()),
-            onAgent: (id, s) => save(basculer(agents(), id, effectifs(appServeurs(), serveurs()), s)),
-          }}
-          onChange={saveServeurs}
-        />
-        <section>
-          <h3>Dossier de travail</h3>
-          <p class="muted small">
-            Le dossier où travaillent les agents, en lecture et écriture ; dans un conteneur, il est monté sur /projet.
-          </p>
-          <p class="mono small workdir">{workdirLabel(workdir())}</p>
-          <Show
-            when={pickingWorkdir()}
-            fallback={
-              <div class="inline-form">
-                <button onClick={() => setPickingWorkdir(true)}>Choisir un dossier de travail</button>
-                <Show when={workdir()}>
-                  <button class="link" onClick={() => chooseWorkdir(null)}>
-                    Revenir à espace-agents
-                  </button>
-                </Show>
-              </div>
-            }
-          >
-            <FolderPicker
-              title="Choisir le dossier de travail"
-              onPick={(path) => chooseWorkdir(path)}
-              onCancel={() => setPickingWorkdir(false)}
-            />
-          </Show>
-          <Show when={workdirError()}>
-            <p class="error small" role="alert">
-              {workdirError()}
-            </p>
-          </Show>
-        </section>
-        <section>
-          <h3>Apparence</h3>
-          <AccentField
-            label="Accent du projet"
-            inherit="Comme dans les réglages"
-            value={accent()}
-            onChange={(c) => save(agents(), { accent: c })}
+  const fiche = (id: string) => {
+    const pa = suivi(agents, id);
+    const h = () => harnessOf(pa().harness);
+    const change = (patch: Partial<ProjectAgent>) => save(updateAgent(agents(), id, patch));
+    // Ce dont l'agent hérite : son modèle (ou celui du harness), puis le projet.
+    const herite = () =>
+      settings() &&
+      contexteHerite(
+        settings()!,
+        overrides(),
+        null,
+        pa().harness,
+        pa().model ?? (h() && optionOf(h()!, "model")?.currentValue) ?? null,
+      );
+    return (
+      <article class="fiche" data-agent={id}>
+        <header class="fiche-tete">
+          <input
+            class="fiche-nom"
+            aria-label={`Nom de l'agent ${pa().name}`}
+            aria-invalid={!!errors()[id]}
+            value={pa().name}
+            onChange={(e) => rename(id, e.currentTarget.value)}
           />
-        </section>
-        <section>
-          <h3>Archivage</h3>
-          <label class="small">
-            <input
-              type="checkbox"
-              aria-label="Archiver le projet"
-              checked={archived()}
-              onChange={(e) => save(agents(), { archive: e.currentTarget.checked })}
-            />{" "}
-            Projet archivé : les agents et sous-agents sont arrêtés, ne se réveillent plus et ne peuvent plus rien
-            écrire. Tout reste consultable.
-          </label>
-        </section>
-      </div>
+          <span class="small muted fiche-version" classList={{ error: !!discovery() && !h() }}>
+            {h()?.name ?? pa().harness}
+            {discovery() && !h() ? " : absent de ce PC" : ""}
+          </span>
+          <Show when={!pa().spawnedBy} fallback={<span class="chip">{agentRole(agents(), pa())}</span>}>
+            <Show
+              when={agents()[0]?.id !== id}
+              fallback={<span class="chip ready">par défaut</span>}
+            >
+              <button class="petit discret" onClick={() => save(makeDefaultAgent(agents(), id))}>
+                Mettre par défaut
+              </button>
+            </Show>
+          </Show>
+          <Confirmer
+            nom="Retirer"
+            titre={`Retirer ${pa().name}`}
+            confirme="Retirer du projet"
+            onOui={() => save(removeAgent(agents(), id))}
+          />
+        </header>
+        <Show when={errors()[id]}>
+          <p class="error fiche-panne" role="alert">
+            <small>{errors()[id]}</small>
+          </p>
+        </Show>
+        <div class="fiche-champs">
+          <Champ nom="Modèle">
+            {(l) => (
+              <OptionSelect
+                {...l}
+                label={`Modèle de ${pa().name}`}
+                harness={h()}
+                categorie="model"
+                value={pa().model}
+                onChange={(model) => change({ model })}
+              />
+            )}
+          </Champ>
+          <Champ nom="Effort">
+            {(l) => (
+              <OptionSelect
+                {...l}
+                label={`Effort de ${pa().name}`}
+                harness={h()}
+                categorie="thought_level"
+                value={pa().effort}
+                onChange={(effort) => change({ effort })}
+              />
+            )}
+          </Champ>
+          <Champ nom="Contexte max (jetons)">
+            {(l) => (
+              <ChampContexte
+                {...l}
+                label={`Contexte max de ${pa().name}`}
+                cle="contextMax"
+                value={pa().contextMax}
+                placeholder={herite()?.max != null ? jetons(herite()!.max!) : "Annoncé par le harness"}
+                onChange={(contextMax) => change({ contextMax })}
+              />
+            )}
+          </Champ>
+          <Champ nom="Compacter à (%, 0 : jamais)">
+            {(l) => (
+              <ChampContexte
+                {...l}
+                label={`Compacter ${pa().name} à`}
+                cle="compactAt"
+                value={pa().compactAt}
+                placeholder={herite() ? `${herite()!.compactAt} %` : ""}
+                onChange={(compactAt) => change({ compactAt })}
+              />
+            )}
+          </Champ>
+          <Champ nom="Dossiers partagés">
+            {(l) => (
+              <Choix
+                {...l}
+                label={`Dossiers de ${pa().name}`}
+                valeur={pa().folders == null ? "tous" : "selection"}
+                options={[
+                  { valeur: "tous", libelle: "Tous" },
+                  { valeur: "selection", libelle: "Sélection" },
+                ]}
+                onChange={(v) => save(setSelection(agents(), id, v === "tous" ? null : visible().map((f) => f.name)))}
+              />
+            )}
+          </Champ>
+          <Show when={!pa().spawnedBy}>
+            <label class="fiche-case" title="Un autre agent peut en créer des copies, ses sous-agents.">
+              <input
+                type="checkbox"
+                aria-label={`${pa().name} dupliquable`}
+                checked={!!pa().duplicable}
+                onChange={() => save(toggleDuplicable(agents(), id))}
+              />
+              Dupliquable en sous-agents
+            </label>
+          </Show>
+        </div>
+        <Show when={pa().folders != null}>
+          <div class="element-cases" role="group" aria-label={`Dossiers vus par ${pa().name}`}>
+            <span class="ligne-aide">Voit</span>
+            <For each={visible()} fallback={<span class="muted small">aucun dossier : il n'y en a pas à partager.</span>}>
+              {(f) => (
+                <label>
+                  <input
+                    type="checkbox"
+                    aria-label={`${pa().name} voit ${f.name}`}
+                    checked={agentSees(pa(), f.name)}
+                    onChange={() => save(toggleFolder(agents(), id, f.name))}
+                  />
+                  {f.name}
+                </label>
+              )}
+            </For>
+          </div>
+        </Show>
+      </article>
+    );
+  };
+
+  const rubriqueAgents = () => (
+    <Groupe nu cle="Agents du projet">
+      <For each={agents().map((a) => a.id)} fallback={<p class="liste-vide">Aucun agent : ajoute-en un.</p>}>
+        {fiche}
+      </For>
+      <form
+        class="ajout-agent"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (adding() && settings()) save(addAgent(agents(), adding(), settings()!));
+        }}
+      >
+        <Choix
+          label="Harness de l'agent"
+          valeur={adding()}
+          options={[{ valeur: "", libelle: "Choisir un harness…" }, ...available().map((h) => ({ valeur: h.id, libelle: h.name }))]}
+          onChange={setAdding}
+        />
+        <button type="submit" disabled={!adding()}>
+          <Icone nom="plus" taille={16} />
+          Ajouter un agent
+        </button>
+      </form>
+    </Groupe>
+  );
+
+  const rubriqueDossiers = () => (
+    <>
+      <Groupe titre="Dossier de travail" aide="Les agents y lisent et y écrivent ; dans un conteneur, il est monté sur /projet.">
+        <div class="dossier-travail">
+          <span class="mono small workdir">{workdirLabel(workdir())}</span>
+          <Show when={!pickingWorkdir()}>
+            <div class="element-actions">
+              <Show when={workdir()}>
+                <button class="petit discret" onClick={() => chooseWorkdir(null)}>
+                  Revenir à espace-agents
+                </button>
+              </Show>
+              <button class="petit" onClick={() => setPickingWorkdir(true)}>
+                Choisir un dossier de travail
+              </button>
+            </div>
+          </Show>
+        </div>
+        <Show when={pickingWorkdir()}>
+          <FolderPicker
+            title="Choisir le dossier de travail"
+            onPick={(path) => chooseWorkdir(path)}
+            onCancel={() => setPickingWorkdir(false)}
+          />
+        </Show>
+        <Show when={workdirError()}>
+          <p class="error small acces-note" role="alert">
+            {workdirError()}
+          </p>
+        </Show>
+      </Groupe>
+      <FoldersSection
+        folders={folders()}
+        inherited={inherited(appFolders(), folders())}
+        onPc={(overrides().containers ?? settings()?.containers) === "off"}
+        onChange={(list, renamed) =>
+          saveFolders(list, renamed ? renameInSelections(agents(), renamed.from, renamed.to) : agents())
+        }
+      />
+    </>
+  );
+
+  return (
+    <Modal title="Réglages du projet" onClose={props.onClose} rubriques>
+      <Rubriques
+        nom="Rubriques des réglages du projet"
+        rubriques={RUBRIQUES_PROJET}
+        etat={enCours() > 0 ? "Enregistrement…" : "Enregistré automatiquement."}
+        erreur={erreur()}
+      >
+        {(id) => (
+          <Switch>
+            <Match when={id === "agents"}>{rubriqueAgents()}</Match>
+            <Match when={id === "comportement"}>
+              <Show when={settings()} fallback={<p class="liste-vide">{lecture.error ? errorText(lecture.error) : "Chargement…"}</p>}>
+                {(s) => (
+                  <ReglagesHerites
+                    settings={s()}
+                    projet={overrides()}
+                    agents={agents()}
+                    catalogue={catalogue.error ? undefined : catalogue()}
+                    onProjet={(o) => saveHerite(agents(), o)}
+                    onAgent={(a) => saveHerite(replaceAgent(agents(), a))}
+                    modeles={modeles()}
+                    serveurs={discovery()?.localServers}
+                  />
+                )}
+              </Show>
+            </Match>
+            <Match when={id === "dossiers"}>{rubriqueDossiers()}</Match>
+            <Match when={id === "mcp"}>
+              <ServeursMcpSection
+                serveurs={serveurs()}
+                projet={{
+                  id: props.project.id,
+                  agents: agents(),
+                  herites: herites(appServeurs(), serveurs()),
+                  onAgent: (id, s) => save(basculer(agents(), id, effectifs(appServeurs(), serveurs()), s)),
+                }}
+                onChange={saveServeurs}
+              />
+            </Match>
+            <Match when={id === "secrets"}>
+              <SecretsSection projet={{ id: props.project.id, agents: agents() }} />
+            </Match>
+            <Match when={id === "apparence"}>
+              <Groupe titre="Apparence">
+                <AccentField
+                  label="Accent du projet"
+                  inherit="Celui de l'application"
+                  value={accent()}
+                  onChange={(c) => save(agents(), { accent: c })}
+                />
+              </Groupe>
+              <Groupe titre="Archivage">
+                <Ligne
+                  nom="Archiver le projet"
+                  aide="Les agents s'arrêtent, ne se réveillent plus et n'écrivent plus. Tout reste consultable."
+                >
+                  {(l) => (
+                    <input
+                      {...l}
+                      type="checkbox"
+                      checked={archived()}
+                      onChange={(e) => save(agents(), { archive: e.currentTarget.checked })}
+                    />
+                  )}
+                </Ligne>
+              </Groupe>
+            </Match>
+          </Switch>
+        )}
+      </Rubriques>
     </Modal>
   );
 }

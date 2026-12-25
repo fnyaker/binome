@@ -1,65 +1,70 @@
-import { For, Show, createSignal } from "solid-js";
+import { createSignal } from "solid-js";
 
 import { TAILLES_TEXTE, type TailleTexte, VUES, type Vue, appliquerTexte, ecrireAppareil, lireAppareil } from "../appareil";
 import { activerNotifications, desactiverNotifications, notificationsActives, notificationsPossibles } from "../notifications";
+import { Choix } from "./Champs";
+import Ligne, { Groupe } from "./Ligne";
 
-/** Rubrique « Cet appareil » : ce qui diffère entre le téléphone et le PC,
+/** Groupe « Cet appareil » : ce qui diffère entre le téléphone et le PC,
  * gardé dans ce navigateur (docs/telephone.md). */
 export default function AppareilSection() {
   const [appareil, setAppareil] = createSignal(lireAppareil());
   const [notifs, setNotifs] = createSignal(notificationsActives());
   const [refus, setRefus] = createSignal(false);
+  const aideNotif = () => {
+    if (!notificationsPossibles()) return "Ce navigateur ne sait pas notifier ici. Sur iPhone, installe d'abord Binome sur l'écran d'accueil.";
+    return refus() ? "Refusées par le navigateur : autorise-les pour cette page dans ses réglages." : "Si tu regardes ailleurs. Binome doit rester ouvert dans un onglet.";
+  };
   return (
     <section class="appareil">
-      <h3>Cet appareil</h3>
-      <p class="muted small">Le téléphone et le PC ont chacun les leurs.</p>
-      <label class="field">
-        Taille du texte
-        <select
-          value={appareil().texte}
-          onChange={(e) => {
-            const texte = e.currentTarget.value as TailleTexte;
-            setAppareil(ecrireAppareil({ texte }));
-            appliquerTexte(texte);
-          }}
+      <Groupe titre="Cet appareil" aide="Gardé dans ce navigateur : le téléphone et le PC ont chacun les leurs.">
+        <Ligne nom="Taille du texte">
+          {(l) => (
+            <Choix
+              {...l}
+              valeur={appareil().texte}
+              options={TAILLES_TEXTE}
+              onChange={(v) => {
+                const texte = v as TailleTexte;
+                setAppareil(ecrireAppareil({ texte }));
+                appliquerTexte(texte);
+              }}
+            />
+          )}
+        </Ligne>
+        <Ligne nom="Vue ouverte au départ, sur téléphone">
+          {(l) => (
+            <Choix {...l} valeur={appareil().vue} options={VUES} onChange={(v) => setAppareil(ecrireAppareil({ vue: v as Vue }))} />
+          )}
+        </Ligne>
+        <Ligne
+          nom="Me prévenir quand les agents ont fini ou attendent mon accord"
+          aide={
+            <span role={refus() ? "alert" : undefined} classList={{ error: refus() }}>
+              {aideNotif()}
+            </span>
+          }
         >
-          <For each={TAILLES_TEXTE}>{(t) => <option value={t.valeur}>{t.libelle}</option>}</For>
-        </select>
-      </label>
-      <label class="field">
-        Vue ouverte au départ, sur téléphone
-        <select value={appareil().vue} onChange={(e) => setAppareil(ecrireAppareil({ vue: e.currentTarget.value as Vue }))}>
-          <For each={VUES}>{(v) => <option value={v.valeur}>{v.libelle}</option>}</For>
-        </select>
-      </label>
-      <label class="field">
-        Me prévenir quand un agent a fini ou attend mon accord
-        <input
-          type="checkbox"
-          aria-label="Me prévenir quand un agent a fini ou attend mon accord"
-          disabled={!notificationsPossibles()}
-          checked={notifs()}
-          onChange={async (e) => {
-            const boite = e.currentTarget;
-            const allumer = boite.checked;
-            if (allumer) setRefus((await activerNotifications()) !== "granted");
-            else desactiverNotifications();
-            setNotifs(notificationsActives());
-            // Refusé : la case ne reste pas cochée.
-            boite.checked = notifs();
-          }}
-        />
-      </label>
-      <Show when={refus()}>
-        <p class="error small" role="alert">
-          Le navigateur refuse les notifications : autorise-les pour cette page dans ses réglages.
-        </p>
-      </Show>
-      <p class="muted small">
-        {notificationsPossibles()
-          ? "Une notification du système, si tu regardes ailleurs. Binome doit rester ouvert dans un onglet."
-          : "Ce navigateur ne sait pas notifier. Sur iPhone, installe d'abord Binome sur l'écran d'accueil."}
-      </p>
+          {(l) => (
+            <input
+              {...l}
+              type="checkbox"
+              disabled={!notificationsPossibles()}
+              checked={notifs()}
+              onChange={async (e) => {
+                const case_ = e.currentTarget;
+                if (case_.checked) setRefus((await activerNotifications()) !== "granted");
+                else {
+                  desactiverNotifications();
+                  setRefus(false);
+                }
+                setNotifs(notificationsActives());
+                case_.checked = notifs();
+              }}
+            />
+          )}
+        </Ligne>
+      </Groupe>
     </section>
   );
 }

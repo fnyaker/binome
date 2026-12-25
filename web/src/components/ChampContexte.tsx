@@ -1,6 +1,7 @@
 import { Show, createSignal } from "solid-js";
 
 import { lireNombre } from "../contexte";
+import type { Lien } from "./Ligne";
 
 const BORNES = {
   contextMax: { min: 1000, max: 100_000_000, refus: "Au moins 1 000 jetons." },
@@ -10,7 +11,7 @@ const BORNES = {
 /** Champ d'un réglage de contexte (`contextMax` en jetons, `compactAt` en %) :
  * vide, il hérite ; une valeur hors bornes est refusée, le champ le dit et
  * revient à la valeur enregistrée. */
-export default function ChampContexte(props: {
+export default function ChampContexte(props: Partial<Lien> & {
   label: string;
   cle: "contextMax" | "compactAt";
   value: number | null | undefined;
@@ -20,10 +21,11 @@ export default function ChampContexte(props: {
 }) {
   const [refus, setRefus] = createSignal(false);
   return (
-    <>
+    <div class="champ-contexte">
       <input
         type="number"
-        class="mono champ-contexte"
+        id={props.id}
+        aria-describedby={props["aria-describedby"]}
         step="1"
         min={BORNES[props.cle].min}
         max={BORNES[props.cle].max}
@@ -39,10 +41,10 @@ export default function ChampContexte(props: {
         }}
       />
       <Show when={refus()}>
-        <div class="error small" role="alert">
+        <p class="error small" role="alert">
           {BORNES[props.cle].refus}
-        </div>
+        </p>
       </Show>
-    </>
+    </div>
   );
 }

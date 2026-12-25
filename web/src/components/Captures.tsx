@@ -8,6 +8,7 @@ import { nomCollage } from "../fichiers";
 import { REGLAGES_CHANGES, matchesShortcut } from "../securite";
 import { ProjectSync } from "../sync";
 import EditeurImage from "./EditeurImage";
+import Icone, { type NomIcone } from "./Icone";
 import { Partage, filmer, lireImage, partagePossible, partager, photoPossible, photographier } from "./imagesNavigateur";
 
 /** Une image jointe au message en cours. Elle reste dans la page, retouches
@@ -319,7 +320,7 @@ export function ImagesJointes(props: {
                     Retoucher
                   </button>
                   <button class="chip-remove" aria-label={`Retirer ${j.nom}`} disabled={c.envoi()} onClick={() => c.retirer(j)}>
-                    ×
+                    <Icone nom="fermer" taille={14} />
                   </button>
                 </span>
               </li>
@@ -374,11 +375,13 @@ export function ImagesJointes(props: {
 
 /** Les boutons du compositeur : choisir une image, une photo, partager. */
 export function BoutonsImage(props: { c: Captures }) {
-  const Choix = (p: { nom: string; photo?: boolean }) => {
+  const Choix = (p: { nom: string; icone: NomIcone; photo?: boolean }) => {
     let champ: HTMLInputElement | undefined;
     return (
       <>
-        <button class="ghost small" onClick={() => champ?.click()}>{p.nom}</button>
+        <button class="icon" aria-label={p.nom} title={`Joindre une ${p.nom.toLowerCase()}`} onClick={() => champ?.click()}>
+          <Icone nom={p.icone} />
+        </button>
         <input
           ref={champ}
           type="file"
@@ -399,13 +402,18 @@ export function BoutonsImage(props: { c: Captures }) {
   };
   return (
     <div class="chat-images">
-      <Choix nom="Image" />
+      <Choix nom="Image" icone="image" />
       <Show when={photoPossible()}>
-        <Choix nom="Photo" photo />
+        <Choix nom="Photo" icone="camera" photo />
       </Show>
       <Show when={partagePossible() && !props.c.partage()}>
-        <button class="ghost small" title={props.c.limites().shortcut} onClick={() => void props.c.ouvrirPartage()}>
-          Partager l'écran
+        <button
+          class="icon"
+          aria-label="Partager l'écran"
+          title={`Partager l'écran (${props.c.limites().shortcut})`}
+          onClick={() => void props.c.ouvrirPartage()}
+        >
+          <Icone nom="ecran" />
         </button>
       </Show>
     </div>

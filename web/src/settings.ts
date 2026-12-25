@@ -39,6 +39,12 @@ export function withHarnessPrefs(s: Settings, id: string, patch: Partial<Harness
   };
 }
 
+/** Pourquoi un harness ne propose pas de choix (modèle, effort) à cet instant. */
+export function absenceOption(h: Harness | undefined): string {
+  if (!h) return "Absent de ce PC";
+  return { detected: "Non connecté", connecting: "Connexion…", ready: "Aucun choix proposé", failed: "Injoignable" }[h.status.state];
+}
+
 /** Nouveaux réglages avec le garde-fou `relayLimit` (entier ≥ 1) ; une valeur
  * invalide (saisie vide) laisse les réglages tels quels. */
 export function withRelayLimit(s: Settings, value: number): Settings {

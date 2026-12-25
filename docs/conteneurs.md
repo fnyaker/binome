@@ -56,6 +56,28 @@ que dans un sens :
 Les chemins copiés sont donnés par la recette de chaque harness
 (`ContainerRecipe::config`, `crates/binome-agents/src/catalog.rs`).
 
+## Connexion de Claude Code
+
+Claude Code garde sa connexion dans `~/.claude/.credentials.json` : un jeton
+d'accès de quelques heures et un jeton de renouvellement qui **ne sert qu'une
+fois**. Avec deux copies, celle qui renouvelle périme l'autre : Claude Code
+finit par « OAuth session expired and could not be refreshed », et vide sa
+copie, qui devient plus récente que celle du PC. Ce fichier ne suit donc pas la
+règle ci-dessus (`ContainerRecipe::login`, `crates/binome-agents/src/connexion.rs`) :
+
+- le conteneur ne reçoit **jamais** le jeton de renouvellement, seulement le
+  jeton d'accès ; un agent ne peut donc ni déconnecter le PC, ni garder l'accès
+  au compte au-delà de ce jeton ;
+- moins de cinq minutes avant la fin, Binome lance `claude auth status` sur le
+  PC : c'est Claude Code qui renouvelle sa propre connexion, avec ses verrous.
+  Un essai raté est refait une minute plus tard ;
+- pendant toute la session, Binome regarde chaque seconde la connexion du PC et
+  remplace celle du conteneur si elle diffère. Claude Code relit ce fichier :
+  la session continue sans être relancée.
+
+Si la connexion est vraiment perdue, l'agent passe à « connexion requise » et le
+fil dit de lancer `claude auth login` sur le PC.
+
 ## Image et reconstruction
 
 Chaque harness a une image, construite par Binome à partir d'un `Containerfile`
@@ -79,7 +101,7 @@ retire pas le conteneur quand on tue son client.
 
 ## Réglage
 
-Réglages, rubrique Général, « Conteneurs » (`containers` dans `reglages.json`) :
+Réglages, rubrique « Sécurité et conteneurs », « Conteneurs » (`containers` dans `reglages.json`) :
 
 | Valeur | Choix |
 | --- | --- |
@@ -118,5 +140,9 @@ harness.
 - Les harness sans recette (Copilot, Cursor, goose, Kimi, Kilo, Devin, Grok) ne
   savent pas encore tourner en conteneur : l'agent échoue avec un message qui
   renvoie au choix « Sur le PC ».
+- Codex garde aussi un jeton de renouvellement, encore copié tel quel ; sa
+  connexion n'a pas été étudiée.
+- Sur macOS, Claude Code garde sa connexion dans le trousseau : elle n'arrive
+  pas dans le conteneur.
 - La configuration copiée peut être volumineuse (historique de `.claude`) ; aucun
   filtre n'est appliqué.

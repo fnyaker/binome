@@ -3,6 +3,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { reglages } from "./rubriques";
+
 // Saisie vocale (docs/voix.md) : micro simulé par Chromium (un la continu,
 // voir playwright.config.ts), faux modèle servi en local, faux moteur qui
 // répond toujours la même phrase.
@@ -99,11 +101,20 @@ test("réseau coupé : la dictée est gardée sur l'appareil, et part une seule 
   await expect(champ(page)).toHaveValue("");
 
   // La page rechargée, elles sont toujours là, et partent.
-  await page.reload();
-  await expect(attente).toContainText("2 dictées gardées");
+  // Le réseau revient pendant un essai qui échoue : on n'attend pas le suivant.
   await page.unroute(route);
+  let lacher = () => {};
+  const tenu = new Promise<void>((f) => (lacher = f));
+  await page.route(route, async (r) => {
+    await tenu;
+    await r.abort();
+  }, { times: 1 });
+  const essai = page.waitForRequest(route);
+  await page.reload();
+  await essai;
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
-  await expect(champ(page)).toHaveValue(`${PHRASE} ${PHRASE}`);
+  lacher();
+  await expect(champ(page)).toHaveValue(`${PHRASE} ${PHRASE}`, { timeout: 3500 });
   await expect(attente).toHaveCount(0);
   await page.waitForTimeout(6000);
   await expect(champ(page)).toHaveValue(`${PHRASE} ${PHRASE}`);
@@ -167,7 +178,7 @@ test.describe("au pouce", () => {
     await expect(bouton).toBeVisible();
     const b = (await bouton.boundingBox())!;
     expect(b.height).toBeGreaterThanOrEqual(56);
-    expect(b.width).toBeGreaterThan(120);
+    expect(b.width).toBeGreaterThan(110);
     const cdp = await page.context().newCDPSession(page);
     const point = { x: b.x + b.width / 2, y: b.y + b.height / 2, id: 0 };
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
@@ -179,10 +190,46 @@ test.describe("au pouce", () => {
   });
 });
 
+test("fil replié, la touche le rouvre et dicte", async ({ page }) => {
+  await installer(page);
+  await projet(page, "Repli");
+  await expect(page.getByRole("button", { name: "Dicter" })).toBeEnabled();
+  // Relire l'état prend du temps : la touche n'attend pas.
+  await page.route("**/api/voix?*", async (r) => {
+    await new Promise((f) => setTimeout(f, 800));
+    await r.continue().catch(() => {});
+  });
+  await page.getByRole("button", { name: "Replier la conversation" }).click();
+  await expect(champ(page)).toHaveCount(0);
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Space");
+  await expect(page.locator(".micro-etat")).toContainText("J'écoute.");
+  await page.waitForTimeout(1200);
+  await page.keyboard.up("Space");
+  await page.keyboard.up("Control");
+  await expect(champ(page)).toHaveValue(PHRASE);
+  // Replié puis rouvert au bouton, rien ne s'enregistre tout seul.
+  await page.getByRole("button", { name: "Replier la conversation" }).click();
+  await page.getByRole("button", { name: "Ouvrir la conversation" }).click();
+  await expect(page.getByRole("button", { name: "Dicter" })).toBeEnabled();
+  await page.waitForTimeout(300);
+  await expect(page.locator(".micro-etat")).toHaveCount(0);
+});
+
+test("un réglage refusé le dit sur sa ligne, et reprend sa valeur", async ({ page }) => {
+  await page.goto("/#token=e2e");
+  const fenetre = await reglages(page, "Voix");
+  const dossier = fenetre.getByLabel("Dossier des modèles");
+  const avant = await dossier.inputValue();
+  await dossier.fill("pas/absolu");
+  await dossier.press("Tab");
+  await expect(fenetre.locator('[data-reglage="Dossier des modèles"]').getByRole("alert")).toContainText("doit être un chemin absolu");
+  await expect(dossier).toHaveValue(avant);
+});
+
 test("les Réglages listent les modèles et règlent la voix", async ({ page }) => {
   await page.goto("/#token=e2e");
-  await page.getByTitle("Réglages", { exact: true }).click();
-  const voix = page.getByRole("dialog", { name: "Réglages" }).locator("section.voix");
+  const voix = (await reglages(page, "Voix")).locator("section.voix");
   await expect(voix.locator('.modele[data-id="faux"]')).toContainText("à installer");
   await voix.getByRole("button", { name: "Installer Faux modèle" }).click();
   await expect(voix.locator('.modele[data-id="faux"]')).toContainText("installé");

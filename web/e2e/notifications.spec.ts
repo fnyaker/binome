@@ -1,5 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 
+import { reglages } from "./rubriques";
+
 // Notifications du système (docs/telephone.md) : éteintes tant que l'humain ne
 // les allume pas, et seulement quand la page n'est pas regardée. Chromium sans
 // écran n'en montre pas : le faux `Notification` retient ce qui serait affiché.
@@ -37,8 +39,8 @@ test("allumées, elles préviennent quand l'agent a fini ou attend, page non reg
     Object.defineProperty(document, "visibilityState", { get: () => (w.cachee ? "hidden" : "visible") });
     document.hasFocus = () => !w.cachee;
   });
-  const reglages = await (await page.request.get("/api/settings", { headers: entetes })).json();
-  await page.request.put("/api/settings", { headers: entetes, data: { ...reglages, defaultHarness: "opencode" } });
+  const s = await (await page.request.get("/api/settings", { headers: entetes })).json();
+  await page.request.put("/api/settings", { headers: entetes, data: { ...s, defaultHarness: "opencode" } });
   await page.goto("/#token=e2e");
   await page.locator(".new-project input").fill("Prévenir");
   await page.locator(".new-project button").click();
@@ -50,8 +52,7 @@ test("allumées, elles préviennent quand l'agent a fini ou attend, page non reg
   await ecrire(page, "bonjour");
   await expect(finis).toHaveCount(1, { timeout: 15_000 });
   await cacher(page, false);
-  await page.getByRole("button", { name: "Réglages", exact: true }).click();
-  const boite = page.locator("section.appareil").getByRole("checkbox");
+  const boite = (await reglages(page, "Appareils")).getByLabel("Me prévenir quand les agents ont fini");
   await expect(boite).not.toBeChecked();
   await boite.check();
   await page.keyboard.press("Escape");

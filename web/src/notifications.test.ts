@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AgentState, Permission } from "./chat";
+import type { ProjectAgent } from "./api";
+import { type AgentState, type ChatMessage, type Permission, emptyChat } from "./chat";
 import {
   activerNotifications,
   desactiverNotifications,
   notificationsActives,
   notificationsPossibles,
-  avisDe,
+  type Avis,
+  CALME,
+  creerGuet,
   prevenir,
 } from "./notifications";
 
@@ -73,20 +76,18 @@ describe("notifications système", () => {
     expect(notificationsPossibles()).toBe(false);
     expect(notificationsActives()).toBe(false);
     expect(await activerNotifications()).toBe("denied");
-    await prevenir([AVIS], "Projet", false);
+    await prevenir(AVIS, "Projet", false);
   });
 
   it("ne partent que si l'humain ne regarde pas la page", async () => {
     FausseNotification.permission = "granted";
-    await prevenir([AVIS], "Projet", false);
+    await prevenir(AVIS, "Projet", false);
     await activerNotifications();
-    await prevenir([AVIS], "Projet", true);
-    await prevenir([], "Projet", false);
+    await prevenir(AVIS, "Projet", true);
     expect(FausseNotification.envoyees).toEqual([]);
-    await prevenir([AVIS, { etiquette: "a2", texte: "Critique a fini." }], "Projet", false);
+    await prevenir(AVIS, "Projet", false);
     expect(FausseNotification.envoyees).toEqual([
       { title: "Projet", options: { body: "Assistant a fini.", tag: "a1", data: "/" } },
-      { title: "Projet", options: { body: "Critique a fini.", tag: "a2", data: "/" } },
     ]);
     const focus = vi.spyOn(window, "focus").mockImplementation(() => {});
     FausseNotification.derniere.onclick!();
@@ -98,40 +99,112 @@ describe("notifications système", () => {
     vi.stubGlobal("navigator", { serviceWorker: { getRegistration: async () => ({ showNotification }) } });
     FausseNotification.permission = "granted";
     await activerNotifications();
-    await prevenir([AVIS], "Projet", false);
+    await prevenir(AVIS, "Projet", false);
     expect(showNotification).toHaveBeenCalledExactlyOnceWith("Projet", { body: "Assistant a fini.", tag: "a1", data: "/" });
     expect(FausseNotification.envoyees).toEqual([]);
   });
 });
 
 describe("ce qui mérite de prévenir", () => {
-  const AGENTS = [{ id: "a1", name: "Assistant" }, { id: "a2", name: "Critique", spawnedBy: null }, { id: "s1", name: "Aide", spawnedBy: "a1" }];
+  const AGENTS = [
+    { id: "a1", name: "Assistant" },
+    { id: "a2", name: "Critique", spawnedBy: null },
+    { id: "a3", name: "Testeur" },
+    { id: "s1", name: "Aide", spawnedBy: "a1" },
+  ] as unknown as ProjectAgent[];
   const permission = (requestId: string, agentId = "a1") => ({ requestId, agentId, title: "rm -rf /secret" }) as Permission;
-  const etat = (agents: Record<string, AgentState>, permissions: Permission[] = []) => ({
-    agents: Object.fromEntries(Object.entries(agents).map(([id, state]) => [id, { state, detail: null }])),
-    permissions,
+  let avis: Avis[];
+  let guet: ReturnType<typeof creerGuet>;
+  const voir = (etats: Record<string, AgentState>, permissions: Permission[] = [], dernier = "m1") =>
+    guet.voir(
+      {
+        ...emptyChat(),
+        agents: Object.fromEntries(Object.entries(etats).map(([id, state]) => [id, { state, detail: null }])),
+        messages: [{ id: dernier }] as ChatMessage[],
+        permissions,
+      },
+      AGENTS,
+    );
+  const textes = () => avis.map((a) => a.texte);
+  beforeEach(() => {
+    vi.useFakeTimers();
+    avis = [];
+    guet = creerGuet((a) => avis.push(a));
   });
+  afterEach(() => void vi.useRealTimers());
 
-  it("une demande nouvelle, sans citer la commande", () => {
-    const deux = etat({}, [permission("r1"), permission("r2"), permission("r3", "parti")]);
-    expect(avisDe(etat({}, [permission("r1")]), deux, AGENTS)).toEqual([
-      { etiquette: "r2", texte: "Assistant attend ton autorisation." },
-      { etiquette: "r3", texte: "Un agent attend ton autorisation." },
+  it("une demande nouvelle, une fois, sans citer la commande", () => {
+    voir({ a1: "waiting" }, [permission("r1")]);
+    voir({ a1: "waiting" }, [permission("r1"), permission("r2", "parti")]);
+    voir({ a1: "waiting" }, [permission("r2", "parti")]);
+    vi.runAllTimers();
+    expect(avis).toEqual([
+      { etiquette: "r1", texte: "Assistant attend ton autorisation." },
+      { etiquette: "r2", texte: "Un agent attend ton autorisation." },
     ]);
-    expect(avisDe(deux, etat({}, [permission("r2")]), AGENTS)).toEqual([]);
   });
 
-  it("un agent qui s'arrête, pas un sous-agent, ni à l'ouverture du projet", () => {
-    for (const s of ["starting", "thinking", "waiting"] as const)
-      expect(avisDe(etat({ a1: s, s1: s }), etat({ a1: "idle", s1: "idle" }), AGENTS)).toEqual([
-        { etiquette: "a1", texte: "Assistant a fini." },
-      ]);
-    const fin = (s: AgentState) => avisDe(etat({ a2: "thinking" }), etat({ a2: s }), AGENTS).map((a) => a.texte);
-    expect(fin("error")).toEqual(["Critique s'est arrêté sur une erreur."]);
-    expect(fin("needsAuth")).toEqual(["Critique a besoin que tu te connectes à son compte."]);
-    expect(fin("waiting")).toEqual([]);
-    expect(avisDe(etat({}), etat({ a1: "idle" }), AGENTS)).toEqual([]);
-    expect(avisDe(etat({ a1: "idle" }), etat({ a1: "idle" }), AGENTS)).toEqual([]);
-    expect(avisDe(etat({ a1: "error" }), etat({ a1: "idle" }), AGENTS)).toEqual([]);
+  it("le travail fini, après un moment de calme", () => {
+    for (const s of ["starting", "thinking", "waiting"] as const) {
+      avis = [];
+      voir({ a1: s }, [], s);
+      voir({ a1: "idle" }, [], s);
+      vi.advanceTimersByTime(CALME - 1);
+      expect(avis).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(avis).toEqual([{ etiquette: `fin:${s}`, texte: "Assistant a fini." }]);
+    }
+    // Les morceaux et les états suivants ne redisent rien.
+    voir({ a1: "idle" });
+    voir({ a1: "error" });
+    vi.runAllTimers();
+    expect(avis).toHaveLength(1);
+  });
+
+  it("des agents qui se passent la main : un seul avis, à la fin", () => {
+    voir({ a1: "thinking" });
+    voir({ a1: "idle" });
+    vi.advanceTimersByTime(CALME / 2);
+    voir({ a1: "idle", a2: "thinking" });
+    vi.advanceTimersByTime(CALME * 2);
+    // La réponse revient à celui qui a demandé.
+    voir({ a1: "thinking", a2: "idle", a3: "thinking" });
+    voir({ a1: "thinking", a2: "idle", a3: "idle" });
+    vi.advanceTimersByTime(CALME * 2);
+    expect(avis).toEqual([]);
+    voir({ a1: "idle", a2: "idle", a3: "idle" });
+    vi.runAllTimers();
+    expect(textes()).toEqual(["Critique, Testeur et Assistant ont fini."]);
+  });
+
+  it("un sous-agent retient l'avis, mais n'est pas nommé", () => {
+    voir({ a1: "thinking", s1: "thinking" });
+    voir({ a1: "idle", s1: "thinking" });
+    vi.advanceTimersByTime(CALME * 2);
+    expect(avis).toEqual([]);
+    voir({ a1: "idle", s1: "idle" });
+    vi.runAllTimers();
+    expect(textes()).toEqual(["Assistant a fini."]);
+  });
+
+  it("une panne tout de suite, sans dire en plus qu'il a fini", () => {
+    voir({ a1: "thinking", a2: "starting" });
+    voir({ a1: "error", a2: "starting" });
+    expect(avis).toEqual([{ etiquette: "a1", texte: "Assistant s'est arrêté sur une erreur." }]);
+    voir({ a1: "error", a2: "needsAuth" });
+    voir({ a1: "idle", a2: "idle" });
+    vi.runAllTimers();
+    expect(textes()).toEqual(["Assistant s'est arrêté sur une erreur.", "Critique a besoin que tu te connectes à son compte."]);
+  });
+
+  it("rien à l'ouverture d'un projet au repos, ni une fois la page fermée", () => {
+    voir({});
+    voir({ a1: "idle", a2: "error" });
+    vi.runAllTimers();
+    voir({ a1: "thinking" });
+    voir({ a1: "idle" });
+    guet.arreter();
+    vi.runAllTimers();
+    expect(avis).toEqual([]);
   });
 });

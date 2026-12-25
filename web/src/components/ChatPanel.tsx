@@ -1,15 +1,13 @@
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on } from "solid-js";
+import { For, Index, Match, Show, Switch, createEffect, createMemo, createSignal, on } from "solid-js";
 
 import { ProjectAgent, actorColor } from "../api";
 import {
-  Activity,
   Channel,
   ChatMessage,
   ContextItem,
   FIL,
   Mentionable,
   Permission,
-  agentStateLabel,
   channelMessages,
   channelRecipients,
   completeMention,
@@ -22,6 +20,7 @@ import {
   recipients,
   unreadCounts,
 } from "../chat";
+import { etapes, outilsDe, texteDe } from "../activite";
 import { commandesDe, completeCommand, insertCommand } from "../contexte";
 import { fichiersDe, imagesDe, porteDesFichiers } from "../fichiers";
 import { dictee, remettre } from "../conversation";
@@ -29,13 +28,12 @@ import { Inline, parseMarkdown } from "../markdown";
 import { permissionLabel } from "../securite";
 import { ProjectSync } from "../sync";
 import { insertText } from "../voix";
+import { EnCeMoment, EnTrain, Outils, Plan, Reflexion } from "./Activite";
 import { BoutonsImage, ImagesJointes, TemoinPartage, creerCaptures } from "./Captures";
+import Icone from "./Icone";
 import ImageJointe from "./ImageJointe";
 import Conversation from "./Conversation";
-import Micro from "./Micro";
-
-const TOOL_LABELS = { pending: "en attente", in_progress: "en cours", completed: "terminé", failed: "échec" };
-const PLAN_MARKS = { pending: "[ ]", in_progress: "[~]", completed: "[x]" };
+import Micro, { AppelDuMicro } from "./Micro";
 
 const hour = (at: string) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
@@ -103,34 +101,6 @@ function Markdown(props: { text: string; agents: Mentionable[] }) {
   );
 }
 
-function ActivityCard(props: { activity: Activity }) {
-  return (
-    <Switch>
-      <Match when={props.activity.kind === "tool" && props.activity}>
-        {(a) => (
-          <div class="activity tool" data-status={(a() as any).status} aria-label="Outil">
-            <span class="activity-title">{(a() as any).title}</span>
-            <span class="chip">{TOOL_LABELS[(a() as any).status as keyof typeof TOOL_LABELS]}</span>
-          </div>
-        )}
-      </Match>
-      <Match when={props.activity.kind === "plan" && props.activity}>
-        {(a) => (
-          <ul class="activity plan" aria-label="Plan">
-            <For each={(a() as any).entries as { content: string; status: keyof typeof PLAN_MARKS }[]}>
-              {(e) => (
-                <li data-status={e.status}>
-                  <span aria-hidden="true">{PLAN_MARKS[e.status]}</span> {e.content}
-                </li>
-              )}
-            </For>
-          </ul>
-        )}
-      </Match>
-    </Switch>
-  );
-}
-
 export function PermissionCard(props: { permission: Permission; sync: ProjectSync }) {
   return (
     <div
@@ -179,28 +149,29 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
     >
       <Show when={m().authorKind !== "system"}>
         <header>
-          <span class="dot" aria-hidden="true" style={{ background: actorColor(m().authorId) }} />
+          <span class="dot" classList={{ agent: m().authorKind === "agent" }} aria-hidden="true" style={{ background: actorColor(m().authorId) }} />
           <span class="author">{m().authorName}</span>
           <time class="muted small mono" datetime={m().at}>{hour(m().at)}</time>
           <Show when={m().status === "cancelled"}><span class="chip">arrêté</span></Show>
           <Show when={m().status === "streaming" && m().authorKind === "agent"}>
             <button class="ghost small msg-stop" aria-label={`Arrêter ${m().authorName}`} onClick={() => props.sync.stop(m().authorId)}>
-              ■ Stop
+              <Icone nom="stop" taille={16} />
+              Arrêter
             </button>
           </Show>
         </header>
       </Show>
-      <Show when={m().thought}>
-        <details class="thought">
-          <summary>Réflexion</summary>
-          <div class="thought-text">{m().thought}</div>
-        </details>
-      </Show>
-      <For each={m().activities}>{(a) => <ActivityCard activity={a} />}</For>
-      <Show when={m().text}>
-        <Show when={m().authorKind !== "system"} fallback={<div class="system-text">{m().text}</div>}>
-          <Markdown text={m().text} agents={props.agents} />
-        </Show>
+      <Reflexion m={m()} />
+      <Plan m={m()} />
+      <Show when={m().authorKind !== "system"} fallback={<div class="system-text">{m().text}</div>}>
+        <Index each={etapes(m())}>
+          {(e) => (
+            <Switch>
+              <Match when={texteDe(e())}>{(t) => <Markdown text={t()} agents={props.agents} />}</Match>
+              <Match when={outilsDe(e())}>{(o) => <Outils outils={o()} fini={m().status !== "streaming"} />}</Match>
+            </Switch>
+          )}
+        </Index>
       </Show>
       <Show when={dictee(m())}>
         {(d) => (
@@ -229,7 +200,7 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
         </div>
       </Show>
       <Show when={m().status === "streaming" && m().authorKind === "agent"}>
-        <span class="typing" role="status" aria-label="En cours de réponse">…</span>
+        <EnTrain m={m()} attend={props.permissions.length > 0} />
       </Show>
       <For each={props.permissions}>{(p) => <PermissionCard permission={p} sync={props.sync} />}</For>
     </article>
@@ -291,7 +262,10 @@ export default function ChatPanel(props: {
     if (n >= 0) setSeen((s) => (s[id] === n ? s : { ...s, [id]: n }));
   });
   const unread = createMemo(() => unreadCounts(chat().messages, seen(), sync.actor.id));
-  createEffect(() => props.onNonLus?.(Object.values(unread()).reduce((a, b) => a + b, 0)));
+  const nonLus = createMemo(() => Object.values(unread()).reduce((a, b) => a + b, 0));
+  createEffect(() => props.onNonLus?.(nonLus()));
+  /** Repliée, la conversation dit ce qui attend : messages et autorisations. */
+  const aVoir = () => nonLus() + chat().permissions.length;
 
   // Nouveau canal.
   const [creating, setCreating] = createSignal(false);
@@ -509,9 +483,17 @@ export default function ChatPanel(props: {
       <Show
         when={props.open}
         fallback={
-          <button class="chat-toggle" aria-label="Ouvrir la conversation" title="Ouvrir la conversation" onClick={props.onToggle}>
-            Conversation
+          <>
+          <Show when={props.agents.length > 0}>
+            <AppelDuMicro projectId={sync.projectId} onOuvrir={props.onToggle} />
+          </Show>
+          <button class="icon chat-toggle" aria-label="Ouvrir la conversation" title="Ouvrir la conversation" onClick={props.onToggle}>
+            <Icone nom="fil" taille={20} />
+            <Show when={aVoir() > 0}>
+              <span class="badge" aria-label={`${aVoir()} à voir`}>{aVoir()}</span>
+            </Show>
           </button>
+          </>
         }
       >
         <header class="chat-head">
@@ -541,7 +523,7 @@ export default function ChatPanel(props: {
                   onClick={() => setTab(c.id)}
                 >
                   <span class="tab-dots" aria-hidden="true">
-                    <For each={c.members}>{(id) => <span class="dot" style={{ background: actorColor(id) }} />}</For>
+                    <For each={c.members}>{(id) => <span class="dot agent" style={{ background: actorColor(id) }} />}</For>
                   </span>
                   <span class="tab-name">{c.name}</span>
                   <Show when={unread()[c.id] > 0 && current() !== c.id}>
@@ -557,12 +539,18 @@ export default function ChatPanel(props: {
               disabled={props.agents.length === 0}
               onClick={() => setCreating((c) => !c)}
             >
-              + Canal
+              <Icone nom="plus" taille={16} />
+              Canal
             </button>
             <Show when={thinking()}>
-              <button class="stop-all" aria-label="Tout arrêter" onClick={() => sync.stop()}>■ Stop</button>
+              <button class="stop-all" aria-label="Tout arrêter" onClick={() => sync.stop()}>
+                <Icone nom="stop" taille={16} />
+                Tout arrêter
+              </button>
             </Show>
-            <button class="icon replier" aria-label="Replier la conversation" title="Replier" onClick={props.onToggle}>»</button>
+            <button class="icon replier" aria-label="Replier la conversation" title="Replier" onClick={props.onToggle}>
+              <Icone nom="replier" />
+            </button>
           </div>
           <Show when={creating()}>
             <form class="channel-form" aria-label="Nouveau canal" onSubmit={createChannel}>
@@ -572,7 +560,7 @@ export default function ChatPanel(props: {
                   {(a) => (
                     <label class="channel-agent">
                       <input type="checkbox" checked={picked().includes(a.id)} onChange={() => togglePick(a.id)} />
-                      <span class="dot" aria-hidden="true" style={{ background: actorColor(a.id) }} />
+                      <span class="dot agent" aria-hidden="true" style={{ background: actorColor(a.id) }} />
                       <span>{a.name}</span>
                     </label>
                   )}
@@ -587,29 +575,22 @@ export default function ChatPanel(props: {
               />
               <div class="channel-actions">
                 <button type="button" class="ghost" onClick={() => setCreating(false)}>Annuler</button>
-                <button type="submit" disabled={picked().length === 0}>Créer</button>
+                <button type="submit" class="primary" disabled={picked().length === 0}>Créer</button>
               </div>
             </form>
           </Show>
-          <div class="agent-pills">
-            <For each={props.agents} fallback={<span class="muted small">Aucun agent</span>}>
-              {(a) => {
-                const st = () => chat().agents[a.id]?.state ?? "idle";
-                return (
-                  <span class="agent-pill" data-agent-id={a.id} data-state={st()} title={chat().agents[a.id]?.detail ?? ""}>
-                    <span class="dot" aria-hidden="true" style={{ background: actorColor(a.id) }} />
-                    <span class="pill-name">{a.name}</span>
-                    <span class="muted small">{agentStateLabel(st())}</span>
-                  </span>
-                );
-              }}
-            </For>
-          </div>
+          <EnCeMoment agents={props.agents} chat={chat()} canal={current()} onCanal={setTab} />
         </header>
 
         <div class="chat-messages" role="log" aria-label="Messages" ref={list} onScroll={onScroll}>
-          <For each={shown()} fallback={<p class="muted small chat-empty">Aucun message pour l'instant.</p>}>
-            {(m) => <Message m={m} agents={mentionable()} sync={sync} permissions={permissionsFor(m.id)} canevas={props.canevas} />}
+          {/* Par id : un morceau reçu change le message sans le recréer, ce qui
+              est déplié ou sélectionné le reste. */}
+          <For each={shown().map((m) => m.id)} fallback={<p class="vide">Aucun message</p>}>
+            {(id) => (
+              <Show when={shown().find((m) => m.id === id)}>
+                {(m) => <Message m={m()} agents={mentionable()} sync={sync} permissions={permissionsFor(id)} canevas={props.canevas} />}
+              </Show>
+            )}
           </For>
           <For each={current() === FIL ? orphans() : []}>{(p) => <PermissionCard permission={p} sync={sync} />}</For>
         </div>
@@ -683,7 +664,7 @@ export default function ChatPanel(props: {
                         aria-label={`Retirer ${c.title}`}
                         onClick={() => setContext((cur) => cur.filter((x) => x.id !== c.id))}
                       >
-                        ×
+                        <Icone nom="fermer" taille={14} />
                       </button>
                     </span>
                   )}
@@ -692,30 +673,30 @@ export default function ChatPanel(props: {
             </Show>
             <div ref={placeVoix} />
             <ImagesJointes c={captures} envoyer={(t) => void send(t)} />
-            <textarea
-              ref={input}
-              class="chat-text"
-              aria-label="Message"
-              placeholder={currentChannel() ? "Écris au canal… (tous ses membres reçoivent)" : "Écris un message… (@ pour mentionner, / pour les commandes)"}
-              rows={2}
-              value={text()}
-              onInput={(e) => {
-                setText(e.currentTarget.value);
-                setDismissed(false);
-                setUnsent(false);
-                syncCaret();
-              }}
-              onKeyDown={onKeyDown}
-              onKeyUp={(e) => !["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key) && syncCaret()}
-              onClick={syncCaret}
-              onPaste={coller}
-            />
-            <BoutonsImage c={captures} />
-            <div class="chat-send-row">
-              <span class="chat-recipients muted small" aria-label="Destinataires">
-                → {to().map((a) => a.name).join(", ")}
-              </span>
-              <span class="chat-actions">
+            <span class="chat-recipients muted small" aria-label="Destinataires">
+              → {to().map((a) => a.name).join(", ")}
+            </span>
+            <div class="composeur">
+              <textarea
+                ref={input}
+                class="chat-text"
+                aria-label="Message"
+                placeholder={currentChannel() ? "Message à tout le canal" : "Message, @agent ou /commande"}
+                rows={2}
+                value={text()}
+                onInput={(e) => {
+                  setText(e.currentTarget.value);
+                  setDismissed(false);
+                  setUnsent(false);
+                  syncCaret();
+                }}
+                onKeyDown={onKeyDown}
+                onKeyUp={(e) => !["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key) && syncCaret()}
+                onClick={syncCaret}
+                onPaste={coller}
+              />
+              <div class="chat-actions">
+                <BoutonsImage c={captures} />
                 <Micro
                   projectId={sync.projectId}
                   place={placeVoix}
@@ -724,10 +705,17 @@ export default function ChatPanel(props: {
                   onFocus={() => input?.focus()}
                 />
                 <Conversation sync={sync} canal={current()} place={placeVoix} onReste={reprendre} />
-                <button class="send" aria-label="Envoyer" disabled={!pretAPartir()} onClick={() => void send()}>
-                  {captures.envoi() ? "Envoi…" : "Envoyer"}
+                <button
+                  class="send primary"
+                  aria-label="Envoyer"
+                  title={captures.envoi() ? "Envoi…" : "Envoyer (Entrée)"}
+                  aria-busy={captures.envoi()}
+                  disabled={!pretAPartir()}
+                  onClick={() => void send()}
+                >
+                  <Icone nom="envoyer" />
                 </button>
-              </span>
+              </div>
             </div>
             <Show when={unsent()}><p class="error small">Hors ligne : message non envoyé.</p></Show>
           </Show>

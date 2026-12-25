@@ -17,8 +17,8 @@ La deuxième partie (15b) ajoute :
    illimité), par un proxy du moteur ;
 7. le coffre à secrets, dans le trousseau du système ;
 8. le journal d'audit ;
-9. la notification système quand une approbation attend l'humain, ou qu'un
-   agent a fini.
+9. la notification système quand une approbation attend l'humain, ou que
+   les agents ont fini.
 
 ## 1. Héritage des réglages
 
@@ -47,7 +47,8 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Réseau des conteneurs (`network`) | `allowlist` | oui | oui |
 | Listes réseau cochées (`networkLists`) | `["fournisseur"]` | oui | oui |
 | Domaines autorisés, bloqués (`networkAllow`, `networkBlock`) | `[]` | oui | oui |
-| Contexte max (`contextMax`, jetons) | celui du modèle (Réglages, « Modèles »), sinon celui annoncé par le harness | oui | oui |
+| Navigateur des agents (`browser`, voir [navigateur.md](navigateur.md)) | `rules` | oui | oui |
+| Contexte max (`contextMax`, jetons) | celui du modèle (Réglages, « Agents et modèles »), sinon celui annoncé par le harness | oui | oui |
 | Compacter à (`compactAt`, % du contexte max ; 0 : jamais) | celui du modèle, sinon 80 | oui | oui |
 | Secrets (`secrets`, noms seulement, § 7) | aucun | s'ajoutent (et remplacent ceux de même nom) | non (un secret du projet choisit ses agents) |
 | Raccourci d'arrêt d'urgence (`emergencyShortcut`) | `Ctrl+Shift+Backspace` | non | non |
@@ -81,10 +82,10 @@ Un changement d'un réglage qui touche la session (conteneurs, processeurs,
 mémoire, réseau, secrets) relance la session de l'agent à son prochain message, comme le
 réglage « Conteneurs » aujourd'hui.
 
-Interface : dans les Réglages du projet, la rubrique « Réglages hérités »
-choisit le niveau (tout le projet, ou un agent) et montre, rangés par sujet,
-chaque réglage avec sa valeur et sa source : « hérité de l'application »,
-« hérité du projet » ou « remplacé », avec un bouton « Hériter » quand il est remplacé.
+Interface : dans les Réglages du projet, la rubrique « Comportement »
+choisit le niveau (« Projet », ou un agent) et range les réglages par thème.
+Chacun montre sa valeur et « Hérité » (l'infobulle dit d'où), ou « Remplacé »
+avec un bouton « Hériter ».
 
 ## 2. Approbations
 
@@ -114,6 +115,16 @@ Chaque catégorie a un mode (`ApprovalMode`), réglable à trois niveaux :
 Une approbation automatique (mode `auto`, ou `first` déjà accordée) répond
 au harness, pour `permission`, avec sa première option `allow_once` (sinon
 `allow_always`) ; sans option d'accord, la carte s'affiche quand même.
+
+**Outils de Binome** : quand un harness demande l'accord pour un outil MCP de
+Binome (`mcp__binome__…`), Binome accepte à la place de l'humain : ces outils
+n'agissent que dans le projet et suivent déjà les catégories ci-dessus (une
+suppression se demande toujours). Exceptions, où la demande du harness reste :
+`lancer_recette` et `arreter_recette`, qui lancent ou arrêtent des programmes ;
+`agir_page`, qui peut envoyer un formulaire, sauf quand la page est sur le PC
+([navigateur.md](navigateur.md)).
+Seul compte le nom d'outil que le harness donne à part (`toolCall.name` ou
+`_meta.claudeCode.toolName`), jamais le titre, qui peut être une commande.
 
 **La carte de validation** est la demande d'autorisation existante, avec deux
 champs de plus (`Permission` du protocole) :
@@ -150,7 +161,8 @@ un gestionnaire de tâches) arrêtent :
   processus tués, messages en cours `cancelled`, demandes d'autorisation
   closes, files vidées) et tous ses conteneurs, constructions d'image
   comprises ; ses recettes et son aperçu aussi, lancés par l'humain ou non ;
-- sur la liste des projets, ou avec le bouton « Toute l'application » : la
+- sur la liste des projets, ou avec le bouton « Toute l'application »
+  (« Tout » au pied de la barre latérale, là où la place manque) : la
   même chose pour tous les projets ouverts, et tous les conteneurs de Binome.
 
 Les conteneurs sont retrouvés par leur étiquette : chaque conteneur d'agent
@@ -350,8 +362,8 @@ d'audit » ouvre une fenêtre filtrable par agent, sorte et texte.
 
 ## 9. Notification système
 
-Réglage « Me prévenir quand un agent a fini ou attend mon accord » (section
-« Cet appareil » des Réglages), **éteint par défaut**. L'allumer demande la
+Réglage « Me prévenir quand les agents ont fini ou attendent mon accord »
+(Réglages, rubrique « Appareils »), **éteint par défaut**. L'allumer demande la
 permission du navigateur, et seulement à ce moment. Allumé, il ne prévient que
 si la page n'est pas sous les yeux de l'humain. L'avis nomme le projet et
 l'agent, **jamais la commande ni le contenu** : il peut s'afficher sur un écran

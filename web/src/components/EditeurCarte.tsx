@@ -22,15 +22,16 @@ function ZoneCode(props: { langue: Onglet; valeur: string; onChange: (v: string)
   let hote!: HTMLDivElement;
   let detruire = () => {};
   onMount(async () => {
-    const [{ EditorView, basicSetup }, { html }, { css }, { javascript }, { json }, langage, { tags }] = await Promise.all([
-      import("codemirror"),
-      import("@codemirror/lang-html"),
-      import("@codemirror/lang-css"),
-      import("@codemirror/lang-javascript"),
-      import("@codemirror/lang-json"),
-      import("@codemirror/language"),
-      import("@lezer/highlight"),
-    ]);
+    const [{ EditorView, basicSetup }, { html }, { css }, { javascript }, { json }, langage, { tags }] =
+      await Promise.all([
+        import("codemirror"),
+        import("@codemirror/lang-html"),
+        import("@codemirror/lang-css"),
+        import("@codemirror/lang-javascript"),
+        import("@codemirror/lang-json"),
+        import("@codemirror/language"),
+        import("@lezer/highlight"),
+      ]);
     const langues = { html: html(), css: css(), js: javascript(), manifeste: json() };
     // La coloration prend les jetons du thème (docs/theme.md).
     const coloration = langage.HighlightStyle.define([
@@ -48,7 +49,7 @@ function ZoneCode(props: { langue: Onglet; valeur: string; onChange: (v: string)
         langues[props.langue],
         langage.syntaxHighlighting(coloration),
         EditorView.theme({
-          "&": { color: "var(--text)", backgroundColor: "var(--code-fill)", height: "100%" },
+          "&": { color: "var(--text)", backgroundColor: "var(--ground)", height: "100%" },
           ".cm-gutters": { backgroundColor: "var(--surface-1)", color: "var(--text-dim)", border: "none" },
           ".cm-content": { fontFamily: "var(--font-mono)", caretColor: "var(--text)" },
           ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--hover)" },
@@ -120,18 +121,35 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
   };
 
   return (
-    <Modal title={`Code de la carte « ${el()?.text ?? ""} »`} wide onClose={props.onClose}>
+    <Modal
+      title={`Code de la carte « ${el()?.text ?? ""} »`}
+      wide
+      onClose={props.onClose}
+      pied={
+        <>
+          <Show when={erreur()}>
+            <p class="editeur-message error" role="alert">
+              {erreur()}
+            </p>
+          </Show>
+          <Show when={message()}>
+            <p class="editeur-message muted" role="status">
+              {message()}
+            </p>
+          </Show>
+          <button onClick={props.onClose}>Fermer</button>
+          <button class="primary" onClick={appliquer}>
+            Appliquer
+          </button>
+        </>
+      }
+    >
       <div class="editeur-carte">
         <div class="editeur-principal">
           <div class="onglets" role="tablist">
             <For each={ONGLETS}>
               {(o) => (
-                <button
-                  role="tab"
-                  aria-selected={onglet() === o.id}
-                  classList={{ active: onglet() === o.id }}
-                  onClick={() => setOnglet(o.id)}
-                >
+                <button role="tab" aria-selected={onglet() === o.id} onClick={() => setOnglet(o.id)}>
                   {o.libelle}
                 </button>
               )}
@@ -152,35 +170,21 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
               </For>
             )}
           </Show>
-          <Show when={erreur()}>
-            <p class="error" role="alert">
-              {erreur()}
-            </p>
-          </Show>
-          <Show when={message()}>
-            <p class="muted small" role="status">
-              {message()}
-            </p>
-          </Show>
-          <div class="actions">
-            <button onClick={props.onClose}>Fermer</button>
-            <button class="primary" onClick={appliquer}>
-              Appliquer
-            </button>
-          </div>
         </div>
         <aside class="editeur-historique">
-          <h3>Historique</h3>
+          <h3 class="etiquette">Historique</h3>
           <Show when={(versions() ?? []).length > 0} fallback={<p class="muted small">Aucune version.</p>}>
             <ul role="list">
               <For each={versions()}>
                 {(v) => (
                   <li>
-                    <span class="small">
-                      v{v.n} · {v.actorName} · {v.summary}
+                    <span class="muted small mono">
+                      v{v.n} · {new Date(v.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}
                     </span>
-                    <span class="muted small mono">{v.at.slice(0, 16).replace("T", " ")}</span>
-                    <button class="small" onClick={() => revenir(v.n)}>
+                    <span class="small">
+                      {v.actorName} · {v.summary}
+                    </span>
+                    <button class="link small" onClick={() => revenir(v.n)}>
                       Revenir à cette version
                     </button>
                   </li>

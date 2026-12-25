@@ -12,7 +12,7 @@ catalogue.
 1. Dans le champ du fil, le bouton « Dicter » ouvre le micro : un appui bref
    l'ouvre et un second l'arrête, un appui maintenu l'arrête en le relâchant. La
    touche « maintenir pour parler » (`Ctrl+Space` par défaut) fait de même au
-   clavier. Échap, ou « Annuler », jette ce qui est dit. Sur téléphone, c'est le
+   clavier, et rouvre le panneau du fil s'il est replié. Échap, ou « Annuler », jette ce qui est dit. Sur téléphone, c'est le
    gros bouton du pouce, en bas de l'écran.
 2. Le navigateur enregistre avec `MediaRecorder`, décode l'enregistrement
    (code natif du navigateur) et l'envoie au moteur en WAV mono, à 16 kHz.
@@ -42,6 +42,9 @@ transcription) est fait en Rust dans le moteur. Un module WASM ajouterait une
 chaîne de construction pour quelques lignes d'empaquetage WAV.
 
 ## 2. Réglages
+
+Dans l'interface : Réglages, rubrique « Voix » ; ceux qu'un projet peut
+remplacer sont aussi dans ses réglages, rubrique « Comportement ».
 
 Tous les réglages suivent l'héritage de [securite.md](securite.md) : le projet
 remplace ou hérite de l'application.

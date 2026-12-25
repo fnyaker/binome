@@ -4,7 +4,8 @@ import { For, Show, createSignal } from "solid-js";
 
 import { type ModeleInfo, api } from "../api";
 import { errorText } from "../dossiers";
-import { parNiveau } from "../modeles";
+import { iconeModele, parNiveau } from "../modeles";
+import Icone from "./Icone";
 import Modal from "./Modal";
 
 export default function Bibliotheque(props: {
@@ -34,10 +35,6 @@ export default function Bibliotheque(props: {
   };
   return (
     <Modal title="Modèles" wide onClose={props.onClose}>
-      <p class="muted small">
-        Une carte posée est une copie : l'adapter ne change pas le modèle. Pour garder une carte comme modèle, ouvre ses
-        réglages.
-      </p>
       <Show when={erreur()}>
         <p class="error" role="alert">
           {erreur()}
@@ -46,26 +43,31 @@ export default function Bibliotheque(props: {
       <For each={parNiveau(props.modeles)}>
         {(g) => (
           <section class="bibliotheque">
-            <h3>{g.titre}</h3>
+            <h3 class="etiquette">{g.titre}</h3>
             <ul role="list">
               <For each={g.modeles}>
                 {(m) => (
                   <li>
-                    <div>
+                    <span class="modele-icone">
+                      <Icone nom={iconeModele(m)} taille={20} />
+                    </span>
+                    <div class="modele-texte">
                       <strong>{m.nom}</strong>
-                      <span class="muted small">
-                        {m.canevas ? " canevas" : " carte"}, version {m.version}
-                      </span>
                       <p class="muted small">{m.description}</p>
                     </div>
-                    <Show when={m.niveau !== "livre"}>
-                      <button class="small" onClick={() => effacer(m)}>
-                        {aEffacer() === m ? "Effacer pour de bon" : "Effacer"}
+                    <div class="modele-pied">
+                      <span class="muted small mono">
+                        {m.canevas ? "canevas" : "carte"} · version {m.version}
+                      </span>
+                      <Show when={m.niveau !== "livre"}>
+                        <button class={aEffacer() === m ? "danger" : "discret"} onClick={() => effacer(m)}>
+                          {aEffacer() === m ? "Effacer pour de bon" : "Effacer"}
+                        </button>
+                      </Show>
+                      <button aria-label={`Poser ${m.nom}`} onClick={() => agir(() => props.onPoser(m))}>
+                        Poser
                       </button>
-                    </Show>
-                    <button aria-label={`Poser ${m.nom}`} onClick={() => agir(() => props.onPoser(m))}>
-                      Poser
-                    </button>
+                    </div>
                   </li>
                 )}
               </For>

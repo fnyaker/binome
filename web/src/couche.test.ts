@@ -57,6 +57,20 @@ describe("ce qui s'ouvre par-dessus une vue du téléphone", () => {
     expect(n.pile).toEqual([null]);
   });
 
+  it("ce qui suit une fermeture attend que l'historique soit revenu", () => {
+    const c = creerCouches(n.w);
+    const ensuite = vi.fn(() => expect(c.courante()).toBeNull());
+    c.fermer(ensuite);
+    expect(ensuite).toHaveBeenCalledTimes(1);
+    c.ouvrir({ sorte: "panneau" });
+    c.fermer(ensuite);
+    expect(ensuite).toHaveBeenCalledTimes(2);
+    // Une fois seulement.
+    c.ouvrir({ sorte: "panneau" });
+    n.w.history.back();
+    expect(ensuite).toHaveBeenCalledTimes(2);
+  });
+
   it("une page rechargée repart sans rien d'ouvert", () => {
     n.pile[0] = { couche: { sorte: "carte", id: "vieille" } };
     expect(creerCouches(n.w).courante()).toBeNull();

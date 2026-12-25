@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
 
 import type { Overrides, ProjectAgent, ProjectInfo, Settings } from "./api";
-import { LANGUES, REGLAGES, afficher, ecrire, etat, groupesDe, herite, libelleCourt, lire, overridesOf, reglagesDe, valeurApp } from "./heritage";
+import {
+  type Cle,
+  LANGUES,
+  REGLAGES,
+  afficher,
+  ecrire,
+  etat,
+  herite,
+  lire,
+  majuscule,
+  origine,
+  overridesOf,
+  parTheme,
+  reglagesDe,
+  valeurApp,
+} from "./heritage";
 
 const app = (patch: Partial<Settings> = {}): Settings => ({
   theme: "system",
@@ -21,6 +36,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   networkLists: ["fournisseur"],
   networkAllow: [],
   networkBlock: [],
+  browser: "rules",
   secrets: [],
   observationDelay: 1000,
   busRate: 50,
@@ -208,13 +224,18 @@ describe("héritage à trois niveaux", () => {
       approbation("approvals.flow", "Approbation : flux créés par un agent"),
       approbation("approvals.card", "Approbation : écritures des cartes"),
       { cle: "network", libelle: "Réseau des conteneurs", agent: true, sorte: "choix", choix: [
-        { valeur: "allowlist", libelle: "liste blanche : seulement les domaines cochés" },
-        { valeur: "blocklist", libelle: "liste noire : tout sauf les domaines bloqués" },
-        { valeur: "unlimited", libelle: "illimité : le réseau du PC" },
+        { valeur: "allowlist", libelle: "liste blanche : domaines cochés" },
+        { valeur: "blocklist", libelle: "liste noire : sauf les bloqués" },
+        { valeur: "unlimited", libelle: "illimité : réseau du PC" },
       ] },
       { cle: "networkLists", libelle: "Réseau : listes cochées", agent: true, sorte: "listes" },
       { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
       { cle: "networkBlock", libelle: "Réseau : domaines bloqués", agent: true, sorte: "domaines" },
+      { cle: "browser", libelle: "Navigateur des agents", agent: true, sorte: "choix", choix: [
+        { valeur: "rules", libelle: "règles du réseau, un site nouveau se demande" },
+        { valeur: "open", libelle: "tout Internet, sauf le PC et le réseau local" },
+        { valeur: "off", libelle: "pas de navigateur" },
+      ] },
       { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
       { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
       { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
@@ -226,11 +247,11 @@ describe("héritage à trois niveaux", () => {
       ] },
       { cle: "voiceModel", libelle: "Voix : modèle", agent: false, sorte: "modele" },
       { cle: "voiceLanguage", libelle: "Voix : langue", agent: false, sorte: "choix", choix: LANGUES },
-      { cle: "voiceAutoSend", libelle: "Voix : envoi automatique", agent: false, sorte: "case" },
+      { cle: "voiceAutoSend", libelle: "Voix : envoyer le message aussitôt dicté", agent: false, sorte: "case" },
       { cle: "voicePause", libelle: "Conversation : silence qui finit une demande (secondes)", agent: false, sorte: "secondes", min: 0.3 },
       { cle: "voiceDelay", libelle: "Conversation : temps pour annuler l'envoi (secondes)", agent: false, sorte: "secondes", min: 0 },
-      { cle: "voiceCondenser", libelle: "Conversation : condenseur", agent: false, sorte: "condenseur" },
-      { cle: "voiceBusy", libelle: "Conversation : pendant le travail d'un agent", agent: false, sorte: "choix", choix: [
+      { cle: "voiceCondenser", libelle: "Conversation : retirer les hésitations avec", agent: false, sorte: "condenseur" },
+      { cle: "voiceBusy", libelle: "Conversation : si l'agent travaille quand tu parles", agent: false, sorte: "choix", choix: [
               { valeur: "wait", libelle: "attendre la fin de son tour" },
               { valeur: "interrupt", libelle: "l'interrompre" },
             ] },
@@ -285,6 +306,7 @@ describe("héritage à trois niveaux", () => {
       "networkLists",
       "networkAllow",
       "networkBlock",
+      "browser",
       "contextMax",
       "compactAt",
       "observationDelay",
@@ -372,7 +394,8 @@ describe("héritage à trois niveaux", () => {
     expect(etat(s, projet, agent(), "networkLists").libelle).toBe("hérité du projet");
     const a = ecrire(agent(), "network", "unlimited");
     expect(etat(s, projet, a, "network")).toMatchObject({ valeur: "unlimited", source: "agent", remplace: true });
-    expect(overridesOf({ network: "blocklist", networkLists: [], networkAllow: null, networkBlock: ["x.fr"] })).toEqual({
+    expect(overridesOf({ browser: "off", network: "blocklist", networkLists: [], networkAllow: null, networkBlock: ["x.fr"] })).toEqual({
+      browser: "off",
       network: "blocklist",
       networkLists: [],
       networkBlock: ["x.fr"],
@@ -419,26 +442,56 @@ describe("héritage à trois niveaux", () => {
   });
 });
 
-describe("les réglages par sujet", () => {
-  it("ont chacun une seule place", () => {
-    const g = groupesDe(REGLAGES);
-    expect(g.map((x) => x.titre)).toEqual([
-      "Agents", "Approbations", "Conteneurs", "Réseau", "Voix", "Cartes et fichiers", "Sauvegardes", "Images",
+describe("réglages rangés par thème", () => {
+  it("range chaque réglage une fois, sans thème vide", () => {
+    for (const niveau of ["projet", "agent"] as const) {
+      const themes = parTheme(niveau);
+      const cles = themes.flatMap((t) => t.reglages.map((r) => r.reglage.cle));
+      expect([...cles].sort()).toEqual(reglagesDe(niveau).map((r) => r.cle).sort());
+      expect(themes.every((t) => t.reglages.length > 0)).toBe(true);
+    }
+    expect(parTheme("projet").map((t) => t.titre)).toEqual([
+      "Travail des agents",
+      "Conteneurs",
+      "Approbations",
+      "Réseau",
+      "Cartes et fichiers",
+      "Dicter",
+      "Converser",
+      "Images et captures",
+      "Sauvegardes",
     ]);
-    expect(g.flatMap((x) => x.reglages.map((r) => r.cle)).sort()).toEqual(REGLAGES.map((r) => r.cle).sort());
-    expect(g[1].reglages).toHaveLength(6);
-    // Un agent n'a pas de réglage de voix ni de sauvegarde.
-    expect(groupesDe(reglagesDe("agent")).map((x) => x.titre)).toEqual(["Agents", "Approbations", "Conteneurs", "Réseau", "Cartes et fichiers"]);
+    expect(parTheme("agent").map((t) => t.titre)).toEqual([
+      "Travail des agents",
+      "Conteneurs",
+      "Approbations",
+      "Réseau",
+      "Cartes et fichiers",
+    ]);
   });
-});
 
-describe("libelleCourt", () => {
-  it("ne répète pas le titre du groupe", () => {
-    expect(libelleCourt("Approbations", "Approbation : push Git")).toBe("Push Git");
-    expect(libelleCourt("Réseau", "Réseau : domaines bloqués")).toBe("Domaines bloqués");
+  it("ne répète pas le thème dans le nom court", () => {
+    const nom = (cle: Cle) => parTheme("projet").flatMap((t) => t.reglages).find((r) => r.reglage.cle === cle)!.nom;
+    expect(nom("approvals.delete")).toBe("Suppressions");
+    expect(nom("networkLists")).toBe("Listes cochées");
+    expect(nom("voiceModel")).toBe("Modèle");
+    expect(nom("voicePause")).toBe("Silence qui finit une demande (secondes)");
+    // Ailleurs, ce qui précède « : » dit quelque chose.
+    expect(nom("busRate")).toBe("Bus des cartes : événements par seconde et par carte");
+    expect(nom("clipSeconds")).toBe("Clip : durée (secondes)");
+    expect(nom("network")).toBe("Réseau des conteneurs");
   });
-  it("garde ce qui distingue le réglage", () => {
-    expect(libelleCourt("Images", "Clip : durée (secondes)")).toBe("Clip : durée (secondes)");
-    expect(libelleCourt("Agents", "Écriture des agents")).toBe("Écriture des agents");
+
+  it("dit en un mot d'où vient la valeur", () => {
+    const s = app();
+    expect(origine(etat(s, {}, null, "memory"))).toBe("Hérité");
+    expect(origine(etat(s, {}, agent(), "memory"))).toBe("Hérité");
+    expect(origine(etat(s, { memory: 512 }, null, "memory"))).toBe("Remplacé");
+    expect(origine(etat(s, { memory: 512 }, agent(), "memory"))).toBe("Hérité du projet");
+  });
+
+  it("met la majuscule d'un choix", () => {
+    expect(majuscule("écriture")).toBe("Écriture");
+    expect(majuscule("")).toBe("");
   });
 });

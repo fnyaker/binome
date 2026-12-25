@@ -7,9 +7,10 @@ import { creerCouches } from "../couche";
 import { etroite } from "../ecran";
 import * as S from "../schema";
 import { agentRole, choiceName } from "../settings";
+import { regrouper } from "../quand";
 import { ProjectSync } from "../sync";
-import { avisDe, prevenir } from "../notifications";
-import HarnessPanel from "./HarnessPanel";
+import { creerGuet, prevenir } from "../notifications";
+import Icone from "./Icone";
 import JournalAudit from "./JournalAudit";
 import CartesTelephone from "./CartesTelephone";
 import ChatPanel, { PermissionCard } from "./ChatPanel";
@@ -20,6 +21,9 @@ import ProjectSettingsDialog from "./ProjectSettingsDialog";
 import SettingsDialog from "./SettingsDialog";
 import { definirAccents } from "../theme/accent";
 
+/** En dessous, la conversation s'ouvre à la demande : le canevas garde sa place. */
+const FIL_OUVERT = 1000;
+
 export default function ProjectView(props: { projectId: string; onLeave: () => void }) {
   const sync = new ProjectSync(props.projectId, localActor());
   onCleanup(() => sync.close());
@@ -27,7 +31,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
 
   const [canvas, setCanvas] = createSignal(S.ROOT_CANVAS);
   const [openDoc, setOpenDoc] = createSignal<string | null>(null);
-  const [chatOpen, setChatOpen] = createSignal(true);
+  const [chatOpen, setChatOpen] = createSignal(innerWidth > FIL_OUVERT);
 
   // Sur téléphone (docs/telephone.md) : une vue à la fois, et ce qui s'ouvre
   // par-dessus se ferme par le bouton retour du navigateur.
@@ -63,8 +67,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   const [dialog, setDialog] = createSignal<"settings" | "project" | "audit" | null>(null);
   /** Une fenêtre ouverte depuis le panneau du téléphone prend sa place. */
   const ouvrirFenetre = (d: "settings" | "project" | "audit") => {
-    if (panneau()) couches.fermer();
-    setDialog(d);
+    if (panneau()) couches.fermer(() => setDialog(d));
+    else setDialog(d);
   };
   // L'agent dont on regarde le contexte.
   const [contexteDe, setContexteDe] = createSignal<{ id: string; name: string } | null>(null);
@@ -76,15 +80,14 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     const roster = sync.chat().roster;
     if (roster) setInfo((p) => (p ? { ...p, agents: roster } : p));
   });
-  // Un agent attend une autorisation, ou s'arrête, pendant que l'humain regarde
-  // ailleurs : une notification du système, s'il les a allumées.
-  let vu = sync.chat();
-  createEffect(() => {
-    const avant = vu;
-    vu = sync.chat();
+  // Les agents attendent une autorisation, ou ont fini, pendant que l'humain
+  // regarde ailleurs : une notification du système, s'il les a allumées.
+  const guet = creerGuet((avis) => {
     const regardee = document.visibilityState === "visible" && document.hasFocus();
-    void prevenir(avisDe(avant, vu, untrack(info)?.agents ?? []), untrack(info)?.name ?? "Binome", regardee);
+    void prevenir(avis, untrack(info)?.name ?? "Binome", regardee);
   });
+  onCleanup(guet.arreter);
+  createEffect(() => guet.voir(sync.chat(), untrack(info)?.agents ?? []));
   // L'accent propre du projet remplace celui de l'application tant qu'il est ouvert.
   createEffect(() => definirAccents({ projet: info()?.accent ?? null }));
   onCleanup(() => definirAccents({ projet: null }));
@@ -93,6 +96,13 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   const [reglages] = createResource(() => api.settings().catch(() => null));
   const reseauDefaut = () => info()?.cardNetwork ?? reglages()?.cardNetwork ?? "ask";
   const harnessOf = (id: string) => discovery()?.harnesses.find((h) => h.id === id);
+  /** Pourquoi un harness ne répond pas : dit sur la ligne de ses agents. */
+  const harnessEnPanne = (id: string) => {
+    if (!discovery() || discovery()!.scanning) return null;
+    const h = harnessOf(id);
+    if (!h) return "Harness introuvable sur ce PC";
+    return h.status.state === "failed" ? `Injoignable : ${h.status.message}` : null;
+  };
   const harnessName = (id: string) => harnessOf(id)?.name ?? id;
 
   // Si le canevas ou le document affiché disparaît (suppression distante), on revient en lieu sûr.
@@ -165,13 +175,13 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
             <button
               class="link"
               classList={{ active: currentCanvas() === id }}
-              style={{ "padding-left": `${p.depth * 12}px` }}
+              style={{ "padding-left": `calc(var(--space-8) + ${p.depth} * var(--space-12))` }}
               onClick={() => choisirCanevas(id)}
             >
               {c.name || "Sans nom"}
             </button>
             <button class="icon hover-only" title={`Supprimer ${c.name || "ce sous-canevas"}`} onClick={() => removeCanvas(id, c.name)}>
-              ×
+              <Icone nom="fermer" taille={14} />
             </button>
           </li>
           <CanvasTree parent={id} depth={p.depth + 1} />
@@ -183,12 +193,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   return (
     <div
       class="project"
-      classList={{ "with-doc": !!currentDoc() }}
-      style={
-        etroite()
-          ? {}
-          : { "grid-template-columns": `260px 1fr${currentDoc() ? " 420px" : ""} ${chatOpen() ? "360px" : "40px"}` }
-      }
+      classList={{ "with-doc": !!currentDoc(), "sans-fil": !chatOpen() }}
     >
       <Show when={etroite() && !ouvert("carte")}>
         <header class="barre-haut">
@@ -198,9 +203,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
             aria-expanded={panneau()}
             onClick={() => couches.ouvrir({ sorte: "panneau" })}
           >
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M2 5h16M2 10h16M2 15h16" />
-            </svg>
+            <Icone nom="menu" taille={22} />
           </button>
           <span class="barre-nom">{st.meta.name}</span>
           <Show when={sync.status() !== "online"}>
@@ -211,169 +214,202 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         </header>
       </Show>
       <Show when={panneau()}>
-        <div class="voile-panneau" onClick={couches.fermer} />
+        <div class="voile-panneau" onClick={() => couches.fermer()} />
       </Show>
       <aside class="sidebar" classList={{ ouverte: panneau() }}>
-        <Show when={etroite()}>
-          <button ref={fermerPanneau} class="icon fermer-panneau" aria-label="Fermer le panneau" onClick={couches.fermer}>
-            ×
-          </button>
-        </Show>
-        <button class="link back" onClick={props.onLeave}>
-          ← Projets
-        </button>
-        <input
-          class="project-name"
-          value={st.meta.name}
-          onChange={(e) => sync.edit((d) => S.renameProject(d, e.currentTarget.value), "renommage")}
-        />
-        <div class={`status ${sync.status()}`}>
-          {
-            {
-              online: "Synchronisé",
-              connecting: "Connexion…",
-              offline: "Hors ligne, reconnexion…",
-              closed: `Fermé : ${sync.closedReason() ?? ""}`,
-            }[sync.status()]
-          }
-        </div>
-        <button class="link small" onClick={() => ouvrirFenetre("settings")}>
-          Réglages
-        </button>
-        <button class="link small" onClick={() => ouvrirFenetre("audit")}>
-          Journal d'audit
-        </button>
-
-        <h3>
-          Agents du projet
-          <button class="icon" title="Réglages du projet" onClick={() => ouvrirFenetre("project")} disabled={!info()}>
-            Modifier
-          </button>
-        </h3>
-        <ul class="project-agents">
-          <For each={info()?.agents ?? []} fallback={<li class="muted small">Aucun agent.</li>}>
-            {(a, i) => (
-              <li>
-                <span class="agent-name">{a.name}</span>
-                <Show when={agentRole(info()?.agents ?? [], a)}>
-                  {(role) => <span classList={{ subagent: !!a.spawnedBy, duplicable: !a.spawnedBy }}>{role()}</span>}
-                </Show>
-                <span class="muted small">
-                  {[
-                    harnessName(a.harness),
-                    choiceName(harnessOf(a.harness), "model", a.model),
-                    choiceName(harnessOf(a.harness), "thought_level", a.effort),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  {i() === 0 ? " (par défaut)" : ""}
-                </span>
-                <JaugeContexte
-                  agentId={a.id}
-                  name={a.name}
-                  context={sync.chat().contexts[a.id]}
-                  onOpen={() => {
-                    if (panneau()) couches.fermer();
-                    setContexteDe({ id: a.id, name: a.name });
-                  }}
-                />
-              </li>
-            )}
-          </For>
-        </ul>
-
-        <h3>Canevas</h3>
-        <ul class="tree">
-          <li>
-            <button
-              class="link"
-              classList={{ active: currentCanvas() === S.ROOT_CANVAS }}
-              onClick={() => choisirCanevas(S.ROOT_CANVAS)}
-            >
-              {st.canvases[S.ROOT_CANVAS]?.name ?? "Canevas principal"}
+        <header class="cote-tete">
+          <div class="cote-haut">
+            <button class="ghost back" aria-label="← Projets" onClick={props.onLeave}>
+              <Icone nom="retour" />
+              Projets
             </button>
-          </li>
-          <CanvasTree parent={S.ROOT_CANVAS} depth={1} />
-        </ul>
+            <Show when={etroite()}>
+              <button ref={fermerPanneau} class="icon fermer-panneau" aria-label="Fermer le panneau" onClick={() => couches.fermer()}>
+                <Icone nom="fermer" />
+              </button>
+            </Show>
+          </div>
+          <input
+            class="project-name"
+            aria-label="Nom du projet"
+            value={st.meta.name}
+            onChange={(e) => sync.edit((d) => S.renameProject(d, e.currentTarget.value), "renommage")}
+          />
+          <div class={`status ${sync.status()}`} role="status">
+            {
+              {
+                online: "Synchronisé",
+                connecting: "Connexion…",
+                offline: "Hors ligne, reconnexion…",
+                closed: `Fermé : ${sync.closedReason() ?? ""}`,
+              }[sync.status()]
+            }
+          </div>
+        </header>
 
-        <h3>
-          Sections
-          <button class="icon" title="Nouvelle section" onClick={addSection}>
-            +
-          </button>
-        </h3>
-        <For each={sections()} fallback={<p class="muted small">Pas encore de section.</p>}>
-          {([sid, s]) => (
-            <div class="section">
-              <div class="section-head">
-                <input
-                  class="inline"
-                  value={s.name}
-                  onChange={(e) => sync.edit((d) => S.renameSection(d, sid, e.currentTarget.value))}
-                />
-                <button class="icon" title="Nouveau document" onClick={() => addDocument(sid)}>
-                  +
-                </button>
-                <button class="icon hover-only" title={`Supprimer la section ${s.name}`} onClick={() => removeSection(sid, s.name)}>
-                  ×
-                </button>
+        <div class="cote-corps">
+          <h3>Canevas</h3>
+          <ul class="tree">
+            <li>
+              <button
+                class="link"
+                classList={{ active: currentCanvas() === S.ROOT_CANVAS }}
+                aria-current={currentCanvas() === S.ROOT_CANVAS ? "page" : undefined}
+                onClick={() => choisirCanevas(S.ROOT_CANVAS)}
+              >
+                {st.canvases[S.ROOT_CANVAS]?.name ?? "Canevas principal"}
+              </button>
+            </li>
+            <CanvasTree parent={S.ROOT_CANVAS} depth={1} />
+          </ul>
+
+          <h3>
+            Documents
+            <button class="icon" title="Nouvelle section" aria-label="Nouvelle section" onClick={addSection}>
+              <Icone nom="plus" taille={16} />
+            </button>
+          </h3>
+          <For each={sections()} fallback={<p class="muted small cote-vide">Aucune section</p>}>
+            {([sid, s]) => (
+              <div class="section">
+                <div class="section-head">
+                  <input
+                    class="inline"
+                    aria-label="Nom de la section"
+                    value={s.name}
+                    onChange={(e) => sync.edit((d) => S.renameSection(d, sid, e.currentTarget.value))}
+                  />
+                  <button class="icon" title="Nouveau document" aria-label={`Nouveau document dans ${s.name}`} onClick={() => addDocument(sid)}>
+                    <Icone nom="plus" taille={16} />
+                  </button>
+                  <button class="icon hover-only" title={`Supprimer la section ${s.name}`} onClick={() => removeSection(sid, s.name)}>
+                    <Icone nom="fermer" taille={14} />
+                  </button>
+                </div>
+                <ul>
+                  <For each={docsOf(sid)}>
+                    {([did, d]) => (
+                      <li>
+                        <button
+                          class="link"
+                          classList={{ active: currentDoc() === did }}
+                          aria-current={currentDoc() === did ? "page" : undefined}
+                          onClick={() => ouvrirDoc(did)}
+                        >
+                          {d.title || "Sans titre"}
+                        </button>
+                      </li>
+                    )}
+                  </For>
+                </ul>
               </div>
-              <ul>
-                <For each={docsOf(sid)}>
-                  {([did, d]) => (
-                    <li>
-                      <button
-                        class="link"
-                        classList={{ active: currentDoc() === did }}
-                        onClick={() => ouvrirDoc(did)}
-                      >
-                        {d.title || "Sans titre"}
-                      </button>
-                    </li>
-                  )}
-                </For>
-              </ul>
-            </div>
-          )}
-        </For>
-
-        <h3>Présents</h3>
-        <ul class="peers">
-          <li>
-            <span class="dot" style={{ background: actorColor(sync.actor.id) }} />
-            {sync.actor.name} (toi)
-          </li>
-          <For each={Object.values(sync.peers())}>
-            {(p) => (
-              <li>
-                <span class="dot" style={{ background: actorColor(p.actor.id) }} />
-                {p.actor.name}
-                <Show when={p.state?.canvas && st.canvases[p.state.canvas!]}>
-                  <span class="muted small"> · {st.canvases[p.state!.canvas!].name}</span>
-                </Show>
-              </li>
             )}
           </For>
-        </ul>
 
-        <h3>Harness du PC</h3>
-        <HarnessPanel compact />
+          <h3>
+            Agents
+            <button
+              class="icon"
+              title="Réglages du projet"
+              aria-label="Réglages du projet"
+              onClick={() => ouvrirFenetre("project")}
+              disabled={!info()}
+            >
+              <Icone nom="reglages" taille={16} />
+            </button>
+          </h3>
+          <ul class="project-agents">
+            <For each={info()?.agents ?? []} fallback={<li class="muted small cote-vide">{info() ? "Aucun agent" : "Chargement…"}</li>}>
+              {(a, i) => (
+                <li>
+                  <span class="agent-ligne">
+                    <span class="dot agent" aria-hidden="true" style={{ background: actorColor(a.id) }} />
+                    <span class="agent-name">{a.name}</span>
+                    <Show when={agentRole(info()?.agents ?? [], a)}>
+                      {(role) => <span classList={{ subagent: !!a.spawnedBy, duplicable: !a.spawnedBy }}>{role()}</span>}
+                    </Show>
+                  </span>
+                  <span class="muted small">
+                    {[
+                      harnessName(a.harness),
+                      choiceName(harnessOf(a.harness), "model", a.model),
+                      choiceName(harnessOf(a.harness), "thought_level", a.effort),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    {i() === 0 ? " (par défaut)" : ""}
+                  </span>
+                  <Show when={harnessEnPanne(a.harness)}>
+                    {(cause) => <span class="error small">{cause()}</span>}
+                  </Show>
+                  <JaugeContexte
+                    agentId={a.id}
+                    name={a.name}
+                    context={sync.chat().contexts[a.id]}
+                    onOpen={() => {
+                      const ouvrir = () => setContexteDe({ id: a.id, name: a.name });
+                      if (panneau()) couches.fermer(ouvrir);
+                      else ouvrir();
+                    }}
+                  />
+                </li>
+              )}
+            </For>
+          </ul>
 
-        <h3>Journal</h3>
-        <ul class="journal">
-          <For each={journal()}>
-            {(e) => (
-              <li>
-                <span class="dot" style={{ background: actorColor(e.actorId) }} />
-                <span>{e.actorName}</span>
-                <span class="muted small">
-                  {" "}
-                  {e.summary} · {new Date(e.at).toLocaleTimeString("fr-FR")}
-                </span>
-              </li>
-            )}
-          </For>
-        </ul>
+          <h3>Présents</h3>
+          <ul class="peers">
+            <li>
+              <span class="dot" style={{ background: actorColor(sync.actor.id) }} />
+              {sync.actor.name} (toi)
+            </li>
+            <For each={Object.values(sync.peers())}>
+              {(p) => (
+                <li>
+                  <span class="dot" style={{ background: actorColor(p.actor.id) }} />
+                  {p.actor.name}
+                  <Show when={p.state?.canvas && st.canvases[p.state.canvas!]}>
+                    <span class="muted small"> · {st.canvases[p.state!.canvas!].name}</span>
+                  </Show>
+                </li>
+              )}
+            </For>
+          </ul>
+
+          <details class="journal">
+            <summary>
+              Modifications
+              <Icone nom="chevron" />
+            </summary>
+            <ul>
+              <For each={regrouper(journal.latest ?? [])}>
+                {(e) => (
+                  <li>
+                    <span class="dot" style={{ background: actorColor(e.actorId) }} />
+                    <span class="journal-quoi">
+                      <strong>{e.actorName}</strong> {e.summary}
+                      {e.fois > 1 ? ` (${e.fois} fois)` : ""}
+                    </span>
+                    <time class="muted mono" datetime={e.at}>
+                      {new Date(e.at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
+                    </time>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </details>
+        </div>
+
+        <nav class="cote-pied" aria-label="Application">
+          <button class="link" onClick={() => ouvrirFenetre("settings")}>
+            <Icone nom="reglages" />
+            Réglages
+          </button>
+          <button class="link" onClick={() => ouvrirFenetre("audit")}>
+            <Icone nom="journal" />
+            Journal d'audit
+          </button>
+        </nav>
       </aside>
 
       <Show when={!etroite() || (vue() !== "fil" && !currentDoc())}>
@@ -403,7 +439,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
               onNavigate={setCanvas}
               ouverte={ouvert("carte")}
               onOuvrir={(id) => couches.ouvrir({ sorte: "carte", id })}
-              onFermer={couches.fermer}
+              onFermer={() => couches.fermer()}
               agents={info()?.agents ?? []}
             />
           </Show>

@@ -63,7 +63,7 @@ test("la jauge suit le contexte annoncé et /compacter le fait redescendre", asy
 
   // Vider demande deux fois, et la jauge repart.
   await dialogue.getByRole("button", { name: "Vider" }).click();
-  await dialogue.getByRole("button", { name: "Vider pour de bon" }).click();
+  await dialogue.getByRole("button", { name: "Vider sans résumé" }).click();
   await expect(dialogue.getByRole("status")).toContainText("repart de zéro");
   await expect(jaugeDe(page).locator(".jauge-chiffres")).toHaveText("pas de session");
 });

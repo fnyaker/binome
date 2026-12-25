@@ -3,8 +3,11 @@ import { For, Show, createResource, createSignal } from "solid-js";
 import { api } from "../api";
 import { AgentContext, FIL } from "../chat";
 import { jauge, libelleHandoff } from "../contexte";
+import { dateHeure } from "../dates";
+import { errorText } from "../dossiers";
 import { ProjectSync } from "../sync";
-import BoutonSur from "./BoutonSur";
+import { Confirmer } from "./Champs";
+import { Groupe } from "./Ligne";
 import Modal from "./Modal";
 
 /** La jauge du contexte d'un agent, dans la barre latérale : utilisé / max en
@@ -39,56 +42,81 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
   // Relu à chaque changement du contexte : un compactage ajoute un résumé.
   const [handoffs] = createResource(
     () => ({ id: props.agentId, c: context() }),
-    ({ id }) => api.handoffs(props.projectId, id).catch(() => []),
+    ({ id }) => api.handoffs(props.projectId, id),
   );
   const [fait, setFait] = createSignal<string | null>(null);
   const commande = (c: string, suite: string) =>
     setFait(props.sync.say(`@${props.name} /${c}`, FIL) ? suite : "Binome ne répond pas : rien n'est parti.");
+  const j = () => jauge(context());
+  const lus = () => (handoffs.error ? [] : (handoffs() ?? []));
   return (
-    <Modal title={`Contexte de ${props.name}`} onClose={props.onClose}>
-      <div class="contexte-agent">
-        <p class="small">
-          {jauge(context())?.titre ?? "Rien en mémoire : l'agent n'a pas encore travaillé, ou sa session est fermée."}
-        </p>
-        <p class="muted small">
-          Le contexte est ce que l'agent garde en tête. « Compacter » en fait un résumé et continue avec lui ; « Vider »
-          repart de zéro, sans résumé. Le fil, lui, ne change pas.
-        </p>
-        <div class="inline-form contexte-actions">
+    <Modal
+      title={`Contexte de ${props.name}`}
+      onClose={props.onClose}
+      pied={
+        <>
+          <Show when={fait()}>
+            <p class="small" role="status">
+              {fait()}
+            </p>
+          </Show>
+          <Confirmer
+            nom="Vider"
+            titre="Vider : repartir d'une session neuve, sans résumé"
+            confirme="Vider sans résumé"
+            disabled={!context()}
+            onOui={() => commande("vider", "Demandé : l'agent repart de zéro à son prochain message.")}
+          />
           <button
-            onClick={() => commande("compacter", "Demandé : le résultat s'affiche dans le fil, et le résumé ci-dessous.")}
+            class="primaire"
+            onClick={() => commande("compacter", "Demandé : le résultat s'affiche dans le fil, et le résumé ci-dessus.")}
             disabled={!context()}
           >
             Compacter
           </button>
-          <BoutonSur
-            libelle="Vider"
-            confirmer="Vider pour de bon"
-            disabled={!context()}
-            onConfirme={() => commande("vider", "Demandé : l'agent repart de zéro à son prochain message.")}
-          />
-        </div>
-        <Show when={fait()}>
-          <p class="small" role="status">
-            {fait()}
-          </p>
-        </Show>
-        <h3>Résumés gardés</h3>
-        <ul class="handoffs" aria-label="Résumés de passation">
-          <For each={handoffs() ?? []} fallback={<li class="muted small">Aucun résumé pour l'instant.</li>}>
-            {(h) => (
-              <li>
-                <details>
-                  <summary>
-                    <span class="mono small">{new Date(h.at).toLocaleString("fr-FR")}</span> ·{" "}
-                    <span class="small">{libelleHandoff(h)}</span>
-                  </summary>
-                  <pre class="handoff-texte">{h.text}</pre>
-                </details>
-              </li>
+        </>
+      }
+    >
+      <div class="contexte-agent">
+        <div class="groupe-lignes contexte-mesure">
+          <Show when={j()} fallback={<p class="muted">Rien en mémoire : l'agent n'a pas encore travaillé, ou sa session est fermée.</p>}>
+            {(m) => (
+              <>
+                <span class="contexte-chiffres mono">{m().texte}</span>
+                <progress aria-label="Part du contexte utilisée" max={1} value={m().part} data-depasse={m().depasse} />
+                <span class="ligne-aide">{m().titre}</span>
+              </>
             )}
-          </For>
-        </ul>
+          </Show>
+        </div>
+        <p class="groupe-aide">
+          Le contexte est ce que l'agent garde en tête. « Compacter » en fait un résumé et continue avec lui ; « Vider » repart de
+          zéro, sans résumé. Le fil, lui, ne change pas.
+        </p>
+        <Groupe nu titre="Résumés gardés">
+          <Show when={handoffs.error}>
+            <p class="error small" role="alert">
+              {errorText(handoffs.error)}
+            </p>
+          </Show>
+          <ul class="liste-reglages handoffs" aria-label="Résumés de passation">
+            <For each={lus()} fallback={<li class="liste-vide">{handoffs.loading ? "Chargement…" : "Aucun résumé pour l'instant."}</li>}>
+              {(h) => (
+                <li>
+                  <details>
+                    <summary>
+                      <span class="element-texte">
+                        <span>{dateHeure(h.at)}</span>
+                        <span class="ligne-aide">{libelleHandoff(h)}</span>
+                      </span>
+                    </summary>
+                    <pre class="handoff-texte">{h.text}</pre>
+                  </details>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Groupe>
       </div>
     </Modal>
   );

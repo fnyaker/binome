@@ -1,8 +1,10 @@
-// Notifications du système quand un agent attend l'humain ou a fini, et que la
+// Notifications du système quand les agents attendent l'humain ou ont fini, et que la
 // page n'est pas regardée (voir docs/telephone.md). Éteintes par défaut : la
 // permission du navigateur n'est demandée que quand l'humain les allume, sur
 // cet appareil. Leur texte ne cite ni message, ni commande.
 
+import { enCeMoment } from "./activite";
+import type { ProjectAgent } from "./api";
 import type { AgentState, ChatState } from "./chat";
 
 const CLE = "binome.notifications";
@@ -34,43 +36,70 @@ export interface Avis {
   texte: string;
 }
 
-const AU_TRAVAIL: (AgentState | undefined)[] = ["starting", "thinking", "waiting"];
-const FINS: Partial<Record<AgentState, string>> = {
-  idle: "a fini",
+/** Le temps, en ms, avant de dire que le travail est fini : un agent qui
+ * passe la main à un autre, ou reprend un message en attente, n'a pas fini. */
+export const CALME = 2000;
+
+const AU_TRAVAIL: AgentState[] = ["starting", "thinking", "waiting"];
+const PANNES: Partial<Record<AgentState, string>> = {
   error: "s'est arrêté sur une erreur",
   needsAuth: "a besoin que tu te connectes à son compte",
 };
 
-/** Ce qui mérite de prévenir l'humain entre deux états du fil : une demande
- * d'autorisation, un agent qui s'arrête. `agents` : ceux que l'humain connaît
- * (un sous-agent qui finit ne le regarde pas). */
-export function avisDe(
-  avant: Pick<ChatState, "agents" | "permissions">,
-  apres: Pick<ChatState, "agents" | "permissions">,
-  agents: { id: string; name: string; spawnedBy?: string | null }[],
-): Avis[] {
-  const demandes = apres.permissions
-    .filter((p) => !avant.permissions.some((a) => a.requestId === p.requestId))
-    .map((p) => ({
-      etiquette: p.requestId,
-      texte: `${agents.find((a) => a.id === p.agentId)?.name ?? "Un agent"} attend ton autorisation.`,
-    }));
-  const fins = agents.flatMap((a) => {
-    const fin = FINS[apres.agents[a.id]?.state];
-    if (a.spawnedBy || !fin || !AU_TRAVAIL.includes(avant.agents[a.id]?.state)) return [];
-    return [{ etiquette: a.id, texte: `${a.name} ${fin}.` }];
-  });
-  return [...demandes, ...fins];
+type Fil = Pick<ChatState, "agents" | "messages" | "channels" | "permissions">;
+
+/** Suit le travail des agents (activite.ts) et ne prévient qu'une fois de
+ * chaque chose : une demande d'autorisation, une panne, et la fin du travail
+ * quand plus aucun agent n'est occupé. */
+export function creerGuet(prevenir: (a: Avis) => void) {
+  let demandes = new Set<string>();
+  let etats = new Map<string, AgentState>();
+  // Ceux qui ont fini depuis le dernier avis, dans l'ordre : id et nom.
+  const finis = new Map<string, string>();
+  let attente: ReturnType<typeof setTimeout> | undefined;
+  return {
+    voir(fil: Fil, agents: ProjectAgent[]) {
+      for (const p of fil.permissions)
+        if (!demandes.has(p.requestId))
+          prevenir({
+            etiquette: p.requestId,
+            texte: `${agents.find((a) => a.id === p.agentId)?.name ?? "Un agent"} attend ton autorisation.`,
+          });
+      demandes = new Set(fil.permissions.map((p) => p.requestId));
+
+      const lignes = enCeMoment(agents, fil);
+      const travaille = (e: AgentState | undefined) => AU_TRAVAIL.includes(e!);
+      // Un sous-agent rend compte à son agent, pas à l'humain.
+      for (const { id, nom, etat } of lignes.filter((l) => !agents.find((a) => a.id === l.id)!.spawnedBy)) {
+        if (travaille(etat)) finis.delete(id);
+        else if (travaille(etats.get(id))) {
+          if (PANNES[etat]) prevenir({ etiquette: id, texte: `${nom} ${PANNES[etat]}.` });
+          else finis.set(id, nom);
+        }
+      }
+      etats = new Map(lignes.map((l) => [l.id, l.etat]));
+
+      clearTimeout(attente);
+      if (finis.size === 0 || lignes.some((l) => travaille(l.etat))) return;
+      attente = setTimeout(() => {
+        const noms = [...finis.values()];
+        finis.clear();
+        const dernier = noms.pop();
+        const texte = noms.length > 0 ? `${noms.join(", ")} et ${dernier} ont fini.` : `${dernier} a fini.`;
+        // Le même message pour deux onglets du projet, un autre au tour suivant.
+        prevenir({ etiquette: `fin:${fil.messages.at(-1)?.id}`, texte });
+      }, CALME);
+    },
+    arreter: () => clearTimeout(attente),
+  };
 }
 
-/** Montre ces avis, si l'humain les a allumés et ne regarde pas la page. */
-export async function prevenir(avis: Avis[], projet: string, regardee: boolean): Promise<void> {
+/** Montre cet avis, si l'humain les a allumés et ne regarde pas la page. */
+export async function prevenir(a: Avis, projet: string, regardee: boolean): Promise<void> {
   if (regardee || !notificationsActives()) return;
   // Sur téléphone, seul le service worker peut notifier ; il rouvre la page.
   const sw = await navigator.serviceWorker?.getRegistration();
-  for (const a of avis) {
-    const options = { body: a.texte, tag: a.etiquette, data: location.pathname + location.search };
-    if (sw) await sw.showNotification(projet, options);
-    else new Notification(projet, options).onclick = () => window.focus();
-  }
+  const options = { body: a.texte, tag: a.etiquette, data: location.pathname + location.search };
+  if (sw) await sw.showNotification(projet, options);
+  else new Notification(projet, options).onclick = () => window.focus();
 }

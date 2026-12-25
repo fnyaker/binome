@@ -70,10 +70,18 @@ fn text_of(events: &[Event]) -> String {
 }
 
 fn tool(id: &str, title: &str, status: ToolStatus) -> Event {
+    Event::Activity(Activity::tool(id, title, status))
+}
+
+/// L'outil de lecture du faux harness.
+fn reading(status: ToolStatus) -> Event {
     Event::Activity(Activity::Tool {
-        id: id.into(),
-        title: title.into(),
+        id: "t1".into(),
+        title: "Lecture du canevas".into(),
         status,
+        category: Some("read".into()),
+        detail: None,
+        at: 0,
     })
 }
 
@@ -131,8 +139,8 @@ async fn a_turn_streams_thought_tool_and_text() {
     assert_eq!(result.unwrap(), StopReason::EndTurn);
     let want = [
         Event::Thought("Je réfléchis.".into()),
-        tool("t1", "Lecture du canevas", ToolStatus::Pending),
-        tool("t1", "Lecture du canevas", ToolStatus::Completed),
+        reading(ToolStatus::Pending),
+        reading(ToolStatus::Completed),
         Event::Text("Reçu : ".into()),
         Event::Text("bonjour".into()),
         Event::Text(" [modèle rapide]".into()),
@@ -408,6 +416,20 @@ async fn authentication_errors_are_reported_as_such() {
     assert!(err.to_string().contains("authentification"));
 }
 
+#[tokio::test]
+async fn a_login_lost_during_a_turn_is_reported_as_such() {
+    let session = Session::start(config(faux(&[]))).await.unwrap();
+    let (tx, _events) = tokio::sync::mpsc::unbounded_channel();
+    let err = session
+        .prompt(&["connexion-perdue".into()], tx)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&err, SessionError::NeedsAuth(m) if m == "jeton refusé"),
+        "{err:?}"
+    );
+}
+
 fn new_error(code: i64, message: &str) -> String {
     format!(
         r#"read l; echo '{{"jsonrpc":"2.0","id":0,"result":{{"protocolVersion":1}}}}'
@@ -657,6 +679,84 @@ async fn the_four_tool_statuses_are_understood() {
     );
 }
 
+/// Le dernier état de l'outil après les notifications `lines`.
+async fn last_tool(lines: &[String]) -> Activity {
+    let dir = tempfile::tempdir().unwrap();
+    let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let session = Session::start(config(scripted(dir.path(), &refs)))
+        .await
+        .unwrap();
+    let (_, events) = turn(&session, "x").await;
+    match events.into_iter().last() {
+        Some(Event::Activity(activity)) => activity,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn detail_of(activity: &Activity) -> Option<&str> {
+    match activity {
+        Activity::Tool { detail, .. } => detail.as_deref(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_tool_keeps_its_category_and_shows_its_latest_content() {
+    let start = update(
+        r#"{"sessionUpdate":"tool_call","toolCallId":"a","title":"cargo test","kind":"execute","content":[{"type":"content","content":{"type":"text","text":"Lance les tests"}}]}"#,
+    );
+    // Sans contenu, ou avec un contenu vide, le détail connu reste.
+    let running = update(
+        r#"{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"in_progress","content":[]}"#,
+    );
+    let activity = last_tool(&[start.clone(), running]).await;
+    assert_eq!(
+        activity,
+        Activity::Tool {
+            id: "a".into(),
+            title: "cargo test".into(),
+            status: ToolStatus::InProgress,
+            category: Some("execute".into()),
+            detail: Some("Lance les tests".into()),
+            at: 0,
+        }
+    );
+    // Le résultat le remplace, sans les clôtures Markdown ; un terminal est ignoré.
+    let done = update(
+        r#"{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"completed","content":[{"type":"terminal","terminalId":"z"},{"type":"content","content":{"type":"text","text":"```console\u000a12 passed\u000a```"}},{"type":"content","content":{"type":"text","text":"fin"}}]}"#,
+    );
+    assert_eq!(
+        detail_of(&last_tool(&[start, done]).await),
+        Some("12 passed\nfin")
+    );
+}
+
+#[tokio::test]
+async fn a_file_change_shows_only_the_changed_lines() {
+    let change = |old: &str, new: &str| {
+        update(&format!(
+            r#"{{"sessionUpdate":"tool_call","toolCallId":"a","title":"Edit","content":[{{"type":"diff","path":"src/a.rs","oldText":{old},"newText":{new}}}]}}"#
+        ))
+    };
+    let edit = change(
+        r#""un\u000adeux\u000atrois\u000aquatre""#,
+        r#""un\u000aDEUX\u000abis\u000atrois\u000aquatre""#,
+    );
+    assert_eq!(
+        detail_of(&last_tool(&[edit]).await),
+        Some("src/a.rs\n- deux\n+ DEUX\n+ bis")
+    );
+    // Un fichier neuf, puis une ligne répétée ajoutée : rien n'est compté deux fois.
+    assert_eq!(
+        detail_of(&last_tool(&[change("null", r#""a\u000ab""#)]).await),
+        Some("src/a.rs\n+ a\n+ b")
+    );
+    assert_eq!(
+        detail_of(&last_tool(&[change(r#""a""#, r#""a\u000aa""#)]).await),
+        Some("src/a.rs\n+ a")
+    );
+}
+
 #[tokio::test]
 async fn plans_become_activities() {
     let dir = tempfile::tempdir().unwrap();
@@ -762,6 +862,34 @@ sleep 30
 }
 
 #[tokio::test]
+async fn a_permission_names_its_tool_apart_from_its_title() {
+    for (call, name) in [
+        (
+            r#"{"title":"T","name":"mcp__binome__ecrire"}"#,
+            Some("mcp__binome__ecrire"),
+        ),
+        (
+            r#"{"title":"T","_meta":{"claudeCode":{"toolName":"Bash"}}}"#,
+            Some("Bash"),
+        ),
+        (r#"{"title":"mcp__binome__ecrire"}"#, None),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let request = format!(
+            r#"{{"jsonrpc":"2.0","id":55,"method":"session/request_permission","params":{{"toolCall":{call},"options":[]}}}}"#
+        );
+        let cmd = script(
+            dir.path(),
+            "nomme",
+            &format!("{INIT}{NEW}{READ_PROMPT}echo '{request}'\nread r\n{END}"),
+        );
+        let session = Arc::new(Session::start(config(cmd)).await.unwrap());
+        let (_handle, mut rx) = spawn_turn(&session, "x");
+        assert_eq!(permission(&mut rx).await.tool.as_deref(), name, "{call}");
+    }
+}
+
+#[tokio::test]
 async fn permission_options_with_unknown_kinds_are_skipped() {
     let dir = tempfile::tempdir().unwrap();
     let request = r#"{"jsonrpc":"2.0","id":55,"method":"session/request_permission","params":{"toolCall":{},"options":[{"optionId":"a","name":"A","kind":"allow_always"},{"optionId":"b","name":"B","kind":"bizarre"},{"name":"sans id","kind":"allow_once"},{"optionId":"c","kind":"reject_always"}]}}"#;
@@ -774,6 +902,7 @@ async fn permission_options_with_unknown_kinds_are_skipped() {
     let (handle, mut rx) = spawn_turn(&session, "x");
     let request = permission(&mut rx).await;
     assert_eq!(request.title, "Autorisation demandée");
+    assert_eq!(request.tool, None);
     let got: Vec<_> = request
         .options
         .iter()

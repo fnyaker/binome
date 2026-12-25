@@ -3,7 +3,8 @@ import { For, Show, createResource, createSignal } from "solid-js";
 import { ProjectAgent, SecretView, api } from "../api";
 import { errorText } from "../dossiers";
 import { MASQUE, agentsDuSecret, basculerAgent, nomSecretErreur, valeurSecretErreur } from "../reseau";
-import BoutonSur from "./BoutonSur";
+import { Confirmer } from "./Champs";
+import Ligne, { Groupe } from "./Ligne";
 
 /** Rubrique « Secrets » : jetons et clés donnés aux agents en variables
  * d'environnement. La valeur va au trousseau du système et ne revient
@@ -17,9 +18,11 @@ export default function SecretsSection(props: { projet?: { id: string; agents: P
   const [erreur, setErreur] = createSignal<string | null>(null);
   const [fait, setFait] = createSignal<string | null>(null);
   let champValeur!: HTMLInputElement;
+  // Lire une ressource en échec relance son erreur.
+  const lus = () => (vue.error ? undefined : vue());
   const roster = () => props.projet?.agents.filter((a) => !a.spawnedBy) ?? [];
-  const liste = (): SecretView[] => (vue.error ? [] : props.projet ? vue()?.project : vue()?.app) ?? [];
-  const herites = () => (props.projet && !vue.error ? (vue()?.app ?? []) : []);
+  const liste = (): SecretView[] => (props.projet ? lus()?.project : lus()?.app) ?? [];
+  const herites = () => (props.projet ? (lus()?.app ?? []).filter((a) => !liste().some((s) => s.name === a.name)) : []);
 
   const envoyer = async (corps: () => Promise<{ app: SecretView[]; project: SecretView[] }>) => {
     setFait(null);
@@ -38,7 +41,7 @@ export default function SecretsSection(props: { projet?: { id: string; agents: P
     const faute = nomSecretErreur(n) ?? valeurSecretErreur(valeur());
     if (faute) return setErreur(faute);
     const existant = liste().find((s) => s.name === n);
-    if (valeur() === "" && !existant?.hasValue && !herites().some((s) => s.name === n))
+    if (valeur() === "" && !existant?.hasValue && !(props.projet && lus()?.app.some((s) => s.name === n)))
       return setErreur(`Donne aussi la valeur de ${n}.`);
     const ok = await envoyer(() =>
       api.putSecret({ project: props.projet?.id, name: n, value: valeur(), agents: props.projet ? existant?.agents : undefined }),
@@ -52,65 +55,36 @@ export default function SecretsSection(props: { projet?: { id: string; agents: P
   const agents = (s: SecretView, id: string) =>
     envoyer(() => api.putSecret({ project: props.projet!.id, name: s.name, agents: basculerAgent(s.agents, id, roster()) ?? null }));
 
+  const titre = () => (props.projet ? "Secrets du projet" : "Secrets de l'application");
+
   return (
     <section class="secrets">
-      <h3>Secrets</h3>
-      <p class="muted small">
-        Des clés pour les agents, données en variables d'environnement. La valeur reste dans le trousseau de ce PC ;
-        on ne la revoit plus, et elle est masquée dans le fil.
-        {props.projet
-          ? " Ici, pour ce projet : coche les agents qui la reçoivent."
-          : " Ici, pour tous les agents de tous les projets."}
-      </p>
-      <table class="agents-table secrets-table">
-        <thead>
-          <tr>
-            <th>Nom</th>
-            <th>Valeur</th>
-            <Show when={props.projet}>
-              <th>Agents</th>
-            </Show>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          <For
-            each={liste()}
-            fallback={
-              <tr>
-                <td colSpan={4} class="muted small">
-                  {vue.loading ? "Lecture…" : "Aucun secret."}
-                </td>
-              </tr>
-            }
-          >
+      <Groupe
+        nu
+        cle={titre()}
+        aide={
+          props.projet
+            ? "Un secret du projet remplace celui de l'application de même nom ; sans valeur, il reprend la sienne."
+            : "Donnés à tous les agents, en variables d'environnement. La valeur va au trousseau du système et ne s'affiche plus."
+        }
+      >
+        <ul class="liste-reglages">
+          <For each={liste()} fallback={
+              <Show when={herites().length === 0}>
+                <li class="liste-vide">{vue.loading ? "Chargement…" : "Aucun secret."}</li>
+              </Show>
+            }>
             {(s) => (
-              <tr data-secret={s.name}>
-                <td class="mono">{s.name}</td>
-                <td class="mono">
-                  {s.hasValue ? MASQUE : <span class="muted small">celle de l'application</span>}
-                </td>
-                <Show when={props.projet}>
-                  <td>
-                    <div class="small muted">{agentsDuSecret(s.agents, roster())}</div>
-                    <For each={roster()}>
-                      {(a) => (
-                        <label class="small">
-                          <input
-                            type="checkbox"
-                            aria-label={`${a.name} reçoit ${s.name}`}
-                            checked={s.agents === undefined || s.agents.includes(a.id)}
-                            onChange={() => agents(s, a.id)}
-                          />{" "}
-                          {a.name}
-                        </label>
-                      )}
-                    </For>
-                  </td>
-                </Show>
-                <td class="row-actions">
+              <li data-secret={s.name}>
+                <div class="element-texte">
+                  <span class="element-nom mono">{s.name}</span>
+                  <Show when={s.hasValue} fallback={<span class="ligne-aide">Valeur de l'application</span>}>
+                    <span class="mono muted small">{MASQUE}</span>
+                  </Show>
+                </div>
+                <div class="element-actions">
                   <button
-                    class="link small"
+                    class="petit discret"
                     aria-label={`Remplacer la valeur de ${s.name}`}
                     onClick={() => {
                       setNom(s.name);
@@ -119,46 +93,92 @@ export default function SecretsSection(props: { projet?: { id: string; agents: P
                   >
                     Remplacer
                   </button>
-                  <BoutonSur
-                    libelle="Supprimer"
-                    confirmer="Supprimer pour de bon"
-                    nom={`Supprimer le secret ${s.name}`}
-                    onConfirme={() => void envoyer(() => api.deleteSecret({ project: props.projet?.id, name: s.name }))}
+                  <Confirmer
+                    nom="Supprimer"
+                    titre={`Supprimer le secret ${s.name}`}
+                    confirme="Supprimer pour de bon"
+                    onOui={() => envoyer(() => api.deleteSecret({ project: props.projet?.id, name: s.name }))}
                   />
-                </td>
-              </tr>
+                </div>
+                <Show when={props.projet && roster().length > 0}>
+                  <div class="element-cases" role="group" aria-label={`Agents qui reçoivent ${s.name}`}>
+                    <span class="ligne-aide">Reçu par {agentsDuSecret(s.agents, roster())}</span>
+                    <For each={roster()}>
+                      {(a) => (
+                        <label>
+                          <input
+                            type="checkbox"
+                            aria-label={`${a.name} reçoit ${s.name}`}
+                            checked={s.agents === undefined || s.agents.includes(a.id)}
+                            onChange={() => agents(s, a.id)}
+                          />
+                          {a.name}
+                        </label>
+                      )}
+                    </For>
+                  </div>
+                </Show>
+              </li>
             )}
           </For>
-        </tbody>
-      </table>
-      <Show when={herites().length > 0}>
-        <p class="muted small">Déjà donnés par l'application : {herites().map((s) => s.name).join(", ")}.</p>
-      </Show>
-      <form class="inline-form" onSubmit={ajouter}>
-        <input class="mono" aria-label="Nom du secret" placeholder="JETON_GITHUB" value={nom()} onInput={(e) => setNom(e.currentTarget.value)} />
-        <input
-          ref={champValeur}
-          type="password"
-          autocomplete="off"
-          aria-label="Valeur du secret"
-          placeholder="la clé, collée ici"
-          value={valeur()}
-          onInput={(e) => setValeur(e.currentTarget.value)}
-        />
-        <button type="submit" disabled={nom().trim() === ""}>
-          Enregistrer le secret
-        </button>
-      </form>
-      <Show when={fait()}>
-        <p class="small" role="status">
-          {fait()}
-        </p>
-      </Show>
-      <Show when={erreur() ?? (vue.error && errorText(vue.error))}>
-        <p class="error small" role="alert">
-          {erreur() ?? errorText(vue.error)}
-        </p>
-      </Show>
+          <For each={herites()}>
+            {(s) => (
+              <li class="herite">
+                <span class="element-texte element-nom mono">{s.name}</span>
+                <span class="etat-herite">Hérité de l'application</span>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Groupe>
+      <Groupe titre="Ajouter ou remplacer un secret">
+        <form onSubmit={ajouter}>
+          <Ligne nom="Nom" cle="Nom du secret">
+            {(l) => (
+              <input
+                {...l}
+                class="mono"
+                autocomplete="off"
+                spellcheck={false}
+                aria-label="Nom du secret"
+                placeholder="JETON_GITHUB"
+                value={nom()}
+                onInput={(e) => setNom(e.currentTarget.value)}
+              />
+            )}
+          </Ligne>
+          <Ligne nom="Valeur" cle="Valeur du secret">
+            {(l) => (
+              <input
+                {...l}
+                ref={champValeur}
+                type="password"
+                autocomplete="new-password"
+                aria-label="Valeur du secret"
+                value={valeur()}
+                onInput={(e) => setValeur(e.currentTarget.value)}
+              />
+            )}
+          </Ligne>
+          <div class="groupe-pied">
+            <Show when={fait()}>
+              <p class="small" role="status">
+                {fait()}
+              </p>
+            </Show>
+            <Show when={erreur() ?? (vue.error && errorText(vue.error))}>
+              {(t) => (
+                <p class="error small" role="alert">
+                  {t()}
+                </p>
+              )}
+            </Show>
+            <button type="submit" class="primaire" disabled={nom().trim() === ""}>
+              Enregistrer le secret
+            </button>
+          </div>
+        </form>
+      </Groupe>
     </section>
   );
 }

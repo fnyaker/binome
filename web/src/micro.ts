@@ -7,6 +7,10 @@ export const [microTenu, tenirMicro] = createSignal<"dictee" | "conversation" | 
 /** Ce que l'humain voulait faire quand il manquait un modèle : une proposition à la fois. */
 export const [propose, setPropose] = createSignal<"dicter" | "converser" | null>(null);
 
+/** La touche « maintenir pour parler » a rouvert le fil replié : la dictée
+ * commence dès qu'il est là. */
+export const [appelee, setAppelee] = createSignal(false);
+
 export interface MicroOuvert {
   frequence: number;
   fermer: () => void;

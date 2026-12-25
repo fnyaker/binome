@@ -37,7 +37,7 @@ pub(super) struct Capture {
 }
 
 /// Le premier navigateur trouvé dans `dossiers`.
-pub(super) fn navigateur(dossiers: &[PathBuf]) -> Option<PathBuf> {
+pub(crate) fn navigateur(dossiers: &[PathBuf]) -> Option<PathBuf> {
     NAVIGATEURS
         .iter()
         .flat_map(|n| dossiers.iter().map(move |d| d.join(n)))

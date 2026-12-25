@@ -4,7 +4,8 @@ import { Portal } from "solid-js/web";
 import { VoiceStatus, api } from "../api";
 import { type Dictee, garder, jeter, lister, vider } from "../attente";
 import { errorText } from "../dossiers";
-import { microTenu, propose, setPropose, tenirMicro } from "../micro";
+import { etroite } from "../ecran";
+import { appelee, microTenu, propose, setAppelee, setPropose, tenirMicro } from "../micro";
 import { REGLAGES_CHANGES, matchesShortcut } from "../securite";
 import {
   APPUI_LONG,
@@ -19,10 +20,20 @@ import {
   toolHint,
   transcriptNote,
 } from "../voix";
+import Icone from "./Icone";
 import PropositionModele from "./PropositionModele";
 
 /** Réseau coupé : on réessaie à ce rythme, en ms. */
 const REESSAI = 5000;
+
+/** Le dernier état connu de chaque projet : replier ou rouvrir le fil ne fait
+ * pas attendre la touche. */
+const connus = new Map<string, VoiceStatus>();
+const lireVoix = async (projet: string) => {
+  const etat = await api.voix(projet);
+  connus.set(projet, etat);
+  return etat;
+};
 
 /** Bouton « Dicter » du champ de la conversation, et la touche « maintenir
  * pour parler ». Un appui court enregistre jusqu'au suivant, un appui maintenu
@@ -41,8 +52,9 @@ export default function Micro(props: {
   onFocus: () => void;
 }) {
   // Hors ligne, le dernier état connu sert : on enregistre quand même.
-  const [status, { refetch }] = createResource<VoiceStatus | undefined>((_, { value }) =>
-    api.voix(props.projectId).catch(() => value),
+  const [status, { refetch }] = createResource<VoiceStatus | undefined>(
+    (_, { value }) => lireVoix(props.projectId).catch(() => value),
+    { initialValue: connus.get(props.projectId) },
   );
   const [enregistre, setEnregistre] = createSignal(false);
   const [secondes, setSecondes] = createSignal(0);
@@ -63,6 +75,8 @@ export default function Micro(props: {
   // La dictée qui part toute seule si le réglage le veut : la dernière dite.
   // Une dictée revenue du réseau attend une relecture.
   let directe: string | null = null;
+  // Réessayer dès la fin de l'essai en cours.
+  let rappel = false;
 
   const compter = async () => {
     const n = await lister(props.projectId).then((l) => l.length, () => 0);
@@ -108,6 +122,11 @@ export default function Micro(props: {
       directe = null;
       await compter();
       setTranscrit((n) => n - 1);
+      // Le réseau est revenu pendant un essai déjà perdu.
+      if (rappel && !parti) {
+        rappel = false;
+        revenu();
+      }
     }
   };
   const echec = (e: unknown) => {
@@ -248,6 +267,10 @@ export default function Micro(props: {
 
   const onSettings = () => void refetch();
   const revenu = () => gardees() > 0 && transcrit() === 0 && void partir();
+  const enLigne = () => {
+    if (transcrit() > 0) rappel = true;
+    else revenu();
+  };
   const reessai = setInterval(() => {
     if (coupe()) revenu();
     else if (!status()) void refetch();
@@ -259,8 +282,15 @@ export default function Micro(props: {
     window.addEventListener("keyup", onKeyUp);
     // La fenêtre perd le clavier : on ne verra pas la touche se relâcher.
     window.addEventListener("blur", finTouche);
-    window.addEventListener("online", revenu);
+    window.addEventListener("online", enLigne);
     window.addEventListener(REGLAGES_CHANGES, onSettings);
+    // La touche a rouvert le fil (`AppelDuMicro`) : c'est elle qui dicte.
+    if (!appelee()) return;
+    setAppelee(false);
+    parTouche = true;
+    // Un instant plus tard : l'état de la voix ne se relit pas pendant sa
+    // première lecture.
+    queueMicrotask(() => void demarrer());
   });
   onCleanup(() => {
     parti = true;
@@ -269,7 +299,7 @@ export default function Micro(props: {
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("blur", finTouche);
-    window.removeEventListener("online", revenu);
+    window.removeEventListener("online", enLigne);
     window.removeEventListener(REGLAGES_CHANGES, onSettings);
     setPropose(null);
     if (recorder?.state === "recording") recorder.stop();
@@ -278,7 +308,7 @@ export default function Micro(props: {
   return (
     <Show when={status() && status()!.action.kind !== "off"}>
       <button
-        class="micro ghost"
+        class="micro icon"
         classList={{ recording: enregistre() }}
         aria-label={enregistre() ? "Arrêter la dictée" : "Dicter"}
         aria-pressed={enregistre()}
@@ -295,8 +325,14 @@ export default function Micro(props: {
         onContextMenu={(e) => e.preventDefault()}
         onClick={onClick}
       >
-        <span>{enregistre() ? "Arrêter" : "Dicter"}</span>
-        <small aria-hidden="true">{enregistre() ? "ou relâche" : "appuie ou maintiens"}</small>
+        <Icone nom={enregistre() ? "stop" : "micro"} />
+        {/* Sur téléphone, le bouton est grand et dit comment s'en servir. */}
+        <Show when={etroite()}>
+          <span class="micro-geste" aria-hidden="true">
+            {enregistre() ? "Arrêter" : "Dicter"}
+            <small>{enregistre() ? "ou relâche" : "ou maintiens"}</small>
+          </span>
+        </Show>
       </button>
       <Portal mount={props.place}>
         <Show when={enregistre()}>
@@ -351,4 +387,30 @@ export default function Micro(props: {
       </Show>
     </Show>
   );
+}
+
+/** Le fil est replié : la touche « maintenir pour parler » le rouvre, et la
+ * dictée commence aussitôt. */
+export function AppelDuMicro(props: { projectId: string; onOuvrir: () => void }) {
+  const [status, { refetch }] = createResource<VoiceStatus | undefined>(
+    (_, { value }) => lireVoix(props.projectId).catch(() => value),
+    { initialValue: connus.get(props.projectId) },
+  );
+  const onKeyDown = (e: KeyboardEvent) => {
+    const st = status();
+    if (!st || st.action.kind === "off" || e.repeat || e.defaultPrevented || !matchesShortcut(e, st.settings.shortcut)) return;
+    e.preventDefault();
+    setAppelee(true);
+    props.onOuvrir();
+  };
+  const relire = () => void refetch();
+  onMount(() => {
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener(REGLAGES_CHANGES, relire);
+  });
+  onCleanup(() => {
+    window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener(REGLAGES_CHANGES, relire);
+  });
+  return null;
 }

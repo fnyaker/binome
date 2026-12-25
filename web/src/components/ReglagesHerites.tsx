@@ -1,16 +1,17 @@
-import { For, Match, Show, Switch, createSignal } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 
 import { Limit, LocalServer, NetworkCatalog, Overrides, ProjectAgent, Settings } from "../api";
 import { condenseurs } from "../conversation";
-import { Cle, Reglage, afficher, ecrire, etat, groupesDe, libelleCourt, reglagesDe } from "../heritage";
+import { Cle, Reglage, afficher, ecrire, etat, lire, majuscule, origine, parTheme, reglagesDe } from "../heritage";
 import ChampContexte from "./ChampContexte";
-import ChampNombre from "./ChampNombre";
+import { Choix, Nombre } from "./Champs";
+import Ligne, { Groupe, type Lien } from "./Ligne";
 import LimitField from "./LimitField";
 import { DomainesField, ListesReseau } from "./Reseau";
 
-/** Rubrique « Réglages hérités » des réglages du projet : pour le projet ou un
- * de ses agents, chaque réglage avec sa source (hérité ou remplacé) et un
- * bouton « Hériter » (voir docs/securite.md). */
+/** Rubrique « Comportement » des réglages du projet : pour le projet ou un de
+ * ses agents, chaque réglage rangé par thème, avec sa source (hérité ou
+ * remplacé) et un bouton « Hériter » (voir docs/securite.md). */
 export default function ReglagesHerites(props: {
   settings: Settings;
   projet: Overrides;
@@ -29,8 +30,12 @@ export default function ReglagesHerites(props: {
   const [niveau, setNiveau] = createSignal("");
   const agent = () => props.agents.find((a) => a.id === niveau()) ?? null;
   const nom = () => agent()?.name ?? "Projet";
-  const reglages = () => reglagesDe(agent() ? "agent" : "projet");
-  /** Le dernier refus, montré sous son réglage. */
+  const remplaces = () => {
+    const n = reglagesDe(agent() ? "agent" : "projet").filter((r) => lire(agent() ?? props.projet, r.cle) !== undefined).length;
+    if (n === 0) return "Tout est hérité";
+    return n === 1 ? "1 réglage remplacé" : `${n} réglages remplacés`;
+  };
+  /** Le dernier refus, montré sur sa ligne. */
   const [refus, setRefus] = createSignal<{ cle: Cle; texte: string } | null>(null);
   const changer = async (cle: Cle, valeur: string | number | boolean | string[] | undefined) => {
     const a = agent();
@@ -38,173 +43,155 @@ export default function ReglagesHerites(props: {
     setRefus(texte === null ? null : { cle, texte });
   };
 
-  const Controle = (p: { r: Reglage }) => {
-    const e = () => etat(props.settings, props.projet, agent(), p.r.cle);
-    const label = () => `${p.r.libelle} (${nom()})`;
-    return (
-      <Switch>
-        <Match when={p.r.sorte === "choix"}>
-          <select
-            aria-label={label()}
-            value={String(e().valeur)}
-            onChange={(ev) => changer(p.r.cle, ev.currentTarget.value)}
-          >
-            <For each={p.r.choix}>{(c) => <option value={c.valeur}>{c.libelle}</option>}</For>
-          </select>
-        </Match>
-        <Match when={p.r.sorte === "modele"}>
-          <select
-            aria-label={label()}
-            value={String(e().valeur)}
-            onChange={(ev) => changer(p.r.cle, ev.currentTarget.value)}
-          >
-            <option value="auto">{afficher(p.r.cle, "auto")}</option>
-            <For each={props.modeles ?? []}>{(c) => <option value={c.valeur}>{c.libelle}</option>}</For>
-          </select>
-        </Match>
-        <Match when={p.r.sorte === "condenseur"}>
-          <select
-            aria-label={label()}
-            value={String(e().valeur)}
-            onChange={(ev) => changer(p.r.cle, ev.currentTarget.value)}
-          >
-            <option value="">{afficher(p.r.cle, "")}</option>
-            <For each={condenseurs(props.serveurs ?? [], String(e().valeur))}>
-              {(c) => <option value={c.valeur}>{c.libelle}</option>}
-            </For>
-          </select>
-        </Match>
-        <Match when={p.r.sorte === "case"}>
+  const controle = (r: Reglage, l: Lien) => {
+    const e = () => etat(props.settings, props.projet, agent(), r.cle);
+    const commun = { ...l, get label() { return `${r.libelle} (${nom()})`; } };
+    const choix = (options: () => { valeur: string; libelle: string }[]) => (
+      <Choix {...commun} valeur={String(e().valeur)} options={options()} onChange={(v) => changer(r.cle, v)} />
+    );
+    switch (r.sorte) {
+      case "choix":
+        return choix(() => r.choix!);
+      case "modele":
+        return choix(() => [{ valeur: "auto", libelle: afficher(r.cle, "auto") }, ...(props.modeles ?? [])]);
+      case "condenseur":
+        return choix(() => [{ valeur: "", libelle: afficher(r.cle, "") }, ...condenseurs(props.serveurs ?? [], String(e().valeur))]);
+      case "case":
+        return (
           <input
+            {...l}
             type="checkbox"
-            aria-label={label()}
+            aria-label={commun.label}
             checked={e().valeur === true}
-            onChange={(ev) => changer(p.r.cle, ev.currentTarget.checked)}
+            onChange={(ev) => changer(r.cle, ev.currentTarget.checked)}
           />
-        </Match>
-        <Match when={p.r.sorte === "nombre"}>
-          <ChampNombre
-            label={label()}
-            min={p.r.min ?? 0}
-            max={1e9}
-            value={e().valeur as number}
-            onChange={(v) => void changer(p.r.cle, v)}
-          />
-        </Match>
-        <Match when={p.r.sorte === "secondes"}>
-          <ChampNombre
-            label={label()}
-            min={p.r.min ?? 0}
+        );
+      case "nombre":
+        return <Nombre {...commun} min={r.min ?? 0} valeur={e().valeur as number} onChange={(n) => changer(r.cle, n)} />;
+      case "secondes":
+        return (
+          <Nombre
+            {...commun}
+            min={r.min!}
             max={10}
             pas={0.1}
-            value={(e().valeur as number) / 1000}
-            onChange={(v) => void changer(p.r.cle, Math.round(v * 1000))}
+            valeur={(e().valeur as number) / 1000}
+            onChange={(n) => changer(r.cle, Math.round(n * 1000))}
           />
-        </Match>
-        <Match when={p.r.sorte === "limite"}>
+        );
+      case "limite":
+        return (
           <LimitField
-            label={label()}
+            {...commun}
             value={e().valeur as Limit}
-            min={p.r.min ?? 1}
-            auto={afficher(p.r.cle, "auto")}
-            onChange={(l) => changer(p.r.cle, l)}
+            min={r.min ?? 1}
+            auto={afficher(r.cle, "auto")}
+            onChange={(limite) => changer(r.cle, limite)}
           />
-        </Match>
-        <Match when={p.r.sorte === "listes"}>
+        );
+      case "listes":
+        return (
           <ListesReseau
-            label={label()}
+            label={commun.label}
             catalogue={props.catalogue}
             harness={agent()?.harness}
             value={e().valeur as string[]}
-            onChange={(l) => changer(p.r.cle, l)}
+            onChange={(listes) => changer(r.cle, listes)}
           />
-        </Match>
-        <Match when={p.r.sorte === "facultatif"}>
+        );
+      case "facultatif":
+        return (
           <ChampContexte
-            label={label()}
-            cle={p.r.cle as "contextMax" | "compactAt"}
+            {...commun}
+            cle={r.cle as "contextMax" | "compactAt"}
             value={e().remplace ? (e().valeur as number) : null}
-            placeholder={afficher(p.r.cle, e().valeur)}
-            onChange={(v) => changer(p.r.cle, v ?? undefined)}
+            placeholder={majuscule(afficher(r.cle, e().valeur))}
+            onChange={(v) => changer(r.cle, v ?? undefined)}
           />
-        </Match>
-        <Match when={p.r.sorte === "texte"}>
-          {/* Vide : le projet hérite de l'application. Le moteur vérifie la valeur. */}
+        );
+      case "texte":
+        // Vide : le projet hérite de l'application. Le moteur vérifie la valeur.
+        return (
           <input
+            {...l}
             type="text"
-            aria-label={label()}
+            class="mono"
+            aria-label={commun.label}
             value={String(e().valeur)}
-            onChange={(ev) => changer(p.r.cle, ev.currentTarget.value.trim() || undefined)}
+            onChange={(ev) => changer(r.cle, ev.currentTarget.value.trim() || undefined)}
           />
-        </Match>
-        <Match when={p.r.sorte === "domaines"}>
-          <DomainesField label={label()} value={e().valeur as string[]} onChange={(d) => changer(p.r.cle, d)} />
-        </Match>
-      </Switch>
+        );
+      case "domaines":
+        return <DomainesField {...commun} value={e().valeur as string[]} onChange={(d) => changer(r.cle, d)} />;
+    }
+  };
+
+  const ligne = (r: Reglage, court: string) => {
+    const e = () => etat(props.settings, props.projet, agent(), r.cle);
+    return (
+      <Ligne
+        nom={court}
+        cle={r.libelle}
+        aide={r.sorte === "domaines" ? "Un par ligne." : undefined}
+        large={r.sorte === "listes"}
+        sansChamp={r.sorte === "listes"}
+        refus={refus()?.cle === r.cle ? refus()!.texte : null}
+        donnees={{
+          "data-cle": r.cle,
+          get "data-remplace"() {
+            return e().remplace;
+          },
+        }}
+        etat={
+          <>
+            <span class="etat-herite" title={majuscule(e().libelle)}>
+              {origine(e())}
+            </span>
+            <Show when={e().remplace}>
+              <button
+                class="petit"
+                title={agent() ? "Reprendre la valeur du projet" : "Reprendre la valeur de l'application"}
+                aria-label={`Hériter : ${r.libelle} (${nom()})`}
+                onClick={() => changer(r.cle, undefined)}
+              >
+                Hériter
+              </button>
+            </Show>
+          </>
+        }
+      >
+        {(l) => controle(r, l)}
+      </Ligne>
     );
   };
 
   return (
     <section class="reglages-herites">
-      <h3>Réglages hérités</h3>
-      <p class="muted small">
-        Ce projet suit les Réglages de l'application, et ses agents suivent le projet. Change une valeur pour la remplacer
-        ici ; « Hériter » revient en arrière.
-      </p>
-      <label class="field">
-        Régler
-        <select aria-label="Niveau des réglages" value={niveau()} onChange={(e) => setNiveau(e.currentTarget.value)}>
-          <option value="">tout le projet</option>
-          <For each={props.agents}>{(a) => <option value={a.id}>l'agent {a.name}</option>}</For>
-        </select>
-      </label>
-      <table class="agents-table reglages-table">
-        <For each={groupesDe(reglages())}>
-          {(g) => (
-            <tbody>
-              <tr>
-                <th colSpan={4} scope="rowgroup">
-                  {g.titre}
-                </th>
-              </tr>
-              <For each={g.reglages}>
-                {(r) => {
-                  const e = () => etat(props.settings, props.projet, agent(), r.cle);
-                  return (
-                    <tr data-cle={r.cle} data-remplace={e().remplace}>
-                      <td>{libelleCourt(g.titre, r.libelle)}</td>
-                      <td>
-                        <Controle r={r} />
-                        <Show when={refus()?.cle === r.cle}>
-                          <p class="error small" role="alert">
-                            {refus()!.texte}
-                          </p>
-                        </Show>
-                      </td>
-                      <td>
-                        <span class="chip" classList={{ ready: e().remplace }}>
-                          {e().libelle}
-                        </span>
-                      </td>
-                      <td class="row-actions">
-                        <Show when={e().remplace}>
-                          <button
-                            class="link small"
-                            aria-label={`Hériter : ${r.libelle} (${nom()})`}
-                            onClick={() => changer(r.cle, undefined)}
-                          >
-                            Hériter
-                          </button>
-                        </Show>
-                      </td>
-                    </tr>
-                  );
-                }}
+      <div class="niveau-reglages">
+        <label for="niveau-reglages">Réglages de</label>
+        <Choix
+          id="niveau-reglages"
+          label="Niveau des réglages"
+          valeur={niveau()}
+          options={[{ valeur: "", libelle: "Projet, pour tous ses agents" }, ...props.agents.map((a) => ({ valeur: a.id, libelle: `Agent ${a.name}` }))]}
+          onChange={(n) => {
+            setNiveau(n);
+            setRefus(null);
+          }}
+        />
+        <span class="small muted">{remplaces()}</span>
+      </div>
+      <For each={parTheme("projet")}>
+        {(t) => (
+          <Show when={t.reglages.some((r) => niveau() === "" || r.reglage.agent)}>
+            <Groupe titre={t.titre}>
+              <For each={t.reglages}>
+                {(r) => <Show when={niveau() === "" || r.reglage.agent}>{ligne(r.reglage, r.nom)}</Show>}
               </For>
-            </tbody>
-          )}
-        </For>
-      </table>
+            </Groupe>
+          </Show>
+        )}
+      </For>
     </section>
   );
 }

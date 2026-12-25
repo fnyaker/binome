@@ -4,7 +4,7 @@
 
 import type { ApprovalKind, ApprovalMode, Overrides, Settings } from "./api";
 import { MODES_RESEAU_CARTES } from "./cartes/droits";
-import { MODES_RESEAU } from "./reseau";
+import { MODES_NAVIGATEUR, MODES_RESEAU } from "./reseau";
 import { CONTAINER_CHOICES } from "./settings";
 
 export type Niveau = "application" | "projet" | "agent";
@@ -30,6 +30,7 @@ export type Cle =
   | "networkLists"
   | "networkAllow"
   | "networkBlock"
+  | "browser"
   | "contextMax"
   | "compactAt"
   | "observationDelay"
@@ -144,6 +145,7 @@ export const REGLAGES: Reglage[] = [
   { cle: "networkLists", libelle: "Réseau : listes cochées", agent: true, sorte: "listes" },
   { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
   { cle: "networkBlock", libelle: "Réseau : domaines bloqués", agent: true, sorte: "domaines" },
+  { cle: "browser", libelle: "Navigateur des agents", agent: true, sorte: "choix", choix: MODES_NAVIGATEUR },
   { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
   { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
   { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
@@ -153,11 +155,11 @@ export const REGLAGES: Reglage[] = [
   { cle: "voiceEngine", libelle: "Voix : transcription", agent: false, sorte: "choix", choix: MOTEURS_VOIX },
   { cle: "voiceModel", libelle: "Voix : modèle", agent: false, sorte: "modele" },
   { cle: "voiceLanguage", libelle: "Voix : langue", agent: false, sorte: "choix", choix: LANGUES },
-  { cle: "voiceAutoSend", libelle: "Voix : envoi automatique", agent: false, sorte: "case" },
+  { cle: "voiceAutoSend", libelle: "Voix : envoyer le message aussitôt dicté", agent: false, sorte: "case" },
   { cle: "voicePause", libelle: "Conversation : silence qui finit une demande (secondes)", agent: false, sorte: "secondes", min: 0.3 },
   { cle: "voiceDelay", libelle: "Conversation : temps pour annuler l'envoi (secondes)", agent: false, sorte: "secondes", min: 0 },
-  { cle: "voiceCondenser", libelle: "Conversation : condenseur", agent: false, sorte: "condenseur" },
-  { cle: "voiceBusy", libelle: "Conversation : pendant le travail d'un agent", agent: false, sorte: "choix", choix: PENDANT_LE_TRAVAIL },
+  { cle: "voiceCondenser", libelle: "Conversation : retirer les hésitations avec", agent: false, sorte: "condenseur" },
+  { cle: "voiceBusy", libelle: "Conversation : si l'agent travaille quand tu parles", agent: false, sorte: "choix", choix: PENDANT_LE_TRAVAIL },
   { cle: "voiceSensitivity", libelle: "Conversation : sensibilité du micro", agent: false, sorte: "choix", choix: SENSIBILITES },
   // Les cartes sont celles du projet (docs/cartes.md).
   { cle: "cardNetwork", libelle: "Réseau des cartes", agent: false, sorte: "choix", choix: MODES_RESEAU_CARTES },
@@ -181,6 +183,46 @@ const PAR_MODELE: Cle[] = ["contextMax", "compactAt"];
 /** Les réglages d'un niveau. */
 export function reglagesDe(niveau: "projet" | "agent"): Reglage[] {
   return REGLAGES.filter((r) => niveau === "projet" || r.agent);
+}
+
+/** Les thèmes de la rubrique « Comportement » ; `prefixe` : ce que le titre
+ * dit déjà, retiré du nom de chaque réglage. */
+const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
+  {
+    titre: "Travail des agents",
+    cles: ["writeMode", "relayLimit", "subagentLimit", "contextMax", "compactAt", "observationDelay"],
+  },
+  { titre: "Conteneurs", cles: ["containers", "cpus", "memory"] },
+  { titre: "Approbations", prefixe: "Approbation : ", cles: APPROBATIONS.map((a): Cle => `approvals.${a.kind}`) },
+  { titre: "Réseau", prefixe: "Réseau : ", cles: ["network", "networkLists", "networkAllow", "networkBlock", "browser"] },
+  { titre: "Cartes et fichiers", cles: ["cardNetwork", "cardHistory", "busRate", "dropFolder"] },
+  { titre: "Dicter", prefixe: "Voix : ", cles: ["voiceEngine", "voiceModel", "voiceLanguage", "voiceAutoSend"] },
+  {
+    titre: "Converser",
+    prefixe: "Conversation : ",
+    cles: ["voicePause", "voiceDelay", "voiceCondenser", "voiceBusy", "voiceSensitivity"],
+  },
+  { titre: "Images et captures", cles: ["imageMaxMb", "imageMaxCount", "clipSeconds", "clipFrames"] },
+  { titre: "Sauvegardes", cles: ["backupEvery", "backupFiles"] },
+];
+
+/** La première lettre en capitale : un choix se lit seul dans sa liste. */
+export const majuscule = (texte: string): string => texte.charAt(0).toUpperCase() + texte.slice(1);
+
+/** Les réglages d'un niveau, rangés par thème ; un thème sans réglage à ce
+ * niveau n'y est pas. */
+export function parTheme(niveau: "projet" | "agent"): { titre: string; reglages: { reglage: Reglage; nom: string }[] }[] {
+  const reglages = reglagesDe(niveau);
+  // Stryker disable next-line StringLiteral: aucun libellé ne commence par la chaîne de Stryker, rien n'est retiré non plus
+  return THEMES.map(({ titre, prefixe = "", cles }) => ({
+    titre,
+    reglages: cles
+      .flatMap((cle) => reglages.filter((r) => r.cle === cle))
+      .map((reglage) => ({
+        reglage,
+        nom: majuscule(reglage.libelle.startsWith(prefixe) ? reglage.libelle.slice(prefixe.length) : reglage.libelle),
+      })),
+  })).filter((t) => t.reglages.length > 0);
 }
 
 const categorie = (cle: Cle): ApprovalKind | null =>
@@ -241,6 +283,12 @@ export function etat(
   return { valeur, source, remplace, libelle };
 }
 
+/** D'où vient la valeur affichée, en un mot. */
+export function origine(e: { source: Niveau; remplace: boolean }): string {
+  if (e.remplace) return "Remplacé";
+  return e.source === "projet" ? "Hérité du projet" : "Hérité";
+}
+
 const CHAMPS = [
   "writeMode",
   "containers",
@@ -252,6 +300,7 @@ const CHAMPS = [
   "networkLists",
   "networkAllow",
   "networkBlock",
+  "browser",
   "contextMax",
   "compactAt",
   "observationDelay",
@@ -275,32 +324,6 @@ const CHAMPS = [
   "clipSeconds",
   "clipFrames",
 ] as const;
-
-/** Chaque sujet, et le début des clés qu'il réunit. */
-const GROUPES: { titre: string; cles: string[] }[] = [
-  { titre: "Agents", cles: ["writeMode", "relayLimit", "subagentLimit", "observationDelay", "contextMax", "compactAt"] },
-  { titre: "Approbations", cles: ["approvals."] },
-  { titre: "Conteneurs", cles: ["containers", "cpus", "memory"] },
-  { titre: "Réseau", cles: ["network"] },
-  { titre: "Voix", cles: ["voice"] },
-  { titre: "Cartes et fichiers", cles: ["card", "bus", "drop"] },
-  { titre: "Sauvegardes", cles: ["backup"] },
-  { titre: "Images", cles: ["image", "clip"] },
-];
-
-/** Les réglages d'un niveau, rangés par sujet ; un sujet vide disparaît. */
-export function groupesDe(reglages: Reglage[]): { titre: string; reglages: Reglage[] }[] {
-  return GROUPES.map((g) => ({ titre: g.titre, reglages: reglages.filter((r) => g.cles.some((c) => r.cle.startsWith(c))) })).filter(
-    (g) => g.reglages.length > 0,
-  );
-}
-
-/** Le libellé sous le titre de son groupe : « Approbation : push Git » devient
- * « Push Git » sous « Approbations ». */
-export function libelleCourt(titre: string, libelle: string): string {
-  const [sujet, reste] = libelle.split(" : ");
-  return reste && titre.startsWith(sujet) ? reste[0].toUpperCase() + reste.slice(1) : libelle;
-}
 
 /** Les seuls réglages remplacés d'un projet (ou d'un agent), sans valeur nulle. */
 export function overridesOf(o: Overrides): Overrides {

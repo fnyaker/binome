@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Server, createServer } from "node:tls";
 
+import { reglages } from "./rubriques";
+
 // L'accès depuis un téléphone (docs/acces-distant.md) : ouvert sur le PC, par
 // un relais HTTPS qui fait comme Tailscale Serve, il ne sert que l'appareil
 // associé. Le nom du PC mène à 127.0.0.3 (playwright.config.ts).
@@ -49,7 +51,7 @@ test.afterAll(async ({ request }) => {
 
 async function ouvrirReglages(page: Page) {
   await page.goto("/#token=e2e");
-  await page.getByRole("button", { name: "Réglages" }).first().click();
+  await reglages(page, "Appareils");
   return page.locator("section.acces");
 }
 

@@ -3,6 +3,7 @@ import { For, Show, createResource, createSignal } from "solid-js";
 import { api } from "../api";
 import { errorText } from "../dossiers";
 import { applyProgress, proposals, toolHint } from "../voix";
+import Icone from "./Icone";
 import Modeles, { suivreProgression } from "./Modeles";
 
 /** « Il manque un modèle » : l'installer en un clic, avec la progression, ou
@@ -48,7 +49,7 @@ export default function PropositionModele(props: {
       <div class="proposition-tete">
         <h3>Pour {props.but}, il manque un modèle</h3>
         <button class="icon" title="Fermer" onClick={props.onFermer}>
-          ×
+          <Icone nom="fermer" />
         </button>
       </div>
       <p class="small">

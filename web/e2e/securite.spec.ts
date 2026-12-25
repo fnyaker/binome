@@ -1,5 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 
+import { reglagesProjet } from "./rubriques";
+
 // Sécurité (docs/securite.md) : arrêt d'urgence et approbations, sur le vrai
 // moteur avec le faux harness. Les réglages changés le sont au niveau du
 // projet : les autres tests gardent ceux de l'application.
@@ -71,12 +73,11 @@ test("une suppression attend l'accord, et « la première fois » retient l'acco
   await expect(page.locator(".element.note")).toHaveCount(1);
 
   // Le projet remplace le réglage de l'application : « la première fois ».
-  await page.getByTitle("Réglages du projet").click();
-  const reglages = page.getByRole("dialog", { name: "Réglages du projet" });
-  const ligne = reglages.locator("tr[data-cle='approvals.permission']");
-  await expect(ligne.locator(".chip")).toHaveText("hérité de l'application");
+  const reglages = await reglagesProjet(page, "Comportement");
+  const ligne = reglages.locator("[data-cle='approvals.permission']");
+  await expect(ligne.locator(".etat-herite")).toHaveText("Hérité");
   await reglages.getByLabel("Approbation : demandes du harness (Projet)").selectOption("first");
-  await expect(ligne.locator(".chip")).toHaveText("remplacé");
+  await expect(ligne.locator(".etat-herite")).toHaveText("Remplacé");
   await page.keyboard.press("Escape");
 
   await ecrire(page, "demande la permission");
@@ -91,17 +92,17 @@ test("une suppression attend l'accord, et « la première fois » retient l'acco
   await expect(page.locator(".permission-card")).toHaveCount(0);
 
   // « Hériter » rend le réglage de l'application.
-  await page.getByTitle("Réglages du projet").click();
+  await reglagesProjet(page, "Comportement");
   await reglages.getByRole("button", { name: "Hériter : Approbation : demandes du harness (Projet)" }).click();
-  await expect(ligne.locator(".chip")).toHaveText("hérité de l'application");
+  await expect(ligne.locator(".etat-herite")).toHaveText("Hérité");
   // Un agent remplace le projet, puis en hérite de nouveau.
-  await reglages.getByLabel("Niveau des réglages").selectOption({ label: "l'agent Assistant" });
-  const memoire = reglages.locator("tr[data-cle='memory']");
-  await expect(memoire.locator(".chip")).toHaveText("hérité de l'application");
+  await reglages.getByLabel("Niveau des réglages").selectOption({ label: "Agent Assistant" });
+  const memoire = reglages.locator("[data-cle='memory']");
+  await expect(memoire.locator(".etat-herite")).toHaveText("Hérité");
   await reglages.getByLabel("Mémoire par conteneur (Mo) (Assistant)").selectOption("none");
-  await expect(memoire.locator(".chip")).toHaveText("remplacé");
+  await expect(memoire.locator(".etat-herite")).toHaveText("Remplacé");
   await reglages.getByRole("button", { name: "Hériter : Mémoire par conteneur (Mo) (Assistant)" }).click();
-  await expect(memoire.locator(".chip")).toHaveText("hérité de l'application");
+  await expect(memoire.locator(".etat-herite")).toHaveText("Hérité");
   await expect
     .poll(async () => {
       const liste = await (await page.request.get("/api/projects", { headers: { "x-binome-token": "e2e" } })).json();
