@@ -25,6 +25,8 @@ mod reseau;
 
 #[path = "chat/coffre.rs"]
 mod coffre;
+#[path = "chat/connexion.rs"]
+mod connexion;
 
 #[path = "chat/acces.rs"]
 mod acces;
