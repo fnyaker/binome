@@ -67,6 +67,13 @@ pub struct Copie<'a> {
     pub manifeste: cartes::Manifest,
 }
 
+impl Copie<'_> {
+    /// La largeur et la hauteur que son modèle donne à la carte.
+    pub fn taille(&self) -> (f64, f64) {
+        (self.modele.largeur, self.modele.hauteur)
+    }
+}
+
 /// Vérifie qu'un modèle de carte et ces paramètres vont ensemble.
 pub fn composer<'a>(
     (niveau, modele): &'a (Niveau, Modele),
@@ -311,6 +318,16 @@ fn fusionner(actuel: &Value, ancien: &Value, neuf: &Value) -> Value {
     let mut out = Map::new();
     for source in [actuel, neuf] {
         for champ in source.as_object().into_iter().flat_map(|o| o.keys()) {
+            // Une marque (`"fichier": true`) ou un nom (`"apercu"`) n'est pas
+            // une liste : la valeur du modèle, sinon ce que la carte a de plus.
+            if source[champ].is_boolean() || source[champ].is_string() {
+                if neuf.get(champ).is_some() {
+                    out.insert(champ.clone(), neuf[champ].clone());
+                } else if ancien.get(champ).is_none() {
+                    out.insert(champ.clone(), actuel[champ].clone());
+                }
+                continue;
+            }
             let retires = entrees(ancien, champ);
             let mut tout = entrees(neuf, champ);
             for (cle, valeur) in entrees(actuel, champ) {
@@ -525,6 +542,43 @@ mod tests {
             appliquer(&doc, "absent", &neuf, &Map::new(), true)
                 .unwrap_err()
                 .starts_with("Modification impossible")
+        );
+    }
+
+    #[test]
+    fn a_mark_of_the_manifest_is_not_a_list() {
+        // Changer le fichier d'une carte Fichier la laisse carte Fichier.
+        let doc = projet();
+        let m = livres().iter().find(|m| m.id == "fichier").unwrap();
+        let m = (Niveau::Livre, m.clone());
+        let vide = Map::new();
+        let copie = composer(&m, &vide).unwrap();
+        let id = creer_carte(
+            &doc,
+            schema::ROOT_CANVAS,
+            (0., 0., 9., 9.),
+            "F",
+            &copie,
+            None,
+        );
+        let id = id.unwrap();
+        let neuf = json!({ "chemin": "b.md" });
+        appliquer(&doc, &id, &m, neuf.as_object().unwrap(), false).unwrap();
+        assert_eq!(valeurs(&doc, &id)["chemin"], "b.md");
+        assert!(cartes::lire(&doc, &id).unwrap().manifeste.fichier);
+
+        let (vieux, nouveau) = (json!({ "apercu": "a" }), json!({ "apercu": "b" }));
+        assert_eq!(fusionner(&vieux, &vieux, &nouveau), nouveau, "le modèle");
+        let marque = json!({ "code": true });
+        assert_eq!(
+            fusionner(&marque, &json!({}), &json!({})),
+            marque,
+            "ce que la carte a de plus"
+        );
+        assert_eq!(
+            fusionner(&vieux, &vieux, &json!({})),
+            json!({}),
+            "ce que le modèle n'a plus"
         );
     }
 
