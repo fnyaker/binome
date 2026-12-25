@@ -791,6 +791,27 @@ async fn the_human_opens_tabs_and_allows_domains() {
 }
 
 #[tokio::test]
+async fn acting_on_a_real_site_keeps_the_question_of_the_harness() {
+    let (e, mut c, _) = ouvert(|_| json!({ "/": { "titre": "Un" } })).await;
+    let demande = "@Assistant permission:mcp__binome__agir_page";
+    // L'application qu'on essaie, sur le PC : rien à demander.
+    c.say(demande).await;
+    let frames = c.until("fini", is_message("Assistant", "done")).await;
+    assert!(!frames.iter().any(is_permission));
+    // Ailleurs, ou navigateur fermé : la demande reste.
+    e.regler("browser", json!("open")).await;
+    e.tool(
+        "a1",
+        "ouvrir_page",
+        json!({ "adresse": "http://autre.invalid" }),
+    )
+    .await;
+    c.say(demande).await;
+    let posee = c.expect("la demande", is_permission).await;
+    assert_eq!(posee["title"], "Agit dans la page de son navigateur");
+}
+
+#[tokio::test]
 async fn an_emergency_stop_or_a_removed_agent_closes_the_browser() {
     let (e, _c, _) = ouvert(|_| json!({ "/": { "titre": "Un" } })).await;
     e.set_agents(vec![agent("a2", "Critique")]).await;

@@ -78,6 +78,8 @@ struct Inner {
     agents: Agents,
     tx: broadcast::Sender<Outgoing>,
     journal: Mutex<Journal>,
+    /// Les agents dont le navigateur montre un site du PC.
+    navigue_sur_le_pc: Mutex<HashSet<String>>,
     state: Mutex<State>,
     /// Comment donner aux agents l'accès aux outils Binome (serveur MCP).
     mcp: Arc<McpLauncher>,
@@ -284,6 +286,7 @@ impl Chat {
                 agents,
                 tx,
                 journal: Mutex::new(journal),
+                navigue_sur_le_pc: Mutex::default(),
                 state: Mutex::new(State::default()),
                 mcp,
                 approval_timeout: securite::APPROVAL_TIMEOUT,
@@ -1561,12 +1564,11 @@ impl Inner {
                 });
             }
             Event::Permission(request) => {
-                if request
-                    .tool
-                    .as_deref()
-                    .is_some_and(crate::mcp::sans_demande)
-                    && let Some(option) = securite::allow_option(&request.options)
-                {
+                let deja_vu = request.tool.as_deref().is_some_and(|outil| {
+                    crate::mcp::sans_demande(outil)
+                        || crate::mcp::geste_de_page(outil) && self.navigue_sur_le_pc(agent_id)
+                });
+                if deja_vu && let Some(option) = securite::allow_option(&request.options) {
                     // Un outil de Binome suit déjà les approbations de Binome :
                     // demander deux fois n'apprend rien à l'humain.
                     let _ = request.reply.send(Some(option));

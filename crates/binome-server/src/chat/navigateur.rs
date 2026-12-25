@@ -86,6 +86,19 @@ impl PolitiqueNavigateur {
         inner.navigateur_permis(&self.net, host, port)
     }
 
+    /// Dit où l'agent se trouve : sur un site du PC, ou ailleurs.
+    pub(crate) fn page_montree(&self, sur_le_pc: bool) {
+        let Some(inner) = self.net.inner.upgrade() else {
+            return;
+        };
+        let mut agents = inner.navigue_sur_le_pc.lock().unwrap();
+        if sur_le_pc {
+            agents.insert(self.net.agent_id.clone());
+        } else {
+            agents.remove(&self.net.agent_id);
+        }
+    }
+
     /// Parmi ces domaines, ceux qui ont été refusés.
     pub(crate) fn bloques(&self, demandes: &BTreeSet<String>) -> Vec<String> {
         let bloques = self.bloques.lock().unwrap();
@@ -140,6 +153,10 @@ impl PolitiqueNavigateur {
 }
 
 impl Inner {
+    pub(super) fn navigue_sur_le_pc(&self, agent_id: &str) -> bool {
+        self.navigue_sur_le_pc.lock().unwrap().contains(agent_id)
+    }
+
     /// Le réglage « Navigateur des agents » de cet agent ; coupé s'il n'est
     /// plus dans le projet.
     fn acces_navigateur(&self, agent_id: &str) -> BrowserAccess {

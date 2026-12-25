@@ -67,6 +67,9 @@ refusée, sauf si le geste porte `accepter`.
   demander avant de payer, publier, envoyer ou supprimer. Cela réduit le risque
   d'une page piégée sans l'annuler : le garde-fou sûr reste la liste des sites
   permis. Ne laisse pas un agent sans surveillance sur un compte important.
+- **Agir sur un site** (cliquer, écrire) laisse passer la demande d'accord du
+  harness, s'il en fait une : ce qu'un formulaire envoie ne s'annule pas. Sur
+  une page du PC, l'application qu'on essaie, Binome accepte seul.
 - **Ce qui n'existe pas exprès** : exécuter du JavaScript choisi par l'agent,
   ouvrir un fichier du PC, envoyer ou télécharger un fichier. Les demandes de
   caméra, de micro ou de position sont refusées.

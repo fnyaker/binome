@@ -119,7 +119,9 @@ au harness, pour `permission`, avec sa première option `allow_once` (sinon
 Binome (`mcp__binome__…`), Binome accepte à la place de l'humain : ces outils
 n'agissent que dans le projet et suivent déjà les catégories ci-dessus (une
 suppression se demande toujours). Exceptions, où la demande du harness reste :
-`lancer_recette` et `arreter_recette`, qui lancent ou arrêtent des programmes.
+`lancer_recette` et `arreter_recette`, qui lancent ou arrêtent des programmes ;
+`agir_page`, qui peut envoyer un formulaire, sauf quand la page est sur le PC
+([navigateur.md](navigateur.md)).
 Seul compte le nom d'outil que le harness donne à part (`toolCall.name` ou
 `_meta.claudeCode.toolName`), jamais le titre, qui peut être une commande.
 

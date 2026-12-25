@@ -174,7 +174,7 @@ fn tool_list(ordinary: bool) -> Value {
 }
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 35] = [
+const LIBELLES: [(&str, &str); 40] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -208,13 +208,24 @@ const LIBELLES: [(&str, &str); 35] = [
     ("lire_journal", "Lit le journal d'une recette"),
     ("arreter_recette", "Arrête une recette"),
     ("capturer_apercu", "Capture l'aperçu"),
+    ("ouvrir_page", "Ouvre une page dans son navigateur"),
+    ("lire_page", "Lit la page de son navigateur"),
+    ("agir_page", "Agit dans la page de son navigateur"),
+    ("voir_page", "Regarde la page de son navigateur"),
+    ("fermer_navigateur", "Ferme son navigateur"),
     ("creer_sous_agent", "Crée un sous-agent"),
     ("tuer_sous_agent", "Arrête un sous-agent"),
 ];
 
 /// Les outils qui agissent hors du projet Binome (ils lancent ou arrêtent des
-/// programmes) : la demande du harness reste.
-const AVEC_DEMANDE: [&str; 2] = ["lancer_recette", "arreter_recette"];
+/// programmes, envoient un formulaire à un site) : la demande du harness reste.
+const AVEC_DEMANDE: [&str; 3] = ["lancer_recette", "arreter_recette", "agir_page"];
+
+/// Un geste dans la page du navigateur : sans demande si le site est sur le PC
+/// (une application qu'on essaie), voir `docs/navigateur.md`.
+pub(crate) fn geste_de_page(outil: &str) -> bool {
+    outil == "mcp__binome__agir_page"
+}
 
 /// Le libellé de l'outil Binome que désigne `titre`, écrit comme le font les
 /// harness : `mcp__binome__ecrire` (Claude Code), `binome: ecrire` (Codex),
@@ -820,12 +831,15 @@ mod tests {
             "ajouter_note",
             "supprimer_element",
             "creer_sous_agent",
+            "ouvrir_page",
+            "lire_page",
         ] {
             assert!(sans_demande(&format!("mcp__binome__{outil}")), "{outil}");
         }
         for outil in [
             "mcp__binome__lancer_recette",
             "mcp__binome__arreter_recette",
+            "mcp__binome__agir_page",
             "mcp__binome__inconnu",
             "mcp__autre__ecrire",
             "mcp__binome__ecrire; rm -rf /",

@@ -18,7 +18,7 @@ use tokio::time::Instant;
 use super::cdp::{self, Cdp, Evenement};
 use super::page::{self, Taille};
 use crate::chat::navigateur::{BLOQUES_MAX, PolitiqueNavigateur, cle};
-use crate::reseau::Tache;
+use crate::reseau::{Tache, est_le_pc};
 use crate::room::Room;
 
 /// Sans geste ni regard pendant ce temps, le navigateur se ferme.
@@ -297,6 +297,14 @@ impl Session {
     }
 
     fn annoncer(&self) {
+        let sur_le_pc = {
+            let etat = self.etat.lock().unwrap();
+            let adresse = etat.montre().map(|o| o.adresse.as_str());
+            let u = adresse.and_then(|a| reqwest::Url::parse(a).ok());
+            let hote = u.as_ref().and_then(hote_et_port);
+            !etat.ferme && hote.is_some_and(|(h, _)| est_le_pc(&h))
+        };
+        self.politique.page_montree(sur_le_pc);
         self.change.send_replace(());
     }
 
