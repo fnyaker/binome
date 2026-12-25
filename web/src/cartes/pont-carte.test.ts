@@ -3,6 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { SUITE_MS } from "../defiler";
 import { PROPRIETES } from "../theme/accent";
 import { type Fenetre, type Init, PROPRIETES_ACCENT, installerPont, situer } from "./pont-carte";
 
@@ -636,15 +637,95 @@ describe("situer une ligne de la page", () => {
 
 describe("le script du pont", () => {
   // Un module partagé avec l'interface serait un fichier à part, que /pont.js
-  // ne peut pas importer : l'isolement n'est qu'à lui et n'importe rien.
-  it("n'importe que son isolement : /pont.js se construit seul", async () => {
+  // ne peut pas importer : l'isolement n'est qu'à lui et n'importe rien ; ce
+  // qui défile, partagé avec le canevas, est copié par la construction.
+  it("n'importe que son isolement et ce qui défile : /pont.js se construit seul", async () => {
     const { globSync, readFileSync } = await import("node:fs");
     const source = readFileSync("src/cartes/pont-carte.ts", "utf8");
-    expect(source.match(/^import(?! type) .*$/gm)).toEqual(['import { isoler } from "./isolement";']);
+    expect(source.match(/^import(?! type) .*$/gm)).toEqual(['import { SUITE_MS, peutDefiler } from "../defiler";', 'import { isoler } from "./isolement";']);
+    expect(readFileSync("src/defiler.ts", "utf8")).not.toMatch(/^import(?! type)/m);
+    expect(readFileSync("vite.config.ts", "utf8")).toContain('const COPIES_DU_PONT = ["../defiler"];');
     expect(readFileSync("src/cartes/isolement.ts", "utf8")).not.toMatch(/^import(?! type)/m);
     const autres = globSync("src/**/*.{ts,tsx}").filter((f) => !f.endsWith(".test.ts") && /\/isolement"/.test(readFileSync(f, "utf8")));
     expect(autres).toEqual(["src/cartes/pont-carte.ts"]);
     const entree = readFileSync("src/cartes/pont-entree.ts", "utf8");
     expect(entree.match(/^import .*$/gm)).toEqual(['import { type Binome, type Init, installerPont } from "./pont-carte";']);
+  });
+});
+
+describe("la molette et le touchpad dans une carte", () => {
+  /** Tourne sur `cible` ; rend faux si le navigateur ne doit plus rien en faire. */
+  const rouler = (cible: Element, init: WheelEventInit) =>
+    cible.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init }));
+  const relayes = () => signaux("molette").map((m) => (m as { molette: unknown }).molette);
+  const defilant = (haut = 300) => {
+    const e = document.createElement("div");
+    e.setAttribute("style", "overflow-y: auto");
+    let fait = 0;
+    Object.defineProperty(e, "clientHeight", { value: 100 });
+    Object.defineProperty(e, "scrollHeight", { value: haut });
+    Object.defineProperty(e, "scrollTop", { get: () => fait, set: (v) => (fait = v) });
+    document.body.append(e);
+    return e;
+  };
+
+  afterEach(() => (document.body.innerHTML = ""));
+
+  it("remonte au canevas ce que la carte ne fait pas elle-même", () => {
+    expect(rouler(document.body, { deltaX: 3, deltaY: 4, clientX: 10, clientY: 20 })).toBe(false);
+    expect(relayes()).toStrictEqual([
+      { deltaMode: 0, deltaX: 3, deltaY: 4, wheelDeltaY: undefined, ctrlKey: false, metaKey: false, x: 10, y: 20 },
+    ]);
+  });
+
+  it("laisse à la carte ce qu'elle a retenu, même écouté après le pont", () => {
+    const retenir = (e: Event) => e.preventDefault();
+    window.addEventListener("wheel", retenir, { passive: false });
+    rouler(document.body, { deltaY: 4 });
+    rouler(document.body, { deltaY: -4, ctrlKey: true });
+    window.removeEventListener("wheel", retenir);
+    expect(relayes()).toEqual([]);
+    // Et l'écouteur du pont repasse derrière à chaque fois.
+    rouler(document.body, { deltaY: 4 });
+    expect(relayes()).toHaveLength(1);
+    window.addEventListener("wheel", retenir, { passive: false });
+    rouler(document.body, { deltaY: 4 });
+    window.removeEventListener("wheel", retenir);
+    expect(relayes()).toHaveLength(1);
+  });
+
+  it("fait défiler ce qui peut l'être, sans pousser la vue une fois au bout", () => {
+    const liste = defilant();
+    vi.advanceTimersByTime(1000);
+    expect(rouler(liste, { deltaY: 4 })).toBe(true);
+    liste.scrollTop = 200;
+    vi.advanceTimersByTime(SUITE_MS - 1);
+    expect(rouler(liste, { deltaY: 4 })).toBe(false);
+    expect(relayes()).toEqual([]);
+    // Un nouveau geste, au bout : la vue bouge.
+    vi.advanceTimersByTime(SUITE_MS);
+    expect(rouler(liste, { deltaY: 4 })).toBe(false);
+    expect(relayes()).toHaveLength(1);
+    // Parti d'à côté, il continue sur la vue même par-dessus une liste.
+    liste.scrollTop = 0;
+    vi.advanceTimersByTime(SUITE_MS - 1);
+    expect(rouler(liste, { deltaY: 4 })).toBe(false);
+    expect(relayes()).toHaveLength(2);
+  });
+
+  it("un pincement zoome toujours le canevas, pas la page", () => {
+    const liste = defilant();
+    expect(rouler(liste, { deltaY: 4, ctrlKey: true })).toBe(false);
+    expect(rouler(liste, { deltaY: -4, metaKey: true })).toBe(false);
+    expect(relayes()).toEqual([
+      expect.objectContaining({ ctrlKey: true, metaKey: false }),
+      expect.objectContaining({ ctrlKey: false, metaKey: true }),
+    ]);
+  });
+
+  it("n'écoute plus une fois arrêté", () => {
+    pont.arreter();
+    expect(rouler(document.body, { deltaY: 4 })).toBe(true);
+    expect(relayes()).toEqual([]);
   });
 });

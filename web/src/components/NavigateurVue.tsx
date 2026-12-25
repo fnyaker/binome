@@ -122,7 +122,8 @@ export default function NavigateurVue(props: {
     if (p) lien.dire({ type: "souris", genre: "bouge", ...p });
   };
   const rouler = (e: WheelEvent) => {
-    const p = point(e);
+    // Pincer (Ctrl) zoome le canevas.
+    const p = e.ctrlKey || e.metaKey ? null : point(e);
     if (!p) return;
     // La molette fait défiler la page, pas le canevas.
     e.preventDefault();

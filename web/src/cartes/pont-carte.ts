@@ -2,6 +2,7 @@
 // page d'une carte et parle à l'interface par `postMessage`. Construit seul
 // dans `web/dist/pont.js` (entrée `pont-entree.ts`) : aucune dépendance.
 
+import { SUITE_MS, peutDefiler } from "../defiler";
 import { isoler } from "./isolement";
 
 /** L'objet que le moteur écrit dans la page (`window.__binome`). */
@@ -278,6 +279,36 @@ export function installerPont(init: Init, env: Environnement) {
   // Le code de la carte reçoit `submit` ; le formulaire, lui, ne part jamais
   // (la CSP le refuse, mais le refus remplacerait la page de la carte).
   const surEnvoi = (e: Event) => e.preventDefault();
+  // La molette et le touchpad au-dessus d'une carte n'arrivent pas au canevas :
+  // ce qu'elle n'en fait pas (défiler, retenir l'événement) y remonte.
+  let finGeste = -Infinity;
+  let dedans: boolean;
+  const relayer = (e: WheelEvent) => {
+    if (e.defaultPrevented) return;
+    const { deltaMode, deltaX, deltaY, ctrlKey, metaKey, clientX: x, clientY: y } = e;
+    const { wheelDeltaY } = e as WheelEvent & { wheelDeltaY?: number };
+    if (!ctrlKey && !metaKey) {
+      const defile = peutDefiler(e.target as Element, null, deltaX, deltaY);
+      const t = Date.now();
+      if (t - finGeste >= SUITE_MS) dedans = defile;
+      finGeste = t;
+      if (dedans) {
+        // Au bout, le reste du geste ne pousse pas la vue.
+        if (!defile) e.preventDefault();
+        return;
+      }
+    }
+    e.preventDefault();
+    envoyer({ signal: "molette", molette: { deltaMode, deltaX, deltaY, wheelDeltaY, ctrlKey, metaKey, x, y } });
+  };
+  // Posé à chaque fois pendant la descente : il passe après les écouteurs de la
+  // carte, qui ont pu retenir l'événement.
+  const surMolette = () => {
+    fenetre.removeEventListener("wheel", relayer);
+    fenetre.addEventListener("wheel", relayer, { passive: false });
+  };
+  // Stryker disable next-line BooleanLiteral: équivalent, cet écouteur ne retient jamais rien.
+  fenetre.addEventListener("wheel", surMolette, { capture: true, passive: true });
   fenetre.addEventListener("submit", surEnvoi);
   fenetre.addEventListener("keydown", surTouche);
   fenetre.addEventListener("error", surErreur);
@@ -410,6 +441,8 @@ export function installerPont(init: Init, env: Environnement) {
       fenetre.removeEventListener("message", ecouteur);
       fenetre.removeEventListener("keydown", surTouche);
       fenetre.removeEventListener("submit", surEnvoi);
+      fenetre.removeEventListener("wheel", surMolette, { capture: true });
+      fenetre.removeEventListener("wheel", relayer);
       console.error = consoleError;
     },
   };

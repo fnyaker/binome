@@ -1,4 +1,4 @@
-import { For, Show, createSignal } from "solid-js";
+import { For, Index, Show, createMemo, createSignal } from "solid-js";
 
 import { ExtraFolder } from "../api";
 import { addFolder, folderNameError, removeFolder, renameFolder, rightLabel, setFolderWrite } from "../dossiers";
@@ -81,37 +81,42 @@ export default function FoldersSection(props: {
               </li>
             )}
           </For>
-          <For each={props.folders}>
-            {(folder, i) => (
-              <li data-dossier={folder.name}>
-                <div class="element-texte">
-                  <input
-                    aria-label={`Nom du dossier ${folder.name}`}
-                    value={folder.name}
-                    onChange={(e) => rename(i(), e.currentTarget.value)}
-                  />
-                  <span class="mono small muted chemin">{folder.path}</span>
-                </div>
-                <label class="element-case">
-                  <input
-                    type="checkbox"
-                    aria-label={`${folder.name} en écriture`}
-                    checked={folder.write}
-                    onChange={(e) => change(setFolderWrite(props.folders, i(), e.currentTarget.checked))}
-                  />
-                  Écriture
-                </label>
-                <button
-                  class="petit discret"
-                  title={`Retirer ${folder.name}`}
-                  aria-label={`Retirer ${folder.name}`}
-                  onClick={() => change(removeFolder(props.folders, i()))}
-                >
-                  Retirer
-                </button>
-              </li>
-            )}
-          </For>
+          {/* Par rang : les réglages relus du moteur ne recréent pas la ligne, ni
+              le nom en cours de frappe (un nom inchangé n'est pas réécrit). */}
+          <Index each={props.folders}>
+            {(folder, i) => {
+              const nom = createMemo(() => folder().name);
+              return (
+                <li data-dossier={nom()}>
+                  <div class="element-texte">
+                    <input
+                      aria-label={`Nom du dossier ${nom()}`}
+                      value={nom()}
+                      onChange={(e) => rename(i, e.currentTarget.value)}
+                    />
+                    <span class="mono small muted chemin">{folder().path}</span>
+                  </div>
+                  <label class="element-case">
+                    <input
+                      type="checkbox"
+                      aria-label={`${nom()} en écriture`}
+                      checked={folder().write}
+                      onChange={(e) => change(setFolderWrite(props.folders, i, e.currentTarget.checked))}
+                    />
+                    Écriture
+                  </label>
+                  <button
+                    class="petit discret"
+                    title={`Retirer ${nom()}`}
+                    aria-label={`Retirer ${nom()}`}
+                    onClick={() => change(removeFolder(props.folders, i))}
+                  >
+                    Retirer
+                  </button>
+                </li>
+              );
+            }}
+          </Index>
           <Show when={empty()}>
             <li class="liste-vide">Aucun dossier partagé.</li>
           </Show>

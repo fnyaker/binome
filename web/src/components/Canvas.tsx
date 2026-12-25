@@ -2,8 +2,10 @@ import type { LoroDoc } from "loro-crdt";
 import { For, type JSX, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 
 import { type ModeleInfo, actorColor, api } from "../api";
+import { lireAppareil } from "../appareil";
 import { MODES_RESEAU_CARTES, type ModeReseau, modeCanevas } from "../cartes/droits";
 import { TYPES, iconeDe } from "../cartes/liste";
+import { SUITE_MS, peutDefiler } from "../defiler";
 import { doigt, etroite } from "../ecran";
 import {
   avisDossiers,
@@ -14,8 +16,9 @@ import {
   porteDesFichiers,
   tailleDepot,
 } from "../fichiers";
-import { type Boite, CAMERA_DEPART, type Camera, type Point, creerGestes, toutVoir, zoomer } from "../gestes";
+import { type Boite, CAMERA_DEPART, type Camera, type Point, ZOOM_MIN, creerGestes, toutVoir, zoomer } from "../gestes";
 import { compter } from "../mots";
+import { type Geste as GesteMolette, type Molette, creerMolette } from "../molette";
 import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
 import { autour, boiteVue, chevauche, montrer, placeLibre } from "../place";
 import { derniers, mettre, prendre } from "../presse";
@@ -229,15 +232,43 @@ export default function Canvas(props: {
     setLasso(null);
   };
 
-  const onWheel = (e: WheelEvent) => {
-    // Le texte long d'une note en cours de saisie défile.
-    const champ = e.target as HTMLElement;
-    if (champ === document.activeElement && !e.ctrlKey && champ.scrollHeight > champ.clientHeight) return;
-    e.preventDefault();
+  // ---- Molette et touchpad (molette.ts) -------------------------------------
+
+  const molette = creerMolette();
+  let finGlisse: ReturnType<typeof setTimeout> | undefined;
+  // Pendant que la vue glisse, les cartes qui passent sous le pointeur ne
+  // prennent pas le geste (canevas.css) ; la souris qui bouge les lui rend.
+  const finirGlisse = () => viewport.classList.remove("glisse");
+  const appliquer = (g: GesteMolette, ou: { clientX: number; clientY: number }) => {
     if (agrandie()) return;
     const c = cam();
-    const r = viewport.getBoundingClientRect();
-    setCam(zoomer(c, e.clientX - r.left, e.clientY - r.top, c.z * Math.exp(-e.deltaY * 0.0015)));
+    if (g.sorte === "vue") {
+      setCam({ ...c, x: c.x - g.dx, y: c.y - g.dy });
+      viewport.classList.add("glisse");
+      clearTimeout(finGlisse);
+      finGlisse = setTimeout(finirGlisse, SUITE_MS);
+    } else if (g.sorte === "zoom") {
+      const r = viewport.getBoundingClientRect();
+      // Une vue d'ensemble, plus petite que le minimum, ne saute pas.
+      setCam(zoomer(c, ou.clientX - r.left, ou.clientY - r.top, c.z * g.facteur, Math.min(ZOOM_MIN, c.z)));
+    }
+  };
+  const onWheel = (e: WheelEvent) => {
+    const champ = e.target as HTMLElement;
+    const g = molette(e, lireAppareil().molette, () => peutDefiler(champ, viewport, e.deltaX, e.deltaY));
+    if (g.sorte === "champ") return;
+    // Le texte long d'une note en cours de saisie défile sous la molette.
+    if (g.sorte === "zoom" && !(e.ctrlKey || e.metaKey) && champ === document.activeElement && champ.scrollHeight > champ.clientHeight)
+      return;
+    e.preventDefault();
+    appliquer(g, e);
+  };
+  /** Ce qu'une carte n'a pas fait sien (CarteVue.tsx). */
+  const surMoletteCarte = (e: Event) => {
+    const m = (e as CustomEvent<Molette & { clientX: number; clientY: number }>).detail;
+    const g = molette(m, lireAppareil().molette, () => false);
+    // Comme avant, la molette seule au-dessus d'une carte ne zoome pas.
+    if (g.sorte !== "zoom" || m.ctrlKey || m.metaKey) appliquer(g, m);
   };
 
   // ---- Au doigt (docs/telephone.md) ---------------------------------------
@@ -610,6 +641,8 @@ export default function Canvas(props: {
   onMount(() => {
     setPret(true);
     viewport.addEventListener("wheel", onWheel, { passive: false });
+    viewport.addEventListener("molette-carte", surMoletteCarte);
+    viewport.addEventListener("pointermove", finirGlisse, true);
     viewport.addEventListener("pointerdown", boutonDuMilieu, true);
     viewport.addEventListener("pointerdown", tenu, true);
     viewport.addEventListener("pointerdown", () => (champAvant = document.activeElement), true);
@@ -632,6 +665,7 @@ export default function Canvas(props: {
   });
   onCleanup(() => {
     garder();
+    clearTimeout(finGlisse);
     window.removeEventListener("pointerup", tenu, true);
     window.removeEventListener("pointercancel", tenu, true);
     window.removeEventListener("keydown", onKey);

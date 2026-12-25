@@ -248,13 +248,20 @@ de lire « x » : ajoute-le à manifeste.lit. »).
 | carte → interface | `{ n, op, args }` : appel (`op` : `etat.ecrire`, `canevas.lire`, `canevas.modifier`, `demander`, `taille`, `bus.emettre`, `bus.ecouter`, `fichiers.lire`, `fichiers.url`, `fichiers.lister`, `fichiers.motif`, `fichiers.ecrire`) |
 | interface → carte | `{ n, ok: true, valeur }` ou `{ n, ok: false, erreur }` : réponse |
 | interface → carte | `{ evenement: "etat", etat }`, `{ evenement: "theme", theme }`, `{ evenement: "bus", bus }` (un événement du bus), `{ evenement: "fichiers", chemins }` (des fichiers changés) |
-| carte → interface | `{ signal: "pret" }`, `{ signal: "battement" }`, `{ signal: "erreur", erreur }`, `{ signal: "echap" }` (Échap pressé dans la carte), `{ signal: "annuler" }` et `{ signal: "retablir" }` (Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y hors d'un champ) |
+| carte → interface | `{ signal: "pret" }`, `{ signal: "battement" }`, `{ signal: "erreur", erreur }`, `{ signal: "echap" }` (Échap pressé dans la carte), `{ signal: "annuler" }` et `{ signal: "retablir" }` (Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y hors d'un champ), `{ signal: "molette", molette }` (un défilement ou un pincement que la carte n'a pas fait sien) |
 
 **Limites** (le pont de l'interface, `web/src/cartes/pont.ts`) : 50 appels par
 seconde et par carte (au-delà : « Trop d'appels : 50 par seconde au plus. » ;
 `bus.emettre` n'y compte pas, le moteur le limite lui-même, § 12),
 une clé d'état de 1 à 200 caractères, une valeur de 64 Kio au plus une fois en
 JSON.
+
+**Molette et touchpad.** La page d'une carte garde un défilement qui fait
+défiler un de ses éléments, ou dont son code a appelé `preventDefault()` (un
+écouteur `wheel` non passif : un zoom à elle, par exemple). Le reste remonte au
+canevas : deux doigts le déplacent, pincer le zoome ; la molette seule d'une
+souris n'y fait rien, comme avant. Le code d'une carte peut envoyer ce message
+lui-même : il ne peut que déplacer ou zoomer la vue.
 
 **Qui écrit ?** `etat.ecrire` et `taille` sont des modifications de la carte
 elle-même, faites par l'interface au nom de l'humain qui l'affiche (comme s'il

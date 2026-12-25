@@ -113,3 +113,31 @@ test("le projet choisit son dossier de travail, puis revient à espace-agents", 
   await projet.getByRole("button", { name: "Revenir à espace-agents" }).click();
   await expect(travail).toHaveText("espace-agents, dans le dossier du projet");
 });
+
+test("le nom tapé pendant que l'ajout s'enregistre encore n'est pas perdu", async ({ page }) => {
+  const reglages = await (await page.request.get("/api/settings", { headers: entetes })).json();
+  await page.request.put("/api/settings", { headers: entetes, data: { ...reglages, extraFolders: [] } });
+  await page.goto("/#token=e2e");
+  const dialog = await ouvrir(page, "Dossiers et sauvegardes");
+  const dossiers = dialog.locator("section.folders");
+  // Le moteur relit les réglages après les avoir écrits : sa réponse tarde.
+  let lacher!: () => void;
+  const retenue = new Promise<void>((ok) => (lacher = ok));
+  await page.route("**/api/settings", async (route) => {
+    if (route.request().method() === "GET") await retenue;
+    await route.continue();
+  });
+  await dossiers.getByRole("button", { name: "Ajouter un dossier" }).click();
+  const selecteur = dossiers.getByRole("group", { name: "Choisir un dossier à partager" });
+  await selecteur.getByRole("button", { name: "Documents" }).click();
+  const relu = page.waitForResponse((r) => r.url().endsWith("/api/settings") && r.request().method() === "GET");
+  await selecteur.getByRole("button", { name: "Choisir ce dossier" }).click();
+  const nom = dossiers.getByLabel("Nom du dossier Documents");
+  await nom.fill("Docs");
+  lacher();
+  await (await relu).finished();
+  await expect(nom).toHaveValue("Docs");
+  await expect(nom).toBeFocused();
+  await nom.blur();
+  await expect(dossiers.getByLabel("Nom du dossier Docs")).toHaveValue("Docs");
+});
