@@ -77,7 +77,7 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   (voir [navigateur.md](navigateur.md)) ;
 - une autre clé est refusée (« Clé inconnue dans le manifeste : « x ». Clés
   possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers,
-  fichiersEcrits, apercu, navigateur. »), pour
+  fichiersEcrits, apercu, navigateur, flux, editeurFlux. »), pour
   qu'une faute de frappe ne passe pas inaperçue.
 
 ## 2. Rendu et isolement

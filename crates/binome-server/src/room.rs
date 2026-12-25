@@ -65,6 +65,8 @@ pub struct Room {
     pub(crate) atelier: crate::recettes::Atelier,
     /// Les navigateurs des agents (voir `docs/navigateur.md`).
     pub(crate) navigateurs: crate::navigateur::Navigateurs,
+    /// Les flux de travail en marche (voir `docs/flux.md`).
+    pub(crate) flux: crate::flux::Marches,
 }
 
 /// La version du document, telle que Loro la lit dans le navigateur.
@@ -139,9 +141,11 @@ impl Room {
             captures: Default::default(),
             atelier: Default::default(),
             navigateurs: Default::default(),
+            flux: Default::default(),
         });
         room.regler_fichiers();
         room.retenir_les_taches();
+        room.reprendre_les_flux();
         Ok(room)
     }
 
@@ -312,6 +316,7 @@ impl Room {
             let _saving = self.saving.lock().unwrap();
             self.closed.store(true, Ordering::Release);
         }
+        self.arreter_les_flux();
         self.chat.shutdown();
         self.arreter_recettes();
         self.fermer_navigateurs();

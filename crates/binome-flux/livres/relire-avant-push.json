@@ -1,0 +1,24 @@
+{
+  "nom": "Relire avant push",
+  "description": "Avant chaque envoi de code, un agent relit les changements ; un problème grave bloque l'envoi.",
+  "noeuds": [
+    { "nom": "Départ", "sorte": "depart", "params": { "declencheurs": [{ "genre": "avant_push" }] } },
+    { "nom": "Relecture", "sorte": "agent", "params": {
+      "neuf": true,
+      "consigne": "Relis ces changements avant leur envoi sur {{ entree.distant }}, branche {{ entree.branche }}. Cherche les vrais bugs, les secrets oubliés et les fichiers qui n'ont rien à faire là. Le style ne compte pas.\n\nCommits :\n{{ entree.commits }}\n\nChangements :\n{{ entree.diff }}",
+      "champs": [
+        { "nom": "grave", "type": "case", "aide": "Vrai s'il ne faut pas envoyer ce code" },
+        { "nom": "rapport", "type": "texte_long", "aide": "Chaque problème : fichier, ligne, pourquoi" }
+      ] } },
+    { "nom": "Problème grave", "sorte": "condition", "params": {
+      "tests": [{ "valeur": "{{ relecture.sortie.grave }}", "test": "est_vrai" }] } },
+    { "nom": "Bloquer", "sorte": "resultat", "params": { "refus": true, "valeur": "{{ relecture.sortie.rapport }}" } },
+    { "nom": "Laisser partir", "sorte": "resultat", "params": { "valeur": "{{ relecture.sortie.rapport }}" } }
+  ],
+  "liens": [
+    { "de": "Départ", "vers": "Relecture" },
+    { "de": "Relecture", "vers": "Problème grave" },
+    { "de": "Problème grave", "sortie": "oui", "vers": "Bloquer" },
+    { "de": "Problème grave", "sortie": "non", "vers": "Laisser partir" }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "nom": "Point du matin",
+  "description": "Chaque matin de semaine, un agent résume où en est le projet dans une note du canevas.",
+  "noeuds": [
+    { "nom": "Départ", "sorte": "depart", "params": {
+      "declencheurs": [{ "genre": "minuteur", "heure": "08:00", "jours": [1, 2, 3, 4, 5] }] } },
+    { "nom": "Point", "sorte": "agent", "params": {
+      "neuf": true,
+      "consigne": "Regarde le canevas, les documents et les fichiers récents du projet. En dix lignes au plus : ce qui a avancé, ce qui bloque, et la prochaine chose à faire." } },
+    { "nom": "Note", "sorte": "afficher", "params": { "titre": "Point du matin", "texte": "{{ point.sortie }}" } }
+  ],
+  "liens": [{ "de": "Départ", "vers": "Point" }, { "de": "Point", "vers": "Note" }]
+}

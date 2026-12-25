@@ -19,6 +19,7 @@
 //!   la socket désignée par `BINOME_PROXY_SOCKET` (le faux moteur de conteneurs
 //!   la donne, là où un vrai conteneur passerait par `HTTPS_PROXY`), et répond
 //!   `Réseau : {ligne d'état}` ;
+//! - `dis:<texte>` répond ce texte, jusqu'à la fin de la ligne ;
 //! - `env:<NOM>` répond `Variable : {valeur}` (ou `Variable absente`) ;
 //! - un message qui contient `oubli` demande une autorisation puis finit son
 //!   tour sans attendre la réponse ;
@@ -498,6 +499,10 @@ fn prompt(shared: &Shared, id: &Value, params: &Value) {
             "agent_message_chunk",
             &format!("Réseau : {}", tunnel(first_word(target))),
         );
+        "end_turn"
+    } else if let Some(dit) = text.strip_prefix("dis:") {
+        let ligne = dit.lines().next().unwrap_or_default();
+        shared.text("agent_message_chunk", ligne);
         "end_turn"
     } else if let Some(name) = text.strip_prefix("env:") {
         let answer = match std::env::var(first_word(name)) {

@@ -19,6 +19,7 @@
 //! - `POST /api/projects/{id}/fichiers/deposer` — fichier déposé dans le canevas ou collé dans le fil
 //! - `/api/projects/{id}/images…`, `/api/projects/{id}/captures…`, `POST /api/captures`
 //!   — images jointes et captures d'écran (voir `docs/captures.md`)
+//! - `/api/projects/{id}/flux/…`, `/api/flux/modeles` — flux de travail (voir `docs/flux.md`)
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
 //! - `/api/voix…`                         — saisie vocale : outils du PC, modèles, transcription (voir `docs/voix.md`)
 //! - tout le reste                        — interface web embarquée
@@ -36,6 +37,7 @@ mod chat;
 mod coffre;
 mod conversation;
 mod fichiers;
+mod flux;
 mod images;
 mod mcp;
 mod modeles;
@@ -287,6 +289,16 @@ impl AppState {
             Ok(n) => tracing::info!(projets = n, "corbeille vidée"),
             Err(e) => tracing::warn!("corbeille : {e}"),
         }
+        // Un flux peut partir seul (à une heure, à un fichier changé) : son
+        // projet est ouvert même si personne ne le regarde.
+        for p in self.store().list_projects().unwrap_or_default() {
+            if !p.archived
+                && self.store().a_des_flux(&p.id)
+                && let Err(e) = self.room(&p.id)
+            {
+                tracing::warn!(projet = %p.id, "flux du projet : {e:?}");
+            }
+        }
     }
 
     /// Vérifie `check` avec ce qui ne se partage pas : le dossier personnel du
@@ -307,6 +319,7 @@ impl AppState {
         let room = self.inner.rooms.lock().unwrap().get(id).cloned();
         if let Some(room) = room {
             if archived {
+                room.arreter_les_flux();
                 room.chat().archive();
                 room.arreter_recettes();
                 room.fermer_navigateurs();
@@ -326,6 +339,7 @@ impl AppState {
                 None => rooms.values().cloned().collect(),
             }
         };
+        rooms.iter().for_each(|r| r.arreter_les_flux());
         let agents = rooms.iter().map(|r| r.chat().emergency_stop()).sum();
         for r in &rooms {
             r.arreter_recettes();
@@ -511,6 +525,58 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/secrets",
             get(coffre::list).put(coffre::put).delete(coffre::delete),
+        )
+        .route(
+            "/api/projects/{id}/flux/verifier",
+            post(flux::api::verifier),
+        )
+        .route(
+            "/api/projects/{id}/flux/avant-push",
+            post(flux::api::avant_push),
+        )
+        .route(
+            "/api/projects/{id}/flux/executions",
+            get(flux::api::executions),
+        )
+        .route(
+            "/api/projects/{id}/flux/executions/{execution}",
+            get(flux::api::execution),
+        )
+        .route(
+            "/api/projects/{id}/flux/executions/{execution}/arreter",
+            post(flux::api::arreter),
+        )
+        .route(
+            "/api/projects/{id}/flux/executions/{execution}/relancer",
+            post(flux::api::relancer),
+        )
+        .route(
+            "/api/projects/{id}/flux/executions/{execution}/repondre",
+            post(flux::api::repondre),
+        )
+        .route(
+            "/api/projects/{id}/flux/{flux}/lancer",
+            post(flux::api::lancer),
+        )
+        .route(
+            "/api/projects/{id}/flux/{flux}/valider",
+            post(flux::api::valider),
+        )
+        .route(
+            "/api/projects/{id}/flux/{flux}/etapes/{etape}/essayer",
+            post(flux::api::essayer),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/flux",
+            post(flux::api::lancer_de_carte),
+        )
+        .route(
+            "/api/flux/modeles",
+            get(flux::api::modeles).put(flux::api::garder),
+        )
+        .route(
+            "/api/flux/modeles/{modele}",
+            axum::routing::delete(flux::api::oublier),
         )
         .route("/api/sauvegardes", get(sauvegardes::lister))
         .route("/api/projects/{id}/sauvegardes", post(sauvegardes::faire))
@@ -781,6 +847,7 @@ async fn put_settings(
         .map_err(ApiError::BadRequest)?;
     heritage::validate_bus_rate(settings.bus_rate).map_err(ApiError::BadRequest)?;
     heritage::validate_images(&settings).map_err(ApiError::BadRequest)?;
+    heritage::validate_flows(&settings).map_err(ApiError::BadRequest)?;
     binome_core::fichiers::verifier_dossier_depot(&settings.drop_folder)
         .map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_voice(&settings).map_err(ApiError::BadRequest)?;

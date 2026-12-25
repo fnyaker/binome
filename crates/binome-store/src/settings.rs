@@ -362,6 +362,16 @@ pub struct Settings {
     pub clip_seconds: u32,
     /// Images clés gardées d'un clip, au plus.
     pub clip_frames: u32,
+    /// Exécutions de flux en même temps dans un projet, au plus (voir `docs/flux.md`).
+    pub flow_limit: u32,
+    /// Durée d'une étape qui ne dit pas la sienne, en minutes (voir `docs/flux.md`).
+    pub flow_step_minutes: u32,
+    /// Durée d'une exécution, sans compter l'attente de l'humain, en minutes (voir `docs/flux.md`).
+    pub flow_minutes: u32,
+    /// Flux qui se lancent l'un l'autre, au plus (voir `docs/flux.md`).
+    pub flow_depth: u32,
+    /// Exécutions gardées par flux (voir `docs/flux.md`).
+    pub flow_history: u32,
     /// Raccourci qui prend une image du partage d'écran.
     pub capture_shortcut: String,
 }
@@ -474,6 +484,11 @@ impl Default for Settings {
             image_max_count: crate::heritage::IMAGE_MAX_COUNT.defaut,
             clip_seconds: crate::heritage::CLIP_SECONDS.defaut,
             clip_frames: crate::heritage::CLIP_FRAMES.defaut,
+            flow_limit: crate::heritage::FLOW_LIMIT.defaut,
+            flow_step_minutes: crate::heritage::FLOW_STEP_MINUTES.defaut,
+            flow_minutes: crate::heritage::FLOW_MINUTES.defaut,
+            flow_depth: crate::heritage::FLOW_DEPTH.defaut,
+            flow_history: crate::heritage::FLOW_HISTORY.defaut,
             capture_shortcut: DEFAULT_CAPTURE_SHORTCUT.into(),
         }
     }

@@ -113,6 +113,12 @@ export interface Overrides {
   imageMaxCount?: number | null;
   clipSeconds?: number | null;
   clipFrames?: number | null;
+  /** Flux de travail, projet seulement (docs/flux.md). */
+  flowLimit?: number | null;
+  flowStepMinutes?: number | null;
+  flowMinutes?: number | null;
+  flowDepth?: number | null;
+  flowHistory?: number | null;
   /** Dossier des fichiers déposés, dans le dossier de travail (projet seulement). */
   dropFolder?: string | null;
   /** Sauvegarde automatique toutes les n heures (0 : jamais), projet seulement. */
@@ -337,6 +343,12 @@ export interface Settings {
   /** Durée d'un clip, en secondes, et images qu'il garde. */
   clipSeconds: number;
   clipFrames: number;
+  /** Flux de travail (docs/flux.md). */
+  flowLimit: number;
+  flowStepMinutes: number;
+  flowMinutes: number;
+  flowDepth: number;
+  flowHistory: number;
   /** Raccourci qui capture l'écran partagé. */
   captureShortcut: string;
   /** Une sauvegarde automatique toutes les n heures (0 : jamais). */

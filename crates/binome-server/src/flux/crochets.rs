@@ -1,0 +1,770 @@
+//! Ce qui lance un flux sans que personne n'appuie sur un bouton : une
+//! commande, la fin d'un tour, l'envoi de code, l'heure, un événement, un
+//! élément du canevas, un fichier.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use binome_core::bus::Evenement;
+use binome_core::changes::Touch;
+use binome_core::fichiers::{Chemin, Motif};
+use binome_core::modeles::identifiant;
+use binome_core::protocol::ChatMessage;
+use binome_core::recettes::IGNORES;
+use binome_core::{Actor, ops};
+use binome_flux::declencheurs::{self, Declencheur};
+use binome_flux::doc::Fiche;
+use binome_flux::gabarit;
+use binome_flux::modele::Type;
+use binome_store::ProjectAgent;
+use jiff::{Timestamp, ToSpan, ZonedDateTime};
+use serde_json::{Map, Value, json};
+use tokio::task::JoinHandle;
+
+use super::{ArretAvec, Etat, Execution, Lancement, Origine, Quoi, a_declencheur};
+use crate::chat::flux::PREFIXE;
+use crate::recettes::dossiers_surveilles;
+use crate::room::Room;
+use crate::surveillance::Surveillance;
+
+/// Après la dernière frappe dans l'éditeur : export, minuteurs, surveillance.
+const CALME: Duration = Duration::from_millis(300);
+const FICHIERS_MAX: Duration = Duration::from_secs(3);
+/// Au-delà de tant de départs automatiques en une minute, un flux tourne sans
+/// doute en rond avec une carte ou un autre flux.
+const DEPARTS_MAX: usize = 20;
+const FENETRE: Duration = Duration::from_secs(60);
+/// Ce qu'un flux vient d'écrire ne le relance pas.
+const ECHO: Duration = Duration::from_secs(4);
+/// Le PC peut dormir : l'heure est relue au moins toutes les 20 secondes.
+const REGARD: Duration = Duration::from_secs(20);
+
+/// Un minuteur et son prochain départ.
+type Minuteurs = BTreeMap<String, (Declencheur, Timestamp)>;
+
+/// Ce que la salle guette pour ses flux.
+#[derive(Default)]
+pub(crate) struct Guet {
+    fiches: Vec<Fiche>,
+    minuteurs: Minuteurs,
+    horloge: Option<JoinHandle<()>>,
+    surveillance: Option<Surveillance>,
+    /// Les flux dont on a déjà dit qu'ils attendent d'être validés.
+    signales: BTreeSet<String>,
+    departs: HashMap<String, VecDeque<Instant>>,
+    fins: HashMap<String, Instant>,
+}
+
+impl Drop for Guet {
+    fn drop(&mut self) {
+        if let Some(h) = self.horloge.take() {
+            h.abort();
+        }
+    }
+}
+
+/// Un flux qui refuse, et ce qu'il en dit.
+pub(crate) struct Refus {
+    pub(crate) flux: String,
+    pub(crate) nom: String,
+    pub(crate) texte: String,
+}
+
+/// Le prochain départ d'un minuteur après `maintenant`, à l'heure du PC.
+fn prochain(d: &Declencheur, maintenant: &ZonedDateTime) -> Option<Timestamp> {
+    let jour = maintenant.weekday().to_monday_one_offset() as u8;
+    let minute = maintenant.hour() as u32 * 60 + maintenant.minute() as u32;
+    let dans = declencheurs::prochain(d, jour, minute)?;
+    let base = match d {
+        // « Toutes les 5 minutes » compte depuis maintenant.
+        Declencheur::Minuteur {
+            minutes: Some(_), ..
+        } => maintenant.clone(),
+        _ => maintenant
+            .with()
+            .second(0)
+            .subsec_nanosecond(0)
+            .build()
+            .ok()?,
+    };
+    // Une durée au calendrier : 8 h reste 8 h quand l'heure change.
+    let (jours, reste) = (dans / 1440, dans % 1440);
+    let vise = match d {
+        Declencheur::Minuteur {
+            minutes: Some(_), ..
+        } => base.checked_add(i64::from(dans).minutes()),
+        _ => {
+            let total = minute + reste;
+            let jours = jours + total / 1440;
+            let (h, m) = ((total % 1440) / 60, total % 60);
+            base.checked_add(i64::from(jours).days())
+                .and_then(|z| z.with().hour(h as i8).minute(m as i8).build())
+        }
+    };
+    Some(vise.ok()?.timestamp())
+}
+
+/// Les minuteurs échus, remis à leur prochain départ.
+fn echus(minuteurs: &mut Minuteurs, maintenant: &ZonedDateTime) -> Vec<String> {
+    let t = maintenant.timestamp();
+    let mut out = Vec::new();
+    minuteurs.retain(|cle, (d, quand)| {
+        if *quand > t {
+            return true;
+        }
+        out.push(cle.clone());
+        match prochain(d, maintenant) {
+            Some(p) => {
+                *quand = p;
+                true
+            }
+            None => false,
+        }
+    });
+    out
+}
+
+/// Ce que l'humain tape après `/nom` : un objet JSON, sinon le premier champ
+/// de texte.
+fn entree_de_commande(f: &Fiche, texte: &str) -> Value {
+    let champs = f.flux.entree();
+    if texte.is_empty() {
+        return json!({});
+    }
+    if let Ok(v @ Value::Object(_)) = serde_json::from_str(texte) {
+        return v;
+    }
+    let en_texte = |c: &&binome_flux::Champ| matches!(c.sorte, Type::Texte | Type::TexteLong);
+    match champs.iter().find(en_texte).or(champs.first()) {
+        Some(c) => Value::Object(Map::from_iter([(c.nom.clone(), json!(texte))])),
+        None => json!({ "texte": texte }),
+    }
+}
+
+impl Guet {
+    /// Un départ automatique de plus tient-il dans la limite ? La première
+    /// fois qu'il n'y tient plus, `Err(true)` : il faut le dire.
+    fn compter(&mut self, flux: &str, t: Instant) -> Result<(), bool> {
+        let d = self.departs.entry(flux.to_string()).or_default();
+        while d.front().is_some_and(|x| t.duration_since(*x) >= FENETRE) {
+            d.pop_front();
+        }
+        if d.len() < DEPARTS_MAX {
+            d.push_back(t);
+            return Ok(());
+        }
+        // Une place de plus que la limite : c'est dit.
+        let premiere = d.len() == DEPARTS_MAX;
+        if premiere {
+            d.push_back(t);
+        }
+        Err(premiere)
+    }
+}
+
+impl Room {
+    /// Le document vient de changer : l'éditeur des flux, ou un élément
+    /// qu'un flux attend.
+    pub(crate) fn document_change(&self, actor: &Actor, touches: &BTreeMap<String, Touch>) {
+        let me = self.me.clone();
+        self.calme.rearm("flux:document", CALME, move || {
+            if let Some(room) = me.upgrade() {
+                room.flux_changes();
+            }
+        });
+        if touches.is_empty() || self.d_un_flux(&actor.id) {
+            return;
+        }
+        let mus: Vec<&String> = touches
+            .iter()
+            .filter(|(_, t)| {
+                t.created
+                    || t.fields
+                        .iter()
+                        .any(|f| !["x", "y", "w", "h"].contains(&f.as_str()))
+            })
+            .map(|(id, _)| id)
+            .collect();
+        for f in self.fiches_guettees() {
+            for d in declencheurs::du_flux(&f.flux) {
+                let Declencheur::Element { element } = d else {
+                    continue;
+                };
+                let touche = mus.iter().find(|id| {
+                    id.as_str() == element
+                        || self
+                            .read(|d| ops::element_info(d, id).is_ok_and(|e| e.canvas == element))
+                });
+                let Some(id) = touche.map(|id| (*id).clone()) else {
+                    continue;
+                };
+                let (me, flux) = (self.me.clone(), f.id.clone());
+                let delai = self
+                    .chat()
+                    .effective_project()
+                    .map_or(1000, |p| p.observation_delay);
+                let cle = format!("flux:element:{}:{id}", f.id);
+                self.calme
+                    .rearm(&cle, Duration::from_millis(delai.into()), move || {
+                        let Some(room) = me.upgrade() else { return };
+                        let Ok(info) = room.read(|d| ops::element_info(d, &id)) else {
+                            return;
+                        };
+                        let titre: String = info
+                            .text
+                            .lines()
+                            .next()
+                            .unwrap_or("")
+                            .chars()
+                            .take(80)
+                            .collect();
+                        let donnees = json!({ "element": id, "titre": titre, "texte": info.text });
+                        room.declencher(&flux, "element", &titre, donnees);
+                    });
+            }
+        }
+    }
+
+    /// Écrit par un flux, ou par un agent qui travaille pour un flux ?
+    fn d_un_flux(&self, auteur: &str) -> bool {
+        auteur.starts_with(PREFIXE) || self.chat().sert(auteur).is_some()
+    }
+
+    fn fiches_guettees(&self) -> Vec<Fiche> {
+        self.flux.guet.lock().unwrap().fiches.clone()
+    }
+
+    /// Les flux ont peut-être changé : copie lisible, minuteurs, fichiers.
+    pub(super) fn flux_changes(&self) {
+        let fiches = self.fiches_flux();
+        let mut guet = self.flux.guet.lock().unwrap();
+        if guet.fiches == fiches {
+            return;
+        }
+        guet.fiches = fiches;
+        if !self.lecture_seule() && !self.is_closed() {
+            let mut copies = BTreeMap::new();
+            for f in &guet.fiches {
+                let texte = serde_json::to_string_pretty(&f.flux.json()).unwrap_or_default();
+                let mut nom = f.flux.slug();
+                if nom.is_empty() || copies.contains_key(&nom) {
+                    nom = format!("{nom}-{}", &f.id[..f.id.len().min(6)]);
+                }
+                copies.insert(nom, texte + "\n");
+            }
+            if let Err(e) = self.chat().store().exporter_flux(&self.id, &copies) {
+                tracing::warn!("copie des flux : {e}");
+            }
+        }
+        self.regler_minuteurs(&mut guet);
+        self.regler_surveillance(&mut guet);
+    }
+
+    fn regler_minuteurs(&self, guet: &mut Guet) {
+        let maintenant = ZonedDateTime::now();
+        let mut voulus = Minuteurs::new();
+        for f in guet.fiches.iter().filter(|f| f.actif) {
+            for (i, d) in declencheurs::du_flux(&f.flux).into_iter().enumerate() {
+                let cle = format!("{}:{i}", f.id);
+                // Un minuteur qui n'a pas changé garde son départ.
+                let quand = match guet.minuteurs.get(&cle) {
+                    Some((avant, quand)) if *avant == d => Some(*quand),
+                    _ => prochain(&d, &maintenant),
+                };
+                if let Some(quand) = quand {
+                    voulus.insert(cle, (d, quand));
+                }
+            }
+        }
+        guet.minuteurs = voulus;
+        if let Some(h) = guet.horloge.take() {
+            h.abort();
+        }
+        let (false, Ok(moteur)) = (
+            guet.minuteurs.is_empty(),
+            tokio::runtime::Handle::try_current(),
+        ) else {
+            return;
+        };
+        let me = self.me.clone();
+        guet.horloge = Some(moteur.spawn(async move {
+            loop {
+                let Some(room) = me.upgrade().filter(|r| !r.is_closed()) else {
+                    return;
+                };
+                let (partants, attente) = room.minuteurs_echus(&ZonedDateTime::now());
+                for flux in partants {
+                    let date = ZonedDateTime::now().strftime("%Y-%m-%d %H:%M").to_string();
+                    room.declencher(&flux, "minuteur", "", json!({ "date": date }));
+                }
+                drop(room);
+                tokio::time::sleep(attente).await;
+            }
+        }));
+    }
+
+    /// Les flux dont l'heure est venue, et combien de temps dormir ensuite.
+    fn minuteurs_echus(&self, maintenant: &ZonedDateTime) -> (Vec<String>, Duration) {
+        let mut guet = self.flux.guet.lock().unwrap();
+        let partants = echus(&mut guet.minuteurs, maintenant)
+            .into_iter()
+            .filter_map(|cle| Some(cle.rsplit_once(':')?.0.to_string()))
+            .collect();
+        let t = maintenant.timestamp();
+        let attente = guet
+            .minuteurs
+            .values()
+            .map(|(_, quand)| Duration::try_from(quand.duration_since(t)).unwrap_or_default())
+            .fold(REGARD, Duration::min);
+        (partants, attente)
+    }
+
+    fn regler_surveillance(&self, guet: &mut Guet) {
+        let racines = self.racines_recettes();
+        let mut cibles = BTreeSet::new();
+        for (_, motif) in motifs(&guet.fiches) {
+            if let Some((dossier, recursif)) =
+                racines.as_ref().ok().and_then(|r| r.a_surveiller(&motif))
+            {
+                if recursif {
+                    cibles.extend(dossiers_surveilles(&dossier));
+                } else {
+                    cibles.insert((dossier, false));
+                }
+            }
+        }
+        if cibles.is_empty() {
+            guet.surveillance = None;
+            return;
+        }
+        if guet.surveillance.is_none() {
+            let me = self.me.clone();
+            let moteur = tokio::runtime::Handle::try_current().ok();
+            let s = Surveillance::demarrer(CALME, FICHIERS_MAX, move |lot| {
+                let _dans = moteur.as_ref().map(|m| m.enter());
+                if let Some(room) = me.upgrade() {
+                    room.fichiers_pour_flux(&lot);
+                }
+            });
+            match s {
+                Ok(s) => guet.surveillance = Some(s),
+                Err(e) => tracing::warn!("fichiers des flux non surveillés : {e}"),
+            }
+        }
+        if let Some(s) = &guet.surveillance {
+            s.regler(cibles);
+        }
+    }
+
+    fn fichiers_pour_flux(&self, lot: &[PathBuf]) {
+        let Ok(racines) = self.racines_recettes() else {
+            return;
+        };
+        let chemins: Vec<Chemin> = lot
+            .iter()
+            .filter(|c| !c.is_dir())
+            .flat_map(|c| racines.chemins_de(c))
+            .filter(|c| !c.relatif.split('/').any(|p| IGNORES.contains(&p)))
+            .collect();
+        let fiches = self.fiches_guettees();
+        let mut par_flux: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (flux, motif) in motifs(&fiches) {
+            let siens = chemins
+                .iter()
+                .filter(|c| motif.correspond(c))
+                .map(Chemin::texte);
+            let deja = par_flux.entry(flux).or_default();
+            for c in siens {
+                if !deja.contains(&c) {
+                    deja.push(c);
+                }
+            }
+        }
+        for (flux, fichiers) in par_flux.into_iter().filter(|(_, f)| !f.is_empty()) {
+            let echo = {
+                let guet = self.flux.guet.lock().unwrap();
+                guet.fins.get(&flux).is_some_and(|t| t.elapsed() < ECHO)
+            };
+            // Le flux a sans doute écrit lui-même ces fichiers.
+            if echo || self.flux.vivantes().iter().any(|e| e.flux == flux) {
+                continue;
+            }
+            let nom = fichiers[0].clone();
+            self.declencher(&flux, "fichier", &nom, json!({ "fichiers": fichiers }));
+        }
+        // Un dossier vient peut-être de naître.
+        self.regler_surveillance(&mut self.flux.guet.lock().unwrap());
+    }
+
+    /// Un événement du bus.
+    pub(crate) fn evenement_pour_flux(&self, e: &Evenement) {
+        if self.d_un_flux(&e.de.id) {
+            return;
+        }
+        for f in self.fiches_guettees() {
+            let ecoute = |d: &Declencheur| matches!(d, Declencheur::Evenement { sujet } if *sujet == e.sujet);
+            if a_declencheur(&f, ecoute) {
+                let donnees = json!({ "sujet": e.sujet, "donnees": e.donnees, "auteur": e.de.nom });
+                self.declencher(&f.id, "evenement", &e.sujet, donnees);
+            }
+        }
+    }
+
+    /// Un départ automatique : il ne part ni après un arrêt d'urgence, ni
+    /// sans l'accord de l'humain, et ce qui l'empêche se lit dans le fil.
+    fn declencher(&self, flux: &str, genre: &str, nom: &str, donnees: Value) {
+        let Ok(f) = self.fiche_flux(flux) else {
+            return;
+        };
+        if !f.actif || self.chat().is_halted() || self.chat().is_archived() || !self.valide(&f) {
+            return;
+        }
+        // Un départ qui attend déjà sa place dira la même chose.
+        let attend = |e: &std::sync::Arc<Execution>| e.flux == f.id && e.etat() == Etat::Attente;
+        if genre != "evenement" && self.flux.vivantes().iter().any(attend) {
+            return;
+        }
+        let compte = self
+            .flux
+            .guet
+            .lock()
+            .unwrap()
+            .compter(&f.id, Instant::now());
+        if let Err(premiere) = compte {
+            if premiere {
+                self.chat().say_system(&format!(
+                    "Le flux « {} » est parti tout seul {DEPARTS_MAX} fois en une minute : il fait une pause. Il tourne peut-être en rond avec une carte ou un autre flux.",
+                    f.flux.nom
+                ));
+            }
+            return;
+        }
+        let nom_du_flux = f.flux.nom.clone();
+        let l = Lancement::de(Origine::de(genre, nom));
+        if let Err(e) = self.lancer_flux(Quoi::Fiche(Box::new(f)), donnees, l) {
+            self.chat().say_system(&format!(
+                "Le flux « {nom_du_flux} » n'a pas pu partir : {e}"
+            ));
+        }
+    }
+
+    /// Un flux écrit par un agent attend l'humain ; on le lui dit une fois.
+    fn valide(&self, f: &Fiche) -> bool {
+        if f.a_valider && self.flux.guet.lock().unwrap().signales.insert(f.id.clone()) {
+            self.chat().say_system(&format!(
+                "Le flux « {} », écrit par {}, devait partir : valide-le d'abord dans la carte « Flux ».",
+                f.flux.nom,
+                if f.auteur_nom.is_empty() { "un agent" } else { &f.auteur_nom }
+            ));
+        }
+        !f.a_valider
+    }
+
+    /// `/nom …` lance le flux de ce nom ; `false` : ce n'est pas une commande
+    /// d'un flux.
+    pub(crate) fn commande_flux(&self, actor: &Actor, canal: &str, texte: &str) -> bool {
+        let Some(suite) = texte.trim().strip_prefix('/') else {
+            return false;
+        };
+        let (nom, reste) = suite.split_once(char::is_whitespace).unwrap_or((suite, ""));
+        let voulu = identifiant(nom);
+        let trouve = self.fiches_flux().into_iter().find(|f| {
+            f.flux.slug() == voulu && a_declencheur(f, |d| matches!(d, Declencheur::Commande {}))
+        });
+        let Some(f) = trouve.filter(|_| !voulu.is_empty()) else {
+            return false;
+        };
+        self.chat().noter_commande(actor, canal, texte);
+        let origine = Origine {
+            canal: canal.into(),
+            ..Origine::de("commande", &actor.name)
+        };
+        let donnees = entree_de_commande(&f, reste.trim());
+        let (id, nom) = (f.id.clone(), f.flux.nom.clone());
+        if let Err(e) = self.lancer_flux(Quoi::Fiche(Box::new(f)), donnees, Lancement::de(origine))
+        {
+            self.chat().dire_du_flux((&id, &nom), canal, &e);
+        }
+        true
+    }
+
+    /// Une exécution vient de finir : ce qu'il faut en dire dans le fil.
+    pub(super) fn flux_fini(&self, e: &Execution) {
+        self.flux
+            .guet
+            .lock()
+            .unwrap()
+            .fins
+            .insert(e.flux.clone(), Instant::now());
+        let r = e.recit();
+        let erreur = r.erreur.as_deref().unwrap_or("raison inconnue");
+        let dit = gabarit::en_texte(&e.sortie());
+        match e.origine.genre.as_str() {
+            "commande" => {
+                let texte = match r.etat {
+                    Etat::Reussie if dit.trim().is_empty() => "Terminé.".to_string(),
+                    Etat::Reussie => dit,
+                    Etat::Refusee => format!("Refusé : {dit}"),
+                    Etat::Echouee => format!("Échec. {erreur}"),
+                    _ => "Arrêté.".to_string(),
+                };
+                self.chat()
+                    .dire_du_flux((&e.flux, &e.nom), &e.origine.canal, &texte);
+            }
+            "minuteur" | "evenement" | "element" | "fichier" if r.etat == Etat::Echouee => {
+                self.chat()
+                    .say_system(&format!("Le flux « {} » a échoué. {erreur}", e.nom));
+            }
+            _ => {}
+        }
+    }
+
+    /// Les flux de fin de tour jugent ce que l'agent vient de répondre.
+    /// `fois` : combien de fois ils l'ont déjà remis au travail.
+    pub(crate) async fn juger_la_fin(
+        &self,
+        agent: &ProjectAgent,
+        demande: &str,
+        reponse: &ChatMessage,
+        fois: u32,
+        dire: impl Fn(String),
+    ) -> Option<Refus> {
+        if self.chat().is_halted() || self.chat().is_archived() {
+            return None;
+        }
+        for f in self.fiches_flux().into_iter().filter(|f| f.actif) {
+            let permis = declencheurs::du_flux(&f.flux)
+                .into_iter()
+                .find_map(|d| match d {
+                    Declencheur::FinDeTour { agent: a, renvois } => {
+                        let vise =
+                            a.trim().is_empty() || a.to_lowercase() == agent.name.to_lowercase();
+                        vise.then_some(renvois)
+                    }
+                    _ => None,
+                });
+            let Some(renvois) = permis.filter(|_| self.valide(&f)) else {
+                continue;
+            };
+            dire(format!("Relecture par le flux « {} »", f.flux.nom));
+            let donnees = json!({
+                "agent": agent.name, "demande": demande, "reponse": reponse.text });
+            let (id, nom) = (f.id.clone(), f.flux.nom.clone());
+            let l = Lancement {
+                bloque: Some(agent.id.clone()),
+                attendu: true,
+                ..Lancement::de(Origine::de("fin_de_tour", &agent.name))
+            };
+            let e = match self.lancer_flux(Quoi::Fiche(Box::new(f)), donnees, l) {
+                Ok(e) => e,
+                Err(texte) => {
+                    self.chat().say_system(&format!(
+                        "La réponse de {} n'a pas été relue : {texte}",
+                        agent.name
+                    ));
+                    continue;
+                }
+            };
+            let _arret = ArretAvec(e.clone());
+            e.attendre(None).await;
+            let texte = gabarit::en_texte(&e.sortie());
+            match e.etat() {
+                Etat::Refusee if fois < renvois => {
+                    return Some(Refus {
+                        flux: id,
+                        nom,
+                        texte,
+                    });
+                }
+                Etat::Refusee => self.chat().say_system(&format!(
+                    "Le flux « {nom} » refuse encore la réponse de {} après {fois} reprise{} : à toi de voir. {texte}",
+                    agent.name,
+                    if fois > 1 { "s" } else { "" }
+                )),
+                Etat::Echouee => self.chat().say_system(&format!(
+                    "La réponse de {} n'a pas été relue par le flux « {nom} ». {}",
+                    agent.name,
+                    e.recit().erreur.unwrap_or_default()
+                )),
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// L'humain arrête un agent (ou tous) : la relecture qu'il attend aussi.
+    pub(crate) fn arreter_les_relectures(&self, agent: Option<&str>) {
+        for e in self.flux.vivantes() {
+            let attend = e.origine.genre == "fin_de_tour" && e.bloque.is_some();
+            if attend && agent.is_none_or(|a| e.bloque.as_deref() == Some(a)) {
+                e.arreter();
+            }
+        }
+    }
+
+    /// Du code va partir vers un dépôt distant : les flux « avant l'envoi » en
+    /// jugent. `Err` : pourquoi il ne doit pas partir. Un flux qui échoue ou
+    /// qui attend d'être validé bloque aussi : on ne sait pas.
+    /// `push` : `depot`, `distant`, `branche`, `commits`, `fichiers`, `diff`.
+    pub(crate) async fn avant_push(&self, agent: Option<&str>, push: Value) -> Result<(), String> {
+        let nom_agent = agent.map(|a| self.chat().agent_name(a)).unwrap_or_default();
+        for f in self.fiches_flux() {
+            if !a_declencheur(&f, |d| matches!(d, Declencheur::AvantPush {})) {
+                continue;
+            }
+            let nom = f.flux.nom.clone();
+            let mut donnees = push.clone();
+            if let Some(o) = donnees.as_object_mut() {
+                o.insert("agent".into(), nom_agent.clone().into());
+            }
+            let l = Lancement {
+                bloque: agent.map(String::from),
+                attendu: true,
+                ..Lancement::de(Origine::de("avant_push", &nom_agent))
+            };
+            let e = self.lancer_flux(Quoi::Fiche(Box::new(f)), donnees, l)?;
+            let _arret = ArretAvec(e.clone());
+            e.attendre(None).await;
+            let r = e.recit();
+            match r.etat {
+                Etat::Reussie => {}
+                Etat::Refusee => {
+                    let texte = gabarit::en_texte(&e.sortie());
+                    return Err(format!("Le flux « {nom} » refuse cet envoi. {texte}"));
+                }
+                _ => {
+                    let raison = r.erreur.unwrap_or_else(|| "Il a été arrêté.".into());
+                    return Err(format!(
+                        "Le flux « {nom} » n'a pas pu relire cet envoi. {raison}"
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Les motifs de fichiers que guettent les flux en service.
+fn motifs(fiches: &[Fiche]) -> Vec<(String, Motif)> {
+    let en_service = fiches.iter().filter(|f| f.actif);
+    en_service
+        .flat_map(|f| {
+            declencheurs::du_flux(&f.flux)
+                .into_iter()
+                .filter_map(|d| match d {
+                    Declencheur::Fichier { motif } => {
+                        Some((f.id.clone(), Motif::lire(&motif).ok()?))
+                    }
+                    _ => None,
+                })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use binome_flux::Flux;
+
+    fn a(date: &str) -> ZonedDateTime {
+        date.parse().unwrap()
+    }
+
+    fn dit(t: Option<Timestamp>, tz: &str) -> String {
+        let z = t.unwrap().in_tz(tz).unwrap();
+        z.strftime("%m-%d %H:%M:%S").to_string()
+    }
+
+    #[test]
+    fn a_timer_keeps_its_hour_when_the_clock_changes() {
+        let heure = |h: &str, jours: Vec<u8>| Declencheur::Minuteur {
+            minutes: None,
+            heure: Some(h.into()),
+            jours,
+        };
+        let paris = "Europe/Paris";
+        let t = a("2026-12-25T07:59:30+01:00[Europe/Paris]"); // un vendredi
+        assert_eq!(
+            dit(prochain(&heure("08:00", vec![]), &t), paris),
+            "12-25 08:00:00"
+        );
+        assert_eq!(
+            dit(prochain(&heure("07:59", vec![]), &t), paris),
+            "12-26 07:59:00"
+        );
+        assert_eq!(
+            dit(prochain(&heure("00:10", vec![1]), &t), paris),
+            "12-28 00:10:00"
+        );
+        // La nuit du 29 mars 2026, 2 h devient 3 h.
+        let veille = a("2026-03-28T09:00:00+01:00[Europe/Paris]");
+        assert_eq!(
+            dit(prochain(&heure("08:00", vec![]), &veille), paris),
+            "03-29 08:00:00"
+        );
+        let toutes = Declencheur::Minuteur {
+            minutes: Some(90),
+            heure: None,
+            jours: vec![],
+        };
+        assert_eq!(dit(prochain(&toutes, &t), paris), "12-25 09:29:30");
+        assert_eq!(prochain(&Declencheur::Commande {}, &t), None);
+    }
+
+    #[test]
+    fn a_due_timer_leaves_once_and_is_set_again() {
+        let d = Declencheur::Minuteur {
+            minutes: Some(5),
+            heure: None,
+            jours: vec![],
+        };
+        let t = a("2026-12-25T08:00:00+01:00[Europe/Paris]");
+        let mut m = Minuteurs::new();
+        m.insert("f:0".into(), (d.clone(), prochain(&d, &t).unwrap()));
+        assert!(echus(&mut m, &t).is_empty());
+        // Le PC a dormi une heure : un seul départ, puis cinq minutes.
+        let t = a("2026-12-25T09:00:00+01:00[Europe/Paris]");
+        assert_eq!(echus(&mut m, &t), ["f:0"]);
+        assert!(echus(&mut m, &t).is_empty());
+        assert_eq!(dit(Some(m["f:0"].1), "Europe/Paris"), "12-25 09:05:00");
+    }
+
+    #[test]
+    fn automatic_starts_are_limited_and_said_once() {
+        let mut g = Guet::default();
+        let t = Instant::now();
+        for _ in 0..DEPARTS_MAX {
+            assert_eq!(g.compter("f", t), Ok(()));
+        }
+        assert_eq!(g.compter("f", t), Err(true));
+        assert_eq!(g.compter("f", t), Err(false));
+        assert_eq!(g.compter("autre", t), Ok(()));
+        assert_eq!(g.compter("f", t + FENETRE), Ok(()));
+    }
+
+    #[test]
+    fn what_follows_a_command_fills_the_input() {
+        let fiche = |champs: Value| Fiche {
+            id: "f".into(),
+            flux: Flux::lire(&json!({ "nom": "F", "noeuds": [
+                { "nom": "Départ", "sorte": "depart", "params": { "champs": champs } }] }))
+            .unwrap(),
+            actif: true,
+            auteur: None,
+            auteur_nom: String::new(),
+            a_valider: false,
+        };
+        let deux =
+            json!([{ "nom": "n", "type": "nombre" }, { "nom": "sujet", "type": "texte_long" }]);
+        let lire = |c: &Value, t: &str| entree_de_commande(&fiche(c.clone()), t);
+        assert_eq!(lire(&deux, "les chats"), json!({ "sujet": "les chats" }));
+        assert_eq!(lire(&deux, r#"{"n": 3}"#), json!({ "n": 3 }));
+        assert_eq!(lire(&deux, ""), json!({}));
+        assert_eq!(
+            lire(&json!([{ "nom": "n", "type": "nombre" }]), "4"),
+            json!({ "n": "4" })
+        );
+        assert_eq!(lire(&json!([]), "[1]"), json!({ "texte": "[1]" }));
+    }
+}

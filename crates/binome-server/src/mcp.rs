@@ -128,10 +128,7 @@ pub async fn handle(s: &AppState, room: &Room, agent_id: &str, message: &Value) 
     Some(match method {
         "initialize" => success(id, initialize(params)),
         "ping" | "notifications/initialized" => success(id, json!({})),
-        "tools/list" => success(
-            id,
-            json!({ "tools": tool_list(room.chat().is_ordinary(agent_id)) }),
-        ),
+        "tools/list" => success(id, json!({ "tools": outils_de(room, agent_id) })),
         "tools/call" => match call_tool(s, room, agent_id, params).await {
             Ok(result) => success(id, result),
             Err(message) => failure(id, -32602, &message),
@@ -156,6 +153,16 @@ fn initialize(params: &Value) -> Value {
     })
 }
 
+/// Les outils d'un agent : ceux de Binome, et les flux du projet ouverts aux
+/// agents.
+fn outils_de(room: &Room, agent_id: &str) -> Value {
+    let mut tools = tool_list(room.chat().is_ordinary(agent_id));
+    if let Some(liste) = tools.as_array_mut() {
+        liste.extend(crate::flux::outils::outils_du_projet(room));
+    }
+    tools
+}
+
 /// Les outils, avec le schéma JSON de leurs arguments. Ceux des sous-agents
 /// ne sont listés que pour un agent `ordinary` (ni dupliquable ni sous-agent).
 fn tool_list(ordinary: bool) -> Value {
@@ -167,14 +174,18 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(observation_tools());
     tools.extend(recettes::tool_list());
     tools.extend(navigateur::tool_list());
+    tools.extend(crate::flux::outils::tool_list());
     if ordinary {
         tools.extend(subagent_tools());
     }
     Value::Array(tools)
 }
 
+/// Lancer un flux, par `lancer_flux` ou par son propre outil.
+const LANCE_UN_FLUX: &str = "Lance un flux de travail";
+
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 41] = [
+const LIBELLES: [(&str, &str); 48] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -214,6 +225,13 @@ const LIBELLES: [(&str, &str); 41] = [
     ("agir_page", "Agit dans la page de son navigateur"),
     ("voir_page", "Regarde la page de son navigateur"),
     ("fermer_navigateur", "Ferme son navigateur"),
+    ("lister_flux", "Regarde les flux de travail"),
+    ("lire_flux", "Lit un flux de travail"),
+    ("lancer_flux", LANCE_UN_FLUX),
+    ("etat_execution", "Regarde où en est un flux"),
+    ("arreter_execution", "Arrête un flux"),
+    ("creer_flux", "Crée un flux de travail"),
+    ("modifier_flux", "Modifie un flux de travail"),
     ("creer_sous_agent", "Crée un sous-agent"),
     ("tuer_sous_agent", "Arrête un sous-agent"),
 ];
@@ -235,16 +253,25 @@ pub(crate) fn libelle(titre: &str) -> Option<&'static str> {
     let nom = ["mcp__binome__", "binome: ", "binome_"]
         .iter()
         .find_map(|prefixe| titre.strip_prefix(prefixe))?;
+    libelle_de(nom)
+}
+
+fn libelle_de(nom: &str) -> Option<&'static str> {
+    // Un flux ouvert aux agents a son outil, `flux_<nom>`.
+    if nom.starts_with("flux_") {
+        return Some(LANCE_UN_FLUX);
+    }
     LIBELLES.iter().find(|(n, _)| *n == nom).map(|(_, l)| *l)
 }
 
 /// L'outil, nommé à part par le harness, est-il un outil de Binome qui n'a
-/// pas besoin de la demande du harness ? Binome a ses propres approbations
+/// pas besoin de la demande du harness ? Un flux n'en a pas besoin : l'humain
+/// l'a validé. Binome a ses propres approbations
 /// (`docs/securite.md`) et ses effets s'annulent dans le projet.
 pub(crate) fn sans_demande(outil: &str) -> bool {
     outil
         .strip_prefix("mcp__binome__")
-        .is_some_and(|nom| LIBELLES.iter().any(|(n, _)| *n == nom) && !AVEC_DEMANDE.contains(&nom))
+        .is_some_and(|nom| libelle_de(nom).is_some() && !AVEC_DEMANDE.contains(&nom))
 }
 
 /// Les outils de conversation : écrire, canaux, lecture, agents.
@@ -501,7 +528,10 @@ async fn call_tool(
             None => {
                 let rendu = match recettes::call(s, room, agent_id, other, args).await {
                     Some(r) => Some(r),
-                    None => navigateur::call(s, room, agent_id, other, args).await,
+                    None => match crate::flux::outils::call(room, agent_id, other, args).await {
+                        Some(r) => Some(r.map(Into::into)),
+                        None => navigateur::call(s, room, agent_id, other, args).await,
+                    },
                 };
                 match rendu {
                     Some(Ok(rendu)) => {
@@ -744,10 +774,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 39);
-        assert_eq!(names(true).len(), 41);
-        assert_eq!(names(true)[..39], names(false)[..]);
-        assert_eq!(names(true)[39..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 46);
+        assert_eq!(names(true).len(), 48);
+        assert_eq!(names(true)[..46], names(false)[..]);
+        assert_eq!(names(true)[46..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[13..19],
             [
@@ -780,7 +810,14 @@ mod tests {
                 "lire_page",
                 "agir_page",
                 "voir_page",
-                "fermer_navigateur"
+                "fermer_navigateur",
+                "lister_flux",
+                "lire_flux",
+                "lancer_flux",
+                "etat_execution",
+                "arreter_execution",
+                "creer_flux",
+                "modifier_flux"
             ]
         );
         assert_eq!(
@@ -816,6 +853,9 @@ mod tests {
         ] {
             assert_eq!(libelle(titre), Some("Lit le canevas"), "{titre}");
         }
+        // Un flux ouvert aux agents a son propre outil.
+        assert_eq!(libelle("mcp__binome__flux_relire"), Some(LANCE_UN_FLUX));
+        assert!(sans_demande("mcp__binome__flux_relire"));
         for titre in [
             "lire_canevas",
             "mcp__autre__lire_canevas",

@@ -65,6 +65,11 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   imageMaxCount: 8,
   clipSeconds: 5,
   clipFrames: 4,
+  flowLimit: 3,
+  flowStepMinutes: 10,
+  flowMinutes: 60,
+  flowDepth: 3,
+  flowHistory: 50,
   captureShortcut: "Ctrl+Alt+C",
   ...patch,
 });
@@ -269,6 +274,11 @@ describe("héritage à trois niveaux", () => {
       { cle: "imageMaxCount", libelle: "Images par message", agent: false, sorte: "nombre", min: 1 },
       { cle: "clipSeconds", libelle: "Clip : durée (secondes)", agent: false, sorte: "nombre", min: 1 },
       { cle: "clipFrames", libelle: "Clip : images gardées", agent: false, sorte: "nombre", min: 2 },
+      { cle: "flowLimit", libelle: "Flux en même temps", agent: false, sorte: "nombre", min: 1 },
+      { cle: "flowStepMinutes", libelle: "Durée d'une étape (minutes)", agent: false, sorte: "nombre", min: 1 },
+      { cle: "flowMinutes", libelle: "Durée d'un flux (minutes)", agent: false, sorte: "nombre", min: 1 },
+      { cle: "flowDepth", libelle: "Flux lancés l'un par l'autre", agent: false, sorte: "nombre", min: 1 },
+      { cle: "flowHistory", libelle: "Exécutions gardées par flux", agent: false, sorte: "nombre", min: 1 },
     ]);
   });
 
@@ -325,6 +335,11 @@ describe("héritage à trois niveaux", () => {
       "imageMaxCount",
       "clipSeconds",
       "clipFrames",
+      "flowLimit",
+      "flowStepMinutes",
+      "flowMinutes",
+      "flowDepth",
+      "flowHistory",
     ]);
   });
 
@@ -427,11 +442,17 @@ describe("héritage à trois niveaux", () => {
         imageMaxCount: 3,
         clipSeconds: 10,
         clipFrames: 6,
+        flowLimit: 4,
+        flowStepMinutes: 5,
+        flowMinutes: 6,
+        flowDepth: 7,
+        flowHistory: 8,
       };
     expect(overridesOf(projet)).toEqual({
       relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" },
       voiceEngine: "tool", voiceLanguage: "fr", voiceAutoSend: false, cardNetwork: "none", cardHistory: false,
       dropFolder: "medias", imageMaxMb: 2, imageMaxCount: 3, clipSeconds: 10, clipFrames: 6,
+      flowLimit: 4, flowStepMinutes: 5, flowMinutes: 6, flowDepth: 7, flowHistory: 8,
     });
     expect(overridesOf({ approvals: {} })).toEqual({});
     expect(overridesOf({})).toEqual({});

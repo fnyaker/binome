@@ -127,6 +127,18 @@ const APPLICATION: Rubrique[] = [
     ],
   },
   {
+    id: "flux",
+    nom: "Flux",
+    icone: "flux",
+    reglages: [
+      { nom: "Flux en même temps", mots: "exécutions limite automatisation" },
+      { nom: "Durée d'une étape (minutes)", mots: "délai temps" },
+      { nom: "Durée d'un flux (minutes)", mots: "délai temps" },
+      { nom: "Flux lancés l'un par l'autre", mots: "sous-flux profondeur" },
+      { nom: "Exécutions gardées par flux", mots: "historique journal" },
+    ],
+  },
+  {
     id: "appareils",
     nom: "Appareils",
     icone: "ecran",

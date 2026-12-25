@@ -38,6 +38,8 @@ mod cartes;
 mod contexte;
 #[path = "chat/fichiers.rs"]
 mod fichiers;
+#[path = "chat/flux.rs"]
+mod flux;
 #[path = "chat/images.rs"]
 mod images;
 #[path = "chat/modeles.rs"]
@@ -4565,6 +4567,13 @@ async fn the_tool_list_depends_on_the_role() {
         "agir_page",
         "voir_page",
         "fermer_navigateur",
+        "lister_flux",
+        "lire_flux",
+        "lancer_flux",
+        "etat_execution",
+        "arreter_execution",
+        "creer_flux",
+        "modifier_flux",
     ];
     let mut ordinary = common.to_vec();
     ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);

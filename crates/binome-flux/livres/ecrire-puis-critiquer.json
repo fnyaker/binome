@@ -1,0 +1,31 @@
+{
+  "nom": "Écrire puis critiquer",
+  "description": "Un agent écrit, un autre critique, et l'on recommence jusqu'à ce que ce soit bon.",
+  "noeuds": [
+    { "nom": "Départ", "sorte": "depart", "params": {
+      "champs": [{ "nom": "sujet", "type": "texte_long", "aide": "Ce qu'il faut écrire, et pour qui" }],
+      "declencheurs": [{ "genre": "commande" }, { "genre": "outil" }] } },
+    { "nom": "Tours", "sorte": "boucle", "params": {
+      "tours": 3, "tests": [{ "valeur": "{{ critique.sortie.bon }}", "test": "est_vrai" }] } },
+    { "nom": "Rédaction", "sorte": "agent", "params": {
+      "consigne": "Écris le texte demandé, et seulement lui.\n\nDemande : {{ entree.sujet }}\n\nTa version précédente :\n{{ redaction.sortie }}\n\nLa critique à prendre en compte :\n{{ critique.sortie.remarques }}" } },
+    { "nom": "Critique", "sorte": "agent", "params": {
+      "neuf": true,
+      "consigne": "Relis ce texte avec un œil neuf : il doit répondre à la demande, être juste, clair et sans remplissage.\n\nDemande : {{ entree.sujet }}\n\nTexte :\n{{ redaction.sortie }}",
+      "champs": [
+        { "nom": "bon", "type": "case", "aide": "Vrai si le texte peut partir tel quel" },
+        { "nom": "remarques", "type": "texte_long", "aide": "Ce qu'il faut changer, le plus important d'abord", "facultatif": true }
+      ] } },
+    { "nom": "Note", "sorte": "afficher", "params": {
+      "titre": "{{ entree.sujet }}", "texte": "{{ redaction.sortie }}" } },
+    { "nom": "Résultat", "sorte": "resultat", "params": { "valeur": "{{ redaction.sortie }}" } }
+  ],
+  "liens": [
+    { "de": "Départ", "vers": "Tours" },
+    { "de": "Tours", "sortie": "encore", "vers": "Rédaction" },
+    { "de": "Rédaction", "vers": "Critique" },
+    { "de": "Critique", "vers": "Tours" },
+    { "de": "Tours", "sortie": "fini", "vers": "Note" },
+    { "de": "Note", "vers": "Résultat" }
+  ]
+}
