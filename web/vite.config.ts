@@ -12,6 +12,11 @@ const BIBLIOTHEQUES: [string, string][] = [
   ["chart.js/dist/chart.umd.min.js", "chart.js"],
   ["d3/dist/d3.min.js", "d3.js"],
   ["mermaid/dist/mermaid.min.js", "mermaid.js"],
+  // Chargés par l'ouvrier d'occt.js, à côté de leurs licences (LGPL-2.1).
+  ["occt-import-js/dist/occt-import-js.js", "occt-import-js.js"],
+  ["occt-import-js/dist/occt-import-js.wasm", "occt-import-js.wasm"],
+  ["occt-import-js/dist/license.occt-import-js.txt", "occt-import-js.licence.txt"],
+  ["occt-import-js/dist/license.occt.txt", "occt.licence.txt"],
 ];
 
 // Celles de Binome (docs/cartes.md § 3) : la source, le fichier et le nom global.
@@ -19,6 +24,8 @@ const BIBLIOTHEQUES: [string, string][] = [
 const MAISON: [string, string, string][] = [
   ["src/bibliotheques/donnees.ts", "donnees.js", "Donnees"],
   ["src/bibliotheques/plan/index.ts", "plan.js", "Plan"],
+  ["src/bibliotheques/trois/index.ts", "trois.js", "Trois"],
+  ["src/bibliotheques/occt.ts", "occt.js", "Occt"],
 ];
 
 function bibliotheques(): Plugin {

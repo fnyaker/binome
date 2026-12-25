@@ -190,6 +190,10 @@ export function deBus(donnees: unknown, horodatage: number): Point | Table {
     return { t: typeof d.t === "number" ? d.t : horodatage, valeurs };
   }
   if ("valeur" in d) return { t: horodatage, valeurs: { [typeof d.nom === "string" && d.nom ? d.nom : "Valeur"]: nombre(d.valeur) } };
+  // Les mêmes mesures sans « valeurs » : le moment et ses nombres, à plat.
+  const { t, ...reste } = d;
+  const nombres = Object.values(reste);
+  if (typeof t === "number" && nombres.length > 0 && nombres.every((v) => typeof v === "number")) return { t, valeurs: reste as Record<string, number> };
   return deJson(donnees);
 }
 

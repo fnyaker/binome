@@ -83,13 +83,22 @@ impl Code {
 
 /// Les bibliothèques locales : nom dans le manifeste, fichier servi dans
 /// `/bibliotheques/`.
-pub const BIBLIOTHEQUES: [(&str, &str); 5] = [
+pub const BIBLIOTHEQUES: [(&str, &str); 7] = [
     ("chart.js", "chart.js"),
     ("d3", "d3.js"),
     ("mermaid", "mermaid.js"),
     ("donnees", "donnees.js"),
     ("plan", "plan.js"),
+    ("trois", "trois.js"),
+    (OUVRIER, "occt.js"),
 ];
+
+/// La bibliothèque qui travaille dans un ouvrier (Worker) : la seule qui en
+/// ouvre le droit à sa carte, voir [`csp`].
+const OUVRIER: &str = "occt";
+
+/// Ce que l'ouvrier d'`occt` va chercher lui-même : la page ne les charge pas.
+pub const FICHIERS_DE_L_OUVRIER: [&str; 2] = ["occt-import-js.js", "occt-import-js.wasm"];
 
 /// Le fichier servi d'une bibliothèque connue.
 pub fn fichier_bibliotheque(nom: &str) -> Option<&'static str> {
@@ -200,6 +209,11 @@ impl Manifest {
     /// La carte déclare-t-elle des fichiers (lus ou écrits) ?
     pub fn a_des_fichiers(&self) -> bool {
         !self.fichiers.is_empty() || !self.fichiers_ecrits.is_empty()
+    }
+
+    /// La carte charge une bibliothèque qui travaille dans un ouvrier.
+    pub fn a_un_ouvrier(&self) -> bool {
+        self.bibliotheques.iter().any(|b| b == OUVRIER)
     }
 
     /// Les motifs que la carte lit : `fichiers`, puis `fichiersEcrits`.
@@ -465,10 +479,12 @@ impl Reseau {
 /// La politique de sécurité de la page d'une carte servie par `origine`
 /// (`http://localhost:7071`), avec les origines joignables `reseau`. Une
 /// carte qui a des `fichiers` joint aussi sa propre origine, qui lui sert ses
-/// gros fichiers (et rien d'autre de secret).
-pub fn csp(origine: &str, reseau: Option<&[String]>, fichiers: bool) -> String {
+/// gros fichiers (et rien d'autre de secret). Une carte à `ouvrier` peut en
+/// lancer un, écrit par elle (`blob:`) : il hérite de cette politique et ne sort
+/// donc pas plus que la page.
+pub fn csp(origine: &str, reseau: Option<&[String]>, fichiers: bool, ouvrier: bool) -> String {
     let mut connect: Vec<&str> = Vec::new();
-    if fichiers {
+    if fichiers || ouvrier {
         connect.push(origine);
     }
     let img = match reseau {
@@ -488,8 +504,9 @@ pub fn csp(origine: &str, reseau: Option<&[String]>, fichiers: bool) -> String {
     } else {
         "data: blob:".into()
     };
+    let ouvriers = if ouvrier { "blob:" } else { "'none'" };
     format!(
-        "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' {origine}; style-src 'unsafe-inline' {origine}; font-src {origine}; img-src {origine} data: blob:{img}; media-src {media}; connect-src {connect}; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'"
+        "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' {origine}; style-src 'unsafe-inline' {origine}; font-src {origine}; img-src {origine} data: blob:{img}; media-src {media}; connect-src {connect}; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src {ouvriers}"
     )
 }
 
@@ -641,7 +658,7 @@ mod tests {
         );
         assert_eq!(
             err(json!({ "bibliotheques": ["three"] })),
-            "Bibliothèque inconnue : « three ». Bibliothèques locales : chart.js, d3, mermaid, donnees, plan."
+            "Bibliothèque inconnue : « three ». Bibliothèques locales : chart.js, d3, mermaid, donnees, plan, trois, occt."
         );
         assert!(
             err(json!({ "reseau": ["ftp://x"] })).starts_with("Origine invalide : « ftp://x »")
@@ -930,18 +947,30 @@ mod tests {
     #[test]
     fn a_card_with_files_joins_its_own_origin() {
         let o = "http://localhost:7071";
-        let f = csp(o, None, true);
+        let f = csp(o, None, true, false);
         assert!(f.contains("connect-src http://localhost:7071;"), "{f}");
         assert!(
             f.contains("media-src http://localhost:7071 data: blob:;"),
             "{f}"
         );
-        let r = csp(o, Some(&["https://a.fr".into()]), true);
+        let r = csp(o, Some(&["https://a.fr".into()]), true, false);
         assert!(
             r.contains("connect-src http://localhost:7071 https://a.fr;"),
             "{r}"
         );
-        assert!(csp(o, None, false).contains("media-src data: blob:;"));
+        assert!(csp(o, None, false, false).contains("media-src data: blob:;"));
+    }
+
+    #[test]
+    fn only_the_library_that_needs_a_worker_opens_them() {
+        let m = |b| Manifest::lire(&json!({ "bibliotheques": [b] })).unwrap();
+        assert!(m("occt").a_un_ouvrier());
+        assert!(!m("trois").a_un_ouvrier());
+        let c = csp("http://localhost:7071", None, false, true);
+        assert!(c.ends_with("; worker-src blob:"), "{c}");
+        // Il charge son code et rien d'autre : le réseau reste fermé.
+        assert!(c.contains("connect-src http://localhost:7071;"), "{c}");
+        assert!(c.contains("media-src data: blob:;"), "{c}");
     }
 
     #[test]
@@ -959,19 +988,20 @@ mod tests {
     #[test]
     fn the_csp_blocks_the_network_by_default() {
         let o = "http://localhost:7071";
-        let sans = csp(o, None, false);
+        let sans = csp(o, None, false, false);
         assert_eq!(
             sans,
             "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' http://localhost:7071; style-src 'unsafe-inline' http://localhost:7071; font-src http://localhost:7071; img-src http://localhost:7071 data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'"
         );
         assert_eq!(
-            csp(o, Some(&[]), false),
+            csp(o, Some(&[]), false, false),
             sans,
             "une liste vide ne donne rien"
         );
         let avec = csp(
             o,
             Some(&["https://a.fr".into(), "https://b.fr".into()]),
+            false,
             false,
         );
         assert!(
@@ -982,6 +1012,6 @@ mod tests {
             avec.contains("img-src http://localhost:7071 data: blob: https://a.fr https://b.fr;"),
             "{avec}"
         );
-        assert!(csp(o, Some(&["*".into()]), false).contains("connect-src *;"));
+        assert!(csp(o, Some(&["*".into()]), false, false).contains("connect-src *;"));
     }
 }

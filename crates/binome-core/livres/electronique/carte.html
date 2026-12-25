@@ -1,0 +1,35 @@
+<div class="barre">
+  <input id="chercher" type="search" list="reperes" placeholder="Composant ou valeur" aria-label="Chercher un composant" autocomplete="off">
+  <datalist id="reperes"></datalist>
+  <select id="feuille" aria-label="Feuille" hidden></select>
+  <button id="mesurer" type="button" aria-pressed="false" hidden>Mesurer</button>
+  <button id="panneau" type="button" aria-expanded="false" aria-controls="cote">Composants et couches</button>
+  <span class="zoom">
+    <button id="moins" class="icon" type="button" title="Réduire" aria-label="Réduire">−</button>
+    <button id="tout" type="button" title="Montrer tout le dessin">Tout voir</button>
+    <button id="plus" class="icon" type="button" title="Agrandir" aria-label="Agrandir">+</button>
+  </span>
+</div>
+<div class="corps">
+  <div class="zone">
+    <div id="vue" class="vue" tabindex="0" role="group" aria-label="Dessin">
+      <canvas id="toile" role="img"></canvas>
+    </div>
+    <p id="consigne" class="consigne" role="status" hidden></p>
+  </div>
+  <aside id="cote" class="cote" hidden>
+    <div id="bloc-mesures" hidden>
+      <h2>Mesures</h2>
+      <ul id="mesures"></ul>
+    </div>
+    <h2 id="titre-composants">Composants</h2>
+    <ul id="composants"></ul>
+    <h2>Couches</h2>
+    <ul id="couches"></ul>
+    <p id="remarques" class="muted small"></p>
+  </aside>
+  <div id="vide" class="vide" hidden>
+    <p id="attente"></p>
+    <button id="regler" type="button" class="primary">Choisir un fichier</button>
+  </div>
+</div>

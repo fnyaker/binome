@@ -181,6 +181,8 @@ test("un tableau : saisir, trier, un fichier CSV relu et enregistré", async ({ 
 });
 
 test("un modèle de canevas : le brochage saisi dans Électronique s'affiche dans Firmware", async ({ page }) => {
+  // Le brochage est sur la deuxième rangée : la fenêtre va jusque-là.
+  await page.setViewportSize({ width: 1600, height: 1250 });
   await nouveauProjet(page, "Appareil");
   await poser(page, "Appareil électronique");
   await expect(page.locator(".element.portal")).toHaveCount(3);

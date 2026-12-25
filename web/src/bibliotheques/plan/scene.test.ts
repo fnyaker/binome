@@ -172,6 +172,16 @@ describe("le dessin", () => {
     expect((de("stroke")[0][2] as Record<string, unknown>).globalAlpha).toBe(0.35);
   });
 
+  it("un aplat laisse voir dessous, plus encore quand autre chose est choisi", () => {
+    const s = scene({ traits: [{ couche: 0, points: [0, 0, 1, 1], ref: "R1" }, { couche: 1, points: [2, 2, 3, 3] }] });
+    s.couches[1].opacite = 0.3;
+    for (const [choix, attendu] of [[[], [1, 0.3]], [["R1"], [0.35 * 0.3, 1]]] as const) {
+      appels = [];
+      preparer(s, new Set(choix))(ctx, { k: 1, x: 0, y: 0 }, { couleur, police: "P" });
+      expect(de("stroke").map((a) => (a[2] as Record<string, unknown>).globalAlpha)).toEqual(attendu);
+    }
+  });
+
   it("écrit les textes à leur place, tournés, et pas ceux qu'on ne lirait pas", () => {
     const s = scene({
       textes: [

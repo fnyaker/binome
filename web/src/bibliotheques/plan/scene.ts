@@ -9,6 +9,8 @@ export interface Couche {
   /** Un jeton du thème (`text`, `serie-1`…) : jamais une couleur du fichier. */
   couleur: string;
   visible: boolean;
+  /** 1 par défaut ; moins pour un aplat qui laisse voir ce qu'il couvre. */
+  opacite?: number;
 }
 export interface Trait {
   couche: number;
@@ -196,7 +198,7 @@ export function preparer(scene: Scene, choisis: Set<string> = new Set()): (ctx: 
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     const encre = (couche: number, choisi: boolean) => {
-      ctx.globalAlpha = quelquUn && !choisi ? 0.35 : 1;
+      ctx.globalAlpha = (quelquUn && !choisi ? 0.35 : 1) * (scene.couches[couche].opacite ?? 1);
       return r.couleur(choisi ? "accent-ink" : scene.couches[couche].couleur);
     };
     for (const l of ordre) {

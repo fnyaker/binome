@@ -1,0 +1,39 @@
+{
+  "id": "electronique",
+  "nom": "Électronique",
+  "version": 1,
+  "description": "Un schéma ou un circuit imprimé de KiCad à parcourir : couches, feuilles, recherche d'un composant, nomenclature.",
+  "aide": "La carte montre un .kicad_sch ou un .kicad_pcb (KiCad 6 et plus) et le suit quand il change ; pour le modifier, change le fichier. Une carte pour le schéma et une pour le circuit se répondent : un composant choisi part par son repère sur le sujet selection ({ \"ids\": [\"R12\"], \"sorte\": \"composant\" }), et un repère choisi ailleurs s'y éclaire, sur sa feuille. Avec publie, la nomenclature part en table (Repères, Quantité, Valeur, Empreinte) à chaque lecture : un Tableau qui écoute ce sujet la montre. Sur un circuit, « Mesurer » écrit dans l'état \"mesure:<id>\" : { \"nom\": \"Entraxe\", \"a\": [x, y], \"b\": [x, y] }, en millimètres.",
+  "largeur": 700,
+  "hauteur": 480,
+  "parametres": [
+    {
+      "nom": "fichier",
+      "libelle": "Fichier",
+      "sorte": "fichier",
+      "motif": "**/*.{kicad_sch,kicad_pcb}",
+      "aide": "Un schéma ou un circuit de KiCad, relatif au dossier de travail : carte/carte.kicad_sch."
+    },
+    {
+      "nom": "feuilles",
+      "libelle": "Autres feuilles du schéma",
+      "sorte": "fichier",
+      "defaut": "**/*.kicad_sch",
+      "aide": "Les fichiers que la carte a le droit de lire pour ouvrir les feuilles d'un schéma. Vide : la première seulement."
+    },
+    { "nom": "publie", "libelle": "Publier la nomenclature sur le sujet", "sorte": "sujet", "aide": "Facultatif : un Tableau qui écoute ce sujet la reçoit." },
+    {
+      "nom": "selection",
+      "libelle": "Partager le composant choisi sur le sujet",
+      "sorte": "sujet",
+      "defaut": "projet/selection",
+      "aide": "Un composant choisi ici s'éclaire dans les autres cartes du sujet, et l'inverse. Vide : la carte garde son choix pour elle."
+    }
+  ],
+  "manifeste": {
+    "bibliotheques": ["plan"],
+    "fichiers": ["{{fichier}}", "{{feuilles}}"],
+    "publie": { "{{publie}}": "table", "{{selection}}": "selection" },
+    "ecoute": { "{{selection}}": "selection" }
+  }
+}
