@@ -11,6 +11,7 @@ import {
   finDePensee,
   outilsDe,
   planDe,
+  suiteDuMessage,
   sorteDeLigne,
   texteDe,
 } from "./activite";
@@ -167,6 +168,15 @@ describe("en ce moment", () => {
       attente: 2,
     });
     expect(a2).toMatchObject({ quoi: "Réfléchit", canal: { id: "c1", nom: "Atelier" }, depuis: "midi", attente: 3, plan: null });
+  });
+
+  it("dit ce que devient un message : l'agent s'y met, ou le lira", () => {
+    const suite = (messages: ChatMessage[], state: "idle" | "thinking" = "thinking") =>
+      suiteDuMessage(enCeMoment(agents, { ...emptyChat(), messages, agents: { a1: { state, detail: null } } })[0]);
+    expect(suite([humain("@Assistant à changer"), msg({ activities: [outil("a", 0, "in_progress")] })])).toBe("Assistant : Outil a");
+    expect(suite([msg({}), humain("@Assistant à changer")])).toBe("Assistant le lira à la fin de ce tour.");
+    expect(suite([humain("@Assistant à changer")], "idle")).toBeNull();
+    expect(suiteDuMessage(undefined)).toBeNull();
   });
 
   it("montre le détail d'un démarrage ou d'une panne, et une attente d'accord", () => {

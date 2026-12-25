@@ -1,6 +1,22 @@
 import { describe, expect, it } from "vitest";
 
-import { type Execution, TAILLES, type TableauRecettes, adresseDe, apercuDe, cadrer, dire, enCours, relecture } from "./apercu";
+import {
+  type Execution,
+  TAILLES,
+  type TableauRecettes,
+  adresseDe,
+  apercuDe,
+  avisAttendus,
+  cadrer,
+  demandes,
+  dire,
+  direEchec,
+  enCours,
+  enEchec,
+  finJournal,
+  portAnnonce,
+  relecture,
+} from "./apercu";
 
 const execution = (e: Partial<Execution>): Execution => ({
   id: "1",
@@ -13,6 +29,8 @@ const execution = (e: Partial<Execution>): Execution => ({
   duree: 1,
   resume: null,
   montree: null,
+  avis: null,
+  interlocuteur: null,
   ...e,
 });
 
@@ -21,6 +39,23 @@ describe("la carte Aperçu", () => {
     expect(apercuDe({ manifeste: { apercu: "montrer" } })).toBe("montrer");
     for (const manifeste of [undefined, null, "x", {}, { apercu: 3 }, { apercu: "" }]) {
       expect(apercuDe({ manifeste })).toBeNull();
+    }
+  });
+
+  it("dit quels avis attendent, et dans quelle carte répondre", () => {
+    const interlocuteur = { id: "a1", nom: "Assistant", harness: "x" };
+    const attendu = execution({ avis: "", montree: "1", interlocuteur });
+    const cartes = {
+      n: { canvas: "root", manifeste: null },
+      autre: { canvas: "root", manifeste: { apercu: "site" } },
+      c: { canvas: "sous", manifeste: { apercu: "montrer" } },
+    };
+    expect(avisAttendus([attendu, { ...attendu, recette: "site", avis: "Va ?" }], cartes)).toEqual([
+      { recette: "montrer", question: "", nom: "Assistant", carte: "c", canevas: "sous" },
+      { recette: "site", question: "Va ?", nom: "Assistant", carte: "autre", canevas: "root" },
+    ]);
+    for (const sans of [{ avis: null }, { montree: null }, { interlocuteur: null }, { recette: "sans carte" }]) {
+      expect(avisAttendus([{ ...attendu, ...sans }], cartes)).toEqual([]);
     }
   });
 
@@ -56,6 +91,54 @@ describe("la carte Aperçu", () => {
     expect(dire(execution({ etat: "en-cours", serveur: false }))).toBe("En cours");
   });
 
+  it("dit pourquoi l'application ne se montre pas", () => {
+    expect(enEchec(undefined)).toBe(false);
+    expect(enEchec(execution({}))).toBe(false);
+    expect(enEchec(execution({ etat: "echouee" }))).toBe(true);
+    expect(enEchec(execution({ etat: "trop-longue" }))).toBe(true);
+    expect(direEchec(execution({ etat: "echouee", montree: "0" }))).toContain("voici la dernière qui marche");
+    expect(direEchec(execution({ etat: "trop-longue" }))).toBe("L'application n'a pas répondu à temps.");
+    expect(direEchec(execution({ etat: "echouee", code: 0 }))).toBe("L'application s'est arrêtée (code 0).");
+    expect(direEchec(execution({ etat: "echouee" }))).toBe("L'application s'est arrêtée.");
+  });
+
+  it("lit le port que l'application annonce", () => {
+    for (const [journal, port] of [
+      ["Local: http://localhost:3000/", 3000],
+      ["http://127.0.0.1:80", 80],
+      ["sur 0.0.0.0:8080", 8080],
+      ["http://[::1]:5173/ et http://[::]:5174/", 5174],
+      ["Listening on port 4000", 4000],
+      ["Port: 4001", 4001],
+      ["PORT=4002", 4002],
+      ["http://localhost:3000 puis port 3001", 3001],
+      ["prêt en 300 ms", null],
+      ["http://exemple.fr:8080", null],
+      ["localhost:99999", null],
+      ["localhost:65535", 65535],
+      ["localhost:65536", null],
+      ["localhost:00", null],
+      ["localhost:123456", null],
+      ["support 3000", null],
+      ["", null],
+    ] as const) {
+      expect(portAnnonce(journal), journal).toBe(port);
+    }
+  });
+
+  it("garde la fin d'un journal", () => {
+    expect(finJournal("a\nb\nc\n\n", 2)).toBe("b\nc");
+    expect(finJournal("a", 2)).toBe("a");
+  });
+
+  it("écrit la demande à la place de l'humain", () => {
+    expect(demandes.preparer("site")).toContain("la recette « site »");
+    expect(demandes.preparer("site")).toContain("demander_avis");
+    const c = demandes.corriger("montrer", " Error: x \n");
+    expect(c).toMatch(/recette « montrer »[^]*\n\n```\nError: x\n```$/);
+    expect(demandes.corriger("montrer", " ")).toContain("Rien d'écrit dans le journal.");
+  });
+
   it("sait ce qui tourne encore", () => {
     expect(enCours(undefined)).toBe(false);
     expect((["preparation", "en-cours", "prete"] as const).every((etat) => enCours(execution({ etat })))).toBe(true);
@@ -76,6 +159,7 @@ describe("la relecture des recettes", () => {
     recettes: {},
     erreur: null,
     proposees: null,
+    applications: [],
     executions: [execution({ etat })],
     adresses: {},
   });

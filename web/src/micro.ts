@@ -1,5 +1,16 @@
 // Ouvre le micro en continu et rend son son, en 16 bits mono.
 
+import { createSignal } from "solid-js";
+
+/** Qui tient le micro : la dictée et la conversation ne l'ouvrent pas ensemble. */
+export const [microTenu, tenirMicro] = createSignal<"dictee" | "conversation" | null>(null);
+/** Ce que l'humain voulait faire quand il manquait un modèle : une proposition à la fois. */
+export const [propose, setPropose] = createSignal<"dicter" | "converser" | null>(null);
+
+/** La touche « maintenir pour parler » a rouvert le fil replié : la dictée
+ * commence dès qu'il est là. */
+export const [appelee, setAppelee] = createSignal(false);
+
 export interface MicroOuvert {
   frequence: number;
   fermer: () => void;

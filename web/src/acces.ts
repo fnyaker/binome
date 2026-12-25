@@ -1,7 +1,7 @@
 // L'accès depuis un autre appareil (docs/acces-distant.md) : côté appareil,
 // l'association ; côté PC, ce que montre la rubrique des réglages.
 
-import { type AccesDistant, type EtatAcces, garderJeton } from "./api";
+import { type AccesDistant, type AppareilAssocie, type EtatAcces, garderJeton } from "./api";
 
 /** Le code du QR (`#associer=…`), retiré de l'adresse. */
 export function lireCode(): string | null {
@@ -45,6 +45,8 @@ export async function associer(code: string, nom: string): Promise<void> {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ code, nom }),
+  }).catch(() => {
+    throw new Error("Le PC ne répond pas : vérifie que Binome y est ouvert, et que cet appareil est sur le même réseau.");
   });
   if (!res.ok) throw new Error(await res.text());
   garderJeton((await res.json()).jeton);
@@ -59,12 +61,15 @@ export function nomPropose(
   return (mode === "tailscale" ? e.tailscale.nom : e.adresses[0]) ?? "";
 }
 
-/** Ce qu'il reste à faire pour utiliser Tailscale ; `null` : rien. */
-export function etapes(t: EtatAcces["tailscale"]): string | null {
-  if (!t.installe) return "Tailscale n'est pas sur ce PC : installe-le ici et sur le téléphone, avec le même compte.";
-  if (t.nom === null) return "Tailscale n'est pas connecté : connecte-le sur ce PC, puis rouvre les réglages.";
-  return null;
+/** Ce qui manque pour utiliser Tailscale ; `null` : rien. */
+export function manque(t: EtatAcces["tailscale"]): "installer" | "connecter" | null {
+  if (!t.installe) return "installer";
+  return t.nom === null ? "connecter" : null;
 }
+
+/** L'appareil qui vient d'être associé. */
+export const nouveau = (avant: AppareilAssocie[], apres: AppareilAssocie[]): AppareilAssocie | null =>
+  apres.find((a) => !avant.some((b) => b.id === a.id)) ?? null;
 
 export function vuIlYA(vuLe: string | null, maintenant = Date.now()): string {
   if (vuLe === null) return "jamais vu";

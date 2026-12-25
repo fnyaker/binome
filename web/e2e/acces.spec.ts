@@ -103,6 +103,7 @@ test("un téléphone associé travaille, voit les cartes et l'aperçu, puis est 
   // Le QR disparaît du PC, qui montre l'appareil.
   await expect(section.getByRole("img")).toHaveCount(0);
   await expect(section.locator("[data-appareil='Mon téléphone']")).toBeVisible();
+  await expect(section).toContainText("« Mon téléphone » est associé.");
 
   // Le fil, une carte HTML et l'aperçu passent par le même accès.
   const dire = async (texte: string) => {
@@ -145,7 +146,9 @@ test("un téléphone associé travaille, voit les cartes et l'aperçu, puis est 
   await expect.poll(changer).toBe(200);
 
   // Retiré, il ne voit plus rien.
-  await section.getByRole("button", { name: "Retirer" }).click();
+  await section.getByRole("button", { name: "Retirer Mon téléphone" }).click();
+  await section.getByRole("button", { name: "Retirer pour de bon" }).click();
+  await expect(section).toContainText("« Mon téléphone » n'a plus accès à ce PC.");
   await expect(section.locator("[data-appareil]")).toHaveCount(0);
   await tel.goto("/");
   await expect(tel.getByText("Cet appareil n'est plus associé à ce PC.")).toBeVisible();
@@ -153,4 +156,20 @@ test("un téléphone associé travaille, voit les cartes et l'aperçu, puis est 
   await expect(section.getByRole("button", { name: "Ouvrir l'accès" })).toBeVisible();
   expect((await requete("GET", "/api/health")).code).toBe(403);
   await contexte.close();
+});
+
+test("sans Tailscale, les étapes s'affichent et « vérifier » débloque l'ouverture", async ({ page }) => {
+  let installe = false;
+  await page.route("**/api/acces", async (r) => {
+    const etat = await (await r.fetch()).json();
+    if (!installe) etat.tailscale = { installe: false, nom: null, commandes: [] };
+    await r.fulfill({ json: etat });
+  });
+  const section = await ouvrirReglages(page);
+  await expect(section.getByRole("link", { name: "tailscale.com/download" })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Ouvrir l'accès" })).toBeDisabled();
+  installe = true;
+  await section.getByRole("button", { name: "C'est fait, vérifier" }).click();
+  await expect(section.getByRole("button", { name: "Ouvrir l'accès" })).toBeEnabled();
+  await expect(section.getByRole("link")).toHaveCount(0);
 });

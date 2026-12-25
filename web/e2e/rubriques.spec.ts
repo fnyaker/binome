@@ -99,4 +99,33 @@ test.describe("sur téléphone", () => {
     await fenetre.getByRole("button", { name: "Retour aux rubriques" }).tap();
     await expect(fenetre.getByRole("tab", { name: "Réseau" })).toBeFocused();
   });
+
+  test("le retour du navigateur ramène à la liste, puis ferme les Réglages", async ({ page }) => {
+    await page.locator(".new-project input").fill("Retours");
+    await page.locator(".new-project button").tap();
+    await expect(page.locator(".agent-pill")).toContainText("Assistant");
+    const adresse = page.url();
+    const fenetre = page.getByRole("dialog", { name: "Réglages", exact: true });
+    const ouvrir = async () => {
+      await page.getByRole("button", { name: "Ouvrir le panneau du projet" }).tap();
+      await page.locator(".cote-pied").getByRole("button", { name: "Réglages" }).tap();
+      await expect(fenetre.getByRole("tablist")).toBeVisible();
+    };
+    await ouvrir();
+    await fenetre.getByRole("tab", { name: "Voix" }).tap();
+    await expect(fenetre.getByRole("tablist")).toBeHidden();
+    await page.goBack();
+    await expect(fenetre.getByRole("tablist")).toBeVisible();
+    await expect(fenetre.getByRole("tab", { name: "Voix" })).toBeFocused();
+    await page.goBack();
+    await expect(fenetre).toHaveCount(0);
+    // Fermée depuis une rubrique, elle ne laisse rien derrière elle.
+    await ouvrir();
+    await fenetre.getByRole("tab", { name: "Voix" }).tap();
+    await fenetre.getByTitle("Fermer").tap();
+    await expect(fenetre).toHaveCount(0);
+    expect(page.url()).toBe(adresse);
+    await page.goBack();
+    await expect(page.locator(".new-project input")).toBeVisible();
+  });
 });

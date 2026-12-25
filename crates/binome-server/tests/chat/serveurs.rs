@@ -2,6 +2,7 @@
 //! reçoit, secrets, réseau filtré, harness qui ne sait pas les joindre.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use binome_store::coffre::{Trousseau, TrousseauMemoire};
 use binome_store::reseau::NetworkMode;
@@ -267,5 +268,251 @@ async fn un_serveur_invalide_n_est_pas_enregistre() {
             .unwrap()
             .mcp_servers
             .is_empty()
+    );
+}
+
+// ---- L'essai d'un serveur, depuis les réglages ----
+
+async fn essayer(e: &Env, serveur: Value, projet: Option<&str>) -> (u16, Value) {
+    let res = http()
+        .post(format!("http://{}/api/serveurs-mcp/essai", e.host))
+        .header("x-binome-token", TOKEN)
+        .json(&json!({ "serveur": serveur, "projet": projet }))
+        .send()
+        .await
+        .unwrap();
+    let code = res.status().as_u16();
+    let texte = res.text().await.unwrap();
+    let corps = serde_json::from_str(&texte).unwrap_or(Value::String(texte));
+    (code, corps)
+}
+
+/// Un serveur MCP en shell : deux pages d'outils, une ligne de bavardage, et
+/// une demande au client qui porte le même numéro que la réponse attendue.
+const SERVEUR: &str = r#"
+echo "bavardage"
+while read -r ligne; do case "$ligne" in
+  *'"notifications/initialized"'*) pret=1 ;;
+  *'"initialize"'*) echo '{"jsonrpc":"2.0","id":0,"method":"ping"}'
+    echo '{"jsonrpc":"2.0","id":0,"result":{}}' ;;
+  *'"cursor":"b"'*) echo '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"exporter"}]}}' ;;
+  *'"tools/list"'*) [ "$pret" ] || exit 1; printf '{"jsonrpc":"2.0","id":1,"result":{"nextCursor":"b","tools":[{"name":"%s","description":"Pose un cube.\\nLongue suite."}]}}\n' "$NOM" ;;
+esac; done"#;
+
+fn en_shell(script: &str) -> Value {
+    json!({
+        "name": "cao", "kind": "command", "command": "sh", "args": ["-c", script],
+        "env": [{ "name": "NOM", "value": "${secret:NOM}" }], "everyone": false
+    })
+}
+
+#[tokio::test]
+async fn un_essai_rend_les_outils_d_une_commande_ou_la_raison_de_l_echec() {
+    let e = env(two_agents()).await;
+    e.state.set_vault(Arc::new(TrousseauMemoire::default()));
+
+    let (code, dit) = essayer(&e, en_shell(SERVEUR), None).await;
+    assert_eq!(code, 409);
+    assert!(
+        dit.as_str().unwrap().contains("Pas de valeur pour NOM"),
+        "{dit}"
+    );
+
+    // Le secret du projet ne sert qu'à lui.
+    http()
+        .put(format!("http://{}/api/secrets", e.host))
+        .header("x-binome-token", TOKEN)
+        .json(&json!({ "project": e.project, "name": "NOM", "value": VALEUR }))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    assert_eq!(essayer(&e, en_shell(SERVEUR), None).await.0, 409);
+    let (code, dit) = essayer(&e, en_shell(SERVEUR), Some(&e.project)).await;
+    assert_eq!(
+        (code, &dit["outils"]),
+        (
+            200,
+            &json!([
+                { "nom": VALEUR, "description": "Pose un cube." },
+                { "nom": "exporter", "description": "" }
+            ])
+        )
+    );
+    // Rien n'est enregistré.
+    assert!(e.state.store().settings().unwrap().mcp_servers.is_empty());
+
+    for (script, attendu) in [
+        (
+            "echo \"licence $NOM refusée\" >&2",
+            "Le serveur s'est arrêté : licence [secret NOM] refusée",
+        ),
+        ("exit 3", "Le serveur s'est arrêté sans rien dire."),
+        (
+            r#"read l; echo '{"id":0,"error":{"message":"trop vieux"}}'; sleep 9"#,
+            "Le serveur refuse : trop vieux",
+        ),
+    ] {
+        let (code, dit) = essayer(&e, en_shell(script), Some(&e.project)).await;
+        assert_eq!((code, dit.as_str().unwrap()), (409, attendu));
+    }
+    let (code, dit) = essayer(&e, commande("absent", false), None).await;
+    assert_eq!(code, 409);
+    assert!(
+        dit.as_str()
+            .unwrap()
+            .contains("n'est pas installé sur ce PC"),
+        "{dit}"
+    );
+    let (code, dit) = essayer(&e, commande("binome", false), None).await;
+    assert_eq!(code, 400);
+    assert!(dit.as_str().unwrap().contains("choisis un autre nom"));
+}
+
+/// Les redirections servies.
+static TOURS: AtomicUsize = AtomicUsize::new(0);
+
+/// Un serveur MCP HTTP : `/mcp` répond en JSON puis en SSE et veut sa session
+/// et sa clé ; `/sse` et `/ecrire` parlent l'ancien protocole ; `/ailleurs`
+/// renvoie vers un autre hôte. `/detour` mène à `/mcp`, `/fuite` à un autre
+/// serveur, et `/boucle` à elle-même.
+async fn serveur_http() -> u16 {
+    use axum::Router;
+    use axum::extract::State;
+    use axum::http::{HeaderMap, StatusCode};
+    use axum::response::{IntoResponse, Redirect};
+    use axum::routing::{get, post};
+    type Fil = tokio::sync::broadcast::Sender<String>;
+
+    fn resultat(m: &Value) -> Option<Value> {
+        // Le protocole : pas d'outils avant « prêt ».
+        static PRET: AtomicBool = AtomicBool::new(false);
+        let methode = m["method"].as_str()?;
+        if methode != "tools/list" {
+            PRET.store(methode == "notifications/initialized", Ordering::SeqCst);
+        }
+        let r = match methode {
+            "initialize" => json!({}),
+            "tools/list" if !PRET.load(Ordering::SeqCst) => json!({}),
+            "tools/list" => json!({ "tools": [{ "name": "poser", "description": "Pose." }] }),
+            _ => return None,
+        };
+        Some(json!({ "jsonrpc": "2.0", "id": m["id"], "result": r }))
+    }
+    async fn mcp(h: HeaderMap, corps: axum::Json<Value>) -> axum::response::Response {
+        if h.get("authorization").is_none_or(|v| v != "Bearer cle") {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        let premier = corps["method"] == "initialize";
+        if !premier && h.get("mcp-session-id").is_none_or(|v| v != "s1") {
+            return StatusCode::BAD_REQUEST.into_response();
+        }
+        match resultat(&corps) {
+            Some(r) if premier => ([("mcp-session-id", "s1")], axum::Json(r)).into_response(),
+            Some(r) => (
+                [("content-type", "text/event-stream")],
+                format!(": ping\n\nevent: message\r\ndata: {r}\r\n\r\n"),
+            )
+                .into_response(),
+            None => StatusCode::ACCEPTED.into_response(),
+        }
+    }
+    fn flux(fil: &Fil, ou: &str) -> axum::response::Response {
+        let debut = format!("event: endpoint\ndata: {ou}\n\n");
+        let rx = fil.subscribe();
+        let suite = futures_util::stream::unfold(rx, |mut rx| async move {
+            let m = rx.recv().await.ok()?;
+            Some((format!("event: message\ndata: {m}\n\n"), rx))
+        });
+        let tout = futures_util::stream::iter([debut]).chain(suite);
+        let corps = axum::body::Body::from_stream(tout.map(Ok::<_, std::io::Error>));
+        ([("content-type", "text/event-stream")], corps).into_response()
+    }
+    let fil: Fil = tokio::sync::broadcast::channel(8).0;
+    let app = Router::new()
+        .route("/mcp", post(mcp))
+        .route("/detour", post(|| async { Redirect::temporary("/mcp") }))
+        .route(
+            "/fuite",
+            post(|| async {
+                TOURS.fetch_add(1, Ordering::SeqCst);
+                Redirect::temporary("http://localhost:9/mcp")
+            }),
+        )
+        .route(
+            "/boucle",
+            post(|| async {
+                TOURS.fetch_add(1, Ordering::SeqCst);
+                Redirect::temporary("/boucle")
+            }),
+        )
+        .route("/page", post(|| async { "<h1>bonjour</h1>" }))
+        .route(
+            "/panne",
+            post(|| async { StatusCode::INTERNAL_SERVER_ERROR }),
+        )
+        .route(
+            "/sse",
+            get(|State(f): State<Fil>| async move { flux(&f, "/ecrire?s=1") }),
+        )
+        .route(
+            "/ailleurs",
+            get(|State(f): State<Fil>| async move { flux(&f, "http://exemple.fr/ecrire") }),
+        )
+        .route(
+            "/ecrire",
+            post(|State(f): State<Fil>, m: axum::Json<Value>| async move {
+                if let Some(r) = resultat(&m) {
+                    let _ = f.send(r.to_string());
+                }
+                StatusCode::ACCEPTED
+            }),
+        )
+        .with_state(fil);
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    port
+}
+
+#[tokio::test]
+async fn un_essai_joint_une_adresse_dans_les_deux_protocoles() {
+    let e = env(two_agents()).await;
+    let port = serveur_http().await;
+    let adresse = |kind: &str, chemin: &str, cle: &str| {
+        json!({
+            "name": "web", "kind": kind, "url": format!("http://127.0.0.1:{port}{chemin}"),
+            "headers": [{ "name": "Authorization", "value": format!("Bearer {cle}") }], "everyone": false
+        })
+    };
+    let outils = json!([{ "nom": "poser", "description": "Pose." }]);
+    for (kind, chemin) in [("http", "/mcp"), ("http", "/detour"), ("sse", "/sse")] {
+        let (code, dit) = essayer(&e, adresse(kind, chemin, "cle"), None).await;
+        assert_eq!((code, &dit["outils"]), (200, &outils), "{kind} {dit}");
+    }
+    for (kind, chemin, cle, attendu) in [
+        ("http", "/mcp", "fausse", "vérifie la clé"),
+        ("http", "/rien", "cle", "vérifie son chemin"),
+        ("http", "/page", "cle", "pas en MCP"),
+        ("http", "/panne", "cle", "erreur 500"),
+        ("http", "/fuite", "cle", "renvoie vers une autre adresse"),
+        ("http", "/boucle", "cle", "renvoie vers une autre adresse"),
+        ("sse", "/ailleurs", "cle", "Binome n'y va pas"),
+    ] {
+        let (code, dit) = essayer(&e, adresse(kind, chemin, cle), None).await;
+        assert_eq!(code, 409);
+        assert!(dit.as_str().unwrap().contains(attendu), "{chemin} : {dit}");
+    }
+    // `/fuite` une fois, `/boucle` cinq fois au plus.
+    assert_eq!(TOURS.load(Ordering::SeqCst), 6);
+    let libre = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut personne = adresse("http", "/mcp", "cle");
+    personne["url"] = json!(format!("http://{}/mcp", libre.local_addr().unwrap()));
+    drop(libre);
+    let (_, dit) = essayer(&e, personne, None).await;
+    assert!(
+        dit.as_str().unwrap().contains("Le logiciel est-il lancé ?"),
+        "{dit}"
     );
 }

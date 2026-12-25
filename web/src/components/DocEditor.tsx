@@ -2,6 +2,7 @@ import { For, Show, createSignal, onCleanup } from "solid-js";
 
 import { actorColor } from "../api";
 import { compter } from "../mots";
+import { retours } from "../retours";
 import * as S from "../schema";
 import { ProjectSync } from "../sync";
 import Icone from "./Icone";
@@ -23,8 +24,10 @@ export default function DocEditor(props: { sync: ProjectSync; docId: string; onC
 
   const remove = () => {
     setASupprimer(false);
-    sync.edit((d) => S.deleteDocument(d, props.docId), "suppression d'un document");
-    props.onClose();
+    retours.apres(() => {
+      sync.edit((d) => S.deleteDocument(d, props.docId), "suppression d'un document");
+      props.onClose();
+    });
   };
 
   return (
@@ -35,7 +38,7 @@ export default function DocEditor(props: { sync: ProjectSync; docId: string; onC
           aria-label="Titre du document"
           value={doc()?.title ?? ""}
           placeholder="Sans titre"
-          onInput={(e) => sync.edit((d) => S.setDocumentTitle(d, props.docId, e.currentTarget.value))}
+          onInput={(e) => sync.edit((d) => S.setDocumentTitle(d, props.docId, e.currentTarget.value), undefined, `titre ${props.docId}`)}
         />
         <div class="readers">
           <For each={readers()}>
@@ -60,7 +63,7 @@ export default function DocEditor(props: { sync: ProjectSync; docId: string; onC
         value={doc()?.body ?? ""}
         placeholder="Écris ici, en Markdown…"
         onInput={(e) =>
-          sync.edit((d) => S.childText(d, "documents", props.docId, "body").update(e.currentTarget.value))
+          sync.edit((d) => S.childText(d, "documents", props.docId, "body").update(e.currentTarget.value), undefined, props.docId)
         }
       />
       <Show when={aSupprimer()}>

@@ -4,7 +4,9 @@ body { display: flex; flex-direction: column; }
 .zone { flex: 1; overflow: auto; min-height: 0; }
 table { width: 100%; border-collapse: collapse; font-size: var(--size-13); }
 th { position: sticky; top: 0; z-index: 1; padding: 0; background: var(--surface-2); text-align: left; }
-th button { width: 100%; padding: var(--space-8); border: 0; border-radius: 0; background: none; color: var(--text); font-weight: 600; text-align: left; }
+th button { width: 100%; padding: var(--space-8); border: 0; border-radius: 0; background: none; color: var(--text); font-weight: 600; justify-content: flex-start; text-align: left; }
+th.nombre button { justify-content: flex-end; }
+#vide { margin: 0; padding: var(--space-24) var(--space-16); text-align: center; color: var(--text-dim); font-size: var(--size-13); }
 td { padding: 0; border-top: 1px solid var(--line); vertical-align: middle; }
 td input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; padding: var(--space-8); border: 0; border-radius: 0; background: none; color: var(--text); font: inherit; }
 td input:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
@@ -12,5 +14,7 @@ td input[type="checkbox"] { margin: var(--space-8); }
 td.nombre, td.nombre input { font-family: var(--font-mono); text-align: right; }
 td.lue { padding: var(--space-8); }
 td.actions, th.actions { width: 1%; }
+td.actions button { padding: var(--space-4) var(--space-8); border: 0; background: none; color: var(--text-dim); }
+td.actions button:hover, td.actions button:focus-visible { color: var(--danger); }
 .pied { display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: center; padding: var(--space-8); border-top: 1px solid var(--line); }
 #message { color: var(--text-dim); font-size: var(--size-12); }

@@ -1,6 +1,6 @@
 // Accès au moteur local : jeton de session, identité de l'acteur, API HTTP.
 
-import type { TableauRecettes } from "./apercu";
+import type { Recette, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
 
 const TOKEN_KEY = "binome.token";
@@ -207,6 +207,8 @@ export interface FolderListing {
   path: string;
   /** `null` au dossier personnel : on ne remonte pas plus haut. */
   parent: string | null;
+  /** Pourquoi ce dossier ne peut pas être choisi ; `null` : il peut l'être. */
+  refused: string | null;
   entries: { name: string; path: string; refused: string | null }[];
 }
 
@@ -741,8 +743,21 @@ const routeRecettes = (projet: string, nom = "", reste = "") =>
 /** Les recettes du projet et son aperçu (docs/apercu.md). */
 export const recettesApi = {
   lister: (projet: string) => appelCarte<TableauRecettes>(routeRecettes(projet)),
-  /** Écrit les recettes proposées d'après les fichiers du projet. */
-  proposer: (projet: string) => appelCarte<TableauRecettes>(routeRecettes(projet, "", "/proposer"), {}),
+  /** Écrit les recettes proposées d'après les fichiers du projet, ou de quoi
+   * montrer l'application d'un sous-dossier. */
+  proposer: (projet: string, dossier?: string) => appelCarte<void>(routeRecettes(projet, "", "/proposer"), { dossier }),
+  /** La commande que l'humain donne pour montrer son application. */
+  definir: (projet: string, nom: string, recette: Pick<Recette, "commande" | "dossier" | "port">) =>
+    appelCarte<void>(routeRecettes(projet, nom), recette, "PUT"),
+  /** L'image de l'aperçu, à joindre à un avis. */
+  capture: async (projet: string, nom: string, taille: Taille) => {
+    const res = await fetch(routeRecettes(projet, nom, `/capture?taille=${taille}`), {
+      method: "POST",
+      headers: { "x-binome-token": sessionToken() },
+    });
+    if (!res.ok) throw new Error((await res.text()) || `Erreur ${res.status}`);
+    return res.blob();
+  },
   lancer: (projet: string, nom: string) => appelCarte<void>(routeRecettes(projet, nom, "/lancer"), {}),
   arreter: (projet: string, nom: string) => appelCarte<void>(routeRecettes(projet, nom, "/arreter"), {}),
   journal: async (projet: string, nom: string) => {
@@ -855,6 +870,13 @@ export const api = {
   restaurer: (id: string, nom: string) =>
     call<ProjectInfo>(`/api/sauvegardes/${id}/${nom}/restaurer`, { method: "POST" }),
   supprimerSauvegarde: (id: string, nom: string) => call<void>(`/api/sauvegardes/${id}/${nom}`, { method: "DELETE" }),
+  /** Joint un serveur MCP une fois, depuis le PC : ses outils, ou la raison de l'échec. */
+  essayerServeur: (serveur: ServeurMcp, projet?: string, signal?: AbortSignal) =>
+    call<{ outils: { nom: string; description: string }[] }>("/api/serveurs-mcp/essai", {
+      method: "POST",
+      body: JSON.stringify({ serveur, projet }),
+      signal,
+    }),
   /** L'état de la voix, avec les réglages effectifs du projet s'il est donné. */
   voix: (projet?: string) =>
     call<VoiceStatus>(projet === undefined ? "/api/voix" : `/api/voix?projet=${encodeURIComponent(projet)}`),

@@ -1,5 +1,5 @@
 // Où poser un nouvel élément du canevas : à la place voulue, sinon à côté de ce
-// qui l'occupe déjà. Et la caméra qui le montre.
+// qui l'occupe déjà, dans la vue tant qu'il y tient. Et la caméra qui le montre.
 
 import { type Boite, type Camera, type Point, toutVoir } from "./gestes";
 
@@ -14,27 +14,46 @@ const MARGE = 16;
 export const chevauche = (a: Boite, b: Boite, ecart: number) =>
   a.x < b.x + b.w + ecart && b.x < a.x + a.w + ecart && a.y < b.y + b.h + ecart && b.y < a.y + a.h + ecart;
 
-/** La place libre la plus proche de celle voulue, où rien n'est couvert. */
-export function placeLibre(occupees: Boite[], voulue: Boite): Point {
-  const libre = (p: Point) => !occupees.some((o) => chevauche({ ...voulue, ...p }, o, ECART));
-  // Une place libre au plus près longe toujours un voisin, sur un axe au moins.
-  const loin = (p: Point) => Math.hypot(p.x - voulue.x, p.y - voulue.y);
-  const proches = [...occupees].sort((a, b) => loin(a) - loin(b)).slice(0, VOISINS);
-  const xs = [voulue.x, ...proches.flatMap((o) => [o.x - voulue.w - ECART, o.x + o.w + ECART])];
-  const ys = [voulue.y, ...proches.flatMap((o) => [o.y - voulue.h - ECART, o.y + o.h + ECART])];
-  const places = xs.flatMap((x) => ys.map((y) => ({ x, y }))).sort((a, b) => loin(a) - loin(b));
-  // Rien à côté, au milieu d'un canevas plein : à droite de tout.
-  return places.find(libre) ?? { x: Math.max(...occupees.map((o) => o.x + o.w)) + ECART, y: voulue.y };
+/** La part du canevas que montre une vue de `largeur` par `hauteur` pixels. */
+export const boiteVue = (c: Camera, largeur: number, hauteur: number): Boite => ({
+  x: -c.x / c.z,
+  y: -c.y / c.z,
+  w: largeur / c.z,
+  h: hauteur / c.z,
+});
+
+/** La plus petite boîte autour de toutes. */
+export function autour(boites: Boite[]): Boite {
+  const x = Math.min(...boites.map((b) => b.x));
+  const y = Math.min(...boites.map((b) => b.y));
+  return {
+    x,
+    y,
+    w: Math.max(...boites.map((b) => b.x + b.w)) - x,
+    h: Math.max(...boites.map((b) => b.y + b.h)) - y,
+  };
 }
 
-/** Les places de `n` éléments de même taille, posés l'un après l'autre. */
-export function placesLibres(occupees: Boite[], premiere: Boite, n: number): Point[] {
-  const prises = [...occupees];
-  return Array.from({ length: n }, () => {
-    const p = placeLibre(prises, premiere);
-    prises.push({ ...premiere, ...p });
-    return p;
-  });
+/** La place libre la plus proche de celle voulue, où rien n'est couvert : dans
+ * `vue` s'il y en a une, sinon n'importe où. */
+export function placeLibre(occupees: Boite[], voulue: Boite, vue: Boite): Point {
+  const { w, h } = voulue;
+  const libre = (p: Point) => !occupees.some((o) => chevauche({ ...p, w, h }, o, ECART));
+  const visible = (p: Point) =>
+    p.x >= vue.x && p.y >= vue.y && p.x + w <= vue.x + vue.w && p.y + h <= vue.y + vue.h;
+  // Une place libre au plus près longe un voisin ou un bord de la vue, sur un axe au moins.
+  const loin = (p: Point) => Math.hypot(p.x - voulue.x, p.y - voulue.y);
+  const proches = [...occupees].sort((a, b) => loin(a) - loin(b)).slice(0, VOISINS);
+  // À distance égale : à droite, ou dessous. Des voisins alignés donnent les mêmes places.
+  const xs = new Set([voulue.x, vue.x, vue.x + vue.w - w, ...proches.flatMap((o) => [o.x + o.w + ECART, o.x - w - ECART])]);
+  const ys = new Set([voulue.y, vue.y, vue.y + vue.h - h, ...proches.flatMap((o) => [o.y + o.h + ECART, o.y - h - ECART])]);
+  const places = [...xs].flatMap((x) => [...ys].map((y) => ({ x, y }))).sort((a, b) => loin(a) - loin(b));
+  return (
+    places.find((p) => visible(p) && libre(p)) ??
+    places.find(libre) ??
+    // Rien à côté, au milieu d'un canevas plein : à droite de tout.
+    { x: Math.max(...occupees.map((o) => o.x + o.w)) + ECART, y: voulue.y }
+  );
 }
 
 /** La caméra qui montre `b` en entier : elle glisse au plus court, et ne recule

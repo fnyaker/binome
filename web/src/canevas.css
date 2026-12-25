@@ -67,18 +67,36 @@ button.menu-ligne, label.menu-ligne {
   position: relative; flex: 1; overflow: hidden; cursor: grab;
   background-color: var(--ground);
   background-image: radial-gradient(circle, var(--line) 1px, transparent 1px);
-  touch-action: none;
+  touch-action: none; user-select: none;
 }
+.viewport :is(textarea, input, .carte-erreurs) { user-select: text; }
+/* Bouton tenu : le cadre d'une carte, une autre page, ne prend pas le geste. */
+.viewport.tenu iframe { pointer-events: none; }
 .viewport:active { cursor: grabbing; }
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 1px; height: 1px; }
 /* Un fichier survole le canevas : l'anneau d'accent dit qu'on peut le déposer. */
 .viewport.survol { box-shadow: inset 0 0 0 2px var(--accent-ink); }
-.avis-depot {
-  position: absolute; left: 50%; top: var(--space-16); transform: translateX(-50%); z-index: var(--z-notice);
-  display: flex; align-items: center; gap: var(--space-8); margin: 0; width: max-content; max-width: 94%;
-  background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-cover);
-  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-12);
+/* Les avis (agent qui écrit, suppression, fichier refusé) : une ligne chacun,
+   en haut de la vue, loin de la barre d'outils. */
+.avis-canevas {
+  position: absolute; left: 50%; top: var(--space-12); transform: translateX(-50%); z-index: var(--z-notice);
+  display: grid; justify-items: center; gap: var(--space-8); width: max-content; max-width: calc(100% - 2 * var(--space-12)); pointer-events: none;
 }
+.avis {
+  display: flex; align-items: center; gap: var(--space-8); max-width: 100%; margin: 0; pointer-events: auto;
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-16);
+  background: var(--surface-1); border: 1px solid var(--line-strong); border-radius: var(--radius-card); box-shadow: var(--shadow-2);
+}
+.avis > span { min-width: 0; overflow-wrap: anywhere; }
+.avis button { flex: none; }
+.avis button.small { min-height: 26px; padding: 0 var(--space-12); }
+/* Le cadre tiré avec Maj. */
+.lasso { position: absolute; z-index: var(--z-cursor); border: 1px solid var(--accent-ink); background: var(--accent-wash); pointer-events: none; }
+/* Le clic droit : le volet des menus, posé au pointeur. */
+.menu-canevas { position: fixed; z-index: var(--z-menu); min-width: 200px; margin: 0; list-style: none; }
+.menu-canevas button.menu-ligne { justify-content: space-between; gap: var(--space-24); font-weight: 400; }
+.menu-canevas .menu-ligne:focus-visible { background: var(--hover); }
+.menu-canevas .mono { color: var(--text-dim); font-size: var(--size-11); }
 
 /* En bas : la barre d'outils, au centre tant qu'il y a la place, et le zoom à droite. */
 .canevas-bas {
@@ -142,7 +160,7 @@ button.menu-ligne, label.menu-ligne {
 
 /* ---- Éléments : cartes à 20 px, verre de niveau 1 sans flou (SHP-06, SHP-07) ---- */
 .element {
-  position: absolute; left: 0; top: 0; padding: 0;
+  position: absolute; left: 0; top: 0; z-index: var(--rang); padding: 0;
   display: flex; flex-direction: column;
   background: var(--glass-1);
   border: 1px solid var(--glass-line);
@@ -153,10 +171,10 @@ button.menu-ligne, label.menu-ligne {
 .element.carte { background: var(--surface-1); padding: 0; }
 /* Un sous-canevas se distingue par sa forme et son étiquette, pas par une teinte (COL-02). */
 .element.portal { background: var(--surface-2); border-color: var(--line-strong); }
-/* Sélection : anneau à l'encre de l'accent, visible en clair comme en sombre (COL-07).
-   L'élément choisi passe devant ceux qui le couvrent. */
-.element.selected { z-index: var(--z-cursor); border-color: var(--accent-ink); box-shadow: inset 0 1px 0 var(--glass-beam), var(--shadow-1), 0 0 0 1px var(--accent-ink); }
-.element:has(.menu-volet) { z-index: var(--z-menu); }
+/* Sélection : anneau à l'encre de l'accent, visible en clair comme en sombre (COL-07). */
+.element.selected { border-color: var(--accent-ink); box-shadow: inset 0 1px 0 var(--glass-beam), var(--shadow-1), 0 0 0 1px var(--accent-ink); }
+/* Devant tous les rangs : un menu ouvert ne passe sous aucun voisin. */
+.element:has(.menu-volet) { z-index: var(--devant); }
 .element.saisi { box-shadow: var(--shadow-2), 0 0 0 3px var(--accent-ink); }
 
 .element .handle {
@@ -220,7 +238,7 @@ button.menu-ligne, label.menu-ligne {
 .observed-tags { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 .element > .observed-tags { position: absolute; top: -24px; right: var(--space-12); }
 .observed-tag button.icon { min-width: 0; min-height: 0; padding: var(--space-2); }
-.cursor { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; z-index: var(--z-cursor); }
+.cursor { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; z-index: var(--devant); }
 .cursor-name {
   position: absolute; left: 14px; top: 12px; white-space: nowrap; font-size: var(--size-11); font-weight: 600;
   background: var(--surface-1); color: var(--text); border: 1px solid var(--line);
@@ -237,8 +255,10 @@ button.menu-ligne, label.menu-ligne {
 }
 :is(button, a).carte-marque { color: var(--text); background: var(--surface-2); border-color: var(--line-strong); }
 .carte-marque.attention { color: var(--warning); border-color: var(--warning); }
+.carte-marque.marche { color: var(--success); border-color: currentColor; }
 .carte-marque.danger { color: var(--danger); border-color: var(--danger); background: none; }
 .carte-erreurs { flex: none; margin: 0; padding: var(--space-8) var(--space-12); max-height: 30%; overflow: auto; border-bottom: 1px solid var(--line); list-style: none; color: var(--danger); overflow-wrap: anywhere; }
+.carte-note { flex: none; margin: 0; padding: var(--space-8) var(--space-12); border-bottom: 1px solid var(--line); }
 .carte-cadre { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--ground); border-radius: 0 0 var(--radius-card) var(--radius-card); }
 .carte-figee {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-12);
@@ -254,14 +274,30 @@ button.menu-ligne, label.menu-ligne {
 .apercu-scene { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; border-radius: 0 0 var(--radius-card) var(--radius-card); }
 .apercu-page { position: absolute; top: 0; left: 50%; border: none; color-scheme: light; background: Canvas; transform-origin: top center; }
 .apercu-echec, .apercu-journal, .apercu-recettes { flex: none; max-height: 40%; overflow: auto; margin: 0; padding: var(--space-8) var(--space-12); border-bottom: 1px solid var(--line); }
-.apercu-echec { color: var(--danger); }
-.apercu-echec p { margin: 0 0 var(--space-4); color: var(--text); }
+.apercu-echec { display: flex; flex-direction: column; gap: var(--space-8); color: var(--danger); }
+.apercu-echec p { margin: 0; color: var(--text); }
+.apercu-echec pre { overflow: auto; min-height: 0; }
 .apercu-echec pre, .apercu-journal { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .apercu-recettes { list-style: none; display: flex; flex-direction: column; gap: var(--space-4); text-align: left; }
 .apercu-recettes li { display: flex; align-items: center; gap: var(--space-8); }
 .apercu-recettes button.small { min-height: 26px; padding: 0 var(--space-12); }
 .apercu-commande { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.carte-figee .apercu-recettes { border: none; }
+.carte-figee .apercu-recettes { border: none; max-height: none; }
+.apercu .carte-figee { overflow: auto; justify-content: safe center; }
+.apercu-gestes { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-8); }
+.apercu-commande-form { display: flex; flex-direction: column; gap: var(--space-12); width: min(100%, 480px); text-align: left; }
+.apercu-commande-form label { display: grid; gap: var(--space-4); }
+.apercu-debut { width: min(100%, 640px); margin: 0; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* L'avis de l'humain, sous l'application ; le trait d'accent : un agent l'attend. */
+.apercu-scene:not(:last-child) { border-radius: 0; }
+.apercu-avis { flex: none; display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-8) var(--space-12); border-top: 1px solid var(--line); }
+.apercu-avis.demande { border-top: 2px solid var(--accent-ink); }
+.apercu-avis p { margin: 0; }
+.apercu-avis-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.apercu-avis-ligne > p { flex: 1; min-width: 160px; }
+.apercu .apercu-avis textarea { flex: none; width: 100%; resize: vertical; border: 1px solid var(--line-strong); border-radius: var(--radius-field); background: var(--ground); padding: var(--space-8) var(--space-12); }
+.apercu-avis img { max-width: 144px; max-height: 96px; border: 1px solid var(--line); }
+.apercu-suite { display: flex; align-items: center; gap: var(--space-8); margin-top: var(--space-4); color: var(--text-dim); overflow-wrap: anywhere; }
 
 /* ---- L'éditeur du code d'une carte : le code à gauche, l'historique à droite ---- */
 .editeur-carte { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: var(--space-24); height: min(520px, 62vh); }
@@ -272,6 +308,7 @@ button.menu-ligne, label.menu-ligne {
 .zone-code .cm-editor { height: 100%; }
 .zone-code:focus-within { border-color: var(--accent-ink); }
 .zone-code .cm-editor.cm-focused { outline: none; }
+.editeur-change { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-12); margin: 0; color: var(--warning); }
 .editeur-message { flex: 1; min-width: 0; margin: 0; }
 .editeur-historique { display: flex; flex-direction: column; gap: var(--space-12); min-width: 0; min-height: 0; }
 .editeur-historique ul { margin: 0; padding: 0; list-style: none; overflow: auto; }
@@ -309,6 +346,7 @@ button.menu-ligne, label.menu-ligne {
   background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-cover);
 }
 .param-ligne .param { flex: 1 1 140px; }
+.reglages-carte .actions { align-items: center; gap: var(--space-12); }
 .param-gestes { display: flex; gap: var(--space-4); height: var(--control-h); align-items: center; }
 
 /* ---- Document ---- */

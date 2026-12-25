@@ -2327,6 +2327,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "lire_journal",
             "arreter_recette",
             "capturer_apercu",
+            "demander_avis",
             "ouvrir_page",
             "lire_page",
             "agir_page",
@@ -3492,6 +3493,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "lire_journal",
             "arreter_recette",
             "capturer_apercu",
+            "demander_avis",
             "ouvrir_page",
             "lire_page",
             "agir_page",
@@ -3668,6 +3670,30 @@ async fn an_agent_adds_a_note_that_everyone_sees_and_that_is_attributed() {
         c.next_update().await,
         binome_core::protocol::Frame::Update(_)
     ));
+    // Puis dite, avec de quoi l'annuler : les versions autour d'elle.
+    let dites = c.until("l'écriture", |v| v["type"] == "ecriture").await;
+    let ecriture = dites.last().unwrap();
+    assert_eq!(ecriture["actor"]["name"], "Assistant");
+    assert_eq!(ecriture["summary"], "note ajoutée");
+    let version = |cle: &str| -> Vec<(u64, i32)> {
+        ecriture[cle]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| {
+                let peer = v["peer"].as_str().unwrap().parse().unwrap();
+                (peer, v["counter"].as_i64().unwrap() as i32)
+            })
+            .collect()
+    };
+    let maintenant = e.doc(|d| {
+        d.oplog_frontiers()
+            .iter()
+            .map(|i| (i.peer, i.counter))
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(version("apres"), maintenant);
+    assert_ne!(version("avant"), maintenant);
     let info = e.element(&id);
     assert_eq!(
         (info.kind.as_str(), info.canvas.as_str(), info.text.as_str()),
@@ -3686,7 +3712,7 @@ async fn an_agent_adds_a_note_that_everyone_sees_and_that_is_attributed() {
         ("agent", "a1", "Assistant", "note ajoutée")
     );
 
-    // Sans position : à droite du contenu, à la hauteur de l'élément le plus loin.
+    // Sans position : la première place libre, à droite.
     let second = e
         .ok("a1", "ajouter_note", json!({ "texte": "Suite" }))
         .await;
@@ -3695,7 +3721,7 @@ async fn an_agent_adds_a_note_that_everyone_sees_and_that_is_attributed() {
     let only_x = e
         .ok("a1", "ajouter_note", json!({ "texte": "x", "x": 5 }))
         .await;
-    assert!(only_x.ends_with("en (5, 20)."), "{only_x}");
+    assert!(only_x.ends_with("en (5, 200)."), "{only_x}");
     let only_y = e
         .ok("a1", "ajouter_note", json!({ "texte": "y", "y": 99.4 }))
         .await;
@@ -3708,7 +3734,11 @@ async fn an_agent_adds_a_note_that_everyone_sees_and_that_is_attributed() {
             json!({ "texte": "gros", "x": 1.6, "y": 2, "largeur": 300, "hauteur": 50.5 }),
         )
         .await;
-    assert!(sized.ends_with("en (2, 2)."), "{sized}");
+    // Posée sur les autres : l'agent l'apprend.
+    assert!(
+        sized.contains("en (2, 2). Attention : il recouvre la note « Idée » ("),
+        "{sized}"
+    );
     let info = e.element(&second_word(&sized));
     assert_eq!((info.x, info.y, info.w, info.h), (1.6, 2.0, 300.0, 50.5));
     // Un texte vide est accepté.
@@ -3987,7 +4017,7 @@ async fn an_agent_creates_subcanvases_and_a_deleted_portal_keeps_its_canvas() {
     assert_eq!(
         made,
         format!(
-            "Sous-canevas « Détails » créé (id {sub}), portail {portal} sur « Canevas principal »."
+            "Sous-canevas « Détails » créé (id {sub}), portail {portal} sur « Canevas principal » en (5, 6)."
         )
     );
     assert_eq!(e.journal_tail().summary, "sous-canevas créé");
@@ -4008,7 +4038,7 @@ async fn an_agent_creates_subcanvases_and_a_deleted_portal_keeps_its_canvas() {
             json!({ "nom": "Profond", "parent": "détails" }),
         )
         .await;
-    assert!(nested.ends_with("sur « Détails »."), "{nested}");
+    assert!(nested.ends_with("sur « Détails » en (0, 0)."), "{nested}");
     let deep = nested
         .split("(id ")
         .nth(1)
@@ -4529,6 +4559,7 @@ async fn the_tool_list_depends_on_the_role() {
         "lire_journal",
         "arreter_recette",
         "capturer_apercu",
+        "demander_avis",
         "ouvrir_page",
         "lire_page",
         "agir_page",
@@ -5374,6 +5405,7 @@ async fn the_folder_picker_browses_the_home_only() {
         json!({
             "path": home,
             "parent": null,
+            "refused": format!("« {} » : le dossier personnel entier ne peut pas être partagé", home.display()),
             "entries": [{ "name": "Documents", "path": docs, "refused": null }],
         })
     );
@@ -5381,6 +5413,7 @@ async fn the_folder_picker_browses_the_home_only() {
     assert_eq!(status, 200);
     let listing: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(listing["parent"], json!(home));
+    assert_eq!(listing["refused"], Value::Null);
     assert_eq!(listing["entries"][0]["name"], "notes");
 
     let (status, body) = e.browse(Some("/")).await;

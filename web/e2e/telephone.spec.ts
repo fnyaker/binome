@@ -297,6 +297,16 @@ for (const [largeur, hauteur] of [
       await page.goBack();
       await expect(page.locator(".doc-panel")).toHaveCount(0);
       await expect(page.locator(".chat-panel")).toBeVisible();
+
+      // Supprimé, il ne laisse pas un retour de trop.
+      await ouvrir.tap();
+      await panneau.getByText("Sans titre").tap();
+      await page.locator(".doc-panel").getByRole("button", { name: "Supprimer le document" }).tap();
+      await page.getByRole("dialog").getByRole("button", { name: "Supprimer" }).tap();
+      await expect(page.locator(".doc-panel")).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => [history.state?.couche ?? null, history.state?.retours ?? 0])).toEqual([null, 0]);
+      await page.waitForTimeout(300);
+      await expect(page.locator(".chat-panel")).toBeVisible();
     });
 
     test("les fenêtres de réglages tiennent en largeur", async ({ page }) => {

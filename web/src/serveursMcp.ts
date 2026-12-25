@@ -3,6 +3,7 @@
 
 import type { ProjectAgent, ServeurMcp, VariableMcp } from "./api";
 
+// Stryker disable next-line MethodExpression: tout en majuscules se compare aussi bien
 const cle = (nom: string) => nom.trim().toLowerCase();
 
 /** Ce que l'humain tape dans le formulaire. */
@@ -72,6 +73,7 @@ export function lireVariables(texte: string, separateur: "=" | ":"): VariableMcp
 
 function lirePorts(texte: string): number[] | string {
   const ports: number[] = [];
+  // Stryker disable next-line Regex: sans le +, les mots vides en plus sont passés
   for (const mot of texte.split(/[\s,;]+/)) {
     if (mot === "") continue;
     const port = Number(mot);
@@ -106,6 +108,9 @@ export function saisieDe(s: ServeurMcp): Saisie {
     : { ...commun, cible: s.url, variables: lignes(s.headers, ": ") };
 }
 
+/** Le nombre d'outils trouvés par un essai. */
+export const sontOutils = (n: number): string => (n === 0 ? "aucun outil" : n === 1 ? "1 outil" : `${n} outils`);
+
 /** Comment le serveur se joint, en une ligne. */
 export function resume(s: ServeurMcp): string {
   return s.kind === "command" ? ligneDeCommande(s.command, s.args) : s.url;
@@ -124,10 +129,10 @@ export function lireConfiguration(texte: string, everyone: boolean): ServeurMcp[
   try {
     racine = objet(JSON.parse(texte));
   } catch {
-    return "ce n'est pas du JSON";
+    return "Ce texte n'est pas du JSON : copie tout le bloc, accolades comprises.";
   }
   const serveurs = Object.entries(objet(racine?.mcpServers) ?? objet(racine?.servers) ?? racine ?? {});
-  if (serveurs.length === 0) return "aucun serveur dans cette configuration";
+  if (serveurs.length === 0) return "Aucun serveur dans cette configuration.";
   const sortie: ServeurMcp[] = [];
   for (const [name, brut] of serveurs) {
     const s = objet(brut) ?? {};

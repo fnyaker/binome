@@ -17,8 +17,10 @@ qui lit les images les reçoit ; pour un autre, Binome le dit avant l'envoi.
 | « Partager l'écran » | § 2 |
 | `binome capture` | § 4 |
 
-PNG, JPEG, GIF et WebP. Un SVG est refusé : c'est un document, qui peut porter du
-code. L'image jointe montre une vignette au-dessus du champ, avec « Retoucher » et
+PNG, JPEG, GIF et WebP. Tout autre fichier (un SVG, un PDF…) est copié dans
+`deposes/` du dossier de travail et son chemin s'écrit dans le message : l'agent
+peut l'ouvrir. Un dossier ne se dépose pas : Binome dit de le partager (voir
+[dossiers.md](dossiers.md)). L'image jointe montre une vignette au-dessus du champ, avec « Retoucher » et
 « × ». Un message peut n'avoir que des images.
 
 **Avant l'envoi, la page redessine l'image.** Restent les pixels : la position GPS,
@@ -82,7 +84,9 @@ Les outils sont une donnée, `crates/binome/src/outils-capture.json` : screencap
 (macOS), grim et slurp, Spectacle, gnome-screenshot, xfce4-screenshooter, maim,
 scrot. Le premier installé qui sert la session (Wayland ou X11) est pris. En
 ajouter un : son `id`, les `commands` nécessaires, et ses commandes `zone` et
-`ecran`, où `{fichier}` est l'image à écrire.
+`ecran`, où `{fichier}` est l'image à écrire. Si aucun n'est installé, la commande
+nomme ceux qui servent cette session et rappelle `--fichier`. Si le moteur ne
+prend pas l'image (arrêté, aucun projet ouvert), elle garde l'image et dit où.
 
 **Comment elle trouve le moteur.** En démarrant, le moteur écrit `.moteur.json`
 (son port et un jeton) dans le dossier des projets, lisible par l'humain seul

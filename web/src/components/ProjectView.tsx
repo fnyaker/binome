@@ -1,19 +1,23 @@
-import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount, untrack } from "solid-js";
 
-import { contextFromSelection, ContextItem, Permission } from "../chat";
+import { contextFromSelection, ContextItem } from "../chat";
 import { ProjectInfo, actorColor, api, localActor } from "../api";
 import { VUES, type Vue, lireAppareil } from "../appareil";
 import { creerCouches } from "../couche";
 import { etroite } from "../ecran";
+import { compter } from "../mots";
+import { clavierLibre } from "../saisie";
 import * as S from "../schema";
 import { agentRole, choiceName } from "../settings";
 import { regrouper } from "../quand";
 import { ProjectSync } from "../sync";
-import { notifierDemandes, nouvellesDemandes } from "../notifications";
+import { type AvisAttendu, avisAttendus } from "../apercu";
+import { type Avis, avisNouveaux, creerGuet, prevenir } from "../notifications";
 import Icone from "./Icone";
+import Modal from "./Modal";
 import JournalAudit from "./JournalAudit";
 import CartesTelephone from "./CartesTelephone";
-import ChatPanel, { PermissionCard } from "./ChatPanel";
+import ChatPanel, { AvisCard, PermissionCard } from "./ChatPanel";
 import { ContexteDialog, JaugeContexte } from "./ContexteAgent";
 import Canvas from "./Canvas";
 import DocEditor from "./DocEditor";
@@ -56,9 +60,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   // Sélection du canevas, partagée avec « Demander à l'agent ».
   const [selected, setSelected] = createSignal<string | null>(null);
   const [attach, setAttach] = createSignal<{ n: number; items: ContextItem[] } | null>(null);
-  const ask = () => {
-    const id = selected();
-    const items = id ? contextFromSelection(st, [id]) : [];
+  const ask = (ids: string[]) => {
+    const items = contextFromSelection(st, ids);
     if (items.length === 0) return;
     setChatOpen(true);
     setVue("fil");
@@ -67,8 +70,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   const [dialog, setDialog] = createSignal<"settings" | "project" | "audit" | null>(null);
   /** Une fenêtre ouverte depuis le panneau du téléphone prend sa place. */
   const ouvrirFenetre = (d: "settings" | "project" | "audit") => {
-    if (panneau()) couches.fermer();
-    setDialog(d);
+    if (panneau()) couches.fermer(() => setDialog(d));
+    else setDialog(d);
   };
   // L'agent dont on regarde le contexte.
   const [contexteDe, setContexteDe] = createSignal<{ id: string; name: string } | null>(null);
@@ -80,14 +83,34 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     const roster = sync.chat().roster;
     if (roster) setInfo((p) => (p ? { ...p, agents: roster } : p));
   });
-  // Une approbation qui arrive pendant que l'humain regarde ailleurs : une
-  // notification système, s'il les a allumées.
-  let vues: Permission[] = [];
+  // Les avis que des agents attendent, et de quoi aller les donner.
+  const avis = createMemo(() => avisAttendus(sync.executions(), st.elements), [], {
+    // Un changement ailleurs sur le canevas ne redessine pas la demande.
+    equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
+  const [vise, setVise] = createSignal<{ n: number; id: string } | null>(null);
+  const voirApercu = (a: AvisAttendu) => {
+    setCanvas(a.canevas);
+    if (etroite()) {
+      setVue("cartes");
+      couches.ouvrir({ sorte: "carte", id: a.carte });
+    } else setVise((v) => ({ n: (v?.n ?? 0) + 1, id: a.carte }));
+  };
+  /** Sur téléphone, sauf ceux de la carte ouverte. */
+  const avisAilleurs = () => avis().filter((a) => a.carte !== ouvert("carte"));
+  // Les agents attendent l'humain (autorisation, avis), ou ont fini, pendant qu'il
+  // regarde ailleurs : une notification du système, s'il les a allumées.
+  const signaler = (a: Avis) => {
+    const regardee = document.visibilityState === "visible" && document.hasFocus();
+    void prevenir(a, untrack(info)?.name ?? "Binome", regardee);
+  };
+  const guet = creerGuet(signaler);
+  onCleanup(guet.arreter);
+  createEffect(() => guet.voir(sync.chat(), untrack(info)?.agents ?? []));
+  let avisVus: AvisAttendu[] = [];
   createEffect(() => {
-    const demandes = sync.chat().permissions;
-    const visible = document.visibilityState === "visible" && document.hasFocus();
-    notifierDemandes(nouvellesDemandes(vues, demandes), info()?.name ?? "Binome", visible);
-    vues = demandes;
+    for (const a of avisNouveaux(avisVus, avis())) signaler(a);
+    avisVus = avis();
   });
   // L'accent propre du projet remplace celui de l'application tant qu'il est ouvert.
   createEffect(() => definirAccents({ projet: info()?.accent ?? null }));
@@ -128,19 +151,24 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     Object.entries(st.documents)
       .filter(([, d]) => d.section === section)
       .sort(([, a], [, b]) => a.order - b.order);
-  const childCanvases = (parent: string) =>
-    Object.entries(st.canvases).filter(([, c]) => c.parent === parent);
 
   const addSection = () => {
     sync.edit((d) => S.createSection(d, "Nouvelle section", Date.now()), "nouvelle section");
   };
-  const removeSection = (id: string, name: string) => {
-    sync.edit((d) => S.deleteSection(d, id), `suppression de la section ${name}`);
-  };
-  const removeCanvas = (id: string, name: string) => {
-    if (currentCanvas() === id || S.canvasPath(st, currentCanvas()).includes(id)) setCanvas(S.ROOT_CANVAS);
-    sync.edit((d) => S.deleteCanvas(d, id), `suppression du sous-canevas ${name}`);
-  };
+  /** Une section ou un sous-canevas à supprimer avec ce qu'il contient : ce
+   * contenu ne se voit pas d'ici, l'humain confirme. Vide, il part aussitôt. */
+  const [aSupprimer, setASupprimer] = createSignal<{ titre: string; quoi: string; agir: () => void } | null>(null);
+  const supprimer = (titre: string, nom: string, n: number, mot: string, agir: () => void) =>
+    n === 0 ? agir() : setASupprimer({ titre, quoi: `« ${nom || "Sans nom"} » · ${compter(n, mot)}`, agir });
+  const removeSection = (id: string, name: string) =>
+    supprimer("Supprimer la section ?", name, docsOf(id).length, "document", () =>
+      sync.edit((d) => S.deleteSection(d, id), `suppression de la section ${name}`),
+    );
+  const removeCanvas = (id: string, name: string) =>
+    supprimer("Supprimer le sous-canevas ?", name, S.contenuDe(st, id), "élément", () => {
+      if (S.canvasPath(st, currentCanvas()).includes(id)) setCanvas(S.ROOT_CANVAS);
+      sync.edit((d) => S.deleteCanvas(d, id), `suppression du sous-canevas ${name}`);
+    });
   const addDocument = (section: string) => {
     let id = "";
     sync.edit((d) => (id = S.createDocument(d, section, "Sans titre")), "nouveau document");
@@ -150,7 +178,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   // Annuler / rétablir : seulement les changements de cet acteur, pas ceux des autres.
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Escape" && panneau()) return couches.fermer();
-    if (!(e.ctrlKey || e.metaKey)) return;
+    // Un champ annule sa propre frappe ; une fenêtre cache ce qui changerait.
+    if (!(e.ctrlKey || e.metaKey) || !clavierLibre()) return;
     const k = e.key.toLowerCase();
     if (k === "z" && !e.shiftKey) {
       e.preventDefault();
@@ -169,7 +198,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   onCleanup(() => window.clearInterval(timer));
 
   const CanvasTree = (p: { parent: string; depth: number }) => (
-    <For each={childCanvases(p.parent)}>
+    <For each={S.sousCanevas(st, p.parent)}>
       {([id, c]) => (
         <>
           <li>
@@ -215,7 +244,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         </header>
       </Show>
       <Show when={panneau()}>
-        <div class="voile-panneau" onClick={couches.fermer} />
+        <div class="voile-panneau" onClick={() => couches.fermer()} />
       </Show>
       <aside class="sidebar" classList={{ ouverte: panneau() }}>
         <header class="cote-tete">
@@ -225,7 +254,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
               Projets
             </button>
             <Show when={etroite()}>
-              <button ref={fermerPanneau} class="icon fermer-panneau" aria-label="Fermer le panneau" onClick={couches.fermer}>
+              <button ref={fermerPanneau} class="icon fermer-panneau" aria-label="Fermer le panneau" onClick={() => couches.fermer()}>
                 <Icone nom="fermer" />
               </button>
             </Show>
@@ -234,7 +263,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
             class="project-name"
             aria-label="Nom du projet"
             value={st.meta.name}
-            onChange={(e) => sync.edit((d) => S.renameProject(d, e.currentTarget.value), "renommage")}
+            onChange={(e) => sync.edit((d) => S.renameProject(d, e.currentTarget.value), "projet renommé")}
           />
           <div class={`status ${sync.status()}`} role="status">
             {
@@ -278,7 +307,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                     class="inline"
                     aria-label="Nom de la section"
                     value={s.name}
-                    onChange={(e) => sync.edit((d) => S.renameSection(d, sid, e.currentTarget.value))}
+                    onChange={(e) => sync.edit((d) => S.renameSection(d, sid, e.currentTarget.value), "section renommée")}
                   />
                   <button class="icon" title="Nouveau document" aria-label={`Nouveau document dans ${s.name}`} onClick={() => addDocument(sid)}>
                     <Icone nom="plus" taille={16} />
@@ -348,8 +377,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                     name={a.name}
                     context={sync.chat().contexts[a.id]}
                     onOpen={() => {
-                      if (panneau()) couches.fermer();
-                      setContexteDe({ id: a.id, name: a.name });
+                      const ouvrir = () => setContexteDe({ id: a.id, name: a.name });
+                      if (panneau()) couches.fermer(ouvrir);
+                      else ouvrir();
                     }}
                   />
                 </li>
@@ -424,6 +454,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                 selected={selected()}
                 onSelect={setSelected}
                 onAsk={ask}
+                viser={vise()}
                 agents={info()?.agents ?? []}
                 reseauDefaut={reseauDefaut()}
                 onOuvrir={(id) => {
@@ -439,7 +470,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
               onNavigate={setCanvas}
               ouverte={ouvert("carte")}
               onOuvrir={(id) => couches.ouvrir({ sorte: "carte", id })}
-              onFermer={couches.fermer}
+              onFermer={() => couches.fermer()}
               agents={info()?.agents ?? []}
             />
           </Show>
@@ -455,6 +486,26 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           onSaved={(p) => setInfo(p)}
           onClose={() => setDialog(null)}
         />
+      </Show>
+      <Show when={aSupprimer()} keyed>
+        {(s) => (
+          <Modal
+            title={s.titre}
+            onClose={() => setASupprimer(null)}
+            pied={
+              <>
+                <button autofocus onClick={() => setASupprimer(null)}>
+                  Annuler
+                </button>
+                <button class="danger" onClick={() => (setASupprimer(null), s.agir())}>
+                  Supprimer
+                </button>
+              </>
+            }
+          >
+            <p class="doc-suppression">{s.quoi}</p>
+          </Modal>
+        )}
       </Show>
       <Show when={contexteDe()} keyed>
         {(c) => (
@@ -493,6 +544,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         agents={info()?.agents ?? []}
         open={filVisible()}
         attach={attach()}
+        avis={avis()}
+        onVoirApercu={voirApercu}
         onToggle={() => (etroite() ? allerA("fil") : setChatOpen((o) => !o))}
         onNonLus={setNonLus}
         onOpenSettings={() => setDialog("project")}
@@ -502,8 +555,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
 
       {/* Au pouce : les demandes d'autorisation, puis les vues, quelle que soit la vue. */}
       <Show when={etroite()}>
-        <Show when={sync.chat().permissions.length > 0}>
+        <Show when={sync.chat().permissions.length > 0 || avisAilleurs().length > 0}>
           <div class="approbations" role="region" aria-label="Approbations en attente">
+            <For each={avisAilleurs()}>{(a) => <AvisCard avis={a} onVoir={() => voirApercu(a)} />}</For>
             <For each={sync.chat().permissions}>{(p) => <PermissionCard permission={p} sync={sync} />}</For>
           </div>
         </Show>

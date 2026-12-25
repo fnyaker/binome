@@ -4,15 +4,16 @@
 // locale est validée (`commit`) puis envoyée ; chaque mise à jour reçue est
 // importée. Le protocole est décrit dans `crates/binome-core/src/protocol.rs`.
 
-import { LoroDoc, UndoManager, VersionVector, decodeImportBlobMeta } from "loro-crdt";
+import { LoroDoc, VersionVector, decodeImportBlobMeta } from "loro-crdt";
 import { createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
+import { Annulation } from "./annulation";
 import { Actor, wsUrl } from "./api";
-import type { Execution } from "./apercu";
+import type { ChoixAvis, Execution } from "./apercu";
 import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, ImageRef, applyChat, emptyChat } from "./chat";
 import { messageNotifier } from "./notifier";
-import { ProjectJSON, emptyProject } from "./schema";
+import { ProjectJSON, emptyProject, removeElement } from "./schema";
 
 const TAG_UPDATE = 1;
 const TAG_SNAPSHOT = 2;
@@ -42,7 +43,19 @@ type ServerMsg =
   | ({ type: "bus" } & MessageBus)
   | { type: "fichiers"; changements: FichiersCarte[] }
   | { type: "recettes"; executions: Execution[] }
+  | ({ type: "ecriture" } & Ecriture)
   | ChatServerMsg;
+
+type Version = { peer: `${number}`; counter: number };
+
+/** Ce qu'un agent vient d'écrire dans le document, déjà arrivé ici. */
+export interface Ecriture {
+  actor: Actor;
+  summary: string;
+  /** Les versions du document autour d'elle : de quoi l'annuler. */
+  avant: Version[];
+  apres: Version[];
+}
 
 /** Les fichiers d'une carte qui ont changé sur le disque (docs/cartes.md § 14). */
 export interface FichiersCarte {
@@ -59,7 +72,7 @@ export interface MessageBus {
 
 export class ProjectSync {
   readonly doc = new LoroDoc();
-  readonly undo: UndoManager;
+  readonly undo: Annulation;
   readonly state: ProjectJSON;
   readonly status: () => Status;
   readonly ready: () => boolean;
@@ -68,6 +81,8 @@ export class ProjectSync {
   readonly closedReason: () => string | null;
   /** Projet plus récent que ce Binome : rien ne s'y écrit (docs/sauvegardes.md). */
   readonly readOnly: () => boolean;
+  /** Les recettes lancées, telles que le moteur les annonce (docs/apercu.md). */
+  readonly executions: () => Execution[];
   /** Conversation avec les agents : messages, états des agents, autorisations. */
   readonly chat: () => ChatState;
 
@@ -77,6 +92,7 @@ export class ProjectSync {
   private setReady: (r: boolean) => void;
   private setPeers: (f: (p: Record<string, Peer>) => Record<string, Peer>) => void;
   private setClosedReason: (r: string) => void;
+  private setExecutions: (e: Execution[]) => void;
   private setChat: (f: (c: ChatState) => ChatState) => void;
 
   private ws: WebSocket | null = null;
@@ -86,6 +102,9 @@ export class ProjectSync {
   private presenceTimer: number | undefined;
   private abonnesBus = new Set<(m: MessageBus) => void>();
   private abonnesFichiers = new Set<(changements: FichiersCarte[]) => void>();
+  private abonnesEcritures = new Set<(e: Ecriture) => void>();
+  /** Annoncées depuis cette connexion ? */
+  private recettesRecues?: boolean;
   private abonnesRecettes = new Set<(executions: Execution[]) => void>();
   private pendingPresence: PresenceState | null = null;
 
@@ -103,9 +122,10 @@ export class ProjectSync {
     [this.peers, this.setPeers] = createSignal<Record<string, Peer>>({});
     [this.closedReason, this.setClosedReason] = createSignal<string | null>(null);
 
+    [this.executions, this.setExecutions] = createSignal<Execution[]>([]);
     [this.chat, this.setChat] = createSignal<ChatState>(emptyChat());
 
-    this.undo = new UndoManager(this.doc, { mergeInterval: 800, maxUndoSteps: 300 });
+    this.undo = new Annulation(this.doc);
     this.doc.subscribe(() => this.refresh());
     this.doc.subscribeLocalUpdates((bytes) => {
       if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(frame(TAG_UPDATE, bytes));
@@ -114,11 +134,68 @@ export class ProjectSync {
     this.connect();
   }
 
-  /** Modifie le projet. Toute écriture passe par ici pour être validée et envoyée. */
-  edit(fn: (doc: LoroDoc) => void, message?: string) {
+  /** Modifie le projet. Toute écriture passe par ici pour être validée et
+   * envoyée. `message` la dit au journal ; les écritures rapprochées d'une même
+   * `suite` (la frappe d'un texte) font une seule étape à annuler. */
+  edit(fn: (doc: LoroDoc) => void, message?: string, suite?: string) {
     if (this.readOnly()) return;
-    fn(this.doc);
-    this.doc.commit(message ? { message } : undefined);
+    this.undo.geste(() => {
+      fn(this.doc);
+      this.doc.commit(message ? { message } : undefined);
+    }, suite);
+  }
+
+  /** Ces éléments, posés par le moteur à la demande de l'humain, s'annulent
+   * comme ses autres gestes. Attend qu'ils soient arrivés. */
+  async pose(ids: string[]) {
+    const la = () => ids.every((id) => this.state.elements[id]);
+    if (!la())
+      await new Promise<void>((ok) => {
+        const fin = this.doc.subscribe(() => {
+          if (!la()) return;
+          // Stryker disable next-line CallExpression: resté abonné, il rappellerait `ok` pour rien.
+          fin();
+          ok();
+        });
+      });
+    this.undo.noter(() => {
+      for (const id of ids) if (this.doc.getMap("elements").get(id)) removeElement(this.doc, id);
+    });
+  }
+
+  /** Les éléments que ces écritures ont touchés. */
+  touches(ecritures: Ecriture[]): string[] {
+    const ids = new Set<string>();
+    for (const e of ecritures) {
+      for (const [conteneur, diff] of this.doc.diff(e.avant, e.apres)) {
+        const chemin = this.doc.getPathToContainer(conteneur);
+        if (chemin?.[0] !== "elements") continue;
+        if (chemin.length > 1) ids.add(String(chemin[1]));
+        else for (const id of Object.keys((diff as { updated: object }).updated)) ids.add(id);
+      }
+    }
+    return [...ids];
+  }
+
+  /** Annule ce que des agents ont écrit, la plus récente d'abord ; Ctrl+Z le remet. */
+  annulerEcritures(ecritures: Ecriture[]) {
+    // Celles qui se suivent s'annulent d'un bloc : un élément déplacé puis
+    // supprimé, recréé à part, ne retrouverait pas sa place.
+    const blocs: Pick<Ecriture, "avant" | "apres">[] = [];
+    for (const { avant, apres } of ecritures) {
+      const dernier = blocs.at(-1);
+      if (dernier && JSON.stringify(dernier.apres) === JSON.stringify(avant)) dernier.apres = apres;
+      else blocs.push({ avant, apres });
+    }
+    this.edit((d) => {
+      for (const b of blocs.reverse()) d.applyDiff(d.diff(b.apres, b.avant));
+    }, "écriture d'un agent annulée");
+  }
+
+  /** Reçoit ce que les agents écrivent ; rend de quoi se désabonner. */
+  surEcritures(f: (e: Ecriture) => void): () => void {
+    this.abonnesEcritures.add(f);
+    return () => this.abonnesEcritures.delete(f);
   }
 
   /** Reçoit les événements du bus des cartes ; rend de quoi se désabonner. */
@@ -173,6 +250,12 @@ export class ProjectSync {
   /** Bouton « Notifier l'agent » : `""` l'agent par défaut, un id, ou `"tous"`. */
   notify(cible: string): boolean {
     return this.sendChat(messageNotifier(cible));
+  }
+
+  /** Donne l'avis de l'humain sur un aperçu : le moteur l'écrit dans le fil,
+   * pour l'agent concerné (docs/apercu.md § 5). */
+  avis(recette: string, choix: ChoixAvis, texte = "", images: ImageRef[] = []): boolean {
+    return this.sendChat({ type: "avis", recette, choix, texte, images });
   }
 
   /** Répond à une demande d'autorisation (`null` : refuser). */
@@ -238,6 +321,9 @@ export class ProjectSync {
         this.ws.send(frame(TAG_UPDATE, this.doc.export({ mode: "update", from: serverVV })));
         this.unsentOffline = false;
       }
+      // Le moteur n'annonce rien avant l'instantané quand rien n'a été lancé :
+      // ce qu'on savait d'avant la coupure ne vaut plus.
+      if (!this.recettesRecues) this.setExecutions([]);
       this.retry = 500;
       this.setReady(true);
       this.setStatus("online");
@@ -249,6 +335,7 @@ export class ProjectSync {
     switch (msg.type) {
       case "welcome":
         this.setReadOnly(!!msg.readOnly);
+        this.recettesRecues = false;
         this.setPeers(() => Object.fromEntries(msg.peers.map((p) => [p.actor.id, p])));
         break;
       case "presence":
@@ -271,7 +358,12 @@ export class ProjectSync {
       case "fichiers":
         for (const f of this.abonnesFichiers) f(msg.changements);
         break;
+      case "ecriture":
+        for (const f of this.abonnesEcritures) f(msg);
+        break;
       case "recettes":
+        this.recettesRecues = true;
+        this.setExecutions(msg.executions);
         for (const f of this.abonnesRecettes) f(msg.executions);
         break;
       case "closed":

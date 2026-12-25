@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { fichiersDe, imagesDe, nomCollage, porteDesFichiers } from "./fichiers";
+import {
+  avisDossiers,
+  dossiersDe,
+  fichiersDe,
+  garderLaPage,
+  imagesDe,
+  nomCollage,
+  porteDesFichiers,
+  tailleDepot,
+} from "./fichiers";
 
 const transfert = (files: File[], types: string[] = ["Files"]) => ({ files: files as unknown as FileList, types });
 
@@ -20,6 +29,40 @@ describe("glisser-déposer et coller", () => {
     expect(fichiersDe(null)).toEqual([]);
     expect(imagesDe(transfert([png, txt]))).toEqual([png]);
     expect(imagesDe(null)).toEqual([]);
+  });
+
+  it("sait la taille de la carte qui montrera un fichier", () => {
+    expect(tailleDepot("mesures.CSV")).toEqual({ w: 560, h: 360 });
+    expect(tailleDepot("a.tsv")).toEqual({ w: 560, h: 360 });
+    for (const nom of ["a.csv.txt", "csv", "a.xsv"]) expect(tailleDepot(nom)).toEqual({ w: 360, h: 240 });
+  });
+
+  it("met les dossiers à part et dit quoi en faire", () => {
+    const entree = (name: string, isDirectory: boolean) => ({ webkitGetAsEntry: () => ({ name, isDirectory }) });
+    const t = {
+      ...transfert([new File(["x"], "a.txt"), new File([], "photos")]),
+      items: [entree("a.txt", false), entree("photos", true), { webkitGetAsEntry: () => null }, {}] as unknown as DataTransferItemList,
+    };
+    expect(dossiersDe(t)).toEqual(["photos"]);
+    expect(fichiersDe(t).map((f) => f.name)).toEqual(["a.txt"]);
+    expect(dossiersDe(null)).toEqual([]);
+    expect(avisDossiers([])).toBeNull();
+    expect(avisDossiers(["photos", "sons"])).toMatch(/^photos, sons : un dossier ne se copie pas\. .*« Dossiers »/);
+  });
+
+  it("garde la page quand un fichier tombe à côté", () => {
+    const w = new EventTarget();
+    garderLaPage(w as Window);
+    const lacher = (sorte: string, types: string[], pris = false) => {
+      const e = Object.assign(new Event(sorte, { cancelable: true }), { dataTransfer: { types, dropEffect: "copy" } });
+      if (pris) e.preventDefault();
+      w.dispatchEvent(e);
+      return [e.defaultPrevented, e.dataTransfer.dropEffect];
+    };
+    expect(lacher("dragover", ["Files"])).toEqual([true, "none"]);
+    expect(lacher("drop", ["Files"])).toEqual([true, "none"]);
+    expect(lacher("drop", ["text/plain"])).toEqual([false, "copy"]);
+    expect(lacher("drop", ["Files"], true)).toEqual([true, "copy"]);
   });
 
   it("nomme une image collée d'après son type si elle n'a pas de nom", () => {

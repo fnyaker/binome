@@ -1,4 +1,4 @@
-import { Show, createSignal } from "solid-js";
+import { createSignal } from "solid-js";
 
 import { TAILLES_TEXTE, type TailleTexte, VUES, type Vue, appliquerTexte, ecrireAppareil, lireAppareil } from "../appareil";
 import { activerNotifications, desactiverNotifications, notificationsActives, notificationsPossibles } from "../notifications";
@@ -12,8 +12,8 @@ export default function AppareilSection() {
   const [notifs, setNotifs] = createSignal(notificationsActives());
   const [refus, setRefus] = createSignal(false);
   const aideNotif = () => {
-    if (!notificationsPossibles()) return "Ce navigateur n'en propose pas ici.";
-    return refus() ? "Refusées par le navigateur : autorise-les pour cette page dans ses réglages." : undefined;
+    if (!notificationsPossibles()) return "Ce navigateur ne sait pas notifier ici. Sur iPhone, installe d'abord Binome sur l'écran d'accueil.";
+    return refus() ? "Refusées par le navigateur : autorise-les pour cette page dans ses réglages." : "Si tu regardes ailleurs. Binome doit rester ouvert dans un onglet.";
   };
   return (
     <section class="appareil">
@@ -38,13 +38,11 @@ export default function AppareilSection() {
           )}
         </Ligne>
         <Ligne
-          nom="Notification quand une approbation attend"
+          nom="Me prévenir quand les agents ont fini ou m'attendent"
           aide={
-            <Show when={aideNotif()}>
-              <span role={refus() ? "alert" : undefined} classList={{ error: refus() }}>
-                {aideNotif()}
-              </span>
-            </Show>
+            <span role={refus() ? "alert" : undefined} classList={{ error: refus() }}>
+              {aideNotif()}
+            </span>
           }
         >
           {(l) => (

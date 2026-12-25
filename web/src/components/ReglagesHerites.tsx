@@ -16,8 +16,9 @@ export default function ReglagesHerites(props: {
   settings: Settings;
   projet: Overrides;
   agents: ProjectAgent[];
-  onProjet: (o: Overrides) => void;
-  onAgent: (a: ProjectAgent) => void;
+  /** Enregistre ; rend le refus du moteur, ou `null`. */
+  onProjet: (o: Overrides) => Promise<string | null>;
+  onAgent: (a: ProjectAgent) => Promise<string | null>;
   /** Les listes toutes faites du réseau. */
   catalogue?: NetworkCatalog;
   /** Les modèles de transcription proposés pour la voix (`GET /api/voix`). */
@@ -34,10 +35,12 @@ export default function ReglagesHerites(props: {
     if (n === 0) return "Tout est hérité";
     return n === 1 ? "1 réglage remplacé" : `${n} réglages remplacés`;
   };
-  const changer = (cle: Cle, valeur: string | number | boolean | string[] | undefined) => {
+  /** Le dernier refus, montré sur sa ligne. */
+  const [refus, setRefus] = createSignal<{ cle: Cle; texte: string } | null>(null);
+  const changer = async (cle: Cle, valeur: string | number | boolean | string[] | undefined) => {
     const a = agent();
-    if (a) props.onAgent(ecrire(a, cle, valeur));
-    else props.onProjet(ecrire(props.projet, cle, valeur));
+    const texte = await (a ? props.onAgent(ecrire(a, cle, valeur)) : props.onProjet(ecrire(props.projet, cle, valeur)));
+    setRefus(texte === null ? null : { cle, texte });
   };
 
   const controle = (r: Reglage, l: Lien) => {
@@ -65,6 +68,17 @@ export default function ReglagesHerites(props: {
         );
       case "nombre":
         return <Nombre {...commun} min={r.min ?? 0} valeur={e().valeur as number} onChange={(n) => changer(r.cle, n)} />;
+      case "secondes":
+        return (
+          <Nombre
+            {...commun}
+            min={r.min!}
+            max={10}
+            pas={0.1}
+            valeur={(e().valeur as number) / 1000}
+            onChange={(n) => changer(r.cle, Math.round(n * 1000))}
+          />
+        );
       case "limite":
         return (
           <LimitField
@@ -121,6 +135,7 @@ export default function ReglagesHerites(props: {
         aide={r.sorte === "domaines" ? "Un par ligne." : undefined}
         large={r.sorte === "listes"}
         sansChamp={r.sorte === "listes"}
+        refus={refus()?.cle === r.cle ? refus()!.texte : null}
         donnees={{
           "data-cle": r.cle,
           get "data-remplace"() {
@@ -159,7 +174,10 @@ export default function ReglagesHerites(props: {
           label="Niveau des réglages"
           valeur={niveau()}
           options={[{ valeur: "", libelle: "Projet, pour tous ses agents" }, ...props.agents.map((a) => ({ valeur: a.id, libelle: `Agent ${a.name}` }))]}
-          onChange={setNiveau}
+          onChange={(n) => {
+            setNiveau(n);
+            setRefus(null);
+          }}
         />
         <span class="small muted">{remplaces()}</span>
       </div>

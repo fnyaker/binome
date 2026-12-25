@@ -16,7 +16,11 @@ export default function NotifierAgent(props: { sync: ProjectSync; agents: AgentN
         <button
           class="notify-agent"
           aria-label={libelleNotifier(n())}
-          title={libelleNotifier(n())}
+          title={
+            n() === 0
+              ? "Rien de neuf : change quelque chose sur le canevas, puis préviens l'agent."
+              : "Envoie à l'agent, dans le fil, ce que tu as changé sur le canevas depuis la dernière fois."
+          }
           disabled={n() === 0}
           onClick={() => props.sync.notify(valide())}
         >

@@ -41,9 +41,13 @@ function Champ(props: {
               step="any"
               aria-label={props.nom}
               value={String(props.valeur)}
-              onChange={(e) =>
-                props.onChange(props.p.sorte === "nombre" ? e.currentTarget.valueAsNumber || 0 : e.currentTarget.value)
-              }
+              // À chaque frappe : « Appliquer » s'allume sans avoir à quitter le champ.
+              // Un nombre à moitié tapé (« - », « 1. ») attend sa suite.
+              onInput={(e) => {
+                if (props.p.sorte !== "nombre") props.onChange(e.currentTarget.value);
+                else if (!Number.isNaN(e.currentTarget.valueAsNumber)) props.onChange(e.currentTarget.valueAsNumber);
+              }}
+              onChange={(e) => props.p.sorte === "nombre" && props.onChange(e.currentTarget.valueAsNumber || 0)}
             />
           }
         >
@@ -143,54 +147,60 @@ export default function ReglagesCarte(props: {
   const [nom, setNom] = createSignal(lien()?.niveau === "livre" ? "" : (modele()?.nom ?? el()?.text ?? ""));
   const [description, setDescription] = createSignal("");
   const [commun, setCommun] = createSignal(false);
-  const [message, setMessage] = createSignal<string | null>(null);
-  const [erreur, setErreur] = createSignal<string | null>(null);
+  /** Le résultat du dernier geste, montré près du bouton pressé. */
+  type Geste = "maj" | "parametres" | "modele";
+  const [dit, setDit] = createSignal<{ geste: Geste; texte: string; erreur: boolean } | null>(null);
+  const Dit = (p: { geste: Geste }) => (
+    <Show when={dit()?.geste === p.geste && dit()}>
+      {(d) => (
+        <p class={d().erreur ? "error" : "muted small"} role={d().erreur ? "alert" : "status"}>
+          {d().texte}
+        </p>
+      )}
+    </Show>
+  );
+  // Les valeurs telles que la carte les a : ce qui en diffère se perdrait en fermant.
+  const [appliquees, setAppliquees] = createSignal(JSON.stringify(valeurs()));
+  const modifiees = () => JSON.stringify(valeurs()) !== appliquees();
+  const [abandon, setAbandon] = createSignal(false);
+  const fermer = () => {
+    if (!modifiees() || abandon()) return props.onClose();
+    setAbandon(true);
+    setDit({ geste: "parametres", texte: "Ces réglages ne sont pas appliqués : fermer encore une fois les perd.", erreur: true });
+  };
 
-  const agir = async (f: () => Promise<string>) => {
-    setErreur(null);
-    setMessage(null);
+  const agir = async (geste: Geste, f: () => Promise<string>) => {
+    setDit(null);
+    setAbandon(false);
     try {
-      setMessage(await f());
+      setDit({ geste, texte: await f(), erreur: false });
     } catch (e) {
-      setErreur(errorText(e));
+      setDit({ geste, texte: errorText(e), erreur: true });
     }
   };
   const appliquer = () =>
-    agir(async () => {
-      await api.modeles.regler(projet, props.id, { parametres: valeurs() });
+    agir("parametres", async () => {
+      const v = valeurs();
+      await api.modeles.regler(projet, props.id, { parametres: v });
+      setAppliquees(JSON.stringify(v));
       return "Appliqué.";
     });
   const mettreAJour = () =>
-    agir(async () => {
+    agir("maj", async () => {
       await api.modeles.regler(projet, props.id, { maj: true });
       return "Carte à jour. L'ancien code reste dans son historique.";
     });
   const garder = () =>
-    agir(async () => {
+    agir("modele", async () => {
       const niveau = commun() ? "commun" : "projet";
-      const r = await api.modeles.enregistrer(projet, {
-        carte: props.id,
-        nom: nom(),
-        description: description(),
-        niveau,
-      });
+      const r = await api.modeles.enregistrer(projet, { carte: props.id, nom: nom(), description: description(), niveau });
       await props.onChange();
       return `Modèle enregistré, version ${r.version}.`;
     });
 
   return (
-    <Modal title={`Réglages de la carte « ${el()?.text ?? ""} »`} wide onClose={props.onClose}>
+    <Modal title={`Réglages de la carte « ${el()?.text ?? ""} »`} wide onClose={fermer}>
       <div class="reglages-carte">
-        <Show when={erreur()}>
-          <p class="error" role="alert">
-            {erreur()}
-          </p>
-        </Show>
-        <Show when={message()}>
-          <p class="muted small" role="status">
-            {message()}
-          </p>
-        </Show>
         <Show when={lien()}>
           <div class="reglages-modele">
             <span class="muted small">
@@ -204,6 +214,7 @@ export default function ReglagesCarte(props: {
               </Show>
             </Show>
           </div>
+          <Dit geste="maj" />
         </Show>
         <Show when={(modele()?.parametres.length ?? 0) > 0}>
           <section>
@@ -240,7 +251,8 @@ export default function ReglagesCarte(props: {
               )}
             </For>
             <div class="actions">
-              <button class="primary" onClick={appliquer}>
+              <Dit geste="parametres" />
+              <button class="primary" disabled={!modifiees()} onClick={appliquer}>
                 Appliquer
               </button>
             </div>
@@ -271,6 +283,7 @@ export default function ReglagesCarte(props: {
             Disponible dans tous les projets
           </label>
           <div class="actions">
+            <Dit geste="modele" />
             <button disabled={!nom().trim()} onClick={garder}>
               Enregistrer le modèle
             </button>

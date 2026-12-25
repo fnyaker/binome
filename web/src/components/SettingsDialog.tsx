@@ -38,10 +38,6 @@ import SecretsSection from "./SecretsSection";
 import ServeursMcpSection from "./ServeursMcpSection";
 import VoixSection from "./VoixSection";
 
-const MODES_ECRITURE = [
-  { valeur: "direct", libelle: "Directement (annulable)" },
-  { valeur: "suggestion", libelle: "En suggestion à accepter" },
-];
 const THEMES = THEME_CHOICES.map((c) => ({ valeur: c.value, libelle: c.label }));
 const CONTENEURS = CONTAINER_CHOICES.map((c) => ({ valeur: c.value, libelle: c.label }));
 
@@ -101,6 +97,14 @@ export default function SettingsDialog(props: { onClose: () => void }) {
     return refus;
   };
 
+  /** Le dernier réglage que le moteur a refusé, montré sur sa ligne. */
+  const [refus, setRefus] = createSignal<{ nom: string; texte: string } | null>(null);
+  const refusDe = (nom: string) => (refus()?.nom === nom ? refus()!.texte : null);
+  const regler = async (nom: string, next: Settings) => {
+    const texte = await saveVerifie(next);
+    setRefus(texte === null ? null : { nom, texte });
+  };
+
   const general = (s: () => Settings) => (
     <Groupe>
       <Ligne nom="Ton nom">
@@ -131,16 +135,6 @@ export default function SettingsDialog(props: { onClose: () => void }) {
         </p>
       </Show>
       <Groupe titre="Travail des agents">
-        <Ligne nom="Les agents écrivent">
-          {(l) => (
-            <Choix
-              {...l}
-              valeur={s().writeMode}
-              options={MODES_ECRITURE}
-              onChange={(v) => save({ ...s(), writeMode: v as Settings["writeMode"] })}
-            />
-          )}
-        </Ligne>
         <Ligne nom="Échanges entre agents avant pause">
           {(l) => <Nombre {...l} min={1} valeur={s().relayLimit} onChange={(n) => save(withRelayLimit(s(), n))} />}
         </Ligne>
@@ -252,23 +246,23 @@ export default function SettingsDialog(props: { onClose: () => void }) {
             />
           )}
         </Ligne>
-        <Ligne nom="Domaines autorisés" aide="Un par ligne.">
+        <Ligne nom="Domaines autorisés" aide="Un par ligne." refus={refusDe("autorisés")}>
           {(l) => (
             <DomainesField
               {...l}
               label="Domaines autorisés"
               value={s().networkAllow}
-              onChange={(networkAllow) => save({ ...s(), networkAllow })}
+              onChange={(networkAllow) => regler("autorisés", { ...s(), networkAllow })}
             />
           )}
         </Ligne>
-        <Ligne nom="Domaines bloqués" aide="Un par ligne.">
+        <Ligne nom="Domaines bloqués" aide="Un par ligne." refus={refusDe("bloqués")}>
           {(l) => (
             <DomainesField
               {...l}
               label="Domaines bloqués"
               value={s().networkBlock}
-              onChange={(networkBlock) => save({ ...s(), networkBlock })}
+              onChange={(networkBlock) => regler("bloqués", { ...s(), networkBlock })}
             />
           )}
         </Ligne>
@@ -331,7 +325,7 @@ export default function SettingsDialog(props: { onClose: () => void }) {
         onChange={(extraFolders) => saveVerifie({ ...s(), extraFolders })}
       />
       <Groupe titre="Fichiers déposés">
-        <Ligne nom="Dossier des fichiers déposés" aide="Dans le dossier de travail du projet.">
+        <Ligne nom="Dossier des fichiers déposés" aide="Dans le dossier de travail du projet." refus={refusDe("dépôt")}>
           {(l) => (
             <input
               {...l}
@@ -340,7 +334,7 @@ export default function SettingsDialog(props: { onClose: () => void }) {
               onChange={(e) => {
                 const next = withDropFolder(s(), e.currentTarget.value);
                 e.currentTarget.value = next.dropFolder;
-                if (next !== s()) void save(next);
+                if (next !== s()) void regler("dépôt", next);
               }}
             />
           )}
@@ -390,7 +384,7 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                   <Match when={id === "cartes"}>{cartes(s)}</Match>
                   <Match when={id === "dossiers"}>{dossiers(s)}</Match>
                   <Match when={id === "voix"}>
-                    <VoixSection settings={s()} save={save} />
+                    <VoixSection settings={s()} save={saveVerifie} />
                   </Match>
                   <Match when={id === "images"}>
                     <CapturesSection settings={s()} save={save} />

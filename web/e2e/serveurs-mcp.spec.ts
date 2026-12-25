@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { reglages as ouvrir, reglagesProjet } from "./rubriques";
 
@@ -62,4 +65,40 @@ test("on propose un serveur MCP, puis le projet en colle un et choisit ses agent
   const projet = projets.find((p: { name: string }) => p.name === "Atelier CAO");
   expect(projet.mcpServers.map((s: { name: string }) => s.name)).toEqual(["atelier"]);
   expect(projet.agents[0].mcp).toEqual(["cao", "atelier"]);
+});
+
+test("essayer un serveur montre ses outils, ou pourquoi il ne marche pas", async ({ page }) => {
+  // Un petit serveur MCP : une ligne JSON par message.
+  const script = join(mkdtempSync(join(tmpdir(), "binome-e2e-mcp-")), "serveur.js");
+  writeFileSync(
+    script,
+    `require("readline").createInterface({ input: process.stdin }).on("line", (l) => {
+      const { id, method } = JSON.parse(l);
+      const result = method === "initialize"
+        ? { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "essai", version: "1" } }
+        : { tools: [{ name: "percer", description: "Perce la pièce", inputSchema: { type: "object" } }] };
+      if (id !== undefined) console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));
+    });`,
+  );
+  await page.goto("/#token=e2e");
+  const section = (await ouvrir(page, "Serveurs MCP")).locator("section.serveurs-mcp");
+  await section.getByRole("button", { name: "Ajouter un serveur" }).click();
+  const commande = section.getByLabel("Commande", { exact: true });
+  await section.getByLabel("Nom").fill("perceuse");
+  await commande.fill("binome-commande-absente");
+  await section.getByRole("button", { name: "Essayer la connexion" }).click();
+  await expect(section.getByRole("alert")).toContainText("« binome-commande-absente » n'est pas installé sur ce PC.");
+  await commande.fill(`${process.execPath} ${script}`);
+  await section.getByRole("button", { name: "Essayer la connexion" }).click();
+  await expect(section.locator(".essai-mcp")).toContainText("Ça marche : 1 outil.");
+  await expect(section.locator(".essai-mcp li")).toHaveText("percer Perce la pièce");
+  await section.getByRole("button", { name: "Enregistrer le serveur" }).click();
+
+  // Enregistré, il s'essaie depuis sa ligne ; le retirer demande deux fois.
+  await section.getByRole("button", { name: "Essayer perceuse" }).click();
+  await expect(section.locator(".essai-mcp")).toContainText("Ça marche");
+  await section.getByRole("button", { name: "Retirer perceuse" }).click();
+  await expect(section.locator("[data-serveur=perceuse]")).toBeVisible();
+  await section.getByRole("button", { name: "Retirer pour de bon" }).click();
+  await expect(section.locator("[data-serveur=perceuse]")).toHaveCount(0);
 });

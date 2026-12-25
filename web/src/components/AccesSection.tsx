@@ -1,9 +1,9 @@
 import { For, Show, createResource, createSignal, onCleanup } from "solid-js";
 
-import { etapes, grouper, nomPropose, vuIlYA } from "../acces";
+import { grouper, manque, nomPropose, nouveau, vuIlYA } from "../acces";
 import { type AccesDistant, type AppareilAssocie, type CodeAcces, type EtatAcces, api } from "../api";
 import { errorText } from "../dossiers";
-import { Choix, Nombre } from "./Champs";
+import { Choix, Confirmer, Nombre } from "./Champs";
 import Ligne, { Groupe } from "./Ligne";
 
 const MODES: { valeur: AccesDistant["mode"]; libelle: string }[] = [
@@ -14,7 +14,8 @@ const MODES: { valeur: AccesDistant["mode"]; libelle: string }[] = [
 /** Rubrique « Accès depuis un téléphone » : l'ouvrir, associer un appareil,
  * le retirer (docs/acces-distant.md). Elle n'existe que sur le PC. */
 export default function AccesSection() {
-  const [etat, { mutate }] = createResource(() => api.acces());
+  const [etat, { mutate, refetch }] = createResource(() => api.acces());
+  const [fait, setFait] = createSignal<string | null>(null);
   const [erreur, setErreur] = createSignal<string | null>(null);
   const [occupe, setOccupe] = createSignal(false);
   const [code, setCode] = createSignal<CodeAcces | null>(null);
@@ -30,6 +31,7 @@ export default function AccesSection() {
 
   const agir = async (f: () => Promise<EtatAcces | void>) => {
     setErreur(null);
+    setFait(null);
     setOccupe(true);
     try {
       const e = await f();
@@ -52,14 +54,18 @@ export default function AccesSection() {
     agir(async () => {
       fermerCode();
       const c = await api.codeAcces();
-      const avant = etat()?.appareils.length;
+      const avant = etat()?.appareils ?? [];
       const fin = Date.now() + c.secondes * 1000;
       setCode(c);
       // Le code disparaît dès que l'appareil est associé, ou qu'il est périmé.
       suivi = setInterval(async () => {
         const e = await api.acces().catch(() => undefined);
         if (e) mutate(e);
-        if (Date.now() > fin || (e && e.appareils.length !== avant)) fermerCode();
+        const venu = e && nouveau(avant, e.appareils);
+        if (venu) setFait(`« ${venu.nom} » est associé.`);
+        else if (Date.now() > fin) setFait("Le code n'est plus valable : demandes-en un autre.");
+        else return;
+        fermerCode();
       }, 2000);
     });
 
@@ -79,12 +85,22 @@ export default function AccesSection() {
         />
         Peut changer les réglages
       </label>
-      <button class="petit discret" disabled={occupe()} onClick={() => agir(() => api.retirerAppareil(a.id))}>
-        Retirer
-      </button>
+      <Confirmer
+        nom="Retirer"
+        titre={`Retirer ${a.nom}`}
+        confirme="Retirer pour de bon"
+        disabled={occupe()}
+        onOui={() =>
+          void agir(async () => {
+            const e = await api.retirerAppareil(a.id);
+            setFait(`« ${a.nom} » n'a plus accès à ce PC.`);
+            return e;
+          })
+        }
+      />
     </li>
   );
-  const lu = () => (etat.error ? undefined : etat());
+  const lu = () => (etat.error ? undefined : etat.latest);
 
   return (
     <section class="acces">
@@ -93,9 +109,15 @@ export default function AccesSection() {
           {(e) => {
             const m = () => mode() ?? e().reglages.mode;
             const ouvert = () => e().adresse !== null;
+            const absent = () => (!ouvert() && m() === "tailscale" ? manque(e().tailscale) : null);
+            const sansReseau = () => !ouvert() && m() === "certificat" && e().adresses.length === 0;
+            const pret = () => absent() === null && !sansReseau();
             return (
               <>
-                <Ligne nom="Comment le téléphone joint ce PC" aide={m() === "tailscale" ? etapes(e().tailscale) : undefined}>
+                <Ligne
+                  nom="Comment le téléphone joint ce PC"
+                  aide={m() === "tailscale" ? "Tailscale relie tes appareils entre eux, chez toi comme dehors. Gratuit pour un usage personnel." : undefined}
+                >
                   {(l) => (
                     <Choix
                       {...l}
@@ -109,6 +131,32 @@ export default function AccesSection() {
                     />
                   )}
                 </Ligne>
+                <Show when={absent()}>
+                  {(quoi) => (
+                    <div class="acces-etapes">
+                      <ol>
+                        <Show when={quoi() === "installer"}>
+                          <li>
+                            Installe Tailscale sur ce PC et sur le téléphone :{" "}
+                            <a href="https://tailscale.com/download" target="_blank" rel="noreferrer">
+                              tailscale.com/download
+                            </a>
+                          </li>
+                        </Show>
+                        <li>
+                          Connecte-le sur les deux, avec le même compte (sur ce PC : <span class="mono">sudo tailscale up</span>).
+                        </li>
+                      </ol>
+                      <button class="petit" disabled={etat.loading} onClick={() => void refetch()}>
+                        {etat.loading ? "Vérification…" : "C'est fait, vérifier"}
+                      </button>
+                    </div>
+                  )}
+                </Show>
+                <Show when={sansReseau()}>
+                  <p class="acces-note">Ce PC n'est sur aucun réseau local : connecte-le au même Wi-Fi que le téléphone.</p>
+                </Show>
+                <Show when={pret()}>
                 <Ligne nom={m() === "tailscale" ? "Nom de ce PC dans Tailscale" : "Adresse de ce PC sur le réseau"}>
                   {(l) => (
                     <input
@@ -126,9 +174,10 @@ export default function AccesSection() {
                     <Nombre {...l} min={0} max={8} disabled={ouvert()} valeur={apercus() ?? e().reglages.apercus} onChange={setApercus} />
                   )}
                 </Ligne>
+                </Show>
                 <Show when={ouvert() && m() === "certificat"}>
                   <p class="acces-note">
-                    Une fois par téléphone : ouvre <span class="mono">{e().adresse}/certificat-binome.crt</span> malgré l'avertissement,
+                    Une fois par téléphone, avant de l'associer : ouvre-y <span class="mono">{e().adresse}/certificat-binome.crt</span> malgré l'avertissement,
                     puis installe ce certificat dans ses réglages de sécurité.
                   </p>
                 </Show>
@@ -149,6 +198,11 @@ export default function AccesSection() {
                       </p>
                     )}
                   </Show>
+                  <Show when={fait()}>
+                    <p class="small" role="status">
+                      {fait()}
+                    </p>
+                  </Show>
                   <Show when={erreur() ?? e().erreur}>
                     {(t) => (
                       <p class="error small" role="alert">
@@ -159,8 +213,8 @@ export default function AccesSection() {
                   <Show
                     when={ouvert()}
                     fallback={
-                      <button class="primaire" disabled={occupe()} onClick={() => regler(e(), true)}>
-                        Ouvrir l'accès
+                      <button class="primaire" disabled={occupe() || !pret()} onClick={() => regler(e(), true)}>
+                        {occupe() ? "Ouverture…" : "Ouvrir l'accès"}
                       </button>
                     }
                   >
@@ -190,7 +244,14 @@ export default function AccesSection() {
           }}
         </Show>
       </Groupe>
-      <Show when={(lu()?.appareils.length ?? 0) > 0}>
+      <Show
+        when={(lu()?.appareils.length ?? 0) > 0}
+        fallback={
+          <Show when={lu()?.adresse && !code()}>
+            <p class="acces-note">Aucun appareil associé : personne n'entre encore.</p>
+          </Show>
+        }
+      >
         <Groupe nu titre="Appareils associés">
           <ul class="liste-reglages">
             <For each={lu()!.appareils}>{ligne}</For>

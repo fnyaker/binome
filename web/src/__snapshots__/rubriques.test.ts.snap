@@ -7,7 +7,6 @@ exports[`rubriques des deux fenêtres > application, sur le PC : le plan 1`] = `
   Accent | couleur
 Agents et modèles [agents, agent]
   Harness | modèle effort contexte max compacter détection par défaut claude codex opencode
-  Les agents écrivent | suggestion directe
   Échanges entre agents avant pause | relais garde-fou
   Sous-agents par agent | 
   Délai des observations (ms) | 
@@ -47,22 +46,21 @@ Dossiers et sauvegardes [dossiers, dossier]
   Dossier des sauvegardes | 
   Projets sauvegardés | restaurer sauvegarder maintenant effacer
 Voix [voix, voix]
-  Transcription | dicter micro whisper
-  Modèle | transcription
-  Langue | 
-  Envoyer le texte dicté sans attendre | automatique
-  Maintenir pour parler | raccourci touche clavier
-  Silence qui finit une demande (ms) | conversation
-  Délai pour annuler l'envoi (ms) | conversation
-  Condenseur | conversation hésitations
-  Pendant qu'un agent travaille | conversation interrompre
-  Sensibilité du micro | 
+  Transcription | dicter micro whisper outils de dictée du pc détection couper
+  Modèles de transcription | installer télécharger
+  Modèle utilisé | transcription
+  Dossier des modèles | 
+  Langue | dicter
+  Envoyer le message aussitôt dicté | automatique
+  Maintenir pour parler | raccourci touche clavier dicter
+  Silence qui finit une demande (secondes) | conversation converser
+  Temps pour annuler l'envoi (secondes) | conversation délai converser
+  Sensibilité du micro | conversation converser
+  Si l'agent travaille quand tu parles | conversation interrompre converser
+  Retirer les hésitations avec | conversation condenseur ollama converser
   Dire pour arrêter les agents | commande vocale
   Dire pour garder la demande ouverte | commande vocale
   Dire pour oublier la demande | commande vocale
-  Modèles de transcription | installer télécharger
-  Dossier des modèles | 
-  Outils de dictée du PC | détection
 Images et captures [images, image]
   Taille d'une image (Mo) | 
   Images par message | 
@@ -72,7 +70,7 @@ Images et captures [images, image]
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas
-  Notification quand une approbation attend | alerte navigateur
+  Me prévenir quand les agents ont fini ou m'attendent | notification alerte approbation accord avis navigateur
   Accès depuis un téléphone | tailscale certificat qr associer appareil https distant"
 `;
 
@@ -83,7 +81,6 @@ exports[`rubriques des deux fenêtres > application, à distance : le plan 1`] =
   Accent | couleur
 Agents et modèles [agents, agent]
   Harness | modèle effort contexte max compacter détection par défaut claude codex opencode
-  Les agents écrivent | suggestion directe
   Échanges entre agents avant pause | relais garde-fou
   Sous-agents par agent | 
   Délai des observations (ms) | 
@@ -123,22 +120,21 @@ Dossiers et sauvegardes [dossiers, dossier]
   Dossier des sauvegardes | 
   Projets sauvegardés | restaurer sauvegarder maintenant effacer
 Voix [voix, voix]
-  Transcription | dicter micro whisper
-  Modèle | transcription
-  Langue | 
-  Envoyer le texte dicté sans attendre | automatique
-  Maintenir pour parler | raccourci touche clavier
-  Silence qui finit une demande (ms) | conversation
-  Délai pour annuler l'envoi (ms) | conversation
-  Condenseur | conversation hésitations
-  Pendant qu'un agent travaille | conversation interrompre
-  Sensibilité du micro | 
+  Transcription | dicter micro whisper outils de dictée du pc détection couper
+  Modèles de transcription | installer télécharger
+  Modèle utilisé | transcription
+  Dossier des modèles | 
+  Langue | dicter
+  Envoyer le message aussitôt dicté | automatique
+  Maintenir pour parler | raccourci touche clavier dicter
+  Silence qui finit une demande (secondes) | conversation converser
+  Temps pour annuler l'envoi (secondes) | conversation délai converser
+  Sensibilité du micro | conversation converser
+  Si l'agent travaille quand tu parles | conversation interrompre converser
+  Retirer les hésitations avec | conversation condenseur ollama converser
   Dire pour arrêter les agents | commande vocale
   Dire pour garder la demande ouverte | commande vocale
   Dire pour oublier la demande | commande vocale
-  Modèles de transcription | installer télécharger
-  Dossier des modèles | 
-  Outils de dictée du PC | détection
 Images et captures [images, image]
   Taille d'une image (Mo) | 
   Images par message | 
@@ -148,14 +144,13 @@ Images et captures [images, image]
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas
-  Notification quand une approbation attend | alerte navigateur"
+  Me prévenir quand les agents ont fini ou m'attendent | notification alerte approbation accord avis navigateur"
 `;
 
 exports[`rubriques des deux fenêtres > projet : le plan 1`] = `
 "Agents [agents, agent]
   Agents du projet | nom modèle effort contexte compacter dupliquable dossiers défaut ajouter retirer harness
 Comportement [comportement, reglages]
-  Écriture des agents | hériter remplacer
   Conteneurs | hériter remplacer
   Échanges entre agents avant pause | hériter remplacer
   Sous-agents par agent | hériter remplacer
@@ -179,11 +174,11 @@ Comportement [comportement, reglages]
   Voix : transcription | hériter remplacer
   Voix : modèle | hériter remplacer
   Voix : langue | hériter remplacer
-  Voix : envoi automatique | hériter remplacer
-  Conversation : silence qui finit une demande (ms) | hériter remplacer
-  Conversation : délai pour annuler l'envoi (ms) | hériter remplacer
-  Conversation : condenseur | hériter remplacer
-  Conversation : pendant le travail d'un agent | hériter remplacer
+  Voix : envoyer le message aussitôt dicté | hériter remplacer
+  Conversation : silence qui finit une demande (secondes) | hériter remplacer
+  Conversation : temps pour annuler l'envoi (secondes) | hériter remplacer
+  Conversation : retirer les hésitations avec | hériter remplacer
+  Conversation : si l'agent travaille quand tu parles | hériter remplacer
   Conversation : sensibilité du micro | hériter remplacer
   Réseau des cartes | hériter remplacer
   Historique du code des cartes | hériter remplacer

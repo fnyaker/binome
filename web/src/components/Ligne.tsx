@@ -58,6 +58,8 @@ export default function Ligne(props: {
   /** Le contenu a ses propres étiquettes (des cases, un bouton). */
   sansChamp?: boolean;
   etat?: JSX.Element;
+  /** Pourquoi la dernière valeur a été refusée. */
+  refus?: string | null;
   /** Des attributs `data-…` de la ligne. */
   donnees?: Record<`data-${string}`, string | boolean>;
   children: (l: Lien) => JSX.Element;
@@ -81,6 +83,11 @@ export default function Ligne(props: {
       <div class="ligne-controle">{props.children(lien())}</div>
       <Show when={props.etat}>
         <div class="ligne-etat">{props.etat}</div>
+      </Show>
+      <Show when={props.refus}>
+        <p class="ligne-refus error small" role="alert">
+          {props.refus}
+        </p>
       </Show>
     </div>
   );

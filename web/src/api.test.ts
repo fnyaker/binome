@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type ExtraFolder, type Settings, actorColor, api, auditQuery, localActor, sessionToken, setLocalName, wsUrl } from "./api";
+import { type ExtraFolder, type ServeurMcp, type Settings, actorColor, api, auditQuery, garderJeton, localActor, sessionToken, setLocalName, wsUrl } from "./api";
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -338,13 +338,23 @@ describe("voix", () => {
   });
 });
 
+describe("jeton d'un autre appareil", () => {
+  it("vide tant qu'il n'est pas associé, gardé ensuite", () => {
+    localStorage.clear();
+    expect(sessionToken({ protocol: "https:" })).toBe("");
+    garderJeton("tel");
+    expect(sessionToken({ protocol: "https:" })).toBe("tel");
+    localStorage.clear();
+  });
+});
+
 describe("cartes", () => {
   it("appelle les routes d'une carte", async () => {
     sessionStorage.setItem("binome.token", "tok");
     const fetch = vi.fn(async () => new Response(JSON.stringify({ ok: 1 }), { status: 200 }));
     vi.stubGlobal("fetch", fetch);
     await api.carte.adresse("p 1", "c/1", "127.0.0.1:7070", "papier");
-    await api.carte.adresse("p1", "c1", "localhost:7070", null);
+    await api.carte.adresse("p1", "c1", "localhost:7070", null, 2);
     await api.carte.erreur("p1", "c1", { message: "x", champ: "js" });
     await api.carte.modifier("p1", "c1", "n1", { texte: "t" });
     await api.carte.demander("p1", "c1", "Combien ?", "Critique");
@@ -358,7 +368,7 @@ describe("cartes", () => {
     const calls = fetch.mock.calls as unknown as [string, RequestInit][];
     expect(calls.map((c) => [c[0], c[1].method ?? "GET", c[1].body])).toEqual([
       ["/api/projects/p%201/cartes/c%2F1/adresse?hote=127.0.0.1%3A7070&theme=papier", "GET", undefined],
-      ["/api/projects/p1/cartes/c1/adresse?hote=localhost%3A7070", "GET", undefined],
+      ["/api/projects/p1/cartes/c1/adresse?hote=localhost%3A7070&gels=2", "GET", undefined],
       ["/api/projects/p1/cartes/c1/erreurs", "POST", JSON.stringify({ message: "x", champ: "js" })],
       ["/api/projects/p1/cartes/c1/modifier", "POST", JSON.stringify({ element: "n1", champs: { texte: "t" } })],
       ["/api/projects/p1/cartes/c1/demander", "POST", JSON.stringify({ question: "Combien ?", agent: "Critique" })],
@@ -406,6 +416,55 @@ describe("cartes", () => {
     await expect(api.deposer("p1", fichier, "g.bin")).rejects.toThrow(/^Fichier trop gros : 2,0 Gio au plus\.$/);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
     await expect(api.deposer("p1", fichier, "g.bin")).rejects.toThrow(/^Erreur 502$/);
+  });
+
+  it("liste, lance et arrête les recettes, et lit leur journal", async () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response('{"recettes":{}}', { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(api.recettes.lister("p 1")).resolves.toEqual({ recettes: {} });
+    await api.recettes.lancer("p1", "montrer");
+    await api.recettes.arreter("p1", "montrer");
+    await expect(api.recettes.journal("p1", "montrer")).resolves.toBe('{"recettes":{}}');
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "/api/projects/p%201/recettes",
+      "/api/projects/p1/recettes/montrer/lancer",
+      "/api/projects/p1/recettes/montrer/arreter",
+      "/api/projects/p1/recettes/montrer/journal",
+    ]);
+    expect(fetch.mock.calls[1][1]).toMatchObject({ method: "POST", body: "{}" });
+    expect(fetch.mock.calls[2][1]).toMatchObject({ method: "POST", body: "{}" });
+    expect(fetch.mock.calls[3][1]).toEqual({ headers: { "x-binome-token": "tok" } });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Rien de lancé.", { status: 409 })));
+    await expect(api.recettes.journal("p1", "montrer")).rejects.toThrow(/^Rien de lancé\.$/);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
+    await expect(api.recettes.journal("p1", "montrer")).rejects.toThrow(/^Erreur 502$/);
+  });
+
+  it("propose, définit et photographie les recettes d'un projet", async () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetch);
+    await api.recettes.proposer("p 1");
+    await api.recettes.proposer("p1", "web");
+    await api.recettes.definir("p1", "a b", { commande: "node s.js", dossier: "web", port: 3000 });
+    expect(fetch.mock.calls.map(([url, init]) => [url, init.method, init.body])).toEqual([
+      ["/api/projects/p%201/recettes/proposer", "POST", "{}"],
+      ["/api/projects/p1/recettes/proposer", "POST", '{"dossier":"web"}'],
+      ["/api/projects/p1/recettes/a%20b", "PUT", '{"commande":"node s.js","dossier":"web","port":3000}'],
+    ]);
+
+    const image = vi.fn(async (_url: string, _init: RequestInit) => new Response("octets", { status: 200 }));
+    vi.stubGlobal("fetch", image);
+    await expect((await api.recettes.capture("p1", "montrer", "telephone")).text()).resolves.toBe("octets");
+    expect(image.mock.calls[0]).toEqual([
+      "/api/projects/p1/recettes/montrer/capture?taille=telephone",
+      { method: "POST", headers: { "x-binome-token": "tok" } },
+    ]);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Aucun navigateur.", { status: 409 })));
+    await expect(api.recettes.capture("p1", "montrer", "telephone")).rejects.toThrow(/^Aucun navigateur\.$/);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
+    await expect(api.recettes.capture("p1", "montrer", "telephone")).rejects.toThrow(/^Erreur 502$/);
   });
 
   it("envoie et relit les images et les captures", async () => {
@@ -469,5 +528,16 @@ describe("cartes", () => {
     // Un 200 sans corps (retour à une version) aussi.
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 200 })));
     await expect(api.carte.retour("p1", "c1", 1, "M")).resolves.toBeUndefined();
+  });
+
+  it("essaie un serveur MCP, et s'arrête sur demande", async () => {
+    const fetch = vi.fn(async () => new Response('{"outils":[]}', { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const serveur = { name: "perceuse" } as ServeurMcp;
+    const { signal } = new AbortController();
+    await expect(api.essayerServeur(serveur, "p1", signal)).resolves.toEqual({ outils: [] });
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect([init.method, url, init.body]).toEqual(["POST", "/api/serveurs-mcp/essai", '{"serveur":{"name":"perceuse"},"projet":"p1"}']);
+    expect(init.signal).toBe(signal);
   });
 });

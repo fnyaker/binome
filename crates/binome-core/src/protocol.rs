@@ -102,6 +102,25 @@ pub enum ClientMsg {
         #[serde(default)]
         all: bool,
     },
+    /// L'avis de l'humain sur l'aperçu d'une recette (voir `docs/apercu.md`) :
+    /// il devient un message du fil pour l'agent concerné.
+    Avis {
+        recette: String,
+        choix: ChoixAvis,
+        #[serde(default)]
+        texte: String,
+        #[serde(default)]
+        images: Vec<ImageRef>,
+    },
+}
+
+/// Ce que l'humain pense d'un aperçu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChoixAvis {
+    Bon,
+    Changer,
+    Annuler,
 }
 
 /// Ce qu'arrête l'arrêt d'urgence.
@@ -178,6 +197,15 @@ pub enum ServerMsg {
     /// Le projet n'est plus disponible (supprimé) : le client se déconnecte.
     Closed {
         reason: String,
+    },
+    /// Un agent vient d'écrire dans le document : la mise à jour est déjà
+    /// partie. `avant` et `apres` sont les versions du document autour d'elle,
+    /// de quoi la montrer et l'annuler.
+    Ecriture {
+        actor: Actor,
+        summary: String,
+        avant: Vec<Version>,
+        apres: Vec<Version>,
     },
     /// Conversation en cours, envoyée juste après `welcome`.
     History {
@@ -265,6 +293,14 @@ pub enum ServerMsg {
         agent_id: String,
         images: Option<bool>,
     },
+}
+
+/// Une version du document : le dernier changement d'un pair Loro. Le pair
+/// voyage en texte, il dépasse les entiers de JavaScript.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Version {
+    pub peer: String,
+    pub counter: i32,
 }
 
 /// Les fichiers d'une carte qui ont changé.
@@ -570,6 +606,18 @@ pub struct Peer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_opinion_on_a_preview() {
+        let m: ClientMsg =
+            serde_json::from_str(r#"{"type":"avis","recette":"montrer","choix":"changer"}"#)
+                .unwrap();
+        assert!(matches!(
+            m,
+            ClientMsg::Avis { ref recette, choix: ChoixAvis::Changer, ref texte, ref images }
+                if recette == "montrer" && texte.is_empty() && images.is_empty()
+        ));
+    }
 
     #[test]
     fn frames_round_trip() {

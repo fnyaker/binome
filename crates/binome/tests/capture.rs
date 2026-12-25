@@ -108,7 +108,17 @@ async fn a_capture_waits_in_the_page_of_the_open_project() {
 
     // Aucun projet ouvert : le moteur refuse, la commande le répète.
     let o = capture(data.path(), bin.path(), &[]).await;
-    assert!(erreur(&o).contains("Aucun projet ouvert"), "{o:?}");
+    let dit = erreur(&o);
+    assert!(dit.contains("Aucun projet ouvert"), "{dit}");
+    // L'image déjà prise n'est pas perdue.
+    let gardee = dit
+        .split("L'image est gardée : ")
+        .nth(1)
+        .expect("où elle est");
+    let gardee = gardee.trim().trim_end_matches('.');
+    let octets = std::fs::read(gardee).unwrap();
+    std::fs::remove_file(gardee).unwrap();
+    assert_eq!(octets, b"\x89PNG\r\n\x1a\nimage");
 
     let http = reqwest::Client::builder().no_proxy().build().unwrap();
     let projet: Value = http
@@ -186,7 +196,8 @@ async fn a_capture_waits_in_the_page_of_the_open_project() {
         &["--fichier", image.to_str().unwrap()],
     )
     .await;
-    assert!(erreur(&o).contains("SVG"), "{o:?}");
+    let dit = erreur(&o);
+    assert!(dit.contains("SVG") && !dit.contains("gardée"), "{dit}");
 
     // Un moteur arrêté brutalement laisse son annonce : dit clairement aussi.
     drop(moteur);

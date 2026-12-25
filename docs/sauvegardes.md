@@ -68,6 +68,9 @@ agent.
    prévenues), son dossier part dans la corbeille pour 30 jours et la copie
    prend sa place d'un seul renommage.
 
+« Annuler cette restauration », affiché aussitôt après, remet l'état sauvegardé
+à l'étape 2.
+
 Un projet supprimé reste dans la liste et revient de la même façon. Une
 sauvegarde faite sans les fichiers du projet laisse ceux d'aujourd'hui.
 

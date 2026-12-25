@@ -96,6 +96,9 @@ une idée gardée au plan ou au kanban, sans la réaliser.
 | Sensibilité (`voiceSensitivity`) | `normal` | oui | `low`, `normal`, `high` |
 | Phrases qui commandent (`voiceWords`) | § 2 | non | `{ stop, wait, cancel }` |
 
+L'interface montre les deux délais en secondes ; le JSON les garde en
+millisecondes.
+
 La conversation demande la transcription par Binome (`voiceEngine` : `binome`)
 et un modèle installé. Elle prend les réglages du moment où elle s'ouvre.
 

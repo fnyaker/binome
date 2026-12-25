@@ -13,7 +13,8 @@
 # pas.
 exclude_globs = [
     "crates/binome/src/main.rs",
-    "crates/binome-agents/src/bin/binome-faux-harness.rs",
+    # Le serveur le compile aussi, par « ../binome-agents » : le chemin varie.
+    "**/binome-faux-harness.rs",
     "crates/binome-server/src/bin/binome-pont-test.rs",
     "crates/binome-voix/src/moteurs.rs",
 ]

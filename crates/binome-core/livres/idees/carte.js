@@ -1,10 +1,10 @@
 // Idées : chacune est une clé d'état « idee:<id> » (voir l'aide du modèle).
 // La conversation vocale en ajoute en mode « Noter ».
 const TRIS = [
-  { id: "nouvelle", nom: "À trier" },
-  { id: "garder", nom: "Gardées", geste: "Garder" },
-  { id: "plus-tard", nom: "Plus tard", geste: "Plus tard" },
-  { id: "ecartee", nom: "Écartées", geste: "Écarter" },
+  { id: "nouvelle", nom: "À trier", vide: "Écris une idée ci-dessus, ou dis-la à voix haute avec « Converser », mode Noter." },
+  { id: "garder", nom: "Gardées", geste: "Garder", vide: "Les idées à garder arrivent ici ; tu peux ensuite les confier à l'agent." },
+  { id: "plus-tard", nom: "Plus tard", geste: "Plus tard", vide: "Les idées à revoir plus tard attendent ici." },
+  { id: "ecartee", nom: "Écartées", geste: "Écarter", vide: "Les idées écartées restent ici jusqu'à ce que tu les effaces." },
 ];
 const zone = document.getElementById("idees");
 const filtres = document.getElementById("filtres");
@@ -36,14 +36,22 @@ function ligne(i) {
   if (i.tri === "garder")
     actions.append(
       bouton(
-        "Confier à l'agent",
-        (e) => {
-          e.currentTarget.disabled = true;
-          void binome.demander(`J'ai gardé cette idée : « ${i.texte} ». Ajoute-la au plan ou au kanban du projet, sans la réaliser.`);
+        i.confiee ? "Confiée à l'agent" : "Confier à l'agent",
+        async (e) => {
+          const b = e.currentTarget;
+          b.disabled = true;
+          try {
+            await binome.demander(`J'ai gardé cette idée : « ${i.texte} ». Ajoute-la au plan ou au kanban du projet, sans la réaliser.`);
+            await binome.etat.ecrire(i.cle, { ...binome.etat.lire(i.cle), confiee: true });
+          } catch (erreur) {
+            b.disabled = false;
+            b.after(element("span", { className: "refus", textContent: erreur.message }));
+          }
         },
         "small primary",
       ),
     );
+  if (i.tri === "garder" && i.confiee) actions.lastElementChild.disabled = true;
   if (i.tri === "ecartee") actions.append(bouton("Effacer", () => binome.etat.ecrire(i.cle, null), "small danger"));
   li.append(actions);
   return li;
@@ -64,7 +72,8 @@ function dessiner() {
   );
   const visibles = liste.filter((i) => i.tri === montre);
   zone.replaceChildren(...visibles.map(ligne));
-  vide.textContent = visibles.length ? "" : "Rien ici.";
+  vide.textContent = visibles.length ? "" : TRIS.find((t) => t.id === montre).vide;
+  vide.hidden = visibles.length > 0;
 }
 
 document.getElementById("ajout").onsubmit = (e) => {

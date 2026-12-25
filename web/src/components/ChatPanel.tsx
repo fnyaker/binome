@@ -20,9 +20,11 @@ import {
   recipients,
   unreadCounts,
 } from "../chat";
+import type { AvisAttendu } from "../apercu";
+import { etroite } from "../ecran";
 import { etapes, outilsDe, texteDe } from "../activite";
 import { commandesDe, completeCommand, insertCommand } from "../contexte";
-import { fichiersDe, imagesDe, porteDesFichiers } from "../fichiers";
+import { avisDossiers, dossiersDe, fichiersDe, imagesDe, porteDesFichiers } from "../fichiers";
 import { dictee, remettre } from "../conversation";
 import { Inline, parseMarkdown } from "../markdown";
 import { permissionLabel } from "../securite";
@@ -33,7 +35,7 @@ import { BoutonsImage, ImagesJointes, TemoinPartage, creerCaptures } from "./Cap
 import Icone from "./Icone";
 import ImageJointe from "./ImageJointe";
 import Conversation from "./Conversation";
-import Micro from "./Micro";
+import Micro, { AppelDuMicro } from "./Micro";
 
 const hour = (at: string) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
@@ -136,6 +138,20 @@ export function PermissionCard(props: { permission: Permission; sync: ProjectSyn
   );
 }
 
+/** Un agent attend l'avis de l'humain sur l'aperçu : de quoi y aller. */
+export function AvisCard(props: { avis: AvisAttendu; onVoir: () => void }) {
+  return (
+    <div class="permission-card avis-card" role="group" aria-label="Avis demandé">
+      <span>
+        <strong>{props.avis.nom}</strong> attend ton avis.
+      </span>
+      <button class="small primary" onClick={props.onVoir}>
+        Voir l'aperçu
+      </button>
+    </div>
+  );
+}
+
 function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSync; permissions: Permission[]; canevas: string }) {
   const m = () => props.m;
   return (
@@ -215,6 +231,9 @@ export default function ChatPanel(props: {
   onToggle: () => void;
   /** Demande « Demander à l'agent » : éléments à joindre ; `n` change à chaque demande. */
   attach?: { n: number; items: ContextItem[] } | null;
+  /** Les avis que des agents attendent sur l'aperçu. */
+  avis: AvisAttendu[];
+  onVoirApercu: (a: AvisAttendu) => void;
   /** Projet archivé : les agents ne travaillent pas. */
   archived?: boolean;
   /** Le canevas affiché : une image du fil s'y pose. */
@@ -265,7 +284,7 @@ export default function ChatPanel(props: {
   const nonLus = createMemo(() => Object.values(unread()).reduce((a, b) => a + b, 0));
   createEffect(() => props.onNonLus?.(nonLus()));
   /** Repliée, la conversation dit ce qui attend : messages et autorisations. */
-  const aVoir = () => nonLus() + chat().permissions.length;
+  const aVoir = () => nonLus() + chat().permissions.length + props.avis.length;
 
   // Nouveau canal.
   const [creating, setCreating] = createSignal(false);
@@ -360,6 +379,7 @@ export default function ChatPanel(props: {
     destinataires: to,
     canal: current,
     texte: text,
+    inserer,
     ouvrir: () => props.open || props.onToggle(),
   });
   /** Le champ est là : il y a un agent à qui écrire. */
@@ -476,19 +496,24 @@ export default function ChatPanel(props: {
       onDrop={(e) => {
         if (!composable() || !porteDesFichiers(e.dataTransfer)) return;
         e.preventDefault();
-        void captures.joindre(fichiersDe(e.dataTransfer));
+        void captures.joindre(fichiersDe(e.dataTransfer), avisDossiers(dossiersDe(e.dataTransfer)));
       }}
     >
       <TemoinPartage c={captures} />
       <Show
         when={props.open}
         fallback={
+          <>
+          <Show when={props.agents.length > 0}>
+            <AppelDuMicro projectId={sync.projectId} onOuvrir={props.onToggle} />
+          </Show>
           <button class="icon chat-toggle" aria-label="Ouvrir la conversation" title="Ouvrir la conversation" onClick={props.onToggle}>
             <Icone nom="fil" taille={20} />
             <Show when={aVoir() > 0}>
               <span class="badge" aria-label={`${aVoir()} à voir`}>{aVoir()}</span>
             </Show>
           </button>
+          </>
         }
       >
         <header class="chat-head">
@@ -591,6 +616,10 @@ export default function ChatPanel(props: {
         </div>
 
         <footer class="chat-input">
+          {/* Sur téléphone, c'est au-dessus des vues (ProjectView). */}
+          <For each={etroite() ? [] : props.avis}>
+            {(a) => <AvisCard avis={a} onVoir={() => props.onVoirApercu(a)} />}
+          </For>
           <Show when={props.archived}>
             <p class="small archived-banner" role="note">
               Projet archivé : les agents sont arrêtés et ne se réveillent pas. Tout reste consultable.
@@ -694,6 +723,7 @@ export default function ChatPanel(props: {
                 <BoutonsImage c={captures} />
                 <Micro
                   projectId={sync.projectId}
+                  place={placeVoix}
                   onText={inserer}
                   onSend={() => void send()}
                   onFocus={() => input?.focus()}

@@ -59,6 +59,14 @@ fn port_libre() -> Result<u16, String> {
         .ok_or_else(|| "Aucun port libre.".into())
 }
 
+/// Un programme répond-il déjà sur ce port du PC ? L'aperçu montrerait le
+/// sien à la place de l'application.
+async fn port_pris(port: u16) -> bool {
+    use tokio::net::TcpStream;
+    TcpStream::connect(("127.0.0.1", port)).await.is_ok()
+        || TcpStream::connect(("::1", port)).await.is_ok()
+}
+
 /// La commande de la recette. Une construction passe après le reste du PC ;
 /// un serveur répond à l'humain, il garde sa priorité.
 fn programme(r: &Recette) -> Vec<String> {
@@ -139,6 +147,13 @@ impl Chat {
             (true, Some(p)) => Some(p),
             (true, None) => Some(port_libre()?),
         };
+        if let Some(p) = recette.port.filter(|_| recette.serveur && !filtered)
+            && port_pris(p).await
+        {
+            return Err(format!(
+                "Le port {p} est déjà pris par un autre programme de ce PC : arrête-le, ou change le port de la recette."
+            ));
+        }
         let mut lancement = Lancement {
             programme: AcpCommand {
                 program: PathBuf::new(),

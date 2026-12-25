@@ -8,7 +8,7 @@ use binome_core::loro::LoroDoc;
 use binome_core::ops;
 use serde_json::{Value, json};
 
-use crate::chat::canvas::{check_size, place, resolve_canvas, whole};
+use crate::chat::canvas::{avertir_recouvrement, check_size, place, resolve_canvas, whole};
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
 use crate::room::Room;
 
@@ -31,7 +31,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
     vec![
         json!({
             "name": "creer_carte",
-            "description": "Crée une carte interactive sur un canevas : une copie d'un modèle (modele, parametres ; voir lister_modeles), ou ton HTML/CSS/JS (titre et html, 360×240 par défaut). Elle tourne isolée : ni réseau, ni accès à Binome, sauf par l'objet binome (état partagé, thème, taille…). Prends les couleurs du thème : var(--text), var(--accent-surface)… de /binome.css, ou binome.theme.couleur(nom). Sans x ni y, elle se place à droite du contenu.",
+            "description": "Crée une carte interactive sur un canevas : une copie d'un modèle (modele, parametres ; voir lister_modeles), ou ton HTML/CSS/JS (titre et html, 360×240 par défaut). Elle tourne isolée : ni réseau, ni accès à Binome, sauf par l'objet binome (état partagé, thème, taille…). Prends les couleurs du thème : var(--text), var(--accent-surface)… de /binome.css, ou binome.theme.couleur(nom). Sans x ni y, elle prend la première place libre.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -200,14 +200,14 @@ fn creer(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
     check_size(w)?;
     check_size(h)?;
     let manifeste = manifeste_arg(args)?.unwrap_or_default();
+    let taille = (w.unwrap_or(cartes::LARGEUR), h.unwrap_or(cartes::HAUTEUR));
     let actor = caller(room, agent_id)?;
     let (canevas, nom, x, y) = room.read(|doc| {
         let canevas = resolve_canvas(doc, canevas)?;
-        let (x, y) = place(doc, &canevas, x, y);
+        let (x, y) = place(doc, &canevas, x, y, taille);
         let nom = ops::canvas_name(doc, &canevas).unwrap_or_default();
         Ok::<_, String>((canevas, nom, x, y))
     })?;
-    let taille = (w.unwrap_or(cartes::LARGEUR), h.unwrap_or(cartes::HAUTEUR));
     let (id, couleurs) = room
         .edit(&actor, "carte créée", |doc| {
             let id = cartes::creer(
@@ -225,9 +225,10 @@ fn creer(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
         .map_err(|e| format!("Création impossible : {e}"))?;
     let carte = carte_ou_erreur(room, &id)?;
     Ok(format!(
-        "Carte {id} créée sur « {nom} » en ({}, {}).{}{}",
+        "Carte {id} créée sur « {nom} » en ({}, {}).{}{}{}",
         whole(x),
         whole(y),
+        room.read(|doc| avertir_recouvrement(doc, &id)),
         avertir_couleurs(&couleurs),
         dire_reseau(&room.reseau(&carte, mode_projet(room)))
     ))

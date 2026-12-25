@@ -84,7 +84,15 @@ Toute carte dont les paramètres et l'état ont cette forme a ces règles.
 (virgule, point-virgule ou tabulation) relu quand il change sur le disque et
 enregistré par un bouton, avec l'accord de l'humain ; ou reçues d'un sujet du
 bus. Un sujet « publie » envoie `{ colonnes, lignes }` à tout le projet. Un
-fichier `.csv` ou `.tsv` déposé dans le canevas s'ouvre ainsi.
+fichier `.csv` ou `.tsv` déposé dans le canevas s'ouvre ainsi. Entrée descend
+d'une ligne et en ajoute une au bout. Un changement venu d'ailleurs ne redessine
+pas la cellule en cours de saisie : il paraît quand on la quitte.
+
+**Idées.** Chaque idée est une clé `idee:<id>` : `{ texte, tri, le, brut?,
+confiee? }` ; `confiee` retient qu'elle a été confiée à l'agent.
+
+Vides, ces cartes disent quoi faire. Une carte qui apparaît avec ses tâches
+(copiée, collée, suppression annulée) ne réveille personne.
 
 **Aperçu.** L'application du projet en marche ; pas de code, l'interface la
 dessine (voir [apercu.md](apercu.md)).
@@ -95,7 +103,7 @@ code non plus (voir [navigateur.md](navigateur.md)).
 ## 5. Interface
 
 « Modèle » ouvre la bibliothèque : poser, ou effacer un modèle du projet ou
-commun. « Réglages », sur une carte, montre ses paramètres, sa mise à jour et
+commun (deux clics). « Réglages », sur une carte, montre ses paramètres, sa mise à jour et
 « Garder comme modèle » (du projet, ou de tous les projets).
 
 ## 6. API

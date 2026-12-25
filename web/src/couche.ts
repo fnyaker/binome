@@ -28,8 +28,12 @@ export function creerCouches(w: Fenetre) {
       else h.pushState({ couche }, "");
       setCourante(couche);
     },
-    fermer() {
-      if (courante()) h.back();
+    /** `ensuite` attend que l'historique soit revenu : une fenêtre qui
+     * s'ouvrirait avant y prendrait l'entrée qui part. */
+    fermer(ensuite: () => void = () => {}) {
+      if (!courante()) return ensuite();
+      w.addEventListener("popstate", ensuite, { once: true });
+      h.back();
     },
     arreter: () => w.removeEventListener("popstate", surRetour),
   };

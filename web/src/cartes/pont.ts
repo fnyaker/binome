@@ -38,6 +38,8 @@ export interface Hote {
   ecrireFichier(corps: { chemin: string; texte?: string; base64?: string }): Promise<void>;
   /** Échap dans la carte : elle reprend sa taille. */
   echap(): void;
+  /** Annuler (ou rétablir) au clavier dans la carte : le canevas s'en charge. */
+  annuler(retablir: boolean): void;
   erreur(e: ErreurCarte): void;
   battement(): void;
   pret(): void;
@@ -217,6 +219,8 @@ export function creerPontHote(
       if (typeof m.n === "number" && typeof m.op === "string") appel(m.n, m.op, m.args);
       else if (m.signal === "battement") hote.battement();
       else if (m.signal === "echap") hote.echap();
+      else if (m.signal === "annuler") hote.annuler(false);
+      else if (m.signal === "retablir") hote.annuler(true);
       else if (m.signal === "pret") {
         nouveauChargement();
         hote.pret();
