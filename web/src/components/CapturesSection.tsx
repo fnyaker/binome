@@ -1,8 +1,9 @@
 import { For } from "solid-js";
 
 import { Settings } from "../api";
-import { BORNES_IMAGES, ReglageImages, bornerImages } from "../captures";
-import { parseShortcut, shortcutFromEvent } from "../securite";
+import { BORNES_IMAGES, ReglageImages } from "../captures";
+import { AIDE_RACCOURCI, Nombre, Raccourci } from "./Champs";
+import Ligne, { Groupe } from "./Ligne";
 
 const CHAMPS: { cle: ReglageImages; libelle: string }[] = [
   { cle: "imageMaxMb", libelle: "Taille d'une image (Mo)" },
@@ -17,46 +18,33 @@ export default function CapturesSection(props: { settings: Settings; save: (s: S
   const s = () => props.settings;
   return (
     <section class="captures">
-      <h3>Images et captures</h3>
-      <p class="muted small">
-        Colle, dépose ou choisis une image dans la conversation, ou partage ton écran et captures-en un moment. Rien
-        n'est capturé sans ton geste, et une image ne part qu'avec le message.
-      </p>
-      <For each={CHAMPS}>
-        {(c) => (
-          <label class="field">
-            {c.libelle}
-            <input
-              type="number"
-              step="1"
-              min={BORNES_IMAGES[c.cle][0]}
-              max={BORNES_IMAGES[c.cle][1]}
-              aria-label={c.libelle}
-              value={s()[c.cle]}
-              onChange={(e) => {
-                const v = bornerImages(c.cle, e.currentTarget.valueAsNumber);
-                e.currentTarget.value = String(v ?? s()[c.cle]);
-                if (v !== null) void props.save({ ...s(), [c.cle]: v });
-              }}
+      <Groupe>
+        <For each={CHAMPS}>
+          {(c) => (
+            <Ligne nom={c.libelle}>
+              {(l) => (
+                <Nombre
+                  {...l}
+                  min={BORNES_IMAGES[c.cle][0]}
+                  max={BORNES_IMAGES[c.cle][1]}
+                  valeur={s()[c.cle]}
+                  onChange={(v) => props.save({ ...s(), [c.cle]: v })}
+                />
+              )}
+            </Ligne>
+          )}
+        </For>
+        <Ligne nom="Capturer l'écran partagé" aide={AIDE_RACCOURCI}>
+          {(l) => (
+            <Raccourci
+              {...l}
+              label="Raccourci de capture"
+              valeur={s().captureShortcut}
+              onChange={(captureShortcut) => props.save({ ...s(), captureShortcut })}
             />
-          </label>
-        )}
-      </For>
-      <label class="field">
-        Capturer l'écran partagé
-        <input
-          class="mono"
-          aria-label="Raccourci de capture"
-          readOnly
-          value={s().captureShortcut}
-          onKeyDown={(e) => {
-            if (e.key === "Tab") return;
-            e.preventDefault();
-            const combo = shortcutFromEvent(e);
-            if (combo && parseShortcut(combo)) void props.save({ ...s(), captureShortcut: combo });
-          }}
-        />
-      </label>
+          )}
+        </Ligne>
+      </Groupe>
     </section>
   );
 }

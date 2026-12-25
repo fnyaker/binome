@@ -18,6 +18,7 @@ guide.
 | `web/src/theme/jetons.ts` | Lit `jetons.css` tel quel (hex, `var()`, `light-dark()`, `color-mix()`), calcule luminance et contrastes WCAG, corrige un accent propre. |
 | `web/src/theme/accent.ts` | Pose sur `<html>` l'accent du projet ouvert, sinon celui de l'application. |
 | `web/src/styles.css` | La mise en page de l'interface, en jetons seulement. |
+| `web/src/reglages.css` | Les fenêtres de réglages, le journal d'audit et le sélecteur de dossier, en jetons seulement. |
 
 ## Thèmes
 

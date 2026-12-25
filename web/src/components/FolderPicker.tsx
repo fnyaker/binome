@@ -2,56 +2,79 @@ import { For, Show, createResource, createSignal } from "solid-js";
 
 import { api } from "../api";
 import { errorText } from "../dossiers";
+import Icone from "./Icone";
+
+import "../reglages.css";
 
 /** Sélecteur de dossier servi par le moteur : parcourt le dossier personnel
  * (sans dossiers cachés) et rend le dossier choisi. */
 export default function FolderPicker(props: { title: string; onPick: (path: string) => void; onCancel: () => void }) {
   // `undefined` : le dossier personnel.
   const [path, setPath] = createSignal<string | undefined>(undefined);
-  const [listing] = createResource(
+  const [listing, { refetch }] = createResource(
     () => ({ path: path() }),
     (q) => api.folders(q.path),
   );
+  // Lire une ressource en échec relance son erreur.
+  const lu = () => (listing.error ? undefined : listing());
   return (
     <div class="folder-picker" role="group" aria-label={props.title}>
-      <Show when={!listing.error} fallback={<p class="error small">{errorText(listing.error)}</p>}>
-        <Show when={listing()} fallback={<p class="muted small">Chargement…</p>}>
-          {(l) => (
-            <>
-              <p class="mono small picker-path">{l().path}</p>
-              <ul class="plain picker-list">
-                <Show when={l().parent}>
-                  {(parent) => (
-                    <li>
-                      <button class="link" onClick={() => setPath(parent())}>
-                        Dossier parent
-                      </button>
-                    </li>
-                  )}
-                </Show>
-                <For each={l().entries} fallback={<li class="muted small">Aucun sous-dossier.</li>}>
-                  {(e) => (
-                    <li>
-                      <button class="link" onClick={() => setPath(e.path)}>
-                        {e.name}
-                      </button>
+      <Show when={listing.error}>
+        <p class="error small" role="alert">
+          {errorText(listing.error)}
+        </p>
+      </Show>
+      <Show when={lu()} fallback={<Show when={!listing.error}>{<p class="muted small">Chargement…</p>}</Show>}>
+        {(l) => (
+          <>
+            <p class="mono small picker-path">{l().path}</p>
+            <ul class="picker-list" aria-busy={listing.loading}>
+              <Show when={l().parent}>
+                {(parent) => (
+                  <li>
+                    <button onClick={() => setPath(parent())}>
+                      <Icone nom="retour" taille={16} />
+                      Dossier parent
+                    </button>
+                  </li>
+                )}
+              </Show>
+              <For each={l().entries} fallback={<li class="muted small">Aucun sous-dossier.</li>}>
+                {(e) => (
+                  <li>
+                    <button title={e.refused ?? undefined} onClick={() => setPath(e.path)}>
+                      <Icone nom="dossier" taille={16} />
+                      {e.name}
                       <Show when={e.refused}>
                         <span class="muted small"> — refusé</span>
                       </Show>
-                    </li>
-                  )}
-                </For>
-              </ul>
-              <div class="picker-actions">
-                <button onClick={() => props.onPick(l().path)}>Choisir ce dossier</button>
-                <button class="link" onClick={props.onCancel}>
-                  Annuler
-                </button>
-              </div>
-            </>
+                    </button>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </>
+        )}
+      </Show>
+      <div class="picker-actions">
+        <button onClick={props.onCancel}>Annuler</button>
+        <Show
+          when={lu()}
+          fallback={
+            <Show when={listing.error}>
+              <button onClick={() => (path() === undefined ? refetch() : setPath(undefined))}>
+                {path() === undefined ? "Réessayer" : "Revenir au dossier personnel"}
+              </button>
+            </Show>
+          }
+        >
+          {(l) => (
+            <button class="primaire" onClick={() => props.onPick(l().path)}>
+              Choisir ce dossier
+            </button>
           )}
         </Show>
-      </Show>
+      </div>
     </div>
   );
 }

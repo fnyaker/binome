@@ -2,39 +2,38 @@ import { Show } from "solid-js";
 
 import { Limit } from "../api";
 import { limitChoice, limitFrom } from "../securite";
+import { Choix, Nombre } from "./Champs";
+import type { Lien } from "./Ligne";
 
 /** Une limite de conteneur : automatique, aucune, ou une valeur (au moins `min`). */
-export default function LimitField(props: {
-  label: string;
-  value: Limit;
-  min: number;
-  /** Libellé du choix automatique. */
-  auto: string;
-  onChange: (l: Limit) => void;
-}) {
+export default function LimitField(
+  props: Partial<Lien> & {
+    label: string;
+    value: Limit;
+    min: number;
+    /** Libellé du choix automatique. */
+    auto: string;
+    onChange: (l: Limit) => void;
+  },
+) {
   const choice = () => limitChoice(props.value);
   const number = () => (typeof props.value === "number" ? props.value : props.min);
   return (
-    <span class="limit-field">
-      <select
-        aria-label={props.label}
-        value={choice()}
-        onChange={(e) => props.onChange(limitFrom(e.currentTarget.value as "auto" | "none" | "value", number(), props.min))}
-      >
-        <option value="auto">{props.auto}</option>
-        <option value="none">Aucune limite</option>
-        <option value="value">Valeur…</option>
-      </select>
+    <>
+      <Choix
+        id={props.id}
+        label={props.label}
+        valeur={choice()}
+        options={[
+          { valeur: "auto", libelle: props.auto },
+          { valeur: "none", libelle: "Aucune limite" },
+          { valeur: "value", libelle: "Valeur" },
+        ]}
+        onChange={(v) => props.onChange(limitFrom(v as "auto" | "none" | "value", number(), props.min))}
+      />
       <Show when={choice() === "value"}>
-        <input
-          type="number"
-          min={props.min}
-          step="1"
-          aria-label={`${props.label} : valeur`}
-          value={number()}
-          onChange={(e) => props.onChange(limitFrom("value", e.currentTarget.valueAsNumber, props.min))}
-        />
+        <Nombre label={`${props.label} : valeur`} min={props.min} valeur={number()} onChange={props.onChange} />
       </Show>
-    </span>
+    </>
   );
 }

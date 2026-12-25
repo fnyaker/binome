@@ -2,6 +2,7 @@ import { For, Show, createEffect, createSignal, on } from "solid-js";
 
 import { NetworkCatalog } from "../api";
 import { basculer, domainesDe, groupesDe, lireDomaines } from "../reseau";
+import type { Lien } from "./Ligne";
 
 /** Les listes toutes faites à cocher, par groupe. `harness` : celui de
  * l'agent, pour montrer les domaines de son fournisseur. */
@@ -19,16 +20,16 @@ export function ListesReseau(props: {
           <For each={groupesDe(c(), props.harness)}>
             {(g) => (
               <fieldset>
-                <legend class="small muted">{g.groupe}</legend>
+                <legend>{g.groupe}</legend>
                 <For each={g.listes}>
                   {(l) => (
-                    <label class="small" title={l.domains.join(", ")}>
+                    <label title={l.domains.join(", ")}>
                       <input
                         type="checkbox"
                         aria-label={`${props.label} : ${l.name}`}
                         checked={props.value.includes(l.id)}
                         onChange={() => props.onChange(basculer(props.value, l.id))}
-                      />{" "}
+                      />
                       {l.name}
                     </label>
                   )}
@@ -44,7 +45,7 @@ export function ListesReseau(props: {
 
 /** Des domaines perso, un par ligne ; un domaine mal écrit est signalé et
  * rien n'est enregistré. */
-export function DomainesField(props: { label: string; value: string[]; onChange: (d: string[]) => void }) {
+export function DomainesField(props: Partial<Lien> & { label: string; value: string[]; onChange: (d: string[]) => void }) {
   const [texte, setTexte] = createSignal(domainesDe(props.value));
   const [erreur, setErreur] = createSignal<string | null>(null);
   // Valeur changée ailleurs (Hériter, autre onglet) : le champ la reprend.
@@ -52,8 +53,11 @@ export function DomainesField(props: { label: string; value: string[]; onChange:
   return (
     <div class="domaines">
       <textarea
-        class="mono small"
+        class="mono"
         rows="3"
+        id={props.id}
+        aria-describedby={props["aria-describedby"]}
+        aria-invalid={erreur() !== null}
         aria-label={props.label}
         placeholder="exemple.fr"
         value={texte()}

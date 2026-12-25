@@ -51,7 +51,7 @@ l'autre. Après une sauvegarde, restent : celles des dernières 24 h, la derniè
 de chacun des 7 derniers jours sauvegardés, la dernière de chacune des 4
 dernières semaines sauvegardées. Un projet laissé un an garde les siennes.
 
-Réglages (Réglages, « Sauvegardes ») : intervalle et fichiers du projet, que
+Réglages (rubrique « Dossiers et sauvegardes ») : intervalle et fichiers du projet, que
 chaque projet peut remplacer ; dossier, durées et noms exclus. Le dossier ne
 peut pas être dans celui des projets, et ne peut pas être partagé avec un
 agent.

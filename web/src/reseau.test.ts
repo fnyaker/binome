@@ -9,6 +9,7 @@ import {
   auditKindLabel,
   basculer,
   basculerAgent,
+  detailAudit,
   domainesDe,
   groupesDe,
   libelleListes,
@@ -133,5 +134,17 @@ describe("journal d'audit", () => {
   it("donne le numéro à partir duquel lire les plus anciennes", () => {
     expect(plusAncien([])).toBeUndefined();
     expect(plusAncien([{ seq: 9 }, { seq: 4 }, { seq: 2 }])).toBe(2);
+  });
+
+  it("déplie les arguments d'un outil, et rend le reste tel quel", () => {
+    expect(detailAudit('{"texte":"Hypothèse","x":0,"options":{"a":[1]}}')).toEqual([
+      { nom: "texte", valeur: "Hypothèse" },
+      { nom: "x", valeur: "0" },
+      { nom: "options", valeur: '{"a":[1]}' },
+    ]);
+    // Coupé par le moteur, ou pas un objet : du texte.
+    for (const brut of ['{"texte":"Hypo', "exemple.fr:443", "42", "null", '["a"]']) expect(detailAudit(brut)).toEqual([{ nom: null, valeur: brut }]);
+    expect(detailAudit("{}")).toEqual([]);
+    expect(detailAudit("")).toEqual([]);
   });
 });

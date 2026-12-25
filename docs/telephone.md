@@ -17,6 +17,7 @@ Un projet montre une vue à la fois, choisie dans la barre du bas :
 - Le bouton en haut à gauche ouvre le panneau du projet : agents, canevas, documents, réglages, journal.
 - Le bouton retour du navigateur ferme la carte, le document ou le panneau ouvert (`web/src/couche.ts`). Il ne ferme pas les fenêtres de réglages : elles ont leur bouton Fermer, toujours visible.
 - Les demandes d'autorisation s'affichent au-dessus de la barre du bas, dans chaque vue. L'arrêt d'urgence est au bout de cette barre ; « Toute l'application » vient avec son compte rendu, ou depuis la liste des projets.
+- Les réglages montrent d'abord la liste des rubriques, puis la rubrique choisie en plein écran, avec une flèche pour revenir à la liste.
 - Dans les fenêtres, un tableau trop large défile dans son cadre.
 
 ## Les gestes sur le canevas
@@ -34,7 +35,7 @@ Une carte HTML ne répond pas au doigt dans le canevas, pour que la vue puisse g
 
 ## Réglages de cet appareil
 
-Réglages, « Cet appareil » : la taille du texte (quatre tailles) et la vue ouverte au départ sur téléphone. Ils restent dans le navigateur (`localStorage`, `binome.appareil`) et ne partent jamais au moteur (`web/src/appareil.ts`). La taille multiplie les tailles de texte du thème (`--echelle-texte`) ; le contenu des cartes HTML ne la suit pas.
+Réglages, rubrique « Appareils », « Cet appareil » : la taille du texte (quatre tailles) et la vue ouverte au départ sur téléphone. Ils restent dans le navigateur (`localStorage`, `binome.appareil`) et ne partent jamais au moteur (`web/src/appareil.ts`). La taille multiplie les tailles de texte du thème (`--echelle-texte`) ; le contenu des cartes HTML ne la suit pas.
 
 ## Installer
 

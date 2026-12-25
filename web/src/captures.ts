@@ -264,10 +264,3 @@ export const BORNES_IMAGES = {
 } as const satisfies Partial<Record<keyof Settings, readonly [number, number]>>;
 
 export type ReglageImages = keyof typeof BORNES_IMAGES;
-
-/** La valeur saisie, entière et dans les bornes ; `null` si elle est vide. */
-export function bornerImages(cle: ReglageImages, valeur: number): number | null {
-  if (!Number.isFinite(valeur)) return null;
-  const [min, max] = BORNES_IMAGES[cle];
-  return Math.min(max, Math.max(min, Math.floor(valeur)));
-}

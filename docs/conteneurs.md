@@ -79,7 +79,7 @@ retire pas le conteneur quand on tue son client.
 
 ## Réglage
 
-Réglages, rubrique Général, « Conteneurs » (`containers` dans `reglages.json`) :
+Réglages, rubrique « Sécurité et conteneurs », « Conteneurs » (`containers` dans `reglages.json`) :
 
 | Valeur | Choix |
 | --- | --- |
