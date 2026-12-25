@@ -612,6 +612,32 @@ describe("conversation", () => {
     expect("agentId" in sent[1]).toBe(false);
   });
 
+  it("annonce ce qui change dans le code, jusqu'à ce qu'on parte", () => {
+    const { sync, ws } = connected();
+    const recu = vi.fn();
+    const partir = sync.surCode(recu);
+    const m = { type: "code", fichiers: ["src/a.rs"], versions: true, git: false, propositions: false };
+    ws.receive(JSON.stringify(m));
+    expect(recu.mock.calls).toEqual([[m]]);
+    // Ce n'est pas un message de la conversation.
+    expect(sync.chat()).toEqual(emptyChat());
+    partir();
+    ws.receive(JSON.stringify(m));
+    expect(recu).toHaveBeenCalledTimes(1);
+  });
+
+  it("de retour après une coupure, tout le code est à relire", () => {
+    const { sync, ws, remote } = connected();
+    const recu = vi.fn();
+    sync.surCode(recu);
+    ws.close();
+    vi.advanceTimersByTime(500);
+    last().open();
+    expect(recu).not.toHaveBeenCalled();
+    last().receive(snapshot(remote));
+    expect(recu.mock.calls).toEqual([[{ type: "code", fichiers: null, versions: true, git: true, propositions: true }]]);
+  });
+
   it("annonce l'état des recettes à qui s'y abonne, jusqu'à ce qu'il parte", () => {
     const { sync, ws } = connected();
     const recu = vi.fn();

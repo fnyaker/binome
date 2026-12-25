@@ -13,6 +13,7 @@ Agents et modèles [agents, agent]
 Sécurité et conteneurs [securite, bouclier]
   Approbation : Autorisation du harness | permission autoriser demander
   Approbation : Suppression | permission autoriser demander
+  Approbation : Commit Git | permission autoriser demander
   Approbation : Push Git | permission autoriser demander
   Approbation : Accès réseau nouveau | permission autoriser demander
   Approbation : Flux créé par un agent | permission autoriser demander
@@ -34,6 +35,7 @@ Serveurs MCP [mcp, prise]
 Cartes [cartes, carte]
   Réseau des cartes | internet
   Historique du code des cartes | versions
+  Versions des fichiers : place gardée (Mo) | code historique annuler différences
   Événements par seconde et par carte | bus débit
 Dossiers et sauvegardes [dossiers, dossier]
   Dossiers partagés | écriture lecture
@@ -87,6 +89,7 @@ Agents et modèles [agents, agent]
 Sécurité et conteneurs [securite, bouclier]
   Approbation : Autorisation du harness | permission autoriser demander
   Approbation : Suppression | permission autoriser demander
+  Approbation : Commit Git | permission autoriser demander
   Approbation : Push Git | permission autoriser demander
   Approbation : Accès réseau nouveau | permission autoriser demander
   Approbation : Flux créé par un agent | permission autoriser demander
@@ -108,6 +111,7 @@ Serveurs MCP [mcp, prise]
 Cartes [cartes, carte]
   Réseau des cartes | internet
   Historique du code des cartes | versions
+  Versions des fichiers : place gardée (Mo) | code historique annuler différences
   Événements par seconde et par carte | bus débit
 Dossiers et sauvegardes [dossiers, dossier]
   Dossiers partagés | écriture lecture
@@ -158,6 +162,7 @@ Comportement [comportement, reglages]
   Mémoire par conteneur (Mo) | hériter remplacer
   Approbation : demandes du harness | hériter remplacer
   Approbation : suppressions | hériter remplacer
+  Approbation : commit Git | hériter remplacer
   Approbation : push Git | hériter remplacer
   Approbation : accès réseau nouveau | hériter remplacer
   Approbation : flux créés par un agent | hériter remplacer
@@ -182,6 +187,7 @@ Comportement [comportement, reglages]
   Conversation : sensibilité du micro | hériter remplacer
   Réseau des cartes | hériter remplacer
   Historique du code des cartes | hériter remplacer
+  Versions des fichiers : place gardée (Mo) | hériter remplacer
   Dossier des fichiers déposés | hériter remplacer
   Sauvegarde automatique toutes les (heures) | hériter remplacer
   Sauvegarder les fichiers du projet | hériter remplacer

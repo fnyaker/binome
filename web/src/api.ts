@@ -47,7 +47,7 @@ export type Theme = "system" | "encre" | "papier";
 
 /** Les catégories d'actions d'agent qui demandent l'accord de l'humain
  * (voir `docs/securite.md`). */
-export type ApprovalKind = "permission" | "delete" | "push" | "network" | "flow" | "card";
+export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "network" | "flow" | "card";
 /** Demander à chaque fois, la première fois, ou jamais. */
 export type ApprovalMode = "ask" | "first" | "auto";
 /** Limite d'une ressource d'un conteneur : défaut prudent, aucune, ou une
@@ -108,6 +108,8 @@ export interface Overrides {
   /** Cartes : projet seulement (docs/cartes.md). */
   cardNetwork?: CardNetwork | null;
   cardHistory?: boolean | null;
+  /** Place des versions des fichiers, en Mo (0 : ne rien garder), projet seulement. */
+  codeHistory?: number | null;
   /** Images jointes et clips, projet seulement (docs/captures.md). */
   imageMaxMb?: number | null;
   imageMaxCount?: number | null;
@@ -329,6 +331,8 @@ export interface Settings {
   cardNetwork: CardNetwork;
   /** Historique du code des cartes. */
   cardHistory: boolean;
+  /** Place des versions des fichiers d'un projet, en Mo ; 0 : ne rien garder (docs/code.md § 2). */
+  codeHistory: number;
   /** Dossier des fichiers déposés ou collés, relatif au dossier de travail. */
   dropFolder: string;
   /** Taille d'une image jointe, en Mo, et nombre par message (docs/captures.md). */

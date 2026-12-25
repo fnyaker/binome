@@ -1,0 +1,58 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { garderVueCode, liaisonDe, vueCodeGardee } from "./liaisonCode";
+import type { ProjectSync } from "./sync";
+
+describe("le lien entre le fil et la carte Code", () => {
+  it("est le même pour tous ceux d'un projet, et chaque demande est neuve", () => {
+    const sync = {} as ProjectSync;
+    const l = liaisonDe(sync);
+    expect(liaisonDe(sync)).toBe(l);
+    expect(liaisonDe({} as ProjectSync)).not.toBe(l);
+    expect(l.demande()).toBeNull();
+    l.montrer("c1", "a.rs", { de: 3, a: 4 });
+    expect(l.demande()).toEqual({ n: 1, carte: "c1", chemin: "a.rs", lignes: { de: 3, a: 4 } });
+    l.montrer("c1", "a.rs");
+    expect(l.demande()).toEqual({ n: 2, carte: "c1", chemin: "a.rs", lignes: undefined });
+  });
+
+  it("sans projet affiché, ne fait rien ; affiché, transmet", () => {
+    const l = liaisonDe({} as ProjectSync);
+    const item = { id: "a:L1", kind: "code", title: "a:L1", text: "x" } as const;
+    l.ouvrir("a");
+    l.citer(item);
+    l.parler();
+    const branches = { ouvrir: vi.fn(), citer: vi.fn(), parler: vi.fn() };
+    l.brancher(branches);
+    l.ouvrir("a", { de: 1, a: 2 });
+    l.citer(item);
+    expect(branches.ouvrir.mock.calls).toEqual([["a", { de: 1, a: 2 }]]);
+    expect(branches.citer.mock.calls).toEqual([[item]]);
+    l.parler();
+    expect(branches.parler).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ce que montrait la carte", () => {
+  it("se retrouve en revenant, carte par carte", () => {
+    localStorage.clear();
+    const depart = { onglet: "fichiers", chemin: null, suivre: true, ouverts: [] };
+    expect(vueCodeGardee("p", "c")).toEqual(depart);
+    garderVueCode("p", "c", { onglet: "git", chemin: "a.rs", suivre: false, ouverts: ["src"] });
+    expect(vueCodeGardee("p", "c")).toEqual({ onglet: "git", chemin: "a.rs", suivre: false, ouverts: ["src"] });
+    expect(vueCodeGardee("p", "d")).toEqual(depart);
+    expect(vueCodeGardee("q", "c")).toEqual(depart);
+  });
+
+  it("un stockage illisible ou plein ne gêne pas", () => {
+    localStorage.setItem("binome.code.p.x", "{");
+    expect(vueCodeGardee("p", "x").onglet).toBe("fichiers");
+    localStorage.setItem("binome.code.p.x", "null");
+    expect(vueCodeGardee("p", "x").suivre).toBe(true);
+    const plein = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("plein");
+    });
+    garderVueCode("p", "x", vueCodeGardee("p", "x"));
+    plein.mockRestore();
+  });
+});
