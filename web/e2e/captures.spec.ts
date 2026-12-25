@@ -147,7 +147,9 @@ test("un agent qui ne lit pas les images : dit avant l'envoi, un autre est propo
     { name: "plan.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg/>") },
   ]);
   await expect(jointes(page)).toHaveCount(1);
-  await expect(page.locator(".chat-input .error")).toContainText("Pas joint : plan.svg");
+  // Ce qui n'est pas une image se copie dans le dossier de travail.
+  await expect(champ(page)).toHaveValue("`deposes/plan.svg`");
+  await expect(page.locator(".chat-input")).toContainText("Copié dans le dossier de travail");
   const avertissement = page.locator(".images-avertissement");
   await expect(avertissement).toContainText("Assistant ne lit pas les images");
   await champ(page).fill("que vois-tu ?");

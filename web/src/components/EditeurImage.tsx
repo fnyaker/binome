@@ -44,8 +44,10 @@ export default function EditeurImage(props: {
   });
   onCleanup(() => original?.close());
 
+  /** Couleur du trait : `color` est calculée, ce qu'une variable du thème
+   * (light-dark…) n'est pas ; le canevas ne la comprendrait pas. */
   const tracer = (ctx: CanvasRenderingContext2D, points: Point[]) => {
-    ctx.strokeStyle = getComputedStyle(vue).getPropertyValue("--danger");
+    ctx.strokeStyle = getComputedStyle(vue).color;
     ctx.lineWidth = Math.max(3, Math.max(ctx.canvas.width, ctx.canvas.height) / 250);
     ctx.lineCap = ctx.lineJoin = "round";
     ctx.beginPath();
