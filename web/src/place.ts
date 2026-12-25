@@ -14,17 +14,14 @@ const MARGE = 16;
 export const chevauche = (a: Boite, b: Boite, ecart: number) =>
   a.x < b.x + b.w + ecart && b.x < a.x + a.w + ecart && a.y < b.y + b.h + ecart && b.y < a.y + a.h + ecart;
 
-const ecarts = (a: Boite, b: Boite) => Math.hypot(a.x + a.w / 2 - b.x - b.w / 2, a.y + a.h / 2 - b.y - b.h / 2);
-
 /** La place libre la plus proche de celle voulue, où rien n'est couvert. */
 export function placeLibre(occupees: Boite[], voulue: Boite): Point {
   const libre = (p: Point) => !occupees.some((o) => chevauche({ ...voulue, ...p }, o, ECART));
-  if (libre(voulue)) return { x: voulue.x, y: voulue.y };
   // Une place libre au plus près longe toujours un voisin, sur un axe au moins.
-  const proches = [...occupees].sort((a, b) => ecarts(a, voulue) - ecarts(b, voulue)).slice(0, VOISINS);
+  const loin = (p: Point) => Math.hypot(p.x - voulue.x, p.y - voulue.y);
+  const proches = [...occupees].sort((a, b) => loin(a) - loin(b)).slice(0, VOISINS);
   const xs = [voulue.x, ...proches.flatMap((o) => [o.x - voulue.w - ECART, o.x + o.w + ECART])];
   const ys = [voulue.y, ...proches.flatMap((o) => [o.y - voulue.h - ECART, o.y + o.h + ECART])];
-  const loin = (p: Point) => Math.hypot(p.x - voulue.x, p.y - voulue.y);
   const places = xs.flatMap((x) => ys.map((y) => ({ x, y }))).sort((a, b) => loin(a) - loin(b));
   // Rien à côté, au milieu d'un canevas plein : à droite de tout.
   return places.find(libre) ?? { x: Math.max(...occupees.map((o) => o.x + o.w)) + ECART, y: voulue.y };

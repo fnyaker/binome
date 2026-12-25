@@ -177,6 +177,7 @@ export interface Trouvaille {
 }
 
 const plier = (texte: string): string =>
+  // Stryker disable next-line MethodExpression: tout en capitales ou tout en minuscules, c'est la même comparaison
   texte
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
@@ -185,7 +186,7 @@ const plier = (texte: string): string =>
 /** Les réglages où se trouve chaque mot cherché : les rubriques de ce nom,
  * puis les libellés, puis les mots-clés. */
 export function chercher(rubriques: Rubrique[], saisie: string): Trouvaille[] {
-  const mots = plier(saisie).split(/\s+/).filter(Boolean);
+  const mots = plier(saisie).split(/\s/).filter(Boolean);
   if (mots.length === 0) return [];
   const dans = (texte: string) => mots.every((m) => plier(texte).includes(m));
   const reglages = rubriques.flatMap((rubrique) => rubrique.reglages.map((r) => ({ rubrique, reglage: r.nom, mots: r.mots ?? "" })));

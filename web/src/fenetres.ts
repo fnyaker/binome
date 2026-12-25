@@ -13,7 +13,9 @@ const surTouche = (e: KeyboardEvent) => {
 /** Pose une fenêtre sur la pile ; rend de quoi l'en retirer. */
 export function empiler(fermer: () => void): () => void {
   const fenetre = { fermer };
-  if (pile.push(fenetre) === 1) window.addEventListener("keydown", surTouche);
+  pile.push(fenetre);
+  // Déjà posé par une autre fenêtre : le navigateur ne le double pas.
+  window.addEventListener("keydown", surTouche);
   return () => {
     const i = pile.indexOf(fenetre);
     if (i < 0) return;
@@ -32,8 +34,9 @@ export function boucler(cadre: HTMLElement, e: KeyboardEvent) {
   );
   const actif = document.activeElement;
   const bout = e.shiftKey ? suite[0] : suite.at(-1);
-  if (suite.length > 0 && actif !== bout && actif !== cadre) return;
-  if (suite.length > 0 && actif === cadre && !e.shiftKey) return;
+  if (actif !== bout && actif !== cadre) return;
+  // Depuis le cadre, le navigateur trouve seul le premier élément, s'il y en a un.
+  if (bout && actif === cadre && !e.shiftKey) return;
   e.preventDefault();
   (e.shiftKey ? suite.at(-1) : suite[0])?.focus();
 }

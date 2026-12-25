@@ -137,7 +137,7 @@ export function detailAudit(detail: string): { nom: string | null; valeur: strin
   if (detail === "") return [];
   try {
     const lu: unknown = JSON.parse(detail);
-    if (typeof lu === "object" && lu !== null && !Array.isArray(lu))
+    if (lu instanceof Object && !Array.isArray(lu))
       return Object.entries(lu).map(([nom, v]) => ({ nom, valeur: typeof v === "string" ? v : JSON.stringify(v) }));
   } catch {
     // Du texte : rendu plus bas.

@@ -210,6 +210,7 @@ export const majuscule = (texte: string): string => texte.charAt(0).toUpperCase(
  * niveau n'y est pas. */
 export function parTheme(niveau: "projet" | "agent"): { titre: string; reglages: { reglage: Reglage; nom: string }[] }[] {
   const reglages = reglagesDe(niveau);
+  // Stryker disable next-line StringLiteral: aucun libellé ne commence par la chaîne de Stryker, rien n'est retiré non plus
   return THEMES.map(({ titre, prefixe = "", cles }) => ({
     titre,
     reglages: cles

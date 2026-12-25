@@ -23,6 +23,9 @@ describe("recherche d'un réglage", () => {
     // « m » : les libellés d'abord, dans l'ordre des rubriques, puis les mots-clés.
     expect(noms("m")).toEqual([["general", "Thème"], ["general", "Ton nom"], ["reseau", "Domaines autorisés"], ["reseau", "Mode"]]);
     expect(noms("c")).toEqual([["general", "Thème"]]);
+    expect(noms("ral")).toEqual([]);
+    expect(noms("s")).not.toContainEqual(["general", "Ton nom"]);
+    expect(chercher(RUBRIQUES_PROJET, "apparence  et").map((t) => t.rubrique.id)).toEqual(["apparence"]);
   });
 
   it("ne rend rien d'une saisie vide ou sans correspondance", () => {
@@ -58,6 +61,12 @@ describe("rubriques des deux fenêtres", () => {
       expect(r.reglages.length, r.nom).toBeGreaterThan(0);
       unique(r.reglages.map((x) => x.nom));
     }
+  });
+
+  // Le plan complet : un réglage déplacé, renommé ou oublié se voit à la relecture.
+  it.each(fenetres)("%s : le plan", (_, rubriques) => {
+    const lignes = rubriques.flatMap((r) => [`${r.nom} [${r.id}, ${r.icone}]`, ...r.reglages.map((x) => `  ${x.nom} | ${x.mots ?? ""}`)]);
+    expect(lignes.join("\n")).toMatchSnapshot();
   });
 
   it("l'accès du téléphone ne se règle que sur le PC", () => {

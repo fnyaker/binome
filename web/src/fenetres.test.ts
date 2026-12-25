@@ -64,6 +64,9 @@ describe("boucler", () => {
     expect([actif(), e.defaultPrevented]).toEqual(["a", true]);
     boucler(c, tab(true));
     expect(actif()).toBe("b");
+    const autre = new KeyboardEvent("keydown", { key: "a", cancelable: true });
+    boucler(c, autre);
+    expect([actif(), autre.defaultPrevented]).toEqual(["b", false]);
   });
 
   it("au milieu, le navigateur fait son travail", () => {
@@ -76,8 +79,11 @@ describe("boucler", () => {
   });
 
   it("depuis le cadre lui-même, Maj+Tab va au dernier ; sans rien à atteindre, le focus reste", () => {
-    const c = cadre('<button id="a">a</button><button id="b">b</button>');
+    const c = cadre('<button id="a">a</button><button id="m">m</button><button id="b">b</button>');
     c.focus();
+    const avant = tab();
+    boucler(c, avant);
+    expect([actif(), avant.defaultPrevented]).toEqual(["c", false]);
     boucler(c, tab(true));
     expect(actif()).toBe("b");
     const vide = cadre("<p>rien</p>");
