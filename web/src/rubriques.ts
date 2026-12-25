@@ -74,6 +74,7 @@ const APPLICATION: Rubrique[] = [
     reglages: [
       { nom: "Réseau des cartes", mots: "internet" },
       { nom: "Historique du code des cartes", mots: "versions" },
+      { nom: "Versions des fichiers : place gardée (Mo)", mots: "code historique annuler différences" },
       { nom: "Événements par seconde et par carte", mots: "bus débit" },
     ],
   },

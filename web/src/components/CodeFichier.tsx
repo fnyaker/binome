@@ -1,0 +1,373 @@
+// Un fichier ouvert dans la carte Code (docs/code.md § 3) : il suit le disque,
+// se modifie, s'enregistre ou se propose à un agent. Tant qu'il n'est pas
+// enregistré, le texte de l'humain vit dans brouillons.ts.
+
+import type { EditorView } from "@codemirror/view";
+import { type JSX, Match, Show, Switch, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+
+import {
+  type Base,
+  type Fichier,
+  depuisEditeur,
+  destinataire,
+  empreinteBloc,
+  nomDe,
+  versEditeur,
+} from "../code";
+import { champGarde } from "../brouillons";
+import { enregistrer, introuvable } from "../codeApi";
+import { fusionner, resoudre } from "../differences";
+import type { Plage } from "../liaisonCode";
+import CodeConflit from "./CodeConflit";
+import { Echec, type SourceDiff, TeteContenu } from "./CodeDifference";
+import CodeEditeur from "./CodeEditeur";
+import CodeLignes, { MotAUnAgent } from "./CodeLignes";
+import type { ContexteCode } from "./CodeVue";
+import Icone from "./Icone";
+import MenuBouton from "./MenuBouton";
+
+/** Le texte envoyé avec une proposition : le moteur ne le rend pas. */
+export const motPropose = (projet: string, id: number) => champGarde(`proposition.${projet}.${id}`);
+
+const DISPARU = "";
+
+export default function CodeFichier(props: {
+  ctx: ContexteCode;
+  chemin: string;
+  viser: { n: number; lignes?: Plage } | null | undefined;
+}) {
+  const { ctx, chemin } = props;
+  const disque = () => ctx.disque(chemin);
+  const brouillon = () => ctx.brouillons.lire(chemin);
+  const [erreur, setErreur] = createSignal<string | null>(null);
+  const [absent, setAbsent] = createSignal(false);
+  const [occupe, setOccupe] = createSignal(false);
+  const [propose, setPropose] = createSignal(false);
+  /** L'humain départage les deux versions ; il peut y revenir plus tard. */
+  const [reunit, setReunit] = createSignal(false);
+  const [choix, setChoix] = createSignal<Plage | null>(null);
+  let vue: EditorView | null = null;
+
+  const lire = async () => {
+    setErreur(null);
+    try {
+      await ctx.relire(chemin);
+      setAbsent(false);
+    } catch (e) {
+      if (introuvable(e)) setAbsent(true);
+      else setErreur((e as Error).message);
+    }
+  };
+  onMount(lire);
+  createEffect(on(disque, (f, avant) => setAbsent(!f && !!avant)));
+
+  const ouvert = () => (disque()?.sorte === "texte" ? disque()! : null);
+  const seule = () => ctx.seule() || (!!disque() && !disque()!.ecriture);
+  /** Le texte dont part ce que l'humain écrit. */
+  const depart = (): Base | null => brouillon()?.base ?? disqueBase(ouvert());
+  const texte = () => versEditeur(brouillon()?.texte ?? ouvert()?.texte ?? "");
+  /** Le disque n'est plus celui dont l'humain est parti. */
+  const depasse = () => !!brouillon() && !!ouvert() && brouillon()!.base?.texte !== ouvert()!.texte;
+
+  const changer = (t: string) => {
+    const base = depart();
+    const reel = depuisEditeur(t, base?.texte ?? DISPARU);
+    if (reel === base?.texte && !depasse()) ctx.brouillons.effacer(chemin);
+    else ctx.brouillons.ecrire(chemin, reel, base);
+  };
+
+  // ---- Enregistrer ---------------------------------------------------------------
+
+  const poser = async (envoye: string, base: Base | null) => {
+    setOccupe(true);
+    ctx.aMoi(chemin);
+    try {
+      const r = await enregistrer(ctx.api, chemin, envoye, base);
+      if ("conflit" in r) {
+        ctx.poserDisque(r.conflit);
+        setReunit(true);
+        return;
+      }
+      // Ce que l'humain a tapé pendant l'envoi reste à enregistrer.
+      const present = brouillon();
+      if (present && present.texte !== envoye) {
+        const meme = r.fichier.texte === envoye;
+        ctx.brouillons.ecrire(chemin, present.texte, { texte: envoye, empreinte: meme ? r.fichier.empreinte : "" });
+      } else ctx.brouillons.effacer(chemin);
+      ctx.poserDisque(r.fichier);
+      setAbsent(false);
+      setReunit(false);
+    } catch (e) {
+      ctx.echouer(e);
+    } finally {
+      setOccupe(false);
+    }
+  };
+  const garder = () => {
+    const b = brouillon();
+    if (b && !occupe() && !ctx.seule()) void poser(b.texte, absent() ? null : b.base);
+  };
+  const abandonner = () => {
+    const b = brouillon();
+    if (!b) return;
+    ctx.brouillons.effacer(chemin);
+    setReunit(false);
+    ctx.dire("Tes changements sont écartés.", {
+      libelle: "Les reprendre",
+      agir: () => {
+        ctx.brouillons.ecrire(chemin, b.texte, b.base);
+        ctx.ouvrirFichier(chemin);
+      },
+    });
+  };
+
+  // ---- Le disque a changé pendant que l'humain écrivait ----------------------------
+
+  const fusion = () => fusionner(versEditeur(brouillon()?.base?.texte ?? ""), texte(), versEditeur(ouvert()?.texte ?? ""));
+  const reunir = () => {
+    const f = fusion();
+    if (f.conflits > 0) return setReunit(true);
+    const d = ouvert()!;
+    const reuni = depuisEditeur(resoudre(f, [])!, d.texte!);
+    if (reuni === d.texte) ctx.brouillons.effacer(chemin);
+    else ctx.brouillons.ecrire(chemin, reuni, disqueBase(d));
+    ctx.dire("Les deux versions sont réunies : relis, puis enregistre.");
+  };
+
+  // ---- Au clavier -------------------------------------------------------------------
+
+  let racine!: HTMLDivElement;
+  const surTouche = async (e: KeyboardEvent) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+    const k = e.key.toLowerCase();
+    if (k === "s") {
+      e.preventDefault();
+      e.stopPropagation();
+      garder();
+    } else if (k === "f" && vue && !e.defaultPrevented) {
+      e.preventDefault();
+      vue.focus();
+      const { runScopeHandlers } = await import("@codemirror/view");
+      if (vue) runScopeHandlers(vue, e, "editor");
+    }
+  };
+  // Depuis la liste aussi : la touche vaut pour le fichier affiché.
+  onMount(() => {
+    const carte = racine.closest<HTMLElement>(".code");
+    carte?.addEventListener("keydown", surTouche);
+    onCleanup(() => carte?.removeEventListener("keydown", surTouche));
+  });
+
+  const mesChangements = (): SourceDiff => {
+    const b = brouillon()!;
+    return {
+      cle: `moi${empreinteBloc("", chemin, [], [b.texte])}`,
+      titre: "Tes changements, pas enregistrés",
+      lire: async () => ({ avant: b.base?.texte ?? null, apres: b.texte, garde: true }),
+    };
+  };
+  const menu = (fermer: () => void) => {
+    const Geste = (p: { nom: string; danger?: boolean; agir: () => void }) => (
+      <button class="menu-ligne" classList={{ danger: p.danger }} onClick={() => (fermer(), p.agir())}>
+        {p.nom}
+      </button>
+    );
+    return (
+      <>
+        <Show when={brouillon()}>
+          <Geste nom="Voir mes changements" agir={() => ctx.ouvrirDiff(chemin, mesChangements())} />
+        </Show>
+        <Geste nom="Qui l'a changé" agir={() => ctx.voirChangements(chemin)} />
+        <Geste nom="Depuis le dernier commit" agir={() => ctx.ouvrirDiff(chemin, sourceGit(ctx, chemin))} />
+        <Show when={!seule() && !absent()}>
+          <Geste nom="Renommer" agir={() => ctx.saisir({ t: "renommer", depart: chemin })} />
+        </Show>
+        <Show when={brouillon()}>
+          <Geste nom="Abandonner mes changements" danger agir={abandonner} />
+        </Show>
+        <Show when={!seule() && !absent()}>
+          <Geste nom="Supprimer" danger agir={() => ctx.supprimer(chemin)} />
+        </Show>
+      </>
+    );
+  };
+
+  return (
+    <div class="code-fichier" ref={racine}>
+      <TeteContenu
+        ctx={ctx}
+        chemin={chemin}
+        detail={brouillon() ? <span class="code-etat">Pas enregistré</span> : seule() && ouvert() ? "Lecture seule" : undefined}
+      >
+        <Show when={brouillon() && !ctx.seule() && !reunit()}>
+          <Show when={ctx.agents().length > 0 && !absent()}>
+            <button class="court" aria-expanded={propose()} onClick={() => setPropose((p) => !p)}>
+              Proposer
+            </button>
+          </Show>
+          <button class="court primary" title="Enregistrer (Ctrl+S)" disabled={occupe()} onClick={garder}>
+            {occupe() ? "Un instant…" : "Enregistrer"}
+          </button>
+        </Show>
+        <Show when={disque() || brouillon()}>
+          <MenuBouton icone="points" libelle="Autres gestes sur ce fichier" taille={16}>
+            {menu}
+          </MenuBouton>
+        </Show>
+      </TeteContenu>
+
+      <Show when={!reunit()}>
+        <Show when={absent() && brouillon()}>
+          <Bandeau texte="Ce fichier n'est plus sur le disque. Ton texte est ici.">
+            <button class="court" onClick={abandonner}>
+              Laisser tomber
+            </button>
+            <button class="court" onClick={garder}>
+              Le recréer
+            </button>
+          </Bandeau>
+        </Show>
+        <Show when={depasse() && !absent()}>
+          <Bandeau texte="Le fichier a changé sur le disque pendant que tu écrivais.">
+            <button class="court" onClick={abandonner}>
+              Prendre le disque
+            </button>
+            <button class="court" onClick={reunir}>
+              Réunir les deux
+            </button>
+          </Bandeau>
+        </Show>
+      </Show>
+
+      <Show when={propose() && brouillon() && !absent()}>
+        <div class="code-proposer">
+          <MotAUnAgent
+            ctx={ctx}
+            nom={`proposer.${ctx.sync.projectId}.${chemin}`}
+            titre="Proposer tes changements"
+            invite="Un mot, si tu veux : pourquoi, ce qu'il faut vérifier…"
+            envoyer="Proposer"
+            agent={destinataire(disque()?.dernier ?? null, ctx.agents())}
+            onFermer={() => setPropose(false)}
+            onEnvoyer={async (commentaire, agent) => {
+              const b = brouillon()!;
+              const p = await ctx.api.proposer({ chemin, base: b.base, texte: b.texte, commentaire, agent });
+              motPropose(ctx.sync.projectId, p.id)[1](JSON.stringify(b));
+              if (brouillon()?.texte === b.texte) ctx.brouillons.effacer(chemin);
+              const nom = ctx.agents().find((a) => a.id === agent)?.name;
+              ctx.dire(`Proposé à ${nom}. Sa réponse s'affichera dans « Changements ».`);
+            }}
+          />
+        </div>
+      </Show>
+
+      <Switch fallback={<p class="code-attente">Chargement…</p>}>
+        <Match when={reunit() && ouvert() && brouillon()}>
+          <CodeConflit
+            fusion={fusion()}
+            occupe={occupe()}
+            onPlusTard={() => setReunit(false)}
+            onEnregistrer={(t) => {
+              const d = ouvert()!;
+              const reuni = depuisEditeur(t, d.texte!);
+              // Gardé avant l'envoi : un refus ne ferait pas refaire les choix.
+              ctx.brouillons.ecrire(chemin, reuni, disqueBase(d));
+              void poser(reuni, disqueBase(d));
+            }}
+          />
+        </Match>
+        <Match when={ouvert() || (absent() && brouillon())}>
+          <CodeEditeur
+            chemin={chemin}
+            texte={texte()}
+            lectureSeule={seule()}
+            onChange={changer}
+            onChoix={setChoix}
+            viser={props.viser}
+            ref={(v) => (vue = v)}
+          />
+          <CodeLignes ctx={ctx} chemin={chemin} texte={texte()} choix={choix()} dernier={disque()?.dernier ?? null} />
+        </Match>
+        <Match when={disque()}>{(f) => <SansTexte ctx={ctx} fichier={f()} />}</Match>
+        <Match when={absent()}>
+          <div class="code-rien">
+            <Icone nom="document" taille={22} />
+            <p>« {nomDe(chemin)} » n'est plus là.</p>
+            <button class="court" onClick={() => ctx.voirChangements(chemin)}>
+              Voir qui l'a changé
+            </button>
+          </div>
+        </Match>
+        <Match when={erreur()}>
+          <Echec texte={erreur()!} onReessayer={lire} />
+        </Match>
+      </Switch>
+    </div>
+  );
+}
+
+const disqueBase = (f: Fichier | null): Base | null => f && { texte: f.texte ?? "", empreinte: f.empreinte };
+
+export const sourceGit = (ctx: ContexteCode, chemin: string): SourceDiff => ({
+  cle: "git",
+  titre: "Depuis le dernier commit",
+  vivante: true,
+  lire: () => ctx.api.paireGit(chemin),
+  parBloc: true,
+});
+
+function Bandeau(props: { texte: string; children: JSX.Element }) {
+  return (
+    <div class="code-avis attention" role="alert">
+      <span>{props.texte}</span>
+      <span class="code-avis-gestes">{props.children}</span>
+    </div>
+  );
+}
+
+function SansTexte(props: { ctx: ContexteCode; fichier: Fichier }) {
+  const [image, setImage] = createSignal<string | null>(null);
+  // Relue quand elle change sur le disque ; l'ancienne reste en attendant.
+  createEffect(
+    on(
+      () => props.fichier.sorte === "image" && props.fichier.empreinte,
+      (empreinte) => {
+        if (!empreinte) return;
+        let adresse: string | undefined;
+        let perime = false;
+        onCleanup(() => {
+          perime = true;
+          if (adresse) URL.revokeObjectURL(adresse);
+        });
+        props.ctx.api.image(props.fichier.chemin).then(
+          (b) => !perime && setImage((adresse = URL.createObjectURL(b))),
+          () => !perime && setImage(null),
+        );
+      },
+    ),
+  );
+  const mot = () =>
+    ({
+      gros: "Ce fichier est trop gros pour s'ouvrir ici.",
+      binaire: "Ce fichier n'est pas du texte.",
+      image: "Cette image ne se lit pas.",
+      texte: "",
+    })[props.fichier.sorte ?? "binaire"];
+  return (
+    <Show
+      when={image()}
+      fallback={
+        <div class="code-rien">
+          <Icone nom={props.fichier.sorte === "image" ? "image" : "document"} taille={22} />
+          <p>{mot()}</p>
+        </div>
+      }
+    >
+      {(src) => (
+        <div class="code-image">
+          <img src={src()} alt={nomDe(props.fichier.chemin)} onError={() => setImage(null)} />
+        </div>
+      )}
+    </Show>
+  );
+}

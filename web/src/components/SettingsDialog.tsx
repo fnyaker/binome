@@ -308,6 +308,20 @@ export default function SettingsDialog(props: { onClose: () => void }) {
           />
         )}
       </Ligne>
+      <Ligne
+        nom="Versions des fichiers : place gardée (Mo)"
+        aide="Ce que la carte Code sait remettre, dans chaque projet. Les plus anciennes partent d'abord ; 0 : ne rien garder."
+      >
+        {(l) => (
+          <Nombre
+            {...l}
+            label="Versions des fichiers : place gardée (Mo)"
+            min={0}
+            valeur={s().codeHistory}
+            onChange={(n) => save({ ...s(), codeHistory: n })}
+          />
+        )}
+      </Ligne>
       <Ligne nom="Événements par seconde et par carte">
         {(l) => (
           <Nombre

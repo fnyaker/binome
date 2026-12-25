@@ -46,6 +46,7 @@ export type Cle =
   | "voiceSensitivity"
   | "cardNetwork"
   | "cardHistory"
+  | "codeHistory"
   | "dropFolder"
   | "backupEvery"
   | "backupFiles"
@@ -161,6 +162,7 @@ export const REGLAGES: Reglage[] = [
   // Les cartes sont celles du projet (docs/cartes.md).
   { cle: "cardNetwork", libelle: "Réseau des cartes", agent: false, sorte: "choix", choix: MODES_RESEAU_CARTES },
   { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
+  { cle: "codeHistory", libelle: "Versions des fichiers : place gardée (Mo)", agent: false, sorte: "nombre", min: 0 },
   // C'est l'humain qui dépose (docs/cartes.md § 14).
   { cle: "dropFolder", libelle: "Dossier des fichiers déposés", agent: false, sorte: "texte" },
   // Les sauvegardes sont celles du projet (docs/sauvegardes.md).
@@ -192,7 +194,7 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   { titre: "Conteneurs", cles: ["containers", "cpus", "memory"] },
   { titre: "Approbations", prefixe: "Approbation : ", cles: APPROBATIONS.map((a): Cle => `approvals.${a.kind}`) },
   { titre: "Réseau", prefixe: "Réseau : ", cles: ["network", "networkLists", "networkAllow", "networkBlock", "browser"] },
-  { titre: "Cartes et fichiers", cles: ["cardNetwork", "cardHistory", "busRate", "dropFolder"] },
+  { titre: "Cartes et fichiers", cles: ["cardNetwork", "cardHistory", "codeHistory", "busRate", "dropFolder"] },
   { titre: "Dicter", prefixe: "Voix : ", cles: ["voiceEngine", "voiceModel", "voiceLanguage", "voiceAutoSend"] },
   {
     titre: "Converser",
@@ -313,6 +315,7 @@ const CHAMPS = [
   "voiceSensitivity",
   "cardNetwork",
   "cardHistory",
+  "codeHistory",
   "dropFolder",
   "backupEvery",
   "backupFiles",

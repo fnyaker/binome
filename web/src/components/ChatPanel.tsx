@@ -23,6 +23,8 @@ import {
 import type { AvisAttendu } from "../apercu";
 import { etroite } from "../ecran";
 import { etapes, outilsDe, texteDe } from "../activite";
+import { lireCitation } from "../code";
+import { liaisonDe } from "../liaisonCode";
 import { commandesDe, completeCommand, insertCommand } from "../contexte";
 import { avisDossiers, dossiersDe, fichiersDe, imagesDe, porteDesFichiers } from "../fichiers";
 import { dictee, remettre } from "../conversation";
@@ -187,7 +189,7 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
           {(e) => (
             <Switch>
               <Match when={texteDe(e())}>{(t) => <Markdown text={t()} agents={props.agents} />}</Match>
-              <Match when={outilsDe(e())}>{(o) => <Outils outils={o()} fini={m().status !== "streaming"} />}</Match>
+              <Match when={outilsDe(e())}>{(o) => <Outils outils={o()} fini={m().status !== "streaming"} onOuvrir={liaisonDe(props.sync).ouvrir} />}</Match>
             </Switch>
           )}
         </Index>
@@ -210,11 +212,30 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
       <Show when={(m().context ?? []).length > 0}>
         <div class="context-chips" aria-label="Contexte joint">
           <For each={m().context}>
-            {(c) => (
-              <span class="context-chip" data-kind={c.kind} title={contextPreview(c.text)}>
-                {c.title}
-              </span>
-            )}
+            {(c) => {
+              const cite = c.kind === "code" ? lireCitation(c.title) : null;
+              return (
+                <Show
+                  when={cite}
+                  fallback={
+                    <span class="context-chip" data-kind={c.kind} title={contextPreview(c.text)}>
+                      {c.title}
+                    </span>
+                  }
+                >
+                  {(p) => (
+                    <button
+                      class="context-chip"
+                      data-kind="code"
+                      title={contextPreview(c.text)}
+                      onClick={() => liaisonDe(props.sync).ouvrir(p().chemin, p())}
+                    >
+                      {c.title}
+                    </button>
+                  )}
+                </Show>
+              );
+            }}
           </For>
         </div>
       </Show>

@@ -40,6 +40,7 @@ const settings = (): Settings => ({
   modelsDir: null,
   cardNetwork: "ask",
   cardHistory: true,
+  codeHistory: 300,
   dropFolder: "deposes",
   backupEvery: 24,
   backupFiles: true,

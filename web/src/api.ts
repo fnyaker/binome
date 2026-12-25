@@ -110,6 +110,8 @@ export interface Overrides {
   /** Cartes : projet seulement (docs/cartes.md). */
   cardNetwork?: CardNetwork | null;
   cardHistory?: boolean | null;
+  /** Place des versions des fichiers, en Mo (0 : ne rien garder), projet seulement. */
+  codeHistory?: number | null;
   /** Images jointes et clips, projet seulement (docs/captures.md). */
   imageMaxMb?: number | null;
   imageMaxCount?: number | null;
@@ -333,6 +335,8 @@ export interface Settings {
   cardNetwork: CardNetwork;
   /** Historique du code des cartes. */
   cardHistory: boolean;
+  /** Place des versions des fichiers d'un projet, en Mo ; 0 : ne rien garder (docs/code.md § 2). */
+  codeHistory: number;
   /** Dossier des fichiers déposés ou collés, relatif au dossier de travail. */
   dropFolder: string;
   /** Taille d'une image jointe, en Mo, et nombre par message (docs/captures.md). */

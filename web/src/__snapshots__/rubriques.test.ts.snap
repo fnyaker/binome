@@ -36,6 +36,7 @@ Serveurs MCP [mcp, prise]
 Cartes [cartes, carte]
   Réseau des cartes | internet
   Historique du code des cartes | versions
+  Versions des fichiers : place gardée (Mo) | code historique annuler différences
   Événements par seconde et par carte | bus débit
 Dossiers et sauvegardes [dossiers, dossier]
   Dossiers partagés | écriture lecture
@@ -113,6 +114,7 @@ Serveurs MCP [mcp, prise]
 Cartes [cartes, carte]
   Réseau des cartes | internet
   Historique du code des cartes | versions
+  Versions des fichiers : place gardée (Mo) | code historique annuler différences
   Événements par seconde et par carte | bus débit
 Dossiers et sauvegardes [dossiers, dossier]
   Dossiers partagés | écriture lecture
@@ -190,6 +192,7 @@ Comportement [comportement, reglages]
   Conversation : sensibilité du micro | hériter remplacer
   Réseau des cartes | hériter remplacer
   Historique du code des cartes | hériter remplacer
+  Versions des fichiers : place gardée (Mo) | hériter remplacer
   Dossier des fichiers déposés | hériter remplacer
   Sauvegarde automatique toutes les (heures) | hériter remplacer
   Sauvegarder les fichiers du projet | hériter remplacer

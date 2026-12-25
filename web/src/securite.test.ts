@@ -87,6 +87,7 @@ describe("approbations et limites", () => {
     expect(permissionLabel("delete")).toBe("Suppression");
     expect(permissionLabel("commit")).toBe("Commit Git");
     expect(permissionLabel("push")).toBe("Push Git");
+    expect(permissionLabel("commit")).toBe("Commit Git");
     expect(permissionLabel("network")).toBe("Accès réseau nouveau");
     expect(permissionLabel("flow")).toBe("Flux créé par un agent");
     expect(permissionLabel("card")).toBe("Écriture d'une carte");

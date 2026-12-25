@@ -54,4 +54,6 @@ shift
 # `qwen` lit les images, comme sur le PC (e2e/harnais/qwen).
 [ "$programme" = qwen ] && set -- --images "$@"
 cd "$host" || exit 65
+# Il cite les fichiers comme on les voit du conteneur.
+export BINOME_FAUX_RACINE=/projet
 exec "$BINOME_FAUX_HARNESS" "$@"
