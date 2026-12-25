@@ -31,6 +31,8 @@ const REFAITS: [&str; 6] = [
 /// Le fichier par lequel Cargo, pytest… marquent un dossier à ne pas copier.
 const MARQUE_CACHE: &str = "CACHEDIR.TAG";
 const PROFONDEUR_MAX: usize = 64;
+/// Aucun lien n'est suivi, aucun descripteur ne passe aux programmes lancés.
+const SANS_SUIVRE: OFlags = OFlags::NOFOLLOW.union(OFlags::CLOEXEC);
 /// Le nom d'un fichier en cours de copie.
 const TEMPORAIRE: &CStr = c".binome-en-cours-copie";
 
@@ -102,7 +104,7 @@ fn ouvrir(ici: &OwnedFd, nom: &CStr) -> io::Result<OwnedFd> {
     Ok(rustix::fs::openat(
         ici,
         nom,
-        OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        SANS_SUIVRE.union(OFlags::DIRECTORY),
         Mode::empty(),
     )?)
 }
@@ -198,7 +200,8 @@ impl Copie<'_> {
 
 /// Copie un fichier, sa date et ses droits compris.
 fn fichier(de: &OwnedFd, vers: &OwnedFd, nom: &CStr) -> io::Result<()> {
-    let lecture = OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    // Un tube apparu entre-temps ne bloque pas.
+    let lecture = SANS_SUIVRE.union(OFlags::NONBLOCK);
     let source = match rustix::fs::openat(de, nom, lecture, Mode::empty()) {
         // Effacé pendant la copie.
         Err(Errno::NOENT) => return Ok(()),
@@ -208,7 +211,8 @@ fn fichier(de: &OwnedFd, vers: &OwnedFd, nom: &CStr) -> io::Result<()> {
     if let Some(reste) = etat(vers, TEMPORAIRE)? {
         effacer(vers, TEMPORAIRE, &reste)?;
     }
-    let ecriture = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC;
+    let neuf = OFlags::CREATE.union(OFlags::EXCL);
+    let ecriture = SANS_SUIVRE.union(OFlags::WRONLY).union(neuf);
     let neuf = rustix::fs::openat(vers, TEMPORAIRE, ecriture, Mode::from_raw_mode(0o600))?;
     let mut neuf = File::from(neuf);
     io::copy(&mut File::from(source), &mut neuf)?;
@@ -386,6 +390,18 @@ mod tests {
         );
         assert_eq!(fs::read_dir(p.join("dehors")).unwrap().count(), 1);
         assert_eq!(b.lu("dehors/secret").unwrap(), "secret");
+    }
+
+    #[test]
+    fn only_a_real_folder_opens_as_one() {
+        let b = Banc::neuf();
+        b.poser("de/f", "x");
+        b.poser("de/d/f", "x");
+        symlink("d", b.d.path().join("de/lien")).unwrap();
+        let ici = disque::ouvrir_dossier(&b.d.path().join("de"), "", false).unwrap();
+        assert!(ouvrir(&ici, c"d").is_ok());
+        assert!(ouvrir(&ici, c"lien").is_err());
+        assert!(ouvrir(&ici, c"f").is_err());
     }
 
     #[test]
