@@ -20,7 +20,7 @@ mod veille;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, TryLockError};
 
 use axum::http::StatusCode;
 use binome_core::protocol::ServerMsg;
@@ -168,6 +168,17 @@ impl Code {
             Some(refus) => Err(interdit(refus)),
             None => Ok(r),
         }
+    }
+
+    /// L'historique reste-t-il pris plus d'un instant ?
+    fn occupe(&self) -> bool {
+        for _ in 0..10 {
+            if !matches!(self.historique.try_lock(), Err(TryLockError::WouldBlock)) {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        true
     }
 
     /// Fait `f` avec l'historique, ouvert s'il ne l'est pas encore, sans que

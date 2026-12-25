@@ -264,7 +264,7 @@ impl Code {
 }
 
 #[mutants::skip] // journalisation seulement : un tour ne s'arrête pas pour une mesure
-fn dire(fait: Result<(), Echec>) {
+pub(super) fn dire(fait: Result<(), Echec>) {
     if let Err(e) = fait {
         tracing::debug!("versions : mesure impossible : {}", e.texte());
     }

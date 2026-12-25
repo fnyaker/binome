@@ -19,6 +19,7 @@
 //! - `POST /api/projects/{id}/fichiers/deposer` — fichier déposé dans le canevas ou collé dans le fil
 //! - `/api/projects/{id}/images…`, `/api/projects/{id}/captures…`, `POST /api/captures`
 //!   — images jointes et captures d'écran (voir `docs/captures.md`)
+//! - `/api/projects/{id}/code/…`          — fichiers, versions et propositions (voir `docs/code.md`)
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
 //! - `/api/voix…`                         — saisie vocale : outils du PC, modèles, transcription (voir `docs/voix.md`)
 //! - tout le reste                        — interface web embarquée

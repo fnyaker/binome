@@ -119,6 +119,14 @@ async fn the_disk_is_followed_while_a_card_exists() {
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+    // Le dossier est déjà mesuré : ce qui change ensuite se dira.
+    for _ in 0..300 {
+        if b.code.avec(|h| Ok(h.racines()?.len())).unwrap() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(b.code.avec(|h| Ok(h.connu("src/a")?.is_some())).unwrap());
     b.poser("src/a", "neuf");
     assert!(attendre(&b, |m| cite(m, "src/a")).await);
     // Un dossier qui naît est suivi à son tour.

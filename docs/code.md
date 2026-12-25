@@ -43,6 +43,9 @@ dans les sauvegardes.
 - **Quoi.** Les fichiers du dossier de travail et des dossiers en écriture,
   hors `.gitignore`, `.git` et dossiers fabriqués (`node_modules`, `target`…).
   Au-delà de 1 Mio, ou binaire au-delà de 5 Mio : le changement se note, pas le contenu.
+  La première mesure d'un dossier retient ce qui s'y trouve sans rien annoncer.
+- **Vite.** Un fichier de même taille et de même date n'est pas relu. Un tour attend une
+  mesure trois secondes au plus ; elle finit derrière lui.
 - **Revenir.** « Annuler cette version » remet l'avant de chaque fichier, ou d'un
   seul. Un fichier changé depuis est fusionné ; si la fusion a un conflit, il
   est laissé tel quel et la carte le dit. Un retour est lui-même une version,
@@ -60,7 +63,11 @@ dans les sauvegardes.
 - **Proposer.** Au lieu d'enregistrer : « Proposer à… » envoie la différence et un
   mot à un agent. Il répond par `repondre_proposition { id, decision:
   "appliquer" | "refuser", message? }` ; appliquée, c'est Binome qui fusionne.
-  La proposition garde son état (en attente, appliquée, refusée, retirée).
+  La proposition garde son état (en attente, appliquée, refusée, retirée). En conflit avec
+  ce qui a changé depuis, elle reste en attente et l'agent sait pourquoi. Appliquée, c'est une
+  version au nom de l'humain.
+- **Outils des agents.** `fichiers_modifies_par_humain` (la liste donnée au début du tour),
+  `propositions` (celles qui attendent sa réponse), `repondre_proposition`.
 - **Revoir.** Dans une différence, chaque bloc se garde ou se rejette ; un rejet remet
   l'avant de ce bloc.
 - **Citer.** Des lignes choisies, « Citer dans le fil » : une pastille
@@ -115,20 +122,25 @@ type EtatGit = {
 | Route | Rôle |
 | --- | --- |
 | `GET dossier?chemin=` | `{ entrees: Entree[], tronque: boolean }` (racine : chemin vide ; elle liste aussi les dossiers supplémentaires, `/dossiers/<nom>`) |
-| `GET fichier?chemin=` | `Fichier` |
-| `PUT fichier` `{ chemin, texte, base: { texte, empreinte } \| null, nom }` | `{ empreinte }` ; 409 `{ disque: Fichier, fusion: { texte, conflits: number } }` ; `base: null` : création, 409 s'il existe |
-| `POST renommer` `{ de, vers, nom }`, `DELETE fichier?chemin=&nom=` | rien |
+| `GET fichier?chemin=` | `Fichier` (un SVG : sorte `image`, avec son texte) |
+| `GET image?chemin=` | les octets d'une image, 5 Mio au plus (400 si ce n'en est pas une) ; `?token=` pour `<img>` |
+| `PUT fichier` `{ chemin, texte, base: { texte, empreinte } \| null, nom }` | `{ empreinte, texte? }` (`texte` : le résultat, s'il a fallu fusionner) ; 409 `{ disque: Fichier, fusion: { texte, conflits: number } }` ; `base: null` : création, 409 s'il existe ; supprimé entre-temps : 409 où `disque` a `texte: null` et `empreinte: ""` ; 413 au-delà de 1 Mio |
+| `POST renommer` `{ de, vers, nom }`, `DELETE fichier?chemin=&nom=` | rien (204). Un fichier ou un dossier entier. Renommer reste dans la même racine et ne remplace jamais (409, un texte) ; un dossier qui contient des fichiers que la carte ne montre pas ne se supprime pas (400) |
 | `GET chercher?q=&casse=` | `{ noms: string[], lignes: { chemin, ligne, texte }[], tronque }` (500 au plus) |
 | `GET versions?chemin=&avant=&limite=` | `Version[]` (`avant` : id, pour la suite) |
 | `GET versions/{v}/fichier?chemin=` | `Paire` |
 | `POST versions/{v}/annuler` `{ chemins: string[] \| null, nom }` | `{ faits: string[], refuses: { chemin, raison }[] }` |
-| `GET propositions`, `POST propositions` `{ chemin, base, texte, commentaire, agent, nom }`, `DELETE propositions/{p}` | `Proposition[]`, `Proposition`, rien |
+| `GET propositions`, `POST propositions` `{ chemin, base, texte, commentaire, agent, nom }`, `DELETE propositions/{p}` | `Proposition[]`, `Proposition`, rien (en attente : retirée ; sinon effacée de la liste) |
 | `GET git` | `EtatGit` |
 | `GET git/fichier?chemin=` | `Paire` (dernier commit, disque) |
 | `GET git/commits/{id}` | `{ message, fichiers: Changement[] }` |
 | `GET git/commits/{id}/fichier?chemin=` | `Paire` |
 | `POST git/depot`, `POST git/branche` `{ nom, creer }` | `EtatGit` |
 | `POST git/commit` `{ message, chemins, identite? }`, `POST git/pousser` `{ adresse? }` | `EtatGit` |
+
+Un projet archivé se lit mais ne s'écrit pas : 403, et `ecriture` vaut `false`. `.git` ne se
+lit ni ne s'écrit par ces routes ; un lien qui mène hors du projet non plus (403). Un fichier
+que `.gitignore` écarte s'ouvre et s'enregistre par son chemin, sans version.
 
 WebSocket, moteur → clients : `{ type: "code", fichiers: string[] | null, versions: boolean, git: boolean, propositions: boolean }`
 (`fichiers` : ce qui a changé sur le disque, `null` : beaucoup, tout relire). La

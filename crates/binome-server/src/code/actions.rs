@@ -509,7 +509,7 @@ fn poser(
             return Err(conflit(supprime, entier()));
         }
         (Lu::Fichier(fiche, octets), base) => {
-            let disque = lecture::montrer(g.h, lieu, &fiche, octets)?;
+            let disque = lecture::montrer(Some(g.h), lieu, &fiche, octets)?;
             match base {
                 Some(b) if b.empreinte == disque.empreinte => None,
                 _ => {

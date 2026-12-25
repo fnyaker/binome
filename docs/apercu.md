@@ -140,9 +140,10 @@ de message (au-dessus des vues sur téléphone) avec « Voir l'aperçu », qui y
 mène. La conversation repliée le compte dans sa pastille, et une notification
 système prévient si elles sont allumées et que Binome n'est pas sous les yeux.
 
-« Annuler ce changement » **demande à l'agent** de défaire ce qu'il a fait.
-Binome ne remet aucun fichier lui-même : il ne sait pas séparer le dernier
-changement de l'agent de ce que l'humain a modifié entre-temps.
+« Annuler ce changement » remet les fichiers comme avant le dernier tour de l'agent, d'après
+leurs versions (voir [code.md](code.md) § 2), puis lui dit lesquels, et lesquels il doit
+remettre lui-même parce qu'ils ont changé depuis. Sans version de ce tour (rien de changé,
+versions coupées), il **demande à l'agent** de défaire ce qu'il a fait.
 
 ## 6. Isolement
 

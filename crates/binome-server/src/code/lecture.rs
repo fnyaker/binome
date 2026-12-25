@@ -164,9 +164,10 @@ pub(super) fn empreinte_de(fiche: &Fiche, octets: Option<&[u8]>) -> String {
     octets.map_or_else(|| mesure::gros(fiche), empreinte)
 }
 
-/// Ce que montre un fichier lu.
+/// Ce que montre un fichier lu ; sans historique, on ne sait pas qui l'a
+/// changé.
 pub(super) fn montrer(
-    h: &Historique,
+    h: Option<&Historique>,
     lieu: &Lieu,
     fiche: &Fiche,
     octets: Option<Vec<u8>>,
@@ -180,7 +181,10 @@ pub(super) fn montrer(
     if sorte == Sorte::Texte && texte.is_none() {
         sorte = Sorte::Binaire;
     }
-    let dernier = h.versions(Some(&chemin), None, 1)?.pop();
+    let dernier = match h {
+        Some(h) => h.versions(Some(&chemin), None, 1)?.pop(),
+        None => None,
+    };
     Ok(Fichier {
         texte,
         empreinte,
@@ -262,7 +266,13 @@ impl Code {
         let r = self.reglages()?;
         let lieu = situer(&r.racines, chemin)?;
         let (fiche, octets) = lire(&lieu)?;
-        let mut f = self.avec(|h| montrer(h, &lieu, &fiche, octets))?;
+        // La première mesure d'un gros dossier est longue : ouvrir un fichier
+        // ne l'attend pas.
+        let mut f = if self.occupe() {
+            montrer(None, &lieu, &fiche, octets)?
+        } else {
+            self.avec(|h| montrer(Some(h), &lieu, &fiche, octets))?
+        };
         f.ecriture &= r.refus.is_none();
         Ok(f)
     }

@@ -108,7 +108,20 @@ impl Code {
     pub(crate) fn regler_en_fond(self: &Arc<Self>) {
         let code = Arc::clone(self);
         if let Ok(h) = tokio::runtime::Handle::try_current() {
-            h.spawn_blocking(move || code.regler());
+            h.spawn_blocking(move || {
+                code.regler();
+                code.premiere_mesure();
+            });
+        }
+    }
+
+    /// Avec une carte Code, les dossiers se mesurent dès maintenant : le
+    /// premier enregistrement n'aura pas à l'attendre.
+    fn premiere_mesure(&self) {
+        if self.a_une_carte()
+            && let Ok(r) = self.reglages_pour_ecrire()
+        {
+            super::tours::dire(self.en_lot(|h| self.assurer(h, &r)));
         }
     }
 

@@ -104,6 +104,18 @@ fn a_file_says_what_it_is() {
 }
 
 #[test]
+fn a_file_opens_during_a_long_measure() {
+    let b = Banc::new();
+    b.enregistrer("a", "a\n", "Z");
+    assert!(b.code.fichier("a").unwrap().dernier.is_some());
+    let garde = b.code.historique.lock().unwrap();
+    let f = b.code.fichier("a").unwrap();
+    assert_eq!((f.texte.as_deref(), f.dernier), (Some("a\n"), None));
+    drop(garde);
+    assert!(!b.code.occupe());
+}
+
+#[test]
 fn an_image_is_served_with_its_type() {
     let b = Banc::new();
     b.poser("b.PNG", "p");

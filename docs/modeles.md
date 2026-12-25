@@ -100,6 +100,9 @@ dessine (voir [apercu.md](apercu.md)).
 **Navigateur.** Le vrai navigateur que pilotent les agents, en direct ; pas de
 code non plus (voir [navigateur.md](navigateur.md)).
 
+**Code.** Les fichiers du projet, leurs versions et Git ; pas de code non plus
+(voir [code.md](code.md)).
+
 ## 5. Interface
 
 « Modèle » ouvre la bibliothèque : poser, ou effacer un modèle du projet ou

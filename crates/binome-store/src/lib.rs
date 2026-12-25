@@ -1292,6 +1292,21 @@ mod tests {
     }
 
     #[test]
+    fn the_last_message_of_an_author_is_found_in_any_channel() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, _, j) = journal_of(dir.path());
+        for (id, auteur, canal) in [("m1", "a1", "fil"), ("m2", "a1", "c1"), ("m3", "a2", "fil")] {
+            let mut m = chat_message(id, id);
+            m.author_id = auteur.into();
+            m.channel = canal.into();
+            j.add_message(&m).unwrap();
+        }
+        assert_eq!(j.last_message_of("a1").unwrap().as_deref(), Some("m2"));
+        assert_eq!(j.last_message_of("a2").unwrap().as_deref(), Some("m3"));
+        assert_eq!(j.last_message_of("a3").unwrap(), None);
+    }
+
+    #[test]
     fn messages_are_stored_and_read_back_in_order() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(dir.path()).unwrap();
