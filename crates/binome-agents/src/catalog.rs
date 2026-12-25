@@ -41,6 +41,21 @@ pub struct ContainerRecipe {
     /// Chemins relatifs au dossier personnel, copiés dans le conteneur (comptes,
     /// réglages, modèles).
     pub config: &'static [&'static str],
+    /// La connexion que seul le PC renouvelle (voir [`crate::connexion`]).
+    #[serde(skip)]
+    pub login: Option<Login>,
+}
+
+/// Une connexion dont le jeton de renouvellement ne sert qu'une fois.
+#[derive(Debug, Clone, Copy)]
+pub struct Login {
+    /// Le fichier JSON qui la garde, relatif au dossier personnel.
+    pub file: &'static str,
+    /// La clé du compte dans ce fichier : un objet avec `refreshToken` et
+    /// `expiresAt` (en millisecondes).
+    pub key: &'static str,
+    /// Les arguments qui font renouveler au harness une connexion qui finit.
+    pub renew: &'static [&'static str],
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -52,6 +67,9 @@ pub struct AgentSpec {
     pub vendor: &'static str,
     /// Commandes dont la présence signale l'agent, par ordre de préférence.
     pub commands: &'static [&'static str],
+    /// La commande à taper sur le PC pour se reconnecter, si on la connaît.
+    #[serde(skip)]
+    pub sign_in: Option<&'static str>,
     pub launch: Launch,
     /// Recette du conteneur ; `None` : ce harness ne sait pas encore tourner
     /// dans un conteneur.
@@ -64,6 +82,7 @@ pub const CATALOG: &[AgentSpec] = &[
         name: "Claude Code",
         vendor: "Anthropic",
         commands: &["claude"],
+        sign_in: Some("claude auth login"),
         launch: Launch::Npx {
             package: "@agentclientprotocol/claude-agent-acp",
             path_env: None,
@@ -77,6 +96,11 @@ pub const CATALOG: &[AgentSpec] = &[
             args: &[],
             env: &[],
             config: &[".claude", ".claude.json"],
+            login: Some(Login {
+                file: ".claude/.credentials.json",
+                key: "claudeAiOauth",
+                renew: &["auth", "status"],
+            }),
         }),
     },
     AgentSpec {
@@ -84,6 +108,7 @@ pub const CATALOG: &[AgentSpec] = &[
         name: "Codex",
         vendor: "OpenAI",
         commands: &["codex"],
+        sign_in: None,
         launch: Launch::Npx {
             package: "@agentclientprotocol/codex-acp",
             path_env: None,
@@ -94,6 +119,7 @@ pub const CATALOG: &[AgentSpec] = &[
             args: &[],
             env: &[],
             config: &[".codex"],
+            login: None,
         }),
     },
     AgentSpec {
@@ -101,6 +127,7 @@ pub const CATALOG: &[AgentSpec] = &[
         name: "pi",
         vendor: "Earendil",
         commands: &["pi"],
+        sign_in: None,
         launch: Launch::Npx {
             package: "pi-acp",
             path_env: Some("PI_ACP_PI_COMMAND"),
@@ -111,6 +138,7 @@ pub const CATALOG: &[AgentSpec] = &[
             args: &[],
             env: &[("PI_ACP_PI_COMMAND", "pi")],
             config: &[".pi"],
+            login: None,
         }),
     },
     AgentSpec {
@@ -118,6 +146,7 @@ pub const CATALOG: &[AgentSpec] = &[
         name: "opencode",
         vendor: "SST",
         commands: &["opencode"],
+        sign_in: None,
         launch: Launch::Native { args: &["acp"] },
         container: Some(ContainerRecipe {
             packages: &["opencode-ai"],
@@ -125,6 +154,7 @@ pub const CATALOG: &[AgentSpec] = &[
             args: &["acp"],
             env: &[],
             config: &[".config/opencode", ".local/share/opencode"],
+            login: None,
         }),
     },
     AgentSpec {
@@ -132,6 +162,7 @@ pub const CATALOG: &[AgentSpec] = &[
         name: "Qwen Code",
         vendor: "Alibaba",
         commands: &["qwen"],
+        sign_in: None,
         launch: Launch::Native { args: &["--acp"] },
         container: Some(ContainerRecipe {
             packages: &["@qwen-code/qwen-code"],
@@ -139,6 +170,7 @@ pub const CATALOG: &[AgentSpec] = &[
             args: &["--acp"],
             env: &[],
             config: &[".qwen"],
+            login: None,
         }),
     },
     AgentSpec {
@@ -146,6 +178,7 @@ pub const CATALOG: &[AgentSpec] = &[
         name: "Gemini CLI",
         vendor: "Google",
         commands: &["gemini"],
+        sign_in: None,
         launch: Launch::Native { args: &["--acp"] },
         container: Some(ContainerRecipe {
             packages: &["@google/gemini-cli"],
@@ -153,6 +186,7 @@ pub const CATALOG: &[AgentSpec] = &[
             args: &["--acp"],
             env: &[],
             config: &[".gemini"],
+            login: None,
         }),
     },
     AgentSpec {
@@ -160,6 +194,7 @@ pub const CATALOG: &[AgentSpec] = &[
         name: "GitHub Copilot",
         vendor: "GitHub",
         commands: &["copilot"],
+        sign_in: None,
         launch: Launch::Native { args: &["--acp"] },
         container: None,
     },
@@ -168,6 +203,7 @@ pub const CATALOG: &[AgentSpec] = &[
         name: "Cursor",
         vendor: "Anysphere",
         commands: &["cursor-agent"],
+        sign_in: None,
         launch: Launch::Native { args: &["acp"] },
         container: None,
     },
@@ -176,6 +212,7 @@ pub const CATALOG: &[AgentSpec] = &[
         name: "goose",
         vendor: "Block",
         commands: &["goose"],
+        sign_in: None,
         launch: Launch::Native { args: &["acp"] },
         container: None,
     },
@@ -184,6 +221,7 @@ pub const CATALOG: &[AgentSpec] = &[
         name: "Kimi Code",
         vendor: "Moonshot",
         commands: &["kimi"],
+        sign_in: None,
         launch: Launch::Native { args: &["acp"] },
         container: None,
     },
@@ -192,6 +230,7 @@ pub const CATALOG: &[AgentSpec] = &[
         name: "Kilo",
         vendor: "Kilo Code",
         commands: &["kilo"],
+        sign_in: None,
         launch: Launch::Native { args: &["acp"] },
         container: None,
     },
@@ -200,6 +239,7 @@ pub const CATALOG: &[AgentSpec] = &[
         name: "Devin",
         vendor: "Cognition",
         commands: &["devin"],
+        sign_in: None,
         launch: Launch::Native { args: &["acp"] },
         container: None,
     },
@@ -208,6 +248,7 @@ pub const CATALOG: &[AgentSpec] = &[
         name: "Grok Build",
         vendor: "xAI",
         commands: &["grok"],
+        sign_in: None,
         launch: Launch::Native {
             args: &["agent", "stdio"],
         },
