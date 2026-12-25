@@ -82,6 +82,7 @@ fn reading(status: ToolStatus) -> Event {
         category: Some("read".into()),
         detail: None,
         at: 0,
+        files: vec![],
     })
 }
 
@@ -719,6 +720,7 @@ async fn a_tool_keeps_its_category_and_shows_its_latest_content() {
             category: Some("execute".into()),
             detail: Some("Lance les tests".into()),
             at: 0,
+            files: vec![],
         }
     );
     // Le résultat le remplace, sans les clôtures Markdown ; un terminal est ignoré.
@@ -729,6 +731,32 @@ async fn a_tool_keeps_its_category_and_shows_its_latest_content() {
         detail_of(&last_tool(&[start, done]).await),
         Some("12 passed\nfin")
     );
+}
+
+#[tokio::test]
+async fn a_tool_gathers_every_file_it_cites() {
+    let start = update(
+        r#"{"sessionUpdate":"tool_call","toolCallId":"a","title":"Edit","locations":[{"path":"/projet/a.rs","line":3},{"path":""},{"line":1}]}"#,
+    );
+    let next = update(
+        r#"{"sessionUpdate":"tool_call_update","toolCallId":"a","locations":[{"path":"/projet/b.rs"}],"content":[{"type":"content","path":"non"},{"type":"diff","path":"/projet/a.rs","newText":"x"},{"type":"diff","path":"/projet/c.rs","newText":"x"}]}"#,
+    );
+    let files = |a: Activity| match a {
+        Activity::Tool { files, .. } => files,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(files(last_tool(&[start.clone()]).await), ["/projet/a.rs"]);
+    assert_eq!(
+        files(last_tool(&[start, next]).await),
+        ["/projet/a.rs", "/projet/b.rs", "/projet/c.rs"]
+    );
+    // Un outil qui parcourt tout ne remplit pas le journal.
+    let many: Vec<String> = (0..150).map(|i| format!(r#"{{"path":"f{i}"}}"#)).collect();
+    let wide = update(&format!(
+        r#"{{"sessionUpdate":"tool_call","toolCallId":"a","title":"Grep","locations":[{}]}}"#,
+        many.join(",")
+    ));
+    assert_eq!(files(last_tool(&[wide]).await).len(), 100);
 }
 
 #[tokio::test]

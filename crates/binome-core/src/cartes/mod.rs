@@ -118,6 +118,8 @@ pub struct Manifest {
     pub apercu: Option<String>,
     /// La carte montre le navigateur des agents (`docs/navigateur.md`).
     pub navigateur: bool,
+    /// La carte montre le code du projet et ses versions (`docs/code.md`).
+    pub code: bool,
 }
 
 impl Manifest {
@@ -145,9 +147,14 @@ impl Manifest {
                         .as_bool()
                         .ok_or("manifeste.navigateur vaut true ou false.")?;
                 }
+                "code" => {
+                    m.code = valeur
+                        .as_bool()
+                        .ok_or("manifeste.code vaut true ou false.")?;
+                }
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code."
                     ));
                 }
             }
@@ -187,6 +194,9 @@ impl Manifest {
         }
         if self.navigateur {
             o.insert("navigateur".into(), json!(true));
+        }
+        if self.code {
+            o.insert("code".into(), json!(true));
         }
         Value::Object(o)
     }
@@ -597,6 +607,21 @@ mod tests {
     }
 
     #[test]
+    fn a_card_may_show_the_code_of_the_project() {
+        let v = json!({ "code": true });
+        let m = Manifest::lire(&v).unwrap();
+        assert!(m.code);
+        assert!(!m.navigateur && m.apercu.is_none());
+        assert_eq!(m.json(), v);
+        let non = Manifest::lire(&json!({ "code": false })).unwrap();
+        assert_eq!(non.json(), json!({}));
+        assert_eq!(
+            Manifest::lire(&json!({ "code": 1 })).unwrap_err(),
+            "manifeste.code vaut true ou false."
+        );
+    }
+
+    #[test]
     fn a_browser_card_says_so() {
         let v = json!({ "navigateur": true });
         let m = Manifest::lire(&v).unwrap();
@@ -619,7 +644,7 @@ mod tests {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),

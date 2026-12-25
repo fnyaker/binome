@@ -28,6 +28,12 @@
 //! - un message qui contient `raconte` écrit, réfléchit, lit le canevas avec un
 //!   outil de Binome, change un fichier et conclut ; avec `lentement`, une
 //!   pause sépare les étapes ;
+//! - `code:<étapes>` change des fichiers de son dossier de travail et cite, comme
+//!   un vrai harness, leur chemin complet (`locations`, `diff`) ; une étape par
+//!   ligne : `ecrit <chemin> <texte…>` (`\\n` : saut de ligne), `ajoute <chemin>
+//!   <texte…>`, `supprime <chemin>`, `lit <chemin>`, `muet <chemin> <texte…>`
+//!   (écrit sans rien citer, comme une commande), `attend <fichier>` (jusqu'à ce
+//!   qu'il existe, sans le citer), `echoue` (le tour finit en erreur) ;
 //! - un message suivi d'un bloc « Contexte joint » est répondu avec
 //!   `Contexte : {n} élément(s)` ;
 //! - il annonce la commande `compact` juste après `session/new`, sauf avec
@@ -361,7 +367,7 @@ fn split_context(body: &str) -> (String, Option<usize>) {
             let items = context
                 .lines()
                 .filter(|l| {
-                    ["- note « ", "- canvas « ", "- document « "]
+                    ["- note « ", "- canvas « ", "- document « ", "- code « "]
                         .iter()
                         .any(|p| l.starts_with(p))
                 })
@@ -490,6 +496,11 @@ fn prompt(shared: &Shared, id: &Value, params: &Value) {
         shared.update(json!({ "sessionUpdate": "usage_update", "used": used, "size": size }));
         shared.text("agent_message_chunk", &format!("Usage : {used}/{size}"));
         "end_turn"
+    } else if let Some(steps) = text.strip_prefix("code:") {
+        match change_files(shared, steps) {
+            Some(stop) => stop,
+            None => return shared.fail(id, -32603, "panne simulée"),
+        }
     } else if let Some((tool, arguments)) = tool_request(&text) {
         call_tool(shared, &tool, arguments);
         "end_turn"
@@ -550,6 +561,70 @@ fn prompt(shared: &Shared, id: &Value, params: &Value) {
         "end_turn"
     };
     shared.reply(id, json!({ "stopReason": stop }));
+}
+
+/// Les étapes de `code:` ; `None` : le tour finit en erreur.
+fn change_files(shared: &Shared, steps: &str) -> Option<&'static str> {
+    let here = std::env::current_dir().unwrap_or_default();
+    // Dans un conteneur, un agent cite `/projet/…`.
+    let shown = |path: &str| match std::env::var_os("BINOME_FAUX_RACINE") {
+        Some(root) => std::path::Path::new(&root).join(path),
+        None => here.join(path),
+    };
+    for (n, step) in steps.lines().map(str::trim).enumerate() {
+        let (verb, rest) = step.split_once(' ').unwrap_or((step, ""));
+        let (path, text) = rest.split_once(' ').unwrap_or((rest, ""));
+        let text = text.replace("\\n", "\n");
+        let file = here.join(path);
+        if verb == "attend" {
+            while !file.exists() {
+                if shared.cancelled.load(Ordering::SeqCst) {
+                    return Some("cancelled");
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            continue;
+        }
+        if verb == "echoue" {
+            return None;
+        }
+        let old = std::fs::read_to_string(&file).ok();
+        let new = match verb {
+            "ajoute" => old.clone().unwrap_or_default() + &text,
+            _ => text,
+        };
+        match verb {
+            "ecrit" | "ajoute" | "muet" => {
+                if let Some(parent) = file.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let _ = std::fs::write(&file, &new);
+            }
+            "supprime" => {
+                let _ = std::fs::remove_file(&file);
+            }
+            _ => {}
+        }
+        if verb == "muet" {
+            continue;
+        }
+        let mut call = json!({
+            "sessionUpdate": "tool_call", "toolCallId": format!("c{n}"), "title": step,
+            "status": "completed", "locations": [{ "path": shown(path) }]
+        });
+        call["kind"] = json!(match verb {
+            "lit" => "read",
+            "supprime" => "delete",
+            _ => "edit",
+        });
+        if call["kind"] == "edit" {
+            call["content"] =
+                json!([{ "type": "diff", "path": shown(path), "oldText": old, "newText": new }]);
+        }
+        shared.update(call);
+    }
+    shared.text("agent_message_chunk", "Fichiers changés.");
+    Some("end_turn")
 }
 
 /// `<used>/<size>` (une mention peut suivre).

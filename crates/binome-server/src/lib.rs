@@ -781,6 +781,9 @@ async fn put_settings(
         .map_err(ApiError::BadRequest)?;
     heritage::validate_bus_rate(settings.bus_rate).map_err(ApiError::BadRequest)?;
     heritage::validate_images(&settings).map_err(ApiError::BadRequest)?;
+    heritage::CODE_HISTORY
+        .verifier(settings.code_history)
+        .map_err(ApiError::BadRequest)?;
     binome_core::fichiers::verifier_dossier_depot(&settings.drop_folder)
         .map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_voice(&settings).map_err(ApiError::BadRequest)?;

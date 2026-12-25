@@ -7,6 +7,7 @@
 //!     projet.loro    instantané Loro complet (état de référence)
 //!     journal.sqlite journal des mises à jour, signées par acteur
 //!     images/        images jointes aux messages (voir `docs/captures.md`)
+//!     versions/      versions des fichiers (voir `docs/code.md`)
 //! ```
 //!
 //! Le dossier reste lisible hors de Binome et peut être versionné avec Git.
@@ -39,6 +40,7 @@ pub mod reseau;
 pub mod sauvegardes;
 pub mod serveurs_mcp;
 pub mod settings;
+pub mod versions;
 
 pub use folders::ExtraFolder;
 pub use heritage::{ApprovalKind, ApprovalMode, Effective, Limit, Overrides};
