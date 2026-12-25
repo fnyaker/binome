@@ -40,6 +40,8 @@ mod fichiers;
 mod images;
 #[path = "chat/modeles.rs"]
 mod modeles;
+#[path = "chat/navigateur.rs"]
+mod navigateur;
 #[path = "chat/notifier.rs"]
 mod notifier;
 #[path = "chat/recettes.rs"]
@@ -2188,6 +2190,11 @@ async fn the_mcp_server_speaks_json_rpc() {
             "lire_journal",
             "arreter_recette",
             "capturer_apercu",
+            "ouvrir_page",
+            "lire_page",
+            "agir_page",
+            "voir_page",
+            "fermer_navigateur",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -3327,6 +3334,11 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "lire_journal",
             "arreter_recette",
             "capturer_apercu",
+            "ouvrir_page",
+            "lire_page",
+            "agir_page",
+            "voir_page",
+            "fermer_navigateur",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -4359,6 +4371,11 @@ async fn the_tool_list_depends_on_the_role() {
         "lire_journal",
         "arreter_recette",
         "capturer_apercu",
+        "ouvrir_page",
+        "lire_page",
+        "agir_page",
+        "voir_page",
+        "fermer_navigateur",
     ];
     let mut ordinary = common.to_vec();
     ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);

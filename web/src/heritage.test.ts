@@ -21,6 +21,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   networkLists: ["fournisseur"],
   networkAllow: [],
   networkBlock: [],
+  browser: "rules",
   secrets: [],
   observationDelay: 1000,
   busRate: 50,
@@ -228,6 +229,11 @@ describe("héritage à trois niveaux", () => {
       { cle: "networkLists", libelle: "Réseau : listes cochées", agent: true, sorte: "listes" },
       { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
       { cle: "networkBlock", libelle: "Réseau : domaines bloqués", agent: true, sorte: "domaines" },
+      { cle: "browser", libelle: "Navigateur des agents", agent: true, sorte: "choix", choix: [
+        { valeur: "rules", libelle: "règles du réseau, un site nouveau se demande" },
+        { valeur: "open", libelle: "tout Internet, sauf le PC et le réseau local" },
+        { valeur: "off", libelle: "pas de navigateur" },
+      ] },
       { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
       { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
       { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
@@ -298,6 +304,7 @@ describe("héritage à trois niveaux", () => {
       "networkLists",
       "networkAllow",
       "networkBlock",
+      "browser",
       "contextMax",
       "compactAt",
       "observationDelay",
@@ -394,7 +401,8 @@ describe("héritage à trois niveaux", () => {
     expect(etat(s, projet, a, "network")).toMatchObject({ valeur: "unlimited", source: "agent", remplace: true });
     expect(afficher("network", "blocklist")).toBe("liste noire : tout sauf les domaines bloqués");
     expect(afficher("networkBlock", ["a.fr", "b.fr"])).toBe("a.fr, b.fr");
-    expect(overridesOf({ network: "blocklist", networkLists: [], networkAllow: null, networkBlock: ["x.fr"] })).toEqual({
+    expect(overridesOf({ browser: "off", network: "blocklist", networkLists: [], networkAllow: null, networkBlock: ["x.fr"] })).toEqual({
+      browser: "off",
       network: "blocklist",
       networkLists: [],
       networkBlock: ["x.fr"],

@@ -1,6 +1,7 @@
 // Les éléments d'un canevas en liste, pour le téléphone (docs/telephone.md).
 
 import { apercuDe } from "../apercu";
+import { estNavigateur } from "../navigateur";
 import type { ElementJSON } from "../schema";
 
 export const TYPES: Record<string, string> = { portal: "Sous-canevas", carte: "Carte", note: "Note" };
@@ -21,7 +22,7 @@ export function listeCartes(elements: Record<string, ElementJSON>, canevas: stri
     .map(([id, e]) => ({
       id,
       titre: e.text.trim().split("\n")[0].trim() || "Sans titre",
-      type: apercuDe(e) ? "Aperçu" : (TYPES[e.kind] ?? TYPES.note),
+      type: apercuDe(e) ? "Aperçu" : estNavigateur(e) ? "Navigateur" : (TYPES[e.kind] ?? TYPES.note),
       canevas: e.target,
     }));
 }

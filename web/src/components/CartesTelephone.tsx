@@ -4,6 +4,7 @@
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 
 import { apercuDe } from "../apercu";
+import { estNavigateur } from "../navigateur";
 import { listeCartes, voisines } from "../cartes/liste";
 import type { AgentNomme } from "../notifier";
 import * as S from "../schema";
@@ -11,6 +12,7 @@ import type { ProjectSync } from "../sync";
 import ApercuVue from "./ApercuVue";
 import CarteVue from "./CarteVue";
 import Chemin from "./Chemin";
+import NavigateurVue from "./NavigateurVue";
 import EditeurCarte from "./EditeurCarte";
 import ReglagesCarte from "./ReglagesCarte";
 import { creerListeModeles } from "./listeModeles";
@@ -106,13 +108,18 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: AgentNomme[] })
         <Show
           when={apercuDe(el())}
           fallback={
-            <CarteVue
-              sync={sync}
-              id={props.id}
-              modeles={modeles.latest ?? []}
-              onCode={() => setFenetre("code")}
-              onReglages={reglages}
-            />
+            <Show
+              when={!estNavigateur(el())}
+              fallback={<NavigateurVue sync={sync} agents={props.agents} onReglages={reglages} />}
+            >
+              <CarteVue
+                sync={sync}
+                id={props.id}
+                modeles={modeles.latest ?? []}
+                onCode={() => setFenetre("code")}
+                onReglages={reglages}
+              />
+            </Show>
           }
         >
           <ApercuVue sync={sync} id={props.id} onReglages={reglages} />

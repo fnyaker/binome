@@ -4,7 +4,7 @@
 
 import type { ApprovalKind, ApprovalMode, Overrides, Settings } from "./api";
 import { MODES_RESEAU_CARTES } from "./cartes/droits";
-import { MODES_RESEAU } from "./reseau";
+import { MODES_NAVIGATEUR, MODES_RESEAU } from "./reseau";
 import { CONTAINER_CHOICES } from "./settings";
 
 export type Niveau = "application" | "projet" | "agent";
@@ -30,6 +30,7 @@ export type Cle =
   | "networkLists"
   | "networkAllow"
   | "networkBlock"
+  | "browser"
   | "contextMax"
   | "compactAt"
   | "observationDelay"
@@ -143,6 +144,7 @@ export const REGLAGES: Reglage[] = [
   { cle: "networkLists", libelle: "Réseau : listes cochées", agent: true, sorte: "listes" },
   { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
   { cle: "networkBlock", libelle: "Réseau : domaines bloqués", agent: true, sorte: "domaines" },
+  { cle: "browser", libelle: "Navigateur des agents", agent: true, sorte: "choix", choix: MODES_NAVIGATEUR },
   { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
   { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
   { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
@@ -262,6 +264,7 @@ const CHAMPS = [
   "networkLists",
   "networkAllow",
   "networkBlock",
+  "browser",
   "contextMax",
   "compactAt",
   "observationDelay",

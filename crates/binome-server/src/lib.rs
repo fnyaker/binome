@@ -19,6 +19,7 @@
 //! - `POST /api/projects/{id}/fichiers/deposer` — fichier déposé dans le canevas ou collé dans le fil
 //! - `/api/projects/{id}/images…`, `/api/projects/{id}/captures…`, `POST /api/captures`
 //!   — images jointes et captures d'écran (voir `docs/captures.md`)
+//! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
 //! - `/api/voix…`                         — saisie vocale : outils du PC, modèles, transcription (voir `docs/voix.md`)
 //! - tout le reste                        — interface web embarquée
 //!
@@ -38,6 +39,7 @@ mod fichiers;
 mod images;
 mod mcp;
 mod modeles;
+mod navigateur;
 mod notifier;
 mod observations;
 mod recettes;
@@ -306,6 +308,7 @@ impl AppState {
             if archived {
                 room.chat().archive();
                 room.arreter_recettes();
+                room.fermer_navigateurs();
             }
             room.chat().refresh_agents();
         }
@@ -323,7 +326,10 @@ impl AppState {
             }
         };
         let agents = rooms.iter().map(|r| r.chat().emergency_stop()).sum();
-        rooms.iter().for_each(|r| r.arreter_recettes());
+        for r in &rooms {
+            r.arreter_recettes();
+            r.fermer_navigateurs();
+        }
         let containers = chat::securite::sweep_containers(self.agents(), project).await;
         tracing::warn!(?project, agents, containers, "arrêt d'urgence");
         (agents, containers)
@@ -508,6 +514,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route("/ws/voix/{id}", get(conversation::ouvrir))
+        .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             security::require_token,

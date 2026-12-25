@@ -19,6 +19,7 @@ use crate::AppState;
 use crate::chat::securite::{ARCHIVED_TOOL_TEXT, WRITE_TOOLS};
 use crate::chat::tools::{READ_DEFAULT, READ_MAX};
 use crate::chat::{Chat, canvas};
+use crate::navigateur::outils as navigateur;
 use crate::observations;
 use crate::recettes::outils as recettes;
 use crate::room::Room;
@@ -165,6 +166,7 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(crate::bus::tool_list());
     tools.extend(observation_tools());
     tools.extend(recettes::tool_list());
+    tools.extend(navigateur::tool_list());
     if ordinary {
         tools.extend(subagent_tools());
     }
@@ -422,14 +424,20 @@ async fn call_tool(
             .or_else(|| observations::call(room, agent_id, other, args))
         {
             Some(outcome) => outcome,
-            None => match recettes::call(s, room, agent_id, other, args).await {
-                Some(Ok(rendu)) => {
-                    image = rendu.png;
-                    Ok(rendu.texte)
+            None => {
+                let rendu = match recettes::call(s, room, agent_id, other, args).await {
+                    Some(r) => Some(r),
+                    None => navigateur::call(s, room, agent_id, other, args).await,
+                };
+                match rendu {
+                    Some(Ok(rendu)) => {
+                        image = rendu.png;
+                        Ok(rendu.texte)
+                    }
+                    Some(Err(e)) => Err(e),
+                    None => return Err(format!("Outil inconnu : {other}")),
                 }
-                Some(Err(e)) => Err(e),
-                None => return Err(format!("Outil inconnu : {other}")),
-            },
+            }
         },
     };
     let (text, is_error) = match outcome {
@@ -662,10 +670,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 33);
-        assert_eq!(names(true).len(), 35);
-        assert_eq!(names(true)[..33], names(false)[..]);
-        assert_eq!(names(true)[33..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 38);
+        assert_eq!(names(true).len(), 40);
+        assert_eq!(names(true)[..38], names(false)[..]);
+        assert_eq!(names(true)[38..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[13..19],
             [
@@ -692,7 +700,12 @@ mod tests {
                 "lancer_recette",
                 "lire_journal",
                 "arreter_recette",
-                "capturer_apercu"
+                "capturer_apercu",
+                "ouvrir_page",
+                "lire_page",
+                "agir_page",
+                "voir_page",
+                "fermer_navigateur"
             ]
         );
         assert_eq!(

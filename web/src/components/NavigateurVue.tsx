@@ -1,0 +1,316 @@
+// La carte Navigateur (docs/navigateur.md) : le vrai navigateur que pilotent
+// les agents, en direct. L'humain peut prendre la main, puis la rendre.
+
+import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
+
+import { TAILLES } from "../apercu";
+import {
+  type EtatNavigateurs,
+  type Geste,
+  dire,
+  gesteClavier,
+  parDefaut,
+  pointDansLaPage,
+  suivre,
+  urlNavigateur,
+} from "../navigateur";
+import type { AgentNomme } from "../notifier";
+import type { ProjectSync } from "../sync";
+import "../navigateur.css";
+
+/** La souris bouge plus vite que la page ne se redessine. */
+const MOUVEMENT_MS = 40;
+
+export default function NavigateurVue(props: {
+  sync: ProjectSync;
+  agents: AgentNomme[];
+  onReglages: () => void;
+  agrandie?: boolean;
+  onAgrandir?: () => void;
+  onPleinEcran?: () => void;
+}) {
+  const [etat, setEtat] = createSignal<EtatNavigateurs | null>(null);
+  const [liee, setLiee] = createSignal(true);
+  const [erreur, setErreur] = createSignal<string | null>(null);
+  const [choisi, setChoisi] = createSignal<string | null>(null);
+  /** L'adresse en cours de saisie ; `null` : celle de la page. */
+  const [saisie, setSaisie] = createSignal<string | null>(null);
+  let toile: HTMLCanvasElement | undefined;
+  let clavier: HTMLTextAreaElement | undefined;
+
+  const vu = () => etat()?.vu ?? null;
+  const humain = () => vu()?.humain ?? false;
+  const nomDe = (id: string) => props.agents.find((a) => a.id === id)?.name ?? "L'agent";
+  const agent = () => choisi() ?? parDefaut(props.agents, vu()?.agent ?? null);
+
+  const lien = suivre(urlNavigateur(props.sync.projectId), {
+    etat: setEtat,
+    erreur: setErreur,
+    liee: setLiee,
+    image: (i) => void dessiner(i),
+  });
+  onCleanup(() => lien.fermer());
+  const faire = (g: Geste) => {
+    setErreur(null);
+    lien.dire(g);
+  };
+
+  /** Seule la dernière image compte : une image lente ne passe pas devant. */
+  let derniere = 0;
+  const dessiner = async (i: Blob) => {
+    const rang = ++derniere;
+    const image = await createImageBitmap(i).catch(() => null);
+    if (!image) return;
+    if (toile && rang === derniere) {
+      if (toile.width !== image.width) toile.width = image.width;
+      if (toile.height !== image.height) toile.height = image.height;
+      toile.getContext("2d")?.drawImage(image, 0, 0);
+    }
+    image.close();
+  };
+
+  const sans = (e: Event) => e.stopPropagation();
+  const regarder = (id: string) => {
+    setChoisi(id);
+    setSaisie(null);
+    faire({ type: "voir", agent: id });
+  };
+  const aller = (e: Event) => {
+    e.preventDefault();
+    const adresse = (saisie() ?? vu()?.adresse ?? "").trim();
+    if (!adresse) return;
+    faire({ type: "aller", agent: agent(), adresse });
+    setSaisie(null);
+  };
+  const main = (prendre: boolean) => {
+    faire({ type: "main", prendre, nom: props.sync.actor.name });
+    if (prendre) clavier?.focus();
+  };
+
+  const point = (e: MouseEvent) => {
+    const v = vu();
+    if (!humain() || !v || !toile) return null;
+    return pointDansLaPage(toile.getBoundingClientRect(), v.taille, e.clientX, e.clientY);
+  };
+  const appuyer = (e: PointerEvent, genre: "appuie" | "relache") => {
+    if (!humain()) return;
+    e.stopPropagation();
+    if (e.button !== 0) return;
+    const p = point(e);
+    if (p) lien.dire({ type: "souris", genre, ...p, clics: clics(e, genre) });
+  };
+  /** Deux appuis proches font un double clic. */
+  let dernier = { quand: 0, x: 0, y: 0, nombre: 0 };
+  const clics = (e: PointerEvent, genre: "appuie" | "relache") => {
+    if (genre === "relache") return dernier.nombre;
+    const proche =
+      e.timeStamp - dernier.quand < 400 && Math.hypot(e.clientX - dernier.x, e.clientY - dernier.y) < 8;
+    dernier = { quand: e.timeStamp, x: e.clientX, y: e.clientY, nombre: proche ? dernier.nombre + 1 : 1 };
+    return dernier.nombre;
+  };
+  let bouge = 0;
+  const bouger = (e: PointerEvent) => {
+    if (e.timeStamp - bouge < MOUVEMENT_MS) return;
+    bouge = e.timeStamp;
+    const p = point(e);
+    if (p) lien.dire({ type: "souris", genre: "bouge", ...p });
+  };
+  const rouler = (e: WheelEvent) => {
+    const p = point(e);
+    if (!p) return;
+    // La molette fait défiler la page, pas le canevas.
+    e.preventDefault();
+    e.stopPropagation();
+    lien.dire({ type: "souris", genre: "roule", ...p, dx: e.deltaX, dy: e.deltaY });
+  };
+  onMount(() => clavier!.addEventListener("wheel", rouler, { passive: false }));
+  const taper = (e: KeyboardEvent) => {
+    e.stopPropagation();
+    if (!humain()) return;
+    const nom = gesteClavier(e);
+    if (nom === null) return;
+    e.preventDefault();
+    if (nom === "sortir") clavier?.blur();
+    else lien.dire({ type: "touche", nom });
+  };
+  /** Ce qui s'est composé ou collé dans le champ part d'un bloc. */
+  const verser = (compose: boolean) => {
+    if (compose || !clavier?.value) return;
+    lien.dire({ type: "texte", texte: clavier.value });
+    clavier.value = "";
+  };
+
+  return (
+    <div class="carte-corps navigateur" classList={{ humain: humain() }}>
+      <div class="carte-marques" onPointerDown={sans}>
+        <span class="carte-marque" classList={{ danger: !liee() || vu()?.injoignable }} role="status">
+          {liee() ? dire(vu(), nomDe(vu()?.agent ?? "")) : "Reconnexion…"}
+        </span>
+        <Show when={(etat()?.ouverts.length ?? 0) > 1}>
+          <select
+            class="navigateur-agents"
+            aria-label="Navigateur montré"
+            value={vu()?.agent ?? ""}
+            onChange={(e) => regarder(e.currentTarget.value)}
+          >
+            <For each={etat()!.ouverts}>{(id) => <option value={id}>{nomDe(id)}</option>}</For>
+          </select>
+        </Show>
+        <span class="carte-actions">
+          <Show when={vu()}>
+            <button class="small" classList={{ primary: humain() }} onClick={() => main(!humain())}>
+              {humain() ? "Rendre la main" : "Prendre la main"}
+            </button>
+            <button
+              class="small"
+              title="Ferme ce navigateur et oublie ses cookies et ses connexions"
+              onClick={() => faire({ type: "fermer" })}
+            >
+              Fermer
+            </button>
+          </Show>
+          <button class="small" onClick={props.onReglages}>
+            Réglages
+          </button>
+          <Show when={props.onAgrandir}>
+            <button class="small" aria-pressed={props.agrandie ? "true" : "false"} onClick={() => props.onAgrandir?.()}>
+              {props.agrandie ? "Réduire" : "Agrandir"}
+            </button>
+            <button class="small" onClick={() => props.onPleinEcran?.()}>
+              Plein écran
+            </button>
+          </Show>
+        </span>
+      </div>
+
+      <form class="navigateur-barre" onPointerDown={sans} onSubmit={aller}>
+        <Show
+          when={vu()}
+          fallback={
+            <select aria-label="Pour quel agent" value={agent()} onChange={(e) => setChoisi(e.currentTarget.value)}>
+              <For each={props.agents}>{(a) => <option value={a.id}>{a.name}</option>}</For>
+            </select>
+          }
+        >
+          <button type="button" class="small" disabled={!humain()} onClick={() => faire({ type: "retour" })} aria-label="Page précédente">
+            ←
+          </button>
+          <button type="button" class="small" disabled={!humain()} onClick={() => faire({ type: "avancer" })} aria-label="Page suivante">
+            →
+          </button>
+          <button type="button" class="small" disabled={!humain()} onClick={() => faire({ type: "recharger" })}>
+            Recharger
+          </button>
+        </Show>
+        <input
+          type="text"
+          inputmode="url"
+          autocapitalize="off"
+          spellcheck={false}
+          aria-label="Adresse"
+          placeholder="exemple.fr ou localhost:5173"
+          value={saisie() ?? vu()?.adresse ?? ""}
+          onInput={(e) => setSaisie(e.currentTarget.value)}
+        />
+        <button class="small" title="Aller à cette adresse autorise ce site et te donne la main">
+          Aller
+        </button>
+        <Show when={vu()}>
+          <select
+            aria-label="Taille de l'écran"
+            disabled={!humain()}
+            value={vu()!.taille.nom}
+            onChange={(e) => faire({ type: "taille", nom: e.currentTarget.value })}
+          >
+            <For each={TAILLES}>{(t) => <option value={t.id}>{t.libelle}</option>}</For>
+          </select>
+        </Show>
+      </form>
+
+      <Show when={(vu()?.onglets.length ?? 0) > 1}>
+        <div class="navigateur-onglets" role="group" aria-label="Onglets" onPointerDown={sans}>
+          <For each={vu()!.onglets}>
+            {(o) => (
+              <span>
+                <button
+                  class="small"
+                  aria-pressed={o.actif ? "true" : "false"}
+                  disabled={!humain()}
+                  title={o.titre}
+                  onClick={() => faire({ type: "onglet", id: o.id })}
+                >
+                  {o.titre || "Sans titre"}
+                </button>
+                <button
+                  class="small"
+                  disabled={!humain()}
+                  aria-label={`Fermer l'onglet ${o.titre}`}
+                  onClick={() => faire({ type: "fermerOnglet", id: o.id })}
+                >
+                  ×
+                </button>
+              </span>
+            )}
+          </For>
+        </div>
+      </Show>
+
+      <Show when={erreur()}>
+        <p class="carte-erreurs small" role="alert">
+          {erreur()}
+        </p>
+      </Show>
+      <Show when={vu()?.question != null}>
+        <div class="navigateur-avis" role="alertdialog" aria-label="Question de la page" onPointerDown={sans}>
+          <span>La page demande : « {vu()!.question} »</span>
+          <button class="small primary" onClick={() => faire({ type: "repondre", accepter: true })}>
+            Accepter
+          </button>
+          <button class="small" onClick={() => faire({ type: "repondre", accepter: false })}>
+            Refuser
+          </button>
+        </div>
+      </Show>
+      <Show when={(vu()?.bloques.length ?? 0) > 0}>
+        <div class="navigateur-avis" onPointerDown={sans}>
+          <span class="small muted" title={vu()!.bloques.join(", ")}>
+            Bloqués par tes règles réseau : {vu()!.bloques.join(", ")}
+          </span>
+          <button class="small" onClick={() => faire({ type: "autoriser", domaines: vu()!.bloques })}>
+            Autoriser et recharger
+          </button>
+        </div>
+      </Show>
+
+      <div class="navigateur-scene">
+        <Show when={etat() && !vu()}>
+          <div class="carte-figee">
+            <p>Aucun navigateur n'est ouvert.</p>
+            <p class="small">
+              Demande à un agent d'essayer un site, ou donne une adresse ci-dessus. Tu verras ici ce qu'il fait, et tu
+              pourras prendre la main.
+            </p>
+          </div>
+        </Show>
+        <canvas ref={toile} hidden={!vu()} role="img" aria-label={`Page : ${vu()?.titre || vu()?.adresse || ""}`} />
+        <textarea
+          ref={clavier}
+          class="navigateur-mains"
+          hidden={!vu()}
+          readOnly={!humain()}
+          tabIndex={humain() ? 0 : -1}
+          autocapitalize="off"
+          autocomplete="off"
+          spellcheck={false}
+          aria-label="Clavier et souris dans la page (Maj+Échap pour en sortir)"
+          onPointerDown={(e) => appuyer(e, "appuie")}
+          onPointerUp={(e) => appuyer(e, "relache")}
+          onPointerMove={bouger}
+          onKeyDown={taper}
+          onInput={(e) => verser(e.isComposing)}
+          onCompositionEnd={() => verser(false)}
+        />
+      </div>
+    </div>
+  );
+}

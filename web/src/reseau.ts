@@ -3,12 +3,19 @@
 // (`binome_store::reseau`, `binome_store::coffre`) ; celles-ci les reprennent
 // pour répondre tout de suite à la saisie.
 
-import type { AuditKind, NetworkCatalog, NetworkMode } from "./api";
+import type { AuditKind, BrowserAccess, NetworkCatalog, NetworkMode } from "./api";
 
 export const MODES_RESEAU: { valeur: NetworkMode; libelle: string }[] = [
   { valeur: "allowlist", libelle: "liste blanche : seulement les domaines cochés" },
   { valeur: "blocklist", libelle: "liste noire : tout sauf les domaines bloqués" },
   { valeur: "unlimited", libelle: "illimité : le réseau du PC" },
+];
+
+/** Le navigateur que pilotent les agents (docs/navigateur.md). */
+export const MODES_NAVIGATEUR: { valeur: BrowserAccess; libelle: string }[] = [
+  { valeur: "rules", libelle: "règles du réseau, un site nouveau se demande" },
+  { valeur: "open", libelle: "tout Internet, sauf le PC et le réseau local" },
+  { valeur: "off", libelle: "pas de navigateur" },
 ];
 
 export interface ListeAffichee {

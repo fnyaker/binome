@@ -20,7 +20,7 @@ import {
 } from "../settings";
 import { MODES_APPROBATION } from "../heritage";
 import { activerNotifications, desactiverNotifications, notificationsActives, notificationsPossibles } from "../notifications";
-import { MODES_RESEAU } from "../reseau";
+import { MODES_NAVIGATEUR, MODES_RESEAU } from "../reseau";
 import { APPROVAL_KINDS, REGLAGES_CHANGES, parseShortcut, shortcutFromEvent } from "../securite";
 import { definirAccents } from "../theme/accent";
 import { COMPACTER_A, avecContexteModele, contexteModele } from "../contexte";
@@ -402,6 +402,16 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                   value={s().networkBlock}
                   onChange={(networkBlock) => saveReseau({ ...s(), networkBlock })}
                 />
+              </label>
+              <label class="field">
+                Navigateur des agents
+                <select
+                  aria-label="Navigateur des agents"
+                  value={s().browser}
+                  onChange={(e) => saveReseau({ ...s(), browser: e.currentTarget.value as Settings["browser"] })}
+                >
+                  <For each={MODES_NAVIGATEUR}>{(m) => <option value={m.valeur}>{m.libelle}</option>}</For>
+                </select>
               </label>
               <Show when={erreurReseau()}>
                 <p class="error small" role="alert">

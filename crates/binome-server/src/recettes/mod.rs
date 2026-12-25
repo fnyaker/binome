@@ -5,7 +5,7 @@
 
 pub(crate) mod apercu;
 pub(crate) mod api;
-mod capture;
+pub(crate) mod capture;
 mod execution;
 pub(crate) mod outils;
 
