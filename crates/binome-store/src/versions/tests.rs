@@ -72,6 +72,15 @@ fn a_content_is_kept_once_compressed_and_checked() {
     assert_eq!(fs::metadata(&objet).unwrap().len(), place);
     fs::write(&objet, b"casse").unwrap();
     assert_eq!(h.contenu(&e).unwrap(), None);
+    // Un autre contenu, bien compressé, n'est pas le bon non plus.
+    let autre = garder(&h, "autre");
+    let autre = d
+        .path()
+        .join("versions/objets")
+        .join(&autre[..2])
+        .join(&autre[2..]);
+    fs::copy(autre, &objet).unwrap();
+    assert_eq!(h.contenu(&e).unwrap(), None);
     fs::remove_file(&objet).unwrap();
     assert_eq!(h.contenu(&e).unwrap(), None);
 }
@@ -299,6 +308,54 @@ fn the_biggest_files_of_the_measure_leave_before_any_version() {
     assert!(h.version(v).unwrap().unwrap().fichiers[0].garde);
 }
 
+/// Un fichier mesuré, sans version. Rend la place qu'il prend.
+fn mesure(h: &Historique, chemin: &str, octets: &[u8]) -> u64 {
+    let empreinte = empreinte(octets);
+    let place = h.garder(&empreinte, octets).unwrap();
+    let c = Connu {
+        taille: octets.len() as u64,
+        date: 1,
+        empreinte,
+    };
+    h.retenir(chemin, &c).unwrap();
+    place
+}
+
+#[test]
+fn the_measure_gives_back_just_enough() {
+    let (_d, h) = ouvrir();
+    mesure(&h, "grand", &bruit(1, 2000));
+    let petit = mesure(&h, "petit", &bruit(2, 1000));
+    // Il faut rendre exactement la place du plus grand : l'autre reste.
+    h.purger(2 * petit).unwrap();
+    assert_eq!(h.place().unwrap(), petit);
+}
+
+#[test]
+fn a_measure_within_its_half_stays_whole() {
+    let (_d, h) = ouvrir();
+    let place = mesure(&h, "m", &bruit(9, 1000));
+    let version = |i: u32| {
+        let o = String::from_utf8_lossy(&bruit(i, 900)).into_owned();
+        ajouter(
+            &h,
+            &Auteur::dehors(),
+            None,
+            &[trace(&h, "v", None, Some(&o))],
+        );
+    };
+    version(1);
+    version(2);
+    // Juste la moitié : ce sont les versions qui partent.
+    h.purger(2 * place).unwrap();
+    assert!(h.garde(&empreinte(&bruit(9, 1000))).unwrap());
+    assert!(h.place().unwrap() <= 2 * place);
+    version(3);
+    version(4);
+    h.purger(2 * place + 100).unwrap();
+    assert!(h.garde(&empreinte(&bruit(9, 1000))).unwrap());
+}
+
 #[test]
 fn a_content_nothing_uses_leaves_and_zero_keeps_nothing() {
     let (_d, h) = ouvrir();
@@ -458,4 +515,9 @@ fn everything_is_there_after_a_restart() {
     assert_eq!(lue.auteur.nom, "Plusieurs agents");
     assert_eq!(h.contenu(&empreinte(b"x")).unwrap().unwrap(), b"x");
     assert!(store.dossier_versions("../x").is_err());
+}
+
+#[test]
+fn a_content_is_five_mebibytes_at_most() {
+    assert_eq!(MAX_OBJET, 5_242_880);
 }
