@@ -3,7 +3,7 @@
 // par ses descripteurs 3 et 4 et fait comme si la page d'essai montrait ses
 // cartes. Il note chaque ordre à côté de lui, dans chromium.journal, et lit ce
 // qu'il doit faire de travers dans chromium.scenario :
-// { sansPage, refus: errorText, dit: texte, jamais, sansCadre }.
+// { sansPage, refus: errorText, dit: texte, jamais, sansCadre, bavard: lignes }.
 const fs = require("fs");
 const journal = process.argv[1] + ".journal";
 const noter = (v) => fs.appendFileSync(journal, JSON.stringify(v) + "\n");
@@ -45,8 +45,10 @@ function repondre({ method, params: p, sessionId }) {
       cartes = new URL(p.url).searchParams.get("cartes").split(",");
       return scenario.refus ? { errorText: scenario.refus } : {};
     case "Runtime.enable":
-      if (sessionId === "vieux") return {};
+      // Il parle encore après son départ : on ne l'écoute plus.
+      if (sessionId === "vieux") return console_("vieux", "log", [{ value: "un cadre parti" }]) ?? {};
       console_(sessionId, "log", [{ value: `bonjour de ${sessionId}` }, { value: 3 }, { description: "Array(2)" }, {}]);
+      for (let i = 1; i <= (scenario.bavard ?? 0); i++) console_(sessionId, "log", [{ value: `ligne ${i}.` }]);
       console_(sessionId, "error", [{ value: "déjà dans les erreurs" }]);
       console_("ouvrier", "log", [{ value: "pas une carte" }]);
       return {};

@@ -852,6 +852,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_card_is_tried_until_its_page_closes() {
+        let essais = Essais::default();
+        let agent = Actor {
+            id: "a1".into(),
+            name: "Assistant".into(),
+            kind: binome_core::ActorKind::Agent,
+        };
+        let billet = essais.ouvrir(agent, vec!["une".into(), "deux".into()]);
+        assert!(essais.en_cours("une") && essais.en_cours("deux"));
+        assert!(!essais.en_cours("trois"));
+        drop(billet);
+        assert!(!essais.en_cours("une"));
+    }
+
+    #[test]
+    fn a_drag_goes_along_one_axis_or_both() {
+        let g = |dx: f64, dy: f64| {
+            let v = json!({ "action": "glisser", "x": 1, "y": 1, "dx": dx, "dy": dy });
+            let g: Geste = serde_json::from_value(v).unwrap();
+            g.verifier(&[])
+        };
+        for (dx, dy) in [(5.0, 0.0), (0.0, 5.0), (5.0, 5.0)] {
+            assert_eq!(g(dx, dy), Ok(()));
+        }
+        assert_eq!(g(0.0, 0.0), Err("il faut dx ou dy".into()));
+    }
+
+    #[test]
     fn a_long_text_is_cut_between_characters() {
         assert_eq!(couper(&"é".repeat(TEXTE_MAX)), "é".repeat(TEXTE_MAX));
         assert_eq!(

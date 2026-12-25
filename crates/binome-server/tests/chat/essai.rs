@@ -386,6 +386,11 @@ async fn a_wrong_request_is_refused_before_any_browser_starts() {
             .await,
     );
     let g = |v: Value| json!({ "id": a, "gestes": [v] });
+    // Quatre cartes passent : c'est le geste qui est refusé.
+    let mut avec = Vec::new();
+    for titre in ["Deux", "Trois", "Quatre"] {
+        avec.push(e.a_essayer(titre).await);
+    }
     for (args, dit) in [
         (json!({ "id": "absente" }), "absente".to_string()),
         (
@@ -399,6 +404,10 @@ async fn a_wrong_request_is_refused_before_any_browser_starts() {
         (
             json!({ "id": a, "avec": ["1", "2", "3", "4"] }),
             "Au plus 4 cartes à la fois.".into(),
+        ),
+        (
+            json!({ "id": a, "avec": avec, "gestes": [{ "action": "danser" }] }),
+            "Geste 1 (danser) : action inconnue".into(),
         ),
         (
             json!({ "id": a, "gestes": "clic" }),
@@ -502,6 +511,18 @@ async fn a_page_that_does_not_open_is_told_and_the_browser_closed() {
     let r = e.fails("a1", "essayer_carte", json!({ "id": a })).await;
     assert!(r.contains("arrêt"), "{r}");
     assert!(e.note().is_empty());
+}
+
+#[tokio::test]
+async fn a_talkative_card_does_not_fill_the_answer() {
+    let e = pret().await;
+    let a = e.a_essayer("Une").await;
+    e.poser_essai(json!({ "bavard": 40 }));
+    let dit = e.ok("a1", "essayer_carte", json!({ "id": a })).await;
+    // Trente lignes de console, avec celle du début.
+    assert!(dit.contains("\nligne 29.\n"), "{dit}");
+    assert!(!dit.contains("ligne 30."), "{dit}");
+    e.essai_ferme().await;
 }
 
 #[tokio::test]

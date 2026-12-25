@@ -647,6 +647,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_question_no_one_waits_for_is_forgotten() {
+        let questions = Questions::default();
+        let (reponse, _suite) = oneshot::channel();
+        let q = Question {
+            sujet: "projet/x".into(),
+            reponse,
+        };
+        questions.0.lock().unwrap().insert(7, q);
+        let attente = Attente(&questions, 7);
+        assert_eq!(questions.0.lock().unwrap().len(), 1);
+        drop(attente);
+        assert!(questions.0.lock().unwrap().is_empty());
+    }
+
+    #[test]
     fn data_is_cut_at_five_hundred_characters() {
         assert_eq!(court(&json!({ "a": 1 })), "{\"a\":1}");
         let exact = "a".repeat(498);
