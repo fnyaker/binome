@@ -36,6 +36,8 @@ mod bus;
 mod cartes;
 #[path = "chat/contexte.rs"]
 mod contexte;
+#[path = "chat/depot.rs"]
+mod depot;
 #[path = "chat/fichiers.rs"]
 mod fichiers;
 #[path = "chat/images.rs"]
@@ -2333,6 +2335,8 @@ async fn the_mcp_server_speaks_json_rpc() {
             "agir_page",
             "voir_page",
             "fermer_navigateur",
+            "commiter",
+            "pousser",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -3499,6 +3503,8 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "agir_page",
             "voir_page",
             "fermer_navigateur",
+            "commiter",
+            "pousser",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -4565,6 +4571,8 @@ async fn the_tool_list_depends_on_the_role() {
         "agir_page",
         "voir_page",
         "fermer_navigateur",
+        "commiter",
+        "pousser",
     ];
     let mut ordinary = common.to_vec();
     ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);
@@ -4902,7 +4910,7 @@ async fn the_first_prompt_tells_each_agent_its_role() {
     let first = e.prompts_of("Assistant")[0][0].clone();
     assert!(
         first.ends_with(
-            "binome.fichiers.ecrire(chemin, contenu) écrit, avec l'accord de l'humain, ce que manifeste.fichiersEcrits permet, dans un dossier en écriture."
+            "ce que manifeste.fichiersEcrits permet, dans un dossier en écriture. Pour garder ou publier du code avec Git, sers-toi de commiter et de pousser, qui demandent l'accord de l'humain, jamais de git commit ni de git push."
         ),
         "{first}"
     );

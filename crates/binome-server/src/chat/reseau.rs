@@ -204,6 +204,7 @@ impl Inner {
                 agent_id: policy.agent_id.clone(),
                 message_id,
                 title: title.clone(),
+                detail: String::new(),
                 options: options(),
                 kind: ApprovalKind::Network,
                 remember,

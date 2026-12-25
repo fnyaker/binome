@@ -1,0 +1,61 @@
+//! Où tourne le Git d'un projet et qui signe ses commits (voir
+//! `docs/code.md`, § 4). Le reste est dans [`crate::depot`].
+
+use binome_agents::container;
+use binome_store::settings::{ContainerPref, GitIdentity};
+
+use super::{Chat, resources, runtime_choice};
+use crate::depot::lancer::{Conteneur, Pc};
+
+impl Chat {
+    /// Git sur le PC, dans un dossier de Binome.
+    pub(crate) fn git_du_pc(&self) -> Pc {
+        Pc {
+            home: self.inner.agents.home(),
+        }
+    }
+
+    /// Le conteneur où Git tourne dans le dossier du projet, sans son image ;
+    /// `None` : le PC. Un seul agent en conteneur suffit : il a pu écrire
+    /// dans `.git`, et rien de cela ne doit s'exécuter sur le PC. Sans moteur
+    /// de conteneurs, c'est une erreur, jamais un repli sur le PC.
+    pub(crate) fn conteneur_git(&self) -> Result<Option<Conteneur>, String> {
+        let inner = &self.inner;
+        let project = inner
+            .store
+            .project(&inner.project_id)
+            .map_err(|e| format!("Projet illisible : {e}"))?;
+        let choix = std::iter::once(None)
+            .chain(project.agents.iter().map(|a| Some(&a.overrides)))
+            .map(|agent| inner.effective(&project, agent))
+            .find(|e| e.containers != ContainerPref::Off);
+        let Some(effective) = choix else {
+            return Ok(None);
+        };
+        let moteurs = container::find_runtimes(&inner.agents.search_dirs());
+        let moteur = container::pick(&moteurs, runtime_choice(effective.containers))?
+            .ok_or("Aucun moteur de conteneurs.")?;
+        let home = crate::recettes::dossier_caches(&inner.store, &inner.project_id);
+        let limites = resources(&effective);
+        Ok(Some(Conteneur {
+            moteur,
+            image: String::new(),
+            projet: inner.project_id.clone(),
+            home,
+            cpus: limites.cpus,
+            memory: limites.memory,
+        }))
+    }
+
+    /// L'auteur gardé dans les réglages de l'application.
+    pub(crate) fn identite_gardee(&self) -> Option<GitIdentity> {
+        self.inner.store.settings().ok()?.git_identity
+    }
+
+    pub(crate) fn garder_identite(&self, identite: &GitIdentity) -> Result<(), String> {
+        let erreur = |e| format!("Réglages illisibles : {e}");
+        let mut settings = self.inner.store.settings().map_err(erreur)?;
+        settings.git_identity = Some(identite.clone());
+        self.inner.store.save_settings(&settings).map_err(erreur)
+    }
+}

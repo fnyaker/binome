@@ -146,7 +146,9 @@ pub enum ApprovalKind {
     Permission,
     /// Suppression (outil `supprimer_element`).
     Delete,
-    /// Push Git (chantier 7).
+    /// Commit Git (outil `commiter`, voir `docs/code.md`).
+    Commit,
+    /// Push Git (outil `pousser`, recette `deployer`).
     Push,
     /// Accès réseau nouveau (chantier 15b).
     Network,
@@ -158,9 +160,10 @@ pub enum ApprovalKind {
 }
 
 impl ApprovalKind {
-    pub const ALL: [ApprovalKind; 6] = [
+    pub const ALL: [ApprovalKind; 7] = [
         ApprovalKind::Permission,
         ApprovalKind::Delete,
+        ApprovalKind::Commit,
         ApprovalKind::Push,
         ApprovalKind::Network,
         ApprovalKind::Flow,
@@ -587,6 +590,10 @@ pub struct Permission {
     pub agent_id: String,
     pub message_id: String,
     pub title: String,
+    /// Ce qu'il faut lire avant de répondre, sur plusieurs lignes (les
+    /// fichiers et le message d'un commit) ; vide : le titre dit tout.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub detail: String,
     pub options: Vec<PermissionOption>,
     /// La catégorie de la demande (anciennes demandes : celle du harness).
     #[serde(default)]
@@ -945,6 +952,7 @@ mod tests {
             agent_id: "a1".into(),
             message_id: "m1".into(),
             title: "Écrire".into(),
+            detail: String::new(),
             options: vec![PermissionOption {
                 option_id: "ok".into(),
                 name: "Autoriser".into(),
@@ -965,6 +973,13 @@ mod tests {
         .unwrap();
         assert_eq!(old.kind, ApprovalKind::Permission);
         assert!(!old.remember);
+        assert_eq!(old.detail, "");
+        let detaillee = Permission {
+            detail: "a\nb".into(),
+            ..old
+        };
+        let json = serde_json::to_value(&detaillee).unwrap();
+        assert_eq!(json["detail"], "a\nb");
     }
 
     #[test]

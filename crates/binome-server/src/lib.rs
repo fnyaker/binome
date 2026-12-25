@@ -21,6 +21,7 @@
 //!   — images jointes et captures d'écran (voir `docs/captures.md`)
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
 //! - `/api/voix…`                         — saisie vocale : outils du PC, modèles, transcription (voir `docs/voix.md`)
+//! - `/api/projects/{id}/code/git…`       — Git dans le dossier du projet (voir `docs/code.md`)
 //! - tout le reste                        — interface web embarquée
 //!
 //! Toutes les routes `/api` (sauf `health`) et `/ws` exigent le jeton de
@@ -35,6 +36,7 @@ mod cartes;
 mod chat;
 mod coffre;
 mod conversation;
+mod depot;
 mod fichiers;
 mod images;
 mod mcp;
@@ -528,6 +530,7 @@ pub fn router(state: AppState) -> Router {
             "/api/acces/appareils/{id}",
             put(acces::api::permettre).delete(acces::api::revoquer),
         )
+        .merge(depot::api::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))
@@ -760,6 +763,7 @@ async fn delete_project(
     s.store().trash_project(&id)?;
     // Ses caches se retéléchargent ; ses fichiers, eux, restent 30 jours.
     let _ = std::fs::remove_dir_all(recettes::dossier_caches(s.store(), &id));
+    let _ = std::fs::remove_dir_all(depot::dossier_nu(s.store(), &id));
     tracing::info!(projet = %id, nom = %info.name, "projet supprimé");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -795,6 +799,8 @@ async fn put_settings(
     settings.secrets = saved.secrets.clone();
     // De même pour l'accès distant, réglé par `/api/acces`, sur le PC.
     settings.remote = saved.remote.clone();
+    // Et pour l'auteur des commits, demandé au premier commit.
+    settings.git_identity = settings.git_identity.or(saved.git_identity.clone());
     settings.extra_folders = s
         .with_forbidden(|f| {
             folders::validate_folders(&settings.extra_folders, &saved.extra_folders, f)

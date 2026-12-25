@@ -65,6 +65,8 @@ pub struct Room {
     pub(crate) atelier: crate::recettes::Atelier,
     /// Les navigateurs des agents (voir `docs/navigateur.md`).
     pub(crate) navigateurs: crate::navigateur::Navigateurs,
+    /// Git dans le dossier du projet (voir `docs/code.md` § 4).
+    pub(crate) depot: crate::depot::Depot,
 }
 
 /// La version du document, telle que Loro la lit dans le navigateur.
@@ -139,6 +141,7 @@ impl Room {
             captures: Default::default(),
             atelier: Default::default(),
             navigateurs: Default::default(),
+            depot: Default::default(),
         });
         room.regler_fichiers();
         room.retenir_les_taches();
@@ -333,7 +336,7 @@ impl Room {
         }
     }
 
-    fn broadcast(&self, from: ConnId, msg: Message) {
+    pub(crate) fn broadcast(&self, from: ConnId, msg: Message) {
         // Aucune connexion abonnée n'est pas une erreur.
         let _ = self.tx.send(Outgoing { from, msg });
     }
