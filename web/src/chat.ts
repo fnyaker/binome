@@ -115,6 +115,8 @@ export interface Permission {
   agentId: string;
   messageId: string;
   title: string;
+  /** À lire avant de répondre : les fichiers et le message d'un commit… */
+  detail?: string;
   options: PermissionOption[];
   /** Catégorie d'approbation ; absente : demande du harness. */
   kind?: ApprovalKind;
@@ -241,6 +243,9 @@ export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
       return { ...s, images: { ...s.images, [m.agentId]: m.images } };
     case "captures":
       return { ...s, captures: m.captures };
+    default:
+      // Un type que cette interface ne connaît pas (`code`…) : rien à changer ici.
+      return s;
   }
 }
 

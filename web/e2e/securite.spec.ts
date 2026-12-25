@@ -111,3 +111,40 @@ test("une suppression attend l'accord, et « la première fois » retient l'acco
     })
     .toBe(false);
 });
+
+test("un commit d'agent montre ses fichiers et son message avant de partir", async ({ page }) => {
+  await projet(page, "Commit");
+  const entetes = { "x-binome-token": "e2e" };
+  const projets = await (await page.request.get("/api/projects", { headers: entetes })).json();
+  const git = `/api/projects/${projets.find((p: { name: string }) => p.name === "Commit").id}/code/git`;
+  const poster = async (suite: string, data: object) => {
+    const res = await page.request.post(git + suite, { headers: entetes, data });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    return res.json();
+  };
+  await page.request.post(git.replace("code/git", "recettes/proposer"), { headers: entetes, data: {} });
+  await page.request.put(git.replace("code/git", "recettes/montrer"), {
+    headers: entetes,
+    data: { commande: "true", dossier: "", port: null },
+  });
+  await poster("/depot", {});
+  const identite = { nom: "Ada", email: "ada@exemple.fr" };
+  await poster("/commit", { message: "Recettes", chemins: [".binome/recettes.json"], identite });
+  await page.request.put(git.replace("code/git", "recettes/montrer"), {
+    headers: entetes,
+    data: { commande: "false", dossier: "", port: null },
+  });
+
+  await ecrire(page, 'outil:json commiter {"message":"Change la recette\\n\\nElle échouait."}');
+  const carte = page.locator(".permission-card[data-kind='commit']");
+  await expect(carte.locator(".permission-kind")).toHaveText("Commit Git", { timeout: 15_000 });
+  await expect(carte.locator(".permission-title")).toHaveText("Commiter 1 fichier sur « main »");
+  await expect(carte.getByRole("region", { name: "Détail de la demande" })).toHaveText(
+    "Change la recette\n\nElle échouait.\n\n.binome/recettes.json (modifié)",
+  );
+  await carte.getByRole("button", { name: "Autoriser" }).click();
+  await expect(carte).toHaveCount(0);
+  await expect(agent(page).locator(".md")).toContainText("sur « main » : 1 fichier.", { timeout: 15_000 });
+  const etat = await (await page.request.get(git, { headers: entetes })).json();
+  expect(etat.commits.map((c: { titre: string }) => c.titre)).toEqual(["Change la recette", "Recettes"]);
+});

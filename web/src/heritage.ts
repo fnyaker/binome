@@ -119,6 +119,7 @@ const CONTENEURS = CONTAINER_CHOICES.map((c) => ({ valeur: c.value, libelle: c.l
 const APPROBATIONS: { kind: ApprovalKind; libelle: string }[] = [
   { kind: "permission", libelle: "Approbation : demandes du harness" },
   { kind: "delete", libelle: "Approbation : suppressions" },
+  { kind: "commit", libelle: "Approbation : commits Git" },
   { kind: "push", libelle: "Approbation : push Git" },
   { kind: "network", libelle: "Approbation : accès réseau nouveau" },
   { kind: "flow", libelle: "Approbation : flux créés par un agent" },

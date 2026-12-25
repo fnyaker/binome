@@ -132,6 +132,8 @@ button.ghost { color: var(--text-dim); }
 .mention { background: var(--accent-wash); color: var(--text); font-weight: 600; border-radius: var(--space-4); padding: 0 var(--space-2); }
 .permission-card { border: 1px solid var(--accent-ink); border-radius: var(--radius-cover); padding: var(--space-12); margin: var(--space-8) 0; background: var(--surface-1); }
 .permission-title { font-weight: 600; margin-bottom: var(--space-8); }
+/* Le message et les fichiers d'un commit, les commits à pousser. */
+.permission-detail { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14rem; overflow-y: auto; margin-bottom: var(--space-8); padding: var(--space-8); background: var(--code-fill); border-radius: var(--radius-field); }
 .permission-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
 /* Menu des mentions : verre de niveau 2 (SHP-06). */
 .mention-menu {

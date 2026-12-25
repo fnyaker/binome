@@ -47,7 +47,7 @@ export type Theme = "system" | "encre" | "papier";
 
 /** Les catégories d'actions d'agent qui demandent l'accord de l'humain
  * (voir `docs/securite.md`). */
-export type ApprovalKind = "permission" | "delete" | "push" | "network" | "flow" | "card";
+export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "network" | "flow" | "card";
 /** Demander à chaque fois, la première fois, ou jamais. */
 export type ApprovalMode = "ask" | "first" | "auto";
 /** Limite d'une ressource d'un conteneur : défaut prudent, aucune, ou une
