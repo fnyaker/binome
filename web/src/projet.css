@@ -1,0 +1,217 @@
+/* L'accueil, la barre latérale, la conversation et l'arrêt d'urgence.
+ * Jetons du thème seulement (docs/theme.md). */
+
+:root { --lateral: 260px; --fil: 380px; --pied-urgence: 56px; --pied-liens: 88px; }
+@media (pointer: coarse) { :root { --pied-liens: 112px; } }
+@media (max-width: 1100px) { :root { --lateral: 232px; --fil: 340px; } }
+
+/* ---- Accueil : les projets d'abord ---- */
+.home { max-width: 760px; margin: 0 auto; padding: 64px var(--space-24) 96px; display: grid; gap: var(--space-32); }
+.home > header { display: flex; align-items: center; justify-content: space-between; }
+.home > header h1 { font-size: var(--size-44); }
+.home > header button { min-height: var(--control-h-small); padding: 0 var(--space-12); border-radius: var(--radius-pill); }
+.home h2.etiquette { margin: 0 0 var(--space-8); }
+.home p { margin: 0; }
+.new-project { display: flex; gap: var(--space-8); }
+.new-project input { flex: 1; min-width: 0; min-height: 48px; padding: 0 var(--space-16); font-size: var(--size-15); }
+.new-project button { min-height: 48px; padding: 0 var(--space-24); }
+.projects { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-8); }
+.projects li:not(.vide) {
+  display: flex; align-items: center; padding-right: var(--space-12); overflow: hidden;
+  background: var(--glass-1); border: 1px solid var(--glass-line); border-radius: var(--radius-card);
+}
+.projects li:not(.vide):hover { background: var(--surface-1); border-color: var(--line-strong); }
+.projects button.link {
+  flex: 1; min-width: 0; min-height: 56px; gap: var(--space-12); padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16);
+  border-radius: var(--radius-card);
+}
+.projects button.link:hover { background: none; }
+.projects button.link:focus-visible { outline-offset: -2px; }
+.projet-nom { flex: 1; min-width: 0; font-family: var(--font-display); font-size: var(--size-17); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.projects time { font-family: var(--font-mono); font-size: var(--size-12); white-space: nowrap; }
+.home .agents > ul { display: grid; gap: var(--space-4); margin: 0 0 var(--space-8); }
+.home .me { display: flex; gap: var(--space-12); align-items: center; padding-top: var(--space-24); border-top: 1px solid var(--line); color: var(--text-dim); }
+.home .me input { min-width: 0; }
+
+/* ---- Projet : les colonnes ---- */
+.project { display: grid; height: 100vh; grid-template: minmax(0, 1fr) / var(--lateral) minmax(0, 1fr) var(--fil); }
+.project.sans-fil { --fil: 48px; }
+.project > .sidebar { grid-area: 1 / 1; }
+.project > :is(.canvas-area, .loading, .doc-panel) { grid-area: 1 / 2; }
+.project > .chat-panel { grid-area: 1 / -2; }
+/* Sans la place des quatre colonnes, le document passe devant le canevas. */
+.project > .doc-panel { z-index: var(--z-menu); }
+@media (min-width: 1440px) {
+  .project.with-doc { grid-template-columns: var(--lateral) minmax(0, 1fr) 420px var(--fil); }
+  .project > .doc-panel { grid-area: 1 / 3; z-index: auto; }
+}
+
+/* ---- Barre latérale : tête et pied fixes, le milieu défile ---- */
+.sidebar {
+  display: flex; flex-direction: column; min-height: 0; min-width: 0; font-size: var(--size-14);
+  background: var(--glass-1); border-right: 1px solid var(--glass-line);
+}
+.cote-tete { flex: none; padding: var(--space-8) var(--space-12) var(--space-12); border-bottom: 1px solid var(--line); }
+.cote-haut { display: flex; justify-content: space-between; }
+.back { gap: var(--space-4); min-height: var(--icon-button); padding: 0 var(--space-8) 0 var(--space-4); font-size: var(--size-13); }
+.project-name {
+  width: 100%; min-height: 0; margin-top: var(--space-4); padding: var(--space-2) var(--space-8); text-overflow: ellipsis;
+  font-family: var(--font-display); font-size: var(--size-21); font-weight: 700; letter-spacing: -0.015em;
+}
+/* Un nom se modifie sur place : le champ ne se montre qu'au survol. */
+.project-name, input.inline { border-color: transparent; background: none; border-radius: var(--radius-menu-item); }
+:is(.project-name, input.inline):hover { background: var(--hover); border-color: transparent; }
+:is(.project-name, input.inline):focus { background: var(--ground); }
+.status { display: flex; align-items: center; gap: var(--space-8); padding: 0 var(--space-8); font-size: var(--size-12); color: var(--text-dim); }
+/* L'état se lit au mot ; la pastille ne fait que le doubler (COL-06). */
+.status::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--text-dim); }
+.status.online::before { background: var(--success); }
+.status.connecting::before { background: var(--warning); }
+.status.offline::before { background: var(--danger); }
+
+.cote-corps { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-12) var(--space-16); }
+/* Étiquettes de région : mono, capitales (TYP-06). */
+.sidebar :is(h3, .journal > summary) {
+  display: flex; justify-content: space-between; align-items: center; min-height: var(--icon-button);
+  margin: var(--space-16) 0 var(--space-4); padding-left: var(--space-8);
+  font-family: var(--font-mono); font-size: var(--size-11); font-weight: 500; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-dim);
+}
+.sidebar ul { list-style: none; margin: 0; padding: 0; }
+.sidebar li { display: flex; align-items: center; gap: var(--space-8); }
+.sidebar button.link { flex: 1; min-width: 0; min-height: 32px; padding: var(--space-4) var(--space-8); overflow-wrap: anywhere; }
+.tree button.link, .section button.link { color: var(--text-dim); }
+.tree button.link:is(:hover, .active), .section button.link:is(:hover, .active) { color: var(--text); }
+.cote-vide { margin: 0; padding: 0 var(--space-8); }
+.section { margin-bottom: var(--space-4); }
+.section-head { display: flex; align-items: center; gap: var(--space-2); }
+input.inline { flex: 1; min-width: 0; min-height: 30px; padding: 0 var(--space-8); font-weight: 600; text-overflow: ellipsis; }
+.section ul { padding-left: var(--space-12); }
+/* Un agent se reconnaît à sa pastille carrée, un humain à la sienne, ronde. */
+.dot.agent, .agent-pill .dot { border-radius: 2px; }
+.project-agents li { display: grid; gap: var(--space-2); padding: var(--space-8); border-radius: var(--radius-field); }
+.project-agents li + li { margin-top: var(--space-4); }
+.agent-ligne { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
+.project-agents .error { overflow-wrap: anywhere; }
+.peers li { padding: var(--space-4) var(--space-8); }
+.journal > summary { cursor: pointer; list-style: none; }
+.journal > summary::-webkit-details-marker { display: none; }
+.journal > summary .icone { transition: transform var(--duration-fast) var(--ease-standard); }
+.journal[open] > summary .icone { transform: rotate(90deg); }
+.journal li { align-items: baseline; padding: var(--space-4) var(--space-8); font-size: var(--size-12); }
+.journal-quoi { flex: 1; min-width: 0; color: var(--text-dim); overflow-wrap: anywhere; }
+.journal-quoi strong { font-weight: 600; color: var(--text); }
+.journal time { font-size: var(--size-11); }
+.cote-pied { flex: none; display: grid; align-content: center; min-height: var(--pied-liens); padding: var(--space-8) var(--space-12); margin-bottom: var(--pied-urgence); border-top: 1px solid var(--line); }
+.cote-pied button.link { gap: var(--space-8); color: var(--text-dim); }
+.cote-pied button.link:hover { color: var(--text); }
+
+/* ---- Arrêt d'urgence (docs/securite.md) : visible partout, par-dessus les
+   fenêtres, à une place qui lui est réservée ---- */
+.emergency { position: fixed; left: var(--space-12); bottom: var(--space-12); z-index: var(--z-urgence); display: flex; align-items: center; gap: var(--space-4); }
+.emergency.dans-projet { left: 0; bottom: 0; width: calc(var(--lateral) - 1px); height: var(--pied-urgence); padding: 0 var(--space-12); }
+.emergency-suite { display: contents; }
+.emergency-stop { background: var(--surface-1); color: var(--danger); border-color: var(--danger); }
+.dans-projet .emergency-stop { flex: 1; }
+.emergency-all { min-height: var(--control-h-small); padding: 0 var(--space-8); border-radius: var(--radius-pill); }
+.emergency-compte {
+  position: absolute; left: var(--space-12); bottom: 100%; display: flex; align-items: flex-start; gap: var(--space-8);
+  width: max-content; max-width: min(340px, 90vw); padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12);
+  background: var(--surface-1); border: 1px solid var(--line-strong); border-radius: var(--radius-cover); box-shadow: var(--shadow-2);
+}
+/* Dans un projet, au-dessus des boutons du pied : le compte rendu n'en couvre aucun. */
+.dans-projet .emergency-compte { bottom: calc(100% + var(--pied-liens)); right: var(--space-12); width: auto; max-width: none; justify-content: space-between; }
+.emergency-report { padding: var(--space-4) 0; }
+
+/* ---- Conversation ---- */
+.chat-panel {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0; font-size: var(--size-14);
+  background: var(--glass-1); border-left: 1px solid var(--glass-line);
+}
+.chat-panel.collapsed { align-items: center; padding-top: var(--space-8); }
+.chat-toggle { position: relative; }
+.chat-toggle .badge { position: absolute; top: calc(-1 * var(--space-4)); right: calc(-1 * var(--space-8)); padding: var(--space-2) var(--space-4); }
+.chat-head { flex: none; padding: var(--space-8) var(--space-12); border-bottom: 1px solid var(--line); }
+.chat-tabs { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4); }
+/* Onglets en pilules : actif = rempli, gras, aria-selected (COL-06). */
+.chat-tabs .tab {
+  gap: var(--space-4); max-width: 160px; min-height: 30px; padding: 0 var(--space-12);
+  border-color: transparent; background: none; font-size: var(--size-13); color: var(--text-dim);
+}
+.chat-tabs .tab:hover { background: var(--hover); color: var(--text); }
+.chat-tabs .tab.active { background: var(--accent-surface); color: var(--on-accent); border-color: var(--accent-ink); font-weight: 700; }
+.chat-tabs .tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-tabs .tab-dots { display: inline-flex; gap: var(--space-2); }
+.chat-tabs .new-channel { padding: 0 var(--space-8); font-weight: 500; }
+.chat-tabs .replier { margin-left: auto; }
+.stop-all { min-height: 30px; padding: 0 var(--space-12) 0 var(--space-8); gap: var(--space-4); font-size: var(--size-13); }
+.stop-all, .msg-stop { color: var(--danger); }
+.chat-messages { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-16) var(--space-12); display: flex; flex-direction: column; gap: var(--space-16); }
+.chat-messages > .vide { margin: auto; }
+.chat-message { min-width: 0; line-height: 1.5; }
+.chat-message header { display: flex; align-items: center; gap: var(--space-8); min-height: 22px; }
+.chat-message .author { font-weight: 600; }
+.chat-message .msg-stop { margin-left: auto; gap: var(--space-4); }
+/* L'humain parle dans une bulle à droite ; l'agent écrit à même le fil. */
+.chat-message[data-author-kind="human"] {
+  align-self: flex-end; max-width: 88%; padding: var(--space-8) var(--space-12);
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-card) var(--radius-card) var(--space-4) var(--radius-card);
+}
+.chat-message.system .system-text { padding: 0 var(--space-16); color: var(--text-dim); font-size: var(--size-12); text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.chat-message.error .md { color: var(--danger); }
+.chat-message[data-status="cancelled"] .md { color: var(--text-dim); }
+/* La saisie : un seul cadre, le texte puis ses commandes. */
+.chat-input { position: relative; flex: none; padding: var(--space-8) var(--space-12) var(--space-12); border-top: 1px solid var(--line); }
+.chat-recipients { display: block; padding: 0 var(--space-4) var(--space-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composeur { background: var(--ground); border: 1px solid var(--line-strong); border-radius: var(--radius-card); }
+.composeur:focus-within { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+.chat-text { display: block; width: 100%; max-height: 220px; padding: var(--space-12) var(--space-16) var(--space-4); border: 0; background: none; resize: none; field-sizing: content; }
+.chat-text:focus-visible { outline: none; }
+.chat-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-8) var(--space-8); }
+.chat-images { display: contents; }
+.chat-actions button.icon { width: 34px; height: 34px; border-radius: 50%; }
+.chat-actions .recording { color: var(--on-danger); background: var(--danger); }
+.chat-actions .send { order: 1; width: 36px; height: 36px; margin-left: auto; padding: 0; border-radius: 50%; }
+.chat-actions .send:disabled { background: var(--surface-2); color: var(--text-dim); }
+.chat-actions .micro-note { order: 2; flex-basis: 100%; padding: 0 var(--space-8); }
+
+/* ---- Vue étroite (docs/telephone.md) ---- */
+:root[data-vue="etroite"] {
+  & .sidebar {
+    position: fixed; inset: 0 auto 0 0; width: min(340px, 88vw); z-index: var(--z-dialog); visibility: hidden;
+    background: var(--glass-thick); box-shadow: var(--shadow-2); overscroll-behavior: contain;
+    padding: env(safe-area-inset-top, 0px) 0 0 env(safe-area-inset-left, 0px);
+  }
+  & .sidebar.ouverte { visibility: visible; animation: binome-montee var(--duration-base) var(--ease-enter); }
+  & .cote-pied { margin-bottom: var(--bas-sur); }
+  & .voile-panneau { position: fixed; inset: 0; background: var(--scrim); z-index: var(--z-dialog); }
+
+  & .chat-panel { flex: 1; border: 0; font-size: var(--size-15); }
+  & .chat-panel.collapsed { display: contents; }
+  & .chat-panel.collapsed .partage { bottom: calc(var(--barre) + var(--space-8)); }
+  & :is(.replier, .chat-toggle) { display: none; }
+  & .chat-tabs { flex-wrap: nowrap; overflow-x: auto; }
+  & .chat-tabs > * { flex: none; }
+  & .chat-input { padding-bottom: var(--space-8); }
+  & .chat-text { max-height: 30dvh; }
+
+  /* L'arrêt d'urgence, au bout de la barre du bas ; son compte rendu, en haut. */
+  & .emergency.dans-projet {
+    left: auto; width: auto; height: auto; padding: 0;
+    right: calc(var(--space-8) + env(safe-area-inset-right, 0px)); bottom: calc(6px + var(--bas-sur));
+  }
+  & .emergency.dans-projet .emergency-stop { padding: 0 var(--space-12); }
+  & .emergency.dans-projet .emergency-stop .icone { display: none; }
+  & .emergency.dans-projet .emergency-suite { display: none; }
+  & .emergency.dans-projet .emergency-suite.ouverte {
+    position: fixed; top: calc(var(--space-8) + env(safe-area-inset-top, 0px)); left: var(--space-8); right: var(--space-8);
+    display: grid; justify-items: start; gap: var(--space-4); padding: var(--space-8) var(--space-12);
+    background: var(--surface-1); border: 1px solid var(--line-strong); border-radius: var(--radius-card); box-shadow: var(--shadow-2);
+  }
+  & .emergency.dans-projet .emergency-compte { position: static; justify-content: flex-start; order: -1; width: 100%; max-width: none; padding: 0; border: 0; box-shadow: none; }
+  & .emergency-report { flex: 1; min-width: 0; }
+  & .emergency:not(.dans-projet) { bottom: calc(var(--space-8) + var(--bas-sur)); }
+
+  & .home { gap: var(--space-24); padding: calc(var(--space-16) + env(safe-area-inset-top, 0px)) var(--space-16) calc(88px + var(--bas-sur)); }
+  & .home > header h1 { font-size: var(--size-32); }
+  & .new-project button { padding: 0 var(--space-16); }
+}

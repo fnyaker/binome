@@ -3,12 +3,13 @@ import { Show, createResource, createSignal, onCleanup, onMount } from "solid-js
 import { Settings, api } from "../api";
 import { etroite } from "../ecran";
 import { DEFAULT_SHORTCUT, REGLAGES_CHANGES, matchesShortcut, stopSummary } from "../securite";
+import Icone from "./Icone";
 
 /** Arrêt d'urgence, toujours visible : dans un projet, il arrête ses agents,
  * sous-agents et conteneurs ; sur la liste des projets, ou avec « Toute
  * l'application », tout Binome. Le raccourci des réglages fait de même.
- * Sur téléphone, le bouton seul reste en bas ; la suite ne vient qu'avec le
- * compte rendu, que l'humain referme. */
+ * Dans un projet, il est au pied de la barre latérale ; sur téléphone, le
+ * bouton seul reste en bas, et la suite ne vient qu'avec le compte rendu. */
 export default function ArretUrgence(props: { projectId: string | null }) {
   const [settings, { mutate }] = createResource(api.settings);
   const [report, setReport] = createSignal<string | null>(null);
@@ -51,23 +52,30 @@ export default function ArretUrgence(props: { projectId: string | null }) {
         disabled={busy()}
         onClick={() => stop(props.projectId)}
       >
+        <Icone nom="arret" />
         {etroite() && props.projectId ? "Arrêt" : "Arrêt d'urgence"}
       </button>
       <div class="emergency-suite" classList={{ ouverte: !!report() }}>
         <Show when={props.projectId}>
-          <button class="link small emergency-all" disabled={busy()} onClick={() => stop(null)}>
-            Toute l'application
+          <button
+            class="ghost small emergency-all"
+            aria-label="Toute l'application"
+            title="Arrête les agents de toute l'application"
+            disabled={busy()}
+            onClick={() => stop(null)}
+          >
+            {etroite() ? "Toute l'application" : "Tout"}
           </button>
         </Show>
         <Show when={report()}>
-          <span class="small emergency-report" role="status">
-            {report()}
-          </span>
-        </Show>
-        <Show when={etroite() && report()}>
-          <button class="icon" aria-label="Fermer le compte rendu" onClick={() => setReport(null)}>
-            ×
-          </button>
+          <div class="emergency-compte">
+            <span class="small emergency-report" role="status">
+              {report()}
+            </span>
+            <button class="icon" aria-label="Fermer le compte rendu" onClick={() => setReport(null)}>
+              <Icone nom="fermer" />
+            </button>
+          </div>
         </Show>
       </div>
     </div>
