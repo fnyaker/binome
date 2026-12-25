@@ -455,7 +455,7 @@ fn publier(room: &Room, e: &Execution, n: &Noeud) -> Result<Value, String> {
         id: &acteur.id,
         nom: &acteur.name,
     };
-    let portee = Some(n.texte("portee")).filter(|p| !p.is_empty());
+    let portee = Some(n.texte("portee"));
     let (evenement, cartes) = room
         .publier(auteur, n.texte("sujet"), donnees, portee)
         .map_err(Refus::texte)?;

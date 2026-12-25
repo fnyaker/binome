@@ -124,7 +124,7 @@ pub(crate) async fn call(
         "lancer_flux" => match text_arg(args, "nom").and_then(|n| room.fiche_flux(n)) {
             Ok(f) => {
                 let entree = args.get("entree").cloned().unwrap_or_default();
-                lancer(room, &actor, f, entree).await
+                lancer(room, &actor, f, entree, ATTENTE).await
             }
             Err(e) => Err(e),
         },
@@ -134,7 +134,7 @@ pub(crate) async fn call(
                 .fiches_flux()
                 .into_iter()
                 .find(|f| f.flux.slug() == slug)?;
-            lancer(room, &actor, f, args.clone()).await
+            lancer(room, &actor, f, args.clone(), ATTENTE).await
         }
     })
 }
@@ -405,7 +405,14 @@ fn resultat(e: &Execution) -> Result<String, String> {
     }
 }
 
-async fn lancer(room: &Room, actor: &Actor, f: Fiche, entree: Value) -> Result<String, String> {
+/// Lance le flux pour l'agent et attend sa fin, `patience` au plus.
+async fn lancer(
+    room: &Room,
+    actor: &Actor,
+    f: Fiche,
+    entree: Value,
+    patience: Duration,
+) -> Result<String, String> {
     if !pour_les_agents(&f) {
         return Err(format!(
             "Le flux « {} » n'est pas ouvert aux agents : il lui faut le déclencheur « outil » (modifier_flux), et d'être en service.",
@@ -425,7 +432,7 @@ async fn lancer(room: &Room, actor: &Actor, f: Fiche, entree: Value) -> Result<S
         ..Lancement::de(Origine::de("agent", &actor.name))
     };
     let e = room.lancer_flux(Quoi::Fiche(Box::new(f)), entree, l)?;
-    if e.attendre(Some(ATTENTE)).await {
+    if e.attendre(Some(patience)).await {
         return resultat(&e);
     }
     prevenir(room, actor, Arc::clone(&e));
@@ -450,4 +457,91 @@ fn prevenir(room: &Room, actor: &Actor, e: Arc<Execution>) {
             room.chat().deliver_relais(&de, &texte, &[agent]);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use binome_core::ActorKind;
+
+    #[test]
+    fn what_starts_a_flow_is_said_in_words() {
+        let dit = |v: Value| en_mots(&serde_json::from_value(v).unwrap());
+        assert_eq!(
+            dit(json!({ "genre": "fin_de_tour" })),
+            "fin du tour de chaque agent"
+        );
+        assert_eq!(
+            dit(json!({ "genre": "fin_de_tour", "agent": "Léa" })),
+            "fin du tour de Léa"
+        );
+        assert_eq!(
+            dit(json!({ "genre": "minuteur", "minutes": 5 })),
+            "toutes les 5 minutes"
+        );
+        assert_eq!(
+            dit(json!({ "genre": "minuteur", "heure": "08:00" })),
+            "à 08:00"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_agent_hears_later_of_a_flow_that_lasts() {
+        let (_dossier, room) = super::super::salle_d_essai();
+        let agent = binome_store::ProjectAgent {
+            id: "a1".into(),
+            name: "Assistant".into(),
+            harness: "absent".into(),
+            model: None,
+            effort: None,
+            duplicable: false,
+            spawned_by: None,
+            based_on: None,
+            folders: None,
+            mcp: None,
+            overrides: Default::default(),
+        };
+        let store = room.chat().store();
+        store
+            .update_project(&room.id, |p| p.agents = vec![agent])
+            .unwrap();
+        let flux = Flux::lire(&json!({ "nom": "Long", "noeuds": [
+            { "nom": "Départ", "sorte": "depart",
+              "params": { "declencheurs": [{ "genre": "outil" }] } },
+            { "nom": "Avis", "sorte": "validation", "params": { "texte": "Bon ?" } }],
+            "liens": [{ "de": "Départ", "vers": "Avis" }] }))
+        .unwrap();
+        room.edit(&Actor::system(), "flux", |d| doc::creer(d, &flux))
+            .unwrap();
+        let actor = Actor {
+            id: "a1".into(),
+            name: "Assistant".into(),
+            kind: ActorKind::Agent,
+        };
+        let lancer = || async {
+            let f = room.fiche_flux("Long").unwrap();
+            let dit = lancer(&room, &actor, f, Value::Null, Duration::from_millis(50)).await;
+            let dit = dit.unwrap();
+            assert!(dit.contains("tourne encore"), "{dit}");
+            let e = room.flux.vivantes()[0].clone();
+            assert!(dit.contains(&e.id), "{dit}");
+            e
+        };
+        let fil = || json!(room.chat().history()).to_string();
+        let calme = || tokio::time::sleep(Duration::from_millis(200));
+        // Arrêté par l'humain : personne n'est réveillé.
+        let e = lancer().await;
+        e.arreter();
+        e.attendre(None).await;
+        calme().await;
+        assert!(!fil().contains("que tu as lancé"));
+        let e = lancer().await;
+        let etape = e.recit().demandes[0].etape.clone();
+        room.repondre_flux(&e.id, &etape, json!({ "accepte": true }))
+            .unwrap();
+        e.attendre(None).await;
+        calme().await;
+        let attendu = format!("Le flux que tu as lancé (exécution {}) a fini", e.id);
+        assert!(fil().contains(&attendu), "{}", fil());
+    }
 }

@@ -333,6 +333,8 @@ async fn branches_run_at_the_same_time_and_meet() {
     let r = e.mener(f, json!({})).await;
     assert_eq!(r["etat"], "reussie", "{r}");
     assert_eq!(r["sortie"], json!({ "un": "un", "deux": "deux" }));
+    // Ce qui arrive à une étape se lit tel quel dans le suivi.
+    assert_eq!(passage(&r, "Réunir")["entree"], r["sortie"]);
     assert_eq!(passage(&r, "Pair")["branche"], "oui");
     assert_eq!(passage(&r, "Jamais")["etat"], Value::Null);
 }
@@ -369,6 +371,11 @@ async fn a_loop_repeats_until_its_test_or_its_last_turn() {
         .mener(boucle(json!({ "tours": 5, "tests": test })), json!({}))
         .await;
     assert_eq!(r["sortie"]["tours"], 2, "{r}");
+    let x = r["id"].as_str().unwrap();
+    let dit = e
+        .ok("a1", "etat_execution", json!({ "execution": x }))
+        .await;
+    assert!(dit.contains("- Essai : finie (2 fois)"), "{dit}");
     assert_eq!(r["sortie"]["arret"], "test");
     assert_eq!(passage(&r, "Essai")["fois"], 2);
     let mut f = boucle(json!({ "liste": "a\nb\nc" }));

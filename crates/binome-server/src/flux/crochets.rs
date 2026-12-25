@@ -526,9 +526,6 @@ impl Room {
         fois: u32,
         dire: impl Fn(String),
     ) -> Option<Refus> {
-        if self.chat().is_halted() || self.chat().is_archived() {
-            return None;
-        }
         for f in self.fiches_flux().into_iter().filter(|f| f.actif) {
             let permis = declencheurs::du_flux(&f.flux)
                 .into_iter()
@@ -744,11 +741,7 @@ mod tests {
 
     #[tokio::test]
     async fn timers_are_kept_watched_and_start_their_flow() {
-        let dossier = tempfile::tempdir().unwrap();
-        let store = binome_store::Store::open(dossier.path()).unwrap();
-        let projet = store.create_project("P").unwrap().id;
-        let etat = crate::AppState::new(store, "jeton");
-        let room = etat.room(&projet).unwrap();
+        let (_dossier, room) = super::super::salle_d_essai();
         let toutes = |minutes: u32| {
             Flux::lire(&json!({ "nom": "Horloge", "noeuds": [
                 { "nom": "Départ", "sorte": "depart",

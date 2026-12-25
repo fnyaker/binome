@@ -683,3 +683,279 @@ async fn a_project_open_for_reading_runs_nothing() {
     assert_eq!(r.status(), 409);
     assert_eq!(r.text().await.unwrap(), "Le projet est fermé.");
 }
+
+/// Un flux que les agents peuvent appeler.
+fn outil(nom: &str, etapes: Vec<Value>) -> Value {
+    suite(
+        nom,
+        json!({ "declencheurs": [{ "genre": "outil" }] }),
+        etapes,
+    )
+}
+
+#[tokio::test]
+async fn a_command_answers_where_it_was_typed_and_an_unknown_one_goes_to_the_agent() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    let commande = |nom: &str, geste: Value| {
+        e.flux(quand(nom, json!({ "genre": "commande" }), geste));
+    };
+    commande("Vide", resultat(""));
+    commande(
+        "Casse",
+        etape("Script", "script", json!({ "code": "exit 3" })),
+    );
+    e.flux(suite("Sourd", json!({}), vec![resultat("non")]));
+    let canal = c.open_channel(Some("Revue"), &["a2"]).await;
+    let canal = canal["id"].as_str().unwrap();
+    c.say_in(canal, "/vide").await;
+    let r = c
+        .expect("fini", |v| v["message"]["authorName"] == "Flux « Vide »")
+        .await;
+    assert_eq!(r["message"]["text"], "Terminé.");
+    assert_eq!(r["message"]["channel"], canal);
+    c.say("/casse").await;
+    let r = c
+        .expect("échec", |v| v["message"]["authorName"] == "Flux « Casse »")
+        .await;
+    let dit = r["message"]["text"].as_str().unwrap();
+    assert!(dit.starts_with("Échec. « Script »"), "{dit}");
+    // Ni un nom inconnu, ni un flux sans commande : l'agent reçoit le message.
+    for texte in ["/inconnu", "/sourd"] {
+        c.say(texte).await;
+        let r = c.expect("agent", is_message("Assistant", "done")).await;
+        assert!(r["message"]["text"].as_str().unwrap().contains(texte));
+    }
+}
+
+#[tokio::test]
+async fn a_flow_someone_waits_for_never_queues_nor_blocks_its_own_agent() {
+    let e = env(two_agents()).await;
+    e.regler_flux(|s| s.flow_limit = 1);
+    let mut c = e.join("Maître").await;
+    let lent = e.flux(suite("Lent", json!({}), vec![dort("Dort")]));
+    let x = e.lancer(&lent, json!({})).await;
+    e.recit_ou(&x, "en cours", |r| r["etat"] == "en-cours")
+        .await;
+    // Appelé par l'agent même qui y travaille : une copie le remplace.
+    e.flux(outil(
+        "Appel",
+        vec![demande("Copie", "Assistant", "dis:copié")],
+    ));
+    let dit = e.ok("a1", "lancer_flux", json!({ "nom": "Appel" })).await;
+    assert_eq!(dit, "copié");
+    e.flux(quand(
+        "Garde",
+        json!({ "genre": "avant_push" }),
+        demande("Vérifie", "Assistant", "dis:vu"),
+    ));
+    let r = e
+        .flux_api("POST", "flux/avant-push?agent=a1", json!({}))
+        .await;
+    assert_eq!(r.1["accepte"], true);
+    let relecture = e.flux(quand(
+        "Relecture",
+        json!({ "genre": "fin_de_tour", "agent": "Assistant" }),
+        demande("Relit", "Assistant", "dis:relu"),
+    ));
+    c.say("bonjour").await;
+    assert_eq!(e.executions(&relecture, 1).await[0]["sortie"], "relu");
+    let h = e.quiet().await;
+    for (qui, quoi) in [("Copie", "copié"), ("Vérifie", "vu"), ("Relit", "relu")] {
+        assert_eq!(texts(&h, qui), [quoi]);
+    }
+    // Sans champs demandés, la consigne arrive sans mode d'emploi.
+    let recu = &texts(&h, "Flux « Appel »")[0];
+    assert!(!recu.contains("JSON"), "{recu}");
+}
+
+#[tokio::test]
+async fn a_flow_waiting_for_the_human_leaves_its_place() {
+    let e = env(two_agents()).await;
+    e.regler_flux(|s| s.flow_limit = 1);
+    let question = etape("Avis", "validation", json!({ "texte": "Bon ?" }));
+    let id = e.flux(suite("Question", json!({}), vec![question]));
+    let x = e.lancer(&id, json!({})).await;
+    e.recit_ou(&x, "question", |r| r["demandes"].is_array())
+        .await;
+    let r = e
+        .mener(suite("Autre", json!({}), vec![resultat("ok")]), json!({}))
+        .await;
+    assert_eq!(r["etat"], "reussie");
+    assert_eq!(e.recit(&x).await["etat"], "en-cours");
+}
+
+#[tokio::test]
+async fn agents_read_what_flows_say_and_stop_only_their_own() {
+    let e = env(two_agents()).await;
+    let mut cassee = outil("Bavard", vec![resultat("{{ entree.rien }}")]);
+    cassee["description"] = json!("Dit rien");
+    e.flux(cassee);
+    let id = e.flux(outil("Long", vec![dort("Dort")]));
+    let dit = e.ok("a1", "lister_flux", json!({})).await;
+    assert!(dit.contains("- Bavard : Dit rien Se lance par"), "{dit}");
+    assert!(!dit.contains("Hors service"), "{dit}");
+    let dit = e.ok("a1", "lire_flux", json!({ "nom": "Bavard" })).await;
+    assert!(
+        dit.contains("Vérification :\n- À regarder : « Résultat »"),
+        "{dit}"
+    );
+    let dit = e
+        .ok("a1", "lire_flux", json!({ "nom": "modele:avis-croises" }))
+        .await;
+    assert!(dit.contains("\"nom\": \"Avis croisés\""), "{dit}");
+
+    let appel = e.fails("a1", "lancer_flux", json!({ "nom": "Long" }));
+    let essais = async {
+        let sien = e.une_execution(&id).await;
+        let humain = e.lancer(&id, json!({})).await;
+        for (agent, x) in [("a2", &sien), ("a1", &humain)] {
+            let dit = e
+                .fails(agent, "arreter_execution", json!({ "execution": x }))
+                .await;
+            assert!(dit.starts_with("Seul l'humain arrête"), "{dit}");
+        }
+        e.ok("a1", "arreter_execution", json!({ "execution": sien }))
+            .await;
+    };
+    let (dit, ()) = tokio::join!(appel, essais);
+    assert_eq!(dit, "Le flux « Long » a été arrêté.");
+
+    for (nom, geste, attendu) in [
+        ("Muet", resultat(""), "Le flux « Muet » a fini."),
+        ("Non", refus("pas ça"), "Le flux « Non » a refusé : pas ça"),
+        (
+            "Raté",
+            etape("Script", "script", json!({ "code": "exit 3" })),
+            "Le flux « Raté » a échoué. « Script »",
+        ),
+    ] {
+        e.flux(outil(nom, vec![geste]));
+        let dit = e.tool("a1", "lancer_flux", json!({ "nom": nom })).await.0;
+        assert!(dit.starts_with(attendu), "{dit}");
+    }
+}
+
+#[tokio::test]
+async fn a_flow_called_by_an_agent_of_a_flow_is_its_child_and_stops_with_it() {
+    let e = env_mcp(two_agents()).await;
+    let bas = e.flux(outil("Bas", vec![dort("Dort")]));
+    let haut = e.flux(suite(
+        "Haut",
+        json!({}),
+        vec![demande(
+            "Appelle",
+            "Critique",
+            r#"outil:json lancer_flux {"nom": "Bas"}"#,
+        )],
+    ));
+    let x = e.lancer(&haut, json!({})).await;
+    let y = e.une_execution(&bas).await;
+    assert_eq!(e.recit(&y).await["parent"], json!(x));
+    // Un sous-flux s'arrête avec celui qui l'appelle.
+    let dessus = e.flux(suite(
+        "Dessus",
+        json!({}),
+        vec![etape("Appel", "sous_flux", json!({ "flux": "Bas" }))],
+    ));
+    let z = e.lancer(&dessus, json!({})).await;
+    let mut enfant = None;
+    for _ in 0..200 {
+        let toutes = e.connues(&bas).await;
+        enfant = toutes.iter().find(|r| r["parent"] == json!(z)).cloned();
+        if enfant.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let enfant = enfant.expect("le sous-flux est parti");
+    e.arreter(&z).await;
+    let r = e.fini(enfant["id"].as_str().unwrap()).await;
+    assert_eq!(r["etat"], "arretee");
+}
+
+#[tokio::test]
+async fn steps_take_what_they_are_given_or_all_the_context() {
+    let e = env(two_agents()).await;
+    e.ecrire_fichier("sous/la.txt", "ici");
+    let vide = e.poser_note("root", "");
+    e.ok(
+        "a1",
+        "creer_carte",
+        json!({ "titre": "Carte", "html": "<p></p>" }),
+    )
+    .await;
+    let carte = e.salle().read(|d| {
+        let ids = ops::elements_of(d, "root");
+        ids.into_iter().find(|id| *id != vide).unwrap()
+    });
+    e.salle()
+        .edit(&humain(), "état", |d| {
+            binome_core::cartes::ecrire_etat(d, &carte, "n", Some(&json!(3)))
+        })
+        .unwrap();
+    let mene = |nom: &str, etapes: Vec<Value>| e.mener(suite(nom, json!({}), etapes), json!({}));
+    let r = mene(
+        "Lit",
+        vec![
+            etape(
+                "Dossier",
+                "script",
+                json!({ "dossier": "/sous/", "entree": " ", "code": "cat la.txt >&2; test -e la.txt && cat" }),
+            ),
+            etape("Note", "lire", json!({ "element": vide })),
+            etape("Carte", "lire", json!({ "element": carte })),
+            etape(
+                "Ajout",
+                "afficher",
+                json!({ "element": vide, "ajouter": true, "titre": "Titre", "texte": "un" }),
+            ),
+        ],
+    )
+    .await;
+    assert_eq!(r["etat"], "reussie", "{r}");
+    assert!(
+        passage(&r, "Dossier")["sortie"]["entree"].is_object(),
+        "{r}"
+    );
+    assert_eq!(passage(&r, "Note")["sortie"].get("etat"), None);
+    assert_eq!(passage(&r, "Carte")["sortie"]["etat"], json!({ "n": 3 }));
+    let texte = e
+        .salle()
+        .read(|d| ops::element_info(d, &vide).unwrap().text);
+    assert_eq!(texte, "Titre\n\nun");
+
+    e.flux(suite(
+        "Fond",
+        json!({ "champs": [{ "nom": "x", "facultatif": true }] }),
+        vec![resultat("x={{ entree.x }}")],
+    ));
+    e.flux(suite("Refuse", json!({}), vec![refus("trop tard")]));
+    let appel = |flux: &str, entree: &str| {
+        let p = json!({ "flux": flux, "entree": entree });
+        vec![etape("Appel", "sous_flux", p)]
+    };
+    let r = mene("Sans", appel("Fond", "")).await;
+    assert_eq!(r["etat"], "reussie", "{r}");
+    let r = mene("Avec", appel("Fond", r#"{"x": "é"}"#)).await;
+    assert_eq!(r["sortie"], "x=é", "{r}");
+    let r = mene("Non", appel("Refuse", "")).await;
+    assert_eq!(
+        r["erreur"],
+        "« Appel » : Le flux « Refuse » a refusé : trop tard"
+    );
+}
+
+#[tokio::test]
+async fn a_step_tries_again_as_many_times_as_asked() {
+    let e = env(two_agents()).await;
+    let geste = json!({ "essais": 3, "code": "echo x >> essais; exit 1" });
+    let r = e
+        .mener(
+            suite("Têtu", json!({}), vec![etape("Rate", "script", geste)]),
+            json!({}),
+        )
+        .await;
+    assert_eq!(r["etat"], "echouee");
+    assert_eq!(e.lire_fichier("essais").unwrap(), "x\nx\nx\n");
+}

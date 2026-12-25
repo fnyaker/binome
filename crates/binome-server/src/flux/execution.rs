@@ -426,11 +426,6 @@ impl Execution {
             .unwrap()
             .demandes
             .retain(|d| d.etape != etape);
-        self.passage(etape, |e, _| {
-            if e.etat == EtatEtape::Humain {
-                e.etat = EtatEtape::EnCours;
-            }
-        });
     }
 
     pub(super) fn demande(&self, etape: &str) -> Option<Demande> {

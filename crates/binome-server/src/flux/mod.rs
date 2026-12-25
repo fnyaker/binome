@@ -505,3 +505,13 @@ async fn trop_long(e: &Execution, mut budget: Budget) {
 fn a_declencheur(f: &Fiche, genre: impl Fn(&declencheurs::Declencheur) -> bool) -> bool {
     f.actif && declencheurs::du_flux(&f.flux).iter().any(genre)
 }
+
+/// Une salle sans agent, pour les tests ; le dossier doit lui survivre.
+#[cfg(test)]
+fn salle_d_essai() -> (tempfile::TempDir, Arc<Room>) {
+    let dossier = tempfile::tempdir().unwrap();
+    let store = binome_store::Store::open(dossier.path()).unwrap();
+    let projet = store.create_project("P").unwrap().id;
+    let room = crate::AppState::new(store, "jeton").room(&projet).unwrap();
+    (dossier, room)
+}
