@@ -1396,8 +1396,6 @@ exit 0
         RunOptions {
             project: "p1".into(),
             volumes: volumes.to_vec(),
-            cpus: None,
-            memory: None,
             ..Default::default()
         }
     }
