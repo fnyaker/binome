@@ -113,13 +113,17 @@ impl Room {
         }
     }
 
+    fn arrete(&self) -> bool {
+        self.is_closed() || self.chat().is_halted()
+    }
+
     /// Le navigateur de l'agent, ouvert s'il ne l'est pas.
     async fn navigateur(&self, s: &AppState, agent: &str) -> Result<Arc<Session>, String> {
         let _tour = self.navigateurs.ouverture.lock().await;
         if !self.chat().navigateur_ouvert(agent) {
             return Err(COUPE.into());
         }
-        if self.is_closed() || self.chat().is_halted() {
+        if self.arrete() {
             return Err("Le projet est arrêté.".into());
         }
         if let Some(session) = self.navigateurs.de(agent) {
@@ -143,7 +147,7 @@ impl Room {
             .push(Arc::clone(&session));
         self.navigateurs.change.send_replace(());
         // Un arrêt pendant l'ouverture n'a rien trouvé à fermer.
-        if self.is_closed() || self.chat().is_halted() {
+        if self.arrete() {
             session.fermer();
             return Err("Le projet est arrêté.".into());
         }

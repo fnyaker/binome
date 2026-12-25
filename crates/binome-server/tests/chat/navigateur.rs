@@ -739,6 +739,9 @@ async fn the_human_opens_tabs_and_allows_domains() {
     let mut carte = e.carte().await;
     let vide = carte.expect("l'état", |v| v["type"] == "etat").await;
     assert_eq!(vide, json!({ "type": "etat", "ouverts": [], "vu": null }));
+    // Rien ne change : rien n'est redit.
+    let silence = tokio::time::timeout(Duration::from_millis(300), next(&mut carte.ws)).await;
+    assert!(silence.is_err(), "{silence:?}");
     carte.send(json!({ "type": "retour" })).await;
     let non = carte.expect("le refus", |v| v["type"] == "erreur").await;
     assert_eq!(non["texte"], "Aucun navigateur n'est ouvert.");

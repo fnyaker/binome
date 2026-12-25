@@ -360,10 +360,7 @@ pub(super) fn touche(texte: &str) -> Result<[Value; 2], String> {
         )
     };
     let (mut reste, mut modificateurs) = (texte, 0);
-    while let Some((m, suite)) = reste
-        .split_once('+')
-        .filter(|(m, s)| !m.is_empty() && !s.is_empty())
-    {
+    while let Some((m, suite)) = reste.split_once('+').filter(|(m, _)| !m.is_empty()) {
         let (_, bit) = MODIFICATEURS
             .iter()
             .find(|(n, _)| n.eq_ignore_ascii_case(m))
