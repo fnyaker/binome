@@ -21,6 +21,7 @@ const settings = (): Settings => ({
   networkLists: ["fournisseur"],
   networkAllow: [],
   networkBlock: [],
+  browser: "rules",
   secrets: [],
   observationDelay: 1000,
   busRate: 50,
@@ -412,5 +413,29 @@ describe("écritures en série", () => {
     const b = ecrire(2);
     await expect(a).rejects.toThrow("refusé");
     expect(await b).toBe(2);
+  });
+});
+
+describe("entierBorne", () => {
+  it("arrondit et ramène entre les bornes", () => {
+    expect(T.entierBorne(4.9, 1, 10)).toBe(4);
+    expect(T.entierBorne(-3, 1, 10)).toBe(1);
+    expect(T.entierBorne(99, 1, 10)).toBe(10);
+    expect(T.entierBorne(99, 1)).toBe(99);
+  });
+  it("refuse une saisie vide", () => {
+    expect(T.entierBorne(NaN, 1, 10)).toBeNull();
+  });
+});
+
+describe("absenceOption", () => {
+  it("dit pourquoi rien n'est proposé", () => {
+    const h = harness("opencode");
+    const dans = (status: Harness["status"]) => T.absenceOption({ ...h, status });
+    expect(T.absenceOption(undefined)).toBe("Absent de ce PC");
+    expect(dans({ state: "detected" })).toBe("Non connecté");
+    expect(dans({ state: "connecting" })).toBe("Connexion…");
+    expect(dans({ state: "failed", message: "x" })).toBe("Injoignable");
+    expect(T.absenceOption(h)).toBe("Aucun choix proposé");
   });
 });

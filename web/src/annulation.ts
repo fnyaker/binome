@@ -4,7 +4,9 @@
 // ici, à sa place parmi le reste.
 
 import { type LoroDoc, UndoManager } from "loro-crdt";
+import { createSignal } from "solid-js";
 
+/** Deux écritures d'une même suite, plus rapprochées, font une étape. */
 const FUSION_MS = 800;
 const ETAPES = 300;
 
@@ -21,6 +23,9 @@ export class Annulation {
   private enCours?: boolean;
   private passes: Pas[] = [];
   private futurs: Pas[] = [];
+  /** La saisie en cours (un texte, une flèche tenue) ; tout autre geste la finit. */
+  private suite?: string;
+  private change = createSignal(undefined, { equals: false });
 
   constructor(private doc: LoroDoc) {
     this.loro = new UndoManager(doc, {
@@ -39,17 +44,17 @@ export class Annulation {
     this.passes.push({ sommet: this.sommet(true), agir: defaire });
     this.futurs = [];
     this.loro.clearRedo();
-    this.separer();
+    this.suite = undefined;
+    this.dire();
   }
 
-  /** Le geste suivant est une étape à part, pas la suite de la précédente. */
-  separer() {
-    this.loro.setMergeInterval(0);
-  }
-
-  /** Après une écriture : les suivantes, rapprochées, font une seule étape. */
-  ecrit() {
-    this.loro.setMergeInterval(FUSION_MS);
+  /** Fait un geste : une étape à part, sauf s'il continue la même `suite` que
+   * le précédent, de près. `ecrire` le valide dans le document. */
+  geste(ecrire: () => void, suite?: string) {
+    this.loro.setMergeInterval(suite && suite === this.suite ? FUSION_MS : 0);
+    this.suite = suite;
+    ecrire();
+    this.dire();
   }
 
   /** Ce qui s'écrit d'ici à `degrouper` (un glissement) s'annule d'un coup. */
@@ -62,10 +67,13 @@ export class Annulation {
     this.loro.groupEnd();
   }
 
-  canUndo = () => this.loro.canUndo() || this.passes.length > 0;
-  canRedo = () => this.loro.canRedo() || this.futurs.length > 0;
+  /** Y a-t-il de quoi annuler, rétablir ? Un signal : les boutons le suivent. */
+  canUndo = () => (this.change[0](), this.loro.canUndo() || this.passes.length > 0);
+  canRedo = () => (this.change[0](), this.loro.canRedo() || this.futurs.length > 0);
   undo = () => this.avancer(this.passes, this.futurs, true);
   redo = () => this.avancer(this.futurs, this.passes, false);
+
+  private dire = () => this.change[1](undefined);
 
   private sommet(annuler: boolean): number {
     return ((annuler ? this.loro.topUndoValue() : this.loro.topRedoValue()) as number | undefined) ?? 0;
@@ -73,7 +81,11 @@ export class Annulation {
 
   private avancer(de: Pas[], vers: Pas[], annuler: boolean): boolean {
     this.enCours = true;
+    this.suite = undefined;
     try {
+      // Dit au journal. Rien à faire : le message irait au geste suivant.
+      if (annuler ? this.canUndo() : this.canRedo())
+        this.doc.setNextCommitMessage(annuler ? "annulation" : "rétablissement");
       const pas = de.at(-1);
       if (!pas || this.sommet(annuler) > pas.sommet) return annuler ? this.loro.undo() : this.loro.redo();
       de.pop();
@@ -87,6 +99,7 @@ export class Annulation {
       return true;
     } finally {
       this.enCours = false;
+      this.dire();
     }
   }
 }

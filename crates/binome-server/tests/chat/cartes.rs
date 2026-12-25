@@ -206,7 +206,7 @@ async fn creating_a_card_checks_its_arguments() {
             json!({ "titre": "t", "html": "x", "manifeste": { "lire": [] } })
         )
         .await,
-        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu."
+        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur."
     );
     assert!(
         e.fails(
@@ -1291,7 +1291,7 @@ async fn the_card_origin_serves_the_page_with_a_strict_policy() {
         .text()
         .await
         .unwrap();
-    assert!(body.contains("<html lang=\"fr\">"), "{body}");
+    assert!(body.contains("<html lang=\"fr\" data-carte>"), "{body}");
 
     // Avec le réseau accordé, la CSP l'ouvre.
     e.state
@@ -1423,7 +1423,7 @@ async fn the_interface_checks_a_manifest_with_the_engine() {
     assert_eq!(res.status(), 400);
     assert_eq!(
         res.text().await.unwrap(),
-        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu."
+        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur."
     );
     let res = post(json!({})).await;
     assert_eq!(res.status(), 200);

@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
 
 import type { Overrides, ProjectAgent, ProjectInfo, Settings } from "./api";
-import { type Cle, LANGUES, REGLAGES, afficher, ecrire, etat, herite, lire, overridesOf, reglagesDe, valeurApp } from "./heritage";
+import {
+  type Cle,
+  LANGUES,
+  REGLAGES,
+  afficher,
+  ecrire,
+  etat,
+  herite,
+  lire,
+  majuscule,
+  origine,
+  overridesOf,
+  parTheme,
+  reglagesDe,
+  valeurApp,
+} from "./heritage";
 
 const app = (patch: Partial<Settings> = {}): Settings => ({
   theme: "system",
@@ -21,6 +36,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   networkLists: ["fournisseur"],
   networkAllow: [],
   networkBlock: [],
+  browser: "rules",
   secrets: [],
   observationDelay: 1000,
   busRate: 50,
@@ -95,12 +111,12 @@ describe("héritage à trois niveaux", () => {
   });
 
   it("lit et écrit chaque réglage, catégorie d'approbation comprise", () => {
-    let o: Overrides = ecrire({}, "writeMode", "suggestion");
-    expect(o).toEqual({ writeMode: "suggestion" });
+    let o: Overrides = ecrire({}, "containers", "off");
+    expect(o).toEqual({ containers: "off" });
     o = ecrire(o, "approvals.delete", "first");
     o = ecrire(o, "approvals.push", "auto");
     expect(lire(o, "approvals.delete")).toBe("first");
-    expect(lire(o, "writeMode")).toBe("suggestion");
+    expect(lire(o, "containers")).toBe("off");
     expect(lire(o, "cpus")).toBeUndefined();
     expect(lire(undefined, "cpus")).toBeUndefined();
     expect(lire(undefined, "approvals.delete")).toBeUndefined();
@@ -112,7 +128,7 @@ describe("héritage à trois niveaux", () => {
     expect(o.approvals).toEqual({ push: "auto" });
     o = ecrire(o, "approvals.push", undefined);
     expect("approvals" in o).toBe(false);
-    o = ecrire(o, "writeMode", undefined);
+    o = ecrire(o, "containers", undefined);
     expect(o).toEqual({});
     // Les autres champs de l'agent restent.
     expect(ecrire(agent({ folders: ["Docs"] }), "cpus", 2)).toEqual(agent({ folders: ["Docs"], cpus: 2 }));
@@ -158,12 +174,11 @@ describe("héritage à trois niveaux", () => {
     expect(afficher("cpus", 3)).toBe("3 cœurs");
     expect(afficher("memory", "auto")).toBe("automatique (4 Go)");
     expect(afficher("memory", 512)).toBe("512 Mo");
-    expect(afficher("writeMode", "suggestion")).toBe("suggestion à accepter");
     expect(afficher("containers", "off")).toBe("Sur le PC, sans conteneur");
     expect(afficher("approvals.push", "first")).toBe("demander la première fois");
     expect(afficher("relayLimit", 8)).toBe("8");
     // Une valeur inconnue s'affiche telle quelle.
-    expect(afficher("writeMode", "autre")).toBe("autre");
+    expect(afficher("containers", "autre")).toBe("autre");
     expect(afficher("inconnu" as Cle, "x")).toBe("x");
     expect(afficher("voiceEngine", "tool")).toBe("par l'outil de dictée du PC");
     expect(afficher("voiceModel", "auto")).toBe("automatique (le premier installé)");
@@ -200,10 +215,6 @@ describe("héritage à trois niveaux", () => {
       { valeur: "auto", libelle: "automatique" },
     ] });
     expect(REGLAGES).toEqual([
-      { cle: "writeMode", libelle: "Écriture des agents", agent: true, sorte: "choix", choix: [
-        { valeur: "direct", libelle: "directe, annulable" },
-        { valeur: "suggestion", libelle: "suggestion à accepter" },
-      ] },
       { cle: "containers", libelle: "Conteneurs", agent: true, sorte: "choix", choix: [
         { valeur: "auto", libelle: "Automatique (Podman, sinon Docker)" },
         { valeur: "podman", libelle: "Podman" },
@@ -221,13 +232,18 @@ describe("héritage à trois niveaux", () => {
       approbation("approvals.flow", "Approbation : flux créés par un agent"),
       approbation("approvals.card", "Approbation : écritures des cartes"),
       { cle: "network", libelle: "Réseau des conteneurs", agent: true, sorte: "choix", choix: [
-        { valeur: "allowlist", libelle: "liste blanche : seulement les domaines cochés" },
-        { valeur: "blocklist", libelle: "liste noire : tout sauf les domaines bloqués" },
-        { valeur: "unlimited", libelle: "illimité : le réseau du PC" },
+        { valeur: "allowlist", libelle: "liste blanche : domaines cochés" },
+        { valeur: "blocklist", libelle: "liste noire : sauf les bloqués" },
+        { valeur: "unlimited", libelle: "illimité : réseau du PC" },
       ] },
       { cle: "networkLists", libelle: "Réseau : listes cochées", agent: true, sorte: "listes" },
       { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
       { cle: "networkBlock", libelle: "Réseau : domaines bloqués", agent: true, sorte: "domaines" },
+      { cle: "browser", libelle: "Navigateur des agents", agent: true, sorte: "choix", choix: [
+        { valeur: "rules", libelle: "règles du réseau, un site nouveau se demande" },
+        { valeur: "open", libelle: "tout Internet, sauf le PC et le réseau local" },
+        { valeur: "off", libelle: "pas de navigateur" },
+      ] },
       { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
       { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
       { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
@@ -281,8 +297,8 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
     expect(agentSeul.filter((c) => c.startsWith("card"))).toEqual([]);
+    // « Suggestion à accepter » n'a jamais rien changé aux outils des agents.
     expect(projet).toEqual([
-      "writeMode",
       "containers",
       "relayLimit",
       "subagentLimit",
@@ -298,6 +314,7 @@ describe("héritage à trois niveaux", () => {
       "networkLists",
       "networkAllow",
       "networkBlock",
+      "browser",
       "contextMax",
       "compactAt",
       "observationDelay",
@@ -392,9 +409,10 @@ describe("héritage à trois niveaux", () => {
     expect(etat(s, projet, agent(), "networkLists").libelle).toBe("hérité du projet (aucun)");
     const a = ecrire(agent(), "network", "unlimited");
     expect(etat(s, projet, a, "network")).toMatchObject({ valeur: "unlimited", source: "agent", remplace: true });
-    expect(afficher("network", "blocklist")).toBe("liste noire : tout sauf les domaines bloqués");
+    expect(afficher("network", "blocklist")).toBe("liste noire : sauf les bloqués");
     expect(afficher("networkBlock", ["a.fr", "b.fr"])).toBe("a.fr, b.fr");
-    expect(overridesOf({ network: "blocklist", networkLists: [], networkAllow: null, networkBlock: ["x.fr"] })).toEqual({
+    expect(overridesOf({ browser: "off", network: "blocklist", networkLists: [], networkAllow: null, networkBlock: ["x.fr"] })).toEqual({
+      browser: "off",
       network: "blocklist",
       networkLists: [],
       networkBlock: ["x.fr"],
@@ -432,11 +450,65 @@ describe("héritage à trois niveaux", () => {
         clipFrames: 6,
       };
     expect(overridesOf(projet)).toEqual({
-      writeMode: "suggestion", relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" },
+      relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" },
       voiceEngine: "tool", voiceLanguage: "fr", voiceAutoSend: false, cardNetwork: "none", cardHistory: false,
       dropFolder: "medias", imageMaxMb: 2, imageMaxCount: 3, clipSeconds: 10, clipFrames: 6,
     });
     expect(overridesOf({ approvals: {} })).toEqual({});
     expect(overridesOf({})).toEqual({});
+  });
+});
+
+describe("réglages rangés par thème", () => {
+  it("range chaque réglage une fois, sans thème vide", () => {
+    for (const niveau of ["projet", "agent"] as const) {
+      const themes = parTheme(niveau);
+      const cles = themes.flatMap((t) => t.reglages.map((r) => r.reglage.cle));
+      expect([...cles].sort()).toEqual(reglagesDe(niveau).map((r) => r.cle).sort());
+      expect(themes.every((t) => t.reglages.length > 0)).toBe(true);
+    }
+    expect(parTheme("projet").map((t) => t.titre)).toEqual([
+      "Travail des agents",
+      "Conteneurs",
+      "Approbations",
+      "Réseau",
+      "Cartes et fichiers",
+      "Dictée",
+      "Conversation continue",
+      "Images et captures",
+      "Sauvegardes",
+    ]);
+    expect(parTheme("agent").map((t) => t.titre)).toEqual([
+      "Travail des agents",
+      "Conteneurs",
+      "Approbations",
+      "Réseau",
+      "Cartes et fichiers",
+    ]);
+  });
+
+  it("ne répète pas le thème dans le nom court", () => {
+    const nom = (cle: Cle) => parTheme("projet").flatMap((t) => t.reglages).find((r) => r.reglage.cle === cle)!.nom;
+    expect(nom("approvals.delete")).toBe("Suppressions");
+    expect(nom("networkLists")).toBe("Listes cochées");
+    expect(nom("voiceModel")).toBe("Modèle");
+    expect(nom("voicePause")).toBe("Silence qui finit une demande (ms)");
+    // Ailleurs, ce qui précède « : » dit quelque chose.
+    expect(nom("busRate")).toBe("Bus des cartes : événements par seconde et par carte");
+    expect(nom("clipSeconds")).toBe("Clip : durée (secondes)");
+    expect(nom("network")).toBe("Réseau des conteneurs");
+  });
+
+  it("dit en un mot d'où vient la valeur", () => {
+    const s = app();
+    expect(origine(etat(s, {}, null, "memory"))).toBe("Hérité");
+    expect(origine(etat(s, {}, agent(), "memory"))).toBe("Hérité");
+    expect(origine(etat(s, { memory: 512 }, null, "memory"))).toBe("Remplacé");
+    expect(origine(etat(s, { memory: 512 }, agent(), "memory"))).toBe("Hérité du projet");
+  });
+
+  it("met la majuscule d'un choix", () => {
+    expect(majuscule("écriture")).toBe("Écriture");
+    expect(majuscule("")).toBe("");
   });
 });

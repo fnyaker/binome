@@ -1,15 +1,17 @@
-// Où poser un élément du canevas : une place libre près de ce que l'humain
-// regarde, et la vue qui la montre.
+// Où poser un nouvel élément du canevas : à la place voulue, sinon à côté de ce
+// qui l'occupe déjà, dans la vue tant qu'il y tient. Et la caméra qui le montre.
 
 import { type Boite, type Camera, type Point, toutVoir } from "./gestes";
 
-/** Le pas des places essayées ; deux éléments posés gardent au moins cet écart. */
-export const PAS = 20;
-/** L'écart entre un élément montré et le bord de la vue, en pixels d'écran. */
-const BORD = 24;
+/** L'écart laissé entre deux éléments. */
+const ECART = 24;
+/** Les voisins autour desquels chercher : au-delà, on ne serait plus à côté. */
+const VOISINS = 40;
+/** Ce qui reste entre un élément amené dans la vue et son bord. */
+const MARGE = 16;
 
-/** Deux boîtes sont à moins de `ecart` l'une de l'autre. */
-export const seTouchent = (a: Boite, b: Boite, ecart = 0) =>
+/** Y a-t-il moins de `ecart` entre les deux boîtes ? */
+export const chevauche = (a: Boite, b: Boite, ecart: number) =>
   a.x < b.x + b.w + ecart && b.x < a.x + a.w + ecart && a.y < b.y + b.h + ecart && b.y < a.y + a.h + ecart;
 
 /** La part du canevas que montre une vue de `largeur` par `hauteur` pixels. */
@@ -19,9 +21,6 @@ export const boiteVue = (c: Camera, largeur: number, hauteur: number): Boite => 
   w: largeur / c.z,
   h: hauteur / c.z,
 });
-
-/** Le milieu d'une boîte. */
-export const milieu = (b: Boite): Point => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 
 /** La plus petite boîte autour de toutes. */
 export function autour(boites: Boite[]): Boite {
@@ -35,43 +34,34 @@ export function autour(boites: Boite[]): Boite {
   };
 }
 
-/** Les cases à `r` pas du départ, de la plus proche à la plus lointaine. */
-function anneau(r: number): Point[] {
-  const cases: Point[] = [];
-  for (let i = -r; i <= r; i++) {
-    for (let j = -r; j <= r; j += Math.abs(i) === r ? 1 : 2 * r) cases.push({ x: i, y: j });
-  }
-  // À distance égale : à droite, puis dessous.
-  return cases.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y) || b.x - a.x || b.y - a.y);
+/** La place libre la plus proche de celle voulue, où rien n'est couvert : dans
+ * `vue` s'il y en a une, sinon n'importe où. */
+export function placeLibre(occupees: Boite[], voulue: Boite, vue: Boite): Point {
+  const { w, h } = voulue;
+  const libre = (p: Point) => !occupees.some((o) => chevauche({ ...p, w, h }, o, ECART));
+  const visible = (p: Point) =>
+    p.x >= vue.x && p.y >= vue.y && p.x + w <= vue.x + vue.w && p.y + h <= vue.y + vue.h;
+  // Une place libre au plus près longe un voisin ou un bord de la vue, sur un axe au moins.
+  const loin = (p: Point) => Math.hypot(p.x - voulue.x, p.y - voulue.y);
+  const proches = [...occupees].sort((a, b) => loin(a) - loin(b)).slice(0, VOISINS);
+  // À distance égale : à droite, ou dessous.
+  const xs = [voulue.x, vue.x, vue.x + vue.w - w, ...proches.flatMap((o) => [o.x + o.w + ECART, o.x - w - ECART])];
+  const ys = [voulue.y, vue.y, vue.y + vue.h - h, ...proches.flatMap((o) => [o.y + o.h + ECART, o.y - h - ECART])];
+  const places = xs.flatMap((x) => ys.map((y) => ({ x, y }))).sort((a, b) => loin(a) - loin(b));
+  return (
+    places.find((p) => visible(p) && libre(p)) ??
+    places.find(libre) ??
+    // Rien à côté, au milieu d'un canevas plein : à droite de tout.
+    { x: Math.max(...occupees.map((o) => o.x + o.w)) + ECART, y: voulue.y }
+  );
 }
 
-/** La place libre la plus proche de `centre` pour une boîte de `w` par `h` :
- * dans la vue si possible, sinon tout près. */
-export function placeLibre(w: number, h: number, boites: Boite[], vue: Boite, centre = milieu(vue)): Point {
-  const rang = (v: number) => Math.round(v / PAS) * PAS;
-  const depart = { x: rang(centre.x - w / 2), y: rang(centre.y - h / 2) };
-  const chercher = (rayon: number, convient: (b: Boite) => boolean) => {
-    // Stryker disable next-line EqualityOperator: aucune place de la vue n'est à `rayon` pas tout juste.
-    for (let r = 0; r <= rayon; r++) {
-      for (const c of anneau(r)) {
-        const b = { x: depart.x + c.x * PAS, y: depart.y + c.y * PAS, w, h };
-        if (convient(b) && boites.every((a) => !seTouchent(a, b, PAS))) return { x: b.x, y: b.y };
-      }
-    }
-    return null;
-  };
-  const dansLaVue = (b: Boite) =>
-    b.x >= vue.x && b.y >= vue.y && b.x + w <= vue.x + vue.w && b.y + h <= vue.y + vue.h;
-  // Les boîtes sont en nombre fini : la seconde recherche aboutit toujours.
-  return chercher(Math.ceil(Math.max(vue.w, vue.h) / PAS), dansLaVue) ?? chercher(Infinity, () => true)!;
-}
-
-/** La caméra qui montre `b` en entier : la même si elle y est déjà, sinon
- * déplacée juste ce qu'il faut, et reculée si `b` dépasse la vue. */
-export function montrer(c: Camera, b: Boite, largeur: number, hauteur: number): Camera {
-  const [x, y, w, h] = [b.x * c.z + c.x, b.y * c.z + c.y, b.w * c.z, b.h * c.z];
-  if (x >= 0 && y >= 0 && x + w <= largeur && y + h <= hauteur) return c;
-  if (w + 2 * BORD > largeur || h + 2 * BORD > hauteur) return toutVoir([b], largeur, hauteur);
-  const borner = (p: number, taille: number, vue: number) => Math.min(Math.max(p, BORD), vue - BORD - taille);
-  return { z: c.z, x: c.x + borner(x, w, largeur) - x, y: c.y + borner(y, h, hauteur) - y };
+/** La caméra qui montre `b` en entier : elle glisse au plus court, et ne recule
+ * que si `b` dépasse la vue. `bas` : la hauteur que prennent les commandes. */
+export function montrer(cam: Camera, b: Boite, vue: { w: number; h: number; bas: number }): Camera {
+  const [w, h] = [vue.w, vue.h - vue.bas];
+  if (b.w * cam.z > w - 2 * MARGE || b.h * cam.z > h - 2 * MARGE) return toutVoir([b], w, h);
+  const glisser = (c: number, debut: number, taille: number, place: number) =>
+    Math.max(MARGE - debut * cam.z, Math.min(c, place - MARGE - (debut + taille) * cam.z));
+  return { z: cam.z, x: glisser(cam.x, b.x, b.w, w), y: glisser(cam.y, b.y, b.h, h) };
 }

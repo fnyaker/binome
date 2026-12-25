@@ -4,7 +4,7 @@
 
 import type { ApprovalKind, ApprovalMode, Overrides, Settings } from "./api";
 import { MODES_RESEAU_CARTES } from "./cartes/droits";
-import { MODES_RESEAU } from "./reseau";
+import { MODES_NAVIGATEUR, MODES_RESEAU } from "./reseau";
 import { CONTAINER_CHOICES } from "./settings";
 
 export type Niveau = "application" | "projet" | "agent";
@@ -19,7 +19,6 @@ export function herite<T>(app: T, projet?: T | null, agent?: T | null): { valeur
 
 /** Clé d'un réglage : un champ, ou `approvals.<catégorie>`. */
 export type Cle =
-  | "writeMode"
   | "containers"
   | "relayLimit"
   | "subagentLimit"
@@ -30,6 +29,7 @@ export type Cle =
   | "networkLists"
   | "networkAllow"
   | "networkBlock"
+  | "browser"
   | "contextMax"
   | "compactAt"
   | "observationDelay"
@@ -70,11 +70,6 @@ export interface Reglage {
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
 }
-
-export const MODES_ECRITURE = [
-  { valeur: "direct", libelle: "directe, annulable" },
-  { valeur: "suggestion", libelle: "suggestion à accepter" },
-];
 
 export const MODES_APPROBATION: { valeur: ApprovalMode; libelle: string }[] = [
   { valeur: "ask", libelle: "demander à chaque fois" },
@@ -130,7 +125,6 @@ const APPROBATIONS: { kind: ApprovalKind; libelle: string }[] = [
 ];
 
 export const REGLAGES: Reglage[] = [
-  { cle: "writeMode", libelle: "Écriture des agents", agent: true, sorte: "choix", choix: MODES_ECRITURE },
   { cle: "containers", libelle: "Conteneurs", agent: true, sorte: "choix", choix: CONTENEURS },
   { cle: "relayLimit", libelle: "Échanges entre agents avant pause", agent: false, sorte: "nombre", min: 1 },
   { cle: "subagentLimit", libelle: "Sous-agents par agent", agent: true, sorte: "nombre", min: 0 },
@@ -143,6 +137,7 @@ export const REGLAGES: Reglage[] = [
   { cle: "networkLists", libelle: "Réseau : listes cochées", agent: true, sorte: "listes" },
   { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
   { cle: "networkBlock", libelle: "Réseau : domaines bloqués", agent: true, sorte: "domaines" },
+  { cle: "browser", libelle: "Navigateur des agents", agent: true, sorte: "choix", choix: MODES_NAVIGATEUR },
   { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
   { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
   { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
@@ -180,6 +175,46 @@ const PAR_MODELE: Cle[] = ["contextMax", "compactAt"];
 /** Les réglages d'un niveau. */
 export function reglagesDe(niveau: "projet" | "agent"): Reglage[] {
   return REGLAGES.filter((r) => niveau === "projet" || r.agent);
+}
+
+/** Les thèmes de la rubrique « Comportement » ; `prefixe` : ce que le titre
+ * dit déjà, retiré du nom de chaque réglage. */
+const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
+  {
+    titre: "Travail des agents",
+    cles: ["relayLimit", "subagentLimit", "contextMax", "compactAt", "observationDelay"],
+  },
+  { titre: "Conteneurs", cles: ["containers", "cpus", "memory"] },
+  { titre: "Approbations", prefixe: "Approbation : ", cles: APPROBATIONS.map((a): Cle => `approvals.${a.kind}`) },
+  { titre: "Réseau", prefixe: "Réseau : ", cles: ["network", "networkLists", "networkAllow", "networkBlock", "browser"] },
+  { titre: "Cartes et fichiers", cles: ["cardNetwork", "cardHistory", "busRate", "dropFolder"] },
+  { titre: "Dictée", prefixe: "Voix : ", cles: ["voiceEngine", "voiceModel", "voiceLanguage", "voiceAutoSend"] },
+  {
+    titre: "Conversation continue",
+    prefixe: "Conversation : ",
+    cles: ["voicePause", "voiceDelay", "voiceCondenser", "voiceBusy", "voiceSensitivity"],
+  },
+  { titre: "Images et captures", cles: ["imageMaxMb", "imageMaxCount", "clipSeconds", "clipFrames"] },
+  { titre: "Sauvegardes", cles: ["backupEvery", "backupFiles"] },
+];
+
+/** La première lettre en capitale : un choix se lit seul dans sa liste. */
+export const majuscule = (texte: string): string => texte.charAt(0).toUpperCase() + texte.slice(1);
+
+/** Les réglages d'un niveau, rangés par thème ; un thème sans réglage à ce
+ * niveau n'y est pas. */
+export function parTheme(niveau: "projet" | "agent"): { titre: string; reglages: { reglage: Reglage; nom: string }[] }[] {
+  const reglages = reglagesDe(niveau);
+  // Stryker disable next-line StringLiteral: aucun libellé ne commence par la chaîne de Stryker, rien n'est retiré non plus
+  return THEMES.map(({ titre, prefixe = "", cles }) => ({
+    titre,
+    reglages: cles
+      .flatMap((cle) => reglages.filter((r) => r.cle === cle))
+      .map((reglage) => ({
+        reglage,
+        nom: majuscule(reglage.libelle.startsWith(prefixe) ? reglage.libelle.slice(prefixe.length) : reglage.libelle),
+      })),
+  })).filter((t) => t.reglages.length > 0);
 }
 
 const categorie = (cle: Cle): ApprovalKind | null =>
@@ -251,8 +286,13 @@ export function etat(
   return { valeur, source, remplace, libelle };
 }
 
+/** D'où vient la valeur affichée, en un mot. */
+export function origine(e: { source: Niveau; remplace: boolean }): string {
+  if (e.remplace) return "Remplacé";
+  return e.source === "projet" ? "Hérité du projet" : "Hérité";
+}
+
 const CHAMPS = [
-  "writeMode",
   "containers",
   "relayLimit",
   "subagentLimit",
@@ -262,6 +302,7 @@ const CHAMPS = [
   "networkLists",
   "networkAllow",
   "networkBlock",
+  "browser",
   "contextMax",
   "compactAt",
   "observationDelay",

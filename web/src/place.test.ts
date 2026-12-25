@@ -1,107 +1,127 @@
 import { describe, expect, it } from "vitest";
 
-import { type Boite, toutVoir } from "./gestes";
-import { PAS, autour, boiteVue, milieu, montrer, placeLibre, seTouchent } from "./place";
+import { autour, boiteVue, chevauche, montrer, placeLibre } from "./place";
 
-const b = (x: number, y: number, w: number, h: number): Boite => ({ x, y, w, h });
-const VUE = b(0, 0, 1000, 600);
+const b = (x: number, y: number, w = 100, h = 100) => ({ x, y, w, h });
+/** Une vue sans bords : elle ne choisit rien. */
+const PARTOUT = b(-1e6, -1e6, 2e6, 2e6);
 
-describe("les boîtes", () => {
-  it("se touchent quand elles sont plus proches que l'écart", () => {
-    const a = b(0, 0, 10, 10);
-    for (const [autre, attendu] of [
-      [b(9, 9, 5, 5), true],
-      [b(10, 0, 5, 5), false],
-      [b(-5, 0, 5, 5), false],
-      [b(0, 10, 5, 5), false],
-      [b(0, -5, 5, 5), false],
-    ] as const) {
-      expect(seTouchent(a, autre)).toBe(attendu);
-      expect(seTouchent(a, autre, 1)).toBe(true);
-      expect(seTouchent(autre, a, 1)).toBe(true);
-    }
+describe("poser un élément sans couvrir les autres", () => {
+  it("deux boîtes se touchent quand il y a moins que l'écart entre elles", () => {
+    expect(chevauche(b(0, 0), b(50, 50), 0)).toBe(true);
+    expect(chevauche(b(0, 0), b(100, 0), 0)).toBe(false);
+    expect(chevauche(b(0, 0), b(0, 100), 0)).toBe(false);
+    expect(chevauche(b(100, 0), b(0, 0), 0)).toBe(false);
+    expect(chevauche(b(0, 100), b(0, 0), 0)).toBe(false);
+    expect(chevauche(b(0, 0), b(110, 0), 20)).toBe(true);
+    expect(chevauche(b(0, 0), b(120, 0), 20)).toBe(false);
+    for (const [x, y] of [[110, 0], [-110, 0], [0, 110], [0, -110]]) expect(chevauche(b(0, 0), b(x, y), 20), `${x} ${y}`).toBe(true);
+    for (const [x, y] of [[-120, 0], [0, 120], [0, -120]]) expect(chevauche(b(0, 0), b(x, y), 20), `${x} ${y}`).toBe(false);
   });
 
-  it("disent ce que montre une caméra, leur milieu et leur contour", () => {
+  it("disent ce que montre une caméra, et leur contour", () => {
     expect(boiteVue({ x: 100, y: -50, z: 2 }, 800, 600)).toEqual(b(-50, 25, 400, 300));
-    expect(milieu(b(10, 20, 100, 50))).toEqual({ x: 60, y: 45 });
     expect(autour([b(10, 20, 5, 5), b(-10, 30, 5, 50)])).toEqual(b(-10, 20, 25, 60));
   });
-});
 
-describe("placeLibre", () => {
-  it("prend le milieu de la vue, sur le quadrillage", () => {
-    expect(placeLibre(200, 100, [], VUE)).toEqual({ x: 400, y: 260 });
-    expect(placeLibre(200, 100, [], b(1000, 0, 1000, 600))).toEqual({ x: 1400, y: 260 });
-    expect(placeLibre(200, 100, [], VUE, { x: 107, y: 88 })).toEqual({ x: 0, y: 40 });
+  it("garde la place voulue si elle est libre", () => {
+    expect(placeLibre([], b(10, 20), PARTOUT)).toEqual({ x: 10, y: 20 });
+    expect(placeLibre([b(500, 500)], b(10, 20), PARTOUT)).toEqual({ x: 10, y: 20 });
   });
 
-  it("pose au plus près sans rien recouvrir, avec un écart", () => {
-    const poses: Boite[] = [];
-    for (let i = 0; i < 9; i++) {
-      const p = placeLibre(200, 100, poses, VUE);
-      const neuve = b(p.x, p.y, 200, 100);
-      expect(poses.some((a) => seTouchent(a, neuve, PAS))).toBe(false);
-      poses.push(neuve);
-    }
-    // Le deuxième passe dessous (120 de haut) plutôt qu'à côté (220 de large).
-    expect(poses.slice(0, 3)).toEqual([b(400, 260, 200, 100), b(400, 380, 200, 100), b(400, 140, 200, 100)]);
-    expect(poses[3]).toEqual(b(620, 260, 200, 100));
-    expect(poses[4]).toEqual(b(180, 260, 200, 100));
+  it("sinon prend la place libre la plus proche, à 24 px du voisin", () => {
+    // Voulue un peu à droite du voisin : elle glisse à sa droite.
+    expect(placeLibre([b(0, 0)], b(60, 0), PARTOUT)).toEqual({ x: 124, y: 0 });
+    expect(placeLibre([b(0, 0)], b(-60, 0), PARTOUT)).toEqual({ x: -124, y: 0 });
+    expect(placeLibre([b(0, 0)], b(0, 60), PARTOUT)).toEqual({ x: 0, y: 124 });
+    expect(placeLibre([b(0, 0)], b(0, -60), PARTOUT)).toEqual({ x: 0, y: -124 });
+  });
+
+  it("ne tombe pas sur un second voisin", () => {
+    const voisins = [b(0, 0), b(124, 0)];
+    const p = placeLibre(voisins, b(60, 10), PARTOUT);
+    for (const v of voisins) expect(chevauche(b(p.x, p.y), v, 24)).toBe(false);
+    expect(p).toEqual({ x: 60, y: 124 });
   });
 
   it("reste dans la vue tant qu'il y a de la place, même plus loin", () => {
-    // Une colonne au milieu : dessous serait plus près, mais hors de la vue.
+    const vue = b(0, 0, 1000, 600);
+    // Une colonne au milieu : dessous serait plus près, mais ne se verrait pas.
     const colonne = b(300, 0, 400, 600);
-    expect(placeLibre(200, 300, [colonne], VUE)).toEqual({ x: 720, y: 160 });
+    expect(placeLibre([colonne], b(400, 450, 200, 100), vue)).toEqual({ x: 724, y: 450 });
+    expect(placeLibre([colonne], b(400, 450, 200, 100), PARTOUT)).toEqual({ x: 400, y: 624 });
     // Contre chaque bord de la vue, sans le dépasser.
-    expect(placeLibre(280, 300, [colonne], VUE)).toEqual({ x: 720, y: 160 });
-    expect(placeLibre(280, 300, [colonne, b(720, 0, 20, 600)], VUE)).toEqual({ x: 0, y: 160 });
-    expect(placeLibre(1000, 280, [b(0, 0, 10, 300)], VUE)).toEqual({ x: 0, y: 320 });
-    expect(placeLibre(1000, 280, [b(0, 300, 10, 300)], VUE)).toEqual({ x: 0, y: 0 });
+    expect(placeLibre([colonne], b(710, 0, 276, 100), vue)).toEqual({ x: 724, y: 0 });
+    expect(placeLibre([colonne, b(724, 0, 20, 600)], b(710, 0, 276, 100), vue)).toEqual({ x: 0, y: 0 });
+    expect(placeLibre([colonne], b(710, 0, 277, 100), vue).x).toBe(724);
+    expect(placeLibre([b(0, 0, 1000, 476)], b(0, 400, 100, 100), vue)).toEqual({ x: 0, y: 500 });
+    expect(placeLibre([], b(-50, -30), vue)).toEqual({ x: 0, y: 0 });
+    expect(placeLibre([], b(950, 580), vue)).toEqual({ x: 900, y: 500 });
+    // Une vue qui ne commence pas à l'origine.
+    expect(placeLibre([], b(0, 0), b(1000, 2000, 300, 300))).toEqual({ x: 1000, y: 2000 });
   });
 
-  it("cherche jusqu'au bout de la vue avant d'en sortir", () => {
-    // Dessous serait plus près, mais dépasserait.
-    expect(placeLibre(160, 100, [b(0, 0, 800, 600)], VUE)).toEqual({ x: 820, y: 260 });
-    // D'un bord à l'autre d'une vue plus large que haute.
-    expect(placeLibre(200, 100, [b(-400, -900, 1100, 2400)], VUE, { x: 0, y: 300 })).toEqual({ x: 720, y: 260 });
+  it("sort de la vue quand elle est pleine, ou trop petite", () => {
+    const vue = b(0, 0, 1000, 600);
+    expect(placeLibre([vue], b(400, 450), vue)).toEqual({ x: 400, y: 624 });
+    expect(placeLibre([], b(-500, 250, 2000, 100), vue)).toEqual({ x: -500, y: 250 });
   });
 
-  it("sort de la vue quand elle est pleine, au plus près", () => {
-    expect(placeLibre(200, 100, [VUE], VUE)).toEqual({ x: 400, y: 620 });
-    // Plus grand que la vue : il commence quand même en son milieu.
-    expect(placeLibre(2000, 100, [], VUE)).toEqual({ x: -500, y: 260 });
+  it("reste rapide sur un canevas très chargé", () => {
+    const voisins = Array.from({ length: 900 }, (_, i) => b((i % 30) * 110, Math.floor(i / 30) * 110));
+    const p = placeLibre(voisins, b(1600, 1600), b(1400, 1400, 500, 500));
+    // Rien de libre à côté : à droite de tout, à la hauteur voulue.
+    expect(p).toEqual({ x: 29 * 110 + 100 + 24, y: 1600 });
+  });
+
+  it("cherche autour des voisins les plus proches, où qu'ils soient dans la liste", () => {
+    // Quarante éléments lointains, puis celui qui gêne.
+    const loin = Array.from({ length: 40 }, (_, i) => b(i % 2 ? 5000 : -5000, 5000 + i * 200));
+    expect(placeLibre([...loin, b(0, 0)], b(60, 0), PARTOUT)).toEqual({ x: 124, y: 0 });
+  });
+
+  it("tient compte des deux tailles", () => {
+    expect(placeLibre([b(0, 0, 300, 50)], b(200, 0, 40, 80), PARTOUT)).toEqual({ x: 200, y: 74 });
+    expect(placeLibre([b(0, 0, 300, 50)], b(100, -20, 40, 80), PARTOUT)).toEqual({ x: 100, y: -104 });
+    expect(placeLibre([b(0, 0, 50, 300)], b(-10, 100, 40, 80), PARTOUT)).toEqual({ x: -64, y: 100 });
   });
 });
 
-describe("montrer", () => {
-  const c = { x: 0, y: 0, z: 1 };
-  it("ne bouge pas la vue si l'élément y est déjà, bords compris", () => {
-    expect(montrer(c, b(0, 0, 1000, 600), 1000, 600)).toBe(c);
-    expect(montrer(c, b(500, 300, 100, 100), 1000, 600)).toBe(c);
+describe("amener un élément dans la vue", () => {
+  const vue = { w: 800, h: 600, bas: 72 };
+
+  it("ne bouge pas s'il se voit déjà en entier", () => {
+    const cam = { x: 80, y: 80, z: 1 };
+    expect(montrer(cam, b(0, 0), vue)).toEqual(cam);
   });
-  it("la déplace juste assez, de chaque côté", () => {
-    expect(montrer(c, b(1100, 0, 100, 100), 1000, 600)).toEqual({ x: -224, y: 24, z: 1 });
-    expect(montrer(c, b(-10, 300, 100, 100), 1000, 600)).toEqual({ x: 34, y: 0, z: 1 });
-    expect(montrer(c, b(300, -1, 100, 100), 1000, 600)).toEqual({ x: 0, y: 25, z: 1 });
-    expect(montrer(c, b(300, 501, 100, 100), 1000, 600)).toEqual({ x: 0, y: -25, z: 1 });
-    expect(montrer({ x: 10, y: 10, z: 0.5 }, b(3000, 0, 100, 100), 1000, 600)).toEqual({ x: -574, y: 24, z: 0.5 });
+
+  it("glisse juste assez, sans changer le zoom", () => {
+    expect(montrer({ x: 0, y: 0, z: 1 }, b(750, 100), vue)).toEqual({ x: -66, y: 0, z: 1 });
+    expect(montrer({ x: 0, y: 0, z: 1 }, b(-50, 100), vue)).toEqual({ x: 66, y: 0, z: 1 });
+    // Les commandes du bas gardent leur place.
+    expect(montrer({ x: 0, y: 0, z: 1 }, b(100, 500), vue)).toEqual({ x: 0, y: -88, z: 1 });
+    expect(montrer({ x: 0, y: 0, z: 2 }, b(100, -10), vue)).toEqual({ x: 0, y: 36, z: 2 });
   });
-  it("compte la position et la taille à l'échelle de la vue", () => {
-    expect(montrer({ x: 0, y: 0, z: 0.5 }, b(100, 1400, 100, 200), 1000, 600)).toEqual({ x: 0, y: -224, z: 0.5 });
+
+  it("tient compte du zoom et des deux bords", () => {
+    expect(montrer({ x: 0, y: 0, z: 2 }, b(400, 200), vue)).toEqual({ x: -216, y: -88, z: 2 });
+    expect(montrer({ x: 0, y: 0, z: 0.5 }, b(1500, 900), vue)).toEqual({ x: -16, y: 0, z: 0.5 });
   });
-  it("ne recule que si l'élément et ses marges dépassent, en largeur ou en hauteur", () => {
-    expect(montrer(c, b(2000, 0, 952, 100), 1000, 600)).toEqual({ x: -1976, y: 24, z: 1 });
-    expect(montrer(c, b(0, 2000, 100, 552), 1000, 600)).toEqual({ x: 24, y: -1976, z: 1 });
-    for (const trop of [b(2000, 0, 960, 100), b(0, 2000, 100, 560)])
-      expect(montrer(c, trop, 1000, 600)).toEqual(toutVoir([trop], 1000, 600));
+
+  it("ne recule que si l'élément dépasse les marges, en largeur ou en hauteur", () => {
+    // 800 et 528 (600 moins les commandes), moins 16 de chaque côté.
+    expect(montrer({ x: 0, y: 0, z: 1 }, b(0, 0, 768, 100), vue)).toEqual({ x: 16, y: 16, z: 1 });
+    expect(montrer({ x: 0, y: 0, z: 1 }, b(0, 0, 100, 496), vue)).toEqual({ x: 16, y: 16, z: 1 });
+    expect(montrer({ x: 0, y: 0, z: 2 }, b(0, 0, 500, 50), vue).z).toBeLessThan(2);
+    expect(montrer({ x: 0, y: 0, z: 2 }, b(0, 0, 50, 300), vue).z).toBeLessThan(2);
+    expect(montrer({ x: 0, y: 0, z: 0.5 }, b(0, 0, 1536, 992), vue)).toEqual({ x: 16, y: 16, z: 0.5 });
+    expect(montrer({ x: 0, y: 0, z: 1 }, b(0, 0, 770, 100), vue).z).toBeLessThan(1);
+    expect(montrer({ x: 0, y: 0, z: 1 }, b(0, 0, 100, 498), vue).z).toBeLessThan(1);
   });
-  it("recule si l'élément dépasse la vue", () => {
-    const large = b(0, 0, 2000, 100);
-    const vu = montrer(c, large, 1000, 600);
-    expect(vu.z).toBeCloseTo(968 / 2000);
-    expect(montrer(c, b(2000, 0, 952, 552), 1000, 600).z).toBe(1);
-    expect(montrer(c, b(2000, 0, 10, 700), 1000, 600).z).toBeLessThan(1);
+
+  it("recule quand l'élément est plus grand que la vue", () => {
+    const c = montrer({ x: 0, y: 0, z: 1 }, b(0, 0, 1536, 100), vue);
+    expect(c.z).toBe(0.5);
+    expect(c.x).toBe(16);
   });
 });

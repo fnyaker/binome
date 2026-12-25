@@ -1,12 +1,23 @@
 // Les éléments d'un canevas en liste, pour le téléphone (docs/telephone.md).
 
 import { apercuDe } from "../apercu";
+import type { NomIcone } from "../components/Icone";
+import { estNavigateur } from "../navigateur";
 import type { ElementJSON } from "../schema";
 
 export const TYPES: Record<string, string> = { portal: "Sous-canevas", carte: "Carte", note: "Note" };
 
+/** L'icône d'un élément, la même dans le canevas et dans la liste du téléphone. */
+export function iconeDe(e: Pick<ElementJSON, "kind" | "manifeste">): NomIcone {
+  if (e.kind === "portal") return "sousCanevas";
+  if (e.kind !== "carte") return "note";
+  if (apercuDe(e)) return "ecran";
+  return estNavigateur(e) ? "reseau" : "carte";
+}
+
 export interface CarteListee {
   id: string;
+  icone: NomIcone;
   titre: string;
   type: string;
   /** Le sous-canevas où elle mène. */
@@ -20,8 +31,9 @@ export function listeCartes(elements: Record<string, ElementJSON>, canevas: stri
     .sort(([a, e], [b, f]) => e.y - f.y || e.x - f.x || a.localeCompare(b))
     .map(([id, e]) => ({
       id,
+      icone: iconeDe(e),
       titre: e.text.trim().split("\n")[0].trim() || "Sans titre",
-      type: apercuDe(e) ? "Aperçu" : (TYPES[e.kind] ?? TYPES.note),
+      type: apercuDe(e) ? "Aperçu" : estNavigateur(e) ? "Navigateur" : (TYPES[e.kind] ?? TYPES.note),
       canevas: e.target,
     }));
 }

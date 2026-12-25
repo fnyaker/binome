@@ -1,545 +1,397 @@
-import { For, Show, createResource, createSignal } from "solid-js";
+import { For, Match, Show, Switch, createResource, createSignal } from "solid-js";
 
-import { ConfigOption, ExtraFolder, Harness, Settings, api, localActor, setLocalName } from "../api";
+import { CardNetwork, Settings, api, localActor, setLocalName } from "../api";
+import { MODES_RESEAU_CARTES } from "../cartes/droits";
 import { errorText } from "../dossiers";
+import { MODES_APPROBATION } from "../heritage";
+import { MODES_NAVIGATEUR, MODES_RESEAU } from "../reseau";
+import { rubriquesApplication } from "../rubriques";
+import { APPROVAL_KINDS, REGLAGES_CHANGES } from "../securite";
 import {
   CONTAINER_CHOICES,
   THEME_CHOICES,
   applyTheme,
   containerStatus,
   enSerie,
-  harnessPrefs,
-  optionOf,
+  withBusRate,
   withContainers,
-  withHarnessPrefs,
+  withDropFolder,
+  withObservationDelay,
   withRelayLimit,
   withSubagentLimit,
-  withObservationDelay,
-  withBusRate,
-  withDropFolder,
 } from "../settings";
-import { MODES_APPROBATION } from "../heritage";
-import { activerNotifications, desactiverNotifications, notificationsActives, notificationsPossibles } from "../notifications";
-import { MODES_RESEAU } from "../reseau";
-import { APPROVAL_KINDS, REGLAGES_CHANGES, parseShortcut, shortcutFromEvent } from "../securite";
 import { definirAccents } from "../theme/accent";
-import { COMPACTER_A, avecContexteModele, contexteModele } from "../contexte";
 import AccentField from "./AccentField";
 import AccesSection from "./AccesSection";
 import AppareilSection from "./AppareilSection";
-import ChampContexte from "./ChampContexte";
+import CapturesSection from "./CapturesSection";
+import { AIDE_RACCOURCI, Choix, Nombre, Raccourci } from "./Champs";
 import FoldersSection from "./FoldersSection";
+import HarnessSection, { suivreHarness } from "./HarnessSection";
+import Ligne, { Groupe } from "./Ligne";
 import LimitField from "./LimitField";
 import Modal from "./Modal";
 import { DomainesField, ListesReseau } from "./Reseau";
+import Rubriques from "./Rubriques";
 import SauvegardesSection from "./SauvegardesSection";
 import SecretsSection from "./SecretsSection";
 import ServeursMcpSection from "./ServeursMcpSection";
-import CapturesSection from "./CapturesSection";
 import VoixSection from "./VoixSection";
 
-/** Liste déroulante d'une option de session (modèle, effort). `null` : la
- * valeur par défaut du harness. */
-export function OptionSelect(props: {
-  option: ConfigOption | undefined;
-  value: string | null;
-  label: string;
-  onChange: (v: string | null) => void;
-}) {
-  return (
-    <Show when={props.option} fallback={<span class="muted small">—</span>}>
-      {(o) => (
-        <select
-          aria-label={props.label}
-          value={props.value ?? ""}
-          onChange={(e) => props.onChange(e.currentTarget.value || null)}
-        >
-          <option value="">Par défaut ({o().values.find((v) => v.value === o().currentValue)?.name ?? o().currentValue})</option>
-          <For each={o().values}>{(v) => <option value={v.value}>{v.name}</option>}</For>
-        </select>
-      )}
-    </Show>
-  );
-}
+const THEMES = THEME_CHOICES.map((c) => ({ valeur: c.value, libelle: c.label }));
+const CONTENEURS = CONTAINER_CHOICES.map((c) => ({ valeur: c.value, libelle: c.label }));
 
-/** Réglages de l'application : général, harness utilisés, modèles et effort par défaut. */
+/** Réglages de l'application, une rubrique à la fois (rubriques.ts). Tout
+ * s'enregistre au changement ; un refus du moteur remet la valeur d'avant et
+ * s'affiche. */
 export default function SettingsDialog(props: { onClose: () => void }) {
   const [settings, { mutate, refetch: reload }] = createResource(api.settings);
-  const [discovery, { refetch }] = createResource(api.harnesses);
+  const [harnesses, { refetch }] = createResource(api.harnesses);
   const [catalogue] = createResource(api.networkLists);
-  const [notifs, setNotifs] = createSignal(notificationsActives());
-  const [notifRefus, setNotifRefus] = createSignal(false);
-  const [erreurReseau, setErreurReseau] = createSignal<string | null>(null);
-  // Les domaines sont vérifiés par le moteur : un refus remet les réglages
-  // enregistrés et rend le message.
-  const saveReseau = async (next: Settings) => {
-    try {
-      await save(next);
-      setErreurReseau(null);
-    } catch (e) {
-      await reload();
-      setErreurReseau(errorText(e));
-    }
-  };
+  // Lire une ressource en échec relance son erreur : elle s'affiche à sa place.
+  const discovery = () => (harnesses.error ? undefined : harnesses());
+  suivreHarness(discovery, refetch);
   const [me, setMe] = createSignal(localActor().name);
-  const [saving, setSaving] = createSignal(false);
+  const [enCours, setEnCours] = createSignal(0);
+  const [erreur, setErreur] = createSignal<string | null>(null);
+  // Cette rubrique n'existe que sur le PC (docs/acces-distant.md).
+  const local = location.protocol !== "https:";
 
   // Un enregistrement à la fois : le moteur reçoit les changements dans l'ordre.
   const enregistrer = enSerie(api.saveSettings);
-  const save = async (next: Settings) => {
-    mutate(next);
-    applyTheme(next.theme);
-    definirAccents({ app: next.accent });
-    setSaving(true);
+  const poser = (s: Settings) => {
+    mutate(s);
+    applyTheme(s.theme);
+    definirAccents({ app: s.accent });
+  };
+  /** Enregistre ; rend le refus du moteur, ou `null`. Dans les deux cas,
+   * l'écran reprend ce que le moteur a gardé (chemins normalisés compris). */
+  const tenter = async (next: Settings): Promise<string | null> => {
+    poser(next);
+    setEnCours((n) => n + 1);
+    let refus: string | null = null;
     try {
       await enregistrer(next);
       // Le bouton d'arrêt d'urgence suit le raccourci choisi.
       window.dispatchEvent(new CustomEvent(REGLAGES_CHANGES, { detail: next }));
-      await refetch();
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // Les dossiers et les sauvegardes sont vérifiés par le moteur : un refus remet la liste
-  // enregistrée et rend le message ; une réussite reprend les chemins normalisés.
-  const saveFolders = (s: Settings, extraFolders: ExtraFolder[]) => saveVerifie({ ...s, extraFolders });
-  const saveVerifie = async (next: Settings): Promise<string | null> => {
-    try {
-      await save(next);
-      await reload();
-      return null;
+      void refetch();
     } catch (e) {
-      await reload();
-      return errorText(e);
+      refus = errorText(e);
     }
+    setEnCours((n) => n - 1);
+    return refus;
+  };
+  const save = async (next: Settings) => {
+    const refus = await tenter(next);
+    setErreur(refus);
+    if (refus !== null) await reprendre();
+  };
+  const reprendre = async () => {
+    const s = await reload();
+    if (s) poser(s);
+  };
+  const saveVerifie = async (next: Settings): Promise<string | null> => {
+    const refus = await tenter(next);
+    setErreur(null);
+    await reprendre();
+    return refus;
   };
 
-  const row = (s: Settings, a: Harness) => {
-    const prefs = harnessPrefs(s, a.id);
-    return (
-      <tr classList={{ disabled: !prefs.enabled }}>
-        <td>
+  const general = (s: () => Settings) => (
+    <Groupe>
+      <Ligne nom="Ton nom">
+        {(l) => (
           <input
+            {...l}
+            value={me()}
+            onChange={(e) => {
+              setLocalName(e.currentTarget.value);
+              setMe(localActor().name);
+            }}
+          />
+        )}
+      </Ligne>
+      <Ligne nom="Thème">
+        {(l) => <Choix {...l} valeur={s().theme} options={THEMES} onChange={(v) => save({ ...s(), theme: v as Settings["theme"] })} />}
+      </Ligne>
+      <AccentField label="Accent" inherit="Citron vert" value={s().accent} onChange={(accent) => save({ ...s(), accent })} />
+    </Groupe>
+  );
+
+  const agents = (s: () => Settings) => (
+    <>
+      <HarnessSection settings={s()} save={save} discovery={discovery()} relire={refetch} />
+      <Show when={harnesses.error}>
+        <p class="error small" role="alert">
+          {errorText(harnesses.error)}
+        </p>
+      </Show>
+      <Groupe titre="Travail des agents">
+        <Ligne nom="Échanges entre agents avant pause">
+          {(l) => <Nombre {...l} min={1} valeur={s().relayLimit} onChange={(n) => save(withRelayLimit(s(), n))} />}
+        </Ligne>
+        <Ligne nom="Sous-agents par agent">
+          {(l) => <Nombre {...l} min={0} valeur={s().subagentLimit} onChange={(n) => save(withSubagentLimit(s(), n))} />}
+        </Ligne>
+        <Ligne nom="Délai des observations (ms)" aide="Calme attendu avant de prévenir l'agent.">
+          {(l) => (
+            <Nombre
+              {...l}
+              min={100}
+              max={3_600_000}
+              pas={100}
+              valeur={s().observationDelay}
+              onChange={(n) => save(withObservationDelay(s(), n))}
+            />
+          )}
+        </Ligne>
+      </Groupe>
+    </>
+  );
+
+  const securite = (s: () => Settings) => (
+    <section class="securite">
+      <Groupe titre="Approbations">
+        <For each={APPROVAL_KINDS}>
+          {(k) => (
+            <Ligne nom={k.label} cle={`Approbation : ${k.label}`}>
+              {(l) => (
+                <Choix
+                  {...l}
+                  label={`Approbation : ${k.label}`}
+                  valeur={s().approvals[k.kind] ?? "ask"}
+                  options={MODES_APPROBATION}
+                  onChange={(v) => save({ ...s(), approvals: { ...s().approvals, [k.kind]: v as "ask" } })}
+                />
+              )}
+            </Ligne>
+          )}
+        </For>
+      </Groupe>
+      <Groupe titre="Isolation des agents">
+        <Ligne
+          nom="Conteneurs"
+          aide={<Show when={discovery()}>{(d) => <span class="container-status">{containerStatus(d().containerRuntimes)}</span>}</Show>}
+        >
+          {(l) => (
+            <Choix
+              {...l}
+              valeur={s().containers}
+              options={CONTENEURS}
+              onChange={(v) => save(withContainers(s(), v as Settings["containers"]))}
+            />
+          )}
+        </Ligne>
+        <Ligne nom="Processeurs par conteneur">
+          {(l) => (
+            <LimitField
+              {...l}
+              label="Processeurs par conteneur"
+              value={s().cpus}
+              min={1}
+              auto="Automatique (moitié des cœurs)"
+              onChange={(cpus) => save({ ...s(), cpus })}
+            />
+          )}
+        </Ligne>
+        <Ligne nom="Mémoire par conteneur (Mo)">
+          {(l) => (
+            <LimitField
+              {...l}
+              label="Mémoire par conteneur"
+              value={s().memory}
+              min={64}
+              auto="Automatique (4 Go)"
+              onChange={(memory) => save({ ...s(), memory })}
+            />
+          )}
+        </Ligne>
+      </Groupe>
+      <Groupe titre="Arrêt d'urgence">
+        <Ligne nom="Raccourci de l'arrêt d'urgence" aide={AIDE_RACCOURCI}>
+          {(l) => <Raccourci {...l} valeur={s().emergencyShortcut} onChange={(emergencyShortcut) => save({ ...s(), emergencyShortcut })} />}
+        </Ligne>
+      </Groupe>
+    </section>
+  );
+
+  const reseau = (s: () => Settings) => (
+    <section class="reseau">
+      <Groupe>
+        <Ligne nom="Réseau des conteneurs" aide="Binome et les modèles locaux restent toujours joignables.">
+          {(l) => (
+            <Choix
+              {...l}
+              valeur={s().network}
+              options={MODES_RESEAU}
+              onChange={(v) => save({ ...s(), network: v as Settings["network"] })}
+            />
+          )}
+        </Ligne>
+        <Ligne nom="Listes cochées" large sansChamp>
+          {() => (
+            <ListesReseau
+              label="Listes cochées"
+              catalogue={catalogue.error ? undefined : catalogue()}
+              value={s().networkLists}
+              onChange={(networkLists) => save({ ...s(), networkLists })}
+            />
+          )}
+        </Ligne>
+        <Ligne nom="Domaines autorisés" aide="Un par ligne.">
+          {(l) => (
+            <DomainesField
+              {...l}
+              label="Domaines autorisés"
+              value={s().networkAllow}
+              onChange={(networkAllow) => save({ ...s(), networkAllow })}
+            />
+          )}
+        </Ligne>
+        <Ligne nom="Domaines bloqués" aide="Un par ligne.">
+          {(l) => (
+            <DomainesField
+              {...l}
+              label="Domaines bloqués"
+              value={s().networkBlock}
+              onChange={(networkBlock) => save({ ...s(), networkBlock })}
+            />
+          )}
+        </Ligne>
+        <Ligne nom="Navigateur des agents">
+          {(l) => (
+            <Choix
+              {...l}
+              valeur={s().browser}
+              options={MODES_NAVIGATEUR}
+              onChange={(v) => save({ ...s(), browser: v as Settings["browser"] })}
+            />
+          )}
+        </Ligne>
+      </Groupe>
+    </section>
+  );
+
+  const cartes = (s: () => Settings) => (
+    <Groupe>
+      <Ligne nom="Réseau des cartes">
+        {(l) => (
+          <Choix
+            {...l}
+            valeur={s().cardNetwork}
+            options={MODES_RESEAU_CARTES}
+            onChange={(v) => save({ ...s(), cardNetwork: v as CardNetwork })}
+          />
+        )}
+      </Ligne>
+      <Ligne nom="Historique du code des cartes">
+        {(l) => (
+          <input
+            {...l}
             type="checkbox"
-            aria-label={`Utiliser ${a.name}`}
-            checked={prefs.enabled}
-            onChange={(e) => save(withHarnessPrefs(s, a.id, { enabled: e.currentTarget.checked }))}
+            checked={s().cardHistory}
+            onChange={(e) => save({ ...s(), cardHistory: e.currentTarget.checked })}
           />
-        </td>
-        <td>
-          <span class="agent-name">{a.name}</span>
-          <div class="muted small">{a.version ?? a.vendor}</div>
-        </td>
-        <td>
-          <span class={`chip ${a.status.state}`} title={a.status.state === "failed" ? a.status.message : ""}>
-            {{ detected: prefs.enabled ? "Détecté" : "Désactivé", connecting: "Connexion…", ready: "Connecté", failed: "Injoignable" }[a.status.state]}
-          </span>
-        </td>
-        <td>
-          <OptionSelect
-            label={`Modèle de ${a.name}`}
-            option={optionOf(a, "model")}
-            value={prefs.model}
-            onChange={(model) => save(withHarnessPrefs(s, a.id, { model }))}
+        )}
+      </Ligne>
+      <Ligne nom="Événements par seconde et par carte">
+        {(l) => (
+          <Nombre
+            {...l}
+            label="Bus des cartes : événements par seconde et par carte"
+            min={1}
+            max={1000}
+            valeur={s().busRate}
+            onChange={(n) => save(withBusRate(s(), n))}
           />
-        </td>
-        <td>
-          <OptionSelect
-            label={`Effort de ${a.name}`}
-            option={optionOf(a, "thought_level")}
-            value={prefs.effort}
-            onChange={(effort) => save(withHarnessPrefs(s, a.id, { effort }))}
-          />
-        </td>
-        <td>
-          <input
-            type="radio"
-            name="default-harness"
-            aria-label={`${a.name} par défaut`}
-            disabled={!prefs.enabled}
-            checked={s.defaultHarness === a.id}
-            onChange={() => save({ ...s, defaultHarness: a.id })}
-          />
-        </td>
-      </tr>
-    );
-  };
+        )}
+      </Ligne>
+    </Groupe>
+  );
+
+  const dossiers = (s: () => Settings) => (
+    <>
+      <FoldersSection
+        folders={s().extraFolders ?? []}
+        onPc={s().containers === "off"}
+        onChange={(extraFolders) => saveVerifie({ ...s(), extraFolders })}
+      />
+      <Groupe titre="Fichiers déposés">
+        <Ligne nom="Dossier des fichiers déposés" aide="Dans le dossier de travail du projet.">
+          {(l) => (
+            <input
+              {...l}
+              class="mono"
+              value={s().dropFolder}
+              onChange={(e) => {
+                const next = withDropFolder(s(), e.currentTarget.value);
+                e.currentTarget.value = next.dropFolder;
+                if (next !== s()) void save(next);
+              }}
+            />
+          )}
+        </Ligne>
+      </Groupe>
+      <SauvegardesSection settings={s()} save={saveVerifie} />
+    </>
+  );
 
   return (
-    <Modal title="Réglages" onClose={props.onClose} wide>
-      <Show when={settings()} fallback={<p class="muted">Chargement…</p>}>
-        {(s) => (
-          <div class="settings">
-            <section>
-              <h3>Général</h3>
-              <label class="field">
-                Ton nom
-                <input
-                  value={me()}
-                  onChange={(e) => {
-                    setLocalName(e.currentTarget.value);
-                    setMe(localActor().name);
-                  }}
-                />
-              </label>
-              <label class="field">
-                Thème
-                <select value={s().theme} onChange={(e) => save({ ...s(), theme: e.currentTarget.value as Settings["theme"] })}>
-                  <For each={THEME_CHOICES}>{(c) => <option value={c.value}>{c.label}</option>}</For>
-                </select>
-              </label>
-              <AccentField
-                label="Accent"
-                inherit="Citron vert"
-                value={s().accent}
-                onChange={(accent) => save({ ...s(), accent })}
-              />
-              <label class="field">
-                Les agents écrivent
-                <select
-                  value={s().writeMode}
-                  onChange={(e) => save({ ...s(), writeMode: e.currentTarget.value as Settings["writeMode"] })}
-                >
-                  <option value="direct">Directement (annulable)</option>
-                  <option value="suggestion">En suggestion à accepter</option>
-                </select>
-              </label>
-              <label class="field">
-                Échanges entre agents avant pause
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={s().relayLimit}
-                  onChange={(e) => save(withRelayLimit(s(), e.currentTarget.valueAsNumber))}
-                />
-              </label>
-              <label class="field">
-                Sous-agents par agent
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  aria-label="Sous-agents par agent"
-                  value={s().subagentLimit}
-                  onChange={(e) => save(withSubagentLimit(s(), e.currentTarget.valueAsNumber))}
-                />
-              </label>
-              <label class="field">
-                Délai des observations (ms)
-                <input
-                  type="number"
-                  min="100"
-                  max="3600000"
-                  step="100"
-                  aria-label="Délai des observations (ms)"
-                  value={s().observationDelay}
-                  onChange={(e) => save(withObservationDelay(s(), e.currentTarget.valueAsNumber))}
-                />
-              </label>
-              <label class="field">
-                Bus des cartes : événements par seconde et par carte
-                <input
-                  type="number"
-                  min="1"
-                  max="1000"
-                  step="1"
-                  aria-label="Bus des cartes : événements par seconde et par carte"
-                  value={s().busRate}
-                  onChange={(e) => save(withBusRate(s(), e.currentTarget.valueAsNumber))}
-                />
-              </label>
-              <label class="field">
-                Dossier des fichiers déposés
-                <input
-                  type="text"
-                  aria-label="Dossier des fichiers déposés"
-                  value={s().dropFolder}
-                  onChange={(e) => save(withDropFolder(s(), e.currentTarget.value))}
-                />
-              </label>
-              <label class="field">
-                Conteneurs
-                <select
-                  value={s().containers}
-                  onChange={(e) => save(withContainers(s(), e.currentTarget.value as Settings["containers"]))}
-                >
-                  <For each={CONTAINER_CHOICES}>{(c) => <option value={c.value}>{c.label}</option>}</For>
-                </select>
-              </label>
-              <p class="muted small">
-                Chaque agent travaille dans un conteneur où il est root ; seuls le dossier de travail du projet
-                et les dossiers ci-dessous sont partagés avec ce PC.{" "}
-                <Show when={discovery()}>{(d) => <span class="container-status">{containerStatus(d().containerRuntimes)}.</span>}</Show>
-              </p>
-            </section>
-
-            <AppareilSection />
-
-            <Show when={location.protocol !== "https:"}>
-              <AccesSection />
-            </Show>
-
-            <section class="securite">
-              <h3>Sécurité</h3>
-              <p class="muted small">
-                Ce que les agents peuvent faire sans toi. Chaque projet, et chaque agent, peut remplacer ces
-                réglages dans les réglages du projet.
-              </p>
-              <For each={APPROVAL_KINDS}>
-                {(k) => (
-                  <label class="field">
-                    Approbation : {k.label.toLowerCase()}
-                    <select
-                      aria-label={`Approbation : ${k.label}`}
-                      value={s().approvals[k.kind] ?? "ask"}
-                      onChange={(e) =>
-                        save({ ...s(), approvals: { ...s().approvals, [k.kind]: e.currentTarget.value as "ask" } })
-                      }
-                    >
-                      <For each={MODES_APPROBATION}>{(m) => <option value={m.valeur}>{m.libelle}</option>}</For>
-                    </select>
-                  </label>
-                )}
-              </For>
-              <label class="field">
-                Processeurs par conteneur
-                <LimitField
-                  label="Processeurs par conteneur"
-                  value={s().cpus}
-                  min={1}
-                  auto="Automatique (moitié des cœurs)"
-                  onChange={(cpus) => save({ ...s(), cpus })}
-                />
-              </label>
-              <label class="field">
-                Mémoire par conteneur (Mo)
-                <LimitField
-                  label="Mémoire par conteneur"
-                  value={s().memory}
-                  min={64}
-                  auto="Automatique (4 Go)"
-                  onChange={(memory) => save({ ...s(), memory })}
-                />
-              </label>
-              <label class="field">
-                Raccourci de l'arrêt d'urgence
-                <input
-                  class="mono"
-                  aria-label="Raccourci de l'arrêt d'urgence"
-                  readOnly
-                  value={s().emergencyShortcut}
-                  onKeyDown={(e) => {
-                    if (e.key === "Tab") return;
-                    e.preventDefault();
-                    const combo = shortcutFromEvent(e);
-                    if (combo && parseShortcut(combo)) save({ ...s(), emergencyShortcut: combo });
-                  }}
-                />
-              </label>
-              <label class="field">
-                Notification quand une approbation attend
-                <input
-                  type="checkbox"
-                  aria-label="Notification quand une approbation attend"
-                  disabled={!notificationsPossibles()}
-                  checked={notifs()}
-                  onChange={async (e) => {
-                    if (e.currentTarget.checked) setNotifRefus((await activerNotifications()) !== "granted");
-                    else desactiverNotifications();
-                    setNotifs(notificationsActives());
-                  }}
-                />
-              </label>
-              <Show when={notifRefus()}>
-                <p class="error small" role="alert">
-                  Le navigateur refuse les notifications : autorise-les pour cette page dans ses réglages.
-                </p>
-              </Show>
-              <p class="muted small">
-                Clique dans le champ et presse le raccourci voulu (avec Ctrl, Alt ou Meta). Il arrête tous les agents
-                et les conteneurs du projet ouvert, ou de toute l'application depuis la liste des projets.
-              </p>
-            </section>
-
-            <section class="reseau">
-              <h3>Réseau des conteneurs</h3>
-              <p class="muted small">
-                En liste blanche, un agent ne joint que les domaines cochés ; en liste noire, tout sauf les domaines
-                bloqués. Un domaine refusé se propose dans le fil, où tu peux l'autoriser. Le moteur, ses outils et
-                les modèles locaux restent toujours joignables. Chaque projet et chaque agent peut remplacer ces
-                réglages.
-              </p>
-              <label class="field">
-                Réseau
-                <select
-                  aria-label="Réseau des conteneurs"
-                  value={s().network}
-                  onChange={(e) => saveReseau({ ...s(), network: e.currentTarget.value as Settings["network"] })}
-                >
-                  <For each={MODES_RESEAU}>{(m) => <option value={m.valeur}>{m.libelle}</option>}</For>
-                </select>
-              </label>
-              <ListesReseau
-                label="Listes cochées"
-                catalogue={catalogue()}
-                value={s().networkLists}
-                onChange={(networkLists) => saveReseau({ ...s(), networkLists })}
-              />
-              <label class="field">
-                Domaines autorisés
-                <DomainesField
-                  label="Domaines autorisés"
-                  value={s().networkAllow}
-                  onChange={(networkAllow) => saveReseau({ ...s(), networkAllow })}
-                />
-              </label>
-              <label class="field">
-                Domaines bloqués
-                <DomainesField
-                  label="Domaines bloqués"
-                  value={s().networkBlock}
-                  onChange={(networkBlock) => saveReseau({ ...s(), networkBlock })}
-                />
-              </label>
-              <Show when={erreurReseau()}>
-                <p class="error small" role="alert">
-                  {erreurReseau()}
-                </p>
-              </Show>
-            </section>
-
-            <SecretsSection />
-
-            <SauvegardesSection settings={s()} save={saveVerifie} />
-
-            <VoixSection settings={s()} save={save} />
-
-            <CapturesSection settings={s()} save={save} />
-
-            <FoldersSection
-              folders={s().extraFolders ?? []}
-              onPc={s().containers === "off"}
-              onChange={(list) => saveFolders(s(), list)}
-            />
-
-            <ServeursMcpSection
-              serveurs={s().mcpServers ?? []}
-              onChange={(mcpServers) => saveVerifie({ ...s(), mcpServers })}
-            />
-
-            <section>
-              <h3>
-                Harness
-                <button
-                  class="link small"
-                  disabled={discovery()?.scanning}
-                  onClick={async () => {
-                    await api.scanHarnesses();
-                    await refetch();
-                  }}
-                >
-                  {discovery()?.scanning ? "Détection en cours…" : "Relancer la détection"}
-                </button>
-              </h3>
-              <p class="muted small">
-                Un harness est un programme installé sur ce PC qui fait tourner une IA ; il peut fournir
-                plusieurs agents à un projet. Le harness par défaut fournit l'agent « Assistant » des
-                nouveaux projets. Les modèles et niveaux d'effort sont ceux que chaque harness propose.
-              </p>
-              <table class="agents-table">
-                <thead>
-                  <tr>
-                    <th>Actif</th>
-                    <th>Harness</th>
-                    <th>État</th>
-                    <th>Modèle par défaut</th>
-                    <th>Effort par défaut</th>
-                    <th>Par défaut</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For
-                    each={discovery()?.harnesses ?? []}
-                    fallback={
-                      <tr>
-                        <td colSpan={6} class="muted small">
-                          Aucun harness trouvé sur ce PC.
-                        </td>
-                      </tr>
-                    }
-                  >
-                    {(a) => row(s(), a)}
-                  </For>
-                </tbody>
-              </table>
-            </section>
-
-            <section class="modeles">
-              <h3>Modèles</h3>
-              <p class="muted small">
-                Le contexte de chaque modèle : la taille au-delà de laquelle Binome ne compte pas (vide : celle
-                qu'annonce le harness), et le seuil où il compacte de lui-même, avec un résumé de passation (vide :
-                {` ${COMPACTER_A} %`} ; 0 : jamais). Chaque projet et chaque agent peut les remplacer.
-              </p>
-              <table class="agents-table modeles-table">
-                <thead>
-                  <tr>
-                    <th>Harness</th>
-                    <th>Modèle</th>
-                    <th>Contexte max</th>
-                    <th>Compacter à</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For
-                    each={(discovery()?.harnesses ?? []).flatMap((a) =>
-                      (optionOf(a, "model")?.values ?? []).map((v) => ({ a, v })),
-                    )}
-                    fallback={
-                      <tr>
-                        <td colSpan={4} class="muted small">
-                          Aucun modèle annoncé par les harness de ce PC.
-                        </td>
-                      </tr>
-                    }
-                  >
-                    {({ a, v }) => {
-                      const m = () => contexteModele(s(), a.id, v.value);
-                      return (
-                        <tr data-modele={`${a.id}/${v.value}`}>
-                          <td>{a.name}</td>
-                          <td>{v.name}</td>
-                          <td>
-                            <ChampContexte
-                              label={`Contexte max de ${a.name} ${v.name}`}
-                              cle="contextMax"
-                              value={m().contextMax}
-                              placeholder="annoncé"
-                              onChange={(contextMax) => save(avecContexteModele(s(), a.id, v.value, { contextMax }))}
-                            />
-                          </td>
-                          <td>
-                            <ChampContexte
-                              label={`Compacter ${a.name} ${v.name} à`}
-                              cle="compactAt"
-                              value={m().compactAt}
-                              placeholder={`${COMPACTER_A} %`}
-                              onChange={(compactAt) => save(avecContexteModele(s(), a.id, v.value, { compactAt }))}
-                            />
-                          </td>
-                        </tr>
-                      );
-                    }}
-                  </For>
-                </tbody>
-              </table>
-            </section>
-
-            <p class="muted small">{saving() ? "Enregistrement…" : "Enregistré automatiquement."}</p>
+    <Modal title="Réglages" onClose={props.onClose} rubriques>
+      <Show
+        when={!settings.error}
+        fallback={
+          <div class="reglages-panne">
+            <div class="erreur" role="alert">
+              <span>Lecture des réglages impossible</span>
+              <p>{errorText(settings.error)}</p>
+              <button onClick={() => reload()}>Réessayer</button>
+            </div>
           </div>
-        )}
+        }
+      >
+        <Show when={settings()} fallback={<p class="reglages-attente muted">Chargement…</p>}>
+          {(s) => (
+            <Rubriques
+              nom="Rubriques des réglages"
+              rubriques={rubriquesApplication(local)}
+              etat={enCours() > 0 ? "Enregistrement…" : "Enregistré automatiquement."}
+              erreur={erreur()}
+            >
+              {(id) => (
+                <Switch>
+                  <Match when={id === "general"}>{general(s)}</Match>
+                  <Match when={id === "agents"}>{agents(s)}</Match>
+                  <Match when={id === "securite"}>{securite(s)}</Match>
+                  <Match when={id === "reseau"}>{reseau(s)}</Match>
+                  <Match when={id === "secrets"}>
+                    <SecretsSection />
+                  </Match>
+                  <Match when={id === "mcp"}>
+                    <ServeursMcpSection
+                      serveurs={s().mcpServers ?? []}
+                      onChange={(mcpServers) => saveVerifie({ ...s(), mcpServers })}
+                    />
+                  </Match>
+                  <Match when={id === "cartes"}>{cartes(s)}</Match>
+                  <Match when={id === "dossiers"}>{dossiers(s)}</Match>
+                  <Match when={id === "voix"}>
+                    <VoixSection settings={s()} save={save} />
+                  </Match>
+                  <Match when={id === "images"}>
+                    <CapturesSection settings={s()} save={save} />
+                  </Match>
+                  <Match when={id === "appareils"}>
+                    <AppareilSection />
+                    <Show when={local}>
+                      <AccesSection />
+                    </Show>
+                  </Match>
+                </Switch>
+              )}
+            </Rubriques>
+          )}
+        </Show>
       </Show>
     </Modal>
   );

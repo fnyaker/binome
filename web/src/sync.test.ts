@@ -342,16 +342,20 @@ describe("annuler", () => {
     expect(sync.doc.getChangeAt(v).message).toBe("nouvelle note");
   });
 
-  it("regroupe les modifications rapprochées en une étape", () => {
+  it("regroupe les frappes rapprochées d'un même texte, pas deux gestes distincts", () => {
     const { sync } = connected();
-    const a = { id: "" };
-    const b = { id: "" };
-    sync.edit((d) => (a.id = S.createNote(d, "root", 0, 0, "a")));
+    const notes = () => Object.values(sync.state.elements).map((e) => e.text).sort();
+    let id = "";
+    sync.edit((d) => (id = S.createNote(d, "root", 0, 0, "a")));
     vi.advanceTimersByTime(100);
-    sync.edit((d) => (b.id = S.createNote(d, "root", 0, 0, "b")));
+    sync.edit((d) => S.createNote(d, "root", 0, 0, "b"));
+    for (const texte of ["ab", "abc"])
+      sync.edit((d) => S.childText(d, "elements", id, "text").update(texte), undefined, "texte");
+    expect(notes()).toEqual(["abc", "b"]);
     sync.undo.undo();
-    expect(sync.state.elements[a.id]).toBeUndefined();
-    expect(sync.state.elements[b.id]).toBeUndefined();
+    expect(notes()).toEqual(["a", "b"]);
+    sync.undo.undo();
+    expect(notes()).toEqual(["a"]);
   });
 
   it("limite l'historique à 300 étapes", () => {
@@ -433,15 +437,6 @@ describe("ce que le moteur écrit", () => {
     recevoir(remote, () => (ids = ["a", "b"].map((t) => S.createNote(remote, "root", 0, 0, t))));
     await sync.pose(ids);
     recevoir(remote, () => S.deleteElement(remote, ids[0]));
-    sync.undo.undo();
-    expect(sync.state.elements).toEqual({});
-  });
-
-  it("fond en une étape les écritures rapprochées d'un même geste", () => {
-    const { sync } = connected();
-    sync.undo.separer();
-    sync.edit((d) => S.createNote(d, "root", 0, 0, "a"));
-    sync.edit((d) => S.createNote(d, "root", 0, 0, "b"));
     sync.undo.undo();
     expect(sync.state.elements).toEqual({});
   });

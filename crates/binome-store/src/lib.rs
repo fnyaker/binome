@@ -862,6 +862,26 @@ impl Journal {
         Ok(())
     }
 
+    /// Une écriture qui continue la précédente (une frappe, un pas de
+    /// glissement) : même acteur, même résumé, moins de [`SUITE`] après. Elle
+    /// allonge la dernière entrée au lieu d'en ajouter une. Le document garde
+    /// tout l'historique : l'entrée ne garde que la dernière mise à jour.
+    pub fn append_suite(&self, actor: &Actor, summary: &str, update: &[u8]) -> Result<()> {
+        let avant = (OffsetDateTime::now_utc() - SUITE)
+            .format(&Rfc3339)
+            .unwrap_or_default();
+        let prolongees = self.conn.execute(
+            "UPDATE journal SET at = ?1, size = size + ?2, update_bin = ?3
+             WHERE seq = (SELECT MAX(seq) FROM journal)
+               AND actor_id = ?4 AND summary = ?5 AND at > ?6",
+            params![now(), update.len() as i64, update, actor.id, summary, avant],
+        )?;
+        if prolongees == 0 {
+            self.append(actor, summary, update)?;
+        }
+        Ok(())
+    }
+
     /// Les `limit` dernières entrées, de la plus récente à la plus ancienne.
     pub fn recent(&self, limit: usize) -> Result<Vec<JournalEntry>> {
         let mut stmt = self.conn.prepare(
@@ -929,6 +949,9 @@ fn from_word<T: serde::de::DeserializeOwned>(w: &str) -> Result<T> {
 fn expired(deleted_at: OffsetDateTime, now: OffsetDateTime, max_age: time::Duration) -> bool {
     now - deleted_at > max_age
 }
+
+/// Au-delà, une écriture de même résumé ouvre une nouvelle entrée du journal.
+const SUITE: time::Duration = time::Duration::minutes(5);
 
 fn now() -> String {
     OffsetDateTime::now_utc()
@@ -1013,6 +1036,54 @@ mod tests {
         assert_eq!(entries[0].actor_name, "Maître");
         assert_eq!(entries[0].actor_kind, "human");
         assert_eq!(entries[1].actor_kind, "system");
+    }
+
+    #[test]
+    fn the_journal_extends_the_last_entry_while_someone_types() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let p = store.create_project("j").unwrap();
+        let j = store.journal(&p.id).unwrap();
+        let acteur = |id: &str| Actor {
+            id: id.into(),
+            name: id.into(),
+            kind: binome_core::ActorKind::Human,
+        };
+        let lignes = || -> Vec<(String, String, i64)> {
+            let l = j.recent(10).unwrap().into_iter();
+            l.map(|e| (e.actor_id, e.summary, e.size)).collect()
+        };
+        let creation = lignes();
+        let suite = |qui: &str, quoi: &str| j.append_suite(&acteur(qui), quoi, b"abc").unwrap();
+        for _ in 0..3 {
+            suite("h1", "édition");
+        }
+        assert_eq!(lignes()[0], ("h1".into(), "édition".into(), 9));
+        assert_eq!(lignes().len(), creation.len() + 1);
+        // Un autre acteur ou un autre geste coupe la suite.
+        suite("h2", "édition");
+        suite("h1", "édition");
+        suite("h1", "déplacement");
+        assert_eq!(lignes().len(), creation.len() + 4);
+        assert_eq!(lignes()[0], ("h1".into(), "déplacement".into(), 3));
+        // Une pause de plus de cinq minutes aussi.
+        let vieillir = |minutes: i64| {
+            let at = OffsetDateTime::now_utc() - time::Duration::minutes(minutes);
+            let at = at.format(&Rfc3339).unwrap();
+            j.conn
+                .execute(
+                    "UPDATE journal SET at = ?1 WHERE summary = 'déplacement'",
+                    [at],
+                )
+                .unwrap();
+        };
+        vieillir(4);
+        suite("h1", "déplacement");
+        assert_eq!(lignes()[0].2, 6);
+        vieillir(6);
+        suite("h1", "déplacement");
+        assert_eq!(lignes()[0].2, 3);
+        assert_eq!(lignes().len(), creation.len() + 5);
     }
 
     fn chat_message(id: &str, text: &str) -> ChatMessage {
@@ -1218,11 +1289,11 @@ mod tests {
         first.author_kind = ActorKind::Human;
         first.status = MessageStatus::Done;
         first.thought = "pensée".into();
-        first.activities = vec![binome_core::protocol::Activity::Tool {
-            id: "t".into(),
-            title: "Outil".into(),
-            status: binome_core::protocol::ToolStatus::Pending,
-        }];
+        first.activities = vec![binome_core::protocol::Activity::tool(
+            "t",
+            "Outil",
+            binome_core::protocol::ToolStatus::Pending,
+        )];
         j.add_message(&first).unwrap();
         j.add_message(&chat_message("m2", "deux")).unwrap();
         j.add_message(&chat_message("m3", "trois")).unwrap();

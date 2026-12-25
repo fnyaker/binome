@@ -57,6 +57,7 @@ export default function MenuCanevas(props: { x: number; y: number; gestes: Geste
         {(g) => (
           <li role="none">
             <button
+              class="menu-ligne"
               role="menuitem"
               onClick={() => {
                 props.onClose();

@@ -128,12 +128,15 @@ export class ProjectSync {
     this.connect();
   }
 
-  /** Modifie le projet. Toute écriture passe par ici pour être validée et envoyée. */
-  edit(fn: (doc: LoroDoc) => void, message?: string) {
+  /** Modifie le projet. Toute écriture passe par ici pour être validée et
+   * envoyée. `message` la dit au journal ; les écritures rapprochées d'une même
+   * `suite` (la frappe d'un texte) font une seule étape à annuler. */
+  edit(fn: (doc: LoroDoc) => void, message?: string, suite?: string) {
     if (this.readOnly()) return;
-    fn(this.doc);
-    this.doc.commit(message ? { message } : undefined);
-    this.undo.ecrit();
+    this.undo.geste(() => {
+      fn(this.doc);
+      this.doc.commit(message ? { message } : undefined);
+    }, suite);
   }
 
   /** Ces éléments, posés par le moteur à la demande de l'humain, s'annulent

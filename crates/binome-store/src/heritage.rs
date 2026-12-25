@@ -56,6 +56,19 @@ pub enum ApprovalMode {
     Auto,
 }
 
+/// Où va le navigateur que pilotent les agents (voir `docs/navigateur.md`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BrowserAccess {
+    /// Pas de navigateur.
+    Off,
+    /// Les règles du réseau des conteneurs : un site nouveau se demande.
+    #[default]
+    Rules,
+    /// Tout Internet, sans demander ; jamais le PC ni le réseau local.
+    Open,
+}
+
 /// Limite d'une ressource d'un conteneur : le défaut prudent, aucune limite,
 /// ou une valeur (cœurs pour `cpus`, Mo pour `memory`). En JSON : `"auto"`,
 /// `"none"` ou un nombre.
@@ -159,6 +172,9 @@ pub struct Overrides {
     /// Domaines bloqués (liste noire).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub network_block: Option<Vec<String>>,
+    /// Où va le navigateur des agents (voir `docs/navigateur.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser: Option<BrowserAccess>,
     /// Contexte max en jetons, pour tous les modèles (voir
     /// [`crate::contexte`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -234,6 +250,7 @@ pub struct Effective {
     pub network_lists: Vec<String>,
     pub network_allow: Vec<String>,
     pub network_block: Vec<String>,
+    pub browser: BrowserAccess,
     pub observation_delay: u32,
     pub bus_rate: u32,
     pub voice_engine: VoiceEngine,
@@ -321,6 +338,7 @@ impl Settings {
                 &project.network_block,
                 agent.map(|a| &a.network_block),
             ),
+            browser: value(&self.browser, &project.browser, agent.map(|a| &a.browser)),
             observation_delay: value(
                 &self.observation_delay,
                 &project.observation_delay,
@@ -705,6 +723,28 @@ mod tests {
         assert_eq!(
             validate_bus_rate(0).unwrap_err(),
             "le débit du bus des cartes va de 1 à 1000 événements par seconde"
+        );
+    }
+
+    #[test]
+    fn the_browser_follows_the_network_rules_unless_a_level_says_otherwise() {
+        let app = Settings::default();
+        let e = app.effective(&Overrides::default(), None);
+        assert_eq!(e.browser, BrowserAccess::Rules, "le plus sûr qui serve");
+        let avec = |browser| Overrides {
+            browser: Some(browser),
+            ..Default::default()
+        };
+        let (projet, agent) = (avec(BrowserAccess::Open), avec(BrowserAccess::Off));
+        assert_eq!(app.effective(&projet, None).browser, BrowserAccess::Open);
+        assert_eq!(
+            app.effective(&projet, Some(&agent)).browser,
+            BrowserAccess::Off
+        );
+        assert_eq!(validate_overrides(&agent, true), Ok(()));
+        assert_eq!(
+            serde_json::to_value(&projet).unwrap(),
+            serde_json::json!({ "browser": "open" })
         );
     }
 

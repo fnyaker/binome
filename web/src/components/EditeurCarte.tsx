@@ -22,15 +22,16 @@ function ZoneCode(props: { langue: Onglet; valeur: string; onChange: (v: string)
   let hote!: HTMLDivElement;
   let detruire = () => {};
   onMount(async () => {
-    const [{ EditorView, basicSetup }, { html }, { css }, { javascript }, { json }, langage, { tags }] = await Promise.all([
-      import("codemirror"),
-      import("@codemirror/lang-html"),
-      import("@codemirror/lang-css"),
-      import("@codemirror/lang-javascript"),
-      import("@codemirror/lang-json"),
-      import("@codemirror/language"),
-      import("@lezer/highlight"),
-    ]);
+    const [{ EditorView, basicSetup }, { html }, { css }, { javascript }, { json }, langage, { tags }] =
+      await Promise.all([
+        import("codemirror"),
+        import("@codemirror/lang-html"),
+        import("@codemirror/lang-css"),
+        import("@codemirror/lang-javascript"),
+        import("@codemirror/lang-json"),
+        import("@codemirror/language"),
+        import("@lezer/highlight"),
+      ]);
     const langues = { html: html(), css: css(), js: javascript(), manifeste: json() };
     // La coloration prend les jetons du thème (docs/theme.md).
     const coloration = langage.HighlightStyle.define([
@@ -48,17 +49,11 @@ function ZoneCode(props: { langue: Onglet; valeur: string; onChange: (v: string)
         langues[props.langue],
         langage.syntaxHighlighting(coloration),
         EditorView.theme({
-          "&": { color: "var(--text)", backgroundColor: "var(--code-fill)", height: "100%" },
+          "&": { color: "var(--text)", backgroundColor: "var(--ground)", height: "100%" },
           ".cm-gutters": { backgroundColor: "var(--surface-1)", color: "var(--text-dim)", border: "none" },
           ".cm-content": { fontFamily: "var(--font-mono)", caretColor: "var(--text)" },
           ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--hover)" },
           "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--accent-wash)" },
-        }),
-        // Ctrl+Z annule ici la saisie, et rien dans le projet.
-        EditorView.domEventHandlers({
-          keydown: (e) => {
-            if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) e.stopPropagation();
-          },
         }),
         EditorView.updateListener.of((u) => u.docChanged && props.onChange(u.state.doc.toString())),
       ],
@@ -122,7 +117,6 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
     try {
       const { manifeste } = await api.carte.verifierManifeste(brut);
       const c = code();
-      sync.undo.separer();
       sync.edit((d) => S.appliquerCode(d, props.id, c, manifeste), "code de la carte");
       setCode({ ...c, manifeste: JSON.stringify(manifeste, null, 2) });
       setApplique(code());
@@ -155,7 +149,34 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
   };
 
   return (
-    <Modal title={`Code de la carte « ${el()?.text ?? ""} »`} wide onClose={fermer}>
+    <Modal
+      title={`Code de la carte « ${el()?.text ?? ""} »`}
+      wide
+      onClose={fermer}
+      pied={
+        <>
+          <Show when={erreur()}>
+            <p class="editeur-message error" role="alert">
+              {erreur()}
+            </p>
+          </Show>
+          <Show when={message()}>
+            <p class="editeur-message muted" role="status">
+              {message()}
+            </p>
+          </Show>
+          <Show when={abandon() && modifie()}>
+            <p class="editeur-message error" role="alert">
+              Du code n'est pas appliqué : fermer maintenant le perd.
+            </p>
+          </Show>
+          <button onClick={fermer}>{abandon() && modifie() ? "Fermer sans appliquer" : "Fermer"}</button>
+          <button class="primary" disabled={!modifie()} onClick={appliquer}>
+            Appliquer
+          </button>
+        </>
+      }
+    >
       <div class="editeur-carte">
         <div class="editeur-principal">
           <div class="onglets" role="tablist">
@@ -199,43 +220,22 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
               </button>
             </p>
           </Show>
-          <Show when={erreur()}>
-            <p class="error" role="alert">
-              {erreur()}
-            </p>
-          </Show>
-          <Show when={message()}>
-            <p class="muted small" role="status">
-              {message()}
-            </p>
-          </Show>
-          <Show when={abandon() && modifie()}>
-            <p class="error" role="alert">
-              Du code n'est pas appliqué : fermer maintenant le perd.
-            </p>
-          </Show>
-          <div class="actions">
-            <button onClick={fermer}>{abandon() && modifie() ? "Fermer sans appliquer" : "Fermer"}</button>
-            <button class="primary" disabled={!modifie()} onClick={appliquer}>
-              Appliquer
-            </button>
-          </div>
         </div>
         <aside class="editeur-historique">
-          <h3>Historique</h3>
+          <h3 class="etiquette">Historique</h3>
           <Show when={(versions() ?? []).length > 0} fallback={<p class="muted small">Aucune version : l'historique est peut-être désactivé dans les réglages.</p>}>
             <ul role="list">
               <For each={versions()}>
                 {(v, i) => (
                   <li>
-                    <span class="small">
-                      v{v.n} · {v.actorName} · {v.summary}
-                    </span>
                     <span class="muted small mono">
-                      {new Date(v.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}
+                      v{v.n} · {new Date(v.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}
+                    </span>
+                    <span class="small">
+                      {v.actorName} · {v.summary}
                     </span>
                     <Show when={i() > 0} fallback={<span class="muted small">Version actuelle</span>}>
-                      <button class="small" onClick={() => revenir(v.n)}>
+                      <button class="link small" onClick={() => revenir(v.n)}>
                         Revenir à cette version
                       </button>
                     </Show>

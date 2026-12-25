@@ -3,9 +3,10 @@ import { type Browser, type Locator, type Page, expect, test } from "@playwright
 // Le canevas (docs/canevas-et-sous-agents.md) : ce qu'on pose trouve une place
 // libre et se voit, tout s'annule, on choisit et range plusieurs éléments, les
 // écritures d'un agent se voient et s'annulent, et l'éditeur d'une carte ne
-// perd pas de code.
+// perd pas de code. Et ses commandes : une barre d'une ligne à toute largeur,
+// la suppression d'un document confirmée.
 
-test.use({ viewport: { width: 1500, height: 950 } });
+test.use({ viewport: { width: 1600, height: 950 } });
 
 const entetes = { "x-binome-token": "e2e" };
 
@@ -68,7 +69,7 @@ const poignee = async (l: Locator) => {
 
 /** Un second onglet : un autre humain sur le même projet. */
 async function second(browser: Browser, page: Page) {
-  const ctx = await browser.newContext({ viewport: { width: 1500, height: 950 }, colorScheme: test.info().project.use.colorScheme });
+  const ctx = await browser.newContext({ viewport: { width: 1600, height: 950 }, colorScheme: test.info().project.use.colorScheme });
   const b = await ctx.newPage();
   await b.goto("/#token=e2e");
   await b.goto(`/${new URL(page.url()).search}`);
@@ -84,6 +85,7 @@ test("ce qu'on pose ne recouvre rien, se voit, et s'annule d'un Ctrl+Z", async (
   for (const texte of ["Une", "Deux", "Trois"]) await note(page, texte);
   await page.getByRole("button", { name: "+ Sous-canevas" }).click();
   // Son nom se tape tout de suite, à la place du nom provisoire.
+  await expect(page.locator(".element.selected").getByLabel("Nom du sous-canevas")).toBeFocused();
   await page.keyboard.type("Détails");
   await expect(page.getByLabel("Nom du sous-canevas")).toHaveValue("Détails");
   await expect(page.locator(".tree button", { hasText: "Détails" })).toBeVisible();
@@ -206,12 +208,95 @@ test("l'ordre des éléments, et une carte redimensionnée par-dessus son propre
   const carte = page.locator(".element.carte");
   await expect(carte.locator("iframe")).toBeVisible();
   const c = (await boites(carte))[0];
-  await page.mouse.move(c.x + c.w - 6, c.y + c.h - 6);
+  await page.mouse.move(c.x + c.w - 9, c.y + c.h - 9);
   await page.mouse.down();
   await page.waitForTimeout(100);
-  await page.mouse.move(c.x + c.w - 166, c.y + c.h - 106, { steps: 5 });
+  await page.mouse.move(c.x + c.w - 169, c.y + c.h - 109, { steps: 5 });
   await page.mouse.up();
   await expect.poll(async () => (await boites(carte))[0]).toEqual({ ...c, w: c.w - 160, h: c.h - 100 });
+});
+
+test("chaque geste s'annule seul, hors d'un champ, et les boutons disent s'il reste de quoi", async ({ page }) => {
+  await nouveauProjet(page, "Étapes");
+  const bouton = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect(bouton("Annuler")).toBeDisabled();
+  await expect(bouton("Rétablir")).toBeDisabled();
+  // Deux gestes coup sur coup restent deux étapes.
+  await bouton("+ Sous-canevas").click();
+  await bouton("+ Sous-canevas").click();
+  await expect(elements(page)).toHaveCount(2);
+  await bouton("Annuler").click();
+  await expect(elements(page)).toHaveCount(1);
+  await expect(bouton("Rétablir")).toBeEnabled();
+
+  // Dans le champ de message ou devant une fenêtre, Ctrl+Z ne touche pas au canevas.
+  const message = page.locator('textarea[aria-label="Message"]');
+  await message.pressSequentially("bonjour");
+  await page.keyboard.press("Control+z");
+  await expect(message).not.toHaveValue("bonjour");
+  await expect(elements(page)).toHaveCount(1);
+  await message.fill("");
+  await page.getByTitle("Réglages du projet").click();
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(elements(page)).toHaveCount(1);
+  // Dans une note, il défait la frappe, pas la note.
+  await note(page, "");
+  await page.locator(".element textarea").click();
+  await page.keyboard.type("abc");
+  await page.keyboard.press("Control+z");
+  await expect(page.locator(".element textarea")).toHaveValue("");
+  await expect(elements(page)).toHaveCount(2);
+  await page.keyboard.press("Escape");
+
+  while (await bouton("Annuler").isEnabled()) await bouton("Annuler").click();
+  await expect(elements(page)).toHaveCount(0);
+});
+
+test("« Demander à l'agent » joint toute la sélection", async ({ page }) => {
+  await nouveauProjet(page, "Demander");
+  for (const texte of ["Une", "Deux", "Trois"]) await note(page, texte);
+  await page.keyboard.press("Escape");
+  await elements(page).nth(0).locator(".handle").click();
+  await elements(page).nth(2).locator(".handle").click({ modifiers: ["Shift"] });
+  await page.getByRole("button", { name: "Demander à l'agent" }).click();
+  await expect(page.locator(".context-chips.pending .context-chip")).toContainText(["Une", "Trois"]);
+});
+
+test("dans la barre latérale, l'ordre ne bouge pas et supprimer prévient", async ({ page }) => {
+  await nouveauProjet(page, "Arbre");
+  for (const nom of ["Étape 10", "Zinc", "Étape 2"]) {
+    await page.getByRole("button", { name: "+ Sous-canevas" }).click();
+    await expect(page.locator(".element.selected").getByLabel("Nom du sous-canevas")).toBeFocused();
+    await page.keyboard.type(nom);
+    await page.keyboard.press("Escape");
+  }
+  const noms = page.locator(".tree li button.link");
+  const ordre = ["Canevas principal", "Étape 2", "Étape 10", "Zinc"];
+  await expect(noms).toHaveText(ordre);
+  await page.reload();
+  await expect(noms).toHaveText(ordre);
+
+  // Vide, il part tout de suite ; plein, l'humain confirme.
+  await page.getByTitle("Supprimer Étape 10").click();
+  await expect(noms).toHaveText(["Canevas principal", "Étape 2", "Zinc"]);
+  await noms.filter({ hasText: "Zinc" }).click();
+  await note(page, "Point de fusion");
+  await page.getByTitle("Supprimer Zinc").click();
+  const fenetre = page.getByRole("dialog", { name: "Supprimer le sous-canevas ?" });
+  await expect(fenetre).toContainText("« Zinc » · 1 élément");
+  await fenetre.getByRole("button", { name: "Annuler" }).click();
+  await expect(noms).toHaveCount(3);
+  await page.getByTitle("Supprimer Zinc").click();
+  await fenetre.getByRole("button", { name: "Supprimer" }).click();
+  await expect(noms).toHaveText(["Canevas principal", "Étape 2"]);
+  // On n'est plus sur un canevas disparu ; et tout revient.
+  await expect(noms.first()).toHaveClass(/active/);
+  await page.getByRole("button", { name: "Annuler", exact: true }).click();
+  await expect(noms).toHaveCount(3);
+  await noms.filter({ hasText: "Zinc" }).click();
+  await expect(page.locator(".element textarea")).toHaveValue("Point de fusion");
 });
 
 test("ce qu'un agent pose se voit, dit sa place, et s'annule", async ({ page }) => {
@@ -238,13 +323,17 @@ test("une carte vide dit quoi faire, et l'éditeur ne perd pas de code", async (
   const zone = (langue: string) => editeur.locator(`.zone-code[data-langue='${langue}'] .cm-content`);
   await expect(zone("html")).toBeVisible();
   await editeur.getByRole("button", { name: "Fermer" }).last().click();
-  await page.getByRole("button", { name: "Écrire le code" }).click();
+  await page.getByRole("button", { name: "Écrire son code" }).click();
   await zone("html").click();
   await page.keyboard.insertText("<p>Bonjour</p>");
   await expect(editeur.getByRole("tab", { name: "HTML •" })).toBeVisible();
-  // Échap une fois prévient ; le code est toujours là.
-  await page.keyboard.press("Escape");
-  await expect(editeur.getByRole("alert")).toHaveText("Du code n'est pas appliqué : fermer maintenant le perd.");
+  // Échap (après la liste de l'éditeur, si elle est ouverte) prévient ; le code est toujours là.
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(editeur.getByRole("alert")).toHaveText("Du code n'est pas appliqué : fermer maintenant le perd.", {
+      timeout: 500,
+    });
+  }).toPass();
   await editeur.getByRole("tab", { name: "JS" }).click();
   await zone("js").click();
   await page.keyboard.insertText("throw new Error('capteur absent')");
@@ -307,7 +396,7 @@ test("à deux : une cellule en cours de saisie n'est pas effacée, et chacun n'a
   // B pose une note ; A annule son dernier geste, pas celui de B.
   await note(b, "De B");
   await expect(elements(page)).toHaveCount(2);
-  await page.locator(".element.carte .etiquette").click();
+  await page.locator(".element.carte .handle > .icone").click();
   await page.keyboard.press("Control+z");
   await expect(table(b).getByLabel("Nom, ligne 2")).toHaveValue("");
   await expect(elements(page)).toHaveCount(2);
@@ -329,4 +418,119 @@ test("les modèles livrés disent quoi faire quand ils sont vides", async ({ pag
   await kanban.getByLabel("Ajouter une tâche dans « À faire »").fill("Souder");
   await kanban.getByLabel("Ajouter une tâche dans « À faire »").press("Enter");
   await expect(kanban.getByText("Écris une première tâche ci-dessous")).toBeHidden();
+});
+
+test("la barre tient sur une ligne et les commandes dans la vue, à toute largeur", async ({ page }) => {
+  await nouveauProjet(page, "Largeurs");
+  // Un second agent : le choix de l'agent prend de la place aussi.
+  await page.getByTitle("Réglages du projet").click();
+  await page.getByLabel("Harness de l'agent").selectOption("opencode");
+  await page.getByRole("dialog").getByRole("button", { name: "Ajouter un agent" }).click();
+  await expect(page.getByLabel("Nom de l'agent Assistant 2")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Agent à notifier")).toBeVisible();
+  await page.getByRole("button", { name: "+ Sous-canevas" }).click();
+  await page
+    .locator(".element.portal")
+    .getByLabel("Nom du sous-canevas")
+    .fill("Un nom de sous-canevas vraiment très long");
+  await page.locator(".element.portal").getByRole("button", { name: "Entrer" }).click();
+  for (const largeur of [360, 500, 700, 800, 900, 1024, 1100, 1280, 1440, 1600]) {
+    await page.setViewportSize({ width: largeur, height: 800 });
+    if (largeur <= 760) await page.getByRole("tab", { name: "Canevas" }).click();
+    await expect(page.locator(".canevas-barre")).toBeVisible();
+    const soucis = await page.evaluate(() => {
+      const zone = document.querySelector(".canvas-area")!.getBoundingClientRect();
+      const barre = document.querySelector(".canevas-barre")!.getBoundingClientRect();
+      const visibles = [...document.querySelectorAll(".canevas-barre > *, .dock button, .canevas-bas .commandes")]
+        .map((e) => ({ nom: e.getAttribute("aria-label") ?? e.className, r: e.getBoundingClientRect() }))
+        .filter(({ r }) => r.width > 0);
+      return [
+        ...(barre.height > 53 ? ["la barre a plus d'une ligne"] : []),
+        ...visibles
+          .filter(({ r }) => r.left < zone.left - 1 || r.right > zone.right + 1)
+          .map(({ nom }) => `déborde : ${nom}`),
+        ...visibles.flatMap((a, i) =>
+          visibles
+            .slice(0, i)
+            .filter(
+              (b) =>
+                a.r.left < b.r.right - 1 &&
+                b.r.left < a.r.right - 1 &&
+                a.r.top < b.r.bottom - 1 &&
+                b.r.top < a.r.bottom - 1,
+            )
+            .map((b) => `${a.nom} couvre ${b.nom}`),
+        ),
+      ];
+    });
+    expect(soucis, `à ${largeur} px`).toEqual([]);
+  }
+});
+
+test("de nouveaux éléments se posent côte à côte, et une suppression s'annule", async ({ page }) => {
+  await nouveauProjet(page, "Côte à côte");
+  await page.getByRole("button", { name: "Écrire une note" }).click();
+  await expect(page.locator(".element.note textarea")).toBeFocused();
+  await page.getByRole("button", { name: "+ Note" }).click();
+  await page.getByRole("button", { name: "+ Sous-canevas" }).click();
+  await expect(page.locator(".element")).toHaveCount(3);
+  await expect(page.locator(".element.portal")).toContainText("0 élément");
+  await rienNeSeRecouvre(page);
+  await page.locator(".element.note").first().hover();
+  await page.locator(".element.note").first().getByRole("button", { name: "Supprimer" }).click();
+  await expect(page.locator(".element")).toHaveCount(2);
+  await page.getByRole("group", { name: "Historique" }).getByRole("button", { name: "Annuler" }).click();
+  await expect(page.locator(".element")).toHaveCount(3);
+});
+
+test("supprimer un document demande confirmation dans l'application", async ({ page }) => {
+  await nouveauProjet(page, "Document");
+  page.on("dialog", () => expect("une fenêtre du navigateur").toBe("absente"));
+  await page.getByTitle("Nouvelle section").click();
+  await page.getByTitle("Nouveau document").click();
+  await page.locator(".doc-title").fill("Hypothèses");
+  await page.locator(".doc-body").fill("deux mots");
+  await page.getByRole("button", { name: "Supprimer le document" }).click();
+  const fenetre = page.getByRole("dialog", { name: "Supprimer le document ?" });
+  await expect(fenetre).toContainText("« Hypothèses » · 2 mots");
+  await expect(fenetre.getByRole("button", { name: "Annuler" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".doc-body")).toHaveValue("deux mots");
+  await page.getByRole("button", { name: "Supprimer le document" }).click();
+  await fenetre.getByRole("button", { name: "Supprimer" }).click();
+  await expect(page.locator(".doc-panel")).toHaveCount(0);
+});
+
+test("une carte étroite range ses actions dans un menu, et une page simple a une marge", async ({ page }) => {
+  await nouveauProjet(page, "Étroite");
+  await page.getByRole("button", { name: "+ Carte" }).click();
+  const editeur = page.getByRole("dialog");
+  await editeur.locator(".zone-code[data-langue='html'][data-pret] .cm-content").click();
+  await page.keyboard.type("<p id='p'>bonjour</p>");
+  await editeur.getByRole("button", { name: "Appliquer" }).click();
+  await expect(editeur.getByRole("status")).toHaveText("Appliqué.");
+  await editeur.getByRole("button", { name: "Fermer" }).first().click();
+  const carte = page.locator(".element.carte");
+  expect(
+    await page
+      .frameLocator(".element.carte iframe")
+      .locator("body")
+      .evaluate((b) => getComputedStyle(b).marginLeft),
+  ).toBe("16px");
+  await expect(carte.locator(".carte-marques")).toHaveCount(0);
+
+  await expect(carte.getByRole("button", { name: "Code" })).toBeVisible();
+  const coin = (await carte.locator(".resize").boundingBox())!;
+  await page.mouse.move(coin.x + 10, coin.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(coin.x - 150, coin.y + 10, { steps: 40 });
+  await page.mouse.up();
+  await expect(carte.getByRole("button", { name: "Code" })).toHaveCount(0);
+  await carte.getByRole("button", { name: "Actions" }).click();
+  await page.keyboard.press("Escape");
+  await expect(carte.getByRole("button", { name: "Code" })).toHaveCount(0);
+  await carte.getByRole("button", { name: "Actions" }).click();
+  await carte.getByRole("button", { name: "Code" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
 });

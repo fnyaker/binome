@@ -153,6 +153,38 @@ async fn two_clients_edit_the_same_canvas_live() {
     assert_eq!(ops::elements_of(&doc_a, ROOT_CANVAS).len(), 2);
     assert_eq!(doc_a.get_deep_value(), doc_b.get_deep_value());
 
+    // Une frappe, puis un glissement : une ligne chacun au journal, quel que
+    // soit le nombre d'écritures. Un geste qui se compte garde les siennes.
+    for texte in ["H", "Hy", "Hyp"] {
+        send_edit(&mut a, &doc_a, |d| {
+            let t = ops::element_text(d, &note).unwrap();
+            t.update(texte, Default::default()).unwrap();
+        })
+        .await;
+        recv_update(&mut b, &doc_b).await;
+    }
+    for (x, geste) in [
+        (1.0, "déplacement"),
+        (2.0, "déplacement"),
+        (3.0, "note posée"),
+        (4.0, "note posée"),
+    ] {
+        send_edit(&mut a, &doc_a, |d| {
+            ops::move_element(d, &note, x, 0.0).unwrap();
+            d.set_next_commit_message(geste);
+        })
+        .await;
+        recv_update(&mut b, &doc_b).await;
+    }
+    let gestes = || {
+        let l = state.store().journal(&p.id).unwrap().recent(4).unwrap();
+        l.into_iter().map(|e| e.summary).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        gestes(),
+        ["note posée", "note posée", "déplacement", "édition"]
+    );
+
     // Le journal attribue chaque changement ; un navigateur ne peut pas se
     // faire passer pour un agent.
     let journal: Vec<serde_json::Value> = reqwest::Client::new()
@@ -176,6 +208,10 @@ async fn two_clients_edit_the_same_canvas_live() {
     assert_eq!(
         who,
         [
+            ("A", "human"),
+            ("A", "human"),
+            ("A", "human"),
+            ("A", "human"),
             ("Claude", "agent"),
             ("B", "human"),
             ("A", "human"),
@@ -456,6 +492,7 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["emergencyShortcut"], "Ctrl+Shift+Backspace");
     // Le plus sûr par défaut : liste blanche, fournisseur du modèle coché.
     assert_eq!(initial["network"], "allowlist");
+    assert_eq!(initial["browser"], "rules");
     assert_eq!(initial["networkLists"], serde_json::json!(["fournisseur"]));
     assert_eq!(initial["secrets"], serde_json::json!([]));
     assert_eq!(initial["voiceEngine"], "binome");
@@ -492,6 +529,7 @@ async fn settings_are_saved_and_shape_new_projects() {
         "networkLists": ["github"],
         "networkAllow": ["exemple.fr"],
         "networkBlock": ["pub.exemple.com"],
+        "browser": "off",
         "observationDelay": 2500,
         "busRate": 20,
         "voiceEngine": "tool",

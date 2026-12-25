@@ -1,16 +1,17 @@
 import { LoroDoc } from "loro-crdt";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createEffect, createRoot } from "solid-js";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { Annulation } from "./annulation";
 
 let doc: LoroDoc;
 let a: Annulation;
 const cles = () => Object.keys(doc.getMap("e").toJSON()).sort().join("");
-const ecrire = (cle: string) => {
-  doc.getMap("e").set(cle, 1);
-  doc.commit();
-  a.ecrit();
-};
+const ecrire = (cle: string, suite?: string) =>
+  a.geste(() => {
+    doc.getMap("e").set(cle, 1);
+    doc.commit();
+  }, suite);
 /** Le moteur écrit pour l'humain : le changement arrive d'ailleurs. */
 const poser = (cle: string, entretemps = () => {}) => {
   const moteur = new LoroDoc();
@@ -71,18 +72,66 @@ describe("Annulation", () => {
     expect(a.canRedo()).toBe(false);
   });
 
-  it("fond en une étape les écritures rapprochées, sauf la première après une pose", () => {
-    vi.useFakeTimers();
-    ecrire("a");
-    ecrire("b");
-    a.undo();
-    expect(cles()).toBe("");
-    poser("c");
+  it("fond en une étape les écritures rapprochées d'une même suite, et elles seules", () => {
+    ecrire("a", "note 1");
+    ecrire("b", "note 1");
+    ecrire("c", "note 2");
     ecrire("d");
     ecrire("e");
+    const etapes = [];
+    while (a.canUndo()) {
+      a.undo();
+      etapes.push(cles());
+    }
+    expect(etapes).toEqual(["abcd", "abc", "ab", ""]);
+  });
+
+  it("coupe une suite trop lente, une pose ou une annulation", async () => {
+    ecrire("a", "s");
+    await new Promise((ok) => setTimeout(ok, 850));
+    ecrire("b", "s");
     a.undo();
-    expect(cles()).toBe("c");
-    vi.useRealTimers();
+    expect(cles()).toBe("a");
+    ecrire("c", "s");
+    a.undo();
+    expect(cles()).toBe("a");
+    poser("d");
+    ecrire("e", "s");
+    ecrire("f", "s");
+    a.undo();
+    expect(cles()).toBe("ad");
+  });
+
+  it("se dit au journal, sans déteindre sur le geste suivant", () => {
+    const dit = () => doc.getChangeAt(doc.frontiers()[0]).message;
+    a.undo();
+    a.redo();
+    ecrire("a");
+    expect(dit()).toBeUndefined();
+    a.undo();
+    expect(dit()).toBe("annulation");
+    a.redo();
+    expect(dit()).toBe("rétablissement");
+    poser("b");
+    a.undo();
+    expect(dit()).toBe("annulation");
+    a.redo();
+    expect(dit()).toBe("rétablissement");
+    ecrire("c");
+    expect(dit()).toBeUndefined();
+  });
+
+  it("dit à l'interface qu'il y a de quoi annuler ou rétablir", () => {
+    const vu: string[] = [];
+    createRoot((finir) => {
+      createEffect(() => vu.push(`${a.canUndo()} ${a.canRedo()}`));
+      return finir;
+    });
+    ecrire("a");
+    a.undo();
+    poser("b");
+    expect([...new Set(vu)]).toEqual(["false false", "true false", "false true"]);
+    expect(vu.at(-1)).toBe("true false");
   });
 
   it("sépare d'une pose les gestes d'avant et d'après, même rapprochés", () => {
@@ -98,14 +147,6 @@ describe("Annulation", () => {
     expect(a.canUndo()).toBe(true);
     a.undo();
     expect([cles(), a.canUndo(), a.canRedo()]).toEqual(["", false, true]);
-  });
-
-  it("sépare un geste du précédent, même rapproché", () => {
-    ecrire("a");
-    a.separer();
-    ecrire("b");
-    a.undo();
-    expect(cles()).toBe("a");
   });
 
   it("annule d'un coup tout un glissement, même lent", async () => {

@@ -332,6 +332,8 @@ pub struct Settings {
     pub voice_words: VoiceWords,
     /// Dossier des modèles ; absent : `~/Binome/modeles`.
     pub models_dir: Option<String>,
+    /// Où va le navigateur des agents (voir `docs/navigateur.md`).
+    pub browser: crate::heritage::BrowserAccess,
     /// Réseau des cartes : carte par carte par défaut (voir `docs/cartes.md`).
     pub card_network: binome_core::cartes::CardNetwork,
     /// Historique du code des cartes, activé par défaut.
@@ -458,6 +460,7 @@ impl Default for Settings {
             voice_sensitivity: VoiceSensitivity::default(),
             voice_words: VoiceWords::default(),
             models_dir: None,
+            browser: Default::default(),
             card_network: binome_core::cartes::CardNetwork::Ask,
             card_history: true,
             drop_folder: DEFAULT_DROP_FOLDER.into(),

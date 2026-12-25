@@ -25,6 +25,8 @@ mod reseau;
 
 #[path = "chat/coffre.rs"]
 mod coffre;
+#[path = "chat/connexion.rs"]
+mod connexion;
 
 #[path = "chat/acces.rs"]
 mod acces;
@@ -40,6 +42,8 @@ mod fichiers;
 mod images;
 #[path = "chat/modeles.rs"]
 mod modeles;
+#[path = "chat/navigateur.rs"]
+mod navigateur;
 #[path = "chat/notifier.rs"]
 mod notifier;
 #[path = "chat/recettes.rs"]
@@ -612,7 +616,7 @@ async fn a_message_without_mention_reaches_the_default_agent_and_is_kept() {
     assert_eq!(frames[4]["text"], "Je réfléchis.");
     assert_eq!(
         frames[5]["activity"],
-        json!({ "kind": "tool", "id": "t1", "title": "Lecture du canevas", "status": "pending" })
+        json!({ "kind": "tool", "id": "t1", "title": "Lecture du canevas", "status": "pending", "category": "read" })
     );
     assert_eq!(frames[6]["activity"]["status"], "completed");
     assert_eq!(frames[6]["activity"]["title"], "Lecture du canevas");
@@ -708,6 +712,8 @@ async fn at_tous_wakes_everyone_but_the_author() {
 #[tokio::test]
 async fn an_agent_relays_to_another_with_the_message_format() {
     let e = env(two_agents()).await;
+    // Un échange aller et retour : l'écho cite encore Critique, le garde-fou l'arrête.
+    limit_relays(&e, 2);
     let mut c = e.join("Maître").await;
     // Le message mentionne aussi Critique : il le reçoit, lui aussi.
     c.say("@Assistant relaie à @Critique").await;
@@ -720,10 +726,16 @@ async fn an_agent_relays_to_another_with_the_message_format() {
         })
         .await;
     let h = e.quiet().await;
-    assert_eq!(texts(&h, "Assistant"), ["Je transmets à @Critique."]);
+    // La réponse de Critique revient à Assistant, qui l'avait demandée.
+    assert_eq!(
+        texts(&h, "Assistant"),
+        [
+            "Je transmets à @Critique.",
+            "Reçu : Reçu : Je transmets à @Critique. [modèle rapide] [modèle rapide]"
+        ]
+    );
     let last = texts(&h, "Critique").pop().unwrap();
     assert_eq!(last, relay["message"]["text"]);
-    assert!(messages(&h).len() <= 4, "pas de boucle : {h}");
 
     // Consigne au premier prompt, puis messages présentés `[fil] auteur : texte`.
     let consigne = |name: &str| {
@@ -731,15 +743,21 @@ async fn an_agent_relays_to_another_with_the_message_format() {
             "Tu es l'agent « {name} » du projet Binome « Projet test ». Participants : l'humain Maître et les agents Assistant, Critique. Pour t'adresser à quelqu'un, écris @Nom ; sans mention, ta réponse reste dans le fil sans réveiller personne."
         )
     };
+    let assistant = e.prompts_of("Assistant");
+    assert!(assistant[0][0].starts_with(&consigne("Assistant")));
+    // Critique, réveillé en même temps, a pu répondre avant qu'Assistant ne
+    // démarre : il l'apprend alors « pour information », et rien d'autre.
+    let mut recus = assistant[0][1..].to_vec();
+    recus.retain(|m| {
+        m != "Dit ici sans toi, pour information (n'y réponds pas) :\n[fil] Critique : Je transmets à @Critique."
+    });
+    assert_eq!(recus, ["[fil] Maître : @Assistant relaie à @Critique"]);
     assert_eq!(
-        e.prompts_of("Assistant"),
-        [vec![
-            consigne("Assistant"),
-            "[fil] Maître : @Assistant relaie à @Critique".to_string()
-        ]]
+        assistant[1].last().unwrap(),
+        "[fil] Critique : Reçu : Je transmets à @Critique. [modèle rapide]"
     );
     let critique: Vec<String> = e.prompts_of("Critique").concat();
-    assert_eq!(critique[0], consigne("Critique"));
+    assert!(critique[0].starts_with(&consigne("Critique")));
     assert!(critique.contains(&"[fil] Assistant : Je transmets à @Critique.".to_string()));
     assert!(critique.contains(&"[fil] Maître : @Assistant relaie à @Critique".to_string()));
     assert_eq!(
@@ -1746,6 +1764,7 @@ async fn an_agent_opens_a_channel_with_a_tool() {
 #[tokio::test]
 async fn an_agent_writes_in_the_main_channel_with_a_tool() {
     let e = env_mcp(two_agents()).await;
+    limit_relays(&e, 1);
     let mut c = e.join("Maître").await;
     // Dans un canal privé, la mention de Critique n'est pas lue : seul
     // Assistant reçoit la demande, et c'est lui qui écrit dans le fil.
@@ -1767,6 +1786,11 @@ async fn an_agent_writes_in_the_main_channel_with_a_tool() {
                 "Critique".to_string(),
                 "Reçu : @Critique salut [modèle rapide]".to_string()
             ),
+            (
+                "Binome".to_string(),
+                "Les agents ont échangé 1 messages sans toi : écris un message pour les relancer."
+                    .to_string()
+            ),
         ]
     );
     // La réponse de l'agent à sa demande retourne dans le canal de la demande.
@@ -1780,6 +1804,121 @@ async fn an_agent_writes_in_the_main_channel_with_a_tool() {
     // Le message de l'outil est bien celui de l'agent, présenté comme tel.
     let critique = e.prompts_of("Critique").concat();
     assert!(critique.contains(&"[fil] Assistant : @Critique salut".to_string()));
+}
+
+#[tokio::test]
+async fn an_answer_comes_back_to_the_agent_who_asked_and_the_exchange_ends() {
+    let e = env_mcp(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    let channel = c.open_channel(Some("Atelier"), &["a1"]).await;
+    let id = channel["id"].as_str().unwrap();
+    // « oubli » se répond sans mention : seule la demande fait revenir la réponse.
+    c.say_in(id, "outil:ecrire fil @Critique oubli").await;
+    c.expect(
+        "Assistant reçoit la réponse",
+        is_done_in("Assistant", "fil".to_string()),
+    )
+    .await;
+    c.expect("il conclut", |v| {
+        is_done_in("Assistant", "fil".to_string())(v)
+            && v["message"]["text"] == "Demandé puis oublié"
+    })
+    .await;
+    let h = e.quiet().await;
+    let fil: Vec<_> = in_channel(&h, "fil");
+    let voulu = [
+        ("Assistant", "@Critique oubli"),
+        ("Critique", "Demandé puis oublié"),
+        ("Assistant", "Demandé puis oublié"),
+    ];
+    assert_eq!(fil, voulu.map(|(a, t)| (a.to_string(), t.to_string())));
+}
+
+#[tokio::test]
+async fn an_agent_called_late_learns_what_was_said_and_who_is_there() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    c.say("@Assistant un").await;
+    c.expect("Assistant", is_message("Assistant", "done")).await;
+    c.say("@Critique deux").await;
+    c.expect("Critique", is_message("Critique", "done")).await;
+    c.say("@Critique trois").await;
+    c.expect("Critique", is_message("Critique", "done")).await;
+    e.set_agents(three_agents()).await;
+    c.say("@Assistant quatre").await;
+    c.expect("Assistant", is_message("Assistant", "done")).await;
+    c.say("@Assistant cinq").await;
+    c.expect("Assistant", is_message("Assistant", "done")).await;
+
+    let critique = e.prompts_of("Critique");
+    assert_eq!(
+        critique[0][1..],
+        [
+            "Dit ici sans toi, pour information (n'y réponds pas) :\n[fil] Maître : @Assistant un\n[fil] Assistant : Reçu : @Assistant un [modèle rapide]",
+            "[fil] Maître : @Critique deux"
+        ]
+    );
+    assert_eq!(critique[1], ["[fil] Maître : @Critique trois"]);
+    let assistant = e.prompts_of("Assistant");
+    assert_eq!(assistant[1].len(), 3, "{assistant:?}");
+    assert_eq!(
+        assistant[1][0],
+        "Les agents du projet sont maintenant : Assistant, Critique, Rédacteur."
+    );
+    assert!(assistant[1][1].contains("[fil] Critique : Reçu : @Critique trois"));
+    assert!(!assistant[1][1].contains("Assistant un"));
+    assert_eq!(assistant[2], ["[fil] Maître : @Assistant cinq"]);
+}
+
+#[tokio::test]
+async fn a_turn_is_told_step_by_step() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    c.say("raconte").await;
+    let frames = c.until("fini", is_message("Assistant", "done")).await;
+    let done = &frames.last().unwrap()["message"];
+    // Un paragraphe après chaque outil, et l'outil à sa place dans le texte.
+    assert_eq!(
+        done["text"],
+        "Je regarde le canevas.\n\nIl est vide. J'écris le plan.\n\nLe plan est prêt."
+    );
+    assert_eq!(
+        done["activities"],
+        json!([
+            {
+                "kind": "tool", "id": "r1", "title": "Lit le canevas", "status": "completed",
+                "category": "other", "detail": "Canevas vide", "at": 22
+            },
+            {
+                "kind": "tool", "id": "e1", "title": "Edit plan.md", "status": "completed",
+                "category": "edit", "detail": "plan.md\n- vide\n+ 1. Lire\n+ 2. Écrire", "at": 53
+            }
+        ])
+    );
+    let seen = frames.iter().filter(|f| f["type"] == "activity").count();
+    assert_eq!(
+        seen, 4,
+        "une notification qui ne change rien n'est pas rediffusée"
+    );
+}
+
+#[tokio::test]
+async fn binome_tools_do_not_wait_for_the_harness_permission() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    c.say("permission:mcp__binome__ajouter_note").await;
+    let frames = c.until("fini", is_message("Assistant", "done")).await;
+    assert!(frames.iter().all(|f| f["type"] != "permission"));
+    assert_eq!(frames.last().unwrap()["message"]["text"], "Autorisé");
+    // Lancer un programme se demande toujours, en clair.
+    c.say("permission:mcp__binome__lancer_recette").await;
+    let asked = c.expect("demande", |v| v["type"] == "permission").await;
+    assert_eq!(asked["title"], "Lance une recette");
+    c.say("permission:Bash").await;
+    c.send(json!({ "type": "permit", "requestId": asked["requestId"], "optionId": "refuser" }))
+        .await;
+    let asked = c.expect("demande", |v| v["type"] == "permission").await;
+    assert_eq!(asked["title"], "Bash");
 }
 
 /// `[hh:mm] suite` : l'heure sur cinq caractères, puis un espace.
@@ -1821,7 +1960,7 @@ async fn an_agent_lists_the_agents_with_a_tool() {
     let done = c.expect("réponse", is_message("Assistant", "done")).await;
     assert_eq!(
         done["message"]["text"],
-        "Outil : - Assistant : harness opencode, modèle par défaut (toi)\n- Critique : harness opencode, fort"
+        "Outil : - Assistant : harness opencode, modèle par défaut (toi)\n- Critique : harness opencode, fort, libre"
     );
 }
 
@@ -2188,6 +2327,11 @@ async fn the_mcp_server_speaks_json_rpc() {
             "lire_journal",
             "arreter_recette",
             "capturer_apercu",
+            "ouvrir_page",
+            "lire_page",
+            "agir_page",
+            "voir_page",
+            "fermer_navigateur",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -2526,6 +2670,27 @@ async fn the_read_tool_returns_the_latest_messages_of_a_channel() {
 }
 
 #[tokio::test]
+async fn an_agent_sees_who_is_busy_and_who_is_free() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    c.say("sois lent").await;
+    c.expect("au travail", |v| v["type"] == "chunk").await;
+    let (agents, _) = e.tool("a2", "lister_agents", json!({})).await;
+    assert!(
+        agents.starts_with("- Assistant : harness opencode, modèle par défaut, au travail\n"),
+        "{agents}"
+    );
+    // Son tour fini, il est de nouveau libre.
+    c.send(json!({ "type": "stop", "agentId": "a1" })).await;
+    e.quiet().await;
+    let (agents, _) = e.tool("a2", "lister_agents", json!({})).await;
+    assert!(
+        agents.starts_with("- Assistant : harness opencode, modèle par défaut, libre\n"),
+        "{agents}"
+    );
+}
+
+#[tokio::test]
 async fn the_list_tools_show_what_the_agent_can_reach() {
     let mut fort = agent("a2", "Critique");
     fort["model"] = json!("fort");
@@ -2540,7 +2705,7 @@ async fn the_list_tools_show_what_the_agent_can_reach() {
     assert!(!error);
     assert_eq!(
         agents,
-        "- Assistant : harness opencode, modèle par défaut\n- Critique : harness opencode, fort (toi)\n- Rédacteur : harness opencode, modèle par défaut"
+        "- Assistant : harness opencode, modèle par défaut, libre\n- Critique : harness opencode, fort (toi)\n- Rédacteur : harness opencode, modèle par défaut, libre"
     );
 
     let (alone, _) = e.tool("a1", "lister_canaux", json!({})).await;
@@ -3210,7 +3375,7 @@ async fn in_a_container_the_agent_reaches_the_engine_through_the_node_bridge() {
     let done = c.expect("réponse", is_message("Assistant", "done")).await;
     assert_eq!(
         done["message"]["text"],
-        "Outil : - Assistant : harness opencode, modèle par défaut (toi)\n- Critique : harness opencode, modèle par défaut"
+        "Outil : - Assistant : harness opencode, modèle par défaut (toi)\n- Critique : harness opencode, modèle par défaut, libre"
     );
     c.say("outil:ecrire fil coucou").await;
     c.expect("réponse", |v| {
@@ -3327,6 +3492,11 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "lire_journal",
             "arreter_recette",
             "capturer_apercu",
+            "ouvrir_page",
+            "lire_page",
+            "agir_page",
+            "voir_page",
+            "fermer_navigateur",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -4387,6 +4557,11 @@ async fn the_tool_list_depends_on_the_role() {
         "lire_journal",
         "arreter_recette",
         "capturer_apercu",
+        "ouvrir_page",
+        "lire_page",
+        "agir_page",
+        "voir_page",
+        "fermer_navigateur",
     ];
     let mut ordinary = common.to_vec();
     ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);
@@ -4465,7 +4640,7 @@ async fn the_agent_list_shows_who_is_duplicable_and_who_is_a_subagent() {
     .await;
     assert_eq!(
         e.ok("a1", "lister_agents", json!({})).await,
-        "- Chef : harness opencode, modèle par défaut (toi)\n- Ouvrier : harness opencode, fort — dupliquable\n- Scribe : harness opencode, modèle par défaut\n- Copie : harness opencode, fort — sous-agent de Chef (copie de Ouvrier)"
+        "- Chef : harness opencode, modèle par défaut (toi)\n- Ouvrier : harness opencode, fort — dupliquable, libre\n- Scribe : harness opencode, modèle par défaut, libre\n- Copie : harness opencode, fort — sous-agent de Chef (copie de Ouvrier), libre"
     );
     let copy = e.agents_now()[3]["id"].as_str().unwrap().to_string();
     let seen = e.ok(&copy, "lister_agents", json!({})).await;

@@ -352,6 +352,18 @@ export function removeObservation(doc: LoroDoc, id: string) {
   map(doc, "observations").delete(id);
 }
 
+/** Les sous-canevas de `parent`, par nom : l'ordre du document, lui, change
+ * d'un chargement à l'autre. */
+export function sousCanevas(p: ProjectJSON, parent: string): [string, CanvasJSON][] {
+  return Object.entries(p.canvases)
+    .filter(([, c]) => c.parent === parent)
+    .sort(([a, x], [b, y]) => x.name.localeCompare(y.name, "fr", { numeric: true }) || (a < b ? -1 : 1));
+}
+
+/** Combien d'éléments tient un canevas, sous-canevas compris. */
+export const contenuDe = (p: ProjectJSON, canevas: string) =>
+  Object.values(p.elements).filter((e) => canvasPath(p, e.canvas).includes(canevas)).length;
+
 /** Chemin du canevas principal jusqu'à `id`. */
 export function canvasPath(p: ProjectJSON, id: string): string[] {
   const path: string[] = [];

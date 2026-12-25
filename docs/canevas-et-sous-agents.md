@@ -20,7 +20,7 @@ Toute modification passe par `Room::edit` au nom de l'agent (acteur
 `kind: agent`, id et nom de l'agent) : elle est journalisée, diffusée en direct
 à tous les onglets et attribuée. Le résumé du journal est une courte phrase
 (« note ajoutée », « élément modifié », « élément supprimé », « sous-canevas
-créé »). Le mode d'écriture « suggestion » ne s'applique pas encore aux outils.
+créé »). Les écritures sont directes : l'humain les voit et les annule.
 
 **Désigner un canevas** (`canevas`, `parent`) : son id, ou son nom (insensible
 à la casse, espaces de bord ignorés) ; `root`, `principal` et « Canevas
@@ -211,10 +211,15 @@ touchés et de quoi annuler ces seules écritures.
   voir). Elle est gardée par navigateur et par canevas (`web/src/vues.ts`). Si
   rien n'est visible, un avis propose « Tout voir ».
 - **Annuler** (`web/src/annulation.ts`) : Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y, ses
-  propres gestes seulement ; un glissement est une seule étape ; ce que le moteur
+  propres gestes seulement, chacun son étape ; un glissement en est une, la frappe
+  d'un même texte aussi (moins de 800 ms entre deux touches) ; ce que le moteur
   pose à la demande de l'humain (modèle, fichier déposé) compte comme son geste.
-  Dans une carte, hors d'un champ, ces touches agissent aussi.
-- **Avis au bas du canevas** : une suppression s'annule sur place ; les écritures
+  Dans un champ ou devant une fenêtre, ces touches n'agissent pas sur le projet ;
+  dans une carte, hors d'un champ, si. Les boutons sont grisés quand il n'y a rien
+  à faire.
+- **Supprimer depuis la barre latérale** un sous-canevas ou une section qui
+  contient quelque chose demande confirmation, avec ce qui partirait.
+- **Avis en haut du canevas** : une suppression s'annule sur place ; les écritures
   d'un agent se suivent dans une ligne avec « Voir » (choisit ce qu'il a touché et
   y amène la vue) et « Annuler » (ses écritures de cette ligne, rien d'autre).
 
@@ -223,7 +228,7 @@ touchés et de quoi annuler ces seules écritures.
 - Réglages (globaux) : champ « Sous-agents par agent » (entier ≥ 0, défaut
   10), à côté de « Échanges entre agents avant pause » (`withSubagentLimit`
   dans `web/src/settings.ts`, même règle que `withRelayLimit` mais minimum 0).
-- Réglages du projet : colonne « Dupliquable » (case à cocher, libellé
+- Réglages du projet : « Dupliquable » dans la fiche de l'agent (case à cocher, libellé
   accessible « {nom} dupliquable ») pour les agents qui ne sont pas des
   sous-agents ; un sous-agent affiche à la place « sous-agent de {créateur} »
   et ne peut pas devenir l'agent par défaut. `addAgent` crée des agents non

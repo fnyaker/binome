@@ -364,3 +364,25 @@ describe("ordre et copie", () => {
     expect(Object.values(p.elements).filter((e) => e.canvas === auFond).map((e) => e.text)).toEqual(["au fond"]);
   });
 });
+
+describe("sousCanevas et contenuDe", () => {
+  const doc = project();
+  const [b, a] = ["Étape 10", "Étape 2"].map((n) => S.createSubcanvas(doc, S.ROOT_CANVAS, n, 0, 0).canvasId);
+  const [d, c] = ["Zinc", "Zinc"].map((n) => S.createSubcanvas(doc, a, n, 0, 0).canvasId).sort().reverse();
+  S.createNote(doc, c, 0, 0);
+  const p = () => doc.toJSON() as S.ProjectJSON;
+
+  it("rangent les sous-canevas par nom, toujours dans le même ordre", () => {
+    expect(S.sousCanevas(p(), S.ROOT_CANVAS).map(([id]) => id)).toEqual([a, b]);
+    // À nom égal, par id, quel que soit l'ordre du document.
+    const q = p();
+    expect(S.sousCanevas(q, a).map(([id]) => id)).toEqual([c, d]);
+    q.canvases = Object.fromEntries(Object.entries(q.canvases).reverse());
+    expect(S.sousCanevas(q, a).map(([id]) => id)).toEqual([c, d]);
+    expect(S.sousCanevas(q, a)[0][1].name).toBe("Zinc");
+  });
+
+  it("comptent les éléments d'un canevas, sous-canevas compris", () => {
+    expect([S.ROOT_CANVAS, a, b, c].map((id) => S.contenuDe(p(), id))).toEqual([5, 3, 0, 1]);
+  });
+});
