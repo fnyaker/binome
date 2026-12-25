@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 use binome_core::loro::{ExportMode, LoroDoc};
 use binome_core::protocol::{Channel, ChatMessage, MessageStatus};
 use binome_core::{Actor, ActorKind, ops};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -747,6 +747,18 @@ impl Journal {
         let mut out = self.latest_messages(Some(channel), limit)?;
         out.reverse();
         Ok(out)
+    }
+
+    /// L'id du dernier message de cet auteur, tous canaux confondus.
+    pub fn last_message_of(&self, author_id: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT id FROM messages WHERE author_id = ?1 ORDER BY rowid DESC LIMIT 1",
+                [author_id],
+                |r| r.get(0),
+            )
+            .optional()?)
     }
 
     /// Enregistre un nouveau message de la conversation.

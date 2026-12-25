@@ -33,6 +33,7 @@ mod bus;
 mod calme;
 mod cartes;
 mod chat;
+mod code;
 mod coffre;
 mod conversation;
 mod fichiers;
@@ -528,6 +529,7 @@ pub fn router(state: AppState) -> Router {
             "/api/acces/appareils/{id}",
             put(acces::api::permettre).delete(acces::api::revoquer),
         )
+        .merge(code::api::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))

@@ -167,6 +167,7 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(observation_tools());
     tools.extend(recettes::tool_list());
     tools.extend(navigateur::tool_list());
+    tools.extend(crate::code::outils::tool_list());
     if ordinary {
         tools.extend(subagent_tools());
     }
@@ -174,7 +175,7 @@ fn tool_list(ordinary: bool) -> Value {
 }
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 41] = [
+const LIBELLES: [(&str, &str); 44] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -214,6 +215,12 @@ const LIBELLES: [(&str, &str); 41] = [
     ("agir_page", "Agit dans la page de son navigateur"),
     ("voir_page", "Regarde la page de son navigateur"),
     ("fermer_navigateur", "Ferme son navigateur"),
+    (
+        "fichiers_modifies_par_humain",
+        "Regarde les fichiers que tu as changés",
+    ),
+    ("propositions", "Lit tes propositions"),
+    ("repondre_proposition", "Répond à ta proposition"),
     ("creer_sous_agent", "Crée un sous-agent"),
     ("tuer_sous_agent", "Arrête un sous-agent"),
 ];
@@ -499,10 +506,14 @@ async fn call_tool(
         {
             Some(outcome) => outcome,
             None => {
-                let rendu = match recettes::call(s, room, agent_id, other, args).await {
-                    Some(r) => Some(r),
-                    None => navigateur::call(s, room, agent_id, other, args).await,
-                };
+                let mut rendu = recettes::call(s, room, agent_id, other, args).await;
+                if rendu.is_none() {
+                    rendu = navigateur::call(s, room, agent_id, other, args).await;
+                }
+                if rendu.is_none() {
+                    let code = crate::code::outils::call(chat.code(), agent_id, other, args);
+                    rendu = code.await.map(|r| r.map(Into::into));
+                }
                 match rendu {
                     Some(Ok(rendu)) => {
                         image = rendu.png;
@@ -744,10 +755,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 39);
-        assert_eq!(names(true).len(), 41);
-        assert_eq!(names(true)[..39], names(false)[..]);
-        assert_eq!(names(true)[39..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 42);
+        assert_eq!(names(true).len(), 44);
+        assert_eq!(names(true)[..42], names(false)[..]);
+        assert_eq!(names(true)[42..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[13..19],
             [
@@ -780,7 +791,10 @@ mod tests {
                 "lire_page",
                 "agir_page",
                 "voir_page",
-                "fermer_navigateur"
+                "fermer_navigateur",
+                "fichiers_modifies_par_humain",
+                "propositions",
+                "repondre_proposition"
             ]
         );
         assert_eq!(

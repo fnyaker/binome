@@ -141,6 +141,7 @@ impl Room {
             navigateurs: Default::default(),
         });
         room.regler_fichiers();
+        room.regler_code();
         room.retenir_les_taches();
         Ok(room)
     }

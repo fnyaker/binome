@@ -33,6 +33,9 @@ impl Room {
                 self.taches_deplacees(actor, id, t.created);
             }
         }
+        let partie = touchees
+            .values()
+            .any(|t| t.deleted || t.fields.contains("manifeste"));
         let changees: Vec<(String, Carte, bool)> = self.read(|doc| {
             touchees
                 .into_iter()
@@ -43,12 +46,25 @@ impl Room {
         let surveiller = changees
             .iter()
             .any(|(_, c, _)| c.manifeste.a_des_fichiers());
+        // La surveillance du code suit la carte Code.
+        if changees.iter().any(|(_, c, _)| c.manifeste.code) {
+            self.chat().code().carte(true);
+        } else if partie && self.chat().code().a_une_carte() {
+            self.regler_code();
+        }
         for (id, carte, creee) in changees {
             self.code_changed(actor, &id, &carte, creee);
         }
         if surveiller {
             self.regler_fichiers();
         }
+    }
+
+    /// La carte Code est-elle là ? Le disque se surveille pour elle.
+    pub(crate) fn regler_code(&self) {
+        let cartes = self.read(binome_core::bus::cartes_du_projet);
+        let existe = cartes.iter().any(|c| c.manifeste.code);
+        self.chat().code().carte(existe);
     }
 
     fn code_changed(&self, actor: &Actor, id: &str, carte: &Carte, creee: bool) {

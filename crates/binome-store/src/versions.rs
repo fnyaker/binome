@@ -23,7 +23,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::{Result, Store, write_atomic};
+use crate::{Result, Store, StoreError, write_atomic};
 
 /// Le dossier des versions, dans celui du projet.
 pub const DOSSIER: &str = "versions";
@@ -365,13 +365,13 @@ impl Historique {
     }
 
     /// Tout ce que fait `f`, ou rien.
-    pub fn lot<T, E: From<rusqlite::Error>>(
-        &self,
-        f: impl FnOnce() -> Result<T, E>,
-    ) -> Result<T, E> {
-        let t = self.conn.unchecked_transaction()?;
+    pub fn lot<T, E: From<StoreError>>(&self, f: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
+        let t = self
+            .conn
+            .unchecked_transaction()
+            .map_err(StoreError::from)?;
         let out = f()?;
-        t.commit()?;
+        t.commit().map_err(StoreError::from)?;
         Ok(out)
     }
 

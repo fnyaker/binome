@@ -745,7 +745,10 @@ async fn a_tool_gathers_every_file_it_cites() {
         Activity::Tool { files, .. } => files,
         other => panic!("{other:?}"),
     };
-    assert_eq!(files(last_tool(&[start.clone()]).await), ["/projet/a.rs"]);
+    assert_eq!(
+        files(last_tool(std::slice::from_ref(&start)).await),
+        ["/projet/a.rs"]
+    );
     assert_eq!(
         files(last_tool(&[start, next]).await),
         ["/projet/a.rs", "/projet/b.rs", "/projet/c.rs"]
