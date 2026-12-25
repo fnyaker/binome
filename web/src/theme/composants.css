@@ -21,6 +21,9 @@ html {
 }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; }
+/* La page d'une carte respire ; une carte qui va d'un bord à l'autre écrit
+   `body { margin: 0 }`, comme les modèles livrés. */
+html[data-carte] body { margin: var(--space-16); }
 h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; overflow-wrap: anywhere; margin: 0; }
 h1 { font-size: var(--size-44); font-weight: 700; letter-spacing: -0.03em; line-height: 1.06; }
 h2 { font-size: var(--size-24); font-weight: 600; letter-spacing: -0.015em; line-height: 1.15; }
@@ -84,14 +87,75 @@ input, select, textarea {
 }
 textarea { min-height: 0; line-height: 1.45; }
 input:hover, select:hover, textarea:hover { border-color: var(--text-dim); }
+/* Cases et boutons radio : même forme partout, cochés = remplis et marqués (COL-06). */
 input[type="checkbox"], input[type="radio"] {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: none;
   min-height: 0;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
   padding: 0;
-  accent-color: var(--accent-ink);
+  border-radius: var(--space-4);
+  vertical-align: -4px;
+  cursor: pointer;
+}
+input[type="radio"] { border-radius: 50%; }
+input:is([type="checkbox"], [type="radio"]):checked {
+  background: var(--accent-surface);
+  color: var(--on-accent);
+  border-color: var(--accent-ink);
+}
+input[type="checkbox"]:checked::before {
+  content: "";
+  width: 5px;
+  height: 9px;
+  margin-top: -2px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+input[type="radio"]:checked::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+input:disabled, select:disabled, textarea:disabled { opacity: var(--disabled-opacity); cursor: default; }
+/* Listes déroulantes : le chevron du thème ; à la souris, le menu aussi, là où
+   le navigateur sait l'habiller. Au doigt, celui du système reste. */
+select {
+  appearance: none;
+  padding-right: var(--space-32);
+  text-overflow: ellipsis;
+  cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%);
+  background-size: 5px 5px;
+  background-position: right 17px center, right 12px center;
+  background-repeat: no-repeat;
+}
+@media (pointer: fine) {
+  @supports (appearance: base-select) {
+    select, ::picker(select) { appearance: base-select; }
+    select { align-items: center; overflow: hidden; white-space: nowrap; }
+    select::picker-icon { display: none; }
+    ::picker(select) {
+      margin: var(--space-4) 0;
+      padding: var(--space-4);
+      max-height: 320px;
+      color: var(--text);
+      background: var(--surface-1);
+      border: 1px solid var(--glass-line);
+      border-radius: var(--radius-menu);
+      box-shadow: var(--shadow-2);
+    }
+    option { padding: var(--space-8) var(--space-12); border-radius: var(--radius-menu-item); min-height: 0; }
+    option:is(:hover, :focus-visible) { background: var(--hover); outline: none; }
+    option:checked { font-weight: 600; background: var(--accent-wash); }
+    option::checkmark { order: 1; margin-left: auto; }
+  }
 }
 input[type="color"] { padding: var(--space-2); width: var(--control-h); cursor: pointer; }
+/* Barres de défilement fines, à l'encre du thème. */
+* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.icone { flex: none; display: block; }
 ::placeholder { color: var(--text-dim); opacity: 1; }
 
 /* ---- Tableau : en-têtes en étiquettes mono (TYP-06) ---- */

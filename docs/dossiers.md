@@ -19,7 +19,7 @@ Il existe à deux niveaux :
 
 | Niveau | Où | Effet |
 | --- | --- | --- |
-| Application | `extraFolders` de `reglages.json` (Réglages, rubrique « Dossiers ») | pour tous les projets |
+| Application | `extraFolders` de `reglages.json` (Réglages, rubrique « Dossiers et sauvegardes ») | pour tous les projets |
 | Projet | `extraFolders` de `project.json` (Réglages du projet, rubrique « Dossiers ») | s'ajoute à ceux de l'application ; un dossier du projet qui porte le nom d'un dossier de l'application le **remplace** dans ce projet |
 
 Chaque agent du projet a l'option `folders` : absente (défaut), il voit **tous
@@ -95,12 +95,12 @@ courant de la session.
 
 ## Interface
 
-Rubrique « Dossiers » dans les Réglages et dans les Réglages du projet :
+Rubrique « Dossiers et sauvegardes » des Réglages, « Dossiers » des Réglages du projet :
 ajouter (sélecteur de dossier), renommer, case « écriture », retirer. Dans les
 Réglages du projet, les dossiers de l'application apparaissent comme
-« hérités des réglages » (ou « remplacés par le projet ») ; la colonne
-« Dossiers » de la table des agents choisit « Tous » (les dossiers) ou une
-sélection ; la rubrique « Dossier de travail » choisit un dossier ou revient à
+« hérités des réglages » (ou « remplacés par le projet ») ; dans la
+fiche d'un agent, « Dossiers » choisit « Tous » (les dossiers) ou une
+sélection ; « Dossier de travail » choisit un dossier ou revient à
 `espace-agents`. En mode « Sur le PC, sans conteneur », la rubrique rappelle que
 les droits ne sont pas imposés.
 

@@ -46,7 +46,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Réseau des conteneurs (`network`) | `allowlist` | oui | oui |
 | Listes réseau cochées (`networkLists`) | `["fournisseur"]` | oui | oui |
 | Domaines autorisés, bloqués (`networkAllow`, `networkBlock`) | `[]` | oui | oui |
-| Contexte max (`contextMax`, jetons) | celui du modèle (Réglages, « Modèles »), sinon celui annoncé par le harness | oui | oui |
+| Contexte max (`contextMax`, jetons) | celui du modèle (Réglages, « Agents et modèles »), sinon celui annoncé par le harness | oui | oui |
 | Compacter à (`compactAt`, % du contexte max ; 0 : jamais) | celui du modèle, sinon 80 | oui | oui |
 | Secrets (`secrets`, noms seulement, § 7) | aucun | s'ajoutent (et remplacent ceux de même nom) | non (un secret du projet choisit ses agents) |
 | Raccourci d'arrêt d'urgence (`emergencyShortcut`) | `Ctrl+Shift+Backspace` | non | non |
@@ -80,10 +80,10 @@ Un changement d'un réglage qui touche la session (conteneurs, processeurs,
 mémoire, réseau, secrets) relance la session de l'agent à son prochain message, comme le
 réglage « Conteneurs » aujourd'hui.
 
-Interface : dans les Réglages du projet, la rubrique « Réglages hérités »
-choisit le niveau (« Projet », ou un agent) et montre pour chaque réglage sa
-valeur et sa source : « hérité de l'application (…) », « hérité du projet
-(…) » ou « remplacé », avec un bouton « Hériter » quand il est remplacé.
+Interface : dans les Réglages du projet, la rubrique « Comportement »
+choisit le niveau (« Projet », ou un agent) et range les réglages par thème.
+Chacun montre sa valeur et « Hérité » (l'infobulle dit d'où), ou « Remplacé »
+avec un bouton « Hériter ».
 
 ## 2. Approbations
 
@@ -157,7 +157,8 @@ un gestionnaire de tâches) arrêtent :
   processus tués, messages en cours `cancelled`, demandes d'autorisation
   closes, files vidées) et tous ses conteneurs, constructions d'image
   comprises ; ses recettes et son aperçu aussi, lancés par l'humain ou non ;
-- sur la liste des projets, ou avec le bouton « Toute l'application » : la
+- sur la liste des projets, ou avec le bouton « Toute l'application »
+  (« Tout » au pied de la barre latérale, là où la place manque) : la
   même chose pour tous les projets ouverts, et tous les conteneurs de Binome.
 
 Les conteneurs sont retrouvés par leur étiquette : chaque conteneur d'agent

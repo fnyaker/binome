@@ -91,7 +91,7 @@ dessine (voir [apercu.md](apercu.md)).
 
 ## 5. Interface
 
-« + Modèle » ouvre la bibliothèque : poser, ou effacer un modèle du projet ou
+« Modèle » ouvre la bibliothèque : poser, ou effacer un modèle du projet ou
 commun. « Réglages », sur une carte, montre ses paramètres, sa mise à jour et
 « Garder comme modèle » (du projet, ou de tous les projets).
 

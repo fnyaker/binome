@@ -23,7 +23,7 @@ pub fn page(p: &Page) -> String {
         format!(" data-theme=\"{}\"", echapper(t))
     });
     let mut tete = format!(
-        "<!doctype html>\n<html lang=\"fr\"{theme_attr}>\n<head>\n<meta charset=\"utf-8\">\n<title>{}</title>\n<link rel=\"stylesheet\" href=\"/binome.css\">\n",
+        "<!doctype html>\n<html lang=\"fr\" data-carte{theme_attr}>\n<head>\n<meta charset=\"utf-8\">\n<title>{}</title>\n<link rel=\"stylesheet\" href=\"/binome.css\">\n",
         echapper(p.titre)
     );
     let mut scripts = String::from("<script src=\"/pont.js\"></script>\n");
@@ -111,7 +111,7 @@ mod tests {
     fn the_page_loads_the_theme_the_bridge_and_the_code_in_order() {
         let etat = json!({ "ville": "Lyon" });
         let p = page(&exemple(&etat, &["chart.js", "d3.js"]));
-        let attendu = "<!doctype html>\n<html lang=\"fr\" data-theme=\"encre\">\n<head>\n<meta charset=\"utf-8\">\n<title>Météo &lt;ici&gt;</title>\n<link rel=\"stylesheet\" href=\"/binome.css\">\n<script>window.__binome = {\"carte\":\"c1\",\"etat\":{\"ville\":\"Lyon\"},\"lignes\":{\"html\":16,\"js\":19},\"parametres\":null,\"theme\":\"encre\",\"titre\":\"Météo \\u003cici>\"};</script>\n<script src=\"/pont.js\"></script>\n<script src=\"/bibliotheques/chart.js\"></script>\n<script src=\"/bibliotheques/d3.js\"></script>\n<style>\np { margin: 0 }\n</style>\n</head>\n<body>\n<p>Bonjour</p>\n<p>deux</p>\n<script>\nbinome.etat.lire();\nconsole.log(1);\n</script>\n</body>\n</html>\n";
+        let attendu = "<!doctype html>\n<html lang=\"fr\" data-carte data-theme=\"encre\">\n<head>\n<meta charset=\"utf-8\">\n<title>Météo &lt;ici&gt;</title>\n<link rel=\"stylesheet\" href=\"/binome.css\">\n<script>window.__binome = {\"carte\":\"c1\",\"etat\":{\"ville\":\"Lyon\"},\"lignes\":{\"html\":16,\"js\":19},\"parametres\":null,\"theme\":\"encre\",\"titre\":\"Météo \\u003cici>\"};</script>\n<script src=\"/pont.js\"></script>\n<script src=\"/bibliotheques/chart.js\"></script>\n<script src=\"/bibliotheques/d3.js\"></script>\n<style>\np { margin: 0 }\n</style>\n</head>\n<body>\n<p>Bonjour</p>\n<p>deux</p>\n<script>\nbinome.etat.lire();\nconsole.log(1);\n</script>\n</body>\n</html>\n";
         assert_eq!(p, attendu);
         // Les lignes annoncées sont bien celles du HTML et du JavaScript.
         let lignes: Vec<&str> = p.lines().collect();
@@ -125,7 +125,7 @@ mod tests {
         let mut e = exemple(&etat, &[]);
         e.theme = None;
         let p = page(&e);
-        assert!(p.contains("<html lang=\"fr\">\n"), "{p}");
+        assert!(p.contains("<html lang=\"fr\" data-carte>\n"), "{p}");
         assert!(p.contains("\"theme\":\"systeme\""), "{p}");
         // Sans bibliothèque, le code commence deux lignes plus haut.
         assert!(p.contains("\"lignes\":{\"html\":14,\"js\":17}"), "{p}");

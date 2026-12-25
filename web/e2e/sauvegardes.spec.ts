@@ -2,6 +2,8 @@ import { type Page, expect, test } from "@playwright/test";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { reglages } from "./rubriques";
+
 // Sauvegardes (docs/sauvegardes.md) : sauvegarder, se tromper, restaurer ;
 // un projet plus récent que Binome s'ouvre en lecture seule.
 
@@ -21,7 +23,7 @@ test("un projet revient à une sauvegarde", async ({ page }, info) => {
   await sections(page).fill("À garder");
   await sections(page).press("Enter");
 
-  await page.getByRole("button", { name: "Réglages", exact: true }).click();
+  await reglages(page, "Dossiers et sauvegardes");
   const projet = page.locator(`.sauvegardes details[data-projet='${nom}']`);
   await expect(projet.locator("summary")).toContainText("pas encore sauvegardé");
   await projet.locator("summary").click();
@@ -33,7 +35,7 @@ test("un projet revient à une sauvegarde", async ({ page }, info) => {
   await page.getByTitle("Nouvelle section").click();
   await expect(sections(page)).toHaveCount(2);
 
-  await page.getByRole("button", { name: "Réglages", exact: true }).click();
+  await reglages(page, "Dossiers et sauvegardes");
   await projet.locator("summary").click();
   await expect(projet.locator("li")).toHaveCount(1);
   await projet.locator("li").getByRole("button", { name: "Restaurer" }).click();
@@ -46,7 +48,7 @@ test("un projet revient à une sauvegarde", async ({ page }, info) => {
   await expect(sections(page)).toHaveValue("À garder");
 
   // L'état d'avant est là aussi ; effacer demande deux fois.
-  await page.getByRole("button", { name: "Réglages", exact: true }).click();
+  await reglages(page, "Dossiers et sauvegardes");
   await projet.locator("summary").click();
   const avant = projet.locator("li[data-raison='avant-restauration']");
   await expect(avant).toContainText("avant une restauration");

@@ -1,23 +1,39 @@
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, type JSX, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 
 import { type ModeleInfo, actorColor, api } from "../api";
 import { MODES_RESEAU_CARTES, type ModeReseau, modeCanevas } from "../cartes/droits";
-import { TYPES } from "../cartes/liste";
+import { TYPES, iconeDe } from "../cartes/liste";
 import { doigt, etroite } from "../ecran";
-import { fichiersDe, imagesDe, nomCollage, placesDepot, porteDesFichiers } from "../fichiers";
-import { CAMERA_DEPART, type Camera, type Point, creerGestes, toutVoir, zoomer } from "../gestes";
+import { fichiersDe, imagesDe, nomCollage, porteDesFichiers } from "../fichiers";
+import { type Boite, CAMERA_DEPART, type Camera, type Point, creerGestes, toutVoir, zoomer } from "../gestes";
+import { compter } from "../mots";
 import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
+import { montrer, placeLibre, placesLibres } from "../place";
 import * as S from "../schema";
 import { ProjectSync } from "../sync";
+import ActionsCarte from "./ActionsCarte";
 import Bibliotheque from "./Bibliotheque";
 import { apercuDe } from "../apercu";
 import ApercuVue from "./ApercuVue";
 import CarteVue from "./CarteVue";
 import Chemin from "./Chemin";
 import EditeurCarte from "./EditeurCarte";
+import Icone, { type NomIcone } from "./Icone";
+import MenuBouton from "./MenuBouton";
 import NotifierAgent from "./NotifierAgent";
 import ReglagesCarte from "./ReglagesCarte";
 import { creerListeModeles } from "./listeModeles";
+import "../canevas.css";
+
+/** Ce que la barre d'outils flottante prend en bas de la vue, hors téléphone. */
+const DOCK_PX = 72;
+const NOTE = { w: 220, h: 140 };
+const SOUS_CANEVAS = { w: 220, h: 130 };
+const CARTE = { w: S.CARTE_LARGEUR, h: S.CARTE_HAUTEUR };
+/** Un modèle de canevas ne dit pas sa taille : celle du plus grand modèle livré. */
+const MODELE_CANEVAS = { w: 1040, h: 620 };
+/** En deçà, les actions d'une carte ne tiennent plus à côté de son titre. */
+const CARTE_ETROITE = 320;
 
 // Une caméra par canevas, conservée quand on navigue entre canevas.
 const cameras = new Map<string, Camera>();
@@ -54,8 +70,10 @@ export default function Canvas(props: {
   /** La caméra qui montre tout le canevas. */
   const ensemble = () => {
     const r = viewport.getBoundingClientRect();
-    return toutVoir(ids().map((id) => st.elements[id]), r.width, r.height);
+    return toutVoir(boites(), r.width, r.height - bas());
   };
+  const boites = (): Boite[] => ids().map((id) => st.elements[id]);
+  const bas = () => (etroite() ? 0 : DOCK_PX);
 
   // Changement de canevas : on restaure sa caméra et on annonce sa présence.
   createEffect(
@@ -72,17 +90,12 @@ export default function Canvas(props: {
     ),
   );
 
-  const ids = createMemo(() =>
-    Object.keys(st.elements).filter((id) => st.elements[id].canvas === props.canvasId),
-  );
+  const ids = createMemo(() => Object.keys(st.elements).filter((id) => st.elements[id].canvas === props.canvasId));
   const cursors = createMemo(() =>
-    Object.values(sync.peers()).filter(
-      (p) => p.state?.canvas === props.canvasId && p.state.x !== undefined,
-    ),
+    Object.values(sync.peers()).filter((p) => p.state?.canvas === props.canvasId && p.state.x !== undefined),
   );
   const selectionColor = (id: string) =>
-    Object.values(sync.peers()).find((p) => p.state?.canvas === props.canvasId && p.state.selected === id)
-      ?.actor;
+    Object.values(sync.peers()).find((p) => p.state?.canvas === props.canvasId && p.state.selected === id)?.actor;
 
   // ---- Coordonnées --------------------------------------------------------
 
@@ -93,7 +106,16 @@ export default function Canvas(props: {
   };
   const viewCenter = () => {
     const r = viewport.getBoundingClientRect();
-    return toWorld(r.left + r.width / 2, r.top + r.height / 2);
+    return toWorld(r.left + r.width / 2, r.top + (r.height - bas()) / 2);
+  };
+  /** Une place pour un nouvel élément, sans rien couvrir, et amenée dans la vue ;
+   * sans point donné, au centre. */
+  const placer = (taille: { w: number; h: number }, voulu?: Point) => {
+    const c = viewCenter();
+    const p = placeLibre(boites(), { ...taille, ...(voulu ?? { x: c.x - taille.w / 2, y: c.y - taille.h / 2 }) });
+    const r = viewport.getBoundingClientRect();
+    setCam(montrer(cam(), { ...taille, ...p }, { w: r.width, h: r.height, bas: bas() }));
+    return p;
   };
 
   // ---- Pan, zoom, création ----------------------------------------------
@@ -175,7 +197,8 @@ export default function Canvas(props: {
     setCam(zoomer(cam(), r.width / 2, r.height / 2, cam().z * facteur, 0.1));
   };
 
-  const addNote = (x: number, y: number) => {
+  const addNote = (voulu?: Point) => {
+    const { x, y } = placer(NOTE, voulu);
     let id = "";
     sync.edit((d) => (id = S.createNote(d, props.canvasId, x, y)), "nouvelle note");
     setFocusId(id);
@@ -184,23 +207,22 @@ export default function Canvas(props: {
   const onDblClick = (e: MouseEvent) => {
     if (!isBackground(e.target)) return;
     const w = toWorld(e.clientX, e.clientY);
-    addNote(w.x - 110, w.y - 20);
+    addNote({ x: w.x - 110, y: w.y - 20 });
   };
   const addSubcanvas = () => {
-    const c = viewCenter();
-    sync.edit(
-      (d) => S.createSubcanvas(d, props.canvasId, "Sous-canevas", c.x - 110, c.y - 65),
-      "nouveau sous-canevas",
-    );
+    const { x, y } = placer(SOUS_CANEVAS);
+    let id = "";
+    sync.edit((d) => (id = S.createSubcanvas(d, props.canvasId, "Sous-canevas", x, y).portal), "nouveau sous-canevas");
+    select(id);
   };
 
   // ---- Cartes ---------------------------------------------------------------
 
   const [codeDe, setCodeDe] = createSignal<string | null>(null);
   const addCarte = () => {
-    const c = viewCenter();
+    const { x, y } = placer(CARTE);
     let id = "";
-    sync.edit((d) => (id = S.createCarte(d, props.canvasId, c.x - S.CARTE_LARGEUR / 2, c.y - S.CARTE_HAUTEUR / 2)), "nouvelle carte");
+    sync.edit((d) => (id = S.createCarte(d, props.canvasId, x, y)), "nouvelle carte");
     select(id);
     setCodeDe(id);
   };
@@ -208,8 +230,7 @@ export default function Canvas(props: {
   const [bibliotheque, setBibliotheque] = createSignal(false);
   const [reglagesDe, setReglagesDe] = createSignal<string | null>(null);
   const poserModele = async (m: ModeleInfo) => {
-    const c = viewCenter();
-    const place = m.canevas ? c : { x: c.x - m.largeur / 2, y: c.y - m.hauteur / 2 };
+    const place = placer(m.canevas ? MODELE_CANEVAS : { w: m.largeur, h: m.hauteur });
     const { elements } = await api.modeles.poser(sync.projectId, m, { canevas: props.canvasId, ...place });
     setBibliotheque(false);
     select(elements[0] ?? null);
@@ -244,9 +265,9 @@ export default function Canvas(props: {
 
   // ---- Déposer, coller ------------------------------------------------------
 
-  /** Copie les fichiers dans le dossier de travail, une carte chacun, en cascade à partir de (x, y). */
+  /** Copie les fichiers dans le dossier de travail, une carte chacun, côte à côte à partir de (x, y). */
   const deposer = (fichiers: File[], x: number, y: number, nom: (f: File) => string = (f) => f.name) => {
-    const places = placesDepot(x, y, fichiers.length);
+    const places = placesLibres(boites(), { x, y, ...CARTE }, fichiers.length);
     setAvisDepot(null);
     fichiers.forEach((f, i) => {
       api
@@ -261,7 +282,7 @@ export default function Canvas(props: {
     setSurvol(true);
   };
   const onDragLeave = (e: DragEvent) => {
-    if (!(e.relatedTarget instanceof Node && viewport.contains(e.relatedTarget))) setSurvol(false);
+    if (!(e.relatedTarget instanceof Node && (e.currentTarget as Node).contains(e.relatedTarget))) setSurvol(false);
   };
   const onDrop = (e: DragEvent) => {
     setSurvol(false);
@@ -297,7 +318,7 @@ export default function Canvas(props: {
 
   const onKey = (e: KeyboardEvent) => {
     const editing = enSaisie();
-    if (e.key === "Escape" && agrandie() && !document.querySelector('[role="dialog"]')) {
+    if (e.key === "Escape" && agrandie() && !document.querySelector('[role="dialog"], .menu-volet')) {
       e.preventDefault();
       reduire();
       return;
@@ -332,154 +353,249 @@ export default function Canvas(props: {
 
   // ---- Rendu ----------------------------------------------------------------
 
-  return (
-    <div class="canvas-area">
-      <div class="toolbar">
-        <Chemin sync={sync} canvasId={props.canvasId} onNavigate={props.onNavigate} />
-        <Observations sync={sync} cible={{ canvas: props.canvasId }} agents={props.agents} prefixe="canevas " />
-        {/* Sur téléphone, la vue ne bouge pas quand cette ligne paraît : la barre est en bas. */}
-        <Show when={etroite() ? choisie() : doigt()}>
-          <div class="gestes-element" role="group" aria-label="Élément choisi">
-            <Show when={etroite()}>
-              <button onClick={() => props.onOuvrir(selected()!)}>Ouvrir</button>
-            </Show>
-            <button aria-pressed={deplacer()} disabled={!choisie()} onClick={() => setDeplacer((d) => !d)}>
-              Déplacer
-            </button>
-          </div>
-        </Show>
-        <div class="tools">
-          <NotifierAgent sync={sync} agents={props.agents} />
-          <button onClick={() => { const c = viewCenter(); addNote(c.x - 110, c.y - 70); }}>+ Note</button>
-          <button onClick={addSubcanvas}>+ Sous-canevas</button>
-          <button onClick={addCarte}>+ Carte</button>
-          <button onClick={() => setBibliotheque(true)}>+ Modèle</button>
-          <label class="reseau-cartes small">
-            Réseau des cartes
-            <select value={reseauDuCanevas()} onChange={(e) => reglerReseau(e.currentTarget.value)}>
-              <option value="">hérité</option>
-              <For each={MODES_RESEAU_CARTES}>{(m) => <option value={m.valeur}>{m.libelle}</option>}</For>
-            </select>
-          </label>
-          <Show when={reseauEffectif() === "all"}>
-            <span class="observed-tag" title="Toutes les cartes de ce canevas joignent les origines de leur manifeste.">
-              Réseau des cartes : libre
-            </span>
-          </Show>
-          {/* Toujours là : s'il apparaissait avec la sélection, la barre passerait
-              à la ligne et le canevas bougerait sous un clic en cours. */}
-          <button
-            class="ask-agent"
-            aria-label="Demander à l'agent"
-            disabled={!selected() || !st.elements[selected()!]}
-            onClick={props.onAsk}
-          >
-            Demander à l'agent
-          </button>
-          <Show
-            when={etroite() || doigt()}
-            fallback={
-              <button class="ghost mono" title="Recentrer" onClick={() => setCam(CAMERA_DEPART)}>
-                {Math.round(cam().z * 100)} %
-              </button>
-            }
-          >
-            {/* Sans clavier, pas de Ctrl+Z. */}
-            <button onClick={() => sync.undo.undo()}>Annuler</button>
-            <button onClick={() => sync.undo.redo()}>Rétablir</button>
-          </Show>
-        </div>
-      </div>
+  const demandable = () => (
+    <button
+      class="ask-agent"
+      aria-label="Demander à l'agent"
+      title="Demander à l'agent"
+      disabled={!choisie()}
+      onClick={props.onAsk}
+    >
+      <Icone nom="agent" />
+      <span class="long">Demander à l'agent</span>
+      <span class="court">Demander</span>
+    </button>
+  );
+  const Outil = (p: { nom: NomIcone; libelle: string; action: () => void }) => (
+    <button aria-label={`+ ${p.libelle}`} title={p.libelle} onClick={p.action}>
+      <Icone nom={p.nom} />
+      <span>{p.libelle}</span>
+    </button>
+  );
+  const Historique = () => (
+    <div class="commandes" role="group" aria-label="Historique">
+      <button class="icon" aria-label="Annuler" title="Annuler (Ctrl+Z)" onClick={() => sync.undo.undo()}>
+        <Icone nom="annuler" />
+      </button>
+      <button class="icon" aria-label="Rétablir" title="Rétablir (Ctrl+Maj+Z)" onClick={() => sync.undo.redo()}>
+        <Icone nom="retablir" />
+      </button>
+    </div>
+  );
+  const observe = () => observationsDe(st.observations, { canvas: props.canvasId });
 
-      <div
-        ref={viewport}
-        class="viewport"
-        classList={{ agrandi: !!agrandie(), survol: survol() }}
-        style={{
-          "background-position": `${cam().x}px ${cam().y}px`,
-          "background-size": `${24 * cam().z}px ${24 * cam().z}px`,
-        }}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onDblClick={onDblClick}
-        onClick={onClick}
-        onContextMenu={(e) => parDoigt && !agrandie() && e.preventDefault()}
-        onDragOver={onDragOver}
-        onDragLeave={onDragLeave}
-        onDrop={onDrop}
-      >
-        <div
-          class="world"
-          style={{ transform: agrandie() ? "none" : `translate(${cam().x}px, ${cam().y}px) scale(${cam().z})` }}
-        >
-          <For each={ids()}>
-            {(id) => (
-              <Element
-                sync={sync}
-                id={id}
-                zoom={cam().z}
-                selected={selected() === id}
-                saisi={saisi() === id}
-                deplacable={deplacer() && selected() === id}
-                remote={selectionColor(id)}
-                autofocus={focusId() === id}
-                onSelect={() => select(id)}
-                onEnter={props.onNavigate}
-                agents={props.agents}
-                onCode={() => setCodeDe(id)}
-                onReglages={() => setReglagesDe(id)}
-                modeles={modeles.latest ?? []}
-                agrandie={agrandie() === id}
-                onAgrandir={() => basculerAgrandie(id)}
-                onPleinEcran={() => pleinEcran(id)}
-                onEchap={reduire}
-              />
+  return (
+    <>
+      <div class="canvas-area">
+        <div class="canevas-barre">
+          <Chemin sync={sync} canvasId={props.canvasId} onNavigate={props.onNavigate} />
+          <Show when={observe().length > 0}>
+            <Temoin
+              nom="oeil"
+              libelle={observe()
+                .map(([, o]) => `Canevas ${libelleObservation(o, props.agents)}`)
+                .join(", ")}
+            />
+          </Show>
+          <Show when={reseauEffectif() === "all"}>
+            <Temoin nom="reseau" libelle="Réseau des cartes : libre" />
+          </Show>
+          <Show when={!etroite()}>
+            <Historique />
+          </Show>
+          <NotifierAgent sync={sync} agents={props.agents} />
+          <MenuBouton icone="points" libelle="Options du canevas">
+            {() => (
+              <>
+                <fieldset class="reseau-cartes">
+                  <legend class="etiquette">Réseau des cartes</legend>
+                  <For each={[{ valeur: "", libelle: "hérité" }, ...MODES_RESEAU_CARTES]}>
+                    {(m) => (
+                      <label class="menu-ligne">
+                        <input
+                          type="radio"
+                          name="reseau-cartes"
+                          checked={reseauDuCanevas() === m.valeur}
+                          onChange={() => reglerReseau(m.valeur)}
+                        />
+                        {m.libelle}
+                      </label>
+                    )}
+                  </For>
+                </fieldset>
+                <Show when={observe().length > 0}>
+                  <div class="menu-observations">
+                    <span class="etiquette">Observations</span>
+                    <Observations
+                      sync={sync}
+                      cible={{ canvas: props.canvasId }}
+                      agents={props.agents}
+                      prefixe="canevas "
+                    />
+                  </div>
+                </Show>
+              </>
             )}
-          </For>
-          <For each={cursors()}>
-            {(p) => (
-              <div
-                class="cursor"
-                style={{
-                  transform: `translate(${p.state!.x}px, ${p.state!.y}px) scale(${1 / cam().z})`,
-                  "--c": actorColor(p.actor.id),
-                }}
-              >
-                <svg width="16" height="16" viewBox="0 0 16 16">
-                  <path d="M1 1 L14 7 L8 8.5 L6 14 Z" fill="var(--c)" stroke="var(--ground)" stroke-width="1" />
-                </svg>
-                <span class="cursor-name">{p.actor.name}</span>
-              </div>
-            )}
-          </For>
+          </MenuBouton>
         </div>
-        <Show when={ids().length === 0}>
-          <div class="empty-hint">
-            {doigt()
-              ? "« + Note » pose une première note."
-              : "Double-clique n'importe où pour poser une note, ou dépose un fichier."}
+
+        <div class="canevas-scene" onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+          <div
+            ref={viewport}
+            class="viewport"
+            classList={{ agrandi: !!agrandie(), survol: survol() }}
+            style={{
+              "background-position": `${cam().x}px ${cam().y}px`,
+              "background-size": `${24 * cam().z}px ${24 * cam().z}px`,
+            }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onDblClick={onDblClick}
+            onClick={onClick}
+            onContextMenu={(e) => parDoigt && !agrandie() && e.preventDefault()}
+          >
+            <div
+              class="world"
+              style={{ transform: agrandie() ? "none" : `translate(${cam().x}px, ${cam().y}px) scale(${cam().z})` }}
+            >
+              <For each={ids()}>
+                {(id) => (
+                  <Element
+                    sync={sync}
+                    id={id}
+                    zoom={cam().z}
+                    selected={selected() === id}
+                    saisi={saisi() === id}
+                    deplacable={deplacer() && selected() === id}
+                    remote={selectionColor(id)}
+                    autofocus={focusId() === id}
+                    onSelect={() => select(id)}
+                    onEnter={props.onNavigate}
+                    agents={props.agents}
+                    onCode={() => setCodeDe(id)}
+                    onReglages={() => setReglagesDe(id)}
+                    modeles={modeles.latest ?? []}
+                    agrandie={agrandie() === id}
+                    onAgrandir={() => basculerAgrandie(id)}
+                    onPleinEcran={() => pleinEcran(id)}
+                    onEchap={reduire}
+                  />
+                )}
+              </For>
+              <For each={cursors()}>
+                {(p) => (
+                  <div
+                    class="cursor"
+                    style={{
+                      transform: `translate(${p.state!.x}px, ${p.state!.y}px) scale(${1 / cam().z})`,
+                      "--c": actorColor(p.actor.id),
+                    }}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 16 16">
+                      <path d="M1 1 L14 7 L8 8.5 L6 14 Z" fill="var(--c)" stroke="var(--ground)" stroke-width="1" />
+                    </svg>
+                    <span class="cursor-name">{p.actor.name}</span>
+                  </div>
+                )}
+              </For>
+            </div>
+            <Show when={ids().length === 0}>
+              <div class="empty-hint">
+                <h2>Ce canevas est vide</h2>
+                <div class="premiers-pas">
+                  <PremierPas
+                    nom="note"
+                    titre="Écrire une note"
+                    detail="Une idée, une question"
+                    action={() => addNote()}
+                  />
+                  <PremierPas
+                    nom="modele"
+                    titre="Choisir un modèle"
+                    detail="Kanban, tableau, idées"
+                    action={() => setBibliotheque(true)}
+                  />
+                  <PremierPas
+                    nom="carte"
+                    titre="Créer une carte"
+                    detail="En HTML, CSS et JavaScript"
+                    action={addCarte}
+                  />
+                </div>
+                <Show when={!doigt()}>
+                  <p class="mono small">Double-clic : une note · Fichier déposé : une carte</p>
+                </Show>
+              </div>
+            </Show>
+            <Show when={avisDepot()}>
+              <p class="avis-depot error small" role="alert">
+                {avisDepot()}
+                <button class="icon" aria-label="Fermer" onClick={() => setAvisDepot(null)}>
+                  <Icone nom="fermer" taille={14} />
+                </button>
+              </p>
+            </Show>
           </div>
-        </Show>
-        <Show when={(etroite() || doigt()) && !agrandie()}>
-          <div class="boutons-zoom" role="group" aria-label="Vue">
-            <button aria-label="Agrandir la vue" onClick={() => zoomerAuCentre(1.5)}>+</button>
-            <button aria-label="Réduire la vue" onClick={() => zoomerAuCentre(1 / 1.5)}>−</button>
-            <button aria-label="Tout voir" onClick={() => setCam(ensemble())}>
-              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M2 6V2h4M12 2h4v4M16 12v4h-4M6 16H2v-4" />
-              </svg>
-            </button>
-          </div>
-        </Show>
-        <Show when={avisDepot()}>
-          <p class="avis-depot error small" role="alert">
-            {avisDepot()}
-            <button class="icon" aria-label="Fermer" onClick={() => setAvisDepot(null)}>
-              ×
-            </button>
-          </p>
-        </Show>
+          <Show when={!agrandie()}>
+            {/* Flottante : la vue ne bouge pas quand elle paraît. */}
+            <Show when={(etroite() || doigt()) && choisie()}>
+              <div class="gestes-element" role="group" aria-label="Élément choisi">
+                <Show when={etroite()}>
+                  <button onClick={() => props.onOuvrir(selected()!)}>
+                    <Icone nom="agrandir" />
+                    Ouvrir
+                  </button>
+                </Show>
+                <button aria-pressed={deplacer()} onClick={() => setDeplacer((d) => !d)}>
+                  <Icone nom="deplacer" />
+                  Déplacer
+                </button>
+              </div>
+            </Show>
+            <div class="canevas-bas">
+              <div class="dock" role="toolbar" aria-label="Ajouter au canevas">
+                <Outil nom="note" libelle="Note" action={() => addNote()} />
+                <Outil nom="carte" libelle="Carte" action={addCarte} />
+                <Outil nom="modele" libelle="Modèle" action={() => setBibliotheque(true)} />
+                <Outil nom="sousCanevas" libelle="Sous-canevas" action={addSubcanvas} />
+                {demandable()}
+              </div>
+              <Show when={etroite()}>
+                <Historique />
+              </Show>
+              <div class="commandes zoom" role="group" aria-label="Vue">
+                <button
+                  class="icon"
+                  aria-label="Réduire la vue"
+                  title="Réduire la vue"
+                  onClick={() => zoomerAuCentre(1 / 1.25)}
+                >
+                  <Icone nom="moins" />
+                </button>
+                <button
+                  class="zoom-taux mono"
+                  aria-label="Recentrer"
+                  title="Recentrer"
+                  onClick={() => setCam(CAMERA_DEPART)}
+                >
+                  {Math.round(cam().z * 100)} %
+                </button>
+                <button
+                  class="icon"
+                  aria-label="Agrandir la vue"
+                  title="Agrandir la vue"
+                  onClick={() => zoomerAuCentre(1.25)}
+                >
+                  <Icone nom="plus" />
+                </button>
+                <button class="icon" aria-label="Tout voir" title="Tout voir" onClick={() => setCam(ensemble())}>
+                  <Icone nom="plein" />
+                </button>
+              </div>
+            </div>
+          </Show>
+        </div>
       </div>
       <Show when={bibliotheque()}>
         <Bibliotheque
@@ -505,9 +621,24 @@ export default function Canvas(props: {
       <Show when={codeDe() && st.elements[codeDe()!]}>
         <EditeurCarte sync={sync} id={codeDe()!} onClose={() => setCodeDe(null)} />
       </Show>
-    </div>
+    </>
   );
 }
+
+/** Ce que la barre signale du canevas ; « Options du canevas » permet d'y agir. */
+const Temoin = (props: { nom: NomIcone; libelle: string }) => (
+  <span class="temoin" role="img" aria-label={props.libelle} title={props.libelle}>
+    <Icone nom={props.nom} taille={16} />
+  </span>
+);
+
+const PremierPas = (props: { nom: NomIcone; titre: string; detail: string; action: () => void }) => (
+  <button onClick={props.action}>
+    <Icone nom={props.nom} taille={20} />
+    <strong>{props.titre}</strong>
+    <span class="muted small">{props.detail}</span>
+  </button>
+);
 
 /** Déplace ou redimensionne un élément selon le chemin du pointeur, en pixels :
  * une écriture par image au plus. */
@@ -551,12 +682,13 @@ function Element(props: {
 }) {
   const { sync } = props;
   const el = () => sync.state.elements[props.id];
-  const setText = (v: string) =>
-    sync.edit((d) => S.childText(d, "elements", props.id, "text").update(v));
+  const setText = (v: string) => sync.edit((d) => S.childText(d, "elements", props.id, "text").update(v));
 
   const drag = (e: PointerEvent, mode: "move" | "resize") => {
     // Une carte agrandie ne se déplace ni ne se redimensionne ; au doigt, c'est le canevas qui décide.
     if (e.button !== 0 || props.agrandie || e.pointerType === "touch") return;
+    // Le titre et les actions de l'en-tête gardent leurs clics.
+    if ((e.target as Element).closest("input, button, .menu-volet")) return;
     e.preventDefault();
     e.stopPropagation();
     props.onSelect();
@@ -584,13 +716,45 @@ function Element(props: {
     const t = el()?.target;
     return t ? Object.values(sync.state.elements).filter((e) => e.canvas === t).length : 0;
   };
+  // Au doigt, des cibles de 44 px ne tiennent pas dans un en-tête à l'échelle du canevas.
+  const repliees = () => !props.agrandie && (doigt() || el().w < CARTE_ETROITE);
+  const EnTete = (p: { children: JSX.Element }) => (
+    <div
+      class="handle"
+      onPointerDown={(e) => drag(e, "move")}
+      onDblClick={() => el().target && props.onEnter(el().target!)}
+    >
+      <Icone nom={iconeDe(el())} taille={16} />
+      <Show when={el().kind === "carte"} fallback={<span class="etiquette">{TYPES[el().kind] ?? TYPES.note}</span>}>
+        <input
+          class="carte-titre"
+          aria-label="Titre de la carte"
+          title={el().text}
+          placeholder="Sans titre"
+          value={el().text}
+          onInput={(e) => setText(e.currentTarget.value)}
+        />
+      </Show>
+      {p.children}
+    </div>
+  );
+  /** Ce que les deux sortes de cartes ont en commun. */
+  const communs = {
+    entete: (actions: JSX.Element) => <EnTete>{actions}</EnTete>,
+    onSupprimer: remove,
+  };
 
   return (
     <Show when={el()}>
       <div
         class={`element ${el().kind}`}
         data-id={props.id}
-        classList={{ selected: props.selected, agrandie: props.agrandie, saisi: props.saisi, deplacable: props.deplacable }}
+        classList={{
+          selected: props.selected,
+          agrandie: props.agrandie,
+          saisi: props.saisi,
+          deplacable: props.deplacable,
+        }}
         // Agrandie, la carte garde sa place dans le canevas mais en occupe tout le cadre.
         style={
           props.agrandie
@@ -614,26 +778,6 @@ function Element(props: {
           </span>
         </Show>
         <Observations sync={sync} cible={{ element: props.id }} agents={props.agents} prefixe="" />
-        <div
-          class="handle"
-          onPointerDown={(e) => drag(e, "move")}
-          onDblClick={() => el().target && props.onEnter(el().target!)}
-        >
-          <span class="etiquette">{TYPES[el().kind] ?? TYPES.note}</span>
-          <Show when={el().kind === "carte"}>
-            <input
-              class="carte-titre"
-              aria-label="Titre de la carte"
-              value={el().text}
-              onPointerDown={(e) => e.stopPropagation()}
-              onInput={(e) => setText(e.currentTarget.value)}
-            />
-          </Show>
-          <button class="icon" title="Supprimer" onPointerDown={(e) => e.stopPropagation()} onClick={remove}>
-            ×
-          </button>
-        </div>
-
         <Show
           when={el().kind !== "carte"}
           fallback={
@@ -641,6 +785,8 @@ function Element(props: {
               when={!apercuDe(el())}
               fallback={
                 <ApercuVue
+                  {...communs}
+                  repliees={repliees()}
                   sync={sync}
                   id={props.id}
                   onReglages={props.onReglages}
@@ -650,47 +796,59 @@ function Element(props: {
                 />
               }
             >
-            <CarteVue
-              sync={sync}
-              id={props.id}
-              onCode={props.onCode}
-              onReglages={props.onReglages}
-              modeles={props.modeles}
-              agrandie={props.agrandie}
-              onAgrandir={props.onAgrandir}
-              onPleinEcran={props.onPleinEcran}
-              onEchap={props.onEchap}
-            />
+              <CarteVue
+                {...communs}
+                repliees={repliees()}
+                sync={sync}
+                id={props.id}
+                onCode={props.onCode}
+                onReglages={props.onReglages}
+                modeles={props.modeles}
+                agrandie={props.agrandie}
+                onAgrandir={props.onAgrandir}
+                onPleinEcran={props.onPleinEcran}
+                onEchap={props.onEchap}
+              />
             </Show>
           }
         >
-        <Show
-          when={el().kind === "portal"}
-          fallback={
-            <textarea
-              ref={textarea}
-              value={el().text}
-              placeholder="Écris une idée, une question, une hypothèse…"
-              onInput={(e) => setText(e.currentTarget.value)}
-            />
-          }
-        >
-          <div class="portal-body">
-            <input
-              value={el().text}
-              onInput={(e) => {
-                const v = e.currentTarget.value;
-                const t = el().target;
-                sync.edit((d) => {
-                  S.childText(d, "elements", props.id, "text").update(v);
-                  if (t) S.renameCanvas(d, t, v);
-                });
-              }}
-            />
-            <span class="muted small mono">{inside()} élément(s)</span>
-            <button onClick={() => el().target && props.onEnter(el().target!)}>Entrer →</button>
-          </div>
-        </Show>
+          <EnTete>
+            <ActionsCarte onSupprimer={remove} />
+          </EnTete>
+          <Show
+            when={el().kind === "portal"}
+            fallback={
+              <textarea
+                ref={textarea}
+                value={el().text}
+                placeholder="Écris une idée, une question, une hypothèse…"
+                onInput={(e) => setText(e.currentTarget.value)}
+              />
+            }
+          >
+            <div class="portal-body">
+              <input
+                aria-label="Nom du sous-canevas"
+                placeholder="Sans nom"
+                value={el().text}
+                onInput={(e) => {
+                  const v = e.currentTarget.value;
+                  const t = el().target;
+                  sync.edit((d) => {
+                    S.childText(d, "elements", props.id, "text").update(v);
+                    if (t) S.renameCanvas(d, t, v);
+                  });
+                }}
+              />
+              <span class="portal-pied">
+                <span class="muted small mono">{compter(inside(), "élément")}</span>
+                <button onClick={() => el().target && props.onEnter(el().target!)}>
+                  Entrer
+                  <Icone nom="chevron" taille={14} />
+                </button>
+              </span>
+            </div>
+          </Show>
         </Show>
         <Show when={!props.agrandie}>
           <div class="resize" onPointerDown={(e) => drag(e, "resize")} />
@@ -711,7 +869,7 @@ function Observations(props: {
   const liste = () => observationsDe(props.sync.state.observations, props.cible);
   return (
     <Show when={liste().length > 0}>
-      <div class={props.cible.element ? "observed-tags" : "observed-tags in-toolbar"}>
+      <div class="observed-tags">
         <For each={liste()}>
           {([id, o]) => {
             const libelle = () => `${props.prefixe}${libelleObservation(o, props.agents)}`;
@@ -722,10 +880,9 @@ function Observations(props: {
                   class="icon"
                   aria-label={`Retirer l'observation : ${libelle()}`}
                   title="Retirer l'observation"
-                  onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => props.sync.edit((d) => S.removeObservation(d, id), "observation retirée")}
                 >
-                  ×
+                  <Icone nom="fermer" taille={12} />
                 </button>
               </span>
             );

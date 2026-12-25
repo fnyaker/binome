@@ -10,7 +10,7 @@ const STATUS: Record<Harness["status"]["state"], string> = {
 };
 
 /** Harness trouvés sur le PC, avec l'état de leur connexion. */
-export default function HarnessPanel(props: { compact?: boolean }) {
+export default function HarnessPanel() {
   const [data, { refetch }] = createResource(api.harnesses);
 
   // Rafraîchit vite tant qu'une détection ou une connexion est en cours.
@@ -38,7 +38,7 @@ export default function HarnessPanel(props: { compact?: boolean }) {
   };
 
   return (
-    <div class="agents" classList={{ compact: props.compact }}>
+    <div class="agents">
       <Show when={data()} fallback={<p class="muted small">Recherche des harness…</p>}>
         {(d) => (
           <>
@@ -55,19 +55,17 @@ export default function HarnessPanel(props: { compact?: boolean }) {
                   <li class="agent" title={a.status.state === "failed" ? a.status.message : a.path}>
                     <span class={`chip ${a.status.state}`}>{STATUS[a.status.state]}</span>
                     <span class="agent-name">{a.name}</span>
-                    <Show when={!props.compact}>
-                      <span class="muted small">
+                    <span class="muted small">
                         {a.status.state === "ready" && a.status.handshake.agentVersion
                           ? `v${a.status.handshake.agentVersion}`
                           : (a.version ?? "")}
                       </span>
-                    </Show>
                     <Show when={a.status.state === "failed" && a.acp}>
                       <button class="link small" onClick={() => reconnect(a.id)}>
                         Réessayer
                       </button>
                     </Show>
-                    <Show when={!props.compact && a.status.state === "failed"}>
+                    <Show when={a.status.state === "failed"}>
                       <span class="error small agent-error">
                         {(a.status as { message: string }).message}
                       </span>
