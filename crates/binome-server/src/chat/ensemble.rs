@@ -363,6 +363,8 @@ mod tests {
         // Un contexte vidé le reste : seul ce qui suit est redonné.
         let mut apres = msg("20", ActorKind::Human, "h", "x");
         let oubli = date(&apres.at).unwrap();
+        let pile = [apres.clone()];
+        assert!(manques(&pile, &HashSet::new(), "a1", true, Some(oubli)).is_empty());
         apres.at = "2999-01-01T00:00:00Z".into();
         let deux = [msg("1", ActorKind::Human, "h", "x"), apres];
         let oubli = oubli + time::Duration::hours(1);

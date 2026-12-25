@@ -581,6 +581,24 @@ mod tests {
     }
 
     #[test]
+    fn a_tool_only_writes_what_it_knows() {
+        let mut outil = Activity::tool("t1", "Lit", ToolStatus::Pending);
+        let court = serde_json::json!({
+            "kind": "tool", "id": "t1", "title": "Lit", "status": "pending",
+        });
+        assert_eq!(serde_json::to_value(&outil).unwrap(), court);
+        assert_eq!(serde_json::from_value::<Activity>(court).unwrap(), outil);
+
+        // Plus loin dans le texte, sa place compte et revient à la lecture.
+        if let Activity::Tool { at, .. } = &mut outil {
+            *at = 7;
+        }
+        let json = serde_json::to_value(&outil).unwrap();
+        assert_eq!(json["at"], 7);
+        assert_eq!(serde_json::from_value::<Activity>(json).unwrap(), outil);
+    }
+
+    #[test]
     fn client_msg_json_shape() {
         let m: ClientMsg = serde_json::from_str(
             r#"{"type":"hello","actor":{"id":"a","name":"Maître","kind":"human"}}"#,

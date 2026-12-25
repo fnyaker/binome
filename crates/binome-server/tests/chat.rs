@@ -2660,6 +2660,27 @@ async fn the_read_tool_returns_the_latest_messages_of_a_channel() {
 }
 
 #[tokio::test]
+async fn an_agent_sees_who_is_busy_and_who_is_free() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    c.say("sois lent").await;
+    c.expect("au travail", |v| v["type"] == "chunk").await;
+    let (agents, _) = e.tool("a2", "lister_agents", json!({})).await;
+    assert!(
+        agents.starts_with("- Assistant : harness opencode, modèle par défaut, au travail\n"),
+        "{agents}"
+    );
+    // Son tour fini, il est de nouveau libre.
+    c.send(json!({ "type": "stop", "agentId": "a1" })).await;
+    e.quiet().await;
+    let (agents, _) = e.tool("a2", "lister_agents", json!({})).await;
+    assert!(
+        agents.starts_with("- Assistant : harness opencode, modèle par défaut, libre\n"),
+        "{agents}"
+    );
+}
+
+#[tokio::test]
 async fn the_list_tools_show_what_the_agent_can_reach() {
     let mut fort = agent("a2", "Critique");
     fort["model"] = json!("fort");
