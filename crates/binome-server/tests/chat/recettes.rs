@@ -936,6 +936,12 @@ async fn an_agent_asks_for_an_opinion_and_the_human_answers_in_the_card() {
         .fails("a2", "demander_avis", json!({ "question": trop }))
         .await;
     assert_eq!(trop, "« question » a 500 caractères au plus.");
+    let juste = json!({ "question": "é".repeat(500), "recette": "inconnue" });
+    let juste = e.fails("a2", "demander_avis", juste).await;
+    assert!(
+        juste.starts_with("Aucune application ne répond"),
+        "500 caractères passent : {juste}"
+    );
     let question = json!({ "question": " Le bouton est-il assez grand ? " });
     let r = e.ok("a2", "demander_avis", question).await;
     assert!(r.starts_with("Une carte Aperçu a été posée"), "{r}");
