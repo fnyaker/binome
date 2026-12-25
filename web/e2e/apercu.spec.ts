@@ -311,3 +311,42 @@ test("une version montrée est testée derrière, et un rejet arrête ses tests"
   await page.keyboard.press("Escape");
   await page.request.post(`/api/projects/${id}/recettes/montrer/arreter`, { headers: entetes, data: {} });
 });
+
+test("l'humain essaie deux variantes et en garde une", async ({ page }) => {
+  const { id, carte, ecrire, fil } = await apercuDans(page, "Variantes");
+  ecrire("index.html", "<h1>Accueil</h1>");
+  ecrire("claire.html", "<body style='background:#ffd'><h1>Claire</h1>");
+  ecrire("sombre.html", "<body style='background:#223;color:#fff'><h1>Sombre</h1>");
+  ecrire(
+    ".binome/recettes.json",
+    JSON.stringify({ version: 1, recettes: { montrer: { commande: "exec python3 -m http.server $PORT --bind 127.0.0.1", serveur: true } } }),
+  );
+  await carte.getByRole("button", { name: "Lancer l'application" }).click();
+  const titre = page.frameLocator(".apercu-page").locator("h1");
+  await expect(titre).toHaveText("Accueil");
+  const demande = {
+    question: "Laquelle ?",
+    variantes: [
+      { nom: "Fond clair", chemin: "/claire.html" },
+      { nom: "Fond sombre", chemin: "/sombre.html" },
+    ],
+  };
+  await page.locator('textarea[aria-label="Message"]').fill(`outil:json demander_avis ${JSON.stringify(demande)}`);
+  await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+  const variantes = carte.getByRole("list", { name: "Variantes" });
+  await expect(titre).toHaveText("Claire", { timeout: 15_000 });
+  await expect(variantes.locator("img")).toHaveCount(2, { timeout: 30_000 });
+  // « Bon » ne dirait pas laquelle.
+  await expect(carte.getByRole("button", { name: "Bon", exact: true })).toHaveCount(0);
+  await variantes.getByRole("button", { name: "Essayer Fond sombre" }).click();
+  await expect(titre).toHaveText("Sombre");
+  await variantes.getByRole("button", { name: "Garder Fond sombre" }).click();
+  await expect(fil.locator('article[data-author-kind="human"]').last()).toContainText("Je garde la variante « Fond sombre »");
+  await expect(variantes).toHaveCount(0);
+  await expect(titre).toHaveText("Sombre");
+  await carte.getByRole("button", { name: "Versions", exact: true }).click();
+  const liste = carte.getByRole("list", { name: "Versions montrées" });
+  await expect(liste).toContainText("Gardée : Fond sombre");
+  await expect(liste.locator("img")).toHaveCount(1);
+  await page.request.post(`/api/projects/${id}/recettes/montrer/arreter`, { headers: entetes, data: {} });
+});

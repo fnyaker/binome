@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type EtatTests, type VersionMontree, avant, boutonTests, direAvis, direTests, motTests, prete, versionsDe } from "./montrees";
+import { type EtatTests, type Variante, type VersionMontree, aChoisir, avant, boutonTests, cheminDe, direAvis, direTests, motTests, prete, versionsDe } from "./montrees";
 
 const version = (id: string, v: Partial<VersionMontree> = {}): VersionMontree => ({
   id,
@@ -12,6 +12,7 @@ const version = (id: string, v: Partial<VersionMontree> = {}): VersionMontree =>
   avis: null,
   tests: { etat: "en-cours", commande: "cargo test", duree: null, resume: "", raison: "" },
   image: true,
+  variantes: [],
   ...v,
 });
 const avis = (choix: "bon" | "changer" | "annuler") => ({ choix, texte: "", quand: "" });
@@ -78,6 +79,21 @@ describe("les versions montrées", () => {
     expect(boutons({ avis: avis("changer") })).toEqual(etats.map(() => null));
     // Le projet n'en avait pas : il en a peut-être depuis.
     expect(boutonTests(version("1", tests("absents", { raison: "pas de recette." })))).toBe("Lancer les tests");
+  });
+
+  it("peuvent proposer des variantes, dont l'humain garde une", () => {
+    const x = (id: string, choisie = false): Variante => ({ id, nom: id.toUpperCase(), chemin: `/${id}`, image: true, choisie });
+    const deux = version("1", { variantes: [x("a"), x("b")] });
+    expect([undefined, version("1"), deux, { ...deux, avis: avis("changer") }].map(aChoisir)).toEqual([false, false, true, false]);
+    expect(cheminDe(undefined, null)).toBe("/");
+    expect(cheminDe(version("1"), "a")).toBe("/");
+    expect(cheminDe(deux, null)).toBe("/a");
+    expect(cheminDe(deux, "b")).toBe("/b");
+    const gardee = version("1", { avis: avis("bon"), variantes: [x("a"), x("b", true)] });
+    expect(cheminDe(gardee, null)).toBe("/b");
+    expect(cheminDe(gardee, "a")).toBe("/a");
+    expect(direAvis(gardee)).toBe("Gardée : B");
+    expect(direAvis({ ...deux, avis: avis("changer") })).toBe("À changer");
   });
 
   it("se comparent à la dernière bonne, sinon à celle d'avant", () => {

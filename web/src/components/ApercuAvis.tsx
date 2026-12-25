@@ -19,6 +19,8 @@ export default function ApercuAvis(props: {
   agents: AgentNomme[];
   execution: Execution;
   taille: Taille;
+  /** Il choisit entre des variantes : « Bon » ne dirait pas laquelle. */
+  aChoisir: boolean;
 }) {
   const projet = props.sync.projectId;
   const agent = () => props.execution.interlocuteur!;
@@ -113,9 +115,11 @@ export default function ApercuAvis(props: {
           <Show when={transmis()}>{(t) => <Suite sync={props.sync} agents={props.agents} agent={t().id} />}</Show>
         </p>
         <Show when={!choix()}>
-          <button class="small" classList={{ primary: props.execution.avis !== null }} disabled={!!occupe()} onClick={() => void donner("bon")}>
-            Bon
-          </button>
+          <Show when={!props.aChoisir}>
+            <button class="small" classList={{ primary: props.execution.avis !== null }} disabled={!!occupe()} onClick={() => void donner("bon")}>
+              Bon
+            </button>
+          </Show>
           <button class="small" onClick={() => ouvrir("changer")}>À changer</button>
           <button class="small ghost" onClick={() => ouvrir("annuler")}>Annuler ce changement</button>
         </Show>

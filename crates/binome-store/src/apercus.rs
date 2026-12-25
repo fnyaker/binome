@@ -56,6 +56,22 @@ pub struct AvisRendu {
     pub quand: String,
 }
 
+/// Une des façons de faire que l'agent propose, montrées côte à côte.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Variante {
+    /// Son image porte ce nom.
+    pub id: String,
+    pub nom: String,
+    /// Sa page dans l'application.
+    pub chemin: String,
+    #[serde(default)]
+    pub image: bool,
+    /// L'humain a gardé celle-ci.
+    #[serde(default)]
+    pub choisie: bool,
+}
+
 /// Une version montrée.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -74,6 +90,16 @@ pub struct VersionMontree {
     /// Son image est gardée.
     #[serde(default)]
     pub image: bool,
+    /// Vide : une seule façon de faire.
+    #[serde(default)]
+    pub variantes: Vec<Variante>,
+}
+
+impl VersionMontree {
+    /// L'image `id` est-elle la sienne, ou celle d'une de ses variantes ?
+    fn a_l_image(&self, id: &str) -> bool {
+        self.id == id || self.variantes.iter().any(|x| x.id == id)
+    }
 }
 
 impl Store {
@@ -107,7 +133,7 @@ impl Store {
         for e in fs::read_dir(&dossier)?.filter_map(std::result::Result::ok) {
             let nom = e.file_name().to_string_lossy().into_owned();
             if let Some(id) = nom.strip_suffix(".png")
-                && !versions.iter().any(|v| v.id == id)
+                && !versions.iter().any(|v| v.a_l_image(id))
             {
                 fs::remove_file(e.path())?;
             }
@@ -140,6 +166,13 @@ mod tests {
             avis: None,
             tests: Tests::default(),
             image: true,
+            variantes: vec![Variante {
+                id: format!("{id}-a"),
+                nom: "A".into(),
+                chemin: "/a".into(),
+                image: true,
+                choisie: false,
+            }],
         }
     }
 
@@ -151,13 +184,15 @@ mod tests {
         assert_eq!(s.versions_montrees(&p), []);
         let toutes = [version("deux"), version("un")];
         s.garder_versions_montrees(&p, &toutes).unwrap();
-        for v in ["un", "deux"] {
+        for v in ["un", "un-a", "deux", "deux-a"] {
             fs::write(s.image_montree(&p, v).unwrap(), v).unwrap();
         }
         assert_eq!(s.versions_montrees(&p), toutes);
         s.garder_versions_montrees(&p, &toutes[..1]).unwrap();
         assert!(s.image_montree(&p, "deux").unwrap().exists());
+        assert!(s.image_montree(&p, "deux-a").unwrap().exists());
         assert!(!s.image_montree(&p, "un").unwrap().exists());
+        assert!(!s.image_montree(&p, "un-a").unwrap().exists());
         assert!(s.image_montree(&p, "../project").is_err());
         fs::write(d.path().join(&p).join("apercus/versions.json"), "{").unwrap();
         assert_eq!(s.versions_montrees(&p), []);
@@ -178,5 +213,6 @@ mod tests {
             "agent": "a1", "nom": "A", "question": "" });
         let lue: VersionMontree = serde_json::from_value(ancien).unwrap();
         assert_eq!((lue.tests.etat, lue.image), (EtatTests::ApresAvis, false));
+        assert_eq!(lue.variantes, []);
     }
 }

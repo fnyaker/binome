@@ -162,7 +162,7 @@ export type ChatClientMsg =
   | { type: "openChannel"; members: string[]; name?: string }
   | { type: "stop"; agentId?: string }
   | { type: "permit"; requestId: string; optionId: string | null }
-  | { type: "avis"; recette: string; choix: ChoixAvis; texte: string; images: ImageRef[] }
+  | { type: "avis"; recette: string; choix: ChoixAvis; texte: string; images: ImageRef[]; variante: string | null }
   | { type: "emergencyStop"; scope?: "project" | "app" }
   | { type: "notify"; agentId?: string; all?: boolean };
 

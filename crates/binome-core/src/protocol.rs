@@ -111,6 +111,9 @@ pub enum ClientMsg {
         texte: String,
         #[serde(default)]
         images: Vec<ImageRef>,
+        /// La variante qu'il garde, quand l'agent en montrait plusieurs.
+        #[serde(default)]
+        variante: Option<String>,
     },
 }
 
@@ -652,7 +655,7 @@ mod tests {
                 .unwrap();
         assert!(matches!(
             m,
-            ClientMsg::Avis { ref recette, choix: ChoixAvis::Changer, ref texte, ref images }
+            ClientMsg::Avis { ref recette, choix: ChoixAvis::Changer, ref texte, ref images, variante: None }
                 if recette == "montrer" && texte.is_empty() && images.is_empty()
         ));
     }

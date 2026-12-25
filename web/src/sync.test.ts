@@ -717,9 +717,11 @@ describe("conversation", () => {
     const image = { id: "i.png", name: "apercu.png", mime: "image/png", size: 3 };
     expect(sync.avis("montrer", "bon")).toBe(true);
     sync.avis("montrer", "changer", "Plus grand", [image]);
-    expect(ws.json().slice(-2)).toEqual([
-      { type: "avis", recette: "montrer", choix: "bon", texte: "", images: [] },
-      { type: "avis", recette: "montrer", choix: "changer", texte: "Plus grand", images: [image] },
+    sync.avis("montrer", "bon", "", [], "b");
+    expect(ws.json().slice(-3)).toEqual([
+      { type: "avis", recette: "montrer", choix: "bon", texte: "", images: [], variante: null },
+      { type: "avis", recette: "montrer", choix: "changer", texte: "Plus grand", images: [image], variante: null },
+      { type: "avis", recette: "montrer", choix: "bon", texte: "", images: [], variante: "b" },
     ]);
   });
 

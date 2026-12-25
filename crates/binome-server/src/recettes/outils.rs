@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use binome_core::protocol::ApprovalKind;
 use binome_core::recettes::{DEPLOYER, FICHIER, MONTRER};
+use binome_store::apercus::VersionMontree;
 use serde_json::{Value, json};
 
 use super::execution::{Etat, Execution};
@@ -108,7 +109,15 @@ pub(crate) fn tool_list() -> Vec<Value> {
                 "type": "object",
                 "properties": {
                     "question": { "type": "string", "description": "Ce que tu viens de changer et ce que tu veux savoir, en une phrase." },
-                    "recette": nom
+                    "recette": nom,
+                    "variantes": {
+                        "type": "array", "minItems": 2, "maxItems": 3,
+                        "description": "Quand l'humain veut choisir entre deux ou trois façons de faire : une page de l'application pour chacune (par exemple /?variante=b). Il en garde une.",
+                        "items": { "type": "object", "required": ["nom", "chemin"], "properties": {
+                            "nom": { "type": "string", "description": "Ce qui la distingue, en deux ou trois mots." },
+                            "chemin": { "type": "string" }
+                        } }
+                    }
                 }
             }
         }),
@@ -340,15 +349,25 @@ async fn capturer(s: &AppState, room: &Room, args: &Value) -> Result<Rendu, Stri
     })
 }
 
-/// Garde l'image d'une version qui vient d'être montrée, sans faire attendre
+/// Garde l'image d'une version (ou de ses variantes) qui vient d'être montrée, sans faire attendre
 /// l'agent : l'humain la compare à la suivante.
-fn garder_image(s: &AppState, room: &Room, version: String, nom: String) {
-    let (s, me) = (s.clone(), room.me.clone());
+fn garder_images(s: &AppState, room: &Room, v: &VersionMontree) {
+    let (s, me, nom) = (s.clone(), room.me.clone(), v.recette.clone());
+    let mut pages: Vec<(String, String)> = v
+        .variantes
+        .iter()
+        .map(|x| (x.id.clone(), x.chemin.clone()))
+        .collect();
+    if pages.is_empty() {
+        pages.push((v.id.clone(), "/".into()));
+    }
     tokio::spawn(async move {
-        let Some(room) = me.upgrade() else { return };
-        // Sans navigateur, ou si l'application s'arrête : pas d'image.
-        if let Ok(p) = photographier(&s, &room, &nom, "/", "pc", POSE).await {
-            room.garder_image(&version, &p.capture.png);
+        for (id, chemin) in pages {
+            let Some(room) = me.upgrade() else { return };
+            // Sans navigateur, ou si l'application s'arrête : pas d'image.
+            if let Ok(p) = photographier(&s, &room, &nom, &chemin, "pc", POSE).await {
+                room.garder_image(&id, &p.capture.png);
+            }
         }
     });
 }
@@ -375,8 +394,8 @@ pub(crate) async fn call(
         "demander_avis" => room
             .demander_avis(agent, args)
             .await
-            .map(|(texte, version, nom)| {
-                garder_image(s, room, version, nom);
+            .map(|(texte, version)| {
+                garder_images(s, room, &version);
                 texte
             }),
         "tester_version" => room.tester_version(agent).await,

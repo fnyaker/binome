@@ -10,17 +10,21 @@ use binome_core::protocol::{ChoixAvis, ImageRef};
 use binome_core::recettes::MONTRER;
 use binome_core::schema;
 use binome_store::ProjectAgent;
-use binome_store::apercus::VersionMontree;
+use binome_store::apercus::{Variante, VersionMontree};
 use serde_json::{Value, json};
 
 use super::Execution;
 use super::epreuves::nom_apercu;
+use super::outils::page;
 use crate::chat::MAIN_CHANNEL;
-use crate::mcp::opt_text_arg;
+use crate::mcp::{opt_text_arg, text_arg};
 use crate::room::Room;
 
 /// Une question plus longue ne tient pas dans la carte.
 const QUESTION_MAX: usize = 500;
+/// Au-delà, côte à côte, on ne compare plus.
+const VARIANTES_MAX: usize = 3;
+const NOM_MAX: usize = 40;
 
 /// L'avis qu'un agent attend.
 #[derive(Debug)]
@@ -114,6 +118,37 @@ fn message(
     }
 }
 
+/// Les variantes à montrer côte à côte : deux ou trois pages de l'application.
+fn variantes(args: &Value) -> Result<Vec<Variante>, String> {
+    let l = match &args["variantes"] {
+        Value::Null => return Ok(Vec::new()),
+        Value::Array(l) => l.as_slice(),
+        _ => &[],
+    };
+    if !(2..=VARIANTES_MAX).contains(&l.len()) {
+        return Err(format!(
+            "« variantes » a 2 à {VARIANTES_MAX} variantes : [{{ nom, chemin }}]."
+        ));
+    }
+    let mut lues: Vec<Variante> = Vec::new();
+    for v in l {
+        let nom = text_arg(v, "nom")?.trim();
+        if nom.is_empty() || nom.chars().count() > NOM_MAX || lues.iter().any(|x| x.nom == nom) {
+            return Err(format!(
+                "Chaque variante a son propre « nom », de {NOM_MAX} caractères au plus."
+            ));
+        }
+        lues.push(Variante {
+            id: binome_core::new_id(),
+            nom: nom.into(),
+            chemin: page(Some(text_arg(v, "chemin")?))?.into(),
+            image: false,
+            choisie: false,
+        });
+    }
+    Ok(lues)
+}
+
 impl Room {
     /// Une carte montre-t-elle déjà la recette `nom` ?
     fn carte_apercu(&self, nom: &str) -> bool {
@@ -127,18 +162,18 @@ impl Room {
     }
 
     /// Outil `demander_avis` : la carte Aperçu passe à « avis demandé », et la
-    /// version montrée est testée derrière. Rend aussi l'id de cette version et
-    /// sa recette.
+    /// version montrée est testée derrière. Rend aussi cette version.
     pub(super) async fn demander_avis(
         &self,
         agent: &str,
         args: &Value,
-    ) -> Result<(String, String, String), String> {
+    ) -> Result<(String, VersionMontree), String> {
         let nom = opt_text_arg(args, "recette")?.unwrap_or(MONTRER);
         let question = opt_text_arg(args, "question")?.unwrap_or_default().trim();
         if question.chars().count() > QUESTION_MAX {
             return Err(format!("« question » a {QUESTION_MAX} caractères au plus."));
         }
+        let variantes = variantes(args)?;
         let nom_agent = self.chat().caller(agent)?.1.name;
         if self.recette_montree(nom).is_none() {
             return Err(format!(
@@ -167,10 +202,10 @@ impl Room {
             "{nom_agent} demande ton avis sur l'aperçu.{suite}"
         ));
         let (version, suite) = self
-            .montrer_version((agent, &nom_agent), nom, question)
+            .montrer_version((agent, &nom_agent), nom, question, variantes)
             .await;
         texte.push_str(&format!("L'avis est demandé dans la carte Aperçu. {suite}"));
-        Ok((texte, version, nom.to_string()))
+        Ok((texte, version))
     }
 
     /// Remet les fichiers comme avant le dernier tour de l'agent ; `None` : il
@@ -201,7 +236,7 @@ impl Room {
         &self,
         actor: &Actor,
         nom: &str,
-        choix: ChoixAvis,
+        (choix, variante): (ChoixAvis, Option<&str>),
         texte: &str,
         images: Vec<ImageRef>,
     ) {
@@ -218,8 +253,8 @@ impl Room {
             _ => None,
         };
         let agent = agent.map(|a| a.name.as_str());
-        let tests = self.juger_versions(nom, choix, texte).await;
-        let texte = message(agent, nom, choix, retour.as_ref(), tests, texte);
+        let tests = self.juger_versions(nom, (choix, variante), texte).await;
+        let texte = message(agent, nom, choix, retour.as_ref(), &tests, texte);
         self.chat()
             .say(actor, MAIN_CHANNEL, &texte, Vec::new(), images);
         self.annoncer_recettes();
@@ -251,6 +286,33 @@ mod tests {
             message(None, MONTRER, ChoixAvis::Annuler, None, "", "")
                 .contains("annule ton dernier changement")
         );
+    }
+
+    #[test]
+    fn variants_are_two_or_three_named_pages() {
+        let lire = |v: Value| variantes(&json!({ "variantes": v }));
+        assert_eq!(variantes(&json!({})), Ok(vec![]));
+        let a = json!({ "nom": " A ", "chemin": "/a" });
+        let b = json!({ "nom": "B", "chemin": "/?b" });
+        let l = lire(json!([a, b])).unwrap();
+        let vues: Vec<_> = l.iter().map(|v| (&*v.nom, &*v.chemin)).collect();
+        assert_eq!(vues, [("A", "/a"), ("B", "/?b")]);
+        assert_ne!(l[0].id, l[1].id);
+        let long = |n| json!({ "nom": "x".repeat(n), "chemin": "/" });
+        assert!(lire(json!([a, b, long(40)])).is_ok());
+        for faux in [
+            json!("a"),
+            json!([]),
+            json!([a]),
+            json!([a, b, long(1), long(2)]),
+            json!([a, a]),
+            json!([a, long(41)]),
+            json!([a, long(0)]),
+            json!([a, { "nom": "C" }]),
+            json!([a, { "nom": "C", "chemin": "http://x" }]),
+        ] {
+            assert!(lire(faux.clone()).is_err(), "{faux}");
+        }
     }
 
     #[test]

@@ -539,3 +539,47 @@ async fn a_flow_that_refuses_the_version_sends_the_agent_back() {
         "{dit}"
     );
 }
+
+#[tokio::test]
+async fn the_human_keeps_one_of_the_variants() {
+    let e = sur_le_pc().await;
+    e.montree().await;
+    let deux = json!([{ "nom": "Claire", "chemin": "/a" }, { "nom": "Sombre", "chemin": "/b" }]);
+    let r = e
+        .ok("a1", "demander_avis", json!({ "variantes": deux }))
+        .await;
+    assert!(r.contains("L'humain choisit une variante"), "{r}");
+    let v = e.montrees();
+    assert_eq!(v[0]["variantes"][1]["nom"], "Sombre");
+    assert_eq!(v[0]["tests"]["etat"], "absents");
+    assert!(!e.copie().exists(), "rien n'est testé avant le choix");
+    let refus = e.fails("a1", "tester_version", json!({})).await;
+    assert!(refus.contains("Garde une seule variante"), "{refus}");
+    // L'image de celle qu'il garde devient celle de la version.
+    let images = e.data.path().join(&e.project).join("apercus");
+    let nom = |v: &Value| format!("{}.png", v["id"].as_str().unwrap());
+    std::fs::write(images.join(nom(&v[0]["variantes"][1])), "sombre").unwrap();
+    let mut c = e.join("Maître").await;
+    let mut choix = avis("bon");
+    choix["variante"] = v[0]["variantes"][1]["id"].clone();
+    c.send(choix).await;
+    let v = e
+        .attendre_versions("choisie", |v| v[0]["image"] == true)
+        .await;
+    assert_eq!(v[0]["variantes"][0]["choisie"], false);
+    assert_eq!(v[0]["variantes"][1]["choisie"], true);
+    assert_eq!(
+        std::fs::read_to_string(images.join(nom(&v[0]))).unwrap(),
+        "sombre"
+    );
+    e.wait_history("l'agent le sait", |h| {
+        texts(h, "Maître")
+            .iter()
+            .any(|t| t.contains("c'est bon. Je garde la variante « Sombre » : retire les autres"))
+    })
+    .await;
+    // Rejetées toutes les deux : plus aucune n'est gardée.
+    c.send(avis("changer")).await;
+    e.attendre_versions("rejetées", |v| v[0]["variantes"][1]["choisie"] == false)
+        .await;
+}

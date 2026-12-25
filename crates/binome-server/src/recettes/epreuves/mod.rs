@@ -14,7 +14,7 @@ use binome_core::Actor;
 use binome_core::protocol::{ApprovalKind, ChoixAvis, ServerMsg};
 use binome_core::recettes::{MONTRER, Recette, Recettes, TESTER};
 use binome_store::Store;
-use binome_store::apercus::{AvisRendu, EtatTests, MAX_VERSIONS, Tests, VersionMontree};
+use binome_store::apercus::{AvisRendu, EtatTests, MAX_VERSIONS, Tests, Variante, VersionMontree};
 use binome_store::settings::PreviewTests;
 
 use super::execution::{self, Etat, Execution};
@@ -201,7 +201,8 @@ impl Room {
         agent: (&str, &str),
         recette: &str,
         question: &str,
-    ) -> (String, String) {
+        variantes: Vec<Variante>,
+    ) -> (VersionMontree, String) {
         let reglages = self.chat().effective_project();
         let (quand_tester, limite) = reglages.map_or((PreviewTests::Off, 1), |r| {
             (r.preview_tests, r.preview_pending as usize)
@@ -216,14 +217,22 @@ impl Room {
             avis: None,
             tests: Tests::default(),
             image: false,
+            variantes,
         };
         let id = version.id.clone();
+        let a_choisir = !version.variantes.is_empty();
+        let montree = version.clone();
         self.arreter_flux_de_version();
         let en_attente = self.changer_epreuves(|t| {
             t.montrer(version, limite);
             t.en_attente().len()
         });
         let tests = match quand_tester {
+            // Le code va changer : seule la variante gardée se testera.
+            _ if a_choisir => {
+                self.sans_tests(&id, "");
+                "L'humain choisit une variante ; les tests complets partiront quand tu montreras le résultat.".into()
+            }
             PreviewTests::Off => {
                 self.sans_tests(&id, "");
                 String::new()
@@ -237,7 +246,9 @@ impl Room {
                 _ => format!("Rien ne la teste : {}", self.raison(&id)),
             },
         };
-        self.flux_de_version(agent.1, &id, recette, question);
+        if !a_choisir {
+            self.flux_de_version(agent.1, &id, recette, question);
+        }
         let suite = if en_attente < limite {
             "Tu peux commencer la suite sans attendre : l'humain verra cette version à son retour."
         } else {
@@ -247,7 +258,7 @@ impl Room {
             .into_iter()
             .filter(|m| !m.is_empty())
             .collect();
-        (id, morceaux.join(" "))
+        (montree, morceaux.join(" "))
     }
 
     fn raison(&self, id: &str) -> String {
@@ -330,8 +341,12 @@ impl Room {
         let (recettes, recette) = self.recette_tester()?;
         let arret = Arc::new(AtomicBool::new(false));
         self.changer_epreuves(|t| {
+            const PERDUE: &str = "Cette version n'est plus gardée.";
+            if !t.trouver(id).ok_or(PERDUE)?.variantes.is_empty() {
+                return Err("Garde une seule variante, puis montre-la avec demander_avis.".into());
+            }
             t.couper(REMPLACEE);
-            let v = t.trouver(id).ok_or("Cette version n'est plus gardée.")?;
+            let v = t.trouver(id).ok_or(PERDUE)?;
             v.tests = Tests {
                 etat: EtatTests::EnCours,
                 commande: recette.commande.clone(),
@@ -411,9 +426,9 @@ impl Room {
     pub(super) async fn juger_versions(
         &self,
         recette: &str,
-        choix: ChoixAvis,
+        (choix, variante): (ChoixAvis, Option<&str>),
         texte: &str,
-    ) -> &'static str {
+    ) -> String {
         let avis = AvisRendu {
             choix: mot(choix).into(),
             texte: texte.trim().into(),
@@ -436,23 +451,34 @@ impl Room {
                 }
             }
             let coupes = rejet && t.couper(REJETEE);
-            Some((t.trouver(&id)?.clone(), coupes))
+            let v = t.trouver(&id)?;
+            for x in &mut v.variantes {
+                x.choisie = !rejet && variante == Some(x.id.as_str());
+            }
+            Some((v.clone(), coupes))
         });
         let Some((v, coupes)) = jugee else {
-            return "";
+            return String::new();
         };
         if rejet {
             return if coupes || flux {
-                " Les tests qui tournaient sur cette version sont arrêtés."
+                " Les tests qui tournaient sur cette version sont arrêtés.".into()
             } else {
-                ""
+                String::new()
             };
+        }
+        if let Some(x) = v.variantes.iter().find(|x| x.choisie) {
+            self.reprendre_image(&v.id, &x.id);
+            return format!(
+                " Je garde la variante « {} » : retire les autres du code, puis montre-moi le résultat.",
+                x.nom
+            );
         }
         let etat = match v.tests.etat {
             EtatTests::ApresAvis => self.tester_seul(&v.id, &v.agent).await,
             etat => etat,
         };
-        match etat {
+        let suite = match etat {
             EtatTests::Reussis => " Les tests complets ont réussi : elle est prête à commiter.",
             EtatTests::EnCours => {
                 " Les tests complets tournent encore : attends leur résultat avant de commiter, il t'arrivera ici."
@@ -461,19 +487,36 @@ impl Room {
                 " Mais les tests complets ont échoué : corrige sans changer ce que je vois, puis relance-les avec tester_version."
             }
             _ => "",
+        };
+        suite.into()
+    }
+
+    /// L'image de la variante gardée devient celle de la version.
+    fn reprendre_image(&self, version: &str, variante: &str) {
+        let lue = self.chat().store().image_montree(&self.id, variante);
+        if let Some(png) = lue.ok().and_then(|p| std::fs::read(p).ok()) {
+            self.garder_image(version, &png);
         }
     }
 
-    /// Garde l'image d'une version montrée.
+    /// Garde l'image d'une version montrée, ou d'une variante.
     pub(super) fn garder_image(&self, id: &str, png: &[u8]) {
         self.changer_epreuves(|t| {
-            let Some(v) = t.trouver(id) else { return };
+            let mut toutes = t.versions().iter_mut();
+            let drapeau = toutes.find_map(|v| {
+                if v.id == id {
+                    return Some(&mut v.image);
+                }
+                let x = v.variantes.iter_mut().find(|x| x.id == id)?;
+                Some(&mut x.image)
+            });
+            let Some(drapeau) = drapeau else { return };
             let ecrite = self
                 .chat()
                 .store()
                 .image_montree(&self.id, id)
                 .and_then(|p| Ok(std::fs::write(p, png)?));
-            v.image = ecrite.is_ok();
+            *drapeau = ecrite.is_ok();
         });
     }
 

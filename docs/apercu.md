@@ -169,6 +169,12 @@ les arrêter et lire leur journal. « Versions » liste les 30 dernières, avec 
 image et l'avis donné ; un clic sur l'image la compare à la dernière version
 trouvée bonne, sinon à celle d'avant.
 
+**Variantes.** Quand l'humain veut choisir, l'agent en montre deux ou trois d'un
+coup : `demander_avis` avec `variantes`, une page de l'application pour chacune
+(`/?variante=b`). La carte les met côte à côte ; un clic sur l'image l'essaie en
+grand, « Garder » choisit. L'agent retire les autres, puis montre le résultat :
+c'est lui qui est testé, pas les variantes.
+
 Un flux de travail peut s'y ajouter : le déclencheur « Un agent montre une
 version » (voir [flux.md](flux.md) § 4) le lance à côté des tests, par exemple
 pour qu'un autre agent relise ou complète. Il s'arrête avec eux, et l'agent ne
@@ -227,7 +233,7 @@ Le WebSocket envoie `{ "type": "montrees", "versions": […] }` à la connexion 
 à chaque changement d'une version, et `{ "type": "recettes", "executions": […] }` à chaque
 changement d'état, avec l'avis attendu (`avis`) et l'agent concerné
 (`interlocuteur`). L'avis part par
-`{ "type": "avis", "recette", "choix": "bon" | "changer" | "annuler", "texte", "images" }`.
+`{ "type": "avis", "recette", "choix": "bon" | "changer" | "annuler", "texte", "images", "variante" }`.
 
 ## Limites
 

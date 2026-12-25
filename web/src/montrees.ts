@@ -5,6 +5,16 @@ import { direDuree } from "./flux/recits";
 
 export type EtatTests = "apres-avis" | "accord" | "en-cours" | "reussis" | "echoues" | "coupes" | "absents";
 
+/** Une des façons de faire, montrées côte à côte pour que l'humain en garde une. */
+export interface Variante {
+  id: string;
+  nom: string;
+  /** Sa page dans l'application. */
+  chemin: string;
+  image: boolean;
+  choisie: boolean;
+}
+
 /** Une version montrée, telle que le moteur l'envoie. */
 export interface VersionMontree {
   id: string;
@@ -25,6 +35,8 @@ export interface VersionMontree {
     raison: string;
   };
   image: boolean;
+  /** Vide : une seule façon de faire. */
+  variantes: Variante[];
 }
 
 /** Les versions d'une application, la plus récente d'abord. */
@@ -35,6 +47,17 @@ export const versionsDe = (versions: VersionMontree[], recette: string): Version
 export const prete = (v: VersionMontree): boolean => v.avis?.choix === "bon" && v.tests.etat === "reussis";
 
 const duree = ({ tests }: VersionMontree) => ((tests.duree ?? 0) < 1 ? "" : ` en ${direDuree(tests.duree!)}`);
+
+/** L'humain doit-il encore garder une de ses variantes ? */
+export const aChoisir = (v: VersionMontree | undefined): boolean => !!v && v.variantes.length > 0 && !v.avis;
+
+/** La page à montrer pour cette version : la variante regardée, sinon celle
+ * qui est gardée, sinon la première. */
+export function cheminDe(v: VersionMontree | undefined, regardee: string | null): string {
+  const l = v?.variantes ?? [];
+  const x = l.find((x) => x.id === regardee) ?? l.find((x) => x.choisie) ?? l[0];
+  return x?.chemin ?? "/";
+}
 
 /** Où en sont ses tests, en une phrase ; `null` : le projet n'en veut pas. */
 export function direTests(v: VersionMontree): string | null {
@@ -60,6 +83,8 @@ export function direTests(v: VersionMontree): string | null {
 /** Ce que l'humain en a dit. */
 export function direAvis(v: VersionMontree): string {
   if (!v.avis) return "Sans avis";
+  const gardee = v.variantes.find((x) => x.choisie);
+  if (gardee) return `Gardée : ${gardee.nom}`;
   return { bon: "Bonne", changer: "À changer", annuler: "Annulée" }[v.avis.choix];
 }
 
