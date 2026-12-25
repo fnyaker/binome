@@ -478,7 +478,7 @@ async fn a_bare_model_gets_no_permission_and_secrets_are_hidden() {
         .mener(
             suite(
                 "Secret",
-                json!({}),
+                json!({ "champs": [{ "nom": "x" }] }),
                 vec![
                     etape(
                         "Demande",
@@ -488,11 +488,14 @@ async fn a_bare_model_gets_no_permission_and_secrets_are_hidden() {
                     etape("Montre", "script", json!({ "code": "echo valeur-secrete" })),
                 ],
             ),
-            json!({}),
+            json!({ "x": "voici valeur-secrete" }),
         )
         .await;
     assert_eq!(r["etat"], "reussie", "{r}");
     assert_eq!(r["sortie"], "[secret JETON]");
+    // Ce que l'humain a tapé non plus ne garde pas la valeur.
+    assert_eq!(r["entree"]["x"], "voici [secret JETON]");
+    assert!(!r.to_string().contains("valeur-secrete"), "{r}");
     let dit = passage(&r, "Demande")["sortie"].to_string();
     assert!(!dit.contains("allow"), "{dit}");
 }

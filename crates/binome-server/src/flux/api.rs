@@ -34,7 +34,7 @@ pub(crate) async fn lancer(
     Path((projet, flux)): Path<(String, String)>,
     Json(d): Json<Donnees>,
 ) -> Result<Json<Value>, Refus> {
-    let room = s.room(&projet)?;
+    let room = s.room_prete(&projet).await?;
     let l = Lancement::de(Origine::de("main", ""));
     let e = room
         .lancer_flux(Quoi::Reference(&flux), d.entree, l)
@@ -77,7 +77,7 @@ pub(crate) async fn valider(
     Path((projet, flux)): Path<(String, String)>,
     Json(humain): Json<Actor>,
 ) -> Result<StatusCode, Refus> {
-    let room = s.room(&projet)?;
+    let room = s.room_prete(&projet).await?;
     room.valider_flux(&crate::ws::sanitize(humain), &flux)
         .map_err(refus)?;
     Ok(StatusCode::NO_CONTENT)
@@ -89,7 +89,7 @@ pub(crate) async fn essayer(
     Path((projet, flux, etape)): Path<(String, String, String)>,
     Json(valeurs): Json<Value>,
 ) -> Result<Json<Value>, Refus> {
-    let room = s.room(&projet)?;
+    let room = s.room_prete(&projet).await?;
     let fiche = room.fiche_flux(&flux).map_err(refus)?;
     let e = room.essayer_etape(fiche, &etape, &valeurs).map_err(refus)?;
     Ok(Json(json!({ "execution": e.id })))
@@ -102,7 +102,7 @@ pub(crate) async fn verifier(
     Path(projet): Path<String>,
     Json(flux): Json<Value>,
 ) -> Result<Json<Value>, Refus> {
-    let room = s.room(&projet)?;
+    let room = s.room_prete(&projet).await?;
     let mut flux = Flux::lire(&flux).map_err(|e| Refus(StatusCode::BAD_REQUEST, e))?;
     let problemes = verifier::verifier(&flux, &room.projet_flux());
     binome_flux::disposition::ranger(&mut flux);
@@ -126,7 +126,7 @@ pub(crate) async fn executions(
     Path(projet): Path<String>,
     Query(q): Query<Lesquelles>,
 ) -> Result<Json<Vec<Value>>, ApiError> {
-    let room = s.room(&projet)?;
+    let room = s.room_prete(&projet).await?;
     let recits = room.recits_flux(q.flux.as_deref(), q.limite.unwrap_or(50).min(1000));
     Ok(Json(recits.iter().map(Recit::resume).collect()))
 }
@@ -136,7 +136,7 @@ pub(crate) async fn execution(
     State(s): State<AppState>,
     Path((projet, id)): Path<(String, String)>,
 ) -> Result<Json<Recit>, Refus> {
-    let r = s.room(&projet)?.recit_flux(&id);
+    let r = s.room_prete(&projet).await?.recit_flux(&id);
     r.map(Json).map_err(|e| Refus(StatusCode::NOT_FOUND, e))
 }
 
@@ -146,7 +146,7 @@ pub(crate) async fn arreter(
     Path((projet, id)): Path<(String, String)>,
 ) -> Result<StatusCode, Refus> {
     // Déjà finie : c'est ce qu'on voulait.
-    if let Some(e) = s.room(&projet)?.execution_flux(&id) {
+    if let Some(e) = s.room_prete(&projet).await?.execution_flux(&id) {
         e.arreter();
     }
     Ok(StatusCode::NO_CONTENT)
@@ -158,7 +158,7 @@ pub(crate) async fn relancer(
     State(s): State<AppState>,
     Path((projet, id)): Path<(String, String)>,
 ) -> Result<Json<Value>, Refus> {
-    let room = s.room(&projet)?;
+    let room = s.room_prete(&projet).await?;
     let r = room.recit_flux(&id).map_err(refus)?;
     let l = Lancement::de(Origine::de("main", ""));
     let e = room
@@ -179,7 +179,7 @@ pub(crate) async fn repondre(
     Path((projet, id)): Path<(String, String)>,
     Json(r): Json<Reponse>,
 ) -> Result<StatusCode, Refus> {
-    let room: Arc<Room> = s.room(&projet)?;
+    let room: Arc<Room> = s.room_prete(&projet).await?;
     room.repondre_flux(&id, &r.etape, r.valeur).map_err(refus)?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -240,7 +240,7 @@ pub(crate) async fn avant_push(
     Query(q): Query<QuiEnvoie>,
     Json(push): Json<Value>,
 ) -> Result<Json<Value>, Refus> {
-    let room = s.room(&projet)?;
+    let room = s.room_prete(&projet).await?;
     let avis = room.avant_push(q.agent.as_deref(), push).await;
     Ok(Json(
         json!({ "accepte": avis.is_ok(), "message": avis.err().unwrap_or_default() }),

@@ -272,6 +272,14 @@ impl AppState {
         Ok(room)
     }
 
+    /// Comme [`AppState::room`], les secrets du projet déjà masqués : un flux
+    /// peut partir avant qu'une interface ou un agent les ait fait lire.
+    pub(crate) async fn room_prete(&self, id: &str) -> Result<Arc<Room>, ApiError> {
+        let room = self.room(id)?;
+        room.chat().ensure_masque().await;
+        Ok(room)
+    }
+
     /// Préparatifs au lancement : réglages appliqués aux agents, corbeille vidée
     /// des projets supprimés il y a plus de 30 jours.
     pub async fn init(&self) {
@@ -294,7 +302,7 @@ impl AppState {
         for p in self.store().list_projects().unwrap_or_default() {
             if !p.archived
                 && self.store().a_des_flux(&p.id)
-                && let Err(e) = self.room(&p.id)
+                && let Err(e) = self.room_prete(&p.id).await
             {
                 tracing::warn!(projet = %p.id, "flux du projet : {e:?}");
             }
