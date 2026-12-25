@@ -21,6 +21,9 @@ html {
 }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; }
+/* La page d'une carte respire ; une carte qui va d'un bord à l'autre écrit
+   `body { margin: 0 }`, comme les modèles livrés. */
+html[data-carte] body { margin: var(--space-16); }
 h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; overflow-wrap: anywhere; margin: 0; }
 h1 { font-size: var(--size-44); font-weight: 700; letter-spacing: -0.03em; line-height: 1.06; }
 h2 { font-size: var(--size-24); font-weight: 600; letter-spacing: -0.015em; line-height: 1.15; }
