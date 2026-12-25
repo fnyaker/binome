@@ -66,30 +66,27 @@ pub(super) async fn executer(
         .map_or(10, |p| p.flow_step_minutes);
     let delai = delai(n, minutes);
     let essais = n.entier("essais", 1, 1..=ESSAIS_MAX);
-    let mut fait = 1;
-    loop {
-        let issue = match delai {
-            None => une_fois(room, e, n, &contexte).await,
-            Some(s) => {
-                tokio::time::timeout(Duration::from_secs(s), une_fois(room, e, n, &contexte))
-                    .await
-                    .unwrap_or_else(|_| {
-                        Err(if humain {
-                            format!("Pas de réponse de l'humain en {}.", duree(s))
-                        } else {
-                            format!("L'étape a dépassé {}.", duree(s))
-                        })
-                    })
-            }
+    let essayer = || async {
+        let Some(s) = delai else {
+            return une_fois(room, e, n, &contexte).await;
         };
-        match issue {
-            Err(erreur) if fait < essais => {
-                fait += 1;
-                tracing::debug!(etape = %n.nom, "nouvel essai : {erreur}");
-            }
-            issue => return issue,
+        tokio::time::timeout(Duration::from_secs(s), une_fois(room, e, n, &contexte))
+            .await
+            .unwrap_or_else(|_| {
+                Err(if humain {
+                    format!("Pas de réponse de l'humain en {}.", duree(s))
+                } else {
+                    format!("L'étape a dépassé {}.", duree(s))
+                })
+            })
+    };
+    for _ in 1..essais {
+        match essayer().await {
+            Err(erreur) => tracing::debug!(etape = %n.nom, "nouvel essai : {erreur}"),
+            fini => return fini,
         }
     }
+    essayer().await
 }
 
 /// « 45 secondes », « 10 minutes ».
