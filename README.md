@@ -46,6 +46,10 @@ Un projet nomme ses commandes dans `.binome/recettes.json` (`tester`, `montrer`�
 
 Un agent peut ouvrir un vrai navigateur, pour essayer un site ou s'en servir. Tu le vois en direct dans une carte Navigateur, tu peux prendre la main (par exemple pour te connecter) puis la rendre. Un site nouveau se demande, le profil est jetable et tout son réseau passe par Binome. Voir [docs/navigateur.md](docs/navigateur.md).
 
+### Flux de travail
+
+Un flux enchaîne des étapes : un agent écrit, un autre relit, un script teste, une condition choisit la suite, tu valides. Le bouton « Flux » du canevas en crée un, à partir de zéro ou d'un modèle ; il se dessine à la souris, se lance d'un clic, par `/nom` ou tout seul (à une heure, à la fin d'une réponse, quand un fichier change), et se suit en direct. Un flux écrit par un agent attend ton accord. Voir [docs/flux.md](docs/flux.md).
+
 ### Sur téléphone
 
 La même interface s'adapte à un petit écran (le fil, les cartes une par une, le canevas au doigt), garde une taille de texte par appareil et s'installe sur l'écran d'accueil. Voir [docs/telephone.md](docs/telephone.md).
@@ -78,6 +82,7 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 | Captures | `cargo test -p binome --test capture`, `cargo test -p binome-server --test chat images`, `web/e2e/captures.spec.ts` | `binome capture` contre le vrai moteur avec un faux outil, images reçues par un faux harness qui les lit et par un autre, partage d'écran simulé, flou, clip (voir [docs/captures.md](docs/captures.md)) |
 | Recettes et aperçu | `cargo test -p binome-server --test chat recettes`, `web/e2e/apercu.spec.ts` | Une vraie petite application Node, lancée, relayée, relancée quand ses fichiers changent, dans une carte et dans le Chromium de `capturer_apercu` (voir [docs/apercu.md](docs/apercu.md)) |
 | Navigateur des agents | `cargo test -p binome-server navigateur`, `web/e2e/navigateur-agents.spec.ts` | Accords, réseau filtré, gestes, onglets, dialogues, main de l'humain, avec un faux Chromium en Node puis un vrai (voir [docs/navigateur.md](docs/navigateur.md)) |
+| Flux de travail | `cargo test -p binome-flux`, `cargo test -p binome-server --test chat flux`, `web/e2e/flux.spec.ts` | Vérification et ordre des étapes, chaque sorte d'étape contre le faux harness, déclencheurs, arrêt et reprise, validation d'un flux d'agent ; un flux dessiné à la souris, lancé, suivi et arrêté (voir [docs/flux.md](docs/flux.md)) |
 | Unitaires front | `cd web && npm test` | Schéma, API, synchronisation (WebSocket simulé), pont des cartes des deux côtés (`postMessage` simulé, bus et fichiers compris), dépôt et collage de fichiers, droits et chien de garde des cartes, avec Vitest |
 | Serveurs MCP ajoutés | `cargo test -p binome-store serveurs_mcp`, `cargo test -p binome-server --test chat serveurs`, `web/e2e/serveurs-mcp.spec.ts` | Ce que le faux harness reçoit à l'ouverture de sa session, secrets placés et jamais montrés, réseau filtré, réglages (voir [docs/serveurs-mcp.md](docs/serveurs-mcp.md)) |
 | Navigateur | `cd web && npm run build && npm run e2e` | Deux onglets Chromium sur le vrai moteur (Playwright), avec le faux harness, le faux `podman` (`web/e2e/harnais`) et un coffre à secrets en mémoire (`BINOME_TROUSSEAU=memoire`) ; micro simulé, faux modèle servi en local et faux moteur pour la voix ; l'origine des cartes sur le port 7173 (une carte qui affiche un état modifié par un agent, une carte qui tente `fetch` vers l'API et `parent.document` et échoue, une carte figée, l'éditeur et l'historique ; une carte « Curseur » d'un sous-canevas qui pilote une carte « Graphique » d'un autre par le bus, et la dernière valeur à l'ouverture ; une carte liée à un fichier qui le relit quand il change sur le disque, agrandir, plein écran et Échap, un fichier glissé dans le canevas et une image collée, copiés dans le dossier de travail avec leur carte, voir [docs/cartes.md](docs/cartes.md)) |
@@ -101,6 +106,7 @@ Un mutant équivalent (qui ne change pas le comportement) est marqué dans le co
 | `crates/binome-core` | Schéma du projet (document Loro), opérations typées, protocole WebSocket |
 | `crates/binome-store` | Un dossier par projet : instantané Loro, index JSON, journal SQLite signé par acteur |
 | `crates/binome-agents` | Détection des harness du PC (Claude Code, Codex, pi, opencode, Qwen Code…) et des modèles locaux, poignée de main ACP, sessions, conteneurs (Podman, Docker) |
+| `crates/binome-flux` | Les flux de travail sans les exécuter : modèle, vérification, gabarits, ordre des étapes, déclencheurs |
 | `crates/binome-voix` | Saisie vocale : outils de dictée du PC, catalogue et gestionnaire de modèles (partagé avec les modèles locaux à venir), audio en 16 kHz mono, détection de la parole, transcription Whisper (whisper-rs) et Parakeet (parakeet-rs) |
 | `crates/binome-server` | Serveur axum : API, WebSocket temps réel, interface embarquée, sécurité locale, origine des cartes HTML/JS (second port), fichiers liés aux cartes et leur surveillance (`notify`) |
 | `crates/binome` | Le binaire : options, ouverture du navigateur |
@@ -137,6 +143,8 @@ Sauvegardes (voir [docs/sauvegardes.md](docs/sauvegardes.md)) : chaque projet es
 Images et captures d'écran (voir [docs/captures.md](docs/captures.md)) : colle, dépose ou choisis une image dans la conversation, ou partage ton écran et captures-en un moment (`Ctrl+Alt+C`, réglable) ou un court clip, dont seules les images où l'écran change sont gardées ; recadre, floute sans retour et dessine avant l'envoi. `binome capture`, lié à un raccourci du bureau, prend l'image avec l'outil du PC et la met dans le message en cours, sans l'envoyer. Si l'agent ne lit pas les images, Binome le dit et en propose un autre.
 
 Modèles de cartes (voir [docs/modeles.md](docs/modeles.md)) : une bibliothèque de modèles livrés (Kanban, Tableau, et un canevas « Appareil électronique » déjà relié), du projet ou communs à tous les projets ; une carte posée est une copie, réglée par ses paramètres sans toucher au code, mise à jour sans écraser de changements ; une colonne de kanban peut réveiller un agent quand une tâche y arrive. Les agents les trouvent et les gardent par `lister_modeles`, `lire_modele`, `creer_carte` et `enregistrer_modele`.
+
+Flux de travail (voir [docs/flux.md](docs/flux.md)) : quatorze sortes d'étapes, branches en parallèle, boucles bornées, sous-flux, essai d'une étape seule, historique et arrêt ; huit déclencheurs en plus du bouton ; les agents les lisent, les écrivent (avec l'accord de l'humain) et les lancent par MCP, une carte par `binome.flux.lancer`. Le déclencheur « avant l'envoi de code » attend l'envoi depuis Binome (chantier 7).
 
 Thème (voir [docs/theme.md](docs/theme.md)) : langage « Sillon » du guide UI/UX, thèmes Encre (sombre) et Papier (clair), un seul accent citron vert (un accent propre par projet ou pour l'application, corrigé à 4,5:1), polices embarquées, un seul fichier de jetons (`web/src/theme/jetons.css`) ; la feuille `/binome.css` (polices, jetons, composants de base) est servie pour les cartes HTML.
 

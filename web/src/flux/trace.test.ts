@@ -59,6 +59,8 @@ describe("la place des étapes", () => {
 
   it("une étape sans lien se met au bout, en haut", () => {
     expect(placeSeule(f())).toEqual({ x: 0, y: 0 });
+    expect(libre([n("a", 0, 500)], { x: 0, y: 460 })).toEqual({ x: 0, y: 588 });
+    expect(libre([n("a", 0, 500)], { x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
     expect(placeSeule(f(n("a", 0, 40), n("b", 300, 90)))).toEqual({ x: 600, y: 40 });
   });
 
@@ -88,6 +90,8 @@ describe("ce que montre le dessin", () => {
     expect(montrerEtape(c, { x: 1600, y: 40 }, 800, 400)).toEqual({ x: 800 - 16 - 910, y: 0, z: 0.5 });
     expect(montrerEtape(c, { x: -100, y: -100 }, 800, 400)).toEqual({ x: 66, y: 66, z: 0.5 });
     expect(montrerEtape(c, { x: 40, y: 1000 }, 800, 400)).toEqual({ x: 0, y: 400 - 16 - 542, z: 0.5 });
+    // D'une vue déjà décalée.
+    expect(montrerEtape({ x: 30, y: 20, z: 1 }, { x: 700, y: 390 }, 800, 400)).toEqual({ x: 800 - 16 - 920, y: 400 - 16 - 474, z: 1 });
     // Plus étroit que l'étape : son début.
     expect(montrerEtape({ x: 0, y: 0, z: 1 }, { x: 500, y: 20 }, 100, 400).x).toBe(16 - 500);
   });
@@ -99,6 +103,20 @@ describe("un lien contourne les étapes", () => {
     expect(trajet([a, b, c], a, "sortie", b)).toEqual({ a: { x: 220, y: 28 }, b: { x: 300, y: 42 } });
     expect(trajet([a, { ...b, y: 200 }, c], a, "sortie", c).bas).toBeUndefined();
     expect(trajet([a, { ...b, y: -200 }, c], a, "sortie", c).bas).toBeUndefined();
+  });
+  it("une étape qui touche le chemin sans le couper ne gêne pas", () => {
+    const vers = { ...c, y: 200 };
+    // De (220, 28) à (600, 242).
+    const avec = (x: number, y: number) => trajet([n("g", x, y)], a, "sortie", vers).bas !== undefined;
+    expect([avec(0, 100), avec(1, 100), avec(600, 100), avec(599, 100)]).toEqual([false, true, false, true]);
+    expect([avec(300, -56), avec(300, -55), avec(300, 242), avec(300, 241)]).toEqual([false, true, false, true]);
+    // Il monte : les mêmes bornes, dans l'autre sens.
+    expect(trajet([n("g", 300, 60)], { ...a, y: 200 }, "sortie", c).bas).toBe(60 + 84 + 22);
+    // Il revient déjà par-dessous : rien de plus.
+    expect(trajet([n("g", 300, 0)], c, "sortie", { ...a, y: 0 }).bas).toBe(126);
+  });
+  it("une courbe suit la distance, d'où qu'elle parte", () => {
+    expect(chemin({ a: { x: 100, y: 0 }, b: { x: 300, y: 10 } })).toBe("M100 0 C200 0 200 10 300 10");
   });
   it("par-dessous celles du chemin", () => {
     expect(trajet([a, b, c], a, "sortie", c).bas).toBe(84 + 22);

@@ -33,9 +33,8 @@ export function trajet(noeuds: Noeud[], de: Noeud, sortie: string, vers: Noeud):
   const t = tracer(sortieDe(de, sortie), arrivee(vers));
   if (t.bas !== undefined) return t;
   const [haut, bas] = [Math.min(t.a.y, t.b.y), Math.max(t.a.y, t.b.y)];
-  const genes = noeuds.filter(
-    (n) => n.id !== de.id && n.id !== vers.id && n.x + TAILLE.w > t.a.x && n.x < t.b.x && n.y < bas && n.y + TAILLE.h > haut,
-  );
+  // Les deux étapes du lien touchent ses bouts sans être sur le chemin.
+  const genes = noeuds.filter((n) => n.x + TAILLE.w > t.a.x && n.x < t.b.x && n.y < bas && n.y + TAILLE.h > haut);
   return genes.length > 0 ? { ...t, bas: Math.max(...genes.map((n) => n.y)) + TAILLE.h + ECART.y / 2 } : t;
 }
 

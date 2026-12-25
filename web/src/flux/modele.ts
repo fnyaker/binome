@@ -297,7 +297,7 @@ export function direDeclencheur(d: Declencheur, flux: string, titre: (element: s
 }
 
 /** Ce que chaque déclencheur met dans `entree`, comme `binome_flux::declencheurs`. */
-const APPORTE: Record<string, string[]> = {
+export const APPORTE: Record<string, string[]> = {
   commande: ["agent"],
   outil: ["agent"],
   fin_de_tour: ["agent", "demande", "reponse"],

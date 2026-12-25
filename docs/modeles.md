@@ -13,7 +13,7 @@ toucher au modèle.
 | du projet | dans son document (`modeles`), donc sauvegardé et partagé avec lui | l'humain, un agent |
 
 Pour un même id, le modèle du projet passe avant le commun, puis le livré.
-Livrés : **Kanban**, **Tableau**, et le canevas **Appareil électronique**.
+Livrés, entre autres : **Kanban**, **Tableau**, **Flux** ([flux.md](flux.md)), et le canevas **Appareil électronique**.
 
 ## 2. Ce que contient un modèle
 

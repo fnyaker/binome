@@ -1,0 +1,385 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`garde ses catalogues 1`] = `
+{
+  "APPORTE": {
+    "avant_push": [
+      "agent",
+      "depot",
+      "distant",
+      "branche",
+      "commits",
+      "fichiers",
+      "diff",
+    ],
+    "commande": [
+      "agent",
+    ],
+    "element": [
+      "element",
+      "titre",
+      "texte",
+    ],
+    "evenement": [
+      "sujet",
+      "donnees",
+      "auteur",
+    ],
+    "fichier": [
+      "fichiers",
+    ],
+    "fin_de_tour": [
+      "agent",
+      "demande",
+      "reponse",
+    ],
+    "minuteur": [
+      "date",
+    ],
+    "outil": [
+      "agent",
+    ],
+  },
+  "BORNES_FLUX": {
+    "flowDepth": [
+      1,
+      10,
+    ],
+    "flowHistory": [
+      1,
+      1000,
+    ],
+    "flowLimit": [
+      1,
+      20,
+    ],
+    "flowMinutes": [
+      1,
+      1440,
+    ],
+    "flowStepMinutes": [
+      1,
+      1440,
+    ],
+  },
+  "FAMILLES": [
+    {
+      "sortes": [
+        "agent",
+        "modele",
+        "script",
+        "sous_flux",
+      ],
+      "titre": "Travailler",
+    },
+    {
+      "sortes": [
+        "condition",
+        "boucle",
+        "reunir",
+      ],
+      "titre": "Décider",
+    },
+    {
+      "sortes": [
+        "saisie",
+        "validation",
+      ],
+      "titre": "Te demander",
+    },
+    {
+      "sortes": [
+        "afficher",
+        "lire",
+        "publier",
+      ],
+      "titre": "Le canevas",
+    },
+    {
+      "sortes": [
+        "resultat",
+      ],
+      "titre": "Finir",
+    },
+  ],
+  "JOURS": [
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi",
+    "dimanche",
+  ],
+  "LANGAGES": [
+    {
+      "libelle": "Shell",
+      "valeur": "shell",
+    },
+    {
+      "libelle": "Python",
+      "valeur": "python",
+    },
+    {
+      "libelle": "JavaScript",
+      "valeur": "javascript",
+    },
+  ],
+  "TESTS": [
+    {
+      "attend": true,
+      "libelle": "est",
+      "valeur": "est",
+    },
+    {
+      "attend": true,
+      "libelle": "n'est pas",
+      "valeur": "n_est_pas",
+    },
+    {
+      "attend": true,
+      "libelle": "contient",
+      "valeur": "contient",
+    },
+    {
+      "attend": true,
+      "libelle": "ne contient pas",
+      "valeur": "ne_contient_pas",
+    },
+    {
+      "attend": true,
+      "libelle": "est plus grand que",
+      "valeur": "plus_grand",
+    },
+    {
+      "attend": true,
+      "libelle": "est plus petit que",
+      "valeur": "plus_petit",
+    },
+    {
+      "attend": false,
+      "libelle": "est vrai",
+      "valeur": "est_vrai",
+    },
+    {
+      "attend": false,
+      "libelle": "est faux",
+      "valeur": "est_faux",
+    },
+    {
+      "attend": false,
+      "libelle": "est vide",
+      "valeur": "est_vide",
+    },
+    {
+      "attend": false,
+      "libelle": "n'est pas vide",
+      "valeur": "n_est_pas_vide",
+    },
+  ],
+  "etapes": [
+    [
+      "depart",
+      {
+        "aide": "Ce que le flux demande et ce qui le lance",
+        "icone": "lecture",
+        "nom": "Départ",
+      },
+      [
+        "sortie : Ensuite",
+      ],
+      {},
+    ],
+    [
+      "agent",
+      {
+        "aide": "Un agent travaille avec ses outils, puis répond",
+        "icone": "agent",
+        "nom": "Agent",
+      },
+      [
+        "sortie : Ensuite",
+        "erreur : En cas d'échec",
+      ],
+      {
+        "agent": "Zoé",
+      },
+    ],
+    [
+      "modele",
+      {
+        "aide": "Un modèle lit un texte et répond, sans outil",
+        "icone": "idee",
+        "nom": "Modèle",
+      },
+      [
+        "sortie : Ensuite",
+        "erreur : En cas d'échec",
+      ],
+      {},
+    ],
+    [
+      "script",
+      {
+        "aide": "Une commande, du Python ou du JavaScript",
+        "icone": "code",
+        "nom": "Script",
+      },
+      [
+        "sortie : Ensuite",
+        "erreur : En cas d'échec",
+      ],
+      {
+        "langage": "shell",
+      },
+    ],
+    [
+      "condition",
+      {
+        "aide": "Deux chemins, selon une valeur",
+        "icone": "bifurcation",
+        "nom": "Condition",
+      },
+      [
+        "oui : Oui",
+        "non : Non",
+      ],
+      {
+        "tests": [
+          {
+            "attendu": "",
+            "test": "contient",
+            "valeur": "",
+          },
+        ],
+      },
+    ],
+    [
+      "boucle",
+      {
+        "aide": "Recommencer un nombre de fois, ou pour chaque élément",
+        "icone": "recharger",
+        "nom": "Boucle",
+      },
+      [
+        "encore : Chaque tour",
+        "fini : Fini",
+      ],
+      {
+        "tours": 3,
+      },
+    ],
+    [
+      "reunir",
+      {
+        "aide": "Attendre que plusieurs branches aient fini",
+        "icone": "reunion",
+        "nom": "Réunir",
+      },
+      [
+        "sortie : Ensuite",
+      ],
+      {},
+    ],
+    [
+      "sous_flux",
+      {
+        "aide": "Lancer un autre flux du projet",
+        "icone": "flux",
+        "nom": "Autre flux",
+      },
+      [
+        "sortie : Ensuite",
+        "erreur : En cas d'échec",
+      ],
+      {},
+    ],
+    [
+      "saisie",
+      {
+        "aide": "Attendre que tu remplisses quelques champs",
+        "icone": "crayon",
+        "nom": "Question",
+      },
+      [
+        "sortie : Ensuite",
+        "erreur : En cas d'échec",
+      ],
+      {
+        "carte": true,
+        "champs": [
+          {
+            "nom": "reponse",
+            "type": "texte_long",
+          },
+        ],
+      },
+    ],
+    [
+      "validation",
+      {
+        "aide": "Attendre que tu acceptes ou refuses",
+        "icone": "bouclier",
+        "nom": "Accord",
+      },
+      [
+        "accepte : Accepté",
+        "refuse : Refusé",
+        "erreur : En cas d'échec",
+      ],
+      {},
+    ],
+    [
+      "afficher",
+      {
+        "aide": "Poser une note, ou écrire dans un élément du canevas",
+        "icone": "note",
+        "nom": "Écrire",
+      },
+      [
+        "sortie : Ensuite",
+        "erreur : En cas d'échec",
+      ],
+      {},
+    ],
+    [
+      "lire",
+      {
+        "aide": "Un élément du canevas, un document ou un fichier",
+        "icone": "document",
+        "nom": "Lire",
+      },
+      [
+        "sortie : Ensuite",
+        "erreur : En cas d'échec",
+      ],
+      {},
+    ],
+    [
+      "publier",
+      {
+        "aide": "Publier un événement que des cartes écoutent",
+        "icone": "cloche",
+        "nom": "Prévenir les cartes",
+      },
+      [
+        "sortie : Ensuite",
+        "erreur : En cas d'échec",
+      ],
+      {
+        "portee": "projet",
+      },
+    ],
+    [
+      "resultat",
+      {
+        "aide": "Finir le flux et rendre une valeur",
+        "icone": "arrivee",
+        "nom": "Résultat",
+      },
+      [],
+      {},
+    ],
+  ],
+}
+`;

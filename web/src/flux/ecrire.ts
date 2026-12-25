@@ -114,7 +114,7 @@ export function renommerEtape(doc: LoroDoc, id: string, noeud: string, nom: stri
   const vieux = n.get("nom") as string;
   n.set("nom", nom);
   // Sans nom, plus rien ne peut la citer : les citations attendent le suivant.
-  if (!nom.trim() || !vieux.trim()) return;
+  if (!nom.trim() || !vieux) return;
   for (const [cle, autre] of Object.entries((f.toJSON() as FluxJSON).noeuds!)) {
     for (const [p, v] of Object.entries(autre.params ?? {})) {
       // Le code d'un script n'est pas un gabarit.

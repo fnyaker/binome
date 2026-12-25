@@ -117,3 +117,20 @@ describe("ce qu'une étape a reçu", () => {
     expect(recu(undefined)).toBeUndefined();
   });
 });
+
+it("dit chaque état, d'une exécution et d'une étape", () => {
+  const etats: Etat[] = ["attente", "en-cours", "reussie", "refusee", "echouee", "arretee", "interrompue"];
+  expect(etats.map((etat) => direEtat({ etat, demandes: [] }))).toEqual(["Attend son tour", "En cours", "Réussi", "Refusé", "Échoué", "Arrêté", "Interrompu"]);
+  const etapes = ["en-cours", "humain", "finie", "echouee", "arretee"] as const;
+  expect(etapes.map((etat) => direEtape({ etat, fois: 1 } as never))).toEqual(["En cours", "T'attend", "Finie", "Échouée", "Arrêtée"]);
+});
+
+it("ne dit reçu que ce qui n'est pas un réglage", () => {
+  const reglages = ["agent", "neuf", "serveur", "harness", "modele", "effort", "champs", "essais", "delai", "langage", "code", "dossier", "carte", "portee", "declencheur"];
+  expect(recu(Object.fromEntries(reglages.map((c) => [c, 1])))).toBeUndefined();
+});
+
+it("un réglage seul n'est jamais ce qu'on a reçu, dix secondes se disent rond", () => {
+  for (const c of ["carte", "portee", "declencheur"]) expect(recu({ [c]: 1 })).toBeUndefined();
+  expect(direDuree(10)).toBe("10 s");
+});

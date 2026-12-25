@@ -3,12 +3,17 @@ import { describe, expect, it } from "vitest";
 
 import type { ProjectJSON } from "../schema";
 import {
+  APPORTE,
+  BORNES_FLUX,
   type Declencheur,
   FAMILLES,
   type Flux,
+  JOURS,
+  LANGAGES,
   type Noeud,
   SORTES,
   type Sorte,
+  TESTS,
   attend,
   avant,
   confier,
@@ -326,4 +331,39 @@ describe("un flux neuf", () => {
     expect(confier(x, "Zoé").noeuds.map((e) => e.params)).toEqual([{ agent: "Zoé" }, { agent: "Léo" }, { harness: "h" }, { code: "c" }]);
     expect(confier(x, undefined)).toBe(x);
   });
+});
+
+// Les mots que l'éditeur montre et les noms que le moteur attend : un
+// changement doit être voulu, et se relire.
+it("garde ses catalogues", () => {
+  const etapes = Object.entries(SORTES).map(([sorte, d]) => [
+    sorte,
+    d,
+    sorties(sorte as Sorte).map((x) => `${x} : ${libelleSortie(x)}`),
+    paramsNeufs(sorte as Sorte, "Zoé"),
+  ]);
+  expect({ APPORTE, BORNES_FLUX, FAMILLES, JOURS, LANGAGES, TESTS, etapes }).toMatchSnapshot();
+});
+
+it("écrit chaque accent sans lui", () => {
+  expect(identifiant("àâäéèêëîïôöùûüç")).toBe("aaaeeeeiioouuuc");
+});
+
+it("résume malgré les blancs et ce qui manque", () => {
+  const dire = (sorte: Sorte, params: Record<string, unknown>) => resumeEtape(n("x", sorte, params), titre);
+  expect(dire("sous_flux", { flux: "  relire " })).toBe("relire");
+  expect(dire("agent", { consigne: "a\nb" })).toBe("a");
+  expect(dire("agent", { consigne: "x", agent: "A" })).toBe("A : x");
+  expect(dire("modele", { consigne: "Résume" })).toBe("Résume");
+  expect(dire("script", { code: "# un\n   // deux\n  ls  \npwd" })).toBe("ls");
+  expect(dire("script", { code: "a#b" })).toBe("a#b");
+  expect(dire("condition", { tests: [{ valeur: "v", test: "inconnu", attendu: 1 }] })).toBe("v 1");
+});
+
+it("trouve le départ où qu'il soit, et nomme l'étape citée", () => {
+  const [a, b, d] = [n("a", "agent", {}, "Un"), n("b", "agent", { consigne: "{{ deux }}", essais: 3, delai: null }, "Trois"), n("d", "depart", { champs: [{ nom: "q" }] })];
+  const deux = n("c", "agent", {}, "Deux");
+  expect(entreeDe(f([a, d])).map((c) => c.nom)).toEqual(["q"]);
+  expect(sources(f([a, deux, b, d]), b)).toEqual([{ cle: "Deux", libelle: "Donné par « Deux »" }]);
+  expect(sources(f([a]), n("s", "script", { code: "x" }))).toEqual([{ cle: "precedent", libelle: "L'étape d'avant" }]);
 });

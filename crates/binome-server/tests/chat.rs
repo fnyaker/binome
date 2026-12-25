@@ -2335,6 +2335,13 @@ async fn the_mcp_server_speaks_json_rpc() {
             "agir_page",
             "voir_page",
             "fermer_navigateur",
+            "lister_flux",
+            "lire_flux",
+            "lancer_flux",
+            "etat_execution",
+            "arreter_execution",
+            "creer_flux",
+            "modifier_flux",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -3501,6 +3508,13 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "agir_page",
             "voir_page",
             "fermer_navigateur",
+            "lister_flux",
+            "lire_flux",
+            "lancer_flux",
+            "etat_execution",
+            "arreter_execution",
+            "creer_flux",
+            "modifier_flux",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]

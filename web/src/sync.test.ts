@@ -486,6 +486,9 @@ describe("ce que le moteur écrit", () => {
     const attendre = (id: string) => sync.finDuFlux(id).then(() => finies.push(id));
     dire("deja", "reussie", "1");
     void attendre("deja");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(finies).toEqual(["deja"]);
     void attendre("x");
     void attendre("y");
     dire("x", "en-cours", "2");

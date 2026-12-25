@@ -9,6 +9,6 @@ export const vouloirFlux = (id: string) => setVoulu(id);
 /** Le flux demandé, une seule fois. */
 export function prendreFlux(): string | null {
   const id = voulu();
-  if (id) setVoulu(null);
+  setVoulu(null);
   return id;
 }
