@@ -418,6 +418,33 @@ describe("les fichiers", () => {
 });
 
 describe("Échap", () => {
+  it("dit à l'interface Ctrl+Z pressé hors d'un champ", () => {
+    const presser = (init: KeyboardEventInit, cible: EventTarget = document.body) => {
+      const e = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+      cible.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(presser({ key: "z", ctrlKey: true })).toBe(true);
+    expect(presser({ key: "Z", metaKey: true, shiftKey: true })).toBe(true);
+    expect(presser({ key: "y", ctrlKey: true })).toBe(true);
+    expect([signaux("annuler").length, signaux("retablir").length]).toEqual([1, 2]);
+    expect(presser({ key: "z" })).toBe(false);
+    expect(presser({ key: "a", ctrlKey: true })).toBe(false);
+    // Visant la fenêtre elle-même, sans élément.
+    expect(presser({ key: "a", ctrlKey: true }, window)).toBe(false);
+    for (const sorte of ["input", "textarea", "select"]) {
+      const champ = document.body.appendChild(document.createElement(sorte));
+      expect(presser({ key: "z", ctrlKey: true }, champ)).toBe(false);
+      champ.remove();
+    }
+    // La carte s'en est déjà servie.
+    const siennes = document.body.appendChild(document.createElement("div"));
+    siennes.addEventListener("keydown", (e) => e.preventDefault());
+    presser({ key: "z", ctrlKey: true }, siennes);
+    siennes.remove();
+    expect([signaux("annuler").length, signaux("retablir").length]).toEqual([1, 2]);
+  });
+
   it("rend la carte à sa taille, même quand elle a le focus", () => {
     // Les autres touches restent à la carte.
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));

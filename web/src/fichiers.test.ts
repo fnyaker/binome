@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fichiersDe, imagesDe, nomCollage, placesDepot, porteDesFichiers } from "./fichiers";
+import { fichiersDe, imagesDe, nomCollage, porteDesFichiers, tailleDepot } from "./fichiers";
 
 const transfert = (files: File[], types: string[] = ["Files"]) => ({ files: files as unknown as FileList, types });
 
@@ -22,13 +22,10 @@ describe("glisser-déposer et coller", () => {
     expect(imagesDe(null)).toEqual([]);
   });
 
-  it("pose les cartes de plusieurs fichiers en cascade", () => {
-    expect(placesDepot(10, 20, 3)).toEqual([
-      { x: 10, y: 20 },
-      { x: 42, y: 52 },
-      { x: 74, y: 84 },
-    ]);
-    expect(placesDepot(0, 0, 0)).toEqual([]);
+  it("sait la taille de la carte qui montrera un fichier", () => {
+    expect(tailleDepot("mesures.CSV")).toEqual({ w: 560, h: 360 });
+    expect(tailleDepot("a.tsv")).toEqual({ w: 560, h: 360 });
+    for (const nom of ["a.csv.txt", "csv", "a.xsv"]) expect(tailleDepot(nom)).toEqual({ w: 360, h: 240 });
   });
 
   it("nomme une image collée d'après son type si elle n'a pas de nom", () => {

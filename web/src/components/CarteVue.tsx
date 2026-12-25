@@ -4,7 +4,7 @@
 
 import { For, Show, batch, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 
-import { type ModeleInfo, api, localActor } from "../api";
+import { type ModeleInfo, api } from "../api";
 import { type ReseauCarte, libelleReseau, manifesteDe } from "../cartes/droits";
 import { creerGarde } from "../cartes/garde";
 import { joignable, voisinage } from "../cartes/voisinage";
@@ -54,6 +54,8 @@ export interface PropsCarte {
   onPleinEcran?: () => void;
   /** Échap pressé dans la carte : elle revient à sa taille. */
   onEchap?: () => void;
+  /** Ctrl+Z pressé dans la carte, hors d'un champ. */
+  onAnnuler?: (retablir: boolean) => void;
 }
 
 export default function CarteVue(props: PropsCarte) {
@@ -81,6 +83,8 @@ export default function CarteVue(props: PropsCarte) {
   /** Elle ne bat plus : est-ce elle, ou une voisine du même processus ? */
   const membre = { id: props.id, recharger: () => void charger() };
   const soupconner = async () => {
+    // Sans code, il n'y a pas de cadre : personne ne bat.
+    if (vide()) return;
     const vus = [chargements, voisinage.gels(props.id)];
     const isolable = await demanderAdresse(1)
       .then((r) => joignable(r.adresse))
@@ -117,6 +121,7 @@ export default function CarteVue(props: PropsCarte) {
     fichiers: (op, q) => api.carte.fichiers(sync.projectId, props.id, op, q),
     ecrireFichier: (corps) => api.carte.ecrireFichier(sync.projectId, props.id, corps),
     echap: () => props.onEchap?.(),
+    annuler: (retablir) => props.onAnnuler?.(retablir),
     battement: () => garde.battement(),
     pret: () => {
       pret = true;
@@ -142,7 +147,8 @@ export default function CarteVue(props: PropsCarte) {
         setReseau(r.reseau);
         setIndisponible(null);
         setFige(false);
-        setAdresse(`${r.adresse}${r.adresse.includes("?") ? "&" : "?"}v=${chargements}`);
+        // Vide, elle n'a pas de cadre : son premier code ne se chargera qu'une fois.
+        setAdresse(vide() ? null : `${r.adresse}${r.adresse.includes("?") ? "&" : "?"}v=${chargements}`);
       });
     } catch (e) {
       setIndisponible((e as Error).message);
@@ -203,6 +209,8 @@ export default function CarteVue(props: PropsCarte) {
     voisinage.sortir(membre);
   });
 
+  /** Pas encore de code : la carte dit quoi faire au lieu d'un cadre blanc. */
+  const vide = () => !["html", "css", "js"].some((c) => (el()?.[c as "html"] ?? "").trim());
   const marqueReseau = () => libelleReseau(reseau());
   const couleurs = () => el()?.couleursPropres ?? [];
   const accorder = () => sync.edit((d) => S.accorderReseau(d, props.id, reseau().origines), "réseau accordé");
@@ -277,12 +285,24 @@ export default function CarteVue(props: PropsCarte) {
         </ul>
       </Show>
       <Show
-        when={!fige() && !indisponible()}
+        when={!fige() && !indisponible() && !vide()}
         fallback={
-          <div class="carte-figee">
-            <p>{indisponible() ?? "Carte figée : elle ne répondait plus."}</p>
-            <button onClick={recharger}>Recharger</button>
-          </div>
+          <Show
+            when={vide()}
+            fallback={
+              <div class="carte-figee">
+                <p>{indisponible() ?? "Carte figée : elle ne répondait plus."}</p>
+                <button onClick={recharger}>Recharger</button>
+              </div>
+            }
+          >
+            <div class="carte-figee">
+              <p>Cette carte est vide. Écris son code, ou choisis-la et demande à un agent de la construire.</p>
+              <button onPointerDown={(e) => e.stopPropagation()} onClick={props.onCode}>
+                Écrire le code
+              </button>
+            </div>
+          </Show>
         }
       >
         <Show when={adresse()}>
@@ -299,6 +319,3 @@ export default function CarteVue(props: PropsCarte) {
     </div>
   );
 }
-
-/** Le nom de l'humain qui revient à une version. */
-export const nomHumain = () => localActor().name;

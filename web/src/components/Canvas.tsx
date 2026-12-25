@@ -1,26 +1,28 @@
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
+import type { LoroDoc } from "loro-crdt";
+import { For, type JSX, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 
 import { type ModeleInfo, actorColor, api } from "../api";
 import { MODES_RESEAU_CARTES, type ModeReseau, modeCanevas } from "../cartes/droits";
 import { TYPES } from "../cartes/liste";
 import { doigt, etroite } from "../ecran";
-import { fichiersDe, imagesDe, nomCollage, placesDepot, porteDesFichiers } from "../fichiers";
-import { CAMERA_DEPART, type Camera, type Point, creerGestes, toutVoir, zoomer } from "../gestes";
+import { fichiersDe, imagesDe, nomCollage, porteDesFichiers, tailleDepot } from "../fichiers";
+import { type Boite, CAMERA_DEPART, type Camera, type Point, creerGestes, toutVoir, zoomer } from "../gestes";
 import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
+import { PAS, autour, boiteVue, milieu, montrer, placeLibre, seTouchent } from "../place";
+import { derniers, mettre, prendre } from "../presse";
 import * as S from "../schema";
-import { ProjectSync } from "../sync";
+import { type Ecriture, ProjectSync } from "../sync";
+import { garderVue, vueGardee } from "../vues";
 import Bibliotheque from "./Bibliotheque";
 import { apercuDe } from "../apercu";
 import ApercuVue from "./ApercuVue";
 import CarteVue from "./CarteVue";
 import Chemin from "./Chemin";
 import EditeurCarte from "./EditeurCarte";
+import MenuCanevas, { type Geste } from "./MenuCanevas";
 import NotifierAgent from "./NotifierAgent";
 import ReglagesCarte from "./ReglagesCarte";
 import { creerListeModeles } from "./listeModeles";
-
-// Une caméra par canevas, conservée quand on navigue entre canevas.
-const cameras = new Map<string, Camera>();
 
 export default function Canvas(props: {
   sync: ProjectSync;
@@ -30,7 +32,7 @@ export default function Canvas(props: {
   selected: string | null;
   onSelect: (id: string | null) => void;
   /** Joindre la sélection à un message pour un agent. */
-  onAsk: () => void;
+  onAsk: (ids: string[]) => void;
   /** Les agents du projet (bouton « Notifier l'agent », marques « observé par »). */
   agents: AgentNomme[];
   /** Le réseau des cartes du projet (ou de l'application) : celui des canevas
@@ -54,7 +56,22 @@ export default function Canvas(props: {
   /** La caméra qui montre tout le canevas. */
   const ensemble = () => {
     const r = viewport.getBoundingClientRect();
-    return toutVoir(ids().map((id) => st.elements[id]), r.width, r.height);
+    return toutVoir(boites(), r.width, r.height);
+  };
+  const vue = (c = cam()) => {
+    const r = viewport.getBoundingClientRect();
+    return boiteVue(c, r.width, r.height);
+  };
+  /** Amène la vue sur ces boîtes si elles n'y sont pas en entier. */
+  const amener = (l: Boite[]) => {
+    const r = viewport.getBoundingClientRect();
+    if (l.length > 0) setCam(montrer(cam(), autour(l), r.width, r.height));
+  };
+  /** La vue d'un canevas jamais ouvert ici : son début, sinon tout ce qu'il a. */
+  const premiere = () => {
+    const v = vue(CAMERA_DEPART);
+    // Un téléphone commence par la vue d'ensemble.
+    return etroite() || !boites().some((b) => seTouchent(b, v)) ? ensemble() : CAMERA_DEPART;
   };
 
   // Changement de canevas : on restaure sa caméra et on annonce sa présence.
@@ -62,9 +79,8 @@ export default function Canvas(props: {
     on(
       () => props.canvasId,
       (id, prev) => {
-        if (prev) cameras.set(prev, cam());
-        // Un téléphone commence par la vue d'ensemble.
-        setCam(cameras.get(id) ?? (etroite() ? ensemble() : CAMERA_DEPART));
+        if (prev) garderVue(sync.projectId, prev, cam());
+        setCam(vueGardee(sync.projectId, id) ?? premiere());
         props.onSelect(null);
         reduire();
         sync.presence({ canvas: id, selected: null });
@@ -75,6 +91,28 @@ export default function Canvas(props: {
   const ids = createMemo(() =>
     Object.keys(st.elements).filter((id) => st.elements[id].canvas === props.canvasId),
   );
+  const boites = (): Boite[] => ids().map((id) => st.elements[id]);
+  /** Le rang de chaque élément, du fond au devant (`z`, puis l'ordre du document). */
+  const rangs = createMemo(
+    () => new Map([...ids()].sort((a, b) => (st.elements[a].z ?? 0) - (st.elements[b].z ?? 0)).map((id, i) => [id, i])),
+  );
+
+  // ---- Sélection : l'élément choisi, et ceux qu'on lui ajoute (Maj) ---------
+
+  const [ajoutes, setAjoutes] = createSignal<string[]>([]);
+  /** Tous les éléments choisis ; le premier est celui de ProjectView. */
+  const choisis = createMemo(() => {
+    const id = selected();
+    return id ? [id, ...ajoutes()].filter((x) => st.elements[x]?.canvas === props.canvasId) : [];
+  });
+  const choisir = (l: string[]) => {
+    props.onSelect(l[0] ?? null);
+    setAjoutes(l.slice(1));
+    sync.presence({ selected: l[0] ?? null });
+  };
+  const select = (id: string | null) => choisir(id ? [id] : []);
+  const basculer = (id: string) =>
+    choisir(choisis().includes(id) ? choisis().filter((x) => x !== id) : [...choisis(), id]);
   const cursors = createMemo(() =>
     Object.values(sync.peers()).filter(
       (p) => p.state?.canvas === props.canvasId && p.state.x !== undefined,
@@ -91,35 +129,61 @@ export default function Canvas(props: {
     const c = cam();
     return { x: (clientX - r.left - c.x) / c.z, y: (clientY - r.top - c.y) / c.z };
   };
-  const viewCenter = () => {
-    const r = viewport.getBoundingClientRect();
-    return toWorld(r.left + r.width / 2, r.top + r.height / 2);
-  };
 
   // ---- Pan, zoom, création ----------------------------------------------
 
   const isBackground = (t: EventTarget | null) =>
     t instanceof HTMLElement && (t === viewport || t.classList.contains("world"));
 
+  const quitterChamp = () => (document.activeElement as HTMLElement | null)?.blur();
   let pan: { x: number; y: number; cx: number; cy: number } | null = null;
+  // Le cadre tiré avec Maj : ce qu'il touche est choisi.
+  const [lasso, setLasso] = createSignal<Boite | null>(null);
+  let coin: Point | null = null;
+  // Tant que le bouton est tenu, une carte survolée ne prend pas les
+  // mouvements : son cadre est une autre page, le geste s'y arrêterait.
+  const tenu = (e: PointerEvent) => e.pointerType !== "touch" && viewport.classList.toggle("tenu", e.buttons > 0);
   const onPointerDown = (e: PointerEvent) => {
     if (e.pointerType === "touch") return; // voir « Au doigt »
     if (!isBackground(e.target) || e.button !== 0) return;
-    (document.activeElement as HTMLElement | null)?.blur();
-    select(null);
+    quitterChamp();
+    if (e.shiftKey) coin = toWorld(e.clientX, e.clientY);
+    else {
+      select(null);
+      pan = { x: e.clientX, y: e.clientY, cx: cam().x, cy: cam().y };
+    }
+    viewport.setPointerCapture(e.pointerId);
+  };
+  /** Le bouton du milieu déplace la vue, même par-dessus un élément. */
+  const boutonDuMilieu = (e: PointerEvent) => {
+    if (e.button !== 1 || agrandie()) return;
+    e.preventDefault();
+    e.stopPropagation();
     pan = { x: e.clientX, y: e.clientY, cx: cam().x, cy: cam().y };
     viewport.setPointerCapture(e.pointerId);
   };
   const onPointerMove = (e: PointerEvent) => {
-    if (pan) {
+    if (coin) {
+      const p = toWorld(e.clientX, e.clientY);
+      setLasso(autour([{ ...coin, w: 0, h: 0 }, { ...p, w: 0, h: 0 }]));
+    } else if (pan) {
       setCam({ ...cam(), x: pan.cx + e.clientX - pan.x, y: pan.cy + e.clientY - pan.y });
     }
     const w = toWorld(e.clientX, e.clientY);
     sync.presence({ canvas: props.canvasId, x: Math.round(w.x), y: Math.round(w.y) });
   };
-  const onPointerUp = () => (pan = null);
+  const onPointerUp = () => {
+    const cadre = lasso();
+    if (cadre) choisir([...new Set([...choisis(), ...ids().filter((id) => seTouchent(st.elements[id], cadre))])]);
+    pan = null;
+    coin = null;
+    setLasso(null);
+  };
 
   const onWheel = (e: WheelEvent) => {
+    // Le texte long d'une note en cours de saisie défile.
+    const champ = e.target as HTMLElement;
+    if (champ === document.activeElement && !e.ctrlKey && champ.scrollHeight > champ.clientHeight) return;
     e.preventDefault();
     if (agrandie()) return;
     const c = cam();
@@ -141,7 +205,8 @@ export default function Canvas(props: {
     saisir: (id) => {
       setSaisi(id);
       navigator.vibrate?.(10);
-      return { bouger: tenir(sync, id, taille ? "resize" : "move", () => cam().z), finir: () => setSaisi(null) };
+      const prise = tenir(sync, [id], taille ? "resize" : "move", () => cam().z);
+      return { bouger: prise.bouger, finir: () => (prise.finir(), setSaisi(null)) };
     },
   });
   const elementDe = (t: EventTarget | null) => (t as Element).closest<HTMLElement>(".element")?.dataset.id ?? null;
@@ -169,50 +234,156 @@ export default function Canvas(props: {
     select(id);
   };
   createEffect(on(selected, () => setDeplacer(false)));
-  const choisie = () => !!selected() && !!st.elements[selected()!];
+  const choisie = () => choisis().length > 0;
   const zoomerAuCentre = (facteur: number) => {
     const r = viewport.getBoundingClientRect();
     setCam(zoomer(cam(), r.width / 2, r.height / 2, cam().z * facteur, 0.1));
   };
+  const centPourCent = () => zoomerAuCentre(1 / cam().z);
+  /** Rien de visible, alors que le canevas a quelque chose. */
+  const [pret, setPret] = createSignal(false);
+  const horsVue = createMemo(() => {
+    if (!pret()) return false;
+    const v = vue(cam());
+    return v.w > 0 && ids().length > 0 && !agrandie() && !boites().some((b) => seTouchent(b, v));
+  });
 
-  const addNote = (x: number, y: number) => {
-    let id = "";
-    sync.edit((d) => (id = S.createNote(d, props.canvasId, x, y)), "nouvelle note");
-    setFocusId(id);
-    select(id);
+  // Ce qu'on pose va à une place libre près de ce qu'on regarde, et la vue le
+  // montre. `creer` rend les ids posés ; ils sont choisis, devant les autres.
+  const libre = (w: number, h: number, centre?: Point) => placeLibre(w, h, boites(), vue(), centre);
+  const poser = (resume: string, creer: (d: LoroDoc) => string[]) => {
+    let neufs: string[] = [];
+    sync.undo.separer();
+    sync.edit((d) => {
+      neufs = creer(d);
+      S.empiler(d, neufs, true);
+    }, resume);
+    // Lecture seule : rien n'a été écrit.
+    neufs = neufs.filter((id) => st.elements[id]);
+    choisir(neufs);
+    amener(neufs.map((id) => st.elements[id]));
+    return neufs;
+  };
+
+  const addNote = (p: Point = libre(220, 140), texte = "") => {
+    const [id] = poser("nouvelle note", (d) => [S.createNote(d, props.canvasId, p.x, p.y, texte)]);
+    if (id && !texte) setFocusId(id);
   };
   const onDblClick = (e: MouseEvent) => {
-    if (!isBackground(e.target)) return;
+    if (!isBackground(e.target) || e.shiftKey) return;
     const w = toWorld(e.clientX, e.clientY);
-    addNote(w.x - 110, w.y - 20);
+    addNote({ x: w.x - 110, y: w.y - 20 });
   };
   const addSubcanvas = () => {
-    const c = viewCenter();
-    sync.edit(
-      (d) => S.createSubcanvas(d, props.canvasId, "Sous-canevas", c.x - 110, c.y - 65),
-      "nouveau sous-canevas",
-    );
+    const p = libre(220, 130);
+    const [id] = poser("nouveau sous-canevas", (d) => [
+      S.createSubcanvas(d, props.canvasId, "Sous-canevas", p.x, p.y).portal,
+    ]);
+    // Son nom se tape tout de suite.
+    if (id) setFocusId(id);
+  };
+
+  // ---- Supprimer, dupliquer, copier, coller, ranger -------------------------
+
+  // Ce qu'un geste vient de faire de brusque, et de quoi revenir en arrière ;
+  // il s'efface au geste suivant, qu'« Annuler » viserait à sa place.
+  const [avisGeste, setAvisGeste] = createSignal<string | null>(null);
+  onCleanup(sync.doc.subscribeLocalUpdates(() => setAvisGeste(null)));
+  const supprimer = (l: string[]) => {
+    if (l.length === 0 || sync.readOnly()) return;
+    const premier = st.elements[l[0]];
+    const dedans = premier.target ? contenuDe(st, premier.target) : 0;
+    const quoi =
+      l.length > 1
+        ? `${l.length} éléments supprimés`
+        : `${apercuDe(premier) ? "Aperçu" : (TYPES[premier.kind] ?? TYPES.note)} supprimé${
+            premier.kind === "portal" || apercuDe(premier) ? "" : "e"
+          }${dedans > 0 ? ` avec ${enElements(dedans)}` : ""}`;
+    sync.undo.separer();
+    sync.edit((d) => {
+      // Un portail emporte son sous-canevas : un autre portail a pu partir avec.
+      for (const id of l) if (d.getMap("elements").get(id)) S.removeElement(d, id);
+    }, "suppression");
+    select(null);
+    setAvisGeste(`${quoi}.`);
+  };
+  /** Pose des copies au plus près de `centre`, ensemble. */
+  const collerCopies = (copies: S.Copie[], resume: string, centre?: Point) => {
+    if (copies.length === 0) return;
+    const b = autour(copies.map((c) => c.element));
+    const p = libre(b.w, b.h, centre);
+    poser(resume, (d) => S.coller(d, props.canvasId, copies, Math.round(p.x - b.x), Math.round(p.y - b.y)));
+  };
+  const dupliquer = (l: string[]) => {
+    if (l.length === 0) return;
+    collerCopies(S.copier(st, l), "duplication", milieu(autour(l.map((id) => st.elements[id]))));
+  };
+  const empiler = (l: string[], devant: boolean) => {
+    sync.undo.separer();
+    sync.edit((d) => S.empiler(d, l, devant), devant ? "mis devant" : "mis derrière");
+  };
+  const pousser = (l: string[], dx: number, dy: number) =>
+    sync.edit((d) => {
+      for (const id of l) S.moveElement(d, id, st.elements[id].x + dx, st.elements[id].y + dy);
+    }, "déplacement");
+
+  // ---- Ce que les agents écrivent -------------------------------------------
+
+  // Dit en direct, avec de quoi aller voir et annuler. Les écritures d'un même
+  // agent se suivent dans le même avis jusqu'à ce qu'on le ferme.
+  const [agent, setAgent] = createSignal<{ id: string; nom: string; ecritures: Ecriture[] } | null>(null);
+  onCleanup(
+    sync.surEcritures((e) => {
+      if (sync.touches([e]).length === 0) return;
+      setAgent((a) => ({
+        id: e.actor.id,
+        nom: e.actor.name,
+        ecritures: a?.id === e.actor.id ? [...a.ecritures, e] : [e],
+      }));
+    }),
+  );
+  const ditAgent = (l: Ecriture[]) => (l.length === 1 ? l[0].summary : `${l.length} modifications`);
+  /** Ce qui reste des éléments touchés, sur le canevas ouvert ou à défaut un autre. */
+  const touchesAgent = () => {
+    const l = sync.touches(agent()?.ecritures ?? []).filter((id) => st.elements[id]);
+    const ici = l.filter((id) => st.elements[id].canvas === props.canvasId);
+    return ici.length > 0 ? ici : l.filter((id) => st.elements[id].canvas === st.elements[l[0]].canvas);
+  };
+  const voirAgent = () => {
+    const l = touchesAgent();
+    if (l.length === 0) return;
+    const la = st.elements[l[0]].canvas;
+    if (la !== props.canvasId) props.onNavigate(la);
+    choisir(l);
+    amener(l.map((id) => st.elements[id]));
+  };
+  const annulerAgent = () => {
+    const l = agent()!.ecritures;
+    setAgent(null);
+    sync.undo.separer();
+    sync.annulerEcritures(l);
   };
 
   // ---- Cartes ---------------------------------------------------------------
 
   const [codeDe, setCodeDe] = createSignal<string | null>(null);
   const addCarte = () => {
-    const c = viewCenter();
-    let id = "";
-    sync.edit((d) => (id = S.createCarte(d, props.canvasId, c.x - S.CARTE_LARGEUR / 2, c.y - S.CARTE_HAUTEUR / 2)), "nouvelle carte");
-    select(id);
-    setCodeDe(id);
+    const p = libre(S.CARTE_LARGEUR, S.CARTE_HAUTEUR);
+    const [id] = poser("nouvelle carte", (d) => [S.createCarte(d, props.canvasId, p.x, p.y)]);
+    if (id) setCodeDe(id);
   };
   const [modeles, relireModeles] = creerListeModeles(sync);
   const [bibliotheque, setBibliotheque] = createSignal(false);
   const [reglagesDe, setReglagesDe] = createSignal<string | null>(null);
   const poserModele = async (m: ModeleInfo) => {
-    const c = viewCenter();
-    const place = m.canevas ? c : { x: c.x - m.largeur / 2, y: c.y - m.hauteur / 2 };
-    const { elements } = await api.modeles.poser(sync.projectId, m, { canevas: props.canvasId, ...place });
+    const { elements } = await api.modeles.poser(sync.projectId, m, {
+      canevas: props.canvasId,
+      ...libre(m.largeur, m.hauteur),
+    });
     setBibliotheque(false);
-    select(elements[0] ?? null);
+    await sync.pose(elements);
+    choisir(elements);
+    amener(elements.map((id) => st.elements[id]));
   };
   const reseauDuCanevas = () => st.canvases[props.canvasId]?.cardNetwork ?? "";
   const reseauEffectif = () => modeCanevas(st.canvases, props.canvasId, props.reseauDefaut);
@@ -244,15 +415,26 @@ export default function Canvas(props: {
 
   // ---- Déposer, coller ------------------------------------------------------
 
-  /** Copie les fichiers dans le dossier de travail, une carte chacun, en cascade à partir de (x, y). */
-  const deposer = (fichiers: File[], x: number, y: number, nom: (f: File) => string = (f) => f.name) => {
-    const places = placesDepot(x, y, fichiers.length);
+  /** Copie les fichiers dans le dossier de travail, une carte chacun, côte à côte près de `centre`. */
+  const deposer = async (fichiers: File[], centre?: Point, nom: (f: File) => string = (f) => f.name) => {
     setAvisDepot(null);
-    fichiers.forEach((f, i) => {
-      api
-        .deposer(sync.projectId, f, nom(f), { canevas: props.canvasId, ...places[i] })
-        .catch((e: Error) => setAvisDepot(`${nom(f)} : ${e.message}`));
+    const prises = boites();
+    const depots = fichiers.map(async (f) => {
+      const taille = tailleDepot(nom(f));
+      const p = placeLibre(taille.w, taille.h, prises, vue(), centre);
+      prises.push({ ...p, ...taille });
+      try {
+        return (await api.deposer(sync.projectId, f, nom(f), { canevas: props.canvasId, ...p })).carte;
+      } catch (e) {
+        setAvisDepot(`${nom(f)} : ${(e as Error).message}`);
+        return null;
+      }
     });
+    const cartes = (await Promise.all(depots)).filter((c) => c !== null);
+    if (cartes.length === 0) return;
+    await sync.pose(cartes);
+    choisir(cartes);
+    amener(cartes.map((id) => st.elements[id]));
   };
   const onDragOver = (e: DragEvent) => {
     if (!porteDesFichiers(e.dataTransfer)) return;
@@ -267,13 +449,7 @@ export default function Canvas(props: {
     setSurvol(false);
     if (!porteDesFichiers(e.dataTransfer)) return;
     e.preventDefault();
-    const w = toWorld(e.clientX, e.clientY);
-    deposer(fichiersDe(e.dataTransfer), w.x, w.y);
-  };
-
-  const select = (id: string | null) => {
-    props.onSelect(id);
-    sync.presence({ selected: id });
+    void deposer(fichiersDe(e.dataTransfer), toWorld(e.clientX, e.clientY));
   };
 
   // Une saisie (champ, éditeur de code) ou une fenêtre garde ses touches.
@@ -285,32 +461,104 @@ export default function Canvas(props: {
       !!actif?.closest('[role="dialog"]')
     );
   };
-  // Une image collée hors d'un champ va dans le canevas, au centre de la vue.
+  /** Le canevas a la main : ni saisie, ni fenêtre, ni carte agrandie. */
+  const surCanevas = () => !enSaisie() && !agrandie() && !document.querySelector('[role="dialog"]');
+  // Hors d'un champ, une image, des éléments ou un texte collés vont dans le canevas.
   const onPaste = (e: ClipboardEvent) => {
-    if (enSaisie()) return;
+    if (!surCanevas() || !e.clipboardData) return;
     const images = imagesDe(e.clipboardData);
-    if (images.length === 0) return;
+    const pris = prendre(e.clipboardData);
+    if (images.length > 0) void deposer(images, undefined, nomCollage);
+    else if (!pris) return;
+    else if ("copies" in pris) collerCopies(pris.copies, "collage");
+    else addNote(undefined, pris.texte);
     e.preventDefault();
-    const c = viewCenter();
-    deposer(images, c.x, c.y, nomCollage);
+  };
+  /** Copier ou couper les éléments choisis ; un texte sélectionné ailleurs passe d'abord. */
+  const onCopy = (e: ClipboardEvent) => {
+    if (!surCanevas() || choisis().length === 0 || !e.clipboardData || getSelection()?.toString()) return;
+    e.preventDefault();
+    mettre(e.clipboardData, S.copier(st, choisis()));
+    if (e.type === "cut") supprimer(choisis());
   };
 
   const onKey = (e: KeyboardEvent) => {
-    const editing = enSaisie();
     if (e.key === "Escape" && agrandie() && !document.querySelector('[role="dialog"]')) {
       e.preventDefault();
       reduire();
       return;
     }
-    const id = selected();
-    if (!editing && id && (e.key === "Delete" || e.key === "Backspace")) {
-      e.preventDefault();
-      sync.edit((d) => S.removeElement(d, id), "suppression");
-      select(null);
+    if (e.key === "Escape" && !document.querySelector('[role="dialog"]')) {
+      // D'abord le champ, puis la sélection.
+      if (viewport.contains(document.activeElement)) quitterChamp();
+      else if (!enSaisie()) select(null);
+      return;
     }
+    if (!surCanevas() || e.altKey) return;
+    const l = choisis();
+    const ctrl = e.ctrlKey || e.metaKey;
+    const fleche = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    const geste = ctrl
+      ? { a: () => choisir(ids()), d: () => dupliquer(l) }[e.key.toLowerCase()] ??
+        { Digit0: centPourCent, Numpad0: centPourCent }[e.code]
+      : e.key === "Delete" || e.key === "Backspace"
+        ? l.length > 0 && (() => supprimer(l))
+        : e.shiftKey && e.code === "Digit1"
+          ? () => setCam(ensemble())
+          : fleche && l.length > 0 && !(document.activeElement instanceof HTMLButtonElement)
+            ? () => pousser(l, fleche[0] * PAS, fleche[1] * PAS)
+            : null;
+    if (!geste) return;
+    e.preventDefault();
+    geste();
   };
+
+  // ---- Clic droit ------------------------------------------------------------
+
+  const [menu, setMenu] = createSignal<{ x: number; y: number; gestes: Geste[] } | null>(null);
+  const gestesDe = (l: string[]): Geste[] => [
+    { libelle: "Dupliquer", touches: "Ctrl+D", agir: () => dupliquer(l) },
+    { libelle: "Copier", touches: "Ctrl+C", agir: () => document.execCommand("copy") },
+    { libelle: "Mettre devant", agir: () => empiler(l, true) },
+    { libelle: "Mettre derrière", agir: () => empiler(l, false) },
+    { libelle: l.length > 1 ? `Supprimer les ${l.length} éléments` : "Supprimer", touches: "Suppr", agir: () => supprimer(l) },
+  ];
+  const gestesDuFond = (p: Point): Geste[] => [
+    { libelle: "Nouvelle note ici", touches: "Double-clic", agir: () => addNote({ x: p.x - 110, y: p.y - 20 }) },
+    ...(derniers().length > 0
+      ? [{ libelle: "Coller", touches: "Ctrl+V", agir: () => collerCopies(derniers(), "collage", p) }]
+      : []),
+    ...(ids().length > 0
+      ? [
+          { libelle: "Tout choisir", touches: "Ctrl+A", agir: () => choisir(ids()) },
+          { libelle: "Tout voir", touches: "Maj+1", agir: () => setCam(ensemble()) },
+        ]
+      : []),
+    { libelle: "Revenir à 100 %", touches: "Ctrl+0", agir: () => centPourCent() },
+  ];
+  /** Ce qui avait le focus avant d'appuyer : le clic droit le donne au champ visé. */
+  let champAvant: Element | null = null;
+  const onContextMenu = (e: MouseEvent) => {
+    if (agrandie()) return;
+    if (parDoigt) return e.preventDefault();
+    // Dans un champ déjà en cours de saisie, le menu du navigateur (orthographe, coller).
+    if (enSaisie() && champAvant === e.target) return;
+    const id = elementDe(e.target);
+    if (!id && !isBackground(e.target)) return;
+    e.preventDefault();
+    quitterChamp();
+    if (id && !choisis().includes(id)) select(id);
+    setMenu({ x: e.clientX, y: e.clientY, gestes: id ? gestesDe(choisis()) : gestesDuFond(toWorld(e.clientX, e.clientY)) });
+  };
+  const garder = () => garderVue(sync.projectId, props.canvasId, cam());
   onMount(() => {
+    setPret(true);
     viewport.addEventListener("wheel", onWheel, { passive: false });
+    viewport.addEventListener("pointerdown", boutonDuMilieu, true);
+    viewport.addEventListener("pointerdown", tenu, true);
+    viewport.addEventListener("pointerdown", () => (champAvant = document.activeElement), true);
+    window.addEventListener("pointerup", tenu, true);
+    window.addEventListener("pointercancel", tenu, true);
     // En capture : un geste commence où que tombe le doigt, élément compris.
     viewport.addEventListener("pointerdown", (e) => (parDoigt = e.pointerType === "touch"), true);
     viewport.addEventListener("pointerdown", doigtPose, true);
@@ -321,12 +569,20 @@ export default function Canvas(props: {
     viewport.addEventListener("touchmove", (e) => !agrandie() && e.preventDefault(), { passive: false });
     window.addEventListener("keydown", onKey);
     window.addEventListener("paste", onPaste);
+    window.addEventListener("copy", onCopy);
+    window.addEventListener("cut", onCopy);
+    window.addEventListener("pagehide", garder);
     document.addEventListener("fullscreenchange", surPleinEcran);
   });
   onCleanup(() => {
-    cameras.set(props.canvasId, cam());
+    garder();
+    window.removeEventListener("pointerup", tenu, true);
+    window.removeEventListener("pointercancel", tenu, true);
     window.removeEventListener("keydown", onKey);
     window.removeEventListener("paste", onPaste);
+    window.removeEventListener("copy", onCopy);
+    window.removeEventListener("cut", onCopy);
+    window.removeEventListener("pagehide", garder);
     document.removeEventListener("fullscreenchange", surPleinEcran);
   });
 
@@ -350,7 +606,7 @@ export default function Canvas(props: {
         </Show>
         <div class="tools">
           <NotifierAgent sync={sync} agents={props.agents} />
-          <button onClick={() => { const c = viewCenter(); addNote(c.x - 110, c.y - 70); }}>+ Note</button>
+          <button onClick={() => addNote()}>+ Note</button>
           <button onClick={addSubcanvas}>+ Sous-canevas</button>
           <button onClick={addCarte}>+ Carte</button>
           <button onClick={() => setBibliotheque(true)}>+ Modèle</button>
@@ -371,19 +627,12 @@ export default function Canvas(props: {
           <button
             class="ask-agent"
             aria-label="Demander à l'agent"
-            disabled={!selected() || !st.elements[selected()!]}
-            onClick={props.onAsk}
+            disabled={!choisie()}
+            onClick={() => props.onAsk(choisis())}
           >
             Demander à l'agent
           </button>
-          <Show
-            when={etroite() || doigt()}
-            fallback={
-              <button class="ghost mono" title="Recentrer" onClick={() => setCam(CAMERA_DEPART)}>
-                {Math.round(cam().z * 100)} %
-              </button>
-            }
-          >
+          <Show when={etroite() || doigt()}>
             {/* Sans clavier, pas de Ctrl+Z. */}
             <button onClick={() => sync.undo.undo()}>Annuler</button>
             <button onClick={() => sync.undo.redo()}>Rétablir</button>
@@ -402,9 +651,10 @@ export default function Canvas(props: {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
         onDblClick={onDblClick}
         onClick={onClick}
-        onContextMenu={(e) => parDoigt && !agrandie() && e.preventDefault()}
+        onContextMenu={onContextMenu}
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}
@@ -419,12 +669,20 @@ export default function Canvas(props: {
                 sync={sync}
                 id={id}
                 zoom={cam().z}
-                selected={selected() === id}
+                rang={rangs().get(id) ?? 0}
+                selected={choisis().includes(id)}
                 saisi={saisi() === id}
                 deplacable={deplacer() && selected() === id}
                 remote={selectionColor(id)}
                 autofocus={focusId() === id}
-                onSelect={() => select(id)}
+                onSelect={(ajouter) => {
+                  if (ajouter) basculer(id);
+                  // Un élément d'un groupe choisi : tout le groupe reste, pour bouger ensemble.
+                  else if (!choisis().includes(id)) select(id);
+                }}
+                onSeul={() => select(id)}
+                groupe={choisis}
+                onSupprimer={() => supprimer([id])}
                 onEnter={props.onNavigate}
                 agents={props.agents}
                 onCode={() => setCodeDe(id)}
@@ -434,6 +692,7 @@ export default function Canvas(props: {
                 onAgrandir={() => basculerAgrandie(id)}
                 onPleinEcran={() => pleinEcran(id)}
                 onEchap={reduire}
+                onAnnuler={(retablir) => (retablir ? sync.undo.redo() : sync.undo.undo())}
               />
             )}
           </For>
@@ -443,6 +702,8 @@ export default function Canvas(props: {
                 class="cursor"
                 style={{
                   transform: `translate(${p.state!.x}px, ${p.state!.y}px) scale(${1 / cam().z})`,
+                  // Au-dessus du dernier élément.
+                  "z-index": ids().length,
                   "--c": actorColor(p.actor.id),
                 }}
               >
@@ -454,6 +715,19 @@ export default function Canvas(props: {
             )}
           </For>
         </div>
+        <Show when={lasso()}>
+          {(b) => (
+            <div
+              class="lasso"
+              style={{
+                left: `${b().x * cam().z + cam().x}px`,
+                top: `${b().y * cam().z + cam().y}px`,
+                width: `${b().w * cam().z}px`,
+                height: `${b().h * cam().z}px`,
+              }}
+            />
+          )}
+        </Show>
         <Show when={ids().length === 0}>
           <div class="empty-hint">
             {doigt()
@@ -461,26 +735,51 @@ export default function Canvas(props: {
               : "Double-clique n'importe où pour poser une note, ou dépose un fichier."}
           </div>
         </Show>
-        <Show when={(etroite() || doigt()) && !agrandie()}>
+        <Show when={!agrandie()}>
           <div class="boutons-zoom" role="group" aria-label="Vue">
-            <button aria-label="Agrandir la vue" onClick={() => zoomerAuCentre(1.5)}>+</button>
-            <button aria-label="Réduire la vue" onClick={() => zoomerAuCentre(1 / 1.5)}>−</button>
-            <button aria-label="Tout voir" onClick={() => setCam(ensemble())}>
+            <button aria-label="Agrandir la vue" title="Agrandir la vue" onClick={() => zoomerAuCentre(1.5)}>+</button>
+            <Show when={!etroite() && !doigt()}>
+              <button class="mono" aria-label="Revenir à 100 %" title="Revenir à 100 % (Ctrl+0)" onClick={centPourCent}>
+                {Math.round(cam().z * 100)} %
+              </button>
+            </Show>
+            <button aria-label="Réduire la vue" title="Réduire la vue" onClick={() => zoomerAuCentre(1 / 1.5)}>−</button>
+            <button aria-label="Tout voir" title="Tout voir (Maj+1)" onClick={() => setCam(ensemble())}>
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path d="M2 6V2h4M12 2h4v4M16 12v4h-4M6 16H2v-4" />
               </svg>
             </button>
           </div>
         </Show>
-        <Show when={avisDepot()}>
-          <p class="avis-depot error small" role="alert">
-            {avisDepot()}
-            <button class="icon" aria-label="Fermer" onClick={() => setAvisDepot(null)}>
-              ×
-            </button>
-          </p>
-        </Show>
+        <div class="avis-canevas">
+          <Show when={horsVue()}>
+            <Avis texte="Le contenu est hors de la vue.">
+              <button class="small" onClick={() => setCam(ensemble())}>Tout voir</button>
+            </Avis>
+          </Show>
+          <Show when={agent()}>
+            {(a) => (
+              <Avis texte={`${a().nom} : ${ditAgent(a().ecritures)}`} onFermer={() => setAgent(null)}>
+                <Show when={touchesAgent().length > 0}>
+                  <button class="small" onClick={voirAgent}>Voir</button>
+                </Show>
+                <button class="small" onClick={annulerAgent}>Annuler</button>
+              </Avis>
+            )}
+          </Show>
+          <Show when={avisGeste()}>
+            {(t) => (
+              <Avis texte={t()} onFermer={() => setAvisGeste(null)}>
+                <button class="small" onClick={() => (setAvisGeste(null), sync.undo.undo())}>Annuler</button>
+              </Avis>
+            )}
+          </Show>
+          <Show when={avisDepot()}>{(t) => <Avis erreur texte={t()} onFermer={() => setAvisDepot(null)} />}</Show>
+        </div>
       </div>
+      <Show when={menu()} keyed>
+        {(m) => <MenuCanevas {...m} onClose={() => setMenu(null)} />}
+      </Show>
       <Show when={bibliotheque()}>
         <Bibliotheque
           projet={sync.projectId}
@@ -509,21 +808,62 @@ export default function Canvas(props: {
   );
 }
 
-/** Déplace ou redimensionne un élément selon le chemin du pointeur, en pixels :
- * une écriture par image au plus. */
-function tenir(sync: ProjectSync, id: string, mode: "move" | "resize", zoom: () => number) {
-  const { x, y, w, h } = sync.state.elements[id];
+/** Une ligne au bas du canevas : ce qui vient de se passer, et quoi en faire. */
+function Avis(props: { texte: string; erreur?: boolean; onFermer?: () => void; children?: JSX.Element }) {
+  return (
+    <p class="avis small" classList={{ error: props.erreur }} role={props.erreur ? "alert" : "status"}>
+      {props.texte}
+      {props.children}
+      <Show when={props.onFermer}>
+        <button class="icon" aria-label="Fermer" onClick={() => props.onFermer?.()}>
+          ×
+        </button>
+      </Show>
+    </p>
+  );
+}
+
+const enElements = (n: number) => `${n} élément${n > 1 ? "s" : ""}`;
+/** Combien d'éléments sont sur ce canevas. */
+const contenuDe = (p: S.ProjectJSON, canevas: string) =>
+  Object.values(p.elements).filter((e) => e.canvas === canevas).length;
+
+/** Déplace ou redimensionne des éléments selon le chemin du pointeur, en
+ * pixels : une écriture par image au plus, une seule étape à annuler. */
+function tenir(sync: ProjectSync, ids: string[], mode: "move" | "resize", zoom: () => number) {
+  const departs = ids.map((id) => ({ id, ...sync.state.elements[id] }));
   let frame = 0;
-  let next = { x: 0, y: 0 };
-  return (dx: number, dy: number) => {
-    next = { x: dx / zoom(), y: dy / zoom() };
-    if (frame) return;
-    frame = requestAnimationFrame(() => {
-      frame = 0;
-      sync.edit((d) =>
-        mode === "move" ? S.moveElement(d, id, x + next.x, y + next.y) : S.resizeElement(d, id, w + next.x, h + next.y),
-      );
-    });
+  let next: Point | null = null;
+  const ecrire = () => {
+    frame = 0;
+    const p = next!;
+    sync.edit(
+      (d) => {
+        for (const e of departs) {
+          // Supprimé entre-temps par un autre : on n'y touche plus.
+          if (!sync.state.elements[e.id]) continue;
+          if (mode === "move") S.moveElement(d, e.id, e.x + p.x, e.y + p.y);
+          else S.resizeElement(d, e.id, e.w + p.x, e.h + p.y);
+        }
+      },
+      mode === "move" ? "déplacement" : "redimensionnement",
+    );
+  };
+  return {
+    bouger(dx: number, dy: number) {
+      if (!next) sync.undo.grouper();
+      next = { x: dx / zoom(), y: dy / zoom() };
+      frame ||= requestAnimationFrame(ecrire);
+    },
+    finir() {
+      if (!next) return;
+      // Le dernier mouvement compte, même si son image n'est pas venue.
+      if (frame) {
+        cancelAnimationFrame(frame);
+        ecrire();
+      }
+      sync.undo.degrouper();
+    },
   };
 }
 
@@ -531,6 +871,8 @@ function Element(props: {
   sync: ProjectSync;
   id: string;
   zoom: number;
+  /** Sa place du fond au devant. */
+  rang: number;
   selected: boolean;
   /** Tenu par un doigt. */
   saisi: boolean;
@@ -538,7 +880,13 @@ function Element(props: {
   deplacable: boolean;
   remote?: { id: string; name: string };
   autofocus: boolean;
-  onSelect: () => void;
+  /** Le choisir ; `ajouter` (Maj) : avec les autres, ou plus. */
+  onSelect: (ajouter: boolean) => void;
+  /** Le choisir, lui seul. */
+  onSeul: () => void;
+  /** Tous les éléments choisis. */
+  groupe: () => string[];
+  onSupprimer: () => void;
   onEnter: (canvas: string) => void;
   agents: AgentNomme[];
   onCode: () => void;
@@ -548,6 +896,7 @@ function Element(props: {
   onAgrandir: () => void;
   onPleinEcran: () => void;
   onEchap: () => void;
+  onAnnuler: (retablir: boolean) => void;
 }) {
   const { sync } = props;
   const el = () => sync.state.elements[props.id];
@@ -559,31 +908,45 @@ function Element(props: {
     if (e.button !== 0 || props.agrandie || e.pointerType === "touch") return;
     e.preventDefault();
     e.stopPropagation();
-    props.onSelect();
+    // Le champ ou la carte qui avait le focus le garderait, et avec lui les touches.
+    (document.activeElement as HTMLElement | null)?.blur();
+    props.onSelect(e.shiftKey);
+    if (e.shiftKey) return;
     const start = { x: e.clientX, y: e.clientY };
-    const bouger = tenir(sync, props.id, mode, () => props.zoom);
+    const prise = tenir(sync, mode === "move" ? props.groupe() : [props.id], mode, () => props.zoom);
+    let bouge = false;
     const target = e.currentTarget as HTMLElement;
     target.setPointerCapture(e.pointerId);
-    const move = (ev: PointerEvent) => bouger(ev.clientX - start.x, ev.clientY - start.y);
+    const move = (ev: PointerEvent) => {
+      const [dx, dy] = [ev.clientX - start.x, ev.clientY - start.y];
+      // Une main qui tremble en cliquant ne déplace rien.
+      if (!bouge && Math.hypot(dx, dy) < 3) return;
+      bouge = true;
+      prise.bouger(dx, dy);
+    };
     const up = () => {
+      for (const nom of ["pointerup", "pointercancel"] as const) target.removeEventListener(nom, up);
       target.removeEventListener("pointermove", move);
-      target.removeEventListener("pointerup", up);
+      prise.finir();
+      // Un simple clic dans un groupe ne garde que lui.
+      if (!bouge) props.onSeul();
     };
     target.addEventListener("pointermove", move);
-    target.addEventListener("pointerup", up);
+    for (const nom of ["pointerup", "pointercancel"] as const) target.addEventListener(nom, up);
   };
 
   // Une note qu'on vient de poser reçoit le focus pour qu'on y écrive tout de suite.
-  let textarea: HTMLTextAreaElement | undefined;
+  // Le nom d'un sous-canevas neuf aussi, prêt à être remplacé.
+  let champ: HTMLTextAreaElement | HTMLInputElement | undefined;
   createEffect(() => {
-    if (props.autofocus) requestAnimationFrame(() => textarea?.focus());
+    if (!props.autofocus) return;
+    requestAnimationFrame(() => {
+      champ?.focus({ preventScroll: true });
+      if (el()?.kind === "portal") champ?.select();
+    });
   });
 
-  const remove = () => sync.edit((d) => S.removeElement(d, props.id), "suppression");
-  const inside = () => {
-    const t = el()?.target;
-    return t ? Object.values(sync.state.elements).filter((e) => e.canvas === t).length : 0;
-  };
+  const inside = () => (el()?.target ? contenuDe(sync.state, el().target!) : 0);
 
   return (
     <Show when={el()}>
@@ -594,17 +957,24 @@ function Element(props: {
         // Agrandie, la carte garde sa place dans le canevas mais en occupe tout le cadre.
         style={
           props.agrandie
-            ? { "--remote": "transparent" }
+            ? { "--remote": "transparent", "z-index": 1 }
             : {
                 transform: `translate(${el().x}px, ${el().y}px)`,
                 width: `${el().w}px`,
                 height: `${el().h}px`,
+                "z-index": props.rang,
                 "--remote": props.remote ? actorColor(props.remote.id) : "transparent",
               }
         }
         onPointerDown={(e) => {
           e.stopPropagation();
-          if (e.pointerType !== "touch") props.onSelect();
+          if (e.pointerType !== "touch" && e.button === 0) props.onSelect(e.shiftKey);
+        }}
+        // Maj+clic choisit : il ne place pas le curseur dans le texte.
+        onMouseDown={(e) => {
+          if (!e.shiftKey || (e.target as Element).contains(document.activeElement)) return;
+          e.preventDefault();
+          (document.activeElement as HTMLElement | null)?.blur();
         }}
       >
         <Show when={props.remote}>
@@ -629,7 +999,13 @@ function Element(props: {
               onInput={(e) => setText(e.currentTarget.value)}
             />
           </Show>
-          <button class="icon" title="Supprimer" onPointerDown={(e) => e.stopPropagation()} onClick={remove}>
+          <button
+            class="icon"
+            title="Supprimer"
+            aria-label="Supprimer"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={props.onSupprimer}
+          >
             ×
           </button>
         </div>
@@ -660,6 +1036,7 @@ function Element(props: {
               onAgrandir={props.onAgrandir}
               onPleinEcran={props.onPleinEcran}
               onEchap={props.onEchap}
+              onAnnuler={props.onAnnuler}
             />
             </Show>
           }
@@ -668,7 +1045,7 @@ function Element(props: {
           when={el().kind === "portal"}
           fallback={
             <textarea
-              ref={textarea}
+              ref={(e) => (champ = e)}
               value={el().text}
               placeholder="Écris une idée, une question, une hypothèse…"
               onInput={(e) => setText(e.currentTarget.value)}
@@ -677,6 +1054,9 @@ function Element(props: {
         >
           <div class="portal-body">
             <input
+              ref={(e) => (champ = e)}
+              aria-label="Nom du sous-canevas"
+              placeholder="Sans nom"
               value={el().text}
               onInput={(e) => {
                 const v = e.currentTarget.value;
@@ -687,7 +1067,7 @@ function Element(props: {
                 });
               }}
             />
-            <span class="muted small mono">{inside()} élément(s)</span>
+            <span class="muted small mono">{inside() === 0 ? "Vide" : enElements(inside())}</span>
             <button onClick={() => el().target && props.onEnter(el().target!)}>Entrer →</button>
           </div>
         </Show>

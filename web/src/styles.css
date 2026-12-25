@@ -103,9 +103,11 @@ input.inline { border: none; background: none; padding: 0; font-weight: 600; wid
   position: relative; flex: 1; overflow: hidden; cursor: grab;
   background-color: var(--ground);
   background-image: radial-gradient(circle, var(--line) 1px, transparent 1px);
-  touch-action: none;
+  touch-action: none; user-select: none;
 }
+.viewport :is(textarea, input, .carte-erreurs) { user-select: text; }
 .viewport:active { cursor: grabbing; }
+.viewport.tenu iframe { pointer-events: none; }
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 1px; height: 1px; }
 /* Une carte agrandie (docs/cartes.md § 14) : le monde ne bouge plus, la carte
    occupe tout le cadre, le reste se replie sans quitter la page (les autres
@@ -113,18 +115,35 @@ input.inline { border: none; background: none; padding: 0; font-weight: 600; wid
 .viewport.agrandi { cursor: default; }
 .viewport.agrandi .world { inset: 0; width: auto; height: auto; }
 .viewport.agrandi .element:not(.agrandie),
+.viewport.agrandi .avis-canevas,
 .viewport.agrandi .cursor,
 .viewport.agrandi .empty-hint { visibility: hidden; }
 .element.agrandie { inset: var(--space-8); border-radius: var(--radius-card); }
 .viewport:fullscreen .element.agrandie { inset: 0; border-radius: 0; }
 /* Un fichier survole le canevas : l'anneau d'accent dit qu'on peut le déposer. */
 .viewport.survol { box-shadow: inset 0 0 0 2px var(--accent-ink); }
-.avis-depot {
-  position: absolute; left: 50%; bottom: var(--space-16); transform: translateX(-50%);
-  display: inline-flex; align-items: center; gap: var(--space-8); margin: 0;
-  background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-pill);
-  padding: var(--space-4) var(--space-12); z-index: var(--z-notice);
+/* Les avis du canevas (agent qui écrit, suppression, fichier refusé) : une
+   ligne chacun, au bas de la vue. */
+.avis-canevas {
+  position: absolute; left: 50%; bottom: var(--space-16); transform: translateX(-50%); z-index: var(--z-notice);
+  display: grid; justify-items: center; gap: var(--space-8); width: max-content; max-width: calc(100% - 2 * var(--space-16));
+  pointer-events: none;
 }
+.avis {
+  display: inline-flex; align-items: center; gap: var(--space-8); margin: 0; pointer-events: auto; max-width: 100%;
+  background: var(--surface-1); border: 1px solid var(--line-strong); border-radius: var(--radius-pill);
+  padding: var(--space-4) var(--space-8) var(--space-4) var(--space-16); box-shadow: var(--shadow-2);
+}
+.menu-canevas {
+  position: fixed; z-index: var(--z-menu); margin: 0; padding: var(--space-4); list-style: none; min-width: 200px;
+}
+.menu-canevas button {
+  width: 100%; justify-content: space-between; gap: var(--space-24); border: 0; background: none; font-weight: 400;
+  border-radius: var(--radius-menu-item); padding: 0 var(--space-12);
+}
+.menu-canevas button:is(:hover, :focus-visible) { background: var(--hover); }
+.menu-canevas .mono { color: var(--text-dim); font-size: var(--size-11); }
+.lasso { position: absolute; z-index: var(--z-cursor); border: 1px solid var(--accent-ink); background: var(--accent-wash); pointer-events: none; }
 .empty-hint {
   position: absolute; inset: 0; display: grid; place-items: center;
   color: var(--text-dim); pointer-events: none;
@@ -154,8 +173,9 @@ input.inline { border: none; background: none; padding: 0; font-weight: 600; wid
 }
 .portal-body { flex: 1; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-8) var(--space-16); min-height: 0; }
 .portal-body input {
+  flex: none;
   font-family: var(--font-display); font-weight: 600; border: none; background: none;
-  font-size: var(--size-15); outline: none; padding: 0; min-height: 0;
+  font-size: var(--size-15); line-height: 1.5; outline: none; padding: 0; min-height: 0;
 }
 .portal-body button { align-self: flex-start; min-height: 28px; padding: 0 var(--space-12); }
 .resize { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; border-radius: 0 0 var(--radius-card) 0; }
@@ -497,7 +517,7 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
   padding: var(--space-2) var(--space-8); border-bottom: 1px solid var(--line);
 }
 .carte-marques button.small { min-height: 0; padding: 0 var(--space-8); font-size: var(--size-11); }
-.carte-actions { margin-left: auto; display: inline-flex; gap: var(--space-4); }
+.carte-actions { margin-left: auto; display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-4); }
 .carte-marque {
   font-size: var(--size-11); font-weight: 600; color: var(--text-dim);
   border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 0 var(--space-8); white-space: nowrap;
@@ -532,9 +552,12 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
 .reseau-cartes select { min-height: 0; font-size: var(--size-12); }
 /* L'éditeur du code d'une carte : le code à gauche, l'historique à droite. */
 .editeur-carte { display: grid; grid-template-columns: 1fr 220px; gap: var(--space-16); min-height: 420px; }
+.editeur-carte .actions, .reglages-carte .actions { display: flex; align-items: center; gap: var(--space-8); margin-top: var(--space-8); }
+.editeur-carte .actions { justify-content: flex-end; }
+.editeur-carte p { margin: 0; }
+.editeur-change { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
 .editeur-principal { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
 .onglets { display: flex; gap: var(--space-4); }
-.onglets button.active { border-color: var(--accent-ink); color: var(--text); }
 .onglet-code { flex: 1; min-height: 320px; display: flex; }
 .onglet-code[hidden] { display: none; }
 .zone-code { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-field); overflow: hidden; }
@@ -552,6 +575,7 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
 .bibliotheque p { margin: 0; }
 .reglages-carte { display: grid; gap: var(--space-16); }
 .reglages-carte p { margin: 0; }
+.reglages-carte .field input:not([type="checkbox"]) { flex: 1; max-width: 420px; }
 .param-liste { margin: 0; padding: var(--space-8) 0; border: 0; }
 .param-ligne { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-8); padding: var(--space-8) 0; border-bottom: 1px solid var(--line); }
 .param-ligne label { display: grid; gap: var(--space-4); flex: 1 1 140px; }
@@ -591,6 +615,8 @@ li:hover > .hover-only, .section-head:hover > .hover-only { visibility: visible;
 .element.saisi { box-shadow: var(--shadow-2), 0 0 0 3px var(--accent-ink); }
 .boutons-zoom { position: absolute; right: var(--space-8); bottom: var(--space-8); z-index: var(--z-cursor); display: grid; gap: var(--space-8); }
 .boutons-zoom button { width: 44px; padding: 0; background: var(--glass-thick); }
+.boutons-zoom button.mono { font-size: var(--size-11); }
+@media (pointer: fine) { .boutons-zoom { gap: var(--space-4); } }
 .viewport.agrandi { touch-action: auto; }
 .gestes-element { display: flex; gap: var(--space-8); }
 .gestes-element [aria-pressed="true"] { background: var(--accent-surface); color: var(--on-accent); border-color: var(--accent-ink); }

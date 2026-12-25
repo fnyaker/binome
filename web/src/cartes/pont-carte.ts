@@ -264,6 +264,14 @@ export function installerPont(init: Init, env: Environnement) {
   // carte, dont les touches n'arrivent pas à l'interface.
   const surTouche = (e: KeyboardEvent) => {
     if (e.key === "Escape") envoyer({ signal: "echap" });
+    // Ctrl+Z annule aussi ce qu'a fait la carte (son état est dans le projet),
+    // sauf dans un champ, où il annule la saisie.
+    if (!(e.ctrlKey || e.metaKey) || e.defaultPrevented) return;
+    if ((e.target as Element).matches?.("input, textarea, select, [contenteditable]")) return;
+    const touche = e.key.toLowerCase();
+    if (touche !== "z" && touche !== "y") return;
+    e.preventDefault();
+    envoyer({ signal: touche === "y" || e.shiftKey ? "retablir" : "annuler" });
   };
   // Le code de la carte reçoit `submit` ; le formulaire, lui, ne part jamais
   // (la CSP le refuse, mais le refus remplacerait la page de la carte).

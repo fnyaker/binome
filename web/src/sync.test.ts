@@ -2,7 +2,7 @@ import { LoroDoc, LoroMap } from "loro-crdt";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as S from "./schema";
-import { ProjectSync, frame } from "./sync";
+import { type Ecriture, ProjectSync, frame } from "./sync";
 import { emptyChat } from "./chat";
 
 /** WebSocket simulé : on pilote l'ouverture, les messages et la fermeture. */
@@ -381,6 +381,87 @@ describe("annuler", () => {
     sync.undo.undo();
     expect(sync.state.elements[mine]).toBeUndefined();
     expect(sync.state.elements[theirs].text).toBe("à l'autre");
+  });
+});
+
+describe("ce que le moteur écrit", () => {
+  /** Le moteur écrit : la mise à jour arrive, puis ses versions. */
+  const recevoir = (remote: LoroDoc, f: () => void) => {
+    const avant = remote.frontiers();
+    const vv = remote.oplogVersion();
+    f();
+    remote.commit();
+    last().receive(frame(1, remote.export({ mode: "update", from: vv })));
+    return { avant, apres: remote.frontiers() };
+  };
+  const agent = { id: "a1", name: "Assistant", kind: "agent" };
+
+  it("annule d'un geste ce que l'humain a fait poser, qu'il arrive avant ou après la réponse", async () => {
+    const { sync, remote } = connected();
+    let un = "";
+    const deux = "deux";
+    recevoir(remote, () => (un = S.createNote(remote, "root", 0, 0, "un")));
+    await sync.pose([un]);
+    const attente = sync.pose([deux]);
+    recevoir(remote, () => S.createNote(remote, "root", 0, 0, "autre"));
+    recevoir(remote, () => {
+      const e = remote.getMap("elements").setContainer(deux, new LoroMap());
+      e.set("canvas", "root");
+    });
+    await attente;
+    sync.undo.undo();
+    expect(sync.state.elements[deux]).toBeUndefined();
+    expect(sync.state.elements[un]).toBeDefined();
+    sync.undo.undo();
+    expect(sync.state.elements[un]).toBeUndefined();
+    sync.undo.redo();
+    expect(sync.state.elements[un].text).toBe("un");
+    // Déjà supprimé par un autre : rien à retirer, et pas d'erreur.
+    recevoir(remote, () => {
+      remote.import(sync.doc.export({ mode: "snapshot" }));
+      S.deleteElement(remote, un);
+    });
+    expect(() => sync.undo.undo()).not.toThrow();
+  });
+
+  it("dit ce qu'un agent a touché, et l'annule ; annuler se rétablit", () => {
+    const { sync, remote } = connected();
+    const recues: unknown[] = [];
+    const fin = sync.surEcritures((e) => recues.push(e.summary));
+    const dire = (summary: string, v: object) => {
+      const e = { actor: agent, summary, ...v } as Ecriture;
+      last().receive(JSON.stringify({ type: "ecriture", ...e }));
+      return e;
+    };
+    let note = "";
+    let autre = "";
+    const a = dire("note ajoutée", recevoir(remote, () => (note = S.createNote(remote, "root", 5, 6, "avant"))));
+    recevoir(remote, () => (autre = S.createNote(remote, "root", 0, 0, "d'un autre")));
+    const b = dire(
+      "élément modifié",
+      recevoir(remote, () => {
+        S.moveElement(remote, note, 50, 60);
+        S.childText(remote, "elements", autre, "text").update("changé");
+        S.renameProject(remote, "Renommé");
+      }),
+    );
+    expect(recues).toEqual(["note ajoutée", "élément modifié"]);
+    expect(sync.touches([a])).toEqual([note]);
+    expect(sync.touches([a, b]).sort()).toEqual([note, autre].sort());
+    sync.annulerEcritures([b]);
+    expect(sync.state.elements[note]).toMatchObject({ x: 5, y: 6 });
+    expect(sync.state.elements[autre].text).toBe("d'un autre");
+    vi.advanceTimersByTime(1000);
+    sync.undo.undo();
+    expect(sync.state.elements[note]).toMatchObject({ x: 50, y: 60 });
+    vi.advanceTimersByTime(1000);
+    sync.annulerEcritures([a, b]);
+    expect(sync.state.elements[note]).toBeUndefined();
+    expect(sync.state.elements[autre].text).toBe("d'un autre");
+    expect(sync.doc.getChangeAt(sync.doc.frontiers()[0]).message).toBe("écriture d'un agent annulée");
+    fin();
+    dire("après", b);
+    expect(recues).toHaveLength(2);
   });
 });
 
