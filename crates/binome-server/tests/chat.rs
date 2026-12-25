@@ -2188,6 +2188,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "lire_journal",
             "arreter_recette",
             "capturer_apercu",
+            "demander_avis",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -3327,6 +3328,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "lire_journal",
             "arreter_recette",
             "capturer_apercu",
+            "demander_avis",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -4359,6 +4361,7 @@ async fn the_tool_list_depends_on_the_role() {
         "lire_journal",
         "arreter_recette",
         "capturer_apercu",
+        "demander_avis",
     ];
     let mut ordinary = common.to_vec();
     ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);
@@ -5199,6 +5202,7 @@ async fn the_folder_picker_browses_the_home_only() {
         json!({
             "path": home,
             "parent": null,
+            "refused": format!("« {} » : le dossier personnel entier ne peut pas être partagé", home.display()),
             "entries": [{ "name": "Documents", "path": docs, "refused": null }],
         })
     );
@@ -5206,6 +5210,7 @@ async fn the_folder_picker_browses_the_home_only() {
     assert_eq!(status, 200);
     let listing: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(listing["parent"], json!(home));
+    assert_eq!(listing["refused"], Value::Null);
     assert_eq!(listing["entries"][0]["name"], "notes");
 
     let (status, body) = e.browse(Some("/")).await;
