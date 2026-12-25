@@ -304,6 +304,23 @@ async fn data_that_breaks_a_schema_is_refused_and_reported() {
     );
 }
 
+/// `n` appels en moins d'une seconde, la fenêtre de la limite. Sur une machine
+/// chargée ils débordent parfois : la mesure ne dit alors rien, on recommence.
+async fn rafale<T, F: Future<Output = T>>(n: usize, appel: impl Fn() -> F) -> Vec<T> {
+    for _ in 0..10 {
+        let debut = std::time::Instant::now();
+        let mut out = Vec::new();
+        for _ in 0..n {
+            out.push(appel().await);
+        }
+        if debut.elapsed() < Duration::from_secs(1) {
+            return out;
+        }
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+    }
+    panic!("machine trop lente pour {n} appels en une seconde");
+}
+
 #[tokio::test]
 async fn the_rate_of_a_card_is_limited_by_the_setting_of_its_creator() {
     let e = env(two_agents()).await;
@@ -319,34 +336,23 @@ async fn the_rate_of_a_card_is_limited_by_the_setting_of_its_creator() {
     let b = e
         .carte_bus("a2", "B", "root", json!({ "publie": ["x"] }))
         .await;
-    let statuts = |carte: String| {
-        let e = &e;
-        async move {
-            let mut out = Vec::new();
-            for i in 0..4 {
-                out.push(
-                    e.emettre(&carte, json!({ "sujet": "x", "donnees": i }))
-                        .await
-                        .0,
-                );
+    let trop = |n| (429, format!("Trop d'événements : {n} par seconde au plus."));
+    let emis = |carte: &str| {
+        let (e, carte) = (&e, carte.to_string());
+        rafale(4, move || {
+            let carte = carte.clone();
+            async move {
+                let (statut, corps) = e.emettre(&carte, json!({ "sujet": "x" })).await;
+                (statut, if statut == 200 { String::new() } else { corps })
             }
-            out
-        }
+        })
     };
+    let ok = || (200, String::new());
+    assert_eq!(emis(&a).await, [ok(), ok(), ok(), trop(3)], "3 : le projet");
     assert_eq!(
-        statuts(a.clone()).await,
-        [200, 200, 200, 429],
-        "3 : le projet"
-    );
-    assert_eq!(
-        statuts(b.clone()).await,
-        [200, 200, 429, 429],
+        emis(&b).await,
+        [ok(), ok(), trop(2), trop(2)],
         "2 : l'agent créateur"
-    );
-    let (status, body) = e.emettre(&b, json!({ "sujet": "x" })).await;
-    assert_eq!(
-        (status, body.as_str()),
-        (429, "Trop d'événements : 2 par seconde au plus.")
     );
     tokio::time::sleep(Duration::from_millis(1100)).await;
     assert_eq!(
@@ -355,15 +361,14 @@ async fn the_rate_of_a_card_is_limited_by_the_setting_of_its_creator() {
         "une seconde après"
     );
     // Un agent a sa propre limite.
-    for _ in 0..3 {
-        e.ok("a1", "publier_evenement", json!({ "sujet": "y" }))
+    let publies = rafale(4, || async {
+        let (texte, erreur) = e
+            .tool("a1", "publier_evenement", json!({ "sujet": "y" }))
             .await;
-    }
-    assert_eq!(
-        e.fails("a1", "publier_evenement", json!({ "sujet": "y" }))
-            .await,
-        "Trop d'événements : 3 par seconde au plus."
-    );
+        erreur.then_some(texte)
+    })
+    .await;
+    assert_eq!(publies, [None, None, None, Some(trop(3).1)]);
     // Hors bornes : refusé.
     let res = e
         .put_project(json!({ "agents": two_agents(), "busRate": 0 }))

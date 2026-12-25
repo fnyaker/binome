@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use super::page;
-use super::session::{Ou, Session};
+use super::session::{Ou, Session, hote_et_port};
 use crate::AppState;
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
 use crate::recettes::api;
@@ -141,9 +141,8 @@ async fn ouvrir(s: &AppState, room: &Room, agent: &str, args: &Value) -> Result<
 }
 
 async fn demander(session: &Session, u: &reqwest::Url) -> Result<(), String> {
-    let hote = u.host_str().unwrap_or_default().trim_matches(['[', ']']);
-    let port = u.port_or_known_default().unwrap_or(443);
-    session.politique.demander(hote, port).await
+    let (hote, port) = hote_et_port(u).ok_or("Adresse sans hôte.")?;
+    session.politique.demander(&hote, port).await
 }
 
 /// Une page renvoie parfois vers un autre site (une connexion, un lien) : il
@@ -152,12 +151,11 @@ async fn suivre_ailleurs(session: &Session, r: Result<(), String>) -> Result<(),
     let Some((hote, port)) = session.injoignable() else {
         return r;
     };
-    let cle = hote.trim_matches(['[', ']']);
-    let refuse = crate::reseau::Policy::decide(session.politique.as_ref(), cle, port).is_err();
+    let refuse = crate::reseau::Policy::decide(session.politique.as_ref(), &hote, port).is_err();
     if !refuse {
         return r;
     }
-    session.politique.demander(cle, port).await?;
+    session.politique.demander(&hote, port).await?;
     session.recharger().await?;
     session.calme().await;
     match session.injoignable() {

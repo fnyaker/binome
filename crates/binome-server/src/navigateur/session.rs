@@ -1,7 +1,7 @@
 //! Un navigateur ouvert : ses onglets, ce qu'il annonce, et les gestes de
 //! l'agent ou de l'humain.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -17,7 +17,7 @@ use tokio::time::Instant;
 
 use super::cdp::{self, Cdp, Evenement};
 use super::page::{self, Taille};
-use crate::chat::navigateur::PolitiqueNavigateur;
+use crate::chat::navigateur::{BLOQUES_MAX, PolitiqueNavigateur, cle};
 use crate::reseau::Tache;
 use crate::room::Room;
 
@@ -74,6 +74,9 @@ struct Onglet {
     /// Le numéro du document : change à chaque page.
     document: u64,
     console: VecDeque<String>,
+    /// Les domaines que la page a demandés, elle comprise : Chromium en
+    /// demande aussi pour lui-même, qui ne la regardent pas.
+    demandes: BTreeSet<String>,
 }
 
 impl Onglet {
@@ -136,6 +139,12 @@ fn garder(file: &mut VecDeque<String>, texte: String) {
         file.pop_front();
     }
     file.push_back(texte);
+}
+
+/// L'hôte et le port d'une adresse ; une IPv6 sans ses crochets.
+pub(super) fn hote_et_port(u: &reqwest::Url) -> Option<(String, u16)> {
+    let hote = u.host_str()?.trim_matches(['[', ']']);
+    Some((hote.to_string(), u.port_or_known_default()?))
 }
 
 /// Faut-il fermer un navigateur dont personne ne se sert ?
@@ -318,7 +327,12 @@ impl Session {
                 });
                 let taille = etat.taille;
                 drop(etat);
-                for domaine in ["Page.enable", "Runtime.enable", "Log.enable"] {
+                for domaine in [
+                    "Page.enable",
+                    "Runtime.enable",
+                    "Log.enable",
+                    "Network.enable",
+                ] {
                     self.cdp.poster(&session, domaine, json!({}));
                 }
                 self.poster_taille(&session, taille);
@@ -359,7 +373,6 @@ impl Session {
                 }
             }
             "Page.frameStartedLoading" | "Page.frameStoppedLoading" => {
-                let montre = etat.montre().is_some_and(|o| o.session == e.session);
                 let Some(o) = etat.par_session(&e.session) else {
                     return;
                 };
@@ -367,12 +380,24 @@ impl Session {
                     return;
                 }
                 o.charge = e.methode == "Page.frameStartedLoading";
-                if o.charge && montre {
-                    self.politique.oublier_bloques();
-                }
                 if !o.charge {
                     tokio::spawn(Arc::clone(self).lire_titre(e.session.clone()));
                 }
+            }
+            "Network.requestWillBeSent" => {
+                let Some(o) = etat.par_session(&e.session) else {
+                    return;
+                };
+                if p["type"] == "Document" && p["frameId"] == o.cadre.as_str() {
+                    o.demandes.clear();
+                }
+                let u = reqwest::Url::parse(p["request"]["url"].as_str().unwrap_or_default());
+                if let Some((hote, port)) = u.ok().as_ref().and_then(hote_et_port)
+                    && o.demandes.len() < BLOQUES_MAX
+                {
+                    o.demandes.insert(cle(&hote, port));
+                }
+                return;
             }
             "Page.frameNavigated" => {
                 if p["frame"]["parentId"].is_string() {
@@ -549,9 +574,9 @@ impl Session {
 
     /// L'état que montre la carte.
     pub(super) fn json(&self) -> Value {
-        let bloques = self.politique.bloques();
         let etat = self.etat.lock().unwrap();
         let o = etat.montre();
+        let bloques = o.map_or(Vec::new(), |o| self.politique.bloques(&o.demandes));
         json!({
             "agent": self.agent,
             "adresse": o.map_or("", |o| o.adresse.as_str()),
@@ -872,10 +897,10 @@ impl Session {
         } else {
             self.lignes().await?
         };
-        let bloques = self.politique.bloques();
         let mut etat = self.etat.lock().unwrap();
         let dialogues: Vec<String> = etat.dialogues.drain(..).collect();
         let o = etat.montre().ok_or(FERME)?;
+        let bloques = self.politique.bloques(&o.demandes);
         let mut t = if injoignable {
             format!("{} ne s'est pas ouverte.", o.adresse)
         } else {
@@ -930,7 +955,7 @@ impl Session {
     pub(super) fn injoignable(&self) -> Option<(String, u16)> {
         let etat = self.etat.lock().unwrap();
         let u = reqwest::Url::parse(etat.montre()?.injoignable.as_ref()?).ok()?;
-        Some((u.host_str()?.to_string(), u.port_or_known_default()?))
+        hote_et_port(&u)
     }
 
     /// L'onglet numéro `n`, comme dans le rapport.

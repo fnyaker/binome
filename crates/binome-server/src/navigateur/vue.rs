@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use tokio::sync::watch;
 
 use super::page;
-use super::session::Session;
+use super::session::{Session, hote_et_port};
 use crate::acces::Associe;
 use crate::room::Room;
 use crate::security::refus_jeton;
@@ -351,9 +351,9 @@ impl Carte {
         self.voulu = Some(agent.to_string());
         self.choisir();
         session.donner_la_main(true);
-        let hote = u.host_str().unwrap_or_default().trim_matches(['[', ']']);
-        let port = u.port_or_known_default().unwrap_or(443);
-        session.politique.autoriser_hote(hote, port);
+        if let Some((hote, port)) = hote_et_port(&u) {
+            session.politique.autoriser_hote(&hote, port);
+        }
         session.poster("Page.navigate", json!({ "url": u.as_str() }));
         Ok(())
     }

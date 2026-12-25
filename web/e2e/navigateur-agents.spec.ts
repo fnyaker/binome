@@ -91,7 +91,8 @@ test("un agent essaie un site dans un vrai navigateur, l'humain le voit et prend
       return c.width === 1280 && sombres > 200;
     });
   await expect.poll(dessinee).toBe(true);
-  await expect(carte.getByText("Bloqués par tes règles réseau : image.invalid, localhost:45999")).toBeVisible();
+  // Rien de ce que Chromium demande pour lui-même.
+  await expect(carte.locator(".navigateur-avis")).toContainText("réseau : image.invalid, localhost:45999Autoriser");
 
   // L'agent remplit et envoie le formulaire.
   await texte("agir_page", { action: "ecrire", ref: ref(accueil, "Ton nom"), texte: "Ada" });

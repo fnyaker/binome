@@ -55,10 +55,16 @@ function nouveau(adresse) {
 async function charger(o, adresse, neuve = true) {
   const evenement = (method, params) => dire({ method, params, sessionId: o.session });
   evenement("Page.frameStartedLoading", { frameId: o.id });
-  let page = await chercher(adresse);
+  const demander = (url, type) => {
+    evenement("Network.requestWillBeSent", { frameId: o.id, type, request: { url } });
+    return chercher(url);
+  };
+  // Chromium parle aussi pour lui-même : la page n'y est pour rien.
+  await chercher("http://fond.invalid/");
+  let page = await demander(adresse, "Document");
   if (page?.renvoi) {
     adresse = page.renvoi;
-    page = await chercher(adresse);
+    page = await demander(adresse, "Document");
   }
   if (page?.lente) await new Promise((f) => setTimeout(f, page.lente));
   o.page = page ?? {};
@@ -75,7 +81,7 @@ async function charger(o, adresse, neuve = true) {
   if (o.page.console) {
     evenement("Runtime.consoleAPICalled", { type: "error", args: [{ value: o.page.console }] });
   }
-  for (const a of o.page.charge ?? []) await chercher(a);
+  for (const a of o.page.charge ?? []) await demander(a, "Image");
   evenement("Page.frameStoppedLoading", { frameId: o.id });
   return page ? {} : { errorText: "net::ERR_TUNNEL_CONNECTION_FAILED" };
 }

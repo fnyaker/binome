@@ -20,6 +20,8 @@ use crate::reseau::{Policy, est_du_reseau_local, est_le_pc};
 /// Ce qu'un outil attend l'accord de l'humain (le pont MCP abandonne à 120 s).
 const ATTENTE: Duration = Duration::from_secs(90);
 const REGARD: Duration = Duration::from_millis(200);
+/// Une page hostile ne remplit pas la mémoire.
+pub(crate) const BLOQUES_MAX: usize = 1000;
 pub(crate) const COUPE: &str =
     "Le navigateur est coupé dans les réglages (« Navigateur des agents »).";
 
@@ -29,7 +31,7 @@ pub(crate) struct PolitiqueNavigateur {
     /// Les ports de Binome, jamais joignables ; les aperçus sont sur `cartes`.
     moteur: u16,
     cartes: Option<u16>,
-    /// Ce que la page montrée n'a pas pu charger.
+    /// Ce qui a été refusé, page ou non, et ne l'a pas été depuis levé.
     bloques: Mutex<BTreeSet<String>>,
     /// Signale un domaine de plus dans `bloques`.
     pub(crate) change: watch::Sender<()>,
@@ -37,7 +39,7 @@ pub(crate) struct PolitiqueNavigateur {
 
 /// Le nom sous lequel un hôte se permet : un port du PC à la fois ; `www.`
 /// ne compte pas.
-fn cle(host: &str, port: u16) -> String {
+pub(crate) fn cle(host: &str, port: u16) -> String {
     if est_le_pc(host) {
         return format!("localhost:{port}");
     }
@@ -56,8 +58,11 @@ fn parents(host: &str) -> impl Iterator<Item = &str> {
 impl Policy for PolitiqueNavigateur {
     fn decide(&self, host: &str, port: u16) -> Result<(), String> {
         let r = self.juger(host, port);
-        if r.is_err() && self.bloques.lock().unwrap().insert(cle(host, port)) {
-            self.change.send_replace(());
+        if r.is_err() {
+            let mut bloques = self.bloques.lock().unwrap();
+            if bloques.len() < BLOQUES_MAX && bloques.insert(cle(host, port)) {
+                self.change.send_replace(());
+            }
         }
         r
     }
@@ -81,13 +86,10 @@ impl PolitiqueNavigateur {
         inner.navigateur_permis(&self.net, host, port)
     }
 
-    /// Les domaines refusés depuis que la page est là.
-    pub(crate) fn bloques(&self) -> Vec<String> {
-        self.bloques.lock().unwrap().iter().cloned().collect()
-    }
-
-    pub(crate) fn oublier_bloques(&self) {
-        self.bloques.lock().unwrap().clear();
+    /// Parmi ces domaines, ceux qui ont été refusés.
+    pub(crate) fn bloques(&self, demandes: &BTreeSet<String>) -> Vec<String> {
+        let bloques = self.bloques.lock().unwrap();
+        bloques.intersection(demandes).cloned().collect()
     }
 
     /// L'humain ouvre ces domaines à ce navigateur.

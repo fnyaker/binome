@@ -48,6 +48,12 @@ fn options(profil: &Path, proxy: u16) -> Vec<String> {
         "--disable-background-networking",
         "--disable-component-update",
         "--disable-sync",
+        "--disable-default-apps",
+        "--disable-domain-reliability",
+        "--disable-client-side-phishing-detection",
+        "--disable-breakpad",
+        "--metrics-recording-only",
+        "--no-pings",
         "--deny-permission-prompts",
         "--mute-audio",
         // Ni le trousseau de l'humain, ni ses mots de passe.
