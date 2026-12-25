@@ -160,7 +160,7 @@ du champ `js` et non celle de la page.
 ```
 default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' O; style-src 'unsafe-inline' O;
 font-src O; img-src O data: blob:{réseau}; media-src data: blob:; connect-src {réseau ou 'none'};
-form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'
+form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src {'none', ou blob: avec occt}
 ```
 
 Sans réseau (le défaut), `connect-src 'none'` : `fetch`, `XMLHttpRequest`,
@@ -173,6 +173,12 @@ les fichiers des autres cartes demandent un billet ou un jeton). Le JavaScript
 inline est permis (et `submit` d'un formulaire arrive au code de la carte,
 sans que rien parte : le pont le retient, et `form-action 'none'`) : c'est ce qu'est une carte, et elle est isolée par le
 bac à sable et la CSP, pas par l'interdiction du script.
+
+Une carte n'a pas d'ouvrier (Worker), sauf celle qui charge la bibliothèque
+`occt` (§ 3) : trianguler une pièce de CAO figerait sa page. Elle en lance
+alors depuis un `blob:`, et reçoit l'origine des cartes dans `connect-src` pour
+charger OpenCascade. L'ouvrier hérite de la politique de la page : il ne sort pas
+plus qu'elle (`e2e/cartes-3d.spec.ts` l'essaie).
 
 **Sorties que la CSP ne couvre pas.** Bloquer `fetch` ne suffit pas à une
 carte sans réseau ; deux autres chemins sont fermés, et le test navigateur les
@@ -211,8 +217,10 @@ Servies hors ligne par l'origine des cartes, copiées de `node_modules` dans
 | `mermaid` | `/bibliotheques/mermaid.js` (global `mermaid`) | 13.0.0 | MIT |
 | `donnees` | `/bibliotheques/donnees.js` (`web/src/bibliotheques/donnees.ts`, global `Donnees`) | Binome | AGPL-3.0 |
 | `plan` | `/bibliotheques/plan.js` (`web/src/bibliotheques/plan/`, global `Plan`) | Binome | AGPL-3.0 |
+| `trois` | `/bibliotheques/trois.js` (`web/src/bibliotheques/trois/`, global `Trois`, avec three.js 0.188.0) | Binome | AGPL-3.0 (three.js : MIT) |
+| `occt` | `/bibliotheques/occt.js` (`web/src/bibliotheques/occt.ts`, global `Occt`), qui charge `occt-import-js` 0.0.23 (`.js` et `.wasm`) | Binome | AGPL-3.0 (`occt-import-js` et OpenCascade : LGPL-2.1, licences copiées à côté) |
 
-Les deux dernières sont à Binome, pour que chaque carte ne les réécrive pas :
+Les quatre dernières sont à Binome, pour que chaque carte ne les réécrive pas :
 
 - **`Donnees`** lit ce qui se montre en graphique ou en table. `deTexte(texte)`
   (CSV ou JSON) et `deBus(donnees, horodatage)` rendent `{ colonnes: [{ nom,
@@ -224,6 +232,13 @@ Les deux dernières sont à Binome, pour que chaque carte ne les réécrive pas 
   n'importe quel dessin ; `lireDxf(texte)` rend une scène (couches, traits,
   textes, accroches), que `preparer(scene, choisis?)` dessine sur un canvas ;
   `accrocher`, `trouver` et `boite` y cherchent un point, un objet, un cadre.
+  `lireKicad(texte)` rend `{ sorte, scene, composants, feuilles }` d'un
+  schéma ou d'un circuit, et `nomenclature(composants)` une table.
+- **`Trois`** donne three.js (`Trois.THREE`), `OrbitControls`, et de quoi montrer une
+  pièce : `lire(chemin, octets, lireCao)` rend `{ objet, unite }`, z vers
+  le haut ; `arbre`, `boite`, `placer` et `VUES`, `coupe`, `accrocher`.
+- **`Occt`** : `lecteur()` rend le `lireCao` de `Trois.lire`, qui triangule un STEP, un
+  IGES ou un BREP dans un ouvrier.
 
 Une carte peut aussi écrire elle-même `<script src="/bibliotheques/d3.js">`.
 
@@ -790,7 +805,8 @@ l'endroit du dépôt une carte liée qui le montre : une image, le texte (si ses
 8 premiers Kio sont du texte), sinon son nom et sa taille. L'original n'est
 jamais déplacé (le navigateur n'en donne qu'une copie). Certains
 s'ouvrent dans leur modèle : `.csv` et `.tsv` dans Tableau, `.mmd` et `.mermaid`
-dans Diagramme, `.dxf` dans Vue 2D. Plusieurs fichiers :
+dans Diagramme, `.dxf` dans Vue 2D, `.step`, `.stl`, `.3mf`, `.obj`, `.glb` et
+leurs pareils dans Vue 3D, `.kicad_sch` et `.kicad_pcb` dans Électronique. Plusieurs fichiers :
 une carte chacun, en cascade. La carte du fichier est une carte ordinaire
 (`binome_core::cartes::carte_fichier`, manifeste `{ fichiers: [chemin] }`),
 qui suit son fichier ; le vrai modèle « Fichier » vient avec le chantier 13.

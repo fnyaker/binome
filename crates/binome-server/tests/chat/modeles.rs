@@ -83,14 +83,14 @@ async fn an_agent_finds_and_reads_the_models() {
     let e = env(two_agents()).await;
     let liste = e.ok("a1", "lister_modeles", json!({})).await;
     let lignes: Vec<&str> = liste.lines().collect();
-    assert_eq!(lignes.len(), 10);
+    assert_eq!(lignes.len(), 12);
     assert!(
         lignes[0].starts_with("- kanban (carte, livré, version 2) : Des colonnes")
             && lignes[0].ends_with("Paramètres : colonnes."),
         "{liste}"
     );
-    assert!(lignes[9].starts_with("- appareil-electronique (canevas, livré, version 1)"));
-    assert!(!lignes[8].contains("Paramètres"));
+    assert!(lignes[11].starts_with("- appareil-electronique (canevas, livré, version 2)"));
+    assert!(!lignes[10].contains("Paramètres"));
 
     let lu = e
         .ok("a1", "lire_modele", json!({ "modele": "kanban" }))
@@ -136,7 +136,7 @@ async fn an_agent_finds_and_reads_the_models() {
         .await;
     assert!(
         lu.contains(
-            "- carte « Tâches » (kanban)\n- sous-canevas « Électronique »\n  - note : Schéma"
+            "- carte « Tâches » (kanban)\n- sous-canevas « Électronique »\n  - note : Donne leur fichier KiCad"
         ),
         "{lu}"
     );
@@ -480,7 +480,7 @@ async fn the_human_uses_the_library() {
         (json!("kanban"), json!("livre"), json!(false))
     );
     assert_eq!(liste[0]["parametres"][0]["nom"], "colonnes");
-    assert_eq!(liste[9]["canevas"], true);
+    assert_eq!(liste[11]["canevas"], true);
     assert!(liste[0].get("js").is_none());
 
     let (s, r) = e
@@ -691,6 +691,8 @@ async fn a_dropped_file_opens_in_the_card_made_for_it() {
     }
     for (nom, modele) in [
         ("flux.mmd", "diagramme"),
+        ("Boîtier.STEP", "vue-3d"),
+        ("alim.kicad_pcb", "electronique"),
         ("flux.mermaid", "diagramme"),
         ("plaque.DXF", "vue-2d"),
     ] {

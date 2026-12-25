@@ -238,6 +238,7 @@ async fn page(
         &format!("{schema}://{hote}"),
         reseau.ouvert(),
         carte.manifeste.a_des_fichiers(),
+        carte.manifeste.a_un_ouvrier(),
     );
     let theme = q
         .theme
@@ -320,8 +321,12 @@ async fn police(Path(nom): Path<String>) -> Response {
 /// Les bibliothèques connues seulement : le chemin servi vient de la liste,
 /// jamais de la requête.
 async fn bibliotheque(Path(nom): Path<String>) -> Response {
-    match cartes::BIBLIOTHEQUES.iter().find(|(_, f)| *f == nom) {
-        Some((_, f)) => fichier(&format!("bibliotheques/{f}")),
+    let servis = cartes::BIBLIOTHEQUES.iter().map(|(_, f)| *f);
+    match servis
+        .chain(cartes::FICHIERS_DE_L_OUVRIER)
+        .find(|f| *f == nom)
+    {
+        Some(f) => fichier(&format!("bibliotheques/{f}")),
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }

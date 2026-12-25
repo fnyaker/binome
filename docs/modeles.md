@@ -13,8 +13,8 @@ toucher au modèle.
 | du projet | dans son document (`modeles`), donc sauvegardé et partagé avec lui | l'humain, un agent |
 
 Pour un même id, le modèle du projet passe avant le commun, puis le livré.
-Livrés : **Kanban**, **Tableau**, **Graphique**, **Diagramme**, **Vue 2D**, **Idées**,
-**Flux** ([flux.md](flux.md)), **Aperçu**, **Navigateur**, et le canevas **Appareil électronique**.
+Livrés : **Kanban**, **Tableau**, **Graphique**, **Diagramme**, **Vue 2D**, **Vue 3D**,
+**Électronique**, **Idées**, **Flux** ([flux.md](flux.md)), **Aperçu**, **Navigateur**, et le canevas **Appareil électronique**.
 
 ## 2. Ce que contient un modèle
 
@@ -48,7 +48,8 @@ code, laisse l'ancien dans l'historique de la carte.
 
 **Un modèle de canevas** a `canevas: { notes, cartes, canevas }` au lieu d'un code :
 des notes, des cartes (`modele`, `titre`, `parametres`, `etat`) et des
-sous-canevas, posés d'un coup. Tout est vérifié avant d'écrire.
+sous-canevas, posés d'un coup, en rangées qui tiennent à l'écran. Tout est vérifié
+avant d'écrire.
 
 ## 3. Outils des agents
 
@@ -113,6 +114,27 @@ l'échelle » la donne d'après une longueur connue. Un SVG est montré sans scr
 sans geste et sans rien qui vienne d'ailleurs. Un DXF binaire n'est pas lu, et
 les hachures ne sont pas dessinées : la carte le dit.
 
+**Vue 3D.** Une pièce ou un assemblage : STEP, IGES et BREP (lus par
+OpenCascade dans un ouvrier, la carte reste vive), STL, 3MF, OBJ, glTF et PLY.
+On la tourne, on la coupe, on en cache des morceaux, on la mesure entre deux
+points (les coins s'accrochent). Relue quand le fichier change, elle garde le
+point de vue. Une pièce choisie part par son nom sur « selection ». Les
+mesures vont dans l'état et en `table`, comme en 2D. Un STL, un OBJ ou un PLY
+n'a pas d'unité : des millimètres, sauf si on en choisit une autre. Un `.gltf`
+dont les données sont dans d'autres fichiers est refusé (prendre le `.glb`), et la
+coupe montre l'intérieur des faces, sans les remplir.
+
+**Électronique.** Un schéma (`.kicad_sch`) ou un circuit (`.kicad_pcb`) de
+KiCad 6 et plus, lu par Binome lui-même. Un schéma ouvre aussi ses feuilles (le
+paramètre `feuilles` dit quels fichiers la carte a le droit de lire). Un composant se
+cherche par son repère ou sa valeur ; choisi, il part par son repère sur
+« selection » : la carte du schéma et celle du circuit se répondent, et le
+schéma va à la bonne feuille. La nomenclature part en `table` (Repères,
+Quantité, Valeur, Empreinte) sur le sujet `publie`. Un circuit se mesure entre deux
+pastilles, trous ou coins. La carte ne modifie pas ces fichiers ; elle ne montre
+ni les images d'un schéma, ni les cotes d'un circuit, et écrit à l'endroit les textes du
+dos.
+
 **Idées.** Chaque idée est une clé `idee:<id>` : `{ texte, tri, le, brut?,
 confiee? }` ; `confiee` retient qu'elle a été confiée à l'agent.
 
@@ -124,6 +146,11 @@ dessine (voir [apercu.md](apercu.md)).
 
 **Navigateur.** Le vrai navigateur que pilotent les agents, en direct ; pas de
 code non plus (voir [navigateur.md](navigateur.md)).
+
+**Appareil électronique.** Un canevas : les tâches, et trois sous-canevas
+reliés par le bus. Le schéma, le circuit et la nomenclature ; le brochage, saisi
+en Électronique et reçu en Firmware ; les relevés de l'appareil, tracés en direct
+depuis `projet/releves` ; le boîtier en 3D et ses cotes.
 
 ## 5. Interface
 
@@ -156,4 +183,6 @@ Unitaires (`binome-core`, `modeles`) : paramètres, manifeste, copie, mise à jo
 canevas, arrivées. Intégration (`tests/chat/modeles.rs`) : outils, routes, règles
 du kanban, garde-fous, redémarrage. Navigateur (`e2e/modeles.spec.ts`) : kanban à
 la souris et au clavier, réglages, CSV, cartes reliées de deux sous-canevas ;
-(`e2e/cartes-dessin.spec.ts`) Graphique, Diagramme et Vue 2D sur de vrais fichiers.
+(`e2e/cartes-dessin.spec.ts`) Graphique, Diagramme et Vue 2D sur de vrais fichiers ;
+(`e2e/cartes-3d.spec.ts`) un assemblage STEP, un STL, et l'ouvrier qui ne sort pas ;
+(`e2e/cartes-electronique.spec.ts`) un schéma, sa feuille et son circuit.

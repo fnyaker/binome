@@ -1,16 +1,19 @@
 {
   "id": "appareil-electronique",
   "nom": "Appareil électronique",
-  "version": 1,
-  "description": "Un tableau des tâches et trois sous-canevas (Électronique, Firmware, Mécanique) déjà reliés : le brochage et les cotes saisis dans l'un s'affichent dans les autres.",
+  "version": 2,
+  "description": "Un tableau des tâches et trois sous-canevas déjà reliés : Électronique (schéma, circuit, nomenclature, brochage), Firmware (brochage reçu, relevés en direct) et Mécanique (pièce en 3D, cotes). Un composant choisi s'éclaire partout.",
   "canevas": {
     "notes": ["But de l'appareil, contraintes, budget."],
     "canevas": [
       {
         "nom": "Électronique",
         "contenu": {
-          "notes": ["Schéma, routage, nomenclature."],
+          "notes": ["Donne leur fichier KiCad aux cartes Schéma et Circuit : la nomenclature suit."],
           "cartes": [
+            { "modele": "electronique", "titre": "Schéma", "parametres": { "publie": "projet/nomenclature" } },
+            { "modele": "electronique", "titre": "Circuit" },
+            { "modele": "tableau", "titre": "Nomenclature", "parametres": { "ecoute": "projet/nomenclature" } },
             {
               "modele": "tableau",
               "titre": "Brochage",
@@ -26,8 +29,11 @@
       {
         "nom": "Firmware",
         "contenu": {
-          "notes": ["Modules, tâches, protocole."],
-          "cartes": [{ "modele": "tableau", "titre": "Brochage reçu", "parametres": { "ecoute": "projet/brochage" } }]
+          "notes": ["Modules, tâches, protocole.", "Un agent ou une carte publie les mesures sur projet/releves : le graphique les trace."],
+          "cartes": [
+            { "modele": "tableau", "titre": "Brochage reçu", "parametres": { "ecoute": "projet/brochage" } },
+            { "modele": "graphique", "titre": "Relevés", "parametres": { "ecoute": "projet/releves" } }
+          ]
         }
       },
       {
@@ -35,6 +41,7 @@
         "contenu": {
           "notes": ["Boîtier, fixations, matériaux."],
           "cartes": [
+            { "modele": "vue-3d", "titre": "Boîtier" },
             {
               "modele": "tableau",
               "titre": "Cotes du boîtier",
