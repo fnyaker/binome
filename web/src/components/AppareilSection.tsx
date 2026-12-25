@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 
-import { TAILLES_TEXTE, type TailleTexte, VUES, type Vue, appliquerTexte, ecrireAppareil, lireAppareil } from "../appareil";
+import { MOLETTES, type ModeMolette, TAILLES_TEXTE, type TailleTexte, VUES, type Vue, appliquerTexte, ecrireAppareil, lireAppareil } from "../appareil";
 import { activerNotifications, desactiverNotifications, notificationsActives, notificationsPossibles } from "../notifications";
 import { Choix } from "./Champs";
 import Ligne, { Groupe } from "./Ligne";
@@ -35,6 +35,19 @@ export default function AppareilSection() {
         <Ligne nom="Vue ouverte au départ, sur téléphone">
           {(l) => (
             <Choix {...l} valeur={appareil().vue} options={VUES} onChange={(v) => setAppareil(ecrireAppareil({ vue: v as Vue }))} />
+          )}
+        </Ligne>
+        <Ligne
+          nom="Défilement sur le canevas"
+          aide="Deux doigts sur le touchpad déplacent, la molette zoome, pincer zoome. Si Binome confond les deux, choisis."
+        >
+          {(l) => (
+            <Choix
+              {...l}
+              valeur={appareil().molette}
+              options={MOLETTES}
+              onChange={(v) => setAppareil(ecrireAppareil({ molette: v as ModeMolette }))}
+            />
           )}
         </Ligne>
         <Ligne

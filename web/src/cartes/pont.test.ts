@@ -33,6 +33,7 @@ beforeEach(() => {
     erreur: vi.fn(),
     battement: vi.fn(),
     pret: vi.fn(),
+    molette: vi.fn(),
   } as unknown as Record<keyof Hote, Mock>;
   pont = creerPontHote(hote as unknown as Hote, () => cadre, () => temps);
 });
@@ -349,5 +350,23 @@ describe("ce que l'interface envoie", () => {
       { binome: 1, evenement: "etat", etat: { n: 2 } },
       { binome: 1, evenement: "theme", theme: { nom: "papier", accent: null } },
     ]);
+  });
+});
+
+describe("la molette d'une carte", () => {
+  const molette = { deltaMode: 0, deltaX: 1, deltaY: 2, wheelDeltaY: -6, ctrlKey: true, metaKey: false, x: 3, y: 4 };
+  const dire = (m: unknown) => pont.recevoir({ source: cadre, data: { binome: 1, signal: "molette", molette: m } });
+
+  it("arrive à l'interface, nettoyée", () => {
+    dire({ ...molette, autre: "x" });
+    expect(hote.molette).toHaveBeenCalledWith(molette);
+    dire({ ...molette, wheelDeltaY: undefined, ctrlKey: "oui", metaKey: true });
+    expect(hote.molette).toHaveBeenLastCalledWith({ ...molette, wheelDeltaY: undefined, ctrlKey: false, metaKey: true });
+  });
+
+  it("est ignorée si elle ne veut rien dire", () => {
+    for (const m of [null, 3, { ...molette, deltaMode: 3 }, { ...molette, deltaX: "1" }, { ...molette, deltaY: NaN }, { ...molette, x: Infinity }, { ...molette, y: undefined }])
+      dire(m);
+    expect(hote.molette).not.toHaveBeenCalled();
   });
 });

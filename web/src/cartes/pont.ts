@@ -4,6 +4,8 @@
 // l'humain qui affiche la carte) ; `canevas.modifier`, `demander` et les
 // erreurs passent par le moteur (voir `Hote`).
 
+import type { Point } from "../gestes";
+import type { Molette } from "../molette";
 import type { ErreurCarte } from "./pont-carte";
 
 /** Un élément tel que `binome.canevas.lire` le rend. */
@@ -38,11 +40,33 @@ export interface Hote {
   ecrireFichier(corps: { chemin: string; texte?: string; base64?: string }): Promise<void>;
   /** Échap dans la carte : elle reprend sa taille. */
   echap(): void;
+  /** Un défilement ou un pincement que la carte n'a pas fait sien. */
+  molette(m: MoletteCarte): void;
   /** Annuler (ou rétablir) au clavier dans la carte : le canevas s'en charge. */
   annuler(retablir: boolean): void;
   erreur(e: ErreurCarte): void;
   battement(): void;
   pret(): void;
+}
+
+/** Un événement de molette d'une carte ; (x, y) : le pointeur dans sa page. */
+export type MoletteCarte = Molette & Point;
+
+/** Le message d'une carte, réduit à des nombres et des booléens ; `null` s'il n'en est pas un. */
+function lireMolette(brut: unknown): MoletteCarte | null {
+  const m = Object(brut) as Record<string, unknown>;
+  const { deltaMode, deltaX, deltaY, x, y, wheelDeltaY, ctrlKey, metaKey } = m;
+  if (![0, 1, 2].includes(deltaMode as number) || ![deltaX, deltaY, x, y].every(Number.isFinite)) return null;
+  return {
+    deltaMode,
+    deltaX,
+    deltaY,
+    wheelDeltaY,
+    ctrlKey: ctrlKey === true,
+    metaKey: metaKey === true,
+    x,
+    y,
+  } as MoletteCarte;
 }
 
 export type OpFichiers = "lire" | "url" | "lister" | "motif";
@@ -219,6 +243,10 @@ export function creerPontHote(
       if (typeof m.n === "number" && typeof m.op === "string") appel(m.n, m.op, m.args);
       else if (m.signal === "battement") hote.battement();
       else if (m.signal === "echap") hote.echap();
+      else if (m.signal === "molette") {
+        const molette = lireMolette(m.molette);
+        if (molette) hote.molette(molette);
+      }
       else if (m.signal === "annuler") hote.annuler(false);
       else if (m.signal === "retablir") hote.annuler(true);
       else if (m.signal === "pret") {

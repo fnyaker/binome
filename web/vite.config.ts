@@ -32,10 +32,27 @@ function bibliotheques(): Plugin {
   };
 }
 
+// Ce que le pont partage avec l'interface est copié dans /pont.js, au lieu
+// d'un fichier à part qu'un script classique ne pourrait pas importer.
+const COPIES_DU_PONT = ["../defiler"];
+
+function pontSeul(): Plugin {
+  return {
+    name: "binome-pont-seul",
+    apply: "build",
+    enforce: "pre",
+    async resolveId(source, importer) {
+      if (!COPIES_DU_PONT.includes(source) || !importer?.endsWith("/cartes/pont-carte.ts")) return null;
+      const r = await this.resolve(source, importer, { skipSelf: true });
+      return r && `${r.id}?pont`;
+    },
+  };
+}
+
 // En développement, `npm run dev` sert l'interface sur :5173 et relaie l'API et
 // le WebSocket vers le moteur Rust (lancé avec `--token dev --no-open`).
 export default defineConfig({
-  plugins: [solid(), wasm(), bibliotheques()],
+  plugins: [solid(), wasm(), pontSeul(), bibliotheques()],
   build: {
     target: "esnext",
     outDir: "dist",
