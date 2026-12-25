@@ -28,7 +28,10 @@ async function nouveauProjet(page: Page, nom: string) {
         timeout: 100_000,
         data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } },
       });
-      return (await r.json()).result.content[0].text;
+      const { result } = await r.json();
+      const { text } = result.content[0];
+      expect(result.isError, text).toBeFalsy();
+      return text;
     },
     ecrire: (chemin: string, contenu: string | Buffer) => {
       mkdirSync(join(travail, chemin, ".."), { recursive: true });
@@ -42,7 +45,7 @@ const cadre = (page: Page, titre: string): FrameLocator => page.frameLocator(`.e
 const photo = async (page: Page, nom: string) => {
   if (process.env.CAPTURES) await page.screenshot({ path: join(process.env.CAPTURES, `${nom}-${test.info().project.name}.png`) });
 };
-/** Chromium donne à la page un clic trop proche de l'affichage du cadre. */
+/** Chromium perd ou donne à la page un clic trop proche de l'affichage d'un cadre. */
 const cliquer = (clic: () => Promise<void>, vu: () => Promise<void>) =>
   expect(async () => {
     await clic();
@@ -222,7 +225,10 @@ test("une image sans échelle se règle d'après une longueur connue, et un fich
   await expect(v.locator("#attente")).toContainText("rien.png");
   await champ.fill("photos/carte.png");
   await page.getByRole("dialog").getByRole("button", { name: "Appliquer" }).click();
-  await page.getByRole("dialog").getByTitle("Fermer").click();
+  await cliquer(
+    () => page.getByRole("dialog").getByTitle("Fermer").click({ timeout: 2000 }),
+    () => expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 1000 }),
+  );
   await expect(v.locator("#fond img")).toBeVisible();
 
   await cliquer(
