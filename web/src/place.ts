@@ -44,10 +44,10 @@ export function placeLibre(occupees: Boite[], voulue: Boite, vue: Boite): Point 
   // Une place libre au plus près longe un voisin ou un bord de la vue, sur un axe au moins.
   const loin = (p: Point) => Math.hypot(p.x - voulue.x, p.y - voulue.y);
   const proches = [...occupees].sort((a, b) => loin(a) - loin(b)).slice(0, VOISINS);
-  // À distance égale : à droite, ou dessous.
-  const xs = [voulue.x, vue.x, vue.x + vue.w - w, ...proches.flatMap((o) => [o.x + o.w + ECART, o.x - w - ECART])];
-  const ys = [voulue.y, vue.y, vue.y + vue.h - h, ...proches.flatMap((o) => [o.y + o.h + ECART, o.y - h - ECART])];
-  const places = xs.flatMap((x) => ys.map((y) => ({ x, y }))).sort((a, b) => loin(a) - loin(b));
+  // À distance égale : à droite, ou dessous. Des voisins alignés donnent les mêmes places.
+  const xs = new Set([voulue.x, vue.x, vue.x + vue.w - w, ...proches.flatMap((o) => [o.x + o.w + ECART, o.x - w - ECART])]);
+  const ys = new Set([voulue.y, vue.y, vue.y + vue.h - h, ...proches.flatMap((o) => [o.y + o.h + ECART, o.y - h - ECART])]);
+  const places = [...xs].flatMap((x) => [...ys].map((y) => ({ x, y }))).sort((a, b) => loin(a) - loin(b));
   return (
     places.find((p) => visible(p) && libre(p)) ??
     places.find(libre) ??

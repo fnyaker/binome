@@ -45,6 +45,22 @@ describe("le bouton retour du téléphone", () => {
     vi.runAllTimers();
   };
 
+  it("laisse agir une fois la fenêtre sortie de l'historique", () => {
+    const fait = vi.fn(() => expect(n.ou()).toBe(0));
+    ouvrir("fenêtre").retirer();
+    r.apres(fait);
+    expect(fait).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect(fait).toHaveBeenCalledTimes(1);
+    // Un retour suivant ne recommence pas ; sans rien à retirer, c'est tout de suite.
+    ouvrir("autre");
+    retour();
+    expect(fait).toHaveBeenCalledTimes(1);
+    r.apres(fait);
+    vi.runAllTimers();
+    expect(fait).toHaveBeenCalledTimes(2);
+  });
+
   it("ferme la rubrique, puis la fenêtre, puis rien d'autre", () => {
     ouvrir("fenêtre");
     ouvrir("rubrique");

@@ -2,6 +2,7 @@ import { For, Show, createSignal, onCleanup } from "solid-js";
 
 import { actorColor } from "../api";
 import { compter } from "../mots";
+import { retours } from "../retours";
 import * as S from "../schema";
 import { ProjectSync } from "../sync";
 import Icone from "./Icone";
@@ -23,8 +24,10 @@ export default function DocEditor(props: { sync: ProjectSync; docId: string; onC
 
   const remove = () => {
     setASupprimer(false);
-    sync.edit((d) => S.deleteDocument(d, props.docId), "suppression d'un document");
-    props.onClose();
+    retours.apres(() => {
+      sync.edit((d) => S.deleteDocument(d, props.docId), "suppression d'un document");
+      props.onClose();
+    });
   };
 
   return (

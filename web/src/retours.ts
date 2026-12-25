@@ -49,6 +49,11 @@ export function creerRetours(w: Fenetre) {
     else reculer(n);
   };
   return {
+    /** `ensuite`, quand la fenêtre qui vient de se fermer a quitté l'historique :
+     * un retour demandé avant se mêlerait au sien. */
+    apres(ensuite: () => void) {
+      setTimeout(() => (enRoute ? w.addEventListener("popstate", ensuite, { once: true }) : ensuite()));
+    },
     /** Quelque chose s'ouvre ; `surRetour` le ferme pour de bon. */
     ouvrir(surRetour: () => void): Retour {
       const o: Ouverte = { surRetour, retiree: false };
