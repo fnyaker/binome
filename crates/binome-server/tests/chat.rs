@@ -745,10 +745,13 @@ async fn an_agent_relays_to_another_with_the_message_format() {
     };
     let assistant = e.prompts_of("Assistant");
     assert!(assistant[0][0].starts_with(&consigne("Assistant")));
-    assert_eq!(
-        assistant[0][1..],
-        ["[fil] Maître : @Assistant relaie à @Critique"]
-    );
+    // Critique, réveillé en même temps, a pu répondre avant qu'Assistant ne
+    // démarre : il l'apprend alors « pour information », et rien d'autre.
+    let mut recus = assistant[0][1..].to_vec();
+    recus.retain(|m| {
+        m != "Dit ici sans toi, pour information (n'y réponds pas) :\n[fil] Critique : Je transmets à @Critique."
+    });
+    assert_eq!(recus, ["[fil] Maître : @Assistant relaie à @Critique"]);
     assert_eq!(
         assistant[1].last().unwrap(),
         "[fil] Critique : Reçu : Je transmets à @Critique. [modèle rapide]"
