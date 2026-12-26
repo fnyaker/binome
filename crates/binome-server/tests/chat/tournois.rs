@@ -316,3 +316,73 @@ async fn a_tournament_cut_by_a_restart_is_said_stopped() {
     assert_eq!((&t["etat"], etats(&t)), (&json!("fini"), vec!["arrete"; 2]));
     e.tournoi_api("DELETE", &k, Value::Null).await;
 }
+
+#[tokio::test]
+async fn a_model_stopped_alone_is_said_stopped_not_failed() {
+    let e = env(two_agents()).await;
+    let mut m = e.join("Maître").await;
+    let k = e.tournoi().await;
+    e.courir(&k, deux("code:attend jamais")).await;
+    for _ in 0..400 {
+        if e.alive_pids().len() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    for c in e.etat_tournoi(&k)["coureurs"].as_array().unwrap() {
+        m.send(json!({ "type": "stop", "agentId": c["id"] })).await;
+    }
+    let t = e.tournoi_fini(&k).await;
+    assert_eq!(etats(&t), ["arrete", "arrete"]);
+    assert_eq!(t["coureurs"][0]["dit"], "");
+}
+
+#[tokio::test]
+async fn an_archived_project_runs_no_tournament() {
+    let e = env(two_agents()).await;
+    let k = e.tournoi().await;
+    e.put_project(json!({ "agents": two_agents(), "archived": true }))
+        .await;
+    let (statut, dit) = e.tournoi_api("POST", &k, deux("x")).await;
+    assert_eq!(statut, 409);
+    assert_eq!(dit, "Ce projet ne se change plus : rien ne peut y courir.");
+}
+
+#[tokio::test]
+async fn the_judge_stops_with_its_tournament() {
+    let e = env(two_agents()).await;
+    let (parti, fini) = (e.data.path().join("parti"), e.data.path().join("fini"));
+    let code = format!(
+        "import time\nopen({parti:?}, 'w').close()\ntime.sleep(1)\nopen({fini:?}, 'w').close()\nprint('{{}}')"
+    );
+    let juge = json!({
+        "nom": "Lent", "noeuds": [
+            { "nom": "Départ", "sorte": "depart", "params": { "champs": [
+                { "nom": "tache", "type": "texte_long" }, { "nom": "travaux", "type": "texte_long" } ] } },
+            { "nom": "Tri", "sorte": "script", "params": { "langage": "python", "code": code, "entree": {} } } ],
+        "liens": [{ "de": "Départ", "vers": "Tri" }]
+    });
+    let flux = binome_flux::Flux::lire(&juge).unwrap();
+    let salle = e.state.room(&e.project).unwrap();
+    salle
+        .edit(&Actor::system(), "flux", |d| {
+            binome_flux::doc::creer(d, &flux)
+        })
+        .unwrap();
+    let k = e.tournoi().await;
+    let mut d = deux("code:ecrit a.txt deux\\n");
+    d["juge"] = json!("Lent");
+    e.courir(&k, d).await;
+    for _ in 0..400 {
+        if parti.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(parti.exists());
+    assert_eq!(e.etat_tournoi(&k)["etat"], "juge");
+    let (statut, _) = e.tournoi_api("DELETE", &k, Value::Null).await;
+    assert_eq!(statut, 204);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(!fini.exists(), "le juge a continué");
+}

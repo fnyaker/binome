@@ -99,6 +99,14 @@ async fn a_subagent_gets_a_role_and_never_more_rights_than_its_base() {
     assert_eq!(copie.role.as_deref(), Some("relecteur"));
     assert_eq!(copie.model.as_deref(), Some("fort"));
 
+    // Un second du même rôle : le nom est pris, il porte un numéro.
+    let (texte, erreur) = e
+        .tool("a1", "creer_sous_agent", creer("Ouvrier", "relecteur"))
+        .await;
+    assert!(!erreur, "{texte}");
+    let p = e.state.store().project(&e.project).unwrap();
+    assert_eq!(p.agents.last().unwrap().name, "Relecteur 2");
+
     let (texte, erreur) = e
         .tool("a1", "creer_sous_agent", creer("Sage", "Testeur"))
         .await;

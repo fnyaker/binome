@@ -158,6 +158,11 @@ async fn a_paused_agent_keeps_its_messages_until_it_goes_on() {
         system_text(&mut c).await,
         "« Assistant » est en pause : ton message l'attend."
     );
+    // Des réglages enregistrés gardent la pause ; un agent retiré perd la sienne.
+    e.sur_agent("a2", "pause", json!({ "pause": true })).await;
+    e.set_agents(vec![two_agents()[0].clone()]).await;
+    e.set_agents(two_agents()).await;
+    system_text(&mut c).await;
     // L'autre travaille.
     c.say("@Critique bonjour").await;
     c.expect("réponse", is_message("Critique", "done")).await;

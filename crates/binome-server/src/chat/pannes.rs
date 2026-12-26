@@ -455,6 +455,56 @@ mod tests {
         assert_eq!(suivant(&doublon[..3], Some(&b), &autre), None);
     }
 
+    fn plantee(plantage: bool) -> Panne {
+        Panne {
+            etat: AgentState::Error,
+            texte: "Il a planté".into(),
+            detail: "planté".into(),
+            plantage,
+            commence: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_broken_turn_starts_again_only_if_nobody_stopped_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, _, _) = super::super::tests::chat_in(dir.path(), vec![]);
+        let mut st = chat.inner.state.lock().unwrap();
+        // (arrêt d'urgence, agent arrêté, projet fermé) : la suite donnée.
+        for (halted, arrete, closed, suite) in [
+            (false, false, false, Some(true)),
+            (false, true, false, None),
+            (true, false, false, None),
+            (false, false, true, None),
+        ] {
+            let mut rt = Runtime::new();
+            rt.arrete = arrete;
+            st.agents.insert("a1".into(), rt);
+            (st.halted, st.closed) = (halted, closed);
+            let dit = chat.inner.suite(&mut st, "a1", &plantee(true), 0);
+            assert_eq!(dit, suite, "{halted} {arrete} {closed}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_first_model_is_tried_again_only_after_a_delay_if_there_is_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, id, _) = super::super::tests::chat_in(dir.path(), vec![]);
+        for (delai, revient) in [(0, false), (30, true)] {
+            let regle = chat.inner.store.update_project(&id, |p| {
+                p.overrides.model_fallback = Some(vec![s("codex", Some("b"))]);
+                p.overrides.fallback_return = Some(delai);
+            });
+            regle.unwrap();
+            let mut st = chat.inner.state.lock().unwrap();
+            st.agents.insert("a1".into(), Runtime::new());
+            let suite = chat.inner.suite(&mut st, "a1", &plantee(false), 0);
+            assert_eq!(suite, Some(false));
+            let en_secours = st.agents["a1"].secours.as_ref().unwrap();
+            assert_eq!(en_secours.jusqua.is_some(), revient, "{delai}");
+        }
+    }
+
     #[test]
     fn words_for_the_human() {
         assert_eq!(nom(&s("codex", None)), "Codex");

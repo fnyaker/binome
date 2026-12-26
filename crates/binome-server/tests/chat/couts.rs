@@ -275,14 +275,14 @@ async fn at_the_renewal_binome_asks_or_goes_on_as_told() {
         dit(&mut c).await;
         let texte = dit(&mut c).await;
         if seul {
-            assert!(
-                texte.ends_with("est renouvelé : « Critique » reprend."),
-                "{texte}"
+            assert_eq!(
+                texte,
+                "L'abonnement (opencode) est renouvelé : « Critique » reprend."
             );
         } else {
-            assert!(
-                texte.ends_with("est renouvelé. « Critique » a du travail en attente : « Reprendre » le relance."),
-                "{texte}"
+            assert_eq!(
+                texte,
+                "L'abonnement (opencode) est renouvelé. « Critique » a du travail en attente : « Reprendre » le relance."
             );
             critique_a_repondu(&e, 1).await;
             e.reprendre("a2").await;

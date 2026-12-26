@@ -61,6 +61,15 @@ async fn a_reserved_file_is_known_and_a_write_in_it_is_told() {
         lus.contains(&"[Binome] Réservé par d'autres agents, n'y écris pas sans leur accord :\n- src, réservé par « Assistant » (refonte)\n- a.txt, réservé par « Assistant » (refonte)".to_string()),
         "{lus:?}"
     );
+    // Le lire ne dérange personne.
+    c.say("@Critique code:lit a.txt").await;
+    e.tour_fini(&mut c, "Critique", "done").await;
+    let h = e.history().await;
+    let du_systeme = messages(&h)
+        .iter()
+        .filter(|m| m["authorId"] == "system")
+        .count();
+    assert_eq!(du_systeme, 1);
     c.say("suite").await;
     e.tour_fini(&mut c, "Assistant", "done").await;
     let lus = e.prompts_of("Assistant")[0].join("\n");
@@ -106,6 +115,11 @@ async fn a_reservation_is_checked_and_leaves_with_its_agent() {
         e.reservations().await,
         [format!("Critique : a ({})", "é".repeat(120))]
     );
+    // Sans délai, elle ne se libère pas toute seule.
+    let mut s = e.state.store().settings().unwrap();
+    s.reserve_minutes = 0;
+    e.state.store().save_settings(&s).unwrap();
+    assert_eq!(e.reservations().await.len(), 1);
     e.set_agents(vec![two_agents()[0].clone()]).await;
     assert!(e.reservations().await.is_empty());
 }

@@ -2750,7 +2750,7 @@ mod tests {
         assert!((OffsetDateTime::now_utc() - parsed).whole_seconds().abs() < 5);
     }
 
-    fn chat_in(
+    pub(super) fn chat_in(
         dir: &std::path::Path,
         search_dirs: Vec<std::path::PathBuf>,
     ) -> (Chat, String, Agents) {

@@ -235,6 +235,10 @@ mod tests {
         c.fin_de_tour(&json!({ "stopReason": "end_turn" }));
         assert_eq!(c.prendre().jetons, Some(j(15, 3, 0)));
         assert_eq!(c.prendre().jetons, None);
+        let cache = json!({ "usage": { "inputTokens": 1, "cachedReadTokens": 4 } });
+        c.fin_de_tour(&cache);
+        c.fin_de_tour(&cache);
+        assert_eq!(c.prendre().jetons, Some(j(2, 0, 8)));
         // Un total tenu par le harness remplace celui des tours.
         c.annonce(&json!({ "cumulativeUsage": u(100, 10) }));
         c.annonce(&json!({ "cumulativeUsage": u(130, 11) }));
@@ -244,6 +248,9 @@ mod tests {
         assert_eq!(c.prendre().jetons, Some(j(1, 0, 0)));
         c.annonce(&json!({ "cumulativeUsage": u(200, 4) }));
         assert_eq!(c.prendre().jetons, Some(j(200, 4, 0)));
+        // Reparti de zéro, même si la réponse est aussi longue qu'avant.
+        c.annonce(&json!({ "cumulativeUsage": u(3, 4) }));
+        assert_eq!(c.prendre().jetons, Some(j(3, 4, 0)));
     }
 
     #[test]
