@@ -1,7 +1,7 @@
 //! La voix dans Binome, dans les deux sens (voir `docs/voix.md` et
-//! `docs/lecture.md`) : détection des outils de
-//! dictée du PC, catalogue et gestionnaire de modèles, préparation de l'audio,
-//! détection de la parole, transcription locale et lecture à voix haute.
+//! `docs/lecture.md`) : détection des outils de dictée du PC, catalogue et
+//! gestionnaire de modèles, préparation de l'audio, détection de la parole,
+//! transcription locale et lecture à voix haute.
 //!
 //! [`Voice`] réunit le tout pour le serveur : l'état montré à l'interface
 //! (outils, modèles, ce que fait le bouton micro) et la transcription.
@@ -13,6 +13,7 @@ pub mod ecoute;
 pub mod externes;
 pub mod gestionnaire;
 pub mod moteurs;
+pub mod nombres;
 pub mod outils;
 pub mod parole;
 pub mod supertonic;

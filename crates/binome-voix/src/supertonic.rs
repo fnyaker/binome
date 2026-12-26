@@ -7,6 +7,8 @@ use std::path::Path;
 use serde::Deserialize;
 use unicode_normalization::UnicodeNormalization;
 
+use crate::nombres::en_lettres;
+
 /// Les langues qu'il connaît.
 const LANGUES: &[&str] = &[
     "ar", "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hi", "hr", "hu", "id", "it",
@@ -23,11 +25,38 @@ fn balise(langue: &str) -> &str {
     }
 }
 
+/// Des mots courants du français, et qu'une phrase anglaise n'a pas.
+const MOTS: &[&str] = &[
+    "les", "une", "est", "sont", "je", "tu", "et", "pas", "dans", "avec", "pour", "sur", "du",
+    "aux", "le", "ce", "cette", "qui",
+];
+
+/// La phrase est sans doute en français : un mot courant, une élision, un
+/// accent. `auto` suffit au modèle pour le reste.
+fn francais(texte: &str) -> bool {
+    let bas = texte.to_lowercase().replace('’', "'");
+    // Ce que l'espagnol, l'allemand ou le portugais ont et pas lui.
+    if bas.contains(['ñ', '¿', '¡', 'ã', 'õ', 'ß', 'ä', 'ö', 'ó', 'í', 'á']) {
+        return false;
+    }
+    bas.contains(['é', 'è', 'ê', 'à', 'ç', 'ù', 'œ'])
+        || bas
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|m| MOTS.contains(&m))
+}
+
 /// Le texte tel que le modèle l'a appris : signes ramenés à ceux qu'il lit,
 /// ponctuation collée, une ponctuation à la fin, entre deux balises de langue.
 pub fn preparer(texte: &str, langue: &str) -> String {
+    let langue = match langue {
+        "auto" if francais(texte) => "fr",
+        l => l,
+    };
+    let mut texte = match langue {
+        "fr" => en_lettres(texte),
+        _ => texte.to_string(),
+    };
     // « oui » s'écrit "oui", sans les espaces du français.
-    let mut texte = texte.to_string();
     for espace in [' ', '\u{a0}', '\u{202f}'] {
         texte = texte
             .replace(&format!("«{espace}"), "\"")
@@ -184,6 +213,23 @@ mod tests {
         assert_eq!(preparer("<fr>x</fr>", "en"), "<en>fr x fr.</en>");
         assert_eq!(preparer("a", "auto"), "<na>a.</na>");
         assert_eq!(preparer("a", "zh"), "<na>a.</na>");
+    }
+
+    #[test]
+    fn auto_reconnait_le_francais_et_ecrit_ses_nombres() {
+        assert_eq!(
+            preparer("Les 12 tests.", "auto"),
+            "<fr>Les douze tests.</fr>"
+        );
+        for francais in ["Déjà 3", "Ça va", "C’est ici", "Je", "Tout EST là"] {
+            assert!(preparer(francais, "auto").starts_with("<fr>"), "{francais}");
+        }
+        for autre in ["The 12 tests", "All done", "Está en el año", "Es ist für ß"] {
+            assert!(preparer(autre, "auto").starts_with("<na>"), "{autre}");
+        }
+        assert_eq!(preparer("The 12 tests", "auto"), "<na>The 12 tests.</na>");
+        // La langue choisie passe avant.
+        assert_eq!(preparer("Les 12", "en"), "<en>Les 12.</en>");
     }
 
     #[test]

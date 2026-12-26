@@ -171,6 +171,13 @@ async fn supertonic_se_fait_comprendre_en_francais() {
                 "The build is green, and nothing else is left to do.",
                 "nothing else is left to do",
             ),
+            // Les nombres passent en lettres : en chiffres, il les lit mal.
+            (
+                "f2",
+                "auto",
+                "Il reste 214 fichiers à relire, et le port 5120 est pris.",
+                "le port 5120 est pris",
+            ),
         ];
         for (voix, langue, texte, attendu) in phrases {
             let t = std::time::Instant::now();
