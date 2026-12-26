@@ -47,6 +47,8 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 # `fs` : lire et écrire les fichiers d'un projet sans suivre un lien
 # symbolique (docs/code.md).
 rustix = { version = "1", features = ["fs", "process"] }
+# Rendre au système la mémoire du modèle de sens (`malloc_trim`).
+libc = "0.2"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 clap = { version = "4", features = ["derive", "env"] }
 open = "5"
@@ -85,6 +87,8 @@ cfb = "0.17"
 unicode-normalization = "0.1"
 candle-core = { version = "0.11", default-features = false }
 candle-nn = { version = "0.11", default-features = false }
+# Les passages se calculent à plusieurs ; candle s'en sert déjà.
+rayon = "1.12"
 tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
 base64 = "0.22"
 hound = "3.5"

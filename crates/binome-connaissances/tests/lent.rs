@@ -38,7 +38,7 @@ const QUESTIONS: [(&str, &str); 6] = [
 #[ignore = "demande le vrai modèle (200 Mo)"]
 fn the_real_model_finds_what_is_meant() {
     let dossier = std::env::var("BINOME_MODELE_SENS").expect("BINOME_MODELE_SENS");
-    let mut m = Granite::charger(dossier.as_ref()).unwrap();
+    let m = Granite::charger(dossier.as_ref()).unwrap();
     let d = tempfile::tempdir().unwrap();
     let index = Index::ouvrir(d.path()).unwrap();
     for (i, (_, t)) in QUESTIONS.iter().enumerate() {

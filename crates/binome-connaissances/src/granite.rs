@@ -177,7 +177,7 @@ impl Granite {
 }
 
 impl Sens for Granite {
-    fn vecteur(&mut self, texte: &str) -> std::result::Result<Vecteur, String> {
+    fn vecteur(&self, texte: &str) -> std::result::Result<Vecteur, String> {
         let jetons = self.jetons.encode(texte, true).map_err(|e| e.to_string())?;
         let ids = jetons.get_ids();
         let v = self

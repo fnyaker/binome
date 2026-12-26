@@ -765,7 +765,7 @@ async fn the_first_turn_says_nothing_of_what_is_off() {
 struct FauxSens;
 
 impl Sens for FauxSens {
-    fn vecteur(&mut self, texte: &str) -> Result<Vecteur, String> {
+    fn vecteur(&self, texte: &str) -> Result<Vecteur, String> {
         let mut v = [0.0; DIMENSIONS];
         let sujet = |mots: &[&str]| mots.iter().any(|m| texte.to_lowercase().contains(m));
         let i = match () {
