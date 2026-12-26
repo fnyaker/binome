@@ -317,3 +317,54 @@ async fn recipes_run_in_the_copy_beside_those_of_the_project() {
         .await;
     assert!(refus.contains("part du projet"), "{refus}");
 }
+
+#[tokio::test]
+async fn what_runs_in_a_copy_stops_with_it() {
+    let e = sur_le_pc().await;
+    let mut agents = un_en_copie();
+    agents[1]["workspace"] = json!("copy");
+    e.set_agents(agents.clone()).await;
+    let recettes =
+        r#"{ "version": 1, "recettes": { "tester": { "commande": "touch parti; sleep 300" } } }"#;
+    e.ecrire_fichier(".binome/recettes.json", recettes);
+    let copies = e.data.path().join(&e.project).join("copies");
+    let lancer = |agent: &'static str| e.ok(agent, "lancer_recette", json!({ "nom": "tester" }));
+    let partie = async |agent: &str| {
+        let temoin = copies.join(agent).join("travail/parti");
+        for _ in 0..400 {
+            if temoin.exists() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        panic!("la recette de {agent} n'est pas partie");
+    };
+    let mut c = e.join("Maître").await;
+    c.say("code:ecrit a copie\\n").await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
+    c.say("@Critique code:ecrit a copie\\n").await;
+    e.tour_fini(&mut c, "Critique", "done").await;
+    e.au_repos().await;
+
+    // Le premier quitte sa copie : ce qu'il y lançait s'arrête, et rien d'autre.
+    let mut autre = std::pin::pin!(lancer("a2"));
+    let suite = async {
+        let (dit, ()) = tokio::join!(lancer("a1"), async {
+            partie("a1").await;
+            partie("a2").await;
+            agents[0]["workspace"] = json!("shared");
+            e.set_agents(agents.clone()).await;
+        });
+        dit
+    };
+    let dit = tokio::select! {
+        dit = suite => dit,
+        dit = &mut autre => panic!("l'autre s'est arrêtée : {dit}"),
+    };
+    assert!(dit.contains("a été arrêtée"), "{dit}");
+
+    // Une copie effacée arrête aussi ce qui y tourne.
+    let (dit, fait) = tokio::join!(autre, e.code_api("DELETE", "copies/a2", Some(json!({}))));
+    assert_eq!(fait.0, 204, "{}", fait.1);
+    assert!(dit.contains("a été arrêtée"), "{dit}");
+}

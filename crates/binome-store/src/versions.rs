@@ -544,20 +544,8 @@ impl Historique {
 
     /// La place que prennent les contenus, en octets.
     pub fn place(&self) -> Result<u64> {
-        self.somme("SELECT COALESCE(SUM(taille), 0) FROM objets")
-    }
-
-    /// La place des contenus que seule la dernière mesure retient.
-    fn place_mesure(&self) -> Result<u64> {
-        self.somme(
-            "SELECT COALESCE(SUM(taille), 0) FROM objets o
-             WHERE NOT EXISTS (SELECT 1 FROM changements WHERE avant = o.empreinte)
-               AND NOT EXISTS (SELECT 1 FROM changements WHERE apres = o.empreinte)",
-        )
-    }
-
-    fn somme(&self, sql: &str) -> Result<u64> {
-        Ok(self.conn.query_row(sql, [], |r| r.get::<_, i64>(0))? as u64)
+        let place = "SELECT COALESCE(SUM(taille), 0) FROM objets";
+        Ok(self.conn.query_row(place, [], |r| r.get::<_, i64>(0))? as u64)
     }
 
     fn jeter(&self, empreintes: Vec<String>) -> Result<()> {
@@ -600,32 +588,36 @@ impl Historique {
             return self.jeter_inutiles();
         }
         self.jeter_inutiles()?;
-        let moitie = limite / 2;
-        while self.place()? > limite {
-            let mesure = self.place_mesure()?;
-            if mesure > moitie {
-                self.alleger_mesure(mesure - moitie)?;
-                continue;
+        let moitie = entier(limite / 2);
+        // Une version de moins à chaque tour, de la plus ancienne à la dernière ;
+        // au premier, aucune.
+        let anciennes = self
+            .conn
+            .prepare("SELECT id FROM versions ORDER BY id")?
+            .query_map([], |r| r.get::<_, i64>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        for ancienne in std::iter::once(None).chain(anciennes.into_iter().map(Some)) {
+            if let Some(id) = ancienne {
+                self.conn
+                    .execute("DELETE FROM changements WHERE version = ?1", [id])?;
+                self.conn
+                    .execute("DELETE FROM versions WHERE id = ?1", [id])?;
+                self.jeter_inutiles()?;
             }
-            self.conn.execute(
-                "DELETE FROM changements WHERE version = (SELECT MIN(id) FROM versions)",
-                [],
-            )?;
-            let retirees = self.conn.execute(
-                "DELETE FROM versions WHERE id = (SELECT MIN(id) FROM versions)",
-                [],
-            )?;
-            self.jeter_inutiles()?;
-            if retirees == 0 {
+            if self.place()? <= limite {
+                break;
+            }
+            self.alleger_mesure(moitie)?;
+            if self.place()? <= limite {
                 break;
             }
         }
         Ok(())
     }
 
-    /// Jette au moins `octets` de contenus que seule la mesure retient, les
-    /// plus gros d'abord.
-    fn alleger_mesure(&self, octets: u64) -> Result<()> {
+    /// Ramène à `permis` octets les contenus que seule la mesure retient : les
+    /// plus gros partent d'abord.
+    fn alleger_mesure(&self, permis: i64) -> Result<()> {
         let mut stmt = self.conn.prepare(
             "SELECT empreinte, taille FROM objets o
              WHERE NOT EXISTS (SELECT 1 FROM changements WHERE avant = o.empreinte)
@@ -635,13 +627,13 @@ impl Historique {
         let tailles = stmt
             .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
             .collect::<Result<Vec<_>, _>>()?;
-        let mut reste = entier(octets);
+        let mut reste: i64 = tailles.iter().map(|(_, taille)| taille).sum();
         let partent = tailles
             .into_iter()
             .take_while(|(_, taille)| {
-                let encore = reste > 0;
+                let trop = reste > permis;
                 reste -= taille;
-                encore
+                trop
             })
             .map(|(e, _)| e)
             .collect();

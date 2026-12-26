@@ -438,23 +438,24 @@ impl Code {
         if !de.symlink_metadata().is_ok_and(|m| m.is_dir()) {
             return Ok(());
         }
-        // Les objets en dernier : une branche copiée a toujours les siens.
-        for objets in [false, true] {
-            for entree in walkdir::WalkDir::new(de) {
-                self.continuer()?;
-                let entree = entree.map_err(std::io::Error::from)?;
-                let relatif = entree.path().strip_prefix(de).unwrap_or(Path::new(""));
-                let Some(relatif) = relatif.to_str() else {
-                    continue;
-                };
-                if relatif.starts_with("objects") != objets || relatif.ends_with(".lock") {
-                    continue;
-                }
-                if entree.file_type().is_dir() {
-                    std::fs::create_dir_all(vers.join(relatif))?;
-                } else if entree.file_type().is_file() {
-                    disque::copier(de, vers, relatif)?;
-                }
+        // Les objets en dernier, lus à ce moment-là : une branche copiée a
+        // toujours les siens.
+        let entrees = walkdir::WalkDir::new(de)
+            .sort_by_key(|e| Path::new(e.file_name()).starts_with("objects"));
+        for entree in entrees {
+            self.continuer()?;
+            let entree = entree.map_err(std::io::Error::from)?;
+            let relatif = entree.path().strip_prefix(de).unwrap_or(Path::new(""));
+            let Some(relatif) = relatif.to_str() else {
+                continue;
+            };
+            if relatif.ends_with(".lock") {
+                continue;
+            }
+            if entree.file_type().is_dir() {
+                std::fs::create_dir_all(vers.join(relatif))?;
+            } else if entree.file_type().is_file() {
+                disque::copier(de, vers, relatif)?;
             }
         }
         Ok(())
