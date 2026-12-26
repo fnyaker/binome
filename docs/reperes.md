@@ -108,18 +108,42 @@ API : `GET /api/projects/{id}/moments?canevas=&limite=&avant=` :
 
 ## 6. Le croquis
 
-Un modèle livré `croquis`, vue faite par Binome comme la carte Fichier : stylo,
-gomme, flèche, rectangle, texte, cinq couleurs du thème, deux épaisseurs. Chaque
-trait est une valeur de l'état de la carte (`trait:<id>`), donc partagé en temps réel,
-annulable trait par trait, et lisible par un agent.
+Un modèle livré `croquis`, vue faite par Binome comme la carte Fichier (clé
+`croquis` du manifeste) : choisir, stylo, gomme, flèche, rectangle, texte, cinq
+couleurs du thème, deux épaisseurs. Il se pose depuis « Modèle », ou par
+`creer_carte { modele: "croquis" }`.
 
-- « Envoyer à l'agent » joint l'image du croquis (fond compris) et la liste de
-  ses textes ; un agent qui ne lit pas les images reçoit les formes en mots.
+- La feuille fait toujours 1 200 × 800 unités, x vers la droite, y vers le bas ;
+  la carte la montre entière ou de plus près. Chaque trait est une valeur de
+  l'état de la carte (`trait:<id>`), donc partagé en temps réel, annulable trait
+  par trait, et lisible par un agent : `{ forme, couleur, epaisseur, ordre,
+  auteur, … }`, puis `points` (stylo : `x,y` ou `x,y,pression`, séparés par des
+  espaces), `x, y, x2, y2` (ligne, flèche), `x, y, largeur, hauteur` (rectangle,
+  ellipse) ou `x, y, texte`. Ce qui n'est pas une forme s'ignore ; un texte n'est
+  jamais que du texte.
+- Un trait garde au plus 2 000 points, simplifiés, et ne s'écrit qu'à la fin du
+  geste ; une feuille, 5 000 traits ; un texte, 500 caractères.
+- Le doigt dessine ; deux doigts déplacent et zooment la feuille ; le stylet donne
+  sa pression et passe avant la paume. Sur un écran tactile, une carte du canevas
+  se choisit d'abord d'un appui.
+- « Envoyer » (à l'agent) joint l'image du croquis (fond compris) et ses formes en
+  mots, textes compris ; un agent qui ne lit pas les images reçoit les mots seuls.
+  Le moteur les écrit : `GET /api/projects/{id}/cartes/{carte}/croquis` rend
+  `{ texte }`, ce que `lire_carte` donne aussi à la place de l'état. Au-delà de 200
+  formes, seuls les textes des suivantes sont dits.
 - Un agent dessine avec `dessiner_croquis { carte, traits, effacer? }` : des
   formes simples (ligne, flèche, rectangle, ellipse, texte) en coordonnées de la
-  feuille, vérifiées, 500 au plus par appel.
-- Une image du projet peut servir de fond, pour l'annoter.
-- Un trait garde au plus 2 000 points, simplifiés ; une feuille, 5 000 traits.
+  feuille, vérifiées, 500 au plus par appel ; si l'une est refusée, rien n'est
+  dessiné. `effacer: true` retire ce que cet agent a dessiné, jamais les traits de
+  l'humain ; une liste d'ids retire ces formes-là.
+- Une image du projet peut servir de fond (réglage « Image de fond »), pour
+  l'annoter : elle tient entière dans la feuille, qui prend alors l'encre du thème
+  Papier dans les deux thèmes, lisible sur une image claire.
+- Au clavier, sur la feuille : C, S, G, F, R, T prennent un outil ; N et Maj+N
+  choisissent la forme suivante ou précédente ; les flèches la déplacent, Maj+flèches
+  l'étirent, Suppr l'efface ; Entrée modifie le texte choisi, ou pose au milieu la
+  forme de l'outil (une ligne, pour le stylo) ; Échap ne choisit plus rien ; +, −, 0
+  zooment. Ce qui se passe est dit aux lecteurs d'écran.
 
 ## 7. Accessibilité
 

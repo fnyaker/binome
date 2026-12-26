@@ -144,6 +144,8 @@ pub struct Manifest {
     pub equipe: bool,
     /// L'interface y dessine un tournoi entre modèles (voir `docs/tournoi.md`).
     pub tournoi: bool,
+    /// La carte est une feuille où dessiner (`docs/reperes.md` § 6).
+    pub croquis: bool,
     /// Les flux de travail que la carte peut lancer, par leur nom
     /// (`docs/flux.md`).
     pub flux: Vec<String>,
@@ -203,6 +205,11 @@ impl Manifest {
                         .as_bool()
                         .ok_or("manifeste.tournoi vaut true ou false.")?;
                 }
+                "croquis" => {
+                    m.croquis = valeur
+                        .as_bool()
+                        .ok_or("manifeste.croquis vaut true ou false.")?;
+                }
                 "flux" => m.flux = textes(cle, valeur)?,
                 "editeurFlux" => {
                     m.editeur_flux = valeur
@@ -217,7 +224,7 @@ impl Manifest {
                 }
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, fichier, connaissances, equipe, tournoi, flux, editeurFlux."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, fichier, connaissances, equipe, tournoi, croquis, flux, editeurFlux."
                     ));
                 }
             }
@@ -273,6 +280,9 @@ impl Manifest {
         }
         if self.tournoi {
             o.insert("tournoi".into(), json!(true));
+        }
+        if self.croquis {
+            o.insert("croquis".into(), json!(true));
         }
         if self.editeur_flux {
             o.insert("editeurFlux".into(), json!(true));
@@ -744,6 +754,21 @@ mod tests {
     }
 
     #[test]
+    fn a_card_may_be_a_sheet_to_draw_on() {
+        let v = json!({ "croquis": true });
+        let m = Manifest::lire(&v).unwrap();
+        assert!(m.croquis && !m.suit_le_code());
+        assert_eq!(m.json(), v);
+        let non = Manifest::lire(&json!({ "croquis": false })).unwrap();
+        assert!(!non.croquis);
+        assert_eq!(non.json(), json!({}));
+        assert_eq!(
+            Manifest::lire(&json!({ "croquis": "oui" })).unwrap_err(),
+            "manifeste.croquis vaut true ou false."
+        );
+    }
+
+    #[test]
     fn a_card_may_show_one_file_of_the_project() {
         let v = json!({ "fichier": true });
         let m = Manifest::lire(&v).unwrap();
@@ -832,7 +857,7 @@ mod tests {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, fichier, connaissances, equipe, tournoi, flux, editeurFlux."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, fichier, connaissances, equipe, tournoi, croquis, flux, editeurFlux."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),

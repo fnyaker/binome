@@ -14,7 +14,7 @@ toucher au modèle.
 
 Pour un même id, le modèle du projet passe avant le commun, puis le livré.
 Livrés : **Kanban**, **Tableau**, **Graphique**, **Diagramme**, **Vue 2D**, **Vue 3D**,
-**Électronique**, **Idées**, **Flux** ([flux.md](flux.md)), **Aperçu**, **Navigateur**, et le canevas **Appareil électronique**.
+**Électronique**, **Idées**, **Croquis**, **Flux** ([flux.md](flux.md)), **Aperçu**, **Navigateur**, et le canevas **Appareil électronique**.
 
 ## 2. Ce que contient un modèle
 
@@ -157,6 +157,9 @@ depuis `projet/releves` ; le boîtier en 3D et ses cotes.
 
 **Code.** Les fichiers du projet, leurs versions et Git ; pas de code non plus
 (voir [code.md](code.md)).
+
+**Croquis.** Une feuille où dessiner à la main, à plusieurs et avec un agent ; pas de
+code non plus (voir [reperes.md](reperes.md) § 6).
 
 **Fichier.** N'importe quel fichier du projet, montré comme il faut ; pas de
 code non plus (voir [fichier.md](fichier.md)).

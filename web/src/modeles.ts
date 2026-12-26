@@ -35,6 +35,7 @@ const ICONES: Record<string, NomIcone> = {
   kanban: "colonnes",
   tableau: "tableau",
   idees: "idee",
+  croquis: "crayon",
   apercu: "ecran",
   code: "code",
   flux: "flux",

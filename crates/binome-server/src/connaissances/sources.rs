@@ -9,7 +9,7 @@ use binome_core::fichiers::{Chemin, Motif, Racine};
 use binome_core::loro::LoroDoc;
 use binome_core::protocol::{ChatMessage, MessageStatus};
 use binome_core::schema::kind;
-use binome_core::{ActorKind, memoire, ops};
+use binome_core::{ActorKind, croquis, memoire, ops};
 use binome_store::coffre::Masque;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -245,7 +245,12 @@ fn carte(c: &Carte, out: &mut Vec<Brut>) {
     if !visible.is_empty() {
         texte = visible + "\n";
     }
-    aplatir("", &Value::Object(commun), &mut texte);
+    if c.manifeste.croquis {
+        // D'un croquis, les mots ; pas les points.
+        texte += &croquis::textes(&croquis::lire(&commun));
+    } else {
+        aplatir("", &Value::Object(commun), &mut texte);
+    }
     if let Some((fin, _)) = texte.char_indices().nth(MAX_CARTE) {
         texte.truncate(fin);
     }
@@ -476,6 +481,28 @@ mod tests {
         assert!(c.texte.starts_with("Titre visible\n"), "{}", c.texte);
         assert!(c.texte.contains("nom : À faire\n") && c.texte.contains("n : 3\n"));
         assert!(!c.texte.contains("xxx") && !c.texte.contains("caché"));
+    }
+
+    #[test]
+    fn only_the_words_of_a_sketch_are_indexed() {
+        let doc = projet();
+        let m = Manifest::lire(&json!({ "croquis": true })).unwrap();
+        let ou = (0.0, 0.0, 1.0, 1.0);
+        let id = cartes::creer(&doc, ROOT_CANVAS, ou, "Plan", &Code::default(), &m, None).unwrap();
+        for (nom, v) in [
+            (
+                "trait:a",
+                json!({ "forme": "texte", "x": 1, "y": 1, "texte": "Quai nord" }),
+            ),
+            (
+                "trait:b",
+                json!({ "forme": "stylo", "points": "1,1 2,2", "auteur": "moi" }),
+            ),
+        ] {
+            cartes::ecrire_etat(&doc, &id, nom, Some(&v)).unwrap();
+        }
+        let bruts = du_document(&doc);
+        assert_eq!(trouve(&bruts, &cle(CARTE, &id)).texte, "Quai nord");
     }
 
     #[test]

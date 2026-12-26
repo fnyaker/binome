@@ -9,6 +9,7 @@ import { estEquipe } from "../equipe";
 import { estTournoi } from "../tournoi";
 import { estDesFlux } from "../flux/modele";
 import { estConnaissances } from "../connaissances";
+import { estCroquis } from "../croquis";
 import { estFichier } from "../fichier";
 import { estNavigateur } from "../navigateur";
 import { plier } from "../cadres";
@@ -20,6 +21,7 @@ import type { ProjectSync } from "../sync";
 import ApercuVue from "./ApercuVue";
 import CodeVue from "./CodeVue";
 import ConnaissancesVue from "./ConnaissancesVue";
+import CroquisVue from "./CroquisVue";
 import FichierVue from "./FichierVue";
 import CarteVue from "./CarteVue";
 import Chemin from "./Chemin";
@@ -211,6 +213,10 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: ProjectAgent[] 
               >
               <Show when={!estEquipe(el())} fallback={<EquipeVue sync={sync} id={props.id} agents={props.agents} entete={entete} />}>
               <Show when={!estTournoi(el())} fallback={<TournoiVue sync={sync} id={props.id} agents={props.agents} entete={entete} />}>
+              <Show
+                when={!estCroquis(el())}
+                fallback={<CroquisVue sync={sync} id={props.id} agents={props.agents} entete={entete} onReglages={reglages} />}
+              >
               <Show when={!estDesFlux(el())} fallback={<CarteDesFlux sync={sync} id={props.id} agents={props.agents} entete={entete} />}>
                 <CarteVue
                   sync={sync}
@@ -220,6 +226,7 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: ProjectAgent[] 
                   onCode={() => setFenetre("code")}
                   onReglages={reglages}
                 />
+              </Show>
               </Show>
               </Show>
               </Show>

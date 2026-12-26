@@ -41,7 +41,7 @@ import { LIENS_MAX } from "../liens";
 import { centrer, toutTient } from "../minicarte";
 import { compter } from "../mots";
 import { type Geste as GesteMolette, type Molette, creerMolette } from "../molette";
-import { libelleObservation, observationsDe } from "../notifier";
+import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
 import { ENVELOPPE, creerParcours } from "../parcours";
 import { autour, boiteVue, chevauche, montrer, placeLibre } from "../place";
 import { racines } from "../projets";
@@ -62,11 +62,13 @@ import { estEquipe } from "../equipe";
 import { estTournoi } from "../tournoi";
 import { estCarteFlux, estDesFlux } from "../flux/modele";
 import { carteConnaissances, estConnaissances } from "../connaissances";
+import { estCroquis } from "../croquis";
 import { estFichier } from "../fichier";
 import { estNavigateur } from "../navigateur";
 import ApercuVue from "./ApercuVue";
 import CodeVue from "./CodeVue";
 import ConnaissancesVue from "./ConnaissancesVue";
+import CroquisVue from "./CroquisVue";
 import FichierVue from "./FichierVue";
 import EquipeVue from "./EquipeVue";
 import TournoiVue from "./TournoiVue";
@@ -364,7 +366,8 @@ export default function Canvas(props: {
   });
   const elementDe = (t: EventTarget | null) => (t as Element).closest<HTMLElement>(ENVELOPPE)?.dataset.id ?? null;
   const auDoigt = (f: (e: PointerEvent, p: Point) => void) => (e: PointerEvent) => {
-    if (e.pointerType !== "touch" || agrandie()) return;
+    // Sur la feuille d'un croquis, le doigt dessine.
+    if (e.pointerType !== "touch" || agrandie() || (e.target as Element).closest("[data-dessin]")) return;
     const r = viewport.getBoundingClientRect();
     f(e, { x: e.clientX - r.left, y: e.clientY - r.top });
   };
@@ -1377,7 +1380,7 @@ function Element(props: {
   remote?: { id: string; name: string };
   /** Dans un cadre plié : vivante, sans s'afficher. */
   cachee: boolean;
-  auTravail: ProjectAgent[];
+  auTravail: AgentNomme[];
   /** Les cadres où tomberait ce qu'on tient. */
   surCadres: (cadres: string[]) => void;
   autofocus: boolean;
@@ -1614,6 +1617,22 @@ function Element(props: {
                   }
                 >
                 <Show
+                  when={!estCroquis(el())}
+                  fallback={
+                    <CroquisVue
+                      {...communs}
+                      repliees={repliees()}
+                      sync={sync}
+                      id={props.id}
+                      agents={props.agents}
+                      onReglages={props.onReglages}
+                      agrandie={props.agrandie}
+                      onAgrandir={props.onAgrandir}
+                      onPleinEcran={props.onPleinEcran}
+                    />
+                  }
+                >
+                <Show
                   when={!estDesFlux(el())}
                   fallback={
                     <CarteDesFlux
@@ -1642,6 +1661,7 @@ function Element(props: {
                     onEchap={props.onEchap}
                     onAnnuler={props.onAnnuler}
                   />
+              </Show>
               </Show>
               </Show>
               </Show>

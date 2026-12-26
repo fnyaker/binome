@@ -1,0 +1,22 @@
+{
+  "id": "croquis",
+  "nom": "Croquis",
+  "version": 1,
+  "description": "Une feuille où dessiner à la main, à plusieurs et avec les agents : stylo, flèches, rectangles, texte, sur une page vide ou sur une image du projet.",
+  "aide": "Une feuille de 1200 × 800, x vers la droite, y vers le bas. L'humain y dessine ; lire_carte t'en donne les formes en mots, avec leur id. Pour y dessiner, dessiner_croquis : des lignes, flèches, rectangles, ellipses et textes. Un texte part de son coin en haut à gauche ; une lettre fait environ 13 de large et 34 de haut (« fin »), 21 et 53 (« epais »). Laisse au moins 20 entre deux formes, et mets un texte dans son rectangle plutôt que dessus. Pour annoter une image du projet : creer_carte avec modele « croquis » et parametres { \"fond\": \"images/plan.png\" }.",
+  "largeur": 640,
+  "hauteur": 520,
+  "parametres": [
+    {
+      "nom": "fond",
+      "libelle": "Image de fond",
+      "sorte": "fichier",
+      "motif": "**/*.{png,jpg,jpeg,gif,webp,svg}",
+      "aide": "Une image du projet, montrée sous le dessin : images/plan.png. Vide : une feuille blanche."
+    }
+  ],
+  "manifeste": {
+    "croquis": true,
+    "fichiers": ["{{fond}}"]
+  }
+}
