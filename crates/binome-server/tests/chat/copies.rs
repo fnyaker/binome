@@ -380,6 +380,9 @@ async fn what_runs_in_a_copy_stops_with_it() {
         dit = &mut autre => panic!("l'autre s'est arrêtée : {dit}"),
     };
     assert!(dit.contains("a été arrêtée"), "{dit}");
+    // Un arrêt de trop finirait presque en même temps : lui laisser le temps.
+    let ensuite = tokio::time::timeout(Duration::from_secs(1), &mut autre).await;
+    assert!(ensuite.is_err(), "l'autre s'est arrêtée : {ensuite:?}");
 
     // Une copie effacée arrête aussi ce qui y tourne.
     let (dit, fait) = tokio::join!(autre, e.code_api("DELETE", "copies/a2", Some(json!({}))));
