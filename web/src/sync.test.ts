@@ -668,6 +668,19 @@ describe("conversation", () => {
     expect(recu).toHaveBeenCalledTimes(1);
   });
 
+  it("annonce où en est l'index des connaissances, jusqu'à ce qu'on parte", () => {
+    const { sync, ws } = connected();
+    const recu = vi.fn();
+    const partir = sync.surConnaissances(recu);
+    const m = { type: "connaissances", etat: { actif: true, passages: 3 }, memoire: true };
+    ws.receive(JSON.stringify(m));
+    expect(recu.mock.calls).toEqual([[m]]);
+    expect(sync.chat()).toEqual(emptyChat());
+    partir();
+    ws.receive(JSON.stringify(m));
+    expect(recu).toHaveBeenCalledTimes(1);
+  });
+
   it("annonce où en est un document de bureau, jusqu'à ce qu'on parte", () => {
     const { sync, ws } = connected();
     const recu = vi.fn();

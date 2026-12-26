@@ -49,6 +49,11 @@ export type Cle =
   | "cardHistory"
   | "codeHistory"
   | "dropFolder"
+  | "knowledge"
+  | "knowledgeModel"
+  | "knowledgeExclude"
+  | "knowledgeCitations"
+  | "agentMemory"
   | "backupEvery"
   | "backupFiles"
   | "imageMaxMb"
@@ -73,9 +78,9 @@ export interface Reglage {
    * cocher, domaines à saisir, nombre qu'on laisse vide pour hériter
    * (`facultatif`), case à cocher, modèle de la voix ou condenseur (la liste
    * vient du moteur), texte libre (vérifié par le moteur), durée gardée en
-   * millisecondes et montrée en secondes (`secondes`), ou long texte que
-   * Binome fournit d'office (`consigne`). */
-  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte" | "secondes" | "consigne";
+   * millisecondes et montrée en secondes (`secondes`), long texte que Binome
+   * fournit d'office (`consigne`), ou motifs de fichiers, un par ligne (`motifs`). */
+  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte" | "secondes" | "consigne" | "motifs";
   choix?: { valeur: string; libelle: string }[];
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
@@ -121,6 +126,16 @@ export const LANGUES = [
   { valeur: "ar", libelle: "arabe" },
   { valeur: "zh", libelle: "chinois" },
   { valeur: "ja", libelle: "japonais" },
+];
+
+export const RECHERCHES = [
+  { valeur: "on", libelle: "allumée" },
+  { valeur: "off", libelle: "éteinte, index effacé" },
+];
+
+export const RECHERCHES_PAR_LE_SENS = [
+  { valeur: "auto", libelle: "avec le modèle installé" },
+  { valeur: "off", libelle: "éteinte, par mots seulement" },
 ];
 
 export const DOSSIERS_DE_TRAVAIL = [
@@ -178,6 +193,12 @@ export const REGLAGES: Reglage[] = [
   { cle: "codeHistory", libelle: "Versions des fichiers : place gardée (Mo)", agent: false, sorte: "nombre", min: 0 },
   // C'est l'humain qui dépose (docs/cartes.md § 14).
   { cle: "dropFolder", libelle: "Dossier des fichiers déposés", agent: false, sorte: "texte" },
+  // L'index est celui du projet ; ce qu'un agent en fait se règle pour lui (docs/connaissances.md).
+  { cle: "knowledge", libelle: "Recherche dans le projet", agent: false, sorte: "choix", choix: RECHERCHES },
+  { cle: "knowledgeModel", libelle: "Recherche par le sens", agent: false, sorte: "choix", choix: RECHERCHES_PAR_LE_SENS },
+  { cle: "knowledgeExclude", libelle: "Dossiers et motifs écartés de la recherche", agent: false, sorte: "motifs" },
+  { cle: "knowledgeCitations", libelle: "Citer les sources", agent: true, sorte: "case" },
+  { cle: "agentMemory", libelle: "Mémoire écrite par les agents", agent: true, sorte: "case" },
   // Les sauvegardes sont celles du projet (docs/sauvegardes.md).
   { cle: "backupEvery", libelle: "Sauvegarde automatique toutes les (heures)", agent: false, sorte: "nombre", min: 0 },
   { cle: "backupFiles", libelle: "Sauvegarder les fichiers du projet", agent: false, sorte: "case" },
@@ -214,6 +235,7 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   { titre: "Approbations", prefixe: "Approbation : ", cles: APPROBATIONS.map((a): Cle => `approvals.${a.kind}`) },
   { titre: "Réseau", prefixe: "Réseau : ", cles: ["network", "networkLists", "networkAllow", "networkBlock", "browser"] },
   { titre: "Cartes et fichiers", cles: ["cardNetwork", "cardHistory", "codeHistory", "busRate", "dropFolder"] },
+  { titre: "Connaissances", cles: ["knowledge", "knowledgeModel", "knowledgeExclude", "knowledgeCitations", "agentMemory"] },
   { titre: "Dicter", prefixe: "Voix : ", cles: ["voiceEngine", "voiceModel", "voiceLanguage", "voiceAutoSend"] },
   {
     titre: "Converser",
@@ -338,6 +360,11 @@ const CHAMPS = [
   "cardHistory",
   "codeHistory",
   "dropFolder",
+  "knowledge",
+  "knowledgeModel",
+  "knowledgeExclude",
+  "knowledgeCitations",
+  "agentMemory",
   "backupEvery",
   "backupFiles",
   "imageMaxMb",

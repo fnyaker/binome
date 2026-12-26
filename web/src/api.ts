@@ -118,6 +118,12 @@ export interface Overrides {
   cardHistory?: boolean | null;
   /** Place des versions des fichiers, en Mo (0 : ne rien garder), projet seulement. */
   codeHistory?: number | null;
+  /** Connaissances (docs/connaissances.md § 6) ; les trois premiers, projet seulement. */
+  knowledge?: "on" | "off" | null;
+  knowledgeModel?: "auto" | "off" | null;
+  knowledgeExclude?: string[] | null;
+  knowledgeCitations?: boolean | null;
+  agentMemory?: boolean | null;
   /** Images jointes et clips, projet seulement (docs/captures.md). */
   imageMaxMb?: number | null;
   imageMaxCount?: number | null;
@@ -351,6 +357,16 @@ export interface Settings {
   cardHistory: boolean;
   /** Place des versions des fichiers d'un projet, en Mo ; 0 : ne rien garder (docs/code.md § 2). */
   codeHistory: number;
+  /** Recherche dans le projet ; `off` efface l'index (docs/connaissances.md § 6). */
+  knowledge: "on" | "off";
+  /** Recherche par le sens, avec le modèle installé. */
+  knowledgeModel: "auto" | "off";
+  /** Motifs jamais indexés. */
+  knowledgeExclude: string[];
+  /** Les agents citent leurs sources. */
+  knowledgeCitations: boolean;
+  /** Les agents écrivent dans la mémoire du projet. */
+  agentMemory: boolean;
   /** Dossier des fichiers déposés ou collés, relatif au dossier de travail. */
   dropFolder: string;
   /** Taille d'une image jointe, en Mo, et nombre par message (docs/captures.md). */
@@ -464,8 +480,9 @@ export type ModelState = "absent" | "partial" | "installed" | "downloading" | "e
 export interface VoiceModel {
   id: string;
   name: string;
-  engine: "whisper" | "parakeet" | "silero";
-  usage: "transcription" | "vad";
+  engine: "whisper" | "parakeet" | "silero" | "granite";
+  /** `sens` : la recherche par le sens (docs/connaissances.md § 2). */
+  usage: "transcription" | "vad" | "sens";
   size: number;
   languages: string;
   license: string;

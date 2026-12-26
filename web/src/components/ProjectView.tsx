@@ -145,6 +145,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       const { modele, parametres } = st.elements[c];
       return modele?.id === id && modele.niveau === "livre" && parametres?.fichier === chemin;
     });
+  /** Un message à montrer dans la conversation ; `n` change à chaque demande. */
+  const [messageVise, setMessageVise] = createSignal<{ n: number; id: string } | null>(null);
   const liaison = liaisonDe(sync);
   liaison.brancher({
     ouvrir: (chemin, lignes) =>
@@ -157,6 +159,19 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         () => carteFichier(st.elements, currentCanvas(), chemin) ?? poserModele("fichier", { parametres: { chemin }, titre: nomDe(chemin) }),
         (id) => endroit && liaison.montrerFichier(id, endroit),
       ),
+    aller: (c) => {
+      if (c.t === "document") return void ouvrirDoc(c.id);
+      if (c.t === "message") {
+        if (etroite()) allerA("fil");
+        setChatOpen(true);
+        return void setMessageVise((m) => ({ n: (m?.n ?? 0) + 1, id: c.id }));
+      }
+      // Sur téléphone, un sous-canevas s'ouvre en liste : sa tuile n'a rien à montrer.
+      const dedans = etroite() && st.elements[c.id]?.target;
+      if (!dedans) return void ouvrirCarte(() => c.id);
+      setCanvas(dedans);
+      allerA("cartes");
+    },
     modele: (id, chemin, pres) =>
       ouvrirCarte(() => carteModele(id, chemin) ?? poserModele(id, { parametres: { fichier: chemin }, titre: nomDe(chemin) }, pres)),
     citer: (item, images) => joindre([item], images),
@@ -702,6 +717,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         agents={info()?.agents ?? []}
         open={filVisible()}
         attach={attach()}
+        viser={messageVise()}
         avis={avis()}
         onVoirApercu={voirApercu}
         attentesFlux={attentes().length}

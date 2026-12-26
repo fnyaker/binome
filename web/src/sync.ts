@@ -12,6 +12,7 @@ import { Annulation } from "./annulation";
 import { Actor, wsUrl } from "./api";
 import type { ChoixAvis, Execution } from "./apercu";
 import type { EvenementCode } from "./code";
+import type { MessageConnaissances } from "./connaissances";
 import type { MessageDocument, MontrerFichier } from "./fichier";
 import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, ImageRef, applyChat, emptyChat } from "./chat";
 import { type MessageFlux, type Recit, enCours, recevoir } from "./flux/recits";
@@ -51,6 +52,7 @@ type ServerMsg =
   | EvenementCode
   | MontrerFichier
   | MessageDocument
+  | MessageConnaissances
   | ChatServerMsg;
 
 type Version = { peer: `${number}`; counter: number };
@@ -114,6 +116,7 @@ export class ProjectSync {
   private abonnesFichiers = new Set<(changements: FichiersCarte[]) => void>();
   private abonnesCode = new Set<(e: EvenementCode) => void>();
   private abonnesDocuments = new Set<(m: MessageDocument) => void>();
+  private abonnesConnaissances = new Set<(m: MessageConnaissances) => void>();
   private abonnesMontrer = new Set<(m: MontrerFichier) => void>();
   private abonnesEcritures = new Set<(e: Ecriture) => void>();
   /** Annoncées depuis cette connexion ? */
@@ -237,6 +240,12 @@ export class ProjectSync {
   surDocument(f: (m: MessageDocument) => void): () => void {
     this.abonnesDocuments.add(f);
     return () => this.abonnesDocuments.delete(f);
+  }
+
+  /** Reçoit l'état de l'index et de la mémoire (docs/connaissances.md § 7) ; rend de quoi se désabonner. */
+  surConnaissances(f: (m: MessageConnaissances) => void): () => void {
+    this.abonnesConnaissances.add(f);
+    return () => this.abonnesConnaissances.delete(f);
   }
 
   /** Reçoit les fichiers que des agents montrent (docs/fichier.md § 4) ; rend de quoi se désabonner. */
@@ -421,6 +430,9 @@ export class ProjectSync {
         break;
       case "document":
         for (const f of this.abonnesDocuments) f(msg);
+        break;
+      case "connaissances":
+        for (const f of this.abonnesConnaissances) f(msg);
         break;
       case "montrerFichier":
         for (const f of this.abonnesMontrer) f(msg);

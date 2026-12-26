@@ -5,6 +5,7 @@
 import { createSignal } from "solid-js";
 
 import type { ContextItem } from "./chat";
+import type { Cible } from "./connaissances";
 import type { Endroit } from "./fichier";
 import type { ProjectSync } from "./sync";
 
@@ -32,6 +33,8 @@ interface Branches {
   sansHistorique: () => boolean;
   /** Montre un fichier dans sa carte Fichier ; il n'en a pas : elle se pose. */
   enCarte: (chemin: string, endroit?: Endroit) => void;
+  /** Va à une carte, un document ou un message du projet. */
+  aller: (c: Exclude<Cible, { t: "fichier" }>) => void;
   /** Ouvre un fichier dans la carte de ce modèle livré, posée près de `pres`. */
   modele: (id: string, chemin: string, pres?: string) => Promise<void>;
   /** Ce projet donne sa copie à chaque agent (docs/copies.md). */
@@ -64,6 +67,7 @@ function creerLiaison() {
     ouvrir: (chemin: string, lignes?: Plage) => branches?.ouvrir(chemin, lignes),
     citer: (item: ContextItem, images: File[] = []) => branches?.citer(item, images),
     enCarte: (chemin: string, endroit?: Endroit) => branches?.enCarte(chemin, endroit),
+    aller: (c: Exclude<Cible, { t: "fichier" }>) => branches?.aller(c),
     modele: (id: string, chemin: string, pres?: string) => branches?.modele(id, chemin, pres),
     parler: () => branches?.parler(),
     sansHistorique: () => branches?.sansHistorique() ?? false,

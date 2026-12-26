@@ -57,6 +57,11 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   cardNetwork: "ask",
   cardHistory: true,
   codeHistory: 300,
+  knowledge: "on",
+  knowledgeModel: "auto",
+  knowledgeExclude: [],
+  knowledgeCitations: true,
+  agentMemory: true,
   dropFolder: "deposes",
   backupEvery: 24,
   backupFiles: true,
@@ -279,6 +284,17 @@ describe("héritage à trois niveaux", () => {
       { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
       { cle: "codeHistory", libelle: "Versions des fichiers : place gardée (Mo)", agent: false, sorte: "nombre", min: 0 },
       { cle: "dropFolder", libelle: "Dossier des fichiers déposés", agent: false, sorte: "texte" },
+      { cle: "knowledge", libelle: "Recherche dans le projet", agent: false, sorte: "choix", choix: [
+        { valeur: "on", libelle: "allumée" },
+        { valeur: "off", libelle: "éteinte, index effacé" },
+      ] },
+      { cle: "knowledgeModel", libelle: "Recherche par le sens", agent: false, sorte: "choix", choix: [
+        { valeur: "auto", libelle: "avec le modèle installé" },
+        { valeur: "off", libelle: "éteinte, par mots seulement" },
+      ] },
+      { cle: "knowledgeExclude", libelle: "Dossiers et motifs écartés de la recherche", agent: false, sorte: "motifs" },
+      { cle: "knowledgeCitations", libelle: "Citer les sources", agent: true, sorte: "case" },
+      { cle: "agentMemory", libelle: "Mémoire écrite par les agents", agent: true, sorte: "case" },
       { cle: "backupEvery", libelle: "Sauvegarde automatique toutes les (heures)", agent: false, sorte: "nombre", min: 0 },
       { cle: "backupFiles", libelle: "Sauvegarder les fichiers du projet", agent: false, sorte: "case" },
       { cle: "imageMaxMb", libelle: "Taille d'une image (Mo)", agent: false, sorte: "nombre", min: 1 },
@@ -301,7 +317,7 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 25);
+    expect(agentSeul.length).toBe(projet.length - 28);
     // C'est l'humain qui dépose.
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
@@ -346,6 +362,11 @@ describe("héritage à trois niveaux", () => {
       "cardHistory",
       "codeHistory",
       "dropFolder",
+      "knowledge",
+      "knowledgeModel",
+      "knowledgeExclude",
+      "knowledgeCitations",
+      "agentMemory",
       "backupEvery",
       "backupFiles",
       "imageMaxMb",
@@ -369,6 +390,14 @@ describe("héritage à trois niveaux", () => {
     expect(valeurApp(s, "dropFolder")).toBe("deposes");
     expect(etat(s, {}, null, "dropFolder").libelle).toBe("hérité de l'application");
     expect(etat(s, { dropFolder: "medias" }, null, "dropFolder")).toMatchObject({ valeur: "medias", remplace: true });
+  });
+
+  it("hérite des réglages des connaissances", () => {
+    const s = app();
+    expect(etat(s, { knowledge: "off" }, null, "knowledge")).toMatchObject({ valeur: "off", remplace: true });
+    expect(etat(s, { knowledgeCitations: false }, agent(), "knowledgeCitations")).toMatchObject({ valeur: false, source: "projet" });
+    const o = { knowledge: "off", knowledgeModel: "off", knowledgeExclude: [], knowledgeCitations: false, agentMemory: false } as const;
+    expect(overridesOf({ ...o, knowledgeExclude: [] })).toEqual(o);
   });
 
   it("hérite des réglages des sauvegardes", () => {
@@ -492,6 +521,7 @@ describe("réglages rangés par thème", () => {
       "Approbations",
       "Réseau",
       "Cartes et fichiers",
+      "Connaissances",
       "Dicter",
       "Converser",
       "Images et captures",
@@ -504,6 +534,7 @@ describe("réglages rangés par thème", () => {
       "Approbations",
       "Réseau",
       "Cartes et fichiers",
+      "Connaissances",
     ]);
   });
 

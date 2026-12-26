@@ -26,6 +26,7 @@ import AccentField from "./AccentField";
 import AccesSection from "./AccesSection";
 import AppareilSection from "./AppareilSection";
 import CapturesSection from "./CapturesSection";
+import ConnaissancesSection from "./ConnaissancesSection";
 import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import { AIDE_RACCOURCI, Choix, Nombre, Raccourci } from "./Champs";
 import FluxSection from "./FluxSection";
@@ -417,6 +418,9 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                     />
                   </Match>
                   <Match when={id === "cartes"}>{cartes(s)}</Match>
+                  <Match when={id === "connaissances"}>
+                    <ConnaissancesSection settings={s()} save={saveVerifie} />
+                  </Match>
                   <Match when={id === "dossiers"}>{dossiers(s)}</Match>
                   <Match when={id === "voix"}>
                     <VoixSection settings={s()} save={saveVerifie} />

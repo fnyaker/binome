@@ -80,6 +80,19 @@ const APPLICATION: Rubrique[] = [
     ],
   },
   {
+    id: "connaissances",
+    nom: "Connaissances",
+    icone: "livre",
+    reglages: [
+      { nom: "Recherche dans le projet", mots: "index chercher trouver éteindre" },
+      { nom: "Dossiers et motifs écartés de la recherche", mots: "exclure ignorer index" },
+      { nom: "Recherche par le sens", mots: "sémantique index" },
+      { nom: "Modèle de sens", mots: "installer télécharger supprimer granite sémantique" },
+      { nom: "Citer les sources", mots: "agents références" },
+      { nom: "Mémoire écrite par les agents", mots: "retenir oublier notes" },
+    ],
+  },
+  {
     id: "dossiers",
     nom: "Dossiers et sauvegardes",
     icone: "dossier",

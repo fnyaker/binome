@@ -19,9 +19,10 @@ type Parametres = Record<string, string | number | boolean | undefined>;
 /** Les versions qu'une page de la liste montre. */
 export const PAGE_VERSIONS = 50;
 
-/** De quoi appeler ces routes ; `adresse` : pour un lecteur qui les lit lui-même. */
-export function routesCode(projet: string) {
-  const racine = `/api/projects/${encodeURIComponent(projet)}/code`;
+/** De quoi appeler ces routes, ou celles d'un autre `sujet` du projet ;
+ * `adresse` : pour un lecteur qui les lit lui-même. */
+export function routesCode(projet: string, sujet = "code") {
+  const racine = `/api/projects/${encodeURIComponent(projet)}/${sujet}`;
   const adresse = (route: string, q: Parametres = {}) => {
     const donnes = Object.entries(q).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]]));
     return racine + route + (donnes.length > 0 ? `?${new URLSearchParams(donnes)}` : "");

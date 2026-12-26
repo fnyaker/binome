@@ -20,7 +20,7 @@ export function parNiveau(modeles: ModeleInfo[]): { titre: string; modeles: Mode
   );
 }
 
-const ICONES: Record<string, NomIcone> = { kanban: "colonnes", tableau: "tableau", idees: "idee", apercu: "ecran", code: "code", flux: "flux", fichier: "document" };
+const ICONES: Record<string, NomIcone> = { kanban: "colonnes", tableau: "tableau", idees: "idee", apercu: "ecran", code: "code", flux: "flux", fichier: "document", connaissances: "livre" };
 
 /** L'icône d'un modèle : la sienne s'il est livré, sinon celle de sa sorte. */
 export function iconeModele(m: Pick<ModeleInfo, "id" | "niveau" | "canevas">): NomIcone {

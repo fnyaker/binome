@@ -25,6 +25,7 @@ describe("le lien entre le fil et la carte Code", () => {
     l.enCarte("a");
     expect(l.modele("tableau", "a.csv")).toBeUndefined();
     l.regler("x");
+    l.aller({ t: "carte", id: "x" });
     expect(l.sansHistorique()).toBe(false);
     expect(l.enCopie()).toBe(false);
     const branches = {
@@ -36,6 +37,7 @@ describe("le lien entre le fil et la carte Code", () => {
       modele: vi.fn(async () => {}),
       enCopie: () => true,
       regler: vi.fn(),
+      aller: vi.fn(),
     };
     l.brancher(branches);
     l.ouvrir("a", { de: 1, a: 2 });
@@ -52,6 +54,8 @@ describe("le lien entre le fil et la carte Code", () => {
     expect(l.enCopie()).toBe(true);
     l.regler("x");
     expect(branches.regler.mock.calls).toEqual([["x"]]);
+    l.aller({ t: "message", id: "m1" });
+    expect(branches.aller.mock.calls).toEqual([[{ t: "message", id: "m1" }]]);
   });
 
   it("une carte Fichier va où on le lui demande, une fois par demande", () => {

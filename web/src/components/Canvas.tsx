@@ -31,10 +31,12 @@ import Bibliotheque from "./Bibliotheque";
 import { apercuDe } from "../apercu";
 import { carteCode, estCode } from "../code";
 import { estCarteFlux, estDesFlux } from "../flux/modele";
+import { carteConnaissances, estConnaissances } from "../connaissances";
 import { estFichier } from "../fichier";
 import { estNavigateur } from "../navigateur";
 import ApercuVue from "./ApercuVue";
 import CodeVue from "./CodeVue";
+import ConnaissancesVue from "./ConnaissancesVue";
 import FichierVue from "./FichierVue";
 import NavigateurVue from "./NavigateurVue";
 import CarteDesFlux from "./flux/FluxVue";
@@ -470,14 +472,19 @@ export default function Canvas(props: {
     choisir(elements);
     amener(elements.map((id) => st.elements[id]));
   };
-  /** « Code » : va à la carte Code du projet, ou la pose. */
-  const modeleCode = () => modeles.latest?.find((m) => m.niveau === "livre" && m.id === "code");
-  const voirCode = () => {
-    const id = carteCode(st.elements, props.canvasId);
-    if (!id) return void poserModele(modeleCode()!).catch((e: Error) => setAvisDepot(e.message));
+  const livre = (id: string) => modeles.latest?.find((m) => m.niveau === "livre" && m.id === id);
+  /** « Code », « Chercher » : va à cette carte du projet, ou pose son modèle. */
+  const voir = async (id: string | null, modele: ModeleInfo) => {
+    if (!id) return poserModele(modele).catch((e: Error) => void setAvisDepot(e.message));
     if (st.elements[id].canvas !== props.canvasId) props.onNavigate(st.elements[id].canvas);
     choisir([id]);
     amener([st.elements[id]]);
+  };
+  /** « Chercher » : la carte Connaissances, prête à recevoir une question. */
+  const chercher = async (modele: ModeleInfo) => {
+    await voir(carteConnaissances(st.elements, props.canvasId), modele);
+    // Au doigt, prendre le focus ouvrirait le clavier.
+    if (!doigt()) viewport.querySelector<HTMLElement>(`[data-id="${selected()}"] input[type="search"]`)?.focus({ preventScroll: true });
   };
   /** La carte Flux de ce canevas ; sans elle, on en pose une. */
   const ouvrirFlux = async () => {
@@ -940,8 +947,11 @@ export default function Canvas(props: {
                 <Outil nom="note" libelle="Note" action={() => addNote()} />
                 <Outil nom="carte" libelle="Carte" action={addCarte} />
                 <Outil nom="modele" libelle="Modèle" action={() => setBibliotheque(true)} />
-                <Show when={modeleCode()}>
-                  <Outil nom="code" libelle="Code" action={voirCode} />
+                <Show when={livre("code")}>
+                  {(m) => <Outil nom="code" libelle="Code" action={() => void voir(carteCode(st.elements, props.canvasId), m())} />}
+                </Show>
+                <Show when={livre("connaissances")}>
+                  {(m) => <Outil nom="recherche" libelle="Chercher" action={() => void chercher(m())} />}
                 </Show>
                 <Outil nom="flux" libelle="Flux" action={ouvrirFlux} />
                 <Outil nom="sousCanevas" libelle="Sous-canevas" action={addSubcanvas} />
@@ -1299,6 +1309,22 @@ function Element(props: {
                   />
                 }
               >
+              <Show
+                when={!estConnaissances(el())}
+                fallback={
+                  <ConnaissancesVue
+                    {...communs}
+                    repliees={repliees()}
+                    sync={sync}
+                    id={props.id}
+                    agents={props.agents}
+                    onReglages={props.onReglages}
+                    agrandie={props.agrandie}
+                    onAgrandir={props.onAgrandir}
+                    onPleinEcran={props.onPleinEcran}
+                  />
+                }
+              >
                 <Show
                   when={!estDesFlux(el())}
                   fallback={
@@ -1328,6 +1354,7 @@ function Element(props: {
                     onEchap={props.onEchap}
                     onAnnuler={props.onAnnuler}
                   />
+              </Show>
               </Show>
               </Show>
                 </Show>

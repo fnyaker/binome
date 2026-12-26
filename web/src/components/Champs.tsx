@@ -1,5 +1,6 @@
 import { For, Show, createSignal } from "solid-js";
 
+import { lignesDe } from "../connaissances";
 import { majuscule } from "../heritage";
 import { lireBorne } from "../nombre";
 import { parseShortcut, shortcutFromEvent } from "../securite";
@@ -73,6 +74,27 @@ export function Nombre(
     />
   );
 }
+
+/** Des motifs de fichiers, un par ligne ; c'est le moteur qui les vérifie. */
+export function Motifs(props: Partial<Lien> & { label?: string; valeur: string[]; onChange: (motifs: string[]) => void }) {
+  return (
+    <div class="domaines">
+      <textarea
+        class="mono"
+        rows="3"
+        id={props.id}
+        aria-describedby={props["aria-describedby"]}
+        aria-label={props.label}
+        placeholder="archives/**"
+        value={props.valeur.join("\n")}
+        onChange={(e) => props.onChange(lignesDe(e.currentTarget.value))}
+      />
+    </div>
+  );
+}
+
+/** Ce que dit l'aide d'un champ de motifs. */
+export const AIDE_MOTIFS = "Un motif par ligne, depuis le dossier de travail : archives/**, **/*.log.";
 
 /** Un raccourci : le champ prend la combinaison pressée. Tab et Échap gardent
  * leur rôle. */

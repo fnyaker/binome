@@ -5,10 +5,12 @@ import { condenseurs } from "../conversation";
 import { Cle, Reglage, afficher, ecrire, etat, lire, majuscule, origine, parTheme, reglagesDe } from "../heritage";
 import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import ChampContexte from "./ChampContexte";
-import { Choix, Nombre } from "./Champs";
+import { AIDE_MOTIFS, Choix, Motifs, Nombre } from "./Champs";
 import Ligne, { Groupe, type Lien } from "./Ligne";
 import LimitField from "./LimitField";
 import { DomainesField, ListesReseau } from "./Reseau";
+
+const AIDES: Partial<Record<Reglage["sorte"], string>> = { domaines: "Un par ligne.", consigne: AIDE_CONSIGNE, motifs: AIDE_MOTIFS };
 
 /** Rubrique « Comportement » des réglages du projet : pour le projet ou un de
  * ses agents, chaque réglage rangé par thème, avec sa source (hérité ou
@@ -124,6 +126,8 @@ export default function ReglagesHerites(props: {
         );
       case "consigne":
         return <ChampConsigne {...commun} valeur={String(e().valeur)} onChange={(v) => changer(r.cle, v)} />;
+      case "motifs":
+        return <Motifs {...commun} valeur={e().valeur as string[]} onChange={(m) => changer(r.cle, m)} />;
       case "domaines":
         return <DomainesField {...commun} value={e().valeur as string[]} onChange={(d) => changer(r.cle, d)} />;
     }
@@ -135,7 +139,7 @@ export default function ReglagesHerites(props: {
       <Ligne
         nom={court}
         cle={r.libelle}
-        aide={r.sorte === "domaines" ? "Un par ligne." : r.sorte === "consigne" ? AIDE_CONSIGNE : undefined}
+        aide={AIDES[r.sorte]}
         large={r.sorte === "listes" || r.sorte === "consigne"}
         sansChamp={r.sorte === "listes"}
         refus={refus()?.cle === r.cle ? refus()!.texte : null}

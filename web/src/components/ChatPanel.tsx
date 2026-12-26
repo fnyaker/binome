@@ -33,6 +33,7 @@ import { dictee, remettre } from "../conversation";
 import { Inline, parseMarkdown } from "../markdown";
 import { permissionLabel } from "../securite";
 import { ProjectSync } from "../sync";
+import { defilerVers } from "./fichier/defiler";
 import { insertText } from "../voix";
 import { EnCeMoment, EnTrain, Outils, Plan, Reflexion } from "./Activite";
 import { BoutonsImage, ImagesJointes, TemoinPartage, creerCaptures } from "./Captures";
@@ -261,6 +262,8 @@ export default function ChatPanel(props: {
   onToggle: () => void;
   /** Demande « Demander à l'agent » : éléments à joindre ; `n` change à chaque demande. */
   attach?: { n: number; items: ContextItem[]; images?: File[] } | null;
+  /** Un message à amener sous les yeux, dans son onglet ; `n` change à chaque demande. */
+  viser?: { n: number; id: string } | null;
   /** Les avis que des agents attendent sur l'aperçu. */
   avis: AvisAttendu[];
   onVoirApercu: (a: AvisAttendu) => void;
@@ -443,6 +446,27 @@ export default function ChatPanel(props: {
   const onScroll = () => {
     if (list) stick = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
   };
+
+  createEffect(
+    on(
+      () => props.viser?.n,
+      () => {
+        const m = chat().messages.find((x) => x.id === props.viser?.id);
+        if (!m) return;
+        stick = false;
+        setTab(m.channel);
+        // Le panneau vient peut-être de s'ouvrir : ses messages arrivent avec l'image suivante.
+        requestAnimationFrame(() => {
+          const e = list?.querySelector(`[data-message-id="${CSS.escape(m.id)}"]`);
+          if (!e) return;
+          defilerVers(list!, e, "milieu");
+          e.classList.add("vise");
+          e.addEventListener("animationend", () => e.classList.remove("vise"), { once: true });
+        });
+      },
+      { defer: true },
+    ),
+  );
 
   const syncCaret = () => {
     setCaret(input?.selectionStart ?? text().length);

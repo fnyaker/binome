@@ -187,13 +187,13 @@ input.fiche-nom { flex: 0 1 220px; min-width: 0; }
 .liste-sauvegardes li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-16); padding: var(--space-8) 0; border-top: 1px solid var(--line); }
 
 /* ---- Voix ---- */
-.voix .modeles { grid-template-columns: minmax(0, 1fr); margin: 0; }
-.voix .modele { background: var(--glass-1); border-color: var(--glass-line); border-radius: var(--radius-cover); padding: var(--space-12) var(--space-16); }
-.voix .modele { display: grid; grid-template: auto 1fr / minmax(0, 1fr) auto; gap: var(--space-2) var(--space-16); }
-.voix .modele > * { grid-column: 1; }
-.voix .modele > .modele-etat { grid-column: 2; grid-row: 1 / span 2; justify-content: flex-end; align-self: center; max-width: 320px; margin: 0; }
+.groupe-reglages .modeles { grid-template-columns: minmax(0, 1fr); margin: 0; }
+.groupe-reglages .modele { background: var(--glass-1); border-color: var(--glass-line); border-radius: var(--radius-cover); padding: var(--space-12) var(--space-16); }
+.groupe-reglages .modele { display: grid; grid-template: auto 1fr / minmax(0, 1fr) auto; gap: var(--space-2) var(--space-16); }
+.groupe-reglages .modele > * { grid-column: 1; }
+.groupe-reglages .modele > .modele-etat { grid-column: 2; grid-row: 1 / span 2; justify-content: flex-end; align-self: center; max-width: 320px; margin: 0; }
 /* Une cause d'indisponibilité est une phrase : elle passe à la ligne. */
-.voix .modele .chip { white-space: normal; border-radius: var(--radius-cover); padding-block: var(--space-2); }
+.groupe-reglages .modele .chip { white-space: normal; border-radius: var(--radius-cover); padding-block: var(--space-2); }
 .voix .outils-voix { display: block; margin: 0; }
 
 /* ---- Accès depuis un téléphone (docs/acces-distant.md) ---- */
@@ -266,8 +266,8 @@ input.fiche-nom { flex: 0 1 220px; min-width: 0; }
   .ligne-reglage:has(> .ligne-controle > input[type="checkbox"]):not(.avec-etat) > .ligne-texte { grid-column: 1; }
   .ligne-refus { text-align: left; }
   .element-texte > input { max-width: none; }
-  .voix .modele { grid-template: none / minmax(0, 1fr); }
-  .voix .modele > .modele-etat { grid-column: 1; grid-row: auto; justify-content: flex-start; max-width: none; margin-top: var(--space-8); }
+  .groupe-reglages .modele { grid-template: none / minmax(0, 1fr); }
+  .groupe-reglages .modele > .modele-etat { grid-column: 1; grid-row: auto; justify-content: flex-start; max-width: none; margin-top: var(--space-8); }
 }
 
 /* ---- Vue étroite (docs/telephone.md) : la liste, puis la rubrique ouverte ---- */

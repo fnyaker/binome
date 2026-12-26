@@ -40,6 +40,13 @@ Cartes [cartes, carte]
   Historique du code des cartes | versions
   Versions des fichiers : place gardée (Mo) | code historique annuler différences
   Événements par seconde et par carte | bus débit
+Connaissances [connaissances, livre]
+  Recherche dans le projet | index chercher trouver éteindre
+  Dossiers et motifs écartés de la recherche | exclure ignorer index
+  Recherche par le sens | sémantique index
+  Modèle de sens | installer télécharger supprimer granite sémantique
+  Citer les sources | agents références
+  Mémoire écrite par les agents | retenir oublier notes
 Dossiers et sauvegardes [dossiers, dossier]
   Dossiers partagés | écriture lecture
   Dossier des fichiers déposés | coller glisser
@@ -126,6 +133,13 @@ Cartes [cartes, carte]
   Historique du code des cartes | versions
   Versions des fichiers : place gardée (Mo) | code historique annuler différences
   Événements par seconde et par carte | bus débit
+Connaissances [connaissances, livre]
+  Recherche dans le projet | index chercher trouver éteindre
+  Dossiers et motifs écartés de la recherche | exclure ignorer index
+  Recherche par le sens | sémantique index
+  Modèle de sens | installer télécharger supprimer granite sémantique
+  Citer les sources | agents références
+  Mémoire écrite par les agents | retenir oublier notes
 Dossiers et sauvegardes [dossiers, dossier]
   Dossiers partagés | écriture lecture
   Dossier des fichiers déposés | coller glisser
@@ -212,6 +226,11 @@ Comportement [comportement, reglages]
   Historique du code des cartes | hériter remplacer
   Versions des fichiers : place gardée (Mo) | hériter remplacer
   Dossier des fichiers déposés | hériter remplacer
+  Recherche dans le projet | hériter remplacer
+  Recherche par le sens | hériter remplacer
+  Dossiers et motifs écartés de la recherche | hériter remplacer
+  Citer les sources | hériter remplacer
+  Mémoire écrite par les agents | hériter remplacer
   Sauvegarde automatique toutes les (heures) | hériter remplacer
   Sauvegarder les fichiers du projet | hériter remplacer
   Taille d'une image (Mo) | hériter remplacer
