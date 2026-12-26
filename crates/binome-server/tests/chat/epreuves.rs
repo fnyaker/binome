@@ -1166,3 +1166,32 @@ async fn the_shipped_tester_sends_bugs_to_the_author_and_examples_to_the_human()
         }
     }
 }
+
+#[tokio::test]
+async fn an_opinion_after_the_tests_says_it_is_ready_and_a_failed_start_is_told() {
+    let e = sur_le_pc().await;
+    e.montree().await;
+    let mut c = e.join("Maître").await;
+    e.ok("a1", "demander_avis", json!({})).await;
+    e.finir_tests().await;
+    e.attendre_tests("reussis").await;
+    c.send(avis("bon")).await;
+    e.wait_history("prête", |h| {
+        texts(h, "Maître").iter().any(|t| {
+            t.ends_with("c'est bon. Les tests complets ont réussi : elle est prête à commiter.")
+        })
+    })
+    .await;
+    // Plus de place pour la copie : l'agent qui a demandé les tests le sait.
+    let copies = e.data.path().join(".epreuves");
+    std::fs::remove_dir_all(&copies).unwrap();
+    std::fs::write(&copies, "").unwrap();
+    e.ok("a1", "tester_version", json!({})).await;
+    e.attendre_tests("absents").await;
+    e.wait_history("pas partis", |h| {
+        texts(h, "Binome")
+            .iter()
+            .any(|t| t.starts_with("Les tests complets n'ont pas pu partir : "))
+    })
+    .await;
+}

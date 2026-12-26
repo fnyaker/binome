@@ -197,7 +197,7 @@ impl Room {
                 recettes,
                 recette,
                 duree: v.tests.duree.unwrap_or_default(),
-                budget: Duration::from_secs(60 * u64::from(minutes)),
+                budget: en_minutes(minutes),
                 arret: Arc::clone(&arret),
                 seul,
             };
@@ -252,6 +252,10 @@ impl Room {
             );
         }
     }
+}
+
+fn en_minutes(m: u32) -> Duration {
+    Duration::from_secs(60 * u64::from(m))
 }
 
 struct Essai {
@@ -367,6 +371,12 @@ impl Essai {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_time_given_is_in_minutes() {
+        assert_eq!(en_minutes(0), Duration::ZERO);
+        assert_eq!(en_minutes(5), Duration::from_secs(300));
+    }
 
     #[test]
     fn new_lines_are_numbered_from_one() {
