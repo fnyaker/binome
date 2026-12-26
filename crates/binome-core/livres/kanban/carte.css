@@ -13,6 +13,11 @@ body { display: flex; flex-direction: column; }
 .tache.prise { position: fixed; z-index: 1; pointer-events: none; cursor: grabbing; box-shadow: var(--shadow-1); }
 .tache p { margin: 0; white-space: pre-wrap; }
 .tache .detail { color: var(--text-dim); font-size: var(--size-12); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.tache .suivi, .resultat { color: var(--text-dim); font-size: var(--size-11); }
+.tache .suivi { margin-top: var(--space-4); }
+.tache .encours { color: var(--accent-ink); }
+.tache .attente, .tache .bloquee { color: var(--warning); font-weight: 600; }
+.resultat.court { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tache form { display: grid; gap: var(--space-8); }
 .tache form div { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 .tache form button { padding: var(--space-4) var(--space-8); font-size: var(--size-12); }

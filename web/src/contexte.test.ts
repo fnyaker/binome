@@ -239,6 +239,7 @@ describe("réglages du contexte", () => {
     expect(libelleHandoff({ ...h, reason: "command", way: "session", max: null })).toBe(
       `à ta demande · session neuve · 170${ESP}000 jetons`,
     );
+    expect(libelleHandoff({ ...h, reason: "snapshot" })).toBe(`instantané · 170${ESP}000 / 200${ESP}000 jetons`);
     expect(libelleHandoff({ ...h, reason: "harness" })).toBe(`compacté seul par le harness · 170${ESP}000 / 200${ESP}000 jetons`);
   });
 });

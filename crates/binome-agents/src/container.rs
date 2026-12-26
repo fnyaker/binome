@@ -570,6 +570,8 @@ pub struct RunOptions {
     pub project: String,
     /// Les valeurs de `-v` des dossiers supplémentaires (voir [`volumes`]).
     pub volumes: Vec<String>,
+    /// Le dossier de travail est monté en lecture seule.
+    pub read_only: bool,
     /// `--cpus`, absent : aucune limite.
     pub cpus: Option<String>,
     /// `--memory`, absent : aucune limite.
@@ -655,7 +657,8 @@ pub fn run_program(runtime: &Runtime, run: Run, options: &RunOptions) -> AcpComm
         args.extend(["--memory".to_string(), memory.clone()]);
     }
     args.push("-v".into());
-    args.push(format!("{}:/projet", project_dir.display()));
+    let droit = if options.read_only { ":ro" } else { "" };
+    args.push(format!("{}:/projet{droit}", project_dir.display()));
     args.push("-v".into());
     args.push(format!("{}:/root", home.display()));
     if let NetworkPlan::Filtered { dir, .. } = &options.network {
@@ -1623,6 +1626,23 @@ exit 0
                 "rm -f abc123 def456"
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn an_engine_being_updated_is_waited_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = sweeping_engine(dir.path());
+        // Ouvert en écriture 60 ms : le lancer échoue d'abord.
+        let ouvert = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&engine.path)
+            .unwrap();
+        let fin = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            drop(ouvert);
+        });
+        assert_eq!(remove_labelled(&engine, Some("p1")).await, Ok(0));
+        fin.join().unwrap();
     }
 
     #[tokio::test]
