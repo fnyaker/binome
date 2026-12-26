@@ -52,6 +52,7 @@ Les droits du manifeste les plus courants :
 | `bibliotheques` | `["chart.js"]` | les bibliothèques livrées ([cartes.md](cartes.md) § 3) |
 | `lit`, `modifie` | `["{{note}}"]` | un élément du canevas |
 | `flux` | `["Vérifier"]` | lancer un flux |
+| `memoire` | `true` | retenir une note dans la mémoire du projet |
 
 `{{nom}}` y prend la valeur du paramètre `nom`.
 
@@ -74,6 +75,7 @@ Les types complets et commentés sont dans `binome.d.ts`, et sous l'onglet
 | `binome.canevas` | `lire`, `modifier` un élément du canevas |
 | `binome.demander(question, agent)` | un message à un agent |
 | `binome.flux.lancer(nom, entree)` | un flux et son résultat |
+| `binome.memoire.retenir({ titre, texte, id })` | une note de la mémoire du projet, ou celle de cet `id` corrigée ; rend `{ id }` |
 | `binome.theme` | `nom`, `sombre`, `couleur(jeton)`, `surChangement` |
 | `binome.taille(largeur, hauteur)` | la taille de la carte |
 

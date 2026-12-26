@@ -675,8 +675,8 @@ describe("réglages rangés par thème", () => {
       "Réseau",
       "Cartes et fichiers",
       "Connaissances",
-      "Lire à voix haute",
       "Apprentissage",
+      "Lire à voix haute",
     ]);
   });
 

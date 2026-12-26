@@ -94,6 +94,10 @@ export interface Binome {
   /** Lance un flux nommé dans `manifeste.flux` et rend son résultat. */
   flux: { lancer(nom: string, entree?: unknown): Promise<unknown> };
 
+  /** Garde une note dans la mémoire du projet (`manifeste.memoire`), ou corrige
+   * celle de cet `id` ; rend `{ id }`. */
+  memoire: { retenir(note: { titre: string; texte: string; id?: string }): Promise<unknown> };
+
   /** Les fichiers du projet : motifs de `manifeste.fichiers` (lire) et
    * `manifeste.fichiersEcrits` (écrire). */
   fichiers: {
