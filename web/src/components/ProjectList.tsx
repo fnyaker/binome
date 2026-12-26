@@ -7,6 +7,7 @@ import { ilYA } from "../quand";
 import DeleteProjectDialog from "./DeleteProjectDialog";
 import HarnessPanel from "./HarnessPanel";
 import Icone from "./Icone";
+import ImporterProjet from "./ImporterProjet";
 import NouveauProjet from "./NouveauProjet";
 import { BoutonPalette, reglagesApplication } from "./Palette";
 import SettingsDialog from "./SettingsDialog";
@@ -19,11 +20,12 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
   const [reglages, setReglages] = createSignal<{ montrer?: string } | null>(null);
   const [deleting, setDeleting] = createSignal<ProjectInfo | null>(null);
   const [avecModele, setAvecModele] = createSignal(false);
+  const [importer, setImporter] = createSignal(false);
   const [echec, setEchec] = createSignal<string | null>(null);
 
   let champNom!: HTMLInputElement;
   offrir({
-    gestes: { nouveauProjet: () => champNom.focus(), projetModele: () => setAvecModele(true), reglages: () => setReglages({}) },
+    gestes: { nouveauProjet: () => champNom.focus(), projetModele: () => setAvecModele(true), importer: () => setImporter(true), reglages: () => setReglages({}) },
     autres: () => reglagesApplication((montrer) => setReglages({ montrer })),
   });
 
@@ -58,10 +60,16 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
         />
         <button type="submit" class="primary">Créer</button>
       </form>
-      <button class="depart-modele" onClick={() => setAvecModele(true)}>
-        <Icone nom="modele" />
-        Partir d'un modèle…
-      </button>
+      <div class="departs">
+        <button class="depart-modele" onClick={() => setAvecModele(true)}>
+          <Icone nom="modele" />
+          Partir d'un modèle…
+        </button>
+        <button class="depart-modele" onClick={() => setImporter(true)}>
+          <Icone nom="dossier" />
+          Importer un projet…
+        </button>
+      </div>
       <Show when={echec()}>
         <p class="error" role="alert">{echec()}</p>
       </Show>
@@ -130,6 +138,9 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
 
       <Show when={avecModele()}>
         <NouveauProjet nom={name()} onNom={setName} onCree={(p) => props.onOpen(p.id)} onClose={() => setAvecModele(false)} />
+      </Show>
+      <Show when={importer()}>
+        <ImporterProjet onOuvrir={props.onOpen} onImporte={() => void refetch()} onClose={() => setImporter(false)} />
       </Show>
       <Show when={reglages()}>
         {(r) => <SettingsDialog montrer={r().montrer} onClose={() => setReglages(null)} />}

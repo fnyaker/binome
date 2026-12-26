@@ -1,0 +1,460 @@
+//! Un projet sort et revient ; un fichier piégé ne pose rien.
+
+use std::fs;
+use std::io::Cursor;
+
+use binome_core::cartes::{self, Code, Manifest};
+use binome_core::protocol::{ChatMessage, ImageRef, MessageStatus};
+use binome_core::{ActorKind, ops};
+use binome_store::{ProjectAgent, ProjectInfo, Store};
+use zip::ZipWriter;
+use zip::write::SimpleFileOptions;
+
+use super::archive::{Archive, BORNES, Ecriture};
+use super::projet::{Choix, Ici, Importe, Source, exporter, importer};
+use super::*;
+
+const SECRET: &str = "sk-valeur-tres-secrete";
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\nsuite";
+
+struct Banc {
+    _d: tempfile::TempDir,
+    store: Store,
+}
+
+impl Banc {
+    fn new() -> Self {
+        let d = tempfile::tempdir().unwrap();
+        let store = Store::open(d.path()).unwrap();
+        Self { _d: d, store }
+    }
+
+    /// Un projet qui a de tout.
+    fn projet(&self) -> ProjectInfo {
+        let mut agent = ProjectAgent::new("claude-code", Default::default());
+        agent.name = "Ada".into();
+        agent.role = Some("chef".into());
+        agent.model = Some("opus".into());
+        agent.overrides.agent_guidance = Some("Sois brève".into());
+        agent.overrides.network = Some(binome_store::reseau::NetworkMode::Unlimited);
+        let id = agent.id.clone();
+        self.store
+            .create_project_avec("Mon projet", vec![agent], |doc| {
+                ops::create_note(doc, "root", 1.0, 2.0, &format!("clé : {SECRET}"))?;
+                let m = Manifest {
+                    reseau: vec!["https://a.fr".into()],
+                    ..Default::default()
+                };
+                let place = (0.0, 0.0, 300.0, 200.0);
+                let c =
+                    cartes::creer(doc, "root", place, "Météo", &Code::default(), &m, Some(&id))?;
+                cartes::ecrire_valeur(doc, &c, "reseauAccorde", Some(&json!(["https://a.fr"])))?;
+                let f = Flux::lire(&json!({ "nom": "Tri", "noeuds": [
+                    { "nom": "Départ", "sorte": "depart" }, { "nom": "Fin", "sorte": "resultat" }],
+                    "liens": [{ "de": "Départ", "vers": "Fin" }] }))
+                .unwrap();
+                doc_flux::creer(doc, &f)?;
+                Ok(())
+            })
+            .unwrap()
+    }
+
+    fn dossier(&self, info: &ProjectInfo) -> std::path::PathBuf {
+        self.store.root().join(&info.id).join("espace-agents")
+    }
+
+    fn sortir(&self, info: &ProjectInfo, choix: Choix) -> (Vec<u8>, Vec<String>) {
+        let masque = Masque::new(vec![("CLE".into(), SECRET.into())]);
+        let mut z = Ecriture::new(Cursor::new(Vec::new()), BORNES);
+        let source = Source {
+            store: &self.store,
+            info,
+            roles: &[role()],
+            masque: &masque,
+            exclus: &["node_modules".to_string()],
+            le: "2026-12-26T10:00:00Z".into(),
+        };
+        let ecarts = exporter(&source, choix, &mut z).unwrap();
+        (z.finir().unwrap().into_inner(), ecarts)
+    }
+
+    fn entrer(&self, octets: Vec<u8>) -> Result<Importe, String> {
+        self.entrer_avec(octets, None, &|h| h == "claude-code")
+    }
+
+    fn entrer_avec(
+        &self,
+        octets: Vec<u8>,
+        harness: Option<String>,
+        connus: &dyn Fn(&str) -> bool,
+    ) -> Result<Importe, String> {
+        let a = Archive::ouvrir(Cursor::new(octets), BORNES)?;
+        let preparation = self.store.preparer_import().unwrap();
+        let ici = Ici {
+            store: &self.store,
+            roles: &[],
+            harness,
+            connus,
+        };
+        importer(&ici, a, &preparation)
+    }
+
+    /// Un refus ne laisse rien derrière lui.
+    fn refus(&self, octets: Vec<u8>) -> String {
+        let avant = fs::read_dir(self.store.root()).unwrap().count();
+        let e = self.entrer(octets).unwrap_err();
+        assert_eq!(
+            fs::read_dir(self.store.root()).unwrap().count(),
+            avant,
+            "{e}"
+        );
+        e
+    }
+
+    fn doc(&self, info: &ProjectInfo) -> Value {
+        let doc = self.store.load_doc(&info.id).unwrap();
+        serde_json::to_value(doc.get_deep_value()).unwrap()
+    }
+}
+
+fn role() -> Role {
+    serde_json::from_value(json!({ "id": "chef", "name": "Chef", "prompt": "Décide" })).unwrap()
+}
+
+const TOUT: Choix = Choix {
+    fichiers: true,
+    conversation: true,
+};
+const RIEN: Choix = Choix {
+    fichiers: false,
+    conversation: false,
+};
+
+fn contient(octets: &[u8], quoi: &[u8]) -> bool {
+    octets.windows(quoi.len()).any(|w| w == quoi)
+}
+
+/// Le contenu décompressé, noms compris.
+fn etaler(octets: &[u8]) -> Vec<u8> {
+    let mut z = zip::ZipArchive::new(Cursor::new(octets)).unwrap();
+    let mut out = Vec::new();
+    for i in 0..z.len() {
+        let mut e = z.by_index(i).unwrap();
+        out.extend(e.name().unwrap().as_bytes());
+        std::io::copy(&mut e, &mut out).unwrap();
+    }
+    out
+}
+
+/// Une archive faite à la main.
+fn zip(entrees: &[(&str, &[u8])]) -> Vec<u8> {
+    use std::io::Write;
+    let mut z = ZipWriter::new(Cursor::new(Vec::new()));
+    for (nom, octets) in entrees {
+        z.start_file(*nom, SimpleFileOptions::default()).unwrap();
+        z.write_all(octets).unwrap();
+    }
+    z.finish().unwrap().into_inner()
+}
+
+fn fiche(plus: Value) -> Vec<u8> {
+    let mut f = json!({ "binome": "projet", "version": 1, "nom": "Reçu" });
+    for (k, v) in plus.as_object().unwrap() {
+        f[k] = v.clone();
+    }
+    f.to_string().into_bytes()
+}
+
+#[test]
+fn a_project_leaves_and_comes_back_without_its_rights() {
+    let b = Banc::new();
+    let info = b.projet();
+    let (octets, ecarts) = b.sortir(&info, RIEN);
+    assert_eq!(
+        ecarts,
+        ["Un secret était écrit dans le projet : il est remplacé par son nom"]
+    );
+    assert!(!contient(&etaler(&octets), SECRET.as_bytes()));
+
+    let recu = b.entrer(octets).unwrap();
+    assert_ne!(recu.projet.id, info.id);
+    assert_eq!(recu.projet.name, "Mon projet (importé)");
+    assert_eq!((recu.elements, recu.cartes, recu.flux), (2, 1, 1));
+    assert_eq!(recu.ecarts, Vec::<String>::new());
+    let a = &recu.projet.agents[0];
+    assert_eq!(
+        (a.name.as_str(), a.harness.as_str()),
+        ("Ada", "claude-code")
+    );
+    assert_eq!(a.model.as_deref(), Some("opus"));
+    assert_eq!(a.overrides.agent_guidance.as_deref(), Some("Sois brève"));
+    assert_eq!(a.overrides.network, None, "le réseau ne voyage pas");
+    assert_ne!(a.id, info.agents[0].id);
+    // Son rôle, que ce PC n'a pas, arrive avec lui.
+    assert_eq!(recu.roles[0].name, "Chef");
+    assert_eq!(a.role.as_deref(), Some(recu.roles[0].id.as_str()));
+
+    let v = b.doc(&recu.projet);
+    let elements: Vec<&Value> = v["elements"].as_object().unwrap().values().collect();
+    let carte = elements.iter().find(|e| e["kind"] == "carte").unwrap();
+    assert!(carte.get("reseauAccorde").is_none());
+    assert_eq!(carte["createur"], json!(a.id));
+    let note = elements.iter().find(|e| e["kind"] == "note").unwrap();
+    assert_eq!(note["text"], "clé : [secret CLE]");
+    let flux = v["flux"].as_object().unwrap().values().next().unwrap();
+    assert_eq!(
+        (&flux["aValider"], &flux["actif"]),
+        (&json!(true), &json!(false))
+    );
+    assert_eq!(flux["liens"].as_object().unwrap().len(), 1);
+    let dit = recu.attention.join("\n");
+    for texte in ["leurs consignes", "Internet : 1", "Flux à relire", ": 1."] {
+        assert!(dit.contains(texte), "{texte} : {dit}");
+    }
+}
+
+#[test]
+fn files_travel_without_what_looks_secret() {
+    let b = Banc::new();
+    let info = b.projet();
+    let d = b.dossier(&info);
+    for dossier in ["src", ".git/hooks", "node_modules/x", ".binome", ".ssh"] {
+        fs::create_dir_all(d.join(dossier)).unwrap();
+    }
+    for (nom, texte) in [
+        ("src/main.rs", "fn main() {}"),
+        (".env", "A=1"),
+        (".env.example", "A="),
+        ("src/cle.pem", "x"),
+        ("src/notes.txt", SECRET),
+        (".git/hooks/pre-commit", "x"),
+        ("node_modules/x/a.js", "x"),
+        (".binome/recettes.json", "{}"),
+        (".ssh/config", "x"),
+    ] {
+        fs::write(d.join(nom), texte).unwrap();
+    }
+    std::os::unix::fs::symlink("/etc/passwd", d.join("lien")).unwrap();
+    let (octets, ecarts) = b.sortir(&info, TOUT);
+    let clair = etaler(&octets);
+    for absent in [SECRET, "node_modules", "pre-commit", "root:", ".ssh"] {
+        assert!(!contient(&clair, absent.as_bytes()), "{absent}");
+    }
+    let dit = ecarts.join("\n");
+    for texte in [
+        ".env : il a l'air d'un secret",
+        "src/cle.pem : il a l'air d'un secret",
+        "src/notes.txt : il contient un secret du coffre",
+        ".git : l'historique du code ne voyage pas",
+        ".ssh : il a l'air d'un secret",
+        "lien : c'est un lien",
+    ] {
+        assert!(dit.contains(texte), "{texte} : {dit}");
+    }
+    assert!(!dit.contains("node_modules"));
+
+    let recu = b.entrer(octets).unwrap();
+    assert_eq!(recu.fichiers, 3);
+    let la = b.dossier(&recu.projet);
+    assert_eq!(
+        fs::read_to_string(la.join("src/main.rs")).unwrap(),
+        "fn main() {}"
+    );
+    assert!(la.join(".env.example").exists());
+    assert!(recu.attention[0].contains(".binome/recettes.json"));
+    // Sans les fichiers, rien n'en sort ; dans un dossier à soi non plus.
+    let (sans, _) = b.sortir(&info, RIEN);
+    assert_eq!(b.entrer(sans).unwrap().fichiers, 0);
+    let mut chez_moi = info.clone();
+    chez_moi.workdir = Some("/home/moi/code".into());
+    let (octets, ecarts) = b.sortir(&chez_moi, TOUT);
+    assert!(ecarts.iter().any(|e| e.contains("restent chez toi")));
+    assert!(!contient(&etaler(&octets), b"/home/moi"));
+}
+
+#[test]
+fn the_conversation_travels_only_when_asked() {
+    let b = Banc::new();
+    let info = b.projet();
+    let sorte = binome_core::images::Sorte::Png;
+    let image = b
+        .store
+        .ajouter_image(&info.id, "ecran.png", sorte, PNG)
+        .unwrap();
+    let message = |id: &str, kind, images: Vec<ImageRef>| ChatMessage {
+        id: id.into(),
+        channel: "fil".into(),
+        author_id: info.agents[0].id.clone(),
+        author_name: "Ada".into(),
+        author_kind: kind,
+        text: format!("avec {SECRET}"),
+        thought: String::new(),
+        at: "2026-12-26T10:00:00Z".into(),
+        status: MessageStatus::Streaming,
+        activities: vec![],
+        context: vec![],
+        images,
+        dictee: None,
+    };
+    let journal = b.store.journal(&info.id).unwrap();
+    journal
+        .add_message(&message("m1", ActorKind::Agent, vec![image.clone()]))
+        .unwrap();
+    let mut perdu = message("m2", ActorKind::Human, vec![]);
+    perdu.channel = "canal-perdu".into();
+    journal.add_message(&perdu).unwrap();
+
+    let (sans, _) = b.sortir(&info, RIEN);
+    assert!(!contient(&etaler(&sans), b"conversation.json"));
+    let (octets, _) = b.sortir(&info, TOUT);
+    assert!(!contient(&etaler(&octets), SECRET.as_bytes()));
+    let recu = b.entrer(octets).unwrap();
+    assert_eq!(recu.messages, 1);
+    assert_eq!(recu.ecarts, ["Messages illisibles : 1"]);
+    let lus = b
+        .store
+        .journal(&recu.projet.id)
+        .unwrap()
+        .recent_messages(9)
+        .unwrap();
+    assert_eq!(lus[0].text, "avec [secret CLE]");
+    assert_eq!(lus[0].status, MessageStatus::Cancelled);
+    assert_eq!(lus[0].author_id, recu.projet.agents[0].id);
+    let (octets, _) = b
+        .store
+        .lire_image(&recu.projet.id, &lus[0].images[0].id)
+        .unwrap();
+    assert_eq!(octets, PNG);
+}
+
+#[test]
+fn a_wrong_file_creates_nothing() {
+    let b = Banc::new();
+    let doc: &[u8] = b"{}";
+    let f = fiche(json!({}));
+    for (entrees, attendu) in [
+        (vec![("autre.txt", doc)], "n'est pas un projet"),
+        (vec![("binome.json", doc)], "n'est pas un projet"),
+        (vec![("binome.json", &b"pas du json"[..])], "abîmé"),
+        (vec![("binome.json", &f[..])], "Il manque le document"),
+        (
+            vec![
+                ("binome.json", &f[..]),
+                ("projet.json", doc),
+                ("fichiers/../../x", doc),
+            ],
+            "Chemin interdit",
+        ),
+    ] {
+        let e = b.refus(zip(&entrees));
+        assert!(e.contains(attendu), "{attendu} : {e}");
+    }
+    for (plus, attendu) in [
+        (json!({ "version": 2 }), "plus récente"),
+        (json!({ "version": 0 }), "ne dit pas sa version"),
+        (json!({ "binome": "partage" }), "depuis Modèles"),
+        (
+            json!({ "agents": [{ "id": "a" }] }),
+            "fiche du projet est illisible",
+        ),
+        (
+            json!({ "agents": [
+            { "id": "a", "nom": "Ada", "harness": "claude-code" },
+            { "id": "b", "nom": "ada", "harness": "claude-code" }] }),
+            "deux agents",
+        ),
+    ] {
+        let e = b.refus(zip(&[("binome.json", &fiche(plus)), ("projet.json", doc)]));
+        assert!(e.contains(attendu), "{attendu} : {e}");
+    }
+    // Une archive coupée au milieu de ses fichiers.
+    assert!(b.refus(b"PK\x03\x04coupee".to_vec()).contains("abîmé"));
+}
+
+#[test]
+fn hostile_content_is_set_aside_and_said() {
+    let b = Banc::new();
+    let f = fiche(json!({ "accent": "url(x)", "agents": [
+        { "id": "a", "nom": "Bob", "harness": "programme-inconnu", "modele": "x", "role": "absent" }] }));
+    let doc = json!({
+        "elements": { "c": { "canvas": "root", "kind": "carte", "text": "K",
+            "manifeste": { "reseau": 3 } } },
+        "flux": {
+            "a b": { "nom": "Un", "noeuds": {} },
+            "ok": { "nom": "Tri", "noeuds": {}, "actif": true, "aValider": false },
+            "zz": { "nom": "tri", "noeuds": {} },
+            "fx": { "nom": "Faux", "noeuds": { "n": { "sorte": "virus" } } }
+        }
+    })
+    .to_string();
+    let entrees: Vec<(&str, &[u8])> = vec![
+        ("binome.json", &f),
+        ("projet.json", doc.as_bytes()),
+        ("fichiers/.git/config", b"[core] fsmonitor=x"),
+        ("fichiers/a/.GIT/hooks/x", b"x"),
+        ("fichiers/bon.txt", b"x"),
+        ("images/abc.png", b"<svg>"),
+        ("images/abd.png", PNG),
+        ("images/a/b.png", PNG),
+        ("conversation.json", b"3"),
+        ("inconnu.txt", b"x"),
+    ];
+    // Personne ne sait lancer cet agent : il est laissé de côté.
+    let recu = b.entrer(zip(&entrees)).unwrap();
+    assert_eq!(recu.projet.name, "Reçu");
+    assert!(recu.projet.agents.is_empty());
+    assert_eq!((recu.fichiers, recu.flux, recu.elements), (1, 1, 0));
+    assert_eq!(recu.projet.accent, None);
+    let dossier = b.store.root().join(&recu.projet.id);
+    assert!(!dossier.join("espace-agents/.git").exists());
+    assert_eq!(fs::read_dir(dossier.join("images")).unwrap().count(), 1);
+    assert!(!dossier.join("inconnu.txt").exists());
+    let flux = b.doc(&recu.projet)["flux"]["ok"].clone();
+    assert_eq!(
+        (&flux["aValider"], &flux["actif"]),
+        (&json!(true), &json!(false))
+    );
+    let dit = recu.ecarts.join("\n");
+    for texte in [
+        "« programme-inconnu » est inconnu ici, et aucun",
+        "Fichiers de git refusés, ils peuvent lancer des programmes : 2",
+        "Image « abc.png » illisible",
+        "Image « a/b.png » illisible",
+        "Conversation illisible",
+        "Flux « Un » : son id est illisible",
+        "Flux « tri » : un autre a le même nom",
+        "Flux « Faux »",
+        "Élément « K »",
+    ] {
+        assert!(dit.contains(texte), "{texte} : {dit}");
+    }
+    // Avec un agent par défaut, il passe par lui, sans le modèle de l'autre.
+    let recu = b
+        .entrer_avec(zip(&entrees), Some("codex".into()), &|_| false)
+        .unwrap();
+    let a = &recu.projet.agents[0];
+    assert_eq!(
+        (a.harness.as_str(), &a.model, &a.role),
+        ("codex", &None, &None)
+    );
+    assert!(
+        recu.ecarts
+            .iter()
+            .any(|e| e.contains("il passe par « codex »"))
+    );
+}
+
+#[test]
+fn versions_and_names_of_files() {
+    let v = |n: Value| verifier_version(&json!({ "version": n }), 3);
+    assert_eq!((v(json!(1)), v(json!(3))), (Ok(()), Ok(())));
+    assert!(v(json!(4)).unwrap_err().contains("plus récente"));
+    for faux in [json!(0), json!("1"), json!(null), json!(-1)] {
+        assert!(v(faux).unwrap_err().contains("illisible"));
+    }
+    assert_eq!(
+        nom_de_fichier("Mon projet : a/b", "binome"),
+        "Mon projet a b.binome"
+    );
+    assert_eq!(nom_de_fichier("///", "binome"), "projet.binome");
+}

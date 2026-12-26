@@ -93,7 +93,7 @@ test("un projet gardé se reprend, puis s'efface", async ({ page }) => {
   await ouvert(page);
   const cartes = await page.locator(".element").count();
   const nom = `Atelier ${test.info().project.name} ${Date.now()}`;
-  const r = await reglagesProjet(page, "Modèle de projet");
+  const r = await reglagesProjet(page, "Export et modèle");
   await r.getByLabel("Nom du modèle").fill(nom);
   await r.getByRole("button", { name: "Garder ce projet" }).click();
   await expect(r.getByText(`« ${nom} » est gardé.`)).toBeVisible();

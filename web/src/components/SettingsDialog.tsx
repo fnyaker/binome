@@ -550,7 +550,7 @@ export default function SettingsDialog(props: {
                   <Match when={id === "general"}>{general(s)}</Match>
                   <Match when={id === "agents"}>{agents(s)}</Match>
                   <Match when={id === "roles"}>
-                    <RolesSection roles={s().roles} harness={actifs()} onChange={(roles) => save({ ...s(), roles })} />
+                    <RolesSection roles={s().roles} harness={actifs()} onChange={(roles) => save({ ...s(), roles })} onRelire={reprendre} />
                   </Match>
                   <Match when={id === "couts"}>{couts(s)}</Match>
                   <Match when={id === "securite"}>{securite(s)}</Match>

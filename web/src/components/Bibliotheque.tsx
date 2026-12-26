@@ -4,10 +4,12 @@ import { For, Show, createSignal } from "solid-js";
 
 import { type ModeleInfo, api } from "../api";
 import { errorText } from "../dossiers";
+import { partager } from "../echange";
 import { doigt } from "../ecran";
 import { chercherModeles, iconeModele, parNiveau } from "../modeles";
 import Icone from "./Icone";
 import Modal from "./Modal";
+import OuvrirPartage from "./OuvrirPartage";
 
 export default function Bibliotheque(props: {
   projet: string;
@@ -21,6 +23,7 @@ export default function Bibliotheque(props: {
   const [aEffacer, setAEffacer] = createSignal<ModeleInfo | null>(null);
   const [cherche, setCherche] = createSignal("");
   const trouves = () => parNiveau(chercherModeles(props.modeles, cherche()));
+  const [ouvrir, setOuvrir] = createSignal(false);
   const [occupe, setOccupe] = createSignal(false);
   const agir = async (f: () => Promise<unknown>) => {
     setErreur(null);
@@ -40,7 +43,17 @@ export default function Bibliotheque(props: {
     });
   };
   return (
-    <Modal title="Modèles" wide onClose={props.onClose}>
+    <Modal
+      title="Modèles"
+      wide
+      onClose={props.onClose}
+      pied={
+        <button onClick={() => setOuvrir(true)}>
+          <Icone nom="dossier" taille={16} />
+          Ouvrir un fichier partagé…
+        </button>
+      }
+    >
       <input
         type="search"
         class="bibliotheque-cherche"
@@ -83,6 +96,15 @@ export default function Bibliotheque(props: {
                       </span>
                       <Show when={m.niveau !== "livre"}>
                         <button
+                          class="icon"
+                          aria-label={`Partager ${m.nom}`}
+                          title="Partager dans un fichier"
+                          disabled={occupe()}
+                          onClick={() => agir(() => partager(m.nom, { projet: props.projet, modeles: [{ niveau: m.niveau, id: m.id }] }))}
+                        >
+                          <Icone nom="telecharger" taille={16} />
+                        </button>
+                        <button
                           class={aEffacer() === m ? "danger" : "discret"}
                           aria-label={`${aEffacer() === m ? "Effacer pour de bon" : "Effacer"} ${m.nom}`}
                           disabled={occupe()}
@@ -103,6 +125,9 @@ export default function Bibliotheque(props: {
           </section>
         )}
       </For>
+      <Show when={ouvrir()}>
+        <OuvrirPartage projet={props.projet} onGarde={props.onChange} onClose={() => setOuvrir(false)} />
+      </Show>
     </Modal>
   );
 }

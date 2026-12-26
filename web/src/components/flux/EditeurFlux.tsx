@@ -4,6 +4,7 @@
 import { For, Match, Show, Switch, createEffect, createSignal, on, onCleanup } from "solid-js";
 
 import { api } from "../../api";
+import { partager } from "../../echange";
 import {
   ajouterEtape,
   creerFlux,
@@ -206,6 +207,12 @@ export default function EditeurFlux(props: {
                     <Ligne nom="Garder comme modèle du projet" agir={() => garder("projet", "« Nouveau flux » le propose dans ce projet.")} />
                     <Ligne nom="Garder comme modèle pour tous" agir={() => garder("commun", "« Nouveau flux » le propose dans tous tes projets.")} />
                   </Show>
+                  <Ligne
+                    nom="Partager dans un fichier"
+                    agir={() =>
+                      agir(() => partager(props.flux.nom, { projet: sync.projectId, flux: [id] }), "Fichier enregistré. Il s'ouvre depuis « Nouveau flux ».")
+                    }
+                  />
                   <Ligne nom="Supprimer" agir={retirer} />
                 </>
               );

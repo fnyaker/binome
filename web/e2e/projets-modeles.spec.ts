@@ -211,7 +211,7 @@ test("le clic droit sur le fond mène aussi à l'ajout", async ({ page }) => {
 test("un projet se garde comme modèle, qui s'efface en deux clics", async ({ page }) => {
   const faux = await simuler(page);
   await dansProjet(page, "Station météo");
-  const r = await reglagesProjet(page, "Modèle de projet");
+  const r = await reglagesProjet(page, "Export et modèle");
   await expect(r.getByLabel("Nom du modèle")).toHaveValue("Station météo");
   await expect(page.getByText("Enregistré automatiquement.")).toHaveCount(0);
   await r.getByLabel("Description").fill("  Capteurs et relevés. ");

@@ -14,6 +14,7 @@ import type { AgentNomme } from "../../notifier";
 import { ilYA } from "../../quand";
 import ActionsCarte from "../ActionsCarte";
 import Icone from "../Icone";
+import OuvrirPartage from "../OuvrirPartage";
 import EditeurFlux from "./EditeurFlux";
 import Lancement from "./Lancement";
 import QuestionFlux, { CarteQuestion, type PropsNative } from "./Question";
@@ -83,6 +84,7 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
     () => neuf() || (sync.ready() && ids().length === 0),
     () => api.flux.modeles(sync.projectId).catch(() => []),
   );
+  const [partage, setPartage] = createSignal(false);
   const creer = (f: Flux) => {
     let id = "";
     const nom = nomLibre(f.nom, fiches().map((x) => x.nom));
@@ -124,6 +126,10 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
           </>
         )}
       </For>
+      <button class="flux-modele" onClick={() => setPartage(true)}>
+        <strong>Ouvrir un fichier partagé…</strong>
+        <span class="muted small">Un flux qu'on t'a donné.</span>
+      </button>
     </div>
   );
 
@@ -324,6 +330,9 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
           </Match>
         </Switch>
       </div>
+      <Show when={partage()}>
+        <OuvrirPartage projet={sync.projectId} onGarde={() => refetch()} onClose={() => setPartage(false)} />
+      </Show>
     </>
   );
 }

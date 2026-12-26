@@ -49,6 +49,7 @@ mod conversation;
 mod croquis;
 mod depot;
 mod documents;
+mod echange;
 mod fichiers;
 mod flux;
 mod images;
@@ -753,6 +754,7 @@ pub fn router(state: AppState) -> Router {
         .merge(documents::api::routes())
         .merge(tournois::routes())
         .merge(depot::api::routes())
+        .merge(echange::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))

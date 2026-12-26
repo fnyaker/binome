@@ -548,6 +548,7 @@ dependencies = [
  "binome-core",
  "flate2",
  "keyring-core",
+ "memchr",
  "mutants",
  "rusqlite",
  "serde",

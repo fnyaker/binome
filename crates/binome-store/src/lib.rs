@@ -35,6 +35,7 @@ pub mod coffre;
 pub mod conso;
 pub mod contexte;
 pub mod dictees;
+pub mod echange;
 pub mod flux;
 pub mod flux_versions;
 pub mod folders;

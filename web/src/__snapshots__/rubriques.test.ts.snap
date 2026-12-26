@@ -309,7 +309,10 @@ Serveurs MCP [mcp, prise]
   Serveurs MCP | outils commande adresse
 Secrets [secrets, cle]
   Secrets du projet | jeton clé api token mot de passe
-Modèle de projet [modele, modele]
+Export et modèle [modele, modele]
+  Exporter le projet | fichier partager donner transférer autre pc sortir
+  Avec les fichiers du projet | exporter
+  Avec la conversation | exporter messages
   Garder comme modèle de projet | réutiliser enregistrer gabarit copier
 Apparence et archivage [apparence, palette]
   Accent du projet | couleur

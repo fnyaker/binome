@@ -1,0 +1,17 @@
+/* Exporter, importer, partager (docs/partage.md). */
+.choix-fichier {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12);
+  margin: var(--space-16) 0; padding: var(--space-16);
+  border: 1px dashed var(--line-strong); border-radius: var(--radius-field);
+}
+.choix-fichier.dessus { border-color: var(--accent-ink); }
+.echange-bilan { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+.echange-bilan ul, .modal-corps details ul { margin: var(--space-8) 0; padding-left: var(--space-24); }
+.echange-bilan h3 { margin-top: var(--space-16); }
+.partage-objets { display: grid; gap: var(--space-8); margin: var(--space-12) 0; padding: 0; list-style: none; }
+.partage-objets label {
+  display: flex; align-items: flex-start; gap: var(--space-12);
+  min-height: 44px; padding: var(--space-12);
+  border: 1px solid var(--line); border-radius: var(--radius-field); cursor: pointer;
+}
+.partage-objet { display: grid; gap: var(--space-4); min-width: 0; overflow-wrap: anywhere; }

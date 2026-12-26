@@ -7,6 +7,9 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use std::io::Read;
+
+use memchr::memmem;
 use serde::{Deserialize, Serialize};
 
 /// Un secret déclaré : son nom (celui de la variable d'environnement) et,
@@ -239,6 +242,9 @@ impl Trousseau for TrousseauSysteme {
     }
 }
 
+/// Un fichier se lit par morceaux de cette taille.
+const MORCEAU: u64 = 1 << 20;
+
 /// Masque les valeurs de secrets dans un texte : chacune devient
 /// `[secret <NOM>]`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -269,6 +275,23 @@ impl Masque {
         out
     }
 
+    /// Une valeur de secret est-elle dans ce fichier de `taille` octets ?
+    pub fn dans(&self, mut source: impl Read, taille: u64) -> std::io::Result<bool> {
+        // La plus longue d'abord (voir `new`).
+        let garde = self.secrets.first().map_or(0, |(_, v)| v.len());
+        let mut fenetre = Vec::new();
+        let mut trouve = false;
+        // Un tour par morceau : un fichier qui grossit ne fait pas tourner sans fin.
+        for _ in 0..=taille / MORCEAU {
+            // La fin du morceau d'avant reste : un secret peut être à cheval.
+            fenetre.drain(..fenetre.len().saturating_sub(garde));
+            source.by_ref().take(MORCEAU).read_to_end(&mut fenetre)?;
+            let mut secrets = self.secrets.iter();
+            trouve |= secrets.any(|(_, v)| memmem::find(&fenetre, v.as_bytes()).is_some());
+        }
+        Ok(trouve)
+    }
+
     /// Pour un texte qui s'écrit au fil de l'eau : la partie qu'on peut déjà
     /// montrer, masquée. La fin qui pourrait être le début d'un secret est
     /// retenue jusqu'au morceau suivant ; ce qui a été montré ne change plus.
@@ -291,6 +314,26 @@ impl Masque {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_secret_is_found_in_a_file_even_across_two_reads() {
+        let m = Masque::new(vec![
+            ("A".into(), "secret-long-1".into()),
+            ("B".into(), "autre-secret".into()),
+        ]);
+        let dans = |v: &[u8]| m.dans(v, v.len() as u64).unwrap();
+        assert!(dans(b"x secret-long-1 y"));
+        assert!(dans(b"autre-secret"));
+        assert!(!dans(b"secret-long-2"));
+        assert!(!dans(b""));
+        for avant in [(1 << 20) - 1, (1 << 20) - 12, 1 << 20, (2 << 20) - 5] {
+            let mut gros = vec![b'x'; avant];
+            gros.extend(b"secret-long-1");
+            gros.extend(vec![b'y'; 1 << 20]);
+            assert!(dans(&gros), "{avant}");
+        }
+        assert!(!Masque::default().dans(&b"tout"[..], 4).unwrap());
+    }
 
     #[test]
     fn a_secret_is_named_like_an_environment_variable() {

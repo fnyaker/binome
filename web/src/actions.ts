@@ -41,6 +41,7 @@ export const ACTIONS = [
   { id: "projets", nom: "Revenir à la liste des projets", groupe: "Partout", icone: "retour", mots: "accueil quitter fermer" },
   { id: "nouveauProjet", nom: "Nouveau projet", groupe: "Partout", icone: "plus", mots: "créer ajouter" },
   { id: "projetModele", nom: "Nouveau projet d'après un modèle", groupe: "Partout", icone: "modele", mots: "créer logiciel jeu hardware apprentissage" },
+  { id: "importer", nom: "Importer un projet", groupe: "Partout", icone: "dossier", mots: "fichier ouvrir binome recevoir reprendre" },
   { id: "themeEncre", nom: "Thème Encre", groupe: "Partout", icone: "palette", mots: "sombre noir nuit apparence couleurs" },
   { id: "themePapier", nom: "Thème Papier", groupe: "Partout", icone: "palette", mots: "clair blanc jour apparence couleurs" },
   { id: "themeSysteme", nom: "Thème du système", groupe: "Partout", icone: "palette", mots: "automatique apparence couleurs" },
