@@ -3,6 +3,7 @@
 //!
 //! - `--version` affiche `faux-harness 1.0` ;
 //! - `--needs-auth` : `session/new` répond par une erreur d'authentification ;
+//! - `--tarde` : il met une demi-seconde à démarrer ;
 //! - `--crash` : le programme s'arrête dès qu'il reçoit un prompt ;
 //! - `limite:<modèle>` : ce modèle a atteint sa limite, le tour échoue ;
 //! - `plante:<fichier>` écrit « Je commence. » puis s'arrête, une seule fois :
@@ -247,6 +248,9 @@ fn main() {
     if args.iter().any(|a| a == "--version") {
         println!("faux-harness 1.0");
         return;
+    }
+    if args.iter().any(|a| a == "--tarde") {
+        thread::sleep(Duration::from_millis(500));
     }
     let (tx, rx) = channel();
     let shared = Arc::new(Shared {

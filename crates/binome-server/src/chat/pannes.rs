@@ -183,10 +183,7 @@ impl Inner {
     ) -> Result<ChatMessage, String> {
         let demandeurs = {
             let mut st = self.state.lock().unwrap();
-            let rt = st.agents.get_mut(agent_id).map(|rt| {
-                rt.arrete = false;
-                &mut rt.retours
-            });
+            let rt = st.agents.get_mut(agent_id).map(|rt| &mut rt.retours);
             ensemble::demandeurs(&batch, rt)
         };
         let mut repris = None;

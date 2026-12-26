@@ -605,6 +605,12 @@ impl Inner {
         active
     }
 
+    /// L'humain a arrêté le tour en cours de cet agent.
+    fn est_arrete(&self, agent_id: &str) -> bool {
+        let st = self.state.lock().unwrap();
+        st.agents.get(agent_id).is_some_and(|rt| rt.arrete)
+    }
+
     fn post_system(self: &Arc<Self>, st: &mut State, text: &str) {
         let message = new_message(&Actor::system(), MAIN_CHANNEL, text, MessageStatus::Done);
         self.post(st, message);
@@ -891,6 +897,8 @@ impl Inner {
                     let attente = batch.first().and_then(|m| st.attentes.remove(&m.id));
                     if let Some(rt) = st.agents.get_mut(&agent_id) {
                         rt.pending = rest;
+                        // Un arrêt vaut pour ce tour dès maintenant.
+                        rt.arrete = false;
                         rt.sert = attente.as_ref().map(|a| a.execution.clone());
                     }
                     Ok((batch, attente))
@@ -1085,14 +1093,24 @@ impl Inner {
         let (events_tx, mut events) = mpsc::unbounded_channel();
         let prompt = active.session.prompt_blocks(&envoi.blocs, events_tx);
         tokio::pin!(prompt);
+        let mut parti = false;
         let result = loop {
             tokio::select! {
+                biased;
+                result = &mut prompt => break result,
+                // Arrêté avant l'envoi, pendant que la session s'ouvrait : il
+                // n'y avait encore rien à interrompre.
+                () = std::future::ready(()), if !parti => {
+                    parti = true;
+                    if self.est_arrete(agent_id) {
+                        active.session.cancel().await;
+                    }
+                }
                 Some(event) = events.recv() => {
                     let event = code::suivre(event, &active.key, &tour);
                     self.signaler_ecritures(&agent, &event);
                     self.on_event(agent_id, &message_id, event, &active, settings)
                 }
-                result = &mut prompt => break result,
             }
         };
         // Le tour est fini : ce qui reste dans le canal date d'avant la réponse.
