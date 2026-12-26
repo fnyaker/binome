@@ -9,8 +9,10 @@ import { estDesFlux } from "../flux/modele";
 import { estConnaissances } from "../connaissances";
 import { estFichier } from "../fichier";
 import { estNavigateur } from "../navigateur";
-import { iconeDe, listeCartes, voisines } from "../cartes/liste";
+import { plier } from "../cadres";
+import { type CarteListee, iconeDe, listeCartes, voisines } from "../cartes/liste";
 import type { AgentNomme } from "../notifier";
+import { compter } from "../mots";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
 import ApercuVue from "./ApercuVue";
@@ -26,6 +28,7 @@ import ReglagesCarte from "./ReglagesCarte";
 import CarteDesFlux from "./flux/FluxVue";
 import { creerListeModeles } from "./listeModeles";
 import "../canevas.css";
+import "../reperes.css";
 
 export default function CartesTelephone(props: {
   sync: ProjectSync;
@@ -39,8 +42,11 @@ export default function CartesTelephone(props: {
 }) {
   const { sync } = props;
   const st = sync.state;
-  const liste = createMemo(() => listeCartes(st.elements, props.canvasId));
-  const place = () => (props.ouverte ? voisines(liste(), props.ouverte) : null);
+  // En lecture seule, rien ne se déplie : un cadre plié montre quand même ses cartes.
+  const liste = createMemo(() => listeCartes(st.elements, props.canvasId, sync.readOnly()));
+  /** Avec celles des cadres pliés : une carte qu'on y ouvre reste ouverte. */
+  const toutes = createMemo(() => listeCartes(st.elements, props.canvasId, true));
+  const place = () => (props.ouverte ? voisines(toutes(), props.ouverte) : null);
   // La carte ouverte a disparu (supprimée ailleurs) : retour à la liste.
   createEffect(() => props.ouverte && !place() && props.onFermer());
 
@@ -72,7 +78,8 @@ export default function CartesTelephone(props: {
               }
             >
               {(c) => (
-                <li>
+                <Show when={!c.cadre} fallback={<LigneCadre sync={sync} carte={c} />}>
+                <li classList={{ dedans: c.dedans }}>
                   <button onClick={() => (c.canevas ? props.onNavigate(c.canevas) : props.onOuvrir(c.id))}>
                     <Icone nom={c.icone} />
                     <span class="liste-titre">{c.titre}</span>
@@ -80,6 +87,7 @@ export default function CartesTelephone(props: {
                     <Icone nom="chevron" taille={16} />
                   </button>
                 </li>
+                </Show>
               )}
             </For>
           </ul>
@@ -116,6 +124,26 @@ export default function CartesTelephone(props: {
         </main>
       )}
     </Show>
+  );
+}
+
+/** Un cadre, ligne-titre de ses cartes : l'appuyer le plie ou le déplie. */
+function LigneCadre(props: { sync: ProjectSync; carte: CarteListee }) {
+  const { plie, nombre } = props.carte.cadre!;
+  return (
+    <li>
+      <button
+        aria-expanded={!plie}
+        onClick={() => props.sync.edit((d) => plier(d, props.carte.id, !plie), plie ? "cadre déplié" : "cadre plié")}
+      >
+        <Icone nom="cadre" />
+        <span class="liste-titre">
+          <strong>{props.carte.titre}</strong>
+        </span>
+        <span class="etiquette">{compter(nombre, "élément")}</span>
+        <Icone nom="chevron" taille={16} />
+      </button>
+    </li>
   );
 }
 

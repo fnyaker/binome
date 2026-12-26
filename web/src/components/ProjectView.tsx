@@ -35,6 +35,7 @@ import AttentesFlux from "./flux/Attentes";
 import DocEditor from "./DocEditor";
 import ProjectSettingsDialog from "./ProjectSettingsDialog";
 import SettingsDialog from "./SettingsDialog";
+import Signets from "./Signets";
 import { definirAccents } from "../theme/accent";
 
 /** En dessous, la conversation s'ouvre à la demande : le canevas garde sa place. */
@@ -315,6 +316,14 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     if (etroite()) allerA(vue() === "fil" ? "cartes" : vue());
   };
 
+  /** Un signet à montrer, jusqu'à ce que le canevas y soit. */
+  const [signet, setSignet] = createSignal<string | null>(null);
+  const allerAuSignet = (id: string) => {
+    setCanvas(st.signets![id].canevas);
+    setSignet(id);
+    if (etroite()) allerA("canevas");
+  };
+
   const sections = createMemo(() =>
     Object.entries(st.sections).sort(([, a], [, b]) => a.order - b.order),
   );
@@ -463,6 +472,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
             </li>
             <CanvasTree parent={S.ROOT_CANVAS} depth={1} />
           </ul>
+
+          <Signets sync={sync} onAller={allerAuSignet} />
 
           <h3>
             Documents
@@ -626,6 +637,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                 onSelect={setSelected}
                 onAsk={ask}
                 viser={vise()}
+                signet={signet()}
+                onSignet={() => setSignet(null)}
                 agents={info()?.agents ?? []}
                 reseauDefaut={reseauDefaut()}
                 onAgents={() => void relireInfo()}

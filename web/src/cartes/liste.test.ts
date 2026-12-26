@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ElementJSON } from "../schema";
-import { iconeDe, listeCartes, voisines } from "./liste";
+import { iconeDe, listeCartes, nommer, voisines } from "./liste";
 
 const el = (p: Partial<ElementJSON>): ElementJSON => ({ canvas: "root", kind: "note", x: 0, y: 0, w: 100, h: 100, text: "", ...p });
 
@@ -54,6 +54,34 @@ describe("la liste des cartes d'un canevas", () => {
       { id: "e", icone: "note", titre: "Sans titre", type: "Note", canevas: undefined },
       { id: "f", icone: "note", titre: "Autre", type: "Note", canevas: undefined },
     ]);
+  });
+});
+
+describe("les cadres dans la liste", () => {
+  const elements = {
+    c: el({ kind: "cadre", w: 400, h: 400, text: "Tri" }),
+    loin: el({ x: 900, text: "Loin" }),
+    b: el({ x: 200, y: 60, cadre: "c", text: "B" }),
+    a: el({ x: 20, y: 60, cadre: "c" }),
+  };
+  const plie = { ...elements, c: { ...elements.c, plie: true } };
+  const vu = (e: typeof elements, tout?: boolean) => listeCartes(e, "root", tout).map((c) => [c.id, c.cadre, c.dedans]);
+
+  it("un cadre, puis ses cartes ; plié, il les cache et dit combien", () => {
+    expect(vu(elements)).toEqual([
+      ["c", { plie: false, nombre: 2 }, undefined], ["a", undefined, true], ["b", undefined, true], ["loin", undefined, undefined],
+    ]);
+    expect(vu(plie)).toEqual([["c", { plie: true, nombre: 2 }, undefined], ["loin", undefined, undefined]]);
+    expect(vu(plie, true).map(([id]) => id)).toEqual(["c", "a", "b", "loin"]);
+    expect(listeCartes(elements, "root")[0]).toMatchObject({ icone: "cadre", type: "Cadre", titre: "Tri" });
+    expect(voisines(listeCartes(elements, "root"), "a")).toEqual({ precedente: null, suivante: "b", rang: 1, total: 3 });
+  });
+
+  it("chaque élément a un nom pour les lecteurs d'écran", () => {
+    expect(["c", "a", "loin"].map((id) => nommer(elements, id))).toEqual([
+      "Cadre : Tri, 2 éléments", "Note : Sans titre, dans le cadre Tri", "Note : Loin",
+    ]);
+    expect(nommer(plie, "c")).toBe("Cadre : Tri, 2 éléments, plié");
   });
 });
 

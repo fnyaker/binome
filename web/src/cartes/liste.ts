@@ -1,6 +1,7 @@
 // Les éléments d'un canevas en liste, pour le téléphone (docs/telephone.md).
 
 import { apercuDe } from "../apercu";
+import { type Elements, cachee, cadreDe, estCadre, lecture, membres } from "../cadres";
 import { estCode } from "../code";
 import { estConnaissances } from "../connaissances";
 import type { NomIcone } from "../components/Icone";
@@ -8,13 +9,15 @@ import { estFichier } from "../fichier";
 import { estCarteFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
 import { iconeModele } from "../modeles";
+import { compter } from "../mots";
 import type { ElementJSON } from "../schema";
 
-export const TYPES: Record<string, string> = { portal: "Sous-canevas", carte: "Carte", note: "Note" };
+export const TYPES: Record<string, string> = { portal: "Sous-canevas", carte: "Carte", note: "Note", cadre: "Cadre" };
 
 /** L'icône d'un élément, la même dans le canevas et dans la liste du téléphone. */
 export function iconeDe(e: Pick<ElementJSON, "kind" | "manifeste" | "modele">): NomIcone {
   if (e.kind === "portal") return "sousCanevas";
+  if (estCadre(e)) return "cadre";
   if (e.kind !== "carte") return "note";
   if (apercuDe(e)) return "ecran";
   if (estCode(e)) return "code";
@@ -41,25 +44,45 @@ export interface CarteListee {
   type: string;
   /** Le sous-canevas où elle mène. */
   canevas?: string;
+  /** Un cadre : s'il est plié, et combien il contient. */
+  cadre?: { plie: boolean; nombre: number };
+  /** Dans un cadre de la liste. */
+  dedans?: boolean;
 }
 
-/** Dans l'ordre de lecture : de haut en bas, puis de gauche à droite. */
-export function listeCartes(elements: Record<string, ElementJSON>, canevas: string): CarteListee[] {
-  return Object.entries(elements)
-    .filter(([, e]) => e.canvas === canevas)
-    .sort(([a, e], [b, f]) => e.y - f.y || e.x - f.x || a.localeCompare(b))
-    .map(([id, e]) => ({
+/** La première ligne d'un texte, telle qu'elle nomme un élément. */
+export const titreDe = (e: Pick<ElementJSON, "text">) => e.text.trim().split("\n")[0].trim() || "Sans titre";
+
+/** Dans l'ordre de lecture, cadre par cadre ; `tout` : aussi ce que cachent les
+ * cadres pliés. */
+export function listeCartes(elements: Elements, canevas: string, tout = false): CarteListee[] {
+  const ids = Object.keys(elements).filter((id) => elements[id].canvas === canevas && (tout || !cachee(elements, id)));
+  return lecture(elements, ids).map((id) => {
+    const e = elements[id];
+    return {
       id,
       icone: iconeDe(e),
-      titre: e.text.trim().split("\n")[0].trim() || "Sans titre",
+      titre: titreDe(e),
       type: typeDe(e),
       canevas: e.target,
-    }));
+      cadre: estCadre(e) ? { plie: !!e.plie, nombre: membres(elements, id).length } : undefined,
+      dedans: cadreDe(elements, id) ? true : undefined,
+    };
+  });
+}
+
+/** Comment un lecteur d'écran nomme un élément du canevas. */
+export function nommer(elements: Elements, id: string): string {
+  const e = elements[id];
+  const c = cadreDe(elements, id);
+  const nom = `${typeDe(e)} : ${titreDe(e)}`;
+  if (estCadre(e)) return `${nom}, ${compter(membres(elements, id).length, "élément")}${e.plie ? ", plié" : ""}`;
+  return c ? `${nom}, dans le cadre ${titreDe(elements[c])}` : nom;
 }
 
 /** La place d'une carte parmi celles qui s'ouvrent en plein écran. */
 export function voisines(liste: CarteListee[], id: string) {
-  const ids = liste.filter((c) => !c.canevas).map((c) => c.id);
+  const ids = liste.filter((c) => !c.canevas && !c.cadre).map((c) => c.id);
   const i = ids.indexOf(id);
   if (i < 0) return null;
   return { precedente: ids[i - 1] ?? null, suivante: ids[i + 1] ?? null, rang: i + 1, total: ids.length };

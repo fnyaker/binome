@@ -1,10 +1,28 @@
 import type { LoroDoc } from "loro-crdt";
-import { For, type JSX, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, type JSX, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 
 import { type ModeleInfo, actorColor, api } from "../api";
 import { lireAppareil } from "../appareil";
+import {
+  VIDE,
+  ajuster,
+  avecContenu,
+  boiteDe,
+  cachee,
+  cadreDe,
+  estCadre,
+  grouper,
+  lecture,
+  libres,
+  membres,
+  montrable,
+  plier,
+  pris,
+  rejoindre,
+} from "../cadres";
+import { type ARanger, ranger } from "../cadresApi";
 import { MODES_RESEAU_CARTES, type ModeReseau, modeCanevas } from "../cartes/droits";
-import { TYPES, iconeDe } from "../cartes/liste";
+import { TYPES, iconeDe, nommer } from "../cartes/liste";
 import { SUITE_MS, peutDefiler } from "../defiler";
 import { doigt, etroite } from "../ecran";
 import {
@@ -17,20 +35,27 @@ import {
   tailleDepot,
 } from "../fichiers";
 import { type Boite, CAMERA_DEPART, type Camera, type Point, ZOOM_MIN, creerGestes, toutVoir, zoomer } from "../gestes";
+import { glisser, tenir } from "../glisser";
 import { liaisonDe } from "../liaisonCode";
+import { LIENS_MAX } from "../liens";
+import { centrer, toutTient } from "../minicarte";
 import { compter } from "../mots";
 import { type Geste as GesteMolette, type Molette, creerMolette } from "../molette";
 import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
+import { ENVELOPPE, creerParcours } from "../parcours";
 import { autour, boiteVue, chevauche, montrer, placeLibre } from "../place";
 import { racines } from "../projets";
 import { derniers, mettre, prendre } from "../presse";
+import { creerRetenu } from "../retenu";
 import { champActif, clavierLibre } from "../saisie";
 import * as S from "../schema";
+import { garder as garderSignet, retrouver } from "../signets";
 import { type Ecriture, ProjectSync } from "../sync";
 import { garderVue, vueGardee } from "../vues";
 import ActionsCarte from "./ActionsCarte";
 import AjouterAuProjet from "./AjouterAuProjet";
 import Bibliotheque from "./Bibliotheque";
+import Cadre from "./Cadre";
 import { apercuDe } from "../apercu";
 import { carteCode, estCode } from "../code";
 import { estCarteFlux, estDesFlux } from "../flux/modele";
@@ -47,13 +72,18 @@ import CarteVue from "./CarteVue";
 import Chemin from "./Chemin";
 import EditeurCarte from "./EditeurCarte";
 import Icone, { type NomIcone } from "./Icone";
+import Liens from "./Liens";
+import Marques, { creerLieux } from "./Marques";
 import MenuBouton, { GesteMenu } from "./MenuBouton";
 import MenuCanevas, { type Geste } from "./MenuCanevas";
+import Minicarte from "./Minicarte";
 import NotifierAgent from "./NotifierAgent";
 import Raccourcis from "./Raccourcis";
 import ReglagesCarte from "./ReglagesCarte";
+import { GarderVue } from "./Signets";
 import { creerListeModeles } from "./listeModeles";
 import "../canevas.css";
+import "../reperes.css";
 
 /** Ce que la barre d'outils flottante prend en bas de la vue, hors téléphone. */
 const DOCK_PX = 72;
@@ -88,6 +118,9 @@ export default function Canvas(props: {
   onAgents: () => void;
   /** Un élément de ce canevas à amener sous les yeux. */
   viser?: { n: number; id: string } | null;
+  /** Un signet à montrer, puis à oublier. */
+  signet?: string | null;
+  onSignet?: () => void;
 }) {
   const { sync } = props;
   const st = sync.state;
@@ -141,11 +174,18 @@ export default function Canvas(props: {
   const ids = createMemo(() =>
     Object.keys(st.elements).filter((id) => st.elements[id].canvas === props.canvasId),
   );
-  const boites = (): Boite[] => ids().map((id) => st.elements[id]);
-  /** Le rang de chaque élément, du fond au devant (`z`, puis l'ordre du document). */
-  const rangs = createMemo(
-    () => new Map([...ids()].sort((a, b) => (st.elements[a].z ?? 0) - (st.elements[b].z ?? 0)).map((id, i) => [id, i])),
-  );
+  /** Sauf ce que cachent les cadres pliés. */
+  const visibles = createMemo(() => ids().filter((id) => !cachee(st.elements, id)));
+  const boites = (): Boite[] => visibles().map((id) => boiteDe(st.elements[id]));
+  const cadres = createMemo(() => ids().filter((id) => estCadre(st.elements[id])));
+  /** Le rang de chaque élément, du fond au devant : les cadres, les liens, puis
+   * les autres (`z`, puis l'ordre du document). */
+  const rangs = createMemo(() => {
+    const parRang = (l: string[]) => [...l].sort((a, b) => (st.elements[a].z ?? 0) - (st.elements[b].z ?? 0));
+    const autres = parRang(ids().filter((id) => !estCadre(st.elements[id])));
+    return new Map([...parRang(cadres()).map((id, i) => [id, i] as const), ...autres.map((id, i) => [id, cadres().length + 1 + i] as const)]);
+  });
+  const placeDe = (l: string[]) => l.map((id) => boiteDe(st.elements[id]));
 
   // ---- Sélection : l'élément choisi, et ceux qu'on lui ajoute (Maj) ---------
 
@@ -153,7 +193,7 @@ export default function Canvas(props: {
   /** Tous les éléments choisis ; le premier est celui de ProjectView. */
   const choisis = createMemo(() => {
     const id = selected();
-    return id ? [id, ...ajoutes()].filter((x) => st.elements[x]?.canvas === props.canvasId) : [];
+    return id ? [id, ...ajoutes()].filter((x) => st.elements[x]?.canvas === props.canvasId && !cachee(st.elements, x)) : [];
   });
   const choisir = (l: string[]) => {
     props.onSelect(l[0] ?? null);
@@ -164,15 +204,24 @@ export default function Canvas(props: {
   const basculer = (id: string) =>
     choisir(choisis().includes(id) ? choisis().filter((x) => x !== id) : [...choisis(), id]);
 
+  const choisirUn = (id: string, ajouter: boolean) => {
+    if (ajouter) basculer(id);
+    // Un élément d'un groupe choisi : tout le groupe reste, pour bouger ensemble.
+    else if (!choisis().includes(id)) select(id);
+  };
+
   createEffect(
     on(
       () => props.viser?.n,
       () => {
-        const el = props.viser && st.elements[props.viser.id];
-        if (!el) return;
-        if (agrandie() !== props.viser!.id) reduire();
-        zoomerSur([props.viser!.id]);
-        select(props.viser!.id);
+        const vise = props.viser?.id;
+        if (!vise || !st.elements[vise]) return;
+        if (agrandie() !== vise) reduire();
+        // On va la voir : son cadre se déplie. En lecture seule, on montre le cadre.
+        if (cachee(st.elements, vise)) sync.edit((d) => plier(d, cadreDe(st.elements, vise)!, false), "cadre déplié");
+        const id = montrable(st.elements, vise);
+        zoomerSur([id]);
+        select(id);
       },
       { defer: true },
     ),
@@ -239,7 +288,7 @@ export default function Canvas(props: {
   };
   const onPointerUp = () => {
     const cadre = lasso();
-    if (cadre) choisir([...new Set([...choisis(), ...ids().filter((id) => chevauche(st.elements[id], cadre, 0))])]);
+    if (cadre) choisir([...new Set([...choisis(), ...visibles().filter((id) => pris(st.elements, id, cadre))])]);
     pan = null;
     coin = null;
     setLasso(null);
@@ -290,6 +339,8 @@ export default function Canvas(props: {
   const [deplacer, setDeplacer] = createSignal(false);
   // L'élément que tient le doigt.
   const [saisi, setSaisi] = createSignal<string | null>(null);
+  // Les cadres où tomberait ce qu'on tient, au doigt ou à la souris.
+  const [cibles, setCibles] = createSignal<string[]>([]);
   let parDoigt = false;
   let taille = false;
   const gestes = creerGestes({
@@ -298,11 +349,11 @@ export default function Canvas(props: {
     saisir: (id) => {
       setSaisi(id);
       navigator.vibrate?.(10);
-      const prise = tenir(sync, [id], taille ? "resize" : "move", () => cam().z);
+      const prise = tenir(sync, [id], taille ? "resize" : "move", () => cam().z, setCibles);
       return { bouger: prise.bouger, finir: () => (prise.finir(), setSaisi(null)) };
     },
   });
-  const elementDe = (t: EventTarget | null) => (t as Element).closest<HTMLElement>(".element")?.dataset.id ?? null;
+  const elementDe = (t: EventTarget | null) => (t as Element).closest<HTMLElement>(ENVELOPPE)?.dataset.id ?? null;
   const auDoigt = (f: (e: PointerEvent, p: Point) => void) => (e: PointerEvent) => {
     if (e.pointerType !== "touch" || agrandie()) return;
     const r = viewport.getBoundingClientRect();
@@ -330,7 +381,7 @@ export default function Canvas(props: {
   /** Remplit la vue avec ces éléments, sans dépasser 100 %. */
   const zoomerSur = (l: string[]) => {
     const r = viewport.getBoundingClientRect();
-    setCam(toutVoir(l.map((id) => st.elements[id]), r.width, r.height - bas()));
+    setCam(toutVoir(placeDe(l), r.width, r.height - bas()));
   };
   const choisie = () => choisis().length > 0;
   const zoomerAuCentre = (facteur: number) => {
@@ -343,14 +394,23 @@ export default function Canvas(props: {
   const horsVue = createMemo(() => {
     if (!pret()) return false;
     const v = vue(cam());
-    return v.w > 0 && ids().length > 0 && !agrandie() && !boites().some((b) => chevauche(b, v, 0));
+    return v.w > 0 && visibles().length > 0 && !agrandie() && !boites().some((b) => chevauche(b, v, 0));
   });
 
   // Ce qu'on pose va à une place libre près de ce qu'on regarde, et la vue le
   // montre. `creer` rend les ids posés ; ils sont choisis, devant les autres.
-  const libre = ({ w, h }: { w: number; h: number }, centre?: Point, occupees = boites()) => {
+  const milieu = () => (({ x, y, w, h }) => ({ x: x + w / 2, y: y + h / 2 }))(vue());
+  /** Ce qu'on ne couvre pas ; le cadre où l'on pose n'en est pas. */
+  const obstacles = (c = milieu()): Boite[] =>
+    placeDe(
+      visibles().filter((id) => {
+        const e = st.elements[id];
+        return !estCadre(e) || e.plie || !chevauche(e, { ...c, w: 0, h: 0 }, 0);
+      }),
+    );
+  const libre = ({ w, h }: { w: number; h: number }, centre?: Point, occupees = obstacles(centre)) => {
     const v = vue();
-    const c = centre ?? { x: v.x + v.w / 2, y: v.y + v.h / 2 };
+    const c = centre ?? milieu();
     return placeLibre(occupees, { x: Math.round(c.x - w / 2), y: Math.round(c.y - h / 2), w, h }, v);
   };
   const poser = (resume: string, creer: (d: LoroDoc) => string[]) => {
@@ -361,8 +421,9 @@ export default function Canvas(props: {
     }, resume);
     // Lecture seule : rien n'a été écrit.
     neufs = neufs.filter((id) => st.elements[id]);
-    choisir(neufs);
-    amener(neufs.map((id) => st.elements[id]));
+    // Un cadre emporte son contenu : il suffit de choisir le cadre.
+    choisir(neufs.filter((id) => !neufs.includes(cadreDe(st.elements, id)!)));
+    amener(placeDe(neufs));
     return neufs;
   };
 
@@ -393,13 +454,14 @@ export default function Canvas(props: {
   const supprimer = (l: string[]) => {
     if (l.length === 0 || sync.readOnly()) return;
     const premier = st.elements[l[0]];
+    const rendus = membres(st.elements, l[0]).length;
     const dedans = premier.target ? S.contenuDe(st, premier.target) : 0;
     const quoi =
       l.length > 1
         ? `${l.length} éléments supprimés`
         : `${apercuDe(premier) ? "Aperçu" : (TYPES[premier.kind] ?? TYPES.note)} supprimé${
-            premier.kind === "portal" || apercuDe(premier) ? "" : "e"
-          }${dedans > 0 ? ` avec ${compter(dedans, "élément")}` : ""}`;
+            premier.kind === "portal" || estCadre(premier) || apercuDe(premier) ? "" : "e"
+          }${dedans > 0 ? ` avec ${compter(dedans, "élément")}` : rendus > 0 ? `, son contenu reste (${compter(rendus, "élément")})` : ""}`;
     sync.edit((d) => {
       // Un portail emporte son sous-canevas : un autre portail a pu partir avec.
       for (const id of l) if (d.getMap("elements").get(id)) S.removeElement(d, id);
@@ -411,21 +473,99 @@ export default function Canvas(props: {
   const collerCopies = (copies: S.Copie[], resume: string, centre?: Point) => {
     if (copies.length === 0) return;
     const b = autour(copies.map((c) => c.element));
-    const p = libre(b, centre);
+    // Un cadre se pose à côté des autres, jamais dans l'un d'eux.
+    const p = libre(b, centre, copies.some((c) => estCadre(c.element)) ? boites() : undefined);
     poser(resume, (d) => S.coller(d, props.canvasId, copies, Math.round(p.x - b.x), Math.round(p.y - b.y)));
   };
   const dupliquer = (l: string[]) => {
     if (l.length === 0) return;
-    const b = autour(l.map((id) => st.elements[id]));
+    const b = autour(placeDe(l));
     collerCopies(S.copier(st, l), "duplication", { x: b.x + b.w / 2, y: b.y + b.h / 2 });
   };
   const empiler = (l: string[], devant: boolean) => {
     sync.edit((d) => S.empiler(d, l, devant), devant ? "mis devant" : "mis derrière");
   };
-  const pousser = (l: string[], dx: number, dy: number) =>
+  const pousser = (l: string[], dx: number, dy: number) => {
+    const tous = avecContenu(st.elements, l);
     sync.edit((d) => {
-      for (const id of l) S.moveElement(d, id, st.elements[id].x + dx, st.elements[id].y + dy);
+      for (const id of tous) S.moveElement(d, id, st.elements[id].x + dx, st.elements[id].y + dy);
+      rejoindre(d, tous);
     }, "déplacement", "flèches");
+  };
+
+  // ---- Cadres, rangement, signets (docs/reperes.md § 2 et 3) ----------------
+
+  /** Un cadre autour du choix ; son titre se tape tout de suite. */
+  const encadrer = (l: string[]) => {
+    const [id] = poser("cadre ajouté", (d) => [grouper(d, props.canvasId, libres(st.elements, l))].filter((c) => c !== null));
+    if (id) setFocusId(id);
+  };
+  const poserCadre = (p: Point) => {
+    const [id] = poser("cadre ajouté", (d) => [S.createElement(d, props.canvasId, "cadre", p.x, p.y, VIDE.w, VIDE.h, "")]);
+    if (id) setFocusId(id);
+  };
+  // Ce qu'un geste dit sans rien à annuler.
+  const [avisDit, setAvisDit] = createSignal<string | null>(null);
+  onCleanup(sync.doc.subscribeLocalUpdates(() => setAvisDit(null)));
+  /** Le moteur range, en un geste qui s'annule d'un coup. */
+  const mettreEnRangs = async (quoi: ARanger) => {
+    setAvisDit(null);
+    try {
+      const r = await ranger(sync.projectId, quoi);
+      if (JSON.stringify(r.avant) === JSON.stringify(r.apres)) return void setAvisDit("Tout est déjà rangé.");
+      await sync.pose(r.elements, r);
+      setAvisGeste("Rangé.");
+    } catch (e) {
+      setAvisDepot((e as Error).message);
+    }
+  };
+  const gestesCadre = (id: string): Geste[] => [
+    ...(membres(st.elements, id).length > 0
+      ? [
+          { libelle: "Ajuster au contenu", agir: () => sync.edit((d) => ajuster(d, id), "cadre ajusté") },
+          { libelle: "Ranger son contenu", agir: () => void mettreEnRangs({ cadre: id }) },
+        ]
+      : []),
+    { libelle: "Supprimer le cadre", agir: () => supprimer([id]) },
+    ...(membres(st.elements, id).length > 0
+      ? [{ libelle: "Supprimer avec son contenu", agir: () => supprimer(avecContenu(st.elements, [id])) }]
+      : []),
+  ];
+  const [aGarder, setAGarder] = createSignal(false);
+  createEffect(() => {
+    const s = props.signet && st.signets?.[props.signet];
+    if (!s || s.canevas !== props.canvasId) return;
+    const r = viewport.getBoundingClientRect();
+    reduire();
+    setCam(retrouver(s, r.width, r.height - bas()));
+    props.onSignet?.();
+  });
+  const [minicarte, setMinicarte] = creerRetenu("minicarte");
+  const [minicarteTenue, setMinicarteTenue] = createSignal(false);
+  /** Une partie du canevas est hors de la vue : la minicarte sert. */
+  const deborde = createMemo(() => pret() && !etroite() && !toutTient(boites(), vue()));
+  const [tousLesLiens, setTousLesLiens] = creerRetenu("liens");
+  const [liensEnTrop, setLiensEnTrop] = createSignal(0);
+  const auTravail = creerLieux(sync, () => props.agents, () => props.canvasId);
+
+  // ---- Au clavier (docs/reperes.md § 7) -------------------------------------
+
+  let [avant, apres]: HTMLSpanElement[] = [];
+  const parcours = creerParcours({
+    vue: () => viewport,
+    bornes: () => [avant, apres],
+    ordre: () => lecture(st.elements, visibles()),
+    choisi: () => choisis()[0],
+    choisir: (id) => {
+      select(id);
+      amener(placeDe([id]));
+    },
+    ouvrir: (id) => {
+      const cible = st.elements[id].target;
+      if (cible) props.onNavigate(cible);
+      return !!cible;
+    },
+  });
 
   // ---- Ce que les agents écrivent -------------------------------------------
 
@@ -454,8 +594,9 @@ export default function Canvas(props: {
     if (l.length === 0) return;
     const la = st.elements[l[0]].canvas;
     if (la !== props.canvasId) props.onNavigate(la);
-    choisir(l);
-    amener(l.map((id) => st.elements[id]));
+    const vus = [...new Set(l.map((id) => montrable(st.elements, id)))];
+    choisir(vus);
+    amener(placeDe(vus));
   };
   const annulerAgent = () => {
     const l = agent()!.ecritures;
@@ -548,7 +689,7 @@ export default function Canvas(props: {
   // La carte agrandie disparaît (supprimée, déplacée ailleurs) : on n'agrandit plus rien.
   createEffect(() => {
     const id = agrandie();
-    if (id && !ids().includes(id)) reduire();
+    if (id && !visibles().includes(id)) reduire();
   });
 
   // ---- Déposer, coller ------------------------------------------------------
@@ -557,7 +698,7 @@ export default function Canvas(props: {
   const deposer = async (fichiers: File[], centre?: Point, nom: (f: File) => string = (f) => f.name) => {
     setAvisDepot(null);
     const dire = (avis: string) => setAvisDepot((a) => (a ? `${a} ${avis}` : avis));
-    const prises = boites();
+    const prises = obstacles(centre);
     const depots = fichiers.map(async (f) => {
       const taille = tailleDepot(nom(f));
       const p = libre(taille, centre, prises);
@@ -619,19 +760,25 @@ export default function Canvas(props: {
       if (document.querySelector('[role="dialog"], .menu-volet')) return;
       if (agrandie()) {
         e.preventDefault();
-        reduire();
+        return reduire();
       }
-      // Puis le champ, puis la sélection.
-      else if (viewport.contains(document.activeElement)) quitterChamp();
-      else if (!champActif()) select(null);
+      // Puis le champ, qui rend la main à son élément, puis la sélection.
+      const dans = document.activeElement?.closest<HTMLElement>(ENVELOPPE);
+      if (dans && viewport.contains(dans) && dans !== document.activeElement) dans.focus({ preventScroll: true });
+      else {
+        if (viewport.contains(document.activeElement)) quitterChamp();
+        if (!champActif()) select(null);
+      }
       return;
     }
+    if (e.key === "Tab" && !e.defaultPrevented && !e.ctrlKey && !e.altKey && !e.metaKey && !agrandie()) return parcours.tab(e);
     if (!surCanevas() || e.altKey) return;
+    if (e.key === "Enter" && parcours.entrer()) return e.preventDefault();
     const l = choisis();
     const ctrl = e.ctrlKey || e.metaKey;
     const fleche = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     const geste = ctrl
-      ? { a: () => choisir(ids()), d: () => dupliquer(l) }[e.key.toLowerCase()] ??
+      ? { a: () => choisir(visibles()), d: () => dupliquer(l), g: () => encadrer(l) }[e.key.toLowerCase()] ??
         { Digit0: centPourCent, Numpad0: centPourCent }[e.code]
       : e.key === "Delete" || e.key === "Backspace"
         ? l.length > 0 && (() => supprimer(l))
@@ -658,18 +805,26 @@ export default function Canvas(props: {
     { libelle: "Zoomer dessus", touches: "Maj+2", agir: () => zoomerSur(l) },
     { libelle: "Dupliquer", touches: "Ctrl+D", agir: () => dupliquer(l) },
     { libelle: "Copier", touches: "Ctrl+C", agir: () => document.execCommand("copy") },
+    ...(libres(st.elements, l).length > 0
+      ? [{ libelle: "Grouper dans un cadre", touches: "Ctrl+G", agir: () => encadrer(l) }]
+      : []),
+    ...(l.length > 1 ? [{ libelle: "Ranger", agir: () => void mettreEnRangs({ elements: l }) }] : []),
     { libelle: "Mettre devant", agir: () => empiler(l, true) },
     { libelle: "Mettre derrière", agir: () => empiler(l, false) },
-    { libelle: l.length > 1 ? `Supprimer les ${l.length} éléments` : "Supprimer", touches: "Suppr", agir: () => supprimer(l) },
+    ...(l.length === 1 && estCadre(st.elements[l[0]])
+      ? gestesCadre(l[0])
+      : [{ libelle: l.length > 1 ? `Supprimer les ${l.length} éléments` : "Supprimer", touches: "Suppr", agir: () => supprimer(l) }]),
   ];
   const gestesDuFond = (p: Point): Geste[] => [
     { libelle: "Nouvelle note ici", touches: "Double-clic", agir: () => addNote({ x: p.x - 110, y: p.y - 20 }) },
+    { libelle: "Nouveau cadre ici", agir: () => poserCadre(p) },
     ...(derniers().length > 0
       ? [{ libelle: "Coller", touches: "Ctrl+V", agir: () => collerCopies(derniers(), "collage", p) }]
       : []),
     ...(ids().length > 0
       ? [
-          { libelle: "Tout choisir", touches: "Ctrl+A", agir: () => choisir(ids()) },
+          { libelle: "Tout choisir", touches: "Ctrl+A", agir: () => choisir(visibles()) },
+          { libelle: "Tout ranger", agir: () => void mettreEnRangs({ canevas: props.canvasId }) },
           { libelle: "Tout voir", touches: "Maj+1", agir: () => setCam(ensemble()) },
         ]
       : []),
@@ -794,6 +949,16 @@ export default function Canvas(props: {
                     Raccourcis clavier
                   </button>
                 </Show>
+                <Show when={!sync.readOnly()}>
+                  <GesteMenu nom="Garder cette vue…" fermer={fermer} agir={() => setAGarder(true)} />
+                  <Show when={ids().length > 1}>
+                    <GesteMenu nom="Tout ranger" fermer={fermer} agir={() => void mettreEnRangs({ canevas: props.canvasId })} />
+                  </Show>
+                </Show>
+                <label class="menu-ligne">
+                  <input type="checkbox" checked={tousLesLiens()} onChange={(e) => setTousLesLiens(e.currentTarget.checked)} />
+                  Montrer tous les liens
+                </label>
                 <fieldset class="reseau-cartes">
                   <legend class="etiquette">Réseau des cartes</legend>
                   <For each={[{ valeur: "", libelle: "hérité" }, ...MODES_RESEAU_CARTES]}>
@@ -843,16 +1008,42 @@ export default function Canvas(props: {
             onClick={onClick}
             onContextMenu={onContextMenu}
           >
+            <span
+              ref={avant}
+              class="borne-clavier"
+              tabindex={visibles().length > 0 && !agrandie() ? 0 : -1}
+              onFocus={() => parcours.arriver(1)}
+            />
             <div
               class="world"
               style={{
                 transform: agrandie() ? "none" : `translate(${cam().x}px, ${cam().y}px) scale(${cam().z})`,
                 // Au-dessus du dernier élément : les curseurs, un menu ouvert.
-                "--devant": ids().length,
+                "--devant": ids().length + 1,
               }}
             >
               <For each={ids()}>
-                {(id) => (
+                {(id) => untrack(() => estCadre(st.elements[id])) ? (
+                  <Cadre
+                    sync={sync}
+                    id={id}
+                    zoom={cam().z}
+                    rang={rangs().get(id) ?? 0}
+                    selected={choisis().includes(id)}
+                    saisi={saisi() === id}
+                    deplacable={deplacer() && selected() === id}
+                    cible={cibles().includes(id)}
+                    remote={selectionColor(id)}
+                    auTravail={auTravail(id)}
+                    autofocus={focusId() === id}
+                    onSelect={(ajouter) => choisirUn(id, ajouter)}
+                    onSeul={() => select(id)}
+                    onZoomer={() => zoomerSur([id])}
+                    groupe={choisis}
+                    surCadres={setCibles}
+                    gestes={() => gestesCadre(id)}
+                  />
+                ) : (
                   <Element
                     sync={sync}
                     id={id}
@@ -863,11 +1054,10 @@ export default function Canvas(props: {
                     deplacable={deplacer() && selected() === id}
                     remote={selectionColor(id)}
                     autofocus={focusId() === id}
-                    onSelect={(ajouter) => {
-                      if (ajouter) basculer(id);
-                      // Un élément d'un groupe choisi : tout le groupe reste, pour bouger ensemble.
-                      else if (!choisis().includes(id)) select(id);
-                    }}
+                    cachee={cachee(st.elements, id)}
+                    auTravail={auTravail(id)}
+                    surCadres={setCibles}
+                    onSelect={(ajouter) => choisirUn(id, ajouter)}
                     onSeul={() => select(id)}
                     onZoomer={() => zoomerSur([id])}
                     groupe={choisis}
@@ -885,6 +1075,24 @@ export default function Canvas(props: {
                   />
                 )}
               </For>
+              <Show when={!agrandie()}>
+                <Liens
+                  sync={sync}
+                  canvasId={props.canvasId}
+                  choisis={choisis()}
+                  tous={tousLesLiens()}
+                  zoom={cam().z}
+                  vue={() => vue(cam())}
+                  rang={cadres().length}
+                  onAller={(id) => {
+                    props.onNavigate(st.elements[id].canvas);
+                    const la = montrable(st.elements, id);
+                    choisir([la]);
+                    amener(placeDe([la]));
+                  }}
+                  onEnTrop={setLiensEnTrop}
+                />
+              </Show>
               <For each={cursors()}>
                 {(p) => (
                   <div
@@ -902,6 +1110,12 @@ export default function Canvas(props: {
                 )}
               </For>
             </div>
+            <span
+              ref={apres}
+              class="borne-clavier"
+              tabindex={visibles().length > 0 && !agrandie() ? 0 : -1}
+              onFocus={() => parcours.arriver(-1)}
+            />
             <Show when={lasso()}>
               {(b) => (
                 <div
@@ -968,6 +1182,10 @@ export default function Canvas(props: {
                   </Avis>
                 )}
               </Show>
+              <Show when={avisDit()}>{(t) => <Avis texte={t()} onFermer={() => setAvisDit(null)} />}</Show>
+              <Show when={liensEnTrop() > 0}>
+                <Avis texte={`${LIENS_MAX} liens sont montrés, ${liensEnTrop()} de plus ne le sont pas.`} />
+              </Show>
               <Show when={avisDepot()}>{(t) => <Avis erreur texte={t()} onFermer={() => setAvisDepot(null)} />}</Show>
             </div>
             {/* Flottante : la vue ne bouge pas quand elle paraît. */}
@@ -984,6 +1202,19 @@ export default function Canvas(props: {
                   Déplacer
                 </button>
               </div>
+            </Show>
+            <Show when={minicarte() && (deborde() || minicarteTenue())}>
+              <Minicarte
+                elements={st.elements}
+                ids={visibles()}
+                vue={vue(cam())}
+                onAller={(p) => {
+                  const r = viewport.getBoundingClientRect();
+                  setCam(centrer(cam(), p, r.width, r.height - bas()));
+                }}
+                onToutVoir={() => setCam(ensemble())}
+                onTenir={setMinicarteTenue}
+              />
             </Show>
             <div class="canevas-bas">
               <div class="dock" role="toolbar" aria-label="Ajouter au canevas">
@@ -1004,6 +1235,18 @@ export default function Canvas(props: {
                 <Historique />
               </Show>
               <div class="commandes zoom" role="group" aria-label="Vue">
+                <Show when={!etroite()}>
+                  <button
+                    class="icon"
+                    aria-label="Minicarte"
+                    title={deborde() ? "Minicarte" : "Minicarte : tout est déjà à l'écran"}
+                    aria-pressed={minicarte()}
+                    disabled={!deborde() && !minicarteTenue()}
+                    onClick={() => setMinicarte(!minicarte())}
+                  >
+                    <Icone nom="minicarte" />
+                  </button>
+                </Show>
                 <button
                   class="icon"
                   aria-label="Réduire la vue"
@@ -1041,6 +1284,12 @@ export default function Canvas(props: {
       </Show>
       <Show when={ajout()}>
         <AjouterAuProjet sync={sync} onAjoute={montrerAjout} onAgents={props.onAgents} onErreur={setAvisDepot} onClose={() => setAjout(false)} />
+      </Show>
+      <Show when={aGarder()}>
+        <GarderVue
+          onGarder={(nom) => sync.edit((d) => garderSignet(d, nom, props.canvasId, vue()), "vue gardée")}
+          onClose={() => setAGarder(false)}
+        />
       </Show>
       <Show when={aide()}>
         <Raccourcis onClose={() => setAide(false)} />
@@ -1103,45 +1352,6 @@ function Avis(props: { texte: string; erreur?: boolean; onFermer?: () => void; c
   );
 }
 
-/** Déplace ou redimensionne des éléments selon le chemin du pointeur, en
- * pixels : une écriture par image au plus, une seule étape à annuler. */
-function tenir(sync: ProjectSync, ids: string[], mode: "move" | "resize", zoom: () => number) {
-  const departs = ids.map((id) => ({ id, ...sync.state.elements[id] }));
-  let frame = 0;
-  let next: Point | null = null;
-  const ecrire = () => {
-    frame = 0;
-    const p = next!;
-    sync.edit(
-      (d) => {
-        for (const e of departs) {
-          // Supprimé entre-temps par un autre : on n'y touche plus.
-          if (!sync.state.elements[e.id]) continue;
-          if (mode === "move") S.moveElement(d, e.id, e.x + p.x, e.y + p.y);
-          else S.resizeElement(d, e.id, e.w + p.x, e.h + p.y);
-        }
-      },
-      mode === "move" ? "déplacement" : "redimensionnement",
-    );
-  };
-  return {
-    bouger(dx: number, dy: number) {
-      if (!next) sync.undo.grouper();
-      next = { x: dx / zoom(), y: dy / zoom() };
-      frame ||= requestAnimationFrame(ecrire);
-    },
-    finir() {
-      if (!next) return;
-      // Le dernier mouvement compte, même si son image n'est pas venue.
-      if (frame) {
-        cancelAnimationFrame(frame);
-        ecrire();
-      }
-      sync.undo.degrouper();
-    },
-  };
-}
-
 function Element(props: {
   sync: ProjectSync;
   id: string;
@@ -1154,6 +1364,11 @@ function Element(props: {
   /** « Déplacer » est allumé : le coin qui redimensionne se montre au doigt. */
   deplacable: boolean;
   remote?: { id: string; name: string };
+  /** Dans un cadre plié : vivante, sans s'afficher. */
+  cachee: boolean;
+  auTravail: AgentNomme[];
+  /** Les cadres où tomberait ce qu'on tient. */
+  surCadres: (cadres: string[]) => void;
   autofocus: boolean;
   /** Le choisir ; `ajouter` (Maj) : avec les autres, ou plus. */
   onSelect: (ajouter: boolean) => void;
@@ -1179,38 +1394,14 @@ function Element(props: {
   const el = () => sync.state.elements[props.id];
   const setText = (v: string) => sync.edit((d) => S.childText(d, "elements", props.id, "text").update(v), undefined, props.id);
 
-  const drag = (e: PointerEvent, mode: "move" | "resize") => {
-    // Une carte agrandie ne se déplace ni ne se redimensionne ; au doigt, c'est le canevas qui décide.
-    if (e.button !== 0 || props.agrandie || e.pointerType === "touch") return;
-    // Le titre et les actions de l'en-tête gardent leurs clics.
-    if ((e.target as Element).closest("input, button, .menu-volet")) return;
-    e.preventDefault();
-    e.stopPropagation();
-    // Le champ ou la carte qui avait le focus le garderait, et avec lui les touches.
-    (document.activeElement as HTMLElement | null)?.blur();
-    props.onSelect(e.shiftKey);
-    if (e.shiftKey) return;
-    const start = { x: e.clientX, y: e.clientY };
-    const prise = tenir(sync, mode === "move" ? props.groupe() : [props.id], mode, () => props.zoom);
-    let bouge = false;
-    const target = e.currentTarget as HTMLElement;
-    target.setPointerCapture(e.pointerId);
-    const move = (ev: PointerEvent) => {
-      const [dx, dy] = [ev.clientX - start.x, ev.clientY - start.y];
-      // Une main qui tremble en cliquant ne déplace rien.
-      if (!bouge && Math.hypot(dx, dy) < 3) return;
-      bouge = true;
-      prise.bouger(dx, dy);
-    };
-    const up = () => {
-      for (const nom of ["pointerup", "pointercancel"] as const) target.removeEventListener(nom, up);
-      target.removeEventListener("pointermove", move);
-      prise.finir();
-      // Un simple clic dans un groupe ne garde que lui.
-      if (!bouge) props.onSeul();
-    };
-    target.addEventListener("pointermove", move);
-    for (const nom of ["pointerup", "pointercancel"] as const) target.addEventListener(nom, up);
+  const drag = (e: PointerEvent & { currentTarget: HTMLElement }, mode: "move" | "resize") => {
+    // Une carte agrandie ne se déplace ni ne se redimensionne.
+    if (props.agrandie) return;
+    glisser(e, {
+      choisir: props.onSelect,
+      seul: props.onSeul,
+      tenir: () => tenir(sync, mode === "move" ? props.groupe() : [props.id], mode, () => props.zoom, props.surCadres),
+    });
   };
 
   // Une note qu'on vient de poser reçoit le focus pour qu'on y écrive tout de suite.
@@ -1265,7 +1456,11 @@ function Element(props: {
       <div
         class={`element ${el().kind}`}
         data-id={props.id}
+        role="group"
+        aria-label={nommer(sync.state.elements, props.id)}
+        tabindex="-1"
         classList={{
+          cachee: props.cachee,
           selected: props.selected,
           agrandie: props.agrandie,
           saisi: props.saisi,
@@ -1294,12 +1489,7 @@ function Element(props: {
           (document.activeElement as HTMLElement | null)?.blur();
         }}
       >
-        <Show when={props.remote}>
-          <span class="remote-tag">
-            <span class="dot" aria-hidden="true" style={{ background: actorColor(props.remote!.id) }} />
-            {props.remote!.name}
-          </span>
-        </Show>
+        <Marques remote={props.remote} agents={props.auTravail} />
         <Observations sync={sync} cible={{ element: props.id }} agents={props.agents} prefixe="" />
         <Show
           when={el().kind !== "carte"}

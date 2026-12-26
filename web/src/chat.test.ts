@@ -496,6 +496,24 @@ describe("contextFromSelection", () => {
   };
   const one = (id: string): ContextItem => contextFromSelection(project, [id])[0];
 
+  it("cadre : son titre, puis le texte de ce qu'il contient, dans l'ordre de lecture", () => {
+    const elements = {
+      f: el({ kind: "cadre", text: " Tri \nsuite", w: 500, h: 500 }),
+      b: el({ y: 100, cadre: "f", text: "Bas " }),
+      a: el({ y: 10, cadre: "f", text: "Haut" }),
+      v: el({ y: 50, cadre: "f" }),
+      x: el({ text: "Dehors" }),
+      g: el({ kind: "cadre", text: "z".repeat(5000) }),
+      s: el({ kind: "cadre" }),
+    };
+    const l = contextFromSelection({ ...project, elements }, ["f", "s", "g"]);
+    expect(l[0]).toEqual({ id: "f", kind: "note", title: "Tri", text: "Tri\nHaut\nBas" });
+    expect(l[1]).toEqual({ id: "s", kind: "note", title: "Cadre sans titre", text: "Cadre sans titre" });
+    expect(l[2].title).toHaveLength(40);
+    elements.a.text = "y".repeat(5000);
+    expect(contextFromSelection({ ...project, elements }, ["f"])[0].text).toHaveLength(4000);
+  });
+
   it("note : titre = début du texte (40 car.), texte entier", () => {
     expect(one("n1")).toEqual({ id: "n1", kind: "note", title: "Une note courte", text: "Une note courte" });
     expect(one("n3").title).toBe("y".repeat(40));
