@@ -93,6 +93,21 @@ fn only_what_is_shown_is_watched() {
     assert_eq!(cibles(&r, 3).len(), 3);
 }
 
+#[test]
+fn only_other_folders_are_worth_another_look() {
+    let b = Banc::new();
+    // Rien à surveiller : rien n'est retenu.
+    b.code.regler();
+    assert!(b.code.dossiers_changes());
+    b.code.carte.store(true, Ordering::Release);
+    b.code.regler();
+    assert!(!b.code.dossiers_changes(), "un réglage sans rapport");
+    b.etat.lock().unwrap().travail = b.d.path().join("dehors");
+    assert!(b.code.dossiers_changes());
+    b.code.regler();
+    assert!(!b.code.dossiers_changes());
+}
+
 /// Attend une annonce qui convient.
 async fn attendre(b: &Banc, f: impl Fn(&Value) -> bool) -> bool {
     for _ in 0..300 {
