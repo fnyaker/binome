@@ -90,6 +90,9 @@ export default function ConnaissancesVue(props: {
     } else liaison.aller(c!);
   };
 
+  // Quitter la mémoire oublie la note visée : y revenir ne la remontre pas.
+  createEffect(() => vue().onglet !== "memoire" && setNoteVisee(null));
+
   let onglets!: HTMLDivElement;
   /** Les flèches passent d'un onglet à l'autre, focus compris. */
   const touche = (e: KeyboardEvent) => {
