@@ -750,6 +750,13 @@ mod tests {
     }
 
     #[test]
+    fn a_long_answer_is_cut_between_two_letters() {
+        assert_eq!(couper("été", 3), "été");
+        assert_eq!(couper("été là", 3), "été…");
+        assert_eq!(couper("", 3), "");
+    }
+
+    #[test]
     fn a_tournament_needs_a_task_and_two_to_six_models() {
         let d = |consigne: &str, n: usize| Demande {
             consigne: consigne.into(),
