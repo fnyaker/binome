@@ -76,6 +76,8 @@ const OUTILS: [(Famille, &[&str]); 7] = [
             "arreter_recette",
             "capturer_apercu",
             "demander_avis",
+            "tester_version",
+            "noter_bug",
         ],
     ),
     (
