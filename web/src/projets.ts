@@ -195,6 +195,18 @@ export function phraseAjout(options: string[], a: Apports): string {
   return `Ajouté : ${options.join(", ")}${plus && ` (${plus})`}.`;
 }
 
+const nu = (nom: string) => nom.trim().toLowerCase();
+
+/** Les agents voulus que le projet n'a pas et que l'ajout n'a pas créés : il
+ * n'y a ni harness par défaut, ni premier agent dont reprendre le harness. */
+export const agentsAbsents = (voulus: string[], presents: string[], crees: string[]): string[] =>
+  voulus.filter((v) => ![...presents, ...crees].map(nu).includes(nu(v)));
+
+export const direAbsents = (absents: string[]): string =>
+  absents.length > 0
+    ? `${absents.length > 1 ? "Agents pas créés" : "Agent pas créé"} : ${enumerer(absents)}. Choisis d'abord un harness par défaut dans les Réglages.`
+    : "";
+
 /** Les agents que l'ajout a créés : le moteur ne reprend pas un nom déjà pris. */
 export const agentsAjoutes = (avant: ProjectAgent[], apres: ProjectAgent[], ajoutes: string[]): ProjectAgent[] =>
   apres.filter((a) => !avant.some((b) => b.id === a.id) && ajoutes.includes(a.name));

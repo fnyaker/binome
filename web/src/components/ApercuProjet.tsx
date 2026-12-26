@@ -3,8 +3,9 @@
 
 import { For, Show, createResource } from "solid-js";
 
+import { api } from "../api";
 import { errorText } from "../dossiers";
-import { type Apports, type Plan, feuilles, iconeBoite, placer, resumer } from "../projets";
+import { type Apports, type Plan, direAbsents, feuilles, iconeBoite, placer, resumer } from "../projets";
 import { projetsApi } from "../projetsApi";
 import Icone from "./Icone";
 
@@ -47,6 +48,9 @@ export default function ApercuProjet(props: { modele: string; options: string[];
     () => ({ modele: props.modele, options: props.options }),
     (q) => projetsApi.apercu(q.modele, q.options),
   );
+  const [reglages] = createResource(() => api.settings().catch(() => null));
+  /** Un projet neuf n'a pas d'agent : sans harness par défaut, ceux du modèle ne tournent nulle part. */
+  const absents = () => (reglages() && !reglages()!.defaultHarness ? direAbsents(props.apports.agents) : "");
   const plan = () => (lecture.error ? undefined : lecture.latest);
   return (
     <section class="projet-apercu" aria-label="Aperçu du canevas" aria-busy={lecture.loading}>
@@ -54,6 +58,11 @@ export default function ApercuProjet(props: { modele: string; options: string[];
         <h3 class="etiquette">Aperçu</h3>
         <p role="status">{plan() ? resumer(plan()!, props.apports) : ""}</p>
       </header>
+      <Show when={absents()}>
+        <p class="hint" role="note">
+          {absents()}
+        </p>
+      </Show>
       <Show
         when={!lecture.error}
         fallback={

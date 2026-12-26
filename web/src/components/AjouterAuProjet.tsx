@@ -5,7 +5,7 @@ import { Show, createResource, createSignal, createUniqueId } from "solid-js";
 
 import { type ProjectAgent, type ProjectInfo, api } from "../api";
 import { errorText } from "../dossiers";
-import { agentsAjoutes, avecAgents, basculer, dejaPosees, noms, phraseAjout } from "../projets";
+import { agentsAbsents, agentsAjoutes, apports, avecAgents, basculer, dejaPosees, direAbsents, noms, phraseAjout } from "../projets";
 import { projetsApi } from "../projetsApi";
 import type { ProjectSync } from "../sync";
 import { CasesOptions, ListeProjets } from "./CasesProjet";
@@ -71,7 +71,8 @@ export default function AjouterAuProjet(props: {
           : undefined,
       );
       if (ajout.agents.length > 0) onAgents();
-      props.onAjoute(ajout.elements, phraseAjout(noms(m.options, choisies()), ajout));
+      const absents = agentsAbsents(apports(m.options, choisies()).agents, avant.map((a) => a.name), ajout.agents);
+      props.onAjoute(ajout.elements, `${phraseAjout(noms(m.options, choisies()), ajout)} ${direAbsents(absents)}`.trimEnd());
     } catch (e) {
       setEchec(`Ajout impossible : ${errorText(e)}`);
       setOccupe(false);

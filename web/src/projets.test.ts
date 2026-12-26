@@ -137,6 +137,13 @@ describe("ajouter au projet", () => {
     expect(P.phraseAjout(["Qualité", "Relecteur"], { agents: ["A"], flux: ["F"] })).toBe("Ajouté : Qualité, Relecteur (1 agent et 1 flux).");
   });
 
+  it("dit quel agent n'a pas pu venir, faute de harness", () => {
+    expect(P.agentsAbsents(["Relecteur", "Testeur", "Chef"], [" chef "], ["Testeur"])).toEqual(["Relecteur"]);
+    expect(P.direAbsents([])).toBe("");
+    expect(P.direAbsents(["Relecteur"])).toBe("Agent pas créé : Relecteur. Choisis d'abord un harness par défaut dans les Réglages.");
+    expect(P.direAbsents(["A", "B"])).toBe("Agents pas créés : A et B. Choisis d'abord un harness par défaut dans les Réglages.");
+  });
+
   it("sait ce que le projet a déjà, de son modèle et des autres", () => {
     const recu = { id: "m", nom: "M", version: 1, options: ["a"], autres: { n: ["b"] } };
     expect([P.dejaPosees(recu, "m"), P.dejaPosees(recu, "n"), P.dejaPosees(recu, "x")]).toEqual([["a"], ["b"], []]);
