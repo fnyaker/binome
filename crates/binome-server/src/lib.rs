@@ -21,6 +21,7 @@
 //!   — images jointes et captures d'écran (voir `docs/captures.md`)
 //! - `/api/projects/{id}/code/…`          — fichiers, versions et propositions (voir `docs/code.md`)
 //! - `/api/projects/{id}/flux/…`, `/api/flux/modeles` — flux de travail (voir `docs/flux.md`)
+//! - `/api/projects/{id}/connaissances/…` — recherche, index et mémoire (voir `docs/connaissances.md`)
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
 //! - `/api/voix…`                         — saisie vocale : outils du PC, modèles, transcription (voir `docs/voix.md`)
 //! - `/api/projects/{id}/code/git…`       — Git dans le dossier du projet (voir `docs/code.md`)

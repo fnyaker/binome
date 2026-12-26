@@ -59,6 +59,7 @@ agent.
 Les versions des fichiers (`versions/`, voir [code.md](code.md)) et les copies
 de travail des agents (`copies/`, voir [copies.md](copies.md)) n'y entrent pas ; restaurer un projet garde celles qu'il a.
 Les documents convertis (`apercus/`, voir [fichier.md](fichier.md) § 5) se refont : ils n'y entrent pas.
+L'index des connaissances (`connaissances/`, voir [connaissances.md](connaissances.md) § 2) non plus.
 
 ## 3. Restaurer
 

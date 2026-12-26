@@ -16,7 +16,9 @@ ne part sur Internet, sauf le téléchargement du modèle que l'humain a demand�
 
 Jamais indexés : ce que `.gitignore` écarte, `.git`, les fichiers de secrets (`.env*`, `*.pem`,
 `*.key`, `id_*`, `.netrc`, `credentials*`), un texte de plus de 1 Mio, un PDF de plus de 50 Mio, et ce
-qu'exclut le réglage. Une valeur du coffre ([securite.md](securite.md)) trouvée dans un passage est masquée.
+qu'exclut le réglage. Aucun lien symbolique n'est suivi. Une valeur du coffre ([securite.md](securite.md)) trouvée dans
+un passage est masquée avant d'entrer dans l'index ; tant que le coffre ne se lit pas, l'index attend. Un secret
+déclaré après coup refait les passages.
 
 **Accès.** Un agent ne reçoit que ce qu'il peut déjà lire : ses dossiers, ses canaux. Le filtre
 s'applique avant le classement, pas après : un passage interdit ne se devine pas au nombre de résultats.
@@ -38,6 +40,8 @@ Crate `binome-connaissances`, sans rien savoir du serveur : découper, indexer, 
   fond, par lots, à basse priorité ; seuls les passages changés se recalculent (empreinte). Les vecteurs
   se calculent après les mots : la recherche répond tout de suite, le sens arrive ensuite.
   Le modèle quitte la mémoire après 5 minutes sans travail.
+- **PDF** : leur texte se lit dans un autre processus (`binome texte-pdf`), borné en mémoire (2 Gio) et en temps
+  (60 s) ; un PDF piégé est écarté, dit, et n'arrête rien. Un document de bureau se lit une fois converti.
 - **Ranger** : `<projet>/connaissances/index.sqlite`, hors des sauvegardes ; une base abîmée ou d'un
   autre format se refait seule. 200 000 passages au plus ; au-delà, la carte dit ce qui manque.
 
@@ -46,7 +50,9 @@ Crate `binome-connaissances`, sans rien savoir du serveur : découper, indexer, 
 - `chercher { question, types?, dossier?, limite? }` : 8 passages par défaut, 20 au plus, chacun avec sa
   référence, son titre, son extrait et, pour un message, son auteur et sa date. La réponse dit si l'index
   est encore en cours, et si la recherche par sens est absente.
-- `lire_source { ref, autour? }` : le passage et ce qui l'entoure, 20 000 caractères au plus.
+- `lire_source { ref, autour? }` : le passage et `autour` passages de chaque côté (2 par défaut, 50 au plus),
+  20 000 caractères au plus. Sans ligne ni page, la source depuis le début. Il lit l'index, pas le disque : ce qui
+  en est écarté, ou que l'agent ne peut pas lire, répond « Source introuvable ».
 - `retenir { titre, texte, id? }`, `oublier { id }` : la mémoire du projet.
 
 La consigne ([conversation.md](conversation.md)) ajoute au premier tour : chercher avant de créer, citer ses sources (réglage
@@ -111,6 +117,9 @@ type Souvenir = { id: string; titre: string; texte: string; auteur: string; quan
 | `GET memoire` | `Souvenir[]`, les épinglés d'abord |
 | `PUT memoire` `{ id?, titre, texte, epingle?, nom }` | `Souvenir` |
 | `DELETE memoire/{souvenir}?nom=` | 204 |
+
+Refus, avec leur raison en texte : 400 (type inconnu, note vide ou trop longue), 403 (projet archivé ou en lecture
+seule), 404 (projet ou note introuvable), 409 (`chercher` quand la recherche est désactivée).
 
 L'état s'annonce, une fois par seconde au plus : `{ type: "connaissances", etat, memoire: boolean }`
 (`memoire` : elle a changé). Le modèle s'installe et se retire par le gestionnaire de la voix, usage `sens`.
