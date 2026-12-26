@@ -7,8 +7,7 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use binome_core::Actor;
-use binome_core::modeles::identifiant;
-use binome_flux::{Flux, livres, verifier};
+use binome_flux::{Flux, verifier};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -172,49 +171,6 @@ pub(crate) async fn repondre(
 ) -> Result<StatusCode, Refus> {
     let room: Arc<Room> = s.room_prete(&projet).await?;
     room.repondre_flux(&id, &r.etape, r.valeur).map_err(refus)?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// `GET /api/flux/modeles` : ce qu'on peut copier dans un projet, les flux
-/// livrés avec Binome et ceux gardés pour tous les projets.
-pub(crate) async fn modeles(State(s): State<AppState>) -> Json<Value> {
-    let livres: Vec<Value> = livres::livres()
-        .into_iter()
-        .map(|(id, f)| json!({ "id": id, "flux": f.interne() }))
-        .collect();
-    let communs: Vec<Value> = s
-        .store()
-        .flux_communs()
-        .into_iter()
-        .filter_map(|(id, texte)| {
-            let f = Flux::lire(&serde_json::from_str(&texte).ok()?).ok()?;
-            Some(json!({ "id": id, "flux": f.interne() }))
-        })
-        .collect();
-    Json(json!({ "livres": livres, "communs": communs }))
-}
-
-/// `PUT /api/flux/modeles` : garde ce flux pour tous les projets.
-pub(crate) async fn garder(
-    State(s): State<AppState>,
-    Json(flux): Json<Value>,
-) -> Result<StatusCode, Refus> {
-    let f = Flux::lire(&flux).map_err(|e| Refus(StatusCode::BAD_REQUEST, e))?;
-    let texte = serde_json::to_string_pretty(&f.json()).unwrap_or_default();
-    s.store()
-        .garder_flux_commun(&f.slug(), Some(&texte))
-        .map_err(|e| refus(e.to_string()))?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// `DELETE /api/flux/modeles/{id}`
-pub(crate) async fn oublier(
-    State(s): State<AppState>,
-    Path(id): Path<String>,
-) -> Result<StatusCode, Refus> {
-    s.store()
-        .garder_flux_commun(&identifiant(&id), None)
-        .map_err(|e| refus(e.to_string()))?;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -4,6 +4,7 @@
 
 pub(crate) mod api;
 pub(crate) mod appels;
+pub(crate) mod bibliotheque;
 mod crochets;
 mod etapes;
 mod execution;

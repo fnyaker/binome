@@ -9,6 +9,7 @@ import { creerFlux, reglerFlux } from "../../flux/ecrire";
 import { type Fiche, type Flux, confier, declencheursDe, direDeclencheur, entreeDe, estCarteFlux, fluxDe, fluxNeuf, listerFlux, nomLibre } from "../../flux/modele";
 import { type Recit, dernieres, direOrigine, enCours, questions } from "../../flux/recits";
 import { prendreFlux } from "../../flux/voulu";
+import { parNiveau } from "../../modeles";
 import type { AgentNomme } from "../../notifier";
 import { ilYA } from "../../quand";
 import ActionsCarte from "../ActionsCarte";
@@ -80,12 +81,12 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
 
   const [modeles, { refetch }] = createResource(
     () => neuf() || (sync.ready() && ids().length === 0),
-    () => api.flux.modeles().catch(() => ({ livres: [], communs: [] })),
+    () => api.flux.modeles(sync.projectId).catch(() => []),
   );
   const creer = (f: Flux) => {
     let id = "";
     const nom = nomLibre(f.nom, fiches().map((x) => x.nom));
-    sync.edit((d) => (id = creerFlux(d, { ...confier(f, props.agents[0]?.name), nom })), `nouveau flux ${nom}`);
+    sync.edit((d) => (id = creerFlux(d, { ...confier(f, props.agents.map((a) => a.name)), nom })), `nouveau flux ${nom}`);
     if (!id) return;
     setNeuf(false);
     ouvrir(id);
@@ -96,30 +97,31 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
         <strong>Partir de zéro</strong>
         <span class="muted small">Un départ, une étape, et tu dessines la suite.</span>
       </button>
-      <For each={modeles.latest?.communs}>
-        {(m) => (
-          <div class="flux-modele-garde">
-            <button class="flux-modele" onClick={() => creer(m.flux)}>
-              <strong>{m.flux.nom}</strong>
-              <span class="muted small">{m.flux.description || "Gardé pour tous tes projets."}</span>
-            </button>
-            <button
-              class="icon"
-              aria-label={`Ne plus garder ${m.flux.nom}`}
-              title="Ne plus garder pour tous les projets"
-              onClick={() => agir(async () => (await api.flux.oublier(m.id), await refetch()))}
-            >
-              <Icone nom="fermer" taille={14} />
-            </button>
-          </div>
-        )}
-      </For>
-      <For each={modeles.latest?.livres}>
-        {(m) => (
-          <button class="flux-modele" onClick={() => creer(m.flux)}>
-            <strong>{m.flux.nom}</strong>
-            <span class="muted small">{m.flux.description}</span>
-          </button>
+      <For each={parNiveau(modeles.latest ?? [])}>
+        {(g) => (
+          <>
+            <span class="etiquette">{g.titre}</span>
+            <For each={g.modeles}>
+              {(m) => (
+                <div class="flux-modele-garde">
+                  <button class="flux-modele" onClick={() => creer(m.flux)}>
+                    <strong>{m.flux.nom}</strong>
+                    <span class="muted small">{m.flux.description || `Version ${m.version}`}</span>
+                  </button>
+                  <Show when={m.niveau !== "livre"}>
+                    <button
+                      class="icon"
+                      aria-label={`Ne plus garder ${m.flux.nom}`}
+                      title="Ne plus garder ce modèle"
+                      onClick={() => agir(async () => (await api.modeles.effacer(sync.projectId, m), await refetch()))}
+                    >
+                      <Icone nom="fermer" taille={14} />
+                    </button>
+                  </Show>
+                </div>
+              )}
+            </For>
+          </>
         )}
       </For>
     </div>

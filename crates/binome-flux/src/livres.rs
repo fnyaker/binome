@@ -53,12 +53,31 @@ pub fn livres() -> Vec<(&'static str, Flux)> {
         .collect()
 }
 
-/// Donne l'agent `agent` aux étapes qui n'en ont pas : un flux copié marche
-/// tout de suite.
-pub fn confier(flux: &mut Flux, agent: &str) {
+/// Un flux copié marche tout de suite : une étape sans agent, ou dont l'agent
+/// n'est pas dans le projet, reçoit le premier d'`agents`.
+pub fn confier(flux: &mut Flux, agents: &[String]) {
+    let Some(premier) = agents.first() else {
+        return;
+    };
     for n in &mut flux.noeuds {
-        if n.sorte == Sorte::Agent && n.texte("agent").is_empty() && n.texte("harness").is_empty() {
-            n.params.insert("agent".into(), agent.into());
+        let agent = n.texte("agent").to_lowercase();
+        let connu = agents.iter().any(|a| a.to_lowercase() == agent);
+        if n.sorte == Sorte::Agent && n.texte("harness").is_empty() && !connu {
+            n.params.insert("agent".into(), premier.as_str().into());
+        }
+    }
+}
+
+/// Retire ce qui ne vaut que dans son projet : les éléments du canevas que des
+/// étapes lisent ou écrivent, et les déclencheurs qui en suivent un.
+pub fn detacher(flux: &mut Flux) {
+    for n in &mut flux.noeuds {
+        // Un gabarit se remplit pendant l'exécution : il reste.
+        if !n.texte("element").contains("{{") {
+            n.params.remove("element");
+        }
+        if let Some(Value::Array(l)) = n.params.get_mut("declencheurs") {
+            l.retain(|d| d["genre"] != "element");
         }
     }
 }
@@ -81,20 +100,49 @@ mod tests {
             assert_eq!(flux.slug(), id);
             assert!(!flux.description.is_empty());
             assert!(!verifier(&flux, &projet).is_empty(), "il manque l'agent");
-            confier(&mut flux, "Assistant");
+            confier(&mut flux, &["Assistant".into()]);
             assert_eq!(verifier(&flux, &projet), [], "{id}");
         }
     }
 
     #[test]
-    fn a_chosen_agent_is_kept() {
+    fn an_agent_of_the_project_is_kept() {
         let mut f = Flux::lire(&json!({ "nom": "f", "noeuds": [
             { "nom": "a", "sorte": "agent", "params": { "agent": "Zoé" } },
             { "nom": "b", "sorte": "agent", "params": { "harness": "opencode" } },
             { "nom": "c", "sorte": "agent" }, { "nom": "d", "sorte": "script" }] }))
         .unwrap();
-        confier(&mut f, "Assistant");
-        let agents: Vec<&str> = f.noeuds.iter().map(|n| n.texte("agent")).collect();
-        assert_eq!(agents, ["Zoé", "", "Assistant", ""]);
+        let agents = |f: &Flux| -> Vec<String> {
+            f.noeuds.iter().map(|n| n.texte("agent").into()).collect()
+        };
+        confier(&mut f, &[]);
+        assert_eq!(agents(&f), ["Zoé", "", "", ""]);
+        confier(&mut f, &["Assistant".into(), "ZOÉ".into()]);
+        assert_eq!(agents(&f), ["Zoé", "", "Assistant", ""]);
+        // Copié dans un projet sans Zoé.
+        confier(&mut f, &["Léo".into(), "assistant".into()]);
+        assert_eq!(agents(&f), ["Léo", "", "Assistant", ""]);
+    }
+
+    #[test]
+    fn a_flow_leaves_what_belongs_to_its_project() {
+        let mut f = Flux::lire(&json!({ "nom": "f", "noeuds": [
+            { "nom": "d", "sorte": "depart", "params": { "declencheurs": [
+                { "genre": "element", "element": "e1" }, { "genre": "commande" }] } },
+            { "nom": "a", "sorte": "lire", "params": { "element": "e1" } },
+            { "nom": "b", "sorte": "lire", "params": { "element": "{{ entree.element }}" } },
+            { "nom": "c", "sorte": "afficher", "params": { "element": "e1", "texte": "x" } }] }))
+        .unwrap();
+        detacher(&mut f);
+        let params: Vec<Value> = f.noeuds.iter().map(|n| json!(n.params)).collect();
+        assert_eq!(
+            params,
+            [
+                json!({ "declencheurs": [{ "genre": "commande" }] }),
+                json!({}),
+                json!({ "element": "{{ entree.element }}" }),
+                json!({ "texte": "x" }),
+            ]
+        );
     }
 }

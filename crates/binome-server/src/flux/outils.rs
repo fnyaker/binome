@@ -8,7 +8,7 @@ use binome_core::Actor;
 use binome_flux::declencheurs::{self, Declencheur};
 use binome_flux::doc::{self, Fiche};
 use binome_flux::verifier;
-use binome_flux::{Flux, gabarit, livres, modele};
+use binome_flux::{Flux, gabarit, modele};
 use serde_json::{Value, json};
 
 use super::execution::{EtatEtape, Recit};
@@ -40,7 +40,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
         }),
         json!({
             "name": "lire_flux",
-            "description": "La définition d'un flux en JSON, telle que modifier_flux la reprend, et ce que la vérification en dit. « modele:<nom> » lit un modèle livré avec Binome.",
+            "description": "La définition d'un flux en JSON, telle que modifier_flux la reprend, et ce que la vérification en dit. « modele:<nom> » lit un modèle de la bibliothèque (voir lister_flux).",
             "inputSchema": { "type": "object", "properties": { "nom": nom }, "required": ["nom"] }
         }),
         json!({
@@ -197,10 +197,16 @@ fn lister(room: &Room) -> String {
     if out.is_empty() {
         out.push("Le projet n'a pas encore de flux.".into());
     }
-    let modeles = livres::livres()
+    let modeles: Vec<String> = room
+        .modeles_de_flux()
         .iter()
-        .map(|(id, f)| format!("{LIVRE}{id} ({})", f.description))
-        .collect::<Vec<_>>();
+        .map(|m| {
+            // Un modèle gardé a pu ne pas être décrit.
+            let dit = [&m.flux.description, &m.flux.nom];
+            let dit = dit.into_iter().find(|t| !t.is_empty());
+            format!("{LIVRE}{} ({})", m.id, dit.map_or("", |t| t))
+        })
+        .collect();
     out.push(format!(
         "\nModèles à lire avec lire_flux : {}",
         modeles.join(" ; ")
@@ -210,9 +216,10 @@ fn lister(room: &Room) -> String {
 
 fn lire(room: &Room, nom: &str) -> Result<String, String> {
     if let Some(id) = nom.trim().strip_prefix(LIVRE) {
-        let trouve = livres::livres().into_iter().find(|(i, _)| *i == id);
-        let (_, f) = trouve.ok_or_else(|| format!("Pas de modèle « {id} » : voir lister_flux."))?;
-        return Ok(joli(&f));
+        // Celui du projet passe avant le commun, puis le livré.
+        let trouve = room.modeles_de_flux().into_iter().find(|m| m.id == id);
+        let m = trouve.ok_or_else(|| format!("Pas de modèle « {id} » : voir lister_flux."))?;
+        return Ok(joli(&m.flux));
     }
     let f = room.fiche_flux(nom)?;
     Ok(format!("{}{}", joli(&f.flux), avis(room, &f.flux)))

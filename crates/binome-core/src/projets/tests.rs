@@ -109,7 +109,7 @@ fn the_shipped_models_are_the_four_of_the_documentation() {
     assert_eq!(
         precochees,
         [
-            ("logiciel", textes(&["code", "apercu", "architecture"]), 5),
+            ("logiciel", textes(&["code", "apercu", "architecture"]), 8),
             (
                 "hardware",
                 textes(&["electronique", "mecanique", "firmware"]),
@@ -127,7 +127,7 @@ fn the_shipped_models_are_the_four_of_the_documentation() {
             // Une option apporte quelque chose, un agent en plus se choisit.
             let c = m.composer(std::slice::from_ref(&r), false);
             assert!(
-                c.contenu != Contenu::default() || !c.agents.is_empty(),
+                c.contenu != Contenu::default() || !c.agents.is_empty() || !c.flux.is_empty(),
                 "{r}"
             );
             assert!(
@@ -654,7 +654,7 @@ fn a_kept_project_gives_back_the_same_project() {
     for m in livres() {
         let doc = projet();
         poser(&doc, m, &toutes(m), true);
-        let garde = capturer(&doc, &vus(&doc), &TITRE, true).unwrap();
+        let garde = capturer(&doc, &vus(&doc), vec![], &TITRE, true).unwrap();
         assert_eq!((garde.id.as_str(), garde.version), ("garde", 4));
         assert_eq!(
             (garde.nom.as_str(), garde.description.as_str()),
@@ -673,7 +673,7 @@ fn a_kept_project_gives_back_the_same_project() {
         assert_eq!(regle(&tout.contenu), regle(&attendu));
         assert!(tout.agents.is_empty() && tout.flux.is_empty());
         // Sans l'état : les mêmes cartes, vides.
-        let nu = capturer(&doc, &vus(&doc), &TITRE, false).unwrap();
+        let nu = capturer(&doc, &vus(&doc), vec![], &TITRE, false).unwrap();
         assert_eq!(
             nu.apercu(&nu.precochees()),
             garde.apercu(&garde.precochees())
@@ -681,6 +681,54 @@ fn a_kept_project_gives_back_the_same_project() {
         let contenu = nu.composer(&nu.precochees(), true).contenu;
         assert!(cartes_de(&contenu).iter().all(|(c, _)| c.etat.is_empty()));
     }
+}
+
+#[test]
+fn the_flows_of_a_kept_project_are_options_to_tick() {
+    let doc = projet();
+    carte_libre(&doc, 0.0, "Tri", "<p>", json!({}));
+    let flux =
+        |id: &str, nom: &str, dit: &str| Modele::de_flux((id, nom, dit), 1, json!({ "nom": nom }));
+    let long = "n".repeat(MAX_NOM);
+    let siens = vec![
+        flux("tri", "Tri", "Range."),
+        flux("long", &long, &"d".repeat(MAX_DESCRIPTION + 1)),
+    ];
+    let garde = capturer(&doc, &vus(&doc), siens, &TITRE, false).unwrap();
+    // La carte faite maison s'appelle déjà « tri ».
+    let ids: Vec<&str> = garde.modeles.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, ["tri", "tri-2", "long"]);
+    let options: Vec<Value> = garde
+        .options
+        .iter()
+        .map(|o| json!([o.id, o.coche, o.flux]))
+        .collect();
+    assert_eq!(
+        json!(options),
+        json!([
+            ["flux-tri-2", false, ["tri-2"]],
+            ["flux-long", false, ["long"]]
+        ])
+    );
+    assert_eq!(garde.options[0].nom, "Flux « Tri »");
+    assert_eq!(garde.options[0].description, "Range.");
+    assert_eq!(garde.options[1].nom.chars().count(), MAX_NOM);
+    assert_eq!(
+        garde.options[1].description.chars().count(),
+        MAX_DESCRIPTION
+    );
+    // Un flux n'est pas une carte à poser.
+    let cartes = garde.modeles_de_cartes();
+    assert!(cartes.iter().all(|(_, m)| m.flux.is_none()));
+    assert!(
+        cartes
+            .iter()
+            .any(|(n, m)| *n == Niveau::Projet && m.id == "tri")
+    );
+    assert_eq!(
+        garde.composer(&textes(&["flux-tri-2"]), false).flux,
+        ["tri-2"]
+    );
 }
 
 fn carte_libre(doc: &LoroDoc, y: f64, titre: &str, html: &str, manifeste: Value) -> String {
@@ -721,7 +769,7 @@ fn the_cards_written_in_the_project_come_along_without_their_rights() {
     carte_libre(&doc, 1200.0, "Tableau", "<p>4</p>", json!({}));
     let question = json!({ "demandeFlux": { "execution": "e", "etape": "s" } });
     carte_libre(&doc, 1500.0, "Question", "", question);
-    let garde = capturer(&doc, &vus(&doc), &TITRE, false).unwrap();
+    let garde = capturer(&doc, &vus(&doc), vec![], &TITRE, false).unwrap();
     let cartes: Vec<_> = garde
         .contenu
         .cartes
@@ -782,7 +830,7 @@ fn a_changed_card_keeps_its_parameters_and_its_code() {
     m["lit"] = json!(["e1"]);
     cartes::ecrire_valeur(&doc, &lit, "manifeste", Some(&m)).unwrap();
 
-    let garde = capturer(&doc, &vus(&doc), &TITRE, false).unwrap();
+    let garde = capturer(&doc, &vus(&doc), vec![], &TITRE, false).unwrap();
     let c = json!(garde.contenu.cartes);
     assert_eq!(c[0]["modele"], "tableau");
     assert_eq!(c[0]["parametres"], json!({ "fichier": "a.csv" }));
@@ -827,10 +875,10 @@ fn a_shared_model_follows_the_kept_project() {
     modeles::creer_carte(&doc, ROOT_CANVAS, (0.0, 0.0, 9.0, 9.0), "H", &c, None).unwrap();
     let mut tous = vus(&doc);
     tous.push(copie.clone());
-    let garde = capturer(&doc, &tous, &TITRE, false).unwrap();
+    let garde = capturer(&doc, &tous, vec![], &TITRE, false).unwrap();
     assert_eq!(garde.modeles, std::slice::from_ref(&commun));
     // Effacé depuis, la carte se garde quand même.
-    let garde = capturer(&doc, &vus(&doc), &TITRE, false).unwrap();
+    let garde = capturer(&doc, &vus(&doc), vec![], &TITRE, false).unwrap();
     assert_eq!(
         (garde.modeles[0].id.as_str(), garde.modeles[0].html.as_str()),
         ("h", "<p>h")
@@ -859,7 +907,7 @@ fn two_canvases_with_the_same_name_stay_two() {
         let p = ops::create_element(&doc, ROOT_CANVAS, "portal", 0.0, 900.0, 9.0, 9.0, "").unwrap();
         ops::marquer(&doc, &p, "target", cible).unwrap();
     }
-    let garde = capturer(&doc, &vus(&doc), &TITRE, false).unwrap();
+    let garde = capturer(&doc, &vus(&doc), vec![], &TITRE, false).unwrap();
     let noms: Vec<(&str, &str)> = garde
         .options
         .iter()
@@ -891,7 +939,7 @@ fn two_canvases_with_the_same_name_stay_two() {
 fn a_canvas_without_a_name_gets_one() {
     let doc = projet();
     ops::create_subcanvas(&doc, ROOT_CANVAS, " ", 0.0, 0.0).unwrap();
-    let garde = capturer(&doc, &vus(&doc), &TITRE, false).unwrap();
+    let garde = capturer(&doc, &vus(&doc), vec![], &TITRE, false).unwrap();
     assert_eq!(
         (garde.options[0].id.as_str(), garde.options[0].nom.as_str()),
         ("canevas", "Canevas")
@@ -1038,7 +1086,7 @@ fn frames_are_checked_and_counted_like_the_rest() {
 fn a_kept_project_keeps_its_frames() {
     let doc = projet();
     poser(&doc, &lu(encadre()), &textes(&["a", "z"]), true);
-    let garde = capturer(&doc, &vus(&doc), &TITRE, false).unwrap();
+    let garde = capturer(&doc, &vus(&doc), vec![], &TITRE, false).unwrap();
     // Le sous-canevas du cadre y reste ; « Atelier », libre, est une option.
     let options: Vec<_> = garde.options.iter().map(|o| o.nom.as_str()).collect();
     assert_eq!(options, ["Atelier"]);

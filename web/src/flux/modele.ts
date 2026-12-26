@@ -465,12 +465,13 @@ export function paramsNeufs(sorte: Sorte, agent: string | undefined): Params {
   }
 }
 
-/** Le flux d'un modèle prêt à partir : ses étapes sans agent reçoivent celui-ci
- * (`binome_flux::livres::confier`). */
-export function confier(f: Flux, agent: string | undefined): Flux {
-  if (!agent) return f;
-  const sans = (n: Noeud) => n.sorte === "agent" && !texte(n.params.agent) && !texte(n.params.harness);
-  return { ...f, noeuds: f.noeuds.map((n) => (sans(n) ? { ...n, params: { ...n.params, agent } } : n)) };
+/** Le flux d'un modèle prêt à partir : une étape sans agent, ou dont l'agent
+ * n'est pas dans le projet, reçoit le premier (`binome_flux::livres::confier`). */
+export function confier(f: Flux, agents: string[]): Flux {
+  if (agents.length === 0) return f;
+  const connus = agents.map((a) => a.toLowerCase());
+  const sans = (n: Noeud) => n.sorte === "agent" && !texte(n.params.harness) && !connus.includes(texte(n.params.agent).toLowerCase());
+  return { ...f, noeuds: f.noeuds.map((n) => (sans(n) ? { ...n, params: { ...n.params, agent: agents[0] } } : n)) };
 }
 
 /** Un flux neuf : un départ relié à un agent. */

@@ -905,10 +905,11 @@ export const fluxApi = {
   version: (projet: string, flux: string, n: number) => appelCarte<VersionVue>(routeFlux(projet, `/${flux}/versions/${n}`), undefined, "GET"),
   revenir: (projet: string, flux: string, n: number, humain: Actor) =>
     appelCarte<void>(routeFlux(projet, `/${flux}/versions/${n}/retour`), humain),
-  modeles: () => appelCarte<ModelesFlux>("/api/flux/modeles", undefined, "GET"),
-  /** Garde ce flux pour tous les projets, ou l'oublie. */
-  garder: (flux: Flux) => appelCarte<void>("/api/flux/modeles", flux, "PUT"),
-  oublier: (id: string) => appelCarte<void>(`/api/flux/modeles/${encodeURIComponent(id)}`, undefined, "DELETE"),
+  /** Ce qu'on peut copier dans ce projet : ses modèles, les communs, les livrés. */
+  modeles: (projet: string) => appelCarte<ModeleFlux[]>(routeFlux(projet, "/modeles"), undefined, "GET"),
+  /** Fait d'un flux un modèle ; `modeles.effacer` l'oublie. */
+  garder: (projet: string, flux: string, niveau: "projet" | "commun") =>
+    appelCarte<{ id: string; version: number }>(routeFlux(projet, "/modeles"), { flux, niveau }),
 };
 
 /** Quand l'adresse d'un flux a été créée, et appelée (docs/flux.md § 4). */
@@ -937,10 +938,12 @@ export interface VersionVue {
   ecarts: { quoi: string; avant?: string; apres?: string }[];
 }
 
-/** Les flux à copier dans un projet. */
-export interface ModelesFlux {
-  livres: { id: string; flux: Flux }[];
-  communs: { id: string; flux: Flux }[];
+/** Un flux à copier dans un projet (docs/flux.md § 2). */
+export interface ModeleFlux {
+  niveau: ModeleInfo["niveau"];
+  id: string;
+  version: number;
+  flux: Flux;
 }
 
 /** Les recettes du projet et son aperçu (docs/apercu.md). */

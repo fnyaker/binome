@@ -59,7 +59,7 @@ flux échoue. `essais` (10 au plus) et `delai` se règlent sur l'étape.
 Le bouton « Flux » de la barre du canevas pose la carte (modèle `flux`, clé
 `editeurFlux` du manifeste), ou montre celle qui est déjà là. Elle liste les flux
 du projet, ce qui tourne (avec « Arrêter »), les dernières exécutions, et de quoi
-commencer : un flux vide, un modèle livré, un flux gardé pour tous les projets.
+commencer : un flux vide, ou un modèle : du projet, commun à tous, livré.
 
 Modèles livrés : écrire puis critiquer, avis croisés, tester puis corriger,
 relire les réponses d'un agent, relire avant l'envoi de code, point du matin,
@@ -69,8 +69,14 @@ un commit (`verifier` et `tester` ; si ça casse, un agent explique dans une not
 compiler puis montrer (`construire` et `montrer`, avec un agent qui corrige : Rust,
 Node, Python et tout ce que les recettes savent faire).
 
-« Garder pour tous les projets » (menu du flux) en fait un modèle personnel, que
-chaque projet peut copier.
+« Garder comme modèle du projet » et « … pour tous » (menu du flux) le rangent dans
+la bibliothèque des modèles ([modeles.md](modeles.md) § 1) ; le même nom en fait une
+nouvelle version. Un modèle est une copie : la suite ne le change pas. Pour tous
+les projets, il perd ce qui n'existe que dans le sien : les éléments du canevas
+choisis dans ses étapes, et les déclencheurs « changement d'un élément ». Copié, un
+flux dont un agent n'est pas dans le projet le confie au premier. Un flux
+d'agent pas encore validé ne devient pas un modèle. Un modèle de projet peut en
+proposer un à cocher ([modeles-de-projet.md](modeles-de-projet.md)).
 
 ## 3. L'éditeur
 
@@ -242,7 +248,9 @@ partagé, pas par l'API.
 | `POST /flux/executions/{e}/avancer` `{ etape?, tout? }` | fait partir une étape prête, ou toutes |
 | `POST /flux/avant-push?agent=` | les flux « avant l'envoi » jugent un envoi |
 | `POST /cartes/{carte}/flux` `{ nom, entree }` | `binome.flux.lancer` |
-| `GET`, `PUT /api/flux/modeles`, `DELETE /api/flux/modeles/{id}` | les modèles livrés et gardés |
+| `GET /flux/modeles` | les modèles : `[{ niveau, id, version, flux }]` |
+| `POST /flux/modeles` `{ flux, niveau }` | garde un flux comme modèle (`projet` ou `commun`) ; rend `{ id, version }` |
+| `DELETE /modeles/{niveau}/{id}` | l'oublie |
 
 `POST /api/appels/{projet}/{flux}/{secret}` est la seule route sans jeton : elle
 lance ce flux, et rien d'autre.
@@ -271,7 +279,7 @@ chaque flux au déclencheur « outil ». `lancer_flux` rend le résultat ; au-de
 | Niveau | Ce qui est vérifié |
 | --- | --- |
 | Unitaires (`binome-flux`) | lecture et écriture, vérification, gabarits, conditions, ordre des étapes, minuteurs, disposition, modèles livrés |
-| Intégration (`tests/chat/flux.rs`) | chaque sorte d'étape contre le faux harness, branches, boucles, échecs, arrêt, rejeu, pas à pas, interruption, déclencheurs, appels de l'extérieur, versions, validation, avant l'envoi, outils et API |
+| Intégration (`tests/chat/flux.rs`) | chaque sorte d'étape contre le faux harness, branches, boucles, échecs, arrêt, rejeu, pas à pas, interruption, déclencheurs, appels de l'extérieur, versions, validation, avant l'envoi, flux livrés, bibliothèque, outils et API |
 | Front (`src/flux`) | modèle, écriture dans le document, tracé, récits, lancement |
 | Navigateur (`e2e/flux.spec.ts`) | dessiner à la souris, lancer, suivre, arrêter ; tout faire sans la souris ; relire le flux d'un agent et répondre à ses questions ; lancer depuis une carte ; téléphone |
 

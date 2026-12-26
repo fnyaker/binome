@@ -340,8 +340,11 @@ describe("un flux neuf", () => {
 
   it("copié d'un modèle, il reçoit un agent là où il en manque", () => {
     const x = f([n("a", "agent"), n("b", "agent", { agent: "Léo" }), n("c", "agent", { harness: "h" }), n("d", "script", { code: "c" })]);
-    expect(confier(x, "Zoé").noeuds.map((e) => e.params)).toEqual([{ agent: "Zoé" }, { agent: "Léo" }, { harness: "h" }, { code: "c" }]);
-    expect(confier(x, undefined)).toBe(x);
+    const agents = (l: string[]) => confier(x, l).noeuds.map((e) => e.params);
+    expect(agents(["Zoé", "léo"])).toEqual([{ agent: "Zoé" }, { agent: "Léo" }, { harness: "h" }, { code: "c" }]);
+    // Léo n'est pas dans ce projet.
+    expect(agents(["Zoé"])).toEqual([{ agent: "Zoé" }, { agent: "Zoé" }, { harness: "h" }, { code: "c" }]);
+    expect(confier(x, [])).toBe(x);
   });
 });
 

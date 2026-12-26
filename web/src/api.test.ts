@@ -508,9 +508,8 @@ describe("cartes", () => {
     await api.flux.versions("p1", "f1");
     await api.flux.version("p1", "f1", 3);
     await api.flux.revenir("p1", "f1", 3, moi);
-    await api.flux.modeles();
-    await api.flux.garder(f);
-    await api.flux.oublier("a b");
+    await api.flux.modeles("p1");
+    await api.flux.garder("p1", "f1", "commun");
     const p = "/api/projects/p1/flux";
     expect(fetch.mock.calls.map(([url, i]) => [i.method, url, i.body && JSON.parse(i.body as string)])).toEqual([
       ["POST", "/api/projects/p%201/flux/verifier", f],
@@ -533,9 +532,8 @@ describe("cartes", () => {
       ["GET", `${p}/f1/versions`, undefined],
       ["GET", `${p}/f1/versions/3`, undefined],
       ["POST", `${p}/f1/versions/3/retour`, moi],
-      ["GET", "/api/flux/modeles", undefined],
-      ["PUT", "/api/flux/modeles", f],
-      ["DELETE", "/api/flux/modeles/a%20b", undefined],
+      ["GET", `${p}/modeles`, undefined],
+      ["POST", `${p}/modeles`, { flux: "f1", niveau: "commun" }],
     ]);
   });
 

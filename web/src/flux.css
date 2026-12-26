@@ -45,9 +45,10 @@ button.flux-modele {
   border-color: var(--glass-line); border-radius: var(--radius-cover); background: var(--glass-1); text-align: left; white-space: normal; font-weight: 400;
 }
 button.flux-modele:hover { background: var(--surface-2); border-color: var(--line-strong); }
-.flux-modele-garde { position: relative; }
+.flux-neufs > .etiquette { grid-column: 1 / -1; margin-top: var(--space-8); }
+.flux-modele-garde { position: relative; display: grid; }
 .flux-modele-garde .icon { position: absolute; top: var(--space-4); right: var(--space-4); }
-.flux-modele-garde .flux-modele { padding-right: 40px; }
+.flux-modele-garde:has(.icon) .flux-modele { padding-right: 40px; }
 
 /* ---- Le dessin et son panneau ---- */
 .flux-atelier { flex: 1; min-height: 0; display: flex; position: relative; overflow: hidden; border-radius: 0 0 var(--radius-card) var(--radius-card); }

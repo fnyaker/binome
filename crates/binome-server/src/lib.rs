@@ -22,7 +22,7 @@
 //! - `/api/projects/{id}/images…`, `/api/projects/{id}/captures…`, `POST /api/captures`
 //!   — images jointes et captures d'écran (voir `docs/captures.md`)
 //! - `/api/projects/{id}/code/…`          — fichiers, versions et propositions (voir `docs/code.md`)
-//! - `/api/projects/{id}/flux/…`, `/api/flux/modeles` — flux de travail (voir `docs/flux.md`)
+//! - `/api/projects/{id}/flux/…`            — flux de travail (voir `docs/flux.md`)
 //! - `/api/projects/{id}/connaissances/…` — recherche, index et mémoire (voir `docs/connaissances.md`)
 //! - `/api/projects/{id}/moments…`      — la ligne du temps d'un canevas (voir `docs/reperes.md` § 5)
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
@@ -686,12 +686,8 @@ pub fn router(state: AppState) -> Router {
             post(flux::api::lancer_de_carte),
         )
         .route(
-            "/api/flux/modeles",
-            get(flux::api::modeles).put(flux::api::garder),
-        )
-        .route(
-            "/api/flux/modeles/{modele}",
-            axum::routing::delete(flux::api::oublier),
+            "/api/projects/{id}/flux/modeles",
+            get(flux::bibliotheque::lister).post(flux::bibliotheque::garder),
         )
         .route("/api/sauvegardes", get(sauvegardes::lister))
         .route("/api/projects/{id}/sauvegardes", post(sauvegardes::faire))

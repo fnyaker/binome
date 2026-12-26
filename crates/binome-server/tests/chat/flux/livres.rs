@@ -10,7 +10,7 @@ fn livre(id: &str, dit: &[(&str, &str)]) -> Value {
         .into_iter()
         .find(|(i, _)| *i == id)
         .unwrap();
-    binome_flux::livres::confier(&mut f, "Assistant");
+    binome_flux::livres::confier(&mut f, &["Assistant".into()]);
     for (nom, texte) in dit {
         let n = f.noeuds.iter_mut().find(|n| n.nom == *nom).unwrap();
         assert!(n.params.contains_key("consigne"));

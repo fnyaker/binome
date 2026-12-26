@@ -15,6 +15,9 @@ mod versions;
 #[path = "flux/rejouer.rs"]
 mod rejouer;
 
+#[path = "flux/bibliotheque.rs"]
+mod bibliotheque;
+
 #[path = "flux/livres.rs"]
 mod livres;
 
@@ -1293,30 +1296,6 @@ async fn flows_are_checked_and_shared_between_projects() {
             .await
             .0,
         400
-    );
-    let modeles = |methode: &'static str, reste: &'static str, corps: Value| {
-        let url = format!("http://{}/api/flux/modeles{reste}", e.host);
-        async move {
-            let r = http()
-                .request(methode.parse().unwrap(), url)
-                .header("x-binome-token", TOKEN)
-                .json(&corps)
-                .send()
-                .await
-                .unwrap();
-            let statut = r.status().as_u16();
-            (statut, r.json::<Value>().await.unwrap_or_default())
-        }
-    };
-    assert_eq!(modeles("PUT", "", f).await.0, 204);
-    let (_, tous) = modeles("GET", "", Value::Null).await;
-    assert_eq!(tous["livres"].as_array().unwrap().len(), 10);
-    assert_eq!(tous["communs"][0]["id"], "a-garder");
-    assert!(tous["communs"][0]["flux"]["noeuds"][0]["id"].is_string());
-    assert_eq!(modeles("DELETE", "/a-garder", Value::Null).await.0, 204);
-    assert_eq!(
-        modeles("GET", "", Value::Null).await.1["communs"],
-        json!([])
     );
 }
 

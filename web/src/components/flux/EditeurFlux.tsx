@@ -130,6 +130,11 @@ export default function EditeurFlux(props: {
     if (p?.noeud) choisir(p.noeud);
     else if (p) setMessage({ texte: p.texte, erreur: p.grave });
   };
+  const garder = (niveau: "projet" | "commun", ou: string) =>
+    agir(async () => {
+      const { version } = await api.flux.garder(sync.projectId, id, niveau);
+      dire(version > 1 ? `Gardé, version ${version} : ${ou}` : `Gardé : ${ou}`);
+    });
   const dupliquer = () => {
     let neuf = "";
     const nom = nomLibre(props.flux.nom, listerFlux(sync.state).map((f) => f.nom));
@@ -197,10 +202,10 @@ export default function EditeurFlux(props: {
                   <Ligne nom="Versions" agir={() => setPanneau({ genre: "versions" })} />
                   <Ligne nom="Ranger les étapes" agir={() => sync.edit((d) => ranger(d, id, places), "étapes rangées")} />
                   <Ligne nom="Dupliquer" agir={dupliquer} />
-                  <Ligne
-                    nom="Garder pour tous les projets"
-                    agir={() => agir(() => api.flux.garder(nu(props.flux)), "Gardé : « Nouveau flux » le propose dans tous tes projets.")}
-                  />
+                  <Show when={!props.flux.aValider}>
+                    <Ligne nom="Garder comme modèle du projet" agir={() => garder("projet", "« Nouveau flux » le propose dans ce projet.")} />
+                    <Ligne nom="Garder comme modèle pour tous" agir={() => garder("commun", "« Nouveau flux » le propose dans tous tes projets.")} />
+                  </Show>
                   <Ligne nom="Supprimer" agir={retirer} />
                 </>
               );

@@ -12,6 +12,10 @@ toucher au modèle.
 | commun à tous les projets | `<projets>/.modeles/<id>.json` | l'humain |
 | du projet | dans son document (`modeles`), donc sauvegardé et partagé avec lui | l'humain, un agent |
 
+Un modèle est une carte, un canevas, ou un flux de travail. Les flux ont leur
+propre place à l'écran, « Nouveau flux » dans la carte Flux ([flux.md](flux.md) § 2) ;
+un flux et une carte d'un même niveau ne portent pas le même nom.
+
 Pour un même id, le modèle du projet passe avant le commun, puis le livré.
 Livrés : **Kanban**, **Tableau**, **Graphique**, **Diagramme**, **Vue 2D**, **Vue 3D**,
 **Électronique**, **Idées**, **Croquis**, **Flux** ([flux.md](flux.md)), **Aperçu**, **Navigateur**, et le canevas **Appareil électronique**.
@@ -51,6 +55,9 @@ code, laisse l'ancien dans l'historique de la carte.
 lieu d'un code : des notes, des cartes (`modele`, `titre`, `parametres`, `etat`),
 des sous-canevas et des cadres (`titre`, `plie?`, `contenu: { notes, cartes }`), posés d'un coup, en rangées qui tiennent à l'écran. Tout est vérifié
 avant d'écrire.
+
+**Un modèle de flux** a `flux` (la définition du flux) et rien d'autre. Ceux gardés
+dans `<projets>/.flux` par un Binome plus ancien sont repris à l'ouverture.
 
 ## 3. Outils des agents
 
