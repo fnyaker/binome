@@ -221,6 +221,8 @@ mod tests {
         assert_eq!(j.handoffs(None, 1).unwrap(), std::slice::from_ref(&third));
         assert_eq!(j.handoffs(None, 0).unwrap(), [third], "au moins un");
         assert!(j.handoffs(Some("a9"), 10).unwrap().is_empty());
+        assert_eq!(j.handoff(&second.id).unwrap(), Some(second));
+        assert_eq!(j.handoff("absent").unwrap(), None);
     }
 
     #[test]

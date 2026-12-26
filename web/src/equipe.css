@@ -9,6 +9,7 @@
 .equipe h4.etiquette > button { font-family: var(--font-ui); letter-spacing: normal; text-transform: none; }
 .equipe .mono { font-variant-numeric: tabular-nums; }
 .equipe-note { overflow-wrap: anywhere; }
+.equipe-page > .equipe-note { margin-top: var(--space-16); }
 
 /* ---- L'arbre : un sous-agent sous son auteur, relié à lui ---- */
 .equipe-agent { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: start; gap: var(--space-4) var(--space-12); padding: var(--space-8) 0; }
