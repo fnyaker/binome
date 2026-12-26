@@ -26,6 +26,7 @@ import {
   type Mode,
   type RangVersion,
   type Source,
+  type Vue,
   type VueGardee,
   apresVersion,
   estTexte,
@@ -37,7 +38,8 @@ import {
   vueFichierGardee,
 } from "../../fichier";
 import type { FichierApi } from "../../fichierApi";
-import { liaisonDe } from "../../liaisonCode";
+import { lignes as enLignes } from "../../differences";
+import { type Plage, liaisonDe } from "../../liaisonCode";
 import type { AgentNomme } from "../../notifier";
 import type { ProjectSync } from "../../sync";
 import type { creerAvis } from "../avisCarte";
@@ -47,6 +49,8 @@ import CodeFichier from "../CodeFichier";
 import type { ContexteEdition } from "../CodeVue";
 import Icone from "../Icone";
 import MenuBouton, { GesteMenu } from "../MenuBouton";
+import { creerAnnoter } from "./annoter";
+import Annotations, { BoutonAnnotations } from "./Annotations";
 import type { ContexteFichier } from "./contexte";
 import DocumentMd from "./DocumentMd";
 import VueImage, { Attente } from "./Image";
@@ -73,6 +77,12 @@ export interface PropsOuvert {
   occupe: () => boolean;
   onAutre: () => void;
 }
+
+/** Les fichiers où un endroit se désigne : une zone, des lignes, un instant. */
+const S_ANNOTE = new Set<Vue>(["pdf", "image", "audio", "video", "texte", "markdown", "mermaid", "html"]);
+
+/** Une ligne au-delà ne se marque plus : le début suffit. */
+const suite = (de: number, a: number) => Array.from({ length: Math.min(a - de, 500) + 1 }, (_, i) => de + i);
 
 /** Les demandes déjà servies : une carte recréée ne refait pas la dernière. */
 const servie = new WeakMap<ProjectSync, number>();
@@ -240,6 +250,8 @@ export default function Ouvert(props: PropsOuvert) {
   // ---- La page -------------------------------------------------------------------------
 
   const [barre, setBarre] = createSignal<HTMLElement>();
+  const annoter = creerAnnoter({ sync, id, chemin, agents: () => props.agents, dire, aller });
+  const annotable = () => !seule() && !version() && !diff() && !!infos()?.existe;
   const f: ContexteFichier = {
     sync,
     id,
@@ -249,6 +261,8 @@ export default function Ouvert(props: PropsOuvert) {
     infos,
     source,
     etroit: props.etroit,
+    annoter,
+    annotable,
     barre,
     seule,
     gardee,
@@ -302,6 +316,9 @@ export default function Ouvert(props: PropsOuvert) {
           </div>
         </Show>
         <span class="code-tete-gestes">
+          <Show when={annoter.liste().length > 0 || (annotable() && S_ANNOTE.has(infos().vue))}>
+            <BoutonAnnotations f={f} />
+          </Show>
           <Versions sync={sync} code={code} chemin={chemin} montree={version()?.rang ?? null} onChoisir={(r) => void choisirVersion(r)} />
           {p.children}
         </span>
@@ -336,7 +353,9 @@ export default function Ouvert(props: PropsOuvert) {
     menu: gestes,
     habit: {
       tete: Tete,
-      corps: (editeur, texte) => <CorpsTexte f={f} mode={mode()} texte={texte()} editeur={editeur} />,
+      corps: (p) => <CorpsTexte f={f} mode={mode()} texte={p.texte()} editeur={p.editeur} onChoix={p.onChoix} pied={p.pied} />,
+      annoter: (p, extrait) => void annoter.commencer({ lignes: [p.de, p.a] }, extrait),
+      annotees: () => annoter.liste().flatMap((a) => (a.etat === "ouverte" && a.ou.lignes ? suite(...a.ou.lignes) : [])),
       sansTexte: () => <SansVue f={f} mot="Ce texte est trop gros pour s'ouvrir ici." />,
     },
   };
@@ -353,7 +372,7 @@ export default function Ouvert(props: PropsOuvert) {
     return `vue ${i.vue} ${source()?.version} ${source()?.cote} ${i.vue === "html" ? mode() : ""}`;
   });
 
-  return (
+  const Montre = () => (
     <Show when={quoi()} keyed>
       {(q) => {
         if (q.startsWith("diff")) return <CodeDifference ctx={ctx} chemin={chemin} source={diff()!} />;
@@ -409,6 +428,16 @@ export default function Ouvert(props: PropsOuvert) {
       }}
     </Show>
   );
+  return (
+    <div class="fichier-cadre">
+      <div class="fichier-principal">
+        <Montre />
+      </div>
+      <Show when={annoter.ouvert()}>
+        <Annotations f={f} />
+      </Show>
+    </div>
+  );
 }
 
 function Absent(props: { chemin: string; seule: boolean; version: boolean; onAutre: () => void }) {
@@ -460,23 +489,38 @@ function Contenu(props: { f: ContexteFichier; mode: Mode }) {
   );
 }
 
-function CorpsTexte(props: { f: ContexteFichier; mode: Mode; texte: string; editeur: () => JSX.Element }) {
+function CorpsTexte(props: {
+  f: ContexteFichier;
+  mode: Mode;
+  texte: string;
+  editeur: () => JSX.Element;
+  onChoix?: (p: Plage | null) => void;
+  pied?: () => JSX.Element;
+}) {
+  onMount(() => {
+    onCleanup(props.f.annoter.poserVue({ etendue: () => ({ lignes: enLignes(props.texte).length }) }));
+  });
+  const dessin = () => props.f.infos().vue === "mermaid";
   const Rendu = () => (
-    <Show when={props.f.infos().vue === "mermaid"} fallback={<DocumentMd f={props.f} texte={props.texte} />}>
+    <Show when={dessin()} fallback={<DocumentMd f={props.f} texte={props.texte} onChoix={props.onChoix} />}>
       <VueMermaid f={props.f} texte={props.texte} />
     </Show>
   );
   return (
-    <div class="fichier-corps" data-mode={props.mode}>
-      <Show when={props.mode !== "rendu"}>
-        <div class="fichier-source">{props.editeur()}</div>
-      </Show>
-      <Show when={props.mode !== "source"}>
-        <div class="fichier-rendu">
-          <Rendu />
-        </div>
-      </Show>
-    </div>
+    <>
+      <div class="fichier-corps" data-mode={props.mode}>
+        <Show when={props.mode !== "rendu"}>
+          <div class="fichier-source">{props.editeur()}</div>
+        </Show>
+        <Show when={props.mode !== "source"}>
+          <div class="fichier-rendu">
+            <Rendu />
+          </div>
+        </Show>
+      </div>
+      {/* Un dessin n'a pas de lignes à choisir. */}
+      <Show when={props.mode !== "rendu" || !dessin()}>{props.pied?.()}</Show>
+    </>
   );
 }
 

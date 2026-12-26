@@ -92,7 +92,17 @@ export interface ContexteEdition {
   /** La carte Fichier met l'éditeur dans son propre cadre. */
   habit?: {
     tete: (p: { detail?: JSX.Element; children: JSX.Element }) => JSX.Element;
-    corps: (editeur: () => JSX.Element, texte: () => string) => JSX.Element;
+    corps: (p: {
+      editeur: () => JSX.Element;
+      texte: () => string;
+      onChoix: (p: Plage | null) => void;
+      /** Ce qui se fait des lignes choisies. */
+      pied: () => JSX.Element;
+    }) => JSX.Element;
+    /** Remplace « Commenter » ; absent : le fichier ne s'annote pas ici. */
+    annoter: (p: Plage, extrait: string) => void;
+    /** Les lignes déjà annotées. */
+    annotees: () => number[];
     /** À la place de l'éditeur : ce fichier ne se lit pas comme un texte. */
     sansTexte: () => JSX.Element;
   };

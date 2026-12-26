@@ -24,8 +24,8 @@ export interface DemandeCode {
 interface Branches {
   /** Trouve (ou pose) la carte Code, y va et y ouvre le fichier. */
   ouvrir: (chemin: string, lignes?: Plage) => void;
-  /** Joint un passage au message en cours. */
-  citer: (item: ContextItem) => void;
+  /** Joint un passage au message en cours, avec son image s'il en a une. */
+  citer: (item: ContextItem, images: File[]) => void;
   /** Ouvre le fil, prêt à écrire. */
   parler: () => void;
   /** Le réglage « Versions des fichiers » est à zéro. */
@@ -58,7 +58,7 @@ function creerLiaison() {
       branches = b;
     },
     ouvrir: (chemin: string, lignes?: Plage) => branches?.ouvrir(chemin, lignes),
-    citer: (item: ContextItem) => branches?.citer(item),
+    citer: (item: ContextItem, images: File[] = []) => branches?.citer(item, images),
     enCarte: (chemin: string, endroit?: Endroit) => branches?.enCarte(chemin, endroit),
     modele: (id: string, chemin: string, pres?: string) => branches?.modele(id, chemin, pres),
     parler: () => branches?.parler(),

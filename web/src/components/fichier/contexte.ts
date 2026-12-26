@@ -6,6 +6,7 @@ import type { CodeApi } from "../../codeApi";
 import type { Endroit, Infos, Source, VueGardee } from "../../fichier";
 import type { FichierApi } from "../../fichierApi";
 import type { ProjectSync } from "../../sync";
+import type { Annoter } from "./annoter";
 
 export interface ContexteFichier {
   sync: ProjectSync;
@@ -17,6 +18,9 @@ export interface ContexteFichier {
   infos: () => Infos;
   source: () => Source | null;
   etroit: () => boolean;
+  annoter: Annoter;
+  /** Le fichier du disque s'annote ; une version ou un projet en lecture seule, non. */
+  annotable: () => boolean;
   /** Où les vues rangent leurs commandes. */
   barre: () => HTMLElement | undefined;
   seule: () => boolean;

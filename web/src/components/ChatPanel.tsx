@@ -24,6 +24,7 @@ import type { AvisAttendu } from "../apercu";
 import { etroite } from "../ecran";
 import { etapes, outilsDe, texteDe } from "../activite";
 import { lireCitation } from "../code";
+import { lireEtiquette } from "../annotations";
 import { liaisonDe } from "../liaisonCode";
 import { listerFlux } from "../flux/modele";
 import { commandesDe, commandesFlux, completeCommand, insertCommand } from "../contexte";
@@ -215,22 +216,25 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
         <div class="context-chips" aria-label="Contexte joint">
           <For each={m().context}>
             {(c) => {
-              const cite = c.kind === "code" ? lireCitation(c.title) : null;
+              const lignes = c.kind === "code" ? lireCitation(c.title) : null;
+              const endroit = c.kind === "code" && !lignes ? lireEtiquette(c.title) : null;
+              const l = liaisonDe(props.sync);
+              const ouvrir = lignes ? () => l.ouvrir(lignes.chemin, lignes) : endroit && (() => l.enCarte(endroit.chemin, endroit.endroit));
               return (
                 <Show
-                  when={cite}
+                  when={ouvrir}
                   fallback={
                     <span class="context-chip" data-kind={c.kind} title={contextPreview(c.text)}>
                       {c.title}
                     </span>
                   }
                 >
-                  {(p) => (
+                  {(o) => (
                     <button
                       class="context-chip"
                       data-kind="code"
                       title={contextPreview(c.text)}
-                      onClick={() => liaisonDe(props.sync).ouvrir(p().chemin, p())}
+                      onClick={() => o()()}
                     >
                       {c.title}
                     </button>
@@ -256,7 +260,7 @@ export default function ChatPanel(props: {
   open: boolean;
   onToggle: () => void;
   /** Demande « Demander à l'agent » : éléments à joindre ; `n` change à chaque demande. */
-  attach?: { n: number; items: ContextItem[] } | null;
+  attach?: { n: number; items: ContextItem[]; images?: File[] } | null;
   /** Les avis que des agents attendent sur l'aperçu. */
   avis: AvisAttendu[];
   onVoirApercu: (a: AvisAttendu) => void;
@@ -356,6 +360,7 @@ export default function ChatPanel(props: {
         const items = props.attach?.items;
         if (!items) return;
         setContext((cur) => [...cur.filter((c) => !items.some((i) => i.id === c.id)), ...items]);
+        if (props.attach?.images?.length) void captures.joindre(props.attach.images);
         // Le champ n'existe qu'une fois le panneau ouvert.
         queueMicrotask(() => input?.focus());
       },

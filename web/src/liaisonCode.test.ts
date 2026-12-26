@@ -30,7 +30,7 @@ describe("le lien entre le fil et la carte Code", () => {
     l.ouvrir("a", { de: 1, a: 2 });
     l.citer(item);
     expect(branches.ouvrir.mock.calls).toEqual([["a", { de: 1, a: 2 }]]);
-    expect(branches.citer.mock.calls).toEqual([[item]]);
+    expect(branches.citer.mock.calls).toEqual([[item, []]]);
     l.parler();
     expect(branches.parler).toHaveBeenCalledTimes(1);
     expect(l.sansHistorique()).toBe(true);

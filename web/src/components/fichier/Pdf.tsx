@@ -3,15 +3,22 @@
 
 import type { PDFDocumentLoadingTask } from "pdfjs-dist";
 import type { EventBus, PDFFindController, PDFLinkService, PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs";
-import { Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { Portal } from "solid-js/web";
 
+import { type Lieu, type Morceau, coupe, texteDansZone } from "../../annotations";
 import { nomDe } from "../../code";
 import { type Zoom, cran } from "../../loupe";
 import Icone from "../Icone";
 import { type ContexteFichier, creerPlace } from "./contexte";
+import { COTE_MAX, enPng } from "./decoupe";
 import { Attente } from "./Image";
 import { BarreOutils, Bouton, CommandesZoom, Rien, Telecharger, toucheZoom } from "./Outils";
 import { chargerPdfjs, ouvrirPdf } from "./pdfjs";
+import { BoutonAnnoter, InviteTrace, Zones, creerTrace } from "./Zones";
+
+/** Une zone se découpe à cette échelle : assez pour lire les petits caractères. */
+const NETTETE = 3;
 
 interface Place {
   pageNumber: number;
@@ -98,7 +105,14 @@ export default function VuePdf(props: { f: ContexteFichier }) {
       removePageBorders: true,
     });
     liens.setViewer(vue);
+    bus.on("pagerendered", ({ pageNumber: n, source: s }: { pageNumber: number; source: { div: HTMLElement } }) => {
+      // Une page redessinée jette ce qu'elle ne connaît pas : le calque s'y remet.
+      const calque = calques().get(n) ?? Object.assign(document.createElement("div"), { className: "fichier-calque" });
+      s.div.append(calque);
+      if (!calques().has(n)) setCalques((c) => new Map(c).set(n, calque));
+    });
     bus.on("pagesinit", () => {
+      setCalques(new Map());
       vue!.currentScaleValue = enPdfjs(zoom());
       if (place) allerA(place);
       pose = false;
@@ -138,6 +152,37 @@ export default function VuePdf(props: { f: ContexteFichier }) {
     liens?.setDocument(null as never);
     void tache?.destroy();
   });
+
+  // ---- Annoter -----------------------------------------------------------------------
+
+  const [calques, setCalques] = createSignal<ReadonlyMap<number, HTMLElement>>(new Map());
+  const trace = creerTrace(f, (e) => {
+    const el = (e.target as Element).closest<HTMLElement>(".page");
+    return el && { el, page: Number(el.dataset.pageNumber) };
+  });
+  const laPage = async (ou: Lieu) => (await tache!.promise).getPage(ou.page ?? 1);
+  const extrait = async (ou: Lieu) => {
+    const [p, { pdfjs }] = [await laPage(ou), await chargerPdfjs()];
+    const { width, height, transform } = p.getViewport({ scale: 1 });
+    const { items } = await p.getTextContent();
+    const morceaux = items.flatMap((i): Morceau[] => {
+      if (!("str" in i) || !i.str.trim()) return [];
+      const m = pdfjs.Util.transform(transform, i.transform);
+      return [{ x: m[4] / width, y: (m[5] - i.height) / height, w: i.width / width, h: i.height / height, texte: i.str }];
+    });
+    return texteDansZone(morceaux, ou.zone);
+  };
+  const image = async (ou: Lieu) => {
+    const p = await laPage(ou);
+    const { width, height } = p.getViewport({ scale: 1 });
+    const nette = coupe(ou.zone, width * NETTETE, height * NETTETE, COTE_MAX);
+    const scale = (NETTETE * nette.L) / nette.w;
+    const r = coupe(ou.zone, width * scale, height * scale, COTE_MAX);
+    const canvas = Object.assign(document.createElement("canvas"), { width: r.L, height: r.H });
+    await p.render({ canvas, viewport: p.getViewport({ scale, offsetX: -r.x, offsetY: -r.y }) }).promise;
+    return enPng(canvas);
+  };
+  onMount(() => onCleanup(f.annoter.poserVue({ etendue: () => ({ pages: pages() || undefined }), extrait, image })));
 
   // ---- Page et zoom ------------------------------------------------------------------
 
@@ -235,6 +280,7 @@ export default function VuePdf(props: { f: ContexteFichier }) {
           </span>
           <CommandesZoom echelle={echelle()} zoom={zoom()} onCran={parCran} onZoom={regler} />
           <Bouton nom="recherche" libelle="Chercher dans le texte" touche="Ctrl+F" actif={cherche()} onClick={() => (cherche() ? fermerRecherche() : ouvrirRecherche())} />
+          <BoutonAnnoter f={f} />
         </Show>
       </BarreOutils>
       <Show when={cherche()}>
@@ -269,6 +315,7 @@ export default function VuePdf(props: { f: ContexteFichier }) {
           <Bouton nom="fermer" libelle="Fermer la recherche" onClick={fermerRecherche} />
         </div>
       </Show>
+      <InviteTrace f={f} tout="Toute la page" lieu={() => ({ page: page() })} />
       <Show when={erreur()}>
         <Attente erreur={erreur()} onReessayer={() => void ouvrir()} />
       </Show>
@@ -284,9 +331,28 @@ export default function VuePdf(props: { f: ContexteFichier }) {
       </Show>
       {/* La visionneuse veut un conteneur posé en absolu, toujours là. */}
       <div class="fichier-pdf" hidden={pages() === 0}>
-        <div ref={scene} class="fichier-scene" role="region" aria-label={`Pages de ${nomDe(f.chemin)}`} tabindex="0" on:keydown={surTouche}>
+        <div
+          ref={scene}
+          class="fichier-scene"
+          classList={{ trace: f.annoter.trace() }}
+          role="region"
+          aria-label={`Pages de ${nomDe(f.chemin)}`}
+          tabindex="0"
+          on:keydown={surTouche}
+          onPointerDown={trace.appui}
+          onPointerMove={trace.trait}
+          onPointerUp={trace.lache}
+          onPointerCancel={trace.fin}
+        >
           <div class="pdfViewer" />
         </div>
+        <For each={[...calques().keys()]}>
+          {(n) => (
+            <Portal mount={calques().get(n)!}>
+              <Zones f={f} page={n} tracee={trace.tracee()} />
+            </Portal>
+          )}
+        </For>
       </div>
     </>
   );

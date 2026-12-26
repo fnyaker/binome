@@ -4,18 +4,45 @@
 
 import { For, Index, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from "solid-js";
 
+import { lignesDuDocument } from "../../annotations";
 import { langueDe } from "../../code";
 import { type BlocDoc, type BlocSimple, lireDocument } from "../../documentMd";
 import { lienDe } from "../../fichier";
+import type { Plage } from "../../liaisonCode";
 import type { Inline } from "../../markdown";
 import { type Jeton, colorer } from "../editeurCode";
 import { type ContexteFichier, creerPlace } from "./contexte";
 import { DessinDansDocument } from "./Mermaid";
 
-export default function DocumentMd(props: { f: ContexteFichier; texte: string }) {
+export default function DocumentMd(props: { f: ContexteFichier; texte: string; onChoix?: (p: Plage | null) => void }) {
   const { f } = props;
   const blocs = createMemo(() => lireDocument(props.texte));
   let scene!: HTMLDivElement;
+  const lignes = () => [...scene.querySelectorAll<HTMLElement>("[data-ligne]")];
+  // Un passage choisi vaut pour les lignes de ses blocs : elles se citent et s'annotent.
+  const surChoix = () => {
+    const s = document.getSelection();
+    if (!props.onChoix || !s?.anchorNode || !s.focusNode || !scene.contains(s.anchorNode)) return;
+    const debut = (n: Node) => Number((n instanceof Element ? n : n.parentElement)?.closest<HTMLElement>("[data-ligne]")?.dataset.ligne ?? 0);
+    const [un, autre] = [debut(s.anchorNode), debut(s.focusNode)];
+    props.onChoix(s.isCollapsed || !un || !autre ? null : lignesDuDocument(lignes().map((e) => Number(e.dataset.ligne)), un, autre, props.texte));
+  };
+  document.addEventListener("selectionchange", surChoix);
+  onCleanup(() => {
+    document.removeEventListener("selectionchange", surChoix);
+    props.onChoix?.(null);
+  });
+  createEffect(() => {
+    blocs();
+    const la = f.source() ? [] : f.annoter.liste().flatMap((a) => (a.etat === "ouverte" && a.ou.lignes ? [a.ou.lignes] : []));
+    queueMicrotask(() => {
+      const l = lignes();
+      l.forEach((e, i) => {
+        const [de, a] = [Number(e.dataset.ligne), Number(l[i + 1]?.dataset.ligne ?? Infinity)];
+        e.classList.toggle("annotee", la.some(([x, y]) => x < a && y >= de));
+      });
+    });
+  });
   const allerAncre = (ancre: string) =>
     [...scene.querySelectorAll<HTMLElement>("[data-ancre]")].find((e) => e.dataset.ancre === ancre)?.scrollIntoView({ block: "start" });
   const allerLigne = (ligne: number) => {

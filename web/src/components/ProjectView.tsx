@@ -67,7 +67,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
 
   // Sélection du canevas, partagée avec « Demander à l'agent ».
   const [selected, setSelected] = createSignal<string | null>(null);
-  const [attach, setAttach] = createSignal<{ n: number; items: ContextItem[] } | null>(null);
+  const [attach, setAttach] = createSignal<{ n: number; items: ContextItem[]; images?: File[] } | null>(null);
   const ask = (ids: string[]) => {
     const items = contextFromSelection(st, ids);
     if (items.length === 0) return;
@@ -132,10 +132,10 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       poseEnCours = false;
     }
   };
-  const joindre = (items: ContextItem[]) => {
+  const joindre = (items: ContextItem[], images: File[] = []) => {
     if (etroite()) allerA("fil");
     setChatOpen(true);
-    setAttach((a) => ({ n: (a?.n ?? 0) + 1, items }));
+    setAttach((a) => ({ n: (a?.n ?? 0) + 1, items, images }));
   };
   /** La carte de ce modèle livré qui montre déjà ce fichier. */
   const carteModele = (id: string, chemin: string) =>
@@ -157,7 +157,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       ),
     modele: (id, chemin, pres) =>
       ouvrirCarte(() => carteModele(id, chemin) ?? poserModele(id, { parametres: { fichier: chemin }, titre: nomDe(chemin) }, pres)),
-    citer: (item) => joindre([item]),
+    citer: (item, images) => joindre([item], images),
     parler: () => joindre([]),
     sansHistorique: () => (info()?.codeHistory ?? reglages()?.codeHistory) === 0,
   });

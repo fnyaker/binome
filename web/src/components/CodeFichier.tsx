@@ -134,9 +134,22 @@ export default function CodeFichier(props: {
     ctx.dire("Les deux versions sont réunies : relis, puis enregistre.");
   };
 
+  const Editeur = () => (
+    <CodeEditeur
+      chemin={chemin}
+      texte={texte()}
+      lectureSeule={seule()}
+      onChange={changer}
+      onChoix={setChoix}
+      viser={props.viser}
+      reperes={ctx.habit?.annotees()}
+      ref={(v) => (vue = v)}
+    />
+  );
+  const Pied = () => <CodeLignes ctx={ctx} chemin={chemin} texte={texte()} choix={choix()} dernier={disque()?.dernier ?? null} />;
+
   // ---- Au clavier -------------------------------------------------------------------
 
-  const corps = ctx.habit?.corps ?? ((editeur) => editeur());
   let racine!: HTMLDivElement;
   const surTouche = async (e: KeyboardEvent) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
@@ -265,22 +278,11 @@ export default function CodeFichier(props: {
           />
         </Match>
         <Match when={ouvert() || (absent() && brouillon())}>
-          {corps(
-            () => (
-              <>
-                <CodeEditeur
-                  chemin={chemin}
-                  texte={texte()}
-                  lectureSeule={seule()}
-                  onChange={changer}
-                  onChoix={setChoix}
-                  viser={props.viser}
-                  ref={(v) => (vue = v)}
-                />
-                <CodeLignes ctx={ctx} chemin={chemin} texte={texte()} choix={choix()} dernier={disque()?.dernier ?? null} />
-              </>
-            ),
-            texte,
+          {ctx.habit?.corps({ editeur: Editeur, texte, onChoix: setChoix, pied: Pied }) ?? (
+            <>
+              <Editeur />
+              <Pied />
+            </>
           )}
         </Match>
         <Match when={disque()}>{(f) => ctx.habit?.sansTexte() ?? <SansTexte ctx={ctx} fichier={f()} />}</Match>

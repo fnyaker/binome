@@ -1,11 +1,15 @@
 // Un son ou une vidéo (docs/fichier.md § 1). Le lecteur lit par morceaux ; un
 // fichier réécrit reprend au même instant.
 
-import { Show, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 
 import { nomDe } from "../../code";
+import { instantLu } from "../../fichier";
+import type { Lieu } from "../../annotations";
 import type { ContexteFichier } from "./contexte";
-import { Rien, Telecharger } from "./Outils";
+import { decouper } from "./decoupe";
+import Icone from "../Icone";
+import { BarreOutils, Rien, Telecharger } from "./Outils";
 
 /** L'instant se garde au plus toutes les secondes. */
 const PAS_S = 1;
@@ -26,16 +30,38 @@ export default function VueMedia(props: { f: ContexteFichier }) {
     const s = f.endroit()?.endroit.instant;
     if (s !== undefined) aller(s);
   }));
+  const [ici, setIci] = createSignal(instant);
+  /** L'image de la vidéo à cet instant. */
+  const image = async (ou: Lieu) => {
+    lecteur.pause();
+    if (ou.instant !== undefined && Math.abs(lecteur.currentTime - ou.instant) > 0.05) {
+      const arrive = new Promise((ok) => lecteur.addEventListener("seeked", ok, { once: true }));
+      lecteur.currentTime = ou.instant;
+      await arrive;
+    }
+    const v = lecteur as HTMLVideoElement;
+    return v.videoWidth ? decouper(v, v.videoWidth, v.videoHeight) : null;
+  };
+  onMount(() => {
+    const duree = () => (Number.isFinite(lecteur.duration) ? lecteur.duration : undefined);
+    onCleanup(f.annoter.poserVue({ etendue: () => ({ duree: duree() }), ...(video && { image }) }));
+  });
+  const annoterIci = () => {
+    lecteur.pause();
+    void f.annoter.commencer({ instant: Math.round(lecteur.currentTime * 10) / 10 }, "");
+  };
   const communs = {
     controls: true,
     preload: "metadata" as const,
     "aria-label": nomDe(f.chemin),
     onLoadedMetadata: () => instant > 0 && (lecteur.currentTime = Math.min(instant, lecteur.duration || instant)),
     onTimeUpdate: () => {
+      setIci(lecteur.currentTime);
       if (Math.abs(lecteur.currentTime - instant) < PAS_S) return;
       instant = lecteur.currentTime;
       f.garder({ instant });
     },
+    onSeeked: () => setIci(lecteur.currentTime),
     onError: () => setIllisible(true),
   };
   onCleanup(() => {
@@ -54,6 +80,14 @@ export default function VueMedia(props: { f: ContexteFichier }) {
         </Rien>
       }
     >
+      <Show when={f.annotable()}>
+        <BarreOutils f={f}>
+          <button class="court" onClick={annoterIci}>
+            <Icone nom="crayon" taille={14} />
+            Annoter à {instantLu(ici())}
+          </button>
+        </BarreOutils>
+      </Show>
       <div class="fichier-scene fichier-media" classList={{ son: !video }}>
         <Show when={video} fallback={<audio ref={(e) => (lecteur = e)} src={src()} {...communs} />}>
           <video ref={(e) => (lecteur = e)} src={src()} playsinline {...communs} />

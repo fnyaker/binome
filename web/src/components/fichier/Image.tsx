@@ -2,13 +2,16 @@
 // de près ; elle se déplace au doigt, à la souris ou à la molette. Un SVG reste
 // dans une balise <img> : le navigateur n'y lance rien et n'y charge rien.
 
-import { type JSX, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 
+import type { Lieu } from "../../annotations";
 import { nomDe } from "../../code";
 import { type Taille, type Zoom, cran, echelleDe, recentrer } from "../../loupe";
 import { Echec } from "../CodeDifference";
 import { type ContexteFichier, creerPlace } from "./contexte";
+import { decouper } from "./decoupe";
 import { BarreOutils, CommandesZoom, Rien, toucheZoom } from "./Outils";
+import { BoutonAnnoter, InviteTrace, Zones, creerTrace } from "./Zones";
 
 /** Les octets du fichier en adresse d'image, relus quand il change ; l'ancienne
  * reste en attendant. */
@@ -42,7 +45,7 @@ export default function VueImage(props: { f: ContexteFichier }) {
   const a = creerAdresse(props.f);
   return (
     <Show when={a.adresse()} fallback={<Attente erreur={a.erreur()} onReessayer={() => void a.lire()} />}>
-      {(src) => <Loupe f={props.f} src={src()} alt={nomDe(props.f.chemin)} />}
+      {(src) => <Loupe f={props.f} src={src()} alt={nomDe(props.f.chemin)} annotable />}
     </Show>
   );
 }
@@ -59,7 +62,7 @@ export function Attente(props: { erreur: string | null; onReessayer: () => void 
 const MARGE = 32;
 
 /** Une image à regarder de près. Son zoom et sa place se gardent. */
-export function Loupe(props: { f: ContexteFichier; src: string; alt: string; uni?: boolean; children?: JSX.Element }) {
+export function Loupe(props: { f: ContexteFichier; src: string; alt: string; uni?: boolean; annotable?: boolean }) {
   const { f } = props;
   const depart = f.gardee();
   const [zoom, setZoom] = createSignal<Zoom | undefined>(depart.zoom);
@@ -96,9 +99,25 @@ export function Loupe(props: { f: ContexteFichier; src: string; alt: string; uni
   const retenir = creerPlace(f);
   const surDefilement = () => placee && retenir({ x: scene.scrollLeft, y: scene.scrollTop });
 
+  // ---- Annoter ---------------------------------------------------------------------
+
+  const trace = creerTrace(f, () => {
+    const el = scene.querySelector<HTMLElement>(".fichier-papier");
+    return el && { el };
+  });
+  onMount(() => {
+    if (!props.annotable) return;
+    const image = async (ou: Lieu) => {
+      const i = scene.querySelector("img");
+      return i && decouper(i, i.naturalWidth || 300, i.naturalHeight || 150, ou.zone);
+    };
+    onCleanup(f.annoter.poserVue({ etendue: () => ({}), image }));
+  });
+
   // Tirer l'image à la souris ; au doigt, le navigateur la fait défiler.
   let tire: { x: number; y: number } | null = null;
   const surAppui = (e: PointerEvent) => {
+    if (props.annotable && trace.appui(e)) return;
     if (e.button !== 0 || e.pointerType === "touch" || e.target !== scene.querySelector("img")) return;
     tire = { x: e.clientX, y: e.clientY };
     scene.setPointerCapture(e.pointerId);
@@ -106,6 +125,7 @@ export function Loupe(props: { f: ContexteFichier; src: string; alt: string; uni
     e.preventDefault();
   };
   const surTrait = (e: PointerEvent) => {
+    trace.trait(e);
     if (!tire) return;
     // Le canevas peut être zoomé : un pixel de l'écran n'est pas un pixel de la carte.
     const k = scene.getBoundingClientRect().width / scene.offsetWidth || 1;
@@ -123,6 +143,9 @@ export function Loupe(props: { f: ContexteFichier; src: string; alt: string; uni
     <>
       <BarreOutils f={f}>
         <CommandesZoom echelle={echelle()} zoom={zoom()} onCran={parCran} onZoom={(z) => regler(z)} />
+        <Show when={props.annotable && !illisible()}>
+          <BoutonAnnoter f={f} />
+        </Show>
         <Show when={image()}>
           {(t) => (
             <span class="fichier-detail mono" title="Taille de l'image, en pixels">
@@ -131,10 +154,13 @@ export function Loupe(props: { f: ContexteFichier; src: string; alt: string; uni
           )}
         </Show>
       </BarreOutils>
+      <Show when={props.annotable}>
+        <InviteTrace f={f} tout="Toute l'image" lieu={() => ({})} />
+      </Show>
       <div
         ref={scene}
         class="fichier-scene fichier-image"
-        classList={{ tirable: agrandissable(), uni: props.uni }}
+        classList={{ tirable: agrandissable(), uni: props.uni, trace: props.annotable && f.annoter.trace() }}
         role="region"
         aria-label={`Image ${props.alt}`}
         tabindex="0"
@@ -142,8 +168,8 @@ export function Loupe(props: { f: ContexteFichier; src: string; alt: string; uni
         onScroll={surDefilement}
         onPointerDown={surAppui}
         onPointerMove={surTrait}
-        onPointerUp={() => (tire = null)}
-        onPointerCancel={() => (tire = null)}
+        onPointerUp={() => ((tire = null), trace.lache())}
+        onPointerCancel={() => ((tire = null), trace.fin())}
         onDblClick={(e) => regler(echelle() < 1 ? 1 : zoom() === "page" || !zoom() ? 2 : "page", pointDe(e))}
       >
         <Show
@@ -167,7 +193,9 @@ export function Loupe(props: { f: ContexteFichier; src: string; alt: string; uni
               }}
               onError={() => setIllisible(true)}
             />
-            {props.children}
+            <Show when={props.annotable && image()}>
+              <Zones f={f} tracee={trace.tracee()} />
+            </Show>
           </div>
         </Show>
       </div>

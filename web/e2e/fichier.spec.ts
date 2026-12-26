@@ -1,4 +1,4 @@
-import { type Page, expect, test } from "@playwright/test";
+import { type Locator, type Page, expect, test } from "@playwright/test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -251,6 +251,111 @@ test("un fichier absent s'attend, un diagramme se dessine, le reste se télécha
   await expect(b.getByText("4 o")).toBeVisible();
   const [recu] = await Promise.all([page.waitForEvent("download"), b.getByRole("button", { name: "Télécharger" }).click()]);
   expect(recu.suggestedFilename()).toBe("x.bin");
+});
+
+/** Tire une zone sur un élément, d'un coin à l'autre (de 0 à 1). */
+async function tracer(page: Page, cible: Locator, [x1, y1]: number[], [x2, y2]: number[]) {
+  const b = (await cible.boundingBox())!;
+  await page.mouse.move(b.x + b.width * x1, b.y + b.height * y1);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width * x2, b.y + b.height * y2, { steps: 4 });
+  await page.mouse.up();
+}
+
+test("une zone de PDF s'annote, s'envoie avec son image, reçoit une réponse, se résout et s'efface", async ({ page }) => {
+  const p = await projet(page, "Fichier annoté", { "rapport.pdf": pdf(["Essai 1", "Essai 2", "Essai 3"]) });
+  const c = await poser(page, p.id, "rapport.pdf");
+  await expect(c.locator(".textLayer").first()).toContainText("Essai 1");
+  await c.getByRole("button", { name: "Annoter une zone" }).click();
+  await page.keyboard.press("Escape");
+  await expect(c.getByText("Trace un cadre")).toHaveCount(0);
+  await c.getByRole("button", { name: "Annoter une zone" }).click();
+  await tracer(page, c.locator(".page").first(), [0.05, 0.1], [0.6, 0.2]);
+  await expect(c.locator(".nouvelle blockquote")).toHaveText("Essai 1");
+  await expect(c.getByRole("button", { name: "Garder" })).toBeDisabled();
+  await c.getByLabel("Ta remarque").fill("Titre à revoir");
+  await c.getByLabel("Ta remarque").press("Control+Enter");
+  const zone = c.getByRole("button", { name: "Annotation : Titre à revoir" });
+  await expect(zone).toBeVisible();
+  await expect(c.getByRole("button", { name: "Annotations (1)" })).toBeVisible();
+
+  // Elle reste après un rechargement, un zoom et une réécriture du fichier.
+  await page.reload();
+  await expect(zone).toBeVisible();
+  await c.getByRole("button", { name: "Zoom avant" }).click();
+  await expect(zone).toBeVisible();
+  await zone.click();
+  const une = c.locator("[data-id-annotation]");
+  await une.getByRole("button", { name: "Modifier" }).click();
+  await une.getByLabel("Ta remarque").fill("Titre à raccourcir");
+  await une.getByRole("button", { name: "Garder" }).click();
+  await expect(une.getByText("Titre à raccourcir")).toBeVisible();
+
+  await une.getByRole("button", { name: /^Envoyer à/ }).click();
+  const envoye = page.locator(".context-chip", { hasText: "rapport.pdf p.1" });
+  await expect(envoye).toBeVisible();
+  await expect(page.locator('[aria-label="Images jointes"] img').first()).toBeVisible();
+  await expect(page.getByText(/Contexte : 1 élément/)).toBeVisible();
+
+  const id = await une.getAttribute("data-id-annotation");
+  await envoyer(page, `outil:json repondre_annotation ${JSON.stringify({ id, message: "Raccourci.", resoudre: true })}`);
+  await expect(c.getByRole("button", { name: "Annotations", exact: true })).toBeVisible();
+  await expect(une.getByText("Raccourci.")).toBeVisible();
+  await une.getByRole("button", { name: "Rouvrir" }).click();
+  await une.getByRole("button", { name: "Effacer" }).click();
+  await expect(une).toHaveCount(0);
+  await expect(c.locator(".fichier-zone")).toHaveCount(0);
+  await c.getByRole("button", { name: "Annuler" }).click();
+  await expect(une.getByText("Raccourci.")).toBeVisible();
+
+  // La pastille ramène à la page.
+  await c.getByLabel("Page", { exact: true }).fill("3");
+  await c.getByLabel("Page", { exact: true }).press("Enter");
+  await expect(c.locator(".textLayer", { hasText: "Essai 3" })).toBeInViewport();
+  await envoye.click();
+  await expect(c.locator(".textLayer", { hasText: "Essai 1" })).toBeInViewport();
+});
+
+test("une page disparue rend son annotation ancienne", async ({ page }) => {
+  const p = await projet(page, "Fichier raccourci", { "rapport.pdf": pdf(["Essai 1", "Essai 2"]) });
+  const c = await poser(page, p.id, "rapport.pdf");
+  await expect(c.locator(".textLayer").first()).toContainText("Essai 1");
+  await c.getByLabel("Page", { exact: true }).fill("2");
+  await c.getByLabel("Page", { exact: true }).press("Enter");
+  await c.getByRole("button", { name: "Annoter une zone" }).click();
+  await c.getByRole("button", { name: "Toute la page" }).click();
+  await c.getByLabel("Ta remarque").fill("Une page de trop");
+  await c.getByRole("button", { name: "Garder" }).click();
+  await expect(c.getByText("ancienne version")).toHaveCount(0);
+  p.ecrire("rapport.pdf", pdf(["Seule"]));
+  await expect(c.getByText("ancienne version")).toBeVisible();
+  await expect(c.getByText("Une page de trop")).toBeVisible();
+});
+
+test("une image et un passage de document se citent dans le fil ; les lignes s'annotent", async ({ page }) => {
+  const p = await projet(page, "Fichier cité", { "plan.svg": svg("navy"), "a.md": "# Un\n\ndeux\n\ntrois\n" });
+  const c = await poser(page, p.id, "plan.svg");
+  await expect(c.locator(".fichier-papier img")).toBeVisible();
+  await c.getByRole("button", { name: "Annoter une zone" }).click();
+  await tracer(page, c.locator(".fichier-papier"), [0.2, 0.2], [0.6, 0.6]);
+  await c.getByRole("button", { name: "Citer dans le fil" }).click();
+  await expect(page.locator(".pending .context-chip")).toContainText("plan.svg (zone)");
+  await expect(page.locator(".images-jointes img")).toBeVisible();
+  // Cet agent ne lit pas les images : elle bloquerait la suite.
+  await page.locator(".images-jointes").getByRole("button", { name: /^Retirer/ }).click();
+  // Citer n'annote pas.
+  await expect(c.getByText("Rien d'annoté.")).toBeVisible();
+
+  const d = await poser(page, p.id, "a.md", 700);
+  await d.locator(".md-document p", { hasText: "deux" }).selectText();
+  await d.getByRole("button", { name: "Annoter", exact: true }).click();
+  await d.getByLabel("Ta remarque").fill("Pourquoi deux ?");
+  await d.getByRole("button", { name: "Garder" }).click();
+  await expect(d.locator(".md-document .annotee")).toHaveText("deux");
+  await d.getByRole("button", { name: "Source" }).click();
+  await expect(d.locator(".cm-line.annotee")).toHaveText("deux");
+  await envoyer(page, `outil:json annotations ${JSON.stringify({ chemin: "a.md" })}`);
+  await expect(page.getByText(/Pourquoi deux \?/).last()).toBeVisible();
 });
 
 test.describe("au téléphone", () => {
