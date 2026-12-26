@@ -71,6 +71,8 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Voix : modèle (`voiceModel`) | `auto` | oui | non |
 | Voix : langue (`voiceLanguage`) | `auto` | oui | non |
 | Voix : envoi automatique (`voiceAutoSend`) | `false` | oui | non |
+| Lecture à voix haute (`speech`, `speechVoice`, `speechSpeed`) | `button`, `auto`, 100 | oui | oui |
+| Langue lue, réponses lues (`speechLanguage`, `voiceReply`) | `auto`, `false` | oui | non |
 | Voix : maintenir pour parler (`voiceShortcut`) | `Ctrl+Space` | non | non |
 | Dossier des modèles (`modelsDir`) | `null` (`~/Binome/modeles`) | non | non |
 | Consigne des agents (`agentGuidance`, 20 000 caractères au plus, voir [conversation.md](conversation.md)) | vide : le texte de Binome | oui | oui |

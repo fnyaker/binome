@@ -60,8 +60,9 @@ remplace ou hérite de l'application.
 
 Au niveau de l'agent, ces réglages n'ont pas de sens : le champ du fil
 s'adresse à un ou plusieurs agents à la fois. Un agent qui les porte est refusé
-à l'enregistrement (« le réglage voiceEngine n'existe pas pour un agent »). Ils
-en auront avec la voix des agents (chantier 6).
+à l'enregistrement (« le réglage voiceEngine n'existe pas pour un agent »). Un
+agent peut en revanche avoir sa voix et sa vitesse de lecture
+([lecture.md](lecture.md)).
 
 Vérifications : `voiceLanguage` vaut `auto` ou deux ou trois lettres
 minuscules ; `voiceModel` vaut `auto` ou un identifiant (lettres minuscules,
@@ -110,6 +111,7 @@ Hugging Face (l'empreinte LFS est le SHA-256 du fichier) :
 Le même catalogue porte un modèle qui n'a rien à voir avec la voix : Granite Embedding 97M multilingue R2
 (`granite-embedding-97m-r2`, moteur `granite`, usage `sens`, 220 Mo, Apache-2.0), pour la recherche par le sens
 ([connaissances.md](connaissances.md)). Il s'installe et se retire de même ; il ne se choisit ni pour dicter, ni pour lire.
+Il porte aussi la voix qui lit les messages, Supertonic 3 ([lecture.md](lecture.md)).
 
 Parakeet prend `encoder-model.int8.onnx`, `decoder_joint-model.int8.onnx` et
 `vocab.txt` (révision `2b137cc` de `istupakov/parakeet-tdt-0.6b-v3-onnx`).
@@ -135,7 +137,7 @@ moteurs, avec ONNX Runtime téléchargé). Un moteur absent de la compilation,
 ou ONNX Runtime introuvable, rend ses modèles « non utilisables » avec la
 raison ; ils restent installables.
 
-### Gestionnaire (partagé avec le chantier 6)
+### Gestionnaire
 
 - Rangement : `<dossier des modèles>/<id>/<fichier>`, le dossier étant
   `modelsDir` ou `~/Binome/modeles`.
@@ -168,7 +170,7 @@ par… » sur un enregistrement vide) :
 
 Les segments de parole sont regroupés en morceaux de 30 secondes au plus (un
 segment plus long est coupé). Cette détection est aussi la base du mode
-conversation du chantier 6 (micro ouvert, phrases découpées sans bouton).
+conversation (micro ouvert, phrases découpées sans bouton).
 
 ## 6. API
 
@@ -179,13 +181,16 @@ Toutes les routes exigent le jeton de session.
 
 ```ts
 type Voix = {
-  settings: { engine: "binome" | "tool" | "off"; model: string; language: string; autoSend: boolean; shortcut: string };
+  settings: { engine: "binome" | "tool" | "off"; model: string; language: string; autoSend: boolean; shortcut: string;
+              speech: "button" | "auto" | "off"; reply: boolean };
   tools: { id: string; name: string; path: string; version: string | null; working: boolean;
            service: "active" | "inactive" | null; shortcut: string | null; controllable: boolean }[];
-  models: { id: string; name: string; engine: "whisper" | "parakeet" | "silero" | "granite"; usage: "transcription" | "vad" | "sens";
+  models: { id: string; name: string; engine: "whisper" | "parakeet" | "silero" | "granite" | "supertonic";
+            usage: "transcription" | "vad" | "sens" | "lecture";
             size: number; languages: string; license: string; why: string; source: string | null;
             state: "absent" | "partial" | "installed" | "downloading" | "error";
             received: number; message: string | null; usable: boolean; reason: string | null; removable: boolean }[];
+  voices: { id: string; name: string; source: string; french: boolean }[]; // lecture.md
   engines: string[];          // moteurs utilisables : "whisper", "parakeet", "silero", ou "faux" en test
   modelsDir: string;
   action: { kind: "record"; model: string } | { kind: "propose" } | { kind: "tool"; tool: string } | { kind: "off" };
@@ -202,6 +207,7 @@ type Voix = {
 - `POST /api/voix/transcrire?projet=<id>`, corps WAV (64 Mo au plus) :
   `{ text, heard, language, duration, elapsedMs, model }`. `409` sans modèle
   utilisable, `400` pour un audio illisible.
+- `POST /api/voix/lire` : voir [lecture.md](lecture.md).
 - `POST /api/voix/outils/{id}/basculer` : lance la commande pilotable de
   l'outil (`voxtype record toggle`) ; `400` s'il n'en a pas.
 
