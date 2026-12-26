@@ -28,6 +28,8 @@ pub enum Declencheur {
     },
     /// Avant d'envoyer du code sur un dépôt distant ; un refus bloque l'envoi.
     AvantPush {},
+    /// Un commit vient d'être fait dans le dépôt du projet.
+    ApresCommit {},
     /// Toutes les `minutes`, ou à `heure` (« 07:30 »), certains jours (1 lundi
     /// à 7 dimanche ; vide : tous).
     Minuteur {
@@ -58,6 +60,9 @@ impl Declencheur {
             Declencheur::FinDeTour { .. } => &["agent", "demande", "reponse"],
             Declencheur::AvantPush {} => &[
                 "agent", "depot", "distant", "branche", "commits", "fichiers", "diff",
+            ],
+            Declencheur::ApresCommit {} => &[
+                "agent", "auteur", "commit", "titre", "message", "branche", "fichiers", "diff",
             ],
             Declencheur::Minuteur { .. } => &["date"],
             Declencheur::Evenement { .. } => &["sujet", "donnees", "auteur"],
@@ -155,7 +160,8 @@ pub fn lire(flux: &Flux) -> Vec<Result<Declencheur, String>> {
                     json!([
                         { "genre": "commande" }, { "genre": "outil" },
                         { "genre": "fin_de_tour", "agent": "", "renvois": 2 },
-                        { "genre": "avant_push" }, { "genre": "minuteur", "minutes": 30 },
+                        { "genre": "avant_push" }, { "genre": "apres_commit" },
+                        { "genre": "minuteur", "minutes": 30 },
                         { "genre": "minuteur", "heure": "07:30", "jours": [1] },
                         { "genre": "evenement", "sujet": "projet/x" },
                         { "genre": "element", "element": "<id>" },
@@ -188,7 +194,7 @@ mod tests {
             { "genre": "fin_de_tour" }, { "genre": "minuteur", "minutes": 1 },
             { "genre": "minuteur", "heure": "23:59", "jours": [1, 7] },
             { "genre": "evenement", "sujet": "a" }, { "genre": "element", "element": "e" },
-            { "genre": "fichier", "motif": "src/*.rs" }
+            { "genre": "fichier", "motif": "src/*.rs" }, { "genre": "apres_commit" }
         ]));
         let l: Vec<_> = l.into_iter().map(Result::unwrap).collect();
         assert_eq!(
@@ -201,7 +207,7 @@ mod tests {
         let auto: Vec<bool> = l.iter().map(Declencheur::automatique).collect();
         assert_eq!(
             auto,
-            [false, false, true, true, true, true, true, true, true]
+            [false, false, true, true, true, true, true, true, true, true]
         );
         for d in &l {
             assert!(
@@ -210,6 +216,7 @@ mod tests {
             );
         }
         assert!(l[2].apporte().contains(&"diff") && l[3].apporte().contains(&"reponse"));
+        assert!(l[9].apporte().contains(&"commit"));
     }
 
     #[test]

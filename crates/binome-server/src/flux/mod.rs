@@ -507,6 +507,18 @@ impl Room {
     pub(crate) fn flux_attend(&self, genre: impl Fn(&declencheurs::Declencheur) -> bool) -> bool {
         self.fiches_flux().iter().any(|f| a_declencheur(f, &genre))
     }
+
+    /// Les flux en service qui attendent ce déclencheur.
+    pub(crate) fn flux_en_attente(
+        &self,
+        genre: impl Fn(&declencheurs::Declencheur) -> bool,
+    ) -> Vec<String> {
+        let fiches = self.fiches_flux().into_iter();
+        fiches
+            .filter(|f| a_declencheur(f, &genre))
+            .map(|f| f.id)
+            .collect()
+    }
 }
 
 fn a_declencheur(f: &Fiche, genre: impl Fn(&declencheurs::Declencheur) -> bool) -> bool {

@@ -87,6 +87,7 @@ Ils se choisissent sur l'étape de départ. Chacun apporte ses valeurs dans
 | `outil` | un agent appelle `flux_<nom>` ou `lancer_flux` | `agent` |
 | `fin_de_tour` | un agent finit de répondre ; un refus le remet au travail, `renvois` fois au plus (2) | `agent`, `demande`, `reponse` |
 | `avant_push` | du code va partir vers un dépôt distant | `agent`, `depot`, `distant`, `branche`, `commits`, `fichiers`, `diff` |
+| `apres_commit` | un commit vient d'être fait dans le dépôt du projet | `agent`, `auteur`, `commit`, `titre`, `message`, `branche`, `fichiers`, `diff` |
 | `minuteur` | toutes les n minutes, ou à une heure, certains jours | `date` |
 | `evenement` | un sujet du bus des cartes | `sujet`, `donnees`, `auteur` |
 | `element` | un élément du canevas change | `element`, `titre`, `texte` |
@@ -98,6 +99,17 @@ un arrêt d'urgence, ou dans un projet archivé, rien ne part seul.
 **Avant l'envoi de code** : un flux qui refuse, qui échoue ou qui attend sa
 validation bloque l'envoi, car on ne sait pas. Il part quand l'humain ou un agent
 pousse depuis Binome (voir [code.md](code.md) § 4), avant l'accord de l'humain.
+
+**Après un commit** : le flux part pour chaque commit fait dans Binome, par
+l'humain (carte « Code ») ou par un agent (outil `commiter`). Un commit fait
+ailleurs, dans un terminal ou par un agent avec `git`, est vu aussi : Binome lit
+le journal que Git tient dans `.git/logs/HEAD`, sans lancer Git ni suivre de lien.
+Limites : d'une rafale de commits faits ailleurs, seul le dernier compte ; tirer,
+fusionner, rebaser et changer de branche ne sont pas des commits ; ceux faits
+pendant que Binome est fermé, dans une copie de travail d'agent, ou dans un
+dossier dont `.git` est un simple fichier, ne lancent rien ; ceux faits pendant
+que le flux travaille, ou dans les 4 secondes qui suivent, sont tenus pour les
+siens. Les différences sont coupées à 60 000 caractères.
 
 **Rondes** : ce qu'un flux vient d'écrire ne le relance pas, et au-delà de 20
 départs automatiques en une minute, le flux s'arrête de partir et le fil le dit.

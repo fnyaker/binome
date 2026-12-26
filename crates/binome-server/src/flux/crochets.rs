@@ -226,7 +226,7 @@ impl Room {
     }
 
     /// Écrit par un flux, ou par un agent qui travaille pour un flux ?
-    fn d_un_flux(&self, auteur: &str) -> bool {
+    pub(crate) fn d_un_flux(&self, auteur: &str) -> bool {
         auteur.starts_with(PREFIXE) || self.chat().sert(auteur).is_some()
     }
 
@@ -333,6 +333,11 @@ impl Room {
                 }
             }
         }
+        let commits = guet
+            .fiches
+            .iter()
+            .any(|f| a_declencheur(f, |d| matches!(d, Declencheur::ApresCommit {})));
+        cibles.extend(self.guetter_commits(commits));
         if cibles.is_empty() {
             guet.surveillance = None;
             return;
@@ -381,9 +386,8 @@ impl Room {
             }
         }
         for (flux, fichiers) in par_flux.into_iter().filter(|(_, f)| !f.is_empty()) {
-            let echo = self.flux.guet.lock().unwrap().echo(&flux, Instant::now());
             // Le flux a sans doute écrit lui-même ces fichiers.
-            if echo || self.flux.vivantes().iter().any(|e| e.flux == flux) {
+            if self.flux_a_l_oeuvre(&flux) {
                 continue;
             }
             let nom = fichiers[0].clone();
@@ -391,6 +395,14 @@ impl Room {
         }
         // Un dossier vient peut-être de naître.
         self.regler_surveillance(&mut self.flux.guet.lock().unwrap());
+        self.commits_d_ailleurs(lot);
+    }
+
+    /// Ce flux travaille-t-il, ou vient-il de finir ? Ce qui change dans le
+    /// dossier est alors sans doute de lui.
+    pub(crate) fn flux_a_l_oeuvre(&self, flux: &str) -> bool {
+        self.flux.guet.lock().unwrap().echo(flux, Instant::now())
+            || self.flux.vivantes().iter().any(|e| e.flux == flux)
     }
 
     /// Un événement du bus.
@@ -409,16 +421,19 @@ impl Room {
 
     /// Un départ automatique : il ne part ni après un arrêt d'urgence, ni
     /// sans l'accord de l'humain, et ce qui l'empêche se lit dans le fil.
-    fn declencher(&self, flux: &str, genre: &str, nom: &str, donnees: Value) {
+    pub(crate) fn declencher(&self, flux: &str, genre: &str, nom: &str, donnees: Value) {
         let Ok(f) = self.fiche_flux(flux) else {
             return;
         };
         if !f.actif || self.chat().is_halted() || self.chat().is_archived() || !self.valide(&f) {
             return;
         }
-        // Un départ qui attend déjà sa place dira la même chose.
+        // Un départ qui attend déjà sa place dira la même chose, sauf s'il a ses
+        // propres valeurs.
         let attend = |e: &std::sync::Arc<Execution>| e.flux == f.id && e.etat() == Etat::Attente;
-        if genre != "evenement" && self.flux.vivantes().iter().any(attend) {
+        if !["evenement", "apres_commit"].contains(&genre)
+            && self.flux.vivantes().iter().any(attend)
+        {
             return;
         }
         let compte = self
@@ -508,7 +523,9 @@ impl Room {
                 self.chat()
                     .dire_du_flux((&e.flux, &e.nom), &e.origine.canal, &texte);
             }
-            "minuteur" | "evenement" | "element" | "fichier" if r.etat == Etat::Echouee => {
+            "minuteur" | "evenement" | "element" | "fichier" | "apres_commit"
+                if r.etat == Etat::Echouee =>
+            {
                 self.chat()
                     .say_system(&format!("Le flux « {} » a échoué. {erreur}", e.nom));
             }

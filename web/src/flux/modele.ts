@@ -42,7 +42,7 @@ export interface Champ {
 }
 
 export type Declencheur =
-  | { genre: "commande" | "outil" | "avant_push" }
+  | { genre: "commande" | "outil" | "avant_push" | "apres_commit" }
   | { genre: "fin_de_tour"; agent?: string; renvois?: number }
   | { genre: "minuteur"; minutes?: number; heure?: string; jours?: number[] }
   | { genre: "evenement"; sujet: string }
@@ -281,6 +281,8 @@ export function direDeclencheur(d: Declencheur, flux: string, titre: (element: s
       return "appel d'un agent";
     case "avant_push":
       return "avant d'envoyer du code";
+    case "apres_commit":
+      return "après un commit";
     case "fin_de_tour":
       return `fin du tour ${d.agent ? `de ${d.agent}` : "d'un agent"}`;
     case "minuteur":
@@ -302,6 +304,7 @@ export const APPORTE: Record<string, string[]> = {
   outil: ["agent"],
   fin_de_tour: ["agent", "demande", "reponse"],
   avant_push: ["agent", "depot", "distant", "branche", "commits", "fichiers", "diff"],
+  apres_commit: ["agent", "auteur", "commit", "titre", "message", "branche", "fichiers", "diff"],
   minuteur: ["date"],
   evenement: ["sujet", "donnees", "auteur"],
   element: ["element", "titre", "texte"],
