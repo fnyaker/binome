@@ -554,6 +554,9 @@ async fn a_merge_in_progress_is_finished_first() {
     b.commiter("Ici", &["a.txt"]).await.unwrap();
     let mut fusion = Processus::new("git");
     fusion
+        // Sans identité (la machine de la CI n'en a pas), Git refuserait avant
+        // de fusionner, et il n'y aurait pas de conflit.
+        .args(["-c", "user.name=T", "-c", "user.email=t@example.org"])
         .args(["merge", "-q", "autre"])
         .current_dir(&b.travail);
     assert!(!fusion.output().unwrap().status.success());
