@@ -18,6 +18,7 @@ Un fichier JSON, `crates/binome-core/projets/<id>.json` pour les livrés,
   "options": [{
     "id": "electronique", "nom": "Électronique", "description": "Une phrase.", "coche": true,
     "contenu": {}, "agents": [{ "nom": "Électronicien", "consigne": "…" }], "flux": ["<id>"],
+    "reglages": { "tryFirst": true },
     "options": [{ "id": "rf", "nom": "Simulation RF", "coche": false }]
   }],
   "modeles": []
@@ -33,6 +34,9 @@ Un fichier JSON, `crates/binome-core/projets/<id>.json` pour les livrés,
 - `flux` : les ids des flux qu'une option ajoute ([flux.md](flux.md)) : ceux que le
   modèle porte dans `modeles`, sinon ceux livrés avec Binome. Un modèle qui en
   nomme un autre est ignoré.
+- `reglages` : les réglages d'apprentissage qu'une option allume (`explainLevel`,
+  `tryFirst`, `confidenceBadge`, voir [apprentissage.md](apprentissage.md)), et aucun
+  autre. Un réglage que le projet a déjà choisi ne change pas.
 - Un agent a un nom et une consigne (son rôle), rien d'autre : un champ inconnu
   (réseau, approbation…) rend le modèle illisible. Un modèle gardé est vérifié à
   chaque lecture, et ne prend jamais l'id d'un modèle livré.
@@ -54,7 +58,7 @@ pas de projet à moitié fait.
 | Conception logicielle | **Code et Git**, **Aperçu de l'application**, **Architecture** (diagrammes), Qualité (flux de vérification ; Juges avant de finir, Vérifier après un commit, Compiler puis montrer), Agent relecteur |
 | Conception hardware | **Électronique** (Simulation des signaux, Simulation RF), **Mécanique et assemblage 3D** (Simulation thermique, Simulation de fluides), **Firmware** |
 | Jeu vidéo | **Conception** (idées, règles, niveaux), **Code et aperçu**, Graphismes et sons, Équilibrage |
-| Apprentissage | **Plan et suivi**, Mathématiques, Langue vivante, Programmation |
+| Apprentissage | **Plan et suivi**, **Comprendre** (**Explications pas à pas**, **Essaie d'abord**, Badge de confiance, Débat, Rituels), Mathématiques, Langue vivante, Programmation |
 
 Une simulation pose un sous-canevas prêt à recevoir ses résultats (graphiques à
 l'écoute, table des paramètres, une note qui dit quoi demander à l'agent). Binome
@@ -76,7 +80,7 @@ une carte du même modèle a le même titre, même réglée autrement depuis. Le
 notes et les cartes du modèle hors options ne se posent qu'à la création.
 
 L'ajout s'annule comme un seul geste : canevas, flux et options retenues. Les
-agents ajoutés, eux, restent (ils sont dans les réglages du projet). Ils
+agents ajoutés et les réglages allumés, eux, restent (ils sont dans les réglages du projet). Ils
 prennent le harness par défaut, sinon celui du premier agent du projet ; sans
 l'un ni l'autre, ils ne sont pas ajoutés. Un nom déjà pris n'est pas dupliqué, un
 flux non plus. Le rôle d'un agent s'écrit devant la consigne du projet telle
@@ -124,12 +128,12 @@ projet. Un modèle gardé s'efface en deux clics.
 
 | Route | Effet |
 | --- | --- |
-| `GET /api/modeles-de-projet` | `[{ id, nom, version, description, livre, options }]`, options : `[{ id, nom, description, coche, agents: [nom], flux: [nom], options }]` |
+| `GET /api/modeles-de-projet` | `[{ id, nom, version, description, livre, options }]`, options : `[{ id, nom, description, coche, agents: [nom], flux: [nom], reglages: [en mots], options }]` |
 | `POST /api/modeles-de-projet/apercu { modele, options }` | `Plan` |
 | `DELETE /api/modeles-de-projet/{id}` | efface un modèle gardé ; 403 pour un livré |
 | `POST /api/projects { name, modele?, options? }` | crée ; sans `options` : les pré-cochées ; des options sans modèle : 400 |
 | `GET /api/projects/{id}/modele-de-projet` | `{ id, nom, version, options, autres? } \| null` |
-| `POST /api/projects/{id}/options { modele, options, encore? }` | `{ elements, agents, flux, avant, apres }` ; 409 si le projet a déjà tout, 403 s'il est archivé |
+| `POST /api/projects/{id}/options { modele, options, encore? }` | `{ elements, agents, flux, reglages, avant, apres }` ; 409 si le projet a déjà tout, 403 s'il est archivé |
 | `POST /api/projects/{id}/modele-de-projet { nom, description, etat }` | garde le projet comme modèle : `{ id, version }` |
 
 `Plan` : `{ largeur, hauteur, boites: [{ x, y, w, h, genre, titre, modele, plan }] }` ;

@@ -186,7 +186,7 @@ test("une option s'ajoute, se montre et s'annule d'un geste", async ({ page }) =
     const neuf = { id: "a-relecteur", name: "Relecteur", harness: "opencode", model: null, effort: null };
     const ecrit = await page.request.put(`/api/projects/${id}/settings`, { headers: entetes, data: { agents: [...p.agents, neuf], archived: false } });
     expect(await ecrit.text()).toContain("Relecteur");
-    await r.fulfill({ json: { elements: [], agents: ["Relecteur"], flux: [] } });
+    await r.fulfill({ json: { elements: [], agents: ["Relecteur"], flux: [], reglages: [] } });
   };
   await f.getByRole("radio", { name: "Conception logicielle" }).check();
   await f.getByRole("checkbox", { name: "Agent relecteur" }).check();
