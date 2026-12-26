@@ -52,6 +52,9 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Mémoire par conteneur (`memory`) | `auto` | oui | oui |
 | Approbations (`approvals`, une valeur par catégorie) | `ask` pour chaque catégorie | oui, catégorie par catégorie | oui, catégorie par catégorie |
 | Options de projet ajoutées par un agent (`projectOptions` : `demander`, `autoriser` ou `refuser`, voir [modeles-de-projet.md](modeles-de-projet.md) § 4) | `demander` | oui | oui |
+| Outils de Binome retirés (`toolsOff`, des familles, § 2) | `[]` | oui | oui |
+| Commandes interdites (`commandBlock`, des motifs, § 2) | `[]` | oui | oui |
+| Commandes toujours demandées (`commandAsk`, des motifs, § 2) | `["sudo", "rm", "git push"]` | oui | oui |
 | Réseau des conteneurs (`network`) | `allowlist` | oui | oui |
 | Listes réseau cochées (`networkLists`) | `["fournisseur"]` | oui | oui |
 | Domaines autorisés, bloqués (`networkAllow`, `networkBlock`) | `[]` | oui | oui |
@@ -168,6 +171,82 @@ abandonne une requête à 120 secondes), elle est retirée et l'outil répond
 
 Pendant l'attente, l'agent est « en attente » (`waiting`). Un refus fait
 répondre l'outil, en erreur : « L'humain a refusé : {titre}. ».
+
+**Dans le canevas aussi** : une ligne en haut du canevas nomme l'agent et sa
+demande ; « Répondre » déplie la même carte sur place, « Voir dans le fil » y
+mène. C'est la même demande (`chat.permissions`) : répondue d'un côté, elle
+disparaît des deux. La suivante arrive repliée, pour qu'un second clic
+n'accorde rien. Au téléphone, les demandes sont déjà sous chaque vue.
+
+**Accords retenus** (mode `first`) : Réglages du projet, « Comportement », sous
+« Approbations ». Chaque ligne dit ce qui a été accordé (une catégorie, ou un
+domaine), à quel agent et quand ; « Oublier » en retire un, « Tout oublier »
+tous ceux du niveau choisi. L'oubli vaut tout de suite, session en cours
+comprise. `GET /api/projects/{id}/approbations` les liste ;
+`DELETE` avec `{ agent?, kind?, domain? }` oublie ceux qui correspondent (`{}` :
+tous) et rend ceux qui restent.
+
+### Droits des agents
+
+« Droits des agents », dans « Comportement » (et dans « Sécurité et
+conteneurs » pour toute l'application).
+
+**Outils de Binome** : par familles, cochées quand elles sont proposées.
+
+| Famille (`toolsOff`) | Ce qu'elle regroupe |
+| --- | --- |
+| `canevas` | lire et changer le canevas, ses cadres, ses croquis, observer un élément |
+| `cartes` | créer, lire, essayer et modifier des cartes, leurs modèles, leur bus |
+| `fichiers` | montrer un fichier, propositions, annotations, réservations |
+| `recettes` | lancer et arrêter une recette, son journal, l'aperçu |
+| `flux` | lire, écrire et lancer des flux, et les flux ouverts aux agents |
+| `git` | `commiter`, `pousser` |
+| `connaissances` | chercher dans le projet, retenir et oublier une note |
+
+Une famille retirée n'est plus dans la liste d'outils de l'agent, un appel est
+refusé avec la raison, et sa consigne le lui dit. Un changement relance sa
+session. Cela s'ajoute à son rôle : un rôle en lecture seule garde ses propres
+refus ([roles.md](roles.md)). Restent toujours la conversation, `finir_tache`
+et les outils de sa copie de travail. Le navigateur (`browser`), les sous-agents
+(`subagentLimit`) et les options de projet (`projectOptions`) ont déjà leur
+réglage ; « Aucun navigateur » retire aussi ses outils de la liste. Retirer
+« Git » n'empêche pas `git commit` dans un terminal, ni retirer « Fichiers » de
+lire un fichier : ces familles ne règlent que les outils de Binome.
+
+**Commandes** : un motif par ligne. Ses mots se cherchent à la suite, n'importe
+où dans la commande (`cd a && sudo rm b` contient `sudo`) ; un chemin compte
+pour le nom du programme (`/bin/rm`), `*` vaut pour n'importe quoi.
+
+- `commandBlock`, interdites : la demande du harness est refusée d'office, même
+  si la catégorie est automatique. Le fil le dit une fois par motif et par
+  session, le journal d'audit chaque fois, et la consigne de l'agent les nomme.
+- `commandAsk`, toujours demandées : la carte paraît même en `auto` ou déjà
+  accordée ; l'accord n'est pas retenu, et le choix « Toujours autoriser » du
+  harness n'est pas proposé.
+
+La commande vient de la demande ACP (`rawInput.command`), sinon de l'outil
+annoncé juste avant, sinon du titre. **Ce n'est pas une barrière** : Binome ne
+voit que ce que le harness lui demande. Une commande que le harness lance sans
+demander, par ses propres réglages ou après un « toujours » donné plus tôt,
+passe. L'écran le dit à côté du champ. Pour une vraie barrière, il faut un
+conteneur.
+
+### Contenu non fiable
+
+Une page web, une réponse de serveur ou un ticket peut contenir un texte écrit
+pour détourner l'agent. Le danger est le cumul de trois choses : du contenu
+extérieur, des données privées, et un réseau libre pour les envoyer.
+
+- La fiche d'un agent (Réglages du projet, « Agents ») avertit quand il cumule
+  les trois, et dit quoi changer. Privé : ses dossiers partagés et ses secrets.
+  Libre : sans conteneur, ou réseau `unlimited` ou `blocklist`, ou accès réseau
+  automatique, ou navigateur `open`. Binome avertit, il ne coupe rien.
+  `GET /api/projects/{id}/risques` rend ces agents (`constat`, `gestes`).
+- Ce qui vient du navigateur est donné à l'agent comme une donnée : le texte,
+  le titre, les onglets, la console et les dialogues sont dans un même cadre,
+  qu'une page ne peut pas refermer ([navigateur.md](navigateur.md)). La consigne
+  dit la même chose des serveurs MCP ajoutés. Une approbation ne peut venir que
+  de l'interface de l'humain.
 
 ## 3. Arrêt d'urgence
 
@@ -360,6 +439,13 @@ projets) et des Réglages du projet (tous ses agents, ou certains) :
   le fil (en direct, même coupée entre deux morceaux), l'historique, les
   titres d'outils, les demandes d'autorisation et le journal d'audit.
 - Un changement de secret relance la session au prochain message.
+- **Projet supprimé** : tant qu'il est dans la corbeille (30 jours), les valeurs
+  de ses secrets restent dans le trousseau, et la fenêtre de suppression le dit.
+  Quand il est effacé pour de bon, elles le sont aussi. Le moteur vide la
+  corbeille à son lancement puis chaque jour ; si le trousseau ne répond pas, le
+  projet attend la fois suivante. Une valeur dont le nom sert encore (le projet
+  restauré depuis une sauvegarde) est gardée. Une sauvegarde restaurée après
+  l'effacement a les noms, plus les valeurs.
 
 ## 8. Journal d'audit
 
@@ -370,7 +456,7 @@ agent, une sorte, une action, un détail et un résultat, secrets masqués.
 | --- | --- |
 | `tool` | chaque appel d'outil MCP de Binome (arguments, « ok » ou l'erreur) |
 | `command` | chaque outil ou commande du harness (ACP) : lancé, terminé, échoué |
-| `file` | un fichier touché, quand on le sait |
+| `file` | chaque fichier cité par un outil du harness (`locations` ACP), quand il finit : lu, modifié, supprimé, déplacé, cité, ou échoué. Aussi ceux hors du projet et ceux d'une copie de travail |
 | `network` | chaque domaine autorisé ou refusé (une fois par session et par résultat) |
 | `approval` | chaque approbation : demandée, automatique, accordée, refusée, sans réponse |
 
@@ -396,7 +482,9 @@ verrouillé. Détails dans [telephone.md](telephone.md).
 | Unitaires (`binome-agents`, `container`) | `--label`, `--cpus`, `--memory`, commandes `ps` et `rm` de l'arrêt |
 | Intégration (`binome-server`, `tests/chat/securite.rs`) | chaque mode d'approbation avec le faux harness (permission ACP et suppression), mémoire « première fois », arrêt d'urgence pendant un tour et pendant une construction d'image (faux moteur), arguments des limites, projet archivé |
 | Front (`web/src/heritage.ts`, `web/src/securite.ts`) | héritage, sources, raccourci, libellés |
-| Navigateur (`e2e/securite.spec.ts`) | arrêt d'urgence pendant un tour ; une approbation de suppression |
+| Navigateur (`e2e/securite.spec.ts`) | arrêt d'urgence pendant un tour ; une approbation de suppression ; droits d'un agent et réponse dans le canevas ; accord retenu puis oublié ; avertissement de cumul |
+| Unitaires (`binome-store`, `permissions`) | motifs de commandes, priorité de l'interdit, normalisation |
+| Intégration (`tests/chat/permissions.rs`) | familles retirées, commandes interdites et toujours demandées, accords listés et oubliés, fichiers au journal, avertissement de cumul |
 | Unitaires (`binome-store`, `reseau`, `coffre`) | normalisation des domaines, verdicts des trois modes, listes par harness, noms et valeurs de secrets, masquage en direct, sources (application, projet, agents), journal d'audit filtré |
 | Unitaires (`binome-server`, `reseau`) | le proxy contre des domaines permis et refusés avec un vrai client TCP local : `CONNECT`, SNI, `Host`, forme absolue, boucle locale, en-tête trop long |
 | Unitaires et Node (`binome-agents`, `container`, `tests/relais.rs`) | arguments `--network none`, socket montée, variables du proxy, secrets par nom ; le relais `binome-relais` lancé avec Node |
@@ -406,16 +494,20 @@ verrouillé. Détails dans [telephone.md](telephone.md).
 
 ## Ce qui reste
 
-- La carte de validation vit dans le fil ; sa version « élément du canevas »
-  attend les cartes du chantier 4.
-- Le déclencheur `flow` viendra avec ses chantiers (9 et 10) ; le modèle, les réglages et la carte sont prêts.
+- Commandes interdites et toujours demandées : Binome n'applique ces règles
+  qu'aux demandes du harness. Il ne voit pas une commande lancée sans
+  demander, et un motif se contourne (`sh -c`, un script, un alias, une option
+  glissée entre deux mots). Elles évitent une erreur, elles n'enferment pas un
+  agent hostile : c'est le rôle du conteneur (§ 2).
+- Une limite vaut pour l'agent qui la porte, pas pour ce qu'un autre agent, une
+  recette ou un flux fait à sa demande.
 - Réseau : sur le PC, sans conteneur, rien n'est filtré ; Git par SSH ne passe
   pas par le proxy (il faut HTTPS) ; un harness qui ignore `HTTPS_PROXY` ne
   sort pas du tout en mode filtré.
-- Journal d'audit : les entrées `file` ne viennent que des outils de Binome ;
-  les emplacements (`locations`) des outils ACP ne sont pas encore lus.
+- Journal d'audit : les fichiers sont ceux que le harness cite avec ses outils
+  (`locations`). Ceux qu'une commande change sans le dire n'y sont pas ; la
+  carte Code les voit dans le dossier du projet ([code.md](code.md) § 2).
 - Secrets : les sous-agents ne reçoivent pas les secrets du projet réservés à
-  leur agent de base ; les secrets d'un projet mis à la corbeille restent dans
-  le trousseau.
-- Oublier une approbation mémorisée : pas encore d'interface (la table
-  `approvals` du journal se vide à la main).
+  leur agent de base.
+- L'avis d'une demande d'accord dans le canevas se cache quand une carte est
+  agrandie, ou pendant qu'on revoit le passé ; la demande reste dans le fil.
