@@ -165,6 +165,10 @@ export function phraseSens(e: EtatConnaissances): string {
   return e.sens === "pret" ? "par mots et par sens" : "par mots";
 }
 
+/** Une raison d'écarter, et combien de fichiers. */
+export const phraseEcart = ({ raison, nombre }: EtatConnaissances["ecartes"][number]): string =>
+  `${raison.charAt(0).toUpperCase()}${raison.slice(1)} : ${nombre.toLocaleString("fr-FR")}`;
+
 export const totalEcartes = (e: EtatConnaissances): number => e.ecartes.reduce((n, x) => n + x.nombre, 0);
 
 /** Le modèle qui cherche par le sens, parmi ceux que Binome installe. */

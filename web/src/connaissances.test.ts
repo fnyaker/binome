@@ -15,6 +15,7 @@ import {
   lignesDe,
   modeleSens,
   morceaux,
+  phraseEcart,
   phraseEtat,
   phraseSens,
   placeDe,
@@ -296,6 +297,13 @@ describe("les flèches", () => {
     expect(rang(-1, "End", 3)).toBeNull();
     expect(rang(-1, "ArrowDown", 0)).toBeNull();
     expect(rang(0, "a", 3)).toBeNull();
+  });
+});
+
+describe("ce qui est écarté", () => {
+  it("se lit pour un comme pour mille", () => {
+    expect(phraseEcart({ raison: "fichiers de secrets", nombre: 1 })).toBe("Fichiers de secrets : 1");
+    expect(phraseEcart({ raison: "illisibles", nombre: 1200 })).toBe(`Illisibles : ${(1200).toLocaleString("fr-FR")}`);
   });
 });
 

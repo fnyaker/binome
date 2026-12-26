@@ -4,7 +4,7 @@
 import { For, Show, createEffect, createResource, createSignal } from "solid-js";
 
 import { api } from "../../api";
-import { type EtatConnaissances, modeleSens, phraseEtat, phraseSens, totalEcartes } from "../../connaissances";
+import { type EtatConnaissances, modeleSens, phraseEcart, phraseEtat, phraseSens, totalEcartes } from "../../connaissances";
 import { formatSize } from "../../voix";
 import MenuBouton, { GesteMenu } from "../MenuBouton";
 import ModeleSens from "../ModeleSens";
@@ -31,11 +31,7 @@ export default function Pied(props: {
         <div class="conn-volet" role="group" aria-label="Ce qui n'est pas dans l'index">
           <ul role="list">
             <For each={props.etat.ecartes}>
-              {(e) => (
-                <li>
-                  <span class="mono">{e.nombre.toLocaleString("fr-FR")}</span> {e.raison}
-                </li>
-              )}
+              {(e) => <li>{phraseEcart(e)}</li>}
             </For>
           </ul>
           <button class="court" onClick={() => props.onRegler("Dossiers et motifs écartés de la recherche")}>
