@@ -106,6 +106,8 @@ export interface EvenementCode {
   propositions: boolean;
   /** Une copie de travail a changé ; absent : non. */
   copies?: boolean;
+  /** Les fichiers réservés ont changé ; absent : non. */
+  reserves?: boolean;
 }
 
 // ---- La carte ---------------------------------------------------------------

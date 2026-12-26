@@ -147,6 +147,8 @@ export interface Overrides {
   cardHistory?: boolean | null;
   /** Place des versions des fichiers, en Mo (0 : ne rien garder), projet seulement. */
   codeHistory?: number | null;
+  /** Minutes avant qu'un fichier réservé se libère (0 : jamais), projet seulement. */
+  reserveMinutes?: number | null;
   /** Images jointes et clips, projet seulement (docs/captures.md). */
   imageMaxMb?: number | null;
   imageMaxCount?: number | null;
@@ -393,6 +395,7 @@ export interface Settings {
   cardHistory: boolean;
   /** Place des versions des fichiers d'un projet, en Mo ; 0 : ne rien garder (docs/code.md § 2). */
   codeHistory: number;
+  reserveMinutes: number;
   /** Dossier des fichiers déposés ou collés, relatif au dossier de travail. */
   dropFolder: string;
   /** Taille d'une image jointe, en Mo, et nombre par message (docs/captures.md). */

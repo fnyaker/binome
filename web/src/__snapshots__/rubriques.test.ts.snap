@@ -9,6 +9,7 @@ Agents et modèles [agents, agent]
   Harness | modèle effort contexte max compacter détection par défaut claude codex opencode
   Consigne des agents | prompt instructions façon de travailler règles
   Dossier de travail des agents | copie séparée worktree isoler parallèle
+  Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais) | verrou réservation cadenas
   Relances d'un harness qui plante | panne erreur arrêt
   Modèles de secours | repli limite panne remplacer fallback
   Retour au premier modèle (minutes, 0 : à la demande) | repli secours
@@ -105,6 +106,7 @@ Agents et modèles [agents, agent]
   Harness | modèle effort contexte max compacter détection par défaut claude codex opencode
   Consigne des agents | prompt instructions façon de travailler règles
   Dossier de travail des agents | copie séparée worktree isoler parallèle
+  Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais) | verrou réservation cadenas
   Relances d'un harness qui plante | panne erreur arrêt
   Modèles de secours | repli limite panne remplacer fallback
   Retour au premier modèle (minutes, 0 : à la demande) | repli secours
@@ -197,6 +199,7 @@ exports[`rubriques des deux fenêtres > projet : le plan 1`] = `
 Comportement [comportement, reglages]
   Consigne des agents | hériter remplacer
   Dossier de travail des agents | hériter remplacer
+  Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais) | hériter remplacer
   Relances d'un harness qui plante | hériter remplacer
   Modèles de secours | hériter remplacer
   Retour au premier modèle (minutes, 0 : à la demande) | hériter remplacer

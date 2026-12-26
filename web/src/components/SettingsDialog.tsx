@@ -182,6 +182,14 @@ export default function SettingsDialog(props: { onClose: () => void }) {
             />
           )}
         </Ligne>
+        <Ligne
+          nom="Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais)"
+          aide="Un agent réserve ce qu'il change ; les autres le savent, et le fil te dit si l'un d'eux y écrit quand même."
+        >
+          {(l) => (
+            <Nombre {...l} min={0} max={10_080} valeur={s().reserveMinutes} onChange={(reserveMinutes) => save({ ...s(), reserveMinutes })} />
+          )}
+        </Ligne>
         <Ligne nom="Relances d'un harness qui plante" aide="Ensuite, le modèle de secours s'il y en a un ; sinon l'agent s'arrête et te prévient.">
           {(l) => (
             <Nombre {...l} min={0} max={5} valeur={s().harnessRestarts} onChange={(harnessRestarts) => save({ ...s(), harnessRestarts })} />

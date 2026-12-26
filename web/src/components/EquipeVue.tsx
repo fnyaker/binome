@@ -27,6 +27,7 @@ import {
 import { liaisonDe } from "../liaisonCode";
 import { compter } from "../mots";
 import { ilYA } from "../quand";
+import { type Reserve, suivreReserves } from "../reserves";
 import type { ProjectSync } from "../sync";
 import ActionsCarte, { type PropsActions } from "./ActionsCarte";
 import { Choix, Confirmer } from "./Champs";
@@ -82,6 +83,16 @@ export default function EquipeVue(
     }
   };
 
+  const reserves = suivreReserves(sync);
+  const liberer = async (r: Reserve) => {
+    setRefus(null);
+    try {
+      await reserves.liberer(r);
+    } catch (e) {
+      setRefus({ agent: r.agent, texte: errorText(e) });
+    }
+  };
+
   const Agent = (p: { rang: ReturnType<typeof rangs>[number] }) => {
     const a = () => p.rang.agent;
     const fait = () => activite().get(a().id);
@@ -96,6 +107,22 @@ export default function EquipeVue(
             <span class="equipe-etat small">{fait()?.quoi}</span>
           </Show>
           <RepriseAgent projectId={sync.projectId} agentId={a().id} nom={a().name} chat={sync.chat()} sansBouton />
+          <For each={reserves.liste().filter((r) => r.agent === a().id)}>
+            {(r) => (
+              <span class="equipe-reserve small">
+                <Icone nom="cadenas" taille={13} />
+                <span>
+                  <span class="mono">{r.chemin}</span>
+                  {r.pourquoi && ` : ${r.pourquoi}`}
+                </span>
+                <Show when={!sync.readOnly()}>
+                  <button class="link small" aria-label={`Libérer ${r.chemin}, réservé par ${r.nom}`} onClick={() => void liberer(r)}>
+                    Libérer
+                  </button>
+                </Show>
+              </span>
+            )}
+          </For>
           <Show when={refus()?.agent === a().id}>
             <span class="error small" role="alert">
               {refus()!.texte}

@@ -21,9 +21,12 @@
 }
 .equipe-agent.sous:has(+ .sous)::after { content: ""; position: absolute; left: calc(-1 * var(--space-24) + 3px); top: 0; bottom: 0; border-left: 1px solid var(--line-strong); }
 .equipe-qui { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-8); min-width: 0; overflow-wrap: anywhere; }
-.equipe-qui > :is(.equipe-etat, .reprise-agent, .error) { flex-basis: 100%; }
+.equipe-qui > :is(.equipe-etat, .equipe-reserve, .reprise-agent, .error) { flex-basis: 100%; }
 .equipe-agent:is([data-state="waiting"], [data-state="needsAuth"]) .equipe-etat { color: var(--warning); }
 .equipe-agent[data-state="error"] .equipe-etat { color: var(--danger); }
+.equipe-reserve { display: flex; align-items: baseline; gap: var(--space-4) var(--space-8); color: var(--text-dim); }
+.equipe-reserve > .icone { flex: none; align-self: center; color: var(--warning); }
+.equipe-reserve button.link { color: var(--accent-ink); padding-inline: 0; }
 .equipe-cout { text-align: right; padding-top: 1px; }
 .equipe-gestes { display: flex; flex-direction: row-reverse; align-items: center; gap: var(--space-4); min-width: 26px; }
 

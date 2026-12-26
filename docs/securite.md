@@ -44,6 +44,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Budget (`budget`, voir [couts.md](couts.md)) | aucun | le sien, en plus | le sien, en plus |
 | Mode économie (`economyAt`, en % de l'abonnement, 0 : jamais) | 0 | oui | oui |
 | Reprendre seul au renouvellement (`economyResume`) | non | oui | oui |
+| Fichier réservé : se libère après (`reserveMinutes`, 0 : jamais, voir [reserves.md](reserves.md)) | 60 | oui | non |
 | Conteneurs (`containers`) | `auto` | oui | oui |
 | Échanges entre agents avant pause (`relayLimit`) | 8 | oui | non (le compteur est celui du projet) |
 | Sous-agents par agent (`subagentLimit`) | 10 | oui | oui |

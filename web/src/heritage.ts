@@ -55,6 +55,7 @@ export type Cle =
   | "cardNetwork"
   | "cardHistory"
   | "codeHistory"
+  | "reserveMinutes"
   | "dropFolder"
   | "backupEvery"
   | "backupFiles"
@@ -151,6 +152,7 @@ const APPROBATIONS: { kind: ApprovalKind; libelle: string }[] = [
 export const REGLAGES: Reglage[] = [
   { cle: "agentGuidance", libelle: "Consigne des agents", agent: true, sorte: "consigne" },
   { cle: "workspace", libelle: "Dossier de travail des agents", agent: true, sorte: "choix", choix: DOSSIERS_DE_TRAVAIL },
+  { cle: "reserveMinutes", libelle: "Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais)", agent: false, sorte: "nombre", min: 0 },
   { cle: "harnessRestarts", libelle: "Relances d'un harness qui plante", agent: true, sorte: "nombre", min: 0 },
   { cle: "modelFallback", libelle: "Modèles de secours", agent: true, sorte: "secours" },
   { cle: "fallbackReturn", libelle: "Retour au premier modèle (minutes, 0 : à la demande)", agent: true, sorte: "nombre", min: 0 },
@@ -221,7 +223,7 @@ export function reglagesDe(niveau: "projet" | "agent"): Reglage[] {
 const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   {
     titre: "Travail des agents",
-    cles: ["agentGuidance", "workspace", "relayLimit", "subagentLimit", "contextMax", "compactAt", "observationDelay"],
+    cles: ["agentGuidance", "workspace", "reserveMinutes", "relayLimit", "subagentLimit", "contextMax", "compactAt", "observationDelay"],
   },
   { titre: "Quand un agent tombe en panne", cles: ["harnessRestarts", "modelFallback", "fallbackReturn"] },
   { titre: "Coûts", cles: ["budget", "economyAt", "economyResume"] },
@@ -368,6 +370,7 @@ const CHAMPS = [
   "cardNetwork",
   "cardHistory",
   "codeHistory",
+  "reserveMinutes",
   "dropFolder",
   "backupEvery",
   "backupFiles",

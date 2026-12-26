@@ -37,6 +37,7 @@ const APPLICATION: Rubrique[] = [
       { nom: "Harness", mots: "modèle effort contexte max compacter détection par défaut claude codex opencode" },
       { nom: "Consigne des agents", mots: "prompt instructions façon de travailler règles" },
       { nom: "Dossier de travail des agents", mots: "copie séparée worktree isoler parallèle" },
+      { nom: "Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais)", mots: "verrou réservation cadenas" },
       { nom: "Relances d'un harness qui plante", mots: "panne erreur arrêt" },
       { nom: "Modèles de secours", mots: "repli limite panne remplacer fallback" },
       { nom: "Retour au premier modèle (minutes, 0 : à la demande)", mots: "repli secours" },

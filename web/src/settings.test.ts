@@ -50,6 +50,7 @@ const settings = (): Settings => ({
   cardNetwork: "ask",
   cardHistory: true,
   codeHistory: 300,
+  reserveMinutes: 60,
   dropFolder: "deposes",
   backupEvery: 24,
   backupFiles: true,

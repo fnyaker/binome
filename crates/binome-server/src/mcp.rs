@@ -199,7 +199,7 @@ fn tool_list(ordinary: bool) -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 59] = [
+const LIBELLES: [(&str, &str); 61] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -248,6 +248,8 @@ const LIBELLES: [(&str, &str); 59] = [
     ),
     ("propositions", "Lit tes propositions"),
     ("repondre_proposition", "Répond à ta proposition"),
+    ("reserver_fichier", "Réserve des fichiers"),
+    ("liberer_fichier", "Libère des fichiers"),
     ("commiter", "Fait un commit"),
     ("pousser", "Pousse les commits"),
     ("etat_copie", "Regarde où en est sa copie"),
@@ -578,7 +580,9 @@ async fn call_tool(
                     rendu = copie.map(|r| r.map(Into::into));
                 }
                 if rendu.is_none() {
-                    let code = crate::code::outils::call(chat.code(), agent_id, other, args);
+                    let nom = chat.agent_name(agent_id);
+                    let agent = (agent_id, nom.as_str());
+                    let code = crate::code::outils::call(chat.code(), agent, other, args);
                     rendu = code.await.map(|r| r.map(Into::into));
                 }
                 match rendu {
@@ -837,10 +841,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 54);
-        assert_eq!(names(true).len(), 56);
-        assert_eq!(names(true)[..54], names(false)[..]);
-        assert_eq!(names(true)[54..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 56);
+        assert_eq!(names(true).len(), 58);
+        assert_eq!(names(true)[..56], names(false)[..]);
+        assert_eq!(names(true)[56..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[13..19],
             [
@@ -884,6 +888,8 @@ mod tests {
                 "fichiers_modifies_par_humain",
                 "propositions",
                 "repondre_proposition",
+                "reserver_fichier",
+                "liberer_fichier",
                 "commiter",
                 "pousser",
                 "lister_flux",

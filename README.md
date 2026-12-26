@@ -86,6 +86,7 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 | Pannes et pause | `cargo test -p binome-server pannes`, `cargo test -p binome-store secours`, `web/e2e/pannes.spec.ts` | Harness qui plante, modèle à sa limite, liste de secours épuisée, agent en pause, avec le faux harness (voir [docs/pannes.md](docs/pannes.md)) |
 | Rôles et instantanés | `cargo test -p binome-server roles`, `cargo test -p binome-server --test chat instantanes`, `web/e2e/roles.spec.ts` | Consigne et droits d'un rôle, sous-agent avec un rôle, montage en lecture seule, repartir d'un résumé gardé (voir [docs/roles.md](docs/roles.md)) |
 | Coûts et budgets | `cargo test -p binome-server couts`, `cargo test -p binome-store conso`, `cargo test -p binome-agents depense`, `web/e2e/equipe.spec.ts` | Dépense de chaque tour, plafond atteint puis relancé, mode économie, sous-agent arrêté depuis la carte Équipe, avec le faux harness (voir [docs/couts.md](docs/couts.md)) |
+| Fichiers réservés | `cargo test -p binome-server reserves` | Un agent réserve, un autre le sait et est signalé s'il écrit quand même, libération par l'agent, l'humain ou le temps (voir [docs/reserves.md](docs/reserves.md)) |
 | Navigateur des agents | `cargo test -p binome-server navigateur`, `web/e2e/navigateur-agents.spec.ts` | Accords, réseau filtré, gestes, onglets, dialogues, main de l'humain, avec un faux Chromium en Node puis un vrai (voir [docs/navigateur.md](docs/navigateur.md)) |
 | Flux de travail | `cargo test -p binome-flux`, `cargo test -p binome-server --test chat flux`, `web/e2e/flux.spec.ts` | Vérification et ordre des étapes, chaque sorte d'étape contre le faux harness, déclencheurs, arrêt et reprise, validation d'un flux d'agent ; un flux dessiné à la souris, lancé, suivi et arrêté (voir [docs/flux.md](docs/flux.md)) |
 | Unitaires front | `cd web && npm test` | Schéma, API, synchronisation (WebSocket simulé), pont des cartes des deux côtés (`postMessage` simulé, bus et fichiers compris), dépôt et collage de fichiers, droits et chien de garde des cartes, avec Vitest |
@@ -162,6 +163,8 @@ Rôles (voir [docs/roles.md](docs/roles.md)) : architecte, relecteur, testeur, a
 Pannes (voir [docs/pannes.md](docs/pannes.md)) : un harness qui plante est relancé une fois, un modèle qui échoue ou atteint sa limite laisse la place au suivant d'une liste choisie par l'humain, et le fil le dit. Un agent se met en pause : ce qu'on lui écrit l'attend.
 
 Coûts (voir [docs/couts.md](docs/couts.md)) : la carte Équipe montre qui a créé qui, ce que chaque agent coûte et ce qui reste des abonnements. Un budget se fixe pour l'application, un projet ou un agent ; atteint, il met l'agent en pause.
+
+Fichiers réservés (voir [docs/reserves.md](docs/reserves.md)) : un agent dit aux autres sur quels fichiers il travaille ; si l'un d'eux y écrit quand même, le fil le dit et les deux agents sont prévenus.
 
 Thème (voir [docs/theme.md](docs/theme.md)) : langage « Sillon » du guide UI/UX, thèmes Encre (sombre) et Papier (clair), un seul accent citron vert (un accent propre par projet ou pour l'application, corrigé à 4,5:1), polices embarquées, un seul fichier de jetons (`web/src/theme/jetons.css`) ; la feuille `/binome.css` (polices, jetons, composants de base) est servie pour les cartes HTML.
 

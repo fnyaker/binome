@@ -1001,6 +1001,9 @@ async fn put_settings(
     heritage::CODE_HISTORY
         .verifier(settings.code_history)
         .map_err(ApiError::BadRequest)?;
+    heritage::RESERVE_MINUTES
+        .verifier(settings.reserve_minutes)
+        .map_err(ApiError::BadRequest)?;
     heritage::validate_flows(&settings).map_err(ApiError::BadRequest)?;
     binome_store::secours::validate(&settings).map_err(ApiError::BadRequest)?;
     binome_store::conso::validate(&settings).map_err(ApiError::BadRequest)?;

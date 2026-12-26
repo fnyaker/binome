@@ -304,6 +304,9 @@ pub enum ServerMsg {
         /// Les copies de travail des agents (`docs/copies.md`).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         copies: bool,
+        /// Les fichiers réservés par les agents (`docs/reserves.md`).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        reserves: bool,
     },
     /// Les exécutions de flux qui ont changé (voir `docs/flux.md`) ; `complet` :
     /// toutes celles à connaître, à la connexion. Leur forme appartient au
@@ -755,6 +758,7 @@ mod tests {
             git: false,
             propositions: false,
             copies: false,
+            reserves: false,
         };
         assert_eq!(
             json(&msg(Some(vec!["a.rs".into()]))),

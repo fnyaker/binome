@@ -66,6 +66,8 @@ mod notifier;
 mod pannes;
 #[path = "chat/recettes.rs"]
 mod recettes;
+#[path = "chat/reserves.rs"]
+mod reserves;
 #[path = "chat/serveurs.rs"]
 mod serveurs;
 #[path = "chat/voix.rs"]
@@ -2369,6 +2371,8 @@ async fn the_mcp_server_speaks_json_rpc() {
             "fichiers_modifies_par_humain",
             "propositions",
             "repondre_proposition",
+            "reserver_fichier",
+            "liberer_fichier",
             "commiter",
             "pousser",
             "lister_flux",
@@ -3550,6 +3554,8 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "fichiers_modifies_par_humain",
             "propositions",
             "repondre_proposition",
+            "reserver_fichier",
+            "liberer_fichier",
             "commiter",
             "pousser",
             "lister_flux",
@@ -4631,6 +4637,8 @@ async fn the_tool_list_depends_on_the_role() {
         "fichiers_modifies_par_humain",
         "propositions",
         "repondre_proposition",
+        "reserver_fichier",
+        "liberer_fichier",
         "commiter",
         "pousser",
         "lister_flux",
@@ -4977,7 +4985,7 @@ async fn the_first_prompt_tells_each_agent_its_role() {
     let first = e.prompts_of("Assistant")[0][0].clone();
     assert!(
         first.ends_with(
-            "réponds avec repondre_proposition. Pour garder ou publier du code avec Git, sers-toi de commiter et de pousser, qui demandent l'accord de l'humain, jamais de git commit ni de git push."
+            "n'écris pas dans ceux qu'un autre a réservés. Pour garder ou publier du code avec Git, sers-toi de commiter et de pousser, qui demandent l'accord de l'humain, jamais de git commit ni de git push."
         ),
         "{first}"
     );

@@ -52,6 +52,9 @@ test("la carte Équipe montre l'arbre, les coûts et l'abonnement, et arrête un
   await expect(carte.locator("[data-agent='Assistant']")).toContainText("1,25", { timeout: 15_000 });
   await ecrire(page, "limite-abonnement:91/7200");
   await expect(reponse(page)).toBeVisible();
+  await ecrire(page, 'outil:json reserver_fichier {"chemins":["src"],"pourquoi":"refonte"} @Critique');
+  const critique = carte.locator("[data-agent='Critique']");
+  await expect(critique.locator(".equipe-reserve")).toContainText("src : refonte", { timeout: 15_000 });
   await capture(page, "equipe-agents");
 
   await carte.getByRole("tab", { name: "Coûts" }).click();
@@ -62,6 +65,8 @@ test("la carte Équipe montre l'arbre, les coûts et l'abonnement, et arrête un
 
   // Les flèches passent d'un onglet à l'autre.
   await carte.getByRole("tab", { name: "Coûts" }).press("ArrowLeft");
+  await critique.getByRole("button", { name: "Libérer src, réservé par Critique" }).click();
+  await expect(critique.locator(".equipe-reserve")).toHaveCount(0);
   await sous.getByRole("button", { name: "Arrêter le sous-agent Assistant 2" }).click();
   await sous.getByRole("button", { name: "Arrêter pour de bon" }).click();
   await expect(sous).toHaveCount(0);

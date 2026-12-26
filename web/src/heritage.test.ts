@@ -65,6 +65,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   cardNetwork: "ask",
   cardHistory: true,
   codeHistory: 300,
+  reserveMinutes: 60,
   dropFolder: "deposes",
   backupEvery: 24,
   backupFiles: true,
@@ -224,6 +225,7 @@ describe("héritage à trois niveaux", () => {
         { valeur: "shared", libelle: "celui du projet, le même pour tous" },
         { valeur: "copy", libelle: "une copie pour chaque agent" },
       ] },
+      { cle: "reserveMinutes", libelle: "Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais)", agent: false, sorte: "nombre", min: 0 },
       { cle: "harnessRestarts", libelle: "Relances d'un harness qui plante", agent: true, sorte: "nombre", min: 0 },
       { cle: "modelFallback", libelle: "Modèles de secours", agent: true, sorte: "secours" },
       { cle: "fallbackReturn", libelle: "Retour au premier modèle (minutes, 0 : à la demande)", agent: true, sorte: "nombre", min: 0 },
@@ -315,7 +317,7 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 25);
+    expect(agentSeul.length).toBe(projet.length - 26);
     // C'est l'humain qui dépose.
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
@@ -325,6 +327,7 @@ describe("héritage à trois niveaux", () => {
     expect(projet).toEqual([
       "agentGuidance",
       "workspace",
+      "reserveMinutes",
       "harnessRestarts",
       "modelFallback",
       "fallbackReturn",
@@ -491,6 +494,7 @@ describe("héritage à trois niveaux", () => {
         cardNetwork: "none",
         cardHistory: false,
         codeHistory: 0,
+        reserveMinutes: 5,
         dropFolder: "medias",
         imageMaxMb: 2,
         imageMaxCount: 3,
@@ -506,7 +510,7 @@ describe("héritage à trois niveaux", () => {
       relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" }, workspace: "copy",
       modelFallback: [], fallbackReturn: 0, harnessRestarts: 0, budget: { cents: 500, period: "week" }, economyAt: 90, economyResume: true,
       voiceEngine: "tool", voiceLanguage: "fr", voiceAutoSend: false, cardNetwork: "none", cardHistory: false,
-      codeHistory: 0, dropFolder: "medias", imageMaxMb: 2, imageMaxCount: 3, clipSeconds: 10, clipFrames: 6,
+      codeHistory: 0, reserveMinutes: 5, dropFolder: "medias", imageMaxMb: 2, imageMaxCount: 3, clipSeconds: 10, clipFrames: 6,
       flowLimit: 4, flowStepMinutes: 5, flowMinutes: 6, flowDepth: 7, flowHistory: 8,
     });
     expect(overridesOf({ approvals: {} })).toEqual({});

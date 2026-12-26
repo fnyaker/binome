@@ -16,6 +16,7 @@ use super::actions::{Annulation, Base, Enregistre};
 use super::copies::{Copie, MiseAJour, Reprise, noms};
 use super::lecture::{Fichier, Liste, Paire, Trouves};
 use super::propositions::Demande;
+use super::reserves::Reserve;
 use super::{Code, Echec, invalide};
 use crate::room::Room;
 use crate::{ApiError, AppState};
@@ -305,6 +306,30 @@ async fn retirer(
     Ok(StatusCode::NO_CONTENT)
 }
 
+async fn reserves(State(s): State<AppState>, Path(id): Path<String>) -> Rendu<Json<Vec<Reserve>>> {
+    sur(&*s.room(&id)?, |c| Ok(c.reserves())).await.map(Json)
+}
+
+#[derive(Deserialize)]
+struct Tenu {
+    agent: String,
+    chemin: String,
+}
+
+/// L'humain rend un fichier réservé aux autres agents.
+async fn liberer(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Query(t): Query<Tenu>,
+) -> Rendu<StatusCode> {
+    sur(
+        &*s.room(&id)?,
+        move |c| Ok(c.liberer(&t.agent, &[t.chemin])),
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Une copie de travail et où en est son agent.
 #[derive(Serialize)]
 struct CopieVue {
@@ -427,6 +452,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(&route("versions"), get(versions))
         .route(&route("versions/{version}/fichier"), get(paire))
         .route(&route("versions/{version}/annuler"), post(annuler))
+        .route(&route("reserves"), get(reserves).delete(liberer))
         .route(&route("copies"), get(copies))
         .route(&route("copies/{copie}"), delete(effacer_copie))
         .route(&route("copies/{copie}/fichier"), get(paire_copie))

@@ -266,6 +266,9 @@ pub struct Overrides {
     /// `docs/code.md` § 2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code_history: Option<u32>,
+    /// Minutes avant qu'un fichier réservé se libère ; projet seulement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reserve_minutes: Option<u32>,
     /// Images jointes et clips (projet seulement, voir `docs/captures.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_max_mb: Option<u32>,
@@ -328,6 +331,7 @@ pub struct Effective {
     pub backup_every: u32,
     pub backup_files: bool,
     pub code_history: u32,
+    pub reserve_minutes: u32,
     pub image_max_mb: u32,
     pub image_max_count: u32,
     pub clip_seconds: u32,
@@ -478,6 +482,7 @@ impl Settings {
             backup_files: value(&self.backup_files, &project.backup_files, None),
             // Les fichiers sont ceux du projet, que tous ses agents partagent.
             code_history: value(&self.code_history, &project.code_history, None),
+            reserve_minutes: value(&self.reserve_minutes, &project.reserve_minutes, None),
             // C'est l'humain qui joint : les images sont celles du projet.
             image_max_mb: value(&self.image_max_mb, &project.image_max_mb, None),
             image_max_count: value(&self.image_max_count, &project.image_max_count, None),
@@ -513,6 +518,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("backupEvery", o.backup_every.is_some()),
         ("backupFiles", o.backup_files.is_some()),
         ("codeHistory", o.code_history.is_some()),
+        ("reserveMinutes", o.reserve_minutes.is_some()),
         ("imageMaxMb", o.image_max_mb.is_some()),
         ("imageMaxCount", o.image_max_count.is_some()),
         ("clipSeconds", o.clip_seconds.is_some()),
@@ -558,6 +564,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
     }
     for (borne, n) in [
         (CODE_HISTORY, o.code_history),
+        (RESERVE_MINUTES, o.reserve_minutes),
         (IMAGE_MAX_MB, o.image_max_mb),
         (IMAGE_MAX_COUNT, o.image_max_count),
         (CLIP_SECONDS, o.clip_seconds),
@@ -639,6 +646,15 @@ pub const CODE_HISTORY: Borne = Borne {
     defaut: 300,
     min: 0,
     max: 100_000,
+};
+
+/// Au bout de quoi un fichier réservé se libère seul (voir
+/// `docs/reserves.md`) ; 0 : jamais.
+pub const RESERVE_MINUTES: Borne = Borne {
+    quoi: "la durée d'une réservation sans nouvelles de l'agent (en minutes)",
+    defaut: 60,
+    min: 0,
+    max: 10_080,
 };
 
 /// Images jointes et clips (voir `docs/captures.md`).
@@ -936,6 +952,7 @@ mod tests {
     #[test]
     fn the_place_of_the_code_versions_is_the_projects() {
         let app = Settings::default();
+        assert_eq!(app.reserve_minutes, 60);
         assert_eq!(app.code_history, 300);
         let ancien: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(ancien.code_history, 300);
@@ -945,6 +962,15 @@ mod tests {
             code_history: Some(0),
             ..Default::default()
         };
+        let court = Overrides {
+            reserve_minutes: Some(5),
+            ..Default::default()
+        };
+        assert_eq!(app.effective(&court, None).reserve_minutes, 5);
+        assert_eq!(
+            validate_overrides(&court, true).unwrap_err(),
+            "le réglage reserveMinutes n'existe pas pour un agent"
+        );
         assert_eq!(app.effective(&projet, None).code_history, 0);
         assert_eq!(
             serde_json::to_value(&projet).unwrap(),

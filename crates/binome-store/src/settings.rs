@@ -318,6 +318,9 @@ pub struct Settings {
     pub agent_guidance: String,
     /// Place des versions du code, en Mo (voir `docs/code.md` § 2).
     pub code_history: u32,
+    /// Minutes sans nouvelles d'un agent avant que ses fichiers réservés se
+    /// libèrent (voir `docs/reserves.md` ; 0 : jamais).
+    pub reserve_minutes: u32,
     /// Qui transcrit la voix (voir `docs/voix.md`).
     pub voice_engine: VoiceEngine,
     /// `auto` : le premier modèle installé, dans l'ordre du catalogue.
@@ -522,6 +525,7 @@ impl Default for Settings {
             bus_rate: crate::heritage::DEFAULT_BUS_RATE,
             agent_guidance: String::new(),
             code_history: crate::heritage::CODE_HISTORY.defaut,
+            reserve_minutes: crate::heritage::RESERVE_MINUTES.defaut,
             voice_engine: VoiceEngine::default(),
             voice_model: "auto".into(),
             voice_language: "auto".into(),
