@@ -277,3 +277,31 @@ fn the_index_survives_and_a_damaged_one_is_made_again() {
     fs::write(&fichier, "").unwrap();
     assert!(matches!(Index::ouvrir(&fichier), Err(Erreur::Disque(_))));
 }
+
+#[test]
+fn a_rank_counts_less_and_less() {
+    assert_eq!(note(0), 1.0 / 61.0);
+    assert_eq!(note(1), 1.0 / 62.0);
+    assert_eq!(note(39), 0.01);
+}
+
+#[test]
+fn a_whole_source_is_read_again() {
+    let (_d, i) = index();
+    let s = source("f:a.md", "fichier", "tous", "# Mesures\nla vis\n");
+    i.poser(&s).unwrap();
+    assert_eq!(
+        i.source("f:a.md", &["tous".into()])
+            .unwrap()
+            .unwrap()
+            .passages,
+        s.passages
+    );
+}
+
+#[test]
+fn an_index_that_cannot_be_removed_says_why() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir(d.path().join(BASE)).unwrap();
+    assert!(matches!(Index::ouvrir(d.path()), Err(Erreur::Disque(_))));
+}

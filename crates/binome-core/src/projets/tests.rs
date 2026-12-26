@@ -483,6 +483,11 @@ fn an_option_added_later_completes_what_is_there() {
         .0;
     let avant = elements_in_reading_order(&doc, &atelier);
     let ids = poser(&doc, &m, &textes(&["a/b"]), false);
+    let titres: Vec<String> = ids
+        .iter()
+        .map(|i| ops::element_info(&doc, i).unwrap().text)
+        .collect();
+    assert_eq!(titres, ["Là", "N"]);
     // « Là » et « N » s'ajoutent, sous ce qui est là ou à côté, sans rien couvrir.
     assert_eq!(ids.len(), 2);
     let apres = elements_in_reading_order(&doc, &atelier);
@@ -543,6 +548,15 @@ fn a_free_card_with_the_same_title_does_not_count() {
         .map(|i| ops::element_info(&doc, i).unwrap().text)
         .collect();
     assert_eq!(textes, ["Atelier", "T"]);
+    // Le nouveau portail se pose à l'écart de tout, comme la carte.
+    let boites = elements_in_reading_order(&doc, ROOT_CANVAS);
+    for i in &ids {
+        let a = ops::element_info(&doc, i).unwrap();
+        for b in boites.iter().filter(|b| b.id != a.id) {
+            let boite = |e: &ops::ElementInfo| (e.x, e.y, e.w, e.h);
+            assert!(!crate::places::se_touchent(boite(&a), boite(b), 40.0));
+        }
+    }
     assert!(ops::elements_of(&doc, &loin).is_empty());
 }
 

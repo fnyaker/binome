@@ -19,18 +19,15 @@ pub struct Extrait {
 /// Les places, en caractères, des mots trouvés.
 fn places(lettres: &[char], cherches: &[String]) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
-    let mut i = 0;
-    while i < lettres.len() {
-        let mot: String = lettres[i..]
-            .iter()
-            .take_while(|c| c.is_alphanumeric())
-            .map(|c| plier(*c))
-            .collect();
-        let n = mot.chars().count();
-        if n > 0 && trouve(&mot, cherches) {
-            out.push((i, i + n));
+    let mut debut = 0;
+    // Un mot, et le signe qui le finit.
+    for bloc in lettres.split_inclusive(|c| !c.is_alphanumeric()) {
+        let lettres = bloc.iter().filter(|c| c.is_alphanumeric());
+        let mot: String = lettres.map(|c| plier(*c)).collect();
+        if trouve(&mot, cherches) {
+            out.push((debut, debut + mot.chars().count()));
         }
-        i += n.max(1);
+        debut += bloc.len();
     }
     out
 }
@@ -48,14 +45,14 @@ pub fn extraire(texte: &str, cherches: &[String]) -> Extrait {
         .collect();
     let places = places(&net, cherches);
     let premier = places.first().map_or(0, |p| p.0);
-    let mut debut = premier.saturating_sub(AVANT);
-    if net.len().saturating_sub(debut) < LONGUEUR {
-        debut = net.len().saturating_sub(LONGUEUR);
-    }
+    // Près de la fin, l'extrait remonte pour servir toute sa longueur.
+    let debut = premier
+        .saturating_sub(AVANT)
+        .min(net.len().saturating_sub(LONGUEUR));
     // Au début d'un mot.
-    while debut > 0 && debut < premier && net[debut - 1] != ' ' {
-        debut += 1;
-    }
+    let debut = (debut..premier)
+        .find(|i| *i == 0 || net[i - 1] == ' ')
+        .unwrap_or(premier);
     let fin = net.len().min(debut + LONGUEUR);
     let mut e = Extrait::default();
     if debut > 0 {
@@ -65,7 +62,8 @@ pub fn extraire(texte: &str, cherches: &[String]) -> Extrait {
     let unites = |a: usize, b: usize| net[a..b].iter().map(|c| c.len_utf16()).sum::<usize>();
     e.marques = places
         .into_iter()
-        .filter(|(a, b)| *a >= debut && *b <= fin)
+        // Rien n'est trouvé avant `premier`.
+        .filter(|(_, b)| *b <= fin)
         .map(|(a, b)| (decalage + unites(debut, a), decalage + unites(debut, b)))
         .collect();
     e.texte.extend(&net[debut..fin]);
@@ -120,6 +118,27 @@ mod tests {
         // Rien de trouvé (par le sens) : le début.
         let e = extraire(&t, &c(&["absent"]));
         assert!(e.texte.starts_with("abc") && e.marques.is_empty());
+        // Au mot près, 60 caractères au plus avant ce qui est trouvé.
+        let t = format!("{}cible {}", "abcdef ".repeat(20), "suite ".repeat(100));
+        let e = extraire(&t, &c(&["cible"]));
+        assert!(
+            e.texte
+                .starts_with(&format!("…{}cible", "abcdef ".repeat(8)))
+        );
+        // Tout près du début, rien ne se perd.
+        let e = extraire(&t, &c(&["abcdef"]));
+        assert!(e.texte.starts_with("abcdef abcdef"));
+        let e = extraire(&format!("un deux {t}"), &c(&["deux"]));
+        assert!(e.texte.starts_with("un deux"), "{}", e.texte);
+        // Un mot trouvé plus loin que l'extrait ne se marque pas.
+        let t = format!("cible {}cible", "suite ".repeat(100));
+        assert_eq!(marques(&extraire(&t, &c(&["cible"]))), ["cible"]);
+        // Un mot d'un seul tenant, plus long que l'extrait.
+        let e = extraire(&format!("{}-cible", "x".repeat(400)), &c(&["cible"]));
+        assert_eq!(
+            (e.texte.as_str(), marques(&e)),
+            ("…cible", vec!["cible".into()])
+        );
         // Près de la fin : tout l'espace sert.
         let e = extraire(&format!("{}cible", "abcd ".repeat(100)), &c(&["cible"]));
         assert!(e.texte.ends_with("cible") && e.texte.chars().count() > LONGUEUR - 10);

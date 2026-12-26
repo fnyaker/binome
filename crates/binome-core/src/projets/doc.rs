@@ -12,7 +12,7 @@ use loro::{LoroDoc, LoroValue};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::{ModeleDeProjet, en_plus, meme_nom};
+use super::{ModeleDeProjet, en_plus, essais, meme_nom};
 use crate::modeles::{self, CarteDeModele, Contenu, Modele, Niveau, SousCanevas};
 use crate::schema::{MODELE_DE_PROJET, kind};
 use crate::{CoreError, Result, ops, places};
@@ -99,22 +99,15 @@ pub fn installer(
     let du_projet = modeles::du_projet(doc);
     let mut noms: Vec<(&str, String)> = Vec::new();
     for m in siens.iter().filter(|m| emploie(contenu, &m.id)) {
-        let mut n = 1;
-        let (neuf, deja_la) = loop {
-            let id = if n == 1 {
-                m.id.clone()
-            } else {
-                format!("{}-{n}", m.id)
-            };
+        let libre = essais(&m.id, "-").find_map(|id| {
             let candidat = Modele { id, ..m.clone() };
             let la = du_projet.iter().find(|x| x.id == candidat.id);
             let pris = la.is_some_and(|x| *x != candidat)
                 || liste.iter().any(|(_, x)| x.id == candidat.id);
-            if !pris {
-                break (candidat, la.is_some());
-            }
-            n += 1;
-        };
+            (!pris).then_some((candidat, la.is_some()))
+        });
+        let (neuf, deja_la) =
+            libre.ok_or_else(|| CoreError::Refus(format!("Trop de modèles « {} ».", m.id)))?;
         if !deja_la {
             modeles::enregistrer(doc, &neuf)?;
         }

@@ -279,6 +279,12 @@ impl ModeleDeProjet {
     }
 }
 
+/// `base`, puis `base-2`, `base-3`… : les noms à essayer, en nombre fini.
+fn essais(base: &str, entre: &str) -> impl Iterator<Item = String> {
+    let suivants = (2..1000).map(move |n| format!("{base}{entre}{n}"));
+    std::iter::once(base.to_string()).chain(suivants)
+}
+
 /// Deux noms de canevas qui n'en font qu'un.
 fn meme_nom(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
