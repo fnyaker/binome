@@ -350,3 +350,70 @@ test("l'humain essaie deux variantes et en garde une", async ({ page }) => {
   await expect(liste.locator("img")).toHaveCount(1);
   await page.request.post(`/api/projects/${id}/recettes/montrer/arreter`, { headers: entetes, data: {} });
 });
+
+test("un test changé attend l'accord de l'humain, et la carte Qualité garde l'histoire", async ({ page }) => {
+  const { id, carte: toutes, ecrire, fil } = await apercuDans(page, "Qualité");
+  const carte = toutes.filter({ has: page.locator(".apercu") });
+  ecrire("index.html", "<h1>Total : 12</h1>");
+  ecrire("test_total.py", "def test_total():\n    assert total() == 12\n\ndef test_vide():\n    total()\n");
+  ecrire(
+    ".binome/recettes.json",
+    JSON.stringify({
+      version: 1,
+      recettes: {
+        montrer: { commande: "exec python3 -m http.server $PORT --bind 127.0.0.1", serveur: true },
+        tester: { commande: "sleep 1.2; grep -q casse index.html && exit 1; exit 0" },
+      },
+    }),
+  );
+  const avis = carte.getByRole("region", { name: "Ton avis" });
+  const tests = carte.getByRole("region", { name: "Tests complets" });
+  const montrer = async (question: string) => {
+    await page.locator('textarea[aria-label="Message"]').fill(`outil:json demander_avis ${JSON.stringify({ question })}`);
+    await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+    await expect(avis).toContainText(question, { timeout: 15_000 });
+  };
+  await carte.getByRole("button", { name: "Lancer l'application" }).click();
+  await expect(page.frameLocator(".apercu-page").locator("h1")).toHaveText("Total : 12");
+  await montrer("Première ?");
+  await avis.getByRole("button", { name: "Bon", exact: true }).click();
+  await expect(tests).toContainText("Prête à commiter", { timeout: 15_000 });
+
+  // La valeur attendue a changé : l'humain le voit avant que ce soit prêt.
+  ecrire("test_total.py", "def test_total():\n    assert total() == 13\n\ndef test_vide():\n    total()\n");
+  await montrer("Et là ?");
+  const reculs = tests.getByRole("group", { name: "Tests retirés ou changés" });
+  await expect(reculs).toContainText("assert total() == 12");
+  await avis.getByRole("button", { name: "Bon", exact: true }).click();
+  await expect(tests).toContainText("Les tests complets ont réussi", { timeout: 15_000 });
+  await expect(tests).not.toContainText("Prête à commiter");
+  await reculs.getByRole("button", { name: "C'est voulu" }).click();
+  await expect(tests).toContainText("Prête à commiter");
+  await expect(reculs).toHaveCount(0);
+
+  // Un bug : l'agent doit d'abord écrire le test qui l'attrape.
+  ecrire("index.html", "<h1>casse</h1>");
+  await montrer("Mieux ?");
+  await expect(tests).toContainText("ont échoué", { timeout: 15_000 });
+  await avis.getByRole("button", { name: "À changer" }).click();
+  await avis.getByLabel("Ton avis en détail").fill("Le total a disparu.");
+  await avis.getByLabel("C'est un bug").check();
+  await avis.getByRole("button", { name: "Envoyer à Assistant" }).click();
+  await expect(fil.locator('article[data-author-kind="human"]').last()).toContainText("écris d'abord un test qui échoue");
+
+  await page.getByRole("button", { name: "+ Modèle" }).click();
+  await page.getByRole("button", { name: "Poser Qualité", exact: true }).click();
+  const qualite = page.locator(".qualite");
+  await expect(qualite.getByRole("list").first().getByRole("listitem")).toHaveCount(3);
+  await expect(qualite.getByRole("img", { name: "Échoués" })).toHaveCount(1);
+  await expect(qualite).toContainText("test_total.py : def test_vide()");
+  await expect(qualite).toContainText("Le total a disparu.");
+  await expect(qualite).toContainText("pas encore de test");
+  // L'agent note le test : la carte le dit sans qu'on y touche.
+  await page
+    .locator('textarea[aria-label="Message"]')
+    .fill('outil:json noter_bug {"test":"test_total.py, test_total","genre":"parcours"}');
+  await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+  await expect(qualite).toContainText("attrapé par test_total.py, test_total", { timeout: 15_000 });
+  await page.request.post(`/api/projects/${id}/recettes/montrer/arreter`, { headers: entetes, data: {} });
+});

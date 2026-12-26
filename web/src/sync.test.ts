@@ -718,10 +718,12 @@ describe("conversation", () => {
     expect(sync.avis("montrer", "bon")).toBe(true);
     sync.avis("montrer", "changer", "Plus grand", [image]);
     sync.avis("montrer", "bon", "", [], "b");
-    expect(ws.json().slice(-3)).toEqual([
-      { type: "avis", recette: "montrer", choix: "bon", texte: "", images: [], variante: null },
-      { type: "avis", recette: "montrer", choix: "changer", texte: "Plus grand", images: [image], variante: null },
-      { type: "avis", recette: "montrer", choix: "bon", texte: "", images: [], variante: "b" },
+    sync.avis("montrer", "changer", "Faux", [], null, true);
+    expect(ws.json().slice(-4)).toEqual([
+      { type: "avis", recette: "montrer", choix: "bon", texte: "", images: [], variante: null, bug: false },
+      { type: "avis", recette: "montrer", choix: "changer", texte: "Plus grand", images: [image], variante: null, bug: false },
+      { type: "avis", recette: "montrer", choix: "bon", texte: "", images: [], variante: "b", bug: false },
+      { type: "avis", recette: "montrer", choix: "changer", texte: "Faux", images: [], variante: null, bug: true },
     ]);
   });
 

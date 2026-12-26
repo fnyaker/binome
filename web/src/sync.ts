@@ -291,9 +291,10 @@ export class ProjectSync {
   }
 
   /** Donne l'avis de l'humain sur un aperçu : le moteur l'écrit dans le fil,
-   * pour l'agent concerné (docs/apercu.md § 5). `variante` : celle qu'il garde. */
-  avis(recette: string, choix: ChoixAvis, texte = "", images: ImageRef[] = [], variante: string | null = null): boolean {
-    return this.sendChat({ type: "avis", recette, choix, texte, images, variante });
+   * pour l'agent concerné (docs/apercu.md § 5). `variante` : celle qu'il garde ; `bug` :
+   * les tests l'ont laissé passer. */
+  avis(recette: string, choix: ChoixAvis, texte = "", images: ImageRef[] = [], variante: string | null = null, bug = false): boolean {
+    return this.sendChat({ type: "avis", recette, choix, texte, images, variante, bug });
   }
 
   /** Répond à une demande d'autorisation (`null` : refuser). */

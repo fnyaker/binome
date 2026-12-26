@@ -55,6 +55,7 @@ const settings = (): Settings => ({
   previewFirst: true,
   previewTests: "now",
   previewPending: 1,
+  testsGuard: true,
   flowLimit: 3,
   flowStepMinutes: 10,
   flowMinutes: 60,

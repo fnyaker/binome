@@ -70,6 +70,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   previewFirst: true,
   previewTests: "now",
   previewPending: 1,
+  testsGuard: true,
   flowLimit: 3,
   flowStepMinutes: 10,
   flowMinutes: 60,
@@ -295,6 +296,7 @@ describe("héritage à trois niveaux", () => {
         ],
       },
       { cle: "previewPending", libelle: "Versions montrées en attente de ton avis", agent: false, sorte: "nombre", min: 1 },
+      { cle: "testsGuard", libelle: "Te demander avant de retirer ou changer un test", agent: false, sorte: "case" },
       { cle: "flowLimit", libelle: "Flux en même temps", agent: false, sorte: "nombre", min: 1 },
       { cle: "flowStepMinutes", libelle: "Durée d'une étape (minutes)", agent: false, sorte: "nombre", min: 1 },
       { cle: "flowMinutes", libelle: "Durée d'un flux (minutes)", agent: false, sorte: "nombre", min: 1 },
@@ -311,7 +313,7 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 28);
+    expect(agentSeul.length).toBe(projet.length - 29);
     // C'est l'humain qui dépose.
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
@@ -363,6 +365,7 @@ describe("héritage à trois niveaux", () => {
       "previewFirst",
       "previewTests",
       "previewPending",
+      "testsGuard",
       "flowLimit",
       "flowStepMinutes",
       "flowMinutes",
@@ -474,6 +477,7 @@ describe("héritage à trois niveaux", () => {
         previewFirst: false,
         previewTests: "after",
         previewPending: 2,
+        testsGuard: false,
         flowLimit: 4,
         flowStepMinutes: 5,
         flowMinutes: 6,
@@ -484,7 +488,7 @@ describe("héritage à trois niveaux", () => {
       relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" },
       voiceEngine: "tool", voiceLanguage: "fr", voiceAutoSend: false, cardNetwork: "none", cardHistory: false,
       codeHistory: 0, dropFolder: "medias", imageMaxMb: 2, imageMaxCount: 3, clipSeconds: 10, clipFrames: 6,
-      previewFirst: false, previewTests: "after", previewPending: 2,
+      previewFirst: false, previewTests: "after", previewPending: 2, testsGuard: false,
       flowLimit: 4, flowStepMinutes: 5, flowMinutes: 6, flowDepth: 7, flowHistory: 8,
     });
     expect(overridesOf({ approvals: {} })).toEqual({});

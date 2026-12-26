@@ -1,5 +1,6 @@
 // Accès au moteur local : jeton de session, identité de l'acteur, API HTTP.
 
+import type { Qualite } from "./qualite";
 import type { Recette, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
 import type { Flux, Probleme } from "./flux/modele";
@@ -124,6 +125,7 @@ export interface Overrides {
   previewFirst?: boolean | null;
   previewTests?: PreviewTests | null;
   previewPending?: number | null;
+  testsGuard?: boolean | null;
   /** Flux de travail, projet seulement (docs/flux.md). */
   flowLimit?: number | null;
   flowStepMinutes?: number | null;
@@ -364,6 +366,8 @@ export interface Settings {
   previewTests: PreviewTests;
   /** Versions montrées en attente d'un avis, au plus. */
   previewPending: number;
+  /** Des tests retirés ou changés attendent l'accord de l'humain (docs/qualite.md). */
+  testsGuard: boolean;
   /** Flux de travail (docs/flux.md). */
   flowLimit: number;
   flowStepMinutes: number;
@@ -863,6 +867,10 @@ export const apercusApi = {
   /** Lance, ou relance, les tests complets de la dernière version. */
   tester: (projet: string, version: string) => appelCarte<void>(routeApercus(projet, `${version}/tester`), {}),
   arreter: (projet: string) => appelCarte<void>(routeApercus(projet, "tests/arreter"), {}),
+  /** Les tests retirés ou changés de cette version sont voulus. */
+  accepter: (projet: string, version: string) => appelCarte<void>(routeApercus(projet, `${version}/accepter`), {}),
+  /** Ce que valent les tests, dans le temps (docs/qualite.md). */
+  qualite: (projet: string) => call<Qualite>(`/api/projects/${encodeURIComponent(projet)}/qualite`),
   journal: async (projet: string, version: string) => {
     const res = await fetch(routeApercus(projet, `${version}/journal`), { headers: { "x-binome-token": sessionToken() } });
     const texte = await res.text();

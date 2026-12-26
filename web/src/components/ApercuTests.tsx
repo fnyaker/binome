@@ -3,7 +3,7 @@ import { Portal } from "solid-js/web";
 
 import { api } from "../api";
 import { errorText } from "../dossiers";
-import { type VersionMontree, avant, boutonTests, direAvis, direTests, motTests, prete } from "../montrees";
+import { type VersionMontree, avant, boutonTests, direAvis, direReculs, direTests, motTests, prete, reculsAVoir } from "../montrees";
 import { ilYA } from "../quand";
 import Modal from "./Modal";
 
@@ -72,6 +72,9 @@ export default function ApercuTests(props: { projet: string; version: VersionMon
               </button>
             </Show>
           </div>
+          <Show when={props.version.tests.instables}>
+            <p class="small">Ces tests ont donné un autre résultat sur le même code : l'un d'eux est instable. {props.version.nom} doit le réparer.</p>
+          </Show>
           <Show when={etat() === "accord"}>
             <pre class="mono small">{props.version.tests.commande}</pre>
           </Show>
@@ -80,6 +83,30 @@ export default function ApercuTests(props: { projet: string; version: VersionMon
           </Show>
           <Show when={journal() !== null}>
             <pre class="mono small" aria-label="Journal des tests">{journal() || "Rien d'écrit pour l'instant."}</pre>
+          </Show>
+          <Show when={reculsAVoir(props.version)}>
+            <div class="apercu-reculs" role="group" aria-label="Tests retirés ou changés">
+              <div class="apercu-avis-ligne">
+                <p class="small">
+                  <strong>Des tests ont été retirés ou changés</strong> depuis la dernière version que tu as trouvée bonne.
+                </p>
+                <Show when={!props.lectureSeule}>
+                  <button class="small" onClick={() => void agir(() => api.apercus.accepter(props.projet, props.version.id))}>
+                    C'est voulu
+                  </button>
+                </Show>
+              </div>
+              <ul class="small" role="list">
+                <For each={direReculs(props.version)}>
+                  {(r) => (
+                    <li>
+                      <span class="muted">{r.quoi}, {r.fichier}</span>
+                      <code class="mono">{r.ligne}</code>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </div>
           </Show>
           <Show when={erreur()}>
             <p class="error small" role="alert">{erreur()}</p>

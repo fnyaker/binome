@@ -193,6 +193,7 @@ describe("réglages et suppression", () => {
   previewFirst: true,
   previewTests: "now",
   previewPending: 1,
+  testsGuard: true,
   flowLimit: 3,
   flowStepMinutes: 10,
   flowMinutes: 60,
@@ -467,10 +468,16 @@ describe("cartes", () => {
     vi.stubGlobal("fetch", envois);
     await api.apercus.tester("p1", "v1");
     await api.apercus.arreter("p1");
+    await api.apercus.accepter("p1", "v1");
     expect(envois.mock.calls.map(([url, init]) => [url, init.method, init.body])).toEqual([
       ["/api/projects/p1/apercus/v1/tester", "POST", "{}"],
       ["/api/projects/p1/apercus/tests/arreter", "POST", "{}"],
+      ["/api/projects/p1/apercus/v1/accepter", "POST", "{}"],
     ]);
+    const qualite = vi.fn(async (_url: string) => new Response('{"mesures":[],"bugs":[]}', { status: 200 }));
+    vi.stubGlobal("fetch", qualite);
+    await expect(api.apercus.qualite("p 1")).resolves.toEqual({ mesures: [], bugs: [] });
+    expect(qualite.mock.calls[0][0]).toBe("/api/projects/p%201/qualite");
     expect(api.apercus.image("p1", "v1")).toBe("/api/projects/p1/apercus/v1/image?token=tok");
   });
 

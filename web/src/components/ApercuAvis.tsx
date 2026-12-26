@@ -27,6 +27,7 @@ export default function ApercuAvis(props: {
   const [choix, setChoix] = createSignal<Exclude<ChoixAvis, "bon"> | null>(null);
   const [texte, setTexte] = createSignal("");
   const [image, setImage] = createSignal<(Image & { url: string }) | null>(null);
+  const [bug, setBug] = createSignal(false);
   const [retouche, setRetouche] = createSignal(false);
   const [occupe, setOccupe] = createSignal<"capture" | "envoi" | null>(null);
   /** À qui le dernier avis est parti. */
@@ -56,6 +57,7 @@ export default function ApercuAvis(props: {
   const fermer = () => {
     setChoix(null);
     setTexte("");
+    setBug(false);
     joindre(null);
     setErreur(null);
   };
@@ -88,7 +90,7 @@ export default function ApercuAvis(props: {
     pendant("envoi", async () => {
       const i = c === "bon" ? null : image();
       const images = i ? [await api.images.ajouter(projet, i.blob, i.nom)] : [];
-      if (!props.sync.avis(props.execution.recette, c, c === "bon" ? "" : texte(), images)) {
+      if (!props.sync.avis(props.execution.recette, c, c === "bon" ? "" : texte(), images, null, c === "changer" && bug())) {
         throw new Error("Pas envoyé : la connexion est coupée. Ton avis reste ici.");
       }
       const { id, nom } = agent();
@@ -162,6 +164,12 @@ export default function ApercuAvis(props: {
                   </Show>
                 </div>
               )}
+            </Show>
+            <Show when={c() === "changer"}>
+              <label class="small apercu-bug">
+                <input type="checkbox" checked={bug()} onChange={(e) => setBug(e.currentTarget.checked)} />
+                C'est un bug : {agent().nom} écrira d'abord un test qui l'attrape.
+              </label>
             </Show>
             <div class="apercu-avis-ligne">
               <button

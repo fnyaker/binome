@@ -191,7 +191,7 @@ fn en_plus<'a>(
     quoi: impl Fn(&Releve) -> &Lignes,
 ) -> BTreeMap<&'a str, Vec<String>> {
     let mut reste: BTreeMap<&str, u32> = BTreeMap::new();
-    for (l, n) in a.values().flat_map(|r| quoi(r)) {
+    for (l, n) in a.values().flat_map(&quoi) {
         *reste.entry(l).or_default() += n;
     }
     let mut out: BTreeMap<&str, Vec<String>> = BTreeMap::new();

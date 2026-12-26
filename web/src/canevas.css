@@ -312,6 +312,25 @@ button.menu-ligne, label.menu-ligne {
 .apercu-tests.bon { border-top: 2px solid var(--accent-ink); }
 .apercu-tests.danger p[role="status"] { color: var(--danger); }
 .apercu-tests pre { margin: 0; max-height: 160px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.qualite { overflow: auto; display: flex; flex-direction: column; gap: var(--space-16); padding: var(--space-12); }
+.qualite h3, .qualite p { margin: 0; }
+.qualite section { display: flex; flex-direction: column; gap: var(--space-8); }
+.qualite-chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: var(--space-12); margin: 0; }
+.qualite-chiffres dd { margin: 0; display: flex; flex-direction: column; }
+.qualite-chiffres strong { font-size: 28px; line-height: 1.2; }
+.qualite-barres { list-style: none; margin: 0; padding: 0; height: 96px; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--line-strong); }
+.qualite-barres li { flex: 1; max-width: 24px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.qualite-barres li:hover { background: var(--surface-2); }
+.qualite-barre { width: 100%; border-radius: 4px 4px 0 0; background: var(--text-dim); }
+.qualite-cle { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--text-dim); }
+.qualite-barres .echec .qualite-barre, .qualite-cle.echec { background: repeating-linear-gradient(45deg, var(--danger) 0 4px, transparent 4px 6px); outline: 1px solid var(--danger); outline-offset: -1px; }
+.qualite-instable { font-size: 12px; line-height: 1; }
+.qualite-legende { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); }
+.qualite-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-8); }
+.qualite-liste li { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.apercu-bug { display: flex; align-items: center; gap: var(--space-8); }
+.apercu-reculs ul { list-style: none; margin: var(--space-4) 0 0; padding: 0; max-height: 160px; overflow: auto; display: flex; flex-direction: column; gap: var(--space-8); }
+.apercu-reculs li { display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .apercu-versions li { align-items: flex-start; }
 .apercu-vignette { flex: none; width: 96px; height: 60px; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-menu-item); background: var(--surface-2); }
 .apercu-vignette img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }

@@ -42,7 +42,7 @@ Par défaut, chaque agent tourne dans un conteneur Podman (ou Docker, si Podman 
 
 ### Recettes et aperçu
 
-Un projet nomme ses commandes dans `.binome/recettes.json` (`tester`, `montrer`…), que Binome propose d'après ses fichiers. L'application servie par `montrer` se voit dans une carte Aperçu, en taille d'ordinateur, de tablette ou de téléphone, et suit chaque changement ; les agents la voient aussi, et reçoivent des sorties courtes. Voir [docs/apercu.md](docs/apercu.md).
+Un projet nomme ses commandes dans `.binome/recettes.json` (`tester`, `montrer`…), que Binome propose d'après ses fichiers. L'application servie par `montrer` se voit dans une carte Aperçu, en taille d'ordinateur, de tablette ou de téléphone, et suit chaque changement ; les agents la voient aussi, et reçoivent des sorties courtes. Une carte Qualité garde l'histoire des tests, et un test retiré ou affaibli attend ton accord. Voir [docs/apercu.md](docs/apercu.md) et [docs/qualite.md](docs/qualite.md).
 
 Un agent peut ouvrir un vrai navigateur, pour essayer un site ou s'en servir. Tu le vois en direct dans une carte Navigateur, tu peux prendre la main (par exemple pour te connecter) puis la rendre. Un site nouveau se demande, le profil est jetable et tout son réseau passe par Binome. Voir [docs/navigateur.md](docs/navigateur.md).
 

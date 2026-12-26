@@ -193,6 +193,19 @@ export default function SettingsDialog(props: { onClose: () => void }) {
             <Nombre {...l} min={1} max={10} valeur={s().previewPending} onChange={(n) => save({ ...s(), previewPending: n })} />
           )}
         </Ligne>
+        <Ligne
+          nom="Te demander avant de retirer ou changer un test"
+          aide="Une version dont des tests ont disparu n'est prête qu'une fois acceptée dans la carte Aperçu."
+        >
+          {(l) => (
+            <input
+              {...l}
+              type="checkbox"
+              checked={s().testsGuard}
+              onChange={(e) => save({ ...s(), testsGuard: e.currentTarget.checked })}
+            />
+          )}
+        </Ligne>
       </Groupe>
     </>
   );

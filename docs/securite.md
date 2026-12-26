@@ -71,6 +71,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Images jointes (`imageMaxMb` en Mo, `imageMaxCount` par message, voir [captures.md](captures.md)) | 5, 8 | oui | non (l'humain joint, à plusieurs agents) |
 | Clip de l'écran partagé (`clipSeconds`, `clipFrames`) | 5 s, 4 images | oui | non |
 | Versions montrées (`previewFirst`, `previewTests`, `previewPending`, voir [apercu.md](apercu.md) § 6) | montrer d'abord, tests aussitôt, 1 en attente | oui | non |
+| Te demander avant de retirer ou changer un test (`testsGuard`, voir [qualite.md](qualite.md) § 1) | oui | oui | non |
 | Flux de travail (`flowLimit`, `flowStepMinutes`, `flowMinutes`, `flowDepth`, `flowHistory`, voir [flux.md](flux.md) § 6) | 3 à la fois, 10 min par étape, 60 min par flux, 3 l'un dans l'autre, 50 exécutions gardées | oui | non |
 | Raccourci de capture (`captureShortcut`) | `Ctrl+Alt+C` | non | non |
 | Auteur des commits (`gitIdentity`, `{ name, email }`, demandé au premier commit si le Git du PC n'en a pas, voir [code.md](code.md) § 4) | `null` | non | non |

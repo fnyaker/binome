@@ -60,7 +60,10 @@ impl Room {
     /// Lit les tests du projet pour la version `id`, et ce qu'ils ont perdu
     /// depuis la dernière que l'humain a trouvée bonne.
     pub(super) async fn relever_tests(&self, id: &str) {
-        let garde = self.chat().effective_project().is_some_and(|p| p.tests_guard);
+        let garde = self
+            .chat()
+            .effective_project()
+            .is_some_and(|p| p.tests_guard);
         let Ok(racines) = self.racines_recettes() else {
             return;
         };

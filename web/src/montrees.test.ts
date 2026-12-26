@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type EtatTests, type Variante, type VersionMontree, aChoisir, avant, boutonTests, cheminDe, direAvis, direTests, motTests, prete, versionsDe } from "./montrees";
+import { type EtatTests, type Variante, type VersionMontree, aChoisir, avant, boutonTests, cheminDe, direAvis, direReculs, direTests, motTests, prete, reculsAVoir, versionsDe } from "./montrees";
 
 const version = (id: string, v: Partial<VersionMontree> = {}): VersionMontree => ({
   id,
@@ -10,14 +10,18 @@ const version = (id: string, v: Partial<VersionMontree> = {}): VersionMontree =>
   nom: "Assistant",
   question: "",
   avis: null,
-  tests: { etat: "en-cours", commande: "cargo test", duree: null, resume: "", raison: "" },
+  tests: { etat: "en-cours", commande: "cargo test", duree: null, resume: "", raison: "", instables: false },
   image: true,
   variantes: [],
+  reculs: [],
+  reculsVus: false,
+  creux: [],
+  nombre: 0,
   ...v,
 });
 const avis = (choix: "bon" | "changer" | "annuler") => ({ choix, texte: "", quand: "" });
 const tests = (etat: EtatTests, t: Partial<VersionMontree["tests"]> = {}) => ({
-  tests: { etat, commande: "x", duree: null, resume: "", raison: "", ...t },
+  tests: { etat, commande: "x", duree: null, resume: "", raison: "", instables: false, ...t },
 });
 
 describe("les versions montrées", () => {
@@ -31,6 +35,19 @@ describe("les versions montrées", () => {
     expect(prete(version("1", { avis: avis("bon"), ...tests("en-cours") }))).toBe(false);
     expect(prete(version("1", { avis: avis("changer"), ...tests("reussis") }))).toBe(false);
     expect(prete(version("1", tests("reussis")))).toBe(false);
+  });
+
+  it("ne sont prêtes qu'une fois acceptés les tests retirés", () => {
+    const reculs = [{ fichier: "a.py", tests: ["t"], ecartes: ["e"], verifications: ["v", "w"] }];
+    const v = version("1", { avis: avis("bon"), ...tests("reussis"), reculs });
+    expect([prete(v), prete({ ...v, reculsVus: true })]).toEqual([false, true]);
+    expect([v, { ...v, reculsVus: true }, version("1")].map(reculsAVoir)).toEqual([true, false, false]);
+    expect(direReculs(v).map((r) => `${r.fichier} ${r.quoi} ${r.ligne}`)).toEqual([
+      "a.py Test retiré t",
+      "a.py Test mis de côté e",
+      "a.py Vérification retirée ou changée v",
+      "a.py Vérification retirée ou changée w",
+    ]);
   });
 
   it("disent où en sont leurs tests", () => {

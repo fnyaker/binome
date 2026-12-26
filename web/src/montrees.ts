@@ -15,6 +15,14 @@ export interface Variante {
   choisie: boolean;
 }
 
+/** Les tests qu'un fichier a perdus. */
+export interface Recul {
+  fichier: string;
+  tests: string[];
+  ecartes: string[];
+  verifications: string[];
+}
+
 /** Une version montrée, telle que le moteur l'envoie. */
 export interface VersionMontree {
   id: string;
@@ -33,18 +41,38 @@ export interface VersionMontree {
     resume: string;
     /** Pourquoi ils ne sont pas partis, ou pas allés au bout. */
     raison: string;
+    /** Ils ont donné l'autre résultat sur le même code. */
+    instables: boolean;
   };
   image: boolean;
   /** Vide : une seule façon de faire. */
   variantes: Variante[];
+  /** Ce que les tests ont perdu depuis la dernière bonne version. */
+  reculs: Recul[];
+  reculsVus: boolean;
+  /** Les tests qui semblent ne rien vérifier. */
+  creux: string[];
+  nombre: number;
 }
 
 /** Les versions d'une application, la plus récente d'abord. */
 export const versionsDe = (versions: VersionMontree[], recette: string): VersionMontree[] =>
   versions.filter((v) => v.recette === recette);
 
+/** Des tests ont disparu, et l'humain ne l'a pas encore accepté. */
+export const reculsAVoir = (v: VersionMontree): boolean => v.reculs.length > 0 && !v.reculsVus;
+
 /** Bonne pour l'humain, et tous ses tests passent. */
-export const prete = (v: VersionMontree): boolean => v.avis?.choix === "bon" && v.tests.etat === "reussis";
+export const prete = (v: VersionMontree): boolean =>
+  v.avis?.choix === "bon" && v.tests.etat === "reussis" && !reculsAVoir(v);
+
+/** Ce que les tests ont perdu, une ligne par test ou par vérification. */
+export const direReculs = (v: VersionMontree): { fichier: string; quoi: string; ligne: string }[] =>
+  v.reculs.flatMap(({ fichier, tests, ecartes, verifications }) => [
+    ...tests.map((ligne) => ({ fichier, quoi: "Test retiré", ligne })),
+    ...ecartes.map((ligne) => ({ fichier, quoi: "Test mis de côté", ligne })),
+    ...verifications.map((ligne) => ({ fichier, quoi: "Vérification retirée ou changée", ligne })),
+  ]);
 
 const duree = ({ tests }: VersionMontree) => ((tests.duree ?? 0) < 1 ? "" : ` en ${direDuree(tests.duree!)}`);
 

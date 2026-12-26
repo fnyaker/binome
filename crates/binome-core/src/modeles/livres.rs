@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use super::Modele;
 
 /// `(modele.json, html, css, js)` de chaque modèle.
-const SOURCES: [(&str, &str, &str, &str); 13] = [
+const SOURCES: [(&str, &str, &str, &str); 14] = [
     (
         include_str!("../../livres/kanban/modele.json"),
         include_str!("../../livres/kanban/carte.html"),
@@ -58,6 +58,7 @@ const SOURCES: [(&str, &str, &str, &str); 13] = [
     (include_str!("../../livres/flux/modele.json"), "", "", ""),
     (include_str!("../../livres/apercu/modele.json"), "", "", ""),
     (include_str!("../../livres/code/modele.json"), "", "", ""),
+    (include_str!("../../livres/qualite/modele.json"), "", "", ""),
     (
         include_str!("../../livres/navigateur/modele.json"),
         "",
@@ -113,6 +114,7 @@ mod tests {
                 "flux",
                 "apercu",
                 "code",
+                "qualite",
                 "navigateur",
                 "appareil-electronique"
             ]
@@ -129,7 +131,7 @@ mod tests {
             );
             // Sans code : un canevas, ou la carte que l'interface dessine.
             let sans_code = m.canevas.is_some()
-                || ["apercu", "code", "navigateur", "editeurFlux"]
+                || ["apercu", "code", "navigateur", "editeurFlux", "qualite"]
                     .iter()
                     .any(|c| m.manifeste.get(*c).is_some());
             assert_eq!(sans_code, m.js.is_empty(), "{}", m.id);

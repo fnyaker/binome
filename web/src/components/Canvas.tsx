@@ -32,9 +32,11 @@ import { apercuDe } from "../apercu";
 import { carteCode, estCode } from "../code";
 import { estCarteFlux, estDesFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
+import { estQualite } from "../qualite";
 import ApercuVue from "./ApercuVue";
 import CodeVue from "./CodeVue";
 import NavigateurVue from "./NavigateurVue";
+import QualiteVue from "./QualiteVue";
 import CarteDesFlux from "./flux/FluxVue";
 import CarteVue from "./CarteVue";
 import Chemin from "./Chemin";
@@ -1266,6 +1268,19 @@ function Element(props: {
                 }
               >
               <Show
+                when={!estQualite(el())}
+                fallback={
+                  <QualiteVue
+                    {...communs}
+                    repliees={repliees()}
+                    sync={sync}
+                    agrandie={props.agrandie}
+                    onAgrandir={props.onAgrandir}
+                    onPleinEcran={props.onPleinEcran}
+                  />
+                }
+              >
+              <Show
                 when={!estCode(el())}
                 fallback={
                   <CodeVue
@@ -1312,6 +1327,7 @@ function Element(props: {
                   />
               </Show>
                 </Show>
+              </Show>
               </Show>
             </Show>
           }

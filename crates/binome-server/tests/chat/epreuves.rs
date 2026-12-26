@@ -626,7 +626,7 @@ async fn tests_cannot_disappear_without_the_human() {
         .await;
 
     // La valeur attendue change : les tests passent, mais l'humain doit le voir.
-    e.ecrire_fichier("test_total.py", &TEST_PY.replace("12", "13"));
+    e.ecrire_fichier("test_total.py", TEST_PY.replace("12", "13"));
     e.ok("a1", "demander_avis", json!({})).await;
     let v = e.attendre_tests("reussis").await;
     assert_eq!(
