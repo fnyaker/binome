@@ -155,9 +155,11 @@ describe("les étapes", () => {
   });
 
   it("se résument sous leur nom", () => {
-    const dire = (sorte: Sorte, params: Record<string, unknown> = {}) => resumeEtape(n("x", sorte, params), titre);
-    expect(dire("depart")).toBe("Ne demande rien");
+    const dire = (sorte: Sorte, params: Record<string, unknown> = {}) => resumeEtape(n("x", sorte, params), titre, "Mon flux");
+    expect(dire("depart")).toBe("Quand tu le lances");
     expect(dire("depart", { champs: [{ nom: "a" }, { nom: "b" }] })).toBe("Demande a, b");
+    expect(dire("depart", { declencheurs: [{ genre: "version_montree" }, { genre: "outil" }] })).toBe("Version montrée, appel d'un agent");
+    expect(dire("depart", { champs: [{ nom: "a" }], declencheurs: [{ genre: "commande" }] })).toBe("/mon-flux. Demande a");
     expect(dire("agent")).toBe("");
     expect(dire("agent", { agent: "Zoé", consigne: "\n  Écris.\nBien." })).toBe("Zoé : Écris.");
     expect(dire("agent", { neuf: true, consigne: "Va" })).toBe("Agent jetable : Va");
@@ -188,8 +190,8 @@ describe("les étapes", () => {
   it("une condition se lit comme une phrase", () => {
     const tests = [{ valeur: "{{ a }}", test: "est", attendu: 3 }, { test: "est_vide", attendu: "x" }, { valeur: "b", test: "plus_grand" }];
     expect(testsDe(n("c", "condition", { tests: "faux" }))).toEqual([]);
-    expect(resumeEtape(n("c", "condition", { tests }), titre)).toBe("{{ a }} est 3 et la réponse d'avant est vide et b est plus grand que");
-    expect(resumeEtape(n("c", "condition", { tests: tests.slice(0, 2), un_seul: true }), titre)).toBe("{{ a }} est 3 ou la réponse d'avant est vide");
+    expect(resumeEtape(n("c", "condition", { tests }), titre, "Mon flux")).toBe("{{ a }} est 3 et la réponse d'avant est vide et b est plus grand que");
+    expect(resumeEtape(n("c", "condition", { tests: tests.slice(0, 2), un_seul: true }), titre, "Mon flux")).toBe("{{ a }} est 3 ou la réponse d'avant est vide");
     expect([attend("contient"), attend("est_vrai"), attend("inconnu")]).toEqual([true, false, true]);
   });
 });
@@ -352,7 +354,7 @@ it("écrit chaque accent sans lui", () => {
 });
 
 it("résume malgré les blancs et ce qui manque", () => {
-  const dire = (sorte: Sorte, params: Record<string, unknown>) => resumeEtape(n("x", sorte, params), titre);
+  const dire = (sorte: Sorte, params: Record<string, unknown>) => resumeEtape(n("x", sorte, params), titre, "Mon flux");
   expect(dire("sous_flux", { flux: "  relire " })).toBe("relire");
   expect(dire("agent", { consigne: "a\nb" })).toBe("a");
   expect(dire("agent", { consigne: "x", agent: "A" })).toBe("A : x");

@@ -312,12 +312,14 @@ export const APPORTE: Record<string, string[]> = {
 };
 
 /** Ce que montre une étape sous son nom ; vide : rien n'est encore réglé. */
-export function resumeEtape(n: Noeud, titre: (element: string) => string): string {
+export function resumeEtape(n: Noeud, titre: (element: string) => string, flux: string): string {
   const p = n.params;
   switch (n.sorte) {
     case "depart": {
       const noms = champsDe(n).map((c) => c.nom);
-      return noms.length > 0 ? `Demande ${noms.join(", ")}` : "Ne demande rien";
+      const quand = listeDe<Declencheur>(p.declencheurs).map((d) => direDeclencheur(d, flux, titre)).join(", ");
+      const dit = [quand && quand[0].toUpperCase() + quand.slice(1), noms.length > 0 && `Demande ${noms.join(", ")}`].filter(Boolean);
+      return dit.join(". ") || "Quand tu le lances";
     }
     case "agent": {
       const qui = p.neuf === true ? `Agent jetable${texte(p.agent) && `, comme ${texte(p.agent)}`}` : texte(p.agent);

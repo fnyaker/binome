@@ -164,6 +164,9 @@ tournent derrière, pendant que l'humain regarde. Le chemin d'une version :
    relance avec `tester_version`, sans redemander un avis si rien de visible n'a
    changé.
 
+Dans le fil, ce que Binome écrit alors à l'agent se résume à sa première phrase ;
+la suite se déplie.
+
 La carte montre l'état des tests sous l'application, avec de quoi les lancer,
 les arrêter et lire leur journal. « Versions » liste les 30 dernières, avec leur
 image et l'avis donné ; un clic sur l'image la compare à la dernière version

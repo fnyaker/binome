@@ -297,6 +297,11 @@ test("une version montrée est testée derrière, et un rejet arrête ses tests"
   writeFileSync(join(copie, "feu"), "1");
   await expect(tests).toContainText("ont échoué");
   await expect(tests).toContainText("le total est faux");
+  // Dans le fil, ce que Binome explique à l'agent se déplie.
+  const consigne = page.locator(".system-text details", { hasText: "ont échoué" });
+  await expect(consigne.getByText(/relance-les avec tester_version/)).toBeHidden();
+  await consigne.locator("summary").click();
+  await expect(consigne.getByText(/relance-les avec tester_version/)).toBeVisible();
   await tests.getByRole("button", { name: "Relancer les tests" }).click();
   await expect(tests).toContainText("tournent sur une copie du code");
   writeFileSync(join(copie, "feu"), "0");
