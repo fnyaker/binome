@@ -263,7 +263,7 @@ impl AppState {
     /// Le modèle de sens arrive ou part : les index ouverts le voient.
     pub(crate) fn modele_de_sens_change(&self) {
         for room in self.rooms() {
-            room.connaissances.modele();
+            room.connaissances.reglages();
         }
     }
 

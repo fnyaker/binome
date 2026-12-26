@@ -1155,6 +1155,10 @@ mod tests {
             })
             .unwrap();
         assert_eq!((p.name.as_str(), &p.agents), ("P", &vec![agent]));
+        assert_eq!(
+            store.dossier_connaissances(&p.id).unwrap(),
+            dir.path().join(&p.id).join("connaissances")
+        );
         let doc = store.load_doc(&p.id).unwrap();
         let notes = ops::elements_of(&doc, ROOT_CANVAS);
         assert_eq!(ops::element_info(&doc, &notes[0]).unwrap().text, "posée");

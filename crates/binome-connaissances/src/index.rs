@@ -304,7 +304,7 @@ impl Index {
         let mut notes: HashMap<i64, f64> = HashMap::new();
         for liste in [&par_mots, &par_sens] {
             for (rang, id) in liste.iter().enumerate() {
-                *notes.entry(*id).or_default() += 1.0 / (K + rang as f64 + 1.0);
+                *notes.entry(*id).or_default() += note(rang);
             }
         }
         let (mots_de, sens_de): (HashSet<i64>, HashSet<i64>) = (
@@ -316,7 +316,7 @@ impl Index {
             let mut t = self.passage(id)?;
             // Ce qui porte le nom de ce qu'on cherche passe devant.
             if mots::tous_dans(&format!("{} {}", t.titre, t.passage.titre), &mots) {
-                note += 1.0 / K;
+                note += self::note(0);
             }
             t.par_les_mots = mots_de.contains(&id);
             t.par_le_sens = sens_de.contains(&id);
@@ -426,6 +426,11 @@ impl Index {
         s.passages = lus.collect::<Result<_, _>>()?;
         Ok(Some(s))
     }
+}
+
+/// Ce que vaut un rang (0 : le premier) dans une liste.
+fn note(rang: usize) -> f64 {
+    1.0 / (K + rang as f64 + 1.0)
 }
 
 /// Un passage, dont les cinq colonnes commencent à `i`.

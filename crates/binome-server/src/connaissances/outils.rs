@@ -6,10 +6,11 @@ use std::sync::Arc;
 
 use binome_connaissances::index::Source;
 use binome_core::fichiers::Chemin;
-use binome_core::memoire::{self, MAX_NOTES, MAX_TEXTE, MAX_TITRE, Note};
+use binome_core::memoire::{self, MAX_NOTES, MAX_TEXTE, MAX_TITRE, Note, Souvenir};
 use binome_core::ops;
 use serde_json::{Value, json};
 
+use super::Etat;
 use super::api::{lire_types, trouver};
 use super::resultats::{Resultat, portees, reference_fichier};
 use super::sources::{self, CARTE, DOCUMENT, Donnees, FICHIER, GENRES, MEMOIRE, MESSAGE};
@@ -170,6 +171,19 @@ fn chercher(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
         out += &format!("   {}\n", r.extrait);
     }
     out.push('\n');
+    out += &reserves(&etat);
+    if room.chat().en_copie(agent) {
+        out += "Les fichiers trouvés sont ceux du projet, pas ceux de ta copie de travail.\n";
+    }
+    if !trouves.is_empty() {
+        out += "Lis la suite avec lire_source.";
+    }
+    Ok(out.trim_end().to_string())
+}
+
+/// Ce qui peut manquer aux résultats, d'après l'état de l'index.
+fn reserves(etat: &Etat) -> String {
+    let mut out = String::new();
     if etat.reste > 0 {
         out += &format!(
             "L'index du projet est encore en cours (reste {}) : il peut manquer des passages.\n",
@@ -182,13 +196,7 @@ fn chercher(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
     if etat.sens != "pret" {
         out += "Recherche par les mots seulement (pas par le sens) : essaie aussi des synonymes.\n";
     }
-    if room.chat().en_copie(agent) {
-        out += "Les fichiers trouvés sont ceux du projet, pas ceux de ta copie de travail.\n";
-    }
-    if !trouves.is_empty() {
-        out += "Lis la suite avec lire_source.";
-    }
-    Ok(out.trim_end().to_string())
+    out
 }
 
 /// `src/a.rs:10-24 — Titre`, avec l'auteur et la date de ce qui en a.
@@ -483,7 +491,8 @@ fn en_bref(room: &Room, agent: &str) -> String {
         let noms: Vec<String> = canevas.map(|(_, nom, _)| nom).collect();
         (noms, memoire::souvenirs(doc))
     });
-    let mut out = String::new();
+    let mut out = String::from("\nLe projet en bref.");
+    let vide = out.len();
     for (quoi, noms) in [
         ("Sous-canevas", canevas),
         ("Dossiers", dossiers(room, agent)),
@@ -493,31 +502,39 @@ fn en_bref(room: &Room, agent: &str) -> String {
             out += &format!("\n{quoi} : {lignes}.");
         }
     }
-    if !notes.is_empty() {
-        out += "\nMémoire du projet :";
-        let mut reste = notes.len();
-        for s in &notes {
-            let texte = s.texte.split_whitespace().collect::<Vec<_>>().join(" ");
-            let mut court: String = texte.chars().take(MAX_NOTE).collect();
-            if court.len() < texte.len() {
-                court.push('…');
-            }
-            let ligne = format!("\n- {} : {court}", s.titre);
-            if out.chars().count() + ligne.chars().count() > MAX_CONSIGNE - 100 {
-                break;
-            }
-            out += &ligne;
-            reste -= 1;
-        }
-        if reste > 0 {
-            out += &format!("\n({reste} autres notes : chercher, types memoire.)");
-        }
-    }
-    if out.is_empty() {
-        out
+    out += &notes_en_bref(&notes, MAX_CONSIGNE.saturating_sub(out.chars().count()));
+    if out.len() == vide {
+        String::new()
     } else {
-        format!("\nLe projet en bref.{out}")
+        out
     }
+}
+
+/// Les notes, une par ligne, autant qu'il en tient en `max` caractères ; ce qui
+/// manque se dit.
+fn notes_en_bref(notes: &[Souvenir], max: usize) -> String {
+    if notes.is_empty() {
+        return String::new();
+    }
+    let lignes: Vec<String> = notes.iter().map(ligne_de_note).collect();
+    let avec = |n: usize| {
+        let (dites, tues) = lignes.split_at(n);
+        let suite = match tues.len() {
+            0 => String::new(),
+            n => format!("\n(Notes de plus : {n} ; chercher, types memoire.)"),
+        };
+        format!("\nMémoire du projet :{}{suite}", dites.concat())
+    };
+    let essais = (0..=lignes.len()).rev().map(avec);
+    let mut tiennent = essais.filter(|t| t.chars().count() <= max);
+    tiennent.next().unwrap_or_default()
+}
+
+fn ligne_de_note(s: &Souvenir) -> String {
+    let texte = s.texte.split_whitespace().collect::<Vec<_>>().join(" ");
+    let court: String = texte.chars().take(MAX_NOTE).collect();
+    let coupe = if court == texte { "" } else { "…" };
+    format!("\n- {} : {court}{coupe}", s.titre)
 }
 
 #[cfg(test)]
@@ -617,6 +634,126 @@ mod tests {
         let t = montrer(&s, Endroit::Lignes(151, 151), 50).unwrap();
         assert!(t.chars().count() < MAX_LU + 300);
         assert!(t.contains("é15\n") && t.contains("(Passages 12 à 21 sur 30."));
+    }
+
+    #[test]
+    fn a_long_passage_is_not_brought_in_by_a_short_one() {
+        let mut s = source(4, "p");
+        s.passages[0].texte = "é".repeat(15_000);
+        s.passages[2].texte = "à".repeat(8_000);
+        let t = montrer(&s, Endroit::Lignes(21, 21), 3).unwrap();
+        assert!(
+            t.contains("p1\n") && t.contains("p3\n"),
+            "les voisins courts"
+        );
+        assert!(!t.contains("éé"), "le long n'y tient pas");
+        assert!(t.contains("(Passages 2 à 4 sur 4."));
+        // De même après.
+        s.passages.reverse();
+        let t = montrer(&s, Endroit::Lignes(21, 21), 3).unwrap();
+        assert!(!t.contains("éé") && t.contains("(Passages 1 à 3 sur 4."));
+    }
+
+    #[test]
+    fn a_passage_says_its_page_and_a_title_that_changes() {
+        let mut s = source(3, "p");
+        s.cle = "fichier:r.pdf".into();
+        for (p, (titre, page)) in s.passages.iter_mut().zip([("A", 1), ("A", 2), ("B", 3)]) {
+            (p.titre, p.page, p.lignes) = (titre.into(), Some(page), None);
+        }
+        let t = montrer(&s, Endroit::Page(1), 9).unwrap();
+        let attendu = "[page 1, A]\np0\n[page 2]\np1\n[page 3, B]\np2";
+        assert_eq!(t, format!("r.pdf. {DONNEE}\n\n{attendu}"));
+    }
+
+    #[test]
+    fn a_note_is_read_with_its_author_and_its_date() {
+        let mut s = source(1, "p");
+        (s.cle, s.titre) = ("memoire:n1".into(), "Port".into());
+        let lu = |s: &Source| montrer(s, Endroit::Debut, 0).unwrap();
+        assert!(lu(&s).starts_with("Port. "));
+        s.donnees = r#"{ "auteur": "Alice", "quand": "2026-12-26" }"#.into();
+        assert!(lu(&s).starts_with("Port (Alice, 2026-12-26). "));
+    }
+
+    #[test]
+    fn a_result_is_headed_by_its_source_its_title_and_its_author() {
+        let r = |genre: &str, titre: &str, auteur: Option<&str>| {
+            entete(&Resultat {
+                reference: "R".into(),
+                genre: genre.into(),
+                titre: titre.into(),
+                extrait: String::new(),
+                marques: vec![],
+                chemin: None,
+                lignes: None,
+                page: None,
+                canevas: None,
+                cible: None,
+                auteur: auteur.map(String::from),
+                quand: auteur.map(|_| "hier".into()),
+                par: vec![],
+            })
+        };
+        assert_eq!(r(CARTE, "", None), "R");
+        assert_eq!(r(CARTE, "Budget", None), "R — Budget");
+        assert_eq!(r(MEMOIRE, "Port", Some("Alice")), "R — Port (Alice, hier)");
+        let message = r(MESSAGE, "Message de Alice", Some("Alice"));
+        assert_eq!(message, "R — Message de Alice (hier)");
+    }
+
+    #[test]
+    fn a_search_says_what_may_be_missing() {
+        let etat = |reste, plein, sens| {
+            reserves(&Etat {
+                actif: true,
+                passages: 9,
+                reste,
+                plein,
+                sens,
+                sens_reste: 0,
+                ecartes: vec![],
+                erreur: None,
+            })
+        };
+        assert_eq!(etat(0, false, "pret"), "");
+        let en_cours = etat(3, false, "pret");
+        assert!(en_cours.contains("(reste 3)") && en_cours.lines().count() == 1);
+        assert!(etat(0, true, "pret").starts_with("L'index est plein"));
+        assert!(etat(0, false, "calcul").starts_with("Recherche par les mots seulement"));
+    }
+
+    #[test]
+    fn the_notes_told_first_fit_and_the_others_are_counted() {
+        let note = |titre: &str, texte: String| Souvenir {
+            id: titre.into(),
+            titre: titre.into(),
+            texte,
+            auteur: "Alice".into(),
+            quand: "q".into(),
+            epingle: false,
+        };
+        assert_eq!(notes_en_bref(&[], 1000), "");
+        let notes = [
+            note("Port", "8080,\n  toujours".into()),
+            note("Juste", "é".repeat(MAX_NOTE)),
+            note("Long", "é".repeat(MAX_NOTE + 1)),
+        ];
+        let tout = notes_en_bref(&notes, 5000);
+        let e = "é".repeat(MAX_NOTE);
+        let attendu =
+            format!("\nMémoire du projet :\n- Port : 8080, toujours\n- Juste : {e}\n- Long : {e}…");
+        assert_eq!(tout, attendu);
+        let taille = tout.chars().count();
+        assert_eq!(notes_en_bref(&notes, taille), tout, "juste la place");
+        let moins = notes_en_bref(&notes, taille - 1);
+        assert!(moins.chars().count() < taille);
+        assert!(moins.contains("- Juste") && !moins.contains("- Long"));
+        assert!(moins.ends_with("\n(Notes de plus : 1 ; chercher, types memoire.)"));
+        assert!(
+            notes_en_bref(&notes, 100).ends_with("(Notes de plus : 2 ; chercher, types memoire.)")
+        );
+        assert_eq!(notes_en_bref(&notes, 10), "");
     }
 
     #[test]

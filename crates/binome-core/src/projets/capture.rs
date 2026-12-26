@@ -6,7 +6,7 @@ use loro::LoroDoc;
 use serde_json::{Map, Value, json};
 
 use super::{
-    MAX_DESCRIPTION, MAX_NOM, ModeleDeProjet, OptionDeProjet, doc::sous_canevas, meme_nom,
+    MAX_DESCRIPTION, MAX_NOM, ModeleDeProjet, OptionDeProjet, doc::sous_canevas, essais, meme_nom,
 };
 use crate::cartes::{self, Carte};
 use crate::modeles::{
@@ -101,13 +101,9 @@ fn ou(texte: String, sinon: &str) -> String {
 
 /// `base`, sinon `base-2`, `base-3`… : le premier de libre.
 fn libre(base: &str, entre: &str, est_libre: impl Fn(&str) -> bool) -> String {
-    let mut nom = base.to_string();
-    let mut n = 2;
-    while !est_libre(&nom) {
-        nom = format!("{base}{entre}{n}");
-        n += 1;
-    }
-    nom
+    essais(base, entre)
+        .find(|nom| est_libre(nom))
+        .unwrap_or_else(|| base.into())
 }
 
 struct Capture<'a> {

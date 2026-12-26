@@ -59,7 +59,7 @@ fn markdown(texte: &str) -> Vec<Passage> {
         let noms: Vec<&str> = titres.iter().map(|(_, t)| t.as_str()).collect();
         let titre = raccourcir(&noms.join(" > "));
         let vide = |i: usize| section[i].1.trim().is_empty();
-        out.extend(morceler(section, |i| vide(i - 1), |_| titre.clone()));
+        out.extend(morceler(section, vide, |_| titre.clone()));
     };
     for (i, (_, ligne)) in toutes.iter().enumerate() {
         let net = ligne.trim_start();
@@ -127,12 +127,9 @@ fn morceler(
 ) -> Vec<Passage> {
     let taille = |i: usize| lignes[i].1.chars().count() + 1;
     let mut out = Vec::new();
-    let mut debut = 0;
-    while debut < lignes.len() {
-        if lignes[debut].1.trim().is_empty() {
-            debut += 1;
-            continue;
-        }
+    let pleine = |i: &usize| !lignes[*i].1.trim().is_empty();
+    let mut suite = 0;
+    while let Some(debut) = (suite..lignes.len()).find(pleine) {
         let (mut fin, mut total) = (debut, 0);
         // La dernière coupe propre vue.
         let mut propre = None;
@@ -153,10 +150,7 @@ fn morceler(
         if fin < lignes.len() {
             fin = propre.unwrap_or(fin);
         }
-        let mut derniere = fin - 1;
-        while lignes[derniere].1.trim().is_empty() {
-            derniere -= 1;
-        }
+        let derniere = (debut..fin).rev().find(pleine).unwrap_or(debut);
         let texte: Vec<&str> = lignes[debut..=derniere].iter().map(|(_, l)| *l).collect();
         out.push(Passage {
             titre: titre(debut),
@@ -164,7 +158,7 @@ fn morceler(
             lignes: Some((lignes[debut].0, lignes[derniere].0)),
             page: None,
         });
-        debut = fin;
+        suite = fin;
     }
     out
 }

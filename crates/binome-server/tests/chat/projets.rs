@@ -218,6 +218,8 @@ async fn a_project_is_created_from_a_model_as_previewed() {
     // Des options à soi : un agent et des flux.
     let corps = json!({ "name": "R", "modele": "logiciel", "options": ["relecteur", "qualite"] });
     let info = e.nouveau(corps).await;
+    // Avant même que quelqu'un ouvre le projet, ses flux peuvent partir seuls.
+    assert!(e.state.store().a_des_flux(&e.project));
     assert_eq!(noms(&info["agents"]), ["Assistant", "Relecteur"]);
     assert_eq!(e.recu().await["options"], json!(["qualite", "relecteur"]));
     let relecteur = &info["agents"][1];
@@ -244,10 +246,6 @@ async fn a_project_is_created_from_a_model_as_previewed() {
             });
         assert_eq!(sans_agent.count(), 0);
     }
-    assert!(
-        e.state.store().a_des_flux(&e.project),
-        "il peut partir seul"
-    );
 }
 
 #[tokio::test]
