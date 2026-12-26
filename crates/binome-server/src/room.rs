@@ -77,6 +77,8 @@ pub struct Room {
     pub(crate) documents: crate::documents::Documents,
     /// L'index du projet (voir `docs/connaissances.md`).
     pub(crate) connaissances: crate::connaissances::Connaissances,
+    /// Les versions du document à chaque moment du journal (voir `docs/reperes.md` § 5).
+    pub(crate) frise: crate::moments::Frise,
 }
 
 /// La version du document, telle que Loro la lit dans le navigateur.
@@ -158,6 +160,7 @@ impl Room {
             depot: Default::default(),
             documents: Default::default(),
             connaissances: crate::connaissances::Connaissances::new(sens),
+            frise: Default::default(),
         });
         room.regler_fichiers();
         room.regler_code();

@@ -58,6 +58,8 @@ mod flux;
 mod images;
 #[path = "chat/modeles.rs"]
 mod modeles;
+#[path = "chat/moments.rs"]
+mod moments;
 #[path = "chat/navigateur.rs"]
 mod navigateur;
 #[path = "chat/notifier.rs"]

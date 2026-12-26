@@ -29,14 +29,14 @@ pub(super) const MAX_QUESTION: usize = 1000;
 /// Questions proposées quand la carte est vide.
 const QUESTIONS: usize = 3;
 
-type Rendu<T> = Result<T, Refus>;
+pub(crate) type Rendu<T> = Result<T, Refus>;
 
-fn invalide(texte: impl Into<String>) -> Refus {
+pub(crate) fn invalide(texte: impl Into<String>) -> Refus {
     Refus(StatusCode::BAD_REQUEST, texte.into())
 }
 
 /// Fait `f` avec le projet, sans bloquer personne.
-async fn sur<T: Send + 'static>(
+pub(crate) async fn sur<T: Send + 'static>(
     s: &AppState,
     id: &str,
     f: impl FnOnce(&Room) -> Rendu<T> + Send + 'static,
@@ -211,7 +211,7 @@ struct Qui {
 }
 
 /// L'humain, sous le nom qu'il s'est donné.
-fn humain(nom: &str) -> Actor {
+pub(crate) fn humain(nom: &str) -> Actor {
     let nom = nom.trim();
     Actor {
         id: "humain".into(),
