@@ -7,7 +7,7 @@ export type Outil = "choisir" | "stylo" | "gomme" | "fleche" | "rectangle" | "te
 export interface Croquis {
   /** Du fond au devant. */
   traits: () => Trait[];
-  /** Projet archivé : la feuille se regarde seulement. */
+  /** Projet en lecture seule : la feuille se regarde seulement. */
   seule: () => boolean;
   outil: () => Outil;
   setOutil: (o: Outil) => void;

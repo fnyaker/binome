@@ -229,6 +229,34 @@ test("se dessine sur une image du projet", async ({ page }) => {
   await expect(page.getByRole("dialog")).toContainText("Image de fond");
 });
 
+test("le stylet appuie plus ou moins, et un projet en lecture seule se regarde seulement", async ({ page }) => {
+  const { c } = await croquis(page, "Croquis stylet");
+  const cdp = await page.context().newCDPSession(page);
+  for (let i = 0; i <= 10; i++) {
+    const [x, y] = await sur(c, 200 + 60 * i, 300);
+    const type = i === 0 ? "mousePressed" : i < 10 ? "mouseMoved" : "mouseReleased";
+    await cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: i < 10 ? 1 : 0, clickCount: 1, pointerType: "pen", force: i / 10 });
+  }
+  await expect(formes(c)).toHaveCount(1);
+  // Un ruban qui s'élargit, rempli : pas une ligne d'une seule épaisseur.
+  await expect(formes(c)).toHaveAttribute("stroke", "none");
+  await expect(formes(c)).toHaveAttribute("fill", /croquis-encre/);
+
+  // Un projet d'un Binome plus récent : le moteur l'annonce à l'ouverture.
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    const moteur = ws.connectToServer();
+    moteur.onMessage((m) => ws.send(typeof m === "string" ? m.replace('"type":"welcome"', '"type":"welcome","readOnly":true') : m));
+  });
+  await page.reload();
+  await expect(formes(c)).toHaveCount(1);
+  await expect(outil(c, "Stylo")).toHaveCount(0);
+  await tirer(page, c, [100, 600], [500, 700]);
+  await c.locator(".croquis-scene").press("n");
+  await expect(c.locator(".croquis-annonce")).toHaveText("Trait, au milieu");
+  await page.keyboard.press("Delete");
+  await expect(formes(c)).toHaveCount(1);
+});
+
 /** Des doigts pour de vrai (le navigateur en fait des évènements de pointeur). */
 async function doigts(page: Page) {
   const cdp = await page.context().newCDPSession(page);

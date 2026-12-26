@@ -82,12 +82,15 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   `chemin` (voir [fichier.md](fichier.md)) ;
 - `connaissances` : `true` ; l'interface montre alors la recherche dans le
   projet et sa mémoire (voir [connaissances.md](connaissances.md)) ;
+- `croquis` : `true` ; l'interface montre alors la feuille à dessiner (voir
+  [reperes.md](reperes.md) § 6) ;
 - `flux` : les flux de travail que la carte peut lancer, par leur nom ;
   `editeurFlux` et `demandeFlux` : l'interface montre alors les flux du projet,
   ou une question d'un flux (voir [flux.md](flux.md)) ;
 - une autre clé est refusée (« Clé inconnue dans le manifeste : « x ». Clés
   possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers,
-  fichiersEcrits, apercu, navigateur, code, fichier, connaissances, flux, editeurFlux. »), pour
+  fichiersEcrits, apercu, navigateur, code, fichier, connaissances, croquis,
+  flux, editeurFlux. »), pour
   qu'une faute de frappe ne passe pas inaperçue.
 
 ## 2. Rendu et isolement
