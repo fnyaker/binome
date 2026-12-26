@@ -14,6 +14,8 @@ import {
   SORTES,
   type Sorte,
   FAMILLES,
+  ajouterRecette,
+  autresRecettes,
   champsDe,
   entreeDe,
   libelleSortie,
@@ -71,6 +73,13 @@ export default function PanneauEtape(props: {
     const v = p()[cle];
     return v === undefined || v === null ? "" : typeof v === "string" ? v : JSON.stringify(v, null, 2);
   };
+  const [recettes] = createResource(
+    () => est("script") && texte("langage") === "recette",
+    async () => {
+      const t = await api.recettes.lister(sync.projectId).catch(() => null);
+      return Object.keys({ ...t?.proposees, ...t?.recettes });
+    },
+  );
   const regler = (params: Params) =>
     sync.edit((d) => reglerEtape(d, props.flux.id, id, params), undefined, `${id}:${Object.keys(params).join()}`);
   const siens = () => props.problemes.filter((x) => x.noeud === id);
@@ -299,28 +308,65 @@ export default function PanneauEtape(props: {
             <Reglage nom="Langage" problemes={siens()} champ="langage">
               {(l) => <Choix {...l} valeur={texte("langage") || "shell"} options={LANGAGES} onChange={(langage) => regler({ langage })} />}
             </Reglage>
-            <Reglage
-              nom="Code"
-              aide="Il tourne dans le conteneur des agents. Ce qu'il écrit est sa réponse ; s'il finit en erreur, l'étape échoue."
-              problemes={siens()}
-              champ="code"
+            <Show
+              when={texte("langage") !== "recette"}
+              fallback={
+                <Reglage
+                  nom="Recettes, une par ligne"
+                  aide="Celles de l'aperçu, dans l'ordre. L'étape échoue à la première qui échoue. « tester? » : seulement si le projet l'a."
+                  problemes={siens()}
+                  champ="code"
+                >
+                  {(l) => (
+                    <>
+                      <textarea
+                        {...l}
+                        class="mono flux-code"
+                        rows={4}
+                        spellcheck={false}
+                        placeholder="tester"
+                        value={texte("code")}
+                        onInput={(e) => regler({ code: e.currentTarget.value })}
+                      />
+                      <Show when={autresRecettes(texte("code"), recettes() ?? []).length > 0}>
+                        <span class="flux-puces" role="group" aria-label="Ajouter une recette du projet">
+                          <For each={autresRecettes(texte("code"), recettes() ?? [])}>
+                            {(nom) => (
+                              <button type="button" class="puce" onClick={() => regler({ code: ajouterRecette(texte("code"), nom) })}>
+                                {nom}
+                              </button>
+                            )}
+                          </For>
+                        </span>
+                      </Show>
+                    </>
+                  )}
+                </Reglage>
+              }
             >
-              {(l) => (
-                <textarea
-                  {...l}
-                  class="mono flux-code"
-                  rows={8}
-                  spellcheck={false}
-                  placeholder="cargo test 2>&1"
-                  value={texte("code")}
-                  onInput={(e) => regler({ code: e.currentTarget.value })}
-                />
-              )}
-            </Reglage>
-            <Texte cle="entree" nom="Ce qu'il reçoit (entrée standard)" lignes={2} placeholder="En JSON : entree, precedent, et ce qu'a donné chaque étape" />
-            <Reglage nom="Dossier" problemes={siens()} champ="dossier">
-              {(l) => <input {...l} class="mono" placeholder="Le dossier du projet" value={texte("dossier")} onInput={(e) => regler({ dossier: e.currentTarget.value })} />}
-            </Reglage>
+              <Reglage
+                nom="Code"
+                aide="Il tourne dans le conteneur des agents. Ce qu'il écrit est sa réponse ; s'il finit en erreur, l'étape échoue."
+                problemes={siens()}
+                champ="code"
+              >
+                {(l) => (
+                  <textarea
+                    {...l}
+                    class="mono flux-code"
+                    rows={8}
+                    spellcheck={false}
+                    placeholder="cargo test 2>&1"
+                    value={texte("code")}
+                    onInput={(e) => regler({ code: e.currentTarget.value })}
+                  />
+                )}
+              </Reglage>
+              <Texte cle="entree" nom="Ce qu'il reçoit (entrée standard)" lignes={2} placeholder="En JSON : entree, precedent, et ce qu'a donné chaque étape" />
+              <Reglage nom="Dossier" problemes={siens()} champ="dossier">
+                {(l) => <input {...l} class="mono" placeholder="Le dossier du projet" value={texte("dossier")} onInput={(e) => regler({ dossier: e.currentTarget.value })} />}
+              </Reglage>
+            </Show>
           </Match>
 
           <Match when={est("condition")}>

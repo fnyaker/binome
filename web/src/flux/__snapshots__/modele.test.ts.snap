@@ -141,6 +141,10 @@ exports[`garde ses catalogues 1`] = `
       "libelle": "JavaScript",
       "valeur": "javascript",
     },
+    {
+      "libelle": "Recettes du projet",
+      "valeur": "recette",
+    },
   ],
   "TESTS": [
     {

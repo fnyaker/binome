@@ -1,0 +1,64 @@
+//! Une étape « Script » dont le langage est « recette » : elle lance des
+//! recettes du projet (voir `docs/apercu.md`), une par ligne, dans l'ordre.
+
+use binome_core::recettes::{DEPLOYER, est_nom};
+
+/// Le langage d'un script fait de recettes.
+pub const LANGAGE: &str = "recette";
+
+/// Une recette à lancer ; `facultative` : passée si le projet ne l'a pas.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Voulue {
+    pub nom: String,
+    pub facultative: bool,
+}
+
+/// Lit une recette par ligne ; « tester? » : seulement si le projet l'a.
+pub fn lire(code: &str) -> Result<Vec<Voulue>, String> {
+    let mut out = Vec::new();
+    for l in code.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let nom = l.trim_end_matches('?').trim_end();
+        if nom == DEPLOYER {
+            return Err(format!(
+                "« {DEPLOYER} » publie le projet : elle ne se lance pas depuis un flux."
+            ));
+        }
+        if !est_nom(nom) {
+            return Err(format!(
+                "« {nom} » n'est pas un nom de recette : une par ligne, comme « tester »."
+            ));
+        }
+        out.push(Voulue {
+            nom: nom.into(),
+            facultative: l.ends_with('?'),
+        });
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recipes_are_read_one_per_line() {
+        let lues = lire("\n construire? \ntester\nmontrer ?\n").unwrap();
+        let lues: Vec<(&str, bool)> = lues
+            .iter()
+            .map(|v| (v.nom.as_str(), v.facultative))
+            .collect();
+        assert_eq!(
+            lues,
+            [("construire", true), ("tester", false), ("montrer", true)]
+        );
+        assert_eq!(lire("  \n"), Ok(vec![]));
+        assert_eq!(
+            lire("tester\ncargo test").unwrap_err(),
+            "« cargo test » n'est pas un nom de recette : une par ligne, comme « tester »."
+        );
+        assert!(lire("?").is_err());
+        for d in ["deployer", "deployer?"] {
+            assert!(lire(d).unwrap_err().starts_with("« deployer » publie"));
+        }
+    }
+}

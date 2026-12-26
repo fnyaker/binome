@@ -8,6 +8,7 @@ mod crochets;
 mod etapes;
 mod execution;
 pub(crate) mod outils;
+mod recettes;
 pub(crate) mod rejouer;
 pub(crate) mod versions;
 

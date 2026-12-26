@@ -247,6 +247,9 @@ async fn script(
     n: &Noeud,
     contexte: &Map<String, Value>,
 ) -> Result<Value, String> {
+    if n.texte("langage") == binome_flux::recettes::LANGAGE {
+        return super::recettes::lancer(room, n).await;
+    }
     let recettes = room
         .recettes()
         .ok()

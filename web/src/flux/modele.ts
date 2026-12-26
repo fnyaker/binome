@@ -245,7 +245,17 @@ export const LANGAGES = [
   { valeur: "shell", libelle: "Shell" },
   { valeur: "python", libelle: "Python" },
   { valeur: "javascript", libelle: "JavaScript" },
+  { valeur: "recette", libelle: "Recettes du projet" },
 ];
+
+/** Les recettes d'une étape, une par ligne, avec `nom` en plus. */
+export const ajouterRecette = (code: string, nom: string): string => [...lignesDe(code), nom].join("\n");
+/** Celles du projet que l'étape ne lance pas encore ; publier ne part pas d'un flux. */
+export const autresRecettes = (code: string, projet: string[]): string[] => {
+  const la = lignesDe(code).map((l) => l.replace(/\s*\?+$/, ""));
+  return projet.filter((nom) => nom !== "deployer" && !la.includes(nom));
+};
+const lignesDe = (code: string) => code.split("\n").map((l) => l.trim()).filter(Boolean);
 
 /** Les tests d'une condition ; `attend` : comparent à une valeur. */
 export const TESTS: { valeur: string; libelle: string; attend: boolean }[] = [

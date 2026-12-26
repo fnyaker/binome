@@ -15,6 +15,9 @@ mod versions;
 #[path = "flux/rejouer.rs"]
 mod rejouer;
 
+#[path = "flux/livres.rs"]
+mod livres;
+
 use binome_core::protocol::ApprovalKind;
 use binome_core::{Actor, ops};
 use binome_flux::{Flux, doc};
@@ -1307,7 +1310,7 @@ async fn flows_are_checked_and_shared_between_projects() {
     };
     assert_eq!(modeles("PUT", "", f).await.0, 204);
     let (_, tous) = modeles("GET", "", Value::Null).await;
-    assert_eq!(tous["livres"].as_array().unwrap().len(), 7);
+    assert_eq!(tous["livres"].as_array().unwrap().len(), 10);
     assert_eq!(tous["communs"][0]["id"], "a-garder");
     assert!(tous["communs"][0]["flux"]["noeuds"][0]["id"].is_string());
     assert_eq!(modeles("DELETE", "/a-garder", Value::Null).await.0, 204);

@@ -18,7 +18,7 @@ nomme les étapes par leur nom.
 | `depart` | ce que le flux demande (`champs`) et ce qui le lance (`declencheurs`) | `sortie` |
 | `agent` | un agent du projet, ou un agent jetable (`neuf`), reçoit une consigne | `sortie`, `erreur` |
 | `modele` | un modèle seul, sans outil ni mémoire | `sortie`, `erreur` |
-| `script` | du shell, du Python ou du JavaScript, dans les mêmes conteneurs que les recettes | `sortie`, `erreur` |
+| `script` | du shell, du Python ou du JavaScript, dans les mêmes conteneurs que les recettes ; ou des recettes du projet | `sortie`, `erreur` |
 | `afficher` | écrit dans une note ou dans l'état d'une carte ; sans élément choisi, pose une note et la reprend ensuite | `sortie`, `erreur` |
 | `lire` | un élément, un document ou un fichier texte (1 Mio au plus) | `sortie`, `erreur` |
 | `publier` | un événement sur le bus des cartes ([cartes.md](cartes.md) § 12) | `sortie`, `erreur` |
@@ -36,6 +36,14 @@ d'avant), `{{ relecture.sortie.verdict }}` (ce que donne l'étape « Relecture �
 champ `verdict`), `{{ relecture.erreur }}` (pourquoi elle a échoué). Une valeur insérée n'est jamais relue comme un gabarit. Un script reçoit son `entree`
 sur son entrée standard, en JSON ; sans `entree`, il reçoit toutes les valeurs du
 flux. N'écris pas une valeur dans le code du script : elle deviendrait du code.
+
+**Recettes.** Un script dont le `langage` est `recette` lance celles du projet
+([apercu.md](apercu.md)), une par ligne dans `code`, comme si l'humain les lançait :
+elles se voient dans la carte Aperçu. L'étape finit quand la dernière a réussi, ou
+que son serveur répond (il reste ouvert) ; elle échoue à la première qui échoue,
+avec le résumé de son journal. `tester?` passe une recette que le projet n'a pas.
+Sans fichier de recettes, celles que Binome propose sont d'abord écrites.
+`deployer` ne part pas d'un flux.
 
 **Champs.** `texte`, `texte_long`, `nombre`, `case`, `choix`, `liste`, `json`.
 Sur une étape agent ou modèle, ils imposent une réponse structurée ; une réponse
@@ -55,7 +63,11 @@ commencer : un flux vide, un modèle livré, un flux gardé pour tous les projet
 
 Modèles livrés : écrire puis critiquer, avis croisés, tester puis corriger,
 relire les réponses d'un agent, relire avant l'envoi de code, point du matin,
-départager (le juge d'un tournoi, [tournoi.md](tournoi.md)).
+départager (le juge d'un tournoi, [tournoi.md](tournoi.md)), juges avant de finir
+(trois juges à la fin d'un tour, un refus remet l'agent au travail), vérifier après
+un commit (`verifier` et `tester` ; si ça casse, un agent explique dans une note),
+compiler puis montrer (`construire` et `montrer`, avec un agent qui corrige : Rust,
+Node, Python et tout ce que les recettes savent faire).
 
 « Garder pour tous les projets » (menu du flux) en fait un modèle personnel, que
 chaque projet peut copier.

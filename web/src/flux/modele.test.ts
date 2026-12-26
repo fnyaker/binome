@@ -10,6 +10,8 @@ import {
   type Flux,
   JOURS,
   LANGAGES,
+  ajouterRecette,
+  autresRecettes,
   type Noeud,
   SORTES,
   type Sorte,
@@ -127,6 +129,14 @@ describe("les étapes", () => {
     expect(["sortie", "erreur", "oui", "non", "accepte", "refuse", "encore", "fini", "autre"].map(libelleSortie)).toEqual([
       "Ensuite", "En cas d'échec", "Oui", "Non", "Accepté", "Refusé", "Chaque tour", "Fini", "autre",
     ]);
+  });
+
+  it("lancent des recettes du projet, une par ligne", () => {
+    const projet = ["construire", "deployer", "montrer", "tester"];
+    expect(autresRecettes("", projet)).toEqual(["construire", "montrer", "tester"]);
+    expect(autresRecettes(" tester ? \nconstruire?\nautre", projet)).toEqual(["montrer"]);
+    expect(ajouterRecette("", "tester")).toBe("tester");
+    expect(ajouterRecette("construire?\n\n", "tester")).toBe("construire?\ntester");
   });
 
   it("naissent réglées pour partir", () => {
