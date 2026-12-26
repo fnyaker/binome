@@ -3,6 +3,7 @@
 import type { Qualite } from "./qualite";
 import type { Recette, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
+import type { Diagnostic } from "./diagnostic";
 import type { Budget, Couts, Periode } from "./equipe";
 import type { Preparation } from "./tournoi";
 import type { Flux, Probleme } from "./flux/modele";
@@ -1128,6 +1129,7 @@ export const api = {
   journal: (id: string, limit = 50) =>
     call<JournalEntry[]>(`/api/projects/${id}/journal?limit=${limit}`),
   harnesses: () => call<Discovery>("/api/harnesses"),
+  diagnostic: () => call<Diagnostic>("/api/diagnostic"),
   scanHarnesses: () => call<void>("/api/harnesses/scan", { method: "POST" }),
   connectHarness: (id: string) => call<HarnessStatus>(`/api/harnesses/${id}/connect`, { method: "POST" }),
   settings: () => call<Settings>("/api/settings"),

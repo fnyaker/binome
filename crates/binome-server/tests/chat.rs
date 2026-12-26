@@ -52,6 +52,8 @@ mod couts;
 mod croquis;
 #[path = "chat/depot.rs"]
 mod depot;
+#[path = "chat/diagnostic.rs"]
+mod diagnostic;
 #[path = "chat/documents.rs"]
 mod documents;
 #[path = "chat/epreuves.rs"]

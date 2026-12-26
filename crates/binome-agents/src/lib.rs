@@ -19,6 +19,7 @@ pub mod connexion;
 pub mod container;
 pub mod depense;
 pub mod detect;
+pub mod ecran;
 pub mod local;
 pub mod session;
 

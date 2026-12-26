@@ -183,6 +183,14 @@ const APPLICATION: Rubrique[] = [
     ],
   },
   {
+    id: "diagnostic",
+    nom: "Diagnostic",
+    icone: "recherche",
+    reglages: [
+      { nom: "Diagnostic du PC", mots: "panne problème podman docker carte graphique gpu nvidia amd modèles harness capture voix trousseau disque place aide rapport" },
+    ],
+  },
+  {
     id: "appareils",
     nom: "Appareils",
     icone: "ecran",
