@@ -158,3 +158,101 @@ describe("dans une ligne", () => {
     expect(texteDe(ligne("a **b `c`** ![d](e) [f](g)  \nh"))).toBe("a b c d f h");
   });
 });
+
+describe("les cas limites de l'écriture", () => {
+  const code = (text: string, lang = "") => ({ t: "code", lang, text });
+  const genres = (src: string) => lire(src).map((b) => b.t);
+
+  it.each<[string, string]>([
+    ["` a `", "a"],
+    ["` ab `", "ab"],
+    ["`a b `", "a b "],
+    ["` a b`", " a b"],
+    ["`  `", "  "],
+  ])("code dans une ligne : %j", (src, text) => {
+    expect(ligne(src)).toEqual([{ t: "code", text }]);
+  });
+
+  it("un souligné ne marque qu'au bord d'un mot", () => {
+    expect(ligne("a_b_ c__d__ e")).toEqual([t("a_b_ c__d__ e")]);
+    expect(ligne("__a_ b")).toEqual([t("__a_ b")]);
+    expect(ligne("__a b__ _c d_ ~~e f~~")).toEqual([
+      { t: "b", children: [t("a b")] },
+      t(" "),
+      { t: "i", children: [t("c d")] },
+      t(" "),
+      { t: "s", children: [t("e f")] },
+    ]);
+  });
+
+  it("adresses et entités", () => {
+    expect(ligne("<http://a.fr>")).toEqual([{ t: "a", href: "http://a.fr", children: [t("http://a.fr")] }]);
+    expect(ligne("&quot;a&quot;")).toEqual([t('"a"')]);
+  });
+
+  it("titres vides, espacés, soulignés de travers", () => {
+    expect(lire("#")).toEqual([{ t: "h", niveau: 1, inline: [], ancre: "" }]);
+    expect(lire("#   a !  ##  ")).toEqual([{ t: "h", niveau: 1, inline: [t("a !")], ancre: "a" }]);
+    expect(genres("a\n===  ")).toEqual(["h"]);
+  });
+
+  it("une ligne blanche sépare, un retrait ne compte pas", () => {
+    expect(lire("a\n  \n   b\n   c  ")).toEqual([p("a"), p("b\nc")]);
+  });
+
+  it("commentaires en retrait, ou jamais fermés", () => {
+    expect(lire("  <!-- x -->\nb")).toEqual([p("b")]);
+    expect(lire("a\n\n<!-- ouvert\nb")).toEqual([p("a")]);
+  });
+
+  it("une clôture en retrait retire le sien, et rien de plus", () => {
+    expect(lire("  ```\n  x\n    y\n  ```")).toEqual([code("x\n  y")]);
+    expect(genres("a ```\nb")).toEqual(["p"]);
+    expect(genres("```a`b\nc")).toEqual(["p"]);
+  });
+
+  it("du code en retrait jusqu'au bout ; des espaces au milieu n'en sont pas", () => {
+    expect(lire("    a\n    b")).toEqual([code("a\nb")]);
+    expect(lire("a    b")).toEqual([p("a    b")]);
+  });
+
+  it("traits", () => {
+    expect(genres("---  ")).toEqual(["trait"]);
+    expect(genres("a ***")).toEqual(["p"]);
+    expect(genres("--- a")).toEqual(["p"]);
+  });
+
+  it("une citation prend la suite de son paragraphe, pas un autre bloc", () => {
+    expect(lire(">a\nb")).toEqual([{ t: "citation", blocs: [p("a\nb")] }]);
+    expect(genres("> a\n- b")).toEqual(["citation", "liste"]);
+  });
+
+  it("listes : numéros à deux chiffres, genres, lignes vides à la fin", () => {
+    expect(lire("10. a\n11. b\n\n")).toMatchObject([{ t: "liste", debut: 10, elements: [{}, {}] }]);
+    expect(genres("1. a\n2) b")).toEqual(["liste", "liste"]);
+  });
+
+  it("listes : le retrait de la suite est celui du texte", () => {
+    const element = (src: string) => (lire(src)[0] as Extract<BlocDoc, { t: "liste" }>).elements[0];
+    expect(element("-    a").blocs).toEqual([p("a")]);
+    expect(element("-      a").blocs).toEqual([code(" a")]);
+    expect(element("-\n      a").blocs).toEqual([code("a")]);
+    expect(genres("-   a\n\n  b")).toEqual(["liste", "p"]);
+    expect(element("- a\n\n\tb").blocs).toEqual([p("a"), p("b")]);
+    expect(element("- a\n\n\t\tx").blocs).toEqual([p("a"), code("  x")]);
+    expect(element("- a [x] b")).toEqual({ coche: null, blocs: [p("a [x] b")] });
+    expect(element("- [x]      a")).toEqual({ coche: true, blocs: [p("a")] });
+  });
+
+  it("tables : les façons d'écrire la ligne de tirets", () => {
+    for (const src of ["  | a | b |\n|  --|--|", "a|b\n--|--", "a|b|c\n -- | -- | --", "a|b\n|--|--|  "]) expect(genres(src), src).toEqual(["table"]);
+    for (const src of ["a | b\nc --|--", "a | b\n--|-- c", "a | b"]) expect(genres(src), src).toEqual(["p"]);
+    expect(genres("a|b\n--|--\n1|2\n# c")).toEqual(["table", "h"]);
+  });
+
+  it("la marque d'ordre des octets s'en va, en tête seulement ; l'en-tête garde ses lignes", () => {
+    expect(genres("\ufeff# a")).toEqual(["h"]);
+    expect(lire("a\ufeffb")).toEqual([p("a\ufeffb")]);
+    expect(lire("---\na: 1\nb: 2\n---")).toEqual([code("a: 1\nb: 2", "yaml")]);
+  });
+});

@@ -220,3 +220,41 @@ describe("ce que montrait la carte", () => {
     Storage.prototype.setItem = poser;
   });
 });
+
+describe("les cas limites", () => {
+  it("un chemin se nettoie en tête seulement", () => {
+    expect(cheminFichier(carte("././a.md"))).toBe("a.md");
+    expect(cheminFichier(carte("docs/./a.md"))).toBe("docs/./a.md");
+  });
+  it("une page HTML dit ce qu'elle est, un modèle où il s'ouvre", () => {
+    expect(modesDe("html")[0]).toEqual({ id: "rendu", libelle: "Page", titre: "La page, isolée et sans réseau" });
+    expect(modeleFichier({ modele: "vue-2d" })?.ici).toBe("dans Vue 2D");
+    expect(modeleFichier({ modele: "electronique" })?.ici).toBe("dans Électronique");
+  });
+  it("une page négative n'existe pas", () => {
+    expect(montrerIci(evenement({ chemin: "a", page: -1 }), "f", "a")).toEqual({});
+  });
+  it("un instant tient toute sa place", () => {
+    expect(lireInstant("12:05:05")).toBe(43_505);
+    expect(lireInstant("x1:24")).toBeNull();
+  });
+  it("un lien ne se juge que par son début", () => {
+    expect(lienDe("a.md", "http://a.fr")).toEqual({ adresse: "http://a.fr" });
+    expect(lienDe("a.md", "x/https://y")).toStrictEqual({ chemin: "x/https:/y" });
+    expect(lienDe("a.md", "x/a:b")).toStrictEqual({ chemin: "x/a:b" });
+    expect(lienDe("docs/dossiers/x/a.md", "b.md")).toStrictEqual({ chemin: "docs/dossiers/x/b.md" });
+  });
+  it("une version d'un autre fichier n'est pas là ; une vieille suppression dit son jour", () => {
+    const version = (chemin: string): Version => ({
+      id: 1,
+      quand: "2020-03-02T10:00:00Z",
+      auteur: { sorte: "humain", id: "h", nom: "Ada" },
+      message: null,
+      titre: "",
+      fichiers: [{ chemin, genre: "supprime", plus: 0, moins: 1, garde: true }],
+    });
+    expect(rangees([version("autre.md")], "a.md", true)).toEqual([]);
+    const [r] = rangees([version("a.md")], "a.md", true);
+    expect(apresVersion(r)).toMatch(/^Avant sa suppression le 2 mars 2020, \d\d:\d\d, par toi$/);
+  });
+});

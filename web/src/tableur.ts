@@ -69,7 +69,7 @@ const nu = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(
 
 /** Les lignes qui contiennent tous les mots cherchés. */
 export function filtrer(lignes: Rang[], recherche: string): Rang[] {
-  const mots = nu(recherche).split(/\s+/).filter(Boolean);
+  const mots = nu(recherche).split(/\s/).filter(Boolean);
   if (mots.length === 0) return lignes;
   return lignes.filter((l) => {
     const texte = nu(l.cellules.join("\n"));

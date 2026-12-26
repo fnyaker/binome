@@ -20,6 +20,7 @@ describe("montrer un élément sans bouger le canevas", () => {
     ["au-dessus", [10, -30, 20, 20], [0, -30]],
     ["en dessous", [10, 90, 20, 20], [0, 10]],
     ["à droite", [95, 0, 20, 20], [15, 0]],
+    ["plus large que la vue : son début", [40, 0, 300, 20], [40, 0]],
     ["plus grand que la vue : son début", [0, 40, 20, 300], [0, 40]],
   ])("%s", (_, place, attendu) => {
     for (const k of [1, 0.5]) {

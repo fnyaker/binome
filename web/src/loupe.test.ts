@@ -16,6 +16,11 @@ describe("l'échelle d'une image", () => {
     expect(ajuster({ w: 0, h: 0 }, vue, "page")).toBe(1);
     expect(ajuster({ w: 800, h: 300 }, { w: 0, h: 0 }, "page")).toBe(1);
   });
+  it("par défaut, toute la page se voit ; en largeur, elle dépasse", () => {
+    expect(echelleDe(undefined, { w: 400, h: 600 }, vue)).toBe(0.5);
+    expect(echelleDe("largeur", { w: 400, h: 600 }, vue)).toBe(1);
+    expect([ZOOM_MIN, ZOOM_MAX]).toEqual([0.1, 8]);
+  });
   it("se choisit, ou suit la carte", () => {
     expect(echelleDe(2, { w: 800, h: 300 }, vue)).toBe(2);
     expect(echelleDe("page", { w: 800, h: 300 }, vue)).toBe(0.5);
