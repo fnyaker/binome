@@ -112,17 +112,15 @@ async fn the_index_shares_the_watch_of_the_cards() {
     let dits: Arc<std::sync::Mutex<Vec<Option<Vec<String>>>>> = Arc::default();
     let attendre_dit = async |voulu: Option<&str>| {
         for _ in 0..300 {
-            let mut d = verrou(&dits);
-            let vu = d.iter().any(|f| match (f, voulu) {
+            let vu = verrou(&dits).iter().any(|f| match (f, voulu) {
                 (None, None) => true,
                 (Some(f), Some(v)) => f.iter().any(|f| f == v),
                 _ => false,
             });
             if vu {
-                d.clear();
+                verrou(&dits).clear();
                 return true;
             }
-            drop(d);
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         false
