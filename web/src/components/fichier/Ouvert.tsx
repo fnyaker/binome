@@ -284,7 +284,7 @@ export default function Ouvert(props: PropsOuvert) {
     endroit,
     dire,
     echouer,
-    ouvrir: (c) => liaison.enCarte(c),
+    ouvrir: (c, lignes) => liaison.enCarte(c, lignes && { lignes }),
   };
 
   /** Les gestes qui valent pour tout fichier. */

@@ -5,6 +5,7 @@ import { type JSX, onCleanup } from "solid-js";
 import type { CodeApi } from "../../codeApi";
 import type { Endroit, Infos, Source, VueGardee } from "../../fichier";
 import type { FichierApi } from "../../fichierApi";
+import type { Plage } from "../../liaisonCode";
 import type { ProjectSync } from "../../sync";
 import type { Annoter } from "./annoter";
 
@@ -32,7 +33,7 @@ export interface ContexteFichier {
   dire: (texte: string, geste?: { libelle: string; agir: () => void }) => void;
   echouer: (e: unknown) => void;
   /** Le fichier d'un lien, dans sa propre carte. */
-  ouvrir: (chemin: string) => void;
+  ouvrir: (chemin: string, lignes?: Plage) => void;
 }
 
 /** Une façon de montrer un fichier. */

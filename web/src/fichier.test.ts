@@ -131,6 +131,16 @@ describe("un lien écrit dans un document", () => {
     expect(lienDe("/dossiers/Docs/a.md", "b.md")).toEqual({ chemin: "/dossiers/Docs/b.md" });
     expect(lienDe("/dossiers/Docs/a.md", "/b.md")).toEqual({ chemin: "/dossiers/Docs/b.md" });
   });
+  it("mènent aussi à des lignes", () => {
+    expect(lienDe("docs/a.md", "../src/a.rs:12")).toEqual({ chemin: "src/a.rs", lignes: { de: 12, a: 12 } });
+    expect(lienDe("a.md", "mesure.py:3-19")).toEqual({ chemin: "mesure.py", lignes: { de: 3, a: 19 } });
+    expect(lienDe("a.md", "src/a.rs#L3-L9")).toEqual({ chemin: "src/a.rs", lignes: { de: 3, a: 9 } });
+    expect(lienDe("a.md", "src/a.rs#L30")).toEqual({ chemin: "src/a.rs", lignes: { de: 30, a: 30 } });
+    // Un titre, un autre protocole, une ligne nulle n'en sont pas.
+    expect(lienDe("a.md", "b.md#L3-suite")).toEqual({ chemin: "b.md", ancre: "L3-suite" });
+    expect(lienDe("a.md", "#L3")).toEqual({ ancre: "L3" });
+    for (const x of ["tel:612", "mesure.py:0", "javascript:a.b:3"]) expect(lienDe("a.md", x)).toBeNull();
+  });
   it("ne sort pas du projet, et ne suit que les adresses du web", () => {
     expect(lienDe("a.md", "../b.md")).toBeNull();
     expect(lienDe("/dossiers/Docs/a.md", "../b.md")).toBeNull();
