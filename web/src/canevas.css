@@ -129,11 +129,10 @@ button.menu-ligne, label.menu-ligne {
   .dock .ask-agent { padding: 0; width: var(--control-h); }
   .dock .ask-agent .long { display: none; }
 }
-@container scene (max-width: 480px) { .zoom-taux { display: none; } }
-
-/* Moins qu'un téléphone de large (trois colonnes sur un petit écran) : le zoom
+/* Étroit (un document à côté, trois colonnes sur un petit écran) : le zoom
    passe au-dessus de la barre d'outils, qui se partage la place. */
-@container scene (max-width: 370px) {
+@container scene (max-width: 500px) {
+  .zoom-taux { display: none; }
   .canevas-bas { grid-template-columns: minmax(0, 1fr); inset: auto var(--space-4) var(--space-4); }
   .dock, .canevas-bas .zoom { grid-column: 1; }
   .canevas-bas .zoom { grid-row: 1; }
@@ -375,6 +374,7 @@ button.menu-ligne, label.menu-ligne {
   border-radius: var(--radius-pill); background: var(--surface-2); color: var(--text);
 }
 .doc-body { flex: 1; border: 0; border-radius: 0; resize: none; outline: none; padding: var(--space-16); font-size: var(--size-15); line-height: 1.55; background: transparent; }
+.doc-lecture { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-16); font-size: var(--size-15); line-height: 1.55; }
 .doc-suppression { margin: 0; color: var(--text-dim); overflow-wrap: anywhere; }
 
 /* ---- Au doigt (docs/telephone.md) ---- */
@@ -414,7 +414,7 @@ button.menu-ligne, label.menu-ligne {
     border: 0; border-top: 1px solid var(--glass-line); border-radius: 0; box-shadow: none;
   }
   & .dock button {
-    flex: 1 1 0; width: auto; min-width: 0 !important; margin: 0; padding: 0; flex-direction: column; gap: var(--space-2);
+    flex: 1 1 auto; width: auto; min-width: 0 !important; margin: 0; padding: 0 1px; flex-direction: column; gap: var(--space-2);
     background: none; color: var(--text-dim); border-radius: var(--radius-cover); font-size: var(--size-11);
   }
   & .dock button span { display: inline; }

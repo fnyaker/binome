@@ -702,10 +702,11 @@ export default function Canvas(props: {
       <span class="court">Demander</span>
     </button>
   );
-  const Outil = (p: { nom: NomIcone; libelle: string; action: () => void }) => (
+  const Outil = (p: { nom: NomIcone; libelle: string; court?: string; action: () => void }) => (
     <button aria-label={`+ ${p.libelle}`} title={p.libelle} onClick={p.action}>
       <Icone nom={p.nom} />
-      <span>{p.libelle}</span>
+      <span class="long">{p.libelle}</span>
+      <span class="court">{p.court ?? p.libelle}</span>
     </button>
   );
   const Historique = () => (
@@ -942,7 +943,7 @@ export default function Canvas(props: {
                   <Outil nom="code" libelle="Code" action={voirCode} />
                 </Show>
                 <Outil nom="flux" libelle="Flux" action={ouvrirFlux} />
-                <Outil nom="sousCanevas" libelle="Sous-canevas" action={addSubcanvas} />
+                <Outil nom="sousCanevas" libelle="Sous-canevas" court="Canevas" action={addSubcanvas} />
                 {demandable()}
               </div>
               <Show when={etroite()}>
