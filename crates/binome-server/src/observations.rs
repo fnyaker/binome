@@ -19,6 +19,7 @@ use binome_core::{Actor, ops};
 use serde_json::Value;
 
 use crate::chat::canvas::{element_or_error, resolve_canvas};
+use crate::chat::subagents::SousAgent;
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
 use crate::notifier::REREAD;
 use crate::room::Room;
@@ -418,7 +419,14 @@ impl Room {
     /// déclenchement en cours) ; un refus est dit dans le fil.
     fn spawn_for(&self, o: &Observation, base: &str, mission: &str) {
         let chat = self.chat();
-        match chat.tool_spawn(&o.agent, base, None, Some(mission), None) {
+        match chat.tool_spawn(
+            &o.agent,
+            base,
+            SousAgent {
+                mission: Some(mission),
+                ..Default::default()
+            },
+        ) {
             Ok(_) => {
                 let sub = chat.project().and_then(|p| {
                     p.agents

@@ -17,6 +17,8 @@ use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
+#[path = "chat/roles.rs"]
+mod roles;
 #[path = "chat/securite.rs"]
 mod securite;
 
@@ -40,26 +42,38 @@ mod bus;
 mod cartes;
 #[path = "chat/contexte.rs"]
 mod contexte;
+#[path = "chat/couts.rs"]
+mod couts;
 #[path = "chat/depot.rs"]
 mod depot;
 #[path = "chat/essai.rs"]
 mod essai;
 #[path = "chat/fichiers.rs"]
 mod fichiers;
+#[path = "chat/file.rs"]
+mod file;
 #[path = "chat/flux.rs"]
 mod flux;
 #[path = "chat/images.rs"]
 mod images;
+#[path = "chat/instantanes.rs"]
+mod instantanes;
 #[path = "chat/modeles.rs"]
 mod modeles;
 #[path = "chat/navigateur.rs"]
 mod navigateur;
 #[path = "chat/notifier.rs"]
 mod notifier;
+#[path = "chat/pannes.rs"]
+mod pannes;
 #[path = "chat/recettes.rs"]
 mod recettes;
+#[path = "chat/reserves.rs"]
+mod reserves;
 #[path = "chat/serveurs.rs"]
 mod serveurs;
+#[path = "chat/tournois.rs"]
+mod tournois;
 #[path = "chat/voix.rs"]
 mod voix;
 
@@ -606,6 +620,7 @@ async fn a_message_without_mention_reaches_the_default_agent_and_is_kept() {
             "message:Assistant:done",
             "commands",
             "context",
+            "costs",
             "state:idle",
         ]
     );
@@ -1216,6 +1231,10 @@ async fn a_crashing_agent_is_reported_then_restarted() {
         .await;
     assert_eq!(failed["message"]["text"], "");
     let text = system_text(&mut c).await;
+    assert!(text.ends_with(". Binome le relance."), "{text}");
+    // Relancé une fois, il plante encore : Binome s'arrête là.
+    let text = system_text(&mut c).await;
+    assert!(!text.contains("relance"), "{text}");
     assert!(
         text.starts_with("L'agent « Assistant » a rencontré une erreur : "),
         "{text}"
@@ -2330,6 +2349,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "erreurs_carte",
             "historique_carte",
             "revenir_carte",
+            "finir_tache",
             "lister_modeles",
             "lire_modele",
             "enregistrer_modele",
@@ -2356,6 +2376,8 @@ async fn the_mcp_server_speaks_json_rpc() {
             "fichiers_modifies_par_humain",
             "propositions",
             "repondre_proposition",
+            "reserver_fichier",
+            "liberer_fichier",
             "commiter",
             "pousser",
             "lister_flux",
@@ -3511,6 +3533,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "erreurs_carte",
             "historique_carte",
             "revenir_carte",
+            "finir_tache",
             "lister_modeles",
             "lire_modele",
             "enregistrer_modele",
@@ -3537,6 +3560,8 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "fichiers_modifies_par_humain",
             "propositions",
             "repondre_proposition",
+            "reserver_fichier",
+            "liberer_fichier",
             "commiter",
             "pousser",
             "lister_flux",
@@ -4592,6 +4617,7 @@ async fn the_tool_list_depends_on_the_role() {
         "erreurs_carte",
         "historique_carte",
         "revenir_carte",
+        "finir_tache",
         "lister_modeles",
         "lire_modele",
         "enregistrer_modele",
@@ -4618,6 +4644,8 @@ async fn the_tool_list_depends_on_the_role() {
         "fichiers_modifies_par_humain",
         "propositions",
         "repondre_proposition",
+        "reserver_fichier",
+        "liberer_fichier",
         "commiter",
         "pousser",
         "lister_flux",
@@ -4705,7 +4733,7 @@ async fn the_agent_list_shows_who_is_duplicable_and_who_is_a_subagent() {
     .await;
     assert_eq!(
         e.ok("a1", "lister_agents", json!({})).await,
-        "- Chef : harness opencode, modèle par défaut (toi)\n- Ouvrier : harness opencode, fort — dupliquable, libre\n- Scribe : harness opencode, modèle par défaut, libre\n- Copie : harness opencode, fort — sous-agent de Chef (copie de Ouvrier), libre"
+        "- Chef : harness opencode, modèle par défaut (toi)\n- Ouvrier : harness opencode, fort — dupliquable, libre\n- Scribe : harness opencode, modèle par défaut, libre\n- Copie : harness opencode, fort — sous-agent de Chef (copie de Ouvrier), libre\nRôles à donner à un sous-agent : Architecte, Relecteur, Testeur, Avocat du diable."
     );
     let copy = e.agents_now()[3]["id"].as_str().unwrap().to_string();
     let seen = e.ok(&copy, "lister_agents", json!({})).await;
@@ -4964,7 +4992,7 @@ async fn the_first_prompt_tells_each_agent_its_role() {
     let first = e.prompts_of("Assistant")[0][0].clone();
     assert!(
         first.ends_with(
-            "réponds avec repondre_proposition. Pour garder ou publier du code avec Git, sers-toi de commiter et de pousser, qui demandent l'accord de l'humain, jamais de git commit ni de git push."
+            "n'écris pas dans ceux qu'un autre a réservés. Pour garder ou publier du code avec Git, sers-toi de commiter et de pousser, qui demandent l'accord de l'humain, jamais de git commit ni de git push."
         ),
         "{first}"
     );

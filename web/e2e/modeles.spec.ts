@@ -102,6 +102,28 @@ test("un kanban : ajouter, glisser, déplacer au clavier, réveiller l'agent", a
   await expect(colonne("En cours").locator(".tache")).toHaveText(["Premier essai"]);
 });
 
+test("une carte Code qui finit de se poser ne ferme pas la bibliothèque ouverte entre-temps", async ({ page }) => {
+  await nouveauProjet(page, "Bibliothèque ouverte");
+  // La carte arrive par la synchronisation avant la réponse du moteur.
+  let repondre = () => {};
+  const retenue = new Promise<void>((r) => (repondre = r));
+  await page.route("**/modeles/**/poser", async (route) => {
+    const reponse = await route.fetch();
+    await retenue;
+    await route.fulfill({ response: reponse });
+  });
+  await page.getByRole("button", { name: "+ Code" }).click();
+  await expect(page.locator(".code")).toBeVisible();
+  await page.getByRole("button", { name: "+ Modèle" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  const arrivee = page.waitForResponse("**/modeles/**/poser");
+  repondre();
+  await (await arrivee).finished();
+  // La carte posée est alors choisie : la page a traité la réponse.
+  await expect(page.locator(".element.carte.selected")).toHaveCount(1);
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
 test("les réglages d'une carte changent ses colonnes, et on la garde comme modèle", async ({ page }) => {
   await nouveauProjet(page, "Cartes réglées");
   await poser(page, "Kanban");

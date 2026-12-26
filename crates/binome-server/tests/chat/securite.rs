@@ -660,3 +660,18 @@ async fn the_subagent_limit_of_the_calling_agent_applies() {
     e.ok("a3", "creer_sous_agent", json!({ "base": "Ouvrier" }))
         .await;
 }
+
+#[tokio::test]
+async fn stopping_an_agent_that_is_starting_stops_its_turn() {
+    let e = env(two_agents()).await;
+    e.flags("--tarde");
+    let mut c = e.join("Maître").await;
+    c.say("code:attend jamais").await;
+    c.expect("démarrage", is_state("a1", "starting")).await;
+    c.send(json!({ "type": "stop", "agentId": "a1" })).await;
+    c.expect("arrêt", is_message("Assistant", "cancelled"))
+        .await;
+    // Le message suivant part normalement.
+    c.say("bonjour").await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+}

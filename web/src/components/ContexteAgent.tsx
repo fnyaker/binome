@@ -1,6 +1,6 @@
 import { For, Show, createResource, createSignal } from "solid-js";
 
-import { api } from "../api";
+import { type Handoff, api } from "../api";
 import { AgentContext, FIL } from "../chat";
 import { jauge, libelleHandoff } from "../contexte";
 import { dateHeure } from "../dates";
@@ -47,6 +47,16 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
   const [fait, setFait] = createSignal<string | null>(null);
   const commande = (c: string, suite: string) =>
     setFait(props.sync.say(`@${props.name} /${c}`, FIL) ? suite : "Binome ne répond pas : rien n'est parti.");
+  // Un geste envoyé par l'API : son résultat, ou le refus du moteur.
+  const geste = async (g: Promise<unknown>, suite: (r: unknown) => string) => {
+    try {
+      setFait(suite(await g));
+    } catch (e) {
+      setFait(errorText(e));
+    }
+  };
+  const repartir = (h: Handoff, nouveau: boolean) =>
+    geste(api.repartir(props.projectId, h.id, nouveau), (r) => `${(r as { agent: string }).agent} repartira d'ici à son prochain message.`);
   const j = () => jauge(context());
   const lus = () => (handoffs.error ? [] : (handoffs() ?? []));
   return (
@@ -67,6 +77,13 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
             disabled={!context()}
             onOui={() => commande("vider", "Demandé : l'agent repart de zéro à son prochain message.")}
           />
+          <button
+            title="L'agent écrit un résumé de son travail, et continue. Tu pourras en repartir, ou en faire un autre agent."
+            onClick={() => geste(api.instantane(props.projectId, props.agentId), () => "Demandé : l'instantané s'ajoute à la liste ci-dessus.")}
+            disabled={!context()}
+          >
+            Prendre un instantané
+          </button>
           <button
             class="primaire"
             onClick={() => commande("compacter", "Demandé : le résultat s'affiche dans le fil, et le résumé ci-dessus.")}
@@ -91,7 +108,7 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
         </div>
         <p class="groupe-aide">
           Le contexte est ce que l'agent garde en tête. « Compacter » en fait un résumé et continue avec lui ; « Vider » repart de
-          zéro, sans résumé. Le fil, lui, ne change pas.
+          zéro, sans résumé. Un instantané garde le résumé sans rien changer, pour en repartir plus tard. Le fil, lui, ne change pas.
         </p>
         <Groupe nu titre="Résumés gardés">
           <Show when={handoffs.error}>
@@ -100,9 +117,12 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
             </p>
           </Show>
           <ul class="liste-reglages handoffs" aria-label="Résumés de passation">
-            <For each={lus()} fallback={<li class="liste-vide">{handoffs.loading ? "Chargement…" : "Aucun résumé pour l'instant."}</li>}>
-              {(h) => (
-                <li>
+            <For each={lus().map((x) => x.id)} fallback={<li class="liste-vide">{handoffs.loading ? "Chargement…" : "Aucun résumé pour l'instant."}</li>}>
+              {(id) => {
+                // Par id : relire la liste ne referme pas un résumé ouvert.
+                const h = lus().find((x) => x.id === id)!;
+                return (
+                  <li>
                   <details>
                     <summary>
                       <span class="element-texte">
@@ -111,9 +131,21 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
                       </span>
                     </summary>
                     <pre class="handoff-texte">{h.text}</pre>
+                    <div class="element-actions">
+                      <button class="petit" onClick={() => repartir(h, true)}>
+                        En faire un nouvel agent
+                      </button>
+                      <Confirmer
+                        nom="Repartir d'ici"
+                        titre="Repartir d'ici : l'agent oublie ce qu'il a fait depuis"
+                        confirme="Oublier la suite et repartir"
+                        onOui={() => repartir(h, false)}
+                      />
+                    </div>
                   </details>
                 </li>
-              )}
+                );
+              }}
             </For>
           </ul>
         </Groupe>

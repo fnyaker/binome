@@ -17,7 +17,9 @@ use serde_json::{Value, json};
 
 use crate::AppState;
 use crate::chat::copies::{HORS_COPIE, HORS_COPIE_TEXTE};
+use crate::chat::roles;
 use crate::chat::securite::{ARCHIVED_TOOL_TEXT, WRITE_TOOLS};
+use crate::chat::subagents::SousAgent;
 use crate::chat::tools::{READ_DEFAULT, READ_MAX};
 use crate::chat::{Chat, canvas};
 use crate::depot::outils as depot;
@@ -164,7 +166,11 @@ fn outils_de(room: &Room, agent_id: &str) -> Value {
             liste.retain(|t| !HORS_COPIE.iter().any(|n| t["name"] == *n));
             liste.extend(crate::chat::copies::tool_list());
         }
-        liste.extend(crate::flux::outils::outils_du_projet(room));
+        if room.chat().lecture_seule(agent_id) {
+            liste.retain(|t| t["name"].as_str().is_some_and(roles::permis));
+        } else {
+            liste.extend(crate::flux::outils::outils_du_projet(room));
+        }
     }
     tools
 }
@@ -175,6 +181,7 @@ fn tool_list(ordinary: bool) -> Value {
     let mut tools = channel_tools();
     tools.extend(canvas_tools());
     tools.extend(crate::cartes::outils::tool_list());
+    tools.extend(crate::cartes::file::tool_list());
     tools.extend(crate::modeles::tool_list());
     tools.extend(crate::bus::tool_list());
     tools.extend(observation_tools());
@@ -193,7 +200,7 @@ fn tool_list(ordinary: bool) -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 59] = [
+const LIBELLES: [(&str, &str); 62] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -242,6 +249,9 @@ const LIBELLES: [(&str, &str); 59] = [
     ),
     ("propositions", "Lit tes propositions"),
     ("repondre_proposition", "Répond à ta proposition"),
+    ("finir_tache", "Rend sa tâche"),
+    ("reserver_fichier", "Réserve des fichiers"),
+    ("liberer_fichier", "Libère des fichiers"),
     ("commiter", "Fait un commit"),
     ("pousser", "Pousse les commits"),
     ("etat_copie", "Regarde où en est sa copie"),
@@ -485,6 +495,7 @@ fn subagent_tools() -> Vec<Value> {
                 "properties": {
                     "base": { "type": "string", "description": "Le nom d'un agent dupliquable (voir lister_agents)." },
                     "nom": { "type": "string", "description": "Le nom du sous-agent (par défaut « {base} 2 », « {base} 3 »…)." },
+                    "role": { "type": "string", "description": "Le rôle à lui donner (voir lister_agents), avec sa consigne, ses droits et le modèle conseillé. Par défaut, celui de l'agent copié." },
                     "mission": { "type": "string", "description": "Ce que le sous-agent doit faire ; elle lui arrive dans un canal privé avec toi." },
                     "copie": { "type": "boolean", "description": "Le faire travailler dans sa propre copie des fichiers, rendue d'un bloc une fois acceptée : utile quand plusieurs écrivent en même temps. Par défaut, comme l'agent copié." }
                 },
@@ -523,6 +534,9 @@ async fn call_tool(
         write if WRITE_TOOLS.contains(&write) && chat.is_archived() => {
             Err(ARCHIVED_TOOL_TEXT.to_string())
         }
+        ecrit if !roles::permis(ecrit) && chat.lecture_seule(agent_id) => {
+            Err(roles::LECTURE_SEULE.to_string())
+        }
         projet if HORS_COPIE.contains(&projet) && chat.en_copie(agent_id) => {
             Err(HORS_COPIE_TEXTE.to_string())
         }
@@ -549,6 +563,7 @@ async fn call_tool(
         "tuer_sous_agent" => text_arg(args, "nom").and_then(|nom| chat.tool_kill(agent_id, nom)),
         other => match canvas::call(room, agent_id, other, args)
             .or_else(|| crate::cartes::outils::call(room, agent_id, other, args))
+            .or_else(|| crate::cartes::file::call(room, agent_id, other, args))
             .or_else(|| crate::modeles::call(room, agent_id, other, args))
             .or_else(|| crate::bus::call(room, agent_id, other, args))
             .or_else(|| observations::call(room, agent_id, other, args))
@@ -568,7 +583,9 @@ async fn call_tool(
                     rendu = copie.map(|r| r.map(Into::into));
                 }
                 if rendu.is_none() {
-                    let code = crate::code::outils::call(chat.code(), agent_id, other, args);
+                    let nom = chat.agent_name(agent_id);
+                    let agent = (agent_id, nom.as_str());
+                    let code = crate::code::outils::call(chat.code(), agent, other, args);
                     rendu = code.await.map(|r| r.map(Into::into));
                 }
                 match rendu {
@@ -615,13 +632,23 @@ fn short(text: &str, max: usize) -> String {
 fn spawn_subagent(chat: &Chat, agent_id: &str, args: &Value) -> Result<String, String> {
     let base = text_arg(args, "base")?;
     let name = opt_text_arg(args, "nom")?;
+    let role = opt_text_arg(args, "role")?;
     let mission = opt_text_arg(args, "mission")?;
     let copie = match &args["copie"] {
         Value::Null => None,
         Value::Bool(b) => Some(*b),
         _ => return Err("Argument « copie » invalide : true ou false est attendu.".into()),
     };
-    chat.tool_spawn(agent_id, base, name, mission, copie)
+    chat.tool_spawn(
+        agent_id,
+        base,
+        SousAgent {
+            name,
+            role,
+            mission,
+            copie,
+        },
+    )
 }
 
 fn open_channel(chat: &Chat, agent_id: &str, args: &Value) -> Result<String, String> {
@@ -817,10 +844,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 54);
-        assert_eq!(names(true).len(), 56);
-        assert_eq!(names(true)[..54], names(false)[..]);
-        assert_eq!(names(true)[54..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 57);
+        assert_eq!(names(true).len(), 59);
+        assert_eq!(names(true)[..57], names(false)[..]);
+        assert_eq!(names(true)[57..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[13..19],
             [
@@ -832,12 +859,13 @@ mod tests {
                 "revenir_carte"
             ]
         );
+        assert_eq!(names(false)[19], "finir_tache");
         assert_eq!(
-            names(false)[19..22],
+            names(false)[20..23],
             ["lister_modeles", "lire_modele", "enregistrer_modele"]
         );
         assert_eq!(
-            names(false)[22..27],
+            names(false)[23..28],
             [
                 "guide_echanges",
                 "publier_evenement",
@@ -847,7 +875,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            names(false)[30..],
+            names(false)[31..],
             [
                 "lister_recettes",
                 "lancer_recette",
@@ -864,6 +892,8 @@ mod tests {
                 "fichiers_modifies_par_humain",
                 "propositions",
                 "repondre_proposition",
+                "reserver_fichier",
+                "liberer_fichier",
                 "commiter",
                 "pousser",
                 "lister_flux",
@@ -876,7 +906,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            names(false)[27..30],
+            names(false)[28..31],
             [
                 "observer_element",
                 "ne_plus_observer",

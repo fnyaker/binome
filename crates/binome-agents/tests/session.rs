@@ -8,7 +8,8 @@ use std::time::Duration;
 
 use binome_agents::session::{Compaction, CompactionStatus};
 use binome_agents::{
-    AcpCommand, Block, Event, PermissionRequest, Session, SessionConfig, SessionError, StopReason,
+    AcpCommand, Block, Depense, Event, PermissionRequest, Session, SessionConfig, SessionError,
+    StopReason,
 };
 use binome_core::protocol::{
     Activity, HarnessCommand, PermissionKind, PlanEntry, PlanStatus, ToolStatus,
@@ -1299,6 +1300,41 @@ async fn usage_updates_become_events() {
     assert_eq!(result.unwrap(), StopReason::EndTurn);
     assert_eq!(usage_of(&events), [(1200, 200_000), (1500, 200_000)]);
     assert_eq!(events.len(), 2, "{events:?}");
+}
+
+#[tokio::test]
+async fn a_session_tells_what_it_spent_and_what_is_left() {
+    let dir = tempfile::tempdir().unwrap();
+    let body = [
+        update(r#"{"sessionUpdate":"usage_update","used":5,"size":9,"cost":{"amount":0.5,"currency":"USD"}}"#),
+        r#"{"jsonrpc":"2.0","method":"quota/status_update","params":{"pools":[{"poolId":"plan","meters":[{"meterId":"five_hour","usedPercent":40}]}]}}"#.into(),
+        r#"{"jsonrpc":"2.0","method":"quota/status_update","params":{}}"#.into(),
+    ]
+    .map(|l| format!("echo '{l}'\n"))
+    .concat();
+    let end = r#"echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"stopReason\":\"end_turn\",\"usage\":{\"totalTokens\":30,\"inputTokens\":10,\"outputTokens\":20}}}"
+sleep 30
+"#;
+    let session = Session::start(config(script(
+        dir.path(),
+        "depense",
+        &format!("{INIT}{NEW}{READ_PROMPT}{body}{end}"),
+    )))
+    .await
+    .unwrap();
+    assert_eq!(session.prendre_depense(), Depense::default());
+    turn(&session, "x").await.0.unwrap();
+    let d = session.prendre_depense();
+    assert_eq!(d.cout, Some(500_000));
+    assert_eq!(
+        d.jetons.map(|j| (j.entree, j.sortie, j.cache)),
+        Some((10, 20, 0))
+    );
+    assert_eq!(session.prendre_depense(), Depense::default());
+    let limites = session.prendre_limites().unwrap();
+    assert_eq!(limites[0].id, "plan/five_hour");
+    assert_eq!(limites[0].utilise, Some(40.0));
+    assert_eq!(session.prendre_limites(), None);
 }
 
 #[tokio::test]

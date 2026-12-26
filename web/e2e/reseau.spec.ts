@@ -106,10 +106,13 @@ test("la rubrique Réseau change le mode et les domaines aux trois niveaux", asy
   await expect(dialog.locator("[data-cle='networkAllow'] .etat-herite")).toHaveText("Hérité du projet");
   await dialog.getByLabel("Réseau des conteneurs (Assistant)").selectOption("unlimited");
   await expect(mode.locator(".etat-herite")).toHaveText("Remplacé");
-  const p = (await (await page.request.get("/api/projects", { headers: entetes })).json()).find(
-    (x: { name: string }) => x.name === "Réseau réglé",
-  );
+  const lu = async () =>
+    (await (await page.request.get("/api/projects", { headers: entetes })).json()).find(
+      (x: { name: string }) => x.name === "Réseau réglé",
+    );
+  // La page montre le choix avant que le moteur ait fini de l'enregistrer.
+  await expect.poll(async () => (await lu()).agents[0].network).toBe("unlimited");
+  const p = await lu();
   expect(p.networkLists).toEqual(["fournisseur", "github"]);
   expect(p.networkAllow).toEqual(["exemple.fr"]);
-  expect(p.agents[0].network).toBe("unlimited");
 });

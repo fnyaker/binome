@@ -631,7 +631,7 @@ export default function ChatPanel(props: {
               </div>
             </form>
           </Show>
-          <EnCeMoment agents={props.agents} chat={chat()} canal={current()} onCanal={setTab} />
+          <EnCeMoment projectId={sync.projectId} agents={props.agents} chat={chat()} canal={current()} onCanal={setTab} />
         </header>
 
         <div class="chat-messages" role="log" aria-label="Messages" ref={list} onScroll={onScroll}>
