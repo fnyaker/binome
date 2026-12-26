@@ -555,7 +555,7 @@ mod tests {
     #[test]
     fn l_echo_se_reconnait_a_ce_qui_etait_lu_quand_il_a_commence() {
         let mut l = Lecture::default();
-        let mut entendre = |l: &mut Lecture, quand: u64, texte: &str| {
+        let entendre = |l: &mut Lecture, quand: u64, texte: &str| {
             l.debut(quand);
             l.phrase();
             l.est_echo(texte)
