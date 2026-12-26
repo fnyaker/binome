@@ -62,6 +62,12 @@ fn font_foi(v: &VersionMontree, releve: &str) -> bool {
     releve == v.id && est_bonne(v) && !v.reculs_a_voir()
 }
 
+/// Ce que les tests ont perdu. Déjà accepté tel quel, il n'est pas redemandé.
+fn noter_reculs(v: &mut VersionMontree, reculs: Vec<Recul>) {
+    v.reculs_vus &= v.reculs == reculs;
+    v.reculs = reculs;
+}
+
 /// L'humain l'a trouvée bonne, et ses tests ont réussi.
 fn prete(v: &VersionMontree) -> bool {
     est_bonne(v) && v.tests.etat == EtatTests::Reussis
@@ -104,9 +110,7 @@ impl Room {
         }
         self.changer_epreuves(|t| {
             if let Some(v) = t.trouver(id) {
-                // Déjà acceptés tels quels : ils ne sont pas redemandés.
-                v.reculs_vus &= v.reculs == reculs;
-                v.reculs = reculs;
+                noter_reculs(v, reculs);
                 v.creux = creux;
                 v.nombre = nombre;
             }
@@ -263,16 +267,17 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    fn version(choix: &str, vus: bool) -> VersionMontree {
+        serde_json::from_value(json!({
+            "id": "v", "quand": "", "recette": "montrer", "agent": "a1", "nom": "A",
+            "question": "", "avis": { "choix": choix, "texte": "", "quand": "" },
+            "reculs": [{ "fichier": "a", "tests": ["t"], "ecartes": [], "verifications": [] }], "reculsVus": vus,
+        }))
+        .unwrap()
+    }
+
     #[test]
     fn only_a_good_version_whose_changes_were_seen_is_trusted() {
-        let version = |choix: &str, vus: bool| -> VersionMontree {
-            serde_json::from_value(json!({
-                "id": "v", "quand": "", "recette": "montrer", "agent": "a1", "nom": "A",
-                "question": "", "avis": { "choix": choix, "texte": "", "quand": "" },
-                "reculs": [{ "fichier": "a", "tests": ["t"], "ecartes": [], "verifications": [] }], "reculsVus": vus,
-            }))
-            .unwrap()
-        };
         assert!(font_foi(&version("bon", true), "v"));
         assert!(!font_foi(&version("bon", false), "v"));
         assert!(!font_foi(&version("changer", true), "v"));
@@ -287,5 +292,16 @@ mod tests {
             v.tests.etat = etat;
             assert_eq!(prete(&v), voulu);
         }
+    }
+
+    #[test]
+    fn what_was_accepted_is_asked_again_only_if_it_changes() {
+        let mut v = version("bon", true);
+        let memes = v.reculs.clone();
+        noter_reculs(&mut v, memes);
+        assert!(!v.reculs_a_voir());
+        noter_reculs(&mut v, vec![Recul::default()]);
+        assert!(v.reculs_a_voir());
+        assert_eq!(v.reculs, [Recul::default()]);
     }
 }

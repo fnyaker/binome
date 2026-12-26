@@ -352,7 +352,7 @@ impl Essai {
             }
             execution::demarrer(me.clone(), Arc::clone(&e), self.recettes.clone(), None);
         }
-        let delai = Duration::from_secs_f64(self.duree * 3.0) + MARGE;
+        let delai = patience(self.duree);
         if !e.attendre(delai).await {
             e.arreter();
             e.finie().await;
@@ -360,6 +360,11 @@ impl Essai {
         ont_vu(e.etat(), e.code().is_some())
             .ok_or_else(|| format!("Les tests ne partent plus : {}", e.resume()))
     }
+}
+
+/// Un défaut peut faire tourner les tests sans fin : on n'attend pas plus.
+fn patience(duree: f64) -> Duration {
+    Duration::from_secs_f64(duree * 3.0) + MARGE
 }
 
 /// Les tests ont-ils vu le défaut ? `None` : rien n'a tourné, ce n'est pas lui.
@@ -379,6 +384,7 @@ mod tests {
     fn the_time_given_is_in_minutes() {
         assert_eq!(en_minutes(0), Duration::ZERO);
         assert_eq!(en_minutes(5), Duration::from_secs(300));
+        assert_eq!(patience(10.0), Duration::from_secs(30) + MARGE);
     }
 
     #[test]
