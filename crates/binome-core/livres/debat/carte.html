@@ -1,0 +1,13 @@
+<form id="depart">
+  <label for="question">Ce qu'il faut trancher</label>
+  <textarea id="question" rows="2" placeholder="Régulateur linéaire ou à découpage pour la carte capteur ?"></textarea>
+  <div class="positions">
+    <label>Position A <input id="a" placeholder="Vide : l'agent choisit" autocomplete="off" /></label>
+    <label>Position B <input id="b" placeholder="Vide : l'agent choisit" autocomplete="off" /></label>
+  </div>
+  <label class="case"><input type="checkbox" id="repliques" /> Chacun répond à l'autre (quatre tours d'agent au lieu de deux)</label>
+  <button class="primaire">Lancer le débat</button>
+</form>
+<div id="debat"></div>
+<p id="etat" role="status"></p>
+<p id="refus" role="alert"></p>

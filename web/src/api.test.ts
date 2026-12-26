@@ -215,6 +215,9 @@ describe("réglages et suppression", () => {
   commandAsk: ["sudo"],
   knowledgeCitations: true,
   agentMemory: true,
+  explainLevel: "off",
+  tryFirst: false,
+  confidenceBadge: false,
   projectOptions: "demander",
       reserveMinutes: 60,
   dropFolder: "deposes",
@@ -700,6 +703,16 @@ describe("cartes", () => {
       ["/api/projects/p1/cartes/c1/repondre", JSON.stringify({ appel: 7, donnees: 2 })],
       ["/api/projects/p1/cartes/c1/repondre", JSON.stringify({ appel: 7, erreur: "non" })],
     ]);
+  });
+
+  it("garde une note d'une carte dans la mémoire du projet", async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ id: "n1" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(api.carte.retenir("p1", "c1", { titre: "T", texte: "x" })).resolves.toEqual({ id: "n1" });
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/projects/p1/cartes/c1/retenir",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ titre: "T", texte: "x" }) }),
+    );
   });
 
   it("rend le message du moteur tel quel, sans son code", async () => {

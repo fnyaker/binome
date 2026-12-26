@@ -1,0 +1,28 @@
+{
+  "nom": "Rétrospective",
+  "description": "En fin de séance, ton agent relit ce que vous avez fait et l'ajoute à une note : ce qui marche, ce qui a coincé, ce que tu as appris. Pour l'avoir sans y penser, ajoute un minuteur à l'étape Départ.",
+  "noeuds": [
+    { "nom": "Départ", "sorte": "depart", "params": {
+      "champs": [{ "nom": "ressenti", "type": "texte_long", "aide": "Ton avis d'abord : ce que tu as compris, ce qui t'a gêné", "facultatif": true }],
+      "declencheurs": [{ "genre": "commande" }] } },
+    { "nom": "Bilan", "sorte": "agent", "params": {
+      "consigne": "Fais la rétrospective de cette séance, d'après notre conversation et les derniers changements du projet (pas de mémoire : regarde). N'écris rien dans le projet. Sois franc, y compris sur tes erreurs, et n'invente rien : une rubrique sans matière dit « rien ».\n\nCe qu'en dit l'humain :\n{{ entree.ressenti }}",
+      "champs": [
+        { "nom": "seance", "type": "texte", "aide": "La date et le sujet, en une ligne" },
+        { "nom": "marche", "type": "texte", "aide": "Ce qui marche maintenant, et ce qui le prouve" },
+        { "nom": "coince", "type": "texte", "aide": "Ce qui a coincé, et la vraie cause" },
+        { "nom": "appris", "type": "texte", "aide": "Une ou deux notions que l'humain a vues, à réviser" },
+        { "nom": "suite", "type": "texte", "aide": "La première chose à faire la prochaine fois" }
+      ] } },
+    { "nom": "Note", "sorte": "afficher", "params": {
+      "ajouter": true,
+      "titre": "Rétrospectives",
+      "texte": "**{{ bilan.sortie.seance }}**\nMarche : {{ bilan.sortie.marche }}\nA coincé : {{ bilan.sortie.coince }}\nÀ réviser : {{ bilan.sortie.appris }}\nLa prochaine fois : {{ bilan.sortie.suite }}" } },
+    { "nom": "Résultat", "sorte": "resultat", "params": { "valeur": "La prochaine fois : {{ bilan.sortie.suite }}" } }
+  ],
+  "liens": [
+    { "de": "Départ", "vers": "Bilan" },
+    { "de": "Bilan", "vers": "Note" },
+    { "de": "Note", "vers": "Résultat" }
+  ]
+}

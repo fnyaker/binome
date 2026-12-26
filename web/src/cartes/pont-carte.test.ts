@@ -190,6 +190,13 @@ describe("l'objet binome", () => {
     await expect(p).resolves.toBe("vrai");
   });
 
+  it("garde une note dans la mémoire du projet", async () => {
+    const p = pont.binome.memoire.retenir({ titre: "T", texte: "x" });
+    expect(appels()).toEqual([{ binome: 1, n: 1, op: "memoire.retenir", args: { titre: "T", texte: "x" } }]);
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: { id: "n1" } });
+    await expect(p).resolves.toEqual({ id: "n1" });
+  });
+
   it("lance un flux, avec une entrée ou sans, et rend son résultat", async () => {
     const p = pont.binome.flux.lancer("Trier", { x: 1 });
     pont.binome.flux.lancer("Trier").catch(() => {});

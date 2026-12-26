@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+
+import { extraire, fichierDe } from "./confiance";
+
+const lu = (l: string) => extraire(l).badge;
+
+describe("le badge de confiance", () => {
+  it("se lit sur la dernière ligne, qui quitte le texte", () => {
+    expect(
+      extraire("Mets 10 kΩ.\n\nConfiance : moyenne. Incertain : la valeur de C3. Sources : docs/alim.md:12 ; mesure de ce matin.\n"),
+    ).toEqual({
+      texte: "Mets 10 kΩ.",
+      badge: { niveau: "moyenne", incertain: "la valeur de C3", sources: ["docs/alim.md:12", "mesure de ce matin"] },
+    });
+  });
+
+  it("se passe de ce qui manque, et des mots « rien » et « aucune »", () => {
+    expect(lu("Confiance : haute")).toEqual({ niveau: "haute", incertain: "", sources: [] });
+    expect(lu("**Confiance\u00a0: Basse.** Incertain : tout")).toEqual({ niveau: "basse", incertain: "tout", sources: [] });
+    expect(lu("Confiance : haute. Incertain : Rien. Sources : aucune.")).toEqual({ niveau: "haute", incertain: "", sources: [] });
+    expect(lu("Confiance : haute. Source : `a.rs:3`, vu ce matin")).toEqual({ niveau: "haute", incertain: "", sources: ["a.rs:3, vu ce matin"] });
+    expect(lu("Confiance : haute. Sources : a ; ; b.c")).toMatchObject({ sources: ["a", "b.c"] });
+    expect(lu("*Confiance : haute. Sources : a_b.c*")).toMatchObject({ sources: ["a_b.c"] });
+  });
+
+  it("laisse le texte tel quel sans cette ligne exacte", () => {
+    for (const t of [
+      "Bonjour",
+      "",
+      "Confiance : totale.",
+      "Ma Confiance : haute.",
+      "Confiance : hautement probable",
+      "Confiance : haute, je crois.",
+      "Confiance : haute.\n\nEt la suite.",
+    ])
+      expect(extraire(t)).toEqual({ texte: t, badge: null });
+  });
+
+  it("reconnaît une source qui est un fichier, avec ses lignes", () => {
+    expect(fichierDe("src/main.rs")).toEqual({ chemin: "src/main.rs" });
+    expect(fichierDe("docs/alim.md:12")).toEqual({ chemin: "docs/alim.md", lignes: { de: 12, a: 12 } });
+    expect(fichierDe("a.c:3-9")).toEqual({ chemin: "a.c", lignes: { de: 3, a: 9 } });
+    for (const s of ["mesure de ce matin", "voir a.c", "https://exemple.fr/a.html", "Makefile", "a.c:", "/etc/a.conf", "../a.md", "3.14"])
+      expect(fichierDe(s)).toBeNull();
+  });
+});

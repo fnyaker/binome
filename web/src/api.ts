@@ -58,6 +58,7 @@ export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "networ
 export type ApprovalMode = "ask" | "first" | "auto";
 /** Une option de modèle de projet qu'un agent veut ajouter (docs/modeles-de-projet.md § 4). */
 export type ProjectOptions = "demander" | "autoriser" | "refuser";
+export type ExplainLevel = "off" | "short" | "detailed" | "beginner";
 /** Limite d'une ressource d'un conteneur : défaut prudent, aucune, ou une
  * valeur (cœurs pour `cpus`, Mo pour `memory`). */
 export type Limit = "auto" | "none" | number;
@@ -195,6 +196,10 @@ export interface Overrides {
   knowledgeExclude?: string[] | null;
   knowledgeCitations?: boolean | null;
   agentMemory?: boolean | null;
+  /** Apprendre en travaillant (docs/apprentissage.md § 1). */
+  explainLevel?: ExplainLevel | null;
+  tryFirst?: boolean | null;
+  confidenceBadge?: boolean | null;
   projectOptions?: ProjectOptions | null;
   /** Minutes avant qu'un fichier réservé se libère (0 : jamais), projet seulement. */
   reserveMinutes?: number | null;
@@ -474,6 +479,12 @@ export interface Settings {
   knowledgeCitations: boolean;
   /** Les agents écrivent dans la mémoire du projet. */
   agentMemory: boolean;
+  /** Ce que les agents expliquent de leurs choix (docs/apprentissage.md § 1). */
+  explainLevel: ExplainLevel;
+  /** Ils attendent la proposition de l'humain avant de donner la leur. */
+  tryFirst: boolean;
+  /** Ils disent ce qui est incertain, et leurs sources. */
+  confidenceBadge: boolean;
   /** Les options de modèle de projet que veulent ajouter les agents. */
   projectOptions: ProjectOptions;
   reserveMinutes: number;
@@ -882,6 +893,9 @@ export const carteApi = {
     appelCarte<void>(routeCarte(projet, carte, "/modifier"), { element, champs }),
   demander: (projet: string, carte: string, question: string, agent?: string) =>
     appelCarte<void>(routeCarte(projet, carte, "/demander"), { question, agent }),
+  /** `binome.memoire.retenir` : l'id de la note gardée. */
+  retenir: (projet: string, carte: string, note: { titre: string; texte: string; id?: string }) =>
+    appelCarte<{ id: string }>(routeCarte(projet, carte, "/retenir"), note),
   versions: (projet: string, carte: string) => appelCarte<VersionCarte[]>(routeCarte(projet, carte, "/versions")),
   version: (projet: string, carte: string, n: number) =>
     appelCarte<CodeVersion>(routeCarte(projet, carte, `/versions/${n}`)),

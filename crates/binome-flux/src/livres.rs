@@ -5,7 +5,7 @@ use serde_json::Value;
 use crate::modele::{Flux, Sorte};
 
 /// Chaque flux livré : son id et son contenu.
-const LIVRES: [(&str, &str); 11] = [
+const LIVRES: [(&str, &str); 15] = [
     (
         "ecrire-puis-critiquer",
         include_str!("../livres/ecrire-puis-critiquer.json"),
@@ -43,6 +43,17 @@ const LIVRES: [(&str, &str); 11] = [
     (
         "compiler-puis-montrer",
         include_str!("../livres/compiler-puis-montrer.json"),
+    ),
+    // Apprendre, l'humain en juge (voir `docs/apprentissage.md`).
+    ("debat", include_str!("../livres/debat.json")),
+    ("pre-mortem", include_str!("../livres/pre-mortem.json")),
+    (
+        "retrospective",
+        include_str!("../livres/retrospective.json"),
+    ),
+    (
+        "quiz-apres-un-commit",
+        include_str!("../livres/quiz-apres-un-commit.json"),
     ),
 ];
 

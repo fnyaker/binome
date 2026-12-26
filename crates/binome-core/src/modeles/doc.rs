@@ -47,6 +47,13 @@ pub fn lien(doc: &LoroDoc, id: &str) -> Option<Lien> {
     serde_json::from_value(champ(doc, id, "modele").ok()?).ok()
 }
 
+/// Cette carte a-t-elle encore le code d'un modèle livré avec Binome ? Alors on
+/// sait ce qu'elle fait de ses droits.
+pub fn livree(doc: &LoroDoc, carte: &Carte) -> bool {
+    lien(doc, &carte.element.id)
+        .is_some_and(|l| l.niveau == Niveau::Livre && l.empreinte == empreinte(&carte.code))
+}
+
 /// Les valeurs des paramètres d'une carte.
 pub fn valeurs(doc: &LoroDoc, id: &str) -> Map<String, Value> {
     champ(doc, id, "parametres")
@@ -631,6 +638,24 @@ mod tests {
             composer(&canevas, &Map::new()).err().unwrap(),
             "« appareil-electronique » est un modèle de canevas, pas de carte."
         );
+    }
+
+    #[test]
+    fn a_shipped_card_is_known_by_its_level_and_its_code() {
+        let doc = projet();
+        let livree_a = |m: &(Niveau, Modele)| {
+            let id = posee(&doc, m);
+            livree(&doc, &cartes::lire(&doc, &id).unwrap())
+        };
+        assert!(livree_a(&(Niveau::Livre, modele())));
+        assert!(!livree_a(&(Niveau::Projet, modele())));
+        let id = posee(&doc, &(Niveau::Livre, modele()));
+        let mut c = cartes::lire(&doc, &id).unwrap();
+        c.code.js.push_str("// autre");
+        assert!(!livree(&doc, &c));
+        let note = ops::create_note(&doc, "root", 0.0, 0.0, "n").unwrap();
+        c.element.id = note;
+        assert!(!livree(&doc, &c));
     }
 
     #[test]

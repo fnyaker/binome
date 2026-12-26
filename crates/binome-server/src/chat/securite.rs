@@ -126,11 +126,22 @@ impl Inner {
         let travail = match self.store.project(&self.project_id) {
             Ok(p) => {
                 let e = self.effective(&p, Some(&agent.overrides));
-                if e.preview_first {
-                    format!("{}\n\n{MONTRER_TOT}", e.agent_guidance.trim_end())
+                let mut texte = e.agent_guidance;
+                // Un sous-agent ou l'agent d'un flux répond à un agent, pas à
+                // quelqu'un qui apprend.
+                let apprendre = if agent.is_subagent() {
+                    String::new()
                 } else {
-                    e.agent_guidance
+                    e.apprentissage.consigne()
+                };
+                let ajouts = [
+                    if e.preview_first { MONTRER_TOT } else { "" },
+                    apprendre.as_str(),
+                ];
+                for ajout in ajouts.into_iter().filter(|a| !a.is_empty()) {
+                    texte = format!("{}\n\n{ajout}", texte.trim_end());
                 }
+                texte
             }
             Err(_) => DEFAULT_AGENT_GUIDANCE.to_string(),
         };

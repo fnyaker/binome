@@ -77,6 +77,9 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   commandAsk: ["sudo"],
   knowledgeCitations: true,
   agentMemory: true,
+  explainLevel: "off",
+  tryFirst: false,
+  confidenceBadge: false,
   projectOptions: "demander",
   reserveMinutes: 60,
   dropFolder: "deposes",
@@ -342,6 +345,14 @@ describe("héritage à trois niveaux", () => {
       { cle: "knowledgeExclude", libelle: "Dossiers et motifs écartés de la recherche", agent: false, sorte: "motifs" },
       { cle: "knowledgeCitations", libelle: "Citer les sources", agent: true, sorte: "case" },
       { cle: "agentMemory", libelle: "Mémoire écrite par les agents", agent: true, sorte: "case" },
+      { cle: "explainLevel", libelle: "Explications des agents", agent: true, sorte: "choix", choix: [
+        { valeur: "off", libelle: "éteintes" },
+        { valeur: "short", libelle: "une phrase par choix" },
+        { valeur: "detailed", libelle: "détaillées : raison, autre option, prix" },
+        { valeur: "beginner", libelle: "pas à pas, pour débuter" },
+      ] },
+      { cle: "tryFirst", libelle: "Essaie d'abord", agent: true, sorte: "case" },
+      { cle: "confidenceBadge", libelle: "Badge de confiance", agent: true, sorte: "case" },
       { cle: "backupEvery", libelle: "Sauvegarde automatique toutes les (heures)", agent: false, sorte: "nombre", min: 0 },
       { cle: "backupFiles", libelle: "Sauvegarder les fichiers du projet", agent: false, sorte: "case" },
       { cle: "imageMaxMb", libelle: "Taille d'une image (Mo)", agent: false, sorte: "nombre", min: 1 },
@@ -446,6 +457,9 @@ describe("héritage à trois niveaux", () => {
       "knowledgeExclude",
       "knowledgeCitations",
       "agentMemory",
+      "explainLevel",
+      "tryFirst",
+      "confidenceBadge",
       "backupEvery",
       "backupFiles",
       "imageMaxMb",
@@ -492,6 +506,14 @@ describe("héritage à trois niveaux", () => {
     expect(etat(s, { knowledgeCitations: false }, agent(), "knowledgeCitations")).toMatchObject({ valeur: false, source: "projet" });
     const o = { knowledge: "off", knowledgeModel: "off", knowledgeExclude: [], knowledgeCitations: false, agentMemory: false, projectOptions: "refuser" } as const;
     expect(overridesOf({ ...o, knowledgeExclude: [] })).toEqual(o);
+  });
+
+  it("hérite des réglages d'apprentissage, jusqu'à l'agent", () => {
+    const s = app();
+    expect(etat(s, { explainLevel: "short" }, agent(), "explainLevel")).toMatchObject({ valeur: "short", source: "projet" });
+    expect(etat(s, {}, null, "tryFirst")).toMatchObject({ valeur: false, source: "application" });
+    const o = { explainLevel: "beginner", tryFirst: false, confidenceBadge: true } as const;
+    expect(overridesOf(o)).toEqual(o);
   });
 
   it("hérite des réglages des sauvegardes", () => {
@@ -634,6 +656,7 @@ describe("réglages rangés par thème", () => {
       "Réseau",
       "Cartes et fichiers",
       "Connaissances",
+      "Apprentissage",
       "Dicter",
       "Converser",
       "Lire à voix haute",
@@ -653,6 +676,7 @@ describe("réglages rangés par thème", () => {
       "Cartes et fichiers",
       "Connaissances",
       "Lire à voix haute",
+      "Apprentissage",
     ]);
   });
 

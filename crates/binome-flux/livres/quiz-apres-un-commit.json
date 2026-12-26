@@ -1,0 +1,11 @@
+{
+  "nom": "Quiz après un commit",
+  "description": "Après chaque commit, un agent écrit trois questions sur ce qui vient de changer, dans la carte Quiz.",
+  "noeuds": [
+    { "nom": "Départ", "sorte": "depart", "params": { "declencheurs": [{ "genre": "apres_commit" }] } },
+    { "nom": "Questions", "sorte": "agent", "params": {
+      "neuf": true,
+      "consigne": "Écris trois questions sur ce commit dans la carte Quiz du projet (modèle quiz : lire_modele en donne la forme, lister_canevas et lire_canevas trouvent la carte ; crée-la s'il n'y en a pas). Elles vérifient que l'humain comprend le code : pourquoi ce choix, que se passe-t-il si une valeur change, où est le piège. Pas de question sur un nom ou un détail de syntaxe. Un commit qui n'apprend rien (mise en forme, texte) : n'écris aucune question et dis-le. Ne change aucun fichier.\n\nCommit {{ entree.commit }} : {{ entree.titre }}\n{{ entree.diff }}" } }
+  ],
+  "liens": [{ "de": "Départ", "vers": "Questions" }]
+}

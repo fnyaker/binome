@@ -27,6 +27,7 @@ import AccentField from "./AccentField";
 import AccesSection from "./AccesSection";
 import AppareilSection from "./AppareilSection";
 import CapturesSection from "./CapturesSection";
+import ApprentissageSection from "./ApprentissageSection";
 import ConnaissancesSection from "./ConnaissancesSection";
 import ChampSecours, { AIDE_SECOURS } from "./ChampSecours";
 import ChampBudget, { AIDE_BUDGET } from "./ChampBudget";
@@ -567,6 +568,9 @@ export default function SettingsDialog(props: {
                   <Match when={id === "cartes"}>{cartes(s)}</Match>
                   <Match when={id === "connaissances"}>
                     <ConnaissancesSection settings={s()} save={saveVerifie} />
+                  </Match>
+                  <Match when={id === "apprentissage"}>
+                    <ApprentissageSection settings={s()} save={saveVerifie} />
                   </Match>
                   <Match when={id === "dossiers"}>{dossiers(s)}</Match>
                   <Match when={id === "voix"}>

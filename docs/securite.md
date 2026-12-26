@@ -91,6 +91,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Raccourci de capture (`captureShortcut`) | `Ctrl+Alt+C` | non | non |
 | Auteur des commits (`gitIdentity`, `{ name, email }`, demandé au premier commit si le Git du PC n'en a pas, voir [code.md](code.md) § 4) | `null` | non | non |
 | Connaissances du projet (`knowledge`, `knowledgeModel`, `knowledgeExclude`, voir [connaissances.md](connaissances.md) § 6) | `on`, `auto`, aucun motif | oui | non (un index pour le projet, chacun n'y trouve que ce qu'il peut lire) |
+| Apprendre : expliquer, essaie d'abord, badge de confiance (`explainLevel`, `tryFirst`, `confidenceBadge`) | `off`, `false`, `false` | oui | oui |
 | Citer ses sources, écrire la mémoire du projet (`knowledgeCitations`, `agentMemory`) | `true`, `true` | oui | oui |
 | Projet archivé (`archived`) | — | `false` | non |
 

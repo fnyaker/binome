@@ -70,7 +70,8 @@ export default function AjouterAuProjet(props: {
           ? (annuler) => void agents(annuler).catch((e) => onErreur(`Les agents de l'ajout n'ont pas suivi : ${errorText(e)}`))
           : undefined,
       );
-      if (ajout.agents.length > 0) onAgents();
+      // Un réglage allumé se relit avec les agents.
+      if (ajout.agents.length > 0 || ajout.reglages.length > 0) onAgents();
       const absents = agentsAbsents(apports(m.options, choisies()).agents, avant.map((a) => a.name), ajout.agents);
       props.onAjoute(ajout.elements, `${phraseAjout(noms(m.options, choisies()), ajout)} ${direAbsents(absents)}`.trimEnd());
     } catch (e) {

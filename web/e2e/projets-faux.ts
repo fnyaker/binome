@@ -6,7 +6,7 @@ import type { Page, Route } from "@playwright/test";
 import type { BoitePlan, ModeleProjet, OptionProjet, Plan, Recu } from "../src/projets";
 
 const opt = (id: string, nom: string, description: string, plus: Partial<OptionProjet> = {}): OptionProjet => ({
-  id, nom, description, coche: false, agents: [], flux: [], options: [], ...plus,
+  id, nom, description, coche: false, agents: [], flux: [], reglages: [], options: [], ...plus,
 });
 
 export const MODELES: ModeleProjet[] = [
@@ -146,7 +146,7 @@ export async function simuler(page: Page, recu: Recu | null = null): Promise<Fau
       // Ce que le moteur poserait : ici, un vrai modèle de canevas.
       const poser = chemin.replace("/options", "/modeles/livre/appareil-electronique/poser");
       const { elements } = await (await page.request.post(poser, { headers: entetes, data: { canevas: "root", x: 0, y: 0 } })).json();
-      return route.fulfill({ json: { elements, agents: [], flux: [] } });
+      return route.fulfill({ json: { elements, agents: [], flux: [], reglages: [] } });
     }
     // POST /api/projects : le vrai moteur d'aujourd'hui ne connaît que le nom.
     return route.continue(req.method() === "POST" ? { postData: { name: corps.name } } : {});

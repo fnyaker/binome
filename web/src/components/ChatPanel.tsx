@@ -24,6 +24,7 @@ import type { AvisAttendu } from "../apercu";
 import { champGarde } from "../brouillons";
 import { etroite } from "../ecran";
 import { etapes, outilsDe, texteDe } from "../activite";
+import { extraire } from "../confiance";
 import { lireCitation } from "../code";
 import { lireEtiquette } from "../annotations";
 import { consigneALAgent } from "../messageAgent";
@@ -49,6 +50,7 @@ import ImageJointe from "./ImageJointe";
 import Conversation from "./Conversation";
 import AttentesFlux from "./flux/Attentes";
 import { BarreLecture, BoutonLire, type Lecture, creerLecture } from "./Lecture";
+import Confiance from "./Confiance";
 import Markdown from "./Markdown";
 import Micro, { AppelDuMicro } from "./Micro";
 
@@ -179,7 +181,17 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
         <Index each={etapes(m())}>
           {(e) => (
             <Switch>
-              <Match when={texteDe(e())}>{(t) => <Markdown text={t()} texte={(x) => <Mentioned text={x} agents={props.agents} />} onOuvrir={liaisonDe(props.sync).ouvrir} />}</Match>
+              <Match when={texteDe(e())}>
+                {(t) => {
+                  const lu = () => (m().authorKind === "agent" ? extraire(t()) : { texte: t(), badge: null });
+                  return (
+                    <>
+                      <Markdown text={lu().texte} texte={(x) => <Mentioned text={x} agents={props.agents} />} onOuvrir={liaisonDe(props.sync).ouvrir} />
+                      <Show when={lu().badge}>{(b) => <Confiance badge={b()} onOuvrir={liaisonDe(props.sync).ouvrir} />}</Show>
+                    </>
+                  );
+                }}
+              </Match>
               <Match when={outilsDe(e())}>{(o) => <Outils outils={o()} fini={m().status !== "streaming"} onOuvrir={liaisonDe(props.sync).ouvrir} />}</Match>
             </Switch>
           )}

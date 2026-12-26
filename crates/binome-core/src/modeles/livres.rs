@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use super::Modele;
 
 /// `(modele.json, html, css, js)` de chaque modèle.
-const SOURCES: [(&str, &str, &str, &str); 20] = [
+const SOURCES: [(&str, &str, &str, &str); 23] = [
     (
         include_str!("../../livres/kanban/modele.json"),
         include_str!("../../livres/kanban/carte.html"),
@@ -60,6 +60,24 @@ const SOURCES: [(&str, &str, &str, &str); 20] = [
         include_str!("../../livres/idees/carte.html"),
         include_str!("../../livres/idees/carte.css"),
         include_str!("../../livres/idees/carte.js"),
+    ),
+    (
+        include_str!("../../livres/quiz/modele.json"),
+        include_str!("../../livres/quiz/carte.html"),
+        include_str!("../../livres/quiz/carte.css"),
+        include_str!("../../livres/quiz/carte.js"),
+    ),
+    (
+        include_str!("../../livres/predictions/modele.json"),
+        include_str!("../../livres/predictions/carte.html"),
+        include_str!("../../livres/predictions/carte.css"),
+        include_str!("../../livres/predictions/carte.js"),
+    ),
+    (
+        include_str!("../../livres/debat/modele.json"),
+        include_str!("../../livres/debat/carte.html"),
+        include_str!("../../livres/debat/carte.css"),
+        include_str!("../../livres/debat/carte.js"),
     ),
     // L'interface dessine elle-même ces cartes : elles n'ont pas de code.
     (include_str!("../../livres/croquis/modele.json"), "", "", ""),
@@ -129,6 +147,9 @@ mod tests {
                 "vue-3d",
                 "electronique",
                 "idees",
+                "quiz",
+                "predictions",
+                "debat",
                 "croquis",
                 "flux",
                 "apercu",

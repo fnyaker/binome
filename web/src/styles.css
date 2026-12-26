@@ -232,6 +232,21 @@ button.context-chip { min-height: 0; font-weight: 400; font-family: var(--font-m
 }
 .chat-panel.collapsed .lecture-barre { margin: 0; border-radius: var(--radius-pill); box-shadow: var(--shadow-2); }
 .dictee p { margin: var(--space-4) 0 0; color: var(--text-dim); overflow-wrap: anywhere; }
+/* Badge de confiance (docs/apprentissage.md § 4) : trois barres, jamais la
+   couleur seule. */
+.confiance { color: var(--text-dim); min-width: 0; }
+.confiance summary { display: inline-flex; align-items: center; gap: var(--space-8); max-width: 100%; cursor: pointer; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); padding: var(--space-2) var(--space-12); }
+.confiance summary::-webkit-details-marker { display: none; }
+.confiance-jauge { flex: none; display: inline-flex; align-items: end; gap: 2px; }
+.confiance-jauge i { width: 4px; height: 12px; border: 1px solid var(--text-dim); border-radius: 1px; }
+.confiance-jauge i:nth-child(1) { height: 6px; }
+.confiance-jauge i:nth-child(2) { height: 9px; }
+.confiance-jauge i:nth-child(1), .confiance:not([data-niveau="basse"]) i:nth-child(2), .confiance[data-niveau="haute"] i { background: var(--text); border-color: var(--text); }
+.confiance-doute { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.confiance[open] .confiance-doute { display: none; }
+.confiance p, .confiance ul { margin: var(--space-4) 0 0; overflow-wrap: anywhere; }
+.confiance ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); }
+.confiance button { min-height: 0; padding: var(--space-2) 0; text-decoration: underline; white-space: normal; text-align: left; font-size: inherit; }
 .modeles, .outils-voix { list-style: none; margin: var(--space-8) 0; padding: 0; display: grid; gap: var(--space-8); }
 .modele { border: 1px solid var(--line); border-radius: var(--radius-field); padding: var(--space-8) var(--space-12); }
 .modele-titre, .modele-etat { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }

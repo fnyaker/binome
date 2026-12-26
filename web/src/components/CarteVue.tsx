@@ -130,6 +130,7 @@ export default function CarteVue(props: PropsCarte) {
       sync.edit((d) => S.resizeElement(d, props.id, largeur, hauteur), "taille de la carte", props.id),
     modifier: (element, champs) => api.carte.modifier(sync.projectId, props.id, element, champs),
     demander: (question, agent) => api.carte.demander(sync.projectId, props.id, question, agent),
+    retenir: (note) => api.carte.retenir(sync.projectId, props.id, note),
     lancerFlux: (nom, entree) => lancerDeCarte(sync, props.id, nom, entree),
     emettre: (sujet, donnees, portee) =>
       api.carte.emettre(sync.projectId, props.id, sujet, donnees, portee).catch(refusDuBus),

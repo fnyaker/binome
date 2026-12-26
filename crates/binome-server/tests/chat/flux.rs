@@ -21,6 +21,9 @@ mod bibliotheque;
 #[path = "flux/livres.rs"]
 mod livres;
 
+#[path = "flux/apprentissage.rs"]
+mod apprentissage;
+
 use binome_core::protocol::ApprovalKind;
 use binome_core::{Actor, ops};
 use binome_flux::{Flux, doc};

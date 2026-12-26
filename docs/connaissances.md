@@ -64,7 +64,8 @@ La consigne ([conversation.md](conversation.md)) ajoute au premier tour : cherch
 
 De courtes notes (titre de 80 caractères, texte de 2 000) : décisions, conventions, vocabulaire.
 Elles sont dans le document du projet, donc sauvegardées, et chaque changement s'annule. L'humain les écrit et les corrige dans la carte ;
-un agent les écrit avec `retenir`, signées de son nom. Une note épinglée par l'humain ne se change
+un agent les écrit avec `retenir`, signées de son nom, et la carte Débat y garde ce que l'humain a
+tranché ([apprentissage.md](apprentissage.md)). Une note épinglée par l'humain ne se change
 ni ne s'oublie par un agent. 200 au plus.
 
 ## 5. La carte Connaissances
