@@ -151,17 +151,23 @@ input.inline { flex: 1; min-width: 0; min-height: 30px; padding: 0 var(--space-8
 .chat-message { min-width: 0; line-height: 1.5; }
 .chat-message header { display: flex; align-items: center; gap: var(--space-8); min-height: 22px; }
 .chat-message .author { font-weight: 600; }
+.chat-message header .copier { margin-left: auto; }
 .chat-message .msg-stop { margin-left: auto; gap: var(--space-4); }
 /* L'humain parle dans une bulle à droite ; l'agent écrit à même le fil. */
 .chat-message[data-author-kind="human"] {
   align-self: flex-end; max-width: 88%; padding: var(--space-8) var(--space-12);
   background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-card) var(--radius-card) var(--space-4) var(--radius-card);
 }
+/* À gauche de la bulle, pour ne pas l'élargir. */
+.chat-message[data-author-kind="human"] { position: relative; }
+.chat-message[data-author-kind="human"] header .copier { position: absolute; right: 100%; top: var(--space-8); }
+.fil-jour { align-self: center; }
 .chat-message.system .system-text { padding: 0 var(--space-16); color: var(--text-dim); font-size: var(--size-12); text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
 .chat-message.error .md { color: var(--danger); }
 .chat-message[data-status="cancelled"] .md { color: var(--text-dim); }
 /* La saisie : un seul cadre, le texte puis ses commandes. */
 .chat-input { position: relative; flex: none; padding: var(--space-8) var(--space-12) var(--space-12); border-top: 1px solid var(--line); }
+.vers-la-fin { position: absolute; left: 50%; bottom: calc(100% + var(--space-8)); transform: translateX(-50%); gap: var(--space-4); background: var(--surface-1); box-shadow: var(--shadow-1); }
 .chat-recipients { display: block; padding: 0 var(--space-4) var(--space-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composeur { background: var(--ground); border: 1px solid var(--line-strong); border-radius: var(--radius-card); }
 .composeur:focus-within { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
