@@ -168,9 +168,12 @@ test("les réglages : essayer la voix, en donner une à un agent, tout couper", 
   await expect(groupe).toContainText("Tout se passe sur ce PC.");
   await fenetre.getByLabel("Lecture : voix").selectOption({ label: "Homme 2, Fausse voix" });
   await expect.poll(async () => (await lireReglages(page)).speechVoice).toBe("lecture:m2");
-  await fenetre.getByLabel("Lecture : vitesse").fill("150");
-  await fenetre.getByLabel("Lecture : vitesse").press("Tab");
-  await expect.poll(async () => (await lireReglages(page)).speechSpeed).toBe(150);
+  // Un robot tape pendant que le réglage d'avant s'enregistre encore.
+  await expect(async () => {
+    await fenetre.getByLabel("Lecture : vitesse").fill("150");
+    await fenetre.getByLabel("Lecture : vitesse").press("Tab");
+    await expect.poll(async () => (await lireReglages(page)).speechSpeed, { timeout: 1000 }).toBe(150);
+  }).toPass();
   const lue = page.waitForResponse("**/api/voix/lire");
   await groupe.getByRole("button", { name: "Essayer" }).click();
   expect((await lue).ok()).toBe(true);
@@ -186,8 +189,8 @@ test("les réglages : essayer la voix, en donner une à un agent, tout couper", 
   await fenetre.getByLabel("Chercher un réglage").fill("voix qui lit");
   await fenetre.getByLabel("Chercher un réglage").press("Enter");
   await capture(page, "reglages-projet");
-  await fenetre.getByLabel("Réglages de").selectOption({ label: "Assistant" });
-  await fenetre.locator('[data-reglage="speechVoice"], [data-reglage="Voix qui lit"]').getByRole("combobox").selectOption({ label: "Femme 3, Fausse voix" });
+  await fenetre.getByLabel("Niveau des réglages").selectOption({ label: "Agent Assistant" });
+  await fenetre.locator('[data-reglage="Voix qui lit"]').getByRole("combobox").selectOption({ label: "Femme 3, Fausse voix" });
   await expect
     .poll(async () => {
       const l = await (await page.request.get("/api/projects", { headers: entetes })).json();
