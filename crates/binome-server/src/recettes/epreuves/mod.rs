@@ -110,10 +110,9 @@ impl Table {
     /// Range une version neuve. Au-delà de `limite` versions sans avis, elle
     /// remplace la plus récente d'entre elles.
     fn montrer(&mut self, v: VersionMontree, limite: usize) {
-        while let en_attente = self.en_attente()
-            && en_attente.len() >= limite
-        {
-            let id = en_attente[0].clone();
+        let en_attente = self.en_attente();
+        let trop = (en_attente.len() + 1).saturating_sub(limite);
+        for id in en_attente.into_iter().take(trop) {
             if self.course.as_ref().is_some_and(|c| c.version == id) {
                 self.couper(REMPLACEE);
             }
