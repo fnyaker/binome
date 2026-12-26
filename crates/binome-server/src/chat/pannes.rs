@@ -505,6 +505,35 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn an_agent_goes_back_to_its_model_after_the_delay_or_once_it_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, id, _) = super::super::tests::chat_in(dir.path(), vec![]);
+        let agent = chat.inner.store.project(&id).unwrap().agents[0].clone();
+        let (sien, autre) = (Secours::de(&agent), s("codex", Some("b")));
+        let la = OffsetDateTime::now_utc();
+        let (passe, futur) = (la - time::Duration::HOUR, la + time::Duration::HOUR);
+        let mut st = chat.inner.state.lock().unwrap();
+        for (premier, jusqua, reste) in [
+            (&sien, None, true),
+            (&sien, Some(futur), true),
+            (&sien, Some(passe), false),
+            (&s("pi", None), None, false),
+        ] {
+            let mut rt = Runtime::new();
+            rt.secours = Some(EnSecours {
+                modele: autre.clone(),
+                premier: premier.clone(),
+                jusqua,
+            });
+            st.agents.insert("a1".into(), rt);
+            let mut en_service = agent.clone();
+            chat.inner.en_service(&mut st, &mut en_service);
+            assert_eq!(st.agents["a1"].secours.is_some(), reste);
+            assert_eq!(Secours::de(&en_service) == autre, reste);
+        }
+    }
+
     #[test]
     fn words_for_the_human() {
         assert_eq!(nom(&s("codex", None)), "Codex");

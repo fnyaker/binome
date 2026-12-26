@@ -251,6 +251,11 @@ mod tests {
         // Reparti de zéro, même si la réponse est aussi longue qu'avant.
         c.annonce(&json!({ "cumulativeUsage": u(3, 4) }));
         assert_eq!(c.prendre().jetons, Some(j(3, 4, 0)));
+        for lus in [5, 7] {
+            c.annonce(&json!({ "cumulativeUsage": {
+                "inputTokens": 3, "outputTokens": 4, "cachedReadTokens": lus } }));
+        }
+        assert_eq!(c.prendre().jetons, Some(j(0, 0, 7)));
     }
 
     #[test]

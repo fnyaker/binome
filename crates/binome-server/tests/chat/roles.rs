@@ -118,6 +118,12 @@ async fn a_subagent_gets_a_role_and_never_more_rights_than_its_base() {
         erreur && texte.contains("Rôle inconnu : « Roi »"),
         "{texte}"
     );
+    // En lecture seule elle aussi, la copie est permise.
+    let mut s = e.state.store().settings().unwrap();
+    s.subagent_limit = 5;
+    e.state.store().save_settings(&s).unwrap();
+    e.ok("a1", "creer_sous_agent", creer("Sage", "Relecteur"))
+        .await;
     // Sans rôle demandé, la copie garde celui de son modèle.
     e.tool("a1", "creer_sous_agent", json!({ "base": "Sage" }))
         .await;

@@ -536,6 +536,33 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn an_agent_already_waiting_for_the_renewal_is_not_told_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, id, _) = super::super::tests::chat_in(dir.path(), vec![]);
+        let inner = &chat.inner;
+        let regle = inner.store.update_project(&id, |p| {
+            p.overrides.economy_at = Some(80);
+        });
+        let project = regle.unwrap();
+        let agent = &project.agents[0];
+        let plein = serde_json::to_string(&[limite(Some(90.0), None)]).unwrap();
+        let conso = inner.store.conso().unwrap();
+        conso
+            .garder_limites(&agent.harness, &plein, OffsetDateTime::now_utc())
+            .unwrap();
+        drop(conso);
+        let frein = |actuel, attend| inner.frein(&project, agent, actuel, attend).unwrap();
+        let (pause, dit) = frein(None, true);
+        assert_eq!(pause, Some(Pause::Economy));
+        assert!(dit.unwrap().starts_with("Mode économie"));
+        assert_eq!(frein(None, false), (None, None));
+        for attend in [true, false] {
+            let encore = frein(Some(Pause::Economy), attend);
+            assert_eq!(encore, (Some(Pause::Economy), None));
+        }
+    }
+
     #[test]
     fn money_and_tokens_are_written_in_french() {
         let sans = |s: String| s.replace('\u{a0}', " ");
