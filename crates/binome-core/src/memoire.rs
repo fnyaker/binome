@@ -186,7 +186,7 @@ mod tests {
         let t = retenir(&doc, &corrige, true).unwrap();
         assert_eq!((t.id.as_str(), t.texte.as_str()), (&*s.id, "Le 9090."));
         assert_eq!((t.auteur.as_str(), t.quand.as_str()), ("Alice", "2"));
-        assert_eq!(souvenirs(&doc), [t.clone()]);
+        assert_eq!(souvenirs(&doc), std::slice::from_ref(&t));
         assert_eq!(oublier(&doc, &s.id, true).unwrap(), t);
         assert!(souvenirs(&doc).is_empty());
         for e in [

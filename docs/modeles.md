@@ -158,6 +158,9 @@ depuis `projet/releves` ; le boîtier en 3D et ses cotes.
 **Fichier.** N'importe quel fichier du projet, montré comme il faut ; pas de
 code non plus (voir [fichier.md](fichier.md)).
 
+**Connaissances.** La recherche dans tout le projet et sa mémoire ; pas de code non
+plus (voir [connaissances.md](connaissances.md)).
+
 ## 5. Interface
 
 « Modèle » ouvre la bibliothèque : poser, ou effacer un modèle du projet ou

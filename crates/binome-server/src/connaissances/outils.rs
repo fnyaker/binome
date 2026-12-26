@@ -442,20 +442,17 @@ fn liste(noms: &[String], max: usize) -> String {
     o
 }
 
-/// Les dossiers du projet que l'agent voit, au premier niveau.
+/// Les dossiers du projet, au premier niveau (la consigne donne déjà les
+/// dossiers supplémentaires).
 fn dossiers(room: &Room, agent: &str) -> Vec<String> {
     let Ok(racines) = room.racines_de(Some(agent)) else {
         return Vec::new();
     };
-    let mut out = Vec::new();
-    if let Ok((entrees, _)) = arbre::lister(racines.travail(), "", "", false) {
-        let dossiers = entrees.into_iter().filter(|e| e.dossier);
-        out.extend(dossiers.map(|e| e.nom));
-    }
-    for (racine, _, _) in racines.toutes().into_iter().skip(1) {
-        out.push(racine.prefixe().trim_end_matches('/').to_string());
-    }
-    out
+    let Ok((entrees, _)) = arbre::lister(racines.travail(), "", "", false) else {
+        return Vec::new();
+    };
+    let dossiers = entrees.into_iter().filter(|e| e.dossier);
+    dossiers.map(|e| e.nom).collect()
 }
 
 /// Ce que la consigne du premier tour ajoute (`outils` : l'agent a ceux de

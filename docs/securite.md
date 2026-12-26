@@ -74,6 +74,8 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Flux de travail (`flowLimit`, `flowStepMinutes`, `flowMinutes`, `flowDepth`, `flowHistory`, voir [flux.md](flux.md) § 6) | 3 à la fois, 10 min par étape, 60 min par flux, 3 l'un dans l'autre, 50 exécutions gardées | oui | non |
 | Raccourci de capture (`captureShortcut`) | `Ctrl+Alt+C` | non | non |
 | Auteur des commits (`gitIdentity`, `{ name, email }`, demandé au premier commit si le Git du PC n'en a pas, voir [code.md](code.md) § 4) | `null` | non | non |
+| Connaissances du projet (`knowledge`, `knowledgeModel`, `knowledgeExclude`, voir [connaissances.md](connaissances.md) § 6) | `on`, `auto`, aucun motif | oui | non (un index pour le projet, chacun n'y trouve que ce qu'il peut lire) |
+| Citer ses sources, écrire la mémoire du projet (`knowledgeCitations`, `agentMemory`) | `true`, `true` | oui | oui |
 | Projet archivé (`archived`) | — | `false` | non |
 
 Les réglages du projet et de l'agent sont rangés **à plat**, à côté des champs
@@ -223,7 +225,7 @@ défaut) :
 - les outils MCP d'écriture (`ecrire`, `ouvrir_canal`, `ajouter_note`,
   `modifier_element`, `supprimer_element`, `creer_sous_canevas`,
   `creer_sous_agent`, `tuer_sous_agent`, `observer_element`,
-  `ne_plus_observer`, `commiter`, `pousser`…) répondent en erreur « Le projet est
+  `ne_plus_observer`, `commiter`, `pousser`, `retenir`, `oublier`…) répondent en erreur « Le projet est
   archivé : il est en lecture seule pour les agents. » ; les outils de lecture
   restent ;
 - aucune observation ne se déclenche, et le bouton « Notifier l'agent » ne

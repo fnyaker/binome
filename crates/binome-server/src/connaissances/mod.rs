@@ -20,6 +20,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use binome_connaissances::index::{Compte, Demande, Index, Source, Trouve};
+use binome_core::memoire;
 use serde::Serialize;
 
 use crate::room::Room;
@@ -242,7 +243,8 @@ impl Connaissances {
     /// Lance le fil qui tient l'index.
     pub(crate) fn demarrer(&self, room: &Arc<Room>) {
         self.partage.signaler(Signal::tout());
-        ouvrier::lancer(Arc::clone(&self.partage), Arc::downgrade(room));
+        let souvenirs = room.read(memoire::souvenirs);
+        ouvrier::lancer(Arc::clone(&self.partage), Arc::downgrade(room), souvenirs);
     }
 
     /// Arrête tout de suite ; ensuite, plus rien ne touche au dossier du projet.

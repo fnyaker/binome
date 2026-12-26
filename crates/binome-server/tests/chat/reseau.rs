@@ -102,7 +102,7 @@ async fn a_container_is_filtered_by_default_and_the_network_setting_is_inherited
     assert_eq!(run[image + 1..], ["binome-relais", "opencode", "acp"]);
     let instruction = &e.prompts_of("Assistant")[0][0];
     assert!(
-        instruction.ends_with(
+        instruction.contains(
             " Le réseau du conteneur est filtré par Binome : un domaine refusé répond 403 Forbidden, et l'humain peut l'autoriser depuis le fil ; réessaie alors."
         ),
         "{instruction}"

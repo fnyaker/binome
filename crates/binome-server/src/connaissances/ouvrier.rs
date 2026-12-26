@@ -44,15 +44,19 @@ const LOT: usize = 16;
 /// Tâche de fond : le reste de l'ordinateur passe d'abord.
 const POLITESSE: i32 = 15;
 
-pub(super) fn lancer(partage: Arc<Partage>, salle: Weak<Room>) {
+/// `souvenirs` : la mémoire à l'ouverture ; ce qui en diffère s'annonce.
+pub(super) fn lancer(partage: Arc<Partage>, salle: Weak<Room>, souvenirs: Vec<Souvenir>) {
     let rt = Handle::try_current().ok();
     let fil = std::thread::Builder::new().name("binome-index".into());
     let lance = fil.spawn(move || {
         // Sous Linux, un fil a sa propre priorité.
         #[cfg(target_os = "linux")]
         let _ = rustix::process::setpriority_process(None, POLITESSE);
+        // La surveillance du disque se règle depuis ce fil.
+        let _ici = rt.as_ref().map(Handle::enter);
         let mut o = Ouvrier {
-            rt,
+            rt: rt.clone(),
+            souvenirs,
             ..Default::default()
         };
         while let Some(room) = o.attendre(&partage, &salle) {
@@ -90,7 +94,7 @@ struct Ouvrier {
     file: BTreeSet<String>,
     /// Ce que le dernier parcours a laissé de côté sans le lire.
     laisses: BTreeMap<&'static str, u64>,
-    souvenirs: Option<Vec<Souvenir>>,
+    souvenirs: Vec<Souvenir>,
     memoire_changee: bool,
     dit: Option<(Etat, Instant)>,
     /// Il reste des vecteurs à calculer.
@@ -192,8 +196,8 @@ impl Ouvrier {
     fn tour(&mut self, p: &Arc<Partage>, room: &Room) {
         if self.a_faire.document {
             let lus = room.read(memoire::souvenirs);
-            let avant = self.souvenirs.replace(lus);
-            self.memoire_changee |= avant.is_some() && avant != self.souvenirs;
+            self.memoire_changee |= lus != self.souvenirs;
+            self.souvenirs = lus;
         }
         // Un échec récent : on attend, sauf si l'humain y a fait quelque chose.
         if let Some(reprise) = self.reprise {
