@@ -23,6 +23,14 @@ const MAX_DOSSIERS: usize = 4000;
 /// Au-delà, l'interface relit tout.
 const MAX_ANNONCES: usize = 200;
 
+/// Les dossiers d'un projet, et s'ils sont en écriture.
+pub(super) type Dossiers = Vec<(PathBuf, bool)>;
+
+fn dossiers(racines: &Racines) -> Dossiers {
+    let toutes = racines.toutes().into_iter();
+    toutes.map(|(_, d, e)| (d.to_path_buf(), e)).collect()
+}
+
 /// Les dossiers à surveiller, sans descendre : chacun est nommé.
 fn cibles(racines: &Racines, max: usize) -> BTreeSet<PathBuf> {
     let mut out = BTreeSet::new();
@@ -121,8 +129,20 @@ impl Code {
         }
     }
 
-    /// Les dossiers du projet ont pu changer (réglages).
-    pub(crate) fn regler_en_fond(self: &Arc<Self>) {
+    /// Les réglages ont changé. Chaque projet ouvert l'apprend : seul celui
+    /// dont les dossiers ne sont plus les mêmes relit les siens.
+    pub(crate) fn reglages_changes(self: &Arc<Self>) {
+        if self.dossiers_changes() {
+            self.regler_en_fond();
+        }
+    }
+
+    fn dossiers_changes(&self) -> bool {
+        let ici = self.reglages().ok().map(|r| dossiers(&r.racines));
+        *verrou(&self.surveilles) != ici
+    }
+
+    fn regler_en_fond(self: &Arc<Self>) {
         let code = Arc::clone(self);
         if let Ok(h) = tokio::runtime::Handle::try_current() {
             h.spawn_blocking(move || {
@@ -147,9 +167,11 @@ impl Code {
         let suivi = verrou(&self.suivi).clone();
         if (!self.a_une_carte() && suivi.is_none()) || self.est_ferme() {
             *veille = None;
+            *verrou(&self.surveilles) = None;
             return;
         }
         let Ok(r) = self.reglages() else { return };
+        *verrou(&self.surveilles) = Some(dossiers(&r.racines));
         let neuve = veille.is_none();
         if neuve {
             let code = Arc::downgrade(self);

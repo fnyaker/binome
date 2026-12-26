@@ -534,7 +534,7 @@ impl Chat {
             .code
             .garder_reserves(&|id| project.agents.iter().any(|a| a.id == id));
         // Le dossier de travail ou les dossiers partagés ont pu changer.
-        self.inner.code.regler_en_fond();
+        self.inner.code.reglages_changes();
         self.inner.trier_copies();
     }
 

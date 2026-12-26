@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 
-use super::regrouper;
+use super::{est_changement, regrouper};
 
 type Recu = notify::Result<Event>;
 
@@ -44,6 +44,9 @@ type Abonnes = Mutex<HashMap<u64, Abonne>>;
 /// Donne à chacun ce qui le regarde. Appelée par le fil du système, que
 /// `Commune::regler` attend : rien ici ne prend l'observateur.
 fn distribuer(abonnes: &Abonnes, e: &Event) {
+    if !est_changement(&e.kind) {
+        return;
+    }
     for a in verrou(abonnes).values() {
         let paths: Vec<PathBuf> = e.paths.iter().flat_map(|p| a.noms(p)).collect();
         if !paths.is_empty() {
@@ -163,6 +166,7 @@ impl Drop for Commune {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use notify::EventKind;
     use std::fs;
     use std::sync::mpsc::Receiver;
 
@@ -228,6 +232,22 @@ mod tests {
         drop(deux);
         fs::write(a.join("z"), "").unwrap();
         vu(&vers_un, &a.join("z"));
+    }
+
+    #[test]
+    fn reading_wakes_nobody() {
+        // Un dossier partagé par tous les projets ouverts, relu par chacun :
+        // réveiller tout le monde à chaque lecture retarderait le reste.
+        use notify::event::{AccessKind, AccessMode, CreateKind};
+        let d = PathBuf::from("/d");
+        let (vers, recus) = mpsc::channel();
+        let dossiers = BTreeMap::from([(d.clone(), BTreeSet::from([d.clone()]))]);
+        let abonnes: Abonnes = Mutex::new(HashMap::from([(1, Abonne { dossiers, vers })]));
+        let dire = |kind| distribuer(&abonnes, &Event::new(kind).add_path(d.join("a")));
+        dire(EventKind::Access(AccessKind::Open(AccessMode::Any)));
+        assert!(recus.try_recv().is_err());
+        dire(EventKind::Create(CreateKind::File));
+        assert_eq!(recus.try_recv().unwrap().unwrap().paths, [d.join("a")]);
     }
 
     #[test]
