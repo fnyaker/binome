@@ -712,10 +712,11 @@ export default function Canvas(props: {
       <span class="court">Demander</span>
     </button>
   );
-  const Outil = (p: { nom: NomIcone; libelle: string; action: () => void }) => (
+  /** `court` : le mot sous l'icône, où un téléphone manque de place. */
+  const Outil = (p: { nom: NomIcone; libelle: string; court?: string; action: () => void }) => (
     <button aria-label={`+ ${p.libelle}`} title={p.libelle} onClick={p.action}>
       <Icone nom={p.nom} />
-      <span>{p.libelle}</span>
+      <span>{(etroite() && p.court) || p.libelle}</span>
     </button>
   );
   const Historique = () => (
@@ -948,6 +949,7 @@ export default function Canvas(props: {
                 <Outil nom="note" libelle="Note" action={() => addNote()} />
                 <Outil nom="carte" libelle="Carte" action={addCarte} />
                 <Outil nom="modele" libelle="Modèle" action={() => setBibliotheque(true)} />
+                <Outil nom="sousCanevas" libelle="Sous-canevas" court="Canevas" action={addSubcanvas} />
                 <Show when={livre("code")}>
                   {(m) => <Outil nom="code" libelle="Code" action={() => void voir(carteCode(st.elements, props.canvasId), m())} />}
                 </Show>
@@ -955,7 +957,6 @@ export default function Canvas(props: {
                   {(m) => <Outil nom="recherche" libelle="Chercher" action={() => void chercher(m())} />}
                 </Show>
                 <Outil nom="flux" libelle="Flux" action={ouvrirFlux} />
-                <Outil nom="sousCanevas" libelle="Sous-canevas" action={addSubcanvas} />
                 {demandable()}
               </div>
               <Show when={etroite()}>

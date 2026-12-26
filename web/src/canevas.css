@@ -121,19 +121,19 @@ button.menu-ligne, label.menu-ligne {
 .canevas-bas .zoom { grid-column: 3; justify-self: end; }
 .zoom-taux { width: 4.6em; padding: 0; border: 0; background: none; color: var(--text-dim); font-size: var(--size-12); font-weight: 500; }
 .zoom-taux:hover { background: var(--hover); color: var(--text); }
-@container scene (max-width: 880px) {
+@container scene (max-width: 1060px) {
   .dock button:not(.ask-agent) { padding: 0; width: var(--control-h); }
   .dock button:not(.ask-agent) span { display: none; }
 }
-@container scene (max-width: 560px) {
+@container scene (max-width: 690px) {
   .dock .ask-agent { padding: 0; width: var(--control-h); }
   .dock .ask-agent .long { display: none; }
 }
-@container scene (max-width: 480px) { .zoom-taux { display: none; } }
+@container scene (max-width: 562px) { .zoom-taux { display: none; } }
 
 /* Moins qu'un téléphone de large (trois colonnes sur un petit écran) : le zoom
    passe au-dessus de la barre d'outils, qui se partage la place. */
-@container scene (max-width: 370px) {
+@container scene (max-width: 505px) {
   .canevas-bas { grid-template-columns: minmax(0, 1fr); inset: auto var(--space-4) var(--space-4); }
   .dock, .canevas-bas .zoom { grid-column: 1; }
   .canevas-bas .zoom { grid-row: 1; }
@@ -414,10 +414,10 @@ button.menu-ligne, label.menu-ligne {
     border: 0; border-top: 1px solid var(--glass-line); border-radius: 0; box-shadow: none;
   }
   & .dock button {
-    flex: 1 1 auto; width: auto; min-width: 0 !important; margin: 0; padding: 0; flex-direction: column; gap: var(--space-2);
+    flex: 1 1 0; width: auto; min-width: 0 !important; margin: 0; padding: 0; flex-direction: column; gap: var(--space-2);
     background: none; color: var(--text-dim); border-radius: var(--radius-cover); font-size: var(--size-11);
   }
-  & .dock button span { display: inline; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  & .dock button span { display: inline; }
   & .dock button .long { display: none; }
   & .dock .ask-agent:not(:disabled) { color: var(--accent-ink); }
   & .dock .ask-agent:disabled { opacity: var(--disabled-opacity); }

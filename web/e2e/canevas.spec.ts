@@ -440,7 +440,7 @@ test("la barre tient sur une ligne et les commandes dans la vue, à toute largeu
     .getByLabel("Nom du sous-canevas")
     .fill("Un nom de sous-canevas vraiment très long");
   await page.locator(".element.portal").getByRole("button", { name: "Entrer" }).click();
-  for (const largeur of [360, 500, 700, 800, 900, 1024, 1100, 1280, 1440, 1600]) {
+  for (const largeur of [360, 500, 700, 800, 900, 1024, 1060, 1100, 1240, 1280, 1440, 1600, 1702]) {
     await page.setViewportSize({ width: largeur, height: 800 });
     if (largeur <= 760) await page.getByRole("tab", { name: "Canevas" }).click();
     await expect(page.locator(".canevas-barre")).toBeVisible();

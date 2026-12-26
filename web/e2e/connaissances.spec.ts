@@ -45,13 +45,16 @@ async function chercher(page: Page, question: string, attendu: Locator) {
   await expect(attendu).toBeVisible({ timeout: 15_000 });
 }
 
-async function outil(page: Page, nom: string, args: unknown) {
+/** Envoie un message et attend la réponse. */
+async function dire(page: Page, texte: string) {
   const finis = page.locator("article.chat-message[data-author-kind='agent'][data-status='done']");
   const avant = await finis.count();
-  await page.locator('textarea[aria-label="Message"]').fill(`outil:json ${nom} ${JSON.stringify(args)}`);
+  await page.locator('textarea[aria-label="Message"]').fill(texte);
   await page.locator('button[aria-label="Envoyer"]').click();
   await expect(finis).toHaveCount(avant + 1, { timeout: 15_000 });
 }
+
+const outil = (page: Page, nom: string, args: unknown) => dire(page, `outil:json ${nom} ${JSON.stringify(args)}`);
 
 const ALIMENTATION = `# Alimentation\n\n${"Une ligne de contexte.\n\n".repeat(30)}## Choix\n\nLe régulateur linéaire sort 3,3 V, sans <b>bruit</b>.\n`;
 
@@ -105,8 +108,7 @@ test("une carte d'un sous-canevas, un document et un message s'ouvrent là où i
   await page.locator(".doc-title").fill("Hypothèses");
   await page.locator(".doc-body").fill("La houle ne dépasse pas deux mètres.");
   await page.locator(".doc-panel").getByRole("button", { name: /Fermer/ }).click();
-  await page.locator('textarea[aria-label="Message"]').fill("On garde le mouillage à trois ancres");
-  await page.locator('button[aria-label="Envoyer"]').click();
+  await dire(page, "On garde le mouillage à trois ancres");
   for (let i = 0; i < 6; i++) await outil(page, "lister_canevas", {});
 
   await ouvrir(page);
@@ -227,9 +229,13 @@ test.describe("sur un téléphone", () => {
     await projet(page, "Chercher au doigt", { "docs/alimentation.md": ALIMENTATION });
     await page.locator(".barre-vues").getByRole("tab", { name: "Canevas" }).tap();
     const barre = page.getByRole("toolbar", { name: "Ajouter au canevas" });
-    // Les libellés de la barre tiennent côte à côte.
-    const larges = await barre.getByRole("button").evaluateAll((b) => b.filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent));
-    expect(larges).toEqual([]);
+    // Les libellés de la barre tiennent côte à côte, même à 360 px.
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const bords = await barre.locator("button span:visible").evaluateAll((s) => s.map((x) => x.getBoundingClientRect()).map((b) => [b.left, b.right]));
+      expect(bords.length).toBeGreaterThan(6);
+      for (const [i, [gauche]] of bords.entries()) expect(gauche, `libellé ${i} à ${width} px`).toBeGreaterThanOrEqual(i ? bords[i - 1][1] : 0);
+    }
     await barre.getByRole("button", { name: "Chercher" }).tap();
     await page.locator(".barre-vues").getByRole("tab", { name: "Cartes" }).tap();
     await page.locator(".liste-cartes").getByText("Connaissances").first().tap();

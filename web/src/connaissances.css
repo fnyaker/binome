@@ -37,7 +37,7 @@ button.conn-ouvrir:active:not(:disabled) { transform: none; }
 .conn-pied { flex: none; }
 /* La poignée de la carte est dans le coin. */
 .conn-pied .code-pied { flex-wrap: wrap; padding-right: var(--space-24); }
-.conn-pied .code-pied > span:first-child { flex: 1 1 200px; white-space: normal; }
+.conn-pied .code-pied > span:first-child { flex: 1 1 140px; white-space: normal; }
 .conn-volet { max-height: 220px; overflow: auto; padding: var(--space-12); border-top: 1px solid var(--line); background: var(--surface-2); }
 .conn-volet ul:not(.modeles) { margin: 0 0 var(--space-8); padding: 0; list-style: none; line-height: 1.6; }
 .conn-volet .modeles { margin-bottom: 0; }
