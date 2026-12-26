@@ -33,6 +33,11 @@ use crate::code::service::piece_jointe;
 use crate::modeles::{humain, ouvert};
 use crate::room::Room;
 
+/// Un fichier de partage fait de ces modèles.
+pub(crate) fn fichier_partage(modeles: &[binome_core::modeles::Modele]) -> serde_json::Value {
+    partage::fichier(modeles, &[])
+}
+
 /// Au plus autant de choses laissées de côté sont nommées.
 const MAX_ECARTS: usize = 100;
 /// Un fichier partagé, en JSON.
@@ -145,7 +150,7 @@ fn ajouter_roles(s: &AppState, neufs: Vec<Role>) -> Result<(), String> {
 impl AppState {
     /// Ce qui masque les secrets de l'application et de ces projets. Sans
     /// trousseau, on ne sait pas ce qui est secret : rien ne sort.
-    async fn masque_de(&self, projet: Option<&str>) -> Result<Masque, Refus> {
+    pub(crate) async fn masque_de(&self, projet: Option<&str>) -> Result<Masque, Refus> {
         let reglages = self.store().settings().map_err(dite)?;
         let siens = match projet {
             Some(id) => self.store().project(id).map_err(moteur)?.secrets,

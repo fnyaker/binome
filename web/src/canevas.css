@@ -354,6 +354,7 @@ button.menu-ligne, label.menu-ligne {
 .onglet-code { flex: 1; min-height: 0; display: flex; }
 .onglet-code[hidden] { display: none; }
 .zone-code { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-field); overflow: hidden; }
+.aide-pont { flex: 1; min-height: 0; margin: 0; padding: var(--space-12); overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-field); font: var(--size-12) / 1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .zone-code .cm-editor { height: 100%; }
 .zone-code:focus-within { border-color: var(--accent-ink); }
 .zone-code .cm-editor.cm-focused { outline: none; }

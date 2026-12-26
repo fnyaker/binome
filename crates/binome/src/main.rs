@@ -1,9 +1,11 @@
 //! Point d'entrée : `binome [--port 7070] [--port-cartes 7071] [--data <dossier>] [--no-open]`, et
 //! `binome mcp --url <adresse> --token <jeton>` : le pont que les harness
 //! lancent pour donner aux agents les outils Binome (voir `binome_server::mcp_bridge`),
-//! et `binome capture` : une image de l'écran pour le projet ouvert (voir `capture`).
+//! et `binome capture` : une image de l'écran pour le projet ouvert (voir `capture`),
+//! et `binome carte` : écrire une carte sans agent (voir `carte`).
 
 mod capture;
+mod carte;
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
@@ -71,6 +73,9 @@ enum Command {
     /// Prend une image de l'écran et la joint au message en cours du projet
     /// ouvert, sans l'envoyer. À lier à un raccourci du bureau.
     Capture(capture::Options),
+    /// Écrit et essaie une carte du canevas, sans agent (docs/sdk-cartes.md).
+    #[command(subcommand)]
+    Carte(carte::Action),
 }
 
 fn main() -> anyhow::Result<()> {
@@ -94,6 +99,9 @@ async fn lancer() -> anyhow::Result<()> {
     }
     if let Some(Command::TextePdf) = args.command {
         return binome_server::texte_pdf();
+    }
+    if let Some(Command::Carte(action)) = args.command {
+        return carte::lancer(action).await;
     }
     let data = args.data.map_or_else(projets_par_defaut, Ok)?;
     if let Some(Command::Capture(options)) = args.command {

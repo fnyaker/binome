@@ -5,6 +5,7 @@
 import { For, Show, createEffect, createResource, createSignal, onCleanup, onMount } from "solid-js";
 
 import { type VersionCarte, api, localActor } from "../api";
+import aidePont from "../cartes/sdk/binome.d.ts?raw";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
 import Modal from "./Modal";
@@ -74,7 +75,7 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
   // Fermer avec du code non appliqué demande une seconde fois.
   const [abandon, setAbandon] = createSignal(false);
   const fermer = () => (modifie() && !abandon() ? setAbandon(true) : props.onClose());
-  const [onglet, setOnglet] = createSignal<Onglet>("html");
+  const [onglet, setOnglet] = createSignal<Onglet | "aide">("html");
   // Un retour à une version recrée les zones avec son code.
   const [generation, setGeneration] = createSignal(1);
   const [erreur, setErreur] = createSignal<string | null>(null);
@@ -172,7 +173,15 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
                 </button>
               )}
             </For>
+            <button role="tab" aria-selected={onglet() === "aide"} onClick={() => setOnglet("aide")}>
+              Aide
+            </button>
           </div>
+          <Show when={onglet() === "aide"}>
+            <pre class="aide-pont" role="tabpanel" aria-label="Aide : ce que « binome » offre à une carte" tabindex="0">
+              {aidePont}
+            </pre>
+          </Show>
           <Show when={generation()} keyed>
             {(_g) => (
               <For each={ONGLETS}>

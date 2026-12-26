@@ -42,7 +42,7 @@ struct Reference {
     id: String,
 }
 
-fn fichier(modeles: &[Modele], roles: &[Role]) -> Value {
+pub(super) fn fichier(modeles: &[Modele], roles: &[Role]) -> Value {
     json!({ "binome": GENRE, "version": VERSION, "modeles": modeles, "roles": roles })
 }
 

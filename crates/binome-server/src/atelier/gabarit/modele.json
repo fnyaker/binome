@@ -1,0 +1,16 @@
+{
+  "id": "gabarit",
+  "nom": "Gabarit",
+  "version": 1,
+  "description": "Un compteur : remplace cette phrase par ce que fait ta carte.",
+  "aide": "La valeur est la clé « valeur » de l'état : écris-la avec modifier_carte.",
+  "largeur": 320,
+  "hauteur": 220,
+  "parametres": [
+    { "nom": "pas", "libelle": "Pas du compteur", "sorte": "nombre", "defaut": 1 }
+  ],
+  "manifeste": {
+    "publie": { "compteur/valeur": { "type": "number" } },
+    "ecoute": { "compteur/regler": { "type": "number" } }
+  }
+}

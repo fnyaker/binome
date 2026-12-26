@@ -1,0 +1,112 @@
+// Le pont `binome` : tout ce qu'une carte peut faire. Ce fichier donne la
+// complétion et la vérification dans un éditeur ; il ne s'exécute pas.
+// Une promesse rejetée porte un message en français, prêt à montrer.
+
+/** Un événement reçu d'une autre carte ou d'un agent. */
+export interface Evenement {
+  sujet: string;
+  donnees: unknown;
+  de: { id: string; nom: string };
+  portee: string;
+  canevas?: string;
+  /** En millisecondes ; toujours croissant dans un projet. */
+  horodatage: number;
+  /** Une question (`binome.appeler`), qui attend une réponse. */
+  appel?: boolean;
+}
+
+/** Une valeur partagée entre cartes, en temps réel. */
+export interface Canal {
+  /** La dernière valeur, ou `undefined` tant qu'il n'y en a pas. */
+  lire(): unknown;
+  ecrire(valeur: unknown): void;
+  /** `f` reçoit la valeur du moment, puis chaque changement ; rend de quoi se désabonner. */
+  surChangement(f: (donnees: unknown, evenement?: Evenement) => void): () => void;
+  fermer(): void;
+}
+
+export interface Theme {
+  /** `encre`, `papier` ou `systeme`. */
+  nom: string;
+  sombre: boolean;
+}
+
+export interface Binome {
+  carte: { id: string; titre: string };
+
+  /** L'état de la carte : gardé dans le projet, vu par tous et par les agents.
+   * Une clé de 1 à 200 caractères, une valeur JSON de 64 Kio au plus. */
+  etat: {
+    /** Tout l'état (une copie), ou la valeur d'une clé. */
+    lire(cle?: string): unknown;
+    /** `null` ou `undefined` retire la clé. */
+    ecrire(cle: string, valeur: unknown): Promise<unknown>;
+    /** À chaque changement, d'où qu'il vienne ; rend de quoi se désabonner. */
+    surChangement(f: (etat: Record<string, unknown>) => void): () => void;
+  };
+
+  /** Les réglages déclarés dans `parametres` ; la carte se recharge quand ils changent. */
+  parametres: { lire(nom?: string): unknown };
+
+  /** Les éléments du canevas nommés dans `manifeste.lit` ou `manifeste.modifie`. */
+  canevas: {
+    lire(id: string): Promise<unknown>;
+    /** `texte`, `x`, `y`, `largeur`, `hauteur` : l'humain peut avoir à approuver. */
+    modifier(id: string, champs: Record<string, unknown>): Promise<unknown>;
+  };
+
+  /** Envoie un message à un agent (celui de la carte par défaut). */
+  demander(question: string, agent?: string): Promise<unknown>;
+
+  /** Redimensionne la carte : 120 à 4000 × 60 à 4000 pixels. */
+  taille(largeur: number, hauteur: number): Promise<unknown>;
+
+  /** Ouvre les réglages de la carte : pour une carte à qui il manque un réglage. */
+  reglages(): Promise<unknown>;
+
+  theme: Theme & {
+    /** La valeur d'un jeton (`"accent-surface"`, `"text"`), pour un canvas ou un graphique. */
+    couleur(jeton: string): string;
+    surChangement(f: (theme: Theme) => void): () => void;
+  };
+
+  /** Publie un événement ; le sujet est dans `manifeste.publie`. `portee` :
+   * `"canevas"`, `"projet"` ou l'id d'un canevas. */
+  emettre(sujet: string, donnees?: unknown, portee?: string): Promise<unknown>;
+
+  /** S'abonne à un sujet de `manifeste.ecoute` : d'abord la dernière valeur
+   * connue, puis chaque événement ; rend de quoi se désabonner. */
+  ecouter(sujet: string, f: (donnees: unknown, evenement: Evenement) => void): Promise<() => void>;
+
+  /** Les derniers événements d'un sujet (100 par défaut), le plus ancien d'abord. */
+  historique(sujet: string, nombre?: number): Promise<Evenement[]>;
+
+  /** Une valeur partagée : le sujet est dans `publie`, `ecoute`, ou les deux. */
+  canal(sujet: string, portee?: string): Canal;
+
+  /** Pose une question aux cartes qui répondent au sujet ; `delai` en
+   * millisecondes (10 s par défaut). */
+  appeler(sujet: string, donnees?: unknown, options?: { delai?: number; portee?: string }): Promise<unknown>;
+
+  /** Répond aux questions d'un sujet : la valeur (ou la promesse) que rend `f`. */
+  repondre(sujet: string, f: (donnees: unknown, evenement: Evenement) => unknown): Promise<() => void>;
+
+  /** Lance un flux nommé dans `manifeste.flux` et rend son résultat. */
+  flux: { lancer(nom: string, entree?: unknown): Promise<unknown> };
+
+  /** Les fichiers du projet : motifs de `manifeste.fichiers` (lire) et
+   * `manifeste.fichiersEcrits` (écrire). */
+  fichiers: {
+    /** Un texte, ou un ArrayBuffer pour un binaire. */
+    lire(chemin: string): Promise<string | ArrayBuffer>;
+    /** Une adresse pour `<img>`, `<video>` ou une bibliothèque. */
+    url(chemin: string): Promise<string>;
+    lister(motif: string): Promise<{ chemin: string; taille: number }[]>;
+    surChangement(motif: string, f: (changements: { chemin: string; existe: boolean }[]) => void): Promise<() => void>;
+    ecrire(chemin: string, contenu: string | ArrayBuffer | ArrayBufferView): Promise<unknown>;
+  };
+}
+
+declare global {
+  const binome: Binome;
+}
