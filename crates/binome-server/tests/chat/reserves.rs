@@ -76,10 +76,15 @@ async fn a_reserved_file_is_known_and_a_write_in_it_is_told() {
     assert!(lus.contains("- « Critique » a écrit dans src/b.rs, que tu as réservé."));
 
     // L'agent libère un chemin, l'humain l'autre.
+    let mut neuf = e.join("Neuf").await;
     let r = e
         .ok("a1", "liberer_fichier", json!({ "chemins": ["src"] }))
         .await;
     assert_eq!(r, "Libéré : src.");
+    neuf.expect("la liste à relire", |v| {
+        v["type"] == "code" && v["reserves"] == true
+    })
+    .await;
     let (statut, _) = e
         .code_api("DELETE", "reserves?agent=a1&chemin=a.txt", None)
         .await;
