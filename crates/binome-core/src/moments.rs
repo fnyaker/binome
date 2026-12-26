@@ -52,10 +52,17 @@ pub struct Relecture {
 }
 
 impl Relecture {
-    /// `instantane` : le document entier, historique compris.
+    /// `instantane` : le document entier, historique compris. La relecture part
+    /// du début : revenir en arrière depuis la fin coûte des secondes à Loro
+    /// quand le document a une longue histoire.
     pub fn new(instantane: &[u8]) -> Result<Self> {
-        let doc = LoroDoc::new();
-        doc.import(instantane)?;
+        let mut doc = LoroDoc::new();
+        doc.detach();
+        if doc.import(instantane).is_err() {
+            // Un historique allégé n'a plus de début : il ne se lit que d'un coup.
+            doc = LoroDoc::new();
+            doc.import(instantane)?;
+        }
         let vus = Arc::new(Mutex::new(BTreeSet::new()));
         let noter = vus.clone();
         let abonnement = doc.subscribe_root(Arc::new(move |e| {

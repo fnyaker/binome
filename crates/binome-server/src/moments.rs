@@ -133,14 +133,10 @@ impl From<anyhow::Error> for Refus {
     }
 }
 
-fn relecture(room: &Room) -> anyhow::Result<Relecture> {
-    Ok(Relecture::new(&room.snapshot()?)?)
-}
-
 /// Les moments du projet, ou d'un canevas, d'avant `avant`.
 fn page(room: &Room, canevas: Option<&str>, limite: usize, avant: i64) -> anyhow::Result<Page> {
     let masque = room.chat().masque();
-    let relecture = relecture(room)?;
+    let instantane = room.snapshot()?;
     let (mut trouves, mut debut, mut relues) = (Vec::new(), avant, 0);
     let mut perdus = false;
     while !perdus && trouves.len() < limite && relues < MAX_RELUES {
@@ -153,6 +149,7 @@ fn page(room: &Room, canevas: Option<&str>, limite: usize, avant: i64) -> anyhow
         let Some(premiere) = bloc.first() else { break };
         debut = premiere.seq;
         relues += bloc.len();
+        let relecture = Relecture::new(&instantane)?;
         let mut ici = Vec::new();
         perdus = match relecture.aller(&room.frise.version(debut - 1)) {
             Err(CoreError::Refus(_)) => true,
@@ -226,7 +223,7 @@ fn exister(room: &Room, moment: i64) -> Rendu<()> {
 
 /// Le canevas à ce moment, et ce que ce moment y a fait.
 fn vue(room: &Room, moment: i64, canevas: &str) -> anyhow::Result<Vue> {
-    let relecture = relecture(room)?;
+    let relecture = Relecture::new(&room.snapshot()?)?;
     let elements = || moments::elements(relecture.doc(), canevas);
     let avant = match relecture.aller(&room.frise.version(moment - 1)) {
         // Le premier moment gardé : rien à quoi le comparer.
@@ -344,7 +341,8 @@ async fn reprendre(
             ));
         }
         exister(room, moment)?;
-        let relecture = relecture(room)?;
+        let instantane = room.snapshot()?;
+        let relecture = Relecture::new(&instantane).map_err(anyhow::Error::from)?;
         relecture
             .aller(&room.frise.version(moment))
             .map_err(anyhow::Error::from)?;
