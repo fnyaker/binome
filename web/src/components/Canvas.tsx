@@ -1,6 +1,7 @@
 import type { LoroDoc } from "loro-crdt";
 import { For, type JSX, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 
+import { offrir } from "../actions";
 import { type ModeleInfo, type ProjectAgent, actorColor, api } from "../api";
 import { lireAppareil } from "../appareil";
 import {
@@ -39,6 +40,7 @@ import { glisser, tenir } from "../glisser";
 import { liaisonDe } from "../liaisonCode";
 import { LIENS_MAX } from "../liens";
 import { centrer, toutTient } from "../minicarte";
+import { iconeModele } from "../modeles";
 import { compter } from "../mots";
 import { type Geste as GesteMolette, type Molette, creerMolette } from "../molette";
 import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
@@ -80,6 +82,7 @@ import EditeurCarte from "./EditeurCarte";
 import Icone, { type NomIcone } from "./Icone";
 import Liens from "./Liens";
 import Marques, { creerLieux } from "./Marques";
+import LigneDuTemps from "./LigneDuTemps";
 import MenuBouton, { GesteMenu } from "./MenuBouton";
 import MenuCanevas, { type Geste } from "./MenuCanevas";
 import Minicarte from "./Minicarte";
@@ -127,6 +130,8 @@ export default function Canvas(props: {
   /** Un signet à montrer, puis à oublier. */
   signet?: string | null;
   onSignet?: () => void;
+  /** Le projet est archivé. */
+  archive: boolean;
 }) {
   const { sync } = props;
   const st = sync.state;
@@ -139,13 +144,15 @@ export default function Canvas(props: {
   const [agrandie, setAgrandie] = createSignal<string | null>(null);
   const [survol, setSurvol] = createSignal(false);
   const [avisDepot, setAvisDepot] = createSignal<string | null>(null);
+  // La ligne du temps est ouverte (docs/reperes.md § 5) : le passé cache le présent.
+  const [revoir, setRevoir] = createSignal(false);
 
   /** La caméra qui montre tout le canevas. */
   const ensemble = () => {
     const r = viewport.getBoundingClientRect();
     return toutVoir(boites(), r.width, r.height - bas());
   };
-  const bas = () => (etroite() ? 0 : DOCK_PX);
+  const bas = () => (revoir() ? (viewport.parentElement!.querySelector<HTMLElement>(".temps")?.offsetHeight ?? 0) : etroite() ? 0 : DOCK_PX);
   /** Ce que la vue montre, au-dessus de la barre d'outils. */
   const vue = (c = cam()) => {
     const r = viewport.getBoundingClientRect();
@@ -169,6 +176,8 @@ export default function Canvas(props: {
       () => props.canvasId,
       (id, prev) => {
         if (prev) garderVue(sync.projectId, prev, cam());
+        // Une note écrite avant ne reprend pas le focus quand on revient à son canevas.
+        setFocusId(null);
         setCam(vueGardee(sync.projectId, id) ?? premiere());
         props.onSelect(null);
         reduire();
@@ -222,6 +231,7 @@ export default function Canvas(props: {
       () => {
         const vise = props.viser?.id;
         if (!vise || !st.elements[vise]) return;
+        setRevoir(false);
         if (agrandie() !== vise) reduire();
         // On va la voir : son cadre se déplie. En lecture seule, on montre le cadre.
         if (cachee(st.elements, vise)) sync.edit((d) => plier(d, cadreDe(st.elements, vise)!, false), "cadre déplié");
@@ -267,7 +277,7 @@ export default function Canvas(props: {
     if (e.pointerType === "touch") return; // voir « Au doigt »
     if (!isBackground(e.target) || e.button !== 0) return;
     quitterChamp();
-    if (e.shiftKey) coin = toWorld(e.clientX, e.clientY);
+    if (e.shiftKey && !revoir()) coin = toWorld(e.clientX, e.clientY);
     else {
       select(null);
       pan = { x: e.clientX, y: e.clientY, cx: cam().x, cy: cam().y };
@@ -444,7 +454,7 @@ export default function Canvas(props: {
     if (id && !texte) setFocusId(id);
   };
   const onDblClick = (e: MouseEvent) => {
-    if (!isBackground(e.target) || e.shiftKey) return;
+    if (!isBackground(e.target) || e.shiftKey || revoir()) return;
     const w = toWorld(e.clientX, e.clientY);
     addNote({ x: w.x - 110, y: w.y - 20 });
   };
@@ -548,6 +558,7 @@ export default function Canvas(props: {
     const s = props.signet && st.signets?.[props.signet];
     if (!s || s.canevas !== props.canvasId) return;
     const r = viewport.getBoundingClientRect();
+    setRevoir(false);
     reduire();
     setCam(retrouver(s, r.width, r.height - bas()));
     props.onSignet?.();
@@ -729,7 +740,7 @@ export default function Canvas(props: {
     amener(cartes.map((id) => st.elements[id]));
   };
   const onDragOver = (e: DragEvent) => {
-    if (!porteDesFichiers(e.dataTransfer)) return;
+    if (!porteDesFichiers(e.dataTransfer) || revoir()) return;
     e.preventDefault();
     e.dataTransfer!.dropEffect = "copy";
     setSurvol(true);
@@ -739,7 +750,7 @@ export default function Canvas(props: {
   };
   const onDrop = (e: DragEvent) => {
     setSurvol(false);
-    if (!porteDesFichiers(e.dataTransfer)) return;
+    if (!porteDesFichiers(e.dataTransfer) || revoir()) return;
     e.preventDefault();
     void deposer(fichiersDe(e.dataTransfer), toWorld(e.clientX, e.clientY));
     setAvisDepot(avisDossiers(dossiersDe(e.dataTransfer)));
@@ -769,7 +780,7 @@ export default function Canvas(props: {
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
       // Une fenêtre ou un volet se ferme d'abord (fenetres.ts).
-      if (document.querySelector('[role="dialog"], .menu-volet')) return;
+      if (document.querySelector('[role="dialog"], .menu-volet, .temps')) return;
       if (agrandie()) {
         e.preventDefault();
         return reduire();
@@ -783,7 +794,7 @@ export default function Canvas(props: {
       }
       return;
     }
-    if (e.key === "Tab" && !e.defaultPrevented && !e.ctrlKey && !e.altKey && !e.metaKey && !agrandie()) return parcours.tab(e);
+    if (e.key === "Tab" && !e.defaultPrevented && !e.ctrlKey && !e.altKey && !e.metaKey && !agrandie() && !revoir()) return parcours.tab(e);
     if (!surCanevas() || e.altKey) return;
     if (e.key === "Enter" && parcours.entrer()) return e.preventDefault();
     const l = choisis();
@@ -847,7 +858,7 @@ export default function Canvas(props: {
   let champAvant: Element | null = null;
   const onContextMenu = (e: MouseEvent) => {
     if (agrandie()) return;
-    if (parDoigt) return e.preventDefault();
+    if (parDoigt || revoir()) return e.preventDefault();
     // Dans un champ déjà en cours de saisie, le menu du navigateur (orthographe, coller).
     if (champActif() && champAvant === e.target) return;
     const id = elementDe(e.target);
@@ -857,6 +868,63 @@ export default function Canvas(props: {
     if (id && !choisis().includes(id)) select(id);
     setMenu({ x: e.clientX, y: e.clientY, gestes: id ? gestesDe(choisis()) : gestesDuFond(toWorld(e.clientX, e.clientY)) });
   };
+  // ---- La ligne du temps et la palette (docs/reperes.md § 1 et 5) ---------------
+
+  let monde!: HTMLDivElement;
+  const ouvrirTemps = () => {
+    reduire();
+    // Un bouton garde le focus : il le retrouvera en fermant.
+    if (champActif()) quitterChamp();
+    select(null);
+    setRevoir(true);
+  };
+  /** Rien à changer ici : lecture seule, ou le passé est à l'écran. */
+  const fige = () => revoir() || sync.readOnly();
+  const libreDe = (agir: () => void) => ({ si: () => !fige(), agir });
+  const duChoix = (agir: () => void) => ({ si: () => !fige() && choisie(), agir });
+  offrir({
+    gestes: {
+      note: libreDe(() => addNote()),
+      carte: libreDe(addCarte),
+      modele: libreDe(() => setBibliotheque(true)),
+      sousCanevas: libreDe(addSubcanvas),
+      cadre: libreDe(() => {
+        const { x, y } = milieu();
+        poserCadre({ x: x - VIDE.w / 2, y: y - VIDE.h / 2 });
+      }),
+      ajouter: libreDe(() => setAjout(true)),
+      code: { si: () => !revoir() && !!livre("code"), agir: () => void voir(carteCode(st.elements, props.canvasId), livre("code")!) },
+      connaissances: { si: () => !revoir() && !!livre("connaissances"), agir: () => void chercher(livre("connaissances")!) },
+      flux: { si: () => !revoir(), agir: () => void ouvrirFlux() },
+      toutChoisir: { si: () => !revoir() && ids().length > 0, agir: () => choisir(visibles()) },
+      dupliquer: duChoix(() => dupliquer(choisis())),
+      grouper: { si: () => !fige() && libres(st.elements, choisis()).length > 0, agir: () => encadrer(choisis()) },
+      ranger: { si: () => !fige() && choisis().length > 1, agir: () => void mettreEnRangs({ elements: choisis() }) },
+      toutRanger: { si: () => !fige() && ids().length > 1, agir: () => void mettreEnRangs({ canevas: props.canvasId }) },
+      supprimer: duChoix(() => supprimer(choisis())),
+      toutVoir: { si: () => !revoir() && ids().length > 0, agir: () => setCam(ensemble()) },
+      zoomerChoix: { si: () => !revoir() && choisie(), agir: () => zoomerSur(choisis()) },
+      taille: centPourCent,
+      demander: { si: () => !revoir() && choisie() && props.agents.length > 0, agir: () => props.onAsk(choisis()) },
+      raccourcis: { si: () => !doigt(), agir: () => setAide(true) },
+      garderVue: libreDe(() => setAGarder(true)),
+      minicarte: { si: () => !revoir() && (deborde() || minicarteTenue()), agir: () => setMinicarte(!minicarte()) },
+      liens: { si: () => !revoir(), agir: () => setTousLesLiens(!tousLesLiens()) },
+      revoir: { si: () => !revoir(), agir: ouvrirTemps },
+    },
+    autres: () =>
+      fige()
+        ? []
+        : (modeles.latest ?? []).map((m) => ({
+            cle: `modele:${m.niveau}/${m.id}`,
+            nom: `Poser : ${m.nom}`,
+            icone: iconeModele(m),
+            detail: "Modèle",
+            mots: m.description,
+            agir: () => void poserModele(m).catch((e: Error) => setAvisDepot(e.message)),
+          })),
+  });
+
   const garder = () => garderVue(sync.projectId, props.canvasId, cam());
   onMount(() => {
     setPret(true);
@@ -958,6 +1026,7 @@ export default function Canvas(props: {
                 <Show when={!sync.readOnly()}>
                   <GesteMenu nom="Ajouter au projet…" fermer={fermer} agir={() => setAjout(true)} />
                 </Show>
+                <GesteMenu nom="Revoir" fermer={fermer} agir={ouvrirTemps} />
                 <Show when={!doigt()}>
                   <button class="menu-ligne" onClick={() => (fermer(), setAide(true))}>
                     Raccourcis clavier
@@ -1009,7 +1078,7 @@ export default function Canvas(props: {
           <div
             ref={viewport}
             class="viewport"
-            classList={{ agrandi: !!agrandie(), survol: survol() }}
+            classList={{ agrandi: !!agrandie(), survol: survol(), revoit: revoir() }}
             style={{
               "background-position": `${cam().x}px ${cam().y}px`,
               "background-size": `${24 * cam().z}px ${24 * cam().z}px`,
@@ -1029,6 +1098,7 @@ export default function Canvas(props: {
               onFocus={() => parcours.arriver(1)}
             />
             <div
+              ref={monde}
               class="world"
               style={{
                 transform: agrandie() ? "none" : `translate(${cam().x}px, ${cam().y}px) scale(${cam().z})`,
@@ -1172,7 +1242,21 @@ export default function Canvas(props: {
               </div>
             </Show>
           </div>
-          <Show when={!agrandie()}>
+          <Show when={revoir()}>
+            <LigneDuTemps
+              sync={sync}
+              canvasId={props.canvasId}
+              archive={props.archive}
+              monde={monde}
+              onVoir={(l) => {
+                const r = viewport.getBoundingClientRect();
+                setCam(toutVoir(l, r.width, r.height - bas()));
+              }}
+              onRepris={setAvisGeste}
+              onClose={() => setRevoir(false)}
+            />
+          </Show>
+          <Show when={!agrandie() && !revoir()}>
             <div class="avis-canevas">
               <Show when={horsVue()}>
                 <Avis texte="Le contenu est hors de la vue.">

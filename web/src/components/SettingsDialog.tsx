@@ -51,7 +51,11 @@ const CONTENEURS = CONTAINER_CHOICES.map((c) => ({ valeur: c.value, libelle: c.l
 /** Réglages de l'application, une rubrique à la fois (rubriques.ts). Tout
  * s'enregistre au changement ; un refus du moteur remet la valeur d'avant et
  * s'affiche. */
-export default function SettingsDialog(props: { onClose: () => void }) {
+export default function SettingsDialog(props: {
+  /** Le réglage ou la rubrique à montrer en ouvrant. */
+  montrer?: string;
+  onClose: () => void;
+}) {
   const [settings, { mutate, refetch: reload }] = createResource(api.settings);
   const [harnesses, { refetch }] = createResource(api.harnesses);
   const [catalogue] = createResource(api.networkLists);
@@ -470,6 +474,7 @@ export default function SettingsDialog(props: { onClose: () => void }) {
             <Rubriques
               nom="Rubriques des réglages"
               rubriques={rubriquesApplication(local)}
+              depart={props.montrer}
               etat={enCours() > 0 ? "Enregistrement…" : "Enregistré automatiquement."}
               erreur={erreur()}
             >

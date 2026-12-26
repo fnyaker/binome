@@ -37,6 +37,7 @@ pub mod format;
 pub mod heritage;
 pub mod images;
 pub mod modeles;
+mod moments;
 pub mod passations;
 pub mod projets;
 pub mod reseau;
@@ -951,22 +952,7 @@ impl Journal {
 
     /// Les `limit` dernières entrées, de la plus récente à la plus ancienne.
     pub fn recent(&self, limit: usize) -> Result<Vec<JournalEntry>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT seq, at, actor_id, actor_name, actor_kind, summary, size
-             FROM journal ORDER BY seq DESC LIMIT ?1",
-        )?;
-        let rows = stmt.query_map([limit as i64], |r| {
-            Ok(JournalEntry {
-                seq: r.get(0)?,
-                at: r.get(1)?,
-                actor_id: r.get(2)?,
-                actor_name: r.get(3)?,
-                actor_kind: r.get(4)?,
-                summary: r.get(5)?,
-                size: r.get(6)?,
-            })
-        })?;
-        Ok(rows.collect::<Result<_, _>>()?)
+        self.entrees_avant(i64::MAX, limit)
     }
 }
 

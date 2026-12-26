@@ -20,6 +20,8 @@ guide.
 | `web/src/styles.css` | Ce que tous les écrans partagent (fenêtres, champs, vue étroite), en jetons seulement. |
 | `web/src/projet.css` | L'accueil et la page d'un projet : colonnes, barre latérale, arrêt d'urgence, conversation. |
 | `web/src/canevas.css` | Le canevas : barre du haut, dock d'outils, zoom, cartes. |
+| `web/src/palette.css` | La palette (Ctrl+K) et le bouton « Chercher ». |
+| `web/src/temps.css` | La ligne du temps et le canevas passé. |
 | `web/src/flux.css` | Les flux de travail : liste, dessin, panneau d'une étape, suivi, questions. |
 | `web/src/reglages.css` | Les fenêtres de réglages, le journal d'audit et le sélecteur de dossier, en jetons seulement. |
 

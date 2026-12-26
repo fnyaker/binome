@@ -1,0 +1,84 @@
+/* La ligne du temps (docs/reperes.md § 5) : la barre en bas du canevas, et le
+ * passé dessiné à la place du présent. Couleurs et durées : theme/jetons.css. */
+
+.temps {
+  position: absolute; inset: auto var(--space-12) var(--space-12); z-index: var(--z-menu); width: auto; max-width: 860px; margin: 0 auto;
+  display: grid; gap: var(--space-4); padding: var(--space-8) var(--space-12) var(--space-8) var(--space-16);
+  background: var(--glass-thick); border: 1px solid var(--glass-line); border-radius: var(--radius-card); box-shadow: var(--shadow-2);
+  animation: binome-montee var(--duration-base) var(--ease-enter);
+}
+.temps p { margin: 0; }
+.temps button.small { flex: none; min-height: 28px; padding: 0 var(--space-12); }
+.temps-haut, .temps-frise, .temps-bas, .temps-quoi, .temps-lecture, .temps-dit, .temps-neufs { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
+.temps-quoi { flex: 1; min-height: 32px; }
+.temps-quoi strong { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.temps-resume { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.temps-quoi time { flex: none; margin-left: auto; padding: 0 var(--space-8); color: var(--text-dim); font-size: var(--size-12); }
+
+/* Le curseur du navigateur, sur les marques du journal. Sa poignée fait 16 px :
+   les marques commencent et finissent sous son milieu. */
+.temps-piste { position: relative; flex: 1; min-width: 0; height: 32px; }
+.temps-piste svg { position: absolute; inset: var(--space-8); width: calc(100% - 2 * var(--space-8)); height: calc(100% - 2 * var(--space-8)); overflow: visible; }
+.temps-piste path { fill: none; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.temps-piste input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; background: none; appearance: none; cursor: ew-resize; border-radius: var(--radius-menu-item); }
+.temps-piste input::-webkit-slider-thumb { appearance: none; width: 16px; height: 32px; border: 1px solid var(--ground); border-radius: var(--radius-pill); background: var(--accent-ink); background-clip: padding-box; box-shadow: var(--shadow-1); }
+.temps-piste input::-moz-range-thumb { box-sizing: border-box; width: 16px; height: 32px; border: 1px solid var(--ground); border-radius: var(--radius-pill); background: var(--accent-ink); }
+.temps-piste input::-webkit-slider-runnable-track { height: 32px; background: none; }
+.temps-piste input[data-vide="true"]::-webkit-slider-thumb { visibility: hidden; }
+.temps-piste input[data-vide="true"]::-moz-range-thumb { visibility: hidden; }
+
+.temps-bas { min-height: 32px; }
+.temps-lecture { flex: none; gap: var(--space-2); margin-left: calc(-1 * var(--space-8)); }
+.temps-arriere { display: inline-flex; rotate: 180deg; }
+.temps-dit { flex: 1; flex-wrap: wrap; column-gap: var(--space-12); color: var(--text-dim); font-size: var(--size-13); font-variant-numeric: tabular-nums; }
+.temps-neufs { flex: none; font-size: var(--size-13); }
+.temps-vitesses { display: flex; margin-left: var(--space-4); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-pill); }
+.temps-vitesses label { position: relative; display: grid; place-items: center; min-width: 32px; height: 22px; border-radius: var(--radius-pill); color: var(--text-dim); font-size: var(--size-12); cursor: pointer; }
+.temps-vitesses label:hover { color: var(--text); }
+.temps-vitesses label:has(:checked) { background: var(--surface-2); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.temps-vitesses label:has(:focus-visible) { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+.temps-vitesses input { position: absolute; inset: 0; width: 100% !important; height: 100% !important; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+
+/* Le passé : titres et textes seulement. Le présent reste vivant, caché. */
+.viewport.revoit .world > *, .viewport.revoit > .empty-hint { visibility: hidden; }
+.viewport.revoit .temps-monde { visibility: visible; pointer-events: none; }
+.temps-element {
+  position: absolute; display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; gap: var(--space-8); padding: var(--space-12);
+  background: var(--glass-1); border: 1px solid var(--line); border-radius: var(--radius-card);
+}
+.temps-element[data-genre="portal"] { background: var(--surface-2); border-color: var(--line-strong); }
+/* Un cadre : son titre, derrière ce qu'il contient. */
+.temps-element[data-genre="cadre"] { background: none; border-color: var(--line-strong); }
+.temps-element > .icone { margin-top: var(--space-2); color: var(--text-dim); }
+.temps-element > p { max-height: 100%; margin: 0; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--size-14); line-height: 1.45; }
+.temps-element:not([data-genre="note"]) > p { font-family: var(--font-display); font-weight: 600; }
+.temps-element:is([data-marque="neuf"], [data-marque="change"]) { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
+.temps-element[data-marque="parti"] { border: 1px dashed var(--line-strong); background: none; color: var(--text-dim); }
+.temps-element[data-marque="parti"] > p { text-decoration: line-through; }
+.temps-marque {
+  position: absolute; left: var(--space-12); top: -11px; padding: 0 var(--space-8); line-height: 20px; white-space: nowrap;
+  background: var(--surface-1); color: var(--text); border: 1px solid var(--accent-ink); border-radius: var(--radius-pill); font-size: var(--size-11); font-weight: 600;
+}
+.temps-element[data-marque="parti"] > .temps-marque { border: 1px dashed var(--line-strong); }
+
+/* Ce qui agirait sur le présent se retire de la barre du canevas. */
+.canvas-area:has(.temps) .canevas-barre > :not(.crumbs) { display: none; }
+
+@container scene (max-width: 620px) {
+  .temps { inset: auto var(--space-8) var(--space-8); }
+  .temps-haut { flex-wrap: wrap; }
+  .temps-quoi { flex: 1 1 calc(100% - 60px); flex-wrap: wrap; row-gap: 0; }
+  .temps-quoi strong { max-width: 45%; }
+  .temps-resume { flex: 1; }
+  .temps-quoi time { flex-basis: 100%; margin: 0; padding: 0 0 0 var(--space-16); }
+  .temps-fermer { order: 1; }
+  .temps-reprendre { order: 2; flex: 1 1 100% !important; }
+  .temps-bas { flex-wrap: wrap; }
+  .temps-dit { order: 3; flex-basis: 100%; }
+  .temps-neufs { order: 2; margin-left: auto; }
+}
+@media (pointer: coarse) {
+  .temps-piste, .temps-piste input::-webkit-slider-runnable-track { height: 44px; }
+  .temps-piste input::-webkit-slider-thumb { height: 44px; }
+  .temps-vitesses label { min-width: 44px; height: 40px; }
+}

@@ -15,6 +15,8 @@ export default function Modal(props: {
   /** Rubriques : hauteur fixe, le corps gère lui-même son défilement. */
   rubriques?: boolean;
   pied?: JSX.Element;
+  /** À la place du titre et de sa croix : reçoit de quoi fermer. */
+  tete?: (fermer: () => void) => JSX.Element;
   children: JSX.Element;
 }) {
   let cadre!: HTMLDivElement;
@@ -50,12 +52,14 @@ export default function Modal(props: {
         tabindex="-1"
         onKeyDown={(e) => boucler(cadre, e)}
       >
-        <header>
-          <h2>{props.title}</h2>
-          <button class="icon" title="Fermer" onClick={fermer}>
-            <Icone nom="fermer" />
-          </button>
-        </header>
+        <Show when={!props.tete} fallback={props.tete!(fermer)}>
+          <header>
+            <h2>{props.title}</h2>
+            <button class="icon" title="Fermer" onClick={fermer}>
+              <Icone nom="fermer" />
+            </button>
+          </header>
+        </Show>
         <div class="modal-corps">{props.children}</div>
         <Show when={props.pied}>
           <footer class="modal-pied">{props.pied}</footer>

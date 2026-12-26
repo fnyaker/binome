@@ -24,6 +24,7 @@
 //! - `/api/projects/{id}/code/…`          — fichiers, versions et propositions (voir `docs/code.md`)
 //! - `/api/projects/{id}/flux/…`, `/api/flux/modeles` — flux de travail (voir `docs/flux.md`)
 //! - `/api/projects/{id}/connaissances/…` — recherche, index et mémoire (voir `docs/connaissances.md`)
+//! - `/api/projects/{id}/moments…`      — la ligne du temps d'un canevas (voir `docs/reperes.md` § 5)
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
 //! - `/api/voix…`                         — saisie vocale : outils du PC, modèles, transcription (voir `docs/voix.md`)
 //! - `/api/projects/{id}/code/git…`       — Git dans le dossier du projet (voir `docs/code.md`)
@@ -52,6 +53,7 @@ mod flux;
 mod images;
 mod mcp;
 mod modeles;
+mod moments;
 mod navigateur;
 mod notifier;
 mod observations;
@@ -688,6 +690,7 @@ pub fn router(state: AppState) -> Router {
         .merge(code::api::routes())
         .merge(connaissances::api::routes())
         .merge(croquis::routes())
+        .merge(moments::routes())
         .merge(documents::api::routes())
         .merge(tournois::routes())
         .merge(depot::api::routes())
