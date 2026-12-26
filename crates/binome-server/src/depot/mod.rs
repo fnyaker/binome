@@ -12,6 +12,7 @@ mod relecture;
 #[cfg(test)]
 mod tests;
 
+use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -190,10 +191,14 @@ fn sur_le_disque(travail: &Path, relatif: &[u8]) -> Contenu {
             Contenu::de(cible.as_os_str().as_bytes().to_vec())
         });
     }
-    if !meta.is_file() || meta.len() > TEXTE_MAX as u64 {
+    if !meta.is_file() {
         return Contenu::Illisible;
     }
-    std::fs::read(&chemin).map_or(Contenu::Illisible, Contenu::de)
+    // Un octet de plus que ce qui se montre : assez pour voir qu'il est trop gros.
+    let mut octets = Vec::new();
+    std::fs::File::open(&chemin)
+        .and_then(|f| f.take(TEXTE_MAX as u64 + 1).read_to_end(&mut octets))
+        .map_or(Contenu::Illisible, |_| Contenu::de(octets))
 }
 
 /// Un refus de Git, en français quand Binome le connaît.
@@ -247,10 +252,7 @@ fn reussie(sorties: Vec<Sortie>) -> Result<Vec<Sortie>, String> {
 fn choisir<'a>(changes: &'a [Fichier], chemins: &[String]) -> Result<Vec<&'a Fichier>, String> {
     let mut choisis = vec![false; changes.len()];
     for voulu in chemins {
-        let relatif = Chemin::lire(voulu).ok().map(|c| match c.racine {
-            binome_core::fichiers::Racine::Travail => c.relatif,
-            _ => c.texte(),
-        });
+        let relatif = Chemin::lire(voulu).ok().map(|c| c.texte());
         let mut trouve = false;
         for exact in [true, false] {
             for (f, choisi) in changes.iter().zip(&mut choisis) {

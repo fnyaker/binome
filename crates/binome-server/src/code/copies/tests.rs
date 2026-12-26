@@ -590,3 +590,12 @@ fn a_long_list_of_files_is_cut() {
         "1, 2, 3, 4, 5, 6, 7, 8, 9, 10… et 2 de plus"
     );
 }
+
+#[test]
+fn a_copy_never_leaves_its_folder() {
+    let b = Banc::new();
+    for cle in ["", "..", "a/b", "../a", "a b"] {
+        assert!(b.code.place(cle).is_err(), "{cle:?}");
+    }
+    assert!(b.code.place("a_1-B").is_ok());
+}

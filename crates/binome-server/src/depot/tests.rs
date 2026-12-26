@@ -430,7 +430,7 @@ fn the_disk_is_read_inside_the_project_only() {
     assert_eq!(lu("rien"), Contenu::Absent);
     assert_eq!(lu("dossier"), Contenu::Illisible);
     assert_eq!(lu("gros"), Contenu::Illisible);
-    assert!(matches!(lu("limite"), Contenu::Texte(_)));
+    assert_eq!(lu("limite"), Contenu::Texte("l".repeat(TEXTE_MAX)));
     assert_eq!(Contenu::de(vec![b'a'; TEXTE_MAX + 1]), Contenu::Illisible);
     // Un contenu qui ne se montre pas cache l'autre côté aussi.
     let texte = || Contenu::Texte("t".into());
@@ -1403,8 +1403,10 @@ async fn an_agent_does_not_wait_for_a_long_review() {
         json!({ "nom": "Relit", "sorte": "script", "params": { "langage": "shell", "code": code } }),
     );
     let court = Duration::from_millis(100);
-    let dit = outils::pousser(&b.salle, "a1", &LOCALE, court)
+    let envoi = outils::pousser(&b.salle, "a1", &LOCALE, court);
+    let dit = tokio::time::timeout(Duration::from_secs(20), envoi)
         .await
+        .expect("l'agent n'attend pas")
         .unwrap();
     assert!(
         dit.starts_with("Des flux de travail relisent « main »"),

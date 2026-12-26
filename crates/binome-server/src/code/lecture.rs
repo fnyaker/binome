@@ -374,7 +374,7 @@ fn chercher(racines: &Racines, q: &str, casse: bool, fin: Instant) -> Result<Tro
             if out.lignes.len() > MAX_TROUVES {
                 continue;
             }
-            if Instant::now() > fin {
+            if fin.saturating_duration_since(Instant::now()).is_zero() {
                 out.tronque = true;
                 return Ok(out);
             }

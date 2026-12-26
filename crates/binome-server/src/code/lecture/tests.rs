@@ -109,6 +109,7 @@ fn a_file_opens_during_a_long_measure() {
     b.enregistrer("a", "a\n", "Z");
     assert!(b.code.fichier("a").unwrap().dernier.is_some());
     let garde = b.code.historique.lock().unwrap();
+    assert!(b.code.occupe());
     let f = b.code.fichier("a").unwrap();
     assert_eq!((f.texte.as_deref(), f.dernier), (Some("a\n"), None));
     drop(garde);
