@@ -26,10 +26,10 @@ export const phraseReserve = (r: Reserve): string => `Réservé par ${r.nom}${r.
 export function suivreReserves(sync: ProjectSync) {
   const api = codeApi(sync.projectId);
   const [liste, setListe] = createSignal<Reserve[]>([]);
-  let demande = 0;
+  let demande = {};
   const lire = async () => {
-    const n = ++demande;
-    const l = await api.reserves().catch(() => null);
+    const n = (demande = {});
+    const l = await api.reserves().catch(() => {});
     if (l && n === demande) setListe(l);
   };
   onCleanup(sync.surCode((e) => (e.reserves || !e.fichiers) && void lire()));

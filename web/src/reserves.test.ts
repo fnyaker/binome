@@ -35,6 +35,7 @@ describe("suivre les réservations", () => {
     const rendre = vi.fn(async () => new Response(JSON.stringify([r("a")])));
     vi.stubGlobal("fetch", rendre);
     const s = suivre();
+    expect(s.liste()).toEqual([]);
     await vi.waitFor(() => expect(s.liste()).toEqual([r("a")]));
     s.dire({ fichiers: ["x"] });
     expect(rendre).toHaveBeenCalledTimes(1);
@@ -47,6 +48,18 @@ describe("suivre les réservations", () => {
     await vi.waitFor(() => expect(s.liste()).toEqual([]));
     s.fin();
     expect(s.partir).toHaveBeenCalled();
+  });
+
+  it("se libèrent d'un geste", async () => {
+    const demande = vi.fn(async (_: string, __?: RequestInit) => new Response("[]"));
+    vi.stubGlobal("fetch", demande);
+    const s = suivre();
+    await s.liberer(r("a"));
+    const [url, options] = demande.mock.calls.at(-1)!;
+    expect(url).toContain("/reserves");
+    expect(options?.method).not.toBe("GET");
+    expect(demande).toHaveBeenCalledTimes(2);
+    s.fin();
   });
 
   it("ne garde que la dernière lecture demandée", async () => {

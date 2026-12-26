@@ -210,7 +210,7 @@ export function lireBudget(b: Budget | undefined, plafond: Plafond, texte: strin
 const ORDINAIRES = ["plan/", "codex/"];
 
 export function nomLimite(l: Limite): string {
-  const heures = /^PT(\d+)H$/.exec(l.fenetre ?? "")?.[1];
+  const heures = /^PT(\d+)H$/.exec(String(l.fenetre))?.[1];
   const nom = heures ? `Fenêtre de ${heures} h` : l.fenetre === "P7D" ? "Semaine" : l.fenetre === "P1M" ? "Mois" : (l.nom ?? l.reserve ?? l.id);
   const precise = l.reserve && l.reserve !== nom && !ORDINAIRES.some((o) => l.id.startsWith(o));
   return precise ? `${nom} (${l.reserve})` : nom;
@@ -218,7 +218,7 @@ export function nomLimite(l: Limite): string {
 
 /** Quand une limite repart ; `null` : le harness ne le dit pas. */
 export function quandRepart(iso: string | null, maintenant: number): string | null {
-  const ms = Date.parse(iso ?? "") - maintenant;
+  const ms = Date.parse(String(iso)) - maintenant;
   if (Number.isNaN(ms)) return null;
   if (ms <= 0) return "renouvelée";
   const jours = Math.floor(ms / 86_400_000);

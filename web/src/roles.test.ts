@@ -34,3 +34,9 @@ describe("rôles", () => {
     expect(donnerRole(r("a", "A", { advised: { harness: "codex", model: "m", effort: "high" } }))).toMatchObject({ model: "m", effort: "high" });
   });
 });
+
+it("deux noms ne diffèrent pas par la casse seule, mais par leurs lettres oui", () => {
+  const roles = [{ id: "a", name: "Straße", prompt: "" }];
+  expect(erreurNomRole(roles, "b", "STRAßE")).not.toBeNull();
+  expect(erreurNomRole(roles, "b", "Strasse")).toBeNull();
+});

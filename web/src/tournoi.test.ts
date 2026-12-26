@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Secours } from "./api";
 import type { Copie } from "./copies";
 import type { Somme } from "./equipe";
-import { type Coureur, type Tournoi, aRanger, distinctions, empechement, estTournoi, preparationDe, sansCoureur, tournoiDe } from "./tournoi";
+import { type Coureur, type Tournoi, ETATS, JUGE_LIVRE, aRanger, distinctions, empechement, estTournoi, preparationDe, sansCoureur, tournoiDe } from "./tournoi";
 
 const s = (harness: string, model: string | null = null): Secours => ({ harness, model, effort: null });
 const somme = (x: Partial<Somme> = {}): Somme => ({ tours: 1, entree: 0, sortie: 0, cache: 0, estimes: 0, cout: 0, sansCout: 0, dureeMs: 0, ...x });
@@ -21,7 +21,7 @@ const coureur = (id: string, x: Partial<Coureur> = {}): Coureur => ({
 const tournoi = (x: Partial<Tournoi> = {}): Tournoi => ({
   etat: "fini",
   consigne: "Corrige",
-  coureurs: [coureur("a", s("h", "m")), coureur("b")],
+  coureurs: [coureur("a", { ...s("h", "m"), effort: "high" }), coureur("b")],
   juge: "Juge",
   seul: true,
   avis: null,
@@ -45,7 +45,7 @@ describe("la carte Tournoi", () => {
     expect(preparationDe({}, defaut)).toEqual({ consigne: "", coureurs: defaut, juge: "", seul: false });
     expect(preparationDe({ etat: { tournoi: tournoi() } }, defaut)).toEqual({
       consigne: "Corrige",
-      coureurs: [s("h", "m"), s("h")],
+      coureurs: [{ ...s("h", "m"), effort: "high" }, s("h")],
       juge: "Juge",
       seul: true,
     });
@@ -70,6 +70,9 @@ describe("la carte Tournoi", () => {
     expect(dit(vite, lent)).toEqual({ a: ["le plus rapide"], b: ["le moins cher"] });
     expect(dit(vite, { ...lent, dureeMs: 10_400 })).toEqual({ b: ["le moins cher"] });
     expect(dit(vite, { ...lent, etat: "echec" })).toEqual({});
+    const connu = { ...lent, dureeMs: 10_000 };
+    expect(dit(vite, { ...connu, somme: somme({ cout: 3, sansCout: 1 }) })).toEqual({});
+    expect(dit(vite, { ...connu, somme: somme({ tours: 0 }) })).toEqual({});
     // Un coût inconnu ne se compare pas : les jetons, s'ils sont comptés.
     const sans = (id: string, sortie: number, estimes = 0) => coureur(id, { somme: somme({ sansCout: 1, sortie, estimes }) });
     expect(dit(sans("a", 5), sans("b", 9))).toEqual({ a: ["le moins de jetons"] });
@@ -81,4 +84,9 @@ describe("la carte Tournoi", () => {
     expect(aRanger(tournoi({ choisi: "a" }), copies)).toEqual(["b"]);
     expect(aRanger(tournoi(), copies)).toEqual(["a", "b"]);
   });
+});
+
+it("les mots de la carte, et le juge que livre le moteur", () => {
+  expect(ETATS).toEqual({ court: "Au travail", fini: "Fini", echec: "En échec", arrete: "Arrêté" });
+  expect(JUGE_LIVRE).toBe("livre:departager");
 });

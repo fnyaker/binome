@@ -5,6 +5,7 @@ import {
   type Budget,
   type Ligne,
   type Somme,
+  PERIODES,
   carteEquipe,
   coutDe,
   dollars,
@@ -74,8 +75,8 @@ describe("les montants", () => {
   });
 
   it("les jetons et le temps se lisent d'un coup d'œil", () => {
-    expect([0, 999, 1000, 12_345, 999_949, 2_500_000].map(jetons).map(sans)).toEqual(["0", "999", "1 k", "12,3 k", "999,9 k", "2,5 M"]);
-    expect([0, 59_999, 60_000, 3_600_000, 5_430_000].map(temps)).toEqual(["0 s", "59 s", "1 min", "1 h", "1 h 30"]);
+    expect([0, 999, 1000, 12_345, 999_949, 999_950, 2_500_000].map(jetons).map(sans)).toEqual(["0", "999", "1 k", "12,3 k", "999,9 k", "1 M", "2,5 M"]);
+    expect([0, 59_999, 60_000, 3_600_000, 3_900_000, 5_430_000].map(temps)).toEqual(["0 s", "59 s", "1 min", "1 h", "1 h 05", "1 h 30"]);
   });
 
   it("un coût inconnu se dit, un coût partiel aussi", () => {
@@ -111,6 +112,10 @@ describe("les regroupements", () => {
       ["CLAUDE", 0],
     ]);
   });
+  it("à coût égal, celui qui a pris le plus de jetons", () => {
+    const g = parAgent([ligne("a", "x", { cout: 5, entree: 1 }), ligne("b", "x", { cout: 5, entree: 9 })]);
+    expect(g.map((l) => l.cle)).toEqual(["b", "a"]);
+  });
 });
 
 describe("les budgets", () => {
@@ -120,6 +125,7 @@ describe("les budgets", () => {
     expect(partDuBudget(b({ cents: 1000 }), s)).toBe(25);
     expect(partDuBudget(b({ cents: 1000, tokens: 400 }), s)).toBe(50);
     expect(partDuBudget(b({ minutes: 1 }), s)).toBe(100);
+    expect(partDuBudget(b({ minutes: 4 }), s)).toBe(25);
     expect(partDuBudget(b({ tokens: 1 }), s)).toBe(100);
     expect(partDuBudget(b({}), s)).toBe(0);
   });
@@ -127,6 +133,8 @@ describe("les budgets", () => {
     const s = somme({ cout: 2_500_000, entree: 1500, dureeMs: 60_000 });
     expect(sans(phraseBudget(b({ cents: 1000, period: "day" }), s))).toBe("2,50 $ sur 10,00 $ en 24 heures");
     expect(sans(phraseBudget(b({ tokens: 2000, minutes: 120, period: "total" }), s))).toBe("1,5 k jetons sur 2 k, 1 min de travail sur 2 h, depuis le début");
+    expect(sans(phraseBudget(b({ tokens: 2000, minutes: 120, period: "day" }), s))).toBe("1,5 k jetons sur 2 k, 1 min de travail sur 2 h, en 24 heures");
+    expect(sans(phraseBudget(b({ tokens: 2000, period: "total" }), s))).toBe("1,5 k jetons sur 2 k, depuis le début");
     expect(sans(phraseBudget(b({ minutes: 60, period: "week" }), s))).toContain("en 7 jours");
     expect(sans(phraseBudget(b({ minutes: 60 }), s))).toContain("en 30 jours");
   });
@@ -137,6 +145,10 @@ describe("les budgets", () => {
     expect(lireBudget(b({ tokens: 5, minutes: 6 }), "minutes", "7.6")).toEqual(b({ tokens: 5, minutes: 8 }));
     expect(lireBudget(b({ tokens: 5, minutes: 6 }), "tokens", " ")).toEqual(b({ minutes: 6 }));
     expect(lireBudget(b({ tokens: 5 }), "tokens", "")).toBeUndefined();
+    expect(lireBudget(b({ cents: 5, tokens: 6 }), "tokens", "")).toEqual(b({ cents: 5 }));
+    expect(lireBudget(b({ cents: 5, tokens: 6 }), "cents", "")).toEqual(b({ tokens: 6 }));
+    expect(lireBudget(undefined, "minutes", "1")).toEqual(b({ minutes: 1 }));
+    expect(lireBudget(undefined, "tokens", "1000000000000")).toEqual(b({ tokens: 1e12 }));
     for (const faux of ["-1", "0", "beaucoup", "1e30"]) expect(lireBudget(b({ tokens: 5 }), "tokens", faux)).toBeNull();
   });
 });
@@ -148,6 +160,8 @@ describe("les limites d'abonnement", () => {
     expect(nomLimite({ ...l, id: "plan/seven_day", fenetre: "P7D", nom: "Weekly limit" })).toBe("Semaine");
     expect(nomLimite({ ...l, id: "seven_day_opus/seven_day", fenetre: "P7D", nom: "Weekly limit", reserve: "Opus weekly" })).toBe("Semaine (Opus weekly)");
     expect(nomLimite({ ...l, fenetre: "P1M" })).toBe("Mois");
+    expect(nomLimite({ ...l, fenetre: "PT12H" })).toBe("Fenêtre de 12 h");
+    for (const fenetre of ["P1DPT5H", "PT5H30M"]) expect(nomLimite({ ...l, fenetre })).toBe("plan/x");
     expect(nomLimite({ ...l, fenetre: "PT90M", nom: "Autre" })).toBe("Autre");
     expect(nomLimite({ ...l, id: "credits/x", reserve: "Credits" })).toBe("Credits");
     expect(nomLimite(l)).toBe("plan/x");
@@ -157,8 +171,14 @@ describe("les limites d'abonnement", () => {
     expect(quandRepart(null, la)).toBeNull();
     expect(quandRepart("n'importe quoi", la)).toBeNull();
     expect(quandRepart("2026-12-26T09:59:00Z", la)).toBe("renouvelée");
+    expect(quandRepart("2026-12-26T10:00:00Z", la)).toBe("renouvelée");
+    expect(quandRepart("2026-12-27T10:00:00Z", la)).toBe("repart dans 1 j");
     expect(quandRepart("2026-12-26T10:00:30Z", la)).toBe("repart dans 1 min");
     expect(quandRepart("2026-12-26T12:30:00Z", la)).toBe("repart dans 2 h 30");
     expect(quandRepart("2026-12-29T11:00:00Z", la)).toBe("repart dans 3 j");
   });
+});
+
+it("les périodes d'un budget, telles qu'on les choisit", () => {
+  expect(PERIODES.map((p) => p.libelle)).toEqual(["24 heures", "7 jours", "30 jours", "depuis le début"]);
 });
