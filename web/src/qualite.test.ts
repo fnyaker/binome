@@ -66,6 +66,8 @@ describe("la qualité des tests", () => {
 
   it("dit le plus long passage, l'échelle des barres", () => {
     expect(plusLong({ mesures: [mesure({ duree: 5 }), mesure({ duree: 90 }), mesure({ duree: 8 })], bugs: [] })).toBe("1 min 30 s");
+    const vieille = [mesure({ duree: 90 }), ...Array.from({ length: BARRES_MAX }, () => mesure())];
+    expect(plusLong({ mesures: vieille, bugs: [] })).toBe("12 s");
     expect(plusLong({ mesures: [mesure({ duree: 0.2 })], bugs: [] })).toBe("moins d'une seconde");
   });
 

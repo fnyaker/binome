@@ -126,8 +126,8 @@ export const aChoisir = (v: VersionMontree | undefined): boolean => !!v && v.var
 /** La page à montrer pour cette version : la variante regardée, sinon celle
  * qui est gardée, sinon la première. */
 export function cheminDe(v: VersionMontree | undefined, regardee: string | null): string {
-  const l = v?.variantes ?? [];
-  const x = l.find((x) => x.id === regardee) ?? l.find((x) => x.choisie) ?? l[0];
+  const l = v?.variantes;
+  const x = l?.find((x) => x.id === regardee) ?? l?.find((x) => x.choisie) ?? l?.[0];
   return x?.chemin ?? "/";
 }
 
