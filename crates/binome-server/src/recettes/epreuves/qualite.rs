@@ -4,7 +4,7 @@
 
 use binome_core::essais::{self, Recul};
 use binome_core::{Actor, new_id};
-use binome_store::apercus::{EtatTests, VersionMontree};
+use binome_store::apercus::{Detection, EtatTests, VersionMontree};
 use binome_store::qualite::{Bug, Genre, Mesure, Qualite};
 use serde_json::Value;
 
@@ -166,8 +166,21 @@ impl Room {
             tests: v.nombre,
             creux: v.creux.len() as u32,
             instable: v.tests.instables,
+            defauts: 0,
+            survivants: 0,
         };
         self.changer_qualite(|q| q.mesures.push(mesure));
+        self.annoncer_montrees();
+    }
+
+    /// Ce que ses tests ont attrapé s'ajoute à leur dernier passage.
+    pub(super) fn mesurer_detection(&self, version: &str, d: &Detection) {
+        self.changer_qualite(|q| {
+            if let Some(m) = q.mesures.iter_mut().rfind(|m| m.version == version) {
+                m.defauts = d.essayes;
+                m.survivants = d.survivants.len() as u32;
+            }
+        });
         self.annoncer_montrees();
     }
 

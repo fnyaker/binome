@@ -71,6 +71,18 @@ pub(crate) async fn accepter(
     Err(Refus(StatusCode::CONFLICT, texte))
 }
 
+/// `POST …/apercus/{version}/eprouver` : glisse de petits défauts dans la
+/// copie, pour voir si les tests les attrapent.
+pub(crate) async fn eprouver(
+    State(s): State<AppState>,
+    Path((projet, version)): Path<(String, String)>,
+) -> Result<StatusCode, Refus> {
+    s.room(&projet)?
+        .eprouver(&version)
+        .map_err(|e| Refus(StatusCode::CONFLICT, e))?;
+    Ok(StatusCode::ACCEPTED)
+}
+
 /// `GET /api/projects/{id}/qualite` : les tests du projet dans le temps.
 pub(crate) async fn qualite(
     State(s): State<AppState>,

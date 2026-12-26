@@ -777,3 +777,268 @@ async fn a_reported_bug_first_becomes_a_failing_test() {
     );
     assert_eq!(bugs[0]["genre"], "limites");
 }
+
+impl Env {
+    /// Un petit calcul dans Git, dont les tests n'en regardent qu'une moitié ;
+    /// ils tournent sans fin si « boucle » vaut faux.
+    async fn calcul(&self) {
+        self.montree().await;
+        self.recettes(json!({
+            "montrer": { "commande": "exec node appli.js", "serveur": true, "recharge": "main" },
+            "tester": { "commande": "[ ! -e ../../lent ] || sleep 60; cat calcul.py >> ../../vus; grep -q 'age >= 18' calcul.py" },
+        }));
+        self.ecrire_fichier("calcul.py", "total = a - b\n");
+        for args in [
+            "init -q",
+            "add .",
+            "-c user.name=T -c user.email=t@example.org commit -qm un",
+        ] {
+            let ok = std::process::Command::new("git")
+                .args(args.split(' '))
+                .current_dir(self.travail())
+                .status()
+                .unwrap();
+            assert!(ok.success());
+        }
+        self.ecrire_fichier(
+            "calcul.py",
+            "total = a - b\nmajeur = age >= 18\nremise = prix * 2\n",
+        );
+        self.ok("a1", "demander_avis", json!({})).await;
+    }
+
+    async fn attendre_detection(&self, etat: &str) -> Value {
+        let v = self
+            .attendre_versions(etat, |v| v[0]["detection"]["etat"] == etat)
+            .await;
+        v[0]["detection"].clone()
+    }
+
+    async fn eprouver(&self) -> (u16, String) {
+        let v = self.montrees();
+        let (s, o) = self
+            .api_apercus(
+                "POST",
+                &format!("{}/eprouver", v[0]["id"].as_str().unwrap()),
+            )
+            .await;
+        (s, String::from_utf8(o).unwrap())
+    }
+}
+
+#[tokio::test]
+async fn small_defects_tell_what_the_tests_miss() {
+    let e = sur_le_pc().await;
+    let mut c = e.join("Maître").await;
+    e.calcul().await;
+    e.attendre_tests("reussis").await;
+    c.send(avis("bon")).await;
+    e.attendre_versions("bonne", |v| v[0]["avis"]["choix"] == "bon")
+        .await;
+    // Sur le PC, rien ne part sans l'humain.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(e.montrees()[0]["detection"], Value::Null);
+
+    assert_eq!(e.eprouver().await.0, 202);
+    let d = e.attendre_detection("finie").await;
+    assert_eq!((&d["prevus"], &d["essayes"]), (&json!(2), &json!(2)));
+    assert_eq!(
+        d["survivants"],
+        json!([{ "fichier": "calcul.py", "ligne": 3,
+                 "avant": "remise = prix * 2", "apres": "remise = prix / 2" }])
+    );
+    e.wait_history("l'agent le sait", |h| {
+        texts(h, "Binome").iter().any(|t| {
+            t.contains("- calcul.py ligne 3 : `remise = prix * 2` devenu `remise = prix / 2`")
+        })
+    })
+    .await;
+    // Un défaut à la fois, et la copie est remise en état ; le projet n'a pas bougé.
+    let vus = std::fs::read_to_string(e.data.path().join("vus")).unwrap();
+    let calcul =
+        |a: &str, b: &str| format!("total = a - b\nmajeur = age {a} 18\nremise = prix {b} 2\n");
+    assert_eq!(
+        vus,
+        calcul(">=", "*") + &calcul(">", "*") + &calcul(">=", "/")
+    );
+    for dossier in [e.copie(), e.travail()] {
+        assert_eq!(
+            std::fs::read_to_string(dossier.join("calcul.py")).unwrap(),
+            calcul(">=", "*")
+        );
+    }
+    let q = e.qualite().await;
+    assert_eq!(
+        (&q["mesures"][0]["defauts"], &q["mesures"][0]["survivants"]),
+        (&json!(2), &json!(1))
+    );
+
+    // Une recette changée ne part pas ainsi.
+    e.recette_courte("0");
+    let (s, refus) = e.eprouver().await;
+    assert!(s == 409 && refus.contains("a changé"), "{refus}");
+    assert_eq!(e.api_apercus("POST", "inconnue/eprouver").await.0, 409);
+}
+
+#[tokio::test]
+async fn a_newer_version_stops_the_defects() {
+    let e = sur_le_pc().await;
+    e.calcul().await;
+    e.attendre_tests("reussis").await;
+    let lent = e.data.path().join("lent");
+    std::fs::write(&lent, "").unwrap();
+    assert_eq!(e.eprouver().await.0, 202);
+    let (s, refus) = e.eprouver().await;
+    assert!(s == 409 && refus.contains("déjà"), "{refus}");
+    e.attendre_versions("partie", |v| v[0]["detection"]["prevus"] == 2)
+        .await;
+    assert_eq!(e.api_apercus("POST", "tests/arreter").await.0, 204);
+    let d = e.attendre_detection("coupee").await;
+    assert_eq!(d["essayes"], 0);
+    std::fs::remove_file(lent).unwrap();
+    // La suivante repart d'un code sain, et sans l'ancien résultat.
+    e.ok("a1", "tester_version", json!({})).await;
+    let v = e.attendre_tests("reussis").await;
+    assert_eq!(v[0]["detection"], Value::Null);
+}
+
+#[tokio::test]
+async fn without_changed_lines_nothing_is_tried() {
+    let e = sur_le_pc().await;
+    e.montree().await;
+    e.recette_courte("0");
+    e.ok("a1", "demander_avis", json!({})).await;
+    e.attendre_tests("reussis").await;
+    assert_eq!(e.eprouver().await.0, 202);
+    let d = e.attendre_detection("absente").await;
+    assert!(d["raison"].as_str().unwrap().contains("Git"), "{d}");
+}
+
+#[tokio::test]
+async fn in_a_container_a_good_version_is_tried_by_itself() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    let mut c = e.join("Maître").await;
+    e.calcul().await;
+    e.attendre_tests("reussis").await;
+    // Pas avant l'avis : une version rejetée n'en vaut pas la peine.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(e.montrees()[0]["detection"], Value::Null);
+    c.send(avis("bon")).await;
+    let d = e.attendre_detection("finie").await;
+    assert_eq!(d["survivants"].as_array().unwrap().len(), 1);
+    // Corrigée, elle est encore bonne : ses tests finis, l'essai suit.
+    e.ok("a1", "tester_version", json!({})).await;
+    e.attendre_versions("relancés", |v| v[0]["detection"].is_null())
+        .await;
+    e.attendre_detection("finie").await;
+
+    e.regler_apercu(|s| s.defect_minutes = 0);
+    e.ok("a1", "tester_version", json!({})).await;
+    e.attendre_versions("relancés", |v| v[0]["detection"].is_null())
+        .await;
+    e.attendre_tests("reussis").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(e.montrees()[0]["detection"], Value::Null);
+    // À la demande, avec le temps d'usine.
+    assert_eq!(e.eprouver().await.0, 202);
+    e.attendre_detection("finie").await;
+}
+
+const PANIER: &str = "function total(prix, n) {
+  return prix * n;
+}
+function remise(t) {
+  if (t >= 100) {
+    return t - 10;
+  }
+  return t;
+}
+function livrable(t, stock) {
+  return t > 0 && stock;
+}
+module.exports = { total, remise, livrable };
+";
+const TESTS_FAIBLES: &str = "const test = require('node:test');
+const assert = require('node:assert');
+const { total, remise, livrable } = require('./panier.js');
+test('total', () => {
+  assert.equal(total(10, 1), 10);
+});
+test('remise', () => {
+  assert.equal(remise(200), 190);
+});
+test('livrable', () => {
+  livrable(1, true);
+});
+";
+const TESTS_FORTS: &str = "const test = require('node:test');
+const assert = require('node:assert');
+const { total, remise, livrable } = require('./panier.js');
+test('total', () => {
+  assert.equal(total(10, 1), 10);
+  assert.equal(total(10, 3), 30);
+});
+test('remise', () => {
+  assert.equal(remise(200), 190);
+  assert.equal(remise(100), 90);
+  assert.equal(remise(99), 99);
+});
+test('livrable', () => {
+  assert.equal(livrable(1, true), true);
+  assert.equal(livrable(0, true), false);
+  assert.equal(livrable(1, false), false);
+});
+";
+
+/// Le projet d'exemple du chantier 25 : cinq bugs connus, des tests faibles,
+/// puis des tests forts.
+#[tokio::test]
+async fn the_chain_finds_the_known_bugs_of_a_sample_project() {
+    let e = sur_le_pc().await;
+    e.montree().await;
+    e.recettes(json!({
+        "montrer": { "commande": "exec node appli.js", "serveur": true, "recharge": "main" },
+        "tester": { "commande": "node panier.test.js" },
+    }));
+    let init = std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(e.travail())
+        .status();
+    assert!(init.unwrap().success());
+    e.ecrire_fichier("panier.js", PANIER);
+    e.ecrire_fichier("panier.test.js", TESTS_FAIBLES);
+    // Seul le panier est à éprouver.
+    std::fs::write(e.travail().join(".git/info/exclude"), "appli.js\n").unwrap();
+    let survivants = |d: &Value| -> Vec<String> {
+        let l = d["survivants"].as_array().unwrap().iter();
+        let mut l: Vec<String> = l
+            .map(|s| s["apres"].as_str().unwrap().to_string())
+            .collect();
+        l.sort();
+        l
+    };
+
+    e.ok("a1", "demander_avis", json!({})).await;
+    let v = e.attendre_tests("reussis").await;
+    assert_eq!(v[0]["creux"].as_array().unwrap().len(), 1);
+    assert_eq!(e.eprouver().await.0, 202);
+    let d = e.attendre_detection("finie").await;
+    assert_eq!(d["essayes"], 5);
+    assert_eq!(
+        survivants(&d),
+        [
+            "if (t > 100) {",
+            "return prix / n;",
+            "return t > 0 || stock;",
+            "return t >= 0 && stock;"
+        ]
+    );
+
+    e.ecrire_fichier("panier.test.js", TESTS_FORTS);
+    e.ok("a1", "tester_version", json!({})).await;
+    let v = e.attendre_tests("reussis").await;
+    assert_eq!(v[0]["creux"], json!([]));
+    assert_eq!(e.eprouver().await.0, 202);
+    let d = e.attendre_detection("finie").await;
+    assert_eq!((&d["essayes"], survivants(&d).len()), (&json!(5), 0));
+}

@@ -34,6 +34,11 @@ pub struct Mesure {
     /// Un autre résultat sur le même code.
     #[serde(default)]
     pub instable: bool,
+    /// Les petits défauts essayés, et ceux qu'aucun test n'a vus.
+    #[serde(default)]
+    pub defauts: u32,
+    #[serde(default)]
+    pub survivants: u32,
 }
 
 /// Ce qui aurait dû attraper un bug.
@@ -144,6 +149,8 @@ mod tests {
             tests: 3,
             creux: 1,
             instable: false,
+            defauts: 0,
+            survivants: 0,
         };
         let bug = |n: usize| Bug {
             id: n.to_string(),

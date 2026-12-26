@@ -259,6 +259,8 @@ pub struct Overrides {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tests_guard: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defect_minutes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview_tests: Option<PreviewTests>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview_pending: Option<u32>,
@@ -309,6 +311,7 @@ pub struct Effective {
     pub flow_history: u32,
     pub preview_first: bool,
     pub tests_guard: bool,
+    pub defect_minutes: u32,
     pub preview_tests: PreviewTests,
     pub preview_pending: u32,
 }
@@ -436,6 +439,7 @@ impl Settings {
             // Une version montrée est celle du projet, quel que soit l'agent.
             preview_first: value(&self.preview_first, &project.preview_first, None),
             tests_guard: value(&self.tests_guard, &project.tests_guard, None),
+            defect_minutes: value(&self.defect_minutes, &project.defect_minutes, None),
             preview_tests: value(&self.preview_tests, &project.preview_tests, None),
             preview_pending: value(&self.preview_pending, &project.preview_pending, None),
         }
@@ -475,6 +479,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("previewTests", o.preview_tests.is_some()),
         ("previewPending", o.preview_pending.is_some()),
         ("testsGuard", o.tests_guard.is_some()),
+        ("defectMinutes", o.defect_minutes.is_some()),
     ];
     if let Some((name, _)) = project_only.iter().find(|(_, set)| agent && *set) {
         return Err(format!("le réglage {name} n'existe pas pour un agent"));
@@ -519,6 +524,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         (FLOW_DEPTH, o.flow_depth),
         (FLOW_HISTORY, o.flow_history),
         (PREVIEW_PENDING, o.preview_pending),
+        (DEFECT_MINUTES, o.defect_minutes),
     ] {
         borne.verifier(n.unwrap_or(borne.defaut))?;
     }
@@ -649,6 +655,15 @@ pub const FLOW_HISTORY: Borne = Borne {
     defaut: 50,
     min: 1,
     max: 1000,
+};
+
+/// Temps donné aux petits défauts glissés dans une bonne version (voir
+/// `docs/qualite.md` § 4) ; 0 : jamais sans que l'humain le demande.
+pub const DEFECT_MINUTES: Borne = Borne {
+    quoi: "le nombre de minutes données à éprouver les tests",
+    defaut: 5,
+    min: 0,
+    max: 120,
 };
 
 /// Versions montrées en attente d'un avis (voir `docs/apercu.md` § 6).
@@ -1534,27 +1549,29 @@ mod tests {
                 e.preview_tests,
                 e.preview_pending,
                 e.tests_guard,
+                e.defect_minutes,
             )
         };
         let rien = Overrides::default();
         assert_eq!(
             vus(app.effective(&rien, None)),
-            (true, PreviewTests::Now, 1, true)
+            (true, PreviewTests::Now, 1, true, 5)
         );
         let projet = Overrides {
             preview_first: Some(false),
             tests_guard: Some(false),
+            defect_minutes: Some(0),
             preview_tests: Some(PreviewTests::After),
             preview_pending: Some(10),
             ..Default::default()
         };
         assert_eq!(
             vus(app.effective(&projet, None)),
-            (false, PreviewTests::After, 10, false)
+            (false, PreviewTests::After, 10, false, 0)
         );
         assert_eq!(
             serde_json::to_value(&projet).unwrap(),
-            serde_json::json!({ "previewFirst": false, "previewTests": "after", "previewPending": 10, "testsGuard": false })
+            serde_json::json!({ "previewFirst": false, "previewTests": "after", "previewPending": 10, "testsGuard": false, "defectMinutes": 0 })
         );
         assert_eq!(validate_overrides(&projet, false), Ok(()));
         for (json, nom) in [
@@ -1562,6 +1579,7 @@ mod tests {
             (r#"{"previewTests":"off"}"#, "previewTests"),
             (r#"{"previewPending":2}"#, "previewPending"),
             (r#"{"testsGuard":true}"#, "testsGuard"),
+            (r#"{"defectMinutes":1}"#, "defectMinutes"),
         ] {
             let o: Overrides = serde_json::from_str(json).unwrap();
             assert_eq!(

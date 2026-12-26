@@ -451,6 +451,35 @@ impl Room {
         Ok(paire(avant, sur_le_disque(&git.travail, &f.brut)))
     }
 
+    /// Les fichiers changés depuis le dernier commit, `max` au plus, tels qu'ils
+    /// y étaient : vides s'ils sont nouveaux.
+    pub(crate) async fn avant_les_changements(
+        &self,
+        garder: impl Fn(&str) -> bool,
+        max: usize,
+    ) -> Result<Vec<(String, String)>, String> {
+        let git = self.git_du_depot().await?;
+        let statut = reussie(git.suite(&[statut_seul()]).await?)?.remove(0);
+        let statut = lecture::statut(&statut.sortie);
+        let mut out = Vec::new();
+        for f in statut
+            .fichiers
+            .iter()
+            .filter(|f| garder(&f.chemin))
+            .take(max)
+        {
+            let avant = match &f.avant {
+                None => String::new(),
+                Some(id) => match blob(Some(&git.une(contenu_de(id)).await?)) {
+                    Contenu::Texte(t) => t,
+                    _ => continue,
+                },
+            };
+            out.push((f.chemin.clone(), avant));
+        }
+        Ok(out)
+    }
+
     /// Le message d'un commit et ses fichiers.
     pub(crate) async fn commit_git(&self, id: &str) -> Result<(String, Vec<Changement>), String> {
         let git = self.git_du_depot().await?;

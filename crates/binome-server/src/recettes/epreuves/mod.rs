@@ -5,6 +5,7 @@
 
 pub(crate) mod api;
 mod copie;
+mod detection;
 mod qualite;
 mod releve;
 
@@ -19,7 +20,9 @@ use binome_core::essais::Releves;
 use binome_core::protocol::{ApprovalKind, ChoixAvis, ServerMsg};
 use binome_core::recettes::{MONTRER, Recette, Recettes, TESTER};
 use binome_store::Store;
-use binome_store::apercus::{AvisRendu, EtatTests, MAX_VERSIONS, Tests, Variante, VersionMontree};
+use binome_store::apercus::{
+    AvisRendu, EtatDetection, EtatTests, MAX_VERSIONS, Tests, Variante, VersionMontree,
+};
 use binome_store::settings::PreviewTests;
 
 use super::avis::Reponse;
@@ -54,6 +57,10 @@ struct Table {
     releve: Option<(String, Releves)>,
     /// Ce qu'ont donné les tests sur un code donné, par son empreinte.
     passages: HashMap<u64, bool>,
+    /// Le code changé de la version dont la copie a réussi les tests.
+    avant: Option<(String, detection::Avant)>,
+    /// Des défauts en train d'être essayés sur la copie.
+    eprouvee: Option<detection::Eprouvee>,
 }
 
 /// Les tests d'une version, de la copie à la fin.
@@ -82,8 +89,10 @@ impl Table {
         self.versions().iter_mut().find(|v| v.id == id)
     }
 
-    /// Arrête les tests en cours ; `false` : rien ne tournait.
+    /// Arrête les tests en cours, et l'essai de défauts ; `false` : aucun test
+    /// ne tournait.
     fn couper(&mut self, raison: &str) -> bool {
+        self.couper_detection();
         let Some(c) = self.course.take() else {
             return false;
         };
@@ -161,6 +170,11 @@ impl Room {
                     v.tests.etat = EtatTests::Coupes;
                     v.tests.raison = FERMEE.into();
                 }
+                if let Some(d) = &mut v.detection
+                    && d.etat == EtatDetection::EnCours
+                {
+                    d.etat = EtatDetection::Coupee;
+                }
             }
             t.versions = Some(lues);
         }
@@ -201,7 +215,7 @@ impl Room {
 
     /// Arrête les tests en arrière-plan ; tournaient-ils ?
     pub(super) fn couper_epreuve(&self, raison: &str) -> bool {
-        if self.epreuves(|t| t.course.is_none()) {
+        if self.epreuves(|t| t.course.is_none() && t.eprouvee.is_none()) {
             return false;
         }
         self.changer_epreuves(|t| t.couper(raison))
@@ -240,6 +254,7 @@ impl Room {
             reculs_vus: false,
             creux: Vec::new(),
             nombre: 0,
+            detection: None,
         };
         let id = version.id.clone();
         let a_choisir = !version.variantes.is_empty();
@@ -371,7 +386,9 @@ impl Room {
                 return Err("Garde une seule variante, puis montre-la avec demander_avis.".into());
             }
             t.couper(REMPLACEE);
+            t.avant = None;
             let v = t.trouver(id).ok_or(PERDUE)?;
+            v.detection = None;
             v.tests = Tests {
                 etat: EtatTests::EnCours,
                 commande: recette.commande.clone(),
@@ -434,6 +451,9 @@ impl Room {
             return;
         };
         self.mesurer(&v);
+        if v.tests.etat == EtatTests::Reussis {
+            self.eprouver_seul(&v.id);
+        }
         let texte = match v.tests.etat {
             EtatTests::Echoues => echec(&v),
             EtatTests::Reussis if v.reculs_a_voir() => qualite::reculs(&v),
@@ -519,6 +539,10 @@ impl Room {
         }
         let etat = match v.tests.etat {
             EtatTests::ApresAvis => self.tester_seul(&v.id, &v.agent).await,
+            EtatTests::Reussis => {
+                self.eprouver_seul(&v.id);
+                EtatTests::Reussis
+            }
             etat => etat,
         };
         let suite = match etat {
@@ -684,8 +708,21 @@ impl Depart {
             }
             execution::demarrer(me.clone(), Arc::clone(&e), self.recettes.clone(), None);
         }
+        // Aussitôt : l'agent peut commiter pendant les tests.
+        let ici = me.clone();
+        let avant = tokio::spawn(async move {
+            let room = ici.upgrade().ok_or(FERME)?;
+            let garder = detection::a_eprouver;
+            room.avant_les_changements(garder, detection::FICHIERS_MAX)
+                .await
+        });
         e.finie().await;
+        let avant = match e.etat() {
+            Etat::Reussie => avant.await.map_err(|e| e.to_string()).flatten(),
+            _ => Err(String::new()),
+        };
         if let Some(room) = me.upgrade() {
+            room.epreuves(|t| t.avant = Some((self.version.clone(), avant)));
             room.epreuve_finie(&self.arret, Some(&e), "");
         }
         Ok(())

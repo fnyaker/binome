@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::PathBuf;
 
+use binome_core::defauts::Defaut;
 use binome_core::essais::Recul;
 use serde::{Deserialize, Serialize};
 
@@ -75,6 +76,34 @@ pub struct Variante {
     pub choisie: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EtatDetection {
+    EnCours,
+    Finie,
+    Coupee,
+    /// Rien n'a pu être essayé : la raison le dit.
+    Absente,
+}
+
+/// De petits défauts glissés un à un dans les lignes changées : un test en
+/// attrape-t-il chacun (voir `docs/qualite.md` § 4) ?
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Detection {
+    pub etat: EtatDetection,
+    /// Combien seront essayés.
+    #[serde(default)]
+    pub prevus: u32,
+    #[serde(default)]
+    pub essayes: u32,
+    /// Ceux qu'aucun test n'a vus.
+    #[serde(default)]
+    pub survivants: Vec<Defaut>,
+    #[serde(default)]
+    pub raison: String,
+}
+
 /// Une version montrée.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -108,6 +137,9 @@ pub struct VersionMontree {
     /// Combien il y a de tests.
     #[serde(default)]
     pub nombre: u32,
+    /// Ce que les tests attrapent, une fois éprouvés.
+    #[serde(default)]
+    pub detection: Option<Detection>,
 }
 
 impl VersionMontree {
@@ -197,6 +229,7 @@ mod tests {
             reculs_vus: false,
             creux: vec![],
             nombre: 0,
+            detection: None,
         }
     }
 

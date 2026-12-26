@@ -556,6 +556,10 @@ pub fn router(state: AppState) -> Router {
             post(recettes::epreuves::api::accepter),
         )
         .route(
+            "/api/projects/{id}/apercus/{version}/eprouver",
+            post(recettes::epreuves::api::eprouver),
+        )
+        .route(
             "/api/projects/{id}/qualite",
             get(recettes::epreuves::api::qualite),
         )
@@ -913,6 +917,9 @@ async fn put_settings(
     heritage::validate_flows(&settings).map_err(ApiError::BadRequest)?;
     heritage::PREVIEW_PENDING
         .verifier(settings.preview_pending)
+        .map_err(ApiError::BadRequest)?;
+    heritage::DEFECT_MINUTES
+        .verifier(settings.defect_minutes)
         .map_err(ApiError::BadRequest)?;
     binome_core::fichiers::verifier_dossier_depot(&settings.drop_folder)
         .map_err(ApiError::BadRequest)?;

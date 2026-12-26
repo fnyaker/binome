@@ -397,6 +397,8 @@ pub struct Settings {
     /// Des tests retirés ou changés attendent l'accord de l'humain (voir
     /// `docs/qualite.md`).
     pub tests_guard: bool,
+    /// Minutes données à éprouver les tests d'une bonne version ; 0 : jamais.
+    pub defect_minutes: u32,
     /// Quand partent les tests complets d'une version montrée.
     pub preview_tests: PreviewTests,
     /// Versions montrées que l'humain n'a pas encore vues, au plus.
@@ -556,6 +558,7 @@ impl Default for Settings {
             flow_history: crate::heritage::FLOW_HISTORY.defaut,
             preview_first: true,
             tests_guard: true,
+            defect_minutes: crate::heritage::DEFECT_MINUTES.defaut,
             preview_tests: PreviewTests::Now,
             preview_pending: crate::heritage::PREVIEW_PENDING.defaut,
             capture_shortcut: DEFAULT_CAPTURE_SHORTCUT.into(),

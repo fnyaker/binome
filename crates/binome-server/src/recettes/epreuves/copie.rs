@@ -10,12 +10,14 @@ use std::collections::BTreeMap;
 use std::ffi::{CStr, CString};
 use std::fs::File;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::io;
+use std::io::{self, BufRead, BufReader, Read, Seek, Write};
 use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use rustix::fs::{AtFlags, FileType, Mode, OFlags, Stat, Timestamps};
+use binome_core::essais;
+use rustix::fs::{AtFlags, FileType, Mode, OFlags, Stat, Timespec, Timestamps};
 use rustix::io::Errno;
 
 use crate::code::disque;
@@ -194,7 +196,7 @@ impl Copie<'_> {
                 FileType::RegularFile => {
                     self.compter(s.st_size as u64)?;
                     if !deja.is_some_and(|d| pareil(s, &d)) {
-                        fichier(de, vers, nom)?;
+                        fichier(de, vers, nom, deja.as_ref())?;
                     }
                 }
                 FileType::Symlink => {
@@ -209,36 +211,127 @@ impl Copie<'_> {
     }
 }
 
-/// Copie un fichier, sa date et ses droits compris.
-fn fichier(de: &OwnedFd, vers: &OwnedFd, nom: &CStr) -> io::Result<()> {
+/// La date d'un fichier réécrit dans la copie : après celle d'avant, d'une
+/// seconde au moins. Cargo et Python reconnaissent un changement à la date.
+fn plus_tard(deja: &Stat) -> Timespec {
+    let maintenant = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    Timespec {
+        tv_sec: (maintenant.as_secs() as i64).max(deja.st_mtime + 1),
+        tv_nsec: maintenant.subsec_nanos().into(),
+    }
+}
+
+fn dater(f: &File, date: Timespec) -> io::Result<()> {
+    let dates = Timestamps {
+        last_access: date,
+        last_modification: date,
+    };
+    Ok(rustix::fs::futimens(f, &dates)?)
+}
+
+fn lire_ici(ici: &OwnedFd, nom: &CStr) -> io::Result<File> {
     // Un tube apparu entre-temps ne bloque pas.
     let lecture = SANS_SUIVRE.union(OFlags::NONBLOCK);
-    let source = match rustix::fs::openat(de, nom, lecture, Mode::empty()) {
-        // Effacé pendant la copie.
-        Err(Errno::NOENT) => return Ok(()),
-        autre => autre?,
-    };
-    let s = rustix::fs::fstat(&source)?;
+    Ok(rustix::fs::openat(ici, nom, lecture, Mode::empty())?.into())
+}
+
+/// Le fichier temporaire, vide, où écrire ce qui remplacera une entrée.
+fn temporaire(vers: &OwnedFd) -> io::Result<File> {
     if let Some(reste) = etat(vers, TEMPORAIRE)? {
         effacer(vers, TEMPORAIRE, &reste)?;
     }
     let neuf = OFlags::CREATE.union(OFlags::EXCL);
     let ecriture = SANS_SUIVRE.union(OFlags::WRONLY).union(neuf);
-    let neuf = rustix::fs::openat(vers, TEMPORAIRE, ecriture, Mode::from_raw_mode(0o600))?;
-    let mut neuf = File::from(neuf);
-    io::copy(&mut File::from(source), &mut neuf)?;
+    let droits = Mode::from_raw_mode(0o600);
+    Ok(rustix::fs::openat(vers, TEMPORAIRE, ecriture, droits)?.into())
+}
+
+/// Le dossier d'un fichier de la copie, et son nom, sans suivre de lien.
+fn situer(cible: &Path, chemin: &str) -> io::Result<(OwnedFd, CString)> {
+    let mut ici = disque::ouvrir_dossier(cible, "", false)?;
+    let (dossiers, nom) = chemin.rsplit_once('/').unwrap_or(("", chemin));
+    for d in dossiers.split('/').filter(|d| !d.is_empty()) {
+        if d == ".." {
+            return Err(Errno::INVAL.into());
+        }
+        ici = ouvrir(&ici, &CString::new(d)?)?;
+    }
+    Ok((ici, CString::new(nom)?))
+}
+
+/// Le texte d'un fichier de la copie.
+pub(super) fn lire(cible: &Path, chemin: &str) -> io::Result<String> {
+    let (ici, nom) = situer(cible, chemin)?;
+    let mut f = lire_ici(&ici, &nom)?;
+    if !f.metadata()?.is_file() || f.metadata()?.len() > essais::TAILLE_MAX {
+        return Err(Errno::INVAL.into());
+    }
+    let mut texte = String::new();
+    f.read_to_string(&mut texte)?;
+    Ok(texte)
+}
+
+/// Réécrit un fichier de la copie, qui garde ses droits.
+pub(super) fn reecrire(cible: &Path, chemin: &str, texte: &str) -> io::Result<()> {
+    let (ici, nom) = situer(cible, chemin)?;
+    let s = etat(&ici, &nom)?.ok_or(Errno::NOENT)?;
+    if disque::sorte(&s) != FileType::RegularFile {
+        return Err(Errno::INVAL.into());
+    }
+    let mut neuf = temporaire(&ici)?;
+    neuf.write_all(texte.as_bytes())?;
     rustix::fs::fchmod(&neuf, Mode::from_raw_mode(s.st_mode))?;
-    let date = rustix::fs::Timespec {
+    dater(&neuf, plus_tard(&s))?;
+    Ok(rustix::fs::renameat(&ici, TEMPORAIRE, &ici, &nom)?)
+}
+
+/// Le même contenu, malgré des dates différentes ?
+fn memes_octets(a: &File, b: &File) -> io::Result<bool> {
+    let (mut a, mut b) = (BufReader::new(a), BufReader::new(b));
+    loop {
+        let (x, y) = (a.fill_buf()?, b.fill_buf()?);
+        let n = x.len().min(y.len());
+        if x[..n] != y[..n] {
+            return Ok(false);
+        }
+        if n == 0 {
+            return Ok(x.len() == y.len());
+        }
+        a.consume(n);
+        b.consume(n);
+    }
+}
+
+/// Copie un fichier, sa date et ses droits compris. `deja` : celui d'avant.
+/// Plus récent (un défaut glissé, voir `detection`), il ne rajeunit jamais :
+/// ce qui en a été construit passerait pour à jour.
+fn fichier(de: &OwnedFd, vers: &OwnedFd, nom: &CStr, deja: Option<&Stat>) -> io::Result<()> {
+    let mut source = match lire_ici(de, nom) {
+        // Effacé pendant la copie.
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        autre => autre?,
+    };
+    let s = rustix::fs::fstat(&source)?;
+    let mut date = Timespec {
         tv_sec: s.st_mtime,
         tv_nsec: s.st_mtime_nsec as _,
     };
-    rustix::fs::futimens(
-        &neuf,
-        &Timestamps {
-            last_access: date,
-            last_modification: date,
-        },
-    )?;
+    if let Some(d) = deja.filter(|d| (d.st_mtime, d.st_mtime_nsec) > (s.st_mtime, s.st_mtime_nsec))
+    {
+        if (d.st_size, d.st_mode) == (s.st_size, s.st_mode)
+            && memes_octets(&source, &lire_ici(vers, nom)?)?
+        {
+            return Ok(());
+        }
+        source.rewind()?;
+        date = plus_tard(d);
+    }
+    let mut neuf = temporaire(vers)?;
+    io::copy(&mut source, &mut neuf)?;
+    rustix::fs::fchmod(&neuf, Mode::from_raw_mode(s.st_mode))?;
+    dater(&neuf, date)?;
     Ok(rustix::fs::renameat(vers, TEMPORAIRE, vers, nom)?)
 }
 
@@ -338,6 +431,92 @@ mod tests {
         assert_eq!(b.lu("a/vers/target/binaire").unwrap(), "ok");
         assert_eq!(b.lu("a/vers/__pycache__/a").unwrap(), "ok");
         assert!(!b.d.path().join("a/vers/trace").exists());
+    }
+
+    #[test]
+    fn a_rewritten_file_never_gets_younger() {
+        let b = Banc::neuf();
+        let vers = b.d.path().join("a/vers");
+        let date = || {
+            vers.join("src/a.rs")
+                .metadata()
+                .unwrap()
+                .modified()
+                .unwrap()
+        };
+        b.poser("de/src/a.rs", "a == b");
+        fs::set_permissions(
+            b.d.path().join("de/src/a.rs"),
+            fs::Permissions::from_mode(0o750),
+        )
+        .unwrap();
+        b.figer();
+        assert_eq!(lire(&vers, "src/a.rs").unwrap(), "a == b");
+        let mut avant = date();
+        // Même taille, coup sur coup : Python compare des secondes.
+        for texte in ["a != b", "a == b"] {
+            reecrire(&vers, "src/a.rs", texte).unwrap();
+            assert!(
+                date().duration_since(UNIX_EPOCH).unwrap().as_secs()
+                    > avant.duration_since(UNIX_EPOCH).unwrap().as_secs()
+            );
+            avant = date();
+        }
+        assert_eq!(
+            vers.join("src/a.rs").metadata().unwrap().mode() & 0o777,
+            0o750
+        );
+        // Remis comme avant : il garde sa date.
+        b.figer();
+        assert_eq!(date(), avant);
+        // Resté abîmé, ou changé entre-temps : réécrit, et daté après.
+        reecrire(&vers, "src/a.rs", "a != b").unwrap();
+        avant = date();
+        b.figer();
+        assert_eq!(lire(&vers, "src/a.rs").unwrap(), "a == b");
+        assert!(date() > avant);
+        // Des droits différents se recopient aussi.
+        fs::set_permissions(vers.join("src/a.rs"), fs::Permissions::from_mode(0o700)).unwrap();
+        b.figer();
+        assert_eq!(
+            vers.join("src/a.rs").metadata().unwrap().mode() & 0o777,
+            0o750
+        );
+    }
+
+    #[test]
+    fn a_file_of_the_copy_is_reached_without_following_links() {
+        let b = Banc::neuf();
+        b.poser("dehors/a", "secret");
+        b.poser("de/ok", "ok");
+        b.figer();
+        let vers = b.d.path().join("a/vers");
+        std::os::unix::fs::symlink(b.d.path().join("dehors"), vers.join("d")).unwrap();
+        std::os::unix::fs::symlink(b.d.path().join("dehors/a"), vers.join("l")).unwrap();
+        fs::create_dir(vers.join("vrai")).unwrap();
+        for chemin in ["d/a", "l", "vrai/../ok", "absent", "vrai"] {
+            assert!(lire(&vers, chemin).is_err(), "{chemin}");
+            assert!(reecrire(&vers, chemin, "x").is_err(), "{chemin}");
+        }
+        assert_eq!(b.lu("dehors/a").unwrap(), "secret");
+        fs::write(vers.join("ok"), "x".repeat(essais::TAILLE_MAX as usize)).unwrap();
+        assert!(lire(&vers, "ok").is_ok());
+        fs::write(vers.join("ok"), "x".repeat(essais::TAILLE_MAX as usize + 1)).unwrap();
+        assert!(lire(&vers, "ok").is_err());
+    }
+
+    #[test]
+    fn contents_are_compared_to_the_end() {
+        let d = tempfile::tempdir().unwrap();
+        let f = |nom: &str, t: &str| {
+            fs::write(d.path().join(nom), t).unwrap();
+            File::open(d.path().join(nom)).unwrap()
+        };
+        let long = "x".repeat(20_000);
+        assert!(memes_octets(&f("a", &long), &f("b", &long)).unwrap());
+        assert!(!memes_octets(&f("a", &long), &f("b", &format!("{}y", &long[1..]))).unwrap());
+        assert!(!memes_octets(&f("a", &long), &f("b", &long[1..])).unwrap());
+        assert!(memes_octets(&f("a", ""), &f("b", "")).unwrap());
     }
 
     #[test]
