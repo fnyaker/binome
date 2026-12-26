@@ -64,6 +64,10 @@ enum Command {
         #[arg(long)]
         token: String,
     },
+    /// Lit le texte d'un PDF, de l'entrée vers la sortie, dans un processus à
+    /// part : un fichier piégé n'arrête que lui.
+    #[command(hide = true)]
+    TextePdf,
     /// Prend une image de l'écran et la joint au message en cours du projet
     /// ouvert, sans l'envoyer. À lier à un raccourci du bureau.
     Capture(capture::Options),
@@ -76,6 +80,9 @@ async fn main() -> anyhow::Result<()> {
         // Pas de journal : la sortie standard est réservée au JSON-RPC.
         let input = tokio::io::BufReader::new(tokio::io::stdin());
         return binome_server::mcp_bridge(input, tokio::io::stdout(), &url, &token).await;
+    }
+    if let Some(Command::TextePdf) = args.command {
+        return binome_server::texte_pdf();
     }
     let data = args.data.map_or_else(projets_par_defaut, Ok)?;
     if let Some(Command::Capture(options)) = args.command {

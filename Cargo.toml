@@ -76,6 +76,7 @@ flate2 = "1"
 # Classeurs de la carte Fichier (docs/fichier.md) : calamine lit XLSX et XLS ;
 # zip, quick-xml et cfb (déjà là par lui) bornent ce qu'il lit, et lisent ODS.
 calamine = "0.41"
+pdf-extract = "0.12"
 zip = { version = "9.1", default-features = false, features = ["deflate"] }
 quick-xml = "0.42"
 cfb = "0.17"

@@ -911,12 +911,22 @@ async fn the_image_is_prepared_without_making_everyone_wait() {
             .starts_with("Le conteneur de Git se prépare")
     );
     // Elle se construit quand même, et l'interface le sait.
-    let annonce = tokio::time::timeout(Duration::from_secs(10), recu.recv());
-    let annonce = annonce.await.unwrap().unwrap();
-    assert!(matches!(annonce.msg, Message::Text(t) if t.contains(r#""git":true"#)));
+    let annonce = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            // L'index du projet avance en même temps : ce n'est pas l'objet.
+            match recu.recv().await.unwrap().msg {
+                Message::Text(t) if t.contains(r#""type":"connaissances""#) => {}
+                msg => break msg,
+            }
+        }
+    });
+    let annonce = annonce.await.unwrap();
+    assert!(matches!(annonce, Message::Text(t) if t.contains(r#""git":true"#)));
     assert!(image(&b.salle, &conteneur, ATTENTE_IMAGE).await.is_ok());
     // Déjà là : rien à annoncer.
-    assert!(recu.try_recv().is_err());
+    while let Ok(m) = recu.try_recv() {
+        assert!(matches!(m.msg, Message::Text(t) if t.contains(r#""type":"connaissances""#)));
+    }
 }
 
 #[tokio::test]

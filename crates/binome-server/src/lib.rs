@@ -38,6 +38,7 @@ mod cartes;
 mod chat;
 mod code;
 mod coffre;
+mod connaissances;
 mod conversation;
 mod depot;
 mod documents;
@@ -84,6 +85,7 @@ use tokio::net::TcpListener;
 pub use bridge::mcp_bridge;
 pub use cartes::api::reseau_json;
 pub use cartes::origine::serve_cards;
+pub use connaissances::{Charger as ChargerSens, texte_pdf};
 pub use room::Room;
 
 /// État partagé par toutes les requêtes.
@@ -101,6 +103,8 @@ struct Inner {
     rooms: Mutex<HashMap<String, Arc<Room>>>,
     /// Comment lancer le serveur MCP des agents.
     mcp: Arc<mcp::McpLauncher>,
+    /// Le modèle de la recherche par le sens (voir `docs/connaissances.md`).
+    sens: Arc<connaissances::sens::MoteurSens>,
     /// Le trousseau des secrets.
     coffre: Arc<coffre::Coffre>,
     voice: Arc<Voice>,
@@ -153,6 +157,9 @@ impl AppState {
                 token,
                 jeton_capture: random_token(),
                 rooms: Mutex::new(HashMap::new()),
+                sens: Arc::new(connaissances::sens::MoteurSens::new(
+                    voice.manager().clone(),
+                )),
                 voice,
                 default_models,
                 origine: Default::default(),
@@ -224,11 +231,28 @@ impl AppState {
         &self.inner.coffre
     }
 
-    /// Les secrets ont changé : chaque projet ouvert relit ce qu'il masque.
+    fn rooms(&self) -> Vec<Arc<Room>> {
+        self.inner.rooms.lock().unwrap().values().cloned().collect()
+    }
+
+    /// Les secrets ont changé : chaque projet ouvert relit ce qu'il masque,
+    /// et son index avec.
     async fn secrets_changed(&self) {
-        let rooms: Vec<Arc<Room>> = self.inner.rooms.lock().unwrap().values().cloned().collect();
-        for room in rooms {
+        for room in self.rooms() {
             room.chat().reload_masque().await;
+            room.connaissances.reglages();
+        }
+    }
+
+    /// Remplace ce qui charge le modèle de la recherche par le sens (tests).
+    pub fn set_sens(&self, charger: connaissances::Charger) {
+        self.inner.sens.remplacer(charger);
+    }
+
+    /// Le modèle de sens arrive ou part : les index ouverts le voient.
+    pub(crate) fn modele_de_sens_change(&self) {
+        for room in self.rooms() {
+            room.connaissances.modele();
         }
     }
 
@@ -267,6 +291,7 @@ impl AppState {
             &self.inner.agents,
             self.inner.mcp.clone(),
             self.inner.coffre.clone(),
+            self.inner.sens.clone(),
         )
         .map_err(|e| match e.downcast::<StoreError>() {
             Ok(StoreError::NotFound(id)) | Ok(StoreError::BadId(id)) => ApiError::NotFound(id),
@@ -338,6 +363,7 @@ impl AppState {
                 room.fermer_navigateurs();
             }
             room.chat().refresh_agents();
+            room.connaissances.reglages();
         }
     }
 
@@ -621,6 +647,7 @@ pub fn router(state: AppState) -> Router {
             put(acces::api::permettre).delete(acces::api::revoquer),
         )
         .merge(code::api::routes())
+        .merge(connaissances::api::routes())
         .merge(documents::api::routes())
         .merge(depot::api::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
@@ -852,6 +879,10 @@ async fn delete_project(
         )));
     }
     s.close_room(&id, "projet supprimé");
+    // L'index se refait : il n'attend pas dans la corbeille.
+    if let Ok(index) = s.store().dossier_connaissances(&id) {
+        let _ = std::fs::remove_dir_all(index);
+    }
     s.store().trash_project(&id)?;
     // Ses caches se retéléchargent ; ses fichiers, eux, restent 30 jours.
     let _ = std::fs::remove_dir_all(recettes::dossier_caches(s.store(), &id));
@@ -913,6 +944,9 @@ async fn put_settings(
         .map_err(ApiError::BadRequest)?;
     s.store().save_settings(&settings)?;
     s.apply_models_dir(&settings);
+    for room in s.rooms() {
+        room.connaissances.reglages();
+    }
     s.agents().set_disabled(settings.disabled_harnesses()).await;
     let agents = s.agents().clone();
     tokio::spawn(async move { agents.connect_idle().await });

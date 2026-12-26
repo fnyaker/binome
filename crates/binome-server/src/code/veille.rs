@@ -1,5 +1,5 @@
-//! Suivre le disque pendant qu'une carte Code existe : ce qui change y est
-//! annoncé aussitôt. Seuls les dossiers que l'on montre sont surveillés, plus
+//! Suivre le disque pendant qu'une carte Code existe, ou que l'index des
+//! connaissances en a besoin : ce qui change y est annoncé aussitôt. Seuls les dossiers que l'on montre sont surveillés, plus
 //! ce qui, dans `.git`, dit une autre branche ou un autre commit.
 
 use std::collections::BTreeSet;
@@ -105,6 +105,20 @@ impl Code {
         self.carte.load(Ordering::Acquire)
     }
 
+    /// L'index des connaissances suit le disque, ou ne le suit plus. Une seule
+    /// surveillance sert à tous.
+    pub(crate) fn suivre(self: &Arc<Self>, suivi: Option<super::Suivi>) {
+        let change = {
+            let mut ici = verrou(&self.suivi);
+            let change = ici.is_some() != suivi.is_some();
+            *ici = suivi;
+            change
+        };
+        if change {
+            self.regler_en_fond();
+        }
+    }
+
     /// Les dossiers du projet ont pu changer (réglages).
     pub(crate) fn regler_en_fond(self: &Arc<Self>) {
         let code = Arc::clone(self);
@@ -128,12 +142,14 @@ impl Code {
 
     fn regler(self: &Arc<Self>) {
         let mut veille = verrou(&self.veille);
-        if !self.a_une_carte() || self.est_ferme() {
+        let suivi = verrou(&self.suivi).clone();
+        if (!self.a_une_carte() && suivi.is_none()) || self.est_ferme() {
             *veille = None;
             return;
         }
         let Ok(r) = self.reglages() else { return };
-        if veille.is_none() {
+        let neuve = veille.is_none();
+        if neuve {
             let code = Arc::downgrade(self);
             match Surveillance::demarrer(CALME, ATTENTE_MAX, move |lot| {
                 if let Some(code) = code.upgrade() {
@@ -147,16 +163,26 @@ impl Code {
         if let Some(s) = veille.as_ref() {
             s.regler(cibles(&r.racines, MAX_DOSSIERS));
         }
+        // Ce qui a changé avant que la surveillance commence.
+        if let Some(suivi) = suivi.filter(|_| neuve) {
+            suivi(None);
+        }
     }
 
     fn disque_change(self: &Arc<Self>, lot: &[PathBuf]) {
         let Ok(r) = self.reglages() else { return };
         let (message, regler) = lire_lot(&r.racines, lot);
-        if let Some(m) = message {
-            (self.annonce)(&m);
+        if let Some(m) = message.as_ref().filter(|_| self.a_une_carte()) {
+            (self.annonce)(m);
         }
         if regler {
             self.regler();
+        }
+        let suivi = verrou(&self.suivi).clone();
+        if let (Some(suivi), Some(ServerMsg::Code { fichiers, .. })) = (suivi, message)
+            && (regler || fichiers.as_ref().is_none_or(|f| !f.is_empty()))
+        {
+            suivi(fichiers.filter(|_| !regler));
         }
     }
 }

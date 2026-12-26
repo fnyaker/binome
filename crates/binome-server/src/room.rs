@@ -75,6 +75,8 @@ pub struct Room {
     pub(crate) depot: crate::depot::Depot,
     /// Les documents de bureau convertis en PDF (voir `docs/fichier.md` § 5).
     pub(crate) documents: crate::documents::Documents,
+    /// L'index du projet (voir `docs/connaissances.md`).
+    pub(crate) connaissances: crate::connaissances::Connaissances,
 }
 
 /// La version du document, telle que Loro la lit dans le navigateur.
@@ -119,6 +121,7 @@ impl Room {
         agents: &Agents,
         mcp: Arc<McpLauncher>,
         coffre: Arc<Coffre>,
+        sens: Arc<crate::connaissances::sens::MoteurSens>,
     ) -> anyhow::Result<Arc<Self>> {
         let lecture_seule = store.project(id)?.read_only;
         let doc = store.load_doc(id)?;
@@ -154,11 +157,13 @@ impl Room {
             essais: Default::default(),
             depot: Default::default(),
             documents: Default::default(),
+            connaissances: crate::connaissances::Connaissances::new(sens),
         });
         room.regler_fichiers();
         room.regler_code();
         room.retenir_les_taches();
         room.reprendre_les_flux();
+        room.connaissances.demarrer(&room);
         Ok(room)
     }
 
@@ -330,6 +335,7 @@ impl Room {
             self.closed.store(true, Ordering::Release);
         }
         self.arreter_les_flux();
+        self.connaissances.fermer();
         self.chat.shutdown();
         self.arreter_recettes();
         self.fermer_navigateurs();

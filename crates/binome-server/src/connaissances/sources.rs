@@ -1,0 +1,588 @@
+//! Ce qui s'indexe, avec sa portée : ce que contient le document du projet
+//! (cartes, documents, mémoire), le fil et ses canaux, et ce qui ne s'indexe
+//! jamais. Rien ici ne touche au disque ni à l'index.
+
+use binome_connaissances::decoupe::{self, Passage};
+use binome_connaissances::index::Source;
+use binome_core::cartes::{self, Carte};
+use binome_core::fichiers::{Chemin, Motif, Racine};
+use binome_core::loro::LoroDoc;
+use binome_core::protocol::{ChatMessage, MessageStatus};
+use binome_core::schema::kind;
+use binome_core::{ActorKind, memoire, ops};
+use binome_store::coffre::Masque;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::chat::MAIN_CHANNEL;
+
+pub(super) const FICHIER: &str = "fichier";
+pub(super) const CARTE: &str = "carte";
+pub(super) const DOCUMENT: &str = "document";
+pub(super) const MESSAGE: &str = "message";
+pub(super) const MEMOIRE: &str = "memoire";
+pub(super) const GENRES: [&str; 5] = [FICHIER, CARTE, DOCUMENT, MESSAGE, MEMOIRE];
+
+/// Ce que tout le projet lit.
+pub(super) const PROJET: &str = "projet";
+
+/// Au plus autant de texte pour une carte, en caractères : l'état d'un dessin
+/// n'a pas à remplir l'index.
+const MAX_CARTE: usize = 60_000;
+/// Un mot plus long n'en est pas un (une image en base64).
+const MAX_MOT: usize = 200;
+/// Un titre, en caractères.
+const MAX_TITRE: usize = 100;
+
+pub(super) fn portee_racine(r: &Racine) -> String {
+    match r {
+        Racine::Travail => PROJET.into(),
+        Racine::Dossier(nom) => format!("dossier:{nom}"),
+    }
+}
+
+pub(super) fn portee_canal(canal: &str) -> String {
+    if canal == MAIN_CHANNEL {
+        PROJET.into()
+    } else {
+        format!("canal:{canal}")
+    }
+}
+
+pub(super) fn cle(genre: &str, id: &str) -> String {
+    format!("{genre}:{id}")
+}
+
+/// Ce que le serveur retrouve avec un passage.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct Donnees {
+    /// D'un fichier : sa taille et sa date de changement, pour ne relire que
+    /// ce qui a changé, et pourquoi il n'a pas de passage.
+    #[serde(skip_serializing_if = "est_nul")]
+    pub(super) taille: u64,
+    #[serde(skip_serializing_if = "est_nul_i")]
+    pub(super) date: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) ecarte: Option<String>,
+    /// La carte, le document, le message ou la note.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) cible: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) canevas: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) auteur: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) quand: Option<String>,
+}
+
+fn est_nul(n: &u64) -> bool {
+    *n == 0
+}
+fn est_nul_i(n: &i64) -> bool {
+    *n == 0
+}
+
+impl Donnees {
+    pub(super) fn lire(texte: &str) -> Donnees {
+        serde_json::from_str(texte).unwrap_or_default()
+    }
+    pub(super) fn texte(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+}
+
+/// Un texte du projet, avant son masquage et sa découpe.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Brut {
+    pub(super) genre: &'static str,
+    pub(super) cle: String,
+    pub(super) portee: String,
+    pub(super) titre: String,
+    pub(super) texte: String,
+    pub(super) donnees: Donnees,
+}
+
+impl Brut {
+    /// Prêt pour l'index : secrets masqués, puis découpé. Un titre seul est un
+    /// passage aussi.
+    pub(super) fn source(&self, masque: &Masque) -> Source {
+        let texte = masque.mask(&self.texte);
+        let titre = masque.mask(&self.titre);
+        let mut passages = if self.genre == DOCUMENT {
+            let mut p = decoupe::fichier("d.md", &texte);
+            p.iter_mut().for_each(|p| p.lignes = None);
+            p
+        } else {
+            decoupe::simple(&texte)
+        };
+        if passages.is_empty() && !titre.trim().is_empty() {
+            passages.push(Passage {
+                titre: String::new(),
+                texte: titre.clone(),
+                lignes: None,
+                page: None,
+            });
+        }
+        Source {
+            cle: self.cle.clone(),
+            genre: self.genre.into(),
+            portee: self.portee.clone(),
+            titre,
+            donnees: self.donnees.texte(),
+            passages,
+        }
+    }
+}
+
+/// La première ligne écrite d'un texte, courte.
+fn premiere_ligne(texte: &str) -> String {
+    let ligne = texte.lines().map(str::trim).find(|l| !l.is_empty());
+    ligne
+        .unwrap_or_default()
+        .trim_start_matches(['#', ' '])
+        .chars()
+        .take(MAX_TITRE)
+        .collect()
+}
+
+/// Ce que montre un HTML, sans ses balises, ses scripts ni ses styles.
+fn texte_du_html(html: &str) -> String {
+    static BALISES: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(
+            r"(?is)<script\b.*?</script\s*>|<style\b.*?</style\s*>|<!--.*?-->|<[^>]*>",
+        )
+        .expect("une expression écrite ici")
+    });
+    let mut out = BALISES.replace_all(html, " ").into_owned();
+    for (entite, vrai) in [
+        ("&nbsp;", " "),
+        ("&lt;", "<"),
+        ("&gt;", ">"),
+        ("&quot;", "\""),
+        ("&#39;", "'"),
+        ("&amp;", "&"),
+    ] {
+        out = out.replace(entite, vrai);
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Les textes et les nombres d'une valeur JSON, un par ligne, sous leur clé.
+fn aplatir(nom: &str, v: &Value, out: &mut String) {
+    if out.len() > MAX_CARTE * 4 {
+        return;
+    }
+    let mut ligne = |valeur: &str| {
+        let lisible = valeur
+            .split_whitespace()
+            .filter(|m| m.chars().count() <= MAX_MOT)
+            .collect::<Vec<_>>()
+            .join(" ");
+        if !lisible.is_empty() {
+            let deux_points = if nom.is_empty() { "" } else { " : " };
+            *out += &format!("{nom}{deux_points}{lisible}\n");
+        }
+    };
+    match v {
+        Value::String(s) => ligne(s),
+        Value::Number(n) => ligne(&n.to_string()),
+        Value::Array(l) => l.iter().for_each(|v| aplatir(nom, v, out)),
+        Value::Object(o) => o.iter().for_each(|(k, v)| aplatir(k, v, out)),
+        Value::Bool(_) | Value::Null => {}
+    }
+}
+
+/// Le début des clés d'annotation, dans l'état d'une carte Fichier.
+const ANNOTATION: &str = "annotation:";
+
+/// Une annotation a la portée du fichier qu'elle commente, pas celle de sa
+/// carte : elle en cite des extraits.
+fn annotation(c: &Carte, id: &str, v: &Value) -> Option<Brut> {
+    let chemin = Chemin::lire(v["chemin"].as_str()?).ok()?;
+    let lire = |cle: &str| v[cle].as_str().unwrap_or_default();
+    let mut texte = format!("{}\n", lire("texte"));
+    if !lire("extrait").is_empty() {
+        texte += &format!("Extrait : {}\n", lire("extrait"));
+    }
+    for r in v["reponses"].as_array().into_iter().flatten() {
+        let dit = |cle: &str| r[cle].as_str().unwrap_or_default();
+        texte += &format!("{} : {}\n", dit("auteur"), dit("texte"));
+    }
+    Some(Brut {
+        genre: CARTE,
+        cle: format!("{ANNOTATION}{}/{id}", c.element.id),
+        portee: portee_racine(&chemin.racine),
+        titre: format!("Annotation sur {}", chemin.texte()),
+        texte,
+        donnees: Donnees {
+            cible: Some(c.element.id.clone()),
+            canevas: Some(c.element.canvas.clone()),
+            auteur: v["auteur"].as_str().map(String::from),
+            quand: v["quand"].as_str().map(String::from),
+            ..Default::default()
+        },
+    })
+}
+
+/// Le début des clés des annotations d'une carte.
+pub(super) fn annotations_de(carte: &str) -> String {
+    format!("{ANNOTATION}{carte}/")
+}
+
+fn carte(c: &Carte, out: &mut Vec<Brut>) {
+    let mut texte = String::new();
+    let mut commun = serde_json::Map::new();
+    for (k, v) in &c.etat {
+        match k.strip_prefix(ANNOTATION) {
+            Some(id) => out.extend(annotation(c, id, v)),
+            None => {
+                commun.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    let visible = texte_du_html(&c.code.html);
+    if !visible.is_empty() {
+        texte = visible + "\n";
+    }
+    aplatir("", &Value::Object(commun), &mut texte);
+    if let Some((fin, _)) = texte.char_indices().nth(MAX_CARTE) {
+        texte.truncate(fin);
+    }
+    out.push(Brut {
+        genre: CARTE,
+        cle: cle(CARTE, &c.element.id),
+        portee: PROJET.into(),
+        titre: premiere_ligne(&c.element.text),
+        texte,
+        donnees: Donnees {
+            cible: Some(c.element.id.clone()),
+            canevas: Some(c.element.canvas.clone()),
+            ..Default::default()
+        },
+    });
+}
+
+/// Tout ce que contient le document du projet.
+pub(super) fn du_document(doc: &LoroDoc) -> Vec<Brut> {
+    let mut out = Vec::new();
+    let canevas = ops::canvases(doc);
+    for (id, _, _) in &canevas {
+        for e in ops::elements_of(doc, id) {
+            if let Ok(c) = cartes::lire(doc, &e) {
+                carte(&c, &mut out);
+            } else if let Ok(e) = ops::element_info(doc, &e) {
+                let portail = e.kind == kind::PORTAL;
+                let titre = premiere_ligne(&e.text);
+                out.push(Brut {
+                    genre: CARTE,
+                    cle: cle(CARTE, &e.id),
+                    portee: PROJET.into(),
+                    titre: if portail && !titre.is_empty() {
+                        format!("Sous-canevas {titre}")
+                    } else {
+                        titre
+                    },
+                    texte: e.text,
+                    donnees: Donnees {
+                        cible: Some(e.id),
+                        canevas: Some(e.canvas),
+                        ..Default::default()
+                    },
+                });
+            }
+        }
+    }
+    for id in ops::documents(doc) {
+        if let Some((titre, texte)) = ops::document(doc, &id) {
+            out.push(Brut {
+                genre: DOCUMENT,
+                cle: cle(DOCUMENT, &id),
+                portee: PROJET.into(),
+                titre,
+                texte,
+                donnees: Donnees {
+                    cible: Some(id),
+                    ..Default::default()
+                },
+            });
+        }
+    }
+    for s in memoire::souvenirs(doc) {
+        out.push(Brut {
+            genre: MEMOIRE,
+            cle: cle(MEMOIRE, &s.id),
+            portee: PROJET.into(),
+            titre: s.titre,
+            texte: s.texte,
+            donnees: Donnees {
+                cible: Some(s.id),
+                auteur: Some(s.auteur),
+                quand: Some(s.quand),
+                ..Default::default()
+            },
+        });
+    }
+    // Un élément vide n'a rien à dire.
+    out.retain(|b| !b.titre.trim().is_empty() || !b.texte.trim().is_empty());
+    out
+}
+
+/// Un message fini, de l'humain ou d'un agent.
+pub(super) fn du_message(m: &ChatMessage) -> Option<Brut> {
+    let fini = m.status != MessageStatus::Streaming;
+    if !fini || m.author_kind == ActorKind::System || m.text.trim().is_empty() {
+        return None;
+    }
+    Some(Brut {
+        genre: MESSAGE,
+        cle: cle(MESSAGE, &m.id),
+        portee: portee_canal(&m.channel),
+        titre: format!("Message de {}", m.author_name),
+        texte: m.text.clone(),
+        donnees: Donnees {
+            cible: Some(m.id.clone()),
+            auteur: Some(m.author_name.clone()),
+            quand: Some(m.at.clone()),
+            ..Default::default()
+        },
+    })
+}
+
+/// Un fichier qui garde des secrets, d'après son nom : jamais lu.
+pub(super) fn est_secret(relatif: &str) -> bool {
+    let nom = relatif.rsplit('/').next().unwrap_or(relatif).to_lowercase();
+    [".env", "id_", "credentials"]
+        .iter()
+        .any(|d| nom.starts_with(d))
+        || nom == ".netrc"
+        || [".pem", ".key"].iter().any(|f| nom.ends_with(f))
+}
+
+/// Un motif écarte ce fichier, ou un de ses dossiers.
+pub(super) fn est_ecarte(motifs: &[Motif], racine: &Racine, relatif: &str) -> bool {
+    if motifs.is_empty() {
+        return false;
+    }
+    let fins = relatif.match_indices('/').map(|(i, _)| i);
+    fins.chain([relatif.len()]).any(|fin| {
+        let chemin = Chemin {
+            racine: racine.clone(),
+            relatif: relatif[..fin].to_string(),
+        };
+        motifs.iter().any(|m| m.correspond(&chemin))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use binome_core::cartes::{Code, Manifest};
+    use binome_core::schema::ROOT_CANVAS;
+    use serde_json::json;
+
+    fn projet() -> LoroDoc {
+        let doc = LoroDoc::new();
+        ops::init_project(&doc, "p").unwrap();
+        doc
+    }
+
+    fn trouve<'a>(bruts: &'a [Brut], cle: &str) -> &'a Brut {
+        bruts.iter().find(|b| b.cle == cle).unwrap()
+    }
+
+    #[test]
+    fn the_document_gives_its_cards_documents_and_memory() {
+        let doc = projet();
+        let note = ops::create_note(&doc, ROOT_CANVAS, 0.0, 0.0, "# Budget\n1000 euros").unwrap();
+        ops::create_note(&doc, ROOT_CANVAS, 0.0, 0.0, " ").unwrap();
+        let (sous, portail) = ops::create_subcanvas(&doc, ROOT_CANVAS, "Moteur", 0.0, 0.0).unwrap();
+        let dessous = ops::create_note(&doc, &sous, 0.0, 0.0, "dessous").unwrap();
+        let s = ops::create_section(&doc, "S", 0.0).unwrap();
+        let d = ops::create_document(&doc, &s, "Plan", "# Un\ntexte").unwrap();
+        let n = memoire::Note {
+            id: None,
+            titre: "Port",
+            texte: "8080",
+            epingle: None,
+            auteur: "Alice",
+            quand: "q",
+        };
+        let m = memoire::retenir(&doc, &n, false).unwrap().id;
+        let bruts = du_document(&doc);
+        assert_eq!(bruts.len(), 5, "la note vide n'y est pas");
+        assert!(bruts.iter().all(|b| b.portee == PROJET));
+        let b = trouve(&bruts, &cle(CARTE, &note));
+        assert_eq!((b.genre, b.titre.as_str()), (CARTE, "Budget"));
+        assert_eq!(b.donnees.canevas.as_deref(), Some(ROOT_CANVAS));
+        assert_eq!(b.donnees.cible.as_deref(), Some(note.as_str()));
+        assert_eq!(
+            trouve(&bruts, &cle(CARTE, &portail)).titre,
+            "Sous-canevas Moteur"
+        );
+        let b = trouve(&bruts, &cle(CARTE, &dessous));
+        assert_eq!(b.donnees.canevas.as_deref(), Some(sous.as_str()));
+        let b = trouve(&bruts, &cle(DOCUMENT, &d));
+        assert_eq!(b.titre, "Plan");
+        let source = b.source(&Masque::default());
+        assert_eq!(source.passages[0].titre, "Un");
+        assert_eq!(source.passages[0].lignes, None);
+        let b = trouve(&bruts, &cle(MEMOIRE, &m));
+        assert_eq!(b.donnees.auteur.as_deref(), Some("Alice"));
+        assert_eq!((b.titre.as_str(), b.texte.as_str()), ("Port", "8080"));
+    }
+
+    #[test]
+    fn an_annotation_follows_the_access_of_its_file() {
+        let doc = projet();
+        let code = Code {
+            html: "<style>p{}</style><p>Titre&nbsp;visible</p><script>caché()</script>".into(),
+            ..Default::default()
+        };
+        let place = (0.0, 0.0, 1.0, 1.0);
+        let m = Manifest::default();
+        let id = cartes::creer(&doc, ROOT_CANVAS, place, "Lecteur", &code, &m, None).unwrap();
+        let note = |chemin: &str| {
+            json!({ "chemin": chemin, "auteur": "Alice", "quand": "q", "texte": "à revoir",
+                "extrait": "passage", "reponses": [{ "auteur": "Claude", "quand": "q", "texte": "fait" }] })
+        };
+        for (cle, v) in [
+            ("annotation:1", note("/dossiers/Prive/a.md")),
+            ("annotation:2", note("b.md")),
+            ("annotation:3", json!({ "chemin": "../x" })),
+            (
+                "colonnes",
+                json!([{ "nom": "À faire", "n": 3 }, true, "x".repeat(201)]),
+            ),
+        ] {
+            cartes::ecrire_etat(&doc, &id, cle, Some(&v)).unwrap();
+        }
+        let bruts = du_document(&doc);
+        assert_eq!(bruts.len(), 3);
+        let a = trouve(&bruts, &format!("annotation:{id}/1"));
+        assert_eq!(a.portee, "dossier:Prive");
+        assert_eq!(a.titre, "Annotation sur /dossiers/Prive/a.md");
+        assert_eq!(a.texte, "à revoir\nExtrait : passage\nClaude : fait\n");
+        assert_eq!(a.donnees.cible.as_deref(), Some(id.as_str()));
+        assert_eq!(trouve(&bruts, &format!("annotation:{id}/2")).portee, PROJET);
+        let c = trouve(&bruts, &cle(CARTE, &id));
+        assert!(!c.texte.contains("à revoir"), "{}", c.texte);
+        assert!(c.texte.starts_with("Titre visible\n"), "{}", c.texte);
+        assert!(c.texte.contains("nom : À faire\n") && c.texte.contains("n : 3\n"));
+        assert!(!c.texte.contains("xxx") && !c.texte.contains("caché"));
+    }
+
+    #[test]
+    fn a_huge_card_is_cut() {
+        let mut texte = String::new();
+        for _ in 0..10 {
+            aplatir("k", &json!("é ".repeat(MAX_CARTE)), &mut texte);
+        }
+        assert!(texte.len() < MAX_CARTE * 8, "{}", texte.len());
+    }
+
+    #[test]
+    fn a_message_has_the_reach_of_its_channel() {
+        let m = |channel: &str, kind, status| ChatMessage {
+            id: "m1".into(),
+            channel: channel.into(),
+            author_id: "a".into(),
+            author_name: "Claude".into(),
+            author_kind: kind,
+            text: "bonjour".into(),
+            thought: "pensée".into(),
+            at: "q".into(),
+            status,
+            activities: vec![],
+            context: vec![],
+            images: vec![],
+            dictee: None,
+        };
+        let done = MessageStatus::Done;
+        let b = du_message(&m("fil", ActorKind::Agent, done)).unwrap();
+        assert_eq!((b.portee.as_str(), b.cle.as_str()), (PROJET, "message:m1"));
+        assert_eq!(
+            (b.titre.as_str(), b.texte.as_str()),
+            ("Message de Claude", "bonjour")
+        );
+        let b = du_message(&m("c1", ActorKind::Human, done)).unwrap();
+        assert_eq!(b.portee, "canal:c1");
+        assert_eq!(du_message(&m("fil", ActorKind::System, done)), None);
+        let en_cours = MessageStatus::Streaming;
+        assert_eq!(du_message(&m("fil", ActorKind::Agent, en_cours)), None);
+        let vide = ChatMessage {
+            text: " ".into(),
+            ..m("fil", ActorKind::Human, done)
+        };
+        assert_eq!(du_message(&vide), None);
+    }
+
+    #[test]
+    fn secrets_are_masked_before_the_text_is_cut() {
+        let b = Brut {
+            genre: MESSAGE,
+            cle: "message:1".into(),
+            portee: PROJET.into(),
+            titre: "clé-secrète-123".into(),
+            texte: "la clé est clé-secrète-123".into(),
+            donnees: Donnees::default(),
+        };
+        let masque = Masque::new(vec![("CLE".into(), "clé-secrète-123".into())]);
+        let s = b.source(&masque);
+        assert_eq!(s.titre, "[secret CLE]");
+        assert_eq!(s.passages[0].texte, "la clé est [secret CLE]");
+        let seul = Brut {
+            texte: String::new(),
+            ..b
+        };
+        assert_eq!(seul.source(&masque).passages[0].texte, "[secret CLE]");
+    }
+
+    #[test]
+    fn secret_files_are_known_by_name() {
+        for nom in [
+            ".env",
+            "a/.env.local",
+            "cle.pem",
+            "a/Serveur.KEY",
+            "id_rsa",
+            ".netrc",
+            "credentials",
+            "x/Credentials.json",
+        ] {
+            assert!(est_secret(nom), "{nom}");
+        }
+        for nom in [
+            "env",
+            "a.env",
+            "pem",
+            "netrc",
+            "mes_credentials",
+            "key.rs",
+            "grid_a",
+            ".env/a",
+        ] {
+            assert!(!est_secret(nom), "{nom}");
+        }
+    }
+
+    #[test]
+    fn a_pattern_puts_a_file_or_a_folder_aside() {
+        let motifs =
+            |l: &[&str]| -> Vec<Motif> { l.iter().map(|m| Motif::lire(m).unwrap()).collect() };
+        let t = Racine::Travail;
+        assert!(!est_ecarte(&[], &t, "a"));
+        let m = motifs(&["brouillons/", "**/*.lock", "/dossiers/Docs/vieux"]);
+        for f in ["brouillons/a/b.md", "Cargo.lock", "a/b.lock"] {
+            assert!(est_ecarte(&m, &t, f), "{f}");
+        }
+        for f in ["brouillons2/a", "a/brouillons/b", "vieux/a"] {
+            assert!(!est_ecarte(&m, &t, f), "{f}");
+        }
+        let docs = Racine::Dossier("Docs".into());
+        assert!(est_ecarte(&m, &docs, "vieux/a"));
+        assert!(!est_ecarte(&m, &docs, "brouillons/a"));
+        assert_eq!(portee_racine(&docs), "dossier:Docs");
+        assert_eq!(portee_racine(&t), PROJET);
+    }
+}

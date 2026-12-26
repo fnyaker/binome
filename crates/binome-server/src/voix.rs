@@ -8,11 +8,14 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use binome_store::Overrides;
-use binome_voix::gestionnaire::{ManagerError, Removed};
+use binome_voix::catalogue::Usage;
+use binome_voix::gestionnaire::{ManagerError, Progress, Removed, State as EtatModele};
 use binome_voix::transcription::TranscribeError;
 use binome_voix::{Prefs, Status, Transcript, VoiceError};
 use futures_util::Stream;
 use serde::Deserialize;
+use tokio::sync::broadcast::Receiver;
+use tokio::sync::broadcast::error::RecvError;
 
 use crate::{ApiError, AppState};
 
@@ -79,9 +82,27 @@ pub async fn install(
     State(s): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
+    let sens = s.voice().manager().spec(&id).map(|m| m.usage) == Some(Usage::Sens);
+    let suivi = sens.then(|| s.voice().manager().subscribe());
     s.voice().manager().install(&id)?;
+    if let Some(suivi) = suivi {
+        s.modele_de_sens_change();
+        tokio::spawn(suivre_le_modele_de_sens(s.clone(), id.clone(), suivi));
+    }
     tracing::info!(modele = %id, "téléchargement demandé");
     Ok(StatusCode::ACCEPTED)
+}
+
+/// Dit aux index ouverts que le téléchargement du modèle de sens a fini.
+async fn suivre_le_modele_de_sens(s: AppState, id: String, mut suivi: Receiver<Progress>) {
+    loop {
+        match suivi.recv().await {
+            Ok(p) if p.id == id && p.state != EtatModele::Downloading => break,
+            Err(RecvError::Closed) => break,
+            _ => {}
+        }
+    }
+    s.modele_de_sens_change();
 }
 
 /// Annule le téléchargement en cours, sinon supprime le modèle.
@@ -90,6 +111,7 @@ pub async fn remove(
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     let removed = s.voice().manager().remove(&id)?;
+    s.modele_de_sens_change();
     tracing::info!(modele = %id, annule = removed == Removed::Cancelled, "modèle retiré");
     Ok(StatusCode::NO_CONTENT)
 }
