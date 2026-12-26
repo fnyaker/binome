@@ -198,10 +198,13 @@ async fn the_project_and_the_application_have_their_own_budget() {
 #[tokio::test]
 async fn the_first_notable_cost_is_told_once() {
     let e = env(two_agents()).await;
-    regler(&e, |s| s.cost_alert = 20);
+    // Zéro : jamais.
+    regler(&e, |s| s.cost_alert = 0);
     let mut c = e.join("Maître").await;
     c.say("usage:10/100/0.19/10").await;
     reponse(&mut c, "Assistant").await;
+    assert!(texts(&e.quiet().await, "Binome").is_empty());
+    regler(&e, |s| s.cost_alert = 20);
     c.say("usage:10/100/0.01/10").await;
     reponse(&mut c, "Assistant").await;
     let texte = dit(&mut c).await;

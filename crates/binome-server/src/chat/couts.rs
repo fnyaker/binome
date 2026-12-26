@@ -248,7 +248,8 @@ impl Inner {
         let seuil = u64::from(self.store.settings()?.cost_alert) * 10_000;
         let total = conso.somme(Portee::Application, None)?.cout;
         let avant = total.saturating_sub(d.cout.unwrap_or(0));
-        if seuil > 0 && avant < seuil && total >= seuil {
+        // Un seuil de zéro n'est jamais franchi : pas d'alerte.
+        if avant < seuil && total >= seuil {
             self.post_system(
                 &mut self.state.lock().unwrap(),
                 &format!(
