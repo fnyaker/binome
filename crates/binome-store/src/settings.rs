@@ -127,6 +127,29 @@ pub enum PreviewTests {
     Off,
 }
 
+/// Quand Binome lit un message à voix haute (voir `docs/lecture.md`).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Speech {
+    /// Quand l'humain appuie sur « Lire ».
+    #[default]
+    Button,
+    /// Aussi pendant que l'agent répond à un message écrit dans cette page.
+    Auto,
+    /// Jamais, et sans bouton.
+    Off,
+}
+
+/// Vitesse de lecture, en pour cent.
+pub const DEFAULT_SPEECH_SPEED: u32 = 100;
+
+pub fn validate_speech_speed(n: u32) -> Result<(), String> {
+    if (50..=200).contains(&n) {
+        return Ok(());
+    }
+    Err("la vitesse de lecture va de 50 à 200 %".into())
+}
+
 /// À quel point le micro ouvert retient un son pour de la voix.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -252,6 +275,9 @@ pub fn validate_voice(s: &Settings) -> Result<(), String> {
     validate_voice_delay(s.voice_delay)?;
     validate_condenser(&s.voice_condenser)?;
     validate_voice_words(&s.voice_words)?;
+    validate_voice_model(&s.speech_voice)?;
+    validate_language(&s.speech_language)?;
+    validate_speech_speed(s.speech_speed)?;
     validate_models_dir(s.models_dir.as_deref())
 }
 
@@ -379,6 +405,16 @@ pub struct Settings {
     pub voice_busy: VoiceBusy,
     pub voice_sensitivity: VoiceSensitivity,
     pub voice_words: VoiceWords,
+    /// Lire les messages à voix haute (voir `docs/lecture.md`).
+    pub speech: Speech,
+    /// `auto` : la première voix française de ce PC.
+    pub speech_voice: String,
+    /// En pour cent.
+    pub speech_speed: u32,
+    /// `auto` : reconnue par le modèle.
+    pub speech_language: String,
+    /// La conversation vocale lit les réponses.
+    pub voice_reply: bool,
     /// Dossier des modèles ; absent : `~/Binome/modeles`.
     pub models_dir: Option<String>,
     /// Où va le navigateur des agents (voir `docs/navigateur.md`).
@@ -606,6 +642,11 @@ impl Default for Settings {
             voice_busy: VoiceBusy::default(),
             voice_sensitivity: VoiceSensitivity::default(),
             voice_words: VoiceWords::default(),
+            speech: Speech::default(),
+            speech_voice: "auto".into(),
+            speech_speed: DEFAULT_SPEECH_SPEED,
+            speech_language: "auto".into(),
+            voice_reply: false,
             models_dir: None,
             browser: Default::default(),
             workspace: Default::default(),
@@ -1299,5 +1340,33 @@ mod tests {
         assert!(avec(&|s| s.voice_words.stop = vec!["a".into(); 21]).is_err());
         assert!(avec(&|s| s.voice_words.wait = vec!["a".repeat(41)]).is_err());
         assert!(avec(&|s| s.voice_words.cancel = vec![" ".into()]).is_err());
+    }
+
+    #[test]
+    fn rien_n_est_lu_a_voix_haute_sans_le_demander() {
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(s.speech, Speech::Button);
+        assert_eq!((s.speech_voice.as_str(), s.speech_speed), ("auto", 100));
+        assert_eq!(s.speech_language, "auto");
+        assert!(!s.voice_reply);
+        let json = serde_json::to_value(&s).unwrap();
+        assert_eq!(json["speech"], "button");
+        assert_eq!(json["voiceReply"], false);
+        for (n, ok) in [(49, false), (50, true), (200, true), (201, false)] {
+            assert_eq!(validate_speech_speed(n).is_ok(), ok, "{n}");
+        }
+        let avec = |f: &dyn Fn(&mut Settings)| {
+            let mut s = Settings::default();
+            f(&mut s);
+            validate_voice(&s)
+        };
+        assert!(avec(&|s| s.speech_voice = "supertonic-3:f1".into()).is_ok());
+        assert!(avec(&|s| s.speech_voice = "Voix".into()).is_err());
+        assert!(avec(&|s| s.speech_language = "FR".into()).is_err());
+        assert!(
+            avec(&|s| s.speech_speed = 10)
+                .unwrap_err()
+                .contains("vitesse")
+        );
     }
 }

@@ -2,7 +2,7 @@
 //! direct, et le moteur peut lui-même écrire dans le projet.
 
 // Le JSON de tous les réglages est long.
-#![recursion_limit = "256"]
+#![recursion_limit = "512"]
 
 use std::time::Duration;
 
@@ -581,6 +581,11 @@ async fn settings_are_saved_and_shape_new_projects() {
         "voiceCondenser": "ollama/qwen3:4b",
         "voiceBusy": "interrupt",
         "voiceSensitivity": "low",
+        "speech": "auto",
+        "speechVoice": "piper:fr_fr-upmc-medium",
+        "speechSpeed": 130,
+        "speechLanguage": "fr",
+        "voiceReply": true,
         "voiceWords": { "stop": ["halte"], "wait": [], "cancel": ["non"] },
         "modelsDir": "/srv/modeles",
         "cardNetwork": "none",

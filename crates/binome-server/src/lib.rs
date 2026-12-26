@@ -26,7 +26,7 @@
 //! - `/api/projects/{id}/connaissances/…` — recherche, index et mémoire (voir `docs/connaissances.md`)
 //! - `/api/projects/{id}/moments…`      — la ligne du temps d'un canevas (voir `docs/reperes.md` § 5)
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
-//! - `/api/voix…`                         — saisie vocale : outils du PC, modèles, transcription (voir `docs/voix.md`)
+//! - `/api/voix…`                         — voix : outils du PC, modèles, transcription (voir `docs/voix.md`), lecture (voir `docs/lecture.md`)
 //! - `/api/projects/{id}/code/git…`       — Git dans le dossier du projet (voir `docs/code.md`)
 //! - tout le reste                        — interface web embarquée
 //!
@@ -477,6 +477,7 @@ pub fn router(state: AppState) -> Router {
             post(voix::transcribe)
                 .layer(axum::extract::DefaultBodyLimit::max(voix::MAX_AUDIO_BYTES)),
         )
+        .route("/api/voix/lire", post(voix::lire))
         .route("/api/voix/outils/{id}/basculer", post(voix::toggle))
         .route("/api/projects/{id}/mcp", post(mcp_endpoint))
         .route("/api/projects/{id}/audit", get(audit))

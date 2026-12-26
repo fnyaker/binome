@@ -78,6 +78,9 @@ export type Workspace = "shared" | "copy";
 export type VoiceBusy = "wait" | "interrupt";
 export type VoiceSensitivity = "low" | "normal" | "high";
 export type VoiceEngine = "binome" | "tool" | "off";
+/** Quand un message se lit à voix haute (docs/lecture.md) : au bouton, aussi
+ * pendant que l'agent répond, ou jamais. */
+export type Speech = "button" | "auto" | "off";
 
 /** Un modèle qui prend le relais (docs/pannes.md) ; `null` : celui du harness. */
 export interface Secours {
@@ -174,6 +177,13 @@ export interface Overrides {
   voiceCondenser?: string | null;
   voiceBusy?: VoiceBusy | null;
   voiceSensitivity?: VoiceSensitivity | null;
+  speech?: Speech | null;
+  speechVoice?: string | null;
+  /** En pour cent. */
+  speechSpeed?: number | null;
+  /** Projet seulement, comme `voiceReply`. */
+  speechLanguage?: string | null;
+  voiceReply?: boolean | null;
   /** Cartes : projet seulement (docs/cartes.md). */
   cardNetwork?: CardNetwork | null;
   cardHistory?: boolean | null;
@@ -432,6 +442,16 @@ export interface Settings {
   /** Une demande dite pendant qu'un agent travaille. */
   voiceBusy: VoiceBusy;
   voiceSensitivity: VoiceSensitivity;
+  /** Lire les messages à voix haute (docs/lecture.md). */
+  speech: Speech;
+  /** `auto`, ou l'id d'une voix de `VoiceStatus.voices`. */
+  speechVoice: string;
+  /** En pour cent. */
+  speechSpeed: number;
+  /** `auto`, ou `fr`, `en`… */
+  speechLanguage: string;
+  /** La conversation vocale lit les réponses. */
+  voiceReply: boolean;
   /** Les phrases qui commandent, au lieu d'être envoyées. */
   voiceWords: { stop: string[]; wait: string[]; cancel: string[] };
   /** Touche « maintenir pour parler ». */
@@ -581,9 +601,9 @@ export type ModelState = "absent" | "partial" | "installed" | "downloading" | "e
 export interface VoiceModel {
   id: string;
   name: string;
-  engine: "whisper" | "parakeet" | "silero" | "granite";
+  engine: "whisper" | "parakeet" | "silero" | "granite" | "supertonic";
   /** `sens` : la recherche par le sens (docs/connaissances.md § 2). */
-  usage: "transcription" | "vad" | "sens";
+  usage: "transcription" | "vad" | "sens" | "lecture";
   size: number;
   languages: string;
   license: string;
@@ -613,11 +633,30 @@ export type VoiceAction =
   | { kind: "tool"; tool: string }
   | { kind: "off" };
 
+/** Une voix prête à lire : de Supertonic, de Piper ou d'un serveur Kokoro. */
+export interface VoiceName {
+  id: string;
+  name: string;
+  source: string;
+  french: boolean;
+}
+
+/** Une phrase à lire ; `voix` et `vitesse` : à la place de celles des réglages. */
+export interface PhraseALire {
+  texte: string;
+  projet?: string;
+  agent?: string | null;
+  voix?: string;
+  vitesse?: number;
+}
+
 /** L'état de la voix (`GET /api/voix`). */
 export interface VoiceStatus {
-  settings: { engine: VoiceEngine; model: string; language: string; autoSend: boolean; shortcut: string };
+  settings: { engine: VoiceEngine; model: string; language: string; autoSend: boolean; shortcut: string; speech: Speech; reply: boolean };
   tools: VoiceTool[];
   models: VoiceModel[];
+  /** Les voix qui peuvent lire les messages. */
+  voices: VoiceName[];
   engines: string[];
   modelsDir: string;
   action: VoiceAction;
@@ -1217,6 +1256,17 @@ export const api = {
     });
     if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
     return res.json() as Promise<Transcript>;
+  },
+  /** Le son (WAV) d'une phrase lue à voix haute. */
+  lireVoix: async (p: PhraseALire, signal?: AbortSignal): Promise<ArrayBuffer> => {
+    const res = await fetch("/api/voix/lire", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-binome-token": sessionToken() },
+      body: JSON.stringify(p),
+      signal,
+    });
+    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    return res.arrayBuffer();
   },
 };
 

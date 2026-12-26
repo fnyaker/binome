@@ -1,15 +1,18 @@
-//! Routes de la saisie vocale (voir `docs/voix.md`).
+//! Routes de la voix : dicter (voir `docs/voix.md`) et lire à voix haute
+//! (voir `docs/lecture.md`).
 
 use std::convert::Infallible;
 
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
+use axum::response::IntoResponse;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use binome_store::Overrides;
 use binome_voix::catalogue::Usage;
 use binome_voix::gestionnaire::{ManagerError, Progress, Removed, State as EtatModele};
+use binome_voix::synthese::{LectureError, Phrase};
 use binome_voix::transcription::TranscribeError;
 use binome_voix::{Prefs, Status, Transcript, VoiceError};
 use futures_util::Stream;
@@ -42,6 +45,8 @@ impl AppState {
             language: e.voice_language,
             auto_send: e.voice_auto_send,
             shortcut: settings.voice_shortcut,
+            speech: e.speech,
+            reply: e.voice_reply,
         })
     }
 }
@@ -55,6 +60,17 @@ impl From<VoiceError> for ApiError {
             VoiceError::Tool(_) => ApiError::BadRequest(text),
             VoiceError::Transcribe(TranscribeError::Audio(_)) => ApiError::BadRequest(text),
             VoiceError::Transcribe(_) => ApiError::EngineDown(text),
+        }
+    }
+}
+
+impl From<LectureError> for ApiError {
+    fn from(e: LectureError) -> Self {
+        let text = e.to_string();
+        match e {
+            LectureError::SansVoix(_) => ApiError::Conflict(text),
+            LectureError::Texte(_) => ApiError::BadRequest(text),
+            LectureError::Moteur(_) => ApiError::EngineDown(text),
         }
     }
 }
@@ -164,4 +180,44 @@ pub async fn toggle(
 ) -> Result<StatusCode, ApiError> {
     s.voice().toggle(&id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Une phrase à lire (`POST /api/voix/lire`).
+#[derive(Deserialize)]
+pub struct ALire {
+    projet: Option<String>,
+    /// L'auteur du message : il peut avoir sa voix et sa vitesse.
+    agent: Option<String>,
+    texte: String,
+    /// Une voix et une vitesse à essayer, avant de les choisir.
+    voix: Option<String>,
+    vitesse: Option<u32>,
+}
+
+/// Lit une phrase à voix haute : rend un WAV.
+pub async fn lire(
+    State(s): State<AppState>,
+    Json(q): Json<ALire>,
+) -> Result<impl IntoResponse, ApiError> {
+    let settings = s.store().settings()?;
+    let projet = q.projet.map(|id| s.store().project(&id)).transpose()?;
+    // Un agent retiré depuis lit avec la voix du projet.
+    let agent = projet
+        .as_ref()
+        .and_then(|p| p.agents.iter().find(|a| Some(&a.id) == q.agent.as_ref()));
+    let remplaces = projet.as_ref().map(|p| &p.overrides);
+    let e = settings.effective(
+        remplaces.unwrap_or(&Overrides::default()),
+        agent.map(|a| &a.overrides),
+    );
+    let vitesse = q.vitesse.unwrap_or(e.speech_speed);
+    binome_store::settings::validate_speech_speed(vitesse).map_err(ApiError::BadRequest)?;
+    let p = Phrase {
+        texte: q.texte,
+        voix: q.voix.unwrap_or(e.speech_voice),
+        langue: e.speech_language,
+        vitesse,
+    };
+    let son = s.voice().lire(&p).await?;
+    Ok(([(header::CONTENT_TYPE, "audio/wav")], son))
 }

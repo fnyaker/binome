@@ -1,8 +1,8 @@
 import { For, Show, createResource, createSignal } from "solid-js";
 
-import { api } from "../api";
+import { type VoiceStatus, api } from "../api";
 import { errorText } from "../dossiers";
-import { applyProgress, proposals, toolHint } from "../voix";
+import { applyProgress, modelesDeLecture, proposals, toolHint } from "../voix";
 import Icone from "./Icone";
 import Modeles, { suivreProgression } from "./Modeles";
 
@@ -11,12 +11,14 @@ import Modeles, { suivreProgression } from "./Modeles";
 export default function PropositionModele(props: {
   projectId: string;
   /** Ce que l'humain voulait faire. */
-  but: "dicter" | "converser";
+  but: "dicter" | "converser" | "lire";
   onPret: () => void;
   onFermer: () => void;
   /** Donne le focus au champ, où écrit l'outil du PC. */
   onFocus?: () => void;
 }) {
+  const lire = () => props.but === "lire";
+  const pret = (n: VoiceStatus) => (lire() ? n.voices.length > 0 : n.action.kind === "record");
   const [erreur, setErreur] = createSignal<string | null>(null);
   const [etat, { mutate, refetch }] = createResource(() =>
     api.voix(props.projectId).catch((e) => {
@@ -28,13 +30,13 @@ export default function PropositionModele(props: {
     const st = etat();
     if (st) mutate({ ...st, models: applyProgress(st.models, p) });
     if (p.state === "installed")
-      void Promise.resolve(refetch()).then((n) => n?.action.kind === "record" && props.onPret());
+      void Promise.resolve(refetch()).then((n) => n && pret(n) && props.onPret());
   });
   const agir = (f: () => Promise<unknown>) => {
     setErreur(null);
     void f().catch((e) => setErreur(errorText(e)));
   };
-  const modeles = () => proposals(etat()?.models ?? [], etat()?.settings.model);
+  const modeles = () => (lire() ? modelesDeLecture(etat()?.models ?? []) : proposals(etat()?.models ?? [], etat()?.settings.model));
   /** Le modèle choisi dans les réglages, s'il n'est pas prêt. */
   const choisi = () => etat()?.models.find((m) => m.id === etat()!.settings.model);
   const outils = () => (props.onFocus ? (etat()?.tools ?? []).filter((t) => t.working) : []);
@@ -43,26 +45,29 @@ export default function PropositionModele(props: {
     <div
       class="micro-proposition"
       role="dialog"
-      aria-label="Installer un modèle de transcription"
+      aria-label={lire() ? "Installer une voix" : "Installer un modèle de transcription"}
       onKeyDown={(e) => e.key === "Escape" && props.onFermer()}
     >
       <div class="proposition-tete">
-        <h3>Pour {props.but}, il manque un modèle</h3>
+        <h3>{lire() ? "Pour lire à voix haute, il manque une voix" : `Pour ${props.but}, il manque un modèle`}</h3>
         <button class="icon" title="Fermer" onClick={props.onFermer}>
           <Icone nom="fermer" />
         </button>
       </div>
       <p class="small">
         <Show
-          when={etat()?.settings.engine !== "tool"}
+          when={lire() || etat()?.settings.engine !== "tool"}
           fallback="Les réglages demandent l'outil de dictée du PC, et aucun ne marche. Répare-le, ou choisis « par Binome » dans Réglages, Voix."
         >
-          <Show when={choisi()} fallback="Il se télécharge une fois ; ta voix reste ensuite sur ce PC.">
+          <Show
+            when={!lire() && choisi()}
+            fallback={lire() ? "Elle se télécharge une fois ; les messages se lisent ensuite sur ce PC, sans Internet." : "Il se télécharge une fois ; ta voix reste ensuite sur ce PC."}
+          >
             {(m) => <>Les réglages demandent {m().name}, qui n'est pas prêt. Installe-le, ou choisis-en un autre dans Réglages, Voix.</>}
           </Show>
         </Show>
       </p>
-      <Show when={etat() && etat()!.settings.engine !== "tool"}>
+      <Show when={etat() && (lire() || etat()!.settings.engine !== "tool")}>
         <Show
           when={modeles().length > 0}
           fallback={<p class="error small">Ce PC ne sait lire aucun modèle : la raison est dans Réglages, Voix.</p>}

@@ -154,12 +154,12 @@ button.context-chip { min-height: 0; font-weight: 400; font-family: var(--font-m
 .md a, .md .lien-fichier { color: var(--accent-ink); }
 .md .lien-fichier { display: inline; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; font: inherit; text-align: left; text-decoration: underline; overflow-wrap: anywhere; }
 /* Copier : discret, là au survol, au clavier et toujours au doigt. */
-.copier { flex: none; width: 24px; height: 24px; min-height: 0; }
+.copier, .lire { flex: none; width: 24px; height: 24px; min-height: 0; }
 .copier.fait { color: var(--success); }
 .copier.echec { color: var(--danger); }
 @media (hover: hover) {
-  .copier.pret { opacity: 0; }
-  .bloc-code:hover > .copier.pret, .chat-message:hover > header > .copier.pret, .copier.pret:focus-visible { opacity: 1; }
+  :is(.copier, .lire).pret { opacity: 0; }
+  .bloc-code:hover > .copier.pret, .chat-message:hover > header > .message-actions > .pret, :is(.copier, .lire).pret:focus-visible { opacity: 1; }
 }
 .mention { background: var(--accent-wash); color: var(--text); font-weight: 600; border-radius: var(--space-4); padding: 0 var(--space-2); }
 .permission-card { border: 1px solid var(--accent-ink); border-radius: var(--radius-cover); padding: var(--space-12); margin: var(--space-8) 0; background: var(--surface-1); }
@@ -217,6 +217,20 @@ button.context-chip { min-height: 0; font-weight: 400; font-family: var(--font-m
 .conversation-texte { max-height: 9em; overflow-y: auto; overflow-wrap: anywhere; }
 .conversation-delai { height: 2px; background: var(--accent-ink); transform-origin: left; animation: conversation-depart linear both; }
 @keyframes conversation-depart { to { transform: scaleX(0); } }
+.conversation-lire { gap: var(--space-4); margin-right: auto; }
+.conversation-lire[aria-pressed="true"] { background: var(--accent-wash); color: var(--text); font-weight: 600; }
+/* Ce qui se lit à voix haute (docs/lecture.md). */
+.lecture-barre {
+  display: flex; align-items: center; gap: var(--space-8); margin-bottom: var(--space-8); padding: var(--space-4) var(--space-12);
+  border: 1px solid var(--line); border-radius: var(--radius-field); background: var(--surface-1); font-size: var(--size-13);
+}
+.lecture-barre > .icone { color: var(--accent-ink); flex: none; }
+.lecture-texte { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lecture-avis { flex: 1; margin: 0; }
+.chat-panel.collapsed .lecture-place {
+  position: fixed; right: var(--space-16); bottom: 72px; z-index: var(--z-notice); max-width: min(420px, calc(100vw - 2 * var(--space-16)));
+}
+.chat-panel.collapsed .lecture-barre { margin: 0; border-radius: var(--radius-pill); box-shadow: var(--shadow-2); }
 .dictee p { margin: var(--space-4) 0 0; color: var(--text-dim); overflow-wrap: anywhere; }
 .modeles, .outils-voix { list-style: none; margin: var(--space-8) 0; padding: 0; display: grid; gap: var(--space-8); }
 .modele { border: 1px solid var(--line); border-radius: var(--radius-field); padding: var(--space-8) var(--space-12); }

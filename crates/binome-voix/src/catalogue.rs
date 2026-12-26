@@ -25,6 +25,8 @@ pub enum Engine {
     Silero,
     /// Granite Embedding, exécuté par `binome-connaissances`.
     Granite,
+    /// Supertonic, en ONNX : il lit à voix haute (voir `docs/lecture.md`).
+    Supertonic,
 }
 
 impl Engine {
@@ -34,6 +36,7 @@ impl Engine {
             Engine::Parakeet => "parakeet",
             Engine::Silero => "silero",
             Engine::Granite => "granite",
+            Engine::Supertonic => "supertonic",
         }
     }
 }
@@ -47,6 +50,8 @@ pub enum Usage {
     Vad,
     /// La recherche par le sens (voir `docs/connaissances.md`).
     Sens,
+    /// Lire les réponses à voix haute (voir `docs/lecture.md`).
+    Lecture,
 }
 
 /// Un fichier d'un modèle.
@@ -86,11 +91,11 @@ impl ModelSpec {
         models.join(&self.id)
     }
 
-    /// Ce que le moteur ouvre : le dossier pour Parakeet et Granite (plusieurs
-    /// fichiers), sinon le fichier.
+    /// Ce que le moteur ouvre : le dossier pour les modèles en plusieurs
+    /// fichiers, sinon le fichier.
     pub fn entry(&self, models: &Path) -> PathBuf {
         match self.engine {
-            Engine::Parakeet | Engine::Granite => self.dir(models),
+            Engine::Parakeet | Engine::Granite | Engine::Supertonic => self.dir(models),
             _ => self.dir(models).join(&self.files[0].name),
         }
     }
@@ -210,7 +215,8 @@ mod tests {
                 "whisper-small",
                 "whisper-tiny",
                 "silero-vad",
-                "granite-embedding-97m-r2"
+                "granite-embedding-97m-r2",
+                "supertonic-3"
             ]
         );
         let sizes: Vec<u64> = c.iter().map(ModelSpec::size).collect();
@@ -222,7 +228,8 @@ mod tests {
                 190_085_487,
                 32_152_673,
                 885_098,
-                220_191_240
+                220_191_240,
+                401_276_744
             ]
         );
         assert_eq!(c[0].files.len(), 3);
@@ -230,6 +237,11 @@ mod tests {
         assert!(c[1..5].iter().all(|m| m.license == "MIT"));
         assert_eq!(c[5].license, "Apache-2.0");
         assert_eq!((c[5].usage, c[5].engine), (Usage::Sens, Engine::Granite));
+        assert_eq!(c[6].license, "OpenRAIL-M");
+        assert_eq!(
+            (c[6].usage, c[6].engine, c[6].files.len()),
+            (Usage::Lecture, Engine::Supertonic, 16)
+        );
         assert_eq!(c[4].usage, Usage::Vad);
         assert_eq!(c[4].engine, Engine::Silero);
         // Adresses figées : une révision de 40 caractères, jamais une branche.
@@ -259,16 +271,21 @@ mod tests {
             c[5].entry(base),
             PathBuf::from("/m/granite-embedding-97m-r2")
         );
+        assert_eq!(c[6].entry(base), PathBuf::from("/m/supertonic-3"));
         let names: Vec<&str> = [
             Engine::Whisper,
             Engine::Parakeet,
             Engine::Silero,
             Engine::Granite,
+            Engine::Supertonic,
         ]
         .iter()
         .map(|e| e.name())
         .collect();
-        assert_eq!(names, ["whisper", "parakeet", "silero", "granite"]);
+        assert_eq!(
+            names,
+            ["whisper", "parakeet", "silero", "granite", "supertonic"]
+        );
     }
 
     #[test]

@@ -60,7 +60,7 @@ pub use heritage::{ApprovalKind, ApprovalMode, Effective, Limit, Overrides};
 
 pub use settings::{
     ContainerPref, DEFAULT_RELAY_LIMIT, DEFAULT_SUBAGENT_LIMIT, HarnessPrefs, ProjectAgent,
-    Settings, Theme, VoiceEngine, WriteMode,
+    Settings, Speech, Theme, VoiceEngine, WriteMode,
 };
 
 const INDEX_FILE: &str = "project.json";

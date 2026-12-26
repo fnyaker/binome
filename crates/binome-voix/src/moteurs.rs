@@ -1,5 +1,6 @@
 //! Les vrais moteurs : Whisper et Silero VAD par whisper.cpp (`whisper-rs`),
-//! Parakeet TDT par ONNX Runtime (`parakeet-rs`). Chacun est derrière sa
+//! Parakeet TDT et Supertonic par ONNX Runtime (`parakeet-rs`, et le `ort`
+//! qu'elle apporte). Chacun est derrière sa
 //! fonction cargo (voir `docs/voix.md`).
 //!
 //! Ce fichier n'a que du code d'appel aux bibliothèques : il est exercé par
@@ -10,13 +11,14 @@ use std::path::Path;
 
 use crate::catalogue::Engine;
 use crate::parole::SpeechDetector;
+use crate::synthese::Synthesizer;
 use crate::transcription::Transcriber;
 
 /// Le moteur est-il utilisable ici ? Sinon, pourquoi.
 pub fn availability(engine: Engine) -> Result<(), String> {
     match engine {
         Engine::Whisper | Engine::Silero => whisper::available(),
-        Engine::Parakeet => parakeet::available(),
+        Engine::Parakeet | Engine::Supertonic => onnx::available(),
         // Il ne sert pas à la voix : le serveur le charge lui-même.
         Engine::Granite => Ok(()),
     }
@@ -26,10 +28,16 @@ pub fn availability(engine: Engine) -> Result<(), String> {
 pub fn load(engine: Engine, path: &Path) -> Result<Box<dyn Transcriber>, String> {
     match engine {
         Engine::Whisper => whisper::load(path),
-        Engine::Parakeet => parakeet::load(path),
+        Engine::Parakeet => onnx::load(path),
         Engine::Silero => Err("Silero repère la parole, il ne transcrit pas".into()),
         Engine::Granite => Err("Granite compare des textes, il ne transcrit pas".into()),
+        Engine::Supertonic => Err("Supertonic lit à voix haute, il ne transcrit pas".into()),
     }
+}
+
+/// Charge Supertonic, qui lit à voix haute.
+pub fn load_synthesizer(path: &Path) -> Result<Box<dyn Synthesizer>, String> {
+    onnx::load_synthesizer(path)
 }
 
 /// Charge Silero VAD.
@@ -148,11 +156,16 @@ mod whisper {
 }
 
 #[cfg(feature = "parakeet")]
-mod parakeet {
+mod onnx {
     use super::*;
     use std::sync::OnceLock;
 
     use parakeet_rs::{ExecutionConfig, ParakeetTDT, Transcriber as _, ort};
+
+    use crate::supertonic::{Config, bruit, indices, preparer, style};
+    use crate::synthese::Son;
+    use ort::session::Session;
+    use ort::value::Tensor;
 
     /// Version minimale d'ONNX Runtime (fonction `api-24` de `ort`).
     const MIN_MINOR: u32 = 24;
@@ -206,12 +219,16 @@ mod parakeet {
         model: ParakeetTDT,
     }
 
-    pub fn load(path: &Path) -> Result<Box<dyn Transcriber>, String> {
+    fn environment() -> Result<ort::environment::Environment, String> {
         let lib = runtime().as_ref().map_err(Clone::clone)?;
-        let env = ort::init_from(lib)
+        ort::init_from(lib)
             .map_err(|e| e.to_string())?
             .build()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn load(path: &Path) -> Result<Box<dyn Transcriber>, String> {
+        let env = environment()?;
         let config = ExecutionConfig::new().with_environment(env);
         let model = ParakeetTDT::from_pretrained(path, Some(config))
             .map_err(|e| format!("modèle Parakeet illisible ({}) : {e}", path.display()))?;
@@ -227,10 +244,121 @@ mod parakeet {
                 .map_err(|e| e.to_string())
         }
     }
+
+    /// Supertonic : durée, texte, débruitage en quelques pas, puis son. Le
+    /// déroulé est celui du code d'exemple de Supertone (MIT).
+    struct Supertonic {
+        dossier: std::path::PathBuf,
+        config: Config,
+        table: Vec<i64>,
+        duree: Session,
+        texte: Session,
+        pas: Session,
+        son: Session,
+    }
+
+    /// Pas de débruitage : la valeur du projet, bon compromis sur processeur.
+    const PAS: usize = 8;
+
+    pub fn load_synthesizer(path: &Path) -> Result<Box<dyn Synthesizer>, String> {
+        let env = environment()?;
+        // La lecture laisse la moitié du PC au reste.
+        let fils = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 4));
+        let ouvrir = |nom: &str| -> Result<Session, String> {
+            Session::builder(&env)
+                .map_err(|e| e.to_string())?
+                .with_intra_threads(fils)
+                .map_err(|e| e.to_string())?
+                .commit_from_file(path.join(nom))
+                .map_err(|e| format!("modèle Supertonic illisible ({nom}) : {e}"))
+        };
+        Ok(Box::new(Supertonic {
+            config: crate::supertonic::lire_json(&path.join("tts.json"))?,
+            table: crate::supertonic::lire_json(&path.join("unicode_indexer.json"))?,
+            duree: ouvrir("duration_predictor.onnx")?,
+            texte: ouvrir("text_encoder.onnx")?,
+            pas: ouvrir("vector_estimator.onnx")?,
+            son: ouvrir("vocoder.onnx")?,
+            dossier: path.to_path_buf(),
+        }))
+    }
+
+    type Valeur = Tensor<f32>;
+
+    fn tenseur(forme: Vec<usize>, valeurs: Vec<f32>) -> Result<Valeur, String> {
+        Tensor::from_array((forme, valeurs)).map_err(|e| e.to_string())
+    }
+
+    /// Lance une étape et rend sa seule sortie.
+    fn etape(
+        session: &mut Session,
+        entrees: Vec<(
+            std::borrow::Cow<'_, str>,
+            ort::session::SessionInputValue<'_>,
+        )>,
+    ) -> Result<(Vec<usize>, Vec<f32>), String> {
+        let sorties = session.run(entrees).map_err(|e| e.to_string())?;
+        let (forme, valeurs) = sorties[0]
+            .try_extract_tensor::<f32>()
+            .map_err(|e| e.to_string())?;
+        Ok((
+            forme.iter().map(|n| *n as usize).collect(),
+            valeurs.to_vec(),
+        ))
+    }
+
+    impl Synthesizer for Supertonic {
+        fn synthesize(
+            &mut self,
+            texte: &str,
+            voix: &str,
+            langue: &str,
+            vitesse: f32,
+        ) -> Result<Son, String> {
+            let ids = indices(&preparer(texte, langue), &self.table);
+            let n = ids.len();
+            let (style_texte, style_duree) = style(&self.dossier, voix)?;
+            let style_texte = tenseur(style_texte.0, style_texte.1)?;
+            let style_duree = tenseur(style_duree.0, style_duree.1)?;
+            let ids = Tensor::from_array((vec![1, n], ids)).map_err(|e| e.to_string())?;
+            let masque = tenseur(vec![1, 1, n], vec![1.0; n])?;
+            let (_, duree) = etape(
+                &mut self.duree,
+                ort::inputs!["text_ids" => &ids, "style_dp" => &style_duree, "text_mask" => &masque],
+            )?;
+            let longueur = self.config.longueur(duree[0] / vitesse);
+            let (forme, sens) = etape(
+                &mut self.texte,
+                ort::inputs!["text_ids" => &ids, "style_ttl" => &style_texte, "text_mask" => &masque],
+            )?;
+            let sens = tenseur(forme, sens)?;
+            let [canaux, trames] = self.config.latent(longueur);
+            let masque_son = tenseur(vec![1, 1, trames], vec![1.0; trames])?;
+            let total = tenseur(vec![1], vec![PAS as f32])?;
+            let mut x = bruit(canaux * trames);
+            for pas in 0..PAS {
+                let entree = tenseur(vec![1, canaux, trames], x)?;
+                let pas = tenseur(vec![1], vec![pas as f32])?;
+                x = etape(
+                    &mut self.pas,
+                    ort::inputs![
+                        "noisy_latent" => &entree, "text_emb" => &sens, "style_ttl" => &style_texte,
+                        "latent_mask" => &masque_son, "text_mask" => &masque,
+                        "current_step" => &pas, "total_step" => &total
+                    ],
+                )?
+                .1;
+            }
+            let latent = tenseur(vec![1, canaux, trames], x)?;
+            let (_, mut son) = etape(&mut self.son, ort::inputs!["latent" => &latent])?;
+            son.truncate(longueur);
+            Ok(Son::nouveau(self.config.frequence(), &son))
+        }
+    }
 }
 
 #[cfg(not(feature = "parakeet"))]
-mod parakeet {
+mod onnx {
     use super::*;
 
     const ABSENT: &str = "Binome a été compilé sans la fonction « parakeet »";
@@ -240,6 +368,10 @@ mod parakeet {
     }
 
     pub fn load(_: &Path) -> Result<Box<dyn Transcriber>, String> {
+        Err(ABSENT.into())
+    }
+
+    pub fn load_synthesizer(_: &Path) -> Result<Box<dyn Synthesizer>, String> {
         Err(ABSENT.into())
     }
 }

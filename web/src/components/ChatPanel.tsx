@@ -48,6 +48,7 @@ import Icone from "./Icone";
 import ImageJointe from "./ImageJointe";
 import Conversation from "./Conversation";
 import AttentesFlux from "./flux/Attentes";
+import { BarreLecture, BoutonLire, type Lecture, creerLecture } from "./Lecture";
 import Markdown from "./Markdown";
 import Micro, { AppelDuMicro } from "./Micro";
 
@@ -141,7 +142,7 @@ function TexteSysteme(props: { texte: string }) {
   );
 }
 
-function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSync; permissions: Permission[]; canevas: string }) {
+function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSync; permissions: Permission[]; canevas: string; lecture: Lecture }) {
   const m = () => props.m;
   return (
     <article
@@ -158,11 +159,14 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
           <span class="author">{m().authorName}</span>
           <time class="muted small mono" datetime={m().at}>{hour(m().at)}</time>
           <Show when={m().status === "cancelled"}><span class="chip">arrêté</span></Show>
-          <Show when={m().status !== "streaming" && m().text}>
-            <BoutonCopier texte={() => m().text} libelle="Copier le message" />
-          </Show>
+          <span class="message-actions">
+            <BoutonLire l={props.lecture} m={m()} />
+            <Show when={m().status !== "streaming" && m().text}>
+              <BoutonCopier texte={() => m().text} libelle="Copier le message" />
+            </Show>
+          </span>
           <Show when={m().status === "streaming" && m().authorKind === "agent"}>
-            <button class="ghost small msg-stop" aria-label={`Arrêter ${m().authorName}`} onClick={() => props.sync.stop(m().authorId)}>
+            <button class="ghost small msg-stop" aria-label={`Arrêter ${m().authorName}`} onClick={() => (props.sync.stop(m().authorId), props.lecture.arreter())}>
               <Icone nom="stop" taille={16} />
               Arrêter
             </button>
@@ -411,6 +415,8 @@ export default function ChatPanel(props: {
     inserer,
     ouvrir: () => props.open || props.onToggle(),
   });
+  // Lire les messages à voix haute (docs/lecture.md), même panneau replié.
+  const lecture = creerLecture({ sync, agents: () => props.agents });
   const [ajout, setAjout] = createSignal(false);
   const [echecAjout, setEchecAjout] = createSignal<string | null>(null);
   const ajouter = async (harness: string) => {
@@ -586,6 +592,7 @@ export default function ChatPanel(props: {
           <Show when={props.agents.length > 0}>
             <AppelDuMicro projectId={sync.projectId} onOuvrir={props.onToggle} />
           </Show>
+          <BarreLecture l={lecture} projectId={sync.projectId} />
           <button class="icon chat-toggle" aria-label="Ouvrir la conversation" title="Ouvrir la conversation" onClick={props.onToggle}>
             <Icone nom="fil" taille={20} />
             <Show when={aVoir() > 0}>
@@ -642,7 +649,7 @@ export default function ChatPanel(props: {
               Canal
             </button>
             <Show when={thinking()}>
-              <button class="stop-all" aria-label="Tout arrêter" onClick={() => sync.stop()}>
+              <button class="stop-all" aria-label="Tout arrêter" onClick={() => (sync.stop(), lecture.arreter())}>
                 <Icone nom="stop" taille={16} />
                 Tout arrêter
               </button>
@@ -692,7 +699,7 @@ export default function ChatPanel(props: {
                     <Show when={jourChange(shown()[i() - 1]?.at, m().at, Date.now())}>
                       {(jour) => <div class="fil-jour etiquette">{jour()}</div>}
                     </Show>
-                    <Message m={m()} agents={mentionable()} sync={sync} permissions={permissionsFor(id)} canevas={props.canevas} />
+                    <Message m={m()} agents={mentionable()} sync={sync} permissions={permissionsFor(id)} canevas={props.canevas} lecture={lecture} />
                   </>
                 )}
               </Show>
@@ -708,6 +715,7 @@ export default function ChatPanel(props: {
               Derniers messages
             </button>
           </Show>
+          <BarreLecture l={lecture} projectId={sync.projectId} />
           {/* Sur téléphone, c'est au-dessus des vues (ProjectView). */}
           <Show when={!etroite()}>
             <AttentesFlux sync={sync} onVoir={props.onVoirFlux} />
@@ -834,7 +842,7 @@ export default function ChatPanel(props: {
                   onSend={() => void send()}
                   onFocus={() => input?.focus()}
                 />
-                <Conversation sync={sync} canal={current()} place={placeVoix} onReste={reprendre} />
+                <Conversation sync={sync} canal={current()} place={placeVoix} onReste={reprendre} lecture={lecture} />
                 <button
                   class="send primary"
                   aria-label="Envoyer"
