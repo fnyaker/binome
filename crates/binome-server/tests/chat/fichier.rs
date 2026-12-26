@@ -56,7 +56,7 @@ impl Env {
         (r.status().as_u16(), r.text().await.unwrap())
     }
 
-    async fn archiver(&self) {
+    pub(super) async fn archiver(&self) {
         let r = self
             .put_project(json!({ "agents": two_agents(), "archived": true }))
             .await;

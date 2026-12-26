@@ -43,6 +43,7 @@ mod code;
 mod coffre;
 mod connaissances;
 mod conversation;
+mod croquis;
 mod depot;
 mod documents;
 mod fichiers;
@@ -663,6 +664,7 @@ pub fn router(state: AppState) -> Router {
         )
         .merge(code::api::routes())
         .merge(connaissances::api::routes())
+        .merge(croquis::routes())
         .merge(documents::api::routes())
         .merge(depot::api::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))

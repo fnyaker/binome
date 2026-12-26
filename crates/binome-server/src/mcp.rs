@@ -183,6 +183,7 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(crate::code::outils::tool_list());
     tools.extend(crate::cartes::montrer::tool_list());
     tools.extend(crate::cartes::annotations::tool_list());
+    tools.extend(crate::croquis::tool_list());
     tools.extend(crate::connaissances::outils::tool_list());
     tools.extend(depot::tool_list());
     tools.extend(crate::flux::outils::tool_list());
@@ -197,7 +198,7 @@ fn tool_list(ordinary: bool) -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 68] = [
+const LIBELLES: [(&str, &str); 69] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -249,6 +250,7 @@ const LIBELLES: [(&str, &str); 68] = [
     ("montrer_fichier", "Te montre un fichier"),
     ("annotations", "Lit tes annotations"),
     ("repondre_annotation", "Répond à ton annotation"),
+    ("dessiner_croquis", "Dessine sur un croquis"),
     ("commiter", "Fait un commit"),
     ("pousser", "Pousse les commits"),
     ("etat_copie", "Regarde où en est sa copie"),
@@ -564,6 +566,7 @@ async fn call_tool(
             .or_else(|| crate::cartes::outils::call(room, agent_id, other, args))
             .or_else(|| crate::cartes::montrer::call(room, agent_id, other, args))
             .or_else(|| crate::cartes::annotations::call(room, agent_id, other, args))
+            .or_else(|| crate::croquis::call(room, agent_id, other, args))
             .or_else(|| crate::modeles::call(room, agent_id, other, args))
             .or_else(|| crate::bus::call(room, agent_id, other, args))
             .or_else(|| observations::call(room, agent_id, other, args))
@@ -840,10 +843,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 63);
-        assert_eq!(names(true).len(), 65);
-        assert_eq!(names(true)[..63], names(false)[..]);
-        assert_eq!(names(true)[63..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 64);
+        assert_eq!(names(true).len(), 66);
+        assert_eq!(names(true)[..64], names(false)[..]);
+        assert_eq!(names(true)[64..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[13..19],
             [
@@ -890,6 +893,7 @@ mod tests {
                 "montrer_fichier",
                 "annotations",
                 "repondre_annotation",
+                "dessiner_croquis",
                 "chercher",
                 "lire_source",
                 "retenir",
@@ -968,6 +972,7 @@ mod tests {
             "pousser",
             "montrer_fichier",
             "repondre_annotation",
+            "dessiner_croquis",
         ] {
             assert!(sans_demande(&format!("mcp__binome__{outil}")), "{outil}");
         }

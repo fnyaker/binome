@@ -42,6 +42,8 @@ mod bus;
 mod cartes;
 #[path = "chat/contexte.rs"]
 mod contexte;
+#[path = "chat/croquis.rs"]
+mod croquis;
 #[path = "chat/depot.rs"]
 mod depot;
 #[path = "chat/documents.rs"]
@@ -2376,6 +2378,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "montrer_fichier",
             "annotations",
             "repondre_annotation",
+            "dessiner_croquis",
             "chercher",
             "lire_source",
             "retenir",
@@ -3566,6 +3569,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "montrer_fichier",
             "annotations",
             "repondre_annotation",
+            "dessiner_croquis",
             "chercher",
             "lire_source",
             "retenir",
@@ -4656,6 +4660,7 @@ async fn the_tool_list_depends_on_the_role() {
         "montrer_fichier",
         "annotations",
         "repondre_annotation",
+        "dessiner_croquis",
         "chercher",
         "lire_source",
         "retenir",
