@@ -550,9 +550,13 @@ mod tests {
             .write(true)
             .open(b.d.path().join("a/vers/a"))
             .unwrap();
-        f.set_modified(date.unwrap()).unwrap();
+        let date = date.unwrap();
+        f.set_modified(date).unwrap();
         b.figer();
         assert_eq!(b.lu("a/vers/a").unwrap(), "un");
+        // Refait avec la date du projet : il n'y avait rien de plus récent.
+        let refait = b.d.path().join("a/vers/a").metadata().unwrap();
+        assert_eq!(refait.modified().unwrap(), date);
     }
 
     #[test]

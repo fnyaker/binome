@@ -240,7 +240,7 @@ impl Room {
             }
             Some(d.clone())
         });
-        let Some(d) = d.filter(|d| d.essayes > 0) else {
+        let Some(d) = d.filter(|d| d.essayes != 0) else {
             return;
         };
         self.mesurer_detection(&essai.version, &d);

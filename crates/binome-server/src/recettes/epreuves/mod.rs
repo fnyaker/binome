@@ -640,16 +640,21 @@ impl Room {
                 "Le flux « {flux} » travaille encore sur la dernière version montrée : attends qu'il ait fini."
             ));
         }
-        match v.tests.etat {
+        avant_envoi(&v)
+    }
+}
+
+/// La dernière version montrée laisse-t-elle partir le code ?
+fn avant_envoi(v: &VersionMontree) -> Result<Option<&'static str>, String> {
+    match v.tests.etat {
             EtatTests::EnCours => Err("Les tests complets de la dernière version montrée tournent encore : attends leur résultat, il t'arrivera dans le fil.".into()),
             EtatTests::Echoues => Err("Les tests complets de la dernière version montrée ont échoué : corrige, puis relance-les avec tester_version.".into()),
             _ if v.reculs_a_voir() => Err("Des tests ont été retirés ou changés depuis la dernière bonne version : l'humain doit l'accepter dans la carte Aperçu, ou remets-les.".into()),
-            EtatTests::Reussis if est_bonne(&v) => Ok(None),
+            EtatTests::Reussis if est_bonne(v) => Ok(None),
             _ if v.avis.is_none() => Ok(Some("Tu n'as pas encore donné ton avis sur la dernière version montrée.")),
-            _ if !est_bonne(&v) => Ok(Some("Tu as rejeté la dernière version montrée.")),
+            _ if !est_bonne(v) => Ok(Some("Tu as rejeté la dernière version montrée.")),
             _ => Ok(Some("La dernière version montrée n'a pas été testée jusqu'au bout.")),
         }
-    }
 }
 
 fn message(versions: &[VersionMontree]) -> ServerMsg {
@@ -773,6 +778,67 @@ mod tests {
         assert_eq!(dit(Coupes, None, true, true), "");
     }
 
+    #[test]
+    fn code_leaves_only_with_a_version_that_does_not_forbid_it() {
+        let v = |etat, choix| {
+            let mut v = version("v", choix);
+            v.tests.etat = etat;
+            avant_envoi(&v)
+        };
+        use EtatTests::{Absents, Echoues, EnCours, Reussis};
+        assert!(v(EnCours, Some("bon")).is_err() && v(Echoues, Some("bon")).is_err());
+        assert_eq!(v(Reussis, Some("bon")), Ok(None));
+        let note = |etat, choix| v(etat, choix).unwrap().unwrap();
+        assert!(note(Reussis, None).contains("pas encore donné ton avis"));
+        assert!(note(Reussis, Some("changer")).contains("Tu as rejeté"));
+        assert!(note(Absents, Some("bon")).contains("pas été testée"));
+    }
+
+    fn salle(d: &std::path::Path) -> Arc<Room> {
+        let store = binome_store::Store::open(d).unwrap();
+        let id = store.create_project("Appli").unwrap().id;
+        let recherche = binome_agents::Search::default();
+        let agents = binome_agents::Agents::with_search(d, recherche);
+        let etat = crate::AppState::with_agents(store, "jeton", agents);
+        etat.room(&id).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_picture_belongs_to_its_own_variant() {
+        let d = tempfile::tempdir().unwrap();
+        let salle = salle(d.path());
+        let mut v = version("v", None);
+        v.variantes = ["claire", "sombre"]
+            .map(|id| serde_json::from_value(json!({ "id": id, "nom": id, "chemin": "" })).unwrap())
+            .into();
+        // Rangée une première fois : son dossier existe.
+        salle.changer_epreuves(|t| t.versions = Some(vec![v]));
+        salle.garder_image("sombre", b"png");
+        let v = salle.epreuves(|t| t.versions()[0].clone());
+        let images = [v.image, v.variantes[0].image, v.variantes[1].image];
+        assert_eq!(images, [false, false, true]);
+    }
+
+    #[tokio::test]
+    async fn an_opinion_is_about_its_own_application() {
+        let d = tempfile::tempdir().unwrap();
+        let salle = salle(d.path());
+        let mut autre = version("autre", None);
+        autre.recette = "montrer-site".into();
+        salle.epreuves(|t| t.versions = Some(vec![autre, version("v", None)]));
+        let a_voir = || salle.version_a_voir("montrer").map(|v| v.id);
+        assert_eq!(a_voir().as_deref(), Some("v"));
+        let non = Reponse {
+            choix: ChoixAvis::Changer,
+            variante: None,
+            bug: false,
+        };
+        salle.juger_versions("montrer", non, "").await;
+        let v = salle.epreuves(|t| t.versions().clone());
+        assert!(v[0].avis.is_none() && v[1].avis.is_some());
+        assert_eq!(a_voir(), None);
+    }
+
     /// Une exécution qui ne finit pas toute seule.
     fn sans_fin() -> Arc<Execution> {
         let d = serde_json::from_value(json!({ "commande": "x" })).unwrap();
@@ -782,12 +848,7 @@ mod tests {
     #[tokio::test]
     async fn closing_binome_waits_for_the_tests_and_the_defects() {
         let d = tempfile::tempdir().unwrap();
-        let store = binome_store::Store::open(d.path()).unwrap();
-        let id = store.create_project("Appli").unwrap().id;
-        let recherche = binome_agents::Search::default();
-        let agents = binome_agents::Agents::with_search(d.path(), recherche);
-        let etat = crate::AppState::with_agents(store, "jeton", agents);
-        let salle = etat.room(&id).unwrap();
+        let salle = salle(d.path());
         assert!(salle.epreuves_en_cours().is_empty());
         let (tests, essai) = (sans_fin(), sans_fin());
         salle.epreuves(|t| {
