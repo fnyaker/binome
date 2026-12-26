@@ -24,7 +24,7 @@ pub(super) const DELAI: Duration = Duration::from_secs(120);
 /// Un envoi vers le distant.
 pub(super) const DELAI_ENVOI: Duration = Duration::from_secs(600);
 /// La sortie d'une commande se lit jusqu'à 16 Mio.
-pub(super) const SORTIE_MAX: usize = 16 * 1024 * 1024;
+pub(super) const SORTIE_MAX: usize = 16_777_216;
 /// Et ce qu'elle dit de ses erreurs, jusqu'à 64 Kio.
 const ERREUR_MAX: usize = 65_536;
 
@@ -580,5 +580,21 @@ mod tests {
         assert_eq!(vaut("GIT_TERMINAL_PROMPT"), "0");
         assert_eq!(vaut("GIT_ASKPASS"), "");
         assert_eq!(c.as_std().get_current_dir(), Some(d.path()));
+    }
+
+    #[tokio::test]
+    async fn a_program_killed_from_outside_has_no_code_of_its_own() {
+        let s = executer(sh("kill -9 $$"), &[], None, 10, DELAI)
+            .await
+            .unwrap();
+        assert_eq!(s.code, -1);
+    }
+
+    #[tokio::test]
+    async fn a_stopped_container_is_removed() {
+        let d = tempfile::tempdir().unwrap();
+        let temoin = d.path().join("retire");
+        retirer(sh(&format!("touch '{}'", temoin.display()))).await;
+        assert!(temoin.exists());
     }
 }

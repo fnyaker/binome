@@ -50,7 +50,7 @@ impl Room {
         // La surveillance du code suit les cartes Code et Fichier.
         if changees.iter().any(|(_, c, _)| c.manifeste.suit_le_code()) {
             self.chat().code().carte(true);
-        } else if partie && self.chat().code().a_une_carte() {
+        } else if partie {
             self.regler_code();
         }
         for (id, carte, creee) in changees {

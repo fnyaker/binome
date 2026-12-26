@@ -430,7 +430,7 @@ fn the_disk_is_read_inside_the_project_only() {
     assert_eq!(lu("rien"), Contenu::Absent);
     assert_eq!(lu("dossier"), Contenu::Illisible);
     assert_eq!(lu("gros"), Contenu::Illisible);
-    assert!(matches!(lu("limite"), Contenu::Texte(_)));
+    assert_eq!(lu("limite"), Contenu::Texte("l".repeat(TEXTE_MAX)));
     assert_eq!(Contenu::de(vec![b'a'; TEXTE_MAX + 1]), Contenu::Illisible);
     // Un contenu qui ne se montre pas cache l'autre côté aussi.
     let texte = || Contenu::Texte("t".into());
@@ -1362,6 +1362,11 @@ async fn flows_judge_what_leaves_before_the_human() {
         e.starts_with("Le flux « Garde » refuse cet envoi. .|origin|main|"),
         "{e}"
     );
+    let fichiers = e.split('|').nth(4).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(fichiers).unwrap(),
+        json!(["a.txt", "é b.txt"])
+    );
     for attendu in [
         format!("{id} Deux").as_str(),
         "a.txt",
@@ -1403,8 +1408,10 @@ async fn an_agent_does_not_wait_for_a_long_review() {
         json!({ "nom": "Relit", "sorte": "script", "params": { "langage": "shell", "code": code } }),
     );
     let court = Duration::from_millis(100);
-    let dit = outils::pousser(&b.salle, "a1", &LOCALE, court)
+    let envoi = outils::pousser(&b.salle, "a1", &LOCALE, court);
+    let dit = tokio::time::timeout(Duration::from_secs(20), envoi)
         .await
+        .expect("l'agent n'attend pas")
         .unwrap();
     assert!(
         dit.starts_with("Des flux de travail relisent « main »"),
@@ -1430,4 +1437,20 @@ async fn an_agent_does_not_wait_for_a_long_review() {
     let (_, rendu) = valider(&b, "autoriser", fin).await;
     assert_eq!(rendu.unwrap(), "prévenu");
     assert_eq!(b.git_dans(&distant, &["rev-parse", "main"]), id);
+}
+
+#[test]
+fn a_content_cut_short_is_not_shown() {
+    let lu = |code: i32, coupee: bool| {
+        blob(Some(&Sortie {
+            code,
+            coupee,
+            sortie: "a".into(),
+            erreur: String::new(),
+        }))
+    };
+    assert_eq!(lu(0, false), Contenu::Texte("a".into()));
+    assert_eq!(lu(0, true), Contenu::Illisible);
+    assert_eq!(lu(1, false), Contenu::Absent);
+    assert_eq!(blob(None), Contenu::Absent);
 }

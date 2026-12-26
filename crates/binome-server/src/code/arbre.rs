@@ -120,9 +120,7 @@ impl Arbre {
 
 /// Un nom qu'un [`Chemin`](binome_core::fichiers::Chemin) sait écrire.
 fn est_nom(nom: &str) -> bool {
-    ![".", ".."].contains(&nom)
-        && nom.trim() == nom
-        && !nom.contains(|c: char| c == '\\' || c.is_control())
+    nom.trim() == nom && !nom.contains(|c: char| c == '\\' || c.is_control())
 }
 
 /// Les noms d'un dossier ouvert, triés ; ceux que Binome ne sait pas écrire
@@ -130,7 +128,13 @@ fn est_nom(nom: &str) -> bool {
 fn noms(ici: &OwnedFd) -> io::Result<Vec<String>> {
     let mut out: Vec<String> = rustix::fs::Dir::read_from(ici)?
         .filter_map(Result::ok)
-        .filter_map(|e| e.file_name().to_str().ok().map(String::from))
+        .filter_map(|e| {
+            // Le dossier lui-même et celui qui le contient : jamais parcourus.
+            if matches!(e.file_name().to_bytes(), b"." | b"..") {
+                return None;
+            }
+            e.file_name().to_str().ok().map(String::from)
+        })
         .filter(|n| est_nom(n))
         .collect();
     out.sort();

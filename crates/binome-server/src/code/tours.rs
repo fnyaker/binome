@@ -331,7 +331,7 @@ impl EnTour {
         {
             t.message = Some(message.to_string());
         }
-        let depart = mesure::nanos(SystemTime::now()) - PAS;
+        let depart = mesure::nanos(SystemTime::now()).saturating_sub(PAS);
         self.code.depart.fetch_min(depart, Ordering::AcqRel);
         self.parti = true;
     }
