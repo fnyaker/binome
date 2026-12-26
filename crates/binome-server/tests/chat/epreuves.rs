@@ -1042,3 +1042,33 @@ async fn the_chain_finds_the_known_bugs_of_a_sample_project() {
     let d = e.attendre_detection("finie").await;
     assert_eq!((&d["essayes"], survivants(&d).len()), (&json!(5), 0));
 }
+
+#[tokio::test]
+async fn nothing_to_try_is_only_said_when_asked() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    let mut c = e.join("Maître").await;
+    e.montree().await;
+    e.recettes(json!({
+        "montrer": { "commande": "exec node appli.js", "serveur": true, "recharge": "main" },
+        "tester": { "commande": "true" },
+    }));
+    // D'abord sans Git, puis sans ligne de code changée.
+    for raison in ["Git", "Rien à essayer"] {
+        e.ok("a1", "demander_avis", json!({})).await;
+        e.attendre_tests("reussis").await;
+        c.send(avis("bon")).await;
+        e.attendre_versions("bonne", |v| v[0]["avis"]["choix"] == "bon")
+            .await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(e.montrees()[0]["detection"], Value::Null, "{raison}");
+        assert_eq!(e.eprouver().await.0, 202);
+        let d = e.attendre_detection("absente").await;
+        assert!(d["raison"].as_str().unwrap().contains(raison), "{d}");
+        let git = std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(e.travail())
+            .status();
+        assert!(git.unwrap().success());
+        std::fs::write(e.travail().join(".git/info/exclude"), "appli.js\n").unwrap();
+    }
+}

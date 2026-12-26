@@ -15,6 +15,7 @@ Agents et modèles [agents, agent]
   Tests complets d'une version montrée | aperçu arrière-plan épreuve copie
   Versions montrées en attente de ton avis | aperçu file limite
   Te demander avant de retirer ou changer un test | qualité garde affaiblir supprimer
+  Minutes données à éprouver les tests d'une bonne version | qualité défauts mutation
 Sécurité et conteneurs [securite, bouclier]
   Approbation : Autorisation du harness | permission autoriser demander
   Approbation : Suppression | permission autoriser demander
@@ -103,6 +104,7 @@ Agents et modèles [agents, agent]
   Tests complets d'une version montrée | aperçu arrière-plan épreuve copie
   Versions montrées en attente de ton avis | aperçu file limite
   Te demander avant de retirer ou changer un test | qualité garde affaiblir supprimer
+  Minutes données à éprouver les tests d'une bonne version | qualité défauts mutation
 Sécurité et conteneurs [securite, bouclier]
   Approbation : Autorisation du harness | permission autoriser demander
   Approbation : Suppression | permission autoriser demander
@@ -224,6 +226,7 @@ Comportement [comportement, reglages]
   Tests complets d'une version montrée | hériter remplacer
   Versions montrées en attente de ton avis | hériter remplacer
   Te demander avant de retirer ou changer un test | hériter remplacer
+  Minutes données à éprouver les tests d'une bonne version | hériter remplacer
   Flux en même temps | hériter remplacer
   Durée d'une étape (minutes) | hériter remplacer
   Durée d'un flux (minutes) | hériter remplacer

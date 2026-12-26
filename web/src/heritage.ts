@@ -58,6 +58,7 @@ export type Cle =
   | "previewTests"
   | "previewPending"
   | "testsGuard"
+  | "defectMinutes"
   | "flowLimit"
   | "flowStepMinutes"
   | "flowMinutes"
@@ -194,6 +195,7 @@ export const REGLAGES: Reglage[] = [
   { cle: "previewTests", libelle: "Tests complets d'une version montrée", agent: false, sorte: "choix", choix: DEPARTS_TESTS },
   { cle: "previewPending", libelle: "Versions montrées en attente de ton avis", agent: false, sorte: "nombre", min: 1 },
   { cle: "testsGuard", libelle: "Te demander avant de retirer ou changer un test", agent: false, sorte: "case" },
+  { cle: "defectMinutes", libelle: "Minutes données à éprouver les tests d'une bonne version", agent: false, sorte: "nombre", min: 0 },
   // Un flux est au projet, même quand un agent le lance (docs/flux.md).
   { cle: "flowLimit", libelle: "Flux en même temps", agent: false, sorte: "nombre", min: 1 },
   { cle: "flowStepMinutes", libelle: "Durée d'une étape (minutes)", agent: false, sorte: "nombre", min: 1 },
@@ -229,7 +231,7 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
     cles: ["voicePause", "voiceDelay", "voiceCondenser", "voiceBusy", "voiceSensitivity"],
   },
   { titre: "Images et captures", cles: ["imageMaxMb", "imageMaxCount", "clipSeconds", "clipFrames"] },
-  { titre: "Versions montrées", cles: ["previewFirst", "previewTests", "previewPending", "testsGuard"] },
+  { titre: "Versions montrées", cles: ["previewFirst", "previewTests", "previewPending", "testsGuard", "defectMinutes"] },
   { titre: "Flux", cles: ["flowLimit", "flowStepMinutes", "flowMinutes", "flowDepth", "flowHistory"] },
   { titre: "Sauvegardes", cles: ["backupEvery", "backupFiles"] },
 ];
@@ -356,6 +358,7 @@ const CHAMPS = [
   "previewTests",
   "previewPending",
   "testsGuard",
+  "defectMinutes",
   "flowLimit",
   "flowStepMinutes",
   "flowMinutes",

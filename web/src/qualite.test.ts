@@ -10,6 +10,8 @@ const mesure = (m: Partial<Mesure> = {}): Mesure => ({
   tests: 3,
   creux: 1,
   instable: false,
+  defauts: 0,
+  survivants: 0,
   ...m,
 });
 const bug = (b: Partial<Bug> = {}): Bug => ({ id: "b", quand: "", resume: "x", genre: "inconnu", test: "", ...b });
@@ -33,23 +35,25 @@ describe("la qualité des tests", () => {
     );
   });
 
-  it("se résume en quatre chiffres", () => {
+  it("se résume en cinq chiffres", () => {
     const vus = (q: Parameters<typeof chiffres>[0]) => chiffres(q).map((c) => [c.nom, c.valeur, c.detail]);
     expect(vus({ mesures: [], bugs: [] })).toEqual([
       ["Tests", "?", "jamais lancés"],
       ["Semblent creux", "?", "ne vérifient rien"],
+      ["Défauts attrapés", "?", "pas encore essayé"],
       ["Résultats instables", "0", "sur 0 passage"],
       ["Bugs échappés", "0", "aucun signalé"],
     ]);
-    const mesures = [mesure({ instable: true }), ...Array.from({ length: BARRES_MAX - 1 }, () => mesure()), mesure({ instable: true, tests: 5, creux: 2 })];
+    const mesures = [mesure({ instable: true }), mesure({ defauts: 5, survivants: 2 }), ...Array.from({ length: BARRES_MAX - 2 }, () => mesure()), mesure({ instable: true, tests: 5, creux: 2 })];
     expect(vus({ mesures, bugs: [bug(), bug({ test: "t" })] })).toEqual([
       ["Tests", "5", "Réussis en 12 s, autre résultat sur le même code"],
       ["Semblent creux", "2", "ne vérifient rien"],
+      ["Défauts attrapés", "3 sur 5", "glissés dans le code changé"],
       ["Résultats instables", "1", "sur 40 passages"],
       ["Bugs échappés", "2", "dont 1 sans test"],
     ]);
-    expect(vus({ mesures: [mesure()], bugs: [] })[2][2]).toBe("sur 1 passage");
-    expect(vus({ mesures: [], bugs: [bug({ test: "t" })] })[3]).toEqual(["Bugs échappés", "1", "attrapés par un test depuis"]);
+    expect(vus({ mesures: [mesure()], bugs: [] })[3][2]).toBe("sur 1 passage");
+    expect(vus({ mesures: [], bugs: [bug({ test: "t" })] })[4]).toEqual(["Bugs échappés", "1", "attrapés par un test depuis"]);
   });
 
   it("montre les durées en barres", () => {

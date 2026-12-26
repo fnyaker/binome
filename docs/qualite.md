@@ -37,18 +37,41 @@ Dans « À changer », coche « C'est un bug » : l'agent doit d'abord écrire u
 qui échoue à cause de lui, puis corriger, puis appeler `noter_bug` avec le nom du
 test et ce qui avait manqué (exemple, valeur limite, parcours, image, délai…).
 
-## 4. La carte Qualité
+## 4. Ce que les tests attrapent
+
+Quand tu as trouvé une version bonne et que ses tests ont réussi, Binome glisse
+de petits défauts dans les lignes de code changées depuis le dernier commit, un à
+la fois, sur la copie figée : `>=` devient `>`, `+` devient `-`, `true` devient
+`false`. Les tests repartent à chaque fois. Un défaut qu'aucun test ne voit
+s'affiche dans la carte Aperçu et revient à l'agent, qui écrit le test manquant.
+Le projet lui-même n'est jamais touché.
+
+- **De lui-même** : en conteneur seulement, pendant 5 minutes au plus. Réglage
+  « Minutes données à éprouver les tests d'une bonne version »
+  (`defectMinutes`, 0 à 120, 0 : jamais, application puis projet).
+- **À ta demande** : « Éprouver les tests ». Sans conteneur, le code abîmé tourne
+  sur ton PC, c'est donc toujours toi qui décides.
+- Le temps se répartit : un défaut par ligne d'abord, sur des lignes éloignées,
+  50 au plus. Des tests plus longs que le temps donné ne s'éprouvent pas.
+- Un défaut qui fait durer les tests plus de trois fois leur durée, ou qui ne
+  compile pas, compte comme attrapé.
+- Il faut un dépôt Git, pour savoir ce qui a changé. Les fichiers de tests, et
+  les tests au bas d'un fichier Rust, ne reçoivent pas de défaut.
+- « Arrêter les tests », une version plus récente ou un rejet arrêtent l'essai.
+
+## 5. La carte Qualité
 
 « + Modèle » puis « Qualité » (`manifeste.qualite`). Une par projet suffit. Elle
-montre le nombre de tests, ceux qui semblent creux, les résultats instables, les
+montre le nombre de tests, ceux qui semblent creux, les défauts attrapés, les résultats instables, les
 bugs échappés, la durée des 40 derniers passages, et ce qui manquait le plus aux
 tests. Elle se met à jour seule.
 
-## 5. Rangement et API
+## 6. Rangement et API
 
 `<projet>/apercus/qualite.json` (300 passages et 300 bugs au plus) et
 `<projet>/apercus/tests.json` (les tests de référence). Ils n'entrent pas dans
 les sauvegardes, comme les versions montrées.
 
 - `GET /api/projects/{id}/qualite` : `{ mesures, bugs }` ;
-- `POST /api/projects/{id}/apercus/{version}/accepter` : « C'est voulu ».
+- `POST /api/projects/{id}/apercus/{version}/accepter` : « C'est voulu » ;
+- `POST /api/projects/{id}/apercus/{version}/eprouver` : « Éprouver les tests ».

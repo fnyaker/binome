@@ -126,6 +126,7 @@ export interface Overrides {
   previewTests?: PreviewTests | null;
   previewPending?: number | null;
   testsGuard?: boolean | null;
+  defectMinutes?: number | null;
   /** Flux de travail, projet seulement (docs/flux.md). */
   flowLimit?: number | null;
   flowStepMinutes?: number | null;
@@ -368,6 +369,8 @@ export interface Settings {
   previewPending: number;
   /** Des tests retirés ou changés attendent l'accord de l'humain (docs/qualite.md). */
   testsGuard: boolean;
+  /** De petits défauts glissés dans le code changé ; 0 : à la demande seulement. */
+  defectMinutes: number;
   /** Flux de travail (docs/flux.md). */
   flowLimit: number;
   flowStepMinutes: number;
@@ -869,6 +872,8 @@ export const apercusApi = {
   arreter: (projet: string) => appelCarte<void>(routeApercus(projet, "tests/arreter"), {}),
   /** Les tests retirés ou changés de cette version sont voulus. */
   accepter: (projet: string, version: string) => appelCarte<void>(routeApercus(projet, `${version}/accepter`), {}),
+  /** Glisse de petits défauts dans la copie, pour voir si les tests les attrapent. */
+  eprouver: (projet: string, version: string) => appelCarte<void>(routeApercus(projet, `${version}/eprouver`), {}),
   /** Ce que valent les tests, dans le temps (docs/qualite.md). */
   qualite: (projet: string) => call<Qualite>(`/api/projects/${encodeURIComponent(projet)}/qualite`),
   journal: async (projet: string, version: string) => {

@@ -43,6 +43,7 @@ const APPLICATION: Rubrique[] = [
       { nom: "Tests complets d'une version montrée", mots: "aperçu arrière-plan épreuve copie" },
       { nom: "Versions montrées en attente de ton avis", mots: "aperçu file limite" },
       { nom: "Te demander avant de retirer ou changer un test", mots: "qualité garde affaiblir supprimer" },
+      { nom: "Minutes données à éprouver les tests d'une bonne version", mots: "qualité défauts mutation" },
     ],
   },
   {

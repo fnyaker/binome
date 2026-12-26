@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type EtatTests, type Variante, type VersionMontree, aChoisir, avant, boutonTests, cheminDe, direAvis, direReculs, direTests, motTests, prete, reculsAVoir, versionsDe } from "./montrees";
+import { type EtatTests, type Variante, type VersionMontree, aChoisir, avant, boutonTests, cheminDe, type Detection, aEprouver, direAvis, direDetection, direReculs, direTests, motTests, prete, reculsAVoir, versionsDe } from "./montrees";
 
 const version = (id: string, v: Partial<VersionMontree> = {}): VersionMontree => ({
   id,
@@ -17,6 +17,7 @@ const version = (id: string, v: Partial<VersionMontree> = {}): VersionMontree =>
   reculsVus: false,
   creux: [],
   nombre: 0,
+  detection: null,
   ...v,
 });
 const avis = (choix: "bon" | "changer" | "annuler") => ({ choix, texte: "", quand: "" });
@@ -48,6 +49,40 @@ describe("les versions montrées", () => {
       "a.py Vérification retirée ou changée v",
       "a.py Vérification retirée ou changée w",
     ]);
+  });
+
+  it("se mettent à l'épreuve", () => {
+    const d = (x: Partial<Detection>): Detection => ({ etat: "finie", prevus: 3, essayes: 3, survivants: [], raison: "", ...x });
+    const defaut = { fichier: "a.py", ligne: 1, avant: "a", apres: "b" };
+    expect(
+      [
+        d({ etat: "en-cours", prevus: 0, essayes: 0 }),
+        d({ etat: "en-cours", essayes: 1 }),
+        d({ etat: "coupee" }),
+        d({ etat: "absente", raison: "pas de Git." }),
+        d({}),
+        d({ essayes: 1 }),
+        d({ survivants: [defaut] }),
+        d({ survivants: [defaut, defaut] }),
+      ].map(direDetection),
+    ).toEqual([
+      "Les tests vont être mis à l'épreuve…",
+      "Les tests sont mis à l'épreuve : 1 sur 3 petits défauts.",
+      "La mise à l'épreuve des tests est arrêtée.",
+      "Tests pas mis à l'épreuve : pas de Git.",
+      "Les tests attrapent les 3 petits défauts glissés dans les lignes changées.",
+      "Les tests attrapent le petit défaut glissé dans les lignes changées.",
+      "Les tests laissent passer 1 petit défaut sur 3.",
+      "Les tests laissent passer 2 petits défauts sur 3.",
+    ]);
+    const v = version("1", tests("reussis"));
+    expect(
+      [
+        v,
+        version("1", tests("echoues")),
+        ...(["en-cours", "finie", "coupee", "absente"] as const).map((etat) => ({ ...v, detection: d({ etat }) })),
+      ].map(aEprouver),
+    ).toEqual([true, false, false, false, true, true]);
   });
 
   it("disent où en sont leurs tests", () => {

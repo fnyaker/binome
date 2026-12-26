@@ -206,6 +206,14 @@ export default function SettingsDialog(props: { onClose: () => void }) {
             />
           )}
         </Ligne>
+        <Ligne
+          nom="Minutes données à éprouver les tests d'une bonne version"
+          aide="Binome glisse de petits défauts dans une copie du code changé, et signale ceux qu'aucun test ne voit. De lui-même en conteneur seulement ; 0 : seulement quand tu le demandes."
+        >
+          {(l) => (
+            <Nombre {...l} min={0} max={120} valeur={s().defectMinutes} onChange={(n) => save({ ...s(), defectMinutes: n })} />
+          )}
+        </Ligne>
       </Groupe>
     </>
   );

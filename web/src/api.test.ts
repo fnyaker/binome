@@ -194,6 +194,7 @@ describe("réglages et suppression", () => {
   previewTests: "now",
   previewPending: 1,
   testsGuard: true,
+  defectMinutes: 5,
   flowLimit: 3,
   flowStepMinutes: 10,
   flowMinutes: 60,
@@ -469,10 +470,12 @@ describe("cartes", () => {
     await api.apercus.tester("p1", "v1");
     await api.apercus.arreter("p1");
     await api.apercus.accepter("p1", "v1");
+    await api.apercus.eprouver("p1", "v1");
     expect(envois.mock.calls.map(([url, init]) => [url, init.method, init.body])).toEqual([
       ["/api/projects/p1/apercus/v1/tester", "POST", "{}"],
       ["/api/projects/p1/apercus/tests/arreter", "POST", "{}"],
       ["/api/projects/p1/apercus/v1/accepter", "POST", "{}"],
+      ["/api/projects/p1/apercus/v1/eprouver", "POST", "{}"],
     ]);
     const qualite = vi.fn(async (_url: string) => new Response('{"mesures":[],"bugs":[]}', { status: 200 }));
     vi.stubGlobal("fetch", qualite);

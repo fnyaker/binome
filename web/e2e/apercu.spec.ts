@@ -1,4 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -362,10 +363,12 @@ test("un test changé attend l'accord de l'humain, et la carte Qualité garde l'
       version: 1,
       recettes: {
         montrer: { commande: "exec python3 -m http.server $PORT --bind 127.0.0.1", serveur: true },
-        tester: { commande: "sleep 1.2; grep -q casse index.html && exit 1; exit 0" },
+        tester: { commande: "sleep 1.2; grep -q casse index.html && exit 1; grep -q 'age >= 18' calcul.py" },
       },
     }),
   );
+  ecrire("calcul.py", "majeur = age >= 18\nremise = prix * 2\n");
+  execFileSync("git", ["init", "-q"], { cwd: join(DATA, id, "espace-agents") });
   const avis = carte.getByRole("region", { name: "Ton avis" });
   const tests = carte.getByRole("region", { name: "Tests complets" });
   const montrer = async (question: string) => {
@@ -378,6 +381,11 @@ test("un test changé attend l'accord de l'humain, et la carte Qualité garde l'
   await montrer("Première ?");
   await avis.getByRole("button", { name: "Bon", exact: true }).click();
   await expect(tests).toContainText("Prête à commiter", { timeout: 15_000 });
+
+  // Bonne : Binome glisse de petits défauts, et dit celui qu'aucun test ne voit.
+  const epreuve = tests.getByRole("group", { name: "Tests mis à l'épreuve" });
+  await expect(epreuve).toContainText("laissent passer 1 petit défaut sur 2", { timeout: 20_000 });
+  await expect(epreuve).toContainText("remise = prix / 2");
 
   // La valeur attendue a changé : l'humain le voit avant que ce soit prêt.
   ecrire("test_total.py", "def test_total():\n    assert total() == 13\n\ndef test_vide():\n    total()\n");
@@ -407,6 +415,7 @@ test("un test changé attend l'accord de l'humain, et la carte Qualité garde l'
   await expect(qualite.getByRole("list").first().getByRole("listitem")).toHaveCount(3);
   await expect(qualite.getByRole("img", { name: "Échoués" })).toHaveCount(1);
   await expect(qualite).toContainText("test_total.py : def test_vide()");
+  await expect(qualite).toContainText("1 sur 2");
   await expect(qualite).toContainText("Le total a disparu.");
   await expect(qualite).toContainText("pas encore de test");
   // L'agent note le test : la carte le dit sans qu'on y touche.

@@ -22,6 +22,8 @@ use crate::recettes::execution::{self, Etat, Execution};
 /// Au plus tant de défauts essayés, et de fichiers changés regardés.
 const DEFAUTS_MAX: usize = 50;
 pub(super) const FICHIERS_MAX: usize = 50;
+/// Quand aucune ligne changée ne se prête à un défaut.
+const RIEN: &str = "Rien à essayer dans les lignes changées depuis le dernier commit.";
 /// Un défaut peut faire tourner les tests sans fin : au-delà de trois fois leur
 /// durée et de ce délai, il est attrapé.
 const MARGE: Duration = Duration::from_secs(5);
@@ -143,7 +145,7 @@ impl Room {
         tokio::spawn(async move {
             let Some(room) = me.upgrade() else { return };
             if let Ok(Some(_)) = room.chat().moteur_des_recettes(Some(&agent)).await
-                && let Err(e) = room.lancer_detection(&id, minutes)
+                && let Err(e) = room.lancer_detection(&id, minutes, true)
             {
                 tracing::debug!("tests non éprouvés : {e}");
             }
@@ -154,10 +156,10 @@ impl Room {
     pub(super) fn eprouver(&self, id: &str) -> Result<(), String> {
         let regle = self.chat().effective_project().map(|p| p.defect_minutes);
         let minutes = regle.filter(|m| *m > 0).unwrap_or(DEFECT_MINUTES.defaut);
-        self.lancer_detection(id, minutes)
+        self.lancer_detection(id, minutes, false)
     }
 
-    fn lancer_detection(&self, id: &str, minutes: u32) -> Result<(), String> {
+    fn lancer_detection(&self, id: &str, minutes: u32, seul: bool) -> Result<(), String> {
         if self.lecture_seule() {
             return Err("Le projet est ouvert en lecture seule.".into());
         }
@@ -170,6 +172,9 @@ impl Room {
             let avant = t.avant.clone().filter(|(v, _)| v == id);
             let (_, avant) =
                 avant.ok_or("Le code de cette version n'est plus là : relance ses tests.")?;
+            if seul && avant.is_err() {
+                return Err("Sans dépôt Git, rien ne dit ce qui a changé.");
+            }
             if t.eprouvee.is_some() {
                 return Err("Ses tests sont déjà à l'épreuve.");
             }
@@ -194,6 +199,7 @@ impl Room {
                 duree: v.tests.duree.unwrap_or_default(),
                 budget: Duration::from_secs(60 * u64::from(minutes)),
                 arret: Arc::clone(&arret),
+                seul,
             };
             t.eprouvee = Some(Eprouvee {
                 version: id.into(),
@@ -222,6 +228,10 @@ impl Room {
         let d = self.changer_epreuves(|t| {
             t.la_mienne(&essai.arret)?;
             t.eprouvee = None;
+            if essai.seul && fini.as_ref().is_err_and(|r| r == RIEN) {
+                t.trouver(&essai.version)?.detection = None;
+                return None;
+            }
             let d = t.detection(&essai.version)?;
             d.etat = EtatDetection::Finie;
             if let Err(raison) = fini {
@@ -251,6 +261,8 @@ struct Essai {
     duree: f64,
     budget: Duration,
     arret: Arc<AtomicBool>,
+    /// Personne ne l'a demandé : n'avoir rien à essayer ne se dit pas.
+    seul: bool,
 }
 
 impl Essai {
@@ -269,7 +281,7 @@ impl Essai {
         let prets = tokio::task::spawn_blocking(move || preparer(&cible, &avant, max));
         let prets = prets.await.map_err(|e| e.to_string())??;
         if prets.is_empty() {
-            return Err("Rien à essayer dans les lignes changées depuis le dernier commit.".into());
+            return Err(RIEN.into());
         }
         self.noter(me, |d| d.prevus = prets.len() as u32);
         for d in prets {

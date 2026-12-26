@@ -3,7 +3,7 @@ import { Portal } from "solid-js/web";
 
 import { api } from "../api";
 import { errorText } from "../dossiers";
-import { type VersionMontree, avant, boutonTests, direAvis, direReculs, direTests, motTests, prete, reculsAVoir } from "../montrees";
+import { type VersionMontree, avant, boutonTests, aEprouver, direAvis, direDetection, direReculs, direTests, motTests, prete, reculsAVoir } from "../montrees";
 import { ilYA } from "../quand";
 import Modal from "./Modal";
 
@@ -56,7 +56,16 @@ export default function ApercuTests(props: { projet: string; version: VersionMon
                   </button>
                 )}
               </Show>
-              <Show when={etat() === "en-cours"}>
+              <Show when={aEprouver(props.version)}>
+                <button
+                  class="small ghost"
+                  title="Glisse de petits défauts dans une copie du code changé et relance les tests à chaque fois. Sans conteneur, ce code abîmé tourne sur ton PC."
+                  onClick={() => void agir(() => api.apercus.eprouver(props.projet, props.version.id))}
+                >
+                  Éprouver les tests
+                </button>
+              </Show>
+              <Show when={etat() === "en-cours" || props.version.detection?.etat === "en-cours"}>
                 <button class="small ghost" onClick={() => void agir(() => api.apercus.arreter(props.projet))}>
                   Arrêter les tests
                 </button>
@@ -83,6 +92,27 @@ export default function ApercuTests(props: { projet: string; version: VersionMon
           </Show>
           <Show when={journal() !== null}>
             <pre class="mono small" aria-label="Journal des tests">{journal() || "Rien d'écrit pour l'instant."}</pre>
+          </Show>
+          <Show when={props.version.detection}>
+            {(d) => (
+              <div class="apercu-reculs" role="group" aria-label="Tests mis à l'épreuve">
+                <p class="small">{direDetection(d())}</p>
+                <Show when={d().survivants.length}>
+                  <ul class="small" role="list">
+                    <For each={d().survivants}>
+                      {(x) => (
+                        <li>
+                          <span class="muted">{x.fichier}, ligne {x.ligne} : aucun test ne voit que</span>
+                          <code class="mono">{x.avant}</code>
+                          <span class="muted">est devenu</span>
+                          <code class="mono">{x.apres}</code>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </Show>
+              </div>
+            )}
           </Show>
           <Show when={reculsAVoir(props.version)}>
             <div class="apercu-reculs" role="group" aria-label="Tests retirés ou changés">

@@ -23,6 +23,23 @@ export interface Recul {
   verifications: string[];
 }
 
+/** Un petit défaut glissé dans une ligne changée. */
+export interface Defaut {
+  fichier: string;
+  ligne: number;
+  avant: string;
+  apres: string;
+}
+
+export interface Detection {
+  etat: "en-cours" | "finie" | "coupee" | "absente";
+  prevus: number;
+  essayes: number;
+  /** Ceux qu'aucun test n'a vus. */
+  survivants: Defaut[];
+  raison: string;
+}
+
 /** Une version montrée, telle que le moteur l'envoie. */
 export interface VersionMontree {
   id: string;
@@ -53,11 +70,38 @@ export interface VersionMontree {
   /** Les tests qui semblent ne rien vérifier. */
   creux: string[];
   nombre: number;
+  /** Ce que les tests attrapent, une fois éprouvés. */
+  detection: Detection | null;
 }
 
 /** Les versions d'une application, la plus récente d'abord. */
 export const versionsDe = (versions: VersionMontree[], recette: string): VersionMontree[] =>
   versions.filter((v) => v.recette === recette);
+
+const petits = (n: number) => (n > 1 ? `${n} petits défauts` : "1 petit défaut");
+
+/** Où en est l'essai des petits défauts, en une phrase. */
+export function direDetection(d: Detection): string {
+  const rates = d.survivants.length;
+  switch (d.etat) {
+    case "en-cours":
+      return d.prevus
+        ? `Les tests sont mis à l'épreuve : ${d.essayes} sur ${petits(d.prevus)}.`
+        : "Les tests vont être mis à l'épreuve…";
+    case "coupee":
+      return "La mise à l'épreuve des tests est arrêtée.";
+    case "absente":
+      return `Tests pas mis à l'épreuve : ${d.raison}`;
+    case "finie":
+      return rates
+        ? `Les tests laissent passer ${petits(rates)} sur ${d.essayes}.`
+        : `Les tests attrapent ${d.essayes > 1 ? `les ${petits(d.essayes)} glissés` : "le petit défaut glissé"} dans les lignes changées.`;
+  }
+}
+
+/** L'humain peut-il demander à éprouver les tests de cette version ? */
+export const aEprouver = (v: VersionMontree): boolean =>
+  v.tests.etat === "reussis" && (!v.detection || v.detection.etat === "coupee" || v.detection.etat === "absente");
 
 /** Des tests ont disparu, et l'humain ne l'a pas encore accepté. */
 export const reculsAVoir = (v: VersionMontree): boolean => v.reculs.length > 0 && !v.reculsVus;

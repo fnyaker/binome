@@ -14,6 +14,9 @@ export interface Mesure {
   tests: number;
   creux: number;
   instable: boolean;
+  /** Petits défauts essayés, et ceux qu'aucun test n'a vus. */
+  defauts: number;
+  survivants: number;
 }
 
 export interface Bug {
@@ -63,10 +66,16 @@ export function chiffres(q: Qualite): { nom: string; valeur: string; detail: str
   const recentes = q.mesures.slice(-BARRES_MAX);
   const derniere = recentes.at(-1);
   const instables = recentes.filter((m) => m.instable).length;
+  const eprouvee = q.mesures.findLast((m) => m.defauts > 0);
   const nus = q.bugs.filter((b) => !b.test).length;
   return [
     { nom: "Tests", valeur: derniere ? `${derniere.tests}` : "?", detail: derniere ? direMesure(derniere) : "jamais lancés" },
     { nom: "Semblent creux", valeur: derniere ? `${derniere.creux}` : "?", detail: "ne vérifient rien" },
+    {
+      nom: "Défauts attrapés",
+      valeur: eprouvee ? `${eprouvee.defauts - eprouvee.survivants} sur ${eprouvee.defauts}` : "?",
+      detail: eprouvee ? "glissés dans le code changé" : "pas encore essayé",
+    },
     { nom: "Résultats instables", valeur: `${instables}`, detail: `sur ${recentes.length} passage${recentes.length > 1 ? "s" : ""}` },
     { nom: "Bugs échappés", valeur: `${q.bugs.length}`, detail: direTestsDesBugs(q.bugs.length, nus) },
   ];

@@ -315,7 +315,7 @@ button.menu-ligne, label.menu-ligne {
 .qualite { overflow: auto; display: flex; flex-direction: column; gap: var(--space-16); padding: var(--space-12); }
 .qualite h3, .qualite p { margin: 0; }
 .qualite section { display: flex; flex-direction: column; gap: var(--space-8); }
-.qualite-chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: var(--space-12); margin: 0; }
+.qualite-chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: var(--space-12); margin: 0; }
 .qualite-chiffres dd { margin: 0; display: flex; flex-direction: column; }
 .qualite-chiffres strong { font-size: 28px; line-height: 1.2; }
 .qualite-barres { list-style: none; margin: 0; padding: 0; height: 96px; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--line-strong); }
