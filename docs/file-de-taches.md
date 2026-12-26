@@ -29,6 +29,9 @@ Il reçoit le titre, le détail et ce qu'en a dit l'agent d'avant, puis appelle
 raison, et l'agent est libre. S'il finit son tour sans l'appeler, il garde la
 tâche : l'humain peut lui répondre, et rien d'autre ne lui est donné.
 
+Dans le fil, l'humain lit la première ligne de ce message (la tâche) ; la suite, qui
+parle à l'agent, se déplie.
+
 ## 3. Garde-fous
 
 - Rien n'est donné après un arrêt d'urgence (jusqu'à ce que l'humain écrive), ni

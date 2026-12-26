@@ -165,6 +165,8 @@ input.inline { flex: 1; min-width: 0; min-height: 30px; padding: 0 var(--space-8
 .chat-message[data-author-kind="human"] header .copier { position: absolute; right: 100%; top: var(--space-8); }
 .fil-jour { align-self: center; }
 .chat-message.system .system-text { padding: 0 var(--space-16); color: var(--text-dim); font-size: var(--size-12); text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.system-text details[open] { white-space: pre-line; }
+.system-text summary { cursor: pointer; }
 .chat-message.error .md { color: var(--danger); }
 .chat-message[data-status="cancelled"] .md { color: var(--text-dim); }
 /* La saisie : un seul cadre, le texte puis ses commandes. */

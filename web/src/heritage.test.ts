@@ -263,8 +263,8 @@ describe("héritage à trois niveaux", () => {
       { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
       { cle: "networkBlock", libelle: "Réseau : domaines bloqués", agent: true, sorte: "domaines" },
       { cle: "browser", libelle: "Navigateur des agents", agent: true, sorte: "choix", choix: [
-        { valeur: "rules", libelle: "règles du réseau, un site nouveau se demande" },
-        { valeur: "open", libelle: "tout Internet, sauf le PC et le réseau local" },
+        { valeur: "rules", libelle: "règles du réseau, ou sur demande" },
+        { valeur: "open", libelle: "Internet, sauf PC et réseau local" },
         { valeur: "off", libelle: "pas de navigateur" },
       ] },
       { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },

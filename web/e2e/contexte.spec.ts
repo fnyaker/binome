@@ -70,6 +70,10 @@ test("la jauge suit le contexte annoncé et /compacter le fait redescendre", asy
 
 test("le seuil franchi compacte tout seul entre deux tours", async ({ page }) => {
   await projet(page, "Seuil");
+  // Un premier tour qui dure ne se dit pas « pas de session ».
+  await ecrire(page, "raconte lentement");
+  await expect(jaugeDe(page).locator(".jauge-chiffres")).toHaveText("premier tour…");
+  await expect(jaugeDe(page).locator(".jauge-chiffres")).toHaveText(/\d/, { timeout: 30_000 });
   await ecrire(page, "usage:170000/200000");
   await expect(systeme(page).last()).toContainText("Contexte de « Assistant » compacté", { timeout: 15_000 });
   await expect(jaugeDe(page).locator(".jauge-chiffres")).toHaveText(/^1\s000 \/ 200\s000$/);

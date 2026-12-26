@@ -17,6 +17,7 @@ import {
   jetons,
   lireNombre,
   libelleHandoff,
+  sansMesure,
 } from "./contexte";
 
 const ctx = (used: number, max: number | null, compactAt = 80, estimated = false) => ({ used, max, compactAt, estimated });
@@ -33,6 +34,12 @@ describe("jauge du contexte", () => {
   it("n'existe pas sans session", () => {
     expect(jauge(null)).toBeNull();
     expect(jauge(undefined)).toBeNull();
+  });
+
+  it("dit pourquoi il n'y a pas de chiffres", () => {
+    // Le premier tour travaille déjà, la mesure vient avec sa réponse.
+    for (const e of ["starting", "thinking", "waiting"] as const) expect(sansMesure(e)).toBe("premier tour…");
+    for (const e of ["idle", "error", "needsAuth", undefined] as const) expect(sansMesure(e)).toBe("pas de session");
   });
 
   it("donne utilisé / max, la part remplie et le seuil", () => {
