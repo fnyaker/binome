@@ -2,7 +2,7 @@
 // remplace ou hérite, l'agent la remplace ou hérite du projet. Miroir de
 // `binome_store::heritage` (voir docs/securite.md).
 
-import type { ApprovalKind, ApprovalMode, Overrides, Secours, Settings } from "./api";
+import type { ApprovalKind, ApprovalMode, Overrides, ProjectAgent, ProjectInfo, ProjectSettingsBody, Secours, Settings } from "./api";
 import { MODES_RESEAU_CARTES } from "./cartes/droits";
 import type { Budget } from "./equipe";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "./reseau";
@@ -392,3 +392,14 @@ export function overridesOf(o: Overrides): Overrides {
   if (o.approvals && Object.keys(o.approvals).length > 0) out.approvals = o.approvals;
   return out as Overrides;
 }
+
+/** Tout ce que règle un projet, avec ces agents : le moteur remplace l'ensemble. */
+export const corpsDuProjet = (p: ProjectInfo, agents: ProjectAgent[]): ProjectSettingsBody => ({
+  ...overridesOf(p),
+  agents,
+  accent: p.accent ?? null,
+  extraFolders: p.extraFolders ?? [],
+  mcpServers: p.mcpServers ?? [],
+  workdir: p.workdir ?? null,
+  archived: p.archived ?? false,
+});

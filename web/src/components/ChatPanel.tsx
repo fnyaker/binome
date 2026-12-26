@@ -30,6 +30,8 @@ import { listerFlux } from "../flux/modele";
 import { commandesDe, commandesFlux, completeCommand, insertCommand } from "../contexte";
 import { avisDossiers, dossiersDe, fichiersDe, imagesDe, porteDesFichiers } from "../fichiers";
 import { dictee, remettre } from "../conversation";
+import { errorText } from "../dossiers";
+import { pageVisible } from "../onglet";
 import { jourChange } from "../quand";
 import { mesMessages, rappeler } from "../rappel";
 import { permissionLabel } from "../securite";
@@ -216,6 +218,9 @@ export default function ChatPanel(props: {
   sync: ProjectSync;
   agents: ProjectAgent[];
   onOpenSettings: () => void;
+  /** Les harness connectés, pour donner son premier agent au projet. */
+  harness: { id: string; name: string }[];
+  onAjouterAgent: (harness: string) => Promise<void>;
   open: boolean;
   onToggle: () => void;
   /** Demande « Demander à l'agent » : éléments à joindre ; `n` change à chaque demande. */
@@ -270,7 +275,7 @@ export default function ChatPanel(props: {
   );
   createEffect(() => {
     const id = current();
-    const n = props.open && chat().loaded ? total(id) : -1;
+    const n = props.open && pageVisible() && chat().loaded ? total(id) : -1;
     if (n >= 0) setSeen((s) => (s[id] === n ? s : { ...s, [id]: n }));
   });
   const unread = createMemo(() => unreadCounts(chat().messages, seen(), sync.actor.id));
@@ -380,6 +385,17 @@ export default function ChatPanel(props: {
     inserer,
     ouvrir: () => props.open || props.onToggle(),
   });
+  const [ajout, setAjout] = createSignal(false);
+  const [echecAjout, setEchecAjout] = createSignal<string | null>(null);
+  const ajouter = async (harness: string) => {
+    setAjout(true);
+    setEchecAjout(null);
+    await props.onAjouterAgent(harness).then(
+      () => queueMicrotask(() => input?.focus()),
+      (e) => setEchecAjout(errorText(e)),
+    );
+    setAjout(false);
+  };
   /** Le champ est là : il y a un agent à qui écrire. */
   const composable = () => props.open && props.agents.length > 0;
   /** Une image collée se joint ; un texte collé reste un texte. */
@@ -660,10 +676,21 @@ export default function ChatPanel(props: {
           <Show
             when={props.agents.length > 0}
             fallback={
-              <p class="muted small">
-                Ce projet n'a pas d'agent.{" "}
-                <button class="link" onClick={props.onOpenSettings}>Ajouter un agent dans les réglages du projet</button>
-              </p>
+              <div class="sans-agent">
+                <p class="muted small">Ce projet n'a pas d'agent.</p>
+                <div class="sans-agent-choix">
+                  <For each={props.harness}>
+                    {(h) => (
+                      <button disabled={ajout()} onClick={() => ajouter(h.id)}>
+                        <Icone nom="plus" taille={16} />
+                        {h.name}
+                      </button>
+                    )}
+                  </For>
+                </div>
+                <button class="link small" onClick={props.onOpenSettings}>Ajouter un agent dans les réglages du projet</button>
+                <Show when={echecAjout()}>{(e) => <p class="error small" role="alert">Agent non ajouté : {e()}</p>}</Show>
+              </div>
             }
           >
             <Show when={completion()}>

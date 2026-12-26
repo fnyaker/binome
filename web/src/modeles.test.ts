@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ModeleInfo, Parametre } from "./api";
-import { deplacer, iconeModele, ligneNeuve, marqueModele, modeleDe, montre, parNiveau, valeurDe } from "./modeles";
+import { chercherModeles, deplacer, iconeModele, ligneNeuve, marqueModele, modeleDe, montre, parNiveau, valeurDe } from "./modeles";
 import type { LienModele } from "./schema";
 
 const modele = (niveau: ModeleInfo["niveau"], id: string, version = 1): ModeleInfo => ({
@@ -89,9 +89,36 @@ describe("l'icône d'un modèle", () => {
   it("est la sienne s'il est livré, sinon celle de sa sorte", () => {
     const m = (id: string, niveau: "livre" | "projet", canevas = false) => iconeModele({ id, niveau, canevas });
     expect(["kanban", "tableau", "idees", "apercu", "code", "flux"].map((id) => m(id, "livre"))).toEqual(["colonnes", "tableau", "idee", "ecran", "code", "flux"]);
+    expect(["graphique", "diagramme", "vue-2d", "vue-3d", "electronique", "navigateur"].map((id) => m(id, "livre"))).toEqual([
+      "courbe",
+      "arbre",
+      "plan",
+      "cube",
+      "circuit",
+      "reseau",
+    ]);
     expect(m("appareil-electronique", "livre", true)).toBe("sousCanevas");
     // Un modèle du projet peut porter le même id : il n'est pas celui de Binome.
     expect(m("kanban", "projet")).toBe("carte");
     expect(m("autre", "projet", true)).toBe("sousCanevas");
+  });
+});
+
+describe("chercher un modèle", () => {
+  const m = (nom: string, description: string) => ({ nom, description }) as ModeleInfo;
+  const l = [m("Tableau", "Une table éditable"), m("Kanban", "Des tâches à déplacer dans un tableau"), m("Idées", "À trier")];
+  const noms = (saisie: string) => chercherModeles(l, saisie).map((x) => x.nom);
+
+  it("rien de tapé : tous, dans leur ordre", () => {
+    expect(noms("")).toEqual(["Tableau", "Kanban", "Idées"]);
+    expect(noms("  ")).toEqual(["Tableau", "Kanban", "Idées"]);
+  });
+  it("chaque mot compte, sans accent ni casse", () => {
+    expect(noms("idees")).toEqual(["Idées"]);
+    expect(noms("TACHES deplacer")).toEqual(["Kanban"]);
+    expect(noms("taches trier")).toEqual([]);
+  });
+  it("ceux dont le nom répond passent devant", () => {
+    expect(chercherModeles([l[1], l[0]], "tableau").map((x) => x.nom)).toEqual(["Tableau", "Kanban"]);
   });
 });
