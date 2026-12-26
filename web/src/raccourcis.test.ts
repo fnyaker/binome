@@ -16,8 +16,9 @@ describe("les raccourcis", () => {
     const g = raccourcis(null);
     expect(touches(g, "Arrêt d'urgence")).toBeUndefined();
     expect(touches(g, "Annuler")).toBe("Ctrl+Z");
+    expect(touches(g, "Chercher et agir")).toBe("Ctrl+K");
     expect(g.map((x) => x.titre)).toEqual(["Partout", "Canevas", "Fil"]);
-    expect(g.map((x) => x.lignes.length)).toEqual([3, 12, 5]);
+    expect(g.map((x) => x.lignes.length)).toEqual([4, 12, 5]);
   });
 
   it("un geste n'est dit qu'une fois", () => {

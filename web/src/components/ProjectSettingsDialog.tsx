@@ -49,7 +49,7 @@ import ServeursMcpSection from "./ServeursMcpSection";
 export default function ProjectSettingsDialog(props: {
   project: ProjectInfo;
   onSaved: (p: ProjectInfo) => void;
-  /** Le réglage à montrer en ouvrant. */
+  /** Le réglage ou la rubrique à montrer en ouvrant. */
   montrer?: string;
   onClose: () => void;
 }) {

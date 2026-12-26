@@ -37,9 +37,12 @@ const MAX_TOUCHES: usize = 100;
 const MAX_ELEMENTS: usize = 2000;
 const MAX_TEXTE: usize = 4000;
 
+/// Une entrée du journal, et le bout de chaque auteur qu'elle a écrit.
+type Bouts = (i64, Vec<(PeerID, Counter)>);
+
 /// Pour chaque entrée du journal, où en étaient les pairs qu'elle cite.
 #[derive(Default)]
-pub(crate) struct Frise(Mutex<Vec<(i64, Vec<(PeerID, Counter)>)>>);
+pub(crate) struct Frise(Mutex<Vec<Bouts>>);
 
 impl Frise {
     /// Lit ce que le journal a de plus. La dernière entrée connue se relit :

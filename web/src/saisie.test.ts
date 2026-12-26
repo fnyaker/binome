@@ -17,7 +17,7 @@ describe("à qui vont les touches", () => {
   });
 
   it("à une fenêtre, un menu ou un volet ouverts, même sans champ", () => {
-    for (const ouvert of ['<div role="dialog"></div>', '<ul role="menu"></ul>', '<div class="menu-volet"></div>']) {
+    for (const ouvert of ['<div role="dialog"></div>', '<ul role="menu"></ul>', '<div class="menu-volet"></div>', '<section class="temps"></section>']) {
       poser(ouvert);
       expect([champActif(), clavierLibre()], ouvert).toEqual([false, false]);
     }

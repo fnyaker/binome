@@ -20,13 +20,23 @@ ordre, sans que ceux déjà affichés bougent sous le doigt :
    (cartes, documents, fil, fichiers, mémoire), avec son extrait. Éteinte, une
    ligne le dit et mène au réglage.
 
-Flèches et Entrée, Échap ferme et rend le focus. Un début de mot l'emporte sur
-un milieu ; accents et casse ne comptent pas ; ce qui sert souvent remonte
-(retenu dans ce navigateur seulement). `>` en tête : les actions seules. Sur
-téléphone, un bouton « Chercher » l'ouvre en plein écran. Une seule liste
-d'actions (`web/src/actions.ts`) sert à la palette et à la fenêtre des
-raccourcis. Ctrl+K ne prend rien à un éditeur qui s'en sert, ni à une carte
-qui a le focus.
+Flèches et Entrée, Échap ou Ctrl+K ferme et rend le focus. Un début de mot
+l'emporte sur un milieu, le nom sur les autres mots ; accents et casse ne
+comptent pas ; à égalité, ce qui sert souvent remonte (retenu dans ce navigateur
+seulement, moitié moins après quatorze jours), sauf l'arrêt d'urgence, jamais en
+tête sans qu'on l'ait écrit. `>` en tête : les actions seules, toutes. Sinon un
+groupe montre six actions ou huit endroits : un mot de plus précise. Un bouton
+« Chercher » l'ouvre aussi, en plein écran sur téléphone.
+
+Une seule liste d'actions (`web/src/actions.ts`) sert à la palette et à la
+fenêtre des raccourcis. L'écran qui sait faire une action l'offre (`offrir`) tant
+qu'il est là, avec sa condition ; sur téléphone, les actions du canevas sont
+donc celles de la vue Canevas. Un nouvel endroit où aller s'ajoute dans
+`lieuxDuProjet` (`web/src/palette.ts`).
+
+Ctrl+K ne prend rien à un éditeur ou à une carte de Binome qui s'en sert, ni à
+une carte HTML qui a le focus (c'est une autre page), et n'ouvre rien par-dessus
+une fenêtre déjà ouverte.
 
 ## 2. Se repérer
 
@@ -78,16 +88,33 @@ plus est hors cadre.
 « Revoir » dans les options du canevas : une barre en bas, une marque par
 modification du journal (qui, quoi, quand). La glisser montre le canevas tel
 qu'il était, sans rien pouvoir y changer et sans lancer le code des cartes
-(titre et texte seulement) ; ce qui apparaît, change ou part se voit. Lecture à
-trois vitesses. « Reprendre ce moment » remet le canevas affiché dans cet état :
-une écriture comme une autre, annulable. Les autres continuent pendant ce temps ;
-une ligne dit combien de changements sont arrivés.
+(titre et texte seulement) ; ce qui apparaît, change ou part se voit et se dit.
+Lecture à trois vitesses (Espace). « Plus ancien » remonte. « Reprendre ce
+moment » remet le canevas affiché dans cet état, sous-canevas supprimés
+compris : une écriture comme une autre, annulable. Un accès au réseau accordé
+depuis ne revient pas en arrière, ni un accès retiré. Les autres continuent
+pendant ce temps ; une ligne dit combien de changements sont arrivés. Échap
+revient au présent, qui n'a pas cessé de vivre dessous. Projet archivé ou en
+lecture seule : revoir oui, reprendre non.
 
-API : `GET /api/projects/{id}/moments?canevas=&limite=&avant=` :
-`[{ id, quand, auteur, sorte, resume, elements }]` ;
-`GET /api/projects/{id}/moments/{moment}?canevas=` : le canevas à ce moment
-(éléments sans code ni état) ; `POST …/moments/{moment}/reprendre { canevas }` :
-`{ elements, avant, apres }`.
+Seules les modifications qui ont touché ce canevas ont leur marque. Un moment
+que l'historique ne sait plus rejouer se dit, et ne se propose plus.
+
+API :
+
+- `GET /api/projects/{id}/moments?canevas=&limite=&avant=` : `{ moments: [{ id,
+  quand, auteurId, auteur, sorte, resume, elements }], avant, perdus }`, du plus
+  ancien au plus récent ; 200 par page, 500 au plus. `avant` demande la page
+  précédente (`null` : c'est tout) ; une page peut être vide et avoir une suite.
+  `perdus` : il y en a eu d'autres, qui ne se rejouent plus.
+- `GET …/moments/{moment}?canevas=` : `{ canevas, elements: [{ id, genre, x, y, w,
+  h, texte, cible, modele, marque }], reste }`. Jamais de code, d'état ni de
+  secret ; 2 000 éléments et 4 000 caractères par texte au plus ; `marque` :
+  `neuf`, `change`, `parti` ou `null` ; `canevas` nul : il n'existait pas. 404 :
+  moment inconnu ; 409 : il ne se rejoue plus.
+- `POST …/moments/{moment}/reprendre { canevas, nom }` : `{ elements, avant,
+  apres }`. 403 : projet archivé ou en lecture seule ; 409 : rien à changer, ou
+  ce canevas n'existait pas.
 
 ## 6. Le croquis
 
