@@ -327,6 +327,12 @@ impl Store {
         Journal::prepare(conn)
     }
 
+    /// Où se range l'index des connaissances d'un projet
+    /// (`docs/connaissances.md` § 2), hors des sauvegardes.
+    pub fn dossier_connaissances(&self, id: &str) -> Result<PathBuf> {
+        Ok(self.dir(id)?.join("connaissances"))
+    }
+
     /// Dossier d'un projet. Refuse tout identifiant qui sortirait de la racine.
     fn dir(&self, id: &str) -> Result<PathBuf> {
         if !id_valide(id) {

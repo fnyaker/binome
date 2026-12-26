@@ -326,6 +326,13 @@ pub enum ServerMsg {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         copies: bool,
     },
+    /// Où en est l'index du projet (voir `docs/connaissances.md` § 7) ;
+    /// `memoire` : la mémoire du projet a changé. La forme de l'état
+    /// appartient au serveur.
+    Connaissances {
+        etat: serde_json::Value,
+        memoire: bool,
+    },
     /// Les exécutions de flux qui ont changé (voir `docs/flux.md`) ; `complet` :
     /// toutes celles à connaître, à la connexion. Leur forme appartient au
     /// serveur.
@@ -756,6 +763,17 @@ mod tests {
         );
         let lu: ServerMsg = serde_json::from_value(copies.clone()).unwrap();
         assert_eq!(json(&lu), copies);
+    }
+
+    #[test]
+    fn the_knowledge_message_carries_the_state_of_the_index() {
+        assert_eq!(
+            json(&ServerMsg::Connaissances {
+                etat: serde_json::json!({ "actif": true }),
+                memoire: true,
+            }),
+            serde_json::json!({ "type": "connaissances", "etat": { "actif": true }, "memoire": true })
+        );
     }
 
     #[test]

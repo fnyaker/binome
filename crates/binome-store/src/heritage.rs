@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::reseau::NetworkMode;
 use crate::settings::{
-    ContainerPref, Settings, VoiceBusy, VoiceEngine, VoiceSensitivity, WriteMode,
+    ContainerPref, Knowledge, KnowledgeModel, Settings, VoiceBusy, VoiceEngine, VoiceSensitivity,
+    WriteMode,
 };
 pub use binome_core::cartes::CardNetwork;
 
@@ -267,6 +268,19 @@ pub struct Overrides {
     pub flow_depth: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow_history: Option<u32>,
+    /// Recherche dans le projet (projet seulement, voir
+    /// `docs/connaissances.md` § 6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub knowledge: Option<Knowledge>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub knowledge_model: Option<KnowledgeModel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub knowledge_exclude: Option<Vec<String>>,
+    /// Citer ses sources, écrire dans la mémoire du projet : aussi par agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub knowledge_citations: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_memory: Option<bool>,
 }
 
 /// Les valeurs effectives pour un projet, ou pour un agent d'un projet.
@@ -313,6 +327,11 @@ pub struct Effective {
     pub flow_minutes: u32,
     pub flow_depth: u32,
     pub flow_history: u32,
+    pub knowledge: Knowledge,
+    pub knowledge_model: KnowledgeModel,
+    pub knowledge_exclude: Vec<String>,
+    pub knowledge_citations: bool,
+    pub agent_memory: bool,
 }
 
 impl Effective {
@@ -440,6 +459,20 @@ impl Settings {
             flow_minutes: value(&self.flow_minutes, &project.flow_minutes, None),
             flow_depth: value(&self.flow_depth, &project.flow_depth, None),
             flow_history: value(&self.flow_history, &project.flow_history, None),
+            // L'index est celui du projet, que tous ses agents partagent.
+            knowledge: value(&self.knowledge, &project.knowledge, None),
+            knowledge_model: value(&self.knowledge_model, &project.knowledge_model, None),
+            knowledge_exclude: value(&self.knowledge_exclude, &project.knowledge_exclude, None),
+            knowledge_citations: value(
+                &self.knowledge_citations,
+                &project.knowledge_citations,
+                agent.map(|a| &a.knowledge_citations),
+            ),
+            agent_memory: value(
+                &self.agent_memory,
+                &project.agent_memory,
+                agent.map(|a| &a.agent_memory),
+            ),
         }
     }
 }
@@ -473,6 +506,9 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("flowMinutes", o.flow_minutes.is_some()),
         ("flowDepth", o.flow_depth.is_some()),
         ("flowHistory", o.flow_history.is_some()),
+        ("knowledge", o.knowledge.is_some()),
+        ("knowledgeModel", o.knowledge_model.is_some()),
+        ("knowledgeExclude", o.knowledge_exclude.is_some()),
     ];
     if let Some((name, _)) = project_only.iter().find(|(_, set)| agent && *set) {
         return Err(format!("le réglage {name} n'existe pas pour un agent"));
@@ -501,6 +537,9 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
     }
     if let Some(texte) = &o.agent_guidance {
         validate_agent_guidance(texte)?;
+    }
+    if let Some(motifs) = &o.knowledge_exclude {
+        validate_knowledge_exclude(motifs)?;
     }
     if let Some(h) = o.backup_every {
         crate::settings::validate_backup_every(h)?;
@@ -571,6 +610,15 @@ pub fn validate_agent_guidance(texte: &str) -> Result<(), String> {
     Err(format!(
         "la consigne des agents fait {MAX_AGENT_GUIDANCE} caractères au plus"
     ))
+}
+
+/// Vérifie les motifs écartés de la recherche (ceux de `docs/cartes.md` § 14).
+pub fn validate_knowledge_exclude(motifs: &[String]) -> Result<(), String> {
+    use binome_core::fichiers::{MAX_MOTIFS, Motif};
+    if motifs.len() > MAX_MOTIFS {
+        return Err(format!("la recherche écarte {MAX_MOTIFS} motifs au plus"));
+    }
+    motifs.iter().try_for_each(|m| Motif::lire(m).map(|_| ()))
 }
 
 /// Un réglage entier : son défaut et ses bornes.
@@ -880,6 +928,79 @@ mod tests {
             validate_overrides(&niveau(&trop), false).unwrap_err(),
             "la consigne des agents fait 20000 caractères au plus"
         );
+    }
+
+    #[test]
+    fn knowledge_is_the_projects_and_its_use_the_agents() {
+        let app = Settings::default();
+        let e = app.effective(&Overrides::default(), None);
+        assert_eq!(
+            (e.knowledge, e.knowledge_model),
+            (Knowledge::On, KnowledgeModel::Auto)
+        );
+        assert!(e.knowledge_exclude.is_empty());
+        assert!(e.knowledge_citations && e.agent_memory);
+        let projet: Overrides = serde_json::from_value(serde_json::json!({
+            "knowledge": "off", "knowledgeModel": "off", "knowledgeExclude": ["brouillons"],
+            "knowledgeCitations": false, "agentMemory": false,
+        }))
+        .unwrap();
+        assert_eq!(validate_overrides(&projet, false), Ok(()));
+        let e = app.effective(&projet, None);
+        assert_eq!(
+            (e.knowledge, e.knowledge_model),
+            (Knowledge::Off, KnowledgeModel::Off)
+        );
+        assert_eq!(e.knowledge_exclude, ["brouillons"]);
+        assert!(!e.knowledge_citations && !e.agent_memory);
+        let agent = Overrides {
+            knowledge_citations: Some(true),
+            agent_memory: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(validate_overrides(&agent, true), Ok(()));
+        let e = app.effective(&projet, Some(&agent));
+        assert!(e.knowledge_citations && e.agent_memory);
+        for (nom, o) in [
+            (
+                "knowledge",
+                Overrides {
+                    knowledge: Some(Knowledge::On),
+                    ..Default::default()
+                },
+            ),
+            (
+                "knowledgeModel",
+                Overrides {
+                    knowledge_model: Some(KnowledgeModel::Auto),
+                    ..Default::default()
+                },
+            ),
+            (
+                "knowledgeExclude",
+                Overrides {
+                    knowledge_exclude: Some(Vec::new()),
+                    ..Default::default()
+                },
+            ),
+        ] {
+            assert_eq!(
+                validate_overrides(&o, true),
+                Err(format!("le réglage {nom} n'existe pas pour un agent"))
+            );
+        }
+    }
+
+    #[test]
+    fn excluded_patterns_are_checked() {
+        let n = |n: usize| vec!["a".to_string(); n];
+        assert_eq!(validate_knowledge_exclude(&n(50)), Ok(()));
+        assert!(validate_knowledge_exclude(&n(51)).is_err());
+        let mauvais = Overrides {
+            knowledge_exclude: Some(vec!["a{b".into()]),
+            ..Default::default()
+        };
+        assert!(validate_overrides(&mauvais, false).is_err());
     }
 
     #[test]

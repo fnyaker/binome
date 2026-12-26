@@ -485,7 +485,8 @@ mod tests {
         assert!(valeurs(&doc, &note).is_empty());
         assert!(composer(&m, &objet(json!({ "x": 1 }))).is_err());
         assert!(composer(&m, &objet(json!({ "f": "../x" }))).is_err());
-        let canevas = (Niveau::Livre, livres().last().unwrap().clone());
+        let electronique = livres().iter().find(|m| m.canevas.is_some()).unwrap();
+        let canevas = (Niveau::Livre, electronique.clone());
         assert_eq!(
             composer(&canevas, &Map::new()).err().unwrap(),
             "« appareil-electronique » est un modèle de canevas, pas de carte."
