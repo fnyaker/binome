@@ -431,6 +431,60 @@ describe("ce que le moteur écrit", () => {
     expect(() => sync.undo.undo()).not.toThrow();
   });
 
+  it("défait tout ce qu'un ajout a écrit, entre ses deux versions, et ce qui est ailleurs", async () => {
+    const { sync, remote } = connected();
+    const marque = remote.getMap("modeleDeProjet");
+    recevoir(remote, () => marque.set("options", ["a"]));
+    let id = "";
+    const ecrire = () => {
+      id = S.createNote(remote, "root", 0, 0, "un");
+      remote.getMap("flux").set("f", 1);
+      marque.set("options", ["a", "b"]);
+    };
+    const dehors = vi.fn();
+    const entre = recevoir(remote, ecrire);
+    await sync.pose([id], entre, dehors);
+    expect(dehors).not.toHaveBeenCalled();
+    const options = () => sync.doc.getMap("modeleDeProjet").get("options");
+    sync.undo.undo();
+    expect(sync.state).toMatchObject({ elements: {}, flux: {} });
+    expect([Object.keys(sync.state.elements), options()]).toEqual([[], ["a"]]);
+    sync.undo.redo();
+    expect(sync.state).toMatchObject({ elements: { [id]: { text: "un" } }, flux: { f: 1 } });
+    expect(options()).toEqual(["a", "b"]);
+    sync.undo.undo();
+    expect(sync.state.elements).toEqual({});
+    expect(dehors.mock.calls).toEqual([[true], [false], [true]]);
+  });
+
+  it("attend les versions d'un ajout qui ne pose aucun élément", async () => {
+    const { sync, remote } = connected();
+    const avant = remote.frontiers();
+    const vv = remote.oplogVersion();
+    const flux = remote.getMap("flux");
+    flux.set("f", 1);
+    remote.commit();
+    const milieu = remote.oplogVersion();
+    flux.set("g", 1);
+    remote.commit();
+    let pose = false;
+    const attente = sync.pose([], { avant, apres: remote.frontiers() }).then(() => (pose = true));
+    const arrive = async (from: typeof vv, m?: typeof vv) => {
+      const mise = m
+        ? remote.export({ mode: "updates-in-range", spans: [{ id: { peer: remote.peerIdStr, counter: 0 }, len: m.get(remote.peerIdStr)! }] })
+        : remote.export({ mode: "update", from });
+      last().receive(frame(1, mise));
+      await Promise.resolve();
+      await Promise.resolve();
+    };
+    await arrive(vv, milieu);
+    expect([pose, sync.state.flux]).toEqual([false, { f: 1 }]);
+    await arrive(milieu);
+    await attente;
+    sync.undo.undo();
+    expect(sync.state.flux).toEqual({});
+  });
+
   it("annule ce qui reste d'une pose dont un autre a déjà supprimé une partie", async () => {
     const { sync, remote } = connected();
     let ids: string[] = [];
