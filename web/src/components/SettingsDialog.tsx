@@ -3,7 +3,7 @@ import { For, Match, Show, Switch, createResource, createSignal } from "solid-js
 import { CardNetwork, Settings, api, localActor, setLocalName } from "../api";
 import { MODES_RESEAU_CARTES } from "../cartes/droits";
 import { errorText } from "../dossiers";
-import { MODES_APPROBATION } from "../heritage";
+import { MODES_APPROBATION, MODES_OPTIONS } from "../heritage";
 import { DOSSIERS_DE_TRAVAIL } from "../heritage";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "../reseau";
 import { rubriquesApplication } from "../rubriques";
@@ -197,6 +197,17 @@ export default function SettingsDialog(props: { onClose: () => void }) {
             </Ligne>
           )}
         </For>
+        <Ligne nom="Option ajoutée au projet" cle="Approbation : Option ajoutée au projet">
+          {(l) => (
+            <Choix
+              {...l}
+              label="Approbation : Option ajoutée au projet"
+              valeur={s().projectOptions}
+              options={MODES_OPTIONS}
+              onChange={(v) => save({ ...s(), projectOptions: v as Settings["projectOptions"] })}
+            />
+          )}
+        </Ligne>
       </Groupe>
       <Groupe titre="Isolation des agents">
         <Ligne

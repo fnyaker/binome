@@ -1,0 +1,211 @@
+// Les modèles de projet à cocher (docs/modeles-de-projet.md) : les cases, le
+// dessin de l'aperçu, et de quoi défaire un ajout. Composer est au moteur.
+
+import type { ProjectAgent, ProjectInfo, ProjectSettingsBody } from "./api";
+import type { NomIcone } from "./components/Icone";
+import { overridesOf } from "./heritage";
+import { iconeModele } from "./modeles";
+import { compter } from "./mots";
+import type { ElementJSON } from "./schema";
+import type { Versions } from "./sync";
+
+export interface OptionProjet {
+  id: string;
+  nom: string;
+  description: string;
+  /** Pré-cochée. */
+  coche: boolean;
+  /** Les noms des agents et des flux qu'elle ajoute. */
+  agents: string[];
+  flux: string[];
+  /** Ses sous-options ; elles n'en ont pas. */
+  options: OptionProjet[];
+}
+
+export interface ModeleProjet {
+  id: string;
+  nom: string;
+  version: number;
+  description: string;
+  /** Faux : gardé par l'humain, il s'efface. */
+  livre: boolean;
+  options: OptionProjet[];
+}
+
+/** Le modèle d'un projet et les options qu'il a reçues. */
+export interface Recu {
+  id: string;
+  nom: string;
+  version: number;
+  options: string[];
+  /** Les options prises à d'autres modèles, par id de modèle. */
+  autres?: Record<string, string[]>;
+}
+
+export interface BoitePlan {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  genre: "note" | "carte" | "canevas";
+  titre: string;
+  /** L'id du modèle de la carte. */
+  modele: string | null;
+  plan: Plan | null;
+}
+
+/** Le canevas qu'un modèle poserait, aux vraies places. */
+export interface Plan {
+  largeur: number;
+  hauteur: number;
+  boites: BoitePlan[];
+}
+
+export interface Apports {
+  agents: string[];
+  flux: string[];
+}
+
+/** Ce que le moteur vient d'ajouter, et de quoi l'annuler. */
+export interface Ajout extends Apports, Partial<Versions> {
+  /** Leurs ids. */
+  elements: string[];
+}
+
+// ---- Les cases ---------------------------------------------------------------
+
+/** Chaque option et sous-option, dans l'ordre du modèle ; `chemin` la désigne. */
+const toutes = (options: OptionProjet[]) =>
+  options.flatMap((o) => [
+    { chemin: o.id, option: o, parent: null as OptionProjet | null },
+    ...o.options.map((s) => ({ chemin: `${o.id}/${s.id}`, option: s, parent: o as OptionProjet | null })),
+  ]);
+
+export const precochees = (options: OptionProjet[]): string[] =>
+  toutes(options)
+    .filter((t) => t.option.coche && t.parent?.coche !== false)
+    .map((t) => t.chemin);
+
+/** Les options de ce modèle que le projet a déjà. */
+export const dejaPosees = (recu: Recu | null | undefined, modele: string | undefined): string[] =>
+  (recu?.id === modele ? recu?.options : recu?.autres?.[modele!]) ?? [];
+
+/** Coche ou décoche. Une sous-option vient avec son option, sauf si le projet
+ * l'a déjà (`posees`) ; une option emporte les siennes. */
+export function basculer(options: OptionProjet[], choisies: string[], chemin: string, posees: string[] = []): string[] {
+  const parent = chemin.split("/")[0];
+  const veut = (c: string) => {
+    if (c === chemin) return !choisies.includes(chemin);
+    if (choisies.includes(chemin)) return choisies.includes(c) && (!c.startsWith(`${chemin}/`) || posees.includes(chemin));
+    return choisies.includes(c) || (c === parent && !posees.includes(parent));
+  };
+  return toutes(options)
+    .map((t) => t.chemin)
+    .filter(veut);
+}
+
+export const noms = (options: OptionProjet[], choisies: string[]): string[] =>
+  toutes(options)
+    .filter((t) => choisies.includes(t.chemin))
+    .map((t) => (t.parent ? `${t.parent.nom} › ${t.option.nom}` : t.option.nom));
+
+/** Les agents et les flux que ces options ajoutent. */
+export function apports(options: OptionProjet[], choisies: string[]): Apports {
+  const prises = toutes(options).filter((t) => choisies.includes(t.chemin));
+  const uniques = (cle: keyof Apports) => [...new Set(prises.flatMap((t) => t.option[cle]))];
+  return { agents: uniques("agents"), flux: uniques("flux") };
+}
+
+/** Les livrés, puis ceux que l'humain garde. */
+export const ranger = (modeles: ModeleProjet[]): { titre: string; modeles: ModeleProjet[] }[] =>
+  [
+    { titre: "Livrés avec Binome", modeles: modeles.filter((m) => m.livre) },
+    { titre: "Gardés par toi", modeles: modeles.filter((m) => !m.livre) },
+  ].filter((g) => g.modeles.length > 0);
+
+// ---- L'aperçu ----------------------------------------------------------------
+
+export function compterPlan(plan: Plan): Record<BoitePlan["genre"], number> {
+  const total = { carte: 0, note: 0, canevas: 0 };
+  for (const b of plan.boites) {
+    total[b.genre]++;
+    if (!b.plan) continue;
+    const dedans = compterPlan(b.plan);
+    for (const genre of ["carte", "note", "canevas"] as const) total[genre] += dedans[genre];
+  }
+  return total;
+}
+
+/** « a, b et c ». */
+const enumerer = (mots: string[]) => (mots.length < 2 ? mots.join() : `${mots.slice(0, -1).join(", ")} et ${mots.at(-1)}`);
+
+const invariable = (n: number, mot: string) => (n > 0 ? [`${n} ${mot}`] : []);
+const accorde = (n: number, mot: string) => (n > 0 ? [compter(n, mot)] : []);
+const direApports = (a: Apports) => [...accorde(a.agents.length, "agent"), ...invariable(a.flux.length, "flux")];
+
+/** Ce que le projet aura, en une ligne. */
+export function resumer(plan: Plan, a: Apports): string {
+  const n = compterPlan(plan);
+  return (
+    enumerer([...accorde(n.carte, "carte"), ...accorde(n.note, "note"), ...invariable(n.canevas, "sous-canevas"), ...direApports(a)]) ||
+    "Un canevas vide"
+  );
+}
+
+export interface Feuille {
+  nom: string;
+  plan: Plan;
+}
+
+/** Le canevas, puis chaque sous-canevas qui contient quelque chose. */
+export function feuilles(plan: Plan): Feuille[] {
+  const dedans = (p: Plan, chemin: string[]): Feuille[] =>
+    p.boites.flatMap((b) =>
+      b.plan && b.plan.boites.length > 0
+        ? [{ nom: [...chemin, b.titre].join(" › "), plan: b.plan }, ...dedans(b.plan, [...chemin, b.titre])]
+        : [],
+    );
+  return [{ nom: "Canevas principal", plan }, ...dedans(plan, [])];
+}
+
+/** La place d'une boîte dans son plan, quelle que soit la taille du dessin. */
+export const placer = (b: BoitePlan, p: Plan) => ({
+  left: `${(100 * b.x) / p.largeur}%`,
+  top: `${(100 * b.y) / p.hauteur}%`,
+  width: `${(100 * b.w) / p.largeur}%`,
+  height: `${(100 * b.h) / p.hauteur}%`,
+});
+
+export function iconeBoite(b: BoitePlan): NomIcone {
+  if (b.genre === "note") return "note";
+  return iconeModele({ id: b.modele ?? "", niveau: "livre", canevas: b.genre === "canevas" });
+}
+
+// ---- Ajouter à un projet, et défaire --------------------------------------------
+
+/** Parmi des éléments posés, ceux à montrer : un sous-canevas posé montre son contenu. */
+export function racines(elements: Record<string, ElementJSON>, ids: string[]): string[] {
+  const la = ids.filter((id) => elements[id]);
+  const cibles = la.map((id) => elements[id].target);
+  return la.filter((id) => !cibles.includes(elements[id].canvas));
+}
+
+export function phraseAjout(options: string[], a: Apports): string {
+  const plus = enumerer(direApports(a));
+  return `Ajouté : ${options.join(", ")}${plus && ` (${plus})`}.`;
+}
+
+/** Les agents que l'ajout a créés : le moteur ne reprend pas un nom déjà pris. */
+export const agentsAjoutes = (avant: ProjectAgent[], apres: ProjectAgent[], ajoutes: string[]): ProjectAgent[] =>
+  apres.filter((a) => !avant.some((b) => b.id === a.id) && ajoutes.includes(a.name));
+
+/** Les réglages d'un projet tels quels, avec cette liste d'agents. */
+export const avecAgents = (p: ProjectInfo, agents: ProjectAgent[]): ProjectSettingsBody => ({
+  ...overridesOf(p),
+  agents,
+  accent: p.accent ?? null,
+  extraFolders: p.extraFolders ?? [],
+  mcpServers: p.mcpServers ?? [],
+  workdir: p.workdir ?? null,
+  archived: !!p.archived,
+});

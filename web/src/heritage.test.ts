@@ -62,6 +62,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   knowledgeExclude: [],
   knowledgeCitations: true,
   agentMemory: true,
+  projectOptions: "demander",
   dropFolder: "deposes",
   backupEvery: 24,
   backupFiles: true,
@@ -239,6 +240,11 @@ describe("héritage à trois niveaux", () => {
       approbation("approvals.flow", "Approbation : flux créés par un agent"),
       approbation("approvals.card", "Approbation : écritures des cartes"),
       approbation("approvals.merge", "Approbation : travail rendu depuis une copie"),
+      { cle: "projectOptions", libelle: "Approbation : options ajoutées au projet", agent: true, sorte: "choix", choix: [
+        { valeur: "demander", libelle: "demander à chaque fois" },
+        { valeur: "autoriser", libelle: "automatique" },
+        { valeur: "refuser", libelle: "refuser" },
+      ] },
       { cle: "network", libelle: "Réseau des conteneurs", agent: true, sorte: "choix", choix: [
         { valeur: "allowlist", libelle: "liste blanche : domaines cochés" },
         { valeur: "blocklist", libelle: "liste noire : sauf les bloqués" },
@@ -340,6 +346,7 @@ describe("héritage à trois niveaux", () => {
       "approvals.flow",
       "approvals.card",
       "approvals.merge",
+      "projectOptions",
       "network",
       "networkLists",
       "networkAllow",
@@ -396,7 +403,7 @@ describe("héritage à trois niveaux", () => {
     const s = app();
     expect(etat(s, { knowledge: "off" }, null, "knowledge")).toMatchObject({ valeur: "off", remplace: true });
     expect(etat(s, { knowledgeCitations: false }, agent(), "knowledgeCitations")).toMatchObject({ valeur: false, source: "projet" });
-    const o = { knowledge: "off", knowledgeModel: "off", knowledgeExclude: [], knowledgeCitations: false, agentMemory: false } as const;
+    const o = { knowledge: "off", knowledgeModel: "off", knowledgeExclude: [], knowledgeCitations: false, agentMemory: false, projectOptions: "refuser" } as const;
     expect(overridesOf({ ...o, knowledgeExclude: [] })).toEqual(o);
   });
 
@@ -541,6 +548,7 @@ describe("réglages rangés par thème", () => {
   it("ne répète pas le thème dans le nom court", () => {
     const nom = (cle: Cle) => parTheme("projet").flatMap((t) => t.reglages).find((r) => r.reglage.cle === cle)!.nom;
     expect(nom("approvals.delete")).toBe("Suppressions");
+    expect(nom("projectOptions")).toBe("Options ajoutées au projet");
     expect(nom("networkLists")).toBe("Listes cochées");
     expect(nom("voiceModel")).toBe("Modèle");
     expect(nom("voicePause")).toBe("Silence qui finit une demande (secondes)");

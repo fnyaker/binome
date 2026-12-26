@@ -48,6 +48,7 @@ const APPLICATION: Rubrique[] = [
     icone: "bouclier",
     reglages: [
       ...APPROVAL_KINDS.map((k) => ({ nom: `Approbation : ${k.label}`, mots: "permission autoriser demander" })),
+      { nom: "Approbation : Option ajoutée au projet", mots: "permission autoriser demander refuser modèle" },
       { nom: "Conteneurs", mots: "podman docker isolation" },
       { nom: "Processeurs par conteneur", mots: "cpu cœurs limite" },
       { nom: "Mémoire par conteneur (Mo)", mots: "ram limite" },
@@ -190,6 +191,12 @@ export const RUBRIQUES_PROJET: Rubrique[] = [
   },
   { id: "mcp", nom: "Serveurs MCP", icone: "prise", reglages: [{ nom: "Serveurs MCP", mots: "outils commande adresse" }] },
   { id: "secrets", nom: "Secrets", icone: "cle", reglages: [{ nom: "Secrets du projet", mots: "jeton clé api token mot de passe" }] },
+  {
+    id: "modele",
+    nom: "Modèle de projet",
+    icone: "modele",
+    reglages: [{ nom: "Garder comme modèle de projet", mots: "réutiliser enregistrer gabarit copier" }],
+  },
   {
     id: "apparence",
     nom: "Apparence et archivage",

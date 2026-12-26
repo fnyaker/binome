@@ -22,12 +22,14 @@ import { compter } from "../mots";
 import { type Geste as GesteMolette, type Molette, creerMolette } from "../molette";
 import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
 import { autour, boiteVue, chevauche, montrer, placeLibre } from "../place";
+import { racines } from "../projets";
 import { derniers, mettre, prendre } from "../presse";
 import { champActif, clavierLibre } from "../saisie";
 import * as S from "../schema";
 import { type Ecriture, ProjectSync } from "../sync";
 import { garderVue, vueGardee } from "../vues";
 import ActionsCarte from "./ActionsCarte";
+import AjouterAuProjet from "./AjouterAuProjet";
 import Bibliotheque from "./Bibliotheque";
 import { apercuDe } from "../apercu";
 import { carteCode, estCode } from "../code";
@@ -45,7 +47,7 @@ import CarteVue from "./CarteVue";
 import Chemin from "./Chemin";
 import EditeurCarte from "./EditeurCarte";
 import Icone, { type NomIcone } from "./Icone";
-import MenuBouton from "./MenuBouton";
+import MenuBouton, { GesteMenu } from "./MenuBouton";
 import MenuCanevas, { type Geste } from "./MenuCanevas";
 import NotifierAgent from "./NotifierAgent";
 import ReglagesCarte from "./ReglagesCarte";
@@ -79,6 +81,8 @@ export default function Canvas(props: {
   reseauDefaut: ModeReseau;
   /** Sur téléphone : ouvre un élément en plein écran, dans la vue Cartes. */
   onOuvrir: (id: string) => void;
+  /** Un ajout au projet, fait ou défait, a changé ses agents. */
+  onAgents: () => void;
   /** Un élément de ce canevas à amener sous les yeux. */
   viser?: { n: number; id: string } | null;
 }) {
@@ -473,6 +477,19 @@ export default function Canvas(props: {
     choisir(elements);
     amener(elements.map((id) => st.elements[id]));
   };
+  // Une option d'un modèle de projet (docs/modeles-de-projet.md § 5).
+  const [ajout, setAjout] = createSignal(false);
+  const montrerAjout = (ids: string[], texte: string) => {
+    setAjout(false);
+    setAvisGeste(texte);
+    const tous = racines(st.elements, ids);
+    if (tous.length === 0) return;
+    const la = st.elements[tous[0]].canvas;
+    if (la !== props.canvasId) props.onNavigate(la);
+    const ici = tous.filter((id) => st.elements[id].canvas === la);
+    choisir(ici);
+    amener(ici.map((id) => st.elements[id]));
+  };
   const livre = (id: string) => modeles.latest?.find((m) => m.niveau === "livre" && m.id === id);
   /** « Code », « Chercher » : va à cette carte du projet, ou pose son modèle. */
   const voir = async (id: string | null, modele: ModeleInfo) => {
@@ -643,6 +660,7 @@ export default function Canvas(props: {
         ]
       : []),
     { libelle: "Revenir à 100 %", touches: "Ctrl+0", agir: () => centPourCent() },
+    ...(sync.readOnly() ? [] : [{ libelle: "Ajouter au projet…", agir: () => setAjout(true) }]),
   ];
   /** Ce qui avait le focus avant d'appuyer : le clic droit le donne au champ visé. */
   let champAvant: Element | null = null;
@@ -752,8 +770,11 @@ export default function Canvas(props: {
           </Show>
           <NotifierAgent sync={sync} agents={props.agents} />
           <MenuBouton icone="points" libelle="Options du canevas">
-            {() => (
+            {(fermer) => (
               <>
+                <Show when={!sync.readOnly()}>
+                  <GesteMenu nom="Ajouter au projet…" fermer={fermer} agir={() => setAjout(true)} />
+                </Show>
                 <fieldset class="reseau-cartes">
                   <legend class="etiquette">Réseau des cartes</legend>
                   <For each={[{ valeur: "", libelle: "hérité" }, ...MODES_RESEAU_CARTES]}>
@@ -997,6 +1018,9 @@ export default function Canvas(props: {
       </div>
       <Show when={menu()} keyed>
         {(m) => <MenuCanevas {...m} onClose={() => setMenu(null)} />}
+      </Show>
+      <Show when={ajout()}>
+        <AjouterAuProjet sync={sync} onAjoute={montrerAjout} onAgents={props.onAgents} onErreur={setAvisDepot} onClose={() => setAjout(false)} />
       </Show>
       <Show when={bibliotheque()}>
         <Bibliotheque

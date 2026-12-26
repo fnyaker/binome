@@ -85,12 +85,14 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   };
   // L'agent dont on regarde le contexte.
   const [contexteDe, setContexteDe] = createSignal<{ id: string; name: string } | null>(null);
-  const [info, { mutate: setInfo }] = createResource(async () =>
+  const [info, { mutate: setInfo, refetch: relireInfo }] = createResource(async () =>
     (await api.listProjects()).find((p) => p.id === props.projectId),
   );
   // Liste d'agents poussée par le moteur (sous-agents créés ou arrêtés).
+  // Chacune une seule fois : une ancienne n'efface pas ce qui a changé depuis.
+  const poussee = createMemo(() => sync.chat().roster);
   createEffect(() => {
-    const roster = sync.chat().roster;
+    const roster = poussee();
     if (roster) setInfo((p) => (p ? { ...p, agents: roster } : p));
   });
   // Les avis que des agents attendent, et de quoi aller les donner.
@@ -601,6 +603,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                 viser={vise()}
                 agents={info()?.agents ?? []}
                 reseauDefaut={reseauDefaut()}
+                onAgents={() => void relireInfo()}
                 onOuvrir={(id) => {
                   setVue("cartes");
                   couches.ouvrir({ sorte: "carte", id });

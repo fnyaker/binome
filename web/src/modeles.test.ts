@@ -76,6 +76,7 @@ describe("l'icône d'un modèle", () => {
   it("est la sienne s'il est livré, sinon celle de sa sorte", () => {
     const m = (id: string, niveau: "livre" | "projet", canevas = false) => iconeModele({ id, niveau, canevas });
     expect(["kanban", "tableau", "idees", "apercu", "code", "flux", "fichier", "connaissances"].map((id) => m(id, "livre"))).toEqual(["colonnes", "tableau", "idee", "ecran", "code", "flux", "document", "livre"]);
+    expect(["graphique", "diagramme", "vue-2d", "vue-3d", "electronique", "navigateur"].map((id) => m(id, "livre"))).toEqual(["graphique", "bifurcation", "image", "cube", "circuit", "reseau"]);
     expect(m("appareil-electronique", "livre", true)).toBe("sousCanevas");
     // Un modèle du projet peut porter le même id : il n'est pas celui de Binome.
     expect(m("kanban", "projet")).toBe("carte");

@@ -21,6 +21,7 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Flux créé par un agent | permission autoriser demander
   Approbation : Écriture d'une carte | permission autoriser demander
   Approbation : Travail d'un agent à reprendre | permission autoriser demander
+  Approbation : Option ajoutée au projet | permission autoriser demander refuser modèle
   Conteneurs | podman docker isolation
   Processeurs par conteneur | cpu cœurs limite
   Mémoire par conteneur (Mo) | ram limite
@@ -114,6 +115,7 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Flux créé par un agent | permission autoriser demander
   Approbation : Écriture d'une carte | permission autoriser demander
   Approbation : Travail d'un agent à reprendre | permission autoriser demander
+  Approbation : Option ajoutée au projet | permission autoriser demander refuser modèle
   Conteneurs | podman docker isolation
   Processeurs par conteneur | cpu cœurs limite
   Mémoire par conteneur (Mo) | ram limite
@@ -204,6 +206,7 @@ Comportement [comportement, reglages]
   Approbation : flux créés par un agent | hériter remplacer
   Approbation : écritures des cartes | hériter remplacer
   Approbation : travail rendu depuis une copie | hériter remplacer
+  Approbation : options ajoutées au projet | hériter remplacer
   Réseau des conteneurs | hériter remplacer
   Réseau : listes cochées | hériter remplacer
   Réseau : domaines autorisés | hériter remplacer
@@ -249,6 +252,8 @@ Serveurs MCP [mcp, prise]
   Serveurs MCP | outils commande adresse
 Secrets [secrets, cle]
   Secrets du projet | jeton clé api token mot de passe
+Modèle de projet [modele, modele]
+  Garder comme modèle de projet | réutiliser enregistrer gabarit copier
 Apparence et archivage [apparence, palette]
   Accent du projet | couleur
   Archiver le projet | arrêter lecture seule"

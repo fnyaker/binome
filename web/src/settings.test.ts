@@ -47,6 +47,7 @@ const settings = (): Settings => ({
   knowledgeExclude: [],
   knowledgeCitations: true,
   agentMemory: true,
+  projectOptions: "demander",
   dropFolder: "deposes",
   backupEvery: 24,
   backupFiles: true,

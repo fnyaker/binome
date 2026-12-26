@@ -52,6 +52,8 @@ export type Theme = "system" | "encre" | "papier";
 export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "network" | "flow" | "card" | "merge";
 /** Demander à chaque fois, la première fois, ou jamais. */
 export type ApprovalMode = "ask" | "first" | "auto";
+/** Une option de modèle de projet qu'un agent veut ajouter (docs/modeles-de-projet.md § 4). */
+export type ProjectOptions = "demander" | "autoriser" | "refuser";
 /** Limite d'une ressource d'un conteneur : défaut prudent, aucune, ou une
  * valeur (cœurs pour `cpus`, Mo pour `memory`). */
 export type Limit = "auto" | "none" | number;
@@ -124,6 +126,7 @@ export interface Overrides {
   knowledgeExclude?: string[] | null;
   knowledgeCitations?: boolean | null;
   agentMemory?: boolean | null;
+  projectOptions?: ProjectOptions | null;
   /** Images jointes et clips, projet seulement (docs/captures.md). */
   imageMaxMb?: number | null;
   imageMaxCount?: number | null;
@@ -367,6 +370,8 @@ export interface Settings {
   knowledgeCitations: boolean;
   /** Les agents écrivent dans la mémoire du projet. */
   agentMemory: boolean;
+  /** Les options de modèle de projet que veulent ajouter les agents. */
+  projectOptions: ProjectOptions;
   /** Dossier des fichiers déposés ou collés, relatif au dossier de travail. */
   dropFolder: string;
   /** Taille d'une image jointe, en Mo, et nombre par message (docs/captures.md). */

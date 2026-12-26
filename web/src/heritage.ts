@@ -2,7 +2,7 @@
 // remplace ou hérite, l'agent la remplace ou hérite du projet. Miroir de
 // `binome_store::heritage` (voir docs/securite.md).
 
-import type { ApprovalKind, ApprovalMode, Overrides, Settings } from "./api";
+import type { ApprovalKind, ApprovalMode, Overrides, ProjectOptions, Settings } from "./api";
 import { MODES_RESEAU_CARTES } from "./cartes/droits";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "./reseau";
 import { CONTAINER_CHOICES } from "./settings";
@@ -54,6 +54,7 @@ export type Cle =
   | "knowledgeExclude"
   | "knowledgeCitations"
   | "agentMemory"
+  | "projectOptions"
   | "backupEvery"
   | "backupFiles"
   | "imageMaxMb"
@@ -90,6 +91,12 @@ export const MODES_APPROBATION: { valeur: ApprovalMode; libelle: string }[] = [
   { valeur: "ask", libelle: "demander à chaque fois" },
   { valeur: "first", libelle: "demander la première fois" },
   { valeur: "auto", libelle: "automatique" },
+];
+
+export const MODES_OPTIONS: { valeur: ProjectOptions; libelle: string }[] = [
+  { valeur: "demander", libelle: "demander à chaque fois" },
+  { valeur: "autoriser", libelle: "automatique" },
+  { valeur: "refuser", libelle: "refuser" },
 ];
 
 export const MOTEURS_VOIX = [
@@ -167,6 +174,7 @@ export const REGLAGES: Reglage[] = [
   ...APPROBATIONS.map(
     (a): Reglage => ({ cle: `approvals.${a.kind}`, libelle: a.libelle, agent: true, sorte: "choix", choix: MODES_APPROBATION }),
   ),
+  { cle: "projectOptions", libelle: "Approbation : options ajoutées au projet", agent: true, sorte: "choix", choix: MODES_OPTIONS },
   { cle: "network", libelle: "Réseau des conteneurs", agent: true, sorte: "choix", choix: MODES_RESEAU },
   { cle: "networkLists", libelle: "Réseau : listes cochées", agent: true, sorte: "listes" },
   { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
@@ -232,7 +240,7 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
     cles: ["agentGuidance", "workspace", "relayLimit", "subagentLimit", "contextMax", "compactAt", "observationDelay"],
   },
   { titre: "Conteneurs", cles: ["containers", "cpus", "memory"] },
-  { titre: "Approbations", prefixe: "Approbation : ", cles: APPROBATIONS.map((a): Cle => `approvals.${a.kind}`) },
+  { titre: "Approbations", prefixe: "Approbation : ", cles: [...APPROBATIONS.map((a): Cle => `approvals.${a.kind}`), "projectOptions"] },
   { titre: "Réseau", prefixe: "Réseau : ", cles: ["network", "networkLists", "networkAllow", "networkBlock", "browser"] },
   { titre: "Cartes et fichiers", cles: ["cardNetwork", "cardHistory", "codeHistory", "busRate", "dropFolder"] },
   { titre: "Connaissances", cles: ["knowledge", "knowledgeModel", "knowledgeExclude", "knowledgeCitations", "agentMemory"] },
@@ -365,6 +373,7 @@ const CHAMPS = [
   "knowledgeExclude",
   "knowledgeCitations",
   "agentMemory",
+  "projectOptions",
   "backupEvery",
   "backupFiles",
   "imageMaxMb",
