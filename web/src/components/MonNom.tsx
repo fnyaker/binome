@@ -30,7 +30,7 @@ export default function MonNom(props: { sync: ProjectSync }) {
             </button>
             <Show when={inconnu()}>
               <button class="link mon-nom-aide" onClick={ouvrir}>
-                Dis ton nom, pour que les autres te reconnaissent
+                Dis ton nom aux autres
               </button>
             </Show>
           </>

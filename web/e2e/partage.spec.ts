@@ -52,6 +52,7 @@ test("un projet sort dans un fichier et revient depuis l'accueil", async ({ page
 
 test("une carte et un rôle passent d'un projet à l'autre", async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  const avant = await (await page.request.get("/api/settings", { headers: entetes })).json();
   const id = await projet(page, `Donne ${info.project.name}`);
   const pose = await page.request.post(`/api/projects/${id}/modeles/livre/kanban/poser`, {
     headers: entetes,
@@ -89,6 +90,9 @@ test("une carte et un rôle passent d'un projet à l'autre", async ({ page }, in
   await page.keyboard.press("Escape");
   const roles = await reglages(page, "Rôles");
   await expect(roles.getByLabel(`Nom du rôle Jardinier ${info.project.name}`)).toBeVisible();
+  // Les rôles sont ceux de tout le banc : les autres tests retrouvent les leurs.
+  await page.goto("about:blank");
+  await page.request.put("/api/settings", { headers: entetes, data: avant });
 });
 
 test("au téléphone, l'import tient dans l'écran", async ({ page }, info) => {

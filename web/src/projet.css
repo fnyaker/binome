@@ -96,9 +96,9 @@ input.inline { flex: 1; min-width: 0; min-height: 30px; padding: 0 var(--space-8
 .agent-ligne > button.icon { margin-left: auto; }
 .project-agents .error { overflow-wrap: anywhere; }
 .peers li { padding: var(--space-4) var(--space-8); }
-.peers .mon-nom { display: flex; flex-wrap: wrap; align-items: center; padding-block: 0; min-height: var(--icon-button); }
+.sidebar .peers .mon-nom { display: flex; flex-wrap: wrap; align-items: center; padding-block: 0; min-height: var(--icon-button); }
 .mon-nom-texte { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.mon-nom-aide { flex: 1 1 100%; white-space: normal; text-align: left; font-size: var(--size-13); }
+.sidebar .peers .mon-nom-aide { flex: 1 1 100%; white-space: normal; text-align: left; font-size: var(--size-13); }
 .mon-nom form { flex: 1; display: flex; gap: var(--space-4); min-width: 0; }
 .mon-nom input { flex: 1; min-width: 0; }
 .journal > summary { cursor: pointer; list-style: none; }
