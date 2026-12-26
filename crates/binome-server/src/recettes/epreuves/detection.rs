@@ -245,8 +245,11 @@ impl Room {
         };
         self.mesurer_detection(&essai.version, &d);
         if !d.survivants.is_empty() {
-            self.chat()
-                .deliver_relais(&Actor::system(), &a_l_agent(&d), &[essai.agent.clone()]);
+            self.chat().deliver_relais(
+                &Actor::system(),
+                &a_l_agent(&d),
+                std::slice::from_ref(&essai.agent),
+            );
         }
     }
 }
