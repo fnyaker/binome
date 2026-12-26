@@ -186,6 +186,14 @@ test("les réglages : essayer la voix, en donner une à un agent, tout couper", 
   await fenetre.getByLabel("Chercher un réglage").fill("voix qui lit");
   await fenetre.getByLabel("Chercher un réglage").press("Enter");
   await capture(page, "reglages-projet");
+  await fenetre.getByLabel("Réglages de").selectOption({ label: "Assistant" });
+  await fenetre.locator('[data-reglage="speechVoice"], [data-reglage="Voix qui lit"]').getByRole("combobox").selectOption({ label: "Femme 3, Fausse voix" });
+  await expect
+    .poll(async () => {
+      const l = await (await page.request.get("/api/projects", { headers: entetes })).json();
+      return l.find((p: { name: string }) => p.name === "Réglages de lecture").agents[0].speechVoice;
+    })
+    .toBe("lecture:f3");
   await page.keyboard.press("Escape");
 
   // « Jamais » : plus aucun bouton.
