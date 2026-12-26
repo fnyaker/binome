@@ -26,16 +26,22 @@ fn refus(texte: String) -> Refus {
 pub(crate) struct Donnees {
     #[serde(default)]
     entree: Value,
+    /// Pas à pas.
+    #[serde(default)]
+    pas: bool,
 }
 
-/// `POST …/flux/{flux}/lancer` `{ entree }`
+/// `POST …/flux/{flux}/lancer` `{ entree, pas? }`
 pub(crate) async fn lancer(
     State(s): State<AppState>,
     Path((projet, flux)): Path<(String, String)>,
     Json(d): Json<Donnees>,
 ) -> Result<Json<Value>, Refus> {
     let room = s.room_prete(&projet).await?;
-    let l = Lancement::de(Origine::de("main", ""));
+    let l = Lancement {
+        pas: d.pas,
+        ..Lancement::de(Origine::de("main", ""))
+    };
     let e = room
         .lancer_flux(Quoi::Reference(&flux), d.entree, l)
         .map_err(refus)?;
@@ -150,21 +156,6 @@ pub(crate) async fn arreter(
         e.arreter();
     }
     Ok(StatusCode::NO_CONTENT)
-}
-
-/// `POST …/flux/executions/{execution}/relancer` : la même entrée, avec le
-/// flux tel qu'il est maintenant.
-pub(crate) async fn relancer(
-    State(s): State<AppState>,
-    Path((projet, id)): Path<(String, String)>,
-) -> Result<Json<Value>, Refus> {
-    let room = s.room_prete(&projet).await?;
-    let r = room.recit_flux(&id).map_err(refus)?;
-    let l = Lancement::de(Origine::de("main", ""));
-    let e = room
-        .lancer_flux(Quoi::Reference(&r.flux), r.entree, l)
-        .map_err(refus)?;
-    Ok(Json(json!({ "execution": e.id })))
 }
 
 #[derive(Deserialize)]

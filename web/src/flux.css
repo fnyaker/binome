@@ -89,8 +89,8 @@ button.flux-etape-corps:hover { background: var(--surface-2); }
 .flux-etape.finie .flux-etape-etat { color: var(--success); }
 .flux-etape.echouee .flux-etape-corps { border-color: var(--danger); }
 .flux-etape.echouee .flux-etape-etat { color: var(--danger); }
-.flux-etape.humain .flux-etape-corps { border-color: var(--warning); }
-.flux-etape.humain .flux-etape-etat { color: var(--warning); }
+.flux-etape:is(.humain, .pause) .flux-etape-corps { border-color: var(--warning); }
+.flux-etape:is(.humain, .pause) .flux-etape-etat { color: var(--warning); }
 .flux-etape.en-cours .flux-etape-corps { border-color: var(--accent-ink); background: linear-gradient(var(--accent-wash), var(--accent-wash)), var(--surface-1); animation: flux-travail calc(var(--duration-screen) * 5) var(--ease-standard) infinite alternate; }
 .flux-etape.choisie.choisie .flux-etape-corps { border-color: var(--accent-ink); }
 @keyframes flux-travail { to { box-shadow: var(--shadow-1), 0 0 0 4px var(--accent-wash); } }

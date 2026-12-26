@@ -641,7 +641,11 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/api/projects/{id}/flux/executions/{execution}/relancer",
-            post(flux::api::relancer),
+            post(flux::rejouer::relancer),
+        )
+        .route(
+            "/api/projects/{id}/flux/executions/{execution}/avancer",
+            post(flux::rejouer::avancer),
         )
         .route(
             "/api/projects/{id}/flux/executions/{execution}/repondre",

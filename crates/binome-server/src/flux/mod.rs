@@ -8,6 +8,7 @@ mod crochets;
 mod etapes;
 mod execution;
 pub(crate) mod outils;
+pub(crate) mod rejouer;
 pub(crate) mod versions;
 
 use std::sync::{Arc, Mutex};
@@ -97,6 +98,10 @@ pub(crate) struct Lancement {
     pub(crate) bloque: Option<String>,
     /// Quelqu'un attend : pas de file.
     pub(crate) attendu: bool,
+    /// Elle en reprend une autre.
+    pub(crate) rejeu: Option<rejouer::Rejeu>,
+    /// S'arrêter avant chaque étape qui travaille.
+    pub(crate) pas: bool,
 }
 
 impl Lancement {
@@ -106,6 +111,8 @@ impl Lancement {
             parent: None,
             bloque: None,
             attendu: false,
+            rejeu: None,
+            pas: false,
         }
     }
 }
@@ -157,7 +164,11 @@ impl Room {
             ));
         }
         let mut entree = entree;
-        entree.insert("declencheur".into(), l.origine.genre.clone().into());
+        // Rejouée, elle garde ce qui l'avait lancée : une condition en dépend
+        // peut-être.
+        if l.rejeu.is_none() || !entree.contains_key("declencheur") {
+            entree.insert("declencheur".into(), l.origine.genre.clone().into());
+        }
         let contexte = Map::from_iter([(ENTREE.to_string(), Value::Object(entree))]);
         self.demarrer_flux(fiche.id, fiche.flux, contexte, l, false)
     }
@@ -277,6 +288,8 @@ impl Room {
             bloque: l.bloque,
             hors_file: l.attendu,
             essai,
+            rejeu: l.rejeu,
+            pas: l.pas,
         };
         let e = Execution::nouvelle(depart, &chat.masque());
         {

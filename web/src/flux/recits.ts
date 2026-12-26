@@ -4,7 +4,7 @@ import type { ElementJSON } from "../schema";
 import { type Champ, type Flux, identifiant, questionDe } from "./modele";
 
 export type Etat = "attente" | "en-cours" | "reussie" | "refusee" | "echouee" | "arretee" | "interrompue";
-export type EtatEtape = "en-cours" | "humain" | "finie" | "echouee" | "arretee";
+export type EtatEtape = "en-cours" | "pause" | "humain" | "finie" | "echouee" | "arretee";
 
 export interface Passage {
   debut: string;
@@ -17,6 +17,8 @@ export interface Passage {
   branche?: string;
   /** Le message où l'agent répond. */
   message?: string;
+  /** Rendu tel quel : l'étape ne s'est pas refaite. */
+  repris?: boolean;
 }
 export interface Etape {
   etat: EtatEtape;
@@ -40,6 +42,8 @@ export interface Recit {
   duree?: number;
   origine: { genre: string; nom?: string; canal?: string };
   parent?: string;
+  /** L'exécution qu'elle rejoue, et l'étape d'où elle est repartie. */
+  rejoue?: { execution: string; depuis?: string };
   entree?: unknown;
   sortie?: unknown;
   erreur?: string;
@@ -77,12 +81,16 @@ const ETATS: Record<Etat, string> = {
   arretee: "Arrêté",
   interrompue: "Interrompu",
 };
-/** L'état d'une exécution ; une question posée passe devant. */
-export const direEtat = (r: Pick<Recit, "etat" | "demandes">): string =>
-  enCours(r) && (r.demandes?.length ?? 0) > 0 ? "T'attend" : ETATS[r.etat];
+/** L'état d'une exécution ; une question posée, ou une étape prête qui attend
+ * son départ, passe devant. */
+export const direEtat = (r: Pick<Recit, "etat" | "demandes"> & Partial<Pick<Recit, "etapes">>): string => {
+  const attend = (r.demandes?.length ?? 0) > 0 || Object.values(r.etapes ?? {}).some((e) => e.etat === "pause");
+  return enCours(r) && attend ? "T'attend" : ETATS[r.etat];
+};
 
 const ETATS_ETAPE: Record<EtatEtape, string> = {
   "en-cours": "En cours",
+  pause: "Prête",
   humain: "T'attend",
   finie: "Finie",
   echouee: "Échouée",

@@ -12,6 +12,9 @@ mod appels;
 #[path = "flux/versions.rs"]
 mod versions;
 
+#[path = "flux/rejouer.rs"]
+mod rejouer;
+
 use binome_core::protocol::ApprovalKind;
 use binome_core::{Actor, ops};
 use binome_flux::{Flux, doc};
@@ -1199,7 +1202,11 @@ async fn a_flow_is_stopped_with_everything_else_and_said_interrupted_after_a_res
     assert_eq!(e.fini(&x).await["etat"], "arretee");
     // L'humain relance lui-même : tout repart, avec la même entrée.
     let (statut, r) = e
-        .flux_api("POST", &format!("flux/executions/{x}/relancer"), json!({}))
+        .flux_api(
+            "POST",
+            &format!("flux/executions/{x}/relancer"),
+            json!({ "effets": true }),
+        )
         .await;
     assert_eq!(statut, 200, "{r}");
     let y = r["execution"].as_str().unwrap().to_string();

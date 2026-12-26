@@ -118,11 +118,11 @@ export default function EditeurFlux(props: {
     choisirSuite: (de, sortie, place) => setPanneau({ genre: "choix", depuis: { de, sortie }, place }),
   };
 
-  const lancer = () => {
+  const lancer = (pas = false) => {
     setMessage(null);
     if (graves().length > 0) return montrerProbleme();
     if (entreeDe(props.flux).length > 0) setPanneau({ genre: "lancer" });
-    else void agir(async () => props.onSuivre((await api.flux.lancer(sync.projectId, id, {})).execution));
+    else void agir(async () => props.onSuivre((await api.flux.lancer(sync.projectId, id, {}, pas)).execution));
   };
   const montrerProbleme = () => {
     const p = graves()[0] ?? problemes()?.[0];
@@ -174,7 +174,7 @@ export default function EditeurFlux(props: {
             Étape
           </button>
           <Show when={enMarche()}>{(r) => <button class="petit" onClick={() => props.onSuivre(r().id)}>Suivre</button>}</Show>
-          <button class="petit primary" disabled={props.flux.aValider} onClick={lancer}>
+          <button class="petit primary" disabled={props.flux.aValider} onClick={() => lancer()}>
             <Icone nom="lecture" taille={16} />
             Lancer
           </button>
@@ -191,6 +191,9 @@ export default function EditeurFlux(props: {
                     nom="Ce qui le lance"
                     agir={() => choisir(props.flux.noeuds.find((n) => n.sorte === "depart")?.id ?? null)}
                   />
+                  <Show when={!props.flux.aValider && entreeDe(props.flux).length === 0}>
+                    <Ligne nom="Lancer pas à pas" agir={() => lancer(true)} />
+                  </Show>
                   <Ligne nom="Versions" agir={() => setPanneau({ genre: "versions" })} />
                   <Ligne nom="Ranger les étapes" agir={() => sync.edit((d) => ranger(d, id, places), "étapes rangées")} />
                   <Ligne nom="Dupliquer" agir={dupliquer} />

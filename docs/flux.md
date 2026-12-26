@@ -148,11 +148,33 @@ pas de place.
 Le suivi montre le flux tel qu'il était au lancement, l'étape qui travaille, la
 réponse de l'agent en direct, puis ce que chaque étape a reçu et donné. États :
 attend sa place, en cours, réussie, refusée, échouée, arrêtée, interrompue
-(Binome s'est fermé pendant qu'elle tournait ; « Relancer » la reprend du début).
+(Binome s'est fermé pendant qu'elle tournait ; « Rejouer » la reprend).
 
 L'historique est dans le `journal.sqlite` du projet. Une valeur y est coupée à
 64 Kio et les secrets y sont masqués. Pour une étape répétée, les 30 derniers
 passages sont gardés.
+
+**Rejouer** relance une exécution finie avec la même entrée, sur le flux tel qu'il
+est maintenant : du début, ou d'une étape choisie (« Repartir d'ici »), ce qu'ont
+donné les étapes d'avant étant gardé. Une étape répétée se rejoue depuis sa boucle.
+
+Une étape qui agit (agent, script, autre flux, écriture sur le canevas,
+événement) ne se refait que si l'humain coche « Refaire aussi ». Sinon :
+
+- elle devait agir sur la même chose : elle rend ce qu'elle avait donné, marquée
+  « Repris tel quel » ;
+- elle agirait sur autre chose, ou avait échoué : elle s'arrête, « Prête », et
+  attend « Avancer » ;
+- elle n'avait jamais été jouée, ou c'est d'elle qu'on repart : elle part.
+
+Une valeur coupée ou qui contenait un secret n'est jamais resservie : une étape
+qui en dépend oblige à repartir de plus haut. L'entrée d'un flux est gardée
+jusqu'à 1 Mio pour cela.
+
+**Pas à pas** : le flux attend avant chaque étape et montre ce qui vient d'être
+donné et ce qu'elle va recevoir. « Avancer » la fait partir, « Dérouler le reste »
+ne s'arrête plus. Se choisit au lancement comme au rejeu ; l'attente ne compte pas
+dans la durée du flux et n'occupe pas de place.
 
 Réglages (application, rubrique « Flux ») :
 
@@ -195,7 +217,7 @@ partagé, pas par l'API.
 | Route | Rôle |
 | --- | --- |
 | `POST /flux/verifier` | les problèmes d'un flux, et ses étapes rangées |
-| `POST /flux/{flux}/lancer` `{ entree }` | lance ; rend `{ execution }` |
+| `POST /flux/{flux}/lancer` `{ entree, pas? }` | lance ; rend `{ execution }` |
 | `POST /flux/{flux}/valider` | l'humain valide le flux d'un agent |
 | `GET`, `POST`, `DELETE /flux/{flux}/adresse` | l'adresse de l'extérieur : son état, une neuve (son secret n'est rendu qu'ici), la retirer |
 | `GET /flux/{flux}/versions`, `GET /flux/{flux}/versions/{n}` | les versions ; une version, et ce qui a changé depuis |
@@ -203,7 +225,9 @@ partagé, pas par l'API.
 | `POST /flux/{flux}/etapes/{etape}/essayer` | essaie une étape |
 | `GET /flux/executions?flux=&limite=` | les dernières exécutions, sans leurs valeurs |
 | `GET /flux/executions/{e}` | une exécution entière |
-| `POST /flux/executions/{e}/arreter`, `relancer`, `repondre` | arrêter, relancer, répondre à une étape `{ etape, valeur }` |
+| `POST /flux/executions/{e}/arreter`, `repondre` | arrêter, répondre à une étape `{ etape, valeur }` |
+| `POST /flux/executions/{e}/relancer` `{ depuis?, effets?, pas? }` | rejoue ; rend `{ execution }` |
+| `POST /flux/executions/{e}/avancer` `{ etape?, tout? }` | fait partir une étape prête, ou toutes |
 | `POST /flux/avant-push?agent=` | les flux « avant l'envoi » jugent un envoi |
 | `POST /cartes/{carte}/flux` `{ nom, entree }` | `binome.flux.lancer` |
 | `GET`, `PUT /api/flux/modeles`, `DELETE /api/flux/modeles/{id}` | les modèles livrés et gardés |
@@ -235,7 +259,7 @@ chaque flux au déclencheur « outil ». `lancer_flux` rend le résultat ; au-de
 | Niveau | Ce qui est vérifié |
 | --- | --- |
 | Unitaires (`binome-flux`) | lecture et écriture, vérification, gabarits, conditions, ordre des étapes, minuteurs, disposition, modèles livrés |
-| Intégration (`tests/chat/flux.rs`) | chaque sorte d'étape contre le faux harness, branches, boucles, échecs, arrêt, relance, interruption, déclencheurs, validation, avant l'envoi, outils et API |
+| Intégration (`tests/chat/flux.rs`) | chaque sorte d'étape contre le faux harness, branches, boucles, échecs, arrêt, rejeu, pas à pas, interruption, déclencheurs, appels de l'extérieur, versions, validation, avant l'envoi, outils et API |
 | Front (`src/flux`) | modèle, écriture dans le document, tracé, récits, lancement |
 | Navigateur (`e2e/flux.spec.ts`) | dessiner à la souris, lancer, suivre, arrêter ; tout faire sans la souris ; relire le flux d'un agent et répondre à ses questions ; lancer depuis une carte ; téléphone |
 

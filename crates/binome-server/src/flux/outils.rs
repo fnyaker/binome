@@ -338,6 +338,7 @@ fn raconter(r: &Recit) -> String {
         let etat = match e.etat {
             EtatEtape::EnCours => "en cours",
             EtatEtape::Humain => "attend l'humain",
+            EtatEtape::Pause => "prête, attend l'humain",
             EtatEtape::Finie => "finie",
             EtatEtape::Echouee => "échouée",
             EtatEtape::Arretee => "arrêtée",

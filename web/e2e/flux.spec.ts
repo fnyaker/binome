@@ -236,7 +236,8 @@ test.describe("à la souris", () => {
     await expect(carte.locator(".flux-etat")).toContainText("Réussi");
 
     // Relancé, puis refusé avec un mot.
-    await carte.getByRole("button", { name: "Relancer" }).click();
+    await carte.getByRole("button", { name: "Rejouer" }).click();
+    await carte.getByRole("complementary", { name: "Rejouer" }).getByRole("button", { name: "Rejouer" }).click();
     const ici = carte.locator(".flux-question");
     await ici.getByLabel("titre").fill("Mars");
     await ici.getByLabel("ton").selectOption("savant");

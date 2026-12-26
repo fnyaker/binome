@@ -65,6 +65,15 @@ impl Sorte {
         serde_json::from_value(json!(nom)).ok()
     }
 
+    /// Agit-elle hors du flux ? Elle ne se refait pas sans que l'humain le
+    /// demande.
+    pub fn a_un_effet(self) -> bool {
+        matches!(
+            self,
+            Sorte::Agent | Sorte::Script | Sorte::Afficher | Sorte::Publier | Sorte::SousFlux
+        )
+    }
+
     /// Ses sorties, la principale d'abord.
     pub fn sorties(self) -> &'static [&'static str] {
         match self {
@@ -558,6 +567,11 @@ mod tests {
         assert_eq!(
             noms.join(" "),
             "depart agent modele script afficher lire publier saisie validation condition reunir boucle sous_flux resultat"
+        );
+        let effets = Sorte::TOUTES.into_iter().filter(|s| s.a_un_effet());
+        assert_eq!(
+            effets.map(Sorte::nom).collect::<Vec<_>>(),
+            ["agent", "script", "afficher", "publier", "sous_flux"]
         );
         for s in Sorte::TOUTES {
             assert_eq!(Sorte::depuis(&s.nom()), Some(s));

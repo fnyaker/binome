@@ -870,8 +870,9 @@ export const fluxApi = {
   /** Ce qui ne va pas, et où le moteur rangerait les étapes. */
   verifier: (projet: string, flux: Flux) =>
     appelCarte<{ problemes: Probleme[]; places: Record<string, [number, number]> }>(routeFlux(projet, "/verifier"), flux),
-  lancer: (projet: string, flux: string, entree: unknown): Lancee =>
-    appelCarte(routeFlux(projet, `/${flux}/lancer`), { entree }),
+  /** `pas` : le flux attend avant chaque étape. */
+  lancer: (projet: string, flux: string, entree: unknown, pas = false): Lancee =>
+    appelCarte(routeFlux(projet, `/${flux}/lancer`), pas ? { entree, pas } : { entree }),
   /** Lance un flux au nom d'une carte, qui doit y avoir droit. */
   deCarte: (projet: string, carte: string, nom: string, entree: unknown): Lancee =>
     appelCarte(routeCarte(projet, carte, "/flux"), { nom, entree }),
@@ -884,7 +885,13 @@ export const fluxApi = {
   /** Une exécution avec toutes ses valeurs. */
   recit: (projet: string, execution: string) => appelCarte<Recit>(routeFlux(projet, `/executions/${execution}`), undefined, "GET"),
   arreter: (projet: string, execution: string) => appelCarte<void>(routeFlux(projet, `/executions/${execution}/arreter`), {}),
-  relancer: (projet: string, execution: string): Lancee => appelCarte(routeFlux(projet, `/executions/${execution}/relancer`), {}),
+  /** Rejoue avec la même entrée : du début ou `depuis` une étape. `effets` :
+   * les étapes qui agissent se refont aussi. */
+  relancer: (projet: string, execution: string, voulu: { depuis?: string; effets: boolean; pas: boolean }): Lancee =>
+    appelCarte(routeFlux(projet, `/executions/${execution}/relancer`), voulu),
+  /** Fait partir une étape prête ; `tout` : le reste ne s'arrête plus. */
+  avancer: (projet: string, execution: string, voulu: { etape: string } | { tout: true }) =>
+    appelCarte<void>(routeFlux(projet, `/executions/${execution}/avancer`), voulu),
   repondre: (projet: string, execution: string, etape: string, valeur: unknown) =>
     appelCarte<void>(routeFlux(projet, `/executions/${execution}/repondre`), { etape, valeur }),
   /** L'adresse secrète qui lance ce flux de l'extérieur ; `null` : aucune. */
