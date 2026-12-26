@@ -164,14 +164,51 @@
 .annotationLayer section { position: absolute; box-sizing: border-box; text-align: initial; pointer-events: auto; transform-origin: 0 0; user-select: none; }
 .annotationLayer .linkAnnotation > a { position: absolute; inset: 0; font-size: 1em; }
 .annotationLayer .linkAnnotation > a:hover { background: color-mix(in srgb, transparent, var(--papier-accent) 18%); }
+/* Un formulaire à remplir : ses champs se voient, sur le papier du PDF. */
+.annotationLayer .overlaidText { position: absolute; width: 0; height: 0; overflow: hidden; }
+.annotationLayer .annotationContent { position: absolute; width: 100%; height: 100%; pointer-events: none; }
+.annotationLayer .hasOwnCanvas:not(.sandboxModified) :is(input, textarea), .annotationLayer .hasOwnCanvas.sandboxModified canvas.annotationContent { display: none; }
+.annotationLayer :is(.textWidgetAnnotation, .choiceWidgetAnnotation, .buttonWidgetAnnotation:is(.checkBox, .radioButton)) :is(input, textarea, select) {
+  box-sizing: border-box; width: 100%; height: 100%; min-width: 0; min-height: 0; margin: 0; padding: 0 2px; border: 1px solid color-mix(in srgb, var(--papier-text) 35%, transparent); border-radius: 2px;
+  background: color-mix(in srgb, var(--papier-accent) 18%, transparent); color: var(--papier-text); font: calc(9px * var(--total-scale-factor)) sans-serif; vertical-align: top;
+}
+.annotationLayer .textWidgetAnnotation textarea { resize: none; }
+.annotationLayer .textWidgetAnnotation input.comb { padding: 0; font-family: var(--font-mono); letter-spacing: calc(var(--comb-width) - 1ch); text-indent: calc((var(--comb-width) - 1ch) / 2); }
+.annotationLayer section :is(input, textarea, select):focus { outline: 2px solid var(--papier-text); outline-offset: 0; background: var(--papier-surface-1); }
+.annotationLayer section :is(input, textarea, select):disabled { border-color: transparent; background: none; cursor: not-allowed; }
+.annotationLayer section :is(input, textarea, select):required { border-color: var(--papier-danger); }
+.annotationLayer .buttonWidgetAnnotation:is(.checkBox, .radioButton) input { padding: 0; accent-color: var(--papier-text); cursor: pointer; }
+.annotationLayer .buttonWidgetAnnotation:is(.checkBox, .radioButton) [data-canvas-name] { display: none; }
 /* Les notes du PDF se dessinent sur la page ; leurs bulles ne servent pas ici. */
 .annotationLayer .popupAnnotation { display: none; }
 
 
+/* ---- Comparer deux images, deux pages ---- */
+.fichier-comparer { flex: 1; min-height: 0; display: flex; }
+.fichier-comparer.rangs { flex-direction: column; }
+.fichier-comparer figure { flex: 1 1 0; min-width: 0; min-height: 0; margin: 0; display: flex; flex-direction: column; }
+.fichier-comparer figure + figure { border-left: 1px solid var(--line); }
+.fichier-comparer.rangs figure + figure { border-left: 0; border-top: 1px solid var(--line); }
+.fichier-comparer figcaption { flex: none; box-sizing: border-box; height: 28px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); padding: 0 var(--space-12); border-bottom: 1px solid var(--line); color: var(--text-dim); font-size: var(--size-12); white-space: nowrap; }
+.fichier-comparer .fichier-image { padding: var(--space-12); }
+.fichier-comparer canvas { display: block; width: 100%; height: 100%; }
+.fichier-sans-page { color: var(--text-dim); }
+.fichier-encre-ecart { color: var(--papier-danger); }
+.fichier-pile { position: relative; }
+.fichier-pile > :is(.fichier-papier, .fichier-dessus) { position: absolute; inset: 0 auto auto 0; }
+.fichier-pile > .fichier-dessus { inset: 0; clip-path: inset(0 calc(100% - var(--coupe)) 0 0); }
+.fichier-lame { position: absolute; inset: 0 auto 0 var(--coupe); width: 3px; margin-left: -1.5px; background: var(--papier-text); outline: 1px solid var(--papier-surface-1); }
+.fichier-lame::after { content: ""; position: absolute; top: 50%; left: 50%; width: 18px; height: 18px; translate: -50% -50%; border-radius: 50%; background: var(--papier-text); outline: 1px solid var(--papier-surface-1); }
+.fichier-pile > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; appearance: none; cursor: ew-resize; }
+.fichier-pile > input::-webkit-slider-thumb { appearance: none; width: 2px; height: 100%; }
+.fichier-pile > input::-moz-range-thumb { width: 2px; height: 100%; border: 0; }
+.fichier-pile:has(> input:focus-visible) .fichier-lame { outline: 3px solid var(--papier-accent); }
+.fichier-attente { width: min(220px, 60%); height: 6px; accent-color: var(--accent-ink); }
+
 /* ---- Annoter ---- */
 .fichier-scene.trace, .trace :is(.fichier-papier, .page, .textLayer, .textLayer span) { cursor: crosshair; }
 .fichier-scene.trace { touch-action: none; user-select: none; }
-.trace :is(.textLayer, .annotationLayer, .fichier-zone) { pointer-events: none; }
+.trace :is(.textLayer, .annotationLayer, .annotationLayer section, .fichier-zone) { pointer-events: none; }
 .fichier-zones { position: absolute; inset: 0; pointer-events: none; color-scheme: only light; }
 .code button.fichier-zone, .fichier-zone {
   position: absolute; box-sizing: border-box; min-width: 0; min-height: 0; padding: 0; border-radius: 2px;

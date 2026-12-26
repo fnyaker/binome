@@ -10,6 +10,7 @@ import { ilYA } from "../../quand";
 import Icone from "../Icone";
 import MenuBouton, { GesteMenu } from "../MenuBouton";
 import type { ContexteFichier } from "./contexte";
+import { defilerVers } from "./defiler";
 import { Bouton } from "./Outils";
 
 /** Le bouton de l'en-tête : combien attendent, et la liste. */
@@ -34,6 +35,7 @@ export function BoutonAnnotations(props: { f: ContexteFichier }) {
 
 const COMMENT: Partial<Record<string, string>> = {
   pdf: "Touche le crayon, puis trace un cadre sur une page.",
+  document: "Touche le crayon, puis trace un cadre sur une page.",
   image: "Touche le crayon, puis trace un cadre sur l'image.",
   audio: "Arrête-toi à un instant, puis « Annoter ».",
   video: "Arrête-toi à un instant, puis « Annoter ».",
@@ -53,7 +55,11 @@ export default function Annotations(props: { f: ContexteFichier }) {
   // Une zone touchée sur la page se retrouve dans la liste.
   createEffect(
     on([annoter.choisie, montrees], ([c], avant) => {
-      if (c && c !== avant?.[0]) queueMicrotask(() => liste?.querySelector(`[data-id-annotation="${CSS.escape(c)}"]`)?.scrollIntoView({ block: "nearest" }));
+      if (!c || c === avant?.[0]) return;
+      queueMicrotask(() => {
+        const ligne = liste?.querySelector(`[data-id-annotation="${CSS.escape(c)}"]`);
+        if (ligne) defilerVers(liste, ligne, "proche");
+      });
     }),
   );
   return (

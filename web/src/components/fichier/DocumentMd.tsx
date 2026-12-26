@@ -12,6 +12,7 @@ import type { Plage } from "../../liaisonCode";
 import type { Inline } from "../../markdown";
 import { type Jeton, colorer } from "../editeurCode";
 import { type ContexteFichier, creerPlace } from "./contexte";
+import { defilerVers } from "./defiler";
 import { DessinDansDocument } from "./Mermaid";
 
 export default function DocumentMd(props: { f: ContexteFichier; texte: string; onChoix?: (p: Plage | null) => void }) {
@@ -43,11 +44,13 @@ export default function DocumentMd(props: { f: ContexteFichier; texte: string; o
       });
     });
   });
-  const allerAncre = (ancre: string) =>
-    [...scene.querySelectorAll<HTMLElement>("[data-ancre]")].find((e) => e.dataset.ancre === ancre)?.scrollIntoView({ block: "start" });
+  const allerAncre = (ancre: string) => {
+    const e = [...scene.querySelectorAll<HTMLElement>("[data-ancre]")].find((x) => x.dataset.ancre === ancre);
+    if (e) defilerVers(scene, e, "debut");
+  };
   const allerLigne = (ligne: number) => {
     const b = [...scene.querySelectorAll<HTMLElement>("[data-ligne]")].findLast((e) => Number(e.dataset.ligne) <= ligne);
-    b?.scrollIntoView({ block: "center" });
+    if (b) defilerVers(scene, b, "milieu");
     b?.classList.add("montre");
     setTimeout(() => b?.classList.remove("montre"), 3000);
   };

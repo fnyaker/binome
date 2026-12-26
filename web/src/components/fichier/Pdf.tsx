@@ -12,6 +12,7 @@ import { type Zoom, cran } from "../../loupe";
 import Icone from "../Icone";
 import { type ContexteFichier, creerPlace } from "./contexte";
 import { COTE_MAX, enPng } from "./decoupe";
+import { AvisFormulaire, creerFormulaire } from "./Formulaire";
 import { Attente } from "./Image";
 import { BarreOutils, Bouton, CommandesZoom, Rien, Telecharger, toucheZoom } from "./Outils";
 import { chargerPdfjs, ouvrirPdf } from "./pdfjs";
@@ -28,7 +29,8 @@ interface Place {
 
 const enPdfjs = (z: Zoom | undefined) => (z === "page" ? "page-fit" : typeof z === "number" ? String(z) : "page-width");
 
-export default function VuePdf(props: { f: ContexteFichier }) {
+/** `adresse` : le PDF d'un document converti, au lieu du fichier lui-même. */
+export default function VuePdf(props: { f: ContexteFichier; adresse?: string }) {
   const { f } = props;
   const depart = f.gardee();
   const [erreur, setErreur] = createSignal<string | null>(null);
@@ -44,6 +46,8 @@ export default function VuePdf(props: { f: ContexteFichier }) {
   let liens: PDFLinkService | undefined;
   let tache: PDFDocumentLoadingTask | undefined;
   let tour = 0;
+  const adresse = () => props.adresse ?? f.api.adresse(f.chemin, f.source(), f.infos().empreinte);
+  const formulaire = creerFormulaire(f, !props.adresse && f.annotable() && f.infos().ecriture, () => void ouvrir());
   const retenir = creerPlace(f);
   let place: Place | null = depart.page ? { pageNumber: depart.page, left: depart.x ?? 0, top: depart.y ?? 0 } : null;
   /** Les pages se posent : ce qui défile alors n'est pas un geste. */
@@ -62,16 +66,19 @@ export default function VuePdf(props: { f: ContexteFichier }) {
     const n = ++tour;
     setErreur(null);
     setAbime(false);
+    const empreinte = f.infos().empreinte;
     let nouvelle: PDFDocumentLoadingTask | undefined;
     try {
       const { pdfjs, vues } = await chargerPdfjs();
       if (n !== tour) return;
-      nouvelle = ouvrirPdf(pdfjs, f.api.adresse(f.chemin, f.source(), f.infos().empreinte));
+      nouvelle = ouvrirPdf(pdfjs, adresse());
       nouvelle.onPassword = (donner: (mot: string) => void, raison: number) =>
         n === tour && setSecret({ refuse: raison === pdfjs.PasswordResponses.INCORRECT_PASSWORD, donner });
       const doc = await nouvelle.promise;
       if (n !== tour) return void nouvelle.destroy();
       setSecret(null);
+      await formulaire.poser(doc, empreinte);
+      if (n !== tour) return void nouvelle.destroy();
       const lecteur = vue ?? monter(pdfjs, vues);
       pose = true;
       lecteur.setDocument(doc);
@@ -100,7 +107,7 @@ export default function VuePdf(props: { f: ContexteFichier }) {
       eventBus: bus,
       linkService: liens,
       findController,
-      annotationMode: pdfjs.AnnotationMode.ENABLE,
+      annotationMode: formulaire.possible ? pdfjs.AnnotationMode.ENABLE_FORMS : pdfjs.AnnotationMode.ENABLE,
       annotationEditorMode: pdfjs.AnnotationEditorType.DISABLE,
       removePageBorders: true,
     });
@@ -111,6 +118,7 @@ export default function VuePdf(props: { f: ContexteFichier }) {
       s.div.append(calque);
       if (!calques().has(n)) setCalques((c) => new Map(c).set(n, calque));
     });
+    bus.on("annotationlayerrendered", ({ source: s }: { source: { div: HTMLElement } }) => formulaire.remettre(s.div));
     bus.on("pagesinit", () => {
       setCalques(new Map());
       vue!.currentScaleValue = enPdfjs(zoom());
@@ -134,7 +142,7 @@ export default function VuePdf(props: { f: ContexteFichier }) {
     });
     return vue;
   };
-  createEffect(on(() => f.infos().empreinte, () => void ouvrir()));
+  createEffect(on(adresse, () => void ouvrir()));
   onMount(() => {
     let largeur = 0;
     const mesure = new ResizeObserver(() => {
@@ -246,7 +254,13 @@ export default function VuePdf(props: { f: ContexteFichier }) {
       e.preventDefault();
       return ouvrirRecherche();
     }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s" && formulaire.rempli()) {
+      e.preventDefault();
+      return void formulaire.enregistrer();
+    }
     if (toucheZoom(e, parCran, regler) || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Dans un champ du formulaire, les flèches sont à lui.
+    if ((e.target as Element).matches("input, textarea, select")) return;
     // En largeur, une flèche ne sert à rien d'autre.
     const pas = scene.scrollWidth <= scene.clientWidth ? { ArrowLeft: -1, ArrowRight: 1 }[e.key] : undefined;
     const vers = pas ? page() + pas : { Home: 1, End: pages() }[e.key];
@@ -315,6 +329,7 @@ export default function VuePdf(props: { f: ContexteFichier }) {
           <Bouton nom="fermer" libelle="Fermer la recherche" onClick={fermerRecherche} />
         </div>
       </Show>
+      <AvisFormulaire formulaire={formulaire} />
       <InviteTrace f={f} tout="Toute la page" lieu={() => ({ page: page() })} />
       <Show when={erreur()}>
         <Attente erreur={erreur()} onReessayer={() => void ouvrir()} />
@@ -339,6 +354,8 @@ export default function VuePdf(props: { f: ContexteFichier }) {
           aria-label={`Pages de ${nomDe(f.chemin)}`}
           tabindex="0"
           on:keydown={surTouche}
+          on:input={formulaire.saisie}
+          on:change={formulaire.saisie}
           onPointerDown={trace.appui}
           onPointerMove={trace.trait}
           onPointerUp={trace.lache}

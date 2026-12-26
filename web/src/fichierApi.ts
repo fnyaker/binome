@@ -2,7 +2,7 @@
 
 import { localActor, sessionToken } from "./api";
 import { routesCode } from "./codeApi";
-import type { Classeur, Infos, Source } from "./fichier";
+import type { Classeur, EtatDocument, Infos, Source } from "./fichier";
 
 export function fichierApi(projet: string) {
   const { adresse, appeler } = routesCode(projet);
@@ -16,6 +16,11 @@ export function fichierApi(projet: string) {
     pageHtml: (chemin: string, source: Source | null) => lire<{ adresse: string }>("/page-html", { chemin, ...source }),
     classeur: (chemin: string, feuille: string | null, source: Source | null) =>
       lire<Classeur>("/classeur", { chemin, feuille: feuille ?? undefined, ...source }),
+    document: (chemin: string, source: Source | null) => lire<EtatDocument>("/document", { chemin, ...source }),
+    /** L'humain insiste : construire l'image, ou retenter. */
+    preparerDocument: (chemin: string, source: Source | null) => appeler<EtatDocument>("POST", "/document/preparer", { chemin, ...source }),
+    /** Où se lit le PDF d'un document, une fois prêt. */
+    adressePdf: (chemin: string, source: Source | null, empreinte: string) => adresse("/document/pdf", { chemin, ...source, e: empreinte }),
     recents: () => lire<{ chemin: string; quand: string }[]>("/recents", {}),
     /** Où un lecteur trouve les octets ; `empreinte` : une autre à chaque
      * contenu, pour ne rien relire de l'ancien. */

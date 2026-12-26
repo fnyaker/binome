@@ -4,6 +4,7 @@ import { For, type JSX, Show, createEffect, createSignal, onCleanup, onMount } f
 
 import { type Lieu, type Zone, zoneDe } from "../../annotations";
 import type { ContexteFichier } from "./contexte";
+import { defilerVers } from "./defiler";
 import { Bouton } from "./Outils";
 
 export function BoutonAnnoter(props: { f: ContexteFichier }) {
@@ -93,6 +94,11 @@ const place = ([x, y, w, h]: Zone): JSX.CSSProperties => ({
   height: `${h * 100}%`,
 });
 
+const montrer = (zone: HTMLElement) => {
+  const scene = zone.closest<HTMLElement>(".fichier-scene");
+  if (scene) defilerVers(scene, zone, "proche");
+};
+
 /** Les zones annotées d'une page (ou de l'image), et celle qui se trace. */
 export function Zones(props: { f: ContexteFichier; page?: number; tracee: Tracee | null }) {
   const { annoter } = props.f;
@@ -117,7 +123,7 @@ export function Zones(props: { f: ContexteFichier; page?: number; tracee: Tracee
             title={a.texte}
             aria-label={`Annotation : ${a.texte}`}
             ref={(e) => {
-              createEffect(() => annoter.choisie() === a.id && queueMicrotask(() => e.scrollIntoView({ block: "nearest", inline: "nearest" })));
+              createEffect(() => annoter.choisie() === a.id && queueMicrotask(() => montrer(e)));
             }}
             onClick={() => annoter.choisir(a, false)}
           />

@@ -668,6 +668,18 @@ describe("conversation", () => {
     expect(recu).toHaveBeenCalledTimes(1);
   });
 
+  it("annonce où en est un document de bureau, jusqu'à ce qu'on parte", () => {
+    const { sync, ws } = connected();
+    const recu = vi.fn();
+    const partir = sync.surDocument(recu);
+    const m = { type: "document", chemin: "a.docx", etat: "conversion", raison: null };
+    ws.receive(JSON.stringify(m));
+    expect(recu.mock.calls).toEqual([[m]]);
+    partir();
+    ws.receive(JSON.stringify(m));
+    expect(recu).toHaveBeenCalledTimes(1);
+  });
+
   it("de retour après une coupure, tout le code est à relire", () => {
     const { sync, ws, remote } = connected();
     const recu = vi.fn();

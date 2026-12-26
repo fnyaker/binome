@@ -358,6 +358,121 @@ test("une image et un passage de document se citent dans le fil ; les lignes s'a
   await expect(page.getByText(/Pourquoi deux \?/).last()).toBeVisible();
 });
 
+/** Un PDF d'une page avec un champ de texte et une case. */
+function formulaire(): Buffer {
+  const objets = [
+    "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[5 0 R 6 0 R]/DR<</Font<</F1 4 0 R>>>>/DA(/F1 12 Tf 0 g)>>>>",
+    "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+    "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Annots[5 0 R 6 0 R]>>",
+    "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    "<</Type/Annot/Subtype/Widget/FT/Tx/T(nom)/TU(Nom)/Rect[60 700 300 724]/P 3 0 R/F 4/DA(/F1 12 Tf 0 g)>>",
+    "<</Type/Annot/Subtype/Widget/FT/Tx/T(ville)/TU(Ville)/Rect[60 650 300 674]/P 3 0 R/F 4/DA(/F1 12 Tf 0 g)>>",
+  ];
+  let corps = "%PDF-1.4\n";
+  const places = objets.map((o, i) => {
+    const place = corps.length;
+    corps += `${i + 1} 0 obj${o}endobj\n`;
+    return place;
+  });
+  const table = places.map((p) => `${String(p).padStart(10, "0")} 00000 n \n`).join("");
+  return Buffer.from(`${corps}xref\n0 7\n0000000000 65535 f \n${table}trailer<</Size 7/Root 1 0 R>>\nstartxref\n${corps.length}\n%%EOF`, "latin1");
+}
+
+test("un formulaire PDF se remplit, survit à un rechargement et à une réécriture, puis s'enregistre", async ({ page }) => {
+  const p = await projet(page, "Fichier formulaire", { "f.pdf": formulaire() });
+  const c = await poser(page, p.id, "f.pdf");
+  const champ = (nom: string) => c.locator(`.annotationLayer input[name="${nom}"]`);
+  await champ("nom").fill("Ada");
+  await expect(c.getByText("Tes réponses ne sont pas enregistrées")).toBeVisible();
+  await page.reload();
+  await expect(champ("nom")).toHaveValue("Ada");
+  // Un agent réécrit le PDF : rien ne se perd, et la carte le dit.
+  p.ecrire("f.pdf", Buffer.concat([formulaire(), Buffer.from("\n% revu\n")]));
+  await expect(c.getByText("tes réponses y sont reposées")).toBeVisible();
+  await expect(champ("nom")).toHaveValue("Ada");
+  await champ("ville").fill("Lyon");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Control+s");
+  await expect(c.getByText("Formulaire enregistré.")).toBeVisible();
+  await expect(c.getByText("Tes réponses ne sont pas enregistrées")).toHaveCount(0);
+  expect(readFileSync(join(p.travail, "f.pdf"), "latin1")).toContain("(Ada)");
+  await page.reload();
+  await expect(champ("ville")).toHaveValue("Lyon");
+
+  await champ("ville").fill("Paris");
+  await c.getByRole("button", { name: "Effacer mes réponses" }).click();
+  await expect(champ("ville")).toHaveValue("Lyon");
+  await c.getByRole("button", { name: "Annuler" }).click();
+  await expect(champ("ville")).toHaveValue("Paris");
+});
+
+test("un document de bureau se prépare, se convertit, s'annote et suit le fichier", async ({ page }) => {
+  const p = await projet(page, "Fichier bureau", { "note.docx": "Premier jet", "casse.odt": "abime" });
+  const c = await poser(page, p.id, "note.docx");
+  // L'autre thème l'a peut-être déjà préparé : le moteur est le même.
+  const preparer = c.getByRole("button", { name: "Préparer l'affichage des documents" });
+  const texte = c.locator(".textLayer").first();
+  await expect(preparer.or(texte).first()).toBeVisible();
+  if (await preparer.isVisible()) {
+    await expect(c.getByText("environ 1 Go")).toBeVisible();
+    await preparer.click();
+    await expect(c.getByText("Préparation de l'affichage")).toBeVisible();
+  }
+  await expect(texte).toContainText("Premier jet");
+  await expect(c.getByRole("button", { name: "Annoter une zone" })).toBeVisible();
+  p.ecrire("note.docx", "Second jet");
+  await expect(c.getByText("sa nouvelle version arrive")).toBeVisible();
+  await expect(texte).toContainText("Premier jet");
+  await expect(texte).toContainText("Second jet");
+  await expect(c.getByText("sa nouvelle version arrive")).toHaveCount(0);
+
+  const casse = await poser(page, p.id, "casse.odt", 700);
+  await expect(casse.getByText("Ce document ne s'affiche pas.")).toBeVisible();
+  p.ecrire("casse.odt", "Repare");
+  await expect(casse.locator(".textLayer").first()).toContainText("Repare");
+});
+
+test("une image et un PDF se comparent à leur version d'avant", async ({ page }) => {
+  const p = await projet(page, "Fichier comparé", { "r.pdf": pdf(["Un", "Deux", "Trois"]) });
+  await envoyer(page, `code:ecrit plan.svg ${svg("navy", 400, 300).replace(/<script.*?<\/script>/, "")}\\n`);
+  await expect.poll(() => existsSync(join(p.travail, "plan.svg"))).toBe(true);
+  await expect(page.locator(".status.online")).toBeAttached();
+  const c = await poser(page, p.id, "plan.svg");
+  await expect(c.locator(".fichier-papier img")).toBeVisible();
+  await c.getByRole("button", { name: "Versions" }).click();
+  await expect(c.locator(".fichier-versions .code-ligne").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  p.ecrire("plan.svg", `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="navy"/><rect width="200" height="300" fill="white"/></svg>`);
+  await c.getByRole("button", { name: "Versions" }).click();
+  await c.locator(".fichier-versions .code-ligne").last().click();
+  await c.getByRole("button", { name: "Comparer" }).click();
+  await expect(c.locator(".fichier-comparer canvas")).toHaveCount(2);
+  await c.getByRole("button", { name: "Curseur" }).click();
+  await c.getByLabel("Part montrée de l'ancienne version").press("ArrowRight");
+  await expect(c.locator(".fichier-pile")).toHaveAttribute("style", /--coupe: 50\.5%/);
+  await c.getByRole("button", { name: "Écarts" }).click();
+  await expect(c.getByText("50 % a changé")).toBeVisible();
+  await c.getByRole("button", { name: "Voir la version" }).click();
+  await expect(c.locator(".fichier-papier img")).toBeVisible();
+
+  // Un PDF : la page qui a changé se trouve d'un clic.
+  const { empreinte } = await (await page.request.get(`/api/projects/${p.id}/code/infos?chemin=r.pdf`, { headers: entetes })).json();
+  const neuf = await page.request.put(`/api/projects/${p.id}/code/octets?chemin=r.pdf&base=${empreinte}&nom=Ada`, {
+    headers: { ...entetes, "content-type": "application/octet-stream" },
+    data: pdf(["Un", "Deux", "Quatre"]),
+  });
+  expect(neuf.ok(), await neuf.text()).toBe(true);
+  const d = await poser(page, p.id, "r.pdf", 700);
+  await d.getByRole("button", { name: "Versions" }).click();
+  await d.locator(".fichier-versions .code-ligne").last().click();
+  await d.getByRole("button", { name: "Comparer" }).click();
+  await d.getByRole("button", { name: "Écarts" }).click();
+  await expect(d.getByText("Aucune différence visible")).toBeVisible();
+  await d.getByRole("button", { name: "Page changée" }).click();
+  await expect(d.locator(".fichier-pages")).toContainText("3 / 3");
+  await expect(d.getByText(/% a changé/)).toBeVisible();
+});
+
 test.describe("au téléphone", () => {
   test.use({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
   test("la carte tient dans l'écran", async ({ page }) => {

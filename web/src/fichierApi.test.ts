@@ -28,6 +28,7 @@ describe("les routes de la carte Fichier (docs/fichier.md § 6)", () => {
     ["sa page", () => f.pageHtml("a.html", null), "/page-html?chemin=a.html"],
     ["une feuille", () => f.classeur("a.xlsx", "Été", v), "/classeur?chemin=a.xlsx&feuille=%C3%89t%C3%A9&version=7&cote=avant"],
     ["la première feuille", () => f.classeur("a.xlsx", null, null), "/classeur?chemin=a.xlsx"],
+    ["où en est un document", () => f.document("a.docx", v), "/document?chemin=a.docx&version=7&cote=avant"],
     ["les récents", () => f.recents(), "/recents"],
   ])("%s", async (_, appeler, route) => {
     reponse.corps = '{"ok":1}';
@@ -50,6 +51,13 @@ describe("les routes de la carte Fichier (docs/fichier.md § 6)", () => {
     expect(appels[0].entetes["content-type"]).toBe("application/octet-stream");
     reponse = { statut: 409, corps: "Le fichier a changé." };
     await expect(f.remplacer("a.pdf", b, "e1")).rejects.toThrow("Le fichier a changé.");
+  });
+
+  it("un document se prépare quand l'humain le demande", async () => {
+    reponse.corps = '{"etat":"preparation","raison":null}';
+    expect(await f.preparerDocument("a.docx", null)).toEqual({ etat: "preparation", raison: null });
+    expect(appels).toMatchObject([{ route: `${R}/document/preparer?chemin=a.docx`, methode: "POST" }]);
+    expect(f.adressePdf("a.docx", v, "e")).toBe(`${R}/document/pdf?chemin=a.docx&version=7&cote=avant&e=e`);
   });
 
   it("un lecteur vidéo, un PDF et un téléchargement ont leur adresse", () => {

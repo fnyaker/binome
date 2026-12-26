@@ -62,6 +62,8 @@ import VueTable from "./Table";
 import Versions from "./Versions";
 
 const VuePdf = lazy(() => import("./Pdf"));
+const VueBureau = lazy(() => import("./Bureau"));
+const Comparer = lazy(() => import("./Comparer"));
 
 export interface PropsOuvert {
   sync: ProjectSync;
@@ -79,7 +81,7 @@ export interface PropsOuvert {
 }
 
 /** Les fichiers où un endroit se désigne : une zone, des lignes, un instant. */
-const S_ANNOTE = new Set<Vue>(["pdf", "image", "audio", "video", "texte", "markdown", "mermaid", "html"]);
+const S_ANNOTE = new Set<Vue>(["pdf", "document", "image", "audio", "video", "texte", "markdown", "mermaid", "html"]);
 
 /** Une ligne au-delà ne se marque plus : le début suffit. */
 const suite = (de: number, a: number) => Array.from({ length: Math.min(a - de, 500) + 1 }, (_, i) => de + i);
@@ -129,6 +131,7 @@ export default function Ouvert(props: PropsOuvert) {
       avis.effacer();
       setEndroit(null);
       setDiff(null);
+      setCompare(false);
       setVersion({ rang, infos: i });
     } catch (e) {
       echouer(e);
@@ -137,6 +140,7 @@ export default function Ouvert(props: PropsOuvert) {
   const quitterVersion = () => {
     setEndroit(null);
     setDiff(null);
+    setCompare(false);
     setVersion(null);
   };
   /** La version est déjà celle du disque : rien à remettre ni à comparer. */
@@ -166,7 +170,17 @@ export default function Ouvert(props: PropsOuvert) {
     }
     setRemet(false);
   };
+  /** Une image ou un PDF se compare à l'œil. */
+  const [compare, setCompare] = createSignal(false);
+  /** Comment cette version se compare au disque, s'il y a de quoi. */
+  const comparable = (): "texte" | "image" | null => {
+    const [d, v] = [disque(), version()?.infos];
+    if (!d?.existe || !v?.existe || pareille()) return null;
+    if (estTexte(d.vue) && estTexte(v.vue)) return "texte";
+    return d.vue === v.vue && (v.vue === "image" || v.vue === "pdf") ? "image" : null;
+  };
   const comparer = () => {
+    if (comparable() === "image") return setCompare((c) => !c);
     const { rang } = version()!;
     const s = source()!;
     setDiff({
@@ -369,6 +383,7 @@ export default function Ouvert(props: PropsOuvert) {
     if (!i) return erreur() ? "erreur" : "attente";
     if (!version() && (i.existe ? estTexte(i.vue) && !(i.vue === "html" && mode() === "rendu") : !!brouillon())) return "texte";
     if (!i.existe) return "absent";
+    if (compare() && comparable()) return "compare";
     return `vue ${i.vue} ${source()?.version} ${source()?.cote} ${i.vue === "html" ? mode() : ""}`;
   });
 
@@ -400,9 +415,9 @@ export default function Ouvert(props: PropsOuvert) {
                         {remet() ? "Un instant…" : "Revenir à cette version"}
                       </button>
                     </Show>
-                    <Show when={!pareille() && disque()?.existe && estTexte(disque()!.vue) && estTexte(v().infos.vue)}>
+                    <Show when={comparable()}>
                       <button class="court" onClick={comparer}>
-                        Comparer
+                        {compare() ? "Voir la version" : "Comparer"}
                       </button>
                     </Show>
                     <button class="court" onClick={quitterVersion}>
@@ -421,7 +436,11 @@ export default function Ouvert(props: PropsOuvert) {
               </div>
             </Show>
             <Show when={q !== "absent"} fallback={<Absent chemin={chemin} seule={seule()} version={!!version()} onAutre={props.onAutre} />}>
-              <Contenu f={f} mode={mode()} />
+              <Show when={q === "compare"} fallback={<Contenu f={f} mode={mode()} />}>
+                <Suspense fallback={<p class="code-attente">Chargement…</p>}>
+                  <Comparer f={f} empreinteDisque={disque()!.empreinte} />
+                </Suspense>
+              </Show>
             </Show>
           </>
         );
@@ -473,6 +492,9 @@ function Contenu(props: { f: ContexteFichier; mode: Mode }) {
         </Match>
         <Match when={vue === "pdf"}>
           <VuePdf f={f} />
+        </Match>
+        <Match when={vue === "document"}>
+          <VueBureau f={f} />
         </Match>
         <Match when={vue === "image"}>
           <VueImage f={f} />

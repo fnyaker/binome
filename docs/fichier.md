@@ -32,6 +32,9 @@ elle reprend le moteur ([code.md](code.md)).
 - Elle écoute `projet/fichier` seulement si le fichier demandé est le sien : elle va alors à
   la `page` ou à la `ligne`. Pour un autre fichier que le texte, `montrer_fichier` (§ 4) s'en charge.
 
+- Un formulaire PDF pas enregistré reste dans le navigateur (comme un brouillon) et se repose sur le
+  PDF s'il a changé entre-temps. Les scripts d'un PDF et ses formulaires XFA ne sont jamais lancés.
+
 ## 2. Versions
 
 Les versions de la carte Code couvrent tous les fichiers. Le menu « Versions » liste celles
@@ -39,7 +42,8 @@ du fichier (auteur, heure) ; en choisir une la montre à la place du disque, ave
 « Version de 14:32, par Assistant » et « Revenir à cette version », « Comparer », « Fermer ».
 
 **Comparer** avec le disque : différence de lignes pour un texte ; pour une image ou une page de
-PDF, côte à côte, superposées avec un curseur, ou différences en couleur.
+PDF, côte à côte, superposées avec un curseur, ou différences en couleur ; « Page changée » va à la
+prochaine page de PDF qui diffère.
 
 Un binaire de plus de 5 Mio n'a pas de contenu gardé : la version se liste, dite « sans contenu ».
 

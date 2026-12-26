@@ -48,6 +48,16 @@ export interface Classeur {
   tronque: boolean;
 }
 
+/** Où en est la conversion d'un document de bureau (docs/fichier.md § 5). */
+export interface EtatDocument {
+  etat: "pret" | "a-preparer" | "preparation" | "conversion" | "erreur";
+  raison: string | null;
+}
+export interface MessageDocument extends EtatDocument {
+  type: "document";
+  chemin: string;
+}
+
 /** Un agent, ou l'humain ailleurs, montre un fichier (docs/fichier.md § 4). */
 export interface MontrerFichier {
   type: "montrerFichier";
