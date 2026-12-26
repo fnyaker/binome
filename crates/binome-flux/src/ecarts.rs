@@ -77,7 +77,7 @@ fn ajoutes<'a>(avant: &Flux, apres: &'a Flux) -> Vec<&'a Lien> {
 /// Tout ce qui a changé d'`avant` à `apres`. Une étape se reconnaît à son id.
 pub fn ecarts(avant: &Flux, apres: &Flux) -> Vec<Ecart> {
     let mut out = Vec::new();
-    let texte = |t: &str| Some(Value::from(t)).filter(|_| !t.is_empty());
+    let texte = |t: &str| (!t.is_empty()).then(|| Value::from(t));
     for (quoi, a, b) in [
         ("nom", &avant.nom, &apres.nom),
         ("description", &avant.description, &apres.description),
