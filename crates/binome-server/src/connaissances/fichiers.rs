@@ -127,9 +127,31 @@ fn classeur(feuilles: &[(String, String)], masque: &Masque) -> Vec<Passage> {
     let mut out = Vec::new();
     for (nom, texte) in feuilles {
         for mut p in decoupe::simple(&masque.mask(texte)) {
-            p.titre = nom.clone();
+            p.titre = masque.mask(nom);
             out.push(p);
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_workbook_is_read_sheet_by_sheet_without_its_secrets() {
+        let masque = Masque::new(vec![("CLE".into(), "clé-secrète-123".into())]);
+        let feuilles = [
+            ("Budget", "loyer\t800"),
+            ("Vide", ""),
+            ("clé-secrète-123", "x clé-secrète-123"),
+        ];
+        let feuilles = feuilles.map(|(n, t)| (n.to_string(), t.to_string()));
+        let lus = classeur(&feuilles, &masque);
+        let lus: Vec<_> = lus.iter().map(|p| (&*p.titre, &*p.texte)).collect();
+        assert_eq!(
+            lus,
+            [("Budget", "loyer\t800"), ("[secret CLE]", "x [secret CLE]")]
+        );
+    }
 }

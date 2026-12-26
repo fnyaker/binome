@@ -2,6 +2,7 @@
 //! Chacune travaille hors de l'exécuteur tokio.
 
 use std::cmp::Reverse;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
@@ -153,7 +154,8 @@ fn proposer(room: &Room) -> Vec<String> {
             .filter(|t| !t.trim().is_empty())
             .collect()
     });
-    titres.dedup();
+    let mut vus = HashSet::new();
+    titres.retain(|t| vus.insert(t.clone()));
     let mut fichiers: Vec<(Reverse<i64>, String)> = room
         .connaissances
         .sources(FICHIER)
@@ -168,21 +170,16 @@ fn proposer(room: &Room) -> Vec<String> {
         })
         .collect();
     fichiers.sort();
-    fichiers.dedup_by(|a, b| a.1 == b.1);
+    // Deux README.md font une seule question.
+    let mut vus = HashSet::new();
+    fichiers.retain(|(_, nom)| vus.insert(nom.clone()));
     let mut fichiers = fichiers.into_iter().map(|(_, n)| format!("Que dit {n} ?"));
     let mut titres = titres.into_iter().map(|t| format!("Où en est « {t} » ?"));
-    let mut out = Vec::new();
     // Un de chaque, tant qu'il y en a.
-    while out.len() < QUESTIONS {
-        let deux = [fichiers.next(), titres.next()];
-        if deux.iter().all(Option::is_none) {
-            break;
-        }
-        out.extend(deux.into_iter().flatten());
-    }
-    out.truncate(QUESTIONS);
+    let tour_a_tour = (0..QUESTIONS).flat_map(|_| [fichiers.next(), titres.next()]);
     let masque = room.chat().masque();
-    out.iter().map(|q| masque.mask(q)).collect()
+    let questions = tour_a_tour.flatten().take(QUESTIONS);
+    questions.map(|q| masque.mask(&q)).collect()
 }
 
 async fn lire_memoire(

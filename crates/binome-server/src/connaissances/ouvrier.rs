@@ -118,45 +118,77 @@ fn empreinte(b: &Brut) -> u64 {
     h.finish()
 }
 
-/// Un index à `compte` passages en reçoit-il `neufs` de plus ?
-fn tient(compte: u64, neufs: usize, max: u64) -> bool {
-    compte + neufs as u64 <= max
+/// La place qui reste dans un index, en passages.
+struct Place(u64);
+
+impl Place {
+    fn dans(compte: Compte, max: u64) -> Place {
+        Place(max.saturating_sub(compte.passages))
+    }
+
+    /// Prend la place de `neufs` passages ; `false` : ils n'y tiennent pas.
+    fn prendre(&mut self, neufs: usize) -> bool {
+        let reste = self.0.checked_sub(neufs as u64);
+        self.0 = reste.unwrap_or(self.0);
+        reste.is_some()
+    }
+}
+
+/// Un tour de travail : court, et fini dès que le projet se ferme.
+struct Tour<'a> {
+    partage: &'a Partage,
+    fin: Instant,
+}
+
+impl Tour<'_> {
+    fn de(partage: &Partage, duree: Duration) -> Tour<'_> {
+        let fin = Instant::now() + duree;
+        Tour { partage, fin }
+    }
+
+    fn fini(&self) -> bool {
+        self.partage.est_ferme() || passe(self.fin)
+    }
+}
+
+/// Cet instant est-il passé ?
+fn passe(quand: Instant) -> bool {
+    quand.saturating_duration_since(Instant::now()).is_zero()
 }
 
 impl Ouvrier {
     /// Attend du travail ; `None` : le projet est fermé.
     fn attendre(&mut self, p: &Partage, salle: &Weak<Room>) -> Option<Arc<Room>> {
-        let occupe = !self.file.is_empty() || self.calcule;
-        let annonce = self.dit.as_ref().and_then(|(etat, quand)| {
-            let a_dire = self.memoire_changee || *etat != p.etat();
-            a_dire.then(|| *quand + ANNONCE)
-        });
-        let echeance = if occupe {
-            Some(Instant::now())
-        } else {
-            [annonce, self.reprise].into_iter().flatten().min()
-        };
-        let signal = p.attendre(echeance);
-        if !occupe && signal != Signal::default() {
+        if !self.occupe() {
+            let annonce = self.a_dire(&p.etat());
+            let echeance = [annonce, self.reprise].into_iter().flatten().min();
+            p.attendre(echeance);
             p.souffler(CALME);
         }
-        self.a_faire.ajouter(signal);
-        self.a_faire.ajouter(p.attendre(Some(Instant::now())));
+        self.a_faire.ajouter(p.prendre());
         if p.est_ferme() {
             return None;
         }
         salle.upgrade()
     }
 
+    /// Reste-t-il des fichiers à lire, ou un sens à calculer ?
+    fn occupe(&self) -> bool {
+        self.calcule || !self.file.is_empty()
+    }
+
+    /// Quand dire cet état ; `None` : il n'apprend rien.
+    fn a_dire(&self, etat: &Etat) -> Option<Instant> {
+        let Some((dit, quand)) = &self.dit else {
+            return Some(Instant::now());
+        };
+        let neuf = self.memoire_changee || dit != etat;
+        neuf.then(|| *quand + ANNONCE)
+    }
+
     fn annoncer(&mut self, p: &Partage, room: &Room) {
         let etat = p.etat();
-        let change = match &self.dit {
-            None => true,
-            Some((dit, quand)) => {
-                (self.memoire_changee || *dit != etat) && quand.elapsed() >= ANNONCE
-            }
-        };
-        if !change || p.est_ferme() {
+        if !self.a_dire(&etat).is_some_and(passe) {
             return;
         }
         let msg = ServerMsg::Connaissances {
@@ -188,6 +220,12 @@ impl Ouvrier {
         };
     }
 
+    /// Un échec récent fait attendre, sauf si l'humain y a fait quelque chose.
+    fn patiente(&self) -> bool {
+        let insiste = self.a_faire.refaire || self.a_faire.reglages;
+        !insiste && self.reprise.is_some_and(|r| !passe(r))
+    }
+
     /// L'index est vide ou va l'être : plus rien n'est connu.
     fn oublier(&mut self) {
         self.connus.clear();
@@ -205,14 +243,10 @@ impl Ouvrier {
             self.memoire_changee |= lus != self.souvenirs;
             self.souvenirs = lus;
         }
-        // Un échec récent : on attend, sauf si l'humain y a fait quelque chose.
-        if let Some(reprise) = self.reprise {
-            let insiste = self.a_faire.refaire || self.a_faire.reglages;
-            if Instant::now() < reprise && !insiste {
-                return;
-            }
-            self.reprise = None;
+        if self.patiente() {
+            return;
         }
+        self.reprise = None;
         match self.ranger(p, room) {
             Ok(()) => {}
             Err(e) => self.rate(p, e.to_string()),
@@ -236,7 +270,6 @@ impl Ouvrier {
                 self.oublier();
                 self.a_faire = Signal::default();
                 *verrou(&p.vu) = Vu {
-                    pret: true,
                     eteint: true,
                     ..Default::default()
                 };
@@ -368,8 +401,11 @@ impl Ouvrier {
         masque: &Masque,
     ) -> Result<(), Erreur> {
         for b in bruts {
+            if p.est_ferme() {
+                return Ok(());
+            }
             let e = empreinte(b);
-            if self.connus.get(&b.cle) != Some(&e) && !p.est_ferme() {
+            if self.connus.get(&b.cle) != Some(&e) {
                 let source = b.source(masque);
                 self.avec(p, |i| i.poser(&source))?;
                 self.connus.insert(b.cle.clone(), e);
@@ -423,9 +459,12 @@ impl Ouvrier {
                 self.file.insert(texte);
                 continue;
             }
-            // Peut-être un dossier, apparu ou disparu : on regarde tout.
-            tout |= !self.fiches.contains_key(&texte);
-            self.retirer(p, &texte)?;
+            if self.fiches.contains_key(&texte) {
+                self.retirer(p, &texte)?;
+            } else {
+                // Peut-être un dossier, parti avec ses fichiers : on regarde tout.
+                tout = true;
+            }
         }
         if tout {
             self.parcourir(p, false)?;
@@ -437,7 +476,7 @@ impl Ouvrier {
     /// là, ou ne doit plus y être, s'en va tout de suite.
     fn parcourir(&mut self, p: &Partage, forcer: bool) -> Result<(), Erreur> {
         let compte = self.avec(p, Index::compte)?;
-        let place = tient(compte.passages, 1, MAX_PASSAGES);
+        let place = Place::dans(compte, MAX_PASSAGES).prendre(1);
         let mut vus = BTreeSet::new();
         self.laisses.clear();
         let racines = self.reglages.as_ref().map(|r| r.racines.clone());
@@ -458,10 +497,8 @@ impl Ouvrier {
                     continue;
                 }
                 let chemin = format!("{}{relatif}", racine.prefixe());
-                let a_jour = self.fiches.get(&chemin).is_some_and(|d| {
-                    let attendait = d.ecarte.as_deref() == Some(lecture::PLEIN) && place;
-                    (d.taille, d.date) == (f.taille, f.date) && !attendait
-                });
+                let fiche = self.fiches.get(&chemin);
+                let a_jour = fiche.is_some_and(|d| d.a_jour(&f, place));
                 if forcer || !a_jour {
                     self.file.insert(chemin.clone());
                 }
@@ -483,9 +520,9 @@ impl Ouvrier {
 
     /// Lit des fichiers de la file, le temps d'un tour.
     fn lire(&mut self, p: &Partage, room: &Room, masque: &Masque) -> Result<(), Erreur> {
-        let debut = Instant::now();
-        let mut passages = self.avec(p, Index::compte)?.passages;
-        while debut.elapsed() < TOUR && !p.est_ferme() {
+        let tour = Tour::de(p, TOUR);
+        let mut place = Place::dans(self.avec(p, Index::compte)?, MAX_PASSAGES);
+        while !tour.fini() {
             let Some(chemin) = self.file.pop_first() else {
                 break;
             };
@@ -500,7 +537,6 @@ impl Ouvrier {
                 self.retirer(p, &chemin)?;
                 continue;
             };
-            let fiche = disque::fiche(&stat);
             let f = ALire {
                 racine: &racine,
                 relatif: &c.relatif,
@@ -514,17 +550,16 @@ impl Ouvrier {
                     self.retirer(p, &chemin)?;
                     continue;
                 }
-                Lecture::Passages(l) if tient(passages, l.len(), MAX_PASSAGES) => (l, None),
-                Lecture::Passages(_) => (Vec::new(), Some(lecture::PLEIN)),
+                Lecture::Passages(l) => {
+                    if place.prendre(l.len()) {
+                        (l, None)
+                    } else {
+                        (Vec::new(), Some(lecture::PLEIN))
+                    }
+                }
                 Lecture::Ecarte(raison) => (Vec::new(), Some(raison)),
             };
-            passages += lus.len() as u64;
-            let donnees = Donnees {
-                taille: fiche.taille,
-                date: fiche.date,
-                ecarte: ecarte.map(String::from),
-                ..Default::default()
-            };
+            let donnees = Donnees::du_fichier(&disque::fiche(&stat), ecarte);
             let source = Source {
                 cle: sources::cle(sources::FICHIER, &chemin),
                 genre: sources::FICHIER.into(),
@@ -544,7 +579,7 @@ impl Ouvrier {
         self.calcule = false;
         if sans_modele {
             let compte = self.avec(p, Index::compte)?;
-            if compte.sans_vecteur < compte.passages {
+            if compte.sans_vecteur != compte.passages {
                 self.avec(p, Index::oublier_vecteurs)?;
             }
             return Ok(());
@@ -565,26 +600,28 @@ impl Ouvrier {
             return Ok(());
         }
         let lot = self.avec(p, |i| i.sans_vecteur(LOT))?;
-        let debut = Instant::now();
+        if lot.is_empty() {
+            return Ok(());
+        }
+        let tour = Tour::de(p, TOUR_SENS);
         let textes: Vec<&str> = lot.iter().map(|(_, t)| t.as_str()).collect();
-        let assez = || debut.elapsed() >= TOUR_SENS || p.est_ferme();
-        let lus = match textes.is_empty() {
-            true => Ok(Vec::new()),
-            false => p.sens.passages(&chemin, &textes, assez),
-        };
+        let lus = p.sens.passages(&chemin, &textes, || tour.fini());
         // Le premier échec suffit : le modèle ne marche pas.
         let lus = lus.and_then(|lus| {
             let faits = lot.iter().zip(lus);
             let faits = faits.filter_map(|((id, _), v)| Some(v?.map(|v| (*id, v))));
             faits.collect::<Result<Vec<_>, String>>()
         });
-        let faits = lus.unwrap_or_else(|e| {
-            tracing::warn!("recherche par le sens : {e}");
-            self.modele_casse = Some((chemin, format!("Recherche par le sens : {e}")));
-            Vec::new()
-        });
-        self.avec(p, |i| i.poser_vecteurs(&faits))?;
-        self.calcule = !lot.is_empty() && self.modele_casse.is_none();
+        match lus {
+            Ok(faits) => {
+                self.avec(p, |i| i.poser_vecteurs(&faits))?;
+                self.calcule = true;
+            }
+            Err(e) => {
+                tracing::warn!("recherche par le sens : {e}");
+                self.modele_casse = Some((chemin, format!("Recherche par le sens : {e}")));
+            }
+        }
         Ok(())
     }
 
@@ -619,9 +656,132 @@ impl Ouvrier {
 mod tests {
     use super::*;
 
+    const HEURE: Duration = Duration::from_secs(3600);
+
     #[test]
     fn a_full_index_takes_nothing_more() {
-        assert!(tient(0, 3, 3) && tient(2, 1, 3) && tient(3, 0, 3));
-        assert!(!tient(3, 1, 3) && !tient(0, 4, 3));
+        let compte = |passages| Compte {
+            passages,
+            sans_vecteur: 0,
+        };
+        let mut place = Place::dans(compte(1), 4);
+        assert!(!place.prendre(4), "trop grand");
+        assert!(place.prendre(2));
+        assert!(!place.prendre(2), "ce qui vient d'entrer compte");
+        assert!(place.prendre(1) && !place.prendre(1));
+        assert!(place.prendre(0));
+        assert!(!Place::dans(compte(5), 4).prendre(1));
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn the_worker_lets_the_others_go_first() {
+        // Un fil à part : sous Linux, chacun a sa priorité.
+        let fil = std::thread::spawn(|| {
+            passer_apres_les_autres();
+            rustix::process::getpriority_process(None)
+        });
+        assert!(fil.join().unwrap().unwrap() >= POLITESSE);
+    }
+
+    #[test]
+    fn a_round_ends_with_its_time_or_the_project() {
+        let p = Partage::essai();
+        assert!(Tour::de(&p, Duration::ZERO).fini());
+        let long = Tour::de(&p, HEURE);
+        assert!(!long.fini());
+        p.fermer();
+        assert!(long.fini());
+    }
+
+    #[test]
+    fn work_left_does_not_wait_for_a_change() {
+        let mut o = Ouvrier::default();
+        assert!(!o.occupe());
+        o.file.insert("a.md".into());
+        assert!(o.occupe(), "un fichier reste à lire");
+        o.file.clear();
+        o.calcule = true;
+        assert!(o.occupe(), "un sens reste à calculer");
+    }
+
+    #[test]
+    fn the_worker_sleeps_only_when_nothing_is_left() {
+        let lancer = |reste: &[&str]| {
+            let p = Arc::new(Partage::essai());
+            let mut o = Ouvrier {
+                file: reste.iter().map(|f| f.to_string()).collect(),
+                dit: Some((p.etat(), Instant::now())),
+                ..Default::default()
+            };
+            let (dit, recu) = std::sync::mpsc::channel();
+            let ici = Arc::clone(&p);
+            std::thread::spawn(move || {
+                o.attendre(&ici, &Weak::new());
+                let _ = dit.send(o.a_faire.document);
+            });
+            (p, recu)
+        };
+        let patience = Duration::from_secs(20);
+        let (_p, recu) = lancer(&["a.md"]);
+        assert_eq!(recu.recv_timeout(patience), Ok(false));
+        let (p, recu) = lancer(&[]);
+        assert!(recu.recv_timeout(Duration::from_millis(500)).is_err());
+        p.signaler(Signal {
+            document: true,
+            ..Default::default()
+        });
+        assert_eq!(recu.recv_timeout(patience), Ok(true));
+    }
+
+    #[test]
+    fn a_state_is_said_when_new_and_once_a_second() {
+        let p = Partage::essai();
+        let etat = p.etat();
+        let mut o = Ouvrier::default();
+        assert!(
+            o.a_dire(&etat).is_some_and(passe),
+            "le premier, tout de suite"
+        );
+        let quand = Instant::now();
+        o.dit = Some((etat.clone(), quand));
+        assert_eq!(o.a_dire(&etat), None);
+        let autre = Etat {
+            passages: 7,
+            ..etat.clone()
+        };
+        let dans_une_seconde = Some(quand + Duration::from_secs(1));
+        assert_eq!(o.a_dire(&autre), dans_une_seconde);
+        o.memoire_changee = true;
+        assert_eq!(o.a_dire(&etat), dans_une_seconde);
+    }
+
+    #[test]
+    fn a_failure_is_tried_again_later_or_when_the_human_acts() {
+        let p = Partage::essai();
+        let mut o = Ouvrier::default();
+        assert!(!o.patiente());
+        o.rate(&p, "disque plein".into());
+        assert!(o.abime, "l'index se refera depuis rien");
+        assert_eq!(p.etat().erreur.as_deref(), Some("disque plein"));
+        assert!(o.patiente(), "les autres changements attendent");
+        o.a_faire.reglages = true;
+        assert!(!o.patiente());
+        o.a_faire.reglages = false;
+        o.a_faire.refaire = true;
+        assert!(!o.patiente());
+        o.a_faire.refaire = false;
+        o.reprise = Some(Instant::now());
+        assert!(!o.patiente(), "le temps est passé");
+    }
+
+    #[test]
+    fn asking_again_while_waiting_is_not_lost() {
+        let p = Partage::essai();
+        let mut o = Ouvrier::default();
+        o.a_faire.refaire = true;
+        o.attendre_avant_de_reprendre(&p, "coffre fermé".into());
+        assert!(o.patiente(), "une demande ne vaut qu'un essai");
+        assert!(o.abime, "l'index se refera quand le coffre s'ouvrira");
     }
 }

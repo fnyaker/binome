@@ -128,6 +128,17 @@ fn verrou<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Partage {
+    fn new(sens: Arc<MoteurSens>) -> Self {
+        Partage {
+            signal: Mutex::default(),
+            reveil: Condvar::new(),
+            ferme: AtomicBool::new(false),
+            index: Mutex::new(None),
+            vu: Mutex::default(),
+            sens,
+        }
+    }
+
     fn est_ferme(&self) -> bool {
         self.ferme.load(Ordering::Acquire)
     }
@@ -137,9 +148,14 @@ impl Partage {
         self.reveil.notify_all();
     }
 
-    /// Prend ce qui a changé ; attend jusqu'à `echeance` (`None` : tant qu'il
-    /// le faut) si rien n'a changé.
-    fn attendre(&self, echeance: Option<Instant>) -> Signal {
+    /// Prend ce qui a changé, sans attendre.
+    fn prendre(&self) -> Signal {
+        std::mem::take(&mut verrou(&self.signal))
+    }
+
+    /// Attend que quelque chose ait changé, ou que le projet se ferme, jusqu'à
+    /// `echeance` au plus (`None` : tant qu'il le faut).
+    fn attendre(&self, echeance: Option<Instant>) {
         let mut signal = verrou(&self.signal);
         while *signal == Signal::default() && !self.est_ferme() {
             signal = match echeance {
@@ -147,14 +163,13 @@ impl Partage {
                 Some(e) => {
                     let reste = e.saturating_duration_since(Instant::now());
                     if reste.is_zero() {
-                        break;
+                        return;
                     }
                     let attendu = self.reveil.wait_timeout(signal, reste);
                     attendu.unwrap_or_else(|e| e.into_inner()).0
                 }
             };
         }
-        std::mem::take(&mut signal)
     }
 
     /// Laisse une rafale finir, sauf si le projet se ferme.
@@ -229,14 +244,7 @@ pub(crate) struct Connaissances {
 impl Connaissances {
     pub(crate) fn new(sens: Arc<MoteurSens>) -> Self {
         Self {
-            partage: Arc::new(Partage {
-                signal: Mutex::default(),
-                reveil: Condvar::new(),
-                ferme: AtomicBool::new(false),
-                index: Mutex::new(None),
-                vu: Mutex::default(),
-                sens,
-            }),
+            partage: Arc::new(Partage::new(sens)),
         }
     }
 
@@ -272,17 +280,9 @@ impl Connaissances {
         self.partage.signaler(signal_fichiers(lesquels));
     }
 
-    /// Les réglages, les secrets ou le modèle ont pu changer.
+    /// Les réglages, les secrets ou le modèle ont pu changer : le fil compare,
+    /// et relit ce qui en dépend.
     pub(crate) fn reglages(&self) {
-        self.partage.signaler(Signal {
-            reglages: true,
-            fichiers: Fichiers::Tout,
-            ..Default::default()
-        });
-    }
-
-    /// Le modèle de sens arrive ou part.
-    pub(crate) fn modele(&self) {
         self.partage.signaler(Signal {
             reglages: true,
             ..Default::default()
@@ -376,6 +376,74 @@ impl Drop for Connaissances {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
+    use std::sync::mpsc;
+
+    use binome_voix::gestionnaire::Manager;
+
+    fn sans_modele() -> Arc<MoteurSens> {
+        Arc::new(MoteurSens::new(Manager::new(vec![], PathBuf::new())))
+    }
+
+    impl Partage {
+        /// Un projet sans fil, ni index, ni modèle.
+        pub(super) fn essai() -> Partage {
+            Partage::new(sans_modele())
+        }
+    }
+
+    /// Ce que reçoit un fil qui attend sans limite, et si le projet est fermé.
+    fn attendant(p: &Arc<Partage>) -> mpsc::Receiver<(Signal, bool)> {
+        let (dit, recu) = mpsc::channel();
+        let p = Arc::clone(p);
+        std::thread::spawn(move || {
+            p.attendre(None);
+            let _ = dit.send((p.prendre(), p.est_ferme()));
+        });
+        recu
+    }
+
+    const PATIENCE: Duration = Duration::from_secs(20);
+
+    #[test]
+    fn the_worker_sleeps_until_something_changes() {
+        let c = Connaissances::new(sans_modele());
+        let recu = attendant(&c.partage);
+        let peu = Duration::from_millis(100);
+        assert!(recu.recv_timeout(peu).is_err(), "rien n'a changé");
+        c.document();
+        let attendu = Signal {
+            document: true,
+            ..Default::default()
+        };
+        assert_eq!(recu.recv_timeout(PATIENCE), Ok((attendu, false)));
+        assert_eq!(c.partage.prendre(), Signal::default(), "déjà pris");
+    }
+
+    #[test]
+    fn a_burst_ends_before_the_work_unless_the_project_closes() {
+        let p = Partage::essai();
+        p.signaler(Signal::tout());
+        let (debut, calme) = (Instant::now(), Duration::from_millis(60));
+        p.souffler(calme);
+        assert!(debut.elapsed() >= calme);
+        p.fermer();
+        p.souffler(Duration::from_secs(3600));
+        assert!(debut.elapsed() < Duration::from_secs(60));
+    }
+
+    #[test]
+    fn closing_or_leaving_a_project_stops_its_worker() {
+        let arrete = Ok((Signal::default(), true));
+        let ferme = Connaissances::new(sans_modele());
+        let recu = attendant(&ferme.partage);
+        ferme.fermer();
+        assert_eq!(recu.recv_timeout(PATIENCE), arrete);
+        let quitte = Connaissances::new(sans_modele());
+        let recu = attendant(&quitte.partage);
+        drop(quitte);
+        assert_eq!(recu.recv_timeout(PATIENCE), arrete);
+    }
 
     #[test]
     fn changes_add_up_until_someone_looks() {

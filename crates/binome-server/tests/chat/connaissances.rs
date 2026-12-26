@@ -3,10 +3,15 @@
 //! modèle de sens est un faux : deux textes sont proches s'ils parlent d'un
 //! même sujet connu.
 
+use std::io::Write as _;
 use std::os::unix::fs::symlink;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use binome_connaissances::sens::{DIMENSIONS, Sens, Vecteur};
+use binome_core::loro::LoroDoc;
+use binome_core::schema::ROOT_CANVAS;
+use binome_core::{cartes, ops};
 use binome_voix::transcription::FakeTranscriber;
 use binome_voix::{Voice, catalogue, gestionnaire::Manager};
 
@@ -125,6 +130,27 @@ impl Env {
         }
         let r = self.put_project(corps).await;
         assert_eq!(r.status(), 200, "{}", r.text().await.unwrap());
+    }
+
+    /// Tout ce qui est écrit est rangé : ce qui suit arrive un par un.
+    async fn repos(&self) -> Value {
+        self.etat_quand("tout est rangé", |v| v["reste"] == 0).await
+    }
+
+    /// L'humain change le document du projet.
+    fn changer(&self, f: impl FnOnce(&LoroDoc)) {
+        let humain = binome_core::Actor {
+            id: "h".into(),
+            name: "Maître".into(),
+            kind: binome_core::ActorKind::Human,
+        };
+        let salle = self.state.room(&self.project).unwrap();
+        salle
+            .edit(&humain, "essai", |d| {
+                f(d);
+                Ok::<_, binome_core::CoreError>(())
+            })
+            .unwrap();
     }
 
     async fn retenir(&self, titre: &str, texte: &str) -> String {
@@ -272,24 +298,144 @@ async fn the_index_follows_the_files() {
     let texte = json!({ "texte": "une méduse", "x": 0, "y": 0 });
     let id = second_word(&e.ok("a1", "ajouter_note", texte).await);
     e.attendre_ref("meduse", "carte:").await;
-    e.state
-        .room(&e.project)
-        .unwrap()
-        .edit(
-            &binome_core::Actor {
-                id: "h".into(),
-                name: "Maître".into(),
-                kind: binome_core::ActorKind::Human,
-            },
-            "effacée",
-            |d| {
-                d.get_map("elements")
-                    .delete(&id)
-                    .map_err(binome_core::CoreError::from)
-            },
-        )
-        .unwrap();
+    e.changer(|d| d.get_map("elements").delete(&id).unwrap());
     e.attendre_rien("meduse").await;
+}
+
+#[tokio::test]
+async fn the_index_follows_each_change_of_a_quiet_project() {
+    let e = env(two_agents()).await;
+    e.ecrire_fichier("d/e/a.md", "un cachalot");
+    let id = e.retenir("Lieu", "au Portugal").await;
+    e.attendre_ref("portugal", "memoire:").await;
+    e.attendre_ref("cachalot", "d/e/a.md").await;
+    e.repos().await;
+    // Un message.
+    let mut c = e.join("Maître").await;
+    c.say("La girafe mange des feuilles").await;
+    e.attendre_ref("girafe", "message:").await;
+    // Une note corrigée.
+    let note = json!({ "id": id, "titre": "Lieu", "texte": "en Finlande", "nom": "Alice" });
+    e.conn_json("PUT", "memoire", Some(note)).await;
+    e.attendre_ref("finlande", "memoire:").await;
+    assert!(e.refs("portugal").await.is_empty());
+    // Un dossier sorti d'un coup du projet : le disque ne nomme que lui.
+    std::fs::rename(e.travail().join("d"), e.data.path().join("ailleurs")).unwrap();
+    e.attendre_rien("cachalot").await;
+}
+
+#[tokio::test]
+async fn an_old_project_is_searched_back_to_its_first_message() {
+    let mut projet = String::new();
+    let mut e = env_with(vec![], |store| {
+        projet = store.create_project("Ancien").unwrap().id;
+        let journal = store.journal(&projet).unwrap();
+        for i in 0..205 {
+            let premier = if i == 0 { "un narval" } else { "rien" };
+            let message = binome_core::protocol::ChatMessage {
+                id: format!("m{i}"),
+                channel: "fil".into(),
+                author_id: "h".into(),
+                author_name: "Maître".into(),
+                author_kind: binome_core::ActorKind::Human,
+                text: premier.into(),
+                thought: String::new(),
+                at: "2026-01-01T00:00:00Z".into(),
+                status: binome_core::protocol::MessageStatus::Done,
+                activities: vec![],
+                context: vec![],
+                images: vec![],
+                dictee: None,
+            };
+            journal.add_message(&message).unwrap();
+        }
+    })
+    .await;
+    e.project = projet;
+    e.attendre_ref("narval", "message:m0").await;
+}
+
+#[tokio::test]
+async fn a_workbook_is_found_by_its_cells() {
+    let e = env(two_agents()).await;
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (nom, texte) in [
+        ("mimetype", "application/vnd.oasis.opendocument.spreadsheet"),
+        (
+            "content.xml",
+            r#"<table:table table:name="Zoo"><table:table-row><table:table-cell><text:p>un tamarin</text:p></table:table-cell></table:table-row></table:table>"#,
+        ),
+    ] {
+        z.start_file(nom, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        z.write_all(texte.as_bytes()).unwrap();
+    }
+    e.ecrire_fichier("c.ods", z.finish().unwrap().into_inner());
+    let r = e.attendre_ref("tamarin", "c.ods").await;
+    assert_eq!(r["titre"], "Zoo", "{r}");
+}
+
+#[tokio::test]
+async fn what_is_not_text_is_put_aside_with_its_reason() {
+    let e = env_mcp(two_agents()).await;
+    e.ecrire_fichier("photo.png", b"\x89PNG\r\n\x1a\n\0\0");
+    e.ecrire_fichier("donnees.bin", b"\0\x01\0\x02");
+    // Des trous : ils ne prennent pas de place sur le disque.
+    let limite = 50 << 20;
+    for (nom, taille) in [
+        ("limite.pdf", limite),
+        ("enorme.pdf", limite + 1),
+        ("geant.pdf", limite + 9),
+    ] {
+        let f = std::fs::File::create(e.travail().join(nom)).unwrap();
+        f.set_len(taille).unwrap();
+    }
+    e.ecrire_fichier("fin.md", "un okapi");
+    e.attendre_ref("okapi", "fin.md").await;
+    let etat = e
+        .etat_quand("tout est vu", |v| {
+            v["reste"] == 0 && v["ecartes"].as_array().unwrap().len() == 4
+        })
+        .await;
+    assert_eq!(
+        etat["ecartes"],
+        json!([
+            { "raison": "PDF de plus de 50 Mio", "nombre": 2 },
+            { "raison": "PDF illisibles", "nombre": 1 },
+            { "raison": "fichiers sans texte", "nombre": 1 },
+            { "raison": "images, sons et vidéos", "nombre": 1 }
+        ])
+    );
+}
+
+#[tokio::test]
+async fn a_card_is_read_with_its_own_annotations() {
+    let e = env(two_agents()).await;
+    let mut ids = Vec::new();
+    e.changer(|d| {
+        for (nom, dit) in [("Contrat", "un tapir"), ("Facture", "un okapi")] {
+            let (code, m) = (cartes::Code::default(), cartes::Manifest::default());
+            let place = (0.0, 0.0, 1.0, 1.0);
+            let id = cartes::creer(d, ROOT_CANVAS, place, nom, &code, &m, None).unwrap();
+            let v = json!({ "chemin": "a.md", "auteur": "Alice", "quand": "q", "texte": dit });
+            cartes::ecrire_etat(d, &id, "annotation:1", Some(&v)).unwrap();
+            ids.push(id);
+        }
+    });
+    e.attendre_ref("tapir", "carte:").await;
+    e.attendre_ref("okapi", "carte:").await;
+    let r = json!({ "ref": format!("carte:{}", ids[0]) });
+    let lu = e.ok("a1", "lire_source", r).await;
+    assert!(lu.contains("[Annotation sur a.md]\nun tapir"), "{lu}");
+    assert!(!lu.contains("okapi"), "{lu}");
+}
+
+#[tokio::test]
+async fn a_number_of_passages_is_a_whole_number() {
+    let e = env(two_agents()).await;
+    let args = json!({ "question": "x", "limite": 2.5 });
+    let refus = e.fails("a1", "chercher", args).await;
+    assert!(refus.contains("« limite » invalide"), "{refus}");
 }
 
 #[tokio::test]
@@ -359,6 +505,7 @@ async fn an_agent_finds_nothing_of_a_channel_it_is_not_in() {
     );
     let rien = e.ok("a1", "chercher", q).await;
     assert!(rien.starts_with("Rien trouvé pour « panda »."), "{rien}");
+    assert!(!rien.contains("lire_source"), "rien à lire : {rien}");
     // Une référence devinée répond comme une référence inconnue.
     let refus = e.fails("a1", "lire_source", lire).await;
     let inconnue = e
@@ -391,6 +538,7 @@ async fn an_agent_finds_nothing_of_a_folder_it_does_not_see() {
     for ok in [&q, &dans] {
         let vu = e.ok("a1", "chercher", ok.clone()).await;
         assert!(vu.contains("/dossiers/Docs/plan.md:1"), "{vu}");
+        assert!(vu.ends_with("Lis la suite avec lire_source."), "{vu}");
         let vu = e.ok("a2", "chercher", ok.clone()).await;
         assert!(vu.starts_with("Rien trouvé"), "{vu}");
     }
@@ -452,6 +600,15 @@ async fn what_must_stay_out_is_never_in_the_index() {
         .map(|v| v["nombre"].as_u64().unwrap())
         .collect();
     assert_eq!(nombres.iter().sum::<u64>(), 6, "{etat}");
+    // Ce qui change ensuite, un par un, n'entre pas davantage.
+    for f in ["b.log", ".env", "sous/id_rsa", "prive/note.md"] {
+        e.ecrire_fichier(f, "zzinterdit encore");
+    }
+    // Lu en dernier : les autres ont eu leur tour.
+    e.ecrire_fichier("zz.md", "un tatou");
+    e.attendre_ref("tatou", "zz.md").await;
+    e.repos().await;
+    assert_eq!(e.refs("zzinterdit").await, Vec::<String>::new());
     // Le motif retiré, le dossier revient ; les secrets, jamais.
     e.reglages_du_projet(json!({ "knowledgeExclude": [] }))
         .await;
@@ -664,9 +821,16 @@ async fn the_index_is_made_again_when_asked_or_broken() {
     let e = env(two_agents()).await;
     e.ecrire_fichier("a.md", "un tapir");
     e.attendre_ref("tapir", "a.md").await;
+    // Tout ce que l'index avait écrit s'efface.
+    let ancien = e.dossier_index().join("ancien");
+    std::fs::write(&ancien, "").unwrap();
     let etat = e.conn_json("POST", "refaire", None).await;
     assert!(etat["reste"].as_u64().unwrap() > 0, "{etat}");
-    e.etat_quand("refait", |v| v["reste"] == 0).await;
+    let fin = tokio::time::Instant::now() + PATIENCE;
+    while ancien.exists() {
+        assert!(tokio::time::Instant::now() < fin, "rien ne s'efface");
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
     e.attendre_ref("tapir", "a.md").await;
     // Une base abîmée à l'ouverture se refait seule.
     e.reglages_du_projet(json!({ "knowledge": "off" })).await;
@@ -702,14 +866,55 @@ async fn a_deleted_project_leaves_no_index() {
 #[tokio::test]
 async fn questions_come_from_the_project() {
     let e = env(two_agents()).await;
-    assert_eq!(e.conn_json("GET", "questions", None).await, json!([]));
-    e.ecrire_fichier("devis.md", "un devis");
-    e.ecrire_fichier("outil.rs", "fn main() {}");
-    e.attendre_ref("devis", "devis.md").await;
-    e.etat_quand("tout est lu", |v| v["reste"] == 0).await;
-    assert_eq!(
-        e.conn_json("GET", "questions", None).await,
-        json!(["Que dit devis.md ?"])
+    let questions = || e.conn_json("GET", "questions", None);
+    assert_eq!(questions().await, json!([]));
+    // Les fichiers à lire, le dernier changé d'abord ; un nom, une question.
+    for f in ["a/devis.md", "outil.rs", "plan.md", "b/devis.md"] {
+        e.ecrire_fichier(f, "un devis");
+        e.attendre_ref("devis", f).await;
+    }
+    e.repos().await;
+    let (devis, plan) = ("Que dit devis.md ?", "Que dit plan.md ?");
+    assert_eq!(questions().await, json!([devis, plan]));
+    // Puis un document ou un sous-canevas, un de chaque, trois au plus.
+    e.changer(|d| {
+        ops::create_subcanvas(d, ROOT_CANVAS, " ", 0.0, 0.0).unwrap();
+        ops::create_subcanvas(d, ROOT_CANVAS, "Ventes", 0.0, 0.0).unwrap();
+    });
+    let ventes = "Où en est « Ventes » ?";
+    assert_eq!(questions().await, json!([devis, ventes, plan]));
+    e.changer(|d| {
+        let s = ops::create_section(d, "S", 0.0).unwrap();
+        ops::create_document(d, &s, "Ventes", "").unwrap();
+    });
+    std::fs::remove_file(e.travail().join("plan.md")).unwrap();
+    e.attendre_rien("plan").await;
+    assert_eq!(questions().await, json!([devis, ventes]));
+}
+
+/// Rouvrir un projet n'annonce pas que sa mémoire a changé.
+#[tokio::test]
+async fn a_reopened_project_remembers_its_memory() {
+    let e = env(two_agents()).await;
+    e.retenir("Port", "8080").await;
+    e.state.flush_all();
+    e.state.room(&e.project).unwrap().close("essai");
+    let store = Store::open(e.data.path()).unwrap();
+    let agents = Agents::with_search(store.root(), Search::default());
+    let state = AppState::with_agents(store, TOKEN, agents);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let host = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
+    tokio::spawn(binome_server::serve(listener, state));
+    let mut c = Client::join(&host, &e.project, "Maître").await;
+    let annonces = c
+        .until("l'index est prêt", |v| {
+            v["type"] == "connaissances" && v["etat"]["reste"] == 0
+        })
+        .await;
+    let memoire = annonces.iter().filter(|v| v["type"] == "connaissances");
+    assert!(
+        memoire.clone().all(|v| v["memoire"] == false),
+        "{annonces:?}"
     );
 }
 
@@ -759,6 +964,41 @@ async fn the_first_turn_says_nothing_of_what_is_off() {
     assert!(!consigne.contains("retenir"), "{consigne}");
 }
 
+#[tokio::test]
+async fn the_first_turn_does_not_speak_of_a_search_turned_off() {
+    let e = env_mcp(two_agents()).await;
+    e.reglages_du_projet(json!({ "knowledge": "off" })).await;
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+    let consigne = e.prompts_of("Assistant")[0][0].clone();
+    assert!(!consigne.contains("avec chercher"), "{consigne}");
+    assert!(consigne.contains("Garde avec retenir"), "{consigne}");
+    assert!(!consigne.contains("Le projet en bref"), "{consigne}");
+}
+
+#[tokio::test]
+async fn a_big_project_stays_brief_in_the_first_turn() {
+    let e = env_mcp(two_agents()).await;
+    for i in 0..30 {
+        e.ecrire_fichier(&format!("un-dossier-au-nom-bien-long-{i:02}/a.md"), "a");
+    }
+    for i in 0..15 {
+        e.retenir(&format!("Note {i:02}"), &"mot ".repeat(75)).await;
+    }
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+    let consigne = e.prompts_of("Assistant")[0][0].clone();
+    let debut = consigne.find("\nLe projet en bref.").unwrap();
+    let fin = " ; chercher, types memoire.)";
+    let bref = &consigne[debut..consigne.find(fin).unwrap() + fin.len()];
+    let dossiers = bref.lines().find(|l| l.starts_with("Dossiers")).unwrap();
+    assert!(dossiers.chars().count() < 520, "la mémoire a sa place");
+    let taille = bref.chars().count();
+    assert!((1500..=2000).contains(&taille), "{taille} : {bref}");
+}
+
 // --- Le sens ---------------------------------------------------------------------------
 
 /// Deux sujets connus : les félins et la mer ; tout le reste est ailleurs.
@@ -778,14 +1018,43 @@ impl Sens for FauxSens {
     }
 }
 
+/// Compte ce qu'on lui demande, et ne répond qu'une fois ouvert.
+#[derive(Default)]
+struct Porte {
+    demandes: AtomicUsize,
+    ouverte: AtomicBool,
+}
+
+struct SensRetenu(Arc<Porte>);
+
+impl Sens for SensRetenu {
+    fn vecteur(&self, texte: &str) -> Result<Vecteur, String> {
+        self.0.demandes.fetch_add(1, Ordering::SeqCst);
+        let debut = std::time::Instant::now();
+        while !self.0.ouverte.load(Ordering::SeqCst) && debut.elapsed() < PATIENCE {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        FauxSens.vecteur(texte)
+    }
+}
+
+const MODELE: &[u8] = b"modele";
+
 /// Un projet dont le modèle de sens s'installe en écrivant `modele(..)`.
 async fn env_sens(modeles: &Path) -> Env {
+    let fichier = axum::routing::get(|| async { MODELE });
+    let app = axum::Router::new().route("/m.bin", fichier);
+    let ecoute = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/m.bin", ecoute.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(ecoute, app).await.unwrap() });
+    let empreinte = <sha2::Sha256 as sha2::Digest>::digest(MODELE);
+    let empreinte: String = empreinte.iter().map(|o| format!("{o:02x}")).collect();
     let catalogue = catalogue::parse(
         &json!([{
             "id": "sens-essai", "name": "Essai", "engine": "granite", "usage": "sens",
             "languages": "fr", "license": "MIT", "page": "https://x", "why": "pour le test",
-            "files": [{ "name": "m.bin", "url": "http://127.0.0.1:9/x", "size": 6,
-                        "sha256": "0".repeat(64) }]
+            "files": [{ "name": "m.bin", "url": url, "size": MODELE.len(),
+                        "sha256": empreinte }]
         }])
         .to_string(),
     )
@@ -810,7 +1079,7 @@ async fn env_sens(modeles: &Path) -> Env {
 
 fn installer(modeles: &Path) {
     std::fs::create_dir_all(modeles.join("sens-essai")).unwrap();
-    std::fs::write(modeles.join("sens-essai/m.bin"), b"modele").unwrap();
+    std::fs::write(modeles.join("sens-essai/m.bin"), MODELE).unwrap();
 }
 
 #[tokio::test]
@@ -868,4 +1137,77 @@ async fn without_a_working_model_the_words_still_answer() {
     let etat = e.etat_quand("en erreur", |v| v["erreur"].is_string()).await;
     assert_eq!(etat["erreur"], "Recherche par le sens : fichier abîmé");
     assert_eq!(e.refs("chat").await, ["a.md:1"]);
+}
+
+#[tokio::test]
+async fn an_installed_model_serves_at_once_and_only_when_allowed() {
+    let modeles = tempfile::tempdir().unwrap();
+    let e = env_sens(modeles.path()).await;
+    let porte = Arc::new(Porte::default());
+    let p = Arc::clone(&porte);
+    e.state.set_sens(Arc::new(move |_: &Path| {
+        Ok(Box::new(SensRetenu(Arc::clone(&p))) as Box<dyn Sens>)
+    }));
+    let mut c = e.join("Maître").await;
+    e.ecrire_fichier("a.md", "Le chat dort");
+    c.expect("le fil a fini son tour", |v| {
+        v["type"] == "connaissances" && v["etat"]["passages"] == 1 && v["etat"]["reste"] == 0
+    })
+    .await;
+    // Installé depuis les réglages : le projet ouvert s'en sert aussitôt.
+    let url = format!("http://{}/api/voix/modeles/sens-essai", e.host);
+    let r = http().post(url).header("x-binome-token", TOKEN);
+    assert_eq!(r.send().await.unwrap().status(), 202);
+    let etat = e.etat_quand("au calcul", |v| v["sens"] == "calcul").await;
+    assert_eq!(etat["sensReste"], 1, "{etat}");
+    porte.ouverte.store(true, Ordering::SeqCst);
+    let etat = e.etat_quand("prêt", |v| v["sens"] == "pret").await;
+    assert_eq!(etat["sensReste"], 0, "{etat}");
+    // Éteint, une question ne le réveille pas.
+    e.reglages_du_projet(json!({ "knowledgeModel": "off" }))
+        .await;
+    e.etat_quand("éteint", |v| v["sens"] == "eteint").await;
+    let avant = porte.demandes.load(Ordering::SeqCst);
+    e.trouver("dort").await;
+    assert_eq!(porte.demandes.load(Ordering::SeqCst), avant);
+    // Rallumé, il recalcule ce qui avait été oublié.
+    e.reglages_du_projet(json!({})).await;
+    e.etat_quand("de retour", |v| v["sens"] == "pret").await;
+    assert_eq!(porte.demandes.load(Ordering::SeqCst), avant + 1);
+}
+
+#[tokio::test]
+async fn a_broken_model_waits_for_the_human() {
+    let modeles = tempfile::tempdir().unwrap();
+    installer(modeles.path());
+    let e = env_sens(modeles.path()).await;
+    let essais = Arc::new(AtomicUsize::new(0));
+    let n = Arc::clone(&essais);
+    e.state.set_sens(Arc::new(move |_: &Path| {
+        n.fetch_add(1, Ordering::SeqCst);
+        Err("fichier abîmé".into())
+    }));
+    // Deux fichiers, l'un après l'autre : le tour du premier est fini.
+    let deux = async |a: &str, b: &str| {
+        for nom in [a, b] {
+            e.ecrire_fichier(nom, "un tapir");
+            e.attendre_ref("tapir", nom).await;
+        }
+        essais.load(Ordering::SeqCst)
+    };
+    e.ecrire_fichier("z.md", "un chat");
+    e.etat_quand("en erreur", |v| v["erreur"].is_string()).await;
+    let avant = deux("a.md", "b.md").await;
+    assert!(avant > 0);
+    assert_eq!(
+        deux("c.md", "d.md").await,
+        avant,
+        "ni le fil, ni une question"
+    );
+    // L'humain l'a réparé, et enregistre ses réglages : il ressert.
+    e.state
+        .set_sens(Arc::new(|_: &Path| Ok(Box::new(FauxSens) as Box<dyn Sens>)));
+    e.reglages_du_projet(json!({})).await;
+    let etat = e.etat_quand("réparé", |v| v["sens"] == "pret").await;
+    assert_eq!(etat["erreur"], Value::Null);
 }

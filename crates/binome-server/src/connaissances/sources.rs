@@ -14,7 +14,9 @@ use binome_store::coffre::Masque;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::fichiers::PLEIN;
 use crate::chat::MAIN_CHANNEL;
+use crate::code::disque::Fiche;
 
 pub(super) const FICHIER: &str = "fichier";
 pub(super) const CARTE: &str = "carte";
@@ -29,6 +31,8 @@ pub(super) const PROJET: &str = "projet";
 /// Au plus autant de texte pour une carte, en caractères : l'état d'un dessin
 /// n'a pas à remplir l'index.
 const MAX_CARTE: usize = 60_000;
+/// Assez d'octets pour ces caractères, quels qu'ils soient.
+const OCTETS_CARTE: usize = MAX_CARTE * 4;
 /// Un mot plus long n'en est pas un (une image en base64).
 const MAX_MOT: usize = 200;
 /// Un titre, en caractères.
@@ -59,9 +63,7 @@ pub(super) fn cle(genre: &str, id: &str) -> String {
 pub(super) struct Donnees {
     /// D'un fichier : sa taille et sa date de changement, pour ne relire que
     /// ce qui a changé, et pourquoi il n'a pas de passage.
-    #[serde(skip_serializing_if = "est_nul")]
     pub(super) taille: u64,
-    #[serde(skip_serializing_if = "est_nul_i")]
     pub(super) date: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) ecarte: Option<String>,
@@ -76,14 +78,26 @@ pub(super) struct Donnees {
     pub(super) quand: Option<String>,
 }
 
-fn est_nul(n: &u64) -> bool {
-    *n == 0
-}
-fn est_nul_i(n: &i64) -> bool {
-    *n == 0
-}
-
 impl Donnees {
+    /// D'un fichier tel qu'il était en le lisant ; `ecarte` : pourquoi il ne
+    /// donne rien.
+    pub(super) fn du_fichier(f: &Fiche, ecarte: Option<&str>) -> Donnees {
+        Donnees {
+            taille: f.taille,
+            date: f.date,
+            ecarte: ecarte.map(String::from),
+            cible: None,
+            canevas: None,
+            auteur: None,
+            quand: None,
+        }
+    }
+    /// Le fichier n'a pas changé depuis ; mais s'il n'attendait que de la
+    /// place, et qu'il y en a, il est à relire.
+    pub(super) fn a_jour(&self, f: &Fiche, place: bool) -> bool {
+        let attendait = self.ecarte.as_deref() == Some(PLEIN);
+        (self.taille, self.date) == (f.taille, f.date) && !(attendait && place)
+    }
     pub(super) fn lire(texte: &str) -> Donnees {
         serde_json::from_str(texte).unwrap_or_default()
     }
@@ -170,7 +184,7 @@ fn texte_du_html(html: &str) -> String {
 
 /// Les textes et les nombres d'une valeur JSON, un par ligne, sous leur clé.
 fn aplatir(nom: &str, v: &Value, out: &mut String) {
-    if out.len() > MAX_CARTE * 4 {
+    if !(..OCTETS_CARTE).contains(&out.len()) {
         return;
     }
     let mut ligne = |valeur: &str| {
@@ -211,7 +225,7 @@ fn annotation(c: &Carte, id: &str, v: &Value) -> Option<Brut> {
     }
     Some(Brut {
         genre: CARTE,
-        cle: format!("{ANNOTATION}{}/{id}", c.element.id),
+        cle: annotations_de(&c.element.id) + id,
         portee: portee_racine(&chemin.racine),
         titre: format!("Annotation sur {}", chemin.texte()),
         texte,
@@ -400,6 +414,9 @@ mod tests {
         let dessous = ops::create_note(&doc, &sous, 0.0, 0.0, "dessous").unwrap();
         let s = ops::create_section(&doc, "S", 0.0).unwrap();
         let d = ops::create_document(&doc, &s, "Plan", "# Un\ntexte").unwrap();
+        let sans_texte = ops::create_document(&doc, &s, "À écrire", "").unwrap();
+        let sans_titre = ops::create_document(&doc, &s, "", "une idée").unwrap();
+        ops::create_document(&doc, &s, "", "").unwrap();
         let n = memoire::Note {
             id: None,
             titre: "Port",
@@ -410,12 +427,15 @@ mod tests {
         };
         let m = memoire::retenir(&doc, &n, false).unwrap().id;
         let bruts = du_document(&doc);
-        assert_eq!(bruts.len(), 5, "la note vide n'y est pas");
+        assert_eq!(bruts.len(), 7, "la note et le document vides n'y sont pas");
+        trouve(&bruts, &cle(DOCUMENT, &sans_texte));
+        trouve(&bruts, &cle(DOCUMENT, &sans_titre));
         assert!(bruts.iter().all(|b| b.portee == PROJET));
         let b = trouve(&bruts, &cle(CARTE, &note));
         assert_eq!((b.genre, b.titre.as_str()), (CARTE, "Budget"));
         assert_eq!(b.donnees.canevas.as_deref(), Some(ROOT_CANVAS));
         assert_eq!(b.donnees.cible.as_deref(), Some(note.as_str()));
+        assert_eq!(b.source(&Masque::default()).passages.len(), 1);
         assert_eq!(
             trouve(&bruts, &cle(CARTE, &portail)).titre,
             "Sous-canevas Moteur"
@@ -424,11 +444,14 @@ mod tests {
         assert_eq!(b.donnees.canevas.as_deref(), Some(sous.as_str()));
         let b = trouve(&bruts, &cle(DOCUMENT, &d));
         assert_eq!(b.titre, "Plan");
+        assert_eq!(b.donnees.cible.as_deref(), Some(d.as_str()));
         let source = b.source(&Masque::default());
         assert_eq!(source.passages[0].titre, "Un");
         assert_eq!(source.passages[0].lignes, None);
         let b = trouve(&bruts, &cle(MEMOIRE, &m));
+        assert_eq!(b.donnees.cible.as_deref(), Some(m.as_str()));
         assert_eq!(b.donnees.auteur.as_deref(), Some("Alice"));
+        assert_eq!(b.donnees.quand.as_deref(), Some("q"));
         assert_eq!((b.titre.as_str(), b.texte.as_str()), ("Port", "8080"));
     }
 
@@ -464,8 +487,13 @@ mod tests {
         assert_eq!(a.titre, "Annotation sur /dossiers/Prive/a.md");
         assert_eq!(a.texte, "à revoir\nExtrait : passage\nClaude : fait\n");
         assert_eq!(a.donnees.cible.as_deref(), Some(id.as_str()));
+        assert_eq!(a.donnees.canevas.as_deref(), Some(ROOT_CANVAS));
+        assert_eq!(a.donnees.auteur.as_deref(), Some("Alice"));
+        assert_eq!(a.donnees.quand.as_deref(), Some("q"));
         assert_eq!(trouve(&bruts, &format!("annotation:{id}/2")).portee, PROJET);
         let c = trouve(&bruts, &cle(CARTE, &id));
+        assert_eq!(c.donnees.cible.as_deref(), Some(id.as_str()));
+        assert_eq!(c.donnees.canevas.as_deref(), Some(ROOT_CANVAS));
         assert!(!c.texte.contains("à revoir"), "{}", c.texte);
         assert!(c.texte.starts_with("Titre visible\n"), "{}", c.texte);
         assert!(c.texte.contains("nom : À faire\n") && c.texte.contains("n : 3\n"));
@@ -479,6 +507,32 @@ mod tests {
             aplatir("k", &json!("é ".repeat(MAX_CARTE)), &mut texte);
         }
         assert!(texte.len() < MAX_CARTE * 8, "{}", texte.len());
+    }
+
+    #[test]
+    fn a_card_is_read_up_to_its_limit_whatever_its_letters() {
+        // 59 000 caractères, qui font presque le double d'octets.
+        let mut lignes = vec![json!("é ".repeat(48) + "éé"); 590];
+        lignes.push(json!("dernière"));
+        let mut texte = String::new();
+        aplatir("", &json!(lignes), &mut texte);
+        assert!(texte.chars().count() < MAX_CARTE);
+        assert!(texte.ends_with("dernière\n"));
+    }
+
+    #[test]
+    fn a_file_is_read_again_when_it_changed_or_waited_for_room() {
+        let f = |taille, date| Fiche { taille, date };
+        let lu = Donnees::du_fichier(&f(3, 7), None);
+        assert_eq!(Donnees::lire(&lu.texte()), lu, "l'index s'en souvient");
+        assert!(lu.a_jour(&f(3, 7), true));
+        assert!(!lu.a_jour(&f(4, 7), true) && !lu.a_jour(&f(3, 8), true));
+        let vide = Donnees::du_fichier(&f(3, 7), Some("fichiers sans texte"));
+        assert_eq!(vide.ecarte.as_deref(), Some("fichiers sans texte"));
+        assert!(vide.a_jour(&f(3, 7), true));
+        let plein = Donnees::du_fichier(&f(3, 7), Some(PLEIN));
+        assert!(plein.a_jour(&f(3, 7), false) && !plein.a_jour(&f(3, 7), true));
+        assert!(!plein.a_jour(&f(3, 8), false));
     }
 
     #[test]
@@ -501,6 +555,13 @@ mod tests {
         let done = MessageStatus::Done;
         let b = du_message(&m("fil", ActorKind::Agent, done)).unwrap();
         assert_eq!((b.portee.as_str(), b.cle.as_str()), (PROJET, "message:m1"));
+        let attendu = Donnees {
+            cible: Some("m1".into()),
+            auteur: Some("Claude".into()),
+            quand: Some("q".into()),
+            ..Default::default()
+        };
+        assert_eq!(b.donnees, attendu);
         assert_eq!(
             (b.titre.as_str(), b.texte.as_str()),
             ("Message de Claude", "bonjour")
