@@ -43,7 +43,7 @@ l'humain d'un changement d'agent compte donc comme un changement de l'humain).
 | --- | --- | --- |
 | absent | présent | **ajouté** (que l'humain l'ait posé, ou qu'il ait modifié une note posée par un agent depuis le point) |
 | présent | absent | **supprimé**, seulement si c'est l'humain qui l'a retiré |
-| présent | présent | **modifié** : déplacé, redimensionné, changé de canevas ou texte modifié, seulement pour les champs que l'humain a écrits **et** qui ont changé |
+| présent | présent | **modifié** : déplacé, redimensionné, changé de canevas, mis dans un cadre ou sorti du sien, ou texte modifié, seulement pour les champs que l'humain a écrits **et** qui ont changé |
 | absent | absent | rien (ajouté puis supprimé entre-temps) |
 
 Un élément remis comme il était (déplacé puis replacé) n'est pas un
@@ -65,13 +65,15 @@ Canevas « Canevas principal » (id root) :
 - portail c4d5e6 : venu du canevas « Détails », titre modifié
   avant : « Détails »
   après : « Plus de détails »
+- note c7d8e9 : mise dans le cadre f1a2b3
 - note 0d9e8f ajoutée en (10, 500), 220×140 : « neuve »
 ```
 
 Les textes cités sont sur une ligne (retours à la ligne en ` / `) et tronqués à
 500 caractères (`…`) : l'agent relit le détail avec `lire_canevas`. Les
-nombres sont arrondis à l'entier ; « note » est au féminin, « portail » au
-masculin.
+nombres sont arrondis à l'entier ; « note » est au féminin, « portail » et
+« cadre » au masculin. Un cadre supprimé rend son contenu : seule sa suppression
+compte.
 
 ## 2. Le bouton « Notifier l'agent »
 

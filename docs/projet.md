@@ -17,5 +17,8 @@
 - **Raccourcis** (`web/src/raccourcis.ts`) : la touche « ? », ou « Raccourcis
   clavier » dans les options du canevas, les montre tous, ceux des réglages
   compris. Un raccourci neuf s'y ajoute.
+- **Se repérer** ([reperes.md](reperes.md)) : la minicarte près du zoom, les
+  signets dans la barre latérale (« Garder cette vue… »), les cadres (Ctrl+G) et
+  les liens entre cartes.
 - **Aller à une carte** : double-clic sur son en-tête, ou Maj+2 pour les éléments
   choisis. Le clic droit propose aussi « Demander à l'agent ».

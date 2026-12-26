@@ -225,8 +225,8 @@ défaut) :
   archivé : les agents ne travaillent pas. Désarchive-le dans les réglages du
   projet pour les relancer. » ;
 - les outils MCP d'écriture (`ecrire`, `ouvrir_canal`, `ajouter_note`,
-  `modifier_element`, `supprimer_element`, `creer_sous_canevas`,
-  `creer_sous_agent`, `tuer_sous_agent`, `observer_element`,
+  `modifier_element`, `supprimer_element`, `creer_sous_canevas`, `creer_cadre`,
+  `modifier_cadre`, `ranger`, `creer_sous_agent`, `tuer_sous_agent`, `observer_element`,
   `ne_plus_observer`, `commiter`, `pousser`, `retenir`, `oublier`…) répondent en erreur « Le projet est
   archivé : il est en lecture seule pour les agents. » ; les outils de lecture
   restent ;

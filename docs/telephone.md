@@ -11,7 +11,7 @@ Un projet montre une vue à la fois, choisie dans la barre du bas :
 | Vue | Ce qu'elle montre |
 | --- | --- |
 | Fil | la conversation ; le brouillon survit au passage par une autre vue |
-| Cartes | les éléments du canevas en liste, de haut en bas ; une carte s'ouvre en plein écran, avec Retour, précédente et suivante ; un sous-canevas s'ouvre à la place de la liste |
+| Cartes | les éléments du canevas en liste, de haut en bas, cadre par cadre (appuyer un cadre le plie) ; une carte s'ouvre en plein écran, avec Retour, précédente et suivante ; un sous-canevas s'ouvre à la place de la liste |
 | Canevas | la vue d'ensemble ; les commandes sous la vue, le zoom et l'historique au-dessus d'elles |
 
 - Le bouton en haut à gauche ouvre le panneau du projet : agents, canevas, documents, réglages, journal.

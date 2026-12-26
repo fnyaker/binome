@@ -42,7 +42,10 @@ Outils (en plus des cinq de la PR 6), descriptions en français :
     seule ligne : retours à la ligne remplacés par ` / `) ;
   - portail : `- portail {id} en ({x}, {y}), {w}×{h} → sous-canevas « {nom} » (id {target})` ;
   - carte : `- carte {id} en ({x}, {y}), {w}×{h} : {titre}` (son code se lit
-    avec `lire_carte`).
+    avec `lire_carte`) ;
+  - cadre : `- cadre {id} en ({x}, {y}), {w}×{h}, {n} éléments : {titre}`, avec
+    `, plié` après le compte s'il l'est.
+  Ce qui est dans un cadre le dit après sa taille : `, dans le cadre {id}`.
   Sans élément : `(canevas vide)`. Les nombres sont arrondis à l'entier.
 - `ajouter_note { texte, canevas?, x?, y?, largeur?, hauteur? }` : crée une
   note (220×140 par défaut). Si `x` **ou** `y` manque, la note prend la première
@@ -65,6 +68,14 @@ Outils (en plus des cinq de la PR 6), descriptions en français :
 - `creer_sous_canevas { nom, parent?, x?, y? }` : crée le sous-canevas et son
   portail (200×120) dans `parent` ; placement du portail comme une note.
   Réponse : `Sous-canevas « {nom} » créé (id {canevas}), portail {portail} sur « {nom du parent} » en ({x}, {y}).`
+
+- `creer_cadre { titre, elements?, canevas? }`, `modifier_cadre { id, titre?,
+  plie?, ajouter?, retirer? }`, `ranger { cadre? | elements? | canevas? }` : les
+  cadres et le rangement ([reperes.md](reperes.md) § 2 et 3). 500 éléments au plus
+  par appel ; un refus n'écrit rien.
+
+Un élément posé ou déplacé dans un cadre y entre ; un cadre déplacé emporte son
+contenu.
 
 Les outils `observer_element`, `ne_plus_observer` et `lister_observations`
 (observer un élément ou un canevas, et le bouton « Notifier l'agent ») sont
@@ -169,11 +180,13 @@ le moteur ajoute :
 - toujours : « Le projet a un canevas infini : le canevas principal (id root)
   et des sous-canevas, reliés par des portails. Pour le lire : lister_canevas,
   lire_canevas (ids, positions, textes). Pour le modifier : ajouter_note,
-  modifier_element, supprimer_element, creer_sous_canevas. Pour grouper des éléments dans un cadre titré : creer_cadre, modifier_cadre ; pour les aligner : ranger. Les positions sont
-  en pixels (x vers la droite, y vers le bas) ; une note fait 220×140 ; laisse
-  environ 40 px entre deux éléments ; sans x ni y, un élément prend la première
-  place libre, sans rien recouvrir : c'est le plus sûr. Tes modifications apparaissent en direct chez l'humain, qui peut les
-  annuler. », suivie de la phrase des observations ([notifier.md](notifier.md),
+  modifier_element, supprimer_element, creer_sous_canevas. Pour grouper des
+  éléments dans un cadre titré : creer_cadre, modifier_cadre ; pour les
+  aligner : ranger. Les positions sont en pixels (x vers la droite, y vers le
+  bas) ; une note fait 220×140 ; laisse environ 40 px entre deux éléments ; sans
+  x ni y, un élément prend la première place libre, sans rien recouvrir : c'est
+  le plus sûr. Tes modifications apparaissent en direct chez l'humain, qui peut
+  les annuler. », suivie de la phrase des observations ([notifier.md](notifier.md),
   § 5)
 - agent ordinaire, s'il existe au moins un dupliquable : « Tu peux créer
   jusqu'à {limite} sous-agents à partir des agents dupliquables ({noms}) avec
@@ -203,12 +216,16 @@ touchés et de quoi annuler ces seules écritures.
 - **Poser** (`web/src/place.ts`) : note, sous-canevas, carte, modèle, fichier et
   copie prennent la place libre la plus proche du milieu de la vue, et la vue
   vient dessus s'ils dépassent. Un double-clic pose une note là où il tombe.
-- **Choisir** : clic ; Maj+clic ajoute ou retire ; Maj+glisser tire un cadre ;
+- **Choisir** : clic ; Maj+clic ajoute ou retire ; Maj+glisser choisit ce qu'un rectangle touche (un cadre, s'il le couvre en entier) ;
   Ctrl+A choisit tout ; Échap quitte le champ, puis la sélection. Un groupe se
   déplace d'un bloc.
 - **Agir sur la sélection** : Suppr, Ctrl+D (dupliquer), Ctrl+C / X / V (aussi
   d'un projet à l'autre), flèches (20 px) ; le clic droit ajoute « Mettre
   devant » et « Mettre derrière » (`z` de l'élément).
+- **Grouper, ranger** : Ctrl+G met le choix dans un cadre ; « Ranger » (clic
+  droit) et « Tout ranger » (options du canevas) alignent en rangées
+  ([reperes.md](reperes.md)).
+- **Au clavier** : Tab va d'un élément à l'autre, Entrée y entre, Échap en ressort.
 - **Vue** : deux doigts sur le touchpad la déplacent, pincer zoome vers le
   pointeur, la molette de la souris zoome, le fond ou le bouton du milieu glissé
   la déplace, Ctrl+0 (100 %), Maj+1 (tout voir). Le navigateur ne dit pas si un

@@ -131,7 +131,9 @@ projet. Un modèle gardé s'efface en deux clics.
 | `POST /api/projects/{id}/modele-de-projet { nom, description, etat }` | garde le projet comme modèle : `{ id, version }` |
 
 `Plan` : `{ largeur, hauteur, boites: [{ x, y, w, h, genre, titre, modele, plan }] }` ;
-`genre` : `note`, `carte` ou `canevas` ; `plan` : celui du sous-canevas, sinon `null`.
+`genre` : `note`, `carte`, `canevas` ou `cadre` ; `plan` : celui du sous-canevas ou
+du cadre (son coin à 24 px du bord gauche du cadre, 68 px sous son haut), sinon
+`null` ; `plie: true` pour un cadre plié.
 `elements` : les ids posés ; `agents` et `flux` : les noms ajoutés ; `avant` et
 `apres` : les versions du document autour de l'ajout (comme le message
 `ecriture`), pour l'annuler. Un modèle inconnu : 404. Les erreurs sont en

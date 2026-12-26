@@ -121,18 +121,18 @@ button.menu-ligne, label.menu-ligne {
 .canevas-bas .zoom { grid-column: 3; justify-self: end; }
 .zoom-taux { width: 4.6em; padding: 0; border: 0; background: none; color: var(--text-dim); font-size: var(--size-12); font-weight: 500; }
 .zoom-taux:hover { background: var(--hover); color: var(--text); }
-@container scene (max-width: 1060px) {
+@container scene (max-width: 1094px) {
   .dock button:not(.ask-agent) { padding: 0; width: var(--control-h); }
   .dock button:not(.ask-agent) span { display: none; }
 }
-@container scene (max-width: 690px) {
+@container scene (max-width: 724px) {
   .dock .ask-agent { padding: 0; width: var(--control-h); }
   .dock .ask-agent .long { display: none; }
 }
-@container scene (max-width: 562px) { .zoom-taux { display: none; } }
+@container scene (max-width: 596px) { .zoom-taux { display: none; } }
 /* Étroit (un document à côté, trois colonnes sur un petit écran) : le zoom
    passe au-dessus de la barre d'outils, qui se partage la place. */
-@container scene (max-width: 505px) {
+@container scene (max-width: 539px) {
   .canevas-bas { grid-template-columns: minmax(0, 1fr); inset: auto var(--space-4) var(--space-4); }
   .dock, .canevas-bas .zoom { grid-column: 1; }
   .canevas-bas .zoom { grid-row: 1; }

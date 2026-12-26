@@ -46,9 +46,9 @@ Quand son code n'est plus celui du modèle (`empreinte`), elle porte la marque
 disponible » : rien ne change sans un geste, et la mise à jour, qui remplace le
 code, laisse l'ancien dans l'historique de la carte.
 
-**Un modèle de canevas** a `canevas: { notes, cartes, canevas }` au lieu d'un code :
-des notes, des cartes (`modele`, `titre`, `parametres`, `etat`) et des
-sous-canevas, posés d'un coup, en rangées qui tiennent à l'écran. Tout est vérifié
+**Un modèle de canevas** a `canevas: { notes, cartes, canevas, cadres }` au
+lieu d'un code : des notes, des cartes (`modele`, `titre`, `parametres`, `etat`),
+des sous-canevas et des cadres (`titre`, `plie?`, `contenu: { notes, cartes }`), posés d'un coup, en rangées qui tiennent à l'écran. Tout est vérifié
 avant d'écrire.
 
 ## 3. Outils des agents

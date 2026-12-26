@@ -36,27 +36,40 @@ qui a le focus.
 - **Signets** : une vue nommée (canevas, place, zoom), partagée par le projet.
   « Garder cette vue » dans les options du canevas ; ils sont dans la barre
   latérale et la palette, se renomment et s'effacent.
-  Document : table `signets` `{ id: { nom, canevas, x, y, w, h, ordre } }`.
+  Document : table `signets` `{ id: { nom, canevas, x, y, w, h, ordre } }`
+  (`web/src/signets.ts`) ; celui d'un canevas supprimé ne se montre pas.
 - **Ranger** : le choix, un cadre ou tout le canevas ; en rangées, dans l'ordre
   de lecture, sans changer de taille ; ce qui est épinglé dans un cadre y reste.
-  Calculé par le moteur (`binome_core::places`), annulé d'un seul geste.
+  Calculé par le moteur (`binome_core::cadres::ranger`), annulé d'un seul geste :
+  `POST /api/projects/{id}/ranger { cadre? | elements? | canevas? }` rend
+  `{ elements, avant, apres }` (400 si c'est refusé, 403 si le projet est archivé
+  ou en lecture seule).
 
 ## 3. Les cadres
 
 Un élément `cadre` : un titre et un fond qui groupent des cartes. Un élément
-appartient à un cadre par son champ `cadre` (jamais un cadre dans un cadre).
+appartient à un cadre par son champ `cadre` (jamais un cadre dans un cadre). Les
+règles sont les mêmes dans `binome_core::cadres` et `web/src/cadres.ts`.
 
 - « Grouper dans un cadre » (Ctrl+G) entoure le choix ; une carte lâchée
-  dedans y entre, tirée dehors elle en sort, et on voit où elle va tomber.
+  dedans y entre, tirée dehors elle en sort, et on voit où elle va tomber. C'est
+  son centre qui compte ; entre deux cadres qui se couvrent, elle reste dans le
+  sien, sinon va dans celui de devant. Un cadre plié ne reçoit rien ainsi. Le
+  fond d'un cadre laisse passer les gestes : il se tient par son en-tête.
 - Déplacer le cadre déplace son contenu ; l'agrandir ne change pas les cartes ;
-  « Ajuster » le serre autour de son contenu.
+  « Ajuster au contenu » le serre autour. Les cadres restent derrière les cartes.
 - Plié (`plie`), il ne montre que son titre et combien il contient ; ses cartes
   ne s'affichent plus mais restent vivantes pour le bus et les agents.
-- L'effacer rend ses cartes au canevas ; « Effacer avec son contenu » est à part.
+- Le supprimer rend ses cartes au canevas ; « Supprimer avec son contenu » est à part.
+- Copié, il vient avec son contenu. Une carte copiée seule va dans le cadre où
+  elle tombe.
+- Dans un modèle de canevas ou de projet, un cadre garde ce qu'il contient, sauf
+  les sous-canevas, rendus au canevas.
 - Agents : `creer_cadre { titre, elements, canevas? }`,
   `modifier_cadre { id, titre?, plie?, ajouter?, retirer? }`, `ranger { cadre? |
-  elements? | canevas? }` ; `lister_canevas` dit le cadre de chaque élément.
-  Mêmes droits d'écriture que `deplacer_element`.
+  elements? | canevas? }` ; `lire_canevas` dit le cadre de chaque élément.
+  `ajouter` agrandit le cadre pour tenir ce qui vient d'ailleurs, quitte à passer
+  derrière un voisin. Mêmes droits d'écriture que `modifier_element`.
 
 Les anciens documents se lisent tels quels ; un élément dont le cadre n'existe
 plus est hors cadre.
@@ -64,14 +77,18 @@ plus est hors cadre.
 ## 4. Les liens et les agents
 
 - Une carte choisie montre ses liens : un trait vers chaque carte du même
-  canevas avec qui elle échange (même sujet du bus), le sujet écrit dessus. Un trait
+  canevas avec qui elle échange (même sujet du bus : l'une le publie, l'autre
+  l'écoute, d'après leurs manifestes), le sujet écrit dessus. Un trait
   vers un cadre plié ou hors de la vue s'arrête à son bord ; vers un autre
   canevas, une pastille le nomme.
 - « Montrer tous les liens » dans les options du canevas, retenu par navigateur.
   Un échange fait vivre son trait une seconde ; rien ne bouge si l'humain a
-  demandé moins d'animations.
+  demandé moins d'animations. 400 traits au plus, un avis compte les autres ;
+  au-delà de 30, seuls ceux des cartes choisies gardent leur nom.
 - Chaque agent qui travaille se voit là où il travaille : sur la carte qu'il
-  écrit, sinon sur le portail du sous-canevas où il est.
+  écrit, sinon sur le portail du sous-canevas où il est (ou le cadre plié qui les
+  cache). Il paraît à la première écriture de son tour et s'en va avec lui ; un
+  onglet ouvert en cours de tour attend l'écriture suivante.
 
 ## 5. La ligne du temps
 
@@ -108,7 +125,9 @@ annulable trait par trait, et lisible par un agent.
 
 Tout ce qui se fait à la souris ici se fait au clavier, avec un nom pour les
 lecteurs d'écran et un focus visible. Dans le canevas, Tab passe d'un élément à
-l'autre dans l'ordre de lecture, cadre par cadre. Les deux thèmes gardent
+l'autre dans l'ordre de lecture, cadre par cadre, et l'amène dans la vue ; Entrée
+y entre (ou ouvre le sous-canevas), Échap en ressort ; au bout, le focus quitte le
+canevas (`web/src/parcours.ts`). Les deux thèmes gardent
 un contraste de 4,5:1 pour le texte.
 
 ## Livraison

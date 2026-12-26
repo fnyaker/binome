@@ -40,12 +40,6 @@ const AUCUN: AgentNomme[] = [];
  * première écriture, et s'en va quand son tour finit. */
 export function creerLieux(sync: ProjectSync, agents: () => AgentNomme[], canevas: () => string) {
   const [lieux, setLieux] = createSignal<Record<string, Lieu>>({});
-  onCleanup(
-    sync.surEcritures((e) => {
-      const element = sync.touches([e]).findLast((id) => sync.state.elements[id]);
-      if (element) setLieux((l) => ({ ...l, [e.actor.id]: { element, canevas: sync.state.elements[element].canvas } }));
-    }),
-  );
   // Le fil change à chaque mot qui s'écrit ; ceux qui travaillent, rarement.
   const actifs = createMemo(
     () =>
@@ -55,6 +49,13 @@ export function creerLieux(sync: ProjectSync, agents: () => AgentNomme[], caneva
     [],
     { equals: (a, b) => a.join() === b.join() },
   );
+  onCleanup(
+    sync.surEcritures((e) => {
+      if (!actifs().includes(e.actor.id)) return;
+      const element = sync.touches([e]).findLast((id) => sync.state.elements[id]);
+      if (element) setLieux((l) => ({ ...l, [e.actor.id]: { element, canevas: sync.state.elements[element].canvas } }));
+    }),
+  );
   createEffect(() => {
     const l = actifs();
     setLieux((avant) => Object.fromEntries(Object.entries(avant).filter(([id]) => l.includes(id))));
@@ -62,7 +63,7 @@ export function creerLieux(sync: ProjectSync, agents: () => AgentNomme[], caneva
   const places = createMemo(() => {
     const m = new Map<string, AgentNomme[]>();
     for (const a of agents()) {
-      const l = actifs().includes(a.id) ? lieux()[a.id] : undefined;
+      const l = lieux()[a.id];
       const id = l && lieuDe(sync.state, l, canevas());
       if (id) m.set(id, [...(m.get(id) ?? []), a]);
     }

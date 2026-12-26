@@ -94,7 +94,7 @@ async fn an_agent_groups_elements_in_a_frame() {
     assert!(
         e.ok("a1", "lire_canevas", json!({}))
             .await
-            .contains(&format!("568×396, 2 éléments, plié : Tri\n"))
+            .contains("568×396, 2 éléments, plié : Tri\n")
     );
     let dit = e
         .ok("a1", "modifier_cadre", json!({ "id": f, "plie": false }))

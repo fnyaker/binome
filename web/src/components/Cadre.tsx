@@ -112,7 +112,10 @@ export default function Cadre(props: {
             }}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           />
-          <span class="cadre-nombre mono">{compter(nombre(), "élément")}</span>
+          <span class="cadre-nombre mono" title={compter(nombre(), "élément")}>
+            {nombre()}
+            <span>{compter(nombre(), "élément").slice(`${nombre()}`.length)}</span>
+          </span>
           <span class="actions-carte">
             <MenuBouton icone="points" libelle="Actions du cadre" taille={16}>
               {(fermer) => <For each={props.gestes()}>{(g) => <GesteMenu nom={g.libelle} fermer={fermer} agir={g.agir} />}</For>}

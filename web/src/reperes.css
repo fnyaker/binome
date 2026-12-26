@@ -25,14 +25,15 @@
 }
 .cadre-titre:focus-visible { outline-offset: -1px; }
 .cadre-nombre { flex: none; padding: 0 var(--space-4); font-size: var(--size-12); }
-@container (max-width: 260px) { .cadre-nombre { display: none; } }
-.cadre .actions-carte { opacity: 0; }
-.cadre:is(.selected, :focus-within, :has(.menu-volet)) .actions-carte { opacity: 1; }
-@media (hover: hover) { .cadre > .handle:hover .actions-carte { opacity: 1; } }
+/* Étroit, le nombre se passe de mot : le titre d'abord. */
+@container (max-width: 300px) { .cadre-nombre span { display: none; } }
+.cadre .actions-carte { position: absolute; right: var(--space-8); opacity: 0; }
+.cadre:is(.selected, :focus-within, :has(.menu-volet)) .actions-carte { position: static; opacity: 1; }
+@media (hover: hover) { .cadre > .handle:hover .actions-carte { position: static; opacity: 1; } }
 .cadre.selected { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
 .cadre.saisi { box-shadow: 0 0 0 3px var(--accent-ink); }
 /* Ce qu'on tient tomberait ici. */
-.cadre.cible { border-color: var(--accent-ink); background: var(--accent-wash); box-shadow: 0 0 0 2px var(--accent-ink); }
+.cadre.cible { border-color: var(--accent-ink); background: color-mix(in srgb, var(--accent-wash) 40%, transparent); box-shadow: 0 0 0 2px var(--accent-ink); }
 .cadre:has(.menu-volet) { z-index: var(--devant); }
 .cadre .resize::after { opacity: 1; }
 .cadre:not(.selected) .resize:not(:hover)::after { opacity: 0; }
@@ -76,9 +77,9 @@
 }
 .minicarte-cartes { fill: var(--text-dim); opacity: .6; }
 .minicarte-cadres { fill: var(--surface-2); stroke: var(--line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.minicarte-vue { fill: var(--accent-wash); stroke: var(--accent-ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.commandes [aria-pressed="true"]:not(:disabled) { background: var(--accent-surface); color: var(--on-accent); }
-@container scene (max-width: 505px) { .minicarte { bottom: calc(2 * var(--control-h) + var(--space-32) + var(--space-16)); } }
+.minicarte-vue { fill: color-mix(in srgb, var(--accent-wash) 35%, transparent); stroke: var(--accent-ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.commandes [aria-pressed="true"]:not(:disabled) { background: var(--accent-wash); color: var(--accent-ink); }
+@container scene (max-width: 539px) { .minicarte { bottom: calc(2 * var(--control-h) + var(--space-32) + var(--space-16)); } }
 
 /* ---- Les signets ---- */
 .signets button.link { justify-content: flex-start; gap: var(--space-8); }
@@ -97,3 +98,5 @@
   & .liste-cartes li.dedans { padding-left: var(--space-24); }
   & .liste-cartes [aria-expanded="true"] > .icone:last-child { transform: rotate(90deg); }
 }
+/* Un canevas coincé entre deux colonnes n'a pas la place de l'une ni de l'autre. */
+@container scene (max-width: 240px) { .minicarte, .zoom [aria-label="Minicarte"] { display: none; } }

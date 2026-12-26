@@ -209,18 +209,18 @@ fn modifier(room: &Room, acteur: &Actor, args: &Value) -> Result<String, String>
 }
 
 /// Ce qu'une demande désigne : `cadre`, `elements` ou `canevas`, un seul.
-struct Demande {
+#[derive(Deserialize)]
+pub(crate) struct Demande {
     cadre: Option<String>,
     elements: Option<Vec<String>>,
     canevas: Option<String>,
 }
 
+/// Ce qui a bougé, et les versions avant et après.
+type Range = (Vec<String>, Vec<Version>, Vec<Version>);
+
 /// Range, en une seule écriture ; rend ce qui a bougé et les versions autour.
-fn faire(
-    room: &Room,
-    acteur: &Actor,
-    d: &Demande,
-) -> Result<(Vec<String>, Vec<Version>, Vec<Version>), String> {
+fn faire(room: &Room, acteur: &Actor, d: &Demande) -> Result<Range, String> {
     let donnes = [d.cadre.is_some(), d.elements.is_some(), d.canevas.is_some()];
     if donnes.iter().filter(|d| **d).count() > 1 {
         return Err("Donne un cadre, des éléments ou un canevas, un seul des trois.".into());
@@ -258,29 +258,17 @@ fn ranger(room: &Room, acteur: &Actor, args: &Value) -> Result<String, String> {
     })
 }
 
-#[derive(Deserialize)]
-pub(crate) struct DemandeRanger {
-    cadre: Option<String>,
-    elements: Option<Vec<String>>,
-    canevas: Option<String>,
-}
-
 /// `POST /api/projects/{id}/ranger { cadre? | elements? | canevas? }` : l'humain
 /// range ; rend `{ elements, avant, apres }`, de quoi l'annuler d'un geste.
 pub(crate) async fn ranger_humain(
     State(s): State<AppState>,
     Path(projet): Path<String>,
-    Json(d): Json<DemandeRanger>,
+    Json(d): Json<Demande>,
 ) -> Result<Json<Value>, ApiError> {
     let room = s.room(&projet)?;
     if room.lecture_seule() || room.chat().is_archived() {
         return Err(ApiError::Forbidden(ARCHIVED_TOOL_TEXT.into()));
     }
-    let d = Demande {
-        cadre: d.cadre,
-        elements: d.elements,
-        canevas: d.canevas,
-    };
     let (elements, avant, apres) = faire(&room, &humain(), &d).map_err(ApiError::BadRequest)?;
     Ok(Json(
         json!({ "elements": elements, "avant": avant, "apres": apres }),
