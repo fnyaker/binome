@@ -37,6 +37,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 
 | Réglage (clé JSON) | Application (défaut) | Projet | Agent |
 | --- | --- | --- | --- |
+| Dossier de travail des agents (`workspace`, `shared` ou `copy`, voir [copies.md](copies.md)) | `shared` | oui | oui |
 | Conteneurs (`containers`) | `auto` | oui | oui |
 | Échanges entre agents avant pause (`relayLimit`) | 8 | oui | non (le compteur est celui du projet) |
 | Sous-agents par agent (`subagentLimit`) | 10 | oui | oui |
@@ -53,6 +54,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Raccourci d'arrêt d'urgence (`emergencyShortcut`) | `Ctrl+Shift+Backspace` | non | non |
 | Notifications (§ 9) | éteinte | non (choix du navigateur) | non |
 | Délai des observations (`observationDelay`, ms, voir [notifier.md](notifier.md)) | 1000 | oui | oui |
+| Versions des fichiers : place en Mo (`codeHistory`, de 0 à 100 000, `0` : ne rien garder, voir [code.md](code.md) § 2) | 300 | oui | non |
 | Bus des cartes : événements par seconde et par carte (`busRate`, de 1 à 1000, voir [cartes.md](cartes.md) § 12) | 50 | oui | oui (celui de l'agent créateur pour ses cartes) |
 | Voix : transcription (`voiceEngine`) | `binome` | oui | non (le champ du fil sert à tous les agents) |
 | Voix : modèle (`voiceModel`) | `auto` | oui | non |
@@ -71,6 +73,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Clip de l'écran partagé (`clipSeconds`, `clipFrames`) | 5 s, 4 images | oui | non |
 | Flux de travail (`flowLimit`, `flowStepMinutes`, `flowMinutes`, `flowDepth`, `flowHistory`, voir [flux.md](flux.md) § 6) | 3 à la fois, 10 min par étape, 60 min par flux, 3 l'un dans l'autre, 50 exécutions gardées | oui | non |
 | Raccourci de capture (`captureShortcut`) | `Ctrl+Alt+C` | non | non |
+| Auteur des commits (`gitIdentity`, `{ name, email }`, demandé au premier commit si le Git du PC n'en a pas, voir [code.md](code.md) § 4) | `null` | non | non |
 | Projet archivé (`archived`) | — | `false` | non |
 
 Les réglages du projet et de l'agent sont rangés **à plat**, à côté des champs
@@ -97,10 +100,12 @@ Une action sensible d'un agent attend l'accord de l'humain, selon sa catégorie 
 | --- | --- |
 | `permission` : demande du harness | `session/request_permission` ACP (déjà affichée dans le fil, voir [conversation.md](conversation.md)) |
 | `delete` : suppression | l'outil MCP `supprimer_element` |
-| `push` : push Git | aucun encore (chantier 7) |
+| `commit` : commit Git | l'outil MCP `commiter` ; la carte montre les fichiers et le message (voir [code.md](code.md) § 4) |
+| `push` : push Git | l'outil MCP `pousser` (la carte montre l'adresse, la branche et les commits) et la recette `deployer` |
 | `network` : accès réseau nouveau | un domaine refusé par le proxy du réseau filtré (§ 6) |
 | `flow` : flux créé par un agent | les outils MCP `creer_flux` et `modifier_flux` : le flux est écrit, mais ne s'exécute pas avant l'accord de l'humain (voir [flux.md](flux.md) § 9) |
 | `card` : écriture d'une carte | `binome.canevas.modifier` d'une carte HTML/JS, et `binome.fichiers.ecrire` (un fichier de `fichiersEcrits`, dans un dossier en écriture), au nom de son agent créateur (voir [cartes.md](cartes.md) § 6 et 14) |
+| `merge` : travail d'un agent à reprendre | l'outil MCP `rendre_copie` : la demande liste les fichiers que l'agent a changés dans sa copie ; accepté, ils entrent d'un bloc dans le projet (voir [copies.md](copies.md)) |
 
 `tuer_sous_agent` n'est pas une suppression au sens des approbations : rien ne
 se perd (les canaux et les messages restent), et un agent doit pouvoir arrêter
@@ -128,14 +133,15 @@ suppression se demande toujours). Exceptions, où la demande du harness reste :
 Seul compte le nom d'outil que le harness donne à part (`toolCall.name` ou
 `_meta.claudeCode.toolName`), jamais le titre, qui peut être une commande.
 
-**La carte de validation** est la demande d'autorisation existante, avec deux
+**La carte de validation** est la demande d'autorisation existante, avec trois
 champs de plus (`Permission` du protocole) :
 
 ```ts
 type Permission = {
   requestId: string; agentId: string; messageId: string; title: string;
   options: PermissionOption[];
-  kind: "permission" | "delete" | "push" | "network" | "flow"; // défaut "permission"
+  kind: "permission" | "delete" | "commit" | "push" | "network" | "flow" | "card" | "merge"; // défaut "permission"
+  detail?: string; // ce que l'accord engage, sur plusieurs lignes (commit, push)
   remember: boolean; // mode « la première fois » : un accord sera retenu
 };
 ```
@@ -217,7 +223,7 @@ défaut) :
 - les outils MCP d'écriture (`ecrire`, `ouvrir_canal`, `ajouter_note`,
   `modifier_element`, `supprimer_element`, `creer_sous_canevas`,
   `creer_sous_agent`, `tuer_sous_agent`, `observer_element`,
-  `ne_plus_observer`) répondent en erreur « Le projet est
+  `ne_plus_observer`, `commiter`, `pousser`…) répondent en erreur « Le projet est
   archivé : il est en lecture seule pour les agents. » ; les outils de lecture
   restent ;
 - aucune observation ne se déclenche, et le bouton « Notifier l'agent » ne
@@ -391,8 +397,7 @@ verrouillé. Détails dans [telephone.md](telephone.md).
 
 - La carte de validation vit dans le fil ; sa version « élément du canevas »
   attend les cartes du chantier 4.
-- Les déclencheurs `push` et `flow` viendront avec leurs chantiers (7, 9 et
-  10) ; le modèle, les réglages et la carte sont prêts.
+- Le déclencheur `flow` viendra avec ses chantiers (9 et 10) ; le modèle, les réglages et la carte sont prêts.
 - Réseau : sur le PC, sans conteneur, rien n'est filtré ; Git par SSH ne passe
   pas par le proxy (il faut HTTPS) ; un harness qui ignore `HTTPS_PROXY` ne
   sort pas du tout en mode filtré.

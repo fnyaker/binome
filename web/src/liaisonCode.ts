@@ -1,0 +1,91 @@
+// Le lien entre le fil et la carte Code (docs/code.md § 1 et 3) : ouvrir dans
+// la carte un fichier cité par un outil, joindre au message un passage choisi.
+// La page du projet sait où est la carte et où est le fil : elle s'y branche.
+
+import { createSignal } from "solid-js";
+
+import type { ContextItem } from "./chat";
+import type { ProjectSync } from "./sync";
+
+export interface Plage {
+  de: number;
+  a: number;
+}
+
+/** Un fichier à montrer dans une carte ; `n` change à chaque demande. */
+export interface DemandeCode {
+  n: number;
+  carte: string;
+  chemin: string;
+  lignes?: Plage;
+}
+
+interface Branches {
+  /** Trouve (ou pose) la carte Code, y va et y ouvre le fichier. */
+  ouvrir: (chemin: string, lignes?: Plage) => void;
+  /** Joint un passage au message en cours. */
+  citer: (item: ContextItem) => void;
+  /** Ouvre le fil, prêt à écrire. */
+  parler: () => void;
+  /** Le réglage « Versions des fichiers » est à zéro. */
+  sansHistorique: () => boolean;
+  /** Ce projet donne sa copie à chaque agent (docs/copies.md). */
+  enCopie: () => boolean;
+  /** Ouvre les réglages du projet sur celui-ci. */
+  regler: (reglage: string) => void;
+}
+
+function creerLiaison() {
+  const [demande, setDemande] = createSignal<DemandeCode | null>(null);
+  let branches: Branches | null = null;
+  return {
+    demande,
+    montrer: (carte: string, chemin: string, lignes?: Plage) =>
+      setDemande((d) => ({ n: (d?.n ?? 0) + 1, carte, chemin, lignes })),
+    brancher(b: Branches) {
+      branches = b;
+    },
+    ouvrir: (chemin: string, lignes?: Plage) => branches?.ouvrir(chemin, lignes),
+    citer: (item: ContextItem) => branches?.citer(item),
+    parler: () => branches?.parler(),
+    sansHistorique: () => branches?.sansHistorique() ?? false,
+    enCopie: () => branches?.enCopie() ?? false,
+    regler: (reglage: string) => branches?.regler(reglage),
+  };
+}
+
+const parProjet = new WeakMap<ProjectSync, ReturnType<typeof creerLiaison>>();
+
+export function liaisonDe(sync: ProjectSync) {
+  let l = parProjet.get(sync);
+  if (!l) parProjet.set(sync, (l = creerLiaison()));
+  return l;
+}
+
+/** Ce que montrait une carte Code, gardé par ce navigateur. */
+export interface VueCode {
+  onglet: "fichiers" | "changements" | "copies" | "git";
+  chemin: string | null;
+  suivre: boolean;
+  /** Les dossiers dépliés. */
+  ouverts: string[];
+}
+
+const cle = (projet: string, carte: string) => `binome.code.${projet}.${carte}`;
+
+export function vueCodeGardee(projet: string, carte: string): VueCode {
+  const depart: VueCode = { onglet: "fichiers", chemin: null, suivre: true, ouverts: [] };
+  try {
+    return { ...depart, ...JSON.parse(localStorage.getItem(cle(projet, carte))!) };
+  } catch {
+    return depart;
+  }
+}
+
+export function garderVueCode(projet: string, carte: string, v: VueCode) {
+  try {
+    localStorage.setItem(cle(projet, carte), JSON.stringify(v));
+  } catch {
+    // Stockage plein ou refusé : la carte repart du début, rien de plus.
+  }
+}

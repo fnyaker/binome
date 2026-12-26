@@ -1,0 +1,14 @@
+{
+  "id": "code",
+  "nom": "Code",
+  "version": 1,
+  "description": "Les fichiers du projet en direct, leurs versions et Git : lire, modifier, revenir en arrière, commenter, commiter.",
+  "aide": "Elle montre à l'humain les fichiers du projet, chaque version (les tiennes, les siennes) et le dépôt Git. Il y lit tes changements en direct, peut les annuler, modifier un fichier, t'envoyer un passage ou t'en proposer un changement (repondre_proposition). Pour lui montrer un passage, publie sur projet/fichier (publier_evenement, type fichier : chemin, ligne, fin) ; elle y publie le fichier qu'il ouvre. Une seule suffit par projet.",
+  "largeur": 900,
+  "hauteur": 640,
+  "manifeste": {
+    "code": true,
+    "publie": { "projet/fichier": "fichier" },
+    "ecoute": { "projet/fichier": "fichier" }
+  }
+}

@@ -41,6 +41,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   observationDelay: 1000,
   busRate: 50,
   agentGuidance: "",
+  workspace: "shared",
   voiceEngine: "binome",
   voiceModel: "auto",
   voiceLanguage: "auto",
@@ -55,6 +56,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   modelsDir: null,
   cardNetwork: "ask",
   cardHistory: true,
+  codeHistory: 300,
   dropFolder: "deposes",
   backupEvery: 24,
   backupFiles: true,
@@ -210,6 +212,10 @@ describe("héritage à trois niveaux", () => {
     ] });
     expect(REGLAGES).toEqual([
       { cle: "agentGuidance", libelle: "Consigne des agents", agent: true, sorte: "consigne" },
+      { cle: "workspace", libelle: "Dossier de travail des agents", agent: true, sorte: "choix", choix: [
+        { valeur: "shared", libelle: "celui du projet, le même pour tous" },
+        { valeur: "copy", libelle: "une copie pour chaque agent" },
+      ] },
       { cle: "containers", libelle: "Conteneurs", agent: true, sorte: "choix", choix: [
         { valeur: "auto", libelle: "Automatique (Podman, sinon Docker)" },
         { valeur: "podman", libelle: "Podman" },
@@ -222,10 +228,12 @@ describe("héritage à trois niveaux", () => {
       { cle: "memory", libelle: "Mémoire par conteneur (Mo)", agent: true, sorte: "limite", min: 64 },
       approbation("approvals.permission", "Approbation : demandes du harness"),
       approbation("approvals.delete", "Approbation : suppressions"),
+      approbation("approvals.commit", "Approbation : commits Git"),
       approbation("approvals.push", "Approbation : push Git"),
       approbation("approvals.network", "Approbation : accès réseau nouveau"),
       approbation("approvals.flow", "Approbation : flux créés par un agent"),
       approbation("approvals.card", "Approbation : écritures des cartes"),
+      approbation("approvals.merge", "Approbation : travail rendu depuis une copie"),
       { cle: "network", libelle: "Réseau des conteneurs", agent: true, sorte: "choix", choix: [
         { valeur: "allowlist", libelle: "liste blanche : domaines cochés" },
         { valeur: "blocklist", libelle: "liste noire : sauf les bloqués" },
@@ -269,6 +277,7 @@ describe("héritage à trois niveaux", () => {
         { valeur: "none", libelle: "aucune" },
       ] },
       { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
+      { cle: "codeHistory", libelle: "Versions des fichiers : place gardée (Mo)", agent: false, sorte: "nombre", min: 0 },
       { cle: "dropFolder", libelle: "Dossier des fichiers déposés", agent: false, sorte: "texte" },
       { cle: "backupEvery", libelle: "Sauvegarde automatique toutes les (heures)", agent: false, sorte: "nombre", min: 0 },
       { cle: "backupFiles", libelle: "Sauvegarder les fichiers du projet", agent: false, sorte: "case" },
@@ -292,14 +301,16 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 24);
+    expect(agentSeul.length).toBe(projet.length - 25);
     // C'est l'humain qui dépose.
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
     expect(agentSeul.filter((c) => c.startsWith("card"))).toEqual([]);
+    expect(agentSeul).not.toContain("codeHistory");
     // « Suggestion à accepter » n'a jamais rien changé aux outils des agents.
     expect(projet).toEqual([
       "agentGuidance",
+      "workspace",
       "containers",
       "relayLimit",
       "subagentLimit",
@@ -307,10 +318,12 @@ describe("héritage à trois niveaux", () => {
       "memory",
       "approvals.permission",
       "approvals.delete",
+      "approvals.commit",
       "approvals.push",
       "approvals.network",
       "approvals.flow",
       "approvals.card",
+      "approvals.merge",
       "network",
       "networkLists",
       "networkAllow",
@@ -331,6 +344,7 @@ describe("héritage à trois niveaux", () => {
       "voiceSensitivity",
       "cardNetwork",
       "cardHistory",
+      "codeHistory",
       "dropFolder",
       "backupEvery",
       "backupFiles",
@@ -434,12 +448,14 @@ describe("héritage à trois niveaux", () => {
         approvals: { delete: "auto" },
         accent: "#123456",
         archived: true,
+        workspace: "copy",
         voiceEngine: "tool",
         voiceModel: null,
         voiceLanguage: "fr",
         voiceAutoSend: false,
         cardNetwork: "none",
         cardHistory: false,
+        codeHistory: 0,
         dropFolder: "medias",
         imageMaxMb: 2,
         imageMaxCount: 3,
@@ -452,9 +468,9 @@ describe("héritage à trois niveaux", () => {
         flowHistory: 8,
       };
     expect(overridesOf(projet)).toEqual({
-      relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" },
+      relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" }, workspace: "copy",
       voiceEngine: "tool", voiceLanguage: "fr", voiceAutoSend: false, cardNetwork: "none", cardHistory: false,
-      dropFolder: "medias", imageMaxMb: 2, imageMaxCount: 3, clipSeconds: 10, clipFrames: 6,
+      codeHistory: 0, dropFolder: "medias", imageMaxMb: 2, imageMaxCount: 3, clipSeconds: 10, clipFrames: 6,
       flowLimit: 4, flowStepMinutes: 5, flowMinutes: 6, flowDepth: 7, flowHistory: 8,
     });
     expect(overridesOf({ approvals: {} })).toEqual({});

@@ -72,10 +72,12 @@ export function matchesShortcut(e: KeyLike, text: string): boolean {
 export const APPROVAL_KINDS: { kind: ApprovalKind; label: string }[] = [
   { kind: "permission", label: "Autorisation du harness" },
   { kind: "delete", label: "Suppression" },
+  { kind: "commit", label: "Commit Git" },
   { kind: "push", label: "Push Git" },
   { kind: "network", label: "Accès réseau nouveau" },
   { kind: "flow", label: "Flux créé par un agent" },
   { kind: "card", label: "Écriture d'une carte" },
+  { kind: "merge", label: "Travail d'un agent à reprendre" },
 ];
 
 /** Le titre de la carte d'une demande (anciennes demandes : celle du harness). */

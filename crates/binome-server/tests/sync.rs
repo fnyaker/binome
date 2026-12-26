@@ -538,6 +538,8 @@ async fn settings_are_saved_and_shape_new_projects() {
         "observationDelay": 2500,
         "busRate": 20,
         "agentGuidance": "Sois bref, {humain}.",
+        "workspace": "copy",
+        "codeHistory": 500,
         "voiceEngine": "tool",
         "voiceModel": "whisper-small",
         "voiceLanguage": "fr",
@@ -631,6 +633,13 @@ async fn settings_are_saved_and_shape_new_projects() {
     // Un débit du bus hors de ses bornes aussi.
     let res = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&serde_json::json!({ "busRate": 0 }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 400);
+    // Une place des versions du code hors de ses bornes aussi.
+    let res = api(&host, reqwest::Method::PUT, "/api/settings")
+        .json(&serde_json::json!({ "codeHistory": 100_001 }))
         .send()
         .await
         .unwrap();

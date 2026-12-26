@@ -154,7 +154,7 @@ async fn session(
                                 room.notify(&actor, agent_id.as_deref(), all);
                             }
                             ClientMsg::Avis { recette, choix, texte, images } => {
-                                room.donner_avis(&actor, &recette, choix, &texte, images);
+                                room.donner_avis(&actor, &recette, choix, &texte, images).await;
                             }
                             ClientMsg::EmergencyStop { scope } => {
                                 let project = match scope {

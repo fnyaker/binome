@@ -71,6 +71,8 @@ pub struct Room {
     pub(crate) flux: crate::flux::Marches,
     /// Les cartes que des agents essaient (outil `essayer_carte`).
     pub(crate) essais: crate::navigateur::essai::Essais,
+    /// Git dans le dossier du projet (voir `docs/code.md` § 4).
+    pub(crate) depot: crate::depot::Depot,
 }
 
 /// La version du document, telle que Loro la lit dans le navigateur.
@@ -148,8 +150,10 @@ impl Room {
             navigateurs: Default::default(),
             flux: Default::default(),
             essais: Default::default(),
+            depot: Default::default(),
         });
         room.regler_fichiers();
+        room.regler_code();
         room.retenir_les_taches();
         room.reprendre_les_flux();
         Ok(room)
@@ -344,7 +348,7 @@ impl Room {
         }
     }
 
-    fn broadcast(&self, from: ConnId, msg: Message) {
+    pub(crate) fn broadcast(&self, from: ConnId, msg: Message) {
         // Aucune connexion abonnée n'est pas une erreur.
         let _ = self.tx.send(Outgoing { from, msg });
     }

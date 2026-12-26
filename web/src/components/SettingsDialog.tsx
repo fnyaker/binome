@@ -4,6 +4,7 @@ import { CardNetwork, Settings, api, localActor, setLocalName } from "../api";
 import { MODES_RESEAU_CARTES } from "../cartes/droits";
 import { errorText } from "../dossiers";
 import { MODES_APPROBATION } from "../heritage";
+import { DOSSIERS_DE_TRAVAIL } from "../heritage";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "../reseau";
 import { rubriquesApplication } from "../rubriques";
 import { APPROVAL_KINDS, REGLAGES_CHANGES } from "../securite";
@@ -140,6 +141,19 @@ export default function SettingsDialog(props: { onClose: () => void }) {
         <Ligne nom="Consigne des agents" aide={AIDE_CONSIGNE} large>
           {(l) => (
             <ChampConsigne {...l} valeur={s().agentGuidance} onChange={(agentGuidance) => save({ ...s(), agentGuidance })} />
+          )}
+        </Ligne>
+        <Ligne
+          nom="Dossier de travail des agents"
+          aide="Dans sa copie, un agent ne gêne ni les autres ni toi : son travail revient dans le projet quand tu l'acceptes, depuis la carte Code."
+        >
+          {(l) => (
+            <Choix
+              {...l}
+              valeur={s().workspace}
+              options={DOSSIERS_DE_TRAVAIL}
+              onChange={(v) => save({ ...s(), workspace: v as Settings["workspace"] })}
+            />
           )}
         </Ligne>
         <Ligne nom="Échanges entre agents avant pause">
@@ -306,6 +320,20 @@ export default function SettingsDialog(props: { onClose: () => void }) {
             type="checkbox"
             checked={s().cardHistory}
             onChange={(e) => save({ ...s(), cardHistory: e.currentTarget.checked })}
+          />
+        )}
+      </Ligne>
+      <Ligne
+        nom="Versions des fichiers : place gardée (Mo)"
+        aide="Ce que la carte Code sait remettre, dans chaque projet. Les plus anciennes partent d'abord ; 0 : ne rien garder."
+      >
+        {(l) => (
+          <Nombre
+            {...l}
+            label="Versions des fichiers : place gardée (Mo)"
+            min={0}
+            valeur={s().codeHistory}
+            onChange={(n) => save({ ...s(), codeHistory: n })}
           />
         )}
       </Ligne>

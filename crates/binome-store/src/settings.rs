@@ -314,6 +314,8 @@ pub struct Settings {
     /// La façon de travailler donnée aux agents ; vide : celle de Binome (voir
     /// [`crate::heritage::DEFAULT_AGENT_GUIDANCE`]).
     pub agent_guidance: String,
+    /// Place des versions du code, en Mo (voir `docs/code.md` § 2).
+    pub code_history: u32,
     /// Qui transcrit la voix (voir `docs/voix.md`).
     pub voice_engine: VoiceEngine,
     /// `auto` : le premier modèle installé, dans l'ordre du catalogue.
@@ -337,6 +339,10 @@ pub struct Settings {
     pub models_dir: Option<String>,
     /// Où va le navigateur des agents (voir `docs/navigateur.md`).
     pub browser: crate::heritage::BrowserAccess,
+    /// Où travaillent les agents : dans le projet, ou chacun dans sa copie
+    /// (voir `docs/copies.md`).
+    #[serde(default)]
+    pub workspace: crate::heritage::Workspace,
     /// Réseau des cartes : carte par carte par défaut (voir `docs/cartes.md`).
     pub card_network: binome_core::cartes::CardNetwork,
     /// Historique du code des cartes, activé par défaut.
@@ -377,6 +383,40 @@ pub struct Settings {
     pub flow_history: u32,
     /// Raccourci qui prend une image du partage d'écran.
     pub capture_shortcut: String,
+    /// L'auteur des commits, demandé quand la configuration globale de Git
+    /// n'en a pas (voir `docs/code.md` § 4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub git_identity: Option<GitIdentity>,
+}
+
+/// Le nom et l'adresse d'un auteur de commits.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GitIdentity {
+    pub name: String,
+    pub email: String,
+}
+
+impl GitIdentity {
+    /// Une identité que Git accepte telle quelle, sans espace autour.
+    pub fn new(name: &str, email: &str) -> Result<Self, String> {
+        let (name, email) = (name.trim(), email.trim());
+        let propre = |t: &str| {
+            !t.is_empty()
+                && t.chars().count() <= 200
+                && !t.chars().any(|c| c.is_control() || "<>".contains(c))
+        };
+        if !propre(name) {
+            return Err("Le nom de l'auteur est vide ou contient un caractère refusé.".into());
+        }
+        if !propre(email) || !email.contains('@') || email.contains(char::is_whitespace) {
+            return Err(format!("« {email} » n'est pas une adresse e-mail."));
+        }
+        Ok(Self {
+            name: name.into(),
+            email: email.into(),
+        })
+    }
 }
 
 /// Raccourci qui prend une image du partage d'écran.
@@ -462,6 +502,7 @@ impl Default for Settings {
             observation_delay: crate::heritage::DEFAULT_OBSERVATION_DELAY_MS,
             bus_rate: crate::heritage::DEFAULT_BUS_RATE,
             agent_guidance: String::new(),
+            code_history: crate::heritage::CODE_HISTORY.defaut,
             voice_engine: VoiceEngine::default(),
             voice_model: "auto".into(),
             voice_language: "auto".into(),
@@ -475,6 +516,7 @@ impl Default for Settings {
             voice_words: VoiceWords::default(),
             models_dir: None,
             browser: Default::default(),
+            workspace: Default::default(),
             card_network: binome_core::cartes::CardNetwork::Ask,
             card_history: true,
             drop_folder: DEFAULT_DROP_FOLDER.into(),
@@ -494,6 +536,7 @@ impl Default for Settings {
             flow_depth: crate::heritage::FLOW_DEPTH.defaut,
             flow_history: crate::heritage::FLOW_HISTORY.defaut,
             capture_shortcut: DEFAULT_CAPTURE_SHORTCUT.into(),
+            git_identity: None,
         }
     }
 }
@@ -629,6 +672,27 @@ pub fn confirms_delete(name: &str, typed: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_git_identity_is_one_git_accepts() {
+        let ok = GitIdentity::new(" Ada L. ", " ada@exemple.fr ").unwrap();
+        assert_eq!((&*ok.name, &*ok.email), ("Ada L.", "ada@exemple.fr"));
+        assert!(GitIdentity::new(&"n".repeat(200), "a@b").is_ok());
+        for nom in ["", "  ", "a<b", "a\nb", &"n".repeat(201)] {
+            assert!(GitIdentity::new(nom, "a@b").unwrap_err().contains("nom"));
+        }
+        for adresse in ["", "ada", "a b@c", "a@b>", "a@\u{1}"] {
+            let e = GitIdentity::new("Ada", adresse).unwrap_err();
+            assert!(e.contains("e-mail"), "{adresse}");
+        }
+        // Absente par défaut, et gardée une fois donnée.
+        let mut s = Settings::default();
+        assert!(!serde_json::to_string(&s).unwrap().contains("gitIdentity"));
+        s.git_identity = Some(ok);
+        let json = serde_json::to_value(&s).unwrap();
+        assert_eq!(json["gitIdentity"]["email"], "ada@exemple.fr");
+        assert_eq!(serde_json::from_value::<Settings>(json).unwrap(), s);
+    }
 
     #[test]
     fn missing_fields_take_defaults() {

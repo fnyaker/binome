@@ -95,9 +95,8 @@ Un flux « hors service » ne part plus tout seul ; on peut encore le lancer. Ap
 un arrêt d'urgence, ou dans un projet archivé, rien ne part seul.
 
 **Avant l'envoi de code** : un flux qui refuse, qui échoue ou qui attend sa
-validation bloque l'envoi, car on ne sait pas. Le moteur l'expose à la partie Git
-par `Room::avant_push(agent, push)`. L'envoi de code depuis Binome vient avec le
-chantier 7 : d'ici là, ce déclencheur ne part pas de lui-même.
+validation bloque l'envoi, car on ne sait pas. Il part quand l'humain ou un agent
+pousse depuis Binome (voir [code.md](code.md) § 4), avant l'accord de l'humain.
 
 **Rondes** : ce qu'un flux vient d'écrire ne le relance pas, et au-delà de 20
 départs automatiques en une minute, le flux s'arrête de partir et le fil le dit.

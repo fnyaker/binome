@@ -1,4 +1,4 @@
-import { For, type JSX, Show, createSignal, createUniqueId, onCleanup } from "solid-js";
+import { For, type JSX, Show, createSignal, createUniqueId, onCleanup, onMount } from "solid-js";
 
 import { doigt, etroite } from "../ecran";
 import { type Retour, retours } from "../retours";
@@ -21,6 +21,8 @@ export default function Rubriques(props: {
   etat?: JSX.Element;
   /** Au-dessus du panneau : l'erreur du dernier enregistrement. */
   erreur?: JSX.Element;
+  /** Le réglage à montrer en ouvrant. */
+  depart?: string;
   children: (id: string) => JSX.Element;
 }) {
   const base = createUniqueId();
@@ -76,6 +78,10 @@ export default function Rubriques(props: {
     if (t.reglage === null) onglet(t.rubrique.id)?.focus();
     else montrer(t.reglage);
   };
+  onMount(() => {
+    const rubrique = props.rubriques.find((r) => r.reglages.some((x) => x.nom === props.depart));
+    if (rubrique) aller({ rubrique, reglage: props.depart! });
+  });
 
   return (
     <div class="rubriques" data-ouverte={ouverte()}>

@@ -590,6 +590,8 @@ async fn an_archived_project_stops_its_agents_and_is_read_only_for_them() {
         ("creer_sous_canevas", json!({ "nom": "S" })),
         ("creer_sous_agent", json!({ "base": "Critique" })),
         ("tuer_sous_agent", json!({ "nom": "Critique" })),
+        ("commiter", json!({ "message": "x" })),
+        ("pousser", json!({})),
     ] {
         assert_eq!(e.fails("a1", tool, args).await, refused, "{tool}");
     }

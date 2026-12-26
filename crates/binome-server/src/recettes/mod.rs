@@ -98,6 +98,26 @@ pub(crate) fn dossiers_surveilles(travail: &Path) -> BTreeSet<Surveille> {
         .collect()
 }
 
+/// La copie de travail d'un agent, quand ses recettes y tournent (voir
+/// `docs/copies.md`).
+#[derive(Debug, Clone)]
+pub(crate) struct Ailleurs {
+    dossier: PathBuf,
+    agent: String,
+}
+
+impl Ailleurs {
+    /// Le nom de la recette `nom` dans cette copie : celle du projet garde le
+    /// sien, et les deux tournent en même temps.
+    fn cle(&self, nom: &str) -> String {
+        let suffixe = format!(" · {}", self.agent);
+        match nom.strip_suffix(&suffixe) {
+            Some(_) => nom.to_string(),
+            None => format!("{nom}{suffixe}"),
+        }
+    }
+}
+
 impl Table {
     /// Une relance automatique de plus tient-elle dans la limite ?
     fn compter_relance(&mut self, t: Instant) -> bool {
@@ -123,12 +143,26 @@ impl Table {
             .filter(|e| e.definition.serveur && e.definition.recharge == Recharge::Relance)
             // Dès l'arrêt demandé, même si le programme met du temps à finir.
             .filter(|e| !e.arretee())
+            // On ne surveille que le projet.
+            .filter(|e| e.ailleurs.is_none())
             .cloned()
             .collect()
     }
 }
 
 impl Room {
+    /// La copie où tournent les recettes de l'agent, s'il en a une.
+    pub(crate) fn ailleurs(&self, agent: &str) -> Option<Ailleurs> {
+        let chat = self.chat();
+        if !chat.en_copie(agent) {
+            return None;
+        }
+        Some(Ailleurs {
+            dossier: chat.code().dossier_copie(agent).ok()?,
+            agent: chat.agent_name(agent),
+        })
+    }
+
     /// Lance la recette `nom`, pour l'agent `agent` ou pour l'humain. Un
     /// serveur déjà lancé est relancé.
     pub(crate) fn lancer_recette(
@@ -136,16 +170,28 @@ impl Room {
         nom: &str,
         agent: Option<&str>,
     ) -> Result<Arc<Execution>, String> {
+        self.lancer_recette_dans(nom, agent, None)
+    }
+
+    /// Comme [`Room::lancer_recette`], dans la copie d'un agent.
+    pub(crate) fn lancer_recette_dans(
+        &self,
+        nom: &str,
+        agent: Option<&str>,
+        ailleurs: Option<&Ailleurs>,
+    ) -> Result<Arc<Execution>, String> {
         if self.lecture_seule() {
             return Err("Le projet est ouvert en lecture seule.".into());
         }
         if self.is_closed() || self.chat().is_archived() {
             return Err(ARCHIVE.into());
         }
-        let recettes = self.recettes()?.ok_or_else(|| {
+        let recettes = self.recettes_dans(ailleurs)?.ok_or_else(|| {
             format!("Le projet n'a pas de recettes : écris {FICHIER} (voir lister_recettes).")
         })?;
         let definition = recettes.trouver(nom)?.clone();
+        let cle = ailleurs.map_or(nom.to_string(), |a| a.cle(nom));
+        let nom = cle.as_str();
         let execution = {
             let mut t = self.atelier.table.lock().unwrap();
             if let Some(d) = t.dernieres.get(nom).filter(|d| !d.etat().finie()) {
@@ -167,7 +213,8 @@ impl Room {
             if let Some(a) = &avant {
                 a.arreter();
             }
-            let e = Execution::nouvelle(nom, definition, agent);
+            let e =
+                Execution::nouvelle(nom, definition, agent, ailleurs.map(|a| a.dossier.clone()));
             t.dernieres.insert(nom.to_string(), Arc::clone(&e));
             execution::demarrer(self.me.clone(), Arc::clone(&e), recettes, avant);
             e
@@ -196,6 +243,21 @@ impl Room {
         self.annoncer_recettes();
         self.regler_recettes();
         tournait
+    }
+
+    /// Arrête ce qui tourne dans les copies de ces agents : elles s'en vont.
+    pub(crate) fn arreter_recettes_en_copie(&self, partent: impl Fn(&str) -> bool) {
+        let cles: Vec<String> = {
+            let t = self.atelier.table.lock().unwrap();
+            let en_copie = t.dernieres.values().filter(|e| e.ailleurs.is_some());
+            en_copie
+                .filter(|e| !e.etat().finie() && e.agent.as_deref().is_some_and(&partent))
+                .map(|e| e.recette.clone())
+                .collect()
+        };
+        for cle in cles {
+            self.arreter_recette(&cle);
+        }
     }
 
     /// Arrête toutes les recettes (arrêt d'urgence, archivage, fermeture).
@@ -430,7 +492,7 @@ mod tests {
         ] {
             let d =
                 serde_json::json!({ "commande": "x", "serveur": serveur, "recharge": recharge });
-            let e = Execution::nouvelle(nom, serde_json::from_value(d).unwrap(), None);
+            let e = Execution::nouvelle(nom, serde_json::from_value(d).unwrap(), None, None);
             t.dernieres.insert(nom.into(), e);
         }
         t.dernieres["arrete"].arreter();

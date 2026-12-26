@@ -152,6 +152,9 @@ reliés par le bus. Le schéma, le circuit et la nomenclature ; le brochage, sai
 en Électronique et reçu en Firmware ; les relevés de l'appareil, tracés en direct
 depuis `projet/releves` ; le boîtier en 3D et ses cotes.
 
+**Code.** Les fichiers du projet, leurs versions et Git ; pas de code non plus
+(voir [code.md](code.md)).
+
 ## 5. Interface
 
 « Modèle » ouvre la bibliothèque : poser, ou effacer un modèle du projet ou

@@ -36,6 +36,7 @@ const APPLICATION: Rubrique[] = [
     reglages: [
       { nom: "Harness", mots: "modèle effort contexte max compacter détection par défaut claude codex opencode" },
       { nom: "Consigne des agents", mots: "prompt instructions façon de travailler règles" },
+      { nom: "Dossier de travail des agents", mots: "copie séparée worktree isoler parallèle" },
       { nom: "Échanges entre agents avant pause", mots: "relais garde-fou" },
       { nom: "Sous-agents par agent" },
       { nom: "Délai des observations (ms)" },
@@ -74,6 +75,7 @@ const APPLICATION: Rubrique[] = [
     reglages: [
       { nom: "Réseau des cartes", mots: "internet" },
       { nom: "Historique du code des cartes", mots: "versions" },
+      { nom: "Versions des fichiers : place gardée (Mo)", mots: "code historique annuler différences" },
       { nom: "Événements par seconde et par carte", mots: "bus débit" },
     ],
   },

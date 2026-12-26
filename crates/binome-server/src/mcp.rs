@@ -16,9 +16,11 @@ use std::sync::atomic::{AtomicU16, Ordering};
 use serde_json::{Value, json};
 
 use crate::AppState;
+use crate::chat::copies::{HORS_COPIE, HORS_COPIE_TEXTE};
 use crate::chat::securite::{ARCHIVED_TOOL_TEXT, WRITE_TOOLS};
 use crate::chat::tools::{READ_DEFAULT, READ_MAX};
 use crate::chat::{Chat, canvas};
+use crate::depot::outils as depot;
 use crate::navigateur::outils as navigateur;
 use crate::observations;
 use crate::recettes::outils as recettes;
@@ -158,6 +160,10 @@ fn initialize(params: &Value) -> Value {
 fn outils_de(room: &Room, agent_id: &str) -> Value {
     let mut tools = tool_list(room.chat().is_ordinary(agent_id));
     if let Some(liste) = tools.as_array_mut() {
+        if room.chat().en_copie(agent_id) {
+            liste.retain(|t| !HORS_COPIE.iter().any(|n| t["name"] == *n));
+            liste.extend(crate::chat::copies::tool_list());
+        }
         liste.extend(crate::flux::outils::outils_du_projet(room));
     }
     tools
@@ -174,6 +180,8 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(observation_tools());
     tools.extend(recettes::tool_list());
     tools.extend(navigateur::tool_list());
+    tools.extend(crate::code::outils::tool_list());
+    tools.extend(depot::tool_list());
     tools.extend(crate::flux::outils::tool_list());
     if ordinary {
         tools.extend(subagent_tools());
@@ -185,7 +193,7 @@ fn tool_list(ordinary: bool) -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 51] = [
+const LIBELLES: [(&str, &str); 59] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -228,6 +236,17 @@ const LIBELLES: [(&str, &str); 51] = [
     ("agir_page", "Agit dans la page de son navigateur"),
     ("voir_page", "Regarde la page de son navigateur"),
     ("fermer_navigateur", "Ferme son navigateur"),
+    (
+        "fichiers_modifies_par_humain",
+        "Regarde les fichiers que tu as changés",
+    ),
+    ("propositions", "Lit tes propositions"),
+    ("repondre_proposition", "Répond à ta proposition"),
+    ("commiter", "Fait un commit"),
+    ("pousser", "Pousse les commits"),
+    ("etat_copie", "Regarde où en est sa copie"),
+    ("mettre_a_jour_copie", "Met sa copie à jour"),
+    ("rendre_copie", "Rend son travail"),
     ("lister_flux", "Regarde les flux de travail"),
     ("lire_flux", "Lit un flux de travail"),
     ("lancer_flux", LANCE_UN_FLUX),
@@ -466,7 +485,8 @@ fn subagent_tools() -> Vec<Value> {
                 "properties": {
                     "base": { "type": "string", "description": "Le nom d'un agent dupliquable (voir lister_agents)." },
                     "nom": { "type": "string", "description": "Le nom du sous-agent (par défaut « {base} 2 », « {base} 3 »…)." },
-                    "mission": { "type": "string", "description": "Ce que le sous-agent doit faire ; elle lui arrive dans un canal privé avec toi." }
+                    "mission": { "type": "string", "description": "Ce que le sous-agent doit faire ; elle lui arrive dans un canal privé avec toi." },
+                    "copie": { "type": "boolean", "description": "Le faire travailler dans sa propre copie des fichiers, rendue d'un bloc une fois acceptée : utile quand plusieurs écrivent en même temps. Par défaut, comme l'agent copié." }
                 },
                 "required": ["base"]
             }
@@ -503,7 +523,12 @@ async fn call_tool(
         write if WRITE_TOOLS.contains(&write) && chat.is_archived() => {
             Err(ARCHIVED_TOOL_TEXT.to_string())
         }
+        projet if HORS_COPIE.contains(&projet) && chat.en_copie(agent_id) => {
+            Err(HORS_COPIE_TEXTE.to_string())
+        }
         "supprimer_element" => canvas::delete(room, agent_id, args).await,
+        "commiter" => depot::commiter(room, agent_id, args).await,
+        "pousser" => depot::pousser(room, agent_id, &crate::depot::REGLE, depot::PATIENCE).await,
         "ecrire" => text_arg(args, "canal").and_then(|canal| {
             let texte = text_arg(args, "texte")?;
             chat.tool_write(agent_id, canal, texte)
@@ -530,13 +555,22 @@ async fn call_tool(
         {
             Some(outcome) => outcome,
             None => {
-                let rendu = match recettes::call(s, room, agent_id, other, args).await {
-                    Some(r) => Some(r),
-                    None => match crate::flux::outils::call(room, agent_id, other, args).await {
-                        Some(r) => Some(r.map(Into::into)),
-                        None => navigateur::call(s, room, agent_id, other, args).await,
-                    },
-                };
+                let mut rendu = recettes::call(s, room, agent_id, other, args).await;
+                if rendu.is_none() {
+                    let flux = crate::flux::outils::call(room, agent_id, other, args);
+                    rendu = flux.await.map(|r| r.map(Into::into));
+                }
+                if rendu.is_none() {
+                    rendu = navigateur::call(s, room, agent_id, other, args).await;
+                }
+                if rendu.is_none() {
+                    let copie = chat.outil_copie(agent_id, other, args).await;
+                    rendu = copie.map(|r| r.map(Into::into));
+                }
+                if rendu.is_none() {
+                    let code = crate::code::outils::call(chat.code(), agent_id, other, args);
+                    rendu = code.await.map(|r| r.map(Into::into));
+                }
                 match rendu {
                     Some(Ok(rendu)) => {
                         image = rendu.png;
@@ -582,7 +616,12 @@ fn spawn_subagent(chat: &Chat, agent_id: &str, args: &Value) -> Result<String, S
     let base = text_arg(args, "base")?;
     let name = opt_text_arg(args, "nom")?;
     let mission = opt_text_arg(args, "mission")?;
-    chat.tool_spawn(agent_id, base, name, mission)
+    let copie = match &args["copie"] {
+        Value::Null => None,
+        Value::Bool(b) => Some(*b),
+        _ => return Err("Argument « copie » invalide : true ou false est attendu.".into()),
+    };
+    chat.tool_spawn(agent_id, base, name, mission, copie)
 }
 
 fn open_channel(chat: &Chat, agent_id: &str, args: &Value) -> Result<String, String> {
@@ -778,10 +817,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 49);
-        assert_eq!(names(true).len(), 51);
-        assert_eq!(names(true)[..49], names(false)[..]);
-        assert_eq!(names(true)[49..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 54);
+        assert_eq!(names(true).len(), 56);
+        assert_eq!(names(true)[..54], names(false)[..]);
+        assert_eq!(names(true)[54..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[13..19],
             [
@@ -822,6 +861,11 @@ mod tests {
                 "agir_page",
                 "voir_page",
                 "fermer_navigateur",
+                "fichiers_modifies_par_humain",
+                "propositions",
+                "repondre_proposition",
+                "commiter",
+                "pousser",
                 "lister_flux",
                 "lire_flux",
                 "lancer_flux",
@@ -847,10 +891,12 @@ mod tests {
 
     #[test]
     fn every_tool_says_in_plain_words_what_it_does() {
+        let copies = crate::chat::copies::tool_list();
         let mut listed: Vec<String> = tool_list(true)
             .as_array()
             .unwrap()
             .iter()
+            .chain(&copies)
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
         let mut named: Vec<&str> = LIBELLES.iter().map(|(n, _)| *n).collect();
@@ -886,6 +932,8 @@ mod tests {
             "creer_sous_agent",
             "ouvrir_page",
             "lire_page",
+            "commiter",
+            "pousser",
         ] {
             assert!(sans_demande(&format!("mcp__binome__{outil}")), "{outil}");
         }

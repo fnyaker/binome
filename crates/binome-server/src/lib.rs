@@ -19,9 +19,11 @@
 //! - `POST /api/projects/{id}/fichiers/deposer` — fichier déposé dans le canevas ou collé dans le fil
 //! - `/api/projects/{id}/images…`, `/api/projects/{id}/captures…`, `POST /api/captures`
 //!   — images jointes et captures d'écran (voir `docs/captures.md`)
+//! - `/api/projects/{id}/code/…`          — fichiers, versions et propositions (voir `docs/code.md`)
 //! - `/api/projects/{id}/flux/…`, `/api/flux/modeles` — flux de travail (voir `docs/flux.md`)
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
 //! - `/api/voix…`                         — saisie vocale : outils du PC, modèles, transcription (voir `docs/voix.md`)
+//! - `/api/projects/{id}/code/git…`       — Git dans le dossier du projet (voir `docs/code.md`)
 //! - tout le reste                        — interface web embarquée
 //!
 //! Toutes les routes `/api` (sauf `health`) et `/ws` exigent le jeton de
@@ -34,8 +36,10 @@ mod bus;
 mod calme;
 mod cartes;
 mod chat;
+mod code;
 mod coffre;
 mod conversation;
+mod depot;
 mod fichiers;
 mod flux;
 mod images;
@@ -615,6 +619,8 @@ pub fn router(state: AppState) -> Router {
             "/api/acces/appareils/{id}",
             put(acces::api::permettre).delete(acces::api::revoquer),
         )
+        .merge(code::api::routes())
+        .merge(depot::api::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))
@@ -847,6 +853,7 @@ async fn delete_project(
     s.store().trash_project(&id)?;
     // Ses caches se retéléchargent ; ses fichiers, eux, restent 30 jours.
     let _ = std::fs::remove_dir_all(recettes::dossier_caches(s.store(), &id));
+    let _ = std::fs::remove_dir_all(depot::dossier_nu(s.store(), &id));
     tracing::info!(projet = %id, nom = %info.name, "projet supprimé");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -875,6 +882,9 @@ async fn put_settings(
     heritage::validate_bus_rate(settings.bus_rate).map_err(ApiError::BadRequest)?;
     heritage::validate_agent_guidance(&settings.agent_guidance).map_err(ApiError::BadRequest)?;
     heritage::validate_images(&settings).map_err(ApiError::BadRequest)?;
+    heritage::CODE_HISTORY
+        .verifier(settings.code_history)
+        .map_err(ApiError::BadRequest)?;
     heritage::validate_flows(&settings).map_err(ApiError::BadRequest)?;
     binome_core::fichiers::verifier_dossier_depot(&settings.drop_folder)
         .map_err(ApiError::BadRequest)?;
@@ -890,6 +900,8 @@ async fn put_settings(
     settings.secrets = saved.secrets.clone();
     // De même pour l'accès distant, réglé par `/api/acces`, sur le PC.
     settings.remote = saved.remote.clone();
+    // Et pour l'auteur des commits, demandé au premier commit.
+    settings.git_identity = settings.git_identity.or(saved.git_identity.clone());
     settings.extra_folders = s
         .with_forbidden(|f| {
             folders::validate_folders(&settings.extra_folders, &saved.extra_folders, f)

@@ -2,6 +2,9 @@
 //! demande avec `demander_avis`, l'humain répond dans la carte, et sa réponse
 //! arrive à l'agent par le fil, comme un message.
 
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
 use binome_core::Actor;
 use binome_core::protocol::{ChoixAvis, ImageRef};
 use binome_core::recettes::MONTRER;
@@ -39,8 +42,45 @@ pub(super) fn interlocuteur<'a>(
         .or_else(|| agents.first())
 }
 
-/// Le message que l'agent reçoit.
-fn message(agent: Option<&str>, recette: &str, choix: ChoixAvis, texte: &str) -> String {
+/// Ce que Binome a remis lui-même du dernier tour de l'agent.
+#[derive(Debug, Default)]
+struct Retour {
+    remis: BTreeSet<String>,
+    /// Le fichier, et pourquoi il est resté tel quel.
+    laisses: Vec<(String, String)>,
+}
+
+impl Retour {
+    fn phrase(&self) -> String {
+        let remis: Vec<&str> = self.remis.iter().map(String::as_str).collect();
+        let mut t = format!(
+            "ton dernier changement est annulé. Binome a remis comme avant : {}.",
+            remis.join(", ")
+        );
+        if !self.laisses.is_empty() {
+            let laisses: Vec<String> = self
+                .laisses
+                .iter()
+                .map(|(c, raison)| format!("{c} ({raison})"))
+                .collect();
+            t.push_str(&format!(
+                " Laissé tel quel, à remettre toi-même : {}.",
+                laisses.join(", ")
+            ));
+        }
+        t.push_str(" Relis ces fichiers avant d'y toucher, et ne refais pas ce changement.");
+        t
+    }
+}
+
+/// Le message que l'agent reçoit ; `retour` : ce qui est déjà annulé.
+fn message(
+    agent: Option<&str>,
+    recette: &str,
+    choix: ChoixAvis,
+    retour: Option<&Retour>,
+    texte: &str,
+) -> String {
     let nom = agent.map(|a| format!("@{a} ")).unwrap_or_default();
     let apercu = if recette == MONTRER {
         "l'aperçu".to_string()
@@ -50,6 +90,10 @@ fn message(agent: Option<&str>, recette: &str, choix: ChoixAvis, texte: &str) ->
     let avis = match choix {
         ChoixAvis::Bon => format!("Mon avis sur {apercu} : c'est bon."),
         ChoixAvis::Changer => format!("Mon avis sur {apercu} : à changer."),
+        ChoixAvis::Annuler if retour.is_some() => {
+            let fait = retour.map(Retour::phrase).unwrap_or_default();
+            format!("Mon avis sur {apercu} : {fait}")
+        }
         ChoixAvis::Annuler => format!(
             "Mon avis sur {apercu} : annule ton dernier changement. Remets l'application comme elle était avant, sans toucher au reste, puis dis-moi ce que tu as remis."
         ),
@@ -112,9 +156,31 @@ impl Room {
         Ok(texte)
     }
 
+    /// Remet les fichiers comme avant le dernier tour de l'agent ; `None` : il
+    /// n'a rien changé que Binome garde, ou rien n'a pu être remis.
+    async fn annuler_dernier_tour(&self, agent: &str, humain: &str) -> Option<Retour> {
+        let message = self.chat().dernier_message(agent)?;
+        let (code, humain) = (Arc::clone(self.chat().code()), humain.to_string());
+        let retour = tokio::task::spawn_blocking(move || {
+            let mut retour = Retour::default();
+            // De la plus récente à la plus ancienne, chacune part de l'autre.
+            for v in code.versions_du_message(&message).unwrap_or_default() {
+                let Ok(a) = code.annuler(v, None, &humain) else {
+                    continue;
+                };
+                retour.remis.extend(a.faits);
+                let laisses = a.refuses.into_iter().map(|r| (r.chemin, r.raison));
+                retour.laisses.extend(laisses);
+            }
+            retour
+        });
+        retour.await.ok().filter(|r| !r.remis.is_empty())
+    }
+
     /// L'humain donne son avis sur l'aperçu de `nom` : un message de lui dans
-    /// le fil, pour l'agent concerné.
-    pub(crate) fn donner_avis(
+    /// le fil, pour l'agent concerné. « Annuler » remet d'abord les fichiers
+    /// du dernier tour de cet agent, si leurs versions sont gardées.
+    pub(crate) async fn donner_avis(
         &self,
         actor: &Actor,
         nom: &str,
@@ -127,8 +193,15 @@ impl Room {
         };
         let demande = self.atelier.table.lock().unwrap().avis.remove(nom);
         let agents = self.chat().project().map(|p| p.agents).unwrap_or_default();
-        let agent = interlocuteur(&agents, demande.as_ref(), &e).map(|a| a.name.as_str());
-        let texte = message(agent, nom, choix, texte);
+        let agent = interlocuteur(&agents, demande.as_ref(), &e);
+        let retour = match agent {
+            Some(a) if choix == ChoixAvis::Annuler => {
+                self.annuler_dernier_tour(&a.id, &actor.name).await
+            }
+            _ => None,
+        };
+        let agent = agent.map(|a| a.name.as_str());
+        let texte = message(agent, nom, choix, retour.as_ref(), texte);
         self.chat()
             .say(actor, MAIN_CHANNEL, &texte, Vec::new(), images);
         self.annoncer_recettes();
@@ -142,16 +215,44 @@ mod tests {
     #[test]
     fn an_opinion_is_a_plain_message_for_its_agent() {
         assert_eq!(
-            message(Some("Œil"), MONTRER, ChoixAvis::Bon, " "),
+            message(Some("Œil"), MONTRER, ChoixAvis::Bon, None, " "),
             "@Œil Mon avis sur l'aperçu : c'est bon."
         );
         assert_eq!(
-            message(None, "site", ChoixAvis::Changer, " Plus grand.\n"),
+            message(None, "site", ChoixAvis::Changer, None, " Plus grand.\n"),
             "Mon avis sur l'aperçu « site » : à changer.\n\nPlus grand."
         );
         assert!(
-            message(None, MONTRER, ChoixAvis::Annuler, "")
+            message(None, MONTRER, ChoixAvis::Annuler, None, "")
                 .contains("annule ton dernier changement")
+        );
+    }
+
+    #[test]
+    fn a_change_already_undone_is_told_to_its_agent() {
+        let mut r = Retour {
+            remis: ["b".into(), "a".into()].into(),
+            laisses: vec![],
+        };
+        assert_eq!(
+            message(
+                Some("Œil"),
+                MONTRER,
+                ChoixAvis::Annuler,
+                Some(&r),
+                "Trop vif."
+            ),
+            "@Œil Mon avis sur l'aperçu : ton dernier changement est annulé. Binome a remis comme avant : a, b. Relis ces fichiers avant d'y toucher, et ne refais pas ce changement.\n\nTrop vif."
+        );
+        r.laisses = vec![("c".into(), "changé".into()), ("d".into(), "parti".into())];
+        assert!(
+            message(None, "site", ChoixAvis::Annuler, Some(&r), "").contains(
+                ": a, b. Laissé tel quel, à remettre toi-même : c (changé), d (parti). Relis"
+            )
+        );
+        assert_eq!(
+            message(None, MONTRER, ChoixAvis::Bon, Some(&r), ""),
+            "Mon avis sur l'aperçu : c'est bon."
         );
     }
 }

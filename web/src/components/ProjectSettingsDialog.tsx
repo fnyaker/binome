@@ -48,6 +48,8 @@ import ServeursMcpSection from "./ServeursMcpSection";
 export default function ProjectSettingsDialog(props: {
   project: ProjectInfo;
   onSaved: (p: ProjectInfo) => void;
+  /** Le réglage à montrer en ouvrant. */
+  montrer?: string;
   onClose: () => void;
 }) {
   const [lecture] = createResource(api.settings);
@@ -428,6 +430,7 @@ export default function ProjectSettingsDialog(props: {
       <Rubriques
         nom="Rubriques des réglages du projet"
         rubriques={RUBRIQUES_PROJET}
+        depart={props.montrer}
         etat={enCours() > 0 ? "Enregistrement…" : "Enregistré automatiquement."}
         erreur={erreur()}
       >

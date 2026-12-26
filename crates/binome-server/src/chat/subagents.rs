@@ -8,6 +8,7 @@
 //! sont décrites dans `docs/canevas-et-sous-agents.md`.
 
 use binome_core::protocol::{MessageStatus, ServerMsg};
+use binome_store::heritage::Workspace;
 use binome_store::{ProjectAgent, ProjectInfo};
 
 use super::{Chat, Inner, State, new_message};
@@ -186,6 +187,7 @@ impl Chat {
         base: &str,
         name: Option<&str>,
         mission: Option<&str>,
+        copie: Option<bool>,
     ) -> Result<String, String> {
         let mut st = self.inner.state.lock().unwrap();
         if st.closed {
@@ -216,6 +218,14 @@ impl Chat {
             Some(name) => name.to_string(),
             None => free_name(&project.agents, &base_name),
         };
+        let mut overrides = base.overrides.clone();
+        if let Some(oui) = copie {
+            overrides.workspace = Some(if oui {
+                Workspace::Copy
+            } else {
+                Workspace::Shared
+            });
+        }
         let copy = ProjectAgent {
             id: binome_core::new_id(),
             name: name.clone(),
@@ -227,7 +237,7 @@ impl Chat {
             based_on: Some(base.id.clone()),
             folders: base.folders.clone(),
             mcp: base.mcp.clone(),
-            overrides: base.overrides.clone(),
+            overrides,
         };
         let info = self
             .inner
@@ -315,6 +325,8 @@ impl Chat {
             &mut st,
             &format!("{killer} a tué le sous-agent « {name} »."),
         );
+        drop(st);
+        self.inner.trier_copies();
         Ok(())
     }
 }

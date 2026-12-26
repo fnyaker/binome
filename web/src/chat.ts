@@ -25,6 +25,8 @@ export type Activity =
       detail?: string;
       /** Où il commence dans le texte du message ; absent : au début. */
       at?: number;
+      /** Les fichiers qu'il a cités ; absent : aucun (docs/code.md). */
+      files?: string[];
     }
   | { kind: "plan"; id: "plan"; entries: PlanEntry[] };
 
@@ -70,10 +72,10 @@ export interface Channel {
   at: string;
 }
 
-/** Un élément du projet joint à un message. */
+/** Un élément du projet, ou un passage de code (`src/a.rs:L10-24`), joint à un message. */
 export interface ContextItem {
   id: string;
-  kind: "note" | "canvas" | "document";
+  kind: "note" | "canvas" | "document" | "code";
   title: string;
   text: string;
 }
@@ -115,6 +117,8 @@ export interface Permission {
   agentId: string;
   messageId: string;
   title: string;
+  /** À lire avant de répondre : les fichiers et le message d'un commit… */
+  detail?: string;
   options: PermissionOption[];
   /** Catégorie d'approbation ; absente : demande du harness. */
   kind?: ApprovalKind;
@@ -241,6 +245,9 @@ export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
       return { ...s, images: { ...s.images, [m.agentId]: m.images } };
     case "captures":
       return { ...s, captures: m.captures };
+    default:
+      // Un type que cette interface ne connaît pas (`code`…) : rien à changer ici.
+      return s;
   }
 }
 

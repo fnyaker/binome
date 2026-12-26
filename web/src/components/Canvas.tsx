@@ -29,9 +29,11 @@ import { garderVue, vueGardee } from "../vues";
 import ActionsCarte from "./ActionsCarte";
 import Bibliotheque from "./Bibliotheque";
 import { apercuDe } from "../apercu";
+import { carteCode, estCode } from "../code";
 import { estCarteFlux, estDesFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
 import ApercuVue from "./ApercuVue";
+import CodeVue from "./CodeVue";
 import NavigateurVue from "./NavigateurVue";
 import CarteDesFlux from "./flux/FluxVue";
 import CarteVue from "./CarteVue";
@@ -465,6 +467,15 @@ export default function Canvas(props: {
     await sync.pose(elements);
     choisir(elements);
     amener(elements.map((id) => st.elements[id]));
+  };
+  /** « Code » : va à la carte Code du projet, ou la pose. */
+  const modeleCode = () => modeles.latest?.find((m) => m.niveau === "livre" && m.id === "code");
+  const voirCode = () => {
+    const id = carteCode(st.elements, props.canvasId);
+    if (!id) return void poserModele(modeleCode()!).catch((e: Error) => setAvisDepot(e.message));
+    if (st.elements[id].canvas !== props.canvasId) props.onNavigate(st.elements[id].canvas);
+    choisir([id]);
+    amener([st.elements[id]]);
   };
   /** La carte Flux de ce canevas ; sans elle, on en pose une. */
   const ouvrirFlux = async () => {
@@ -927,6 +938,9 @@ export default function Canvas(props: {
                 <Outil nom="note" libelle="Note" action={() => addNote()} />
                 <Outil nom="carte" libelle="Carte" action={addCarte} />
                 <Outil nom="modele" libelle="Modèle" action={() => setBibliotheque(true)} />
+                <Show when={modeleCode()}>
+                  <Outil nom="code" libelle="Code" action={voirCode} />
+                </Show>
                 <Outil nom="flux" libelle="Flux" action={ouvrirFlux} />
                 <Outil nom="sousCanevas" libelle="Sous-canevas" action={addSubcanvas} />
                 {demandable()}
@@ -1251,6 +1265,22 @@ function Element(props: {
                   />
                 }
               >
+              <Show
+                when={!estCode(el())}
+                fallback={
+                  <CodeVue
+                    {...communs}
+                    repliees={repliees()}
+                    sync={sync}
+                    id={props.id}
+                    agents={props.agents}
+                    onReglages={props.onReglages}
+                    agrandie={props.agrandie}
+                    onAgrandir={props.onAgrandir}
+                    onPleinEcran={props.onPleinEcran}
+                  />
+                }
+              >
                 <Show
                   when={!estDesFlux(el())}
                   fallback={
@@ -1280,6 +1310,7 @@ function Element(props: {
                     onEchap={props.onEchap}
                     onAnnuler={props.onAnnuler}
                   />
+              </Show>
                 </Show>
               </Show>
             </Show>

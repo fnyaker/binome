@@ -502,6 +502,13 @@ async fn trop_long(e: &Execution, mut budget: Budget) {
 }
 
 /// Le flux a-t-il ce déclencheur, est-il en service ?
+impl Room {
+    /// Un flux en service attend-il ce déclencheur ?
+    pub(crate) fn flux_attend(&self, genre: impl Fn(&declencheurs::Declencheur) -> bool) -> bool {
+        self.fiches_flux().iter().any(|f| a_declencheur(f, &genre))
+    }
+}
+
 fn a_declencheur(f: &Fiche, genre: impl Fn(&declencheurs::Declencheur) -> bool) -> bool {
     f.actif && declencheurs::du_flux(&f.flux).iter().any(genre)
 }

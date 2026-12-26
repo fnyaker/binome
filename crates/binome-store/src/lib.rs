@@ -7,6 +7,7 @@
 //!     projet.loro    instantané Loro complet (état de référence)
 //!     journal.sqlite journal des mises à jour, signées par acteur
 //!     images/        images jointes aux messages (voir `docs/captures.md`)
+//!     versions/      versions des fichiers (voir `docs/code.md`)
 //! ```
 //!
 //! Le dossier reste lisible hors de Binome et peut être versionné avec Git.
@@ -18,7 +19,7 @@ use std::sync::{Arc, Mutex};
 use binome_core::loro::{ExportMode, LoroDoc};
 use binome_core::protocol::{Channel, ChatMessage, MessageStatus};
 use binome_core::{Actor, ActorKind, ops};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -40,6 +41,7 @@ pub mod reseau;
 pub mod sauvegardes;
 pub mod serveurs_mcp;
 pub mod settings;
+pub mod versions;
 
 pub use folders::ExtraFolder;
 pub use heritage::{ApprovalKind, ApprovalMode, Effective, Limit, Overrides};
@@ -749,6 +751,18 @@ impl Journal {
         Ok(out)
     }
 
+    /// L'id du dernier message de cet auteur, tous canaux confondus.
+    pub fn last_message_of(&self, author_id: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT id FROM messages WHERE author_id = ?1 ORDER BY rowid DESC LIMIT 1",
+                [author_id],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
     /// Enregistre un nouveau message de la conversation.
     pub fn add_message(&self, m: &ChatMessage) -> Result<()> {
         self.conn.execute(
@@ -1277,6 +1291,21 @@ mod tests {
         assert_eq!(ids("c1", 2), ["m4", "m5"]);
         assert_eq!(ids("fil", 10), ["m1", "m3"]);
         assert!(ids("absent", 10).is_empty());
+    }
+
+    #[test]
+    fn the_last_message_of_an_author_is_found_in_any_channel() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, _, j) = journal_of(dir.path());
+        for (id, auteur, canal) in [("m1", "a1", "fil"), ("m2", "a1", "c1"), ("m3", "a2", "fil")] {
+            let mut m = chat_message(id, id);
+            m.author_id = auteur.into();
+            m.channel = canal.into();
+            j.add_message(&m).unwrap();
+        }
+        assert_eq!(j.last_message_of("a1").unwrap().as_deref(), Some("m2"));
+        assert_eq!(j.last_message_of("a2").unwrap().as_deref(), Some("m3"));
+        assert_eq!(j.last_message_of("a3").unwrap(), None);
     }
 
     #[test]

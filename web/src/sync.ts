@@ -11,6 +11,7 @@ import { createStore, reconcile } from "solid-js/store";
 import { Annulation } from "./annulation";
 import { Actor, wsUrl } from "./api";
 import type { ChoixAvis, Execution } from "./apercu";
+import type { EvenementCode } from "./code";
 import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, ImageRef, applyChat, emptyChat } from "./chat";
 import { type MessageFlux, type Recit, enCours, recevoir } from "./flux/recits";
 import { messageNotifier } from "./notifier";
@@ -46,6 +47,7 @@ type ServerMsg =
   | { type: "recettes"; executions: Execution[] }
   | ({ type: "flux" } & MessageFlux)
   | ({ type: "ecriture" } & Ecriture)
+  | EvenementCode
   | ChatServerMsg;
 
 type Version = { peer: `${number}`; counter: number };
@@ -107,6 +109,7 @@ export class ProjectSync {
   private presenceTimer: number | undefined;
   private abonnesBus = new Set<(m: MessageBus) => void>();
   private abonnesFichiers = new Set<(changements: FichiersCarte[]) => void>();
+  private abonnesCode = new Set<(e: EvenementCode) => void>();
   private abonnesEcritures = new Set<(e: Ecriture) => void>();
   /** Annoncées depuis cette connexion ? */
   private recettesRecues?: boolean;
@@ -217,6 +220,12 @@ export class ProjectSync {
   surRecettes(f: (executions: Execution[]) => void): () => void {
     this.abonnesRecettes.add(f);
     return () => this.abonnesRecettes.delete(f);
+  }
+
+  /** Reçoit ce qui change dans le code, les versions et Git (docs/code.md § 5) ; rend de quoi se désabonner. */
+  surCode(f: (e: EvenementCode) => void): () => void {
+    this.abonnesCode.add(f);
+    return () => this.abonnesCode.delete(f);
   }
 
   /** Attend la fin de cette exécution d'un flux, annoncée par le moteur. */
@@ -350,8 +359,14 @@ export class ProjectSync {
       this.retry = 500;
       this.setReady(true);
       this.setStatus("online");
+      // Ce qui a changé pendant une coupure n'a pas été annoncé.
+      this.annoncerCode({ type: "code", fichiers: null, versions: true, git: true, propositions: true });
       this.sendPresence();
     }
+  }
+
+  private annoncerCode(e: EvenementCode) {
+    for (const f of this.abonnesCode) f(e);
   }
 
   private onControl(msg: ServerMsg) {
@@ -383,6 +398,9 @@ export class ProjectSync {
         break;
       case "ecriture":
         for (const f of this.abonnesEcritures) f(msg);
+        break;
+      case "code":
+        this.annoncerCode(msg);
         break;
       case "recettes":
         this.recettesRecues = true;

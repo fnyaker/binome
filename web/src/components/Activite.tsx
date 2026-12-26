@@ -13,6 +13,7 @@ import {
   sorteDeLigne,
 } from "../activite";
 import { actorColor } from "../api";
+import { decouperTitre, nomDe } from "../code";
 import type { ChatMessage, ChatState, Mentionable } from "../chat";
 
 /** L'heure, à la seconde, tant que le composant est affiché. */
@@ -125,26 +126,61 @@ export function Plan(props: { m: ChatMessage }) {
 const VISIBLES = 3;
 
 /** Les outils utilisés à un endroit du message. */
-export function Outils(props: { outils: Outil[]; fini: boolean }) {
+export function Outils(props: {
+  outils: Outil[];
+  fini: boolean;
+  /** Ouvre dans la carte Code un fichier que l'outil a cité. */
+  onOuvrir: (chemin: string) => void;
+}) {
   const avant = () => props.outils.slice(0, -VISIBLES);
   return (
     <div class="outils">
       <Show when={avant().length > 0}>
         <details class="outils-avant">
           <summary>{avant().length === 1 ? "1 action avant" : `${avant().length} actions avant`}</summary>
-          <Index each={avant()}>{(o) => <UnOutil o={o()} fini={props.fini} />}</Index>
+          <Index each={avant()}>{(o) => <UnOutil o={o()} fini={props.fini} onOuvrir={props.onOuvrir} />}</Index>
         </details>
       </Show>
-      <Index each={props.outils.slice(-VISIBLES)}>{(o) => <UnOutil o={o()} fini={props.fini} />}</Index>
+      <Index each={props.outils.slice(-VISIBLES)}>{(o) => <UnOutil o={o()} fini={props.fini} onOuvrir={props.onOuvrir} />}</Index>
     </div>
   );
 }
 
-function UnOutil(props: { o: Outil; fini: boolean }) {
+/** Fichiers montrés à la suite du titre ; au-delà, on dit combien. */
+const AUTRES = 3;
+
+function UnOutil(props: { o: Outil; fini: boolean; onOuvrir: (chemin: string) => void }) {
+  const titre = createMemo(() => decouperTitre(props.o.title, props.o.files));
+  // Dans un titre qui se déplie, le lien n'ouvre que le fichier.
+  const Fichier = (p: { chemin: string; texte: string }) => (
+    <button
+      class="lien-fichier"
+      title={`Ouvrir ${p.chemin} dans la carte Code`}
+      onClick={(e) => {
+        e.preventDefault();
+        props.onOuvrir(p.chemin);
+      }}
+    >
+      {p.texte}
+    </button>
+  );
   const etat = () => etatOutil(props.o, props.fini);
   const Titre = () => (
     <>
-      <span class="activity-title">{props.o.title}</span>
+      <span class="activity-title">
+        <For each={titre().morceaux}>
+          {(m) => (m.fichier ? <Fichier chemin={m.fichier} texte={m.texte} /> : <>{m.texte}</>)}
+        </For>
+        <For each={titre().autres.slice(0, AUTRES)}>
+          {(f, i) => (
+            <>
+              {i() ? ", " : " · "}
+              <Fichier chemin={f} texte={nomDe(f)} />
+            </>
+          )}
+        </For>
+        <Show when={titre().autres.length > AUTRES}> et {titre().autres.length - AUTRES} de plus</Show>
+      </span>
       <Show when={etat()}>{(e) => <span class="activity-etat">{e()}</span>}</Show>
     </>
   );

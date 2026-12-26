@@ -9,10 +9,13 @@ import { compter } from "../mots";
 import { clavierLibre } from "../saisie";
 import * as S from "../schema";
 import { agentRole, choiceName } from "../settings";
+import { carteCode } from "../code";
+import { liaisonDe } from "../liaisonCode";
+import { autour, placeLibre } from "../place";
 import { regrouper } from "../quand";
 import { ProjectSync } from "../sync";
 import { type AvisAttendu, avisAttendus } from "../apercu";
-import { placeLibre } from "../captures";
+import { placeLibre as placeAuBord } from "../captures";
 import { estCarteFlux, listerFlux } from "../flux/modele";
 import { vouloirFlux } from "../flux/voulu";
 import { type Avis, attentesFlux, avisNouveaux, creerGuet, nouveaux, prevenir } from "../notifications";
@@ -71,6 +74,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     setVue("fil");
     setAttach((a) => ({ n: (a?.n ?? 0) + 1, items }));
   };
+  /** Le réglage que montrent les réglages du projet en s'ouvrant. */
+  const [aMontrer, setAMontrer] = createSignal<string>();
   const [dialog, setDialog] = createSignal<"settings" | "project" | "audit" | null>(null);
   /** Une fenêtre ouverte depuis le panneau du téléphone prend sa place. */
   const ouvrirFenetre = (d: "settings" | "project" | "audit") => {
@@ -92,6 +97,56 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     // Un changement ailleurs sur le canevas ne redessine pas la demande.
     equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
+  // La carte Code : le fil y ouvre des fichiers, elle joint des passages au fil.
+  const poserCode = async () => {
+    const m = (await api.modeles.lister(props.projectId)).find((m) => m.niveau === "livre" && m.id === "code");
+    if (!m) throw new Error("Ce moteur n'a pas la carte Code.");
+    const canevas = currentCanvas();
+    const boites = Object.values(st.elements).filter((e) => e.canvas === canevas);
+    const taille = { w: m.largeur, h: m.hauteur };
+    const zone = boites.length > 0 ? autour(boites) : { x: 0, y: 0, ...taille };
+    const place = placeLibre(boites, { x: zone.x + zone.w, y: zone.y, ...taille }, zone);
+    const { elements } = await api.modeles.poser(props.projectId, m, { canevas, ...place });
+    await sync.pose(elements);
+    return elements[0];
+  };
+  const [echecCode, setEchecCode] = createSignal<string | null>(null);
+  let poseEnCours = false;
+  const ouvrirCode = async (chemin: string, lignes?: { de: number; a: number }) => {
+    if (poseEnCours) return;
+    poseEnCours = true;
+    try {
+      const id = carteCode(st.elements, currentCanvas()) ?? (await poserCode());
+      setCanvas(st.elements[id].canvas);
+      liaison.montrer(id, chemin, lignes);
+      if (etroite()) {
+        setVue("cartes");
+        if (ouvert("carte") !== id) couches.ouvrir({ sorte: "carte", id });
+      } else setVise((v) => ({ n: (v?.n ?? 0) + 1, id }));
+    } catch (e) {
+      setEchecCode((e as Error).message);
+    } finally {
+      poseEnCours = false;
+    }
+  };
+  const joindre = (items: ContextItem[]) => {
+    if (etroite()) allerA("fil");
+    setChatOpen(true);
+    setAttach((a) => ({ n: (a?.n ?? 0) + 1, items }));
+  };
+  const liaison = liaisonDe(sync);
+  liaison.brancher({
+    ouvrir: (chemin, lignes) => void ouvrirCode(chemin, lignes),
+    citer: (item) => joindre([item]),
+    parler: () => joindre([]),
+    sansHistorique: () => (info()?.codeHistory ?? reglages()?.codeHistory) === 0,
+    enCopie: () =>
+      (info()?.agents ?? []).some((a) => a.workspace === "copy") || (info()?.workspace ?? reglages()?.workspace) === "copy",
+    regler: (reglage) => {
+      setAMontrer(reglage);
+      setDialog("project");
+    },
+  });
   const [vise, setVise] = createSignal<{ n: number; id: string } | null>(null);
   const voirApercu = (a: Pick<AvisAttendu, "canevas" | "carte">) => {
     setCanvas(a.canevas);
@@ -107,7 +162,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     try {
       if (!carte) {
         const m = { niveau: "livre", id: "flux" };
-        const { elements } = await api.modeles.poser(props.projectId, m, placeLibre(Object.values(st.elements), currentCanvas()));
+        const { elements } = await api.modeles.poser(props.projectId, m, placeAuBord(Object.values(st.elements), currentCanvas()));
         await sync.pose(elements);
         carte = elements[0];
       }
@@ -515,7 +570,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         <ProjectSettingsDialog
           project={info() as ProjectInfo}
           onSaved={(p) => setInfo(p)}
-          onClose={() => setDialog(null)}
+          montrer={aMontrer()}
+          onClose={() => (setDialog(null), setAMontrer(undefined))}
         />
       </Show>
       <Show when={aSupprimer()} keyed>
@@ -535,6 +591,21 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
             }
           >
             <p class="doc-suppression">{s.quoi}</p>
+          </Modal>
+        )}
+      </Show>
+      <Show when={echecCode()} keyed>
+        {(texte) => (
+          <Modal
+            title="Le fichier ne s'ouvre pas"
+            onClose={() => setEchecCode(null)}
+            pied={
+              <button autofocus onClick={() => setEchecCode(null)}>
+                Fermer
+              </button>
+            }
+          >
+            <p class="doc-suppression">{texte}</p>
           </Modal>
         )}
       </Show>

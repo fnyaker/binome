@@ -82,13 +82,16 @@ describe("approbations et limites", () => {
   });
 
   it("nomme chaque catégorie", () => {
-    expect(APPROVAL_KINDS.map((k) => k.kind)).toEqual(["permission", "delete", "push", "network", "flow", "card"]);
+    expect(APPROVAL_KINDS.map((k) => k.kind)).toEqual(["permission", "delete", "commit", "push", "network", "flow", "card", "merge"]);
     expect(permissionLabel("permission")).toBe("Autorisation du harness");
     expect(permissionLabel("delete")).toBe("Suppression");
+    expect(permissionLabel("commit")).toBe("Commit Git");
     expect(permissionLabel("push")).toBe("Push Git");
+    expect(permissionLabel("commit")).toBe("Commit Git");
     expect(permissionLabel("network")).toBe("Accès réseau nouveau");
     expect(permissionLabel("flow")).toBe("Flux créé par un agent");
     expect(permissionLabel("card")).toBe("Écriture d'une carte");
+    expect(permissionLabel("merge")).toBe("Travail d'un agent à reprendre");
     expect(permissionLabel(undefined)).toBe("Autorisation du harness");
   });
 

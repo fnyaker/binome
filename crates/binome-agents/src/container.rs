@@ -557,6 +557,9 @@ pub enum NetworkPlan {
     /// filtrant et un relais par port local (`relays` : le moteur, les
     /// modèles locaux).
     Filtered { dir: PathBuf, relays: Vec<u16> },
+    /// Aucun réseau et aucune sortie : Git dans le dossier du projet (voir
+    /// `docs/code.md` § 4).
+    Off,
 }
 
 /// Ce qui change d'un lancement à l'autre, en plus de l'image et des dossiers
@@ -642,7 +645,7 @@ pub fn run_program(runtime: &Runtime, run: Run, options: &RunOptions) -> AcpComm
     args.push(format!("{PROJECT_LABEL}={}", options.project));
     let network = match options.network {
         NetworkPlan::Host => "host",
-        NetworkPlan::Filtered { .. } => "none",
+        NetworkPlan::Filtered { .. } | NetworkPlan::Off => "none",
     };
     args.extend(["--network", network, "--security-opt", "label=disable"].map(String::from));
     if let Some(cpus) = &options.cpus {
@@ -730,10 +733,14 @@ async fn engine_output(command: &AcpCommand) -> Result<String, String> {
         .stderr(Stdio::null())
         .kill_on_drop(true);
     let what = command.args.first().map_or("", String::as_str);
-    let output = child
-        .output()
+    let dire = |e: std::io::Error| format!("{} {what} : {e}", command.program.display());
+    // Une installation en cours du moteur ne fait pas échouer un arrêt.
+    let output = detect::spawn(child.stdout(Stdio::piped()))
         .await
-        .map_err(|e| format!("{} {what} : {e}", command.program.display()))?;
+        .map_err(dire)?
+        .wait_with_output()
+        .await
+        .map_err(dire)?;
     if !output.status.success() {
         return Err(format!(
             "{} {what} a échoué ({})",
@@ -829,6 +836,29 @@ mod tests {
         assert!(ligne.contains("-v /p:/projet -v /h:/root -v /s:/run/binome -w /projet/web"));
         assert!(ligne.contains("-e PORT=8000 -e BINOME_ENTREES=8000=/run/binome/app.sock"));
         assert!(ligne.ends_with(" i binome-relais sh -c x"), "{ligne}");
+    }
+
+    #[test]
+    fn a_program_may_run_without_any_network() {
+        let run = Run {
+            image: "i",
+            name: "n",
+            project_dir: Path::new("/p"),
+            home: Path::new("/h"),
+            workdir: "/projet",
+            env: vec!["A=1".into()],
+            program: vec!["git".into()],
+        };
+        let options = RunOptions {
+            network: NetworkPlan::Off,
+            ..RunOptions::default()
+        };
+        let ligne = run_program(&podman(), run, &options).args.join(" ");
+        assert!(ligne.contains("--network none "), "{ligne}");
+        assert!(
+            ligne.ends_with("-v /p:/projet -v /h:/root -w /projet -e A=1 i git"),
+            "ni socket, ni proxy, ni relais : {ligne}"
+        );
     }
 
     fn recipe(id: &str) -> ContainerRecipe {
