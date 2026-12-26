@@ -561,20 +561,7 @@ impl Room {
             }
             etat => etat,
         };
-        let suite = match etat {
-            EtatTests::Reussis if v.reculs_a_voir() => {
-                " Les tests complets ont réussi, mais il en manque ou ils ont changé : attends que je l'aie accepté dans la carte."
-            }
-            EtatTests::Reussis => " Les tests complets ont réussi : elle est prête à commiter.",
-            EtatTests::EnCours => {
-                " Les tests complets tournent encore : attends leur résultat avant de commiter, il t'arrivera ici."
-            }
-            EtatTests::Echoues => {
-                " Mais les tests complets ont échoué : corrige sans changer ce que je vois, puis relance-les avec tester_version."
-            }
-            _ => "",
-        };
-        suite.into()
+        suite_du_bon(etat, v.reculs_a_voir()).into()
     }
 
     /// L'image de la variante gardée devient celle de la version.
@@ -641,6 +628,24 @@ impl Room {
             ));
         }
         avant_envoi(&v)
+    }
+}
+
+/// Ce que l'agent lit après « c'est bon », selon ses tests ; `reculs` : il en
+/// manque, ou ils ont changé.
+fn suite_du_bon(etat: EtatTests, reculs: bool) -> &'static str {
+    match etat {
+        EtatTests::Reussis if reculs => {
+            " Les tests complets ont réussi, mais il en manque ou ils ont changé : attends que je l'aie accepté dans la carte."
+        }
+        EtatTests::Reussis => " Les tests complets ont réussi : elle est prête à commiter.",
+        EtatTests::EnCours => {
+            " Les tests complets tournent encore : attends leur résultat avant de commiter, il t'arrivera ici."
+        }
+        EtatTests::Echoues => {
+            " Mais les tests complets ont échoué : corrige sans changer ce que je vois, puis relance-les avec tester_version."
+        }
+        _ => "",
     }
 }
 
@@ -777,6 +782,16 @@ mod tests {
         assert!(dit(Absents, None, false, true).ends_with("pas pu partir : plus de place"));
         assert_eq!(dit(Absents, None, false, false), "");
         assert_eq!(dit(Coupes, None, true, true), "");
+    }
+
+    #[test]
+    fn a_good_opinion_says_where_the_tests_are() {
+        use EtatTests::{Absents, Echoues, EnCours, Reussis};
+        assert!(suite_du_bon(Reussis, false).ends_with("elle est prête à commiter."));
+        assert!(suite_du_bon(Reussis, true).contains("il en manque"));
+        assert!(suite_du_bon(EnCours, true).contains("tournent encore"));
+        assert!(suite_du_bon(Echoues, true).contains("ont échoué"));
+        assert_eq!(suite_du_bon(Absents, true), "");
     }
 
     #[test]
