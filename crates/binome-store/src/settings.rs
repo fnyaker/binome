@@ -325,6 +325,11 @@ pub struct Settings {
     /// Mode d'approbation de chaque catégorie ; absente : demander à chaque
     /// fois (voir `docs/securite.md`).
     pub approvals: BTreeMap<ApprovalKind, ApprovalMode>,
+    /// Familles d'outils de Binome retirées aux agents, et motifs des
+    /// commandes interdites ou toujours demandées (voir [`crate::permissions`]).
+    pub tools_off: Vec<crate::permissions::Famille>,
+    pub command_block: Vec<String>,
+    pub command_ask: Vec<String>,
     /// Processeurs d'un conteneur d'agent.
     pub cpus: Limit,
     /// Mémoire d'un conteneur d'agent.
@@ -572,6 +577,9 @@ impl Default for Settings {
             roles: crate::roles::livres(),
             remote: Default::default(),
             approvals: BTreeMap::new(),
+            tools_off: Vec::new(),
+            command_block: Vec::new(),
+            command_ask: crate::permissions::demandees_d_office(),
             cpus: Limit::Auto,
             memory: Limit::Auto,
             emergency_shortcut: DEFAULT_EMERGENCY_SHORTCUT.into(),

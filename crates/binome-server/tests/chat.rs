@@ -80,6 +80,8 @@ mod navigateur;
 mod notifier;
 #[path = "chat/pannes.rs"]
 mod pannes;
+#[path = "chat/permissions.rs"]
+mod permissions;
 #[path = "chat/projets.rs"]
 mod projets;
 #[path = "chat/recettes.rs"]

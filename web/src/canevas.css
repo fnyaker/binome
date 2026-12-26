@@ -93,6 +93,11 @@ button.menu-ligne, label.menu-ligne {
 }
 .avis > span { min-width: 0; overflow-wrap: anywhere; }
 .avis button { flex: none; }
+/* Une demande d'accord : une ligne, dépliée sur place pour y répondre. */
+.avis-accord { display: grid; justify-items: center; gap: var(--space-8); max-width: min(100%, 560px); }
+.avis-accord .avis { border-color: var(--accent-ink); }
+.avis-accord .avis > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avis-accord .permission-card { width: min(100%, 440px); margin: 0; pointer-events: auto; box-shadow: var(--shadow-2); }
 .avis button.small { min-height: 26px; padding: 0 var(--space-12); }
 /* Le cadre tiré avec Maj. */
 .lasso { position: absolute; z-index: var(--z-cursor); border: 1px solid var(--accent-ink); background: var(--accent-wash); pointer-events: none; }

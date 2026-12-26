@@ -38,6 +38,9 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Écriture d'une carte | permission autoriser demander
   Approbation : Travail d'un agent à reprendre | permission autoriser demander
   Approbation : Option ajoutée au projet | permission autoriser demander refuser modèle
+  Outils de Binome | permission droits retirer famille mcp
+  Commandes interdites | permission droits bloquer motif rm sudo
+  Commandes toujours demandées | permission droits accord motif rm sudo
   Conteneurs | podman docker isolation
   Processeurs par conteneur | cpu cœurs limite
   Mémoire par conteneur (Mo) | ram limite
@@ -148,6 +151,9 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Écriture d'une carte | permission autoriser demander
   Approbation : Travail d'un agent à reprendre | permission autoriser demander
   Approbation : Option ajoutée au projet | permission autoriser demander refuser modèle
+  Outils de Binome | permission droits retirer famille mcp
+  Commandes interdites | permission droits bloquer motif rm sudo
+  Commandes toujours demandées | permission droits accord motif rm sudo
   Conteneurs | podman docker isolation
   Processeurs par conteneur | cpu cœurs limite
   Mémoire par conteneur (Mo) | ram limite
@@ -246,6 +252,9 @@ Comportement [comportement, reglages]
   Approbation : écritures des cartes | hériter remplacer
   Approbation : travail rendu depuis une copie | hériter remplacer
   Approbation : options ajoutées au projet | hériter remplacer
+  Outils de Binome | hériter remplacer
+  Commandes interdites | hériter remplacer
+  Commandes toujours demandées | hériter remplacer
   Réseau des conteneurs | hériter remplacer
   Réseau : listes cochées | hériter remplacer
   Réseau : domaines autorisés | hériter remplacer
@@ -289,6 +298,7 @@ Comportement [comportement, reglages]
   Durée d'un flux (minutes) | hériter remplacer
   Flux lancés l'un par l'autre | hériter remplacer
   Exécutions gardées par flux | hériter remplacer
+  Accords retenus | approbation permission oublier révoquer autorisé domaine
 Dossiers [dossiers, dossier]
   Dossier de travail | espace-agents
   Dossiers partagés | écriture lecture

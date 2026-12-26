@@ -724,6 +724,10 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                 selected={selected()}
                 onSelect={setSelected}
                 onAsk={ask}
+                onVoirDemande={(p) => {
+                  setChatOpen(true);
+                  setMessageVise((m) => ({ n: (m?.n ?? 0) + 1, id: p.messageId }));
+                }}
                 viser={vise()}
                 signet={signet()}
                 onSignet={() => setSignet(null)}

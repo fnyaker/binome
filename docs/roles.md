@@ -25,6 +25,8 @@ pages. Il ne change ni les fichiers, ni les cartes, ni Git, ne lance ni recette
 ni flux, et ne crée pas de sous-agent.
 
 - Ses outils Binome qui écrivent ne lui sont pas proposés, et sont refusés.
+  Pour retirer d'autres outils ou interdire des commandes à un seul agent, sans
+  rôle, voir [securite.md](securite.md) § 2, « Droits des agents ».
 - Dans un conteneur, le dossier du projet et les dossiers partagés sont montés en
   lecture seule.
 - **Sur le PC, sans conteneur, rien ne l'impose** : la consigne le lui demande,

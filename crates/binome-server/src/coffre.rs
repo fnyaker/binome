@@ -54,6 +54,34 @@ impl Coffre {
     }
 }
 
+impl AppState {
+    /// Efface les projets supprimés il y a plus de 30 jours, et les valeurs de
+    /// leurs secrets avec eux. Si le trousseau ne répond pas, le projet reste
+    /// jusqu'à la fois suivante.
+    pub async fn vider_corbeille(&self) {
+        let s = self.clone();
+        let vide = self.coffre().run(move |vault| {
+            let retirer = |cles: &[String]| {
+                cles.iter()
+                    .try_for_each(|cle| vault.remove(cle))
+                    .inspect_err(|e| {
+                        tracing::warn!(
+                            "projet gardé dans la corbeille, trousseau indisponible : {e}"
+                        );
+                    })
+            };
+            s.store()
+                .purge_trash(time::Duration::days(30), retirer)
+                .map_err(|e| e.to_string())
+        });
+        match vide.await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(projets = n, "corbeille vidée"),
+            Err(e) => tracing::warn!("corbeille : {e}"),
+        }
+    }
+}
+
 /// Un secret tel que l'interface le voit : jamais sa valeur.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

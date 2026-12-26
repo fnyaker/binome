@@ -42,6 +42,7 @@ pub mod images;
 pub mod modeles;
 mod moments;
 pub mod passations;
+pub mod permissions;
 pub mod projets;
 pub mod qualite;
 pub mod reseau;
@@ -322,15 +323,26 @@ impl Store {
         self.project(id)?;
         let trash = self.root.join(TRASH_DIR);
         fs::create_dir_all(&trash)?;
-        let target = trash.join(id);
+        let mut target = trash.join(id);
+        if target.exists() {
+            // Supprimé, restauré d'une sauvegarde, supprimé encore.
+            target = trash.join(format!("{id}-{}", binome_core::new_id()));
+        }
         fs::rename(self.dir(id)?, &target)?;
         fs::write(target.join(DELETED_AT_FILE), now())?;
         Ok(())
     }
 
     /// Efface les projets mis à la corbeille il y a plus de `max_age`.
+    /// `avant` reçoit d'abord les clés, dans le trousseau, des secrets que plus
+    /// aucune copie du projet ne déclare ; s'il échoue, le projet attend la
+    /// purge suivante, sinon rien ne saurait plus les effacer.
     /// Renvoie le nombre de projets effacés.
-    pub fn purge_trash(&self, max_age: time::Duration) -> Result<usize> {
+    pub fn purge_trash(
+        &self,
+        max_age: time::Duration,
+        avant: impl Fn(&[String]) -> std::result::Result<(), String>,
+    ) -> Result<usize> {
         let Ok(entries) = fs::read_dir(self.root.join(TRASH_DIR)) else {
             return Ok(0);
         };
@@ -341,12 +353,47 @@ impl Store {
             let deleted_at = fs::read_to_string(path.join(DELETED_AT_FILE))
                 .ok()
                 .and_then(|t| OffsetDateTime::parse(t.trim(), &Rfc3339).ok());
-            if deleted_at.is_some_and(|t| expired(t, now, max_age)) {
-                fs::remove_dir_all(&path)?;
-                purged += 1;
+            if !deleted_at.is_some_and(|t| expired(t, now, max_age)) {
+                continue;
             }
+            if avant(&self.secrets_orphelins(&path)?).is_err() {
+                continue;
+            }
+            fs::remove_dir_all(&path)?;
+            purged += 1;
         }
         Ok(purged)
+    }
+
+    /// Les clés des secrets du projet rangé dans `jete` (un dossier de la
+    /// corbeille) que ni le projet vivant du même identifiant, restauré d'une
+    /// sauvegarde, ni une autre copie dans la corbeille ne déclare.
+    fn secrets_orphelins(&self, jete: &Path) -> Result<Vec<String>> {
+        let lire = |dossier: &Path| {
+            let raw = fs::read(dossier.join(INDEX_FILE)).ok()?;
+            format::lire_index(&raw).ok()
+        };
+        let Some(info) = lire(jete) else {
+            return Ok(Vec::new());
+        };
+        let mut gardes: Vec<String> = Vec::new();
+        let corbeille = fs::read_dir(self.root.join(TRASH_DIR))?;
+        let copies = corbeille
+            .filter_map(|e| Some(e.ok()?.path()))
+            .filter(|autre| autre != jete);
+        for copie in copies.chain([self.dir(&info.id)?]) {
+            if let Some(autre) = lire(&copie)
+                && autre.id == info.id
+            {
+                gardes.extend(autre.secrets.into_iter().map(|s| s.name));
+            }
+        }
+        Ok(info
+            .secrets
+            .iter()
+            .filter(|s| !gardes.contains(&s.name))
+            .map(|s| coffre::key(Some(&info.id), &s.name))
+            .collect())
     }
 
     /// Réglages de l'application ; valeurs par défaut s'il n'y en a pas encore.
@@ -399,6 +446,28 @@ pub(crate) fn id_valide(id: &str) -> bool {
         && id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Un accord donné en mode « la première fois », et retenu depuis.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Accord {
+    pub agent_id: String,
+    pub kind: ApprovalKind,
+    /// Le domaine ouvert, pour un accès réseau.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub domain: Option<String>,
+    /// Date RFC 3339.
+    pub at: String,
+}
+
+/// Quels accords oublier : un champ absent ne filtre pas, vide oublie tout.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Oubli {
+    pub agent: Option<String>,
+    pub kind: Option<ApprovalKind>,
+    pub domain: Option<String>,
 }
 
 /// Ce qu'une entrée du journal d'audit décrit.
@@ -643,6 +712,47 @@ impl Journal {
             |r| r.get(0),
         )?;
         Ok(n > 0)
+    }
+
+    /// Les accords retenus, le plus récent d'abord.
+    pub fn accords(&self) -> Result<Vec<Accord>> {
+        let mut requete = self.conn.prepare(
+            "SELECT agent_id, kind, NULL, at FROM approvals
+             UNION ALL SELECT agent_id, 'network', domain, at FROM network_grants
+             ORDER BY 4 DESC, 1, 3",
+        )?;
+        let lignes = requete.query_map([], |r| {
+            Ok((r.get(0)?, r.get::<_, String>(1)?, r.get(2)?, r.get(3)?))
+        })?;
+        lignes
+            .map(|l| {
+                let (agent_id, kind, domain, at) = l?;
+                Ok(Accord {
+                    agent_id,
+                    kind: from_word(&kind)?,
+                    domain,
+                    at,
+                })
+            })
+            .collect()
+    }
+
+    /// Oublie des accords retenus : ces actions se demanderont à nouveau.
+    pub fn oublier_accords(&self, o: &Oubli) -> Result<()> {
+        let kind = o.kind.as_ref().map(word);
+        if o.domain.is_none() {
+            self.conn.execute(
+                "DELETE FROM approvals WHERE (?1 IS NULL OR agent_id = ?1) AND (?2 IS NULL OR kind = ?2)",
+                params![o.agent, kind],
+            )?;
+        }
+        if o.kind.is_none_or(|k| k == ApprovalKind::Network) {
+            self.conn.execute(
+                "DELETE FROM network_grants WHERE (?1 IS NULL OR agent_id = ?1) AND (?2 IS NULL OR domain = ?2)",
+                params![o.agent, o.domain],
+            )?;
+        }
+        Ok(())
     }
 
     /// Ajoute une action d'agent au journal d'audit (les secrets sont déjà
@@ -1883,14 +1993,136 @@ mod tests {
         ));
 
         // Récent : gardé ; daté de plus de 30 jours : effacé.
-        assert_eq!(store.purge_trash(time::Duration::days(30)).unwrap(), 0);
+        let purger = || store.purge_trash(time::Duration::days(30), |_| Ok(()));
+        assert_eq!(purger().unwrap(), 0);
         let old = (OffsetDateTime::now_utc() - time::Duration::days(31))
             .format(&Rfc3339)
             .unwrap();
         std::fs::write(trashed.join("supprime-le.txt"), old).unwrap();
-        assert_eq!(store.purge_trash(time::Duration::days(30)).unwrap(), 1);
+        assert_eq!(purger().unwrap(), 1);
         assert!(!trashed.exists());
         assert_eq!(store.list_projects().unwrap(), vec![keep]);
+    }
+
+    #[test]
+    fn a_purged_project_gives_the_secrets_no_other_copy_declares() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let declarer = |id: &str, noms: &[&str]| {
+            store
+                .update_project(id, |p| {
+                    p.secrets = noms
+                        .iter()
+                        .map(|n| coffre::SecretRef {
+                            name: n.to_string(),
+                            agents: None,
+                        })
+                        .collect()
+                })
+                .unwrap();
+        };
+        let autre = store.create_project("autre").unwrap();
+        declarer(&autre.id, &["A"]);
+        let p = store.create_project("jeter").unwrap();
+        let vivant = dir.path().join(&p.id);
+        let garde = dir.path().join("garde");
+        let copier = |de: &Path, vers: &Path| {
+            fs::create_dir_all(vers).unwrap();
+            fs::copy(de.join(INDEX_FILE), vers.join(INDEX_FILE)).unwrap();
+        };
+        declarer(&p.id, &["B"]);
+        copier(&vivant, &garde);
+        declarer(&p.id, &["A", "B"]);
+        store.trash_project(&p.id).unwrap();
+        // Restauré d'une sauvegarde qui déclare B, puis supprimé encore.
+        copier(&garde, &vivant);
+        let vus = std::cell::RefCell::new(Vec::new());
+        let purger = |reponse: std::result::Result<(), String>| {
+            vus.borrow_mut().clear();
+            let n = store.purge_trash(time::Duration::ZERO, |cles| {
+                vus.borrow_mut().extend_from_slice(cles);
+                reponse.clone()
+            });
+            (n.unwrap(), vus.borrow().clone())
+        };
+        let cle = |nom: &str| format!("projet/{}/{nom}", p.id);
+        // Le trousseau ne répond pas : le projet attend.
+        assert_eq!(purger(Err("fermé".into())), (0, vec![cle("A")]));
+        store.trash_project(&p.id).unwrap();
+        let copies = || fs::read_dir(dir.path().join(TRASH_DIR)).unwrap().count();
+        assert_eq!(copies(), 2);
+        let recent = fs::read_dir(dir.path().join(TRASH_DIR))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|d| d.file_name().unwrap() != p.id.as_str())
+            .unwrap();
+        fs::write(recent.join(DELETED_AT_FILE), "2999-01-01T00:00:00Z").unwrap();
+        assert_eq!(purger(Ok(())), (1, vec![cle("A")]), "B sert encore");
+        fs::write(recent.join(DELETED_AT_FILE), "2020-01-01T00:00:00Z").unwrap();
+        assert_eq!(purger(Ok(())), (1, vec![cle("B")]));
+        assert_eq!(copies(), 0);
+        // Un index illisible n'empêche pas d'effacer.
+        let casse = dir.path().join(TRASH_DIR).join("casse");
+        fs::create_dir_all(&casse).unwrap();
+        fs::write(casse.join(DELETED_AT_FILE), "2020-01-01T00:00:00Z").unwrap();
+        assert_eq!(purger(Ok(())), (1, vec![]));
+    }
+
+    #[test]
+    fn remembered_approvals_are_listed_and_forgotten() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let p = store.create_project("p").unwrap();
+        let j = store.journal(&p.id).unwrap();
+        assert_eq!(j.accords().unwrap(), []);
+        let remplir = || {
+            j.remember_approval("a1", ApprovalKind::Permission).unwrap();
+            j.remember_approval("a1", ApprovalKind::Delete).unwrap();
+            j.remember_approval("a2", ApprovalKind::Delete).unwrap();
+            j.grant_domain("a1", "exemple.fr").unwrap();
+            j.grant_domain("a1", "autre.fr").unwrap();
+        };
+        remplir();
+        let lus = |j: &Journal| -> Vec<(String, ApprovalKind, Option<String>)> {
+            let mut v: Vec<_> = j
+                .accords()
+                .unwrap()
+                .into_iter()
+                .map(|a| (a.agent_id, a.kind, a.domain))
+                .collect();
+            v.sort_by_key(|a| format!("{a:?}"));
+            v
+        };
+        assert_eq!(lus(&j).len(), 5);
+        assert!(j.accords().unwrap().iter().all(|a| a.at.contains('T')));
+
+        let un = |agent: &str, kind, domain: Option<&str>| Oubli {
+            agent: Some(agent.into()),
+            kind: Some(kind),
+            domain: domain.map(String::from),
+        };
+        // Un accord, pas celui de l'autre agent ni les autres.
+        j.oublier_accords(&un("a1", ApprovalKind::Delete, None))
+            .unwrap();
+        assert!(!j.is_approved("a1", ApprovalKind::Delete).unwrap());
+        assert!(j.is_approved("a2", ApprovalKind::Delete).unwrap());
+        assert!(j.is_approved("a1", ApprovalKind::Permission).unwrap());
+        assert_eq!(lus(&j).len(), 4);
+        // Un seul domaine.
+        j.oublier_accords(&un("a1", ApprovalKind::Network, Some("autre.fr")))
+            .unwrap();
+        assert!(j.is_domain_granted("a1", "exemple.fr").unwrap());
+        assert!(!j.is_domain_granted("a1", "autre.fr").unwrap());
+        // Tout un agent, puis tout.
+        j.oublier_accords(&Oubli {
+            agent: Some("a1".into()),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(lus(&j), [("a2".into(), ApprovalKind::Delete, None)]);
+        remplir();
+        j.oublier_accords(&Oubli::default()).unwrap();
+        assert_eq!(j.accords().unwrap(), []);
     }
 
     #[test]

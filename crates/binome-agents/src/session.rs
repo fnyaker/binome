@@ -141,6 +141,8 @@ pub struct PermissionRequest {
     /// (`mcp__binome__ecrire`) : un titre peut être une commande écrite par
     /// l'agent, pas ce nom.
     pub tool: Option<String>,
+    /// La ligne de commande qu'il veut lancer, si c'en est une.
+    pub command: Option<String>,
     pub options: Vec<PermissionOption>,
     /// `Some(optionId)` : option choisie ; `None` : demande annulée.
     /// Abandonner l'expéditeur annule aussi la demande.
@@ -555,7 +557,7 @@ async fn read_loop(shared: Arc<Shared>, stdout: tokio::process::ChildStdout) {
         };
         match (msg.get("method").and_then(Value::as_str), msg.get("id")) {
             (Some("session/request_permission"), Some(id)) => {
-                request_permission(&shared, id.clone(), &msg["params"]).await;
+                request_permission(&shared, id.clone(), &msg["params"], &seen).await;
             }
             (Some(_), Some(id)) => {
                 let _ = write_line(
@@ -629,6 +631,8 @@ struct Tool {
     status: ToolStatus,
     category: Option<String>,
     detail: Option<String>,
+    /// La commande de ses arguments (`rawInput`).
+    command: Option<String>,
     /// Les chemins cités, tels que l'agent les écrit.
     files: Vec<String>,
 }
@@ -772,6 +776,7 @@ fn translate(update: &Value, seen: &mut Seen) -> Option<Event> {
                 status: ToolStatus::Pending,
                 category: None,
                 detail: None,
+                command: None,
                 files: Vec::new(),
             });
             if let Some(title) = update["title"].as_str() {
@@ -782,6 +787,9 @@ fn translate(update: &Value, seen: &mut Seen) -> Option<Event> {
             }
             if let Some(category) = update["kind"].as_str() {
                 entry.category = Some(category.to_string());
+            }
+            if let Some(command) = raw_command(&update["rawInput"]) {
+                entry.command = Some(command);
             }
             if let Some(detail) = tool_detail(&update["content"]) {
                 entry.detail = Some(detail);
@@ -829,9 +837,38 @@ fn tool_status(s: &str) -> Option<ToolStatus> {
     })
 }
 
+/// La commande dans les arguments d'un outil : un texte, ou la liste de ses
+/// mots.
+fn raw_command(input: &Value) -> Option<String> {
+    let command = input.get("command").or_else(|| input.get("cmd"))?;
+    match command {
+        Value::String(line) => Some(line.clone()),
+        Value::Array(words) => {
+            let words: Vec<&str> = words.iter().filter_map(Value::as_str).collect();
+            (!words.is_empty()).then(|| words.join(" "))
+        }
+        _ => None,
+    }
+}
+
+/// La commande d'une demande d'autorisation : celle de ses arguments, sinon
+/// celle qu'annonçait l'outil, sinon le titre d'un outil qui en lance.
+fn asked_command(call: &Value, known: Option<&Tool>) -> Option<String> {
+    let kind = call["kind"]
+        .as_str()
+        .or_else(|| known?.category.as_deref())
+        .unwrap_or("execute");
+    raw_command(&call["rawInput"])
+        .or_else(|| known?.command.clone())
+        .or_else(|| {
+            let title = call["title"].as_str().or(known.map(|t| t.title.as_str()));
+            title.filter(|_| kind == "execute").map(String::from)
+        })
+}
+
 /// Transmet une demande d'autorisation à l'événement du tour, puis répond au
 /// harness quand l'humain a choisi (ou que le tour est annulé).
-async fn request_permission(shared: &Arc<Shared>, id: Value, params: &Value) {
+async fn request_permission(shared: &Arc<Shared>, id: Value, params: &Value, seen: &Seen) {
     let options: Vec<PermissionOption> = params["options"]
         .as_array()
         .into_iter()
@@ -844,11 +881,14 @@ async fn request_permission(shared: &Arc<Shared>, id: Value, params: &Value) {
             })
         })
         .collect();
-    let title = params["toolCall"]["title"]
+    let call = &params["toolCall"];
+    let known = call["toolCallId"].as_str().and_then(|t| seen.tools.get(t));
+    let command = asked_command(call, known);
+    let title = call["title"]
         .as_str()
+        .or(known.map(|t| t.title.as_str()))
         .unwrap_or("Autorisation demandée")
         .to_string();
-    let call = &params["toolCall"];
     let tool = call["name"]
         .as_str()
         .or_else(|| call["_meta"]["claudeCode"]["toolName"].as_str())
@@ -862,6 +902,7 @@ async fn request_permission(shared: &Arc<Shared>, id: Value, params: &Value) {
             Event::Permission(PermissionRequest {
                 title,
                 tool,
+                command,
                 options,
                 reply,
             }),

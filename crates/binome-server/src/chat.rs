@@ -43,6 +43,7 @@ use crate::mcp::McpLauncher;
 use crate::reseau::Gate;
 use crate::room::{ENGINE_CONN, Outgoing};
 use pannes::{Fin, Panne};
+use permissions::Demande;
 use serveurs::Externes;
 use subagents::Role;
 
@@ -59,10 +60,12 @@ mod images;
 mod instantanes;
 pub(crate) mod navigateur;
 mod pannes;
+mod permissions;
 pub(crate) mod recettes;
 mod remise;
 pub(crate) use remise::Poste;
 mod reseau;
+pub(crate) mod risques;
 pub(crate) mod roles;
 pub(crate) mod securite;
 mod serveurs;
@@ -210,6 +213,8 @@ struct Active {
     _suivi: Option<Suivi>,
     /// Ce que l'on sait de son contexte.
     track: Mutex<contexte::Track>,
+    /// Les motifs de commandes interdites déjà signalés dans le fil.
+    interdites: Mutex<HashSet<String>>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -251,6 +256,9 @@ struct Place {
     /// L'id de sa copie de travail, si c'est là qu'il travaille : refaite,
     /// elle relance la session.
     copie: Option<String>,
+    /// Les outils de Binome retirés à l'agent : le harness ne lit leur liste
+    /// qu'au début de la session.
+    retires: Vec<&'static str>,
 }
 
 impl SessionKey {
@@ -1108,6 +1116,7 @@ impl Inner {
         let prompt = active.session.prompt_blocks(&envoi.blocs, events_tx);
         tokio::pin!(prompt);
         let mut parti = false;
+        let mut touches = code::Touches::default();
         let result = loop {
             tokio::select! {
                 biased;
@@ -1121,6 +1130,7 @@ impl Inner {
                     }
                 }
                 Some(event) = events.recv() => {
+                    self.noter_fichiers(agent_id, touches.suivre(&event, &active.key));
                     let event = code::suivre(event, &active.key, &tour);
                     self.signaler_ecritures(&agent, &event);
                     self.on_event(agent_id, &message_id, event, &active, settings)
@@ -1129,10 +1139,12 @@ impl Inner {
         };
         // Le tour est fini : ce qui reste dans le canal date d'avant la réponse.
         while let Ok(event) = events.try_recv() {
+            self.noter_fichiers(agent_id, touches.suivre(&event, &active.key));
             let event = code::suivre(event, &active.key, &tour);
             self.signaler_ecritures(&agent, &event);
             self.on_event(agent_id, &message_id, event, &active, settings);
         }
+        self.noter_fichiers(agent_id, touches.finir());
         tour.finir().await;
 
         let (status, failure) = match result {
@@ -1374,6 +1386,7 @@ impl Inner {
             folders,
             lecture,
             copie: None,
+            retires: self.outils_retires(project, agent),
         })
     }
 
@@ -1468,6 +1481,7 @@ impl Inner {
             _gate: gate,
             _suivi: suivi,
             track: Mutex::default(),
+            interdites: Mutex::default(),
         });
         let mut st = self.state.lock().unwrap();
         if st.closed {
@@ -1750,13 +1764,22 @@ impl Inner {
                     let _ = request.reply.send(Some(option));
                     return;
                 }
+                let Some(Demande {
+                    request,
+                    toujours,
+                    detail,
+                }) = self.juger(&mut st, agent_id, request, active)
+                else {
+                    return;
+                };
                 let title = match crate::mcp::libelle(&request.title) {
                     Some(libelle) => libelle.to_string(),
                     None => self.masque().mask(&request.title),
                 };
                 let label = securite::kind_label(ApprovalKind::Permission);
                 let mode = self.approval_mode(agent_id, ApprovalKind::Permission);
-                if self.granted(agent_id, ApprovalKind::Permission, mode)
+                if !toujours
+                    && self.granted(agent_id, ApprovalKind::Permission, mode)
                     && let Some(option) = securite::allow_option(&request.options)
                 {
                     let _ = request.reply.send(Some(option));
@@ -1769,10 +1792,10 @@ impl Inner {
                     agent_id: agent_id.to_string(),
                     message_id: message_id.to_string(),
                     title,
-                    detail: String::new(),
+                    detail,
                     options: request.options,
                     kind: ApprovalKind::Permission,
-                    remember: mode == ApprovalMode::First,
+                    remember: mode == ApprovalMode::First && !toujours,
                 };
                 self.emit(&ServerMsg::Permission(info.clone()));
                 st.permissions.push(PendingPermission {

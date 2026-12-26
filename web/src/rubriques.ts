@@ -72,6 +72,9 @@ const APPLICATION: Rubrique[] = [
     reglages: [
       ...APPROVAL_KINDS.map((k) => ({ nom: `Approbation : ${k.label}`, mots: "permission autoriser demander" })),
       { nom: "Approbation : Option ajoutée au projet", mots: "permission autoriser demander refuser modèle" },
+      { nom: "Outils de Binome", mots: "permission droits retirer famille mcp" },
+      { nom: "Commandes interdites", mots: "permission droits bloquer motif rm sudo" },
+      { nom: "Commandes toujours demandées", mots: "permission droits accord motif rm sudo" },
       { nom: "Conteneurs", mots: "podman docker isolation" },
       { nom: "Processeurs par conteneur", mots: "cpu cœurs limite" },
       { nom: "Mémoire par conteneur (Mo)", mots: "ram limite" },
@@ -205,7 +208,15 @@ export const RUBRIQUES_PROJET: Rubrique[] = [
     icone: "agent",
     reglages: [{ nom: "Agents du projet", mots: "nom rôle modèle effort contexte compacter dupliquable dossiers défaut ajouter retirer harness" }],
   },
-  { id: "comportement", nom: "Comportement", icone: "reglages", reglages: REGLAGES.map((r) => ({ nom: r.libelle, mots: "hériter remplacer" })) },
+  {
+    id: "comportement",
+    nom: "Comportement",
+    icone: "reglages",
+    reglages: [
+      ...REGLAGES.map((r) => ({ nom: r.libelle, mots: "hériter remplacer" })),
+      { nom: "Accords retenus", mots: "approbation permission oublier révoquer autorisé domaine" },
+    ],
+  },
   {
     id: "dossiers",
     nom: "Dossiers",

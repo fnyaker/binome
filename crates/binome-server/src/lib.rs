@@ -34,6 +34,7 @@
 //! session, en en-tête `x-binome-token` ou en paramètre `?token=`.
 
 mod acces;
+mod approbations;
 mod assets;
 mod bridge;
 mod bus;
@@ -84,6 +85,7 @@ use axum::{Json, Router, middleware};
 use binome_agents::Agents;
 use binome_store::folders::{self, Forbidden, Listing};
 use binome_store::heritage::{self, Overrides};
+use binome_store::permissions;
 use binome_store::reseau as regles_reseau;
 use binome_store::serveurs_mcp::{self, ServeurMcp};
 use binome_store::{ExtraFolder, ProjectAgent, ProjectInfo, Settings, Store, StoreError};
@@ -331,11 +333,14 @@ impl AppState {
             }
             Err(e) => tracing::warn!("réglages illisibles, valeurs par défaut : {e}"),
         }
-        match self.store().purge_trash(time::Duration::days(30)) {
-            Ok(0) => {}
-            Ok(n) => tracing::info!(projets = n, "corbeille vidée"),
-            Err(e) => tracing::warn!("corbeille : {e}"),
-        }
+        // À côté : un trousseau verrouillé peut faire attendre.
+        let s = self.clone();
+        tokio::spawn(async move {
+            loop {
+                s.vider_corbeille().await;
+                tokio::time::sleep(PERIODE_CORBEILLE).await;
+            }
+        });
         // Un flux peut partir seul (à une heure, à un fichier changé) : son
         // projet est ouvert même si personne ne le regarde.
         for p in self.store().list_projects().unwrap_or_default() {
@@ -424,6 +429,9 @@ impl AppState {
     }
 }
 
+/// La corbeille est regardée au lancement, puis une fois par jour.
+const PERIODE_CORBEILLE: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
+
 pub fn router(state: AppState) -> Router {
     let protected = Router::new()
         .route("/api/projects", get(list_projects).post(projets::creer))
@@ -472,6 +480,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/voix/outils/{id}/basculer", post(voix::toggle))
         .route("/api/projects/{id}/mcp", post(mcp_endpoint))
         .route("/api/projects/{id}/audit", get(audit))
+        .route(
+            "/api/projects/{id}/approbations",
+            get(approbations::lister).delete(approbations::oublier),
+        )
+        .route("/api/projects/{id}/risques", get(chat::risques::lister))
         .route("/api/projects/{id}/handoffs", get(handoffs))
         .route(
             "/api/projects/{id}/handoffs/{passation}/repartir",
@@ -879,9 +892,11 @@ async fn project_settings(
     binome_store::settings::validate_agents(&body.agents).map_err(ApiError::BadRequest)?;
     heritage::validate_overrides(&body.overrides, false).map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_overrides(&mut body.overrides).map_err(ApiError::BadRequest)?;
+    permissions::normalize_overrides(&mut body.overrides).map_err(ApiError::BadRequest)?;
     for agent in &mut body.agents {
         heritage::validate_overrides(&agent.overrides, true).map_err(ApiError::BadRequest)?;
         regles_reseau::normalize_overrides(&mut agent.overrides).map_err(ApiError::BadRequest)?;
+        permissions::normalize_overrides(&mut agent.overrides).map_err(ApiError::BadRequest)?;
     }
     binome_store::settings::validate_accent(body.accent.as_deref())
         .map_err(ApiError::BadRequest)?;
@@ -1088,6 +1103,7 @@ async fn put_settings(
     binome_store::settings::validate_backups(&settings, s.store().root())
         .map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
+    permissions::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     settings.mcp_servers =
         serveurs_mcp::valider(&settings.mcp_servers).map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;

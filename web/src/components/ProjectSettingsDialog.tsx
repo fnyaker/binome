@@ -93,6 +93,9 @@ export default function ProjectSettingsDialog(props: {
   // (renommer puis choisir un modèle) arrivent au moteur dans l'ordre.
   const enregistrer = enSerie((body: ProjectSettingsBody) => api.projectSettings(props.project.id, body));
   const [enCours, setEnCours] = createSignal(0);
+  // Relus après chaque enregistrement (secrets compris) et à l'ouverture.
+  const [risques, { refetch: revoirRisques }] = createResource(() => api.risques(props.project.id));
+  const risqueDe = (id: string) => (risques.error ? undefined : risques.latest)?.find((r) => r.agentId === id);
   const [erreur, setErreur] = createSignal<string | null>(null);
   // Chaque enregistrement envoie tout l'état, avec ce qui change.
   const tenter = async (
@@ -141,6 +144,7 @@ export default function ProjectSettingsDialog(props: {
       });
       setErreur(null);
       props.onSaved(info);
+      void revoirRisques();
       return info;
     } catch (e) {
       // Un refus du moteur remet l'état d'avant.
@@ -267,6 +271,16 @@ export default function ProjectSettingsDialog(props: {
           <p class="error fiche-panne" role="alert">
             <small>{errors()[id]}</small>
           </p>
+        </Show>
+        <Show when={risqueDe(id)}>
+          {(r) => (
+            <div class="fiche-risque small" role="note" aria-label={`Risque pour ${pa().name}`}>
+              <p>
+                <strong>Une page piégée pourrait lui faire envoyer tes données dehors.</strong> {r().constat}
+              </p>
+              <p>Pour l'éviter, dans « Comportement » de cet agent : {r().gestes.join(" ; ")}. Ou ne lui donne plus ces dossiers ni ces secrets.</p>
+            </div>
+          )}
         </Show>
         <div class="fiche-champs">
           <Champ nom="Rôle">
@@ -470,6 +484,7 @@ export default function ProjectSettingsDialog(props: {
                     modeles={modeles()}
                     serveurs={discovery()?.localServers}
                     harness={available()}
+                    projetId={props.project.id}
                   />
                 )}
               </Show>
@@ -488,7 +503,7 @@ export default function ProjectSettingsDialog(props: {
               />
             </Match>
             <Match when={id === "secrets"}>
-              <SecretsSection projet={{ id: props.project.id, agents: agents() }} />
+              <SecretsSection projet={{ id: props.project.id, agents: agents() }} onChange={() => void revoirRisques()} />
             </Match>
             <Match when={id === "modele"}>
               <GarderProjet projet={props.project} />

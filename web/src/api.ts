@@ -97,6 +97,28 @@ export interface Role {
   readOnly?: boolean;
 }
 
+/** Une famille d'outils de Binome (docs/securite.md § 2). */
+export type FamilleOutils = "canevas" | "cartes" | "fichiers" | "recettes" | "flux" | "git" | "connaissances";
+
+/** Un accord donné une fois et retenu depuis. */
+export interface Accord {
+  agentId: string;
+  /** Absent : l'agent n'est plus dans le projet. */
+  agentName?: string;
+  kind: ApprovalKind;
+  /** Le domaine ouvert, pour un accès réseau. */
+  domain?: string;
+  at: string;
+}
+
+/** Un agent qui cumule contenu extérieur, données privées et réseau libre. */
+export interface Risque {
+  agentId: string;
+  constat: string;
+  /** À faire tous. */
+  gestes: string[];
+}
+
 /** Ce qu'un projet ou un agent remplace ; absent (ou `null`) : hérité. */
 export interface Overrides {
   writeMode?: WriteMode | null;
@@ -116,6 +138,11 @@ export interface Overrides {
   /** Domaines perso bloqués (liste noire). */
   networkBlock?: string[] | null;
   browser?: BrowserAccess | null;
+  /** Familles d'outils de Binome retirées. */
+  toolsOff?: FamilleOutils[] | null;
+  /** Motifs de commandes refusées d'office, puis toujours demandées. */
+  commandBlock?: string[] | null;
+  commandAsk?: string[] | null;
   /** Contexte max en jetons, pour tous les modèles (voir docs/contexte.md). */
   contextMax?: number | null;
   /** Seuil de compactage en % du contexte max (0 : jamais). */
@@ -361,6 +388,9 @@ export interface Settings {
   networkAllow: string[];
   networkBlock: string[];
   /** Navigateur des agents. */
+  toolsOff: FamilleOutils[];
+  commandBlock: string[];
+  commandAsk: string[];
   browser: BrowserAccess;
   /** Secrets de l'application (noms seulement) : ils se changent par
    * `api.putSecret`, jamais par l'enregistrement des réglages. */
@@ -1084,6 +1114,11 @@ export const api = {
     call<SecretsView>("/api/secrets", { method: "PUT", body: JSON.stringify(body) }),
   deleteSecret: (body: { project?: string; name: string }) =>
     call<SecretsView>("/api/secrets", { method: "DELETE", body: JSON.stringify(body) }),
+  accords: (id: string) => call<Accord[]>(`/api/projects/${id}/approbations`),
+  /** Oublie cet accord (tous ceux de l'agent, ou tous) ; rend ceux qui restent. */
+  oublierAccords: (id: string, lesquels: { agent?: string; kind?: ApprovalKind; domain?: string }) =>
+    call<Accord[]>(`/api/projects/${id}/approbations`, { method: "DELETE", body: JSON.stringify(lesquels) }),
+  risques: (id: string) => call<Risque[]>(`/api/projects/${id}/risques`),
   audit: (id: string, filter: AuditFilter = {}) => call<AuditEntry[]>(`/api/projects/${id}/audit${auditQuery(filter)}`),
   /** Résumés de passation d'un agent, le plus récent d'abord. */
   handoffs: (id: string, agent: string) =>
