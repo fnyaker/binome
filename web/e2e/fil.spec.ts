@@ -70,6 +70,8 @@ test("un message commencé survit au rechargement, un message envoyé se rappell
   await champ(page).fill("pas fini");
   await page.reload();
   await expect(champ(page)).toHaveValue("pas fini");
+  // Le fil arrive après le champ : sans lui, rien à rappeler.
+  await expect(page.locator('.chat-message[data-author-kind="human"]')).toHaveCount(2);
   // Un texte commencé ne se remplace pas.
   await champ(page).press("End");
   await champ(page).press("ArrowUp");
