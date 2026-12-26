@@ -11,12 +11,16 @@
 # est exercé par les tests lents (`cargo test -p binome-voix --release --test
 # lent -- --ignored`), qui demandent les vrais modèles et que la CI ne lance
 # pas.
+#
+# binome-connaissances/src/granite.rs n'est que le calcul du modèle de sens :
+# exercé de même par son test lent, avec le vrai modèle.
 exclude_globs = [
     "crates/binome/src/main.rs",
     # Le serveur le compile aussi, par « ../binome-agents » : le chemin varie.
     "**/binome-faux-harness.rs",
     "crates/binome-server/src/bin/binome-pont-test.rs",
     "crates/binome-voix/src/moteurs.rs",
+    "crates/binome-connaissances/src/granite.rs",
 ]
 
 # Les tests de conversation attendent surtout des processus : sous un mutant
