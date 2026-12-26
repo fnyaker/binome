@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type Block, type Inline, lienFichier, parseInline, parseMarkdown } from "./markdown";
+import { type Block, type Inline, insecables, lienFichier, parseInline, parseMarkdown } from "./markdown";
 
 const t = (text: string): Inline => ({ t: "text", text });
 const p = (...inline: Inline[]): Block => ({ t: "p", inline });
@@ -281,6 +281,16 @@ describe("en ligne", () => {
       { t: "fichier", chemin: "src/main.rs", lignes: { de: 12, a: 12 }, children: [t("le "), { t: "code", text: "main" }] },
     ]);
     expect(parseInline("[x](/etc/passwd)")).toEqual([t("[x](/etc/passwd)")]);
+  });
+});
+
+describe("espaces insécables", () => {
+  it("un guillemet ou une ponctuation double ne se retrouve pas seul au bord d'une ligne", () => {
+    expect(insecables("la carte « Code » : prête ! Ou ; non ?")).toBe("la carte «\u00a0Code\u00a0»\u00a0: prête\u00a0! Ou\u00a0; non\u00a0?");
+  });
+  it("le reste ne change pas, et la longueur non plus (les mentions s'y repèrent)", () => {
+    for (const s of ["a b", "a:b", "« » :: x"]) expect(insecables(s)).toHaveLength(s.length);
+    expect(insecables("a :b, let x = y ? 1 : 2")).toBe("a :b, let x = y\u00a0? 1\u00a0: 2");
   });
 });
 

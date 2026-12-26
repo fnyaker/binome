@@ -3,7 +3,7 @@
 import { For, Index, type JSX, Match, Show, Switch, createMemo } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
-import { type Block, type ElementListe, type Inline, type Lignes, parseMarkdown } from "../markdown";
+import { type Block, type ElementListe, type Inline, type Lignes, insecables, parseMarkdown } from "../markdown";
 import BoutonCopier from "./BoutonCopier";
 
 interface Commun {
@@ -20,7 +20,7 @@ function Inlines(props: Commun & { nodes: Inline[] }) {
       {(n) => {
         switch (n.t) {
           case "text":
-            return <>{props.texte ? props.texte(n.text) : n.text}</>;
+            return <>{props.texte ? props.texte(insecables(n.text)) : insecables(n.text)}</>;
           case "code":
             return <code>{n.text}</code>;
           case "a":

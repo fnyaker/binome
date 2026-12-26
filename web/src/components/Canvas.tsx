@@ -45,6 +45,7 @@ import Icone, { type NomIcone } from "./Icone";
 import MenuBouton from "./MenuBouton";
 import MenuCanevas, { type Geste } from "./MenuCanevas";
 import NotifierAgent from "./NotifierAgent";
+import Raccourcis from "./Raccourcis";
 import ReglagesCarte from "./ReglagesCarte";
 import { creerListeModeles } from "./listeModeles";
 import "../canevas.css";
@@ -58,6 +59,8 @@ const CARTE = { w: S.CARTE_LARGEUR, h: S.CARTE_HAUTEUR };
 const PAS = 20;
 /** En deçà, les actions d'une carte ne tiennent plus à côté de son titre. */
 const CARTE_ETROITE = 320;
+/** En deçà de ce zoom, le titre d'une carte ne se lit plus. */
+const TITRE_LISIBLE = 0.6;
 
 
 export default function Canvas(props: {
@@ -161,8 +164,7 @@ export default function Canvas(props: {
         const el = props.viser && st.elements[props.viser.id];
         if (!el) return;
         if (agrandie() !== props.viser!.id) reduire();
-        const r = viewport.getBoundingClientRect();
-        setCam(toutVoir([el], r.width, r.height - bas()));
+        zoomerSur([props.viser!.id]);
         select(props.viser!.id);
       },
       { defer: true },
@@ -318,6 +320,11 @@ export default function Canvas(props: {
     select(id);
   };
   createEffect(on(selected, () => setDeplacer(false)));
+  /** Remplit la vue avec ces éléments, sans dépasser 100 %. */
+  const zoomerSur = (l: string[]) => {
+    const r = viewport.getBoundingClientRect();
+    setCam(toutVoir(l.map((id) => st.elements[id]), r.width, r.height - bas()));
+  };
   const choisie = () => choisis().length > 0;
   const zoomerAuCentre = (facteur: number) => {
     const r = viewport.getBoundingClientRect();
@@ -605,6 +612,10 @@ export default function Canvas(props: {
         ? l.length > 0 && (() => supprimer(l))
         : e.shiftKey && e.code === "Digit1"
           ? () => setCam(ensemble())
+          : e.shiftKey && e.code === "Digit2"
+            ? l.length > 0 && (() => zoomerSur(l))
+            : e.key === "?"
+              ? () => setAide(true)
           : fleche && l.length > 0 && !(document.activeElement instanceof HTMLButtonElement)
             ? () => pousser(l, fleche[0] * PAS, fleche[1] * PAS)
             : null;
@@ -615,8 +626,11 @@ export default function Canvas(props: {
 
   // ---- Clic droit ------------------------------------------------------------
 
+  const [aide, setAide] = createSignal(false);
   const [menu, setMenu] = createSignal<{ x: number; y: number; gestes: Geste[] } | null>(null);
   const gestesDe = (l: string[]): Geste[] => [
+    ...(props.agents.length > 0 ? [{ libelle: "Demander à l'agent", agir: () => props.onAsk(l) }] : []),
+    { libelle: "Zoomer dessus", touches: "Maj+2", agir: () => zoomerSur(l) },
     { libelle: "Dupliquer", touches: "Ctrl+D", agir: () => dupliquer(l) },
     { libelle: "Copier", touches: "Ctrl+C", agir: () => document.execCommand("copy") },
     { libelle: "Mettre devant", agir: () => empiler(l, true) },
@@ -704,10 +718,11 @@ export default function Canvas(props: {
       <span class="court">Demander</span>
     </button>
   );
-  const Outil = (p: { nom: NomIcone; libelle: string; action: () => void }) => (
+  const Outil = (p: { nom: NomIcone; libelle: string; court?: string; action: () => void }) => (
     <button aria-label={`+ ${p.libelle}`} title={p.libelle} onClick={p.action}>
       <Icone nom={p.nom} />
-      <span>{p.libelle}</span>
+      <span class="long">{p.libelle}</span>
+      <span class="court">{p.court ?? p.libelle}</span>
     </button>
   );
   const Historique = () => (
@@ -743,8 +758,13 @@ export default function Canvas(props: {
           </Show>
           <NotifierAgent sync={sync} agents={props.agents} />
           <MenuBouton icone="points" libelle="Options du canevas">
-            {() => (
+            {(fermer) => (
               <>
+                <Show when={!doigt()}>
+                  <button class="menu-ligne" onClick={() => (fermer(), setAide(true))}>
+                    Raccourcis clavier
+                  </button>
+                </Show>
                 <fieldset class="reseau-cartes">
                   <legend class="etiquette">Réseau des cartes</legend>
                   <For each={[{ valeur: "", libelle: "hérité" }, ...MODES_RESEAU_CARTES]}>
@@ -820,6 +840,7 @@ export default function Canvas(props: {
                       else if (!choisis().includes(id)) select(id);
                     }}
                     onSeul={() => select(id)}
+                    onZoomer={() => zoomerSur([id])}
                     groupe={choisis}
                     onSupprimer={() => supprimer([id])}
                     onEnter={props.onNavigate}
@@ -944,7 +965,7 @@ export default function Canvas(props: {
                   <Outil nom="code" libelle="Code" action={voirCode} />
                 </Show>
                 <Outil nom="flux" libelle="Flux" action={ouvrirFlux} />
-                <Outil nom="sousCanevas" libelle="Sous-canevas" action={addSubcanvas} />
+                <Outil nom="sousCanevas" libelle="Sous-canevas" court="Canevas" action={addSubcanvas} />
                 {demandable()}
               </div>
               <Show when={etroite()}>
@@ -985,6 +1006,9 @@ export default function Canvas(props: {
       </div>
       <Show when={menu()} keyed>
         {(m) => <MenuCanevas {...m} onClose={() => setMenu(null)} />}
+      </Show>
+      <Show when={aide()}>
+        <Raccourcis onClose={() => setAide(false)} />
       </Show>
       <Show when={bibliotheque()}>
         <Bibliotheque
@@ -1100,6 +1124,8 @@ function Element(props: {
   onSelect: (ajouter: boolean) => void;
   /** Le choisir, lui seul. */
   onSeul: () => void;
+  /** Remplir la vue avec lui. */
+  onZoomer: () => void;
   /** Tous les éléments choisis. */
   groupe: () => string[];
   onSupprimer: () => void;
@@ -1170,7 +1196,14 @@ function Element(props: {
     <div
       class="handle"
       onPointerDown={(e) => drag(e, "move")}
-      onDblClick={() => el().target && props.onEnter(el().target!)}
+      onDblClick={(e) => {
+        // De près, le double-clic choisit un mot du titre ; de loin, le titre ne se lit plus.
+        const garde = props.zoom < TITRE_LISIBLE ? "button, .menu-volet" : "input, button, .menu-volet";
+        if (props.agrandie || (e.target as Element).closest(garde)) return;
+        (document.activeElement as HTMLElement | null)?.blur();
+        if (el().target) props.onEnter(el().target!);
+        else props.onZoomer();
+      }}
     >
       <Icone nom={iconeDe(el())} taille={16} />
       <Show when={el().kind === "carte"} fallback={<span class="etiquette">{TYPES[el().kind] ?? TYPES.note}</span>}>
@@ -1346,6 +1379,8 @@ function Element(props: {
                 value={el().text}
                 placeholder="Écris une idée, une question, une hypothèse…"
                 onInput={(e) => setText(e.currentTarget.value)}
+                // Relue, une note longue se montre par son début.
+                onBlur={(e) => (e.currentTarget.scrollTop = 0)}
               />
             }
           >

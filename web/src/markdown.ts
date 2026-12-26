@@ -178,6 +178,10 @@ function liste(lines: string[], i: number, premiere: RegExpExecArray): { items: 
   return { items, suite: i };
 }
 
+/** La typographie française, à l'affichage seulement : « Code » ne se coupe
+ * pas après son guillemet. Même longueur : les places dans le texte restent. */
+export const insecables = (s: string): string => s.replace(/(?<=«) | (?=»|[:;!?](?:\s|$))/g, "\u00a0");
+
 const CODE = /`([^`\n]+)`/y;
 const GRAS = /\*\*(?=\S)([\s\S]+?)\*\*/y;
 const ITALIQUE = /\*(?=[^\s*])([^*]+?)\*/y;

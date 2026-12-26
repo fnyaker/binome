@@ -4,7 +4,8 @@ import { For, Show, createSignal } from "solid-js";
 
 import { type ModeleInfo, api } from "../api";
 import { errorText } from "../dossiers";
-import { iconeModele, parNiveau } from "../modeles";
+import { doigt } from "../ecran";
+import { chercherModeles, iconeModele, parNiveau } from "../modeles";
 import Icone from "./Icone";
 import Modal from "./Modal";
 
@@ -18,6 +19,8 @@ export default function Bibliotheque(props: {
   const [erreur, setErreur] = createSignal<string | null>(null);
   // Effacer un modèle ne se rattrape pas : le bouton demande une seconde fois.
   const [aEffacer, setAEffacer] = createSignal<ModeleInfo | null>(null);
+  const [cherche, setCherche] = createSignal("");
+  const trouves = () => parNiveau(chercherModeles(props.modeles, cherche()));
   const [occupe, setOccupe] = createSignal(false);
   const agir = async (f: () => Promise<unknown>) => {
     setErreur(null);
@@ -38,12 +41,28 @@ export default function Bibliotheque(props: {
   };
   return (
     <Modal title="Modèles" wide onClose={props.onClose}>
+      <input
+        type="search"
+        class="bibliotheque-cherche"
+        aria-label="Chercher un modèle"
+        placeholder="Chercher un modèle"
+        // Au doigt, le clavier couvrirait les modèles.
+        autofocus={!doigt()}
+        value={cherche()}
+        onInput={(e) => setCherche(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          const premier = trouves()[0]?.modeles[0];
+          if (e.key !== "Enter" || !cherche().trim() || !premier || occupe()) return;
+          e.preventDefault();
+          void agir(() => props.onPoser(premier));
+        }}
+      />
       <Show when={erreur()}>
         <p class="error" role="alert">
           {erreur()}
         </p>
       </Show>
-      <For each={parNiveau(props.modeles)}>
+      <For each={trouves()} fallback={<p class="muted" role="status">Aucun modèle ne correspond.</p>}>
         {(g) => (
           <section class="bibliotheque">
             <h3 class="etiquette">{g.titre}</h3>
