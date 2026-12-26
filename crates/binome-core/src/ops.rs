@@ -6,8 +6,9 @@
 
 use loro::{LoroDoc, LoroMap, LoroText, LoroValue, ValueOrContainer};
 
+use crate::places::Boite;
 use crate::schema::{self, kind};
-use crate::{CoreError, Result, new_id};
+use crate::{CoreError, Result, cadres, new_id};
 
 /// Prépare un document vide : métadonnées et canevas principal.
 pub fn init_project(doc: &LoroDoc, name: &str) -> Result<()> {
@@ -101,6 +102,8 @@ pub fn create_element(
     e.insert("h", h)?;
     let t = e.insert_container("text", LoroText::new())?;
     t.insert(0, text)?;
+    // Posé dans un cadre, il en fait partie.
+    cadres::rejoindre(doc, &id)?;
     Ok(id)
 }
 
@@ -184,6 +187,16 @@ pub struct ElementInfo {
     pub text: String,
     /// Le canevas qu'ouvre un portail.
     pub target: Option<String>,
+    /// Le cadre où il est (voir [`crate::cadres`]).
+    pub cadre: Option<String>,
+    /// Un cadre qui ne montre que son titre.
+    pub plie: bool,
+}
+
+impl ElementInfo {
+    pub fn boite(&self) -> Boite {
+        (self.x, self.y, self.w, self.h)
+    }
 }
 
 pub fn element_info(doc: &LoroDoc, id: &str) -> Result<ElementInfo> {
@@ -198,6 +211,8 @@ pub fn element_info(doc: &LoroDoc, id: &str) -> Result<ElementInfo> {
         h: number_of(&e, "h"),
         text: element_text(doc, id)?.to_string(),
         target: string_of(&e, "target"),
+        cadre: cadres::cadre_de(doc, &e),
+        plie: cadres::est_plie(&e),
     })
 }
 
@@ -292,7 +307,7 @@ pub(crate) fn string_of(map: &LoroMap, key: &str) -> Option<String> {
 }
 
 /// Un nombre du document (les clients peuvent l'écrire en entier ou en décimal).
-fn number_of(map: &LoroMap, key: &str) -> f64 {
+pub(crate) fn number_of(map: &LoroMap, key: &str) -> f64 {
     match map.get(key) {
         Some(ValueOrContainer::Value(LoroValue::Double(n))) => n,
         Some(ValueOrContainer::Value(LoroValue::I64(n))) => n as f64,
@@ -485,6 +500,8 @@ mod tests {
                 h: 40.0,
                 text: "salut\nle monde".into(),
                 target: None,
+                cadre: None,
+                plie: false,
             }
         );
         let (sub, portal) =

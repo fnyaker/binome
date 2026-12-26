@@ -9,6 +9,7 @@
 //! - le **protocole** échangé sur le WebSocket.
 
 pub mod bus;
+pub mod cadres;
 pub mod cartes;
 pub mod changes;
 pub mod fichiers;
