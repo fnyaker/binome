@@ -331,11 +331,14 @@ impl AppState {
             }
             Err(e) => tracing::warn!("réglages illisibles, valeurs par défaut : {e}"),
         }
-        match self.store().purge_trash(time::Duration::days(30)) {
-            Ok(0) => {}
-            Ok(n) => tracing::info!(projets = n, "corbeille vidée"),
-            Err(e) => tracing::warn!("corbeille : {e}"),
-        }
+        // À côté : un trousseau verrouillé peut faire attendre.
+        let s = self.clone();
+        tokio::spawn(async move {
+            loop {
+                s.vider_corbeille().await;
+                tokio::time::sleep(PERIODE_CORBEILLE).await;
+            }
+        });
         // Un flux peut partir seul (à une heure, à un fichier changé) : son
         // projet est ouvert même si personne ne le regarde.
         for p in self.store().list_projects().unwrap_or_default() {
@@ -423,6 +426,9 @@ impl AppState {
         }
     }
 }
+
+/// La corbeille est regardée au lancement, puis une fois par jour.
+const PERIODE_CORBEILLE: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
 
 pub fn router(state: AppState) -> Router {
     let protected = Router::new()

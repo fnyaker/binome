@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::permissions::Famille;
 use crate::reseau::NetworkMode;
 use crate::secours::Secours;
 use crate::settings::{
@@ -196,6 +197,14 @@ pub struct Overrides {
     /// Une catégorie absente hérite.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub approvals: BTreeMap<ApprovalKind, ApprovalMode>,
+    /// Familles d'outils retirées, commandes interdites ou toujours demandées :
+    /// chaque liste se remplace d'un bloc (voir [`crate::permissions`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools_off: Option<Vec<Famille>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command_block: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command_ask: Option<Vec<String>>,
     /// Mode du réseau des conteneurs (voir [`crate::reseau`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub network: Option<NetworkMode>,
@@ -341,6 +350,9 @@ pub struct Effective {
     pub cpus: Limit,
     pub memory: Limit,
     approvals: BTreeMap<ApprovalKind, ApprovalMode>,
+    pub tools_off: Vec<Famille>,
+    pub command_block: Vec<String>,
+    pub command_ask: Vec<String>,
     pub network: NetworkMode,
     pub network_lists: Vec<String>,
     pub network_allow: Vec<String>,
@@ -444,6 +456,21 @@ impl Settings {
             cpus: value(&self.cpus, &project.cpus, agent.map(|a| &a.cpus)),
             memory: value(&self.memory, &project.memory, agent.map(|a| &a.memory)),
             approvals,
+            tools_off: value(
+                &self.tools_off,
+                &project.tools_off,
+                agent.map(|a| &a.tools_off),
+            ),
+            command_block: value(
+                &self.command_block,
+                &project.command_block,
+                agent.map(|a| &a.command_block),
+            ),
+            command_ask: value(
+                &self.command_ask,
+                &project.command_ask,
+                agent.map(|a| &a.command_ask),
+            ),
             network: value(&self.network, &project.network, agent.map(|a| &a.network)),
             network_lists: value(
                 &self.network_lists,
