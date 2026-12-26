@@ -531,7 +531,9 @@ mod tests {
         );
         let salle = etat.room(&id).unwrap();
         let lancees = ["a", "b"].map(|nom| salle.lancer_recette(nom, None).unwrap());
-        etat.eteindre_recettes().await;
+        // Une borne : sans arrêt, on attendrait la fin des cinq minutes.
+        let fin = tokio::time::timeout(Duration::from_secs(20), etat.eteindre_recettes());
+        assert!(fin.await.is_ok(), "les recettes tournent encore");
         assert_eq!(lancees.map(|e| e.etat()), [Etat::Arretee; 2]);
     }
 
