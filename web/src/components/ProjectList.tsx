@@ -9,6 +9,7 @@ import HarnessPanel from "./HarnessPanel";
 import Icone from "./Icone";
 import ImporterProjet from "./ImporterProjet";
 import NouveauProjet from "./NouveauProjet";
+import { Cloche, FenetreNouvelles, allerVoir } from "./Nouvelles";
 import { BoutonPalette, reglagesApplication } from "./Palette";
 import SettingsDialog from "./SettingsDialog";
 
@@ -19,13 +20,14 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
   /** Le réglage à montrer en ouvrant les réglages, ou aucun en particulier ; `null` : fermés. */
   const [reglages, setReglages] = createSignal<{ montrer?: string } | null>(null);
   const [deleting, setDeleting] = createSignal<ProjectInfo | null>(null);
+  const [nouvelles, setNouvelles] = createSignal(false);
   const [avecModele, setAvecModele] = createSignal(false);
   const [importer, setImporter] = createSignal(false);
   const [echec, setEchec] = createSignal<string | null>(null);
 
   let champNom!: HTMLInputElement;
   offrir({
-    gestes: { nouveauProjet: () => champNom.focus(), projetModele: () => setAvecModele(true), importer: () => setImporter(true), reglages: () => setReglages({}) },
+    gestes: { nouveauProjet: () => champNom.focus(), projetModele: () => setAvecModele(true), importer: () => setImporter(true), nouvelles: () => setNouvelles(true), reglages: () => setReglages({}) },
     autres: () => reglagesApplication((montrer) => setReglages({ montrer })),
   });
 
@@ -44,6 +46,7 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
       <header>
         <h1>Binome</h1>
         <BoutonPalette />
+        <Cloche onOuvrir={() => setNouvelles(true)} />
         <button class="ghost settings-button" title="Réglages" onClick={() => setReglages({})}>
           <Icone nom="reglages" />
           Réglages
@@ -144,6 +147,9 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
       </Show>
       <Show when={reglages()}>
         {(r) => <SettingsDialog montrer={r().montrer} onClose={() => setReglages(null)} />}
+      </Show>
+      <Show when={nouvelles()}>
+        <FenetreNouvelles onAller={allerVoir} onClose={() => setNouvelles(false)} />
       </Show>
       <Show when={deleting()} keyed>
         {(p) => (

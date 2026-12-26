@@ -37,6 +37,7 @@ export const ACTIONS = [
   { id: "retablir", nom: "Rétablir", groupe: "Partout", icone: "retablir", mots: "refaire", touches: "Ctrl+Maj+Z" },
   { id: "reglages", nom: "Réglages", groupe: "Partout", icone: "reglages", mots: "options préférences configurer" },
   { id: "reglagesProjet", nom: "Réglages du projet", groupe: "Partout", icone: "reglages", mots: "options agents configurer" },
+  { id: "nouvelles", nom: "Notifications", groupe: "Partout", icone: "cloche", mots: "nouveautés attente échec absence résumé statistiques" },
   { id: "audit", nom: "Journal d'audit", groupe: "Partout", icone: "journal", mots: "historique commandes agents" },
   { id: "projets", nom: "Revenir à la liste des projets", groupe: "Partout", icone: "retour", mots: "accueil quitter fermer" },
   { id: "nouveauProjet", nom: "Nouveau projet", groupe: "Partout", icone: "plus", mots: "créer ajouter" },

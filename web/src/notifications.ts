@@ -114,12 +114,13 @@ export const attentesFlux = (recits: Recit[], fiches: Fiche[]): Avis[] => [
 /** Les avis de `apres` qui n'étaient pas dans `avant`. */
 export const nouveaux = (avant: Avis[], apres: Avis[]): Avis[] => apres.filter((a) => !avant.some((b) => b.etiquette === a.etiquette));
 
-/** Montre cet avis, si l'humain les a allumés et ne regarde pas la page. */
-export async function prevenir(a: Avis, projet: string, regardee: boolean): Promise<void> {
+/** Montre cet avis, si l'humain les a allumés et ne regarde pas la page.
+ * `adresse` : la page à rouvrir. */
+export async function prevenir(a: Avis, projet: string, regardee: boolean, adresse = location.pathname + location.search): Promise<void> {
   if (regardee || !notificationsActives()) return;
   // Sur téléphone, seul le service worker peut notifier ; il rouvre la page.
   const sw = await navigator.serviceWorker?.getRegistration();
-  const options = { body: a.texte, tag: a.etiquette, data: location.pathname + location.search };
+  const options = { body: a.texte, tag: a.etiquette, data: adresse };
   if (sw) await sw.showNotification(projet, options);
   else new Notification(projet, options).onclick = () => window.focus();
 }

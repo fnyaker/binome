@@ -29,6 +29,7 @@ use time::format_description::well_known::Rfc3339;
 pub mod acces;
 pub mod apercus;
 pub mod appels;
+pub mod bilan;
 pub mod bus;
 pub mod cartes;
 pub mod coffre;
@@ -632,6 +633,7 @@ impl Journal {
         conn.execute_batch(dictees::SCHEMA)?;
         conn.execute_batch(flux::SCHEMA)?;
         conn.execute_batch(flux_versions::SCHEMA)?;
+        conn.execute_batch(bilan::SCHEMA)?;
         Ok(Self { conn })
     }
 
@@ -974,7 +976,7 @@ impl Journal {
         if changed == 0 {
             return Err(StoreError::NotFound(m.id.clone()));
         }
-        Ok(())
+        self.noter_fin(&m.id, m.status)
     }
 
     /// Les `limit` derniers messages, du plus ancien au plus récent.
@@ -1025,9 +1027,15 @@ impl Journal {
     /// s'écrivait) ne se terminera jamais : on le passe en erreur.
     /// Renvoie le nombre de messages corrigés.
     pub fn fail_streaming_messages(&self) -> Result<usize> {
+        let en_cours = word(&MessageStatus::Streaming);
+        self.conn.execute(
+            "INSERT OR IGNORE INTO message_fins (message_id, at)
+             SELECT id, ?1 FROM messages WHERE status = ?2",
+            params![now(), en_cours],
+        )?;
         Ok(self.conn.execute(
             "UPDATE messages SET status = ?1 WHERE status = ?2",
-            params![word(&MessageStatus::Error), word(&MessageStatus::Streaming)],
+            params![word(&MessageStatus::Error), en_cours],
         )?)
     }
 

@@ -4,6 +4,7 @@ import type { Qualite } from "./qualite";
 import type { Recette, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
 import type { Diagnostic } from "./diagnostic";
+import type { DuProjet, Resume } from "./nouvelles";
 import type { Budget, Couts, Periode } from "./equipe";
 import type { Preparation } from "./tournoi";
 import type { Flux, Probleme } from "./flux/modele";
@@ -1130,6 +1131,13 @@ export const api = {
     call<JournalEntry[]>(`/api/projects/${id}/journal?limit=${limit}`),
   harnesses: () => call<Discovery>("/api/harnesses"),
   diagnostic: () => call<Diagnostic>("/api/diagnostic"),
+  notifications: () => call<DuProjet[]>("/api/notifications"),
+  /** Ce qui s'est passé depuis `depuis` (ISO), sans nos propres gestes. */
+  resume: (id: string, depuis?: string) => {
+    const { id: moi, name } = localActor();
+    const q = new URLSearchParams({ moi, nom: name, ...(depuis && { depuis }) });
+    return call<Resume>(`/api/projects/${id}/resume?${q}`);
+  },
   scanHarnesses: () => call<void>("/api/harnesses/scan", { method: "POST" }),
   connectHarness: (id: string) => call<HarnessStatus>(`/api/harnesses/${id}/connect`, { method: "POST" }),
   settings: () => call<Settings>("/api/settings"),

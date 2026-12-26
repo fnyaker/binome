@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { APPAREIL_DEFAUT, MOLETTES, TAILLES_TEXTE, VUES, appliquerTexte, ecrireAppareil, lireAppareil } from "./appareil";
+import { ABSENCES, APPAREIL_DEFAUT, MOLETTES, TAILLES_TEXTE, VUES, appliquerTexte, ecrireAppareil, lireAppareil } from "./appareil";
 
 beforeEach(() => {
   localStorage.clear();
@@ -9,8 +9,8 @@ beforeEach(() => {
 
 describe("les réglages de cet appareil", () => {
   it("sans rien d'enregistré : texte normal, le fil d'abord", () => {
-    expect(lireAppareil()).toEqual({ texte: "normale", vue: "fil", molette: "auto" });
-    expect(APPAREIL_DEFAUT).toEqual({ texte: "normale", vue: "fil", molette: "auto" });
+    expect(lireAppareil()).toEqual({ texte: "normale", vue: "fil", molette: "auto", absence: "30" });
+    expect(APPAREIL_DEFAUT).toEqual({ texte: "normale", vue: "fil", molette: "auto", absence: "30" });
   });
 
   it("propose quatre tailles de texte et trois vues", () => {
@@ -27,6 +27,15 @@ describe("les réglages de cet appareil", () => {
     ]);
   });
 
+  it("résume une absence de 30 minutes, ou de la durée choisie", () => {
+    expect(ecrireAppareil({ absence: "120" }).absence).toBe("120");
+    expect(lireAppareil().absence).toBe("120");
+    localStorage.setItem("binome.appareil", '{"absence":"7"}');
+    expect(lireAppareil().absence).toBe("30");
+    // La valeur enregistrée est la durée, en minutes.
+    for (const a of ABSENCES) expect(a.minutes).toBe(Number(a.valeur) || 0);
+  });
+
   it("laisse deviner la molette, ou la fixer", () => {
     expect(MOLETTES.map((m) => [m.valeur, m.libelle])).toEqual([
       ["auto", "Deviner"],
@@ -38,10 +47,10 @@ describe("les réglages de cet appareil", () => {
   });
 
   it("garde chaque choix dans ce navigateur, sans toucher aux autres", () => {
-    expect(ecrireAppareil({ texte: "grande" })).toEqual({ texte: "grande", vue: "fil", molette: "auto" });
-    expect(ecrireAppareil({ vue: "cartes" })).toEqual({ texte: "grande", vue: "cartes", molette: "auto" });
-    expect(lireAppareil()).toEqual({ texte: "grande", vue: "cartes", molette: "auto" });
-    expect(JSON.parse(localStorage.getItem("binome.appareil")!)).toEqual({ texte: "grande", vue: "cartes", molette: "auto" });
+    expect(ecrireAppareil({ texte: "grande" })).toEqual({ texte: "grande", vue: "fil", molette: "auto", absence: "30" });
+    expect(ecrireAppareil({ vue: "cartes" })).toEqual({ texte: "grande", vue: "cartes", molette: "auto", absence: "30" });
+    expect(lireAppareil()).toEqual({ texte: "grande", vue: "cartes", molette: "auto", absence: "30" });
+    expect(JSON.parse(localStorage.getItem("binome.appareil")!)).toEqual({ texte: "grande", vue: "cartes", molette: "auto", absence: "30" });
   });
 
   it.each(["pas du JSON", "null", "3", '{"texte":"enorme","vue":7}'])("ignore une valeur abîmée : %s", (brut) => {
@@ -51,7 +60,7 @@ describe("les réglages de cet appareil", () => {
 
   it("garde la partie valable d'une valeur à moitié abîmée", () => {
     localStorage.setItem("binome.appareil", '{"texte":"petite","vue":"autre"}');
-    expect(lireAppareil()).toEqual({ texte: "petite", vue: "fil", molette: "auto" });
+    expect(lireAppareil()).toEqual({ texte: "petite", vue: "fil", molette: "auto", absence: "30" });
   });
 
   it("pose l'échelle du texte sur la racine, et rien pour la taille normale", () => {

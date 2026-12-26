@@ -159,6 +159,10 @@ export const parAgent = (lignes: Ligne[]): Groupe[] =>
     (l) => l.agentNom,
   );
 
+/** Tous ces tours ensemble. */
+export const total = (lignes: Ligne[]): Somme =>
+  regrouper(lignes, () => "", () => "")[0]?.somme ?? { tours: 0, entree: 0, sortie: 0, cache: 0, estimes: 0, cout: 0, sansCout: 0, dureeMs: 0 };
+
 export const parModele = (lignes: Ligne[], harness: (id: string) => string): Groupe[] =>
   regrouper(
     lignes,

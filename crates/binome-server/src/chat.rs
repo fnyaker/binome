@@ -65,6 +65,7 @@ pub(crate) mod recettes;
 mod remise;
 pub(crate) use remise::Poste;
 mod reseau;
+pub(crate) mod resume;
 pub(crate) mod risques;
 pub(crate) mod roles;
 pub(crate) mod securite;

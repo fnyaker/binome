@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount, untrack } from "solid-js";
+import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 
 import { offrir } from "../actions";
 import { contextFromSelection, ContextItem } from "../chat";
@@ -24,14 +24,16 @@ import { regrouper } from "../quand";
 import { cleLieu, entreesReglages, lieuxDuProjet, noterEndroit } from "../palette";
 import { RUBRIQUES_PROJET } from "../rubriques";
 import { ProjectSync } from "../sync";
-import { type AvisAttendu, avisAttendus } from "../apercu";
+import { type AvisAttendu, apercuDe, avisAttendus } from "../apercu";
 import { placeLibre as placeAuBord } from "../captures";
 import { estCarteFlux, listerFlux } from "../flux/modele";
 import { vouloirFlux } from "../flux/voulu";
+import { type Ou, cible, relireCentre, setCible } from "../nouvelles";
 import { type Avis, attentesFlux, avisNouveaux, creerGuet, nouveaux, prevenir } from "../notifications";
 import Icone from "./Icone";
 import Modal from "./Modal";
 import JournalAudit from "./JournalAudit";
+import { Cloche, FenetreNouvelles, Retour, allerVoir } from "./Nouvelles";
 import CartesTelephone from "./CartesTelephone";
 import ChatPanel, { AvisCard, PermissionCard } from "./ChatPanel";
 import { ContexteDialog, JaugeContexte } from "./ContexteAgent";
@@ -48,6 +50,8 @@ import { definirAccents } from "../theme/accent";
 
 /** En dessous, la conversation s'ouvre à la demande : le canevas garde sa place. */
 const FIL_OUVERT = 1000;
+/** Les fenêtres de l'application ; « resume » : les notifications, au résumé du projet. */
+type Fenetre = "settings" | "project" | "audit" | "avis" | "resume";
 /** À partir d'ici, un document a sa colonne à côté du canevas (projet.css). */
 const QUATRE_COLONNES = 1440;
 
@@ -96,10 +100,10 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   };
   /** Le réglage que montrent les réglages en s'ouvrant. */
   const [aMontrer, setAMontrer] = createSignal<string>();
-  const [dialog, setDialog] = createSignal<"settings" | "project" | "audit" | null>(null);
+  const [dialog, setDialog] = createSignal<Fenetre | null>(null);
   const fermerFenetre = () => (setDialog(null), setAMontrer(undefined));
   /** Une fenêtre ouverte depuis le panneau du téléphone prend sa place. */
-  const ouvrirFenetre = (d: "settings" | "project" | "audit") => {
+  const ouvrirFenetre = (d: Fenetre) => {
     if (panneau()) couches.fermer(() => setDialog(d));
     else setDialog(d);
   };
@@ -299,6 +303,36 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     for (const a of avisNouveaux(avisVus, avis())) signaler(a);
     avisVus = avis();
   });
+  /** Là où mène une ligne des notifications. */
+  const allerNouvelle = ({ t, id }: Ou) => {
+    if (t === "message") return liaison.aller({ t, id });
+    if (t === "agent") return void ouvrirEquipe();
+    if (t === "flux") return void voirFlux(id);
+    if (t === "code") return void ouvrirCarte(() => carteCode(st.elements, currentCanvas()) ?? poserModele("code"));
+    if (t === "apercu") {
+      const montre = Object.keys(st.elements).find((c) => apercuDe(st.elements[c]) === id);
+      return void ouvrirCarte(() => montre ?? poserModele("apercu", { parametres: { recette: id } }));
+    }
+    if (!st.elements[id]) return void setEchecOuvrir({ titre: "Cette carte n'est plus là", texte: "Elle a été supprimée depuis." });
+    liaison.aller({ t, id });
+  };
+  createEffect(() => {
+    const c = cible();
+    if (!sync.ready() || c?.projet !== props.projectId) return;
+    setCible(null);
+    untrack(() => allerNouvelle(c.ou));
+  });
+  // La cloche suit tout de suite ce que le projet ouvert attend.
+  createEffect(
+    on(
+      () => sync.chat().permissions.length + avis().length + attentes().length,
+      () => {
+        const bientot = setTimeout(() => void relireCentre(api.notifications, () => props.projectId), 500);
+        onCleanup(() => clearTimeout(bientot));
+      },
+      { defer: true },
+    ),
+  );
   // Le titre de l'onglet : le projet, et combien de choses attendent.
   createEffect(() => {
     const aVoir = nonLus() + sync.chat().permissions.length + avis().length + attentes().length;
@@ -425,6 +459,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       reglages: () => ouvrirFenetre("settings"),
       reglagesProjet: { si: () => !!info(), agir: () => ouvrirFenetre("project") },
       audit: () => ouvrirFenetre("audit"),
+      nouvelles: () => ouvrirFenetre("avis"),
       projets: () => props.onLeave(),
       equipe: { si: () => !enRevue(), agir: () => void ouvrirEquipe() },
       document: { si: () => sync.ready() && !sync.readOnly() && sections().length > 0, agir: () => addDocument(sections()[0][0]) },
@@ -497,6 +532,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
               {sync.status() === "connecting" ? "Connexion…" : "Hors ligne"}
             </span>
           </Show>
+          <Cloche onOuvrir={() => ouvrirFenetre("avis")} />
           <BoutonPalette court />
         </header>
       </Show>
@@ -510,7 +546,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
               <Icone nom="retour" />
               Projets
             </button>
-            <Show when={etroite()}>
+            <Show when={etroite()} fallback={<Cloche onOuvrir={() => ouvrirFenetre("avis")} />}>
               <button ref={fermerPanneau} class="icon fermer-panneau" aria-label="Fermer le panneau" onClick={() => couches.fermer()}>
                 <Icone nom="fermer" />
               </button>
@@ -825,6 +861,15 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           />
         )}
       </Show>
+      <Show when={dialog() === "avis" || dialog() === "resume"}>
+        <FenetreNouvelles
+          projet={props.projectId}
+          vue={dialog() as "avis" | "resume"}
+          onAller={(projet, ou) => (setDialog(null), allerVoir(projet, ou))}
+          onClose={() => setDialog(null)}
+        />
+      </Show>
+      <Retour projet={props.projectId} onVoir={() => ouvrirFenetre("resume")} />
       <Show when={dialog() === "audit"}>
         <JournalAudit projectId={props.projectId} agents={info()?.agents ?? []} onClose={() => setDialog(null)} />
       </Show>
