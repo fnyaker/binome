@@ -484,6 +484,7 @@ pub fn router(state: AppState) -> Router {
             "/api/projects/{id}/approbations",
             get(approbations::lister).delete(approbations::oublier),
         )
+        .route("/api/projects/{id}/risques", get(chat::risques::lister))
         .route("/api/projects/{id}/handoffs", get(handoffs))
         .route(
             "/api/projects/{id}/handoffs/{passation}/repartir",

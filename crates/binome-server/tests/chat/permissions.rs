@@ -319,3 +319,37 @@ async fn the_audit_log_names_the_files_a_harness_tool_touches() {
     assert_eq!(audit[0]["agentName"], "Assistant");
     assert_ne!(audit[0]["detail"], "");
 }
+
+// --- Cumul dangereux ----------------------------------------------------------------
+
+#[tokio::test]
+async fn an_agent_that_can_leak_what_it_sees_is_reported() {
+    let e = env(two_agents()).await;
+    let risques = async || -> Value {
+        http()
+            .get(format!(
+                "http://{}/api/projects/{}/risques",
+                e.host, e.project
+            ))
+            .header("x-binome-token", TOKEN)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap()
+    };
+    assert_eq!(risques().await, json!([]), "rien de privé");
+    e.memory_vault();
+    let corps =
+        json!({ "project": e.project, "name": "JETON", "value": "abcdefgh", "agents": ["a2"] });
+    e.secrets(reqwest::Method::PUT, corps).await;
+    let vus = risques().await;
+    assert_eq!(vus.as_array().unwrap().len(), 1, "{vus}");
+    assert_eq!(vus[0]["agentId"], "a2");
+    let constat = vus[0]["constat"].as_str().unwrap();
+    assert!(
+        constat.contains("Données privées : secrets JETON."),
+        "{constat}"
+    );
+}
