@@ -3,7 +3,7 @@
 // `chat::contexte` côté moteur (voir docs/contexte.md).
 
 import type { Handoff, ModelContext, Overrides, Settings } from "./api";
-import type { AgentContext, HarnessCommand } from "./chat";
+import type { AgentContext, AgentState, HarnessCommand } from "./chat";
 import { type Fiche, declencheursDe, entreeDe, identifiant } from "./flux/modele";
 import { type Niveau, herite } from "./heritage";
 
@@ -30,6 +30,11 @@ export interface Jauge {
   /** L'infobulle. */
   titre: string;
 }
+
+/** Ce que dit la jauge sans mesure : au premier tour, l'agent travaille déjà
+ * et ses chiffres viennent avec sa réponse. */
+export const sansMesure = (etat: AgentState | undefined): string =>
+  etat === "starting" || etat === "thinking" || etat === "waiting" ? "premier tour…" : "pas de session";
 
 /** La jauge d'un contexte ; aucune session : rien. */
 export function jauge(c: AgentContext | null | undefined): Jauge | null {
@@ -147,13 +152,13 @@ export function lireNombre(texte: string, cle: keyof typeof BORNES): number | nu
   return Number.isInteger(n) && BORNES[cle](n) ? n : undefined;
 }
 
-const RAISONS = { threshold: "seuil atteint", command: "à ta demande", harness: "compacté seul par le harness" };
+const RAISONS = { threshold: "seuil atteint", command: "à ta demande", harness: "compacté seul par le harness", snapshot: "instantané" };
 const VOIES = { harness: "/compact du harness", session: "session neuve" };
 
 /** Une ligne qui décrit un résumé de passation. */
 export function libelleHandoff(h: Pick<Handoff, "reason" | "way" | "used" | "max">): string {
   const parts = [RAISONS[h.reason]];
-  if (h.reason !== "harness") parts.push(VOIES[h.way]);
+  if (h.reason !== "harness" && h.reason !== "snapshot") parts.push(VOIES[h.way]);
   parts.push(`${jetons(h.used)}${h.max === null ? "" : ` / ${jetons(h.max)}`} jetons`);
   return parts.join(" · ");
 }

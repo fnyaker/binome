@@ -13,7 +13,8 @@ modèle, effort). Le premier agent du projet est l'agent par défaut.
      des espaces, on prend la correspondance la plus longue) ou `@tous` ;
   2. ou il vient d'un humain dans le fil sans aucune mention → agent par défaut.
   L'auteur ne reçoit jamais son propre message. Un agent absent du projet ou
-  dont le harness est désactivé/introuvable : message système d'erreur.
+  dont le harness est désactivé/introuvable : message système d'erreur (relances
+  et modèles de secours : [pannes.md](pannes.md)).
 - **Réponse** : au début d'un tour, le moteur crée un message de l'agent
   (`status: "streaming"`) dans le canal de la demande ; les morceaux arrivent en
   direct ; à la fin il passe à `done` (ou `cancelled` / `error`) puis suit les

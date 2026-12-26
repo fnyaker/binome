@@ -40,6 +40,9 @@ test("un agent crée un sous-agent à partir d'un dupliquable", async ({ page })
   // Le sous-agent apparaît en direct dans la barre latérale.
   const sous = page.locator(".project-agents li", { hasText: "Assistant 2" });
   await expect(sous.locator(".subagent")).toContainText("sous-agent de Critique");
+  // Son nom se lit en entier, sur une ligne.
+  const largeur = await sous.locator(".agent-name").evaluate((e) => [e.scrollWidth - e.clientWidth, e.getClientRects().length]);
+  expect(largeur).toEqual([0, 1]);
 
   // Critique le tue : il disparaît de la barre latérale.
   await page.locator('textarea[aria-label="Message"]').fill(

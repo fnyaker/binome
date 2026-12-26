@@ -418,7 +418,16 @@ async fn an_opening_that_fails_leaves_no_port_open() {
     let (_, etat) = l.pc("PUT", "", voulu).await;
     assert_eq!(etat["adresse"], Value::Null);
     assert!(etat["erreur"].is_string(), "{etat}");
-    let premier = TcpListener::bind(("127.0.0.1", l.cartes + 1)).await;
+    // Un programme lancé par un autre test retient le port jusqu'à ce qu'il
+    // démarre pour de bon : on insiste, comme le moteur (`acces::attacher`).
+    let mut premier = TcpListener::bind(("127.0.0.1", l.cartes + 1)).await;
+    for _ in 0..50 {
+        if premier.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        premier = TcpListener::bind(("127.0.0.1", l.cartes + 1)).await;
+    }
     assert!(premier.is_ok(), "{premier:?}");
     drop((pris, premier));
     l.activer().await;

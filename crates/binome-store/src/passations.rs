@@ -17,6 +17,8 @@ pub enum HandoffReason {
     Command,
     /// Le harness a compacté seul.
     Harness,
+    /// Un instantané demandé par l'humain : la session continue.
+    Snapshot,
 }
 
 /// Comment le contexte a été compacté.
@@ -107,6 +109,14 @@ impl Journal {
             ],
         )?;
         Ok(handoff)
+    }
+
+    /// Un résumé par son id.
+    pub fn handoff(&self, id: &str) -> Result<Option<Handoff>> {
+        Ok(self
+            .handoffs(None, MAX_LIMIT)?
+            .into_iter()
+            .find(|h| h.id == id))
     }
 
     /// Les résumés de passation (d'un agent, ou de tous), le plus récent
@@ -211,6 +221,8 @@ mod tests {
         assert_eq!(j.handoffs(None, 1).unwrap(), std::slice::from_ref(&third));
         assert_eq!(j.handoffs(None, 0).unwrap(), [third], "au moins un");
         assert!(j.handoffs(Some("a9"), 10).unwrap().is_empty());
+        assert_eq!(j.handoff(&second.id).unwrap(), Some(second));
+        assert_eq!(j.handoff("absent").unwrap(), None);
     }
 
     #[test]

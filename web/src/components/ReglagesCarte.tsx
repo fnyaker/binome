@@ -6,7 +6,7 @@ import { For, Index, Show, createMemo, createResource, createSignal } from "soli
 import { type ModeleInfo, type Parametre, api } from "../api";
 import { dire, libelleSujet, liensDe, sujetsDuProjet } from "../cartes/echanges";
 import { errorText } from "../dossiers";
-import { deplacer, ligneNeuve, modeleDe, valeurDe } from "../modeles";
+import { deplacer, ligneNeuve, modeleDe, montre, valeurDe } from "../modeles";
 import type { AgentNomme } from "../notifier";
 import type { ProjectSync } from "../sync";
 import Icone from "./Icone";
@@ -52,18 +52,22 @@ function Champ(props: {
   /** Le nom lu par un lecteur d'écran (le libellé seul ne suffit pas dans une liste). */
   nom: string;
   agents: AgentNomme[];
+  roles: string[];
   onChange: (v: unknown) => void;
 }) {
-  const choix = () =>
-    props.p.sorte === "agent"
-      ? [
-          { valeur: "", libelle: "celui de la carte" },
-          ...props.agents.map((a) => ({ valeur: a.name, libelle: a.name })),
-        ]
-      : (props.p.choix ?? []);
+  const nommes = (vide: string, noms: string[]) => {
+    // Un nom effacé depuis reste montré : sinon la liste dirait autre chose que la carte.
+    const garde = typeof props.valeur === "string" && props.valeur && !noms.includes(props.valeur) ? [props.valeur] : [];
+    return [{ valeur: "", libelle: vide }, ...[...noms, ...garde].map((n) => ({ valeur: n, libelle: n }))];
+  };
+  const choix = () => {
+    if (props.p.sorte === "agent") return nommes("celui de la carte", props.agents.map((a) => a.name));
+    if (props.p.sorte === "role") return nommes("tous les agents", props.roles);
+    return props.p.choix ?? [];
+  };
   return (
     <Show
-      when={props.p.sorte === "choix" || props.p.sorte === "agent"}
+      when={["choix", "agent", "role"].includes(props.p.sorte)}
       fallback={
         <Show
           when={props.p.sorte === "case"}
@@ -107,7 +111,7 @@ function Champ(props: {
 }
 
 /** Un paramètre « liste » : une ligne par élément, à ajouter, ranger, retirer. */
-function Lignes(props: { p: Parametre; valeur: Valeurs[]; agents: AgentNomme[]; onChange: (v: Valeurs[]) => void }) {
+function Lignes(props: { p: Parametre; valeur: Valeurs[]; agents: AgentNomme[]; roles: string[]; onChange: (v: Valeurs[]) => void }) {
   const champs = () => props.p.champs ?? [];
   const changer = (i: number, nom: string, v: unknown) =>
     props.onChange(props.valeur.map((l, j) => (i === j ? { ...l, [nom]: v } : l)));
@@ -119,16 +123,19 @@ function Lignes(props: { p: Parametre; valeur: Valeurs[]; agents: AgentNomme[]; 
           <div class="param-ligne">
             <For each={champs()}>
               {(c) => (
-                <label class="param">
-                  <span>{c.libelle}</span>
-                  <Champ
-                    p={c}
-                    nom={`${c.libelle}, ligne ${i + 1}`}
-                    valeur={valeurDe(c, ligne())}
-                    agents={props.agents}
-                    onChange={(v) => changer(i, c.nom, v)}
-                  />
-                </label>
+                <Show when={montre(c, champs(), ligne())}>
+                  <label class="param" title={c.aide}>
+                    <span>{c.libelle}</span>
+                    <Champ
+                      p={c}
+                      nom={`${c.libelle}, ligne ${i + 1}`}
+                      valeur={valeurDe(c, ligne())}
+                      agents={props.agents}
+                      roles={props.roles}
+                      onChange={(v) => changer(i, c.nom, v)}
+                    />
+                  </label>
+                </Show>
               )}
             </For>
             <span class="param-gestes">
@@ -173,6 +180,8 @@ export default function ReglagesCarte(props: {
   const el = () => props.sync.state.elements[props.id];
   const lien = () => el()?.modele;
   const modele = () => modeleDe(lien(), props.modeles);
+  const [reglages] = createResource(() => api.settings().catch(() => null));
+  const roles = () => (reglages.latest?.roles ?? []).map((r) => r.name);
   const sujets = createMemo(() => sujetsDuProjet(props.sync.state.elements));
   const echanges = createMemo(() => liensDe(props.sync.state.elements, props.id));
   const enRetard = () => (modele()?.version ?? 0) > (lien()?.version ?? 0);
@@ -273,6 +282,7 @@ export default function ReglagesCarte(props: {
                               nom={p.libelle}
                               valeur={valeurDe(p, valeurs())}
                               agents={props.agents}
+                              roles={roles()}
                               onChange={(v) => regler(p.nom, v)}
                             />
                           }
@@ -293,6 +303,7 @@ export default function ReglagesCarte(props: {
                       p={p}
                       valeur={valeurDe(p, valeurs()) as Valeurs[]}
                       agents={props.agents}
+                      roles={roles()}
                       onChange={(v) => regler(p.nom, v)}
                     />
                   </Show>

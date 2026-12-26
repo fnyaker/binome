@@ -70,7 +70,7 @@ dans les sauvegardes.
   La proposition garde son état (en attente, appliquée, refusée, retirée). En conflit avec
   ce qui a changé depuis, elle reste en attente et l'agent sait pourquoi. Appliquée, c'est une
   version au nom de l'humain.
-- **Outils des agents.** `fichiers_modifies_par_humain` (la liste donnée au début du tour),
+- **Outils des agents.** `reserver_fichier` et `liberer_fichier` (voir [reserves.md](reserves.md)), `fichiers_modifies_par_humain` (la liste donnée au début du tour),
   `propositions` (celles qui attendent sa réponse), `repondre_proposition`.
 - **Revoir.** Dans une différence, chaque bloc se garde ou se rejette ; un rejet remet
   l'avant de ce bloc.

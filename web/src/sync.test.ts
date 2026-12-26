@@ -759,6 +759,23 @@ describe("conversation", () => {
     expect(recu.mock.calls).toEqual([[{ type: "code", fichiers: null, versions: true, git: true, propositions: true }]]);
   });
 
+  it("dit que les coûts ont changé, et de retour après une coupure qu'ils sont à relire", () => {
+    const { sync, ws, remote } = connected();
+    const recu = vi.fn();
+    const partir = sync.surCouts(recu);
+    ws.receive(JSON.stringify({ type: "costs" }));
+    expect(recu).toHaveBeenCalledTimes(1);
+    expect(sync.chat()).toEqual(emptyChat());
+    ws.close();
+    vi.advanceTimersByTime(500);
+    last().open();
+    last().receive(snapshot(remote));
+    expect(recu).toHaveBeenCalledTimes(2);
+    partir();
+    last().receive(JSON.stringify({ type: "costs" }));
+    expect(recu).toHaveBeenCalledTimes(2);
+  });
+
   it("annonce l'état des recettes à qui s'y abonne, jusqu'à ce qu'il parte", () => {
     const { sync, ws } = connected();
     const recu = vi.fn();

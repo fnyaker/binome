@@ -26,6 +26,7 @@ import {
 import { type CodeApi, codeApi, dejaPris, introuvable } from "../codeApi";
 import { type Plage, garderVueCode, liaisonDe, vueCodeGardee } from "../liaisonCode";
 import { nombreARelire } from "../copies";
+import { type Reserve, suivreReserves } from "../reserves";
 import type { AgentNomme } from "../notifier";
 import type { ProjectSync } from "../sync";
 import ActionsCarte from "./ActionsCarte";
@@ -133,6 +134,8 @@ export interface ContexteCode extends ContexteEdition {
   sansHistorique: () => boolean;
   /** Les copies de travail des agents, si le projet en donne, et où ça se règle. */
   copies: SuiviCopies;
+  /** Ce que les agents ont réservé (docs/reserves.md). */
+  reserves: () => Reserve[];
   enCopie: () => boolean;
   regler: (reglage: string) => void;
 }
@@ -403,6 +406,7 @@ export default function CodeVue(props: {
     if (etroit()) setContenu(null);
   };
   const copies = suivreCopies(sync, api);
+  const reserves = suivreReserves(sync).liste;
   let dernierGit: EtatGit | null = null;
   const ctx: ContexteCode = {
     sync,
@@ -450,6 +454,7 @@ export default function CodeVue(props: {
       );
     },
     copies,
+    reserves,
     enCopie: liaison.enCopie,
     regler: liaison.regler,
   };

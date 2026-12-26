@@ -515,7 +515,7 @@ fn a_declencheur(f: &Fiche, genre: impl Fn(&declencheurs::Declencheur) -> bool) 
 
 /// Une salle sans agent, pour les tests ; le dossier doit lui survivre.
 #[cfg(test)]
-fn salle_d_essai() -> (tempfile::TempDir, Arc<Room>) {
+pub(crate) fn salle_d_essai() -> (tempfile::TempDir, Arc<Room>) {
     let dossier = tempfile::tempdir().unwrap();
     let store = binome_store::Store::open(dossier.path()).unwrap();
     let projet = store.create_project("P").unwrap().id;

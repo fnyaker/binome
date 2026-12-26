@@ -212,8 +212,8 @@ pub(crate) struct Trouves {
 /// L'avant et l'après d'un fichier dans une version.
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct Paire {
-    pub(super) avant: Option<String>,
-    pub(super) apres: Option<String>,
+    pub(crate) avant: Option<String>,
+    pub(crate) apres: Option<String>,
     /// Les deux se montrent (ou n'existaient pas).
     pub(super) garde: bool,
 }

@@ -19,7 +19,10 @@ pub use doc::{
 };
 pub use livres::livres;
 pub use parametres::{Choix, Parametre, Sorte, identifiant, reporter, reprendre, verifier};
-pub use taches::{Arrivee, Taches, arrivees, taches};
+pub use taches::{
+    Arrivee, Demande, Prise, Statut, Taches, a_donner, a_une_file, arrivees, prendre, prise,
+    rendre, taches,
+};
 
 use crate::cartes::{Code, Manifest};
 use crate::fichiers::Motif;

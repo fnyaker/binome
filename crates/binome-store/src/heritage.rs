@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::reseau::NetworkMode;
+use crate::secours::Secours;
 use crate::settings::{
     ContainerPref, Knowledge, KnowledgeModel, Settings, VoiceBusy, VoiceEngine, VoiceSensitivity,
     WriteMode,
@@ -216,6 +217,24 @@ pub struct Overrides {
     /// Les options de projet qu'un agent ajoute.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_options: Option<ProjectOptions>,
+    /// Les modèles qui prennent le relais d'un agent en panne, dans l'ordre
+    /// (voir `docs/pannes.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_fallback: Option<Vec<Secours>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback_return: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness_restarts: Option<u32>,
+    /// Ce que ce niveau peut dépenser ; ne s'hérite pas, chaque niveau a le
+    /// sien (voir `docs/couts.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget: Option<crate::conso::Budget>,
+    /// % d'une limite d'abonnement où commence le mode économie (0 : jamais).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub economy_at: Option<u32>,
+    /// Il finit seul au renouvellement ; sinon l'humain le dit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub economy_resume: Option<bool>,
     /// Contexte max en jetons, pour tous les modèles (voir
     /// [`crate::contexte`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -274,6 +293,9 @@ pub struct Overrides {
     /// `docs/code.md` § 2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code_history: Option<u32>,
+    /// Minutes avant qu'un fichier réservé se libère ; projet seulement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reserve_minutes: Option<u32>,
     /// Images jointes et clips (projet seulement, voir `docs/captures.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_max_mb: Option<u32>,
@@ -326,6 +348,11 @@ pub struct Effective {
     pub browser: BrowserAccess,
     pub workspace: Workspace,
     pub project_options: ProjectOptions,
+    pub model_fallback: Vec<Secours>,
+    pub fallback_return: u32,
+    pub harness_restarts: u32,
+    pub economy_at: u32,
+    pub economy_resume: bool,
     pub observation_delay: u32,
     pub bus_rate: u32,
     /// Jamais vide.
@@ -345,6 +372,7 @@ pub struct Effective {
     pub backup_every: u32,
     pub backup_files: bool,
     pub code_history: u32,
+    pub reserve_minutes: u32,
     pub image_max_mb: u32,
     pub image_max_count: u32,
     pub clip_seconds: u32,
@@ -439,6 +467,31 @@ impl Settings {
                 agent.map(|a| &a.workspace),
             ),
             project_options,
+            model_fallback: value(
+                &self.model_fallback,
+                &project.model_fallback,
+                agent.map(|a| &a.model_fallback),
+            ),
+            fallback_return: value(
+                &self.fallback_return,
+                &project.fallback_return,
+                agent.map(|a| &a.fallback_return),
+            ),
+            harness_restarts: value(
+                &self.harness_restarts,
+                &project.harness_restarts,
+                agent.map(|a| &a.harness_restarts),
+            ),
+            economy_at: value(
+                &self.economy_at,
+                &project.economy_at,
+                agent.map(|a| &a.economy_at),
+            ),
+            economy_resume: value(
+                &self.economy_resume,
+                &project.economy_resume,
+                agent.map(|a| &a.economy_resume),
+            ),
             observation_delay: value(
                 &self.observation_delay,
                 &project.observation_delay,
@@ -482,6 +535,7 @@ impl Settings {
             backup_files: value(&self.backup_files, &project.backup_files, None),
             // Les fichiers sont ceux du projet, que tous ses agents partagent.
             code_history: value(&self.code_history, &project.code_history, None),
+            reserve_minutes: value(&self.reserve_minutes, &project.reserve_minutes, None),
             // C'est l'humain qui joint : les images sont celles du projet.
             image_max_mb: value(&self.image_max_mb, &project.image_max_mb, None),
             image_max_count: value(&self.image_max_count, &project.image_max_count, None),
@@ -531,6 +585,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("backupEvery", o.backup_every.is_some()),
         ("backupFiles", o.backup_files.is_some()),
         ("codeHistory", o.code_history.is_some()),
+        ("reserveMinutes", o.reserve_minutes.is_some()),
         ("imageMaxMb", o.image_max_mb.is_some()),
         ("imageMaxCount", o.image_max_count.is_some()),
         ("clipSeconds", o.clip_seconds.is_some()),
@@ -563,6 +618,8 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         crate::settings::validate_condenser(c)?;
     }
     crate::contexte::validate(o.context_max, o.compact_at)?;
+    crate::secours::validate_remplaces(o)?;
+    crate::conso::validate_remplaces(o)?;
     if let Some(ms) = o.observation_delay {
         validate_observation_delay(ms)?;
     }
@@ -580,6 +637,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
     }
     for (borne, n) in [
         (CODE_HISTORY, o.code_history),
+        (RESERVE_MINUTES, o.reserve_minutes),
         (IMAGE_MAX_MB, o.image_max_mb),
         (IMAGE_MAX_COUNT, o.image_max_count),
         (CLIP_SECONDS, o.clip_seconds),
@@ -658,7 +716,7 @@ pub fn validate_knowledge_exclude(motifs: &[String]) -> Result<(), String> {
 /// Un réglage entier : son défaut et ses bornes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Borne {
-    quoi: &'static str,
+    pub(crate) quoi: &'static str,
     pub defaut: u32,
     pub min: u32,
     pub max: u32,
@@ -670,6 +728,15 @@ pub const CODE_HISTORY: Borne = Borne {
     defaut: 300,
     min: 0,
     max: 100_000,
+};
+
+/// Au bout de quoi un fichier réservé se libère seul (voir
+/// `docs/reserves.md`) ; 0 : jamais.
+pub const RESERVE_MINUTES: Borne = Borne {
+    quoi: "la durée d'une réservation sans nouvelles de l'agent (en minutes)",
+    defaut: 60,
+    min: 0,
+    max: 10_080,
 };
 
 /// Images jointes et clips (voir `docs/captures.md`).
@@ -1040,6 +1107,7 @@ mod tests {
     #[test]
     fn the_place_of_the_code_versions_is_the_projects() {
         let app = Settings::default();
+        assert_eq!(app.reserve_minutes, 60);
         assert_eq!(app.code_history, 300);
         let ancien: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(ancien.code_history, 300);
@@ -1049,6 +1117,15 @@ mod tests {
             code_history: Some(0),
             ..Default::default()
         };
+        let court = Overrides {
+            reserve_minutes: Some(5),
+            ..Default::default()
+        };
+        assert_eq!(app.effective(&court, None).reserve_minutes, 5);
+        assert_eq!(
+            validate_overrides(&court, true).unwrap_err(),
+            "le réglage reserveMinutes n'existe pas pour un agent"
+        );
         assert_eq!(app.effective(&projet, None).code_history, 0);
         assert_eq!(
             serde_json::to_value(&projet).unwrap(),

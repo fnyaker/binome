@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Instant;
 
 use binome_agents::{Compaction, CompactionStatus, Event, SessionError, StopReason, Usage};
 use binome_core::protocol::{
@@ -208,7 +209,9 @@ pub(crate) fn tokens(n: u64) -> String {
 fn why(reason: HandoffReason, context: &AgentContext) -> String {
     match reason {
         HandoffReason::Threshold => format!("(seuil de {} % atteint)", context.compact_at),
-        HandoffReason::Command | HandoffReason::Harness => "à ta demande".to_string(),
+        HandoffReason::Command | HandoffReason::Harness | HandoffReason::Snapshot => {
+            "à ta demande".to_string()
+        }
     }
 }
 
@@ -282,6 +285,7 @@ pub(crate) fn report(
 pub(crate) enum Control {
     Compact,
     Clear,
+    Snapshot,
 }
 
 /// Le titre de l'activité d'un compactage du harness.
@@ -342,18 +346,18 @@ impl Inner {
 
     /// Demande un compactage ou un vidage, fait par la tâche de l'agent entre
     /// deux tours. Sans session ouverte, elle dit qu'il n'y a rien à faire.
-    fn request(self: &Arc<Self>, st: &mut State, agent: &ProjectAgent, control: Control) {
+    pub(super) fn request(
+        self: &Arc<Self>,
+        st: &mut State,
+        agent: &ProjectAgent,
+        control: Control,
+    ) {
         let rt = st
             .agents
             .entry(agent.id.clone())
             .or_insert_with(super::Runtime::new);
         rt.control = Some(control);
-        if !rt.running {
-            rt.running = true;
-            let inner = Arc::clone(self);
-            let id = agent.id.clone();
-            rt.task = Some(tokio::spawn(async move { inner.run_agent(id).await }));
-        }
+        self.reveiller(st, &agent.id);
     }
 
     /// Le contexte effectif d'un agent qui tourne avec `model`.
@@ -507,10 +511,12 @@ impl Inner {
     /// `/compact`) : rien n'est publié ; rend le texte écrit et la fin du tour.
     /// Une demande d'autorisation y est refusée.
     async fn side_turn(
-        &self,
+        self: &Arc<Self>,
+        agent: &ProjectAgent,
         active: &Active,
         prompt: &str,
     ) -> (String, Result<StopReason, SessionError>) {
+        let debut = Instant::now();
         let (tx, mut events) = mpsc::unbounded_channel();
         let blocks = [prompt.to_string()];
         let call = active.session.prompt(&blocks, tx);
@@ -536,13 +542,14 @@ impl Inner {
             on(event);
         }
         active.track.lock().unwrap().add(chars);
+        self.compter(agent, active, chars, debut.elapsed());
         (text, result)
     }
 
     /// Compacte le contexte d'un agent : son résumé de passation, puis
     /// `/compact` si son harness l'annonce, sinon une session neuve.
     pub(super) async fn compact(self: &Arc<Self>, agent_id: &str, reason: HandoffReason) {
-        let Some(agent) = self
+        let Some(mut agent) = self
             .store
             .project(&self.project_id)
             .ok()
@@ -550,6 +557,7 @@ impl Inner {
         else {
             return;
         };
+        let instantane = reason == HandoffReason::Snapshot;
         let active = {
             let mut st = self.state.lock().unwrap();
             let active = st
@@ -559,8 +567,9 @@ impl Inner {
                 .filter(|a| a.session.is_alive());
             if active.is_none() {
                 let text = format!(
-                    "« {} » n'a pas de session ouverte : rien à compacter.",
-                    agent.name
+                    "« {} » n'a pas de session ouverte : rien à {}.",
+                    agent.name,
+                    if instantane { "garder" } else { "compacter" }
                 );
                 self.post_system(&mut st, &text);
             } else {
@@ -570,9 +579,19 @@ impl Inner {
             active
         };
         let Some(active) = active else { return };
+        self.en_service(&mut self.state.lock().unwrap(), &mut agent);
         let settings = self.context_settings(&agent, active.session.model().as_deref());
         let before = active.track.lock().unwrap().context(settings);
-        let (summary, result) = self.side_turn(&active, HANDOFF_PROMPT).await;
+        let demande = if instantane {
+            HANDOFF_PROMPT.replacen(
+                "Binome va compacter ton contexte.",
+                "L'humain garde un instantané de ton travail, pour pouvoir repartir d'ici plus tard.",
+                1,
+            )
+        } else {
+            HANDOFF_PROMPT.to_string()
+        };
+        let (summary, result) = self.side_turn(&agent, &active, &demande).await;
         let summary = self.masque().mask(summary.trim());
         if !matches!(result, Ok(StopReason::EndTurn)) || summary.is_empty() {
             let mut st = self.state.lock().unwrap();
@@ -581,12 +600,17 @@ impl Inner {
             }
             self.set_state(&mut st, agent_id, AgentState::Idle, None);
             let text = format!(
-                "Compactage de « {} » annulé : le résumé de passation n'a pas abouti.",
+                "{} de « {} » annulé : le résumé de passation n'a pas abouti.",
+                if instantane {
+                    "Instantané"
+                } else {
+                    "Compactage"
+                },
                 agent.name
             );
             return self.post_system(&mut st, &text);
         }
-        let by_harness = active.session.has_command("compact");
+        let by_harness = !instantane && active.session.has_command("compact");
         self.add_handoff(&NewHandoff {
             agent_id,
             agent_name: &agent.name,
@@ -600,6 +624,17 @@ impl Inner {
             max: before.max,
             text: &summary,
         });
+        if instantane {
+            let mut st = self.state.lock().unwrap();
+            let context = active.track.lock().unwrap().context(settings);
+            self.publish_context(&mut st, agent_id, Some(context));
+            self.set_state(&mut st, agent_id, AgentState::Idle, None);
+            let text = format!(
+                "Instantané de « {} » gardé. Pour repartir de là : son contexte, dans la liste des agents.",
+                agent.name
+            );
+            return self.post_system(&mut st, &text);
+        }
         if by_harness {
             {
                 let mut st = self.state.lock().unwrap();
@@ -611,7 +646,7 @@ impl Inner {
                 .lock()
                 .unwrap()
                 .restart(summary.chars().count());
-            let (_, result) = self.side_turn(&active, "/compact").await;
+            let (_, result) = self.side_turn(&agent, &active, "/compact").await;
             if result.is_ok() {
                 active.instructed.store(false, Ordering::SeqCst);
                 let mut st = self.state.lock().unwrap();

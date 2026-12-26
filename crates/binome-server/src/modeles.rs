@@ -176,6 +176,7 @@ fn sorte(p: &Parametre) -> String {
         Sorte::Fichier => "chemin de fichier".into(),
         Sorte::Sujet => "sujet du bus".into(),
         Sorte::Agent => "nom d'agent".into(),
+        Sorte::Role => "nom de rôle".into(),
         Sorte::Liste => "liste".into(),
     }
 }

@@ -92,6 +92,8 @@ input.inline { flex: 1; min-width: 0; min-height: 30px; padding: 0 var(--space-8
 .project-agents li { display: grid; gap: var(--space-2); padding: var(--space-8); border-radius: var(--radius-field); }
 .project-agents li + li { margin-top: var(--space-4); }
 .agent-ligne { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
+.agent-ligne .agent-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.agent-ligne > button.icon { margin-left: auto; }
 .project-agents .error { overflow-wrap: anywhere; }
 .peers li { padding: var(--space-4) var(--space-8); }
 .journal > summary { cursor: pointer; list-style: none; }
@@ -166,6 +168,8 @@ input.inline { flex: 1; min-width: 0; min-height: 30px; padding: 0 var(--space-8
 /* Celui que la carte Connaissances vient de montrer. */
 .chat-message.vise { border-radius: var(--radius-field); animation: message-vise calc(var(--duration-screen) * 6) var(--ease-standard); }
 @keyframes message-vise { 0%, 60% { background-color: var(--accent-wash); box-shadow: 0 0 0 var(--space-8) var(--accent-wash); } }
+.system-text details[open] { white-space: pre-line; }
+.system-text summary { cursor: pointer; }
 .chat-message.error .md { color: var(--danger); }
 .chat-message[data-status="cancelled"] .md { color: var(--text-dim); }
 /* La saisie : un seul cadre, le texte puis ses commandes. */
@@ -233,3 +237,4 @@ input.inline { flex: 1; min-width: 0; min-height: 30px; padding: 0 var(--space-8
   & .home > header h1 { font-size: var(--size-32); }
   & .new-project button { padding: 0 var(--space-16); }
 }
+.equipe-ouvrir { align-self: flex-start; margin-top: var(--space-4); }

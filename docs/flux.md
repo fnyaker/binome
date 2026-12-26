@@ -54,7 +54,8 @@ du projet, ce qui tourne (avec « Arrêter »), les dernières exécutions, et d
 commencer : un flux vide, un modèle livré, un flux gardé pour tous les projets.
 
 Modèles livrés : écrire puis critiquer, avis croisés, tester puis corriger,
-relire les réponses d'un agent, relire avant l'envoi de code, point du matin.
+relire les réponses d'un agent, relire avant l'envoi de code, point du matin,
+départager (le juge d'un tournoi, [tournoi.md](tournoi.md)).
 
 « Garder pour tous les projets » (menu du flux) en fait un modèle personnel, que
 chaque projet peut copier.

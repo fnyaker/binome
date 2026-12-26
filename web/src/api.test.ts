@@ -136,6 +136,20 @@ describe("sauvegardes", () => {
   });
 });
 
+describe("coûts et équipe", () => {
+  it("lit les coûts d'une période et arrête un sous-agent", async () => {
+    const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await api.couts("p1", "week");
+    await api.tuerSousAgent("p1", "a2", "Zoé & co");
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map((c) => [c[0], c[1].method])).toEqual([
+      ["/api/projects/p1/couts?periode=week", undefined],
+      ["/api/projects/p1/agents/a2?par=Zo%C3%A9%20%26%20co", "DELETE"],
+    ]);
+  });
+});
+
 describe("réglages et suppression", () => {
   it("lit et enregistre les réglages", async () => {
     const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
@@ -165,6 +179,14 @@ describe("réglages et suppression", () => {
       busRate: 50,
       agentGuidance: "",
       workspace: "shared",
+  modelFallback: [],
+  roles: [],
+  fallbackReturn: 60,
+  harnessRestarts: 1,
+  budget: { period: "month" },
+  costAlert: 100,
+  economyAt: 0,
+  economyResume: false,
       voiceEngine: "binome",
       voiceModel: "auto",
       voiceLanguage: "auto",
@@ -186,6 +208,7 @@ describe("réglages et suppression", () => {
   knowledgeCitations: true,
   agentMemory: true,
   projectOptions: "demander",
+      reserveMinutes: 60,
   dropFolder: "deposes",
   backupEvery: 24,
   backupFiles: true,
@@ -619,5 +642,31 @@ describe("cartes", () => {
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect([init.method, url, init.body]).toEqual(["POST", "/api/serveurs-mcp/essai", '{"serveur":{"name":"perceuse"},"projet":"p1"}']);
     expect(init.signal).toBe(signal);
+  });
+});
+
+describe("les gestes sur les agents et les tournois", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("chacun part à son adresse, avec ce qu'il demande", async () => {
+    const fetch = vi.fn(async () => new Response('{"agent":"B"}', { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const p = { consigne: "x", coureurs: [], juge: "", seul: false };
+    await api.pauserAgent("p", "a", true);
+    await api.premierModele("p", "a");
+    await api.instantane("p", "a");
+    await expect(api.repartir("p", "h", true)).resolves.toEqual({ agent: "B" });
+    await api.tournoi.lancer("p", "k/1", p);
+    await api.tournoi.arreter("p", "k");
+    await api.tournoi.choisir("p", "k", "c", "sceau");
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map(([url, o]) => [o.method, url, o.body && JSON.parse(o.body as string)])).toEqual([
+      ["POST", "/api/projects/p/agents/a/pause", { pause: true }],
+      ["POST", "/api/projects/p/agents/a/premier-modele", undefined],
+      ["POST", "/api/projects/p/agents/a/instantane", undefined],
+      ["POST", "/api/projects/p/handoffs/h/repartir", { nouveau: true }],
+      ["POST", "/api/projects/p/tournois/k%2F1", p],
+      ["DELETE", "/api/projects/p/tournois/k", undefined],
+      ["POST", "/api/projects/p/tournois/k/choisir", { coureur: "c", sceau: "sceau" }],
+    ]);
   });
 });

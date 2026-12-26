@@ -24,6 +24,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
 use crate::acp::{self, AcpCommand, PROTOCOL_VERSION};
+use crate::depense::{self, Compte, Depense, Limite};
 
 /// Comment lancer une session.
 #[derive(Debug, Clone)]
@@ -179,6 +180,11 @@ struct Shared {
     /// Dernière liste de commandes annoncée (`available_commands_update`),
     /// pendant un tour ou non.
     commands: Mutex<Vec<HarnessCommand>>,
+    /// Ce que la session dépense (voir [`crate::depense`]).
+    compte: Mutex<Compte>,
+    /// Les limites de l'abonnement, à leur dernière annonce, pendant un tour
+    /// ou non.
+    limites: Mutex<Option<Vec<Limite>>>,
 }
 
 pub struct Session {
@@ -228,6 +234,8 @@ impl Session {
             stderr_tail: Mutex::new(Vec::new()),
             stderr_task: Mutex::new(None),
             commands: Mutex::new(Vec::new()),
+            compte: Mutex::default(),
+            limites: Mutex::default(),
         });
         let tail = Arc::clone(&shared);
         *shared.stderr_task.lock().unwrap() = Some(tokio::spawn(async move {
@@ -371,6 +379,17 @@ impl Session {
             .any(|c| c.name == name)
     }
 
+    /// Ce que la session a dépensé depuis le dernier appel.
+    pub fn prendre_depense(&self) -> Depense {
+        self.shared.compte.lock().unwrap().prendre()
+    }
+
+    /// Les limites de l'abonnement, si le harness les a annoncées depuis le
+    /// dernier appel.
+    pub fn prendre_limites(&self) -> Option<Vec<Limite>> {
+        self.shared.limites.lock().unwrap().take()
+    }
+
     /// Le processus tourne-t-il encore ?
     pub fn is_alive(&self) -> bool {
         self.shared.alive.load(Ordering::SeqCst)
@@ -409,6 +428,7 @@ impl Session {
             }
             e => e.into(),
         })?;
+        self.shared.compte.lock().unwrap().fin_de_tour(&result);
         Ok(match result["stopReason"].as_str().unwrap_or("end_turn") {
             "end_turn" => StopReason::EndTurn,
             "cancelled" => StopReason::Cancelled,
@@ -549,10 +569,18 @@ async fn read_loop(shared: Arc<Shared>, stdout: tokio::process::ChildStdout) {
             }
             (Some("session/update"), None) => {
                 let update = &msg["params"]["update"];
+                if update["sessionUpdate"] == "usage_update" {
+                    shared.compte.lock().unwrap().annonce(update);
+                }
                 if update["sessionUpdate"] == "available_commands_update" {
                     *shared.commands.lock().unwrap() = commands(update);
                 } else if let Some(event) = translate(update, &mut seen) {
                     send(&shared, event);
+                }
+            }
+            (Some("quota/status_update"), None) => {
+                if let Some(limites) = depense::limites(&msg["params"]) {
+                    *shared.limites.lock().unwrap() = Some(limites);
                 }
             }
             (Some(_), None) => {}

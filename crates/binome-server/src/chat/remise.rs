@@ -4,10 +4,53 @@
 
 use binome_core::protocol::MessageStatus;
 use binome_core::{Actor, ActorKind};
+use binome_store::roles::Role;
 
 use super::{Chat, MAIN_CHANNEL, new_message, securite};
 
+/// Un agent du projet, vu par la file de tâches.
+pub(crate) struct Poste {
+    pub(crate) id: String,
+    pub(crate) nom: String,
+    /// Il travaille, ou a des messages en attente.
+    pub(crate) occupe: bool,
+    /// Il peut recevoir une tâche : ni occupé, ni en pause.
+    pub(crate) libre: bool,
+    role: Option<Role>,
+}
+
+impl Poste {
+    /// A-t-il ce rôle, donné par son nom ou son id ?
+    pub(crate) fn a_le_role(&self, role: &str) -> bool {
+        let voulu = role.trim().to_lowercase();
+        self.role
+            .as_ref()
+            .is_some_and(|r| r.id == role || r.name.trim().to_lowercase() == voulu)
+    }
+}
+
 impl Chat {
+    /// Les agents du projet, dans son ordre ; les sous-agents travaillent pour
+    /// celui qui les a créés, la file ne les compte pas.
+    pub(crate) fn postes(&self) -> Vec<Poste> {
+        let Some(project) = self.project() else {
+            return Vec::new();
+        };
+        let agents = project.agents.iter().filter(|a| a.spawned_by.is_none());
+        agents
+            .map(|a| {
+                let occupe = self.is_busy(&a.id);
+                Poste {
+                    id: a.id.clone(),
+                    nom: a.name.trim().to_string(),
+                    occupe,
+                    libre: !occupe && !project.pauses.contains_key(&a.id),
+                    role: self.inner.role_de(a),
+                }
+            })
+            .collect()
+    }
+
     /// Publie `text` dans le fil au nom de `author` et le remet aux agents
     /// `agents` (des ids d'agents du projet), sans lire les mentions du
     /// texte : une note qui cite « @tous » ne réveille personne. Un message

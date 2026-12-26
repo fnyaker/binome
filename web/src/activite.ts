@@ -8,6 +8,7 @@ import {
   type ChatState,
   FIL,
   type Mentionable,
+  type Pause,
   type PlanEntry,
   agentStateLabel,
   channelRecipients,
@@ -116,6 +117,10 @@ export interface EnActivite {
   canal: { id: string; nom: string } | null;
   /** Messages de l'humain qu'il lira à la fin de ce tour. */
   attente: number;
+  /** En pause, ou il s'y met à la fin de ce tour. */
+  pause: boolean;
+  /** Le modèle de secours sur lequel il tourne. */
+  secours: string | null;
 }
 
 /** Ce que devient un message de l'humain : l'agent s'y met, ou le lira. */
@@ -124,10 +129,22 @@ export function suiteDuMessage(a: EnActivite | undefined): string | null {
   return a.attente > 0 ? `${a.nom} le lira à la fin de ce tour.` : `${a.nom} : ${a.quoi}`;
 }
 
+const EN_PAUSE: Record<Pause, string> = { human: "en pause", budget: "budget atteint", economy: "en mode économie" };
+
+/** Ce qu'une pause change pour l'humain. */
+export function phrasePause(p: Pause, auTravail: boolean): string {
+  if (p === "economy") return "Mode économie : il te répond, mais les autres agents attendent.";
+  if (p === "budget")
+    return auTravail
+      ? "Budget atteint : il s'arrête à la fin de ce tour."
+      : "Budget atteint : tes messages l'attendent. Reprendre remet le compteur à zéro.";
+  return auTravail ? "En pause à la fin de ce tour." : "En pause : tes messages l'attendent.";
+}
+
 /** Ce que fait chaque agent du projet, dans l'ordre du projet. */
 export function enCeMoment(
   agents: Mentionable[],
-  chat: Pick<ChatState, "agents" | "messages" | "channels">,
+  chat: Pick<ChatState, "agents" | "messages" | "channels"> & Partial<Pick<ChatState, "pauses" | "fallbacks">>,
 ): EnActivite[] {
   return agents.map((a) => {
     const { state: etat, detail } = chat.agents[a.id] ?? { state: "idle" as const, detail: null };
@@ -138,16 +155,21 @@ export function enCeMoment(
       const prive = chat.channels.find((c) => c.id === x.channel);
       return (prive ? channelRecipients(prive, agents) : recipients(x.text, agents)).some((d) => d.id === a.id);
     };
+    const raison = chat.pauses?.[a.id];
+    const pause = !!raison;
+    const repos = raison && etat === "idle" ? EN_PAUSE[raison] : agentStateLabel(etat);
     return {
       id: a.id,
       nom: a.name,
       etat,
       actif: etat !== "idle",
-      quoi: detail ?? (etat === "thinking" && m ? faitMaintenant(m) : agentStateLabel(etat)),
+      quoi: detail ?? (etat === "thinking" && m ? faitMaintenant(m) : repos),
       plan: m ? etapeDuPlan(m) : null,
       depuis: m?.at ?? null,
       canal: m ? { id: m.channel, nom: canal?.name ?? FIL } : null,
       attente: m ? chat.messages.slice(i + 1).filter((x) => x.authorKind === "human" && recoit(x)).length : 0,
+      pause,
+      secours: chat.fallbacks?.[a.id] ?? null,
     };
   });
 }

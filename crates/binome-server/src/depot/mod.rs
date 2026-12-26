@@ -72,6 +72,7 @@ pub(crate) fn annoncer_git(room: &Room) {
             git: true,
             propositions: false,
             copies: false,
+            reserves: false,
         },
     );
 }

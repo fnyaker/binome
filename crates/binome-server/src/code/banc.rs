@@ -50,6 +50,7 @@ impl Banc {
                     racines: Racines::nouvelles(&e.travail, &dossiers)?,
                     limite: e.limite,
                     refus: e.refus,
+                    reserve: 60,
                 })
             }),
             Box::new(move |m| dit.lock().unwrap().push(json!(m))),

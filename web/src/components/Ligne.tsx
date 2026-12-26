@@ -94,10 +94,10 @@ export default function Ligne(props: {
 }
 
 /** Un champ d'une fiche : son étiquette au-dessus. */
-export function Champ(props: { nom: string; children: (l: Lien) => JSX.Element }) {
+export function Champ(props: { nom: string; class?: string; children: (l: Lien) => JSX.Element }) {
   const id = createUniqueId();
   return (
-    <div class="champ-fiche">
+    <div class={`champ-fiche ${props.class ?? ""}`}>
       <label for={id}>{props.nom}</label>
       {props.children({ id })}
     </div>

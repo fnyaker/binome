@@ -49,6 +49,8 @@ describe("les routes du § 5", () => {
       "/propositions",
       { chemin: "a", base, texte: "b", commentaire: "mot", agent: "x", nom: "Ada" },
     ],
+    ["les réservations", () => c.reserves(), "GET", "/reserves", undefined],
+    ["libérer", () => c.liberer("a/1", "src/a b"), "DELETE", "/reserves?agent=a%2F1&chemin=src%2Fa+b", undefined],
     ["les copies", () => c.copies(), "GET", "/copies", undefined],
     ["un fichier d'une copie", () => c.paireCopie("a/1", "b"), "GET", "/copies/a%2F1/fichier?chemin=b", undefined],
     ["reprendre une copie", () => c.reprendreCopie("a1", ["b"], "s"), "POST", "/copies/a1/reprendre", { chemins: ["b"], sceau: "s" }],

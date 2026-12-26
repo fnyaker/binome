@@ -591,6 +591,8 @@ fn a_text_grows_up_to_its_limit() {
     assert_eq!(c.texte, "abc");
     c.ajouter("d", 4);
     assert_eq!(c.texte, "abcd");
+    c.ajouter("e", 4);
+    assert_eq!(c.texte, "abcd", "un de trop");
 }
 
 #[test]

@@ -13,8 +13,8 @@ export const MODES_RESEAU: { valeur: NetworkMode; libelle: string }[] = [
 
 /** Le navigateur que pilotent les agents (docs/navigateur.md). */
 export const MODES_NAVIGATEUR: { valeur: BrowserAccess; libelle: string }[] = [
-  { valeur: "rules", libelle: "règles du réseau, un site nouveau se demande" },
-  { valeur: "open", libelle: "tout Internet, sauf le PC et le réseau local" },
+  { valeur: "rules", libelle: "règles du réseau, ou sur demande" },
+  { valeur: "open", libelle: "Internet, sauf PC et réseau local" },
   { valeur: "off", libelle: "pas de navigateur" },
 ];
 

@@ -177,7 +177,8 @@ async fn agent(room: &Arc<Room>, e: &Arc<Execution>, n: &Noeud) -> Result<Value,
         }
         _ => {
             let choix = (harness, n.texte("modele"), n.texte("effort"));
-            let j = chat.creer_jetable(&e.id, &n.nom, base, choix)?;
+            let reglages = base.map(|b| b.overrides.clone()).unwrap_or_default();
+            let j = chat.creer_jetable(&e.id, &n.nom, base, choix, reglages)?;
             let id = j.id.clone();
             _jetable = Some(j);
             id

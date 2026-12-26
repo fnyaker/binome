@@ -37,8 +37,13 @@ fn an_agent_reads_a_short_list() {
 #[tokio::test]
 async fn the_tools_answer() {
     let b = Banc::new();
-    let dire = async |outil: &str, args: Value| call(&b.code, "x", outil, &args).await.unwrap();
-    assert!(call(&b.code, "x", "autre", &json!({})).await.is_none());
+    let dire =
+        async |outil: &str, args: Value| call(&b.code, ("x", "X"), outil, &args).await.unwrap();
+    assert!(
+        call(&b.code, ("x", "X"), "autre", &json!({}))
+            .await
+            .is_none()
+    );
     let rien = json!({});
     assert_eq!(
         dire("fichiers_modifies_par_humain", rien.clone())

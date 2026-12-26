@@ -80,6 +80,9 @@ button.ghost { color: var(--text-dim); }
 .modal-corps { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 var(--space-24) var(--space-24); }
 .modal.a-rubriques > .modal-corps { overflow: hidden; padding: 0; }
 .modal-pied { flex: none; display: flex; justify-content: flex-end; align-items: center; gap: var(--space-8); padding: var(--space-12) var(--space-24); border-top: 1px solid var(--line); }
+/* Un compte rendu dans le pied prend sa ligne, au-dessus des boutons. */
+.modal-pied:has(> .pied-etat) { flex-wrap: wrap; }
+.modal-pied > .pied-etat { flex: 1 0 100%; margin: 0; }
 .modal h2 { margin: 0; font-size: var(--size-21); font-weight: 700; }
 .field { display: flex; justify-content: space-between; align-items: center; gap: var(--space-12); padding: var(--space-4) 0; color: var(--text-dim); }
 .field input, .field select { color: var(--text); }

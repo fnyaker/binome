@@ -5,6 +5,7 @@ import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMou
 
 import { type RangArbre, allerArbre, arbre, dossierDe, extrait, nomDe } from "../code";
 import { doigt } from "../ecran";
+import { phraseReserve } from "../reserves";
 import type { ContexteCode } from "./CodeVue";
 import Icone from "./Icone";
 
@@ -272,6 +273,13 @@ export default function CodeFichiers(props: { ctx: ContexteCode; recherche: (el:
                       <span class="code-nom">{e.nom}</span>
                       <Show when={nouveau()}>
                         <span class="code-point" role="img" aria-label="Pas enregistré" title="Pas enregistré" />
+                      </Show>
+                      <Show when={ctx.reserves().find((x) => x.chemin === e.chemin)}>
+                        {(x) => (
+                          <span class="code-reserve" role="img" aria-label={phraseReserve(x())} title={phraseReserve(x())}>
+                            <Icone nom="cadenas" taille={13} />
+                          </span>
+                        )}
                       </Show>
                       <Show when={e.dossier && racine(e.chemin)}>
                         <span class="code-mention">{e.ecriture ? "partagé" : "lecture seule"}</span>

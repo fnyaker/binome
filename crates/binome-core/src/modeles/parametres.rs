@@ -22,6 +22,8 @@ pub enum Sorte {
     Sujet,
     /// Le nom d'un agent du projet ; vide : le créateur de la carte.
     Agent,
+    /// Le nom d'un rôle des réglages ; vide : tous.
+    Role,
     /// Des lignes, chacune avec les mêmes `champs` et un `id` stable.
     Liste,
 }
@@ -46,6 +48,10 @@ pub struct Parametre {
     /// (`**/*.csv`) ; vide, elle ne propose rien.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub motif: String,
+    /// Dans une liste : le champ ne se montre que si un autre a cette valeur
+    /// (`regle=file`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub si: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choix: Vec<Choix>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -84,7 +90,7 @@ impl Parametre {
                 Err(faux(&choix.join(", ")))
             }
             Sorte::Liste => self.lignes(valeur.as_array().ok_or_else(|| faux("liste"))?, chemin),
-            Sorte::Texte | Sorte::Fichier | Sorte::Sujet | Sorte::Agent => {
+            Sorte::Texte | Sorte::Fichier | Sorte::Sujet | Sorte::Agent | Sorte::Role => {
                 let t = valeur.as_str().ok_or_else(|| faux("texte"))?.trim();
                 if t.chars().count() > MAX_TEXTE {
                     return Err(faux(&format!("texte de {MAX_TEXTE} caractères au plus")));

@@ -139,6 +139,11 @@ pub struct Manifest {
     /// La carte cherche dans le projet et montre sa mémoire
     /// (`docs/connaissances.md`).
     pub connaissances: bool,
+    /// L'interface y dessine l'équipe : agents, coûts, abonnements (voir
+    /// `docs/couts.md`).
+    pub equipe: bool,
+    /// L'interface y dessine un tournoi entre modèles (voir `docs/tournoi.md`).
+    pub tournoi: bool,
     /// Les flux de travail que la carte peut lancer, par leur nom
     /// (`docs/flux.md`).
     pub flux: Vec<String>,
@@ -188,6 +193,16 @@ impl Manifest {
                         .as_bool()
                         .ok_or("manifeste.connaissances vaut true ou false.")?;
                 }
+                "equipe" => {
+                    m.equipe = valeur
+                        .as_bool()
+                        .ok_or("manifeste.equipe vaut true ou false.")?;
+                }
+                "tournoi" => {
+                    m.tournoi = valeur
+                        .as_bool()
+                        .ok_or("manifeste.tournoi vaut true ou false.")?;
+                }
                 "flux" => m.flux = textes(cle, valeur)?,
                 "editeurFlux" => {
                     m.editeur_flux = valeur
@@ -202,7 +217,7 @@ impl Manifest {
                 }
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, fichier, connaissances, flux, editeurFlux."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, fichier, connaissances, equipe, tournoi, flux, editeurFlux."
                     ));
                 }
             }
@@ -252,6 +267,12 @@ impl Manifest {
         }
         if self.connaissances {
             o.insert("connaissances".into(), json!(true));
+        }
+        if self.equipe {
+            o.insert("equipe".into(), json!(true));
+        }
+        if self.tournoi {
+            o.insert("tournoi".into(), json!(true));
         }
         if self.editeur_flux {
             o.insert("editeurFlux".into(), json!(true));
@@ -742,6 +763,28 @@ mod tests {
     }
 
     #[test]
+    fn a_card_may_show_the_team() {
+        let v = json!({ "tournoi": true });
+        let m = Manifest::lire(&v).unwrap();
+        assert!(m.tournoi && !m.equipe);
+        assert_eq!(m.json(), v);
+        assert_eq!(
+            Manifest::lire(&json!({ "tournoi": 1 })).unwrap_err(),
+            "manifeste.tournoi vaut true ou false."
+        );
+        let v = json!({ "equipe": true });
+        let m = Manifest::lire(&v).unwrap();
+        assert!(m.equipe && !m.code);
+        assert_eq!(m.json(), v);
+        let non = Manifest::lire(&json!({ "equipe": false })).unwrap();
+        assert_eq!(non.json(), json!({}));
+        assert_eq!(
+            Manifest::lire(&json!({ "equipe": "oui" })).unwrap_err(),
+            "manifeste.equipe vaut true ou false."
+        );
+    }
+
+    #[test]
     fn a_browser_card_says_so() {
         let v = json!({ "navigateur": true });
         let m = Manifest::lire(&v).unwrap();
@@ -789,7 +832,7 @@ mod tests {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, fichier, connaissances, flux, editeurFlux."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, fichier, connaissances, equipe, tournoi, flux, editeurFlux."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),
