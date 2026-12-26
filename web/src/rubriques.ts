@@ -47,6 +47,17 @@ const APPLICATION: Rubrique[] = [
   },
   { id: "roles", nom: "Rôles", icone: "role", reglages: [{ nom: "Rôles", mots: "architecte relecteur testeur avocat consigne lecture seule modèle conseillé prompt" }] },
   {
+    id: "couts",
+    nom: "Coûts",
+    icone: "tableau",
+    reglages: [
+      { nom: "Budget", mots: "plafond dépense dollars jetons durée limite prix" },
+      { nom: "Prévenir à partir de ($, 0 : jamais)", mots: "alerte montant dépense" },
+      { nom: "Mode économie à partir de (% de l'abonnement, 0 : jamais)", mots: "limite quota épuisé pause" },
+      { nom: "Reprendre seul au renouvellement de l'abonnement", mots: "économie quota" },
+    ],
+  },
+  {
     id: "securite",
     nom: "Sécurité et conteneurs",
     icone: "bouclier",

@@ -2,6 +2,7 @@
 
 import type { Recette, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
+import type { Budget, Couts, Periode } from "./equipe";
 import type { Flux, Probleme } from "./flux/modele";
 import type { Recit } from "./flux/recits";
 
@@ -126,6 +127,11 @@ export interface Overrides {
   /** Minutes avant de réessayer le premier modèle (0 : à la demande). */
   fallbackReturn?: number | null;
   harnessRestarts?: number | null;
+  /** Ce que ce niveau peut dépenser ; ne s'hérite pas (docs/couts.md). */
+  budget?: Budget | null;
+  /** % d'une limite d'abonnement où commence le mode économie (0 : jamais). */
+  economyAt?: number | null;
+  economyResume?: boolean | null;
   /** Voix : projet seulement. */
   voiceEngine?: VoiceEngine | null;
   voiceModel?: string | null;
@@ -352,6 +358,12 @@ export interface Settings {
   roles: Role[];
   fallbackReturn: number;
   harnessRestarts: number;
+  /** Ce que tous les projets réunis peuvent dépenser (docs/couts.md). */
+  budget: Budget;
+  /** Prévenir quand la dépense atteint ce montant, en centimes (0 : jamais). */
+  costAlert: number;
+  economyAt: number;
+  economyResume: boolean;
   /** Qui transcrit la voix. */
   voiceEngine: VoiceEngine;
   /** `auto` : le premier modèle installé. */
@@ -969,6 +981,11 @@ export const api = {
   /** Met un agent en pause, ou l'en sort (docs/pannes.md). */
   pauserAgent: (project: string, agent: string, pause: boolean) =>
     call<void>(`/api/projects/${project}/agents/${agent}/pause`, { method: "POST", body: JSON.stringify({ pause }) }),
+  /** Ce que coûtent les agents, leurs budgets et leurs abonnements (docs/couts.md). */
+  couts: (project: string, periode: Periode) => call<Couts>(`/api/projects/${project}/couts?periode=${periode}`),
+  /** Arrête un sous-agent pour de bon ; `par` : l'humain qui le demande. */
+  tuerSousAgent: (project: string, agent: string, par: string) =>
+    call<void>(`/api/projects/${project}/agents/${agent}?par=${encodeURIComponent(par)}`, { method: "DELETE" }),
   /** Un agent sur un modèle de secours revient au sien. */
   premierModele: (project: string, agent: string) =>
     call<void>(`/api/projects/${project}/agents/${agent}/premier-modele`, { method: "POST" }),

@@ -198,6 +198,16 @@ pub struct Overrides {
     pub fallback_return: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub harness_restarts: Option<u32>,
+    /// Ce que ce niveau peut dépenser ; ne s'hérite pas, chaque niveau a le
+    /// sien (voir `docs/couts.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget: Option<crate::conso::Budget>,
+    /// % d'une limite d'abonnement où commence le mode économie (0 : jamais).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub economy_at: Option<u32>,
+    /// Il finit seul au renouvellement ; sinon l'humain le dit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub economy_resume: Option<bool>,
     /// Contexte max en jetons, pour tous les modèles (voir
     /// [`crate::contexte`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -297,6 +307,8 @@ pub struct Effective {
     pub model_fallback: Vec<Secours>,
     pub fallback_return: u32,
     pub harness_restarts: u32,
+    pub economy_at: u32,
+    pub economy_resume: bool,
     pub observation_delay: u32,
     pub bus_rate: u32,
     /// Jamais vide.
@@ -413,6 +425,16 @@ impl Settings {
                 &project.harness_restarts,
                 agent.map(|a| &a.harness_restarts),
             ),
+            economy_at: value(
+                &self.economy_at,
+                &project.economy_at,
+                agent.map(|a| &a.economy_at),
+            ),
+            economy_resume: value(
+                &self.economy_resume,
+                &project.economy_resume,
+                agent.map(|a| &a.economy_resume),
+            ),
             observation_delay: value(
                 &self.observation_delay,
                 &project.observation_delay,
@@ -521,6 +543,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
     }
     crate::contexte::validate(o.context_max, o.compact_at)?;
     crate::secours::validate_remplaces(o)?;
+    crate::conso::validate_remplaces(o)?;
     if let Some(ms) = o.observation_delay {
         validate_observation_delay(ms)?;
     }

@@ -352,6 +352,15 @@ pub struct Settings {
     pub fallback_return: u32,
     /// Relances d'un harness qui plante.
     pub harness_restarts: u32,
+    /// Ce que tous les projets réunis peuvent dépenser (voir `docs/couts.md`).
+    pub budget: crate::conso::Budget,
+    /// Prévenir quand la dépense atteint ce montant, en centimes de dollar
+    /// (0 : jamais).
+    pub cost_alert: u32,
+    /// % d'une limite d'abonnement où commence le mode économie (0 : jamais).
+    pub economy_at: u32,
+    /// Il finit seul au renouvellement ; sinon l'humain le dit.
+    pub economy_resume: bool,
     /// Réseau des cartes : carte par carte par défaut (voir `docs/cartes.md`).
     pub card_network: binome_core::cartes::CardNetwork,
     /// Historique du code des cartes, activé par défaut.
@@ -530,6 +539,10 @@ impl Default for Settings {
             model_fallback: Vec::new(),
             fallback_return: crate::secours::FALLBACK_RETURN.defaut,
             harness_restarts: crate::secours::HARNESS_RESTARTS.defaut,
+            budget: Default::default(),
+            cost_alert: crate::conso::COST_ALERT.defaut,
+            economy_at: crate::conso::ECONOMY_AT.defaut,
+            economy_resume: false,
             card_network: binome_core::cartes::CardNetwork::Ask,
             card_history: true,
             drop_folder: DEFAULT_DROP_FOLDER.into(),

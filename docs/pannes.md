@@ -24,6 +24,9 @@ et dit dans le fil ce qui s'est passé.
   les messages qui l'attendaient : ils restent dans le fil, à lui redire.
   L'arrêt d'urgence, lui, coupe tout de suite.
 
+Un budget atteint ou le mode économie mettent aussi un agent en pause : voir
+[couts.md](couts.md).
+
 Les trois réglages existent aux trois niveaux, application, projet et agent.
 
 ## 2. Pour l'agent

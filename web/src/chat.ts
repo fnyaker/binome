@@ -87,8 +87,9 @@ export interface AgentStatus {
   detail: string | null;
 }
 
-/** Pourquoi un agent est en pause (docs/pannes.md). */
-export type Pause = "human";
+/** Pourquoi un agent est en pause : l'humain l'a dit (docs/pannes.md), un
+ * budget est atteint, ou l'abonnement s'épuise (docs/couts.md). */
+export type Pause = "human" | "budget" | "economy";
 
 /** Le contexte d'une session d'agent, en jetons (voir docs/contexte.md). */
 export interface AgentContext {

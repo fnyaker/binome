@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Instant;
 
 use binome_agents::{Compaction, CompactionStatus, Event, SessionError, StopReason, Usage};
 use binome_core::protocol::{
@@ -510,10 +511,12 @@ impl Inner {
     /// `/compact`) : rien n'est publié ; rend le texte écrit et la fin du tour.
     /// Une demande d'autorisation y est refusée.
     async fn side_turn(
-        &self,
+        self: &Arc<Self>,
+        agent: &ProjectAgent,
         active: &Active,
         prompt: &str,
     ) -> (String, Result<StopReason, SessionError>) {
+        let debut = Instant::now();
         let (tx, mut events) = mpsc::unbounded_channel();
         let blocks = [prompt.to_string()];
         let call = active.session.prompt(&blocks, tx);
@@ -539,6 +542,7 @@ impl Inner {
             on(event);
         }
         active.track.lock().unwrap().add(chars);
+        self.compter(agent, active, chars, debut.elapsed());
         (text, result)
     }
 
@@ -587,7 +591,7 @@ impl Inner {
         } else {
             HANDOFF_PROMPT.to_string()
         };
-        let (summary, result) = self.side_turn(&active, &demande).await;
+        let (summary, result) = self.side_turn(&agent, &active, &demande).await;
         let summary = self.masque().mask(summary.trim());
         if !matches!(result, Ok(StopReason::EndTurn)) || summary.is_empty() {
             let mut st = self.state.lock().unwrap();
@@ -642,7 +646,7 @@ impl Inner {
                 .lock()
                 .unwrap()
                 .restart(summary.chars().count());
-            let (_, result) = self.side_turn(&active, "/compact").await;
+            let (_, result) = self.side_turn(&agent, &active, "/compact").await;
             if result.is_ok() {
                 active.instructed.store(false, Ordering::SeqCst);
                 let mut st = self.state.lock().unwrap();

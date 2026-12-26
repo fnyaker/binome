@@ -1,8 +1,10 @@
 import { For, Show, createSignal } from "solid-js";
 
 import { Harness, Limit, LocalServer, NetworkCatalog, Overrides, ProjectAgent, Secours, Settings } from "../api";
+import type { Budget } from "../equipe";
 import { condenseurs } from "../conversation";
 import { Cle, Reglage, Valeur, afficher, ecrire, etat, lire, majuscule, origine, parTheme, reglagesDe } from "../heritage";
+import ChampBudget, { AIDE_BUDGET } from "./ChampBudget";
 import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import ChampContexte from "./ChampContexte";
 import ChampSecours, { AIDE_SECOURS } from "./ChampSecours";
@@ -15,6 +17,7 @@ const AIDES: Partial<Record<Reglage["sorte"], string>> = {
   domaines: "Un par ligne.",
   consigne: AIDE_CONSIGNE,
   secours: AIDE_SECOURS,
+  budget: `${AIDE_BUDGET} Le projet, ses agents et l'application ont chacun le leur : le premier atteint arrête.`,
 };
 
 /** Rubrique « Comportement » des réglages du projet : pour le projet ou un de
@@ -142,6 +145,8 @@ export default function ReglagesHerites(props: {
             onChange={(liste) => changer(r.cle, liste)}
           />
         );
+      case "budget":
+        return <ChampBudget label={commun.label} valeur={e().valeur as Budget} onChange={(b) => changer(r.cle, b)} />;
       case "domaines":
         return <DomainesField {...commun} value={e().valeur as string[]} onChange={(d) => changer(r.cle, d)} />;
     }
@@ -154,8 +159,8 @@ export default function ReglagesHerites(props: {
         nom={court}
         cle={r.libelle}
         aide={AIDES[r.sorte]}
-        large={r.sorte === "listes" || r.sorte === "consigne" || r.sorte === "secours"}
-        sansChamp={r.sorte === "listes" || r.sorte === "secours"}
+        large={r.sorte === "listes" || r.sorte === "consigne" || r.sorte === "secours" || r.sorte === "budget"}
+        sansChamp={r.sorte === "listes" || r.sorte === "secours" || r.sorte === "budget"}
         refus={refus()?.cle === r.cle ? refus()!.texte : null}
         donnees={{
           "data-cle": r.cle,
@@ -164,7 +169,8 @@ export default function ReglagesHerites(props: {
           },
         }}
         etat={
-          <>
+          // Un budget ne s'hérite pas.
+          r.sorte !== "budget" && <>
             <span class="etat-herite" title={majuscule(e().libelle)}>
               {origine(e())}
             </span>

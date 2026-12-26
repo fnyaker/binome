@@ -1,0 +1,55 @@
+/* La carte Équipe (docs/couts.md). Ses onglets et ses avis sont ceux de la
+ * carte Code. Jetons du thème seulement. */
+
+.equipe .code-haut > select { align-self: center; flex: none; min-height: 26px; padding-block: 0; font-size: var(--size-12); }
+.equipe-page { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--space-8) var(--space-12) var(--space-16); }
+.equipe-page ul { list-style: none; margin: 0; padding: 0; }
+.equipe-page section { margin-top: var(--space-16); }
+.equipe-page h4.etiquette { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: 28px; padding: 0; margin-bottom: var(--space-4); }
+.equipe h4.etiquette > button { font-family: var(--font-ui); letter-spacing: normal; text-transform: none; }
+.equipe .mono { font-variant-numeric: tabular-nums; }
+.equipe-note { overflow-wrap: anywhere; }
+
+/* ---- L'arbre : un sous-agent sous son auteur, relié à lui ---- */
+.equipe-agent { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: start; gap: var(--space-4) var(--space-12); padding: var(--space-8) 0; }
+.equipe-agent:not(.sous) + .equipe-agent:not(.sous), .equipe-agent.sous + .equipe-agent:not(.sous) { border-top: 1px solid var(--line); }
+.equipe-agent > .dot { margin-top: 5px; }
+.equipe-agent.sous { margin-left: var(--space-24); }
+.equipe-agent.sous::before {
+  content: ""; position: absolute; left: calc(-1 * var(--space-24) + 3px); top: 0; width: calc(var(--space-24) - var(--space-8)); height: 18px;
+  border: solid var(--line-strong); border-width: 0 0 1px 1px; border-bottom-left-radius: var(--radius-field);
+}
+.equipe-agent.sous:has(+ .sous)::after { content: ""; position: absolute; left: calc(-1 * var(--space-24) + 3px); top: 0; bottom: 0; border-left: 1px solid var(--line-strong); }
+.equipe-qui { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-8); min-width: 0; overflow-wrap: anywhere; }
+.equipe-qui > :is(.equipe-etat, .reprise-agent, .error) { flex-basis: 100%; }
+.equipe-agent:is([data-state="waiting"], [data-state="needsAuth"]) .equipe-etat { color: var(--warning); }
+.equipe-agent[data-state="error"] .equipe-etat { color: var(--danger); }
+.equipe-cout { text-align: right; padding-top: 1px; }
+.equipe-gestes { display: flex; flex-direction: row-reverse; align-items: center; gap: var(--space-4); min-width: 26px; }
+
+/* ---- Les coûts ---- */
+.equipe-totaux { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-8); margin: var(--space-4) 0 var(--space-8); }
+.equipe-totaux > div { padding: var(--space-8) var(--space-12); border: 1px solid var(--line); border-radius: var(--radius-field); background: var(--surface-1); }
+.equipe-totaux dt { color: var(--text-dim); font-size: var(--size-12); }
+.equipe-totaux dd { margin: 0; font-size: var(--size-18); }
+.equipe-liste { display: grid; gap: var(--space-12); }
+.equipe-liste + .equipe-liste { margin-top: var(--space-16); }
+.equipe-mesure, .equipe-part { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-4) var(--space-12); align-items: baseline; overflow-wrap: anywhere; }
+.equipe-mesure > span:nth-child(2) { color: var(--text-dim); text-align: right; }
+.equipe-part > .small { grid-column: 1 / -1; }
+.equipe-jauge, .equipe-barre { grid-column: 1 / -1; height: 6px; border-radius: var(--radius-pill); background: var(--surface-2); overflow: hidden; }
+.equipe-jauge > span, .equipe-barre > span { display: block; height: 100%; border-radius: inherit; background: var(--line-strong); }
+.equipe-mesure[data-alerte="true"] .equipe-jauge > span { background: var(--danger); }
+.equipe-mesure[data-alerte="true"] > span:nth-child(2) { color: var(--danger); font-weight: 600; }
+
+@container code (max-width: 440px) {
+  /* « Arrêter » ne tient plus à côté du nom. */
+  .equipe-agent.sous { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .sous > .equipe-gestes { grid-column: 2 / -1; justify-content: flex-end; }
+  .equipe-mesure { grid-template-columns: minmax(0, 1fr); }
+  .equipe-mesure > span:nth-child(2) { text-align: left; }
+}
+@media (pointer: coarse) {
+  .equipe-gestes button { min-height: 44px; min-width: 44px; }
+  .equipe .code-haut > select { min-height: 40px; }
+}

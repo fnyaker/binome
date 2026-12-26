@@ -28,6 +28,7 @@ pub mod acces;
 pub mod bus;
 pub mod cartes;
 pub mod coffre;
+pub mod conso;
 pub mod contexte;
 pub mod dictees;
 pub mod flux;

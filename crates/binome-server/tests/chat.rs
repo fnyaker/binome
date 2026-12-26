@@ -42,6 +42,8 @@ mod bus;
 mod cartes;
 #[path = "chat/contexte.rs"]
 mod contexte;
+#[path = "chat/couts.rs"]
+mod couts;
 #[path = "chat/depot.rs"]
 mod depot;
 #[path = "chat/essai.rs"]
@@ -612,6 +614,7 @@ async fn a_message_without_mention_reaches_the_default_agent_and_is_kept() {
             "message:Assistant:done",
             "commands",
             "context",
+            "costs",
             "state:idle",
         ]
     );

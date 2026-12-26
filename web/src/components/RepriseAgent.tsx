@@ -1,5 +1,6 @@
 import { Show, createSignal } from "solid-js";
 
+import { phrasePause } from "../activite";
 import { api } from "../api";
 import type { ChatState } from "../chat";
 import { errorText } from "../dossiers";
@@ -48,15 +49,15 @@ export function BoutonPause(props: Cible & { pause: boolean }) {
 /** Ce qu'un agent en pause, ou sur un modèle de secours, a de particulier, et
  * comment revenir à la normale. */
 export function RepriseAgent(props: Cible & { chat: Pick<ChatState, "pauses" | "fallbacks" | "agents">; /** Le bouton pause est juste à côté. */ sansBouton?: boolean }) {
-  const pause = () => !!props.chat.pauses[props.agentId];
+  const pause = () => props.chat.pauses[props.agentId];
   const auTravail = () => !["idle", "error"].includes(props.chat.agents[props.agentId]?.state ?? "idle");
   const secours = () => props.chat.fallbacks[props.agentId];
   const g = creerGeste();
   return (
     <>
       <Show when={pause()}>
-        <span class="reprise-agent small">
-          {auTravail() ? "En pause à la fin de ce tour." : "En pause : tes messages l'attendent."}{" "}
+        {(p) => (<span class="reprise-agent small">
+          {phrasePause(p(), auTravail())}{" "}
           <Show when={!props.sansBouton}>
             <button
               class="link small"
@@ -67,7 +68,7 @@ export function RepriseAgent(props: Cible & { chat: Pick<ChatState, "pauses" | "
               Reprendre
             </button>
           </Show>
-        </span>
+        </span>)}
       </Show>
       <Show when={secours()}>
         {(m) => (

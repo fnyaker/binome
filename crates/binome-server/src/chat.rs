@@ -21,7 +21,7 @@ use binome_agents::{
 };
 use binome_core::protocol::{
     Activity, AgentContext, AgentState, AgentStatus, Channel, ChatMessage, ChunkKind, ContextItem,
-    ContextKind, HarnessCommand, ImageRef, MessageStatus, Permission, ServerMsg, ToolStatus,
+    ContextKind, HarnessCommand, ImageRef, MessageStatus, Pause, Permission, ServerMsg, ToolStatus,
 };
 use binome_core::{Actor, ActorKind};
 use binome_store::coffre::{self, Masque};
@@ -50,6 +50,7 @@ pub(crate) mod canvas;
 mod code;
 mod contexte;
 pub(crate) mod copies;
+pub(crate) mod couts;
 mod depot;
 mod dictee;
 mod ensemble;
@@ -737,7 +738,11 @@ impl Inner {
                     .retours
                     .insert(message.id.clone());
             }
-            if from_human && self.pause(&project, &agent.id).is_some() {
+            if from_human
+                && self
+                    .pause(&project, &agent.id)
+                    .is_some_and(|p| p != Pause::Economy)
+            {
                 let texte = format!("« {} » est en pause : ton message l'attend.", agent.name);
                 self.post_system(st, &texte);
             }
@@ -862,22 +867,22 @@ impl Inner {
         loop {
             let step = {
                 let mut st = self.state.lock().unwrap();
-                let en_pause = self
-                    .store
-                    .project(&self.project_id)
-                    .is_ok_and(|p| self.pause(&p, &agent_id).is_some());
+                let frein = self.freiner(&mut st, &agent_id);
                 let Some(rt) = st.agents.get_mut(&agent_id) else {
                     return;
                 };
                 if let Some(control) = rt.control.take() {
                     Err(control)
-                } else if en_pause || rt.pending.is_empty() {
-                    rt.running = false;
-                    rt.task = None;
-                    return;
                 } else {
-                    let pending = std::mem::take(&mut rt.pending);
-                    let (batch, rest) = flux::lot(pending, &st.attentes);
+                    let (passent, attendent) = couts::trier(std::mem::take(&mut rt.pending), frein);
+                    if passent.is_empty() {
+                        rt.pending = attendent;
+                        rt.running = false;
+                        rt.task = None;
+                        return;
+                    }
+                    let (batch, mut rest) = flux::lot(passent, &st.attentes);
+                    rest.extend(attendent);
                     let attente = batch.first().and_then(|m| st.attentes.remove(&m.id));
                     if let Some(rt) = st.agents.get_mut(&agent_id) {
                         rt.pending = rest;
@@ -1070,6 +1075,7 @@ impl Inner {
         }
 
         tour.partir(&message_id);
+        let debut = std::time::Instant::now();
         let (events_tx, mut events) = mpsc::unbounded_channel();
         let prompt = active.session.prompt_blocks(&envoi.blocs, events_tx);
         tokio::pin!(prompt);
@@ -1123,6 +1129,13 @@ impl Inner {
                 .unwrap()
                 .add(written + envoi.caracteres());
             self.after_turn(&mut st, agent_id, &active, settings);
+            drop(st);
+            self.compter(
+                &agent,
+                &active,
+                written + envoi.caracteres(),
+                debut.elapsed(),
+            );
             done
         };
         let mut demandeurs = demandeurs;

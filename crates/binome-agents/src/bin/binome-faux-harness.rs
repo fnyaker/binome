@@ -44,6 +44,10 @@
 //!   `--sans-compact` ; un choix d'option inconnu est refusé ;
 //! - `connexion-perdue` : le tour échoue, la connexion est refusée ;
 //! - `usage:<used>/<size>` envoie `usage_update` et répond `Usage : used/size` ;
+//!   `usage:<used>/<size>/<coût>/<jetons>` dépense aussi : le coût, en dollars,
+//!   s'ajoute au total de la session, et les jetons sont ceux du tour ;
+//! - `limite-abonnement:<%>/<secondes>` annonce une fenêtre de cinq heures
+//!   utilisée à ce point, qui repart dans ce délai ;
 //! - le prompt `/compact` compacte (`compaction_update` en cours, un morceau
 //!   de résumé, terminé), annonce 1 000 jetons utilisés et répond
 //!   « Contexte compacté. » ;
@@ -96,6 +100,10 @@ struct Shared {
     mcp_http: bool,
     /// Dernière taille de contexte annoncée.
     size: Mutex<Option<u64>>,
+    /// Le coût total annoncé, en dollars.
+    cout: Mutex<f64>,
+    /// Les jetons du tour, pour sa réponse.
+    jetons: Mutex<Option<u64>>,
     /// Dernier message reçu (hors consignes de Binome), pour le résumé.
     last: Mutex<String>,
     /// Le serveur MCP donné à `session/new`, s'il y en a un.
@@ -255,6 +263,8 @@ fn main() {
         images: args.iter().any(|a| a == "--images"),
         mcp_http: args.iter().any(|a| a == "--mcp-http"),
         size: Mutex::new(None),
+        cout: Mutex::new(0.0),
+        jetons: Mutex::new(None),
         last: Mutex::new(String::new()),
         mcp: Mutex::new(None),
     });
@@ -512,8 +522,32 @@ fn prompt(shared: &Shared, id: &Value, params: &Value) {
         "end_turn"
     } else if let Some((used, size)) = text.strip_prefix("usage:").and_then(usage) {
         *shared.size.lock().unwrap() = Some(size);
-        shared.update(json!({ "sessionUpdate": "usage_update", "used": used, "size": size }));
+        let mut annonce = json!({ "sessionUpdate": "usage_update", "used": used, "size": size });
+        let mut depense = first_word(&text).split('/').skip(2);
+        if let Some(cout) = depense.next().and_then(|c| c.parse::<f64>().ok()) {
+            let mut total = shared.cout.lock().unwrap();
+            *total += cout;
+            annonce["cost"] = json!({ "amount": *total, "currency": "USD" });
+        }
+        *shared.jetons.lock().unwrap() = depense.next().and_then(|j| j.parse().ok());
+        shared.update(annonce);
         shared.text("agent_message_chunk", &format!("Usage : {used}/{size}"));
+        "end_turn"
+    } else if let Some((pourcent, secondes)) =
+        text.strip_prefix("limite-abonnement:").and_then(usage)
+    {
+        let repart = time::OffsetDateTime::now_utc() + time::Duration::seconds(secondes as i64);
+        let repart = repart
+            .format(&time::format_description::well_known::Rfc3339)
+            .unwrap_or_default();
+        shared.send(json!({
+            "jsonrpc": "2.0", "method": "quota/status_update",
+            "params": { "pools": [{ "poolId": "plan", "label": "Plan usage", "meters": [{
+                "meterId": "five_hour", "label": "5-hour limit", "window": "PT5H",
+                "usedPercent": pourcent, "resetsAt": repart
+            }] }] }
+        }));
+        shared.text("agent_message_chunk", &format!("Abonnement : {pourcent} %"));
         "end_turn"
     } else if let Some(steps) = text.strip_prefix("code:") {
         match change_files(shared, steps) {
@@ -583,7 +617,11 @@ fn prompt(shared: &Shared, id: &Value, params: &Value) {
         }
         "end_turn"
     };
-    shared.reply(id, json!({ "stopReason": stop }));
+    let mut fin = json!({ "stopReason": stop });
+    if let Some(total) = shared.jetons.lock().unwrap().take() {
+        fin["usage"] = json!({ "totalTokens": total, "inputTokens": total, "outputTokens": 0 });
+    }
+    shared.reply(id, fin);
 }
 
 /// Les étapes de `code:` ; `None` : le tour finit en erreur.
@@ -650,10 +688,10 @@ fn change_files(shared: &Shared, steps: &str) -> Option<&'static str> {
     Some("end_turn")
 }
 
-/// `<used>/<size>` (une mention peut suivre).
+/// `<used>/<size>` (le reste, ou une mention, peut suivre).
 fn usage(text: &str) -> Option<(u64, u64)> {
-    let (used, size) = first_word(text).split_once('/')?;
-    Some((used.parse().ok()?, size.parse().ok()?))
+    let mut nombres = first_word(text).split('/');
+    Some((nombres.next()?.parse().ok()?, nombres.next()?.parse().ok()?))
 }
 
 /// Un compactage du harness : en cours, un morceau de résumé, terminé.

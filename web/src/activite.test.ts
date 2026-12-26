@@ -4,6 +4,7 @@ import {
   type Outil,
   duree,
   enCeMoment,
+  phrasePause,
   etapeDuPlan,
   etapes,
   etatOutil,
@@ -57,6 +58,16 @@ describe("pause et modèle de secours", () => {
     const [a, b] = enCeMoment(agents, chat);
     expect(a).toMatchObject({ quoi: "en pause", pause: true, secours: null, actif: false });
     expect(b).toMatchObject({ quoi: "Réfléchit", pause: true, secours: "fort (Codex)", actif: true });
+  });
+  it("dit pourquoi : un budget atteint, le mode économie", () => {
+    const [a, b] = enCeMoment(agents, { ...emptyChat(), pauses: { a1: "budget", a2: "economy" } });
+    expect([a.quoi, b.quoi]).toEqual(["budget atteint", "en mode économie"]);
+    expect(phrasePause("human", true)).toBe("En pause à la fin de ce tour.");
+    expect(phrasePause("budget", true)).toBe("Budget atteint : il s'arrête à la fin de ce tour.");
+    expect(phrasePause("economy", true)).toBe(phrasePause("economy", false));
+    expect(phrasePause("human", false)).toBe("En pause : tes messages l'attendent.");
+    expect(phrasePause("budget", false)).toBe("Budget atteint : tes messages l'attendent. Reprendre remet le compteur à zéro.");
+    expect(phrasePause("economy", false)).toBe("Mode économie : il te répond, mais les autres agents attendent.");
   });
   it("une erreur se lit même en pause ; sans pause, rien n'est dit", () => {
     const chat = { ...emptyChat(), agents: { a1: { state: "error" as const, detail: "boum" } }, pauses: { a1: "human" as const, a2: null } };

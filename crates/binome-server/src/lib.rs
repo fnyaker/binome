@@ -68,7 +68,7 @@ use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router, middleware};
 use binome_agents::Agents;
 use binome_store::folders::{self, Forbidden, Listing};
@@ -337,6 +337,7 @@ impl AppState {
                 room.fermer_navigateurs();
             }
             room.chat().refresh_agents();
+            room.chat().revoir_les_freins();
         }
     }
 
@@ -428,6 +429,8 @@ pub fn router(state: AppState) -> Router {
             "/api/projects/{id}/handoffs/{passation}/repartir",
             post(repartir),
         )
+        .route("/api/projects/{id}/couts", get(couts))
+        .route("/api/projects/{id}/agents/{agent}", delete(tuer_agent))
         .route(
             "/api/projects/{id}/agents/{agent}/instantane",
             post(instantane),
@@ -899,6 +902,41 @@ async fn pauser_agent(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+struct ParQui {
+    /// Le nom de l'humain, pour le fil.
+    par: String,
+}
+
+/// L'humain tue un sous-agent.
+async fn tuer_agent(
+    State(s): State<AppState>,
+    Path((id, agent)): Path<(String, String)>,
+    Query(q): Query<ParQui>,
+) -> Result<StatusCode, ApiError> {
+    s.room_prete(&id)
+        .await?
+        .chat()
+        .tuer_sous_agent(&q.par, &agent)
+        .map_err(ApiError::BadRequest)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct PeriodeDesCouts {
+    #[serde(default)]
+    periode: binome_store::conso::Periode,
+}
+
+/// Ce que les agents ont dépensé (`docs/couts.md`).
+async fn couts(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Query(q): Query<PeriodeDesCouts>,
+) -> Result<Json<chat::couts::Couts>, ApiError> {
+    Ok(Json(s.room(&id)?.chat().couts(q.periode)?))
+}
+
 /// Un agent sur un modèle de secours revient au sien.
 async fn premier_modele(
     State(s): State<AppState>,
@@ -965,6 +1003,7 @@ async fn put_settings(
         .map_err(ApiError::BadRequest)?;
     heritage::validate_flows(&settings).map_err(ApiError::BadRequest)?;
     binome_store::secours::validate(&settings).map_err(ApiError::BadRequest)?;
+    binome_store::conso::validate(&settings).map_err(ApiError::BadRequest)?;
     binome_store::roles::validate(&settings.roles).map_err(ApiError::BadRequest)?;
     binome_core::fichiers::verifier_dossier_depot(&settings.drop_folder)
         .map_err(ApiError::BadRequest)?;
@@ -989,6 +1028,8 @@ async fn put_settings(
         .map_err(ApiError::BadRequest)?;
     s.store().save_settings(&settings)?;
     s.apply_models_dir(&settings);
+    let ouverts: Vec<_> = s.inner.rooms.lock().unwrap().values().cloned().collect();
+    ouverts.iter().for_each(|r| r.chat().revoir_les_freins());
     s.agents().set_disabled(settings.disabled_harnesses()).await;
     let agents = s.agents().clone();
     tokio::spawn(async move { agents.connect_idle().await });

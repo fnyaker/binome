@@ -1,7 +1,7 @@
 import type { LoroDoc } from "loro-crdt";
 import { For, type JSX, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 
-import { type ModeleInfo, actorColor, api } from "../api";
+import { type ModeleInfo, type ProjectAgent, actorColor, api } from "../api";
 import { lireAppareil } from "../appareil";
 import { MODES_RESEAU_CARTES, type ModeReseau, modeCanevas } from "../cartes/droits";
 import { TYPES, iconeDe } from "../cartes/liste";
@@ -19,7 +19,7 @@ import {
 import { type Boite, CAMERA_DEPART, type Camera, type Point, ZOOM_MIN, creerGestes, toutVoir, zoomer } from "../gestes";
 import { compter } from "../mots";
 import { type Geste as GesteMolette, type Molette, creerMolette } from "../molette";
-import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
+import { libelleObservation, observationsDe } from "../notifier";
 import { autour, boiteVue, chevauche, montrer, placeLibre } from "../place";
 import { derniers, mettre, prendre } from "../presse";
 import { champActif, clavierLibre } from "../saisie";
@@ -30,10 +30,12 @@ import ActionsCarte from "./ActionsCarte";
 import Bibliotheque from "./Bibliotheque";
 import { apercuDe } from "../apercu";
 import { carteCode, estCode } from "../code";
+import { estEquipe } from "../equipe";
 import { estCarteFlux, estDesFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
 import ApercuVue from "./ApercuVue";
 import CodeVue from "./CodeVue";
+import EquipeVue from "./EquipeVue";
 import NavigateurVue from "./NavigateurVue";
 import CarteDesFlux from "./flux/FluxVue";
 import CarteVue from "./CarteVue";
@@ -68,7 +70,7 @@ export default function Canvas(props: {
   /** Joindre la sélection à un message pour un agent. */
   onAsk: (ids: string[]) => void;
   /** Les agents du projet (bouton « Notifier l'agent », marques « observé par »). */
-  agents: AgentNomme[];
+  agents: ProjectAgent[];
   /** Le réseau des cartes du projet (ou de l'application) : celui des canevas
    * qui ne le règlent pas (docs/cartes.md § 6). */
   reseauDefaut: ModeReseau;
@@ -1102,7 +1104,7 @@ function Element(props: {
   groupe: () => string[];
   onSupprimer: () => void;
   onEnter: (canvas: string) => void;
-  agents: AgentNomme[];
+  agents: ProjectAgent[];
   onCode: () => void;
   onReglages: () => void;
   modeles: ModeleInfo[];
@@ -1282,6 +1284,21 @@ function Element(props: {
                 }
               >
                 <Show
+                  when={!estEquipe(el())}
+                  fallback={
+                    <EquipeVue
+                      {...communs}
+                      repliees={repliees()}
+                      sync={sync}
+                      id={props.id}
+                      agents={props.agents}
+                      agrandie={props.agrandie}
+                      onAgrandir={props.onAgrandir}
+                      onPleinEcran={props.onPleinEcran}
+                    />
+                  }
+                >
+                <Show
                   when={!estDesFlux(el())}
                   fallback={
                     <CarteDesFlux
@@ -1311,6 +1328,7 @@ function Element(props: {
                     onAnnuler={props.onAnnuler}
                   />
               </Show>
+                </Show>
                 </Show>
               </Show>
             </Show>
@@ -1368,7 +1386,7 @@ function Element(props: {
 function Observations(props: {
   sync: ProjectSync;
   cible: { element?: string; canvas?: string };
-  agents: AgentNomme[];
+  agents: ProjectAgent[];
   prefixe: string;
 }) {
   const liste = () => observationsDe(props.sync.state.observations, props.cible);

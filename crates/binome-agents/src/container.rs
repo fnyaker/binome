@@ -736,10 +736,12 @@ async fn engine_output(command: &AcpCommand) -> Result<String, String> {
         .stderr(Stdio::null())
         .kill_on_drop(true);
     let what = command.args.first().map_or("", String::as_str);
-    let output = child
-        .output()
-        .await
-        .map_err(|e| format!("{} {what} : {e}", command.program.display()))?;
+    child.stdout(Stdio::piped());
+    let lance = match crate::detect::spawn(&mut child).await {
+        Ok(lance) => lance.wait_with_output().await,
+        Err(e) => Err(e),
+    };
+    let output = lance.map_err(|e| format!("{} {what} : {e}", command.program.display()))?;
     if !output.status.success() {
         return Err(format!(
             "{} {what} a échoué ({})",
@@ -1622,6 +1624,23 @@ exit 0
                 "rm -f abc123 def456"
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn an_engine_being_updated_is_waited_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = sweeping_engine(dir.path());
+        // Ouvert en écriture 60 ms : le lancer échoue d'abord.
+        let ouvert = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&engine.path)
+            .unwrap();
+        let fin = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            drop(ouvert);
+        });
+        assert_eq!(remove_labelled(&engine, Some("p1")).await, Ok(0));
+        fin.join().unwrap();
     }
 
     #[tokio::test]

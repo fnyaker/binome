@@ -4,6 +4,7 @@
 
 import type { ApprovalKind, ApprovalMode, Overrides, Secours, Settings } from "./api";
 import { MODES_RESEAU_CARTES } from "./cartes/droits";
+import type { Budget } from "./equipe";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "./reseau";
 import { CONTAINER_CHOICES } from "./settings";
 
@@ -37,6 +38,9 @@ export type Cle =
   | "agentGuidance"
   | "workspace"
   | "harnessRestarts"
+  | "budget"
+  | "economyAt"
+  | "economyResume"
   | "modelFallback"
   | "fallbackReturn"
   | "voiceEngine"
@@ -64,7 +68,7 @@ export type Cle =
   | "flowDepth"
   | "flowHistory";
 
-export type Valeur = string | number | boolean | string[] | Secours[];
+export type Valeur = string | number | boolean | string[] | Secours[] | Budget;
 
 /** Un réglage tel que l'interface le présente. */
 export interface Reglage {
@@ -77,8 +81,8 @@ export interface Reglage {
    * (`facultatif`), case à cocher, modèle de la voix ou condenseur (la liste
    * vient du moteur), texte libre (vérifié par le moteur), durée gardée en
    * millisecondes et montrée en secondes (`secondes`), long texte que
-   * Binome fournit d'office (`consigne`), ou liste de modèles (`secours`). */
-  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte" | "secondes" | "consigne" | "secours";
+   * Binome fournit d'office (`consigne`), liste de modèles (`secours`), ou plafonds de dépense (`budget`). */
+  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte" | "secondes" | "consigne" | "secours" | "budget";
   choix?: { valeur: string; libelle: string }[];
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
@@ -150,6 +154,9 @@ export const REGLAGES: Reglage[] = [
   { cle: "harnessRestarts", libelle: "Relances d'un harness qui plante", agent: true, sorte: "nombre", min: 0 },
   { cle: "modelFallback", libelle: "Modèles de secours", agent: true, sorte: "secours" },
   { cle: "fallbackReturn", libelle: "Retour au premier modèle (minutes, 0 : à la demande)", agent: true, sorte: "nombre", min: 0 },
+  { cle: "budget", libelle: "Budget", agent: true, sorte: "budget" },
+  { cle: "economyAt", libelle: "Mode économie à partir de (% de l'abonnement, 0 : jamais)", agent: true, sorte: "nombre", min: 0 },
+  { cle: "economyResume", libelle: "Reprendre seul au renouvellement de l'abonnement", agent: true, sorte: "case" },
   { cle: "containers", libelle: "Conteneurs", agent: true, sorte: "choix", choix: CONTENEURS },
   { cle: "relayLimit", libelle: "Échanges entre agents avant pause", agent: false, sorte: "nombre", min: 1 },
   { cle: "subagentLimit", libelle: "Sous-agents par agent", agent: true, sorte: "nombre", min: 0 },
@@ -217,6 +224,7 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
     cles: ["agentGuidance", "workspace", "relayLimit", "subagentLimit", "contextMax", "compactAt", "observationDelay"],
   },
   { titre: "Quand un agent tombe en panne", cles: ["harnessRestarts", "modelFallback", "fallbackReturn"] },
+  { titre: "Coûts", cles: ["budget", "economyAt", "economyResume"] },
   { titre: "Conteneurs", cles: ["containers", "cpus", "memory"] },
   { titre: "Approbations", prefixe: "Approbation : ", cles: APPROBATIONS.map((a): Cle => `approvals.${a.kind}`) },
   { titre: "Réseau", prefixe: "Réseau : ", cles: ["network", "networkLists", "networkAllow", "networkBlock", "browser"] },
@@ -302,6 +310,16 @@ export function etat(
   agent: Overrides | null,
   cle: Cle,
 ): { valeur: Valeur; source: Niveau; remplace: boolean; libelle: string } {
+  // Chaque niveau a son budget, et tous s'appliquent.
+  if (cle === "budget") {
+    const propre = lire(agent ?? projet, cle);
+    return {
+      valeur: propre ?? { period: "month" },
+      source: agent ? "agent" : "projet",
+      remplace: propre !== undefined,
+      libelle: propre ? "propre à ce niveau" : "sans budget",
+    };
+  }
   const { valeur, source } = herite(valeurApp(s, cle), lire(projet, cle), agent ? lire(agent, cle) : undefined);
   const remplace = source === (agent ? "agent" : "projet");
   // La valeur est déjà dans le champ, à côté.
@@ -333,6 +351,9 @@ const CHAMPS = [
   "agentGuidance",
   "workspace",
   "harnessRestarts",
+  "budget",
+  "economyAt",
+  "economyResume",
   "modelFallback",
   "fallbackReturn",
   "voiceEngine",

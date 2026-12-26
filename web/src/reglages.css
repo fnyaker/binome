@@ -331,3 +331,9 @@ input.fiche-nom { flex: 0 1 220px; min-width: 0; }
 .secours-champs { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-8); align-items: center; }
 .secours-champs select { width: 100%; min-width: 0; }
 .secours-gestes { display: flex; flex: none; }
+
+/* ---- Un budget (docs/couts.md) ---- */
+.champ-budget { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: var(--space-8); width: 100%; }
+.champ-budget label { display: grid; gap: var(--space-4); min-width: 0; }
+.champ-budget :is(input, select) { width: 100%; min-width: 0; }
+.champ-budget > .error { grid-column: 1 / -1; margin: 0; }

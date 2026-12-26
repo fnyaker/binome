@@ -322,6 +322,30 @@ impl Chat {
         Ok(format!("Sous-agent « {} » tué.", victim.name.trim()))
     }
 
+    /// L'humain tue un sous-agent. Un sous-agent n'en crée pas : il n'y en a
+    /// pas d'autres à arrêter avec lui.
+    pub(crate) fn tuer_sous_agent(&self, humain: &str, agent_id: &str) -> Result<(), String> {
+        let sous_agent = self
+            .project()
+            .and_then(|p| p.agents.into_iter().find(|a| a.id == agent_id))
+            .is_some_and(|a| a.is_subagent());
+        if !sous_agent {
+            return Err(
+                "Seul un sous-agent se tue ; un agent se retire dans les réglages du projet."
+                    .into(),
+            );
+        }
+        let humain = humain.trim();
+        self.kill_agent(
+            if humain.is_empty() {
+                "L'humain"
+            } else {
+                humain
+            },
+            agent_id,
+        )
+    }
+
     /// Tue un agent : sa tâche est interrompue, sa session arrêtée, son
     /// message en cours annulé, sa file vidée, et il quitte le projet.
     /// `killer` est le nom de celui qui le tue (pour le message système).

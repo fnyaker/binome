@@ -330,6 +330,9 @@ pub enum ServerMsg {
         agent_id: String,
         pause: Option<Pause>,
     },
+    /// Un tour a été compté, ou un budget relancé : les coûts sont à relire
+    /// (voir `docs/couts.md`).
+    Costs,
 }
 
 /// Pourquoi un agent est en pause.
@@ -338,6 +341,10 @@ pub enum ServerMsg {
 pub enum Pause {
     /// L'humain l'a demandé.
     Human,
+    /// Un budget est atteint (voir `docs/couts.md`).
+    Budget,
+    /// Son abonnement approche de sa limite : seul l'humain lui parle.
+    Economy,
 }
 
 /// Une version du document : le dernier changement d'un pair Loro. Le pair

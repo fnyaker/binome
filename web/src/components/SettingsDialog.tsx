@@ -27,6 +27,7 @@ import AccesSection from "./AccesSection";
 import AppareilSection from "./AppareilSection";
 import CapturesSection from "./CapturesSection";
 import ChampSecours, { AIDE_SECOURS } from "./ChampSecours";
+import ChampBudget, { AIDE_BUDGET } from "./ChampBudget";
 import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import { AIDE_RACCOURCI, Choix, Nombre, Raccourci } from "./Champs";
 import FluxSection from "./FluxSection";
@@ -131,6 +132,26 @@ export default function SettingsDialog(props: { onClose: () => void }) {
         {(l) => <Choix {...l} valeur={s().theme} options={THEMES} onChange={(v) => save({ ...s(), theme: v as Settings["theme"] })} />}
       </Ligne>
       <AccentField label="Accent" inherit="Citron vert" value={s().accent} onChange={(accent) => save({ ...s(), accent })} />
+    </Groupe>
+  );
+
+  const couts = (s: () => Settings) => (
+    <Groupe>
+      <Ligne nom="Budget" aide={`Ce que tous tes projets réunis peuvent dépenser. ${AIDE_BUDGET}`} large sansChamp>
+        {() => <ChampBudget label="Budget de l'application" valeur={s().budget} onChange={(b) => save({ ...s(), budget: b ?? { period: "month" } })} />}
+      </Ligne>
+      <Ligne nom="Prévenir à partir de ($, 0 : jamais)" aide="Une seule fois, dans le fil, quand la dépense totale y arrive.">
+        {(l) => <Nombre {...l} min={0} max={1_000_000} pas={0.01} valeur={s().costAlert / 100} onChange={(n) => save({ ...s(), costAlert: Math.round(n * 100) })} />}
+      </Ligne>
+      <Ligne
+        nom="Mode économie à partir de (% de l'abonnement, 0 : jamais)"
+        aide="Au-delà, les agents te répondent toujours, mais ce qu'ils se demandent entre eux attend le renouvellement."
+      >
+        {(l) => <Nombre {...l} min={0} max={100} valeur={s().economyAt} onChange={(economyAt) => save({ ...s(), economyAt })} />}
+      </Ligne>
+      <Ligne nom="Reprendre seul au renouvellement de l'abonnement" aide="Sinon, c'est toi qui dis de reprendre.">
+        {(l) => <input {...l} type="checkbox" checked={s().economyResume} onChange={(e) => save({ ...s(), economyResume: e.currentTarget.checked })} />}
+      </Ligne>
     </Groupe>
   );
 
@@ -439,6 +460,7 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                   <Match when={id === "roles"}>
                     <RolesSection roles={s().roles} harness={actifs()} onChange={(roles) => save({ ...s(), roles })} />
                   </Match>
+                  <Match when={id === "couts"}>{couts(s)}</Match>
                   <Match when={id === "securite"}>{securite(s)}</Match>
                   <Match when={id === "reseau"}>{reseau(s)}</Match>
                   <Match when={id === "secrets"}>

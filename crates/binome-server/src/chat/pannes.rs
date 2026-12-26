@@ -164,7 +164,7 @@ fn suivant<'a>(
 }
 
 /// « 45 min », « 2 h », « 1 h 30 ».
-fn duree(minutes: u32) -> String {
+pub(super) fn duree(minutes: u32) -> String {
     match (minutes / 60, minutes % 60) {
         (0, m) => format!("{m} min"),
         (h, 0) => format!("{h} h"),
@@ -311,7 +311,15 @@ impl Inner {
         agent_id: &str,
         pause: Option<Pause>,
     ) -> Result<bool, String> {
-        let mut st = self.state.lock().unwrap();
+        self.poser_pause(&mut self.state.lock().unwrap(), agent_id, pause)
+    }
+
+    pub(super) fn poser_pause(
+        self: &Arc<Self>,
+        st: &mut State,
+        agent_id: &str,
+        pause: Option<Pause>,
+    ) -> Result<bool, String> {
         let mut avant = None;
         self.store
             .update_project(&self.project_id, |p| {
@@ -330,7 +338,7 @@ impl Inner {
             pause,
         });
         if pause.is_none() {
-            self.reveiller(&mut st, agent_id);
+            self.reveiller(st, agent_id);
         }
         Ok(true)
     }
@@ -368,6 +376,9 @@ impl Chat {
             .project()
             .and_then(|p| p.agents.into_iter().find(|a| a.id == agent_id))
             .ok_or("Cet agent n'est plus dans le projet.")?;
+        if !pause {
+            self.inner.lever_les_freins(agent_id)?;
+        }
         if !self
             .inner
             .mettre_en_pause(agent_id, pause.then_some(Pause::Human))?
