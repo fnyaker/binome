@@ -624,7 +624,6 @@ fn lire_ods(xml: impl BufRead, voulue: &str, b: &Bornes) -> Result<Classeur, Ech
             Event::End(e) => match e.name().as_ref() {
                 "office:annotation" | "table:table" if note > 0 => note -= 1,
                 _ if note > 0 => {}
-                "table:table" => dedans = false,
                 "text:p" => {
                     if let Some(c) = &mut cellule {
                         c.ouvert = false;
