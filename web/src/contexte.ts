@@ -3,7 +3,7 @@
 // `chat::contexte` côté moteur (voir docs/contexte.md).
 
 import type { Handoff, ModelContext, Overrides, Settings } from "./api";
-import type { AgentContext, HarnessCommand } from "./chat";
+import type { AgentContext, AgentState, HarnessCommand } from "./chat";
 import { type Fiche, declencheursDe, entreeDe, identifiant } from "./flux/modele";
 import { type Niveau, herite } from "./heritage";
 
@@ -30,6 +30,11 @@ export interface Jauge {
   /** L'infobulle. */
   titre: string;
 }
+
+/** Ce que dit la jauge sans mesure : au premier tour, l'agent travaille déjà
+ * et ses chiffres viennent avec sa réponse. */
+export const sansMesure = (etat: AgentState | undefined): string =>
+  etat === "starting" || etat === "thinking" || etat === "waiting" ? "premier tour…" : "pas de session";
 
 /** La jauge d'un contexte ; aucune session : rien. */
 export function jauge(c: AgentContext | null | undefined): Jauge | null {

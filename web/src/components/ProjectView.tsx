@@ -487,6 +487,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                     agentId={a.id}
                     name={a.name}
                     context={sync.chat().contexts[a.id]}
+                    etat={sync.chat().agents[a.id]?.state}
                     onOpen={() => {
                       const ouvrir = () => setContexteDe({ id: a.id, name: a.name });
                       if (panneau()) couches.fermer(ouvrir);
