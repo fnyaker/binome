@@ -61,6 +61,7 @@ pub(crate) mod navigateur;
 mod pannes;
 pub(crate) mod recettes;
 mod remise;
+pub(crate) use remise::Poste;
 mod reseau;
 pub(crate) mod roles;
 pub(crate) mod securite;
@@ -882,6 +883,7 @@ impl Inner {
                         rt.pending = attendent;
                         rt.running = false;
                         rt.task = None;
+                        self.revoir_les_files();
                         return;
                     }
                     let (batch, mut rest) = flux::lot(passent, &st.attentes);

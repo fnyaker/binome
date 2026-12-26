@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ModeleInfo, Parametre } from "./api";
-import { deplacer, iconeModele, ligneNeuve, marqueModele, modeleDe, parNiveau, valeurDe } from "./modeles";
+import { deplacer, iconeModele, ligneNeuve, marqueModele, modeleDe, montre, parNiveau, valeurDe } from "./modeles";
 import type { LienModele } from "./schema";
 
 const modele = (niveau: ModeleInfo["niveau"], id: string, version = 1): ModeleInfo => ({
@@ -59,6 +59,17 @@ describe("modèles de cartes", () => {
     expect(valeurDe(p("choix"), {})).toBe("");
     expect(valeurDe(p("choix", { choix: [] }), {})).toBe("");
     expect(ligneNeuve([p("nombre"), p("texte", { nom: "n", defaut: "N" })])).toEqual({ x: 0, n: "N" });
+  });
+
+  it("ne montre un champ que si l'autre a la valeur voulue", () => {
+    const regle = p("choix", { nom: "regle", choix: [{ valeur: "rien", libelle: "" }] });
+    const role = p("role", { nom: "role", si: "regle=file" });
+    const champs = [regle, role];
+    expect(montre(regle, champs, {})).toBe(true);
+    expect(montre(role, champs, { regle: "file" })).toBe(true);
+    expect(montre(role, champs, { regle: "agent" })).toBe(false);
+    expect(montre(role, champs, {}), "le défaut compte").toBe(false);
+    expect(montre(role, [role], { regle: "file" })).toBe(false);
   });
 
   it("déplace une ligne d'un cran, sans sortir de la liste", () => {

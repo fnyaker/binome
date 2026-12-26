@@ -22,7 +22,7 @@ fn secours() -> Value {
 }
 
 impl Env {
-    async fn sur_agent(&self, agent: &str, geste: &str, corps: Value) -> u16 {
+    pub(super) async fn sur_agent(&self, agent: &str, geste: &str, corps: Value) -> u16 {
         http()
             .post(format!(
                 "http://{}/api/projects/{}/agents/{agent}/{geste}",

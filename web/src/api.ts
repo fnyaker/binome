@@ -713,11 +713,13 @@ export interface CodeVersion extends VersionCarte {
 export interface Parametre {
   nom: string;
   libelle: string;
-  sorte: "texte" | "nombre" | "case" | "choix" | "fichier" | "sujet" | "agent" | "liste";
+  sorte: "texte" | "nombre" | "case" | "choix" | "fichier" | "sujet" | "agent" | "role" | "liste";
   defaut?: unknown;
   aide?: string;
   /** Pour un fichier : le motif de ceux qu'on propose. */
   motif?: string;
+  /** Dans une liste : montré seulement si un autre champ a cette valeur (`regle=file`). */
+  si?: string;
   choix?: { valeur: string; libelle: string }[];
   champs?: Parametre[];
 }

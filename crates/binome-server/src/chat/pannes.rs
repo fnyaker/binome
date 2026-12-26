@@ -339,8 +339,25 @@ impl Inner {
         });
         if pause.is_none() {
             self.reveiller(st, agent_id);
+            self.revoir_les_files();
         }
         Ok(true)
+    }
+
+    /// Un agent commence ou finit : la file de tâches s'accorde. Rien ne se
+    /// fait ici même, le verrou de l'état peut être tenu.
+    pub(super) fn revoir_les_files(&self) {
+        let (Some(salle), Ok(runtime)) = (
+            self.salle.get().cloned(),
+            tokio::runtime::Handle::try_current(),
+        ) else {
+            return;
+        };
+        runtime.spawn(async move {
+            if let Some(salle) = salle.upgrade() {
+                salle.revoir_les_files();
+            }
+        });
     }
 
     /// Lance la tâche d'un agent, s'il a de quoi faire et n'en a pas déjà une.
@@ -353,6 +370,7 @@ impl Inner {
             return;
         }
         rt.running = true;
+        self.revoir_les_files();
         let inner = Arc::clone(self);
         let id = agent_id.to_string();
         rt.task = Some(tokio::spawn(async move { inner.run_agent(id).await }));

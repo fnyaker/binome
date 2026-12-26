@@ -338,6 +338,7 @@ impl AppState {
             }
             room.chat().refresh_agents();
             room.chat().revoir_les_freins();
+            room.revoir_les_files();
         }
     }
 

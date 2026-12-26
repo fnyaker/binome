@@ -5,9 +5,16 @@ use std::sync::OnceLock;
 use super::Modele;
 
 /// `(modele.json, html, css, js)` de chaque modèle.
-const SOURCES: [(&str, &str, &str, &str); 14] = [
+const SOURCES: [(&str, &str, &str, &str); 15] = [
     (
         include_str!("../../livres/kanban/modele.json"),
+        include_str!("../../livres/kanban/carte.html"),
+        include_str!("../../livres/kanban/carte.css"),
+        include_str!("../../livres/kanban/carte.js"),
+    ),
+    // La même carte, réglée autrement au départ.
+    (
+        include_str!("../../livres/file-de-taches/modele.json"),
         include_str!("../../livres/kanban/carte.html"),
         include_str!("../../livres/kanban/carte.css"),
         include_str!("../../livres/kanban/carte.js"),
@@ -104,6 +111,7 @@ mod tests {
             ids,
             [
                 "kanban",
+                "file-de-taches",
                 "tableau",
                 "graphique",
                 "diagramme",

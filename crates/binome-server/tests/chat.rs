@@ -50,6 +50,8 @@ mod depot;
 mod essai;
 #[path = "chat/fichiers.rs"]
 mod fichiers;
+#[path = "chat/file.rs"]
+mod file;
 #[path = "chat/flux.rs"]
 mod flux;
 #[path = "chat/images.rs"]
@@ -2345,6 +2347,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "erreurs_carte",
             "historique_carte",
             "revenir_carte",
+            "finir_tache",
             "lister_modeles",
             "lire_modele",
             "enregistrer_modele",
@@ -3528,6 +3531,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "erreurs_carte",
             "historique_carte",
             "revenir_carte",
+            "finir_tache",
             "lister_modeles",
             "lire_modele",
             "enregistrer_modele",
@@ -4611,6 +4615,7 @@ async fn the_tool_list_depends_on_the_role() {
         "erreurs_carte",
         "historique_carte",
         "revenir_carte",
+        "finir_tache",
         "lister_modeles",
         "lire_modele",
         "enregistrer_modele",

@@ -184,6 +184,7 @@ impl Inner {
             });
         }
         st.halted = true;
+        self.revoir_les_files();
         stopped
     }
 }

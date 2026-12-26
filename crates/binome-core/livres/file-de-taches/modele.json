@@ -1,0 +1,76 @@
+{
+  "id": "file-de-taches",
+  "nom": "File de tâches",
+  "version": 1,
+  "description": "Un kanban qui donne les tâches de « À faire » aux agents libres, une à la fois chacun, et les range quand elles sont finies.",
+  "aide": "Chaque tâche est une clé de l'état : \"tache:<id>\" vaut { \"titre\", \"detail\", \"colonne\", \"ordre\" }, où colonne est l'id d'une colonne (paramètre colonnes) et ordre un nombre croissant de haut en bas. Pour ajouter, déplacer ou modifier une tâche : modifier_carte avec etat { \"tache:<id>\": { … } } (la valeur entière) ; null la supprime. Une colonne dont la regle est agent réveille son agent quand une tâche y arrive, déplacée par l'humain ou par un autre agent. Une colonne dont la regle est file donne ses tâches, de haut en bas, aux agents libres qui ont son role (vide : tous) ; une tâche peut vouloir un autre rôle avec \"role\" (le nom du rôle). L'agent reçoit la tâche, elle passe à la colonne suivante, et il la rend avec finir_tache. Binome écrit \"prise\" (l'agent qui la tient) et \"resultat\" (ce qu'il en a dit) : ne les écris pas.",
+  "largeur": 760,
+  "hauteur": 440,
+  "parametres": [
+    {
+      "nom": "colonnes",
+      "libelle": "Colonnes",
+      "sorte": "liste",
+      "defaut": [
+        {
+          "id": "idees",
+          "nom": "Idées"
+        },
+        {
+          "id": "a-faire",
+          "nom": "À faire",
+          "regle": "file"
+        },
+        {
+          "id": "en-cours",
+          "nom": "En cours"
+        },
+        {
+          "id": "fait",
+          "nom": "Fait"
+        }
+      ],
+      "champs": [
+        {
+          "nom": "nom",
+          "libelle": "Nom",
+          "sorte": "texte",
+          "defaut": "Colonne"
+        },
+        {
+          "nom": "regle",
+          "libelle": "À l'arrivée d'une tâche",
+          "sorte": "choix",
+          "choix": [
+            {
+              "valeur": "rien",
+              "libelle": "ne rien faire"
+            },
+            {
+              "valeur": "agent",
+              "libelle": "réveiller un agent"
+            },
+            {
+              "valeur": "file",
+              "libelle": "la donner à un agent libre"
+            }
+          ]
+        },
+        {
+          "nom": "agent",
+          "libelle": "Agent",
+          "sorte": "agent",
+          "si": "regle=agent",
+          "aide": "Vide : l'agent qui a créé la carte, sinon le premier du projet."
+        },
+        {
+          "nom": "role",
+          "libelle": "Rôle",
+          "sorte": "role",
+          "si": "regle=file",
+          "aide": "Seuls les agents qui ont ce rôle reçoivent ces tâches."
+        }
+      ]
+    }
+  ]
+}
