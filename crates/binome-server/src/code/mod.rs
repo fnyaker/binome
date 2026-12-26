@@ -78,6 +78,8 @@ pub(crate) struct Code {
     /// L'index des connaissances suit le disque aussi : qui prévenir.
     suivi: Mutex<Option<Suivi>>,
     veille: Mutex<Option<Commune>>,
+    /// Les dossiers du projet à la dernière surveillance réglée.
+    surveilles: Mutex<Option<veille::Dossiers>>,
     /// Une seule action à la fois sur les copies de travail ; pris avant
     /// l'historique.
     copies: Mutex<()>,
@@ -158,6 +160,7 @@ impl Code {
             carte: AtomicBool::new(false),
             suivi: Mutex::new(None),
             veille: Mutex::new(None),
+            surveilles: Mutex::new(None),
             copies: Mutex::new(()),
             reserves: Mutex::default(),
         }

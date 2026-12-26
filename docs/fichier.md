@@ -25,6 +25,7 @@ elle reprend le moteur ([code.md](code.md)).
 
 - Sans fichier choisi, la carte montre les fichiers récents du projet et une recherche.
   Fichier absent : elle le dit, attend qu'il apparaisse, et propose d'en choisir un autre.
+- Dans un document, un lien vers un fichier du projet l'ouvre dans sa carte ; `a.rs:12` et `a.rs#L3-L9` y montrent les lignes.
 - Un fichier réécrit se recharge sans perdre la page, le zoom ni la position ; une
   modification non enregistrée n'est jamais écrasée (même règle que la carte Code).
 - Un fichier déposé dans le canevas sans modèle à lui se pose en carte Fichier.
