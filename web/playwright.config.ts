@@ -81,6 +81,25 @@ writeFileSync(
         },
       ],
     },
+    // La voix qui lit les messages (e2e/lecture.spec.ts).
+    {
+      id: "lecture",
+      name: "Fausse voix",
+      engine: "supertonic",
+      usage: "lecture",
+      languages: "31",
+      license: "OpenRAIL-M",
+      page: `http://127.0.0.1:${PORT_MODELES}/`,
+      why: "Pour le test navigateur.",
+      files: [
+        {
+          name: "tts.json",
+          url: `http://127.0.0.1:${PORT_MODELES}/ggml-faux.bin`,
+          size: FAUX_MODELE.length,
+          sha256: createHash("sha256").update(FAUX_MODELE).digest("hex"),
+        },
+      ],
+    },
   ]),
 );
 // Le micro simulé de Chromium lit ce son en boucle : un la continu, que la

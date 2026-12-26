@@ -1,8 +1,9 @@
 import { For, Show, createSignal } from "solid-js";
 
-import { Harness, Limit, LocalServer, NetworkCatalog, Overrides, ProjectAgent, Secours, Settings } from "../api";
+import { Harness, Limit, LocalServer, NetworkCatalog, Overrides, ProjectAgent, Secours, Settings, VoiceName } from "../api";
 import type { Budget } from "../equipe";
 import { condenseurs } from "../conversation";
+import { choixDeVoix } from "../lecture";
 import { Cle, Reglage, Valeur, afficher, ecrire, etat, lire, majuscule, origine, parTheme, reglagesDe } from "../heritage";
 import { AIDE_COMMANDES, AIDE_DEMANDEES, AIDE_FAMILLES } from "../permissions";
 import ChampBudget, { AIDE_BUDGET } from "./ChampBudget";
@@ -41,6 +42,8 @@ export default function ReglagesHerites(props: {
   catalogue?: NetworkCatalog;
   /** Les modèles de transcription proposés pour la voix (`GET /api/voix`). */
   modeles?: { valeur: string; libelle: string }[];
+  /** Les voix de ce PC qui lisent les messages. */
+  voix?: VoiceName[];
   /** Les serveurs de modèles locaux, pour le condenseur. */
   serveurs?: LocalServer[];
   /** Les harness détectés et actifs, pour les modèles de secours. */
@@ -75,6 +78,8 @@ export default function ReglagesHerites(props: {
         return choix(() => r.choix!);
       case "modele":
         return choix(() => [{ valeur: "auto", libelle: afficher(r.cle, "auto") }, ...(props.modeles ?? [])]);
+      case "voix":
+        return choix(() => choixDeVoix(props.voix ?? [], String(e().valeur)));
       case "condenseur":
         return choix(() => [{ valeur: "", libelle: afficher(r.cle, "") }, ...condenseurs(props.serveurs ?? [], String(e().valeur))]);
       case "case":
@@ -88,7 +93,7 @@ export default function ReglagesHerites(props: {
           />
         );
       case "nombre":
-        return <Nombre {...commun} min={r.min ?? 0} valeur={e().valeur as number} onChange={(n) => changer(r.cle, n)} />;
+        return <Nombre {...commun} min={r.min ?? 0} max={r.max} valeur={e().valeur as number} onChange={(n) => changer(r.cle, n)} />;
       case "secondes":
         return (
           <Nombre

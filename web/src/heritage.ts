@@ -55,6 +55,11 @@ export type Cle =
   | "voiceCondenser"
   | "voiceBusy"
   | "voiceSensitivity"
+  | "speech"
+  | "speechVoice"
+  | "speechSpeed"
+  | "speechLanguage"
+  | "voiceReply"
   | "cardNetwork"
   | "cardHistory"
   | "codeHistory"
@@ -99,11 +104,14 @@ export interface Reglage {
    * millisecondes et montrée en secondes (`secondes`), long texte que Binome
    * fournit d'office (`consigne`), ou motifs de fichiers, un par ligne (`motifs`),
    * liste de modèles (`secours`), plafonds de dépense (`budget`), familles
-   * d'outils à cocher (`familles`) ou motifs de commandes (`commandes`). */
-  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte" | "secondes" | "consigne" | "motifs" | "secours" | "budget" | "familles" | "commandes";
+   * d'outils à cocher (`familles`), motifs de commandes (`commandes`) ou voix
+   * de ce PC (`voix`). */
+  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "voix" | "condenseur" | "texte" | "secondes" | "consigne" | "motifs" | "secours" | "budget" | "familles" | "commandes";
   choix?: { valeur: string; libelle: string }[];
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
+  /** Maximum d'un nombre. */
+  max?: number;
 }
 
 export const MODES_APPROBATION: { valeur: ApprovalMode; libelle: string }[] = [
@@ -122,6 +130,13 @@ export const MOTEURS_VOIX = [
   { valeur: "binome", libelle: "par Binome, sur ce PC" },
   { valeur: "tool", libelle: "par l'outil de dictée du PC" },
   { valeur: "off", libelle: "pas de micro" },
+];
+
+/** Quand un message se lit à voix haute (docs/lecture.md). */
+export const LECTURES = [
+  { valeur: "button", libelle: "au bouton « Lire »" },
+  { valeur: "auto", libelle: "dès que l'agent me répond" },
+  { valeur: "off", libelle: "jamais, sans bouton" },
 ];
 
 export const PENDANT_LE_TRAVAIL = [
@@ -231,6 +246,12 @@ export const REGLAGES: Reglage[] = [
   { cle: "voiceCondenser", libelle: "Conversation : retirer les hésitations avec", agent: false, sorte: "condenseur" },
   { cle: "voiceBusy", libelle: "Conversation : si l'agent travaille quand tu parles", agent: false, sorte: "choix", choix: PENDANT_LE_TRAVAIL },
   { cle: "voiceSensitivity", libelle: "Conversation : sensibilité du micro", agent: false, sorte: "choix", choix: SENSIBILITES },
+  // Un agent a sa voix ou sa vitesse : on reconnaît qui parle (docs/lecture.md).
+  { cle: "speech", libelle: "Lire les messages à voix haute", agent: true, sorte: "choix", choix: LECTURES },
+  { cle: "speechVoice", libelle: "Voix qui lit", agent: true, sorte: "voix" },
+  { cle: "speechSpeed", libelle: "Vitesse de lecture (%)", agent: true, sorte: "nombre", min: 50, max: 200 },
+  { cle: "speechLanguage", libelle: "Langue lue", agent: false, sorte: "choix", choix: LANGUES },
+  { cle: "voiceReply", libelle: "Conversation : lire les réponses à voix haute", agent: false, sorte: "case" },
   // Les cartes sont celles du projet (docs/cartes.md).
   { cle: "cardNetwork", libelle: "Réseau des cartes", agent: false, sorte: "choix", choix: MODES_RESEAU_CARTES },
   { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
@@ -294,8 +315,9 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   {
     titre: "Converser",
     prefixe: "Conversation : ",
-    cles: ["voicePause", "voiceDelay", "voiceCondenser", "voiceBusy", "voiceSensitivity"],
+    cles: ["voicePause", "voiceDelay", "voiceCondenser", "voiceBusy", "voiceSensitivity", "voiceReply"],
   },
+  { titre: "Lire à voix haute", cles: ["speech", "speechVoice", "speechSpeed", "speechLanguage"] },
   { titre: "Images et captures", cles: ["imageMaxMb", "imageMaxCount", "clipSeconds", "clipFrames"] },
   { titre: "Versions montrées", cles: ["previewFirst", "previewTests", "previewPending", "testsGuard", "defectMinutes"] },
   { titre: "Flux", cles: ["flowLimit", "flowStepMinutes", "flowMinutes", "flowDepth", "flowHistory", "flowVersions"] },
@@ -430,6 +452,11 @@ const CHAMPS = [
   "voiceCondenser",
   "voiceBusy",
   "voiceSensitivity",
+  "speech",
+  "speechVoice",
+  "speechSpeed",
+  "speechLanguage",
+  "voiceReply",
   "cardNetwork",
   "cardHistory",
   "codeHistory",

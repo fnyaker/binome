@@ -90,6 +90,11 @@ Voix [voix, voix]
   Sensibilité du micro | conversation converser
   Si l'agent travaille quand tu parles | conversation interrompre converser
   Retirer les hésitations avec | conversation condenseur ollama converser
+  Lire les réponses à voix haute | conversation converser synthèse parler
+  Lire les messages | voix haute synthèse vocale parler écouter tts
+  Voix qui lit | lire voix haute synthèse vocale supertonic piper kokoro homme femme
+  Vitesse de lecture (%) | lire voix haute lent rapide
+  Langue lue | lire voix haute français anglais
   Dire pour arrêter les agents | commande vocale
   Dire pour garder la demande ouverte | commande vocale
   Dire pour oublier la demande | commande vocale
@@ -204,6 +209,11 @@ Voix [voix, voix]
   Sensibilité du micro | conversation converser
   Si l'agent travaille quand tu parles | conversation interrompre converser
   Retirer les hésitations avec | conversation condenseur ollama converser
+  Lire les réponses à voix haute | conversation converser synthèse parler
+  Lire les messages | voix haute synthèse vocale parler écouter tts
+  Voix qui lit | lire voix haute synthèse vocale supertonic piper kokoro homme femme
+  Vitesse de lecture (%) | lire voix haute lent rapide
+  Langue lue | lire voix haute français anglais
   Dire pour arrêter les agents | commande vocale
   Dire pour garder la demande ouverte | commande vocale
   Dire pour oublier la demande | commande vocale
@@ -275,6 +285,11 @@ Comportement [comportement, reglages]
   Conversation : retirer les hésitations avec | hériter remplacer
   Conversation : si l'agent travaille quand tu parles | hériter remplacer
   Conversation : sensibilité du micro | hériter remplacer
+  Lire les messages à voix haute | hériter remplacer
+  Voix qui lit | hériter remplacer
+  Vitesse de lecture (%) | hériter remplacer
+  Langue lue | hériter remplacer
+  Conversation : lire les réponses à voix haute | hériter remplacer
   Réseau des cartes | hériter remplacer
   Historique du code des cartes | hériter remplacer
   Versions des fichiers : place gardée (Mo) | hériter remplacer

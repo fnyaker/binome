@@ -128,6 +128,11 @@ export function proposals(models: VoiceModel[], choisi?: string): VoiceModel[] {
   return voulu.length > 0 ? voulu : libres;
 }
 
+/** Les voix qui lisent, à installer : même celle que ce PC ne sait pas lire,
+ * avec sa raison, car il n'y en a pas d'autre à proposer. */
+export const modelesDeLecture = (models: VoiceModel[]): VoiceModel[] =>
+  models.filter((m) => m.usage === "lecture" && (m.state !== "installed" || !m.usable));
+
 interface KeyLike {
   key: string;
   ctrlKey: boolean;

@@ -196,6 +196,11 @@ describe("réglages et suppression", () => {
     voiceCondenser: "",
     voiceBusy: "wait",
     voiceSensitivity: "normal",
+    speech: "button",
+    speechVoice: "auto",
+    speechSpeed: 100,
+    speechLanguage: "auto",
+    voiceReply: false,
     voiceWords: { stop: ["stop"], wait: [], cancel: [] },
     voiceShortcut: "Ctrl+Space",
       modelsDir: null,
@@ -381,6 +386,28 @@ describe("voix", () => {
   it("rend le message du moteur quand la transcription échoue", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("aucun modèle", { status: 409 })));
     await expect(api.transcribe(new ArrayBuffer(0))).rejects.toThrow(new Error("409 aucun modèle"));
+  });
+});
+
+describe("lecture à voix haute", () => {
+  it("demande le son d'une phrase et peut y renoncer", async () => {
+    vi.stubGlobal("sessionStorage", { getItem: () => "tok", setItem: () => {} });
+    const fetch = vi.fn(async () => new Response(new Uint8Array([1, 2])));
+    vi.stubGlobal("fetch", fetch);
+    const { signal } = new AbortController();
+    const phrase = { projet: "p1", agent: "a1", texte: "Bonjour." };
+    expect((await api.lireVoix(phrase, signal)).byteLength).toBe(2);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/voix/lire", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-binome-token": expect.any(String) },
+      body: JSON.stringify(phrase),
+      signal,
+    });
+  });
+
+  it("rend la raison du moteur", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("aucune voix", { status: 409 })));
+    await expect(api.lireVoix({ texte: "a" })).rejects.toThrow(new Error("409 aucune voix"));
   });
 });
 

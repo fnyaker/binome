@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createResource, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
 
 import { type VoiceStatus, api } from "../api";
@@ -8,6 +8,7 @@ import { REGLAGES_CHANGES } from "../securite";
 import type { ProjectSync } from "../sync";
 import { erreurMicro } from "../voix";
 import Icone from "./Icone";
+import type { Lecture } from "./Lecture";
 import PropositionModele from "./PropositionModele";
 
 const MODES: { valeur: Mode; libelle: string; aide: string }[] = [
@@ -27,6 +28,8 @@ export default function Conversation(props: {
   place: HTMLElement;
   /** Une demande transcrite qui n'est pas partie revient dans le champ. */
   onReste: (texte: string) => void;
+  /** Lire les réponses, et se taire quand l'humain parle. */
+  lecture: Lecture;
 }) {
   const [status, { refetch }] = createResource<VoiceStatus | undefined>((_, { value }) =>
     api.voix(props.sync.projectId).catch(() => value),
@@ -56,6 +59,8 @@ export default function Conversation(props: {
     ws = null;
     s?.close();
     setOuverte(false);
+    props.lecture.setParole(false);
+    if (props.lecture.reponses()) props.lecture.setReponses(false);
   };
 
   /** Ferme sans perdre ce qui est transcrit et pas parti. */
@@ -81,6 +86,7 @@ export default function Conversation(props: {
       setPremier(null);
     }
     setVu((v) => appliquer(v, e));
+    if (e.type === "arret") props.lecture.arreter();
     if (e.type === "pret") attenteParole = setTimeout(() => setMuet(true), SILENCE);
     if (vu().parle) {
       clearTimeout(attenteParole);
@@ -99,6 +105,7 @@ export default function Conversation(props: {
     setMuet(false);
     setVu(DEPART);
     setOuverte(true);
+    if (st.settings.reply) props.lecture.setReponses(true);
     try {
       let prise: WebSocket | null = null;
       const m = await ouvrirMicro(
@@ -136,6 +143,16 @@ export default function Conversation(props: {
   createEffect(() => {
     const d = vu().derniere;
     if (d && premier() === null && premierMot(props.sync.chat().messages, d.message)) setPremier(performance.now() - envoi());
+  });
+
+  // Parler fait taire la lecture ; le moteur sait ce qui se lit, pour ne pas
+  // prendre l'écho des haut-parleurs pour une demande (docs/lecture.md).
+  createEffect(() => props.lecture.setParole(ouverte() && vu().parle));
+  const lue = createMemo(() => props.lecture.enCours()?.phrase ?? null);
+  const prete = createMemo(() => ouverte() && vu().prete);
+  createEffect(() => {
+    const texte = lue();
+    if (prete()) dire({ type: "lecture", texte });
   });
 
   // La dictée sert : l'avis d'avant ne dit plus rien d'utile.
@@ -212,6 +229,17 @@ export default function Conversation(props: {
               <div class="conversation-delai" aria-hidden="true" style={{ "animation-duration": `${vu().delai}ms` }} />
             </Show>
             <div class="conversation-actions">
+              <Show when={status.latest?.settings.speech !== "off"}>
+                <button
+                  class="ghost small conversation-lire"
+                  aria-pressed={props.lecture.reponses()}
+                  title="Lire les réponses à voix haute ; parler les fait taire"
+                  onClick={() => props.lecture.setReponses(!props.lecture.reponses())}
+                >
+                  <Icone nom="lecture" taille={14} />
+                  Lire les réponses
+                </button>
+              </Show>
               <button class="ghost small" disabled={!enCours(vu())} onClick={() => dire({ type: "annuler" })}>
                 Annuler
               </button>

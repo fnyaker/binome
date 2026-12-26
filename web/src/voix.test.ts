@@ -13,6 +13,7 @@ import {
   insertText,
   isRelease,
   modelState,
+  modelesDeLecture,
   percent,
   pickMime,
   proposals,
@@ -175,6 +176,17 @@ describe("modèles", () => {
     // Le modèle choisi dans les réglages, s'il est à installer.
     expect(proposals(list, "e").map((m) => m.id)).toEqual(["e"]);
     expect(proposals(list, "b").map((m) => m.id)).toEqual(["a", "e"]);
+  });
+
+  it("propose les voix pas installées, et dit pourquoi une autre ne marche pas", () => {
+    const list = [
+      model({ id: "a" }),
+      model({ id: "b", usage: "lecture" }),
+      model({ id: "c", usage: "lecture", state: "installed" }),
+      model({ id: "d", usage: "lecture", state: "installed", usable: false }),
+      model({ id: "e", usage: "lecture", usable: false }),
+    ];
+    expect(modelesDeLecture(list).map((m) => m.id)).toEqual(["b", "d", "e"]);
   });
 });
 

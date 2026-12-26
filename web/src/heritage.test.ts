@@ -58,6 +58,11 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
     voiceCondenser: "",
     voiceBusy: "wait",
     voiceSensitivity: "normal",
+    speech: "button",
+    speechVoice: "auto",
+    speechSpeed: 100,
+    speechLanguage: "auto",
+    voiceReply: false,
     voiceWords: { stop: ["stop"], wait: [], cancel: [] },
     voiceShortcut: "Ctrl+Space",
   modelsDir: null,
@@ -309,6 +314,15 @@ describe("héritage à trois niveaux", () => {
               { valeur: "normal", libelle: "normale" },
               { valeur: "high", libelle: "forte (voix basse)" },
             ] },
+      { cle: "speech", libelle: "Lire les messages à voix haute", agent: true, sorte: "choix", choix: [
+        { valeur: "button", libelle: "au bouton « Lire »" },
+        { valeur: "auto", libelle: "dès que l'agent me répond" },
+        { valeur: "off", libelle: "jamais, sans bouton" },
+      ] },
+      { cle: "speechVoice", libelle: "Voix qui lit", agent: true, sorte: "voix" },
+      { cle: "speechSpeed", libelle: "Vitesse de lecture (%)", agent: true, sorte: "nombre", min: 50, max: 200 },
+      { cle: "speechLanguage", libelle: "Langue lue", agent: false, sorte: "choix", choix: LANGUES },
+      { cle: "voiceReply", libelle: "Conversation : lire les réponses à voix haute", agent: false, sorte: "case" },
       { cle: "cardNetwork", libelle: "Réseau des cartes", agent: false, sorte: "choix", choix: [
         { valeur: "ask", libelle: "carte par carte" },
         { valeur: "all", libelle: "toutes les cartes" },
@@ -366,7 +380,7 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 35);
+    expect(agentSeul.length).toBe(projet.length - 37);
     // C'est l'humain qui dépose.
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
@@ -418,6 +432,11 @@ describe("héritage à trois niveaux", () => {
       "voiceCondenser",
       "voiceBusy",
       "voiceSensitivity",
+      "speech",
+      "speechVoice",
+      "speechSpeed",
+      "speechLanguage",
+      "voiceReply",
       "cardNetwork",
       "cardHistory",
       "codeHistory",
@@ -617,6 +636,7 @@ describe("réglages rangés par thème", () => {
       "Connaissances",
       "Dicter",
       "Converser",
+      "Lire à voix haute",
       "Images et captures",
       "Versions montrées",
       "Flux",
@@ -632,6 +652,7 @@ describe("réglages rangés par thème", () => {
       "Réseau",
       "Cartes et fichiers",
       "Connaissances",
+      "Lire à voix haute",
     ]);
   });
 
