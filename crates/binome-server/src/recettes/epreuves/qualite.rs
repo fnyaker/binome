@@ -62,6 +62,11 @@ fn font_foi(v: &VersionMontree, releve: &str) -> bool {
     releve == v.id && est_bonne(v) && !v.reculs_a_voir()
 }
 
+/// L'humain l'a trouvée bonne, et ses tests ont réussi.
+fn prete(v: &VersionMontree) -> bool {
+    est_bonne(v) && v.tests.etat == EtatTests::Reussis
+}
+
 impl Room {
     /// Lit les tests du projet pour la version `id`, et ce qu'ils ont perdu
     /// depuis la dernière que l'humain a trouvée bonne.
@@ -138,7 +143,7 @@ impl Room {
         });
         let Some(v) = v else { return false };
         self.connaitre_tests();
-        if est_bonne(&v) && v.tests.etat == EtatTests::Reussis {
+        if prete(&v) {
             let texte = "L'humain accepte ce qui a changé dans les tests : la version montrée est prête à commiter.";
             self.chat()
                 .deliver_relais(&Actor::system(), texte, &[v.agent]);
@@ -272,5 +277,15 @@ mod tests {
         assert!(!font_foi(&version("bon", false), "v"));
         assert!(!font_foi(&version("changer", true), "v"));
         assert!(!font_foi(&version("bon", true), "autre"));
+        // Prête, seulement avec des tests réussis.
+        for (choix, etat, voulu) in [
+            ("bon", EtatTests::Reussis, true),
+            ("bon", EtatTests::Echoues, false),
+            ("changer", EtatTests::Reussis, false),
+        ] {
+            let mut v = version(choix, true);
+            v.tests.etat = etat;
+            assert_eq!(prete(&v), voulu);
+        }
     }
 }

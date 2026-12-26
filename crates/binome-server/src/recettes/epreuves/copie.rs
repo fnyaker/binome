@@ -611,6 +611,8 @@ mod tests {
         let vers = ouvrir(&ici, c"d").unwrap();
         assert!(fichier(&ici, &vers, c"efface", None).is_ok());
         assert_eq!(b.lu("de/d/efface"), None);
+        // Devenu un lien ou un dossier, il ne passe pas pour effacé.
+        assert!(fichier(&ici, &vers, c"lien", None).is_err());
     }
 
     #[test]
