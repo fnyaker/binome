@@ -75,7 +75,10 @@ plus reste dans la liste, marquée « ancienne version ».
   montre que ce qu'il voit ; la réponse dit si l'humain n'a pas le projet ouvert.
 - `annotations { chemin?, toutes? }` : celles qui sont ouvertes (`toutes` : aussi les résolues),
   avec leur id, leur place, leur extrait et leurs réponses.
-- `repondre_annotation { id, message?, resoudre? }`.
+  Cinquante par lecture ; un agent n'y voit pas celles d'un dossier supplémentaire qu'il ne voit pas.
+- `repondre_annotation { id, message?, resoudre? }` : `message` (4 000 caractères au plus) ou `resoudre`
+  (`true` ferme, `false` rouvre), ou les deux. Une carte copiée porte les mêmes ids : la réponse va
+  dans chaque copie.
 - Pour garder un fichier sous les yeux sur un canevas : `creer_carte { modele: "fichier", parametres: { chemin } }`.
 
 ## 5. Convertir

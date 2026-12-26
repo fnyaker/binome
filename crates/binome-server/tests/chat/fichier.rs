@@ -547,3 +547,271 @@ async fn a_file_card_hears_about_its_file() {
         .await;
     assert_eq!(msg["fichiers"], json!(["a.pdf"]));
 }
+
+// --- Annoter --------------------------------------------------------------------
+
+/// Une annotation de l'humain, à cet endroit d'un fichier.
+fn annotation(chemin: &str, ou: Value, texte: &str, extrait: &str) -> Value {
+    json!({
+        "chemin": chemin, "auteur": "Maître", "quand": "2026-12-25T14:32:00Z", "texte": texte,
+        "ou": ou, "extrait": extrait, "etat": "ouverte", "reponses": []
+    })
+}
+
+impl Env {
+    /// Une carte Fichier de l'humain, avec ces clés d'état.
+    fn carte_annotee(&self, chemin: &str, etat: &[(&str, Value)]) -> String {
+        let modele = binome_core::modeles::livres();
+        let modele = modele.iter().find(|m| m.id == "fichier").unwrap();
+        let livre = (binome_core::modeles::Niveau::Livre, modele.clone());
+        let regle = json!({ "chemin": chemin });
+        let copie = binome_core::modeles::composer(&livre, regle.as_object().unwrap()).unwrap();
+        let room = self.state.room(&self.project).unwrap();
+        room.edit(&binome_core::Actor::system(), "annote", |doc| {
+            let ici = (0.0, 0.0, 640.0, 520.0);
+            let id = binome_core::modeles::creer_carte(doc, "root", ici, chemin, &copie, None)?;
+            for (cle, v) in etat {
+                binome_core::cartes::ecrire_etat(doc, &id, cle, Some(v))?;
+            }
+            Ok(id)
+        })
+        .unwrap()
+    }
+
+    fn etat_de(&self, carte: &str, cle: &str) -> Value {
+        self.doc(|d| binome_core::cartes::lire(d, carte).unwrap().etat[cle].clone())
+    }
+}
+
+#[tokio::test]
+async fn an_agent_reads_the_notes_and_answers_them() {
+    let e = env(two_agents()).await;
+    assert_eq!(
+        e.ok("a1", "annotations", json!({})).await,
+        "Aucune annotation ouverte."
+    );
+    let zone = json!({ "page": 3, "zone": [0.1, 0.255, 0.5, 0.04] });
+    let mut finie = annotation("b.mp4", json!({ "instant": 84.5 }), "Couper ici", "");
+    finie["etat"] = json!("resolue");
+    let carte = e.carte_annotee(
+        "doc/r.pdf",
+        &[
+            (
+                "annotation:n1",
+                annotation("doc/r.pdf", zone, "Quel total ?", "Total\n12 €"),
+            ),
+            ("annotation:n2", finie),
+            ("annotation:n3", json!("abîmée")),
+            ("page", json!(3)),
+        ],
+    );
+    let attendu = "- n1, doc/r.pdf, page 3, zone x 10 %, y 26 %, largeur 50 %, hauteur 4 %, par Maître (2026-12-25T14:32:00Z), ouverte\n  Quel total ?\n  Extrait :\n  > Total\n  > 12 €";
+    assert_eq!(e.ok("a1", "annotations", json!({})).await, attendu);
+    let toutes = e.ok("a1", "annotations", json!({ "toutes": true })).await;
+    assert_eq!(
+        toutes,
+        format!(
+            "{attendu}\n- n2, b.mp4, à 1:24, par Maître (2026-12-25T14:32:00Z), résolue\n  Couper ici"
+        )
+    );
+    let un = json!({ "chemin": "/projet/b.mp4", "toutes": true });
+    assert!(e.ok("a1", "annotations", un).await.starts_with("- n2"));
+    assert_eq!(
+        e.ok("a1", "annotations", json!({ "chemin": "b.mp4" }))
+            .await,
+        "Aucune annotation ouverte sur « b.mp4 »."
+    );
+
+    // Répondre, puis résoudre.
+    let texte = e
+        .ok(
+            "a1",
+            "repondre_annotation",
+            json!({ "id": "n1", "message": "  12 € hors taxe  " }),
+        )
+        .await;
+    assert_eq!(texte, "Réponse ajoutée à l'annotation n1 de doc/r.pdf.");
+    let v = e.etat_de(&carte, "annotation:n1");
+    assert_eq!(v["etat"], "ouverte");
+    assert_eq!(v["texte"], "Quel total ?", "le reste ne bouge pas");
+    assert_eq!(v["ou"]["page"], 3);
+    let r = &v["reponses"][0];
+    assert_eq!(
+        (&r["auteur"], &r["texte"]),
+        (&json!("Assistant"), &json!("12 € hors taxe"))
+    );
+    assert!(r["quand"].as_str().unwrap().starts_with("20"));
+    assert_eq!(e.journal_tail().summary, "réponse à une annotation");
+    let texte = e
+        .ok(
+            "a2",
+            "repondre_annotation",
+            json!({ "id": "annotation:n1", "resoudre": true }),
+        )
+        .await;
+    assert_eq!(texte, "L'annotation n1 de doc/r.pdf est résolue.");
+    let v = e.etat_de(&carte, "annotation:n1");
+    assert_eq!(
+        (&v["etat"], v["reponses"].as_array().unwrap().len()),
+        (&json!("resolue"), 1)
+    );
+    let toutes = e.ok("a1", "annotations", json!({ "toutes": true })).await;
+    assert!(
+        toutes.contains("\n  Réponses :\n  - Assistant ("),
+        "{toutes}"
+    );
+    assert!(toutes.contains(") : 12 € hors taxe\n"), "{toutes}");
+
+    // `resoudre: false` rouvre.
+    e.ok(
+        "a1",
+        "repondre_annotation",
+        json!({ "id": "n1", "message": "à revoir", "resoudre": false }),
+    )
+    .await;
+    let v = e.etat_de(&carte, "annotation:n1");
+    assert_eq!(
+        (&v["etat"], v["reponses"].as_array().unwrap().len()),
+        (&json!("ouverte"), 2)
+    );
+
+    for (args, attendu) in [
+        (json!({ "message": "x" }), "« id »"),
+        (json!({ "id": "n1" }), "« message » ou « resoudre »"),
+        (json!({ "id": "n1", "message": "  " }), "vide"),
+        (json!({ "id": "n1", "message": "é".repeat(4001) }), "4000"),
+        (json!({ "id": "n1", "resoudre": "oui" }), "« resoudre »"),
+        (json!({ "id": "n3", "resoudre": true }), "« n3 »"),
+        (json!({ "id": "zz", "resoudre": true }), "« zz »"),
+    ] {
+        let refus = e.fails("a1", "repondre_annotation", args.clone()).await;
+        assert!(refus.contains(attendu), "{args} : {refus}");
+    }
+    e.ok(
+        "a1",
+        "repondre_annotation",
+        json!({ "id": "n1", "message": "é".repeat(4000) }),
+    )
+    .await;
+    assert!(
+        e.fails("a1", "annotations", json!({ "toutes": 1 }))
+            .await
+            .contains("« toutes »")
+    );
+    e.fails("a1", "annotations", json!({ "chemin": "../x" }))
+        .await;
+
+    e.archiver().await;
+    let refus = e
+        .fails(
+            "a1",
+            "repondre_annotation",
+            json!({ "id": "n1", "resoudre": true }),
+        )
+        .await;
+    assert!(refus.contains("archivé"), "{refus}");
+}
+
+#[tokio::test]
+async fn an_agent_only_sees_the_notes_of_its_files() {
+    let docs = tempfile::tempdir().unwrap();
+    let e = env(two_agents()).await;
+    let mut agents = two_agents();
+    agents[1]["folders"] = json!([]);
+    let r = e
+        .put_project(json!({
+            "agents": agents,
+            "extraFolders": [{ "path": docs.path(), "name": "Docs", "write": false }]
+        }))
+        .await;
+    assert!(r.status().is_success());
+    let plan = "/dossiers/Docs/plan.md";
+    let note = annotation(plan, json!({ "lignes": [2, 4] }), "Secret", "texte secret");
+    let carte = e.carte_annotee(plan, &[("annotation:s", note.clone())]);
+    let vue = e.ok("a1", "annotations", json!({})).await;
+    assert!(
+        vue.contains("lignes 2 à 4") && vue.contains("Secret"),
+        "{vue}"
+    );
+    assert_eq!(
+        e.ok("a2", "annotations", json!({ "toutes": true })).await,
+        "Aucune annotation."
+    );
+    let refus = e
+        .fails("a2", "annotations", json!({ "chemin": plan }))
+        .await;
+    assert!(refus.contains("« Docs »"), "{refus}");
+    let refus = e
+        .fails(
+            "a2",
+            "repondre_annotation",
+            json!({ "id": "s", "resoudre": true }),
+        )
+        .await;
+    assert_eq!(
+        refus,
+        e.fails(
+            "a2",
+            "repondre_annotation",
+            json!({ "id": "s", "resoudre": true })
+        )
+        .await
+    );
+    assert!(refus.starts_with("Annotation introuvable"), "{refus}");
+    assert_eq!(e.etat_de(&carte, "annotation:s"), note);
+}
+
+#[tokio::test]
+async fn a_copied_card_keeps_one_conversation() {
+    let e = env(two_agents()).await;
+    let note = annotation("a.md", json!({ "lignes": [7, 7] }), "Ici", "");
+    let etat = [("annotation:n", note.clone())];
+    let cartes = [
+        e.carte_annotee("a.md", &etat),
+        e.carte_annotee("a.md", &etat),
+    ];
+    // Une carte ordinaire peut nommer ses clés comme elle veut.
+    let autre = e.carte_fichiers("Libre", json!({})).await;
+    let vue = e.ok("a1", "annotations", json!({})).await;
+    assert_eq!(vue.matches("- n, a.md, ligne 7").count(), 1, "{vue}");
+    e.state
+        .room(&e.project)
+        .unwrap()
+        .edit(&binome_core::Actor::system(), "état", |doc| {
+            binome_core::cartes::ecrire_etat(doc, &autre, "annotation:x", Some(&note))
+        })
+        .unwrap();
+    assert_eq!(e.ok("a1", "annotations", json!({})).await, vue);
+    e.ok(
+        "a1",
+        "repondre_annotation",
+        json!({ "id": "n", "message": "Fait", "resoudre": true }),
+    )
+    .await;
+    for c in &cartes {
+        let v = e.etat_de(c, "annotation:n");
+        assert_eq!(
+            (&v["etat"], &v["reponses"][0]["texte"]),
+            (&json!("resolue"), &json!("Fait"))
+        );
+    }
+}
+
+#[tokio::test]
+async fn too_many_notes_are_cut_and_said() {
+    let e = env(two_agents()).await;
+    let cles: Vec<String> = (10..61).map(|i| format!("annotation:n{i}")).collect();
+    let note = || annotation("a.md", json!({}), "Ici", "");
+    let etat: Vec<(&str, Value)> = cles.iter().map(|c| (c.as_str(), note())).collect();
+    let carte = e.carte_annotee("a.md", &etat);
+    let vue = e.ok("a1", "annotations", json!({})).await;
+    assert_eq!(vue.matches("- n").count(), 50);
+    assert!(vue.contains("- n59,") && !vue.contains("- n60,"), "{vue}");
+    assert!(vue.contains("\n(1 de plus : "), "{vue}");
+    let resoudre = json!({ "id": "n10", "resoudre": true });
+    e.ok("a1", "repondre_annotation", resoudre).await;
+    assert_eq!(e.etat_de(&carte, "annotation:n10")["reponses"], json!([]));
+    let vue = e.ok("a1", "annotations", json!({})).await;
+    assert_eq!(vue.matches("- n").count(), 50);
+    assert!(!vue.contains("de plus"), "{vue}");
+}
