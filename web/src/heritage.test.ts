@@ -15,8 +15,7 @@ import {
   overridesOf,
   parTheme,
   reglagesDe,
-  valeurApp,
-} from "./heritage";
+  valeurApp, corpsDuProjet } from "./heritage";
 
 const app = (patch: Partial<Settings> = {}): Settings => ({
   theme: "system",
@@ -569,5 +568,24 @@ describe("réglages rangés par thème", () => {
   it("met la majuscule d'un choix", () => {
     expect(majuscule("écriture")).toBe("Écriture");
     expect(majuscule("")).toBe("");
+  });
+});
+
+describe("corpsDuProjet", () => {
+  it("reprend tout ce que le projet règle, avec ses nouveaux agents", () => {
+    const agents = [{ id: "a", name: "Assistant", harness: "opencode", model: null, effort: null }];
+    const nu = { id: "p", name: "P", createdAt: "", updatedAt: "", agents: [] };
+    expect(corpsDuProjet(nu, agents)).toEqual({
+      agents,
+      accent: null,
+      extraFolders: [],
+      mcpServers: [],
+      workdir: null,
+      archived: false,
+    });
+    const dossier = { name: "d", path: "/d", write: false } as never;
+    const serveur = { name: "s" } as never;
+    const regle = { accent: "#112233", extraFolders: [dossier], mcpServers: [serveur], workdir: "/w", archived: true, relayLimit: 3 };
+    expect(corpsDuProjet({ ...nu, ...regle }, agents)).toEqual({ ...regle, agents });
   });
 });

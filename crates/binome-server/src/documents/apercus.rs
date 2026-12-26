@@ -24,10 +24,8 @@ pub(super) fn ouvrir(dossier: &Path, cle: &str) -> Option<File> {
 /// Garde ce PDF, entier ou pas du tout, et fait de la place aux dépens des
 /// autres. Le dossier du projet doit exister : il a pu être supprimé.
 pub(super) fn garder(dossier: &Path, cle: &str, pdf: &[u8], place: u64) -> io::Result<()> {
-    match fs::create_dir(dossier) {
-        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
-        _ => {}
-    }
+    // S'il manque encore après, c'est l'écriture qui le dit.
+    let _ = fs::create_dir(dossier);
     let mut f = tempfile::NamedTempFile::new_in(dossier)?;
     f.write_all(pdf)?;
     let garde = chemin(dossier, cle);

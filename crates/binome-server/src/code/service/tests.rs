@@ -81,6 +81,7 @@ async fn demander(c: Contenu, entetes: &[(&str, &str)]) -> (u16, HeaderMap, Vec<
 
 #[tokio::test]
 async fn a_file_is_served_whole_or_by_piece() {
+    assert_eq!(MORCEAU, 65_536);
     // Trois morceaux et demi : le fil de l'eau passe d'un à l'autre.
     let octets: Vec<u8> = (0..MORCEAU * 7 / 2).map(|i| (i % 251) as u8).collect();
     let fin = octets.len() - 1;

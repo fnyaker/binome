@@ -152,7 +152,7 @@ describe("dans une ligne", () => {
     expect(ligne("a &amp; b &lt;c&gt; &nbsp;d &copie;")).toEqual([t("a & b <c> \u00a0d &copie;")]);
   });
   it("la conversation, elle, garde ses seules règles", () => {
-    expect(parseInline("![a](b.png) _c_ ~~d~~")).toEqual([t("![a](b.png) _c_ ~~d~~")]);
+    expect(parseInline("![a](b.png) &amp;")).toEqual([t("!"), { t: "fichier", chemin: "b.png", children: [t("a")] }, t(" &amp;")]);
   });
   it("le texte nu d'un titre", () => {
     expect(texteDe(ligne("a **b `c`** ![d](e) [f](g)  \nh"))).toBe("a b c d f h");

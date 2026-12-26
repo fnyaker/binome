@@ -531,7 +531,10 @@ mod tests {
     #[test]
     fn a_card_is_a_copy_of_its_model() {
         let doc = projet();
-        let m = (Niveau::Commun, modele());
+        let mut m = (Niveau::Commun, modele());
+        (m.1.largeur, m.1.hauteur) = (321.0, 123.0);
+        let copie = composer(&m, &objet(json!({ "f": "a.csv" }))).unwrap();
+        assert_eq!(copie.taille(), (321.0, 123.0));
         let id = posee(&doc, &m);
         let c = cartes::lire(&doc, &id).unwrap();
         assert_eq!(c.code, m.1.code());

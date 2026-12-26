@@ -285,6 +285,22 @@ Détail dans [contexte.md](contexte.md). En bref :
 - Claude Code reçoit `CLAUDE_CODE_THINKING_DISPLAY=summarized` : sans cette
   variable, son adaptateur n'envoie aucune réflexion et l'agent semble figé.
 
+## Lire le fil
+
+- Mise en forme (`web/src/markdown.ts`, un arbre de données, jamais du HTML) :
+  titres, listes imbriquées et numérotées, cases à cocher, tableaux, citations,
+  filets, blocs de code, gras, italique, barré, liens http(s). Un tableau ou un
+  code large défile dans sa place.
+- Un lien vers un fichier du projet (`[main](src/main.rs:12)`, `#L3-L9`, ou
+  `/projet/…` vu du conteneur) l'ouvre dans la carte Code, à ces lignes. Une
+  autre adresse reste du texte.
+- « Copier » : le message entier (son Markdown), ou un seul bloc de code.
+- Remonter le fil le laisse en place ; « Derniers messages » y ramène. Le jour
+  s'écrit entre deux messages quand il change.
+- Le message en cours est gardé par le navigateur jusqu'à son envoi. Flèche haut
+  dans un champ vide reprend les messages déjà envoyés ; un texte commencé ne se
+  remplace jamais.
+
 ## Travailler ensemble
 
 - **Retour au demandeur** : dans le fil, la réponse d'un agent sollicité par un
