@@ -98,6 +98,18 @@ async fn a_working_agent_finishes_before_starting_again() {
     c.expect("demande", |v| v["type"] == "permission").await;
     let chemin = format!("handoffs/{}/repartir", garde.id);
     assert_eq!(e.poste(&chemin, json!({})).await.0, 400);
-    // Un nouvel agent, lui, n'attend personne.
+    // Un nouvel agent, lui, n'attend personne ; il est à l'humain, même tiré
+    // d'un sous-agent.
+    let regle = e.state.store().update_project(&e.project, |p| {
+        let a = &mut p.agents[0];
+        (a.spawned_by, a.based_on) = (Some("a2".into()), Some("a2".into()));
+        a.duplicable = true;
+    });
+    regle.unwrap();
     assert_eq!(e.poste(&chemin, json!({ "nouveau": true })).await.0, 200);
+    let p = e.state.store().project(&e.project).unwrap();
+    let neuf = p.agents.last().unwrap();
+    assert_eq!(neuf.name, "Assistant 2");
+    assert_eq!((&neuf.spawned_by, &neuf.based_on), (&None, &None));
+    assert!(!neuf.duplicable);
 }
