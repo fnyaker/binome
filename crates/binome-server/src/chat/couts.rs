@@ -563,6 +563,30 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn the_human_s_go_ahead_holds_until_the_same_renewal() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, id, _) = super::super::tests::chat_in(dir.path(), vec![]);
+        let inner = &chat.inner;
+        let regle = inner.store.update_project(&id, |p| {
+            p.overrides.economy_at = Some(80);
+        });
+        let project = regle.unwrap();
+        let agent = &project.agents[0];
+        let jusqua = datetime!(2100-01-01 10:00 UTC);
+        let plein = limite(Some(90.0), Some("2100-01-01T10:00:00Z"));
+        let plein = serde_json::to_string(&[plein]).unwrap();
+        let conso = inner.store.conso().unwrap();
+        conso.garder_limites(&agent.harness, &plein, LA).unwrap();
+        // À une seconde près, c'est le même renouvellement.
+        for (secondes, pause) in [(0, None), (1, None), (2, Some(Pause::Economy))] {
+            let dit = jusqua - time::Duration::seconds(secondes);
+            conso.suspendre_economie(&id, &agent.id, dit).unwrap();
+            let (freine, _) = inner.frein(&project, agent, None, true).unwrap();
+            assert_eq!(freine, pause, "{secondes}");
+        }
+    }
+
     #[test]
     fn money_and_tokens_are_written_in_french() {
         let sans = |s: String| s.replace('\u{a0}', " ");
