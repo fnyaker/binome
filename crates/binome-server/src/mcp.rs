@@ -851,10 +851,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 57);
-        assert_eq!(names(true).len(), 59);
-        assert_eq!(names(true)[..57], names(false)[..]);
-        assert_eq!(names(true)[57..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 60);
+        assert_eq!(names(true).len(), 62);
+        assert_eq!(names(true)[..60], names(false)[..]);
+        assert_eq!(names(true)[60..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[13..19],
             [
@@ -899,11 +899,11 @@ mod tests {
                 "fichiers_modifies_par_humain",
                 "propositions",
                 "repondre_proposition",
+                "reserver_fichier",
+                "liberer_fichier",
                 "montrer_fichier",
                 "annotations",
                 "repondre_annotation",
-                "reserver_fichier",
-                "liberer_fichier",
                 "commiter",
                 "pousser",
                 "lister_flux",

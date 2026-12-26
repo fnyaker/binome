@@ -90,7 +90,7 @@ async fn an_agent_finds_and_reads_the_models() {
         "{liste}"
     );
     assert!(lignes[16].starts_with("- appareil-electronique (canevas, livré, version 2)"));
-    assert!(!lignes[12].contains("Paramètres"));
+    assert!(!lignes[13].contains("Paramètres"));
 
     let lu = e
         .ok("a1", "lire_modele", json!({ "modele": "kanban" }))
