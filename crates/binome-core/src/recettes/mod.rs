@@ -20,6 +20,9 @@ pub const VERSION: u32 = 1;
 pub const MONTRER: &str = "montrer";
 /// La recette qui passe tous les tests.
 pub const TESTER: &str = "tester";
+/// Les tests touchés par le changement, qui passent avant [`TESTER`]. Elle lit
+/// les fichiers changés dans `$FICHIERS`.
+pub const TESTER_VITE: &str = "tester-vite";
 /// La recette qui publie : toujours soumise à l'accord de l'humain.
 pub const DEPLOYER: &str = "deployer";
 
@@ -80,6 +83,31 @@ pub struct Recette {
     /// de travail, sauf ce qui se fabrique (voir [`IGNORES`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub surveille: Vec<String>,
+}
+
+impl Recette {
+    /// `self`, puis `suite` si elle réussit, en une seule commande.
+    pub fn puis(&self, suite: &Recette) -> Result<Recette, String> {
+        if self.serveur || self.dossier != suite.dossier {
+            return Err(format!(
+                "la recette « {TESTER_VITE} » n'est pas un serveur et se lance dans le même dossier que « {TESTER} »."
+            ));
+        }
+        Ok(Recette {
+            commande: format!("(\n{}\n) && (\n{}\n)", self.commande, suite.commande),
+            delai: self.delai.saturating_add(suite.delai).min(DELAI_MAX),
+            ..suite.clone()
+        })
+    }
+
+    /// La même, qui lit ces chemins dans `$FICHIERS`, un par ligne.
+    pub fn sur(&self, fichiers: &[String]) -> Recette {
+        let liste = fichiers.join("\n").replace('\'', r"'\''");
+        Recette {
+            commande: format!("export FICHIERS='{liste}'\n{}", self.commande),
+            ..self.clone()
+        }
+    }
 }
 
 fn delai() -> u32 {
@@ -296,6 +324,48 @@ mod tests {
 
     fn lire(v: Value) -> Result<Recettes, String> {
         Recettes::lire(&v.to_string())
+    }
+
+    #[test]
+    fn the_quick_tests_run_before_the_long_ones() {
+        let r = |commande: &str, dossier: &str| Recette {
+            commande: commande.into(),
+            dossier: dossier.into(),
+            ..Recette::default()
+        };
+        let sortie = |r: &Recette| {
+            let s = std::process::Command::new("sh")
+                .args(["-c", &r.commande])
+                .output()
+                .unwrap();
+            let texte = String::from_utf8(s.stdout).unwrap();
+            (texte, s.status.code().unwrap())
+        };
+        let vite = r("echo \"$FICHIERS\" # vite", "a");
+        let deux = vite.puis(&r("echo tout; exit 4", "a")).unwrap();
+        assert_eq!((deux.delai, deux.dossier.as_str()), (2 * DELAI, "a"));
+        assert_eq!(sortie(&deux), ("\ntout\n".into(), 4));
+        let fichiers = ["l'un $(x)".to_string(), "b".into()];
+        assert_eq!(
+            sortie(&deux.sur(&fichiers)),
+            ("l'un $(x)\nb\ntout\n".into(), 4)
+        );
+        // Un échec rapide n'attend pas la suite.
+        assert_eq!(
+            sortie(&r("exit 3", "").puis(&r("echo tout", "")).unwrap()),
+            (String::new(), 3)
+        );
+        assert!(r("", "a").puis(&r("", "b")).is_err());
+        let serveur = Recette {
+            serveur: true,
+            ..r("", "")
+        };
+        assert!(serveur.puis(&r("", "")).is_err());
+        let long = Recette {
+            delai: DELAI_MAX,
+            ..r("", "")
+        };
+        assert_eq!(long.puis(&long).unwrap().delai, DELAI_MAX);
     }
 
     #[test]

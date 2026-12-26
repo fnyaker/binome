@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex, Weak};
 use binome_core::Actor;
 use binome_core::essais::Releves;
 use binome_core::protocol::{ApprovalKind, ChoixAvis, ServerMsg};
-use binome_core::recettes::{MONTRER, Recette, Recettes, TESTER};
+use binome_core::recettes::{MONTRER, Recette, Recettes, TESTER, TESTER_VITE};
 use binome_store::Store;
 use binome_store::apercus::{
     AvisRendu, EtatDetection, EtatTests, MAX_VERSIONS, Tests, Variante, VersionMontree,
@@ -357,6 +357,7 @@ impl Room {
         }
     }
 
+    /// Les tests complets, précédés des plus rapides s'il y en a.
     fn recette_tester(&self) -> Result<(Recettes, Recette), String> {
         let sans = || format!("le projet n'a pas de recette « {TESTER} ».");
         let recettes = self.recettes()?.ok_or_else(sans)?;
@@ -366,6 +367,10 @@ impl Room {
                 "la recette « {TESTER} » est un serveur, elle ne finit pas."
             ));
         }
+        let r = match recettes.recettes.get(TESTER_VITE) {
+            Some(vite) => vite.puis(&r)?,
+            None => r,
+        };
         Ok((recettes, r))
     }
 
@@ -679,9 +684,17 @@ impl Depart {
         let mut empreinte = DefaultHasher::new();
         (code, &self.recette.commande).hash(&mut empreinte);
         let empreinte = empreinte.finish();
+        // Avant les tests : l'agent peut commiter pendant qu'ils tournent.
+        let garder = detection::a_eprouver;
+        let avant = {
+            let room = me.upgrade().ok_or(FERME)?;
+            room.avant_les_changements(garder, detection::FICHIERS_MAX)
+                .await
+        };
+        let changes = avant.iter().flatten().map(|(f, _)| f.clone());
         let e = Execution::ailleurs(
             TESTER,
-            self.recette.clone(),
+            self.recette.sur(&changes.collect::<Vec<_>>()),
             self.agent.as_deref(),
             Some(cible),
         );
@@ -708,19 +721,7 @@ impl Depart {
             }
             execution::demarrer(me.clone(), Arc::clone(&e), self.recettes.clone(), None);
         }
-        // Aussitôt : l'agent peut commiter pendant les tests.
-        let ici = me.clone();
-        let avant = tokio::spawn(async move {
-            let room = ici.upgrade().ok_or(FERME)?;
-            let garder = detection::a_eprouver;
-            room.avant_les_changements(garder, detection::FICHIERS_MAX)
-                .await
-        });
         e.finie().await;
-        let avant = match e.etat() {
-            Etat::Reussie => avant.await.map_err(|e| e.to_string()).flatten(),
-            _ => Err(String::new()),
-        };
         if let Some(room) = me.upgrade() {
             room.epreuves(|t| t.avant = Some((self.version.clone(), avant)));
             room.epreuve_finie(&self.arret, Some(&e), "");

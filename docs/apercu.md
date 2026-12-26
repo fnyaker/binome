@@ -180,6 +180,13 @@ version » (voir [flux.md](flux.md) § 4) le lance à côté des tests, par exem
 pour qu'un autre agent relise ou complète. Il s'arrête avec eux, et l'agent ne
 peut pas pousser tant qu'il travaille.
 
+**Les plus utiles d'abord.** Une recette `tester-vite` passe avant `tester`, et
+arrête tout si elle échoue. Elle lit dans `$FICHIERS` les fichiers de code
+changés depuis le dernier commit, un par ligne (vide sans dépôt Git), par
+exemple `npx vitest related --run $FICHIERS`. Les deux se lancent dans le même
+dossier. Pour les tests très longs, un flux à heure fixe (voir
+[flux.md](flux.md)) les lance la nuit.
+
 Un projet sans recette `tester` le dit dans la carte. Sur le PC, sans accord
 donné d'avance (« Autorisation du harness »), la commande attend l'accord de
 l'humain dans la carte. L'agent ne peut pas pousser tant que ces tests tournent,

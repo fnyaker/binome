@@ -1072,3 +1072,36 @@ async fn nothing_to_try_is_only_said_when_asked() {
         std::fs::write(e.travail().join(".git/info/exclude"), "appli.js\n").unwrap();
     }
 }
+
+#[tokio::test]
+async fn the_tests_of_the_changed_files_come_first() {
+    let e = sur_le_pc().await;
+    e.montree().await;
+    let recettes = |vite: &str| {
+        json!({
+            "montrer": { "commande": "exec node appli.js", "serveur": true, "recharge": "main" },
+            "tester-vite": { "commande": vite },
+            "tester": { "commande": "echo tout >> ../../ordre" },
+        })
+    };
+    let git = std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(e.travail())
+        .status();
+    assert!(git.unwrap().success());
+    e.recettes(recettes("echo \"$FICHIERS\" >> ../../ordre"));
+    e.ok("a1", "demander_avis", json!({})).await;
+    let v = e.attendre_tests("reussis").await;
+    let ordre = || std::fs::read_to_string(e.data.path().join("ordre")).unwrap();
+    assert_eq!(ordre(), "appli.js\ntout\n");
+    // L'humain lit les deux commandes, pas la liste des fichiers.
+    let commande = v[0]["tests"]["commande"].as_str().unwrap().to_string();
+    assert!(commande.contains("tout") && commande.contains("$FICHIERS"));
+    assert!(!commande.contains("export"));
+    // Un échec rapide n'attend pas le reste.
+    e.recettes(recettes("echo 'error: vite' >&2; exit 1"));
+    e.ok("a1", "tester_version", json!({})).await;
+    let v = e.attendre_tests("echoues").await;
+    assert!(v[0]["tests"]["resume"].as_str().unwrap().contains("vite"));
+    assert_eq!(ordre(), "appli.js\ntout\n");
+}

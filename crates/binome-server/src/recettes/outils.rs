@@ -123,7 +123,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
         }),
         json!({
             "name": "tester_version",
-            "description": "Relance les tests complets (la recette « tester ») de la dernière version montrée, en arrière-plan, sur une copie figée du code actuel : après une correction qui ne change pas ce que l'humain voit. demander_avis les lance déjà.",
+            "description": "Relance les tests complets (la recette « tester ») de la dernière version montrée, en arrière-plan, sur une copie figée du code actuel : après une correction qui ne change pas ce que l'humain voit. demander_avis les lance déjà. Si ces tests sont longs, une recette « tester-vite », qui lit les fichiers changés dans $FICHIERS, passe avant eux.",
             "inputSchema": { "type": "object", "properties": {} }
         }),
         json!({

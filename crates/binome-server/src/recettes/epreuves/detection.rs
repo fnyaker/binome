@@ -302,7 +302,7 @@ impl Essai {
                 continue;
             };
             ecrire(&abime)?;
-            let vu = self.vu(me).await;
+            let vu = self.vu(me, &d.fichier).await;
             ecrire(&texte)?;
             if self.arrete() {
                 break;
@@ -330,10 +330,10 @@ impl Essai {
     }
 
     /// Lance les tests sur la copie abîmée : voient-ils le défaut ?
-    async fn vu(&self, me: &Weak<Room>) -> Result<bool, String> {
+    async fn vu(&self, me: &Weak<Room>, fichier: &str) -> Result<bool, String> {
         let e = Execution::ailleurs(
             TESTER,
-            self.recette.clone(),
+            self.recette.sur(&[fichier.to_string()]),
             Some(&self.agent),
             Some(self.cible.clone()),
         );

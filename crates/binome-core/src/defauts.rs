@@ -113,7 +113,7 @@ fn de_la_ligne(l: &str) -> Vec<String> {
         }
         out.extend(
             l.match_indices(de)
-                .filter(|(i, _)| code[i + 1])
+                .filter(|(i, _)| code[*i])
                 .map(|(i, _)| remplacer(i, de, vers)),
         );
     }
@@ -253,6 +253,7 @@ mod tests {
             de("fn f() -> bool { a == b + c }"),
             ["fn f() -> bool { a != b + c }"]
         );
+        assert_eq!(de(r#""x" == b"#), [r#""x" != b"#]);
         assert_eq!(de("é == 'à'"), ["é != 'à'"]);
     }
 
