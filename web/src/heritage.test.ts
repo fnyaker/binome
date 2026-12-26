@@ -42,6 +42,9 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   busRate: 50,
   agentGuidance: "",
   workspace: "shared",
+  modelFallback: [],
+  fallbackReturn: 60,
+  harnessRestarts: 1,
   voiceEngine: "binome",
   voiceModel: "auto",
   voiceLanguage: "auto",
@@ -216,6 +219,9 @@ describe("héritage à trois niveaux", () => {
         { valeur: "shared", libelle: "celui du projet, le même pour tous" },
         { valeur: "copy", libelle: "une copie pour chaque agent" },
       ] },
+      { cle: "harnessRestarts", libelle: "Relances d'un harness qui plante", agent: true, sorte: "nombre", min: 0 },
+      { cle: "modelFallback", libelle: "Modèles de secours", agent: true, sorte: "secours" },
+      { cle: "fallbackReturn", libelle: "Retour au premier modèle (minutes, 0 : à la demande)", agent: true, sorte: "nombre", min: 0 },
       { cle: "containers", libelle: "Conteneurs", agent: true, sorte: "choix", choix: [
         { valeur: "auto", libelle: "Automatique (Podman, sinon Docker)" },
         { valeur: "podman", libelle: "Podman" },
@@ -311,6 +317,9 @@ describe("héritage à trois niveaux", () => {
     expect(projet).toEqual([
       "agentGuidance",
       "workspace",
+      "harnessRestarts",
+      "modelFallback",
+      "fallbackReturn",
       "containers",
       "relayLimit",
       "subagentLimit",
@@ -449,6 +458,9 @@ describe("héritage à trois niveaux", () => {
         accent: "#123456",
         archived: true,
         workspace: "copy",
+        modelFallback: [],
+        fallbackReturn: 0,
+        harnessRestarts: 0,
         voiceEngine: "tool",
         voiceModel: null,
         voiceLanguage: "fr",
@@ -469,6 +481,7 @@ describe("héritage à trois niveaux", () => {
       };
     expect(overridesOf(projet)).toEqual({
       relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" }, workspace: "copy",
+      modelFallback: [], fallbackReturn: 0, harnessRestarts: 0,
       voiceEngine: "tool", voiceLanguage: "fr", voiceAutoSend: false, cardNetwork: "none", cardHistory: false,
       codeHistory: 0, dropFolder: "medias", imageMaxMb: 2, imageMaxCount: 3, clipSeconds: 10, clipFrames: 6,
       flowLimit: 4, flowStepMinutes: 5, flowMinutes: 6, flowDepth: 7, flowHistory: 8,
@@ -488,6 +501,7 @@ describe("réglages rangés par thème", () => {
     }
     expect(parTheme("projet").map((t) => t.titre)).toEqual([
       "Travail des agents",
+      "Quand un agent tombe en panne",
       "Conteneurs",
       "Approbations",
       "Réseau",
@@ -500,6 +514,7 @@ describe("réglages rangés par thème", () => {
     ]);
     expect(parTheme("agent").map((t) => t.titre)).toEqual([
       "Travail des agents",
+      "Quand un agent tombe en panne",
       "Conteneurs",
       "Approbations",
       "Réseau",

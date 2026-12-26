@@ -348,12 +348,7 @@ impl Inner {
             .entry(agent.id.clone())
             .or_insert_with(super::Runtime::new);
         rt.control = Some(control);
-        if !rt.running {
-            rt.running = true;
-            let inner = Arc::clone(self);
-            let id = agent.id.clone();
-            rt.task = Some(tokio::spawn(async move { inner.run_agent(id).await }));
-        }
+        self.reveiller(st, &agent.id);
     }
 
     /// Le contexte effectif d'un agent qui tourne avec `model`.
@@ -542,7 +537,7 @@ impl Inner {
     /// Compacte le contexte d'un agent : son résumé de passation, puis
     /// `/compact` si son harness l'annonce, sinon une session neuve.
     pub(super) async fn compact(self: &Arc<Self>, agent_id: &str, reason: HandoffReason) {
-        let Some(agent) = self
+        let Some(mut agent) = self
             .store
             .project(&self.project_id)
             .ok()
@@ -570,6 +565,7 @@ impl Inner {
             active
         };
         let Some(active) = active else { return };
+        self.en_service(&mut self.state.lock().unwrap(), &mut agent);
         let settings = self.context_settings(&agent, active.session.model().as_deref());
         let before = active.track.lock().unwrap().context(settings);
         let (summary, result) = self.side_turn(&active, HANDOFF_PROMPT).await;

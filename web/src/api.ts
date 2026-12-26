@@ -73,6 +73,13 @@ export type VoiceBusy = "wait" | "interrupt";
 export type VoiceSensitivity = "low" | "normal" | "high";
 export type VoiceEngine = "binome" | "tool" | "off";
 
+/** Un modèle qui prend le relais (docs/pannes.md) ; `null` : celui du harness. */
+export interface Secours {
+  harness: string;
+  model?: string | null;
+  effort?: string | null;
+}
+
 /** Ce qu'un projet ou un agent remplace ; absent (ou `null`) : hérité. */
 export interface Overrides {
   writeMode?: WriteMode | null;
@@ -103,6 +110,11 @@ export interface Overrides {
   /** La façon de travailler donnée aux agents ; vide : celle de Binome. */
   agentGuidance?: string | null;
   workspace?: Workspace | null;
+  /** Les modèles qui prennent le relais, dans l'ordre (docs/pannes.md). */
+  modelFallback?: Secours[] | null;
+  /** Minutes avant de réessayer le premier modèle (0 : à la demande). */
+  fallbackReturn?: number | null;
+  harnessRestarts?: number | null;
   /** Voix : projet seulement. */
   voiceEngine?: VoiceEngine | null;
   voiceModel?: string | null;
@@ -322,6 +334,10 @@ export interface Settings {
   agentGuidance: string;
   /** Où travaille un agent (docs/copies.md). */
   workspace: Workspace;
+  /** Quand un agent tombe en panne (docs/pannes.md). */
+  modelFallback: Secours[];
+  fallbackReturn: number;
+  harnessRestarts: number;
   /** Qui transcrit la voix. */
   voiceEngine: VoiceEngine;
   /** `auto` : le premier modèle installé. */
@@ -936,6 +952,12 @@ export const api = {
   /** Arrêt d'urgence d'un projet, ou de toute l'application (`project` absent). */
   emergencyStop: (project?: string) =>
     call<StopReport>("/api/emergency-stop", { method: "POST", body: JSON.stringify(project ? { project } : {}) }),
+  /** Met un agent en pause, ou l'en sort (docs/pannes.md). */
+  pauserAgent: (project: string, agent: string, pause: boolean) =>
+    call<void>(`/api/projects/${project}/agents/${agent}/pause`, { method: "POST", body: JSON.stringify({ pause }) }),
+  /** Un agent sur un modèle de secours revient au sien. */
+  premierModele: (project: string, agent: string) =>
+    call<void>(`/api/projects/${project}/agents/${agent}/premier-modele`, { method: "POST" }),
   networkLists: () => call<NetworkCatalog>("/api/network-lists"),
   /** Secrets de l'application, et ceux du projet s'il est donné. */
   secrets: (project?: string) =>

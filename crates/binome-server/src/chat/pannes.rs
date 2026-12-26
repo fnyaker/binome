@@ -1,0 +1,503 @@
+//! Quand un agent ne va pas au bout de son tour (voir `docs/pannes.md`) :
+//! Binome relance un harness qui plante, passe à un modèle de secours, ou
+//! s'arrête et dit pourquoi. L'humain peut aussi le mettre en pause.
+
+use std::sync::Arc;
+
+use binome_agents::SessionError;
+use binome_core::protocol::{Activity, AgentState, ChatMessage, Pause, ServerMsg};
+use binome_store::secours::Secours;
+use binome_store::{ProjectAgent, ProjectInfo};
+use time::OffsetDateTime;
+
+use super::{Chat, Inner, Runtime, State, deconnecte, ensemble, flux};
+
+/// Plus que toutes les relances de tous les modèles de secours : la boucle a
+/// une fin quoi qu'il arrive.
+const MAX_ESSAIS: u32 = 64;
+/// Ce qu'on redonne au plus du texte d'un essai interrompu.
+const MAX_REPRIS: usize = 4000;
+
+/// Pourquoi un tour n'a pas abouti.
+pub(super) enum Fin {
+    /// Quelqu'un l'a arrêté : rien à reprendre.
+    Arret(String),
+    Panne(Box<Panne>),
+}
+
+pub(super) struct Panne {
+    pub(super) etat: AgentState,
+    /// Ce que l'humain lit.
+    pub(super) texte: String,
+    /// La cause, en court.
+    pub(super) detail: String,
+    /// Le harness s'est arrêté, ou n'a pas répondu : le relancer peut suffire.
+    pub(super) plantage: bool,
+    /// Ce que l'agent avait commencé à répondre.
+    pub(super) commence: Option<ChatMessage>,
+}
+
+impl Panne {
+    /// L'agent ne peut pas être lancé, avant toute session.
+    pub(super) fn reglage(texte: String) -> Fin {
+        Fin::Panne(Box::new(Panne {
+            etat: AgentState::Error,
+            detail: texte.clone(),
+            texte,
+            plantage: false,
+            commence: None,
+        }))
+    }
+
+    /// La session a échoué ; `commence` : pendant un tour, et ce qu'il en
+    /// reste.
+    pub(super) fn session(
+        agent: &ProjectAgent,
+        e: SessionError,
+        commence: Option<ChatMessage>,
+    ) -> Fin {
+        let plantage = matches!(
+            e,
+            SessionError::Spawn(_) | SessionError::Timeout(_) | SessionError::Exited(_)
+        );
+        let (etat, texte, detail) = match e {
+            SessionError::NeedsAuth(detail) => {
+                (AgentState::NeedsAuth, deconnecte(agent, &detail), detail)
+            }
+            e if commence.is_some() => (
+                AgentState::Error,
+                format!("L'agent « {} » a rencontré une erreur : {e}", agent.name),
+                e.to_string(),
+            ),
+            e => (
+                AgentState::Error,
+                format!("L'agent « {} » n'a pas pu démarrer : {e}", agent.name),
+                e.to_string(),
+            ),
+        };
+        Fin::Panne(Box::new(Panne {
+            etat,
+            texte,
+            detail,
+            plantage,
+            commence,
+        }))
+    }
+
+    /// Ce que l'essai suivant doit savoir de celui-ci : rien s'il n'avait
+    /// rien fait.
+    pub(super) fn a_reprendre(&self) -> Option<String> {
+        let m = self.commence.as_ref()?;
+        let faits: Vec<&str> = m
+            .activities
+            .iter()
+            .filter_map(|a| match a {
+                Activity::Tool { title, .. } => Some(title.as_str()),
+                Activity::Plan { .. } => None,
+            })
+            .collect();
+        if m.text.trim().is_empty() && faits.is_empty() {
+            return None;
+        }
+        let mut dit = format!(
+            "Un premier essai de ce tour s'est interrompu ({}). Vérifie l'état des fichiers et du canevas, et continue sans refaire ce qui est fait.",
+            self.detail
+        );
+        if !faits.is_empty() {
+            dit.push_str(&format!(
+                "\nActions déjà lancées :\n- {}",
+                faits.join("\n- ")
+            ));
+        }
+        if !m.text.trim().is_empty() {
+            let texte: String = m.text.trim().chars().take(MAX_REPRIS).collect();
+            dit.push_str(&format!("\nDéjà écrit : {texte}"));
+        }
+        Some(dit)
+    }
+}
+
+/// Un agent qui tourne sur un modèle de secours.
+pub(super) struct EnSecours {
+    modele: Secours,
+    /// Son propre modèle, au moment du relais : changé depuis, on y revient.
+    premier: Secours,
+    /// Quand réessayer le premier ; `None` : quand l'humain le demande.
+    jusqua: Option<OffsetDateTime>,
+}
+
+impl EnSecours {
+    /// L'agent tel qu'il tourne en ce moment.
+    pub(super) fn sur(secours: Option<&Self>, agent: &ProjectAgent) -> ProjectAgent {
+        let mut agent = agent.clone();
+        if let Some(s) = secours.filter(|s| s.premier == Secours::de(&agent)) {
+            s.modele.donner(&mut agent);
+        }
+        agent
+    }
+}
+
+/// Le nom d'un modèle, tel que l'humain le lit.
+fn nom(s: &Secours) -> String {
+    let harness =
+        binome_agents::catalog::agent(&s.harness).map_or(s.harness.clone(), |h| h.name.to_string());
+    match &s.model {
+        Some(m) => format!("{m} ({harness})"),
+        None => harness,
+    }
+}
+
+/// Le modèle qui suit `actuel` dans la liste ; `premier` : celui de l'agent,
+/// qu'on ne reprend pas. Un doublon ne sert qu'une fois.
+fn suivant<'a>(
+    liste: &'a [Secours],
+    actuel: Option<&Secours>,
+    premier: &Secours,
+) -> Option<&'a Secours> {
+    let depuis = actuel.and_then(|a| liste.iter().position(|s| s == a));
+    liste
+        .iter()
+        .enumerate()
+        .skip(depuis.map_or(0, |i| i + 1))
+        .find(|(i, s)| *s != premier && !liste[..*i].contains(s))
+        .map(|(_, s)| s)
+}
+
+/// « 45 min », « 2 h », « 1 h 30 ».
+fn duree(minutes: u32) -> String {
+    match (minutes / 60, minutes % 60) {
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h} h"),
+        (h, m) => format!("{h} h {m:02}"),
+    }
+}
+
+impl Inner {
+    /// Un tour, avec ses relances et ses modèles de secours. Rend la réponse,
+    /// ou pourquoi il n'y en a pas.
+    pub(super) async fn turn(
+        self: &Arc<Self>,
+        agent_id: &str,
+        batch: Vec<ChatMessage>,
+        attente: Option<&flux::Attente>,
+    ) -> Result<ChatMessage, String> {
+        let demandeurs = {
+            let mut st = self.state.lock().unwrap();
+            let rt = st.agents.get_mut(agent_id).map(|rt| {
+                rt.arrete = false;
+                &mut rt.retours
+            });
+            ensemble::demandeurs(&batch, rt)
+        };
+        let mut repris = None;
+        let mut relances = 0;
+        for _ in 0..MAX_ESSAIS {
+            let essai = self.essai(agent_id, &batch, attente, demandeurs.clone(), repris.take());
+            let panne = match essai.await {
+                Ok(done) => return Ok(done),
+                Err(Fin::Arret(raison)) => return Err(raison),
+                Err(Fin::Panne(panne)) => panne,
+            };
+            let mut st = self.state.lock().unwrap();
+            let Some(relance) = self.suite(&mut st, agent_id, &panne, relances) else {
+                self.set_state(&mut st, agent_id, panne.etat, Some(panne.detail.clone()));
+                self.post_system(&mut st, &panne.texte);
+                return Err(panne.texte);
+            };
+            relances = if relance { relances + 1 } else { 0 };
+            repris = panne.a_reprendre();
+        }
+        Err(flux::ARRETE.into())
+    }
+
+    /// Après une panne : relancer (`Some(true)`), passer au modèle suivant
+    /// (`Some(false)`), ou s'arrêter là. L'annonce dans le fil.
+    fn suite(
+        self: &Arc<Self>,
+        st: &mut State,
+        agent_id: &str,
+        panne: &Panne,
+        relances: u32,
+    ) -> Option<bool> {
+        let halted = st.halted || st.closed;
+        let project = self.store.project(&self.project_id).ok()?;
+        let agent = project.agents.iter().find(|a| a.id == agent_id)?;
+        let reglages = self.effective(&project, Some(&agent.overrides));
+        let rt = st.agents.get_mut(agent_id)?;
+        if halted || rt.arrete {
+            return None;
+        }
+        if panne.plantage && relances < reglages.harness_restarts {
+            let texte = format!("{} Binome le relance.", phrase(&panne.texte));
+            self.post_system(st, &texte);
+            return Some(true);
+        }
+        let premier = Secours::de(agent);
+        let actuel = rt.secours.as_ref().map(|s| &s.modele);
+        let Some(modele) = suivant(&reglages.model_fallback, actuel, &premier).cloned() else {
+            // Au prochain message, on repart du premier.
+            rt.secours = None;
+            self.annoncer_secours(agent_id, None);
+            return None;
+        };
+        let retour = match reglages.fallback_return {
+            0 => String::new(),
+            n => format!(", et réessaie {} dans {}", nom(&premier), duree(n)),
+        };
+        let texte = format!(
+            "{} Il continue avec {}{retour}.",
+            phrase(&panne.texte),
+            nom(&modele)
+        );
+        self.annoncer_secours(agent_id, Some(nom(&modele)));
+        rt.secours = Some(EnSecours {
+            modele,
+            premier,
+            jusqua: (reglages.fallback_return > 0).then(|| {
+                OffsetDateTime::now_utc()
+                    + time::Duration::minutes(i64::from(reglages.fallback_return))
+            }),
+        });
+        self.post_system(st, &texte);
+        Some(false)
+    }
+
+    fn annoncer_secours(&self, agent_id: &str, modele: Option<String>) {
+        self.emit(&ServerMsg::AgentFallback {
+            agent_id: agent_id.to_string(),
+            model: modele,
+        });
+    }
+
+    /// Donne à l'agent le modèle sur lequel il tourne en ce moment.
+    pub(super) fn en_service(&self, st: &mut State, agent: &mut ProjectAgent) {
+        let Some(rt) = st.agents.get_mut(&agent.id) else {
+            return;
+        };
+        let Some(s) = &rt.secours else { return };
+        let fini = s.jusqua.is_some_and(|t| t <= OffsetDateTime::now_utc());
+        if fini || s.premier != Secours::de(agent) {
+            rt.secours = None;
+            self.annoncer_secours(&agent.id, None);
+        } else {
+            s.modele.donner(agent);
+        }
+    }
+
+    /// L'agent n'a pas lu cet avis sur sa copie : il l'aura au prochain essai.
+    pub(super) fn garder_avis(&self, agent_id: &str, avis: Option<String>) {
+        if let Some(avis) = avis
+            && let Err(e) = self.code.prevenir_copie(agent_id, avis)
+        {
+            Self::log_store_error("avis sur une copie non gardé", &e.texte());
+        }
+    }
+
+    /// La raison de la pause d'un agent.
+    pub(super) fn pause(&self, project: &ProjectInfo, agent_id: &str) -> Option<Pause> {
+        project.pauses.get(agent_id).copied()
+    }
+
+    /// Le modèle de secours d'un agent, pour l'état donné à l'interface.
+    pub(super) fn secours(rt: Option<&Runtime>) -> Option<String> {
+        rt.and_then(|rt| rt.secours.as_ref())
+            .map(|s| nom(&s.modele))
+    }
+
+    /// Met un agent en pause, ou l'en sort : il finit son tour, puis ce qu'on
+    /// lui écrit l'attend. Rend `false` si rien n'a changé.
+    pub(super) fn mettre_en_pause(
+        self: &Arc<Self>,
+        agent_id: &str,
+        pause: Option<Pause>,
+    ) -> Result<bool, String> {
+        let mut st = self.state.lock().unwrap();
+        let mut avant = None;
+        self.store
+            .update_project(&self.project_id, |p| {
+                avant = p.pauses.get(agent_id).copied();
+                match pause {
+                    Some(raison) => p.pauses.insert(agent_id.to_string(), raison),
+                    None => p.pauses.remove(agent_id),
+                };
+            })
+            .map_err(|e| e.to_string())?;
+        if avant == pause {
+            return Ok(false);
+        }
+        self.emit(&ServerMsg::AgentPause {
+            agent_id: agent_id.to_string(),
+            pause,
+        });
+        if pause.is_none() {
+            self.reveiller(&mut st, agent_id);
+        }
+        Ok(true)
+    }
+
+    /// Lance la tâche d'un agent, s'il a de quoi faire et n'en a pas déjà une.
+    pub(super) fn reveiller(self: &Arc<Self>, st: &mut State, agent_id: &str) {
+        let closed = st.closed;
+        let Some(rt) = st.agents.get_mut(agent_id) else {
+            return;
+        };
+        if closed || rt.running || (rt.pending.is_empty() && rt.control.is_none()) {
+            return;
+        }
+        rt.running = true;
+        let inner = Arc::clone(self);
+        let id = agent_id.to_string();
+        rt.task = Some(tokio::spawn(async move { inner.run_agent(id).await }));
+    }
+}
+
+/// Une cause suivie d'une autre phrase finit par un point.
+fn phrase(texte: &str) -> String {
+    let texte = texte.trim_end();
+    if texte.ends_with(['.', '!', '?', '…']) {
+        texte.to_string()
+    } else {
+        format!("{texte}.")
+    }
+}
+
+impl Chat {
+    /// Met un agent en pause ou l'en sort, à la demande de l'humain.
+    pub(crate) fn pauser(&self, agent_id: &str, pause: bool) -> Result<(), String> {
+        let agent = self
+            .project()
+            .and_then(|p| p.agents.into_iter().find(|a| a.id == agent_id))
+            .ok_or("Cet agent n'est plus dans le projet.")?;
+        if !self
+            .inner
+            .mettre_en_pause(agent_id, pause.then_some(Pause::Human))?
+        {
+            return Ok(());
+        }
+        let quoi = if pause {
+            "est en pause : ce que tu lui écris l'attend."
+        } else {
+            "reprend."
+        };
+        self.say_system(&format!("« {} » {quoi}", agent.name));
+        Ok(())
+    }
+
+    /// L'agent revient à son propre modèle dès son prochain tour.
+    pub(crate) fn premier_modele(&self, agent_id: &str) {
+        let mut st = self.inner.state.lock().unwrap();
+        if let Some(rt) = st.agents.get_mut(agent_id)
+            && rt.secours.take().is_some()
+        {
+            self.inner.annoncer_secours(agent_id, None);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use binome_core::Actor;
+    use binome_core::protocol::MessageStatus;
+
+    fn s(harness: &str, model: Option<&str>) -> Secours {
+        Secours {
+            harness: harness.into(),
+            model: model.map(String::from),
+            effort: None,
+        }
+    }
+
+    #[test]
+    fn the_next_model_follows_the_list_and_skips_the_agent_s_own() {
+        let (a, b, c) = (s("codex", Some("a")), s("codex", Some("b")), s("pi", None));
+        let liste = [a.clone(), b.clone(), c.clone()];
+        let autre = s("claude", None);
+        assert_eq!(suivant(&liste, None, &autre), Some(&a));
+        assert_eq!(suivant(&liste, None, &a), Some(&b));
+        assert_eq!(suivant(&liste, Some(&a), &b), Some(&c));
+        assert_eq!(suivant(&liste, Some(&c), &autre), None);
+        // La liste a changé entre-temps : on la reprend du début.
+        assert_eq!(suivant(&liste, Some(&s("x", None)), &autre), Some(&a));
+        assert_eq!(suivant(&[], None, &autre), None);
+        // Un doublon est sauté : la liste a toujours une fin.
+        let doublon = [a.clone(), b.clone(), a.clone(), c.clone()];
+        assert_eq!(suivant(&doublon, Some(&b), &autre), Some(&c));
+        assert_eq!(suivant(&doublon[..3], Some(&b), &autre), None);
+    }
+
+    #[test]
+    fn words_for_the_human() {
+        assert_eq!(nom(&s("codex", None)), "Codex");
+        assert_eq!(nom(&s("codex", Some("gpt"))), "gpt (Codex)");
+        assert_eq!(nom(&s("inconnu", Some("x"))), "x (inconnu)");
+        assert_eq!(
+            [45, 60, 90, 125].map(duree),
+            ["45 min", "1 h", "1 h 30", "2 h 05"]
+        );
+        assert_eq!(
+            ["a", "a. ", "a !", "a…"].map(phrase),
+            ["a.", "a.", "a !", "a…"]
+        );
+    }
+
+    #[test]
+    fn a_broken_turn_tells_what_it_had_done() {
+        let agent = ProjectAgent::new("opencode", Default::default());
+        let panne = |m: Option<ChatMessage>| match Panne::session(
+            &agent,
+            SessionError::Exited(" (boum)".into()),
+            m,
+        ) {
+            Fin::Panne(p) => p,
+            Fin::Arret(_) => panic!("une panne"),
+        };
+        assert_eq!(panne(None).a_reprendre(), None);
+        assert!(panne(None).texte.contains("n'a pas pu démarrer"));
+        let mut m = super::super::new_message(&Actor::system(), "fil", " ", MessageStatus::Error);
+        assert_eq!(panne(Some(m.clone())).a_reprendre(), None);
+        m.text = "é".repeat(MAX_REPRIS + 1);
+        let p = panne(Some(m.clone()));
+        assert!(p.plantage && p.texte.contains("a rencontré une erreur"));
+        let dit = p.a_reprendre().unwrap();
+        assert!(dit.contains("(le harness s'est arrêté (boum))"), "{dit}");
+        assert_eq!(
+            dit.rsplit(" : ").next().unwrap().chars().count(),
+            MAX_REPRIS
+        );
+        assert!(!dit.contains("Actions"));
+        m.text.clear();
+        m.activities.push(binome_core::protocol::Activity::tool(
+            "1",
+            "Écrit a.txt",
+            binome_core::protocol::ToolStatus::Completed,
+        ));
+        let dit = panne(Some(m)).a_reprendre().unwrap();
+        assert!(
+            dit.ends_with("Actions déjà lancées :\n- Écrit a.txt"),
+            "{dit}"
+        );
+    }
+
+    #[test]
+    fn only_a_stopped_or_silent_harness_is_a_crash() {
+        let agent = ProjectAgent::new("opencode", Default::default());
+        let plante = |e| match Panne::session(&agent, e, None) {
+            Fin::Panne(p) => (p.plantage, p.etat),
+            Fin::Arret(_) => panic!("une panne"),
+        };
+        assert_eq!(plante(SessionError::Timeout(3)), (true, AgentState::Error));
+        assert_eq!(
+            plante(SessionError::Spawn(std::io::Error::other("x"))),
+            (true, AgentState::Error)
+        );
+        assert_eq!(
+            plante(SessionError::Rejected("limite".into())),
+            (false, AgentState::Error)
+        );
+        assert_eq!(
+            plante(SessionError::NeedsAuth("x".into())),
+            (false, AgentState::NeedsAuth)
+        );
+    }
+}

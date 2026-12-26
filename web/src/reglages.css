@@ -320,3 +320,11 @@ input.fiche-nom { flex: 0 1 220px; min-width: 0; }
   :is(.fiche-tete, .fiche-case, .element-case, .element-cases, .listes-reseau) input:is([type="checkbox"], [type="radio"]) { margin-left: -11px; }
   .ligne-controle > input[type="checkbox"] { translate: 11px; }
 }
+/* Modèles de secours : dans l'ordre où ils prennent le relais. */
+.secours { width: 100%; display: grid; gap: var(--space-12); justify-items: start; }
+.secours > .liste-reglages { width: 100%; counter-reset: secours; }
+.secours > .liste-reglages > li { flex-wrap: nowrap; counter-increment: secours; }
+.secours > .liste-reglages > li::before { content: counter(secours); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.secours-champs { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-8); align-items: center; }
+.secours-champs select { width: 100%; min-width: 0; }
+.secours-gestes { display: flex; flex: none; }

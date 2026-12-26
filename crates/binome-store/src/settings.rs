@@ -343,6 +343,13 @@ pub struct Settings {
     /// (voir `docs/copies.md`).
     #[serde(default)]
     pub workspace: crate::heritage::Workspace,
+    /// Les modèles qui prennent le relais d'un agent en panne, dans l'ordre
+    /// (voir `docs/pannes.md`).
+    pub model_fallback: Vec<crate::secours::Secours>,
+    /// Minutes avant de réessayer le premier modèle.
+    pub fallback_return: u32,
+    /// Relances d'un harness qui plante.
+    pub harness_restarts: u32,
     /// Réseau des cartes : carte par carte par défaut (voir `docs/cartes.md`).
     pub card_network: binome_core::cartes::CardNetwork,
     /// Historique du code des cartes, activé par défaut.
@@ -517,6 +524,9 @@ impl Default for Settings {
             models_dir: None,
             browser: Default::default(),
             workspace: Default::default(),
+            model_fallback: Vec::new(),
+            fallback_return: crate::secours::FALLBACK_RETURN.defaut,
+            harness_restarts: crate::secours::HARNESS_RESTARTS.defaut,
             card_network: binome_core::cartes::CardNetwork::Ask,
             card_history: true,
             drop_folder: DEFAULT_DROP_FOLDER.into(),

@@ -26,6 +26,7 @@ import AccentField from "./AccentField";
 import AccesSection from "./AccesSection";
 import AppareilSection from "./AppareilSection";
 import CapturesSection from "./CapturesSection";
+import ChampSecours, { AIDE_SECOURS } from "./ChampSecours";
 import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import { AIDE_RACCOURCI, Choix, Nombre, Raccourci } from "./Champs";
 import FluxSection from "./FluxSection";
@@ -153,6 +154,32 @@ export default function SettingsDialog(props: { onClose: () => void }) {
               valeur={s().workspace}
               options={DOSSIERS_DE_TRAVAIL}
               onChange={(v) => save({ ...s(), workspace: v as Settings["workspace"] })}
+            />
+          )}
+        </Ligne>
+        <Ligne nom="Relances d'un harness qui plante" aide="Ensuite, le modèle de secours s'il y en a un ; sinon l'agent s'arrête et te prévient.">
+          {(l) => (
+            <Nombre {...l} min={0} max={5} valeur={s().harnessRestarts} onChange={(harnessRestarts) => save({ ...s(), harnessRestarts })} />
+          )}
+        </Ligne>
+        <Ligne nom="Modèles de secours" aide={AIDE_SECOURS} large sansChamp>
+          {() => (
+            <ChampSecours
+              label="Modèles de secours"
+              harness={(discovery()?.harnesses ?? []).filter((h) => s().harnesses[h.id]?.enabled ?? true)}
+              valeur={s().modelFallback}
+              onChange={(modelFallback) => save({ ...s(), modelFallback })}
+            />
+          )}
+        </Ligne>
+        <Ligne nom="Retour au premier modèle (minutes, 0 : à la demande)">
+          {(l) => (
+            <Nombre
+              {...l}
+              min={0}
+              max={10_080}
+              valeur={s().fallbackReturn}
+              onChange={(fallbackReturn) => save({ ...s(), fallbackReturn })}
             />
           )}
         </Ligne>

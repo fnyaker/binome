@@ -509,6 +509,9 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["flowMinutes"], 60);
     assert_eq!(initial["flowDepth"], 3);
     assert_eq!(initial["flowHistory"], 50);
+    assert_eq!(initial["modelFallback"], serde_json::json!([]));
+    assert_eq!(initial["fallbackReturn"], 60);
+    assert_eq!(initial["harnessRestarts"], 1);
     assert_eq!(initial["captureShortcut"], "Ctrl+Alt+C");
 
     let wanted = serde_json::json!({
@@ -539,6 +542,9 @@ async fn settings_are_saved_and_shape_new_projects() {
         "busRate": 20,
         "agentGuidance": "Sois bref, {humain}.",
         "workspace": "copy",
+        "modelFallback": [{ "harness": "codex", "model": "o", "effort": "high" }],
+        "fallbackReturn": 0,
+        "harnessRestarts": 3,
         "codeHistory": 500,
         "voiceEngine": "tool",
         "voiceModel": "whisper-small",

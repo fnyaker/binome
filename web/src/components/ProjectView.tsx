@@ -25,6 +25,7 @@ import JournalAudit from "./JournalAudit";
 import CartesTelephone from "./CartesTelephone";
 import ChatPanel, { AvisCard, PermissionCard } from "./ChatPanel";
 import { ContexteDialog, JaugeContexte } from "./ContexteAgent";
+import { BoutonPause, RepriseAgent } from "./RepriseAgent";
 import Canvas from "./Canvas";
 import AttentesFlux from "./flux/Attentes";
 import DocEditor from "./DocEditor";
@@ -444,6 +445,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                     <Show when={agentRole(info()?.agents ?? [], a)}>
                       {(role) => <span classList={{ subagent: !!a.spawnedBy, duplicable: !a.spawnedBy }}>{role()}</span>}
                     </Show>
+                    <BoutonPause projectId={sync.projectId} agentId={a.id} nom={a.name} pause={!!sync.chat().pauses[a.id]} />
                   </span>
                   <span class="muted small">
                     {[
@@ -458,6 +460,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                   <Show when={harnessEnPanne(a.harness)}>
                     {(cause) => <span class="error small">{cause()}</span>}
                   </Show>
+                  <RepriseAgent projectId={sync.projectId} agentId={a.id} nom={a.name} chat={sync.chat()} sansBouton />
                   <JaugeContexte
                     agentId={a.id}
                     name={a.name}

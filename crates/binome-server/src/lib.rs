@@ -399,6 +399,14 @@ pub fn router(state: AppState) -> Router {
         .route("/api/harnesses/{id}/connect", post(connect_agent))
         .route("/api/folders", get(list_folders))
         .route("/api/emergency-stop", post(emergency_stop))
+        .route(
+            "/api/projects/{id}/agents/{agent}/pause",
+            post(pauser_agent),
+        )
+        .route(
+            "/api/projects/{id}/agents/{agent}/premier-modele",
+            post(premier_modele),
+        )
         .route("/api/serveurs-mcp/essai", post(serveurs_essai::essayer))
         .route("/api/voix", get(voix::status))
         .route("/api/voix/scan", post(voix::scan))
@@ -819,6 +827,8 @@ async fn project_settings(
     let archiving = body.archived && !current.archived;
     let info = s.store().update_project(&id, |p| {
         p.agents = body.agents;
+        p.pauses
+            .retain(|id, _| p.agents.iter().any(|a| &a.id == id));
         p.overrides = body.overrides;
         p.archived = body.archived;
         p.accent = body.accent;
@@ -828,6 +838,33 @@ async fn project_settings(
     })?;
     s.agents_changed(&id, archiving);
     Ok(Json(info))
+}
+
+#[derive(Deserialize)]
+struct Pauser {
+    pause: bool,
+}
+
+/// Met un agent en pause ou l'en sort (`docs/pannes.md`).
+async fn pauser_agent(
+    State(s): State<AppState>,
+    Path((id, agent)): Path<(String, String)>,
+    Json(p): Json<Pauser>,
+) -> Result<StatusCode, ApiError> {
+    let room = s.room_prete(&id).await?;
+    room.chat()
+        .pauser(&agent, p.pause)
+        .map_err(ApiError::BadRequest)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Un agent sur un modèle de secours revient au sien.
+async fn premier_modele(
+    State(s): State<AppState>,
+    Path((id, agent)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    s.room(&id)?.chat().premier_modele(&agent);
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]
@@ -886,6 +923,7 @@ async fn put_settings(
         .verifier(settings.code_history)
         .map_err(ApiError::BadRequest)?;
     heritage::validate_flows(&settings).map_err(ApiError::BadRequest)?;
+    binome_store::secours::validate(&settings).map_err(ApiError::BadRequest)?;
     binome_core::fichiers::verifier_dossier_depot(&settings.drop_folder)
         .map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_voice(&settings).map_err(ApiError::BadRequest)?;

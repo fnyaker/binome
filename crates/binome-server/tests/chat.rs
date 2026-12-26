@@ -56,6 +56,8 @@ mod modeles;
 mod navigateur;
 #[path = "chat/notifier.rs"]
 mod notifier;
+#[path = "chat/pannes.rs"]
+mod pannes;
 #[path = "chat/recettes.rs"]
 mod recettes;
 #[path = "chat/serveurs.rs"]
@@ -1216,6 +1218,10 @@ async fn a_crashing_agent_is_reported_then_restarted() {
         .await;
     assert_eq!(failed["message"]["text"], "");
     let text = system_text(&mut c).await;
+    assert!(text.ends_with(". Binome le relance."), "{text}");
+    // Relancé une fois, il plante encore : Binome s'arrête là.
+    let text = system_text(&mut c).await;
+    assert!(!text.contains("relance"), "{text}");
     assert!(
         text.starts_with("L'agent « Assistant » a rencontré une erreur : "),
         "{text}"

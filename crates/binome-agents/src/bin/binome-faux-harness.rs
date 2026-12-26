@@ -4,6 +4,9 @@
 //! - `--version` affiche `faux-harness 1.0` ;
 //! - `--needs-auth` : `session/new` répond par une erreur d'authentification ;
 //! - `--crash` : le programme s'arrête dès qu'il reçoit un prompt ;
+//! - `limite:<modèle>` : ce modèle a atteint sa limite, le tour échoue ;
+//! - `plante:<fichier>` écrit « Je commence. » puis s'arrête, une seule fois :
+//!   le fichier, créé dans son dossier de travail, dit que c'est fait ;
 //! - la variable `BINOME_FAUX_LOG`, si elle est définie, désigne un fichier où
 //!   chaque prompt reçu est ajouté : une ligne JSON, la liste des blocs de texte ;
 //! - la variable `BINOME_FAUX_SESSION_LOG`, si elle est définie, désigne un
@@ -323,6 +326,21 @@ fn read_loop(shared: &Arc<Shared>, replies: Sender<Value>) {
             }
             ("session/prompt", Some(id)) => {
                 if shared.crash {
+                    std::process::exit(3);
+                }
+                if last_block(&msg["params"]).strip_prefix("limite:")
+                    == Some(shared.model.lock().unwrap().as_str())
+                {
+                    shared.fail(&id, -32603, "limite d'utilisation atteinte");
+                    continue;
+                }
+                if let Some(fait) = last_block(&msg["params"]).strip_prefix("plante:")
+                    && std::fs::File::create_new(fait).is_ok()
+                {
+                    shared.update(json!({
+                        "sessionUpdate": "agent_message_chunk",
+                        "content": { "type": "text", "text": "Je commence." }
+                    }));
                     std::process::exit(3);
                 }
                 if !shared.images && !images(&msg["params"]).is_empty() {

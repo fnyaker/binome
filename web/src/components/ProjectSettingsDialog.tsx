@@ -449,6 +449,7 @@ export default function ProjectSettingsDialog(props: {
                     onAgent={(a) => saveHerite(replaceAgent(agents(), a))}
                     modeles={modeles()}
                     serveurs={discovery()?.localServers}
+                    harness={available()}
                   />
                 )}
               </Show>

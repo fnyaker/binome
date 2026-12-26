@@ -2,7 +2,7 @@
 // remplace ou hérite, l'agent la remplace ou hérite du projet. Miroir de
 // `binome_store::heritage` (voir docs/securite.md).
 
-import type { ApprovalKind, ApprovalMode, Overrides, Settings } from "./api";
+import type { ApprovalKind, ApprovalMode, Overrides, Secours, Settings } from "./api";
 import { MODES_RESEAU_CARTES } from "./cartes/droits";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "./reseau";
 import { CONTAINER_CHOICES } from "./settings";
@@ -36,6 +36,9 @@ export type Cle =
   | "busRate"
   | "agentGuidance"
   | "workspace"
+  | "harnessRestarts"
+  | "modelFallback"
+  | "fallbackReturn"
   | "voiceEngine"
   | "voiceModel"
   | "voiceLanguage"
@@ -61,7 +64,7 @@ export type Cle =
   | "flowDepth"
   | "flowHistory";
 
-type Valeur = string | number | boolean | string[];
+export type Valeur = string | number | boolean | string[] | Secours[];
 
 /** Un réglage tel que l'interface le présente. */
 export interface Reglage {
@@ -73,9 +76,9 @@ export interface Reglage {
    * cocher, domaines à saisir, nombre qu'on laisse vide pour hériter
    * (`facultatif`), case à cocher, modèle de la voix ou condenseur (la liste
    * vient du moteur), texte libre (vérifié par le moteur), durée gardée en
-   * millisecondes et montrée en secondes (`secondes`), ou long texte que
-   * Binome fournit d'office (`consigne`). */
-  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte" | "secondes" | "consigne";
+   * millisecondes et montrée en secondes (`secondes`), long texte que
+   * Binome fournit d'office (`consigne`), ou liste de modèles (`secours`). */
+  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte" | "secondes" | "consigne" | "secours";
   choix?: { valeur: string; libelle: string }[];
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
@@ -144,6 +147,9 @@ const APPROBATIONS: { kind: ApprovalKind; libelle: string }[] = [
 export const REGLAGES: Reglage[] = [
   { cle: "agentGuidance", libelle: "Consigne des agents", agent: true, sorte: "consigne" },
   { cle: "workspace", libelle: "Dossier de travail des agents", agent: true, sorte: "choix", choix: DOSSIERS_DE_TRAVAIL },
+  { cle: "harnessRestarts", libelle: "Relances d'un harness qui plante", agent: true, sorte: "nombre", min: 0 },
+  { cle: "modelFallback", libelle: "Modèles de secours", agent: true, sorte: "secours" },
+  { cle: "fallbackReturn", libelle: "Retour au premier modèle (minutes, 0 : à la demande)", agent: true, sorte: "nombre", min: 0 },
   { cle: "containers", libelle: "Conteneurs", agent: true, sorte: "choix", choix: CONTENEURS },
   { cle: "relayLimit", libelle: "Échanges entre agents avant pause", agent: false, sorte: "nombre", min: 1 },
   { cle: "subagentLimit", libelle: "Sous-agents par agent", agent: true, sorte: "nombre", min: 0 },
@@ -210,6 +216,7 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
     titre: "Travail des agents",
     cles: ["agentGuidance", "workspace", "relayLimit", "subagentLimit", "contextMax", "compactAt", "observationDelay"],
   },
+  { titre: "Quand un agent tombe en panne", cles: ["harnessRestarts", "modelFallback", "fallbackReturn"] },
   { titre: "Conteneurs", cles: ["containers", "cpus", "memory"] },
   { titre: "Approbations", prefixe: "Approbation : ", cles: APPROBATIONS.map((a): Cle => `approvals.${a.kind}`) },
   { titre: "Réseau", prefixe: "Réseau : ", cles: ["network", "networkLists", "networkAllow", "networkBlock", "browser"] },
@@ -325,6 +332,9 @@ const CHAMPS = [
   "busRate",
   "agentGuidance",
   "workspace",
+  "harnessRestarts",
+  "modelFallback",
+  "fallbackReturn",
   "voiceEngine",
   "voiceModel",
   "voiceLanguage",

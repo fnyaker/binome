@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::reseau::NetworkMode;
+use crate::secours::Secours;
 use crate::settings::{
     ContainerPref, Settings, VoiceBusy, VoiceEngine, VoiceSensitivity, WriteMode,
 };
@@ -189,6 +190,14 @@ pub struct Overrides {
     /// Le dossier du projet, ou une copie à lui.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<Workspace>,
+    /// Les modèles qui prennent le relais d'un agent en panne, dans l'ordre
+    /// (voir `docs/pannes.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_fallback: Option<Vec<Secours>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback_return: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness_restarts: Option<u32>,
     /// Contexte max en jetons, pour tous les modèles (voir
     /// [`crate::contexte`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -285,6 +294,9 @@ pub struct Effective {
     pub network_block: Vec<String>,
     pub browser: BrowserAccess,
     pub workspace: Workspace,
+    pub model_fallback: Vec<Secours>,
+    pub fallback_return: u32,
+    pub harness_restarts: u32,
     pub observation_delay: u32,
     pub bus_rate: u32,
     /// Jamais vide.
@@ -385,6 +397,21 @@ impl Settings {
                 &self.workspace,
                 &project.workspace,
                 agent.map(|a| &a.workspace),
+            ),
+            model_fallback: value(
+                &self.model_fallback,
+                &project.model_fallback,
+                agent.map(|a| &a.model_fallback),
+            ),
+            fallback_return: value(
+                &self.fallback_return,
+                &project.fallback_return,
+                agent.map(|a| &a.fallback_return),
+            ),
+            harness_restarts: value(
+                &self.harness_restarts,
+                &project.harness_restarts,
+                agent.map(|a| &a.harness_restarts),
             ),
             observation_delay: value(
                 &self.observation_delay,
@@ -493,6 +520,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         crate::settings::validate_condenser(c)?;
     }
     crate::contexte::validate(o.context_max, o.compact_at)?;
+    crate::secours::validate_remplaces(o)?;
     if let Some(ms) = o.observation_delay {
         validate_observation_delay(ms)?;
     }
@@ -576,7 +604,7 @@ pub fn validate_agent_guidance(texte: &str) -> Result<(), String> {
 /// Un réglage entier : son défaut et ses bornes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Borne {
-    quoi: &'static str,
+    pub(crate) quoi: &'static str,
     pub defaut: u32,
     pub min: u32,
     pub max: u32,

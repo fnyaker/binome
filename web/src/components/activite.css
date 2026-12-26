@@ -18,6 +18,9 @@
 .agent-pill:is([data-state="waiting"], [data-state="needsAuth"]) .pill-quoi { color: var(--warning); white-space: normal; }
 .agent-pill[data-state="error"] .pill-quoi { color: var(--danger); white-space: normal; overflow-wrap: anywhere; }
 .agent-pill[data-state="starting"] .pill-quoi { white-space: normal; }
+.reprise-agent { color: var(--text-dim); text-align: left; overflow-wrap: anywhere; }
+.reprise-agent button.link { color: var(--accent-ink); padding-inline: 0; }
+.agent-pill .reprise-agent, .agent-pill > .error { grid-column: 2 / -1; justify-self: start; }
 .depuis { color: var(--text-dim); font-size: var(--size-11); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .en-train { margin-top: var(--space-8); font-size: var(--size-12); color: var(--text-dim); }

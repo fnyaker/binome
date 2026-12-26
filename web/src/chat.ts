@@ -87,6 +87,9 @@ export interface AgentStatus {
   detail: string | null;
 }
 
+/** Pourquoi un agent est en pause (docs/pannes.md). */
+export type Pause = "human";
+
 /** Le contexte d'une session d'agent, en jetons (voir docs/contexte.md). */
 export interface AgentContext {
   used: number;
@@ -139,6 +142,8 @@ export type ChatServerMsg =
         context?: AgentContext | null;
         commands?: HarnessCommand[];
         images?: boolean | null;
+        fallback?: string | null;
+        pause?: Pause | null;
       }[];
       permissions: Permission[];
     }
@@ -148,6 +153,8 @@ export type ChatServerMsg =
   | { type: "activity"; messageId: string; activity: Activity }
   | { type: "agents"; agents: ProjectAgent[] }
   | { type: "agentState"; agentId: string; state: AgentState; detail: string | null }
+  | { type: "agentFallback"; agentId: string; model: string | null }
+  | { type: "agentPause"; agentId: string; pause: Pause | null }
   | ({ type: "permission" } & Permission)
   | { type: "permissionDone"; requestId: string }
   | { type: "context"; agentId: string; context: AgentContext | null }
@@ -179,6 +186,9 @@ export interface ChatState {
   pending: Record<string, number>;
   /** Chaque agent lit-il les images ? `null` : pas de session, on ne sait pas. */
   images: Record<string, boolean | null>;
+  /** Le modèle de secours en service de chaque agent ; `null` : le sien. */
+  fallbacks: Record<string, string | null>;
+  pauses: Record<string, Pause | null>;
   /** Captures de `binome capture` en attente ; absent : on ne sait pas
    * (reconnexion), le moteur n'envoie la liste que si elle n'est pas vide. */
   captures?: ImageRef[];
@@ -197,6 +207,8 @@ export const emptyChat = (): ChatState => ({
   commands: {},
   pending: {},
   images: {},
+  fallbacks: {},
+  pauses: {},
   loaded: false,
 });
 
@@ -214,6 +226,8 @@ export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
         commands: Object.fromEntries(m.agents.map((a) => [a.agentId, a.commands ?? []])),
         pending: s.pending,
         images: Object.fromEntries(m.agents.map((a) => [a.agentId, a.images ?? null])),
+        fallbacks: Object.fromEntries(m.agents.map((a) => [a.agentId, a.fallback ?? null])),
+        pauses: Object.fromEntries(m.agents.map((a) => [a.agentId, a.pause ?? null])),
       };
     case "message":
       return { ...s, messages: upsert(s.messages, m.message, (x) => x.id) };
@@ -229,6 +243,10 @@ export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
       return { ...s, roster: m.agents };
     case "agentState":
       return { ...s, agents: { ...s.agents, [m.agentId]: { state: m.state, detail: m.detail } } };
+    case "agentFallback":
+      return { ...s, fallbacks: { ...s.fallbacks, [m.agentId]: m.model } };
+    case "agentPause":
+      return { ...s, pauses: { ...s.pauses, [m.agentId]: m.pause } };
     case "permission": {
       const { type: _, ...p } = m;
       return { ...s, permissions: upsert(s.permissions, p, (x) => x.requestId) };
