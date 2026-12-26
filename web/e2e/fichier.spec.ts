@@ -295,7 +295,7 @@ test("une zone de PDF s'annote, s'envoie avec son image, reçoit une réponse, s
   const envoye = page.locator(".context-chip", { hasText: "rapport.pdf p.1" });
   await expect(envoye).toBeVisible();
   await expect(page.locator('[aria-label="Images jointes"] img').first()).toBeVisible();
-  await expect(page.getByText(/Contexte : 1 élément/)).toBeVisible();
+  await expect(page.getByText("Contexte : 1 élément(s)")).toBeVisible();
 
   const id = await une.getAttribute("data-id-annotation");
   await envoyer(page, `outil:json repondre_annotation ${JSON.stringify({ id, message: "Raccourci.", resoudre: true })}`);
