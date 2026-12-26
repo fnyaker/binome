@@ -1,8 +1,8 @@
 import { For, Show, createResource, createSignal } from "solid-js";
 
 import { type Handoff, api } from "../api";
-import { AgentContext, FIL } from "../chat";
-import { jauge, libelleHandoff } from "../contexte";
+import { AgentContext, AgentState, FIL } from "../chat";
+import { jauge, libelleHandoff, sansMesure } from "../contexte";
 import { dateHeure } from "../dates";
 import { errorText } from "../dossiers";
 import { ProjectSync } from "../sync";
@@ -13,7 +13,13 @@ import Modal from "./Modal";
 /** La jauge du contexte d'un agent, dans la barre latérale : utilisé / max en
  * chiffres, barre remplie en proportion, accent au-delà du seuil. Un clic
  * ouvre le détail (voir docs/contexte.md). */
-export function JaugeContexte(props: { agentId: string; name: string; context: AgentContext | null | undefined; onOpen: () => void }) {
+export function JaugeContexte(props: {
+  agentId: string;
+  name: string;
+  context: AgentContext | null | undefined;
+  etat: AgentState | undefined;
+  onOpen: () => void;
+}) {
   const j = () => jauge(props.context);
   return (
     <button
@@ -30,7 +36,7 @@ export function JaugeContexte(props: { agentId: string; name: string; context: A
           <span class="jauge-seuil" style={{ left: `${j()!.seuil! * 100}%` }} />
         </Show>
       </span>
-      <span class="jauge-chiffres mono">{j()?.texte ?? "pas de session"}</span>
+      <span class="jauge-chiffres mono">{j()?.texte ?? sansMesure(props.etat)}</span>
     </button>
   );
 }
@@ -66,7 +72,7 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
       pied={
         <>
           <Show when={fait()}>
-            <p class="small" role="status">
+            <p class="pied-etat small" role="status">
               {fait()}
             </p>
           </Show>
