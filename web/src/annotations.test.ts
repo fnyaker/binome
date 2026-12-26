@@ -12,6 +12,7 @@ import {
   lireEtiquette,
   texteDansZone,
   versAgent,
+  versEndroit,
   zoneDe,
 } from "./annotations";
 
@@ -157,4 +158,40 @@ it("un agent reçoit la remarque, son extrait et de quoi répondre", () => {
     text: "le texte\n(Annotation x1 : repondre_annotation y répond ou la résout.)",
   });
   expect(versAgent("x1", une()).text).toBe("(Annotation x1 : repondre_annotation y répond ou la résout.)");
+});
+
+describe("les cas limites", () => {
+  it("sans texte ou sans date, ce n'est pas une annotation", () => {
+    const { texte: _, ...sansTexte } = une();
+    const { quand: __, ...sansDate } = une();
+    expect(annotationsDe({ "annotation:a": sansTexte, "annotation:b": sansDate }, "a.pdf")).toEqual([]);
+  });
+  it("les résolues aussi suivent l'ordre du fichier", () => {
+    const r = (page: number) => une({ ou: { page }, etat: "resolue" });
+    const etat = { "annotation:a": r(3), "annotation:b": r(1), "annotation:c": r(2), "annotation:d": une({ ou: { page: 9 } }) };
+    expect(annotationsDe(etat, "a.pdf").map((a) => a.id)).toEqual(["d", "b", "c", "a"]);
+  });
+  it("un extrait juste à la taille reste entier", () => {
+    expect(couper("a".repeat(2000))).toBe("a".repeat(2000));
+  });
+  it("un endroit se rejoint avec ce qu'on en sait, et rien d'autre", () => {
+    expect(versEndroit({ page: 2, zone: [0, 0, 1, 1] })).toStrictEqual({ page: 2 });
+    expect(versEndroit({ lignes: [2, 5] })).toStrictEqual({ lignes: { de: 2, a: 5 } });
+    expect(versEndroit({ instant: 0 })).toStrictEqual({ instant: 0 });
+    expect(versEndroit({})).toStrictEqual({});
+  });
+  it("les longs instants se relisent", () => {
+    expect(lireEtiquette("f 12:34")?.endroit).toEqual({ instant: 754 });
+    expect(lireEtiquette("f 12:05:05")?.endroit).toEqual({ instant: 43_505 });
+  });
+  it("les morceaux d'une page se rangent de haut en bas", () => {
+    const m = (y: number, texte: string) => ({ x: 0, y, w: 0.4, h: 0.02, texte });
+    expect(texteDansZone([m(0.5, "bas"), m(0.1, "haut"), m(0.3, "milieu")])).toBe("haut\nmilieu\nbas");
+    expect(texteDansZone([m(0.1, "a"), m(0.115, "b")])).toBe("a\nb");
+    expect(texteDansZone([m(0.25, "a")], [0, 0, 1, 0.26])).toBe("a");
+  });
+  it("un bloc blanc garde sa ligne, une ligne d'espaces ne compte pas", () => {
+    expect(lignesDuDocument([1], 1, 1, "\n\n")).toEqual({ de: 1, a: 1 });
+    expect(lignesDuDocument([1], 1, 1, "a\n  \n")).toEqual({ de: 1, a: 1 });
+  });
 });

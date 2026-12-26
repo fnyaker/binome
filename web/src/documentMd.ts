@@ -47,7 +47,7 @@ const regles: Regles = (s, i) => {
   if ((m = lire(ENTITE))) return [{ t: "text", text: ENTITES[m[1]] }, m[0].length];
   if ((m = lire(BARRE))) return [{ t: "s", children: parseInline(m[1], regles) }, m[0].length];
   // Dans un mot (un_nom_long), un souligné n'est qu'un souligné.
-  if (s[i] === "_" && !LETTRE.test(s[i - 1] ?? "") && s[i - 1] !== "_") {
+  if (!LETTRE.test(s[i - 1] ?? "") && s[i - 1] !== "_") {
     if ((m = lire(GRAS))) return [{ t: "b", children: parseInline(m[1], regles) }, m[0].length];
     if ((m = lire(ITALIQUE))) return [{ t: "i", children: parseInline(m[1], regles) }, m[0].length];
   }
@@ -72,7 +72,8 @@ const RETRAIT = /^(?: {4}|\t)/;
 const COCHE = /^\[([ xX])\]\s+/;
 const SEPARATEUR = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 
-const vide = (l: string | undefined) => l === undefined || l.trim() === "";
+/** Une ligne blanche, ou la fin du texte. */
+const vide = (l: string | undefined) => !l?.trim();
 /** Cette ligne ouvre un autre bloc, même collée à un paragraphe. */
 const coupe = (l: string) => TITRE.test(l) || TRAIT.test(l) || CLOTURE.test(l) || CITE.test(l) || PUCE.test(l);
 
@@ -148,7 +149,7 @@ function creerLecteur() {
       }
       if (CITE.test(l)) {
         const corps: string[] = [];
-        for (; i < lignes.length && !vide(lignes[i]) && (CITE.test(lignes[i]) || !coupe(lignes[i])); i++) corps.push(lignes[i].replace(CITE, ""));
+        for (; !vide(lignes[i]) && (CITE.test(lignes[i]) || !coupe(lignes[i])); i++) corps.push(lignes[i].replace(CITE, ""));
         dire({ t: "citation", blocs: dedans(corps) }, debut);
         continue;
       }
@@ -156,7 +157,7 @@ function creerLecteur() {
         i = liste(lignes, i, (b) => dire(b, debut));
         continue;
       }
-      const suivante = lignes[i + 1] ?? "";
+      const suivante = lignes[i + 1];
       if (l.includes("|") && SEPARATEUR.test(suivante) && cellules(l).length === cellules(suivante).length) {
         const aligne = cellules(suivante).map(alignementDe);
         const rang = (r: string) => {
@@ -164,13 +165,13 @@ function creerLecteur() {
           return aligne.map((_, n) => enLigne(c[n] ?? ""));
         };
         const corps: Inline[][][] = [];
-        for (i += 2; i < lignes.length && !vide(lignes[i]) && !coupe(lignes[i]); i++) corps.push(rang(lignes[i]));
+        for (i += 2; !vide(lignes[i]) && !coupe(lignes[i]); i++) corps.push(rang(lignes[i]));
         dire({ t: "table", aligne, entete: rang(l), lignes: corps }, debut);
         continue;
       }
       const para = [l];
       let souligne: RegExpExecArray | null = null;
-      for (i++; i < lignes.length && !vide(lignes[i]); i++) {
+      for (i++; !vide(lignes[i]); i++) {
         if ((souligne = SOULIGNE.exec(lignes[i]))) break;
         if (coupe(lignes[i])) break;
         para.push(lignes[i]);
@@ -190,7 +191,7 @@ function creerLecteur() {
 
   /** Une liste depuis la ligne `i` ; rend la ligne qui la suit. */
   const liste = (lignes: string[], i: number, dire: (b: Contenu) => void): number => {
-    const genre = (puce: string) => (/\d/.test(puce) ? puce.at(-1)! : puce);
+    const genre = (puce: string) => puce.at(-1);
     const premiere = PUCE.exec(lignes[i])!;
     const elements: { coche: boolean | null; blocs: Contenu[] }[] = [];
     while (i < lignes.length) {
@@ -200,7 +201,7 @@ function creerLecteur() {
       const espace = m[3].length > 4 || m[3] === "" ? 1 : m[3].length;
       const largeur = m[1].length + m[2].length + espace;
       const coche = COCHE.exec(m[4]);
-      const corps = [lignes[i].slice(largeur).replace(coche ? COCHE : "", "")];
+      const corps = [lignes[i].slice(largeur).replace(COCHE, "")];
       for (i++; i < lignes.length; i++) {
         const l = lignes[i];
         if (vide(l)) {

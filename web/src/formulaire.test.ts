@@ -17,6 +17,7 @@ describe("les réponses d'un formulaire", () => {
     expect(formulaireGarde("p", "b.pdf")).toBeNull();
     expect(formulaireGarde("q", "a.pdf")).toBeNull();
     garderFormulaire("p", "a.pdf", null);
+    expect(localStorage).toHaveLength(0);
     expect(formulaireGarde("p", "a.pdf")).toBeNull();
   });
 

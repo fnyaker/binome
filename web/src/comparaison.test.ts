@@ -34,6 +34,15 @@ describe("comparer deux images", () => {
     expect([f.width, f.height, f.part]).toEqual([1, 2, 0.5]);
   });
 
+  it("compare ligne à ligne ; un coin que personne n'a ne change pas", () => {
+    const e = ecarts(image(2, NOIR, BLANC, BLANC, NOIR), image(2, NOIR, BLANC, NOIR, NOIR), ROUGE);
+    expect([0, 1, 2, 3].map((i) => px(e, i)[1])).toEqual([199, 255, 0, 199]);
+    // L'une plus large, l'autre plus haute.
+    const coin = ecarts(image(2, NOIR, NOIR), image(1, NOIR, NOIR), ROUGE);
+    expect(px(coin, 3)).toEqual([255, 255, 255, 255]);
+    expect(coin.part).toBe(0.5);
+  });
+
   it("lit le transparent sur du blanc", () => {
     expect(ecarts(image(1, [0, 0, 0, 0]), image(1, BLANC), ROUGE).part).toBe(0);
     expect(ecarts(image(1, [0, 0, 0, 0]), image(1, NOIR), ROUGE).part).toBe(1);

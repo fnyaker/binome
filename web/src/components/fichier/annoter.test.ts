@@ -23,7 +23,9 @@ function monter(vue: Parameters<ReturnType<typeof creerAnnoter>["poserVue"]>[0] 
     poser(reconcile(doc.toJSON() as S.ProjectJSON));
   };
   const say = vi.fn((..._a: unknown[]) => true);
-  const edit = (f: (d: LoroDoc) => void) => {
+  const messages: (string | undefined)[] = [];
+  const edit = (f: (d: LoroDoc) => void, message?: string) => {
+    messages.push(message);
     f(doc);
     doc.commit();
     poser(reconcile(doc.toJSON() as S.ProjectJSON));
@@ -34,7 +36,7 @@ function monter(vue: Parameters<ReturnType<typeof creerAnnoter>["poserVue"]>[0] 
   return createRoot((fin) => {
     const a = creerAnnoter({ sync, id, chemin: "d/r.pdf", agents: () => [{ id: "g", name: "Bob" }], dire, aller });
     const retirer = vue && a.poserVue(vue);
-    return { a, sync, say, dire, aller, ecrire, retirer, fin };
+    return { a, sync, say, dire, aller, ecrire, retirer, messages, fin };
   });
 }
 
@@ -152,6 +154,106 @@ describe("annoter", () => {
     expect(m.a.vue()!.etendue()).toEqual({ pages: 2 });
     retirer();
     expect(m.a.vue()).toBeNull();
+    m.fin();
+  });
+
+  it("au départ, rien n'est ouvert ni en train de se tracer", () => {
+    const m = monter();
+    expect([m.a.ouvert(), m.a.trace(), m.a.choisie()]).toEqual([false, false, null]);
+    m.fin();
+  });
+
+  it("désigner un endroit finit le tracé et lâche l'annotation choisie", async () => {
+    const m = monter({ etendue: () => ({}) });
+    await m.a.commencer({ page: 1 }, "x");
+    await m.a.garder("un");
+    m.a.commencer({ page: 9 }, "y");
+    expect(m.a.choisie()).toBeNull();
+    m.a.choisir(m.a.liste()[0], false);
+    expect(m.a.choisie()).toBe(m.a.liste()[0].id);
+    m.a.setTrace(true);
+    // Une vue qui ne sait pas lire : l'extrait reste vide.
+    await m.a.commencer({ zone: [0, 0, 1, 1] });
+    expect(m.a.trace()).toBe(false);
+    expect(m.a.brouillon()!.extrait).toBe("");
+    m.fin();
+  });
+
+  it("sans vue, on annote quand même, et on envoie sans image", async () => {
+    const m = monter();
+    await m.a.commencer({ page: 1 });
+    expect(m.a.brouillon()!.extrait).toBe("");
+    await m.a.garder("un");
+    const ajouter = vi.spyOn(imagesApi, "ajouter");
+    await m.a.envoyer(m.a.liste()[0], { id: "g", name: "Bob" });
+    expect(ajouter).not.toHaveBeenCalled();
+    expect(m.say.mock.calls[0][3]).toEqual([]);
+    m.fin();
+  });
+
+  it("une vue sans image n'en donne pas", async () => {
+    const m = monter({ etendue: () => ({}) });
+    const citer = vi.fn();
+    liaisonDe(m.sync).brancher({ citer } as never);
+    await m.a.citer({ page: 2 }, "x");
+    expect(citer.mock.calls[0][1]).toEqual([]);
+    m.fin();
+  });
+
+  it("l'extrait lu trop tard ne revient pas sur un brouillon abandonné", async () => {
+    let lire = (_: string) => {};
+    const m = monter({ etendue: () => ({}), extrait: () => new Promise((ok) => (lire = ok)) });
+    const fini = m.a.commencer({ page: 1 });
+    expect(m.a.brouillon()!.extrait).toBe("");
+    m.a.abandonner();
+    lire("trop tard");
+    await fini;
+    expect(m.a.brouillon()).toBeNull();
+    m.fin();
+  });
+
+  it("garder relit le passage s'il n'est pas encore là", async () => {
+    const m = monter({ etendue: () => ({}), extrait: async () => "relu" });
+    await m.a.commencer({ page: 1 }, "");
+    await m.a.garder("un");
+    expect(m.a.liste()[0].extrait).toBe("relu");
+    m.fin();
+  });
+
+  it("chaque geste a son nom dans l'historique", async () => {
+    const m = monter();
+    await m.a.commencer({ page: 1 }, "x");
+    await m.a.garder("un");
+    const [x] = m.a.liste();
+    m.a.modifier(x.id, "deux");
+    m.a.resoudre(x.id, true);
+    m.a.resoudre(x.id, false);
+    m.a.effacer(m.a.liste()[0]);
+    const [texte, geste] = m.dire.mock.calls[0];
+    expect([texte, geste.libelle]).toEqual(["Annotation effacée.", "Annuler"]);
+    geste.agir();
+    expect(m.messages).toEqual([
+      "annotation posée",
+      "annotation modifiée",
+      "annotation résolue",
+      "annotation rouverte",
+      "annotation effacée",
+      "annotation remise",
+    ]);
+    m.fin();
+  });
+
+  it("l'image jointe est celle de la zone, et la citation la nomme", async () => {
+    const m = monter({ etendue: () => ({}), image: async () => image });
+    const citer = vi.fn();
+    liaisonDe(m.sync).brancher({ citer } as never);
+    await m.a.citer({ page: 2, zone: [0, 0, 1, 1] }, "");
+    await m.a.citer({ page: 2 }, "");
+    const [{ id, text }, [f]] = citer.mock.calls[0];
+    expect(text).toBe("p.2 de r.pdf, sur l'image jointe");
+    expect(id).toBe("d/r.pdf p.2 0,0,1,1");
+    expect(citer.mock.calls[1][0].id).toBe("d/r.pdf p.2 ");
+    expect([f.size, f.type]).toEqual([3, "image/png"]);
     m.fin();
   });
 });

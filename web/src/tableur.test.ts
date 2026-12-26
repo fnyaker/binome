@@ -30,6 +30,13 @@ describe("la table d'un fichier", () => {
     expect(t.noms).toEqual(["Nom", "B", "C"]);
     expect(deLignes([["Nom", "X"], ["a"]]).lignes[0].cellules).toEqual(["a", ""]);
   });
+  it("une date en première ligne est déjà une donnée ; un nom blanc prend sa lettre", () => {
+    expect(deLignes([["Nom", "01/01/2026"], ["a", "02/01/2026"]]).lignes).toHaveLength(2);
+    expect(deLignes([[" Nom ", "  "], ["a", "b"]]).noms).toEqual(["Nom", "B"]);
+  });
+  it("une colonne est de nombres si toutes ses cellules écrites en sont", () => {
+    expect(deLignes([["A", "B", "C"], ["1", "", "1"], ["  ", "", "x"]]).nombres).toEqual([true, false, false]);
+  });
   it("une seule ligne reste une donnée, une table vide est vide", () => {
     expect(deLignes([["a", "b"]])).toMatchObject({ noms: ["A", "B"], lignes: [{ n: 1, cellules: ["a", "b"] }] });
     expect(deLignes([])).toEqual({ noms: [], lignes: [], nombres: [] });
@@ -70,6 +77,20 @@ describe("trier et filtrer", () => {
     expect(noms(filtrer(t.lignes, "2026 VIS"))).toEqual(["vis"]);
     expect(noms(filtrer(t.lignes, "2026 écrou"))).toEqual([]);
     expect(filtrer(t.lignes, "  ")).toBe(t.lignes);
+  });
+  it("les espaces autour d'une cellule ne comptent pas, une cellule blanche est vide", () => {
+    const e = deLignes([["N"], ["  "], [" b"], ["a"], [""], ["c"]]).lignes;
+    expect(noms(ordonner(e, { colonne: 0, sens: 1 }))).toEqual(["a", " b", "c", "  ", ""]);
+    expect(noms(ordonner(e, { colonne: 0, sens: -1 }))).toEqual(["c", " b", "a", "  ", ""]);
+  });
+  it("un nombre passe avant tout mot, et les numéros des mots se comptent", () => {
+    const e = deLignes([["N"], ["(b)"], ["5"], ["(a)"], ["4"]]).lignes;
+    expect(noms(ordonner(e, { colonne: 0, sens: 1 }))).toEqual(["4", "5", "(a)", "(b)"]);
+    const v = deLignes([["N"], ["vis 10"], ["vis 9"]]).lignes;
+    expect(noms(ordonner(v, { colonne: 0, sens: 1 }))).toEqual(["vis 9", "vis 10"]);
+  });
+  it("un mot cherché ne chevauche pas deux cellules", () => {
+    expect(filtrer(t.lignes, "vis2")).toEqual([]);
   });
   it("s'arrête à une taille que le navigateur sait tenir", () => {
     expect(TROP_GROS).toBe(20 * 1024 * 1024);
