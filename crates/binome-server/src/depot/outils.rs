@@ -143,6 +143,7 @@ pub(crate) async fn pousser(
     regle: &'static Regle,
     patience: Duration,
 ) -> Result<String, String> {
+    room.version_avant_envoi()?;
     let envoi = room.preparer_envoi(regle, None).await?;
     if envoi.a_jour {
         return Ok(format!(
@@ -197,12 +198,16 @@ impl Drop for Arreter {
 /// Les flux d'abord, puis l'accord de l'humain, puis l'envoi.
 async fn mener(room: &Room, agent: &str, regle: &Regle, envoi: &Envoi) -> Result<String, String> {
     room.relire_envoi(Some(agent), envoi).await?;
+    let mut detail = detail_envoi(envoi);
+    if let Some(note) = room.version_avant_envoi()? {
+        detail = format!("{note}\n\n{detail}");
+    }
     room.chat()
         .approve_detail(
             agent,
             ApprovalKind::Push,
             &format!("Pousser « {} »", envoi.branche),
-            &detail_envoi(envoi),
+            &detail,
         )
         .await?;
     room.envoyer(regle, envoi).await?;

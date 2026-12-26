@@ -69,10 +69,10 @@ describe("dire où elle en est", () => {
 
   it("dit ce qui l'a lancée", () => {
     const dire = (genre: string, nom?: string) => direOrigine({ genre, nom }, "Mon flux");
-    const genres = ["main", "agent", "outil", "carte", "flux", "essai", "commande", "avant_push", "fin_de_tour", "minuteur", "evenement", "element", "fichier", "astre"];
+    const genres = ["main", "agent", "outil", "carte", "flux", "essai", "commande", "avant_push", "fin_de_tour", "minuteur", "evenement", "element", "fichier", "version_montree", "astre"];
     expect(genres.map((g) => dire(g))).toEqual([
       "à la main", "par un agent", "par un agent", "par la carte", "par le flux", "essai d'une étape", "par /mon-flux", "avant un envoi de code",
-      "fin d'un tour", "par le minuteur", "événement", "changement de", "changement d'un fichier", "astre",
+      "fin d'un tour", "par le minuteur", "événement", "changement de", "changement d'un fichier", "version montrée", "astre",
     ]);
     expect(["agent", "outil", "carte", "flux", "fin_de_tour", "evenement", "element"].map((g) => dire(g, "X"))).toEqual([
       "par X", "par X", "par la carte « X »", "par le flux « X »", "fin du tour de X", "événement « X »", "changement de « X »",
@@ -126,7 +126,7 @@ it("dit chaque état, d'une exécution et d'une étape", () => {
 });
 
 it("ne dit reçu que ce qui n'est pas un réglage", () => {
-  const reglages = ["agent", "neuf", "serveur", "harness", "modele", "effort", "champs", "essais", "delai", "langage", "code", "dossier", "carte", "portee", "declencheur"];
+  const reglages = ["agent", "neuf", "copie", "serveur", "harness", "modele", "effort", "champs", "essais", "delai", "langage", "code", "dossier", "carte", "portee", "declencheur"];
   expect(recu(Object.fromEntries(reglages.map((c) => [c, 1])))).toBeUndefined();
 });
 

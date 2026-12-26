@@ -13,7 +13,7 @@ mod arbre;
 mod classeur;
 pub(crate) mod contenu;
 pub(crate) mod copies;
-mod disque;
+pub(crate) mod disque;
 pub(crate) mod fusion;
 mod lecture;
 mod mesure;

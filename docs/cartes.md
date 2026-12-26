@@ -80,12 +80,15 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   versions et Git (voir [code.md](code.md)) ;
 - `fichier` : `true` ; l'interface montre alors le fichier du paramètre
   `chemin` (voir [fichier.md](fichier.md)) ;
+- `qualite` : `true` ; l'interface montre alors ce que valent les tests du
+  projet (voir [qualite.md](qualite.md)) ;
 - `flux` : les flux de travail que la carte peut lancer, par leur nom ;
   `editeurFlux` et `demandeFlux` : l'interface montre alors les flux du projet,
   ou une question d'un flux (voir [flux.md](flux.md)) ;
 - une autre clé est refusée (« Clé inconnue dans le manifeste : « x ». Clés
   possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers,
-  fichiersEcrits, apercu, navigateur, code, fichier, equipe, tournoi, flux, editeurFlux. »), pour
+  fichiersEcrits, apercu, navigateur, code, fichier, qualite, equipe, tournoi, flux,
+  editeurFlux. »), pour
   qu'une faute de frappe ne passe pas inaperçue.
 
 ## 2. Rendu et isolement

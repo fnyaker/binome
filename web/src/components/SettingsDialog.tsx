@@ -3,8 +3,7 @@ import { For, Match, Show, Switch, createResource, createSignal } from "solid-js
 import { CardNetwork, Settings, api, localActor, setLocalName } from "../api";
 import { MODES_RESEAU_CARTES } from "../cartes/droits";
 import { errorText } from "../dossiers";
-import { MODES_APPROBATION } from "../heritage";
-import { DOSSIERS_DE_TRAVAIL } from "../heritage";
+import { DEPARTS_TESTS, DOSSIERS_DE_TRAVAIL, MODES_APPROBATION } from "../heritage";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "../reseau";
 import { rubriquesApplication } from "../rubriques";
 import { APPROVAL_KINDS, REGLAGES_CHANGES } from "../securite";
@@ -13,6 +12,7 @@ import {
   THEME_CHOICES,
   applyTheme,
   containerStatus,
+  creerRelecture,
   enSerie,
   withBusRate,
   withContainers,
@@ -65,6 +65,7 @@ export default function SettingsDialog(props: { onClose: () => void }) {
 
   // Un enregistrement à la fois : le moteur reçoit les changements dans l'ordre.
   const enregistrer = enSerie(api.saveSettings);
+  const relecture = creerRelecture();
   const poser = (s: Settings) => {
     mutate(s);
     applyTheme(s.theme);
@@ -77,7 +78,7 @@ export default function SettingsDialog(props: { onClose: () => void }) {
     setEnCours((n) => n + 1);
     let refus: string | null = null;
     try {
-      await enregistrer(next);
+      await relecture.pendant(() => enregistrer(next));
       // Le bouton d'arrêt d'urgence suit le raccourci choisi.
       window.dispatchEvent(new CustomEvent(REGLAGES_CHANGES, { detail: next }));
       void refetch();
@@ -92,10 +93,7 @@ export default function SettingsDialog(props: { onClose: () => void }) {
     setErreur(refus);
     if (refus !== null) await reprendre();
   };
-  const reprendre = async () => {
-    const s = await reload();
-    if (s) poser(s);
-  };
+  const reprendre = () => relecture.relire(api.settings, poser).catch(() => void reload());
   const saveVerifie = async (next: Settings): Promise<string | null> => {
     const refus = await tenter(next);
     setErreur(null);
@@ -232,6 +230,60 @@ export default function SettingsDialog(props: { onClose: () => void }) {
               valeur={s().observationDelay}
               onChange={(n) => save(withObservationDelay(s(), n))}
             />
+          )}
+        </Ligne>
+      </Groupe>
+      <Groupe titre="Versions montrées">
+        <Ligne
+          nom="Montrer une version avant tous les tests"
+          aide="L'agent te montre l'application dès que l'essentiel marche. Rien n'est fini avant ton avis et des tests réussis."
+        >
+          {(l) => (
+            <input
+              {...l}
+              type="checkbox"
+              checked={s().previewFirst}
+              onChange={(e) => save({ ...s(), previewFirst: e.currentTarget.checked })}
+            />
+          )}
+        </Ligne>
+        <Ligne
+          nom="Tests complets d'une version montrée"
+          aide="La recette « tester » du projet, en arrière-plan, sur une copie du code. Elle s'arrête si tu rejettes la version."
+        >
+          {(l) => (
+            <Choix
+              {...l}
+              valeur={s().previewTests}
+              options={DEPARTS_TESTS}
+              onChange={(v) => save({ ...s(), previewTests: v as Settings["previewTests"] })}
+            />
+          )}
+        </Ligne>
+        <Ligne nom="Versions montrées en attente de ton avis" aide="Au-delà, l'agent attend ta réponse avant de montrer autre chose.">
+          {(l) => (
+            <Nombre {...l} min={1} max={10} valeur={s().previewPending} onChange={(n) => save({ ...s(), previewPending: n })} />
+          )}
+        </Ligne>
+        <Ligne
+          nom="Te demander avant de retirer ou changer un test"
+          aide="Une version dont des tests ont disparu n'est prête qu'une fois acceptée dans la carte Aperçu."
+        >
+          {(l) => (
+            <input
+              {...l}
+              type="checkbox"
+              checked={s().testsGuard}
+              onChange={(e) => save({ ...s(), testsGuard: e.currentTarget.checked })}
+            />
+          )}
+        </Ligne>
+        <Ligne
+          nom="Minutes données à éprouver les tests d'une bonne version"
+          aide="Binome glisse de petits défauts dans une copie du code changé, et signale ceux qu'aucun test ne voit. De lui-même en conteneur seulement ; 0 : seulement quand tu le demandes."
+        >
+          {(l) => (
+            <Nombre {...l} min={0} max={120} valeur={s().defectMinutes} onChange={(n) => save({ ...s(), defectMinutes: n })} />
           )}
         </Ligne>
       </Groupe>

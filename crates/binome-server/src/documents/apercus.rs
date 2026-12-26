@@ -78,7 +78,7 @@ mod tests {
     fn the_oldest_documents_leave_first() {
         assert_eq!(PLACE, 209_715_200);
         let projet = tempfile::tempdir().unwrap();
-        let d = projet.path().join("apercus");
+        let d = projet.path().join("conversions");
         assert!(ouvrir(&d, "a").is_none());
         for (cle, age) in [("a", 30), ("b", 20), ("c", 10)] {
             garder(&d, cle, b"1234", 12).unwrap();

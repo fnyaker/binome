@@ -119,6 +119,8 @@ export function direOrigine(o: Recit["origine"], flux: string): string {
       return `par /${identifiant(flux)}`;
     case "avant_push":
       return "avant un envoi de code";
+    case "version_montree":
+      return o.nom ? `version montrée par ${o.nom}` : "version montrée";
     case "fin_de_tour":
       return o.nom ? `fin du tour de ${o.nom}` : "fin d'un tour";
     case "minuteur":
@@ -172,7 +174,7 @@ export function dernieres(recits: Recit[]): Record<string, Recit> {
 }
 
 /** Ce que l'éditeur montre déjà, ou que l'histoire dit ailleurs. */
-const REGLAGES = ["agent", "neuf", "serveur", "harness", "modele", "effort", "champs", "essais", "delai", "langage", "code", "dossier", "carte", "portee", "declencheur"];
+const REGLAGES = ["agent", "neuf", "copie", "serveur", "harness", "modele", "effort", "champs", "essais", "delai", "langage", "code", "dossier", "carte", "portee", "declencheur"];
 
 /** Ce qu'une étape a reçu, sans ses réglages. `depart` : ce qu'on a donné au
  * flux, où une valeur seule garde son nom. */
