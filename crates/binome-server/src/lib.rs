@@ -37,6 +37,7 @@
 //! session, en en-tête `x-binome-token` ou en paramètre `?token=`.
 
 mod acces;
+mod acteur;
 mod approbations;
 mod assets;
 pub mod atelier;
@@ -766,6 +767,7 @@ pub fn router(state: AppState) -> Router {
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))
+        .layer(middleware::from_fn(acteur::retenir))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             security::require_token,

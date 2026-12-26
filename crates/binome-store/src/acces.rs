@@ -107,6 +107,9 @@ pub fn est_privee(ip: std::net::IpAddr) -> bool {
 pub struct Appareil {
     pub id: String,
     pub nom: String,
+    /// Qui s'en sert, d'après ce qu'il a dit en l'associant.
+    #[serde(default)]
+    pub personne: String,
     /// SHA-256 du jeton, en hexadécimal.
     empreinte: String,
     pub associe_le: String,
@@ -124,17 +127,33 @@ fn empreinte(jeton: &str) -> String {
         .collect()
 }
 
+/// Un nom saisi, sur une ligne et pas trop long.
+fn court(nom: &str) -> String {
+    let net: String = nom
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(NOM_MAX)
+        .collect();
+    net.trim().into()
+}
+
 impl Appareil {
+    /// Dit qui se sert de cet appareil.
+    pub fn a(mut self, personne: &str) -> Self {
+        self.personne = court(personne);
+        self
+    }
+
     pub fn nouveau(id: &str, nom: &str, jeton: &str, date: &str) -> Self {
-        let nom: String = nom
-            .chars()
-            .filter(|c| !c.is_control())
-            .take(NOM_MAX)
-            .collect();
-        let nom = nom.trim();
+        let nom = court(nom);
         Self {
             id: id.into(),
-            nom: if nom.is_empty() { "Appareil" } else { nom }.into(),
+            nom: if nom.is_empty() {
+                "Appareil".into()
+            } else {
+                nom
+            },
+            personne: String::new(),
             empreinte: empreinte(jeton),
             associe_le: date.into(),
             vu_le: None,
@@ -261,6 +280,13 @@ mod tests {
         let b = Appareil::nouveau("2", &"x".repeat(80), "jeton-b", "");
         assert_eq!(b.nom.len(), NOM_MAX);
         assert_eq!(Appareil::nouveau("3", " \t", "c", "").nom, "Appareil");
+        // Associé avant qu'on demande qui s'en sert : le fichier se lit encore.
+        assert_eq!(a.personne, "");
+        assert_eq!(a.clone().a(" Léa\n ").personne, "Léa");
+        let ancien =
+            serde_json::json!({ "id": "1", "nom": "T", "empreinte": "e", "associeLe": "" });
+        let lu: Appareil = serde_json::from_value(ancien).unwrap();
+        assert_eq!((lu.personne.as_str(), lu.reglages), ("", false));
         store.garder_appareils(&[a, b]).unwrap();
         let brut = std::fs::read_to_string(dir.path().join("appareils.json")).unwrap();
         assert!(!brut.contains("jeton-a"), "{brut}");

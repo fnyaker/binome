@@ -1,6 +1,7 @@
 // La carte Code vue de l'interface (docs/code.md) : les types du moteur (§ 5)
 // et ce qui se calcule sans la page.
 
+import { SANS_NOM, localActor } from "./api";
 import type { Evenement } from "./cartes/pont-carte";
 import type { ContextItem } from "./chat";
 import { blocs, lignes } from "./differences";
@@ -229,8 +230,9 @@ export const compteLignes = (de: number, a: number): string => (a > de ? `Lignes
 
 // ---- Auteurs et versions ----------------------------------------------------
 
-export function auteurDe(a: Auteur): string {
-  if (a.sorte === "humain") return "Toi";
+/** Le nom d'un auteur vu de `moi` ; une version sans nom est à qui regarde. */
+export function auteurDe(a: Auteur, moi?: string): string {
+  if (a.sorte === "humain") return [moi ?? localActor().name, SANS_NOM, ""].includes(a.nom) ? "Toi" : a.nom;
   if (a.sorte === "dehors") return "Hors de Binome";
   return a.id === null ? "Plusieurs agents" : a.nom;
 }

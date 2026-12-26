@@ -8,7 +8,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use binome_core::cartes::Carte;
 use binome_core::modeles::{self, Contenu, Lien, Modele, Niveau, Parametre, Sorte};
-use binome_core::{Actor, ActorKind, ops};
+use binome_core::{Actor, ops};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -663,13 +663,7 @@ fn refus(texte: impl Into<String>) -> Refus {
     Refus(StatusCode::BAD_REQUEST, texte.into())
 }
 
-pub(crate) fn humain() -> Actor {
-    Actor {
-        id: "humain".into(),
-        name: "Humain".into(),
-        kind: ActorKind::Human,
-    }
-}
+pub(crate) use crate::acteur::humain;
 
 pub(crate) fn ouvert(room: &Room) -> Result<(), Refus> {
     if room.lecture_seule() || room.chat().is_archived() {

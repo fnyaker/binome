@@ -88,6 +88,8 @@ mod pannes;
 mod partage;
 #[path = "chat/permissions.rs"]
 mod permissions;
+#[path = "chat/plusieurs.rs"]
+mod plusieurs;
 #[path = "chat/projets.rs"]
 mod projets;
 #[path = "chat/recettes.rs"]

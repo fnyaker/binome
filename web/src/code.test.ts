@@ -195,7 +195,10 @@ describe("auteurs et versions", () => {
 
   it("nomme l'auteur vu de l'humain", () => {
     expect(auteurDe(agent)).toBe("Assistant");
-    expect(auteurDe({ sorte: "humain", id: "h", nom: "Ada" })).toBe("Toi");
+    const humain = (nom: string) => auteurDe({ sorte: "humain", id: null, nom }, "Léa");
+    expect(["Léa", "Humain", ""].map(humain)).toEqual(["Toi", "Toi", "Toi"]);
+    // Quelqu'un d'autre sur le même projet.
+    expect(humain("Ada")).toBe("Ada");
     expect(auteurDe({ sorte: "dehors", id: null, nom: "" })).toBe("Hors de Binome");
     expect(auteurDe({ sorte: "agent", id: null, nom: "" })).toBe("Plusieurs agents");
   });

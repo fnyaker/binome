@@ -1,6 +1,6 @@
 // Les routes du code et de Git (docs/code.md § 5).
 
-import { localActor, sessionToken } from "./api";
+import { localActor, entetes } from "./api";
 import type { Base, Changement, Entree, EtatGit, Fichier, Identite, Paire, Proposition, Version } from "./code";
 import type { Copie, MiseAJour } from "./copies";
 import type { Reserve } from "./reserves";
@@ -33,7 +33,7 @@ export function routesCode(projet: string, sujet = "code") {
     const octets = corps instanceof Blob;
     const res = await fetch(adresse(route, q), {
       method,
-      headers: { "content-type": octets ? "application/octet-stream" : "application/json", "x-binome-token": sessionToken() },
+      headers: { "content-type": octets ? "application/octet-stream" : "application/json", ...entetes() },
       body: corps === undefined || octets ? corps : JSON.stringify(corps),
     }).catch(() => {
       throw new Error("Binome ne répond pas. Réessaie dans un instant.");

@@ -9,7 +9,7 @@ import { createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
 import { Annulation, type Dehors } from "./annulation";
-import { Actor, wsUrl } from "./api";
+import { Actor, surNom, wsUrl } from "./api";
 import type { ChoixAvis, Execution } from "./apercu";
 import type { VersionMontree } from "./montrees";
 import type { EvenementCode } from "./code";
@@ -135,13 +135,23 @@ export class ProjectSync {
   private abonnesRecettes = new Set<(executions: Execution[]) => void>();
   private abonnesFlux = new Set<() => void>();
   private pendingPresence: PresenceState | null = null;
+  readonly actor: Actor;
+  private readonly arreterNom: () => void;
 
   constructor(
     readonly projectId: string,
-    readonly actor: Actor,
+    actor: Actor,
     /** Le billet d'un essai : le moteur agit alors au nom de l'agent. */
     private readonly essai?: string,
   ) {
+    // La personne peut changer de nom : ce qui le montre suit.
+    const [qui, setQui] = createStore<Actor>({ ...actor });
+    this.actor = qui;
+    this.arreterNom = surNom((name) => {
+      if (this.essai) return;
+      setQui({ name });
+      if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ type: "hello", actor: this.actor }));
+    });
     const [state, setState] = createStore<ProjectJSON>(emptyProject());
     this.state = state;
     this.setState = setState;
@@ -360,6 +370,7 @@ export class ProjectSync {
 
   close() {
     this.closed = true;
+    this.arreterNom();
     this.ws?.close();
   }
 

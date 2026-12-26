@@ -4,6 +4,9 @@ Aucun projet perdu : Binome copie chaque projet tout seul, relit la copie, et
 sait la remettre en place. Un projet ancien s'ouvre toujours ; un projet plus
 récent que Binome s'ouvre en lecture seule, sans être touché.
 
+Pour donner un projet à quelqu'un ou le porter sur un autre PC, un seul fichier
+suffit : voir [partage.md](partage.md).
+
 ## 1. Ce qui est sauvegardé
 
 Un dossier ordinaire par sauvegarde, lisible sans Binome :

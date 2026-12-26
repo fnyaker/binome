@@ -1,7 +1,7 @@
 // Sortir un projet, des cartes, des flux ou des rôles dans un fichier, et les
 // y reprendre (docs/partage.md).
 
-import { type ProjectInfo, sessionToken } from "./api";
+import { type ProjectInfo, entetes } from "./api";
 
 /** Un fichier partagé, en octets, au plus : la limite du moteur. */
 const MAX_PARTAGE = 32 * 1024 * 1024;
@@ -48,7 +48,7 @@ export interface Sorti {
 }
 
 async function demander(route: string, init: RequestInit = {}): Promise<Response> {
-  const res = await fetch(route, { ...init, headers: { ...init.headers, "x-binome-token": sessionToken() } }).catch(() => {
+  const res = await fetch(route, { ...init, headers: { ...init.headers, ...entetes() } }).catch(() => {
     throw new Error("Binome ne répond pas. Réessaie dans un instant.");
   });
   if (!res.ok) throw new Error((await res.text()) || `Erreur ${res.status}`);

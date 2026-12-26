@@ -461,7 +461,7 @@ agent, une sorte, une action, un détail et un résultat, secrets masqués.
 | `command` | chaque outil ou commande du harness (ACP) : lancé, terminé, échoué |
 | `file` | chaque fichier cité par un outil du harness (`locations` ACP), quand il finit : lu, modifié, supprimé, déplacé, cité, ou échoué. Aussi ceux hors du projet et ceux d'une copie de travail |
 | `network` | chaque domaine autorisé ou refusé (une fois par session et par résultat) |
-| `approval` | chaque approbation : demandée, automatique, accordée, refusée, sans réponse |
+| `approval` | chaque approbation : demandée, automatique, accordée ou refusée (et par qui), sans réponse |
 
 `GET /api/projects/{id}/audit?agent=&kind=&q=&before=&limit=` lit les plus
 récentes d'abord (100 par défaut, 500 au plus ; `q` cherche dans l'action, le

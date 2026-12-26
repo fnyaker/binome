@@ -33,6 +33,7 @@ import { type Avis, attentesFlux, avisNouveaux, creerGuet, nouveaux, prevenir } 
 import Icone from "./Icone";
 import Modal from "./Modal";
 import JournalAudit from "./JournalAudit";
+import MonNom from "./MonNom";
 import { Cloche, FenetreNouvelles, Retour, allerVoir } from "./Nouvelles";
 import CartesTelephone from "./CartesTelephone";
 import ChatPanel, { AvisCard, PermissionCard } from "./ChatPanel";
@@ -695,10 +696,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
 
           <h3>Présents</h3>
           <ul class="peers">
-            <li>
-              <span class="dot" style={{ background: actorColor(sync.actor.id) }} />
-              {sync.actor.name} (toi)
-            </li>
+            <MonNom sync={sync} />
             <For each={Object.values(sync.peers())}>
               {(p) => (
                 <li>

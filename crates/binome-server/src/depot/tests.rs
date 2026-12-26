@@ -1140,7 +1140,7 @@ async fn valider(
             let v: Value = serde_json::from_str(&t).unwrap();
             if v["type"] == "permission" {
                 let id = v["requestId"].as_str().unwrap();
-                b.salle.chat().permit(id, Some(choix.into()));
+                b.salle.chat().permit("Humain", id, Some(choix.into()));
                 return v;
             }
         }

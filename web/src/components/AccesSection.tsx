@@ -73,7 +73,10 @@ export default function AccesSection() {
     <li data-appareil={a.nom}>
       <div class="element-texte">
         <span class="element-nom">{a.nom}</span>
-        <span class="ligne-aide">{vuIlYA(a.vuLe)}</span>
+        <span class="ligne-aide">
+          {a.personne ? `${a.personne}, ` : ""}
+          {vuIlYA(a.vuLe)}
+        </span>
       </div>
       <label class="element-case">
         <input
