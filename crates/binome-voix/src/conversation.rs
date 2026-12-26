@@ -444,6 +444,30 @@ pub fn fidele(brut: &str, condense: &str) -> bool {
     })
 }
 
+/// Le micro a-t-il entendu la lecture à voix haute au lieu de l'humain ?
+/// Presque tous les mots `entendus`, dans l'ordre, sont ceux qui étaient `lus`.
+/// Moins de trois mots ne prouvent rien : « arrête » reste à l'humain.
+pub fn echo(lus: &str, entendus: &str) -> bool {
+    let (lus, entendus) = (mots(lus), mots(entendus));
+    if entendus.len() < 3 {
+        return false;
+    }
+    // La plus longue suite commune, une ligne de mots lus à la fois.
+    let mut communs = vec![0usize; entendus.len() + 1];
+    for lu in &lus {
+        let avant = communs.clone();
+        for (i, entendu) in entendus.iter().enumerate() {
+            communs[i + 1] = if lu == entendu {
+                avant[i] + 1
+            } else {
+                avant[i + 1].max(communs[i])
+            };
+        }
+    }
+    // La transcription se trompe d'un mot sur quatre, pas plus.
+    communs[entendus.len()] * 4 >= entendus.len() * 3
+}
+
 fn noms(texte: &str) -> Vec<&str> {
     let mut debut = true;
     let mut noms = Vec::new();
@@ -844,5 +868,27 @@ mod tests {
         for (brut, condense) in mauvais {
             assert!(!fidele(brut, condense), "{brut} → {condense}");
         }
+    }
+
+    #[test]
+    fn la_lecture_reprise_par_le_micro_n_est_pas_une_demande() {
+        let lu = "J'ai corrigé les trois erreurs. Veux-tu que je lance les tests ?";
+        for (entendu, est) in [
+            ("corrigé les trois erreurs", true),
+            ("J'ai corrigé les trois erreurs veux-tu", true),
+            // Un mot sur quatre mal compris ; pas davantage.
+            ("corrigé les froids erreurs", true),
+            ("corrigé des froids erreurs", false),
+            // Dans le désordre, ce sont d'autres phrases.
+            ("erreurs trois les corrigé", false),
+            ("lance les tests", true),
+            ("les tests", false),
+            ("arrête", false),
+            ("oui lance les tests et montre-moi le résultat", false),
+            ("", false),
+        ] {
+            assert_eq!(echo(lu, entendu), est, "{entendu}");
+        }
+        assert!(!echo("", "un deux trois"));
     }
 }

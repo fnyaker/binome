@@ -99,6 +99,8 @@ fn prefs(engine: VoiceEngine, model: &str) -> Prefs {
         language: "auto".into(),
         auto_send: false,
         shortcut: "Ctrl+Space".into(),
+        speech: Default::default(),
+        reply: false,
     }
 }
 
