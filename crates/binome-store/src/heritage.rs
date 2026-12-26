@@ -70,6 +70,29 @@ pub enum BrowserAccess {
     Open,
 }
 
+/// Ce que devient l'option d'un modèle de projet qu'un agent veut ajouter
+/// (voir `docs/modeles-de-projet.md`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ProjectOptions {
+    /// L'humain valide.
+    #[default]
+    Demander,
+    /// Elle s'ajoute sans demander.
+    Autoriser,
+    /// Aucun agent n'en ajoute.
+    Refuser,
+}
+
+impl ProjectOptions {
+    fn approval(self) -> ApprovalMode {
+        match self {
+            Self::Autoriser => ApprovalMode::Auto,
+            _ => ApprovalMode::Ask,
+        }
+    }
+}
+
 /// Où un agent travaille (voir `docs/copies.md`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -190,6 +213,9 @@ pub struct Overrides {
     /// Le dossier du projet, ou une copie à lui.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<Workspace>,
+    /// Les options de projet qu'un agent ajoute.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_options: Option<ProjectOptions>,
     /// Contexte max en jetons, pour tous les modèles (voir
     /// [`crate::contexte`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -299,6 +325,7 @@ pub struct Effective {
     pub network_block: Vec<String>,
     pub browser: BrowserAccess,
     pub workspace: Workspace,
+    pub project_options: ProjectOptions,
     pub observation_delay: u32,
     pub bus_rate: u32,
     /// Jamais vide.
@@ -350,6 +377,11 @@ impl Settings {
     /// Les réglages effectifs d'un projet (`agent` absent) ou d'un de ses
     /// agents.
     pub fn effective(&self, project: &Overrides, agent: Option<&Overrides>) -> Effective {
+        let project_options = value(
+            &self.project_options,
+            &project.project_options,
+            agent.map(|a| &a.project_options),
+        );
         let approvals = ApprovalKind::ALL
             .into_iter()
             .map(|kind| {
@@ -361,6 +393,7 @@ impl Settings {
                 .0;
                 (kind, mode)
             })
+            .chain([(ApprovalKind::ProjectOptions, project_options.approval())])
             .collect();
         Effective {
             write_mode: value(
@@ -405,6 +438,7 @@ impl Settings {
                 &project.workspace,
                 agent.map(|a| &a.workspace),
             ),
+            project_options,
             observation_delay: value(
                 &self.observation_delay,
                 &project.observation_delay,
@@ -1097,6 +1131,53 @@ mod tests {
             serde_json::json!({ "workspace": "copy" })
         );
         assert!(validate_overrides(&copie, true).is_ok());
+    }
+
+    #[test]
+    fn project_options_are_asked_unless_a_level_says_otherwise() {
+        use ProjectOptions::*;
+        let niveau = |p| Overrides {
+            project_options: p,
+            // Ce réglage ne passe pas par les autres approbations.
+            approvals: approvals(&[(ApprovalKind::ProjectOptions, ApprovalMode::First)]),
+            ..Default::default()
+        };
+        let ancien: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(ancien.project_options, Demander);
+        let app = Settings {
+            project_options: Refuser,
+            ..Default::default()
+        };
+        for (s, projet, agent, attendu, mode) in [
+            (&ancien, None, None, Demander, ApprovalMode::Ask),
+            (&app, None, None, Refuser, ApprovalMode::Ask),
+            (&app, Some(Autoriser), None, Autoriser, ApprovalMode::Auto),
+            (
+                &app,
+                Some(Autoriser),
+                Some(Demander),
+                Demander,
+                ApprovalMode::Ask,
+            ),
+            (&app, None, Some(Autoriser), Autoriser, ApprovalMode::Auto),
+        ] {
+            let e = s.effective(&niveau(projet), Some(&niveau(agent)));
+            assert_eq!(e.project_options, attendu);
+            assert_eq!(e.approval(ApprovalKind::ProjectOptions), mode);
+        }
+        assert_eq!(
+            serde_json::to_value(Overrides {
+                project_options: Some(Autoriser),
+                ..Default::default()
+            })
+            .unwrap(),
+            serde_json::json!({ "projectOptions": "autoriser" })
+        );
+        assert_eq!(validate_overrides(&niveau(Some(Refuser)), true), Ok(()));
+        assert_eq!(
+            serde_json::to_value(Settings::default()).unwrap()["projectOptions"],
+            "demander"
+        );
     }
 
     #[test]
