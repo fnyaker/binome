@@ -76,6 +76,11 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   imageMaxCount: 8,
   clipSeconds: 5,
   clipFrames: 4,
+  previewFirst: true,
+  previewTests: "now",
+  previewPending: 1,
+  testsGuard: true,
+  defectMinutes: 5,
   flowLimit: 3,
   flowStepMinutes: 10,
   flowMinutes: 60,
@@ -300,6 +305,21 @@ describe("héritage à trois niveaux", () => {
       { cle: "imageMaxCount", libelle: "Images par message", agent: false, sorte: "nombre", min: 1 },
       { cle: "clipSeconds", libelle: "Clip : durée (secondes)", agent: false, sorte: "nombre", min: 1 },
       { cle: "clipFrames", libelle: "Clip : images gardées", agent: false, sorte: "nombre", min: 2 },
+      { cle: "previewFirst", libelle: "Montrer une version avant tous les tests", agent: false, sorte: "case" },
+      {
+        cle: "previewTests",
+        libelle: "Tests complets d'une version montrée",
+        agent: false,
+        sorte: "choix",
+        choix: [
+          { valeur: "now", libelle: "dès qu'elle est montrée" },
+          { valeur: "after", libelle: "quand je l'ai trouvée bonne" },
+          { valeur: "off", libelle: "jamais" },
+        ],
+      },
+      { cle: "previewPending", libelle: "Versions montrées en attente de ton avis", agent: false, sorte: "nombre", min: 1 },
+      { cle: "testsGuard", libelle: "Te demander avant de retirer ou changer un test", agent: false, sorte: "case" },
+      { cle: "defectMinutes", libelle: "Minutes données à éprouver les tests d'une bonne version", agent: false, sorte: "nombre", min: 0 },
       { cle: "flowLimit", libelle: "Flux en même temps", agent: false, sorte: "nombre", min: 1 },
       { cle: "flowStepMinutes", libelle: "Durée d'une étape (minutes)", agent: false, sorte: "nombre", min: 1 },
       { cle: "flowMinutes", libelle: "Durée d'un flux (minutes)", agent: false, sorte: "nombre", min: 1 },
@@ -316,7 +336,7 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 26);
+    expect(agentSeul.length).toBe(projet.length - 31);
     // C'est l'humain qui dépose.
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
@@ -374,6 +394,11 @@ describe("héritage à trois niveaux", () => {
       "imageMaxCount",
       "clipSeconds",
       "clipFrames",
+      "previewFirst",
+      "previewTests",
+      "previewPending",
+      "testsGuard",
+      "defectMinutes",
       "flowLimit",
       "flowStepMinutes",
       "flowMinutes",
@@ -499,6 +524,11 @@ describe("héritage à trois niveaux", () => {
         imageMaxCount: 3,
         clipSeconds: 10,
         clipFrames: 6,
+        previewFirst: false,
+        previewTests: "after",
+        previewPending: 2,
+        testsGuard: false,
+        defectMinutes: 0,
         flowLimit: 4,
         flowStepMinutes: 5,
         flowMinutes: 6,
@@ -510,6 +540,7 @@ describe("héritage à trois niveaux", () => {
       modelFallback: [], fallbackReturn: 0, harnessRestarts: 0, budget: { cents: 500, period: "week" }, economyAt: 90, economyResume: true,
       voiceEngine: "tool", voiceLanguage: "fr", voiceAutoSend: false, cardNetwork: "none", cardHistory: false,
       codeHistory: 0, reserveMinutes: 5, dropFolder: "medias", imageMaxMb: 2, imageMaxCount: 3, clipSeconds: 10, clipFrames: 6,
+      previewFirst: false, previewTests: "after", previewPending: 2, testsGuard: false, defectMinutes: 0,
       flowLimit: 4, flowStepMinutes: 5, flowMinutes: 6, flowDepth: 7, flowHistory: 8,
     });
     expect(overridesOf({ approvals: {} })).toEqual({});
@@ -536,6 +567,7 @@ describe("réglages rangés par thème", () => {
       "Dicter",
       "Converser",
       "Images et captures",
+      "Versions montrées",
       "Flux",
       "Sauvegardes",
     ]);

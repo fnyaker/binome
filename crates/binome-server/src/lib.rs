@@ -565,6 +565,34 @@ pub fn router(state: AppState) -> Router {
             get(recettes::api::journal),
         )
         .route(
+            "/api/projects/{id}/apercus/tests/arreter",
+            post(recettes::epreuves::api::arreter),
+        )
+        .route(
+            "/api/projects/{id}/apercus/{version}/tester",
+            post(recettes::epreuves::api::tester),
+        )
+        .route(
+            "/api/projects/{id}/apercus/{version}/accepter",
+            post(recettes::epreuves::api::accepter),
+        )
+        .route(
+            "/api/projects/{id}/apercus/{version}/eprouver",
+            post(recettes::epreuves::api::eprouver),
+        )
+        .route(
+            "/api/projects/{id}/qualite",
+            get(recettes::epreuves::api::qualite),
+        )
+        .route(
+            "/api/projects/{id}/apercus/{version}/journal",
+            get(recettes::epreuves::api::journal),
+        )
+        .route(
+            "/api/projects/{id}/apercus/{version}/image",
+            get(recettes::epreuves::api::image),
+        )
+        .route(
             "/api/projects/{id}/captures/{capture}",
             get(images::lire_capture).delete(images::retirer_capture),
         )
@@ -973,6 +1001,7 @@ async fn delete_project(
     // Ses caches se retéléchargent ; ses fichiers, eux, restent 30 jours.
     let _ = std::fs::remove_dir_all(recettes::dossier_caches(s.store(), &id));
     let _ = std::fs::remove_dir_all(depot::dossier_nu(s.store(), &id));
+    let _ = std::fs::remove_dir_all(recettes::epreuves::dossier_copie(s.store(), &id));
     tracing::info!(projet = %id, nom = %info.name, "projet supprimé");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -1008,6 +1037,12 @@ async fn put_settings(
         .verifier(settings.reserve_minutes)
         .map_err(ApiError::BadRequest)?;
     heritage::validate_flows(&settings).map_err(ApiError::BadRequest)?;
+    heritage::PREVIEW_PENDING
+        .verifier(settings.preview_pending)
+        .map_err(ApiError::BadRequest)?;
+    heritage::DEFECT_MINUTES
+        .verifier(settings.defect_minutes)
+        .map_err(ApiError::BadRequest)?;
     binome_store::secours::validate(&settings).map_err(ApiError::BadRequest)?;
     binome_store::conso::validate(&settings).map_err(ApiError::BadRequest)?;
     binome_store::roles::validate(&settings.roles).map_err(ApiError::BadRequest)?;

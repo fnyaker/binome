@@ -46,6 +46,8 @@ mod contexte;
 mod couts;
 #[path = "chat/depot.rs"]
 mod depot;
+#[path = "chat/epreuves.rs"]
+mod epreuves;
 #[path = "chat/essai.rs"]
 mod essai;
 #[path = "chat/fichiers.rs"]
@@ -2367,6 +2369,8 @@ async fn the_mcp_server_speaks_json_rpc() {
             "arreter_recette",
             "capturer_apercu",
             "demander_avis",
+            "tester_version",
+            "noter_bug",
             "essayer_carte",
             "ouvrir_page",
             "lire_page",
@@ -3551,6 +3555,8 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "arreter_recette",
             "capturer_apercu",
             "demander_avis",
+            "tester_version",
+            "noter_bug",
             "essayer_carte",
             "ouvrir_page",
             "lire_page",
@@ -4635,6 +4641,8 @@ async fn the_tool_list_depends_on_the_role() {
         "arreter_recette",
         "capturer_apercu",
         "demander_avis",
+        "tester_version",
+        "noter_bug",
         "essayer_carte",
         "ouvrir_page",
         "lire_page",
@@ -5299,6 +5307,7 @@ async fn the_guidance_follows_the_three_levels_and_counts_during_a_session() {
     assert!(
         premier.contains("\n\nTu travailles avec Maître, pas à sa place")
             && premier.contains("ni banc d'essai qui imite Binome")
+            && premier.contains("\n\nMontre tôt. ")
             && !premier.contains("{humain}"),
         "{premier}"
     );
@@ -5309,8 +5318,11 @@ async fn the_guidance_follows_the_three_levels_and_counts_during_a_session() {
         "{de_l_agent}"
     );
     // Changée en cours de route, elle est redite une fois.
-    e.put_settings(|s| s["agentGuidance"] = json!("Sois bref."))
-        .await;
+    e.put_settings(|s| {
+        s["agentGuidance"] = json!("Sois bref.");
+        s["previewFirst"] = json!(false);
+    })
+    .await;
     c.say("@Assistant un").await;
     e.quiet().await;
     c.say("@Assistant deux").await;

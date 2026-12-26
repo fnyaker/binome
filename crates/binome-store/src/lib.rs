@@ -7,6 +7,7 @@
 //!     projet.loro    instantané Loro complet (état de référence)
 //!     journal.sqlite journal des mises à jour, signées par acteur
 //!     images/        images jointes aux messages (voir `docs/captures.md`)
+//!     apercus/       versions montrées à l'humain (voir `docs/apercu.md`)
 //!     versions/      versions des fichiers (voir `docs/code.md`)
 //! ```
 //!
@@ -25,6 +26,7 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 pub mod acces;
+pub mod apercus;
 pub mod bus;
 pub mod cartes;
 pub mod coffre;
@@ -38,6 +40,7 @@ pub mod heritage;
 pub mod images;
 pub mod modeles;
 pub mod passations;
+pub mod qualite;
 pub mod reseau;
 pub mod roles;
 pub mod sauvegardes;

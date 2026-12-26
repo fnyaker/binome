@@ -8,6 +8,7 @@ import type { NomIcone } from "../components/Icone";
 import { estCarteFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
 import { iconeModele } from "../modeles";
+import { estQualite } from "../qualite";
 import type { ElementJSON } from "../schema";
 
 export const TYPES: Record<string, string> = { portal: "Sous-canevas", carte: "Carte", note: "Note" };
@@ -21,6 +22,7 @@ export function iconeDe(e: Pick<ElementJSON, "kind" | "manifeste" | "modele">): 
   if (estEquipe(e)) return "equipe";
   if (estTournoi(e)) return "tournoi";
   if (estCarteFlux(e)) return "flux";
+  if (estQualite(e)) return "coche";
   if (estNavigateur(e)) return "reseau";
   return e.modele ? iconeModele({ ...e.modele, canevas: false }) : "carte";
 }
@@ -43,7 +45,7 @@ export function listeCartes(elements: Record<string, ElementJSON>, canevas: stri
       id,
       icone: iconeDe(e),
       titre: e.text.trim().split("\n")[0].trim() || "Sans titre",
-      type: apercuDe(e) ? "Aperçu" : estCode(e) ? "Code" : estEquipe(e) ? "Équipe" : estTournoi(e) ? "Tournoi" : estCarteFlux(e) ? "Flux" : estNavigateur(e) ? "Navigateur" : (TYPES[e.kind] ?? TYPES.note),
+      type: apercuDe(e) ? "Aperçu" : estCode(e) ? "Code" : estEquipe(e) ? "Équipe" : estTournoi(e) ? "Tournoi" : estCarteFlux(e) ? "Flux" : estQualite(e) ? "Qualité" : estNavigateur(e) ? "Navigateur" : (TYPES[e.kind] ?? TYPES.note),
       canevas: e.target,
     }));
 }

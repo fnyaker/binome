@@ -162,6 +162,7 @@ describe("les étapes", () => {
     expect(dire("agent", { agent: "Zoé", consigne: "\n  Écris.\nBien." })).toBe("Zoé : Écris.");
     expect(dire("agent", { neuf: true, consigne: "Va" })).toBe("Agent jetable : Va");
     expect(dire("agent", { neuf: true, agent: "Zoé" })).toBe("Agent jetable, comme Zoé");
+    expect(dire("agent", { neuf: true, copie: true, consigne: "Va" })).toBe("Agent jetable, dans sa copie : Va");
     expect(dire("modele", { modele: "m", harness: "h", consigne: "c", texte: "t" })).toBe("m : c");
     expect(dire("modele", { harness: "h", texte: "t" })).toBe("h : t");
     expect(dire("script", { code: "# note\n// autre\n\nnpm test # fin\nls" })).toBe("npm test # fin");
@@ -199,6 +200,7 @@ describe("les déclencheurs", () => {
     expect(dire({ genre: "commande" })).toBe("/mon-flux");
     expect(dire({ genre: "outil" })).toBe("appel d'un agent");
     expect(dire({ genre: "avant_push" })).toBe("avant d'envoyer du code");
+    expect(dire({ genre: "version_montree" })).toBe("version montrée");
     expect(dire({ genre: "fin_de_tour" })).toBe("fin du tour d'un agent");
     expect(dire({ genre: "fin_de_tour", agent: "Zoé" })).toBe("fin du tour de Zoé");
     expect(dire({ genre: "minuteur", minutes: 5 })).toBe("toutes les 5 min");

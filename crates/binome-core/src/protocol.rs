@@ -111,6 +111,12 @@ pub enum ClientMsg {
         texte: String,
         #[serde(default)]
         images: Vec<ImageRef>,
+        /// La variante qu'il garde, quand l'agent en montrait plusieurs.
+        #[serde(default)]
+        variante: Option<String>,
+        /// Ce qui ne va pas est un bug, que les tests ont laissé passer.
+        #[serde(default)]
+        bug: bool,
     },
 }
 
@@ -292,6 +298,11 @@ pub enum ServerMsg {
     /// changement. Leur forme appartient au serveur.
     Recettes {
         executions: Vec<serde_json::Value>,
+    },
+    /// Les versions que les agents ont montrées, la plus récente d'abord (voir
+    /// `docs/apercu.md` § 6) : toutes, à chaque changement.
+    Montrees {
+        versions: Vec<serde_json::Value>,
     },
     /// Ce qui a changé dans le code du projet (voir `docs/code.md`) : sur le
     /// disque (`fichiers` absent : beaucoup, tout relire), dans les versions,
@@ -687,7 +698,7 @@ mod tests {
                 .unwrap();
         assert!(matches!(
             m,
-            ClientMsg::Avis { ref recette, choix: ChoixAvis::Changer, ref texte, ref images }
+            ClientMsg::Avis { ref recette, choix: ChoixAvis::Changer, ref texte, ref images, variante: None, bug: false }
                 if recette == "montrer" && texte.is_empty() && images.is_empty()
         ));
     }

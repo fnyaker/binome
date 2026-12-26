@@ -243,3 +243,30 @@ export function enSerie<A extends unknown[], R>(f: (...args: A) => Promise<R>): 
     return suivante;
   };
 }
+
+/** Reprend ce que le moteur a gardé sans jamais écraser un changement plus
+ * récent : une lecture partie avant lui ne le connaît pas. */
+export function creerRelecture() {
+  let changements = 0;
+  let enRoute = 0;
+  return {
+    /** Un changement, de l'écran au moteur. */
+    async pendant<R>(ecrire: () => Promise<R>): Promise<R> {
+      // Stryker disable next-line UpdateOperator: seul compte que la valeur change.
+      changements++;
+      enRoute++;
+      try {
+        return await ecrire();
+      } finally {
+        enRoute--;
+      }
+    },
+    /** Le changement encore en route relira à son tour. */
+    async relire<S>(lire: () => Promise<S>, poser: (s: S) => void) {
+      if (enRoute > 0) return;
+      const avant = changements;
+      const lu = await lire();
+      if (avant === changements) poser(lu);
+    },
+  };
+}
