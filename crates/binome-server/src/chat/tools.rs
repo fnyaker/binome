@@ -143,12 +143,17 @@ impl Chat {
     pub(crate) fn tool_agents(&self, agent_id: &str) -> Result<String, String> {
         let (project, _) = self.caller(agent_id)?;
         let st = self.inner.state.lock().unwrap();
-        let lines: Vec<String> = project
+        let mut lines: Vec<String> = project
             .agents
             .iter()
             .map(|a| {
                 let model = a.model.as_deref().unwrap_or("modèle par défaut");
                 let me = if a.id == agent_id { " (toi)" } else { "" };
+                let metier = self
+                    .inner
+                    .role_de(a)
+                    .map(|r| format!(", rôle {}", r.name.trim()))
+                    .unwrap_or_default();
                 let role = role_suffix(a, &project.agents);
                 let etat = match st.agents.get(&a.id) {
                     _ if a.id == agent_id => "",
@@ -156,12 +161,16 @@ impl Chat {
                     _ => ", libre",
                 };
                 format!(
-                    "- {} : harness {}, {model}{role}{etat}{me}",
+                    "- {} : harness {}, {model}{metier}{role}{etat}{me}",
                     a.name.trim(),
                     a.harness
                 )
             })
             .collect();
+        // Utile seulement à qui a de quoi créer un sous-agent.
+        if self.is_ordinary(agent_id) && project.agents.iter().any(|a| a.duplicable) {
+            lines.extend(self.ligne_des_roles());
+        }
         Ok(lines.join("\n"))
     }
 

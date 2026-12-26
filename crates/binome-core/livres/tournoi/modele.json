@@ -1,0 +1,12 @@
+{
+  "id": "tournoi",
+  "nom": "Tournoi",
+  "version": 1,
+  "description": "La même tâche à plusieurs modèles en même temps, chacun dans sa copie du projet ; compare leur travail, leur coût et leur temps, et garde le meilleur.",
+  "aide": "L'humain y écrit une tâche, choisit de deux à six modèles, les lance, puis garde le travail de l'un d'eux. Seul l'humain lance un tournoi : tu peux poser la carte et lui proposer la tâche dans ton message. Son état, sous la clé tournoi, dit où en est chacun ; ne l'écris pas.",
+  "largeur": 720,
+  "hauteur": 600,
+  "manifeste": {
+    "tournoi": true
+  }
+}

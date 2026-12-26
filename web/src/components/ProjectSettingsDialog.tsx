@@ -1,5 +1,6 @@
 import { For, Match, Show, Switch, createEffect, createResource, createSignal, on } from "solid-js";
 
+import { donnerRole, roleDe } from "../roles";
 import { ExtraFolder, Overrides, ProjectAgent, ProjectInfo, ProjectSettingsBody, ServeurMcp, api } from "../api";
 import {
   agentSees,
@@ -211,6 +212,10 @@ export default function ProjectSettingsDialog(props: {
   const available = () =>
     (discovery()?.harnesses ?? []).filter((h) => settings() && (settings()!.harnesses[h.id]?.enabled ?? true));
 
+  const roles = () => settings()?.roles ?? [];
+  const choixRoles = () => [{ valeur: "", libelle: "Sans rôle" }, ...roles().map((r) => ({ valeur: r.id, libelle: r.name }))];
+  const [roleAjout, setRoleAjout] = createSignal("");
+
   const fiche = (id: string) => {
     const pa = suivi(agents, id);
     const h = () => harnessOf(pa().harness);
@@ -262,6 +267,17 @@ export default function ProjectSettingsDialog(props: {
           </p>
         </Show>
         <div class="fiche-champs">
+          <Champ nom="Rôle">
+            {(l) => (
+              <Choix
+                {...l}
+                label={`Rôle de ${pa().name}`}
+                valeur={roleDe(roles(), pa().role)?.id ?? ""}
+                options={choixRoles()}
+                onChange={(r) => change(donnerRole(roleDe(roles(), r)))}
+              />
+            )}
+          </Champ>
           <Champ nom="Modèle">
             {(l) => (
               <OptionSelect
@@ -367,7 +383,7 @@ export default function ProjectSettingsDialog(props: {
         class="ajout-agent"
         onSubmit={(e) => {
           e.preventDefault();
-          if (adding() && settings()) save(addAgent(agents(), adding(), settings()!));
+          if (adding() && settings()) save(addAgent(agents(), adding(), settings()!, undefined, roleDe(roles(), roleAjout())));
         }}
       >
         <Choix
@@ -376,6 +392,7 @@ export default function ProjectSettingsDialog(props: {
           options={[{ valeur: "", libelle: "Choisir un harness…" }, ...available().map((h) => ({ valeur: h.id, libelle: h.name }))]}
           onChange={setAdding}
         />
+        <Choix label="Rôle du nouvel agent" valeur={roleAjout()} options={choixRoles()} onChange={setRoleAjout} />
         <button type="submit" disabled={!adding()}>
           <Icone nom="plus" taille={16} />
           Ajouter un agent
@@ -450,6 +467,7 @@ export default function ProjectSettingsDialog(props: {
                     onAgent={(a) => saveHerite(replaceAgent(agents(), a))}
                     modeles={modeles()}
                     serveurs={discovery()?.localServers}
+                    harness={available()}
                   />
                 )}
               </Show>

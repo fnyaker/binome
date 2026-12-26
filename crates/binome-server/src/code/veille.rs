@@ -90,6 +90,7 @@ fn lire_lot(racines: &Racines, lot: &[PathBuf]) -> (Option<ServerMsg>, bool) {
         git,
         propositions: false,
         copies: false,
+        reserves: false,
     });
     (message, regler)
 }

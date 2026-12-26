@@ -1,7 +1,7 @@
 import type { LoroDoc } from "loro-crdt";
 import { For, type JSX, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 
-import { type ModeleInfo, actorColor, api } from "../api";
+import { type ModeleInfo, type ProjectAgent, actorColor, api } from "../api";
 import { lireAppareil } from "../appareil";
 import { MODES_RESEAU_CARTES, type ModeReseau, modeCanevas } from "../cartes/droits";
 import { TYPES, iconeDe } from "../cartes/liste";
@@ -20,7 +20,7 @@ import { type Boite, CAMERA_DEPART, type Camera, type Point, ZOOM_MIN, creerGest
 import { liaisonDe } from "../liaisonCode";
 import { compter } from "../mots";
 import { type Geste as GesteMolette, type Molette, creerMolette } from "../molette";
-import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
+import { libelleObservation, observationsDe } from "../notifier";
 import { autour, boiteVue, chevauche, montrer, placeLibre } from "../place";
 import { racines } from "../projets";
 import { derniers, mettre, prendre } from "../presse";
@@ -33,6 +33,8 @@ import AjouterAuProjet from "./AjouterAuProjet";
 import Bibliotheque from "./Bibliotheque";
 import { apercuDe } from "../apercu";
 import { carteCode, estCode } from "../code";
+import { estEquipe } from "../equipe";
+import { estTournoi } from "../tournoi";
 import { estCarteFlux, estDesFlux } from "../flux/modele";
 import { carteConnaissances, estConnaissances } from "../connaissances";
 import { estFichier } from "../fichier";
@@ -41,6 +43,8 @@ import ApercuVue from "./ApercuVue";
 import CodeVue from "./CodeVue";
 import ConnaissancesVue from "./ConnaissancesVue";
 import FichierVue from "./FichierVue";
+import EquipeVue from "./EquipeVue";
+import TournoiVue from "./TournoiVue";
 import NavigateurVue from "./NavigateurVue";
 import CarteDesFlux from "./flux/FluxVue";
 import CarteVue from "./CarteVue";
@@ -78,7 +82,7 @@ export default function Canvas(props: {
   /** Joindre la sélection à un message pour un agent. */
   onAsk: (ids: string[]) => void;
   /** Les agents du projet (bouton « Notifier l'agent », marques « observé par »). */
-  agents: AgentNomme[];
+  agents: ProjectAgent[];
   /** Le réseau des cartes du projet (ou de l'application) : celui des canevas
    * qui ne le règlent pas (docs/cartes.md § 6). */
   reseauDefaut: ModeReseau;
@@ -222,10 +226,15 @@ export default function Canvas(props: {
   /** Le bouton du milieu déplace la vue, même par-dessus un élément. */
   const boutonDuMilieu = (e: PointerEvent) => {
     if (e.button !== 1 || agrandie()) return;
-    e.preventDefault();
     e.stopPropagation();
     pan = { x: e.clientX, y: e.clientY, cx: cam().x, cy: cam().y };
     viewport.setPointerCapture(e.pointerId);
+  };
+  /** Ni défilement automatique, ni collage du texte sélectionné, que Linux fait
+   * au lâcher (une note de plus). Retenir `pointerdown` ne suffit pas : les
+   * événements de souris ne partiraient plus, et le collage resterait. */
+  const sourisDuMilieu = (e: MouseEvent) => {
+    if (e.button === 1 && !agrandie()) e.preventDefault();
   };
   const onPointerMove = (e: PointerEvent) => {
     if (coin) {
@@ -474,12 +483,12 @@ export default function Canvas(props: {
   const [modeles, relireModeles] = creerListeModeles(sync);
   const [bibliotheque, setBibliotheque] = createSignal(false);
   const [reglagesDe, setReglagesDe] = createSignal<string | null>(null);
-  const poserModele = async (m: ModeleInfo) => {
+  const poserModele = async (m: ModeleInfo, pose = () => {}) => {
     const { elements } = await api.modeles.poser(sync.projectId, m, {
       canevas: props.canvasId,
       ...libre({ w: m.largeur, h: m.hauteur }),
     });
-    setBibliotheque(false);
+    pose();
     await sync.pose(elements);
     choisir(elements);
     amener(elements.map((id) => st.elements[id]));
@@ -697,6 +706,8 @@ export default function Canvas(props: {
     viewport.addEventListener("molette-carte", surMoletteCarte);
     viewport.addEventListener("pointermove", finirGlisse, true);
     viewport.addEventListener("pointerdown", boutonDuMilieu, true);
+    viewport.addEventListener("mousedown", sourisDuMilieu, true);
+    viewport.addEventListener("mouseup", sourisDuMilieu, true);
     viewport.addEventListener("pointerdown", tenu, true);
     viewport.addEventListener("pointerdown", () => (champAvant = document.activeElement), true);
     window.addEventListener("pointerup", tenu, true);
@@ -1049,7 +1060,7 @@ export default function Canvas(props: {
         <Bibliotheque
           projet={sync.projectId}
           modeles={modeles.latest ?? []}
-          onPoser={poserModele}
+          onPoser={(m) => poserModele(m, () => setBibliotheque(false))}
           onChange={relireModeles}
           onClose={() => setBibliotheque(false)}
         />
@@ -1165,7 +1176,7 @@ function Element(props: {
   groupe: () => string[];
   onSupprimer: () => void;
   onEnter: (canvas: string) => void;
-  agents: AgentNomme[];
+  agents: ProjectAgent[];
   onCode: () => void;
   onReglages: () => void;
   modeles: ModeleInfo[];
@@ -1218,10 +1229,9 @@ function Element(props: {
   let champ: HTMLTextAreaElement | HTMLInputElement | undefined;
   createEffect(() => {
     if (!props.autofocus) return;
-    requestAnimationFrame(() => {
-      champ?.focus({ preventScroll: true });
-      if (el()?.kind === "portal") champ?.select();
-    });
+    // Sans attendre l'image suivante : les premières lettres tapées iraient au canevas.
+    champ?.focus({ preventScroll: true });
+    if (el()?.kind === "portal") champ?.select();
   });
 
   const inside = () => (el()?.target ? S.contenuDe(sync.state, el().target!) : 0);
@@ -1384,6 +1394,36 @@ function Element(props: {
                 }
               >
                 <Show
+                  when={!estEquipe(el())}
+                  fallback={
+                    <EquipeVue
+                      {...communs}
+                      repliees={repliees()}
+                      sync={sync}
+                      id={props.id}
+                      agents={props.agents}
+                      agrandie={props.agrandie}
+                      onAgrandir={props.onAgrandir}
+                      onPleinEcran={props.onPleinEcran}
+                    />
+                  }
+                >
+                <Show
+                  when={!estTournoi(el())}
+                  fallback={
+                    <TournoiVue
+                      {...communs}
+                      repliees={repliees()}
+                      sync={sync}
+                      id={props.id}
+                      agents={props.agents}
+                      agrandie={props.agrandie}
+                      onAgrandir={props.onAgrandir}
+                      onPleinEcran={props.onPleinEcran}
+                    />
+                  }
+                >
+                <Show
                   when={!estDesFlux(el())}
                   fallback={
                     <CarteDesFlux
@@ -1415,6 +1455,8 @@ function Element(props: {
               </Show>
               </Show>
               </Show>
+                </Show>
+                </Show>
                 </Show>
               </Show>
             </Show>
@@ -1474,7 +1516,7 @@ function Element(props: {
 function Observations(props: {
   sync: ProjectSync;
   cible: { element?: string; canvas?: string };
-  agents: AgentNomme[];
+  agents: ProjectAgent[];
   prefixe: string;
 }) {
   const liste = () => observationsDe(props.sync.state.observations, props.cible);

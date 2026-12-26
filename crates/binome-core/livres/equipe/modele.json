@@ -1,0 +1,12 @@
+{
+  "id": "equipe",
+  "nom": "Équipe",
+  "version": 1,
+  "description": "Les agents et leurs sous-agents en direct, ce qu'ils coûtent, leurs budgets et ce qui reste des abonnements.",
+  "aide": "Elle montre à l'humain qui a créé qui, l'état et le coût de chaque agent, les budgets et les limites des abonnements ; il peut y mettre un agent en pause ou arrêter un sous-agent. Pour connaître l'équipe, toi, appelle lister_agents. Une seule suffit par projet.",
+  "largeur": 620,
+  "hauteur": 460,
+  "manifeste": {
+    "equipe": true
+  }
+}

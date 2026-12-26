@@ -230,6 +230,23 @@ async fn the_human_takes_updates_and_erases_a_copy() {
 }
 
 #[tokio::test]
+async fn what_happened_to_a_copy_is_told_again_after_a_crash() {
+    let e = env(un_en_copie()).await;
+    let mut c = e.join("Maître").await;
+    c.say("code:ecrit a un\\n").await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
+    e.au_repos().await;
+    e.ecrire_fichier("p", "p\n");
+    let (statut, _) = e.sur_copie("POST", "/mettre-a-jour", json!({})).await;
+    assert_eq!(statut, 200);
+    c.say("plante:temoin").await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
+    let dit = e.prompts_of("Assistant").pop().unwrap().join("\n");
+    assert!(dit.contains("Un premier essai de ce tour"), "{dit}");
+    assert!(dit.contains("Repris du projet, relis-les"), "{dit}");
+}
+
+#[tokio::test]
 async fn a_copy_with_work_outlives_its_agent() {
     let e = env(un_en_copie()).await;
     e.ecrire_fichier("a", "un\n");

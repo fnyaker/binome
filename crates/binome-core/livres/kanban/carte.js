@@ -1,5 +1,6 @@
 // Kanban : une tâche est une clé d'état « tache:<id> » (voir l'aide du modèle).
-// Les règles des colonnes (réveiller un agent) sont appliquées par le moteur.
+// Les règles des colonnes (réveiller un agent, donner aux agents libres) sont
+// appliquées par le moteur, qui écrit « prise » et « resultat ».
 const zone = document.getElementById("colonnes");
 const annonce = document.getElementById("annonce");
 const colonnes = binome.parametres.lire("colonnes");
@@ -100,11 +101,23 @@ function saisir(e, t, li) {
   for (const [nom, f] of ecoutes) li.addEventListener(nom, f);
 }
 
+/** Qui tient la tâche : vrai seulement dans la colonne où il l'a prise. */
+const prise = (t) => (t.prise?.colonne === t.colonne ? t.prise : null);
+const SUIVI = {
+  encours: (nom) => `${nom} y travaille`,
+  attente: (nom) => `${nom} s'est arrêté sans la rendre. Réponds-lui, ou déplace la tâche pour la lui reprendre.`,
+  bloquee: (nom) => `${nom} est bloqué. Remets la tâche dans la file quand c'est réglé.`,
+  faite: (nom) => `Finie par ${nom}`,
+};
+const aUneFile = colonnes.some((c) => c.regle === "file");
+
 function formulaire(t) {
   const titre = element("input", { value: t.titre ?? "" });
   titre.setAttribute("aria-label", "Titre");
   const detail = element("textarea", { value: t.detail ?? "", rows: 4, placeholder: "Détail" });
   detail.setAttribute("aria-label", "Détail");
+  const role = element("input", { value: t.role ?? "", placeholder: "Rôle voulu (vide : celui de la colonne)" });
+  role.setAttribute("aria-label", "Rôle voulu");
   const fermer = () => {
     ouverte = null;
     dessiner();
@@ -114,12 +127,14 @@ function formulaire(t) {
     {
       onsubmit: (e) => {
         e.preventDefault();
-        void ecrire(t.cle, { titre: titre.value.trim() || t.titre, detail: detail.value.trim() });
+        void ecrire(t.cle, { titre: titre.value.trim() || t.titre, detail: detail.value.trim(), ...(aUneFile ? { role: role.value.trim() } : {}) });
         fermer();
       },
     },
     titre,
     detail,
+    ...(aUneFile ? [role] : []),
+    ...(t.resultat?.texte ? [element("p", { className: "resultat", textContent: `${t.resultat.nom} : ${t.resultat.texte}` })] : []),
     element(
       "div",
       {},
@@ -149,7 +164,12 @@ function carteDe(t) {
   }
   li.append(element("p", { textContent: t.titre ?? "" }));
   if (t.detail) li.append(element("p", { className: "detail", textContent: t.detail }));
-  li.setAttribute("aria-label", `${t.titre}. Entrée pour modifier, flèches pour déplacer.`);
+  if (t.role) li.append(element("p", { className: "suivi", textContent: `Pour : ${t.role}` }));
+  const p = prise(t);
+  const suivi = p && SUIVI[p.statut]?.(p.nom);
+  if (suivi) li.append(element("p", { className: `suivi ${p.statut}`, textContent: suivi }));
+  if (t.resultat?.texte) li.append(element("p", { className: "resultat court", textContent: `${t.resultat.nom} : ${t.resultat.texte}` }));
+  li.setAttribute("aria-label", `${t.titre}. ${suivi ? `${suivi}. ` : ""}Entrée pour modifier, flèches pour déplacer.`);
   li.onkeydown = (e) => clavier(e, t);
   li.onpointerdown = (e) => saisir(e, t, li);
   return li;
@@ -158,6 +178,7 @@ function carteDe(t) {
 /** Une colonne sans tâche dit quoi faire : la première d'un tableau vide, et
  * celle qui réveille un agent. */
 function conseil(c, i, total) {
+  if (c.regle === "file") return "Ajoute des tâches ici : chaque agent libre en prend une, de haut en bas.";
   if (total === 0 && i === 0) return "Écris une première tâche ci-dessous, puis glisse-la de colonne en colonne.";
   if (c.regle === "agent") return "Glisse une tâche ici pour la confier à l'agent.";
   return "";
@@ -187,6 +208,9 @@ function dessiner() {
         element("h2", {}, c.nom, element("span", { textContent: String(liste.length) })),
         ...(c.regle === "agent"
           ? [element("p", { className: "regle", textContent: `Réveille ${c.agent || "l'agent"}` })]
+          : []),
+        ...(c.regle === "file"
+          ? [element("p", { className: "regle", textContent: c.role ? `Donne aux agents libres : ${c.role}` : "Donne aux agents libres" })]
           : []),
         ...(aide ? [element("p", { className: "conseil", textContent: aide })] : []),
         element("ul", { className: "taches" }, ...liste.map(carteDe)),

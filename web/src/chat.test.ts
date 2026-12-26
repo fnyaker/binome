@@ -67,6 +67,8 @@ describe("applyChat", () => {
       commands: {},
       pending: {},
       images: {},
+      fallbacks: {},
+      pauses: {},
       loaded: false,
     });
   });
@@ -162,6 +164,26 @@ describe("applyChat", () => {
     expect(s.messages[0].activities.map((a) => a.id)).toEqual(["t1", "plan"]);
     expect(s.messages[0].activities[0]).toMatchObject({ status: "completed" });
     expect(s.messages[1].activities).toEqual([]);
+  });
+
+  it("suit la pause et le modèle de secours de chaque agent", () => {
+    let s = applyChat(emptyChat(), {
+      type: "history",
+      messages: [],
+      agents: [
+        { agentId: "a1", state: "idle", detail: null, pause: "human", fallback: "fort" },
+        { agentId: "a2", state: "idle", detail: null },
+      ],
+      permissions: [],
+    });
+    expect(s.pauses).toEqual({ a1: "human", a2: null });
+    expect(s.fallbacks).toEqual({ a1: "fort", a2: null });
+    s = applyChat(s, { type: "agentPause", agentId: "a2", pause: "human" });
+    s = applyChat(s, { type: "agentPause", agentId: "a1", pause: null });
+    s = applyChat(s, { type: "agentFallback", agentId: "a1", model: null });
+    s = applyChat(s, { type: "agentFallback", agentId: "a2", model: "x" });
+    expect(s.pauses).toEqual({ a1: null, a2: "human" });
+    expect(s.fallbacks).toEqual({ a1: null, a2: "x" });
   });
 
   it("agentState remplace l'état d'un agent", () => {

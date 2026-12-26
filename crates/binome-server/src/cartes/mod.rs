@@ -5,6 +5,7 @@
 pub(crate) mod annotations;
 pub(crate) mod api;
 pub(crate) mod fichiers;
+pub(crate) mod file;
 pub(crate) mod montrer;
 pub(crate) mod origine;
 pub(crate) mod outils;
@@ -135,6 +136,12 @@ pub(crate) struct Suivi {
     demandes: Mutex<HashMap<String, VecDeque<Instant>>>,
     /// Où étaient les tâches des kanbans : ce qui change est une arrivée.
     taches: Mutex<HashMap<String, Taches>>,
+    /// Un seul passage de la file de tâches à la fois.
+    file: Mutex<()>,
+    /// Les tâches données par une carte depuis le dernier geste de l'humain.
+    donnees: Mutex<HashMap<String, u32>>,
+    /// Les rôles que personne n'a, déjà signalés (carte, rôle).
+    sans_role: Mutex<HashSet<(String, String)>>,
 }
 
 impl Suivi {
@@ -200,6 +207,31 @@ impl Suivi {
             connues.insert(carte.to_string(), taches)
         }
         .unwrap_or_default()
+    }
+
+    /// Une carte donne une tâche de plus ; rend combien elle en avait donné
+    /// depuis que l'humain y a touché.
+    fn donner_une_tache(&self, carte: &str) -> u32 {
+        let mut donnees = self.donnees.lock().unwrap();
+        let n = donnees.entry(carte.to_string()).or_default();
+        *n = n.saturating_add(1);
+        *n - 1
+    }
+
+    /// L'humain a touché à la carte.
+    fn touchee(&self, carte: &str) {
+        self.donnees.lock().unwrap().remove(carte);
+    }
+
+    /// Personne n'a ce rôle : est-ce la première fois ?
+    fn a_dire(&self, carte: &str, role: &str) -> bool {
+        let cle = (carte.to_string(), role.to_string());
+        self.sans_role.lock().unwrap().insert(cle)
+    }
+
+    fn plus_a_dire(&self, carte: &str, role: &str) {
+        let cle = (carte.to_string(), role.to_string());
+        self.sans_role.lock().unwrap().remove(&cle);
     }
 
     /// Une demande à un agent est-elle permise maintenant ? Elle compte si oui.
@@ -335,6 +367,25 @@ mod tests {
             assert!(s.demande_permise("c", t1), "une minute après");
         }
         assert!(!s.demande_permise("c", t1));
+    }
+
+    #[test]
+    fn tasks_given_are_counted_until_the_human_acts() {
+        let s = Suivi::default();
+        assert_eq!([0, 1, 2].map(|_| s.donner_une_tache("c")), [0, 1, 2]);
+        assert_eq!(s.donner_une_tache("d"), 0, "par carte");
+        s.touchee("c");
+        assert_eq!(s.donner_une_tache("c"), 0);
+    }
+
+    #[test]
+    fn a_missing_role_is_told_once() {
+        let s = Suivi::default();
+        assert!(s.a_dire("c", "Testeur"));
+        assert!(!s.a_dire("c", "Testeur"));
+        assert!(s.a_dire("c", "Relecteur") && s.a_dire("d", "Testeur"));
+        s.plus_a_dire("c", "Testeur");
+        assert!(s.a_dire("c", "Testeur"), "le rôle a de nouveau disparu");
     }
 
     #[test]
