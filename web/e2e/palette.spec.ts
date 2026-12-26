@@ -124,6 +124,25 @@ test("une action se fait, celle qui n'a pas de sens ici ne se montre pas, le foc
   await expect(palette(page)).toContainText("Rien trouvé pour « zzzz ».");
 });
 
+test("un agent qui travaille ne remplace pas les lignes sous la souris", async ({ page, context }) => {
+  await projet(page, "Lignes stables");
+  await note(page, "Régler la vis mère");
+  const autre = await context.newPage();
+  await autre.goto("/#token=e2e");
+  await autre.goto(page.url());
+  await expect(autre.locator(".element.note")).toHaveCount(1);
+
+  await ouvrir(page, "vis");
+  const ligne = groupe(page, "Aller à").getByRole("option", { name: /Régler la vis mère/ });
+  const posee = (await ligne.elementHandle())!;
+  await outil(autre, "ajouter_note", { texte: "Ranger les vis", x: 400, y: 0 });
+  await expect(groupe(page, "Aller à").getByRole("option", { name: /Ranger les vis/ })).toBeVisible();
+  // La même ligne, pas une copie : un clic commencé dessus aboutit.
+  expect(await posee.evaluate((e) => e.isConnected)).toBe(true);
+  await posee.click();
+  await expect(page.locator(".element.note.selected textarea")).toHaveValue("Régler la vis mère");
+});
+
 test("un réglage s'ouvre à sa place ; une autre fenêtre garde le clavier", async ({ page }) => {
   await projet(page, "Régler");
   await ouvrir(page, "sensibilite du micro");

@@ -276,13 +276,20 @@ function Fenetre(props: {
           <For each={["Ouverts récemment", "Actions", "Aller à", "Dans le contenu"]}>
             {(nom) => {
               const entrees = createMemo(() => visibles().find((g) => g.nom === nom)?.entrees ?? []);
+              const parCle = createMemo(() => new Map(entrees().map((e) => [e.cle, e])));
               return (
                 <Show when={entrees().length > 0}>
                   <div role="group" aria-label={nom}>
                     <div class="etiquette palette-groupe" aria-hidden="true">
                       {nom}
                     </div>
-                    <For each={entrees()}>{(e) => <Ligne e={e} />}</For>
+                    {/* Par clé : le projet qui change ne remplace pas la ligne sous le doigt. */}
+                    <For each={[...parCle().keys()]}>
+                      {(cle) => {
+                        const e = createMemo((avant: Entree) => parCle().get(cle) ?? avant, parCle().get(cle)!);
+                        return <Ligne e={e()} />;
+                      }}
+                    </For>
                   </div>
                 </Show>
               );
