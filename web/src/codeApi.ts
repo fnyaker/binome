@@ -2,6 +2,7 @@
 
 import { localActor, sessionToken } from "./api";
 import type { Base, Changement, Entree, EtatGit, Fichier, Identite, Paire, Proposition, Version } from "./code";
+import type { Copie, MiseAJour } from "./copies";
 
 /** Un refus du moteur : son texte, tel quel. */
 class Refus extends Error {
@@ -48,6 +49,7 @@ export function codeApi(projet: string) {
   const nom = () => localActor().name;
   const lire = <T>(route: string, q?: Parametres) => appeler<T>("GET", route, q);
   const faire = <T>(route: string, corps: object) => appeler<T>("POST", route, {}, corps);
+  const laCopie = (id: string) => `/copies/${encodeURIComponent(id)}`;
   return {
     dossier: (chemin: string) => lire<{ entrees: Entree[]; tronque: boolean }>("/dossier", { chemin }),
     fichier: (chemin: string) => lire<Fichier>("/fichier", { chemin }),
@@ -71,6 +73,13 @@ export function codeApi(projet: string) {
         chemins,
         nom: nom(),
       }),
+    copies: () => lire<Copie[]>("/copies"),
+    paireCopie: (copie: string, chemin: string) => lire<Paire>(`${laCopie(copie)}/fichier`, { chemin }),
+    /** `chemins` nul : tout ; `sceau` : l'état qu'on a sous les yeux. */
+    reprendreCopie: (copie: string, chemins: string[] | null, sceau: string) =>
+      faire<string[]>(`${laCopie(copie)}/reprendre`, { chemins, sceau }),
+    mettreAJourCopie: (copie: string) => faire<MiseAJour>(`${laCopie(copie)}/mettre-a-jour`, {}),
+    effacerCopie: (copie: string) => appeler<void>("DELETE", laCopie(copie)),
     propositions: () => lire<Proposition[]>("/propositions"),
     proposer: (p: { chemin: string; base: Base | null; texte: string; commentaire: string; agent: string }) =>
       faire<Proposition>("/propositions", { ...p, nom: nom() }),

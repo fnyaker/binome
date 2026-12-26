@@ -425,6 +425,8 @@ impl Drop for Jetable {
         if let Ok(p) = projet {
             self.inner.emit_agents(&p.agents);
         }
+        drop(st);
+        self.inner.trier_copies();
     }
 }
 

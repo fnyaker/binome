@@ -27,6 +27,8 @@ use crate::{Result, Store, StoreError, write_atomic};
 
 /// Le dossier des versions, dans celui du projet.
 pub const DOSSIER: &str = "versions";
+/// Les copies de travail des agents, à côté (docs/copies.md).
+pub const COPIES: &str = "copies";
 const BASE: &str = "versions.sqlite";
 const OBJETS: &str = "objets";
 /// Un contenu rangé fait au plus 5 Mio (`binome_server::code` n'en garde pas

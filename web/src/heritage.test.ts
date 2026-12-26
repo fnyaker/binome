@@ -41,6 +41,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   observationDelay: 1000,
   busRate: 50,
   agentGuidance: "",
+  workspace: "shared",
   voiceEngine: "binome",
   voiceModel: "auto",
   voiceLanguage: "auto",
@@ -211,6 +212,10 @@ describe("héritage à trois niveaux", () => {
     ] });
     expect(REGLAGES).toEqual([
       { cle: "agentGuidance", libelle: "Consigne des agents", agent: true, sorte: "consigne" },
+      { cle: "workspace", libelle: "Dossier de travail des agents", agent: true, sorte: "choix", choix: [
+        { valeur: "shared", libelle: "celui du projet, le même pour tous" },
+        { valeur: "copy", libelle: "une copie pour chaque agent" },
+      ] },
       { cle: "containers", libelle: "Conteneurs", agent: true, sorte: "choix", choix: [
         { valeur: "auto", libelle: "Automatique (Podman, sinon Docker)" },
         { valeur: "podman", libelle: "Podman" },
@@ -228,6 +233,7 @@ describe("héritage à trois niveaux", () => {
       approbation("approvals.network", "Approbation : accès réseau nouveau"),
       approbation("approvals.flow", "Approbation : flux créés par un agent"),
       approbation("approvals.card", "Approbation : écritures des cartes"),
+      approbation("approvals.merge", "Approbation : travail rendu depuis une copie"),
       { cle: "network", libelle: "Réseau des conteneurs", agent: true, sorte: "choix", choix: [
         { valeur: "allowlist", libelle: "liste blanche : domaines cochés" },
         { valeur: "blocklist", libelle: "liste noire : sauf les bloqués" },
@@ -304,6 +310,7 @@ describe("héritage à trois niveaux", () => {
     // « Suggestion à accepter » n'a jamais rien changé aux outils des agents.
     expect(projet).toEqual([
       "agentGuidance",
+      "workspace",
       "containers",
       "relayLimit",
       "subagentLimit",
@@ -316,6 +323,7 @@ describe("héritage à trois niveaux", () => {
       "approvals.network",
       "approvals.flow",
       "approvals.card",
+      "approvals.merge",
       "network",
       "networkLists",
       "networkAllow",
@@ -440,6 +448,7 @@ describe("héritage à trois niveaux", () => {
         approvals: { delete: "auto" },
         accent: "#123456",
         archived: true,
+        workspace: "copy",
         voiceEngine: "tool",
         voiceModel: null,
         voiceLanguage: "fr",
@@ -459,7 +468,7 @@ describe("héritage à trois niveaux", () => {
         flowHistory: 8,
       };
     expect(overridesOf(projet)).toEqual({
-      relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" },
+      relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" }, workspace: "copy",
       voiceEngine: "tool", voiceLanguage: "fr", voiceAutoSend: false, cardNetwork: "none", cardHistory: false,
       codeHistory: 0, dropFolder: "medias", imageMaxMb: 2, imageMaxCount: 3, clipSeconds: 10, clipFrames: 6,
       flowLimit: 4, flowStepMinutes: 5, flowMinutes: 6, flowDepth: 7, flowHistory: 8,

@@ -65,12 +65,17 @@ impl Env {
             .collect()
     }
 
-    fn lu(&self, chemin: &str) -> Option<String> {
+    pub(super) fn lu(&self, chemin: &str) -> Option<String> {
         std::fs::read_to_string(self.travail().join(chemin)).ok()
     }
 
     /// Attend un message de l'agent dans cet état ; rend ce message.
-    async fn tour_fini(&self, c: &mut Client, agent: &'static str, statut: &'static str) -> Value {
+    pub(super) async fn tour_fini(
+        &self,
+        c: &mut Client,
+        agent: &'static str,
+        statut: &'static str,
+    ) -> Value {
         c.expect("la fin du tour", is_message(agent, statut)).await["message"].clone()
     }
 }

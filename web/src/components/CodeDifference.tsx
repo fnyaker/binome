@@ -4,7 +4,7 @@
 
 import { type JSX, Match, Show, Switch, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 
-import { type Paire, concerne, depuisEditeur, dossierDe, langueDe, nomDe, versEditeur } from "../code";
+import { type Auteur, type Paire, concerne, depuisEditeur, dossierDe, langueDe, nomDe, versEditeur } from "../code";
 import { enregistrer, introuvable } from "../codeApi";
 import { blocs, fusionner, lignes, rejeter, resoudre } from "../differences";
 import type { Plage } from "../liaisonCode";
@@ -26,6 +26,10 @@ export interface SourceDiff {
   parBloc?: boolean;
   /** Remet le fichier entier dans son état d'avant ; absent : rien à remettre. */
   remettre?: { libelle: string; agir: () => Promise<void> };
+  /** Fait entrer ce fichier dans le projet (docs/copies.md). */
+  reprendre?: () => Promise<void>;
+  /** De qui vient l'après, s'il n'est pas dans le projet : à lui les commentaires. */
+  auteur?: Auteur;
 }
 
 const DEPASSE = "Ces lignes ont encore changé depuis. Ouvre le fichier pour les reprendre à la main.";
@@ -52,7 +56,7 @@ export default function CodeDifference(props: { ctx: ContexteEdition; chemin: st
   // Qui a changé ce fichier en dernier : à lui les commentaires.
   onMount(() => !ctx.disque(chemin) && void ctx.relire(chemin).catch(() => {}));
   createEffect(on(paire, () => setChoix(null)));
-  onCleanup(ctx.sync.surCode((e) => source.vivante && (e.git || concerne(e, chemin)) && void lire()));
+  onCleanup(ctx.sync.surCode((e) => source.vivante && (e.git || e.copies || concerne(e, chemin)) && void lire()));
 
   /** Il y a un avant et un après : chaque bloc se décide. */
   const parBloc = () => !!source.parBloc && !ctx.seule() && paire()?.avant != null && paire()?.apres != null;
@@ -107,9 +111,24 @@ export default function CodeDifference(props: { ctx: ContexteEdition; chemin: st
             </button>
           )}
         </Show>
-        <button class="court" onClick={() => ctx.ouvrirFichier(chemin)}>
-          {ctx.habit ? "Fermer" : "Ouvrir"}
-        </button>
+        <Show when={!ctx.seule() && source.reprendre}>
+          {(r) => (
+            <button
+              class="court primary"
+              title="Fait entrer ce fichier dans le projet"
+              disabled={occupe() || !paire() || paire()!.avant === paire()!.apres}
+              onClick={() => faire(async () => (await r()(), await lire()))}
+            >
+              Reprendre ce fichier
+            </button>
+          )}
+        </Show>
+        {/* Un fichier qui n'est que dans une copie ne s'ouvre pas dans le projet. */}
+        <Show when={!source.auteur || paire()?.avant != null}>
+          <button class="court" onClick={() => ctx.ouvrirFichier(chemin)}>
+            {ctx.habit ? "Fermer" : "Ouvrir"}
+          </button>
+        </Show>
       </TeteContenu>
       <Show
         when={paire()}
@@ -143,7 +162,7 @@ export default function CodeDifference(props: { ctx: ContexteEdition; chemin: st
                     chemin={chemin}
                     texte={versEditeur(p().apres!)}
                     choix={choix()}
-                    dernier={ctx.disque(chemin)?.dernier ?? null}
+                    dernier={source.auteur ?? ctx.disque(chemin)?.dernier ?? null}
                   />
                 </Show>
               </>

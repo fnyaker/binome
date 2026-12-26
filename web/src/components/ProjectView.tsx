@@ -75,6 +75,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     setVue("fil");
     setAttach((a) => ({ n: (a?.n ?? 0) + 1, items }));
   };
+  /** Le réglage que montrent les réglages du projet en s'ouvrant. */
+  const [aMontrer, setAMontrer] = createSignal<string>();
   const [dialog, setDialog] = createSignal<"settings" | "project" | "audit" | null>(null);
   /** Une fenêtre ouverte depuis le panneau du téléphone prend sa place. */
   const ouvrirFenetre = (d: "settings" | "project" | "audit") => {
@@ -160,15 +162,21 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     citer: (item, images) => joindre([item], images),
     parler: () => joindre([]),
     sansHistorique: () => (info()?.codeHistory ?? reglages()?.codeHistory) === 0,
+    enCopie: () =>
+      (info()?.agents ?? []).some((a) => a.workspace === "copy") || (info()?.workspace ?? reglages()?.workspace) === "copy",
+    regler: (reglage) => {
+      setAMontrer(reglage);
+      setDialog("project");
+    },
   });
   // Un agent montre un fichier : on y va, sauf si l'humain écrit.
   let derniereTouche = 0;
   const noterTouche = () => (derniereTouche = Date.now());
   onMount(() => window.addEventListener("keydown", noterTouche, true));
   onCleanup(() => window.removeEventListener("keydown", noterTouche, true));
-  const [aMontrer, setAMontrer] = createSignal<MontrerFichier | null>(null);
+  const [fichierEnAttente, setFichierEnAttente] = createSignal<MontrerFichier | null>(null);
   const allerMontrer = (m: MontrerFichier) => {
-    setAMontrer(null);
+    setFichierEnAttente(null);
     void ouvrirCarte(
       () => m.carte,
       () => liaison.montrerFichier(m.carte, endroitDe(m)),
@@ -178,7 +186,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     if (!st.elements[m.carte]) {
       // Posée à l'instant, la carte peut arriver après l'annonce ; supprimée, jamais.
       if (essais > 0) setTimeout(() => recevoirMontrer(m, essais - 1), 250);
-    } else if (ecrit(derniereTouche, Date.now())) setAMontrer(m);
+    } else if (ecrit(derniereTouche, Date.now())) setFichierEnAttente(m);
     else allerMontrer(m);
   };
   onCleanup(sync.surMontrer((m) => recevoirMontrer(m, 8)));
@@ -605,7 +613,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         <ProjectSettingsDialog
           project={info() as ProjectInfo}
           onSaved={(p) => setInfo(p)}
-          onClose={() => setDialog(null)}
+          montrer={aMontrer()}
+          onClose={() => (setDialog(null), setAMontrer(undefined))}
         />
       </Show>
       <Show when={aSupprimer()} keyed>
@@ -643,14 +652,14 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           </Modal>
         )}
       </Show>
-      <Show when={aMontrer()}>
+      <Show when={fichierEnAttente()}>
         {(m) => (
           <p class="avis avis-montrer" role="status">
             <span>Un agent te montre {nomDe(m().chemin)}.</span>
             <button class="small" onClick={() => allerMontrer(m())}>
               Voir
             </button>
-            <button class="icon" aria-label="Fermer l'avis" onClick={() => setAMontrer(null)}>
+            <button class="icon" aria-label="Fermer l'avis" onClick={() => setFichierEnAttente(null)}>
               <Icone nom="fermer" taille={14} />
             </button>
           </p>

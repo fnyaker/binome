@@ -70,6 +70,7 @@ pub(crate) fn annoncer_git(room: &Room) {
             versions: false,
             git: true,
             propositions: false,
+            copies: false,
         },
     );
 }

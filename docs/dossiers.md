@@ -30,6 +30,8 @@ copie.
 Le **dossier de travail** du projet (`workdir` de `project.json`) est le
 dossier où l'agent travaille, monté sur `/projet` en lecture et écriture. Absent
 (défaut) : `<racine des projets>/<projet>/espace-agents/`, comme avant.
+Un agent réglé sur sa propre copie voit cette copie à la place, et les dossiers
+supplémentaires en lecture seule (voir [copies.md](copies.md)).
 
 ## Chemins refusés
 

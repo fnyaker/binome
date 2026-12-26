@@ -48,6 +48,7 @@ use subagents::Role;
 pub(crate) mod canvas;
 mod code;
 mod contexte;
+pub(crate) mod copies;
 mod depot;
 mod dictee;
 mod ensemble;
@@ -233,6 +234,9 @@ struct Resources {
 struct Place {
     workdir: std::path::PathBuf,
     folders: Vec<Checked>,
+    /// L'id de sa copie de travail, si c'est là qu'il travaille : refaite,
+    /// elle relance la session.
+    copie: Option<String>,
 }
 
 impl SessionKey {
@@ -504,6 +508,7 @@ impl Chat {
         drop(st);
         // Le dossier de travail ou les dossiers partagés ont pu changer.
         self.inner.code.regler_en_fond();
+        self.inner.trier_copies();
     }
 
     /// Ferme la conversation : plus de tour en cours, plus de processus.
@@ -908,9 +913,14 @@ impl Inner {
             place,
             secrets,
             externes,
+            avis_copie,
         } = resolved;
         let demande = batch.last().map_or("", |m| m.text.as_str());
-        let mut tour = self.code.commencer(&agent.id, &agent.name, demande);
+        let mut tour = if place.copie.is_some() {
+            self.code.commencer_en_copie()
+        } else {
+            self.code.commencer(&agent.id, &agent.name, demande)
+        };
         let active = match self
             .session_for(&agent, launch, place, secrets, externes)
             .await
@@ -982,6 +992,9 @@ impl Inner {
                 container,
                 tools,
             ));
+            if active.key.place.copie.is_some() {
+                text.push_str(&copies::consigne(tools));
+            }
             if active.key.filtered {
                 text.push_str(reseau::FILTERED_TEXT);
             }
@@ -1006,6 +1019,7 @@ impl Inner {
         }
         if !raw {
             // Une commande du harness ne montrerait pas cet avis à l'agent.
+            blocks.extend(avis_copie);
             blocks.extend(crate::code::outils::avis(&tour.debut(&agent.id).await));
             // Une étape de flux ne reçoit que sa consigne.
             if attente.is_none() {
@@ -1232,7 +1246,28 @@ impl Inner {
         };
         let agent_names = project.agents.iter().map(|a| a.name.clone()).collect();
         let role = Role::of(&agent, &project.agents, effective.subagent_limit);
-        let place = self.place_of(&project, &agent, &settings)?;
+        let mut place = self.place_of(&project, &agent, &settings)?;
+        let mut avis_copie = None;
+        if self.veut_une_copie(&project, &agent.id) {
+            if !place.workdir.is_dir() {
+                let mut st = self.state.lock().unwrap();
+                let detail = Some("Préparation de sa copie de travail…".to_string());
+                self.set_state(&mut st, &agent.id, AgentState::Starting, detail);
+            }
+            let (code, id, nom) = (Arc::clone(&self.code), agent.id.clone(), agent.name.clone());
+            let prete = tokio::task::spawn_blocking(move || code.preparer_copie(&id, &nom))
+                .await
+                .map_err(|e| e.to_string())
+                .and_then(|p| p.map_err(|e| e.texte()))
+                .map_err(|e| {
+                    format!(
+                        "La copie de travail de « {} » n'a pas pu se faire : {e}",
+                        agent.name
+                    )
+                })?;
+            place.copie = Some(prete.id);
+            avis_copie = prete.avis;
+        }
         Ok(Resolved {
             agent,
             launch,
@@ -1242,6 +1277,7 @@ impl Inner {
             place,
             secrets,
             externes,
+            avis_copie,
         })
     }
 
@@ -1269,14 +1305,25 @@ impl Inner {
         let home = self.agents.home();
         let backups = crate::sauvegardes::dossier(settings, &self.store, &self.agents);
         let forbidden = self.forbidden(&home, &backups);
-        let workdir = code::dossier_de_travail(&self.store, project, &forbidden)?;
+        let copie = self.veut_une_copie(project, &agent.id);
+        let workdir = if copie {
+            self.code.dossier_copie(&agent.id).map_err(|e| e.texte())?
+        } else {
+            code::dossier_de_travail(&self.store, project, &forbidden)?
+        };
         let visible = folders::for_agent(
             folders::effective(&settings.extra_folders, &project.extra_folders),
             agent.folders.as_deref(),
         );
+        let mut folders = folders::recheck(visible, &forbidden);
+        if copie {
+            // Rien ne s'y rend d'un bloc : dans une copie, ils se lisent.
+            folders.iter_mut().for_each(|c| c.folder.write = false);
+        }
         Ok(Place {
             workdir,
-            folders: folders::recheck(visible, &forbidden),
+            folders,
+            copie: None,
         })
     }
 
@@ -1756,6 +1803,8 @@ struct Resolved {
     secrets: Vec<(String, String)>,
     /// Les serveurs MCP ajoutés par l'humain que reçoit l'agent.
     externes: Externes,
+    /// Ce qu'il doit savoir de sa copie de travail.
+    avis_copie: Option<String>,
 }
 
 /// Où tourne l'agent : sur le PC, ou dans un conteneur.

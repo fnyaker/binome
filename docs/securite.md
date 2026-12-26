@@ -37,6 +37,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 
 | Réglage (clé JSON) | Application (défaut) | Projet | Agent |
 | --- | --- | --- | --- |
+| Dossier de travail des agents (`workspace`, `shared` ou `copy`, voir [copies.md](copies.md)) | `shared` | oui | oui |
 | Conteneurs (`containers`) | `auto` | oui | oui |
 | Échanges entre agents avant pause (`relayLimit`) | 8 | oui | non (le compteur est celui du projet) |
 | Sous-agents par agent (`subagentLimit`) | 10 | oui | oui |
@@ -104,6 +105,7 @@ Une action sensible d'un agent attend l'accord de l'humain, selon sa catégorie 
 | `network` : accès réseau nouveau | un domaine refusé par le proxy du réseau filtré (§ 6) |
 | `flow` : flux créé par un agent | les outils MCP `creer_flux` et `modifier_flux` : le flux est écrit, mais ne s'exécute pas avant l'accord de l'humain (voir [flux.md](flux.md) § 9) |
 | `card` : écriture d'une carte | `binome.canevas.modifier` d'une carte HTML/JS, et `binome.fichiers.ecrire` (un fichier de `fichiersEcrits`, dans un dossier en écriture), au nom de son agent créateur (voir [cartes.md](cartes.md) § 6 et 14) |
+| `merge` : travail d'un agent à reprendre | l'outil MCP `rendre_copie` : la demande liste les fichiers que l'agent a changés dans sa copie ; accepté, ils entrent d'un bloc dans le projet (voir [copies.md](copies.md)) |
 
 `tuer_sous_agent` n'est pas une suppression au sens des approbations : rien ne
 se perd (les canaux et les messages restent), et un agent doit pouvoir arrêter
@@ -138,7 +140,7 @@ champs de plus (`Permission` du protocole) :
 type Permission = {
   requestId: string; agentId: string; messageId: string; title: string;
   options: PermissionOption[];
-  kind: "permission" | "delete" | "commit" | "push" | "network" | "flow" | "card"; // défaut "permission"
+  kind: "permission" | "delete" | "commit" | "push" | "network" | "flow" | "card" | "merge"; // défaut "permission"
   detail?: string; // ce que l'accord engage, sur plusieurs lignes (commit, push)
   remember: boolean; // mode « la première fois » : un accord sera retenu
 };

@@ -228,10 +228,3 @@ async fn the_oldest_versions_leave_when_there_is_no_more_room() {
     tour(&b, "x", "m", |_| b.poser("a", "x")).await;
     assert!(b.versions().is_empty());
 }
-
-#[test]
-fn only_that_human_joins_their_own_versions() {
-    assert!(est_humain(&Auteur::humain("Zoé"), "Zoé"));
-    assert!(!est_humain(&Auteur::humain("Zoé"), "Ali"));
-    assert!(!est_humain(&Auteur::agent("z", "Zoé"), "Zoé"));
-}

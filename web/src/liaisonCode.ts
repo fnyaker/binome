@@ -34,6 +34,10 @@ interface Branches {
   enCarte: (chemin: string, endroit?: Endroit) => void;
   /** Ouvre un fichier dans la carte de ce modèle livré, posée près de `pres`. */
   modele: (id: string, chemin: string, pres?: string) => Promise<void>;
+  /** Ce projet donne sa copie à chaque agent (docs/copies.md). */
+  enCopie: () => boolean;
+  /** Ouvre les réglages du projet sur celui-ci. */
+  regler: (reglage: string) => void;
 }
 
 /** Une carte Fichier va à un endroit ; `n` change à chaque demande. */
@@ -63,6 +67,8 @@ function creerLiaison() {
     modele: (id: string, chemin: string, pres?: string) => branches?.modele(id, chemin, pres),
     parler: () => branches?.parler(),
     sansHistorique: () => branches?.sansHistorique() ?? false,
+    enCopie: () => branches?.enCopie() ?? false,
+    regler: (reglage: string) => branches?.regler(reglage),
   };
 }
 
@@ -76,7 +82,7 @@ export function liaisonDe(sync: ProjectSync) {
 
 /** Ce que montrait une carte Code, gardé par ce navigateur. */
 export interface VueCode {
-  onglet: "fichiers" | "changements" | "git";
+  onglet: "fichiers" | "changements" | "copies" | "git";
   chemin: string | null;
   suivre: boolean;
   /** Les dossiers dépliés. */

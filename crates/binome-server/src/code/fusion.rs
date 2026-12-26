@@ -39,12 +39,24 @@ pub(crate) struct Fusion {
 /// Réunit ce qui a changé de `base` à `disque` et de `base` à `voulu`. Un
 /// conflit garde les deux, entre des marques.
 pub(crate) fn fusionner(base: &str, disque: &str, voulu: &str, qui: &str) -> Fusion {
-    let mut m = TextMerge::from_lines(base, disque, voulu);
-    m.labels("avant", "sur le disque", qui);
+    fusionner_entre(base, (disque, "sur le disque"), (voulu, qui))
+}
+
+/// Comme [`fusionner`], en nommant les deux côtés.
+pub(crate) fn fusionner_entre(base: &str, ici: (&str, &str), la: (&str, &str)) -> Fusion {
+    let mut m = TextMerge::from_lines(base, ici.0, la.0);
+    m.labels("avant", ici.1, la.1);
     Fusion {
         conflits: m.conflict_count(),
         texte: m.to_string(),
     }
+}
+
+/// Combien de conflits ce texte montre encore.
+pub(crate) fn marques(texte: &str) -> usize {
+    let debuts = texte.lines().filter(|l| l.starts_with("<<<<<<< ")).count();
+    let fins = texte.lines().filter(|l| l.starts_with(">>>>>>> ")).count();
+    debuts.min(fins)
 }
 
 /// La différence écrite, comme `diff -u` sans son en-tête, `max` caractères
@@ -101,6 +113,12 @@ mod tests {
             "a\n<<<<<<< sur le disque\nX\n=======\nY\n>>>>>>> ta version\nc\n"
         );
         assert_eq!(fusionner("", "X", "Y", "t").conflits, 1, "deux créations");
+        assert_eq!(marques(&f.texte), 1);
+        assert_eq!(
+            marques("<<<<<<< a\n<<<<<<< b\n>>>>>>> c\n x >>>>>>> d\n"),
+            1
+        );
+        assert_eq!(marques(">>>>>>> c\n"), 0);
     }
 
     #[test]

@@ -339,6 +339,10 @@ pub struct Settings {
     pub models_dir: Option<String>,
     /// Où va le navigateur des agents (voir `docs/navigateur.md`).
     pub browser: crate::heritage::BrowserAccess,
+    /// Où travaillent les agents : dans le projet, ou chacun dans sa copie
+    /// (voir `docs/copies.md`).
+    #[serde(default)]
+    pub workspace: crate::heritage::Workspace,
     /// Réseau des cartes : carte par carte par défaut (voir `docs/cartes.md`).
     pub card_network: binome_core::cartes::CardNetwork,
     /// Historique du code des cartes, activé par défaut.
@@ -512,6 +516,7 @@ impl Default for Settings {
             voice_words: VoiceWords::default(),
             models_dir: None,
             browser: Default::default(),
+            workspace: Default::default(),
             card_network: binome_core::cartes::CardNetwork::Ask,
             card_history: true,
             drop_folder: DEFAULT_DROP_FOLDER.into(),

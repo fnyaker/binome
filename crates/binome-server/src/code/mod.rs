@@ -12,6 +12,7 @@ pub(crate) mod api_fichier;
 mod arbre;
 mod classeur;
 pub(crate) mod contenu;
+pub(crate) mod copies;
 mod disque;
 mod fusion;
 mod lecture;
@@ -68,6 +69,9 @@ pub(crate) struct Code {
     /// Une carte Code existe.
     carte: AtomicBool,
     veille: Mutex<Option<Surveillance>>,
+    /// Une seule action à la fois sur les copies de travail ; pris avant
+    /// l'historique.
+    copies: Mutex<()>,
 }
 
 /// Le fichier du disque n'est plus celui que l'humain a lu.
@@ -143,6 +147,7 @@ impl Code {
             ferme: AtomicBool::new(false),
             carte: AtomicBool::new(false),
             veille: Mutex::new(None),
+            copies: Mutex::new(()),
         }
     }
 
@@ -152,6 +157,8 @@ impl Code {
         *verrou(&self.veille) = None;
         // Une mesure en cours s'abrège, puis le dossier peut disparaître.
         *verrou(&self.historique) = None;
+        // De même pour une copie en cours.
+        drop(verrou(&self.copies));
     }
 
     fn est_ferme(&self) -> bool {
@@ -211,6 +218,18 @@ impl Code {
             versions,
             git: false,
             propositions,
+            copies: false,
+        });
+    }
+
+    /// Dit aux clients que les copies de travail ont changé.
+    pub(crate) fn annoncer_copies(&self) {
+        (self.annonce)(&ServerMsg::Code {
+            fichiers: Some(Vec::new()),
+            versions: false,
+            git: false,
+            propositions: false,
+            copies: true,
         });
     }
 }

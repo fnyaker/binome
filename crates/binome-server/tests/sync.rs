@@ -538,6 +538,7 @@ async fn settings_are_saved_and_shape_new_projects() {
         "observationDelay": 2500,
         "busRate": 20,
         "agentGuidance": "Sois bref, {humain}.",
+        "workspace": "copy",
         "codeHistory": 500,
         "voiceEngine": "tool",
         "voiceModel": "whisper-small",

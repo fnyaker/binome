@@ -100,7 +100,12 @@ fn oui(args: &Value, cle: &str) -> bool {
 }
 
 /// L'adresse demandée, et celle d'un aperçu, déjà permise.
-fn destination(s: &AppState, room: &Room, args: &Value) -> Result<(reqwest::Url, bool), String> {
+fn destination(
+    s: &AppState,
+    room: &Room,
+    agent: &str,
+    args: &Value,
+) -> Result<(reqwest::Url, bool), String> {
     match (
         opt_text_arg(args, "adresse")?,
         opt_text_arg(args, "recette")?,
@@ -108,6 +113,7 @@ fn destination(s: &AppState, room: &Room, args: &Value) -> Result<(reqwest::Url,
         (Some(a), None) => page::adresse(a).map(|u| (u, false)),
         (None, Some(nom)) => {
             let chemin = crate::recettes::outils::page(opt_text_arg(args, "chemin")?)?;
+            let nom = &crate::recettes::outils::cle(room.ailleurs(agent).as_ref(), nom);
             room.recette_montree(nom).ok_or_else(|| {
                 format!("Aucune application ne répond : lance d'abord la recette « {nom} ».")
             })?;
@@ -120,7 +126,7 @@ fn destination(s: &AppState, room: &Room, args: &Value) -> Result<(reqwest::Url,
 }
 
 async fn ouvrir(s: &AppState, room: &Room, agent: &str, args: &Value) -> Result<String, String> {
-    let (adresse, apercu) = destination(s, room, args)?;
+    let (adresse, apercu) = destination(s, room, agent, args)?;
     let taille = opt_text_arg(args, "taille")?
         .map(page::taille)
         .transpose()?;

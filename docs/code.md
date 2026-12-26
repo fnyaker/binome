@@ -7,13 +7,14 @@ Tout se passe dans une carte « Code » du canevas (modèle `code`, manifeste
 
 ## 1. Ce que montre la carte
 
-Trois onglets à gauche, le contenu à droite (sur téléphone : l'un, puis l'autre,
+Quatre onglets à gauche, le contenu à droite (sur téléphone : l'un, puis l'autre,
 avec le bouton retour).
 
 | Onglet | Contenu |
 | --- | --- |
 | Fichiers | l'arbre du dossier de travail et des dossiers supplémentaires, dossier par dossier ; recherche par nom et dans le texte ; créer, renommer, supprimer |
 | Changements | les versions, la plus récente en haut : « Assistant, 14:32, 3 fichiers, +40 −12 », « Toi », « Hors de Binome » ; une version s'ouvre sur ses fichiers et leurs différences |
+| Copies | le travail des agents qui ont leur propre copie des fichiers, à relire et à reprendre (voir [copies.md](copies.md)) |
 | Git | la branche, les fichiers modifiés depuis le dernier commit, le message, « Commiter », « Pousser », les derniers commits |
 
 - **En direct.** Un fichier ouvert suit le disque. « Suivre » (allumé au
@@ -159,5 +160,4 @@ Un `ContextItem` gagne la sorte `code` (`id` et `title` : `src/a.rs:L10-24`, le 
 
 ## 6. Pas dans cette livraison
 
-Un worktree par agent (il sert au tournoi et aux tests en parallèle, chantiers 16
-et 23b), la carte Terminal, les diagnostics de langage (LSP), `git pull`.
+La carte Terminal, les diagnostics de langage (LSP), `git pull`.

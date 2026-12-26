@@ -5,7 +5,7 @@
 
 use binome_core::fichiers::est_texte;
 use binome_store::versions::{
-    Auteur, Connu, Genre, Historique, MAX_OBJET, Note, Nouvelle, Trace, empreinte,
+    Auteur, Connu, Genre, Historique, MAX_OBJET, Note, Nouvelle, Sorte, Trace, empreinte,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -14,7 +14,7 @@ use time::format_description::well_known::Rfc3339;
 use super::arbre::{self, MAX_OUVERT};
 use super::disque::{self, Lu};
 use super::lecture::{self, Fichier, Lieu, en_ecriture, situer_pour_ecrire};
-use super::tours::{est_humain, maintenant};
+use super::tours::maintenant;
 use super::{Code, Conflit, Echec, Reglages, fusion, introuvable, invalide, mesure};
 
 /// Deux enregistrements du même fichier à moins de deux minutes n'en font
@@ -63,12 +63,15 @@ fn recent(quand: &str, ici: OffsetDateTime) -> bool {
     OffsetDateTime::parse(quand, &Rfc3339).is_ok_and(|q| ici - q < ENSEMBLE)
 }
 
-/// Un geste de l'humain, pendant qu'il a lieu.
+/// Un geste de l'humain, ou la reprise du travail d'un agent, pendant qu'il a
+/// lieu.
 pub(super) struct Geste<'a> {
     code: &'a Code,
     h: &'a Historique,
     pub(super) r: &'a Reglages,
-    nom: &'a str,
+    auteur: Auteur,
+    /// Le message d'où il vient.
+    message: Option<String>,
     traces: Vec<Trace>,
     /// Tous les fichiers touchés, écartés compris.
     chemins: Vec<String>,
@@ -81,7 +84,7 @@ impl Geste<'_> {
     }
 
     /// Range ce que le fichier a de changé avant que l'humain y touche.
-    fn relever(&self, lieu: &Lieu) -> Result<(), Echec> {
+    pub(super) fn relever(&self, lieu: &Lieu) -> Result<(), Echec> {
         if !self.suivi(lieu) {
             return Ok(());
         }
@@ -94,7 +97,7 @@ impl Geste<'_> {
     }
 
     /// Retient ce que l'humain vient d'écrire (`None` : de supprimer).
-    fn suivre(&mut self, lieu: &Lieu, octets: Option<&[u8]>) -> Result<(), Echec> {
+    pub(super) fn suivre(&mut self, lieu: &Lieu, octets: Option<&[u8]>) -> Result<(), Echec> {
         let chemin = lieu.chemin();
         let genre = match octets {
             None => Genre::Supprime,
@@ -140,7 +143,10 @@ impl Geste<'_> {
             note.genre = trace.genre();
             self.traces.push(trace);
         }
-        self.h.noter(&note)?;
+        // Les agents ne sont prévenus que de ce que fait l'humain.
+        if self.auteur.sorte == Sorte::Humain {
+            self.h.noter(&note)?;
+        }
         Ok(())
     }
 
@@ -180,8 +186,8 @@ impl Geste<'_> {
         if !self.traces.is_empty() {
             self.h.ajouter(&Nouvelle {
                 quand: &maintenant(),
-                auteur: &Auteur::humain(self.nom),
-                message: None,
+                auteur: &self.auteur,
+                message: self.message.as_deref(),
                 titre,
                 travail: &travail,
                 simple,
@@ -196,7 +202,7 @@ impl Geste<'_> {
         let Some(v) = self.h.versions(Some(&trace.chemin), None, 1)?.pop() else {
             return Ok(false);
         };
-        let memes = est_humain(&v.auteur, self.nom)
+        let memes = v.auteur == self.auteur
             && recent(&v.quand, OffsetDateTime::now_utc())
             && self.h.origine(v.id)? == Some((travail.to_string(), true));
         let precedent = self.h.traces(v.id)?.pop();
@@ -232,6 +238,16 @@ impl Code {
         nom: &str,
         f: impl FnOnce(&mut Geste) -> Result<(T, Option<(String, bool)>), Echec>,
     ) -> Result<T, Echec> {
+        self.agir_comme(Auteur::humain(signer(nom)), None, f)
+    }
+
+    /// Fait un geste au nom de `auteur`, range sa version et l'annonce.
+    pub(super) fn agir_comme<T>(
+        &self,
+        auteur: Auteur,
+        message: Option<String>,
+        f: impl FnOnce(&mut Geste) -> Result<(T, Option<(String, bool)>), Echec>,
+    ) -> Result<T, Echec> {
         let r = self.reglages_pour_ecrire()?;
         self.en_lot(|h| {
             self.assurer(h, &r)?;
@@ -239,7 +255,8 @@ impl Code {
                 code: self,
                 h,
                 r: &r,
-                nom: signer(nom),
+                auteur,
+                message,
                 traces: Vec::new(),
                 chemins: Vec::new(),
             };
@@ -425,8 +442,8 @@ impl Code {
 }
 
 impl Geste<'_> {
-    /// Suit un fichier écrit ou renommé, trop gros pour être lu.
-    fn suivre_gros(&mut self, lieu: &Lieu) -> Result<(), Echec> {
+    /// Suit un fichier écrit, renommé ou posé d'un coup, trop gros pour être lu.
+    pub(super) fn suivre_gros(&mut self, lieu: &Lieu) -> Result<(), Echec> {
         let chemin = lieu.chemin();
         if self.suivi(lieu)
             && let Some(neuf) = mesure::etat(self.h, &lieu.racine, &lieu.relatif, &mut 0)?

@@ -24,8 +24,19 @@ describe("le lien entre le fil et la carte Code", () => {
     l.parler();
     l.enCarte("a");
     expect(l.modele("tableau", "a.csv")).toBeUndefined();
+    l.regler("x");
     expect(l.sansHistorique()).toBe(false);
-    const branches = { ouvrir: vi.fn(), citer: vi.fn(), parler: vi.fn(), sansHistorique: () => true, enCarte: vi.fn(), modele: vi.fn(async () => {}) };
+    expect(l.enCopie()).toBe(false);
+    const branches = {
+      ouvrir: vi.fn(),
+      citer: vi.fn(),
+      parler: vi.fn(),
+      sansHistorique: () => true,
+      enCarte: vi.fn(),
+      modele: vi.fn(async () => {}),
+      enCopie: () => true,
+      regler: vi.fn(),
+    };
     l.brancher(branches);
     l.ouvrir("a", { de: 1, a: 2 });
     l.citer(item);
@@ -38,6 +49,9 @@ describe("le lien entre le fil et la carte Code", () => {
     expect(branches.enCarte.mock.calls).toEqual([["a.pdf", { page: 2 }]]);
     void l.modele("tableau", "a.csv", "c1");
     expect(branches.modele.mock.calls).toEqual([["tableau", "a.csv", "c1"]]);
+    expect(l.enCopie()).toBe(true);
+    l.regler("x");
+    expect(branches.regler.mock.calls).toEqual([["x"]]);
   });
 
   it("une carte Fichier va où on le lui demande, une fois par demande", () => {
