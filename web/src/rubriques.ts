@@ -198,6 +198,14 @@ const APPLICATION: Rubrique[] = [
     ],
   },
   {
+    id: "diagnostic",
+    nom: "Diagnostic",
+    icone: "recherche",
+    reglages: [
+      { nom: "Diagnostic du PC", mots: "panne problème podman docker carte graphique gpu nvidia amd modèles harness capture voix trousseau disque place aide rapport" },
+    ],
+  },
+  {
     id: "appareils",
     nom: "Appareils",
     icone: "ecran",
@@ -206,6 +214,7 @@ const APPLICATION: Rubrique[] = [
       { nom: "Vue ouverte au départ, sur téléphone", mots: "fil cartes canevas" },
       { nom: "Défilement sur le canevas", mots: "molette touchpad pavé tactile souris trackpad zoom pincer deux doigts" },
       { nom: "Me prévenir quand les agents ont fini ou m'attendent", mots: "notification alerte approbation accord avis navigateur" },
+      { nom: "Résumé à mon retour", mots: "absence nouveautés notifications bilan pause" },
       ACCES,
     ],
   },
@@ -243,10 +252,15 @@ export const RUBRIQUES_PROJET: Rubrique[] = [
   { id: "secrets", nom: "Secrets", icone: "cle", reglages: [{ nom: "Secrets du projet", mots: "jeton clé api token mot de passe" }] },
   {
     id: "modele",
-    nom: "Modèle de projet",
+    nom: "Export et modèle",
     icone: "modele",
     bouton: true,
-    reglages: [{ nom: "Garder comme modèle de projet", mots: "réutiliser enregistrer gabarit copier" }],
+    reglages: [
+      { nom: "Exporter le projet", mots: "fichier partager donner transférer autre pc sortir" },
+      { nom: "Avec les fichiers du projet", mots: "exporter" },
+      { nom: "Avec la conversation", mots: "exporter messages" },
+      { nom: "Garder comme modèle de projet", mots: "réutiliser enregistrer gabarit copier" },
+    ],
   },
   {
     id: "apparence",

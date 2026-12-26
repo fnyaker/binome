@@ -7,7 +7,7 @@ pub(crate) mod appels;
 pub(crate) mod bibliotheque;
 mod crochets;
 mod etapes;
-mod execution;
+pub(crate) mod execution;
 pub(crate) mod outils;
 mod recettes;
 pub(crate) mod rejouer;

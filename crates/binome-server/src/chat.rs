@@ -65,6 +65,7 @@ pub(crate) mod recettes;
 mod remise;
 pub(crate) use remise::Poste;
 mod reseau;
+pub(crate) mod resume;
 pub(crate) mod risques;
 pub(crate) mod roles;
 pub(crate) mod securite;
@@ -432,8 +433,9 @@ impl Chat {
     }
 
     /// L'humain répond à une demande d'autorisation. La première réponse
-    /// gagne ; une demande déjà traitée ou inconnue est ignorée.
-    pub fn permit(&self, request_id: &str, option_id: Option<String>) {
+    /// gagne ; une demande déjà traitée ou inconnue est ignorée. `qui` : son
+    /// nom, pour l'audit.
+    pub fn permit(&self, qui: &str, request_id: &str, option_id: Option<String>) {
         let mut st = self.inner.state.lock().unwrap();
         let Some(pos) = st
             .permissions
@@ -469,7 +471,7 @@ impl Chat {
             AuditKind::Approval,
             &done.info.title,
             securite::kind_label(done.info.kind),
-            if allowed { "accordée" } else { "refusée" },
+            &format!("{} par {qui}", if allowed { "accordée" } else { "refusée" }),
         );
         if let Some(reply) = done.reply.take() {
             let _ = reply.send(choice);

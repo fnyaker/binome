@@ -2,6 +2,7 @@
  * de 24, à la couleur du texte. Une icône est décorative : le bouton qui la
  * porte seule a un `aria-label` et un `title`. */
 const TRACES = {
+  alerte: "M12 4 2.5 20h19zM12 10v4M12 17h.01",
   agent: "M5 8h14v11H5zM12 8V4M9 13v2M15 13v2M2 12v4M22 12v4",
   agrandir: "M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7",
   annuler: "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",

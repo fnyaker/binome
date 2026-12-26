@@ -1,0 +1,17 @@
+<p id="erreur" class="refus" role="alert" hidden></p>
+<p id="muette" class="muted" hidden>Ta carte ne publie et n'écoute aucun sujet : déclare-les dans le manifeste de modele.json.</p>
+<form id="envoi" hidden>
+  <label>Sujet que ta carte écoute <select id="sujet"></select></label>
+  <label>Donnée (JSON) <textarea id="donnee" rows="2" spellcheck="false">1</textarea></label>
+  <div class="actions">
+    <button type="submit" class="primary">Émettre</button>
+    <button type="button" id="appeler">Poser la question</button>
+  </div>
+  <output id="reponse" aria-live="polite"></output>
+</form>
+<section id="recu" hidden>
+  <h2>Reçu de ta carte</h2>
+  <label>Réponse à ses questions (JSON) <input id="retour" value="null" spellcheck="false" autocomplete="off" /></label>
+  <p id="rien" class="muted">Rien encore.</p>
+  <ol id="evenements"></ol>
+</section>

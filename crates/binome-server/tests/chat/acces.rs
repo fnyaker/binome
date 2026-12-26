@@ -225,7 +225,7 @@ async fn closed_until_the_human_opens_it_and_a_code_pairs_one_device() {
     assert_eq!(c["secondes"], 300);
     let faux = json!({ "code": "AAAAAAAAAA", "nom": "x" });
     assert_eq!(l.api("", "POST", "/api/associer", faux).await.0, 400);
-    let bon = json!({ "code": code, "nom": "Téléphone" });
+    let bon = json!({ "code": code, "nom": "Téléphone", "personne": " Léa\n" });
     let (_, r) = l.api("", "POST", "/api/associer", bon.clone()).await;
     let jeton = json_de(&r)["jeton"].as_str().unwrap().to_string();
     assert_eq!(
@@ -256,6 +256,7 @@ async fn closed_until_the_human_opens_it_and_a_code_pairs_one_device() {
 
     let (_, etat) = l.pc("GET", "", json!(null)).await;
     assert_eq!(etat["appareils"][0]["nom"], "Téléphone");
+    assert_eq!(etat["appareils"][0]["personne"], "Léa");
     assert!(etat["appareils"][0]["vuLe"].is_string());
     let disque = std::fs::read_to_string(l.e.data.path().join("appareils.json")).unwrap();
     assert!(!disque.contains(&jeton) && !etat.to_string().contains("empreinte"));

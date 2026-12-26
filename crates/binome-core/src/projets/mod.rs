@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub use capture::{Titre, capturer};
-pub use doc::{Recu, completer, installer, posees, recu, retenir};
+pub use doc::{Recu, completer, ecrire_recu, emploie, installer, posees, recu, renommer, retenir};
 pub use livres::livres;
 
 use crate::apprentissage::Reglages;

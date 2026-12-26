@@ -85,6 +85,7 @@ test("un téléphone associé travaille, voit les cartes et l'aperçu, puis est 
   await tel.goto("/");
   await expect(tel.getByRole("heading", { name: "Associer cet appareil" })).toBeVisible();
   await tel.getByLabel("Code").fill("mauvais");
+  await tel.getByLabel("Ton nom").fill("Léa");
   await tel.getByRole("button", { name: "Associer" }).tap();
   await expect(tel.getByRole("alert")).toContainText("Demandes-en un autre");
 
@@ -96,6 +97,7 @@ test("un téléphone associé travaille, voit les cartes et l'aperçu, puis est 
   await tel.reload();
   await expect(tel.getByLabel("Code")).toBeVisible();
   await tel.getByLabel("Code").fill(code.toLowerCase());
+  await tel.getByLabel("Ton nom").fill("Léa");
   await tel.getByLabel("Nom de cet appareil").fill("Mon téléphone");
   await tel.getByRole("button", { name: "Associer" }).tap();
   await tel.getByText(nom).tap();
@@ -103,6 +105,7 @@ test("un téléphone associé travaille, voit les cartes et l'aperçu, puis est 
   // Le QR disparaît du PC, qui montre l'appareil.
   await expect(section.getByRole("img")).toHaveCount(0);
   await expect(section.locator("[data-appareil='Mon téléphone']")).toBeVisible();
+  await expect(section.locator("[data-appareil='Mon téléphone']")).toContainText("Léa, ");
   await expect(section).toContainText("« Mon téléphone » est associé.");
 
   // Le fil, une carte HTML et l'aperçu passent par le même accès.
@@ -111,6 +114,8 @@ test("un téléphone associé travaille, voit les cartes et l'aperçu, puis est 
     await tel.locator('button[aria-label="Envoyer"]').tap();
   };
   await dire(`outil:json creer_carte ${JSON.stringify({ titre: "Compteur", html: "<p id='n'>quarante-deux</p>", x: 0, y: 0 })}`);
+  // Le fil le nomme : les autres, et l'agent, savent qui parle.
+  await expect(tel.locator("article.chat-message[data-author-kind='human']").first()).toContainText("Léa");
   await tel.locator(".barre-vues").getByRole("tab", { name: "Cartes" }).tap();
   await tel.locator(".liste-cartes li").filter({ hasText: "Compteur" }).getByRole("button").first().tap();
   await expect(tel.frameLocator("iframe").locator("#n")).toHaveText("quarante-deux", { timeout: 15_000 });

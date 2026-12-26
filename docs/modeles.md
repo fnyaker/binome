@@ -2,7 +2,8 @@
 
 Un modèle est une carte prête à l'emploi, réglable sans code. Une carte posée
 d'après un modèle en est une **copie** : l'agent ou l'humain l'adapte sans
-toucher au modèle.
+toucher au modèle. Un modèle se donne en fichier ([partage.md](partage.md)) et
+s'écrit aussi sans agent ([sdk-cartes.md](sdk-cartes.md)).
 
 ## 1. Trois niveaux
 

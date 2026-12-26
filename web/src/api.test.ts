@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type ExtraFolder, type ServeurMcp, type Settings, actorColor, api, auditQuery, garderJeton, localActor, sessionToken, setLocalName, wsUrl } from "./api";
+import { type ExtraFolder, type ServeurMcp, type Settings, actorColor, api, auditQuery, entetes, garderJeton, localActor, sessionToken, setLocalName, surNom, wsUrl } from "./api";
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -46,6 +46,26 @@ describe("acteur local", () => {
     expect(localActor().name).toBe("Humain");
     expect(localStorage.getItem("binome.name")).toBe("Humain");
   });
+
+  it("annonce un nouveau nom à qui le suit", () => {
+    const dits: string[] = [];
+    const arreter = surNom((n) => dits.push(n));
+    setLocalName(" Léa");
+    arreter();
+    setLocalName("Tom");
+    expect(dits).toEqual(["Léa"]);
+  });
+
+  it("signe chaque requête, en ASCII", () => {
+    history.replaceState(null, "", "/#token=j");
+    sessionToken();
+    setLocalName("Zoé 日");
+    const e = entetes();
+    expect(e["x-binome-token"]).toBe("j");
+    expect(e["x-binome-acteur"]).toMatch(/^[ -~]+$/);
+    expect(e["x-binome-acteur"]).toContain("Zo\\u00e9 \\u65e5");
+    expect(JSON.parse(e["x-binome-acteur"])).toEqual(localActor());
+  });
 });
 
 describe("couleur d'acteur", () => {
@@ -71,7 +91,7 @@ describe("API HTTP", () => {
     expect(await api.listProjects()).toEqual([{ id: "p" }]);
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/projects");
-    expect(init.headers).toEqual({ "content-type": "application/json", "x-binome-token": "tok" });
+    expect(init.headers).toEqual({ "content-type": "application/json", "x-binome-token": "tok", "x-binome-acteur": expect.any(String) });
   });
 
   it("envoie le nom d'un nouveau projet en POST", async () => {
@@ -381,7 +401,7 @@ describe("voix", () => {
     expect(calls[1][0]).toBe("/api/voix/transcrire");
     expect(calls[0][1]).toEqual({
       method: "POST",
-      headers: { "content-type": "audio/wav", "x-binome-token": "tok" },
+      headers: { "content-type": "audio/wav", "x-binome-token": "tok", "x-binome-acteur": expect.any(String) },
       body: wav,
     });
   });
@@ -456,7 +476,7 @@ describe("cartes", () => {
       ["/api/projects/p1/cartes/c1/emettre", "POST", JSON.stringify({ sujet: "x", donnees: null })],
       ["/api/projects/p1/cartes/c1/ecouter?sujet=projet%2Fbrochage", "GET", undefined],
     ]);
-    expect(calls[0][1].headers).toEqual({ "content-type": "application/json", "x-binome-token": "tok" });
+    expect(calls[0][1].headers).toEqual({ "content-type": "application/json", "x-binome-token": "tok", "x-binome-acteur": expect.any(String) });
   });
 
   it("appelle les routes des fichiers d'une carte", async () => {
@@ -488,7 +508,7 @@ describe("cartes", () => {
     await api.deposer("p1", fichier, "c.png");
     const calls = fetch.mock.calls as unknown as [string, RequestInit][];
     expect(calls[0][0]).toBe("/api/projects/p%201/fichiers/deposer?nom=a+b.png&canevas=root&x=11&y=-3");
-    expect(calls[0][1]).toEqual({ method: "POST", headers: { "x-binome-token": "tok" }, body: fichier });
+    expect(calls[0][1]).toEqual({ method: "POST", headers: { "x-binome-token": "tok", "x-binome-acteur": expect.any(String) }, body: fichier });
     expect(calls[1][0]).toBe("/api/projects/p1/fichiers/deposer?nom=c.png");
     vi.stubGlobal("fetch", vi.fn(async () => new Response("Fichier trop gros : 2,0 Gio au plus.", { status: 413 })));
     await expect(api.deposer("p1", fichier, "g.bin")).rejects.toThrow(/^Fichier trop gros : 2,0 Gio au plus\.$/);
@@ -512,7 +532,7 @@ describe("cartes", () => {
     ]);
     expect(fetch.mock.calls[1][1]).toMatchObject({ method: "POST", body: "{}" });
     expect(fetch.mock.calls[2][1]).toMatchObject({ method: "POST", body: "{}" });
-    expect(fetch.mock.calls[3][1]).toEqual({ headers: { "x-binome-token": "tok" } });
+    expect(fetch.mock.calls[3][1]).toEqual({ headers: { "x-binome-token": "tok", "x-binome-acteur": expect.any(String) } });
     vi.stubGlobal("fetch", vi.fn(async () => new Response("Rien de lancé.", { status: 409 })));
     await expect(api.recettes.journal("p1", "montrer")).rejects.toThrow(/^Rien de lancé\.$/);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
@@ -524,7 +544,7 @@ describe("cartes", () => {
     const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response("tout passe", { status: 200 }));
     vi.stubGlobal("fetch", fetch);
     await expect(api.apercus.journal("p 1", "v1")).resolves.toBe("tout passe");
-    expect(fetch.mock.calls[0]).toEqual(["/api/projects/p%201/apercus/v1/journal", { headers: { "x-binome-token": "tok" } }]);
+    expect(fetch.mock.calls[0]).toEqual(["/api/projects/p%201/apercus/v1/journal", { headers: { "x-binome-token": "tok", "x-binome-acteur": expect.any(String) } }]);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("Plus gardé.", { status: 404 })));
     await expect(api.apercus.journal("p1", "v1")).rejects.toThrow(/^Plus gardé\.$/);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
@@ -622,7 +642,7 @@ describe("cartes", () => {
     await expect((await api.recettes.capture("p1", "montrer", "telephone")).text()).resolves.toBe("octets");
     expect(image.mock.calls[0]).toEqual([
       "/api/projects/p1/recettes/montrer/capture?taille=telephone",
-      { method: "POST", headers: { "x-binome-token": "tok" } },
+      { method: "POST", headers: { "x-binome-token": "tok", "x-binome-acteur": expect.any(String) } },
     ]);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("Aucun navigateur.", { status: 409 })));
     await expect(api.recettes.capture("p1", "montrer", "telephone")).rejects.toThrow(/^Aucun navigateur\.$/);
@@ -642,7 +662,7 @@ describe("cartes", () => {
     await api.images.lireCapture("p1", "c 1.png");
     await api.images.retirerCapture("p1", "c 1.png");
     const calls = fetch.mock.calls as unknown as [string, RequestInit][];
-    const entetes = { "x-binome-token": "tok" };
+    const entetes = { "x-binome-token": "tok", "x-binome-acteur": expect.any(String) };
     expect(calls).toEqual([
       ["/api/projects/p%201/images?nom=a+b.png", { method: "POST", headers: entetes, body: octets }],
       ["/api/projects/p%201/images", { headers: entetes }],

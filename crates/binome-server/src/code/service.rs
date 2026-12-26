@@ -67,7 +67,7 @@ fn connue(liste: &str, etiquette: &str) -> bool {
 }
 
 /// Le nom d'une pièce jointe, pour tous les navigateurs.
-fn piece_jointe(nom: &str) -> String {
+pub(crate) fn piece_jointe(nom: &str) -> String {
     let simple: String = nom
         .chars()
         .map(|c| match c {

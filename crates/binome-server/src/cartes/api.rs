@@ -10,7 +10,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use binome_core::memoire::{self, Note};
 use binome_core::protocol::ApprovalKind;
-use binome_core::{Actor, ActorKind, cartes, ops};
+use binome_core::{Actor, cartes, ops};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -654,16 +654,8 @@ pub(crate) async fn retour(
     body: Option<Json<Humain>>,
 ) -> Result<StatusCode, Refus> {
     let (room, _) = salle_et_carte(&s, &projet, &carte)?;
-    let nom = body
-        .and_then(|Json(h)| h.nom)
-        .map(|n| n.chars().take(64).collect::<String>())
-        .filter(|n| !n.trim().is_empty())
-        .unwrap_or_else(|| "Humain".into());
-    let humain = Actor {
-        id: "humain".into(),
-        name: nom,
-        kind: ActorKind::Human,
-    };
+    let nom = body.and_then(|Json(h)| h.nom).unwrap_or_default();
+    let humain = crate::acteur::nomme(&nom);
     outils::retour(&room, &humain, &carte, n).map_err(|e| Refus(StatusCode::NOT_FOUND, e))?;
     Ok(StatusCode::OK)
 }

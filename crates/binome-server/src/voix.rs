@@ -51,6 +51,14 @@ impl AppState {
     }
 }
 
+impl AppState {
+    /// L'état de la voix avec les réglages de l'application.
+    pub(crate) async fn voix_de_l_application(&self) -> Result<Status, ApiError> {
+        let prefs = self.voice_prefs(None)?;
+        Ok(self.voice().status(prefs).await)
+    }
+}
+
 impl From<VoiceError> for ApiError {
     fn from(e: VoiceError) -> Self {
         let text = e.to_string();

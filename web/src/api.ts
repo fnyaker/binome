@@ -3,6 +3,8 @@
 import type { Qualite } from "./qualite";
 import type { Recette, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
+import type { Diagnostic } from "./diagnostic";
+import type { DuProjet, Resume } from "./nouvelles";
 import type { Budget, Couts, Periode } from "./equipe";
 import type { Preparation } from "./tournoi";
 import type { Flux, Probleme } from "./flux/modele";
@@ -39,12 +41,30 @@ export function localActor(): Actor {
     id = "h-" + crypto.randomUUID().slice(0, 8);
     sessionStorage.setItem("binome.actorId", id);
   }
-  return { id, name: localStorage.getItem("binome.name") || "Humain", kind: "human" };
+  return { id, name: localStorage.getItem("binome.name") || SANS_NOM, kind: "human" };
+}
+
+/** Le nom de qui n'en a pas donné. */
+export const SANS_NOM = "Humain";
+
+const abonnesNom = new Set<(nom: string) => void>();
+/** Appelle `f` quand la personne change de nom dans cet onglet ; rend de quoi arrêter. */
+export function surNom(f: (nom: string) => void): () => void {
+  abonnesNom.add(f);
+  return () => abonnesNom.delete(f);
 }
 
 export function setLocalName(name: string) {
-  localStorage.setItem("binome.name", name.trim() || "Humain");
+  localStorage.setItem("binome.name", name.trim() || SANS_NOM);
+  for (const f of abonnesNom) f(localActor().name);
 }
+
+/** Le jeton, et qui demande (docs/acces-distant.md, « À plusieurs »). Un
+ * en-tête ne porte que de l'ASCII. */
+export const entetes = () => ({
+  "x-binome-token": sessionToken(),
+  "x-binome-acteur": JSON.stringify(localActor()).replace(/[^ -~]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`),
+});
 
 export type PreviewTests = "now" | "after" | "off";
 export type WriteMode = "direct" | "suggestion";
@@ -542,6 +562,8 @@ export interface AccesDistant {
 export interface AppareilAssocie {
   id: string;
   nom: string;
+  /** Qui s'en sert ; vide : associé avant qu'on le demande. */
+  personne: string;
   associeLe: string;
   vuLe: string | null;
   /** Peut changer les réglages, les secrets, et supprimer. */
@@ -807,7 +829,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     ...init,
     headers: {
       "content-type": "application/json",
-      "x-binome-token": sessionToken(),
+      ...entetes(),
     },
   });
   if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
@@ -866,7 +888,7 @@ export interface ModeleInfo {
 async function appelCarte<T>(path: string, body?: unknown, method = "POST"): Promise<T> {
   const res = await fetch(path, {
     ...(body === undefined && method === "POST" ? {} : { method, body: JSON.stringify(body) }),
-    headers: { "content-type": "application/json", "x-binome-token": sessionToken() },
+    headers: { "content-type": "application/json", ...entetes() },
   });
   const texte = await res.text();
   if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
@@ -1060,7 +1082,7 @@ export const recettesApi = {
   capture: async (projet: string, nom: string, taille: Taille) => {
     const res = await fetch(routeRecettes(projet, nom, `/capture?taille=${taille}`), {
       method: "POST",
-      headers: { "x-binome-token": sessionToken() },
+      headers: { ...entetes() },
     });
     if (!res.ok) throw new Error((await res.text()) || `Erreur ${res.status}`);
     return res.blob();
@@ -1068,7 +1090,7 @@ export const recettesApi = {
   lancer: (projet: string, nom: string) => appelCarte<void>(routeRecettes(projet, nom, "/lancer"), {}),
   arreter: (projet: string, nom: string) => appelCarte<void>(routeRecettes(projet, nom, "/arreter"), {}),
   journal: async (projet: string, nom: string) => {
-    const res = await fetch(routeRecettes(projet, nom, "/journal"), { headers: { "x-binome-token": sessionToken() } });
+    const res = await fetch(routeRecettes(projet, nom, "/journal"), { headers: { ...entetes() } });
     const texte = await res.text();
     if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
     return texte;
@@ -1089,7 +1111,7 @@ export const apercusApi = {
   /** Ce que valent les tests, dans le temps (docs/qualite.md). */
   qualite: (projet: string) => call<Qualite>(`/api/projects/${encodeURIComponent(projet)}/qualite`),
   journal: async (projet: string, version: string) => {
-    const res = await fetch(routeApercus(projet, `${version}/journal`), { headers: { "x-binome-token": sessionToken() } });
+    const res = await fetch(routeApercus(projet, `${version}/journal`), { headers: { ...entetes() } });
     const texte = await res.text();
     if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
     return texte;
@@ -1115,7 +1137,7 @@ async function deposer(projet: string, fichier: Blob, nom: string, place?: Place
   }
   const res = await fetch(`/api/projects/${encodeURIComponent(projet)}/fichiers/deposer?${q}`, {
     method: "POST",
-    headers: { "x-binome-token": sessionToken() },
+    headers: { ...entetes() },
     body: fichier,
   });
   const texte = await res.text();
@@ -1135,7 +1157,7 @@ export interface ReglagesImages {
 async function appelImages(projet: string, reste: string, init: RequestInit = {}): Promise<Response> {
   const res = await fetch(`/api/projects/${encodeURIComponent(projet)}/${reste}`, {
     ...init,
-    headers: { "x-binome-token": sessionToken() },
+    headers: { ...entetes() },
   });
   if (!res.ok) throw new Error((await res.text()) || `Erreur ${res.status}`);
   return res;
@@ -1181,6 +1203,14 @@ export const api = {
   journal: (id: string, limit = 50) =>
     call<JournalEntry[]>(`/api/projects/${id}/journal?limit=${limit}`),
   harnesses: () => call<Discovery>("/api/harnesses"),
+  diagnostic: () => call<Diagnostic>("/api/diagnostic"),
+  notifications: () => call<DuProjet[]>("/api/notifications"),
+  /** Ce qui s'est passé depuis `depuis` (ISO), sans nos propres gestes. */
+  resume: (id: string, depuis?: string) => {
+    const { id: moi, name } = localActor();
+    const q = new URLSearchParams({ moi, nom: name, ...(depuis && { depuis }) });
+    return call<Resume>(`/api/projects/${id}/resume?${q}`);
+  },
   scanHarnesses: () => call<void>("/api/harnesses/scan", { method: "POST" }),
   connectHarness: (id: string) => call<HarnessStatus>(`/api/harnesses/${id}/connect`, { method: "POST" }),
   settings: () => call<Settings>("/api/settings"),
@@ -1265,7 +1295,7 @@ export const api = {
     const path = projet === undefined ? "/api/voix/transcrire" : `/api/voix/transcrire?projet=${encodeURIComponent(projet)}`;
     const res = await fetch(path, {
       method: "POST",
-      headers: { "content-type": "audio/wav", "x-binome-token": sessionToken() },
+      headers: { "content-type": "audio/wav", ...entetes() },
       body: wav,
     });
     if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);

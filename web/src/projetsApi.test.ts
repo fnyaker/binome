@@ -36,7 +36,7 @@ describe("les routes des modèles de projet (docs/modeles-de-projet.md § 6)", (
     const { init } = appels[0];
     expect(`${init.method} ${appels[0].route}`).toBe(route);
     expect(init.body === undefined ? undefined : JSON.parse(init.body as string)).toEqual(corps);
-    expect(init.headers).toEqual({ "content-type": "application/json", "x-binome-token": "jeton" });
+    expect(init.headers).toEqual({ "content-type": "application/json", "x-binome-token": "jeton", "x-binome-acteur": expect.any(String) });
   });
 
   it("une réponse vide n'est pas une erreur", async () => {

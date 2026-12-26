@@ -2,7 +2,7 @@
 
 import { For, Show, createSignal, onMount } from "solid-js";
 
-import { imagesApi, sessionToken } from "../../api";
+import { imagesApi, entetes } from "../../api";
 import { champGarde } from "../../brouillons";
 import { FIL } from "../../chat";
 import type { AgentNomme } from "../../notifier";
@@ -13,7 +13,7 @@ import type { Image } from "../imagesNavigateur";
  * `lire_carte`. */
 async function enMots(projet: string, carte: string): Promise<string> {
   const r = await fetch(`/api/projects/${encodeURIComponent(projet)}/cartes/${encodeURIComponent(carte)}/croquis`, {
-    headers: { "x-binome-token": sessionToken() },
+    headers: { ...entetes() },
   });
   if (!r.ok) throw new Error((await r.text()) || `Erreur ${r.status}`);
   return ((await r.json()) as { texte: string }).texte;

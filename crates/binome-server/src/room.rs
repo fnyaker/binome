@@ -303,6 +303,15 @@ impl Room {
         self.broadcast_json(conn, &ServerMsg::Presence { peer });
     }
 
+    /// La personne de cette connexion a changé de nom.
+    pub(crate) fn renommer(&self, conn: ConnId, nom: &str) {
+        let la = self.peers.lock().unwrap().get(&conn).cloned();
+        if let Some(mut peer) = la {
+            peer.actor.name = nom.into();
+            self.set_peer(conn, peer);
+        }
+    }
+
     pub fn remove_peer(&self, conn: ConnId) {
         let removed = self.peers.lock().unwrap().remove(&conn);
         if let Some(peer) = removed {

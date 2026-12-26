@@ -69,6 +69,7 @@ if-addrs = "0.13"
 # (partagée avec le chantier 7), contenu binaire passé en base64.
 regex = "1"
 walkdir = "2"
+memchr = "2"
 notify = "8"
 # Versions du code (docs/code.md) : règles .gitignore, différences entre deux
 # textes, contenus compressés.

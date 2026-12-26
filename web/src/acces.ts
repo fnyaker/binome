@@ -1,7 +1,7 @@
 // L'accès depuis un autre appareil (docs/acces-distant.md) : côté appareil,
 // l'association ; côté PC, ce que montre la rubrique des réglages.
 
-import { type AccesDistant, type AppareilAssocie, type EtatAcces, garderJeton } from "./api";
+import { type AccesDistant, type AppareilAssocie, type EtatAcces, garderJeton, setLocalName } from "./api";
 
 /** Le code du QR (`#associer=…`), retiré de l'adresse. */
 export function lireCode(): string | null {
@@ -40,16 +40,17 @@ export function nomAppareil(ua: string): string {
 }
 
 /** Échange le code contre le jeton de l'appareil, et le garde. */
-export async function associer(code: string, nom: string): Promise<void> {
+export async function associer(code: string, nom: string, personne: string): Promise<void> {
   const res = await fetch("/api/associer", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ code, nom }),
+    body: JSON.stringify({ code, nom, personne }),
   }).catch(() => {
     throw new Error("Le PC ne répond pas : vérifie que Binome y est ouvert, et que cet appareil est sur le même réseau.");
   });
   if (!res.ok) throw new Error(await res.text());
   garderJeton((await res.json()).jeton);
+  setLocalName(personne);
 }
 
 /** Le nom du PC à proposer : celui déjà réglé, ou celui qui a été trouvé. */

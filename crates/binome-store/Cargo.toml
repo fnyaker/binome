@@ -15,6 +15,7 @@ thiserror.workspace = true
 time.workspace = true
 rusqlite.workspace = true
 mutants.workspace = true
+memchr.workspace = true
 keyring-core.workspace = true
 zbus-secret-service-keyring-store.workspace = true
 

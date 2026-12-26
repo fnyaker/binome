@@ -16,13 +16,13 @@ use binome_core::projets::{
 use binome_core::protocol::{ApprovalKind, Version};
 use binome_core::schema::ROOT_CANVAS;
 use binome_flux::{Flux, doc as doc_flux, livres};
-use binome_store::coffre::Masque;
 use binome_store::heritage::{MAX_AGENT_GUIDANCE, Overrides, ProjectOptions};
 use binome_store::{ProjectAgent, ProjectInfo, Settings, Store};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::chat::securite::ARCHIVED_TOOL_TEXT;
+use crate::echange::masquer;
 use crate::mcp::{opt_text_arg, text_arg};
 use crate::modeles::{decrire_contenu, humain};
 use crate::room::Room;
@@ -515,19 +515,6 @@ pub(crate) async fn garder(
         .map_err(ApiError::BadRequest)?;
     s.store().enregistrer_modele_de_projet(&garde)?;
     Ok(Json(json!({ "id": garde.id, "version": garde.version })))
-}
-
-/// Les secrets du coffre masqués dans tous les textes, clés comprises.
-fn masquer(m: &Masque, v: Value) -> Value {
-    match v {
-        Value::String(t) => m.mask(&t).into(),
-        Value::Array(l) => l.into_iter().map(|v| masquer(m, v)).collect(),
-        Value::Object(o) => o
-            .into_iter()
-            .map(|(cle, v)| (m.mask(&cle), masquer(m, v)))
-            .collect(),
-        autre => autre,
-    }
 }
 
 // --- Les outils des agents ----------------------------------------------------

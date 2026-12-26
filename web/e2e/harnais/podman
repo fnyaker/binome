@@ -2,7 +2,7 @@
 # Faux moteur de conteneurs pour le test navigateur : il se fait appeler
 # `podman` et fait passer les agents par le chemin « conteneur » du moteur.
 # `image inspect` échoue jusqu'à la première construction, `build` réussit, `rm`
-# et `ps` (arrêt d'urgence) ne font rien ; `run` lit ses options comme un vrai moteur, se place dans le
+# et `ps` (arrêt d'urgence) ne font rien ; `info` (diagnostic) donne une version ; `run` lit ses options comme un vrai moteur, se place dans le
 # dossier monté sur /projet, et lance le faux harness (`BINOME_FAUX_HARNESS`) à
 # la place du programme du conteneur, avec les arguments qui le suivent. En
 # réseau filtré, il donne au faux harness la socket du proxy montée sur
@@ -17,6 +17,7 @@ case "$1" in
   image) [ -e "$d/$image" ]; exit $? ;;
   build) [ "$image" = image ] || sleep 1; touch "$d/$image"; exit 0 ;;
   rm|ps) exit 0 ;;
+  info) echo 5.0-faux; exit 0 ;;
 esac
 [ "$1" = run ] || exit 64
 shift

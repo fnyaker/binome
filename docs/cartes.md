@@ -263,6 +263,9 @@ Une carte peut aussi écrire elle-même `<script src="/bibliotheques/d3.js">`.
 
 ## 4. Le pont `binome`
 
+Pour écrire une carte dans son éditeur et l'essayer sans agent :
+[sdk-cartes.md](sdk-cartes.md).
+
 `/pont.js` est chargé avant tout le reste et définit `window.binome`. Il parle à
 l'interface par `postMessage` ; chaque côté vérifie la source (`event.source`
 est la fenêtre de la carte, ou son parent).

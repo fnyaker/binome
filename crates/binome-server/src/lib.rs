@@ -13,6 +13,9 @@
 //! - `POST /api/harnesses/{id}/connect`   — nouvelle poignée de main ACP avec un harness
 //! - `GET  /api/folders?path=`            — sous-dossiers du dossier personnel (sélecteur, voir `docs/dossiers.md`)
 //! - `POST /api/emergency-stop`           — arrêt d'urgence d'un projet ou de tout (voir `docs/securite.md`)
+//! - `GET  /api/notifications`          — ce qui attend et ce qui a échoué dans les projets ouverts (voir `docs/notifications.md`)
+//! - `GET  /api/projects/{id}/resume`    — `?depuis=&moi=&nom=` : la même chose, ce qui a changé et des chiffres
+//! - `GET  /api/diagnostic`             — ce qui marche et ce qui manque sur le PC (voir `docs/diagnostic.md`)
 //! - `GET  /api/network-lists`            — listes toutes faites du réseau des conteneurs
 //! - `GET|PUT|DELETE /api/secrets`        — coffre de secrets (noms seulement en lecture)
 //! - `GET  /api/projects/{id}/audit`      — journal d'audit filtré (`agent`, `kind`, `q`, `before`, `limit`)
@@ -34,8 +37,10 @@
 //! session, en en-tête `x-binome-token` ou en paramètre `?token=`.
 
 mod acces;
+mod acteur;
 mod approbations;
 mod assets;
+pub mod atelier;
 mod bridge;
 mod bus;
 mod cadres;
@@ -48,7 +53,9 @@ mod connaissances;
 mod conversation;
 mod croquis;
 mod depot;
+mod diagnostic;
 mod documents;
+mod echange;
 mod fichiers;
 mod flux;
 mod images;
@@ -61,6 +68,7 @@ mod observations;
 mod projets;
 mod recettes;
 mod reseau;
+mod resume;
 mod room;
 pub(crate) mod sauvegardes;
 mod security;
@@ -758,9 +766,13 @@ pub fn router(state: AppState) -> Router {
         .merge(documents::api::routes())
         .merge(tournois::routes())
         .merge(depot::api::routes())
+        .merge(echange::routes())
+        .merge(diagnostic::routes())
+        .merge(resume::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))
+        .layer(middleware::from_fn(acteur::retenir))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             security::require_token,

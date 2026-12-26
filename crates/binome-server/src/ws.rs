@@ -7,8 +7,8 @@ use std::time::Duration;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Extension, Path, Query, State};
 use axum::response::Response;
+use binome_core::Actor;
 use binome_core::protocol::{ClientMsg, Frame, Peer, ServerMsg, StopScope};
-use binome_core::{Actor, ActorKind};
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::broadcast::error::RecvError;
 
@@ -69,7 +69,7 @@ async fn session(
         () = &mut coupee => return Ok(()),
         m = tokio::time::timeout(Duration::from_secs(10), rx.next()) => m,
     };
-    let actor = match hello {
+    let mut actor = match hello {
         Ok(Some(Ok(Message::Text(t)))) => match serde_json::from_str::<ClientMsg>(&t)? {
             ClientMsg::Hello { actor } => essayeur.clone().unwrap_or_else(|| sanitize(actor)),
             _ => anyhow::bail!("le premier message doit être hello"),
@@ -138,6 +138,11 @@ async fn session(
                             ClientMsg::Presence { state } => {
                                 room.set_peer(conn, Peer { actor: actor.clone(), state });
                             }
+                            // Elle change de nom sans se reconnecter.
+                            ClientMsg::Hello { actor: a } if essayeur.is_none() => {
+                                actor.name = sanitize(a).name;
+                                room.renommer(conn, &actor.name);
+                            }
                             ClientMsg::Hello { .. } => {}
                             ClientMsg::Say { channel, text, context, images } => {
                                 if !room.commande_flux(&actor, &channel, &text) {
@@ -152,7 +157,7 @@ async fn session(
                                 room.chat().stop(agent_id.as_deref()).await;
                             }
                             ClientMsg::Permit { request_id, option_id } => {
-                                room.chat().permit(&request_id, option_id);
+                                room.chat().permit(&actor.name, &request_id, option_id);
                             }
                             ClientMsg::Notify { agent_id, all } => {
                                 room.notify(&actor, agent_id.as_deref(), all);
@@ -211,15 +216,7 @@ async fn session(
 }
 
 /// Un navigateur ne peut pas se déclarer agent ou système.
-pub(crate) fn sanitize(mut actor: Actor) -> Actor {
-    actor.kind = ActorKind::Human;
-    actor.name = actor.name.chars().take(64).collect();
-    actor.id = actor.id.chars().take(64).collect();
-    if actor.name.trim().is_empty() {
-        actor.name = "Humain".into();
-    }
-    actor
-}
+pub(crate) use crate::acteur::assainir as sanitize;
 
 async fn send_json<S>(tx: &mut S, msg: &ServerMsg) -> anyhow::Result<()>
 where

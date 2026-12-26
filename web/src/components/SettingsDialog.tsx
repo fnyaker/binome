@@ -33,6 +33,7 @@ import ChampSecours, { AIDE_SECOURS } from "./ChampSecours";
 import ChampBudget, { AIDE_BUDGET } from "./ChampBudget";
 import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import { AIDE_RACCOURCI, Choix, Familles, Motifs, Nombre, Raccourci } from "./Champs";
+import DiagnosticSection from "./DiagnosticSection";
 import FluxSection from "./FluxSection";
 import FoldersSection from "./FoldersSection";
 import HarnessSection, { suivreHarness } from "./HarnessSection";
@@ -551,7 +552,7 @@ export default function SettingsDialog(props: {
                   <Match when={id === "general"}>{general(s)}</Match>
                   <Match when={id === "agents"}>{agents(s)}</Match>
                   <Match when={id === "roles"}>
-                    <RolesSection roles={s().roles} harness={actifs()} onChange={(roles) => save({ ...s(), roles })} />
+                    <RolesSection roles={s().roles} harness={actifs()} onChange={(roles) => save({ ...s(), roles })} onRelire={reprendre} />
                   </Match>
                   <Match when={id === "couts"}>{couts(s)}</Match>
                   <Match when={id === "securite"}>{securite(s)}</Match>
@@ -581,6 +582,9 @@ export default function SettingsDialog(props: {
                   </Match>
                   <Match when={id === "flux"}>
                     <FluxSection settings={s()} save={save} />
+                  </Match>
+                  <Match when={id === "diagnostic"}>
+                    <DiagnosticSection />
                   </Match>
                   <Match when={id === "appareils"}>
                     <AppareilSection />

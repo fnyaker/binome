@@ -217,6 +217,11 @@ impl Room {
         rendu
     }
 
+    /// Les versions montrées, la plus récente d'abord.
+    pub(crate) fn montrees(&self) -> Vec<VersionMontree> {
+        self.epreuves(|t| t.versions().clone())
+    }
+
     /// Les versions montrées pour qui se connecte ; rien s'il n'y en a pas.
     pub(crate) fn montrees_msg(&self) -> Option<ServerMsg> {
         let versions = self.epreuves(|t| t.versions().clone());

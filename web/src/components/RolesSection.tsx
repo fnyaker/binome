@@ -2,10 +2,13 @@ import { For, Show, createSignal } from "solid-js";
 
 import type { Harness, Role } from "../api";
 import { MAX_CONSIGNE } from "../consigne";
+import { errorText } from "../dossiers";
+import { partager } from "../echange";
 import { ajouterRole, changerRole, erreurNomRole } from "../roles";
 import { Choix, Confirmer } from "./Champs";
 import { OptionSelect, suivi } from "./HarnessSection";
 import Icone from "./Icone";
+import OuvrirPartage from "./OuvrirPartage";
 import { Champ, Groupe } from "./Ligne";
 
 const DROITS = [
@@ -14,8 +17,20 @@ const DROITS = [
 ];
 
 /** Rubrique « Rôles » des réglages (docs/roles.md) : une fiche par rôle. */
-export default function RolesSection(props: { roles: Role[]; harness: Harness[]; onChange: (roles: Role[]) => void }) {
+export default function RolesSection(props: {
+  roles: Role[];
+  harness: Harness[];
+  onChange: (roles: Role[]) => void;
+  /** Des rôles sont arrivés d'un fichier : les réglages sont à relire. */
+  onRelire: () => unknown;
+}) {
   const [erreurs, setErreurs] = createSignal<Record<string, string | null>>({});
+  const [ouvrir, setOuvrir] = createSignal(false);
+  const [echec, setEchec] = createSignal<string | null>(null);
+  const donner = (nom: string, roles: string[]) => {
+    setEchec(null);
+    partager(nom, { roles }).catch((e) => setEchec(errorText(e)));
+  };
   const fiche = (id: string) => {
     const r = suivi(() => props.roles, id);
     const changer = (c: Partial<Role>) => props.onChange(changerRole(props.roles, id, c));
@@ -37,6 +52,9 @@ export default function RolesSection(props: { roles: Role[]; harness: Harness[];
             onChange={(e) => renommer(e.currentTarget.value)}
           />
           <span class="fiche-version" />
+          <button type="button" class="petit discret" aria-label={`Partager le rôle ${r().name}`} title="Partager dans un fichier" onClick={() => donner(r().name, [id])}>
+            Partager
+          </button>
           <Confirmer
             nom="Retirer"
             titre={`Retirer le rôle ${r().name}`}
@@ -122,12 +140,24 @@ export default function RolesSection(props: { roles: Role[]; harness: Harness[];
       <For each={props.roles.map((r) => r.id)} fallback={<p class="liste-vide">Aucun rôle.</p>}>
         {fiche}
       </For>
-      <div>
+      <Show when={echec()}>
+        <p class="error" role="alert">
+          {echec()}
+        </p>
+      </Show>
+      <div class="actions-roles">
         <button onClick={() => props.onChange(ajouterRole(props.roles))}>
           <Icone nom="plus" taille={16} />
           Ajouter un rôle
         </button>
+        <button onClick={() => setOuvrir(true)}>
+          <Icone nom="dossier" taille={16} />
+          Ouvrir un fichier partagé…
+        </button>
       </div>
+      <Show when={ouvrir()}>
+        <OuvrirPartage onGarde={props.onRelire} onClose={() => setOuvrir(false)} />
+      </Show>
     </Groupe>
   );
 }

@@ -1,6 +1,7 @@
 import { LoroDoc, LoroMap } from "loro-crdt";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { setLocalName } from "./api";
 import * as S from "./schema";
 import { type Ecriture, ProjectSync, frame } from "./sync";
 import { emptyChat } from "./chat";
@@ -96,6 +97,24 @@ describe("connexion", () => {
     expect(sync.ready()).toBe(true);
     expect(sync.status()).toBe("online");
     expect(sync.state.meta.name).toBe("Sujet");
+  });
+
+  it("dit un nouveau nom sans se reconnecter, sauf fermée ou à l'essai", () => {
+    const { sync, ws } = connected();
+    setLocalName("Léa");
+    expect(sync.actor).toEqual({ ...actor, name: "Léa" });
+    expect(ws.json().at(-1)).toEqual({ type: "hello", actor: { ...actor, name: "Léa" } });
+    sync.close();
+    const avant = ws.json().length;
+    setLocalName("Tom");
+    expect(ws.json()).toHaveLength(avant);
+    expect(sync.actor.name).toBe("Léa");
+    const essai = new ProjectSync("p1", actor, "billet");
+    last().open();
+    setLocalName("Zoé");
+    expect(essai.actor.name).toBe(actor.name);
+    expect(last().json()).toHaveLength(1);
+    essai.close();
   });
 
   it("envoie chaque modification locale, que l'autre côté peut importer", () => {

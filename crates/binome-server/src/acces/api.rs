@@ -15,7 +15,7 @@ use crate::{ApiError, AppState, random_token};
 /// Ce que l'interface montre d'un appareil : jamais son empreinte.
 fn vue(a: &Appareil) -> Value {
     json!({
-        "id": a.id, "nom": a.nom, "associeLe": a.associe_le,
+        "id": a.id, "nom": a.nom, "personne": a.personne, "associeLe": a.associe_le,
         "vuLe": a.vu_le, "reglages": a.reglages,
     })
 }
@@ -121,6 +121,8 @@ pub(crate) struct Association {
     code: String,
     #[serde(default)]
     nom: String,
+    #[serde(default)]
+    personne: String,
 }
 
 /// `POST /api/associer`, sans jeton : échange un code contre celui de
@@ -141,7 +143,8 @@ pub(crate) async fn associer(
         ));
     }
     let jeton = random_token();
-    let a = Appareil::nouveau(&binome_core::new_id(), &corps.nom, &jeton, &maintenant());
+    let a = Appareil::nouveau(&binome_core::new_id(), &corps.nom, &jeton, &maintenant())
+        .a(&corps.personne);
     tracing::info!(appareil = %a.nom, "appareil associé");
     let reponse = json!({ "jeton": jeton, "nom": a.nom });
     s.acces()

@@ -17,6 +17,8 @@ use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
+#[path = "chat/resume.rs"]
+mod resume;
 #[path = "chat/roles.rs"]
 mod roles;
 #[path = "chat/securite.rs"]
@@ -54,6 +56,8 @@ mod couts;
 mod croquis;
 #[path = "chat/depot.rs"]
 mod depot;
+#[path = "chat/diagnostic.rs"]
+mod diagnostic;
 #[path = "chat/documents.rs"]
 mod documents;
 #[path = "chat/epreuves.rs"]
@@ -82,8 +86,12 @@ mod navigateur;
 mod notifier;
 #[path = "chat/pannes.rs"]
 mod pannes;
+#[path = "chat/partage.rs"]
+mod partage;
 #[path = "chat/permissions.rs"]
 mod permissions;
+#[path = "chat/plusieurs.rs"]
+mod plusieurs;
 #[path = "chat/projets.rs"]
 mod projets;
 #[path = "chat/recettes.rs"]

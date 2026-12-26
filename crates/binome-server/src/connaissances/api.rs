@@ -11,7 +11,7 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use binome_connaissances::mots::cherches;
 use binome_core::memoire::{self, Note, Souvenir};
-use binome_core::{Actor, ActorKind, CoreError, ops};
+use binome_core::{Actor, CoreError, ops};
 use serde::{Deserialize, Serialize};
 
 use super::resultats::{Resultat, portees};
@@ -209,15 +209,7 @@ struct Qui {
 
 /// L'humain, sous le nom qu'il s'est donné.
 pub(crate) fn humain(nom: &str) -> Actor {
-    let nom = nom.trim();
-    Actor {
-        id: "humain".into(),
-        name: if nom.is_empty() { "Humain" } else { nom }
-            .chars()
-            .take(80)
-            .collect(),
-        kind: ActorKind::Human,
-    }
+    crate::acteur::nomme(nom)
 }
 
 /// Un projet archivé, ou venu d'un Binome plus récent, se lit seulement.
