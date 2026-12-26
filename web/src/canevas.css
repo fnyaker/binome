@@ -32,7 +32,7 @@
 .notify-agent { padding: 0 var(--space-12); }
 .notify-agent:disabled { opacity: 1; color: var(--text-dim); }
 .notify-agent:disabled:hover { background: none; }
-.notifier select { width: 11em; padding: 0 var(--space-32) 0 var(--space-12); }
+.notifier select { width: 14em; padding: 0 var(--space-32) 0 var(--space-12); }
 .notifier:has(select) .notify-agent { border-radius: var(--radius-pill) 0 0 var(--radius-pill); }
 .notifier select { border-left: 1px solid var(--line-strong); border-radius: 0 var(--radius-pill) var(--radius-pill) 0; }
 @container barre (max-width: 640px) {
@@ -430,7 +430,7 @@ button.menu-ligne, label.menu-ligne {
 @media (pointer: coarse) {
   .canevas-barre { height: 52px; }
   .notifier { height: 46px; }
-  .notifier select { width: 11em; }
+  .notifier select { width: 14em; }
   .carte-marques { gap: var(--space-8); }
   .dock button:not(.ask-agent) { width: auto; }
   /* Un élément se choisit d'abord, ses champs et ses boutons répondent

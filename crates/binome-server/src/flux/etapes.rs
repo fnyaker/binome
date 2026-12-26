@@ -13,6 +13,7 @@ use binome_core::{cartes, modeles, ops};
 use binome_flux::gabarit::{self, PRECEDENT};
 use binome_flux::modele::SORTIE;
 use binome_flux::{Champ, Noeud, Sorte, reponse};
+use binome_store::heritage::Workspace;
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
@@ -177,7 +178,11 @@ async fn agent(room: &Arc<Room>, e: &Arc<Execution>, n: &Noeud) -> Result<Value,
         }
         _ => {
             let choix = (harness, n.texte("modele"), n.texte("effort"));
-            let j = chat.creer_jetable(&e.id, &n.nom, base, choix, n.case("copie"))?;
+            let mut reglages = base.map(|b| b.overrides.clone()).unwrap_or_default();
+            if n.case("copie") {
+                reglages.workspace = Some(Workspace::Copy);
+            }
+            let j = chat.creer_jetable(&e.id, &n.nom, base, choix, reglages)?;
             let id = j.id.clone();
             _jetable = Some(j);
             id

@@ -27,6 +27,14 @@ const settings = (): Settings => ({
   busRate: 50,
   agentGuidance: "",
   workspace: "shared",
+  modelFallback: [],
+  roles: [],
+  fallbackReturn: 60,
+  harnessRestarts: 1,
+  budget: { period: "month" },
+  costAlert: 100,
+  economyAt: 0,
+  economyResume: false,
   voiceEngine: "binome",
   voiceModel: "auto",
   voiceLanguage: "auto",
@@ -42,6 +50,7 @@ const settings = (): Settings => ({
   cardNetwork: "ask",
   cardHistory: true,
   codeHistory: 300,
+  reserveMinutes: 60,
   dropFolder: "deposes",
   backupEvery: 24,
   backupFiles: true,
@@ -154,6 +163,12 @@ describe("agents d'un projet", () => {
       { id: "n2", name: "Assistant 3", harness: "opencode", model: "x", effort: "high", duplicable: false },
     ]);
     expect(list).toHaveLength(2);
+    const conseil = { harness: "codex", model: "m", effort: null };
+    const role = { id: "r", name: " Relecteur ", prompt: "", advised: conseil };
+    // Le modèle conseillé vaut pour son harness, pas pour un autre.
+    expect(T.addAgent([], "codex", s, id, role)[0]).toMatchObject({ name: "Relecteur", role: "r", harness: "codex", model: "m" });
+    expect(T.addAgent([], "opencode", s, id, role)[0]).toMatchObject({ name: "Relecteur", role: "r", harness: "opencode", model: "x" });
+    expect(T.addAgent([], "codex", s, id, { ...role, advised: undefined })[0]).toMatchObject({ role: "r", harness: "codex" });
     expect(T.addAgent([], "codex", settings())[0].id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
@@ -385,6 +400,8 @@ describe("dupliquables et sous-agents", () => {
   it("donne le libellé de rôle", () => {
     expect(T.agentRole(list, list[2])).toBe("sous-agent de a");
     expect(T.agentRole(list, ag("t", { spawnedBy: "parti" }))).toBe("sous-agent de parti");
+    expect(T.agentRole(list, ag("t", { spawnedBy: "flux:tournoi-k" }))).toBe("dans un tournoi");
+    expect(T.agentRole(list, ag("t", { spawnedBy: "flux:9" }))).toBe("créé par un flux");
     expect(T.agentRole(list, ag("t", { spawnedBy: "a", duplicable: true }))).toBe("sous-agent de a");
     const noms = [ag("a", { name: "Alice" }), ag("b", { name: "Bob" })];
     expect(T.agentRole(noms, ag("t", { spawnedBy: "b" }))).toBe("sous-agent de Bob");

@@ -85,7 +85,8 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   ou une question d'un flux (voir [flux.md](flux.md)) ;
 - une autre clé est refusée (« Clé inconnue dans le manifeste : « x ». Clés
   possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers,
-  fichiersEcrits, apercu, navigateur, code, qualite, flux, editeurFlux. »), pour
+  fichiersEcrits, apercu, navigateur, code, qualite, equipe, tournoi, flux,
+  editeurFlux. »), pour
   qu'une faute de frappe ne passe pas inaperçue.
 
 ## 2. Rendu et isolement

@@ -240,6 +240,7 @@ impl Chat {
         let options = container::RunOptions {
             project: inner.project_id.clone(),
             volumes: container::volumes(moteur.kind, &mounts, container::selinux_enabled()),
+            read_only: false,
             cpus: limites.cpus,
             memory: limites.memory,
             network,

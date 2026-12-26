@@ -17,6 +17,7 @@ pub mod acp;
 pub mod catalog;
 pub mod connexion;
 pub mod container;
+pub mod depense;
 pub mod detect;
 pub mod local;
 pub mod session;
@@ -30,6 +31,7 @@ use tokio::sync::RwLock;
 
 pub use acp::{AcpCommand, Choice, ConfigOption, Handshake};
 pub use catalog::{AgentSpec, CATALOG, ContainerRecipe, LOCAL_SERVERS, Launch, LocalServerSpec};
+pub use depense::{Depense, Jetons, Limite};
 pub use local::LocalServer;
 pub use session::{
     Block, Compaction, CompactionStatus, Event, PermissionRequest, Session, SessionConfig,

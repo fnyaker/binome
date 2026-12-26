@@ -10,10 +10,10 @@ use binome_core::ActorKind;
 use binome_core::fichiers::{Chemin, Racine};
 use binome_core::protocol::Activity;
 use binome_store::folders::{self, Checked, Forbidden, mount_point};
-use binome_store::{ProjectInfo, Store};
+use binome_store::{ProjectAgent, ProjectInfo, Store};
 use tokio::sync::broadcast;
 
-use super::{Chat, MAIN_CHANNEL, SessionKey};
+use super::{Chat, Inner, MAIN_CHANNEL, SessionKey};
 use crate::code::{Code, EnTour, Reglages};
 use crate::fichiers::Racines;
 use crate::room::{ENGINE_CONN, Outgoing};
@@ -106,6 +106,7 @@ fn reglages(store: &Store, agents: &Agents, project_id: &str) -> Result<Reglages
         racines: Racines::nouvelles(&travail, &dossiers)?,
         limite: u64::from(effectif.code_history) * MO,
         refus: refus.map(String::from),
+        reserve: effectif.reserve_minutes,
     })
 }
 
@@ -206,6 +207,25 @@ fn traduire(cle: &SessionKey, bruts: &[String]) -> Vec<String> {
         }
     }
     out
+}
+
+impl Inner {
+    /// Dit dans le fil qu'un agent vient d'écrire dans un fichier qu'un autre
+    /// a réservé (voir `docs/reserves.md`).
+    pub(super) fn signaler_ecritures(self: &Arc<Self>, agent: &ProjectAgent, event: &Event) {
+        let Event::Activity(Activity::Tool {
+            files, category, ..
+        }) = event
+        else {
+            return;
+        };
+        if files.is_empty() || !peut_ecrire(category.as_deref()) {
+            return;
+        }
+        for dit in self.code.a_ecrit((&agent.id, &agent.name), files) {
+            self.post_system(&mut self.state.lock().unwrap(), &dit);
+        }
+    }
 }
 
 impl Chat {

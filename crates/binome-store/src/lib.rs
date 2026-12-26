@@ -30,6 +30,7 @@ pub mod apercus;
 pub mod bus;
 pub mod cartes;
 pub mod coffre;
+pub mod conso;
 pub mod contexte;
 pub mod dictees;
 pub mod flux;
@@ -41,7 +42,9 @@ pub mod modeles;
 pub mod passations;
 pub mod qualite;
 pub mod reseau;
+pub mod roles;
 pub mod sauvegardes;
+pub mod secours;
 pub mod serveurs_mcp;
 pub mod settings;
 pub mod versions;
@@ -102,6 +105,9 @@ pub struct ProjectInfo {
     /// Agents du projet ; le premier est l'agent par défaut.
     #[serde(default)]
     pub agents: Vec<ProjectAgent>,
+    /// Les agents en pause, par id (voir `docs/pannes.md`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub pauses: std::collections::BTreeMap<String, binome_core::protocol::Pause>,
     /// Les réglages que le projet remplace (mode d'écriture, conteneurs,
     /// limites, approbations…), rangés à plat (voir `docs/securite.md`).
     #[serde(flatten)]
@@ -197,6 +203,7 @@ impl Store {
             name: name.to_string(),
             created_at: now.clone(),
             updated_at: now,
+            pauses: Default::default(),
             agents: Vec::new(),
             overrides: Overrides::default(),
             archived: false,
@@ -1734,6 +1741,7 @@ mod tests {
             harness: "opencode".into(),
             model: Some("qwen".into()),
             effort: None,
+            role: None,
             duplicable: true,
             spawned_by: None,
             based_on: None,

@@ -147,13 +147,13 @@ export function lireNombre(texte: string, cle: keyof typeof BORNES): number | nu
   return Number.isInteger(n) && BORNES[cle](n) ? n : undefined;
 }
 
-const RAISONS = { threshold: "seuil atteint", command: "à ta demande", harness: "compacté seul par le harness" };
+const RAISONS = { threshold: "seuil atteint", command: "à ta demande", harness: "compacté seul par le harness", snapshot: "instantané" };
 const VOIES = { harness: "/compact du harness", session: "session neuve" };
 
 /** Une ligne qui décrit un résumé de passation. */
 export function libelleHandoff(h: Pick<Handoff, "reason" | "way" | "used" | "max">): string {
   const parts = [RAISONS[h.reason]];
-  if (h.reason !== "harness") parts.push(VOIES[h.way]);
+  if (h.reason !== "harness" && h.reason !== "snapshot") parts.push(VOIES[h.way]);
   parts.push(`${jetons(h.used)}${h.max === null ? "" : ` / ${jetons(h.max)}`} jetons`);
   return parts.join(" · ");
 }

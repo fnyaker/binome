@@ -5,17 +5,21 @@ import { For, type JSX, Show, createEffect, createMemo, createSignal } from "sol
 
 import { apercuDe } from "../apercu";
 import { estCode } from "../code";
+import { estEquipe } from "../equipe";
+import { estTournoi } from "../tournoi";
 import { estDesFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
 import { estQualite } from "../qualite";
 import { iconeDe, listeCartes, voisines } from "../cartes/liste";
-import type { AgentNomme } from "../notifier";
+import type { ProjectAgent } from "../api";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
 import ApercuVue from "./ApercuVue";
 import CodeVue from "./CodeVue";
 import CarteVue from "./CarteVue";
 import Chemin from "./Chemin";
+import EquipeVue from "./EquipeVue";
+import TournoiVue from "./TournoiVue";
 import NavigateurVue from "./NavigateurVue";
 import QualiteVue from "./QualiteVue";
 import EditeurCarte from "./EditeurCarte";
@@ -33,7 +37,7 @@ export default function CartesTelephone(props: {
   ouverte: string | null;
   onOuvrir: (id: string) => void;
   onFermer: () => void;
-  agents: AgentNomme[];
+  agents: ProjectAgent[];
 }) {
   const { sync } = props;
   const st = sync.state;
@@ -117,7 +121,7 @@ export default function CartesTelephone(props: {
   );
 }
 
-function Contenu(props: { sync: ProjectSync; id: string; agents: AgentNomme[] }) {
+function Contenu(props: { sync: ProjectSync; id: string; agents: ProjectAgent[] }) {
   const { sync } = props;
   const el = () => sync.state.elements[props.id];
   const [modeles, relireModeles] = creerListeModeles(sync);
@@ -168,6 +172,8 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: AgentNomme[] })
                 when={!estCode(el())}
                 fallback={<CodeVue sync={sync} id={props.id} agents={props.agents} entete={entete} onReglages={reglages} />}
               >
+              <Show when={!estEquipe(el())} fallback={<EquipeVue sync={sync} id={props.id} agents={props.agents} entete={entete} />}>
+              <Show when={!estTournoi(el())} fallback={<TournoiVue sync={sync} id={props.id} agents={props.agents} entete={entete} />}>
               <Show when={!estDesFlux(el())} fallback={<CarteDesFlux sync={sync} id={props.id} agents={props.agents} entete={entete} />}>
                 <CarteVue
                   sync={sync}
@@ -177,6 +183,8 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: AgentNomme[] })
                   onCode={() => setFenetre("code")}
                   onReglages={reglages}
                 />
+              </Show>
+              </Show>
               </Show>
               </Show>
               </Show>

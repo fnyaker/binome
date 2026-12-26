@@ -14,6 +14,7 @@ import { clavierLibre } from "../saisie";
 import * as S from "../schema";
 import { addAgent, agentRole, choiceName } from "../settings";
 import { carteCode } from "../code";
+import { carteEquipe } from "../equipe";
 import { liaisonDe } from "../liaisonCode";
 import { autour, placeLibre } from "../place";
 import { regrouper } from "../quand";
@@ -29,6 +30,8 @@ import JournalAudit from "./JournalAudit";
 import CartesTelephone from "./CartesTelephone";
 import ChatPanel, { AvisCard, PermissionCard } from "./ChatPanel";
 import { ContexteDialog, JaugeContexte } from "./ContexteAgent";
+import { roleDe } from "../roles";
+import { BoutonPause, RepriseAgent } from "./RepriseAgent";
 import Canvas from "./Canvas";
 import AttentesFlux from "./flux/Attentes";
 import DocEditor from "./DocEditor";
@@ -106,9 +109,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
   // La carte Code : le fil y ouvre des fichiers, elle joint des passages au fil.
-  const poserCode = async () => {
-    const m = (await api.modeles.lister(props.projectId)).find((m) => m.niveau === "livre" && m.id === "code");
-    if (!m) throw new Error("Ce moteur n'a pas la carte Code.");
+  const poserLivre = async (modele: string, nom: string) => {
+    const m = (await api.modeles.lister(props.projectId)).find((m) => m.niveau === "livre" && m.id === modele);
+    if (!m) throw new Error(`Ce moteur n'a pas la carte ${nom}.`);
     const canevas = currentCanvas();
     const boites = Object.values(st.elements).filter((e) => e.canvas === canevas);
     const taille = { w: m.largeur, h: m.hauteur };
@@ -118,13 +121,13 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     await sync.pose(elements);
     return elements[0];
   };
-  const [echecCode, setEchecCode] = createSignal<string | null>(null);
+  const [echecCode, setEchecCode] = createSignal<{ titre: string; texte: string } | null>(null);
   let poseEnCours = false;
   const ouvrirCode = async (chemin: string, lignes?: { de: number; a: number }) => {
     if (poseEnCours) return;
     poseEnCours = true;
     try {
-      const id = carteCode(st.elements, currentCanvas()) ?? (await poserCode());
+      const id = carteCode(st.elements, currentCanvas()) ?? (await poserLivre("code", "Code"));
       setCanvas(st.elements[id].canvas);
       liaison.montrer(id, chemin, lignes);
       if (etroite()) {
@@ -132,7 +135,22 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         if (ouvert("carte") !== id) couches.ouvrir({ sorte: "carte", id });
       } else setVise((v) => ({ n: (v?.n ?? 0) + 1, id }));
     } catch (e) {
-      setEchecCode((e as Error).message);
+      setEchecCode({ titre: "Le fichier ne s'ouvre pas", texte: (e as Error).message });
+    } finally {
+      poseEnCours = false;
+    }
+  };
+  /** La carte Équipe : elle s'ouvre, ou se pose d'abord. */
+  const ouvrirEquipe = async () => {
+    if (poseEnCours) return;
+    poseEnCours = true;
+    try {
+      const id = carteEquipe(st.elements, currentCanvas()) ?? (await poserLivre("equipe", "Équipe"));
+      const ouvrir = () => voirApercu({ canevas: st.elements[id].canvas, carte: id });
+      if (panneau()) couches.fermer(ouvrir);
+      else ouvrir();
+    } catch (e) {
+      setEchecCode({ titre: "La carte Équipe ne s'ouvre pas", texte: (e as Error).message });
     } finally {
       poseEnCours = false;
     }
@@ -221,7 +239,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   onCleanup(() => definirAccents({ projet: null }));
   const [discovery] = createResource(api.harnesses);
   // Le réseau des cartes des canevas qui ne le règlent pas : projet, sinon application.
-  const [reglages] = createResource(() => api.settings().catch(() => null));
+  const [reglages, { refetch: relireReglages }] = createResource(() => api.settings().catch(() => null));
   const reseauDefaut = () => info()?.cardNetwork ?? reglages()?.cardNetwork ?? "ask";
   const harnessOf = (id: string) => discovery()?.harnesses.find((h) => h.id === id);
   /** Pourquoi un harness ne répond pas : dit sur la ligne de ses agents. */
@@ -469,9 +487,11 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                     <Show when={agentRole(info()?.agents ?? [], a)}>
                       {(role) => <span classList={{ subagent: !!a.spawnedBy, duplicable: !a.spawnedBy }}>{role()}</span>}
                     </Show>
+                    <BoutonPause projectId={sync.projectId} agentId={a.id} nom={a.name} pause={!!sync.chat().pauses[a.id]} />
                   </span>
                   <span class="muted small">
                     {[
+                      roleDe(reglages()?.roles ?? [], a.role)?.name,
                       harnessName(a.harness),
                       choiceName(harnessOf(a.harness), "model", a.model),
                       choiceName(harnessOf(a.harness), "thought_level", a.effort),
@@ -483,6 +503,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                   <Show when={harnessEnPanne(a.harness)}>
                     {(cause) => <span class="error small">{cause()}</span>}
                   </Show>
+                  <RepriseAgent projectId={sync.projectId} agentId={a.id} nom={a.name} chat={sync.chat()} sansBouton />
                   <JaugeContexte
                     agentId={a.id}
                     name={a.name}
@@ -497,6 +518,10 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
               )}
             </For>
           </ul>
+          <button class="equipe-ouvrir petit" onClick={() => void ouvrirEquipe()}>
+            <Icone nom="equipe" taille={15} />
+            Équipe et coûts
+          </button>
 
           <h3>Présents</h3>
           <ul class="peers">
@@ -589,7 +614,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       </Show>
 
       <Show when={dialog() === "settings"}>
-        <SettingsDialog onClose={() => setDialog(null)} />
+        <SettingsDialog onClose={() => (setDialog(null), void relireReglages())} />
       </Show>
       <Show when={dialog() === "project" && info()}>
         <ProjectSettingsDialog
@@ -620,9 +645,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         )}
       </Show>
       <Show when={echecCode()} keyed>
-        {(texte) => (
+        {(echec) => (
           <Modal
-            title="Le fichier ne s'ouvre pas"
+            title={echec.titre}
             onClose={() => setEchecCode(null)}
             pied={
               <button autofocus onClick={() => setEchecCode(null)}>
@@ -630,7 +655,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
               </button>
             }
           >
-            <p class="doc-suppression">{texte}</p>
+            <p class="doc-suppression">{echec.texte}</p>
           </Modal>
         )}
       </Show>

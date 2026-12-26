@@ -55,7 +55,8 @@ commencer : un flux vide, un modèle livré, un flux gardé pour tous les projet
 
 Modèles livrés : écrire puis critiquer, avis croisés, tester puis corriger,
 relire les réponses d'un agent, relire avant l'envoi de code, un autre regard (un
-agent testeur, voir [qualite.md](qualite.md) § 5), point du matin.
+agent testeur, voir [qualite.md](qualite.md) § 5), point du matin, départager (le
+juge d'un tournoi, [tournoi.md](tournoi.md)).
 
 « Garder pour tous les projets » (menu du flux) en fait un modèle personnel, que
 chaque projet peut copier.

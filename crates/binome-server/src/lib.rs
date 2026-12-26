@@ -55,6 +55,7 @@ pub(crate) mod sauvegardes;
 mod security;
 mod serveurs_essai;
 mod surveillance;
+mod tournois;
 mod voix;
 mod ws;
 
@@ -68,7 +69,7 @@ use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router, middleware};
 use binome_agents::Agents;
 use binome_store::folders::{self, Forbidden, Listing};
@@ -337,6 +338,8 @@ impl AppState {
                 room.fermer_navigateurs();
             }
             room.chat().refresh_agents();
+            room.chat().revoir_les_freins();
+            room.revoir_les_files();
         }
     }
 
@@ -399,6 +402,14 @@ pub fn router(state: AppState) -> Router {
         .route("/api/harnesses/{id}/connect", post(connect_agent))
         .route("/api/folders", get(list_folders))
         .route("/api/emergency-stop", post(emergency_stop))
+        .route(
+            "/api/projects/{id}/agents/{agent}/pause",
+            post(pauser_agent),
+        )
+        .route(
+            "/api/projects/{id}/agents/{agent}/premier-modele",
+            post(premier_modele),
+        )
         .route("/api/serveurs-mcp/essai", post(serveurs_essai::essayer))
         .route("/api/voix", get(voix::status))
         .route("/api/voix/scan", post(voix::scan))
@@ -416,6 +427,16 @@ pub fn router(state: AppState) -> Router {
         .route("/api/projects/{id}/mcp", post(mcp_endpoint))
         .route("/api/projects/{id}/audit", get(audit))
         .route("/api/projects/{id}/handoffs", get(handoffs))
+        .route(
+            "/api/projects/{id}/handoffs/{passation}/repartir",
+            post(repartir),
+        )
+        .route("/api/projects/{id}/couts", get(couts))
+        .route("/api/projects/{id}/agents/{agent}", delete(tuer_agent))
+        .route(
+            "/api/projects/{id}/agents/{agent}/instantane",
+            post(instantane),
+        )
         .route("/api/network-lists", get(network_lists))
         .route(
             "/api/cartes/manifeste",
@@ -648,6 +669,7 @@ pub fn router(state: AppState) -> Router {
             put(acces::api::permettre).delete(acces::api::revoquer),
         )
         .merge(code::api::routes())
+        .merge(tournois::routes())
         .merge(depot::api::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route("/ws/voix/{id}", get(conversation::ouvrir))
@@ -847,6 +869,8 @@ async fn project_settings(
     let archiving = body.archived && !current.archived;
     let info = s.store().update_project(&id, |p| {
         p.agents = body.agents;
+        p.pauses
+            .retain(|id, _| p.agents.iter().any(|a| &a.id == id));
         p.overrides = body.overrides;
         p.archived = body.archived;
         p.accent = body.accent;
@@ -856,6 +880,101 @@ async fn project_settings(
     })?;
     s.agents_changed(&id, archiving);
     Ok(Json(info))
+}
+
+/// Garde un instantané d'un agent (`docs/contexte.md`).
+async fn instantane(
+    State(s): State<AppState>,
+    Path((id, agent)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    let room = s.room_prete(&id).await?;
+    room.chat()
+        .instantane(&agent)
+        .map_err(ApiError::BadRequest)?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+#[derive(Deserialize)]
+struct Repartir {
+    /// Dans un nouvel agent, au lieu de celui qui a écrit le résumé.
+    #[serde(default)]
+    nouveau: bool,
+}
+
+/// Repart d'un résumé gardé ; rend le nom de l'agent qui en repart.
+async fn repartir(
+    State(s): State<AppState>,
+    Path((id, passation)): Path<(String, String)>,
+    Json(r): Json<Repartir>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let room = s.room_prete(&id).await?;
+    let nom = room
+        .chat()
+        .repartir(&passation, r.nouveau)
+        .map_err(ApiError::BadRequest)?;
+    Ok(Json(serde_json::json!({ "agent": nom })))
+}
+
+#[derive(Deserialize)]
+struct Pauser {
+    pause: bool,
+}
+
+/// Met un agent en pause ou l'en sort (`docs/pannes.md`).
+async fn pauser_agent(
+    State(s): State<AppState>,
+    Path((id, agent)): Path<(String, String)>,
+    Json(p): Json<Pauser>,
+) -> Result<StatusCode, ApiError> {
+    let room = s.room_prete(&id).await?;
+    room.chat()
+        .pauser(&agent, p.pause)
+        .map_err(ApiError::BadRequest)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct ParQui {
+    /// Le nom de l'humain, pour le fil.
+    par: String,
+}
+
+/// L'humain tue un sous-agent.
+async fn tuer_agent(
+    State(s): State<AppState>,
+    Path((id, agent)): Path<(String, String)>,
+    Query(q): Query<ParQui>,
+) -> Result<StatusCode, ApiError> {
+    s.room_prete(&id)
+        .await?
+        .chat()
+        .tuer_sous_agent(&q.par, &agent)
+        .map_err(ApiError::BadRequest)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct PeriodeDesCouts {
+    #[serde(default)]
+    periode: binome_store::conso::Periode,
+}
+
+/// Ce que les agents ont dépensé (`docs/couts.md`).
+async fn couts(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Query(q): Query<PeriodeDesCouts>,
+) -> Result<Json<chat::couts::Couts>, ApiError> {
+    Ok(Json(s.room(&id)?.chat().couts(q.periode)?))
+}
+
+/// Un agent sur un modèle de secours revient au sien.
+async fn premier_modele(
+    State(s): State<AppState>,
+    Path((id, agent)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    s.room(&id)?.chat().premier_modele(&agent);
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]
@@ -914,6 +1033,9 @@ async fn put_settings(
     heritage::CODE_HISTORY
         .verifier(settings.code_history)
         .map_err(ApiError::BadRequest)?;
+    heritage::RESERVE_MINUTES
+        .verifier(settings.reserve_minutes)
+        .map_err(ApiError::BadRequest)?;
     heritage::validate_flows(&settings).map_err(ApiError::BadRequest)?;
     heritage::PREVIEW_PENDING
         .verifier(settings.preview_pending)
@@ -921,6 +1043,9 @@ async fn put_settings(
     heritage::DEFECT_MINUTES
         .verifier(settings.defect_minutes)
         .map_err(ApiError::BadRequest)?;
+    binome_store::secours::validate(&settings).map_err(ApiError::BadRequest)?;
+    binome_store::conso::validate(&settings).map_err(ApiError::BadRequest)?;
+    binome_store::roles::validate(&settings.roles).map_err(ApiError::BadRequest)?;
     binome_core::fichiers::verifier_dossier_depot(&settings.drop_folder)
         .map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_voice(&settings).map_err(ApiError::BadRequest)?;
@@ -944,6 +1069,8 @@ async fn put_settings(
         .map_err(ApiError::BadRequest)?;
     s.store().save_settings(&settings)?;
     s.apply_models_dir(&settings);
+    let ouverts: Vec<_> = s.inner.rooms.lock().unwrap().values().cloned().collect();
+    ouverts.iter().for_each(|r| r.chat().revoir_les_freins());
     s.agents().set_disabled(settings.disabled_harnesses()).await;
     let agents = s.agents().clone();
     tokio::spawn(async move { agents.connect_idle().await });

@@ -37,6 +37,10 @@ const APPLICATION: Rubrique[] = [
       { nom: "Harness", mots: "modèle effort contexte max compacter détection par défaut claude codex opencode" },
       { nom: "Consigne des agents", mots: "prompt instructions façon de travailler règles" },
       { nom: "Dossier de travail des agents", mots: "copie séparée worktree isoler parallèle" },
+      { nom: "Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais)", mots: "verrou réservation cadenas" },
+      { nom: "Relances d'un harness qui plante", mots: "panne erreur arrêt" },
+      { nom: "Modèles de secours", mots: "repli limite panne remplacer fallback" },
+      { nom: "Retour au premier modèle (minutes, 0 : à la demande)", mots: "repli secours" },
       { nom: "Échanges entre agents avant pause", mots: "relais garde-fou" },
       { nom: "Sous-agents par agent" },
       { nom: "Délai des observations (ms)" },
@@ -45,6 +49,18 @@ const APPLICATION: Rubrique[] = [
       { nom: "Versions montrées en attente de ton avis", mots: "aperçu file limite" },
       { nom: "Te demander avant de retirer ou changer un test", mots: "qualité garde affaiblir supprimer" },
       { nom: "Minutes données à éprouver les tests d'une bonne version", mots: "qualité défauts mutation" },
+    ],
+  },
+  { id: "roles", nom: "Rôles", icone: "role", reglages: [{ nom: "Rôles", mots: "architecte relecteur testeur avocat consigne lecture seule modèle conseillé prompt" }] },
+  {
+    id: "couts",
+    nom: "Coûts",
+    icone: "tableau",
+    reglages: [
+      { nom: "Budget", mots: "plafond dépense dollars jetons durée limite prix" },
+      { nom: "Prévenir à partir de ($, 0 : jamais)", mots: "alerte montant dépense" },
+      { nom: "Mode économie à partir de (% de l'abonnement, 0 : jamais)", mots: "limite quota épuisé pause" },
+      { nom: "Reprendre seul au renouvellement de l'abonnement", mots: "économie quota" },
     ],
   },
   {
@@ -171,7 +187,7 @@ export const RUBRIQUES_PROJET: Rubrique[] = [
     id: "agents",
     nom: "Agents",
     icone: "agent",
-    reglages: [{ nom: "Agents du projet", mots: "nom modèle effort contexte compacter dupliquable dossiers défaut ajouter retirer harness" }],
+    reglages: [{ nom: "Agents du projet", mots: "nom rôle modèle effort contexte compacter dupliquable dossiers défaut ajouter retirer harness" }],
   },
   { id: "comportement", nom: "Comportement", icone: "reglages", reglages: REGLAGES.map((r) => ({ nom: r.libelle, mots: "hériter remplacer" })) },
   {
