@@ -36,6 +36,12 @@ test("une tâche va à l'agent libre, qui la rend et prend la suivante", async (
   await champ.press("Enter");
   await expect(colonne("À faire").locator(".tache")).toHaveText(["Second essai"]);
 
+  // Le fil dit la tâche ; ce que la carte explique à l'agent se déplie.
+  const consigne = page.locator(".system-text details").first();
+  await expect(consigne.getByText(/appelle finir_tache/)).toBeHidden();
+  await consigne.locator("summary").click();
+  await expect(consigne.getByText(/appelle finir_tache/)).toBeVisible();
+
   // L'humain lui répond, et il la rend.
   const saisie = page.locator(".chat-panel textarea").first();
   await saisie.fill('outil:json finir_tache {"resultat":"Tout marche."}');

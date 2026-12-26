@@ -484,12 +484,12 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                   <span class="agent-ligne">
                     <span class="dot agent" aria-hidden="true" style={{ background: actorColor(a.id) }} />
                     <span class="agent-name">{a.name}</span>
-                    <Show when={agentRole(info()?.agents ?? [], a)}>
-                      {(role) => <span classList={{ subagent: !!a.spawnedBy, duplicable: !a.spawnedBy }}>{role()}</span>}
-                    </Show>
                     <BoutonPause projectId={sync.projectId} agentId={a.id} nom={a.name} pause={!!sync.chat().pauses[a.id]} />
                   </span>
                   <span class="muted small">
+                    <Show when={agentRole(info()?.agents ?? [], a)}>
+                      {(role) => <><span classList={{ subagent: !!a.spawnedBy, duplicable: !a.spawnedBy }}>{role()}</span> · </>}
+                    </Show>
                     {[
                       roleDe(reglages()?.roles ?? [], a.role)?.name,
                       harnessName(a.harness),

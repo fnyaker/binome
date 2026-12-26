@@ -72,7 +72,7 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
       pied={
         <>
           <Show when={fait()}>
-            <p class="small" role="status">
+            <p class="pied-etat small" role="status">
               {fait()}
             </p>
           </Show>
