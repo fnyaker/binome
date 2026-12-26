@@ -638,3 +638,29 @@ describe("cartes", () => {
     expect(init.signal).toBe(signal);
   });
 });
+
+describe("les gestes sur les agents et les tournois", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("chacun part à son adresse, avec ce qu'il demande", async () => {
+    const fetch = vi.fn(async () => new Response('{"agent":"B"}', { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const p = { consigne: "x", coureurs: [], juge: "", seul: false };
+    await api.pauserAgent("p", "a", true);
+    await api.premierModele("p", "a");
+    await api.instantane("p", "a");
+    await expect(api.repartir("p", "h", true)).resolves.toEqual({ agent: "B" });
+    await api.tournoi.lancer("p", "k/1", p);
+    await api.tournoi.arreter("p", "k");
+    await api.tournoi.choisir("p", "k", "c", "sceau");
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map(([url, o]) => [o.method, url, o.body && JSON.parse(o.body as string)])).toEqual([
+      ["POST", "/api/projects/p/agents/a/pause", { pause: true }],
+      ["POST", "/api/projects/p/agents/a/premier-modele", undefined],
+      ["POST", "/api/projects/p/agents/a/instantane", undefined],
+      ["POST", "/api/projects/p/handoffs/h/repartir", { nouveau: true }],
+      ["POST", "/api/projects/p/tournois/k%2F1", p],
+      ["DELETE", "/api/projects/p/tournois/k", undefined],
+      ["POST", "/api/projects/p/tournois/k/choisir", { coureur: "c", sceau: "sceau" }],
+    ]);
+  });
+});

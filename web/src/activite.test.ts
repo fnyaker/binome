@@ -74,6 +74,8 @@ describe("pause et modèle de secours", () => {
     const [a, b] = enCeMoment(agents, chat);
     expect(a.quoi).toBe("boum");
     expect(b).toMatchObject({ quoi: "prêt", pause: false, secours: null });
+    const part = { ...emptyChat(), agents: { a1: { state: "starting" as const, detail: null } }, pauses: { a1: "human" as const } };
+    expect(enCeMoment(agents, part)[0].quoi).not.toBe("en pause");
   });
 });
 

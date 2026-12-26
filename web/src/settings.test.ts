@@ -163,6 +163,7 @@ describe("agents d'un projet", () => {
     // Le modèle conseillé vaut pour son harness, pas pour un autre.
     expect(T.addAgent([], "codex", s, id, role)[0]).toMatchObject({ name: "Relecteur", role: "r", harness: "codex", model: "m" });
     expect(T.addAgent([], "opencode", s, id, role)[0]).toMatchObject({ name: "Relecteur", role: "r", harness: "opencode", model: "x" });
+    expect(T.addAgent([], "codex", s, id, { ...role, advised: undefined })[0]).toMatchObject({ role: "r", harness: "codex" });
     expect(T.addAgent([], "codex", settings())[0].id).toMatch(/^[0-9a-f-]{36}$/);
   });
 

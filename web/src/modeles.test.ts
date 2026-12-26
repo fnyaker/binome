@@ -70,6 +70,8 @@ describe("modèles de cartes", () => {
     expect(montre(role, champs, { regle: "agent" })).toBe(false);
     expect(montre(role, champs, {}), "le défaut compte").toBe(false);
     expect(montre(role, [role], { regle: "file" })).toBe(false);
+    expect(montre(role, [role, regle], { role: "file" }), "l'autre champ, où qu'il soit").toBe(false);
+    expect(montre(role, [role, regle], { regle: "file" })).toBe(true);
   });
 
   it("déplace une ligne d'un cran, sans sortir de la liste", () => {
