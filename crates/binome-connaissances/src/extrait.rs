@@ -40,6 +40,8 @@ pub fn extraire(texte: &str, cherches: &[String]) -> Extrait {
     // Les blancs se réunissent : un extrait tient sur quelques lignes.
     let net: Vec<char> = texte
         .split_whitespace()
+        // La marque d'un titre Markdown n'apprend rien.
+        .filter(|m| !m.trim_start_matches('#').is_empty())
         .collect::<Vec<_>>()
         .join(" ")
         .chars()
@@ -96,6 +98,11 @@ mod tests {
         assert_eq!(e.texte, "Le Moteur 🚲 chauffe : motéurs");
         assert_eq!(marques(&e), ["Moteur", "motéurs"]);
         assert_eq!(extraire("", &c(&["a"])), Extrait::default());
+        let e = extraire("## Un titre\n#hors #", &c(&["titre"]));
+        assert_eq!(
+            (e.texte.as_str(), marques(&e)),
+            ("Un titre #hors", vec!["titre".into()])
+        );
     }
 
     #[test]
