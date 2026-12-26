@@ -10,15 +10,15 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// Un PDF plus gros ne se lit pas.
-pub(super) const MAX_PDF: u64 = 50 * 1024 * 1024;
+pub(super) const MAX_PDF: u64 = 50 << 20;
 /// La sous-commande de `binome`.
 const COMMANDE: &str = "texte-pdf";
 /// Le temps d'un PDF, et celui de calcul que le système lui laisse.
 const DELAI: Duration = Duration::from_secs(60);
 /// La mémoire du processus.
-const MEMOIRE: u64 = 2 * 1024 * 1024 * 1024;
+const MEMOIRE: u64 = 2 << 30;
 /// Le texte rendu, au plus : au-delà, le PDF est tenu pour piégé.
-const MAX_TEXTE: u64 = 32 * 1024 * 1024;
+const MAX_TEXTE: u64 = 32 << 20;
 const PAS: Duration = Duration::from_millis(20);
 
 /// Le processus à part : lit un PDF sur l'entrée, écrit ses pages en JSON sur
@@ -31,15 +31,21 @@ pub fn texte_pdf() -> anyhow::Result<()> {
     };
     setrlimit(Resource::As, borne(MEMOIRE))?;
     setrlimit(Resource::Cpu, borne(DELAI.as_secs()))?;
-    let mut octets = Vec::new();
-    std::io::stdin()
-        .take(MAX_PDF + 1)
-        .read_to_end(&mut octets)?;
-    anyhow::ensure!(octets.len() as u64 <= MAX_PDF, "PDF trop gros");
+    let octets = tout_lire(std::io::stdin(), MAX_PDF)?;
     let pages = pdf_extract::extract_text_from_mem_by_pages(&octets)?;
     let mut sortie = std::io::stdout().lock();
     writeln!(sortie, "\n{}", serde_json::to_string(&pages)?)?;
     Ok(())
+}
+
+/// Tout ce que donne `entree`, si cela tient en `max` octets.
+fn tout_lire(entree: impl Read, max: u64) -> anyhow::Result<Vec<u8>> {
+    let mut octets = Vec::new();
+    let mut entree = entree.take(max);
+    entree.read_to_end(&mut octets)?;
+    let reste = entree.into_inner().read(&mut [0])?;
+    anyhow::ensure!(reste == 0, "PDF trop gros");
+    Ok(octets)
 }
 
 /// Arrête le processus quoi qu'il arrive.
@@ -187,6 +193,34 @@ pub(crate) mod tests {
             pages(Path::new("/absent/binome"), ouvert(b""), &|| false),
             None
         );
+    }
+
+    #[test]
+    fn a_pdf_too_big_is_refused_not_cut() {
+        assert_eq!(tout_lire(&b"abc"[..], 3).unwrap(), b"abc");
+        assert_eq!(tout_lire(&b"ab"[..], 3).unwrap(), b"ab");
+        assert!(tout_lire(&b"abcd"[..], 3).is_err());
+    }
+
+    #[test]
+    fn a_stopped_reading_leaves_no_process() {
+        let dossier = tempfile::tempdir().unwrap();
+        let note = dossier.path().join("pid");
+        // Le processus dit son numéro, puis tarde ; on l'arrête à ce moment.
+        let script = format!(
+            "echo $$ > '{0}.t'; mv '{0}.t' '{0}'; exec sleep 60",
+            note.display()
+        );
+        let lu = lire(
+            Command::new("sh").args(["-c", &script]),
+            ouvert(b""),
+            Duration::from_secs(30),
+            1000,
+            &|| note.exists(),
+        );
+        assert_eq!(lu, None);
+        let pid = std::fs::read_to_string(note).unwrap();
+        assert!(!Path::new("/proc").join(pid.trim()).exists());
     }
 
     #[test]

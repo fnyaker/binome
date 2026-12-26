@@ -44,17 +44,21 @@ pub struct MoteurSens {
     repos: Duration,
 }
 
-#[cfg(feature = "granite")]
 fn charger(dossier: &Path) -> Result<Box<dyn Sens>, String> {
-    use binome_connaissances::granite::Granite;
-    Granite::charger(dossier)
+    #[cfg(feature = "granite")]
+    return binome_connaissances::granite::Granite::charger(dossier)
         .map(|g| Box::new(g) as Box<dyn Sens>)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string());
+    #[cfg(not(feature = "granite"))]
+    Err(format!(
+        "Binome a été compilé sans la fonction « granite » : {} ne se lit pas",
+        dossier.display()
+    ))
 }
 
-#[cfg(not(feature = "granite"))]
-fn charger(_: &Path) -> Result<Box<dyn Sens>, String> {
-    Err("Binome a été compilé sans la fonction « granite »".into())
+/// La moitié des cœurs : le reste de l'ordinateur continue de répondre.
+fn fils_de_fond(coeurs: usize) -> usize {
+    (coeurs / 2).max(1)
 }
 
 /// La mémoire du modèle, libérée par morceaux, resterait à Binome : 400 Mo
@@ -124,7 +128,7 @@ impl MoteurSens {
         let fond = self.fond.get_or_init(|| {
             let coeurs = std::thread::available_parallelism().map_or(1, usize::from);
             let fils = ThreadPoolBuilder::new()
-                .num_threads((coeurs / 2).max(1))
+                .num_threads(fils_de_fond(coeurs))
                 .thread_name(|_| "binome-sens".into())
                 .start_handler(|_| super::ouvrier::passer_apres_les_autres());
             fils.build().ok()
@@ -240,6 +244,48 @@ mod tests {
             repos,
         );
         (charges, m)
+    }
+
+    #[test]
+    fn the_passages_take_half_the_cores() {
+        let fils = [1, 2, 4, 8].map(fils_de_fond);
+        assert_eq!(fils, [1, 1, 2, 4]);
+    }
+
+    /// La mémoire que ce processus occupe vraiment, en octets.
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    fn occupe() -> usize {
+        let etat = fs::read_to_string("/proc/self/status").unwrap();
+        let ligne = etat.lines().find_map(|l| l.strip_prefix("VmRSS:"));
+        let kio = ligne.unwrap().trim().trim_end_matches(" kB");
+        kio.parse::<usize>().unwrap() * 1024
+    }
+
+    /// Libère 128 Mio par morceaux de 1 Kio, sauf un sur 64 : ce qui reste
+    /// empêche glibc de tout rendre de lui-même. Dit ce que le système reprend.
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    fn rendus() -> usize {
+        let mut morceaux: Vec<Option<Box<[u8]>>> = (0..128 * 1024)
+            .map(|_| Some(vec![1u8; 1024].into_boxed_slice()))
+            .collect();
+        for (i, m) in morceaux.iter_mut().enumerate() {
+            if i % 64 != 0 {
+                *m = None;
+            }
+        }
+        let avant = occupe();
+        rendre_au_systeme();
+        let rendus = avant.saturating_sub(occupe());
+        assert_eq!(morceaux.iter().flatten().count(), 2048);
+        rendus
+    }
+
+    #[test]
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    fn freed_pieces_go_back_to_the_system() {
+        // Un autre test du même processus peut les rendre avant celui-ci : une
+        // fois sur plusieurs suffit.
+        assert!((0..8).any(|_| rendus() > 64 << 20));
     }
 
     #[test]
