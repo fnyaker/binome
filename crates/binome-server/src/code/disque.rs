@@ -186,12 +186,12 @@ fn est_executable(m: Mode) -> bool {
 /// Ces droits, avec ou sans « exécutable » : pour ceux qui peuvent lire.
 fn avec_execution(m: Mode, executable: bool) -> Mode {
     let lecture = m.as_raw_mode() & 0o444;
-    let sans = m.as_raw_mode() & 0o666;
-    Mode::from_raw_mode(if executable {
-        sans | lecture >> 2
+    let sans = Mode::from_raw_mode(m.as_raw_mode() & 0o666);
+    if executable {
+        sans.union(Mode::from_raw_mode(lecture >> 2))
     } else {
         sans
-    })
+    }
 }
 
 /// Ce qu'il y a à la place d'un fichier.
