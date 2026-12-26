@@ -155,7 +155,7 @@ impl Room {
     /// L'humain le demande.
     pub(super) fn eprouver(&self, id: &str) -> Result<(), String> {
         let regle = self.chat().effective_project().map(|p| p.defect_minutes);
-        let minutes = regle.filter(|m| *m > 0).unwrap_or(DEFECT_MINUTES.defaut);
+        let minutes = regle.filter(|m| *m != 0).unwrap_or(DEFECT_MINUTES.defaut);
         self.lancer_detection(id, minutes, false)
     }
 

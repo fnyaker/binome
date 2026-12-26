@@ -1195,3 +1195,31 @@ async fn an_opinion_after_the_tests_says_it_is_ready_and_a_failed_start_is_told(
     })
     .await;
 }
+
+#[tokio::test]
+async fn a_flow_with_nothing_to_say_stays_silent_and_a_failure_is_told() {
+    let e = sur_le_pc().await;
+    e.regler_apercu(|s| s.preview_tests = binome_store::settings::PreviewTests::Off);
+    e.montree().await;
+    let flux = |nom: &str, code: &str| {
+        json!({ "nom": nom, "noeuds": [
+            { "nom": "Départ", "sorte": "depart", "params": { "declencheurs": [{ "genre": "version_montree" }] } },
+            { "nom": "Travail", "sorte": "script", "params": { "langage": "shell", "code": code } },
+        ], "liens": [{ "de": "Départ", "vers": "Travail" }] })
+    };
+    let muet = e.flux_ajoute(flux("Muet", "true"));
+    e.ok("a1", "demander_avis", json!({})).await;
+    e.attendre_etat_flux(&muet, 0, "reussie").await;
+    e.flux_ajoute(flux("Cassé", "echo perdu; exit 3"));
+    e.ok("a1", "demander_avis", json!({})).await;
+    let h = e
+        .wait_history("l'échec", |h| {
+            texts(h, "Binome")
+                .iter()
+                .any(|t| t.contains("Le flux « Cassé » a échoué."))
+        })
+        .await;
+    for nom in ["Flux « Muet »", "Flux « Cassé »"] {
+        assert_eq!(texts(&h, nom), [""; 0]);
+    }
+}

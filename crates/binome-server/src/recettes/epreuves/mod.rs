@@ -908,6 +908,20 @@ mod tests {
         }
     }
 
+    /// Qui affiche la qualité la relit : elle est écrite avant l'annonce.
+    #[tokio::test]
+    async fn a_new_measure_is_announced() {
+        let d = tempfile::tempdir().unwrap();
+        let salle = salle(d.path());
+        let mut annonces = salle.chat().subscribe().0;
+        let mut v = version("v", None);
+        v.tests.etat = EtatTests::Reussis;
+        v.tests.duree = Some(1.0);
+        salle.mesurer(&v);
+        assert!(annonces.try_recv().is_ok());
+        assert_eq!(salle.chat().store().qualite(&salle.id).mesures.len(), 1);
+    }
+
     /// Une exécution qui ne finit pas toute seule.
     fn sans_fin() -> Arc<Execution> {
         let d = serde_json::from_value(json!({ "commande": "x" })).unwrap();
