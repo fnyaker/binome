@@ -749,6 +749,40 @@ mod tests {
         assert_eq!(etats, [Fini, Echec, Fini, Arrete]);
     }
 
+    #[tokio::test]
+    async fn a_card_that_appears_is_cut_only_if_nothing_runs_for_it() {
+        let (_garde, salle) = crate::flux::salle_d_essai();
+        let carte = salle.edit(&Actor::system(), "carte", |d| {
+            let place = (0.0, 0.0, 300.0, 200.0);
+            let racine = binome_core::schema::ROOT_CANVAS;
+            cartes::creer(
+                d,
+                racine,
+                place,
+                "T",
+                &Default::default(),
+                &Default::default(),
+                None,
+            )
+        });
+        let carte = carte.unwrap();
+        salle.ecrire_tournoi(&carte, "essai", &tournoi()).unwrap();
+        let course = tokio::spawn(std::future::pending::<()>());
+        let place = |c| salle.tournois.0.lock().unwrap().insert(carte.clone(), c);
+        place(course.abort_handle());
+        salle.accorder_tournoi(&carte, false);
+        assert_eq!(salle.tournoi(&carte).unwrap().etat, Etat::Juge);
+        // Remise après une suppression : sa course est partie avec elle.
+        salle.accorder_tournoi(&carte, true);
+        assert!(course.await.unwrap_err().is_cancelled());
+        salle.accorder_tournoi(&carte, false);
+        let t = salle.tournoi(&carte).unwrap();
+        assert_eq!(
+            (t.etat, t.coureurs[3].etat),
+            (Etat::Fini, EtatCoureur::Arrete)
+        );
+    }
+
     #[test]
     fn a_long_answer_is_cut_between_two_letters() {
         assert_eq!(couper("été", 3), "été");
