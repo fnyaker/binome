@@ -16,6 +16,11 @@ Agents et modèles [agents, agent]
   Échanges entre agents avant pause | relais garde-fou
   Sous-agents par agent | 
   Délai des observations (ms) | 
+  Montrer une version avant tous les tests | aperçu avis rapide brouillon
+  Tests complets d'une version montrée | aperçu arrière-plan épreuve copie
+  Versions montrées en attente de ton avis | aperçu file limite
+  Te demander avant de retirer ou changer un test | qualité garde affaiblir supprimer
+  Minutes données à éprouver les tests d'une bonne version | qualité défauts mutation
 Rôles [roles, role]
   Rôles | architecte relecteur testeur avocat consigne lecture seule modèle conseillé prompt
 Coûts [couts, tableau]
@@ -120,6 +125,11 @@ Agents et modèles [agents, agent]
   Échanges entre agents avant pause | relais garde-fou
   Sous-agents par agent | 
   Délai des observations (ms) | 
+  Montrer une version avant tous les tests | aperçu avis rapide brouillon
+  Tests complets d'une version montrée | aperçu arrière-plan épreuve copie
+  Versions montrées en attente de ton avis | aperçu file limite
+  Te demander avant de retirer ou changer un test | qualité garde affaiblir supprimer
+  Minutes données à éprouver les tests d'une bonne version | qualité défauts mutation
 Rôles [roles, role]
   Rôles | architecte relecteur testeur avocat consigne lecture seule modèle conseillé prompt
 Coûts [couts, tableau]
@@ -266,6 +276,11 @@ Comportement [comportement, reglages]
   Images par message | hériter remplacer
   Clip : durée (secondes) | hériter remplacer
   Clip : images gardées | hériter remplacer
+  Montrer une version avant tous les tests | hériter remplacer
+  Tests complets d'une version montrée | hériter remplacer
+  Versions montrées en attente de ton avis | hériter remplacer
+  Te demander avant de retirer ou changer un test | hériter remplacer
+  Minutes données à éprouver les tests d'une bonne version | hériter remplacer
   Flux en même temps | hériter remplacer
   Durée d'une étape (minutes) | hériter remplacer
   Durée d'un flux (minutes) | hériter remplacer

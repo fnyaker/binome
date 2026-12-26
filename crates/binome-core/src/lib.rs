@@ -11,6 +11,8 @@
 pub mod bus;
 pub mod cartes;
 pub mod changes;
+pub mod defauts;
+pub mod essais;
 pub mod fichiers;
 pub mod images;
 pub mod memoire;

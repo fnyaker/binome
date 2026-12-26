@@ -1,5 +1,6 @@
 //! Les outils MCP des recettes : `lister_recettes`, `lancer_recette`,
-//! `lire_journal`, `arreter_recette`, `capturer_apercu` et `demander_avis`.
+//! `lire_journal`, `arreter_recette`, `capturer_apercu`, `demander_avis`,
+//! `tester_version` et `noter_bug`.
 //! Les sorties sont courtes, le journal complet se lit à la demande. Voir `docs/apercu.md`.
 
 use std::time::{Duration, Instant};
@@ -7,6 +8,7 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use binome_core::protocol::ApprovalKind;
 use binome_core::recettes::{DEPLOYER, FICHIER, MONTRER};
+use binome_store::apercus::VersionMontree;
 use serde_json::{Value, json};
 
 use super::execution::{Etat, Execution};
@@ -102,12 +104,38 @@ pub(crate) fn tool_list() -> Vec<Value> {
         }),
         json!({
             "name": "demander_avis",
-            "description": "Demande à l'humain son avis sur l'application montrée, dans la carte Aperçu (posée s'il n'y en a pas) : bon, à changer, ou annuler. Vérifie d'abord avec capturer_apercu, puis finis ton tour : la réponse arrive dans le fil.",
+            "description": "Demande à l'humain son avis sur l'application montrée, dans la carte Aperçu (posée s'il n'y en a pas) : bon, à changer, ou annuler. Montre dès que l'essentiel marche, sans attendre les tests complets : Binome lance la recette « tester » derrière, sur une copie figée du code. Vérifie d'abord avec capturer_apercu ; la réponse arrive dans le fil.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "question": { "type": "string", "description": "Ce que tu viens de changer et ce que tu veux savoir, en une phrase." },
-                    "recette": nom
+                    "recette": nom,
+                    "variantes": {
+                        "type": "array", "minItems": 2, "maxItems": 3,
+                        "description": "Quand l'humain veut choisir entre deux ou trois façons de faire : une page de l'application pour chacune (par exemple /?variante=b). Il en garde une.",
+                        "items": { "type": "object", "required": ["nom", "chemin"], "properties": {
+                            "nom": { "type": "string", "description": "Ce qui la distingue, en deux ou trois mots." },
+                            "chemin": { "type": "string" }
+                        } }
+                    }
+                }
+            }
+        }),
+        json!({
+            "name": "tester_version",
+            "description": "Relance les tests complets (la recette « tester ») de la dernière version montrée, en arrière-plan, sur une copie figée du code actuel : après une correction qui ne change pas ce que l'humain voit. demander_avis les lance déjà. Si ces tests sont longs, une recette « tester-vite », qui lit les fichiers changés dans $FICHIERS, passe avant eux.",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
+            "name": "noter_bug",
+            "description": "Après avoir corrigé un bug que les tests avaient laissé passer : le test qui échouait avant ta correction et l'attrape maintenant, et quelle sorte de test aurait dû l'attraper. L'humain le lit dans la carte Qualité.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["test", "genre"],
+                "properties": {
+                    "test": { "type": "string", "description": "Son fichier et son nom." },
+                    "genre": { "enum": ["exemple", "limites", "parcours", "image", "moment", "autre"], "description": "exemple : un cas simple de la demande ; limites : valeur limite, propriété, entrée au hasard ; parcours : bout en bout ; image : aspect ; moment : ordre, délai, choses en même temps." },
+                    "resume": { "type": "string", "description": "Le bug en une phrase, si l'humain ne l'a pas signalé lui-même." }
                 }
             }
         }),
@@ -357,6 +385,29 @@ async fn capturer(
     })
 }
 
+/// Garde l'image d'une version (ou de ses variantes) qui vient d'être montrée, sans faire attendre
+/// l'agent : l'humain la compare à la suivante.
+fn garder_images(s: &AppState, room: &Room, v: &VersionMontree) {
+    let (s, me, nom) = (s.clone(), room.me.clone(), v.recette.clone());
+    let mut pages: Vec<(String, String)> = v
+        .variantes
+        .iter()
+        .map(|x| (x.id.clone(), x.chemin.clone()))
+        .collect();
+    if pages.is_empty() {
+        pages.push((v.id.clone(), "/".into()));
+    }
+    tokio::spawn(async move {
+        for (id, chemin) in pages {
+            let Some(room) = me.upgrade() else { return };
+            // Sans navigateur, ou si l'application s'arrête : pas d'image.
+            if let Ok(p) = photographier(&s, &room, &nom, &chemin, "pc", POSE).await {
+                room.garder_image(&id, &p.capture.png);
+            }
+        }
+    });
+}
+
 /// Répond à l'outil `nom` s'il est d'ici.
 pub(crate) async fn call(
     s: &AppState,
@@ -378,7 +429,15 @@ pub(crate) async fn call(
                 format!("« {nom} » ne tournait pas.")
             }
         }),
-        "demander_avis" => room.demander_avis(agent, args),
+        "demander_avis" => room
+            .demander_avis(agent, args)
+            .await
+            .map(|(texte, version)| {
+                garder_images(s, room, &version);
+                texte
+            }),
+        "tester_version" => room.tester_version(agent).await,
+        "noter_bug" => room.noter_bug(args),
         "capturer_apercu" => return Some(capturer(s, room, ailleurs, args).await),
         _ => return None,
     };

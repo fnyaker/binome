@@ -113,6 +113,20 @@ pub enum KnowledgeModel {
     Off,
 }
 
+/// Quand partent les tests complets d'une version montrée (voir
+/// `docs/apercu.md` § 6).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum PreviewTests {
+    /// Dès qu'elle est montrée, pendant que l'humain regarde.
+    #[default]
+    Now,
+    /// Quand l'humain l'a trouvée bonne.
+    After,
+    /// Jamais.
+    Off,
+}
+
 /// À quel point le micro ouvert retient un son pour de la voix.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -432,6 +446,18 @@ pub struct Settings {
     pub knowledge_citations: bool,
     /// Les agents écrivent dans la mémoire du projet.
     pub agent_memory: bool,
+    /// Les agents montrent une première version avant d'écrire tous les tests
+    /// (voir `docs/apercu.md` § 6).
+    pub preview_first: bool,
+    /// Des tests retirés ou changés attendent l'accord de l'humain (voir
+    /// `docs/qualite.md`).
+    pub tests_guard: bool,
+    /// Minutes données à éprouver les tests d'une bonne version ; 0 : jamais.
+    pub defect_minutes: u32,
+    /// Quand partent les tests complets d'une version montrée.
+    pub preview_tests: PreviewTests,
+    /// Versions montrées que l'humain n'a pas encore vues, au plus.
+    pub preview_pending: u32,
     /// Raccourci qui prend une image du partage d'écran.
     pub capture_shortcut: String,
     /// L'auteur des commits, demandé quand la configuration globale de Git
@@ -600,6 +626,11 @@ impl Default for Settings {
             knowledge_exclude: Vec::new(),
             knowledge_citations: true,
             agent_memory: true,
+            preview_first: true,
+            tests_guard: true,
+            defect_minutes: crate::heritage::DEFECT_MINUTES.defaut,
+            preview_tests: PreviewTests::Now,
+            preview_pending: crate::heritage::PREVIEW_PENDING.defaut,
             capture_shortcut: DEFAULT_CAPTURE_SHORTCUT.into(),
             git_identity: None,
         }

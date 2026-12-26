@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { ConfigOption, Harness, ProjectAgent, Settings } from "./api";
 import * as T from "./settings";
@@ -67,6 +67,11 @@ const settings = (): Settings => ({
   imageMaxCount: 8,
   clipSeconds: 5,
   clipFrames: 4,
+  previewFirst: true,
+  previewTests: "now",
+  previewPending: 1,
+  testsGuard: true,
+  defectMinutes: 5,
   flowLimit: 3,
   flowStepMinutes: 10,
   flowMinutes: 60,
@@ -455,5 +460,47 @@ describe("absenceOption", () => {
     expect(dans({ state: "connecting" })).toBe("Connexion…");
     expect(dans({ state: "failed", message: "x" })).toBe("Injoignable");
     expect(T.absenceOption(h)).toBe("Aucun choix proposé");
+  });
+});
+
+describe("creerRelecture", () => {
+  const attente = <R>() => {
+    let finir!: (r: R) => void;
+    const promesse = new Promise<R>((ok) => (finir = ok));
+    return { promesse, finir };
+  };
+
+  it("pose ce que le moteur a gardé, et rend ce que l'écriture rend", async () => {
+    const r = T.creerRelecture();
+    const poser = vi.fn();
+    expect(await r.pendant(async () => "écrit")).toBe("écrit");
+    await r.relire(async () => "gardé", poser);
+    expect(poser).toHaveBeenCalledExactlyOnceWith("gardé");
+  });
+
+  it("jette une lecture qu'un changement a dépassée, même déjà enregistré", async () => {
+    const r = T.creerRelecture();
+    const poser = vi.fn();
+    const lue = attente<string>();
+    const fin = r.relire(() => lue.promesse, poser);
+    await r.pendant(async () => {});
+    lue.finir("d'avant");
+    await fin;
+    expect(poser).not.toHaveBeenCalled();
+  });
+
+  it("ne lit pas tant qu'un changement est en route, et lit après un refus", async () => {
+    const r = T.creerRelecture();
+    const poser = vi.fn();
+    const lire = vi.fn(async () => "gardé");
+    const envoi = attente<void>();
+    const ecriture = r.pendant(() => envoi.promesse);
+    await r.relire(lire, poser);
+    expect(lire).not.toHaveBeenCalled();
+    envoi.finir();
+    await ecriture;
+    await expect(r.pendant(() => Promise.reject(new Error("refus")))).rejects.toThrow("refus");
+    await r.relire(lire, poser);
+    expect(poser).toHaveBeenCalledExactlyOnceWith("gardé");
   });
 });

@@ -321,7 +321,7 @@ export default function Dessin(props: {
                   </span>
                   <span class="flux-etape-texte">
                     <strong>{n().nom || "Sans nom"}</strong>
-                    <span class="muted small">{resumeEtape(n(), props.titre) || "À régler"}</span>
+                    <span class="muted small">{resumeEtape(n(), props.titre, props.flux.nom) || "À régler"}</span>
                   </span>
                   <Show when={etat()}>{(e) => <span class="flux-etape-etat small">{direEtape(e())}</span>}</Show>
                 </button>

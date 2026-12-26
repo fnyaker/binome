@@ -10,6 +10,7 @@ import { estFichier } from "../fichier";
 import { estCarteFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
 import { iconeModele } from "../modeles";
+import { estQualite } from "../qualite";
 import type { ElementJSON } from "../schema";
 
 export const TYPES: Record<string, string> = { portal: "Sous-canevas", carte: "Carte", note: "Note" };
@@ -25,6 +26,7 @@ export function iconeDe(e: Pick<ElementJSON, "kind" | "manifeste" | "modele">): 
   if (estEquipe(e)) return "equipe";
   if (estTournoi(e)) return "tournoi";
   if (estCarteFlux(e)) return "flux";
+  if (estQualite(e)) return "coche";
   if (estNavigateur(e)) return "reseau";
   return e.modele ? iconeModele({ ...e.modele, canevas: false }) : "carte";
 }
@@ -37,6 +39,7 @@ function typeDe(e: ElementJSON): string {
   if (estEquipe(e)) return "Équipe";
   if (estTournoi(e)) return "Tournoi";
   if (estCarteFlux(e)) return "Flux";
+  if (estQualite(e)) return "Qualité";
   return estNavigateur(e) ? "Navigateur" : (TYPES[e.kind] ?? TYPES.note);
 }
 

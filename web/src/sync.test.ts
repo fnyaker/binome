@@ -760,14 +760,25 @@ describe("conversation", () => {
     expect(sync.executions()).toEqual([]);
   });
 
+  it("garde les versions montrées annoncées", () => {
+    const { sync, ws } = connected();
+    expect(sync.montrees()).toEqual([]);
+    ws.receive(JSON.stringify({ type: "montrees", versions: [{ id: "v1" }] }));
+    expect(sync.montrees()).toEqual([{ id: "v1" }]);
+  });
+
   it("avis envoie le choix de l'humain, avec son texte et ses images", () => {
     const { sync, ws } = connected();
     const image = { id: "i.png", name: "apercu.png", mime: "image/png", size: 3 };
     expect(sync.avis("montrer", "bon")).toBe(true);
     sync.avis("montrer", "changer", "Plus grand", [image]);
-    expect(ws.json().slice(-2)).toEqual([
-      { type: "avis", recette: "montrer", choix: "bon", texte: "", images: [] },
-      { type: "avis", recette: "montrer", choix: "changer", texte: "Plus grand", images: [image] },
+    sync.avis("montrer", "bon", "", [], "b");
+    sync.avis("montrer", "changer", "Faux", [], null, true);
+    expect(ws.json().slice(-4)).toEqual([
+      { type: "avis", recette: "montrer", choix: "bon", texte: "", images: [], variante: null, bug: false },
+      { type: "avis", recette: "montrer", choix: "changer", texte: "Plus grand", images: [image], variante: null, bug: false },
+      { type: "avis", recette: "montrer", choix: "bon", texte: "", images: [], variante: "b", bug: false },
+      { type: "avis", recette: "montrer", choix: "changer", texte: "Faux", images: [], variante: null, bug: true },
     ]);
   });
 

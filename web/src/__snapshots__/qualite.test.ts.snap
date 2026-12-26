@@ -1,0 +1,13 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`la qualité des tests > se montre dans sa carte 1`] = `
+{
+  "autre": "autre chose",
+  "exemple": "un exemple simple",
+  "image": "une image comparée",
+  "inconnu": "pas encore dit",
+  "limites": "une valeur limite ou au hasard",
+  "moment": "l'ordre ou les délais",
+  "parcours": "un parcours complet",
+}
+`;

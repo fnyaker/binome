@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::reseau::NetworkMode;
 use crate::secours::Secours;
 use crate::settings::{
-    ContainerPref, Knowledge, KnowledgeModel, Settings, VoiceBusy, VoiceEngine, VoiceSensitivity,
-    WriteMode,
+    ContainerPref, Knowledge, KnowledgeModel, PreviewTests, Settings, VoiceBusy, VoiceEngine,
+    VoiceSensitivity, WriteMode,
 };
 pub use binome_core::cartes::CardNetwork;
 
@@ -303,6 +303,17 @@ pub struct Overrides {
     pub knowledge_citations: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_memory: Option<bool>,
+    /// Versions montrées (projet seulement, voir `docs/apercu.md` § 6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_first: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tests_guard: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defect_minutes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_tests: Option<PreviewTests>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_pending: Option<u32>,
 }
 
 /// Les valeurs effectives pour un projet, ou pour un agent d'un projet.
@@ -360,6 +371,11 @@ pub struct Effective {
     pub knowledge_exclude: Vec<String>,
     pub knowledge_citations: bool,
     pub agent_memory: bool,
+    pub preview_first: bool,
+    pub tests_guard: bool,
+    pub defect_minutes: u32,
+    pub preview_tests: PreviewTests,
+    pub preview_pending: u32,
 }
 
 impl Effective {
@@ -527,6 +543,12 @@ impl Settings {
                 &project.agent_memory,
                 agent.map(|a| &a.agent_memory),
             ),
+            // Une version montrée est celle du projet, quel que soit l'agent.
+            preview_first: value(&self.preview_first, &project.preview_first, None),
+            tests_guard: value(&self.tests_guard, &project.tests_guard, None),
+            defect_minutes: value(&self.defect_minutes, &project.defect_minutes, None),
+            preview_tests: value(&self.preview_tests, &project.preview_tests, None),
+            preview_pending: value(&self.preview_pending, &project.preview_pending, None),
         }
     }
 }
@@ -564,6 +586,11 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("knowledge", o.knowledge.is_some()),
         ("knowledgeModel", o.knowledge_model.is_some()),
         ("knowledgeExclude", o.knowledge_exclude.is_some()),
+        ("previewFirst", o.preview_first.is_some()),
+        ("previewTests", o.preview_tests.is_some()),
+        ("previewPending", o.preview_pending.is_some()),
+        ("testsGuard", o.tests_guard.is_some()),
+        ("defectMinutes", o.defect_minutes.is_some()),
     ];
     if let Some((name, _)) = project_only.iter().find(|(_, set)| agent && *set) {
         return Err(format!("le réglage {name} n'existe pas pour un agent"));
@@ -613,6 +640,8 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         (FLOW_MINUTES, o.flow_minutes),
         (FLOW_DEPTH, o.flow_depth),
         (FLOW_HISTORY, o.flow_history),
+        (PREVIEW_PENDING, o.preview_pending),
+        (DEFECT_MINUTES, o.defect_minutes),
     ] {
         borne.verifier(n.unwrap_or(borne.defaut))?;
     }
@@ -761,6 +790,23 @@ pub const FLOW_HISTORY: Borne = Borne {
     defaut: 50,
     min: 1,
     max: 1000,
+};
+
+/// Temps donné aux petits défauts glissés dans une bonne version (voir
+/// `docs/qualite.md` § 4) ; 0 : jamais sans que l'humain le demande.
+pub const DEFECT_MINUTES: Borne = Borne {
+    quoi: "le nombre de minutes données à éprouver les tests",
+    defaut: 5,
+    min: 0,
+    max: 120,
+};
+
+/// Versions montrées en attente d'un avis (voir `docs/apercu.md` § 6).
+pub const PREVIEW_PENDING: Borne = Borne {
+    quoi: "le nombre de versions montrées en attente d'un avis",
+    defaut: 1,
+    min: 1,
+    max: 10,
 };
 
 /// Vérifie les réglages des flux de l'application.
@@ -1736,6 +1782,65 @@ mod tests {
             CLIP_FRAMES.verifier(1).unwrap_err(),
             "le nombre d'images d'un clip va de 2 à 20"
         );
+    }
+
+    #[test]
+    fn a_shown_version_follows_the_application_then_the_project() {
+        let app = Settings::default();
+        let vus = |e: Effective| {
+            (
+                e.preview_first,
+                e.preview_tests,
+                e.preview_pending,
+                e.tests_guard,
+                e.defect_minutes,
+            )
+        };
+        let rien = Overrides::default();
+        assert_eq!(
+            vus(app.effective(&rien, None)),
+            (true, PreviewTests::Now, 1, true, 5)
+        );
+        let projet = Overrides {
+            preview_first: Some(false),
+            tests_guard: Some(false),
+            defect_minutes: Some(0),
+            preview_tests: Some(PreviewTests::After),
+            preview_pending: Some(10),
+            ..Default::default()
+        };
+        assert_eq!(
+            vus(app.effective(&projet, None)),
+            (false, PreviewTests::After, 10, false, 0)
+        );
+        assert_eq!(
+            serde_json::to_value(&projet).unwrap(),
+            serde_json::json!({ "previewFirst": false, "previewTests": "after", "previewPending": 10, "testsGuard": false, "defectMinutes": 0 })
+        );
+        assert_eq!(validate_overrides(&projet, false), Ok(()));
+        for (json, nom) in [
+            (r#"{"previewFirst":true}"#, "previewFirst"),
+            (r#"{"previewTests":"off"}"#, "previewTests"),
+            (r#"{"previewPending":2}"#, "previewPending"),
+            (r#"{"testsGuard":true}"#, "testsGuard"),
+            (r#"{"defectMinutes":1}"#, "defectMinutes"),
+        ] {
+            let o: Overrides = serde_json::from_str(json).unwrap();
+            assert_eq!(
+                validate_overrides(&o, true).unwrap_err(),
+                format!("le réglage {nom} n'existe pas pour un agent")
+            );
+        }
+        for n in [0, 11] {
+            let o = Overrides {
+                preview_pending: Some(n),
+                ..Default::default()
+            };
+            assert_eq!(
+                validate_overrides(&o, false).unwrap_err(),
+                "le nombre de versions montrées en attente d'un avis va de 1 à 10"
+            );
+        }
     }
 
     #[test]

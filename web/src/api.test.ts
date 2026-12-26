@@ -219,6 +219,11 @@ describe("réglages et suppression", () => {
   imageMaxCount: 8,
   clipSeconds: 5,
   clipFrames: 4,
+  previewFirst: true,
+  previewTests: "now",
+  previewPending: 1,
+  testsGuard: true,
+  defectMinutes: 5,
   flowLimit: 3,
   flowStepMinutes: 10,
   flowMinutes: 60,
@@ -477,6 +482,35 @@ describe("cartes", () => {
     await expect(api.recettes.journal("p1", "montrer")).rejects.toThrow(/^Rien de lancé\.$/);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
     await expect(api.recettes.journal("p1", "montrer")).rejects.toThrow(/^Erreur 502$/);
+  });
+
+  it("teste une version montrée, et lit son journal et son image", async () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response("tout passe", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(api.apercus.journal("p 1", "v1")).resolves.toBe("tout passe");
+    expect(fetch.mock.calls[0]).toEqual(["/api/projects/p%201/apercus/v1/journal", { headers: { "x-binome-token": "tok" } }]);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Plus gardé.", { status: 404 })));
+    await expect(api.apercus.journal("p1", "v1")).rejects.toThrow(/^Plus gardé\.$/);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
+    await expect(api.apercus.journal("p1", "v1")).rejects.toThrow(/^Erreur 502$/);
+    const envois = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", envois);
+    await api.apercus.tester("p1", "v1");
+    await api.apercus.arreter("p1");
+    await api.apercus.accepter("p1", "v1");
+    await api.apercus.eprouver("p1", "v1");
+    expect(envois.mock.calls.map(([url, init]) => [url, init.method, init.body])).toEqual([
+      ["/api/projects/p1/apercus/v1/tester", "POST", "{}"],
+      ["/api/projects/p1/apercus/tests/arreter", "POST", "{}"],
+      ["/api/projects/p1/apercus/v1/accepter", "POST", "{}"],
+      ["/api/projects/p1/apercus/v1/eprouver", "POST", "{}"],
+    ]);
+    const qualite = vi.fn(async (_url: string) => new Response('{"mesures":[],"bugs":[]}', { status: 200 }));
+    vi.stubGlobal("fetch", qualite);
+    await expect(api.apercus.qualite("p 1")).resolves.toEqual({ mesures: [], bugs: [] });
+    expect(qualite.mock.calls[0][0]).toBe("/api/projects/p%201/qualite");
+    expect(api.apercus.image("p1", "v1")).toBe("/api/projects/p1/apercus/v1/image?token=tok");
   });
 
   it("lance, suit et garde des flux", async () => {

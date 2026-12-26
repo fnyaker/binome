@@ -82,7 +82,7 @@ async fn an_agent_in_its_copy_gives_its_work_back_once_accepted() {
         noms.map(|t| t["name"].as_str().unwrap().to_string())
             .collect()
     };
-    let hors_copie = ["commiter", "pousser", "demander_avis"];
+    let hors_copie = ["commiter", "pousser", "demander_avis", "tester_version"];
     let en_copie = ["etat_copie", "mettre_a_jour_copie", "rendre_copie"];
     let mut attendus = outils("a2").await;
     assert!(hors_copie.iter().all(|n| attendus.contains(&n.to_string())));
