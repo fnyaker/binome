@@ -12,6 +12,7 @@ import {
   THEME_CHOICES,
   applyTheme,
   containerStatus,
+  creerRelecture,
   enSerie,
   withBusRate,
   withContainers,
@@ -64,6 +65,7 @@ export default function SettingsDialog(props: { onClose: () => void }) {
 
   // Un enregistrement à la fois : le moteur reçoit les changements dans l'ordre.
   const enregistrer = enSerie(api.saveSettings);
+  const relecture = creerRelecture();
   const poser = (s: Settings) => {
     mutate(s);
     applyTheme(s.theme);
@@ -76,7 +78,7 @@ export default function SettingsDialog(props: { onClose: () => void }) {
     setEnCours((n) => n + 1);
     let refus: string | null = null;
     try {
-      await enregistrer(next);
+      await relecture.pendant(() => enregistrer(next));
       // Le bouton d'arrêt d'urgence suit le raccourci choisi.
       window.dispatchEvent(new CustomEvent(REGLAGES_CHANGES, { detail: next }));
       void refetch();
@@ -91,10 +93,7 @@ export default function SettingsDialog(props: { onClose: () => void }) {
     setErreur(refus);
     if (refus !== null) await reprendre();
   };
-  const reprendre = async () => {
-    const s = await reload();
-    if (s) poser(s);
-  };
+  const reprendre = () => relecture.relire(api.settings, poser).catch(() => void reload());
   const saveVerifie = async (next: Settings): Promise<string | null> => {
     const refus = await tenter(next);
     setErreur(null);

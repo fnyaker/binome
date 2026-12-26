@@ -391,8 +391,11 @@ test("à deux : une cellule en cours de saisie n'est pas effacée, et chacun n'a
   await table(page).getByLabel("Nom, ligne 1").press("Enter");
   await expect(table(page).getByLabel("Nom, ligne 2")).toBeFocused();
 
+  const ajoutee = Date.now();
   const b = await second(browser, page);
   await expect(table(b).getByLabel("Nom, ligne 1")).toHaveValue("Zinc");
+  // Moins de 0,8 s après l'ajout de la ligne, la saisie s'annulerait avec elle.
+  await expect.poll(() => Date.now() - ajoutee).toBeGreaterThan(900);
   await table(page).getByLabel("Nom, ligne 2").pressSequentially("Arg");
   await table(b).getByLabel("Valeur, ligne 1").fill("9");
   await table(b).getByLabel("Valeur, ligne 1").press("Tab");
