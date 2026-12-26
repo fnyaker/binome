@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { regrouper, ilYA } from "./quand";
+import { ilYA, jourChange, nomJour, regrouper } from "./quand";
 
 describe("ilYA", () => {
   const maintenant = new Date(2026, 11, 25, 12, 0, 0).getTime();
@@ -36,5 +36,24 @@ describe("regrouper", () => {
       { ...f, fois: 1 },
     ]);
     expect(regrouper([])).toEqual([]);
+  });
+});
+
+describe("les jours", () => {
+  const maintenant = new Date(2026, 0, 2, 9).getTime();
+  const [soir, matin] = [new Date(2026, 0, 1, 23, 59).toISOString(), new Date(2026, 0, 2, 0, 1).toISOString()];
+
+  it("se nomment comme on les dit", () => {
+    expect(nomJour(new Date(matin), maintenant)).toBe("Aujourd'hui");
+    expect(nomJour(new Date(soir), maintenant)).toBe("Hier");
+    expect(nomJour(new Date(2026, 0, 3), maintenant)).toBe("3 janvier");
+    expect(nomJour(new Date(2025, 11, 31, 23), maintenant)).toBe("31 décembre 2025");
+  });
+
+  it("se disent dans le fil quand ils changent, et en tête s'il commence un autre jour", () => {
+    expect(jourChange(undefined, matin, maintenant)).toBeNull();
+    expect(jourChange(undefined, soir, maintenant)).toBe("Hier");
+    expect(jourChange(soir, soir, maintenant)).toBeNull();
+    expect(jourChange(soir, matin, maintenant)).toBe("Aujourd'hui");
   });
 });

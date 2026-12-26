@@ -124,12 +124,40 @@ button.ghost { color: var(--text-dim); }
 button.context-chip { min-height: 0; font-weight: 400; font-family: var(--font-mono); cursor: pointer; }
 .chip-remove { border: none; background: none; padding: 0 var(--space-2); min-height: 0; line-height: 1; color: var(--text-dim); cursor: pointer; }
 .chip-remove:hover { color: var(--danger); background: none; }
-.md p { margin: var(--space-2) 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.md ul, .md ol { margin: var(--space-2) 0; padding-left: var(--space-24); }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p { margin: var(--space-4) 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.md :is(.titre-1, .titre-2, .titre-3, .titre-4) { margin: var(--space-16) 0 var(--space-4); font-family: var(--font-ui); font-size: 1em; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.md .titre-1 { font-family: var(--font-display); font-size: 1.35em; }
+.md .titre-2 { font-family: var(--font-display); font-size: 1.15em; }
+.md :is(ul, ol) { margin: var(--space-4) 0; padding-left: var(--space-24); }
+.md li p { margin: 0; }
+.md li :is(ul, ol) { margin: 0; }
+.md li.case { display: flex; gap: var(--space-8); list-style: none; margin-left: calc(-1 * var(--space-24)); }
+.md li.case input { flex: none; width: 1.15em; height: 1.15em; margin-top: .2em; opacity: 1; }
+.md li.case > div { flex: 1; min-width: 0; }
+.md blockquote { margin: var(--space-8) 0; padding-left: var(--space-12); border-left: 2px solid var(--line-strong); color: var(--text-dim); }
+.md hr { margin: var(--space-12) 0; border: 0; border-top: 1px solid var(--line-strong); }
 .md code { background: var(--code-fill); padding: 0 var(--space-4); border-radius: var(--space-4); font-size: var(--size-13); }
-.md pre { background: var(--code-fill); padding: var(--space-8); border-radius: var(--radius-field); overflow-x: auto; margin: var(--space-4) 0; }
+.md pre { background: var(--code-fill); padding: var(--space-8); border-radius: var(--radius-field); overflow-x: auto; margin: 0; }
 .md pre code { background: none; padding: 0; }
-.md a { color: var(--accent-ink); }
+.md .bloc-code { position: relative; margin: var(--space-8) 0; }
+.md .bloc-code .copier { position: absolute; top: var(--space-4); right: var(--space-4); background: var(--surface-1); border: 1px solid var(--line); }
+/* Un tableau large défile dans sa place, jamais le fil. */
+.md .table-large { margin: var(--space-8) 0; overflow-x: auto; }
+.md table { border-collapse: collapse; font-size: var(--size-13); }
+.md :is(th, td) { padding: var(--space-4) var(--space-8); border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.md th { border-color: var(--line-strong); font: inherit; font-weight: 600; letter-spacing: normal; text-transform: none; color: var(--text); }
+.md a, .md .lien-fichier { color: var(--accent-ink); }
+.md .lien-fichier { display: inline; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; font: inherit; text-align: left; text-decoration: underline; overflow-wrap: anywhere; }
+/* Copier : discret, là au survol, au clavier et toujours au doigt. */
+.copier { flex: none; width: 24px; height: 24px; min-height: 0; }
+.copier.fait { color: var(--success); }
+.copier.echec { color: var(--danger); }
+@media (hover: hover) {
+  .copier.pret { opacity: 0; }
+  .bloc-code:hover > .copier.pret, .chat-message:hover > header > .copier.pret, .copier.pret:focus-visible { opacity: 1; }
+}
 .mention { background: var(--accent-wash); color: var(--text); font-weight: 600; border-radius: var(--space-4); padding: 0 var(--space-2); }
 .permission-card { border: 1px solid var(--accent-ink); border-radius: var(--radius-cover); padding: var(--space-12); margin: var(--space-8) 0; background: var(--surface-1); }
 .permission-title { font-weight: 600; margin-bottom: var(--space-8); }
