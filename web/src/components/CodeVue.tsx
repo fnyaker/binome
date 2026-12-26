@@ -30,6 +30,7 @@ import { type Reserve, suivreReserves } from "../reserves";
 import type { AgentNomme } from "../notifier";
 import type { ProjectSync } from "../sync";
 import ActionsCarte from "./ActionsCarte";
+import { AvisCarte, creerAvis, retenirMolette, retenirTouche } from "./avisCarte";
 import CodeChangements from "./CodeChangements";
 import CodeCopies, { type SuiviCopies, suivreCopies } from "./CodeCopies";
 import CodeDifference, { type SourceDiff } from "./CodeDifference";
@@ -37,6 +38,7 @@ import CodeFichier from "./CodeFichier";
 import CodeFichiers from "./CodeFichiers";
 import CodeGit from "./CodeGit";
 import Icone, { type NomIcone } from "./Icone";
+import { GesteMenu } from "./MenuBouton";
 import Modal from "./Modal";
 import "../code.css";
 
@@ -48,9 +50,6 @@ const MAINS_MS = 15_000;
 const A_MOI_MS = 4000;
 /** Un agent finit son tour juste avant que ses derniers fichiers s'annoncent. */
 const TRAINE_MS = 5000;
-
-/** Le temps de lire un avis et d'annuler. */
-const AVIS_MS = 12_000;
 
 type Onglet = "fichiers" | "changements" | "copies" | "git";
 const ONGLETS: { id: Onglet; libelle: string; icone: NomIcone }[] = [
@@ -67,8 +66,9 @@ type Contenu =
 /** Un nom à taper : un fichier neuf, ou un nouveau nom. */
 type Saisie = { t: "creer"; depart: string } | { t: "renommer"; depart: string; dossier?: boolean };
 
-/** Ce que les morceaux de la carte partagent. */
-export interface ContexteCode {
+/** Ce qu'il faut pour lire, modifier et comparer un fichier : la carte Fichier
+ * (docs/fichier.md) reprend ces morceaux. */
+export interface ContexteEdition {
   sync: ProjectSync;
   api: CodeApi;
   brouillons: ReturnType<typeof brouillonsDe>;
@@ -76,8 +76,6 @@ export interface ContexteCode {
   /** Projet en lecture seule. */
   seule: () => boolean;
   etroit: () => boolean;
-  suivre: () => boolean;
-  contenu: () => Contenu | null;
   ouvrirFichier: (chemin: string, lignes?: Plage) => void;
   ouvrirDiff: (chemin: string, source: SourceDiff) => void;
   /** Étroite : revenir à la liste. */
@@ -86,6 +84,38 @@ export interface ContexteCode {
   disque: (chemin: string) => Fichier | undefined;
   relire: (chemin: string) => Promise<Fichier>;
   poserDisque: (f: Fichier) => void;
+  /** Une ligne en haut de la carte : ce qui vient de se passer. */
+  dire: (texte: string, geste?: { libelle: string; agir: () => void }) => void;
+  echouer: (e: unknown) => void;
+  /** Ce fichier vient d'être enregistré par l'humain. */
+  aMoi: (chemin: string) => void;
+  /** Les versions qui ont touché ce fichier, dans la carte Code. */
+  voirChangements?: (chemin: string) => void;
+  /** Les gestes sur le fichier qui sont propres à la carte. */
+  menu: (chemin: string, fermer: () => void) => JSX.Element;
+  /** La carte Fichier met l'éditeur dans son propre cadre. */
+  habit?: {
+    tete: (p: { detail?: JSX.Element; children: JSX.Element }) => JSX.Element;
+    corps: (p: {
+      editeur: () => JSX.Element;
+      texte: () => string;
+      onChoix: (p: Plage | null) => void;
+      /** Ce qui se fait des lignes choisies. */
+      pied: () => JSX.Element;
+    }) => JSX.Element;
+    /** Remplace « Commenter » ; absent : le fichier ne s'annote pas ici. */
+    annoter: (p: Plage, extrait: string) => void;
+    /** Les lignes déjà annotées. */
+    annotees: () => number[];
+    /** À la place de l'éditeur : ce fichier ne se lit pas comme un texte. */
+    sansTexte: () => JSX.Element;
+  };
+}
+
+/** Ce que les morceaux de la carte partagent. */
+export interface ContexteCode extends ContexteEdition {
+  suivre: () => boolean;
+  contenu: () => Contenu | null;
   contenus: () => Record<string, Entree[]>;
   tronques: () => ReadonlySet<string>;
   lireDossier: (chemin: string) => Promise<void>;
@@ -96,11 +126,6 @@ export interface ContexteCode {
   /** Les versions qui ont touché ce fichier. */
   voirChangements: (chemin: string) => void;
   changementsDe: () => string | null;
-  /** Une ligne en haut de la carte : ce qui vient de se passer. */
-  dire: (texte: string, geste?: { libelle: string; agir: () => void }) => void;
-  echouer: (e: unknown) => void;
-  /** Ce fichier vient d'être enregistré par l'humain. */
-  aMoi: (chemin: string) => void;
   /** Ouvre le fil, prêt à écrire. */
   parler: () => void;
   /** Le dernier état de Git : l'onglet rouvert le montre pendant qu'il relit. */
@@ -150,15 +175,8 @@ export default function CodeVue(props: {
 
   // ---- Ce qui se dit en haut de la carte --------------------------------------
 
-  const [avis, setAvis] = createSignal<{ texte: string; erreur?: boolean; geste?: { libelle: string; agir: () => void } } | null>(null);
-  // Une bonne nouvelle s'efface seule ; une erreur attend d'être lue.
-  createEffect(() => {
-    if (!avis() || avis()!.erreur) return;
-    const t = setTimeout(() => setAvis(null), AVIS_MS);
-    onCleanup(() => clearTimeout(t));
-  });
-  const dire: ContexteCode["dire"] = (texte, geste) => setAvis({ texte, geste });
-  const echouer = (e: unknown) => setAvis({ texte: (e as Error).message, erreur: true });
+  const avis = creerAvis();
+  const { dire, echouer } = avis;
 
   // ---- Le disque, tel que lu ---------------------------------------------------
 
@@ -256,8 +274,7 @@ export default function CodeVue(props: {
   const miens = new Map<string, number>();
   const aMoi = (chemin: string) => {
     miens.set(chemin, Date.now());
-    // Un nouvel essai : l'échec d'avant ne vaut plus.
-    setAvis((a) => (a?.erreur ? null : a));
+    avis.reessayer();
   };
   const travaille = createMemo(() =>
     Object.values(sync.chat().agents).some((a) => ["starting", "thinking", "waiting"].includes(a.state)),
@@ -328,7 +345,7 @@ export default function CodeVue(props: {
     for (const d of ouverts()) if (!contenus()[d]) void lireDossier(d).catch(() => {});
     dire(`${nomDe(de)} s'appelle ${dossierDe(de) === dossierDe(vers) ? nomDe(vers) : vers}.`, {
       libelle: "Annuler",
-      agir: () => void renommer(vers, de).then(() => setAvis(null), echouer),
+      agir: () => void renommer(vers, de).then(() => avis.effacer(), echouer),
     });
   };
   const [aSupprimer, setASupprimer] = createSignal<string | null>(null);
@@ -342,7 +359,7 @@ export default function CodeVue(props: {
       `${nomDe(chemin)} supprimé.`,
       texte === null
         ? undefined
-        : { libelle: "Annuler", agir: () => void creer(chemin, texte).then(() => setAvis(null), echouer) },
+        : { libelle: "Annuler", agir: () => void creer(chemin, texte).then(() => avis.effacer(), echouer) },
     );
   };
   /** Un texte se remet d'un clic ; le reste, et ce qui n'est pas enregistré, se confirme. */
@@ -376,17 +393,18 @@ export default function CodeVue(props: {
       if (etroit()) setContenu(null);
       queueMicrotask(() => recherche?.select());
     }
-    // Échap a fermé la recherche de l'éditeur : la carte reste agrandie.
-    const pris = e.key === "Escape" && e.defaultPrevented;
-    const duCanevas = ["Delete", "Backspace"].includes(e.key) || e.key.startsWith("Arrow") || (ctrl && "ad".includes(e.key.toLowerCase()));
-    if (pris || duCanevas) e.stopPropagation();
+    retenirTouche(e);
   };
   const surMolette = (e: WheelEvent) => {
     toucher();
-    // Comme dans une carte ordinaire : la molette fait défiler, Ctrl et la molette zooment le canevas.
-    if (!e.ctrlKey) e.stopPropagation();
+    retenirMolette(e);
   };
 
+  const voirChangements = (chemin: string) => {
+    setChangementsDe(chemin);
+    setOnglet("changements");
+    if (etroit()) setContenu(null);
+  };
   const copies = suivreCopies(sync, api);
   const reserves = suivreReserves(sync).liste;
   let dernierGit: EtatGit | null = null;
@@ -412,11 +430,7 @@ export default function CodeVue(props: {
     basculer,
     saisir: setSaisie,
     supprimer: (chemin) => void supprimer(chemin),
-    voirChangements: (chemin) => {
-      setChangementsDe(chemin);
-      setOnglet("changements");
-      if (etroit()) setContenu(null);
-    },
+    voirChangements,
     changementsDe,
     dire,
     echouer,
@@ -424,6 +438,21 @@ export default function CodeVue(props: {
     parler: liaison.parler,
     dernierGit: { lire: () => dernierGit, poser: (g) => (dernierGit = g) },
     sansHistorique: liaison.sansHistorique,
+    menu: (chemin, fermer) => {
+      const f = disques()[chemin];
+      return (
+        <>
+          <GesteMenu fermer={fermer} nom="Qui l'a changé" agir={() => voirChangements(chemin)} />
+          <Show when={f}>
+            <GesteMenu fermer={fermer} nom="Ouvrir en carte" agir={() => liaison.enCarte(chemin)} />
+          </Show>
+          <Show when={f?.ecriture && !seule()}>
+            <GesteMenu fermer={fermer} nom="Renommer" agir={() => setSaisie({ t: "renommer", depart: chemin })} />
+            <GesteMenu fermer={fermer} nom="Supprimer" danger agir={() => void supprimer(chemin)} />
+          </Show>
+        </>
+      );
+    },
     copies,
     reserves,
     enCopie: liaison.enCopie,
@@ -508,29 +537,7 @@ export default function CodeVue(props: {
             <span>Ce navigateur n'a plus de place : enregistre tes textes avant de fermer la page.</span>
           </p>
         </Show>
-        <Show when={avis()}>
-          {(a) => (
-            <p class="code-avis" classList={{ erreur: a().erreur }} role={a().erreur ? "alert" : "status"}>
-              <span>{a().texte}</span>
-              <Show when={a().geste}>
-                {(g) => (
-                  <button
-                    class="court"
-                    onClick={() => {
-                      setAvis(null);
-                      g().agir();
-                    }}
-                  >
-                    {g().libelle}
-                  </button>
-                )}
-              </Show>
-              <button class="icon" aria-label="Fermer l'avis" onClick={() => setAvis(null)}>
-                <Icone nom="fermer" taille={14} />
-              </button>
-            </p>
-          )}
-        </Show>
+        <AvisCarte a={avis} />
         <Show when={saisie()} keyed>
           {(s) => (
             <SaisieChemin

@@ -13,6 +13,7 @@ import { Actor, wsUrl } from "./api";
 import type { ChoixAvis, Execution } from "./apercu";
 import type { VersionMontree } from "./montrees";
 import type { EvenementCode } from "./code";
+import type { MessageDocument, MontrerFichier } from "./fichier";
 import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, ImageRef, applyChat, emptyChat } from "./chat";
 import { type MessageFlux, type Recit, enCours, recevoir } from "./flux/recits";
 import { messageNotifier } from "./notifier";
@@ -52,6 +53,8 @@ type ServerMsg =
   | ({ type: "flux" } & MessageFlux)
   | ({ type: "ecriture" } & Ecriture)
   | EvenementCode
+  | MontrerFichier
+  | MessageDocument
   | ChatServerMsg;
 
 type Version = { peer: `${number}`; counter: number };
@@ -118,6 +121,8 @@ export class ProjectSync {
   private abonnesFichiers = new Set<(changements: FichiersCarte[]) => void>();
   private abonnesCouts = new Set<() => void>();
   private abonnesCode = new Set<(e: EvenementCode) => void>();
+  private abonnesDocuments = new Set<(m: MessageDocument) => void>();
+  private abonnesMontrer = new Set<(m: MontrerFichier) => void>();
   private abonnesEcritures = new Set<(e: Ecriture) => void>();
   /** Annoncées depuis cette connexion ? */
   private recettesRecues?: boolean;
@@ -235,6 +240,18 @@ export class ProjectSync {
   surCode(f: (e: EvenementCode) => void): () => void {
     this.abonnesCode.add(f);
     return () => this.abonnesCode.delete(f);
+  }
+
+  /** Reçoit l'avancement des documents de bureau (docs/fichier.md § 6) ; rend de quoi se désabonner. */
+  surDocument(f: (m: MessageDocument) => void): () => void {
+    this.abonnesDocuments.add(f);
+    return () => this.abonnesDocuments.delete(f);
+  }
+
+  /** Reçoit les fichiers que des agents montrent (docs/fichier.md § 4) ; rend de quoi se désabonner. */
+  surMontrer(f: (m: MontrerFichier) => void): () => void {
+    this.abonnesMontrer.add(f);
+    return () => this.abonnesMontrer.delete(f);
   }
 
   /** Prévient quand les coûts sont à relire (docs/couts.md) ; rend de quoi se désabonner. */
@@ -422,6 +439,12 @@ export class ProjectSync {
         break;
       case "code":
         this.annoncerCode(msg);
+        break;
+      case "document":
+        for (const f of this.abonnesDocuments) f(msg);
+        break;
+      case "montrerFichier":
+        for (const f of this.abonnesMontrer) f(msg);
         break;
       case "costs":
         this.annoncerCouts();

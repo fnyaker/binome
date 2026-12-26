@@ -8,7 +8,10 @@
 
 mod actions;
 pub(crate) mod api;
+pub(crate) mod api_fichier;
 mod arbre;
+mod classeur;
+pub(crate) mod contenu;
 pub(crate) mod copies;
 pub(crate) mod disque;
 pub(crate) mod fusion;
@@ -17,6 +20,7 @@ mod mesure;
 pub(crate) mod outils;
 mod propositions;
 mod reserves;
+pub(crate) mod service;
 mod tours;
 mod veille;
 
@@ -33,7 +37,7 @@ use serde::Serialize;
 use crate::fichiers::Racines;
 use crate::surveillance::Surveillance;
 
-pub(crate) use lecture::Fichier;
+pub(crate) use lecture::{Fichier, refuser_git};
 pub(crate) use tours::EnTour;
 
 /// Où travaille le projet, et ce qu'il permet, au moment où on le demande.

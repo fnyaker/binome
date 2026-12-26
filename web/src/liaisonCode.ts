@@ -5,6 +5,7 @@
 import { createSignal } from "solid-js";
 
 import type { ContextItem } from "./chat";
+import type { Endroit } from "./fichier";
 import type { ProjectSync } from "./sync";
 
 export interface Plage {
@@ -23,30 +24,47 @@ export interface DemandeCode {
 interface Branches {
   /** Trouve (ou pose) la carte Code, y va et y ouvre le fichier. */
   ouvrir: (chemin: string, lignes?: Plage) => void;
-  /** Joint un passage au message en cours. */
-  citer: (item: ContextItem) => void;
+  /** Joint un passage au message en cours, avec son image s'il en a une. */
+  citer: (item: ContextItem, images: File[]) => void;
   /** Ouvre le fil, prêt à écrire. */
   parler: () => void;
   /** Le réglage « Versions des fichiers » est à zéro. */
   sansHistorique: () => boolean;
+  /** Montre un fichier dans sa carte Fichier ; il n'en a pas : elle se pose. */
+  enCarte: (chemin: string, endroit?: Endroit) => void;
+  /** Ouvre un fichier dans la carte de ce modèle livré, posée près de `pres`. */
+  modele: (id: string, chemin: string, pres?: string) => Promise<void>;
   /** Ce projet donne sa copie à chaque agent (docs/copies.md). */
   enCopie: () => boolean;
   /** Ouvre les réglages du projet sur celui-ci. */
   regler: (reglage: string) => void;
 }
 
+/** Une carte Fichier va à un endroit ; `n` change à chaque demande. */
+export interface DemandeFichier {
+  n: number;
+  carte: string;
+  endroit: Endroit;
+}
+
 function creerLiaison() {
   const [demande, setDemande] = createSignal<DemandeCode | null>(null);
+  const [demandeFichier, setDemandeFichier] = createSignal<DemandeFichier | null>(null);
   let branches: Branches | null = null;
   return {
     demande,
     montrer: (carte: string, chemin: string, lignes?: Plage) =>
       setDemande((d) => ({ n: (d?.n ?? 0) + 1, carte, chemin, lignes })),
+    demandeFichier,
+    montrerFichier: (carte: string, endroit: Endroit) =>
+      setDemandeFichier((d) => ({ n: (d?.n ?? 0) + 1, carte, endroit })),
     brancher(b: Branches) {
       branches = b;
     },
     ouvrir: (chemin: string, lignes?: Plage) => branches?.ouvrir(chemin, lignes),
-    citer: (item: ContextItem) => branches?.citer(item),
+    citer: (item: ContextItem, images: File[] = []) => branches?.citer(item, images),
+    enCarte: (chemin: string, endroit?: Endroit) => branches?.enCarte(chemin, endroit),
+    modele: (id: string, chemin: string, pres?: string) => branches?.modele(id, chemin, pres),
     parler: () => branches?.parler(),
     sansHistorique: () => branches?.sansHistorique() ?? false,
     enCopie: () => branches?.enCopie() ?? false,

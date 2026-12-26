@@ -15,8 +15,8 @@ use axum::extract::{Extension, Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use base64::Engine as _;
-use binome_core::cartes::{self, Affichage, Carte};
-use binome_core::fichiers::{Chemin, Motif, Racine, est_image, est_texte};
+use binome_core::cartes::{self, Carte};
+use binome_core::fichiers::{Chemin, Motif, Racine};
 use binome_core::modeles::{self, Modele, Niveau};
 use binome_core::protocol::{ApprovalKind, ChangementFichier, FichiersCarte, ServerMsg};
 use binome_core::{Actor, ActorKind, bus, ops};
@@ -63,7 +63,7 @@ fn invalide(texte: impl Into<String>) -> Refus {
 }
 
 /// Un nom d'une adresse : tout ce qui n'est pas sûr est encodé (`%XX`).
-fn encoder(nom: &str) -> String {
+pub(crate) fn encoder(nom: &str) -> String {
     nom.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
@@ -444,30 +444,6 @@ pub(crate) struct DemandeDepot {
     y: Option<f64>,
 }
 
-/// Comment la carte d'un fichier déposé le montre : une image d'après son
-/// nom, un texte d'après son début, sinon son nom et sa taille.
-fn affichage(nom: &str, debut: &[u8]) -> Affichage {
-    if est_image(nom) {
-        Affichage::Image
-    } else if est_texte(debut) {
-        Affichage::Texte
-    } else {
-        Affichage::Autre
-    }
-}
-
-/// Le début d'un fichier (8 Kio), pour savoir s'il est du texte.
-fn debut(chemin: &FsPath) -> Vec<u8> {
-    use std::io::Read;
-    let mut out = Vec::new();
-    if let Ok(f) = std::fs::File::open(chemin) {
-        let _ = f
-            .take(binome_core::fichiers::DEBUT_TEXTE as u64)
-            .read_to_end(&mut out);
-    }
-    out
-}
-
 /// `POST /api/projects/{id}/fichiers/deposer?nom=&canevas=&x=&y=` : le corps
 /// est le fichier. Il est copié dans le dossier des fichiers déposés
 /// (réglage `dropFolder`), sous un nom libre ; avec `canevas`, une carte qui
@@ -523,27 +499,20 @@ pub(crate) async fn deposer(
             .next()
             .unwrap_or_default()
             .to_string();
-        let sorte = affichage(&nom, &debut(&racines.travail().join(&chemin.relatif)));
-        let (code, manifeste) = cartes::carte_fichier(&chemin, sorte);
         let humain = Actor {
             id: "humain".into(),
             name: "Humain".into(),
             kind: ActorKind::Human,
         };
-        let place = (
-            q.x.unwrap_or(0.0),
-            q.y.unwrap_or(0.0),
-            cartes::LARGEUR,
-            cartes::HAUTEUR,
-        );
-        let tableau = modele_de(&chemin);
+        let erreur = |e: String| Refus(StatusCode::INTERNAL_SERVER_ERROR, e);
+        let copie = modele_de(&chemin).map_err(erreur)?;
+        let (largeur, hauteur) = copie.taille();
+        let place = (q.x.unwrap_or(0.0), q.y.unwrap_or(0.0), largeur, hauteur);
         let cree = room
-            .edit(&humain, "fichier déposé", |doc| match &tableau {
-                // Une table se montre dans le modèle Tableau.
-                Some(copie) => modeles::creer_carte(doc, &canevas, place, &nom, copie, None),
-                None => cartes::creer(doc, &canevas, place, &nom, &code, &manifeste, None),
+            .edit(&humain, "fichier déposé", |doc| {
+                modeles::creer_carte(doc, &canevas, place, &nom, &copie, None)
             })
-            .map_err(|e| Refus(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+            .map_err(|e| erreur(e.to_string()))?;
         id = Some(cree);
     }
     Ok(Json(json!({ "chemin": chemin.texte(), "carte": id })))
@@ -564,21 +533,43 @@ const MODELES_DE_FICHIERS: [(&str, &[&str]); 5] = [
     ),
 ];
 
-/// La carte d'un modèle livré, réglée sur le fichier déposé.
-fn modele_de(chemin: &binome_core::fichiers::Chemin) -> Option<modeles::Copie<'static>> {
-    static MODELES: std::sync::OnceLock<Vec<(Niveau, Modele)>> = std::sync::OnceLock::new();
-    let texte = chemin.texte();
-    let minuscules = texte.to_lowercase();
+/// Le modèle livré qui montre un fichier mieux que la carte Fichier.
+fn modele_a_lui(nom: &str) -> Option<&'static str> {
+    let minuscules = nom.to_lowercase();
     let (id, _) = MODELES_DE_FICHIERS
         .iter()
         .find(|(_, ext)| ext.iter().any(|e| minuscules.ends_with(e)))?;
+    Some(id)
+}
+
+/// Le modèle que la carte Fichier propose à sa place ; une table et un
+/// diagramme se montrent aussi chez elle.
+pub(crate) fn modele_de_vue(nom: &str) -> Option<&'static str> {
+    modele_a_lui(nom).filter(|id| !["tableau", "diagramme"].contains(id))
+}
+
+/// Un modèle livré avec Binome, réglé sur ces paramètres.
+pub(crate) fn copie_livree(id: &str, parametres: Value) -> Result<modeles::Copie<'static>, String> {
+    static MODELES: std::sync::OnceLock<Vec<(Niveau, Modele)>> = std::sync::OnceLock::new();
     let livres = MODELES.get_or_init(|| {
         let m = modeles::livres().iter().cloned();
         m.map(|m| (Niveau::Livre, m)).collect()
     });
-    let modele = livres.iter().find(|(_, m)| m.id == *id)?;
-    let parametres = json!({ "fichier": texte });
-    modeles::composer(modele, parametres.as_object()?).ok()
+    let modele = livres.iter().find(|(_, m)| m.id == id);
+    let modele = modele.ok_or_else(|| format!("Modèle introuvable : « {id} »."))?;
+    modeles::composer(
+        modele,
+        parametres.as_object().unwrap_or(&Default::default()),
+    )
+}
+
+/// La carte d'un fichier déposé : celle de son modèle, sinon la carte Fichier.
+fn modele_de(chemin: &Chemin) -> Result<modeles::Copie<'static>, String> {
+    let texte = chemin.texte();
+    match modele_a_lui(&texte) {
+        Some(id) => copie_livree(id, json!({ "fichier": texte })),
+        None => copie_livree("fichier", json!({ "chemin": texte })),
+    }
 }
 
 #[cfg(test)]
@@ -601,10 +592,22 @@ mod tests {
     }
 
     #[test]
-    fn a_dropped_file_is_shown_by_its_kind() {
-        assert_eq!(affichage("a.PNG", b"\0\0"), Affichage::Image);
-        assert_eq!(affichage("a.md", b"# titre"), Affichage::Texte);
-        assert_eq!(affichage("a.step", b"\0\x01"), Affichage::Autre);
+    fn a_dropped_file_has_its_model_or_the_file_card() {
+        let copie = |c: &str| modele_de(&Chemin::lire(c).unwrap()).unwrap();
+        let table = copie("a.CSV");
+        assert!(!table.manifeste.fichier);
+        assert_eq!(table.valeurs["fichier"], "a.CSV");
+        let texte = copie("/dossiers/Docs/a.md");
+        assert!(texte.manifeste.fichier);
+        assert_eq!(texte.valeurs["chemin"], "/dossiers/Docs/a.md");
+        // Ce que la carte Fichier montre elle-même n'est pas renvoyé ailleurs.
+        assert_eq!(modele_de_vue("a.STEP"), Some("vue-3d"));
+        assert_eq!(modele_de_vue("a.dxf"), Some("vue-2d"));
+        assert_eq!(modele_de_vue("a.kicad_pcb"), Some("electronique"));
+        for soi in ["a.csv", "a.mmd", "a.md", "step"] {
+            assert_eq!(modele_de_vue(soi), None, "{soi}");
+        }
+        assert!(copie_livree("inconnu", json!({})).is_err());
     }
 
     #[test]
@@ -638,15 +641,15 @@ mod tests {
             name: "Humain".into(),
             kind: ActorKind::Human,
         };
-        let chemin = Chemin::lire("notes/a.txt").unwrap();
-        let (code, manifeste) = cartes::carte_fichier(&chemin, Affichage::Texte);
+        let lit = json!({ "fichiers": ["notes/a.txt"] });
+        let manifeste = cartes::Manifest::lire(&lit).unwrap();
         room.edit(&humain, "carte", |doc| {
             cartes::creer(
                 doc,
                 binome_core::schema::ROOT_CANVAS,
                 (0.0, 0.0, 100.0, 100.0),
                 "a.txt",
-                &code,
+                &Default::default(),
                 &manifeste,
                 None,
             )

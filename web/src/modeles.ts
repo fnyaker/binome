@@ -44,6 +44,7 @@ const ICONES: Record<string, NomIcone> = {
   "vue-3d": "cube",
   electronique: "circuit",
   navigateur: "reseau",
+  fichier: "document",
 };
 
 /** L'icône d'un modèle : la sienne s'il est livré, sinon celle de sa sorte. */

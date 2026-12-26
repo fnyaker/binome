@@ -20,15 +20,20 @@ type Parametres = Record<string, string | number | boolean | undefined>;
 /** Les versions qu'une page de la liste montre. */
 export const PAGE_VERSIONS = 50;
 
-export function codeApi(projet: string) {
+/** De quoi appeler ces routes ; `adresse` : pour un lecteur qui les lit lui-même. */
+export function routesCode(projet: string) {
   const racine = `/api/projects/${encodeURIComponent(projet)}/code`;
-  const appeler = async <T>(method: string, route: string, q: Parametres = {}, corps?: unknown, entier = false): Promise<T> => {
+  const adresse = (route: string, q: Parametres = {}) => {
     const donnes = Object.entries(q).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]]));
-    const suite = donnes.length > 0 ? `?${new URLSearchParams(donnes)}` : "";
-    const res = await fetch(racine + route + suite, {
+    return racine + route + (donnes.length > 0 ? `?${new URLSearchParams(donnes)}` : "");
+  };
+  /** Un `Blob` part tel quel, le reste en JSON. */
+  const appeler = async <T>(method: string, route: string, q: Parametres = {}, corps?: unknown, entier = false): Promise<T> => {
+    const octets = corps instanceof Blob;
+    const res = await fetch(adresse(route, q), {
       method,
-      headers: { "content-type": "application/json", "x-binome-token": sessionToken() },
-      body: corps === undefined ? undefined : JSON.stringify(corps),
+      headers: { "content-type": octets ? "application/octet-stream" : "application/json", "x-binome-token": sessionToken() },
+      body: corps === undefined || octets ? corps : JSON.stringify(corps),
     }).catch(() => {
       throw new Error("Binome ne répond pas. Réessaie dans un instant.");
     });
@@ -37,6 +42,11 @@ export function codeApi(projet: string) {
     const texte = await res.text();
     return (texte ? JSON.parse(texte) : undefined) as T;
   };
+  return { adresse, appeler };
+}
+
+export function codeApi(projet: string) {
+  const { appeler } = routesCode(projet);
   const nom = () => localActor().name;
   const lire = <T>(route: string, q?: Parametres) => appeler<T>("GET", route, q);
   const faire = <T>(route: string, corps: object) => appeler<T>("POST", route, {}, corps);

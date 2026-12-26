@@ -349,6 +349,12 @@ impl Store {
     pub fn dossier_versions(&self, id: &str) -> Result<PathBuf> {
         Ok(self.dir(id)?.join(DOSSIER))
     }
+
+    /// Le dossier des documents convertis en PDF d'un projet : il se refait,
+    /// et ne se sauvegarde pas (voir `docs/fichier.md` § 5).
+    pub fn dossier_apercus(&self, id: &str) -> Result<PathBuf> {
+        Ok(self.dir(id)?.join("conversions"))
+    }
 }
 
 fn entier(n: u64) -> i64 {

@@ -43,8 +43,8 @@ export function garderLaPage(w: Pick<Window, "addEventListener">) {
 /** Les images d'un collage : on ne colle pas un fichier quelconque dans le fil. */
 export const imagesDe = (t: Transfert): File[] => fichiersDe(t).filter((f) => f.type.startsWith("image/"));
 
-/** La taille de la carte qui montrera ce fichier (`cartes/fichiers.rs`). */
-export const tailleDepot = (nom: string) => (/\.[ct]sv$/i.test(nom) ? { w: 560, h: 360 } : { w: 360, h: 240 });
+/** La taille de la carte qui montrera ce fichier, à peu près : Tableau, ou Fichier. */
+export const tailleDepot = (nom: string) => (/\.[ct]sv$/i.test(nom) ? { w: 560, h: 360 } : { w: 640, h: 520 });
 
 /** Le nom d'une image collée : le sien, sinon « collage » et l'extension de son type. */
 export function nomCollage(f: File): string {

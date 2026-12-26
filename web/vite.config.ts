@@ -1,5 +1,5 @@
 /// <reference types="vitest/config" />
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { type Plugin, build, defineConfig } from "vite";
 import solid from "vite-plugin-solid";
@@ -55,6 +55,25 @@ function bibliotheques(): Plugin {
   };
 }
 
+// Ce que pdf.js va chercher à côté de lui : tables de caractères, polices
+// standard, décodeurs d'images et profils de couleurs. Copiés tels quels, avec
+// leurs licences : rien ne se charge d'ailleurs.
+const PDFJS = ["cmaps", "standard_fonts", "wasm", "iccs"];
+
+function pdfjs(): Plugin {
+  return {
+    name: "binome-pdfjs",
+    apply: "build",
+    writeBundle(options) {
+      for (const d of PDFJS) {
+        const source = fileURLToPath(new URL(`./node_modules/pdfjs-dist/${d}`, import.meta.url));
+        // Le bac à sable des scripts d'un PDF : Binome ne les lance pas.
+        cpSync(source, `${options.dir ?? "dist"}/pdfjs/${d}`, { recursive: true, filter: (f) => !/quickjs/i.test(f) });
+      }
+    },
+  };
+}
+
 // Ce que le pont partage avec l'interface est copié dans /pont.js, au lieu
 // d'un fichier à part qu'un script classique ne pourrait pas importer.
 const COPIES_DU_PONT = ["../defiler"];
@@ -75,7 +94,7 @@ function pontSeul(): Plugin {
 // En développement, `npm run dev` sert l'interface sur :5173 et relaie l'API et
 // le WebSocket vers le moteur Rust (lancé avec `--token dev --no-open`).
 export default defineConfig({
-  plugins: [solid(), wasm(), pontSeul(), bibliotheques()],
+  plugins: [solid(), wasm(), pontSeul(), bibliotheques(), pdfjs()],
   build: {
     target: "esnext",
     outDir: "dist",

@@ -158,6 +158,9 @@ depuis `projet/releves` ; le boîtier en 3D et ses cotes.
 **Code.** Les fichiers du projet, leurs versions et Git ; pas de code non plus
 (voir [code.md](code.md)).
 
+**Fichier.** N'importe quel fichier du projet, montré comme il faut ; pas de
+code non plus (voir [fichier.md](fichier.md)).
+
 ## 5. Interface
 
 « Modèle » ouvre la bibliothèque : poser, ou effacer un modèle du projet ou

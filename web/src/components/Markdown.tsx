@@ -41,6 +41,10 @@ function Inlines(props: Commun & { nodes: Inline[] }) {
                 </button>
               </Show>
             );
+          // Seulement dans un document (fichier/DocumentMd.tsx).
+          case "img":
+          case "br":
+            return null;
           default:
             return (
               <Dynamic component={{ b: "strong", i: "em", s: "s" }[n.t]}>

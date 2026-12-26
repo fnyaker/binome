@@ -10,19 +10,23 @@
 # relais et `HTTPS_PROXY`) et saute le relais `binome-relais`.
 d="$HOME/.faux-podman"
 mkdir -p "$d"
+# L'image des documents (docs/fichier.md § 5) n'est là qu'une fois demandée.
+image=image
+case "$*" in *binome-documents:*) image=documents ;; esac
 case "$1" in
-  image) [ -e "$d/image" ]; exit $? ;;
-  build) touch "$d/image"; exit 0 ;;
+  image) [ -e "$d/$image" ]; exit $? ;;
+  build) [ "$image" = image ] || sleep 1; touch "$d/$image"; exit 0 ;;
   rm|ps) exit 0 ;;
 esac
 [ "$1" = run ] || exit 64
 shift
 while [ $# -gt 0 ]; do
   case "$1" in
-    --rm|-i|--init) shift ;;
-    --name|--label|--network|--security-opt|--cpus|--memory) shift 2 ;;
+    --rm|-i|--init|--read-only) shift ;;
+    --name|--label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs) shift 2 ;;
     -v)
       case "$2" in
+        *:/document:ro) document="${2%:/document:ro}" ;;
         *:/projet) host="${2%:/projet}" ;;
         *:/run/binome) sockets="${2%:/run/binome}"; export BINOME_PROXY_SOCKET="${2%:/run/binome}/proxy.sock" ;;
       esac
@@ -32,6 +36,19 @@ while [ $# -gt 0 ]; do
     *) break ;;
   esac
 done
+# Une conversion : une page de PDF avec la première ligne du document.
+case "$1" in
+  binome-documents:*)
+    sleep 1
+    mot=$(head -n 1 "$document"/*)
+    [ "$mot" != abime ] || { echo "Error: source file could not be loaded" >&2; exit 1; }
+    flux="BT /F1 24 Tf 60 700 Td ($mot) Tj ET"
+    printf '%%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n'
+    printf '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>endobj\n'
+    printf '4 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\n'
+    printf '5 0 obj<</Length %s>>stream\n%s\nendstream endobj\ntrailer<</Root 1 0 R>>\n%%%%EOF\n' "${#flux}" "$flux"
+    exit 0 ;;
+esac
 # Une recette (docs/apercu.md) : la vraie commande, par le vrai relais, avec la
 # seule entrée vers l'application.
 case "$1" in

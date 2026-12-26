@@ -1,0 +1,265 @@
+/* La carte Fichier (docs/fichier.md) : le nom, une barre de commandes, et le
+ * fichier. Elle garde les morceaux de la carte Code (code.css). Jetons du thème
+ * seulement. */
+
+/* Le fichier suit l'arrondi de la carte. */
+.fichier { border-radius: 0 0 var(--radius-card) var(--radius-card); }
+.carte-ouverte .fichier { border-radius: 0; }
+.fichier > :last-child { border-radius: inherit; overflow: hidden; }
+.fichier-pdf, .fichier-corps { overflow: hidden; }
+/* Le fichier, et ses annotations à côté ; carte étroite, dessous. */
+.fichier-cadre { flex: 1; min-height: 0; display: flex; }
+.fichier-principal { container: code / inline-size; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.etroit .fichier-cadre { flex-direction: column; }
+.fichier a { color: var(--accent-ink); }
+.fichier-tete { flex-wrap: wrap; gap: var(--space-4) var(--space-12); }
+.etroit .code-tete.fichier-tete { padding-left: var(--space-12); }
+.fichier-tete .code-titre { flex: 0 1 auto; max-width: 40%; }
+.fichier-tete .code-tete-gestes { margin-left: auto; }
+.fichier-tete:not(:has(.fichier-outils)) .code-titre { flex: 1; max-width: none; }
+.fichier-outils { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-12); }
+/* Étroite : le nom et ses gestes d'abord, les commandes dessous. */
+.etroit .fichier-tete .code-titre { flex: 1; max-width: none; }
+.etroit .fichier-tete:has(.code-titre) .fichier-outils:has(button, input) { order: 1; flex-basis: 100%; }
+.fichier-commandes, .fichier-commandes > div { display: contents; }
+.fichier-outils .segments { flex-wrap: nowrap; gap: 0; }
+.fichier-outils .segments button { border-radius: 0; margin-left: -1px; }
+.fichier-outils .segments button:first-child { margin-left: 0; border-start-start-radius: var(--radius-pill); border-end-start-radius: var(--radius-pill); }
+.fichier-outils .segments button:last-child { border-start-end-radius: var(--radius-pill); border-end-end-radius: var(--radius-pill); }
+.fichier-outils .segments [aria-pressed="true"] { position: relative; }
+.fichier-outils button.icon[aria-pressed="true"] { background: var(--accent-wash); color: var(--text); }
+.fichier-outils .code-champ { flex: 1 1 150px; max-width: 260px; }
+.fichier-zoom, .fichier-pages { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); }
+.code button.fichier-taux { flex: none; min-width: 5.5ch; min-height: 26px; padding: 0 var(--space-4); border: 0; background: none; color: var(--text-dim); font-size: var(--size-12); font-weight: 400; }
+.code button.fichier-taux:hover { background: var(--hover); color: var(--text); }
+.fichier-pages input { width: 5ch; min-height: 26px; height: 26px; padding: 0 var(--space-4); text-align: center; font-size: var(--size-12); }
+.fichier-retourne { display: inline-flex; transform: rotate(180deg); }
+.fichier-detail { color: var(--text-dim); font-size: var(--size-12); white-space: nowrap; }
+.code button.court { white-space: nowrap; }
+.fichier-cherche { flex: none; display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-8) var(--space-4) var(--space-12); border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.fichier-cherche .code-champ { max-width: 300px; }
+.fichier-cherche [role="status"] { flex: none; min-width: 5em; }
+
+@container code (max-width: 440px) {
+  .fichier-tete { align-items: flex-start; }
+  .fichier-outils { column-gap: var(--space-8); }
+  .fichier-outils .fichier-detail, .code button.fichier-taux { display: none; }
+}
+
+/* ---- Ce qui se lit ---- */
+.fichier-scene { flex: 1; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; user-select: text; }
+.fichier-corps { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.fichier-corps[data-mode="deux"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.fichier-corps[data-mode="deux"] > .fichier-rendu { border-left: 1px solid var(--line); }
+/* La source, à côté du résultat, se range selon sa propre largeur. */
+.fichier-corps[data-mode="deux"] > .fichier-source { container: code / inline-size; }
+.fichier-source, .fichier-rendu { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.fichier-rien { overflow: auto; }
+.fichier-rien strong { color: var(--text); font-size: var(--size-14); overflow-wrap: anywhere; }
+.fichier-rien .mono { overflow-wrap: anywhere; }
+.fichier-page { flex: 1; min-height: 0; width: 100%; border: 0; background: Canvas; color-scheme: only light; }
+.fichier-faute { flex: none; margin: var(--space-8) var(--space-12) !important; padding-left: var(--space-12); border-left: 3px solid var(--danger); font-size: var(--size-12); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+
+/* ---- Un document Markdown ---- */
+.md-document { max-width: 74ch; margin: 0 auto; padding: var(--space-16) var(--space-24) var(--space-32); font-size: var(--size-14); line-height: 1.6; overflow-wrap: anywhere; }
+.etroit .md-document { padding-inline: var(--space-16); }
+.md-document > * + *, .md-document :is(blockquote, li) > * + * { margin-top: var(--space-12); }
+.md-document .md-h { font-weight: 600; line-height: 1.3; text-wrap: balance; }
+.md-document > .md-h + * { margin-top: var(--space-8); }
+.md-document > * + .md-h { margin-top: var(--space-24); }
+.md-document .md-h1 { font-size: var(--size-24); }
+.md-document .md-h2 { font-size: var(--size-21); padding-bottom: var(--space-4); border-bottom: 1px solid var(--line); }
+.md-document .md-h3 { font-size: var(--size-17); }
+.md-document :is(.md-h4, .md-h5, .md-h6) { font-size: var(--size-14); }
+.md-document :is(ul, ol) { margin-bottom: 0; padding-left: var(--space-24); }
+.md-document li + li { margin-top: var(--space-4); }
+.md-document li > :is(ul, ol) { margin-top: var(--space-4); }
+.md-document li.coche { position: relative; list-style: none; }
+.md-document li.coche > input { position: absolute; left: calc(-1 * var(--space-24)); top: .25em; width: 16px; height: 16px; margin: 0; }
+.md-document code { padding: .1em .35em; border-radius: var(--space-4); background: var(--code-fill); font-family: var(--font-mono); font-size: .9em; }
+.md-document pre { padding: var(--space-12); border: 1px solid var(--line); border-radius: var(--radius-field); background: var(--ground); font-size: var(--size-12); line-height: 1.55; overflow: auto; white-space: pre; overflow-wrap: normal; }
+.md-document pre code { padding: 0; background: none; font-size: inherit; }
+.md-document blockquote { margin-inline: 0; margin-bottom: 0; padding-left: var(--space-16); border-left: 3px solid var(--line-strong); color: var(--text-dim); }
+.md-document hr { width: 100%; margin-bottom: 0; border: 0; border-top: 1px solid var(--line); }
+.md-document img { max-width: 100%; height: auto; vertical-align: middle; border-radius: var(--space-4); }
+.md-document button.lien-fichier { color: var(--accent-ink); text-decoration-color: currentColor; }
+.md-table { overflow-x: auto; }
+.md-table table { border-collapse: collapse; font-size: var(--size-13); }
+.md-table :is(th, td) { padding: var(--space-4) var(--space-12); border: 1px solid var(--line); text-align: start; vertical-align: top; overflow-wrap: normal; }
+.fichier :is(.md-table, .fichier-table) th { font-family: inherit; letter-spacing: normal; text-transform: none; color: var(--text); font-size: var(--size-13); }
+.md-table th { background: var(--surface-2); font-weight: 600; }
+.md-image-absente { color: var(--text-dim); font-size: var(--size-13); font-style: italic; }
+.md-dessin { margin: 0; }
+.md-dessin img { display: block; margin: 0 auto; border-radius: 0; }
+.md-document .montre { background: var(--accent-wash); box-shadow: 0 0 0 var(--space-4) var(--accent-wash); }
+
+/* ---- Une image, sur un damier : sa transparence se voit ---- */
+.fichier-image { display: grid; place-items: safe center; padding: var(--space-16); background: repeating-conic-gradient(var(--surface-2) 0 25%, var(--ground) 0 50%) 0 0 / 16px 16px; }
+.fichier-image.uni { background: none; }
+.fichier-image.tirable .fichier-papier { cursor: grab; }
+.fichier-image.tirable:active .fichier-papier { cursor: grabbing; }
+.fichier-papier { position: relative; flex: none; }
+.fichier-papier > img { display: block; width: 100%; height: 100%; user-select: none; }
+
+/* ---- Une table ---- */
+.fichier-table { background: var(--ground); }
+.fichier-table table { border-collapse: separate; border-spacing: 0; font-size: var(--size-13); }
+.fichier-table :is(th, td) { max-width: 420px; padding: var(--space-4) var(--space-12); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+.fichier-table .nombre { text-align: end; font-variant-numeric: tabular-nums; }
+.fichier-table thead th { position: sticky; top: 0; padding: 0; background: var(--surface-1); }
+.fichier-table thead button { display: flex; width: 100%; min-height: 30px; padding: 0 var(--space-12); gap: var(--space-4); justify-content: flex-start; border: 0; border-radius: 0; background: none; font-size: var(--size-13); font-weight: 600; }
+.fichier-table .nombre button { justify-content: flex-end; }
+.fichier-table thead button:hover { background: var(--hover); }
+.fichier-table tbody tr:hover td { background: var(--hover); }
+.fichier-rang { color: var(--text-dim); font-size: var(--size-11); text-align: end !important; user-select: none; }
+.fichier-tri { display: inline-flex; transform: rotate(-90deg); }
+.fichier-tri.descend { transform: rotate(90deg); }
+.fichier-suite { position: sticky; left: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-12); padding: var(--space-12); }
+.fichier-feuilles { flex: none; display: flex; overflow-x: auto; border-top: 1px solid var(--line); scrollbar-width: thin; }
+.fichier-feuilles button { flex: none; min-height: 32px; padding: 0 var(--space-12); border: 0; border-right: 1px solid var(--line); border-radius: 0; background: none; color: var(--text-dim); font-size: var(--size-12); }
+.fichier-feuilles button:hover { background: var(--hover); color: var(--text); }
+.fichier-feuilles [aria-selected="true"] { color: var(--text); background: var(--ground); box-shadow: inset 0 2px 0 var(--accent-ink); }
+
+/* ---- Un son, une vidéo ---- */
+.fichier-media { display: grid; place-items: center; padding: var(--space-12); background: var(--ground); }
+.fichier-media video { max-width: 100%; max-height: 100%; min-height: 0; border-radius: var(--space-4); }
+.fichier-media audio { width: min(100%, 520px); }
+
+/* ---- Un PDF : ce que pdf.js attend de sa page ---- */
+.fichier-pdf { flex: 1; position: relative; min-height: 0; background: var(--surface-2); isolation: isolate; }
+.fichier-pdf[hidden] { display: none; }
+.fichier-pdf > .fichier-scene { position: absolute; inset: 0; }
+.pdfViewer { --scale-factor: 1; padding: var(--space-8) 0; }
+.pdfViewer .page {
+  --user-unit: 1; --total-scale-factor: calc(var(--scale-factor) * var(--user-unit)); --scale-round-x: 1px; --scale-round-y: 1px;
+  position: relative; direction: ltr; margin: 0 auto var(--space-12); box-shadow: 0 0 0 1px var(--line);
+  /* Le papier d'un PDF est blanc, quel que soit le thème. */
+  background: Canvas; color-scheme: only light;
+}
+.pdfViewer .canvasWrapper { width: 100%; height: 100%; overflow: hidden; }
+.pdfViewer .canvasWrapper canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; margin: 0; contain: content; }
+.textLayer {
+  --min-font-size: 1; --min-font-size-inv: calc(1 / var(--min-font-size)); --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  position: absolute; inset: 0; overflow: clip; line-height: 1; text-align: initial; letter-spacing: normal; word-spacing: normal;
+  text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; isolation: isolate;
+}
+.textLayer :is(span, br) { position: absolute; color: transparent; white-space: pre; cursor: text; transform-origin: 0 0; user-select: text; }
+.textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) {
+  --font-height: 0; --scale-x: 1; --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.textLayer .markedContent { display: contents; }
+.textLayer span[role="img"] { user-select: none; cursor: default; }
+/* Pendant une sélection, il retient ce qui dépasse du texte, sous les mots. */
+.textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; cursor: default; user-select: none; }
+.textLayer.selecting .endOfContent { top: 0; }
+.textLayer.selecting > :not(.endOfContent) { z-index: var(--z-cursor); }
+.textLayer ::selection { background: color-mix(in srgb, transparent, Highlight 45%); color: transparent; }
+.textLayer br::selection { background: transparent; }
+.textLayer .highlight { margin: -1px; padding: 1px; border-radius: var(--space-4); background: color-mix(in srgb, transparent, var(--papier-warning) 35%); }
+.textLayer .highlight.appended { position: initial; }
+.textLayer .highlight.selected { background: color-mix(in srgb, transparent, var(--papier-accent) 45%); scroll-margin-top: 60px; }
+.annotationLayer { position: absolute; inset: 0 auto auto 0; pointer-events: none; transform-origin: 0 0; color-scheme: only light; }
+.annotationLayer section { position: absolute; box-sizing: border-box; text-align: initial; pointer-events: auto; transform-origin: 0 0; user-select: none; }
+.annotationLayer .linkAnnotation > a { position: absolute; inset: 0; font-size: 1em; }
+.annotationLayer .linkAnnotation > a:hover { background: color-mix(in srgb, transparent, var(--papier-accent) 18%); }
+/* Un formulaire à remplir : ses champs se voient, sur le papier du PDF. */
+.annotationLayer .overlaidText { position: absolute; width: 0; height: 0; overflow: hidden; }
+.annotationLayer .annotationContent { position: absolute; width: 100%; height: 100%; pointer-events: none; }
+.annotationLayer .hasOwnCanvas:not(.sandboxModified) :is(input, textarea), .annotationLayer .hasOwnCanvas.sandboxModified canvas.annotationContent { display: none; }
+.annotationLayer :is(.textWidgetAnnotation, .choiceWidgetAnnotation, .buttonWidgetAnnotation:is(.checkBox, .radioButton)) :is(input, textarea, select) {
+  box-sizing: border-box; width: 100%; height: 100%; min-width: 0; min-height: 0; margin: 0; padding: 0 2px; border: 1px solid color-mix(in srgb, var(--papier-text) 35%, transparent); border-radius: 2px;
+  background: color-mix(in srgb, var(--papier-accent) 18%, transparent); color: var(--papier-text); font: calc(9px * var(--total-scale-factor)) sans-serif; vertical-align: top;
+}
+.annotationLayer .textWidgetAnnotation textarea { resize: none; }
+.annotationLayer .textWidgetAnnotation input.comb { padding: 0; font-family: var(--font-mono); letter-spacing: calc(var(--comb-width) - 1ch); text-indent: calc((var(--comb-width) - 1ch) / 2); }
+.annotationLayer section :is(input, textarea, select):focus { outline: 2px solid var(--papier-text); outline-offset: 0; background: var(--papier-surface-1); }
+.annotationLayer section :is(input, textarea, select):disabled { border-color: transparent; background: none; cursor: not-allowed; }
+.annotationLayer section :is(input, textarea, select):required { border-color: var(--papier-danger); }
+.annotationLayer .buttonWidgetAnnotation:is(.checkBox, .radioButton) input { padding: 0; accent-color: var(--papier-text); cursor: pointer; }
+.annotationLayer .buttonWidgetAnnotation:is(.checkBox, .radioButton) [data-canvas-name] { display: none; }
+/* Les notes du PDF se dessinent sur la page ; leurs bulles ne servent pas ici. */
+.annotationLayer .popupAnnotation { display: none; }
+
+
+/* ---- Comparer deux images, deux pages ---- */
+.fichier-comparer { flex: 1; min-height: 0; display: flex; }
+.fichier-comparer.rangs { flex-direction: column; }
+.fichier-comparer figure { flex: 1 1 0; min-width: 0; min-height: 0; margin: 0; display: flex; flex-direction: column; }
+.fichier-comparer figure + figure { border-left: 1px solid var(--line); }
+.fichier-comparer.rangs figure + figure { border-left: 0; border-top: 1px solid var(--line); }
+.fichier-comparer figcaption { flex: none; box-sizing: border-box; height: 28px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); padding: 0 var(--space-12); border-bottom: 1px solid var(--line); color: var(--text-dim); font-size: var(--size-12); white-space: nowrap; }
+.fichier-comparer .fichier-image { padding: var(--space-12); }
+.fichier-comparer canvas { display: block; width: 100%; height: 100%; }
+.fichier-sans-page { color: var(--text-dim); }
+.fichier-encre-ecart { color: var(--papier-danger); }
+.fichier-pile { position: relative; }
+.fichier-pile > :is(.fichier-papier, .fichier-dessus) { position: absolute; inset: 0 auto auto 0; }
+.fichier-pile > .fichier-dessus { inset: 0; clip-path: inset(0 calc(100% - var(--coupe)) 0 0); }
+.fichier-lame { position: absolute; inset: 0 auto 0 var(--coupe); width: 3px; margin-left: -1.5px; background: var(--papier-text); outline: 1px solid var(--papier-surface-1); }
+.fichier-lame::after { content: ""; position: absolute; top: 50%; left: 50%; width: 18px; height: 18px; translate: -50% -50%; border-radius: 50%; background: var(--papier-text); outline: 1px solid var(--papier-surface-1); }
+.fichier-pile > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; appearance: none; cursor: ew-resize; }
+.fichier-pile > input::-webkit-slider-thumb { appearance: none; width: 2px; height: 100%; }
+.fichier-pile > input::-moz-range-thumb { width: 2px; height: 100%; border: 0; }
+.fichier-pile:has(> input:focus-visible) .fichier-lame { outline: 3px solid var(--papier-accent); }
+.fichier-attente { width: min(220px, 60%); height: 6px; accent-color: var(--accent-ink); }
+
+/* ---- Annoter ---- */
+.fichier-scene.trace, .trace :is(.fichier-papier, .page, .textLayer, .textLayer span) { cursor: crosshair; }
+.fichier-scene.trace { touch-action: none; user-select: none; }
+.trace :is(.textLayer, .annotationLayer, .annotationLayer section, .fichier-zone) { pointer-events: none; }
+.fichier-zones { position: absolute; inset: 0; pointer-events: none; color-scheme: only light; }
+.code button.fichier-zone, .fichier-zone {
+  position: absolute; box-sizing: border-box; min-width: 0; min-height: 0; padding: 0; border-radius: 2px;
+  border: 2px solid var(--papier-text); outline: 1px solid var(--papier-surface-1); background: color-mix(in srgb, var(--papier-accent) 24%, transparent);
+  pointer-events: auto; cursor: pointer;
+  /* Un surligneur : ce qui est dessous reste lisible. */
+  mix-blend-mode: multiply;
+}
+.code button.fichier-zone:hover, .code button.fichier-zone.choisie { background: color-mix(in srgb, var(--papier-accent) 45%, transparent); }
+.code button.fichier-zone:focus-visible { outline: 3px solid var(--papier-text); outline-offset: 2px; }
+.code button.fichier-zone.resolue, .fichier-zone.tracee { border-style: dashed; }
+.fichier-zone.tracee { pointer-events: none; }
+.annotee { box-shadow: inset 3px 0 0 var(--accent-ink); background: var(--accent-wash); }
+.md-document .annotee { box-shadow: calc(-1 * var(--space-12)) 0 0 calc(-1 * var(--space-8)) var(--accent-ink); background: none; }
+.fichier-compte { width: auto !important; gap: var(--space-4); padding-inline: var(--space-4) !important; font-size: var(--size-12); }
+.fichier-compte[aria-pressed="true"] { background: var(--accent-wash) !important; color: var(--text); }
+.fichier-annotations { flex: 0 0 280px; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--surface-1); }
+.etroit .fichier-annotations { flex: 0 1 auto; max-height: 55%; border-left: 0; border-top: 1px solid var(--line-strong); }
+.fichier-annotations > header { flex: none; display: flex; align-items: center; gap: var(--space-8); min-height: 36px; padding: var(--space-4) var(--space-8) var(--space-4) var(--space-12); border-bottom: 1px solid var(--line); }
+.fichier-annotations > header > strong { flex: 1; font-size: var(--size-13); font-weight: 600; }
+.fichier-annotations > ul { flex: 0 1 auto; min-height: 0; margin: 0; padding: 0; overflow: auto; overscroll-behavior: contain; list-style: none; }
+.fichier-annotations-vide { padding: var(--space-16) var(--space-12); color: var(--text-dim); text-wrap: pretty; }
+.fichier-annotations-vide p { margin: 0 0 var(--space-4); }
+.fichier-annotation { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-12); border-bottom: 1px solid var(--line); user-select: text; }
+.fichier-annotation.nouvelle { flex: none; background: var(--surface-2); }
+.fichier-annotation.choisie { box-shadow: inset 3px 0 0 var(--accent-ink); }
+.fichier-annotation p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.fichier-annotation.resolue > p { color: var(--text-dim); }
+.fichier-annotation blockquote { margin: 0; padding-left: var(--space-8); border-left: 2px solid var(--line-strong); color: var(--text-dim); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; }
+.fichier-annotation textarea { width: 100%; min-height: 0; resize: vertical; }
+.fichier-annotation-tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-8); }
+.fichier-annotation-gestes { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-4); }
+.fichier-annotation-gestes > .court:first-child:not(:last-child) { margin-right: auto; }
+.fichier-annotation-fin { margin-left: auto; display: inline-flex; gap: var(--space-4); }
+.fichier-reponse { padding: var(--space-8); border-radius: var(--radius-field); background: var(--surface-2); }
+
+/* ---- Le menu des versions ---- */
+.fichier-versions { width: min(320px, 74cqw); max-height: min(360px, 60vh); overflow: auto; overscroll-behavior: contain; }
+.fichier-versions .code-ligne:disabled { opacity: var(--disabled-opacity); cursor: default; }
+.fichier-versions .code-ligne > time { flex: none; color: var(--text-dim); font-size: var(--size-12); }
+.fichier-version > span:first-child > strong { font-weight: 600; }
+
+/* ---- Choisir un fichier ---- */
+.fichier-choisir { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.fichier-choisir .code-dossier { direction: ltr; }
+
+/* L'avis « un agent te montre », sur la page du projet. */
+.avis-montrer { position: fixed; inset: auto auto var(--space-24) 50%; translate: -50% 0; z-index: var(--z-notice); max-width: calc(100vw - 2 * var(--space-16)); }
+
+@media (pointer: coarse) {
+  .fichier-outils, .fichier-cherche { gap: var(--space-4) var(--space-8); }
+  .fichier-outils:has(button, input) { order: 1; flex-basis: 100%; }
+  .fichier-table thead button, .fichier-feuilles button { min-height: 44px; }
+}

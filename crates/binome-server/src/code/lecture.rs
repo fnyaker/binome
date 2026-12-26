@@ -54,7 +54,7 @@ impl Lieu {
 }
 
 /// `.git` ne se lit ni ne s'écrit par ici : ses crochets sont des programmes.
-pub(super) fn refuser_git(relatif: &str) -> Result<(), Echec> {
+pub(crate) fn refuser_git(relatif: &str) -> Result<(), Echec> {
     if relatif.split('/').any(|n| n.eq_ignore_ascii_case(".git")) {
         return Err(interdit(
             "Le dossier .git ne s'ouvre pas ici : sers-toi de l'onglet Git.",

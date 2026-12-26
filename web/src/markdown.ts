@@ -15,7 +15,13 @@ export type Inline =
   | { t: "code"; text: string }
   | { t: "a"; href: string; children: Inline[] }
   /** Un fichier du projet : il s'ouvre dans la carte Code. */
-  | { t: "fichier"; chemin: string; lignes?: Lignes; children: Inline[] };
+  | { t: "fichier"; chemin: string; lignes?: Lignes; children: Inline[] }
+  // Dans un document seulement (documentMd.ts) :
+  | { t: "img"; src: string; alt: string }
+  | { t: "br" };
+
+/** D'autres mises en forme, essayées d'abord : le noeud et la longueur consommée. */
+export type Regles = (s: string, i: number) => [Inline, number] | null;
 
 export interface ElementListe {
   blocs: Block[];
@@ -204,14 +210,16 @@ function at(re: RegExp, s: string, i: number): RegExpExecArray | null {
 }
 
 /** Reconnaît une mise en forme à la position `i` : le noeud et la longueur consommée. */
-function inlineAt(s: string, i: number): [Inline, number] | null {
+function inlineAt(s: string, i: number, plus?: Regles): [Inline, number] | null {
+  const autre = plus?.(s, i);
+  if (autre) return autre;
   let m: RegExpExecArray | null;
   if ((m = at(CODE, s, i))) return [{ t: "code", text: m[1] }, m[0].length];
-  if ((m = at(GRAS, s, i) ?? at(GRAS_SOULIGNE, s, i))) return [{ t: "b", children: parseInline(m[1]) }, m[0].length];
-  if ((m = at(ITALIQUE, s, i) ?? at(ITALIQUE_SOULIGNE, s, i))) return [{ t: "i", children: parseInline(m[1]) }, m[0].length];
-  if ((m = at(BARRE, s, i))) return [{ t: "s", children: parseInline(m[1]) }, m[0].length];
+  if ((m = at(GRAS, s, i) ?? at(GRAS_SOULIGNE, s, i))) return [{ t: "b", children: parseInline(m[1], plus) }, m[0].length];
+  if ((m = at(ITALIQUE, s, i) ?? at(ITALIQUE_SOULIGNE, s, i))) return [{ t: "i", children: parseInline(m[1], plus) }, m[0].length];
+  if ((m = at(BARRE, s, i))) return [{ t: "s", children: parseInline(m[1], plus) }, m[0].length];
   if ((m = at(LIEN, s, i))) {
-    const children = parseInline(m[1]);
+    const children = parseInline(m[1], plus);
     if (/^https?:\/\//.test(m[2])) return [{ t: "a", href: m[2], children }, m[0].length];
     const f = lienFichier(m[2]);
     return f && [{ t: "fichier", ...f, children }, m[0].length];
@@ -220,7 +228,7 @@ function inlineAt(s: string, i: number): [Inline, number] | null {
   return null;
 }
 
-export function parseInline(s: string): Inline[] {
+export function parseInline(s: string, plus?: Regles): Inline[] {
   const out: Inline[] = [];
   let buf = "";
   const flush = () => {
@@ -229,8 +237,11 @@ export function parseInline(s: string): Inline[] {
   };
   let i = 0;
   while (i < s.length) {
-    const hit = inlineAt(s, i);
-    if (hit) {
+    const hit = inlineAt(s, i, plus);
+    if (hit?.[0].t === "text") {
+      buf += hit[0].text;
+      i += hit[1];
+    } else if (hit) {
       flush();
       out.push(hit[0]);
       i += hit[1];

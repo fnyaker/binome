@@ -23,6 +23,8 @@ export default function CodeEditeur(props: {
   onChoix: (p: Plage | null) => void;
   /** Des lignes à montrer ; `n` change à chaque demande. */
   viser?: { n: number; lignes?: Plage } | null;
+  /** Les lignes à marquer : annotées. */
+  reperes?: number[];
   /** Reçoit l'éditeur, pour lui passer une touche. */
   ref?: (v: EditorView | null) => void;
 }) {
@@ -63,6 +65,19 @@ export default function CodeEditeur(props: {
       },
       provide: (f) => EditorView.decorations.from(f),
     });
+    const poserReperes = etat.StateEffect.define<number[]>();
+    const annotee = cm.Decoration.line({ class: "annotee" });
+    const reperes = etat.StateField.define({
+      create: () => cm.Decoration.none,
+      update(d, tr) {
+        const l = tr.effects.find((e) => e.is(poserReperes))?.value as number[] | undefined;
+        if (!l) return d.map(tr.changes);
+        const { doc } = tr.state;
+        const la = [...new Set(l)].filter((n) => n >= 1 && n <= doc.lines).sort((x, y) => x - y);
+        return cm.Decoration.set(la.map((n) => annotee.range(doc.line(n).from)));
+      },
+      provide: (f) => EditorView.decorations.from(f),
+    });
     const seule = new etat.Compartment();
     const v = new EditorView({
       doc: props.texte,
@@ -72,6 +87,7 @@ export default function CodeEditeur(props: {
         langue ?? [],
         commun,
         marques,
+        reperes,
         prose ? EditorView.lineWrapping : [],
         etat.EditorState.phrases.of(PHRASES),
         seule.of(etat.EditorState.readOnly.of(props.lectureSeule)),
@@ -112,7 +128,9 @@ export default function CodeEditeur(props: {
         effects: EditorView.scrollIntoView(de.from, { y: "center" }),
       });
     };
+    reperer = (l) => v.dispatch({ effects: poserReperes.of(l) });
     recevoir(props.texte);
+    reperer(props.reperes ?? []);
     if (props.viser?.lignes) aller(props.viser.lignes);
   });
   const onNettoyer: (() => void)[] = [];
@@ -120,6 +138,8 @@ export default function CodeEditeur(props: {
   let recevoir = (_texte: string) => {};
   let verrouiller = (_oui: boolean) => {};
   let aller = (_p: Plage) => {};
+  let reperer = (_l: number[]) => {};
+  createEffect(on(() => props.reperes, (l) => reperer(l ?? []), { defer: true }));
   createEffect(on(() => props.texte, (t) => recevoir(t), { defer: true }));
   createEffect(on(() => props.lectureSeule, (oui) => verrouiller(oui), { defer: true }));
   createEffect(on(() => props.viser?.n, () => props.viser?.lignes && aller(props.viser.lignes), { defer: true }));

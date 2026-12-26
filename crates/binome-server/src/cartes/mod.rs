@@ -2,11 +2,14 @@
 //! suivi des changements (historique, couleurs, réseau), erreurs, routes de
 //! l'interface et origine des cartes.
 
+pub(crate) mod annotations;
 pub(crate) mod api;
 pub(crate) mod fichiers;
 pub(crate) mod file;
+pub(crate) mod montrer;
 pub(crate) mod origine;
 pub(crate) mod outils;
+mod pages;
 mod suivi;
 
 use std::collections::{HashMap, HashSet, VecDeque};

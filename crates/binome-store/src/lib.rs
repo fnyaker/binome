@@ -8,6 +8,7 @@
 //!     journal.sqlite journal des mises à jour, signées par acteur
 //!     images/        images jointes aux messages (voir `docs/captures.md`)
 //!     apercus/       versions montrées à l'humain (voir `docs/apercu.md`)
+//!     conversions/   documents convertis, qui se refont (voir `docs/fichier.md`)
 //!     versions/      versions des fichiers (voir `docs/code.md`)
 //! ```
 //!

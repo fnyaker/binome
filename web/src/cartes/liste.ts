@@ -5,6 +5,7 @@ import { estCode } from "../code";
 import { estEquipe } from "../equipe";
 import { estTournoi } from "../tournoi";
 import type { NomIcone } from "../components/Icone";
+import { estFichier } from "../fichier";
 import { estCarteFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
 import { iconeModele } from "../modeles";
@@ -19,12 +20,24 @@ export function iconeDe(e: Pick<ElementJSON, "kind" | "manifeste" | "modele">): 
   if (e.kind !== "carte") return "note";
   if (apercuDe(e)) return "ecran";
   if (estCode(e)) return "code";
+  if (estFichier(e)) return "document";
   if (estEquipe(e)) return "equipe";
   if (estTournoi(e)) return "tournoi";
   if (estCarteFlux(e)) return "flux";
   if (estQualite(e)) return "coche";
   if (estNavigateur(e)) return "reseau";
   return e.modele ? iconeModele({ ...e.modele, canevas: false }) : "carte";
+}
+
+function typeDe(e: ElementJSON): string {
+  if (apercuDe(e)) return "Aperçu";
+  if (estCode(e)) return "Code";
+  if (estFichier(e)) return "Fichier";
+  if (estEquipe(e)) return "Équipe";
+  if (estTournoi(e)) return "Tournoi";
+  if (estCarteFlux(e)) return "Flux";
+  if (estQualite(e)) return "Qualité";
+  return estNavigateur(e) ? "Navigateur" : (TYPES[e.kind] ?? TYPES.note);
 }
 
 export interface CarteListee {
@@ -45,7 +58,7 @@ export function listeCartes(elements: Record<string, ElementJSON>, canevas: stri
       id,
       icone: iconeDe(e),
       titre: e.text.trim().split("\n")[0].trim() || "Sans titre",
-      type: apercuDe(e) ? "Aperçu" : estCode(e) ? "Code" : estEquipe(e) ? "Équipe" : estTournoi(e) ? "Tournoi" : estCarteFlux(e) ? "Flux" : estQualite(e) ? "Qualité" : estNavigateur(e) ? "Navigateur" : (TYPES[e.kind] ?? TYPES.note),
+      type: typeDe(e),
       canevas: e.target,
     }));
 }

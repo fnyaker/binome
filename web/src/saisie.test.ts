@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { champActif, clavierLibre } from "./saisie";
+import { champActif, clavierLibre, ecrit } from "./saisie";
 
 const poser = (html: string) => {
   document.body.innerHTML = html;
@@ -30,5 +30,25 @@ describe("à qui vont les touches", () => {
     const actif = vi.spyOn(document, "activeElement", "get").mockReturnValue(null);
     expect(champActif()).toBe(false);
     actif.mockRestore();
+  });
+});
+
+describe("l'humain est en train d'écrire", () => {
+  it("dans un champ qui a déjà un texte, tapé à l'instant", () => {
+    for (const champ of ['<input value="a" data-ici>', "<textarea data-ici>a</textarea>", '<div contenteditable="true" tabindex="0" data-ici>a</div>']) {
+      poser(champ);
+      expect(ecrit(1000, 1000 + 14_999), champ).toBe(true);
+      expect(ecrit(1000, 1000 + 15_000), champ).toBe(false);
+    }
+  });
+  it("pas dans un champ vide : son message vient de partir", () => {
+    for (const champ of ["<textarea data-ici></textarea>", '<input value="  " data-ici>', '<div contenteditable="true" tabindex="0" data-ici></div>']) {
+      poser(champ);
+      expect(ecrit(1000, 1001), champ).toBe(false);
+    }
+  });
+  it("ni hors d'un champ", () => {
+    poser("<button data-ici>Ajouter</button>");
+    expect(ecrit(1000, 1001)).toBe(false);
   });
 });

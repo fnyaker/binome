@@ -53,6 +53,14 @@ pub(crate) enum Lu {
     Autre,
 }
 
+/// Un fichier de la racine, ouvert.
+pub(crate) enum Ouvert {
+    Absent,
+    Fichier(File, Stat),
+    /// Un dossier, un lien, un tube…
+    Autre,
+}
+
 /// De quoi ouvrir un dossier sans jamais suivre de lien.
 pub(super) fn dossier() -> OFlags {
     OFlags::from_iter([OFlags::DIRECTORY, OFlags::NOFOLLOW, OFlags::CLOEXEC])
@@ -97,20 +105,33 @@ fn absent(e: &io::Error) -> bool {
     matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
 }
 
-/// Lit un fichier de la racine, `max` octets au plus.
-pub(crate) fn lire(racine: &Path, relatif: &str, max: u64) -> io::Result<Lu> {
+/// Ouvre un fichier de la racine, pour le lire.
+pub(crate) fn ouvrir(racine: &Path, relatif: &str) -> io::Result<Ouvert> {
     let (parent, nom) = couper(relatif);
     let ouvert = ouvrir_dossier(racine, parent, false).and_then(|d| ouvrir_fichier(&d, nom));
     match ouvert {
-        Err(e) if absent(&e) => Ok(Lu::Absent),
+        Err(e) if absent(&e) => Ok(Ouvert::Absent),
         Err(e) => Err(e),
-        Ok(None) => Ok(Lu::Autre),
-        Ok(Some((f, s))) => {
-            let court = s.st_size as u64 <= max;
-            let octets = if court { au_plus(f, max)? } else { None };
-            Ok(Lu::Fichier(fiche(&s), octets))
-        }
+        Ok(None) => Ok(Ouvert::Autre),
+        Ok(Some((f, s))) => Ok(Ouvert::Fichier(f, s)),
     }
+}
+
+/// Lit un fichier de la racine, `max` octets au plus.
+pub(crate) fn lire(racine: &Path, relatif: &str, max: u64) -> io::Result<Lu> {
+    Ok(match ouvrir(racine, relatif)? {
+        Ouvert::Absent => Lu::Absent,
+        Ouvert::Autre => Lu::Autre,
+        Ouvert::Fichier(f, s) => Lu::Fichier(fiche(&s), lire_ouvert(&f, &s, max)?),
+    })
+}
+
+/// Tout le fichier ouvert, s'il n'a pas plus de `max` octets.
+pub(crate) fn lire_ouvert(f: &File, s: &Stat, max: u64) -> io::Result<Option<Vec<u8>>> {
+    if s.st_size as u64 > max {
+        return Ok(None);
+    }
+    au_plus(f, max)
 }
 
 /// Tout ce que `f` contient, s'il n'a pas plus de `max` octets : il peut

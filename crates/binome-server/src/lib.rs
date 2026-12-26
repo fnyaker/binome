@@ -40,6 +40,7 @@ mod code;
 mod coffre;
 mod conversation;
 mod depot;
+mod documents;
 mod fichiers;
 mod flux;
 mod images;
@@ -669,6 +670,7 @@ pub fn router(state: AppState) -> Router {
             put(acces::api::permettre).delete(acces::api::revoquer),
         )
         .merge(code::api::routes())
+        .merge(documents::api::routes())
         .merge(tournois::routes())
         .merge(depot::api::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))

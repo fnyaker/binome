@@ -268,6 +268,18 @@ describe("cartes", () => {
     expect([e.html, e.css, e.js, e.manifeste]).toEqual(["<p>1</p>", "p {}", "go()", { lit: ["n1"] }]);
   });
 
+  it("l'humain choisit le fichier d'une carte Fichier", () => {
+    const doc = project();
+    const id = S.createCarte(doc, S.ROOT_CANVAS, 0, 0);
+    const autre = S.createCarte(doc, S.ROOT_CANVAS, 0, 0);
+    S.choisirFichier(doc, id, "a.pdf", "a.pdf");
+    expect(json(doc).elements[id]).toMatchObject({ parametres: { chemin: "a.pdf" }, text: "a.pdf" });
+    (doc.getMap("elements").get(id) as LoroMap).set("parametres", { chemin: "a.pdf", garde: 1 });
+    S.choisirFichier(doc, id, "b.md", null);
+    expect(json(doc).elements[id]).toMatchObject({ parametres: { chemin: "b.md", garde: 1 }, text: "a.pdf" });
+    expect(json(doc).elements[autre].parametres).toBeUndefined();
+  });
+
   it("l'humain accorde le réseau", () => {
     const doc = project();
     const id = S.createCarte(doc, S.ROOT_CANVAS, 0, 0);

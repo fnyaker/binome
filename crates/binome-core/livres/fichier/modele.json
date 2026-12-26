@@ -1,0 +1,22 @@
+{
+  "id": "fichier",
+  "nom": "Fichier",
+  "version": 1,
+  "description": "Un fichier du projet, montré comme il faut : Markdown, PDF, page HTML, image, table, classeur, document, audio, vidéo ou code. Il suit ses changements et garde ses versions.",
+  "aide": "Elle montre à l'humain un fichier du projet et se recharge quand tu le réécris, sans perdre sa place. montrer_fichier ouvre un fichier chez lui, à une page, une ligne ou un instant : c'est le plus simple. Pour le garder sous les yeux sur un canevas : creer_carte avec modele « fichier » et parametres { \"chemin\": \"docs/rapport.pdf\" }. L'humain peut annoter ce qu'elle montre : lis ses remarques avec annotations, réponds avec repondre_annotation.",
+  "largeur": 640,
+  "hauteur": 520,
+  "parametres": [
+    {
+      "nom": "chemin",
+      "libelle": "Fichier",
+      "sorte": "fichier",
+      "motif": "**/*",
+      "aide": "Relatif au dossier de travail : docs/rapport.pdf. Vide : la carte propose les fichiers récents."
+    }
+  ],
+  "manifeste": {
+    "fichier": true,
+    "ecoute": { "projet/fichier": "fichier" }
+  }
+}

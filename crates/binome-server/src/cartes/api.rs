@@ -79,6 +79,28 @@ pub(crate) struct AdresseQuery {
     gels: u32,
 }
 
+/// L'adresse de l'origine des cartes pour ce lecteur, sans chemin ; `None` :
+/// elle n'est pas démarrée. `local` : son nom sur le PC, d'après le port.
+fn origine_pour(
+    s: &AppState,
+    provenance: Provenance,
+    local: impl FnOnce(u16) -> String,
+) -> Option<String> {
+    let port = s.origine().port()?;
+    let distante = match provenance {
+        Provenance::Local => None,
+        Provenance::Distante => s.acces().actif().map(|a| a.origine_cartes()),
+    };
+    Some(distante.unwrap_or_else(|| local(port)))
+}
+
+/// L'origine des cartes pour qui a ouvert l'interface sur `hote`.
+pub(crate) fn origine_vue_de(s: &AppState, provenance: Provenance, hote: &str) -> Option<String> {
+    origine_pour(s, provenance, |port| {
+        format!("http://{}:{port}", autre_hote(hote))
+    })
+}
+
 /// L'autre nom local de la machine que celui de l'interface : la carte vit
 /// sur un autre site, donc dans un autre processus du navigateur.
 fn autre_hote(hote: &str) -> &'static str {
@@ -97,25 +119,21 @@ pub(crate) async fn adresse(
     appareil: Option<Extension<Associe>>,
     Query(q): Query<AdresseQuery>,
 ) -> Result<Json<Value>, Refus> {
-    let port = s.origine().port().ok_or_else(|| {
+    let lecteur = appareil.map(|Extension(a)| a);
+    let billet = s.origine().billet(&projet, &carte, lecteur);
+    let hote = q.hote.as_deref().unwrap_or("localhost");
+    let origine = if q.gels > 0 {
+        let nom = nom_de_carte(&billet, q.gels);
+        origine_pour(&s, provenance, |port| format!("http://{nom}:{port}"))
+    } else {
+        origine_vue_de(&s, provenance, hote)
+    };
+    let origine = origine.ok_or_else(|| {
         Refus(
             StatusCode::SERVICE_UNAVAILABLE,
             "L'origine des cartes n'est pas démarrée.".into(),
         )
     })?;
-    let lecteur = appareil.map(|Extension(a)| a);
-    let billet = s.origine().billet(&projet, &carte, lecteur);
-    let distante = match provenance {
-        Provenance::Local => None,
-        Provenance::Distante => s.acces().actif().map(|a| a.origine_cartes()),
-    };
-    let origine = distante.unwrap_or_else(|| {
-        if q.gels > 0 {
-            return format!("http://{}:{port}", nom_de_carte(&billet, q.gels));
-        }
-        let hote = autre_hote(q.hote.as_deref().unwrap_or("localhost"));
-        format!("http://{hote}:{port}")
-    });
     let theme = match q.theme.as_deref() {
         Some(t @ ("encre" | "papier")) => format!("?theme={t}"),
         _ => String::new(),

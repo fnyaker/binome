@@ -46,10 +46,14 @@ mod contexte;
 mod couts;
 #[path = "chat/depot.rs"]
 mod depot;
+#[path = "chat/documents.rs"]
+mod documents;
 #[path = "chat/epreuves.rs"]
 mod epreuves;
 #[path = "chat/essai.rs"]
 mod essai;
+#[path = "chat/fichier.rs"]
+mod fichier;
 #[path = "chat/fichiers.rs"]
 mod fichiers;
 #[path = "chat/file.rs"]
@@ -138,6 +142,7 @@ case "$1" in
   image) [ -e "$d/image" ]; exit $? ;;
   build)
     if [ -e "$d/build-lent" ]; then echo $$ > "$d/build.pid"; exec sleep 30; fi
+    [ -e "$d/build-casse" ] && { echo "E: paquet introuvable" >&2; exit 1; }
     sleep 0.3; touch "$d/image"; exit 0 ;;
   rm) exit 0 ;;
   ps) cat "$d/conteneurs" 2>/dev/null; exit 0 ;;
@@ -146,15 +151,16 @@ esac
 shift
 while [ $# -gt 0 ]; do
   case "$1" in
-    --rm|-i|--init) shift ;;
+    --rm|-i|--init|--read-only) shift ;;
     --name) echo "$2" >> "$d/conteneurs"; shift 2 ;;
-    --label|--network|--security-opt|--cpus|--memory) shift 2 ;;
+    --label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs) shift 2 ;;
     -v)
       echo "$2" >> "$d/montages.log"
       src="${2%%:*}"
       [ -d "$src" ] || { echo "Error: statfs $src: no such file or directory" >&2; exit 125; }
       case "$2" in
         *:/projet) host="${2%:/projet}" ;;
+        *:/document:ro) document="${2%:/document:ro}" ;;
         *:/run/binome) sockets="${2%:/run/binome}"; export BINOME_PROXY_SOCKET="$sockets/proxy.sock" ;;
       esac
       shift 2 ;;
@@ -164,6 +170,13 @@ while [ $# -gt 0 ]; do
   esac
 done
 case "$1" in
+  binome-documents*)
+    # Un faux LibreOffice : son PDF est le document, derrière un en-tête.
+    echo "debut $(ls "$document")" >> "$d/documents.log"
+    while [ -e "$d/document-lent" ]; do sleep 0.02; done
+    sleep 0.05; echo fin >> "$d/documents.log"
+    [ -e "$d/document-casse" ] && { echo "Error: illisible" >&2; exit 1; }
+    printf '%%PDF-1.7 '; exec cat "$document"/* ;;
   binome-recettes*)
     # Une recette : le vrai relais, avec la seule entrée vers l'application.
     shift
@@ -2382,6 +2395,9 @@ async fn the_mcp_server_speaks_json_rpc() {
             "repondre_proposition",
             "reserver_fichier",
             "liberer_fichier",
+            "montrer_fichier",
+            "annotations",
+            "repondre_annotation",
             "commiter",
             "pousser",
             "lister_flux",
@@ -3568,6 +3584,9 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "repondre_proposition",
             "reserver_fichier",
             "liberer_fichier",
+            "montrer_fichier",
+            "annotations",
+            "repondre_annotation",
             "commiter",
             "pousser",
             "lister_flux",
@@ -4654,6 +4673,9 @@ async fn the_tool_list_depends_on_the_role() {
         "repondre_proposition",
         "reserver_fichier",
         "liberer_fichier",
+        "montrer_fichier",
+        "annotations",
+        "repondre_annotation",
         "commiter",
         "pousser",
         "lister_flux",

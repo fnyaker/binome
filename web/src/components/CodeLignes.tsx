@@ -8,11 +8,11 @@ import { type Auteur, auteurDe, citer, compteLignes, destinataire } from "../cod
 import { FIL } from "../chat";
 import { type Plage, liaisonDe } from "../liaisonCode";
 import { Choix } from "./Champs";
-import type { ContexteCode } from "./CodeVue";
+import type { ContexteEdition } from "./CodeVue";
 import Icone from "./Icone";
 
 export default function CodeLignes(props: {
-  ctx: ContexteCode;
+  ctx: ContexteEdition;
   chemin: string;
   /** Le texte dont viennent les lignes. */
   texte: string;
@@ -41,8 +41,10 @@ export default function CodeLignes(props: {
                 <Show when={props.dernier}>
                   {(d) => <span class="code-dernier">Dernier changement : {auteurDe(d())}</span>}
                 </Show>
-                <Show when={parler()}>
-                  <span class="code-indice">Choisis des lignes pour les citer ou les commenter.</span>
+                <Show when={ctx.habit ? !ctx.seule() : parler()}>
+                  <span class="code-indice">
+                    {ctx.habit ? "Choisis un passage pour l'annoter ou le citer." : "Choisis des lignes pour les citer ou les commenter."}
+                  </span>
                 </Show>
               </>
             }
@@ -50,18 +52,34 @@ export default function CodeLignes(props: {
             {(p) => (
               <>
                 <span class="mono">{compteLignes(p().de, p().a)}</span>
-                <Show when={parler()}>
-                  <span class="code-pied-gestes">
+                <span class="code-pied-gestes">
+                  <Show when={parler()}>
                     <button class="court" onClick={citerIci}>
                       <Icone nom="citer" taille={14} />
                       Citer dans le fil
                     </button>
-                    <button class="court" onClick={() => setCommente({ ...p() })}>
-                      <Icone nom="fil" taille={14} />
-                      Commenter
-                    </button>
-                  </span>
-                </Show>
+                  </Show>
+                  <Show
+                    when={ctx.habit}
+                    fallback={
+                      <Show when={parler()}>
+                        <button class="court" onClick={() => setCommente({ ...p() })}>
+                          <Icone nom="fil" taille={14} />
+                          Commenter
+                        </button>
+                      </Show>
+                    }
+                  >
+                    {(h) => (
+                      <Show when={!ctx.seule()}>
+                        <button class="court" onClick={() => h().annoter({ ...p() }, citer(props.chemin, props.texte, p().de, p().a).text)}>
+                          <Icone nom="crayon" taille={14} />
+                          Annoter
+                        </button>
+                      </Show>
+                    )}
+                  </Show>
+                </span>
               </>
             )}
           </Show>
@@ -92,7 +110,7 @@ export default function CodeLignes(props: {
 
 /** Un mot pour un agent : le texte, à qui, envoyer. */
 export function MotAUnAgent(props: {
-  ctx: ContexteCode;
+  ctx: ContexteEdition;
   /** Sous quel nom garder le mot en cours. */
   nom: string;
   titre: string;

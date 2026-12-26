@@ -6,7 +6,7 @@ Le moteur est écrit en Rust et sert une interface web sur `127.0.0.1`. Le docum
 
 ## Lancer
 
-Prérequis : Rust 1.88 ou plus récent, Node.js 20.19 ou 22.12 et plus récent, et de quoi compiler le moteur de dictée (cmake, un compilateur C++ et libclang).
+Prérequis : Rust 1.89 ou plus récent, Node.js 20.19 ou 22.12 et plus récent, et de quoi compiler le moteur de dictée (cmake, un compilateur C++ et libclang).
 
 ```sh
 cd web && npm install && npm run build && cd ..
@@ -83,6 +83,7 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 | Recettes et aperçu | `cargo test -p binome-server --test chat recettes`, `web/e2e/apercu.spec.ts` | Une vraie petite application Node, lancée, relayée, relancée quand ses fichiers changent, dans une carte et dans le Chromium de `capturer_apercu` ; une version montrée, ses tests derrière sur une copie figée, coupés par un rejet (`--test chat epreuves`) (voir [docs/apercu.md](docs/apercu.md)) |
 | Qualité des tests | `cargo test -p binome-core`, `cargo test -p binome-server --test chat epreuves`, `web/e2e/apercu.spec.ts` | Un petit projet d'exemple avec cinq bugs connus : des tests faibles en laissent passer quatre, qui sont signalés, des tests forts aucun (voir [docs/qualite.md](docs/qualite.md)) |
 | Fichiers et versions | `cargo test -p binome-server code::`, `cargo test -p binome-store versions` | Mesures, retours, fusions, propositions, liens symboliques, puis les tours du faux harness de bout en bout (voir [docs/code.md](docs/code.md)) |
+| Carte Fichier | `cargo test -p binome-server documents::`, `cargo test -p binome-server --test chat fichier::` | Plages d'octets, remplacement, classeurs piégés, pages isolées, annotations, puis les documents convertis par un faux LibreOffice, sur le PC et dans un faux conteneur (voir [docs/fichier.md](docs/fichier.md)) |
 | Copies de travail | `cargo test -p binome-server copies` | Copier, mettre à jour, fusionner, reprendre, liens et permissions, puis les outils et les gestes de l'humain de bout en bout (voir [docs/copies.md](docs/copies.md)) |
 | Pannes et pause | `cargo test -p binome-server pannes`, `cargo test -p binome-store secours`, `web/e2e/pannes.spec.ts` | Harness qui plante, modèle à sa limite, liste de secours épuisée, agent en pause, avec le faux harness (voir [docs/pannes.md](docs/pannes.md)) |
 | Rôles et instantanés | `cargo test -p binome-server roles`, `cargo test -p binome-server --test chat instantanes`, `web/e2e/roles.spec.ts` | Consigne et droits d'un rôle, sous-agent avec un rôle, montage en lecture seule, repartir d'un résumé gardé (voir [docs/roles.md](docs/roles.md)) |
@@ -158,6 +159,8 @@ Modèles de cartes (voir [docs/modeles.md](docs/modeles.md)) : une bibliothèque
 Flux de travail (voir [docs/flux.md](docs/flux.md)) : quatorze sortes d'étapes, branches en parallèle, boucles bornées, sous-flux, essai d'une étape seule, historique et arrêt ; huit déclencheurs en plus du bouton ; les agents les lisent, les écrivent (avec l'accord de l'humain) et les lancent par MCP, une carte par `binome.flux.lancer`. Le déclencheur « avant l'envoi de code » relit ce qu'un push emporte, avant l'accord de l'humain.
 
 Code et Git (voir [docs/code.md](docs/code.md)) : une carte « Code » suit en direct ce que les agents changent, garde une version de chaque tour (sans toucher au dépôt du projet), l'annule en entier, par fichier ou par bloc ; l'humain y modifie, propose, cite et commente, commite et pousse. Un agent commite et pousse avec son accord. Git tourne dans un conteneur sans réseau quand les agents y sont ; seul l'envoi part du PC.
+
+Fichiers (voir [docs/fichier.md](docs/fichier.md)) : une carte « Fichier » montre n'importe quel fichier du projet : Markdown, PDF (pdf.js, servi par Binome), page HTML isolée, image, table, classeur, diagramme, son, vidéo, texte. Elle suit ses changements sans perdre la page ni le zoom, et relit, compare (lignes, images ou pages de PDF) ou remet ses versions ; un formulaire PDF s'y remplit et s'enregistre. Un fichier déposé dans le canevas s'y ouvre, et un agent en ouvre un chez l'humain avec `montrer_fichier`. L'humain annote ce qu'il voit ; les agents lisent ses remarques (`annotations`) et y répondent (`repondre_annotation`). Un document de bureau (docx, pptx, odt…) se montre en PDF, converti par LibreOffice dans un conteneur sans réseau, dont l'image ne se construit qu'à la demande de l'humain.
 
 Copies de travail (voir [docs/copies.md](docs/copies.md)) : au réglage « Dossier de travail des agents », un agent peut travailler dans sa propre copie des fichiers. Plusieurs avancent en même temps sans se gêner, et leur travail n'entre dans le projet qu'une fois relu, depuis la carte Code ou sur demande de l'agent. Une reprise est une version : elle s'annule.
 

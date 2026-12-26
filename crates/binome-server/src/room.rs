@@ -75,6 +75,8 @@ pub struct Room {
     pub(crate) essais: crate::navigateur::essai::Essais,
     /// Git dans le dossier du projet (voir `docs/code.md` § 4).
     pub(crate) depot: crate::depot::Depot,
+    /// Les documents de bureau convertis en PDF (voir `docs/fichier.md` § 5).
+    pub(crate) documents: crate::documents::Documents,
 }
 
 /// La version du document, telle que Loro la lit dans le navigateur.
@@ -154,6 +156,7 @@ impl Room {
             tournois: Default::default(),
             essais: Default::default(),
             depot: Default::default(),
+            documents: Default::default(),
         });
         room.regler_fichiers();
         room.regler_code();

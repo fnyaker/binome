@@ -190,6 +190,14 @@ export function ecrireEtatCarte(doc: LoroDoc, id: string, cle: string, valeur: u
   else m.set(cle, valeur as never);
 }
 
+/** Le fichier que montre une carte Fichier (docs/fichier.md) ; `titre` : `null`
+ * garde celui qu'elle a. Une seule écriture : Ctrl+Z revient au fichier d'avant. */
+export function choisirFichier(doc: LoroDoc, id: string, chemin: string, titre: string | null) {
+  const e = child(doc, "elements", id);
+  e.set("parametres", { ...(e.get("parametres") as object | undefined), chemin });
+  if (titre !== null) childText(doc, "elements", id, "text").update(titre);
+}
+
 /** Remplace le code et le manifeste d'une carte (éditeur, retour à une version). */
 export function appliquerCode(
   doc: LoroDoc,

@@ -246,7 +246,8 @@ fn the_oldest_versions_leave_first() {
     let (d, h) = ouvrir();
     let ids: Vec<i64> = (1..=4).map(|i| gros(&h, i, 1000)).collect();
     let tout = h.place().unwrap();
-    assert!((5000..5200).contains(&tout), "cinq contenus : {tout}");
+    // La marge couvre l'enrobage de chaque compresseur (miniz, zlib-rs).
+    assert!((5000..5500).contains(&tout), "cinq contenus : {tout}");
     h.purger(tout).unwrap();
     assert_eq!(h.versions(None, None, 9).unwrap().len(), 4, "tout tient");
     h.purger(tout - 1).unwrap();
@@ -529,6 +530,9 @@ fn everything_is_there_after_a_restart() {
     assert_eq!(lue.auteur.nom, "Plusieurs agents");
     assert_eq!(h.contenu(&empreinte(b"x")).unwrap().unwrap(), b"x");
     assert!(store.dossier_versions("../x").is_err());
+    let apercus = store.dossier_apercus(&id).unwrap();
+    assert_eq!(apercus, d.path().join(&id).join("conversions"));
+    assert!(store.dossier_apercus("../x").is_err());
 }
 
 #[test]

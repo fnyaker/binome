@@ -47,6 +47,20 @@ impl Chat {
         }))
     }
 
+    /// LibreOffice sur le PC.
+    pub(crate) fn soffice(&self) -> Option<std::path::PathBuf> {
+        let dossiers = self.inner.agents.search_dirs();
+        ["soffice", "libreoffice"]
+            .iter()
+            .find_map(|nom| binome_agents::detect::find_command(nom, &dossiers))
+    }
+
+    /// Où se gardent les documents convertis du projet.
+    pub(crate) fn dossier_apercus(&self) -> Result<std::path::PathBuf, String> {
+        let dossier = self.inner.store.dossier_apercus(&self.inner.project_id);
+        dossier.map_err(|e| format!("Projet illisible : {e}"))
+    }
+
     /// L'auteur gardé dans les réglages de l'application.
     pub(crate) fn identite_gardee(&self) -> Option<GitIdentity> {
         self.inner.store.settings().ok()?.git_identity

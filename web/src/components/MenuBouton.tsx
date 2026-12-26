@@ -61,3 +61,12 @@ export default function MenuBouton(props: {
     </div>
   );
 }
+
+/** Une ligne d'un menu, en un mot. */
+export function GesteMenu(props: { nom: string; danger?: boolean; fermer: () => void; agir: () => void }) {
+  return (
+    <button class="menu-ligne" classList={{ danger: props.danger }} onClick={() => (props.fermer(), props.agir())}>
+      {props.nom}
+    </button>
+  );
+}

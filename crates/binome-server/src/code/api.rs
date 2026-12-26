@@ -62,10 +62,10 @@ impl IntoResponse for Erreur {
     }
 }
 
-type Rendu<T> = Result<T, Erreur>;
+pub(crate) type Rendu<T> = Result<T, Erreur>;
 
 /// Fait `f` sur les fichiers du projet, sans bloquer personne.
-async fn sur<T: Send + 'static>(
+pub(crate) async fn sur<T: Send + 'static>(
     room: &Room,
     f: impl FnOnce(&Code) -> Result<T, Echec> + Send + 'static,
 ) -> Rendu<T> {
@@ -460,5 +460,6 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(&route("copies/{copie}/mettre-a-jour"), post(avancer_copie))
         .route(&route("propositions"), get(propositions).post(proposer))
         .route(&route("propositions/{proposition}"), delete(retirer))
+        .merge(super::api_fichier::routes())
         .layer(DefaultBodyLimit::max(MAX_CORPS))
 }
