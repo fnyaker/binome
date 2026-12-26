@@ -600,10 +600,11 @@ impl Historique {
             return self.jeter_inutiles();
         }
         self.jeter_inutiles()?;
+        let moitie = limite / 2;
         while self.place()? > limite {
             let mesure = self.place_mesure()?;
-            if mesure > limite / 2 {
-                self.alleger_mesure(mesure - limite / 2)?;
+            if mesure > moitie {
+                self.alleger_mesure(mesure - moitie)?;
                 continue;
             }
             self.conn.execute(

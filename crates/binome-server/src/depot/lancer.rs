@@ -571,4 +571,12 @@ mod tests {
         assert_eq!(vaut("GIT_ASKPASS"), "");
         assert_eq!(c.as_std().get_current_dir(), Some(d.path()));
     }
+
+    #[tokio::test]
+    async fn a_program_killed_from_outside_has_no_code_of_its_own() {
+        let s = executer(sh("kill -9 $$"), &[], None, 10, DELAI)
+            .await
+            .unwrap();
+        assert_eq!(s.code, -1);
+    }
 }
