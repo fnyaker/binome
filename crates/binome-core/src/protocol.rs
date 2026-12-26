@@ -256,6 +256,13 @@ pub enum ServerMsg {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         instant: Option<f64>,
     },
+    /// La conversion d'un document de bureau avance (voir `docs/fichier.md`
+    /// § 5) : `pret`, `preparation`, `conversion` ou `erreur`, avec sa raison.
+    Document {
+        chemin: String,
+        etat: String,
+        raison: Option<String>,
+    },
     /// Un agent demande l'autorisation de faire quelque chose.
     Permission(Permission),
     /// La demande d'autorisation a reçu sa réponse (ou est caduque).
@@ -758,6 +765,19 @@ mod tests {
                 "type": "montrerFichier", "carte": "c1", "chemin": "a.pdf",
                 "page": 3, "ligne": 4, "instant": 84.5
             })
+        );
+    }
+
+    #[test]
+    fn a_converted_document_says_its_state() {
+        let msg = ServerMsg::Document {
+            chemin: "a.docx".into(),
+            etat: "pret".into(),
+            raison: None,
+        };
+        assert_eq!(
+            json(&msg),
+            serde_json::json!({ "type": "document", "chemin": "a.docx", "etat": "pret", "raison": null })
         );
     }
 

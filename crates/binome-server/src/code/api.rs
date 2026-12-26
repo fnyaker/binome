@@ -60,10 +60,10 @@ impl IntoResponse for Erreur {
     }
 }
 
-pub(super) type Rendu<T> = Result<T, Erreur>;
+pub(crate) type Rendu<T> = Result<T, Erreur>;
 
 /// Fait `f` sur les fichiers du projet, sans bloquer personne.
-pub(super) async fn sur<T: Send + 'static>(
+pub(crate) async fn sur<T: Send + 'static>(
     room: &Room,
     f: impl FnOnce(&Code) -> Result<T, Echec> + Send + 'static,
 ) -> Rendu<T> {

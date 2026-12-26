@@ -17,6 +17,7 @@ binome-voix.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tokio.workspace = true
 axum.workspace = true
 tracing.workspace = true
@@ -64,6 +65,5 @@ whisper = ["binome-voix/whisper"]
 parakeet = ["binome-voix/parakeet"]
 
 [dev-dependencies]
-sha2.workspace = true
 tokio-tungstenite.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

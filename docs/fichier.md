@@ -91,6 +91,12 @@ contenu dans `<projet>/apercus/` (200 Mo au plus, les plus vieux partent ; hors 
 Conteneurs éteints : `soffice` du PC s'il existe, avec un profil à part et les macros
 coupées ; sinon la carte dit quoi faire. Une conversion : 2 minutes au plus, une à la fois par projet.
 
+Le conteneur n'a ni réseau, ni privilège, ni dossier où écrire : le PDF sort par sa sortie
+standard. Il sert dès qu'un seul agent du projet est en conteneur (comme Git, [code.md](code.md) § 4) ;
+sans moteur de conteneurs, c'est une erreur, jamais un repli sur le PC. Partout, LibreOffice n'exécute
+aucune macro et ne va pas chercher ce qu'un document cite ailleurs ; sur le PC, rien d'autre ne lui
+ferme le réseau. Un document fait 50 Mio au plus, son PDF 100.
+
 Les classeurs se lisent dans le moteur (crate `calamine`), sans conteneur : 5 000 lignes et 200
 colonnes par feuille au plus, et la carte dit ce qui manque.
 
@@ -115,7 +121,7 @@ type Infos = {
 | `GET page-html?chemin=&version=&cote=` | `{ adresse }` : la page sur l'origine des cartes, avec les fichiers voisins qu'elle demande (dossier de la page et dessous), CSP sans réseau, billet comme une carte |
 | `GET classeur?chemin=&feuille=&version=&cote=` | `{ feuilles: string[], feuille: string, lignes: string[][], tronque: boolean }` |
 | `GET document?chemin=&version=&cote=` | `{ etat: "pret" \| "a-preparer" \| "preparation" \| "conversion" \| "erreur", raison: string \| null }` ; lance la conversion si l'image est là |
-| `POST document/preparer` | construit l'image ; même réponse |
+| `POST document/preparer?chemin=&version=&cote=` | l'humain insiste : construit l'image si elle manque, ou retente ce qui a échoué ; même réponse |
 | `GET document/pdf?chemin=&version=&cote=` | le PDF, avec `Range` |
 | `GET recents` | `{ chemin, quand }[]` : 30 au plus, les derniers changés |
 
@@ -136,7 +142,12 @@ Ce que l'interface doit savoir de ces routes :
 
 `montrer_fichier` envoie `{ type: "montrerFichier", carte, chemin, page?, ligne?, instant? }` : les clients
 qui regardent ce projet vont à la carte (un avis seulement, si l'humain est en train d'écrire).
-L'avancement d'une préparation ou d'une conversion s'annonce : `{ type: "document", chemin, etat, raison }`.
+L'avancement d'une préparation ou d'une conversion s'annonce : `{ type: "document", chemin, etat, raison }`,
+pour chaque `chemin` qui a été demandé et attend. L'image prête, ces documents se convertissent sans autre
+demande : `preparation`, `conversion`, puis `pret` ou `erreur`. Un échec reste jusqu'à `document/preparer`
+(« Réessayer ») ou un autre contenu. Pour une version, le message ne dit que le chemin : redemander `document`.
+Les trois routes répondent 400 pour un autre fichier qu'un document, 413 au-delà de 50 Mio ;
+`document/pdf`, 404 tant que ce n'est pas prêt.
 
 ## 7. Pas dans cette livraison
 
