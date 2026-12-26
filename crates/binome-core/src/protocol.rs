@@ -159,9 +159,14 @@ pub enum ApprovalKind {
     Card,
     /// Le travail d'un agent passe de sa copie au projet (`docs/copies.md`).
     Merge,
+    /// Option d'un modèle de projet qu'un agent veut ajouter (voir
+    /// `docs/modeles-de-projet.md`).
+    ProjectOptions,
 }
 
 impl ApprovalKind {
+    /// Celles que règle `approvals` ; `ProjectOptions` a son propre réglage,
+    /// qui sait aussi refuser.
     pub const ALL: [ApprovalKind; 8] = [
         ApprovalKind::Permission,
         ApprovalKind::Delete,
@@ -1101,6 +1106,15 @@ mod tests {
     }
 
     const PERMISSION_FIELDS: &str = r#""requestId":"r1","agentId":"a1","messageId":"m1","title":"Écrire","options":[{"optionId":"ok","name":"Autoriser","kind":"allow_once"}],"kind":"delete","remember":true"#;
+
+    #[test]
+    fn project_options_are_not_set_with_the_other_approvals() {
+        assert_eq!(
+            serde_json::to_value(ApprovalKind::ProjectOptions).unwrap(),
+            "projectOptions"
+        );
+        assert!(!ApprovalKind::ALL.contains(&ApprovalKind::ProjectOptions));
+    }
 
     #[test]
     fn a_permission_saved_before_the_approvals_is_a_harness_request() {
