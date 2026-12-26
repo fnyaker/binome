@@ -56,6 +56,12 @@ impl Table {
     }
 }
 
+/// Les tests relevés pour `releve` sont ceux que l'humain connaît : cette
+/// version-là est bonne, et il a vu ce qui leur manque.
+fn font_foi(v: &VersionMontree, releve: &str) -> bool {
+    releve == v.id && est_bonne(v) && !v.reculs_a_voir()
+}
+
 impl Room {
     /// Lit les tests du projet pour la version `id`, et ce qu'ils ont perdu
     /// depuis la dernière que l'humain a trouvée bonne.
@@ -115,7 +121,7 @@ impl Room {
         let connus = self.epreuves(|t| {
             let v = t.versions().first()?.clone();
             let (id, r) = t.releve.as_ref()?;
-            (*id == v.id && est_bonne(&v) && !v.reculs_a_voir()).then(|| r.clone())
+            font_foi(&v, id).then(|| r.clone())
         });
         if let Some(r) = connus {
             self.garder_connus(&r);
@@ -244,5 +250,27 @@ impl Room {
         }
         self.annoncer_montrees();
         Ok("Noté dans la carte Qualité.".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn only_a_good_version_whose_changes_were_seen_is_trusted() {
+        let version = |choix: &str, vus: bool| -> VersionMontree {
+            serde_json::from_value(json!({
+                "id": "v", "quand": "", "recette": "montrer", "agent": "a1", "nom": "A",
+                "question": "", "avis": { "choix": choix, "texte": "", "quand": "" },
+                "reculs": [{ "fichier": "a", "tests": ["t"], "ecartes": [], "verifications": [] }], "reculsVus": vus,
+            }))
+            .unwrap()
+        };
+        assert!(font_foi(&version("bon", true), "v"));
+        assert!(!font_foi(&version("bon", false), "v"));
+        assert!(!font_foi(&version("changer", true), "v"));
+        assert!(!font_foi(&version("bon", true), "autre"));
     }
 }

@@ -282,7 +282,7 @@ impl Room {
             let montrees = t.montrees.values().cloned();
             montrees.chain(t.dernieres.values().cloned()).collect()
         };
-        let toutes: Vec<_> = toutes.into_iter().chain(self.epreuve_en_cours()).collect();
+        let toutes: Vec<_> = toutes.into_iter().chain(self.epreuves_en_cours()).collect();
         self.arreter_recettes();
         for e in toutes {
             e.finie().await;

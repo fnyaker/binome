@@ -141,6 +141,26 @@ fn est_bonne(v: &VersionMontree) -> bool {
     v.avis.as_ref().is_some_and(|a| a.choix == "bon")
 }
 
+/// Ce que l'agent apprend à la fin des tests de sa version ; `prevenir` : il
+/// les a demandés lui-même.
+fn a_la_fin(v: &VersionMontree, prevenir: bool, raison: &str) -> Option<String> {
+    Some(match v.tests.etat {
+        EtatTests::Echoues => echec(v),
+        EtatTests::Reussis if v.reculs_a_voir() => qualite::reculs(v),
+        EtatTests::Reussis if est_bonne(v) => {
+            "Les tests complets ont réussi et l'humain a trouvé cette version bonne : elle est prête à commiter.".into()
+        }
+        EtatTests::Reussis if prevenir => {
+            "Les tests complets de la version montrée ont réussi. L'avis de l'humain manque encore.".into()
+        }
+        EtatTests::Reussis if v.tests.instables => qualite::INSTABLES.into(),
+        EtatTests::Absents if prevenir => {
+            format!("Les tests complets n'ont pas pu partir : {raison}")
+        }
+        _ => return None,
+    })
+}
+
 /// Ce que l'agent lit quand les tests de sa version ont échoué.
 fn echec(v: &VersionMontree) -> String {
     let suite = if est_bonne(v) {
@@ -221,8 +241,12 @@ impl Room {
     }
 
     /// Ce qui tourne, pour attendre sa fin avant de quitter.
-    pub(super) fn epreuve_en_cours(&self) -> Option<Arc<Execution>> {
-        self.epreuves(|t| t.course.as_ref()?.execution.clone())
+    pub(super) fn epreuves_en_cours(&self) -> Vec<Arc<Execution>> {
+        self.epreuves(|t| {
+            let tests = t.course.as_ref().and_then(|c| c.execution.clone());
+            let essai = t.eprouvee.as_ref().and_then(|e| e.execution.clone());
+            tests.into_iter().chain(essai).collect()
+        })
     }
 
     /// Une nouvelle version est montrée : la ranger, lancer ses tests. Rend son
@@ -458,20 +482,8 @@ impl Room {
         if v.tests.etat == EtatTests::Reussis {
             self.eprouver_seul(&v.id);
         }
-        let texte = match v.tests.etat {
-            EtatTests::Echoues => echec(&v),
-            EtatTests::Reussis if v.reculs_a_voir() => qualite::reculs(&v),
-            EtatTests::Reussis if est_bonne(&v) => {
-                "Les tests complets ont réussi et l'humain a trouvé cette version bonne : elle est prête à commiter.".into()
-            }
-            EtatTests::Reussis if prevenir => {
-                "Les tests complets de la version montrée ont réussi. L'avis de l'humain manque encore.".into()
-            }
-            EtatTests::Reussis if v.tests.instables => qualite::INSTABLES.into(),
-            EtatTests::Absents if prevenir => {
-                format!("Les tests complets n'ont pas pu partir : {raison}")
-            }
-            _ => return,
+        let Some(texte) = a_la_fin(&v, prevenir, raison) else {
+            return;
         };
         // Compté comme un échange entre agents : un agent qui échoue et relance
         // sans fin finit par s'arrêter.
@@ -741,6 +753,64 @@ mod tests {
             "question": "", "avis": avis,
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn the_agent_only_hears_what_it_must_act_on() {
+        let dit = |etat, choix, instables, prevenir| {
+            let mut v = version("v", choix);
+            v.tests.etat = etat;
+            v.tests.instables = instables;
+            a_la_fin(&v, prevenir, "plus de place").unwrap_or_default()
+        };
+        use EtatTests::{Absents, Coupes, Reussis};
+        assert!(dit(Reussis, Some("bon"), true, true).contains("prête à commiter"));
+        assert!(dit(Reussis, None, true, true).contains("L'avis de l'humain manque encore"));
+        assert_eq!(dit(Reussis, None, true, false), qualite::INSTABLES);
+        assert_eq!(dit(Reussis, None, false, false), "");
+        assert!(dit(Absents, None, false, true).ends_with("pas pu partir : plus de place"));
+        assert_eq!(dit(Absents, None, false, false), "");
+        assert_eq!(dit(Coupes, None, true, true), "");
+    }
+
+    /// Une exécution qui ne finit pas toute seule.
+    fn sans_fin() -> Arc<Execution> {
+        let d = serde_json::from_value(json!({ "commande": "x" })).unwrap();
+        Execution::nouvelle("tester", d, None, None)
+    }
+
+    #[tokio::test]
+    async fn closing_binome_waits_for_the_tests_and_the_defects() {
+        let d = tempfile::tempdir().unwrap();
+        let store = binome_store::Store::open(d.path()).unwrap();
+        let id = store.create_project("Appli").unwrap().id;
+        let recherche = binome_agents::Search::default();
+        let agents = binome_agents::Agents::with_search(d.path(), recherche);
+        let etat = crate::AppState::with_agents(store, "jeton", agents);
+        let salle = etat.room(&id).unwrap();
+        assert!(salle.epreuves_en_cours().is_empty());
+        let (tests, essai) = (sans_fin(), sans_fin());
+        salle.epreuves(|t| {
+            t.course = Some(Course {
+                version: "v".into(),
+                arret: Arc::default(),
+                execution: Some(Arc::clone(&tests)),
+                empreinte: None,
+                prevenir: false,
+            });
+            t.eprouvee = Some(detection::Eprouvee {
+                version: "v".into(),
+                arret: Arc::default(),
+                execution: Some(Arc::clone(&essai)),
+            });
+        });
+        let vues = salle.epreuves_en_cours();
+        assert_eq!(vues.len(), 2);
+        assert!(Arc::ptr_eq(&vues[0], &tests) && Arc::ptr_eq(&vues[1], &essai));
+        let fin = salle.eteindre_recettes();
+        let delai = std::time::Duration::from_millis(50);
+        assert!(tokio::time::timeout(delai, fin).await.is_err(), "il attend");
+        assert!(tests.arretee() && essai.arretee());
     }
 
     #[test]

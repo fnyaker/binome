@@ -33,9 +33,9 @@ pub(super) type Avant = Result<Vec<(String, String)>, String>;
 
 /// Des défauts en train d'être essayés.
 pub(super) struct Eprouvee {
-    version: String,
-    arret: Arc<AtomicBool>,
-    execution: Option<Arc<Execution>>,
+    pub(super) version: String,
+    pub(super) arret: Arc<AtomicBool>,
+    pub(super) execution: Option<Arc<Execution>>,
 }
 
 impl Table {
@@ -292,7 +292,7 @@ impl Essai {
         }
         self.noter(me, |d| d.prevus = prets.len() as u32);
         for d in prets {
-            if self.arrete() || debut.elapsed() >= self.budget {
+            if debut.elapsed() >= self.budget {
                 break;
             }
             let ecrire = |t: &str| {
@@ -357,14 +357,17 @@ impl Essai {
             e.arreter();
             e.finie().await;
         }
-        match e.etat() {
-            Etat::Reussie => Ok(false),
-            // Rien n'a tourné : ce n'est pas le défaut.
-            Etat::Echouee if e.code().is_none() => {
-                Err(format!("Les tests ne partent plus : {}", e.resume()))
-            }
-            _ => Ok(true),
-        }
+        ont_vu(e.etat(), e.code().is_some())
+            .ok_or_else(|| format!("Les tests ne partent plus : {}", e.resume()))
+    }
+}
+
+/// Les tests ont-ils vu le défaut ? `None` : rien n'a tourné, ce n'est pas lui.
+fn ont_vu(etat: Etat, code: bool) -> Option<bool> {
+    match etat {
+        Etat::Reussie => Some(false),
+        Etat::Echouee if !code => None,
+        _ => Some(true),
     }
 }
 
@@ -376,6 +379,14 @@ mod tests {
     fn the_time_given_is_in_minutes() {
         assert_eq!(en_minutes(0), Duration::ZERO);
         assert_eq!(en_minutes(5), Duration::from_secs(300));
+    }
+
+    #[test]
+    fn tests_that_did_not_run_saw_nothing() {
+        assert_eq!(ont_vu(Etat::Reussie, true), Some(false));
+        assert_eq!(ont_vu(Etat::Echouee, true), Some(true));
+        assert_eq!(ont_vu(Etat::Echouee, false), None);
+        assert_eq!(ont_vu(Etat::TropLongue, false), Some(true));
     }
 
     #[test]
