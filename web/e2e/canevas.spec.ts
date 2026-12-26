@@ -391,6 +391,10 @@ test("à deux : une cellule en cours de saisie n'est pas effacée, et chacun n'a
   await table(page).getByLabel("Nom, ligne 1").press("Enter");
   await expect(table(page).getByLabel("Nom, ligne 2")).toBeFocused();
 
+  // Deux écritures d'une carte à moins de 800 ms s'annulent d'un bloc : la
+  // saisie qui suit doit faire une étape à part.
+  await page.waitForTimeout(900);
+
   const b = await second(browser, page);
   await expect(table(b).getByLabel("Nom, ligne 1")).toHaveValue("Zinc");
   await table(page).getByLabel("Nom, ligne 2").pressSequentially("Arg");
