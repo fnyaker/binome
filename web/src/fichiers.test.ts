@@ -34,7 +34,7 @@ describe("glisser-déposer et coller", () => {
   it("sait la taille de la carte qui montrera un fichier", () => {
     expect(tailleDepot("mesures.CSV")).toEqual({ w: 560, h: 360 });
     expect(tailleDepot("a.tsv")).toEqual({ w: 560, h: 360 });
-    for (const nom of ["a.csv.txt", "csv", "a.xsv"]) expect(tailleDepot(nom)).toEqual({ w: 360, h: 240 });
+    for (const nom of ["a.csv.txt", "csv", "a.xsv", "rapport.pdf"]) expect(tailleDepot(nom)).toEqual({ w: 640, h: 520 });
   });
 
   it("met les dossiers à part et dit quoi en faire", () => {

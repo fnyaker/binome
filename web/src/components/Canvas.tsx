@@ -31,9 +31,11 @@ import Bibliotheque from "./Bibliotheque";
 import { apercuDe } from "../apercu";
 import { carteCode, estCode } from "../code";
 import { estCarteFlux, estDesFlux } from "../flux/modele";
+import { estFichier } from "../fichier";
 import { estNavigateur } from "../navigateur";
 import ApercuVue from "./ApercuVue";
 import CodeVue from "./CodeVue";
+import FichierVue from "./FichierVue";
 import NavigateurVue from "./NavigateurVue";
 import CarteDesFlux from "./flux/FluxVue";
 import CarteVue from "./CarteVue";
@@ -1281,6 +1283,22 @@ function Element(props: {
                   />
                 }
               >
+              <Show
+                when={!estFichier(el())}
+                fallback={
+                  <FichierVue
+                    {...communs}
+                    repliees={repliees()}
+                    sync={sync}
+                    id={props.id}
+                    agents={props.agents}
+                    onReglages={props.onReglages}
+                    agrandie={props.agrandie}
+                    onAgrandir={props.onAgrandir}
+                    onPleinEcran={props.onPleinEcran}
+                  />
+                }
+              >
                 <Show
                   when={!estDesFlux(el())}
                   fallback={
@@ -1310,6 +1328,7 @@ function Element(props: {
                     onEchap={props.onEchap}
                     onAnnuler={props.onAnnuler}
                   />
+              </Show>
               </Show>
                 </Show>
               </Show>

@@ -11,7 +11,7 @@ import type { Plage } from "../liaisonCode";
 import { type Avis, revusDe } from "../revus";
 import CodeDiff from "./CodeDiff";
 import CodeLignes from "./CodeLignes";
-import type { ContexteCode } from "./CodeVue";
+import type { ContexteEdition } from "./CodeVue";
 import Icone from "./Icone";
 
 export interface SourceDiff {
@@ -30,7 +30,7 @@ export interface SourceDiff {
 
 const DEPASSE = "Ces lignes ont encore changé depuis. Ouvre le fichier pour les reprendre à la main.";
 
-export default function CodeDifference(props: { ctx: ContexteCode; chemin: string; source: SourceDiff }) {
+export default function CodeDifference(props: { ctx: ContexteEdition; chemin: string; source: SourceDiff }) {
   const { ctx, chemin, source } = props;
   const [paire, setPaire] = createSignal<Paire | null>(null);
   const [erreur, setErreur] = createSignal<string | null>(null);
@@ -108,7 +108,7 @@ export default function CodeDifference(props: { ctx: ContexteCode; chemin: strin
           )}
         </Show>
         <button class="court" onClick={() => ctx.ouvrirFichier(chemin)}>
-          Ouvrir
+          {ctx.habit ? "Fermer" : "Ouvrir"}
         </button>
       </TeteContenu>
       <Show
@@ -163,7 +163,9 @@ export default function CodeDifference(props: { ctx: ContexteCode; chemin: strin
 }
 
 /** Le haut d'un contenu : revenir (carte étroite), le nom, ce qu'on peut faire. */
-export function TeteContenu(props: { ctx: ContexteCode; chemin: string; detail?: JSX.Element; children: JSX.Element }) {
+export function TeteContenu(props: { ctx: ContexteEdition; chemin: string; detail?: JSX.Element; children: JSX.Element }) {
+  const Habit = props.ctx.habit?.tete;
+  if (Habit) return <Habit detail={props.detail}>{props.children}</Habit>;
   return (
     <header class="code-tete">
       <Show when={props.ctx.etroit()}>

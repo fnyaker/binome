@@ -136,8 +136,7 @@ test("un fichier déposé dans le canevas est copié dans le dossier de travail 
   await expect.poll(() => existsSync(copie) && readFileSync(copie, "utf8")).toBe("bonjour du disque");
   const carte = page.locator(".element.carte");
   await expect(carte.locator(".carte-titre")).toHaveValue("note.txt");
-  const cadre = page.frameLocator('iframe[title="note.txt"]');
-  await expect(cadre.locator("#vue")).toContainText("bonjour du disque");
+  await expect(carte.locator(".cm-content")).toContainText("bonjour du disque");
 
   // Un second dépôt du même nom ne l'écrase pas.
   await viewport.dispatchEvent("drop", { dataTransfer: transfert, ...place });
@@ -146,7 +145,7 @@ test("un fichier déposé dans le canevas est copié dans le dossier de travail 
 
   // La carte suit le fichier : réécrit sur le disque, elle le montre.
   writeFileSync(copie, "réécrit à côté");
-  await expect(cadre.locator("#vue")).toContainText("réécrit à côté");
+  await expect(page.locator(".element.carte .cm-content", { hasText: "réécrit à côté" })).toHaveCount(1);
 });
 
 test("une image collée dans le canevas est copiée dans le dossier de travail", async ({ page }) => {
@@ -169,5 +168,5 @@ test("une image collée dans le canevas est copiée dans le dossier de travail",
   await coller(".viewport");
   await expect(page.locator(".element.carte .carte-titre")).toHaveValue("collage.png");
   expect(existsSync(join(travail, "deposes", "collage.png"))).toBe(true);
-  await expect(page.frameLocator(".element.carte iframe").locator("#vue img")).toBeVisible();
+  await expect(page.locator(".element.carte .fichier-image img")).toBeVisible();
 });

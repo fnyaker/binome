@@ -710,10 +710,14 @@ pub(crate) struct DemandePose {
     x: f64,
     #[serde(default)]
     y: f64,
+    /// Le titre de la carte ; absent : le nom du modèle.
+    titre: Option<String>,
+    #[serde(default)]
+    parametres: Map<String, Value>,
 }
 
-/// `POST …/modeles/{niveau}/{modele}/poser { canevas, x, y }` : l'humain pose
-/// une copie ; rend les ids des éléments posés.
+/// `POST …/modeles/{niveau}/{modele}/poser { canevas, x, y, titre?, parametres? }` :
+/// l'humain pose une copie ; rend les ids des éléments posés.
 pub(crate) async fn poser(
     State(s): State<AppState>,
     Path((projet, niveau, id)): Path<(String, Niveau, String)>,
@@ -726,8 +730,8 @@ pub(crate) async fn poser(
         canevas: &d.canevas,
         place: (d.x, d.y),
         taille: (None, None),
-        titre: None,
-        parametres: Map::new(),
+        titre: d.titre.as_deref(),
+        parametres: d.parametres,
         createur: None,
     };
     let ids = poser_modele(&room, &humain(), &modele, &pose).map_err(refus)?;

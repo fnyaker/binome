@@ -8,11 +8,11 @@ import { type Auteur, auteurDe, citer, compteLignes, destinataire } from "../cod
 import { FIL } from "../chat";
 import { type Plage, liaisonDe } from "../liaisonCode";
 import { Choix } from "./Champs";
-import type { ContexteCode } from "./CodeVue";
+import type { ContexteEdition } from "./CodeVue";
 import Icone from "./Icone";
 
 export default function CodeLignes(props: {
-  ctx: ContexteCode;
+  ctx: ContexteEdition;
   chemin: string;
   /** Le texte dont viennent les lignes. */
   texte: string;
@@ -92,7 +92,7 @@ export default function CodeLignes(props: {
 
 /** Un mot pour un agent : le texte, à qui, envoyer. */
 export function MotAUnAgent(props: {
-  ctx: ContexteCode;
+  ctx: ContexteEdition;
   /** Sous quel nom garder le mot en cours. */
   nom: string;
   titre: string;

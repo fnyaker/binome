@@ -1,0 +1,271 @@
+import { type Page, expect, test } from "@playwright/test";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+// La carte Fichier (docs/fichier.md) sur le vrai moteur : montrer chaque sorte
+// de fichier, suivre ses changements sans perdre sa place, relire ses versions.
+// L'agent est le faux harness : `code:ecrit` change un fichier, `outil:json`
+// appelle un outil.
+
+test.use({ viewport: { width: 1600, height: 1000 } });
+
+const entetes = { "x-binome-token": "e2e" };
+const DATA = process.env.BINOME_E2E_DATA!;
+
+async function envoyer(page: Page, texte: string) {
+  await page.locator('textarea[aria-label="Message"]').fill(texte);
+  await page.locator('button[aria-label="Envoyer"]').click();
+}
+
+interface Projet {
+  id: string;
+  travail: string;
+  ecrire: (chemin: string, contenu: string | Buffer) => void;
+}
+
+/** Crée le projet et ses fichiers. */
+async function projet(page: Page, nom: string, fichiers: Record<string, string | Buffer> = {}): Promise<Projet> {
+  const reglages = await (await page.request.get("/api/settings", { headers: entetes })).json();
+  await page.request.put("/api/settings", { headers: entetes, data: { ...reglages, defaultHarness: "opencode" } });
+  await page.goto("/#token=e2e");
+  await page.locator(".new-project input").fill(nom);
+  await page.locator(".new-project button").click();
+  await expect(page.locator(".status.online")).toBeAttached();
+  const projets = await (await page.request.get("/api/projects", { headers: entetes })).json();
+  const { id } = projets.find((x: { name: string }) => x.name === nom);
+  const travail = join(DATA, id, "espace-agents");
+  const ecrire = (chemin: string, contenu: string | Buffer) => {
+    mkdirSync(join(travail, chemin, ".."), { recursive: true });
+    writeFileSync(join(travail, chemin), contenu);
+  };
+  for (const [chemin, contenu] of Object.entries(fichiers)) ecrire(chemin, contenu);
+  return { id, travail, ecrire };
+}
+
+/** Pose une carte Fichier ; `chemin` absent : vide. */
+async function poser(page: Page, id: string, chemin?: string, x = 0) {
+  const data = { canevas: "root", x, y: 0, titre: chemin?.split("/").pop(), parametres: chemin ? { chemin } : {} };
+  const r = await page.request.post(`/api/projects/${id}/modeles/livre/fichier/poser`, { headers: entetes, data });
+  expect(r.ok(), await r.text()).toBe(true);
+  const el = (await r.json()).elements[0] as string;
+  return page.locator(`[data-id="${el}"]`);
+}
+
+/** Un PDF d'une page par texte. */
+function pdf(pages: string[]): Buffer {
+  const objets = ["<</Type/Catalog/Pages 2 0 R>>", `<</Type/Pages/Kids[${pages.map((_, i) => `${4 + i * 2} 0 R`).join(" ")}]/Count ${pages.length}>>`];
+  objets.push("<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>");
+  pages.forEach((t, i) => {
+    const flux = `BT /F1 24 Tf 60 700 Td (${t}) Tj ET`;
+    objets.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 3 0 R>>>>/Contents ${5 + i * 2} 0 R>>`);
+    objets.push(`<</Length ${flux.length}>>stream\n${flux}\nendstream`);
+  });
+  let corps = "%PDF-1.4\n";
+  const places = objets.map((o, i) => {
+    const place = corps.length;
+    corps += `${i + 1} 0 obj${o}endobj\n`;
+    return place;
+  });
+  const table = places.map((p) => `${String(p).padStart(10, "0")} 00000 n \n`).join("");
+  const n = objets.length + 1;
+  return Buffer.from(`${corps}xref\n0 ${n}\n0000000000 65535 f \n${table}trailer<</Size ${n}/Root 1 0 R>>\nstartxref\n${corps.length}\n%%EOF`, "latin1");
+}
+
+const svg = (couleur: string, w = 1200, h = 900) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><script>document.title = "pirate"</script><rect width="${w}" height="${h}" fill="${couleur}"/></svg>`;
+
+test("une carte vide propose les récents et cherche ; un lien ouvre la carte de l'autre fichier", async ({ page }) => {
+  const p = await projet(page, "Fichier vide", {
+    "docs/notes.md": "# Banc d'essai\n\nVoir [le plan](plan.md) et <img src=x onerror=alert(1)>.\n\n- [x] fait\n",
+    "docs/plan.md": "# Le plan\n",
+    "autre.txt": "rien\n",
+  });
+  const c = await poser(page, p.id);
+  await expect(c.getByRole("button", { name: /autre\.txt/ })).toBeVisible();
+  await c.getByLabel("Chercher un fichier du projet").fill("notes");
+  await expect(c.getByRole("button", { name: /autre\.txt/ })).toHaveCount(0);
+  await expect(c.getByRole("button", { name: /notes\.md/ })).toBeVisible();
+  await c.getByLabel("Chercher un fichier du projet").press("Enter");
+
+  await expect(c.getByRole("heading", { name: "Banc d'essai" })).toBeVisible();
+  await expect(c.getByLabel("Titre de la carte")).toHaveValue("notes.md");
+  // Le HTML du document reste du texte.
+  await expect(c.locator(".md-document")).toContainText("<img src=x onerror=alert(1)>");
+  await expect(c.locator(".md-document img")).toHaveCount(0);
+
+  await c.getByRole("button", { name: "le plan" }).click();
+  await expect(page.locator(".fichier")).toHaveCount(2);
+  await expect(page.getByRole("heading", { name: "Le plan" })).toBeVisible();
+});
+
+test("un texte pas enregistré survit à ce qu'écrit l'agent ; le rendu suit la source", async ({ page }) => {
+  const p = await projet(page, "Fichier texte", { "a.md": "# Un\n\ndeux\n\ntrois\n" });
+  const c = await poser(page, p.id, "a.md");
+  await c.getByRole("button", { name: "Les deux" }).click();
+  await c.locator(".cm-line").first().click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" de moi");
+  await expect(c.getByRole("heading", { name: "Un de moi" })).toBeVisible();
+  await expect(c.locator(".code-etat")).toHaveText("Pas enregistré");
+
+  p.ecrire("a.md", "# Un\n\ndeux\n\ntrois de l'agent\n");
+  await expect(c.getByText("Le fichier a changé sur le disque")).toBeVisible();
+  await expect(c.locator(".cm-content")).toContainText("Un de moi");
+  await c.locator(".cm-line").first().click();
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => readFileSync(join(p.travail, "a.md"), "utf8")).toBe("# Un de moi\n\ndeux\n\ntrois de l'agent\n");
+  await expect(c.locator(".code-etat")).toHaveCount(0);
+
+  // « Ouvrir en carte », depuis la carte Code, retrouve celle-ci.
+  await c.getByRole("button", { name: "Autres gestes sur ce fichier" }).click();
+  await c.getByRole("button", { name: "Ouvrir dans la carte Code" }).click();
+  const code = page.locator(".element", { has: page.locator(".code-haut") });
+  await code.getByRole("button", { name: "Autres gestes sur ce fichier" }).click();
+  await code.getByRole("button", { name: "Ouvrir en carte" }).click();
+  await expect(page.locator(".fichier")).toHaveCount(1);
+});
+
+test("un PDF se lit, se cherche, et se recharge à la même page", async ({ page }) => {
+  const pages = (mot: string) => Array.from({ length: 5 }, (_, i) => `${mot} ${i + 1}`);
+  const p = await projet(page, "Fichier PDF", { "rapport.pdf": pdf(pages("Essai")) });
+  const c = await poser(page, p.id, "rapport.pdf");
+  await expect(c.locator(".textLayer").first()).toContainText("Essai 1");
+  await expect(c.locator(".fichier-pages")).toContainText("/ 5");
+  await c.getByLabel("Page", { exact: true }).fill("4");
+  await c.getByLabel("Page", { exact: true }).press("Enter");
+  await expect(c.locator(".textLayer", { hasText: "Essai 4" })).toBeInViewport();
+  await c.getByRole("button", { name: "Zoom avant" }).click();
+  const taux = await c.locator(".fichier-taux").textContent();
+
+  p.ecrire("rapport.pdf", pdf(pages("Second")));
+  await expect(c.locator(".textLayer", { hasText: "Second 4" })).toBeInViewport();
+  await expect(c.locator(".fichier-taux")).toHaveText(taux!);
+  await page.reload();
+  await expect(c.locator(".textLayer", { hasText: "Second 4" })).toBeInViewport();
+  await expect(c.locator(".fichier-taux")).toHaveText(taux!);
+
+  await c.locator(".fichier-pdf .fichier-scene").focus();
+  await page.keyboard.press("Control+f");
+  await c.getByLabel("Chercher dans le PDF").fill("second 2");
+  await expect(c.getByText("1 sur 1")).toBeVisible();
+  await expect(c.locator(".textLayer .highlight.selected")).toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(c.getByLabel("Chercher dans le PDF")).toHaveCount(0);
+
+  // Un agent montre une page : la carte y va.
+  await envoyer(page, `outil:json montrer_fichier ${JSON.stringify({ chemin: "rapport.pdf", page: 5 })}`);
+  await expect(c.locator(".textLayer", { hasText: "Second 5" })).toBeInViewport();
+  await expect(page.locator(".fichier")).toHaveCount(1);
+
+  p.ecrire("casse.pdf", "pas un PDF");
+  const casse = await poser(page, p.id, "casse.pdf", 700);
+  await expect(casse.getByText("Ce PDF ne se lit pas.")).toBeVisible();
+});
+
+test("une version se montre, se compare, et revient ; le retour s'annule", async ({ page }) => {
+  const p = await projet(page, "Fichier versions");
+  const lire = () => readFileSync(join(p.travail, "a.txt"), "utf8");
+  await envoyer(page, "code:ecrit a.txt premier\\n");
+  await expect.poll(() => existsSync(join(p.travail, "a.txt"))).toBe(true);
+  await expect(page.getByText("prêt").first()).toBeVisible();
+  const c = await poser(page, p.id, "a.txt");
+  await expect(c.locator(".cm-content")).toContainText("premier");
+  await envoyer(page, "code:ecrit a.txt second\\n");
+  await expect(c.locator(".cm-content")).toContainText("second");
+
+  await c.getByRole("button", { name: "Versions" }).click();
+  await expect(c.locator(".fichier-versions .code-ligne")).toHaveCount(2);
+  await c.locator(".fichier-versions .code-ligne").last().click();
+  await expect(c.locator(".fichier-version")).toContainText(/Version de \d\d:\d\d, par Assistant/);
+  await expect(c.locator(".cm-content")).toContainText("premier");
+  await c.getByRole("button", { name: "Comparer" }).click();
+  await expect(c.locator(".diff-ligne.moins")).toContainText("premier");
+  await expect(c.locator(".diff-ligne.plus")).toContainText("second");
+  await c.getByRole("button", { name: "Fermer", exact: true }).click();
+
+  await c.getByRole("button", { name: "Revenir à cette version" }).click();
+  await expect.poll(lire).toBe("premier\n");
+  await expect(c.locator(".fichier-version")).toHaveCount(0);
+  await c.locator(".code-avis").getByRole("button", { name: "Annuler" }).click();
+  await expect.poll(lire).toBe("second\n");
+  await expect(c.locator(".cm-content")).toContainText("second");
+});
+
+test("une page HTML vit isolée et suit ses fichiers voisins", async ({ page }) => {
+  const p = await projet(page, "Fichier HTML", {
+    "site/index.html": '<link rel="stylesheet" href="style.css"><h1>Bonjour</h1><p id="t"></p><script>try { parent.document.title = "pirate"; t.textContent = "dehors"; } catch { t.textContent = "isolée"; }</script>',
+    "site/style.css": "h1 { font-size: 20px }",
+  });
+  const c = await poser(page, p.id, "site/index.html");
+  const cadre = c.frameLocator("iframe.fichier-page");
+  await expect(cadre.locator("#t")).toHaveText("isolée");
+  await expect(cadre.locator("h1")).toHaveCSS("font-size", "20px");
+  p.ecrire("site/style.css", "h1 { font-size: 40px }");
+  await expect(cadre.locator("h1")).toHaveCSS("font-size", "40px");
+  await c.getByRole("button", { name: "Source" }).click();
+  await expect(c.locator(".cm-content")).toContainText("<h1>Bonjour</h1>");
+});
+
+test("une table se trie et se filtre, une image garde son zoom", async ({ page }) => {
+  const lignes = Array.from({ length: 600 }, (_, i) => `Pièce ${i};${(i * 7) % 600}`);
+  const p = await projet(page, "Fichier table", { "t.csv": `Nom;Prix\n${lignes.join("\n")}\n`, "i.svg": svg("green") });
+  const t = await poser(page, p.id, "t.csv");
+  await expect(t.locator("tbody tr")).toHaveCount(500);
+  await t.getByRole("button", { name: "Montrer la suite" }).click();
+  await expect(t.locator("tbody tr")).toHaveCount(600);
+  await t.getByRole("button", { name: "Prix" }).click();
+  await t.getByRole("button", { name: "Prix" }).click();
+  await expect(t.locator("tbody tr").first()).toContainText("599");
+  await t.getByLabel("Filtrer les lignes").fill("piece 599");
+  await expect(t.locator(".fichier-detail")).toHaveText("2 sur 600");
+
+  const i = await poser(page, p.id, "i.svg", 700);
+  await expect(i.getByText("1200 × 900")).toBeVisible();
+  await i.getByRole("button", { name: "Taille réelle" }).click();
+  await expect(i.locator(".fichier-taux")).toHaveText("100 %");
+  await i.locator(".fichier-image").evaluate((e) => e.scrollTo(200, 150));
+  // La place se retient un instant après le geste.
+  await expect
+    .poll(() => page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("binome.fichier.") && localStorage.getItem(k)!.includes('"x":200'))))
+    .toBe(true);
+  const avant = await i.locator("img").getAttribute("src");
+  p.ecrire("i.svg", svg("blue"));
+  await expect(i.locator("img")).not.toHaveAttribute("src", avant!);
+  expect(await i.locator(".fichier-image").evaluate((e) => [e.scrollLeft, e.scrollTop])).toEqual([200, 150]);
+  await expect(i.locator(".fichier-taux")).toHaveText("100 %");
+  expect(await page.title()).not.toBe("pirate");
+});
+
+test("un fichier absent s'attend, un diagramme se dessine, le reste se télécharge", async ({ page }) => {
+  const p = await projet(page, "Fichier absent", { "x.bin": Buffer.from([0, 1, 2, 3]) });
+  const c = await poser(page, p.id, "schema.mmd");
+  await expect(c.getByText("n'est pas là")).toBeVisible();
+  p.ecrire("schema.mmd", "flowchart LR\n  A --> B\n");
+  await expect(c.locator(".fichier-image img")).toBeVisible();
+  // Une faute : elle se dit, le dernier bon dessin reste.
+  p.ecrire("schema.mmd", "flowchart LR\n  A --> [\n");
+  await expect(c.getByRole("alert")).toContainText("ligne 2");
+  await expect(c.locator(".fichier-image img")).toBeVisible();
+
+  const b = await poser(page, p.id, "x.bin", 700);
+  await expect(b.getByText("4 o")).toBeVisible();
+  const [recu] = await Promise.all([page.waitForEvent("download"), b.getByRole("button", { name: "Télécharger" }).click()]);
+  expect(recu.suggestedFilename()).toBe("x.bin");
+});
+
+test.describe("au téléphone", () => {
+  test.use({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
+  test("la carte tient dans l'écran", async ({ page }) => {
+    const p = await projet(page, "Fichier téléphone", { "notes.md": "# Bonjour\n", "r.pdf": pdf(["Essai 1", "Essai 2"]) });
+    await poser(page, p.id, "notes.md");
+    await poser(page, p.id, "r.pdf", 700);
+    await page.getByRole("tab", { name: "Cartes" }).tap();
+    await page.locator(".liste-cartes button", { hasText: "notes.md" }).tap();
+    await expect(page.getByRole("heading", { name: "Bonjour" })).toBeVisible();
+    // Trop étroite pour deux colonnes.
+    await expect(page.getByRole("button", { name: "Les deux" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Carte suivante" }).tap();
+    await expect(page.locator(".textLayer").first()).toContainText("Essai 1");
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+});

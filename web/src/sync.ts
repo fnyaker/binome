@@ -12,6 +12,7 @@ import { Annulation } from "./annulation";
 import { Actor, wsUrl } from "./api";
 import type { ChoixAvis, Execution } from "./apercu";
 import type { EvenementCode } from "./code";
+import type { MontrerFichier } from "./fichier";
 import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, ImageRef, applyChat, emptyChat } from "./chat";
 import { type MessageFlux, type Recit, enCours, recevoir } from "./flux/recits";
 import { messageNotifier } from "./notifier";
@@ -48,6 +49,7 @@ type ServerMsg =
   | ({ type: "flux" } & MessageFlux)
   | ({ type: "ecriture" } & Ecriture)
   | EvenementCode
+  | MontrerFichier
   | ChatServerMsg;
 
 type Version = { peer: `${number}`; counter: number };
@@ -110,6 +112,7 @@ export class ProjectSync {
   private abonnesBus = new Set<(m: MessageBus) => void>();
   private abonnesFichiers = new Set<(changements: FichiersCarte[]) => void>();
   private abonnesCode = new Set<(e: EvenementCode) => void>();
+  private abonnesMontrer = new Set<(m: MontrerFichier) => void>();
   private abonnesEcritures = new Set<(e: Ecriture) => void>();
   /** Annoncées depuis cette connexion ? */
   private recettesRecues?: boolean;
@@ -226,6 +229,12 @@ export class ProjectSync {
   surCode(f: (e: EvenementCode) => void): () => void {
     this.abonnesCode.add(f);
     return () => this.abonnesCode.delete(f);
+  }
+
+  /** Reçoit les fichiers que des agents montrent (docs/fichier.md § 4) ; rend de quoi se désabonner. */
+  surMontrer(f: (m: MontrerFichier) => void): () => void {
+    this.abonnesMontrer.add(f);
+    return () => this.abonnesMontrer.delete(f);
   }
 
   /** Attend la fin de cette exécution d'un flux, annoncée par le moteur. */
@@ -401,6 +410,9 @@ export class ProjectSync {
         break;
       case "code":
         this.annoncerCode(msg);
+        break;
+      case "montrerFichier":
+        for (const f of this.abonnesMontrer) f(msg);
         break;
       case "recettes":
         this.recettesRecues = true;

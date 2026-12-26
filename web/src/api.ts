@@ -769,8 +769,12 @@ export const modelesApi = {
     appelCarte<{ id: string; version: number }>(routeModeles(projet), d),
   effacer: (projet: string, m: { niveau: string; id: string }) =>
     appelCarte<void>(routeModele(projet, m), undefined, "DELETE"),
-  /** Pose une copie ; rend les ids des éléments posés. */
-  poser: (projet: string, m: { niveau: string; id: string }, place: { canevas: string; x: number; y: number }) =>
+  /** Pose une copie, réglée et nommée au besoin ; rend les ids des éléments posés. */
+  poser: (
+    projet: string,
+    m: { niveau: string; id: string },
+    place: { canevas: string; x: number; y: number; parametres?: Record<string, unknown>; titre?: string },
+  ) =>
     appelCarte<{ elements: string[] }>(routeModele(projet, m, "/poser"), place),
   /** Change les paramètres d'une carte ; `maj` : passe aussi à la dernière version du modèle. */
   regler: (projet: string, carte: string, d: { parametres?: Record<string, unknown>; maj?: boolean }) =>

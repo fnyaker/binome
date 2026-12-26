@@ -17,14 +17,14 @@ import {
 import { champGarde } from "../brouillons";
 import { enregistrer, introuvable } from "../codeApi";
 import { fusionner, resoudre } from "../differences";
-import type { Plage } from "../liaisonCode";
+import { type Plage, liaisonDe } from "../liaisonCode";
 import CodeConflit from "./CodeConflit";
 import { Echec, type SourceDiff, TeteContenu } from "./CodeDifference";
 import CodeEditeur from "./CodeEditeur";
 import CodeLignes, { MotAUnAgent } from "./CodeLignes";
-import type { ContexteCode } from "./CodeVue";
+import type { ContexteEdition } from "./CodeVue";
 import Icone from "./Icone";
-import MenuBouton from "./MenuBouton";
+import MenuBouton, { GesteMenu } from "./MenuBouton";
 
 /** Le texte envoyé avec une proposition : le moteur ne le rend pas. */
 export const motPropose = (projet: string, id: number) => champGarde(`proposition.${projet}.${id}`);
@@ -32,7 +32,7 @@ export const motPropose = (projet: string, id: number) => champGarde(`propositio
 const DISPARU = "";
 
 export default function CodeFichier(props: {
-  ctx: ContexteCode;
+  ctx: ContexteEdition;
   chemin: string;
   viser: { n: number; lignes?: Plage } | null | undefined;
 }) {
@@ -136,6 +136,7 @@ export default function CodeFichier(props: {
 
   // ---- Au clavier -------------------------------------------------------------------
 
+  const corps = ctx.habit?.corps ?? ((editeur) => editeur());
   let racine!: HTMLDivElement;
   const surTouche = async (e: KeyboardEvent) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
@@ -166,31 +167,18 @@ export default function CodeFichier(props: {
       lire: async () => ({ avant: b.base?.texte ?? null, apres: b.texte, garde: true }),
     };
   };
-  const menu = (fermer: () => void) => {
-    const Geste = (p: { nom: string; danger?: boolean; agir: () => void }) => (
-      <button class="menu-ligne" classList={{ danger: p.danger }} onClick={() => (fermer(), p.agir())}>
-        {p.nom}
-      </button>
-    );
-    return (
-      <>
-        <Show when={brouillon()}>
-          <Geste nom="Voir mes changements" agir={() => ctx.ouvrirDiff(chemin, mesChangements())} />
-        </Show>
-        <Geste nom="Qui l'a changé" agir={() => ctx.voirChangements(chemin)} />
-        <Geste nom="Depuis le dernier commit" agir={() => ctx.ouvrirDiff(chemin, sourceGit(ctx, chemin))} />
-        <Show when={!seule() && !absent()}>
-          <Geste nom="Renommer" agir={() => ctx.saisir({ t: "renommer", depart: chemin })} />
-        </Show>
-        <Show when={brouillon()}>
-          <Geste nom="Abandonner mes changements" danger agir={abandonner} />
-        </Show>
-        <Show when={!seule() && !absent()}>
-          <Geste nom="Supprimer" danger agir={() => ctx.supprimer(chemin)} />
-        </Show>
-      </>
-    );
-  };
+  const menu = (fermer: () => void) => (
+    <>
+      <Show when={brouillon()}>
+        <GesteMenu fermer={fermer} nom="Voir mes changements" agir={() => ctx.ouvrirDiff(chemin, mesChangements())} />
+      </Show>
+      <GesteMenu fermer={fermer} nom="Depuis le dernier commit" agir={() => ctx.ouvrirDiff(chemin, sourceGit(ctx, chemin))} />
+      {ctx.menu(chemin, fermer)}
+      <Show when={brouillon()}>
+        <GesteMenu fermer={fermer} nom="Abandonner mes changements" danger agir={abandonner} />
+      </Show>
+    </>
+  );
 
   return (
     <div class="code-fichier" ref={racine}>
@@ -277,25 +265,36 @@ export default function CodeFichier(props: {
           />
         </Match>
         <Match when={ouvert() || (absent() && brouillon())}>
-          <CodeEditeur
-            chemin={chemin}
-            texte={texte()}
-            lectureSeule={seule()}
-            onChange={changer}
-            onChoix={setChoix}
-            viser={props.viser}
-            ref={(v) => (vue = v)}
-          />
-          <CodeLignes ctx={ctx} chemin={chemin} texte={texte()} choix={choix()} dernier={disque()?.dernier ?? null} />
+          {corps(
+            () => (
+              <>
+                <CodeEditeur
+                  chemin={chemin}
+                  texte={texte()}
+                  lectureSeule={seule()}
+                  onChange={changer}
+                  onChoix={setChoix}
+                  viser={props.viser}
+                  ref={(v) => (vue = v)}
+                />
+                <CodeLignes ctx={ctx} chemin={chemin} texte={texte()} choix={choix()} dernier={disque()?.dernier ?? null} />
+              </>
+            ),
+            texte,
+          )}
         </Match>
-        <Match when={disque()}>{(f) => <SansTexte ctx={ctx} fichier={f()} />}</Match>
+        <Match when={disque()}>{(f) => ctx.habit?.sansTexte() ?? <SansTexte ctx={ctx} fichier={f()} />}</Match>
         <Match when={absent()}>
           <div class="code-rien">
             <Icone nom="document" taille={22} />
             <p>« {nomDe(chemin)} » n'est plus là.</p>
-            <button class="court" onClick={() => ctx.voirChangements(chemin)}>
-              Voir qui l'a changé
-            </button>
+            <Show when={ctx.voirChangements}>
+              {(voir) => (
+                <button class="court" onClick={() => voir()(chemin)}>
+                  Voir qui l'a changé
+                </button>
+              )}
+            </Show>
           </div>
         </Match>
         <Match when={erreur()}>
@@ -308,7 +307,7 @@ export default function CodeFichier(props: {
 
 const disqueBase = (f: Fichier | null): Base | null => f && { texte: f.texte ?? "", empreinte: f.empreinte };
 
-export const sourceGit = (ctx: ContexteCode, chemin: string): SourceDiff => ({
+export const sourceGit = (ctx: ContexteEdition, chemin: string): SourceDiff => ({
   cle: "git",
   titre: "Depuis le dernier commit",
   vivante: true,
@@ -325,7 +324,7 @@ function Bandeau(props: { texte: string; children: JSX.Element }) {
   );
 }
 
-function SansTexte(props: { ctx: ContexteCode; fichier: Fichier }) {
+function SansTexte(props: { ctx: ContexteEdition; fichier: Fichier }) {
   const [image, setImage] = createSignal<string | null>(null);
   // Relue quand elle change sur le disque ; l'ancienne reste en attendant.
   createEffect(
@@ -360,6 +359,9 @@ function SansTexte(props: { ctx: ContexteCode; fichier: Fichier }) {
         <div class="code-rien">
           <Icone nom={props.fichier.sorte === "image" ? "image" : "document"} taille={22} />
           <p>{mot()}</p>
+          <button class="court" onClick={() => liaisonDe(props.ctx.sync).enCarte(props.fichier.chemin)}>
+            Ouvrir en carte
+          </button>
         </div>
       }
     >

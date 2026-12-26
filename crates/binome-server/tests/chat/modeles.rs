@@ -501,6 +501,20 @@ async fn the_human_uses_the_library() {
     let (s, r) = e
         .modeles(
             Method::POST,
+            "/modeles/livre/vue-3d/poser",
+            json!({ "canevas": "root", "titre": "vis.stl", "parametres": { "fichier": "vis.stl" } }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let regle = e.json(r["elements"][0].as_str().unwrap());
+    assert_eq!(
+        (&regle["text"], &regle["parametres"]["fichier"]),
+        (&json!("vis.stl"), &json!("vis.stl")),
+        "posée déjà réglée"
+    );
+    let (s, r) = e
+        .modeles(
+            Method::POST,
             "/modeles/livre/kanban/poser",
             json!({ "canevas": "zz" }),
         )

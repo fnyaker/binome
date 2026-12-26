@@ -655,6 +655,19 @@ describe("conversation", () => {
     expect(recu).toHaveBeenCalledTimes(1);
   });
 
+  it("annonce le fichier qu'un agent montre, jusqu'à ce qu'on parte", () => {
+    const { sync, ws } = connected();
+    const recu = vi.fn();
+    const partir = sync.surMontrer(recu);
+    const m = { type: "montrerFichier", carte: "c1", chemin: "a.pdf", page: 3 };
+    ws.receive(JSON.stringify(m));
+    expect(recu.mock.calls).toEqual([[m]]);
+    expect(sync.chat()).toEqual(emptyChat());
+    partir();
+    ws.receive(JSON.stringify(m));
+    expect(recu).toHaveBeenCalledTimes(1);
+  });
+
   it("de retour après une coupure, tout le code est à relire", () => {
     const { sync, ws, remote } = connected();
     const recu = vi.fn();

@@ -6,10 +6,11 @@ import { VUES, type Vue, lireAppareil } from "../appareil";
 import { creerCouches } from "../couche";
 import { etroite } from "../ecran";
 import { compter } from "../mots";
-import { clavierLibre } from "../saisie";
+import { clavierLibre, ecrit } from "../saisie";
 import * as S from "../schema";
 import { agentRole, choiceName } from "../settings";
-import { carteCode } from "../code";
+import { carteCode, nomDe } from "../code";
+import { type MontrerFichier, carteFichier, endroitDe } from "../fichier";
 import { liaisonDe } from "../liaisonCode";
 import { autour, placeLibre } from "../place";
 import { regrouper } from "../quand";
@@ -95,34 +96,38 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     // Un changement ailleurs sur le canevas ne redessine pas la demande.
     equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
-  // La carte Code : le fil y ouvre des fichiers, elle joint des passages au fil.
-  const poserCode = async () => {
-    const m = (await api.modeles.lister(props.projectId)).find((m) => m.niveau === "livre" && m.id === "code");
-    if (!m) throw new Error("Ce moteur n'a pas la carte Code.");
-    const canevas = currentCanvas();
+  // Les cartes Code et Fichier : le fil et les cartes y ouvrent des fichiers.
+  /** Pose un modèle livré, à côté de la carte `pres` ou de tout le reste. */
+  const poserModele = async (id: string, reglages: { parametres?: Record<string, unknown>; titre?: string } = {}, pres?: string) => {
+    const m = (await api.modeles.lister(props.projectId)).find((m) => m.niveau === "livre" && m.id === id);
+    if (!m) throw new Error(`Ce moteur n'a pas la carte « ${id} ».`);
+    const voisine = pres ? st.elements[pres] : undefined;
+    const canevas = voisine?.canvas ?? currentCanvas();
     const boites = Object.values(st.elements).filter((e) => e.canvas === canevas);
     const taille = { w: m.largeur, h: m.hauteur };
     const zone = boites.length > 0 ? autour(boites) : { x: 0, y: 0, ...taille };
-    const place = placeLibre(boites, { x: zone.x + zone.w, y: zone.y, ...taille }, zone);
-    const { elements } = await api.modeles.poser(props.projectId, m, { canevas, ...place });
+    const cote = voisine ?? zone;
+    const place = placeLibre(boites, { x: cote.x + cote.w, y: cote.y, ...taille }, zone);
+    const { elements } = await api.modeles.poser(props.projectId, m, { canevas, ...place, ...reglages });
     await sync.pose(elements);
     return elements[0];
   };
-  const [echecCode, setEchecCode] = createSignal<string | null>(null);
+  const [echecOuvrir, setEchecOuvrir] = createSignal<string | null>(null);
   let poseEnCours = false;
-  const ouvrirCode = async (chemin: string, lignes?: { de: number; a: number }) => {
+  /** Montre une carte, trouvée ou posée par `trouver`, puis fait `ensuite`. */
+  const ouvrirCarte = async (trouver: () => string | null | Promise<string>, ensuite?: (id: string) => void) => {
     if (poseEnCours) return;
     poseEnCours = true;
     try {
-      const id = carteCode(st.elements, currentCanvas()) ?? (await poserCode());
+      const id = (await trouver())!;
       setCanvas(st.elements[id].canvas);
-      liaison.montrer(id, chemin, lignes);
+      ensuite?.(id);
       if (etroite()) {
         setVue("cartes");
         if (ouvert("carte") !== id) couches.ouvrir({ sorte: "carte", id });
       } else setVise((v) => ({ n: (v?.n ?? 0) + 1, id }));
     } catch (e) {
-      setEchecCode((e as Error).message);
+      setEchecOuvrir((e as Error).message);
     } finally {
       poseEnCours = false;
     }
@@ -132,13 +137,51 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     setChatOpen(true);
     setAttach((a) => ({ n: (a?.n ?? 0) + 1, items }));
   };
+  /** La carte de ce modèle livré qui montre déjà ce fichier. */
+  const carteModele = (id: string, chemin: string) =>
+    Object.keys(st.elements).find((c) => {
+      const { modele, parametres } = st.elements[c];
+      return modele?.id === id && modele.niveau === "livre" && parametres?.fichier === chemin;
+    });
   const liaison = liaisonDe(sync);
   liaison.brancher({
-    ouvrir: (chemin, lignes) => void ouvrirCode(chemin, lignes),
+    ouvrir: (chemin, lignes) =>
+      void ouvrirCarte(
+        () => carteCode(st.elements, currentCanvas()) ?? poserModele("code"),
+        (id) => liaison.montrer(id, chemin, lignes),
+      ),
+    enCarte: (chemin, endroit) =>
+      void ouvrirCarte(
+        () => carteFichier(st.elements, currentCanvas(), chemin) ?? poserModele("fichier", { parametres: { chemin }, titre: nomDe(chemin) }),
+        (id) => endroit && liaison.montrerFichier(id, endroit),
+      ),
+    modele: (id, chemin, pres) =>
+      ouvrirCarte(() => carteModele(id, chemin) ?? poserModele(id, { parametres: { fichier: chemin }, titre: nomDe(chemin) }, pres)),
     citer: (item) => joindre([item]),
     parler: () => joindre([]),
     sansHistorique: () => (info()?.codeHistory ?? reglages()?.codeHistory) === 0,
   });
+  // Un agent montre un fichier : on y va, sauf si l'humain écrit.
+  let derniereTouche = 0;
+  const noterTouche = () => (derniereTouche = Date.now());
+  onMount(() => window.addEventListener("keydown", noterTouche, true));
+  onCleanup(() => window.removeEventListener("keydown", noterTouche, true));
+  const [aMontrer, setAMontrer] = createSignal<MontrerFichier | null>(null);
+  const allerMontrer = (m: MontrerFichier) => {
+    setAMontrer(null);
+    void ouvrirCarte(
+      () => m.carte,
+      () => liaison.montrerFichier(m.carte, endroitDe(m)),
+    );
+  };
+  const recevoirMontrer = (m: MontrerFichier, essais: number) => {
+    if (!st.elements[m.carte]) {
+      // Posée à l'instant, la carte peut arriver après l'annonce ; supprimée, jamais.
+      if (essais > 0) setTimeout(() => recevoirMontrer(m, essais - 1), 250);
+    } else if (ecrit(derniereTouche, Date.now())) setAMontrer(m);
+    else allerMontrer(m);
+  };
+  onCleanup(sync.surMontrer((m) => recevoirMontrer(m, 8)));
   const [vise, setVise] = createSignal<{ n: number; id: string } | null>(null);
   const voirApercu = (a: Pick<AvisAttendu, "canevas" | "carte">) => {
     setCanvas(a.canevas);
@@ -585,19 +628,32 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           </Modal>
         )}
       </Show>
-      <Show when={echecCode()} keyed>
+      <Show when={echecOuvrir()} keyed>
         {(texte) => (
           <Modal
             title="Le fichier ne s'ouvre pas"
-            onClose={() => setEchecCode(null)}
+            onClose={() => setEchecOuvrir(null)}
             pied={
-              <button autofocus onClick={() => setEchecCode(null)}>
+              <button autofocus onClick={() => setEchecOuvrir(null)}>
                 Fermer
               </button>
             }
           >
             <p class="doc-suppression">{texte}</p>
           </Modal>
+        )}
+      </Show>
+      <Show when={aMontrer()}>
+        {(m) => (
+          <p class="avis avis-montrer" role="status">
+            <span>Un agent te montre {nomDe(m().chemin)}.</span>
+            <button class="small" onClick={() => allerMontrer(m())}>
+              Voir
+            </button>
+            <button class="icon" aria-label="Fermer l'avis" onClick={() => setAMontrer(null)}>
+              <Icone nom="fermer" taille={14} />
+            </button>
+          </p>
         )}
       </Show>
       <Show when={contexteDe()} keyed>
