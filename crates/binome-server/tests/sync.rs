@@ -515,6 +515,7 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["knowledgeExclude"], serde_json::json!([]));
     assert_eq!(initial["knowledgeCitations"], true);
     assert_eq!(initial["agentMemory"], true);
+    assert_eq!(initial["projectOptions"], "demander");
 
     let wanted = serde_json::json!({
         "theme": "encre",
@@ -580,7 +581,8 @@ async fn settings_are_saved_and_shape_new_projects() {
         "knowledgeModel": "off",
         "knowledgeExclude": ["prive/"],
         "knowledgeCitations": false,
-        "agentMemory": false
+        "agentMemory": false,
+        "projectOptions": "refuser"
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&wanted)

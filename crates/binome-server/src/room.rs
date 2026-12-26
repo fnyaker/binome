@@ -228,6 +228,17 @@ impl Room {
         summary: &str,
         f: impl FnOnce(&LoroDoc) -> Result<T, CoreError>,
     ) -> anyhow::Result<T> {
+        self.edit_entre(actor, summary, f).map(|(out, ..)| out)
+    }
+
+    /// Comme [`Room::edit`], avec les versions du document avant et après : de
+    /// quoi annuler ce changement seul.
+    pub(crate) fn edit_entre<T>(
+        &self,
+        actor: &Actor,
+        summary: &str,
+        f: impl FnOnce(&LoroDoc) -> Result<T, CoreError>,
+    ) -> anyhow::Result<(T, Vec<Version>, Vec<Version>)> {
         self.modifiable()?;
         let (out, update, before, after, avant, apres) = {
             let doc = self.doc.lock().unwrap();
@@ -255,14 +266,14 @@ impl Room {
                 &ServerMsg::Ecriture {
                     actor: actor.clone(),
                     summary: summary.to_string(),
-                    avant,
-                    apres,
+                    avant: avant.clone(),
+                    apres: apres.clone(),
                 },
             );
         }
         self.schedule_pending();
         self.cards_changed(actor, &before, &after);
-        Ok(out)
+        Ok((out, avant, apres))
     }
 
     /// Le journal du projet (points de notification).

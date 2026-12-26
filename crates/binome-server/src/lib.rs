@@ -2,7 +2,9 @@
 //!
 //! - `GET  /api/health`                   — sans jeton, pour vérifier que le moteur tourne
 //! - `GET  /api/projects`                 — liste des projets
-//! - `POST /api/projects`                 — création `{ "name": "…" }`
+//! - `POST /api/projects`                 — création `{ "name": "…", "modele"?, "options"? }`
+//! - `/api/modeles-de-projet…`, `POST /api/projects/{id}/options`, `/api/projects/{id}/modele-de-projet`
+//!   — modèles de projet à cocher (voir `docs/modeles-de-projet.md`)
 //! - `GET  /api/projects/{id}/journal`    — dernières entrées du journal
 //! - `GET  /ws/projects/{id}`             — synchronisation temps réel (voir `binome_core::protocol`)
 //! - `POST /api/projects/{id}/mcp?agent=` — serveur MCP des agents (voir [`mcp`])
@@ -51,6 +53,7 @@ mod modeles;
 mod navigateur;
 mod notifier;
 mod observations;
+mod projets;
 mod recettes;
 mod reseau;
 mod room;
@@ -416,9 +419,20 @@ impl AppState {
 
 pub fn router(state: AppState) -> Router {
     let protected = Router::new()
-        .route("/api/projects", get(list_projects).post(create_project))
+        .route("/api/projects", get(list_projects).post(projets::creer))
         .route("/api/projects/{id}", axum::routing::delete(delete_project))
         .route("/api/projects/{id}/settings", put(project_settings))
+        .route("/api/modeles-de-projet", get(projets::lister))
+        .route("/api/modeles-de-projet/apercu", post(projets::apercu))
+        .route(
+            "/api/modeles-de-projet/{id}",
+            axum::routing::delete(projets::effacer),
+        )
+        .route("/api/projects/{id}/options", post(projets::ajouter))
+        .route(
+            "/api/projects/{id}/modele-de-projet",
+            get(projets::recu).post(projets::garder),
+        )
         .route("/api/settings", get(get_settings).put(put_settings))
         .route("/api/consigne-agents", get(get_agent_guidance))
         .route("/api/projects/{id}/journal", get(journal))
@@ -782,27 +796,6 @@ async fn list_projects(State(s): State<AppState>) -> Result<Json<Vec<ProjectInfo
 }
 
 #[derive(Deserialize)]
-struct NewProject {
-    name: String,
-}
-
-async fn create_project(
-    State(s): State<AppState>,
-    Json(body): Json<NewProject>,
-) -> Result<(StatusCode, Json<ProjectInfo>), ApiError> {
-    let mut info = s.store().create_project(&body.name)?;
-    let settings = s.store().settings()?;
-    if let Some(harness) = settings.default_harness.as_deref() {
-        let agent = ProjectAgent::new(harness, settings.harness(harness));
-        info = s
-            .store()
-            .update_project(&info.id, |p| p.agents = vec![agent])?;
-    }
-    tracing::info!(projet = %info.id, nom = %info.name, "projet créé");
-    Ok((StatusCode::CREATED, Json(info)))
-}
-
-#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ProjectSettings {
     agents: Vec<ProjectAgent>,
@@ -1071,6 +1064,8 @@ async fn connect_agent(
 pub enum ApiError {
     NotFound(String),
     BadRequest(String),
+    /// Personne ne peut le faire (un modèle livré, un projet archivé).
+    Forbidden(String),
     /// L'état ne permet pas la demande (aucun modèle de transcription…).
     Conflict(String),
     /// Un moteur de transcription ne répond pas (modèle illisible…) ; le
@@ -1098,6 +1093,7 @@ impl IntoResponse for ApiError {
                 (StatusCode::NOT_FOUND, format!("introuvable : {id}")).into_response()
             }
             ApiError::BadRequest(m) => (StatusCode::BAD_REQUEST, m).into_response(),
+            ApiError::Forbidden(m) => (StatusCode::FORBIDDEN, m).into_response(),
             ApiError::Conflict(m) => (StatusCode::CONFLICT, m).into_response(),
             ApiError::EngineDown(m) => (StatusCode::SERVICE_UNAVAILABLE, m).into_response(),
             ApiError::Unavailable(m) => (StatusCode::INTERNAL_SERVER_ERROR, m).into_response(),
@@ -1126,6 +1122,7 @@ mod tests {
         let status = |e: ApiError| e.into_response().status().as_u16();
         assert_eq!(status(ApiError::NotFound("x".into())), 404);
         assert_eq!(status(ApiError::BadRequest("x".into())), 400);
+        assert_eq!(status(ApiError::Forbidden("x".into())), 403);
         assert_eq!(status(ApiError::Conflict("x".into())), 409);
         // Un moteur de transcription qui ne répond pas : 503 ; le trousseau
         // injoignable garde son 500 (voir docs/securite.md).

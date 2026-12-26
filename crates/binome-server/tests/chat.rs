@@ -62,6 +62,8 @@ mod modeles;
 mod navigateur;
 #[path = "chat/notifier.rs"]
 mod notifier;
+#[path = "chat/projets.rs"]
+mod projets;
 #[path = "chat/recettes.rs"]
 mod recettes;
 #[path = "chat/serveurs.rs"]
@@ -2387,6 +2389,8 @@ async fn the_mcp_server_speaks_json_rpc() {
             "arreter_execution",
             "creer_flux",
             "modifier_flux",
+            "lister_options",
+            "appliquer_option",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -3575,6 +3579,8 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "arreter_execution",
             "creer_flux",
             "modifier_flux",
+            "lister_options",
+            "appliquer_option",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -4663,6 +4669,8 @@ async fn the_tool_list_depends_on_the_role() {
         "arreter_execution",
         "creer_flux",
         "modifier_flux",
+        "lister_options",
+        "appliquer_option",
     ];
     let mut ordinary = common.to_vec();
     ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);

@@ -331,6 +331,33 @@ impl Chat {
     }
 }
 
+impl Chat {
+    /// Ajoute au projet les agents d'une option de modèle, sauf ceux dont le nom
+    /// est déjà pris ; rend les noms ajoutés.
+    pub(crate) fn ajouter_agents(
+        &self,
+        neufs: Vec<ProjectAgent>,
+    ) -> binome_store::Result<Vec<String>> {
+        if neufs.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut noms = Vec::new();
+        let info = self
+            .inner
+            .store
+            .update_project(&self.inner.project_id, |p| {
+                for a in neufs {
+                    if !name_taken(&p.agents, &a.name) {
+                        noms.push(a.name.clone());
+                        p.agents.push(a);
+                    }
+                }
+            })?;
+        self.inner.emit_agents(&info.agents);
+        Ok(noms)
+    }
+}
+
 impl Inner {
     /// Diffuse la liste complète des agents du projet.
     pub(super) fn emit_agents(&self, agents: &[ProjectAgent]) {
