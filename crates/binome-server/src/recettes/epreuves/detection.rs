@@ -273,10 +273,6 @@ struct Essai {
 }
 
 impl Essai {
-    fn arrete(&self) -> bool {
-        self.arret.load(Ordering::Relaxed)
-    }
-
     /// Essaie chaque défaut, tant qu'il reste du temps.
     async fn courir(&self, me: &Weak<Room>, avant: Vec<(String, String)>) -> Result<(), String> {
         let debut = Instant::now();
@@ -308,9 +304,6 @@ impl Essai {
             ecrire(&abime)?;
             let vu = self.vu(me, &d.fichier).await;
             ecrire(&texte)?;
-            if self.arrete() {
-                break;
-            }
             let vu = vu?;
             self.noter(me, |x| {
                 x.essayes += 1;
@@ -347,16 +340,14 @@ impl Essai {
                 let x = t.la_mienne(&self.arret);
                 x.map(|x| x.execution = Some(Arc::clone(&e))).is_some()
             });
+            // Arrêté entre deux défauts : l'essai finit là.
             if !mien {
-                return Ok(true);
+                return Err("Arrêté.".into());
             }
             execution::demarrer(me.clone(), Arc::clone(&e), self.recettes.clone(), None);
         }
         let delai = patience(self.duree);
-        if !e.attendre(delai).await {
-            e.arreter();
-            e.finie().await;
-        }
+        borner(&e, delai).await;
         ont_vu(e.etat(), e.code().is_some())
             .ok_or_else(|| format!("Les tests ne partent plus : {}", e.resume()))
     }
@@ -365,6 +356,14 @@ impl Essai {
 /// Un défaut peut faire tourner les tests sans fin : on n'attend pas plus.
 fn patience(duree: f64) -> Duration {
     Duration::from_secs_f64(duree * 3.0) + MARGE
+}
+
+/// Attend la fin, et l'impose passé ce délai.
+pub(super) async fn borner(e: &Execution, delai: Duration) {
+    if !e.attendre(delai).await {
+        e.arreter();
+        e.finie().await;
+    }
 }
 
 /// Les tests ont-ils vu le défaut ? `None` : rien n'a tourné, ce n'est pas lui.

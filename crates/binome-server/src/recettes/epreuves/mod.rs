@@ -888,6 +888,26 @@ mod tests {
         assert_eq!(refus(), [super::super::ARCHIVE; 2]);
     }
 
+    #[tokio::test]
+    async fn tests_that_never_end_are_stopped() {
+        let d = tempfile::tempdir().unwrap();
+        let salle = salle(d.path());
+        let mut reglages = salle.chat().store().settings().unwrap();
+        reglages.containers = binome_store::settings::ContainerPref::Off;
+        salle.chat().store().save_settings(&reglages).unwrap();
+        let dossier = d.path().join(&salle.id).join("espace-agents");
+        let fichier = dossier.join(crate::recettes::FICHIER);
+        std::fs::create_dir_all(fichier.parent().unwrap()).unwrap();
+        let texte =
+            r#"{"version":1,"recettes":{"a":{"commande":"sleep 60"},"b":{"commande":"true"}}}"#;
+        std::fs::write(fichier, texte).unwrap();
+        for (nom, delai, voulu) in [("a", 50, Etat::Arretee), ("b", 20_000, Etat::Reussie)] {
+            let e = salle.lancer_recette(nom, None).unwrap();
+            detection::borner(&e, std::time::Duration::from_millis(delai)).await;
+            assert_eq!(e.etat(), voulu, "{nom}");
+        }
+    }
+
     /// Une exécution qui ne finit pas toute seule.
     fn sans_fin() -> Arc<Execution> {
         let d = serde_json::from_value(json!({ "commande": "x" })).unwrap();
