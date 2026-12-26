@@ -535,6 +535,23 @@ mod tests {
     }
 
     #[test]
+    fn the_other_model_only_replaces_the_one_that_failed() {
+        let agent = ProjectAgent::new("opencode", Default::default());
+        let sur = |premier: Secours| {
+            let secours = EnSecours {
+                modele: s("codex", Some("b")),
+                premier,
+                jusqua: None,
+            };
+            Secours::de(&EnSecours::sur(Some(&secours), &agent))
+        };
+        assert_eq!(sur(Secours::de(&agent)), s("codex", Some("b")));
+        // Son modèle a changé depuis : c'est le nouveau qui sert.
+        assert_eq!(sur(s("pi", None)), Secours::de(&agent));
+        assert_eq!(EnSecours::sur(None, &agent), agent);
+    }
+
+    #[test]
     fn words_for_the_human() {
         assert_eq!(nom(&s("codex", None)), "Codex");
         assert_eq!(nom(&s("codex", Some("gpt"))), "gpt (Codex)");

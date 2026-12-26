@@ -120,6 +120,11 @@ async fn a_reservation_is_checked_and_leaves_with_its_agent() {
     s.reserve_minutes = 0;
     e.state.store().save_settings(&s).unwrap();
     assert_eq!(e.reservations().await.len(), 1);
+    let mut c = e.join("Maître").await;
     e.set_agents(vec![two_agents()[0].clone()]).await;
+    c.expect("la liste à relire", |v| {
+        v["type"] == "code" && v["reserves"] == true
+    })
+    .await;
     assert!(e.reservations().await.is_empty());
 }

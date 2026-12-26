@@ -136,14 +136,24 @@ async fn a_read_only_role_sees_the_project_read_only_and_needs_no_copy() {
     let mut a = avec_role("a1", "Relecteur", "relecteur");
     a["workspace"] = json!("copy");
     let e = env_container(vec![a], ContainerPref::Podman, &["podman"]).await;
+    let docs = tempfile::tempdir().unwrap();
+    let chemin = docs.path().canonicalize().unwrap();
+    let regle = e.state.store().update_project(&e.project, |p| {
+        p.extra_folders = vec![binome_store::ExtraFolder {
+            path: chemin.to_str().unwrap().into(),
+            name: "Docs".into(),
+            write: true,
+        }];
+    });
+    regle.unwrap();
     let mut c = e.join("Maître").await;
     c.say("bonjour").await;
     c.expect("réponse", is_message("Relecteur", "done")).await;
     let lancements = e.engine_calls();
-    assert!(
-        lancements
-            .iter()
-            .any(|l| l.contains("espace-agents:/projet:ro")),
-        "{lancements:?}"
-    );
+    for monte in ["espace-agents:/projet:ro", ":/dossiers/Docs:ro"] {
+        assert!(
+            lancements.iter().any(|l| l.contains(monte)),
+            "{monte} : {lancements:?}"
+        );
+    }
 }
