@@ -28,6 +28,7 @@ const settings = (): Settings => ({
   agentGuidance: "",
   workspace: "shared",
   modelFallback: [],
+  roles: [],
   fallbackReturn: 60,
   harnessRestarts: 1,
   voiceEngine: "binome",
@@ -152,6 +153,11 @@ describe("agents d'un projet", () => {
       { id: "n2", name: "Assistant 3", harness: "opencode", model: "x", effort: "high", duplicable: false },
     ]);
     expect(list).toHaveLength(2);
+    const conseil = { harness: "codex", model: "m", effort: null };
+    const role = { id: "r", name: " Relecteur ", prompt: "", advised: conseil };
+    // Le modèle conseillé vaut pour son harness, pas pour un autre.
+    expect(T.addAgent([], "codex", s, id, role)[0]).toMatchObject({ name: "Relecteur", role: "r", harness: "codex", model: "m" });
+    expect(T.addAgent([], "opencode", s, id, role)[0]).toMatchObject({ name: "Relecteur", role: "r", harness: "opencode", model: "x" });
     expect(T.addAgent([], "codex", settings())[0].id).toMatch(/^[0-9a-f-]{36}$/);
   });
 

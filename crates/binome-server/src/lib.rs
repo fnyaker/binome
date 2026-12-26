@@ -424,6 +424,14 @@ pub fn router(state: AppState) -> Router {
         .route("/api/projects/{id}/mcp", post(mcp_endpoint))
         .route("/api/projects/{id}/audit", get(audit))
         .route("/api/projects/{id}/handoffs", get(handoffs))
+        .route(
+            "/api/projects/{id}/handoffs/{passation}/repartir",
+            post(repartir),
+        )
+        .route(
+            "/api/projects/{id}/agents/{agent}/instantane",
+            post(instantane),
+        )
         .route("/api/network-lists", get(network_lists))
         .route(
             "/api/cartes/manifeste",
@@ -840,6 +848,39 @@ async fn project_settings(
     Ok(Json(info))
 }
 
+/// Garde un instantané d'un agent (`docs/contexte.md`).
+async fn instantane(
+    State(s): State<AppState>,
+    Path((id, agent)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    let room = s.room_prete(&id).await?;
+    room.chat()
+        .instantane(&agent)
+        .map_err(ApiError::BadRequest)?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+#[derive(Deserialize)]
+struct Repartir {
+    /// Dans un nouvel agent, au lieu de celui qui a écrit le résumé.
+    #[serde(default)]
+    nouveau: bool,
+}
+
+/// Repart d'un résumé gardé ; rend le nom de l'agent qui en repart.
+async fn repartir(
+    State(s): State<AppState>,
+    Path((id, passation)): Path<(String, String)>,
+    Json(r): Json<Repartir>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let room = s.room_prete(&id).await?;
+    let nom = room
+        .chat()
+        .repartir(&passation, r.nouveau)
+        .map_err(ApiError::BadRequest)?;
+    Ok(Json(serde_json::json!({ "agent": nom })))
+}
+
 #[derive(Deserialize)]
 struct Pauser {
     pause: bool,
@@ -924,6 +965,7 @@ async fn put_settings(
         .map_err(ApiError::BadRequest)?;
     heritage::validate_flows(&settings).map_err(ApiError::BadRequest)?;
     binome_store::secours::validate(&settings).map_err(ApiError::BadRequest)?;
+    binome_store::roles::validate(&settings.roles).map_err(ApiError::BadRequest)?;
     binome_core::fichiers::verifier_dossier_depot(&settings.drop_folder)
         .map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_voice(&settings).map_err(ApiError::BadRequest)?;

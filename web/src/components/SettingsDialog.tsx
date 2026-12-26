@@ -38,6 +38,7 @@ import Modal from "./Modal";
 import { DomainesField, ListesReseau } from "./Reseau";
 import Rubriques from "./Rubriques";
 import SauvegardesSection from "./SauvegardesSection";
+import RolesSection from "./RolesSection";
 import SecretsSection from "./SecretsSection";
 import ServeursMcpSection from "./ServeursMcpSection";
 import VoixSection from "./VoixSection";
@@ -109,6 +110,9 @@ export default function SettingsDialog(props: { onClose: () => void }) {
     setRefus(texte === null ? null : { nom, texte });
   };
 
+  /** Les harness détectés et cochés. */
+  const actifs = () => (discovery()?.harnesses ?? []).filter((h) => settings()?.harnesses[h.id]?.enabled ?? true);
+
   const general = (s: () => Settings) => (
     <Groupe>
       <Ligne nom="Ton nom">
@@ -166,7 +170,7 @@ export default function SettingsDialog(props: { onClose: () => void }) {
           {() => (
             <ChampSecours
               label="Modèles de secours"
-              harness={(discovery()?.harnesses ?? []).filter((h) => s().harnesses[h.id]?.enabled ?? true)}
+              harness={actifs()}
               valeur={s().modelFallback}
               onChange={(modelFallback) => save({ ...s(), modelFallback })}
             />
@@ -432,6 +436,9 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                 <Switch>
                   <Match when={id === "general"}>{general(s)}</Match>
                   <Match when={id === "agents"}>{agents(s)}</Match>
+                  <Match when={id === "roles"}>
+                    <RolesSection roles={s().roles} harness={actifs()} onChange={(roles) => save({ ...s(), roles })} />
+                  </Match>
                   <Match when={id === "securite"}>{securite(s)}</Match>
                   <Match when={id === "reseau"}>{reseau(s)}</Match>
                   <Match when={id === "secrets"}>

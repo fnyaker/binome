@@ -25,6 +25,7 @@ import JournalAudit from "./JournalAudit";
 import CartesTelephone from "./CartesTelephone";
 import ChatPanel, { AvisCard, PermissionCard } from "./ChatPanel";
 import { ContexteDialog, JaugeContexte } from "./ContexteAgent";
+import { roleDe } from "../roles";
 import { BoutonPause, RepriseAgent } from "./RepriseAgent";
 import Canvas from "./Canvas";
 import AttentesFlux from "./flux/Attentes";
@@ -204,7 +205,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   onCleanup(() => definirAccents({ projet: null }));
   const [discovery] = createResource(api.harnesses);
   // Le réseau des cartes des canevas qui ne le règlent pas : projet, sinon application.
-  const [reglages] = createResource(() => api.settings().catch(() => null));
+  const [reglages, { refetch: relireReglages }] = createResource(() => api.settings().catch(() => null));
   const reseauDefaut = () => info()?.cardNetwork ?? reglages()?.cardNetwork ?? "ask";
   const harnessOf = (id: string) => discovery()?.harnesses.find((h) => h.id === id);
   /** Pourquoi un harness ne répond pas : dit sur la ligne de ses agents. */
@@ -449,6 +450,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                   </span>
                   <span class="muted small">
                     {[
+                      roleDe(reglages()?.roles ?? [], a.role)?.name,
                       harnessName(a.harness),
                       choiceName(harnessOf(a.harness), "model", a.model),
                       choiceName(harnessOf(a.harness), "thought_level", a.effort),
@@ -567,7 +569,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       </Show>
 
       <Show when={dialog() === "settings"}>
-        <SettingsDialog onClose={() => setDialog(null)} />
+        <SettingsDialog onClose={() => (setDialog(null), void relireReglages())} />
       </Show>
       <Show when={dialog() === "project" && info()}>
         <ProjectSettingsDialog

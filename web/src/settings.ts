@@ -1,6 +1,7 @@
 // Réglages : règles pures partagées par les écrans de réglages et de projet.
 
 import type {
+  Role,
   ConfigOption,
   ContainerPref,
   ContainerRuntime,
@@ -10,6 +11,7 @@ import type {
   Settings,
   Theme,
 } from "./api";
+import { donnerRole } from "./roles";
 
 /** Phrase à taper pour supprimer un projet. Miroir de
  * `binome_store::settings::delete_phrase`. */
@@ -117,23 +119,27 @@ export const DEFAULT_AGENT_NAME = "Assistant";
 const key = (name: string) => name.trim().toLowerCase();
 
 /** « Assistant », sinon « Assistant 2 », « Assistant 3 »… */
-export function nextAgentName(list: ProjectAgent[]): string {
+export function nextAgentName(list: ProjectAgent[], base = DEFAULT_AGENT_NAME): string {
   const taken = new Set(list.map((a) => key(a.name)));
-  let name = DEFAULT_AGENT_NAME;
-  for (let n = 2; taken.has(key(name)); n++) name = `${DEFAULT_AGENT_NAME} ${n}`;
+  let name = base;
+  for (let n = 2; taken.has(key(name)); n++) name = `${base} ${n}`;
   return name;
 }
 
 /** Ajoute un agent fourni par `harness`, avec les préférences de ce harness.
+ * Avec un rôle, il en prend le nom.
  * Un même harness peut fournir plusieurs agents. */
 export function addAgent(
   list: ProjectAgent[],
   harness: string,
   s: Settings,
   newId: () => string = () => crypto.randomUUID(),
+  role?: Role,
 ): ProjectAgent[] {
   const { model, effort } = harnessPrefs(s, harness);
-  return [...list, { id: newId(), name: nextAgentName(list), harness, model, effort, duplicable: false }];
+  const agent = { id: newId(), name: nextAgentName(list, role?.name.trim()), harness, model, effort, duplicable: false };
+  // Le harness choisi l'emporte ; le modèle conseillé ne vaut que pour le sien.
+  return [...list, role ? { ...agent, ...(role.advised?.harness === harness ? donnerRole(role) : { role: role.id }) } : agent];
 }
 
 /** Erreur si l'agent `id` ne peut pas s'appeler `name`. Miroir de

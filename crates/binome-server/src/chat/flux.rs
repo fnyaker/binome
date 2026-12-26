@@ -16,7 +16,7 @@ use tokio::sync::{mpsc, oneshot};
 use super::serveurs::Externes;
 use super::subagents::{free_name, name_taken};
 use super::{
-    CONTAINER_WORKDIR, Chat, Inner, Launch, MAIN_CHANNEL, new_message, split_first_channel,
+    CONTAINER_WORKDIR, Chat, Inner, Launch, MAIN_CHANNEL, Place, new_message, split_first_channel,
 };
 use crate::room::Room;
 
@@ -265,6 +265,7 @@ impl Chat {
             harness,
             model: rempli(modele).or_else(|| copie?.model.clone()),
             effort: rempli(effort).or_else(|| copie?.effort.clone()),
+            role: base.and_then(|b| b.role.clone()),
             duplicable: false,
             spawned_by: Some(format!("{PREFIXE}{execution}")),
             based_on: base.map(|b| b.id.clone()),
@@ -336,6 +337,7 @@ impl Chat {
             harness: qui.harness.trim().to_string(),
             model: rempli(qui.modele),
             effort: rempli(qui.effort),
+            role: None,
             duplicable: false,
             spawned_by: None,
             based_on: None,
@@ -349,8 +351,14 @@ impl Chat {
         let (command, agent_cwd, cleanup, _porte, _suivi) = match resolu.launch {
             Launch::Pc(command) => (command, None, None, None, None),
             Launch::Container(plan) => {
+                let place = Place {
+                    workdir: vide.path().to_path_buf(),
+                    folders: Vec::new(),
+                    lecture: false,
+                    copie: None,
+                };
                 let (command, cleanup, porte, suivi) = inner
-                    .container_launch(&agent, &plan, vide.path(), &[], &[], &Externes::default())
+                    .container_launch(&agent, &plan, &place, &[], &Externes::default())
                     .await
                     .map_err(echec)?;
                 (

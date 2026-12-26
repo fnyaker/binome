@@ -45,6 +45,7 @@ const APPLICATION: Rubrique[] = [
       { nom: "Délai des observations (ms)" },
     ],
   },
+  { id: "roles", nom: "Rôles", icone: "role", reglages: [{ nom: "Rôles", mots: "architecte relecteur testeur avocat consigne lecture seule modèle conseillé prompt" }] },
   {
     id: "securite",
     nom: "Sécurité et conteneurs",
@@ -169,7 +170,7 @@ export const RUBRIQUES_PROJET: Rubrique[] = [
     id: "agents",
     nom: "Agents",
     icone: "agent",
-    reglages: [{ nom: "Agents du projet", mots: "nom modèle effort contexte compacter dupliquable dossiers défaut ajouter retirer harness" }],
+    reglages: [{ nom: "Agents du projet", mots: "nom rôle modèle effort contexte compacter dupliquable dossiers défaut ajouter retirer harness" }],
   },
   { id: "comportement", nom: "Comportement", icone: "reglages", reglages: REGLAGES.map((r) => ({ nom: r.libelle, mots: "hériter remplacer" })) },
   {

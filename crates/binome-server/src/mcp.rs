@@ -17,7 +17,9 @@ use serde_json::{Value, json};
 
 use crate::AppState;
 use crate::chat::copies::{HORS_COPIE, HORS_COPIE_TEXTE};
+use crate::chat::roles;
 use crate::chat::securite::{ARCHIVED_TOOL_TEXT, WRITE_TOOLS};
+use crate::chat::subagents::SousAgent;
 use crate::chat::tools::{READ_DEFAULT, READ_MAX};
 use crate::chat::{Chat, canvas};
 use crate::depot::outils as depot;
@@ -164,7 +166,11 @@ fn outils_de(room: &Room, agent_id: &str) -> Value {
             liste.retain(|t| !HORS_COPIE.iter().any(|n| t["name"] == *n));
             liste.extend(crate::chat::copies::tool_list());
         }
-        liste.extend(crate::flux::outils::outils_du_projet(room));
+        if room.chat().lecture_seule(agent_id) {
+            liste.retain(|t| t["name"].as_str().is_some_and(roles::permis));
+        } else {
+            liste.extend(crate::flux::outils::outils_du_projet(room));
+        }
     }
     tools
 }
@@ -485,6 +491,7 @@ fn subagent_tools() -> Vec<Value> {
                 "properties": {
                     "base": { "type": "string", "description": "Le nom d'un agent dupliquable (voir lister_agents)." },
                     "nom": { "type": "string", "description": "Le nom du sous-agent (par défaut « {base} 2 », « {base} 3 »…)." },
+                    "role": { "type": "string", "description": "Le rôle à lui donner (voir lister_agents), avec sa consigne, ses droits et le modèle conseillé. Par défaut, celui de l'agent copié." },
                     "mission": { "type": "string", "description": "Ce que le sous-agent doit faire ; elle lui arrive dans un canal privé avec toi." },
                     "copie": { "type": "boolean", "description": "Le faire travailler dans sa propre copie des fichiers, rendue d'un bloc une fois acceptée : utile quand plusieurs écrivent en même temps. Par défaut, comme l'agent copié." }
                 },
@@ -522,6 +529,9 @@ async fn call_tool(
         // Un projet archivé est en lecture seule pour les agents.
         write if WRITE_TOOLS.contains(&write) && chat.is_archived() => {
             Err(ARCHIVED_TOOL_TEXT.to_string())
+        }
+        ecrit if !roles::permis(ecrit) && chat.lecture_seule(agent_id) => {
+            Err(roles::LECTURE_SEULE.to_string())
         }
         projet if HORS_COPIE.contains(&projet) && chat.en_copie(agent_id) => {
             Err(HORS_COPIE_TEXTE.to_string())
@@ -615,13 +625,23 @@ fn short(text: &str, max: usize) -> String {
 fn spawn_subagent(chat: &Chat, agent_id: &str, args: &Value) -> Result<String, String> {
     let base = text_arg(args, "base")?;
     let name = opt_text_arg(args, "nom")?;
+    let role = opt_text_arg(args, "role")?;
     let mission = opt_text_arg(args, "mission")?;
     let copie = match &args["copie"] {
         Value::Null => None,
         Value::Bool(b) => Some(*b),
         _ => return Err("Argument « copie » invalide : true ou false est attendu.".into()),
     };
-    chat.tool_spawn(agent_id, base, name, mission, copie)
+    chat.tool_spawn(
+        agent_id,
+        base,
+        SousAgent {
+            name,
+            role,
+            mission,
+            copie,
+        },
+    )
 }
 
 fn open_channel(chat: &Chat, agent_id: &str, args: &Value) -> Result<String, String> {

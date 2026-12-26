@@ -55,11 +55,13 @@ mod dictee;
 mod ensemble;
 pub(crate) mod flux;
 mod images;
+mod instantanes;
 pub(crate) mod navigateur;
 mod pannes;
 pub(crate) mod recettes;
 mod remise;
 mod reseau;
+pub(crate) mod roles;
 pub(crate) mod securite;
 mod serveurs;
 pub(crate) mod subagents;
@@ -242,6 +244,8 @@ struct Resources {
 struct Place {
     workdir: std::path::PathBuf,
     folders: Vec<Checked>,
+    /// Le dossier de travail est en lecture seule : son rôle le veut.
+    lecture: bool,
     /// L'id de sa copie de travail, si c'est là qu'il travaille : refaite,
     /// elle relance la session.
     copie: Option<String>,
@@ -897,6 +901,9 @@ impl Inner {
                 Err(contexte::Control::Compact) => {
                     self.compact(&agent_id, HandoffReason::Command).await;
                 }
+                Err(contexte::Control::Snapshot) => {
+                    self.compact(&agent_id, HandoffReason::Snapshot).await;
+                }
                 Err(contexte::Control::Clear) => self.clear(&agent_id),
             }
         }
@@ -1304,13 +1311,15 @@ impl Inner {
             agent.folders.as_deref(),
         );
         let mut folders = folders::recheck(visible, &forbidden);
-        if copie {
+        let lecture = self.en_lecture(project, &agent.id);
+        if copie || lecture {
             // Rien ne s'y rend d'un bloc : dans une copie, ils se lisent.
             folders.iter_mut().for_each(|c| c.folder.write = false);
         }
         Ok(Place {
             workdir,
             folders,
+            lecture,
             copie: None,
         })
     }
@@ -1353,7 +1362,7 @@ impl Inner {
             Launch::Pc(command) => (command, None, None, None, None),
             Launch::Container(plan) => {
                 let (command, cleanup, gate, suivi) = self
-                    .container_launch(agent, &plan, &cwd, &key.place.folders, &secrets, &externes)
+                    .container_launch(agent, &plan, &key.place, &secrets, &externes)
                     .await?;
                 (
                     command,
@@ -1427,8 +1436,7 @@ impl Inner {
         self: &Arc<Self>,
         agent: &ProjectAgent,
         plan: &ContainerPlan,
-        workspace: &std::path::Path,
-        extra: &[Checked],
+        place: &Place,
         secrets: &[(String, String)],
         externes: &Externes,
     ) -> Result<(AcpCommand, AcpCommand, Option<Gate>, Option<Suivi>), SessionError> {
@@ -1437,8 +1445,9 @@ impl Inner {
         // Le moteur veut des chemins absolus pour monter des dossiers.
         let root = std::fs::canonicalize(self.store.root())
             .map_err(|e| failed("Dossier des projets", e))?;
+        let (extra, lecture) = (&place.folders, place.lecture);
         let project_dir =
-            std::fs::canonicalize(workspace).map_err(|e| failed("Dossier du projet", e))?;
+            std::fs::canonicalize(&place.workdir).map_err(|e| failed("Dossier du projet", e))?;
         let image = container::ensure_image(&plan.runtime, plan.harness_id, &plan.recipe, |step| {
             tracing::info!(agent = %agent.name, "{step}");
             let detail = format!(
@@ -1504,6 +1513,7 @@ impl Inner {
         let options = container::RunOptions {
             project: self.project_id.clone(),
             volumes: container::volumes(plan.runtime.kind, &mounts, container::selinux_enabled()),
+            read_only: lecture,
             cpus: plan.resources.cpus.clone(),
             memory: plan.resources.memory.clone(),
             network,
@@ -2189,6 +2199,7 @@ mod tests {
             harness: "opencode".into(),
             model: None,
             effort: None,
+            role: None,
             duplicable: false,
             spawned_by: None,
             based_on: None,

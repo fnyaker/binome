@@ -570,6 +570,8 @@ pub struct RunOptions {
     pub project: String,
     /// Les valeurs de `-v` des dossiers supplémentaires (voir [`volumes`]).
     pub volumes: Vec<String>,
+    /// Le dossier de travail est monté en lecture seule.
+    pub read_only: bool,
     /// `--cpus`, absent : aucune limite.
     pub cpus: Option<String>,
     /// `--memory`, absent : aucune limite.
@@ -655,7 +657,8 @@ pub fn run_program(runtime: &Runtime, run: Run, options: &RunOptions) -> AcpComm
         args.extend(["--memory".to_string(), memory.clone()]);
     }
     args.push("-v".into());
-    args.push(format!("{}:/projet", project_dir.display()));
+    let droit = if options.read_only { ":ro" } else { "" };
+    args.push(format!("{}:/projet{droit}", project_dir.display()));
     args.push("-v".into());
     args.push(format!("{}:/root", home.display()));
     if let NetworkPlan::Filtered { dir, .. } = &options.network {

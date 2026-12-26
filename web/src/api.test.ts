@@ -166,6 +166,7 @@ describe("réglages et suppression", () => {
       agentGuidance: "",
       workspace: "shared",
   modelFallback: [],
+  roles: [],
   fallbackReturn: 60,
   harnessRestarts: 1,
       voiceEngine: "binome",

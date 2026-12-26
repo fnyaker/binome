@@ -17,6 +17,8 @@ pub enum HandoffReason {
     Command,
     /// Le harness a compacté seul.
     Harness,
+    /// Un instantané demandé par l'humain : la session continue.
+    Snapshot,
 }
 
 /// Comment le contexte a été compacté.
@@ -107,6 +109,14 @@ impl Journal {
             ],
         )?;
         Ok(handoff)
+    }
+
+    /// Un résumé par son id.
+    pub fn handoff(&self, id: &str) -> Result<Option<Handoff>> {
+        Ok(self
+            .handoffs(None, MAX_LIMIT)?
+            .into_iter()
+            .find(|h| h.id == id))
     }
 
     /// Les résumés de passation (d'un agent, ou de tous), le plus récent

@@ -220,7 +220,9 @@ impl Inner {
     pub(super) fn veut_une_copie(&self, project: &ProjectInfo, agent_id: &str) -> bool {
         let agent = project.agents.iter().find(|a| a.id == agent_id);
         agent.is_some_and(|a| {
+            // Un rôle en lecture seule n'a rien à isoler : il lit le projet.
             self.effective(project, Some(&a.overrides)).workspace == Workspace::Copy
+                && !self.en_lecture(project, agent_id)
         })
     }
 

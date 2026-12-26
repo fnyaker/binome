@@ -56,6 +56,7 @@ const TRACES = {
   retour: "M19 12H5M11 6l-6 6 6 6",
   replier: "M4 4h16v16H4zM15 4v16M8 9l3 3-3 3",
   reunion: "M4 6h2c5 0 4 6 8 6h6M4 18h2c5 0 4-6 8-6M17 9l3 3-3 3",
+  role: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20a7.5 7.5 0 0 1 15 0M15.5 17l1.5 1.5 3-3",
   sousCanevas: "M4 4h16v16H4zM9 9h11M9 9v11",
   stop: "M7 7h10v10H7z",
   supprimer: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",

@@ -80,6 +80,17 @@ export interface Secours {
   effort?: string | null;
 }
 
+/** Un rôle d'agent, partagé par les projets (docs/roles.md). */
+export interface Role {
+  id: string;
+  name: string;
+  prompt: string;
+  /** Le modèle donné à l'agent quand il reçoit ce rôle. */
+  advised?: Secours | null;
+  /** Il lit et discute, mais ne change pas le projet. */
+  readOnly?: boolean;
+}
+
 /** Ce qu'un projet ou un agent remplace ; absent (ou `null`) : hérité. */
 export interface Overrides {
   writeMode?: WriteMode | null;
@@ -149,7 +160,7 @@ export interface Overrides {
   backupFiles?: boolean | null;
 }
 
-/** Le réseau des cartes : carte par carte, toutes, aucune (docs/cartes.md § 6). */
+/** Le réseau des cartes : carte par carte, toutes, aucune (docs/cartes.md). */
 export type CardNetwork = "ask" | "all" | "none";
 
 /** Contexte réglé pour un modèle ; absent : le défaut (annoncé, 80 %). */
@@ -164,7 +175,7 @@ export interface Handoff {
   agentId: string;
   agentName: string;
   at: string;
-  reason: "threshold" | "command" | "harness";
+  reason: "threshold" | "command" | "harness" | "snapshot";
   way: "harness" | "session";
   used: number;
   max: number | null;
@@ -187,6 +198,8 @@ export interface ProjectAgent extends Overrides {
   harness: string;
   model: string | null;
   effort: string | null;
+  /** L'id de son rôle ; `null` ou absent : aucun. */
+  role?: string | null;
   /** Peut servir de modèle à des sous-agents créés par les autres agents. */
   duplicable?: boolean;
   /** Identifiant de l'agent créateur, pour un sous-agent. */
@@ -336,6 +349,7 @@ export interface Settings {
   workspace: Workspace;
   /** Quand un agent tombe en panne (docs/pannes.md). */
   modelFallback: Secours[];
+  roles: Role[];
   fallbackReturn: number;
   harnessRestarts: number;
   /** Qui transcrit la voix. */
@@ -971,6 +985,11 @@ export const api = {
   /** Résumés de passation d'un agent, le plus récent d'abord. */
   handoffs: (id: string, agent: string) =>
     call<Handoff[]>(`/api/projects/${id}/handoffs?agent=${encodeURIComponent(agent)}`),
+  /** Garde un instantané de l'agent, entre deux tours (docs/contexte.md). */
+  instantane: (id: string, agent: string) => call<void>(`/api/projects/${id}/agents/${agent}/instantane`, { method: "POST" }),
+  /** Repart d'un résumé gardé, dans le même agent ou un `nouveau` ; rend son nom. */
+  repartir: (id: string, passation: string, nouveau: boolean) =>
+    call<{ agent: string }>(`/api/projects/${id}/handoffs/${passation}/repartir`, { method: "POST", body: JSON.stringify({ nouveau }) }),
   deleteProject: (id: string, confirm: string) =>
     call<void>(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }),
   sauvegardes: () => call<{ dossier: string; projets: ProjetSauvegarde[] }>("/api/sauvegardes"),

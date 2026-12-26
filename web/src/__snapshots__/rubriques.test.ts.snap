@@ -15,6 +15,8 @@ Agents et modèles [agents, agent]
   Échanges entre agents avant pause | relais garde-fou
   Sous-agents par agent | 
   Délai des observations (ms) | 
+Rôles [roles, role]
+  Rôles | architecte relecteur testeur avocat consigne lecture seule modèle conseillé prompt
 Sécurité et conteneurs [securite, bouclier]
   Approbation : Autorisation du harness | permission autoriser demander
   Approbation : Suppression | permission autoriser demander
@@ -104,6 +106,8 @@ Agents et modèles [agents, agent]
   Échanges entre agents avant pause | relais garde-fou
   Sous-agents par agent | 
   Délai des observations (ms) | 
+Rôles [roles, role]
+  Rôles | architecte relecteur testeur avocat consigne lecture seule modèle conseillé prompt
 Sécurité et conteneurs [securite, bouclier]
   Approbation : Autorisation du harness | permission autoriser demander
   Approbation : Suppression | permission autoriser demander
@@ -179,7 +183,7 @@ Appareils [appareils, ecran]
 
 exports[`rubriques des deux fenêtres > projet : le plan 1`] = `
 "Agents [agents, agent]
-  Agents du projet | nom modèle effort contexte compacter dupliquable dossiers défaut ajouter retirer harness
+  Agents du projet | nom rôle modèle effort contexte compacter dupliquable dossiers défaut ajouter retirer harness
 Comportement [comportement, reglages]
   Consigne des agents | hériter remplacer
   Dossier de travail des agents | hériter remplacer

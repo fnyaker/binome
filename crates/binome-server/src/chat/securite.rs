@@ -111,10 +111,11 @@ impl Inner {
 
     /// La façon de travailler donnée à un agent.
     pub(super) fn consigne_de(&self, agent: &ProjectAgent) -> String {
-        match self.store.project(&self.project_id) {
+        let travail = match self.store.project(&self.project_id) {
             Ok(p) => self.effective(&p, Some(&agent.overrides)).agent_guidance,
             Err(_) => DEFAULT_AGENT_GUIDANCE.to_string(),
-        }
+        };
+        self.avec_role(agent, travail)
     }
 
     /// Le mode d'approbation d'une catégorie pour un agent du projet.

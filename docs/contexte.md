@@ -184,3 +184,26 @@ type HarnessCommand = { name: string; description: string; hint: string | null }
 | Conversation (`tests/chat/contexte.rs`) | mesure lue ou estimée, compactage au seuil par `/compact` et par session neuve, reprise du fil avec le résumé, `/compacter`, `/vider`, `/contexte`, `/arreter`, commande du harness (de l'humain seulement), compactage par le harness seul, jauge vidée à la fermeture de la session, `GET …/handoffs` |
 | Front (`web/src/contexte.ts`) | jauge, complétion des commandes, héritage des deux réglages |
 | Navigateur (`e2e/contexte.spec.ts`) | la jauge suit `usage:`, la complétion propose `/compacter` et `/compact`, `/compacter` fait redescendre la jauge, le résumé se relit, le seuil franchi compacte tout seul |
+
+## Instantanés
+
+Un instantané est un résumé de passation que l'humain demande, sans rien
+compacter : l'agent l'écrit entre deux tours, et sa session continue. Le bouton
+est dans le détail du contexte de l'agent.
+
+De chaque résumé gardé, instantané ou compactage, on peut :
+
+- **repartir** : l'agent oublie la suite et reprend de là, dans une session neuve ;
+- **faire un nouvel agent** : même modèle, même rôle, mêmes réglages, et ce
+  résumé pour tout souvenir. Le premier continue de son côté.
+
+Il faut attendre la fin du tour de l'agent pour le faire repartir. Le résumé est
+donné au prochain message ; s'il n'y en a pas eu avant que Binome s'arrête, il
+faut redemander.
+
+C'est un résumé, pas la session elle-même : les harness ne savent pas tous en
+rouvrir une, et aucun n'en ouvre deux à partir de la même.
+
+`POST /api/projects/{id}/agents/{agent}/instantane` et
+`POST /api/projects/{id}/handoffs/{passation}/repartir` `{ "nouveau": bool }`
+(`chat/instantanes.rs`).

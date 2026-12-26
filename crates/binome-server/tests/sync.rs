@@ -512,6 +512,7 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["modelFallback"], serde_json::json!([]));
     assert_eq!(initial["fallbackReturn"], 60);
     assert_eq!(initial["harnessRestarts"], 1);
+    assert_eq!(initial["roles"].as_array().unwrap().len(), 4);
     assert_eq!(initial["captureShortcut"], "Ctrl+Alt+C");
 
     let wanted = serde_json::json!({
@@ -545,6 +546,7 @@ async fn settings_are_saved_and_shape_new_projects() {
         "modelFallback": [{ "harness": "codex", "model": "o", "effort": "high" }],
         "fallbackReturn": 0,
         "harnessRestarts": 3,
+        "roles": [{ "id": "poete", "name": "Poète", "prompt": "Réponds en vers.", "readOnly": true }],
         "codeHistory": 500,
         "voiceEngine": "tool",
         "voiceModel": "whisper-small",

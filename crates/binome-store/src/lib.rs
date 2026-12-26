@@ -38,6 +38,7 @@ pub mod images;
 pub mod modeles;
 pub mod passations;
 pub mod reseau;
+pub mod roles;
 pub mod sauvegardes;
 pub mod secours;
 pub mod serveurs_mcp;
@@ -1736,6 +1737,7 @@ mod tests {
             harness: "opencode".into(),
             model: Some("qwen".into()),
             effort: None,
+            role: None,
             duplicable: true,
             spawned_by: None,
             based_on: None,

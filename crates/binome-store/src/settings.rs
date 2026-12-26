@@ -283,6 +283,8 @@ pub struct Settings {
     /// Serveurs MCP proposés aux agents de tous les projets (voir
     /// `docs/serveurs-mcp.md`).
     pub mcp_servers: Vec<crate::serveurs_mcp::ServeurMcp>,
+    /// Les rôles des agents, partagés par les projets (voir `docs/roles.md`).
+    pub roles: Vec<crate::roles::Role>,
     /// L'accès depuis un autre appareil, réglé par `/api/acces` (voir
     /// `docs/acces-distant.md`).
     pub remote: crate::acces::AccesDistant,
@@ -496,6 +498,7 @@ impl Default for Settings {
             subagent_limit: DEFAULT_SUBAGENT_LIMIT,
             extra_folders: Vec::new(),
             mcp_servers: Vec::new(),
+            roles: crate::roles::livres(),
             remote: Default::default(),
             approvals: BTreeMap::new(),
             cpus: Limit::Auto,
@@ -582,6 +585,9 @@ pub struct ProjectAgent {
     pub model: Option<String>,
     #[serde(default)]
     pub effort: Option<String>,
+    /// L'id de son rôle (voir [`crate::roles`]) ; absent ou retiré : aucun.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
     /// D'autres agents peuvent en créer des copies (sous-agents). Réglé par
     /// l'humain ; jamais vrai pour un sous-agent.
     #[serde(default, skip_serializing_if = "is_false")]
@@ -623,6 +629,7 @@ impl ProjectAgent {
             harness: harness.into(),
             model: prefs.model,
             effort: prefs.effort,
+            role: None,
             duplicable: false,
             spawned_by: None,
             based_on: None,
@@ -991,6 +998,7 @@ mod tests {
             harness: harness.into(),
             model: None,
             effort: None,
+            role: None,
             duplicable: false,
             spawned_by: None,
             based_on: None,
