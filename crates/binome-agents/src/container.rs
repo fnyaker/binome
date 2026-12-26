@@ -250,6 +250,124 @@ pub async fn ensure_recettes_image(
     ensure_built(runtime, "recettes", &texte, progress, BUILD_TIMEOUT).await
 }
 
+/// L'image des documents peut peser 1 Go : elle a plus de temps.
+pub const DOCUMENTS_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+
+/// Les réglages de LibreOffice pour convertir un document venu d'on ne sait
+/// où : aucune macro, et rien ne se cherche ailleurs (une image, une page).
+pub const PROFIL_DOCUMENTS: &str = r#"<?xml version="1.0" encoding="UTF-8"?><oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop></item><item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop></item><item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="BlockUntrustedRefererLinks" oor:op="fuse"><value>true</value></prop></item><item oor:path="/org.openoffice.Office.Writer/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>0</value></prop></item></oor:items>"#;
+
+/// Où l'image garde ce profil ; chaque conversion en prend une copie.
+const PROFIL_IMAGE: &str = "/usr/local/share/binome/profil";
+/// Où le dossier qui ne contient que le document est monté.
+pub const DOCUMENT_MOUNT: &str = "/document";
+
+/// Le `Containerfile` où LibreOffice convertit les documents de bureau (voir
+/// `docs/fichier.md` § 5) : ni Node, ni harness, ni pont.
+pub fn documents_containerfile() -> String {
+    format!(
+        "FROM docker.io/library/debian:bookworm-slim\n\
+         RUN apt-get update \\\n \
+         && apt-get install -y --no-install-recommends libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui poppler-utils fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea fonts-dejavu-core fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji \\\n \
+         && rm -rf /var/lib/apt/lists/*\n\
+         RUN mkdir -p {PROFIL_IMAGE}/user && printf '%s' '{PROFIL_DOCUMENTS}' > {PROFIL_IMAGE}/user/registrymodifications.xcu\n"
+    )
+}
+
+fn documents_tag() -> String {
+    tag_of("documents", &documents_containerfile())
+}
+
+/// L'image des documents, si elle est là. La construire se demande : elle est
+/// lourde.
+pub async fn documents_image(runtime: &Runtime) -> Result<Option<String>, String> {
+    let tag = documents_tag();
+    Ok(has_image(runtime, &tag).await?.then_some(tag))
+}
+
+/// La même, construite si elle manque.
+pub async fn ensure_documents_image(runtime: &Runtime) -> Result<String, String> {
+    let texte = documents_containerfile();
+    ensure_built(runtime, "documents", &texte, |_| {}, DOCUMENTS_TIMEOUT).await
+}
+
+/// Les options de LibreOffice pour convertir `document` en PDF dans `sortie`,
+/// avec le profil à l'adresse `profil`.
+pub fn conversion_args(profil: &str, sortie: &str, document: &str) -> Vec<String> {
+    let profil = format!("-env:UserInstallation={profil}");
+    [
+        profil.as_str(),
+        "--headless",
+        "--nologo",
+        "--nodefault",
+        "--norestore",
+        "--nolockcheck",
+        "--convert-to",
+        "pdf",
+        "--outdir",
+        sortie,
+        document,
+    ]
+    .map(String::from)
+    .to_vec()
+}
+
+/// `<moteur> run …` : convertit l'unique document de `dossier` (nommé `nom`)
+/// et écrit le PDF sur sa sortie. Le conteneur n'a ni réseau, ni droits, ni
+/// rien du PC où écrire.
+pub fn documents_command(
+    runtime: &Runtime,
+    image: &str,
+    name: &str,
+    dossier: &Path,
+    nom: &str,
+    options: &RunOptions,
+) -> AcpCommand {
+    let mut args: Vec<String> = ["run", "--rm", "--init", "--name", name, "--label"]
+        .map(String::from)
+        .to_vec();
+    args.push(format!("{PROJECT_LABEL}={}", options.project));
+    args.extend(
+        [
+            "--network",
+            "none",
+            "--security-opt",
+            "label=disable",
+            "--security-opt",
+            "no-new-privileges",
+            "--cap-drop",
+            "ALL",
+            "--read-only",
+            "--tmpfs",
+            "/tmp",
+        ]
+        .map(String::from),
+    );
+    if let Some(cpus) = &options.cpus {
+        args.extend(["--cpus".to_string(), cpus.clone()]);
+    }
+    if let Some(memory) = &options.memory {
+        args.extend(["--memory".to_string(), memory.clone()]);
+    }
+    args.push("-v".into());
+    args.push(format!("{}:{DOCUMENT_MOUNT}:ro", dossier.display()));
+    args.extend(["-w", "/tmp", "-e", "HOME=/tmp", image, "sh", "-c"].map(String::from));
+    args.push(format!(
+        "cp -r {PROFIL_IMAGE} /tmp/profil && soffice \"$@\" >&2 && cat /tmp/sortie/*.pdf"
+    ));
+    args.push("sh".into());
+    args.extend(conversion_args(
+        "file:///tmp/profil",
+        "/tmp/sortie",
+        &format!("{DOCUMENT_MOUNT}/{nom}"),
+    ));
+    AcpCommand {
+        program: runtime.path.clone(),
+        args,
+        env: vec![],
+    }
+}
+
 async fn ensure_built(
     runtime: &Runtime,
     name: &str,
@@ -1111,6 +1229,54 @@ exit 0
             std::fs::read_to_string(dir.path().join("contexte-containerfile")).unwrap(),
             recettes_containerfile(&recettes)
         );
+    }
+
+    #[tokio::test]
+    async fn the_image_of_the_documents_is_only_built_on_demand() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = fake_engine(dir.path());
+        assert_eq!(documents_image(&engine).await, Ok(None));
+        assert!(!log(dir.path()).iter().any(|l| l.starts_with("build")));
+        let tag = ensure_documents_image(&engine).await.unwrap();
+        assert!(tag.starts_with("binome-documents:"), "{tag}");
+        assert_eq!(documents_image(&engine).await, Ok(Some(tag)));
+        let texte = std::fs::read_to_string(dir.path().join("contexte-containerfile")).unwrap();
+        assert_eq!(texte, documents_containerfile());
+        assert!(texte.contains("libreoffice-writer-nogui") && texte.contains("poppler-utils"));
+        // Le profil tient sur une ligne, entre apostrophes.
+        assert!(!PROFIL_DOCUMENTS.contains(['\n', '\'', '\\']));
+        assert!(DOCUMENTS_TIMEOUT > BUILD_TIMEOUT);
+    }
+
+    #[test]
+    fn a_document_is_converted_with_nothing_but_itself() {
+        let options = RunOptions {
+            project: "p".into(),
+            cpus: Some("2".into()),
+            memory: Some("1g".into()),
+            ..RunOptions::default()
+        };
+        let c = documents_command(&podman(), "i", "n", Path::new("/t"), "a.docx", &options);
+        assert_eq!(c.program, podman().path);
+        assert_eq!(
+            c.args.join(" "),
+            "run --rm --init --name n --label fr.binome.projet=p --network none \
+             --security-opt label=disable --security-opt no-new-privileges --cap-drop ALL \
+             --read-only --tmpfs /tmp --cpus 2 --memory 1g -v /t:/document:ro -w /tmp \
+             -e HOME=/tmp i sh -c \
+             cp -r /usr/local/share/binome/profil /tmp/profil && soffice \"$@\" >&2 && cat /tmp/sortie/*.pdf \
+             sh -env:UserInstallation=file:///tmp/profil --headless --nologo --nodefault \
+             --norestore --nolockcheck --convert-to pdf --outdir /tmp/sortie /document/a.docx"
+        );
+        let c = documents_command(
+            &podman(),
+            "i",
+            "n",
+            Path::new("/t"),
+            "a.docx",
+            &RunOptions::default(),
+        );
+        assert!(!c.args.iter().any(|a| a == "--cpus" || a == "--memory"));
     }
 
     #[tokio::test]

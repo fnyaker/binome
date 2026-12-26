@@ -430,9 +430,11 @@ fn an_abandoned_restore_leaves_nothing_behind() {
 fn the_versions_of_the_files_are_not_backed_up_but_survive_a_restore() {
     let b = Banc::new();
     b.ecrire("versions/versions.sqlite", "l'historique");
+    b.ecrire("apercus/a-docx.pdf", "se refait");
     b.ecrire("espace-agents/a.txt", "un");
     let s = b.faire(Raison::Manuelle, 0).unwrap();
     assert!(!b.sauve(&s, "versions").exists());
+    assert!(!b.sauve(&s, "apercus").exists());
     b.ecrire("espace-agents/a.txt", "deux");
     b.store.restaurer(&b.depot, &b.id, &s.nom).unwrap();
     assert_eq!(

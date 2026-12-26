@@ -100,16 +100,16 @@ impl Commande {
 
 /// Ce qu'une commande a rendu.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(super) struct Sortie {
-    pub(super) code: i32,
-    pub(super) sortie: Vec<u8>,
-    /// La sortie dépassait [`SORTIE_MAX`].
-    pub(super) coupee: bool,
-    pub(super) erreur: String,
+pub(crate) struct Sortie {
+    pub(crate) code: i32,
+    pub(crate) sortie: Vec<u8>,
+    /// La sortie dépassait sa borne ([`SORTIE_MAX`] pour Git).
+    pub(crate) coupee: bool,
+    pub(crate) erreur: String,
 }
 
 impl Sortie {
-    pub(super) fn bonne(&self) -> bool {
+    pub(crate) fn bonne(&self) -> bool {
         self.code == 0 && !self.coupee
     }
 
@@ -163,15 +163,28 @@ impl Pc {
     }
 }
 
-/// Lance `c`, lui donne `entree`, et lit ses sorties. Passé `delai`, elle est
-/// arrêtée avec tout ce qu'elle a lancé. `vers` : le fichier où va sa sortie.
+/// Comme [`executer_au_plus`], pour Git : trop long est une erreur.
 pub(super) async fn executer(
-    mut c: Command,
+    c: Command,
     entree: &[u8],
     vers: Option<std::fs::File>,
     max: usize,
     delai: Duration,
 ) -> Result<Sortie, String> {
+    let fini = executer_au_plus(c, entree, vers, max, delai).await?;
+    fini.ok_or_else(|| format!("Git n'a pas fini après {} s : arrêté.", delai.as_secs()))
+}
+
+/// Lance `c`, lui donne `entree`, et lit ses sorties. Passé `delai`, elle est
+/// arrêtée avec tout ce qu'elle a lancé (`None`). `vers` : le fichier où va
+/// sa sortie.
+pub(crate) async fn executer_au_plus(
+    mut c: Command,
+    entree: &[u8],
+    vers: Option<std::fs::File>,
+    max: usize,
+    delai: Duration,
+) -> Result<Option<Sortie>, String> {
     c.stdin(Stdio::piped())
         .stdout(vers.map_or_else(Stdio::piped, Stdio::from))
         .stderr(Stdio::piped())
@@ -212,21 +225,18 @@ pub(super) async fn executer(
         (sortie, coupee, erreur, enfant.wait().await)
     };
     match tokio::time::timeout(delai, tout).await {
-        Ok((sortie, coupee, erreur, fin)) => Ok(Sortie {
+        Ok((sortie, coupee, erreur, fin)) => Ok(Some(Sortie {
             code: fin.ok().and_then(|s| s.code()).unwrap_or(-1),
             sortie,
             coupee,
             erreur: String::from_utf8_lossy(&erreur).into_owned(),
-        }),
+        })),
         Err(_) => {
             if let Some(g) = groupe {
                 // Déjà fini : rien à arrêter.
                 let _ = rustix::process::kill_process_group(g, rustix::process::Signal::KILL);
             }
-            Err(format!(
-                "Git n'a pas fini après {} s : arrêté.",
-                delai.as_secs()
-            ))
+            Ok(None)
         }
     }
 }
@@ -284,7 +294,7 @@ fn lire_lot(mut octets: &[u8]) -> Option<Vec<Sortie>> {
 }
 
 /// Les dernières lignes d'un texte, sur une seule.
-pub(super) fn dernieres(texte: &str) -> String {
+pub(crate) fn dernieres(texte: &str) -> String {
     let lignes: Vec<&str> = texte
         .lines()
         .map(str::trim)
@@ -348,7 +358,7 @@ impl Conteneur {
 }
 
 /// Le moteur de conteneurs ne garde rien d'une commande arrêtée au délai.
-async fn retirer(c: Command) {
+pub(crate) async fn retirer(c: Command) {
     let _ = executer(c, &[], None, 0, Duration::from_secs(20)).await;
 }
 

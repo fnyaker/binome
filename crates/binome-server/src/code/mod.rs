@@ -8,7 +8,7 @@
 
 mod actions;
 pub(crate) mod api;
-mod api_fichier;
+pub(crate) mod api_fichier;
 mod arbre;
 mod classeur;
 pub(crate) mod contenu;

@@ -25,7 +25,7 @@ use crate::cartes::api::origine_vue_de;
 const MAX_REMPLACE: usize = 50 * 1024 * 1024;
 
 #[derive(Deserialize)]
-struct Demande {
+pub(crate) struct Demande {
     #[serde(default)]
     chemin: String,
     version: Option<i64>,
@@ -40,11 +40,18 @@ struct Demande {
 }
 
 impl Demande {
-    fn voulu(&self) -> Voulu {
+    pub(crate) fn voulu(&self) -> Voulu {
         Voulu {
             chemin: self.chemin.clone(),
             version: self.version,
             cote: self.cote,
+        }
+    }
+
+    pub(crate) fn service(&self) -> Service<'static> {
+        Service {
+            politique: POLITIQUE,
+            telecharger: ["1", "true"].contains(&self.telecharger.as_str()),
         }
     }
 }
@@ -65,10 +72,7 @@ async fn octets(
     Query(q): Query<Demande>,
     entetes: HeaderMap,
 ) -> Rendu<Response> {
-    let service = Service {
-        politique: POLITIQUE,
-        telecharger: ["1", "true"].contains(&q.telecharger.as_str()),
-    };
+    let service = q.service();
     let contenu = sur(&*s.room(&id)?, move |c| c.contenu(&q.voulu())).await?;
     Ok(servir(contenu, &entetes, &service))
 }
