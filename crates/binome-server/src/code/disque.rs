@@ -548,4 +548,12 @@ mod tests {
         std::fs::write(b.path().join("f"), "").unwrap();
         assert!(pareils(a.path(), b.path(), "f").unwrap());
     }
+
+    #[test]
+    fn a_disk_error_is_not_a_missing_file() {
+        let d = tempfile::tempdir().unwrap();
+        let long = "x".repeat(300);
+        assert!(copier(d.path(), d.path(), &long).is_err());
+        assert!(!copier(d.path(), d.path(), "rien").unwrap());
+    }
 }

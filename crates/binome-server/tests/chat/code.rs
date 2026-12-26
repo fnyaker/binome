@@ -383,6 +383,13 @@ async fn undoing_from_the_preview_puts_the_files_back() {
     let h = e.history().await;
     let dit = texts(&h, "Maître").pop().unwrap();
     assert!(dit.contains("annule ton dernier changement"), "{dit}");
+    // Un avis favorable laisse tout en place.
+    c.say("code:ecrit version.txt 3").await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
+    c.send(json!({ "type": "avis", "recette": "montrer", "choix": "bon", "texte": "" }))
+        .await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
+    assert_eq!(e.lu("version.txt").unwrap(), "3");
 }
 
 #[tokio::test]

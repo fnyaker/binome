@@ -47,6 +47,8 @@ async fn an_agent_in_its_copy_gives_its_work_back_once_accepted() {
     e.ecrire_fichier("a.txt", "un\n");
     let mut c = e.join("Maître").await;
     c.say("code:ecrit a.txt deux\\n\necrit b.txt b\\n").await;
+    let prepare = c.expect("la copie", is_state("a1", "starting")).await;
+    assert_eq!(prepare["detail"], "Préparation de sa copie de travail…");
     let fait = e.tour_fini(&mut c, "Assistant", "done").await;
     assert_eq!(e.lu("a.txt").unwrap(), "un\n");
     assert_eq!(e.lu("b.txt"), None);
@@ -72,6 +74,22 @@ async fn an_agent_in_its_copy_gives_its_work_back_once_accepted() {
             { "chemin": "b.txt", "genre": "cree", "plus": 1, "moins": 0, "garde": true }
         ])
     );
+    // Ce qui n'agit que sur le projet n'est pas proposé, ni accepté.
+    let outils = async |agent: &str| -> Vec<String> {
+        let demande = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+        let tous = e.rpc(agent, demande).await["result"]["tools"].clone();
+        let noms = tous.as_array().unwrap().iter();
+        noms.map(|t| t["name"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let hors_copie = ["commiter", "pousser", "demander_avis"];
+    let en_copie = ["etat_copie", "mettre_a_jour_copie", "rendre_copie"];
+    let mut attendus = outils("a2").await;
+    assert!(hors_copie.iter().all(|n| attendus.contains(&n.to_string())));
+    attendus.retain(|n| !hors_copie.contains(&n.as_str()));
+    attendus.extend(en_copie.map(String::from));
+    assert_eq!(outils("a1").await, attendus);
+
     let etat = e.ok("a1", "etat_copie", json!({})).await;
     assert!(etat.starts_with("Changé dans ta copie :\n- a.txt (modifié, +1 −1)"));
 

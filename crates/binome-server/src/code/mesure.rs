@@ -17,7 +17,7 @@ use super::fusion;
 use crate::fichiers::Racines;
 
 /// Un texte plus gros est noté sans que son contenu soit gardé.
-pub(crate) const MAX_TEXTE: usize = 1024 * 1024;
+pub(crate) const MAX_TEXTE: usize = 1_048_576;
 /// Un fichier changé juste avant d'être lu peut l'être encore sans que sa
 /// date bouge : il sera relu la prochaine fois.
 const FRAIS: i64 = 50_000_000;
