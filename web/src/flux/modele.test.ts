@@ -162,6 +162,7 @@ describe("les étapes", () => {
     expect(dire("agent", { agent: "Zoé", consigne: "\n  Écris.\nBien." })).toBe("Zoé : Écris.");
     expect(dire("agent", { neuf: true, consigne: "Va" })).toBe("Agent jetable : Va");
     expect(dire("agent", { neuf: true, agent: "Zoé" })).toBe("Agent jetable, comme Zoé");
+    expect(dire("agent", { neuf: true, copie: true, consigne: "Va" })).toBe("Agent jetable, dans sa copie : Va");
     expect(dire("modele", { modele: "m", harness: "h", consigne: "c", texte: "t" })).toBe("m : c");
     expect(dire("modele", { harness: "h", texte: "t" })).toBe("h : t");
     expect(dire("script", { code: "# note\n// autre\n\nnpm test # fin\nls" })).toBe("npm test # fin");

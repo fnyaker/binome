@@ -1105,3 +1105,64 @@ async fn the_tests_of_the_changed_files_come_first() {
     assert!(v[0]["tests"]["resume"].as_str().unwrap().contains("vite"));
     assert_eq!(ordre(), "appli.js\ntout\n");
 }
+
+#[tokio::test]
+async fn a_tester_works_in_its_own_copy() {
+    let e = sur_le_pc().await;
+    e.regler_apercu(|s| s.preview_tests = binome_store::settings::PreviewTests::Off);
+    e.montree().await;
+    let id = e.flux_ajoute(json!({ "nom": "Regard", "noeuds": [
+        { "nom": "Départ", "sorte": "depart", "params": { "declencheurs": [{ "genre": "version_montree" }] } },
+        { "nom": "Testeur", "sorte": "agent", "params": { "agent": "Assistant", "copie": true,
+            "consigne": "code:ecrit test_a.py assert\\n" } },
+    ], "liens": [{ "de": "Départ", "vers": "Testeur" }] }));
+    e.ok("a1", "demander_avis", json!({})).await;
+    e.attendre_etat_flux(&id, 0, "reussie").await;
+    // Son travail attend d'être relu : le projet n'a pas bougé.
+    assert!(!e.travail().join("test_a.py").exists());
+    let copies = e.code_get("copies").await;
+    assert_eq!(copies[0]["nom"], "Testeur", "{copies}");
+    assert_eq!(copies[0]["fichiers"][0]["chemin"], "test_a.py");
+}
+
+/// Le flux livré, dont l'agent testeur répond `reponse`.
+fn un_autre_regard(reponse: &str) -> Value {
+    let livre = binome_flux::livres::livres()
+        .into_iter()
+        .find(|(id, _)| *id == "un-autre-regard");
+    let mut flux = livre.unwrap().1;
+    binome_flux::livres::confier(&mut flux, "Assistant");
+    let testeur = flux.noeuds.iter_mut().find(|n| n.nom == "Testeur").unwrap();
+    assert!(testeur.case("neuf") && testeur.case("copie"));
+    let consigne = testeur.texte("consigne").to_string();
+    assert!(consigne.contains("{{ entree.demande }}"), "{consigne}");
+    let dit = format!("dis:{reponse}");
+    testeur.params.insert("consigne".into(), json!(dit));
+    flux.json()
+}
+
+#[tokio::test]
+async fn the_shipped_tester_sends_bugs_to_the_author_and_examples_to_the_human() {
+    for (bugs, a_corriger) in [("Le total oublie la TVA", true), ("", false)] {
+        let e = sur_le_pc().await;
+        e.regler_apercu(|s| s.preview_tests = binome_store::settings::PreviewTests::Off);
+        e.montree().await;
+        let reponse = json!({ "exemples": "Deux cafés font 4 euros", "bugs": bugs });
+        let id = e.flux_ajoute(un_autre_regard(&reponse.to_string()));
+        e.ok("a1", "demander_avis", json!({})).await;
+        e.attendre_etat_flux(&id, 0, if a_corriger { "refusee" } else { "reussie" })
+            .await;
+        if a_corriger {
+            e.wait_history("le bug", |h| h.to_string().contains(bugs))
+                .await;
+        } else {
+            let h = e
+                .wait_history("les exemples", |h| {
+                    h.to_string()
+                        .contains("Deux cafés font 4 euros\\n\\nSes tests")
+                })
+                .await;
+            assert!(!h.to_string().contains("Corrige le code"), "{h}");
+        }
+    }
+}

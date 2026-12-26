@@ -171,13 +171,13 @@ async fn agent(room: &Arc<Room>, e: &Arc<Execution>, n: &Noeud) -> Result<Value,
     let occupe = base.is_some_and(|b| e.bloque.as_ref() == Some(&b.id));
     let _jetable: Option<Jetable>;
     let id = match base {
-        Some(b) if harness.is_empty() && !n.case("neuf") && !occupe => {
+        Some(b) if harness.is_empty() && !n.case("neuf") && !n.case("copie") && !occupe => {
             _jetable = None;
             b.id.clone()
         }
         _ => {
             let choix = (harness, n.texte("modele"), n.texte("effort"));
-            let j = chat.creer_jetable(&e.id, &n.nom, base, choix)?;
+            let j = chat.creer_jetable(&e.id, &n.nom, base, choix, n.case("copie"))?;
             let id = j.id.clone();
             _jetable = Some(j);
             id

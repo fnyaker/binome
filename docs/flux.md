@@ -16,7 +16,7 @@ nomme les étapes par leur nom.
 | Étape (`sorte`) | Ce qu'elle fait | Sorties |
 | --- | --- | --- |
 | `depart` | ce que le flux demande (`champs`) et ce qui le lance (`declencheurs`) | `sortie` |
-| `agent` | un agent du projet, ou un agent jetable (`neuf`), reçoit une consigne | `sortie`, `erreur` |
+| `agent` | un agent du projet, ou un agent jetable (`neuf`), reçoit une consigne ; avec `copie`, il est jetable et travaille dans sa propre copie des fichiers ([copies.md](copies.md)) | `sortie`, `erreur` |
 | `modele` | un modèle seul, sans outil ni mémoire | `sortie`, `erreur` |
 | `script` | du shell, du Python ou du JavaScript, dans les mêmes conteneurs que les recettes | `sortie`, `erreur` |
 | `afficher` | écrit dans une note ou dans l'état d'une carte ; sans élément choisi, pose une note et la reprend ensuite | `sortie`, `erreur` |
@@ -54,7 +54,8 @@ du projet, ce qui tourne (avec « Arrêter »), les dernières exécutions, et d
 commencer : un flux vide, un modèle livré, un flux gardé pour tous les projets.
 
 Modèles livrés : écrire puis critiquer, avis croisés, tester puis corriger,
-relire les réponses d'un agent, relire avant l'envoi de code, point du matin.
+relire les réponses d'un agent, relire avant l'envoi de code, un autre regard (un
+agent testeur, voir [qualite.md](qualite.md) § 5), point du matin.
 
 « Garder pour tous les projets » (menu du flux) en fait un modèle personnel, que
 chaque projet peut copier.

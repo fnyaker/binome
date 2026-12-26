@@ -321,7 +321,8 @@ export function resumeEtape(n: Noeud, titre: (element: string) => string): strin
     }
     case "agent": {
       const qui = p.neuf === true ? `Agent jetable${texte(p.agent) && `, comme ${texte(p.agent)}`}` : texte(p.agent);
-      return [qui, premiereLigne(texte(p.consigne))].filter(Boolean).join(" : ");
+      const ou = p.copie === true ? "dans sa copie" : "";
+      return [[qui, ou].filter(Boolean).join(", "), premiereLigne(texte(p.consigne))].filter(Boolean).join(" : ");
     }
     case "modele":
       return [texte(p.modele) || texte(p.harness), premiereLigne(texte(p.consigne) || texte(p.texte))].filter(Boolean).join(" : ");

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use binome_agents::{Event, HANDSHAKE_TIMEOUT, Session, SessionConfig, StopReason};
 use binome_core::protocol::{Activity, AgentState, ApprovalKind, ChatMessage, MessageStatus};
 use binome_core::{Actor, ActorKind};
-use binome_store::heritage::ApprovalMode;
+use binome_store::heritage::{ApprovalMode, Workspace};
 use binome_store::{AuditKind, ProjectAgent};
 use tokio::sync::{mpsc, oneshot};
 
@@ -251,6 +251,7 @@ impl Chat {
         nom: &str,
         base: Option<&ProjectAgent>,
         choix: (&str, &str, &str),
+        a_part: bool,
     ) -> Result<Jetable, String> {
         let (harness, modele, effort) = choix;
         let (harness, copie) = match (rempli(harness), base) {
@@ -272,6 +273,9 @@ impl Chat {
             mcp: base.and_then(|b| b.mcp.clone()),
             overrides: base.map(|b| b.overrides.clone()).unwrap_or_default(),
         };
+        if a_part {
+            agent.overrides.workspace = Some(Workspace::Copy);
+        }
         let info = self
             .inner
             .store
