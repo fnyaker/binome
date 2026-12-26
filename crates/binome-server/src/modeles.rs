@@ -237,7 +237,7 @@ fn lire_modele(room: &Room, args: &Value) -> Result<String, String> {
     Ok(texte)
 }
 
-fn decrire_contenu(c: &Contenu, retrait: &str) -> String {
+pub(crate) fn decrire_contenu(c: &Contenu, retrait: &str) -> String {
     let mut texte = String::new();
     for n in &c.notes {
         texte.push_str(&format!("{retrait}- note : {n}\n"));
@@ -620,7 +620,7 @@ fn refus(texte: impl Into<String>) -> Refus {
     Refus(StatusCode::BAD_REQUEST, texte.into())
 }
 
-fn humain() -> Actor {
+pub(crate) fn humain() -> Actor {
     Actor {
         id: "humain".into(),
         name: "Humain".into(),

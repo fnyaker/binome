@@ -186,6 +186,7 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(crate::connaissances::outils::tool_list());
     tools.extend(depot::tool_list());
     tools.extend(crate::flux::outils::tool_list());
+    tools.extend(crate::projets::tool_list());
     if ordinary {
         tools.extend(subagent_tools());
     }
@@ -196,7 +197,7 @@ fn tool_list(ordinary: bool) -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 66] = [
+const LIBELLES: [(&str, &str); 68] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -264,6 +265,8 @@ const LIBELLES: [(&str, &str); 66] = [
     ("arreter_execution", "Arrête un flux"),
     ("creer_flux", "Crée un flux de travail"),
     ("modifier_flux", "Modifie un flux de travail"),
+    ("lister_options", "Regarde les options du projet"),
+    ("appliquer_option", "Propose une option pour le projet"),
     ("creer_sous_agent", "Crée un sous-agent"),
     ("tuer_sous_agent", "Arrête un sous-agent"),
 ];
@@ -577,6 +580,10 @@ async fn call_tool(
                     rendu = flux.await.map(|r| r.map(Into::into));
                 }
                 if rendu.is_none() {
+                    let options = crate::projets::call(room, agent_id, other, args);
+                    rendu = options.await.map(|r| r.map(Into::into));
+                }
+                if rendu.is_none() {
                     rendu = navigateur::call(s, room, agent_id, other, args).await;
                 }
                 if rendu.is_none() {
@@ -833,10 +840,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 61);
-        assert_eq!(names(true).len(), 63);
-        assert_eq!(names(true)[..61], names(false)[..]);
-        assert_eq!(names(true)[61..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 63);
+        assert_eq!(names(true).len(), 65);
+        assert_eq!(names(true)[..63], names(false)[..]);
+        assert_eq!(names(true)[63..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[13..19],
             [
@@ -895,7 +902,9 @@ mod tests {
                 "etat_execution",
                 "arreter_execution",
                 "creer_flux",
-                "modifier_flux"
+                "modifier_flux",
+                "lister_options",
+                "appliquer_option"
             ]
         );
         assert_eq!(

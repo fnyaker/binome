@@ -30,6 +30,12 @@ Un fichier JSON, `crates/binome-core/projets/<id>.json` pour les livrés,
   `electronique` ou `electronique/rf`.
 - `modeles` : les cartes faites maison d'un modèle gardé, ajoutées au projet
   comme modèles du projet.
+- `flux` : les ids des flux livrés avec Binome ([flux.md](flux.md)) ; un modèle
+  qui en nomme un autre est ignoré.
+- Un agent a un nom et une consigne (son rôle), rien d'autre : un champ inconnu
+  (réseau, approbation…) rend le modèle illisible. Un modèle gardé est vérifié à
+  chaque lecture, et ne prend jamais l'id d'un modèle livré.
+- Au plus 1000 éléments, 10 canevas l'un dans l'autre, 5 Mo.
 - Pré-coché : ce qui sert presque toujours. Jamais ce qui est lourd (une simulation),
   ni les agents en plus.
 
@@ -58,20 +64,33 @@ faire. Une note courte par sous-canevas dit par où commencer.
 
 ## 3. Création et ajout
 
-Le projet retient ce qu'il a reçu (`modeleDeProjet: { id, nom, version, options }`,
-dans son document). Une option déjà posée ne se repose pas ; elle peut
-l'être de nouveau si l'humain le demande.
+Le projet retient ce qu'il a reçu (`modeleDeProjet: { id, nom, version, options,
+autres? }`, dans son document ; `autres` : les options prises à d'autres modèles,
+par id). Une option déjà posée ne se repose pas ; si l'humain le demande
+(`encore`), ce qui en a été effacé revient, le reste n'est pas doublé.
 
 Ajouter une option à un projet existant pose ce qui manque : un sous-canevas de
-même nom reçoit les cartes en plus, à une place libre. L'ajout s'annule comme
-un seul geste. Les agents ajoutés prennent le harness par défaut ; un nom déjà
-pris n'est pas dupliqué.
+même nom reçoit les cartes en plus, à une place libre. Une carte est déjà là si
+une carte du même modèle a le même titre, même réglée autrement depuis. Les
+notes et les cartes du modèle hors options ne se posent qu'à la création.
+
+L'ajout s'annule comme un seul geste : canevas, flux et options retenues. Les
+agents ajoutés, eux, restent (ils sont dans les réglages du projet). Ils
+prennent le harness par défaut, sinon celui du premier agent du projet ; sans
+l'un ni l'autre, ils ne sont pas ajoutés. Un nom déjà pris n'est pas dupliqué, un
+flux non plus. Le rôle d'un agent s'écrit devant la consigne du projet telle
+qu'elle est ce jour-là ; il hérite de tout le reste. Un flux est confié au
+premier agent du projet.
 
 **Garder un projet comme modèle.** Les notes, les cartes (modèle, titre,
 paramètres) et les sous-canevas ; chaque sous-canevas du premier niveau
 devient une option pré-cochée. L'état des cartes (tâches, lignes) n'est gardé
 que si on le demande. Ni messages, ni fichiers, ni secrets, ni réglages, ni
-droits accordés ; les secrets du coffre sont masqués.
+droits accordés ; les secrets du coffre sont masqués. Les agents et les flux du
+projet n'y sont pas non plus. Les places sont recalculées, dans l'ordre de
+lecture. Une carte écrite ou changée dans le projet est jointe au modèle, sans
+ses liens avec d'autres éléments (`lit`, `modifie`) ; reposée, elle redemande
+l'accès au réseau. Le même nom fait une nouvelle version.
 
 ## 4. Outils des agents
 
@@ -80,7 +99,9 @@ droits accordés ; les secrets du coffre sont masqués.
 - `appliquer_option { modele?, option }` : propose l'ajout. Par défaut l'humain
   valide ; le réglage `projectOptions` (`demander`, `autoriser`, `refuser`) se
   règle pour l'application, le projet et l'agent. Il reprend les approbations de
-  Binome ([securite.md](securite.md)).
+  Binome ([securite.md](securite.md)), catégorie `projectOptions`. Un flux ainsi
+  ajouté suit en plus la règle des flux d'agent : par défaut, l'humain le valide
+  avant sa première exécution.
 
 ## 5. Interface
 
@@ -104,14 +125,17 @@ projet. Un modèle gardé s'efface en deux clics.
 | `GET /api/modeles-de-projet` | `[{ id, nom, version, description, livre, options }]`, options : `[{ id, nom, description, coche, agents: [nom], flux: [nom], options }]` |
 | `POST /api/modeles-de-projet/apercu { modele, options }` | `Plan` |
 | `DELETE /api/modeles-de-projet/{id}` | efface un modèle gardé ; 403 pour un livré |
-| `POST /api/projects { name, modele?, options? }` | crée ; sans `options` : les pré-cochées |
-| `GET /api/projects/{id}/modele-de-projet` | `{ id, nom, version, options } \| null` |
-| `POST /api/projects/{id}/options { modele, options, encore? }` | `{ elements, agents, flux }` |
-| `POST /api/projects/{id}/modele-de-projet { nom, description, etat }` | garde le projet comme modèle |
+| `POST /api/projects { name, modele?, options? }` | crée ; sans `options` : les pré-cochées ; des options sans modèle : 400 |
+| `GET /api/projects/{id}/modele-de-projet` | `{ id, nom, version, options, autres? } \| null` |
+| `POST /api/projects/{id}/options { modele, options, encore? }` | `{ elements, agents, flux, avant, apres }` ; 409 si le projet a déjà tout, 403 s'il est archivé |
+| `POST /api/projects/{id}/modele-de-projet { nom, description, etat }` | garde le projet comme modèle : `{ id, version }` |
 
 `Plan` : `{ largeur, hauteur, boites: [{ x, y, w, h, genre, titre, modele, plan }] }` ;
 `genre` : `note`, `carte` ou `canevas` ; `plan` : celui du sous-canevas, sinon `null`.
-Les erreurs sont des phrases en français, en texte.
+`elements` : les ids posés ; `agents` et `flux` : les noms ajoutés ; `avant` et
+`apres` : les versions du document autour de l'ajout (comme le message
+`ecriture`), pour l'annuler. Un modèle inconnu : 404. Les erreurs sont en
+français, en texte.
 
 ## Tests
 

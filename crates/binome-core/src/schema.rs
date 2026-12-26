@@ -10,6 +10,8 @@
 //!              createur?, reseauAccorde?, reseauRefuse?, couleursPropres?,
 //!              modele?, parametres? }>
 //! modeles    : Map<id, modèle de carte du projet> (voir `docs/modeles.md`)
+//! modeleDeProjet : Map { id, nom, version, options, autres? }
+//!              (voir `docs/modeles-de-projet.md` § 3)
 //! observations : Map<id, Map { agent, agentName, element? | canvas?, action,
 //!                instruction?, base?, delayMs? }>
 //! memoire    : Map<id, Map { titre, texte, auteur, quand, epingle }>
@@ -31,6 +33,10 @@ pub const OBSERVATIONS: &str = "observations";
 
 /// Les modèles de cartes du projet (voir `docs/modeles.md`).
 pub const MODELES: &str = "modeles";
+
+/// Le modèle de projet et les options que le projet a reçus (voir
+/// `docs/modeles-de-projet.md` § 3) ; absent d'un projet vierge.
+pub const MODELE_DE_PROJET: &str = "modeleDeProjet";
 
 /// La mémoire du projet (voir `docs/connaissances.md` § 4).
 pub const MEMOIRE: &str = "memoire";

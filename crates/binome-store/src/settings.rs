@@ -363,6 +363,9 @@ pub struct Settings {
     /// (voir `docs/copies.md`).
     #[serde(default)]
     pub workspace: crate::heritage::Workspace,
+    /// Les options de projet qu'un agent veut ajouter (voir
+    /// `docs/modeles-de-projet.md`).
+    pub project_options: crate::heritage::ProjectOptions,
     /// Réseau des cartes : carte par carte par défaut (voir `docs/cartes.md`).
     pub card_network: binome_core::cartes::CardNetwork,
     /// Historique du code des cartes, activé par défaut.
@@ -547,6 +550,7 @@ impl Default for Settings {
             models_dir: None,
             browser: Default::default(),
             workspace: Default::default(),
+            project_options: Default::default(),
             card_network: binome_core::cartes::CardNetwork::Ask,
             card_history: true,
             drop_folder: DEFAULT_DROP_FOLDER.into(),

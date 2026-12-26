@@ -17,6 +17,8 @@ pub mod memoire;
 pub mod modeles;
 pub mod observations;
 pub mod ops;
+pub mod places;
+pub mod projets;
 pub mod protocol;
 pub mod recettes;
 pub mod schema;

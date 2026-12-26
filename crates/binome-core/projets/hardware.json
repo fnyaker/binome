@@ -1,0 +1,358 @@
+{
+  "id": "hardware",
+  "nom": "Conception hardware",
+  "version": 1,
+  "description": "Un appareil : sa carte électronique, son boîtier et le programme qui le fait marcher.",
+  "contenu": {
+    "notes": ["À écrire en premier : ce que fait l'appareil, où il sert, sa taille, son alimentation et son budget."],
+    "cartes": [
+      { "modele": "kanban", "titre": "Tâches" },
+      {
+        "modele": "tableau",
+        "titre": "Exigences",
+        "parametres": {
+          "colonnes": [
+            { "nom": "Exigence" },
+            { "nom": "Valeur visée" },
+            { "nom": "Comment vérifier" },
+            { "nom": "Vérifiée", "sorte": "case" }
+          ]
+        }
+      }
+    ]
+  },
+  "options": [
+    {
+      "id": "electronique",
+      "nom": "Électronique",
+      "description": "Schéma et circuit KiCad, nomenclature et consommation. Un composant choisi s'éclaire partout.",
+      "coche": true,
+      "contenu": {
+        "canevas": [
+          {
+            "nom": "Électronique",
+            "contenu": {
+              "notes": [
+                "Donne leur fichier KiCad aux cartes Schéma et Circuit : la nomenclature suit. Remplace les lignes d'exemple de la consommation."
+              ],
+              "cartes": [
+                { "modele": "electronique", "titre": "Schéma", "parametres": { "publie": "projet/nomenclature" } },
+                { "modele": "electronique", "titre": "Circuit" },
+                { "modele": "tableau", "titre": "Nomenclature", "parametres": { "ecoute": "projet/nomenclature" } },
+                {
+                  "modele": "tableau",
+                  "titre": "Consommation",
+                  "parametres": {
+                    "colonnes": [
+                      { "nom": "Bloc" },
+                      { "nom": "Tension (V)", "sorte": "nombre" },
+                      { "nom": "Courant (mA)", "sorte": "nombre" }
+                    ],
+                    "publie": "projet/consommation"
+                  },
+                  "etat": {
+                    "ligne:1": { "ordre": 1, "valeurs": { "bloc": "Microcontrôleur", "tension-v": 3.3, "courant-ma": 20 } },
+                    "ligne:2": { "ordre": 2, "valeurs": { "bloc": "Radio", "tension-v": 3.3, "courant-ma": 120 } },
+                    "ligne:3": { "ordre": 3, "valeurs": { "bloc": "Capteurs", "tension-v": 3.3, "courant-ma": 5 } }
+                  }
+                },
+                {
+                  "modele": "graphique",
+                  "titre": "Courant par bloc",
+                  "parametres": { "forme": "barres", "ecoute": "projet/consommation", "series": "Courant (mA)", "unite": "mA" }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "options": [
+        {
+          "id": "signaux",
+          "nom": "Simulation des signaux",
+          "description": "Formes d'onde et paramètres d'essai. Binome n'a pas de simulateur : l'agent se sert de celui que tu installes, ngspice par exemple.",
+          "coche": false,
+          "contenu": {
+            "canevas": [
+              {
+                "nom": "Électronique",
+                "contenu": {
+                  "canevas": [
+                    {
+                      "nom": "Signaux",
+                      "contenu": {
+                        "notes": [
+                          "Demande à l'agent : « Simule avec ces paramètres et publie les courbes sur projet/simulation/signaux, 500 points au plus. »"
+                        ],
+                        "cartes": [
+                          {
+                            "modele": "graphique",
+                            "titre": "Formes d'onde",
+                            "parametres": { "forme": "courbe", "ecoute": "projet/simulation/signaux", "unite": "V" }
+                          },
+                          {
+                            "modele": "tableau",
+                            "titre": "Paramètres des signaux",
+                            "parametres": { "colonnes": [{ "nom": "Paramètre" }, { "nom": "Valeur" }, { "nom": "Unité" }] },
+                            "etat": {
+                              "ligne:1": {
+                                "ordre": 1,
+                                "valeurs": { "parametre": "Tension d'alimentation", "valeur": "3.3", "unite": "V" }
+                              },
+                              "ligne:2": {
+                                "ordre": 2,
+                                "valeurs": { "parametre": "Fréquence du signal", "valeur": "1", "unite": "MHz" }
+                              },
+                              "ligne:3": { "ordre": 3, "valeurs": { "parametre": "Temps de montée", "valeur": "5", "unite": "ns" } },
+                              "ligne:4": { "ordre": 4, "valeurs": { "parametre": "Charge", "valeur": "10", "unite": "pF" } },
+                              "ligne:5": { "ordre": 5, "valeurs": { "parametre": "Durée simulée", "valeur": "10", "unite": "µs" } }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "rf",
+          "nom": "Simulation RF",
+          "description": "Adaptation d'une antenne ou d'une ligne, en décibels selon la fréquence. Binome n'a pas de simulateur : l'agent se sert de celui que tu installes, openEMS par exemple.",
+          "coche": false,
+          "contenu": {
+            "canevas": [
+              {
+                "nom": "Électronique",
+                "contenu": {
+                  "canevas": [
+                    {
+                      "nom": "RF",
+                      "contenu": {
+                        "notes": [
+                          "Demande à l'agent : « Simule l'antenne avec ces paramètres et publie S11 et S21 selon la fréquence sur projet/simulation/rf. »"
+                        ],
+                        "cartes": [
+                          {
+                            "modele": "graphique",
+                            "titre": "Paramètres S",
+                            "parametres": { "forme": "courbe", "ecoute": "projet/simulation/rf", "unite": "dB" }
+                          },
+                          {
+                            "modele": "tableau",
+                            "titre": "Paramètres RF",
+                            "parametres": { "colonnes": [{ "nom": "Paramètre" }, { "nom": "Valeur" }, { "nom": "Unité" }] },
+                            "etat": {
+                              "ligne:1": {
+                                "ordre": 1,
+                                "valeurs": { "parametre": "Fréquence centrale", "valeur": "2440", "unite": "MHz" }
+                              },
+                              "ligne:2": {
+                                "ordre": 2,
+                                "valeurs": { "parametre": "Largeur de bande", "valeur": "100", "unite": "MHz" }
+                              },
+                              "ligne:3": { "ordre": 3, "valeurs": { "parametre": "Impédance", "valeur": "50", "unite": "Ω" } },
+                              "ligne:4": {
+                                "ordre": 4,
+                                "valeurs": { "parametre": "Permittivité du substrat", "valeur": "4.3", "unite": "" }
+                              },
+                              "ligne:5": {
+                                "ordre": 5,
+                                "valeurs": { "parametre": "Épaisseur du substrat", "valeur": "1.6", "unite": "mm" }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "mecanique",
+      "nom": "Mécanique et assemblage 3D",
+      "description": "L'assemblage à tourner, couper et mesurer, la liste des pièces et les cotes relevées.",
+      "coche": true,
+      "contenu": {
+        "canevas": [
+          {
+            "nom": "Mécanique",
+            "contenu": {
+              "notes": [
+                "Donne un fichier STEP ou STL à la carte Assemblage. Une pièce de la liste s'éclaire en 3D si elle porte le même nom."
+              ],
+              "cartes": [
+                { "modele": "vue-3d", "titre": "Assemblage", "parametres": { "publie": "projet/cotes" } },
+                {
+                  "modele": "tableau",
+                  "titre": "Pièces",
+                  "parametres": {
+                    "colonnes": [
+                      { "nom": "Pièce" },
+                      { "nom": "Matière" },
+                      { "nom": "Fabrication" },
+                      { "nom": "Quantité", "sorte": "nombre" }
+                    ]
+                  }
+                },
+                { "modele": "tableau", "titre": "Cotes mesurées", "parametres": { "ecoute": "projet/cotes" } }
+              ]
+            }
+          }
+        ]
+      },
+      "options": [
+        {
+          "id": "thermique",
+          "nom": "Simulation thermique",
+          "description": "La température de chaque pièce. Binome n'a pas de simulateur : l'agent se sert de celui que tu installes, Elmer par exemple.",
+          "coche": false,
+          "contenu": {
+            "canevas": [
+              {
+                "nom": "Mécanique",
+                "contenu": {
+                  "canevas": [
+                    {
+                      "nom": "Thermique",
+                      "contenu": {
+                        "notes": [
+                          "Demande à l'agent : « Calcule la température de chaque pièce avec ces paramètres et publie-la sur projet/simulation/thermique. »"
+                        ],
+                        "cartes": [
+                          {
+                            "modele": "graphique",
+                            "titre": "Températures",
+                            "parametres": { "ecoute": "projet/simulation/thermique", "unite": "°C" }
+                          },
+                          {
+                            "modele": "tableau",
+                            "titre": "Paramètres thermiques",
+                            "parametres": { "colonnes": [{ "nom": "Paramètre" }, { "nom": "Valeur" }, { "nom": "Unité" }] },
+                            "etat": {
+                              "ligne:1": {
+                                "ordre": 1,
+                                "valeurs": { "parametre": "Puissance dissipée", "valeur": "2", "unite": "W" }
+                              },
+                              "ligne:2": {
+                                "ordre": 2,
+                                "valeurs": { "parametre": "Température ambiante", "valeur": "25", "unite": "°C" }
+                              },
+                              "ligne:3": {
+                                "ordre": 3,
+                                "valeurs": { "parametre": "Température maximale admise", "valeur": "85", "unite": "°C" }
+                              },
+                              "ligne:4": {
+                                "ordre": 4,
+                                "valeurs": { "parametre": "Échange avec l'air", "valeur": "10", "unite": "W/m²K" }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "fluides",
+          "nom": "Simulation de fluides",
+          "description": "L'écoulement de l'air ou d'un liquide : convergence du calcul et résultats. Binome n'a pas de simulateur : l'agent se sert de celui que tu installes, OpenFOAM par exemple.",
+          "coche": false,
+          "contenu": {
+            "canevas": [
+              {
+                "nom": "Mécanique",
+                "contenu": {
+                  "canevas": [
+                    {
+                      "nom": "Fluides",
+                      "contenu": {
+                        "notes": [
+                          "Demande à l'agent de publier l'erreur à chaque pas sur projet/simulation/convergence, puis le bilan sur projet/simulation/fluides."
+                        ],
+                        "cartes": [
+                          {
+                            "modele": "graphique",
+                            "titre": "Convergence",
+                            "parametres": { "forme": "courbe", "ecoute": "projet/simulation/convergence" }
+                          },
+                          {
+                            "modele": "tableau",
+                            "titre": "Résultats",
+                            "parametres": { "ecoute": "projet/simulation/fluides" }
+                          },
+                          {
+                            "modele": "tableau",
+                            "titre": "Paramètres des fluides",
+                            "parametres": { "colonnes": [{ "nom": "Paramètre" }, { "nom": "Valeur" }, { "nom": "Unité" }] },
+                            "etat": {
+                              "ligne:1": { "ordre": 1, "valeurs": { "parametre": "Fluide", "valeur": "air", "unite": "" } },
+                              "ligne:2": {
+                                "ordre": 2,
+                                "valeurs": { "parametre": "Vitesse d'entrée", "valeur": "2", "unite": "m/s" }
+                              },
+                              "ligne:3": {
+                                "ordre": 3,
+                                "valeurs": { "parametre": "Température d'entrée", "valeur": "25", "unite": "°C" }
+                              },
+                              "ligne:4": { "ordre": 4, "valeurs": { "parametre": "Taille de maille", "valeur": "1", "unite": "mm" } }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "firmware",
+      "nom": "Firmware",
+      "description": "Le code de la carte, son brochage, ses états et les mesures de l'appareil en direct.",
+      "coche": true,
+      "contenu": {
+        "canevas": [
+          {
+            "nom": "Firmware",
+            "contenu": {
+              "notes": [
+                "Remplis le brochage avant le code. Pour tracer une mesure, demande à l'agent de la publier sur projet/releves."
+              ],
+              "cartes": [
+                { "modele": "code", "titre": "Code" },
+                {
+                  "modele": "tableau",
+                  "titre": "Brochage",
+                  "parametres": { "colonnes": [{ "nom": "Signal" }, { "nom": "Broche" }, { "nom": "Sens" }, { "nom": "Remarque" }] }
+                },
+                {
+                  "modele": "diagramme",
+                  "titre": "États",
+                  "etat": {
+                    "source": "stateDiagram-v2\n  [*] --> Demarrage\n  Demarrage --> Veille\n  Veille --> Mesure : minuteur\n  Mesure --> Veille\n"
+                  }
+                },
+                { "modele": "graphique", "titre": "Relevés", "parametres": { "ecoute": "projet/releves" } }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
