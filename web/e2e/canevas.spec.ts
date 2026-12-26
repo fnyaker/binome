@@ -308,11 +308,11 @@ test("dans la barre latérale, l'ordre ne bouge pas et supprimer prévient", asy
 test("ce qu'un agent pose se voit, dit sa place, et s'annule", async ({ page }) => {
   await nouveauProjet(page, "Agent");
   await note(page, "À moi");
-  await outil(page, "ajouter_note", { texte: "De l'agent" }, /ajoutée sur « Canevas principal » en \(\d+, \d+\)\.$/);
+  await outil(page, "ajouter_note", { texte: "De l'agent" }, /ajoutée sur «\sCanevas principal\s» en \(\d+, \d+\)\.$/);
   await expect(elements(page)).toHaveCount(2);
   await rienNeSeRecouvre(page);
   await outil(page, "ajouter_note", { texte: "Par-dessus", x: 0, y: 0 }, /ajoutée/);
-  await outil(page, "ajouter_note", { texte: "Encore", x: 20, y: 20 }, /Attention : il recouvre/);
+  await outil(page, "ajouter_note", { texte: "Encore", x: 20, y: 20 }, /Attention\s: il recouvre/);
   const a = avis(page, "Assistant : 3 modifications");
   await a.getByRole("button", { name: "Voir" }).click();
   await expect(choisis(page)).toHaveCount(3);

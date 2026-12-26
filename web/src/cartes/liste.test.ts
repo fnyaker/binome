@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ElementJSON } from "../schema";
-import { listeCartes, voisines } from "./liste";
+import { iconeDe, listeCartes, voisines } from "./liste";
 
 const el = (p: Partial<ElementJSON>): ElementJSON => ({ canvas: "root", kind: "note", x: 0, y: 0, w: 100, h: 100, text: "", ...p });
 
@@ -67,5 +67,14 @@ describe("précédente et suivante", () => {
 
   it("une carte disparue n'a pas de voisines", () => {
     expect(voisines(l, "x")).toBeNull();
+  });
+});
+
+describe("l'icône d'une carte", () => {
+  it("est celle de son modèle, sinon celle d'une carte", () => {
+    const modele = { id: "kanban", niveau: "livre", version: 1, params: {} } as never;
+    expect(iconeDe({ kind: "carte", modele })).toBe("colonnes");
+    expect(iconeDe({ kind: "carte", modele: { id: "x", niveau: "projet", version: 1, params: {} } as never })).toBe("carte");
+    expect(iconeDe({ kind: "carte" })).toBe("carte");
   });
 });
