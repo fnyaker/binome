@@ -23,6 +23,8 @@ pub enum Engine {
     Parakeet,
     /// Silero VAD, au format ggml de whisper.cpp (détection de la parole).
     Silero,
+    /// Granite Embedding, exécuté par `binome-connaissances`.
+    Granite,
 }
 
 impl Engine {
@@ -31,6 +33,7 @@ impl Engine {
             Engine::Whisper => "whisper",
             Engine::Parakeet => "parakeet",
             Engine::Silero => "silero",
+            Engine::Granite => "granite",
         }
     }
 }
@@ -42,6 +45,8 @@ pub enum Usage {
     Transcription,
     /// Détection d'activité vocale.
     Vad,
+    /// La recherche par le sens (voir `docs/connaissances.md`).
+    Sens,
 }
 
 /// Un fichier d'un modèle.
@@ -81,11 +86,11 @@ impl ModelSpec {
         models.join(&self.id)
     }
 
-    /// Ce que le moteur ouvre : le dossier pour Parakeet (plusieurs fichiers),
-    /// sinon le fichier.
+    /// Ce que le moteur ouvre : le dossier pour Parakeet et Granite (plusieurs
+    /// fichiers), sinon le fichier.
     pub fn entry(&self, models: &Path) -> PathBuf {
         match self.engine {
-            Engine::Parakeet => self.dir(models),
+            Engine::Parakeet | Engine::Granite => self.dir(models),
             _ => self.dir(models).join(&self.files[0].name),
         }
     }
@@ -204,17 +209,27 @@ mod tests {
                 "whisper-large-v3-turbo",
                 "whisper-small",
                 "whisper-tiny",
-                "silero-vad"
+                "silero-vad",
+                "granite-embedding-97m-r2"
             ]
         );
         let sizes: Vec<u64> = c.iter().map(ModelSpec::size).collect();
         assert_eq!(
             sizes,
-            [660_024_212, 574_041_195, 190_085_487, 32_152_673, 885_098]
+            [
+                660_024_212,
+                574_041_195,
+                190_085_487,
+                32_152_673,
+                885_098,
+                220_191_240
+            ]
         );
         assert_eq!(c[0].files.len(), 3);
         assert_eq!(c[0].license, "CC-BY-4.0");
-        assert!(c[1..].iter().all(|m| m.license == "MIT"));
+        assert!(c[1..5].iter().all(|m| m.license == "MIT"));
+        assert_eq!(c[5].license, "Apache-2.0");
+        assert_eq!((c[5].usage, c[5].engine), (Usage::Sens, Engine::Granite));
         assert_eq!(c[4].usage, Usage::Vad);
         assert_eq!(c[4].engine, Engine::Silero);
         // Adresses figées : une révision de 40 caractères, jamais une branche.
@@ -240,11 +255,20 @@ mod tests {
             PathBuf::from("/m/whisper-small/ggml-small-q5_1.bin")
         );
         assert_eq!(c[2].dir(base), PathBuf::from("/m/whisper-small"));
-        let names: Vec<&str> = [Engine::Whisper, Engine::Parakeet, Engine::Silero]
-            .iter()
-            .map(|e| e.name())
-            .collect();
-        assert_eq!(names, ["whisper", "parakeet", "silero"]);
+        assert_eq!(
+            c[5].entry(base),
+            PathBuf::from("/m/granite-embedding-97m-r2")
+        );
+        let names: Vec<&str> = [
+            Engine::Whisper,
+            Engine::Parakeet,
+            Engine::Silero,
+            Engine::Granite,
+        ]
+        .iter()
+        .map(|e| e.name())
+        .collect();
+        assert_eq!(names, ["whisper", "parakeet", "silero", "granite"]);
     }
 
     #[test]

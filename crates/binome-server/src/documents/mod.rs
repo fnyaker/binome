@@ -331,9 +331,11 @@ fn lancer(room: &Arc<Room>, d: Document, lieu: Lieu) -> Etat {
             }
         };
         if let Some(Travail::EnCours(attendent)) = fini {
-            for chemin in attendent {
-                annoncer(&room, &chemin, &etat);
+            for chemin in &attendent {
+                annoncer(&room, chemin, &etat);
             }
+            // Son texte se lit maintenant.
+            room.connaissances.fichiers(Some(attendent));
         }
     });
     e
@@ -354,6 +356,17 @@ async fn faire(room: &Arc<Room>, d: &Document, lieu: &Lieu) -> Result<(), String
     let dossier = room.chat().dossier_apercus()?;
     // Sous ce qui a vraiment été lu : le fichier a pu changer entre-temps.
     apercus::garder(&dossier, &cle(&lue, &d.extension), &pdf, apercus::PLACE).map_err(rate)
+}
+
+/// Le PDF d'un document déjà converti, pour l'index ; ne convertit rien.
+pub(crate) fn converti(room: &Room, chemin: &str) -> Option<File> {
+    let v = Voulu {
+        chemin: chemin.into(),
+        version: None,
+        cote: Default::default(),
+    };
+    let d = trouver(room, room.chat().code(), &v).ok()?;
+    apercus::ouvrir(&room.chat().dossier_apercus().ok()?, &d.cle)
 }
 
 /// Le PDF d'un document converti, à servir comme un fichier.

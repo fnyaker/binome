@@ -93,6 +93,26 @@ pub enum VoiceBusy {
     Interrupt,
 }
 
+/// La recherche dans le projet (voir `docs/connaissances.md` § 6).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Knowledge {
+    #[default]
+    On,
+    /// Pas de recherche, et l'index est effacé.
+    Off,
+}
+
+/// La recherche par le sens.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum KnowledgeModel {
+    /// Le modèle, s'il est installé.
+    #[default]
+    Auto,
+    Off,
+}
+
 /// Quand partent les tests complets d'une version montrée (voir
 /// `docs/apercu.md` § 6).
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -362,6 +382,9 @@ pub struct Settings {
     /// (voir `docs/copies.md`).
     #[serde(default)]
     pub workspace: crate::heritage::Workspace,
+    /// Les options de projet qu'un agent veut ajouter (voir
+    /// `docs/modeles-de-projet.md`).
+    pub project_options: crate::heritage::ProjectOptions,
     /// Les modèles qui prennent le relais d'un agent en panne, dans l'ordre
     /// (voir `docs/pannes.md`).
     pub model_fallback: Vec<crate::secours::Secours>,
@@ -416,6 +439,16 @@ pub struct Settings {
     pub flow_depth: u32,
     /// Exécutions gardées par flux (voir `docs/flux.md`).
     pub flow_history: u32,
+    /// Recherche dans le projet (voir `docs/connaissances.md` § 6).
+    pub knowledge: Knowledge,
+    /// Recherche par le sens.
+    pub knowledge_model: KnowledgeModel,
+    /// Dossiers et motifs écartés de la recherche.
+    pub knowledge_exclude: Vec<String>,
+    /// Les agents citent leurs sources.
+    pub knowledge_citations: bool,
+    /// Les agents écrivent dans la mémoire du projet.
+    pub agent_memory: bool,
     /// Les agents montrent une première version avant d'écrire tous les tests
     /// (voir `docs/apercu.md` § 6).
     pub preview_first: bool,
@@ -566,6 +599,7 @@ impl Default for Settings {
             models_dir: None,
             browser: Default::default(),
             workspace: Default::default(),
+            project_options: Default::default(),
             model_fallback: Vec::new(),
             fallback_return: crate::secours::FALLBACK_RETURN.defaut,
             harness_restarts: crate::secours::HARNESS_RESTARTS.defaut,
@@ -591,6 +625,11 @@ impl Default for Settings {
             flow_minutes: crate::heritage::FLOW_MINUTES.defaut,
             flow_depth: crate::heritage::FLOW_DEPTH.defaut,
             flow_history: crate::heritage::FLOW_HISTORY.defaut,
+            knowledge: Knowledge::On,
+            knowledge_model: KnowledgeModel::Auto,
+            knowledge_exclude: Vec::new(),
+            knowledge_citations: true,
+            agent_memory: true,
             preview_first: true,
             tests_guard: true,
             defect_minutes: crate::heritage::DEFECT_MINUTES.defaut,

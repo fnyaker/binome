@@ -1,0 +1,121 @@
+{
+  "id": "logiciel",
+  "nom": "Conception logicielle",
+  "version": 1,
+  "description": "Une application, un site ou un outil : du but au code relu.",
+  "contenu": {
+    "notes": ["À écrire en premier : pour qui est ce logiciel, quel problème il règle, et à quoi on verra que c'est réussi."],
+    "cartes": [{ "modele": "kanban", "titre": "Tâches" }]
+  },
+  "options": [
+    {
+      "id": "code",
+      "nom": "Code et Git",
+      "description": "Les fichiers que l'agent écrit, leurs versions et les commits.",
+      "coche": true,
+      "contenu": {
+        "canevas": [
+          {
+            "nom": "Développement",
+            "contenu": {
+              "notes": [
+                "Demande à l'agent une première version, petite mais qui marche. Tu relis, modifies et commites dans la carte Code."
+              ],
+              "cartes": [{ "modele": "code", "titre": "Code" }]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "apercu",
+      "nom": "Aperçu de l'application",
+      "description": "L'application en marche, à côté du code qui change.",
+      "coche": true,
+      "contenu": {
+        "canevas": [
+          {
+            "nom": "Développement",
+            "contenu": {
+              "notes": [
+                "L'aperçu demande une recette qui lance l'application : la carte en propose une, ou demande-la à l'agent."
+              ],
+              "cartes": [{ "modele": "apercu", "titre": "Aperçu" }]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "architecture",
+      "nom": "Architecture",
+      "description": "Les morceaux du logiciel et ses données en diagrammes, et les choix faits en chemin.",
+      "coche": true,
+      "contenu": {
+        "canevas": [
+          {
+            "nom": "Architecture",
+            "contenu": {
+              "notes": [
+                "Dessine avant de coder, puis demande à l'agent de tenir ces dessins à jour. Un clic sur un composant éclaire ses décisions."
+              ],
+              "cartes": [
+                {
+                  "modele": "diagramme",
+                  "titre": "Composants",
+                  "etat": { "source": "flowchart LR\n  Interface --> Moteur\n  Moteur --> Base[(Base)]\n" }
+                },
+                {
+                  "modele": "diagramme",
+                  "titre": "Données",
+                  "etat": {
+                    "source": "erDiagram\n  UTILISATEUR ||--o{ PROJET : possède\n  UTILISATEUR {\n    string nom\n    string courriel\n  }\n  PROJET {\n    string titre\n    date creation\n  }\n"
+                  }
+                },
+                {
+                  "modele": "tableau",
+                  "titre": "Décisions",
+                  "parametres": {
+                    "colonnes": [{ "nom": "Composant" }, { "nom": "Décision" }, { "nom": "Raison" }, { "nom": "Ce qui est écarté" }]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "qualite",
+      "nom": "Qualité",
+      "description": "Deux flux : tester puis corriger jusqu'à ce que ça passe, et relire avant chaque envoi de code.",
+      "coche": false,
+      "contenu": {
+        "canevas": [
+          {
+            "nom": "Qualité",
+            "contenu": {
+              "notes": [
+                "Dans « Tester puis corriger », mets la commande de tes tests. « Relire avant push » part seul et peut bloquer un envoi."
+              ],
+              "cartes": [{ "modele": "flux", "titre": "Flux" }]
+            }
+          }
+        ]
+      },
+      "flux": ["tester-puis-corriger", "relire-avant-push"]
+    },
+    {
+      "id": "relecteur",
+      "nom": "Agent relecteur",
+      "description": "Un second agent, qui relit le travail du premier sans écrire le code lui-même.",
+      "coche": false,
+      "agents": [
+        {
+          "nom": "Relecteur",
+          "consigne": "Tu es le relecteur. Tu n'écris pas le code : tu relis celui des autres avant qu'il soit rendu. Cherche d'abord les vrais bugs, les cas oubliés, les failles de sécurité et les tests qui ne vérifient rien ; le style vient en dernier. Pour chaque problème, donne le fichier, la ligne, ce qui casse et comment le voir. S'il n'y a rien de grave, dis-le en une phrase."
+        }
+      ]
+    }
+  ]
+}

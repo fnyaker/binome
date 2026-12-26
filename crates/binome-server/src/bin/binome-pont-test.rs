@@ -7,6 +7,9 @@
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args == ["texte-pdf"] {
+        return binome_server::texte_pdf();
+    }
     let [mcp, url_flag, url, token_flag, token] = args.as_slice() else {
         anyhow::bail!("usage : mcp --url <adresse> --token <jeton>");
     };

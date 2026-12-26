@@ -3,7 +3,7 @@ import { For, Match, Show, Switch, createResource, createSignal } from "solid-js
 import { CardNetwork, Settings, api, localActor, setLocalName } from "../api";
 import { MODES_RESEAU_CARTES } from "../cartes/droits";
 import { errorText } from "../dossiers";
-import { DEPARTS_TESTS, DOSSIERS_DE_TRAVAIL, MODES_APPROBATION } from "../heritage";
+import { DEPARTS_TESTS, DOSSIERS_DE_TRAVAIL, MODES_APPROBATION, MODES_OPTIONS } from "../heritage";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "../reseau";
 import { rubriquesApplication } from "../rubriques";
 import { APPROVAL_KINDS, REGLAGES_CHANGES } from "../securite";
@@ -26,6 +26,7 @@ import AccentField from "./AccentField";
 import AccesSection from "./AccesSection";
 import AppareilSection from "./AppareilSection";
 import CapturesSection from "./CapturesSection";
+import ConnaissancesSection from "./ConnaissancesSection";
 import ChampSecours, { AIDE_SECOURS } from "./ChampSecours";
 import ChampBudget, { AIDE_BUDGET } from "./ChampBudget";
 import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
@@ -308,6 +309,17 @@ export default function SettingsDialog(props: { onClose: () => void }) {
             </Ligne>
           )}
         </For>
+        <Ligne nom="Option ajoutée au projet" cle="Approbation : Option ajoutée au projet">
+          {(l) => (
+            <Choix
+              {...l}
+              label="Approbation : Option ajoutée au projet"
+              valeur={s().projectOptions}
+              options={MODES_OPTIONS}
+              onChange={(v) => save({ ...s(), projectOptions: v as Settings["projectOptions"] })}
+            />
+          )}
+        </Ligne>
       </Groupe>
       <Groupe titre="Isolation des agents">
         <Ligne
@@ -533,6 +545,9 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                     />
                   </Match>
                   <Match when={id === "cartes"}>{cartes(s)}</Match>
+                  <Match when={id === "connaissances"}>
+                    <ConnaissancesSection settings={s()} save={saveVerifie} />
+                  </Match>
                   <Match when={id === "dossiers"}>{dossiers(s)}</Match>
                   <Match when={id === "voix"}>
                     <VoixSection settings={s()} save={saveVerifie} />

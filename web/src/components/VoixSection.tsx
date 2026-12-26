@@ -121,7 +121,7 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
             </p>
           </Show>
           <Modeles
-            models={etat()?.models ?? []}
+            models={(etat()?.models ?? []).filter((m) => m.usage !== "sens")}
             onInstall={(id) => agir(() => api.installModel(id))}
             onRemove={(id) => agir(() => api.removeModel(id))}
           />

@@ -100,5 +100,29 @@
         "sha256": "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987"
       }
     ]
+  },
+  {
+    "id": "granite-embedding-97m-r2",
+    "name": "Granite Embedding 97M multilingue R2",
+    "engine": "granite",
+    "usage": "sens",
+    "languages": "toutes",
+    "license": "Apache-2.0",
+    "page": "https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2",
+    "why": "Trouve ce qui veut dire la même chose, même avec d'autres mots, dans toute la recherche du projet.",
+    "files": [
+      {
+        "name": "model.safetensors",
+        "url": "https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2/resolve/d0638e6c9b1f30388df3fd3187951b547c422883/model.safetensors",
+        "size": 194889568,
+        "sha256": "f3ea88b230492811046145513710e76b4cc8c2ad49e8708da0e7247e548903be"
+      },
+      {
+        "name": "tokenizer.json",
+        "url": "https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2/resolve/d0638e6c9b1f30388df3fd3187951b547c422883/tokenizer.json",
+        "size": 25301672,
+        "sha256": "4f2842d568e2724370aec203652a42ac783c7937f8347a1a2cc7506d71f1582f"
+      }
+    ]
   }
 ]

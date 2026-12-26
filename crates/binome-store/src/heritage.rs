@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::reseau::NetworkMode;
 use crate::secours::Secours;
 use crate::settings::{
-    ContainerPref, PreviewTests, Settings, VoiceBusy, VoiceEngine, VoiceSensitivity, WriteMode,
+    ContainerPref, Knowledge, KnowledgeModel, PreviewTests, Settings, VoiceBusy, VoiceEngine,
+    VoiceSensitivity, WriteMode,
 };
 pub use binome_core::cartes::CardNetwork;
 
@@ -68,6 +69,29 @@ pub enum BrowserAccess {
     Rules,
     /// Tout Internet, sans demander ; jamais le PC ni le réseau local.
     Open,
+}
+
+/// Ce que devient l'option d'un modèle de projet qu'un agent veut ajouter
+/// (voir `docs/modeles-de-projet.md`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ProjectOptions {
+    /// L'humain valide.
+    #[default]
+    Demander,
+    /// Elle s'ajoute sans demander.
+    Autoriser,
+    /// Aucun agent n'en ajoute.
+    Refuser,
+}
+
+impl ProjectOptions {
+    fn approval(self) -> ApprovalMode {
+        match self {
+            Self::Autoriser => ApprovalMode::Auto,
+            _ => ApprovalMode::Ask,
+        }
+    }
 }
 
 /// Où un agent travaille (voir `docs/copies.md`).
@@ -190,6 +214,9 @@ pub struct Overrides {
     /// Le dossier du projet, ou une copie à lui.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<Workspace>,
+    /// Les options de projet qu'un agent ajoute.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_options: Option<ProjectOptions>,
     /// Les modèles qui prennent le relais d'un agent en panne, dans l'ordre
     /// (voir `docs/pannes.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -289,6 +316,19 @@ pub struct Overrides {
     pub flow_depth: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow_history: Option<u32>,
+    /// Recherche dans le projet (projet seulement, voir
+    /// `docs/connaissances.md` § 6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub knowledge: Option<Knowledge>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub knowledge_model: Option<KnowledgeModel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub knowledge_exclude: Option<Vec<String>>,
+    /// Citer ses sources, écrire dans la mémoire du projet : aussi par agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub knowledge_citations: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_memory: Option<bool>,
     /// Versions montrées (projet seulement, voir `docs/apercu.md` § 6).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview_first: Option<bool>,
@@ -318,6 +358,7 @@ pub struct Effective {
     pub network_block: Vec<String>,
     pub browser: BrowserAccess,
     pub workspace: Workspace,
+    pub project_options: ProjectOptions,
     pub model_fallback: Vec<Secours>,
     pub fallback_return: u32,
     pub harness_restarts: u32,
@@ -352,6 +393,11 @@ pub struct Effective {
     pub flow_minutes: u32,
     pub flow_depth: u32,
     pub flow_history: u32,
+    pub knowledge: Knowledge,
+    pub knowledge_model: KnowledgeModel,
+    pub knowledge_exclude: Vec<String>,
+    pub knowledge_citations: bool,
+    pub agent_memory: bool,
     pub preview_first: bool,
     pub tests_guard: bool,
     pub defect_minutes: u32,
@@ -375,6 +421,11 @@ impl Settings {
     /// Les réglages effectifs d'un projet (`agent` absent) ou d'un de ses
     /// agents.
     pub fn effective(&self, project: &Overrides, agent: Option<&Overrides>) -> Effective {
+        let project_options = value(
+            &self.project_options,
+            &project.project_options,
+            agent.map(|a| &a.project_options),
+        );
         let approvals = ApprovalKind::ALL
             .into_iter()
             .map(|kind| {
@@ -386,6 +437,7 @@ impl Settings {
                 .0;
                 (kind, mode)
             })
+            .chain([(ApprovalKind::ProjectOptions, project_options.approval())])
             .collect();
         Effective {
             write_mode: value(
@@ -430,6 +482,7 @@ impl Settings {
                 &project.workspace,
                 agent.map(|a| &a.workspace),
             ),
+            project_options,
             model_fallback: value(
                 &self.model_fallback,
                 &project.model_fallback,
@@ -510,6 +563,20 @@ impl Settings {
             flow_minutes: value(&self.flow_minutes, &project.flow_minutes, None),
             flow_depth: value(&self.flow_depth, &project.flow_depth, None),
             flow_history: value(&self.flow_history, &project.flow_history, None),
+            // L'index est celui du projet, que tous ses agents partagent.
+            knowledge: value(&self.knowledge, &project.knowledge, None),
+            knowledge_model: value(&self.knowledge_model, &project.knowledge_model, None),
+            knowledge_exclude: value(&self.knowledge_exclude, &project.knowledge_exclude, None),
+            knowledge_citations: value(
+                &self.knowledge_citations,
+                &project.knowledge_citations,
+                agent.map(|a| &a.knowledge_citations),
+            ),
+            agent_memory: value(
+                &self.agent_memory,
+                &project.agent_memory,
+                agent.map(|a| &a.agent_memory),
+            ),
             // Une version montrée est celle du projet, quel que soit l'agent.
             preview_first: value(&self.preview_first, &project.preview_first, None),
             tests_guard: value(&self.tests_guard, &project.tests_guard, None),
@@ -550,6 +617,9 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("flowMinutes", o.flow_minutes.is_some()),
         ("flowDepth", o.flow_depth.is_some()),
         ("flowHistory", o.flow_history.is_some()),
+        ("knowledge", o.knowledge.is_some()),
+        ("knowledgeModel", o.knowledge_model.is_some()),
+        ("knowledgeExclude", o.knowledge_exclude.is_some()),
         ("previewFirst", o.preview_first.is_some()),
         ("previewTests", o.preview_tests.is_some()),
         ("previewPending", o.preview_pending.is_some()),
@@ -585,6 +655,9 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
     }
     if let Some(texte) = &o.agent_guidance {
         validate_agent_guidance(texte)?;
+    }
+    if let Some(motifs) = &o.knowledge_exclude {
+        validate_knowledge_exclude(motifs)?;
     }
     if let Some(h) = o.backup_every {
         crate::settings::validate_backup_every(h)?;
@@ -658,6 +731,15 @@ pub fn validate_agent_guidance(texte: &str) -> Result<(), String> {
     Err(format!(
         "la consigne des agents fait {MAX_AGENT_GUIDANCE} caractères au plus"
     ))
+}
+
+/// Vérifie les motifs écartés de la recherche (ceux de `docs/cartes.md` § 14).
+pub fn validate_knowledge_exclude(motifs: &[String]) -> Result<(), String> {
+    use binome_core::fichiers::{MAX_MOTIFS, Motif};
+    if motifs.len() > MAX_MOTIFS {
+        return Err(format!("la recherche écarte {MAX_MOTIFS} motifs au plus"));
+    }
+    motifs.iter().try_for_each(|m| Motif::lire(m).map(|_| ()))
 }
 
 /// Un réglage entier : son défaut et ses bornes.
@@ -996,6 +1078,79 @@ mod tests {
     }
 
     #[test]
+    fn knowledge_is_the_projects_and_its_use_the_agents() {
+        let app = Settings::default();
+        let e = app.effective(&Overrides::default(), None);
+        assert_eq!(
+            (e.knowledge, e.knowledge_model),
+            (Knowledge::On, KnowledgeModel::Auto)
+        );
+        assert!(e.knowledge_exclude.is_empty());
+        assert!(e.knowledge_citations && e.agent_memory);
+        let projet: Overrides = serde_json::from_value(serde_json::json!({
+            "knowledge": "off", "knowledgeModel": "off", "knowledgeExclude": ["brouillons"],
+            "knowledgeCitations": false, "agentMemory": false,
+        }))
+        .unwrap();
+        assert_eq!(validate_overrides(&projet, false), Ok(()));
+        let e = app.effective(&projet, None);
+        assert_eq!(
+            (e.knowledge, e.knowledge_model),
+            (Knowledge::Off, KnowledgeModel::Off)
+        );
+        assert_eq!(e.knowledge_exclude, ["brouillons"]);
+        assert!(!e.knowledge_citations && !e.agent_memory);
+        let agent = Overrides {
+            knowledge_citations: Some(true),
+            agent_memory: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(validate_overrides(&agent, true), Ok(()));
+        let e = app.effective(&projet, Some(&agent));
+        assert!(e.knowledge_citations && e.agent_memory);
+        for (nom, o) in [
+            (
+                "knowledge",
+                Overrides {
+                    knowledge: Some(Knowledge::On),
+                    ..Default::default()
+                },
+            ),
+            (
+                "knowledgeModel",
+                Overrides {
+                    knowledge_model: Some(KnowledgeModel::Auto),
+                    ..Default::default()
+                },
+            ),
+            (
+                "knowledgeExclude",
+                Overrides {
+                    knowledge_exclude: Some(Vec::new()),
+                    ..Default::default()
+                },
+            ),
+        ] {
+            assert_eq!(
+                validate_overrides(&o, true),
+                Err(format!("le réglage {nom} n'existe pas pour un agent"))
+            );
+        }
+    }
+
+    #[test]
+    fn excluded_patterns_are_checked() {
+        let n = |n: usize| vec!["a".to_string(); n];
+        assert_eq!(validate_knowledge_exclude(&n(50)), Ok(()));
+        assert!(validate_knowledge_exclude(&n(51)).is_err());
+        let mauvais = Overrides {
+            knowledge_exclude: Some(vec!["a{b".into()]),
+            ..Default::default()
+        };
+        assert!(validate_overrides(&mauvais, false).is_err());
+    }
+
+    #[test]
     fn the_place_of_the_code_versions_is_the_projects() {
         let app = Settings::default();
         assert_eq!(app.reserve_minutes, 60);
@@ -1099,6 +1254,53 @@ mod tests {
             serde_json::json!({ "workspace": "copy" })
         );
         assert!(validate_overrides(&copie, true).is_ok());
+    }
+
+    #[test]
+    fn project_options_are_asked_unless_a_level_says_otherwise() {
+        use ProjectOptions::*;
+        let niveau = |p| Overrides {
+            project_options: p,
+            // Ce réglage ne passe pas par les autres approbations.
+            approvals: approvals(&[(ApprovalKind::ProjectOptions, ApprovalMode::First)]),
+            ..Default::default()
+        };
+        let ancien: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(ancien.project_options, Demander);
+        let app = Settings {
+            project_options: Refuser,
+            ..Default::default()
+        };
+        for (s, projet, agent, attendu, mode) in [
+            (&ancien, None, None, Demander, ApprovalMode::Ask),
+            (&app, None, None, Refuser, ApprovalMode::Ask),
+            (&app, Some(Autoriser), None, Autoriser, ApprovalMode::Auto),
+            (
+                &app,
+                Some(Autoriser),
+                Some(Demander),
+                Demander,
+                ApprovalMode::Ask,
+            ),
+            (&app, None, Some(Autoriser), Autoriser, ApprovalMode::Auto),
+        ] {
+            let e = s.effective(&niveau(projet), Some(&niveau(agent)));
+            assert_eq!(e.project_options, attendu);
+            assert_eq!(e.approval(ApprovalKind::ProjectOptions), mode);
+        }
+        assert_eq!(
+            serde_json::to_value(Overrides {
+                project_options: Some(Autoriser),
+                ..Default::default()
+            })
+            .unwrap(),
+            serde_json::json!({ "projectOptions": "autoriser" })
+        );
+        assert_eq!(validate_overrides(&niveau(Some(Refuser)), true), Ok(()));
+        assert_eq!(
+            serde_json::to_value(Settings::default()).unwrap()["projectOptions"],
+            "demander"
+        );
     }
 
     #[test]

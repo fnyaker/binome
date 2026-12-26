@@ -41,6 +41,7 @@ pub mod heritage;
 pub mod images;
 pub mod modeles;
 pub mod passations;
+pub mod projets;
 pub mod qualite;
 pub mod reseau;
 pub mod roles;
@@ -182,30 +183,65 @@ impl Store {
 
     /// Crée un projet avec son canevas principal.
     pub fn create_project(&self, name: &str) -> Result<ProjectInfo> {
+        self.create_project_avec(name, Vec::new(), |_| Ok(()))
+    }
+
+    /// Crée un projet, ses agents, et ce que `remplir` pose dans son document.
+    /// Une erreur ne laisse rien sur le disque.
+    pub fn create_project_avec(
+        &self,
+        name: &str,
+        agents: Vec<ProjectAgent>,
+        remplir: impl FnOnce(&LoroDoc) -> binome_core::Result<()>,
+    ) -> Result<ProjectInfo> {
         let name = name.trim();
         let name = if name.is_empty() {
             "Projet sans titre"
         } else {
             name
         };
-        let id = binome_core::new_id();
-        let dir = self.root.join(&id);
-        fs::create_dir_all(&dir)?;
-
         let doc = LoroDoc::new();
         ops::init_project(&doc, name)?;
+        remplir(&doc)?;
         doc.commit();
+        self.ecrire_nouveau(&binome_core::new_id(), name, agents, &doc)
+    }
+
+    /// Écrit un projet neuf, en entier ou pas du tout.
+    fn ecrire_nouveau(
+        &self,
+        id: &str,
+        name: &str,
+        agents: Vec<ProjectAgent>,
+        doc: &LoroDoc,
+    ) -> Result<ProjectInfo> {
+        let ecrit = self.ecrire_fichiers(id, name, agents, doc);
+        if ecrit.is_err() {
+            let _ = fs::remove_dir_all(self.root.join(id));
+        }
+        ecrit
+    }
+
+    fn ecrire_fichiers(
+        &self,
+        id: &str,
+        name: &str,
+        agents: Vec<ProjectAgent>,
+        doc: &LoroDoc,
+    ) -> Result<ProjectInfo> {
+        let dir = self.root.join(id);
+        fs::create_dir_all(&dir)?;
 
         let now = now();
         let info = ProjectInfo {
-            id: id.clone(),
+            id: id.to_string(),
             format: format::FORMAT_ACTUEL,
             read_only: false,
             name: name.to_string(),
             created_at: now.clone(),
             updated_at: now,
             pauses: Default::default(),
-            agents: Vec::new(),
+            agents,
             overrides: Overrides::default(),
             archived: false,
             accent: None,
@@ -215,15 +251,17 @@ impl Store {
             secrets: Vec::new(),
         };
         write_atomic(&dir.join(INDEX_FILE), &serde_json::to_vec_pretty(&info)?)?;
-        self.save_snapshot(&id, &doc)?;
-        let journal = self.journal(&id)?;
+        self.save_snapshot(id, doc)?;
+        let journal = self.journal(id)?;
+        // Ce que pose le modèle n'est pas un geste de l'humain.
+        journal.add_engine_peer(doc.peer_id())?;
         journal.append(
             &Actor::system(),
             "création du projet",
             &doc.export(ExportMode::all_updates())
                 .map_err(|e| StoreError::Loro(e.to_string()))?,
         )?;
-        self.project(&info.id)
+        self.project(id)
     }
 
     /// Charge l'état complet d'un projet.
@@ -336,6 +374,12 @@ impl Store {
         let mut conn = Connection::open_in_memory()?;
         conn.restore("main", &path, None::<fn(rusqlite::backup::Progress)>)?;
         Journal::prepare(conn)
+    }
+
+    /// Où se range l'index des connaissances d'un projet
+    /// (`docs/connaissances.md` § 2), hors des sauvegardes.
+    pub fn dossier_connaissances(&self, id: &str) -> Result<PathBuf> {
+        Ok(self.dir(id)?.join("connaissances"))
     }
 
     /// Dossier d'un projet. Refuse tout identifiant qui sortirait de la racine.
@@ -1001,6 +1045,44 @@ mod tests {
     use binome_core::schema::ROOT_CANVAS;
 
     #[test]
+    fn a_project_is_created_whole_or_not_at_all() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let agent = ProjectAgent::new("opencode", HarnessPrefs::default());
+        let p = store
+            .create_project_avec(" P ", vec![agent.clone()], |d| {
+                ops::create_note(d, ROOT_CANVAS, 0.0, 0.0, "posée").map(|_| ())
+            })
+            .unwrap();
+        assert_eq!((p.name.as_str(), &p.agents), ("P", &vec![agent]));
+        let doc = store.load_doc(&p.id).unwrap();
+        let notes = ops::elements_of(&doc, ROOT_CANVAS);
+        assert_eq!(ops::element_info(&doc, &notes[0]).unwrap().text, "posée");
+        // Le journal retient que le moteur l'a posée.
+        assert_eq!(
+            store.journal(&p.id).unwrap().engine_peers().unwrap().len(),
+            1
+        );
+        let refus = store.create_project_avec("R", Vec::new(), |_| {
+            Err(binome_core::CoreError::Refus("non".into()))
+        });
+        assert_eq!(refus.unwrap_err().to_string(), "non");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_project_that_cannot_be_written_leaves_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let doc = LoroDoc::new();
+        ops::init_project(&doc, "P").unwrap();
+        // Un dossier à la place de l'instantané : l'écriture échoue.
+        fs::create_dir_all(dir.path().join("p1").join(SNAPSHOT_FILE)).unwrap();
+        assert!(store.ecrire_nouveau("p1", "P", Vec::new(), &doc).is_err());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
     fn saving_the_canvas_never_brings_old_settings_back() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(dir.path()).unwrap();
@@ -1533,13 +1615,16 @@ mod tests {
         let store = Store::open(dir.path()).unwrap();
         let p = store.create_project("a").unwrap();
         let j = store.journal(&p.id).unwrap();
-        assert!(j.engine_peers().unwrap().is_empty());
+        // Le moteur a créé le projet.
+        let mut attendus = j.engine_peers().unwrap();
+        assert_eq!(attendus.len(), 1);
         j.add_engine_peer(7).unwrap();
         j.add_engine_peer(7).unwrap();
         // Un identifiant de pair Loro occupe les 64 bits.
         j.add_engine_peer(u64::MAX).unwrap();
         let peers = store.journal(&p.id).unwrap().engine_peers().unwrap();
-        assert_eq!(peers, std::collections::HashSet::from([7, u64::MAX]));
+        attendus.extend([7, u64::MAX]);
+        assert_eq!(peers, attendus);
 
         assert_eq!(j.notify_point("agent:a1").unwrap(), None);
         j.set_notify_point("agent:a1", &[1, 2]).unwrap();

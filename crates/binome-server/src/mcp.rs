@@ -190,8 +190,10 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(crate::code::outils::tool_list());
     tools.extend(crate::cartes::montrer::tool_list());
     tools.extend(crate::cartes::annotations::tool_list());
+    tools.extend(crate::connaissances::outils::tool_list());
     tools.extend(depot::tool_list());
     tools.extend(crate::flux::outils::tool_list());
+    tools.extend(crate::projets::tool_list());
     if ordinary {
         tools.extend(subagent_tools());
     }
@@ -202,7 +204,7 @@ fn tool_list(ordinary: bool) -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 67] = [
+const LIBELLES: [(&str, &str); 73] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -264,6 +266,10 @@ const LIBELLES: [(&str, &str); 67] = [
     ("etat_copie", "Regarde où en est sa copie"),
     ("mettre_a_jour_copie", "Met sa copie à jour"),
     ("rendre_copie", "Rend son travail"),
+    ("chercher", "Cherche dans le projet"),
+    ("lire_source", "Lit une source trouvée"),
+    ("retenir", "Retient une note pour le projet"),
+    ("oublier", "Oublie une note du projet"),
     ("lister_flux", "Regarde les flux de travail"),
     ("lire_flux", "Lit un flux de travail"),
     ("lancer_flux", LANCE_UN_FLUX),
@@ -271,6 +277,8 @@ const LIBELLES: [(&str, &str); 67] = [
     ("arreter_execution", "Arrête un flux"),
     ("creer_flux", "Crée un flux de travail"),
     ("modifier_flux", "Modifie un flux de travail"),
+    ("lister_options", "Regarde les options du projet"),
+    ("appliquer_option", "Propose une option pour le projet"),
     ("creer_sous_agent", "Crée un sous-agent"),
     ("tuer_sous_agent", "Arrête un sous-agent"),
 ];
@@ -579,10 +587,18 @@ async fn call_tool(
         {
             Some(outcome) => outcome,
             None => {
-                let mut rendu = recettes::call(s, room, agent_id, other, args).await;
+                let trouve = crate::connaissances::outils::call(room, agent_id, other, args);
+                let mut rendu = trouve.await.map(|r| r.map(Into::into));
+                if rendu.is_none() {
+                    rendu = recettes::call(s, room, agent_id, other, args).await;
+                }
                 if rendu.is_none() {
                     let flux = crate::flux::outils::call(room, agent_id, other, args);
                     rendu = flux.await.map(|r| r.map(Into::into));
+                }
+                if rendu.is_none() {
+                    let options = crate::projets::call(room, agent_id, other, args);
+                    rendu = options.await.map(|r| r.map(Into::into));
                 }
                 if rendu.is_none() {
                     rendu = navigateur::call(s, room, agent_id, other, args).await;
@@ -853,10 +869,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 62);
-        assert_eq!(names(true).len(), 64);
-        assert_eq!(names(true)[..62], names(false)[..]);
-        assert_eq!(names(true)[62..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 68);
+        assert_eq!(names(true).len(), 70);
+        assert_eq!(names(true)[..68], names(false)[..]);
+        assert_eq!(names(true)[68..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[13..19],
             [
@@ -908,6 +924,10 @@ mod tests {
                 "montrer_fichier",
                 "annotations",
                 "repondre_annotation",
+                "chercher",
+                "lire_source",
+                "retenir",
+                "oublier",
                 "commiter",
                 "pousser",
                 "lister_flux",
@@ -916,7 +936,9 @@ mod tests {
                 "etat_execution",
                 "arreter_execution",
                 "creer_flux",
-                "modifier_flux"
+                "modifier_flux",
+                "lister_options",
+                "appliquer_option"
             ]
         );
         assert_eq!(

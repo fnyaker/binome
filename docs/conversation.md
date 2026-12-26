@@ -160,6 +160,9 @@ Selon le dernier message reçu dans le prompt :
 - La consigne du premier tour ajoute : « Tu as des outils MCP Binome :
   ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un
   canal privé, tes réponses vont à tous ses membres. »
+- Elle finit par la recherche dans le projet, la mémoire et le projet en bref (sous-canevas,
+  dossiers, notes de la mémoire ; 2 000 caractères au plus) : voir
+  [connaissances.md](connaissances.md) § 3.
 
 ## Serveur MCP Binome
 

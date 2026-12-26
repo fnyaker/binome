@@ -64,6 +64,12 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   cardNetwork: "ask",
   cardHistory: true,
   codeHistory: 300,
+  knowledge: "on",
+  knowledgeModel: "auto",
+  knowledgeExclude: [],
+  knowledgeCitations: true,
+  agentMemory: true,
+  projectOptions: "demander",
   reserveMinutes: 60,
   dropFolder: "deposes",
   backupEvery: 24,
@@ -254,6 +260,11 @@ describe("héritage à trois niveaux", () => {
       approbation("approvals.flow", "Approbation : flux créés par un agent"),
       approbation("approvals.card", "Approbation : écritures des cartes"),
       approbation("approvals.merge", "Approbation : travail rendu depuis une copie"),
+      { cle: "projectOptions", libelle: "Approbation : options ajoutées au projet", agent: true, sorte: "choix", choix: [
+        { valeur: "demander", libelle: "demander à chaque fois" },
+        { valeur: "autoriser", libelle: "automatique" },
+        { valeur: "refuser", libelle: "refuser" },
+      ] },
       { cle: "network", libelle: "Réseau des conteneurs", agent: true, sorte: "choix", choix: [
         { valeur: "allowlist", libelle: "liste blanche : domaines cochés" },
         { valeur: "blocklist", libelle: "liste noire : sauf les bloqués" },
@@ -299,6 +310,17 @@ describe("héritage à trois niveaux", () => {
       { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
       { cle: "codeHistory", libelle: "Versions des fichiers : place gardée (Mo)", agent: false, sorte: "nombre", min: 0 },
       { cle: "dropFolder", libelle: "Dossier des fichiers déposés", agent: false, sorte: "texte" },
+      { cle: "knowledge", libelle: "Recherche dans le projet", agent: false, sorte: "choix", choix: [
+        { valeur: "on", libelle: "allumée" },
+        { valeur: "off", libelle: "éteinte, index effacé" },
+      ] },
+      { cle: "knowledgeModel", libelle: "Recherche par le sens", agent: false, sorte: "choix", choix: [
+        { valeur: "auto", libelle: "avec le modèle installé" },
+        { valeur: "off", libelle: "éteinte, par mots seulement" },
+      ] },
+      { cle: "knowledgeExclude", libelle: "Dossiers et motifs écartés de la recherche", agent: false, sorte: "motifs" },
+      { cle: "knowledgeCitations", libelle: "Citer les sources", agent: true, sorte: "case" },
+      { cle: "agentMemory", libelle: "Mémoire écrite par les agents", agent: true, sorte: "case" },
       { cle: "backupEvery", libelle: "Sauvegarde automatique toutes les (heures)", agent: false, sorte: "nombre", min: 0 },
       { cle: "backupFiles", libelle: "Sauvegarder les fichiers du projet", agent: false, sorte: "case" },
       { cle: "imageMaxMb", libelle: "Taille d'une image (Mo)", agent: false, sorte: "nombre", min: 1 },
@@ -336,7 +358,7 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 31);
+    expect(agentSeul.length).toBe(projet.length - 34);
     // C'est l'humain qui dépose.
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
@@ -366,6 +388,7 @@ describe("héritage à trois niveaux", () => {
       "approvals.flow",
       "approvals.card",
       "approvals.merge",
+      "projectOptions",
       "network",
       "networkLists",
       "networkAllow",
@@ -388,6 +411,11 @@ describe("héritage à trois niveaux", () => {
       "cardHistory",
       "codeHistory",
       "dropFolder",
+      "knowledge",
+      "knowledgeModel",
+      "knowledgeExclude",
+      "knowledgeCitations",
+      "agentMemory",
       "backupEvery",
       "backupFiles",
       "imageMaxMb",
@@ -425,6 +453,14 @@ describe("héritage à trois niveaux", () => {
     expect(valeurApp(s, "dropFolder")).toBe("deposes");
     expect(etat(s, {}, null, "dropFolder").libelle).toBe("hérité de l'application");
     expect(etat(s, { dropFolder: "medias" }, null, "dropFolder")).toMatchObject({ valeur: "medias", remplace: true });
+  });
+
+  it("hérite des réglages des connaissances", () => {
+    const s = app();
+    expect(etat(s, { knowledge: "off" }, null, "knowledge")).toMatchObject({ valeur: "off", remplace: true });
+    expect(etat(s, { knowledgeCitations: false }, agent(), "knowledgeCitations")).toMatchObject({ valeur: false, source: "projet" });
+    const o = { knowledge: "off", knowledgeModel: "off", knowledgeExclude: [], knowledgeCitations: false, agentMemory: false, projectOptions: "refuser" } as const;
+    expect(overridesOf({ ...o, knowledgeExclude: [] })).toEqual(o);
   });
 
   it("hérite des réglages des sauvegardes", () => {
@@ -564,6 +600,7 @@ describe("réglages rangés par thème", () => {
       "Approbations",
       "Réseau",
       "Cartes et fichiers",
+      "Connaissances",
       "Dicter",
       "Converser",
       "Images et captures",
@@ -579,12 +616,14 @@ describe("réglages rangés par thème", () => {
       "Approbations",
       "Réseau",
       "Cartes et fichiers",
+      "Connaissances",
     ]);
   });
 
   it("ne répète pas le thème dans le nom court", () => {
     const nom = (cle: Cle) => parTheme("projet").flatMap((t) => t.reglages).find((r) => r.reglage.cle === cle)!.nom;
     expect(nom("approvals.delete")).toBe("Suppressions");
+    expect(nom("projectOptions")).toBe("Options ajoutées au projet");
     expect(nom("networkLists")).toBe("Listes cochées");
     expect(nom("voiceModel")).toBe("Modèle");
     expect(nom("voicePause")).toBe("Silence qui finit une demande (secondes)");

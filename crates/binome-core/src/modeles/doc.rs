@@ -201,8 +201,8 @@ pub fn creer_canevas(
     modeles: &[(Niveau, Modele)],
     createur: Option<&str>,
 ) -> std::result::Result<Vec<String>, String> {
-    verifier_contenu(contenu, modeles)?;
-    poser(doc, canevas, (x, y), contenu, modeles, createur)
+    let plan = plan(contenu, modeles)?;
+    poser(doc, canevas, (x, y), contenu, &plan, modeles, createur)
         .map_err(|e| format!("Création impossible : {e}"))
 }
 
@@ -215,51 +215,119 @@ fn copie_de<'a>(
     composer(m, &c.parametres)
 }
 
-fn verifier_contenu(
-    contenu: &Contenu,
-    modeles: &[(Niveau, Modele)],
-) -> std::result::Result<(), String> {
-    for c in &contenu.cartes {
-        copie_de(c, modeles)?;
-    }
-    contenu
-        .canevas
-        .iter()
-        .try_for_each(|s| verifier_contenu(&s.contenu, modeles))
+/// Ce qu'est une boîte d'un [`Plan`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Genre {
+    Note,
+    Carte,
+    Canevas,
 }
 
+/// Un élément d'un [`Plan`], à sa place.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Boite {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub genre: Genre,
+    /// Le texte de la note, le titre de la carte, le nom du sous-canevas.
+    pub titre: String,
+    /// L'id du modèle d'une carte.
+    pub modele: Option<String>,
+    /// Le contenu d'un sous-canevas.
+    pub plan: Option<Plan>,
+}
+
+/// Les places d'un contenu, le coin en (0, 0) : celles où [`creer_canevas`]
+/// le pose, et ce que l'aperçu dessine.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Plan {
+    pub largeur: f64,
+    pub hauteur: f64,
+    /// Les notes, les sous-canevas, puis les cartes, dans l'ordre du contenu.
+    pub boites: Vec<Boite>,
+}
+
+/// Le plan d'un contenu ; vérifie au passage ses cartes, et celles de ses
+/// sous-canevas.
+pub fn plan(contenu: &Contenu, modeles: &[(Niveau, Modele)]) -> std::result::Result<Plan, String> {
+    let tailles = contenu
+        .cartes
+        .iter()
+        .map(|c| copie_de(c, modeles).map(|m| m.taille()))
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let (dessus, dessous, (largeur, hauteur)) = placer(contenu, &tailles, (0.0, 0.0));
+    let boite = |(x, y): (f64, f64), (w, h), genre, titre: &str| Boite {
+        x,
+        y,
+        w,
+        h,
+        genre,
+        titre: titre.into(),
+        modele: None,
+        plan: None,
+    };
+    let (notes, portails) = dessus.split_at(contenu.notes.len());
+    let mut boites: Vec<Boite> = notes
+        .iter()
+        .zip(&contenu.notes)
+        .map(|(p, texte)| boite(*p, NOTE, Genre::Note, texte))
+        .collect();
+    for (p, sous) in portails.iter().zip(&contenu.canevas) {
+        boites.push(Boite {
+            plan: Some(plan(&sous.contenu, modeles)?),
+            ..boite(*p, ops::PORTAIL, Genre::Canevas, &sous.nom)
+        });
+    }
+    for ((p, taille), c) in dessous.iter().zip(tailles).zip(&contenu.cartes) {
+        boites.push(Boite {
+            modele: Some(c.modele.clone()),
+            ..boite(*p, taille, Genre::Carte, &c.titre)
+        });
+    }
+    Ok(Plan {
+        largeur,
+        hauteur,
+        boites,
+    })
+}
+
+/// Pose un contenu aux places de son plan, à partir de `(dx, dy)`.
 fn poser(
     doc: &LoroDoc,
     canevas: &str,
-    origine: (f64, f64),
+    (dx, dy): (f64, f64),
     contenu: &Contenu,
+    plan: &Plan,
     modeles: &[(Niveau, Modele)],
     createur: Option<&str>,
 ) -> Result<Vec<String>> {
-    let copies = contenu
-        .cartes
-        .iter()
-        .map(|c| copie_de(c, modeles).map_err(CoreError::NotFound))
-        .collect::<Result<Vec<_>>>()?;
-    let tailles: Vec<_> = copies
-        .iter()
-        .map(|c| (c.modele.largeur, c.modele.hauteur))
-        .collect();
-    let (dessus, dessous, _) = placer(contenu, &tailles, origine);
-    let (notes, portails) = dessus.split_at(contenu.notes.len());
+    let (notes, reste) = plan.boites.split_at(contenu.notes.len());
+    let (portails, cartes) = reste.split_at(contenu.canevas.len());
     let mut ids = Vec::new();
-    for (note, (x, y)) in contenu.notes.iter().zip(notes) {
-        ids.push(ops::create_note(doc, canevas, *x, *y, note)?);
+    for b in notes {
+        ids.push(ops::create_note(
+            doc,
+            canevas,
+            dx + b.x,
+            dy + b.y,
+            &b.titre,
+        )?);
     }
-    for (sous, (x, y)) in contenu.canevas.iter().zip(portails) {
-        let (enfant, portail) = ops::create_subcanvas(doc, canevas, &sous.nom, *x, *y)?;
+    for (b, sous) in portails.iter().zip(&contenu.canevas) {
+        let (enfant, portail) = ops::create_subcanvas(doc, canevas, &b.titre, dx + b.x, dy + b.y)?;
         ids.push(portail);
-        poser(doc, &enfant, (0.0, 0.0), &sous.contenu, modeles, createur)?;
+        if let Some(dedans) = &b.plan {
+            let coin = (0.0, 0.0);
+            poser(doc, &enfant, coin, &sous.contenu, dedans, modeles, createur)?;
+        }
     }
-    for (((c, copie), (l, h)), (x, y)) in
-        contenu.cartes.iter().zip(&copies).zip(tailles).zip(dessous)
-    {
-        let id = creer_carte(doc, canevas, (x, y, l, h), &c.titre, copie, createur)?;
+    for (b, c) in cartes.iter().zip(&contenu.cartes) {
+        let copie = copie_de(c, modeles).map_err(CoreError::Refus)?;
+        let cadre = (dx + b.x, dy + b.y, b.w, b.h);
+        let id = creer_carte(doc, canevas, cadre, &c.titre, &copie, createur)?;
         for (cle, valeur) in &c.etat {
             cartes::ecrire_etat(doc, &id, cle, Some(valeur))?;
         }
@@ -303,7 +371,7 @@ pub fn appliquer(
 }
 
 /// Le manifeste `neuf`, plus ce que `actuel` a de plus que `ancien`.
-fn fusionner(actuel: &Value, ancien: &Value, neuf: &Value) -> Value {
+pub(crate) fn fusionner(actuel: &Value, ancien: &Value, neuf: &Value) -> Value {
     // Une liste est un objet sans valeurs : `publie` peut être l'un ou l'autre.
     let entrees = |v: &Value, champ: &str| -> Map<String, Value> {
         match &v[champ] {
@@ -488,7 +556,8 @@ mod tests {
         assert!(valeurs(&doc, &note).is_empty());
         assert!(composer(&m, &objet(json!({ "x": 1 }))).is_err());
         assert!(composer(&m, &objet(json!({ "f": "../x" }))).is_err());
-        let canevas = (Niveau::Livre, livres().last().unwrap().clone());
+        let electronique = livres().iter().find(|m| m.canevas.is_some()).unwrap();
+        let canevas = (Niveau::Livre, electronique.clone());
         assert_eq!(
             composer(&canevas, &Map::new()).err().unwrap(),
             "« appareil-electronique » est un modèle de canevas, pas de carte."
@@ -719,6 +788,33 @@ mod tests {
                 (1370.0, 380.0),
                 (10.0, 620.0)
             ]
+        );
+        // Le plan dit exactement ces places, au coin près, et ce qu'il y a dedans.
+        let p = plan(&contenu, &modeles).unwrap();
+        assert_eq!((p.largeur, p.hauteur), (1000.0, 380.0));
+        for (i, b) in p.boites.iter().enumerate() {
+            let e = e(i);
+            assert_eq!((b.x + 10.0, b.y + 20.0, b.w, b.h), (e.x, e.y, e.w, e.h));
+            assert_eq!(b.titre, e.text);
+        }
+        let v = json!(p);
+        assert_eq!(
+            v["boites"][0],
+            json!({ "x": 0.0, "y": 0.0, "w": 220.0, "h": 140.0, "genre": "note",
+                "titre": "Un", "modele": null, "plan": null })
+        );
+        assert_eq!(
+            (&v["boites"][2]["genre"], &v["boites"][2]["w"]),
+            (&json!("canevas"), &json!(200.0))
+        );
+        assert_eq!(v["boites"][2]["plan"]["boites"][0]["titre"], "C3");
+        assert_eq!(
+            v["boites"][3]["plan"],
+            json!({ "largeur": 0.0, "hauteur": 0.0, "boites": [] })
+        );
+        assert_eq!(
+            (&v["boites"][4]["genre"], &v["boites"][4]["modele"]),
+            (&json!("carte"), &json!("m"))
         );
         assert_eq!(cartes::lire(&doc, &ids[4]).unwrap().etat["k"], 1);
         let v = serde_json::to_value(doc.get_deep_value()).unwrap();

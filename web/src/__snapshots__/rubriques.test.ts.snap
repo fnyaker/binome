@@ -37,6 +37,7 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Flux créé par un agent | permission autoriser demander
   Approbation : Écriture d'une carte | permission autoriser demander
   Approbation : Travail d'un agent à reprendre | permission autoriser demander
+  Approbation : Option ajoutée au projet | permission autoriser demander refuser modèle
   Conteneurs | podman docker isolation
   Processeurs par conteneur | cpu cœurs limite
   Mémoire par conteneur (Mo) | ram limite
@@ -56,6 +57,13 @@ Cartes [cartes, carte]
   Historique du code des cartes | versions
   Versions des fichiers : place gardée (Mo) | code historique annuler différences
   Événements par seconde et par carte | bus débit
+Connaissances [connaissances, livre]
+  Recherche dans le projet | index chercher trouver éteindre
+  Dossiers et motifs écartés de la recherche | exclure ignorer index
+  Recherche par le sens | sémantique index
+  Modèle de sens | installer télécharger supprimer granite sémantique
+  Citer les sources | agents références
+  Mémoire écrite par les agents | retenir oublier notes
 Dossiers et sauvegardes [dossiers, dossier]
   Dossiers partagés | écriture lecture
   Dossier des fichiers déposés | coller glisser
@@ -139,6 +147,7 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Flux créé par un agent | permission autoriser demander
   Approbation : Écriture d'une carte | permission autoriser demander
   Approbation : Travail d'un agent à reprendre | permission autoriser demander
+  Approbation : Option ajoutée au projet | permission autoriser demander refuser modèle
   Conteneurs | podman docker isolation
   Processeurs par conteneur | cpu cœurs limite
   Mémoire par conteneur (Mo) | ram limite
@@ -158,6 +167,13 @@ Cartes [cartes, carte]
   Historique du code des cartes | versions
   Versions des fichiers : place gardée (Mo) | code historique annuler différences
   Événements par seconde et par carte | bus débit
+Connaissances [connaissances, livre]
+  Recherche dans le projet | index chercher trouver éteindre
+  Dossiers et motifs écartés de la recherche | exclure ignorer index
+  Recherche par le sens | sémantique index
+  Modèle de sens | installer télécharger supprimer granite sémantique
+  Citer les sources | agents références
+  Mémoire écrite par les agents | retenir oublier notes
 Dossiers et sauvegardes [dossiers, dossier]
   Dossiers partagés | écriture lecture
   Dossier des fichiers déposés | coller glisser
@@ -229,6 +245,7 @@ Comportement [comportement, reglages]
   Approbation : flux créés par un agent | hériter remplacer
   Approbation : écritures des cartes | hériter remplacer
   Approbation : travail rendu depuis une copie | hériter remplacer
+  Approbation : options ajoutées au projet | hériter remplacer
   Réseau des conteneurs | hériter remplacer
   Réseau : listes cochées | hériter remplacer
   Réseau : domaines autorisés | hériter remplacer
@@ -251,6 +268,11 @@ Comportement [comportement, reglages]
   Historique du code des cartes | hériter remplacer
   Versions des fichiers : place gardée (Mo) | hériter remplacer
   Dossier des fichiers déposés | hériter remplacer
+  Recherche dans le projet | hériter remplacer
+  Recherche par le sens | hériter remplacer
+  Dossiers et motifs écartés de la recherche | hériter remplacer
+  Citer les sources | hériter remplacer
+  Mémoire écrite par les agents | hériter remplacer
   Sauvegarde automatique toutes les (heures) | hériter remplacer
   Sauvegarder les fichiers du projet | hériter remplacer
   Taille d'une image (Mo) | hériter remplacer
@@ -274,6 +296,8 @@ Serveurs MCP [mcp, prise]
   Serveurs MCP | outils commande adresse
 Secrets [secrets, cle]
   Secrets du projet | jeton clé api token mot de passe
+Modèle de projet [modele, modele]
+  Garder comme modèle de projet | réutiliser enregistrer gabarit copier
 Apparence et archivage [apparence, palette]
   Accent du projet | couleur
   Archiver le projet | arrêter lecture seule"

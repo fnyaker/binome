@@ -2,7 +2,9 @@
 //!
 //! - `GET  /api/health`                   — sans jeton, pour vérifier que le moteur tourne
 //! - `GET  /api/projects`                 — liste des projets
-//! - `POST /api/projects`                 — création `{ "name": "…" }`
+//! - `POST /api/projects`                 — création `{ "name": "…", "modele"?, "options"? }`
+//! - `/api/modeles-de-projet…`, `POST /api/projects/{id}/options`, `/api/projects/{id}/modele-de-projet`
+//!   — modèles de projet à cocher (voir `docs/modeles-de-projet.md`)
 //! - `GET  /api/projects/{id}/journal`    — dernières entrées du journal
 //! - `GET  /ws/projects/{id}`             — synchronisation temps réel (voir `binome_core::protocol`)
 //! - `POST /api/projects/{id}/mcp?agent=` — serveur MCP des agents (voir [`mcp`])
@@ -21,6 +23,7 @@
 //!   — images jointes et captures d'écran (voir `docs/captures.md`)
 //! - `/api/projects/{id}/code/…`          — fichiers, versions et propositions (voir `docs/code.md`)
 //! - `/api/projects/{id}/flux/…`, `/api/flux/modeles` — flux de travail (voir `docs/flux.md`)
+//! - `/api/projects/{id}/connaissances/…` — recherche, index et mémoire (voir `docs/connaissances.md`)
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
 //! - `/api/voix…`                         — saisie vocale : outils du PC, modèles, transcription (voir `docs/voix.md`)
 //! - `/api/projects/{id}/code/git…`       — Git dans le dossier du projet (voir `docs/code.md`)
@@ -38,6 +41,7 @@ mod cartes;
 mod chat;
 mod code;
 mod coffre;
+mod connaissances;
 mod conversation;
 mod depot;
 mod documents;
@@ -49,6 +53,7 @@ mod modeles;
 mod navigateur;
 mod notifier;
 mod observations;
+mod projets;
 mod recettes;
 mod reseau;
 mod room;
@@ -85,6 +90,7 @@ use tokio::net::TcpListener;
 pub use bridge::mcp_bridge;
 pub use cartes::api::reseau_json;
 pub use cartes::origine::serve_cards;
+pub use connaissances::{Charger as ChargerSens, texte_pdf};
 pub use room::Room;
 
 /// État partagé par toutes les requêtes.
@@ -102,6 +108,8 @@ struct Inner {
     rooms: Mutex<HashMap<String, Arc<Room>>>,
     /// Comment lancer le serveur MCP des agents.
     mcp: Arc<mcp::McpLauncher>,
+    /// Le modèle de la recherche par le sens (voir `docs/connaissances.md`).
+    sens: Arc<connaissances::sens::MoteurSens>,
     /// Le trousseau des secrets.
     coffre: Arc<coffre::Coffre>,
     voice: Arc<Voice>,
@@ -154,6 +162,9 @@ impl AppState {
                 token,
                 jeton_capture: random_token(),
                 rooms: Mutex::new(HashMap::new()),
+                sens: Arc::new(connaissances::sens::MoteurSens::new(
+                    voice.manager().clone(),
+                )),
                 voice,
                 default_models,
                 origine: Default::default(),
@@ -225,11 +236,28 @@ impl AppState {
         &self.inner.coffre
     }
 
-    /// Les secrets ont changé : chaque projet ouvert relit ce qu'il masque.
+    fn rooms(&self) -> Vec<Arc<Room>> {
+        self.inner.rooms.lock().unwrap().values().cloned().collect()
+    }
+
+    /// Les secrets ont changé : chaque projet ouvert relit ce qu'il masque,
+    /// et son index avec.
     async fn secrets_changed(&self) {
-        let rooms: Vec<Arc<Room>> = self.inner.rooms.lock().unwrap().values().cloned().collect();
-        for room in rooms {
+        for room in self.rooms() {
             room.chat().reload_masque().await;
+            room.connaissances.reglages();
+        }
+    }
+
+    /// Remplace ce qui charge le modèle de la recherche par le sens (tests).
+    pub fn set_sens(&self, charger: connaissances::Charger) {
+        self.inner.sens.remplacer(charger);
+    }
+
+    /// Le modèle de sens arrive ou part : les index ouverts le voient.
+    pub(crate) fn modele_de_sens_change(&self) {
+        for room in self.rooms() {
+            room.connaissances.modele();
         }
     }
 
@@ -268,6 +296,7 @@ impl AppState {
             &self.inner.agents,
             self.inner.mcp.clone(),
             self.inner.coffre.clone(),
+            self.inner.sens.clone(),
         )
         .map_err(|e| match e.downcast::<StoreError>() {
             Ok(StoreError::NotFound(id)) | Ok(StoreError::BadId(id)) => ApiError::NotFound(id),
@@ -339,6 +368,7 @@ impl AppState {
                 room.fermer_navigateurs();
             }
             room.chat().refresh_agents();
+            room.connaissances.reglages();
             room.chat().revoir_les_freins();
             room.revoir_les_files();
         }
@@ -392,9 +422,20 @@ impl AppState {
 
 pub fn router(state: AppState) -> Router {
     let protected = Router::new()
-        .route("/api/projects", get(list_projects).post(create_project))
+        .route("/api/projects", get(list_projects).post(projets::creer))
         .route("/api/projects/{id}", axum::routing::delete(delete_project))
         .route("/api/projects/{id}/settings", put(project_settings))
+        .route("/api/modeles-de-projet", get(projets::lister))
+        .route("/api/modeles-de-projet/apercu", post(projets::apercu))
+        .route(
+            "/api/modeles-de-projet/{id}",
+            axum::routing::delete(projets::effacer),
+        )
+        .route("/api/projects/{id}/options", post(projets::ajouter))
+        .route(
+            "/api/projects/{id}/modele-de-projet",
+            get(projets::recu).post(projets::garder),
+        )
         .route("/api/settings", get(get_settings).put(put_settings))
         .route("/api/consigne-agents", get(get_agent_guidance))
         .route("/api/projects/{id}/journal", get(journal))
@@ -670,6 +711,7 @@ pub fn router(state: AppState) -> Router {
             put(acces::api::permettre).delete(acces::api::revoquer),
         )
         .merge(code::api::routes())
+        .merge(connaissances::api::routes())
         .merge(documents::api::routes())
         .merge(tournois::routes())
         .merge(depot::api::routes())
@@ -801,27 +843,6 @@ async fn mcp_endpoint(
 
 async fn list_projects(State(s): State<AppState>) -> Result<Json<Vec<ProjectInfo>>, ApiError> {
     Ok(Json(s.store().list_projects()?))
-}
-
-#[derive(Deserialize)]
-struct NewProject {
-    name: String,
-}
-
-async fn create_project(
-    State(s): State<AppState>,
-    Json(body): Json<NewProject>,
-) -> Result<(StatusCode, Json<ProjectInfo>), ApiError> {
-    let mut info = s.store().create_project(&body.name)?;
-    let settings = s.store().settings()?;
-    if let Some(harness) = settings.default_harness.as_deref() {
-        let agent = ProjectAgent::new(harness, settings.harness(harness));
-        info = s
-            .store()
-            .update_project(&info.id, |p| p.agents = vec![agent])?;
-    }
-    tracing::info!(projet = %info.id, nom = %info.name, "projet créé");
-    Ok((StatusCode::CREATED, Json(info)))
 }
 
 #[derive(Deserialize)]
@@ -999,6 +1020,10 @@ async fn delete_project(
         )));
     }
     s.close_room(&id, "projet supprimé");
+    // L'index se refait : il n'attend pas dans la corbeille.
+    if let Ok(index) = s.store().dossier_connaissances(&id) {
+        let _ = std::fs::remove_dir_all(index);
+    }
     s.store().trash_project(&id)?;
     // Ses caches se retéléchargent ; ses fichiers, eux, restent 30 jours.
     let _ = std::fs::remove_dir_all(recettes::dossier_caches(s.store(), &id));
@@ -1032,6 +1057,8 @@ async fn put_settings(
     heritage::validate_bus_rate(settings.bus_rate).map_err(ApiError::BadRequest)?;
     heritage::validate_agent_guidance(&settings.agent_guidance).map_err(ApiError::BadRequest)?;
     heritage::validate_images(&settings).map_err(ApiError::BadRequest)?;
+    heritage::validate_knowledge_exclude(&settings.knowledge_exclude)
+        .map_err(ApiError::BadRequest)?;
     heritage::CODE_HISTORY
         .verifier(settings.code_history)
         .map_err(ApiError::BadRequest)?;
@@ -1071,6 +1098,9 @@ async fn put_settings(
         .map_err(ApiError::BadRequest)?;
     s.store().save_settings(&settings)?;
     s.apply_models_dir(&settings);
+    for room in s.rooms() {
+        room.connaissances.reglages();
+    }
     let ouverts: Vec<_> = s.inner.rooms.lock().unwrap().values().cloned().collect();
     ouverts.iter().for_each(|r| r.chat().revoir_les_freins());
     s.agents().set_disabled(settings.disabled_harnesses()).await;
@@ -1196,6 +1226,8 @@ async fn connect_agent(
 pub enum ApiError {
     NotFound(String),
     BadRequest(String),
+    /// Personne ne peut le faire (un modèle livré, un projet archivé).
+    Forbidden(String),
     /// L'état ne permet pas la demande (aucun modèle de transcription…).
     Conflict(String),
     /// Un moteur de transcription ne répond pas (modèle illisible…) ; le
@@ -1223,6 +1255,7 @@ impl IntoResponse for ApiError {
                 (StatusCode::NOT_FOUND, format!("introuvable : {id}")).into_response()
             }
             ApiError::BadRequest(m) => (StatusCode::BAD_REQUEST, m).into_response(),
+            ApiError::Forbidden(m) => (StatusCode::FORBIDDEN, m).into_response(),
             ApiError::Conflict(m) => (StatusCode::CONFLICT, m).into_response(),
             ApiError::EngineDown(m) => (StatusCode::SERVICE_UNAVAILABLE, m).into_response(),
             ApiError::Unavailable(m) => (StatusCode::INTERNAL_SERVER_ERROR, m).into_response(),
@@ -1251,6 +1284,7 @@ mod tests {
         let status = |e: ApiError| e.into_response().status().as_u16();
         assert_eq!(status(ApiError::NotFound("x".into())), 404);
         assert_eq!(status(ApiError::BadRequest("x".into())), 400);
+        assert_eq!(status(ApiError::Forbidden("x".into())), 403);
         assert_eq!(status(ApiError::Conflict("x".into())), 409);
         // Un moteur de transcription qui ne répond pas : 503 ; le trousseau
         // injoignable garde son 500 (voir docs/securite.md).

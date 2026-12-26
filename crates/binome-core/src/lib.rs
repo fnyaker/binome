@@ -15,9 +15,12 @@ pub mod defauts;
 pub mod essais;
 pub mod fichiers;
 pub mod images;
+pub mod memoire;
 pub mod modeles;
 pub mod observations;
 pub mod ops;
+pub mod places;
+pub mod projets;
 pub mod protocol;
 pub mod recettes;
 pub mod schema;
@@ -65,6 +68,9 @@ pub enum CoreError {
     NotFound(String),
     #[error("trame invalide : {0}")]
     BadFrame(String),
+    /// Une demande refusée, dite telle quelle à qui l'a faite.
+    #[error("{0}")]
+    Refus(String),
 }
 
 pub type Result<T, E = CoreError> = std::result::Result<T, E>;

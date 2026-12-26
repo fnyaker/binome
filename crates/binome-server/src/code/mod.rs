@@ -9,7 +9,7 @@
 mod actions;
 pub(crate) mod api;
 pub(crate) mod api_fichier;
-mod arbre;
+pub(crate) mod arbre;
 mod classeur;
 pub(crate) mod contenu;
 pub(crate) mod copies;
@@ -35,7 +35,7 @@ use binome_store::versions::Historique;
 use serde::Serialize;
 
 use crate::fichiers::Racines;
-use crate::surveillance::Surveillance;
+use crate::surveillance::Commune;
 
 pub(crate) use lecture::{Fichier, refuser_git};
 pub(crate) use tours::EnTour;
@@ -54,6 +54,9 @@ pub(crate) struct Reglages {
 
 type Source = Box<dyn Fn() -> Result<Reglages, String> + Send + Sync>;
 type Annonce = Box<dyn Fn(&ServerMsg) + Send + Sync>;
+/// Reçoit les fichiers changés sur le disque ; `None` : beaucoup, ou des
+/// dossiers, tout est à relire.
+pub(crate) type Suivi = std::sync::Arc<dyn Fn(Option<Vec<String>>) + Send + Sync>;
 
 /// Les fichiers et les versions d'un projet ouvert.
 pub(crate) struct Code {
@@ -72,7 +75,9 @@ pub(crate) struct Code {
     ferme: AtomicBool,
     /// Une carte Code existe.
     carte: AtomicBool,
-    veille: Mutex<Option<Surveillance>>,
+    /// L'index des connaissances suit le disque aussi : qui prévenir.
+    suivi: Mutex<Option<Suivi>>,
+    veille: Mutex<Option<Commune>>,
     /// Une seule action à la fois sur les copies de travail ; pris avant
     /// l'historique.
     copies: Mutex<()>,
@@ -151,6 +156,7 @@ impl Code {
             depart: AtomicI64::new(i64::MAX),
             ferme: AtomicBool::new(false),
             carte: AtomicBool::new(false),
+            suivi: Mutex::new(None),
             veille: Mutex::new(None),
             copies: Mutex::new(()),
             reserves: Mutex::default(),
@@ -160,6 +166,7 @@ impl Code {
     /// Le projet se ferme : ce qui est en cours finit, rien ne commence.
     pub(crate) fn fermer(&self) {
         self.ferme.store(true, Ordering::Release);
+        *verrou(&self.suivi) = None;
         *verrou(&self.veille) = None;
         // Une mesure en cours s'abrège, puis le dossier peut disparaître.
         *verrou(&self.historique) = None;

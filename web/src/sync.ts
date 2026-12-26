@@ -8,11 +8,12 @@ import { LoroDoc, VersionVector, decodeImportBlobMeta } from "loro-crdt";
 import { createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
-import { Annulation } from "./annulation";
+import { Annulation, type Dehors } from "./annulation";
 import { Actor, wsUrl } from "./api";
 import type { ChoixAvis, Execution } from "./apercu";
 import type { VersionMontree } from "./montrees";
 import type { EvenementCode } from "./code";
+import type { MessageConnaissances } from "./connaissances";
 import type { MessageDocument, MontrerFichier } from "./fichier";
 import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, ImageRef, applyChat, emptyChat } from "./chat";
 import { type MessageFlux, type Recit, enCours, recevoir } from "./flux/recits";
@@ -55,17 +56,21 @@ type ServerMsg =
   | EvenementCode
   | MontrerFichier
   | MessageDocument
+  | MessageConnaissances
   | ChatServerMsg;
 
 type Version = { peer: `${number}`; counter: number };
 
-/** Ce qu'un agent vient d'écrire dans le document, déjà arrivé ici. */
-export interface Ecriture {
-  actor: Actor;
-  summary: string;
-  /** Les versions du document autour d'elle : de quoi l'annuler. */
+/** Les versions du document autour d'une écriture : de quoi l'annuler. */
+export interface Versions {
   avant: Version[];
   apres: Version[];
+}
+
+/** Ce qu'un agent vient d'écrire dans le document, déjà arrivé ici. */
+export interface Ecriture extends Versions {
+  actor: Actor;
+  summary: string;
 }
 
 /** Les fichiers d'une carte qui ont changé sur le disque (docs/cartes.md § 14). */
@@ -122,6 +127,7 @@ export class ProjectSync {
   private abonnesCouts = new Set<() => void>();
   private abonnesCode = new Set<(e: EvenementCode) => void>();
   private abonnesDocuments = new Set<(m: MessageDocument) => void>();
+  private abonnesConnaissances = new Set<(m: MessageConnaissances) => void>();
   private abonnesMontrer = new Set<(m: MontrerFichier) => void>();
   private abonnesEcritures = new Set<(e: Ecriture) => void>();
   /** Annoncées depuis cette connexion ? */
@@ -172,9 +178,14 @@ export class ProjectSync {
   }
 
   /** Ces éléments, posés par le moteur à la demande de l'humain, s'annulent
-   * comme ses autres gestes. Attend qu'ils soient arrivés. */
-  async pose(ids: string[]) {
-    const la = () => ids.every((id) => this.state.elements[id]);
+   * comme ses autres gestes. Attend qu'ils soient arrivés. `entre` : les versions
+   * autour de tout ce qu'il a écrit avec eux ; `dehors` : ce qui n'est pas dans
+   * le document. */
+  async pose(ids: string[], entre: Partial<Versions> = {}, dehors?: Dehors) {
+    const { avant, apres = [] } = entre;
+    const la = () =>
+      ids.every((id) => this.state.elements[id]) &&
+      apres.every((v) => (this.doc.oplogVersion().get(v.peer) ?? 0) > v.counter);
     if (!la())
       await new Promise<void>((ok) => {
         const fin = this.doc.subscribe(() => {
@@ -185,8 +196,9 @@ export class ProjectSync {
         });
       });
     this.undo.noter(() => {
+      if (avant) return this.doc.applyDiff(this.doc.diff(apres, avant));
       for (const id of ids) if (this.doc.getMap("elements").get(id)) removeElement(this.doc, id);
-    });
+    }, dehors);
   }
 
   /** Les éléments que ces écritures ont touchés. */
@@ -207,7 +219,7 @@ export class ProjectSync {
   annulerEcritures(ecritures: Ecriture[]) {
     // Celles qui se suivent s'annulent d'un bloc : un élément déplacé puis
     // supprimé, recréé à part, ne retrouverait pas sa place.
-    const blocs: Pick<Ecriture, "avant" | "apres">[] = [];
+    const blocs: Versions[] = [];
     for (const { avant, apres } of ecritures) {
       const dernier = blocs.at(-1);
       if (dernier && JSON.stringify(dernier.apres) === JSON.stringify(avant)) dernier.apres = apres;
@@ -246,6 +258,12 @@ export class ProjectSync {
   surDocument(f: (m: MessageDocument) => void): () => void {
     this.abonnesDocuments.add(f);
     return () => this.abonnesDocuments.delete(f);
+  }
+
+  /** Reçoit l'état de l'index et de la mémoire (docs/connaissances.md § 7) ; rend de quoi se désabonner. */
+  surConnaissances(f: (m: MessageConnaissances) => void): () => void {
+    this.abonnesConnaissances.add(f);
+    return () => this.abonnesConnaissances.delete(f);
   }
 
   /** Reçoit les fichiers que des agents montrent (docs/fichier.md § 4) ; rend de quoi se désabonner. */
@@ -442,6 +460,9 @@ export class ProjectSync {
         break;
       case "document":
         for (const f of this.abonnesDocuments) f(msg);
+        break;
+      case "connaissances":
+        for (const f of this.abonnesConnaissances) f(msg);
         break;
       case "montrerFichier":
         for (const f of this.abonnesMontrer) f(msg);

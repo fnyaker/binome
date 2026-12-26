@@ -62,6 +62,25 @@ writeFileSync(
         },
       ],
     },
+    // Celui de la recherche par le sens (e2e/connaissances.spec.ts) : proposé, jamais installé.
+    {
+      id: "sens-faux",
+      name: "Faux modèle de sens",
+      engine: "granite",
+      usage: "sens",
+      languages: "toutes",
+      license: "Apache-2.0",
+      page: `http://127.0.0.1:${PORT_MODELES}/`,
+      why: "Pour le test navigateur.",
+      files: [
+        {
+          name: "model.safetensors",
+          url: `http://127.0.0.1:${PORT_MODELES}/ggml-faux.bin`,
+          size: FAUX_MODELE.length,
+          sha256: createHash("sha256").update(FAUX_MODELE).digest("hex"),
+        },
+      ],
+    },
   ]),
 );
 // Le micro simulé de Chromium lit ce son en boucle : un la continu, que la
