@@ -292,7 +292,7 @@ pub(crate) fn string_of(map: &LoroMap, key: &str) -> Option<String> {
 }
 
 /// Un nombre du document (les clients peuvent l'écrire en entier ou en décimal).
-fn number_of(map: &LoroMap, key: &str) -> f64 {
+pub(crate) fn number_of(map: &LoroMap, key: &str) -> f64 {
     match map.get(key) {
         Some(ValueOrContainer::Value(LoroValue::Double(n))) => n,
         Some(ValueOrContainer::Value(LoroValue::I64(n))) => n as f64,

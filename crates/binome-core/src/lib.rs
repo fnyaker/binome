@@ -15,6 +15,7 @@ pub mod fichiers;
 pub mod images;
 pub mod memoire;
 pub mod modeles;
+pub mod moments;
 pub mod observations;
 pub mod ops;
 pub mod places;
