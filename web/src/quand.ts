@@ -26,3 +26,19 @@ export function regrouper<T extends { actorId: string; summary: string }>(entree
   }
   return r;
 }
+
+/** « Aujourd'hui », « Hier », « 12 décembre », « 31 décembre 2025 ». */
+export function nomJour(d: Date, maintenant: number): string {
+  const ici = new Date(maintenant);
+  if (jour(d) === jour(ici)) return "Aujourd'hui";
+  if (jour(d) === new Date(ici.getFullYear(), ici.getMonth(), ici.getDate() - 1).getTime()) return "Hier";
+  const year = d.getFullYear() === ici.getFullYear() ? undefined : "numeric";
+  return d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year });
+}
+
+/** Le jour à écrire au-dessus d'un message : il n'est plus celui du message
+ * d'avant. Un fil qui commence aujourd'hui ne le dit pas. */
+export function jourChange(avant: string | undefined, at: string, maintenant: number): string | null {
+  const d = new Date(at);
+  return jour(d) === jour(avant ? new Date(avant) : new Date(maintenant)) ? null : nomJour(d, maintenant);
+}

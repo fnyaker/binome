@@ -5,20 +5,22 @@ import { estCode } from "../code";
 import type { NomIcone } from "../components/Icone";
 import { estCarteFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
+import { iconeModele } from "../modeles";
 import { estQualite } from "../qualite";
 import type { ElementJSON } from "../schema";
 
 export const TYPES: Record<string, string> = { portal: "Sous-canevas", carte: "Carte", note: "Note" };
 
 /** L'icône d'un élément, la même dans le canevas et dans la liste du téléphone. */
-export function iconeDe(e: Pick<ElementJSON, "kind" | "manifeste">): NomIcone {
+export function iconeDe(e: Pick<ElementJSON, "kind" | "manifeste" | "modele">): NomIcone {
   if (e.kind === "portal") return "sousCanevas";
   if (e.kind !== "carte") return "note";
   if (apercuDe(e)) return "ecran";
   if (estCode(e)) return "code";
   if (estCarteFlux(e)) return "flux";
   if (estQualite(e)) return "coche";
-  return estNavigateur(e) ? "reseau" : "carte";
+  if (estNavigateur(e)) return "reseau";
+  return e.modele ? iconeModele({ ...e.modele, canevas: false }) : "carte";
 }
 
 export interface CarteListee {

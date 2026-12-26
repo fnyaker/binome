@@ -196,7 +196,7 @@ export interface Trouvaille {
   reglage: string | null;
 }
 
-const plier = (texte: string): string =>
+export const plier = (texte: string): string =>
   // Stryker disable next-line MethodExpression: tout en capitales ou tout en minuscules, c'est la même comparaison
   texte
     .normalize("NFD")
