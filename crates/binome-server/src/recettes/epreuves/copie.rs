@@ -607,6 +607,10 @@ mod tests {
         assert!(ouvrir(&ici, c"d").is_ok());
         assert!(ouvrir(&ici, c"lien").is_err());
         assert!(ouvrir(&ici, c"f").is_err());
+        // Un fichier effacé pendant la copie ne l'arrête pas.
+        let vers = ouvrir(&ici, c"d").unwrap();
+        assert!(fichier(&ici, &vers, c"efface", None).is_ok());
+        assert_eq!(b.lu("de/d/efface"), None);
     }
 
     #[test]
