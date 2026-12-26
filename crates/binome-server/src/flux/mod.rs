@@ -3,6 +3,7 @@
 //! `binome-flux` ; ici, on les exécute.
 
 pub(crate) mod api;
+pub(crate) mod appels;
 mod crochets;
 mod etapes;
 mod execution;
@@ -428,6 +429,7 @@ impl Room {
         if let Err(e) = self.journal().flux_ne_garder_que(&ids) {
             tracing::warn!("exécutions de flux supprimés : {e}");
         }
+        self.ranger_les_adresses(&ids);
         self.chat().retirer_les_jetables();
         self.flux_changes();
     }

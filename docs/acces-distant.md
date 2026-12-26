@@ -21,11 +21,13 @@ Tout se règle sur le PC, dans Réglages, rubrique « Appareils », « Accès de
 
 « Associer un appareil » montre un QR et un code de dix caractères, valable cinq minutes, une seule fois, et abandonné après dix essais faux. La rubrique dit quand l'appareil est associé, ou que le code est périmé. L'appareil l'échange contre **son** jeton (`POST /api/associer`), gardé dans son navigateur. Sur iOS, l'application installée n'a pas la mémoire de Safari : elle demande son propre code.
 
+L'adresse d'un flux (déclencheur « appel depuis l'extérieur ») répond aussi par l'accès ouvert, sans appareil associé : son secret en tient lieu, et ne permet que de lancer ce flux.
+
 Le moteur ne garde qu'une empreinte SHA-256 du jeton (`appareils.json`). « Retirer », confirmé par un second appui, ferme aussitôt les connexions de l'appareil ; fermer l'accès les ferme toutes. Une connexion s'abonne à ces coupures, puis revérifie l'appareil : une révocation faite pendant qu'elle s'ouvre l'arrête aussi. Tout ce que l'appareil connaissait s'éteint avec lui : voir « Cartes et aperçus ».
 
 ## Ce qu'un appareil peut faire
 
-Travailler : projets, fil, cartes, voix, approbations, arrêt d'urgence, recettes. Par défaut il **ne peut pas** changer les réglages (application, projet), les secrets, les modèles de voix, restaurer ou effacer une sauvegarde, supprimer un projet, ni parcourir les dossiers du PC. La case « Peut changer les réglages » le permet, appareil par appareil. Même alors, l'accès distant, le serveur MCP des agents et l'envoi de captures du système restent au PC.
+Travailler : projets, fil, cartes, voix, approbations, arrêt d'urgence, recettes. Par défaut il **ne peut pas** changer les réglages (application, projet), les secrets, les modèles de voix, restaurer ou effacer une sauvegarde, supprimer un projet, créer ou retirer l'adresse d'un flux ([flux.md](flux.md) § 4), ni parcourir les dossiers du PC. La case « Peut changer les réglages » le permet, appareil par appareil. Même alors, l'accès distant, le serveur MCP des agents et l'envoi de captures du système restent au PC.
 
 ## D'où vient une requête
 

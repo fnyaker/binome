@@ -498,6 +498,9 @@ describe("cartes", () => {
     await api.flux.arreter("p1", "x");
     await api.flux.relancer("p1", "x");
     await api.flux.repondre("p1", "x", "e1", { ok: true });
+    await api.flux.adresse("p1", "f1");
+    await api.flux.creerAdresse("p1", "f1");
+    await api.flux.retirerAdresse("p1", "f1");
     await api.flux.modeles();
     await api.flux.garder(f);
     await api.flux.oublier("a b");
@@ -514,6 +517,9 @@ describe("cartes", () => {
       ["POST", `${p}/executions/x/arreter`, {}],
       ["POST", `${p}/executions/x/relancer`, {}],
       ["POST", `${p}/executions/x/repondre`, { etape: "e1", valeur: { ok: true } }],
+      ["GET", `${p}/f1/adresse`, undefined],
+      ["POST", `${p}/f1/adresse`, {}],
+      ["DELETE", `${p}/f1/adresse`, undefined],
       ["GET", "/api/flux/modeles", undefined],
       ["PUT", "/api/flux/modeles", f],
       ["DELETE", "/api/flux/modeles/a%20b", undefined],

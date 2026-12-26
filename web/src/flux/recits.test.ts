@@ -69,10 +69,10 @@ describe("dire où elle en est", () => {
 
   it("dit ce qui l'a lancée", () => {
     const dire = (genre: string, nom?: string) => direOrigine({ genre, nom }, "Mon flux");
-    const genres = ["main", "agent", "outil", "carte", "flux", "essai", "commande", "avant_push", "fin_de_tour", "minuteur", "evenement", "element", "fichier", "apres_commit", "astre"];
+    const genres = ["main", "agent", "outil", "carte", "flux", "essai", "commande", "avant_push", "fin_de_tour", "minuteur", "evenement", "element", "fichier", "apres_commit", "appel_exterieur", "astre"];
     expect(genres.map((g) => dire(g))).toEqual([
       "à la main", "par un agent", "par un agent", "par la carte", "par le flux", "essai d'une étape", "par /mon-flux", "avant un envoi de code",
-      "fin d'un tour", "par le minuteur", "événement", "changement de", "changement d'un fichier", "après le commit", "astre",
+      "fin d'un tour", "par le minuteur", "événement", "changement de", "changement d'un fichier", "après le commit", "par un appel de l'extérieur", "astre",
     ]);
     expect(["agent", "outil", "carte", "flux", "fin_de_tour", "evenement", "element", "apres_commit"].map((g) => dire(g, "X"))).toEqual([
       "par X", "par X", "par la carte « X »", "par le flux « X »", "fin du tour de X", "événement « X »", "changement de « X »", "après le commit « X »",

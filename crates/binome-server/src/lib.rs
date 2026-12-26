@@ -656,6 +656,12 @@ pub fn router(state: AppState) -> Router {
             post(flux::api::valider),
         )
         .route(
+            "/api/projects/{id}/flux/{flux}/adresse",
+            get(flux::appels::lire)
+                .post(flux::appels::creer)
+                .delete(flux::appels::revoquer),
+        )
+        .route(
             "/api/projects/{id}/flux/{flux}/etapes/{etape}/essayer",
             post(flux::api::essayer),
         )
@@ -714,6 +720,12 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(|| async { "ok" }))
         .route("/api/associer", post(acces::api::associer))
+        .route(
+            "/api/appels/{projet}/{flux}/{secret}",
+            post(flux::appels::recevoir).layer(axum::extract::DefaultBodyLimit::max(
+                flux::appels::CORPS_MAX,
+            )),
+        )
         .route("/certificat-binome.crt", get(acces::api::certificat))
         .merge(captures)
         .merge(protected)
@@ -1007,6 +1019,9 @@ async fn delete_project(
     // Ses caches se retéléchargent ; ses fichiers, eux, restent 30 jours.
     let _ = std::fs::remove_dir_all(recettes::dossier_caches(s.store(), &id));
     let _ = std::fs::remove_dir_all(depot::dossier_nu(s.store(), &id));
+    if let Err(e) = s.store().changer_appels(&id, |l| l.clear()) {
+        tracing::warn!("adresses de flux du projet supprimé : {e}");
+    }
     tracing::info!(projet = %id, nom = %info.name, "projet supprimé");
     Ok(StatusCode::NO_CONTENT)
 }

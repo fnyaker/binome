@@ -140,6 +140,7 @@ button.flux-couper { position: absolute; left: -14px; top: -14px; border: 1px so
 .flux-valeurs { display: grid; gap: var(--space-4); padding: var(--space-8); border-radius: var(--radius-field); background: var(--surface-2); }
 .flux-valeurs .puce { background: var(--surface-1); font-weight: 500; }
 .flux-valeurs .puce { white-space: normal; text-align: left; }
+.flux-adresse { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .flux-vers { justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; }
 .flux-suite { display: grid; gap: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--line); }
 .flux-plus { border-top: 1px solid var(--line); padding-top: var(--space-12); }

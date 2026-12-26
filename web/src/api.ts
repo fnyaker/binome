@@ -885,11 +885,26 @@ export const fluxApi = {
   relancer: (projet: string, execution: string): Lancee => appelCarte(routeFlux(projet, `/executions/${execution}/relancer`), {}),
   repondre: (projet: string, execution: string, etape: string, valeur: unknown) =>
     appelCarte<void>(routeFlux(projet, `/executions/${execution}/repondre`), { etape, valeur }),
+  /** L'adresse secrète qui lance ce flux de l'extérieur ; `null` : aucune. */
+  adresse: (projet: string, flux: string) => appelCarte<AdresseFlux | null>(routeFlux(projet, `/${flux}/adresse`), undefined, "GET"),
+  /** Une nouvelle adresse ; l'ancienne ne vaut plus rien. */
+  creerAdresse: (projet: string, flux: string) => appelCarte<AdresseNeuve>(routeFlux(projet, `/${flux}/adresse`), {}),
+  retirerAdresse: (projet: string, flux: string) => appelCarte<void>(routeFlux(projet, `/${flux}/adresse`), undefined, "DELETE"),
   modeles: () => appelCarte<ModelesFlux>("/api/flux/modeles", undefined, "GET"),
   /** Garde ce flux pour tous les projets, ou l'oublie. */
   garder: (flux: Flux) => appelCarte<void>("/api/flux/modeles", flux, "PUT"),
   oublier: (id: string) => appelCarte<void>(`/api/flux/modeles/${encodeURIComponent(id)}`, undefined, "DELETE"),
 };
+
+/** Quand l'adresse d'un flux a été créée, et appelée (docs/flux.md § 4). */
+export interface AdresseFlux {
+  cree: string;
+  dernier: string | null;
+}
+/** Une adresse qui vient de naître : son secret n'est donné qu'ici. */
+export interface AdresseNeuve extends AdresseFlux {
+  adresses: string[];
+}
 
 /** Les flux à copier dans un projet. */
 export interface ModelesFlux {

@@ -121,6 +121,8 @@ export function direOrigine(o: Recit["origine"], flux: string): string {
       return "avant un envoi de code";
     case "apres_commit":
       return de("après le commit");
+    case "appel_exterieur":
+      return "par un appel de l'extérieur";
     case "fin_de_tour":
       return o.nom ? `fin du tour de ${o.nom}` : "fin d'un tour";
     case "minuteur":

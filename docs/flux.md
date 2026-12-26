@@ -88,6 +88,7 @@ Ils se choisissent sur l'étape de départ. Chacun apporte ses valeurs dans
 | `fin_de_tour` | un agent finit de répondre ; un refus le remet au travail, `renvois` fois au plus (2) | `agent`, `demande`, `reponse` |
 | `avant_push` | du code va partir vers un dépôt distant | `agent`, `depot`, `distant`, `branche`, `commits`, `fichiers`, `diff` |
 | `apres_commit` | un commit vient d'être fait dans le dépôt du projet | `agent`, `auteur`, `commit`, `titre`, `message`, `branche`, `fichiers`, `diff` |
+| `appel_exterieur` | un autre logiciel appelle l'adresse secrète du flux | `corps` (tout ce qu'il a envoyé), et les champs du départ pris dedans |
 | `minuteur` | toutes les n minutes, ou à une heure, certains jours | `date` |
 | `evenement` | un sujet du bus des cartes | `sujet`, `donnees`, `auteur` |
 | `element` | un élément du canevas change | `element`, `titre`, `texte` |
@@ -110,6 +111,25 @@ pendant que Binome est fermé, dans une copie de travail d'agent, ou dans un
 dossier dont `.git` est un simple fichier, ne lancent rien ; ceux faits pendant
 que le flux travaille, ou dans les 4 secondes qui suivent, sont tenus pour les
 siens. Les différences sont coupées à 60 000 caractères.
+
+**Appel depuis l'extérieur** : le flux n'a pas d'adresse tant que l'humain ne la
+crée pas (étape de départ, « Créer l'adresse »). Elle contient un secret de 64
+signes, montré une seule fois. Un autre logiciel l'appelle ainsi :
+
+```sh
+curl -X POST -d '{"titre": "Panne"}' http://127.0.0.1:<port>/api/appels/<projet>/<flux>/<secret>
+```
+
+La réponse est `202 { "execution" }` : le flux est parti, on n'attend pas sa fin.
+Sinon : 404 (adresse inconnue, ou retirée), 400 (corps qui n'est pas du JSON, champ
+manquant), 413 (plus de 256 Kio), 409 (flux hors service, à valider, projet
+archivé ou arrêté), 429 (plus de 20 départs en une minute). Rien de nouveau ne
+s'ouvre au réseau : l'adresse répond là où le moteur écoute déjà, sur le PC, et
+par l'accès distant s'il est ouvert ([acces-distant.md](acces-distant.md)). Un
+service d'Internet qui ne passe pas par là ne peut donc pas l'appeler.
+« Changer d'adresse » et « Retirer l'adresse » coupent l'ancienne aussitôt. Binome
+n'en garde que l'empreinte, dans `.appels/`, hors du projet : ni une copie du
+flux, ni une sauvegarde ne l'emportent.
 
 **Rondes** : ce qu'un flux vient d'écrire ne le relance pas, et au-delà de 20
 départs automatiques en une minute, le flux s'arrête de partir et le fil le dit.
@@ -162,6 +182,7 @@ partagé, pas par l'API.
 | `POST /flux/verifier` | les problèmes d'un flux, et ses étapes rangées |
 | `POST /flux/{flux}/lancer` `{ entree }` | lance ; rend `{ execution }` |
 | `POST /flux/{flux}/valider` | l'humain valide le flux d'un agent |
+| `GET`, `POST`, `DELETE /flux/{flux}/adresse` | l'adresse de l'extérieur : son état, une neuve (son secret n'est rendu qu'ici), la retirer |
 | `POST /flux/{flux}/etapes/{etape}/essayer` | essaie une étape |
 | `GET /flux/executions?flux=&limite=` | les dernières exécutions, sans leurs valeurs |
 | `GET /flux/executions/{e}` | une exécution entière |
@@ -169,6 +190,9 @@ partagé, pas par l'API.
 | `POST /flux/avant-push?agent=` | les flux « avant l'envoi » jugent un envoi |
 | `POST /cartes/{carte}/flux` `{ nom, entree }` | `binome.flux.lancer` |
 | `GET`, `PUT /api/flux/modeles`, `DELETE /api/flux/modeles/{id}` | les modèles livrés et gardés |
+
+`POST /api/appels/{projet}/{flux}/{secret}` est la seule route sans jeton : elle
+lance ce flux, et rien d'autre.
 
 Outils MCP : `lister_flux`, `lire_flux`, `lancer_flux`, `etat_execution`,
 `arreter_execution`, `creer_flux`, `modifier_flux`, et un outil `flux_<nom>` pour
@@ -181,6 +205,12 @@ chaque flux au déclencheur « outil ». `lancer_flux` rend le résultat ; au-de
   [securite.md](securite.md) § 2). La carte Flux et le fil proposent de le relire.
 - Un script suit les conteneurs, le réseau et les secrets du projet, comme une
   recette. Un script arrêté s'arrête avec tout ce qu'il a lancé.
+- L'adresse d'un appel de l'extérieur : secret au hasard, comparé à temps constant
+  par son empreinte, absent du document, du fil, de l'historique et des journaux ;
+  même réponse pour un projet, un flux ou un secret inconnu. Un appareil distant
+  ne la crée, ne la change et ne la retire que s'il a le droit de changer les
+  réglages. Un agent ne la voit jamais. Ce que l'appel envoie est une donnée : un
+  agent qui la lit peut être trompé, garde ses permissions serrées.
 - L'arrêt d'urgence, l'archivage et la fermeture arrêtent toutes les exécutions.
 
 ## Tests
@@ -194,5 +224,4 @@ chaque flux au déclencheur « outil ». `lancer_flux` rend le résultat ; au-de
 
 ## Ce qui reste
 
-- Pas de déclencheur « après un commit » ni d'appel depuis l'extérieur (webhook).
 - Les scripts en Rust viennent avec le chantier 20.

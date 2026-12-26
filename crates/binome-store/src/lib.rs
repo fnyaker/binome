@@ -25,6 +25,7 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 pub mod acces;
+pub mod appels;
 pub mod bus;
 pub mod cartes;
 pub mod coffre;

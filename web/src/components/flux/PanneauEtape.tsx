@@ -195,6 +195,7 @@ export default function PanneauEtape(props: {
               {() => (
                 <Declencheurs
                   flux={props.flux}
+                  projetId={sync.projectId}
                   projet={sync.state}
                   agents={props.agents}
                   onChange={(declencheurs) => regler({ declencheurs: declencheurs.length > 0 ? declencheurs : null })}

@@ -436,19 +436,7 @@ impl Room {
         {
             return;
         }
-        let compte = self
-            .flux
-            .guet
-            .lock()
-            .unwrap()
-            .compter(&f.id, Instant::now());
-        if let Err(premiere) = compte {
-            if premiere {
-                self.chat().say_system(&format!(
-                    "Le flux « {} » est parti tout seul {DEPARTS_MAX} fois en une minute : il fait une pause. Il tourne peut-être en rond avec une carte ou un autre flux.",
-                    f.flux.nom
-                ));
-            }
+        if !self.compter_depart(&f) {
             return;
         }
         let nom_du_flux = f.flux.nom.clone();
@@ -460,8 +448,22 @@ impl Room {
         }
     }
 
+    /// Un départ automatique de plus ; `false` : le flux en a eu trop, et c'est
+    /// dit une fois.
+    pub(super) fn compter_depart(&self, f: &Fiche) -> bool {
+        let maintenant = Instant::now();
+        let compte = self.flux.guet.lock().unwrap().compter(&f.id, maintenant);
+        if compte == Err(true) {
+            self.chat().say_system(&format!(
+                "Le flux « {} » est parti tout seul {DEPARTS_MAX} fois en une minute : il fait une pause. Il tourne peut-être en rond avec une carte ou un autre flux.",
+                f.flux.nom
+            ));
+        }
+        compte.is_ok()
+    }
+
     /// Un flux écrit par un agent attend l'humain ; on le lui dit une fois.
-    fn valide(&self, f: &Fiche) -> bool {
+    pub(super) fn valide(&self, f: &Fiche) -> bool {
         if f.a_valider && self.flux.guet.lock().unwrap().signales.insert(f.id.clone()) {
             self.chat().say_system(&format!(
                 "Le flux « {} », écrit par {}, devait partir : valide-le d'abord dans la carte « Flux ».",
@@ -524,6 +526,7 @@ impl Room {
                     .dire_du_flux((&e.flux, &e.nom), &e.origine.canal, &texte);
             }
             "minuteur" | "evenement" | "element" | "fichier" | "apres_commit"
+            | "appel_exterieur"
                 if r.etat == Etat::Echouee =>
             {
                 self.chat()

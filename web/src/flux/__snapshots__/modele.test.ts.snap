@@ -3,6 +3,9 @@
 exports[`garde ses catalogues 1`] = `
 {
   "APPORTE": {
+    "appel_exterieur": [
+      "corps",
+    ],
     "apres_commit": [
       "agent",
       "auteur",

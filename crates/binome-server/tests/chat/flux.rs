@@ -6,6 +6,9 @@ use super::*;
 #[path = "flux/departs.rs"]
 mod departs;
 
+#[path = "flux/appels.rs"]
+mod appels;
+
 use binome_core::protocol::ApprovalKind;
 use binome_core::{Actor, ops};
 use binome_flux::{Flux, doc};

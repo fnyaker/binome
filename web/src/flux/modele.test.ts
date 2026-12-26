@@ -200,6 +200,7 @@ describe("les déclencheurs", () => {
     expect(dire({ genre: "outil" })).toBe("appel d'un agent");
     expect(dire({ genre: "avant_push" })).toBe("avant d'envoyer du code");
     expect(dire({ genre: "apres_commit" })).toBe("après un commit");
+    expect(dire({ genre: "appel_exterieur" })).toBe("appel de l'extérieur");
     expect(dire({ genre: "fin_de_tour" })).toBe("fin du tour d'un agent");
     expect(dire({ genre: "fin_de_tour", agent: "Zoé" })).toBe("fin du tour de Zoé");
     expect(dire({ genre: "minuteur", minutes: 5 })).toBe("toutes les 5 min");
