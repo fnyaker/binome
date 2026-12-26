@@ -217,10 +217,15 @@ export default function Canvas(props: {
   /** Le bouton du milieu déplace la vue, même par-dessus un élément. */
   const boutonDuMilieu = (e: PointerEvent) => {
     if (e.button !== 1 || agrandie()) return;
-    e.preventDefault();
     e.stopPropagation();
     pan = { x: e.clientX, y: e.clientY, cx: cam().x, cy: cam().y };
     viewport.setPointerCapture(e.pointerId);
+  };
+  /** Ni défilement automatique, ni collage du texte sélectionné, que Linux fait
+   * au lâcher (une note de plus). Retenir `pointerdown` ne suffit pas : les
+   * événements de souris ne partiraient plus, et le collage resterait. */
+  const sourisDuMilieu = (e: MouseEvent) => {
+    if (e.button === 1 && !agrandie()) e.preventDefault();
   };
   const onPointerMove = (e: PointerEvent) => {
     if (coin) {
@@ -673,6 +678,8 @@ export default function Canvas(props: {
     viewport.addEventListener("molette-carte", surMoletteCarte);
     viewport.addEventListener("pointermove", finirGlisse, true);
     viewport.addEventListener("pointerdown", boutonDuMilieu, true);
+    viewport.addEventListener("mousedown", sourisDuMilieu, true);
+    viewport.addEventListener("mouseup", sourisDuMilieu, true);
     viewport.addEventListener("pointerdown", tenu, true);
     viewport.addEventListener("pointerdown", () => (champAvant = document.activeElement), true);
     window.addEventListener("pointerup", tenu, true);
@@ -1185,10 +1192,9 @@ function Element(props: {
   let champ: HTMLTextAreaElement | HTMLInputElement | undefined;
   createEffect(() => {
     if (!props.autofocus) return;
-    requestAnimationFrame(() => {
-      champ?.focus({ preventScroll: true });
-      if (el()?.kind === "portal") champ?.select();
-    });
+    // Sans attendre l'image suivante : les premières lettres tapées iraient au canevas.
+    champ?.focus({ preventScroll: true });
+    if (el()?.kind === "portal") champ?.select();
   });
 
   const inside = () => (el()?.target ? S.contenuDe(sync.state, el().target!) : 0);
