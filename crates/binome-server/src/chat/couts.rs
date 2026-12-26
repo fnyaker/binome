@@ -452,6 +452,14 @@ impl Chat {
         }
     }
 
+    /// Tout ce qu'un agent a dépensé.
+    pub(crate) fn depense_de(&self, agent_id: &str) -> Somme {
+        let inner = &self.inner;
+        let portee = Portee::Agent(&inner.project_id, agent_id);
+        let lue = inner.store.conso().and_then(|c| c.somme(portee, None));
+        lue.unwrap_or_default()
+    }
+
     /// Ce que les agents ont dépensé sur cette période, leurs budgets et les
     /// limites de leurs abonnements.
     pub(crate) fn couts(&self, periode: Periode) -> binome_store::Result<Couts> {

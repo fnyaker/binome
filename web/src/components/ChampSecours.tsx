@@ -17,20 +17,31 @@ export default function ChampSecours(props: {
   harness: Harness[];
   valeur: Secours[];
   onChange: (liste: Secours[]) => void;
+  /** Ce qu'est chaque ligne : « secours », sinon un autre mot. */
+  mot?: string;
+  max?: number;
+  /** Le même modèle peut y être deux fois. */
+  repeter?: boolean;
+  /** Retirer autrement ; `null` : rien ne se retire. */
+  onRetirer?: ((i: number) => void) | null;
 }) {
+  const mot = props.mot ?? "secours";
   const de = (id: string) => props.harness.find((h) => h.id === id);
-  const suivant = () =>
-    proposer(
+  const suivant = () => {
+    if (props.max && props.valeur.length >= props.max) return null;
+    const neuf = proposer(
       props.valeur,
       props.harness.map((h) => ({ id: h.id, modeles: optionOf(h, "model")?.values.map((v) => v.value) ?? [] })),
     );
+    return neuf ?? (props.repeter ? (props.valeur.at(-1) ?? null) : null);
+  };
   return (
     <div class="secours" role="group" aria-label={props.label}>
       <Show when={props.valeur.length > 0} fallback={<p class="ligne-aide">Aucun : l'agent s'arrête et te prévient.</p>}>
         <ol class="liste-reglages">
           <Index each={props.valeur}>
             {(s, i) => {
-              const rang = `secours ${i + 1}`;
+              const rang = `${mot} ${i + 1}`;
               return (
                 <li>
                   <span class="secours-champs">
@@ -56,20 +67,23 @@ export default function ChampSecours(props: {
                     </For>
                   </span>
                   <span class="secours-gestes">
-                    <button
-                      class="icon"
-                      title="Essayer plus tôt"
-                      aria-label={`Essayer plus tôt : ${rang}`}
-                      disabled={i === 0}
-                      onClick={() => props.onChange(deplacer(props.valeur, i, -1))}
-                    >
-                      <Icone nom="monter" taille={16} />
-                    </button>
+                    <Show when={!props.mot}>
+                      <button
+                        class="icon"
+                        title="Essayer plus tôt"
+                        aria-label={`Essayer plus tôt : ${rang}`}
+                        disabled={i === 0}
+                        onClick={() => props.onChange(deplacer(props.valeur, i, -1))}
+                      >
+                        <Icone nom="monter" taille={16} />
+                      </button>
+                    </Show>
                     <button
                       class="icon"
                       title="Retirer"
                       aria-label={`Retirer : ${rang}`}
-                      onClick={() => props.onChange(retirer(props.valeur, i))}
+                      disabled={props.onRetirer === null}
+                      onClick={() => (props.onRetirer ? props.onRetirer(i) : props.onChange(retirer(props.valeur, i)))}
                     >
                       <Icone nom="fermer" taille={16} />
                     </button>
@@ -81,7 +95,7 @@ export default function ChampSecours(props: {
         </ol>
       </Show>
       <button class="petit" disabled={!suivant()} onClick={() => props.onChange(ajouter(props.valeur, suivant()!))}>
-        Ajouter un modèle de secours
+        {props.mot ? `Ajouter un ${mot}` : "Ajouter un modèle de secours"}
       </button>
     </div>
   );

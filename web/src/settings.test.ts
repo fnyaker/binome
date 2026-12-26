@@ -394,6 +394,8 @@ describe("dupliquables et sous-agents", () => {
   it("donne le libellé de rôle", () => {
     expect(T.agentRole(list, list[2])).toBe("sous-agent de a");
     expect(T.agentRole(list, ag("t", { spawnedBy: "parti" }))).toBe("sous-agent de parti");
+    expect(T.agentRole(list, ag("t", { spawnedBy: "flux:tournoi-k" }))).toBe("dans un tournoi");
+    expect(T.agentRole(list, ag("t", { spawnedBy: "flux:9" }))).toBe("créé par un flux");
     expect(T.agentRole(list, ag("t", { spawnedBy: "a", duplicable: true }))).toBe("sous-agent de a");
     const noms = [ag("a", { name: "Alice" }), ag("b", { name: "Bob" })];
     expect(T.agentRole(noms, ag("t", { spawnedBy: "b" }))).toBe("sous-agent de Bob");

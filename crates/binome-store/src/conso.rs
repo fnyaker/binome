@@ -35,8 +35,8 @@ pub struct Tour {
 }
 
 /// Une somme de tours.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Somme {
     pub tours: u64,
     pub entree: u64,

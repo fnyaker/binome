@@ -11,7 +11,7 @@ pub(crate) mod api;
 mod arbre;
 pub(crate) mod copies;
 mod disque;
-mod fusion;
+pub(crate) mod fusion;
 mod lecture;
 mod mesure;
 pub(crate) mod outils;

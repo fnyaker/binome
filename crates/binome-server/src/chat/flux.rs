@@ -9,7 +9,7 @@ use std::sync::Arc;
 use binome_agents::{Event, HANDSHAKE_TIMEOUT, Session, SessionConfig, StopReason};
 use binome_core::protocol::{Activity, AgentState, ApprovalKind, ChatMessage, MessageStatus};
 use binome_core::{Actor, ActorKind};
-use binome_store::heritage::ApprovalMode;
+use binome_store::heritage::{ApprovalMode, Overrides};
 use binome_store::{AuditKind, ProjectAgent};
 use tokio::sync::{mpsc, oneshot};
 
@@ -111,6 +111,13 @@ pub(crate) struct ModeleSeul<'a> {
     pub(crate) effort: &'a str,
 }
 
+/// Au nom de qui un agent est sollicité, et où on le suit.
+pub(crate) struct Etape {
+    pub(crate) de: Actor,
+    pub(crate) canal: String,
+    pub(crate) execution: String,
+}
+
 fn rempli(t: &str) -> Option<String> {
     Some(t.trim().to_string()).filter(|t| !t.is_empty())
 }
@@ -187,16 +194,15 @@ impl Chat {
             .clone()
     }
 
-    /// Le canal où l'on suit les agents d'un flux.
-    fn canal_du_flux(&self, nom: &str, agent_id: &str) -> Result<String, String> {
-        let nom = format!("Flux · {nom}");
+    /// Le canal où l'on suit ces agents.
+    fn canal_nomme(&self, nom: &str, agent_id: &str) -> Result<String, String> {
         // Le verrou d'état : deux étapes parallèles n'en ouvrent pas deux.
         let _st = self.inner.state.lock().unwrap();
-        if let Some(c) = self.inner.find_channel(&nom) {
+        if let Some(c) = self.inner.find_channel(nom) {
             return Ok(c.id);
         }
         self.inner
-            .open_channel(agent_id, Some(&nom), &[agent_id.to_string()], false)
+            .open_channel(agent_id, Some(nom), &[agent_id.to_string()], false)
             .map(|(c, _)| c.id)
     }
 
@@ -210,13 +216,26 @@ impl Chat {
         texte: &str,
         commence: Box<dyn Fn(&str) + Send + Sync>,
     ) -> Result<ChatMessage, String> {
-        let canal = self.canal_du_flux(flux.1, agent_id)?;
-        let mut message = new_message(
-            &acteur(flux.0, flux.1),
-            &canal,
-            &format!("{texte}{SUITE}"),
-            MessageStatus::Done,
-        );
+        let etape = Etape {
+            de: acteur(flux.0, flux.1),
+            canal: format!("Flux · {}", flux.1),
+            execution: execution.to_string(),
+        };
+        self.demander(etape, agent_id, &format!("{texte}{SUITE}"), commence)
+            .await
+    }
+
+    /// Comme [`Chat::demander_pour_flux`], au nom de `etape`.
+    pub(crate) async fn demander(
+        &self,
+        etape: Etape,
+        agent_id: &str,
+        texte: &str,
+        commence: Box<dyn Fn(&str) + Send + Sync>,
+    ) -> Result<ChatMessage, String> {
+        let execution = etape.execution;
+        let canal = self.canal_nomme(&etape.canal, agent_id)?;
+        let mut message = new_message(&etape.de, &canal, texte, MessageStatus::Done);
         let (fin, reponse) = oneshot::channel();
         let id = message.id.clone();
         {
@@ -227,7 +246,7 @@ impl Chat {
             self.inner.publish(&mut message);
             let attente = Attente {
                 agent: agent_id.to_string(),
-                execution: execution.to_string(),
+                execution: execution.clone(),
                 commence,
                 fin,
             };
@@ -238,7 +257,7 @@ impl Chat {
             inner: Arc::clone(&self.inner),
             message: id,
             agent: agent_id.to_string(),
-            execution: execution.to_string(),
+            execution,
         };
         reponse.await.unwrap_or_else(|_| Err(ARRETE.into()))
     }
@@ -251,6 +270,7 @@ impl Chat {
         nom: &str,
         base: Option<&ProjectAgent>,
         choix: (&str, &str, &str),
+        reglages: Overrides,
     ) -> Result<Jetable, String> {
         let (harness, modele, effort) = choix;
         let (harness, copie) = match (rempli(harness), base) {
@@ -271,7 +291,7 @@ impl Chat {
             based_on: base.map(|b| b.id.clone()),
             folders: base.and_then(|b| b.folders.clone()),
             mcp: base.and_then(|b| b.mcp.clone()),
-            overrides: base.map(|b| b.overrides.clone()).unwrap_or_default(),
+            overrides: reglages,
         };
         let info = self
             .inner

@@ -6,6 +6,7 @@ import { For, type JSX, Show, createEffect, createMemo, createSignal } from "sol
 import { apercuDe } from "../apercu";
 import { estCode } from "../code";
 import { estEquipe } from "../equipe";
+import { estTournoi } from "../tournoi";
 import { estDesFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
 import { iconeDe, listeCartes, voisines } from "../cartes/liste";
@@ -17,6 +18,7 @@ import CodeVue from "./CodeVue";
 import CarteVue from "./CarteVue";
 import Chemin from "./Chemin";
 import EquipeVue from "./EquipeVue";
+import TournoiVue from "./TournoiVue";
 import NavigateurVue from "./NavigateurVue";
 import EditeurCarte from "./EditeurCarte";
 import Icone from "./Icone";
@@ -168,6 +170,7 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: ProjectAgent[] 
                 fallback={<CodeVue sync={sync} id={props.id} agents={props.agents} entete={entete} onReglages={reglages} />}
               >
               <Show when={!estEquipe(el())} fallback={<EquipeVue sync={sync} id={props.id} agents={props.agents} entete={entete} />}>
+              <Show when={!estTournoi(el())} fallback={<TournoiVue sync={sync} id={props.id} agents={props.agents} entete={entete} />}>
               <Show when={!estDesFlux(el())} fallback={<CarteDesFlux sync={sync} id={props.id} agents={props.agents} entete={entete} />}>
                 <CarteVue
                   sync={sync}
@@ -177,6 +180,7 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: ProjectAgent[] 
                   onCode={() => setFenetre("code")}
                   onReglages={reglages}
                 />
+              </Show>
               </Show>
               </Show>
               </Show>

@@ -3,6 +3,7 @@
 import type { Recette, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
 import type { Budget, Couts, Periode } from "./equipe";
+import type { Preparation } from "./tournoi";
 import type { Flux, Probleme } from "./flux/modele";
 import type { Recit } from "./flux/recits";
 
@@ -955,7 +956,20 @@ export const imagesApi = {
     appelImages(projet, `captures/${encodeURIComponent(id)}`, { method: "DELETE" }),
 };
 
+const routeTournoi = (projet: string, carte: string, reste = "") =>
+  `/api/projects/${encodeURIComponent(projet)}/tournois/${encodeURIComponent(carte)}${reste}`;
+
+/** Le mode tournoi (docs/tournoi.md). */
+export const tournoiApi = {
+  lancer: (projet: string, carte: string, p: Preparation) => appelCarte<void>(routeTournoi(projet, carte), p),
+  arreter: (projet: string, carte: string) => appelCarte<void>(routeTournoi(projet, carte), undefined, "DELETE"),
+  /** Met le travail d'un coureur dans le projet ; `sceau` : l'état qu'on a vu. */
+  choisir: (projet: string, carte: string, coureur: string, sceau?: string) =>
+    appelCarte<string[]>(routeTournoi(projet, carte, "/choisir"), { coureur, sceau }),
+};
+
 export const api = {
+  tournoi: tournoiApi,
   carte: carteApi,
   images: imagesApi,
   modeles: modelesApi,

@@ -31,11 +31,13 @@ import Bibliotheque from "./Bibliotheque";
 import { apercuDe } from "../apercu";
 import { carteCode, estCode } from "../code";
 import { estEquipe } from "../equipe";
+import { estTournoi } from "../tournoi";
 import { estCarteFlux, estDesFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
 import ApercuVue from "./ApercuVue";
 import CodeVue from "./CodeVue";
 import EquipeVue from "./EquipeVue";
+import TournoiVue from "./TournoiVue";
 import NavigateurVue from "./NavigateurVue";
 import CarteDesFlux from "./flux/FluxVue";
 import CarteVue from "./CarteVue";
@@ -1299,6 +1301,21 @@ function Element(props: {
                   }
                 >
                 <Show
+                  when={!estTournoi(el())}
+                  fallback={
+                    <TournoiVue
+                      {...communs}
+                      repliees={repliees()}
+                      sync={sync}
+                      id={props.id}
+                      agents={props.agents}
+                      agrandie={props.agrandie}
+                      onAgrandir={props.onAgrandir}
+                      onPleinEcran={props.onPleinEcran}
+                    />
+                  }
+                >
+                <Show
                   when={!estDesFlux(el())}
                   fallback={
                     <CarteDesFlux
@@ -1328,6 +1345,7 @@ function Element(props: {
                     onAnnuler={props.onAnnuler}
                   />
               </Show>
+                </Show>
                 </Show>
                 </Show>
               </Show>

@@ -184,6 +184,8 @@ export function sameIds(a: ProjectAgent[], b: ProjectAgent[]): boolean {
 /** Libellé de rôle : « sous-agent de {créateur} » (son id s'il n'existe plus),
  * « dupliquable », ou `null`. */
 export function agentRole(list: ProjectAgent[], a: ProjectAgent): string | null {
+  if (a.spawnedBy?.startsWith("flux:tournoi-")) return "dans un tournoi";
+  if (a.spawnedBy?.startsWith("flux:")) return "créé par un flux";
   if (a.spawnedBy) return `sous-agent de ${list.find((x) => x.id === a.spawnedBy)?.name ?? a.spawnedBy}`;
   return a.duplicable ? "dupliquable" : null;
 }

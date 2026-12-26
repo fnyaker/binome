@@ -55,6 +55,7 @@ pub(crate) mod sauvegardes;
 mod security;
 mod serveurs_essai;
 mod surveillance;
+mod tournois;
 mod voix;
 mod ws;
 
@@ -640,6 +641,7 @@ pub fn router(state: AppState) -> Router {
             put(acces::api::permettre).delete(acces::api::revoquer),
         )
         .merge(code::api::routes())
+        .merge(tournois::routes())
         .merge(depot::api::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route("/ws/voix/{id}", get(conversation::ouvrir))

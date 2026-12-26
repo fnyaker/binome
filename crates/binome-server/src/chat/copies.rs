@@ -158,6 +158,11 @@ impl Chat {
                 "Tu travailles directement dans le projet : tu n'as pas de copie.".into(),
             ));
         }
+        if nom == "rendre_copie" && self.en_tournoi(agent) {
+            return Some(Err(
+                "Dans un tournoi, c'est l'humain qui choisit : laisse ton travail dans ta copie et finis ta réponse.".into(),
+            ));
+        }
         let id = agent.to_string();
         let code = self.code();
         Some(match nom {
@@ -166,6 +171,18 @@ impl Chat {
                 .await
                 .map(|m| m.texte()),
             _ => self.rendre_copie(agent, args).await,
+        })
+    }
+
+    /// L'agent court-il un tournoi ?
+    fn en_tournoi(&self, agent_id: &str) -> bool {
+        let prefixe = format!("{}{}", super::flux::PREFIXE, crate::tournois::PREFIXE);
+        self.project().is_some_and(|p| {
+            p.agents
+                .iter()
+                .find(|a| a.id == agent_id)
+                .and_then(|a| a.spawned_by.as_ref())
+                .is_some_and(|s| s.starts_with(&prefixe))
         })
     }
 

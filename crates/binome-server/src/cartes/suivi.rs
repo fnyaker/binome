@@ -33,6 +33,9 @@ impl Room {
             if t.created || t.fields.contains("etat") {
                 self.taches_deplacees(actor, id, t.created);
             }
+            if t.created || t.deleted {
+                self.accorder_tournoi(id, t.deleted);
+            }
         }
         let partie = touchees
             .values()

@@ -27,6 +27,7 @@ const TRACES = {
   dossier: "M3 6h6l2 3h10v10H3z",
   ecran: "M3 5h18v12H3zM8 21h8M12 17v4",
   envoyer: "M12 20V4M5 11l7-7 7 7",
+  tournoi: "M8 4h8v5a4 4 0 0 1-8 0zM8 5H5v1a3 3 0 0 0 3 3M16 5h3v1a3 3 0 0 1-3 3M12 13v4M8 20h8M12 17v3",
   equipe: "M12 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 9v5M6 14h12M6 14v2M18 14v2M6 16a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM18 16a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
   fermer: "M6 6l12 12M18 6 6 18",
   fil: "M4 5h16v11H11l-5 4v-4H4z",

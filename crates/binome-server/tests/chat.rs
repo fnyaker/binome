@@ -72,6 +72,8 @@ mod recettes;
 mod reserves;
 #[path = "chat/serveurs.rs"]
 mod serveurs;
+#[path = "chat/tournois.rs"]
+mod tournois;
 #[path = "chat/voix.rs"]
 mod voix;
 
