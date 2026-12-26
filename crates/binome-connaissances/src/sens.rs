@@ -37,10 +37,10 @@ impl Vecteur {
     }
 }
 
-/// Ce qui calcule le sens. Un seul fil s'en sert à la fois.
-pub trait Sens: Send {
+/// Ce qui calcule le sens ; plusieurs fils s'en servent à la fois.
+pub trait Sens: Send + Sync {
     /// Le vecteur d'un passage, ou d'une question.
-    fn vecteur(&mut self, texte: &str) -> Result<Vecteur, String>;
+    fn vecteur(&self, texte: &str) -> Result<Vecteur, String>;
 }
 
 #[cfg(test)]

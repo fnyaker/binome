@@ -73,8 +73,19 @@ enum Command {
     Capture(capture::Options),
 }
 
+fn main() -> anyhow::Result<()> {
+    // Le modèle de sens (candle) partage ses calculs entre des fils à lui, un
+    // seul texte à la fois ; Binome calcule déjà plusieurs textes de front, et
+    // va deux fois plus vite sans eux. Seule cette variable les écarte.
+    if std::env::var_os("CANDLE_NUM_THREADS").is_none() {
+        // SAFETY: le programme commence, aucun autre fil ne lit l'environnement.
+        unsafe { std::env::set_var("CANDLE_NUM_THREADS", "1") };
+    }
+    lancer()
+}
+
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
+async fn lancer() -> anyhow::Result<()> {
     let args = Args::parse();
     if let Some(Command::Mcp { url, token }) = args.command {
         // Pas de journal : la sortie standard est réservée au JSON-RPC.

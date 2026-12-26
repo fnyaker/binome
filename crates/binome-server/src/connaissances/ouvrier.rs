@@ -29,8 +29,10 @@ use crate::room::{ENGINE_CONN, Room};
 
 /// Une rafale de changements se range d'un coup.
 const CALME: Duration = Duration::from_millis(250);
-/// La durée d'un tour de lecture ou de calcul.
+/// La durée d'un tour de lecture.
 const TOUR: Duration = Duration::from_millis(300);
+/// Celle d'un tour de calcul : plus long, les fils s'y attendent moins.
+const TOUR_SENS: Duration = Duration::from_secs(2);
 /// L'état se dit une fois par seconde au plus.
 const ANNONCE: Duration = Duration::from_secs(1);
 /// Après un échec (disque plein, coffre fermé), le fil réessaie.
@@ -44,14 +46,18 @@ const LOT: usize = 16;
 /// Tâche de fond : le reste de l'ordinateur passe d'abord.
 const POLITESSE: i32 = 15;
 
+/// Baisse la priorité de ce fil (sous Linux, chacun a la sienne).
+pub(super) fn passer_apres_les_autres() {
+    #[cfg(target_os = "linux")]
+    let _ = rustix::process::setpriority_process(None, POLITESSE);
+}
+
 /// `souvenirs` : la mémoire à l'ouverture ; ce qui en diffère s'annonce.
 pub(super) fn lancer(partage: Arc<Partage>, salle: Weak<Room>, souvenirs: Vec<Souvenir>) {
     let rt = Handle::try_current().ok();
     let fil = std::thread::Builder::new().name("binome-index".into());
     let lance = fil.spawn(move || {
-        // Sous Linux, un fil a sa propre priorité.
-        #[cfg(target_os = "linux")]
-        let _ = rustix::process::setpriority_process(None, POLITESSE);
+        passer_apres_les_autres();
         // La surveillance du disque se règle depuis ce fil.
         let _ici = rt.as_ref().map(Handle::enter);
         let mut o = Ouvrier {
@@ -560,20 +566,23 @@ impl Ouvrier {
         }
         let lot = self.avec(p, |i| i.sans_vecteur(LOT))?;
         let debut = Instant::now();
-        let mut faits = Vec::new();
-        for (id, texte) in &lot {
-            if debut.elapsed() >= TOUR || p.est_ferme() {
-                break;
-            }
-            match p.sens.passage(&chemin, texte) {
-                Ok(v) => faits.push((*id, v)),
-                Err(e) => {
-                    tracing::warn!("recherche par le sens : {e}");
-                    self.modele_casse = Some((chemin, format!("Recherche par le sens : {e}")));
-                    break;
-                }
-            }
-        }
+        let textes: Vec<&str> = lot.iter().map(|(_, t)| t.as_str()).collect();
+        let assez = || debut.elapsed() >= TOUR_SENS || p.est_ferme();
+        let lus = match textes.is_empty() {
+            true => Ok(Vec::new()),
+            false => p.sens.passages(&chemin, &textes, assez),
+        };
+        // Le premier échec suffit : le modèle ne marche pas.
+        let lus = lus.and_then(|lus| {
+            let faits = lot.iter().zip(lus);
+            let faits = faits.filter_map(|((id, _), v)| Some(v?.map(|v| (*id, v))));
+            faits.collect::<Result<Vec<_>, String>>()
+        });
+        let faits = lus.unwrap_or_else(|e| {
+            tracing::warn!("recherche par le sens : {e}");
+            self.modele_casse = Some((chemin, format!("Recherche par le sens : {e}")));
+            Vec::new()
+        });
         self.avec(p, |i| i.poser_vecteurs(&faits))?;
         self.calcule = !lot.is_empty() && self.modele_casse.is_none();
         Ok(())

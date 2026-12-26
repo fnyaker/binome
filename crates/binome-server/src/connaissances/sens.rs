@@ -3,13 +3,14 @@
 //! cinq minutes sans travail.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
 use binome_connaissances::sens::{Sens, Vecteur};
 use binome_voix::catalogue::Usage;
 use binome_voix::gestionnaire::{Manager, State};
+use rayon::prelude::*;
+use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use super::verrou;
 
@@ -30,32 +31,16 @@ pub(crate) enum Modele {
 
 struct Charge {
     chemin: PathBuf,
-    sens: Box<dyn Sens>,
+    sens: Arc<dyn Sens>,
     dernier: Instant,
-}
-
-/// Une question en attente, comptée même si le modèle panique.
-struct Presse<'a>(&'a AtomicUsize);
-
-impl<'a> Presse<'a> {
-    fn nouvelle(n: &'a AtomicUsize) -> Self {
-        n.fetch_add(1, Ordering::AcqRel);
-        Self(n)
-    }
-}
-
-impl Drop for Presse<'_> {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::AcqRel);
-    }
 }
 
 pub struct MoteurSens {
     modeles: Arc<Manager>,
     charger: RwLock<Charger>,
     charge: Arc<Mutex<Option<Charge>>>,
-    /// Les questions qui attendent le modèle : l'indexation leur laisse la place.
-    presses: AtomicUsize,
+    /// Les fils de l'indexation, à basse priorité : une question passe devant.
+    fond: OnceLock<Option<ThreadPool>>,
     repos: Duration,
 }
 
@@ -72,6 +57,17 @@ fn charger(_: &Path) -> Result<Box<dyn Sens>, String> {
     Err("Binome a été compilé sans la fonction « granite »".into())
 }
 
+/// La mémoire du modèle, libérée par morceaux, resterait à Binome : 400 Mo
+/// que glibc ne rend que si on le lui demande.
+fn rendre_au_systeme() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: `malloc_trim` ne touche qu'à la mémoire déjà libérée, et se
+    // protège des autres fils.
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
 impl MoteurSens {
     pub(crate) fn new(modeles: Arc<Manager>) -> Self {
         Self::avec(modeles, Arc::new(charger), REPOS)
@@ -82,7 +78,7 @@ impl MoteurSens {
             modeles,
             charger: RwLock::new(charger),
             charge: Arc::default(),
-            presses: AtomicUsize::new(0),
+            fond: OnceLock::new(),
             repos,
         }
     }
@@ -110,43 +106,60 @@ impl MoteurSens {
         etat
     }
 
-    /// Le sens d'une question : elle passe devant l'indexation.
+    /// Le sens d'une question, sans attendre l'indexation.
     pub(crate) fn question(&self, chemin: &Path, texte: &str) -> Result<Vecteur, String> {
-        let _presse = Presse::nouvelle(&self.presses);
-        self.vecteur(chemin, texte)
+        self.charge(chemin)?.vecteur(texte)
     }
 
-    /// Le sens d'un passage, quand aucune question n'attend.
-    pub(crate) fn passage(&self, chemin: &Path, texte: &str) -> Result<Vecteur, String> {
-        while self.presses.load(Ordering::Acquire) > 0 {
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        self.vecteur(chemin, texte)
+    /// Le sens de ces passages, sur la moitié des cœurs ; `None` : `assez` a
+    /// répondu oui avant son tour.
+    pub(crate) fn passages(
+        &self,
+        chemin: &Path,
+        textes: &[&str],
+        assez: impl Fn() -> bool + Sync,
+    ) -> Result<Vec<Option<Result<Vecteur, String>>>, String> {
+        let sens = self.charge(chemin)?;
+        let calculer = |texte: &&str| (!assez()).then(|| sens.vecteur(texte));
+        let fond = self.fond.get_or_init(|| {
+            let coeurs = std::thread::available_parallelism().map_or(1, usize::from);
+            let fils = ThreadPoolBuilder::new()
+                .num_threads((coeurs / 2).max(1))
+                .thread_name(|_| "binome-sens".into())
+                .start_handler(|_| super::ouvrier::passer_apres_les_autres());
+            fils.build().ok()
+        });
+        Ok(match fond {
+            Some(fond) => fond.install(|| textes.par_iter().map(calculer).collect()),
+            None => textes.iter().map(calculer).collect(),
+        })
     }
 
-    fn vecteur(&self, chemin: &Path, texte: &str) -> Result<Vecteur, String> {
+    /// Le modèle de ce dossier, chargé s'il ne l'est pas.
+    fn charge(&self, chemin: &Path) -> Result<Arc<dyn Sens>, String> {
         let mut charge = verrou(&self.charge);
-        if charge.as_ref().is_none_or(|c| c.chemin != chemin) {
-            let charger = Arc::clone(&self.charger.read().unwrap_or_else(|e| e.into_inner()));
-            // Jamais deux modèles à la fois en mémoire.
-            *charge = None;
-            let sens = charger(chemin)?;
-            *charge = Some(Charge {
-                chemin: chemin.to_path_buf(),
-                sens,
-                dernier: Instant::now(),
-            });
-            self.veiller();
+        if let Some(c) = charge.as_mut().filter(|c| c.chemin == chemin) {
+            c.dernier = Instant::now();
+            return Ok(Arc::clone(&c.sens));
         }
-        let c = charge.as_mut().expect("chargé juste avant");
-        let v = c.sens.vecteur(texte);
-        c.dernier = Instant::now();
-        v
+        let charger = Arc::clone(&self.charger.read().unwrap_or_else(|e| e.into_inner()));
+        // Jamais deux modèles à la fois en mémoire.
+        *charge = None;
+        let sens: Arc<dyn Sens> = charger(chemin)?.into();
+        *charge = Some(Charge {
+            chemin: chemin.to_path_buf(),
+            sens: Arc::clone(&sens),
+            dernier: Instant::now(),
+        });
+        self.veiller();
+        Ok(sens)
     }
 
     /// Le modèle n'est plus là : il quitte la mémoire.
     pub(crate) fn rendre(&self) {
-        *verrou(&self.charge) = None;
+        if verrou(&self.charge).take().is_some() {
+            rendre_au_systeme();
+        }
     }
 
     /// Un fil rend le modèle quand il ne sert plus, et finit avec lui.
@@ -165,6 +178,8 @@ impl MoteurSens {
                 attendre = repos.saturating_sub(c.dernier.elapsed());
                 if attendre.is_zero() {
                     *charge = None;
+                    drop(charge);
+                    rendre_au_systeme();
                     return;
                 }
             }
@@ -185,11 +200,12 @@ mod tests {
     use super::*;
     use binome_voix::catalogue;
     use std::fs;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct Compteur(Arc<AtomicUsize>);
 
     impl Sens for Compteur {
-        fn vecteur(&mut self, texte: &str) -> Result<Vecteur, String> {
+        fn vecteur(&self, texte: &str) -> Result<Vecteur, String> {
             self.0.fetch_add(1, Ordering::SeqCst);
             let mut v = vec![0.0; binome_connaissances::sens::DIMENSIONS];
             v[texte.len() % 7] = 1.0;
@@ -243,11 +259,15 @@ mod tests {
         assert!(!m.en_memoire());
         let a = Path::new("/a");
         let v = m.question(a, "x").unwrap();
-        assert_eq!(m.passage(a, "x").unwrap(), v);
+        let lus = m.passages(a, &["x", "xx"], || false).unwrap();
+        assert_eq!(lus.len(), 2);
+        assert_eq!(lus[0], Some(Ok(v.clone())));
+        assert!(matches!(&lus[1], Some(Ok(autre)) if *autre != v));
+        assert_eq!(m.passages(a, &["x"], || true).unwrap(), [None]);
         assert!(m.en_memoire());
         assert_eq!(charges.load(Ordering::SeqCst), 1);
         // Un autre dossier de modèles : un autre exemplaire à la place.
-        m.passage(Path::new("/b"), "x").unwrap();
+        m.passages(Path::new("/b"), &["x"], || false).unwrap();
         assert_eq!(charges.load(Ordering::SeqCst), 2);
         let debut = Instant::now();
         while m.en_memoire() {
@@ -264,6 +284,5 @@ mod tests {
             Err("illisible".into())
         );
         assert!(!m.en_memoire());
-        assert_eq!(m.presses.load(Ordering::SeqCst), 0);
     }
 }

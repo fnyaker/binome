@@ -39,6 +39,7 @@ Crate `binome-connaissances`, sans rien savoir du serveur : découper, indexer, 
 - **Suivre** : au démarrage du projet, puis à chaque changement (surveillance, canevas, fil), en tâche de
   fond, par lots, à basse priorité ; seuls les passages changés se recalculent (empreinte). Les vecteurs
   se calculent après les mots : la recherche répond tout de suite, le sens arrive ensuite.
+  Les passages se calculent sur la moitié des cœurs, au plus ; une question ne les attend pas.
   Le modèle quitte la mémoire après 5 minutes sans travail.
 - **PDF** : leur texte se lit dans un autre processus (`binome texte-pdf`), borné en mémoire (2 Gio) et en temps
   (60 s) ; un PDF piégé est écarté, dit, et n'arrête rien. Un document de bureau se lit une fois converti.
