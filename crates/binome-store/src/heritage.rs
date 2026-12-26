@@ -10,8 +10,8 @@ use crate::permissions::Famille;
 use crate::reseau::NetworkMode;
 use crate::secours::Secours;
 use crate::settings::{
-    ContainerPref, Knowledge, KnowledgeModel, PreviewTests, Settings, VoiceBusy, VoiceEngine,
-    VoiceSensitivity, WriteMode,
+    ContainerPref, Knowledge, KnowledgeModel, PreviewTests, Settings, Speech, VoiceBusy,
+    VoiceEngine, VoiceSensitivity, WriteMode,
 };
 pub use binome_core::cartes::CardNetwork;
 
@@ -281,6 +281,18 @@ pub struct Overrides {
     pub voice_busy: Option<VoiceBusy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice_sensitivity: Option<VoiceSensitivity>,
+    /// Lire à voix haute (voir `docs/lecture.md`) ; un agent a sa voix.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speech: Option<Speech>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speech_voice: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speech_speed: Option<u32>,
+    /// Projet seulement, comme `voice_reply`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speech_language: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_reply: Option<bool>,
     /// Réseau des cartes (projet seulement, voir `docs/cartes.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card_network: Option<CardNetwork>,
@@ -391,6 +403,11 @@ pub struct Effective {
     pub voice_condenser: String,
     pub voice_busy: VoiceBusy,
     pub voice_sensitivity: VoiceSensitivity,
+    pub speech: Speech,
+    pub speech_voice: String,
+    pub speech_speed: u32,
+    pub speech_language: String,
+    pub voice_reply: bool,
     pub card_network: CardNetwork,
     pub card_history: bool,
     pub drop_folder: String,
@@ -572,6 +589,20 @@ impl Settings {
             voice_condenser: value(&self.voice_condenser, &project.voice_condenser, None),
             voice_busy: value(&self.voice_busy, &project.voice_busy, None),
             voice_sensitivity: value(&self.voice_sensitivity, &project.voice_sensitivity, None),
+            // Une voix ou une vitesse à chacun : on reconnaît qui parle.
+            speech: value(&self.speech, &project.speech, agent.map(|a| &a.speech)),
+            speech_voice: value(
+                &self.speech_voice,
+                &project.speech_voice,
+                agent.map(|a| &a.speech_voice),
+            ),
+            speech_speed: value(
+                &self.speech_speed,
+                &project.speech_speed,
+                agent.map(|a| &a.speech_speed),
+            ),
+            speech_language: value(&self.speech_language, &project.speech_language, None),
+            voice_reply: value(&self.voice_reply, &project.voice_reply, None),
             // Les cartes sont celles du projet, pas d'un agent.
             card_network: value(&self.card_network, &project.card_network, None),
             card_history: value(&self.card_history, &project.card_history, None),
@@ -632,6 +663,8 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("voiceCondenser", o.voice_condenser.is_some()),
         ("voiceBusy", o.voice_busy.is_some()),
         ("voiceSensitivity", o.voice_sensitivity.is_some()),
+        ("speechLanguage", o.speech_language.is_some()),
+        ("voiceReply", o.voice_reply.is_some()),
         ("cardNetwork", o.card_network.is_some()),
         ("cardHistory", o.card_history.is_some()),
         ("dropFolder", o.drop_folder.is_some()),
@@ -675,6 +708,15 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
     }
     if let Some(c) = &o.voice_condenser {
         crate::settings::validate_condenser(c)?;
+    }
+    if let Some(v) = &o.speech_voice {
+        crate::settings::validate_voice_model(v)?;
+    }
+    if let Some(n) = o.speech_speed {
+        crate::settings::validate_speech_speed(n)?;
+    }
+    if let Some(l) = &o.speech_language {
+        crate::settings::validate_language(l)?;
     }
     crate::contexte::validate(o.context_max, o.compact_at)?;
     crate::secours::validate_remplaces(o)?;
@@ -1530,6 +1572,56 @@ mod tests {
                 "voiceLanguage": "en", "voiceAutoSend": false
             })
         );
+    }
+
+    #[test]
+    fn la_lecture_se_regle_jusqu_a_l_agent() {
+        let s = Settings::default();
+        let o = |v: serde_json::Value| serde_json::from_value::<Overrides>(v).unwrap();
+        let projet = o(serde_json::json!({
+            "speech": "auto", "speechVoice": "st:m1", "speechSpeed": 120,
+            "speechLanguage": "fr", "voiceReply": true,
+        }));
+        assert_eq!(validate_overrides(&projet, false), Ok(()));
+        let e = s.effective(&projet, None);
+        assert_eq!((e.speech, e.speech_speed), (Speech::Auto, 120));
+        assert_eq!(
+            (e.speech_voice.as_str(), e.speech_language.as_str()),
+            ("st:m1", "fr")
+        );
+        assert!(e.voice_reply);
+        let agent = o(serde_json::json!({
+            "speech": "off", "speechVoice": "st:f2", "speechSpeed": 80,
+        }));
+        assert_eq!(validate_overrides(&agent, true), Ok(()));
+        let e = s.effective(&projet, Some(&agent));
+        assert_eq!((e.speech, e.speech_speed), (Speech::Off, 80));
+        assert_eq!(
+            (e.speech_voice.as_str(), e.speech_language.as_str()),
+            ("st:f2", "fr")
+        );
+        for (cle, valeur) in [
+            ("speechLanguage", serde_json::json!("fr")),
+            ("voiceReply", serde_json::json!(true)),
+        ] {
+            let a = o(serde_json::json!({ cle: valeur }));
+            assert_eq!(
+                validate_overrides(&a, true),
+                Err(format!("le réglage {cle} n'existe pas pour un agent"))
+            );
+            // L'agent n'y a pas de mot.
+            assert_eq!(s.effective(&projet, Some(&a)), s.effective(&projet, None));
+        }
+        for faux in [
+            serde_json::json!({ "speechVoice": "É" }),
+            serde_json::json!({ "speechSpeed": 0 }),
+            serde_json::json!({ "speechLanguage": "français" }),
+        ] {
+            assert!(
+                validate_overrides(&o(faux.clone()), false).is_err(),
+                "{faux}"
+            );
+        }
     }
 
     #[test]
