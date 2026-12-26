@@ -16,7 +16,7 @@ pub use doc::{Recu, completer, installer, posees, recu, retenir};
 pub use livres::livres;
 
 use crate::modeles::{
-    self, CarteDeModele, Contenu, Modele, Niveau, Plan, SousCanevas, identifiant,
+    self, CadreDeModele, CarteDeModele, Contenu, Modele, Niveau, Plan, SousCanevas, identifiant,
 };
 
 /// Un nom fait 60 caractères au plus, une description 500, la consigne d'un
@@ -125,6 +125,9 @@ fn mesurer(c: &Contenu, profondeur: usize) -> Result<usize, String> {
             return Err("Un sous-canevas a un nom.".into());
         }
         n += mesurer(&s.contenu, profondeur + 1)?;
+    }
+    for cadre in &c.cadres {
+        n += 1 + mesurer(&cadre.contenu, profondeur)?;
     }
     Ok(n)
 }
@@ -279,7 +282,7 @@ impl ModeleDeProjet {
     }
 }
 
-/// Deux noms de canevas qui n'en font qu'un.
+/// Deux noms de canevas (ou de cadres) qui n'en font qu'un.
 fn meme_nom(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
 }
@@ -303,8 +306,8 @@ fn en_plus<'a, T, U>(la: &[U], voulus: &'a [T], pareils: impl Fn(&U, &T) -> bool
         .collect()
 }
 
-/// Ajoute un contenu à un autre : deux sous-canevas du même nom n'en font
-/// qu'un, une carte ou une note déjà là n'est pas répétée.
+/// Ajoute un contenu à un autre : deux sous-canevas du même nom, ou deux cadres
+/// du même titre, n'en font qu'un ; une carte ou une note déjà là n'est pas répétée.
 fn fusionner(dans: &mut Contenu, de: &Contenu) {
     let notes = en_plus(&dans.notes, &de.notes, |a, b| a == b);
     let cartes = en_plus(&dans.cartes, &de.cartes, meme_carte);
@@ -326,6 +329,20 @@ fn fusionner(dans: &mut Contenu, de: &Contenu) {
             }
         };
         fusionner(&mut dans.canevas[i].contenu, &s.contenu);
+    }
+    for c in &de.cadres {
+        let la = dans
+            .cadres
+            .iter()
+            .position(|x| meme_nom(&x.titre, &c.titre));
+        let i = la.unwrap_or_else(|| {
+            dans.cadres.push(CadreDeModele {
+                contenu: Contenu::default(),
+                ..c.clone()
+            });
+            dans.cadres.len() - 1
+        });
+        fusionner(&mut dans.cadres[i].contenu, &c.contenu);
     }
 }
 

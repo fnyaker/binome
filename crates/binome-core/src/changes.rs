@@ -120,6 +120,8 @@ pub struct Change {
     pub text: bool,
     /// L'élément a changé de canevas.
     pub canvas: bool,
+    /// L'humain l'a mis dans un cadre, ou l'en a sorti.
+    pub frame: bool,
     /// Le nom du canevas où il est (où il était s'il est supprimé).
     pub canvas_name: String,
     /// Le nom du canevas qu'il a quitté, s'il a changé de canevas.
@@ -194,6 +196,7 @@ pub fn human_changes(
                     resized: false,
                     text: false,
                     canvas: false,
+                    frame: false,
                     canvas_name,
                     from_canvas_name: None,
                 }
@@ -207,6 +210,7 @@ pub fn human_changes(
                 resized: false,
                 text: false,
                 canvas: false,
+                frame: false,
                 from_canvas_name: None,
             },
             (Some(before), Some(after)) => {
@@ -215,7 +219,9 @@ pub fn human_changes(
                 let resized = wrote(&["w", "h"]) && (before.w != after.w || before.h != after.h);
                 let text = wrote(&["text"]) && before.text != after.text;
                 let canvas = wrote(&["canvas"]) && before.canvas != after.canvas;
-                if !(moved || resized || text || canvas) {
+                // Un cadre effacé rend son contenu sans qu'on y touche.
+                let frame = wrote(&["cadre"]) && before.cadre != after.cadre;
+                if !(moved || resized || text || canvas || frame) {
                     continue;
                 }
                 Change {
@@ -228,6 +234,7 @@ pub fn human_changes(
                     resized,
                     text,
                     canvas,
+                    frame,
                 }
             }
         };
@@ -284,11 +291,11 @@ pub fn describe(changes: &[Change]) -> String {
 /// La ligne d'un élément changé.
 fn line(c: &Change) -> String {
     let e = c.latest();
-    let portal = e.kind == kind::PORTAL;
-    let (what, ending) = if portal {
-        ("portail", "")
-    } else {
-        ("note", "e")
+    let titled = e.kind == kind::PORTAL || e.kind == kind::CADRE;
+    let (what, ending) = match e.kind.as_str() {
+        kind::PORTAL => ("portail", ""),
+        kind::CADRE => ("cadre", ""),
+        _ => ("note", "e"),
     };
     match (&c.before, &c.after) {
         (None, Some(a)) => format!(
@@ -327,9 +334,15 @@ fn line(c: &Change) -> String {
                     whole(a.h)
                 ));
             }
+            if c.frame {
+                parts.push(match &a.cadre {
+                    Some(id) => format!("mis{ending} dans le cadre {id}"),
+                    None => format!("sorti{ending} de son cadre"),
+                });
+            }
             if c.text {
                 parts.push(
-                    if portal {
+                    if titled {
                         "titre modifié"
                     } else {
                         "texte modifié"
@@ -679,6 +692,43 @@ mod tests {
                  - portail {portal} : déplacé de (0, 0) à (0, 10), redimensionné de 200×120 à 250×120"
             )
         );
+    }
+
+    #[test]
+    fn what_the_human_does_with_frames_is_told() {
+        let (moteur, humain) = pair();
+        let a = note(&moteur, 0.0, "a");
+        let b = note(&moteur, 1000.0, "b");
+        let c = note(&moteur, 2000.0, "c");
+        let f = crate::cadres::creer(&moteur, schema::ROOT_CANVAS, "F", &[b.clone(), c.clone()])
+            .unwrap();
+        moteur.commit();
+        let point = moteur.oplog_frontiers();
+        sync(&moteur, &humain);
+        ops::set_element_text(&humain, &f, "G").unwrap();
+        crate::cadres::ajouter(&humain, &f, std::slice::from_ref(&a)).unwrap();
+        crate::cadres::retirer(&humain, std::slice::from_ref(&b)).unwrap();
+        ops::resize_element(&humain, &f, 1300.0, 400.0).unwrap();
+        humain.commit();
+        sync(&humain, &moteur);
+        let changes = human_changes(&moteur, &point, &engine).unwrap();
+        assert_eq!(
+            describe(&changes),
+            format!(
+                "Canevas « Canevas principal » (id root) :\n\
+                 - cadre {f} : redimensionné de 1268×232 à 1300×400, titre modifié\n  avant : « F »\n  après : « G »\n\
+                 - note {b} : sortie de son cadre\n\
+                 - note {a} : déplacée de (0, 0) à (1000, 164), mise dans le cadre {f}"
+            )
+        );
+        // Effacé, il rend son contenu : seule sa suppression est un changement.
+        let point = moteur.oplog_frontiers();
+        ops::delete_element(&humain, &f).unwrap();
+        humain.commit();
+        sync(&humain, &moteur);
+        let changes = human_changes(&moteur, &point, &engine).unwrap();
+        assert_eq!(changes.len(), 1);
+        assert!(describe(&changes).ends_with(&format!("- cadre {f} supprimé : « G »")));
     }
 
     #[test]

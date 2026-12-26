@@ -61,7 +61,7 @@ pub fn contenu(doc: &LoroDoc, id: &str) -> Vec<ElementInfo> {
 }
 
 /// Fait entrer un élément dans un cadre, ou l'en sort (`None`).
-fn mettre(doc: &LoroDoc, id: &str, cadre: Option<&str>) -> Result<()> {
+pub(crate) fn mettre(doc: &LoroDoc, id: &str, cadre: Option<&str>) -> Result<()> {
     let e = ops::element(doc, id)?;
     if string_of(&e, CADRE).as_deref() == cadre {
         return Ok(());

@@ -7,7 +7,8 @@ use serde_json::{Map, Value, json};
 
 use super::{Contenu, Modele, Niveau, empreinte, reprendre, verifier};
 use crate::cartes::{self, Carte, Code, Manifest};
-use crate::{CoreError, Result, ops, schema};
+use crate::schema::{self, kind};
+use crate::{CoreError, Result, cadres, ops};
 
 /// Ce qu'une carte garde de son modèle.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,20 +154,36 @@ fn ranger(tailles: &[(f64, f64)], (x, y): (f64, f64)) -> (Places, (f64, f64)) {
     (places, prise)
 }
 
-/// Les places d'un contenu posé en `(x, y)` : ses notes et ses sous-canevas,
-/// ses cartes (de ces tailles) dessous ; et la place prise en tout.
-fn placer(
-    contenu: &Contenu,
-    cartes: &[(f64, f64)],
-    (x, y): (f64, f64),
-) -> (Places, Places, (f64, f64)) {
-    let tuiles = vec![NOTE; contenu.notes.len() + contenu.canevas.len()];
-    let (dessus, prise) = ranger(&tuiles, (x, y));
-    let entre = if dessus.is_empty() { 0.0 } else { ECART };
-    let (dessous, prise2) = ranger(cartes, (x, y + prise.1 + entre));
-    let entre = if dessous.is_empty() { 0.0 } else { entre };
-    let tout = (prise.0.max(prise2.0), prise.1 + entre + prise2.1);
-    (dessus, dessous, tout)
+/// Les places de bandes d'éléments de ces tailles, chacune en rangées sous la
+/// précédente ; et la place prise en tout.
+fn placer<const N: usize>(bandes: [&[(f64, f64)]; N]) -> ([Places; N], (f64, f64)) {
+    let (mut largeur, mut hauteur) = (0.0_f64, 0.0_f64);
+    let places = bandes.map(|tailles| {
+        if tailles.is_empty() {
+            return Places::new();
+        }
+        let y = if hauteur > 0.0 { hauteur + ECART } else { 0.0 };
+        let (places, prise) = ranger(tailles, (0.0, y));
+        (largeur, hauteur) = (largeur.max(prise.0), y + prise.1);
+        places
+    });
+    (places, (largeur, hauteur))
+}
+
+/// La taille des notes et des sous-canevas d'un contenu, en première bande.
+fn tuiles(contenu: &Contenu) -> Vec<(f64, f64)> {
+    vec![NOTE; contenu.notes.len() + contenu.canevas.len()]
+}
+
+/// La taille d'un cadre dont le contenu prend cette place.
+fn taille_du_cadre((w, h): (f64, f64)) -> (f64, f64) {
+    if w == 0.0 {
+        return cadres::VIDE;
+    }
+    (
+        w + 2.0 * cadres::MARGE,
+        h + cadres::TETE + 2.0 * cadres::MARGE,
+    )
 }
 
 /// La place que prend sur un canevas le contenu d'un modèle (voir [`poser`]).
@@ -176,7 +193,12 @@ fn emprise(contenu: &Contenu, modeles: &[Modele]) -> (f64, f64) {
         Some((m.largeur, m.hauteur))
     };
     let cartes: Vec<_> = contenu.cartes.iter().filter_map(taille).collect();
-    placer(contenu, &cartes, (0.0, 0.0)).2
+    let cadres: Vec<_> = contenu
+        .cadres
+        .iter()
+        .map(|c| taille_du_cadre(emprise(&c.contenu, modeles)))
+        .collect();
+    placer([&tuiles(contenu), &cartes, &cadres]).1
 }
 
 impl Modele {
@@ -191,8 +213,8 @@ impl Modele {
 }
 
 /// Pose le contenu d'un modèle de canevas à partir de `(x, y)` : les notes et
-/// les sous-canevas en rangées, les cartes dessous. Tout est vérifié avant
-/// d'écrire. Rend les ids des éléments posés.
+/// les sous-canevas en rangées, les cartes puis les cadres dessous. Tout est
+/// vérifié avant d'écrire. Rend les ids des éléments posés.
 pub fn creer_canevas(
     doc: &LoroDoc,
     canevas: &str,
@@ -222,6 +244,7 @@ pub enum Genre {
     Note,
     Carte,
     Canevas,
+    Cadre,
 }
 
 /// Un élément d'un [`Plan`], à sa place.
@@ -232,12 +255,17 @@ pub struct Boite {
     pub w: f64,
     pub h: f64,
     pub genre: Genre,
-    /// Le texte de la note, le titre de la carte, le nom du sous-canevas.
+    /// Le texte de la note, le titre de la carte ou du cadre, le nom du
+    /// sous-canevas.
     pub titre: String,
     /// L'id du modèle d'une carte.
     pub modele: Option<String>,
-    /// Le contenu d'un sous-canevas.
+    /// Le contenu d'un sous-canevas, ou celui d'un cadre : le coin de ce plan
+    /// est alors à [`cadres::MARGE`] de ses bords, sous son titre.
     pub plan: Option<Plan>,
+    /// Un cadre plié.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub plie: bool,
 }
 
 /// Les places d'un contenu, le coin en (0, 0) : celles où [`creer_canevas`]
@@ -246,7 +274,8 @@ pub struct Boite {
 pub struct Plan {
     pub largeur: f64,
     pub hauteur: f64,
-    /// Les notes, les sous-canevas, puis les cartes, dans l'ordre du contenu.
+    /// Les notes, les sous-canevas, les cartes puis les cadres, dans l'ordre du
+    /// contenu.
     pub boites: Vec<Boite>,
 }
 
@@ -258,7 +287,19 @@ pub fn plan(contenu: &Contenu, modeles: &[(Niveau, Modele)]) -> std::result::Res
         .iter()
         .map(|c| copie_de(c, modeles).map(|m| m.taille()))
         .collect::<std::result::Result<Vec<_>, _>>()?;
-    let (dessus, dessous, (largeur, hauteur)) = placer(contenu, &tailles, (0.0, 0.0));
+    let mut dedans = Vec::new();
+    for c in &contenu.cadres {
+        if !c.contenu.cadres.is_empty() {
+            return Err("Un cadre n'entre pas dans un autre cadre.".into());
+        }
+        dedans.push(plan(&c.contenu, modeles)?);
+    }
+    let tailles_cadres: Vec<_> = dedans
+        .iter()
+        .map(|p| taille_du_cadre((p.largeur, p.hauteur)))
+        .collect();
+    let ([dessus, dessous, au_fond], (largeur, hauteur)) =
+        placer([&tuiles(contenu), &tailles, &tailles_cadres]);
     let boite = |(x, y): (f64, f64), (w, h), genre, titre: &str| Boite {
         x,
         y,
@@ -268,6 +309,7 @@ pub fn plan(contenu: &Contenu, modeles: &[(Niveau, Modele)]) -> std::result::Res
         titre: titre.into(),
         modele: None,
         plan: None,
+        plie: false,
     };
     let (notes, portails) = dessus.split_at(contenu.notes.len());
     let mut boites: Vec<Boite> = notes
@@ -285,6 +327,18 @@ pub fn plan(contenu: &Contenu, modeles: &[(Niveau, Modele)]) -> std::result::Res
         boites.push(Boite {
             modele: Some(c.modele.clone()),
             ..boite(*p, taille, Genre::Carte, &c.titre)
+        });
+    }
+    for (((p, taille), plan), c) in au_fond
+        .iter()
+        .zip(tailles_cadres)
+        .zip(dedans)
+        .zip(&contenu.cadres)
+    {
+        boites.push(Boite {
+            plan: Some(plan),
+            plie: c.plie,
+            ..boite(*p, taille, Genre::Cadre, &c.titre)
         });
     }
     Ok(Plan {
@@ -305,7 +359,8 @@ fn poser(
     createur: Option<&str>,
 ) -> Result<Vec<String>> {
     let (notes, reste) = plan.boites.split_at(contenu.notes.len());
-    let (portails, cartes) = reste.split_at(contenu.canevas.len());
+    let (portails, reste) = reste.split_at(contenu.canevas.len());
+    let (cartes, cadres) = reste.split_at(contenu.cartes.len());
     let mut ids = Vec::new();
     for b in notes {
         ids.push(ops::create_note(
@@ -331,6 +386,19 @@ fn poser(
         for (cle, valeur) in &c.etat {
             cartes::ecrire_etat(doc, &id, cle, Some(valeur))?;
         }
+        ids.push(id);
+    }
+    for (b, c) in cadres.iter().zip(&contenu.cadres) {
+        let (x, y) = (dx + b.x, dy + b.y);
+        let id = ops::create_element(doc, canevas, kind::CADRE, x, y, b.w, b.h, &b.titre)?;
+        if let Some(plan) = &b.plan {
+            let coin = (x + cadres::MARGE, y + cadres::TETE + cadres::MARGE);
+            for e in poser(doc, canevas, coin, &c.contenu, plan, modeles, createur)? {
+                cadres::mettre(doc, &e, Some(&id))?;
+                ids.push(e);
+            }
+        }
+        cadres::plier(doc, &id, c.plie)?;
         ids.push(id);
     }
     Ok(ids)

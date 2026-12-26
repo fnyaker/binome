@@ -252,6 +252,10 @@ pub(crate) fn decrire_contenu(c: &Contenu, retrait: &str) -> String {
         texte.push_str(&format!("{retrait}- sous-canevas « {} »\n", s.nom));
         texte.push_str(&decrire_contenu(&s.contenu, &format!("{retrait}  ")));
     }
+    for cadre in &c.cadres {
+        texte.push_str(&format!("{retrait}- cadre « {} »\n", cadre.titre));
+        texte.push_str(&decrire_contenu(&cadre.contenu, &format!("{retrait}  ")));
+    }
     texte
 }
 

@@ -86,6 +86,7 @@ fn relu(doc: &LoroDoc, canevas: &str, attendu: &Plan) {
         let genre = match e.kind.as_str() {
             "note" => Genre::Note,
             "carte" => Genre::Carte,
+            "cadre" => Genre::Cadre,
             _ => Genre::Canevas,
         };
         assert_eq!(genre, b.genre);
@@ -895,4 +896,179 @@ fn a_canvas_without_a_name_gets_one() {
         (garde.options[0].id.as_str(), garde.options[0].nom.as_str()),
         ("canevas", "Canevas")
     );
+}
+
+// --- Les cadres ----------------------------------------------------------------
+
+/// Un modèle dont le contenu a un cadre, et une option qui le complète.
+fn encadre() -> Value {
+    let mut v = petit();
+    v["contenu"]["cadres"] = json!([{ "titre": "Idées", "plie": true, "contenu": {
+        "notes": ["Un"], "cartes": [{ "modele": "maison", "titre": "M" }] } }]);
+    v["options"][1]["contenu"] = json!({ "cadres": [
+        { "titre": " idées ", "contenu": { "notes": ["Un", "Deux"],
+          "canevas": [{ "nom": "Fond", "contenu": { "notes": ["Loin"] } }] } },
+        { "titre": "Vide" }] });
+    v
+}
+
+#[test]
+fn a_model_poses_its_frames_with_their_content() {
+    let m = lu(encadre());
+    assert_eq!(lu(json!(m)), m);
+    let c = m.composer(&textes(&["z"]), true).contenu;
+    let cadres: Vec<_> = c
+        .cadres
+        .iter()
+        .map(|x| (x.titre.as_str(), x.plie))
+        .collect();
+    assert_eq!(cadres, [("Idées", true), ("Vide", false)]);
+    assert_eq!(c.cadres[0].contenu.notes, ["Un", "Deux"]);
+    let doc = projet();
+    let ids = poser(&doc, &m, &textes(&["z"]), true);
+    // La note, le tableau ; le cadre et ses quatre ; le cadre vide.
+    assert_eq!(ids.len(), 8);
+    let la = elements_in_reading_order(&doc, ROOT_CANVAS);
+    let e = |titre: &str| la.iter().find(|e| e.text == titre).unwrap();
+    let cadre = e("Idées");
+    assert_eq!((cadre.kind.as_str(), cadre.plie), ("cadre", true));
+    let dedans: Vec<_> = la
+        .iter()
+        .filter(|x| x.cadre.as_ref() == Some(&cadre.id))
+        .collect();
+    let titres: Vec<_> = dedans.iter().map(|x| x.text.as_str()).collect();
+    assert_eq!(titres, ["Un", "Deux", "Fond", "M"]);
+    assert_eq!(
+        (e("But").cadre.as_ref(), e("Vide").cadre.as_ref()),
+        (None, None)
+    );
+    // Serré autour de son contenu, et rien ne se touche hors du cadre.
+    crate::cadres::ajuster(&doc, &cadre.id).unwrap();
+    let serre = ops::element_info(&doc, &cadre.id).unwrap();
+    // Un portail est 20 pixels moins large que sa place.
+    assert_eq!((serre.x, serre.y, serre.w + 20.0, serre.h), cadre.boite());
+    assert_eq!((e("Vide").w, e("Vide").h), crate::cadres::VIDE);
+    let libres: Vec<_> = la.iter().filter(|x| x.cadre.is_none()).collect();
+    assert_eq!(libres.len(), 4);
+    for (i, a) in libres.iter().enumerate() {
+        for b in &libres[..i] {
+            assert!(!crate::places::se_touchent(a.boite(), b.boite(), 40.0));
+        }
+    }
+    // L'aperçu montre la même chose.
+    let plan = m.apercu(&textes(&["z"])).unwrap();
+    let b = plan.boites.iter().find(|b| b.titre == "Idées").unwrap();
+    assert_eq!(
+        (b.genre, b.plie, b.w, b.h),
+        (Genre::Cadre, true, cadre.w, cadre.h)
+    );
+    assert_eq!(b.plan.as_ref().unwrap().boites.len(), 4);
+    assert_eq!(json!(b)["plie"], true);
+    assert_eq!(json!(plan.boites[0]).get("plie"), None);
+}
+
+#[test]
+fn what_a_frame_lacks_comes_in_a_new_one() {
+    let m = lu(encadre());
+    let doc = projet();
+    poser(&doc, &m, &textes(&["z"]), true);
+    assert!(poser(&doc, &m, &textes(&["z"]), true).is_empty());
+    let la = elements_in_reading_order(&doc, ROOT_CANVAS);
+    let e = |titre: &str| la.iter().find(|e| e.text == titre).unwrap();
+    ops::delete_element(&doc, &e("Un").id).unwrap();
+    // Le sous-canevas du cadre est là : il se complète sur place.
+    let fond = e("Fond").target.clone().unwrap();
+    let loin = ops::elements_of(&doc, &fond).remove(0);
+    ops::delete_element(&doc, &loin).unwrap();
+    // Rangée dans un autre cadre, une note libre n'est pas répétée.
+    crate::cadres::ajouter(&doc, &e("Vide").id, &[e("But").id.clone()]).unwrap();
+    let ids = poser(&doc, &m, &textes(&["z"]), true);
+    let poses: Vec<_> = ids
+        .iter()
+        .map(|i| ops::element_info(&doc, i).unwrap())
+        .collect();
+    let titres: Vec<_> = poses.iter().map(|e| e.text.as_str()).collect();
+    assert_eq!(titres, ["Un", "Idées", "Loin"]);
+    assert_eq!(poses[0].cadre, Some(poses[1].id.clone()));
+    assert_ne!(poses[1].id, e("Idées").id);
+}
+
+#[test]
+fn frames_are_checked_and_counted_like_the_rest() {
+    let refus = |f: &dyn Fn(&mut Value)| {
+        let mut v = encadre();
+        f(&mut v);
+        ModeleDeProjet::lire(&v).unwrap_err()
+    };
+    assert_eq!(
+        refus(&|m| m["contenu"]["cadres"][0]["contenu"]["cadres"] = json!([{ "titre": "X" }])),
+        "Un cadre n'entre pas dans un autre cadre."
+    );
+    let nom = "Un sous-canevas a un nom.";
+    let sans = json!([{ "nom": "" }]);
+    assert_eq!(
+        refus(&|m| m["contenu"]["cadres"][0]["contenu"]["canevas"] = sans.clone()),
+        nom
+    );
+    // 1 carte, 1 cadre et ses 2 ; 2 cadres, 3 et 1 ; et les 8 de `petit`.
+    let mut v = encadre();
+    v["contenu"]["notes"] = json!(vec!["x"; 982]);
+    lu(v.clone());
+    v["contenu"]["notes"] = json!(vec!["x"; 983]);
+    assert_eq!(
+        ModeleDeProjet::lire(&v).unwrap_err(),
+        "Un modèle de projet pose 1000 éléments au plus."
+    );
+    // Une carte faite maison employée dans un cadre entre dans le projet, sous
+    // un autre nom si le sien est pris.
+    let m = lu(encadre());
+    let doc = projet();
+    let autre = Modele {
+        html: "autre".into(),
+        ..m.modeles[0].clone()
+    };
+    modeles::enregistrer(&doc, &autre).unwrap();
+    poser(&doc, &m, &[], true);
+    let la = elements_in_reading_order(&doc, ROOT_CANVAS);
+    let carte = la.iter().find(|e| e.text == "M").unwrap();
+    assert_eq!(modeles::lien(&doc, &carte.id).unwrap().id, "maison-2");
+}
+
+#[test]
+fn a_kept_project_keeps_its_frames() {
+    let doc = projet();
+    poser(&doc, &lu(encadre()), &textes(&["a", "z"]), true);
+    let garde = capturer(&doc, &vus(&doc), &TITRE, false).unwrap();
+    // Le sous-canevas du cadre y reste ; « Atelier », libre, est une option.
+    let options: Vec<_> = garde.options.iter().map(|o| o.nom.as_str()).collect();
+    assert_eq!(options, ["Atelier"]);
+    let c = &garde.contenu;
+    assert_eq!(c.notes, ["But"]);
+    let cadres: Vec<_> = c
+        .cadres
+        .iter()
+        .map(|x| (x.titre.as_str(), x.plie))
+        .collect();
+    assert_eq!(cadres, [("Idées", true), ("Vide", false)]);
+    let idees = &c.cadres[0].contenu;
+    assert_eq!(idees.notes, ["Un", "Deux"]);
+    assert_eq!(idees.cartes[0].titre, "M");
+    assert_eq!(idees.canevas[0].contenu.notes, ["Loin"]);
+    // Reposé ailleurs, le même projet.
+    let doc2 = projet();
+    poser(&doc2, &garde, &textes(&["atelier"]), true);
+    let vu = |d: &LoroDoc| {
+        let la = elements_in_reading_order(d, ROOT_CANVAS);
+        let nom = |c: &Option<String>| {
+            c.as_ref()
+                .map(|c| la.iter().find(|e| e.id == *c).unwrap().text.clone())
+        };
+        let mut l: Vec<_> = la
+            .iter()
+            .map(|e| (e.text.clone(), nom(&e.cadre), e.plie))
+            .collect();
+        l.sort();
+        l
+    };
+    assert_eq!(vu(&doc2), vu(&doc));
 }

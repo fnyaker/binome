@@ -97,6 +97,20 @@ pub struct Contenu {
     pub cartes: Vec<CarteDeModele>,
     #[serde(default)]
     pub canevas: Vec<SousCanevas>,
+    /// Sous le reste ; un cadre n'en contient pas d'autre.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cadres: Vec<CadreDeModele>,
+}
+
+/// Un cadre et ce qu'il groupe (voir `docs/reperes.md` § 3).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CadreDeModele {
+    pub titre: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plie: bool,
+    #[serde(default)]
+    pub contenu: Contenu,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
