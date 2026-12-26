@@ -137,6 +137,8 @@ export default function Canvas(props: {
       () => props.canvasId,
       (id, prev) => {
         if (prev) garderVue(sync.projectId, prev, cam());
+        // Une note écrite avant ne reprend pas le focus quand on revient à son canevas.
+        setFocusId(null);
         setCam(vueGardee(sync.projectId, id) ?? premiere());
         props.onSelect(null);
         reduire();

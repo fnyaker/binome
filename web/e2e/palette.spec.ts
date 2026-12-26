@@ -41,6 +41,7 @@ async function ouvrir(page: Page, saisie = "") {
 
 async function note(page: Page, texte: string) {
   await page.getByRole("button", { name: "+ Note" }).click();
+  await expect(page.locator(".element.note.selected textarea")).toBeFocused();
   await page.keyboard.type(texte);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
