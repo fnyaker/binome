@@ -18,6 +18,8 @@ export interface Rubrique {
   nom: string;
   icone: NomIcone;
   reglages: ReglageCite[];
+  /** Rien ne s'y enregistre tout seul : un bouton le fait. */
+  bouton?: boolean;
 }
 
 const ACCES: ReglageCite = { nom: "Accès depuis un téléphone", mots: "tailscale certificat qr associer appareil https distant" };
@@ -195,6 +197,7 @@ export const RUBRIQUES_PROJET: Rubrique[] = [
     id: "modele",
     nom: "Modèle de projet",
     icone: "modele",
+    bouton: true,
     reglages: [{ nom: "Garder comme modèle de projet", mots: "réutiliser enregistrer gabarit copier" }],
   },
   {

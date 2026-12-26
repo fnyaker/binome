@@ -213,6 +213,7 @@ test("un projet se garde comme modèle, qui s'efface en deux clics", async ({ pa
   await dansProjet(page, "Station météo");
   const r = await reglagesProjet(page, "Modèle de projet");
   await expect(r.getByLabel("Nom du modèle")).toHaveValue("Station météo");
+  await expect(page.getByText("Enregistré automatiquement.")).toHaveCount(0);
   await r.getByLabel("Description").fill("  Capteurs et relevés. ");
   await r.getByRole("button", { name: "Garder ce projet" }).click();
   await expect(r.getByText("« Station météo » est gardé.")).toBeVisible();
