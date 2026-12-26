@@ -10,7 +10,7 @@ installé ni réparé tout seul.
 | Harness | trouvés, connectés, ou le message de leur échec |
 | Modèles | serveurs locaux qui répondent et leurs modèles ; modèle de la recherche par le sens |
 | Processeur graphique | la carte, le pilote NVIDIA, le calcul AMD, le droit de s'en servir |
-| Voix | ce que fait le micro ; téléchargements interrompus |
+| Voix | ce que fait le micro ; la voix qui lit les messages ; téléchargements interrompus |
 | Outils | Git, navigateur des agents, LibreOffice, outil de capture |
 | Système | trousseau des secrets, place sur le disque (problème sous 5 Gio) |
 

@@ -15,6 +15,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use binome_agents::container::{Runtime, RuntimeKind};
 use binome_agents::{detect, ecran};
+use binome_store::Speech;
 use binome_voix::catalogue::Usage;
 use binome_voix::gestionnaire::State as EtatModele;
 use binome_voix::{Action, Status};
@@ -170,6 +171,29 @@ fn voix(s: &Status) -> Vec<Point> {
     points
 }
 
+/// Ce qui lit les messages (voir `docs/lecture.md`).
+fn lecture(quand: Speech, voix: Option<String>) -> Point {
+    let nom = "Lecture à voix haute";
+    if quand == Speech::Off {
+        let faire = "Change-le dans Réglages, Voix, pour retrouver le bouton « Lire ».";
+        let cause = "Le réglage « Lire les messages » dit « jamais, sans bouton ».";
+        return Point::mal(VOIX, nom, Etat::Absent, ["Désactivée", cause, faire]);
+    }
+    match voix {
+        Some(v) => Point::bon(VOIX, nom, v),
+        None => Point::mal(
+            VOIX,
+            nom,
+            Etat::Absent,
+            [
+                "Aucune voix",
+                "La voix qui lit les messages n'est pas encore sur ce PC.",
+                "Installe-la dans Réglages, Voix, ou depuis le bouton « Lire » d'un message.",
+            ],
+        ),
+    }
+}
+
 /// La recherche par le sens (voir `docs/connaissances.md`).
 fn sens(s: &Status) -> Option<Point> {
     let modele = s.models.iter().find(|m| m.usage == Usage::Sens)?;
@@ -291,6 +315,9 @@ impl AppState {
         points.extend(sens(&statut));
         points.extend(regles::graphique(&cartes));
         points.extend(voix(&statut));
+        let lit = statut.voices.first();
+        let lit = lit.map(|v| format!("{}, {}", v.source, v.name));
+        points.push(lecture(statut.settings.speech, lit));
         points.extend(outils);
         points.push(trousseau);
         if let Ok(s) = rustix::fs::statvfs(self.store().root()) {
@@ -474,9 +501,12 @@ mod tests {
                 language: "fr".into(),
                 auto_send: false,
                 shortcut: String::new(),
+                speech: Default::default(),
+                reply: false,
             },
             tools: Vec::new(),
             models: models.into_iter().map(modele).collect(),
+            voices: Vec::new(),
             engines: Vec::new(),
             models_dir: PathBuf::new(),
             action,
@@ -543,6 +573,18 @@ mod tests {
                 ("B", "Téléchargement en échec", "réseau coupé"),
             ]
         );
+    }
+
+    #[test]
+    fn the_reading_voice_is_named_or_proposed() {
+        let dit = |quand, voix: Option<&str>| {
+            let p = lecture(quand, voix.map(Into::into));
+            (p.detail, p.cause.contains("pas encore sur ce PC"))
+        };
+        assert_eq!(dit(Speech::Button, None), ("Aucune voix".into(), true));
+        let claire = "Piper, Claire";
+        assert_eq!(dit(Speech::Auto, Some(claire)), (claire.into(), false));
+        assert_eq!(dit(Speech::Off, Some(claire)), ("Désactivée".into(), false));
     }
 
     #[test]
