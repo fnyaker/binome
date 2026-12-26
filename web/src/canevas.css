@@ -419,7 +419,7 @@ button.menu-ligne, label.menu-ligne {
   }
   & .dock button span { display: inline; }
   & .dock button .long { display: none; }
-  & .dock .ask-agent:not(:disabled) { color: var(--accent-ink); }
+  & .dock .ask-agent:not(:disabled), & .dock .ask-agent:not(:disabled):hover { background: none; color: var(--accent-ink); }
   & .dock .ask-agent:disabled { opacity: var(--disabled-opacity); }
   /* L'historique à gauche, le zoom à droite, au-dessus de la barre. */
   & .canevas-bas .commandes { position: absolute; bottom: calc(var(--dock-h) + var(--space-8)); z-index: var(--z-cursor); flex-direction: column; padding: 0; }

@@ -237,6 +237,11 @@ test.describe("sur un téléphone", () => {
       for (const [i, [gauche]] of bords.entries()) expect(gauche, `libellé ${i} à ${width} px`).toBeGreaterThanOrEqual(i ? bords[i - 1][1] : 0);
     }
     await barre.getByRole("button", { name: "Chercher" }).tap();
+    // Une carte choisie allume « Demander », sans pavé derrière le mot.
+    const demander = barre.locator(".ask-agent");
+    await expect(demander).toBeEnabled();
+    await demander.hover();
+    await expect(demander).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await page.locator(".barre-vues").getByRole("tab", { name: "Cartes" }).tap();
     await page.locator(".liste-cartes").getByText("Connaissances").first().tap();
     const choix = resultat(page, "Choix");
