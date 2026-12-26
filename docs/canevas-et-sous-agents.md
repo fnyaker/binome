@@ -169,7 +169,7 @@ le moteur ajoute :
 - toujours : « Le projet a un canevas infini : le canevas principal (id root)
   et des sous-canevas, reliés par des portails. Pour le lire : lister_canevas,
   lire_canevas (ids, positions, textes). Pour le modifier : ajouter_note,
-  modifier_element, supprimer_element, creer_sous_canevas. Les positions sont
+  modifier_element, supprimer_element, creer_sous_canevas. Pour grouper des éléments dans un cadre titré : creer_cadre, modifier_cadre ; pour les aligner : ranger. Les positions sont
   en pixels (x vers la droite, y vers le bas) ; une note fait 220×140 ; laisse
   environ 40 px entre deux éléments ; sans x ni y, un élément prend la première
   place libre, sans rien recouvrir : c'est le plus sûr. Tes modifications apparaissent en direct chez l'humain, qui peut les

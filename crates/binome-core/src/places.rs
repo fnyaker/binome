@@ -28,7 +28,11 @@ pub(crate) fn lecture(mut l: Vec<ElementInfo>) -> Vec<ElementInfo> {
         }
     }
     for (_, rangee) in &mut rangees {
-        rangee.sort_by(|a, b| a.x.total_cmp(&b.x).then_with(|| a.id.cmp(&b.id)));
+        rangee.sort_by(|a, b| {
+            a.x.total_cmp(&b.x)
+                .then(a.y.total_cmp(&b.y))
+                .then_with(|| a.id.cmp(&b.id))
+        });
     }
     rangees.into_iter().flat_map(|(_, r)| r).collect()
 }

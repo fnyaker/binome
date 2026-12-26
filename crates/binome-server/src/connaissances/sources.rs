@@ -272,16 +272,20 @@ pub(super) fn du_document(doc: &LoroDoc) -> Vec<Brut> {
             if let Ok(c) = cartes::lire(doc, &e) {
                 carte(&c, &mut out);
             } else if let Ok(e) = ops::element_info(doc, &e) {
-                let portail = e.kind == kind::PORTAL;
+                let sorte = match e.kind.as_str() {
+                    kind::PORTAL => "Sous-canevas ",
+                    kind::CADRE => "Cadre ",
+                    _ => "",
+                };
                 let titre = premiere_ligne(&e.text);
                 out.push(Brut {
                     genre: CARTE,
                     cle: cle(CARTE, &e.id),
                     portee: PROJET.into(),
-                    titre: if portail && !titre.is_empty() {
-                        format!("Sous-canevas {titre}")
-                    } else {
+                    titre: if titre.is_empty() {
                         titre
+                    } else {
+                        format!("{sorte}{titre}")
                     },
                     texte: e.text,
                     donnees: Donnees {
@@ -397,6 +401,7 @@ mod tests {
         let note = ops::create_note(&doc, ROOT_CANVAS, 0.0, 0.0, "# Budget\n1000 euros").unwrap();
         ops::create_note(&doc, ROOT_CANVAS, 0.0, 0.0, " ").unwrap();
         let (sous, portail) = ops::create_subcanvas(&doc, ROOT_CANVAS, "Moteur", 0.0, 0.0).unwrap();
+        let cadre = binome_core::cadres::creer(&doc, ROOT_CANVAS, "Idées", &[]).unwrap();
         let dessous = ops::create_note(&doc, &sous, 0.0, 0.0, "dessous").unwrap();
         let s = ops::create_section(&doc, "S", 0.0).unwrap();
         let d = ops::create_document(&doc, &s, "Plan", "# Un\ntexte").unwrap();
@@ -410,12 +415,13 @@ mod tests {
         };
         let m = memoire::retenir(&doc, &n, false).unwrap().id;
         let bruts = du_document(&doc);
-        assert_eq!(bruts.len(), 5, "la note vide n'y est pas");
+        assert_eq!(bruts.len(), 6, "la note vide n'y est pas");
         assert!(bruts.iter().all(|b| b.portee == PROJET));
         let b = trouve(&bruts, &cle(CARTE, &note));
         assert_eq!((b.genre, b.titre.as_str()), (CARTE, "Budget"));
         assert_eq!(b.donnees.canevas.as_deref(), Some(ROOT_CANVAS));
         assert_eq!(b.donnees.cible.as_deref(), Some(note.as_str()));
+        assert_eq!(trouve(&bruts, &cle(CARTE, &cadre)).titre, "Cadre Idées");
         assert_eq!(
             trouve(&bruts, &cle(CARTE, &portail)).titre,
             "Sous-canevas Moteur"

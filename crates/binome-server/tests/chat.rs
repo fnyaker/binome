@@ -38,6 +38,8 @@ mod copies;
 mod acces;
 #[path = "chat/bus.rs"]
 mod bus;
+#[path = "chat/cadres.rs"]
+mod cadres;
 #[path = "chat/cartes.rs"]
 mod cartes;
 #[path = "chat/contexte.rs"]
@@ -2341,6 +2343,9 @@ async fn the_mcp_server_speaks_json_rpc() {
             "modifier_element",
             "supprimer_element",
             "creer_sous_canevas",
+            "creer_cadre",
+            "modifier_cadre",
+            "ranger",
             "creer_carte",
             "modifier_carte",
             "lire_carte",
@@ -3531,6 +3536,9 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "modifier_element",
             "supprimer_element",
             "creer_sous_canevas",
+            "creer_cadre",
+            "modifier_cadre",
+            "ranger",
             "creer_carte",
             "modifier_carte",
             "lire_carte",
@@ -4621,6 +4629,9 @@ async fn the_tool_list_depends_on_the_role() {
         "modifier_element",
         "supprimer_element",
         "creer_sous_canevas",
+        "creer_cadre",
+        "modifier_cadre",
+        "ranger",
         "creer_carte",
         "modifier_carte",
         "lire_carte",

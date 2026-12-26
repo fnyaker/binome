@@ -174,6 +174,7 @@ fn outils_de(room: &Room, agent_id: &str) -> Value {
 fn tool_list(ordinary: bool) -> Value {
     let mut tools = channel_tools();
     tools.extend(canvas_tools());
+    tools.extend(crate::cadres::tool_list());
     tools.extend(crate::cartes::outils::tool_list());
     tools.extend(crate::modeles::tool_list());
     tools.extend(crate::bus::tool_list());
@@ -197,7 +198,7 @@ fn tool_list(ordinary: bool) -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 68] = [
+const LIBELLES: [(&str, &str); 71] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -211,6 +212,9 @@ const LIBELLES: [(&str, &str); 68] = [
     ("modifier_element", "Modifie un élément du canevas"),
     ("supprimer_element", "Supprime un élément du canevas"),
     ("creer_sous_canevas", "Crée un sous-canevas"),
+    ("creer_cadre", "Groupe des éléments dans un cadre"),
+    ("modifier_cadre", "Modifie un cadre"),
+    ("ranger", "Range le canevas"),
     ("creer_carte", "Crée une carte"),
     ("modifier_carte", "Modifie une carte"),
     ("lire_carte", "Lit une carte"),
@@ -389,7 +393,7 @@ fn canvas_tools() -> Vec<Value> {
         }),
         json!({
             "name": "lire_canevas",
-            "description": "Lit un canevas : une ligne par élément (note ou portail) avec son id, sa position en pixels, sa taille et son texte.",
+            "description": "Lit un canevas : une ligne par élément (note, carte, portail ou cadre) avec son id, sa position en pixels, sa taille, le cadre où il est et son texte.",
             "inputSchema": { "type": "object", "properties": { "canevas": canvas } }
         }),
         json!({
@@ -410,7 +414,7 @@ fn canvas_tools() -> Vec<Value> {
         }),
         json!({
             "name": "modifier_element",
-            "description": "Modifie une note ou un portail : remplace son texte (le titre pour un portail), le déplace ou le redimensionne. Donne au moins un champ en plus de l'id.",
+            "description": "Modifie un élément : remplace son texte (le titre pour un portail ou un cadre), le déplace ou le redimensionne. Un cadre emporte son contenu ; un élément posé dans un cadre y entre. Donne au moins un champ en plus de l'id.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -561,6 +565,7 @@ async fn call_tool(
         "creer_sous_agent" => spawn_subagent(chat, agent_id, args),
         "tuer_sous_agent" => text_arg(args, "nom").and_then(|nom| chat.tool_kill(agent_id, nom)),
         other => match canvas::call(room, agent_id, other, args)
+            .or_else(|| crate::cadres::call(room, agent_id, other, args))
             .or_else(|| crate::cartes::outils::call(room, agent_id, other, args))
             .or_else(|| crate::cartes::montrer::call(room, agent_id, other, args))
             .or_else(|| crate::cartes::annotations::call(room, agent_id, other, args))
@@ -840,12 +845,12 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 63);
-        assert_eq!(names(true).len(), 65);
-        assert_eq!(names(true)[..63], names(false)[..]);
-        assert_eq!(names(true)[63..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 66);
+        assert_eq!(names(true).len(), 68);
+        assert_eq!(names(true)[..66], names(false)[..]);
+        assert_eq!(names(true)[66..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
-            names(false)[13..19],
+            names(false)[16..22],
             [
                 "creer_carte",
                 "modifier_carte",
@@ -856,11 +861,11 @@ mod tests {
             ]
         );
         assert_eq!(
-            names(false)[19..22],
+            names(false)[22..25],
             ["lister_modeles", "lire_modele", "enregistrer_modele"]
         );
         assert_eq!(
-            names(false)[22..27],
+            names(false)[25..30],
             [
                 "guide_echanges",
                 "publier_evenement",
@@ -870,7 +875,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            names(false)[30..],
+            names(false)[33..],
             [
                 "lister_recettes",
                 "lancer_recette",
@@ -908,7 +913,11 @@ mod tests {
             ]
         );
         assert_eq!(
-            names(false)[27..30],
+            names(false)[13..16],
+            ["creer_cadre", "modifier_cadre", "ranger"]
+        );
+        assert_eq!(
+            names(false)[30..33],
             [
                 "observer_element",
                 "ne_plus_observer",

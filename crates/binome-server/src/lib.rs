@@ -36,6 +36,7 @@ mod acces;
 mod assets;
 mod bridge;
 mod bus;
+mod cadres;
 mod calme;
 mod cartes;
 mod chat;
@@ -503,6 +504,7 @@ pub fn router(state: AppState) -> Router {
             "/api/projects/{id}/cartes/{carte}/versions/{n}",
             get(cartes::api::version),
         )
+        .route("/api/projects/{id}/ranger", post(cadres::ranger_humain))
         .route(
             "/api/projects/{id}/cartes/{carte}/versions/{n}/retour",
             post(cartes::api::retour),

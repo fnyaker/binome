@@ -175,6 +175,7 @@ fn target_label(doc: &LoroDoc, o: &Observation) -> String {
     if let Some(id) = &o.element {
         return match ops::element_info(doc, id) {
             Ok(e) if e.kind == kind::PORTAL => format!("le portail {id}"),
+            Ok(e) if e.kind == kind::CADRE => format!("le cadre {id}"),
             Ok(_) => format!("la note {id}"),
             Err(_) => format!("l'élément {id}"),
         };
