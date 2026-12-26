@@ -53,6 +53,7 @@ export interface DemandeFichier {
 function creerLiaison() {
   const [demande, setDemande] = createSignal<DemandeCode | null>(null);
   const [demandeFichier, setDemandeFichier] = createSignal<DemandeFichier | null>(null);
+  const [aChercher, setAChercher] = createSignal<string | null>(null);
   let branches: Branches | null = null;
   return {
     demande,
@@ -61,6 +62,9 @@ function creerLiaison() {
     demandeFichier,
     montrerFichier: (carte: string, endroit: Endroit) =>
       setDemandeFichier((d) => ({ n: (d?.n ?? 0) + 1, carte, endroit })),
+    /** La carte Connaissances dont le champ attend la main ; `null` : aucune. */
+    aChercher,
+    chercherDans: (carte: string | null) => setAChercher(carte),
     brancher(b: Branches) {
       branches = b;
     },

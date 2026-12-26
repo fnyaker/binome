@@ -17,6 +17,7 @@ import {
   tailleDepot,
 } from "../fichiers";
 import { type Boite, CAMERA_DEPART, type Camera, type Point, ZOOM_MIN, creerGestes, toutVoir, zoomer } from "../gestes";
+import { liaisonDe } from "../liaisonCode";
 import { compter } from "../mots";
 import { type Geste as GesteMolette, type Molette, creerMolette } from "../molette";
 import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
@@ -484,7 +485,7 @@ export default function Canvas(props: {
   const chercher = async (modele: ModeleInfo) => {
     await voir(carteConnaissances(st.elements, props.canvasId), modele);
     // Au doigt, prendre le focus ouvrirait le clavier.
-    if (!doigt()) viewport.querySelector<HTMLElement>(`[data-id="${selected()}"] input[type="search"]`)?.focus({ preventScroll: true });
+    if (!doigt()) liaisonDe(sync).chercherDans(selected());
   };
   /** La carte Flux de ce canevas ; sans elle, on en pose une. */
   const ouvrirFlux = async () => {

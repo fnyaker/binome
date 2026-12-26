@@ -28,6 +28,9 @@ export default function Recherche(props: {
   etat: EtatConnaissances;
   vue: VueConnaissances;
   onVue: (plus: Partial<VueConnaissances>) => void;
+  /** Le champ prend la main, puis `onVise`. */
+  aViser: boolean;
+  onVise: () => void;
   onOuvrir: (r: Resultat) => void;
   /** Absent : aucun agent à qui le dire. */
   onCiter?: (r: Resultat) => void;
@@ -69,7 +72,13 @@ export default function Recherche(props: {
   );
 
   let liste: HTMLUListElement | undefined;
-  let champ!: HTMLInputElement;
+  let champ: HTMLInputElement | undefined;
+  createEffect(() => {
+    if (!props.aViser) return;
+    champ?.focus({ preventScroll: true });
+    champ?.select();
+    props.onVise();
+  });
   // L'index a bougé : la même question se repose, sans bouger la liste sous la main.
   onCleanup(
     props.sync.surConnaissances(({ etat }) => {
@@ -85,7 +94,7 @@ export default function Recherche(props: {
   );
   const poser = (q: string) => {
     props.onVue({ q });
-    champ.focus({ preventScroll: true });
+    champ?.focus({ preventScroll: true });
   };
   const basculer = (t: TypeSource) => {
     const { types } = props.vue;
@@ -111,7 +120,7 @@ export default function Recherche(props: {
     const vers = rang(i, e.key, l.length);
     if (vers === null) return;
     e.preventDefault();
-    if (vers < 0) return champ.focus();
+    if (vers < 0) return champ?.focus();
     l[vers].querySelector("button")!.focus();
   };
 

@@ -1,7 +1,7 @@
 // La carte Connaissances (docs/connaissances.md § 5) : chercher dans tout le
 // projet, tenir sa mémoire. En bas, l'état de l'index.
 
-import { type JSX, Match, Show, Switch, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { type JSX, Match, Show, Switch, createEffect, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 
 import { type EtatConnaissances, type Resultat, type VueConnaissances, absente, cibleDe, citerResultat, garderVueConnaissances, vueConnaissancesGardee } from "../connaissances";
 import { connaissancesApi } from "../connaissancesApi";
@@ -90,6 +90,8 @@ export default function ConnaissancesVue(props: {
     } else liaison.aller(c!);
   };
 
+  const aViser = () => liaison.aChercher() === props.id;
+  createEffect(() => aViser() && untrack(() => changer({ onglet: "chercher" })));
   // Quitter la mémoire oublie la note visée : y revenir ne la remontre pas.
   createEffect(() => vue().onglet !== "memoire" && setNoteVisee(null));
 
@@ -157,6 +159,8 @@ export default function ConnaissancesVue(props: {
                 etat={e()}
                 vue={vue()}
                 onVue={changer}
+                aViser={aViser()}
+                onVise={() => liaison.chercherDans(null)}
                 onOuvrir={ouvrir}
                 onCiter={props.agents.length > 0 ? (r) => liaison.citer(citerResultat(r)) : undefined}
                 onAllumer={() => liaison.regler("Recherche dans le projet")}

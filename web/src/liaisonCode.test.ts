@@ -68,6 +68,17 @@ describe("le lien entre le fil et la carte Code", () => {
   });
 });
 
+describe("chercher depuis la barre du canevas", () => {
+  it("donne la main au champ de cette carte, une fois", () => {
+    const l = liaisonDe({} as ProjectSync);
+    expect(l.aChercher()).toBeNull();
+    l.chercherDans("c1");
+    expect(l.aChercher()).toBe("c1");
+    l.chercherDans(null);
+    expect(l.aChercher()).toBeNull();
+  });
+});
+
 describe("ce que montrait la carte", () => {
   it("se retrouve en revenant, carte par carte", () => {
     localStorage.clear();
