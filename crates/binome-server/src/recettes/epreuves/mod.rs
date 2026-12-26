@@ -749,6 +749,7 @@ impl Depart {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use binome_store::apercus::Detection;
     use serde_json::json;
 
     fn version(id: &str, choix: Option<&str>) -> VersionMontree {
@@ -843,25 +844,35 @@ mod tests {
     async fn what_ran_when_binome_closed_was_stopped() {
         let d = tempfile::tempdir().unwrap();
         let salle = salle(d.path());
-        let versions = [EtatTests::EnCours, EtatTests::Reussis].map(|etat| {
+        let versions = [
+            (EtatTests::EnCours, EtatDetection::EnCours),
+            (EtatTests::Reussis, EtatDetection::Finie),
+        ]
+        .map(|(etat, essai)| {
             let mut v = version("v", None);
             v.tests.etat = etat;
+            v.detection = Some(Detection {
+                etat: essai,
+                prevus: 0,
+                essayes: 0,
+                survivants: Vec::new(),
+                raison: String::new(),
+            });
             v
         });
         let store = salle.chat().store();
         store
             .garder_versions_montrees(&salle.id, &versions)
             .unwrap();
-        let etats = salle.epreuves(|t| {
-            let v = t.versions().iter();
-            v.map(|v| (v.tests.etat, v.tests.raison.clone()))
-                .collect::<Vec<_>>()
-        });
-        let voulus = [
-            (EtatTests::Coupes, FERMEE.to_string()),
-            (EtatTests::Reussis, String::new()),
-        ];
-        assert_eq!(etats, voulus);
+        let lues = salle.epreuves(|t| t.versions().clone());
+        let essais: Vec<_> = lues.iter().filter_map(|v| v.detection.as_ref()).collect();
+        assert_eq!(
+            (lues[0].tests.etat, lues[0].tests.raison.as_str()),
+            (EtatTests::Coupes, FERMEE)
+        );
+        assert_eq!(lues[1].tests.etat, EtatTests::Reussis);
+        assert_eq!(essais[0].etat, EtatDetection::Coupee);
+        assert_eq!(essais[1].etat, EtatDetection::Finie);
     }
 
     #[tokio::test]
