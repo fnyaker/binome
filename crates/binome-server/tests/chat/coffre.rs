@@ -265,7 +265,7 @@ async fn bad_secrets_are_refused_and_the_value_is_never_given_back() {
 }
 
 /// Un trousseau injoignable, comme le Secret Service absent.
-struct Ferme;
+pub(super) struct Ferme;
 
 impl Trousseau for Ferme {
     fn read(&self, _: &str) -> Result<Option<String>, String> {

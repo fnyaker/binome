@@ -83,7 +83,7 @@ async fn an_agent_finds_and_reads_the_models() {
     let e = env(two_agents()).await;
     let liste = e.ok("a1", "lister_modeles", json!({})).await;
     let lignes: Vec<&str> = liste.lines().collect();
-    assert_eq!(lignes.len(), 14);
+    assert_eq!(lignes.len(), 15);
     assert!(
         lignes[0].starts_with("- kanban (carte, livré, version 2) : Des colonnes")
             && lignes[0].ends_with("Paramètres : colonnes."),
