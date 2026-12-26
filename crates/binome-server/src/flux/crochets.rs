@@ -236,6 +236,7 @@ impl Room {
 
     /// Les flux ont peut-être changé : copie lisible, minuteurs, fichiers.
     pub(super) fn flux_changes(&self) {
+        self.ranger_les_versions();
         let fiches = self.fiches_flux();
         let mut guet = self.flux.guet.lock().unwrap();
         if guet.fiches == fiches {

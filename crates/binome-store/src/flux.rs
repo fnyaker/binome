@@ -74,17 +74,20 @@ impl Journal {
         Ok(q.query_map([], ligne)?.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Oublie les exécutions (et les essais) des flux qui n'existent plus.
+    /// Oublie les exécutions, les essais et les versions des flux qui
+    /// n'existent plus.
     pub fn flux_ne_garder_que(&self, existants: &[&str]) -> Result<()> {
         let mut q = self
             .conn
-            .prepare("SELECT DISTINCT flux FROM flux_executions")?;
+            .prepare("SELECT flux FROM flux_executions UNION SELECT flux FROM flux_versions")?;
         let connus = q.query_map([], |r| r.get::<_, String>(0))?;
         for flux in connus.collect::<rusqlite::Result<Vec<_>>>()? {
             let id = flux.strip_prefix(ESSAI).unwrap_or(&flux);
             if !existants.contains(&id) {
                 self.conn
                     .execute("DELETE FROM flux_executions WHERE flux = ?1", [&flux])?;
+                self.conn
+                    .execute("DELETE FROM flux_versions WHERE flux = ?1", [&flux])?;
             }
         }
         Ok(())

@@ -316,6 +316,8 @@ pub struct Overrides {
     pub flow_depth: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow_history: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow_versions: Option<u32>,
     /// Recherche dans le projet (projet seulement, voir
     /// `docs/connaissances.md` § 6).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -382,6 +384,7 @@ pub struct Effective {
     pub flow_minutes: u32,
     pub flow_depth: u32,
     pub flow_history: u32,
+    pub flow_versions: u32,
     pub knowledge: Knowledge,
     pub knowledge_model: KnowledgeModel,
     pub knowledge_exclude: Vec<String>,
@@ -547,6 +550,7 @@ impl Settings {
             flow_minutes: value(&self.flow_minutes, &project.flow_minutes, None),
             flow_depth: value(&self.flow_depth, &project.flow_depth, None),
             flow_history: value(&self.flow_history, &project.flow_history, None),
+            flow_versions: value(&self.flow_versions, &project.flow_versions, None),
             // L'index est celui du projet, que tous ses agents partagent.
             knowledge: value(&self.knowledge, &project.knowledge, None),
             knowledge_model: value(&self.knowledge_model, &project.knowledge_model, None),
@@ -595,6 +599,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("flowMinutes", o.flow_minutes.is_some()),
         ("flowDepth", o.flow_depth.is_some()),
         ("flowHistory", o.flow_history.is_some()),
+        ("flowVersions", o.flow_versions.is_some()),
         ("knowledge", o.knowledge.is_some()),
         ("knowledgeModel", o.knowledge_model.is_some()),
         ("knowledgeExclude", o.knowledge_exclude.is_some()),
@@ -647,6 +652,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         (FLOW_MINUTES, o.flow_minutes),
         (FLOW_DEPTH, o.flow_depth),
         (FLOW_HISTORY, o.flow_history),
+        (FLOW_VERSIONS, o.flow_versions),
     ] {
         borne.verifier(n.unwrap_or(borne.defaut))?;
     }
@@ -796,6 +802,12 @@ pub const FLOW_HISTORY: Borne = Borne {
     min: 1,
     max: 1000,
 };
+pub const FLOW_VERSIONS: Borne = Borne {
+    quoi: "le nombre de versions gardées par flux",
+    defaut: 30,
+    min: 1,
+    max: 500,
+};
 
 /// Vérifie les réglages des flux de l'application.
 pub fn validate_flows(s: &Settings) -> Result<(), String> {
@@ -803,7 +815,8 @@ pub fn validate_flows(s: &Settings) -> Result<(), String> {
     FLOW_STEP_MINUTES.verifier(s.flow_step_minutes)?;
     FLOW_MINUTES.verifier(s.flow_minutes)?;
     FLOW_DEPTH.verifier(s.flow_depth)?;
-    FLOW_HISTORY.verifier(s.flow_history)
+    FLOW_HISTORY.verifier(s.flow_history)?;
+    FLOW_VERSIONS.verifier(s.flow_versions)
 }
 
 impl Borne {
@@ -1830,11 +1843,12 @@ mod tests {
                 e.flow_minutes,
                 e.flow_depth,
                 e.flow_history,
+                e.flow_versions,
             ]
         };
         assert_eq!(
             vus(app.effective(&Overrides::default(), None)),
-            [3, 10, 60, 3, 50]
+            [3, 10, 60, 3, 50, 30]
         );
         type Cas = (
             &'static str,
@@ -1843,7 +1857,7 @@ mod tests {
             u32,
             u32,
         );
-        let cas: [Cas; 5] = [
+        let cas: [Cas; 6] = [
             (
                 "flowLimit",
                 |o, n| o.flow_limit = Some(n),
@@ -1879,6 +1893,13 @@ mod tests {
                 1,
                 1000,
             ),
+            (
+                "flowVersions",
+                |o, n| o.flow_versions = Some(n),
+                |s, n| s.flow_versions = n,
+                1,
+                500,
+            ),
         ];
         let mut tous = Overrides::default();
         for (rang, (nom, projet, application, min, max)) in (4..).zip(cas) {
@@ -1896,11 +1917,11 @@ mod tests {
             let e = validate_overrides(&o, true).unwrap_err();
             assert!(e.contains(nom), "{e}");
         }
-        assert_eq!(vus(app.effective(&tous, None)), [4, 5, 6, 7, 8]);
+        assert_eq!(vus(app.effective(&tous, None)), [4, 5, 6, 7, 8, 9]);
         // Un agent n'y change rien.
         assert_eq!(
             vus(app.effective(&Overrides::default(), Some(&tous))),
-            [3, 10, 60, 3, 50]
+            [3, 10, 60, 3, 50, 30]
         );
     }
 }

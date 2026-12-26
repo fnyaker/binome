@@ -28,7 +28,15 @@ impl Room {
         after: &VersionVector,
     ) {
         self.connaissances.document();
-        let touchees = self.read(|doc| changes::touched(doc, before, after, &|_| false));
+        let (touchees, flux) = self.read(|doc| {
+            (
+                changes::touched(doc, before, after, &|_| false),
+                changes::racine_touchee(doc, before, after, binome_flux::doc::FLUX),
+            )
+        });
+        if flux {
+            self.flux_touche(actor);
+        }
         self.document_change(actor, &touchees);
         for (id, t) in &touchees {
             if t.created || t.fields.contains("etat") {

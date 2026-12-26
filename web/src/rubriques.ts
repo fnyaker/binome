@@ -171,6 +171,7 @@ const APPLICATION: Rubrique[] = [
       { nom: "Durée d'un flux (minutes)", mots: "délai temps" },
       { nom: "Flux lancés l'un par l'autre", mots: "sous-flux profondeur" },
       { nom: "Exécutions gardées par flux", mots: "historique journal" },
+      { nom: "Versions gardées par flux", mots: "historique modification revenir" },
     ],
   },
   {

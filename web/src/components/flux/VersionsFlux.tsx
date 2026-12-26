@@ -1,0 +1,125 @@
+// Les versions d'un flux (docs/flux.md § 7) : qui a changé quoi, le flux tel
+// qu'il était, ce qui a changé depuis, et y revenir.
+
+import { For, Show, createEffect, createResource, createSignal, on, onCleanup } from "solid-js";
+
+import { api, type VersionVue } from "../../api";
+import type { Flux } from "../../flux/modele";
+import { ilYA } from "../../quand";
+import type { ProjectSync } from "../../sync";
+import { TetePanneau } from "./PanneauEtape";
+
+/** Le temps que la salle range ce qui vient de changer. */
+const RANGER_MS = 500;
+
+export default function VersionsFlux(props: {
+  sync: ProjectSync;
+  flux: string;
+  /** Le contenu du flux : quand il change, la liste se relit. */
+  contenu: string;
+  /** Montre ce flux à la place de celui d'aujourd'hui ; `null` : revient à lui. */
+  onVoir: (flux: Flux | null) => void;
+  onFermer: () => void;
+}) {
+  const projet = props.sync.projectId;
+  const [liste, { refetch }] = createResource(() => api.flux.versions(projet, props.flux).catch((e: Error) => (setErreur(e.message), [])));
+  const [vue, setVue] = createSignal<VersionVue | null>(null);
+  const [erreur, setErreur] = createSignal<string | null>(null);
+  const agir = async (f: () => Promise<unknown>) => {
+    setErreur(null);
+    try {
+      await f();
+    } catch (e) {
+      setErreur((e as Error).message);
+    }
+  };
+  const montrer = (v: VersionVue | null) => {
+    setVue(v);
+    props.onVoir(v?.flux ?? null);
+  };
+  const ouvrir = (n: number) =>
+    vue()?.version.n === n ? montrer(null) : agir(async () => montrer(await api.flux.version(projet, props.flux, n)));
+  createEffect(
+    on(
+      () => props.contenu,
+      () => {
+        const t = setTimeout(() => {
+          void refetch();
+          const n = vue()?.version.n;
+          if (n) void agir(async () => montrer(await api.flux.version(projet, props.flux, n)));
+        }, RANGER_MS);
+        onCleanup(() => clearTimeout(t));
+      },
+      { defer: true },
+    ),
+  );
+  onCleanup(() => props.onVoir(null));
+  const revenir = (n: number) =>
+    agir(async () => {
+      await api.flux.revenir(projet, props.flux, n, props.sync.actor);
+      montrer(null);
+      await refetch();
+    });
+
+  return (
+    <aside class="flux-panneau" aria-label="Versions du flux">
+      <TetePanneau titre="Versions" aide={vue() ? `Le dessin montre la version ${vue()!.version.n}` : "Chaque modification est gardée."} onFermer={props.onFermer} />
+      <div class="flux-panneau-corps">
+        <Show when={erreur()}>
+          <p class="error small" role="alert">
+            {erreur()}
+          </p>
+        </Show>
+        <Show when={liste()?.length === 0}>
+          <p class="muted small">Aucune version encore : la première viendra avec la prochaine modification.</p>
+        </Show>
+        <ul class="flux-lignes">
+          <For each={liste()}>
+            {(v, i) => {
+              const ouverte = () => vue()?.version.n === v.n;
+              return (
+                <li class="flux-version" classList={{ ouverte: ouverte() }}>
+                  <button class="flux-ligne-ouvrir" aria-expanded={ouverte()} onClick={() => ouvrir(v.n)}>
+                    <strong>{v.summary}</strong>
+                    <span class="muted small">
+                      {[`${v.n}`, v.actorName, ilYA(v.at, Date.now()), i() === 0 && "la dernière", v.aValider && "jamais validée"].filter(Boolean).join(" · ")}
+                    </span>
+                  </button>
+                  <Show when={ouverte() && vue()}>
+                    {(o) => (
+                      <div class="flux-liste">
+                        <Show when={o().ecarts.length > 0} fallback={<p class="muted small">Le flux est encore ainsi.</p>}>
+                          <span class="etiquette">Changé depuis</span>
+                          <ul class="flux-ecarts">
+                            <For each={o().ecarts}>
+                              {(e) => (
+                                <li>
+                                  <span class="small">{e.quoi}</span>
+                                  <Show when={e.avant !== undefined}>
+                                    <pre class="flux-valeur avant" aria-label="Avant">{e.avant}</pre>
+                                  </Show>
+                                  <Show when={e.apres !== undefined}>
+                                    <pre class="flux-valeur apres" aria-label="Maintenant">{e.apres}</pre>
+                                  </Show>
+                                </li>
+                              )}
+                            </For>
+                          </ul>
+                          <Show when={!props.sync.readOnly()}>
+                            <button class="petit primary" onClick={() => revenir(v.n)}>
+                              Revenir à cette version
+                            </button>
+                          </Show>
+                        </Show>
+                      </div>
+                    )}
+                  </Show>
+                </li>
+              );
+            }}
+          </For>
+        </ul>
+      </div>
+    </aside>
+  );
+}

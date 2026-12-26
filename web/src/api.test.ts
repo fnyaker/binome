@@ -225,6 +225,7 @@ describe("réglages et suppression", () => {
   flowMinutes: 60,
   flowDepth: 3,
   flowHistory: 50,
+  flowVersions: 30,
   captureShortcut: "Ctrl+Alt+C",
     } as const;
     await api.saveSettings(s);
@@ -501,6 +502,9 @@ describe("cartes", () => {
     await api.flux.adresse("p1", "f1");
     await api.flux.creerAdresse("p1", "f1");
     await api.flux.retirerAdresse("p1", "f1");
+    await api.flux.versions("p1", "f1");
+    await api.flux.version("p1", "f1", 3);
+    await api.flux.revenir("p1", "f1", 3, moi);
     await api.flux.modeles();
     await api.flux.garder(f);
     await api.flux.oublier("a b");
@@ -520,6 +524,9 @@ describe("cartes", () => {
       ["GET", `${p}/f1/adresse`, undefined],
       ["POST", `${p}/f1/adresse`, {}],
       ["DELETE", `${p}/f1/adresse`, undefined],
+      ["GET", `${p}/f1/versions`, undefined],
+      ["GET", `${p}/f1/versions/3`, undefined],
+      ["POST", `${p}/f1/versions/3/retour`, moi],
       ["GET", "/api/flux/modeles", undefined],
       ["PUT", "/api/flux/modeles", f],
       ["DELETE", "/api/flux/modeles/a%20b", undefined],

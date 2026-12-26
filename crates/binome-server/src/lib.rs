@@ -656,6 +656,18 @@ pub fn router(state: AppState) -> Router {
             post(flux::api::valider),
         )
         .route(
+            "/api/projects/{id}/flux/{flux}/versions",
+            get(flux::versions::lister),
+        )
+        .route(
+            "/api/projects/{id}/flux/{flux}/versions/{n}",
+            get(flux::versions::une),
+        )
+        .route(
+            "/api/projects/{id}/flux/{flux}/versions/{n}/retour",
+            post(flux::versions::retour),
+        )
+        .route(
             "/api/projects/{id}/flux/{flux}/adresse",
             get(flux::appels::lire)
                 .post(flux::appels::creer)

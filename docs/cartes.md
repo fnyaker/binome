@@ -11,7 +11,7 @@ historique et les outils des agents ; la partie 4b le bus d'événements
 (`emettre`, `ecouter`, § 12), par lequel les cartes se parlent d'un canevas à
 l'autre ; la partie 4c les fichiers liés, agrandir et plein écran, le
 glisser-déposer et le collage (§ 14). Une carte lance aussi un flux de travail
-([flux.md](flux.md) § 7).
+([flux.md](flux.md) § 8).
 
 ## 1. Modèle
 
@@ -280,7 +280,7 @@ est la fenêtre de la carte, ou son parent).
 | `binome.fichiers.lister(motif)` | `[{ chemin, taille }]`, triés, 1000 au plus |
 | `binome.fichiers.surChangement(motif, f)` | `f([{ chemin, existe }])` quand des fichiers du motif changent sur le disque ; promesse d'une fonction qui désabonne |
 | `binome.fichiers.ecrire(chemin, contenu)` | un texte ou des octets, si `fichiersEcrits` le permet et que le dossier est en écriture ; suit l'approbation `card` |
-| `binome.flux.lancer(nom, entree?)` | lance un flux nommé dans `flux` ; promesse de son résultat, rejetée s'il échoue, refuse ou est arrêté ([flux.md](flux.md) § 7) |
+| `binome.flux.lancer(nom, entree?)` | lance un flux nommé dans `flux` ; promesse de son résultat, rejetée s'il échoue, refuse ou est arrêté ([flux.md](flux.md) § 8) |
 
 Une promesse rejetée porte un message en français (« La carte n'a pas le droit
 de lire « x » : ajoute-le à manifeste.lit. »).

@@ -509,6 +509,7 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["flowMinutes"], 60);
     assert_eq!(initial["flowDepth"], 3);
     assert_eq!(initial["flowHistory"], 50);
+    assert_eq!(initial["flowVersions"], 30);
     assert_eq!(initial["modelFallback"], serde_json::json!([]));
     assert_eq!(initial["fallbackReturn"], 60);
     assert_eq!(initial["harnessRestarts"], 1);
@@ -594,6 +595,7 @@ async fn settings_are_saved_and_shape_new_projects() {
         "flowMinutes": 6,
         "flowDepth": 7,
         "flowHistory": 8,
+        "flowVersions": 9,
         "captureShortcut": "Alt+C",
         "knowledge": "off",
         "knowledgeModel": "off",

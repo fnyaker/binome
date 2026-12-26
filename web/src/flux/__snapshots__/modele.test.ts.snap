@@ -74,6 +74,10 @@ exports[`garde ses catalogues 1`] = `
       1,
       1440,
     ],
+    "flowVersions": [
+      1,
+      500,
+    ],
   },
   "FAMILLES": [
     {

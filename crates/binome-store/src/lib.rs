@@ -33,6 +33,7 @@ pub mod conso;
 pub mod contexte;
 pub mod dictees;
 pub mod flux;
+pub mod flux_versions;
 pub mod folders;
 pub mod format;
 pub mod heritage;
@@ -555,6 +556,7 @@ impl Journal {
         conn.execute_batch(images::SCHEMA)?;
         conn.execute_batch(dictees::SCHEMA)?;
         conn.execute_batch(flux::SCHEMA)?;
+        conn.execute_batch(flux_versions::SCHEMA)?;
         Ok(Self { conn })
     }
 

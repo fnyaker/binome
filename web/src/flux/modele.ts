@@ -6,7 +6,7 @@ import type { Settings } from "../api";
 import type { NomIcone } from "../components/Icone";
 import type { ProjectJSON } from "../schema";
 
-export type ReglageFlux = Extract<keyof Settings, "flowLimit" | "flowStepMinutes" | "flowMinutes" | "flowDepth" | "flowHistory">;
+export type ReglageFlux = Extract<keyof Settings, "flowLimit" | "flowStepMinutes" | "flowMinutes" | "flowDepth" | "flowHistory" | "flowVersions">;
 
 /** Les bornes du moteur (`binome_store::heritage`). */
 export const BORNES_FLUX: Record<ReglageFlux, [min: number, max: number]> = {
@@ -15,6 +15,7 @@ export const BORNES_FLUX: Record<ReglageFlux, [min: number, max: number]> = {
   flowMinutes: [1, 1440],
   flowDepth: [1, 10],
   flowHistory: [1, 1000],
+  flowVersions: [1, 500],
 };
 
 export type Sorte =

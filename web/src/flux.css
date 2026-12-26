@@ -148,6 +148,14 @@ button.flux-couper { position: absolute; left: -14px; top: -14px; border: 1px so
 .flux-plus[open] { display: grid; gap: var(--space-12); }
 .flux-plus[open] > * + * { margin-top: var(--space-8); }
 .flux-valeur { margin: 0; max-height: 320px; overflow: auto; padding: var(--space-8); border-radius: var(--radius-field); background: var(--code-fill); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.flux-version { border: 1px solid var(--line); border-radius: var(--radius-field); padding: var(--space-4) var(--space-12); }
+.flux-version.ouverte { border-color: var(--accent-ink); padding-bottom: var(--space-12); }
+.flux-version .flux-ligne-ouvrir { width: 100%; }
+.flux-ecarts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-12); }
+.flux-ecarts li { display: grid; gap: var(--space-4); }
+.flux-ecarts .flux-valeur { max-height: 160px; font-size: var(--size-12); border-left: 3px solid var(--line-strong); }
+.flux-ecarts .avant { border-color: var(--danger); }
+.flux-ecarts .apres { border-color: var(--success); }
 .flux-famille { display: grid; gap: var(--space-4); }
 button.flux-sorte { width: 100%; height: auto; justify-content: flex-start; gap: var(--space-12); padding: var(--space-8); border-color: transparent; border-radius: var(--radius-field); background: none; text-align: left; white-space: normal; font-weight: 400; }
 button.flux-sorte:hover { background: var(--hover); }

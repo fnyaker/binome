@@ -15,7 +15,7 @@ import {
   supprimerEtape,
   supprimerFlux,
 } from "../../flux/ecrire";
-import { FAMILLES, type Fiche, type Probleme, SORTES, type Sorte, entreeDe, listerFlux, nomLibre, nu, paramsNeufs } from "../../flux/modele";
+import { FAMILLES, type Fiche, type Flux, type Probleme, SORTES, type Sorte, entreeDe, listerFlux, nomLibre, nu, paramsNeufs } from "../../flux/modele";
 import { enCours } from "../../flux/recits";
 import { libre, placeApres, placeSeule } from "../../flux/trace";
 import type { Point } from "../../gestes";
@@ -26,12 +26,13 @@ import MenuBouton from "../MenuBouton";
 import Dessin, { type GestesDessin } from "./Dessin";
 import Lancement from "./Lancement";
 import PanneauEtape, { TetePanneau } from "./PanneauEtape";
+import VersionsFlux from "./VersionsFlux";
 import { titreElement } from "./reglages";
 
 /** On relit le flux quand la main se pose. */
 const VERIFIER_MS = 350;
 
-type Panneau = { genre: "etape"; id: string } | { genre: "choix"; depuis?: { de: string; sortie: string }; place?: Point } | { genre: "lancer" };
+type Panneau = { genre: "etape"; id: string } | { genre: "choix"; depuis?: { de: string; sortie: string }; place?: Point } | { genre: "lancer" } | { genre: "versions" };
 
 export default function EditeurFlux(props: {
   sync: ProjectSync;
@@ -46,6 +47,8 @@ export default function EditeurFlux(props: {
   const [panneau, setPanneau] = createSignal<Panneau | null>(null);
   const [problemes, setProblemes] = createSignal<Probleme[] | null>(null);
   const [message, setMessage] = createSignal<{ texte: string; erreur?: boolean } | null>(null);
+  /** Une version d'avant, montrée à la place du flux. */
+  const [ancienne, setAncienne] = createSignal<Flux | null>(null);
   let places: Record<string, [number, number]> = {};
 
   const dire = (texte: string) => setMessage({ texte });
@@ -188,6 +191,7 @@ export default function EditeurFlux(props: {
                     nom="Ce qui le lance"
                     agir={() => choisir(props.flux.noeuds.find((n) => n.sorte === "depart")?.id ?? null)}
                   />
+                  <Ligne nom="Versions" agir={() => setPanneau({ genre: "versions" })} />
                   <Ligne nom="Ranger les étapes" agir={() => sync.edit((d) => ranger(d, id, places), "étapes rangées")} />
                   <Ligne nom="Dupliquer" agir={dupliquer} />
                   <Ligne
@@ -223,12 +227,12 @@ export default function EditeurFlux(props: {
       </Show>
       <div class="flux-atelier" classList={{ "a-panneau": !!panneau() }}>
         <Dessin
-          flux={props.flux}
+          flux={ancienne() ?? props.flux}
           choisi={choisie()?.id ?? null}
           onChoisir={choisir}
           titre={(e) => titreElement(sync.state, e)}
-          problemes={problemes() ?? []}
-          gestes={sync.readOnly() ? undefined : gestes}
+          problemes={ancienne() ? [] : (problemes() ?? [])}
+          gestes={sync.readOnly() || ancienne() ? undefined : gestes}
         />
         <Switch>
           <Match when={choisie()?.id} keyed>
@@ -276,6 +280,9 @@ export default function EditeurFlux(props: {
                 </div>
               </aside>
             )}
+          </Match>
+          <Match when={panneau()?.genre === "versions"}>
+            <VersionsFlux sync={sync} flux={id} contenu={contenu()} onVoir={setAncienne} onFermer={() => setPanneau(null)} />
           </Match>
           <Match when={panneau()?.genre === "lancer"}>
             <aside class="flux-panneau" aria-label="Lancer le flux">

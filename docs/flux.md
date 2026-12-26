@@ -163,16 +163,31 @@ Réglages (application, rubrique « Flux ») :
 | Durée d'un flux, en minutes (`flowMinutes`) | 60 | 1 à 1440 |
 | Flux lancés l'un par l'autre (`flowDepth`) | 3 | 1 à 10 |
 | Exécutions gardées par flux (`flowHistory`) | 50 | 1 à 1000 |
+| Versions gardées par flux (`flowVersions`) | 30 | 1 à 500 |
 
 Le projet peut remplacer chacun d'eux.
 
-## 7. Depuis une carte
+## 7. Versions
+
+Chaque modification d'un flux est gardée : qui, quand, ce qui a changé (menu du
+flux, « Versions »). Les gestes d'un même humain en moins de cinq minutes font une
+seule version ; chaque écriture d'un agent en fait une. Déplacer une étape à
+l'écran n'en fait pas. Ouvrir une version montre le flux d'alors et, réglage par
+réglage, ce qui a changé depuis. « Revenir à cette version » fait une version de
+plus : rien n'est perdu. Une version d'un agent que l'humain n'a jamais validée
+attend toujours sa validation. Si le nom d'alors est pris, le flux garde le sien.
+
+Elles sont dans le `journal.sqlite` du projet ; seules les dernières restent
+(`flowVersions`). Un flux modifié avant l'arrivée des versions garde son état
+d'avant au premier changement. Les outils des agents ne les lisent pas.
+
+## 8. Depuis une carte
 
 `binome.flux.lancer(nom, entree?)` lance un flux et rend une promesse de son
 résultat ; un échec, un refus ou un arrêt la rejette, avec la raison. Le manifeste
 nomme les flux permis : `"flux": ["relecture"]`. Une carte ne lance rien d'autre.
 
-## 8. API et outils des agents
+## 9. API et outils des agents
 
 Tout est sous `/api/projects/{id}`. Dessiner un flux passe par le document
 partagé, pas par l'API.
@@ -183,6 +198,8 @@ partagé, pas par l'API.
 | `POST /flux/{flux}/lancer` `{ entree }` | lance ; rend `{ execution }` |
 | `POST /flux/{flux}/valider` | l'humain valide le flux d'un agent |
 | `GET`, `POST`, `DELETE /flux/{flux}/adresse` | l'adresse de l'extérieur : son état, une neuve (son secret n'est rendu qu'ici), la retirer |
+| `GET /flux/{flux}/versions`, `GET /flux/{flux}/versions/{n}` | les versions ; une version, et ce qui a changé depuis |
+| `POST /flux/{flux}/versions/{n}/retour` | l'humain y revient |
 | `POST /flux/{flux}/etapes/{etape}/essayer` | essaie une étape |
 | `GET /flux/executions?flux=&limite=` | les dernières exécutions, sans leurs valeurs |
 | `GET /flux/executions/{e}` | une exécution entière |
@@ -199,7 +216,7 @@ Outils MCP : `lister_flux`, `lire_flux`, `lancer_flux`, `etat_execution`,
 chaque flux au déclencheur « outil ». `lancer_flux` rend le résultat ; au-delà de
 90 secondes, il rend le numéro de l'exécution et l'agent est prévenu de la fin.
 
-## 9. Sécurité
+## 10. Sécurité
 
 - Un flux créé ou modifié par un agent attend l'humain (approbation `flow`, voir
   [securite.md](securite.md) § 2). La carte Flux et le fil proposent de le relire.

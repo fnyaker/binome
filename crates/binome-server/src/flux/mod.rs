@@ -8,6 +8,7 @@ mod crochets;
 mod etapes;
 mod execution;
 pub(crate) mod outils;
+pub(crate) mod versions;
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -46,6 +47,7 @@ pub(crate) struct Marches {
     place: Notify,
     annonce: Mutex<()>,
     pub(super) guet: Mutex<crochets::Guet>,
+    versions: Mutex<versions::Suivi>,
 }
 
 impl Marches {
@@ -430,6 +432,7 @@ impl Room {
             tracing::warn!("exécutions de flux supprimés : {e}");
         }
         self.ranger_les_adresses(&ids);
+        self.suivre_les_versions();
         self.chat().retirer_les_jetables();
         self.flux_changes();
     }

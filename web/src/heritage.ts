@@ -73,7 +73,8 @@ export type Cle =
   | "flowStepMinutes"
   | "flowMinutes"
   | "flowDepth"
-  | "flowHistory";
+  | "flowHistory"
+  | "flowVersions";
 
 export type Valeur = string | number | boolean | string[] | Secours[] | Budget;
 
@@ -237,6 +238,7 @@ export const REGLAGES: Reglage[] = [
   { cle: "flowMinutes", libelle: "Durée d'un flux (minutes)", agent: false, sorte: "nombre", min: 1 },
   { cle: "flowDepth", libelle: "Flux lancés l'un par l'autre", agent: false, sorte: "nombre", min: 1 },
   { cle: "flowHistory", libelle: "Exécutions gardées par flux", agent: false, sorte: "nombre", min: 1 },
+  { cle: "flowVersions", libelle: "Versions gardées par flux", agent: false, sorte: "nombre", min: 1 },
 ];
 
 /** Réglages dont la valeur de l'application dépend du modèle de l'agent
@@ -269,7 +271,7 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
     cles: ["voicePause", "voiceDelay", "voiceCondenser", "voiceBusy", "voiceSensitivity"],
   },
   { titre: "Images et captures", cles: ["imageMaxMb", "imageMaxCount", "clipSeconds", "clipFrames"] },
-  { titre: "Flux", cles: ["flowLimit", "flowStepMinutes", "flowMinutes", "flowDepth", "flowHistory"] },
+  { titre: "Flux", cles: ["flowLimit", "flowStepMinutes", "flowMinutes", "flowDepth", "flowHistory", "flowVersions"] },
   { titre: "Sauvegardes", cles: ["backupEvery", "backupFiles"] },
 ];
 
@@ -420,6 +422,7 @@ const CHAMPS = [
   "flowMinutes",
   "flowDepth",
   "flowHistory",
+  "flowVersions",
 ] as const;
 
 /** Les seuls réglages remplacés d'un projet (ou d'un agent), sans valeur nulle. */

@@ -73,6 +73,7 @@ const settings = (): Settings => ({
   flowMinutes: 60,
   flowDepth: 3,
   flowHistory: 50,
+  flowVersions: 30,
   captureShortcut: "Ctrl+Alt+C",
 });
 

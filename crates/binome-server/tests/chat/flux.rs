@@ -9,6 +9,9 @@ mod departs;
 #[path = "flux/appels.rs"]
 mod appels;
 
+#[path = "flux/versions.rs"]
+mod versions;
+
 use binome_core::protocol::ApprovalKind;
 use binome_core::{Actor, ops};
 use binome_flux::{Flux, doc};

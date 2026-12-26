@@ -425,6 +425,8 @@ pub struct Settings {
     pub flow_depth: u32,
     /// Exécutions gardées par flux (voir `docs/flux.md`).
     pub flow_history: u32,
+    /// Versions gardées par flux.
+    pub flow_versions: u32,
     /// Recherche dans le projet (voir `docs/connaissances.md` § 6).
     pub knowledge: Knowledge,
     /// Recherche par le sens.
@@ -599,6 +601,7 @@ impl Default for Settings {
             flow_minutes: crate::heritage::FLOW_MINUTES.defaut,
             flow_depth: crate::heritage::FLOW_DEPTH.defaut,
             flow_history: crate::heritage::FLOW_HISTORY.defaut,
+            flow_versions: crate::heritage::FLOW_VERSIONS.defaut,
             knowledge: Knowledge::On,
             knowledge_model: KnowledgeModel::Auto,
             knowledge_exclude: Vec::new(),
