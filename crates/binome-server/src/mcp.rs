@@ -171,6 +171,8 @@ fn outils_de(room: &Room, agent_id: &str) -> Value {
         } else {
             liste.extend(crate::flux::outils::outils_du_projet(room));
         }
+        let propose = room.chat().propose(agent_id);
+        liste.retain(|t| t["name"].as_str().is_some_and(&propose));
     }
     tools
 }
@@ -323,6 +325,12 @@ pub(crate) fn sans_demande(outil: &str) -> bool {
     outil
         .strip_prefix("mcp__binome__")
         .is_some_and(|nom| libelle_de(nom).is_some() && !AVEC_DEMANDE.contains(&nom))
+}
+
+/// Les noms de tous les outils.
+#[cfg(test)]
+pub(crate) fn noms() -> Vec<&'static str> {
+    LIBELLES.iter().map(|(nom, _)| *nom).collect()
 }
 
 /// Les outils de conversation : écrire, canaux, lecture, agents.
@@ -548,7 +556,9 @@ async fn call_tool(
     let empty = json!({});
     let args = params.get("arguments").unwrap_or(&empty);
     let mut image = None;
+    let retire = chat.outil_retire(agent_id, name);
     let outcome = match name {
+        _ if retire.is_some() => Err(retire.unwrap_or_default()),
         // Un projet archivé est en lecture seule pour les agents.
         write if WRITE_TOOLS.contains(&write) && chat.is_archived() => {
             Err(ARCHIVED_TOOL_TEXT.to_string())

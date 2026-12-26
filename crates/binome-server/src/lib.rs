@@ -34,6 +34,7 @@
 //! session, en en-tête `x-binome-token` ou en paramètre `?token=`.
 
 mod acces;
+mod approbations;
 mod assets;
 mod bridge;
 mod bus;
@@ -84,6 +85,7 @@ use axum::{Json, Router, middleware};
 use binome_agents::Agents;
 use binome_store::folders::{self, Forbidden, Listing};
 use binome_store::heritage::{self, Overrides};
+use binome_store::permissions;
 use binome_store::reseau as regles_reseau;
 use binome_store::serveurs_mcp::{self, ServeurMcp};
 use binome_store::{ExtraFolder, ProjectAgent, ProjectInfo, Settings, Store, StoreError};
@@ -478,6 +480,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/voix/outils/{id}/basculer", post(voix::toggle))
         .route("/api/projects/{id}/mcp", post(mcp_endpoint))
         .route("/api/projects/{id}/audit", get(audit))
+        .route(
+            "/api/projects/{id}/approbations",
+            get(approbations::lister).delete(approbations::oublier),
+        )
         .route("/api/projects/{id}/handoffs", get(handoffs))
         .route(
             "/api/projects/{id}/handoffs/{passation}/repartir",
@@ -857,9 +863,11 @@ async fn project_settings(
     binome_store::settings::validate_agents(&body.agents).map_err(ApiError::BadRequest)?;
     heritage::validate_overrides(&body.overrides, false).map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_overrides(&mut body.overrides).map_err(ApiError::BadRequest)?;
+    permissions::normalize_overrides(&mut body.overrides).map_err(ApiError::BadRequest)?;
     for agent in &mut body.agents {
         heritage::validate_overrides(&agent.overrides, true).map_err(ApiError::BadRequest)?;
         regles_reseau::normalize_overrides(&mut agent.overrides).map_err(ApiError::BadRequest)?;
+        permissions::normalize_overrides(&mut agent.overrides).map_err(ApiError::BadRequest)?;
     }
     binome_store::settings::validate_accent(body.accent.as_deref())
         .map_err(ApiError::BadRequest)?;
@@ -1059,6 +1067,7 @@ async fn put_settings(
     binome_store::settings::validate_backups(&settings, s.store().root())
         .map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
+    permissions::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     settings.mcp_servers =
         serveurs_mcp::valider(&settings.mcp_servers).map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;

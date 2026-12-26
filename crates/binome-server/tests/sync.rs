@@ -546,6 +546,7 @@ async fn settings_are_saved_and_shape_new_projects() {
         "memory": "none",
         "emergencyShortcut": "Ctrl+Alt+P",
         "network": "blocklist",
+        "toolsOff": ["git"], "commandBlock": ["docker *"], "commandAsk": ["sudo"],
         "networkLists": ["github"],
         "networkAllow": ["exemple.fr"],
         "networkBlock": ["pub.exemple.com"],

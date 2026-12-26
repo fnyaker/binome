@@ -1,15 +1,16 @@
 //! Le fil et la carte Code (voir `docs/code.md`) : d'où viennent les
 //! fichiers d'un projet, et ce que les outils d'un agent disent en toucher.
 
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::extract::ws::Message;
 use binome_agents::{Agents, session::Event};
 use binome_core::fichiers::{Chemin, Racine};
-use binome_core::protocol::Activity;
+use binome_core::protocol::{Activity, ToolStatus};
 use binome_store::folders::{self, Checked, Forbidden, mount_point};
-use binome_store::{ProjectAgent, ProjectInfo, Store};
+use binome_store::{AuditKind, ProjectAgent, ProjectInfo, Store};
 use tokio::sync::broadcast;
 
 use super::{Chat, Inner, SessionKey};
@@ -188,6 +189,71 @@ pub(super) fn suivre(mut event: Event, cle: &SessionKey, tour: &EnTour) -> Event
     event
 }
 
+/// Un fichier qu'un outil cite : son nom, l'outil, et ce qu'il en a fait.
+pub(super) type Touche = (String, String, &'static str);
+
+/// Les fichiers cités par les outils d'un tour, pour le journal d'audit. Ceux
+/// du dehors et ceux de la copie de travail y sont aussi : [`suivre`], qui sert
+/// la carte Code, les écarte.
+#[derive(Default)]
+pub(super) struct Touches {
+    en_cours: BTreeMap<String, Vec<Touche>>,
+    finis: HashSet<String>,
+}
+
+impl Touches {
+    /// À lire avant [`suivre`]. Rend les fichiers de l'outil quand il finit.
+    pub(super) fn suivre(&mut self, event: &Event, cle: &SessionKey) -> Vec<Touche> {
+        let Event::Activity(Activity::Tool {
+            id,
+            title,
+            status,
+            category,
+            files,
+            ..
+        }) = event
+        else {
+            return Vec::new();
+        };
+        if files.is_empty() || self.finis.contains(id) {
+            return Vec::new();
+        }
+        let titre = match crate::mcp::libelle(title) {
+            Some(libelle) => libelle.to_string(),
+            None if cle.place.copie.is_some() => format!("{title} (dans sa copie de travail)"),
+            None => title.clone(),
+        };
+        let fait = match (status, category.as_deref()) {
+            (ToolStatus::Failed, _) => "échoué",
+            (_, Some("read")) => "lu",
+            (_, Some("edit")) => "modifié",
+            (_, Some("delete")) => "supprimé",
+            (_, Some("move")) => "déplacé",
+            _ => "cité",
+        };
+        let mut touches: Vec<Touche> = Vec::new();
+        for brut in files {
+            let nom = chemin_de_projet(cle, brut).unwrap_or_else(|| brut.clone());
+            if !touches.iter().any(|(n, ..)| *n == nom) {
+                touches.push((nom, titre.clone(), fait));
+            }
+        }
+        if matches!(status, ToolStatus::Completed | ToolStatus::Failed) {
+            self.en_cours.remove(id);
+            self.finis.insert(id.clone());
+            return touches;
+        }
+        self.en_cours.insert(id.clone(), touches);
+        Vec::new()
+    }
+
+    /// Le tour est fini : les fichiers des outils dont on n'a pas vu la fin.
+    pub(super) fn finir(self) -> Vec<Touche> {
+        let restes = self.en_cours.into_values().flatten();
+        restes.map(|(n, t, _)| (n, t, "sans fin connue")).collect()
+    }
+}
+
 /// Un outil de cette catégorie a-t-il pu changer les fichiers qu'il cite ?
 fn peut_ecrire(categorie: Option<&str>) -> bool {
     categorie.is_none_or(|c| !LECTURES.contains(&c))
@@ -205,6 +271,13 @@ fn traduire(cle: &SessionKey, bruts: &[String]) -> Vec<String> {
 }
 
 impl Inner {
+    /// Note au journal d'audit des fichiers cités par des outils du harness.
+    pub(super) fn noter_fichiers(&self, agent_id: &str, touches: Vec<Touche>) {
+        for (fichier, outil, fait) in touches {
+            self.audit(agent_id, AuditKind::File, &fichier, &outil, fait);
+        }
+    }
+
     /// Dit dans le fil qu'un agent vient d'écrire dans un fichier qu'un autre
     /// a réservé (voir `docs/reserves.md`).
     pub(super) fn signaler_ecritures(self: &Arc<Self>, agent: &ProjectAgent, event: &Event) {

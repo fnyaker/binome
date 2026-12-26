@@ -376,6 +376,7 @@ impl Chat {
                     folders: Vec::new(),
                     lecture: false,
                     copie: None,
+                    retires: Vec::new(),
                 };
                 let (command, cleanup, porte, suivi) = inner
                     .container_launch(&agent, &plan, &place, &[], &Externes::default())

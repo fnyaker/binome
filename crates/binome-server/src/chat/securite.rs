@@ -125,7 +125,7 @@ impl Inner {
             Ok(p) => self.effective(&p, Some(&agent.overrides)).agent_guidance,
             Err(_) => DEFAULT_AGENT_GUIDANCE.to_string(),
         };
-        self.avec_role(agent, travail)
+        self.avec_limites(agent, self.avec_role(agent, travail))
     }
 
     /// Le mode d'approbation d'une catégorie pour un agent du projet.
