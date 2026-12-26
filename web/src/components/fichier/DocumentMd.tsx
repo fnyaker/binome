@@ -71,7 +71,7 @@ export default function DocumentMd(props: { f: ContexteFichier; texte: string; o
   const suivre = (cible: string) => {
     const l = lienDe(f.chemin, cible);
     if (!l) return;
-    if (l.chemin) f.ouvrir(l.chemin);
+    if (l.chemin) f.ouvrir(l.chemin, l.lignes);
     else if (l.ancre) allerAncre(l.ancre);
   };
   return (
