@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::coffre::SecretRef;
 use crate::contexte::ModelContext;
 use crate::folders::ExtraFolder;
-use crate::heritage::{ApprovalKind, ApprovalMode, Limit, Overrides};
+use crate::heritage::{ApprovalKind, ApprovalMode, ExplainLevel, Limit, Overrides};
 use crate::reseau::{NetworkMode, PROVIDER_LIST};
 
 /// Thème de l'interface (voir `docs/theme.md`).
@@ -456,6 +456,12 @@ pub struct Settings {
     pub knowledge_citations: bool,
     /// Les agents écrivent dans la mémoire du projet.
     pub agent_memory: bool,
+    /// Le détail des explications des agents (voir `docs/apprentissage.md`).
+    pub explain_level: ExplainLevel,
+    /// Les agents attendent la proposition de l'humain avant de donner la leur.
+    pub try_first: bool,
+    /// Les réponses finissent par leur confiance et leurs sources.
+    pub confidence_badge: bool,
     /// Les agents montrent une première version avant d'écrire tous les tests
     /// (voir `docs/apercu.md` § 6).
     pub preview_first: bool,
@@ -641,6 +647,9 @@ impl Default for Settings {
             knowledge_exclude: Vec::new(),
             knowledge_citations: true,
             agent_memory: true,
+            explain_level: ExplainLevel::Off,
+            try_first: false,
+            confidence_badge: false,
             preview_first: true,
             tests_guard: true,
             defect_minutes: crate::heritage::DEFECT_MINUTES.defaut,

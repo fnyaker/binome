@@ -68,7 +68,8 @@ juge d'un tournoi, [tournoi.md](tournoi.md)), juges avant de finir
 (trois juges à la fin d'un tour, un refus remet l'agent au travail), vérifier après
 un commit (`verifier` et `tester` ; si ça casse, un agent explique dans une note),
 compiler puis montrer (`construire` et `montrer`, avec un agent qui corrige : Rust,
-Node, Python et tout ce que les recettes savent faire).
+Node, Python et tout ce que les recettes savent faire), débat, pré-mortem, rétrospective et
+quiz après un commit ([apprentissage.md](apprentissage.md)).
 
 « Garder comme modèle du projet » et « … pour tous » (menu du flux) le rangent dans
 la bibliothèque des modèles ([modeles.md](modeles.md) § 1) ; le même nom en fait une
@@ -227,7 +228,8 @@ d'avant au premier changement. Les outils des agents ne les lisent pas.
 
 `binome.flux.lancer(nom, entree?)` lance un flux et rend une promesse de son
 résultat ; un échec, un refus ou un arrêt la rejette, avec la raison. Le manifeste
-nomme les flux permis : `"flux": ["relecture"]`. Une carte ne lance rien d'autre.
+nomme les flux permis : `"flux": ["relecture"]`. Une carte ne lance rien d'autre. Une
+carte livrée et restée telle quelle lance le flux livré de ce nom si le projet n'en a pas.
 
 ## 9. API et outils des agents
 

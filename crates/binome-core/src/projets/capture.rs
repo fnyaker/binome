@@ -57,6 +57,7 @@ pub fn capturer(
             },
             agents: Vec::new(),
             flux: Vec::new(),
+            reglages: Default::default(),
             options: Vec::new(),
         });
     }
@@ -74,6 +75,7 @@ pub fn capturer(
             contenu: Contenu::default(),
             agents: Vec::new(),
             flux: vec![f.id.clone()],
+            reglages: Default::default(),
             options: Vec::new(),
         });
         c.siens.push(f);

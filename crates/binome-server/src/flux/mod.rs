@@ -17,12 +17,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use binome_core::Actor;
+use binome_core::modeles::identifiant;
 use binome_core::protocol::ServerMsg;
 use binome_flux::doc::{self, Fiche};
 use binome_flux::gabarit::{ENTREE, PRECEDENT};
 use binome_flux::modele::{Lien, SORTIE, lire_champs};
 use binome_flux::verifier::{self, Projet};
-use binome_flux::{Flux, Noeud, Sorte, declencheurs};
+use binome_flux::{Flux, Noeud, Sorte, declencheurs, livres};
 use binome_store::flux::ESSAI;
 use serde_json::{Map, Value, json};
 use tokio::sync::Notify;
@@ -127,6 +128,25 @@ impl Room {
     pub(crate) fn fiche_flux(&self, reference: &str) -> Result<Fiche, String> {
         self.read(|d| doc::trouver(d, reference))
             .ok_or_else(|| format!("Le projet n'a pas de flux « {reference} »."))
+    }
+
+    /// Un flux livré avec Binome, par son id ou son nom, confié au premier agent
+    /// du projet.
+    pub(crate) fn flux_livre(&self, reference: &str) -> Option<Fiche> {
+        let voulu = identifiant(reference);
+        let (id, mut flux) = livres::livres().into_iter().find(|(id, _)| *id == voulu)?;
+        let agents = self.chat().project().map(|p| p.agents).unwrap_or_default();
+        let premier = agents.iter().find(|a| !a.is_subagent());
+        let noms: Vec<String> = premier.map(|a| a.name.clone()).into_iter().collect();
+        livres::confier(&mut flux, &noms);
+        Some(Fiche {
+            id: id.to_string(),
+            flux,
+            actif: true,
+            auteur: None,
+            auteur_nom: String::new(),
+            a_valider: false,
+        })
     }
 
     /// Ce que la vérification d'un flux doit savoir du projet.

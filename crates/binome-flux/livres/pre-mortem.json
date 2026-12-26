@@ -1,0 +1,36 @@
+{
+  "nom": "Pré-mortem",
+  "description": "Avant une grosse tâche : un agent imagine qu'elle a échoué et dit pourquoi, puis tu donnes le feu vert ou non. Un agent peut le lancer lui-même avant de commencer.",
+  "noeuds": [
+    { "nom": "Départ", "sorte": "depart", "params": {
+      "champs": [
+        { "nom": "tache", "type": "texte_long", "aide": "Ce qui va être fait, et comment" },
+        { "nom": "crainte", "type": "texte_long", "aide": "Ce qui te semble le plus risqué, à toi d'abord", "facultatif": true }
+      ],
+      "declencheurs": [{ "genre": "commande" }, { "genre": "outil" }] } },
+    { "nom": "Causes", "sorte": "agent", "params": {
+      "neuf": true,
+      "consigne": "Nous sommes après coup : cette tâche a échoué. Dis pourquoi. Regarde le projet pour trouver des causes qui lui sont propres, pas des généralités, et ne change rien.\n\nTâche :\n{{ entree.tache }}\n\nCe que l'humain craint déjà (dis s'il voit juste, puis cherche ailleurs) :\n{{ entree.crainte }}\n\nTrois causes au plus, de la plus probable à la moins probable. Pour chacune, une ligne : la cause ; le premier signe qui la trahirait ; ce qu'on fait maintenant pour l'éviter.",
+      "champs": [
+        { "nom": "causes", "type": "texte_long", "aide": "Une cause par ligne, sans titre" },
+        { "nom": "premier_pas", "type": "texte", "aide": "Le plus petit essai qui dirait vite si la tâche est faisable" }
+      ] } },
+    { "nom": "Note", "sorte": "afficher", "params": {
+      "titre": "Pré-mortem : {{ entree.tache }}",
+      "texte": "{{ causes.sortie.causes }}\n\nÀ essayer d'abord : {{ causes.sortie.premier_pas }}" } },
+    { "nom": "Feu vert", "sorte": "validation", "params": {
+      "texte": "Si « {{ entree.tache }} » échouait, ce serait à cause de :\n\n{{ causes.sortie.causes }}\n\nÀ essayer d'abord : {{ causes.sortie.premier_pas }}\n\nOn y va ?" } },
+    { "nom": "On y va", "sorte": "resultat", "params": {
+      "valeur": "L'humain donne son feu vert. {{ feu-vert.sortie.commentaire }}\n\nÀ surveiller :\n{{ causes.sortie.causes }}\n\nCommence par : {{ causes.sortie.premier_pas }}" } },
+    { "nom": "Pas encore", "sorte": "resultat", "params": {
+      "refus": true,
+      "valeur": "L'humain ne veut pas commencer ainsi. {{ feu-vert.sortie.commentaire }}\n\nCauses d'échec trouvées :\n{{ causes.sortie.causes }}" } }
+  ],
+  "liens": [
+    { "de": "Départ", "vers": "Causes" },
+    { "de": "Causes", "vers": "Note" },
+    { "de": "Note", "vers": "Feu vert" },
+    { "de": "Feu vert", "sortie": "accepte", "vers": "On y va" },
+    { "de": "Feu vert", "sortie": "refuse", "vers": "Pas encore" }
+  ]
+}

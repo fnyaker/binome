@@ -116,7 +116,16 @@ fn the_shipped_models_are_the_four_of_the_documentation() {
                 7
             ),
             ("jeu-video", textes(&["conception", "code"]), 4),
-            ("apprentissage", textes(&["plan"]), 4),
+            (
+                "apprentissage",
+                textes(&[
+                    "plan",
+                    "comprendre",
+                    "comprendre/explications",
+                    "comprendre/essaie",
+                ]),
+                10,
+            ),
         ]
     );
     for m in livres() {
@@ -127,7 +136,10 @@ fn the_shipped_models_are_the_four_of_the_documentation() {
             // Une option apporte quelque chose, un agent en plus se choisit.
             let c = m.composer(std::slice::from_ref(&r), false);
             assert!(
-                c.contenu != Contenu::default() || !c.agents.is_empty() || !c.flux.is_empty(),
+                c.contenu != Contenu::default()
+                    || !c.agents.is_empty()
+                    || !c.flux.is_empty()
+                    || !c.reglages.est_vide(),
                 "{r}"
             );
             assert!(

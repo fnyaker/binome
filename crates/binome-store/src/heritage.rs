@@ -13,6 +13,7 @@ use crate::settings::{
     ContainerPref, Knowledge, KnowledgeModel, PreviewTests, Settings, VoiceBusy, VoiceEngine,
     VoiceSensitivity, WriteMode,
 };
+pub use binome_core::apprentissage::{ExplainLevel, Reglages};
 pub use binome_core::cartes::CardNetwork;
 
 /// D'où vient la valeur effective d'un réglage.
@@ -340,6 +341,13 @@ pub struct Overrides {
     pub knowledge_citations: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_memory: Option<bool>,
+    /// Apprendre en travaillant (voir `docs/apprentissage.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explain_level: Option<ExplainLevel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub try_first: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence_badge: Option<bool>,
     /// Versions montrées (projet seulement, voir `docs/apercu.md` § 6).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview_first: Option<bool>,
@@ -413,11 +421,32 @@ pub struct Effective {
     pub knowledge_exclude: Vec<String>,
     pub knowledge_citations: bool,
     pub agent_memory: bool,
+    /// Chaque réglage y est.
+    pub apprentissage: Reglages,
     pub preview_first: bool,
     pub tests_guard: bool,
     pub defect_minutes: u32,
     pub preview_tests: PreviewTests,
     pub preview_pending: u32,
+}
+
+impl Overrides {
+    /// Allume les réglages d'apprentissage d'un modèle de projet, sans toucher à
+    /// ceux que ce niveau a déjà ; rend ceux qui ont changé.
+    pub fn apprendre(&mut self, voulus: &Reglages) -> Reglages {
+        fn prendre<T: Copy>(ici: &mut Option<T>, voulu: Option<T>) -> Option<T> {
+            if ici.is_some() {
+                return None;
+            }
+            *ici = voulu;
+            voulu
+        }
+        Reglages {
+            explain_level: prendre(&mut self.explain_level, voulus.explain_level),
+            try_first: prendre(&mut self.try_first, voulus.try_first),
+            confidence_badge: prendre(&mut self.confidence_badge, voulus.confidence_badge),
+        }
+    }
 }
 
 impl Effective {
@@ -608,6 +637,23 @@ impl Settings {
                 &project.agent_memory,
                 agent.map(|a| &a.agent_memory),
             ),
+            apprentissage: Reglages {
+                explain_level: Some(value(
+                    &self.explain_level,
+                    &project.explain_level,
+                    agent.map(|a| &a.explain_level),
+                )),
+                try_first: Some(value(
+                    &self.try_first,
+                    &project.try_first,
+                    agent.map(|a| &a.try_first),
+                )),
+                confidence_badge: Some(value(
+                    &self.confidence_badge,
+                    &project.confidence_badge,
+                    agent.map(|a| &a.confidence_badge),
+                )),
+            },
             // Une version montrée est celle du projet, quel que soit l'agent.
             preview_first: value(&self.preview_first, &project.preview_first, None),
             tests_guard: value(&self.tests_guard, &project.tests_guard, None),
@@ -1294,6 +1340,65 @@ mod tests {
             serde_json::json!({ "workspace": "copy" })
         );
         assert!(validate_overrides(&copie, true).is_ok());
+    }
+
+    #[test]
+    fn learning_is_off_until_a_level_turns_it_on() {
+        let lire = |v: serde_json::Value| serde_json::from_value::<Overrides>(v).unwrap();
+        let ancien: Settings = serde_json::from_str("{}").unwrap();
+        let rien = Overrides::default();
+        assert_eq!(ancien.effective(&rien, None).apprentissage.consigne(), "");
+        let app = Settings {
+            explain_level: ExplainLevel::Short,
+            try_first: true,
+            ..Default::default()
+        };
+        let e = |projet: &Overrides, agent| app.effective(projet, agent).apprentissage;
+        let r = |n, essaie, confiance| Reglages {
+            explain_level: Some(n),
+            try_first: Some(essaie),
+            confidence_badge: Some(confiance),
+        };
+        assert_eq!(e(&rien, None), r(ExplainLevel::Short, true, false));
+        let projet = lire(serde_json::json!({
+            "explainLevel": "beginner", "tryFirst": false, "confidenceBadge": true
+        }));
+        assert_eq!(e(&projet, None), r(ExplainLevel::Beginner, false, true));
+        let agent = lire(serde_json::json!({
+            "explainLevel": "off", "tryFirst": true, "confidenceBadge": false
+        }));
+        assert_eq!(validate_overrides(&agent, true), Ok(()));
+        assert_eq!(e(&projet, Some(&agent)), r(ExplainLevel::Off, true, false));
+        assert_eq!(
+            e(&projet, Some(&rien)),
+            r(ExplainLevel::Beginner, false, true)
+        );
+    }
+
+    #[test]
+    fn a_project_model_never_changes_what_is_already_chosen() {
+        let voulus = Reglages {
+            explain_level: Some(ExplainLevel::Beginner),
+            try_first: Some(true),
+            confidence_badge: None,
+        };
+        let mut o = Overrides {
+            explain_level: Some(ExplainLevel::Off),
+            ..Default::default()
+        };
+        let change = o.apprendre(&voulus);
+        assert_eq!(
+            change,
+            Reglages {
+                try_first: Some(true),
+                ..Default::default()
+            }
+        );
+        assert_eq!(
+            (o.explain_level, o.try_first, o.confidence_badge),
+            (Some(ExplainLevel::Off), Some(true), None)
+        );
+        assert!(o.apprendre(&voulus).est_vide());
     }
 
     #[test]

@@ -1,0 +1,11 @@
+{
+  "id": "predictions",
+  "nom": "Prédictions",
+  "version": 1,
+  "description": "Tu proposes avant l'agent, avec ta confiance, puis tu juges. Au fil du temps, tu vois si ta confiance est bien placée.",
+  "aide": "Pour laisser l'humain chercher avant toi, écris une clé \"question:<id>\" dans l'état : { \"question\", \"contexte\", \"choix\", \"par\", \"le\" }. question tient en une phrase ; contexte donne les faits utiles, sans indice ; choix (facultatif) est une liste de réponses possibles ; par est ton nom (ta réponse lui sera demandée) ; le est la date RFC 3339. Puis finis ton tour : la carte t'envoie sa proposition, ou qu'il passe. Tu écris alors \"reponse:<id>\" { \"texte\" } : ta réponse, la raison, et ce qui est juste ou non dans la sienne. La carte écrit \"proposition:<id>\" ({ \"texte\", \"confiance\" de 0 à 100, \"le\" }, ou { \"passe\": true }) et \"verdict:<id>\" ({ \"juste\": 1, 0.5 ou 0, \"le\" }) : c'est l'humain qui juge, ne les écris jamais.",
+  "largeur": 440,
+  "hauteur": 500,
+  "parametres": [],
+  "manifeste": { "bibliotheques": ["apprendre"] }
+}

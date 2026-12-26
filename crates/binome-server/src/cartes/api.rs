@@ -8,6 +8,7 @@ use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use binome_core::memoire::{self, Note};
 use binome_core::protocol::ApprovalKind;
 use binome_core::{Actor, ActorKind, cartes, ops};
 use serde::Deserialize;
@@ -496,6 +497,70 @@ pub(crate) async fn modifier(
         )
     })?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ARetenir {
+    #[serde(default)]
+    titre: String,
+    #[serde(default)]
+    texte: String,
+    /// La note à corriger ; absente : une note de plus.
+    id: Option<String>,
+}
+
+/// `POST …/retenir` : `binome.memoire.retenir`. Le manifeste a `memoire` ;
+/// l'humain approuve (catégorie « Écriture d'une carte »), sauf pour une carte
+/// livrée avec Binome et restée telle quelle : elle n'écrit qu'à son geste.
+pub(crate) async fn retenir(
+    State(s): State<AppState>,
+    Path((projet, carte)): Path<(String, String)>,
+    Json(d): Json<ARetenir>,
+) -> Result<Json<Value>, Refus> {
+    let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    if room.lecture_seule() || room.chat().is_archived() {
+        return Err(interdit(ARCHIVED_TOOL_TEXT));
+    }
+    if !c.manifeste.memoire {
+        return Err(interdit(
+            "La carte n'a pas le droit d'écrire dans la mémoire du projet : ajoute « memoire » à son manifeste.",
+        ));
+    }
+    room.chat().ensure_masque().await;
+    let masque = room.chat().masque();
+    let (titre, texte) = (masque.mask(&d.titre), masque.mask(&d.texte));
+    if !room.read(|doc| binome_core::modeles::livree(doc, &c)) {
+        let demande = format!(
+            "La carte « {} » veut écrire dans la mémoire du projet",
+            c.element.text.trim()
+        );
+        let agent = c.createur.clone().unwrap_or_default();
+        room.chat()
+            .approve_detail(
+                &agent,
+                ApprovalKind::Card,
+                &demande,
+                &format!("{titre}\n\n{texte}"),
+            )
+            .await
+            .map_err(interdit)?;
+    }
+    let acteur = acteur(&carte, &c.element.text);
+    let note = Note {
+        id: d.id.as_deref(),
+        titre: &titre,
+        texte: &texte,
+        epingle: None,
+        auteur: &acteur.name,
+        quand: &crate::chat::now_rfc3339(),
+    };
+    // Comme un agent : une note épinglée par l'humain ne se change pas.
+    let souvenir = room
+        .edit(&acteur, "mémoire : note écrite par une carte", |doc| {
+            memoire::retenir(doc, &note, true)
+        })
+        .map_err(|e| invalide(e.to_string()))?;
+    Ok(Json(json!({ "id": souvenir.id })))
 }
 
 #[derive(Deserialize)]

@@ -18,7 +18,7 @@ un flux et une carte d'un même niveau ne portent pas le même nom.
 
 Pour un même id, le modèle du projet passe avant le commun, puis le livré.
 Livrés : **Kanban**, **Tableau**, **Graphique**, **Diagramme**, **Vue 2D**, **Vue 3D**,
-**Électronique**, **Idées**, **Croquis**, **Flux** ([flux.md](flux.md)), **Aperçu**, **Navigateur**, **Qualité** ([qualite.md](qualite.md)), et le canevas **Appareil électronique**.
+**Électronique**, **Idées**, **Quiz et révisions**, **Prédictions**, **Débat**, **Croquis**, **Flux** ([flux.md](flux.md)), **Aperçu**, **Navigateur**, **Qualité** ([qualite.md](qualite.md)), et le canevas **Appareil électronique**.
 
 ## 2. Ce que contient un modèle
 
@@ -147,6 +147,9 @@ dos.
 
 **Idées.** Chaque idée est une clé `idee:<id>` : `{ texte, tri, le, brut?,
 confiee? }` ; `confiee` retient qu'elle a été confiée à l'agent.
+
+**Quiz et révisions**, **Prédictions**, **Débat.** Pour apprendre sur son projet, l'humain
+en juge (voir [apprentissage.md](apprentissage.md)).
 
 Vides, ces cartes disent quoi faire. Une carte qui apparaît avec ses tâches
 (copiée, collée, suppression annulée) ne réveille personne.

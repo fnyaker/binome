@@ -518,6 +518,10 @@ pub fn router(state: AppState) -> Router {
             post(cartes::api::demander),
         )
         .route(
+            "/api/projects/{id}/cartes/{carte}/retenir",
+            post(cartes::api::retenir),
+        )
+        .route(
             "/api/projects/{id}/cartes/{carte}/emettre",
             post(cartes::api::emettre),
         )

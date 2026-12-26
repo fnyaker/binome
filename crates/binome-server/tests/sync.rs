@@ -531,6 +531,9 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["knowledgeCitations"], true);
     assert_eq!(initial["agentMemory"], true);
     assert_eq!(initial["projectOptions"], "demander");
+    assert_eq!(initial["explainLevel"], "off");
+    assert_eq!(initial["tryFirst"], false);
+    assert_eq!(initial["confidenceBadge"], false);
 
     let wanted = serde_json::json!({
         "theme": "encre",
@@ -613,7 +616,10 @@ async fn settings_are_saved_and_shape_new_projects() {
         "knowledgeExclude": ["prive/"],
         "knowledgeCitations": false,
         "agentMemory": false,
-        "projectOptions": "refuser"
+        "projectOptions": "refuser",
+        "explainLevel": "detailed",
+        "tryFirst": true,
+        "confidenceBadge": true
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&wanted)

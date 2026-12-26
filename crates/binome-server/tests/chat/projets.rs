@@ -146,6 +146,14 @@ async fn the_models_are_listed_and_previewed() {
         option("qualite")["flux"],
         json!(["Tester puis corriger", "Relire avant push"])
     );
+    let comprendre = &liste[3]["options"][1];
+    assert_eq!(
+        (
+            &comprendre["options"][0]["reglages"],
+            &comprendre["reglages"]
+        ),
+        (&json!(["Explications des agents : pas à pas"]), &json!([]))
+    );
     let rf = &liste[1]["options"][0]["options"][1];
     assert_eq!((&rf["id"], &rf["coche"]), (&json!("rf"), &json!(false)));
 
@@ -248,6 +256,85 @@ async fn a_project_is_created_from_a_model_as_previewed() {
         e.state.store().a_des_flux(&e.project),
         "il peut partir seul"
     );
+}
+
+#[tokio::test]
+async fn an_option_turns_on_its_settings_without_changing_the_chosen_ones() {
+    let mut e = env(two_agents()).await;
+    let de = |e: &Env| {
+        let p = e.state.store().project(&e.project).unwrap();
+        json!([
+            p.overrides.explain_level,
+            p.overrides.try_first,
+            p.overrides.confidence_badge
+        ])
+    };
+    let (statut, r) = e.ajouter("logiciel", &["qualite"], false).await;
+    assert_eq!((statut, &r["reglages"]), (200, &json!([])), "{r}");
+    assert_eq!(de(&e), json!([null, null, null]));
+
+    // Le projet a déjà choisi son niveau : il le garde.
+    e.put_project(json!({ "agents": two_agents(), "explainLevel": "short" }))
+        .await;
+    let options = [
+        "comprendre",
+        "comprendre/explications",
+        "comprendre/essaie",
+        "comprendre/confiance",
+    ];
+    let (statut, r) = e.ajouter("apprentissage", &options, false).await;
+    assert_eq!(statut, 200, "{r}");
+    assert_eq!(
+        r["reglages"],
+        json!(["Essaie d'abord : allumé", "Badge de confiance : allumé"])
+    );
+    assert_eq!(de(&e), json!(["short", true, true]));
+
+    let info = e
+        .nouveau(json!({ "name": "Cours", "modele": "apprentissage" }))
+        .await;
+    assert_eq!(info["explainLevel"], "beginner", "{info}");
+    assert_eq!(de(&e), json!(["beginner", true, null]));
+    assert_eq!(
+        e.titres(&e.canevas("Comprendre"))[1..],
+        ["Prédictions", "Quiz et révisions"]
+    );
+}
+
+#[tokio::test]
+async fn an_agent_reads_which_settings_an_option_turns_on() {
+    let e = env(two_agents()).await;
+    let texte = e.ok("a1", "lister_options", json!({})).await;
+    let ligne = texte
+        .lines()
+        .find(|l| l.starts_with("- comprendre/essaie : "))
+        .unwrap();
+    assert!(
+        ligne.contains(" Réglages : Essaie d'abord : allumé."),
+        "{ligne}"
+    );
+    let ligne = texte
+        .lines()
+        .find(|l| l.starts_with("- comprendre : "))
+        .unwrap();
+    assert!(!ligne.contains("Réglages"), "{ligne}");
+
+    e.ajouter("apprentissage", &["comprendre"], false).await;
+    let mut c = e.join("Maître").await;
+    let args = json!({ "modele": "apprentissage", "option": "comprendre/essaie" });
+    let (r, ()) = tokio::join!(e.ok("a1", "appliquer_option", args), async {
+        let p = c.expect("demande", est_demande).await;
+        let detail = p["detail"].as_str().unwrap();
+        assert!(
+            detail.contains(
+                "- réglage « Essaie d'abord : allumé », si le projet n'en a pas choisi un autre\n"
+            ),
+            "{detail}"
+        );
+        c.send(json!({ "type": "permit", "requestId": p["requestId"], "optionId": "autoriser" }))
+            .await;
+    });
+    assert!(r.contains(" Réglages : Essaie d'abord : allumé."), "{r}");
 }
 
 #[tokio::test]
@@ -468,7 +555,7 @@ async fn the_flows_of_a_project_go_with_its_model() {
     assert_eq!(
         liste[4]["options"],
         json!([{ "id": "flux-relecture", "nom": "Flux « Relecture »", "description": "Relit.",
-                 "coche": false, "agents": [], "flux": ["Relecture"], "options": [] }])
+                 "coche": false, "agents": [], "flux": ["Relecture"], "reglages": [], "options": [] }])
     );
     e.reglages(|s| s.default_harness = Some("opencode".into()));
     e.nouveau(json!({ "name": "Sans", "modele": "avec-flux" }))

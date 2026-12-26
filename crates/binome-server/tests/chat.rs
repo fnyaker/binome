@@ -38,6 +38,8 @@ mod copies;
 
 #[path = "chat/acces.rs"]
 mod acces;
+#[path = "chat/apprentissage.rs"]
+mod apprentissage;
 #[path = "chat/bus.rs"]
 mod bus;
 #[path = "chat/cadres.rs"]

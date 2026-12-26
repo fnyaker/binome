@@ -81,11 +81,12 @@ impl Code {
 
 /// Les bibliothèques locales : nom dans le manifeste, fichier servi dans
 /// `/bibliotheques/`.
-pub const BIBLIOTHEQUES: [(&str, &str); 7] = [
+pub const BIBLIOTHEQUES: [(&str, &str); 8] = [
     ("chart.js", "chart.js"),
     ("d3", "d3.js"),
     ("mermaid", "mermaid.js"),
     ("donnees", "donnees.js"),
+    ("apprendre", "apprendre.js"),
     ("plan", "plan.js"),
     ("trois", "trois.js"),
     (OUVRIER, "occt.js"),
@@ -148,6 +149,8 @@ pub struct Manifest {
     pub tournoi: bool,
     /// La carte est une feuille où dessiner (`docs/reperes.md` § 6).
     pub croquis: bool,
+    /// La carte écrit dans la mémoire du projet (`docs/cartes.md` § 6).
+    pub memoire: bool,
     /// Les flux de travail que la carte peut lancer, par leur nom
     /// (`docs/flux.md`).
     pub flux: Vec<String>,
@@ -217,6 +220,11 @@ impl Manifest {
                         .as_bool()
                         .ok_or("manifeste.croquis vaut true ou false.")?;
                 }
+                "memoire" => {
+                    m.memoire = valeur
+                        .as_bool()
+                        .ok_or("manifeste.memoire vaut true ou false.")?;
+                }
                 "flux" => m.flux = textes(cle, valeur)?,
                 "editeurFlux" => {
                     m.editeur_flux = valeur
@@ -231,7 +239,7 @@ impl Manifest {
                 }
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, fichier, connaissances, qualite, equipe, tournoi, croquis, flux, editeurFlux."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
                     ));
                 }
             }
@@ -293,6 +301,9 @@ impl Manifest {
         }
         if self.croquis {
             o.insert("croquis".into(), json!(true));
+        }
+        if self.memoire {
+            o.insert("memoire".into(), json!(true));
         }
         if self.editeur_flux {
             o.insert("editeurFlux".into(), json!(true));
@@ -850,6 +861,17 @@ mod tests {
     }
 
     #[test]
+    fn a_manifest_asks_for_the_memory() {
+        let m = Manifest::lire(&json!({ "memoire": true })).unwrap();
+        assert!(m.memoire && !Manifest::default().memoire);
+        assert_eq!(m.json(), json!({ "memoire": true }));
+        assert_eq!(
+            Manifest::lire(&json!({ "memoire": 1 })).unwrap_err(),
+            "manifeste.memoire vaut true ou false."
+        );
+    }
+
+    #[test]
     fn a_manifest_says_which_part_of_the_interface_draws_the_card() {
         let m = Manifest::lire(&json!({ "editeurFlux": true })).unwrap();
         assert!(m.editeur_flux && m.demande_flux.is_none());
@@ -872,7 +894,7 @@ mod tests {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, fichier, connaissances, qualite, equipe, tournoi, croquis, flux, editeurFlux."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),
@@ -888,7 +910,7 @@ mod tests {
         );
         assert_eq!(
             err(json!({ "bibliotheques": ["three"] })),
-            "Bibliothèque inconnue : « three ». Bibliothèques locales : chart.js, d3, mermaid, donnees, plan, trois, occt."
+            "Bibliothèque inconnue : « three ». Bibliothèques locales : chart.js, d3, mermaid, donnees, apprendre, plan, trois, occt."
         );
         assert!(
             err(json!({ "reseau": ["ftp://x"] })).starts_with("Origine invalide : « ftp://x »")

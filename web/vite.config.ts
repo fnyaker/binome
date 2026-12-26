@@ -23,6 +23,7 @@ const BIBLIOTHEQUES: [string, string][] = [
 // Chacune est un script classique complet, sans morceau partagé.
 const MAISON: [string, string, string][] = [
   ["src/bibliotheques/donnees.ts", "donnees.js", "Donnees"],
+  ["src/bibliotheques/apprendre.ts", "apprendre.js", "Apprendre"],
   ["src/bibliotheques/plan/index.ts", "plan.js", "Plan"],
   ["src/bibliotheques/trois/index.ts", "trois.js", "Trois"],
   ["src/bibliotheques/occt.ts", "occt.js", "Occt"],
