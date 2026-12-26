@@ -462,12 +462,12 @@ export default function Canvas(props: {
   const [modeles, relireModeles] = creerListeModeles(sync);
   const [bibliotheque, setBibliotheque] = createSignal(false);
   const [reglagesDe, setReglagesDe] = createSignal<string | null>(null);
-  const poserModele = async (m: ModeleInfo) => {
+  const poserModele = async (m: ModeleInfo, pose = () => {}) => {
     const { elements } = await api.modeles.poser(sync.projectId, m, {
       canevas: props.canvasId,
       ...libre({ w: m.largeur, h: m.hauteur }),
     });
-    setBibliotheque(false);
+    pose();
     await sync.pose(elements);
     choisir(elements);
     amener(elements.map((id) => st.elements[id]));
@@ -992,7 +992,7 @@ export default function Canvas(props: {
         <Bibliotheque
           projet={sync.projectId}
           modeles={modeles.latest ?? []}
-          onPoser={poserModele}
+          onPoser={(m) => poserModele(m, () => setBibliotheque(false))}
           onChange={relireModeles}
           onClose={() => setBibliotheque(false)}
         />
