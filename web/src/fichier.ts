@@ -174,9 +174,17 @@ export function lireInstant(texte: string): number | null {
 // ---- Les liens d'un document ------------------------------------------------
 
 /** Où mène un lien écrit dans le document `chemin` : un fichier du projet, un
- * titre de la page, une adresse du web ; `null` : nulle part où aller. */
-export function lienDe(chemin: string, cible: string): { chemin?: string; ancre?: string; adresse?: string } | null {
+ * titre de la page, une adresse du web ; `null` : nulle part où aller.
+ * `a.rs:12` et `a.rs#L3-L9` mènent aux lignes du fichier. */
+export function lienDe(chemin: string, cible: string): { chemin?: string; ancre?: string; adresse?: string; lignes?: Plage } | null {
   if (/^(https?:\/\/|mailto:)/i.test(cible)) return { adresse: cible };
+  // Un nom avec un point ou un dossier : `tel:12` est un protocole.
+  const m = /^([^:#]*[./][^:#]*)(?::|#L)([1-9]\d*)(?:-L?(\d+))?$/.exec(cible);
+  if (m) {
+    const de = Number(m[2]);
+    const l = lienDe(chemin, m[1]);
+    return l && { ...l, lignes: { de, a: Number(m[3] ?? de) } };
+  }
   if (cible === "" || cible.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(cible)) return null;
   let lu: string;
   try {

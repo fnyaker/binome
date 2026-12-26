@@ -76,8 +76,8 @@ const svg = (couleur: string, w = 1200, h = 900) =>
 
 test("une carte vide propose les récents et cherche ; un lien ouvre la carte de l'autre fichier", async ({ page }) => {
   const p = await projet(page, "Fichier vide", {
-    "docs/notes.md": "# Banc d'essai\n\nVoir [le plan](plan.md) et <img src=x onerror=alert(1)>.\n\n- [x] fait\n",
-    "docs/plan.md": "# Le plan\n",
+    "docs/notes.md": "# Banc d'essai\n\nVoir [le plan](plan.md), [sa fin](plan.md:3) et <img src=x onerror=alert(1)>.\n\n- [x] fait\n",
+    "docs/plan.md": "# Le plan\n\nUn paragraphe.\n\nUn autre.\n",
     "autre.txt": "rien\n",
   });
   const c = await poser(page, p.id);
@@ -96,6 +96,15 @@ test("une carte vide propose les récents et cherche ; un lien ouvre la carte de
   await c.getByRole("button", { name: "le plan" }).click();
   await expect(page.locator(".fichier")).toHaveCount(2);
   await expect(page.getByRole("heading", { name: "Le plan" })).toBeVisible();
+  // Deux paragraphes ne se collent pas.
+  const [un, autre] = [page.getByText("Un paragraphe."), page.getByText("Un autre.")];
+  await expect(autre).toBeVisible();
+  const [haut, bas] = [(await un.boundingBox())!, (await autre.boundingBox())!];
+  expect(bas.y - haut.y - haut.height).toBeGreaterThan(4);
+  // Un lien avec sa ligne ouvre le même fichier, et la montre.
+  await c.getByRole("button", { name: "sa fin" }).press("Enter");
+  await expect(page.locator(".fichier")).toHaveCount(2);
+  await expect(page.locator(".md-document .montre")).toHaveText("Un paragraphe.");
 });
 
 test("un texte pas enregistré survit à ce qu'écrit l'agent ; le rendu suit la source", async ({ page }) => {
