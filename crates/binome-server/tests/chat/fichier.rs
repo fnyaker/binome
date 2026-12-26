@@ -487,6 +487,11 @@ async fn an_agent_shows_a_file_in_its_card() {
     assert_eq!(msg["instant"], 1.5);
     let autre = e.json(msg["carte"].as_str().unwrap());
     assert_ne!((&autre["x"], &autre["y"]), (&el["x"], &el["y"]));
+    montrer(json!({ "chemin": "b.mp4", "instant": 0 })).await;
+    let msg = c
+        .expect("montrerFichier", |v| v["type"] == "montrerFichier")
+        .await;
+    assert_eq!(msg["instant"], 0.0, "le tout début");
 }
 
 #[tokio::test]

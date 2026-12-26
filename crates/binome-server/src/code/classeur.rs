@@ -375,26 +375,26 @@ fn longueurs(morceaux: &[&[u8]]) -> Option<Vec<usize>> {
             ici = &ici[4..];
         }
         let (mut reste, mut large) = (longueur, options & 1 != 0);
-        while reste > 0 {
-            if ici.is_empty() {
-                let m = suite.next()?;
-                large = m.first()? & 1 != 0;
-                ici = &m[1..];
-                continue;
-            }
+        loop {
             let pas = if large { 2 } else { 1 };
             let pris = reste.min(ici.len().div_ceil(pas));
             ici = &ici[(pris * pas).min(ici.len())..];
             reste -= pris;
-        }
-        while apres > 0 {
-            if ici.is_empty() {
-                ici = suite.next()?;
-                continue;
+            if reste == 0 {
+                break;
             }
+            let m = suite.next()?;
+            large = m.first()? & 1 != 0;
+            ici = &m[1..];
+        }
+        loop {
             let pris = apres.min(ici.len());
             ici = &ici[pris..];
             apres -= pris;
+            if apres == 0 {
+                break;
+            }
+            ici = suite.next()?;
         }
         out.push(longueur);
     }
@@ -431,7 +431,8 @@ fn desamorcer(flux: &mut [u8], b: &Bornes) -> Result<(), Echec> {
         if sorte != biff::SUITE {
             precedent = sorte;
         }
-        ici = fin;
+        // Un enregistrement avance toujours, même vide.
+        ici = fin.max(ici + 4);
     }
     if feuilles > MAX_FEUILLES {
         return Err(trop_gros());
@@ -560,14 +561,20 @@ fn lire_ods(xml: impl BufRead, voulue: &str, b: &Bornes) -> Result<Classeur, Ech
     let (mut ligne, mut colonne, mut fois) = (0usize, 0usize, 1usize);
     let mut rangee: Vec<(usize, usize, String)> = Vec::new();
     let mut cellule: Option<Cellule> = None;
-    // Une note accrochée à une cellule n'est pas sa valeur.
+    // Une note accrochée à une cellule, une table dans une cellule : combien
+    // sont ouvertes. Rien de ce qu'elles contiennent n'est la valeur.
     let mut note = 0usize;
     let mut tampon = Vec::new();
     loop {
         tampon.clear();
-        match lecteur.read_event_into(&mut tampon).map_err(illisible)? {
-            Event::Eof => break,
+        let evenement = lecteur.read_event_into(&mut tampon).map_err(illisible)?;
+        if let Event::Eof = evenement {
+            break;
+        }
+        match evenement {
             Event::Start(e) => match (e.name().as_ref(), &mut cellule) {
+                ("office:annotation", _) | ("table:table", Some(_)) => note += 1,
+                _ if note > 0 => {}
                 ("table:table", None) => {
                     let nom = attribut(&e, "table:name")?.unwrap_or_default();
                     dedans = choisie.is_none() && (voulue.is_empty() || nom == voulue);
@@ -576,27 +583,26 @@ fn lire_ods(xml: impl BufRead, voulue: &str, b: &Bornes) -> Result<Classeur, Ech
                     }
                     feuilles.push(nom);
                 }
-                ("table:table-row", None) if dedans => {
+                ("table:table-row", None) => {
                     fois = repetitions(&e, "table:number-rows-repeated")?;
                     colonne = 0;
                 }
                 ("table:table-cell" | "table:covered-table-cell", None) if dedans => {
                     cellule = Some(Cellule::ouvrir(&e)?);
                 }
-                ("office:annotation", _) => note += 1,
-                ("text:p", Some(c)) if note == 0 => {
+                ("text:p", Some(c)) => {
                     if c.paragraphes > 0 {
                         c.ajouter("\n", b.texte);
                     }
                     c.paragraphes += 1;
                     c.ouvert = true;
                 }
-                ("text:s", Some(c)) if note == 0 => {
+                ("text:s", Some(c)) => {
                     let n = repetitions(&e, "text:c")?.min(1000);
                     c.ajouter(&" ".repeat(n), b.texte);
                 }
-                ("text:tab", Some(c)) if note == 0 => c.ajouter("\t", b.texte),
-                ("text:line-break", Some(c)) if note == 0 => c.ajouter("\n", b.texte),
+                ("text:tab", Some(c)) => c.ajouter("\t", b.texte),
+                ("text:line-break", Some(c)) => c.ajouter("\n", b.texte),
                 _ => {}
             },
             Event::Text(t) => {
@@ -616,9 +622,10 @@ fn lire_ods(xml: impl BufRead, voulue: &str, b: &Bornes) -> Result<Classeur, Ech
                 }
             }
             Event::End(e) => match e.name().as_ref() {
-                "table:table" if cellule.is_none() => dedans = false,
-                "office:annotation" => note = note.saturating_sub(1),
-                "text:p" if note == 0 => {
+                "office:annotation" | "table:table" if note > 0 => note -= 1,
+                _ if note > 0 => {}
+                "table:table" => dedans = false,
+                "text:p" => {
                     if let Some(c) = &mut cellule {
                         c.ouvert = false;
                     }
@@ -626,10 +633,12 @@ fn lire_ods(xml: impl BufRead, voulue: &str, b: &Bornes) -> Result<Classeur, Ech
                 "table:table-cell" | "table:covered-table-cell" => {
                     let Some(c) = cellule.take() else { continue };
                     let texte = c.valeur.unwrap_or(c.texte);
-                    if !texte.is_empty() && colonne < b.colonnes {
-                        rangee.push((colonne, c.fois, texte));
-                    } else if !texte.is_empty() {
-                        grille.tronque = true;
+                    if !texte.is_empty() {
+                        if (0..b.colonnes).contains(&colonne) {
+                            rangee.push((colonne, c.fois, texte));
+                        } else {
+                            grille.tronque = true;
+                        }
                     }
                     colonne = colonne.saturating_add(c.fois);
                 }
