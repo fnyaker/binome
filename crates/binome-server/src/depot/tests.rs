@@ -1362,6 +1362,11 @@ async fn flows_judge_what_leaves_before_the_human() {
         e.starts_with("Le flux « Garde » refuse cet envoi. .|origin|main|"),
         "{e}"
     );
+    let fichiers = e.split('|').nth(4).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(fichiers).unwrap(),
+        json!(["a.txt", "é b.txt"])
+    );
     for attendu in [
         format!("{id} Deux").as_str(),
         "a.txt",
@@ -1432,4 +1437,20 @@ async fn an_agent_does_not_wait_for_a_long_review() {
     let (_, rendu) = valider(&b, "autoriser", fin).await;
     assert_eq!(rendu.unwrap(), "prévenu");
     assert_eq!(b.git_dans(&distant, &["rev-parse", "main"]), id);
+}
+
+#[test]
+fn a_content_cut_short_is_not_shown() {
+    let lu = |code: i32, coupee: bool| {
+        blob(Some(&Sortie {
+            code,
+            coupee,
+            sortie: "a".into(),
+            erreur: String::new(),
+        }))
+    };
+    assert_eq!(lu(0, false), Contenu::Texte("a".into()));
+    assert_eq!(lu(0, true), Contenu::Illisible);
+    assert_eq!(lu(1, false), Contenu::Absent);
+    assert_eq!(blob(None), Contenu::Absent);
 }

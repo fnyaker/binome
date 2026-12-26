@@ -102,7 +102,7 @@ impl Code {
         }
     }
 
-    pub(crate) fn a_une_carte(&self) -> bool {
+    fn a_une_carte(&self) -> bool {
         self.carte.load(Ordering::Acquire)
     }
 

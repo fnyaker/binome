@@ -579,4 +579,12 @@ mod tests {
             .unwrap();
         assert_eq!(s.code, -1);
     }
+
+    #[tokio::test]
+    async fn a_stopped_container_is_removed() {
+        let d = tempfile::tempdir().unwrap();
+        let temoin = d.path().join("retire");
+        retirer(sh(&format!("touch '{}'", temoin.display()))).await;
+        assert!(temoin.exists());
+    }
 }

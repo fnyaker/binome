@@ -599,3 +599,17 @@ fn a_copy_never_leaves_its_folder() {
     }
     assert!(b.code.place("a_1-B").is_ok());
 }
+
+#[test]
+fn a_file_is_not_put_under_a_file_of_the_human() {
+    let b = Banc::new();
+    b.preparer();
+    b.ecrire_copie("a", "a\n");
+    b.ecrire_copie("neuf/b", "b\n");
+    b.poser("neuf", "à moi\n");
+    let (statut, texte) = refus(b.reprendre(None));
+    assert_eq!(statut, 409, "{texte}");
+    assert!(texte.contains("depuis : neuf/b. Mets"), "{texte}");
+    assert_eq!(b.lire("neuf").unwrap(), "à moi\n");
+    assert_eq!(b.lire("a"), None, "rien n'est écrit");
+}
