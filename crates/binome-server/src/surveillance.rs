@@ -3,16 +3,19 @@
 //! et une copie produit des dizaines d'événements ; on n'en rend qu'un lot,
 //! après un court calme (au plus `max` après le premier). Rien ici ne sait
 //! ce qu'on surveille : les cartes (`docs/cartes.md` § 14) s'en servent, la
-//! gestion du code (chantier 7) aussi.
+//! gestion du code (chantier 7) aussi, par la surveillance commune.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use notify::event::{AccessKind, AccessMode};
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+
+mod commune;
+pub(crate) use commune::Commune;
 
 /// Un dossier surveillé, et s'il faut descendre dans ses sous-dossiers.
 pub(crate) type Cible = (PathBuf, bool);
@@ -78,6 +81,36 @@ pub(crate) fn est_changement(kind: &EventKind) -> bool {
     }
 }
 
+/// Le fil qui regroupe ce que donne `rx`, et le rend par lots ; il finit avec
+/// ce qui lui envoie.
+fn regrouper(
+    calme: Duration,
+    max: Duration,
+    rx: Receiver<notify::Result<Event>>,
+    rappel: impl Fn(Vec<PathBuf>) + Send + 'static,
+) -> notify::Result<()> {
+    let fil = std::thread::Builder::new().name("binome-surveillance".into());
+    fil.spawn(move || {
+        let mut r = Regroupement::nouveau(calme, max);
+        loop {
+            let recu = match r.attente(Instant::now()) {
+                None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                Some(d) => rx.recv_timeout(d),
+            };
+            match recu {
+                Ok(Ok(e)) if est_changement(&e.kind) => r.ajouter(e.paths, Instant::now()),
+                Ok(_) | Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+            if let Some(lot) = r.pret(Instant::now()) {
+                rappel(lot);
+            }
+        }
+    })
+    .map(drop)
+    .map_err(|e| notify::Error::generic(&e.to_string()))
+}
+
 /// Une surveillance : des dossiers, et une fonction appelée avec chaque lot
 /// (dans son propre fil d'exécution). Elle s'arrête quand on la lâche.
 pub(crate) struct Surveillance {
@@ -93,26 +126,7 @@ impl Surveillance {
     ) -> notify::Result<Surveillance> {
         let (tx, rx) = mpsc::channel::<notify::Result<Event>>();
         let observateur = notify::recommended_watcher(tx)?;
-        std::thread::Builder::new()
-            .name("binome-surveillance".into())
-            .spawn(move || {
-                let mut r = Regroupement::nouveau(calme, max);
-                loop {
-                    let recu = match r.attente(Instant::now()) {
-                        None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
-                        Some(d) => rx.recv_timeout(d),
-                    };
-                    match recu {
-                        Ok(Ok(e)) if est_changement(&e.kind) => r.ajouter(e.paths, Instant::now()),
-                        Ok(_) | Err(RecvTimeoutError::Timeout) => {}
-                        Err(RecvTimeoutError::Disconnected) => return,
-                    }
-                    if let Some(lot) = r.pret(Instant::now()) {
-                        rappel(lot);
-                    }
-                }
-            })
-            .map_err(|e| notify::Error::generic(&e.to_string()))?;
+        regrouper(calme, max, rx, rappel)?;
         Ok(Surveillance {
             observateur: Mutex::new(observateur),
             cibles: Mutex::new(BTreeSet::new()),

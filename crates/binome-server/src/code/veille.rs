@@ -1,6 +1,7 @@
 //! Suivre le disque pendant qu'une carte Code existe, ou que l'index des
-//! connaissances en a besoin : ce qui change y est annoncé aussitôt. Seuls les dossiers que l'on montre sont surveillés, plus
-//! ce qui, dans `.git`, dit une autre branche ou un autre commit.
+//! connaissances en a besoin : ce qui change y est annoncé aussitôt. Seuls les
+//! dossiers que l'on montre sont surveillés, plus ce qui, dans `.git`, dit une
+//! autre branche ou un autre commit.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -13,7 +14,7 @@ use binome_core::protocol::ServerMsg;
 use super::arbre;
 use super::{Code, verrou};
 use crate::fichiers::Racines;
-use crate::surveillance::{Cible, Surveillance};
+use crate::surveillance::Commune;
 
 const CALME: Duration = Duration::from_millis(150);
 const ATTENTE_MAX: Duration = Duration::from_secs(1);
@@ -23,7 +24,7 @@ const MAX_DOSSIERS: usize = 4000;
 const MAX_ANNONCES: usize = 200;
 
 /// Les dossiers à surveiller, sans descendre : chacun est nommé.
-fn cibles(racines: &Racines, max: usize) -> BTreeSet<Cible> {
+fn cibles(racines: &Racines, max: usize) -> BTreeSet<PathBuf> {
     let mut out = BTreeSet::new();
     for (_, racine, _) in racines.toutes() {
         let Ok(arbre) = arbre::parcourir(racine, "") else {
@@ -37,7 +38,7 @@ fn cibles(racines: &Racines, max: usize) -> BTreeSet<Cible> {
         out.extend(
             vrais
                 .chain(dossiers)
-                .map(|d| (d.components().collect::<PathBuf>(), false)),
+                .map(|d| d.components().collect::<PathBuf>()),
         );
         if out.len() >= max {
             break;
@@ -151,7 +152,7 @@ impl Code {
         let neuve = veille.is_none();
         if neuve {
             let code = Arc::downgrade(self);
-            match Surveillance::demarrer(CALME, ATTENTE_MAX, move |lot| {
+            match Commune::demarrer(CALME, ATTENTE_MAX, move |lot| {
                 if let Some(code) = code.upgrade() {
                     code.disque_change(&lot);
                 }
@@ -161,7 +162,7 @@ impl Code {
             }
         }
         if let Some(s) = veille.as_ref() {
-            s.regler(cibles(&r.racines, MAX_DOSSIERS));
+            s.regler(&cibles(&r.racines, MAX_DOSSIERS));
         }
         // Ce qui a changé avant que la surveillance commence.
         if let Some(suivi) = suivi.filter(|_| neuve) {

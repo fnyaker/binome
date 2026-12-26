@@ -75,10 +75,7 @@ fn only_what_is_shown_is_watched() {
     let racine = b.d.path().canonicalize().unwrap();
     let noms: Vec<String> = cibles(&r, 100)
         .into_iter()
-        .map(|(p, recursif)| {
-            assert!(!recursif);
-            p.strip_prefix(&racine).unwrap().display().to_string()
-        })
+        .map(|p| p.strip_prefix(&racine).unwrap().display().to_string())
         .collect();
     assert_eq!(
         noms,

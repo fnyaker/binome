@@ -34,7 +34,7 @@ use binome_store::versions::Historique;
 use serde::Serialize;
 
 use crate::fichiers::Racines;
-use crate::surveillance::Surveillance;
+use crate::surveillance::Commune;
 
 pub(crate) use lecture::{Fichier, refuser_git};
 pub(crate) use tours::EnTour;
@@ -73,7 +73,7 @@ pub(crate) struct Code {
     carte: AtomicBool,
     /// L'index des connaissances suit le disque aussi : qui prévenir.
     suivi: Mutex<Option<Suivi>>,
-    veille: Mutex<Option<Surveillance>>,
+    veille: Mutex<Option<Commune>>,
     /// Une seule action à la fois sur les copies de travail ; pris avant
     /// l'historique.
     copies: Mutex<()>,
