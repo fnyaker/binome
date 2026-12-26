@@ -430,11 +430,12 @@ fn an_abandoned_restore_leaves_nothing_behind() {
 fn the_versions_and_the_copies_are_not_backed_up_but_survive_a_restore() {
     let b = Banc::new();
     b.ecrire("versions/versions.sqlite", "l'historique");
-    b.ecrire("apercus/a-docx.pdf", "se refait");
+    b.ecrire("conversions/a-docx.pdf", "se refait");
+    b.ecrire("apercus/versions.json", "[]");
     b.ecrire("copies/a1/travail/a.txt", "en cours");
     b.ecrire("espace-agents/a.txt", "un");
     let s = b.faire(Raison::Manuelle, 0).unwrap();
-    for hors in ["versions", "copies", "apercus"] {
+    for hors in ["versions", "copies", "apercus", "conversions"] {
         assert!(!b.sauve(&s, hors).exists(), "{hors}");
     }
     b.ecrire("espace-agents/a.txt", "deux");
@@ -447,6 +448,10 @@ fn the_versions_and_the_copies_are_not_backed_up_but_survive_a_restore() {
     assert_eq!(
         fs::read_to_string(b.projet("versions/versions.sqlite")).unwrap(),
         "l'historique"
+    );
+    assert_eq!(
+        fs::read_to_string(b.projet("apercus/versions.json")).unwrap(),
+        "[]"
     );
     // Le travail d'un agent, pas encore repris, ne se perd pas.
     assert_eq!(

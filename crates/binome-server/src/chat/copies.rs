@@ -16,7 +16,7 @@ use crate::code::{Code, Echec};
 use crate::mcp::text_arg;
 
 /// Ce que ces outils font au projet, pas à une copie : ils n'y ont pas cours.
-pub(crate) const HORS_COPIE: [&str; 3] = ["commiter", "pousser", "demander_avis"];
+pub(crate) const HORS_COPIE: [&str; 4] = ["commiter", "pousser", "demander_avis", "tester_version"];
 
 /// La réponse à un outil de [`HORS_COPIE`].
 pub(crate) const HORS_COPIE_TEXTE: &str = "Tu travailles dans ta propre copie : cet outil ne voit que le projet. Rends d'abord ton travail avec rendre_copie.";

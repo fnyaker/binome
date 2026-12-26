@@ -1,4 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -242,5 +243,191 @@ test("l'agent demande un avis, l'humain répond dans la carte avec une capture",
   await avis.getByRole("button", { name: "Annuler ce changement" }).click();
   await avis.getByRole("button", { name: "Demander l'annulation" }).click();
   await expect(fil.locator('article[data-author-kind="human"]').last()).toContainText("annule ton dernier changement");
+  await page.request.post(`/api/projects/${id}/recettes/montrer/arreter`, { headers: entetes, data: {} });
+});
+
+test("une version montrée est testée derrière, et un rejet arrête ses tests", async ({ page }) => {
+  const { id, carte, ecrire } = await apercuDans(page, "Montrer");
+  const copie = join(DATA, ".epreuves", id);
+  ecrire("index.html", "<h1>Un</h1>");
+  ecrire(
+    ".binome/recettes.json",
+    JSON.stringify({
+      version: 1,
+      recettes: {
+        montrer: { commande: "exec python3 -m http.server $PORT --bind 127.0.0.1", serveur: true },
+        tester: { commande: "echo parti; while [ ! -e feu ]; do sleep 0.1; done; echo 'error: le total est faux' >&2; exit $(cat feu)" },
+      },
+    }),
+  );
+  const montrer = async (question: string) => {
+    await page.locator('textarea[aria-label="Message"]').fill(`outil:json demander_avis ${JSON.stringify({ question })}`);
+    await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+    await expect(avis).toContainText(question, { timeout: 15_000 });
+  };
+  const avis = carte.getByRole("region", { name: "Ton avis" });
+  const tests = carte.getByRole("region", { name: "Tests complets" });
+  await carte.getByRole("button", { name: "Lancer l'application" }).click();
+  await expect(page.frameLocator(".apercu-page").locator("h1")).toHaveText("Un");
+  // Rien montré encore : l'historique dit à quoi il sert.
+  await carte.getByRole("button", { name: "Versions", exact: true }).click();
+  await expect(carte.getByRole("list", { name: "Versions montrées" })).toContainText("se range ici");
+
+  await montrer("Le titre un va ?");
+  await expect(tests).toContainText("tournent sur une copie du code");
+  const vignettes = carte.locator(".apercu-vignette img");
+  await expect(vignettes).toHaveCount(1, { timeout: 20_000 });
+  await tests.getByRole("button", { name: "Journal des tests" }).click();
+  await expect(tests.getByLabel("Journal des tests").last()).toContainText("parti");
+  await tests.getByRole("button", { name: "Journal des tests" }).click();
+
+  // Rejetée : ses tests s'arrêtent.
+  await avis.getByRole("button", { name: "À changer" }).click();
+  await avis.getByLabel("Ton avis en détail").fill("Écris deux.");
+  await avis.getByRole("button", { name: "Envoyer à Assistant" }).click();
+  await expect(tests).toContainText("Tests arrêtés.");
+  await expect(tests.getByRole("button", { name: "Relancer les tests" })).toHaveCount(0);
+
+  // La suivante est bonne, mais ses tests échouent : on lit pourquoi.
+  ecrire("index.html", "<h1>Deux</h1>");
+  await montrer("Et maintenant ?");
+  await expect(vignettes).toHaveCount(2, { timeout: 20_000 });
+  await avis.getByRole("button", { name: "Bon", exact: true }).click();
+  await expect(tests).toContainText("tournent sur une copie du code");
+  writeFileSync(join(copie, "feu"), "1");
+  await expect(tests).toContainText("ont échoué");
+  await expect(tests).toContainText("le total est faux");
+  // Dans le fil, ce que Binome explique à l'agent se déplie.
+  const consigne = page.locator(".system-text details", { hasText: "ont échoué" });
+  await expect(consigne.getByText(/relance-les avec tester_version/)).toBeHidden();
+  await consigne.locator("summary").click();
+  await expect(consigne.getByText(/relance-les avec tester_version/)).toBeVisible();
+  await tests.getByRole("button", { name: "Relancer les tests" }).click();
+  await expect(tests).toContainText("tournent sur une copie du code");
+  writeFileSync(join(copie, "feu"), "0");
+  await expect(tests).toContainText("Prête à commiter");
+
+  const liste = carte.getByRole("list", { name: "Versions montrées" });
+  await expect(liste.getByRole("listitem").nth(0)).toContainText("Bonne, tests réussis");
+  await expect(liste.getByRole("listitem").nth(1)).toContainText("Toi : Écris deux.");
+  await liste.getByRole("button").first().click();
+  const comparaison = page.getByRole("dialog", { name: "Version montrée" });
+  await expect(comparaison.getByRole("img", { name: "L'application avant" })).toBeVisible();
+  await expect(comparaison.getByRole("img", { name: "L'application dans cette version" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.request.post(`/api/projects/${id}/recettes/montrer/arreter`, { headers: entetes, data: {} });
+});
+
+test("l'humain essaie deux variantes et en garde une", async ({ page }) => {
+  const { id, carte, ecrire, fil } = await apercuDans(page, "Variantes");
+  ecrire("index.html", "<h1>Accueil</h1>");
+  ecrire("claire.html", "<body style='background:#ffd'><h1>Claire</h1>");
+  ecrire("sombre.html", "<body style='background:#223;color:#fff'><h1>Sombre</h1>");
+  ecrire(
+    ".binome/recettes.json",
+    JSON.stringify({ version: 1, recettes: { montrer: { commande: "exec python3 -m http.server $PORT --bind 127.0.0.1", serveur: true } } }),
+  );
+  await carte.getByRole("button", { name: "Lancer l'application" }).click();
+  const titre = page.frameLocator(".apercu-page").locator("h1");
+  await expect(titre).toHaveText("Accueil");
+  const demande = {
+    question: "Laquelle ?",
+    variantes: [
+      { nom: "Fond clair", chemin: "/claire.html" },
+      { nom: "Fond sombre", chemin: "/sombre.html" },
+    ],
+  };
+  await page.locator('textarea[aria-label="Message"]').fill(`outil:json demander_avis ${JSON.stringify(demande)}`);
+  await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+  const variantes = carte.getByRole("list", { name: "Variantes" });
+  await expect(titre).toHaveText("Claire", { timeout: 15_000 });
+  await expect(variantes.locator("img")).toHaveCount(2, { timeout: 30_000 });
+  // « Bon » ne dirait pas laquelle.
+  await expect(carte.getByRole("button", { name: "Bon", exact: true })).toHaveCount(0);
+  await variantes.getByRole("button", { name: "Essayer Fond sombre" }).click();
+  await expect(titre).toHaveText("Sombre");
+  await variantes.getByRole("button", { name: "Garder Fond sombre" }).click();
+  await expect(fil.locator('article[data-author-kind="human"]').last()).toContainText("Je garde la variante « Fond sombre »");
+  await expect(variantes).toHaveCount(0);
+  await expect(titre).toHaveText("Sombre");
+  await carte.getByRole("button", { name: "Versions", exact: true }).click();
+  const liste = carte.getByRole("list", { name: "Versions montrées" });
+  await expect(liste).toContainText("Gardée : Fond sombre");
+  await expect(liste.locator("img")).toHaveCount(1);
+  await page.request.post(`/api/projects/${id}/recettes/montrer/arreter`, { headers: entetes, data: {} });
+});
+
+test("un test changé attend l'accord de l'humain, et la carte Qualité garde l'histoire", async ({ page }) => {
+  const { id, carte: toutes, ecrire, fil } = await apercuDans(page, "Qualité");
+  const carte = toutes.filter({ has: page.locator(".apercu") });
+  ecrire("index.html", "<h1>Total : 12</h1>");
+  ecrire("test_total.py", "def test_total():\n    assert total() == 12\n\ndef test_vide():\n    total()\n");
+  ecrire(
+    ".binome/recettes.json",
+    JSON.stringify({
+      version: 1,
+      recettes: {
+        montrer: { commande: "exec python3 -m http.server $PORT --bind 127.0.0.1", serveur: true },
+        tester: { commande: "sleep 1.2; grep -q casse index.html && exit 1; grep -q 'age >= 18' calcul.py" },
+      },
+    }),
+  );
+  ecrire("calcul.py", "majeur = age >= 18\nremise = prix * 2\n");
+  execFileSync("git", ["init", "-q"], { cwd: join(DATA, id, "espace-agents") });
+  const avis = carte.getByRole("region", { name: "Ton avis" });
+  const tests = carte.getByRole("region", { name: "Tests complets" });
+  const montrer = async (question: string) => {
+    await page.locator('textarea[aria-label="Message"]').fill(`outil:json demander_avis ${JSON.stringify({ question })}`);
+    await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+    await expect(avis).toContainText(question, { timeout: 15_000 });
+  };
+  await carte.getByRole("button", { name: "Lancer l'application" }).click();
+  await expect(page.frameLocator(".apercu-page").locator("h1")).toHaveText("Total : 12");
+  await montrer("Première ?");
+  await avis.getByRole("button", { name: "Bon", exact: true }).click();
+  await expect(tests).toContainText("Prête à commiter", { timeout: 15_000 });
+
+  // Bonne : Binome glisse de petits défauts, et dit celui qu'aucun test ne voit.
+  const epreuve = tests.getByRole("group", { name: "Tests mis à l'épreuve" });
+  await expect(epreuve).toContainText("laissent passer 1 petit défaut sur 2", { timeout: 20_000 });
+  await expect(epreuve).toContainText("remise = prix / 2");
+
+  // La valeur attendue a changé : l'humain le voit avant que ce soit prêt.
+  ecrire("test_total.py", "def test_total():\n    assert total() == 13\n\ndef test_vide():\n    total()\n");
+  await montrer("Et là ?");
+  const reculs = tests.getByRole("group", { name: "Tests retirés ou changés" });
+  await expect(reculs).toContainText("assert total() == 12");
+  await avis.getByRole("button", { name: "Bon", exact: true }).click();
+  await expect(tests).toContainText("Les tests complets ont réussi", { timeout: 15_000 });
+  await expect(tests).not.toContainText("Prête à commiter");
+  await reculs.getByRole("button", { name: "C'est voulu" }).click();
+  await expect(tests).toContainText("Prête à commiter");
+  await expect(reculs).toHaveCount(0);
+
+  // Un bug : l'agent doit d'abord écrire le test qui l'attrape.
+  ecrire("index.html", "<h1>casse</h1>");
+  await montrer("Mieux ?");
+  await expect(tests).toContainText("ont échoué", { timeout: 15_000 });
+  await avis.getByRole("button", { name: "À changer" }).click();
+  await avis.getByLabel("Ton avis en détail").fill("Le total a disparu.");
+  await avis.getByLabel("C'est un bug").check();
+  await avis.getByRole("button", { name: "Envoyer à Assistant" }).click();
+  await expect(fil.locator('article[data-author-kind="human"]').last()).toContainText("écris d'abord un test qui échoue");
+
+  await page.getByRole("button", { name: "+ Modèle" }).click();
+  await page.getByRole("button", { name: "Poser Qualité", exact: true }).click();
+  const qualite = page.locator(".qualite");
+  await expect(qualite.getByRole("list").first().getByRole("listitem")).toHaveCount(3);
+  await expect(qualite.getByRole("img", { name: "Échoués" })).toHaveCount(1);
+  await expect(qualite).toContainText("test_total.py : def test_vide()");
+  await expect(qualite).toContainText("1 sur 2");
+  await expect(qualite).toContainText("Le total a disparu.");
+  await expect(qualite).toContainText("pas encore de test");
+  // L'agent note le test : la carte le dit sans qu'on y touche.
+  await page
+    .locator('textarea[aria-label="Message"]')
+    .fill('outil:json noter_bug {"test":"test_total.py, test_total","genre":"parcours"}');
+  await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+  await expect(qualite).toContainText("attrapé par test_total.py, test_total", { timeout: 15_000 });
   await page.request.post(`/api/projects/${id}/recettes/montrer/arreter`, { headers: entetes, data: {} });
 });

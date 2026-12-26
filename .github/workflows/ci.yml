@@ -56,6 +56,14 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run e2e
+      # Ce que montrait la page quand un test a échoué : de quoi trouver la
+      # cause d'une panne qui ne se reproduit pas ailleurs.
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: echecs-navigateur
+          path: web/test-results
+          if-no-files-found: ignore
 
   # Tests unitaires et par mutation de l'interface.
   web:

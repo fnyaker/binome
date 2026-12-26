@@ -13,6 +13,8 @@ pub mod cadres;
 pub mod cartes;
 pub mod changes;
 pub mod croquis;
+pub mod defauts;
+pub mod essais;
 pub mod fichiers;
 pub mod images;
 pub mod memoire;

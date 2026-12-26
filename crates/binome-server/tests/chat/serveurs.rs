@@ -506,10 +506,12 @@ async fn un_essai_joint_une_adresse_dans_les_deux_protocoles() {
     }
     // `/fuite` une fois, `/boucle` cinq fois au plus.
     assert_eq!(TOURS.load(Ordering::SeqCst), 6);
-    let libre = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    // Un port pris sans personne qui écoute : libéré, un autre test pourrait
+    // l'ouvrir entre-temps et répondre à notre place.
+    let muet = tokio::net::TcpSocket::new_v4().unwrap();
+    muet.bind("127.0.0.1:0".parse().unwrap()).unwrap();
     let mut personne = adresse("http", "/mcp", "cle");
-    personne["url"] = json!(format!("http://{}/mcp", libre.local_addr().unwrap()));
-    drop(libre);
+    personne["url"] = json!(format!("http://{}/mcp", muet.local_addr().unwrap()));
     let (_, dit) = essayer(&e, personne, None).await;
     assert!(
         dit.as_str().unwrap().contains("Le logiciel est-il lancé ?"),

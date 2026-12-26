@@ -1,5 +1,6 @@
 // Accès au moteur local : jeton de session, identité de l'acteur, API HTTP.
 
+import type { Qualite } from "./qualite";
 import type { Recette, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
 import type { Budget, Couts, Periode } from "./equipe";
@@ -45,6 +46,7 @@ export function setLocalName(name: string) {
   localStorage.setItem("binome.name", name.trim() || "Humain");
 }
 
+export type PreviewTests = "now" | "after" | "off";
 export type WriteMode = "direct" | "suggestion";
 /** Thème : Encre (sombre), Papier (clair) ou celui du système. */
 export type Theme = "system" | "encre" | "papier";
@@ -164,6 +166,12 @@ export interface Overrides {
   imageMaxCount?: number | null;
   clipSeconds?: number | null;
   clipFrames?: number | null;
+  /** Versions montrées, projet seulement (docs/apercu.md § 6). */
+  previewFirst?: boolean | null;
+  previewTests?: PreviewTests | null;
+  previewPending?: number | null;
+  testsGuard?: boolean | null;
+  defectMinutes?: number | null;
   /** Flux de travail, projet seulement (docs/flux.md). */
   flowLimit?: number | null;
   flowStepMinutes?: number | null;
@@ -426,6 +434,16 @@ export interface Settings {
   /** Durée d'un clip, en secondes, et images qu'il garde. */
   clipSeconds: number;
   clipFrames: number;
+  /** Montrer une version avant tous les tests (docs/apercu.md § 6). */
+  previewFirst: boolean;
+  /** Quand partent les tests complets d'une version montrée. */
+  previewTests: PreviewTests;
+  /** Versions montrées en attente d'un avis, au plus. */
+  previewPending: number;
+  /** Des tests retirés ou changés attendent l'accord de l'humain (docs/qualite.md). */
+  testsGuard: boolean;
+  /** De petits défauts glissés dans le code changé ; 0 : à la demande seulement. */
+  defectMinutes: number;
   /** Flux de travail (docs/flux.md). */
   flowLimit: number;
   flowStepMinutes: number;
@@ -925,6 +943,28 @@ export const recettesApi = {
   },
 };
 
+const routeApercus = (projet: string, reste: string) => `/api/projects/${encodeURIComponent(projet)}/apercus/${reste}`;
+
+/** Les versions montrées et leurs tests (docs/apercu.md § 6). */
+export const apercusApi = {
+  /** Lance, ou relance, les tests complets de la dernière version. */
+  tester: (projet: string, version: string) => appelCarte<void>(routeApercus(projet, `${version}/tester`), {}),
+  arreter: (projet: string) => appelCarte<void>(routeApercus(projet, "tests/arreter"), {}),
+  /** Les tests retirés ou changés de cette version sont voulus. */
+  accepter: (projet: string, version: string) => appelCarte<void>(routeApercus(projet, `${version}/accepter`), {}),
+  /** Glisse de petits défauts dans la copie, pour voir si les tests les attrapent. */
+  eprouver: (projet: string, version: string) => appelCarte<void>(routeApercus(projet, `${version}/eprouver`), {}),
+  /** Ce que valent les tests, dans le temps (docs/qualite.md). */
+  qualite: (projet: string) => call<Qualite>(`/api/projects/${encodeURIComponent(projet)}/qualite`),
+  journal: async (projet: string, version: string) => {
+    const res = await fetch(routeApercus(projet, `${version}/journal`), { headers: { "x-binome-token": sessionToken() } });
+    const texte = await res.text();
+    if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
+    return texte;
+  },
+  image: (projet: string, version: string) => `${routeApercus(projet, `${version}/image`)}?token=${sessionToken()}`,
+};
+
 /** Où poser la carte d'un fichier déposé ; sans canevas, la copie seule. */
 export interface PlaceDepot {
   canevas: string;
@@ -1000,6 +1040,7 @@ export const api = {
   images: imagesApi,
   modeles: modelesApi,
   recettes: recettesApi,
+  apercus: apercusApi,
   flux: fluxApi,
   deposer,
   listProjects: () => call<ProjectInfo[]>("/api/projects"),

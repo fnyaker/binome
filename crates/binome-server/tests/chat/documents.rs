@@ -44,7 +44,7 @@ impl Env {
     }
 
     fn apercus(&self) -> Vec<String> {
-        let d = self.data.path().join(&self.project).join("apercus");
+        let d = self.data.path().join(&self.project).join("conversions");
         let Ok(d) = std::fs::read_dir(d) else {
             return Vec::new();
         };

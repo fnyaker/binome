@@ -42,7 +42,7 @@ export interface Champ {
 }
 
 export type Declencheur =
-  | { genre: "commande" | "outil" | "avant_push" }
+  | { genre: "commande" | "outil" | "avant_push" | "version_montree" }
   | { genre: "fin_de_tour"; agent?: string; renvois?: number }
   | { genre: "minuteur"; minutes?: number; heure?: string; jours?: number[] }
   | { genre: "evenement"; sujet: string }
@@ -281,6 +281,8 @@ export function direDeclencheur(d: Declencheur, flux: string, titre: (element: s
       return "appel d'un agent";
     case "avant_push":
       return "avant d'envoyer du code";
+    case "version_montree":
+      return "version montrée";
     case "fin_de_tour":
       return `fin du tour ${d.agent ? `de ${d.agent}` : "d'un agent"}`;
     case "minuteur":
@@ -302,6 +304,7 @@ export const APPORTE: Record<string, string[]> = {
   outil: ["agent"],
   fin_de_tour: ["agent", "demande", "reponse"],
   avant_push: ["agent", "depot", "distant", "branche", "commits", "fichiers", "diff"],
+  version_montree: ["agent", "version", "recette", "question", "demande"],
   minuteur: ["date"],
   evenement: ["sujet", "donnees", "auteur"],
   element: ["element", "titre", "texte"],
@@ -309,16 +312,19 @@ export const APPORTE: Record<string, string[]> = {
 };
 
 /** Ce que montre une étape sous son nom ; vide : rien n'est encore réglé. */
-export function resumeEtape(n: Noeud, titre: (element: string) => string): string {
+export function resumeEtape(n: Noeud, titre: (element: string) => string, flux: string): string {
   const p = n.params;
   switch (n.sorte) {
     case "depart": {
       const noms = champsDe(n).map((c) => c.nom);
-      return noms.length > 0 ? `Demande ${noms.join(", ")}` : "Ne demande rien";
+      const quand = listeDe<Declencheur>(p.declencheurs).map((d) => direDeclencheur(d, flux, titre)).join(", ");
+      const dit = [quand && quand[0].toUpperCase() + quand.slice(1), noms.length > 0 && `Demande ${noms.join(", ")}`].filter(Boolean);
+      return dit.join(". ") || "Quand tu le lances";
     }
     case "agent": {
       const qui = p.neuf === true ? `Agent jetable${texte(p.agent) && `, comme ${texte(p.agent)}`}` : texte(p.agent);
-      return [qui, premiereLigne(texte(p.consigne))].filter(Boolean).join(" : ");
+      const ou = p.copie === true ? "dans sa copie" : "";
+      return [[qui, ou].filter(Boolean).join(", "), premiereLigne(texte(p.consigne))].filter(Boolean).join(" : ");
     }
     case "modele":
       return [texte(p.modele) || texte(p.harness), premiereLigne(texte(p.consigne) || texte(p.texte))].filter(Boolean).join(" : ");

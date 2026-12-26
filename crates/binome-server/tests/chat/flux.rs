@@ -1294,7 +1294,7 @@ async fn flows_are_checked_and_shared_between_projects() {
     };
     assert_eq!(modeles("PUT", "", f).await.0, 204);
     let (_, tous) = modeles("GET", "", Value::Null).await;
-    assert_eq!(tous["livres"].as_array().unwrap().len(), 7);
+    assert_eq!(tous["livres"].as_array().unwrap().len(), 8);
     assert_eq!(tous["communs"][0]["id"], "a-garder");
     assert!(tous["communs"][0]["flux"]["noeuds"][0]["id"].is_string());
     assert_eq!(modeles("DELETE", "/a-garder", Value::Null).await.0, 204);

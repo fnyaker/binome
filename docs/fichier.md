@@ -91,7 +91,7 @@ Un document de bureau se convertit en PDF par LibreOffice **dans un conteneur**,
 fichier seul monté en lecture : image « documents » (`binome-documents:<empreinte>` : LibreOffice,
 polices, poppler), construite à la première demande, après un geste de l'humain (« Préparer
 l'affichage des documents », environ 1 Go). Le résultat est gardé par empreinte du
-contenu dans `<projet>/apercus/` (200 Mo au plus, les plus vieux partent ; hors des sauvegardes).
+contenu dans `<projet>/conversions/` (200 Mo au plus, les plus vieux partent ; hors des sauvegardes).
 Conteneurs éteints : `soffice` du PC s'il existe, avec un profil à part et les macros
 coupées ; sinon la carte dit quoi faire. Une conversion : 2 minutes au plus, une à la fois par projet.
 

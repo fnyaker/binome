@@ -82,8 +82,8 @@ impl Sorte {
         match self {
             Sorte::Depart => &["champs", "declencheurs"],
             Sorte::Agent => &[
-                "agent", "neuf", "harness", "modele", "effort", "consigne", "champs", "delai",
-                "essais",
+                "agent", "neuf", "copie", "harness", "modele", "effort", "consigne", "champs",
+                "delai", "essais",
             ],
             Sorte::Modele => &[
                 "serveur", "harness", "modele", "effort", "consigne", "texte", "champs", "delai",

@@ -39,6 +39,13 @@ exports[`garde ses catalogues 1`] = `
     "outil": [
       "agent",
     ],
+    "version_montree": [
+      "agent",
+      "version",
+      "recette",
+      "question",
+      "demande",
+    ],
   },
   "BORNES_FLUX": {
     "flowDepth": [

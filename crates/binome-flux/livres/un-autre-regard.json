@@ -1,0 +1,26 @@
+{
+  "nom": "Un autre regard",
+  "description": "Quand un agent montre une version, un autre écrit les tests d'après ta demande, dans sa propre copie. Tu relis ses exemples avant qu'ils entrent dans le projet.",
+  "noeuds": [
+    { "nom": "Départ", "sorte": "depart", "params": { "declencheurs": [{ "genre": "version_montree" }] } },
+    { "nom": "Testeur", "sorte": "agent", "params": {
+      "neuf": true,
+      "copie": true,
+      "delai": 3600,
+      "consigne": "{{ entree.agent }} vient de montrer une version de l'application. Tu écris les tests, pas lui : pars de ce que l'humain a demandé, pas de ce que fait le code.\n\nCe que l'humain a demandé, avis compris :\n{{ entree.demande }}\n\nLa question posée avec cette version : {{ entree.question }}\n\n1. Écris d'abord les exemples attendus, en langage courant : ce qu'on fait, ce qu'on doit voir. Pense aux valeurs limites, aux entrées absurdes et au parcours complet.\n2. Traduis-les en tests, avec les outils de test du projet. Quand une règle vaut pour toutes les valeurs, teste-la sur des valeurs tirées au hasard. Ne change pas le code testé, ne retire et n'affaiblis aucun test.\n3. Lance-les. Un test qui échoue parce que le code ne fait pas ce qui est demandé est une trouvaille : garde-le.\n4. Laisse tes tests dans ta copie, sans appeler rendre_copie : l'humain les relit et les prend quand il veut. Réponds avec les exemples et les bugs trouvés.",
+      "champs": [
+        { "nom": "exemples", "type": "texte_long", "aide": "Les exemples attendus, en langage courant, un par ligne" },
+        { "nom": "bugs", "type": "texte_long", "aide": "Ce que le code ne fait pas comme demandé, et le test qui le montre ; vide s'il n'y a rien", "facultatif": true }
+      ] } },
+    { "nom": "Un bug", "sorte": "condition", "params": {
+      "tests": [{ "valeur": "{{ testeur.sortie.bugs }}", "test": "n_est_pas_vide" }] } },
+    { "nom": "À corriger", "sorte": "resultat", "params": { "refus": true, "valeur": "Un autre agent a testé cette version et a trouvé ceci :\n{{ testeur.sortie.bugs }}\n\nCorrige le code. Ses tests attendent l'humain dans la carte Code, onglet Copies." } },
+    { "nom": "Exemples testés", "sorte": "resultat", "params": { "valeur": "Exemples testés par un autre agent :\n{{ testeur.sortie.exemples }}\n\nSes tests t'attendent dans la carte Code, onglet Copies." } }
+  ],
+  "liens": [
+    { "de": "Départ", "vers": "Testeur" },
+    { "de": "Testeur", "vers": "Un bug" },
+    { "de": "Un bug", "sortie": "oui", "vers": "À corriger" },
+    { "de": "Un bug", "sortie": "non", "vers": "Exemples testés" }
+  ]
+}

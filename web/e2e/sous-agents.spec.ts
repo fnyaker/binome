@@ -29,6 +29,8 @@ test("un agent crée un sous-agent à partir d'un dupliquable", async ({ page })
   await expect(projet.getByLabel("Nom de l'agent Critique")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".project-agents")).toContainText("dupliquable");
+  // Le moteur a reçu le nouveau nom : sinon le message irait à Assistant.
+  await expect(page.locator(".project-agents")).toContainText("Critique");
 
   // Le second agent appelle l'outil `creer_sous_agent` (faux harness).
   // (Le faux harness lit `outil:` au début du message : la mention vient après.)

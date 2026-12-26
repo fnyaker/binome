@@ -1,0 +1,10 @@
+{
+  "id": "qualite",
+  "nom": "Qualité",
+  "version": 1,
+  "description": "Ce que valent les tests du projet dans le temps : durée, échecs, tests instables ou creux, bugs qu'ils ont laissé passer.",
+  "aide": "Elle montre à l'humain l'histoire des tests complets et des bugs. Une seule suffit par projet. Tu y écris avec noter_bug, après avoir corrigé un bug.",
+  "largeur": 640,
+  "hauteur": 560,
+  "manifeste": { "qualite": true }
+}

@@ -23,6 +23,7 @@ use serde_json::{Map, Value, json};
 use tokio::task::JoinHandle;
 
 use super::{ArretAvec, Etat, Execution, Lancement, Origine, Quoi, a_declencheur};
+use crate::chat::MAIN_CHANNEL;
 use crate::chat::flux::PREFIXE;
 use crate::recettes::dossiers_surveilles;
 use crate::room::Room;
@@ -39,6 +40,9 @@ const FENETRE: Duration = Duration::from_secs(60);
 const ECHO: Duration = Duration::from_secs(4);
 /// Le PC peut dormir : l'heure est relue au moins toutes les 20 secondes.
 const REGARD: Duration = Duration::from_secs(20);
+
+/// Le genre d'un flux lancé par une version montrée.
+const VERSION: &str = "version_montree";
 
 /// Un minuteur et son prochain départ.
 type Minuteurs = BTreeMap<String, (Declencheur, Timestamp)>;
@@ -508,7 +512,27 @@ impl Room {
                 self.chat()
                     .dire_du_flux((&e.flux, &e.nom), &e.origine.canal, &texte);
             }
-            "minuteur" | "evenement" | "element" | "fichier" if r.etat == Etat::Echouee => {
+            VERSION if r.etat == Etat::Refusee => {
+                let agents = self.chat().project().map(|p| p.agents).unwrap_or_default();
+                let agent = agents.into_iter().find(|a| a.name == e.origine.nom);
+                let texte = format!(
+                    "Le flux « {} » refuse la version montrée : corrige, sans retirer ni affaiblir un test. Si l'aspect change, montre une nouvelle version avec demander_avis.\n\n{dit}",
+                    e.nom
+                );
+                // Compté comme un échange entre agents : il ne tourne pas en rond.
+                self.chat().deliver_relais(
+                    &Actor::system(),
+                    &texte,
+                    &agent.map(|a| a.id).into_iter().collect::<Vec<_>>(),
+                );
+            }
+            VERSION if r.etat == Etat::Reussie && !dit.trim().is_empty() => {
+                self.chat()
+                    .dire_du_flux((&e.flux, &e.nom), MAIN_CHANNEL, &dit);
+            }
+            "minuteur" | "evenement" | "element" | "fichier" | VERSION
+                if r.etat == Etat::Echouee =>
+            {
                 self.chat()
                     .say_system(&format!("Le flux « {} » a échoué. {erreur}", e.nom));
             }
@@ -584,6 +608,43 @@ impl Room {
             }
         }
         None
+    }
+
+    /// Une version vient d'être montrée : ses flux travaillent derrière.
+    pub(crate) fn flux_de_version(
+        &self,
+        agent: &str,
+        version: &str,
+        recette: &str,
+        question: &str,
+    ) {
+        let demande = self.chat().dernieres_demandes();
+        for f in self.fiches_flux() {
+            if a_declencheur(&f, |d| matches!(d, Declencheur::VersionMontree {})) {
+                let donnees = json!({ "agent": agent, "version": version, "recette": recette,
+                    "question": question, "demande": demande });
+                self.declencher(&f.id, VERSION, agent, donnees);
+            }
+        }
+    }
+
+    /// Le flux qui travaille sur la dernière version montrée.
+    pub(crate) fn flux_de_version_en_cours(&self) -> Option<String> {
+        let vivantes = self.flux.vivantes();
+        let e = vivantes.iter().find(|e| e.origine.genre == VERSION)?;
+        Some(e.nom.clone())
+    }
+
+    /// La version est rejetée ou remplacée ; y avait-il un flux à arrêter ?
+    pub(crate) fn arreter_flux_de_version(&self) -> bool {
+        let mut arretes = false;
+        for e in self.flux.vivantes() {
+            if e.origine.genre == VERSION {
+                e.arreter();
+                arretes = true;
+            }
+        }
+        arretes
     }
 
     /// L'humain arrête un agent (ou tous) : la relecture qu'il attend aussi.

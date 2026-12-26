@@ -13,6 +13,7 @@ use binome_core::{cartes, modeles, ops};
 use binome_flux::gabarit::{self, PRECEDENT};
 use binome_flux::modele::SORTIE;
 use binome_flux::{Champ, Noeud, Sorte, reponse};
+use binome_store::heritage::Workspace;
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
@@ -171,13 +172,16 @@ async fn agent(room: &Arc<Room>, e: &Arc<Execution>, n: &Noeud) -> Result<Value,
     let occupe = base.is_some_and(|b| e.bloque.as_ref() == Some(&b.id));
     let _jetable: Option<Jetable>;
     let id = match base {
-        Some(b) if harness.is_empty() && !n.case("neuf") && !occupe => {
+        Some(b) if harness.is_empty() && !n.case("neuf") && !n.case("copie") && !occupe => {
             _jetable = None;
             b.id.clone()
         }
         _ => {
             let choix = (harness, n.texte("modele"), n.texte("effort"));
-            let reglages = base.map(|b| b.overrides.clone()).unwrap_or_default();
+            let mut reglages = base.map(|b| b.overrides.clone()).unwrap_or_default();
+            if n.case("copie") {
+                reglages.workspace = Some(Workspace::Copy);
+            }
             let j = chat.creer_jetable(&e.id, &n.nom, base, choix, reglages)?;
             let id = j.id.clone();
             _jetable = Some(j);

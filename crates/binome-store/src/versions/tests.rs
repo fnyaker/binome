@@ -531,7 +531,7 @@ fn everything_is_there_after_a_restart() {
     assert_eq!(h.contenu(&empreinte(b"x")).unwrap().unwrap(), b"x");
     assert!(store.dossier_versions("../x").is_err());
     let apercus = store.dossier_apercus(&id).unwrap();
-    assert_eq!(apercus, d.path().join(&id).join("apercus"));
+    assert_eq!(apercus, d.path().join(&id).join("conversions"));
     assert!(store.dossier_apercus("../x").is_err());
 }
 

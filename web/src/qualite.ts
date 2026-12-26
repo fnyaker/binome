@@ -1,0 +1,102 @@
+// Ce que valent les tests du projet dans le temps (docs/qualite.md) : chaque
+// passage complet, et les bugs qu'ils ont laissé passer.
+
+import { direDuree } from "./flux/recits";
+
+export type GenreBug = "inconnu" | "exemple" | "limites" | "parcours" | "image" | "moment" | "autre";
+
+export interface Mesure {
+  quand: string;
+  version: string;
+  etat: "reussis" | "echoues";
+  /** En secondes. */
+  duree: number;
+  tests: number;
+  creux: number;
+  instable: boolean;
+  /** Petits défauts essayés, et ceux qu'aucun test n'a vus. */
+  defauts: number;
+  survivants: number;
+}
+
+export interface Bug {
+  id: string;
+  quand: string;
+  resume: string;
+  genre: GenreBug;
+  /** Le test qui l'attrape maintenant ; vide : pas encore. */
+  test: string;
+}
+
+/** Du plus ancien au plus récent. */
+export interface Qualite {
+  mesures: Mesure[];
+  bugs: Bug[];
+}
+
+/** Au-delà, les barres sont trop fines. */
+export const BARRES_MAX = 40;
+
+/** Quelle sorte de test aurait dû attraper un bug. */
+export const GENRES: Record<GenreBug, string> = {
+  inconnu: "pas encore dit",
+  exemple: "un exemple simple",
+  limites: "une valeur limite ou au hasard",
+  parcours: "un parcours complet",
+  image: "une image comparée",
+  moment: "l'ordre ou les délais",
+  autre: "autre chose",
+};
+
+/** Cette carte montre-t-elle la qualité des tests ? */
+export const estQualite = (el: { manifeste?: unknown }): boolean =>
+  (el.manifeste as { qualite?: unknown } | null | undefined)?.qualite === true;
+
+const direLa = (secondes: number) => (secondes < 1 ? "moins d'une seconde" : direDuree(secondes));
+
+export function direMesure(m: Mesure): string {
+  return `${m.etat === "reussis" ? "Réussis" : "Échoués"} en ${direLa(m.duree)}${m.instable ? ", autre résultat sur le même code" : ""}`;
+}
+
+const direTestsDesBugs = (bugs: number, nus: number): string =>
+  !bugs ? "aucun signalé" : nus ? `dont ${nus} sans test` : "attrapés par un test depuis";
+
+/** Les chiffres du haut de la carte, chacun avec ce qu'il veut dire. */
+export function chiffres(q: Qualite): { nom: string; valeur: string; detail: string }[] {
+  const recentes = q.mesures.slice(-BARRES_MAX);
+  const derniere = recentes.at(-1);
+  const instables = recentes.filter((m) => m.instable).length;
+  const eprouvee = q.mesures.findLast((m) => m.defauts > 0);
+  const nus = q.bugs.filter((b) => !b.test).length;
+  return [
+    { nom: "Tests", valeur: derniere ? `${derniere.tests}` : "?", detail: derniere ? direMesure(derniere) : "jamais lancés" },
+    { nom: "Semblent creux", valeur: derniere ? `${derniere.creux}` : "?", detail: "ne vérifient rien" },
+    {
+      nom: "Défauts attrapés",
+      valeur: eprouvee ? `${eprouvee.defauts - eprouvee.survivants} sur ${eprouvee.defauts}` : "?",
+      detail: eprouvee ? "glissés dans le code changé" : "pas encore essayé",
+    },
+    { nom: "Résultats instables", valeur: `${instables}`, detail: `sur ${recentes.length} passage${recentes.length > 1 ? "s" : ""}` },
+    { nom: "Bugs échappés", valeur: `${q.bugs.length}`, detail: direTestsDesBugs(q.bugs.length, nus) },
+  ];
+}
+
+const dureeMax = (l: Mesure[]) => Math.max(...l.map((m) => m.duree));
+
+/** La durée de la barre la plus haute. */
+export const plusLong = (q: Qualite): string => direLa(dureeMax(q.mesures.slice(-BARRES_MAX)));
+
+/** Les derniers passages en barres : leur hauteur, de 0 à 100, est leur durée. */
+export function barres(q: Qualite): { mesure: Mesure; hauteur: number }[] {
+  const l = q.mesures.slice(-BARRES_MAX);
+  const max = dureeMax(l);
+  // Même le plus court se voit.
+  return l.map((mesure) => ({ mesure, hauteur: Math.max(4, Math.round((mesure.duree / (max || 1)) * 100)) }));
+}
+
+/** Ce qui aurait dû attraper les bugs, du plus fréquent au moins fréquent. */
+export function parGenre(q: Qualite): { genre: GenreBug; nombre: number }[] {
+  const n = new Map<GenreBug, number>();
+  for (const b of q.bugs) n.set(b.genre, (n.get(b.genre) ?? 0) + 1);
+  return [...n].map(([genre, nombre]) => ({ genre, nombre })).sort((a, b) => b.nombre - a.nombre);
+}

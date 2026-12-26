@@ -222,12 +222,17 @@ export default function PanneauEtape(props: {
                   onChange={(v) =>
                     v === JETABLE
                       ? regler({ neuf: true, agent: texte("agent") || (props.agents[0]?.name ?? "") })
-                      : regler({ neuf: null, agent: v, harness: null, modele: null, effort: null })
+                      : regler({ neuf: null, copie: null, agent: v, harness: null, modele: null, effort: null })
                   }
                 />
               )}
             </Reglage>
             <Show when={p().neuf === true}>
+              <Case
+                nom="Dans sa propre copie des fichiers"
+                valeur={p().copie === true}
+                onChange={(copie) => regler({ copie: copie || null })}
+              />
               <Reglage nom="Réglé comme">
                 {(l) => (
                   <Choix

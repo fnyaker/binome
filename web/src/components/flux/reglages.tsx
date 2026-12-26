@@ -278,6 +278,7 @@ const GENRES: { valeur: Declencheur["genre"]; libelle: string; aide: string }[] 
   { valeur: "outil", libelle: "Un agent qui l'appelle", aide: "Les agents le voient comme un de leurs outils." },
   { valeur: "fin_de_tour", libelle: "Un agent finit de répondre", aide: "Un résultat qui refuse renvoie l'agent au travail, avec ce texte." },
   { valeur: "avant_push", libelle: "Du code va partir vers un dépôt distant", aide: "Un résultat qui refuse bloque l'envoi." },
+  { valeur: "version_montree", libelle: "Un agent montre une version", aide: "Il travaille pendant que tu regardes, et s'arrête si tu la rejettes. Un résultat qui refuse revient à l'agent." },
   { valeur: "minuteur", libelle: "Une heure, ou un rythme", aide: "Tant que Binome est ouvert." },
   { valeur: "evenement", libelle: "Un événement d'une carte", aide: "Un sujet que des cartes publient." },
   { valeur: "element", libelle: "Un élément du canevas change", aide: "Ce que le flux écrit lui-même ne le relance pas." },
@@ -296,7 +297,7 @@ const neuf = (genre: Declencheur["genre"]): Declencheur =>
 export function Declencheurs(props: { flux: Fiche; projet: ProjectJSON; agents: AgentNomme[]; onChange: (l: Declencheur[]) => void }) {
   const liste = () => declencheursDe(props.flux);
   const changer = (i: number, d: Record<string, unknown>) => props.onChange(remplace(liste(), i, { ...liste()[i], ...d } as Declencheur));
-  const restants = () => GENRES.filter((g) => !["commande", "outil", "avant_push"].includes(g.valeur) || !liste().some((d) => d.genre === g.valeur));
+  const restants = () => GENRES.filter((g) => !["commande", "outil", "avant_push", "version_montree"].includes(g.valeur) || !liste().some((d) => d.genre === g.valeur));
   return (
     <div class="flux-liste">
       <Index each={liste()}>

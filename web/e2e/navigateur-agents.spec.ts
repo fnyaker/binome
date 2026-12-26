@@ -135,8 +135,9 @@ test("un agent essaie un site dans un vrai navigateur, l'humain le voit et prend
   expect(await texte("lire_page")).toContain("Commande de Zoé : t");
 
   // Un onglet de plus, au format d'un téléphone.
-  const aide = await texte("agir_page", { action: "cliquer", ref: ref(await texte("lire_page"), '"Aide"') });
-  expect(aide).toContain("Onglets : 1 « Boutique » 2 « Aide » (ici)");
+  await texte("agir_page", { action: "cliquer", ref: ref(await texte("lire_page"), '"Aide"') });
+  // Sur une machine chargée, la réponse arrive avant le titre du nouvel onglet.
+  await expect.poll(() => texte("lire_page"), { timeout: 15_000 }).toContain("Onglets : 1 « Boutique » 2 « Aide » (ici)");
   await expect(carte.getByRole("group", { name: "Onglets" })).toBeVisible();
   await texte("agir_page", { action: "taille", texte: "telephone" });
   await expect.poll(() => carte.locator("canvas").evaluate((c: HTMLCanvasElement) => c.width)).toBe(390);

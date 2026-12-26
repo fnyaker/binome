@@ -41,6 +41,8 @@ test("un modèle se cherche et se pose au clavier, puis on va à sa carte", asyn
 test("un clic droit joint l'élément au message, « ? » montre les raccourcis", async ({ page }) => {
   await projet(page, "Clic droit");
   await page.getByRole("button", { name: "+ Note" }).click();
+  // Le champ prend le curseur juste après : les premières lettres se perdraient.
+  await expect(page.locator(".element.note textarea")).toBeFocused();
   await page.keyboard.type("Choisir le moteur");
   await page.keyboard.press("Escape");
   await page.locator(".element.note .handle").click({ button: "right" });

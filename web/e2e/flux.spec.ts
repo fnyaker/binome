@@ -205,6 +205,22 @@ test.describe("à la souris", () => {
     expect(await carte.boundingBox()).toEqual(ou);
   });
 
+  test("un agent testeur, livré, travaille dans sa copie", async ({ page }) => {
+    await nouveauProjet(page, "Regard");
+    await page.getByRole("button", { name: "+ Flux", exact: true }).click();
+    const carte = page.locator(".element.carte");
+    await carte.getByRole("button", { name: /Un autre regard/ }).click();
+    await expect(etape(carte, "Testeur")).toContainText("Agent jetable, comme Assistant, dans sa copie");
+    await etape(carte, "Testeur").getByRole("button").first().click();
+    const copie = carte.getByLabel("Dans sa propre copie des fichiers");
+    await expect(copie).toBeChecked();
+    if (process.env.IMAGES) await page.screenshot({ path: `${process.env.IMAGES}/testeur-${test.info().project.name}.png` });
+    await copie.uncheck();
+    await expect(etape(carte, "Testeur")).not.toContainText("dans sa copie");
+    await copie.check();
+    await expect(etape(carte, "Testeur")).toContainText("dans sa copie");
+  });
+
   test("un flux d'agent se relit, puis pose ses questions", async ({ page }) => {
     await nouveauProjet(page, "Relire");
     await outil(page, "creer_flux", { flux: PUBLIER });
