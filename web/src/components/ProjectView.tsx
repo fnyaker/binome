@@ -2,13 +2,17 @@ import { For, Show, createEffect, createMemo, createResource, createSignal, onCl
 
 import { contextFromSelection, ContextItem } from "../chat";
 import { ProjectInfo, actorColor, api, localActor } from "../api";
+import { nommerActeurs } from "../couleurs";
+import { corpsDuProjet } from "../heritage";
+import { titreOnglet } from "../onglet";
+import { garderLieu, lieuGarde } from "../vues";
 import { VUES, type Vue, lireAppareil } from "../appareil";
 import { creerCouches } from "../couche";
 import { etroite } from "../ecran";
 import { compter } from "../mots";
 import { clavierLibre, ecrit } from "../saisie";
 import * as S from "../schema";
-import { agentRole, choiceName } from "../settings";
+import { addAgent, agentRole, choiceName } from "../settings";
 import { carteCode, nomDe } from "../code";
 import { type MontrerFichier, carteFichier, endroitDe } from "../fichier";
 import { liaisonDe } from "../liaisonCode";
@@ -41,8 +45,12 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   onCleanup(() => sync.close());
   const st = sync.state;
 
-  const [canvas, setCanvas] = createSignal(S.ROOT_CANVAS);
-  const [openDoc, setOpenDoc] = createSignal<string | null>(null);
+  // Le projet se rouvre là où on l'a laissé ; un canevas ou un document disparu
+  // entre-temps ramène au canevas principal (currentCanvas, currentDoc).
+  const lieu = lieuGarde(props.projectId);
+  const [canvas, setCanvas] = createSignal(lieu.canevas ?? S.ROOT_CANVAS);
+  const [openDoc, setOpenDoc] = createSignal(lieu.doc);
+  createEffect(() => garderLieu(props.projectId, { canevas: canvas(), doc: openDoc() }));
   const [chatOpen, setChatOpen] = createSignal(innerWidth > FIL_OUVERT);
 
   // Sur téléphone (docs/telephone.md) : une vue à la fois, et ce qui s'ouvre
@@ -256,6 +264,16 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     for (const a of avisNouveaux(avisVus, avis())) signaler(a);
     avisVus = avis();
   });
+  // Le titre de l'onglet : le projet, et combien de choses attendent.
+  createEffect(() => {
+    const aVoir = nonLus() + sync.chat().permissions.length + avis().length + attentes().length;
+    document.title = titreOnglet(st.meta.name, aVoir);
+  });
+  onCleanup(() => (document.title = "Binome"));
+  createEffect(() =>
+    nommerActeurs([...(info()?.agents ?? []).map((a) => a.id), sync.actor.id, ...Object.values(sync.peers()).map((p) => p.actor.id)]),
+  );
+  onCleanup(() => nommerActeurs([]));
   // L'accent propre du projet remplace celui de l'application tant qu'il est ouvert.
   createEffect(() => definirAccents({ projet: info()?.accent ?? null }));
   onCleanup(() => definirAccents({ projet: null }));
@@ -270,6 +288,13 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     const h = harnessOf(id);
     if (!h) return "Harness introuvable sur ce PC";
     return h.status.state === "failed" ? `Injoignable : ${h.status.message}` : null;
+  };
+  /** Un projet sans agent en reçoit un d'un clic, depuis le fil. */
+  const harnessPrets = () =>
+    (discovery()?.harnesses ?? []).filter((h) => h.status.state === "ready" && (reglages()?.harnesses[h.id]?.enabled ?? true));
+  const ajouterAgent = async (harness: string) => {
+    const agents = addAgent(info()!.agents, harness, reglages()!);
+    setInfo(await api.projectSettings(props.projectId, corpsDuProjet(info()!, agents)));
   };
   const harnessName = (id: string) => harnessOf(id)?.name ?? id;
 
@@ -725,6 +750,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         onToggle={() => (etroite() ? allerA("fil") : setChatOpen((o) => !o))}
         onNonLus={setNonLus}
         onOpenSettings={() => setDialog("project")}
+        harness={info() && reglages() ? harnessPrets() : []}
+        onAjouterAgent={ajouterAgent}
         archived={!!info()?.archived}
         canevas={currentCanvas()}
       />

@@ -26,3 +26,30 @@ export function garderVue(projet: string, canevas: string, c: Camera) {
     // Stockage plein ou refusé : la vue repart du début, rien de plus.
   }
 }
+
+/** Le canevas et le document ouverts dans un projet. */
+export interface Lieu {
+  canevas: string | null;
+  doc: string | null;
+}
+
+const cleLieu = (projet: string) => `binome.lieu.${projet}`;
+const texte = (v: unknown) => (typeof v === "string" ? v : null);
+
+export function lieuGarde(projet: string): Lieu {
+  let lu: Partial<Record<keyof Lieu, unknown>> | null = null;
+  try {
+    lu = JSON.parse(localStorage.getItem(cleLieu(projet))!);
+  } catch {
+    // Illisible : comme absent.
+  }
+  return { canevas: texte(lu?.canevas), doc: texte(lu?.doc) };
+}
+
+export function garderLieu(projet: string, lieu: Lieu) {
+  try {
+    localStorage.setItem(cleLieu(projet), JSON.stringify(lieu));
+  } catch {
+    // Stockage plein ou refusé : le projet se rouvre à son début, rien de plus.
+  }
+}

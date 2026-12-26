@@ -4,8 +4,8 @@
 //! n'est supposé juste.
 
 use std::fs::{self, File};
-use std::io::{self, Read};
-use std::os::unix::fs::{FileExt, PermissionsExt};
+use std::io::{self, Read, Seek};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -58,15 +58,13 @@ pub(super) fn empreinte(corps: &Corps, mut vers: Option<&mut File>) -> io::Resul
     match corps {
         Corps::Octets(o) => voir(o)?,
         Corps::Fichier(f) => {
+            let mut f: &File = f;
+            f.rewind()?;
             let mut tampon = vec![0; 64 * 1024];
-            let mut ici = 0;
             loop {
-                match f.read_at(&mut tampon, ici)? {
+                match f.read(&mut tampon)? {
                     0 => break,
-                    n => {
-                        voir(&tampon[..n])?;
-                        ici += n as u64;
-                    }
+                    n => voir(&tampon[..n])?,
                 }
             }
         }

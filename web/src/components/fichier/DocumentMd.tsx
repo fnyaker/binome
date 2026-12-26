@@ -215,6 +215,9 @@ function EnLigne(props: Partage & { noeuds: Inline[] }) {
             return <s><Enfants n={n} /></s>;
           case "code":
             return <code>{n.text}</code>;
+          // Son chemin part de la racine du projet, pas de ce document.
+          case "fichier":
+            return <Enfants n={n} />;
           case "br":
             return <br />;
           case "img":

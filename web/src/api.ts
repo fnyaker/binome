@@ -1030,10 +1030,4 @@ export function wsUrl(projectId: string, loc: Pick<Location, "protocol" | "host"
   return `${proto}://${loc.host}/ws/projects/${projectId}?token=${sessionToken()}`;
 }
 
-/** Couleur de présence stable d'un acteur : une des huit des jetons, à
- * n'employer qu'en pastille (jamais en surface ni en texte). */
-export function actorColor(id: string): string {
-  let h = 0;
-  for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 360;
-  return `var(--presence-${(h % 8) + 1})`;
-}
+export { actorColor } from "./couleurs";

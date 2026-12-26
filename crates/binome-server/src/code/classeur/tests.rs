@@ -164,6 +164,8 @@ fn the_limits_are_those_of_the_docs() {
     assert_eq!((BORNES.lignes, BORNES.colonnes), (5000, 200));
     assert_eq!(BORNES.fichier, 52_428_800, "50 Mio");
     assert_eq!(BORNES.texte, 16_777_216);
+    assert_eq!(BORNES.ancien, 20_971_520, "20 Mio");
+    assert_eq!((BORNES.feuilles, BORNES.reste), (536_870_912, 67_108_864));
 }
 
 #[test]
@@ -195,6 +197,7 @@ fn a_date_reads_as_a_date() {
     assert_eq!(d(1.0, heure), "1900-01-01");
     let duree = ExcelDateTimeType::TimeDelta;
     assert_eq!(d(1.5, duree), "36:00:00");
+    assert_eq!(d(0.0, duree), "0:00:00");
     assert_eq!(d(-0.5 / 24.0, duree), "-0:30:00");
     assert_eq!(date_iso("2026-12-25T14:30:00"), "2026-12-25 14:30:00");
 }
@@ -504,6 +507,12 @@ fn a_shared_text_may_be_cut_between_two_records() {
         Some(vec![1, 2, 1])
     );
     assert_eq!(longueurs(&[&un(&[])]), Some(vec![]));
+    // Large puis étroit, et le texte d'après ; deux morceaux de mise en forme.
+    let debut = un(&[3, 0, 1, b'a', 0]);
+    let suite = [0, b'b', b'c', 1, 0, 0, b'z'];
+    assert_eq!(longueurs(&[&debut, &suite]), Some(vec![3, 1]));
+    let o = un(&[1, 0, 8, 2, 0, b'a', 9, 9, 9, 9, 9, 9, 9, 9, 1, 0, 0, b'z']);
+    assert_eq!(longueurs(&[&o]), Some(vec![1, 1]));
     // Abîmé : jamais une panique.
     assert_eq!(longueurs(&[&un(&[4, 0, 0, b'a'])]), None);
     assert_eq!(longueurs(&[&un(&[4, 0])]), None);
@@ -511,4 +520,99 @@ fn a_shared_text_may_be_cut_between_two_records() {
     assert_eq!(longueurs(&[&un(&[1, 0, 4, 1])]), None);
     assert_eq!(longueurs(&[&[0; 3]]), None);
     assert_eq!(longueurs(&[&un(&[2, 0, 0, b'a']), &[]]), None);
+}
+
+#[test]
+fn a_long_number_is_read_from_its_place() {
+    assert_eq!(u32_a(&[9, 1, 2, 3, 4], 1), Some(0x0403_0201));
+    assert_eq!(u32_a(&[1, 2, 3], 0), None);
+}
+
+#[test]
+fn only_formulas_are_taken_out() {
+    // Une formule trop courte pour en être une, une juste, une qui se répète.
+    let courte = enregistrement(biff::FORMULE, &[7; 21]);
+    let juste = |fin: u8| {
+        let mut corps = [7; 22];
+        corps[20..].fill(fin);
+        enregistrement(biff::FORMULE, &corps)
+    };
+    let nombre = enregistrement(0x0203, &[7; 30]);
+    let mut flux = [
+        courte.clone(),
+        nombre.clone(),
+        juste(7),
+        enregistrement(0x0221, &[7; 5]),
+        nombre.clone(),
+    ]
+    .concat();
+    desamorcer(&mut flux, &BORNES).unwrap();
+    let attendu = [
+        courte,
+        nombre.clone(),
+        juste(0),
+        enregistrement(biff::RIEN, &[7; 5]),
+        nombre,
+    ];
+    assert_eq!(flux, attendu.concat());
+}
+
+#[test]
+fn the_shared_texts_are_weighed_with_their_next_records() {
+    let un = Bornes { texte: 1, ..BORNES };
+    let cite = |i: u8| enregistrement(biff::TEXTE_CITE, &[0, 0, 0, 0, 0, 0, i, 0, 0, 0]);
+    let peser = |o: &[Vec<u8>]| desamorcer(&mut o.concat(), &un).map_err(|e| refus::<()>(Err(e)).0);
+    // « abcde », coupé en trois : deux suites se suivent.
+    let textes = [
+        enregistrement(biff::TEXTES, &[0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, b'a']),
+        enregistrement(biff::SUITE, &[0, b'b']),
+        enregistrement(biff::SUITE, &[0, b'c', b'd', b'e', 4, 0, 0, 1, 2, 3, 4]),
+    ]
+    .concat();
+    assert_eq!(peser(&[textes.clone(), cite(1)]), Ok(()), "quatre, juste");
+    assert_eq!(peser(&[textes.clone(), cite(0)]), Err(413), "cinq");
+    // La suite d'autre chose n'est pas un texte.
+    let autre = [
+        enregistrement(0x0203, &[]),
+        enregistrement(biff::SUITE, &[9, 0]),
+    ]
+    .concat();
+    assert_eq!(peser(&[textes.clone(), autre, cite(1)]), Ok(()));
+    // Une cellule trop courte ne cite rien, surtout pas ce qui la suit.
+    let courte = enregistrement(biff::TEXTE_CITE, &[0; 6]);
+    assert_eq!(peser(&[textes, courte, enregistrement(0, &[])]), Ok(()));
+}
+
+#[test]
+fn a_text_grows_up_to_its_limit() {
+    let mut c = Cellule::default();
+    c.ajouter("abc", 4);
+    c.ajouter("de", 4);
+    assert_eq!(c.texte, "abc");
+    c.ajouter("d", 4);
+    assert_eq!(c.texte, "abcd");
+}
+
+#[test]
+fn what_is_beside_the_text_of_a_cell_is_not_its_value() {
+    let note = "<text:p>non<text:s/><text:tab/><text:line-break/>&amp;</text:p>";
+    let lue = |cellule: &str| {
+        let o = ods(&format!(
+            "<table:table table:name=\"F\"><table:table-row><table:table-cell>{cellule}</table:table-cell><table:table-cell><text:p>fin</text:p></table:table-cell></table:table-row></table:table>"
+        ));
+        lu(o, "", &BORNES).unwrap().lignes
+    };
+    let seule = |t: &str| vec![vec![t.to_string(), "fin".to_string()]];
+    assert_eq!(
+        lue("\n <text:p>a<text:tab/>b<text:line-break/>c</text:p>\n &amp; <text:p>d</text:p>\n"),
+        seule("a\tb\nc\nd")
+    );
+    let apart = format!("<office:annotation>{note}</office:annotation>");
+    assert_eq!(lue(&format!("{apart}<text:p>a</text:p>")), seule("a"));
+    assert_eq!(lue(&format!("<text:p>a{apart}b</text:p>")), seule("ab"));
+    // Une table dans la cellule : ni lignes, ni cellules de plus.
+    let table = format!(
+        "<table:table><table:table-row><table:table-cell>{note}{apart}</table:table-cell></table:table-row></table:table>"
+    );
+    assert_eq!(lue(&format!("{table}<text:p>a</text:p>")), seule("a"));
 }

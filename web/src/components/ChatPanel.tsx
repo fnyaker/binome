@@ -1,4 +1,4 @@
-import { For, Index, Match, Show, Switch, createEffect, createMemo, createSignal, on } from "solid-js";
+import { For, Index, Match, Show, Switch, createEffect, createMemo, createSignal, on, untrack } from "solid-js";
 
 import { ProjectAgent, actorColor } from "../api";
 import {
@@ -21,6 +21,7 @@ import {
   unreadCounts,
 } from "../chat";
 import type { AvisAttendu } from "../apercu";
+import { champGarde } from "../brouillons";
 import { etroite } from "../ecran";
 import { etapes, outilsDe, texteDe } from "../activite";
 import { lireCitation } from "../code";
@@ -30,17 +31,22 @@ import { listerFlux } from "../flux/modele";
 import { commandesDe, commandesFlux, completeCommand, insertCommand } from "../contexte";
 import { avisDossiers, dossiersDe, fichiersDe, imagesDe, porteDesFichiers } from "../fichiers";
 import { dictee, remettre } from "../conversation";
-import { Inline, parseMarkdown } from "../markdown";
+import { errorText } from "../dossiers";
+import { pageVisible } from "../onglet";
+import { jourChange } from "../quand";
+import { mesMessages, rappeler } from "../rappel";
 import { permissionLabel } from "../securite";
 import { ProjectSync } from "../sync";
 import { defilerVers } from "./fichier/defiler";
 import { insertText } from "../voix";
 import { EnCeMoment, EnTrain, Outils, Plan, Reflexion } from "./Activite";
+import BoutonCopier from "./BoutonCopier";
 import { BoutonsImage, ImagesJointes, TemoinPartage, creerCaptures } from "./Captures";
 import Icone from "./Icone";
 import ImageJointe from "./ImageJointe";
 import Conversation from "./Conversation";
 import AttentesFlux from "./flux/Attentes";
+import Markdown from "./Markdown";
 import Micro, { AppelDuMicro } from "./Micro";
 
 const hour = (at: string) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
@@ -62,50 +68,6 @@ function Mentioned(props: { text: string; agents: Mentionable[] }) {
     <For each={parts()}>
       {(p) => (p.mention ? <span class="mention">{p.text}</span> : <>{p.text}</>)}
     </For>
-  );
-}
-
-function Inlines(props: { nodes: Inline[]; agents: Mentionable[] }) {
-  return (
-    <For each={props.nodes}>
-      {(n) => (
-        <Switch>
-          <Match when={n.t === "text" && n}>{(t) => <Mentioned text={t().text} agents={props.agents} />}</Match>
-          <Match when={n.t === "b" && n}>{(b) => <strong><Inlines nodes={b().children} agents={props.agents} /></strong>}</Match>
-          <Match when={n.t === "i" && n}>{(i) => <em><Inlines nodes={i().children} agents={props.agents} /></em>}</Match>
-          <Match when={n.t === "code" && n}>{(c) => <code>{c().text}</code>}</Match>
-          <Match when={n.t === "a" && n}>
-            {(a) => (
-              <a href={a().href} target="_blank" rel="noopener noreferrer">
-                <Inlines nodes={a().children} agents={props.agents} />
-              </a>
-            )}
-          </Match>
-        </Switch>
-      )}
-    </For>
-  );
-}
-
-function Markdown(props: { text: string; agents: Mentionable[] }) {
-  const blocks = createMemo(() => parseMarkdown(props.text));
-  return (
-    <div class="md">
-      <For each={blocks()}>
-        {(b) => (
-          <Switch>
-            <Match when={b.t === "p" && b}>{(p) => <p><Inlines nodes={p().inline} agents={props.agents} /></p>}</Match>
-            <Match when={b.t === "code" && b}>{(c) => <pre><code>{c().text}</code></pre>}</Match>
-            <Match when={b.t === "ul" && b}>
-              {(l) => <ul><For each={l().items}>{(it) => <li><Inlines nodes={it} agents={props.agents} /></li>}</For></ul>}
-            </Match>
-            <Match when={b.t === "ol" && b}>
-              {(l) => <ol><For each={l().items}>{(it) => <li><Inlines nodes={it} agents={props.agents} /></li>}</For></ol>}
-            </Match>
-          </Switch>
-        )}
-      </For>
-    </div>
   );
 }
 
@@ -178,6 +140,9 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
           <span class="author">{m().authorName}</span>
           <time class="muted small mono" datetime={m().at}>{hour(m().at)}</time>
           <Show when={m().status === "cancelled"}><span class="chip">arrêté</span></Show>
+          <Show when={m().status !== "streaming" && m().text}>
+            <BoutonCopier texte={() => m().text} libelle="Copier le message" />
+          </Show>
           <Show when={m().status === "streaming" && m().authorKind === "agent"}>
             <button class="ghost small msg-stop" aria-label={`Arrêter ${m().authorName}`} onClick={() => props.sync.stop(m().authorId)}>
               <Icone nom="stop" taille={16} />
@@ -192,7 +157,7 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
         <Index each={etapes(m())}>
           {(e) => (
             <Switch>
-              <Match when={texteDe(e())}>{(t) => <Markdown text={t()} agents={props.agents} />}</Match>
+              <Match when={texteDe(e())}>{(t) => <Markdown text={t()} texte={(x) => <Mentioned text={x} agents={props.agents} />} onOuvrir={liaisonDe(props.sync).ouvrir} />}</Match>
               <Match when={outilsDe(e())}>{(o) => <Outils outils={o()} fini={m().status !== "streaming"} onOuvrir={liaisonDe(props.sync).ouvrir} />}</Match>
             </Switch>
           )}
@@ -258,6 +223,9 @@ export default function ChatPanel(props: {
   sync: ProjectSync;
   agents: ProjectAgent[];
   onOpenSettings: () => void;
+  /** Les harness connectés, pour donner son premier agent au projet. */
+  harness: { id: string; name: string }[];
+  onAjouterAgent: (harness: string) => Promise<void>;
   open: boolean;
   onToggle: () => void;
   /** Demande « Demander à l'agent » : éléments à joindre ; `n` change à chaque demande. */
@@ -289,6 +257,7 @@ export default function ChatPanel(props: {
   const current = createMemo(() => (tab() === FIL || channel() ? tab() : FIL));
   const currentChannel = () => (current() === FIL ? undefined : channel());
   const shown = createMemo(() => channelMessages(chat().messages, current()));
+  const parId = createMemo(() => new Map(shown().map((m) => [m.id, m])));
   // Participants que l'on peut mentionner dans l'onglet courant.
   const scope = createMemo<Mentionable[]>(() => {
     const c = currentChannel();
@@ -313,7 +282,7 @@ export default function ChatPanel(props: {
   );
   createEffect(() => {
     const id = current();
-    const n = props.open && chat().loaded ? total(id) : -1;
+    const n = props.open && pageVisible() && chat().loaded ? total(id) : -1;
     if (n >= 0) setSeen((s) => (s[id] === n ? s : { ...s, [id]: n }));
   });
   const unread = createMemo(() => unreadCounts(chat().messages, seen(), sync.actor.id));
@@ -372,7 +341,9 @@ export default function ChatPanel(props: {
   );
   const thinking = () => props.agents.some((a) => chat().agents[a.id]?.state === "thinking");
 
-  const [text, setText] = createSignal("");
+  // Gardé par ce navigateur : recharger la page ne le perd pas.
+  const [text, setText] = champGarde(`fil.${sync.projectId}`);
+  const [rang, setRang] = createSignal<number | null>(null);
   const [caret, setCaret] = createSignal(0);
   const [pick, setPick] = createSignal(0);
   const [dismissed, setDismissed] = createSignal(false);
@@ -407,7 +378,7 @@ export default function ChatPanel(props: {
    * déplacer le curseur de l'humain s'il est en train d'écrire. */
   const reprendre = (demande: string) => {
     const ici = document.activeElement === input ? input?.selectionStart : null;
-    setText((t) => remettre(t, demande));
+    setText(remettre(text(), demande));
     setUnsent(false);
     if (ici != null) input?.setSelectionRange(ici, ici);
   };
@@ -422,6 +393,17 @@ export default function ChatPanel(props: {
     inserer,
     ouvrir: () => props.open || props.onToggle(),
   });
+  const [ajout, setAjout] = createSignal(false);
+  const [echecAjout, setEchecAjout] = createSignal<string | null>(null);
+  const ajouter = async (harness: string) => {
+    setAjout(true);
+    setEchecAjout(null);
+    await props.onAjouterAgent(harness).then(
+      () => queueMicrotask(() => input?.focus()),
+      (e) => setEchecAjout(errorText(e)),
+    );
+    setAjout(false);
+  };
   /** Le champ est là : il y a un agent à qui écrire. */
   const composable = () => props.open && props.agents.length > 0;
   /** Une image collée se joint ; un texte collé reste un texte. */
@@ -432,19 +414,24 @@ export default function ChatPanel(props: {
     void captures.joindre(images);
   };
   let list: HTMLDivElement | undefined;
-  let stick = true;
+  // L'humain a remonté le fil : il ne descend plus tout seul.
+  const [enBas, setEnBas] = createSignal(true);
 
   const permissionsFor = (id: string) => chat().permissions.filter((p) => p.messageId === id);
   const orphans = () => chat().permissions.filter((p) => !chat().messages.some((m) => m.id === p.messageId));
 
+  const descendre = () => {
+    setEnBas(true);
+    if (list) list.scrollTop = list.scrollHeight;
+  };
   // Défilement automatique, sauf si l'utilisateur a remonté.
   createEffect(() => {
     chat();
     current();
-    if (stick && list) list.scrollTop = list.scrollHeight;
+    if (untrack(enBas)) descendre();
   });
   const onScroll = () => {
-    if (list) stick = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+    if (list) setEnBas(list.scrollHeight - list.scrollTop - list.clientHeight < 40);
   };
 
   createEffect(
@@ -453,7 +440,7 @@ export default function ChatPanel(props: {
       () => {
         const m = chat().messages.find((x) => x.id === props.viser?.id);
         if (!m) return;
-        stick = false;
+        setEnBas(false);
         setTab(m.channel);
         // Le panneau vient peut-être de s'ouvrir : ses messages arrivent avec l'image suivante.
         requestAnimationFrame(() => {
@@ -515,7 +502,7 @@ export default function ChatPanel(props: {
         setCaret(0);
       }
       setUnsent(false);
-      stick = true;
+      descendre();
     } else setUnsent(true);
   };
   const onKeyDown = (e: KeyboardEvent) => {
@@ -541,6 +528,19 @@ export default function ChatPanel(props: {
         setDismissed(true);
         return;
       }
+    }
+    // Le curseur au bout : ailleurs, les flèches parcourent le texte.
+    if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && input?.selectionStart === text().length) {
+      const r = rappeler(mesMessages(shown(), sync.actor.id), text(), rang(), e.key);
+      if (!r) return;
+      e.preventDefault();
+      setRang(r.rang);
+      setText(r.texte);
+      setCaret(r.texte.length);
+      // Un message rappelé qui commence par « / » n'ouvre pas le menu des commandes.
+      setDismissed(true);
+      input.setSelectionRange(r.texte.length, r.texte.length);
+      return;
     }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
@@ -667,9 +667,16 @@ export default function ChatPanel(props: {
           {/* Par id : un morceau reçu change le message sans le recréer, ce qui
               est déplié ou sélectionné le reste. */}
           <For each={shown().map((m) => m.id)} fallback={<p class="vide">Aucun message</p>}>
-            {(id) => (
-              <Show when={shown().find((m) => m.id === id)}>
-                {(m) => <Message m={m()} agents={mentionable()} sync={sync} permissions={permissionsFor(id)} canevas={props.canevas} />}
+            {(id, i) => (
+              <Show when={parId().get(id)}>
+                {(m) => (
+                  <>
+                    <Show when={jourChange(shown()[i() - 1]?.at, m().at, Date.now())}>
+                      {(jour) => <div class="fil-jour etiquette">{jour()}</div>}
+                    </Show>
+                    <Message m={m()} agents={mentionable()} sync={sync} permissions={permissionsFor(id)} canevas={props.canevas} />
+                  </>
+                )}
               </Show>
             )}
           </For>
@@ -677,6 +684,12 @@ export default function ChatPanel(props: {
         </div>
 
         <footer class="chat-input">
+          <Show when={!enBas()}>
+            <button class="small vers-la-fin" onClick={descendre}>
+              <Icone nom="descendre" taille={14} />
+              Derniers messages
+            </button>
+          </Show>
           {/* Sur téléphone, c'est au-dessus des vues (ProjectView). */}
           <Show when={!etroite()}>
             <AttentesFlux sync={sync} onVoir={props.onVoirFlux} />
@@ -692,10 +705,21 @@ export default function ChatPanel(props: {
           <Show
             when={props.agents.length > 0}
             fallback={
-              <p class="muted small">
-                Ce projet n'a pas d'agent.{" "}
-                <button class="link" onClick={props.onOpenSettings}>Ajouter un agent dans les réglages du projet</button>
-              </p>
+              <div class="sans-agent">
+                <p class="muted small">Ce projet n'a pas d'agent.</p>
+                <div class="sans-agent-choix">
+                  <For each={props.harness}>
+                    {(h) => (
+                      <button disabled={ajout()} onClick={() => ajouter(h.id)}>
+                        <Icone nom="plus" taille={16} />
+                        {h.name}
+                      </button>
+                    )}
+                  </For>
+                </div>
+                <button class="link small" onClick={props.onOpenSettings}>Ajouter un agent dans les réglages du projet</button>
+                <Show when={echecAjout()}>{(e) => <p class="error small" role="alert">Agent non ajouté : {e()}</p>}</Show>
+              </div>
             }
           >
             <Show when={completion()}>

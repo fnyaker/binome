@@ -6,6 +6,7 @@ import type { ContextItem } from "./chat";
 import { blocs, lignes } from "./differences";
 import { compter } from "./mots";
 import type { AgentNomme } from "./notifier";
+import { nomJour } from "./quand";
 import type { MessageBus } from "./sync";
 
 export interface Auteur {
@@ -258,17 +259,9 @@ export function bilan(l: Changement[]): { fichiers: string; plus: number; moins:
 
 /** Les versions rangées par jour, dans l'ordre reçu. */
 export function parJour<T extends { quand: string }>(l: T[], maintenant: number): { jour: string; versions: T[] }[] {
-  const ici = new Date(maintenant);
-  const veille = new Date(ici.getFullYear(), ici.getMonth(), ici.getDate() - 1);
-  const nommer = (d: Date) => {
-    if (d.toDateString() === ici.toDateString()) return "Aujourd'hui";
-    if (d.toDateString() === veille.toDateString()) return "Hier";
-    const year = d.getFullYear() === ici.getFullYear() ? undefined : "numeric";
-    return d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year });
-  };
   const out: { jour: string; versions: T[] }[] = [];
   for (const v of l) {
-    const jour = nommer(new Date(v.quand));
+    const jour = nomJour(new Date(v.quand), maintenant);
     if (out.at(-1)?.jour === jour) out.at(-1)!.versions.push(v);
     else out.push({ jour, versions: [v] });
   }

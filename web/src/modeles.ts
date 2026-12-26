@@ -3,6 +3,7 @@
 
 import type { ModeleInfo, Parametre } from "./api";
 import type { NomIcone } from "./components/Icone";
+import { plier } from "./rubriques";
 import type { LienModele } from "./schema";
 
 type Valeurs = Record<string, unknown>;
@@ -20,7 +21,32 @@ export function parNiveau(modeles: ModeleInfo[]): { titre: string; modeles: Mode
   );
 }
 
-const ICONES: Record<string, NomIcone> = { kanban: "colonnes", tableau: "tableau", idees: "idee", apercu: "ecran", code: "code", flux: "flux", fichier: "document", connaissances: "livre" };
+/** Les modèles où se trouve chaque mot cherché, ceux de ce nom d'abord. */
+export function chercherModeles(modeles: ModeleInfo[], saisie: string): ModeleInfo[] {
+  const mots = plier(saisie).split(/\s/);
+  const dans = (texte: string) => mots.every((m) => plier(texte).includes(m));
+  return [
+    ...modeles.filter((m) => dans(m.nom)),
+    ...modeles.filter((m) => !dans(m.nom) && dans(`${m.nom} ${m.description}`)),
+  ];
+}
+
+const ICONES: Record<string, NomIcone> = {
+  kanban: "colonnes",
+  tableau: "tableau",
+  idees: "idee",
+  apercu: "ecran",
+  code: "code",
+  flux: "flux",
+  graphique: "courbe",
+  diagramme: "arbre",
+  "vue-2d": "plan",
+  "vue-3d": "cube",
+  electronique: "circuit",
+  navigateur: "reseau",
+  fichier: "document",
+  connaissances: "livre",
+};
 
 /** L'icône d'un modèle : la sienne s'il est livré, sinon celle de sa sorte. */
 export function iconeModele(m: Pick<ModeleInfo, "id" | "niveau" | "canevas">): NomIcone {

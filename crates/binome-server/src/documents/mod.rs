@@ -78,6 +78,9 @@ impl<A: PartialEq> Travail<A> {
     }
 }
 
+/// Par chemin et par ce qu'en dit le disque.
+type Empreintes = HashMap<(String, String), String>;
+
 #[derive(Default)]
 struct Suivi {
     /// La construction de l'image.
@@ -86,7 +89,7 @@ struct Suivi {
     conversions: HashMap<String, Travail<String>>,
     /// L'empreinte du contenu des gros fichiers, d'après ce qu'en dit le
     /// disque : un PDF se lit en beaucoup de requêtes.
-    empreintes: HashMap<(String, String), String>,
+    empreintes: Empreintes,
 }
 
 /// Les conversions d'un projet ouvert.
@@ -144,11 +147,7 @@ fn trouver(room: &Room, code: &Code, v: &Voulu) -> Result<Document, Echec> {
                 Some(e) => e,
                 None => {
                     let e = convertir::empreinte(&contenu.corps, None)?;
-                    let mut suivi = room.documents.suivi();
-                    if suivi.empreintes.len() >= RETENUS {
-                        suivi.empreintes.clear();
-                    }
-                    suivi.empreintes.insert(ici, e.clone());
+                    retenir(&mut room.documents.suivi().empreintes, ici, &e);
                     e
                 }
             }
@@ -159,6 +158,14 @@ fn trouver(room: &Room, code: &Code, v: &Voulu) -> Result<Document, Echec> {
         extension,
         contenu,
     })
+}
+
+/// Retient l'empreinte d'un gros fichier ; plein, on repart de rien.
+fn retenir(empreintes: &mut Empreintes, de: (String, String), empreinte: &str) {
+    if empreintes.len() >= RETENUS {
+        empreintes.clear();
+    }
+    empreintes.insert(de, empreinte.to_string());
 }
 
 /// Le document demandé, et son PDF s'il est gardé.
@@ -382,4 +389,21 @@ pub(crate) async fn pdf(room: &Arc<Room>, v: &Voulu) -> Result<Contenu, Echec> {
         ecriture: false,
         corps: Corps::Fichier(pdf),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_hundred_prints_are_kept() {
+        let mut m = Empreintes::new();
+        for i in 0..100 {
+            retenir(&mut m, (i.to_string(), "e".into()), "x");
+            assert_eq!(m.len(), i + 1);
+        }
+        retenir(&mut m, ("de trop".into(), "e".into()), "y");
+        assert_eq!(m.len(), 1);
+        assert_eq!(m[&("de trop".to_string(), "e".to_string())], "y");
+    }
 }

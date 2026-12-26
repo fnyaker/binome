@@ -122,6 +122,14 @@ async fn a_document_is_converted_in_a_container_once_the_human_agrees() {
     assert!(run.contains(" --network none "), "{run}");
     assert_eq!(run.matches(" -v ").count(), 1, "{run}");
     assert!(run.contains(":/document:ro ") && !run.contains("espace-agents"));
+    let coeurs = std::thread::available_parallelism().map_or(1, |n| n.get());
+    for limite in [
+        format!(" --label fr.binome.projet={} ", e.project),
+        format!(" --cpus {} ", (coeurs / 2).max(1)),
+        " --memory 4096m ".into(),
+    ] {
+        assert!(run.contains(&limite), "{limite} : {run}");
+    }
     assert_eq!(e.journal("documents.log"), ["debut document.docx", "fin"]);
     // Le même contenu ailleurs est déjà converti ; un autre non.
     assert_eq!(e.document("GET", "?chemin=copie.docx").await, etat("pret"));
@@ -198,6 +206,28 @@ async fn a_failure_says_why_and_can_be_retried() {
     assert_eq!(e.document("POST", preparer).await, etat("conversion"));
     c.expect("le PDF", est("a.odt", "pret")).await;
     assert_eq!(e.document("POST", preparer).await, etat("pret"));
+}
+
+#[tokio::test]
+async fn a_failure_is_remembered_whatever_happens_to_the_others() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    e.signal("image", true);
+    e.signal("document-casse", true);
+    let mut c = e.join("Maître").await;
+    for nom in ["a.odt", "b.odt"] {
+        e.ecrire_fichier(nom, nom);
+        let q = format!("?chemin={nom}");
+        assert_eq!(e.document("GET", &q).await, etat("conversion"));
+        c.expect("l'échec", move |v| {
+            v["type"] == "document" && v["chemin"] == nom && v["etat"] == "erreur"
+        })
+        .await;
+    }
+    // Un autre document lancé, puis relancé : « a » reste en échec.
+    assert_eq!(e.document("GET", "?chemin=a.odt").await["etat"], "erreur");
+    let encore = e.document("POST", "/preparer?chemin=b.odt").await;
+    assert_eq!(encore, etat("conversion"));
+    assert_eq!(e.document("GET", "?chemin=a.odt").await["etat"], "erreur");
 }
 
 #[tokio::test]
