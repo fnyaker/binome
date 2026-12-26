@@ -14,11 +14,12 @@ mod classeur;
 pub(crate) mod contenu;
 pub(crate) mod copies;
 pub(crate) mod disque;
-mod fusion;
+pub(crate) mod fusion;
 mod lecture;
 mod mesure;
 pub(crate) mod outils;
 mod propositions;
+mod reserves;
 pub(crate) mod service;
 mod tours;
 mod veille;
@@ -46,6 +47,9 @@ pub(crate) struct Reglages {
     pub(crate) limite: u64,
     /// Pourquoi rien ne s'écrit (projet archivé, lecture seule).
     pub(crate) refus: Option<String>,
+    /// Minutes sans nouvelles d'un agent avant que ses réservations tombent ;
+    /// 0 : jamais.
+    pub(crate) reserve: u32,
 }
 
 type Source = Box<dyn Fn() -> Result<Reglages, String> + Send + Sync>;
@@ -77,6 +81,7 @@ pub(crate) struct Code {
     /// Une seule action à la fois sur les copies de travail ; pris avant
     /// l'historique.
     copies: Mutex<()>,
+    reserves: Mutex<reserves::Reserves>,
 }
 
 /// Le fichier du disque n'est plus celui que l'humain a lu.
@@ -154,6 +159,7 @@ impl Code {
             suivi: Mutex::new(None),
             veille: Mutex::new(None),
             copies: Mutex::new(()),
+            reserves: Mutex::default(),
         }
     }
 
@@ -226,6 +232,7 @@ impl Code {
             git: false,
             propositions,
             copies: false,
+            reserves: false,
         });
     }
 
@@ -237,6 +244,19 @@ impl Code {
             git: false,
             propositions: false,
             copies: true,
+            reserves: false,
+        });
+    }
+
+    /// Dit aux clients que les fichiers réservés ont changé.
+    fn annoncer_reserves(&self) {
+        (self.annonce)(&ServerMsg::Code {
+            fichiers: Some(Vec::new()),
+            versions: false,
+            git: false,
+            propositions: false,
+            copies: false,
+            reserves: true,
         });
     }
 }

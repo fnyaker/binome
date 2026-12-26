@@ -27,6 +27,8 @@ import AccesSection from "./AccesSection";
 import AppareilSection from "./AppareilSection";
 import CapturesSection from "./CapturesSection";
 import ConnaissancesSection from "./ConnaissancesSection";
+import ChampSecours, { AIDE_SECOURS } from "./ChampSecours";
+import ChampBudget, { AIDE_BUDGET } from "./ChampBudget";
 import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import { AIDE_RACCOURCI, Choix, Nombre, Raccourci } from "./Champs";
 import FluxSection from "./FluxSection";
@@ -38,6 +40,7 @@ import Modal from "./Modal";
 import { DomainesField, ListesReseau } from "./Reseau";
 import Rubriques from "./Rubriques";
 import SauvegardesSection from "./SauvegardesSection";
+import RolesSection from "./RolesSection";
 import SecretsSection from "./SecretsSection";
 import ServeursMcpSection from "./ServeursMcpSection";
 import VoixSection from "./VoixSection";
@@ -109,6 +112,9 @@ export default function SettingsDialog(props: { onClose: () => void }) {
     setRefus(texte === null ? null : { nom, texte });
   };
 
+  /** Les harness détectés et cochés. */
+  const actifs = () => (discovery()?.harnesses ?? []).filter((h) => settings()?.harnesses[h.id]?.enabled ?? true);
+
   const general = (s: () => Settings) => (
     <Groupe>
       <Ligne nom="Ton nom">
@@ -127,6 +133,26 @@ export default function SettingsDialog(props: { onClose: () => void }) {
         {(l) => <Choix {...l} valeur={s().theme} options={THEMES} onChange={(v) => save({ ...s(), theme: v as Settings["theme"] })} />}
       </Ligne>
       <AccentField label="Accent" inherit="Citron vert" value={s().accent} onChange={(accent) => save({ ...s(), accent })} />
+    </Groupe>
+  );
+
+  const couts = (s: () => Settings) => (
+    <Groupe>
+      <Ligne nom="Budget" aide={`Ce que tous tes projets réunis peuvent dépenser. ${AIDE_BUDGET}`} large sansChamp>
+        {() => <ChampBudget label="Budget de l'application" valeur={s().budget} onChange={(b) => save({ ...s(), budget: b ?? { period: "month" } })} />}
+      </Ligne>
+      <Ligne nom="Prévenir à partir de ($, 0 : jamais)" aide="Une seule fois, dans le fil, quand la dépense totale y arrive.">
+        {(l) => <Nombre {...l} min={0} max={1_000_000} pas={0.01} valeur={s().costAlert / 100} onChange={(n) => save({ ...s(), costAlert: Math.round(n * 100) })} />}
+      </Ligne>
+      <Ligne
+        nom="Mode économie à partir de (% de l'abonnement, 0 : jamais)"
+        aide="Au-delà, les agents te répondent toujours, mais ce qu'ils se demandent entre eux attend le renouvellement."
+      >
+        {(l) => <Nombre {...l} min={0} max={100} valeur={s().economyAt} onChange={(economyAt) => save({ ...s(), economyAt })} />}
+      </Ligne>
+      <Ligne nom="Reprendre seul au renouvellement de l'abonnement" aide="Sinon, c'est toi qui dis de reprendre.">
+        {(l) => <input {...l} type="checkbox" checked={s().economyResume} onChange={(e) => save({ ...s(), economyResume: e.currentTarget.checked })} />}
+      </Ligne>
     </Groupe>
   );
 
@@ -154,6 +180,40 @@ export default function SettingsDialog(props: { onClose: () => void }) {
               valeur={s().workspace}
               options={DOSSIERS_DE_TRAVAIL}
               onChange={(v) => save({ ...s(), workspace: v as Settings["workspace"] })}
+            />
+          )}
+        </Ligne>
+        <Ligne
+          nom="Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais)"
+          aide="Un agent réserve ce qu'il change ; les autres le savent, et le fil te dit si l'un d'eux y écrit quand même."
+        >
+          {(l) => (
+            <Nombre {...l} min={0} max={10_080} valeur={s().reserveMinutes} onChange={(reserveMinutes) => save({ ...s(), reserveMinutes })} />
+          )}
+        </Ligne>
+        <Ligne nom="Relances d'un harness qui plante" aide="Ensuite, le modèle de secours s'il y en a un ; sinon l'agent s'arrête et te prévient.">
+          {(l) => (
+            <Nombre {...l} min={0} max={5} valeur={s().harnessRestarts} onChange={(harnessRestarts) => save({ ...s(), harnessRestarts })} />
+          )}
+        </Ligne>
+        <Ligne nom="Modèles de secours" aide={AIDE_SECOURS} large sansChamp>
+          {() => (
+            <ChampSecours
+              label="Modèles de secours"
+              harness={actifs()}
+              valeur={s().modelFallback}
+              onChange={(modelFallback) => save({ ...s(), modelFallback })}
+            />
+          )}
+        </Ligne>
+        <Ligne nom="Retour au premier modèle (minutes, 0 : à la demande)">
+          {(l) => (
+            <Nombre
+              {...l}
+              min={0}
+              max={10_080}
+              valeur={s().fallbackReturn}
+              onChange={(fallbackReturn) => save({ ...s(), fallbackReturn })}
             />
           )}
         </Ligne>
@@ -406,6 +466,10 @@ export default function SettingsDialog(props: { onClose: () => void }) {
                 <Switch>
                   <Match when={id === "general"}>{general(s)}</Match>
                   <Match when={id === "agents"}>{agents(s)}</Match>
+                  <Match when={id === "roles"}>
+                    <RolesSection roles={s().roles} harness={actifs()} onChange={(roles) => save({ ...s(), roles })} />
+                  </Match>
+                  <Match when={id === "couts"}>{couts(s)}</Match>
                   <Match when={id === "securite"}>{securite(s)}</Match>
                   <Match when={id === "reseau"}>{reseau(s)}</Match>
                   <Match when={id === "secrets"}>

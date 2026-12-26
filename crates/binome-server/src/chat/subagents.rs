@@ -13,7 +13,17 @@ use binome_store::{ProjectAgent, ProjectInfo};
 
 use super::{Chat, Inner, State, new_message};
 
-/// Le rôle d'un agent dans le projet, avec ce que sa consigne doit dire.
+/// Ce qu'un agent demande pour son sous-agent.
+#[derive(Default)]
+pub(crate) struct SousAgent<'a> {
+    pub name: Option<&'a str>,
+    pub role: Option<&'a str>,
+    pub mission: Option<&'a str>,
+    /// Dans sa propre copie ; absent : comme l'agent copié.
+    pub copie: Option<bool>,
+}
+
+/// La place d'un agent dans le projet (rien à voir avec `docs/roles.md`), avec ce que sa consigne doit dire.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Role {
     /// Ni dupliquable ni sous-agent : crée et tue des sous-agents.
@@ -185,10 +195,14 @@ impl Chat {
         &self,
         agent_id: &str,
         base: &str,
-        name: Option<&str>,
-        mission: Option<&str>,
-        copie: Option<bool>,
+        voulu: SousAgent<'_>,
     ) -> Result<String, String> {
+        let SousAgent {
+            name,
+            role,
+            mission,
+            copie,
+        } = voulu;
         let mut st = self.inner.state.lock().unwrap();
         if st.closed {
             return Err("Le projet est fermé.".into());
@@ -211,12 +225,18 @@ impl Chat {
             ));
         }
         let base_name = base.name.trim().to_string();
+        let role = role.map(|r| self.role_demande(base, r)).transpose()?;
         let name = match name.map(str::trim).filter(|n| !n.is_empty()) {
             Some(name) if name_taken(&project.agents, name) => {
                 return Err(format!("Le nom « {name} » est déjà pris."));
             }
             Some(name) => name.to_string(),
-            None => free_name(&project.agents, &base_name),
+            // Un sous-agent prend le nom de son rôle, sinon celui de son modèle.
+            None => match &role {
+                Some(r) if !name_taken(&project.agents, &r.name) => r.name.trim().to_string(),
+                Some(r) => free_name(&project.agents, r.name.trim()),
+                None => free_name(&project.agents, &base_name),
+            },
         };
         let mut overrides = base.overrides.clone();
         if let Some(oui) = copie {
@@ -226,12 +246,15 @@ impl Chat {
                 Workspace::Shared
             });
         }
-        let copy = ProjectAgent {
+        let mut copy = ProjectAgent {
             id: binome_core::new_id(),
             name: name.clone(),
             harness: base.harness.clone(),
             model: base.model.clone(),
             effort: base.effort.clone(),
+            role: role
+                .as_ref()
+                .map_or_else(|| base.role.clone(), |r| Some(r.id.clone())),
             duplicable: false,
             spawned_by: Some(agent_id.to_string()),
             based_on: Some(base.id.clone()),
@@ -239,6 +262,9 @@ impl Chat {
             mcp: base.mcp.clone(),
             overrides,
         };
+        if let Some(modele) = role.as_ref().and_then(|r| r.advised.as_ref()) {
+            modele.donner(&mut copy);
+        }
         let info = self
             .inner
             .store
@@ -296,6 +322,30 @@ impl Chat {
         Ok(format!("Sous-agent « {} » tué.", victim.name.trim()))
     }
 
+    /// L'humain tue un sous-agent. Un sous-agent n'en crée pas : il n'y en a
+    /// pas d'autres à arrêter avec lui.
+    pub(crate) fn tuer_sous_agent(&self, humain: &str, agent_id: &str) -> Result<(), String> {
+        let sous_agent = self
+            .project()
+            .and_then(|p| p.agents.into_iter().find(|a| a.id == agent_id))
+            .is_some_and(|a| a.is_subagent());
+        if !sous_agent {
+            return Err(
+                "Seul un sous-agent se tue ; un agent se retire dans les réglages du projet."
+                    .into(),
+            );
+        }
+        let humain = humain.trim();
+        self.kill_agent(
+            if humain.is_empty() {
+                "L'humain"
+            } else {
+                humain
+            },
+            agent_id,
+        )
+    }
+
     /// Tue un agent : sa tâche est interrompue, sa session arrêtée, son
     /// message en cours annulé, sa file vidée, et il quitte le projet.
     /// `killer` est le nom de celui qui le tue (pour le message système).
@@ -316,7 +366,8 @@ impl Chat {
             .inner
             .store
             .update_project(&self.inner.project_id, |p| {
-                p.agents.retain(|a| a.id != agent_id)
+                p.agents.retain(|a| a.id != agent_id);
+                p.pauses.remove(agent_id);
             })
             .map_err(|e| format!("Suppression impossible : {e}"))?;
         self.inner.stop_runtime(&mut st, agent_id);
@@ -381,6 +432,7 @@ mod tests {
             harness: "opencode".into(),
             model: None,
             effort: None,
+            role: None,
             duplicable: false,
             spawned_by: None,
             based_on: None,

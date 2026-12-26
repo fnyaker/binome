@@ -325,6 +325,9 @@ pub enum ServerMsg {
         /// Les copies de travail des agents (`docs/copies.md`).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         copies: bool,
+        /// Les fichiers réservés par les agents (`docs/reserves.md`).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        reserves: bool,
     },
     /// Où en est l'index du projet (voir `docs/connaissances.md` § 7) ;
     /// `memoire` : la mémoire du projet a changé. La forme de l'état
@@ -347,6 +350,32 @@ pub enum ServerMsg {
         agent_id: String,
         images: Option<bool>,
     },
+    /// Un agent tourne sur un modèle de secours, ou est revenu au sien (voir
+    /// `docs/pannes.md`).
+    AgentFallback {
+        agent_id: String,
+        model: Option<String>,
+    },
+    /// Un agent est mis en pause, ou reprend.
+    AgentPause {
+        agent_id: String,
+        pause: Option<Pause>,
+    },
+    /// Un tour a été compté, ou un budget relancé : les coûts sont à relire
+    /// (voir `docs/couts.md`).
+    Costs,
+}
+
+/// Pourquoi un agent est en pause.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Pause {
+    /// L'humain l'a demandé.
+    Human,
+    /// Un budget est atteint (voir `docs/couts.md`).
+    Budget,
+    /// Son abonnement approche de sa limite : seul l'humain lui parle.
+    Economy,
 }
 
 /// Une version du document : le dernier changement d'un pair Loro. Le pair
@@ -593,6 +622,11 @@ pub struct AgentStatus {
     /// Son harness accepte-t-il les images ? Aucune session : `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub images: Option<bool>,
+    /// Le modèle de secours sur lequel il tourne.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pause: Option<Pause>,
 }
 
 /// Le contexte d'une session d'agent, en jetons (voir `docs/contexte.md`).
@@ -752,6 +786,7 @@ mod tests {
             git: false,
             propositions: false,
             copies: false,
+            reserves: false,
         };
         assert_eq!(
             json(&msg(Some(vec!["a.rs".into()]))),
@@ -1229,6 +1264,8 @@ mod tests {
                         context: None,
                         commands: vec![],
                         images: None,
+                        fallback: None,
+                        pause: None,
                     }],
                     permissions: vec![permission()],
                 },
@@ -1326,6 +1363,8 @@ mod tests {
             context: Some(context),
             commands: vec![command],
             images: Some(true),
+            fallback: Some("fort (Codex)".into()),
+            pause: Some(Pause::Human),
         };
         let back: AgentStatus = serde_json::from_value(json(&status)).unwrap();
         assert_eq!(back, status);
@@ -1335,5 +1374,35 @@ mod tests {
         assert_eq!(old.context, None);
         assert!(old.commands.is_empty());
         assert_eq!(old.images, None);
+        assert_eq!((old.fallback, old.pause), (None, None));
+    }
+
+    #[test]
+    fn a_failing_or_paused_agent_is_announced() {
+        for (message, attendu) in [
+            (
+                ServerMsg::AgentFallback {
+                    agent_id: "a1".into(),
+                    model: Some("fort (Codex)".into()),
+                },
+                r#"{"type":"agentFallback","agentId":"a1","model":"fort (Codex)"}"#,
+            ),
+            (
+                ServerMsg::AgentPause {
+                    agent_id: "a1".into(),
+                    pause: Some(Pause::Human),
+                },
+                r#"{"type":"agentPause","agentId":"a1","pause":"human"}"#,
+            ),
+            (
+                ServerMsg::AgentPause {
+                    agent_id: "a1".into(),
+                    pause: None,
+                },
+                r#"{"type":"agentPause","agentId":"a1","pause":null}"#,
+            ),
+        ] {
+            assert_eq!(json(&message), parse(attendu));
+        }
     }
 }

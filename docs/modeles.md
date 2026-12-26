@@ -30,7 +30,8 @@ Un paramètre : `nom`, `libelle`, `sorte`, `defaut`, `aide`, et `choix`,
 | `fichier` | un chemin ou un motif de fichier du projet ; avec `motif` (`**/*.{csv,tsv}`), les réglages proposent les fichiers qui le suivent |
 | `sujet` | un sujet du bus |
 | `agent` | le nom d'un agent ; vide : celui qui a créé la carte |
-| `liste` | des lignes, chacune avec les `champs` et un `id` stable donné par le moteur |
+| `role` | le nom d'un rôle des réglages ; vide : tous les agents |
+| `liste` | des lignes, chacune avec les `champs` et un `id` stable donné par le moteur ; un champ avec `si` (`regle=file`) ne se montre que si l'autre a cette valeur |
 
 Le moteur vérifie les valeurs (`binome_core::modeles`). Dans le manifeste,
 `{{parametre}}` prend la valeur : régler un fichier ou un sujet donne à la carte
@@ -80,7 +81,9 @@ agent, page ouverte ou non : c'est le moteur qui suit les tâches. Garde-fous :
 - un déplacement par un agent compte dans la limite des échanges entre agents
   (`relayLimit`) ; rien après un arrêt d'urgence ni dans un projet archivé.
 
-Toute carte dont les paramètres et l'état ont cette forme a ces règles.
+Une colonne dont la règle est « la donner à un agent libre » est une file
+([file-de-taches.md](file-de-taches.md)) ; le modèle **File de tâches** en a une au
+départ. Toute carte dont les paramètres et l'état ont cette forme a ces règles.
 
 **Tableau.** Les lignes sont dans l'état (`ligne:<id>`), ou dans un fichier CSV
 (virgule, point-virgule ou tabulation) relu quand il change sur le disque et

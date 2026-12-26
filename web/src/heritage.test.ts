@@ -41,6 +41,14 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   busRate: 50,
   agentGuidance: "",
   workspace: "shared",
+  modelFallback: [],
+  roles: [],
+  fallbackReturn: 60,
+  harnessRestarts: 1,
+  budget: { period: "month" },
+  costAlert: 100,
+  economyAt: 0,
+  economyResume: false,
   voiceEngine: "binome",
   voiceModel: "auto",
   voiceLanguage: "auto",
@@ -61,6 +69,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   knowledgeExclude: [],
   knowledgeCitations: true,
   agentMemory: true,
+  reserveMinutes: 60,
   dropFolder: "deposes",
   backupEvery: 24,
   backupFiles: true,
@@ -220,6 +229,13 @@ describe("héritage à trois niveaux", () => {
         { valeur: "shared", libelle: "celui du projet, le même pour tous" },
         { valeur: "copy", libelle: "une copie pour chaque agent" },
       ] },
+      { cle: "reserveMinutes", libelle: "Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais)", agent: false, sorte: "nombre", min: 0 },
+      { cle: "harnessRestarts", libelle: "Relances d'un harness qui plante", agent: true, sorte: "nombre", min: 0 },
+      { cle: "modelFallback", libelle: "Modèles de secours", agent: true, sorte: "secours" },
+      { cle: "fallbackReturn", libelle: "Retour au premier modèle (minutes, 0 : à la demande)", agent: true, sorte: "nombre", min: 0 },
+      { cle: "budget", libelle: "Budget", agent: true, sorte: "budget" },
+      { cle: "economyAt", libelle: "Mode économie à partir de (% de l'abonnement, 0 : jamais)", agent: true, sorte: "nombre", min: 0 },
+      { cle: "economyResume", libelle: "Reprendre seul au renouvellement de l'abonnement", agent: true, sorte: "case" },
       { cle: "containers", libelle: "Conteneurs", agent: true, sorte: "choix", choix: [
         { valeur: "auto", libelle: "Automatique (Podman, sinon Docker)" },
         { valeur: "podman", libelle: "Podman" },
@@ -247,8 +263,8 @@ describe("héritage à trois niveaux", () => {
       { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
       { cle: "networkBlock", libelle: "Réseau : domaines bloqués", agent: true, sorte: "domaines" },
       { cle: "browser", libelle: "Navigateur des agents", agent: true, sorte: "choix", choix: [
-        { valeur: "rules", libelle: "règles du réseau, un site nouveau se demande" },
-        { valeur: "open", libelle: "tout Internet, sauf le PC et le réseau local" },
+        { valeur: "rules", libelle: "règles du réseau, ou sur demande" },
+        { valeur: "open", libelle: "Internet, sauf PC et réseau local" },
         { valeur: "off", libelle: "pas de navigateur" },
       ] },
       { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
@@ -316,7 +332,7 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 28);
+    expect(agentSeul.length).toBe(projet.length - 29);
     // C'est l'humain qui dépose.
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
@@ -326,6 +342,13 @@ describe("héritage à trois niveaux", () => {
     expect(projet).toEqual([
       "agentGuidance",
       "workspace",
+      "reserveMinutes",
+      "harnessRestarts",
+      "modelFallback",
+      "fallbackReturn",
+      "budget",
+      "economyAt",
+      "economyResume",
       "containers",
       "relayLimit",
       "subagentLimit",
@@ -378,6 +401,15 @@ describe("héritage à trois niveaux", () => {
       "flowDepth",
       "flowHistory",
     ]);
+  });
+
+  it("n'hérite pas du budget : chaque niveau a le sien", () => {
+    const s = app({ budget: { cents: 1000, period: "day" }, economyAt: 80 });
+    const projet = { budget: { tokens: 5000, period: "week" as const } };
+    expect(etat(s, {}, null, "budget")).toEqual({ valeur: { period: "month" }, source: "projet", remplace: false, libelle: "sans budget" });
+    expect(etat(s, projet, null, "budget")).toEqual({ valeur: projet.budget, source: "projet", remplace: true, libelle: "propre à ce niveau" });
+    expect(etat(s, projet, agent(), "budget")).toEqual({ valeur: { period: "month" }, source: "agent", remplace: false, libelle: "sans budget" });
+    expect(etat(s, projet, agent(), "economyAt")).toMatchObject({ valeur: 80, source: "application" });
   });
 
   it("hérite des réglages des cartes", () => {
@@ -477,6 +509,12 @@ describe("héritage à trois niveaux", () => {
         accent: "#123456",
         archived: true,
         workspace: "copy",
+        modelFallback: [],
+        fallbackReturn: 0,
+        harnessRestarts: 0,
+        budget: { cents: 500, period: "week" },
+        economyAt: 90,
+        economyResume: true,
         voiceEngine: "tool",
         voiceModel: null,
         voiceLanguage: "fr",
@@ -484,6 +522,7 @@ describe("héritage à trois niveaux", () => {
         cardNetwork: "none",
         cardHistory: false,
         codeHistory: 0,
+        reserveMinutes: 5,
         dropFolder: "medias",
         imageMaxMb: 2,
         imageMaxCount: 3,
@@ -497,8 +536,9 @@ describe("héritage à trois niveaux", () => {
       };
     expect(overridesOf(projet)).toEqual({
       relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" }, workspace: "copy",
+      modelFallback: [], fallbackReturn: 0, harnessRestarts: 0, budget: { cents: 500, period: "week" }, economyAt: 90, economyResume: true,
       voiceEngine: "tool", voiceLanguage: "fr", voiceAutoSend: false, cardNetwork: "none", cardHistory: false,
-      codeHistory: 0, dropFolder: "medias", imageMaxMb: 2, imageMaxCount: 3, clipSeconds: 10, clipFrames: 6,
+      codeHistory: 0, reserveMinutes: 5, dropFolder: "medias", imageMaxMb: 2, imageMaxCount: 3, clipSeconds: 10, clipFrames: 6,
       flowLimit: 4, flowStepMinutes: 5, flowMinutes: 6, flowDepth: 7, flowHistory: 8,
     });
     expect(overridesOf({ approvals: {} })).toEqual({});
@@ -516,6 +556,8 @@ describe("réglages rangés par thème", () => {
     }
     expect(parTheme("projet").map((t) => t.titre)).toEqual([
       "Travail des agents",
+      "Quand un agent tombe en panne",
+      "Coûts",
       "Conteneurs",
       "Approbations",
       "Réseau",
@@ -529,6 +571,8 @@ describe("réglages rangés par thème", () => {
     ]);
     expect(parTheme("agent").map((t) => t.titre)).toEqual([
       "Travail des agents",
+      "Quand un agent tombe en panne",
+      "Coûts",
       "Conteneurs",
       "Approbations",
       "Réseau",

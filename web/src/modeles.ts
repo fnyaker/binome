@@ -75,6 +75,14 @@ export function valeurDe(p: Parametre, valeurs: Valeurs): unknown {
   return valeurs[p.nom] ?? p.defaut ?? { nombre: 0, case: false, liste: [], choix: p.choix?.[0]?.valeur }[p.sorte as string] ?? "";
 }
 
+/** Un champ d'une ligne se montre-t-il, d'après les autres valeurs de la ligne ? */
+export function montre(p: Parametre, champs: Parametre[], ligne: Valeurs): boolean {
+  if (!p.si) return true;
+  const [nom, voulue] = p.si.split("=");
+  const autre = champs.find((c) => c.nom === nom);
+  return !!autre && valeurDe(autre, ligne) === voulue;
+}
+
 /** Une ligne neuve d'un paramètre « liste » : le moteur lui donne son id. */
 export function ligneNeuve(champs: Parametre[]): Valeurs {
   return Object.fromEntries(champs.map((c) => [c.nom, valeurDe(c, {})]));

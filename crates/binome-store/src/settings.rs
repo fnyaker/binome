@@ -303,6 +303,8 @@ pub struct Settings {
     /// Serveurs MCP proposés aux agents de tous les projets (voir
     /// `docs/serveurs-mcp.md`).
     pub mcp_servers: Vec<crate::serveurs_mcp::ServeurMcp>,
+    /// Les rôles des agents, partagés par les projets (voir `docs/roles.md`).
+    pub roles: Vec<crate::roles::Role>,
     /// L'accès depuis un autre appareil, réglé par `/api/acces` (voir
     /// `docs/acces-distant.md`).
     pub remote: crate::acces::AccesDistant,
@@ -336,6 +338,9 @@ pub struct Settings {
     pub agent_guidance: String,
     /// Place des versions du code, en Mo (voir `docs/code.md` § 2).
     pub code_history: u32,
+    /// Minutes sans nouvelles d'un agent avant que ses fichiers réservés se
+    /// libèrent (voir `docs/reserves.md` ; 0 : jamais).
+    pub reserve_minutes: u32,
     /// Qui transcrit la voix (voir `docs/voix.md`).
     pub voice_engine: VoiceEngine,
     /// `auto` : le premier modèle installé, dans l'ordre du catalogue.
@@ -363,6 +368,22 @@ pub struct Settings {
     /// (voir `docs/copies.md`).
     #[serde(default)]
     pub workspace: crate::heritage::Workspace,
+    /// Les modèles qui prennent le relais d'un agent en panne, dans l'ordre
+    /// (voir `docs/pannes.md`).
+    pub model_fallback: Vec<crate::secours::Secours>,
+    /// Minutes avant de réessayer le premier modèle.
+    pub fallback_return: u32,
+    /// Relances d'un harness qui plante.
+    pub harness_restarts: u32,
+    /// Ce que tous les projets réunis peuvent dépenser (voir `docs/couts.md`).
+    pub budget: crate::conso::Budget,
+    /// Prévenir quand la dépense atteint ce montant, en centimes de dollar
+    /// (0 : jamais).
+    pub cost_alert: u32,
+    /// % d'une limite d'abonnement où commence le mode économie (0 : jamais).
+    pub economy_at: u32,
+    /// Il finit seul au renouvellement ; sinon l'humain le dit.
+    pub economy_resume: bool,
     /// Réseau des cartes : carte par carte par défaut (voir `docs/cartes.md`).
     pub card_network: binome_core::cartes::CardNetwork,
     /// Historique du code des cartes, activé par défaut.
@@ -519,6 +540,7 @@ impl Default for Settings {
             subagent_limit: DEFAULT_SUBAGENT_LIMIT,
             extra_folders: Vec::new(),
             mcp_servers: Vec::new(),
+            roles: crate::roles::livres(),
             remote: Default::default(),
             approvals: BTreeMap::new(),
             cpus: Limit::Auto,
@@ -533,6 +555,7 @@ impl Default for Settings {
             bus_rate: crate::heritage::DEFAULT_BUS_RATE,
             agent_guidance: String::new(),
             code_history: crate::heritage::CODE_HISTORY.defaut,
+            reserve_minutes: crate::heritage::RESERVE_MINUTES.defaut,
             voice_engine: VoiceEngine::default(),
             voice_model: "auto".into(),
             voice_language: "auto".into(),
@@ -547,6 +570,13 @@ impl Default for Settings {
             models_dir: None,
             browser: Default::default(),
             workspace: Default::default(),
+            model_fallback: Vec::new(),
+            fallback_return: crate::secours::FALLBACK_RETURN.defaut,
+            harness_restarts: crate::secours::HARNESS_RESTARTS.defaut,
+            budget: Default::default(),
+            cost_alert: crate::conso::COST_ALERT.defaut,
+            economy_at: crate::conso::ECONOMY_AT.defaut,
+            economy_resume: false,
             card_network: binome_core::cartes::CardNetwork::Ask,
             card_history: true,
             drop_folder: DEFAULT_DROP_FOLDER.into(),
@@ -607,6 +637,9 @@ pub struct ProjectAgent {
     pub model: Option<String>,
     #[serde(default)]
     pub effort: Option<String>,
+    /// L'id de son rôle (voir [`crate::roles`]) ; absent ou retiré : aucun.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
     /// D'autres agents peuvent en créer des copies (sous-agents). Réglé par
     /// l'humain ; jamais vrai pour un sous-agent.
     #[serde(default, skip_serializing_if = "is_false")]
@@ -648,6 +681,7 @@ impl ProjectAgent {
             harness: harness.into(),
             model: prefs.model,
             effort: prefs.effort,
+            role: None,
             duplicable: false,
             spawned_by: None,
             based_on: None,
@@ -1016,6 +1050,7 @@ mod tests {
             harness: harness.into(),
             model: None,
             effort: None,
+            role: None,
             duplicable: false,
             spawned_by: None,
             based_on: None,

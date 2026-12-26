@@ -2,6 +2,8 @@
 
 import type { Recette, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
+import type { Budget, Couts, Periode } from "./equipe";
+import type { Preparation } from "./tournoi";
 import type { Flux, Probleme } from "./flux/modele";
 import type { Recit } from "./flux/recits";
 
@@ -73,6 +75,24 @@ export type VoiceBusy = "wait" | "interrupt";
 export type VoiceSensitivity = "low" | "normal" | "high";
 export type VoiceEngine = "binome" | "tool" | "off";
 
+/** Un modèle qui prend le relais (docs/pannes.md) ; `null` : celui du harness. */
+export interface Secours {
+  harness: string;
+  model?: string | null;
+  effort?: string | null;
+}
+
+/** Un rôle d'agent, partagé par les projets (docs/roles.md). */
+export interface Role {
+  id: string;
+  name: string;
+  prompt: string;
+  /** Le modèle donné à l'agent quand il reçoit ce rôle. */
+  advised?: Secours | null;
+  /** Il lit et discute, mais ne change pas le projet. */
+  readOnly?: boolean;
+}
+
 /** Ce qu'un projet ou un agent remplace ; absent (ou `null`) : hérité. */
 export interface Overrides {
   writeMode?: WriteMode | null;
@@ -103,6 +123,16 @@ export interface Overrides {
   /** La façon de travailler donnée aux agents ; vide : celle de Binome. */
   agentGuidance?: string | null;
   workspace?: Workspace | null;
+  /** Les modèles qui prennent le relais, dans l'ordre (docs/pannes.md). */
+  modelFallback?: Secours[] | null;
+  /** Minutes avant de réessayer le premier modèle (0 : à la demande). */
+  fallbackReturn?: number | null;
+  harnessRestarts?: number | null;
+  /** Ce que ce niveau peut dépenser ; ne s'hérite pas (docs/couts.md). */
+  budget?: Budget | null;
+  /** % d'une limite d'abonnement où commence le mode économie (0 : jamais). */
+  economyAt?: number | null;
+  economyResume?: boolean | null;
   /** Voix : projet seulement. */
   voiceEngine?: VoiceEngine | null;
   voiceModel?: string | null;
@@ -124,6 +154,8 @@ export interface Overrides {
   knowledgeExclude?: string[] | null;
   knowledgeCitations?: boolean | null;
   agentMemory?: boolean | null;
+  /** Minutes avant qu'un fichier réservé se libère (0 : jamais), projet seulement. */
+  reserveMinutes?: number | null;
   /** Images jointes et clips, projet seulement (docs/captures.md). */
   imageMaxMb?: number | null;
   imageMaxCount?: number | null;
@@ -143,7 +175,7 @@ export interface Overrides {
   backupFiles?: boolean | null;
 }
 
-/** Le réseau des cartes : carte par carte, toutes, aucune (docs/cartes.md § 6). */
+/** Le réseau des cartes : carte par carte, toutes, aucune (docs/cartes.md). */
 export type CardNetwork = "ask" | "all" | "none";
 
 /** Contexte réglé pour un modèle ; absent : le défaut (annoncé, 80 %). */
@@ -158,7 +190,7 @@ export interface Handoff {
   agentId: string;
   agentName: string;
   at: string;
-  reason: "threshold" | "command" | "harness";
+  reason: "threshold" | "command" | "harness" | "snapshot";
   way: "harness" | "session";
   used: number;
   max: number | null;
@@ -181,6 +213,8 @@ export interface ProjectAgent extends Overrides {
   harness: string;
   model: string | null;
   effort: string | null;
+  /** L'id de son rôle ; `null` ou absent : aucun. */
+  role?: string | null;
   /** Peut servir de modèle à des sous-agents créés par les autres agents. */
   duplicable?: boolean;
   /** Identifiant de l'agent créateur, pour un sous-agent. */
@@ -328,6 +362,17 @@ export interface Settings {
   agentGuidance: string;
   /** Où travaille un agent (docs/copies.md). */
   workspace: Workspace;
+  /** Quand un agent tombe en panne (docs/pannes.md). */
+  modelFallback: Secours[];
+  roles: Role[];
+  fallbackReturn: number;
+  harnessRestarts: number;
+  /** Ce que tous les projets réunis peuvent dépenser (docs/couts.md). */
+  budget: Budget;
+  /** Prévenir quand la dépense atteint ce montant, en centimes (0 : jamais). */
+  costAlert: number;
+  economyAt: number;
+  economyResume: boolean;
   /** Qui transcrit la voix. */
   voiceEngine: VoiceEngine;
   /** `auto` : le premier modèle installé. */
@@ -367,6 +412,7 @@ export interface Settings {
   knowledgeCitations: boolean;
   /** Les agents écrivent dans la mémoire du projet. */
   agentMemory: boolean;
+  reserveMinutes: number;
   /** Dossier des fichiers déposés ou collés, relatif au dossier de travail. */
   dropFolder: string;
   /** Taille d'une image jointe, en Mo, et nombre par message (docs/captures.md). */
@@ -685,11 +731,13 @@ export interface CodeVersion extends VersionCarte {
 export interface Parametre {
   nom: string;
   libelle: string;
-  sorte: "texte" | "nombre" | "case" | "choix" | "fichier" | "sujet" | "agent" | "liste";
+  sorte: "texte" | "nombre" | "case" | "choix" | "fichier" | "sujet" | "agent" | "role" | "liste";
   defaut?: unknown;
   aide?: string;
   /** Pour un fichier : le motif de ceux qu'on propose. */
   motif?: string;
+  /** Dans une liste : montré seulement si un autre champ a cette valeur (`regle=file`). */
+  si?: string;
   choix?: { valeur: string; libelle: string }[];
   champs?: Parametre[];
 }
@@ -929,7 +977,20 @@ export const imagesApi = {
     appelImages(projet, `captures/${encodeURIComponent(id)}`, { method: "DELETE" }),
 };
 
+const routeTournoi = (projet: string, carte: string, reste = "") =>
+  `/api/projects/${encodeURIComponent(projet)}/tournois/${encodeURIComponent(carte)}${reste}`;
+
+/** Le mode tournoi (docs/tournoi.md). */
+export const tournoiApi = {
+  lancer: (projet: string, carte: string, p: Preparation) => appelCarte<void>(routeTournoi(projet, carte), p),
+  arreter: (projet: string, carte: string) => appelCarte<void>(routeTournoi(projet, carte), undefined, "DELETE"),
+  /** Met le travail d'un coureur dans le projet ; `sceau` : l'état qu'on a vu. */
+  choisir: (projet: string, carte: string, coureur: string, sceau?: string) =>
+    appelCarte<string[]>(routeTournoi(projet, carte, "/choisir"), { coureur, sceau }),
+};
+
 export const api = {
+  tournoi: tournoiApi,
   carte: carteApi,
   images: imagesApi,
   modeles: modelesApi,
@@ -957,6 +1018,17 @@ export const api = {
   /** Arrêt d'urgence d'un projet, ou de toute l'application (`project` absent). */
   emergencyStop: (project?: string) =>
     call<StopReport>("/api/emergency-stop", { method: "POST", body: JSON.stringify(project ? { project } : {}) }),
+  /** Met un agent en pause, ou l'en sort (docs/pannes.md). */
+  pauserAgent: (project: string, agent: string, pause: boolean) =>
+    call<void>(`/api/projects/${project}/agents/${agent}/pause`, { method: "POST", body: JSON.stringify({ pause }) }),
+  /** Ce que coûtent les agents, leurs budgets et leurs abonnements (docs/couts.md). */
+  couts: (project: string, periode: Periode) => call<Couts>(`/api/projects/${project}/couts?periode=${periode}`),
+  /** Arrête un sous-agent pour de bon ; `par` : l'humain qui le demande. */
+  tuerSousAgent: (project: string, agent: string, par: string) =>
+    call<void>(`/api/projects/${project}/agents/${agent}?par=${encodeURIComponent(par)}`, { method: "DELETE" }),
+  /** Un agent sur un modèle de secours revient au sien. */
+  premierModele: (project: string, agent: string) =>
+    call<void>(`/api/projects/${project}/agents/${agent}/premier-modele`, { method: "POST" }),
   networkLists: () => call<NetworkCatalog>("/api/network-lists"),
   /** Secrets de l'application, et ceux du projet s'il est donné. */
   secrets: (project?: string) =>
@@ -970,6 +1042,11 @@ export const api = {
   /** Résumés de passation d'un agent, le plus récent d'abord. */
   handoffs: (id: string, agent: string) =>
     call<Handoff[]>(`/api/projects/${id}/handoffs?agent=${encodeURIComponent(agent)}`),
+  /** Garde un instantané de l'agent, entre deux tours (docs/contexte.md). */
+  instantane: (id: string, agent: string) => call<void>(`/api/projects/${id}/agents/${agent}/instantane`, { method: "POST" }),
+  /** Repart d'un résumé gardé, dans le même agent ou un `nouveau` ; rend son nom. */
+  repartir: (id: string, passation: string, nouveau: boolean) =>
+    call<{ agent: string }>(`/api/projects/${id}/handoffs/${passation}/repartir`, { method: "POST", body: JSON.stringify({ nouveau }) }),
   deleteProject: (id: string, confirm: string) =>
     call<void>(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }),
   sauvegardes: () => call<{ dossier: string; projets: ProjetSauvegarde[] }>("/api/sauvegardes"),

@@ -9,9 +9,20 @@ Agents et modèles [agents, agent]
   Harness | modèle effort contexte max compacter détection par défaut claude codex opencode
   Consigne des agents | prompt instructions façon de travailler règles
   Dossier de travail des agents | copie séparée worktree isoler parallèle
+  Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais) | verrou réservation cadenas
+  Relances d'un harness qui plante | panne erreur arrêt
+  Modèles de secours | repli limite panne remplacer fallback
+  Retour au premier modèle (minutes, 0 : à la demande) | repli secours
   Échanges entre agents avant pause | relais garde-fou
   Sous-agents par agent | 
   Délai des observations (ms) | 
+Rôles [roles, role]
+  Rôles | architecte relecteur testeur avocat consigne lecture seule modèle conseillé prompt
+Coûts [couts, tableau]
+  Budget | plafond dépense dollars jetons durée limite prix
+  Prévenir à partir de ($, 0 : jamais) | alerte montant dépense
+  Mode économie à partir de (% de l'abonnement, 0 : jamais) | limite quota épuisé pause
+  Reprendre seul au renouvellement de l'abonnement | économie quota
 Sécurité et conteneurs [securite, bouclier]
   Approbation : Autorisation du harness | permission autoriser demander
   Approbation : Suppression | permission autoriser demander
@@ -102,9 +113,20 @@ Agents et modèles [agents, agent]
   Harness | modèle effort contexte max compacter détection par défaut claude codex opencode
   Consigne des agents | prompt instructions façon de travailler règles
   Dossier de travail des agents | copie séparée worktree isoler parallèle
+  Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais) | verrou réservation cadenas
+  Relances d'un harness qui plante | panne erreur arrêt
+  Modèles de secours | repli limite panne remplacer fallback
+  Retour au premier modèle (minutes, 0 : à la demande) | repli secours
   Échanges entre agents avant pause | relais garde-fou
   Sous-agents par agent | 
   Délai des observations (ms) | 
+Rôles [roles, role]
+  Rôles | architecte relecteur testeur avocat consigne lecture seule modèle conseillé prompt
+Coûts [couts, tableau]
+  Budget | plafond dépense dollars jetons durée limite prix
+  Prévenir à partir de ($, 0 : jamais) | alerte montant dépense
+  Mode économie à partir de (% de l'abonnement, 0 : jamais) | limite quota épuisé pause
+  Reprendre seul au renouvellement de l'abonnement | économie quota
 Sécurité et conteneurs [securite, bouclier]
   Approbation : Autorisation du harness | permission autoriser demander
   Approbation : Suppression | permission autoriser demander
@@ -187,10 +209,17 @@ Appareils [appareils, ecran]
 
 exports[`rubriques des deux fenêtres > projet : le plan 1`] = `
 "Agents [agents, agent]
-  Agents du projet | nom modèle effort contexte compacter dupliquable dossiers défaut ajouter retirer harness
+  Agents du projet | nom rôle modèle effort contexte compacter dupliquable dossiers défaut ajouter retirer harness
 Comportement [comportement, reglages]
   Consigne des agents | hériter remplacer
   Dossier de travail des agents | hériter remplacer
+  Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais) | hériter remplacer
+  Relances d'un harness qui plante | hériter remplacer
+  Modèles de secours | hériter remplacer
+  Retour au premier modèle (minutes, 0 : à la demande) | hériter remplacer
+  Budget | hériter remplacer
+  Mode économie à partir de (% de l'abonnement, 0 : jamais) | hériter remplacer
+  Reprendre seul au renouvellement de l'abonnement | hériter remplacer
   Conteneurs | hériter remplacer
   Échanges entre agents avant pause | hériter remplacer
   Sous-agents par agent | hériter remplacer

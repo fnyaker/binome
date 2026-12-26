@@ -46,6 +46,8 @@ type ServerMsg =
   | { type: "closed"; reason: string }
   | ({ type: "bus" } & MessageBus)
   | { type: "fichiers"; changements: FichiersCarte[] }
+  /** Un tour compté, un budget ou une limite changés : les coûts sont à relire. */
+  | { type: "costs" }
   | { type: "recettes"; executions: Execution[] }
   | ({ type: "flux" } & MessageFlux)
   | ({ type: "ecriture" } & Ecriture)
@@ -114,6 +116,7 @@ export class ProjectSync {
   private presenceTimer: number | undefined;
   private abonnesBus = new Set<(m: MessageBus) => void>();
   private abonnesFichiers = new Set<(changements: FichiersCarte[]) => void>();
+  private abonnesCouts = new Set<() => void>();
   private abonnesCode = new Set<(e: EvenementCode) => void>();
   private abonnesDocuments = new Set<(m: MessageDocument) => void>();
   private abonnesConnaissances = new Set<(m: MessageConnaissances) => void>();
@@ -254,6 +257,12 @@ export class ProjectSync {
     return () => this.abonnesMontrer.delete(f);
   }
 
+  /** Prévient quand les coûts sont à relire (docs/couts.md) ; rend de quoi se désabonner. */
+  surCouts(f: () => void): () => void {
+    this.abonnesCouts.add(f);
+    return () => this.abonnesCouts.delete(f);
+  }
+
   /** Attend la fin de cette exécution d'un flux, annoncée par le moteur. */
   finDuFlux(id: string): Promise<void> {
     return new Promise((ok) => {
@@ -387,8 +396,13 @@ export class ProjectSync {
       this.setStatus("online");
       // Ce qui a changé pendant une coupure n'a pas été annoncé.
       this.annoncerCode({ type: "code", fichiers: null, versions: true, git: true, propositions: true });
+      this.annoncerCouts();
       this.sendPresence();
     }
+  }
+
+  private annoncerCouts() {
+    for (const f of this.abonnesCouts) f();
   }
 
   private annoncerCode(e: EvenementCode) {
@@ -436,6 +450,9 @@ export class ProjectSync {
         break;
       case "montrerFichier":
         for (const f of this.abonnesMontrer) f(msg);
+        break;
+      case "costs":
+        this.annoncerCouts();
         break;
       case "recettes":
         this.recettesRecues = true;

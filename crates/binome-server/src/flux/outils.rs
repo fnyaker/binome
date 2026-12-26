@@ -494,6 +494,7 @@ mod tests {
             harness: "absent".into(),
             model: None,
             effort: None,
+            role: None,
             duplicable: false,
             spawned_by: None,
             based_on: None,
