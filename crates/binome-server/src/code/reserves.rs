@@ -184,14 +184,16 @@ impl Reserves {
     }
 }
 
+/// Le délai du réglage, en minutes ; `0` : aucune ne se libère seule.
+fn delai(minutes: u32) -> Option<Duration> {
+    (minutes > 0).then(|| Duration::from_secs(u64::from(minutes) * 60))
+}
+
 impl Code {
     /// Fait `f` sur les réservations encore valables ; `f` rend aussi si elles
     /// ont changé.
     fn sur_reserves<T>(&self, f: impl FnOnce(&mut Reserves, Instant) -> (T, bool)) -> T {
-        let duree = self
-            .reglages()
-            .ok()
-            .and_then(|r| (r.reserve > 0).then(|| Duration::from_secs(u64::from(r.reserve) * 60)));
+        let duree = self.reglages().ok().and_then(|r| delai(r.reserve));
         let la = Instant::now();
         let (rendu, change) = {
             let mut reserves = verrou(&self.reserves);
@@ -293,6 +295,12 @@ mod tests {
         dites
             .map(|r| (r.agent.as_str(), r.chemin.as_str()))
             .collect()
+    }
+
+    #[test]
+    fn the_delay_is_in_minutes_and_zero_is_none() {
+        assert_eq!(delai(2), Some(Duration::from_secs(120)));
+        assert_eq!(delai(0), None);
     }
 
     #[test]

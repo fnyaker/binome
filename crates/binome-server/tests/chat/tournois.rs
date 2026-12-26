@@ -386,3 +386,23 @@ async fn the_judge_stops_with_its_tournament() {
     tokio::time::sleep(Duration::from_millis(1500)).await;
     assert!(!fini.exists(), "le juge a continué");
 }
+
+#[tokio::test]
+async fn a_tournament_stopped_while_it_gets_ready_never_runs() {
+    let e = env(two_agents()).await;
+    // De quoi laisser le temps d'arrêter pendant les copies.
+    for i in 0..1500 {
+        e.ecrire_fichier(&format!("d/{i}.txt"), "x");
+    }
+    let k = e.tournoi().await;
+    let arreter = async {
+        while e.agents_now().len() < 3 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        assert_eq!(e.etat_tournoi(&k), Value::Null, "déjà prêt");
+        assert_eq!(e.tournoi_api("DELETE", &k, Value::Null).await.0, 204);
+    };
+    tokio::join!(e.courir(&k, deux("code:attend jamais")), arreter);
+    assert_eq!(etats(&e.tournoi_fini(&k).await), ["arrete", "arrete"]);
+    e.seuls(&["Assistant", "Critique"]).await;
+}

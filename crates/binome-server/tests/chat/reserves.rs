@@ -62,7 +62,7 @@ async fn a_reserved_file_is_known_and_a_write_in_it_is_told() {
         "{lus:?}"
     );
     // Le lire ne dérange personne.
-    c.say("@Critique code:lit a.txt").await;
+    c.say("code:lit a.txt\n\n@Critique").await;
     e.tour_fini(&mut c, "Critique", "done").await;
     let h = e.history().await;
     let du_systeme = messages(&h)
