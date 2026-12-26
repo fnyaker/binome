@@ -5,6 +5,7 @@ import { For, Show, createEffect, createResource, createSignal, on, onCleanup } 
 
 import { api, type VersionVue } from "../../api";
 import type { Flux } from "../../flux/modele";
+import { majuscule } from "../../heritage";
 import { ilYA } from "../../quand";
 import type { ProjectSync } from "../../sync";
 import { TetePanneau } from "./PanneauEtape";
@@ -63,7 +64,7 @@ export default function VersionsFlux(props: {
 
   return (
     <aside class="flux-panneau" aria-label="Versions du flux">
-      <TetePanneau titre="Versions" aide={vue() ? `Le dessin montre la version ${vue()!.version.n}` : "Chaque modification est gardée."} onFermer={props.onFermer} />
+      <TetePanneau titre="Versions" aide={vue() ? `Version ${vue()!.version.n}, comparée à maintenant` : "Chaque modification est gardée."} onFermer={props.onFermer} />
       <div class="flux-panneau-corps">
         <Show when={erreur()}>
           <p class="error small" role="alert">
@@ -80,7 +81,7 @@ export default function VersionsFlux(props: {
               return (
                 <li class="flux-version" classList={{ ouverte: ouverte() }}>
                   <button class="flux-ligne-ouvrir" aria-expanded={ouverte()} onClick={() => ouvrir(v.n)}>
-                    <strong>{v.summary}</strong>
+                    <strong>{majuscule(v.summary)}</strong>
                     <span class="muted small">
                       {[`${v.n}`, v.actorName, ilYA(v.at, Date.now()), i() === 0 && "la dernière", v.aValider && "jamais validée"].filter(Boolean).join(" · ")}
                     </span>
@@ -94,7 +95,7 @@ export default function VersionsFlux(props: {
                             <For each={o().ecarts}>
                               {(e) => (
                                 <li>
-                                  <span class="small">{e.quoi}</span>
+                                  <span class="small">{majuscule(e.quoi)}</span>
                                   <Show when={e.avant !== undefined}>
                                     <pre class="flux-valeur avant" aria-label="Avant">{e.avant}</pre>
                                   </Show>

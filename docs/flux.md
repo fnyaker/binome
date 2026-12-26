@@ -281,7 +281,7 @@ chaque flux au déclencheur « outil ». `lancer_flux` rend le résultat ; au-de
 | Unitaires (`binome-flux`) | lecture et écriture, vérification, gabarits, conditions, ordre des étapes, minuteurs, disposition, modèles livrés |
 | Intégration (`tests/chat/flux.rs`) | chaque sorte d'étape contre le faux harness, branches, boucles, échecs, arrêt, rejeu, pas à pas, interruption, déclencheurs, appels de l'extérieur, versions, validation, avant l'envoi, flux livrés, bibliothèque, outils et API |
 | Front (`src/flux`) | modèle, écriture dans le document, tracé, récits, lancement |
-| Navigateur (`e2e/flux.spec.ts`) | dessiner à la souris, lancer, suivre, arrêter ; tout faire sans la souris ; relire le flux d'un agent et répondre à ses questions ; lancer depuis une carte ; téléphone |
+| Navigateur (`e2e/flux.spec.ts`) | dessiner à la souris, lancer, suivre, arrêter ; tout faire sans la souris ; relire le flux d'un agent et répondre à ses questions ; lancer depuis une carte ; téléphone ; ce qui suit un lancement (`e2e/flux-suite.spec.ts`) : pas à pas, rejeu, versions, adresse, modèles |
 
 ## Ce qui reste
 

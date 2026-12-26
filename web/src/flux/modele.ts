@@ -107,7 +107,7 @@ export const SORTES: Record<Sorte, Description> = {
   depart: { nom: "Départ", icone: "lecture", aide: "Ce que le flux demande et ce qui le lance" },
   agent: { nom: "Agent", icone: "agent", aide: "Un agent travaille avec ses outils, puis répond" },
   modele: { nom: "Modèle", icone: "idee", aide: "Un modèle lit un texte et répond, sans outil" },
-  script: { nom: "Script", icone: "code", aide: "Une commande, du Python ou du JavaScript" },
+  script: { nom: "Script", icone: "code", aide: "Une commande, du Python, du JavaScript ou des recettes" },
   condition: { nom: "Condition", icone: "bifurcation", aide: "Deux chemins, selon une valeur" },
   boucle: { nom: "Boucle", icone: "recharger", aide: "Recommencer un nombre de fois, ou pour chaque élément" },
   reunir: { nom: "Réunir", icone: "reunion", aide: "Attendre que plusieurs branches aient fini" },

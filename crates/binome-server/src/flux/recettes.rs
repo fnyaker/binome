@@ -27,7 +27,9 @@ impl Drop for Garde {
 pub(super) async fn lancer(room: &Room, n: &Noeud) -> Result<Value, String> {
     let voulues = recettes::lire(n.texte("code"))?;
     if room.recettes()?.is_none() {
-        room.ecrire_recettes_proposees()?;
+        // Rien de connu dans le projet : une recette facultative manque alors,
+        // une autre le dira.
+        let _ = room.ecrire_recettes_proposees();
     }
     let mut dits = Vec::new();
     for v in &voulues {

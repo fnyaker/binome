@@ -117,10 +117,15 @@ fn id_du(r: &Value, nom: &str) -> String {
 #[tokio::test]
 async fn a_recipe_step_runs_what_exists_and_stops_what_it_leaves() {
     let e = env(two_agents()).await;
-    // Rien de connu dans le projet : elle le dit.
+    // Rien de connu dans le projet : un agent n'a rien à y corriger.
     let r = e.mener(recette("tester?"), json!({})).await;
+    assert_eq!(
+        r["sortie"],
+        "Le projet n'a aucune de ces recettes : tester."
+    );
+    let r = e.mener(recette("tester"), json!({})).await;
     assert_eq!(r["etat"], "echouee", "{r}");
-    assert!(r["erreur"].as_str().unwrap().contains("Rien à proposer"));
+    assert!(r["erreur"].as_str().unwrap().contains("pas de recettes"));
     e.recettes(json!({
         "bon": { "commande": "echo a > a" },
         "casse": { "commande": "echo raté; exit 3" },

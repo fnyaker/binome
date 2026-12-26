@@ -170,6 +170,9 @@ export default function SuiviFlux(props: {
         {(n) => <Valeur nom={`« ${n.nom} » a donné`} valeur={dernier(n.id)?.sortie ?? dernier(n.id)?.erreur} titre={titre} />}
       </For>
       <Valeur nom="Elle va recevoir" valeur={recu(dernier(p.etape.id)?.entree)} />
+      <Show when={p.etape.sorte === "script" && !p.etape.params.entree && p.etape.params.langage !== "recette"}>
+        <span class="muted small">Elle va recevoir tout ce que le flux a déjà donné.</span>
+      </Show>
       <span class="flux-gestes">
         <button class="petit primary" onClick={() => avancer({ etape: p.etape.id })}>
           Avancer

@@ -173,7 +173,7 @@ test.describe("à la souris", () => {
       await carte.getByRole("button", { name: "Actions du flux" }).click();
       await carte.locator(".menu-ligne", { hasText: nom }).click();
     };
-    await menu("Garder pour tous les projets");
+    await menu("Garder comme modèle pour tous");
     await expect(carte.getByText(/^Gardé/)).toBeVisible();
     await menu("Dupliquer");
     await expect(carte.getByLabel("Nom du flux")).toHaveValue("Nouveau flux 2");
