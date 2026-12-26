@@ -69,6 +69,8 @@ pub struct Room {
     pub(crate) navigateurs: crate::navigateur::Navigateurs,
     /// Les flux de travail en marche (voir `docs/flux.md`).
     pub(crate) flux: crate::flux::Marches,
+    /// Les tournois entre modèles (voir `docs/tournoi.md`).
+    pub(crate) tournois: crate::tournois::Tournois,
     /// Les cartes que des agents essaient (outil `essayer_carte`).
     pub(crate) essais: crate::navigateur::essai::Essais,
     /// Git dans le dossier du projet (voir `docs/code.md` § 4).
@@ -151,6 +153,7 @@ impl Room {
             atelier: Default::default(),
             navigateurs: Default::default(),
             flux: Default::default(),
+            tournois: Default::default(),
             essais: Default::default(),
             depot: Default::default(),
             documents: Default::default(),
@@ -159,6 +162,7 @@ impl Room {
         room.regler_code();
         room.retenir_les_taches();
         room.reprendre_les_flux();
+        room.reprendre_les_tournois();
         Ok(room)
     }
 

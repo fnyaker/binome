@@ -71,6 +71,9 @@ button.petit { min-height: 30px; padding: 0 var(--space-12); font-size: var(--si
 .ligne-aide { display: block; margin: 0; color: var(--text-dim); font-size: var(--size-12); overflow-wrap: anywhere; }
 .ligne-controle { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-8); min-width: 0; }
 .ligne-controle > :is(select, textarea, .domaines, input:not([type])), .ligne-controle > input:is([type="text"], [type="password"], [type="number"]) { flex: 1; width: 100%; min-width: 0; }
+.handoffs .element-actions { margin-top: var(--space-12); }
+.fiche-champs .champ-large { grid-column: 1 / -1; }
+.fiche-champs textarea { width: 100%; box-sizing: border-box; resize: vertical; line-height: 1.5; }
 .champ-consigne { display: grid; gap: var(--space-8); flex: 1; min-width: 0; }
 .champ-consigne textarea { width: 100%; box-sizing: border-box; resize: vertical; line-height: 1.5; }
 .champ-consigne-pied { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); }
@@ -320,3 +323,17 @@ input.fiche-nom { flex: 0 1 220px; min-width: 0; }
   :is(.fiche-tete, .fiche-case, .element-case, .element-cases, .listes-reseau) input:is([type="checkbox"], [type="radio"]) { margin-left: -11px; }
   .ligne-controle > input[type="checkbox"] { translate: 11px; }
 }
+/* Modèles de secours : dans l'ordre où ils prennent le relais. */
+.secours { width: 100%; display: grid; gap: var(--space-12); justify-items: start; }
+.secours > .liste-reglages { width: 100%; counter-reset: secours; }
+.secours > .liste-reglages > li { flex-wrap: nowrap; counter-increment: secours; }
+.secours > .liste-reglages > li::before { content: counter(secours); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.secours-champs { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-8); align-items: center; }
+.secours-champs select { width: 100%; min-width: 0; }
+.secours-gestes { display: flex; flex: none; }
+
+/* ---- Un budget (docs/couts.md) ---- */
+.champ-budget { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: var(--space-8); width: 100%; }
+.champ-budget label { display: grid; gap: var(--space-4); min-width: 0; }
+.champ-budget :is(input, select) { width: 100%; min-width: 0; }
+.champ-budget > .error { grid-column: 1 / -1; margin: 0; }

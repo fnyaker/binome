@@ -5,9 +5,16 @@ use std::sync::OnceLock;
 use super::Modele;
 
 /// `(modele.json, html, css, js)` de chaque modèle.
-const SOURCES: [(&str, &str, &str, &str); 14] = [
+const SOURCES: [(&str, &str, &str, &str); 17] = [
     (
         include_str!("../../livres/kanban/modele.json"),
+        include_str!("../../livres/kanban/carte.html"),
+        include_str!("../../livres/kanban/carte.css"),
+        include_str!("../../livres/kanban/carte.js"),
+    ),
+    // La même carte, réglée autrement au départ.
+    (
+        include_str!("../../livres/file-de-taches/modele.json"),
         include_str!("../../livres/kanban/carte.html"),
         include_str!("../../livres/kanban/carte.css"),
         include_str!("../../livres/kanban/carte.js"),
@@ -59,6 +66,8 @@ const SOURCES: [(&str, &str, &str, &str); 14] = [
     (include_str!("../../livres/apercu/modele.json"), "", "", ""),
     (include_str!("../../livres/code/modele.json"), "", "", ""),
     (include_str!("../../livres/fichier/modele.json"), "", "", ""),
+    (include_str!("../../livres/equipe/modele.json"), "", "", ""),
+    (include_str!("../../livres/tournoi/modele.json"), "", "", ""),
     (
         include_str!("../../livres/navigateur/modele.json"),
         "",
@@ -104,6 +113,7 @@ mod tests {
             ids,
             [
                 "kanban",
+                "file-de-taches",
                 "tableau",
                 "graphique",
                 "diagramme",
@@ -115,6 +125,8 @@ mod tests {
                 "apercu",
                 "code",
                 "fichier",
+                "equipe",
+                "tournoi",
                 "navigateur",
                 "appareil-electronique"
             ]
@@ -131,9 +143,17 @@ mod tests {
             );
             // Sans code : un canevas, ou la carte que l'interface dessine.
             let sans_code = m.canevas.is_some()
-                || ["apercu", "code", "fichier", "navigateur", "editeurFlux"]
-                    .iter()
-                    .any(|c| m.manifeste.get(*c).is_some());
+                || [
+                    "apercu",
+                    "code",
+                    "equipe",
+                    "tournoi",
+                    "fichier",
+                    "navigateur",
+                    "editeurFlux",
+                ]
+                .iter()
+                .any(|c| m.manifeste.get(*c).is_some());
             assert_eq!(sans_code, m.js.is_empty(), "{}", m.id);
         }
     }

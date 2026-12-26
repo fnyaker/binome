@@ -26,6 +26,7 @@ import { etroite } from "../ecran";
 import { etapes, outilsDe, texteDe } from "../activite";
 import { lireCitation } from "../code";
 import { lireEtiquette } from "../annotations";
+import { consigneDeCarte } from "../messageCarte";
 import { liaisonDe } from "../liaisonCode";
 import { listerFlux } from "../flux/modele";
 import { commandesDe, commandesFlux, completeCommand, insertCommand } from "../contexte";
@@ -36,6 +37,7 @@ import { pageVisible } from "../onglet";
 import { jourChange } from "../quand";
 import { mesMessages, rappeler } from "../rappel";
 import { permissionLabel } from "../securite";
+import { insecables } from "../markdown";
 import { ProjectSync } from "../sync";
 import { insertText } from "../voix";
 import { EnCeMoment, EnTrain, Outils, Plan, Reflexion } from "./Activite";
@@ -122,6 +124,22 @@ export function AvisCard(props: { avis: AvisAttendu; onVoir: () => void }) {
   );
 }
 
+/** Ce que dit Binome ; la consigne d'une carte à un agent se déplie. */
+function TexteSysteme(props: { texte: string }) {
+  return (
+    <div class="system-text">
+      <Show when={consigneDeCarte(props.texte)} fallback={insecables(props.texte)}>
+        {(c) => (
+          <details>
+            <summary>{insecables(c().debut)}</summary>
+            <span>{insecables(c().suite)}</span>
+          </details>
+        )}
+      </Show>
+    </div>
+  );
+}
+
 function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSync; permissions: Permission[]; canevas: string }) {
   const m = () => props.m;
   return (
@@ -152,7 +170,7 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
       </Show>
       <Reflexion m={m()} />
       <Plan m={m()} />
-      <Show when={m().authorKind !== "system"} fallback={<div class="system-text">{m().text}</div>}>
+      <Show when={m().authorKind !== "system"} fallback={<TexteSysteme texte={m().text} />}>
         <Index each={etapes(m())}>
           {(e) => (
             <Switch>
@@ -636,7 +654,7 @@ export default function ChatPanel(props: {
               </div>
             </form>
           </Show>
-          <EnCeMoment agents={props.agents} chat={chat()} canal={current()} onCanal={setTab} />
+          <EnCeMoment projectId={sync.projectId} agents={props.agents} chat={chat()} canal={current()} onCanal={setTab} />
         </header>
 
         <div class="chat-messages" role="log" aria-label="Messages" ref={list} onScroll={onScroll}>

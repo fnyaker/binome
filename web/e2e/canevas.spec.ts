@@ -549,3 +549,20 @@ test("une carte étroite range ses actions dans un menu, et une page simple a un
   await carte.getByRole("button", { name: "Code" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
 });
+
+test("déplacer la vue au bouton du milieu ne colle pas le texte sélectionné", async ({ page }) => {
+  await nouveauProjet(page, "Milieu");
+  // Le nom provisoire est sélectionné : sous Linux, le bouton du milieu le collerait.
+  await page.getByRole("button", { name: "+ Sous-canevas" }).click();
+  await expect(page.getByLabel("Nom du sous-canevas")).toBeFocused();
+  await page.keyboard.press("Escape");
+  const vue = (await page.locator(".viewport").boundingBox())!;
+  const [avant] = await boites(elements(page));
+  await page.mouse.move(vue.x + 5, vue.y + 200);
+  await page.mouse.down({ button: "middle" });
+  await page.mouse.move(vue.x + 65, vue.y + 240, { steps: 3 });
+  await page.mouse.up({ button: "middle" });
+  await expect.poll(async () => Math.round((await boites(elements(page)))[0].x - avant.x)).toBe(60);
+  await page.waitForTimeout(200);
+  await expect(elements(page)).toHaveCount(1);
+});

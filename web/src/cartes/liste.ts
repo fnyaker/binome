@@ -2,6 +2,8 @@
 
 import { apercuDe } from "../apercu";
 import { estCode } from "../code";
+import { estEquipe } from "../equipe";
+import { estTournoi } from "../tournoi";
 import type { NomIcone } from "../components/Icone";
 import { estFichier } from "../fichier";
 import { estCarteFlux } from "../flux/modele";
@@ -18,6 +20,8 @@ export function iconeDe(e: Pick<ElementJSON, "kind" | "manifeste" | "modele">): 
   if (apercuDe(e)) return "ecran";
   if (estCode(e)) return "code";
   if (estFichier(e)) return "document";
+  if (estEquipe(e)) return "equipe";
+  if (estTournoi(e)) return "tournoi";
   if (estCarteFlux(e)) return "flux";
   if (estNavigateur(e)) return "reseau";
   return e.modele ? iconeModele({ ...e.modele, canevas: false }) : "carte";
@@ -27,6 +31,8 @@ function typeDe(e: ElementJSON): string {
   if (apercuDe(e)) return "Aperçu";
   if (estCode(e)) return "Code";
   if (estFichier(e)) return "Fichier";
+  if (estEquipe(e)) return "Équipe";
+  if (estTournoi(e)) return "Tournoi";
   if (estCarteFlux(e)) return "Flux";
   return estNavigateur(e) ? "Navigateur" : (TYPES[e.kind] ?? TYPES.note);
 }

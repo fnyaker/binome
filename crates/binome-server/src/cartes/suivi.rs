@@ -33,6 +33,9 @@ impl Room {
             if t.created || t.fields.contains("etat") {
                 self.taches_deplacees(actor, id, t.created);
             }
+            if t.created || t.deleted {
+                self.accorder_tournoi(id, t.deleted);
+            }
         }
         let partie = touchees
             .values()
@@ -128,6 +131,7 @@ impl Room {
         for (id, etat) in toutes {
             self.cartes.retenir_taches(&id, modeles::taches(&etat));
         }
+        self.revoir_les_files();
     }
 
     /// L'état d'une carte a changé : les tâches arrivées dans une colonne qui
@@ -142,6 +146,12 @@ impl Room {
             return;
         };
         let avant = self.cartes.retenir_taches(id, modeles::taches(&carte.etat));
+        if actor.kind == ActorKind::Human {
+            self.cartes.touchee(id);
+        }
+        if modeles::a_une_file(&valeurs, &carte.etat) {
+            self.revoir_les_files();
+        }
         if creee {
             return;
         }

@@ -1,17 +1,20 @@
 //! Les outils MCP de la carte Code : `fichiers_modifies_par_humain`,
-//! `propositions` et `repondre_proposition`.
+//! `propositions`, `repondre_proposition`, `reserver_fichier` et
+//! `liberer_fichier`.
 
 use std::sync::Arc;
 
 use binome_store::versions::{EtatProposition, Genre, Note};
 use serde_json::{Value, json};
 
-use super::Code;
 use super::propositions::Decision;
+use super::{Code, reserves};
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
 
 /// Au plus autant de fichiers dans une liste donnée à un agent.
 const MAX_LISTE: usize = 50;
+/// La raison d'une réservation, en caractères.
+const MAX_RAISON: usize = 120;
 
 pub(crate) fn tool_list() -> Vec<Value> {
     vec![
@@ -36,6 +39,28 @@ pub(crate) fn tool_list() -> Vec<Value> {
                     "message": { "type": "string", "description": "Un mot à l'humain." }
                 },
                 "required": ["id", "decision"]
+            }
+        }),
+        json!({
+            "name": "reserver_fichier",
+            "description": "Dis aux autres agents que tu travailles sur ces fichiers ou dossiers (un dossier vaut pour tout ce qu'il contient). Refusé si un autre agent en tient déjà un. Rien n'est verrouillé, mais celui qui y écrit quand même est signalé. Réserve avant un travail qui dure, et libère dès que tu as fini.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "chemins": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "Relatifs au projet : src/a.rs, docs/." },
+                    "pourquoi": { "type": "string", "description": "Ce que tu y fais, en quelques mots." }
+                },
+                "required": ["chemins"]
+            }
+        }),
+        json!({
+            "name": "liberer_fichier",
+            "description": "Rends aux autres agents ce que tu avais réservé. Sans « chemins » : tout.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "chemins": { "type": "array", "items": { "type": "string" } }
+                }
             }
         }),
     ]
@@ -80,8 +105,41 @@ impl Code {
     }
 }
 
-fn repondre(code: &Code, agent: &str, outil: &str, args: &Value) -> Result<String, String> {
+/// L'argument `chemins`, comme le projet nomme ses fichiers.
+fn chemins(args: &Value) -> Result<Vec<String>, String> {
+    let liste = match &args["chemins"] {
+        Value::Null => return Ok(Vec::new()),
+        Value::Array(l) => l,
+        _ => return Err("« chemins » est une liste.".into()),
+    };
+    let bruts: Option<Vec<&str>> = liste.iter().map(Value::as_str).collect();
+    reserves::chemins(&bruts.ok_or("« chemins » est une liste de textes.")?)
+}
+
+fn repondre(
+    code: &Code,
+    (agent, nom): (&str, &str),
+    outil: &str,
+    args: &Value,
+) -> Result<String, String> {
     match outil {
+        "reserver_fichier" => {
+            let chemins = chemins(args)?;
+            if chemins.is_empty() {
+                return Err("Argument manquant : chemins.".into());
+            }
+            let pourquoi = opt_text_arg(args, "pourquoi")?.unwrap_or_default();
+            let pourquoi: String = pourquoi.trim().chars().take(MAX_RAISON).collect();
+            code.reserver((agent, nom), &chemins, &pourquoi)?;
+            Ok(format!("Réservé : {}.", chemins.join(", ")))
+        }
+        "liberer_fichier" => {
+            let chemins = chemins(args)?;
+            Ok(match code.liberer(agent, &chemins).as_slice() {
+                [] => "Tu n'avais rien réservé de tel.".into(),
+                rendus => format!("Libéré : {}.", rendus.join(", ")),
+            })
+        }
         "fichiers_modifies_par_humain" => {
             let notes = code
                 .avec(|h| Ok(h.relire_nouveautes(agent)?))
@@ -139,20 +197,16 @@ fn repondre(code: &Code, agent: &str, outil: &str, args: &Value) -> Result<Strin
 /// Répond à l'outil `nom` s'il est d'ici.
 pub(crate) async fn call(
     code: &Arc<Code>,
-    agent: &str,
-    nom: &str,
+    (agent, nom): (&str, &str),
+    outil: &str,
     args: &Value,
 ) -> Option<Result<String, String>> {
-    if !tool_list().iter().any(|t| t["name"] == nom) {
+    if !tool_list().iter().any(|t| t["name"] == outil) {
         return None;
     }
-    let (code, agent, nom, args) = (
-        Arc::clone(code),
-        agent.to_string(),
-        nom.to_string(),
-        args.clone(),
-    );
-    let tache = tokio::task::spawn_blocking(move || repondre(&code, &agent, &nom, &args));
+    let (code, args) = (Arc::clone(code), args.clone());
+    let (agent, nom, outil) = (agent.to_string(), nom.to_string(), outil.to_string());
+    let tache = tokio::task::spawn_blocking(move || repondre(&code, (&agent, &nom), &outil, &args));
     Some(tache.await.unwrap_or_else(|e| Err(e.to_string())))
 }
 
