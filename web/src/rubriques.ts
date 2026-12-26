@@ -120,6 +120,16 @@ const APPLICATION: Rubrique[] = [
     ],
   },
   {
+    id: "apprentissage",
+    nom: "Apprentissage",
+    icone: "idee",
+    reglages: [
+      { nom: "Explications des agents", mots: "expliquer justifier détail débutant pourquoi apprendre" },
+      { nom: "Essaie d'abord", mots: "proposition prédiction chercher apprendre" },
+      { nom: "Badge de confiance", mots: "incertitude sources fiable doute" },
+    ],
+  },
+  {
     id: "dossiers",
     nom: "Dossiers et sauvegardes",
     icone: "dossier",

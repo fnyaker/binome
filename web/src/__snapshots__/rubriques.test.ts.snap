@@ -67,6 +67,10 @@ Connaissances [connaissances, livre]
   Modèle de sens | installer télécharger supprimer granite sémantique
   Citer les sources | agents références
   Mémoire écrite par les agents | retenir oublier notes
+Apprentissage [apprentissage, idee]
+  Explications des agents | expliquer justifier détail débutant pourquoi apprendre
+  Essaie d'abord | proposition prédiction chercher apprendre
+  Badge de confiance | incertitude sources fiable doute
 Dossiers et sauvegardes [dossiers, dossier]
   Dossiers partagés | écriture lecture
   Dossier des fichiers déposés | coller glisser
@@ -181,6 +185,10 @@ Connaissances [connaissances, livre]
   Modèle de sens | installer télécharger supprimer granite sémantique
   Citer les sources | agents références
   Mémoire écrite par les agents | retenir oublier notes
+Apprentissage [apprentissage, idee]
+  Explications des agents | expliquer justifier détail débutant pourquoi apprendre
+  Essaie d'abord | proposition prédiction chercher apprendre
+  Badge de confiance | incertitude sources fiable doute
 Dossiers et sauvegardes [dossiers, dossier]
   Dossiers partagés | écriture lecture
   Dossier des fichiers déposés | coller glisser
@@ -284,6 +292,9 @@ Comportement [comportement, reglages]
   Dossiers et motifs écartés de la recherche | hériter remplacer
   Citer les sources | hériter remplacer
   Mémoire écrite par les agents | hériter remplacer
+  Explications des agents | hériter remplacer
+  Essaie d'abord | hériter remplacer
+  Badge de confiance | hériter remplacer
   Sauvegarde automatique toutes les (heures) | hériter remplacer
   Sauvegarder les fichiers du projet | hériter remplacer
   Taille d'une image (Mo) | hériter remplacer

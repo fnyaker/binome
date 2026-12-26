@@ -16,9 +16,11 @@ export interface OptionProjet {
   description: string;
   /** Pré-cochée. */
   coche: boolean;
-  /** Les noms des agents et des flux qu'elle ajoute. */
+  /** Les noms des agents et des flux qu'elle ajoute, et les réglages qu'elle
+   * allume, en mots. */
   agents: string[];
   flux: string[];
+  reglages: string[];
   /** Ses sous-options ; elles n'en ont pas. */
   options: OptionProjet[];
 }
@@ -67,6 +69,7 @@ export interface Plan {
 export interface Apports {
   agents: string[];
   flux: string[];
+  reglages: string[];
 }
 
 /** Ce que le moteur vient d'ajouter, et de quoi l'annuler. */
@@ -112,11 +115,11 @@ export const noms = (options: OptionProjet[], choisies: string[]): string[] =>
     .filter((t) => choisies.includes(t.chemin))
     .map((t) => (t.parent ? `${t.parent.nom} › ${t.option.nom}` : t.option.nom));
 
-/** Les agents et les flux que ces options ajoutent. */
+/** Les agents, les flux et les réglages que ces options apportent. */
 export function apports(options: OptionProjet[], choisies: string[]): Apports {
   const prises = toutes(options).filter((t) => choisies.includes(t.chemin));
   const uniques = (cle: keyof Apports) => [...new Set(prises.flatMap((t) => t.option[cle]))];
-  return { agents: uniques("agents"), flux: uniques("flux") };
+  return { agents: uniques("agents"), flux: uniques("flux"), reglages: uniques("reglages") };
 }
 
 /** Les livrés, puis ceux que l'humain garde. */
@@ -145,7 +148,11 @@ const enumerer = (mots: string[]) => (mots.length < 2 ? mots.join() : `${mots.sl
 
 const invariable = (n: number, mot: string) => (n > 0 ? [`${n} ${mot}`] : []);
 const accorde = (n: number, mot: string) => (n > 0 ? [compter(n, mot)] : []);
-const direApports = (a: Apports) => [...accorde(a.agents.length, "agent"), ...invariable(a.flux.length, "flux")];
+const direApports = (a: Apports) => [
+  ...accorde(a.agents.length, "agent"),
+  ...invariable(a.flux.length, "flux"),
+  ...accorde(a.reglages.length, "réglage"),
+];
 
 /** Ce que le projet aura, en une ligne. */
 export function resumer(plan: Plan, a: Apports): string {

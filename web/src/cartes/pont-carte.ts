@@ -105,6 +105,9 @@ export interface Binome {
   /** Lance un flux de `manifeste.flux` : rend son résultat, une fois fini
    * (docs/flux.md) ; l'échec du flux est une erreur. */
   flux: { lancer(nom: string, entree?: unknown): Promise<unknown> };
+  /** Garde une note dans la mémoire du projet (`manifeste.memoire`), ou corrige
+   * celle de cet `id` ; rend `{ id }`. */
+  memoire: { retenir(note: { titre: string; texte: string; id?: string }): Promise<unknown> };
   /** Les derniers événements d'un sujet écouté (100 par défaut), le plus ancien d'abord. */
   historique(sujet: string, nombre?: number): Promise<Evenement[]>;
   /** Une valeur partagée entre cartes, en temps réel (docs/echanges.md). */
@@ -456,6 +459,7 @@ export function installerPont(init: Init, env: Environnement) {
       p.catch(() => {});
       return p;
     },
+    memoire: { retenir: (note) => appeler("memoire.retenir", { ...note }) },
     flux: { lancer: (nom, entree) => appeler("flux.lancer", { nom, entree: entree ?? {} }) },
     fichiers: {
       lire: async (chemin) => {

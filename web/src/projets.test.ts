@@ -12,6 +12,7 @@ const option = (id: string, plus: Partial<OptionProjet> = {}): OptionProjet => (
   coche: false,
   agents: [],
   flux: [],
+  reglages: [],
   options: [],
   ...plus,
 });
@@ -57,10 +58,10 @@ describe("les cases d'un modèle de projet", () => {
   });
 
   it("dit les agents et les flux qu'ajoutent les cases, une fois chacun", () => {
-    expect(P.apports(OPTIONS, ["elec", "elec/signaux", "firmware"])).toEqual({ agents: ["Électronicien"], flux: ["Balayage"] });
-    const deux = [option("a", { agents: ["X"], flux: ["F"] }), option("b", { agents: ["X"], flux: ["F"] })];
-    expect(P.apports(deux, ["a", "b"])).toEqual({ agents: ["X"], flux: ["F"] });
-    expect(P.apports(deux, [])).toEqual({ agents: [], flux: [] });
+    expect(P.apports(OPTIONS, ["elec", "elec/signaux", "firmware"])).toEqual({ agents: ["Électronicien"], flux: ["Balayage"], reglages: [] });
+    const deux = [option("a", { agents: ["X"], flux: ["F"], reglages: ["R"] }), option("b", { agents: ["X"], flux: ["F"], reglages: [] })];
+    expect(P.apports(deux, ["a", "b"])).toEqual({ agents: ["X"], flux: ["F"], reglages: ["R"] });
+    expect(P.apports(deux, [])).toEqual({ agents: [], flux: [], reglages: [] });
   });
 
   it("range les livrés avant les gardés, sans groupe vide", () => {
@@ -96,10 +97,11 @@ const PLAN: Plan = {
 describe("l'aperçu du canevas", () => {
   it("compte tout, sous-canevas compris", () => {
     expect(P.compterPlan(PLAN)).toEqual({ carte: 2, note: 2, canevas: 2 });
-    expect(P.resumer(PLAN, { agents: ["A"], flux: [] })).toBe("2 cartes, 2 notes, 2 sous-canevas et 1 agent");
-    expect(P.resumer({ ...PLAN, boites: PLAN.boites.slice(0, 2) }, { agents: [], flux: [] })).toBe("1 carte et 1 note");
-    expect(P.resumer({ ...PLAN, boites: PLAN.boites.slice(0, 1) }, { agents: ["A", "B"], flux: ["F", "G"] })).toBe("1 note, 2 agents et 2 flux");
-    expect(P.resumer({ ...PLAN, boites: [] }, { agents: [], flux: [] })).toBe("Un canevas vide");
+    expect(P.resumer(PLAN, { agents: ["A"], flux: [], reglages: [] })).toBe("2 cartes, 2 notes, 2 sous-canevas et 1 agent");
+    expect(P.resumer({ ...PLAN, boites: PLAN.boites.slice(0, 2) }, { agents: [], flux: [], reglages: [] })).toBe("1 carte et 1 note");
+    expect(P.resumer({ ...PLAN, boites: PLAN.boites.slice(0, 1) }, { agents: ["A", "B"], flux: ["F", "G"], reglages: [] })).toBe("1 note, 2 agents et 2 flux");
+    expect(P.resumer({ ...PLAN, boites: [] }, { agents: [], flux: [], reglages: ["a", "b"] })).toBe("2 réglages");
+    expect(P.resumer({ ...PLAN, boites: [] }, { agents: [], flux: [], reglages: [] })).toBe("Un canevas vide");
   });
 
   it("étale le canevas et chaque sous-canevas, le chemin dans le nom", () => {
@@ -148,8 +150,8 @@ describe("ajouter au projet", () => {
   });
 
   it("dit ce qui a été ajouté", () => {
-    expect(P.phraseAjout(["Électronique"], { agents: [], flux: [] })).toBe("Ajouté : Électronique.");
-    expect(P.phraseAjout(["Qualité", "Relecteur"], { agents: ["A"], flux: ["F"] })).toBe("Ajouté : Qualité, Relecteur (1 agent et 1 flux).");
+    expect(P.phraseAjout(["Électronique"], { agents: [], flux: [], reglages: [] })).toBe("Ajouté : Électronique.");
+    expect(P.phraseAjout(["Qualité", "Relecteur"], { agents: ["A"], flux: ["F"], reglages: [] })).toBe("Ajouté : Qualité, Relecteur (1 agent et 1 flux).");
   });
 
   it("dit quel agent n'a pas pu venir, faute de harness", () => {

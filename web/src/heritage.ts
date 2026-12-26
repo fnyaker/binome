@@ -2,7 +2,7 @@
 // remplace ou hérite, l'agent la remplace ou hérite du projet. Miroir de
 // `binome_store::heritage` (voir docs/securite.md).
 
-import type { ApprovalKind, ApprovalMode, Overrides, ProjectAgent, ProjectInfo, ProjectOptions, ProjectSettingsBody, Secours, Settings } from "./api";
+import type { ApprovalKind, ApprovalMode, ExplainLevel, Overrides, ProjectAgent, ProjectInfo, ProjectOptions, ProjectSettingsBody, Secours, Settings } from "./api";
 import { MODES_RESEAU_CARTES } from "./cartes/droits";
 import type { Budget } from "./equipe";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "./reseau";
@@ -65,6 +65,9 @@ export type Cle =
   | "knowledgeExclude"
   | "knowledgeCitations"
   | "agentMemory"
+  | "explainLevel"
+  | "tryFirst"
+  | "confidenceBadge"
   | "projectOptions"
   | "backupEvery"
   | "backupFiles"
@@ -116,6 +119,14 @@ export const MODES_OPTIONS: { valeur: ProjectOptions; libelle: string }[] = [
   { valeur: "demander", libelle: "demander à chaque fois" },
   { valeur: "autoriser", libelle: "automatique" },
   { valeur: "refuser", libelle: "refuser" },
+];
+
+/** Ce qu'un agent dit de ses choix (docs/apprentissage.md § 1). */
+export const EXPLICATIONS: { valeur: ExplainLevel; libelle: string }[] = [
+  { valeur: "off", libelle: "éteintes" },
+  { valeur: "short", libelle: "une phrase par choix" },
+  { valeur: "detailed", libelle: "détaillées : raison, autre option, prix" },
+  { valeur: "beginner", libelle: "pas à pas, pour débuter" },
 ];
 
 export const MOTEURS_VOIX = [
@@ -243,6 +254,10 @@ export const REGLAGES: Reglage[] = [
   { cle: "knowledgeExclude", libelle: "Dossiers et motifs écartés de la recherche", agent: false, sorte: "motifs" },
   { cle: "knowledgeCitations", libelle: "Citer les sources", agent: true, sorte: "case" },
   { cle: "agentMemory", libelle: "Mémoire écrite par les agents", agent: true, sorte: "case" },
+  // Apprendre en travaillant (docs/apprentissage.md).
+  { cle: "explainLevel", libelle: "Explications des agents", agent: true, sorte: "choix", choix: EXPLICATIONS },
+  { cle: "tryFirst", libelle: "Essaie d'abord", agent: true, sorte: "case" },
+  { cle: "confidenceBadge", libelle: "Badge de confiance", agent: true, sorte: "case" },
   // Les sauvegardes sont celles du projet (docs/sauvegardes.md).
   { cle: "backupEvery", libelle: "Sauvegarde automatique toutes les (heures)", agent: false, sorte: "nombre", min: 0 },
   { cle: "backupFiles", libelle: "Sauvegarder les fichiers du projet", agent: false, sorte: "case" },
@@ -290,6 +305,7 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   { titre: "Réseau", prefixe: "Réseau : ", cles: ["network", "networkLists", "networkAllow", "networkBlock", "browser"] },
   { titre: "Cartes et fichiers", cles: ["cardNetwork", "cardHistory", "codeHistory", "busRate", "dropFolder"] },
   { titre: "Connaissances", cles: ["knowledge", "knowledgeModel", "knowledgeExclude", "knowledgeCitations", "agentMemory"] },
+  { titre: "Apprentissage", cles: ["explainLevel", "tryFirst", "confidenceBadge"] },
   { titre: "Dicter", prefixe: "Voix : ", cles: ["voiceEngine", "voiceModel", "voiceLanguage", "voiceAutoSend"] },
   {
     titre: "Converser",
@@ -440,6 +456,9 @@ const CHAMPS = [
   "knowledgeExclude",
   "knowledgeCitations",
   "agentMemory",
+  "explainLevel",
+  "tryFirst",
+  "confidenceBadge",
   "projectOptions",
   "backupEvery",
   "backupFiles",
