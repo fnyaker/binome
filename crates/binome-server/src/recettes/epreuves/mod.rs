@@ -729,3 +729,40 @@ impl Depart {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn version(id: &str, choix: Option<&str>) -> VersionMontree {
+        let avis = choix.map(|c| json!({ "choix": c, "texte": "", "quand": "" }));
+        serde_json::from_value(json!({
+            "id": id, "quand": "", "recette": "montrer", "agent": "a1", "nom": "A",
+            "question": "", "avis": avis,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_replaced_version_only_stops_its_own_tests() {
+        for (testee, coupee) in [("bonne", false), ("vue", true)] {
+            let arret = Arc::new(AtomicBool::new(false));
+            let mut t = Table {
+                versions: Some(vec![version("vue", None), version("bonne", Some("bon"))]),
+                course: Some(Course {
+                    version: testee.into(),
+                    arret: Arc::clone(&arret),
+                    execution: None,
+                    empreinte: None,
+                    prevenir: false,
+                }),
+                ..Table::default()
+            };
+            t.montrer(version("neuve", None), 1);
+            let ids: Vec<&str> = t.versions().iter().map(|v| v.id.as_str()).collect();
+            assert_eq!(ids, ["neuve", "bonne"]);
+            assert_eq!(arret.load(Ordering::Relaxed), coupee, "{testee}");
+        }
+    }
+}

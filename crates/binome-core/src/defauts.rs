@@ -147,9 +147,10 @@ pub fn chercher(fichier: &str, texte: &str, lignes: &[usize]) -> Vec<Vec<Defaut>
         .iter()
         .position(|l| l.trim() == "#[cfg(test)]")
         .unwrap_or(toutes.len());
+    let code = &toutes[..fin];
     let mut out = Vec::new();
     for &n in lignes {
-        let Some(l) = n.checked_sub(1).filter(|i| *i < fin).map(|i| toutes[i]) else {
+        let Some(l) = n.checked_sub(1).and_then(|i| code.get(i)) else {
             continue;
         };
         let siens = de_la_ligne(l).into_iter().map(|apres| Defaut {

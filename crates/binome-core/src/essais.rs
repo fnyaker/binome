@@ -270,6 +270,15 @@ mod tests {
     }
 
     #[test]
+    fn a_comment_checks_nothing() {
+        assert_eq!(TAILLE_MAX, 1_048_576);
+        let texte = "test('a', () => {\n// assert un\n/* assert deux\n* assert trois */\n# assert quatre\n});\n";
+        let r = relever(texte).unwrap();
+        assert_eq!(cles(&r.verifications), []);
+        assert_eq!(r.creux.len(), 1);
+    }
+
+    #[test]
     fn the_tests_of_a_file_and_what_they_check() {
         let r = relever(RUST).unwrap();
         assert_eq!(
@@ -363,5 +372,14 @@ mod tests {
         let r = comparer(&avant, &releves(&[("b.rs", un)]));
         assert_eq!(r[0].verifications, ["assert!(x);"]);
         assert!(r[0].tests.is_empty());
+    }
+
+    #[test]
+    fn one_new_test_replaces_only_one_lost() {
+        let un = "test('un', () => {\n  expect(a).toBe(1);\n});\n";
+        let avant = releves(&[("a.ts", un), ("b.ts", un)]);
+        let r = comparer(&avant, &releves(&[("c.ts", un)]));
+        assert_eq!(r.len(), 1);
+        assert_eq!((r[0].fichier.as_str(), r[0].tests.len()), ("b.ts", 1));
     }
 }
