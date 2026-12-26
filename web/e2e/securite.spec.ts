@@ -1,6 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 
-import { reglagesProjet } from "./rubriques";
+import { reglagesProjet, rubrique } from "./rubriques";
 
 // Sécurité (docs/securite.md) : arrêt d'urgence et approbations, sur le vrai
 // moteur avec le faux harness. Les réglages changés le sont au niveau du
@@ -147,4 +147,104 @@ test("un commit d'agent montre ses fichiers et son message avant de partir", asy
   await expect(agent(page).locator(".md")).toContainText("sur « main » : 1 fichier.", { timeout: 15_000 });
   const etat = await (await page.request.get(git, { headers: entetes })).json();
   expect(etat.commits.map((c: { titre: string }) => c.titre)).toEqual(["Change la recette", "Recettes"]);
+});
+
+const enTetes = { "x-binome-token": "e2e" };
+
+async function idDuProjet(page: Page, nom: string): Promise<string> {
+  const projets = await (await page.request.get("/api/projects", { headers: enTetes })).json();
+  return projets.find((p: { name: string }) => p.name === nom).id;
+}
+
+test("un agent perd des outils et des commandes ; la demande se répond aussi dans le canevas", async ({ page }) => {
+  await projet(page, "Droits");
+  const reglages = await reglagesProjet(page, "Comportement");
+  await reglages.getByLabel("Niveau des réglages").selectOption({ label: "Agent Assistant" });
+  await reglages.getByLabel("Outils de Binome (Assistant) : Git").uncheck();
+  await expect(reglages.locator("[data-cle='toolsOff'] .etat-herite")).toHaveText("Remplacé");
+  const interdites = reglages.getByLabel("Commandes interdites (Assistant)");
+  await expect(reglages.locator("[data-cle='commandBlock']")).toContainText("Binome ne voit que les commandes que le harness lui demande");
+  await interdites.fill("docker *");
+  await interdites.blur();
+  await expect(reglages.locator("[data-cle='commandBlock'] .etat-herite")).toHaveText("Remplacé");
+  await page.keyboard.press("Escape");
+
+  await ecrire(page, 'outil:json commiter {"message":"x"}');
+  await expect(agent(page).locator(".md")).toContainText(/a retiré cet outil/, { timeout: 15_000 });
+  await ecrire(page, "commande:docker rm base");
+  await expect(agent(page).nth(1).locator(".md")).toContainText("Refusé", { timeout: 15_000 });
+  await expect(page.locator(".system-text").last()).toContainText("commande interdite");
+
+  // Toujours demandée, fil replié : l'avis du canevas suffit.
+  await ecrire(page, "commande:sudo apt install x");
+  const avis = page.locator(".avis-accord");
+  await expect(avis).toContainText(/Assistant attend ton accord\s: Terminal/, { timeout: 15_000 });
+  const dansLeFil = page.locator(".chat-message .permission-card");
+  await expect(dansLeFil.locator(".permission-detail")).toContainText("sudo apt install x");
+  await expect(dansLeFil.getByRole("button", { name: "Toujours autoriser" })).toHaveCount(0);
+  await avis.getByRole("button", { name: "Répondre" }).click();
+  await avis.getByRole("button", { name: "Autoriser" }).click();
+  // Une seule demande : répondue ici, elle n'attend plus nulle part.
+  await expect(page.locator(".permission-card")).toHaveCount(0);
+  await expect(avis).toHaveCount(0);
+  await expect(agent(page).nth(2).locator(".md")).toContainText("Autorisé", { timeout: 15_000 });
+});
+
+test("l'avis du canevas rouvre le fil sur la demande", async ({ page }) => {
+  await projet(page, "Avis");
+  await ecrire(page, "commande:sudo ls");
+  const avis = page.locator(".avis-accord");
+  await expect(avis).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Replier la conversation" }).click();
+  await expect(page.locator(".chat-message")).toHaveCount(0);
+  await avis.getByRole("button", { name: "Voir dans le fil" }).click();
+  await expect(page.locator(".chat-message .permission-card")).toBeInViewport();
+});
+
+test("un accord retenu se voit et s'oublie", async ({ page }) => {
+  await projet(page, "Accords");
+  const reglages = await reglagesProjet(page, "Comportement");
+  const liste = reglages.locator("[data-groupe='Accords retenus']");
+  await expect(liste).toContainText("Aucun accord retenu.");
+  await reglages.getByLabel("Approbation : demandes du harness (Projet)").selectOption("first");
+  await expect(reglages.locator("[data-cle='approvals.permission'] .etat-herite")).toHaveText("Remplacé");
+  await page.keyboard.press("Escape");
+  await ecrire(page, "demande la permission");
+  await page.locator(".chat-message .permission-card").getByRole("button", { name: "Autoriser" }).click({ timeout: 15_000 });
+  await expect(agent(page).locator(".md")).toContainText("Autorisé", { timeout: 15_000 });
+
+  await reglagesProjet(page, "Comportement");
+  await expect(liste).toContainText("Assistant");
+  await liste.getByRole("button", { name: "Oublier : Autorisation du harness (Assistant)" }).click();
+  await expect(liste).toContainText("Aucun accord retenu.");
+  await page.keyboard.press("Escape");
+  await ecrire(page, "demande encore la permission");
+  await expect(page.locator(".chat-message .permission-card")).toBeVisible({ timeout: 15_000 });
+});
+
+test("la fiche d'un agent avertit quand il cumule les risques, et le projet dit ce que deviennent ses secrets", async ({ page }) => {
+  await projet(page, "Risques");
+  const id = await idDuProjet(page, "Risques");
+  const reglages = await reglagesProjet(page, "Agents");
+  await expect(reglages.locator(".fiche")).toHaveCount(1);
+  await expect(reglages.locator(".fiche-risque")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  const secret = { project: id, name: "JETON_RISQUE", value: "valeur-longue" };
+  expect((await page.request.put("/api/secrets", { headers: enTetes, data: secret })).ok()).toBeTruthy();
+  await reglagesProjet(page, "Agents");
+  const risque = reglages.locator(".fiche-risque");
+  // Conteneur filtré : rien à craindre.
+  await expect(reglages.locator(".fiche")).toHaveCount(1);
+  await expect(risque).toHaveCount(0);
+  await rubrique(reglages, "Comportement");
+  await reglages.getByLabel("Conteneurs (Projet)", { exact: true }).selectOption("off");
+  await expect(reglages.locator("[data-cle='containers'] .etat-herite")).toHaveText("Remplacé");
+  await rubrique(reglages, "Agents");
+  await expect(risque).toContainText("secrets JETON_RISQUE");
+  await expect(risque).toContainText("le faire tourner dans un conteneur");
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "← Projets" }).click();
+  await page.getByRole("button", { name: "Supprimer Risques" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Les valeurs de ses secrets restent d'ici là dans le trousseau");
 });

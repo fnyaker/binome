@@ -24,6 +24,7 @@ import {
 import { type ARanger, ranger } from "../cadresApi";
 import { MODES_RESEAU_CARTES, type ModeReseau, modeCanevas } from "../cartes/droits";
 import { TYPES, iconeDe, nommer } from "../cartes/liste";
+import type { Permission } from "../chat";
 import { SUITE_MS, peutDefiler } from "../defiler";
 import { doigt, etroite } from "../ecran";
 import {
@@ -67,6 +68,7 @@ import { carteConnaissances, estConnaissances } from "../connaissances";
 import { estCroquis } from "../croquis";
 import { estFichier } from "../fichier";
 import { estNavigateur } from "../navigateur";
+import AvisAccord from "./AvisAccord";
 import ApercuVue from "./ApercuVue";
 import CodeVue from "./CodeVue";
 import ConnaissancesVue from "./ConnaissancesVue";
@@ -130,6 +132,8 @@ export default function Canvas(props: {
   /** Un signet à montrer, puis à oublier. */
   signet?: string | null;
   onSignet?: () => void;
+  /** Montrer dans le fil une demande d'accord. */
+  onVoirDemande: (p: Permission) => void;
   /** Le projet est archivé. */
   archive: boolean;
 }) {
@@ -1258,6 +1262,10 @@ export default function Canvas(props: {
           </Show>
           <Show when={!agrandie() && !revoir()}>
             <div class="avis-canevas">
+              {/* Au téléphone, les demandes sont déjà sous chaque vue. */}
+              <Show when={!etroite()}>
+                <AvisAccord sync={sync} agents={props.agents} onVoir={props.onVoirDemande} />
+              </Show>
               <Show when={horsVue()}>
                 <Avis texte="Le contenu est hors de la vue.">
                   <button class="small" onClick={() => setCam(ensemble())}>Tout voir</button>
