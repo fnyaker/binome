@@ -35,11 +35,13 @@ import { apercuDe } from "../apercu";
 import { carteCode, estCode } from "../code";
 import { estCarteFlux, estDesFlux } from "../flux/modele";
 import { carteConnaissances, estConnaissances } from "../connaissances";
+import { estCroquis } from "../croquis";
 import { estFichier } from "../fichier";
 import { estNavigateur } from "../navigateur";
 import ApercuVue from "./ApercuVue";
 import CodeVue from "./CodeVue";
 import ConnaissancesVue from "./ConnaissancesVue";
+import CroquisVue from "./CroquisVue";
 import FichierVue from "./FichierVue";
 import NavigateurVue from "./NavigateurVue";
 import CarteDesFlux from "./flux/FluxVue";
@@ -304,7 +306,8 @@ export default function Canvas(props: {
   });
   const elementDe = (t: EventTarget | null) => (t as Element).closest<HTMLElement>(".element")?.dataset.id ?? null;
   const auDoigt = (f: (e: PointerEvent, p: Point) => void) => (e: PointerEvent) => {
-    if (e.pointerType !== "touch" || agrandie()) return;
+    // Sur la feuille d'un croquis, le doigt dessine.
+    if (e.pointerType !== "touch" || agrandie() || (e.target as Element).closest("[data-dessin]")) return;
     const r = viewport.getBoundingClientRect();
     f(e, { x: e.clientX - r.left, y: e.clientY - r.top });
   };
@@ -1384,6 +1387,22 @@ function Element(props: {
                 }
               >
                 <Show
+                  when={!estCroquis(el())}
+                  fallback={
+                    <CroquisVue
+                      {...communs}
+                      repliees={repliees()}
+                      sync={sync}
+                      id={props.id}
+                      agents={props.agents}
+                      onReglages={props.onReglages}
+                      agrandie={props.agrandie}
+                      onAgrandir={props.onAgrandir}
+                      onPleinEcran={props.onPleinEcran}
+                    />
+                  }
+                >
+                <Show
                   when={!estDesFlux(el())}
                   fallback={
                     <CarteDesFlux
@@ -1412,6 +1431,7 @@ function Element(props: {
                     onEchap={props.onEchap}
                     onAnnuler={props.onAnnuler}
                   />
+              </Show>
               </Show>
               </Show>
               </Show>
