@@ -97,6 +97,60 @@ test("on partage un dossier avec le sélecteur, puis le projet en ajoute un", as
   await page.request.put("/api/settings", { headers: entetes, data: { ...apres, extraFolders: [] } });
 });
 
+test("un changement fait pendant que les réglages se relisent n'est pas perdu", async ({ page }) => {
+  const entetes = { "x-binome-token": "e2e" };
+  await page.goto("/#token=e2e");
+  const dialog = await ouvrir(page, "Dossiers et sauvegardes");
+  const dossiers = dialog.locator("section.folders");
+  await expect(dossiers).toContainText("Aucun dossier partagé.");
+  // La relecture qui suit l'ajout, puis le renommage, traînent en route.
+  const barriere = () => {
+    let ouvrir = () => {};
+    const passage = new Promise<void>((ok) => (ouvrir = ok));
+    return { ouvrir, passage };
+  };
+  const lecture = barriere();
+  const ecriture = barriere();
+  const relectures: Promise<void>[] = [];
+  let ecritures = 0;
+  await page.route("**/api/settings", async (route) => {
+    if (route.request().method() === "GET") {
+      const response = await route.fetch();
+      const suite = lecture.passage.then(() => route.fulfill({ response }));
+      relectures.push(suite);
+      return suite;
+    }
+    if (++ecritures > 1) await ecriture.passage;
+    await route.continue();
+  });
+  await dossiers.getByRole("button", { name: "Ajouter un dossier" }).click();
+  const selecteur = dossiers.getByRole("group", { name: "Choisir un dossier à partager" });
+  await selecteur.getByRole("button", { name: "Documents" }).click();
+  await selecteur.getByRole("button", { name: "Choisir ce dossier" }).click();
+  await expect.poll(() => relectures.length).toBe(1);
+  const nom = dossiers.getByLabel("Nom du dossier Documents");
+  await nom.fill("Docs");
+  await nom.blur();
+  await expect(dossiers.getByLabel("Docs en écriture")).toBeVisible();
+  // L'état d'avant le renommage arrive : il ne le remplace pas.
+  lecture.ouvrir();
+  await relectures[0];
+  await page.evaluate(() => new Promise((ok) => setTimeout(ok, 200)));
+  await dossiers.locator("[data-dossier] input[type=checkbox]").check();
+  ecriture.ouvrir();
+  await expect(dialog.getByText("Enregistré automatiquement.")).toBeVisible();
+  await expect
+    .poll(async () => {
+      const s = await (await page.request.get("/api/settings", { headers: entetes })).json();
+      return s.extraFolders.map((f: { name: string; write: boolean }) => [f.name, f.write]);
+    })
+    .toEqual([["Docs", true]]);
+
+  // Les autres tests n'ont pas de dossier partagé.
+  const apres = await (await page.request.get("/api/settings", { headers: entetes })).json();
+  await page.request.put("/api/settings", { headers: entetes, data: { ...apres, extraFolders: [] } });
+});
+
 test("le projet choisit son dossier de travail, puis revient à espace-agents", async ({ page }) => {
   await page.goto("/#token=e2e");
   await page.locator(".new-project input").fill("Travail");

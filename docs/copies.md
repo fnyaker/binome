@@ -38,7 +38,7 @@ Sa consigne lui dit qu'il est dans sa copie. Il a trois outils de plus :
   l'agent sans déranger l'humain.
 - Ce qui a été montré est ce qui entre : si un fichier change entre la demande et
   l'accord, la reprise est refusée.
-- `commiter`, `pousser` et `demander_avis` ne voient que le projet : refusés
+- `commiter`, `pousser`, `demander_avis` et `tester_version` ne voient que le projet : refusés
   dans une copie, avec la marche à suivre.
 - Les dossiers supplémentaires sont en lecture seule : ce qui s'y écrirait ne
   passerait par aucune relecture.

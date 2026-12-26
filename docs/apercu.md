@@ -75,7 +75,8 @@ ce qu'elle a lancé, puis retire son conteneur.
 | `lire_journal` | la fin du journal complet, avec un filtre |
 | `arreter_recette` | arrête, serveur compris |
 | `capturer_apercu` | l'image de l'application, sa console et ses erreurs (`taille`, `chemin`, `attendre`) |
-| `demander_avis` | demande l'avis de l'humain sur l'aperçu, avec une `question` (§ 5) |
+| `demander_avis` | montre une version : demande l'avis de l'humain sur l'aperçu, avec une `question` (§ 5), et fait partir les tests complets (§ 6) |
+| `tester_version` | relance les tests complets de la dernière version montrée, après une correction (§ 6) |
 
 Le résultat court garde les blocs d'erreur des outils courants (rustc, tsc, gcc,
 Python, npm, Vitest, Playwright…), chacun une fois, ou à défaut la fin de la
@@ -145,7 +146,68 @@ leurs versions (voir [code.md](code.md) § 2), puis lui dit lesquels, et lesquel
 remettre lui-même parce qu'ils ont changé depuis. Sans version de ce tour (rien de changé,
 versions coupées), il **demande à l'agent** de défaire ce qu'il a fait.
 
-## 6. Isolement
+## 6. Montrer d'abord, tester ensuite
+
+L'agent montre une version dès que l'essentiel marche ; les tests complets
+tournent derrière, pendant que l'humain regarde. Le chemin d'une version :
+
+1. L'agent appelle `demander_avis`. Binome garde la version : sa question, son
+   image, et bientôt l'avis et le résultat des tests.
+2. Binome lance la recette `tester` sur une **copie figée** du dossier de
+   travail : l'agent peut continuer d'écrire, les tests voient la version
+   montrée. La copie est refaite à chaque fois, en ne reprenant que ce qui a
+   changé, et garde ce que la compilation a produit.
+3. **À changer** ou **Annuler** : les tests s'arrêtent, l'agent reçoit l'avis.
+   Les tests déjà écrits restent dans le projet.
+4. **Bon** et tests réussis : « Prête à commiter », dans la carte et pour
+   l'agent. Si les tests échouent, l'agent reçoit les erreurs et corrige ; il
+   relance avec `tester_version`, sans redemander un avis si rien de visible n'a
+   changé.
+
+Dans le fil, ce que Binome écrit alors à l'agent se résume à sa première phrase ;
+la suite se déplie.
+
+La carte montre l'état des tests sous l'application, avec de quoi les lancer,
+les arrêter et lire leur journal. « Versions » liste les 30 dernières, avec leur
+image et l'avis donné ; un clic sur l'image la compare à la dernière version
+trouvée bonne, sinon à celle d'avant.
+
+**Variantes.** Quand l'humain veut choisir, l'agent en montre deux ou trois d'un
+coup : `demander_avis` avec `variantes`, une page de l'application pour chacune
+(`/?variante=b`). La carte les met côte à côte ; un clic sur l'image l'essaie en
+grand, « Garder » choisit. L'agent retire les autres, puis montre le résultat :
+c'est lui qui est testé, pas les variantes.
+
+Un flux de travail peut s'y ajouter : le déclencheur « Un agent montre une
+version » (voir [flux.md](flux.md) § 4) le lance à côté des tests, par exemple
+pour qu'un autre agent relise ou complète. Il s'arrête avec eux, et l'agent ne
+peut pas pousser tant qu'il travaille.
+
+**Les plus utiles d'abord.** Une recette `tester-vite` passe avant `tester`, et
+arrête tout si elle échoue. Elle lit dans `$FICHIERS` les fichiers de code
+changés depuis le dernier commit, un par ligne (vide sans dépôt Git), par
+exemple `npx vitest related --run $FICHIERS`. Les deux se lancent dans le même
+dossier. Pour les tests très longs, un flux à heure fixe (voir
+[flux.md](flux.md)) les lance la nuit.
+
+Un projet sans recette `tester` le dit dans la carte. Sur le PC, sans accord
+donné d'avance (« Autorisation du harness »), la commande attend l'accord de
+l'humain dans la carte. L'agent ne peut pas pousser tant que ces tests tournent,
+ou s'ils ont échoué.
+
+| Réglage (application, puis projet) | Défaut | Effet |
+| --- | --- | --- |
+| Montrer une version avant tous les tests (`previewFirst`) | oui | la consigne de l'agent le lui demande ; un projet qui écrit ses tests avant le code garde sa règle |
+| Tests complets d'une version montrée (`previewTests`) | dès qu'elle est montrée | ou quand elle est trouvée bonne, ou jamais |
+| Versions montrées en attente (`previewPending`) | 1 | 1 à 10 ; en dessous, l'agent peut commencer la suite sans attendre. Un avis vaut pour toutes celles qui attendent. Au-delà, la nouvelle remplace la dernière |
+
+Les versions sont dans `apercus/` du dossier du projet, la copie figée dans
+`.epreuves/` à côté des projets. La copie laisse de côté `.git`, les caches et
+tout dossier marqué `CACHEDIR.TAG`, ne suit aucun lien, et s'arrête à 500 000
+fichiers, 5 Gio ou 64 dossiers l'un dans l'autre : les tests ne partent alors
+pas, et la carte dit pourquoi.
+
+## 7. Isolement
 
 L'application vit sur sa propre origine,
 `http://apercu-<billet>.localhost:<port des cartes>/` : le billet est tiré au
@@ -162,7 +224,7 @@ retirés, sinon la carte resterait vide. L'interface de Binome, elle, refuse
 tout cadre (`frame-ancestors 'none'`, `X-Frame-Options: DENY`) : une application
 montrée ne peut pas la recouvrir pour détourner un clic.
 
-## 7. API
+## 8. API
 
 | Route | Rôle |
 | --- | --- |
@@ -172,19 +234,25 @@ montrée ne peut pas la recouvrir pour détourner un clic.
 | `POST …/recettes/{nom}/capture?taille=` | l'image de l'aperçu, en PNG |
 | `POST …/recettes/{nom}/lancer` et `/arreter` | |
 | `GET …/recettes/{nom}/journal?filtre=` | les 2000 dernières lignes, en texte |
+| `GET …/apercus/{version}/image` | l'image d'une version montrée, en PNG |
+| `GET …/apercus/{version}/journal?filtre=` | le journal de ses tests, tant que le moteur tourne |
+| `POST …/apercus/{version}/tester` | lance ses tests ; 409 si une version plus récente existe |
+| `POST …/apercus/tests/arreter` | arrête ceux qui tournent |
 
-Le WebSocket envoie `{ "type": "recettes", "executions": […] }` à chaque
+Le WebSocket envoie `{ "type": "montrees", "versions": […] }` à la connexion et
+à chaque changement d'une version, et `{ "type": "recettes", "executions": […] }` à chaque
 changement d'état, avec l'avis attendu (`avis`) et l'agent concerné
 (`interlocuteur`). L'avis part par
-`{ "type": "avis", "recette", "choix": "bon" | "changer" | "annuler", "texte", "images" }`.
+`{ "type": "avis", "recette", "choix": "bon" | "changer" | "annuler", "texte", "images", "variante" }`.
 
 ## Limites
 
 - La capture jointe à un avis montre la page d'accueil de l'application, pas
   l'endroit où l'humain a navigué : la page est d'une autre origine. Pour
   celui-ci, « Partager l'écran » (voir [captures.md](captures.md)).
-- Un avis demandé est oublié si le moteur redémarre ; le message reste dans le
-  fil.
+- Une seule épreuve à la fois par projet : une nouvelle version arrête les tests
+  de la précédente.
+- Les tests ne voient pas `.git` : une commande qui en a besoin échoue.
 - Binome tué net (`kill -9`, panne) n'arrête pas ses recettes : sans conteneur,
   elles restent en marche sur le PC.
 - Un outil à rechargement à chaud (Vite…) montre lui-même ses erreurs par-dessus
@@ -206,5 +274,7 @@ changement d'état, avec l'avis attendu (`avis`) et l'agent concerné
 `binome-core` (`recettes`), `binome-agents` (image, relais Node pour de vrai),
 `cargo test -p binome-server --test chat recettes` (lancement, accords,
 conteneur, relais HTTP et WebSocket, relance, capture avec un faux navigateur),
-`web/src/apercu.test.ts` et `web/e2e/apercu.spec.ts` (vrai Chromium des deux
+`cargo test -p binome-server --test chat epreuves` (copie figée, arrêt, échec
+rendu à l'agent, accord sur le PC), `web/src/apercu.test.ts`,
+`web/src/montrees.test.ts` et `web/e2e/apercu.spec.ts` (vrai Chromium des deux
 côtés).

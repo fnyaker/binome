@@ -178,6 +178,8 @@ export default function ProjectSettingsDialog(props: {
   const saveFolders = async (dossiers: ExtraFolder[], list = agents(), travail = workdir()): Promise<string | null> => {
     try {
       const info = await tenter(list, { dossiers, travail });
+      // Un changement plus récent est en route : sa réponse suivra.
+      if (enCours() > 0) return null;
       setFolders(info.extraFolders ?? []);
       setWorkdir(info.workdir ?? null);
       return null;
@@ -189,7 +191,7 @@ export default function ProjectSettingsDialog(props: {
   const saveServeurs = async (liste: ServeurMcp[], renomme?: { de: string; vers: string }): Promise<string | null> => {
     try {
       const info = await tenter(renomme ? renommer(agents(), renomme.de, renomme.vers) : agents(), { serveurs: liste });
-      setServeurs(info.mcpServers ?? []);
+      if (enCours() === 0) setServeurs(info.mcpServers ?? []);
       return null;
     } catch (e) {
       return errorText(e);

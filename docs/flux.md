@@ -16,7 +16,7 @@ nomme les étapes par leur nom.
 | Étape (`sorte`) | Ce qu'elle fait | Sorties |
 | --- | --- | --- |
 | `depart` | ce que le flux demande (`champs`) et ce qui le lance (`declencheurs`) | `sortie` |
-| `agent` | un agent du projet, ou un agent jetable (`neuf`), reçoit une consigne | `sortie`, `erreur` |
+| `agent` | un agent du projet, ou un agent jetable (`neuf`), reçoit une consigne ; avec `copie`, il est jetable et travaille dans sa propre copie des fichiers ([copies.md](copies.md)) | `sortie`, `erreur` |
 | `modele` | un modèle seul, sans outil ni mémoire | `sortie`, `erreur` |
 | `script` | du shell, du Python ou du JavaScript, dans les mêmes conteneurs que les recettes | `sortie`, `erreur` |
 | `afficher` | écrit dans une note ou dans l'état d'une carte ; sans élément choisi, pose une note et la reprend ensuite | `sortie`, `erreur` |
@@ -54,8 +54,9 @@ du projet, ce qui tourne (avec « Arrêter »), les dernières exécutions, et d
 commencer : un flux vide, un modèle livré, un flux gardé pour tous les projets.
 
 Modèles livrés : écrire puis critiquer, avis croisés, tester puis corriger,
-relire les réponses d'un agent, relire avant l'envoi de code, point du matin,
-départager (le juge d'un tournoi, [tournoi.md](tournoi.md)).
+relire les réponses d'un agent, relire avant l'envoi de code, un autre regard (un
+agent testeur, voir [qualite.md](qualite.md) § 5), point du matin, départager (le
+juge d'un tournoi, [tournoi.md](tournoi.md)).
 
 « Garder pour tous les projets » (menu du flux) en fait un modèle personnel, que
 chaque projet peut copier.
@@ -87,6 +88,7 @@ Ils se choisissent sur l'étape de départ. Chacun apporte ses valeurs dans
 | `outil` | un agent appelle `flux_<nom>` ou `lancer_flux` | `agent` |
 | `fin_de_tour` | un agent finit de répondre ; un refus le remet au travail, `renvois` fois au plus (2) | `agent`, `demande`, `reponse` |
 | `avant_push` | du code va partir vers un dépôt distant | `agent`, `depot`, `distant`, `branche`, `commits`, `fichiers`, `diff` |
+| `version_montree` | un agent montre une version de l'application (voir [apercu.md](apercu.md) § 6) ; un rejet ou une version plus récente arrête le flux, un refus revient à l'agent | `agent`, `version`, `recette`, `question`, `demande` (tes derniers messages du fil, avis compris) |
 | `minuteur` | toutes les n minutes, ou à une heure, certains jours | `date` |
 | `evenement` | un sujet du bus des cartes | `sujet`, `donnees`, `auteur` |
 | `element` | un élément du canevas change | `element`, `titre`, `texte` |

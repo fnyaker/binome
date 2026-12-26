@@ -23,11 +23,14 @@ import {
 } from "../apercu";
 import { FIL } from "../chat";
 import { etroite } from "../ecran";
+import { aChoisir, cheminDe, versionsDe } from "../montrees";
 import type { AgentNomme } from "../notifier";
 import type { ProjectSync } from "../sync";
 import ActionsCarte from "./ActionsCarte";
 import ApercuAccueil from "./ApercuAccueil";
 import ApercuAvis, { Suite } from "./ApercuAvis";
+import ApercuTests, { VersionsMontrees } from "./ApercuTests";
+import ApercuVariantes from "./ApercuVariantes";
 import Icone, { type NomIcone } from "./Icone";
 
 /** Le journal ouvert se relit à ce rythme tant que la recette tourne. */
@@ -60,6 +63,7 @@ export default function ApercuVue(props: {
   const [taille, setTaille] = createSignal<Taille>(etroite() ? "telephone" : "pc");
   const [place, setPlace] = createSignal({ largeur: 0, hauteur: 0 });
   const [liste, setListe] = createSignal(false);
+  const [historique, setHistorique] = createSignal(false);
   const [suivie, setSuivie] = createSignal<string | null>(null);
   const [journal, setJournal] = createSignal("");
   const [passage, setPassage] = createSignal(0);
@@ -87,13 +91,17 @@ export default function ApercuVue(props: {
 
   const executionDe = (nom: string): Execution | undefined => tableau()?.executions.find((e) => e.recette === nom);
   const execution = () => executionDe(recette());
+  /** Celles que les agents ont montrées, la plus récente d'abord. */
+  const montrees = createMemo(() => versionsDe(props.sync.montrees(), recette()));
+  const [variante, setVariante] = createSignal<string | null>(null);
+  const chemin = () => cheminDe(montrees()[0], variante());
   const definition = () => tableau()?.recettes[recette()];
   const adresse = createMemo(() => adresseDe(tableau()?.adresses ?? {}, execution()));
   // Chaque nouvelle version montrée recharge la page, et le bouton aussi.
   const page = createMemo(
     () => {
       const a = adresse();
-      return a ? { adresse: a, cle: `${execution()?.montree} ${passage()}` } : null;
+      return a ? { adresse: a.replace(/\/$/, "") + chemin(), cle: `${execution()?.montree} ${passage()}` } : null;
     },
     null,
     { equals: (a, b) => a?.cle === b?.cle && a?.adresse === b?.adresse },
@@ -213,7 +221,20 @@ export default function ApercuVue(props: {
                 Ouvrir
               </a>
             </Show>
-            <button class="carte-marque" aria-expanded={liste() ? "true" : "false"} onClick={() => setListe(!liste())}>
+            <button
+              class="carte-marque"
+              aria-expanded={historique() ? "true" : "false"}
+              onClick={() => {
+                setListe(false);
+                setHistorique(!historique());
+              }}
+            >
+              Versions
+            </button>
+            <button class="carte-marque" aria-expanded={liste() ? "true" : "false"} onClick={() => {
+                setHistorique(false);
+                setListe(!liste());
+              }}>
               Recettes
             </button>
           </span>
@@ -231,6 +252,9 @@ export default function ApercuVue(props: {
               <Suite sync={props.sync} agents={props.agents} agent={a().id} />
             </p>
           )}
+        </Show>
+        <Show when={historique()}>
+          <VersionsMontrees projet={projet} versions={montrees()} />
         </Show>
         <Show when={liste() && tableau()}>
           <ul class="apercu-recettes" role="list">
@@ -340,8 +364,22 @@ export default function ApercuVue(props: {
             )}
           </Show>
         </div>
+        <Show when={page() && !props.sync.readOnly() && aChoisir(montrees()[0])}>
+          <ApercuVariantes
+            projet={projet}
+            version={montrees()[0]}
+            regardee={chemin()}
+            onRegarder={setVariante}
+            onGarder={(id) => {
+              if (!props.sync.avis(recette(), "bon", "", [], id)) setErreur("Pas envoyé : la connexion est coupée.");
+            }}
+          />
+        </Show>
+        <Show when={montrees()[0]}>
+          {(v) => <ApercuTests projet={projet} version={v()} lectureSeule={props.sync.readOnly()} />}
+        </Show>
         <Show when={page() && execution()?.interlocuteur && !props.sync.readOnly()}>
-          <ApercuAvis sync={props.sync} agents={props.agents} execution={execution()!} taille={taille()} />
+          <ApercuAvis sync={props.sync} agents={props.agents} execution={execution()!} taille={taille()} aChoisir={aChoisir(montrees()[0])} />
         </Show>
       </div>
     </>

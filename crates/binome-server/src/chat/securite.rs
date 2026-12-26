@@ -29,7 +29,7 @@ pub(crate) const ARCHIVED_TOOL_TEXT: &str =
     "Le projet est archivé : il est en lecture seule pour les agents.";
 
 /// Les outils MCP qui écrivent : refusés dans un projet archivé.
-pub(crate) const WRITE_TOOLS: [&str; 34] = [
+pub(crate) const WRITE_TOOLS: [&str; 36] = [
     "retenir",
     "oublier",
     "ecrire",
@@ -51,6 +51,8 @@ pub(crate) const WRITE_TOOLS: [&str; 34] = [
     "appeler_carte",
     "lancer_recette",
     "demander_avis",
+    "tester_version",
+    "noter_bug",
     "ouvrir_page",
     "agir_page",
     "repondre_proposition",
@@ -118,7 +120,14 @@ impl Inner {
     /// La façon de travailler donnée à un agent.
     pub(super) fn consigne_de(&self, agent: &ProjectAgent) -> String {
         let travail = match self.store.project(&self.project_id) {
-            Ok(p) => self.effective(&p, Some(&agent.overrides)).agent_guidance,
+            Ok(p) => {
+                let e = self.effective(&p, Some(&agent.overrides));
+                if e.preview_first {
+                    format!("{}\n\n{MONTRER_TOT}", e.agent_guidance.trim_end())
+                } else {
+                    e.agent_guidance
+                }
+            }
             Err(_) => DEFAULT_AGENT_GUIDANCE.to_string(),
         };
         self.avec_role(agent, travail)
@@ -195,7 +204,17 @@ impl Inner {
     }
 }
 
+/// Ce que la consigne ajoute quand le projet montre d'abord et teste ensuite
+/// (voir `docs/apercu.md` § 6).
+const MONTRER_TOT: &str = "Montre tôt. Quand ton travail se voit dans une application, fais-en d'abord une version avec le strict nécessaire : elle compile, elle démarre, un test rapide dit que l'essentiel marche. Regarde-la avec capturer_apercu, puis demande l'avis avec demander_avis avant d'écrire tous les tests. Binome se charge de lancer la recette « tester » en arrière-plan, et l'arrête si la version est rejetée. Rien n'est fini, ni bon à commiter, sans un avis favorable et des tests complets réussis. Si le projet demande d'écrire les tests avant le code, suis sa règle.";
+
 impl Chat {
+    /// Cette sorte d'action de l'agent passe-t-elle sans demander ?
+    pub(crate) fn accorde(&self, agent_id: &str, kind: ApprovalKind) -> bool {
+        let mode = self.inner.approval_mode(agent_id, kind);
+        self.inner.granted(agent_id, kind, mode)
+    }
+
     /// Demande à l'humain d'approuver une action de l'agent, selon le mode de
     /// sa catégorie. `Err` : le texte à rendre à l'agent.
     pub(crate) async fn approve(

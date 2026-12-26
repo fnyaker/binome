@@ -120,7 +120,8 @@ impl Chat {
     }
 
     /// Prépare le lancement de `recette` : l'image (construite si elle
-    /// manque), le réseau, les dossiers et les secrets.
+    /// manque), le réseau, les dossiers et les secrets. `ailleurs` : le dossier
+    /// qui remplace celui de travail.
     pub(crate) async fn preparer_recette(
         &self,
         recettes: &Recettes,

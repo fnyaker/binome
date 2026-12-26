@@ -11,6 +11,7 @@ import { estDesFlux } from "../flux/modele";
 import { estConnaissances } from "../connaissances";
 import { estFichier } from "../fichier";
 import { estNavigateur } from "../navigateur";
+import { estQualite } from "../qualite";
 import { iconeDe, listeCartes, voisines } from "../cartes/liste";
 import type { ProjectAgent } from "../api";
 import * as S from "../schema";
@@ -24,6 +25,7 @@ import Chemin from "./Chemin";
 import EquipeVue from "./EquipeVue";
 import TournoiVue from "./TournoiVue";
 import NavigateurVue from "./NavigateurVue";
+import QualiteVue from "./QualiteVue";
 import EditeurCarte from "./EditeurCarte";
 import Icone from "./Icone";
 import ReglagesCarte from "./ReglagesCarte";
@@ -169,6 +171,7 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: ProjectAgent[] 
               when={!estNavigateur(el())}
               fallback={<NavigateurVue sync={sync} agents={props.agents} entete={entete} onReglages={reglages} />}
             >
+              <Show when={!estQualite(el())} fallback={<QualiteVue sync={sync} entete={entete} />}>
               <Show
                 when={!estCode(el())}
                 fallback={<CodeVue sync={sync} id={props.id} agents={props.agents} entete={entete} onReglages={reglages} />}
@@ -192,6 +195,7 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: ProjectAgent[] 
                   onCode={() => setFenetre("code")}
                   onReglages={reglages}
                 />
+              </Show>
               </Show>
               </Show>
               </Show>
