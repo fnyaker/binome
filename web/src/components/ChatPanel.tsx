@@ -25,7 +25,7 @@ import { champGarde } from "../brouillons";
 import { etroite } from "../ecran";
 import { etapes, outilsDe, texteDe } from "../activite";
 import { lireCitation } from "../code";
-import { consigneDeCarte } from "../messageCarte";
+import { consigneALAgent } from "../messageAgent";
 import { liaisonDe } from "../liaisonCode";
 import { listerFlux } from "../flux/modele";
 import { commandesDe, commandesFlux, completeCommand, insertCommand } from "../contexte";
@@ -123,11 +123,11 @@ export function AvisCard(props: { avis: AvisAttendu; onVoir: () => void }) {
   );
 }
 
-/** Ce que dit Binome ; la consigne d'une carte à un agent se déplie. */
+/** Ce que dit Binome ; une consigne à un agent se déplie. */
 function TexteSysteme(props: { texte: string }) {
   return (
     <div class="system-text">
-      <Show when={consigneDeCarte(props.texte)} fallback={insecables(props.texte)}>
+      <Show when={consigneALAgent(props.texte)} fallback={insecables(props.texte)}>
         {(c) => (
           <details>
             <summary>{insecables(c().debut)}</summary>
