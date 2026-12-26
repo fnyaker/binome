@@ -969,14 +969,14 @@ export default function Canvas(props: {
                 <Outil nom="note" libelle="Note" action={() => addNote()} />
                 <Outil nom="carte" libelle="Carte" action={addCarte} />
                 <Outil nom="modele" libelle="Modèle" action={() => setBibliotheque(true)} />
+                <Outil nom="sousCanevas" libelle="Sous-canevas" court="Canevas" action={addSubcanvas} />
                 <Show when={livre("code")}>
                   {(m) => <Outil nom="code" libelle="Code" action={() => void voir(carteCode(st.elements, props.canvasId), m())} />}
                 </Show>
                 <Show when={livre("connaissances")}>
-                  {(m) => <Outil nom="recherche" libelle="Chercher" action={() => void chercher(m())} />}
+                  {(m) => <Outil nom="recherche" libelle="Chercher" court="Trouver" action={() => void chercher(m())} />}
                 </Show>
                 <Outil nom="flux" libelle="Flux" action={ouvrirFlux} />
-                <Outil nom="sousCanevas" libelle="Sous-canevas" court="Canevas" action={addSubcanvas} />
                 {demandable()}
               </div>
               <Show when={etroite()}>

@@ -417,11 +417,11 @@ button.menu-ligne, label.menu-ligne {
   & .canevas-scene { flex-direction: column; }
   & .canevas-bas { display: contents; }
   & .dock {
-    order: 1; height: var(--dock-h); padding: 0 var(--space-4); gap: 0; align-items: stretch;
+    order: 1; height: var(--dock-h); padding: 0; gap: 0; align-items: stretch;
     border: 0; border-top: 1px solid var(--glass-line); border-radius: 0; box-shadow: none;
   }
   & .dock button {
-    flex: 1 1 auto; width: auto; min-width: 44px !important; margin: 0; padding: 0 1px; flex-direction: column; gap: var(--space-2);
+    flex: 1 1 auto; width: auto; min-width: 44px !important; margin: 0; padding: 0; border-width: 0; font-weight: 500; flex-direction: column; gap: var(--space-2);
     background: none; color: var(--text-dim); border-radius: var(--radius-cover); font-size: var(--size-11);
   }
   & .dock button span { display: inline; }
