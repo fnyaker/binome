@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use super::Modele;
 
 /// `(modele.json, html, css, js)` de chaque modèle.
-const SOURCES: [(&str, &str, &str, &str); 14] = [
+const SOURCES: [(&str, &str, &str, &str); 15] = [
     (
         include_str!("../../livres/kanban/modele.json"),
         include_str!("../../livres/kanban/carte.html"),
@@ -71,6 +71,12 @@ const SOURCES: [(&str, &str, &str, &str); 14] = [
         "",
         "",
     ),
+    (
+        include_str!("../../livres/connaissances/modele.json"),
+        "",
+        "",
+        "",
+    ),
 ];
 
 /// Les modèles livrés, dans l'ordre où l'interface les montre.
@@ -116,7 +122,8 @@ mod tests {
                 "code",
                 "fichier",
                 "navigateur",
-                "appareil-electronique"
+                "appareil-electronique",
+                "connaissances"
             ]
         );
         for m in livres() {
@@ -131,9 +138,16 @@ mod tests {
             );
             // Sans code : un canevas, ou la carte que l'interface dessine.
             let sans_code = m.canevas.is_some()
-                || ["apercu", "code", "fichier", "navigateur", "editeurFlux"]
-                    .iter()
-                    .any(|c| m.manifeste.get(*c).is_some());
+                || [
+                    "apercu",
+                    "code",
+                    "connaissances",
+                    "fichier",
+                    "navigateur",
+                    "editeurFlux",
+                ]
+                .iter()
+                .any(|c| m.manifeste.get(*c).is_some());
             assert_eq!(sans_code, m.js.is_empty(), "{}", m.id);
         }
     }

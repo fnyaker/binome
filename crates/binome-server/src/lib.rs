@@ -884,6 +884,8 @@ async fn put_settings(
     heritage::validate_bus_rate(settings.bus_rate).map_err(ApiError::BadRequest)?;
     heritage::validate_agent_guidance(&settings.agent_guidance).map_err(ApiError::BadRequest)?;
     heritage::validate_images(&settings).map_err(ApiError::BadRequest)?;
+    heritage::validate_knowledge_exclude(&settings.knowledge_exclude)
+        .map_err(ApiError::BadRequest)?;
     heritage::CODE_HISTORY
         .verifier(settings.code_history)
         .map_err(ApiError::BadRequest)?;

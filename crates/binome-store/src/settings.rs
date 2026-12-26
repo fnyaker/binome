@@ -93,6 +93,26 @@ pub enum VoiceBusy {
     Interrupt,
 }
 
+/// La recherche dans le projet (voir `docs/connaissances.md` § 6).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Knowledge {
+    #[default]
+    On,
+    /// Pas de recherche, et l'index est effacé.
+    Off,
+}
+
+/// La recherche par le sens.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum KnowledgeModel {
+    /// Le modèle, s'il est installé.
+    #[default]
+    Auto,
+    Off,
+}
+
 /// À quel point le micro ouvert retient un son pour de la voix.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -381,6 +401,16 @@ pub struct Settings {
     pub flow_depth: u32,
     /// Exécutions gardées par flux (voir `docs/flux.md`).
     pub flow_history: u32,
+    /// Recherche dans le projet (voir `docs/connaissances.md` § 6).
+    pub knowledge: Knowledge,
+    /// Recherche par le sens.
+    pub knowledge_model: KnowledgeModel,
+    /// Dossiers et motifs écartés de la recherche.
+    pub knowledge_exclude: Vec<String>,
+    /// Les agents citent leurs sources.
+    pub knowledge_citations: bool,
+    /// Les agents écrivent dans la mémoire du projet.
+    pub agent_memory: bool,
     /// Raccourci qui prend une image du partage d'écran.
     pub capture_shortcut: String,
     /// L'auteur des commits, demandé quand la configuration globale de Git
@@ -535,6 +565,11 @@ impl Default for Settings {
             flow_minutes: crate::heritage::FLOW_MINUTES.defaut,
             flow_depth: crate::heritage::FLOW_DEPTH.defaut,
             flow_history: crate::heritage::FLOW_HISTORY.defaut,
+            knowledge: Knowledge::On,
+            knowledge_model: KnowledgeModel::Auto,
+            knowledge_exclude: Vec::new(),
+            knowledge_citations: true,
+            agent_memory: true,
             capture_shortcut: DEFAULT_CAPTURE_SHORTCUT.into(),
             git_identity: None,
         }

@@ -12,6 +12,8 @@
 //! modeles    : Map<id, modèle de carte du projet> (voir `docs/modeles.md`)
 //! observations : Map<id, Map { agent, agentName, element? | canvas?, action,
 //!                instruction?, base?, delayMs? }>
+//! memoire    : Map<id, Map { titre, texte, auteur, quand, epingle }>
+//!              (voir `docs/connaissances.md` § 4)
 //! ```
 //!
 //! L'interface TypeScript (`web/src/schema.ts`) suit exactement ces noms.
@@ -29,6 +31,9 @@ pub const OBSERVATIONS: &str = "observations";
 
 /// Les modèles de cartes du projet (voir `docs/modeles.md`).
 pub const MODELES: &str = "modeles";
+
+/// La mémoire du projet (voir `docs/connaissances.md` § 4).
+pub const MEMOIRE: &str = "memoire";
 
 /// Identifiant du canevas principal, créé avec chaque projet.
 pub const ROOT_CANVAS: &str = "root";

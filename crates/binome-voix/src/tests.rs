@@ -141,6 +141,7 @@ fn tool(id: &str, working: bool) -> Tool {
 fn the_first_ready_model_is_chosen_unless_one_is_asked() {
     let models = [
         entry("vad", Usage::Vad, State::Installed, true),
+        entry("sens", Usage::Sens, State::Installed, true),
         entry("absent", Usage::Transcription, State::Absent, true),
         entry("unusable", Usage::Transcription, State::Installed, false),
         entry("a", Usage::Transcription, State::Installed, true),
@@ -152,11 +153,12 @@ fn the_first_ready_model_is_chosen_unless_one_is_asked() {
     assert_eq!(choose(&models, "absent"), None);
     assert_eq!(choose(&models, "unusable"), None);
     assert_eq!(choose(&models, "vad"), None);
+    assert_eq!(choose(&models, "sens"), None);
     assert_eq!(choose(&models, "inconnu"), None);
-    assert_eq!(choose(&models[..3], "auto"), None);
-    assert!(models[3].ready());
-    assert!(!models[1].ready());
+    assert_eq!(choose(&models[..4], "auto"), None);
+    assert!(models[4].ready());
     assert!(!models[2].ready());
+    assert!(!models[3].ready());
 }
 
 #[test]
