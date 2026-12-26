@@ -84,6 +84,43 @@ pub fn corps(flux: &Flux, boucle: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// Ce qui se garde d'une exécution quand on repart de `depuis` : les étapes
+/// finies (id et sortie prise) qui ne la suivent pas. Une boucle se garde
+/// entière ou se refait entière.
+pub fn gardees(
+    flux: &Flux,
+    finies: &BTreeMap<String, String>,
+    depuis: &str,
+) -> Result<BTreeMap<String, String>, String> {
+    match flux.noeud(depuis) {
+        None => return Err("Cette étape n'existe plus dans le flux.".into()),
+        Some(n) if n.sorte == Sorte::Depart => return Ok(BTreeMap::new()),
+        Some(_) => {}
+    }
+    let boucles: Vec<(&str, BTreeSet<String>)> = flux
+        .noeuds
+        .iter()
+        .filter(|n| n.sorte == Sorte::Boucle)
+        .map(|n| (n.id.as_str(), corps(flux, &n.id)))
+        .collect();
+    if let Some((boucle, _)) = boucles.iter().find(|(_, c)| c.contains(depuis)) {
+        let nom = flux.noeud(boucle).map_or("", |n| n.nom.as_str());
+        return Err(format!(
+            "Cette étape est répétée par « {nom} » : repars de la boucle."
+        ));
+    }
+    let suite = atteints(flux, flux.partants(depuis), &BTreeSet::new());
+    let mut out = finies.clone();
+    out.retain(|id, _| id != depuis && !suite.contains(id.as_str()));
+    for (boucle, corps) in &boucles {
+        if out.get(*boucle).is_none_or(|s| s != FINI) {
+            out.remove(*boucle);
+            out.retain(|id, _| !corps.contains(id));
+        }
+    }
+    Ok(out)
+}
+
 pub struct Marche {
     flux: Flux,
     corps: BTreeMap<String, BTreeSet<String>>,
@@ -111,6 +148,16 @@ impl Marche {
             })
             .collect();
         Marche { flux, corps, etats }
+    }
+
+    /// Une exécution qui en reprend une autre : ces étapes ont déjà fini, par
+    /// ces sorties.
+    pub fn reprise(flux: Flux, finies: &BTreeMap<String, String>) -> Marche {
+        let mut m = Marche::nouvelle(flux);
+        for (id, sortie) in finies {
+            m.etats.insert(id.clone(), Etat::Fini(sortie.clone()));
+        }
+        m
     }
 
     pub fn flux(&self) -> &Flux {
@@ -323,6 +370,62 @@ mod tests {
         // La réunion part avec la seule branche prise.
         assert_eq!(m.sources("r", false), ["a"]);
         assert_eq!(part(&mut m), "r");
+    }
+
+    #[test]
+    fn a_run_starts_again_from_a_step_with_what_came_before() {
+        let sortes = [("c", "condition"), ("b", "boucle")];
+        // d, puis a et e ensemble ; c choisit ; b répète t ; z finit.
+        let f = flux(
+            &sortes,
+            "d>a d>e a>c c.oui>b c.non>n b.encore>t t>b b.fini>z e>z",
+        );
+        let finies = |l: &[(&str, &str)]| -> BTreeMap<String, String> {
+            l.iter()
+                .map(|(i, s)| (i.to_string(), s.to_string()))
+                .collect()
+        };
+        let toutes = finies(&[
+            ("a", "sortie"),
+            ("e", "sortie"),
+            ("c", "oui"),
+            ("b", "fini"),
+            ("t", "sortie"),
+            ("z", "sortie"),
+        ]);
+        let garde = |depuis: &str| -> String {
+            let l = gardees(&f, &toutes, depuis).unwrap();
+            l.into_keys().collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(garde("z"), "a b c e t");
+        assert_eq!(garde("b"), "a c e", "la boucle se refait avec son tour");
+        assert_eq!(garde("c"), "a e");
+        assert_eq!(garde("a"), "e");
+        assert_eq!(garde("d"), "");
+        assert_eq!(
+            gardees(&f, &toutes, "t").unwrap_err(),
+            "Cette étape est répétée par « b » : repars de la boucle."
+        );
+        assert!(gardees(&f, &toutes, "x").is_err());
+        // Arrêtée au milieu d'un tour : la boucle repart du premier.
+        let coupee = finies(&[
+            ("a", "sortie"),
+            ("c", "oui"),
+            ("b", "encore"),
+            ("t", "sortie"),
+        ]);
+        let l = gardees(&f, &coupee, "e").unwrap();
+        assert_eq!(l.into_keys().collect::<Vec<_>>(), ["a", "c"]);
+
+        // Ce qui est gardé ne repart pas ; la branche laissée reste ignorée.
+        let mut m = Marche::reprise(f.clone(), &gardees(&f, &toutes, "b").unwrap());
+        assert_eq!(part(&mut m), "b");
+        assert_eq!(m.sources("b", false), ["c"]);
+        assert_eq!(*m.etat("n"), Etat::Ignore);
+        m.finir("b", FINI);
+        assert_eq!(part(&mut m), "z");
+        m.finir("z", "sortie");
+        assert!(m.finie());
     }
 
     #[test]

@@ -514,6 +514,7 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["previewPending"], 1);
     assert_eq!(initial["testsGuard"], true);
     assert_eq!(initial["defectMinutes"], 5);
+    assert_eq!(initial["flowVersions"], 30);
     assert_eq!(initial["modelFallback"], serde_json::json!([]));
     assert_eq!(initial["fallbackReturn"], 60);
     assert_eq!(initial["harnessRestarts"], 1);
@@ -605,6 +606,7 @@ async fn settings_are_saved_and_shape_new_projects() {
         "previewPending": 2,
         "testsGuard": false,
         "defectMinutes": 7,
+        "flowVersions": 9,
         "captureShortcut": "Alt+C",
         "knowledge": "off",
         "knowledgeModel": "off",

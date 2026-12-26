@@ -440,6 +440,60 @@ async fn nothing_is_added_to_an_archived_project() {
 // --- Garder un projet -----------------------------------------------------------
 
 #[tokio::test]
+async fn the_flows_of_a_project_go_with_its_model() {
+    use binome_flux::{Flux, doc};
+    let mut e = env(two_agents()).await;
+    let flux = |nom: &str| {
+        Flux::lire(&json!({ "nom": nom, "description": "Relit.", "noeuds": [
+            { "nom": "Départ", "sorte": "depart", "params": { "declencheurs": [{ "genre": "element", "element": "e1" }] } },
+            { "nom": "Relire", "sorte": "agent", "params": { "agent": "Critique", "consigne": "Relis." } },
+            { "nom": "Note", "sorte": "afficher", "params": { "element": "e1", "texte": "{{ precedent }}" } }],
+            "liens": [{ "de": "Départ", "vers": "Relire" }, { "de": "Relire", "vers": "Note" }] }))
+        .unwrap()
+    };
+    let acteur = binome_core::Actor::system();
+    let salle = e.state.room(&e.project).unwrap();
+    salle
+        .edit(&acteur, "flux", |d| {
+            doc::creer(d, &flux("Relecture"))?;
+            // L'humain n'a pas encore validé celui-ci.
+            let id = doc::creer(d, &flux("Louche"))?;
+            doc::signer(d, &id, Some(("a1", "Assistant")), true)
+        })
+        .unwrap();
+    let garde = json!({ "nom": "Avec flux" });
+    let (statut, r) = e.du_projet(Method::POST, "modele-de-projet", garde).await;
+    assert_eq!(statut, 200, "{r}");
+    let (_, liste) = e.api(Method::GET, "/modeles-de-projet", json!({})).await;
+    assert_eq!(
+        liste[4]["options"],
+        json!([{ "id": "flux-relecture", "nom": "Flux « Relecture »", "description": "Relit.",
+                 "coche": false, "agents": [], "flux": ["Relecture"], "options": [] }])
+    );
+    e.reglages(|s| s.default_harness = Some("opencode".into()));
+    e.nouveau(json!({ "name": "Sans", "modele": "avec-flux" }))
+        .await;
+    assert!(e.fiches().is_empty(), "il se coche");
+    let corps = json!({ "name": "Suite", "modele": "avec-flux", "options": ["flux-relecture"] });
+    e.nouveau(corps).await;
+    let fiches = e.fiches();
+    assert_eq!(fiches.len(), 1);
+    let f = &fiches[0].flux;
+    assert_eq!(f.nom, "Relecture");
+    let params = |nom: &str| {
+        let n = f.noeuds.iter().find(|n| n.nom == nom).unwrap();
+        json!(n.params)
+    };
+    // « Critique » n'est pas dans ce projet, l'élément e1 non plus.
+    assert_eq!(params("Relire")["agent"], "Assistant");
+    assert_eq!(params("Note"), json!({ "texte": "{{ precedent }}" }));
+    assert_eq!(params("Départ"), json!({ "declencheurs": [] }));
+    // Un flux n'est pas une carte de la bibliothèque du projet.
+    let cartes = e.doc(binome_core::modeles::du_projet);
+    assert!(cartes.is_empty());
+}
+
+#[tokio::test]
 async fn a_project_is_kept_as_a_model_without_its_secrets() {
     let mut e = env(two_agents()).await;
     let coffre = e.memory_vault();

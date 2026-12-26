@@ -63,6 +63,31 @@ pub fn touched(
     out
 }
 
+/// La table `racine` du document a-t-elle changé entre deux versions, elle ou
+/// ce qu'elle contient ?
+pub fn racine_touchee(
+    doc: &LoroDoc,
+    from: &VersionVector,
+    to: &VersionVector,
+    racine: &str,
+) -> bool {
+    let est =
+        |c: &ContainerID| matches!(c, ContainerID::Root { name, .. } if name.as_str() == racine);
+    let dedans = |c: &ContainerID| {
+        let chemin = doc.get_path_to_container(c);
+        est(c) || chemin.is_some_and(|p| p.first().is_some_and(|(c, _)| est(c)))
+    };
+    to.iter().any(|(&peer, &end)| {
+        let start = from.get(&peer).copied().unwrap_or(0);
+        start < end
+            && doc
+                .export_json_in_id_span(IdSpan::new(peer, start, end))
+                .iter()
+                .flat_map(|change| &change.ops)
+                .any(|op| op.counter >= start && dedans(&op.container))
+    })
+}
+
 /// Range une opération : sur `elements` (ajout, suppression), sur la carte
 /// d'un élément (un champ) ou sur un de ses textes.
 fn record(
@@ -390,6 +415,32 @@ mod tests {
 
     const ENGINE: PeerID = 1;
     const HUMAN: PeerID = 2;
+
+    #[test]
+    fn a_table_of_the_document_is_touched_with_what_it_contains() {
+        let doc = LoroDoc::new();
+        let m = doc
+            .get_map("flux")
+            .insert_container("a", loro::LoroMap::new())
+            .unwrap();
+        doc.commit();
+        let avant = doc.oplog_vv();
+        let touche = |de: &VersionVector, racine| racine_touchee(&doc, de, &doc.oplog_vv(), racine);
+        assert!(touche(&VersionVector::default(), "flux"));
+        assert!(!touche(&VersionVector::default(), "elements"));
+        assert!(!touche(&avant, "flux"), "rien depuis");
+        m.insert("nom", "F").unwrap();
+        doc.commit();
+        let apres = doc.oplog_vv();
+        assert!(touche(&avant, "flux"));
+        doc.get_map("elements").insert("x", 1).unwrap();
+        doc.commit();
+        assert!(!touche(&apres, "flux"));
+        assert!(touche(&apres, "elements"));
+        doc.get_map("flux").delete("a").unwrap();
+        doc.commit();
+        assert!(touche(&apres, "flux"));
+    }
 
     fn engine(peer: PeerID) -> bool {
         peer == ENGINE

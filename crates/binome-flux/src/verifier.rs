@@ -7,7 +7,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::modele::{Champ, ERREUR, Flux, Noeud, SORTIE, Sorte, Type};
-use crate::{condition, declencheurs, gabarit, marche};
+use crate::{condition, declencheurs, gabarit, marche, recettes};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Probleme {
@@ -223,8 +223,12 @@ impl Avis<'_> {
             Sorte::Script => {
                 self.requis(n, "code", "Écris le script.");
                 let langage = n.texte("langage");
-                if !["", "shell", "python", "javascript"].contains(&langage) {
-                    self.erreur(n, "langage", format!("Langage inconnu : « {langage} ». Possibles : shell, python, javascript."));
+                if langage == recettes::LANGAGE {
+                    if let Err(e) = recettes::lire(n.texte("code")) {
+                        self.erreur(n, "code", e);
+                    }
+                } else if !["", "shell", "python", "javascript"].contains(&langage) {
+                    self.erreur(n, "langage", format!("Langage inconnu : « {langage} ». Possibles : shell, python, javascript, recette."));
                 }
             }
             Sorte::Afficher => self.requis(n, "texte", "Écris ce qu'il faut afficher."),
@@ -551,7 +555,11 @@ mod tests {
             ),
             (
                 json!({ "sorte": "script", "params": { "code": "x", "langage": "cobol" } }),
-                "e/langage : Langage inconnu : « cobol ». Possibles : shell, python, javascript.",
+                "e/langage : Langage inconnu : « cobol ». Possibles : shell, python, javascript, recette.",
+            ),
+            (
+                json!({ "sorte": "script", "params": { "code": "deployer", "langage": "recette" } }),
+                "e/code : « deployer » publie le projet : elle ne se lance pas depuis un flux.",
             ),
             (
                 json!({ "sorte": "afficher" }),
@@ -608,6 +616,7 @@ mod tests {
             json!({ "sorte": "agent", "params": { "consigne": "x", "harness": "opencode" } }),
             json!({ "sorte": "modele", "params": { "texte": "x", "harness": "opencode" } }),
             json!({ "sorte": "script", "params": { "code": "echo '{{'", "langage": "shell" } }),
+            json!({ "sorte": "script", "params": { "code": "tester?", "langage": "recette" } }),
             json!({ "sorte": "lire", "params": { "document": "x" } }),
             json!({ "sorte": "condition", "params": { "tests": [{ "test": "est_vide" }] } }),
         ] {

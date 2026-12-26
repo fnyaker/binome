@@ -43,7 +43,8 @@ pub struct ModeleDeProjet {
     pub contenu: Contenu,
     #[serde(default)]
     pub options: Vec<OptionDeProjet>,
-    /// Les cartes faites maison dont il se sert.
+    /// Les cartes faites maison dont il se sert, et les flux que ses options
+    /// ajoutent.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub modeles: Vec<Modele>,
 }
@@ -63,7 +64,8 @@ pub struct OptionDeProjet {
     pub contenu: Contenu,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub agents: Vec<AgentDeModele>,
-    /// Les ids des flux livrés avec Binome qu'elle ajoute.
+    /// Les ids des flux qu'elle ajoute : ceux du modèle, sinon ceux livrés avec
+    /// Binome.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub flux: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -193,7 +195,8 @@ impl ModeleDeProjet {
     /// Les modèles de cartes qu'il emploie : ceux livrés et les siens.
     pub fn modeles_de_cartes(&self) -> Vec<(Niveau, Modele)> {
         let livres = modeles::livres().iter().map(|m| (Niveau::Livre, m.clone()));
-        let siens = self.modeles.iter().map(|m| (Niveau::Projet, m.clone()));
+        let cartes = self.modeles.iter().filter(|m| m.flux.is_none());
+        let siens = cartes.map(|m| (Niveau::Projet, m.clone()));
         livres.chain(siens).collect()
     }
 

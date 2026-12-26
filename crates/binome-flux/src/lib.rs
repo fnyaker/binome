@@ -8,10 +8,12 @@ pub mod condition;
 pub mod declencheurs;
 pub mod disposition;
 pub mod doc;
+pub mod ecarts;
 pub mod gabarit;
 pub mod livres;
 pub mod marche;
 pub mod modele;
+pub mod recettes;
 pub mod reponse;
 pub mod verifier;
 

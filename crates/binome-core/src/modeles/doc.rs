@@ -559,6 +559,7 @@ impl Modele {
             js: carte.code.js.clone(),
             manifeste: origine.map_or_else(|| carte.manifeste.json(), |m| m.manifeste.clone()),
             canevas: None,
+            flux: None,
         }
     }
 }

@@ -29,9 +29,10 @@ Un fichier JSON, `crates/binome-core/projets/<id>.json` pour les livrés,
   option ; décocher l'option décoche les siennes. Une option se désigne par
   `electronique` ou `electronique/rf`.
 - `modeles` : les cartes faites maison d'un modèle gardé, ajoutées au projet
-  comme modèles du projet.
-- `flux` : les ids des flux livrés avec Binome ([flux.md](flux.md)) ; un modèle
-  qui en nomme un autre est ignoré.
+  comme modèles du projet, et ses flux.
+- `flux` : les ids des flux qu'une option ajoute ([flux.md](flux.md)) : ceux que le
+  modèle porte dans `modeles`, sinon ceux livrés avec Binome. Un modèle qui en
+  nomme un autre est ignoré.
 - Un agent a un nom et une consigne (son rôle), rien d'autre : un champ inconnu
   (réseau, approbation…) rend le modèle illisible. Un modèle gardé est vérifié à
   chaque lecture, et ne prend jamais l'id d'un modèle livré.
@@ -50,7 +51,7 @@ pas de projet à moitié fait.
 
 | Modèle | Options (en gras : pré-cochées) |
 | --- | --- |
-| Conception logicielle | **Code et Git**, **Aperçu de l'application**, **Architecture** (diagrammes), Qualité (flux de vérification), Agent relecteur |
+| Conception logicielle | **Code et Git**, **Aperçu de l'application**, **Architecture** (diagrammes), Qualité (flux de vérification ; Juges avant de finir, Vérifier après un commit, Compiler puis montrer), Agent relecteur |
 | Conception hardware | **Électronique** (Simulation des signaux, Simulation RF), **Mécanique et assemblage 3D** (Simulation thermique, Simulation de fluides), **Firmware** |
 | Jeu vidéo | **Conception** (idées, règles, niveaux), **Code et aperçu**, Graphismes et sons, Équilibrage |
 | Apprentissage | **Plan et suivi**, Mathématiques, Langue vivante, Programmation |
@@ -79,15 +80,16 @@ agents ajoutés, eux, restent (ils sont dans les réglages du projet). Ils
 prennent le harness par défaut, sinon celui du premier agent du projet ; sans
 l'un ni l'autre, ils ne sont pas ajoutés. Un nom déjà pris n'est pas dupliqué, un
 flux non plus. Le rôle d'un agent s'écrit devant la consigne du projet telle
-qu'elle est ce jour-là ; il hérite de tout le reste. Un flux est confié au
-premier agent du projet.
+qu'elle est ce jour-là ; il hérite de tout le reste. Un flux garde
+ses agents s'ils sont dans le projet ; sinon il est confié au premier.
 
 **Garder un projet comme modèle.** Les notes, les cartes (modèle, titre,
 paramètres) et les sous-canevas ; chaque sous-canevas du premier niveau
 devient une option pré-cochée. L'état des cartes (tâches, lignes) n'est gardé
 que si on le demande. Ni messages, ni fichiers, ni secrets, ni réglages, ni
-droits accordés ; les secrets du coffre sont masqués. Les agents et les flux du
-projet n'y sont pas non plus. Les places sont recalculées, dans l'ordre de
+droits accordés ; les secrets du coffre sont masqués. Les agents n'y
+sont pas non plus. Chaque flux du projet devient une option, pas cochée, sans ce qui
+n'existe que dans ce projet ; un flux d'agent pas encore validé n'y est pas. Les places sont recalculées, dans l'ordre de
 lecture. Une carte écrite ou changée dans le projet est jointe au modèle, sans
 ses liens avec d'autres éléments (`lit`, `modifie`) ; reposée, elle redemande
 l'accès au réseau. Le même nom fait une nouvelle version.

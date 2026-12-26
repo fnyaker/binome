@@ -22,6 +22,7 @@ use binome_core::recettes::{self, FICHIER, IGNORES, Recettes, Recharge};
 use binome_store::Store;
 
 pub(crate) use execution::{Etat, Execution, retirer_conteneur, signaler};
+pub(crate) use outils::rapport;
 
 use crate::room::{ENGINE_CONN, Room};
 use crate::surveillance::{Cible as Surveille, Surveillance};

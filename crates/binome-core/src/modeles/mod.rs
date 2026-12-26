@@ -49,7 +49,8 @@ impl Niveau {
     }
 }
 
-/// Un modèle : une carte, ou un canevas avec ses cartes et ses sous-canevas.
+/// Un modèle : une carte, un canevas avec ses cartes et ses sous-canevas, ou un
+/// flux de travail.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Modele {
@@ -80,6 +81,10 @@ pub struct Modele {
     /// Un modèle de canevas : ce qu'il pose. Il n'a alors ni code ni paramètre.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canevas: Option<Contenu>,
+    /// Un modèle de flux de travail (`docs/flux.md`) : sa définition, et rien
+    /// d'autre. `binome-flux` la lit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flux: Option<Value>,
 }
 
 fn largeur() -> f64 {
@@ -136,6 +141,30 @@ pub struct SousCanevas {
 }
 
 impl Modele {
+    /// Un modèle fait de la définition d'un flux.
+    pub fn de_flux(
+        (id, nom, description): (&str, &str, &str),
+        version: u32,
+        flux: Value,
+    ) -> Modele {
+        Modele {
+            id: id.into(),
+            nom: nom.into(),
+            version,
+            description: description.into(),
+            aide: String::new(),
+            largeur: largeur(),
+            hauteur: hauteur(),
+            parametres: Vec::new(),
+            html: String::new(),
+            css: String::new(),
+            js: String::new(),
+            manifeste: Value::Null,
+            canevas: None,
+            flux: Some(flux),
+        }
+    }
+
     pub fn code(&self) -> Code {
         Code {
             html: self.html.clone(),
@@ -161,6 +190,23 @@ impl Modele {
         }
         if m.nom.trim().is_empty() {
             return Err("Un modèle a un nom.".into());
+        }
+        if let Some(f) = &m.flux {
+            let autre = Modele {
+                flux: None,
+                ..Modele::de_flux((&m.id, &m.nom, &m.description), m.version, Value::Null)
+            };
+            if !f.is_object()
+                || (Modele {
+                    flux: None,
+                    ..m.clone()
+                }) != autre
+            {
+                return Err("Un modèle de flux n'a que sa définition.".into());
+            }
+            if f.to_string().len() > MAX_CODE {
+                return Err("Un modèle de flux fait 1 Mio au plus.".into());
+            }
         }
         if m.html.len() + m.css.len() + m.js.len() > MAX_CODE {
             return Err("Le code d'un modèle fait 1 Mio au plus.".into());
@@ -245,6 +291,42 @@ mod tests {
         assert_eq!(
             Modele::lire(&m).unwrap_err(),
             "Le code d'un modèle fait 1 Mio au plus."
+        );
+    }
+
+    #[test]
+    fn a_flow_model_holds_a_flow_and_nothing_else() {
+        let m = Modele::de_flux(("tri", "Tri", "Range."), 2, json!({ "nom": "Tri" }));
+        assert_eq!(
+            (m.id.as_str(), m.nom.as_str(), m.version),
+            ("tri", "Tri", 2)
+        );
+        assert_eq!(
+            json!(m),
+            json!({ "id": "tri", "nom": "Tri", "version": 2, "description": "Range.",
+                    "largeur": 360.0, "hauteur": 240.0, "flux": { "nom": "Tri" } })
+        );
+        assert_eq!(Modele::lire(&json!(m)), Ok(m.clone()));
+        let refus = |cle: &str, v: Value| {
+            let mut x = json!(m);
+            x[cle] = v;
+            Modele::lire(&x).unwrap_err()
+        };
+        for (cle, v) in [
+            ("html", json!("<p>")),
+            ("canevas", json!({})),
+            ("manifeste", json!({ "fichiers": [] })),
+            ("flux", json!("x")),
+        ] {
+            assert_eq!(refus(cle, v), "Un modèle de flux n'a que sa définition.");
+        }
+        let avec = |n: usize| json!({ "x": "a".repeat(n - r#"{"x":""}"#.len()) });
+        let mut x = json!(m);
+        x["flux"] = avec(MAX_CODE);
+        assert!(Modele::lire(&x).is_ok());
+        assert_eq!(
+            refus("flux", avec(MAX_CODE + 1)),
+            "Un modèle de flux fait 1 Mio au plus."
         );
     }
 

@@ -22,7 +22,7 @@
 //! - `/api/projects/{id}/images…`, `/api/projects/{id}/captures…`, `POST /api/captures`
 //!   — images jointes et captures d'écran (voir `docs/captures.md`)
 //! - `/api/projects/{id}/code/…`          — fichiers, versions et propositions (voir `docs/code.md`)
-//! - `/api/projects/{id}/flux/…`, `/api/flux/modeles` — flux de travail (voir `docs/flux.md`)
+//! - `/api/projects/{id}/flux/…`            — flux de travail (voir `docs/flux.md`)
 //! - `/api/projects/{id}/connaissances/…` — recherche, index et mémoire (voir `docs/connaissances.md`)
 //! - `/api/projects/{id}/moments…`      — la ligne du temps d'un canevas (voir `docs/reperes.md` § 5)
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
@@ -682,7 +682,11 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/api/projects/{id}/flux/executions/{execution}/relancer",
-            post(flux::api::relancer),
+            post(flux::rejouer::relancer),
+        )
+        .route(
+            "/api/projects/{id}/flux/executions/{execution}/avancer",
+            post(flux::rejouer::avancer),
         )
         .route(
             "/api/projects/{id}/flux/executions/{execution}/repondre",
@@ -697,6 +701,24 @@ pub fn router(state: AppState) -> Router {
             post(flux::api::valider),
         )
         .route(
+            "/api/projects/{id}/flux/{flux}/versions",
+            get(flux::versions::lister),
+        )
+        .route(
+            "/api/projects/{id}/flux/{flux}/versions/{n}",
+            get(flux::versions::une),
+        )
+        .route(
+            "/api/projects/{id}/flux/{flux}/versions/{n}/retour",
+            post(flux::versions::retour),
+        )
+        .route(
+            "/api/projects/{id}/flux/{flux}/adresse",
+            get(flux::appels::lire)
+                .post(flux::appels::creer)
+                .delete(flux::appels::revoquer),
+        )
+        .route(
             "/api/projects/{id}/flux/{flux}/etapes/{etape}/essayer",
             post(flux::api::essayer),
         )
@@ -705,12 +727,8 @@ pub fn router(state: AppState) -> Router {
             post(flux::api::lancer_de_carte),
         )
         .route(
-            "/api/flux/modeles",
-            get(flux::api::modeles).put(flux::api::garder),
-        )
-        .route(
-            "/api/flux/modeles/{modele}",
-            axum::routing::delete(flux::api::oublier),
+            "/api/projects/{id}/flux/modeles",
+            get(flux::bibliotheque::lister).post(flux::bibliotheque::garder),
         )
         .route("/api/sauvegardes", get(sauvegardes::lister))
         .route("/api/projects/{id}/sauvegardes", post(sauvegardes::faire))
@@ -755,6 +773,12 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(|| async { "ok" }))
         .route("/api/associer", post(acces::api::associer))
+        .route(
+            "/api/appels/{projet}/{flux}/{secret}",
+            post(flux::appels::recevoir).layer(axum::extract::DefaultBodyLimit::max(
+                flux::appels::CORPS_MAX,
+            )),
+        )
         .route("/certificat-binome.crt", get(acces::api::certificat))
         .merge(captures)
         .merge(protected)
@@ -1051,6 +1075,9 @@ async fn delete_project(
     let _ = std::fs::remove_dir_all(recettes::dossier_caches(s.store(), &id));
     let _ = std::fs::remove_dir_all(depot::dossier_nu(s.store(), &id));
     let _ = std::fs::remove_dir_all(recettes::epreuves::dossier_copie(s.store(), &id));
+    if let Err(e) = s.store().changer_appels(&id, |l| l.clear()) {
+        tracing::warn!("adresses de flux du projet supprimé : {e}");
+    }
     tracing::info!(projet = %id, nom = %info.name, "projet supprimé");
     Ok(StatusCode::NO_CONTENT)
 }

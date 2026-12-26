@@ -105,6 +105,7 @@ Flux [flux, flux]
   Durée d'un flux (minutes) | délai temps
   Flux lancés l'un par l'autre | sous-flux profondeur
   Exécutions gardées par flux | historique journal
+  Versions gardées par flux | historique modification revenir
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas
@@ -218,6 +219,7 @@ Flux [flux, flux]
   Durée d'un flux (minutes) | délai temps
   Flux lancés l'un par l'autre | sous-flux profondeur
   Exécutions gardées par flux | historique journal
+  Versions gardées par flux | historique modification revenir
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas
@@ -298,6 +300,7 @@ Comportement [comportement, reglages]
   Durée d'un flux (minutes) | hériter remplacer
   Flux lancés l'un par l'autre | hériter remplacer
   Exécutions gardées par flux | hériter remplacer
+  Versions gardées par flux | hériter remplacer
   Accords retenus | approbation permission oublier révoquer autorisé domaine
 Dossiers [dossiers, dossier]
   Dossier de travail | espace-agents

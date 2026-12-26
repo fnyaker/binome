@@ -28,6 +28,7 @@ use time::format_description::well_known::Rfc3339;
 
 pub mod acces;
 pub mod apercus;
+pub mod appels;
 pub mod bus;
 pub mod cartes;
 pub mod coffre;
@@ -35,6 +36,7 @@ pub mod conso;
 pub mod contexte;
 pub mod dictees;
 pub mod flux;
+pub mod flux_versions;
 pub mod folders;
 pub mod format;
 pub mod heritage;
@@ -152,6 +154,7 @@ impl Store {
     pub fn open(root: impl Into<PathBuf>) -> Result<Self> {
         let root = root.into();
         fs::create_dir_all(&root)?;
+        modeles::reprendre_flux(&root);
         Ok(Self {
             root,
             index: Arc::default(),
@@ -627,6 +630,7 @@ impl Journal {
         conn.execute_batch(images::SCHEMA)?;
         conn.execute_batch(dictees::SCHEMA)?;
         conn.execute_batch(flux::SCHEMA)?;
+        conn.execute_batch(flux_versions::SCHEMA)?;
         Ok(Self { conn })
     }
 

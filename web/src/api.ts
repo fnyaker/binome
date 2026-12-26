@@ -205,6 +205,7 @@ export interface Overrides {
   flowMinutes?: number | null;
   flowDepth?: number | null;
   flowHistory?: number | null;
+  flowVersions?: number | null;
   /** Dossier des fichiers déposés, dans le dossier de travail (projet seulement). */
   dropFolder?: string | null;
   /** Sauvegarde automatique toutes les n heures (0 : jamais), projet seulement. */
@@ -480,6 +481,7 @@ export interface Settings {
   flowMinutes: number;
   flowDepth: number;
   flowHistory: number;
+  flowVersions: number;
   /** Raccourci qui capture l'écran partagé. */
   captureShortcut: string;
   /** Une sauvegarde automatique toutes les n heures (0 : jamais). */
@@ -911,13 +913,14 @@ const routeRecettes = (projet: string, nom = "", reste = "") =>
 const routeFlux = (projet: string, reste: string) => `/api/projects/${encodeURIComponent(projet)}/flux${reste}`;
 type Lancee = Promise<{ execution: string }>;
 
-/** Les flux de travail (docs/flux.md § 8). Les dessiner passe par le document. */
+/** Les flux de travail (docs/flux.md § 9). Les dessiner passe par le document. */
 export const fluxApi = {
   /** Ce qui ne va pas, et où le moteur rangerait les étapes. */
   verifier: (projet: string, flux: Flux) =>
     appelCarte<{ problemes: Probleme[]; places: Record<string, [number, number]> }>(routeFlux(projet, "/verifier"), flux),
-  lancer: (projet: string, flux: string, entree: unknown): Lancee =>
-    appelCarte(routeFlux(projet, `/${flux}/lancer`), { entree }),
+  /** `pas` : le flux attend avant chaque étape. */
+  lancer: (projet: string, flux: string, entree: unknown, pas = false): Lancee =>
+    appelCarte(routeFlux(projet, `/${flux}/lancer`), pas ? { entree, pas } : { entree }),
   /** Lance un flux au nom d'une carte, qui doit y avoir droit. */
   deCarte: (projet: string, carte: string, nom: string, entree: unknown): Lancee =>
     appelCarte(routeCarte(projet, carte, "/flux"), { nom, entree }),
@@ -930,19 +933,65 @@ export const fluxApi = {
   /** Une exécution avec toutes ses valeurs. */
   recit: (projet: string, execution: string) => appelCarte<Recit>(routeFlux(projet, `/executions/${execution}`), undefined, "GET"),
   arreter: (projet: string, execution: string) => appelCarte<void>(routeFlux(projet, `/executions/${execution}/arreter`), {}),
-  relancer: (projet: string, execution: string): Lancee => appelCarte(routeFlux(projet, `/executions/${execution}/relancer`), {}),
+  /** Rejoue avec la même entrée : du début ou `depuis` une étape. `effets` :
+   * les étapes qui agissent se refont aussi. */
+  relancer: (projet: string, execution: string, voulu: { depuis?: string; effets: boolean; pas: boolean }): Lancee =>
+    appelCarte(routeFlux(projet, `/executions/${execution}/relancer`), voulu),
+  /** Fait partir une étape prête ; `tout` : le reste ne s'arrête plus. */
+  avancer: (projet: string, execution: string, voulu: { etape: string } | { tout: true }) =>
+    appelCarte<void>(routeFlux(projet, `/executions/${execution}/avancer`), voulu),
   repondre: (projet: string, execution: string, etape: string, valeur: unknown) =>
     appelCarte<void>(routeFlux(projet, `/executions/${execution}/repondre`), { etape, valeur }),
-  modeles: () => appelCarte<ModelesFlux>("/api/flux/modeles", undefined, "GET"),
-  /** Garde ce flux pour tous les projets, ou l'oublie. */
-  garder: (flux: Flux) => appelCarte<void>("/api/flux/modeles", flux, "PUT"),
-  oublier: (id: string) => appelCarte<void>(`/api/flux/modeles/${encodeURIComponent(id)}`, undefined, "DELETE"),
+  /** L'adresse secrète qui lance ce flux de l'extérieur ; `null` : aucune. */
+  adresse: (projet: string, flux: string) => appelCarte<AdresseFlux | null>(routeFlux(projet, `/${flux}/adresse`), undefined, "GET"),
+  /** Une nouvelle adresse ; l'ancienne ne vaut plus rien. */
+  creerAdresse: (projet: string, flux: string) => appelCarte<AdresseNeuve>(routeFlux(projet, `/${flux}/adresse`), {}),
+  retirerAdresse: (projet: string, flux: string) => appelCarte<void>(routeFlux(projet, `/${flux}/adresse`), undefined, "DELETE"),
+  /** Les versions d'un flux, la plus récente d'abord. */
+  versions: (projet: string, flux: string) => appelCarte<VersionFlux[]>(routeFlux(projet, `/${flux}/versions`), undefined, "GET"),
+  /** Le flux tel qu'il était, et ce qui a changé depuis. */
+  version: (projet: string, flux: string, n: number) => appelCarte<VersionVue>(routeFlux(projet, `/${flux}/versions/${n}`), undefined, "GET"),
+  revenir: (projet: string, flux: string, n: number, humain: Actor) =>
+    appelCarte<void>(routeFlux(projet, `/${flux}/versions/${n}/retour`), humain),
+  /** Ce qu'on peut copier dans ce projet : ses modèles, les communs, les livrés. */
+  modeles: (projet: string) => appelCarte<ModeleFlux[]>(routeFlux(projet, "/modeles"), undefined, "GET"),
+  /** Fait d'un flux un modèle ; `modeles.effacer` l'oublie. */
+  garder: (projet: string, flux: string, niveau: "projet" | "commun") =>
+    appelCarte<{ id: string; version: number }>(routeFlux(projet, "/modeles"), { flux, niveau }),
 };
 
-/** Les flux à copier dans un projet. */
-export interface ModelesFlux {
-  livres: { id: string; flux: Flux }[];
-  communs: { id: string; flux: Flux }[];
+/** Quand l'adresse d'un flux a été créée, et appelée (docs/flux.md § 4). */
+export interface AdresseFlux {
+  cree: string;
+  dernier: string | null;
+}
+/** Une adresse qui vient de naître : son secret n'est donné qu'ici. */
+export interface AdresseNeuve extends AdresseFlux {
+  adresses: string[];
+}
+
+/** Une version d'un flux (docs/flux.md § 7). */
+export interface VersionFlux {
+  n: number;
+  at: string;
+  actorId: string;
+  actorName: string;
+  agent: boolean;
+  summary: string;
+  aValider: boolean;
+}
+export interface VersionVue {
+  version: VersionFlux;
+  flux: Flux;
+  ecarts: { quoi: string; avant?: string; apres?: string }[];
+}
+
+/** Un flux à copier dans un projet (docs/flux.md § 2). */
+export interface ModeleFlux {
+  niveau: ModeleInfo["niveau"];
+  id: string;
+  version: number;
+  flux: Flux;
 }
 
 /** Les recettes du projet et son aperçu (docs/apercu.md). */

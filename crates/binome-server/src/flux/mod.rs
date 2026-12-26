@@ -3,10 +3,15 @@
 //! `binome-flux` ; ici, on les exécute.
 
 pub(crate) mod api;
+pub(crate) mod appels;
+pub(crate) mod bibliotheque;
 mod crochets;
 mod etapes;
 mod execution;
 pub(crate) mod outils;
+mod recettes;
+pub(crate) mod rejouer;
+pub(crate) mod versions;
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -45,6 +50,7 @@ pub(crate) struct Marches {
     place: Notify,
     annonce: Mutex<()>,
     pub(super) guet: Mutex<crochets::Guet>,
+    versions: Mutex<versions::Suivi>,
 }
 
 impl Marches {
@@ -94,6 +100,10 @@ pub(crate) struct Lancement {
     pub(crate) bloque: Option<String>,
     /// Quelqu'un attend : pas de file.
     pub(crate) attendu: bool,
+    /// Elle en reprend une autre.
+    pub(crate) rejeu: Option<rejouer::Rejeu>,
+    /// S'arrêter avant chaque étape qui travaille.
+    pub(crate) pas: bool,
 }
 
 impl Lancement {
@@ -103,6 +113,8 @@ impl Lancement {
             parent: None,
             bloque: None,
             attendu: false,
+            rejeu: None,
+            pas: false,
         }
     }
 }
@@ -154,7 +166,11 @@ impl Room {
             ));
         }
         let mut entree = entree;
-        entree.insert("declencheur".into(), l.origine.genre.clone().into());
+        // Rejouée, elle garde ce qui l'avait lancée : une condition en dépend
+        // peut-être.
+        if l.rejeu.is_none() || !entree.contains_key("declencheur") {
+            entree.insert("declencheur".into(), l.origine.genre.clone().into());
+        }
         let contexte = Map::from_iter([(ENTREE.to_string(), Value::Object(entree))]);
         self.demarrer_flux(fiche.id, fiche.flux, contexte, l, false)
     }
@@ -274,6 +290,8 @@ impl Room {
             bloque: l.bloque,
             hors_file: l.attendu,
             essai,
+            rejeu: l.rejeu,
+            pas: l.pas,
         };
         let e = Execution::nouvelle(depart, &chat.masque());
         {
@@ -428,6 +446,8 @@ impl Room {
         if let Err(e) = self.journal().flux_ne_garder_que(&ids) {
             tracing::warn!("exécutions de flux supprimés : {e}");
         }
+        self.ranger_les_adresses(&ids);
+        self.suivre_les_versions();
         self.chat().retirer_les_jetables();
         self.flux_changes();
     }
@@ -506,6 +526,18 @@ impl Room {
     /// Un flux en service attend-il ce déclencheur ?
     pub(crate) fn flux_attend(&self, genre: impl Fn(&declencheurs::Declencheur) -> bool) -> bool {
         self.fiches_flux().iter().any(|f| a_declencheur(f, &genre))
+    }
+
+    /// Les flux en service qui attendent ce déclencheur.
+    pub(crate) fn flux_en_attente(
+        &self,
+        genre: impl Fn(&declencheurs::Declencheur) -> bool,
+    ) -> Vec<String> {
+        let fiches = self.fiches_flux().into_iter();
+        fiches
+            .filter(|f| a_declencheur(f, &genre))
+            .map(|f| f.id)
+            .collect()
     }
 }
 

@@ -233,6 +233,7 @@ describe("réglages et suppression", () => {
   flowMinutes: 60,
   flowDepth: 3,
   flowHistory: 50,
+  flowVersions: 30,
   captureShortcut: "Ctrl+Alt+C",
     } as const;
     await api.saveSettings(s);
@@ -533,11 +534,19 @@ describe("cartes", () => {
     await api.flux.executions("p1", "f1");
     await api.flux.recit("p1", "x");
     await api.flux.arreter("p1", "x");
-    await api.flux.relancer("p1", "x");
+    await api.flux.relancer("p1", "x", { depuis: "e1", effets: true, pas: false });
+    await api.flux.lancer("p1", "f1", {}, true);
+    await api.flux.avancer("p1", "x", { etape: "e1" });
+    await api.flux.avancer("p1", "x", { tout: true });
     await api.flux.repondre("p1", "x", "e1", { ok: true });
-    await api.flux.modeles();
-    await api.flux.garder(f);
-    await api.flux.oublier("a b");
+    await api.flux.adresse("p1", "f1");
+    await api.flux.creerAdresse("p1", "f1");
+    await api.flux.retirerAdresse("p1", "f1");
+    await api.flux.versions("p1", "f1");
+    await api.flux.version("p1", "f1", 3);
+    await api.flux.revenir("p1", "f1", 3, moi);
+    await api.flux.modeles("p1");
+    await api.flux.garder("p1", "f1", "commun");
     const p = "/api/projects/p1/flux";
     expect(fetch.mock.calls.map(([url, i]) => [i.method, url, i.body && JSON.parse(i.body as string)])).toEqual([
       ["POST", "/api/projects/p%201/flux/verifier", f],
@@ -549,11 +558,19 @@ describe("cartes", () => {
       ["GET", `${p}/executions?flux=f1`, undefined],
       ["GET", `${p}/executions/x`, undefined],
       ["POST", `${p}/executions/x/arreter`, {}],
-      ["POST", `${p}/executions/x/relancer`, {}],
+      ["POST", `${p}/executions/x/relancer`, { depuis: "e1", effets: true, pas: false }],
+      ["POST", `${p}/f1/lancer`, { entree: {}, pas: true }],
+      ["POST", `${p}/executions/x/avancer`, { etape: "e1" }],
+      ["POST", `${p}/executions/x/avancer`, { tout: true }],
       ["POST", `${p}/executions/x/repondre`, { etape: "e1", valeur: { ok: true } }],
-      ["GET", "/api/flux/modeles", undefined],
-      ["PUT", "/api/flux/modeles", f],
-      ["DELETE", "/api/flux/modeles/a%20b", undefined],
+      ["GET", `${p}/f1/adresse`, undefined],
+      ["POST", `${p}/f1/adresse`, {}],
+      ["DELETE", `${p}/f1/adresse`, undefined],
+      ["GET", `${p}/f1/versions`, undefined],
+      ["GET", `${p}/f1/versions/3`, undefined],
+      ["POST", `${p}/f1/versions/3/retour`, moi],
+      ["GET", `${p}/modeles`, undefined],
+      ["POST", `${p}/modeles`, { flux: "f1", niveau: "commun" }],
     ]);
   });
 

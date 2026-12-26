@@ -8,7 +8,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use binome_core::Actor;
 use binome_core::loro::LoroDoc;
-use binome_core::modeles::{Plan, identifiant};
+use binome_core::modeles::{Modele, Plan, identifiant};
 use binome_core::projets::{
     self, AgentDeModele, Composition, MAX_NOM, ModeleDeProjet, OptionDeProjet, Recu, Titre,
 };
@@ -30,15 +30,33 @@ use crate::{ApiError, AppState};
 /// Les modèles de projet : ceux livrés, puis ceux que l'humain garde (`true` :
 /// livré). Un modèle qui nomme un flux inconnu est ignoré.
 fn tous(store: &Store) -> Vec<(bool, ModeleDeProjet)> {
-    let flux = livres::livres();
-    let connu = |f: &String| flux.iter().any(|(id, _)| id == f);
     let gardes = store.modeles_de_projet().into_iter().map(|m| (false, m));
     projets::livres()
         .iter()
         .map(|m| (true, m.clone()))
         .chain(gardes)
-        .filter(|(_, m)| m.chaque().iter().all(|(_, o, _)| o.flux.iter().all(connu)))
+        .filter(|(_, m)| {
+            let flux = flux_de(m);
+            let connu = |f: &String| flux.iter().any(|(id, _)| id == f);
+            m.chaque().iter().all(|(_, o, _)| o.flux.iter().all(connu))
+        })
         .collect()
+}
+
+/// Les flux que les options d'un modèle peuvent nommer : les siens d'abord,
+/// puis ceux livrés avec Binome.
+fn flux_de(m: &ModeleDeProjet) -> Vec<(String, Flux)> {
+    let siens = m.modeles.iter().filter_map(|x| {
+        let f = Flux::lire(x.flux.as_ref()?).ok()?;
+        Some((x.id.clone(), f))
+    });
+    let mut out: Vec<(String, Flux)> = siens.collect();
+    for (id, f) in livres::livres() {
+        if !out.iter().any(|(i, _)| i == id) {
+            out.push((id.into(), f));
+        }
+    }
+    out
 }
 
 fn trouver(store: &Store, id: &str) -> Option<ModeleDeProjet> {
@@ -53,16 +71,16 @@ fn modele_ou_404(store: &Store, id: &str) -> Result<ModeleDeProjet, ApiError> {
     trouver(store, id).ok_or_else(|| ApiError::NotFound(format!("modèle de projet « {id} »")))
 }
 
-/// Les flux livrés que nomme une composition, moins ceux dont le projet a déjà
-/// le nom.
-fn flux_neufs(doc: &LoroDoc, c: &Composition) -> Vec<Flux> {
+/// Les flux que nomme une composition du modèle, moins ceux dont le projet a
+/// déjà le nom.
+fn flux_neufs(doc: &LoroDoc, modele: &ModeleDeProjet, c: &Composition) -> Vec<Flux> {
     let mut pris: Vec<String> = doc_flux::lister(doc)
         .iter()
         .map(|f| f.flux.slug())
         .collect();
     let mut neufs = Vec::new();
-    for (id, flux) in livres::livres() {
-        if c.flux.iter().any(|f| f == id) && !pris.contains(&flux.slug()) {
+    for (id, flux) in flux_de(modele) {
+        if c.flux.contains(&id) && !pris.contains(&flux.slug()) {
             pris.push(flux.slug());
             neufs.push(flux);
         }
@@ -135,12 +153,12 @@ fn poser(
     Ok(ids)
 }
 
-/// Donne à ces flux le premier agent du projet.
+/// Donne à ces flux les agents du projet ; le premier, à défaut du leur.
 fn confier(flux: &mut [Flux], agents: &[ProjectAgent]) {
-    if let Some(a) = agents.iter().find(|a| !a.is_subagent()) {
-        for f in flux {
-            livres::confier(f, &a.name);
-        }
+    let vrais = agents.iter().filter(|a| !a.is_subagent());
+    let noms: Vec<String> = vrais.map(|a| a.name.clone()).collect();
+    for f in flux {
+        livres::confier(f, &noms);
     }
 }
 
@@ -185,7 +203,7 @@ pub(crate) async fn creer(
                 &agents,
                 &c.agents,
             ));
-            let mut flux = flux_neufs(&LoroDoc::new(), &c);
+            let mut flux = flux_neufs(&LoroDoc::new(), &modele, &c);
             confier(&mut flux, &agents);
             let flux: Vec<_> = flux.into_iter().map(|f| (f, false)).collect();
             let info = s.store().create_project_avec(&d.name, agents, |doc| {
@@ -296,7 +314,7 @@ impl Room {
         let projet = store.project(&self.id).map_err(|e| panne(&e))?;
         let reglages = store.settings().map_err(|e| panne(&e))?;
         let neufs = agents_neufs(&reglages, &projet.overrides, &projet.agents, &c.agents);
-        let mut flux = self.read(|d| flux_neufs(d, &c));
+        let mut flux = self.read(|d| flux_neufs(d, modele, &c));
         confier(&mut flux, &[projet.agents, neufs.clone()].concat());
         let flux: Vec<(Flux, bool)> = flux
             .into_iter()
@@ -355,7 +373,7 @@ pub(crate) async fn recu(
 // --- Les modèles --------------------------------------------------------------
 
 /// Une option telle que l'interface la montre.
-fn option_en_json(o: &OptionDeProjet, flux: &[(&str, Flux)]) -> Value {
+fn option_en_json(o: &OptionDeProjet, flux: &[(String, Flux)]) -> Value {
     json!({
         "id": o.id, "nom": o.nom, "description": o.description, "coche": o.coche,
         "agents": o.agents.iter().map(|a| &a.nom).collect::<Vec<_>>(),
@@ -364,19 +382,19 @@ fn option_en_json(o: &OptionDeProjet, flux: &[(&str, Flux)]) -> Value {
     })
 }
 
-fn noms_des_flux(ids: &[String], flux: &[(&str, Flux)]) -> Vec<String> {
+fn noms_des_flux(ids: &[String], flux: &[(String, Flux)]) -> Vec<String> {
     flux.iter()
-        .filter(|(id, _)| ids.iter().any(|i| i == id))
+        .filter(|(id, _)| ids.contains(id))
         .map(|(_, f)| f.nom.clone())
         .collect()
 }
 
 /// `GET /api/modeles-de-projet`.
 pub(crate) async fn lister(State(s): State<AppState>) -> Json<Value> {
-    let flux = livres::livres();
     let liste: Vec<Value> = tous(s.store())
         .iter()
         .map(|(livre, m)| {
+            let flux = flux_de(m);
             json!({
                 "id": m.id, "nom": m.nom, "version": m.version,
                 "description": m.description, "livre": livre,
@@ -457,8 +475,18 @@ pub(crate) async fn garder(
         version: avant.saturating_add(1),
     };
     let modeles = room.modeles();
+    // Un flux que l'humain n'a pas validé reste dans son projet.
+    let fiches = room.fiches_flux().into_iter().filter(|f| !f.a_valider);
+    let flux = fiches
+        .filter(|f| !f.flux.slug().is_empty())
+        .map(|f| {
+            let mut f = f.flux;
+            livres::detacher(&mut f);
+            Modele::de_flux((&f.slug(), &f.nom, &f.description), 1, f.json())
+        })
+        .collect();
     let garde = room
-        .read(|doc| projets::capturer(doc, &modeles, &titre, d.etat))
+        .read(|doc| projets::capturer(doc, &modeles, flux, &titre, d.etat))
         .and_then(|m| ModeleDeProjet::lire(&masquer(&room.chat().masque(), json!(m))))
         .map_err(ApiError::BadRequest)?;
     s.store().enregistrer_modele_de_projet(&garde)?;
@@ -520,7 +548,6 @@ pub(crate) async fn call(
 }
 
 fn decrire(modeles: &[(bool, ModeleDeProjet)], recu: Option<&Recu>) -> String {
-    let flux = livres::livres();
     let mut out = match recu {
         Some(r) => format!("Ce projet vient du modèle « {} » ({}).\n", r.nom, r.id),
         None => "Ce projet ne vient d'aucun modèle.\n".into(),
@@ -535,7 +562,10 @@ fn decrire(modeles: &[(bool, ModeleDeProjet)], recu: Option<&Recu>) -> String {
                 out += &format!(" Agents : {}.", noms.join(", "));
             }
             if !o.flux.is_empty() {
-                out += &format!(" Flux : {}.", noms_des_flux(&o.flux, &flux).join(", "));
+                out += &format!(
+                    " Flux : {}.",
+                    noms_des_flux(&o.flux, &flux_de(m)).join(", ")
+                );
             }
             out += if deja {
                 " Déjà dans le projet.\n"
@@ -575,7 +605,7 @@ async fn appliquer(room: &Room, agent_id: &str, args: &Value) -> Result<String, 
         .find(|(r, ..)| *r == voulues[0])
         .map_or_else(String::new, |(_, o, _)| o.nom.clone());
     let titre = format!("Ajouter « {nom} » au projet ({})", modele.nom);
-    let detail = decrire_composition(&c);
+    let detail = decrire_composition(&modele, &c);
     room.chat()
         .approve_detail(agent_id, ApprovalKind::ProjectOptions, &titre, &detail)
         .await?;
@@ -600,12 +630,12 @@ async fn appliquer(room: &Room, agent_id: &str, args: &Value) -> Result<String, 
 }
 
 /// Ce qu'ajoute une composition, tel que l'humain le lit avant de répondre.
-fn decrire_composition(c: &Composition) -> String {
+fn decrire_composition(modele: &ModeleDeProjet, c: &Composition) -> String {
     let mut texte = decrire_contenu(&c.contenu, "");
     for a in &c.agents {
         texte += &format!("- agent « {} » : {}\n", a.nom, a.consigne);
     }
-    for f in noms_des_flux(&c.flux, &livres::livres()) {
+    for f in noms_des_flux(&c.flux, &flux_de(modele)) {
         texte += &format!("- flux « {f} »\n");
     }
     texte
@@ -670,11 +700,12 @@ mod tests {
         sous.spawned_by = Some("a1".into());
         let mut vrai = ProjectAgent::new("h", Default::default());
         vrai.name = "Chef".into();
+        let modele = &projets::livres()[0];
         let c = Composition {
             flux: vec!["relire-avant-push".into(), "relire-avant-push".into()],
             ..Default::default()
         };
-        let mut flux = flux_neufs(&LoroDoc::new(), &c);
+        let mut flux = flux_neufs(&LoroDoc::new(), modele, &c);
         assert_eq!(flux.len(), 1);
         let agents = |f: &Flux| -> Vec<String> {
             let etapes = f.noeuds.iter();

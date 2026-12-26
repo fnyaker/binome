@@ -1328,10 +1328,14 @@ async fn the_interface_hears_of_each_change() {
 
 /// Un flux « avant l'envoi » d'une seule étape, en service.
 fn garde(b: &Banc, etape: serde_json::Value) {
+    quand(b, "avant_push", etape);
+}
+
+fn quand(b: &Banc, genre: &str, etape: serde_json::Value) {
     let flux = binome_flux::Flux::lire(&json!({
         "nom": "Garde",
         "noeuds": [
-            { "nom": "Départ", "sorte": "depart", "params": { "declencheurs": [{ "genre": "avant_push" }] } },
+            { "nom": "Départ", "sorte": "depart", "params": { "declencheurs": [{ "genre": genre }] } },
             etape,
         ],
         "liens": [{ "de": "Départ", "vers": etape["nom"] }],
@@ -1396,6 +1400,99 @@ async fn flows_judge_what_leaves_before_the_human() {
         .unwrap_err();
     assert!(e.contains("|Bob|"), "{e}");
     assert_eq!(b.git_dans(&distant, &["rev-parse", "main"]), avant);
+}
+
+/// Les récits des exécutions finies, la plus récente d'abord, dès qu'il y en a
+/// `n` ; et pas une de plus après un moment.
+async fn finies(b: &Banc, n: usize) -> Vec<Value> {
+    let lire = || -> Vec<Value> {
+        let recits = b.salle.recits_flux(None, 50).into_iter();
+        recits.map(|r| serde_json::to_value(r).unwrap()).collect()
+    };
+    for _ in 0..400 {
+        if lire().iter().filter(|r| r.get("duree").is_some()).count() >= n {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    let l = lire();
+    assert_eq!(l.len(), n, "{l:?}");
+    l
+}
+
+#[tokio::test]
+async fn a_commit_starts_the_flows_that_wait_for_it() {
+    let b = banc(false);
+    b.depot().await;
+    let dit = "{{ entree.agent }}|{{ entree.auteur }}|{{ entree.commit }}|{{ entree.titre }}|{{ entree.message }}|{{ entree.branche }}|{{ entree.fichiers }}|{{ entree.diff }}";
+    let etape = json!({ "nom": "Dit", "sorte": "resultat", "params": { "valeur": dit } });
+    quand(&b, "apres_commit", etape);
+    // Le temps que la salle guette : le premier commit, d'avant, ne compte pas.
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    let sortie = |r: &Value| r["sortie"].as_str().unwrap().to_string();
+
+    // L'humain, puis un agent, depuis Binome : une fois chacun.
+    b.ecrire("a.txt", "deux\n");
+    let id = b.commiter("Deux\n\nDétail", &["a.txt"]).await.unwrap();
+    let l = finies(&b, 1).await;
+    assert_eq!(
+        l[0]["origine"],
+        json!({ "genre": "apres_commit", "nom": "Deux" })
+    );
+    let s = sortie(&l[0]);
+    let court = b.git(&["rev-parse", "--short", &id]);
+    let debut = format!("|Ada L.|{court}|Deux|Deux\n\nDétail|main|");
+    assert!(s.starts_with(&debut), "{s}");
+    assert!(s.contains("a.txt") && s.contains("-un\n+deux"), "{s}");
+    b.ecrire("b.txt", "b\n");
+    let agent = json!({ "message": "Trois" });
+    let (_, rendu) = valider(&b, "autoriser", outils::commiter(&b.salle, "a2", &agent)).await;
+    rendu.unwrap();
+    assert!(sortie(&finies(&b, 2).await[0]).starts_with("Bob|Ada L.|"));
+
+    // Ce que le flux qui vient de finir a sans doute fait, ou qu'un agent fait
+    // pour un flux, ne lance rien.
+    b.git(&["commit", "-q", "--allow-empty", "-m", "Écho"]);
+    let sien = format!("{}x", crate::chat::flux::PREFIXE);
+    b.salle.apres_commit(&id, Some(&sien));
+    finies(&b, 2).await;
+
+    // Ailleurs : dans un terminal, le dernier d'une rafale.
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    b.git(&["commit", "-q", "--allow-empty", "-m", "Quatre"]);
+    b.git(&["commit", "-q", "--allow-empty", "-m", "Cinq"]);
+    let l = finies(&b, 3).await;
+    assert!(sortie(&l[0]).starts_with("|Autre|"), "{l:?}");
+    assert_eq!(l[0]["origine"]["nom"], "Cinq");
+    // Changer de branche n'est pas un commit.
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    b.git(&["checkout", "-q", "-b", "autre"]);
+    finies(&b, 3).await;
+}
+
+#[tokio::test]
+async fn a_repository_born_later_is_watched_too_and_a_broken_one_says_why() {
+    let b = banc(false);
+    b.identite();
+    let etape =
+        json!({ "nom": "Dit", "sorte": "resultat", "params": { "valeur": "{{ entree.titre }}" } });
+    quand(&b, "apres_commit", etape);
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    b.git(&["init", "-q", "-b", "main"]);
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    b.git(&["commit", "-q", "--allow-empty", "-m", "Premier"]);
+    assert_eq!(finies(&b, 1).await[0]["sortie"], "Premier");
+    // Un commit que Git ne connaît pas : dit dans le fil, rien ne part.
+    b.salle.apres_commit(&"d".repeat(40), None);
+    for _ in 0..200 {
+        if fil(&b).contains("ne sont pas partis") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(fil(&b).contains("« après un commit » ne sont pas partis"));
+    finies(&b, 1).await;
 }
 
 /// Le fil du projet, en JSON.

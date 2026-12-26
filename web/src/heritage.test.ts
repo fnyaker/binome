@@ -95,6 +95,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   flowMinutes: 60,
   flowDepth: 3,
   flowHistory: 50,
+  flowVersions: 30,
   captureShortcut: "Ctrl+Alt+C",
   ...patch,
 });
@@ -353,6 +354,7 @@ describe("héritage à trois niveaux", () => {
       { cle: "flowMinutes", libelle: "Durée d'un flux (minutes)", agent: false, sorte: "nombre", min: 1 },
       { cle: "flowDepth", libelle: "Flux lancés l'un par l'autre", agent: false, sorte: "nombre", min: 1 },
       { cle: "flowHistory", libelle: "Exécutions gardées par flux", agent: false, sorte: "nombre", min: 1 },
+      { cle: "flowVersions", libelle: "Versions gardées par flux", agent: false, sorte: "nombre", min: 1 },
     ]);
   });
 
@@ -364,7 +366,7 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 34);
+    expect(agentSeul.length).toBe(projet.length - 35);
     // C'est l'humain qui dépose.
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
@@ -441,6 +443,7 @@ describe("héritage à trois niveaux", () => {
       "flowMinutes",
       "flowDepth",
       "flowHistory",
+      "flowVersions",
     ]);
   });
 
@@ -579,6 +582,7 @@ describe("héritage à trois niveaux", () => {
         flowMinutes: 6,
         flowDepth: 7,
         flowHistory: 8,
+        flowVersions: 9,
       };
     expect(overridesOf(projet)).toEqual({
       relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" }, workspace: "copy",
@@ -586,7 +590,7 @@ describe("héritage à trois niveaux", () => {
       voiceEngine: "tool", voiceLanguage: "fr", voiceAutoSend: false, cardNetwork: "none", cardHistory: false,
       codeHistory: 0, reserveMinutes: 5, dropFolder: "medias", imageMaxMb: 2, imageMaxCount: 3, clipSeconds: 10, clipFrames: 6,
       previewFirst: false, previewTests: "after", previewPending: 2, testsGuard: false, defectMinutes: 0,
-      flowLimit: 4, flowStepMinutes: 5, flowMinutes: 6, flowDepth: 7, flowHistory: 8,
+      flowLimit: 4, flowStepMinutes: 5, flowMinutes: 6, flowDepth: 7, flowHistory: 8, flowVersions: 9,
     });
     expect(overridesOf({ approvals: {} })).toEqual({});
     expect(overridesOf({})).toEqual({});
