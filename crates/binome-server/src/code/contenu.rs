@@ -20,6 +20,8 @@ use super::lecture::{self, Lieu, situer, situer_dans, situer_pour_ecrire};
 use super::{Code, Echec, interdit, introuvable, invalide};
 use crate::cartes::fichiers::modele_de_vue;
 
+/// Au plus autant de feuilles d'un classeur lues en texte.
+const MAX_FEUILLES_LUES: usize = 20;
 /// Au plus autant de fichiers récents.
 const RECENTS: usize = 30;
 
@@ -64,7 +66,7 @@ const VUES: [(Vue, &[&str]); 9] = [
 
 impl Vue {
     /// D'après son nom, sa taille et son début.
-    pub(super) fn de(nom: &str, taille: u64, debut: &[u8]) -> Vue {
+    pub(crate) fn de(nom: &str, taille: u64, debut: &[u8]) -> Vue {
         let ext = nom.rsplit_once('.').map(|(_, e)| e.to_lowercase());
         let connue = VUES
             .iter()
@@ -345,6 +347,17 @@ impl Code {
             Corps::Octets(o) => classeur::lire(std::io::Cursor::new(o), c.taille, feuille, &BORNES),
             Corps::Fichier(f) => classeur::lire(f, c.taille, feuille, &BORNES),
         }
+    }
+
+    /// Les premières feuilles d'un classeur, en texte : `(nom, lignes)`.
+    pub(crate) fn feuilles_en_texte(&self, v: &Voulu) -> Result<Vec<(String, String)>, Echec> {
+        let premiere = self.classeur(v, "")?;
+        let noms = premiere.autres();
+        let mut out = vec![premiere.texte()];
+        for nom in noms.iter().take(MAX_FEUILLES_LUES - 1) {
+            out.push(self.classeur(v, nom)?.texte());
+        }
+        Ok(out)
     }
 
     /// Remplace un fichier par `octets`, s'il est encore celui que l'humain a

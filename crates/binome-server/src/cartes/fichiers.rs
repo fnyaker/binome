@@ -626,7 +626,9 @@ mod tests {
         let coffre = std::sync::Arc::new(crate::coffre::Coffre::new(std::sync::Arc::new(
             binome_store::coffre::TrousseauMemoire::default(),
         )));
-        Room::load(&store, &projet.id, &agents, mcp, coffre).unwrap()
+        let modeles = binome_voix::gestionnaire::Manager::new(Vec::new(), dir.to_path_buf());
+        let sens = std::sync::Arc::new(crate::connaissances::sens::MoteurSens::new(modeles));
+        Room::load(&store, &projet.id, &agents, mcp, coffre, sens).unwrap()
     }
 
     #[test]

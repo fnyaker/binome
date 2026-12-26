@@ -106,6 +106,61 @@ fn cite(m: &Value, fichier: &str) -> bool {
 }
 
 #[tokio::test]
+async fn the_index_shares_the_watch_of_the_cards() {
+    let b = Banc::new();
+    b.poser("src/a", "");
+    let dits: Arc<std::sync::Mutex<Vec<Option<Vec<String>>>>> = Arc::default();
+    let attendre_dit = async |voulu: Option<&str>| {
+        for _ in 0..300 {
+            let mut d = verrou(&dits);
+            let vu = d.iter().any(|f| match (f, voulu) {
+                (None, None) => true,
+                (Some(f), Some(v)) => f.iter().any(|f| f == v),
+                _ => false,
+            });
+            if vu {
+                d.clear();
+                return true;
+            }
+            drop(d);
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        false
+    };
+    let ici = Arc::clone(&dits);
+    b.code.suivre(Some(Arc::new(move |f| verrou(&ici).push(f))));
+    assert!(attendre_dit(None).await, "tout est à lire au départ");
+    b.poser("src/a", "neuf");
+    assert!(attendre_dit(Some("src/a")).await);
+    assert_eq!(
+        b.annonces(),
+        Vec::<Value>::new(),
+        "sans carte, rien ne s'affiche"
+    );
+    // Un dossier neuf, une règle : tout est à relire.
+    b.poser(".gitignore", "*.log\n");
+    assert!(attendre_dit(None).await);
+    // Une carte arrive : la même surveillance, et l'affichage.
+    let veille = |b: &Banc| verrou(&b.code.veille).is_some();
+    b.code.carte(true);
+    b.poser("src/a", "encore");
+    assert!(attendre_dit(Some("src/a")).await);
+    assert!(attendre(&b, |m| cite(m, "src/a")).await);
+    // La carte part, puis l'index : plus personne ne regarde.
+    b.code.carte(false);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(veille(&b));
+    b.code.suivre(None);
+    for _ in 0..300 {
+        if !veille(&b) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(!veille(&b));
+}
+
+#[tokio::test]
 async fn the_disk_is_followed_while_a_card_exists() {
     let b = Banc::new();
     b.poser("src/a", "");

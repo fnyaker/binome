@@ -78,6 +78,33 @@ impl Chat {
         super::code::lieux(&inner.store, &inner.agents, &inner.project_id, createur)
     }
 
+    /// Le programme `binome`, s'il est connu.
+    pub(crate) fn programme(&self) -> Option<std::path::PathBuf> {
+        self.inner.mcp.command()
+    }
+
+    /// Les secrets du projet ont été lus : ce qui se montre est masqué.
+    pub(crate) fn masque_pret(&self) -> bool {
+        let lu = &self.inner.masque_loaded;
+        lu.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// Les canaux privés du projet ; ceux d'un agent seulement, s'il est donné.
+    pub(crate) fn canaux_prives(&self, agent: Option<&str>) -> Vec<String> {
+        let canaux = self.inner.channels().into_iter();
+        canaux
+            .filter(|c| agent.is_none_or(|a| c.members.iter().any(|m| m == a)))
+            .map(|c| c.id)
+            .collect()
+    }
+
+    /// Les réglages effectifs d'un agent du projet.
+    pub(crate) fn effective_agent(&self, agent_id: &str) -> Option<binome_store::Effective> {
+        let project = self.project()?;
+        let agent = project.agents.iter().find(|a| a.id == agent_id)?;
+        Some(self.inner.effective(&project, Some(&agent.overrides)))
+    }
+
     /// Les projets et les réglages sur le disque.
     pub(crate) fn store(&self) -> &binome_store::Store {
         &self.inner.store

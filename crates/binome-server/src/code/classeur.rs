@@ -62,6 +62,29 @@ pub(crate) struct Classeur {
     tronque: bool,
 }
 
+impl Classeur {
+    /// Les feuilles qui ne sont pas celle-ci.
+    pub(super) fn autres(&self) -> Vec<String> {
+        let autres = self.feuilles.iter().filter(|f| **f != self.feuille);
+        autres.cloned().collect()
+    }
+
+    /// Le nom de la feuille et ses lignes, une par ligne de texte ; les
+    /// cellules vides ne se voient pas.
+    pub(super) fn texte(self) -> (String, String) {
+        let lignes = self.lignes.iter().filter_map(|l| {
+            let pleines: Vec<&str> = l
+                .iter()
+                .map(|c| c.trim())
+                .filter(|c| !c.is_empty())
+                .collect();
+            (!pleines.is_empty()).then(|| pleines.join(" | "))
+        });
+        let texte = lignes.collect::<Vec<_>>().join("\n");
+        (self.feuille, texte)
+    }
+}
+
 /// De quoi lire un classeur, du disque ou d'une version.
 pub(super) trait Source: Read + Seek {}
 impl<T: Read + Seek> Source for T {}
