@@ -839,6 +839,44 @@ mod tests {
         assert_eq!(a_voir(), None);
     }
 
+    #[tokio::test]
+    async fn what_ran_when_binome_closed_was_stopped() {
+        let d = tempfile::tempdir().unwrap();
+        let salle = salle(d.path());
+        let versions = [EtatTests::EnCours, EtatTests::Reussis].map(|etat| {
+            let mut v = version("v", None);
+            v.tests.etat = etat;
+            v
+        });
+        let store = salle.chat().store();
+        store
+            .garder_versions_montrees(&salle.id, &versions)
+            .unwrap();
+        let etats = salle.epreuves(|t| {
+            let v = t.versions().iter();
+            v.map(|v| (v.tests.etat, v.tests.raison.clone()))
+                .collect::<Vec<_>>()
+        });
+        let voulus = [
+            (EtatTests::Coupes, FERMEE.to_string()),
+            (EtatTests::Reussis, String::new()),
+        ];
+        assert_eq!(etats, voulus);
+    }
+
+    #[tokio::test]
+    async fn a_closed_project_tests_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        let salle = salle(d.path());
+        let refus = || {
+            let tests = salle.lancer_epreuve("v", None, false);
+            [tests, salle.eprouver("v")].map(Result::unwrap_err)
+        };
+        assert!(refus().iter().all(|r| r.contains("tester")), "ouvert");
+        salle.close("fermé");
+        assert_eq!(refus(), [super::super::ARCHIVE; 2]);
+    }
+
     /// Une exécution qui ne finit pas toute seule.
     fn sans_fin() -> Arc<Execution> {
         let d = serde_json::from_value(json!({ "commande": "x" })).unwrap();

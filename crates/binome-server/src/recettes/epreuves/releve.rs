@@ -106,5 +106,12 @@ mod tests {
             [&*profond, "src/b/test_b.py", "test_a.py"]
         );
         assert!(relever(&p.join("rien")).is_err());
+        // Au-delà du nombre de fichiers permis, on s'arrête.
+        let de = disque::ouvrir_dossier(&p.join("de"), "", false).unwrap();
+        for (deja, voulus) in [(FICHIERS_MAX - 1, 1), (FICHIERS_MAX, 0)] {
+            let (mut lus, mut vus) = (deja, Releves::new());
+            dossier(&de, "", 0, &mut lus, &mut vus).unwrap();
+            assert_eq!(vus.len(), voulus);
+        }
     }
 }
