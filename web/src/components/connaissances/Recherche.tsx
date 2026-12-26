@@ -80,11 +80,15 @@ export default function Recherche(props: {
     props.onVise();
   });
   // L'index a bougé : la même question se repose, sans bouger la liste sous la main.
-  onCleanup(
-    props.sync.surConnaissances(({ etat }) => {
-      const enMain = liste?.contains(document.activeElement) || liste?.matches(":hover");
-      if (pret() && etat.actif && !enMain && (etat.reste === 0 || trouves.liste.length === 0)) demander(0);
-    }),
+  createEffect(
+    on(
+      () => props.etat,
+      (etat) => {
+        const enMain = liste?.contains(document.activeElement) || liste?.matches(":hover");
+        if (pret() && !enMain && (etat.reste === 0 || trouves.liste.length === 0)) demander(0);
+      },
+      { defer: true },
+    ),
   );
 
   const [questions] = createResource(

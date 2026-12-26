@@ -23,6 +23,9 @@ const ONGLETS = [
   { id: "memoire", nom: "Mémoire" },
 ] as const;
 
+/** L'attente avant de redemander où en est l'index. */
+const RELIRE_MS = 2_000;
+
 export default function ConnaissancesVue(props: {
   sync: ProjectSync;
   id: string;
@@ -66,6 +69,12 @@ export default function ConnaissancesVue(props: {
       setEtat(m.etat);
     }),
   );
+  // Un travail fini aussitôt ne s'annonce pas : tant qu'il en reste, on redemande.
+  createEffect(() => {
+    if (!etat()?.reste || sync.status() !== "online") return;
+    const t = setTimeout(() => void lireEtat(), RELIRE_MS);
+    onCleanup(() => clearTimeout(t));
+  });
   const refaire = async () => {
     try {
       setEtat(await api.refaire());

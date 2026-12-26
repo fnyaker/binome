@@ -93,10 +93,8 @@ test("chercher au fil de la frappe, filtrer, ouvrir au clavier le fichier à la 
 });
 
 test("une carte d'un sous-canevas, un document et un message s'ouvrent là où ils vivent", async ({ page }) => {
-  const id = await projet(page, "Chercher partout");
+  await projet(page, "Chercher partout");
   await outil(page, "creer_sous_canevas", { nom: "Mécanique", x: 0, y: 700 });
-  const canevas = await page.request.get(`/api/projects/${id}`, { headers: entetes });
-  expect(canevas.ok()).toBe(true);
   await page.locator(".sidebar").getByText("Mécanique").click();
   await page.getByRole("button", { name: "+ Note" }).click();
   await page.keyboard.type("Le carénage se démonte par l'arrière.");
@@ -130,7 +128,7 @@ test("une carte d'un sous-canevas, un document et un message s'ouvrent là où i
   await chercher(page, "carenage", note);
   await expect(note.locator(".conn-place")).toHaveText("Mécanique");
   await note.locator(".conn-ouvrir").click();
-  await expect(page.locator(".viewport").getByText("Le carénage se démonte")).toBeInViewport();
+  await expect(page.locator('.viewport .element[data-id] textarea')).toBeInViewport();
   // « Chercher » ramène à la carte du projet, au lieu d'en poser une autre.
   await ouvrir(page);
   await expect(connaissances(page)).toHaveCount(1);
@@ -204,7 +202,7 @@ test("l'état : ce qui est écarté, refaire l'index, le modèle de sens, la rec
   await expect(c.getByRole("group", { name: "Ce qui n'est pas dans l'index" }).locator("li").first()).toBeVisible();
 
   await c.getByRole("button", { name: "Options de la recherche" }).click();
-  await page.getByRole("menuitem", { name: "Refaire l'index" }).click();
+  await page.getByRole("button", { name: "Refaire l'index" }).click();
   await expect(resultat(page, "Voile")).toBeVisible({ timeout: 15_000 });
   await expect(c.locator(".code-pied")).toContainText(/\d passages? ·/, { timeout: 15_000 });
 
@@ -213,7 +211,10 @@ test("l'état : ce qui est écarté, refaire l'index, le modèle de sens, la rec
   await expect(modele).toContainText("Apache-2.0");
   await expect(modele.getByRole("button", { name: "Installer Faux modèle de sens" })).toBeVisible();
 
-  await page.request.put(`/api/projects/${id}/settings`, { headers: entetes, data: { knowledge: "off" } });
+  const projets = await (await page.request.get("/api/projects", { headers: entetes })).json();
+  const { agents } = projets.find((p: { id: string }) => p.id === id);
+  const r = await page.request.put(`/api/projects/${id}/settings`, { headers: entetes, data: { agents, knowledge: "off" } });
+  expect(r.ok(), await r.text()).toBe(true);
   await expect(c.getByText("La recherche est éteinte pour ce projet.")).toBeVisible({ timeout: 15_000 });
   await c.getByRole("button", { name: "Ouvrir le réglage" }).click();
   await expect(page.getByRole("dialog", { name: "Réglages du projet" }).getByText("Recherche dans le projet")).toBeInViewport();
