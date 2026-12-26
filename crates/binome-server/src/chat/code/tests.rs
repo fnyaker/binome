@@ -21,6 +21,7 @@ fn cle(travail: &Path, conteneur: bool) -> SessionKey {
             path: "podman".into(),
         }),
         place: Place {
+            copie: None,
             workdir: travail.to_path_buf(),
             folders: vec![
                 dossier("Docs", "/pc/docs", None),

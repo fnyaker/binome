@@ -733,10 +733,14 @@ async fn engine_output(command: &AcpCommand) -> Result<String, String> {
         .stderr(Stdio::null())
         .kill_on_drop(true);
     let what = command.args.first().map_or("", String::as_str);
-    let output = child
-        .output()
+    let dire = |e: std::io::Error| format!("{} {what} : {e}", command.program.display());
+    // Une installation en cours du moteur ne fait pas échouer un arrêt.
+    let output = detect::spawn(child.stdout(Stdio::piped()))
         .await
-        .map_err(|e| format!("{} {what} : {e}", command.program.display()))?;
+        .map_err(dire)?
+        .wait_with_output()
+        .await
+        .map_err(dire)?;
     if !output.status.success() {
         return Err(format!(
             "{} {what} a échoué ({})",

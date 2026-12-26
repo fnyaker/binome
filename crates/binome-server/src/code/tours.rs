@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
-use binome_store::versions::{Auteur, Historique, Note, Nouvelle, Sorte, Trace};
+use binome_store::versions::{Auteur, Historique, Note, Nouvelle, Trace};
 use tokio::task::JoinHandle;
 
 use super::mesure::{self, Regard};
@@ -58,7 +58,7 @@ fn part(tours: &[Tour], chemin: &str, finit: Option<u64>) -> Part {
 }
 
 /// La première ligne d'une demande, pour nommer ce qu'elle a changé.
-fn titre(demande: &str) -> String {
+pub(super) fn titre(demande: &str) -> String {
     let ligne = demande.lines().map(str::trim).find(|l| !l.is_empty());
     let ligne = ligne.unwrap_or("Changements");
     match ligne.char_indices().nth(MAX_TITRE) {
@@ -238,6 +238,7 @@ impl Code {
         EnTour {
             code: Arc::clone(self),
             id,
+            en_copie: false,
             debut,
             parti: false,
             fini: false,
@@ -274,17 +275,37 @@ pub(super) fn dire(fait: Result<(), Echec>) {
 /// arrêté net), il se mesure quand même.
 pub(crate) struct EnTour {
     code: Arc<Code>,
+    /// 0 : un tour en copie, que [`Code`] ne suit pas.
     id: u64,
+    en_copie: bool,
     debut: Option<JoinHandle<()>>,
     /// L'agent a pu commencer à écrire.
     parti: bool,
     fini: bool,
 }
 
+impl Code {
+    /// Le tour d'un agent dans sa copie : rien n'est à mesurer dans le
+    /// projet, seule sa copie change.
+    pub(crate) fn commencer_en_copie(self: &Arc<Self>) -> EnTour {
+        EnTour {
+            code: Arc::clone(self),
+            id: 0,
+            en_copie: true,
+            debut: None,
+            parti: false,
+            fini: false,
+        }
+    }
+}
+
 impl EnTour {
     /// Attend (peu) la mesure du début, puis rend ce que l'humain a changé
     /// depuis le dernier tour de cet agent.
     pub(crate) async fn debut(&mut self, agent: &str) -> Vec<Note> {
+        if self.en_copie {
+            return Vec::new();
+        }
         let (debut, code, agent) = (self.debut.take(), Arc::clone(&self.code), agent.to_string());
         let lire = async move {
             if let Some(debut) = debut {
@@ -301,13 +322,16 @@ impl EnTour {
     /// À appeler juste avant d'envoyer la demande à l'agent : ce qui change
     /// désormais peut être de lui. `message` : l'id de sa réponse.
     pub(crate) fn partir(&mut self, message: &str) {
+        if self.en_copie {
+            return;
+        }
         if let Some(t) = verrou(&self.code.tours)
             .iter_mut()
             .find(|t| t.id == self.id)
         {
             t.message = Some(message.to_string());
         }
-        let depart = mesure::nanos(SystemTime::now()) - PAS;
+        let depart = mesure::nanos(SystemTime::now()).saturating_sub(PAS);
         self.code.depart.fetch_min(depart, Ordering::AcqRel);
         self.parti = true;
     }
@@ -328,6 +352,10 @@ impl EnTour {
         if std::mem::replace(&mut self.fini, true) {
             return None;
         }
+        if self.en_copie {
+            self.code.annoncer_copies();
+            return None;
+        }
         let (code, id) = (Arc::clone(&self.code), self.id);
         match tokio::runtime::Handle::try_current() {
             Ok(h) if self.parti => Some(h.spawn_blocking(move || code.terminer(id))),
@@ -344,11 +372,6 @@ impl Drop for EnTour {
     fn drop(&mut self) {
         self.lancer_la_fin();
     }
-}
-
-/// L'auteur est-il cet humain ?
-pub(super) fn est_humain(a: &Auteur, nom: &str) -> bool {
-    a.sorte == Sorte::Humain && a.nom == nom
 }
 
 #[cfg(test)]

@@ -36,10 +36,20 @@ fn a_batch_says_which_files_changed() {
     assert_eq!(lire(&[""]), (None, false));
     assert_eq!(lire(&["src"]), (Some(message(Some(&["src"]), false)), true));
     assert!(lire(&[".gitignore"]).1);
-    for g in [".git/HEAD", ".git/index", ".git/refs/heads/main"] {
+    for g in [
+        ".git/HEAD",
+        ".git/index",
+        ".git/refs/heads/main",
+        ".git/refs/heads/v1.2",
+    ] {
         assert_eq!(lire(&[g]), (Some(message(Some(&[]), true)), false), "{g}");
     }
-    for g in [".git/index.lock", ".git/objects/aa", ".git/HEADS"] {
+    for g in [
+        ".git/index.lock",
+        ".git/refs/heads/main.lock",
+        ".git/objects/aa",
+        ".git/HEADS",
+    ] {
         assert_eq!(lire(&[g]), (None, false), "{g}");
     }
     assert_eq!(lire(&[".git"]), (Some(message(Some(&[]), true)), true));

@@ -418,7 +418,7 @@ impl Room {
     /// déclenchement en cours) ; un refus est dit dans le fil.
     fn spawn_for(&self, o: &Observation, base: &str, mission: &str) {
         let chat = self.chat();
-        match chat.tool_spawn(&o.agent, base, None, Some(mission)) {
+        match chat.tool_spawn(&o.agent, base, None, Some(mission), None) {
             Ok(_) => {
                 let sub = chat.project().and_then(|p| {
                     p.agents

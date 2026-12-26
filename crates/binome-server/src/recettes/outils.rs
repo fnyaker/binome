@@ -12,7 +12,7 @@ use binome_store::apercus::VersionMontree;
 use serde_json::{Value, json};
 
 use super::execution::{Etat, Execution};
-use super::{RELANCES_MAX, api, capture};
+use super::{Ailleurs, RELANCES_MAX, api, capture};
 use crate::AppState;
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
 use crate::room::Room;
@@ -159,6 +159,9 @@ fn bilan(e: &Execution) -> String {
     match e.etat() {
         Etat::Preparation => format!("« {nom} » se prépare depuis {duree}."),
         Etat::EnCours => format!("« {nom} » est en cours depuis {duree}."),
+        Etat::Prete if e.ailleurs.is_some() => {
+            format!("« {nom} » répond, depuis ta copie : capturer_apercu te la montre.")
+        }
         Etat::Prete => format!("« {nom} » répond : l'humain la voit dans une carte Aperçu."),
         Etat::Reussie => format!("« {nom} » a réussi en {duree}."),
         Etat::Echouee => match e.code() {
@@ -179,9 +182,14 @@ pub(super) fn rapport(e: &Execution) -> String {
     format!("{}\n\n{resume}", bilan(e))
 }
 
-fn lister(room: &Room) -> Result<String, String> {
-    let Some(r) = room.recettes()? else {
-        let p = room.proposer_recettes()?;
+/// Le nom sous lequel tourne la recette `nom` d'un agent.
+pub(crate) fn cle(ailleurs: Option<&Ailleurs>, nom: &str) -> String {
+    ailleurs.map_or(nom.to_string(), |a| a.cle(nom))
+}
+
+fn lister(room: &Room, ailleurs: Option<&Ailleurs>) -> Result<String, String> {
+    let Some(r) = room.recettes_dans(ailleurs)? else {
+        let p = room.proposer_recettes_dans(ailleurs)?;
         if p.recettes.is_empty() {
             return Ok(format!(
                 "Pas encore de recettes, et rien de connu dans le projet. Écris {FICHIER}, par exemple :\n{}",
@@ -207,7 +215,7 @@ fn lister(room: &Room) -> Result<String, String> {
                 &d.description
             };
             let etat = room
-                .derniere_execution(nom)
+                .derniere_execution(&cle(ailleurs, nom))
                 .map(|e| format!(" — {}", bilan(&e)))
                 .unwrap_or_default();
             format!("- {nom}{sorte} : {texte}{etat}")
@@ -216,13 +224,23 @@ fn lister(room: &Room) -> Result<String, String> {
     Ok(lignes.join("\n"))
 }
 
-async fn lancer(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
+async fn lancer(
+    room: &Room,
+    agent: &str,
+    ailleurs: Option<&Ailleurs>,
+    args: &Value,
+) -> Result<String, String> {
     let nom = text_arg(args, "nom")?;
     let attendre = num_arg(args, "attendre")?.unwrap_or(ATTENTE);
     if !(0.0..=ATTENTE_MAX).contains(&attendre) {
         return Err(format!("« attendre » va de 0 à {ATTENTE_MAX} secondes."));
     }
-    let recettes = room.recettes()?.ok_or_else(|| {
+    if ailleurs.is_some() && nom == DEPLOYER {
+        return Err(
+            "« deployer » part du projet, pas de ta copie : rends d'abord ton travail avec rendre_copie.".into(),
+        );
+    }
+    let recettes = room.recettes_dans(ailleurs)?.ok_or_else(|| {
         format!("Le projet n'a pas de recettes : écris {FICHIER} (voir lister_recettes).")
     })?;
     let commande = &recettes.trouver(nom)?.commande;
@@ -244,10 +262,10 @@ async fn lancer(room: &Room, agent: &str, args: &Value) -> Result<String, String
             .await?;
     }
     // Le fichier a pu changer pendant que l'humain lisait la demande.
-    if room.recettes()?.as_ref() != Some(&recettes) {
+    if room.recettes_dans(ailleurs)?.as_ref() != Some(&recettes) {
         return Err("Les recettes ont changé entre-temps : relance-la.".into());
     }
-    let mut e = room.lancer_recette(nom, Some(agent))?;
+    let mut e = room.lancer_recette_dans(nom, Some(agent), ailleurs)?;
     let fin = Instant::now() + Duration::from_secs_f64(attendre);
     for _ in 0..=RELANCES_MAX {
         let reste = fin.saturating_duration_since(Instant::now());
@@ -256,7 +274,7 @@ async fn lancer(room: &Room, agent: &str, args: &Value) -> Result<String, String
         }
         // Un fichier changé pendant qu'elle démarrait : la suivante l'a
         // remplacée, c'est elle qui compte.
-        match room.derniere_execution(nom) {
+        match room.derniere_execution(&e.recette) {
             Some(d) if d.id != e.id => e = d,
             _ => return Ok(rapport(&e)),
         }
@@ -267,8 +285,8 @@ async fn lancer(room: &Room, agent: &str, args: &Value) -> Result<String, String
     ))
 }
 
-fn lire_journal(room: &Room, args: &Value) -> Result<String, String> {
-    let nom = text_arg(args, "recette")?;
+fn lire_journal(room: &Room, ailleurs: Option<&Ailleurs>, args: &Value) -> Result<String, String> {
+    let nom = &cle(ailleurs, text_arg(args, "recette")?);
     let filtre = opt_text_arg(args, "filtre")?;
     let lignes = num_arg(args, "lignes")?.map_or(LIGNES, |n| (n as usize).clamp(1, LIGNES_MAX));
     let e = room
@@ -328,8 +346,13 @@ pub(super) async fn photographier(
     })
 }
 
-async fn capturer(s: &AppState, room: &Room, args: &Value) -> Result<Rendu, String> {
-    let nom = opt_text_arg(args, "recette")?.unwrap_or(MONTRER);
+async fn capturer(
+    s: &AppState,
+    room: &Room,
+    ailleurs: Option<&Ailleurs>,
+    args: &Value,
+) -> Result<Rendu, String> {
+    let nom = &cle(ailleurs, opt_text_arg(args, "recette")?.unwrap_or(MONTRER));
     let chemin = page(opt_text_arg(args, "chemin")?)?;
     let voulue = opt_text_arg(args, "taille")?.unwrap_or("pc");
     let pose =
@@ -393,12 +416,14 @@ pub(crate) async fn call(
     nom: &str,
     args: &Value,
 ) -> Option<Result<Rendu, String>> {
+    let ailleurs = room.ailleurs(agent);
+    let ailleurs = ailleurs.as_ref();
     let texte = match nom {
-        "lister_recettes" => lister(room),
-        "lancer_recette" => lancer(room, agent, args).await,
-        "lire_journal" => lire_journal(room, args),
+        "lister_recettes" => lister(room, ailleurs),
+        "lancer_recette" => lancer(room, agent, ailleurs, args).await,
+        "lire_journal" => lire_journal(room, ailleurs, args),
         "arreter_recette" => text_arg(args, "nom").map(|nom| {
-            if room.arreter_recette(nom) {
+            if room.arreter_recette(&cle(ailleurs, nom)) {
                 format!("« {nom} » s'arrête.")
             } else {
                 format!("« {nom} » ne tournait pas.")
@@ -413,7 +438,7 @@ pub(crate) async fn call(
             }),
         "tester_version" => room.tester_version(agent).await,
         "noter_bug" => room.noter_bug(args),
-        "capturer_apercu" => return Some(capturer(s, room, args).await),
+        "capturer_apercu" => return Some(capturer(s, room, ailleurs, args).await),
         _ => return None,
     };
     Some(texte.map(Rendu::from))
@@ -439,5 +464,24 @@ mod tests {
         for faux in ["http://x", "@evil.example/", "/a b", "/a\n", ""] {
             assert!(page(Some(faux)).is_err(), "{faux}");
         }
+    }
+
+    #[test]
+    fn an_agent_knows_who_sees_its_application() {
+        let d: binome_core::recettes::Recette =
+            serde_json::from_value(json!({ "commande": "x" })).unwrap();
+        let dit = |ailleurs| {
+            let e = Execution::nouvelle("a", d.clone(), None, ailleurs);
+            e.finir(Etat::Prete, None);
+            bilan(&e)
+        };
+        assert_eq!(
+            dit(Some("/copie".into())),
+            "« a » répond, depuis ta copie : capturer_apercu te la montre."
+        );
+        assert_eq!(
+            dit(None),
+            "« a » répond : l'humain la voit dans une carte Aperçu."
+        );
     }
 }

@@ -120,9 +120,7 @@ impl Arbre {
 
 /// Un nom qu'un [`Chemin`](binome_core::fichiers::Chemin) sait écrire.
 fn est_nom(nom: &str) -> bool {
-    ![".", ".."].contains(&nom)
-        && nom.trim() == nom
-        && !nom.contains(|c: char| c == '\\' || c.is_control())
+    nom.trim() == nom && !nom.contains(|c: char| c == '\\' || c.is_control())
 }
 
 /// Les noms d'un dossier ouvert, triés ; ceux que Binome ne sait pas écrire
@@ -130,7 +128,13 @@ fn est_nom(nom: &str) -> bool {
 fn noms(ici: &OwnedFd) -> io::Result<Vec<String>> {
     let mut out: Vec<String> = rustix::fs::Dir::read_from(ici)?
         .filter_map(Result::ok)
-        .filter_map(|e| e.file_name().to_str().ok().map(String::from))
+        .filter_map(|e| {
+            // Le dossier lui-même et celui qui le contient : jamais parcourus.
+            if matches!(e.file_name().to_bytes(), b"." | b"..") {
+                return None;
+            }
+            e.file_name().to_str().ok().map(String::from)
+        })
         .filter(|n| est_nom(n))
         .collect();
     out.sort();
@@ -144,6 +148,8 @@ pub(crate) struct Arbre {
     pub(crate) fichiers: BTreeMap<String, Fiche>,
     /// Les dossiers, celui du départ compris.
     pub(crate) dossiers: Vec<String>,
+    /// Les liens, jamais suivis.
+    pub(crate) liens: Vec<String>,
     /// Tout n'a pas été vu.
     pub(crate) tronque: bool,
 }
@@ -219,6 +225,7 @@ fn descendre(
                 }
             }
             FileType::Directory => arbre.tronque = true,
+            FileType::Symlink => arbre.liens.push(chemin),
             _ => {}
         }
     }
@@ -462,6 +469,8 @@ mod tests {
         symlink(dehors.path().join("secret"), d.path().join("lien")).unwrap();
         symlink("..", d.path().join("a/boucle")).unwrap();
         assert_eq!(vus(&d, ""), ["a/b/c", "d"]);
+        let a = parcourir(d.path(), "").unwrap();
+        assert_eq!(a.liens, ["a/boucle", "a/trou", "lien"]);
         assert!(parcourir(d.path(), "a/trou").is_err());
         assert!(parcourir(d.path(), "absent").is_err());
         let compte = |max: usize| {

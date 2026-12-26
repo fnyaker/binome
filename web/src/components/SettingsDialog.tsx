@@ -3,7 +3,7 @@ import { For, Match, Show, Switch, createResource, createSignal } from "solid-js
 import { CardNetwork, Settings, api, localActor, setLocalName } from "../api";
 import { MODES_RESEAU_CARTES } from "../cartes/droits";
 import { errorText } from "../dossiers";
-import { DEPARTS_TESTS, MODES_APPROBATION } from "../heritage";
+import { DEPARTS_TESTS, DOSSIERS_DE_TRAVAIL, MODES_APPROBATION } from "../heritage";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "../reseau";
 import { rubriquesApplication } from "../rubriques";
 import { APPROVAL_KINDS, REGLAGES_CHANGES } from "../securite";
@@ -140,6 +140,19 @@ export default function SettingsDialog(props: { onClose: () => void }) {
         <Ligne nom="Consigne des agents" aide={AIDE_CONSIGNE} large>
           {(l) => (
             <ChampConsigne {...l} valeur={s().agentGuidance} onChange={(agentGuidance) => save({ ...s(), agentGuidance })} />
+          )}
+        </Ligne>
+        <Ligne
+          nom="Dossier de travail des agents"
+          aide="Dans sa copie, un agent ne gêne ni les autres ni toi : son travail revient dans le projet quand tu l'acceptes, depuis la carte Code."
+        >
+          {(l) => (
+            <Choix
+              {...l}
+              valeur={s().workspace}
+              options={DOSSIERS_DE_TRAVAIL}
+              onChange={(v) => save({ ...s(), workspace: v as Settings["workspace"] })}
+            />
           )}
         </Ligne>
         <Ligne nom="Échanges entre agents avant pause">

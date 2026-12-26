@@ -217,3 +217,16 @@ async fn mener(room: &Room, agent: &str, regle: &Regle, envoi: &Envoi) -> Result
         envoi.vers()
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_push_nobody_waits_for_is_stopped() {
+        let travail = tokio::spawn(std::future::pending::<()>());
+        drop(Arreter(travail.abort_handle()));
+        let fin = tokio::time::timeout(Duration::from_secs(5), travail).await;
+        assert!(fin.expect("arrêtée").unwrap_err().is_cancelled());
+    }
+}

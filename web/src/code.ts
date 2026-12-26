@@ -104,6 +104,8 @@ export interface EvenementCode {
   versions: boolean;
   git: boolean;
   propositions: boolean;
+  /** Une copie de travail a changé ; absent : non. */
+  copies?: boolean;
 }
 
 // ---- La carte ---------------------------------------------------------------

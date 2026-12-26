@@ -29,6 +29,10 @@ interface Branches {
   parler: () => void;
   /** Le réglage « Versions des fichiers » est à zéro. */
   sansHistorique: () => boolean;
+  /** Ce projet donne sa copie à chaque agent (docs/copies.md). */
+  enCopie: () => boolean;
+  /** Ouvre les réglages du projet sur celui-ci. */
+  regler: (reglage: string) => void;
 }
 
 function creerLiaison() {
@@ -45,6 +49,8 @@ function creerLiaison() {
     citer: (item: ContextItem) => branches?.citer(item),
     parler: () => branches?.parler(),
     sansHistorique: () => branches?.sansHistorique() ?? false,
+    enCopie: () => branches?.enCopie() ?? false,
+    regler: (reglage: string) => branches?.regler(reglage),
   };
 }
 
@@ -58,7 +64,7 @@ export function liaisonDe(sync: ProjectSync) {
 
 /** Ce que montrait une carte Code, gardé par ce navigateur. */
 export interface VueCode {
-  onglet: "fichiers" | "changements" | "git";
+  onglet: "fichiers" | "changements" | "copies" | "git";
   chemin: string | null;
   suivre: boolean;
   /** Les dossiers dépliés. */

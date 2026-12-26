@@ -172,6 +172,13 @@ fn sous(dossier: &Path, brut: &str) -> Option<String> {
 /// Écrit les fichiers qu'un outil cite comme le projet les nomme, et les
 /// retient pour savoir à qui revient ce qui change pendant ce tour.
 pub(super) fn suivre(mut event: Event, cle: &SessionKey, tour: &EnTour) -> Event {
+    if let Event::Activity(Activity::Tool { files, .. }) = &mut event
+        && cle.place.copie.is_some()
+    {
+        // Ce sont les fichiers de sa copie, pas ceux du projet.
+        files.clear();
+        return event;
+    }
     if let Event::Activity(Activity::Tool {
         files, category, ..
     }) = &mut event

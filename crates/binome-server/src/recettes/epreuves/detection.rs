@@ -331,7 +331,7 @@ impl Essai {
 
     /// Lance les tests sur la copie abîmée : voient-ils le défaut ?
     async fn vu(&self, me: &Weak<Room>, fichier: &str) -> Result<bool, String> {
-        let e = Execution::ailleurs(
+        let e = Execution::nouvelle(
             TESTER,
             self.recette.sur(&[fichier.to_string()]),
             Some(&self.agent),

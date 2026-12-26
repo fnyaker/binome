@@ -332,6 +332,20 @@ fn the_measure_gives_back_just_enough() {
 }
 
 #[test]
+fn as_many_files_of_the_measure_leave_as_needed() {
+    let (_d, h) = ouvrir();
+    for (i, n) in [(1, 3000), (2, 2500), (3, 500)] {
+        mesure(&h, &format!("m{i}"), &bruit(i, n));
+    }
+    h.purger(2000).unwrap();
+    let place = h.place().unwrap();
+    assert!(
+        (500..1000).contains(&place),
+        "le plus petit reste : {place}"
+    );
+}
+
+#[test]
 fn a_measure_within_its_half_stays_whole() {
     let (_d, h) = ouvrir();
     let place = mesure(&h, "m", &bruit(9, 1000));

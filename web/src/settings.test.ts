@@ -26,6 +26,7 @@ const settings = (): Settings => ({
   observationDelay: 1000,
   busRate: 50,
   agentGuidance: "",
+  workspace: "shared",
   voiceEngine: "binome",
   voiceModel: "auto",
   voiceLanguage: "auto",

@@ -7,7 +7,12 @@ use super::securite::app_approval;
 use super::*;
 
 impl Env {
-    async fn code_api(&self, methode: &str, reste: &str, corps: Option<Value>) -> (u16, String) {
+    pub(super) async fn code_api(
+        &self,
+        methode: &str,
+        reste: &str,
+        corps: Option<Value>,
+    ) -> (u16, String) {
         let url = format!(
             "http://{}/api/projects/{}/code/{reste}",
             self.host, self.project
@@ -22,14 +27,14 @@ impl Env {
         (r.status().as_u16(), r.text().await.unwrap())
     }
 
-    async fn code_get(&self, reste: &str) -> Value {
+    pub(super) async fn code_get(&self, reste: &str) -> Value {
         let (statut, corps) = self.code_api("GET", reste, None).await;
         assert_eq!(statut, 200, "{reste} : {corps}");
         json_de(&corps)
     }
 
     /// Les versions, la plus récente d'abord : « auteur : titre [fichiers] ».
-    async fn versions(&self) -> Vec<String> {
+    pub(super) async fn versions(&self) -> Vec<String> {
         let v = self.code_get("versions").await;
         let mot = |v: &Value| v.as_str().unwrap().to_string();
         v.as_array()
@@ -60,12 +65,17 @@ impl Env {
             .collect()
     }
 
-    fn lu(&self, chemin: &str) -> Option<String> {
+    pub(super) fn lu(&self, chemin: &str) -> Option<String> {
         std::fs::read_to_string(self.travail().join(chemin)).ok()
     }
 
     /// Attend un message de l'agent dans cet état ; rend ce message.
-    async fn tour_fini(&self, c: &mut Client, agent: &'static str, statut: &'static str) -> Value {
+    pub(super) async fn tour_fini(
+        &self,
+        c: &mut Client,
+        agent: &'static str,
+        statut: &'static str,
+    ) -> Value {
         c.expect("la fin du tour", is_message(agent, statut)).await["message"].clone()
     }
 }
@@ -373,6 +383,13 @@ async fn undoing_from_the_preview_puts_the_files_back() {
     let h = e.history().await;
     let dit = texts(&h, "Maître").pop().unwrap();
     assert!(dit.contains("annule ton dernier changement"), "{dit}");
+    // Un avis favorable laisse tout en place.
+    c.say("code:ecrit version.txt 3").await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
+    c.send(json!({ "type": "avis", "recette": "montrer", "choix": "bon", "texte": "" }))
+        .await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
+    assert_eq!(e.lu("version.txt").unwrap(), "3");
 }
 
 #[tokio::test]

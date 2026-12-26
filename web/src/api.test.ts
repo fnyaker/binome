@@ -164,6 +164,7 @@ describe("réglages et suppression", () => {
       observationDelay: 1000,
       busRate: 50,
       agentGuidance: "",
+      workspace: "shared",
       voiceEngine: "binome",
       voiceModel: "auto",
       voiceLanguage: "auto",

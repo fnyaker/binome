@@ -51,7 +51,7 @@ export type Theme = "system" | "encre" | "papier";
 
 /** Les catégories d'actions d'agent qui demandent l'accord de l'humain
  * (voir `docs/securite.md`). */
-export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "network" | "flow" | "card";
+export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "network" | "flow" | "card" | "merge";
 /** Demander à chaque fois, la première fois, ou jamais. */
 export type ApprovalMode = "ask" | "first" | "auto";
 /** Limite d'une ressource d'un conteneur : défaut prudent, aucune, ou une
@@ -65,6 +65,9 @@ export type NetworkMode = "allowlist" | "blocklist" | "unlimited";
 /** Navigateur des agents : aucun, selon les règles du réseau (le plus sûr,
  * par défaut), ou tout Internet (voir `docs/navigateur.md`). */
 export type BrowserAccess = "off" | "rules" | "open";
+
+/** Dans le dossier du projet (par défaut), ou dans sa propre copie. */
+export type Workspace = "shared" | "copy";
 
 /** Qui transcrit la voix : Binome (modèle local), l'outil de dictée du PC,
  * ou personne (pas de micro). Voir `docs/voix.md`. */
@@ -101,6 +104,7 @@ export interface Overrides {
   busRate?: number | null;
   /** La façon de travailler donnée aux agents ; vide : celle de Binome. */
   agentGuidance?: string | null;
+  workspace?: Workspace | null;
   /** Voix : projet seulement. */
   voiceEngine?: VoiceEngine | null;
   voiceModel?: string | null;
@@ -324,6 +328,8 @@ export interface Settings {
   busRate: number;
   /** La façon de travailler donnée aux agents ; vide : celle de Binome (docs/conversation.md). */
   agentGuidance: string;
+  /** Où travaille un agent (docs/copies.md). */
+  workspace: Workspace;
   /** Qui transcrit la voix. */
   voiceEngine: VoiceEngine;
   /** `auto` : le premier modèle installé. */

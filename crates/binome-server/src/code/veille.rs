@@ -88,6 +88,7 @@ fn lire_lot(racines: &Racines, lot: &[PathBuf]) -> (Option<ServerMsg>, bool) {
         versions: false,
         git,
         propositions: false,
+        copies: false,
     });
     (message, regler)
 }
@@ -100,7 +101,7 @@ impl Code {
         }
     }
 
-    pub(crate) fn a_une_carte(&self) -> bool {
+    fn a_une_carte(&self) -> bool {
         self.carte.load(Ordering::Acquire)
     }
 

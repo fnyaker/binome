@@ -127,8 +127,8 @@ impl Chat {
         recettes: &Recettes,
         recette: &Recette,
         agent: Option<&str>,
+        ailleurs: Option<&std::path::Path>,
         etape: impl Fn(&str),
-        ailleurs: Option<PathBuf>,
     ) -> Result<Lancement, String> {
         let inner = &self.inner;
         let (project, _, effective) = self.droits(agent)?;
@@ -139,8 +139,12 @@ impl Chat {
             .map_err(|e| format!("Réglages illisibles : {e}"))?;
         let values = inner.project_secrets(&settings, &project).await?;
         let secrets = inner.received_secrets(&settings, &project, appelant, values);
-        let (travail, dossiers) = self.lieux_carte(agent)?;
-        let travail = ailleurs.unwrap_or(travail);
+        let (mut travail, mut dossiers) = self.lieux_carte(agent)?;
+        if let Some(copie) = ailleurs {
+            // Comme pour son agent : les dossiers partagés s'y lisent.
+            travail = copie.to_path_buf();
+            dossiers.iter_mut().for_each(|c| c.folder.write = false);
+        }
         std::fs::create_dir_all(&travail)
             .map_err(|e| format!("Dossier de travail inutilisable : {e}."))?;
         let moteur = self.moteur_des_recettes(agent).await?;

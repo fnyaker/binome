@@ -29,6 +29,8 @@ mod code;
 mod coffre;
 #[path = "chat/connexion.rs"]
 mod connexion;
+#[path = "chat/copies.rs"]
+mod copies;
 
 #[path = "chat/acces.rs"]
 mod acces;

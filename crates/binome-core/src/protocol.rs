@@ -163,10 +163,12 @@ pub enum ApprovalKind {
     /// Écriture d'une carte hors d'elle-même (`binome.canevas.modifier`,
     /// voir `docs/cartes.md`).
     Card,
+    /// Le travail d'un agent passe de sa copie au projet (`docs/copies.md`).
+    Merge,
 }
 
 impl ApprovalKind {
-    pub const ALL: [ApprovalKind; 7] = [
+    pub const ALL: [ApprovalKind; 8] = [
         ApprovalKind::Permission,
         ApprovalKind::Delete,
         ApprovalKind::Commit,
@@ -174,6 +176,7 @@ impl ApprovalKind {
         ApprovalKind::Network,
         ApprovalKind::Flow,
         ApprovalKind::Card,
+        ApprovalKind::Merge,
     ];
 }
 
@@ -309,6 +312,9 @@ pub enum ServerMsg {
         versions: bool,
         git: bool,
         propositions: bool,
+        /// Les copies de travail des agents (`docs/copies.md`).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        copies: bool,
     },
     /// Les exécutions de flux qui ont changé (voir `docs/flux.md`) ; `complet` :
     /// toutes celles à connaître, à la connexion. Leur forme appartient au
@@ -728,12 +734,18 @@ mod tests {
             versions: true,
             git: false,
             propositions: false,
+            copies: false,
         };
         assert_eq!(
             json(&msg(Some(vec!["a.rs".into()]))),
             serde_json::json!({ "type": "code", "fichiers": ["a.rs"], "versions": true, "git": false, "propositions": false })
         );
         assert!(json(&msg(None))["fichiers"].is_null());
+        let copies = parse(
+            r#"{ "type": "code", "fichiers": [], "versions": false, "git": false, "propositions": false, "copies": true }"#,
+        );
+        let lu: ServerMsg = serde_json::from_value(copies.clone()).unwrap();
+        assert_eq!(json(&lu), copies);
     }
 
     #[test]
