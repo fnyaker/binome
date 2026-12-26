@@ -275,6 +275,12 @@ test("dans la barre latérale, l'ordre ne bouge pas et supprimer prévient", asy
   const noms = page.locator(".tree li button.link");
   const ordre = ["Canevas principal", "Étape 2", "Étape 10", "Zinc"];
   await expect(noms).toHaveText(ordre);
+  // Une seconde page le lit du moteur : recharger avant qu'il ait tout reçu
+  // perdrait les dernières lettres, sur une machine lente.
+  const autre = await page.context().newPage();
+  await autre.goto(`${page.url().split("#")[0]}#token=e2e`);
+  await expect(autre.locator(".tree li button.link")).toHaveText(ordre);
+  await autre.close();
   await page.reload();
   await expect(noms).toHaveText(ordre);
 

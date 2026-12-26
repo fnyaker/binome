@@ -374,7 +374,7 @@ fn chercher(racines: &Racines, q: &str, casse: bool, fin: Instant) -> Result<Tro
             if out.lignes.len() > MAX_TROUVES {
                 continue;
             }
-            if Instant::now() > fin {
+            if fin.saturating_duration_since(Instant::now()).is_zero() {
                 out.tronque = true;
                 return Ok(out);
             }
@@ -389,7 +389,7 @@ fn chercher(racines: &Racines, q: &str, casse: bool, fin: Instant) -> Result<Tro
             let lignes = texte.lines().enumerate();
             let trouvees = lignes.filter(|(_, l)| plier(l).contains(&q));
             // Une de plus que permis, pour savoir s'il en reste.
-            let place = MAX_TROUVES + 1 - out.lignes.len();
+            let place = (MAX_TROUVES + 1).saturating_sub(out.lignes.len());
             out.lignes.extend(trouvees.take(place).map(|(n, l)| Ligne {
                 chemin: chemin.clone(),
                 ligne: n + 1,

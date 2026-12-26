@@ -64,8 +64,9 @@ pub(super) async fn config_globale(pc: &Pc, motif: &str) -> Vec<(String, String)
         motif,
     ]);
     match executer(c, &[], None, SORTIE_MAX, DELAI).await {
-        Ok(s) if s.bonne() => super::lecture::config(&s.sortie),
-        _ => Vec::new(),
+        // Un Git qui échoue, ou qui ne trouve rien, n'écrit rien ici.
+        Ok(s) => super::lecture::config(&s.sortie),
+        Err(_) => Vec::new(),
     }
 }
 

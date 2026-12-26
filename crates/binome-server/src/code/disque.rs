@@ -14,7 +14,7 @@ use rustix::fs::{AtFlags, FileType, Mode, OFlags, RenameFlags, Stat};
 const EN_COURS: &str = ".binome-en-cours-";
 
 /// Deux fichiers se comparent par morceaux de cette taille.
-const MORCEAU: usize = 64 * 1024;
+const MORCEAU: usize = 65_536;
 
 /// Un fichier en train d'être écrit par Binome : personne n'a à le voir.
 pub(crate) fn est_en_cours(nom: &str) -> bool {
@@ -207,12 +207,12 @@ fn est_executable(m: Mode) -> bool {
 /// Ces droits, avec ou sans « exécutable » : pour ceux qui peuvent lire.
 fn avec_execution(m: Mode, executable: bool) -> Mode {
     let lecture = m.as_raw_mode() & 0o444;
-    let sans = m.as_raw_mode() & 0o666;
-    Mode::from_raw_mode(if executable {
-        sans | lecture >> 2
+    let sans = Mode::from_raw_mode(m.as_raw_mode() & 0o666);
+    if executable {
+        sans.union(Mode::from_raw_mode(lecture >> 2))
     } else {
         sans
-    })
+    }
 }
 
 /// Ce qu'il y a à la place d'un fichier.
@@ -264,15 +264,14 @@ pub(crate) fn pareils(a: &Path, b: &Path, relatif: &str) -> io::Result<bool> {
         return Ok(false);
     }
     let (mut x, mut y) = (vec![0; MORCEAU], vec![0; MORCEAU]);
-    loop {
+    // Bornée par la taille : un fichier qui grossit pendant ce temps finit aussi.
+    for _ in (0..s.st_size).step_by(MORCEAU) {
         let n = plein(&mut f, &mut x)?;
         if n != plein(&mut g, &mut y)? || x[..n] != y[..n] {
             return Ok(false);
         }
-        if n < MORCEAU {
-            return Ok(true);
-        }
     }
+    Ok(true)
 }
 
 /// Remplit `tampon` tant qu'il reste de quoi lire.
@@ -553,5 +552,29 @@ mod tests {
         copier_lien(r, vers.path(), "lien").unwrap();
         assert!(!vers.path().join("lien").is_symlink());
         assert!(copier_lien(r, vers.path(), "absent").is_err());
+    }
+
+    #[test]
+    fn big_files_are_compared_to_their_end() {
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mut texte = vec![b'x'; MORCEAU + 1];
+        std::fs::write(a.path().join("f"), &texte).unwrap();
+        std::fs::write(b.path().join("f"), &texte).unwrap();
+        assert!(pareils(a.path(), b.path(), "f").unwrap());
+        texte[MORCEAU] = b'y';
+        std::fs::write(b.path().join("f"), &texte).unwrap();
+        assert!(!pareils(a.path(), b.path(), "f").unwrap());
+        // Deux fichiers vides aussi.
+        std::fs::write(a.path().join("f"), "").unwrap();
+        std::fs::write(b.path().join("f"), "").unwrap();
+        assert!(pareils(a.path(), b.path(), "f").unwrap());
+    }
+
+    #[test]
+    fn a_disk_error_is_not_a_missing_file() {
+        let d = tempfile::tempdir().unwrap();
+        let long = "x".repeat(300);
+        assert!(copier(d.path(), d.path(), &long).is_err());
+        assert!(!copier(d.path(), d.path(), "rien").unwrap());
     }
 }

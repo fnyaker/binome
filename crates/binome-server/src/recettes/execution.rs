@@ -244,7 +244,7 @@ impl Execution {
             .filter(|_| voulu && self.etat() != Etat::Arretee)
     }
 
-    fn finir(&self, etat: Etat, code: Option<i32>) {
+    pub(super) fn finir(&self, etat: Etat, code: Option<i32>) {
         {
             let mut v = self.vie.lock().unwrap();
             v.code = code;

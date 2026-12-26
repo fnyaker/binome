@@ -406,4 +406,23 @@ mod tests {
             assert!(page(Some(faux)).is_err(), "{faux}");
         }
     }
+
+    #[test]
+    fn an_agent_knows_who_sees_its_application() {
+        let d: binome_core::recettes::Recette =
+            serde_json::from_value(json!({ "commande": "x" })).unwrap();
+        let dit = |ailleurs| {
+            let e = Execution::nouvelle("a", d.clone(), None, ailleurs);
+            e.finir(Etat::Prete, None);
+            bilan(&e)
+        };
+        assert_eq!(
+            dit(Some("/copie".into())),
+            "« a » répond, depuis ta copie : capturer_apercu te la montre."
+        );
+        assert_eq!(
+            dit(None),
+            "« a » répond : l'humain la voit dans une carte Aperçu."
+        );
+    }
 }

@@ -590,3 +590,26 @@ fn a_long_list_of_files_is_cut() {
         "1, 2, 3, 4, 5, 6, 7, 8, 9, 10… et 2 de plus"
     );
 }
+
+#[test]
+fn a_copy_never_leaves_its_folder() {
+    let b = Banc::new();
+    for cle in ["", "..", "a/b", "../a", "a b"] {
+        assert!(b.code.place(cle).is_err(), "{cle:?}");
+    }
+    assert!(b.code.place("a_1-B").is_ok());
+}
+
+#[test]
+fn a_file_is_not_put_under_a_file_of_the_human() {
+    let b = Banc::new();
+    b.preparer();
+    b.ecrire_copie("a", "a\n");
+    b.ecrire_copie("neuf/b", "b\n");
+    b.poser("neuf", "à moi\n");
+    let (statut, texte) = refus(b.reprendre(None));
+    assert_eq!(statut, 409, "{texte}");
+    assert!(texte.contains("depuis : neuf/b. Mets"), "{texte}");
+    assert_eq!(b.lire("neuf").unwrap(), "à moi\n");
+    assert_eq!(b.lire("a"), None, "rien n'est écrit");
+}

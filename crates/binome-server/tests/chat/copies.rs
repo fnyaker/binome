@@ -47,6 +47,8 @@ async fn an_agent_in_its_copy_gives_its_work_back_once_accepted() {
     e.ecrire_fichier("a.txt", "un\n");
     let mut c = e.join("Maître").await;
     c.say("code:ecrit a.txt deux\\n\necrit b.txt b\\n").await;
+    let prepare = c.expect("la copie", is_state("a1", "starting")).await;
+    assert_eq!(prepare["detail"], "Préparation de sa copie de travail…");
     let fait = e.tour_fini(&mut c, "Assistant", "done").await;
     assert_eq!(e.lu("a.txt").unwrap(), "un\n");
     assert_eq!(e.lu("b.txt"), None);
@@ -72,6 +74,22 @@ async fn an_agent_in_its_copy_gives_its_work_back_once_accepted() {
             { "chemin": "b.txt", "genre": "cree", "plus": 1, "moins": 0, "garde": true }
         ])
     );
+    // Ce qui n'agit que sur le projet n'est pas proposé, ni accepté.
+    let outils = async |agent: &str| -> Vec<String> {
+        let demande = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+        let tous = e.rpc(agent, demande).await["result"]["tools"].clone();
+        let noms = tous.as_array().unwrap().iter();
+        noms.map(|t| t["name"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let hors_copie = ["commiter", "pousser", "demander_avis"];
+    let en_copie = ["etat_copie", "mettre_a_jour_copie", "rendre_copie"];
+    let mut attendus = outils("a2").await;
+    assert!(hors_copie.iter().all(|n| attendus.contains(&n.to_string())));
+    attendus.retain(|n| !hors_copie.contains(&n.as_str()));
+    attendus.extend(en_copie.map(String::from));
+    assert_eq!(outils("a1").await, attendus);
+
     let etat = e.ok("a1", "etat_copie", json!({})).await;
     assert!(etat.starts_with("Changé dans ta copie :\n- a.txt (modifié, +1 −1)"));
 
@@ -316,4 +334,58 @@ async fn recipes_run_in_the_copy_beside_those_of_the_project() {
         .fails("a1", "lancer_recette", json!({ "nom": "deployer" }))
         .await;
     assert!(refus.contains("part du projet"), "{refus}");
+}
+
+#[tokio::test]
+async fn what_runs_in_a_copy_stops_with_it() {
+    let e = sur_le_pc().await;
+    let mut agents = un_en_copie();
+    agents[1]["workspace"] = json!("copy");
+    e.set_agents(agents.clone()).await;
+    let recettes =
+        r#"{ "version": 1, "recettes": { "tester": { "commande": "touch parti; sleep 300" } } }"#;
+    e.ecrire_fichier(".binome/recettes.json", recettes);
+    let copies = e.data.path().join(&e.project).join("copies");
+    let lancer = |agent: &'static str| e.ok(agent, "lancer_recette", json!({ "nom": "tester" }));
+    let partie = async |agent: &str| {
+        let temoin = copies.join(agent).join("travail/parti");
+        for _ in 0..400 {
+            if temoin.exists() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        panic!("la recette de {agent} n'est pas partie");
+    };
+    let mut c = e.join("Maître").await;
+    c.say("code:ecrit a copie\\n").await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
+    c.say("@Critique code:ecrit a copie\\n").await;
+    e.tour_fini(&mut c, "Critique", "done").await;
+    e.au_repos().await;
+
+    // Le premier quitte sa copie : ce qu'il y lançait s'arrête, et rien d'autre.
+    let mut autre = std::pin::pin!(lancer("a2"));
+    let suite = async {
+        let (dit, ()) = tokio::join!(lancer("a1"), async {
+            partie("a1").await;
+            partie("a2").await;
+            agents[0]["workspace"] = json!("shared");
+            e.set_agents(agents.clone()).await;
+        });
+        dit
+    };
+    let dit = tokio::select! {
+        dit = suite => dit,
+        dit = &mut autre => panic!("l'autre s'est arrêtée : {dit}"),
+    };
+    assert!(dit.contains("a été arrêtée"), "{dit}");
+    // Un arrêt de trop finirait presque en même temps : lui laisser le temps.
+    let ensuite = tokio::time::timeout(Duration::from_secs(1), &mut autre).await;
+    assert!(ensuite.is_err(), "l'autre s'est arrêtée : {ensuite:?}");
+
+    // Une copie effacée arrête aussi ce qui y tourne.
+    let (dit, fait) = tokio::join!(autre, e.code_api("DELETE", "copies/a2", Some(json!({}))));
+    assert_eq!(fait.0, 204, "{}", fait.1);
+    assert!(dit.contains("a été arrêtée"), "{dit}");
 }
