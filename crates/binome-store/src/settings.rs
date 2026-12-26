@@ -394,6 +394,9 @@ pub struct Settings {
     /// Les agents montrent une première version avant d'écrire tous les tests
     /// (voir `docs/apercu.md` § 6).
     pub preview_first: bool,
+    /// Des tests retirés ou changés attendent l'accord de l'humain (voir
+    /// `docs/qualite.md`).
+    pub tests_guard: bool,
     /// Quand partent les tests complets d'une version montrée.
     pub preview_tests: PreviewTests,
     /// Versions montrées que l'humain n'a pas encore vues, au plus.
@@ -552,6 +555,7 @@ impl Default for Settings {
             flow_depth: crate::heritage::FLOW_DEPTH.defaut,
             flow_history: crate::heritage::FLOW_HISTORY.defaut,
             preview_first: true,
+            tests_guard: true,
             preview_tests: PreviewTests::Now,
             preview_pending: crate::heritage::PREVIEW_PENDING.defaut,
             capture_shortcut: DEFAULT_CAPTURE_SHORTCUT.into(),

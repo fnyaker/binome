@@ -583,3 +583,197 @@ async fn the_human_keeps_one_of_the_variants() {
     e.attendre_versions("rejetées", |v| v[0]["variantes"][1]["choisie"] == false)
         .await;
 }
+
+impl Env {
+    async fn qualite(&self) -> Value {
+        let url = format!("http://{}/api/projects/{}/qualite", self.host, self.project);
+        let r = http().get(url).header("x-binome-token", TOKEN).send().await;
+        r.unwrap().json().await.unwrap()
+    }
+
+    /// Des tests qui n'attendent pas : ils sortent avec le code de `sort`.
+    fn recette_courte(&self, code: &str) {
+        self.recettes(json!({
+            "montrer": { "commande": "exec node appli.js", "serveur": true, "recharge": "main" },
+            "tester": { "commande": "exit $(cat ../../sort)" },
+        }));
+        self.sort(code);
+    }
+
+    /// Hors du dossier de travail : le code testé ne change pas.
+    fn sort(&self, code: &str) {
+        std::fs::write(self.data.path().join("sort"), code).unwrap();
+    }
+}
+
+const TEST_PY: &str =
+    "def test_total():\n    assert total() == 12\n\ndef test_creux():\n    total()\n";
+
+#[tokio::test]
+async fn tests_cannot_disappear_without_the_human() {
+    let e = sur_le_pc().await;
+    e.montree().await;
+    e.recette_courte("0");
+    e.ecrire_fichier("test_total.py", TEST_PY);
+    let mut c = e.join("Maître").await;
+    e.ok("a1", "demander_avis", json!({})).await;
+    let v = e.attendre_tests("reussis").await;
+    assert_eq!(v[0]["nombre"], 2);
+    assert_eq!(v[0]["creux"], json!(["test_total.py : def test_creux()"]));
+    assert_eq!(v[0]["reculs"], json!([]));
+    c.send(avis("bon")).await;
+    e.attendre_versions("bonne", |v| v[0]["avis"]["choix"] == "bon")
+        .await;
+
+    // La valeur attendue change : les tests passent, mais l'humain doit le voir.
+    e.ecrire_fichier("test_total.py", &TEST_PY.replace("12", "13"));
+    e.ok("a1", "demander_avis", json!({})).await;
+    let v = e.attendre_tests("reussis").await;
+    assert_eq!(
+        v[0]["reculs"],
+        json!([{ "fichier": "test_total.py", "tests": [], "ecartes": [],
+                 "verifications": ["assert total() == 12"] }])
+    );
+    e.wait_history("l'agent le sait", |h| {
+        texts(h, "Binome").iter().any(|t| {
+            t.contains("retirés ou changés")
+                && t.contains(
+                    "test_total.py : vérification retirée ou changée : assert total() == 12",
+                )
+        })
+    })
+    .await;
+    let refus = e.fails("a1", "pousser", json!({})).await;
+    assert!(refus.contains("l'humain doit l'accepter"), "{refus}");
+    c.send(avis("bon")).await;
+    e.wait_history("pas encore prête", |h| {
+        texts(h, "Maître")
+            .iter()
+            .any(|t| t.contains("attends que je l'aie accepté"))
+    })
+    .await;
+    let id = v[0]["id"].as_str().unwrap().to_string();
+    let accepter = format!("{id}/accepter");
+    assert_eq!(e.api_apercus("POST", &accepter).await.0, 204);
+    assert_eq!(e.api_apercus("POST", &accepter).await.0, 409);
+    e.wait_history("prête", |h| {
+        texts(h, "Binome")
+            .iter()
+            .any(|t| t.contains("L'humain accepte ce qui a changé"))
+    })
+    .await;
+    // Accepté : c'est la nouvelle référence.
+    e.ok("a1", "demander_avis", json!({})).await;
+    assert_eq!(e.montrees()[0]["reculs"], json!([]));
+
+    // Sans garde, rien n'est demandé.
+    e.regler_apercu(|s| s.tests_guard = false);
+    e.ecrire_fichier("test_total.py", "");
+    e.ok("a1", "demander_avis", json!({})).await;
+    let v = e.montrees();
+    assert_eq!((&v[0]["reculs"], &v[0]["nombre"]), (&json!([]), &json!(0)));
+}
+
+#[tokio::test]
+async fn a_test_that_changes_its_mind_on_the_same_code_is_told() {
+    let e = sur_le_pc().await;
+    e.montree().await;
+    e.recette_courte("1");
+    e.ok("a1", "demander_avis", json!({})).await;
+    let mesures = async |n: usize| {
+        for _ in 0..200 {
+            let q = e.qualite().await;
+            let l = q["mesures"].as_array().unwrap().clone();
+            if l.len() == n {
+                return l;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("{n} mesures attendues");
+    };
+    mesures(1).await;
+    // Réussit sans que le code change ; puis pareil ; puis le code change ;
+    // puis réussit et échoue encore sur ce nouveau code.
+    for (i, (code, version)) in [("0", "1"), ("0", "1"), ("1", "2"), ("0", "2"), ("1", "2")]
+        .into_iter()
+        .enumerate()
+    {
+        e.sort(code);
+        if i == 2 {
+            e.ecrire_fichier("version.txt", version);
+        }
+        e.ok("a1", "tester_version", json!({})).await;
+        mesures(i + 2).await;
+    }
+    let l = mesures(6).await;
+    let vus: Vec<_> = l.iter().map(|m| (&m["etat"], &m["instable"])).collect();
+    let (oui, non) = (json!("reussis"), json!("echoues"));
+    assert_eq!(
+        vus,
+        [
+            (&non, &json!(false)),
+            (&oui, &json!(true)),
+            (&oui, &json!(false)),
+            (&non, &json!(false)),
+            (&oui, &json!(true)),
+            (&non, &json!(true)),
+        ]
+    );
+    assert_eq!(e.montrees()[0]["tests"]["instables"], true);
+    e.wait_history("instable", |h| {
+        texts(h, "Binome").iter().any(|t| {
+            t.starts_with("Ces mêmes tests ont donné un autre résultat") && t.contains("ont échoué")
+        })
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_reported_bug_first_becomes_a_failing_test() {
+    let e = sur_le_pc().await;
+    e.montree().await;
+    e.recette_courte("0");
+    let bon = json!({ "test": "test_total.py", "genre": "limites" });
+    let refus = e.fails("a1", "noter_bug", bon.clone()).await;
+    assert!(refus.contains("n'a pas signalé de bug"), "{refus}");
+    e.ok("a1", "demander_avis", json!({})).await;
+    let mut c = e.join("Maître").await;
+    let mut faux = avis("changer");
+    faux["texte"] = json!(" Le total est faux. ");
+    faux["bug"] = json!(true);
+    c.send(faux).await;
+    e.wait_history("le test d'abord", |h| {
+        texts(h, "Maître").iter().any(|t| {
+            t.contains("C'est un bug : écris d'abord un test qui échoue")
+                && t.ends_with("Le total est faux.")
+        })
+    })
+    .await;
+    let q = e.qualite().await;
+    assert_eq!(q["bugs"][0]["resume"], "Le total est faux.");
+    assert_eq!(q["bugs"][0]["genre"], "inconnu");
+    for faux in [
+        json!({ "test": "t", "genre": "inconnu" }),
+        json!({ "test": "t" }),
+        json!({ "test": " ", "genre": "autre" }),
+        json!({ "genre": "autre" }),
+    ] {
+        e.fails("a1", "noter_bug", faux).await;
+    }
+    e.ok("a1", "noter_bug", bon.clone()).await;
+    let mut autre = bon;
+    autre["resume"] = json!("Un autre");
+    e.ok("a1", "noter_bug", autre).await;
+    let q = e.qualite().await;
+    let bugs = q["bugs"].as_array().unwrap();
+    let vus: Vec<_> = bugs.iter().map(|b| (&b["resume"], &b["test"])).collect();
+    let test = json!("test_total.py");
+    assert_eq!(
+        vus,
+        [
+            (&json!("Le total est faux."), &test),
+            (&json!("Un autre"), &test)
+        ]
+    );
+    assert_eq!(bugs[0]["genre"], "limites");
+}

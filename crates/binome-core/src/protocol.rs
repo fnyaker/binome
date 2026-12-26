@@ -114,6 +114,9 @@ pub enum ClientMsg {
         /// La variante qu'il garde, quand l'agent en montrait plusieurs.
         #[serde(default)]
         variante: Option<String>,
+        /// Ce qui ne va pas est un bug, que les tests ont laissé passer.
+        #[serde(default)]
+        bug: bool,
     },
 }
 
@@ -655,7 +658,7 @@ mod tests {
                 .unwrap();
         assert!(matches!(
             m,
-            ClientMsg::Avis { ref recette, choix: ChoixAvis::Changer, ref texte, ref images, variante: None }
+            ClientMsg::Avis { ref recette, choix: ChoixAvis::Changer, ref texte, ref images, variante: None, bug: false }
                 if recette == "montrer" && texte.is_empty() && images.is_empty()
         ));
     }

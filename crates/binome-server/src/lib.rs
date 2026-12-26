@@ -552,6 +552,14 @@ pub fn router(state: AppState) -> Router {
             post(recettes::epreuves::api::tester),
         )
         .route(
+            "/api/projects/{id}/apercus/{version}/accepter",
+            post(recettes::epreuves::api::accepter),
+        )
+        .route(
+            "/api/projects/{id}/qualite",
+            get(recettes::epreuves::api::qualite),
+        )
+        .route(
             "/api/projects/{id}/apercus/{version}/journal",
             get(recettes::epreuves::api::journal),
         )

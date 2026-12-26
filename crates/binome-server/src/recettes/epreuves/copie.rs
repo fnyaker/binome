@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 use std::ffi::{CStr, CString};
 use std::fs::File;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::os::fd::OwnedFd;
 use std::path::Path;
@@ -32,7 +33,7 @@ const REFAITS: [&str; 6] = [
 const MARQUE_CACHE: &str = "CACHEDIR.TAG";
 const PROFONDEUR_MAX: usize = 64;
 /// Aucun lien n'est suivi, aucun descripteur ne passe aux programmes lancés.
-const SANS_SUIVRE: OFlags = OFlags::NOFOLLOW.union(OFlags::CLOEXEC);
+pub(super) const SANS_SUIVRE: OFlags = OFlags::NOFOLLOW.union(OFlags::CLOEXEC);
 /// Le nom d'un fichier en cours de copie.
 const TEMPORAIRE: &CStr = c".binome-en-cours-copie";
 
@@ -49,18 +50,22 @@ pub(super) const BORNES: Bornes = Bornes {
 };
 
 struct Copie<'a> {
+    /// Ce que valent les noms, tailles et dates de tout ce qui est copié.
+    empreinte: DefaultHasher,
     reste: Bornes,
     arret: &'a AtomicBool,
 }
 
-/// Rend `cible` pareille à `source`. Une erreur est un texte pour l'humain.
+/// Rend `cible` pareille à `source`, et une empreinte : la même deux fois, le
+/// code n'a pas changé. Une erreur est un texte pour l'humain.
 pub(super) fn figer(
     source: &Path,
     cible: &Path,
     bornes: Bornes,
     arret: &AtomicBool,
-) -> Result<(), String> {
+) -> Result<u64, String> {
     let mut c = Copie {
+        empreinte: DefaultHasher::new(),
         reste: bornes,
         arret,
     };
@@ -68,7 +73,8 @@ pub(super) fn figer(
         .and_then(|()| {
             let de = disque::ouvrir_dossier(source, "", false)?;
             let vers = disque::ouvrir_dossier(cible, "", false)?;
-            c.dossier(&de, &vers, 0)
+            c.dossier(&de, &vers, 0)?;
+            Ok(c.empreinte.finish())
         })
         .map_err(|e| format!("La copie du dossier de travail a échoué : {e}."))
 }
@@ -81,7 +87,7 @@ fn etat(ici: &OwnedFd, nom: &CStr) -> io::Result<Option<Stat>> {
     }
 }
 
-fn entrees(ici: &OwnedFd) -> io::Result<BTreeMap<CString, Stat>> {
+pub(super) fn entrees(ici: &OwnedFd) -> io::Result<BTreeMap<CString, Stat>> {
     let mut out = BTreeMap::new();
     for e in rustix::fs::Dir::read_from(ici)? {
         let nom = e?.file_name().to_owned();
@@ -100,7 +106,7 @@ fn est_dossier(s: &Stat) -> bool {
     disque::sorte(s) == FileType::Directory
 }
 
-fn ouvrir(ici: &OwnedFd, nom: &CStr) -> io::Result<OwnedFd> {
+pub(super) fn ouvrir(ici: &OwnedFd, nom: &CStr) -> io::Result<OwnedFd> {
     Ok(rustix::fs::openat(
         ici,
         nom,
@@ -110,7 +116,7 @@ fn ouvrir(ici: &OwnedFd, nom: &CStr) -> io::Result<OwnedFd> {
 }
 
 /// Un dossier que les outils refont.
-fn refait(ici: &OwnedFd, nom: &CStr, s: &Stat) -> io::Result<bool> {
+pub(super) fn refait(ici: &OwnedFd, nom: &CStr, s: &Stat) -> io::Result<bool> {
     if !est_dossier(s) {
         return Ok(false);
     }
@@ -165,6 +171,11 @@ impl Copie<'_> {
         for (nom, s) in &voulues {
             if nom.to_str().is_ok_and(disque::est_en_cours) || refait(de, nom, s)? {
                 continue;
+            }
+            (profondeur, nom).hash(&mut self.empreinte);
+            // Un dossier change de date quand un outil y range un cache.
+            if !est_dossier(s) {
+                (s.st_size, s.st_mtime, s.st_mtime_nsec).hash(&mut self.empreinte);
             }
             let mut deja = la.remove(nom);
             let sorte = disque::sorte(s);
@@ -274,7 +285,7 @@ mod tests {
             fs::read_to_string(self.d.path().join(chemin)).ok()
         }
 
-        fn essayer(&self, bornes: Bornes) -> Result<(), String> {
+        fn essayer(&self, bornes: Bornes) -> Result<u64, String> {
             let p = self.d.path();
             figer(
                 &p.join("de"),
@@ -284,8 +295,8 @@ mod tests {
             )
         }
 
-        fn figer(&self) {
-            self.essayer(BORNES).unwrap();
+        fn figer(&self) -> u64 {
+            self.essayer(BORNES).unwrap()
         }
     }
 
@@ -333,8 +344,19 @@ mod tests {
     fn an_unchanged_file_is_not_copied_again() {
         let b = Banc::neuf();
         b.poser("de/a", "un");
-        b.figer();
+        let empreinte = b.figer();
         let ino = || b.d.path().join("a/vers/a").metadata().unwrap().ino();
+        let avant = ino();
+        assert_eq!(b.figer(), empreinte);
+        assert_eq!(ino(), avant);
+        // Ce que les outils refont ne change pas le code ; un fichier de plus, si.
+        b.poser("de/target/CACHEDIR.TAG", "");
+        b.poser("de/src/x", "x");
+        let empreinte = b.figer();
+        fs::create_dir(b.d.path().join("de/src/.git")).unwrap();
+        assert_eq!(b.figer(), empreinte);
+        b.poser("de/z", "");
+        assert_ne!(b.figer(), empreinte);
         let avant = ino();
         b.figer();
         assert_eq!(ino(), avant);
@@ -413,7 +435,7 @@ mod tests {
             entrees: 2,
             octets: 8,
         };
-        assert_eq!(b.essayer(juste), Ok(()));
+        assert!(b.essayer(juste).is_ok());
         for trop in [
             Bornes {
                 entrees: 1,
@@ -444,7 +466,7 @@ mod tests {
         // Des dossiers sans fin ne font pas déborder la pile.
         let profond = |n: usize| "d/".repeat(n);
         b.poser(&format!("de/{}f", profond(PROFONDEUR_MAX)), "x");
-        assert_eq!(b.essayer(BORNES), Ok(()));
+        assert!(b.essayer(BORNES).is_ok());
         b.poser(&format!("de/{}f", profond(PROFONDEUR_MAX + 1)), "x");
         assert!(b.essayer(BORNES).unwrap_err().contains("imbriqués"));
     }

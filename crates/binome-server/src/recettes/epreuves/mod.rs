@@ -5,18 +5,24 @@
 
 pub(crate) mod api;
 mod copie;
+mod qualite;
+mod releve;
 
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
 use binome_core::Actor;
+use binome_core::essais::Releves;
 use binome_core::protocol::{ApprovalKind, ChoixAvis, ServerMsg};
 use binome_core::recettes::{MONTRER, Recette, Recettes, TESTER};
 use binome_store::Store;
 use binome_store::apercus::{AvisRendu, EtatTests, MAX_VERSIONS, Tests, Variante, VersionMontree};
 use binome_store::settings::PreviewTests;
 
+use super::avis::Reponse;
 use super::execution::{self, Etat, Execution};
 use crate::chat::now_rfc3339;
 use crate::room::{ENGINE_CONN, Room};
@@ -31,6 +37,7 @@ pub(crate) fn dossier_copie(store: &Store, projet: &str) -> PathBuf {
 pub(super) struct Epreuves {
     table: Mutex<Table>,
     annonce: Mutex<()>,
+    qualite: Mutex<()>,
     /// Une copie, donc une épreuve à la fois : la suivante attend que la
     /// précédente ait tout arrêté.
     copie: Arc<tokio::sync::Mutex<()>>,
@@ -43,6 +50,10 @@ struct Table {
     course: Option<Course>,
     /// Les derniers tests lancés, pour leur journal.
     derniers: Option<(String, Arc<Execution>)>,
+    /// Les tests du projet, lus pour la version de cet id.
+    releve: Option<(String, Releves)>,
+    /// Ce qu'ont donné les tests sur un code donné, par son empreinte.
+    passages: HashMap<u64, bool>,
 }
 
 /// Les tests d'une version, de la copie à la fin.
@@ -50,6 +61,8 @@ struct Course {
     version: String,
     arret: Arc<AtomicBool>,
     execution: Option<Arc<Execution>>,
+    /// Celle du code et de la commande, une fois la copie faite.
+    empreinte: Option<u64>,
     /// L'agent qui les a demandés lui-même : il veut savoir s'ils réussissent.
     prevenir: bool,
 }
@@ -127,8 +140,13 @@ fn echec(v: &VersionMontree) -> String {
     } else {
         "L'humain regarde peut-être encore cette version"
     };
+    let instables = if v.tests.instables {
+        format!("{}\n\n", qualite::INSTABLES)
+    } else {
+        String::new()
+    };
     format!(
-        "Les tests complets de la version montrée ont échoué (recette « {TESTER} », sur une copie figée du code). {suite} : corrige sans changer ce qu'il voit, sans retirer ni affaiblir un test, puis relance-les avec tester_version. Si l'aspect doit changer, montre une nouvelle version avec demander_avis.\n\n{}",
+        "{instables}Les tests complets de la version montrée ont échoué (recette « {TESTER} », sur une copie figée du code). {suite} : corrige sans changer ce qu'il voit, sans retirer ni affaiblir un test, puis relance-les avec tester_version. Si l'aspect doit changer, montre une nouvelle version avec demander_avis.\n\n{}",
         v.tests.resume
     )
 }
@@ -218,6 +236,10 @@ impl Room {
             tests: Tests::default(),
             image: false,
             variantes,
+            reculs: Vec::new(),
+            reculs_vus: false,
+            creux: Vec::new(),
+            nombre: 0,
         };
         let id = version.id.clone();
         let a_choisir = !version.variantes.is_empty();
@@ -227,6 +249,9 @@ impl Room {
             t.montrer(version, limite);
             t.en_attente().len()
         });
+        if !a_choisir {
+            self.relever_tests(&id).await;
+        }
         let tests = match quand_tester {
             // Le code va changer : seule la variante gardée se testera.
             _ if a_choisir => {
@@ -356,6 +381,7 @@ impl Room {
                 version: id.into(),
                 arret: Arc::clone(&arret),
                 execution: None,
+                empreinte: None,
                 prevenir,
             });
             Ok::<(), String>(())
@@ -397,19 +423,27 @@ impl Room {
                 v.tests.duree = Some(e.duree().as_secs_f64());
                 v.tests.resume = e.resume();
             }
-            Some((v.clone(), c.prevenir))
+            let mut v = v.clone();
+            if let Some(empreinte) = c.empreinte {
+                v.tests.instables = t.passer(empreinte, v.tests.etat);
+                t.trouver(&c.version)?.tests.instables = v.tests.instables;
+            }
+            Some((v, c.prevenir))
         });
         let Some((v, prevenir)) = fini else {
             return;
         };
+        self.mesurer(&v);
         let texte = match v.tests.etat {
             EtatTests::Echoues => echec(&v),
+            EtatTests::Reussis if v.reculs_a_voir() => qualite::reculs(&v),
             EtatTests::Reussis if est_bonne(&v) => {
                 "Les tests complets ont réussi et l'humain a trouvé cette version bonne : elle est prête à commiter.".into()
             }
             EtatTests::Reussis if prevenir => {
                 "Les tests complets de la version montrée ont réussi. L'avis de l'humain manque encore.".into()
             }
+            EtatTests::Reussis if v.tests.instables => qualite::INSTABLES.into(),
             EtatTests::Absents if prevenir => {
                 format!("Les tests complets n'ont pas pu partir : {raison}")
             }
@@ -426,9 +460,14 @@ impl Room {
     pub(super) async fn juger_versions(
         &self,
         recette: &str,
-        (choix, variante): (ChoixAvis, Option<&str>),
+        reponse: Reponse<'_>,
         texte: &str,
     ) -> String {
+        let Reponse {
+            choix,
+            variante,
+            bug,
+        } = reponse;
         let avis = AvisRendu {
             choix: mot(choix).into(),
             texte: texte.trim().into(),
@@ -461,12 +500,16 @@ impl Room {
             return String::new();
         };
         if rejet {
-            return if coupes || flux {
-                " Les tests qui tournaient sur cette version sont arrêtés.".into()
-            } else {
-                String::new()
-            };
+            let mut suite = String::new();
+            if coupes || flux {
+                suite.push_str(" Les tests qui tournaient sur cette version sont arrêtés.");
+            }
+            if bug {
+                suite.push_str(self.noter_echappe(texte));
+            }
+            return suite;
         }
+        self.connaitre_tests();
         if let Some(x) = v.variantes.iter().find(|x| x.choisie) {
             self.reprendre_image(&v.id, &x.id);
             return format!(
@@ -479,6 +522,9 @@ impl Room {
             etat => etat,
         };
         let suite = match etat {
+            EtatTests::Reussis if v.reculs_a_voir() => {
+                " Les tests complets ont réussi, mais il en manque ou ils ont changé : attends que je l'aie accepté dans la carte."
+            }
             EtatTests::Reussis => " Les tests complets ont réussi : elle est prête à commiter.",
             EtatTests::EnCours => {
                 " Les tests complets tournent encore : attends leur résultat avant de commiter, il t'arrivera ici."
@@ -538,6 +584,7 @@ impl Room {
                 return Err("La recette a changé entre-temps : relance.".into());
             }
         }
+        self.relever_tests(&v.id).await;
         self.lancer_epreuve(&v.id, Some(agent), true)?;
         Ok("Les tests complets repartent sur une copie figée du code actuel. Finis ton tour : tu seras prévenu du résultat.".into())
     }
@@ -556,6 +603,7 @@ impl Room {
         match v.tests.etat {
             EtatTests::EnCours => Err("Les tests complets de la dernière version montrée tournent encore : attends leur résultat, il t'arrivera dans le fil.".into()),
             EtatTests::Echoues => Err("Les tests complets de la dernière version montrée ont échoué : corrige, puis relance-les avec tester_version.".into()),
+            _ if v.reculs_a_voir() => Err("Des tests ont été retirés ou changés depuis la dernière bonne version : l'humain doit l'accepter dans la carte Aperçu, ou remets-les.".into()),
             EtatTests::Reussis if est_bonne(&v) => Ok(None),
             _ if v.avis.is_none() => Ok(Some("Tu n'as pas encore donné ton avis sur la dernière version montrée.")),
             _ if !est_bonne(&v) => Ok(Some("Tu as rejeté la dernière version montrée.")),
@@ -603,7 +651,10 @@ impl Depart {
         let copie = tokio::task::spawn_blocking(move || {
             copie::figer(&source, &vers, copie::BORNES, &arret)
         });
-        copie.await.map_err(|e| e.to_string())??;
+        let code = copie.await.map_err(|e| e.to_string())??;
+        let mut empreinte = DefaultHasher::new();
+        (code, &self.recette.commande).hash(&mut empreinte);
+        let empreinte = empreinte.finish();
         let e = Execution::ailleurs(
             TESTER,
             self.recette.clone(),
@@ -617,7 +668,12 @@ impl Depart {
                     .course
                     .as_mut()
                     .filter(|c| Arc::ptr_eq(&c.arret, &self.arret));
-                let tient = c.map(|c| c.execution = Some(Arc::clone(&e))).is_some();
+                let tient = c
+                    .map(|c| {
+                        c.execution = Some(Arc::clone(&e));
+                        c.empreinte = Some(empreinte);
+                    })
+                    .is_some();
                 if tient {
                     t.derniers = Some((self.version.clone(), Arc::clone(&e)));
                 }

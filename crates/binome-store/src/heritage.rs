@@ -257,6 +257,8 @@ pub struct Overrides {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview_first: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tests_guard: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview_tests: Option<PreviewTests>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview_pending: Option<u32>,
@@ -306,6 +308,7 @@ pub struct Effective {
     pub flow_depth: u32,
     pub flow_history: u32,
     pub preview_first: bool,
+    pub tests_guard: bool,
     pub preview_tests: PreviewTests,
     pub preview_pending: u32,
 }
@@ -432,6 +435,7 @@ impl Settings {
             flow_history: value(&self.flow_history, &project.flow_history, None),
             // Une version montrée est celle du projet, quel que soit l'agent.
             preview_first: value(&self.preview_first, &project.preview_first, None),
+            tests_guard: value(&self.tests_guard, &project.tests_guard, None),
             preview_tests: value(&self.preview_tests, &project.preview_tests, None),
             preview_pending: value(&self.preview_pending, &project.preview_pending, None),
         }
@@ -470,6 +474,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("previewFirst", o.preview_first.is_some()),
         ("previewTests", o.preview_tests.is_some()),
         ("previewPending", o.preview_pending.is_some()),
+        ("testsGuard", o.tests_guard.is_some()),
     ];
     if let Some((name, _)) = project_only.iter().find(|(_, set)| agent && *set) {
         return Err(format!("le réglage {name} n'existe pas pour un agent"));
@@ -1523,31 +1528,40 @@ mod tests {
     #[test]
     fn a_shown_version_follows_the_application_then_the_project() {
         let app = Settings::default();
-        let vus = |e: Effective| (e.preview_first, e.preview_tests, e.preview_pending);
+        let vus = |e: Effective| {
+            (
+                e.preview_first,
+                e.preview_tests,
+                e.preview_pending,
+                e.tests_guard,
+            )
+        };
         let rien = Overrides::default();
         assert_eq!(
             vus(app.effective(&rien, None)),
-            (true, PreviewTests::Now, 1)
+            (true, PreviewTests::Now, 1, true)
         );
         let projet = Overrides {
             preview_first: Some(false),
+            tests_guard: Some(false),
             preview_tests: Some(PreviewTests::After),
             preview_pending: Some(10),
             ..Default::default()
         };
         assert_eq!(
             vus(app.effective(&projet, None)),
-            (false, PreviewTests::After, 10)
+            (false, PreviewTests::After, 10, false)
         );
         assert_eq!(
             serde_json::to_value(&projet).unwrap(),
-            serde_json::json!({ "previewFirst": false, "previewTests": "after", "previewPending": 10 })
+            serde_json::json!({ "previewFirst": false, "previewTests": "after", "previewPending": 10, "testsGuard": false })
         );
         assert_eq!(validate_overrides(&projet, false), Ok(()));
         for (json, nom) in [
             (r#"{"previewFirst":true}"#, "previewFirst"),
             (r#"{"previewTests":"off"}"#, "previewTests"),
             (r#"{"previewPending":2}"#, "previewPending"),
+            (r#"{"testsGuard":true}"#, "testsGuard"),
         ] {
             let o: Overrides = serde_json::from_str(json).unwrap();
             assert_eq!(

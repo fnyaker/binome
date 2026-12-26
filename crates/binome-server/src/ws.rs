@@ -13,6 +13,7 @@ use futures_util::{SinkExt, StreamExt};
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::acces::Associe;
+use crate::recettes::avis::Reponse;
 use crate::room::{ConnId, Room};
 use crate::security::refus_jeton;
 use crate::{ApiError, AppState};
@@ -156,8 +157,8 @@ async fn session(
                             ClientMsg::Notify { agent_id, all } => {
                                 room.notify(&actor, agent_id.as_deref(), all);
                             }
-                            ClientMsg::Avis { recette, choix, texte, images, variante } => {
-                                room.donner_avis(&actor, &recette, (choix, variante.as_deref()), &texte, images).await;
+                            ClientMsg::Avis { recette, choix, texte, images, variante, bug } => {
+                                room.donner_avis(&actor, &recette, Reponse { choix, variante: variante.as_deref(), bug }, &texte, images).await;
                             }
                             ClientMsg::EmergencyStop { scope } => {
                                 let project = match scope {

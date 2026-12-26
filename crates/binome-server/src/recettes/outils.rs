@@ -1,6 +1,6 @@
 //! Les outils MCP des recettes : `lister_recettes`, `lancer_recette`,
-//! `lire_journal`, `arreter_recette`, `capturer_apercu`, `demander_avis` et
-//! `tester_version`.
+//! `lire_journal`, `arreter_recette`, `capturer_apercu`, `demander_avis`,
+//! `tester_version` et `noter_bug`.
 //! Les sorties sont courtes, le journal complet se lit à la demande. Voir `docs/apercu.md`.
 
 use std::time::{Duration, Instant};
@@ -125,6 +125,19 @@ pub(crate) fn tool_list() -> Vec<Value> {
             "name": "tester_version",
             "description": "Relance les tests complets (la recette « tester ») de la dernière version montrée, en arrière-plan, sur une copie figée du code actuel : après une correction qui ne change pas ce que l'humain voit. demander_avis les lance déjà.",
             "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
+            "name": "noter_bug",
+            "description": "Après avoir corrigé un bug que les tests avaient laissé passer : le test qui échouait avant ta correction et l'attrape maintenant, et quelle sorte de test aurait dû l'attraper. L'humain le lit dans la carte Qualité.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["test", "genre"],
+                "properties": {
+                    "test": { "type": "string", "description": "Son fichier et son nom." },
+                    "genre": { "enum": ["exemple", "limites", "parcours", "image", "moment", "autre"], "description": "exemple : un cas simple de la demande ; limites : valeur limite, propriété, entrée au hasard ; parcours : bout en bout ; image : aspect ; moment : ordre, délai, choses en même temps." },
+                    "resume": { "type": "string", "description": "Le bug en une phrase, si l'humain ne l'a pas signalé lui-même." }
+                }
+            }
         }),
     ]
 }
@@ -399,6 +412,7 @@ pub(crate) async fn call(
                 texte
             }),
         "tester_version" => room.tester_version(agent).await,
+        "noter_bug" => room.noter_bug(args),
         "capturer_apercu" => return Some(capturer(s, room, args).await),
         _ => return None,
     };

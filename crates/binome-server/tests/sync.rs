@@ -512,6 +512,7 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["previewFirst"], true);
     assert_eq!(initial["previewTests"], "now");
     assert_eq!(initial["previewPending"], 1);
+    assert_eq!(initial["testsGuard"], true);
     assert_eq!(initial["captureShortcut"], "Ctrl+Alt+C");
 
     let wanted = serde_json::json!({
@@ -575,6 +576,7 @@ async fn settings_are_saved_and_shape_new_projects() {
         "previewFirst": false,
         "previewTests": "after",
         "previewPending": 2,
+        "testsGuard": false,
         "captureShortcut": "Alt+C"
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")

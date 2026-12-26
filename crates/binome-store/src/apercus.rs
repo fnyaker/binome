@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::PathBuf;
 
+use binome_core::essais::Recul;
 use serde::{Deserialize, Serialize};
 
 use crate::{Result, Store};
@@ -45,6 +46,8 @@ pub struct Tests {
     pub resume: String,
     /// Pourquoi ils ne sont pas partis, ou pas allés au bout.
     pub raison: String,
+    /// Ils ont déjà donné l'autre résultat sur le même code.
+    pub instables: bool,
 }
 
 /// Ce que l'humain a répondu : `bon`, `changer` ou `annuler`.
@@ -93,9 +96,26 @@ pub struct VersionMontree {
     /// Vide : une seule façon de faire.
     #[serde(default)]
     pub variantes: Vec<Variante>,
+    /// Ce que les tests ont perdu depuis la dernière bonne version.
+    #[serde(default)]
+    pub reculs: Vec<Recul>,
+    /// L'humain les a acceptés.
+    #[serde(default)]
+    pub reculs_vus: bool,
+    /// Les tests qui semblent ne rien vérifier, « fichier : test ».
+    #[serde(default)]
+    pub creux: Vec<String>,
+    /// Combien il y a de tests.
+    #[serde(default)]
+    pub nombre: u32,
 }
 
 impl VersionMontree {
+    /// Des tests ont disparu, et l'humain ne l'a pas encore accepté.
+    pub fn reculs_a_voir(&self) -> bool {
+        !self.reculs.is_empty() && !self.reculs_vus
+    }
+
     /// L'image `id` est-elle la sienne, ou celle d'une de ses variantes ?
     fn a_l_image(&self, id: &str) -> bool {
         self.id == id || self.variantes.iter().any(|x| x.id == id)
@@ -173,6 +193,10 @@ mod tests {
                 image: true,
                 choisie: false,
             }],
+            reculs: vec![],
+            reculs_vus: false,
+            creux: vec![],
+            nombre: 0,
         }
     }
 
@@ -214,5 +238,10 @@ mod tests {
         let lue: VersionMontree = serde_json::from_value(ancien).unwrap();
         assert_eq!((lue.tests.etat, lue.image), (EtatTests::ApresAvis, false));
         assert_eq!(lue.variantes, []);
+        assert!(!lue.reculs_a_voir());
+        v.reculs = vec![Recul::default()];
+        assert!(v.reculs_a_voir());
+        v.reculs_vus = true;
+        assert!(!v.reculs_a_voir());
     }
 }

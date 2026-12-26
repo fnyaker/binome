@@ -39,6 +39,7 @@ pub mod heritage;
 pub mod images;
 pub mod modeles;
 pub mod passations;
+pub mod qualite;
 pub mod reseau;
 pub mod sauvegardes;
 pub mod serveurs_mcp;

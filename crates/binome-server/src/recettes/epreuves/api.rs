@@ -1,9 +1,11 @@
 //! Les versions montrées pour l'interface (voir `docs/apercu.md` § 8). Leur
 //! état arrive par le WebSocket.
 
+use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
+use binome_store::qualite::Qualite;
 use serde::Deserialize;
 
 use super::ARRETES;
@@ -54,6 +56,28 @@ pub(crate) async fn arreter(
 ) -> Result<StatusCode, Refus> {
     s.room(&projet)?.couper_epreuve(ARRETES);
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST …/apercus/{version}/accepter` : l'humain a vu les tests retirés ou
+/// changés.
+pub(crate) async fn accepter(
+    State(s): State<AppState>,
+    Path((projet, version)): Path<(String, String)>,
+) -> Result<StatusCode, Refus> {
+    if s.room(&projet)?.accepter_reculs(&version) {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    let texte = "Il n'y a plus rien à accepter dans cette version.".into();
+    Err(Refus(StatusCode::CONFLICT, texte))
+}
+
+/// `GET /api/projects/{id}/qualite` : les tests du projet dans le temps.
+pub(crate) async fn qualite(
+    State(s): State<AppState>,
+    Path(projet): Path<String>,
+) -> Result<Json<Qualite>, ApiError> {
+    s.store().project(&projet)?;
+    Ok(Json(s.store().qualite(&projet)))
 }
 
 #[derive(Deserialize)]

@@ -58,6 +58,16 @@ pub(super) fn interlocuteur<'a>(
         .or_else(|| agents.first())
 }
 
+/// Ce que l'humain répond, en plus de son texte.
+#[derive(Clone, Copy)]
+pub(crate) struct Reponse<'a> {
+    pub(crate) choix: ChoixAvis,
+    /// La variante qu'il garde.
+    pub(crate) variante: Option<&'a str>,
+    /// Ce qui ne va pas est un bug.
+    pub(crate) bug: bool,
+}
+
 /// Ce que Binome a remis lui-même du dernier tour de l'agent.
 #[derive(Debug, Default)]
 struct Retour {
@@ -236,13 +246,14 @@ impl Room {
         &self,
         actor: &Actor,
         nom: &str,
-        (choix, variante): (ChoixAvis, Option<&str>),
+        reponse: Reponse<'_>,
         texte: &str,
         images: Vec<ImageRef>,
     ) {
         let Some(e) = self.derniere_execution(nom) else {
             return;
         };
+        let choix = reponse.choix;
         let demande = self.atelier.table.lock().unwrap().avis.remove(nom);
         let agents = self.chat().project().map(|p| p.agents).unwrap_or_default();
         let agent = interlocuteur(&agents, demande.as_ref(), &e);
@@ -253,7 +264,7 @@ impl Room {
             _ => None,
         };
         let agent = agent.map(|a| a.name.as_str());
-        let tests = self.juger_versions(nom, (choix, variante), texte).await;
+        let tests = self.juger_versions(nom, reponse, texte).await;
         let texte = message(agent, nom, choix, retour.as_ref(), &tests, texte);
         self.chat()
             .say(actor, MAIN_CHANNEL, &texte, Vec::new(), images);
