@@ -9,6 +9,7 @@ const APRES: &str = "2026-01-03T00:00:00Z";
 fn rien() -> Faits {
     Faits {
         depuis: lire(DEPUIS).unwrap(),
+        masque: Default::default(),
         demandes: vec![],
         agents: vec![],
         finis: vec![],
@@ -425,4 +426,24 @@ fn names_stay_short_on_one_line() {
 fn a_date_counts_only_after() {
     let d = lire(DEPUIS).unwrap();
     assert!(apres(APRES, d) && !apres(DEPUIS, d) && !apres(AVANT, d) && !apres("?", d));
+}
+
+#[test]
+fn a_secret_is_hidden_before_its_name_is_cut() {
+    let mut f = rien();
+    let secret = "jeton-tres-secret".to_string();
+    f.masque = Arc::new(Masque::new(vec![("CLE".into(), secret.clone())]));
+    // Coupé d'abord, le nom garderait le début du secret, que rien ne masquerait.
+    let long = format!("{}{secret}", "a".repeat(MAX_NOM - 10));
+    f.agents = vec![
+        agent("a", &long, AgentState::NeedsAuth, None),
+        agent("b", &secret, AgentState::NeedsAuth, None),
+    ];
+    let lignes = attentes(&f);
+    let lus = textes(&lignes);
+    assert!(
+        !lus[0].contains("jeton") && lus[0].contains("[secret CL…"),
+        "{lus:?}"
+    );
+    assert!(lus[1].starts_with("[secret CLE] a besoin"), "{lus:?}");
 }
