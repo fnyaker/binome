@@ -101,6 +101,11 @@ mod tests {
         for faux in ["", "Secret", "secret ", "autre"] {
             assert!(!a.est(faux), "{faux}");
         }
+        // Deux octets faux de la même façon ne se compensent pas.
+        let mut voisine = a.clone();
+        voisine.empreinte[0] ^= 1;
+        voisine.empreinte[1] ^= 1;
+        assert!(!voisine.est("secret"));
         assert!(!serde_json::to_string(&a).unwrap().contains("secret"));
         assert_eq!((a.cree.as_str(), a.dernier), ("hier", None));
     }

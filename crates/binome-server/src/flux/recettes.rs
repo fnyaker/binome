@@ -21,7 +21,7 @@ struct Garde(Arc<Execution>);
 
 impl Drop for Garde {
     fn drop(&mut self) {
-        if !self.0.etat().finie() && self.0.etat() != Etat::Prete {
+        if matches!(self.0.etat(), Etat::Preparation | Etat::EnCours) {
             self.0.arreter();
         }
     }

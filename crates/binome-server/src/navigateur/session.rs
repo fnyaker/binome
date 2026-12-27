@@ -960,16 +960,14 @@ impl Session {
         if !dialogues.is_empty() {
             dit.push(format!("Dialogues : {}", dialogues.join(" ; ")));
         }
-        let mut t = String::new();
+        let mut parties = Vec::new();
         if injoignable {
-            t.push_str(&format!("{} ne s'est pas ouverte.", o.adresse));
-            if !dit.is_empty() {
-                t.push('\n');
-            }
+            parties.push(format!("{} ne s'est pas ouverte.", o.adresse));
         }
         if !dit.is_empty() {
-            t.push_str(&encadrer(&dit.join("\n")));
+            parties.push(encadrer(&dit.join("\n")));
         }
+        let mut t = parties.join("\n");
         t.push_str(&suite.unwrap_or_default());
         if !bloques.is_empty() {
             t.push_str(&format!(

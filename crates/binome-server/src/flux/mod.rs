@@ -188,7 +188,7 @@ impl Room {
         let mut entree = entree;
         // Rejouée, elle garde ce qui l'avait lancée : une condition en dépend
         // peut-être.
-        if l.rejeu.is_none() || !entree.contains_key("declencheur") {
+        if l.rejeu.is_none() {
             entree.insert("declencheur".into(), l.origine.genre.clone().into());
         }
         let contexte = Map::from_iter([(ENTREE.to_string(), Value::Object(entree))]);

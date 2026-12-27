@@ -141,9 +141,11 @@ async fn a_forbidden_command_is_refused_without_asking() {
         let dits = trames
             .iter()
             .filter(|t| {
-                t["message"]["text"]
-                    .as_str()
-                    .is_some_and(|t| t.contains("commande interdite (« docker * »)"))
+                t["message"]["text"].as_str().is_some_and(|t| {
+                    t.starts_with(
+                        "« Assistant » voulait lancer une commande interdite (« docker * »)",
+                    )
+                })
             })
             .count();
         assert_eq!(dits, usize::from(tour == 0), "{trames:#?}");

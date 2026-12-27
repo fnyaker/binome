@@ -78,8 +78,8 @@ pub fn racine_touchee(
         est(c) || chemin.is_some_and(|p| p.first().is_some_and(|(c, _)| est(c)))
     };
     to.iter().any(|(&peer, &end)| {
-        let start = from.get(&peer).copied().unwrap_or(0);
-        start < end
+        let start = from.get(&peer).copied().unwrap_or(0).min(end);
+        start != end
             && doc
                 .export_json_in_id_span(IdSpan::new(peer, start, end))
                 .iter()
@@ -772,14 +772,22 @@ mod tests {
                  - note {a} : déplacée de (0, 0) à (1000, 164), mise dans le cadre {f}"
             )
         );
-        // Effacé, il rend son contenu : seule sa suppression est un changement.
+        // Effacé, il rend son contenu : seule sa suppression est un changement,
+        // et une note bougée entre-temps n'est que déplacée.
         let point = moteur.oplog_frontiers();
+        ops::move_element(&humain, &c, 2000.0, 9.0).unwrap();
         ops::delete_element(&humain, &f).unwrap();
         humain.commit();
         sync(&humain, &moteur);
         let changes = human_changes(&moteur, &point, &engine).unwrap();
-        assert_eq!(changes.len(), 1);
-        assert!(describe(&changes).ends_with(&format!("- cadre {f} supprimé : « G »")));
+        assert_eq!(
+            describe(&changes),
+            format!(
+                "Canevas « Canevas principal » (id root) :\n\
+                 - cadre {f} supprimé : « G »\n\
+                 - note {c} : déplacée de (2000, 0) à (2000, 9)"
+            )
+        );
     }
 
     #[test]

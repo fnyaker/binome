@@ -821,6 +821,30 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_is_laid_under_the_notes_with_its_content() {
+        let doc = projet();
+        let contenu: Contenu = serde_json::from_value(json!({
+            "notes": ["Un"],
+            "cadres": [{ "titre": "Cadre", "contenu": { "notes": ["Dedans"] } }]
+        }))
+        .unwrap();
+        let ids = creer_canevas(&doc, "root", (10.0, 20.0), &contenu, &[], None).unwrap();
+        let places: Vec<_> = ids
+            .iter()
+            .map(|id| ops::element_info(&doc, id).unwrap())
+            .map(|e| (e.text, e.x, e.y))
+            .collect();
+        assert_eq!(
+            places,
+            [
+                ("Un".to_string(), 10.0, 20.0),
+                ("Dedans".to_string(), 34.0, 268.0),
+                ("Cadre".to_string(), 10.0, 200.0)
+            ]
+        );
+    }
+
+    #[test]
     fn a_canvas_model_lays_out_its_content() {
         let doc = projet();
         let modeles = [(Niveau::Projet, modele())];

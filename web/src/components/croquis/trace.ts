@@ -32,40 +32,47 @@ export function courber(l: Point[]): Point[] {
   return fait;
 }
 
-/** L'écart de `p` au segment `a`-`b`, pression comprise. */
+const appui = (p: Point) => (p[2] ?? 0) * POIDS;
+
+/** L'écart de `p` au segment `a`-`b`, pression comprise. Un long trait le
+ * demande des millions de fois : des nombres, sans tableau à chaque appel. */
 function ecart(p: Point, a: Point, b: Point): number {
-  const v = (q: Point) => [q[0], q[1], (q[2] ?? 0) * POIDS];
-  const [o, d, m] = [v(a), v(b), v(p)];
-  const s = d.map((x, i) => x - o[i]);
-  const w = m.map((x, i) => x - o[i]);
-  const long = s.reduce((t, x) => t + x * x, 0);
-  const k = long === 0 ? 0 : Math.max(0, Math.min(1, w.reduce((t, x, i) => t + x * s[i], 0) / long));
-  return Math.hypot(...w.map((x, i) => x - k * s[i]));
+  const [sx, sy, sz] = [b[0] - a[0], b[1] - a[1], appui(b) - appui(a)];
+  const [wx, wy, wz] = [p[0] - a[0], p[1] - a[1], appui(p) - appui(a)];
+  const long = sx * sx + sy * sy + sz * sz;
+  const k = long === 0 ? 0 : Math.max(0, Math.min(1, (wx * sx + wy * sy + wz * sz) / long));
+  const [x, y, z] = [wx - k * sx, wy - k * sy, wz - k * sz];
+  return Math.sqrt(x * x + y * y + z * z);
 }
 
-/** Ramer, Douglas et Peucker, sans récursion : un long trait déborderait la pile. */
-function alleger(l: Point[], tolerance: number): Point[] {
-  const garde = new Set([0, l.length - 1]);
-  const reste = [[0, l.length - 1]];
+/** Ramer, Douglas et Peucker, sans récursion : un long trait déborderait la
+ * pile. Rend, pour chaque point, la tolérance à partir de laquelle il part. */
+function importances(l: Point[]): number[] {
+  const out = l.map(() => 0);
+  out[0] = out[l.length - 1] = Infinity;
+  const reste = [{ de: 0, a: l.length - 1, max: Infinity }];
   for (let morceau = reste.pop(); morceau; morceau = reste.pop()) {
-    const [de, a] = morceau;
-    let [loin, ou] = [tolerance, 0];
+    const { de, a, max } = morceau;
+    let [loin, ou] = [TOLERANCE, 0];
     for (let i = de + 1; i < a; i++) {
       const e = ecart(l[i], l[de], l[a]);
       if (e > loin) [loin, ou] = [e, i];
     }
     if (ou === 0) continue;
-    garde.add(ou);
-    reste.push([de, ou], [ou, a]);
+    // Il ne reste pas plus longtemps que celui qui a coupé le trait avant lui.
+    out[ou] = Math.min(max, loin);
+    reste.push({ de, a: ou, max: out[ou] }, { de: ou, a, max: out[ou] });
   }
-  return l.filter((_, i) => garde.has(i));
+  return out;
 }
 
 /** Les points utiles d'un trait : 2 000 au plus, à un écart qui ne se voit pas. */
 export function simplifier(l: Point[]): Point[] {
+  const tient = importances(l);
+  const garder = (tolerance: number) => l.filter((_, i) => tient[i] > tolerance);
   let tolerance = TOLERANCE;
-  let fait = alleger(l, tolerance);
-  while (fait.length > MAX_POINTS) fait = alleger(l, (tolerance *= 2));
+  let fait = garder(tolerance);
+  while (fait.length > MAX_POINTS) fait = garder((tolerance *= 2));
   return fait;
 }
 

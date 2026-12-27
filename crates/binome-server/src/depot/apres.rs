@@ -51,6 +51,12 @@ fn vrai_dossier(p: &Path) -> bool {
     p.symlink_metadata().is_ok_and(|m| m.is_dir())
 }
 
+/// Ni lien suivi, ni tube qui ferait attendre.
+#[mutants::skip] // les deux drapeaux n'ont aucun bit commun : `^` donne le même nombre que `|`
+fn sans_piege() -> libc::c_int {
+    libc::O_NOFOLLOW | libc::O_NONBLOCK
+}
+
 /// Les derniers déplacements de `HEAD`, du plus ancien au plus récent. Rien si
 /// le dépôt n'a pas de journal, ou si `.git` n'est pas un dossier.
 fn mouvements(travail: &Path) -> Vec<Mouvement> {
@@ -59,10 +65,9 @@ fn mouvements(travail: &Path) -> Vec<Mouvement> {
         return Vec::new();
     }
     let lire = || -> std::io::Result<Vec<u8>> {
-        // Ni lien suivi, ni tube qui ferait attendre.
         let mut f = File::options()
             .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .custom_flags(sans_piege())
             .open(dossier.join("HEAD"))?;
         let meta = f.metadata()?;
         let mut octets = Vec::new();
@@ -316,6 +321,17 @@ mod tests {
         std::fs::rename(logs.join("HEAD"), d.path().join("vrai")).unwrap();
         std::os::unix::fs::symlink(d.path().join("vrai"), logs.join("HEAD")).unwrap();
         assert_eq!(mouvements(d.path()), []);
+        std::fs::remove_file(logs.join("HEAD")).unwrap();
+        // Un tube où personne n'écrit ne fait pas attendre.
+        let fait = std::process::Command::new("mkfifo")
+            .arg(logs.join("HEAD"))
+            .status();
+        assert!(fait.unwrap().success());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let travail = d.path().to_path_buf();
+        std::thread::spawn(move || tx.send(mouvements(&travail)));
+        let lus = rx.recv_timeout(std::time::Duration::from_secs(10));
+        assert_eq!(lus.expect("la lecture attend"), []);
         std::fs::remove_file(logs.join("HEAD")).unwrap();
         std::fs::rename(d.path().join("vrai"), logs.join("HEAD")).unwrap();
         assert!(!mouvements(d.path()).is_empty());

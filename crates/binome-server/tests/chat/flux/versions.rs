@@ -194,3 +194,71 @@ async fn old_versions_leave_and_a_flow_from_before_keeps_its_state() {
     let f = e.salle().read(|d| doc::trouver(d, &id)).unwrap();
     assert_eq!(f.flux.nom, "Nouveau");
 }
+
+#[tokio::test]
+async fn coming_back_also_gives_the_name_back() {
+    let e = env(two_agents()).await;
+    let id = e.flux(dit("un"));
+    e.versions_de(&id).await;
+    let mut voisin = dit("à côté");
+    voisin["nom"] = json!("Voisin");
+    e.flux(voisin);
+    let mut renomme = dit("un");
+    renomme["nom"] = json!("Nouveau");
+    e.changer(&autre(), &id, &renomme);
+    assert_eq!(e.versions_de(&id).await.len(), 2);
+    assert_eq!(e.revenir(&id, 1).await.0, 204);
+    let f = e.salle().read(|d| doc::trouver(d, &id)).unwrap();
+    assert_eq!(f.flux.nom, "Dit");
+}
+
+#[tokio::test]
+async fn a_flow_corrected_before_its_approval_stays_the_one_of_its_agent() {
+    let e = env(two_agents()).await;
+    e.ok("a1", "creer_flux", json!({ "flux": dit("agent") }))
+        .await;
+    let id = e.salle().read(|d| doc::trouver(d, "Dit")).unwrap().id;
+    e.changer(&humain(), &id, &dit("corrigé"));
+    e.changer(&autre(), &id, &dit("encore"));
+    let l = e.versions_de(&id).await;
+    assert_eq!(
+        (&l[1]["agent"], &l[1]["aValider"]),
+        (&json!(false), &json!(true))
+    );
+    assert_eq!(e.revenir(&id, 2).await.0, 204);
+    let f = e.salle().read(|d| doc::trouver(d, &id)).unwrap();
+    assert!(f.a_valider);
+    assert_eq!(
+        (f.auteur.as_deref(), e.valeur(&id).as_str()),
+        (Some("a1"), "corrigé"),
+        "c'est lui qui saura que l'humain accepte"
+    );
+}
+
+#[tokio::test]
+async fn after_a_restart_a_change_is_told_from_what_was_there() {
+    let e = env(two_agents()).await;
+    let id = e.flux(dit("un"));
+    e.versions_de(&id).await;
+    let store = Store::open(e.data.path()).unwrap();
+    store
+        .save_snapshot(&e.project, &e.salle().read(|d| d.fork()))
+        .unwrap();
+    let encore = AppState::new(store.clone(), TOKEN);
+    let salle = encore.room(&e.project).unwrap();
+    let flux = Flux::lire(&dit("deux")).unwrap();
+    salle
+        .edit(&autre(), "flux", |d| doc::remplacer(d, &id, &flux))
+        .unwrap();
+    let journal = store.journal(&e.project).unwrap();
+    let mut l = Vec::new();
+    for _ in 0..200 {
+        l = journal.flux_versions(&id).unwrap();
+        if l.len() > 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let dits: Vec<&str> = l.iter().map(|v| v.summary.as_str()).collect();
+    assert_eq!(dits, ["« Résultat » : valeur", "création"]);
+}

@@ -52,8 +52,11 @@ pub(crate) fn rangees(
     let mut bas: Option<f64> = None;
     let mut gene = f64::INFINITY;
     let mut places = Vec::with_capacity(tailles.len());
+    // Une rangée passe chacun des autres une fois au plus, et une rangée restée
+    // vide descend sous l'un d'eux pour de bon : ce nombre d'essais suffit.
+    let essais = (autres.len() + 2).pow(2);
     for &(w, h) in tailles {
-        loop {
+        for _ in 0..essais {
             if x > coin.0 && x + w > coin.0 + largeur {
                 (x, y) = (coin.0, bas.unwrap_or(gene) + ECART);
                 (bas, gene) = (None, f64::INFINITY);

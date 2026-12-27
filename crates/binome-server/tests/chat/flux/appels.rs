@@ -64,6 +64,13 @@ async fn a_secret_address_starts_its_flow_and_nothing_keeps_the_secret() {
     let r = e.fini(r["execution"].as_str().unwrap()).await;
     assert_eq!(r["sortie"], "4 oui appel_exterieur");
     assert_eq!(r["origine"], json!({ "genre": "appel_exterieur" }));
+    // Rejouée par l'humain, elle garde ce qui l'avait lancée.
+    let chemin = format!("flux/executions/{}/relancer", r["id"].as_str().unwrap());
+    let (statut, x) = e.flux_api("POST", &chemin, json!({})).await;
+    assert_eq!(statut, 200, "{x}");
+    let r2 = e.fini(x["execution"].as_str().unwrap()).await;
+    assert_eq!(r2["origine"], json!({ "genre": "main" }));
+    assert_eq!(r2["sortie"], r["sortie"]);
     let vue = e.flux_api("GET", &route, Value::Null).await.1;
     assert!(vue["dernier"].is_string(), "{vue}");
     assert!(
@@ -152,6 +159,14 @@ async fn an_address_says_why_nothing_starts() {
     };
     service(false);
     dit(bon.clone(), 409, "hors service").await;
+    // Réessayer plus tard n'y changerait rien : la réponse ne le propose pas.
+    let r = http()
+        .post(format!("http://{}{a}", e.host))
+        .body(bon.clone())
+        .send()
+        .await
+        .unwrap();
+    assert!(r.headers().get("retry-after").is_none());
     service(true);
     signer(true);
     dit(bon.clone(), 409, "validé").await;

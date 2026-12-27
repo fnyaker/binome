@@ -6,6 +6,8 @@
 //!
 //! `web/src/cadres.ts` suit les mêmes règles.
 
+use std::collections::BTreeSet;
+
 use loro::{LoroDoc, LoroMap, LoroValue, ValueOrContainer};
 
 use crate::ops::{self, ElementInfo, string_of};
@@ -284,24 +286,28 @@ pub fn ranger(doc: &LoroDoc, quoi: Quoi) -> Result<Vec<String>> {
             Ok(bouges)
         }
         Quoi::Elements(ids) => {
-            let mut choisis = Vec::new();
+            // Un groupe par canevas et par cadre : rien n'en sort.
+            let ensemble =
+                |a: &ElementInfo, b: &ElementInfo| a.canvas == b.canvas && a.cadre == b.cadre;
+            let mut vus = BTreeSet::new();
+            let mut groupes: Vec<Vec<ElementInfo>> = Vec::new();
             for id in ids {
                 let e = ops::element_info(doc, id)?;
                 let avec_son_cadre = e.cadre.as_ref().is_some_and(|c| ids.contains(c));
-                if !avec_son_cadre && !choisis.contains(&e) {
-                    choisis.push(e);
+                if avec_son_cadre || !vus.insert(id) {
+                    continue;
+                }
+                match groupes.iter_mut().find(|g| ensemble(&g[0], &e)) {
+                    Some(g) => g.push(e),
+                    None => groupes.push(vec![e]),
                 }
             }
             let mut bouges = Vec::new();
-            // Un groupe par canevas et par cadre : rien n'en sort.
-            while let Some(e) = choisis.first() {
-                let (canevas, cadre) = (e.canvas.clone(), e.cadre.clone());
-                let ensemble = |e: &ElementInfo| e.canvas == canevas && e.cadre == cadre;
-                let (groupe, reste): (Vec<_>, Vec<_>) = choisis.into_iter().partition(&ensemble);
-                choisis = reste;
+            for groupe in groupes {
+                let (canevas, cadre) = (groupe[0].canvas.clone(), groupe[0].cadre.clone());
                 let autres: Vec<Boite> = places::elements_in_reading_order(doc, &canevas)
                     .iter()
-                    .filter(|e| ensemble(e) && !groupe.iter().any(|g| g.id == e.id))
+                    .filter(|e| ensemble(&groupe[0], e) && !groupe.iter().any(|g| g.id == e.id))
                     .map(ElementInfo::boite)
                     .collect();
                 let largeur = match &cadre {

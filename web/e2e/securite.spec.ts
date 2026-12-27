@@ -223,8 +223,10 @@ test("un accord retenu se voit et s'oublie", async ({ page }) => {
 });
 
 test("la fiche d'un agent avertit quand il cumule les risques, et le projet dit ce que deviennent ses secrets", async ({ page }) => {
-  await projet(page, "Risques");
-  const id = await idDuProjet(page, "Risques");
+  // Un nom à lui : un passage d'avant sur le même moteur y laisse son projet.
+  const nom = `Risques ${Date.now()}`;
+  await projet(page, nom);
+  const id = await idDuProjet(page, nom);
   const reglages = await reglagesProjet(page, "Agents");
   await expect(reglages.locator(".fiche")).toHaveCount(1);
   await expect(reglages.locator(".fiche-risque")).toHaveCount(0);
@@ -245,6 +247,6 @@ test("la fiche d'un agent avertit quand il cumule les risques, et le projet dit 
   await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "← Projets" }).click();
-  await page.getByRole("button", { name: "Supprimer Risques" }).click();
+  await page.getByRole("button", { name: `Supprimer ${nom}`, exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText("Les valeurs de ses secrets restent d'ici là dans le trousseau");
 });

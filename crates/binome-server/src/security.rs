@@ -7,13 +7,13 @@
 //! - `require_token` exige le jeton généré au lancement, ou celui d'un
 //!   appareil associé.
 
-use axum::extract::{MatchedPath, Request, State};
+use axum::extract::{MatchedPath, Path, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
-use crate::AppState;
 use crate::acces::{Associe, Provenance, de_l_exterieur, interdit};
+use crate::{AppState, McpQuery};
 
 const LOCAL_HOSTS: [&str; 3] = ["127.0.0.1", "localhost", "[::1]"];
 
@@ -65,6 +65,22 @@ pub async fn require_capture_token(
         return refus_jeton();
     }
     exiger(&[state.jeton_capture(), state.token()], req, next).await
+}
+
+/// Le serveur MCP d'un agent accepte le jeton de cet agent, que les autres
+/// routes refusent : un agent n'agit jamais comme l'humain.
+pub(crate) async fn require_agent_token(
+    State(state): State<AppState>,
+    Path(projet): Path<String>,
+    Query(q): Query<McpQuery>,
+    req: Request,
+    next: Next,
+) -> Response {
+    if req.extensions().get() == Some(&Provenance::Distante) {
+        return (StatusCode::FORBIDDEN, "Cela se fait seulement sur le PC.").into_response();
+    }
+    let jeton = state.jeton_agent(&projet, &q.agent.unwrap_or_default());
+    exiger(&[&jeton, state.token()], req, next).await
 }
 
 pub(crate) fn refus_jeton() -> Response {

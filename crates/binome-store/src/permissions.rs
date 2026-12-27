@@ -227,6 +227,10 @@ mod tests {
         assert!(correspond("a*c", "ac"));
         assert!(!correspond("a*b*c", "a1c2b"));
         assert!(!correspond("ab*ba", "aba"));
+        // Ce qu'un morceau a pris ne sert pas au suivant.
+        assert!(!correspond("*ab*b", "ab"));
+        assert!(!correspond("*ab*b", "xab"));
+        assert!(correspond("*ab*b", "xabb"));
         assert!(!correspond("a*c", "acd"));
         assert!(correspond("/opt/x", "/opt/x --y"));
         assert!(!correspond("/opt/x", "/usr/x"));
