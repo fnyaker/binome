@@ -7,7 +7,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{EtatGit, Identite, Paire, REGLE};
+use super::{Donnee, EtatGit, Paire, REGLE};
 use crate::AppState;
 use crate::cartes::api::Refus;
 
@@ -22,6 +22,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(&git("/branche"), post(branche))
         .route(&git("/commit"), post(commiter))
         .route(&git("/pousser"), post(pousser))
+        .route(&git("/recuperer"), post(recuperer))
 }
 
 fn refus(texte: String) -> Refus {
@@ -99,7 +100,7 @@ struct Demande {
     message: String,
     chemins: Vec<String>,
     #[serde(default)]
-    identite: Option<Identite>,
+    identite: Option<Donnee>,
 }
 
 async fn commiter(
@@ -133,4 +134,30 @@ async fn pousser(
     room.relire_envoi(None, &envoi).await.map_err(refus)?;
     room.envoyer(&REGLE, &envoi).await.map_err(refus)?;
     Ok(Json(room.etat_git().await))
+}
+
+#[derive(Deserialize)]
+struct Retrait {
+    /// Voir ce qu'il y a de neuf, sans faire avancer la branche.
+    #[serde(default)]
+    regarder: bool,
+}
+
+async fn recuperer(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Json(r): Json<Retrait>,
+) -> Result<Json<Value>, Refus> {
+    let room = s.room(&id)?;
+    let source = room.preparer_retrait(&REGLE).await.map_err(refus)?;
+    let ecart = room
+        .recuperer(&REGLE, &source, !r.regarder)
+        .await
+        .map_err(refus)?;
+    if ecart.diverge() && !r.regarder {
+        return Err(refus(ecart.dire(&source)));
+    }
+    Ok(Json(
+        json!({ "etat": room.etat_git().await, "neufs": ecart.la }),
+    ))
 }

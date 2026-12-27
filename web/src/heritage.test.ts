@@ -38,6 +38,8 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   browser: "rules",
   graphicApps: "card",
   nestedPodman: false,
+  terminalPc: false,
+  codeDiagnostics: false,
   secrets: [],
   observationDelay: 1000,
   busRate: 50,
@@ -272,6 +274,7 @@ describe("héritage à trois niveaux", () => {
       approbation("approvals.delete", "Approbation : suppressions"),
       approbation("approvals.commit", "Approbation : commits Git"),
       approbation("approvals.push", "Approbation : push Git"),
+      approbation("approvals.pull", "Approbation : récupérations Git"),
       approbation("approvals.network", "Approbation : accès réseau nouveau"),
       approbation("approvals.flow", "Approbation : flux créés par un agent"),
       approbation("approvals.card", "Approbation : écritures des cartes"),
@@ -343,6 +346,9 @@ describe("héritage à trois niveaux", () => {
       ] },
       { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
       { cle: "codeHistory", libelle: "Versions des fichiers : place gardée (Mo)", agent: false, sorte: "nombre", min: 0 },
+      { cle: "gitIdentity", libelle: "Auteur des commits", agent: false, sorte: "identite" },
+      { cle: "codeDiagnostics", libelle: "Diagnostics du code", agent: false, sorte: "case" },
+      { cle: "terminalPc", libelle: "Terminal sur le PC, hors conteneur", agent: false, sorte: "case" },
       { cle: "rustCrates", libelle: "Crates permises", agent: false, sorte: "crates" },
       { cle: "rustCacheMb", libelle: "Compilations Rust : place gardée (Mio)", agent: false, sorte: "nombre", min: 256, max: 51_200 },
       { cle: "dropFolder", libelle: "Dossier des fichiers déposés", agent: false, sorte: "texte" },
@@ -403,7 +409,7 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 40);
+    expect(agentSeul.length).toBe(projet.length - 43);
     // C'est l'humain qui dépose.
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
@@ -431,6 +437,7 @@ describe("héritage à trois niveaux", () => {
       "approvals.delete",
       "approvals.commit",
       "approvals.push",
+      "approvals.pull",
       "approvals.network",
       "approvals.flow",
       "approvals.card",
@@ -467,6 +474,9 @@ describe("héritage à trois niveaux", () => {
       "cardNetwork",
       "cardHistory",
       "codeHistory",
+      "gitIdentity",
+      "codeDiagnostics",
+      "terminalPc",
       "rustCrates",
       "rustCacheMb",
       "dropFolder",
@@ -516,6 +526,16 @@ describe("héritage à trois niveaux", () => {
     expect(valeurApp(s, "dropFolder")).toBe("deposes");
     expect(etat(s, {}, null, "dropFolder").libelle).toBe("hérité de l'application");
     expect(etat(s, { dropFolder: "medias" }, null, "dropFolder")).toMatchObject({ valeur: "medias", remplace: true });
+  });
+
+  it("hérite de l'auteur des commits et du terminal", () => {
+    const ada = { name: "Ada", email: "ada@b" };
+    expect(valeurApp(app(), "gitIdentity")).toEqual({ name: "", email: "" });
+    expect(etat(app({ gitIdentity: ada }), {}, null, "gitIdentity")).toMatchObject({ valeur: ada, remplace: false });
+    expect(etat(app(), { gitIdentity: ada }, null, "gitIdentity")).toMatchObject({ valeur: ada, remplace: true });
+    const o = { gitIdentity: ada, terminalPc: true, codeDiagnostics: false };
+    expect(overridesOf(o)).toEqual(o);
+    expect(etat(app(), {}, null, "terminalPc")).toMatchObject({ valeur: false, source: "application" });
   });
 
   it("hérite des réglages des connaissances", () => {
@@ -675,6 +695,7 @@ describe("réglages rangés par thème", () => {
       "Approbations",
       "Réseau",
       "Cartes et fichiers",
+      "Code et terminal",
       "Connaissances",
       "Apprentissage",
       "Dicter",

@@ -130,7 +130,7 @@ Les recettes du projet (`tester`, `montrer`…, voir [apercu.md](apercu.md))
 tournent dans leur propre image, `binome-recettes:<empreinte>`, avec Node,
 Python, Git et les outils demandés par `.binome/recettes.json`. Leur `/root` est
 le dossier `<projets>/.conteneurs/caches/<projet>`, sans aucune configuration de
-harness.
+harness. Le terminal de l'humain s'ouvre dans la même image ([terminal.md](terminal.md)).
 
 ## Podman dans les conteneurs
 
@@ -156,7 +156,7 @@ Quand le projet ou un de ses agents tourne en conteneur, Git tourne lui aussi
 dans l'image des recettes, sans réseau (`--network none`), et jamais sur le PC
 dans le dossier du projet : un agent peut écrire dans `.git` de quoi lancer un
 programme. Sans moteur de conteneurs, Git répond par une erreur ; il ne se
-rabat pas sur le PC. Voir [code.md](code.md) § 4.
+rabat pas sur le PC. Les serveurs de langage suivent la même règle, le projet en lecture seule. Voir [code.md](code.md) § 4 et § 6.
 
 ## Ce qui reste à faire
 

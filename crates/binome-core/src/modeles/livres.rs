@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use super::Modele;
 
 /// `(modele.json, html, css, js)` de chaque modèle.
-const SOURCES: [(&str, &str, &str, &str); 25] = [
+const SOURCES: [(&str, &str, &str, &str); 26] = [
     (
         include_str!("../../livres/kanban/modele.json"),
         include_str!("../../livres/kanban/carte.html"),
@@ -84,6 +84,12 @@ const SOURCES: [(&str, &str, &str, &str); 25] = [
     (include_str!("../../livres/flux/modele.json"), "", "", ""),
     (include_str!("../../livres/apercu/modele.json"), "", "", ""),
     (include_str!("../../livres/code/modele.json"), "", "", ""),
+    (
+        include_str!("../../livres/terminal/modele.json"),
+        "",
+        "",
+        "",
+    ),
     (include_str!("../../livres/fichier/modele.json"), "", "", ""),
     (include_str!("../../livres/qualite/modele.json"), "", "", ""),
     (include_str!("../../livres/equipe/modele.json"), "", "", ""),
@@ -193,6 +199,7 @@ mod tests {
                 "flux",
                 "apercu",
                 "code",
+                "terminal",
                 "fichier",
                 "qualite",
                 "equipe",
@@ -219,6 +226,7 @@ mod tests {
                 || [
                     "apercu",
                     "code",
+                    "terminal",
                     "connaissances",
                     "qualite",
                     "equipe",

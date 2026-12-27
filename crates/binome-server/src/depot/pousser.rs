@@ -83,24 +83,53 @@ fn commande_ssh(env: Option<String>, config: Option<String>, programme: bool) ->
     ))
 }
 
+/// Ce qu'il faut à Git pour joindre un distant avec les accès de l'humain.
+pub(super) async fn acces(pc: &Pc, regle: &Regle) -> Vec<(&'static str, String)> {
+    let ssh = commande_ssh(
+        std::env::var("GIT_SSH_COMMAND").ok(),
+        config_globale(pc, r"^core\.sshcommand$")
+            .await
+            .pop()
+            .map(|(_, v)| v),
+        std::env::var_os("GIT_SSH").is_some(),
+    );
+    let mut env = vec![("GIT_ALLOW_PROTOCOL", regle.protocoles.to_string())];
+    env.extend(ssh.map(|s| ("GIT_SSH_COMMAND", s)));
+    env
+}
+
 /// Un dépôt nu de Binome.
-struct Nu<'a> {
+pub(super) struct Nu<'a> {
     pc: &'a Pc,
-    chemin: PathBuf,
+    pub(super) chemin: PathBuf,
 }
 
 impl Nu<'_> {
-    async fn git(
+    pub(super) async fn git(
         &self,
         args: &[&str],
         env: &[(&str, &str)],
         delai: Duration,
     ) -> Result<Sortie, String> {
-        let mut c = self.pc.commande(&self.chemin);
-        c.env("GIT_DIR", &self.chemin)
-            .envs(env.iter().copied())
-            .args(args);
+        let mut c = self.commande(args);
+        c.envs(env.iter().copied());
         executer(c, &[], None, SORTIE_MAX, delai).await
+    }
+
+    fn commande(&self, args: &[&str]) -> tokio::process::Command {
+        let mut c = self.pc.commande(&self.chemin);
+        c.env("GIT_DIR", &self.chemin).args(args);
+        c
+    }
+
+    /// La sortie de `args` écrite dans `vers`.
+    pub(super) async fn vers_fichier(
+        &self,
+        args: &[&str],
+        entree: &[u8],
+        vers: std::fs::File,
+    ) -> Result<Sortie, String> {
+        executer(self.commande(args), entree, Some(vers), 0, DELAI_ENVOI).await
     }
 
     async fn a_le_commit(&self, id: &str) -> Result<bool, String> {
@@ -110,16 +139,12 @@ impl Nu<'_> {
     }
 }
 
-/// Pourquoi l'envoi a échoué, et quoi faire.
-fn expliquer_envoi(dit: &str, branche: &str) -> String {
+/// Un distant injoignable, ou qui refuse ce PC : quoi faire. `geste` : ce que
+/// Binome y faisait.
+pub(super) fn acces_rate(dit: &str, geste: &str) -> Option<String> {
     let contient = |motifs: &[&str]| motifs.iter().any(|m| dit.contains(m));
-    if contient(&["[rejected]", "non-fast-forward", "fetch first"]) {
-        return format!(
-            "Le distant a des commits que « {branche} » n'a pas ici : récupère-les d'abord (git pull dans un terminal, ou demande à un agent), puis pousse de nouveau. Binome ne force jamais."
-        );
-    }
     if contient(&["Host key verification failed"]) {
-        return "Ce PC ne connaît pas encore ce serveur SSH : connecte-toi une fois avec ssh dans un terminal pour l'accepter.".into();
+        return Some("Ce PC ne connaît pas encore ce serveur SSH : connecte-toi une fois avec ssh dans un terminal pour l'accepter.".into());
     }
     if contient(&[
         "Could not resolve host",
@@ -130,10 +155,9 @@ fn expliquer_envoi(dit: &str, branche: &str) -> String {
         "No route to host",
         "Temporary failure in name resolution",
     ]) {
-        return "Le serveur ne répond pas : vérifie la connexion à Internet et l'adresse.".into();
-    }
-    if contient(&["[remote rejected]", "pre-receive hook declined"]) {
-        return format!("Le distant a refusé ces commits : {}", dernieres(dit));
+        return Some(
+            "Le serveur ne répond pas : vérifie la connexion à Internet et l'adresse.".into(),
+        );
     }
     if contient(&[
         "terminal prompts disabled",
@@ -146,9 +170,38 @@ fn expliquer_envoi(dit: &str, branche: &str) -> String {
         "epository not found",
         "Could not read from remote repository",
     ]) {
-        return "Accès refusé : ce PC n'a pas le droit de pousser à cette adresse, ou le dépôt n'existe pas. Vérifie l'adresse, puis connecte Git (gh auth login, ou une clé SSH) dans un terminal.".into();
+        return Some(format!(
+            "Accès refusé : ce PC n'a pas le droit de {geste} cette adresse, ou le dépôt n'existe pas. Vérifie l'adresse, puis connecte Git (gh auth login, ou une clé SSH) dans un terminal."
+        ));
     }
-    format!("Git n'a pas pu pousser : {}", dernieres(dit))
+    None
+}
+
+/// Pourquoi l'envoi a échoué, et quoi faire.
+fn expliquer_envoi(dit: &str, branche: &str) -> String {
+    let contient = |motifs: &[&str]| motifs.iter().any(|m| dit.contains(m));
+    if contient(&["[rejected]", "non-fast-forward", "fetch first"]) {
+        return format!(
+            "Le distant a des commits que « {branche} » n'a pas ici : récupère-les d'abord (« Récupérer », juste au-dessus, ou l'outil recuperer), puis pousse de nouveau. Binome ne force jamais."
+        );
+    }
+    if contient(&["[remote rejected]", "pre-receive hook declined"]) {
+        return format!("Le distant a refusé ces commits : {}", dernieres(dit));
+    }
+    acces_rate(dit, "pousser à")
+        .unwrap_or_else(|| format!("Git n'a pas pu pousser : {}", dernieres(dit)))
+}
+
+/// Une adresse vient du dépôt, où un agent écrit : elle est vérifiée avant de
+/// servir.
+pub(super) fn admettre(regle: &Regle, adresse: &str, geste: &str) -> Result<(), String> {
+    if (regle.admise)(adresse) {
+        return Ok(());
+    }
+    Err(format!(
+        "Binome {geste} « {} » : seules les adresses https://, ssh:// et utilisateur@hôte:chemin sont admises.",
+        adresse::sans_secret(adresse)
+    ))
 }
 
 impl Room {
@@ -181,12 +234,7 @@ impl Room {
             .map(String::from)
             .or(lu.adresse)
             .ok_or(SANS_ADRESSE)?;
-        if !(regle.admise)(&adresse) {
-            return Err(format!(
-                "Binome ne pousse pas vers « {} » : seules les adresses https://, ssh:// et utilisateur@hôte:chemin sont admises.",
-                adresse::sans_secret(&adresse)
-            ));
-        }
+        admettre(regle, &adresse, "ne pousse pas vers")?;
         let commits = lu.etat.commits.into_iter().filter(|c| !c.pousse);
         Ok(Envoi {
             branche,
@@ -206,17 +254,8 @@ impl Room {
         let _tour = self.depot.verrou.lock().await;
         let git = self.git_du_depot().await?;
         let pc = self.chat().git_du_pc();
-        let nu = self.recevoir(&git, &pc, envoi).await?;
-        let ssh = commande_ssh(
-            std::env::var("GIT_SSH_COMMAND").ok(),
-            config_globale(&pc, r"^core\.sshcommand$")
-                .await
-                .pop()
-                .map(|(_, v)| v),
-            std::env::var_os("GIT_SSH").is_some(),
-        );
-        let mut env = vec![("GIT_ALLOW_PROTOCOL", regle.protocoles)];
-        env.extend(ssh.as_deref().map(|s| ("GIT_SSH_COMMAND", s)));
+        let nu = self.recevoir(&git, &pc, &envoi.branche, &envoi.id).await?;
+        let env = acces(&pc, regle).await;
         let quoi = format!("{}:refs/heads/{}", envoi.id, envoi.branche);
         let args = [
             "push",
@@ -227,6 +266,7 @@ impl Room {
             &envoi.adresse,
             &quoi,
         ];
+        let env: Vec<_> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
         let s = nu.git(&args, &env, DELAI_ENVOI).await?;
         if !s.bonne() {
             let dit = adresse::sans_secret(&format!("{}\n{}", s.erreur, s.texte()));
@@ -239,14 +279,16 @@ impl Room {
         })
     }
 
-    /// Fait entrer les commits d'`envoi` dans le dépôt nu de Binome.
-    async fn recevoir<'a>(&self, git: &Git, pc: &'a Pc, envoi: &Envoi) -> Result<Nu<'a>, String> {
+    /// Fait entrer le commit `id`, et son histoire, dans le dépôt nu de Binome.
+    pub(super) async fn recevoir<'a>(
+        &self,
+        git: &Git,
+        pc: &'a Pc,
+        branche: &str,
+        id: &str,
+    ) -> Result<Nu<'a>, String> {
         let rate = |e: std::io::Error| format!("Dépôt de Binome : {e}.");
-        let format = if envoi.id.len() == 64 {
-            "sha256"
-        } else {
-            "sha1"
-        };
+        let format = if id.len() == 64 { "sha256" } else { "sha1" };
         let dossier = dossier_nu(self.chat().store(), &self.id);
         std::fs::create_dir_all(dossier.join(format)).map_err(rate)?;
         let dossier = dossier.canonicalize().map_err(rate)?;
@@ -259,7 +301,7 @@ impl Room {
             let init = ["init", "-q", "--bare", "--template=", "-b", "main", &format];
             reussie(vec![nu.git(&init, &[], DELAI).await?])?;
         }
-        if nu.a_le_commit(&envoi.id).await? {
+        if nu.a_le_commit(id).await? {
             return Ok(nu);
         }
         // Le paquet n'a que ce qui manque ici.
@@ -271,7 +313,7 @@ impl Room {
             )
             .await?
             .texte();
-        let source = format!("refs/heads/{}", envoi.branche);
+        let source = format!("refs/heads/{branche}");
         let mut args = vec!["bundle", "create", "-q", "-", "--ignore-missing", &source];
         args.extend(connus.lines());
         let paquet = tempfile::NamedTempFile::new_in(&dossier).map_err(rate)?;
@@ -309,11 +351,8 @@ impl Room {
         let ici = nu
             .git(&["rev-parse", "--verify", &source], &[], DELAI)
             .await?;
-        if ici.texte().trim() != envoi.id {
-            return Err(format!(
-                "« {} » a changé entre-temps : pousse de nouveau.",
-                envoi.branche
-            ));
+        if ici.texte().trim() != id {
+            return Err(format!("« {branche} » a changé entre-temps : recommence."));
         }
         Ok(nu)
     }

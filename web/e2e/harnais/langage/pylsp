@@ -1,0 +1,48 @@
+#!/usr/bin/env node
+// Faux serveur de langage (docs/code.md § 6), posé dans `.venv/bin` d'un projet :
+// chaque ligne qui contient ERREUR ou AVIS a sa remarque ; TOMBE l'arrête ;
+// LENT le fait taire.
+const { appendFileSync } = require("node:fs");
+const { join } = require("node:path");
+// Un départ par ligne, pour savoir s'il a été relancé et s'il vit encore.
+appendFileSync(join(__dirname, "../departs"), `${process.pid}\n`);
+let recu = Buffer.alloc(0);
+const dire = (m) => {
+  const corps = Buffer.from(JSON.stringify({ jsonrpc: "2.0", ...m }));
+  process.stdout.write(`Content-Length: ${corps.length}\r\n\r\n`);
+  process.stdout.write(corps);
+};
+function relire({ uri, version }, texte) {
+  if (texte.includes("TOMBE")) {
+    console.error("mémoire abîmée");
+    process.exit(3);
+  }
+  if (texte.includes("LENT")) return;
+  const diagnostics = texte.split("\n").flatMap((l, line) => {
+    const mot = ["ERREUR", "AVIS"].find((m) => l.includes(m));
+    if (!mot) return [];
+    const character = l.indexOf(mot);
+    const range = { start: { line, character }, end: { line, character: character + mot.length } };
+    const erreur = mot === "ERREUR";
+    return [{ range, severity: erreur ? 1 : 2, source: "faux", code: "E1", message: erreur ? "Nom inconnu." : "Jamais utilisé." }];
+  });
+  dire({ method: "textDocument/publishDiagnostics", params: { uri, version, diagnostics } });
+}
+function traiter({ id, method, params }) {
+  if (method === "initialize") dire({ id, result: { capabilities: {} } });
+  if (method === "textDocument/didOpen") relire(params.textDocument, params.textDocument.text);
+  if (method === "textDocument/didChange") relire(params.textDocument, params.contentChanges[0].text);
+}
+process.stdin.on("data", (d) => {
+  recu = Buffer.concat([recu, d]);
+  for (;;) {
+    const fin = recu.indexOf("\r\n\r\n");
+    if (fin < 0) return;
+    const taille = Number(/Content-Length: (\d+)/i.exec(recu.subarray(0, fin))[1]);
+    if (recu.length < fin + 4 + taille) return;
+    const m = JSON.parse(recu.subarray(fin + 4, fin + 4 + taille));
+    recu = recu.subarray(fin + 4 + taille);
+    traiter(m);
+  }
+});
+process.stdin.on("end", () => process.exit(0));

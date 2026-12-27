@@ -100,13 +100,24 @@ test("un téléphone associé travaille, voit les cartes et l'aperçu, puis est 
   await tel.getByLabel("Ton nom").fill("Léa");
   await tel.getByLabel("Nom de cet appareil").fill("Mon téléphone");
   await tel.getByRole("button", { name: "Associer" }).tap();
-  await tel.getByText(nom).tap();
-  await expect(tel.locator(".agent-pill")).toContainText("Assistant");
   // Le QR disparaît du PC, qui montre l'appareil.
   await expect(section.getByRole("img")).toHaveCount(0);
   await expect(section.locator("[data-appareil='Mon téléphone']")).toBeVisible();
   await expect(section.locator("[data-appareil='Mon téléphone']")).toContainText("Léa, ");
   await expect(section).toContainText("« Mon téléphone » est associé.");
+  // Un terminal vaut plus que le reste : il se permet à part.
+  const terminal = section.getByLabel("Mon téléphone peut ouvrir un terminal");
+  await expect(terminal).not.toBeChecked();
+  await terminal.check();
+  await expect(terminal).toBeEnabled();
+  await expect(terminal).toBeChecked();
+  await terminal.uncheck();
+  await expect(terminal).toBeEnabled();
+  await expect(terminal).not.toBeChecked();
+
+  // Retirer un droit coupe l'appareil : il entre dans le projet ensuite.
+  await tel.getByText(nom).tap();
+  await expect(tel.locator(".agent-pill")).toContainText("Assistant");
 
   // Le fil, une carte HTML et l'aperçu passent par le même accès.
   const dire = async (texte: string) => {

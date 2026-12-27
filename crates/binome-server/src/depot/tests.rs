@@ -176,6 +176,32 @@ impl Banc {
         (d, d2)
     }
 
+    /// Un autre clone du distant, où quelqu'un commite et pousse `fichiers`.
+    fn quelqu_un_pousse(&self, adresse: &str, fichiers: &[(&str, &str)]) -> String {
+        let clone = self.chemin("clone");
+        if clone.exists() {
+            self.git_dans(&clone, &["pull", "-q"]);
+        } else {
+            self.git_dans(
+                self.dir.path(),
+                &["clone", "-q", adresse, clone.to_str().unwrap()],
+            );
+        }
+        for (nom, texte) in fichiers {
+            std::fs::write(clone.join(nom), texte).unwrap();
+            self.git_dans(&clone, &["add", "-f", nom]);
+            self.git_dans(&clone, &["commit", "-qm", &format!("D'un autre : {nom}")]);
+        }
+        self.git_dans(&clone, &["push", "-q"]);
+        self.git_dans(&clone, &["rev-parse", "HEAD"])
+    }
+
+    async fn recuperer(&self, avancer: bool) -> Result<(usize, usize), String> {
+        let source = self.salle.preparer_retrait(&LOCALE).await?;
+        let e = self.salle.recuperer(&LOCALE, &source, avancer).await?;
+        Ok((e.ici, e.la))
+    }
+
     async fn pousser(&self, adresse: Option<&str>) -> Result<(), String> {
         let envoi = self.salle.preparer_envoi(&LOCALE, adresse).await?;
         self.salle.envoyer(&LOCALE, &envoi).await
@@ -660,11 +686,14 @@ async fn the_author_is_asked_once_when_git_has_none() {
     b.salle.creer_depot().await.unwrap();
     b.ecrire("a.txt", "un");
     let chemins = ["a.txt".to_string()];
-    let donnee = |nom: &str, email: &str| Identite {
-        nom: nom.into(),
-        email: email.into(),
+    let donnee = |nom: &str, email: &str, projet| Donnee {
+        qui: Identite {
+            nom: nom.into(),
+            email: email.into(),
+        },
+        projet,
     };
-    let mauvaise = donnee("Ada", "pas une adresse");
+    let mauvaise = donnee("Ada", "pas une adresse", false);
     let refus = b.salle.commiter("x", &chemins, Some(&mauvaise), None).await;
     assert_eq!(
         refus.unwrap_err(),
@@ -678,7 +707,7 @@ async fn the_author_is_asked_once_when_git_has_none() {
             .starts_with("Git ne sait pas qui est l'humain")
     );
 
-    let bonne = donnee(" Ada ", "ada@ici");
+    let bonne = donnee(" Ada ", "ada@ici", false);
     b.salle
         .commiter("x", &chemins, Some(&bonne), None)
         .await
@@ -688,10 +717,31 @@ async fn the_author_is_asked_once_when_git_has_none() {
     assert_eq!(gardee, json!({ "nom": "Ada", "email": "ada@ici" }));
     b.ecrire("a.txt", "deux");
     b.commiter("y", &["a.txt"]).await.unwrap();
-    // La configuration de Git passe avant, et la moitié d'une identité ne
-    // compte pas.
-    std::fs::write(b.chemin("home/.gitconfig"), "[user]\n\tname = Seul\n").unwrap();
+    // Rien n'est écrit dans la configuration du PC, et celle-ci ne change pas
+    // ce que l'humain a donné à Binome.
+    assert!(!b.chemin("home/.gitconfig").exists());
+    b.identite();
     assert_eq!(b.etat().await["identite"]["nom"], "Ada");
+
+    // Celle d'un projet passe avant, et ne vaut que pour lui.
+    b.ecrire("a.txt", "trois");
+    let autre = donnee("Ada (travail)", "ada@travail", true);
+    b.salle
+        .commiter("z", &chemins, Some(&autre), None)
+        .await
+        .unwrap();
+    assert_eq!(b.git(&["log", "-1", "--format=%an"]), "Ada (travail)");
+    let app = b.etat.store().settings().unwrap().git_identity;
+    assert_eq!(app.unwrap().name, "Ada");
+    b.regler(|p| p.overrides.git_identity = None);
+    assert_eq!(b.etat().await["identite"]["nom"], "Ada");
+}
+
+#[tokio::test]
+async fn half_an_identity_of_the_pc_does_not_count() {
+    let b = banc(false);
+    std::fs::write(b.chemin("home/.gitconfig"), "[user]\n\tname = Seul\n").unwrap();
+    assert_eq!(b.etat().await["identite"], Value::Null);
     b.identite();
     assert_eq!(b.etat().await["identite"]["nom"], "Ada L.");
 }
@@ -1061,7 +1111,7 @@ async fn what_changes_after_the_approval_does_not_leave() {
     b.commiter("Glissé après coup", &["a.txt"]).await.unwrap();
     assert_eq!(
         b.salle.envoyer(&LOCALE, &envoi).await.unwrap_err(),
-        "« main » a changé entre-temps : pousse de nouveau."
+        "« main » a changé entre-temps : recommence."
     );
     assert_eq!(b.git_dans(&distant, &["for-each-ref"]), "");
 }
@@ -1120,6 +1170,209 @@ async fn an_address_written_by_an_agent_is_checked() {
     // Un champ laissé vide n'est pas une adresse.
     let vide = b.salle.preparer_envoi(&REGLE, Some("  ")).await.unwrap();
     assert_eq!(vide, attendu);
+}
+
+// --- Récupérer ----------------------------------------------------------------------
+
+#[tokio::test]
+async fn commits_come_back_in_a_straight_line_only() {
+    for (conteneur, format) in [(false, "sha1"), (true, "sha1"), (true, "sha256")] {
+        let b = banc(conteneur);
+        b.identite();
+        let (_, adresse) = b.distant(format);
+        b.git(&[
+            "init",
+            "-q",
+            "-b",
+            "main",
+            &format!("--object-format={format}"),
+        ]);
+        assert_eq!(
+            b.recuperer(true).await.unwrap_err(),
+            "Ce dépôt n'a encore aucun commit : fais-en un avant de récupérer."
+        );
+        b.ecrire("a.txt", "un\n");
+        b.commiter("Un", &["a.txt"]).await.unwrap();
+        assert_eq!(
+            b.recuperer(true).await.unwrap_err(),
+            super::pousser::SANS_ADRESSE
+        );
+        b.pousser(Some(&adresse)).await.unwrap();
+        assert_eq!(b.recuperer(true).await.unwrap(), (0, 0));
+
+        let neuf = b.quelqu_un_pousse(&adresse, &[("b.txt", "b\n"), ("a.txt", "deux\n")]);
+        // Regarder ne touche pas aux fichiers, mais compte.
+        assert_eq!(b.recuperer(false).await.unwrap(), (0, 2));
+        assert!(!b.travail.join("b.txt").exists());
+        let vu = b.etat().await;
+        assert_eq!((&vu["avance"], &vu["retard"]), (&json!(0), &json!(2)));
+        assert_eq!(b.recuperer(true).await.unwrap(), (0, 2));
+        assert_eq!(b.git(&["rev-parse", "HEAD"]), neuf);
+        let lu = |nom: &str| std::fs::read_to_string(b.travail.join(nom)).unwrap();
+        assert_eq!((lu("a.txt"), lu("b.txt")), ("deux\n".into(), "b\n".into()));
+        let apres = b.etat().await;
+        assert_eq!(
+            (&apres["retard"], &apres["fichiers"]),
+            (&json!(0), &json!([]))
+        );
+        b.git(&["fsck", "--strict"]);
+        let nu = dossier_nu(b.etat.store(), &b.salle.id);
+        assert_eq!(
+            std::fs::read_dir(&nu).unwrap().count(),
+            1,
+            "aucun paquet ne traîne"
+        );
+
+        // Un commit d'ici que le distant n'a pas : rien à récupérer.
+        b.ecrire("c.txt", "c");
+        b.commiter("Trois", &["c.txt"]).await.unwrap();
+        assert_eq!(b.recuperer(true).await.unwrap(), (1, 0));
+        // Chacun de son côté : tout se sait, rien ne bouge.
+        let ici = b.git(&["rev-parse", "HEAD"]);
+        let la = b.quelqu_un_pousse(&adresse, &[("d.txt", "d")]);
+        assert_eq!(b.recuperer(true).await.unwrap(), (1, 1));
+        assert_eq!(b.git(&["rev-parse", "HEAD"]), ici);
+        assert_eq!(b.git(&["rev-parse", "origin/main"]), la);
+        let etat = b.etat().await;
+        assert_eq!((&etat["avance"], &etat["retard"]), (&json!(1), &json!(1)));
+        // L'agent à qui on la confie peut fusionner sans réseau.
+        b.git(&["merge", "-q", "-m", "Fusion", "origin/main"]);
+        assert_eq!(b.recuperer(true).await.unwrap(), (2, 0));
+    }
+}
+
+#[tokio::test]
+async fn nothing_uncommitted_is_ever_overwritten() {
+    let b = banc(false);
+    b.depot().await;
+    b.ecrire(".gitignore", "secret\n");
+    b.commiter("Écarter", &[".gitignore"]).await.unwrap();
+    let (_, adresse) = b.distant("sha1");
+    b.pousser(Some(&adresse)).await.unwrap();
+    b.quelqu_un_pousse(
+        &adresse,
+        &[("a.txt", "deux\n"), ("neuf", "n"), ("secret", "du distant")],
+    );
+    // Même si le dépôt demande à Git de ranger puis de remettre.
+    b.git(&["config", "merge.autostash", "true"]);
+    let avant = b.git(&["rev-parse", "HEAD"]);
+    for (nom, texte) in [("a.txt", "à moi"), ("neuf", "à moi"), ("secret", "à moi")] {
+        b.ecrire(nom, texte);
+        let e = b.recuperer(true).await.unwrap_err();
+        assert!(
+            e.starts_with(&format!(
+                "Récupérer écraserait ce que tu n'as pas encore commité : {nom}."
+            )),
+            "{nom} : {e}"
+        );
+        assert_eq!(std::fs::read_to_string(b.travail.join(nom)).unwrap(), texte);
+        assert_eq!(b.git(&["rev-parse", "HEAD"]), avant);
+        assert_eq!(b.git(&["stash", "list"]), "");
+        // Remis comme avant pour le suivant.
+        match nom {
+            "a.txt" => b.ecrire(nom, "un\n"),
+            _ => std::fs::remove_file(b.travail.join(nom)).unwrap(),
+        }
+    }
+    // Un changement que rien ne touche reste.
+    b.ecrire("autre", "à moi");
+    assert_eq!(b.recuperer(true).await.unwrap(), (0, 3));
+    assert_eq!(genres(&b.etat().await), paires(&[("autre", "cree")]));
+}
+
+#[tokio::test]
+async fn a_pull_follows_the_branch_it_tracks() {
+    let b = banc(false);
+    b.depot().await;
+    let (_, adresse) = b.distant("sha1");
+    b.pousser(Some(&adresse)).await.unwrap();
+    // Une branche d'ici qui suit « main » de là-bas.
+    b.git(&["switch", "-q", "-c", "mienne", "--track", "origin/main"]);
+    let neuf = b.quelqu_un_pousse(&adresse, &[("b", "b")]);
+    assert_eq!(b.recuperer(true).await.unwrap(), (0, 1));
+    assert_eq!(b.git(&["rev-parse", "mienne"]), neuf);
+    // Une branche qui ne suit rien cherche la sienne, et la suit ensuite.
+    b.salle.changer_branche("seule", true).await.unwrap();
+    assert_eq!(
+        b.recuperer(true).await.unwrap_err(),
+        "Le distant n'a pas de branche « seule » : pousse-la d'abord."
+    );
+    b.git_dans(&b.chemin("clone"), &["push", "-q", "origin", "HEAD:seule"]);
+    assert_eq!(b.recuperer(false).await.unwrap(), (0, 0));
+    assert_eq!(b.git(&["config", "branch.seule.merge"]), "refs/heads/seule");
+    // La branche a changé depuis la demande : rien n'avance.
+    let source = b.salle.preparer_retrait(&LOCALE).await.unwrap();
+    assert_eq!(b.etat().await["suivie"], "origin/seule");
+    b.salle.changer_branche("mienne", false).await.unwrap();
+    assert_eq!(b.etat().await["suivie"], "origin/main");
+    assert_eq!(
+        b.salle.recuperer(&LOCALE, &source, true).await.unwrap_err(),
+        "Le dépôt n'est plus sur « seule » : récupère de nouveau."
+    );
+    b.git(&["switch", "-q", "--detach"]);
+    let e = b.recuperer(true).await.unwrap_err();
+    assert!(e.starts_with("Le dépôt n'est sur aucune branche"), "{e}");
+}
+
+#[tokio::test]
+async fn a_pull_reads_only_from_an_admitted_address() {
+    let b = banc(false);
+    b.depot().await;
+    b.git(&["remote", "add", "origin", "ext::sh -c 'touch /tmp/x'"]);
+    b.git(&["config", "remote.origin.pushurl", "https://hote/a"]);
+    let e = b.salle.preparer_retrait(&REGLE).await.unwrap_err();
+    assert!(
+        e.starts_with("Binome ne récupère pas depuis « ext::sh"),
+        "{e}"
+    );
+    b.regler(|p| p.archived = true);
+    assert_eq!(
+        b.salle.preparer_retrait(&REGLE).await.unwrap_err(),
+        "Le projet est archivé : son dépôt Git ne change plus."
+    );
+}
+
+#[tokio::test]
+async fn an_agent_pulls_once_the_human_agrees() {
+    let b = banc(false);
+    b.depot().await;
+    let (_, adresse) = b.distant("sha1");
+    b.pousser(Some(&adresse)).await.unwrap();
+    let neuf = b.quelqu_un_pousse(&adresse, &[("b", "b")]);
+    let outil = || outils::recuperer(&b.salle, "a1", &LOCALE);
+    let (carte, rendu) = valider(&b, "refuser", outil()).await;
+    assert_eq!(
+        (&carte["kind"], &carte["title"]),
+        (&json!("pull"), &json!("Récupérer « main »"))
+    );
+    assert!(
+        carte["detail"]
+            .as_str()
+            .unwrap()
+            .starts_with(&format!("Depuis {adresse}\n"))
+    );
+    assert_eq!(
+        rendu.unwrap_err(),
+        "L'humain a refusé : Récupérer « main »."
+    );
+    // Avant l'accord, rien n'est demandé au distant.
+    assert_eq!(b.etat().await["retard"], 0);
+
+    let (_, rendu) = valider(&b, "autoriser", outil()).await;
+    assert_eq!(
+        rendu.unwrap(),
+        "1 commit de plus : « main » est au niveau du distant."
+    );
+    assert_eq!(b.git(&["rev-parse", "HEAD"]), neuf);
+    let (_, rendu) = valider(&b, "autoriser", outil()).await;
+    assert_eq!(rendu.unwrap(), "Rien à récupérer : « main » est à jour.");
+    b.ecrire("a.txt", "x");
+    b.commiter("Ici", &["a.txt"]).await.unwrap();
+    b.quelqu_un_pousse(&adresse, &[("c", "c")]);
+    let (_, rendu) = valider(&b, "autoriser", outil()).await;
+    let e = rendu.unwrap_err();
+    assert!(e.contains("1 commit ici, 1 commit là-bas"), "{e}");
+    assert!(e.contains("git merge origin/main"), "{e}");
 }
 
 // --- Les agents -------------------------------------------------------------------

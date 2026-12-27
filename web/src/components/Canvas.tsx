@@ -62,6 +62,7 @@ import Cadre from "./Cadre";
 import { apercuDe } from "../apercu";
 import { carteCode, estCode } from "../code";
 import { estEquipe } from "../equipe";
+import { carteTerminal, estTerminal } from "../terminal";
 import { estTournoi } from "../tournoi";
 import { estCarteFlux, estDesFlux } from "../flux/modele";
 import { carteConnaissances, estConnaissances } from "../connaissances";
@@ -80,6 +81,7 @@ import TournoiVue from "./TournoiVue";
 import NavigateurVue from "./NavigateurVue";
 import QualiteVue from "./QualiteVue";
 import CarteDesFlux from "./flux/FluxVue";
+import CarteTerminal from "./CarteTerminal";
 import CarteVue from "./CarteVue";
 import Chemin from "./Chemin";
 import EditeurCarte from "./EditeurCarte";
@@ -900,6 +902,7 @@ export default function Canvas(props: {
       }),
       ajouter: libreDe(() => setAjout(true)),
       code: { si: () => !revoir() && !!livre("code"), agir: () => void voir(carteCode(st.elements, props.canvasId), livre("code")!) },
+      terminal: { si: () => !revoir() && !!livre("terminal"), agir: () => void voir(carteTerminal(st.elements, props.canvasId), livre("terminal")!) },
       connaissances: { si: () => !revoir() && !!livre("connaissances"), agir: () => void chercher(livre("connaissances")!) },
       flux: { si: () => !revoir(), agir: () => void ouvrirFlux() },
       toutChoisir: { si: () => !revoir() && ids().length > 0, agir: () => choisir(visibles()) },
@@ -1694,6 +1697,21 @@ function Element(props: {
                 }
               >
                 <Show
+                  when={!estTerminal(el())}
+                  fallback={
+                    <CarteTerminal
+                      {...communs}
+                      repliees={repliees()}
+                      sync={sync}
+                      id={props.id}
+                      onReglages={props.onReglages}
+                      agrandie={props.agrandie}
+                      onAgrandir={props.onAgrandir}
+                      onPleinEcran={props.onPleinEcran}
+                    />
+                  }
+                >
+                <Show
                   when={!estEquipe(el())}
                   fallback={
                     <EquipeVue
@@ -1772,6 +1790,7 @@ function Element(props: {
               </Show>
               </Show>
               </Show>
+                </Show>
                 </Show>
                 </Show>
                 </Show>

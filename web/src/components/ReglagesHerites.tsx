@@ -1,6 +1,6 @@
 import { For, Show, createSignal } from "solid-js";
 
-import { Harness, Limit, LocalServer, NetworkCatalog, Overrides, ProjectAgent, Secours, Settings, VoiceName } from "../api";
+import { AuteurGit, Harness, Limit, LocalServer, NetworkCatalog, Overrides, ProjectAgent, Secours, Settings, VoiceName } from "../api";
 import type { Budget } from "../equipe";
 import { condenseurs } from "../conversation";
 import { choixDeVoix } from "../lecture";
@@ -9,12 +9,14 @@ import { AIDE_COMMANDES, AIDE_DEMANDEES, AIDE_FAMILLES } from "../permissions";
 import ChampBudget, { AIDE_BUDGET } from "./ChampBudget";
 import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import ChampContexte from "./ChampContexte";
+import ChampIdentite, { AIDE_IDENTITE } from "./ChampIdentite";
 import ChampSecours, { AIDE_SECOURS } from "./ChampSecours";
 import AccordsRetenus from "./AccordsRetenus";
 import { AIDE_MOTIFS, Choix, Familles, Motifs, Nombre } from "./Champs";
 import Ligne, { Groupe, type Lien } from "./Ligne";
 import LimitField from "./LimitField";
 import CratesRust, { AIDE_CRATES } from "./CratesRust";
+import { AIDE_DIAGNOSTICS, AIDE_TERMINAL_PC } from "../terminal";
 import { DomainesField, ListesReseau } from "./Reseau";
 
 const AIDES: Partial<Record<Reglage["sorte"], string>> = {
@@ -24,11 +26,12 @@ const AIDES: Partial<Record<Reglage["sorte"], string>> = {
   secours: AIDE_SECOURS,
   crates: AIDE_CRATES,
   familles: AIDE_FAMILLES,
+  identite: AIDE_IDENTITE,
   budget: `${AIDE_BUDGET} Le projet, ses agents et l'application ont chacun le leur : le premier atteint arrête.`,
 };
 
 /** L'aide d'un seul réglage. */
-const AIDES_DE: Partial<Record<Cle, string>> = { commandBlock: AIDE_COMMANDES, commandAsk: AIDE_DEMANDEES };
+const AIDES_DE: Partial<Record<Cle, string>> = { commandBlock: AIDE_COMMANDES, commandAsk: AIDE_DEMANDEES, terminalPc: AIDE_TERMINAL_PC, codeDiagnostics: AIDE_DIAGNOSTICS };
 
 /** Rubrique « Comportement » des réglages du projet : pour le projet ou un de
  * ses agents, chaque réglage rangé par thème, avec sa source (hérité ou
@@ -168,6 +171,8 @@ export default function ReglagesHerites(props: {
             onChange={(liste) => changer(r.cle, liste)}
           />
         );
+      case "identite":
+        return <ChampIdentite label={commun.label} valeur={e().valeur as AuteurGit} onChange={(i) => changer(r.cle, i ?? undefined)} />;
       case "budget":
         return <ChampBudget label={commun.label} valeur={e().valeur as Budget} onChange={(b) => changer(r.cle, b)} />;
       case "domaines":
@@ -182,8 +187,8 @@ export default function ReglagesHerites(props: {
         nom={court}
         cle={r.libelle}
         aide={AIDES[r.sorte] ?? AIDES_DE[r.cle]}
-        large={["crates", "listes", "familles", "consigne", "secours", "budget"].includes(r.sorte)}
-        sansChamp={["crates", "listes", "familles", "secours", "budget"].includes(r.sorte)}
+        large={["crates", "listes", "familles", "consigne", "secours", "budget", "identite"].includes(r.sorte)}
+        sansChamp={["crates", "listes", "familles", "secours", "budget", "identite"].includes(r.sorte)}
         refus={refus()?.cle === r.cle ? refus()!.texte : null}
         donnees={{
           "data-cle": r.cle,

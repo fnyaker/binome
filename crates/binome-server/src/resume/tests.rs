@@ -123,7 +123,7 @@ fn requests_name_the_agent_and_never_the_command() {
                 "ou": { "t": "message", "id": "m0" } })
     );
     let distincts: BTreeSet<_> = l.iter().map(|l| &l.texte).collect();
-    assert_eq!(distincts.len(), 9);
+    assert_eq!(distincts.len(), 10);
 }
 
 #[test]

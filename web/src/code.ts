@@ -88,6 +88,8 @@ export interface EtatGit {
   branche: string | null;
   branches: string[];
   distant: { nom: string; adresse: string } | null;
+  /** La branche du distant que suit celle-ci (`origin/main`). */
+  suivie: string | null;
   avance: number;
   retard: number;
   fichiers: FichierGit[];
@@ -374,13 +376,45 @@ export function situation(g: EtatGit): string {
   if (!g.distant) return "Pas d'adresse où pousser";
   const parts = [
     g.avance > 0 ? `${compter(g.avance, "commit")} à pousser` : "",
-    g.retard > 0 ? `${compter(g.retard, "commit")} de retard sur ${g.distant.nom}` : "",
+    g.retard > 0 ? `${compter(g.retard, "commit")} à récupérer` : "",
   ].filter(Boolean);
   return parts.join(" · ") || `À jour avec ${g.distant.nom}`;
 }
 
 export function pousserPossible(g: EtatGit): boolean {
   return g.branche !== null && (g.distant ? g.avance > 0 : g.commits.length > 0);
+}
+
+/** Le distant peut se lire : il a une adresse, et l'on est sur une branche qui
+ * a déjà un commit. */
+export const recuperable = (g: EtatGit): boolean => g.distant !== null && g.branche !== null && g.commits.length > 0;
+
+/** Les deux ont avancé : récupérer en ligne droite n'est plus possible. */
+export const diverge = (g: EtatGit): boolean => g.avance > 0 && g.retard > 0;
+
+/** Ce qui se dit quand la branche a suivi le distant. */
+export const bilanRecuperer = (n: number): string => (n > 0 ? `${compter(n, "commit")} récupéré${n > 1 ? "s" : ""}.` : "Rien de neuf à récupérer.");
+
+/** Le message qui confie la fusion à un agent. */
+export function demandeFusion(agent: string, g: EtatGit): string {
+  return (
+    `@${agent} Fusionne « ${g.suivie} » dans « ${g.branche} » : les deux ont avancé (${compter(g.avance, "commit")} ici, ` +
+    `${compter(g.retard, "commit")} là-bas). Le distant est déjà récupéré, tu n'as pas besoin du réseau. ` +
+    `Garde le travail des deux côtés, règle les conflits, lance les tests, puis dis-moi ce que tu as choisi. Ne pousse pas.`
+  );
+}
+
+/** Prévient la page que les réglages du projet ont changé ailleurs que dans
+ * leur fenêtre. */
+export const PROJET_CHANGE = "binome:projet";
+/** Les réglages du projet viennent d'être enregistrés. */
+export const PROJET_REGLE = "binome:projet-regle";
+
+/** Un auteur saisi : `null` si tout est vide, `undefined` s'il est incomplet. */
+export function identiteDe(nom: string, email: string): { name: string; email: string } | null | undefined {
+  const [name, adresse] = [nom.trim(), email.trim()];
+  if (!name && !adresse) return null;
+  return name && adresse.includes("@") ? { name, email: adresse } : undefined;
 }
 
 /** Ce qui manque pour commiter, ou `null`. */

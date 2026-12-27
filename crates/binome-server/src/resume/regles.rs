@@ -143,6 +143,7 @@ fn sujet(genre: ApprovalKind) -> &'static str {
         ApprovalKind::Delete => "demande à supprimer un élément",
         ApprovalKind::Commit => "demande à faire un commit",
         ApprovalKind::Push => "demande à pousser le code",
+        ApprovalKind::Pull => "demande à récupérer le code",
         ApprovalKind::Network => "demande un accès au réseau",
         ApprovalKind::Flow => "demande ton accord pour un flux",
         ApprovalKind::Card => "demande ton accord pour une carte",

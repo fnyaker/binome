@@ -29,7 +29,7 @@ pub(crate) const ARCHIVED_TOOL_TEXT: &str =
     "Le projet est archivé : il est en lecture seule pour les agents.";
 
 /// Les outils MCP qui écrivent : refusés dans un projet archivé.
-pub(crate) const WRITE_TOOLS: [&str; 42] = [
+pub(crate) const WRITE_TOOLS: [&str; 43] = [
     "retenir",
     "oublier",
     "ecrire",
@@ -66,6 +66,7 @@ pub(crate) const WRITE_TOOLS: [&str; 42] = [
     "dessiner_croquis",
     "commiter",
     "pousser",
+    "recuperer",
     "mettre_a_jour_copie",
     "rendre_copie",
     "creer_flux",
@@ -90,6 +91,7 @@ pub(crate) fn kind_label(kind: ApprovalKind) -> &'static str {
         ApprovalKind::Delete => "Suppression",
         ApprovalKind::Commit => "Commit Git",
         ApprovalKind::Push => "Push Git",
+        ApprovalKind::Pull => "Récupération Git",
         ApprovalKind::Network => "Accès réseau nouveau",
         ApprovalKind::Flow => "Flux créé par un agent",
         ApprovalKind::Card => "Écriture d'une carte",
@@ -405,6 +407,7 @@ mod tests {
                 "Suppression",
                 "Commit Git",
                 "Push Git",
+                "Récupération Git",
                 "Accès réseau nouveau",
                 "Flux créé par un agent",
                 "Écriture d'une carte",

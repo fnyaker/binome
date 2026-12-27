@@ -24,6 +24,8 @@ const settings = (): Settings => ({
   browser: "rules",
   graphicApps: "card",
   nestedPodman: false,
+  terminalPc: false,
+  codeDiagnostics: false,
   secrets: [],
   observationDelay: 1000,
   busRate: 50,

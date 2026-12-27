@@ -77,6 +77,10 @@ pub struct Room {
     pub(crate) essais: crate::navigateur::essai::Essais,
     /// Git dans le dossier du projet (voir `docs/code.md` § 4).
     pub(crate) depot: crate::depot::Depot,
+    /// Les terminaux de l'humain (voir `docs/terminal.md`).
+    pub(crate) terminaux: crate::terminal::Terminaux,
+    /// Les serveurs de langage (voir `docs/code.md` § 6).
+    pub(crate) langages: crate::langages::Langages,
     /// Les documents de bureau convertis en PDF (voir `docs/fichier.md` § 5).
     pub(crate) documents: crate::documents::Documents,
     /// L'index du projet (voir `docs/connaissances.md`).
@@ -164,6 +168,8 @@ impl Room {
             tournois: Default::default(),
             essais: Default::default(),
             depot: Default::default(),
+            terminaux: Default::default(),
+            langages: Default::default(),
             documents: Default::default(),
             connaissances: crate::connaissances::Connaissances::new(sens),
             frise: Default::default(),
@@ -369,6 +375,8 @@ impl Room {
         self.chat.shutdown();
         self.arreter_recettes();
         self.fermer_navigateurs();
+        self.terminaux.arreter();
+        self.langages.arreter();
         self.broadcast_json(
             ENGINE_CONN,
             &ServerMsg::Closed {

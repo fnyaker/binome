@@ -118,6 +118,9 @@ pub struct Appareil {
     /// Peut changer les réglages, les secrets et supprimer ; non par défaut.
     #[serde(default)]
     pub reglages: bool,
+    /// Peut ouvrir un terminal ; non par défaut (`docs/terminal.md`).
+    #[serde(default)]
+    pub terminal: bool,
 }
 
 fn empreinte(jeton: &str) -> String {
@@ -158,6 +161,7 @@ impl Appareil {
             associe_le: date.into(),
             vu_le: None,
             reglages: false,
+            terminal: false,
         }
     }
 }
@@ -276,7 +280,7 @@ mod tests {
         assert!(store.appareils().unwrap().is_empty());
         let a = Appareil::nouveau("1", "  Téléphone\n ", "jeton-a", "2026-12-22T00:00:00Z");
         assert_eq!(a.nom, "Téléphone");
-        assert!(!a.reglages, "le plus sûr par défaut");
+        assert!(!a.reglages && !a.terminal, "le plus sûr par défaut");
         let b = Appareil::nouveau("2", &"x".repeat(80), "jeton-b", "");
         assert_eq!(b.nom.len(), NOM_MAX);
         assert_eq!(Appareil::nouveau("3", " \t", "c", "").nom, "Appareil");
@@ -287,6 +291,7 @@ mod tests {
             serde_json::json!({ "id": "1", "nom": "T", "empreinte": "e", "associeLe": "" });
         let lu: Appareil = serde_json::from_value(ancien).unwrap();
         assert_eq!((lu.personne.as_str(), lu.reglages), ("", false));
+        assert!(!lu.terminal);
         store.garder_appareils(&[a, b]).unwrap();
         let brut = std::fs::read_to_string(dir.path().join("appareils.json")).unwrap();
         assert!(!brut.contains("jeton-a"), "{brut}");

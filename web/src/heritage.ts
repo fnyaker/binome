@@ -2,7 +2,7 @@
 // remplace ou hérite, l'agent la remplace ou hérite du projet. Miroir de
 // `binome_store::heritage` (voir docs/securite.md).
 
-import type { ApprovalKind, ApprovalMode, ExplainLevel, Overrides, ProjectAgent, ProjectInfo, ProjectOptions, ProjectSettingsBody, Secours, Settings } from "./api";
+import type { ApprovalKind, ApprovalMode, AuteurGit, ExplainLevel, Overrides, ProjectAgent, ProjectInfo, ProjectOptions, ProjectSettingsBody, Secours, Settings } from "./api";
 import { MODES_RESEAU_CARTES } from "./cartes/droits";
 import type { Budget } from "./equipe";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "./reseau";
@@ -33,6 +33,9 @@ export type Cle =
   | "browser"
   | "graphicApps"
   | "nestedPodman"
+  | "gitIdentity"
+  | "terminalPc"
+  | "codeDiagnostics"
   | "toolsOff"
   | "commandBlock"
   | "commandAsk"
@@ -96,7 +99,7 @@ export type Cle =
   | "rustCrates"
   | "rustCacheMb";
 
-export type Valeur = string | number | boolean | string[] | Secours[] | Budget;
+export type Valeur = string | number | boolean | string[] | Secours[] | Budget | AuteurGit;
 
 /** Un réglage tel que l'interface le présente. */
 export interface Reglage {
@@ -112,8 +115,8 @@ export interface Reglage {
    * fournit d'office (`consigne`), ou motifs de fichiers, un par ligne (`motifs`),
    * liste de modèles (`secours`), plafonds de dépense (`budget`), familles
    * d'outils à cocher (`familles`), motifs de commandes (`commandes`) ou voix
-   * de ce PC (`voix`). */
-  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "voix" | "condenseur" | "texte" | "secondes" | "consigne" | "motifs" | "secours" | "budget" | "familles" | "commandes" | "crates";
+   * de ce PC (`voix`), auteur des commits (`identite`). */
+  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "voix" | "condenseur" | "texte" | "secondes" | "consigne" | "motifs" | "secours" | "budget" | "familles" | "commandes" | "crates" | "identite";
   choix?: { valeur: string; libelle: string }[];
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
@@ -220,6 +223,7 @@ const APPROBATIONS: { kind: ApprovalKind; libelle: string }[] = [
   { kind: "delete", libelle: "Approbation : suppressions" },
   { kind: "commit", libelle: "Approbation : commits Git" },
   { kind: "push", libelle: "Approbation : push Git" },
+  { kind: "pull", libelle: "Approbation : récupérations Git" },
   { kind: "network", libelle: "Approbation : accès réseau nouveau" },
   { kind: "flow", libelle: "Approbation : flux créés par un agent" },
   { kind: "card", libelle: "Approbation : écritures des cartes" },
@@ -280,6 +284,10 @@ export const REGLAGES: Reglage[] = [
   { cle: "cardNetwork", libelle: "Réseau des cartes", agent: false, sorte: "choix", choix: MODES_RESEAU_CARTES },
   { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
   { cle: "codeHistory", libelle: "Versions des fichiers : place gardée (Mo)", agent: false, sorte: "nombre", min: 0 },
+  // C'est l'humain qui commite et qui ouvre un terminal (docs/code.md, docs/terminal.md).
+  { cle: "gitIdentity", libelle: "Auteur des commits", agent: false, sorte: "identite" },
+  { cle: "codeDiagnostics", libelle: "Diagnostics du code", agent: false, sorte: "case" },
+  { cle: "terminalPc", libelle: "Terminal sur le PC, hors conteneur", agent: false, sorte: "case" },
   // Les modules Rust se compilent pour tout le projet (docs/rust.md).
   { cle: "rustCrates", libelle: "Crates permises", agent: false, sorte: "crates" },
   { cle: "rustCacheMb", libelle: "Compilations Rust : place gardée (Mio)", agent: false, sorte: "nombre", min: 256, max: 51_200 },
@@ -341,6 +349,7 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   { titre: "Approbations", prefixe: "Approbation : ", cles: [...APPROBATIONS.map((a): Cle => `approvals.${a.kind}`), "projectOptions"] },
   { titre: "Réseau", prefixe: "Réseau : ", cles: ["network", "networkLists", "networkAllow", "networkBlock", "browser"] },
   { titre: "Cartes et fichiers", cles: ["cardNetwork", "cardHistory", "codeHistory", "busRate", "rustCrates", "rustCacheMb", "dropFolder"] },
+  { titre: "Code et terminal", cles: ["gitIdentity", "codeDiagnostics", "terminalPc"] },
   { titre: "Connaissances", cles: ["knowledge", "knowledgeModel", "knowledgeExclude", "knowledgeCitations", "agentMemory"] },
   { titre: "Apprentissage", cles: ["explainLevel", "tryFirst", "confidenceBadge"] },
   { titre: "Dicter", prefixe: "Voix : ", cles: ["voiceEngine", "voiceModel", "voiceLanguage", "voiceAutoSend"] },
@@ -403,7 +412,8 @@ export function valeurApp(s: Settings, cle: Cle): Valeur {
   const k = categorie(cle);
   if (k) return s.approvals[k] ?? "ask";
   if (PAR_MODELE.includes(cle)) return "modele";
-  return s[cle as Exclude<Cle, `approvals.${string}` | "contextMax" | "compactAt">];
+  if (cle === "gitIdentity") return s.gitIdentity ?? { name: "", email: "" };
+  return s[cle as Exclude<Cle, `approvals.${string}` | "contextMax" | "compactAt" | "gitIdentity">];
 }
 
 /** En mots, une valeur que son champ ne montre pas seul : automatique, vide
@@ -462,6 +472,9 @@ const CHAMPS = [
   "browser",
   "graphicApps",
   "nestedPodman",
+  "gitIdentity",
+  "terminalPc",
+  "codeDiagnostics",
   "toolsOff",
   "commandBlock",
   "commandAsk",

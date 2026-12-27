@@ -57,6 +57,7 @@ describe("les routes du § 5", () => {
     ["mettre à jour une copie", () => c.mettreAJourCopie("a1"), "POST", "/copies/a1/mettre-a-jour", {}],
     ["effacer une copie", () => c.effacerCopie("a1"), "DELETE", "/copies/a1", undefined],
     ["retirer", () => c.retirer(4), "DELETE", "/propositions/4", undefined],
+    ["les diagnostics", () => c.diagnostics("a b"), "GET", "/diagnostics?chemin=a+b", undefined],
     ["Git", () => c.git(), "GET", "/git", undefined],
     ["un fichier de Git", () => c.paireGit("a"), "GET", "/git/fichier?chemin=a", undefined],
     ["un commit", () => c.commit("abc"), "GET", "/git/commits/abc", undefined],
@@ -66,11 +67,12 @@ describe("les routes du § 5", () => {
     ["commiter", () => c.commiter("m", ["a"]), "POST", "/git/commit", { message: "m", chemins: ["a"] }],
     [
       "commiter la première fois",
-      () => c.commiter("m", ["a"], { nom: "Ada", email: "a@b" }),
+      () => c.commiter("m", ["a"], { nom: "Ada", email: "a@b", projet: true }),
       "POST",
       "/git/commit",
-      { message: "m", chemins: ["a"], identite: { nom: "Ada", email: "a@b" } },
+      { message: "m", chemins: ["a"], identite: { nom: "Ada", email: "a@b", projet: true } },
     ],
+    ["récupérer", () => c.recuperer(false), "POST", "/git/recuperer", { regarder: false }],
     ["pousser", () => c.pousser(), "POST", "/git/pousser", {}],
     ["pousser vers une adresse", () => c.pousser("https://x/y"), "POST", "/git/pousser", { adresse: "https://x/y" }],
   ])("%s", async (_, appeler, methode, route, corps) => {

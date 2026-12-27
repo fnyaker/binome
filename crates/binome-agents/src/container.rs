@@ -871,6 +871,24 @@ pub fn run_program(runtime: &Runtime, run: Run, options: &RunOptions) -> AcpComm
     }
 }
 
+/// Le même lancement (`run` ou `exec`), avec un terminal.
+pub fn avec_terminal(mut commande: AcpCommand) -> AcpCommand {
+    if let Some(i) = commande.args.iter().position(|a| a == "-i") {
+        commande.args.insert(i + 1, "-t".into());
+    }
+    commande
+}
+
+/// `<moteur> exec` : un programme de plus dans un conteneur qui tourne.
+pub fn exec_command(runtime: &Runtime, name: &str, workdir: &str, program: &[&str]) -> AcpCommand {
+    let avant = ["exec", "-i", "-w", workdir, name];
+    AcpCommand {
+        program: runtime.path.clone(),
+        args: avant.iter().chain(program).map(|m| m.to_string()).collect(),
+        env: vec![],
+    }
+}
+
 /// Les variables d'un conteneur filtré : le proxy pour tous les clients
 /// HTTP (Node compris), sauf les ports locaux, et la table du relais.
 fn proxy_env(relays: &[u16]) -> Vec<String> {
@@ -1071,6 +1089,24 @@ mod tests {
     use crate::catalog::agent;
     use std::os::unix::fs::PermissionsExt;
     use std::time::SystemTime;
+
+    #[test]
+    fn a_terminal_opens_beside_a_running_program() {
+        let moteur = Runtime {
+            kind: RuntimeKind::Podman,
+            path: "/bin/podman".into(),
+        };
+        let nu = exec_command(&moteur, "c1", "/projet", &["sh", "-i"]);
+        assert_eq!(nu.args, ["exec", "-i", "-w", "/projet", "c1", "sh", "-i"]);
+        let avec = avec_terminal(nu);
+        assert_eq!(
+            avec.args,
+            ["exec", "-i", "-t", "-w", "/projet", "c1", "sh", "-i"]
+        );
+        assert_eq!(avec.program, moteur.path);
+        let sans = remove_command(&moteur, "c1");
+        assert_eq!(avec_terminal(sans.clone()).args, sans.args);
+    }
 
     #[test]
     fn the_recipes_image_holds_what_the_project_asks_for() {

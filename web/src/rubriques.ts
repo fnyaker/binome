@@ -111,6 +111,16 @@ const APPLICATION: Rubrique[] = [
     ],
   },
   {
+    id: "code",
+    nom: "Code et terminal",
+    icone: "code",
+    reglages: [
+      { nom: "Auteur des commits", mots: "git identité nom adresse email user.name signature" },
+      { nom: "Diagnostics du code", mots: "lsp erreurs avertissements serveur de langage rust-analyzer pyright pylsp typescript souligner" },
+      { nom: "Terminal sur le PC, hors conteneur", mots: "shell console bash commande ligne" },
+    ],
+  },
+  {
     id: "connaissances",
     nom: "Connaissances",
     icone: "livre",
@@ -229,6 +239,9 @@ const APPLICATION: Rubrique[] = [
 export const rubriquesApplication = (local: boolean): Rubrique[] =>
   APPLICATION.map((r) => ({ ...r, reglages: r.reglages.filter((x) => local || x !== ACCES) }));
 
+/** Un réglage hérité se cherche avec les mêmes mots qu'à l'application. */
+const motsDe = (nom: string) => APPLICATION.flatMap((r) => r.reglages).find((x) => x.nom === nom)?.mots ?? "";
+
 /** Les rubriques des Réglages du projet. */
 export const RUBRIQUES_PROJET: Rubrique[] = [
   {
@@ -242,7 +255,7 @@ export const RUBRIQUES_PROJET: Rubrique[] = [
     nom: "Comportement",
     icone: "reglages",
     reglages: [
-      ...REGLAGES.map((r) => ({ nom: r.libelle, mots: "hériter remplacer" })),
+      ...REGLAGES.map((r) => ({ nom: r.libelle, mots: `hériter remplacer ${motsDe(r.libelle)}`.trimEnd() })),
       { nom: "Accords retenus", mots: "approbation permission oublier révoquer autorisé domaine" },
     ],
   },

@@ -47,9 +47,11 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 # Arrêter une recette et tout ce qu'elle a lancé (un groupe de processus).
 # `fs` : lire et écrire les fichiers d'un projet sans suivre un lien
 # symbolique (docs/code.md).
-rustix = { version = "1", features = ["fs", "process"] }
+rustix = { version = "1", features = ["fs", "param", "process"] }
 # Rendre au système la mémoire du modèle de sens (`malloc_trim`).
 libc = "0.2"
+# Le terminal de la carte Terminal (docs/terminal.md).
+pty-process = { version = "0.5.4", features = ["async"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 clap = { version = "4", features = ["derive", "env"] }
 open = "5"

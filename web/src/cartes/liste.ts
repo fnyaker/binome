@@ -13,6 +13,7 @@ import { estCarteFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
 import { iconeModele } from "../modeles";
 import { compter } from "../mots";
+import { estTerminal } from "../terminal";
 import { estQualite } from "../qualite";
 import type { ElementJSON } from "../schema";
 
@@ -25,6 +26,7 @@ export function iconeDe(e: Pick<ElementJSON, "kind" | "manifeste" | "modele">): 
   if (e.kind !== "carte") return "note";
   if (apercuDe(e)) return "ecran";
   if (estCode(e)) return "code";
+  if (estTerminal(e)) return "terminal";
   if (estFichier(e)) return "document";
   if (estConnaissances(e)) return "livre";
   if (estEquipe(e)) return "equipe";
@@ -39,6 +41,7 @@ export function iconeDe(e: Pick<ElementJSON, "kind" | "manifeste" | "modele">): 
 function typeDe(e: ElementJSON): string {
   if (apercuDe(e)) return "Aperçu";
   if (estCode(e)) return "Code";
+  if (estTerminal(e)) return "Terminal";
   if (estFichier(e)) return "Fichier";
   if (estConnaissances(e)) return "Connaissances";
   if (estEquipe(e)) return "Équipe";

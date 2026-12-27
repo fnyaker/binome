@@ -78,6 +78,8 @@ mod graphique;
 mod images;
 #[path = "chat/instantanes.rs"]
 mod instantanes;
+#[path = "chat/langages.rs"]
+mod langages;
 #[path = "chat/modeles.rs"]
 mod modeles;
 #[path = "chat/moments.rs"]
@@ -104,6 +106,8 @@ mod reserves;
 mod rust;
 #[path = "chat/serveurs.rs"]
 mod serveurs;
+#[path = "chat/terminal.rs"]
+mod terminal;
 #[path = "chat/tournois.rs"]
 mod tournois;
 #[path = "chat/voix.rs"]
@@ -172,6 +176,12 @@ case "$1" in
     [ -e "$d/build-casse" ] && { echo "E: paquet introuvable" >&2; exit 1; }
     sleep 0.3; touch "$d/image"; exit 0 ;;
   rm) exit 0 ;;
+  exec)
+    # Un programme de plus dans un conteneur lancé (docs/terminal.md).
+    shift
+    while [ $# -gt 0 ]; do case "$1" in -i|-t) shift ;; -w) shift 2 ;; *) break ;; esac; done
+    cd "$(cat "$d/hote.$1")" || exit 125
+    shift; exec "$@" ;;
   ps) [ "$2" = -a ] && { cat "$d/services" 2>/dev/null; exit 0; }
     cat "$d/conteneurs" 2>/dev/null; exit 0 ;;
   compose) shift; exec node "$d/faux-compose.mjs" "$d" "$@" ;;
@@ -184,8 +194,8 @@ esac
 shift
 while [ $# -gt 0 ]; do
   case "$1" in
-    --rm|-i|--init|--read-only) shift ;;
-    --name) echo "$2" >> "$d/conteneurs"; shift 2 ;;
+    --rm|-i|-t|--init|--read-only) shift ;;
+    --name) nom="$2"; echo "$2" >> "$d/conteneurs"; shift 2 ;;
     --label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs|--device) shift 2 ;;
     -v)
       echo "$2" >> "$d/montages.log"
@@ -205,6 +215,7 @@ while [ $# -gt 0 ]; do
     *) break ;;
   esac
 done
+echo "$host" > "$d/hote.$nom"
 # Du Rust (docs/rust.md) : le vrai script de compilation, avec un faux Cargo.
 case "$*" in
   binome-recettes*" compiler "*)
@@ -2468,6 +2479,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "repondre_proposition",
             "reserver_fichier",
             "liberer_fichier",
+            "diagnostics",
             "montrer_fichier",
             "annotations",
             "repondre_annotation",
@@ -2478,6 +2490,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "oublier",
             "commiter",
             "pousser",
+            "recuperer",
             "lister_flux",
             "lire_flux",
             "lancer_flux",
@@ -3690,6 +3703,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "repondre_proposition",
             "reserver_fichier",
             "liberer_fichier",
+            "diagnostics",
             "montrer_fichier",
             "annotations",
             "repondre_annotation",
@@ -3700,6 +3714,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "oublier",
             "commiter",
             "pousser",
+            "recuperer",
             "lister_flux",
             "lire_flux",
             "lancer_flux",
@@ -4791,6 +4806,7 @@ async fn the_tool_list_depends_on_the_role() {
         "repondre_proposition",
         "reserver_fichier",
         "liberer_fichier",
+        "diagnostics",
         "montrer_fichier",
         "annotations",
         "repondre_annotation",
@@ -4801,6 +4817,7 @@ async fn the_tool_list_depends_on_the_role() {
         "oublier",
         "commiter",
         "pousser",
+        "recuperer",
         "lister_flux",
         "lire_flux",
         "lancer_flux",
@@ -5149,7 +5166,7 @@ async fn the_first_prompt_tells_each_agent_its_role() {
     let first = e.prompts_of("Assistant")[0][0].clone();
     assert!(
         first.contains(
-            "n'écris pas dans ceux qu'un autre a réservés. Pour garder ou publier du code avec Git, sers-toi de commiter et de pousser, qui demandent l'accord de l'humain, jamais de git commit ni de git push."
+            "n'écris pas dans ceux qu'un autre a réservés. Pour garder ou publier du code avec Git, sers-toi de commiter, de pousser et de recuperer (git pull), qui demandent l'accord de l'humain, jamais de git commit ni de git push."
         ),
         "{first}"
     );

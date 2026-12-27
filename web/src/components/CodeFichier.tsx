@@ -3,22 +3,26 @@
 // enregistré, le texte de l'humain vit dans brouillons.ts.
 
 import type { EditorView } from "@codemirror/view";
-import { type JSX, Match, Show, Switch, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { type JSX, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 
 import {
   type Base,
   type Fichier,
+  PROJET_REGLE,
   depuisEditeur,
   destinataire,
   empreinteBloc,
   nomDe,
   versEditeur,
 } from "../code";
+import { type RapportCode, suivreConstats } from "../constats";
 import { champGarde } from "../brouillons";
 import { enregistrer, introuvable } from "../codeApi";
 import { fusionner, resoudre } from "../differences";
 import { type Plage, liaisonDe } from "../liaisonCode";
+import { REGLAGES_CHANGES } from "../securite";
 import CodeConflit from "./CodeConflit";
+import CodeConstats from "./CodeConstats";
 import { Echec, type SourceDiff, TeteContenu } from "./CodeDifference";
 import CodeEditeur from "./CodeEditeur";
 import CodeLignes, { MotAUnAgent } from "./CodeLignes";
@@ -134,6 +138,32 @@ export default function CodeFichier(props: {
     ctx.dire("Les deux versions sont réunies : relis, puis enregistre.");
   };
 
+  // ---- Ce que le serveur de langage en dit --------------------------------------------
+
+  const [rapport, setRapport] = createSignal<RapportCode | null>(null);
+  const [relance, setRelance] = createSignal(0);
+  const relancer = () => setRelance((n) => n + 1);
+  for (const regle of [REGLAGES_CHANGES, PROJET_REGLE]) {
+    onMount(() => window.addEventListener(regle, relancer));
+    onCleanup(() => window.removeEventListener(regle, relancer));
+  }
+  createEffect(
+    on([() => ouvert()?.empreinte, relance], ([empreinte]) => {
+      if (!empreinte) return setRapport(null);
+      onCleanup(suivreConstats(() => ctx.api.diagnostics(chemin), setRapport));
+    }),
+  );
+  /** À montrer : le réglage est allumé et le langage connu. */
+  const constats = () => {
+    const r = rapport();
+    return r && r.etat !== "coupe" && r.etat !== "sans" ? r : null;
+  };
+  // Ce qui se souligne vaut pour le texte enregistré : dès que l'humain écrit,
+  // les marques suivent son texte sans se reposer.
+  const marques = createMemo((avant: RapportCode["constats"] | undefined) => (brouillon() ? avant : constats()?.constats));
+  const [saut, setSaut] = createSignal<{ n: number; lignes: Plage } | null>(null);
+  createEffect(on(() => props.viser?.n, () => setSaut(null)));
+
   const Editeur = () => (
     <CodeEditeur
       chemin={chemin}
@@ -141,12 +171,28 @@ export default function CodeFichier(props: {
       lectureSeule={seule()}
       onChange={changer}
       onChoix={setChoix}
-      viser={props.viser}
+      viser={saut() ?? props.viser}
+      constats={marques()}
       reperes={ctx.habit?.annotees()}
       ref={(v) => (vue = v)}
     />
   );
-  const Pied = () => <CodeLignes ctx={ctx} chemin={chemin} texte={texte()} choix={choix()} dernier={disque()?.dernier ?? null} />;
+  const Pied = () => (
+    <>
+      <Show when={constats()}>
+        {(r) => (
+          <CodeConstats
+            rapport={r()}
+            change={!!brouillon()}
+            onAller={(c) => setSaut((s) => ({ n: Math.min(s?.n ?? 0, 0) - 1, lignes: { de: c.ligne, a: c.ligne } }))}
+            onReessayer={relancer}
+          />
+        )}
+      </Show>
+      <Lignes />
+    </>
+  );
+  const Lignes = () => <CodeLignes ctx={ctx} chemin={chemin} texte={texte()} choix={choix()} dernier={disque()?.dernier ?? null} />;
 
   // ---- Au clavier -------------------------------------------------------------------
 

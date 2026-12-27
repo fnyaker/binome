@@ -28,6 +28,7 @@
 //! - `/api/projects/{id}/flux/…`            — flux de travail (voir `docs/flux.md`)
 //! - `/api/projects/{id}/connaissances/…` — recherche, index et mémoire (voir `docs/connaissances.md`)
 //! - `/api/projects/{id}/moments…`      — la ligne du temps d'un canevas (voir `docs/reperes.md` § 5)
+//! - `GET  /ws/projects/{id}/terminal/{carte}` — un terminal de l'humain (voir `docs/terminal.md`)
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
 //! - `/api/voix…`                         — voix : outils du PC, modèles, transcription (voir `docs/voix.md`), lecture (voir `docs/lecture.md`)
 //! - `/api/projects/{id}/code/git…`       — Git dans le dossier du projet (voir `docs/code.md`)
@@ -59,6 +60,7 @@ mod echange;
 mod fichiers;
 mod flux;
 mod images;
+mod langages;
 mod mcp;
 mod modeles;
 mod moments;
@@ -75,6 +77,7 @@ pub(crate) mod sauvegardes;
 mod security;
 mod serveurs_essai;
 mod surveillance;
+mod terminal;
 mod tournois;
 mod voix;
 mod ws;
@@ -97,6 +100,7 @@ use binome_store::heritage::{self, Overrides};
 use binome_store::permissions;
 use binome_store::reseau as regles_reseau;
 use binome_store::serveurs_mcp::{self, ServeurMcp};
+use binome_store::settings::GitIdentity;
 use binome_store::{ExtraFolder, ProjectAgent, ProjectInfo, Settings, Store, StoreError};
 use binome_voix::Voice;
 use serde::Deserialize;
@@ -389,7 +393,10 @@ impl AppState {
                 room.chat().archive();
                 room.arreter_recettes();
                 room.fermer_navigateurs();
+                room.terminaux.arreter();
             }
+            room.revoir_les_terminaux();
+            room.revoir_les_langages();
             room.chat().refresh_agents();
             room.connaissances.reglages();
             room.chat().revoir_les_freins();
@@ -413,6 +420,8 @@ impl AppState {
         for r in &rooms {
             r.arreter_recettes();
             r.fermer_navigateurs();
+            r.terminaux.arreter();
+            r.langages.arreter();
         }
         let containers = chat::securite::sweep_containers(self.agents(), project).await;
         tracing::warn!(?project, agents, containers, "arrêt d'urgence");
@@ -422,7 +431,14 @@ impl AppState {
     /// Arrête les recettes de tous les projets et attend leur fin.
     async fn eteindre_recettes(&self) {
         let rooms: Vec<Arc<Room>> = self.inner.rooms.lock().unwrap().values().cloned().collect();
-        futures_util::future::join_all(rooms.iter().map(|r| r.eteindre_recettes())).await;
+        futures_util::future::join_all(rooms.iter().map(|r| async {
+            tokio::join!(
+                r.eteindre_recettes(),
+                r.terminaux.eteindre(),
+                r.langages.eteindre()
+            )
+        }))
+        .await;
     }
 
     /// Ferme et retire la salle d'un projet, si elle est ouverte.
@@ -796,6 +812,8 @@ pub fn router(state: AppState) -> Router {
         .merge(diagnostic::routes())
         .merge(resume::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
+        .merge(terminal::api::routes())
+        .merge(langages::routes())
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))
         .layer(middleware::from_fn(acteur::retenir))
@@ -1192,8 +1210,13 @@ async fn put_settings(
     settings.secrets = saved.secrets.clone();
     // De même pour l'accès distant, réglé par `/api/acces`, sur le PC.
     settings.remote = saved.remote.clone();
-    // Et pour l'auteur des commits, demandé au premier commit.
-    settings.git_identity = settings.git_identity.or(saved.git_identity.clone());
+    // Et pour l'auteur des commits, demandé au premier commit : il ne s'oublie
+    // que si on le vide.
+    settings.git_identity = match settings.git_identity {
+        None => saved.git_identity.clone(),
+        Some(i) if i.name.is_empty() && i.email.is_empty() => None,
+        Some(i) => Some(GitIdentity::new(&i.name, &i.email).map_err(ApiError::BadRequest)?),
+    };
     settings.extra_folders = s
         .with_forbidden(|f| {
             folders::validate_folders(&settings.extra_folders, &saved.extra_folders, f)
@@ -1205,7 +1228,11 @@ async fn put_settings(
         room.connaissances.reglages();
     }
     let ouverts: Vec<_> = s.inner.rooms.lock().unwrap().values().cloned().collect();
-    ouverts.iter().for_each(|r| r.chat().revoir_les_freins());
+    for r in &ouverts {
+        r.chat().revoir_les_freins();
+        r.revoir_les_terminaux();
+        r.revoir_les_langages();
+    }
     s.agents().set_disabled(settings.disabled_harnesses()).await;
     let agents = s.agents().clone();
     tokio::spawn(async move { agents.connect_idle().await });

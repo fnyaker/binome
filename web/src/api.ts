@@ -7,6 +7,7 @@ import type { Diagnostic } from "./diagnostic";
 import type { DuProjet, Resume } from "./nouvelles";
 import type { Budget, Couts, Periode } from "./equipe";
 import type { Preparation } from "./tournoi";
+import type { Lieu, Lieux, Taille as TailleTerminal } from "./terminal";
 import type { Flux, Probleme } from "./flux/modele";
 import type { Recit } from "./flux/recits";
 import type { CrateConnue, EtatRust } from "./rust";
@@ -76,7 +77,13 @@ export type Theme = "system" | "encre" | "papier";
 
 /** Les catégories d'actions d'agent qui demandent l'accord de l'humain
  * (voir `docs/securite.md`). */
-export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "network" | "flow" | "card" | "merge";
+/** Qui signe les commits. */
+export interface AuteurGit {
+  name: string;
+  email: string;
+}
+
+export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "pull" | "network" | "flow" | "card" | "merge";
 /** Demander à chaque fois, la première fois, ou jamais. */
 export type ApprovalMode = "ask" | "first" | "auto";
 /** Une option de modèle de projet qu'un agent veut ajouter (docs/modeles-de-projet.md § 4). */
@@ -168,6 +175,10 @@ export interface Overrides {
   graphicApps?: GraphicApps | null;
   /** Podman dans les conteneurs, projet seulement (docs/conteneurs.md). */
   nestedPodman?: boolean | null;
+  /** L'auteur des commits de ce projet. */
+  gitIdentity?: AuteurGit | null;
+  terminalPc?: boolean | null;
+  codeDiagnostics?: boolean | null;
   /** Familles d'outils de Binome retirées. */
   toolsOff?: FamilleOutils[] | null;
   /** Motifs de commandes refusées d'office, puis toujours demandées. */
@@ -441,6 +452,13 @@ export interface Settings {
   graphicApps: GraphicApps;
   /** Podman dans les conteneurs du projet. */
   nestedPodman: boolean;
+  /** L'auteur des commits ; absent : la configuration de Git sur le PC. Un nom et
+   * une adresse vides l'oublient. */
+  gitIdentity?: AuteurGit;
+  /** Ouvrir un terminal hors conteneur, sur le PC (docs/terminal.md). */
+  terminalPc: boolean;
+  /** Les diagnostics d'un serveur de langage (docs/code.md § 6). */
+  codeDiagnostics: boolean;
   /** Secrets de l'application (noms seulement) : ils se changent par
    * `api.putSecret`, jamais par l'enregistrement des réglages. */
   secrets: SecretRef[];
@@ -585,6 +603,8 @@ export interface AppareilAssocie {
   vuLe: string | null;
   /** Peut changer les réglages, les secrets, et supprimer. */
   reglages: boolean;
+  /** Peut ouvrir un terminal (docs/terminal.md). */
+  terminal: boolean;
 }
 
 /** L'état de l'accès distant (`GET /api/acces`). */
@@ -1322,8 +1342,15 @@ export const api = {
   acces: () => call<EtatAcces>("/api/acces"),
   reglerAcces: (r: AccesDistant) => call<EtatAcces>("/api/acces", { method: "PUT", body: JSON.stringify(r) }),
   codeAcces: () => call<CodeAcces>("/api/acces/code", { method: "POST" }),
-  permettreAppareil: (id: string, reglages: boolean) =>
-    call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "PUT", body: JSON.stringify({ reglages }) }),
+  permettreAppareil: (id: string, droits: { reglages?: boolean; terminal?: boolean }) =>
+    call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "PUT", body: JSON.stringify(droits) }),
+  /** Les terminaux de l'humain (docs/terminal.md). */
+  terminal: {
+    lieux: (projet: string, carte: string) => call<Lieux>(`/api/projects/${projet}/terminal/${carte}`),
+    ouvrir: (projet: string, carte: string, o: { lieu: Lieu; accord: boolean } & TailleTerminal) =>
+      call<void>(`/api/projects/${projet}/terminal/${carte}`, { method: "POST", body: JSON.stringify(o) }),
+    fermer: (projet: string, carte: string) => call<void>(`/api/projects/${projet}/terminal/${carte}`, { method: "DELETE" }),
+  },
   retirerAppareil: (id: string) => call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "DELETE" }),
   progressUrl: () => `/api/voix/modeles/progression?token=${sessionToken()}`,
   /** Transcrit un enregistrement WAV ; le texte revient sans être envoyé. */

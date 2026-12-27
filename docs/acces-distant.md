@@ -27,7 +27,7 @@ Le moteur ne garde qu'une empreinte SHA-256 du jeton (`appareils.json`). « Reti
 
 ## Ce qu'un appareil peut faire
 
-Travailler : projets, fil, cartes, voix, approbations, arrêt d'urgence, recettes. Par défaut il **ne peut pas** changer les réglages (application, projet), les secrets, les modèles de voix, restaurer ou effacer une sauvegarde, supprimer un projet, créer ou retirer l'adresse d'un flux ([flux.md](flux.md) § 4), ni parcourir les dossiers du PC. La case « Peut changer les réglages » le permet, appareil par appareil. Même alors, l'accès distant, le serveur MCP des agents et l'envoi de captures du système restent au PC.
+Travailler : projets, fil, cartes, voix, approbations, arrêt d'urgence, recettes. Par défaut il **ne peut pas** changer les réglages (application, projet), les secrets, les modèles de voix, restaurer ou effacer une sauvegarde, supprimer un projet, créer ou retirer l'adresse d'un flux ([flux.md](flux.md) § 4), ni parcourir les dossiers du PC. La case « Peut changer les réglages » le permet, appareil par appareil. Il ne peut pas non plus ouvrir de terminal, sans la case « Peut ouvrir un terminal » : l'appareil peut alors tout ce que peut un shell du projet, et du PC si « Terminal sur le PC » est permis ([terminal.md](terminal.md)). Même alors, l'accès distant, le serveur MCP des agents et l'envoi de captures du système restent au PC.
 
 ## À plusieurs
 
@@ -38,7 +38,7 @@ Deux personnes travaillent ensemble sur un projet : l'une sur le PC, l'autre sur
 - **Qui répond.** Tout le monde voit une demande d'accord ; la première réponse compte et la retire partout.
 - **Qui a quel appareil.** Sur le PC, la liste des appareils dit le nom donné à l'association.
 
-L'interface joint `x-binome-acteur` (l'id de l'onglet et le nom, en JSON ASCII) à chaque requête, et le même acteur en ouvrant le projet (`crates/binome-server/src/acteur.rs`). **Ce nom est une signature, pas une preuve** : rien n'empêche une personne associée d'en prendre un autre. N'associe que des appareils de gens à qui tu confies le projet, et retire-les ensuite. Tous ont les mêmes droits sur tous les projets, sauf « Peut changer les réglages ». Les réglages, les budgets et la mémoire commune sont partagés ; le thème aussi, la taille du texte et les notifications non.
+L'interface joint `x-binome-acteur` (l'id de l'onglet et le nom, en JSON ASCII) à chaque requête, et le même acteur en ouvrant le projet (`crates/binome-server/src/acteur.rs`). **Ce nom est une signature, pas une preuve** : rien n'empêche une personne associée d'en prendre un autre. N'associe que des appareils de gens à qui tu confies le projet, et retire-les ensuite. Tous ont les mêmes droits sur tous les projets, sauf « Peut changer les réglages » et « Peut ouvrir un terminal ». Les réglages, les budgets et la mémoire commune sont partagés ; le thème aussi, la taille du texte et les notifications non.
 
 ## D'où vient une requête
 

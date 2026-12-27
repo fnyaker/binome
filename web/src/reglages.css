@@ -74,6 +74,8 @@ button.petit { min-height: 30px; padding: 0 var(--space-12); font-size: var(--si
 .handoffs .element-actions { margin-top: var(--space-12); }
 .fiche-champs .champ-large { grid-column: 1 / -1; }
 .fiche-champs textarea { width: 100%; box-sizing: border-box; resize: vertical; line-height: 1.5; }
+.champ-identite { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--space-8); flex: 1; min-width: 0; }
+.champ-identite input { width: 100%; box-sizing: border-box; }
 .champ-consigne { display: grid; gap: var(--space-8); flex: 1; min-width: 0; }
 .champ-consigne textarea { width: 100%; box-sizing: border-box; resize: vertical; line-height: 1.5; }
 .champ-consigne-pied { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); }

@@ -65,6 +65,7 @@ const OUTILS: [(Famille, &[&str]); 7] = [
             "repondre_annotation",
             "reserver_fichier",
             "liberer_fichier",
+            "diagnostics",
         ],
     ),
     (
@@ -94,7 +95,7 @@ const OUTILS: [(Famille, &[&str]); 7] = [
             "modifier_flux",
         ],
     ),
-    (Famille::Git, &["commiter", "pousser"]),
+    (Famille::Git, &["commiter", "pousser", "recuperer"]),
     (
         Famille::Connaissances,
         &["chercher", "lire_source", "retenir", "oublier"],
