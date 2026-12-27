@@ -34,6 +34,23 @@ async function tirer(page: Page, de: Locator, vers: { x: number; y: number }) {
   await page.mouse.up();
 }
 
+test("« + Flux » attend la liste des modèles au lieu d'échouer, et ne pose qu'une carte", async ({ page }) => {
+  let rendre = () => {};
+  const retenue = new Promise<void>((r) => (rendre = r));
+  await page.route("**/api/projects/*/modeles", async (route) => {
+    await retenue;
+    await route.continue();
+  });
+  await nouveauProjet(page, "Flux pressé");
+  const bouton = page.getByRole("button", { name: "+ Flux", exact: true });
+  await bouton.click();
+  await bouton.click();
+  await expect(page.getByText("modèle introuvable")).toHaveCount(0);
+  rendre();
+  await expect(page.locator(".element.carte").getByRole("button", { name: /^Compiler puis montrer/ })).toBeVisible();
+  await expect(page.locator(".element.carte")).toHaveCount(1);
+});
+
 const PUBLIER = {
   nom: "Publier",
   description: "Compte, demande, publie.",

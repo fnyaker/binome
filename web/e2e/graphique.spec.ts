@@ -201,7 +201,9 @@ test("un flux fabrique, déploie, puis demande l'avis", async ({ page }) => {
   await photo(page, "flux-demande-avis");
   await question.getByRole("button", { name: "Accepter" }).click();
   await expect(question).toHaveCount(0);
-  expect(p.id).toBeTruthy();
+  // Ses services tourneraient encore, et garderaient leur port, à l'autre thème.
+  const arret = await page.request.post(`/api/projects/${p.id}/recettes/montrer/arreter`, { headers: entetes, data: {} });
+  expect(arret.ok()).toBe(true);
 });
 
 test("au pouce, la fenêtre et les services tiennent dans l'écran", async ({ page, browser, colorScheme, baseURL }) => {
@@ -209,7 +211,9 @@ test("au pouce, la fenêtre et les services tiennent dans l'écran", async ({ pa
   await p.carte.getByRole("button", { name: "Lancer l'application" }).click();
   await expect(etat(p.carte)).toHaveText("En marche");
   const { defaultBrowserType: _, ...telephone } = devices["iPhone 13"];
-  const contexte = await browser.newContext({ ...telephone, viewport: { width: 390, height: 844 }, colorScheme: colorScheme!, baseURL: baseURL! });
+  // Densité 1 : l'émulation n'applique pas toujours les autres à un cadre d'une
+  // autre origine, qui se dessine alors au tiers et fait viser à côté.
+  const contexte = await browser.newContext({ ...telephone, viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, colorScheme: colorScheme!, baseURL: baseURL! });
   const pouce = await contexte.newPage();
   await pouce.goto("/#token=e2e");
   await pouce.getByRole("button", { name: /Pouce graphique/ }).first().tap();
