@@ -789,6 +789,14 @@ mod tests {
                 (10.0, 620.0)
             ]
         );
+        // Un sous-canevas de la deuxième rangée aussi se compte depuis le coin.
+        let huit: Contenu = serde_json::from_value(
+            json!({ "notes": vec!["x"; 7], "canevas": [{ "nom": "S", "contenu": {} }] }),
+        )
+        .unwrap();
+        let ids8 = creer_canevas(&doc6, "root", (10.0, 1020.0), &huit, &modeles, None).unwrap();
+        let sous = ops::element_info(&doc6, &ids8[7]).unwrap();
+        assert_eq!((sous.x, sous.y), (10.0, 1200.0));
         // Le plan dit exactement ces places, au coin près, et ce qu'il y a dedans.
         let p = plan(&contenu, &modeles).unwrap();
         assert_eq!((p.largeur, p.hauteur), (1000.0, 380.0));

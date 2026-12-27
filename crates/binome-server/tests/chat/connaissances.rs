@@ -1042,7 +1042,15 @@ const MODELE: &[u8] = b"modele";
 
 /// Un projet dont le modèle de sens s'installe en écrivant `modele(..)`.
 async fn env_sens(modeles: &Path) -> Env {
-    let fichier = axum::routing::get(|| async { MODELE });
+    env_sens_quand(modeles, Arc::new(tokio::sync::Semaphore::new(9))).await
+}
+
+/// De même ; le modèle ne se télécharge que quand `permis` le permet.
+async fn env_sens_quand(modeles: &Path, permis: Arc<tokio::sync::Semaphore>) -> Env {
+    let fichier = axum::routing::get(move || async move {
+        permis.acquire().await.unwrap().forget();
+        MODELE
+    });
     let app = axum::Router::new().route("/m.bin", fichier);
     let ecoute = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/m.bin", ecoute.local_addr().unwrap());
@@ -1113,6 +1121,37 @@ async fn the_meaning_finds_what_the_words_miss() {
     assert!(e.refs("f%C3%A9lins").await.is_empty());
     e.reglages_du_projet(json!({})).await;
     e.etat_quand("de retour", |v| v["sens"] == "pret").await;
+    e.attendre_ref("f%C3%A9lins", "a.md").await;
+}
+
+#[tokio::test]
+async fn a_model_installed_later_serves_the_open_projects() {
+    let modeles = tempfile::tempdir().unwrap();
+    let permis = Arc::new(tokio::sync::Semaphore::new(0));
+    let e = env_sens_quand(modeles.path(), Arc::clone(&permis)).await;
+    e.state
+        .set_sens(Arc::new(|_: &Path| Ok(Box::new(FauxSens) as Box<dyn Sens>)));
+    let mut c = e.join("Maître").await;
+    e.ecrire_fichier("a.md", "Le chat dort");
+    e.attendre_ref("dort", "a.md").await;
+    e.etat_quand("sans modèle", |v| v["sens"] == "absent" && v["reste"] == 0)
+        .await;
+    let url = format!("http://{}/api/voix/modeles/sens-essai", e.host);
+    let r = http()
+        .post(url)
+        .header("x-binome-token", TOKEN)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 202);
+    // Une fois cela dit, l'index dort : seule la fin du téléchargement le réveille.
+    c.expect("il arrive", |v| {
+        v["type"] == "connaissances"
+            && v["etat"]["sens"] == "installation"
+            && v["etat"]["reste"] == 0
+    })
+    .await;
+    permis.add_permits(1);
     e.attendre_ref("f%C3%A9lins", "a.md").await;
 }
 
