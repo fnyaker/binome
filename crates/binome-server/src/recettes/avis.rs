@@ -11,7 +11,7 @@ use binome_core::recettes::MONTRER;
 use binome_core::schema;
 use binome_store::ProjectAgent;
 use binome_store::apercus::{Variante, VersionMontree};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::Execution;
 use super::epreuves::nom_apercu;
@@ -25,6 +25,10 @@ const QUESTION_MAX: usize = 500;
 /// Au-delà, côte à côte, on ne compare plus.
 const VARIANTES_MAX: usize = 3;
 const NOM_MAX: usize = 40;
+
+pub(crate) fn rien_ne_repond(nom: &str) -> String {
+    format!("Aucune application ne répond : lance d'abord la recette « {nom} ».")
+}
 
 /// L'avis qu'un agent attend.
 #[derive(Debug)]
@@ -171,6 +175,21 @@ impl Room {
         })
     }
 
+    /// Pose une carte Aperçu pour la recette `nom`, s'il n'y en a pas. En
+    /// a-t-elle été posée une ?
+    pub(crate) fn montrer_carte(
+        &self,
+        actor: &Actor,
+        createur: Option<&str>,
+        nom: &str,
+    ) -> Result<bool, String> {
+        if self.carte_apercu(nom) {
+            return Ok(false);
+        }
+        crate::modeles::poser_apercu(self, actor, createur, nom)?;
+        Ok(true)
+    }
+
     /// Outil `demander_avis` : la carte Aperçu passe à « avis demandé », et la
     /// version montrée est testée derrière. Rend aussi cette version.
     pub(super) async fn demander_avis(
@@ -184,16 +203,13 @@ impl Room {
             return Err(format!("« question » a {QUESTION_MAX} caractères au plus."));
         }
         let variantes = variantes(args)?;
-        let nom_agent = self.chat().caller(agent)?.1.name;
+        let acteur = self.chat().caller(agent)?.1;
+        let nom_agent = acteur.name.clone();
         if self.recette_montree(nom).is_none() {
-            return Err(format!(
-                "Aucune application ne répond : lance d'abord la recette « {nom} »."
-            ));
+            return Err(rien_ne_repond(nom));
         }
         let mut texte = String::new();
-        if !self.carte_apercu(nom) {
-            let carte = json!({ "modele": "apercu", "parametres": { "recette": nom } });
-            crate::modeles::creer(self, agent, &carte)?;
+        if self.montrer_carte(&acteur, Some(agent), nom)? {
             texte.push_str("Une carte Aperçu a été posée sur le canevas. ");
         }
         self.atelier.table.lock().unwrap().avis.insert(
@@ -275,6 +291,7 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn an_opinion_is_a_plain_message_for_its_agent() {

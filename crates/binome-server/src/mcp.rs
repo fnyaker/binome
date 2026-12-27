@@ -198,6 +198,7 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(depot::tool_list());
     tools.extend(crate::flux::outils::tool_list());
     tools.extend(crate::projets::tool_list());
+    tools.extend(recettes::tool_list_services());
     if ordinary {
         tools.extend(subagent_tools());
     }
@@ -208,7 +209,7 @@ fn tool_list(ordinary: bool) -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 77] = [
+const LIBELLES: [(&str, &str); 79] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -247,6 +248,8 @@ const LIBELLES: [(&str, &str); 77] = [
     ("lancer_recette", "Lance une recette"),
     ("lire_journal", "Lit le journal d'une recette"),
     ("arreter_recette", "Arrête une recette"),
+    ("deployer", "Lance les services du projet"),
+    ("remettre_donnees", "Remet les données d'essai à zéro"),
     ("capturer_apercu", "Capture l'aperçu"),
     ("demander_avis", "Demande ton avis sur l'aperçu"),
     ("tester_version", "Relance les tests de la version montrée"),
@@ -293,7 +296,13 @@ const LIBELLES: [(&str, &str); 77] = [
 
 /// Les outils qui agissent hors du projet Binome (ils lancent ou arrêtent des
 /// programmes, envoient un formulaire à un site) : la demande du harness reste.
-const AVEC_DEMANDE: [&str; 3] = ["lancer_recette", "arreter_recette", "agir_page"];
+const AVEC_DEMANDE: [&str; 5] = [
+    "lancer_recette",
+    "arreter_recette",
+    "agir_page",
+    "deployer",
+    "remettre_donnees",
+];
 
 /// Un geste dans la page du navigateur : sans demande si le site est sur le PC
 /// (une application qu'on essaie), voir `docs/navigateur.md`.
@@ -887,10 +896,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 72);
-        assert_eq!(names(true).len(), 74);
-        assert_eq!(names(true)[..72], names(false)[..]);
-        assert_eq!(names(true)[72..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 74);
+        assert_eq!(names(true).len(), 76);
+        assert_eq!(names(true)[..74], names(false)[..]);
+        assert_eq!(names(true)[74..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[16..22],
             [
@@ -957,7 +966,9 @@ mod tests {
                 "creer_flux",
                 "modifier_flux",
                 "lister_options",
-                "appliquer_option"
+                "appliquer_option",
+                "deployer",
+                "remettre_donnees"
             ]
         );
         assert_eq!(

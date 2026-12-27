@@ -103,7 +103,7 @@ impl Sorte {
             Sorte::Lire => &["element", "document", "fichier"],
             Sorte::Publier => &["sujet", "donnees", "portee"],
             Sorte::Saisie => &["texte", "champs", "carte", "delai"],
-            Sorte::Validation => &["texte", "carte", "delai"],
+            Sorte::Validation => &["texte", "apercu", "carte", "delai"],
             Sorte::Condition => &["tests", "un_seul"],
             Sorte::Reunir => &[],
             Sorte::Boucle => &["tours", "liste", "tests", "un_seul"],

@@ -132,6 +132,24 @@ Python, Git et les outils demandés par `.binome/recettes.json`. Leur `/root` es
 le dossier `<projets>/.conteneurs/caches/<projet>`, sans aucune configuration de
 harness.
 
+## Podman dans les conteneurs
+
+« Podman dans les conteneurs » (`nestedPodman`, application ou projet, coupé par
+défaut) ajoute Podman à l'image des agents et des recettes, pour qu'ils
+fabriquent et lancent eux-mêmes des conteneurs. Il tourne sous un compte sans
+droits, sans `--privileged` ni socket du PC : seul l'appareil `/dev/fuse` est
+donné en plus. Limites :
+
+- il demande Podman comme moteur : avec Docker, le lancement est refusé, avec la
+  raison ;
+- les conteneurs du dedans partagent le réseau de celui qui les lance : filtré,
+  il passe par le proxy ;
+- ce qu'ils gardent disparaît avec le conteneur ;
+- il n'a pas encore été essayé avec un vrai Podman.
+
+Pour une base ou une API, préférer les services du projet, que Binome vérifie et
+montre (voir [services.md](services.md)).
+
 ## Git
 
 Quand le projet ou un de ses agents tourne en conteneur, Git tourne lui aussi

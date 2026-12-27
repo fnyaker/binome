@@ -36,6 +36,8 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   networkAllow: [],
   networkBlock: [],
   browser: "rules",
+  graphicApps: "card",
+  nestedPodman: false,
   secrets: [],
   observationDelay: 1000,
   busRate: 50,
@@ -293,6 +295,12 @@ describe("héritage à trois niveaux", () => {
         { valeur: "open", libelle: "Internet, sauf PC et réseau local" },
         { valeur: "off", libelle: "pas de navigateur" },
       ] },
+      { cle: "graphicApps", libelle: "Applications à fenêtre", agent: true, sorte: "choix", choix: [
+        { valeur: "card", libelle: "dans la carte Aperçu" },
+        { valeur: "desktop", libelle: "sur ton bureau (Wayland, son, processeur graphique)" },
+        { valeur: "desktopX11", libelle: "sur ton bureau, X11 compris (elle peut observer tes autres fenêtres)" },
+      ] },
+      { cle: "nestedPodman", libelle: "Podman dans les conteneurs", agent: false, sorte: "case" },
       { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
       { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
       { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
@@ -391,7 +399,7 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 37);
+    expect(agentSeul.length).toBe(projet.length - 38);
     // C'est l'humain qui dépose.
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
@@ -430,6 +438,8 @@ describe("héritage à trois niveaux", () => {
       "networkAllow",
       "networkBlock",
       "browser",
+      "graphicApps",
+      "nestedPodman",
       "contextMax",
       "compactAt",
       "observationDelay",
@@ -567,8 +577,10 @@ describe("héritage à trois niveaux", () => {
     expect(etat(s, projet, agent(), "networkLists").libelle).toBe("hérité du projet");
     const a = ecrire(agent(), "network", "unlimited");
     expect(etat(s, projet, a, "network")).toMatchObject({ valeur: "unlimited", source: "agent", remplace: true });
-    expect(overridesOf({ browser: "off", network: "blocklist", networkLists: [], networkAllow: null, networkBlock: ["x.fr"] })).toEqual({
+    expect(overridesOf({ graphicApps: "desktop", nestedPodman: false, browser: "off", network: "blocklist", networkLists: [], networkAllow: null, networkBlock: ["x.fr"] })).toEqual({
       browser: "off",
+      graphicApps: "desktop",
+      nestedPodman: false,
       network: "blocklist",
       networkLists: [],
       networkBlock: ["x.fr"],

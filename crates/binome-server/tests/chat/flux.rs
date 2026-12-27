@@ -21,6 +21,9 @@ mod bibliotheque;
 #[path = "flux/livres.rs"]
 mod livres;
 
+#[path = "flux/services.rs"]
+mod services;
+
 #[path = "flux/apprentissage.rs"]
 mod apprentissage;
 

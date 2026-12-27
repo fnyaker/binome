@@ -72,6 +72,8 @@ mod fichiers;
 mod file;
 #[path = "chat/flux.rs"]
 mod flux;
+#[path = "chat/graphique.rs"]
+mod graphique;
 #[path = "chat/images.rs"]
 mod images;
 #[path = "chat/instantanes.rs"]
@@ -155,7 +157,8 @@ struct Env {
 /// se place dans le dossier monté sur `/projet`,
 /// ajoute le dossier du moteur au `PATH` (là où l'image aurait `binome-mcp`) et
 /// lance le faux `opencode` à la place du programme du conteneur, avec les
-/// arguments qui suivent.
+/// arguments qui suivent. `compose` et l'écran d'une application à fenêtre
+/// passent par les faux de `web/e2e/harnais`.
 fn install_engine(bin: &Path, name: &str) {
     let script = r#"#!/bin/sh
 d=$(dirname "$0")
@@ -167,7 +170,13 @@ case "$1" in
     [ -e "$d/build-casse" ] && { echo "E: paquet introuvable" >&2; exit 1; }
     sleep 0.3; touch "$d/image"; exit 0 ;;
   rm) exit 0 ;;
-  ps) cat "$d/conteneurs" 2>/dev/null; exit 0 ;;
+  ps) [ "$2" = -a ] && { cat "$d/services" 2>/dev/null; exit 0; }
+    cat "$d/conteneurs" 2>/dev/null; exit 0 ;;
+  compose) shift; exec node "$d/faux-compose.mjs" "$d" "$@" ;;
+  logs) echo "journal de $4"; echo "attention" >&2; exit 0 ;;
+  volume)
+    [ "$2" = rm ] && { rm -f "$d/volumes"; exit 0; }
+    cat "$d/volumes" 2>/dev/null; exit 0 ;;
 esac
 [ "$1" = run ] || exit 64
 shift
@@ -175,14 +184,15 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --rm|-i|--init|--read-only) shift ;;
     --name) echo "$2" >> "$d/conteneurs"; shift 2 ;;
-    --label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs) shift 2 ;;
+    --label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs|--device) shift 2 ;;
     -v)
       echo "$2" >> "$d/montages.log"
       src="${2%%:*}"
-      [ -d "$src" ] || { echo "Error: statfs $src: no such file or directory" >&2; exit 125; }
+      [ -e "$src" ] || { echo "Error: statfs $src: no such file or directory" >&2; exit 125; }
       case "$2" in
         *:/projet) host="${2%:/projet}" ;;
         *:/document:ro) document="${2%:/document:ro}" ;;
+        *:/run/ecran) ecran="${2%:/run/ecran}" ;;
         *:/run/binome) sockets="${2%:/run/binome}"; export BINOME_PROXY_SOCKET="$sockets/proxy.sock" ;;
       esac
       shift 2 ;;
@@ -203,8 +213,14 @@ case "$1" in
     # Une recette : le vrai relais, avec la seule entrée vers l'application.
     shift
     cd "$host$dedans" || exit 65
-    [ "$1" = binome-relais ] || exec "$@"
-    shift
+    relais=
+    [ "$1" != binome-relais ] || { relais=oui; shift; }
+    if [ "$1" = binome-ecran ]; then
+      s="$ecran/$(basename "$2")"
+      shift 2
+      exec node "$d/faux-ecran.mjs" "$s" "$@"
+    fi
+    [ -n "$relais" ] || exec "$@"
     unset BINOME_RELAIS
     [ -z "$BINOME_ENTREES" ] || export BINOME_ENTREES="${BINOME_ENTREES%%=*}=$sockets/app.sock"
     exec node "$d/binome-relais.js" "$@" ;;
@@ -231,6 +247,19 @@ exec "$d/opencode" "$@"
         binome_agents::container::RELAY,
     )
     .unwrap();
+    // Les mêmes faux que pour le test navigateur.
+    for (nom, script) in [
+        (
+            "faux-ecran.mjs",
+            include_str!("../../../web/e2e/harnais/faux-ecran.mjs"),
+        ),
+        (
+            "faux-compose.mjs",
+            include_str!("../../../web/e2e/harnais/faux-compose.mjs"),
+        ),
+    ] {
+        std::fs::write(bin.join(nom), script).unwrap();
+    }
     let shim = bin.join("binome-mcp");
     std::fs::write(
         &shim,
@@ -2439,6 +2468,8 @@ async fn the_mcp_server_speaks_json_rpc() {
             "modifier_flux",
             "lister_options",
             "appliquer_option",
+            "deployer",
+            "remettre_donnees",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -3177,7 +3208,7 @@ async fn an_agent_answers_from_a_container_that_only_shares_its_workspace() {
     let done = c.expect("réponse", is_message("Assistant", "done")).await;
     assert_eq!(done["message"]["text"], "Reçu : bonjour [modèle rapide]");
 
-    let tag = binome_agents::container::image_tag("opencode", &opencode_recipe());
+    let tag = binome_agents::container::image_tag("opencode", &opencode_recipe(), false);
     let calls = e.engine_calls();
     assert_eq!(calls.len(), 3, "{calls:#?}");
     assert_eq!(calls[0], format!("podman image inspect {tag}"));
@@ -3638,6 +3669,8 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "modifier_flux",
             "lister_options",
             "appliquer_option",
+            "deployer",
+            "remettre_donnees",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -4737,6 +4770,8 @@ async fn the_tool_list_depends_on_the_role() {
         "modifier_flux",
         "lister_options",
         "appliquer_option",
+        "deployer",
+        "remettre_donnees",
     ];
     let mut ordinary = common.to_vec();
     ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);

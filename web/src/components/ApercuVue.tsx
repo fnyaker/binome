@@ -7,6 +7,7 @@ import { For, type JSX, Show, createEffect, createMemo, createSignal, on, onClea
 
 import { api } from "../api";
 import {
+  DONNEES,
   type Execution,
   TAILLES,
   type TableauRecettes,
@@ -19,6 +20,8 @@ import {
   direEchec,
   enCours,
   enEchec,
+  manque,
+  quoi,
   relecture,
 } from "../apercu";
 import { FIL } from "../chat";
@@ -29,6 +32,7 @@ import type { ProjectSync } from "../sync";
 import ActionsCarte from "./ActionsCarte";
 import ApercuAccueil from "./ApercuAccueil";
 import ApercuAvis, { Suite } from "./ApercuAvis";
+import ApercuServices, { EffacerDonnees } from "./ApercuServices";
 import ApercuTests, { VersionsMontrees } from "./ApercuTests";
 import ApercuVariantes from "./ApercuVariantes";
 import Icone, { type NomIcone } from "./Icone";
@@ -64,6 +68,11 @@ export default function ApercuVue(props: {
   const [place, setPlace] = createSignal({ largeur: 0, hauteur: 0 });
   const [liste, setListe] = createSignal(false);
   const [historique, setHistorique] = createSignal(false);
+  /** La recette dont on regarde les services, sous la barre. */
+  const [services, setServices] = createSignal<string | null>(null);
+  /** Des données d'essai s'effacent, puis ce qui a été fait. */
+  const [remise, setRemise] = createSignal<{ dit: string; finie: boolean } | null>(null);
+  const [aEffacer, setAEffacer] = createSignal(false);
   const [suivie, setSuivie] = createSignal<string | null>(null);
   const [journal, setJournal] = createSignal("");
   const [passage, setPassage] = createSignal(0);
@@ -81,6 +90,7 @@ export default function ApercuVue(props: {
   const agir = async (action: () => Promise<unknown>) => {
     setErreur(null);
     setDemandee(false);
+    if (remise()?.finie) setRemise(null);
     try {
       await action();
       await relire();
@@ -89,6 +99,17 @@ export default function ApercuVue(props: {
     }
   };
 
+  const effacer = async (nom: string) => {
+    setRemise({ dit: "Les données d'essai s'effacent, puis tout repart…", finie: false });
+    let dit = "";
+    await agir(async () => {
+      dit = await api.recettes.donnees(projet, nom);
+    });
+    setRemise(dit ? { dit, finie: true } : null);
+  };
+  /** Pas deux fois à la fois. */
+  const quiEfface = (nom: string) => (remise()?.finie === false ? undefined : () => void effacer(nom));
+
   const executionDe = (nom: string): Execution | undefined => tableau()?.executions.find((e) => e.recette === nom);
   const execution = () => executionDe(recette());
   /** Celles que les agents ont montrées, la plus récente d'abord. */
@@ -96,6 +117,8 @@ export default function ApercuVue(props: {
   const [variante, setVariante] = createSignal<string | null>(null);
   const chemin = () => cheminDe(montrees()[0], variante());
   const definition = () => tableau()?.recettes[recette()];
+  /** Le panneau du haut ; sans page, les services prennent déjà la place. */
+  const panneau = () => (services() === recette() && !adresse() ? null : services());
   const adresse = createMemo(() => adresseDe(tableau()?.adresses ?? {}, execution()));
   // Chaque nouvelle version montrée recharge la page, et le bouton aussi.
   const page = createMemo(
@@ -207,7 +230,7 @@ export default function ApercuVue(props: {
           </Show>
           <span class="apercu-commandes">
             <Show when={definition() && (enCours(execution()) || page())}>
-              <button class="carte-marque" title={definition()!.commande} onClick={() => lancer(recette())}>
+              <button class="carte-marque" title={quoi(definition()!)} onClick={() => lancer(recette())}>
                 Relancer
               </button>
             </Show>
@@ -220,6 +243,15 @@ export default function ApercuVue(props: {
               <a class="carte-marque" href={adresse()!} target="_blank" rel="noopener noreferrer">
                 Ouvrir
               </a>
+            </Show>
+            <Show when={definition()?.compose && adresse()}>
+              <button
+                class="carte-marque"
+                aria-expanded={panneau() === recette() ? "true" : "false"}
+                onClick={() => setServices(panneau() === recette() ? null : recette())}
+              >
+                Services
+              </button>
             </Show>
             <button
               class="carte-marque"
@@ -245,6 +277,9 @@ export default function ApercuVue(props: {
             {erreur() ?? tableau()?.erreur}
           </p>
         </Show>
+        <Show when={remise()}>
+          {(r) => <p class="carte-note small apercu-remise" role="status">{r().dit}</p>}
+        </Show>
         <Show when={demandee() && agent()}>
           {(a) => (
             <p class="carte-note small">
@@ -267,20 +302,36 @@ export default function ApercuVue(props: {
               {([nom, r]) => (
                 <li>
                   <strong>{nom}</strong>
-                  <span class="muted small apercu-commande" title={r.commande}>
-                    {r.description || r.commande}
+                  <span class="muted small apercu-commande" title={quoi(r)}>
+                    {r.description || quoi(r)}
                   </span>
                   <span class="small">{dire(executionDe(nom))}</span>
                   <Show
-                    when={enCours(executionDe(nom)) && !r.serveur}
+                    when={enCours(executionDe(nom)) && (!r.serveur || r.compose)}
                     fallback={
-                      <button class="small" aria-label={`Lancer ${nom}`} title={r.commande} onClick={() => lancer(nom)}>
-                        Lancer
+                      <button
+                        class="small"
+                        disabled={nom === DONNEES && !quiEfface(nom)}
+                        aria-label={nom === DONNEES ? "Remettre les données d'essai à zéro" : `Lancer ${nom}`}
+                        title={quoi(r)}
+                        onClick={() => (nom === DONNEES ? setAEffacer(true) : lancer(nom))}
+                      >
+                        {nom === DONNEES ? "Remettre à zéro" : "Lancer"}
                       </button>
                     }
                   >
                     <button class="small" aria-label={`Arrêter ${nom}`} onClick={() => arreter(nom)}>
                       Arrêter
+                    </button>
+                  </Show>
+                  <Show when={r.compose}>
+                    <button
+                      class="small"
+                      aria-label={`Services de ${nom}`}
+                      aria-expanded={services() === nom ? "true" : "false"}
+                      onClick={() => setServices(services() === nom ? null : nom)}
+                    >
+                      Services
                     </button>
                   </Show>
                   <Show when={executionDe(nom)}>
@@ -298,10 +349,26 @@ export default function ApercuVue(props: {
             </For>
           </ul>
         </Show>
+        <Show when={aEffacer()}>
+          <EffacerDonnees
+            services={!!definition()?.compose}
+            onAnnuler={() => setAEffacer(false)}
+            onEffacer={() => {
+              setAEffacer(false);
+              void effacer(recette());
+            }}
+          />
+        </Show>
         <Show when={suivie()}>
           <pre class="apercu-journal mono small" aria-label={`Journal de ${suivie()}`}>
             {journal() || "Rien d'écrit."}
           </pre>
+        </Show>
+
+        <Show when={panneau()} keyed>
+          {(nom) => (
+            <ApercuServices projet={projet} recette={nom} execution={executionDe(nom)} lectureSeule={props.sync.readOnly()} onEffacer={quiEfface(nom)} />
+          )}
         </Show>
 
         <Show when={enEchec(execution()) && !tableau()?.erreur}>
@@ -309,6 +376,7 @@ export default function ApercuVue(props: {
             <Show when={page()}>
               <p class="small">{direEchec(execution()!)}</p>
             </Show>
+            <Show when={manque(execution()!.resume)}>{(m) => <p>{m()}</p>}</Show>
             <pre class="mono small">{execution()!.resume}</pre>
             <div class="apercu-avis-ligne">
               <button
@@ -341,7 +409,9 @@ export default function ApercuVue(props: {
                   tableau={tableau()!}
                   execution={execution()}
                   agent={agent()?.name ?? null}
+                  lectureSeule={props.sync.readOnly()}
                   onLancer={() => lancer(recette())}
+                  onEffacer={quiEfface(recette())}
                   onDefinir={(c) => puisLancer(() => api.recettes.definir(projet, recette(), c))}
                   onProposer={(dossier) => puisLancer(() => api.recettes.proposer(projet, dossier))}
                   onDemander={demander}
@@ -404,8 +474,8 @@ function SansRecettes(props: { proposees: TableauRecettes["proposees"]; onUtilis
             {([nom, r]) => (
               <li>
                 <strong>{nom}</strong>
-                <span class="mono small apercu-commande" title={r.commande}>
-                  {r.commande}
+                <span class="mono small apercu-commande" title={quoi(r)}>
+                  {quoi(r)}
                 </span>
               </li>
             )}

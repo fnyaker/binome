@@ -1,0 +1,139 @@
+{
+  "nom": "Déployer puis demander l'avis",
+  "description": "Compile le projet s'il a la recette « construire », fabrique les images de son fichier Compose, lance ses services et te les montre. Si tu refuses, ou si ça casse, un agent corrige et l'on recommence.",
+  "noeuds": [
+    {
+      "nom": "Départ",
+      "sorte": "depart",
+      "params": {
+        "declencheurs": [
+          {
+            "genre": "commande"
+          },
+          {
+            "genre": "outil"
+          }
+        ]
+      }
+    },
+    {
+      "nom": "Essais",
+      "sorte": "boucle",
+      "params": {
+        "tours": 4
+      }
+    },
+    {
+      "nom": "Compiler",
+      "sorte": "script",
+      "params": {
+        "langage": "recette",
+        "code": "construire?",
+        "delai": 3600
+      }
+    },
+    {
+      "nom": "Images",
+      "sorte": "script",
+      "params": {
+        "langage": "image",
+        "delai": 3600
+      }
+    },
+    {
+      "nom": "Déployer",
+      "sorte": "script",
+      "params": {
+        "langage": "services",
+        "delai": 3600
+      }
+    },
+    {
+      "nom": "Avis",
+      "sorte": "validation",
+      "params": {
+        "texte": "Les services tournent. Le résultat te va ?",
+        "apercu": "{{ deployer.sortie.recette }}"
+      }
+    },
+    {
+      "nom": "Déployé",
+      "sorte": "resultat",
+      "params": {
+        "valeur": "{{ deployer.sortie }}"
+      }
+    },
+    {
+      "nom": "Correction",
+      "sorte": "agent",
+      "params": {
+        "consigne": "Le projet ne se déploie pas, ou l'humain demande un changement. Corrige la cause, puis dis en une phrase ce que tu as changé.\n\n{{ precedent }}"
+      }
+    },
+    {
+      "nom": "Encore à corriger",
+      "sorte": "resultat",
+      "params": {
+        "refus": true,
+        "valeur": "{{ essais.sortie.precedent }}"
+      }
+    }
+  ],
+  "liens": [
+    {
+      "de": "Départ",
+      "vers": "Essais"
+    },
+    {
+      "de": "Essais",
+      "sortie": "encore",
+      "vers": "Compiler"
+    },
+    {
+      "de": "Compiler",
+      "vers": "Images"
+    },
+    {
+      "de": "Images",
+      "vers": "Déployer"
+    },
+    {
+      "de": "Déployer",
+      "vers": "Avis"
+    },
+    {
+      "de": "Avis",
+      "sortie": "accepte",
+      "vers": "Déployé"
+    },
+    {
+      "de": "Compiler",
+      "sortie": "erreur",
+      "vers": "Correction"
+    },
+    {
+      "de": "Images",
+      "sortie": "erreur",
+      "vers": "Correction"
+    },
+    {
+      "de": "Déployer",
+      "sortie": "erreur",
+      "vers": "Correction"
+    },
+    {
+      "de": "Avis",
+      "sortie": "refuse",
+      "vers": "Correction"
+    },
+    {
+      "de": "Correction",
+      "vers": "Essais"
+    },
+    {
+      "de": "Essais",
+      "sortie": "fini",
+      "vers": "Encore à corriger"
+    }
+  ]
+}

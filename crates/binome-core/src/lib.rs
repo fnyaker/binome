@@ -13,6 +13,7 @@ pub mod bus;
 pub mod cadres;
 pub mod cartes;
 pub mod changes;
+pub mod compose;
 pub mod croquis;
 pub mod defauts;
 pub mod echange;

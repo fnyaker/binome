@@ -419,6 +419,12 @@ pub struct Settings {
     pub models_dir: Option<String>,
     /// Où va le navigateur des agents (voir `docs/navigateur.md`).
     pub browser: crate::heritage::BrowserAccess,
+    /// Où s'ouvrent les applications à fenêtre (voir `docs/apercu.md` § 4).
+    #[serde(default)]
+    pub graphic_apps: crate::heritage::GraphicApps,
+    /// Podman dans les conteneurs (voir `docs/conteneurs.md`).
+    #[serde(default)]
+    pub nested_podman: bool,
     /// Où travaillent les agents : dans le projet, ou chacun dans sa copie
     /// (voir `docs/copies.md`).
     #[serde(default)]
@@ -655,6 +661,8 @@ impl Default for Settings {
             voice_reply: false,
             models_dir: None,
             browser: Default::default(),
+            graphic_apps: Default::default(),
+            nested_podman: false,
             workspace: Default::default(),
             project_options: Default::default(),
             model_fallback: Vec::new(),

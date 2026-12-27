@@ -22,6 +22,8 @@ const settings = (): Settings => ({
   networkAllow: [],
   networkBlock: [],
   browser: "rules",
+  graphicApps: "card",
+  nestedPodman: false,
   secrets: [],
   observationDelay: 1000,
   busRate: 50,

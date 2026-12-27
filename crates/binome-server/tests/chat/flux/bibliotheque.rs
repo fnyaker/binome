@@ -10,7 +10,7 @@ impl Env {
         assert_eq!(statut, 200, "{l}");
         let l = l.as_array().unwrap();
         let livres = l.iter().filter(|m| m["niveau"] == "livre").count();
-        assert_eq!(livres, 15);
+        assert_eq!(livres, 16);
         assert!(l[l.len() - livres..].iter().all(|m| m["niveau"] == "livre"));
         l.iter()
             .filter(|m| m["niveau"] != "livre")

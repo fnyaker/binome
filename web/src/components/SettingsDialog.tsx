@@ -4,7 +4,7 @@ import { CardNetwork, Settings, api, localActor, setLocalName } from "../api";
 import { MODES_RESEAU_CARTES } from "../cartes/droits";
 import { errorText } from "../dossiers";
 import { AIDE_COMMANDES, AIDE_DEMANDEES, AIDE_FAMILLES } from "../permissions";
-import { DEPARTS_TESTS, DOSSIERS_DE_TRAVAIL, MODES_APPROBATION, MODES_OPTIONS } from "../heritage";
+import { APPLIS_GRAPHIQUES, DEPARTS_TESTS, DOSSIERS_DE_TRAVAIL, MODES_APPROBATION, MODES_OPTIONS } from "../heritage";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "../reseau";
 import { rubriquesApplication } from "../rubriques";
 import { APPROVAL_KINDS, REGLAGES_CHANGES } from "../securite";
@@ -377,6 +377,32 @@ export default function SettingsDialog(props: {
               min={64}
               auto="Automatique (4 Go)"
               onChange={(memory) => save({ ...s(), memory })}
+            />
+          )}
+        </Ligne>
+        <Ligne
+          nom="Applications à fenêtre"
+          aide="Une recette « ecran ». Sur ton bureau, elle voit ce que ton bureau laisse voir à ses fenêtres, micro compris."
+        >
+          {(l) => (
+            <Choix
+              {...l}
+              valeur={s().graphicApps}
+              options={APPLIS_GRAPHIQUES}
+              onChange={(v) => save({ ...s(), graphicApps: v as Settings["graphicApps"] })}
+            />
+          )}
+        </Ligne>
+        <Ligne
+          nom="Podman dans les conteneurs"
+          aide="Un agent y lance ses propres conteneurs, sans droit de plus sur le PC. Il faut Podman, et une image plus lourde."
+        >
+          {(l) => (
+            <input
+              {...l}
+              type="checkbox"
+              checked={s().nestedPodman}
+              onChange={(e) => save({ ...s(), nestedPodman: e.currentTarget.checked })}
             />
           )}
         </Ligne>

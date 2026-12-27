@@ -386,6 +386,27 @@ fn encombrement(room: &Room, modele: &Modele) -> (f64, f64) {
     modele.taille(&tous)
 }
 
+/// Pose une carte Aperçu de la recette `recette`.
+pub(crate) fn poser_apercu(
+    room: &Room,
+    actor: &Actor,
+    createur: Option<&str>,
+    recette: &str,
+) -> Result<(), String> {
+    let modele = trouver(room, "apercu")?;
+    let canevas = binome_core::schema::ROOT_CANVAS;
+    let taille = encombrement(room, &modele.1);
+    let pose = Pose {
+        canevas,
+        place: room.read(|doc| place(doc, canevas, None, None, taille)),
+        taille: (None, None),
+        titre: None,
+        parametres: Map::from_iter([("recette".to_string(), json!(recette))]),
+        createur,
+    };
+    poser_modele(room, actor, &modele, &pose).map(|_| ())
+}
+
 /// Pose la carte Navigateur au nom de l'agent, si le projet n'en a pas.
 pub(crate) fn poser_navigateur(room: &Room, agent_id: &str) -> Result<(), String> {
     const MODELE: &str = "navigateur";

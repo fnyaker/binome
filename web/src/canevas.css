@@ -297,6 +297,17 @@ button.menu-ligne, label.menu-ligne {
 .apercu-commande { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .carte-figee .apercu-recettes { border: none; max-height: none; }
 .apercu .carte-figee { overflow: auto; justify-content: safe center; }
+.apercu-services { flex: none; display: flex; flex-direction: column; gap: var(--space-8); max-height: 60%; overflow: auto; padding: var(--space-8) var(--space-12); border-bottom: 1px solid var(--line); text-align: left; }
+.apercu-services ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-8); }
+.apercu-services li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); }
+.apercu-services button.small { min-height: 26px; padding: 0 var(--space-12); }
+.apercu-services .apercu-journal { flex: 0 1 auto; min-height: 96px; }
+.apercu-ports { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); }
+.apercu-detail, .apercu-refus { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.apercu-remise { white-space: pre-line; overflow-wrap: anywhere; }
+.apercu-refus { color: var(--danger); }
+.carte-figee .apercu-services { flex: 0 1 auto; width: min(100%, 640px); max-height: none; padding: 0; border: none; }
+.apercu-commande-form .apercu-case { display: flex; align-items: center; gap: var(--space-8); }
 .apercu-gestes { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-8); }
 .apercu-commande-form { display: flex; flex-direction: column; gap: var(--space-12); width: min(100%, 480px); text-align: left; }
 .apercu-commande-form label { display: grid; gap: var(--space-4); }

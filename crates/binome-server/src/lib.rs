@@ -634,6 +634,18 @@ pub fn router(state: AppState) -> Router {
             post(recettes::api::arreter),
         )
         .route(
+            "/api/projects/{id}/recettes/{nom}/services",
+            get(recettes::api::services),
+        )
+        .route(
+            "/api/projects/{id}/recettes/{nom}/services/{service}/journal",
+            get(recettes::api::journal_service),
+        )
+        .route(
+            "/api/projects/{id}/recettes/{nom}/donnees",
+            post(recettes::api::donnees),
+        )
+        .route(
             "/api/projects/{id}/recettes/{nom}/journal",
             get(recettes::api::journal),
         )

@@ -11,11 +11,14 @@ import {
   type Noeud,
   type Params,
   type Probleme,
+  MORCEAUX,
+  type Morceau,
   SORTES,
   type Sorte,
   FAMILLES,
   ajouterRecette,
   autresRecettes,
+  estDuCode,
   champsDe,
   entreeDe,
   libelleSortie,
@@ -62,7 +65,7 @@ export default function PanneauEtape(props: {
   onSupprimer: () => void;
   onChoisir: (id: string) => void;
   /** Pose une étape neuve à la suite de cette sortie. */
-  onAjouter: (sortie: string, sorte: Sorte) => void;
+  onAjouter: (sortie: string, quoi: Sorte | Morceau) => void;
 }) {
   const { sync } = props;
   const n = () => props.noeud;
@@ -74,12 +77,16 @@ export default function PanneauEtape(props: {
     return v === undefined || v === null ? "" : typeof v === "string" ? v : JSON.stringify(v, null, 2);
   };
   const [recettes] = createResource(
-    () => est("script") && texte("langage") === "recette",
+    () => (est("script") && !estDuCode(n())) || est("validation"),
     async () => {
       const t = await api.recettes.lister(sync.projectId).catch(() => null);
-      return Object.keys({ ...t?.proposees, ...t?.recettes });
+      return { ...t?.proposees, ...t?.recettes };
     },
   );
+  const nomsDesRecettes = () => Object.keys(recettes() ?? {});
+  /** Celles qu'une carte Aperçu peut montrer, et celles qui lancent des services. */
+  const montrables = () => nomsDesRecettes().filter((r) => recettes()![r].serveur || recettes()![r].compose);
+  const deServices = () => nomsDesRecettes().filter((r) => r !== "deployer" && recettes()![r].compose);
   const regler = (params: Params) =>
     sync.edit((d) => reglerEtape(d, props.flux.id, id, params), undefined, `${id}:${Object.keys(params).join()}`);
   const siens = () => props.problemes.filter((x) => x.noeud === id);
@@ -313,64 +320,90 @@ export default function PanneauEtape(props: {
             <Reglage nom="Langage" problemes={siens()} champ="langage">
               {(l) => <Choix {...l} valeur={texte("langage") || "shell"} options={LANGAGES} onChange={(langage) => regler({ langage })} />}
             </Reglage>
-            <Show
-              when={texte("langage") !== "recette"}
-              fallback={
-                <Reglage
-                  nom="Recettes, une par ligne"
-                  aide="Celles de l'aperçu, dans l'ordre. L'étape échoue à la première qui échoue. « tester? » : seulement si le projet l'a."
-                  problemes={siens()}
-                  champ="code"
-                >
-                  {(l) => (
-                    <>
-                      <textarea
-                        {...l}
-                        class="mono flux-code"
-                        rows={4}
-                        spellcheck={false}
-                        placeholder="tester"
-                        value={texte("code")}
-                        onInput={(e) => regler({ code: e.currentTarget.value })}
-                      />
-                      <Show when={autresRecettes(texte("code"), recettes() ?? []).length > 0}>
-                        <span class="flux-puces" role="group" aria-label="Ajouter une recette du projet">
-                          <For each={autresRecettes(texte("code"), recettes() ?? [])}>
-                            {(nom) => (
-                              <button type="button" class="puce" onClick={() => regler({ code: ajouterRecette(texte("code"), nom) })}>
-                                {nom}
-                              </button>
-                            )}
-                          </For>
-                        </span>
-                      </Show>
-                    </>
-                  )}
-                </Reglage>
-              }
-            >
+            <Show when={texte("langage") === "image" || texte("langage") === "services"}>
               <Reglage
-                nom="Code"
-                aide="Il tourne dans le conteneur des agents. Ce qu'il écrit est sa réponse ; s'il finit en erreur, l'étape échoue."
+                nom="Services"
+                aide={
+                  texte("langage") === "image"
+                    ? "Les images se fabriquent, rien ne se lance. Tu acceptes d'abord ce que le fichier Compose demande."
+                    : "Les services se lancent sur ce PC et restent en marche. L'étape rend « recette », « adresse » et « services ». Tu acceptes d'abord ce que le fichier Compose demande."
+                }
                 problemes={siens()}
                 champ="code"
               >
                 {(l) => (
-                  <textarea
+                  <Choix
                     {...l}
-                    class="mono flux-code"
-                    rows={8}
-                    spellcheck={false}
-                    placeholder="cargo test 2>&1"
-                    value={texte("code")}
-                    onInput={(e) => regler({ code: e.currentTarget.value })}
+                    valeur={texte("code").trim()}
+                    options={[
+                      { valeur: "", libelle: "Ceux du projet" },
+                      ...[...new Set([...deServices(), texte("code").trim()])].filter(Boolean).map((r) => ({ valeur: r, libelle: r })),
+                    ]}
+                    onChange={(code) => regler({ code: code || null })}
                   />
                 )}
               </Reglage>
-              <Texte cle="entree" nom="Ce qu'il reçoit (entrée standard)" lignes={2} placeholder="En JSON : entree, precedent, et ce qu'a donné chaque étape" />
-              <Reglage nom="Dossier" problemes={siens()} champ="dossier">
-                {(l) => <input {...l} class="mono" placeholder="Le dossier du projet" value={texte("dossier")} onInput={(e) => regler({ dossier: e.currentTarget.value })} />}
-              </Reglage>
+            </Show>
+            <Show when={texte("langage") !== "image" && texte("langage") !== "services"}>
+              <Show
+                when={texte("langage") !== "recette"}
+                fallback={
+                  <Reglage
+                    nom="Recettes, une par ligne"
+                    aide="Celles de l'aperçu, dans l'ordre. L'étape échoue à la première qui échoue. « tester? » : seulement si le projet l'a."
+                    problemes={siens()}
+                    champ="code"
+                  >
+                    {(l) => (
+                      <>
+                        <textarea
+                          {...l}
+                          class="mono flux-code"
+                          rows={4}
+                          spellcheck={false}
+                          placeholder="tester"
+                          value={texte("code")}
+                          onInput={(e) => regler({ code: e.currentTarget.value })}
+                        />
+                        <Show when={autresRecettes(texte("code"), nomsDesRecettes()).length > 0}>
+                          <span class="flux-puces" role="group" aria-label="Ajouter une recette du projet">
+                            <For each={autresRecettes(texte("code"), nomsDesRecettes())}>
+                              {(nom) => (
+                                <button type="button" class="puce" onClick={() => regler({ code: ajouterRecette(texte("code"), nom) })}>
+                                  {nom}
+                                </button>
+                              )}
+                            </For>
+                          </span>
+                        </Show>
+                      </>
+                    )}
+                  </Reglage>
+                }
+              >
+                <Reglage
+                  nom="Code"
+                  aide="Il tourne dans le conteneur des agents. Ce qu'il écrit est sa réponse ; s'il finit en erreur, l'étape échoue."
+                  problemes={siens()}
+                  champ="code"
+                >
+                  {(l) => (
+                    <textarea
+                      {...l}
+                      class="mono flux-code"
+                      rows={8}
+                      spellcheck={false}
+                      placeholder="cargo test 2>&1"
+                      value={texte("code")}
+                      onInput={(e) => regler({ code: e.currentTarget.value })}
+                    />
+                  )}
+                </Reglage>
+                <Texte cle="entree" nom="Ce qu'il reçoit (entrée standard)" lignes={2} placeholder="En JSON : entree, precedent, et ce qu'a donné chaque étape" />
+                <Reglage nom="Dossier" problemes={siens()} champ="dossier">
+                  {(l) => <input {...l} class="mono" placeholder="Le dossier du projet" value={texte("dossier")} onInput={(e) => regler({ dossier: e.currentTarget.value })} />}
+                </Reglage>
+              </Show>
             </Show>
           </Match>
 
@@ -444,6 +477,14 @@ export default function PanneauEtape(props: {
             />
             <Show when={est("saisie")}>
               <Champs nom="Champs à remplir" aide="Les étapes d'après lisent chacun." ajouter="Ajouter un champ" />
+            </Show>
+            <Show when={est("validation")}>
+              <Texte
+                cle="apercu"
+                nom="Aperçu à regarder"
+                aide={`Une recette en marche${montrables().length > 0 ? ` : ${montrables().join(", ")}` : ", comme « montrer »"}. Sa carte Aperçu est posée si elle manque. Vide : aucun.`}
+                lignes={1}
+              />
             </Show>
             <Case
               nom="La poser aussi sur le canevas"
@@ -598,7 +639,8 @@ export default function PanneauEtape(props: {
                     onChange={(e) => {
                       const v = e.currentTarget.value;
                       e.currentTarget.value = "";
-                      if (v in SORTES) props.onAjouter(sortie, v as Sorte);
+                      const morceau = MORCEAUX.find((m) => m.titre === v);
+                      if (morceau || v in SORTES) props.onAjouter(sortie, morceau ?? (v as Sorte));
                       else sync.edit((d) => relier(d, props.flux.id, id, sortie, v), "étapes reliées");
                     }}
                   >
@@ -608,6 +650,9 @@ export default function PanneauEtape(props: {
                     </optgroup>
                     <optgroup label="Une nouvelle étape">
                       <For each={FAMILLES.flatMap((f) => f.sortes)}>{(s) => <option value={s}>{SORTES[s].nom}</option>}</For>
+                    </optgroup>
+                    <optgroup label="Du code à ton avis">
+                      <For each={MORCEAUX}>{(m) => <option value={m.titre}>{m.titre}</option>}</For>
                     </optgroup>
                   </select>
                 </div>

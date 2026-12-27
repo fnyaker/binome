@@ -47,6 +47,7 @@ use permissions::Demande;
 use serveurs::Externes;
 use subagents::Role;
 
+mod bureau;
 pub(crate) mod canvas;
 mod code;
 mod contexte;
@@ -70,6 +71,7 @@ pub(crate) mod risques;
 pub(crate) mod roles;
 pub(crate) mod securite;
 mod serveurs;
+pub(crate) mod services;
 pub(crate) mod subagents;
 pub(crate) mod tools;
 
@@ -233,6 +235,8 @@ struct SessionKey {
     resources: Resources,
     /// Le réseau du conteneur est filtré (liste blanche ou noire).
     filtered: bool,
+    /// Podman est dans le conteneur.
+    nested: bool,
     /// Empreinte des secrets reçus : un secret changé relance la session.
     secrets: u64,
     /// Empreinte des serveurs MCP ajoutés reçus.
@@ -270,12 +274,13 @@ impl SessionKey {
         secrets: &[(String, String)],
         externes: &Externes,
     ) -> Self {
-        let (container, resources, filtered) = match launch {
-            Launch::Pc(_) => (None, Resources::default(), false),
+        let (container, resources, filtered, nested) = match launch {
+            Launch::Pc(_) => (None, Resources::default(), false, false),
             Launch::Container(plan) => (
                 Some(plan.runtime.clone()),
                 plan.resources.clone(),
                 plan.filtered,
+                plan.nested,
             ),
         };
         Self {
@@ -286,6 +291,7 @@ impl SessionKey {
             place,
             resources,
             filtered,
+            nested,
             secrets: fingerprint(secrets),
             mcp: externes.empreinte(),
         }
@@ -1294,6 +1300,7 @@ impl Inner {
                         harness.name
                     ));
                 };
+                container::check_nested(&runtime, effective.nested_podman)?;
                 Launch::Container(Box::new(ContainerPlan {
                     runtime,
                     harness_id: harness.id,
@@ -1303,6 +1310,7 @@ impl Inner {
                     pc_home: self.agents.home(),
                     resources: resources(&effective),
                     filtered: effective.network != NetworkMode::Unlimited,
+                    nested: effective.nested_podman,
                 }))
             }
         };
@@ -1517,15 +1525,21 @@ impl Inner {
         let (extra, lecture) = (&place.folders, place.lecture);
         let project_dir =
             std::fs::canonicalize(&place.workdir).map_err(|e| failed("Dossier du projet", e))?;
-        let image = container::ensure_image(&plan.runtime, plan.harness_id, &plan.recipe, |step| {
-            tracing::info!(agent = %agent.name, "{step}");
-            let detail = format!(
-                "Première installation de {} dans son conteneur : quelques minutes",
-                plan.harness_name
-            );
-            let mut st = self.state.lock().unwrap();
-            self.set_state(&mut st, &agent.id, AgentState::Starting, Some(detail));
-        })
+        let image = container::ensure_image(
+            &plan.runtime,
+            plan.harness_id,
+            &plan.recipe,
+            plan.nested,
+            |step| {
+                tracing::info!(agent = %agent.name, "{step}");
+                let detail = format!(
+                    "Première installation de {} dans son conteneur : quelques minutes",
+                    plan.harness_name
+                );
+                let mut st = self.state.lock().unwrap();
+                self.set_state(&mut st, &agent.id, AgentState::Starting, Some(detail));
+            },
+        )
         .await
         .map_err(SessionError::Container)?;
 
@@ -1587,6 +1601,7 @@ impl Inner {
             memory: plan.resources.memory.clone(),
             network,
             pass_env: secrets.iter().map(|(name, _)| name.clone()).collect(),
+            devices: container::nested_devices(plan.nested),
         };
         let suffix = binome_core::new_id();
         let name = container::container_name(&self.project_id, &agent.id, &suffix[..6]);
@@ -1917,6 +1932,8 @@ struct ContainerPlan {
     resources: Resources,
     /// Liste blanche ou noire : réseau filtré par le proxy du moteur.
     filtered: bool,
+    /// Podman dans le conteneur (voir `docs/conteneurs.md`).
+    nested: bool,
 }
 
 /// L'empreinte des secrets reçus (FNV-1a) : seule elle reste dans la clé de

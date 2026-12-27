@@ -7,10 +7,12 @@ pub(crate) mod apercu;
 pub(crate) mod api;
 pub(crate) mod avis;
 pub(crate) mod capture;
+pub(crate) mod ecran;
 pub(crate) mod epreuves;
 mod execution;
 mod mise_en_place;
 pub(crate) mod outils;
+pub(crate) mod services;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -146,6 +148,9 @@ impl Table {
             .filter(|e| e.definition.serveur && e.definition.recharge == Recharge::Relance)
             // Dès l'arrêt demandé, même si le programme met du temps à finir.
             .filter(|e| !e.arretee())
+            // Refaire des images et couper une base à chaque fichier écrit,
+            // non : les services se relancent à la main.
+            .filter(|e| !e.definition.est_compose())
             // On ne surveille que le projet.
             .filter(|e| e.ailleurs.is_none())
             .cloned()
@@ -193,6 +198,9 @@ impl Room {
             format!("Le projet n'a pas de recettes : écris {FICHIER} (voir lister_recettes).")
         })?;
         let definition = recettes.trouver(nom)?.clone();
+        if ailleurs.is_some() && definition.est_compose() {
+            return Err(services::PAS_EN_COPIE.into());
+        }
         let cle = ailleurs.map_or(nom.to_string(), |a| a.cle(nom));
         let nom = cle.as_str();
         let execution = {
@@ -207,7 +215,9 @@ impl Room {
             }
             // Un port fixe ne sert qu'une version à la fois : l'ancienne le
             // rend avant que la nouvelle parte.
-            let avant = if definition.serveur && definition.port.is_none() {
+            // Des services aussi : leurs conteneurs portent les mêmes noms.
+            let seule = definition.port.is_some() || definition.est_compose();
+            let avant = if definition.serveur && !seule {
                 None
             } else {
                 let tient = t.dernieres.get(nom).filter(|d| !d.etat().finie()).cloned();
@@ -357,9 +367,12 @@ impl Room {
         t.dernieres
             .values()
             .map(|e| {
-                let montree = t.montrees.get(&e.recette).map(|m| m.id.as_str());
+                let version = t.montrees.get(&e.recette);
+                let montree = version.map(|m| m.id.as_str());
                 let demande = t.avis.get(&e.recette);
                 let mut v = e.json(montree);
+                // Des services, ou une fenêtre sur le bureau, n'en ont pas.
+                v["page"] = version.is_some_and(|m| m.cible().is_some()).into();
                 v["avis"] = serde_json::json!(demande.map(|d| &d.question));
                 v["interlocuteur"] = avis::interlocuteur(&agents, demande, e).map_or(
                     serde_json::Value::Null,
@@ -476,9 +489,26 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use binome_agents::{Agents, Search};
+    use binome_core::recettes::Recette;
     use binome_store::settings::ContainerPref;
 
     use super::*;
+
+    #[test]
+    fn a_changed_file_never_restarts_services() {
+        let mut t = Table::default();
+        for (nom, compose) in [("site", ""), ("services", "compose.yaml")] {
+            let r = Recette {
+                serveur: true,
+                compose: compose.into(),
+                ..Recette::default()
+            };
+            t.dernieres
+                .insert(nom.into(), Execution::nouvelle(nom, r, None, None));
+        }
+        let noms: Vec<String> = t.a_relancer().iter().map(|e| e.recette.clone()).collect();
+        assert_eq!(noms, ["site"]);
+    }
 
     #[test]
     fn automatic_restarts_are_counted_over_one_minute() {

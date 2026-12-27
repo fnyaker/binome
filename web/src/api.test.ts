@@ -256,6 +256,8 @@ describe("réglages et suppression", () => {
   previewPending: 1,
   testsGuard: true,
   defectMinutes: 5,
+  graphicApps: "card",
+  nestedPodman: false,
   flowLimit: 3,
   flowStepMinutes: 10,
   flowMinutes: 60,
@@ -533,6 +535,14 @@ describe("cartes", () => {
     expect(fetch.mock.calls[1][1]).toMatchObject({ method: "POST", body: "{}" });
     expect(fetch.mock.calls[2][1]).toMatchObject({ method: "POST", body: "{}" });
     expect(fetch.mock.calls[3][1]).toEqual({ headers: { "x-binome-token": "tok", "x-binome-acteur": expect.any(String) } });
+    await api.recettes.services("p1", "s");
+    await api.recettes.journalService("p1", "s", "a b");
+    await api.recettes.donnees("p1", "s");
+    expect(fetch.mock.calls.slice(4).map(([url, init]) => [url, init.method])).toEqual([
+      ["/api/projects/p1/recettes/s/services", undefined],
+      ["/api/projects/p1/recettes/s/services/a%20b/journal", undefined],
+      ["/api/projects/p1/recettes/s/donnees", "POST"],
+    ]);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("Rien de lancé.", { status: 409 })));
     await expect(api.recettes.journal("p1", "montrer")).rejects.toThrow(/^Rien de lancé\.$/);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));

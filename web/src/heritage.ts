@@ -31,6 +31,8 @@ export type Cle =
   | "networkAllow"
   | "networkBlock"
   | "browser"
+  | "graphicApps"
+  | "nestedPodman"
   | "toolsOff"
   | "commandBlock"
   | "commandAsk"
@@ -197,6 +199,13 @@ export const DEPARTS_TESTS = [
   { valeur: "off", libelle: "jamais" },
 ];
 
+/** Où s'ouvre une application à fenêtre (docs/apercu.md § 4). */
+export const APPLIS_GRAPHIQUES = [
+  { valeur: "card", libelle: "dans la carte Aperçu" },
+  { valeur: "desktop", libelle: "sur ton bureau (Wayland, son, processeur graphique)" },
+  { valeur: "desktopX11", libelle: "sur ton bureau, X11 compris (elle peut observer tes autres fenêtres)" },
+];
+
 export const DOSSIERS_DE_TRAVAIL = [
   { valeur: "shared", libelle: "celui du projet, le même pour tous" },
   { valeur: "copy", libelle: "une copie pour chaque agent" },
@@ -242,6 +251,8 @@ export const REGLAGES: Reglage[] = [
   { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
   { cle: "networkBlock", libelle: "Réseau : domaines bloqués", agent: true, sorte: "domaines" },
   { cle: "browser", libelle: "Navigateur des agents", agent: true, sorte: "choix", choix: MODES_NAVIGATEUR },
+  { cle: "graphicApps", libelle: "Applications à fenêtre", agent: true, sorte: "choix", choix: APPLIS_GRAPHIQUES },
+  { cle: "nestedPodman", libelle: "Podman dans les conteneurs", agent: false, sorte: "case" },
   { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
   { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
   { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
@@ -320,7 +331,7 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   },
   { titre: "Quand un agent tombe en panne", cles: ["harnessRestarts", "modelFallback", "fallbackReturn"] },
   { titre: "Coûts", cles: ["budget", "economyAt", "economyResume"] },
-  { titre: "Conteneurs", cles: ["containers", "cpus", "memory"] },
+  { titre: "Conteneurs", cles: ["containers", "cpus", "memory", "graphicApps", "nestedPodman"] },
   { titre: "Droits des agents", cles: ["toolsOff", "commandBlock", "commandAsk"] },
   { titre: "Approbations", prefixe: "Approbation : ", cles: [...APPROBATIONS.map((a): Cle => `approvals.${a.kind}`), "projectOptions"] },
   { titre: "Réseau", prefixe: "Réseau : ", cles: ["network", "networkLists", "networkAllow", "networkBlock", "browser"] },
@@ -444,6 +455,8 @@ const CHAMPS = [
   "networkAllow",
   "networkBlock",
   "browser",
+  "graphicApps",
+  "nestedPodman",
   "toolsOff",
   "commandBlock",
   "commandAsk",

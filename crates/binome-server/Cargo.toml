@@ -49,6 +49,7 @@ rustls.workspace = true
 tokio-rustls.workspace = true
 qrcode.workspace = true
 if-addrs.workspace = true
+png.workspace = true
 
 # Deux binaires pour les tests d'intégration seulement : cargo les construit
 # avec les tests, aucune compilation n'a lieu pendant qu'ils tournent.

@@ -261,6 +261,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       couches.ouvrir({ sorte: "carte", id: a.carte });
     } else setVise((v) => ({ n: (v?.n ?? 0) + 1, id: a.carte }));
   };
+  const voirCarte = (carte: string) => voirApercu({ canevas: st.elements[carte].canvas, carte });
   /** Ouvre un flux dans la carte Flux ; il n'y en a pas : elle se pose d'abord. */
   const voirFlux = async (flux: string) => {
     const cartes = Object.entries(st.elements).filter(([, e]) => estCarteFlux(e));
@@ -897,6 +898,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         viser={messageVise()}
         avis={avis()}
         onVoirApercu={voirApercu}
+        onVoirCarte={voirCarte}
         attentesFlux={attentes().length}
         onVoirFlux={voirFlux}
         onToggle={() => (etroite() ? allerA("fil") : setChatOpen((o) => !o))}
@@ -913,7 +915,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         <Show when={sync.chat().permissions.length > 0 || avisAilleurs().length > 0 || fluxAilleurs()}>
           <div class="approbations" role="region" aria-label="Approbations en attente">
             <Show when={fluxAilleurs()}>
-              <AttentesFlux sync={sync} onVoir={voirFlux} />
+              <AttentesFlux sync={sync} onVoir={voirFlux} onVoirApercu={voirCarte} />
             </Show>
             <For each={avisAilleurs()}>{(a) => <AvisCard avis={a} onVoir={() => voirApercu(a)} />}</For>
             <For each={sync.chat().permissions}>{(p) => <PermissionCard permission={p} sync={sync} />}</For>

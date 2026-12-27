@@ -60,6 +60,19 @@ pub enum ApprovalMode {
     Auto,
 }
 
+/// Où s'ouvre une application à fenêtre (voir `docs/apercu.md` § 4).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GraphicApps {
+    /// Dans un écran à elle, montré par la carte Aperçu.
+    #[default]
+    Card,
+    /// Sur le bureau de l'humain : Wayland, le son, le processeur graphique.
+    Desktop,
+    /// De même, et X11 : elle peut alors observer les autres fenêtres.
+    DesktopX11,
+}
+
 /// Où va le navigateur que pilotent les agents (voir `docs/navigateur.md`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -221,6 +234,12 @@ pub struct Overrides {
     /// Où va le navigateur des agents (voir `docs/navigateur.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub browser: Option<BrowserAccess>,
+    /// Où s'ouvrent les applications à fenêtre (voir `docs/apercu.md` § 4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graphic_apps: Option<GraphicApps>,
+    /// Podman dans les conteneurs du projet (voir `docs/conteneurs.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nested_podman: Option<bool>,
     /// Le dossier du projet, ou une copie à lui.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<Workspace>,
@@ -391,6 +410,8 @@ pub struct Effective {
     pub network_allow: Vec<String>,
     pub network_block: Vec<String>,
     pub browser: BrowserAccess,
+    pub graphic_apps: GraphicApps,
+    pub nested_podman: bool,
     pub workspace: Workspace,
     pub project_options: ProjectOptions,
     pub model_fallback: Vec<Secours>,
@@ -553,6 +574,12 @@ impl Settings {
                 agent.map(|a| &a.network_block),
             ),
             browser: value(&self.browser, &project.browser, agent.map(|a| &a.browser)),
+            graphic_apps: value(
+                &self.graphic_apps,
+                &project.graphic_apps,
+                agent.map(|a| &a.graphic_apps),
+            ),
+            nested_podman: value(&self.nested_podman, &project.nested_podman, None),
             workspace: value(
                 &self.workspace,
                 &project.workspace,
@@ -736,6 +763,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("previewPending", o.preview_pending.is_some()),
         ("testsGuard", o.tests_guard.is_some()),
         ("defectMinutes", o.defect_minutes.is_some()),
+        ("nestedPodman", o.nested_podman.is_some()),
     ];
     if let Some((name, _)) = project_only.iter().find(|(_, set)| agent && *set) {
         return Err(format!("le réglage {name} n'existe pas pour un agent"));
@@ -1487,6 +1515,44 @@ mod tests {
         assert_eq!(
             serde_json::to_value(Settings::default()).unwrap()["projectOptions"],
             "demander"
+        );
+    }
+
+    #[test]
+    fn a_window_stays_in_its_card_unless_the_human_opens_the_desktop() {
+        let app = Settings::default();
+        let e = app.effective(&Overrides::default(), None);
+        assert_eq!(
+            (e.graphic_apps, e.nested_podman),
+            (GraphicApps::Card, false)
+        );
+        let projet: Overrides = serde_json::from_value(
+            serde_json::json!({ "graphicApps": "desktop", "nestedPodman": true }),
+        )
+        .unwrap();
+        let agent = Overrides {
+            graphic_apps: Some(GraphicApps::DesktopX11),
+            ..Default::default()
+        };
+        let e = app.effective(&projet, Some(&agent));
+        assert_eq!(
+            (e.graphic_apps, e.nested_podman),
+            (GraphicApps::DesktopX11, true)
+        );
+        assert_eq!(
+            app.effective(&projet, None).graphic_apps,
+            GraphicApps::Desktop
+        );
+        assert_eq!(validate_overrides(&agent, true), Ok(()));
+        assert_eq!(validate_overrides(&projet, false), Ok(()));
+        assert!(
+            validate_overrides(&projet, true)
+                .unwrap_err()
+                .contains("nestedPodman")
+        );
+        assert_eq!(
+            serde_json::to_value(&agent).unwrap(),
+            serde_json::json!({ "graphicApps": "desktopX11" })
         );
     }
 

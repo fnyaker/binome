@@ -18,6 +18,7 @@ use tokio::process::{Child, Command};
 use tokio::sync::watch;
 
 use super::apercu::{self, Cible};
+use super::services::EnMarche;
 use crate::chat::recettes::Lancement;
 use crate::room::Room;
 
@@ -29,6 +30,11 @@ const LIGNE_MAX: u64 = 65_536;
 const PAS: Duration = Duration::from_millis(150);
 /// Laissé à un programme pour finir proprement.
 const GRACE: Duration = Duration::from_secs(3);
+/// Compose arrête d'abord chaque service, qui finit d'écrire ses données.
+const GRACE_SERVICES: Duration = Duration::from_secs(20);
+/// Ouverte sur le bureau, rien ne dit que sa fenêtre est là : si elle tient ce
+/// temps, elle marche.
+const TIENT: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -77,6 +83,9 @@ struct Vie {
     cible: Option<Cible>,
     domaines: Option<Vec<String>>,
     pc: bool,
+    /// Sa fenêtre s'ouvre sur le bureau de l'humain.
+    bureau: bool,
+    services: Option<Arc<EnMarche>>,
 }
 
 pub(crate) struct Execution {
@@ -116,6 +125,8 @@ impl Execution {
                 cible: None,
                 domaines: None,
                 pc: false,
+                bureau: false,
+                services: None,
             }),
             etat: watch::Sender::new(Etat::Preparation),
             arret: watch::Sender::new(false),
@@ -152,6 +163,15 @@ impl Execution {
 
     pub(crate) fn cible(&self) -> Option<Cible> {
         self.vie.lock().unwrap().cible.clone()
+    }
+
+    /// Les services qu'elle fait tourner, et leurs ports ouverts sur ce PC.
+    pub(crate) fn services(&self) -> Option<Arc<EnMarche>> {
+        self.vie.lock().unwrap().services.clone()
+    }
+
+    pub(super) fn bureau(&self) -> bool {
+        self.vie.lock().unwrap().bureau
     }
 
     pub(crate) fn domaines(&self) -> Option<Vec<String>> {
@@ -206,8 +226,11 @@ impl Execution {
         json!({
             "id": self.id,
             "recette": self.recette,
-            "commande": self.definition.commande,
+            "commande": self.definition.quoi(),
             "serveur": self.definition.serveur,
+            "ecran": self.definition.ecran,
+            "bureau": self.bureau(),
+            "services": self.definition.est_compose(),
             "agent": self.agent,
             "etat": etat,
             "code": self.code(),
@@ -250,6 +273,8 @@ impl Execution {
             v.code = code;
             v.duree = Some(self.debut.elapsed());
             v.cible = None;
+            // Ferme leurs ports sur ce PC.
+            v.services = None;
         }
         self.etat.send_replace(etat);
     }
@@ -284,12 +309,23 @@ async fn vivre(
             a.finie().await;
         }
         let room = room.upgrade().ok_or("Le projet est fermé.")?;
+        let agent = e.agent.as_deref();
+        if e.definition.est_compose() {
+            let plan = room.plan_services(&e.definition, agent)?;
+            return room
+                .chat()
+                .preparer_services(&e.recette, recettes, &plan, agent, false, |etape| {
+                    e.noter(etape)
+                })
+                .await;
+        }
         room.chat()
             .preparer_recette(
                 recettes,
                 &e.definition,
-                e.agent.as_deref(),
+                agent,
                 e.ailleurs.as_deref(),
+                &room.ports_des_services(),
                 |etape| e.noter(etape),
             )
             .await
@@ -316,6 +352,8 @@ async fn vivre(
         v.cible = lancement.cible.clone();
         v.domaines = lancement.domaines.clone();
         v.pc = lancement.retirer.is_none();
+        v.bureau = lancement.bureau;
+        v.services = lancement.services.clone();
     }
     let lecteurs = [
         suivre(e, &lancement.masque, enfant.stdout.take().expect("tube")),
@@ -330,20 +368,27 @@ async fn vivre(
         _ = arret.wait_for(|a| *a) => (Etat::Arretee, None),
         s = enfant.wait() => {
             let code = s.ok().and_then(|s| s.code());
-            // Un serveur qui rend la main ne sert plus rien.
-            let bon = code == Some(0) && !e.definition.serveur;
-            (if bon { Etat::Reussie } else { Etat::Echouee }, code)
+            let fermee = e.definition.ecran && e.etat() == Etat::Prete;
+            let etat = match code {
+                // L'humain a fermé sa fenêtre.
+                Some(0) if fermee => Etat::Arretee,
+                // Un serveur qui rend la main ne sert plus rien.
+                Some(0) if !e.definition.serveur => Etat::Reussie,
+                _ => Etat::Echouee,
+            };
+            (etat, code)
         }
         () = trop_long(room, e) => {
-            e.noter(&if e.definition.serveur {
-                format!("Aucune réponse de l'application en {} s : écoute-t-elle bien le port $PORT ?", e.definition.delai)
-            } else {
-                format!("Arrêtée après {} s (« delai » de la recette).", e.definition.delai)
-            });
+            e.noter(&trop(&e.definition));
             (Etat::TropLongue, None)
         }
     };
-    fermer(&mut enfant, pid, lancement.retirer.as_ref()).await;
+    let grace = if lancement.services.is_some() {
+        GRACE_SERVICES
+    } else {
+        GRACE
+    };
+    fermer(&mut enfant, pid, grace, lancement.retirer.as_ref()).await;
     for lecteur in lecteurs {
         let arreter = lecteur.abort_handle();
         if tokio::time::timeout(Duration::from_secs(2), lecteur)
@@ -354,6 +399,20 @@ async fn vivre(
         }
     }
     fin
+}
+
+/// Ce que dit une recette arrêtée parce qu'elle a trop duré.
+fn trop(r: &Recette) -> String {
+    let delai = r.delai;
+    if r.ecran {
+        format!("Aucune fenêtre en {delai} s : l'application en ouvre-t-elle une ?")
+    } else if r.est_compose() {
+        format!("Les services ne sont pas prêts après {delai} s (« delai » de la recette).")
+    } else if r.serveur {
+        format!("Aucune réponse de l'application en {delai} s : écoute-t-elle bien le port $PORT ?")
+    } else {
+        format!("Arrêtée après {delai} s (« delai » de la recette).")
+    }
 }
 
 fn ouvrir(l: &Lancement) -> std::io::Result<Child> {
@@ -373,12 +432,23 @@ fn ouvrir(l: &Lancement) -> std::io::Result<Child> {
 /// qui finit, le temps de répondre pour un serveur (ensuite, jamais).
 async fn trop_long(room: &Weak<Room>, e: &Arc<Execution>) {
     let delai = Duration::from_secs(e.definition.delai.into());
-    let Some(cible) = e.cible() else {
-        return tokio::time::sleep(delai).await;
-    };
+    let (cible, services) = (e.cible(), e.services());
+    let projet = room.upgrade().map(|r| r.id.clone()).unwrap_or_default();
     let reponse = async {
-        while !apercu::repond(&cible).await {
-            tokio::time::sleep(PAS).await;
+        match (&cible, &services) {
+            (Some(cible), _) => {
+                while !apercu::repond(cible).await {
+                    tokio::time::sleep(PAS).await;
+                }
+            }
+            // Des services sans page : ils tournent tous.
+            (None, Some(s)) => {
+                while !s.debout(&projet).await {
+                    tokio::time::sleep(PAS).await;
+                }
+            }
+            (None, None) if e.bureau() => tokio::time::sleep(TIENT).await,
+            (None, None) => std::future::pending().await,
         }
     };
     if tokio::time::timeout(delai, reponse).await.is_err() {
@@ -392,9 +462,14 @@ async fn trop_long(room: &Weak<Room>, e: &Arc<Execution>) {
 }
 
 /// Arrête le programme et tout ce qu'il a lancé, puis retire son conteneur.
-async fn fermer(enfant: &mut Child, pid: Option<u32>, retirer: Option<&AcpCommand>) {
+async fn fermer(
+    enfant: &mut Child,
+    pid: Option<u32>,
+    grace: Duration,
+    retirer: Option<&AcpCommand>,
+) {
     signaler(pid, rustix::process::Signal::TERM);
-    let _ = tokio::time::timeout(GRACE, enfant.wait()).await;
+    let _ = tokio::time::timeout(grace, enfant.wait()).await;
     signaler(pid, rustix::process::Signal::KILL);
     if let Some(c) = retirer {
         retirer_conteneur(c).await;
@@ -450,6 +525,28 @@ fn suivre(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recipe_that_takes_too_long_says_what_was_expected() {
+        let r = |ecran, compose: &str, serveur| Recette {
+            delai: 7,
+            ecran,
+            compose: compose.into(),
+            serveur,
+            ..Recette::default()
+        };
+        for (r, dit) in [
+            (r(true, "", true), "Aucune fenêtre en 7 s"),
+            (
+                r(false, "c", true),
+                "Les services ne sont pas prêts après 7 s",
+            ),
+            (r(false, "", true), "Aucune réponse de l'application en 7 s"),
+            (r(false, "", false), "Arrêtée après 7 s"),
+        ] {
+            assert!(trop(&r).starts_with(dit), "{dit}");
+        }
+    }
 
     #[test]
     fn the_log_keeps_the_end_and_counts_what_it_lost() {
