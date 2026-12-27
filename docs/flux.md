@@ -18,7 +18,7 @@ nomme les étapes par leur nom.
 | `depart` | ce que le flux demande (`champs`) et ce qui le lance (`declencheurs`) | `sortie` |
 | `agent` | un agent du projet, ou un agent jetable (`neuf`), reçoit une consigne ; avec `copie`, il est jetable et travaille dans sa propre copie des fichiers ([copies.md](copies.md)) | `sortie`, `erreur` |
 | `modele` | un modèle seul, sans outil ni mémoire | `sortie`, `erreur` |
-| `script` | du shell, du Python ou du JavaScript, dans les mêmes conteneurs que les recettes ; ou des recettes du projet | `sortie`, `erreur` |
+| `script` | du shell, du Python ou du JavaScript, dans les mêmes conteneurs que les recettes ; du Rust, que Binome compile ([rust.md](rust.md) § 5) ; ou des recettes du projet | `sortie`, `erreur` |
 | `afficher` | écrit dans une note ou dans l'état d'une carte ; sans élément choisi, pose une note et la reprend ensuite | `sortie`, `erreur` |
 | `lire` | un élément, un document ou un fichier texte (1 Mio au plus) | `sortie`, `erreur` |
 | `publier` | un événement sur le bus des cartes ([cartes.md](cartes.md) § 12) | `sortie`, `erreur` |
