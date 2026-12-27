@@ -2,7 +2,8 @@
 //! dossier, essayée sans agent, puis mise en un fichier à partager.
 //!
 //! Le dossier est rangé comme ceux des modèles livrés : `modele.json` (tout
-//! sauf le code), `carte.html`, `carte.css` et `carte.js`.
+//! sauf le code), `carte.html`, `carte.css` et `carte.js` ; `carte.rs` s'il a un
+//! module Rust (docs/rust.md).
 
 use std::path::{Path, PathBuf};
 
@@ -75,17 +76,22 @@ pub fn lire(dossier: &Path) -> Result<Modele, String> {
     let objet = v
         .as_object_mut()
         .ok_or("modele.json doit être un objet JSON.")?;
-    if ["html", "css", "js", "canevas", "flux"]
+    if ["html", "css", "js", "rust", "canevas", "flux"]
         .iter()
         .any(|c| objet.contains_key(*c))
     {
         return Err(
-            "modele.json ne porte ni code, ni canevas, ni flux : le code va dans carte.html, carte.css et carte.js."
+            "modele.json ne porte ni code, ni canevas, ni flux : le code va dans carte.html, carte.css, carte.js et carte.rs."
                 .into(),
         );
     }
-    for champ in ["html", "css", "js"] {
-        let code = texte(&format!("carte.{champ}"))?.unwrap_or_default();
+    for (champ, fichier) in [
+        ("html", "carte.html"),
+        ("css", "carte.css"),
+        ("js", "carte.js"),
+        ("rust", "carte.rs"),
+    ] {
+        let code = texte(fichier)?.unwrap_or_default();
         objet.insert(champ.into(), json!(code));
     }
     Modele::lire(&v)
@@ -220,6 +226,7 @@ fn banc(carte: &Manifest) -> (Code, Manifest) {
             "const SUJETS = {sujets};\n{}",
             include_str!("banc/carte.js")
         ),
+        ..Code::default()
     };
     let manifeste = Manifest {
         publie: carte.ecoute.clone(),
@@ -269,6 +276,8 @@ mod tests {
     fn the_bundled_cards_use_the_same_layout() {
         let livres = Path::new(env!("CARGO_MANIFEST_DIR")).join("../binome-core/livres/idees");
         assert_eq!(lire(&livres).unwrap().id, "idees");
+        let rust = lire(&livres.with_file_name("thermique")).unwrap().rust;
+        assert!(binome_core::modeles::module_livre(&rust).is_some());
     }
 
     #[test]
@@ -280,7 +289,7 @@ mod tests {
         assert!(lire(d).unwrap_err().starts_with("modele.json illisible"));
         ecrire(d, "modele.json", "[]");
         assert!(lire(d).unwrap_err().contains("objet JSON"));
-        for cle in ["html", "css", "js", "canevas", "flux"] {
+        for cle in ["html", "css", "js", "rust", "canevas", "flux"] {
             ecrire(
                 d,
                 "modele.json",

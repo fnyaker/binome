@@ -9,7 +9,9 @@ use crate::{Journal, Result, now};
 /// Au plus 200 versions par carte : les plus anciennes partent.
 pub const MAX_VERSIONS: usize = 200;
 
-/// La table, créée à l'ouverture du journal.
+/// Les tables, créées à l'ouverture du journal. Le module Rust d'une version
+/// (docs/rust.md) est à part, quand elle en a un : un journal d'avant n'a rien
+/// à convertir.
 pub(crate) const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS card_versions (
      card       TEXT NOT NULL,
      n          INTEGER NOT NULL,
@@ -21,6 +23,12 @@ pub(crate) const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS card_versions (
      css        TEXT NOT NULL,
      js         TEXT NOT NULL,
      manifest   TEXT NOT NULL,
+     PRIMARY KEY (card, n)
+ );
+ CREATE TABLE IF NOT EXISTS card_versions_rust (
+     card       TEXT NOT NULL,
+     n          INTEGER NOT NULL,
+     rust       TEXT NOT NULL,
      PRIMARY KEY (card, n)
  );";
 
@@ -34,6 +42,8 @@ pub struct NewVersion<'a> {
     pub html: &'a str,
     pub css: &'a str,
     pub js: &'a str,
+    /// Son module Rust ; vide, elle n'en a pas.
+    pub rust: &'a str,
     /// Le manifeste en JSON.
     pub manifest: &'a str,
 }
@@ -58,6 +68,7 @@ pub struct Version {
     pub html: String,
     pub css: String,
     pub js: String,
+    pub rust: String,
     pub manifest: String,
 }
 
@@ -71,8 +82,9 @@ impl Journal {
                 l.html.as_str(),
                 l.css.as_str(),
                 l.js.as_str(),
+                l.rust.as_str(),
                 l.manifest.as_str(),
-            ) == (v.html, v.css, v.js, v.manifest)
+            ) == (v.html, v.css, v.js, v.rust, v.manifest)
         {
             return Ok(None);
         }
@@ -82,11 +94,19 @@ impl Journal {
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![v.card, n, now(), v.actor_id, v.actor_name, v.summary, v.html, v.css, v.js, v.manifest],
         )?;
+        if !v.rust.is_empty() {
+            self.conn.execute(
+                "INSERT INTO card_versions_rust (card, n, rust) VALUES (?1, ?2, ?3)",
+                params![v.card, n, v.rust],
+            )?;
+        }
         // Les plus anciennes partent au-delà de la limite.
-        self.conn.execute(
-            "DELETE FROM card_versions WHERE card = ?1 AND n <= ?2",
-            params![v.card, i64::from(n) - MAX_VERSIONS as i64],
-        )?;
+        for table in ["card_versions", "card_versions_rust"] {
+            self.conn.execute(
+                &format!("DELETE FROM {table} WHERE card = ?1 AND n <= ?2"),
+                params![v.card, i64::from(n) - MAX_VERSIONS as i64],
+            )?;
+        }
         Ok(Some(n))
     }
 
@@ -120,8 +140,8 @@ impl Journal {
 
     fn version_where(&self, card: &str, condition: &str, n: u32) -> Result<Option<Version>> {
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT n, at, actor_id, actor_name, summary, html, css, js, manifest
-             FROM card_versions WHERE card = ?1 AND {condition} LIMIT 1"
+            "SELECT n, at, actor_id, actor_name, summary, html, css, js, manifest, COALESCE(rust, '')
+             FROM card_versions LEFT JOIN card_versions_rust USING (card, n) WHERE card = ?1 AND {condition} LIMIT 1"
         ))?;
         let mut rows = stmt.query_map(params![card, n], |r| {
             Ok(Version {
@@ -136,6 +156,7 @@ impl Journal {
                 css: r.get(6)?,
                 js: r.get(7)?,
                 manifest: r.get(8)?,
+                rust: r.get(9)?,
             })
         })?;
         Ok(rows.next().transpose()?)
@@ -156,6 +177,7 @@ mod tests {
             html: "<p>x</p>",
             css: "",
             js,
+            rust: "",
             manifest: "{}",
         }
     }
@@ -239,6 +261,10 @@ mod tests {
                 ..v("c1", "a()", "manifeste")
             },
             v("c1", "b()", "js"),
+            NewVersion {
+                rust: "fn f() {}",
+                ..v("c1", "b()", "rust")
+            },
         ] {
             assert!(
                 j.add_card_version(&change).unwrap().is_some(),
@@ -246,12 +272,14 @@ mod tests {
                 change.summary
             );
         }
-        assert_eq!(j.card_versions("c1").unwrap().len(), 5);
+        assert_eq!(j.card_versions("c1").unwrap().len(), 6);
+        let rust = |n| j.card_version("c1", n).unwrap().unwrap().rust;
+        assert_eq!((rust(5), rust(6)), (String::new(), "fn f() {}".into()));
         // Revenir à un code déjà vu fait une nouvelle version.
         assert_eq!(
             j.add_card_version(&v("c1", "a()", "retour à la version 1"))
                 .unwrap(),
-            Some(6)
+            Some(7)
         );
     }
 
@@ -259,7 +287,11 @@ mod tests {
     fn at_most_200_versions_are_kept_per_card() {
         let (_d, j) = journal();
         for i in 0..=MAX_VERSIONS {
-            j.add_card_version(&v("c1", &i.to_string(), "x")).unwrap();
+            j.add_card_version(&NewVersion {
+                rust: "r",
+                ..v("c1", &i.to_string(), "x")
+            })
+            .unwrap();
         }
         j.add_card_version(&v("c2", "autre", "x")).unwrap();
         let liste = j.card_versions("c1").unwrap();
@@ -268,6 +300,11 @@ mod tests {
         assert_eq!(liste[MAX_VERSIONS - 1].n, 2, "la plus ancienne est partie");
         assert_eq!(j.card_version("c1", 1).unwrap(), None);
         assert_eq!(j.card_versions("c2").unwrap().len(), 1);
+        let restent: u32 = j
+            .conn
+            .query_row("SELECT COUNT(*) FROM card_versions_rust", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(restent as usize, MAX_VERSIONS);
     }
 
     #[test]
@@ -288,6 +325,7 @@ mod tests {
             html: "h".into(),
             css: "c".into(),
             js: "j".into(),
+            rust: String::new(),
             manifest: "{}".into(),
         };
         assert_eq!(serde_json::to_value(&v).unwrap()["html"], "h");

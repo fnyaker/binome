@@ -258,7 +258,7 @@ impl Demande {
             .iter()
             .map(|id| {
                 let c = crate::cartes::outils::carte_ou_erreur(room, id)?;
-                if [&c.code.html, &c.code.css, &c.code.js]
+                if [&c.code.html, &c.code.css, &c.code.js, &c.code.rust]
                     .iter()
                     .all(|t| t.trim().is_empty())
                 {

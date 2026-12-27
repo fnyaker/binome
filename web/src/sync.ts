@@ -18,6 +18,7 @@ import type { MessageDocument, MontrerFichier } from "./fichier";
 import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, ImageRef, applyChat, emptyChat } from "./chat";
 import { type MessageFlux, type Recit, enCours, recevoir } from "./flux/recits";
 import { messageNotifier } from "./notifier";
+import type { EtatRust } from "./rust";
 import { ProjectJSON, emptyProject, removeElement } from "./schema";
 
 const TAG_UPDATE = 1;
@@ -49,6 +50,8 @@ type ServerMsg =
   | { type: "fichiers"; changements: FichiersCarte[] }
   /** Un tour compté, un budget ou une limite changés : les coûts sont à relire. */
   | { type: "costs" }
+  /** Où en est le module Rust d'une carte (docs/rust.md). */
+  | { type: "rust"; carte: string; etat: EtatRust }
   | { type: "recettes"; executions: Execution[] }
   | { type: "montrees"; versions: VersionMontree[] }
   | ({ type: "flux" } & MessageFlux)
@@ -124,6 +127,7 @@ export class ProjectSync {
   private presenceTimer: number | undefined;
   private abonnesBus = new Set<(m: MessageBus) => void>();
   private abonnesFichiers = new Set<(changements: FichiersCarte[]) => void>();
+  private abonnesRust = new Set<(carte: string, etat: EtatRust) => void>();
   private abonnesCouts = new Set<() => void>();
   private abonnesCode = new Set<(e: EvenementCode) => void>();
   private abonnesDocuments = new Set<(m: MessageDocument) => void>();
@@ -308,6 +312,12 @@ export class ProjectSync {
     return () => this.abonnesFichiers.delete(f);
   }
 
+  /** Reçoit l'état des modules Rust des cartes ; rend de quoi se désabonner. */
+  surRust(f: (carte: string, etat: EtatRust) => void): () => void {
+    this.abonnesRust.add(f);
+    return () => this.abonnesRust.delete(f);
+  }
+
   /** Partage la présence (limité à ~20 envois par seconde). */
   presence(state: PresenceState) {
     this.pendingPresence = { ...(this.pendingPresence ?? {}), ...state };
@@ -462,6 +472,9 @@ export class ProjectSync {
         break;
       case "fichiers":
         for (const f of this.abonnesFichiers) f(msg.changements);
+        break;
+      case "rust":
+        for (const f of this.abonnesRust) f(msg.carte, msg.etat);
         break;
       case "ecriture":
         for (const f of this.abonnesEcritures) f(msg);

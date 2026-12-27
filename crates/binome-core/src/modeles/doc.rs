@@ -564,6 +564,7 @@ impl Modele {
             html: carte.code.html.clone(),
             css: carte.code.css.clone(),
             js: carte.code.js.clone(),
+            rust: carte.code.rust.clone(),
             manifeste: origine.map_or_else(|| carte.manifeste.json(), |m| m.manifeste.clone()),
             canevas: None,
             flux: None,

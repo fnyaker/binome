@@ -100,6 +100,8 @@ mod projets;
 mod recettes;
 #[path = "chat/reserves.rs"]
 mod reserves;
+#[path = "chat/rust.rs"]
+mod rust;
 #[path = "chat/serveurs.rs"]
 mod serveurs;
 #[path = "chat/tournois.rs"]
@@ -191,6 +193,8 @@ while [ $# -gt 0 ]; do
       [ -e "$src" ] || { echo "Error: statfs $src: no such file or directory" >&2; exit 125; }
       case "$2" in
         *:/projet) host="${2%:/projet}" ;;
+        *:/projet:ro) host="${2%:/projet:ro}" ;;
+        *:/root) racine="${2%:/root}" ;;
         *:/document:ro) document="${2%:/document:ro}" ;;
         *:/run/ecran) ecran="${2%:/run/ecran}" ;;
         *:/run/binome) sockets="${2%:/run/binome}"; export BINOME_PROXY_SOCKET="$sockets/proxy.sock" ;;
@@ -201,6 +205,11 @@ while [ $# -gt 0 ]; do
     *) break ;;
   esac
 done
+# Du Rust (docs/rust.md) : le vrai script de compilation, avec un faux Cargo.
+case "$*" in
+  binome-recettes*" compiler "*)
+    export HOME="${racine:?}" BINOME_FAUX_WASM="$d/module.wasm" PATH="$d/rust:$PATH" ;;
+esac
 case "$1" in
   binome-documents*)
     # Un faux LibreOffice : son PDF est le document, derrière un en-tête.
@@ -236,6 +245,16 @@ exec "$d/opencode" "$@"
     let path = bin.join(name);
     std::fs::write(&path, script).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let rust = bin.join("rust");
+    std::fs::create_dir_all(&rust).unwrap();
+    for (nom, texte) in [
+        ("cargo", include_str!("../../../web/e2e/harnais/rust/cargo")),
+        ("rustc", include_str!("../../../web/e2e/harnais/rust/rustc")),
+    ] {
+        std::fs::write(rust.join(nom), texte).unwrap();
+        std::fs::set_permissions(rust.join(nom), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    std::fs::write(bin.join("module.wasm"), b"\0asm-faux").unwrap();
     // Le pont MCP de l'image : le vrai script, lancé par Node.
     std::fs::write(
         bin.join("binome-mcp.js"),

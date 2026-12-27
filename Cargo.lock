@@ -455,6 +455,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "binome-carte"
+version = "0.1.0"
+
+[[package]]
 name = "binome-connaissances"
 version = "0.1.0"
 dependencies = [
@@ -473,12 +477,14 @@ dependencies = [
 name = "binome-core"
 version = "0.1.0"
 dependencies = [
+ "binome-carte",
  "jsonschema",
  "loro",
  "regex",
  "serde",
  "serde_json",
  "serde_norway",
+ "sha2 0.10.9",
  "thiserror 2.0.21",
  "uuid",
 ]

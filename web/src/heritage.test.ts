@@ -41,6 +41,8 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   secrets: [],
   observationDelay: 1000,
   busRate: 50,
+  rustCrates: [],
+  rustCacheMb: 2048,
   agentGuidance: "",
   workspace: "shared",
   modelFallback: [],
@@ -341,6 +343,8 @@ describe("héritage à trois niveaux", () => {
       ] },
       { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
       { cle: "codeHistory", libelle: "Versions des fichiers : place gardée (Mo)", agent: false, sorte: "nombre", min: 0 },
+      { cle: "rustCrates", libelle: "Crates permises", agent: false, sorte: "crates" },
+      { cle: "rustCacheMb", libelle: "Compilations Rust : place gardée (Mio)", agent: false, sorte: "nombre", min: 256, max: 51_200 },
       { cle: "dropFolder", libelle: "Dossier des fichiers déposés", agent: false, sorte: "texte" },
       { cle: "knowledge", libelle: "Recherche dans le projet", agent: false, sorte: "choix", choix: [
         { valeur: "on", libelle: "allumée" },
@@ -399,12 +403,14 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 38);
+    expect(agentSeul.length).toBe(projet.length - 40);
     // C'est l'humain qui dépose.
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
     expect(agentSeul.filter((c) => c.startsWith("card"))).toEqual([]);
     expect(agentSeul).not.toContain("codeHistory");
+    // Les modules Rust se compilent pour tout le projet.
+    expect(agentSeul.filter((c) => c.startsWith("rust"))).toEqual([]);
     // « Suggestion à accepter » n'a jamais rien changé aux outils des agents.
     expect(projet).toEqual([
       "agentGuidance",
@@ -461,6 +467,8 @@ describe("héritage à trois niveaux", () => {
       "cardNetwork",
       "cardHistory",
       "codeHistory",
+      "rustCrates",
+      "rustCacheMb",
       "dropFolder",
       "knowledge",
       "knowledgeModel",

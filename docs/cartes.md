@@ -23,6 +23,7 @@ dans `cartes.rs`) :
 | --- | --- | --- |
 | `text` | texte | le titre (comme une note) |
 | `html`, `css`, `js` | textes | le code, coopératif comme tout texte |
+| `rust` | texte, facultatif | son module Rust, compilé en WebAssembly ([rust.md](rust.md)) |
 | `manifeste` | valeur (objet JSON) | les droits que la carte demande (§ 6) |
 | `etat` | carte Loro (clé → valeur JSON) | l'état partagé, synchronisé entre onglets et agents |
 | `createur` | texte, facultatif | l'id de l'agent qui l'a créée (absent : l'humain) |
@@ -47,7 +48,8 @@ hérité du canevas parent), voir § 6.
   "publie": ["projet/curseur"],
   "ecoute": { "projet/brochage": { "type": "object", "required": ["broches"] } },
   "fichiers": ["meca/**/*.step", "/dossiers/Docs/*.md"],
-  "fichiersEcrits": ["rapports/*.csv"]
+  "fichiersEcrits": ["rapports/*.csv"],
+  "crates": ["glam"]
 }
 ```
 
@@ -889,11 +891,9 @@ inconnu aussi (404).
 - Rust et WebAssembly : tout le calcul des cartes est en Rust dans le moteur
   (manifeste, origines, remplacements, couleurs en dur, droits, CSP, page) ;
   l'interface n'en garde qu'un miroir de quelques lignes (le mode réseau d'un
-  canevas, pour sa barre). Rien ne tourne encore en WebAssembly dans la page :
-  il faudrait la cible `wasm32-unknown-unknown` et `wasm-bindgen` dans la
-  chaîne de construction et la CI, pour un gain nul sur ces calculs. Ce sera
-  utile pour des cartes dont le code est du Rust compilé (rendu 3D,
-  simulations) : une bibliothèque locale de plus, servie comme Chart.js.
+  canevas, pour sa barre). Les calculs de la page restent en JavaScript,
+  mesure à l'appui ([rust.md](rust.md) § 8) ; une carte, elle, peut porter son
+  module Rust.
 - Un changement du réglage `cardNetwork` du projet ou de l'application compte
   au prochain chargement d'une carte (celui d'un canevas la recharge tout de
   suite).

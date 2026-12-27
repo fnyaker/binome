@@ -9,6 +9,7 @@ import type { Budget, Couts, Periode } from "./equipe";
 import type { Preparation } from "./tournoi";
 import type { Flux, Probleme } from "./flux/modele";
 import type { Recit } from "./flux/recits";
+import type { CrateConnue, EtatRust } from "./rust";
 
 const TOKEN_KEY = "binome.token";
 
@@ -246,6 +247,9 @@ export interface Overrides {
   flowDepth?: number | null;
   flowHistory?: number | null;
   flowVersions?: number | null;
+  /** Le Rust des cartes et des flux (docs/rust.md). */
+  rustCrates?: string[] | null;
+  rustCacheMb?: number | null;
   /** Dossier des fichiers déposés, dans le dossier de travail (projet seulement). */
   dropFolder?: string | null;
   /** Sauvegarde automatique toutes les n heures (0 : jamais), projet seulement. */
@@ -542,6 +546,10 @@ export interface Settings {
   flowDepth: number;
   flowHistory: number;
   flowVersions: number;
+  /** Les crates que prennent les modules Rust : `nom@version` (docs/rust.md). */
+  rustCrates: string[];
+  /** Ce que gardent leurs compilations, par projet, en Mio. */
+  rustCacheMb: number;
   /** Raccourci qui capture l'écran partagé. */
   captureShortcut: string;
   /** Une sauvegarde automatique toutes les n heures (0 : jamais). */
@@ -859,6 +867,8 @@ export interface CodeVersion extends VersionCarte {
   html: string;
   css: string;
   js: string;
+  /** Son module Rust ; vide, elle n'en a pas. */
+  rust: string;
   /** Le manifeste en JSON. */
   manifest: string;
 }
@@ -914,10 +924,19 @@ export const carteApi = {
     const q = new URLSearchParams({ hote });
     if (gels) q.set("gels", String(gels));
     if (theme) q.set("theme", theme);
-    return appelCarte<{ adresse: string; reseau: { sorte: string; origines: string[] } }>(
+    return appelCarte<{ adresse: string; reseau: { sorte: string; origines: string[] }; rust: EtatRust | null }>(
       routeCarte(projet, carte, `/adresse?${q}`),
     );
   },
+  /** Où en est son module Rust (docs/rust.md) ; `null` : elle n'en a pas. */
+  rust: (projet: string, carte: string) => appelCarte<EtatRust | null>(routeCarte(projet, carte, "/rust"), undefined, "GET"),
+  /** Compile encore son module, après un échec. */
+  recompiler: (projet: string, carte: string) => appelCarte<EtatRust | null>(routeCarte(projet, carte, "/rust"), {}),
+  /** Des crates connues, à permettre dans les réglages. */
+  crates: () => appelCarte<CrateConnue[]>("/api/rust/crates", undefined, "GET"),
+  /** Celles que permet ce projet. */
+  cratesPermises: (projet: string) =>
+    appelCarte<string[]>(`/api/projects/${encodeURIComponent(projet)}/rust/crates`, undefined, "GET"),
   erreur: (projet: string, carte: string, erreur: unknown) =>
     appelCarte<void>(routeCarte(projet, carte, "/erreurs"), erreur),
   modifier: (projet: string, carte: string, element: string, champs: Record<string, unknown>) =>

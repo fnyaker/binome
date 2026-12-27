@@ -24,7 +24,7 @@ Livrés : **Kanban**, **Tableau**, **Graphique**, **Diagramme**, **Vue 2D**, **V
 ## 2. Ce que contient un modèle
 
 `id`, `nom`, `version`, `description`, `aide` (le mode d'emploi pour un agent),
-`largeur`, `hauteur`, `html`, `css`, `js`, `parametres` et `manifeste`.
+`largeur`, `hauteur`, `html`, `css`, `js`, `rust`, `parametres` et `manifeste`.
 
 Un paramètre : `nom`, `libelle`, `sorte`, `defaut`, `aide`, et `choix`,
 `champs` ou `motif` selon la sorte :
@@ -177,6 +177,10 @@ code non plus (voir [fichier.md](fichier.md)).
 
 **Connaissances.** La recherche dans tout le projet et sa mémoire ; pas de code non
 plus (voir [connaissances.md](connaissances.md)).
+
+**Thermique.** La chaleur dans une plaque et ses sources, calculée en direct par un
+module Rust ; **Rust (vierge)** est de quoi commencer le sien. Livrés compilés, ils
+marchent sans conteneur (voir [rust.md](rust.md)).
 
 ## 5. Interface
 

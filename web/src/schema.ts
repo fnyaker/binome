@@ -35,6 +35,8 @@ export interface ElementJSON {
   html?: string;
   css?: string;
   js?: string;
+  /** Son module Rust, si elle en a un (docs/rust.md). */
+  rust?: string;
   manifeste?: unknown;
   etat?: Record<string, unknown>;
   createur?: string;
@@ -236,11 +238,15 @@ export function choisirFichier(doc: LoroDoc, id: string, chemin: string, titre: 
 export function appliquerCode(
   doc: LoroDoc,
   id: string,
-  code: { html: string; css: string; js: string },
+  code: { html: string; css: string; js: string; rust?: string },
   manifeste: unknown,
 ) {
+  const e = child(doc, "elements", id);
+  // Une carte sans module Rust n'a pas son texte (docs/rust.md).
+  if (code.rust && !e.get("rust")) e.setContainer("rust", new LoroText());
+  if (e.get("rust")) childText(doc, "elements", id, "rust").update(code.rust ?? "");
   for (const champ of ["html", "css", "js"] as const) childText(doc, "elements", id, champ).update(code[champ]);
-  child(doc, "elements", id).set("manifeste", manifeste as never);
+  e.set("manifeste", manifeste as never);
 }
 
 /** L'humain accorde à une carte les origines de son manifeste. */
@@ -327,7 +333,7 @@ export function copier(p: ProjectJSON, ids: string[]): Copie[] {
 /** Ce qu'une copie ne reprend pas : sa place dans l'arbre, et les accords
  * donnés à l'original (le réseau se redemande). */
 const PROPRES = new Set(["canvas", "target", "cadre", "createur", "reseauAccorde", "reseauRefuse"]);
-const TEXTES = new Set(["text", "html", "css", "js"]);
+const TEXTES = new Set(["text", "html", "css", "js", "rust"]);
 
 /** Colle des copies sur un canevas, décalées de (dx, dy) ; rend leurs ids. Une
  * copie va dans la copie de son cadre, sinon dans celui où elle tombe. */

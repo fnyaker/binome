@@ -28,8 +28,10 @@ import {
 } from "../../flux/modele";
 import { peutRelier } from "../../flux/trace";
 import type { AgentNomme } from "../../notifier";
+import { DEPART_PROGRAMME } from "../../rust";
 import type { ProjectSync } from "../../sync";
 import { Choix } from "../Champs";
+import { CratesDuModule } from "../CratesRust";
 import { OptionSelect } from "../HarnessSection";
 import Icone from "../Icone";
 import EssaiEtape from "./EssaiEtape";
@@ -89,6 +91,8 @@ export default function PanneauEtape(props: {
   const deServices = () => nomsDesRecettes().filter((r) => r !== "deployer" && recettes()![r].compose);
   const regler = (params: Params) =>
     sync.edit((d) => reglerEtape(d, props.flux.id, id, params), undefined, `${id}:${Object.keys(params).join()}`);
+  const crates = () => (Array.isArray(p().crates) ? (p().crates as string[]) : []);
+  const bascule = (l: string[], nom: string) => (l.includes(nom) ? l.filter((c) => c !== nom) : [...l, nom]);
   const siens = () => props.problemes.filter((x) => x.noeud === id);
   const [harness] = createResource(
     () => est("agent", "modele"),
@@ -318,7 +322,7 @@ export default function PanneauEtape(props: {
 
           <Match when={est("script")}>
             <Reglage nom="Langage" problemes={siens()} champ="langage">
-              {(l) => <Choix {...l} valeur={texte("langage") || "shell"} options={LANGAGES} onChange={(langage) => regler({ langage })} />}
+              {(l) => <Choix {...l} valeur={texte("langage") || "shell"} options={LANGAGES} onChange={(langage) => regler({ langage, crates: null, ...(langage === "rust" && !texte("code") ? { code: DEPART_PROGRAMME } : {}) })} />}
             </Reglage>
             <Show when={texte("langage") === "image" || texte("langage") === "services"}>
               <Reglage
@@ -383,7 +387,11 @@ export default function PanneauEtape(props: {
               >
                 <Reglage
                   nom="Code"
-                  aide="Il tourne dans le conteneur des agents. Ce qu'il écrit est sa réponse ; s'il finit en erreur, l'étape échoue."
+                  aide={
+                    texte("langage") === "rust"
+                      ? "Binome le compile dans un conteneur et le garde. Il ne voit que son entrée : ni fichiers, ni réseau."
+                      : "Il tourne dans le conteneur des agents. Ce qu'il écrit est sa réponse ; s'il finit en erreur, l'étape échoue."
+                  }
                   problemes={siens()}
                   champ="code"
                 >
@@ -399,10 +407,15 @@ export default function PanneauEtape(props: {
                     />
                   )}
                 </Reglage>
+                <Show when={texte("langage") === "rust"}>
+                  <CratesDuModule projet={sync.projectId} choisies={crates()} onBasculer={(nom) => regler({ crates: bascule(crates(), nom) })} />
+                </Show>
                 <Texte cle="entree" nom="Ce qu'il reçoit (entrée standard)" lignes={2} placeholder="En JSON : entree, precedent, et ce qu'a donné chaque étape" />
-                <Reglage nom="Dossier" problemes={siens()} champ="dossier">
-                  {(l) => <input {...l} class="mono" placeholder="Le dossier du projet" value={texte("dossier")} onInput={(e) => regler({ dossier: e.currentTarget.value })} />}
-                </Reglage>
+                <Show when={texte("langage") !== "rust"}>
+                  <Reglage nom="Dossier" problemes={siens()} champ="dossier">
+                    {(l) => <input {...l} class="mono" placeholder="Le dossier du projet" value={texte("dossier")} onInput={(e) => regler({ dossier: e.currentTarget.value })} />}
+                  </Reglage>
+                </Show>
               </Show>
             </Show>
           </Match>

@@ -27,6 +27,8 @@ const settings = (): Settings => ({
   secrets: [],
   observationDelay: 1000,
   busRate: 50,
+  rustCrates: [],
+  rustCacheMb: 2048,
   agentGuidance: "",
   workspace: "shared",
   modelFallback: [],

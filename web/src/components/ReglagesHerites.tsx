@@ -14,6 +14,7 @@ import AccordsRetenus from "./AccordsRetenus";
 import { AIDE_MOTIFS, Choix, Familles, Motifs, Nombre } from "./Champs";
 import Ligne, { Groupe, type Lien } from "./Ligne";
 import LimitField from "./LimitField";
+import CratesRust, { AIDE_CRATES } from "./CratesRust";
 import { DomainesField, ListesReseau } from "./Reseau";
 
 const AIDES: Partial<Record<Reglage["sorte"], string>> = {
@@ -21,6 +22,7 @@ const AIDES: Partial<Record<Reglage["sorte"], string>> = {
   consigne: AIDE_CONSIGNE,
   motifs: AIDE_MOTIFS,
   secours: AIDE_SECOURS,
+  crates: AIDE_CRATES,
   familles: AIDE_FAMILLES,
   budget: `${AIDE_BUDGET} Le projet, ses agents et l'application ont chacun le leur : le premier atteint arrête.`,
 };
@@ -155,6 +157,8 @@ export default function ReglagesHerites(props: {
         return <Motifs {...commun} exemple="docker *" valeur={e().valeur as string[]} onChange={(m) => changer(r.cle, m)} />;
       case "familles":
         return <Familles label={commun.label} retirees={e().valeur as string[]} onChange={(f) => changer(r.cle, f)} />;
+      case "crates":
+        return <CratesRust label={commun.label} valeur={e().valeur as string[]} onChange={(liste) => changer(r.cle, liste)} />;
       case "secours":
         return (
           <ChampSecours
@@ -178,8 +182,8 @@ export default function ReglagesHerites(props: {
         nom={court}
         cle={r.libelle}
         aide={AIDES[r.sorte] ?? AIDES_DE[r.cle]}
-        large={["listes", "familles", "consigne", "secours", "budget"].includes(r.sorte)}
-        sansChamp={["listes", "familles", "secours", "budget"].includes(r.sorte)}
+        large={["crates", "listes", "familles", "consigne", "secours", "budget"].includes(r.sorte)}
+        sansChamp={["crates", "listes", "familles", "secours", "budget"].includes(r.sorte)}
         refus={refus()?.cle === r.cle ? refus()!.texte : null}
         donnees={{
           "data-cle": r.cle,

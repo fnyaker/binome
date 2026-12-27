@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use super::Modele;
 
 /// `(modele.json, html, css, js)` de chaque modèle.
-const SOURCES: [(&str, &str, &str, &str); 23] = [
+const SOURCES: [(&str, &str, &str, &str); 25] = [
     (
         include_str!("../../livres/kanban/modele.json"),
         include_str!("../../livres/kanban/carte.html"),
@@ -106,7 +106,43 @@ const SOURCES: [(&str, &str, &str, &str); 23] = [
         "",
         "",
     ),
+    (
+        include_str!("../../livres/thermique/modele.json"),
+        include_str!("../../livres/thermique/carte.html"),
+        include_str!("../../livres/thermique/carte.css"),
+        include_str!("../../livres/thermique/carte.js"),
+    ),
+    (
+        include_str!("../../livres/rust/modele.json"),
+        include_str!("../../livres/rust/carte.html"),
+        include_str!("../../livres/rust/carte.css"),
+        include_str!("../../livres/rust/carte.js"),
+    ),
 ];
+
+/// Le module Rust d'un modèle livré : son id, sa source et ce qu'elle donne,
+/// déjà compilé. La carte marche ainsi sans Podman ni Docker. Le refaire :
+/// `cargo run -p binome-core --example modules-livres` (docs/rust.md § 7).
+const MODULES: [(&str, &str, &[u8]); 2] = [
+    (
+        "thermique",
+        include_str!("../../livres/thermique/carte.rs"),
+        include_bytes!("../../livres/thermique/carte.wasm"),
+    ),
+    (
+        "rust",
+        include_str!("../../livres/rust/carte.rs"),
+        include_bytes!("../../livres/rust/carte.wasm"),
+    ),
+];
+
+/// Le module déjà compilé de cette source, si c'est celle d'un modèle livré.
+pub fn module_livre(source: &str) -> Option<&'static [u8]> {
+    MODULES
+        .iter()
+        .find(|(_, s, _)| *s == source)
+        .map(|(_, _, wasm)| *wasm)
+}
 
 /// Les modèles livrés, dans l'ordre où l'interface les montre.
 pub fn livres() -> &'static [Modele] {
@@ -120,6 +156,9 @@ pub fn livres() -> &'static [Modele] {
                 m.html = html.to_string();
                 m.css = css.to_string();
                 m.js = js.to_string();
+                if let Some((_, rust, _)) = MODULES.iter().find(|(id, ..)| *id == m.id) {
+                    m.rust = rust.to_string();
+                }
                 m
             })
             .collect()
@@ -160,7 +199,9 @@ mod tests {
                 "tournoi",
                 "navigateur",
                 "appareil-electronique",
-                "connaissances"
+                "connaissances",
+                "thermique",
+                "rust"
             ]
         );
         for m in livres() {
@@ -191,6 +232,14 @@ mod tests {
                 .any(|c| m.manifeste.get(*c).is_some());
             assert_eq!(sans_code, m.js.is_empty(), "{}", m.id);
         }
+    }
+
+    #[test]
+    fn a_shipped_module_goes_with_its_exact_source() {
+        let m = livres().iter().find(|m| m.id == "thermique").unwrap();
+        assert!(m.rust.contains("binome::exporter!"));
+        assert!(module_livre(&m.rust).unwrap().starts_with(b"\0asm"));
+        assert_eq!(module_livre(&format!("{} ", m.rust)), None);
     }
 
     #[test]

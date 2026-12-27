@@ -11,6 +11,7 @@ repository = "https://github.com/fnyaker/binome"
 
 [workspace.dependencies]
 mutants = "0.0.4"
+binome-carte = { path = "crates/binome-carte" }
 binome-core = { path = "crates/binome-core" }
 binome-flux = { path = "crates/binome-flux" }
 binome-connaissances = { path = "crates/binome-connaissances", default-features = false }

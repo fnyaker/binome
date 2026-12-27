@@ -43,6 +43,14 @@ describe("comparer deux images", () => {
     expect(coin.part).toBe(0.5);
   });
 
+  it("regarde chaque couleur", () => {
+    for (const autre of [[50, 0, 0], [0, 50, 0], [0, 0, 50]]) {
+      expect(ecarts(image(1, NOIR), image(1, autre), ROUGE).part).toBe(1);
+      expect(px(ecarts(image(1, autre), image(1, autre), ROUGE), 0)).toEqual([203, 203, 203, 255]);
+    }
+    expect(px(ecarts(image(1, NOIR), image(1, BLANC), [1, 2, 3]), 0)).toEqual([1, 2, 3, 255]);
+  });
+
   it("lit le transparent sur du blanc", () => {
     expect(ecarts(image(1, [0, 0, 0, 0]), image(1, BLANC), ROUGE).part).toBe(0);
     expect(ecarts(image(1, [0, 0, 0, 0]), image(1, NOIR), ROUGE).part).toBe(1);

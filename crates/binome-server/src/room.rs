@@ -65,6 +65,8 @@ pub struct Room {
     pub(crate) captures: crate::images::Captures,
     /// Les recettes lancées et l'aperçu (voir `docs/apercu.md`).
     pub(crate) atelier: crate::recettes::Atelier,
+    /// Les modules Rust des cartes (voir `docs/rust.md`).
+    pub(crate) rust: crate::rust::Compilations,
     /// Les navigateurs des agents (voir `docs/navigateur.md`).
     pub(crate) navigateurs: crate::navigateur::Navigateurs,
     /// Les flux de travail en marche (voir `docs/flux.md`).
@@ -156,6 +158,7 @@ impl Room {
             liens: Default::default(),
             captures: Default::default(),
             atelier: Default::default(),
+            rust: Default::default(),
             navigateurs: Default::default(),
             flux: Default::default(),
             tournois: Default::default(),

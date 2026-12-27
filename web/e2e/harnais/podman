@@ -37,6 +37,8 @@ while [ $# -gt 0 ]; do
         *:/document:ro) document="${2%:/document:ro}" ;;
         *:/projet) host="${2%:/projet}" ;;
         *:/run/ecran) ecran="${2%:/run/ecran}" ;;
+        *:/projet:ro) host="${2%:/projet:ro}" ;;
+        *:/root) racine="${2%:/root}" ;;
         *:/run/binome) sockets="${2%:/run/binome}"; export BINOME_PROXY_SOCKET="${2%:/run/binome}/proxy.sock" ;;
       esac
       shift 2 ;;
@@ -57,6 +59,14 @@ case "$1" in
     printf '4 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\n'
     printf '5 0 obj<</Length %s>>stream\n%s\nendstream endobj\ntrailer<</Root 1 0 R>>\n%%%%EOF\n' "${#flux}" "$flux"
     exit 0 ;;
+esac
+# Du Rust (docs/rust.md) : le vrai script de compilation, avec un faux Cargo.
+case "$*" in
+  binome-recettes*" compiler "*)
+    HOME="${racine:?}"
+    BINOME_FAUX_WASM="$(dirname "$0")/../../../crates/binome-core/livres/rust/carte.wasm"
+    PATH="$(dirname "$0")/rust:$PATH"
+    export HOME BINOME_FAUX_WASM PATH ;;
 esac
 # Une recette (docs/apercu.md) : la vraie commande, par le vrai relais, avec la
 # seule entrée vers l'application.

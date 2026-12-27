@@ -134,7 +134,7 @@ impl Env {
     }
 
     /// Lance et attend la fin.
-    async fn mener(&self, v: Value, entree: Value) -> Value {
+    pub(crate) async fn mener(&self, v: Value, entree: Value) -> Value {
         let id = self.flux(v);
         let e = self.lancer(&id, entree).await;
         self.fini(&e).await

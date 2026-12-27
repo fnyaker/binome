@@ -45,7 +45,8 @@ recettes, qui a déjà Node, Python et Git. Elle est commune à tous les agents 
 se reconstruit quand ces listes changent.
 
 Sans fichier, Binome le propose d'après `Cargo.toml`, `package.json`, le
-`justfile`, le `Makefile`, un fichier Compose, un petit serveur Node ou Python
+`justfile`, le `Makefile`, un fichier Compose, un livre mdBook, une application
+Trunk ([rust.md](rust.md) § 6), un petit serveur Node ou Python
 (`server.js`, `app.py`… avec le port qu'il écrit en dur) ou une page
 `index.html`. S'il n'y a rien à la racine, il cherche dans les sous-dossiers,
 sur deux niveaux. L'humain l'accepte d'un bouton dans la carte Aperçu, ou donne

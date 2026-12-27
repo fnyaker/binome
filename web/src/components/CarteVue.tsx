@@ -14,10 +14,12 @@ import { lancerDeCarte } from "../flux/lancer";
 import { marqueModele } from "../modeles";
 import { depuisCadre } from "../molette";
 import { compter } from "../mots";
+import { type EtatRust, marqueRust, rechargeRust } from "../rust";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
 import { PROPRIETES as PROPRIETES_ACCENT } from "../theme/accent";
 import ActionsCarte from "./ActionsCarte";
+import RustCarte from "./RustCarte";
 
 /** Le thème de l'interface, tel qu'une carte le reçoit. */
 function themeCourant() {
@@ -38,6 +40,8 @@ function cleDeChargement(sync: ProjectSync, id: string): string {
     e?.html,
     e?.css,
     e?.js,
+    // Son module change sans elle : le moteur prévient quand il est prêt.
+    !!e?.rust?.trim(),
     e?.manifeste,
     e?.parametres,
     e?.reseauAccorde,
@@ -87,9 +91,13 @@ export default function CarteVue(props: PropsCarte) {
   const [fige, setFige] = createSignal(false);
   const [erreurs, setErreurs] = createSignal<ErreurCarte[]>([]);
   const [voirErreurs, setVoirErreurs] = createSignal(false);
+  const [rust, setRust] = createSignal<EtatRust | null>(null);
+  const [voirRust, setVoirRust] = createSignal(false);
   let cadre: HTMLIFrameElement | undefined;
   let chargements = 0;
   let pret = false;
+  /** L'état du module Rust avec lequel la page s'est chargée. */
+  let rustDeLaPage: EtatRust | null = null;
 
   const garde = creerGarde({
     maintenant: () => Date.now(),
@@ -170,6 +178,7 @@ export default function CarteVue(props: PropsCarte) {
     try {
       const r = await demanderAdresse(voisinage.gels(props.id));
       chargements += 1;
+      rustDeLaPage = r.rust;
       voisinage.charger(membre);
       pont.nouveauChargement();
       garde.charger(chargements === 1);
@@ -177,6 +186,7 @@ export default function CarteVue(props: PropsCarte) {
       // adresse, dans le processus qu'elle bloque.
       batch(() => {
         setReseau(r.reseau);
+        setRust(r.rust);
         setIndisponible(null);
         setFige(false);
         // Vide, elle n'a pas de cadre : son premier code ne se chargera qu'une fois.
@@ -224,6 +234,14 @@ export default function CarteVue(props: PropsCarte) {
     const miens = changements.find((c) => c.carte === props.id);
     if (pret && miens) pont.envoyerFichiers(miens.chemins);
   });
+  let attenteRust: ReturnType<typeof setTimeout> | undefined;
+  const finRust = sync.surRust((carte, etat) => {
+    if (carte !== props.id) return;
+    setRust(etat);
+    // On regarde après : la page se charge peut-être déjà avec ce module.
+    clearTimeout(attenteRust);
+    attenteRust = setTimeout(() => rechargeRust(etat, rustDeLaPage) && recharger(), 300);
+  });
   const surMessage = (e: MessageEvent) => pont.recevoir(e);
   const surTheme = new MutationObserver(() => pret && pont.envoyerTheme(themeCourant()));
   const verification = setInterval(() => garde.verifier(), 1000);
@@ -239,9 +257,11 @@ export default function CarteVue(props: PropsCarte) {
     pont.fermer();
     finBus();
     finFichiers();
+    finRust();
     surTheme.disconnect();
     clearInterval(verification);
     clearTimeout(attente);
+    clearTimeout(attenteRust);
     garde.arreter();
     voisinage.sortir(membre);
   });
@@ -270,7 +290,7 @@ export default function CarteVue(props: PropsCarte) {
         />,
       )}
       <div class="carte-corps">
-        <Show when={marqueReseau() || demandeReseau() || couleurs().length > 0 || marque() || erreurs().length > 0}>
+        <Show when={marqueReseau() || demandeReseau() || couleurs().length > 0 || marque() || marqueRust(rust()) || erreurs().length > 0}>
           <div class="carte-marques">
             <Show when={marqueReseau()}>
               <span class="carte-marque" title={reseau().origines.join(", ")}>
@@ -292,6 +312,18 @@ export default function CarteVue(props: PropsCarte) {
                 {marque()}
               </button>
             </Show>
+            <Show when={marqueRust(rust())}>
+              {(texte) => (
+                <button
+                  class="carte-marque"
+                  classList={{ danger: rust()!.phase !== "compile" }}
+                  aria-expanded={voirRust() ? "true" : "false"}
+                  onClick={() => setVoirRust(!voirRust())}
+                >
+                  {texte()}
+                </button>
+              )}
+            </Show>
             <Show when={erreurs().length > 0}>
               <button
                 class="carte-marque danger"
@@ -302,6 +334,9 @@ export default function CarteVue(props: PropsCarte) {
               </button>
             </Show>
           </div>
+        </Show>
+        <Show when={voirRust() && marqueRust(rust())}>
+          <RustCarte class="carte-erreurs" projet={sync.projectId} carte={props.id} etat={rust()!} onCode={props.onCode} />
         </Show>
         <Show when={voirErreurs() && erreurs().length > 0}>
           <ul class="carte-erreurs" role="list">

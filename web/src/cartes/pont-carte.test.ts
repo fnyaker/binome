@@ -1,6 +1,7 @@
 // Le pont côté carte (docs/cartes.md § 4), avec un parent simulé : les
 // messages reçus passent par `recevoir`, ceux envoyés par `postMessage`.
 
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SUITE_MS } from "../defiler";
@@ -211,6 +212,23 @@ describe("l'objet binome", () => {
 
 const evt = (sujet: string, horodatage: number, donnees: unknown) => ({ sujet, horodatage, donnees, de: { id: "a1", nom: "A" } });
 const bus = (e: unknown) => depuisParent({ binome: 1, evenement: "bus", bus: e });
+
+describe("le module Rust", () => {
+  const page = (rust?: Init["rust"]) => {
+    pont.arreter();
+    pont = installerPont({ ...init(), ...(rust ? { rust } : {}) }, { fenetre: window, parent });
+    return pont.binome;
+  };
+  it("dit pourquoi il manque", async () => {
+    await expect(page({ raison: "Pas de conteneur." }).rust()).rejects.toThrow("Pas de conteneur.");
+    await expect(page().rust()).rejects.toThrow(/Rust/);
+  });
+  it("lit l'état de la carte et rend ses fonctions", async () => {
+    const module = readFileSync("../crates/binome-core/livres/rust/carte.wasm").toString("base64");
+    const m = await page({ module }).rust();
+    expect(m.premiers({ limite: 10 })).toEqual({ combien: 4, dernier: 7 });
+  });
+});
 
 describe("le bus d'événements", () => {
   it("émet par l'interface et rend l'événement", async () => {
@@ -790,10 +808,11 @@ describe("le script du pont", () => {
       'import { SUITE_MS, peutDefiler } from "../defiler";',
       'import { type Canal, creerCanal } from "./canal";',
       'import { isoler } from "./isolement";',
+      'import { type ModuleRust, type RustDeLaPage, creerRust } from "./module-rust";',
     ]);
     expect(readFileSync("src/defiler.ts", "utf8")).not.toMatch(/^import(?! type)/m);
     expect(readFileSync("vite.config.ts", "utf8")).toContain('const COPIES_DU_PONT = ["../defiler"];');
-    for (const module of ["canal", "isolement"]) {
+    for (const module of ["canal", "isolement", "module-rust"]) {
       expect(readFileSync(`src/cartes/${module}.ts`, "utf8")).not.toMatch(/^import(?! type)/m);
       const autres = globSync("src/**/*.{ts,tsx}").filter((f) => !f.endsWith(".test.ts") && readFileSync(f, "utf8").includes(`/${module}"`));
       expect(autres).toEqual(["src/cartes/pont-carte.ts"]);

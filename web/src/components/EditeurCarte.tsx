@@ -6,23 +6,36 @@ import { For, Show, createEffect, createResource, createSignal, onCleanup, onMou
 
 import { type VersionCarte, api, localActor } from "../api";
 import aidePont from "../cartes/sdk/binome.d.ts?raw";
+import { DEPART_RUST, type DiagnosticRust, type EtatRust, crateDuManifeste, cratesDuManifeste, marqueRust } from "../rust";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
+import { CratesDuModule } from "./CratesRust";
 import Modal from "./Modal";
+import RustCarte from "./RustCarte";
 import { chargerEditeur, chargerLangue } from "./editeurCode";
 
-type Onglet = "html" | "css" | "js" | "manifeste";
+type Onglet = "html" | "css" | "js" | "rust" | "manifeste";
+const CODE = ["html", "css", "js", "rust"] as const;
 const ONGLETS: { id: Onglet; libelle: string }[] = [
   { id: "html", libelle: "HTML" },
   { id: "css", libelle: "CSS" },
   { id: "js", libelle: "JS" },
+  { id: "rust", libelle: "Rust" },
   { id: "manifeste", libelle: "Manifeste" },
 ];
 
 /** Une zone CodeMirror : chargée à la première ouverture d'un éditeur. */
-function ZoneCode(props: { langue: Onglet; valeur: string; onChange: (v: string) => void }) {
+function ZoneCode(props: {
+  langue: Onglet;
+  valeur: string;
+  onChange: (v: string) => void;
+  /** L'erreur où aller ; `null` : rester. */
+  aller?: DiagnosticRust | null;
+}) {
   let hote!: HTMLDivElement;
   let detruire = () => {};
+  const [aller, setAller] = createSignal<(d: DiagnosticRust) => void>();
+  createEffect(() => props.aller && aller()?.(props.aller));
   onMount(async () => {
     const [{ EditorView, basicSetup, commun }, langue] = await Promise.all([
       chargerEditeur(),
@@ -39,6 +52,12 @@ function ZoneCode(props: { langue: Onglet; valeur: string; onChange: (v: string)
       ],
     });
     hote.dataset.pret = "";
+    setAller(() => (d: DiagnosticRust) => {
+      const ligne = vue.state.doc.line(Math.min(d.ligne ?? 1, vue.state.doc.lines));
+      const ici = Math.min(ligne.from + (d.colonne ?? 1) - 1, ligne.to);
+      vue.dispatch({ selection: { anchor: ici }, scrollIntoView: true });
+      vue.focus();
+    });
     detruire = () => vue.destroy();
   });
   onCleanup(() => detruire());
@@ -53,6 +72,7 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
     html: el()?.html ?? "",
     css: el()?.css ?? "",
     js: el()?.js ?? "",
+    rust: el()?.rust ?? "",
     manifeste: JSON.stringify(el()?.manifeste ?? {}, null, 2),
   });
   const [code, setCode] = createSignal(lire());
@@ -60,7 +80,7 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
   const [applique, setApplique] = createSignal(code());
   const enAttente = (o: Onglet) => code()[o] !== applique()[o];
   /** Un agent, ou un autre onglet, a changé le code depuis. */
-  const differe = () => (["html", "css", "js"] as const).some((o) => lire()[o] !== applique()[o]);
+  const differe = () => CODE.some((o) => lire()[o] !== applique()[o]);
   // Le code d'un retour arrive par deux chemins : entre les deux, ce n'est pas
   // le changement d'un autre.
   const [retour, setRetour] = createSignal(false);
@@ -83,6 +103,23 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
   const [versions, { refetch }] = createResource(() =>
     api.carte.versions(sync.projectId, props.id).catch(() => [] as VersionCarte[]),
   );
+
+  // Le module Rust : où il en est, et l'erreur où aller (docs/rust.md § 2).
+  const [rust, setRust] = createSignal<EtatRust | null>(null);
+  const [erreurRust, setErreurRust] = createSignal<DiagnosticRust | null>(null, { equals: false });
+  void api.carte.rust(sync.projectId, props.id).then(setRust, () => {});
+  onCleanup(sync.surRust((carte, etat) => carte === props.id && setRust(etat)));
+  const commencerRust = () => {
+    setCode((c) => ({ ...c, rust: DEPART_RUST }));
+    setGeneration((g) => g + 1);
+  };
+  const basculerCrate = (nom: string) => {
+    const manifeste = crateDuManifeste(code().manifeste, nom);
+    if (manifeste === null) return setErreur("Le manifeste n'est pas du JSON valide.");
+    setAbandon(false);
+    setCode((c) => ({ ...c, manifeste }));
+    setGeneration((g) => g + 1);
+  };
 
   const appliquer = async () => {
     setErreur(null);
@@ -115,7 +152,7 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
     try {
       await api.carte.retour(sync.projectId, props.id, n, localActor().name);
       const v = await api.carte.version(sync.projectId, props.id, n);
-      setCode({ html: v.html, css: v.css, js: v.js, manifeste: JSON.stringify(JSON.parse(v.manifest), null, 2) });
+      setCode({ html: v.html, css: v.css, js: v.js, rust: v.rust, manifeste: JSON.stringify(JSON.parse(v.manifest), null, 2) });
       setApplique(code());
       setAbandon(false);
       setGeneration((g) => g + 1);
@@ -186,8 +223,28 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
             {(_g) => (
               <For each={ONGLETS}>
                 {(o) => (
-                  <div class="onglet-code" hidden={onglet() !== o.id}>
+                  <div class="onglet-code" classList={{ "avec-rust": o.id === "rust" }} hidden={onglet() !== o.id}>
+                    <Show when={o.id === "rust"}>
+                      <Show
+                        when={code().rust.trim()}
+                        fallback={
+                          <div class="rust-depart">
+                            <p>
+                              Pour un calcul lourd : du Rust, que Binome compile dans un conteneur et que la page appelle avec{" "}
+                              <span class="mono">await binome.rust()</span>.
+                            </p>
+                            <button class="small" onClick={commencerRust}>Commencer un module</button>
+                          </div>
+                        }
+                      >
+                        <CratesDuModule projet={sync.projectId} choisies={cratesDuManifeste(code().manifeste)} onBasculer={basculerCrate} />
+                        <Show when={!enAttente("rust") && marqueRust(rust())}>
+                          <RustCarte projet={sync.projectId} carte={props.id} etat={rust()!} onAller={setErreurRust} />
+                        </Show>
+                      </Show>
+                    </Show>
                     <ZoneCode
+                      aller={o.id === "rust" ? erreurRust() : null}
                       langue={o.id}
                       valeur={code()[o.id]}
                       onChange={(v) => {

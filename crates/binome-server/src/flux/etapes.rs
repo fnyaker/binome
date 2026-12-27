@@ -266,6 +266,15 @@ async fn script(
         binome_flux::recettes::SERVICES => return super::recettes::services(room, e, n).await,
         _ => {}
     }
+    let entree = match n.params.get("entree") {
+        None | Some(Value::Null) => Value::Object(contexte.clone()),
+        Some(Value::String(t)) if t.trim().is_empty() => Value::Object(contexte.clone()),
+        Some(Value::String(t)) => reponse::sortie_de_script(t),
+        Some(v) => v.clone(),
+    };
+    if n.texte("langage") == binome_flux::modele::RUST {
+        return rust(room, n, &entree).await;
+    }
     let recettes = room
         .recettes()
         .ok()
@@ -291,13 +300,38 @@ async fn script(
             |_| {},
         )
         .await?;
-    let entree = match n.params.get("entree") {
-        None | Some(Value::Null) => Value::Object(contexte.clone()),
-        Some(Value::String(t)) if t.trim().is_empty() => Value::Object(contexte.clone()),
-        Some(Value::String(t)) => reponse::sortie_de_script(t),
-        Some(v) => v.clone(),
-    };
     let sortie = derouler("Le script", &l, entree.to_string()).await?;
+    Ok(reponse::sortie_de_script(&sortie))
+}
+
+/// Un programme Rust (docs/rust.md § 5), compilé une fois puis gardé. Il ne voit
+/// que son entrée : ni réseau, ni secrets, ni dossiers du projet.
+async fn rust(room: &Arc<Room>, n: &Noeud, entree: &Value) -> Result<Value, String> {
+    let crates: Vec<String> = (n.liste("crates").iter())
+        .filter_map(|c| c.as_str().map(String::from))
+        .collect();
+    let (chez, source) = (room.clone(), n.texte("code").to_string());
+    // Une étape arrêtée laisse finir la compilation : la prochaine fois, le
+    // programme est prêt.
+    let octets = tokio::spawn(async move { chez.programme_rust(&crates, &source).await })
+        .await
+        .map_err(|e| format!("La compilation s'est perdue : {e}."))??;
+    let rate = |e: std::io::Error| format!("Le programme Rust n'a pas pu être posé : {e}.");
+    // À côté de ce que garde Binome : /tmp interdit parfois d'exécuter.
+    let ici = tempfile::tempdir_in(room.chat().dossier_rust()).map_err(rate)?;
+    let (dossier, home) = (ici.path().join("programme"), ici.path().join("home"));
+    std::fs::create_dir(&dossier).map_err(rate)?;
+    std::fs::create_dir(&home).map_err(rate)?;
+    crate::rust::poser_programme(&dossier, &octets).map_err(rate)?;
+    let l = room
+        .chat()
+        .preparer_rust(&dossier, &home, vec!["./module".into()], false)
+        .await?;
+    let mut programme = Command::new(&l.commande.program);
+    programme.args(&l.commande.args);
+    let retirer = Some(l.retirer.clone());
+    let texte = entree.to_string();
+    let sortie = courir("Le script", programme, retirer, texte, str::to_string).await?;
     Ok(reponse::sortie_de_script(&sortie))
 }
 
@@ -308,10 +342,24 @@ pub(super) async fn derouler(
     l: &crate::chat::recettes::Lancement,
     entree: String,
 ) -> Result<String, String> {
-    let mut enfant = Command::new(&l.programme.program)
+    let mut programme = Command::new(&l.programme.program);
+    programme
         .args(&l.programme.args)
         .envs(l.programme.env.iter().map(|(k, v)| (k, v)))
-        .current_dir(&l.dossier)
+        .current_dir(&l.dossier);
+    let masquer = |t: &str| l.masque.mask(t);
+    courir(quoi, programme, l.retirer.clone(), entree, masquer).await
+}
+
+/// Lance ce programme, lui donne son entrée et lit ce qu'il écrit.
+async fn courir(
+    quoi: &str,
+    mut programme: Command,
+    retirer: Option<AcpCommand>,
+    entree: String,
+    masquer: impl Fn(&str) -> String,
+) -> Result<String, String> {
+    let mut enfant = programme
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -321,7 +369,7 @@ pub(super) async fn derouler(
         .map_err(|e| format!("{quoi} n'a pas pu démarrer : {e}."))?;
     let _fin = Menage {
         pid: enfant.id(),
-        retirer: l.retirer.clone(),
+        retirer,
     };
     let mut stdin = enfant.stdin.take().expect("tube");
     let (stdout, stderr) = (
@@ -336,7 +384,7 @@ pub(super) async fn derouler(
         tokio::join!(donner, tout(stdout), tout(stderr), enfant.wait());
     let etat = etat.map_err(|e| format!("{quoi} ne répond plus : {e}."))?;
     if etat.success() {
-        return Ok(l.masque.mask(&sortie));
+        return Ok(masquer(&sortie));
     }
     let dit = [erreurs.trim(), sortie.trim()]
         .into_iter()
@@ -349,7 +397,7 @@ pub(super) async fn derouler(
     let debut = dit.ceil_char_boundary(dit.len().saturating_sub(ERREURS));
     Err(format!(
         "{quoi} a fini avec {code}.\n{}",
-        l.masque.mask(&dit[debut..])
+        masquer(&dit[debut..])
     ))
 }
 
