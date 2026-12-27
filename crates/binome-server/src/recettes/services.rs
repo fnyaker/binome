@@ -13,9 +13,9 @@ use binome_core::compose::{self, Compose, Monde};
 use binome_core::fichiers::Chemin;
 use binome_core::recettes::{DONNEES, FICHIER, MONTRER, Recette, Recettes, SERVICES, resume};
 use serde_json::{Value, json};
-use tokio::net::{TcpListener, UnixStream};
+use tokio::net::TcpListener;
 
-use super::{Etat, Execution, rapport};
+use super::{Etat, Execution, prise, rapport};
 use crate::chat::recettes::Lancement;
 use crate::chat::services::nom_compose;
 use crate::fichiers::Racines;
@@ -242,7 +242,7 @@ async fn relayer(ecoute: TcpListener, socket: PathBuf) {
     while let Ok((mut client, _)) = ecoute.accept().await {
         let socket = socket.clone();
         tokio::spawn(async move {
-            if let Ok(mut service) = UnixStream::connect(socket).await {
+            if let Ok(mut service) = prise::joindre(&socket).await {
                 let _ = tokio::io::copy_bidirectional(&mut client, &mut service).await;
             }
         });

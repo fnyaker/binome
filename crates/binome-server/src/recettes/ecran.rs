@@ -13,6 +13,7 @@ use futures_util::{SinkExt, StreamExt};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::UnixStream;
 
+use super::prise;
 use crate::acces::Coupure;
 
 const PAGE: &str = include_str!("ecran.html");
@@ -29,12 +30,12 @@ const MORCEAU: usize = 65_536;
 fn fenetre(socket: &Path) -> bool {
     let mut signe = socket.as_os_str().to_owned();
     signe.push(".prete");
-    PathBuf::from(signe).exists()
+    PathBuf::from(signe).symlink_metadata().is_ok()
 }
 
 /// L'écran se laisse-t-il voir, avec une fenêtre dedans ?
 pub(super) async fn pret(socket: &Path) -> bool {
-    fenetre(socket) && UnixStream::connect(socket).await.is_ok()
+    fenetre(socket) && prise::joindre(socket).await.is_ok()
 }
 
 /// Une page d'une autre origine n'ouvre pas l'écran.
@@ -70,7 +71,7 @@ pub(super) async fn servir(socket: PathBuf, ws: &str, coupure: Coupure, req: Req
             match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
                 Err(r) => r.into_response(),
                 Ok(montee) => montee.on_upgrade(async move |ws| {
-                    if let Ok(ecran) = UnixStream::connect(socket).await {
+                    if let Ok(ecran) = prise::joindre(&socket).await {
                         futures_util::future::select(coupure, Box::pin(relayer(ws, ecran))).await;
                     }
                 }),
@@ -114,7 +115,7 @@ async fn relayer(ws: WebSocket, ecran: UnixStream) {
 /// L'écran tel qu'il est, en PNG, et sa taille.
 pub(super) async fn photographier(socket: &Path) -> Result<(Vec<u8>, (u32, u32)), String> {
     let prise = async {
-        let mut flux = UnixStream::connect(socket).await?;
+        let mut flux = prise::joindre(socket).await?;
         lire_ecran(&mut flux).await
     };
     let (l, h, points) = tokio::time::timeout(DELAI, prise)
@@ -368,6 +369,14 @@ mod tests {
         assert!(!pret(&s).await, "personne n'écoute");
         let _ecoute = tokio::net::UnixListener::bind(&s).unwrap();
         assert!(pret(&s).await);
+        assert!(photographier(&d.path().join("absent")).await.is_err());
+        // Un lien posé à la place de la socket n'est jamais suivi.
+        let lien = d.path().join("l");
+        std::os::unix::fs::symlink(&s, &lien).unwrap();
+        std::fs::write(d.path().join("l.prete"), "").unwrap();
+        assert!(!pret(&lien).await);
+        let refus = photographier(&lien).await.unwrap_err();
+        assert!(refus.contains("pas une socket"), "{refus}");
         std::fs::remove_file(d.path().join("s.prete")).unwrap();
         assert!(!pret(&s).await, "pas encore de fenêtre");
     }

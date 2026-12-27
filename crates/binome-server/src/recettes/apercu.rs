@@ -12,8 +12,9 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use hyper_util::rt::TokioIo;
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::net::{TcpStream, UnixStream};
+use tokio::net::TcpStream;
 
+use super::prise;
 use crate::AppState;
 use crate::acces::{Coupure, jusqu_a};
 use crate::cartes::origine::Sujet;
@@ -114,7 +115,7 @@ impl<T: AsyncRead + AsyncWrite + Send + Unpin> Flux for T {}
 
 async fn joindre(cible: &Cible) -> io::Result<Box<dyn Flux>> {
     Ok(match cible {
-        Cible::Unix(chemin) | Cible::Ecran(chemin) => Box::new(UnixStream::connect(chemin).await?),
+        Cible::Unix(chemin) | Cible::Ecran(chemin) => Box::new(prise::joindre(chemin).await?),
         // « localhost » : certains outils n'écoutent qu'en IPv6.
         Cible::Tcp(port) => match TcpStream::connect(("127.0.0.1", *port)).await {
             Ok(s) => Box::new(s),
@@ -329,6 +330,17 @@ mod tests {
             "(response-origin \"https://exemple.fr\" \"https://*.exemple.fr\")"
         );
         assert!(!h.contains_key(header::X_FRAME_OPTIONS));
+    }
+
+    #[tokio::test]
+    async fn a_link_is_never_the_application() {
+        let d = tempfile::tempdir().unwrap();
+        let ailleurs = d.path().join("ailleurs.sock");
+        let _ecoute = tokio::net::UnixListener::bind(&ailleurs).unwrap();
+        let app = d.path().join("app.sock");
+        std::os::unix::fs::symlink(&ailleurs, &app).unwrap();
+        assert!(joindre(&Cible::Unix(app)).await.is_err());
+        assert!(joindre(&Cible::Unix(ailleurs)).await.is_ok());
     }
 
     #[test]

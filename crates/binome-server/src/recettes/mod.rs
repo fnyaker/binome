@@ -12,6 +12,7 @@ pub(crate) mod epreuves;
 mod execution;
 mod mise_en_place;
 pub(crate) mod outils;
+pub(crate) mod prise;
 pub(crate) mod services;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
