@@ -107,6 +107,8 @@ fn no_answer_is_not_the_last_thing_said() {
     unsafe { place.write(b'7') };
     essai::repondre("");
     assert!(binome::parametre("pas").est_rien());
+    // La page qui ne répond rien ne touche pas à la place.
+    assert_eq!(lue(), b"7");
 }
 
 /// Une étape de flux est un programme : ce test se relance lui-même, avec une

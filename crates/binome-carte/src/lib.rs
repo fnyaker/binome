@@ -45,7 +45,7 @@ enum Demande {
 
 // Les tests tournent sur le PC, qui ne compile pas cette version.
 #[cfg(target_arch = "wasm32")]
-#[cfg_attr(any(), mutants::skip)]
+#[cfg_attr(test, mutants::skip)]
 fn hote(d: Demande, a: &str, b: &str) -> u32 {
     #[link(wasm_import_module = "binome")]
     unsafe extern "C" {
@@ -270,7 +270,7 @@ pub mod __page {
     /// Une panique dit son message et sa ligne à la page avant d'arrêter le
     /// module. (Absente du PC, donc des tests.)
     #[cfg(target_arch = "wasm32")]
-    #[cfg_attr(any(), mutants::skip)]
+    #[cfg_attr(test, mutants::skip)]
     fn dire_les_paniques() {
         static UNE_FOIS: std::sync::Once = std::sync::Once::new();
         UNE_FOIS.call_once(|| {

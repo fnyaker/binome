@@ -11,3 +11,6 @@ repository.workspace = true
 # se compile alors sans réseau.
 [lib]
 name = "binome"
+
+[dev-dependencies]
+mutants.workspace = true
