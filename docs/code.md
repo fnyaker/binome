@@ -169,6 +169,35 @@ surveillance ne tourne que si une carte Code existe ou qu'une version se mesure.
 L'activité d'un outil gagne `files: string[]` (absent : aucun) : les fichiers qu'il a cités.
 Un `ContextItem` gagne la sorte `code` (`id` et `title` : `src/a.rs:L10-24`, le passage dans son texte).
 
-## 6. Pas dans cette livraison
+## 6. Diagnostics
 
-Les diagnostics de langage (LSP).
+Coupé par défaut. « Diagnostics du code » (`codeDiagnostics`, application ou projet) fait relire
+le fichier ouvert par un serveur de langage **déjà installé** ; Binome n'en installe aucun.
+
+| Langage | Serveur, le premier trouvé |
+| --- | --- |
+| Rust | `rust-analyzer` |
+| Python | `pyright-langserver`, `basedpyright-langserver`, `pylsp` |
+| TypeScript, JavaScript | `typescript-language-server` |
+
+- **Dans la carte.** Les passages se soulignent ; sous l'éditeur, un bilan s'ouvre en liste, et chaque
+  ligne y mène. C'est le fichier enregistré qui est relu, pas ce qui se tape. S'il manque un serveur ou
+  s'il tombe, la raison s'affiche avec « Réessayer ».
+- **Pour les agents.** L'outil `diagnostics { chemin }` rend les mêmes remarques. Comme il lance un
+  programme, la demande du harness reste. Un agent dans sa copie ne l'a pas : le serveur lit le projet.
+- **Où il tourne.** Comme Git (§ 4) : dès qu'un agent est en conteneur, dans l'image des recettes, sans
+  réseau et sans pouvoir écrire dans le projet ; les paquets se demandent dans `.binome/recettes.json`
+  (`paquets: ["python3-pylsp"]`). Sinon sur le PC, avec les droits de l'humain ; il est cherché dans son
+  `PATH`, puis dans `node_modules/.bin` et `.venv/bin` du projet.
+- **Combien.** Un serveur par langage, lancé à la première demande, arrêté après cinq minutes sans
+  demande, à l'arrêt d'urgence, à l'archivage et quand le réglage se coupe. Au-delà de 2 Gio, il est
+  arrêté. Tombé, il ne repart pas avant une minute.
+- **Rust.** `rust-analyzer` ne compile pas, ne lance ni `build.rs` ni macro procédurale : il voit moins
+  que `cargo check`.
+
+`GET code/diagnostics?chemin=` → `{ chemin, etat, raison, empreinte, constats }`, où `etat` vaut
+`coupe`, `sans` (pas ce langage, ou hors du projet), `absent`, `erreur`, `analyse` (à redemander) ou
+`pret`, et un constat `{ ligne, colonne, finLigne, finColonne, gravite, texte, source }` (à partir de 1 ;
+200 au plus). Moteur : `crates/binome-server/src/langages/`.
+
+Pas fait : aller à la définition, compléter, corriger d'un geste.

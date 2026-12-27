@@ -204,6 +204,27 @@
 .code-editeur .cm-panel.cm-search input[type="checkbox"] { width: 14px; height: 14px; }
 .code-editeur .cm-panel.cm-search [name="close"] { position: absolute; top: var(--space-8); right: var(--space-4); width: 26px; min-height: 26px; padding: 0 var(--space-4); border: 0; background: none; color: var(--text-dim); font-size: var(--size-17); }
 
+/* Ce que trouve le serveur de langage. */
+.code-constats { flex: none; border-top: 1px solid var(--line); color: var(--text-dim); }
+.code-constats-tete { display: flex; align-items: center; gap: var(--space-8); width: 100%; min-height: 32px; margin: 0; padding: var(--space-4) var(--space-12); }
+.code-constats-tete > span:first-of-type { min-width: 0; overflow-wrap: anywhere; }
+.code-constats-tete > button { flex: none; margin-left: auto; }
+button.code-constats-tete { border: 0; border-radius: 0; background: none; color: var(--text); font-size: inherit; font-weight: 500; text-align: left; justify-content: flex-start; }
+button.code-constats-tete svg { flex: none; }
+button.code-constats-tete[aria-expanded="true"] svg { transform: rotate(90deg); }
+.code-constats-note { margin-left: auto; color: var(--text-dim); font-weight: 400; }
+.code-constats ul { max-height: 140px; margin: 0; padding: 0 0 var(--space-4); overflow: auto; list-style: none; overscroll-behavior: contain; }
+.code-constats li button { display: grid; grid-template-columns: 7.5em 3em minmax(0, 1fr); align-items: baseline; gap: var(--space-8); width: 100%; min-height: 28px; padding: var(--space-4) var(--space-12); border: 0; border-radius: 0; background: none; color: var(--text); font-size: inherit; font-weight: 400; text-align: left; overflow-wrap: anywhere; }
+.code-constats li button:hover { background: var(--hover); }
+.code-constats li .mono { color: var(--text-dim); text-align: right; }
+.code-constat { color: var(--text-dim); }
+.code-constat.de-erreur { color: var(--danger); }
+.code-constat.de-avertissement { color: var(--warning); }
+.cm-editor .cm-lintRange { background-image: none; text-decoration: underline wavy var(--text-dim); text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.cm-editor .cm-lintRange-error { text-decoration-color: var(--danger); }
+.cm-editor .cm-lintRange-warning { text-decoration-color: var(--warning); }
+.cm-editor .cm-tooltip.cm-tooltip-hover { max-width: 60ch; border: 1px solid var(--line-strong); border-radius: var(--radius-menu); background: var(--surface-1); color: var(--text); font-family: var(--font-ui); }
+
 /* ---- Une différence ---- */
 .code-diff { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .diff-resume { flex: none; display: flex; align-items: center; gap: var(--space-12); min-height: 32px; padding: 0 var(--space-8) 0 var(--space-12); border-bottom: 1px solid var(--line); color: var(--text-dim); }

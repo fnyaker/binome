@@ -407,6 +407,8 @@ export function demandeFusion(agent: string, g: EtatGit): string {
 /** Prévient la page que les réglages du projet ont changé ailleurs que dans
  * leur fenêtre. */
 export const PROJET_CHANGE = "binome:projet";
+/** Les réglages du projet viennent d'être enregistrés. */
+export const PROJET_REGLE = "binome:projet-regle";
 
 /** Un auteur saisi : `null` si tout est vide, `undefined` s'il est incomplet. */
 export function identiteDe(nom: string, email: string): { name: string; email: string } | null | undefined {

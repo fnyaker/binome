@@ -65,6 +65,7 @@ const OUTILS: [(Famille, &[&str]); 7] = [
             "repondre_annotation",
             "reserver_fichier",
             "liberer_fichier",
+            "diagnostics",
         ],
     ),
     (

@@ -201,6 +201,7 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(recettes::tool_list());
     tools.extend(navigateur::tool_list());
     tools.extend(crate::code::outils::tool_list());
+    tools.extend(crate::langages::outils::tool_list());
     tools.extend(crate::cartes::montrer::tool_list());
     tools.extend(crate::cartes::annotations::tool_list());
     tools.extend(crate::croquis::tool_list());
@@ -219,7 +220,7 @@ fn tool_list(ordinary: bool) -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 80] = [
+const LIBELLES: [(&str, &str); 81] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -281,6 +282,7 @@ const LIBELLES: [(&str, &str); 80] = [
     ("finir_tache", "Rend sa tâche"),
     ("reserver_fichier", "Réserve des fichiers"),
     ("liberer_fichier", "Libère des fichiers"),
+    ("diagnostics", "Cherche les erreurs du code"),
     ("dessiner_croquis", "Dessine sur un croquis"),
     ("commiter", "Fait un commit"),
     ("pousser", "Pousse les commits"),
@@ -307,12 +309,14 @@ const LIBELLES: [(&str, &str); 80] = [
 
 /// Les outils qui agissent hors du projet Binome (ils lancent ou arrêtent des
 /// programmes, envoient un formulaire à un site) : la demande du harness reste.
-const AVEC_DEMANDE: [&str; 5] = [
+const AVEC_DEMANDE: [&str; 6] = [
     "lancer_recette",
     "arreter_recette",
     "agir_page",
     "deployer",
     "remettre_donnees",
+    // Un serveur de langage est un programme, parfois celui du projet.
+    "diagnostics",
 ];
 
 /// Un geste dans la page du navigateur : sans demande si le site est sur le PC
@@ -652,6 +656,10 @@ async fn call_tool(
                     let code = crate::code::outils::call(chat.code(), agent, other, args);
                     rendu = code.await.map(|r| r.map(Into::into));
                 }
+                if rendu.is_none() {
+                    let lus = crate::langages::outils::call(room, other, args);
+                    rendu = lus.await.map(|r| r.map(Into::into));
+                }
                 match rendu {
                     Some(Ok(rendu)) => {
                         image = rendu.png;
@@ -921,10 +929,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 75);
-        assert_eq!(names(true).len(), 77);
-        assert_eq!(names(true)[..75], names(false)[..]);
-        assert_eq!(names(true)[75..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 76);
+        assert_eq!(names(true).len(), 78);
+        assert_eq!(names(true)[..76], names(false)[..]);
+        assert_eq!(names(true)[76..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[16..22],
             [
@@ -973,6 +981,7 @@ mod tests {
                 "repondre_proposition",
                 "reserver_fichier",
                 "liberer_fichier",
+                "diagnostics",
                 "montrer_fichier",
                 "annotations",
                 "repondre_annotation",

@@ -78,6 +78,8 @@ mod graphique;
 mod images;
 #[path = "chat/instantanes.rs"]
 mod instantanes;
+#[path = "chat/langages.rs"]
+mod langages;
 #[path = "chat/modeles.rs"]
 mod modeles;
 #[path = "chat/moments.rs"]
@@ -2477,6 +2479,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "repondre_proposition",
             "reserver_fichier",
             "liberer_fichier",
+            "diagnostics",
             "montrer_fichier",
             "annotations",
             "repondre_annotation",
@@ -3700,6 +3703,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "repondre_proposition",
             "reserver_fichier",
             "liberer_fichier",
+            "diagnostics",
             "montrer_fichier",
             "annotations",
             "repondre_annotation",
@@ -4802,6 +4806,7 @@ async fn the_tool_list_depends_on_the_role() {
         "repondre_proposition",
         "reserver_fichier",
         "liberer_fichier",
+        "diagnostics",
         "montrer_fichier",
         "annotations",
         "repondre_annotation",

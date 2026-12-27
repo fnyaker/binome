@@ -229,7 +229,7 @@ impl Session {
 }
 
 /// Ce que Binome sait pour lui ne regarde pas un shell du PC.
-fn a_binome(variable: &OsStr) -> bool {
+pub(crate) fn a_binome(variable: &OsStr) -> bool {
     variable.to_string_lossy().starts_with("BINOME_")
 }
 

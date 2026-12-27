@@ -60,6 +60,7 @@ mod echange;
 mod fichiers;
 mod flux;
 mod images;
+mod langages;
 mod mcp;
 mod modeles;
 mod moments;
@@ -395,6 +396,7 @@ impl AppState {
                 room.terminaux.arreter();
             }
             room.revoir_les_terminaux();
+            room.revoir_les_langages();
             room.chat().refresh_agents();
             room.connaissances.reglages();
             room.chat().revoir_les_freins();
@@ -419,6 +421,7 @@ impl AppState {
             r.arreter_recettes();
             r.fermer_navigateurs();
             r.terminaux.arreter();
+            r.langages.arreter();
         }
         let containers = chat::securite::sweep_containers(self.agents(), project).await;
         tracing::warn!(?project, agents, containers, "arrêt d'urgence");
@@ -428,11 +431,13 @@ impl AppState {
     /// Arrête les recettes de tous les projets et attend leur fin.
     async fn eteindre_recettes(&self) {
         let rooms: Vec<Arc<Room>> = self.inner.rooms.lock().unwrap().values().cloned().collect();
-        futures_util::future::join_all(
-            rooms
-                .iter()
-                .map(|r| async { tokio::join!(r.eteindre_recettes(), r.terminaux.eteindre()) }),
-        )
+        futures_util::future::join_all(rooms.iter().map(|r| async {
+            tokio::join!(
+                r.eteindre_recettes(),
+                r.terminaux.eteindre(),
+                r.langages.eteindre()
+            )
+        }))
         .await;
     }
 
@@ -808,6 +813,7 @@ pub fn router(state: AppState) -> Router {
         .merge(resume::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
         .merge(terminal::api::routes())
+        .merge(langages::routes())
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))
         .layer(middleware::from_fn(acteur::retenir))
@@ -1225,6 +1231,7 @@ async fn put_settings(
     for r in &ouverts {
         r.chat().revoir_les_freins();
         r.revoir_les_terminaux();
+        r.revoir_les_langages();
     }
     s.agents().set_disabled(settings.disabled_harnesses()).await;
     let agents = s.agents().clone();

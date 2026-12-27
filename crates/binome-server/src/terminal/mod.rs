@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use tokio::sync::watch;
 
 use crate::room::Room;
+pub(crate) use session::a_binome;
 use session::{Session, Shell, Taille};
 
 /// Terminaux ouverts à la fois dans un projet.

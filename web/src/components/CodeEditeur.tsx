@@ -6,6 +6,7 @@ import type { EditorView } from "@codemirror/view";
 import { Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 
 import { langueDe } from "../code";
+import { type Constat, placer } from "../constats";
 import { changements } from "../differences";
 import type { Plage } from "../liaisonCode";
 import { PHRASES, chargerEditeur, chargerLangue } from "./editeurCode";
@@ -25,6 +26,8 @@ export default function CodeEditeur(props: {
   viser?: { n: number; lignes?: Plage } | null;
   /** Les lignes à marquer : annotées. */
   reperes?: number[];
+  /** Ce que le serveur de langage y trouve ; il se souligne. */
+  constats?: Constat[];
   /** Reçoit l'éditeur, pour lui passer une touche. */
   ref?: (v: EditorView | null) => void;
 }) {
@@ -39,10 +42,10 @@ export default function CodeEditeur(props: {
   });
   onMount(async () => {
     const prose = langueDe(props.chemin) === "markdown";
-    const charge = await Promise.all([chargerEditeur(), chargerLangue(langueDe(props.chemin))]).catch(() => null);
+    const charge = await Promise.all([chargerEditeur(), chargerLangue(langueDe(props.chemin)), import("@codemirror/lint")]).catch(() => null);
     if (fini) return;
     if (!charge) return setEchec(true);
-    const [{ EditorView, basicSetup, vue: cm, etat, commun }, langue] = charge;
+    const [{ EditorView, basicSetup, vue: cm, etat, commun }, langue, { setDiagnostics }] = charge;
     const dAilleurs = etat.Annotation.define<boolean>();
     const effacer = etat.StateEffect.define<null>();
     const marque = cm.Decoration.line({ class: "vient-de-changer" });
@@ -129,7 +132,9 @@ export default function CodeEditeur(props: {
       });
     };
     reperer = (l) => v.dispatch({ effects: poserReperes.of(l) });
+    souligner = (l) => v.dispatch(setDiagnostics(v.state, placer(l, v.state.doc.toString())));
     recevoir(props.texte);
+    if (props.constats?.length) souligner(props.constats);
     reperer(props.reperes ?? []);
     if (props.viser?.lignes) aller(props.viser.lignes);
   });
@@ -139,7 +144,9 @@ export default function CodeEditeur(props: {
   let verrouiller = (_oui: boolean) => {};
   let aller = (_p: Plage) => {};
   let reperer = (_l: number[]) => {};
+  let souligner = (_l: Constat[]) => {};
   createEffect(on(() => props.reperes, (l) => reperer(l ?? []), { defer: true }));
+  createEffect(on(() => props.constats, (l) => souligner(l ?? []), { defer: true }));
   createEffect(on(() => props.texte, (t) => recevoir(t), { defer: true }));
   createEffect(on(() => props.lectureSeule, (oui) => verrouiller(oui), { defer: true }));
   createEffect(on(() => props.viser?.n, () => props.viser?.lignes && aller(props.viser.lignes), { defer: true }));

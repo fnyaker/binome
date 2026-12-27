@@ -57,6 +57,7 @@ describe("les routes du § 5", () => {
     ["mettre à jour une copie", () => c.mettreAJourCopie("a1"), "POST", "/copies/a1/mettre-a-jour", {}],
     ["effacer une copie", () => c.effacerCopie("a1"), "DELETE", "/copies/a1", undefined],
     ["retirer", () => c.retirer(4), "DELETE", "/propositions/4", undefined],
+    ["les diagnostics", () => c.diagnostics("a b"), "GET", "/diagnostics?chemin=a+b", undefined],
     ["Git", () => c.git(), "GET", "/git", undefined],
     ["un fichier de Git", () => c.paireGit("a"), "GET", "/git/fichier?chemin=a", undefined],
     ["un commit", () => c.commit("abc"), "GET", "/git/commits/abc", undefined],

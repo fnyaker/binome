@@ -374,9 +374,9 @@ impl Room {
         Ok(racines.travail().join(".git").symlink_metadata().is_ok())
     }
 
-    /// Git dans le dossier du projet : en conteneur dès qu'un agent y est.
-    async fn git(&self) -> Result<Git, String> {
-        let travail = self.racines_recettes()?.travail().to_path_buf();
+    /// Le conteneur où tourne ce qui lit le dossier du projet pour Binome, son
+    /// image prête ; `None` : le PC.
+    pub(crate) async fn conteneur_pret(&self) -> Result<Option<Conteneur>, String> {
         let mut conteneur = self.chat().conteneur_git()?;
         if let Some(c) = &mut conteneur {
             c.image = image(self, c, ATTENTE_IMAGE).await?;
@@ -384,6 +384,13 @@ impl Room {
             std::fs::create_dir_all(&c.home).map_err(rate)?;
             c.home = c.home.canonicalize().map_err(rate)?;
         }
+        Ok(conteneur)
+    }
+
+    /// Git dans le dossier du projet : en conteneur dès qu'un agent y est.
+    async fn git(&self) -> Result<Git, String> {
+        let travail = self.racines_recettes()?.travail().to_path_buf();
+        let conteneur = self.conteneur_pret().await?;
         Ok(Git {
             travail,
             pc: self.chat().git_du_pc(),

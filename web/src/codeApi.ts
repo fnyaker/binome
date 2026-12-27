@@ -2,6 +2,7 @@
 
 import { localActor, entetes } from "./api";
 import type { Base, Changement, Entree, EtatGit, Fichier, Identite, Paire, Proposition, Version } from "./code";
+import type { RapportCode } from "./constats";
 import type { Copie, MiseAJour } from "./copies";
 import type { Reserve } from "./reserves";
 
@@ -89,6 +90,8 @@ export function codeApi(projet: string) {
     proposer: (p: { chemin: string; base: Base | null; texte: string; commentaire: string; agent: string }) =>
       faire<Proposition>("/propositions", { ...p, nom: nom() }),
     retirer: (id: number) => appeler<void>("DELETE", `/propositions/${id}`),
+    /** Ce qu'un serveur de langage trouve dans le fichier enregistré. */
+    diagnostics: (chemin: string) => lire<RapportCode>("/diagnostics", { chemin }),
     git: () => lire<EtatGit>("/git"),
     paireGit: (chemin: string) => lire<Paire>("/git/fichier", { chemin }),
     commit: (id: string) => lire<{ message: string; fichiers: Changement[] }>(`/git/commits/${id}`),

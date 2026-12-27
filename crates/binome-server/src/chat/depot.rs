@@ -47,9 +47,14 @@ impl Chat {
         }))
     }
 
+    /// Où se cherchent les programmes du PC.
+    pub(crate) fn dossiers_de_programmes(&self) -> Vec<std::path::PathBuf> {
+        self.inner.agents.search_dirs()
+    }
+
     /// LibreOffice sur le PC.
     pub(crate) fn soffice(&self) -> Option<std::path::PathBuf> {
-        let dossiers = self.inner.agents.search_dirs();
+        let dossiers = self.dossiers_de_programmes();
         ["soffice", "libreoffice"]
             .iter()
             .find_map(|nom| binome_agents::detect::find_command(nom, &dossiers))

@@ -14,7 +14,7 @@ import { compter } from "../mots";
 import { clavierLibre, ecrit } from "../saisie";
 import * as S from "../schema";
 import { addAgent, agentRole, choiceName } from "../settings";
-import { carteCode, PROJET_CHANGE, nomDe } from "../code";
+import { carteCode, PROJET_CHANGE, PROJET_REGLE, nomDe } from "../code";
 import { carteEquipe } from "../equipe";
 import { carteConnaissances } from "../connaissances";
 import { type MontrerFichier, carteFichier, endroitDe } from "../fichier";
@@ -800,7 +800,10 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       <Show when={dialog() === "project" && info()}>
         <ProjectSettingsDialog
           project={info() as ProjectInfo}
-          onSaved={(p) => setInfo(p)}
+          onSaved={(p) => {
+            setInfo(p);
+            window.dispatchEvent(new Event(PROJET_REGLE));
+          }}
           montrer={aMontrer()}
           onClose={fermerFenetre}
         />
