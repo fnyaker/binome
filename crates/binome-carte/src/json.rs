@@ -242,10 +242,11 @@ impl Lecteur<'_> {
             return Err(self.faute("un texte"));
         }
         let mut out = String::new();
-        loop {
+        // Chaque tour passe un octet au moins : la boucle finit toujours.
+        for _ in self.a..self.texte.len() {
             let reste = self.reste();
             let Some(fin) = reste.find(['"', '\\']) else {
-                return Err(self.faute("la fin du texte"));
+                break;
             };
             out.push_str(&reste[..fin]);
             self.a += fin;
@@ -271,6 +272,7 @@ impl Lecteur<'_> {
             self.a += 1;
             out.push(vaut);
         }
+        Err(self.faute("la fin du texte"))
     }
 
     /// Après `\u` : quatre chiffres, ou deux fois quatre pour un caractère
@@ -312,6 +314,8 @@ macro_rules! depuis_nombre {
 depuis_nombre!(f64, f32, i32, u32, i64, u64, usize);
 
 impl From<()> for Json {
+    // `Json::Rien` est la valeur par défaut : le mutant rend la même chose.
+    #[cfg_attr(any(), mutants::skip)]
     fn from((): ()) -> Json {
         Json::Rien
     }

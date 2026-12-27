@@ -43,7 +43,9 @@ enum Demande {
     EcrireFichier = 8,
 }
 
+// Les tests tournent sur le PC, qui ne compile pas cette version.
 #[cfg(target_arch = "wasm32")]
+#[cfg_attr(any(), mutants::skip)]
 fn hote(d: Demande, a: &str, b: &str) -> u32 {
     #[link(wasm_import_module = "binome")]
     unsafe extern "C" {
@@ -74,7 +76,10 @@ pub mod essai {
         DEMANDES.with_borrow_mut(|l| l.push((d, a.into(), b.into())));
         let r = REPONSE.with_borrow(|r| r.clone().into_bytes());
         let n = r.len() as u32;
-        ECHANGE.set(r);
+        // Comme la page : sans réponse, la place n'est pas touchée.
+        if n > 0 {
+            ECHANGE.set(r);
+        }
         n
     }
 
@@ -263,8 +268,9 @@ pub mod __page {
     }
 
     /// Une panique dit son message et sa ligne à la page avant d'arrêter le
-    /// module.
+    /// module. (Absente du PC, donc des tests.)
     #[cfg(target_arch = "wasm32")]
+    #[cfg_attr(any(), mutants::skip)]
     fn dire_les_paniques() {
         static UNE_FOIS: std::sync::Once = std::sync::Once::new();
         UNE_FOIS.call_once(|| {

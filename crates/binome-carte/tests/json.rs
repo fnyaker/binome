@@ -14,6 +14,7 @@ fn json_is_read_and_written_back() {
         "-12.5",
         "[]",
         "{}",
+        r#""a b""#,
         r#"{"a":[1,2,{"b":null}],"é":"x\ny\"z\\"}"#,
     ] {
         assert_eq!(relu(t), t);
@@ -36,6 +37,7 @@ fn broken_json_is_refused_with_its_place() {
         ("{a:1}", "à l'octet 1 : un texte"),
         ("{\"a\":1", "à l'octet 6 : « , » ou « } »"),
         ("\"ab", "à l'octet 1 : la fin du texte"),
+        ("\"", "à l'octet 1 : la fin du texte"),
         ("\"\\", "à l'octet 2 : un échappement connu"),
         ("\"\\x\"", "à l'octet 2 : un échappement connu"),
         ("\"\\u+123\"", "à l'octet 3 : quatre chiffres hexadécimaux"),
@@ -59,6 +61,9 @@ fn depth_is_bounded() {
             .unwrap_err()
             .contains("moins de niveaux")
     );
+    let o = |n: usize| format!("{}1{}", "{\"a\":".repeat(n), "}".repeat(n));
+    assert!(Json::lire(&o(100)).is_ok());
+    assert!(Json::lire(&o(101)).is_err());
 }
 
 #[test]

@@ -99,3 +99,46 @@ fn the_module_asks_the_page_through_one_door() {
     );
     assert!(essai::demandes().is_empty());
 }
+
+#[test]
+fn no_answer_is_not_the_last_thing_said() {
+    let place = binome_place(1);
+    // SAFETY: la place fait un octet.
+    unsafe { place.write(b'7') };
+    essai::repondre("");
+    assert!(binome::parametre("pas").est_rien());
+}
+
+/// Une étape de flux est un programme : ce test se relance lui-même, avec une
+/// entrée, et lit ce qu'il rend.
+#[test]
+fn a_flow_step_reads_its_input_and_gives_its_result() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    if std::env::var_os("BINOME_ESSAI_ETAPE").is_some() {
+        binome::rendre(objet! { "recu" => binome::entree() });
+        return;
+    }
+    for (entree, attendu) in [
+        ("[1, 2]", r#"{"recu":[1,2]}"#),
+        ("un texte", r#"{"recu":"un texte"}"#),
+    ] {
+        let mut etape = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "a_flow_step_reads_its_input_and_gives_its_result",
+                "--nocapture",
+            ])
+            .env("BINOME_ESSAI_ETAPE", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = etape.stdin.take().unwrap();
+        stdin.write_all(entree.as_bytes()).unwrap();
+        drop(stdin);
+        let sortie = etape.wait_with_output().unwrap();
+        let sortie = String::from_utf8(sortie.stdout).unwrap();
+        assert!(sortie.contains(attendu), "{sortie}");
+    }
+}
