@@ -471,13 +471,14 @@ async fn an_agent_in_its_copy_leaves_the_services_to_the_project() {
     let e = env_container(agents, ContainerPref::Auto, &["podman"]).await;
     app_approval(&e, "permission", "auto");
     e.services(COMPOSE);
+    // Son premier tour fait sa copie.
+    let mut c = e.join("Maître").await;
+    c.say("code:ecrit a copie\\n").await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
     let refus = e
         .fails("a1", "lancer_recette", json!({ "nom": "services" }))
         .await;
-    assert!(
-        refus.contains("pas de ta copie") || refus.contains("introuvable"),
-        "{refus}"
-    );
+    assert!(refus.contains("pas de ta copie"), "{refus}");
     let dit = e.ok("a1", "deployer", json!({})).await;
     assert!(dit.contains("- site : running"), "{dit}");
 }

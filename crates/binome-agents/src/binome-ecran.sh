@@ -69,12 +69,19 @@ read -r numero <"$d/numero" || {
 }
 export DISPLAY=":$numero" XDG_RUNTIME_DIR="$d" NO_AT_BRIDGE=1 LIBGL_ALWAYS_SOFTWARE=1
 unset WAYLAND_DISPLAY WAYLAND_SOCKET
-openbox --sm-disable --config-file "$d/openbox.xml" >/dev/null 2>&1 &
+openbox --sm-disable --config-file "$d/openbox.xml" >"$d/fenetres" 2>&1 &
 fenetres=$!
 
 "$@" &
 programme=$!
 while kill -0 "$programme" 2>/dev/null; do
+  # Sans lui, aucune fenêtre n'est jamais dite ouverte.
+  kill -0 "$fenetres" 2>/dev/null || {
+    cat "$d/fenetres" >&2
+    echo "Le gestionnaire de fenêtres de l'écran s'est arrêté." >&2
+    kill "$programme"
+    exit 70
+  }
   case "$(xprop -root _NET_CLIENT_LIST 2>/dev/null)" in
     *0x*) : >"$socket.prete" ;;
     *) rm -f "$socket.prete" ;;

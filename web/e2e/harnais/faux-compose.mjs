@@ -55,3 +55,5 @@ for (const signal of ["SIGTERM", "SIGINT"]) {
     process.exit(0);
   });
 }
+// Sans aucun port, rien d'autre ne le garderait en vie.
+setInterval(() => {}, 60_000);

@@ -83,6 +83,14 @@ fn the_application_gets_a_screen_of_its_own() {
     }
     assert!(pret.exists(), "la fenêtre est là");
     assert!(lance.try_wait().unwrap().is_none());
+    // Fermée, elle n'est plus là ; le programme, si.
+    std::fs::remove_file(d.path().join("vue")).unwrap();
+    let debut = Instant::now();
+    while pret.exists() && debut.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!pret.exists(), "la fenêtre est fermée");
+    assert!(lance.try_wait().unwrap().is_none());
     std::fs::write(d.path().join("fini"), "").unwrap();
     let (code, dit, erreur) = texte(&lance.wait_with_output().unwrap());
     assert_eq!((code, dit.as_str()), (Some(4), ":7--1"), "{erreur}");
@@ -141,5 +149,20 @@ fn a_screen_that_does_not_start_says_why() {
     assert_eq!(
         erreur,
         "Fatal server error\nL'écran de l'application n'a pas démarré."
+    );
+}
+
+#[test]
+fn a_screen_without_its_window_manager_stops_and_says_why() {
+    let d = faux("echo 7 >&3; exec sleep 60");
+    programme(d.path(), "openbox", "echo 'pas de thème' >&2; exit 1");
+    let s = commande(d.path(), &chemin(d.path()), &["sleep", "60"])
+        .output()
+        .unwrap();
+    let (code, _, erreur) = texte(&s);
+    assert_eq!(code, Some(70));
+    assert_eq!(
+        erreur,
+        "pas de thème\nLe gestionnaire de fenêtres de l'écran s'est arrêté."
     );
 }
