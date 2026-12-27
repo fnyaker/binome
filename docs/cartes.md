@@ -86,6 +86,8 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   projet et sa mémoire (voir [connaissances.md](connaissances.md)) ;
 - `croquis` : `true` ; l'interface montre alors la feuille à dessiner (voir
   [reperes.md](reperes.md) § 6) ;
+- `terminal` : `true` ; la carte est un terminal, que seul l'humain ouvre
+  (voir [terminal.md](terminal.md)) ;
 - `qualite` : `true` ; l'interface montre alors ce que valent les tests du
   projet (voir [qualite.md](qualite.md)) ;
 - `memoire` : `true` ; la carte peut garder une note dans la mémoire du projet (§ 6) ;
@@ -94,7 +96,7 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   ou une question d'un flux (voir [flux.md](flux.md)) ;
 - une autre clé est refusée (« Clé inconnue dans le manifeste : « x ». Clés
   possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers,
-  fichiersEcrits, apercu, navigateur, code, fichier, connaissances,
+  fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances,
   qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux. »), pour qu'une faute
   de frappe ne passe pas inaperçue.
 

@@ -88,6 +88,7 @@ async fn an_agent_in_its_copy_gives_its_work_back_once_accepted() {
         "recuperer",
         "demander_avis",
         "tester_version",
+        "diagnostics",
     ];
     let en_copie = ["etat_copie", "mettre_a_jour_copie", "rendre_copie"];
     let mut attendus = outils("a2").await;
