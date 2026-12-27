@@ -244,12 +244,15 @@ pub(super) fn annotations_de(carte: &str) -> String {
     format!("{ANNOTATION}{carte}/")
 }
 
+/// La carte, puis ses annotations : l'index les range dans cet ordre, et qui
+/// trouve une annotation peut déjà lire sa carte.
 fn carte(c: &Carte, out: &mut Vec<Brut>) {
+    let mut annotations = Vec::new();
     let mut texte = String::new();
     let mut commun = serde_json::Map::new();
     for (k, v) in &c.etat {
         match k.strip_prefix(ANNOTATION) {
-            Some(id) => out.extend(annotation(c, id, v)),
+            Some(id) => annotations.extend(annotation(c, id, v)),
             None => {
                 commun.insert(k.clone(), v.clone());
             }
@@ -280,6 +283,7 @@ fn carte(c: &Carte, out: &mut Vec<Brut>) {
             ..Default::default()
         },
     });
+    out.append(&mut annotations);
 }
 
 /// Tout ce que contient le document du projet.
@@ -492,6 +496,8 @@ mod tests {
             cartes::ecrire_etat(&doc, &id, cle, Some(&v)).unwrap();
         }
         let bruts = du_document(&doc);
+        // La carte d'abord : qui trouve une annotation peut déjà lire sa carte.
+        assert_eq!(bruts[0].cle, cle(CARTE, &id));
         assert_eq!(bruts.len(), 3);
         let a = trouve(&bruts, &format!("annotation:{id}/1"));
         assert_eq!(a.portee, "dossier:Prive");
