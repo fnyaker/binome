@@ -342,6 +342,23 @@ mod tests {
     }
 
     #[test]
+    fn a_step_uses_what_it_is_linked_to_cites_or_receives_whole() {
+        let mut f = flux();
+        let sert = |f: &Flux, r: &str, garde: &str| {
+            se_sert(f, f.noeud(r).unwrap(), f.noeud(garde).unwrap())
+        };
+        assert!(sert(&f, "a", "d"), "reliée, sans la citer");
+        assert!(!sert(&f, "r", "a"), "ni reliée, ni citée");
+        assert!(!sert(&f, "c", "d"), "un script qui choisit son entrée");
+        f.liens.clear();
+        assert!(sert(&f, "c", "a"), "citée seulement");
+        assert!(!sert(&f, "a", "d"));
+        let c = f.noeuds.iter_mut().find(|n| n.id == "c").unwrap();
+        c.params.remove("entree");
+        assert!(sert(&f, "c", "d"), "un script sans entrée reçoit tout");
+    }
+
+    #[test]
     fn a_step_that_acts_gives_back_what_it_gave_or_asks() {
         let entree = json!({ "consigne": "lis" });
         let mut infidele = passage(entree.clone(), json!("coupé"));
