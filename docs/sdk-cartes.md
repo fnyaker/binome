@@ -34,6 +34,7 @@ nom.
 | --- | --- |
 | `modele.json` | nom, description, taille, réglages et droits (ci-dessous) |
 | `carte.html`, `carte.css`, `carte.js` | le code ; un fichier absent vaut vide |
+| `carte.rs` | facultatif : un module Rust, compilé par Binome ([rust.md](rust.md)) |
 | `binome.d.ts` | les types du pont : complétion et vérification dans l'éditeur |
 
 `modele.json` a les champs d'un modèle ([modeles.md](modeles.md)) : `id`
@@ -75,6 +76,7 @@ Les types complets et commentés sont dans `binome.d.ts`, et sous l'onglet
 | `binome.canevas` | `lire`, `modifier` un élément du canevas |
 | `binome.demander(question, agent)` | un message à un agent |
 | `binome.flux.lancer(nom, entree)` | un flux et son résultat |
+| `binome.rust()` | les fonctions du module Rust de la carte ([rust.md](rust.md)) |
 | `binome.memoire.retenir({ titre, texte, id })` | une note de la mémoire du projet, ou celle de cet `id` corrigée ; rend `{ id }` |
 | `binome.theme` | `nom`, `sombre`, `couleur(jeton)`, `surChangement` |
 | `binome.taille(largeur, hauteur)` | la taille de la carte |

@@ -94,6 +94,11 @@ export interface Binome {
   /** Lance un flux nommé dans `manifeste.flux` et rend son résultat. */
   flux: { lancer(nom: string, entree?: unknown): Promise<unknown> };
 
+  /** Les fonctions que le module Rust de la carte rend avec `binome::exporter!`
+   * (docs/rust.md) : chacune prend une valeur JSON, et rend une valeur JSON ou
+   * un tableau de nombres (Float64Array, Float32Array, Uint8Array). */
+  rust(): Promise<Record<string, (argument?: unknown) => any>>;
+
   /** Garde une note dans la mémoire du projet (`manifeste.memoire`), ou corrige
    * celle de cet `id` ; rend `{ id }`. */
   memoire: { retenir(note: { titre: string; texte: string; id?: string }): Promise<unknown> };

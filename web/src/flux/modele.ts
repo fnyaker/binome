@@ -245,6 +245,7 @@ export const LANGAGES = [
   { valeur: "shell", libelle: "Shell" },
   { valeur: "python", libelle: "Python" },
   { valeur: "javascript", libelle: "JavaScript" },
+  { valeur: "rust", libelle: "Rust" },
   { valeur: "recette", libelle: "Recettes du projet" },
 ];
 

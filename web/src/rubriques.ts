@@ -104,6 +104,8 @@ const APPLICATION: Rubrique[] = [
       { nom: "Historique du code des cartes", mots: "versions" },
       { nom: "Versions des fichiers : place gardée (Mo)", mots: "code historique annuler différences" },
       { nom: "Événements par seconde et par carte", mots: "bus débit" },
+      { nom: "Crates permises", mots: "rust wasm bibliothèque dépendance crates.io compiler module" },
+      { nom: "Compilations Rust : place gardée (Mio)", mots: "wasm cache cargo compiler module disque" },
     ],
   },
   {

@@ -790,10 +790,11 @@ describe("le script du pont", () => {
       'import { SUITE_MS, peutDefiler } from "../defiler";',
       'import { type Canal, creerCanal } from "./canal";',
       'import { isoler } from "./isolement";',
+      'import { type ModuleRust, type RustDeLaPage, creerRust } from "./module-rust";',
     ]);
     expect(readFileSync("src/defiler.ts", "utf8")).not.toMatch(/^import(?! type)/m);
     expect(readFileSync("vite.config.ts", "utf8")).toContain('const COPIES_DU_PONT = ["../defiler"];');
-    for (const module of ["canal", "isolement"]) {
+    for (const module of ["canal", "isolement", "module-rust"]) {
       expect(readFileSync(`src/cartes/${module}.ts`, "utf8")).not.toMatch(/^import(?! type)/m);
       const autres = globSync("src/**/*.{ts,tsx}").filter((f) => !f.endsWith(".test.ts") && readFileSync(f, "utf8").includes(`/${module}"`));
       expect(autres).toEqual(["src/cartes/pont-carte.ts"]);

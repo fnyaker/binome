@@ -143,7 +143,7 @@ pub fn cargo_toml(sorte: Sorte, voulues: &[String], permises: &[String]) -> Resu
         // Un programme sert une fois : il se compile vite.
         Sorte::Programme => (
             "[[bin]]\nname = \"module\"\npath = \"main.rs\"",
-            "opt-level = 2",
+            "opt-level = 2\nstrip = true",
         ),
     };
     Ok(format!(

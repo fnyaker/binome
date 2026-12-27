@@ -17,7 +17,8 @@ pub struct Page<'a> {
     /// Les fichiers des bibliothèques à charger (`chart.js`, `d3.js`).
     pub bibliotheques: &'a [&'a str],
     /// Son module Rust (docs/rust.md) : `{ "module": base64 }`, ou
-    /// `{ "raison": … }` quand il n'y en a pas encore.
+    /// `{ "raison": … }` quand il n'y en a pas, `{ "attente": true }` quand il
+    /// se compile.
     pub rust: Option<&'a Value>,
 }
 

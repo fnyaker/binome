@@ -5,6 +5,7 @@
 import { SUITE_MS, peutDefiler } from "../defiler";
 import { type Canal, creerCanal } from "./canal";
 import { isoler } from "./isolement";
+import { type ModuleRust, type RustDeLaPage, creerRust } from "./module-rust";
 
 /** L'objet que le moteur écrit dans la page (`window.__binome`). */
 export interface Init {
@@ -15,6 +16,8 @@ export interface Init {
   parametres?: Record<string, unknown> | null;
   /** `encre`, `papier` ou `systeme`. */
   theme: string;
+  /** Son module Rust (docs/rust.md) ; absent : elle n'en a pas. */
+  rust?: RustDeLaPage;
   /** Les fins de ligne de la page avant le html et avant le js. */
   lignes: { html: number; js: number };
 }
@@ -105,6 +108,8 @@ export interface Binome {
   /** Lance un flux de `manifeste.flux` : rend son résultat, une fois fini
    * (docs/flux.md) ; l'échec du flux est une erreur. */
   flux: { lancer(nom: string, entree?: unknown): Promise<unknown> };
+  /** Les fonctions de son module Rust (docs/rust.md). */
+  rust(): Promise<ModuleRust>;
   /** Garde une note dans la mémoire du projet (`manifeste.memoire`), ou corrige
    * celle de cet `id` ; rend `{ id }`. */
   memoire: { retenir(note: { titre: string; texte: string; id?: string }): Promise<unknown> };
@@ -459,6 +464,7 @@ export function installerPont(init: Init, env: Environnement) {
       p.catch(() => {});
       return p;
     },
+    rust: () => moduleRust(),
     memoire: { retenir: (note) => appeler("memoire.retenir", { ...note }) },
     flux: { lancer: (nom, entree) => appeler("flux.lancer", { nom, entree: entree ?? {} }) },
     fichiers: {
@@ -494,6 +500,8 @@ export function installerPont(init: Init, env: Environnement) {
       },
     },
   };
+
+  const moduleRust = creerRust(init.rust, { ...binome, journal: (message) => console.log(message) });
 
   envoyer({ signal: "pret" });
   return {

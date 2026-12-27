@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use super::Modele;
 
 /// `(modele.json, html, css, js)` de chaque modèle.
-const SOURCES: [(&str, &str, &str, &str); 24] = [
+const SOURCES: [(&str, &str, &str, &str); 25] = [
     (
         include_str!("../../livres/kanban/modele.json"),
         include_str!("../../livres/kanban/carte.html"),
@@ -112,16 +112,29 @@ const SOURCES: [(&str, &str, &str, &str); 24] = [
         include_str!("../../livres/thermique/carte.css"),
         include_str!("../../livres/thermique/carte.js"),
     ),
+    (
+        include_str!("../../livres/rust/modele.json"),
+        include_str!("../../livres/rust/carte.html"),
+        include_str!("../../livres/rust/carte.css"),
+        include_str!("../../livres/rust/carte.js"),
+    ),
 ];
 
 /// Le module Rust d'un modèle livré : son id, sa source et ce qu'elle donne,
 /// déjà compilé. La carte marche ainsi sans Podman ni Docker. Le refaire :
-/// `cargo test -p binome-server --test rust -- --ignored` (docs/rust.md).
-const MODULES: [(&str, &str, &[u8]); 1] = [(
-    "thermique",
-    include_str!("../../livres/thermique/carte.rs"),
-    include_bytes!("../../livres/thermique/carte.wasm"),
-)];
+/// `cargo run -p binome-core --example modules-livres` (docs/rust.md § 7).
+const MODULES: [(&str, &str, &[u8]); 2] = [
+    (
+        "thermique",
+        include_str!("../../livres/thermique/carte.rs"),
+        include_bytes!("../../livres/thermique/carte.wasm"),
+    ),
+    (
+        "rust",
+        include_str!("../../livres/rust/carte.rs"),
+        include_bytes!("../../livres/rust/carte.wasm"),
+    ),
+];
 
 /// Le module déjà compilé de cette source, si c'est celle d'un modèle livré.
 pub fn module_livre(source: &str) -> Option<&'static [u8]> {
@@ -187,7 +200,8 @@ mod tests {
                 "navigateur",
                 "appareil-electronique",
                 "connaissances",
-                "thermique"
+                "thermique",
+                "rust"
             ]
         );
         for m in livres() {
@@ -226,7 +240,6 @@ mod tests {
         assert!(m.rust.contains("binome::exporter!"));
         assert!(module_livre(&m.rust).unwrap().starts_with(b"\0asm"));
         assert_eq!(module_livre(&format!("{} ", m.rust)), None);
-        assert_eq!(livres().iter().filter(|m| !m.rust.is_empty()).count(), 1);
     }
 
     #[test]

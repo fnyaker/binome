@@ -1,0 +1,13 @@
+body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-8);
+  padding: var(--space-16);
+}
+#limite {
+  max-width: 200px;
+}
+#reponse {
+  margin: var(--space-8) 0 0;
+  text-wrap: pretty;
+}

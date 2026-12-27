@@ -90,7 +90,9 @@ export type Cle =
   | "flowMinutes"
   | "flowDepth"
   | "flowHistory"
-  | "flowVersions";
+  | "flowVersions"
+  | "rustCrates"
+  | "rustCacheMb";
 
 export type Valeur = string | number | boolean | string[] | Secours[] | Budget;
 
@@ -109,7 +111,7 @@ export interface Reglage {
    * liste de modèles (`secours`), plafonds de dépense (`budget`), familles
    * d'outils à cocher (`familles`), motifs de commandes (`commandes`) ou voix
    * de ce PC (`voix`). */
-  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "voix" | "condenseur" | "texte" | "secondes" | "consigne" | "motifs" | "secours" | "budget" | "familles" | "commandes";
+  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "voix" | "condenseur" | "texte" | "secondes" | "consigne" | "motifs" | "secours" | "budget" | "familles" | "commandes" | "crates";
   choix?: { valeur: string; libelle: string }[];
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
@@ -267,6 +269,9 @@ export const REGLAGES: Reglage[] = [
   { cle: "cardNetwork", libelle: "Réseau des cartes", agent: false, sorte: "choix", choix: MODES_RESEAU_CARTES },
   { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
   { cle: "codeHistory", libelle: "Versions des fichiers : place gardée (Mo)", agent: false, sorte: "nombre", min: 0 },
+  // Les modules Rust se compilent pour tout le projet (docs/rust.md).
+  { cle: "rustCrates", libelle: "Crates permises", agent: false, sorte: "crates" },
+  { cle: "rustCacheMb", libelle: "Compilations Rust : place gardée (Mio)", agent: false, sorte: "nombre", min: 256, max: 51_200 },
   // C'est l'humain qui dépose (docs/cartes.md § 14).
   { cle: "dropFolder", libelle: "Dossier des fichiers déposés", agent: false, sorte: "texte" },
   // L'index est celui du projet ; ce qu'un agent en fait se règle pour lui (docs/connaissances.md).
@@ -324,7 +329,7 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   { titre: "Droits des agents", cles: ["toolsOff", "commandBlock", "commandAsk"] },
   { titre: "Approbations", prefixe: "Approbation : ", cles: [...APPROBATIONS.map((a): Cle => `approvals.${a.kind}`), "projectOptions"] },
   { titre: "Réseau", prefixe: "Réseau : ", cles: ["network", "networkLists", "networkAllow", "networkBlock", "browser"] },
-  { titre: "Cartes et fichiers", cles: ["cardNetwork", "cardHistory", "codeHistory", "busRate", "dropFolder"] },
+  { titre: "Cartes et fichiers", cles: ["cardNetwork", "cardHistory", "codeHistory", "busRate", "rustCrates", "rustCacheMb", "dropFolder"] },
   { titre: "Connaissances", cles: ["knowledge", "knowledgeModel", "knowledgeExclude", "knowledgeCitations", "agentMemory"] },
   { titre: "Apprentissage", cles: ["explainLevel", "tryFirst", "confidenceBadge"] },
   { titre: "Dicter", prefixe: "Voix : ", cles: ["voiceEngine", "voiceModel", "voiceLanguage", "voiceAutoSend"] },
@@ -504,6 +509,8 @@ const CHAMPS = [
   "flowDepth",
   "flowHistory",
   "flowVersions",
+  "rustCrates",
+  "rustCacheMb",
 ] as const;
 
 /** Les seuls réglages remplacés d'un projet (ou d'un agent), sans valeur nulle. */

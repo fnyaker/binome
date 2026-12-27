@@ -1,0 +1,3 @@
+#!/bin/sh
+# Faux rustc : la machine où tourne le faux conteneur.
+echo "host: x86_64-unknown-linux-gnu"

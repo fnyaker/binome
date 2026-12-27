@@ -23,6 +23,23 @@ const DOSSIERS_WEB: [&str; 6] = ["", "web", "frontend", "client", "ui", "app"];
 /// Les bibliothèques Rust qui servent des pages.
 const SERVEURS_RUST: [&str; 5] = ["axum", "actix-web", "rocket", "warp", "leptos_axum"];
 
+/// Des logiciels Rust d'ailleurs, installés tels quels depuis crates.io (voir
+/// `docs/rust.md` § 6) : version, ce qu'on leur demande, ce que cela montre.
+const TRUNK: (&str, &str, &str) = (
+    "0.22.3",
+    "serve --address 127.0.0.1 --port $PORT",
+    "L'application Rust, compilée en WASM par Trunk.",
+);
+const MDBOOK: (&str, &str, &str) = (
+    "0.5.4",
+    "serve --hostname 127.0.0.1 --port $PORT",
+    "Le livre du projet, avec mdBook.",
+);
+/// Le livre, quand le projet montre déjà une application.
+const LIVRE: &str = "livre";
+/// La première fois, l'outil se compile.
+const DELAI_INSTALLATION: u32 = 1800;
+
 /// Les programmes qui servent souvent l'application, quand rien d'autre ne le dit.
 const SERVEURS_NODE: [&str; 4] = ["server.js", "serveur.js", "app.js", "index.js"];
 const SERVEURS_PYTHON: [&str; 4] = ["app.py", "main.py", "server.py", "serveur.py"];
@@ -60,10 +77,26 @@ pub fn proposer(lire: impl Fn(&str) -> Option<String>) -> Recettes {
             ),
         );
     }
+    let page = lire("index.html");
+    // Trunk marque ses liens dans la page : la servir telle quelle ne
+    // montrerait rien.
+    if premier(&["Trunk.toml"]).is_some()
+        || page.as_deref().is_some_and(|t| t.contains("data-trunk"))
+    {
+        p.installe("trunk", MONTRER, &TRUNK);
+    }
+    if lire("book.toml").is_some() {
+        let nom = if p.0.recettes.contains_key(MONTRER) {
+            LIVRE
+        } else {
+            MONTRER
+        };
+        p.installe("mdbook", nom, &MDBOOK);
+    }
     if !p.0.recettes.contains_key(MONTRER) {
         p.programme(&lire);
     }
-    if lire("index.html").is_some() {
+    if page.is_some() {
         p.ajouter(
             MONTRER,
             Recette {
@@ -168,6 +201,26 @@ impl Proposition {
             };
             self.ajouter(nom, r);
         }
+    }
+
+    /// Un serveur écrit en Rust, installé la première fois et gardé ensuite.
+    fn installe(
+        &mut self,
+        outil: &str,
+        nom: &str,
+        (version, suite, description): &(&str, &str, &str),
+    ) {
+        self.outil(Outil::Rust);
+        let commande = format!(
+            "export PATH=\"$HOME/.cargo/bin:$PATH\"; command -v {outil} >/dev/null || cargo install {outil} --version {version} --locked && exec {outil} {suite}"
+        );
+        let r = Recette {
+            serveur: true,
+            delai: DELAI_INSTALLATION,
+            recharge: Recharge::Chaud,
+            ..recette(&commande, description)
+        };
+        self.ajouter(nom, r);
     }
 
     /// Un petit serveur Node ou Python, reconnu à ce qu'il contient.
@@ -466,6 +519,37 @@ mod tests {
             noms,
             ["construire", "construire-rust", "tester", "verifier"]
         );
+    }
+
+    #[test]
+    fn known_rust_tools_are_installed_once_then_serve() {
+        let dit = |outil: &str, version: &str, suite: &str| {
+            format!(
+                "export PATH=\"$HOME/.cargo/bin:$PATH\"; command -v {outil} >/dev/null || cargo install {outil} --version {version} --locked && exec {outil} {suite}"
+            )
+        };
+        let livre = dit("mdbook", "0.5.4", "serve --hostname 127.0.0.1 --port $PORT");
+        let r = projet(&[("book.toml", "")]);
+        assert_eq!(commandes(&r), [("montrer", &*livre)]);
+        assert_eq!(r.outils, [Outil::Rust]);
+        let m = &r.recettes[MONTRER];
+        assert!(m.serveur);
+        assert_eq!((m.recharge, m.delai), (Recharge::Chaud, 1800));
+        // L'application passe devant son livre.
+        let r = projet(&[("book.toml", ""), ("Makefile", "dev:\n")]);
+        assert_eq!(commandes(&r), [("livre", &*livre), ("montrer", "make dev")]);
+        let trunk = dit("trunk", "0.22.3", "serve --address 127.0.0.1 --port $PORT");
+        for fichiers in [
+            [("Trunk.toml", ""), ("Cargo.toml", "")],
+            [
+                ("index.html", "<link data-trunk rel=\"rust\">"),
+                ("Cargo.toml", ""),
+            ],
+        ] {
+            assert_eq!(projet(&fichiers).recettes[MONTRER].commande, trunk);
+        }
+        let r = projet(&[("index.html", "<p>")]);
+        assert!(r.recettes[MONTRER].commande.starts_with("python3"));
     }
 
     #[test]

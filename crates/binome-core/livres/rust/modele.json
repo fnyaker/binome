@@ -1,0 +1,11 @@
+{
+  "id": "rust",
+  "nom": "Rust (vierge)",
+  "version": 1,
+  "description": "De quoi commencer un calcul en Rust : un petit module et la page qui l'appelle.",
+  "aide": "Un départ pour un calcul lourd. carte.rs rend ses fonctions à la page avec binome::exporter! ; carte.js les prend avec await binome.rust(). Change les deux : Binome recompile le module dans un conteneur et dit les erreurs dans la carte. Tant que le module n'est pas changé, la carte marche sans Podman ni Docker.",
+  "largeur": 380,
+  "hauteur": 220,
+  "parametres": [],
+  "manifeste": {}
+}

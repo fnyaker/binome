@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::modele::{Champ, ERREUR, Flux, Noeud, SORTIE, Sorte, Type};
+use crate::modele::{Champ, ERREUR, Flux, Noeud, RUST, SORTIE, Sorte, Type};
 use crate::{condition, declencheurs, gabarit, marche, recettes};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -227,8 +227,8 @@ impl Avis<'_> {
                     if let Err(e) = recettes::lire(n.texte("code")) {
                         self.erreur(n, "code", e);
                     }
-                } else if !["", "shell", "python", "javascript"].contains(&langage) {
-                    self.erreur(n, "langage", format!("Langage inconnu : « {langage} ». Possibles : shell, python, javascript, recette."));
+                } else if !["", "shell", "python", "javascript", RUST].contains(&langage) {
+                    self.erreur(n, "langage", format!("Langage inconnu : « {langage} ». Possibles : shell, python, javascript, rust, recette."));
                 }
             }
             Sorte::Afficher => self.requis(n, "texte", "Écris ce qu'il faut afficher."),
@@ -555,7 +555,7 @@ mod tests {
             ),
             (
                 json!({ "sorte": "script", "params": { "code": "x", "langage": "cobol" } }),
-                "e/langage : Langage inconnu : « cobol ». Possibles : shell, python, javascript, recette.",
+                "e/langage : Langage inconnu : « cobol ». Possibles : shell, python, javascript, rust, recette.",
             ),
             (
                 json!({ "sorte": "script", "params": { "code": "deployer", "langage": "recette" } }),
@@ -617,6 +617,7 @@ mod tests {
             json!({ "sorte": "modele", "params": { "texte": "x", "harness": "opencode" } }),
             json!({ "sorte": "script", "params": { "code": "echo '{{'", "langage": "shell" } }),
             json!({ "sorte": "script", "params": { "code": "tester?", "langage": "recette" } }),
+            json!({ "sorte": "script", "params": { "code": "fn main() {}", "langage": "rust", "crates": ["glam"] } }),
             json!({ "sorte": "lire", "params": { "document": "x" } }),
             json!({ "sorte": "condition", "params": { "tests": [{ "test": "est_vide" }] } }),
         ] {

@@ -160,6 +160,14 @@ pub(crate) async fn rust(
     Ok(Json(json!(room.module_rust(&carte, &c).map(|vu| vu.etat))))
 }
 
+/// `GET /api/projects/{id}/rust/crates` : celles que l'humain permet ici.
+pub(crate) async fn crates_permises(
+    State(s): State<AppState>,
+    Path(projet): Path<String>,
+) -> Result<Json<Vec<String>>, crate::ApiError> {
+    Ok(Json(s.room(&projet)?.chat().reglages_rust().0))
+}
+
 /// `POST …/rust` : compile encore, après une compilation ratée.
 pub(crate) async fn recompiler(
     s: State<AppState>,

@@ -515,6 +515,11 @@ pub fn router(state: AppState) -> Router {
             "/api/projects/{id}/cartes/{carte}/adresse",
             get(cartes::api::adresse),
         )
+        .route("/api/rust/crates", get(rust::crates_connues))
+        .route(
+            "/api/projects/{id}/rust/crates",
+            get(cartes::api::crates_permises),
+        )
         .route(
             "/api/projects/{id}/cartes/{carte}/rust",
             get(cartes::api::rust).post(cartes::api::recompiler),

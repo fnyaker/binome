@@ -16,3 +16,4 @@ regex.workspace = true
 
 [dev-dependencies]
 binome-carte.workspace = true
+sha2.workspace = true

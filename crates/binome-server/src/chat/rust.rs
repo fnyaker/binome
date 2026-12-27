@@ -1,26 +1,26 @@
-//! Où se compilent les modules Rust des cartes (voir `docs/rust.md`) :
+//! Où se compile et tourne le Rust des cartes et des flux (voir `docs/rust.md`) :
 //! toujours dans un conteneur, sans les secrets ni les dossiers du projet, et
 //! sans réseau, sauf pour prendre les crates que l'humain a permises.
 
 use std::path::Path;
 use std::sync::Arc;
 
+use binome_agents::acp::AcpCommand;
 use binome_agents::container;
 use binome_core::recettes::{Outil, Recettes};
 use binome_store::reseau::NetworkMode;
 use binome_store::settings::ContainerPref;
-use tokio::process::Command;
 
 use super::recettes::RECETTES;
 use super::reseau::NetworkPolicy;
 use super::{Chat, resources, runtime_choice};
 use crate::reseau::Gate;
 
-/// Une compilation prête à partir.
-pub(crate) struct Compilation {
-    pub(crate) commande: Command,
-    /// Ce qui retire le conteneur s'il dure trop.
-    pub(crate) retirer: Command,
+/// Un conteneur de la chaîne Rust, prêt à partir.
+pub(crate) struct Lancement {
+    pub(crate) commande: AcpCommand,
+    /// Ce qui le retire s'il dure trop.
+    pub(crate) retirer: AcpCommand,
     /// Le réseau filtré, ouvert tant qu'elle tourne.
     pub(crate) _porte: Option<Gate>,
 }
@@ -54,7 +54,7 @@ impl Chat {
         home: &Path,
         programme: Vec<String>,
         reseau: bool,
-    ) -> Result<Compilation, String> {
+    ) -> Result<Lancement, String> {
         let inner = &self.inner;
         let effective = self.effective_project().ok_or("Projet illisible.")?;
         // Les crates sont du code d'ailleurs : jamais sur le PC, même quand
@@ -110,14 +110,9 @@ impl Chat {
             env: Vec::new(),
             program: programme,
         };
-        let en_commande = |c: binome_agents::acp::AcpCommand| {
-            let mut p = Command::new(c.program);
-            p.args(c.args);
-            p
-        };
-        Ok(Compilation {
-            commande: en_commande(container::run_program(&moteur, run, &options)),
-            retirer: en_commande(container::remove_command(&moteur, &nom)),
+        Ok(Lancement {
+            commande: container::run_program(&moteur, run, &options),
+            retirer: container::remove_command(&moteur, &nom),
             _porte: porte,
         })
     }

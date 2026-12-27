@@ -1,6 +1,7 @@
 //! Les modules Rust des cartes (voir `docs/rust.md`) : compilés vers WASM dans
 //! un conteneur dès que leur code change, gardés par empreinte. Une carte montre
 //! le module de son code ou, s'il ne se compile pas, le dernier qui marchait.
+//! Les programmes des flux se compilent et se gardent de même.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -9,6 +10,7 @@ use std::time::{Duration, SystemTime};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;
+use binome_agents::acp::AcpCommand;
 use binome_core::cartes::{self, Carte};
 use binome_core::modeles::module_livre;
 use binome_core::ops;
@@ -18,6 +20,7 @@ use binome_store::Store;
 use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use tokio::process::Command;
 
 use crate::cartes::Erreur;
 use crate::depot::lancer::{Sortie, dernieres, executer_au_plus, retirer};
@@ -27,7 +30,7 @@ use crate::room::{ENGINE_CONN, Room};
 pub(crate) const COMPILER: &str = include_str!("compiler.sh");
 /// Une compilation ne dure pas plus.
 const DELAI: Duration = Duration::from_secs(600);
-/// Un module plus lourd ne passe pas dans la page.
+/// Un module plus lourd ne passe pas dans la page ; un programme non plus.
 const MODULE_MAX: usize = 8 * 1024 * 1024;
 /// Ce que Cargo écrit, module compris.
 const SORTIE_MAX: usize = MODULE_MAX * 2;
@@ -97,8 +100,9 @@ impl Vu {
     pub(crate) fn pour_la_page(&self) -> Value {
         match &self.octets {
             Some(o) => json!({ "module": B64.encode(o) }),
+            // La page se rechargera avec son module : elle l'attend sans erreur.
+            None if self.etat.phase == Phase::Compile => json!({ "attente": true }),
             None => json!({ "raison": match self.etat.phase {
-                Phase::Compile => "Le module Rust se compile.",
                 Phase::Impossible => &self.etat.raison,
                 _ => "Le module Rust ne se compile pas encore.",
             } }),
@@ -134,6 +138,14 @@ fn sha(morceaux: &[&str]) -> String {
     h.finalize().iter().map(|o| format!("{o:02x}")).collect()
 }
 
+/// `GET /api/rust/crates` : des crates connues, à permettre dans les réglages.
+pub(crate) async fn crates_connues() -> axum::Json<Value> {
+    let liste = rust::CONNUES.map(
+        |(crate_, role, licence)| json!({ "crate": crate_, "role": role, "licence": licence }),
+    );
+    axum::Json(json!(liste))
+}
+
 /// Ce que gardent les compilations d'un projet ; effacé avec lui.
 pub(crate) fn dossier(store: &Store, projet: &str) -> PathBuf {
     store.root().join(".conteneurs").join("rust").join(projet)
@@ -147,7 +159,7 @@ struct Garde {
 
 impl Garde {
     fn module(&self, empreinte: &str) -> PathBuf {
-        self.base.join("modules").join(format!("{empreinte}.wasm"))
+        self.base.join("modules").join(empreinte)
     }
 
     /// Le fichier qui nomme le dernier bon module d'une carte. L'id vient du
@@ -162,11 +174,15 @@ impl Garde {
         std::fs::read(self.module(&empreinte)).ok()
     }
 
-    fn retenir(&self, carte: &str, empreinte: &str) -> std::io::Result<()> {
+    fn retenir(&self, carte: &str, empreinte: &str, octets: &[u8]) -> std::io::Result<()> {
         let bon = self.bon(carte);
         // Sans changement, rien ne s'écrit : la page se relit souvent.
         if std::fs::read_to_string(&bon).is_ok_and(|e| e == empreinte) {
             return Ok(());
+        }
+        // Un module livré avec Binome n'est pas encore gardé ici.
+        if !self.module(empreinte).exists() {
+            self.ranger(empreinte, octets)?;
         }
         std::fs::create_dir_all(self.base.join("bons"))?;
         std::fs::write(bon, empreinte)
@@ -218,8 +234,16 @@ fn place(dossier: &Path) -> u64 {
     octets / (1024 * 1024)
 }
 
+/// Les premiers octets de ce qui se compile.
+fn signature(sorte: Sorte) -> &'static [u8] {
+    match sorte {
+        Sorte::Carte => b"\0asm",
+        Sorte::Programme => b"\x7fELF",
+    }
+}
+
 /// Le module qu'a rendu la compilation, après ce qu'a dit Cargo.
-fn module_rendu(s: &Sortie) -> Result<Vec<u8>, Etat> {
+fn module_rendu(s: &Sortie, sorte: Sorte) -> Result<Vec<u8>, Etat> {
     let texte = String::from_utf8_lossy(&s.sortie);
     if s.bonne() {
         let ligne = texte.lines().rev().find(|l| !l.is_empty());
@@ -227,7 +251,7 @@ fn module_rendu(s: &Sortie) -> Result<Vec<u8>, Etat> {
             .and_then(|l| serde_json::from_str(l).ok())
             .unwrap_or_default();
         let octets = v["module"].as_str().and_then(|m| B64.decode(m).ok());
-        let octets = octets.filter(|o| o.starts_with(b"\0asm"));
+        let octets = octets.filter(|o| o.starts_with(signature(sorte)));
         return match octets {
             Some(o) if o.len() <= MODULE_MAX => Ok(o),
             Some(_) => Err(Etat::nouveau(Phase::Impossible, TROP_LOURD)),
@@ -253,6 +277,28 @@ fn module_rendu(s: &Sortie) -> Result<Vec<u8>, Etat> {
 
 const TROP_LOURD: &str = "le module compilé dépasse 8 Mio.";
 
+/// Les erreurs d'un programme, pour celui qui lit le flux.
+fn en_texte(e: &Etat) -> String {
+    if e.erreurs.is_empty() {
+        return format!("Le programme Rust n'a pas pu être compilé : {}", e.raison);
+    }
+    let lignes = e.erreurs.iter().map(|d| {
+        let lieu = d.ligne.map_or_else(String::new, |l| {
+            let colonne = d
+                .colonne
+                .map_or_else(String::new, |c| format!(", colonne {c}"));
+            format!("main.rs, ligne {l}{colonne} : ")
+        });
+        let aide = if d.aide.is_empty() {
+            String::new()
+        } else {
+            format!("\n  aide : {}", d.aide)
+        };
+        format!("\n{lieu}{}{aide}", d.message)
+    });
+    "Le programme Rust ne se compile pas.".to_string() + &lignes.collect::<String>()
+}
+
 /// La compilation n'a échoué que parce qu'une crate n'est pas encore là.
 fn manque_une_crate(s: &Sortie) -> bool {
     s.code != 0 && s.erreur.contains("--offline")
@@ -265,13 +311,58 @@ impl Room {
         }
     }
 
-    /// Le `Cargo.toml` et l'empreinte du module d'une carte.
-    fn empreinte_rust(&self, carte: &Carte) -> Result<(String, String), String> {
+    /// Le `Cargo.toml` et l'empreinte de ce qui se compile.
+    fn cargo_rust(
+        &self,
+        sorte: Sorte,
+        crates: &[String],
+        source: &str,
+    ) -> Result<(String, String), String> {
         let (permises, _) = self.chat().reglages_rust();
-        let cargo = rust::cargo_toml(Sorte::Carte, &carte.manifeste.crates, &permises)?;
+        let cargo = rust::cargo_toml(sorte, crates, &permises)?;
         let [(_, lib), (_, json)] = rust::CRATE_BINOME;
-        let empreinte = sha(&[&cargo, &carte.code.rust, lib, json]);
+        let empreinte = sha(&[&cargo, source, lib, json]);
         Ok((cargo, empreinte))
+    }
+
+    fn empreinte_rust(&self, carte: &Carte) -> Result<(String, String), String> {
+        self.cargo_rust(Sorte::Carte, &carte.manifeste.crates, &carte.code.rust)
+    }
+
+    /// Le programme Rust d'une étape de flux, compilé s'il ne l'est pas déjà.
+    pub(crate) async fn programme_rust(
+        &self,
+        crates: &[String],
+        source: &str,
+    ) -> Result<Vec<u8>, String> {
+        let (cargo, empreinte) = self.cargo_rust(Sorte::Programme, crates, source)?;
+        // À part des modules des cartes : les uns ne chassent pas les autres.
+        let garde = Garde {
+            base: self.garde_rust().base.join("programmes"),
+        };
+        let garde_ou_rien = || {
+            let octets = std::fs::read(garde.module(&empreinte)).ok()?;
+            // Le plus récent est le dernier lancé.
+            let _ = garde.ranger(&empreinte, &octets);
+            Some(octets)
+        };
+        if let Some(octets) = garde_ou_rien() {
+            return Ok(octets);
+        }
+        let _une = UNE.lock().await;
+        // Une autre étape vient peut-être de le compiler.
+        if let Some(octets) = garde_ou_rien() {
+            return Ok(octets);
+        }
+        let octets = self
+            .compiler(Sorte::Programme, &cargo, source)
+            .await
+            .map_err(|e| en_texte(&e))?;
+        garde
+            .ranger(&empreinte, &octets)
+            .map_err(|e| format!("Programme Rust non rangé : {e}."))?;
+        garde.trier(&[]);
+        Ok(octets)
     }
 
     /// Le module Rust d'une carte et son état ; le compile s'il manque.
@@ -287,7 +378,7 @@ impl Room {
                 let livre = module_livre(&carte.code.rust).map(<[u8]>::to_vec);
                 match livre.or_else(|| std::fs::read(garde.module(&empreinte)).ok()) {
                     Some(o) => {
-                        if let Err(e) = garde.retenir(id, &empreinte) {
+                        if let Err(e) = garde.retenir(id, &empreinte, &o) {
                             tracing::warn!("module Rust non retenu : {e}");
                         }
                         (Some(o), Etat::nouveau(Phase::Prete, ""))
@@ -349,10 +440,10 @@ impl Room {
             _ => return,
         };
         let garde = self.garde_rust();
-        let etat = match self.compiler(&garde, &cargo, &carte.code.rust).await {
+        let etat = match self.compiler(Sorte::Carte, &cargo, &carte.code.rust).await {
             Ok(octets) => match garde.ranger(empreinte, &octets) {
                 Ok(()) => {
-                    let _ = garde.retenir(id, empreinte);
+                    let _ = garde.retenir(id, empreinte, &octets);
                     garde.trier(&self.read(toutes_les_cartes));
                     Etat::nouveau(Phase::Prete, "")
                 }
@@ -365,14 +456,14 @@ impl Room {
         self.signaler_rust(id, &carte, &etat);
     }
 
-    async fn compiler(&self, garde: &Garde, cargo: &str, source: &str) -> Result<Vec<u8>, Etat> {
+    async fn compiler(&self, sorte: Sorte, cargo: &str, source: &str) -> Result<Vec<u8>, Etat> {
         let impossible = |t: String| Etat::nouveau(Phase::Impossible, t);
         let rate = |e: std::io::Error| impossible(format!("compilation impossible : {e}."));
         let sources = tempfile::Builder::new()
             .prefix("binome-rust-")
             .tempdir()
             .map_err(rate)?;
-        for (nom, texte) in rust::fichiers(Sorte::Carte, cargo, source) {
+        for (nom, texte) in rust::fichiers(sorte, cargo, source) {
             let chemin = sources.path().join(nom);
             if let Some(d) = chemin.parent() {
                 std::fs::create_dir_all(d).map_err(rate)?;
@@ -380,22 +471,22 @@ impl Room {
             std::fs::write(chemin, texte).map_err(rate)?;
         }
         ouvrir_a_tous(sources.path()).map_err(rate)?;
-        let home = garde.base.join("home");
+        let home = self.garde_rust().base.join("home");
         std::fs::create_dir_all(&home).map_err(rate)?;
         let (_, limite) = self.chat().reglages_rust();
         // Trop gros : on repart de zéro, plutôt que de choisir quoi garder.
         let vider = place(&home) > u64::from(limite);
         let lancer = async |quoi: &str, vider: bool| {
-            let programme = programme(quoi, vider);
+            let programme = programme(quoi, sorte, vider);
             let c = self
                 .chat()
                 .preparer_rust(sources.path(), &home, programme, quoi == "prendre")
                 .await
                 .map_err(impossible)?;
-            match executer_au_plus(c.commande, &[], None, SORTIE_MAX, DELAI).await {
+            match executer_au_plus(en_commande(c.commande), &[], None, SORTIE_MAX, DELAI).await {
                 Ok(Some(s)) => Ok(s),
                 Ok(None) => {
-                    retirer(c.retirer).await;
+                    retirer(en_commande(c.retirer)).await;
                     Err(impossible(format!(
                         "la compilation durait plus de {} minutes : arrêtée.",
                         DELAI.as_secs() / 60
@@ -415,7 +506,7 @@ impl Room {
             }
             s = lancer("compiler", false).await?;
         }
-        module_rendu(&s)
+        module_rendu(&s, sorte)
     }
 
     /// Dit à l'interface où en est le module d'une carte.
@@ -477,12 +568,31 @@ impl Room {
 }
 
 /// `sh` et le script de compilation, après le reste du PC.
-fn programme(quoi: &str, vider: bool) -> Vec<String> {
-    ["nice", "-n", "10", "sh", "-c", COMPILER, "compiler", quoi]
-        .into_iter()
-        .chain(vider.then_some("vider"))
-        .map(String::from)
-        .collect()
+fn programme(quoi: &str, sorte: Sorte, vider: bool) -> Vec<String> {
+    let sorte = match sorte {
+        Sorte::Carte => "carte",
+        Sorte::Programme => "programme",
+    };
+    [
+        "nice", "-n", "10", "sh", "-c", COMPILER, "compiler", quoi, sorte,
+    ]
+    .into_iter()
+    .chain(vider.then_some("vider"))
+    .map(String::from)
+    .collect()
+}
+
+/// Pose un programme à exécuter, seul dans `dossier`.
+pub(crate) fn poser_programme(dossier: &Path, octets: &[u8]) -> std::io::Result<()> {
+    let chemin = dossier.join("module");
+    std::fs::write(&chemin, octets)?;
+    ouvrir_a_tous(&chemin)
+}
+
+fn en_commande(c: AcpCommand) -> Command {
+    let mut p = Command::new(c.program);
+    p.args(c.args);
+    p
 }
 
 /// Dans le conteneur, l'utilisateur n'est pas toujours celui du PC.
@@ -515,21 +625,21 @@ mod tests {
     fn a_compilation_gives_a_module_or_says_why() {
         let b64 = B64.encode(b"\0asm-reste");
         let bon = format!("{{\"reason\":\"build-finished\"}}\n\n{{\"module\":\"{b64}\"}}\n");
-        assert_eq!(module_rendu(&sortie(0, &bon, "")).unwrap(), b"\0asm-reste");
+        assert_eq!(
+            module_rendu(&sortie(0, &bon, ""), Sorte::Carte).unwrap(),
+            b"\0asm-reste"
+        );
         let faux = format!("{{\"module\":\"{}\"}}", B64.encode("<html>"));
         for s in ["", "bruit", &faux] {
-            let e = module_rendu(&sortie(0, s, "")).unwrap_err();
+            let e = module_rendu(&sortie(0, s, ""), Sorte::Carte).unwrap_err();
             assert_eq!(e.phase, Phase::Impossible);
             assert_eq!(e.raison, "la compilation n'a pas rendu de module.");
         }
         let poids = |n: usize| {
             let mut o = b"\0asm".to_vec();
             o.resize(n, 0);
-            module_rendu(&sortie(
-                0,
-                &format!("{{\"module\":\"{}\"}}", B64.encode(o)),
-                "",
-            ))
+            let dit = format!("{{\"module\":\"{}\"}}", B64.encode(o));
+            module_rendu(&sortie(0, &dit, ""), Sorte::Carte)
         };
         assert_eq!(poids(MODULE_MAX).unwrap().len(), MODULE_MAX);
         assert_eq!(poids(MODULE_MAX + 1).unwrap_err().raison, TROP_LOURD);
@@ -537,14 +647,48 @@ mod tests {
             coupee: true,
             ..sortie(0, "", "")
         };
-        assert_eq!(module_rendu(&coupee).unwrap_err().raison, TROP_LOURD);
-        let e = module_rendu(&sortie(101, "", "a\nerror: b\n")).unwrap_err();
+        assert_eq!(
+            module_rendu(&coupee, Sorte::Carte).unwrap_err().raison,
+            TROP_LOURD
+        );
+        let e = module_rendu(&sortie(101, "", "a\nerror: b\n"), Sorte::Carte).unwrap_err();
         assert_eq!((e.phase, &*e.raison), (Phase::Impossible, "a / error: b"));
         let faute = json!({ "reason": "compiler-message", "target": { "name": "module" },
             "message": { "level": "error", "message": "types", "spans": [] } });
-        let e = module_rendu(&sortie(101, &faute.to_string(), "error")).unwrap_err();
+        let e = module_rendu(&sortie(101, &faute.to_string(), "error"), Sorte::Carte).unwrap_err();
         assert_eq!((e.phase, &*e.raison), (Phase::Echec, ""));
         assert_eq!(e.erreurs[0].message, "types");
+    }
+
+    #[test]
+    fn a_program_is_not_a_module_and_its_errors_are_read_in_the_flow() {
+        let elf = format!("{{\"module\":\"{}\"}}", B64.encode(b"\x7fELF-reste"));
+        let s = sortie(0, &elf, "");
+        assert_eq!(
+            module_rendu(&s, Sorte::Programme).unwrap(),
+            b"\x7fELF-reste"
+        );
+        assert!(module_rendu(&s, Sorte::Carte).is_err());
+        let d = |ligne, colonne, aide: &str| Diagnostic {
+            message: "types".into(),
+            ligne,
+            colonne,
+            aide: aide.into(),
+        };
+        let mut e = Etat::nouveau(Phase::Impossible, "pas de Podman.");
+        assert_eq!(
+            en_texte(&e),
+            "Le programme Rust n'a pas pu être compilé : pas de Podman."
+        );
+        e.erreurs = vec![
+            d(Some(3), Some(5), "ajoute f64"),
+            d(Some(4), None, ""),
+            d(None, None, ""),
+        ];
+        assert_eq!(
+            en_texte(&e),
+            "Le programme Rust ne se compile pas.\nmain.rs, ligne 3, colonne 5 : types\n  aide : ajoute f64\nmain.rs, ligne 4 : types\ntypes"
+        );
     }
 
     #[test]
@@ -581,7 +725,11 @@ mod tests {
                 .unwrap()
                 .to_string()
         };
-        assert_eq!(vu(Phase::Compile), "Le module Rust se compile.");
+        let attend = Vu {
+            octets: None,
+            etat: e(Phase::Compile, false),
+        };
+        assert_eq!(attend.pour_la_page(), json!({ "attente": true }));
         assert_eq!(vu(Phase::Impossible), "raison.");
         assert_eq!(vu(Phase::Echec), "Le module Rust ne se compile pas encore.");
     }
@@ -602,8 +750,8 @@ mod tests {
                 .unwrap();
             f.set_modified(vieux + Duration::from_secs(i)).unwrap();
         }
-        g.retenir("vivante", "m0").unwrap();
-        g.retenir("../partie", "m1").unwrap();
+        g.retenir("vivante", "m0", b"x").unwrap();
+        g.retenir("../partie", "m1", b"x").unwrap();
         assert_eq!(g.dernier_bon("vivante"), Some(b"x".to_vec()));
         g.trier(&["vivante".into(), "sans-rust".into()]);
         let la = |i: usize| g.module(&format!("m{i}")).exists();
@@ -629,7 +777,13 @@ mod tests {
     fn a_fingerprint_keeps_its_pieces_apart() {
         assert_ne!(sha(&["ab", "c"]), sha(&["a", "bc"]));
         assert_eq!(sha(&["a"]).len(), 64);
-        assert_eq!(programme("compiler", false).len(), 8);
-        assert_eq!(programme("prendre", true)[7..], ["prendre", "vider"]);
+        assert_eq!(
+            programme("compiler", Sorte::Programme, false)[7..],
+            ["compiler", "programme"]
+        );
+        assert_eq!(
+            programme("prendre", Sorte::Carte, true)[7..],
+            ["prendre", "carte", "vider"]
+        );
     }
 }
