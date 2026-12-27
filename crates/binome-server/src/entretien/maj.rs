@@ -227,6 +227,13 @@ pub(crate) struct Choix {
     versions: BTreeMap<String, String>,
 }
 
+/// La dernière publiée passe-t-elle celle d'ici ? Illisible : non.
+fn depassee(ici: Option<&Version>, derniere: Option<&str>) -> bool {
+    let derniere = derniere.and_then(Version::lire);
+    ici.zip(derniere)
+        .is_some_and(|(v, d)| d.plus_recente_que(v))
+}
+
 /// Les paquets d'un harness, avec la version choisie et la dernière vue.
 fn etat_paquets(
     spec: &AgentSpec,
@@ -237,13 +244,7 @@ fn etat_paquets(
     let paquet = |nom: &&'static str| {
         let version = version_de(nom, choisies);
         let derniere = vus.get(*nom).cloned();
-        let nouvelle = match (
-            derniere.as_deref().and_then(Version::lire),
-            Version::lire(&version),
-        ) {
-            (Some(d), Some(v)) => d.plus_recente_que(&v),
-            _ => false,
-        };
+        let nouvelle = depassee(Version::lire(&version).as_ref(), derniere.as_deref());
         Paquet {
             nom,
             version,
@@ -504,10 +505,7 @@ impl AppState {
             // Le premier paquet est le harness lui-même, l'autre son adaptateur.
             let derniere = paquets.first().and_then(|p| p.derniere.as_deref());
             let pc = a.version.as_deref().and_then(Version::trouver);
-            let pc_ancien = match (derniere.and_then(Version::lire), &pc) {
-                (Some(d), Some(v)) => d.plus_recente_que(v),
-                _ => false,
-            };
+            let pc_ancien = depassee(pc.as_ref(), derniere);
             Some(Harness {
                 id: a.id,
                 nom: a.name,
@@ -672,6 +670,51 @@ mod tests {
             ..r.clone()
         };
         assert!(pourquoi(&ici("a", ""), &vide).contains("rien montré"));
+    }
+
+    /// Une adresse qui répond toujours cela.
+    async fn repond(statut: u16, corps: String) -> String {
+        let porte = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let ici = format!("http://{}", porte.local_addr().unwrap());
+        let statut = axum::http::StatusCode::from_u16(statut).unwrap();
+        let app = axum::Router::new().fallback(move || async move { (statut, corps) });
+        tokio::spawn(async move { axum::serve(porte, app).await });
+        ici
+    }
+
+    #[tokio::test]
+    async fn an_endless_answer_is_not_read() {
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        // Une chaîne JSON de `n` octets, guillemets compris.
+        let lire = async |n: usize| {
+            let url = repond(200, format!("\"{}\"", "a".repeat(n - 2))).await;
+            chercher::<String>(&client, &url).await
+        };
+        assert!(lire(4_194_304).await.unwrap().is_some());
+        assert_eq!(
+            lire(4_194_305).await,
+            Err("a envoyé une réponse trop longue".into())
+        );
+    }
+
+    #[tokio::test]
+    async fn one_answer_even_an_error_means_there_is_internet() {
+        // Personne n'écoute là.
+        let sourd = "http://127.0.0.1:1";
+        let casse = repond(500, String::new()).await;
+        let muet = async |github: &str, npm: &str| {
+            let sources = Sources {
+                npm: npm.into(),
+                github: github.into(),
+            };
+            let p = relever(&sources, &Releve::default(), OffsetDateTime::UNIX_EPOCH).await;
+            assert_eq!(p.releve, Releve::default(), "rien appris");
+            p.muet
+        };
+        assert!(muet(sourd, sourd).await);
+        assert!(!muet(&casse, sourd).await);
+        assert!(!muet(sourd, &casse).await);
+        assert!(!muet(&casse, &casse).await);
     }
 
     #[test]

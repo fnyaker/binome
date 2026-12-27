@@ -155,11 +155,11 @@ async fn resume(
     }))
 }
 
-/// Les projets ouverts dans le moteur : les autres n'ont aucun agent au travail.
 /// L'identifiant de Binome lui-même dans le centre ; aucun projet n'a celui-ci
 /// (les leurs sont en hexadécimal).
 const APPLICATION: &str = "binome";
 
+/// Les projets ouverts dans le moteur : les autres n'ont aucun agent au travail.
 async fn notifications(State(s): State<AppState>) -> Result<Json<Vec<DuProjet>>, ApiError> {
     let depuis = OffsetDateTime::now_utc() - GARDE;
     let mut tous = Vec::new();

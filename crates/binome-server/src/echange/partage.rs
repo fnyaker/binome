@@ -450,9 +450,26 @@ mod tests {
     }
 
     #[test]
+    fn a_shared_file_has_a_bounded_number_of_things() {
+        let avec = |modeles: usize, roles: usize| {
+            lire(&json!({ "binome": "partage", "version": 1,
+                "modeles": vec![json!({}); modeles], "roles": vec![json!({}); roles] }))
+        };
+        assert!(avec(150, 50).is_ok());
+        assert_eq!(
+            avec(150, 51).unwrap_err(),
+            "Un fichier partagé contient 200 objets au plus."
+        );
+    }
+
+    #[test]
     fn nothing_here_is_overwritten() {
         let ici = [carte("meteo", "<p>"), carte("meteo-2", "x")];
         assert_eq!(neufs(vec![carte("meteo", "<p>")], &ici).unwrap(), []);
+        // La version compte les copies de là-bas : elle ne distingue rien.
+        let mut autre = carte("meteo", "<p>");
+        autre.version = 9;
+        assert_eq!(neufs(vec![autre], &ici).unwrap(), []);
         let mut autre = carte("meteo", "<b>");
         autre.nom = "Météo".into();
         let pose = neufs(vec![autre], &ici).unwrap();
@@ -546,5 +563,9 @@ mod tests {
             ]
         );
         assert_eq!(v[2].reseau, ["https://a.fr"]);
+        let lu = |v: Value| genre(&Modele::lire(&v).unwrap());
+        let de = |cle: &str, contenu: Value| json!({ "id": "a", "nom": "A", "version": 1, cle: contenu });
+        assert_eq!(lu(de("flux", flux())), "flux");
+        assert_eq!(lu(de("canevas", json!({ "cartes": [] }))), "canevas");
     }
 }

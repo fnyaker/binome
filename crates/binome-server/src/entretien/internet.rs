@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::extract::State;
-use binome_voix::Action;
 use binome_voix::catalogue::Usage;
+use binome_voix::{Action, Status};
 use serde::Serialize;
 
 use crate::{ApiError, AppState};
@@ -69,6 +69,21 @@ fn enumerer(noms: &[&str]) -> String {
     }
 }
 
+/// Ce que la voix et la recherche savent faire seules, sur ce PC.
+fn sur_ce_pc(v: &Status) -> Vec<String> {
+    let mut marche = Vec::new();
+    if matches!(v.action, Action::Record { .. } | Action::Tool { .. }) {
+        marche.push("Dictée au micro".into());
+    }
+    if !v.voices.is_empty() {
+        marche.push("Lecture à voix haute".into());
+    }
+    if v.models.iter().any(|m| m.usage == Usage::Sens && m.ready()) {
+        marche.push("Recherche par le sens".into());
+    }
+    marche
+}
+
 impl AppState {
     async fn sans_internet(&self) -> (Vec<String>, Vec<String>) {
         let mut marche = vec![
@@ -95,15 +110,7 @@ impl AppState {
             attend.push(format!("Réponses de {}{sauf}", enumerer(&harness)));
         }
         if let Ok(v) = self.voix_de_l_application().await {
-            if matches!(v.action, Action::Record { .. } | Action::Tool { .. }) {
-                marche.push("Dictée au micro".into());
-            }
-            if !v.voices.is_empty() {
-                marche.push("Lecture à voix haute".into());
-            }
-            if v.models.iter().any(|m| m.usage == Usage::Sens && m.ready()) {
-                marche.push("Recherche par le sens".into());
-            }
+            marche.extend(sur_ce_pc(&v));
         }
         attend.push("Navigateur des agents, envoi du code (push), appels de sites".into());
         attend.push("Téléchargements : modèles, images de conteneurs, paquets".into());
@@ -160,6 +167,8 @@ mod tests {
         assert_eq!(par("eth0", "0002A8C0", "0003", "00000000"), Some(false));
         assert_eq!(vu(Some(TETE), None), Some(false));
         assert_eq!(vu(None, None), None);
+        let courte = "eth0 00000000 0 0003 0 0 0\n";
+        assert_eq!(vu(Some(courte), None), Some(false), "sans masque");
     }
 
     #[test]
@@ -173,6 +182,8 @@ mod tests {
         assert_eq!(par(ZERO, "00", "00200200", "lo"), Some(false));
         assert_eq!(par(ZERO, "00", "00000201", "wlan0"), Some(false));
         assert_eq!(par(ZERO, "40", "00000003", "wlan0"), Some(false));
+        let courte = format!("{ZERO} 00 {ZERO} 00 fe80 0 1 0 00000003\n");
+        assert_eq!(vu(None, Some(&courte)), Some(false), "sans carte");
         let locale = "fe800000000000000000000000000000";
         assert_eq!(par(locale, "00", "00000003", "wlan0"), Some(false));
     }
@@ -184,6 +195,28 @@ mod tests {
         assert!(!juger(Some(false), None));
         assert!(!juger(Some(true), minutes(0)) && !juger(None, minutes(65)));
         assert!(juger(Some(true), minutes(66)));
+    }
+
+    #[test]
+    fn what_the_voice_does_without_internet() {
+        use crate::diagnostic::tests::{modele, statut};
+        let rien = statut(
+            Action::Off,
+            vec![
+                modele("t", "transcription", "installed"),
+                modele("s", "sens", "partial"),
+            ],
+        );
+        assert_eq!(sur_ce_pc(&rien), Vec::<String>::new());
+        let model = "t".to_string();
+        let sens = vec![modele("s", "sens", "installed")];
+        let dictee = "Dictée au micro";
+        assert_eq!(
+            sur_ce_pc(&statut(Action::Record { model }, sens)),
+            [dictee, "Recherche par le sens"]
+        );
+        let tool = "x".to_string();
+        assert_eq!(sur_ce_pc(&statut(Action::Tool { tool }, vec![])), [dictee]);
     }
 
     #[test]

@@ -550,6 +550,21 @@ mod tests {
     }
 
     #[test]
+    fn un_terminal_se_permet_appareil_par_appareil() {
+        let (_d, s, a) = acces();
+        let appareil = |id: &str, terminal| {
+            let mut a = Appareil::nouveau(id, "x", "j", "2026-01-01T00:00:00Z");
+            a.terminal = terminal;
+            a
+        };
+        a.changer(&s, |l| *l = vec![appareil("1", true), appareil("2", false)])
+            .unwrap();
+        let permis = |id: &str| a.permet_terminal(Some(&Associe(id.into())));
+        assert!(a.permet_terminal(None), "depuis le PC");
+        assert!(permis("1") && !permis("2") && !permis("3"));
+    }
+
+    #[test]
     fn une_requete_est_locale_ou_distante_jamais_les_deux() {
         let (_d, _s, a) = acces();
         let pc = entetes(&[("host", "127.0.0.1:7070")]);

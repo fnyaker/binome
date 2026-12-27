@@ -108,8 +108,10 @@ impl<R: Read + Seek> Archive<R> {
             let nom = e.name().map_err(illisible)?.to_string();
             let genre = e.unix_mode().unwrap_or(0) & 0o170_000;
             // Ni lien, ni périphérique : un fichier ou un dossier.
-            if e.is_symlink() || ![0, 0o100_000, 0o040_000].contains(&genre) {
-                return Err(format!("« {nom} » est un lien : import refusé."));
+            if ![0, 0o100_000, 0o040_000].contains(&genre) {
+                return Err(format!(
+                    "« {nom} » est un lien ou un périphérique : import refusé."
+                ));
             }
             let Some(chemin) = chemin_sur(&nom) else {
                 return Err(format!("Chemin interdit dans le fichier : « {nom} »."));
@@ -276,6 +278,14 @@ mod tests {
     }
 
     #[test]
+    fn the_limits_are_those_told_to_the_human() {
+        const GIO: u64 = 1_073_741_824;
+        assert_eq!(MAX_RECU, 2 * GIO);
+        assert_eq!((BORNES.fichier, BORNES.total), (GIO / 2, 3 * GIO));
+        assert_eq!((BORNES.entrees, BORNES.plancher), (50_000, 209_715_200));
+    }
+
+    #[test]
     fn a_path_never_leaves_its_folder() {
         for bon in ["a", "a/b.txt", "é/..b", "dossier/"] {
             assert!(chemin_sur(bon).is_some(), "{bon}");
@@ -314,6 +324,26 @@ mod tests {
             .unwrap();
         let e = refus(z.finish().unwrap().into_inner(), BORNES);
         assert!(e.contains("est un lien"), "{e}");
+        // Un périphérique : le mode Unix est au bout de la fiche de l'entrée.
+        let avec_mode = |mode: u32| {
+            let mut z = zip(&[("fichiers/x", b"x")]);
+            let fiche = z.windows(4).position(|w| w == b"PK\x01\x02").unwrap();
+            z.splice(fiche + 38..fiche + 42, (mode << 16).to_le_bytes());
+            z
+        };
+        assert!(ouvrir(avec_mode(0o100_644), BORNES).is_ok());
+        assert!(refus(avec_mode(0o020_644), BORNES).contains("périphérique"));
+    }
+
+    #[test]
+    fn only_the_end_of_the_archive_counts_its_entries() {
+        // Un vrai zip64 rangé dans le projet, loin de la fin, n'y change rien.
+        let mut z = ZipWriter::new(Cursor::new(Vec::new()));
+        let brut = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        z.start_file("a", brut).unwrap();
+        z.write_all(b"PK\x06\x07").unwrap();
+        z.write_all(&[0; 70_000]).unwrap();
+        assert!(ouvrir(z.finish().unwrap().into_inner(), BORNES).is_ok());
     }
 
     #[test]
@@ -377,6 +407,9 @@ mod tests {
         e.ajouter("fichiers/a/b.txt", &b"bonjour"[..], false)
             .unwrap();
         e.ajouter("fichiers/go.sh", &b"#!"[..], true).unwrap();
+        // Des dossiers, comme en écrivent d'autres outils : pas des fichiers.
+        e.ajouter("fichiers/", &b""[..], false).unwrap();
+        e.ajouter("fichiers/vide/", &b""[..], false).unwrap();
         e.json("binome.json", &serde_json::json!({ "version": 1 }))
             .unwrap();
         let mut a = ouvrir(e.finir().unwrap().into_inner(), BORNES).unwrap();

@@ -397,6 +397,22 @@ async fn the_daily_check_obeys_its_setting() {
 }
 
 #[tokio::test]
+async fn the_first_check_starts_alone() {
+    let e = env(two_agents()).await;
+    let (sources, vues) = faux_internet(&[]).await;
+    e.state.suivre_mises_a_jour(construit("a"), sources);
+    e.state
+        .planifier_mises_a_jour(Duration::ZERO, Duration::from_secs(3600));
+    for _ in 0..200 {
+        if !vues.lock().unwrap().is_empty() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("aucune vérification n'est partie");
+}
+
+#[tokio::test]
 async fn without_internet_what_was_known_stays() {
     let e = env(two_agents()).await;
     let (_, v) = e
@@ -495,8 +511,15 @@ async fn the_technical_log_is_read_without_any_secret() {
     assert!(!texte.contains("valeur-du-projet") && !texte.contains(TOKEN));
 
     // L'écran a les 500 dernières, l'export a tout.
-    dire(&"INFO ligne\n".repeat(498));
     let vu = async || e.appel_api(Method::GET, route, json!({})).await.1;
+    dire(&"INFO ligne\n".repeat(497));
+    let v = vu().await;
+    assert_eq!(
+        (v["lignes"].as_array().unwrap().len(), &v["coupe"]),
+        (500, &json!(false)),
+        "tout y est encore"
+    );
+    dire("INFO ligne\n");
     let v = vu().await;
     assert_eq!(
         (v["lignes"].as_array().unwrap().len(), &v["coupe"]),

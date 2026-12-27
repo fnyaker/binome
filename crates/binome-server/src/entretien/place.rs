@@ -635,8 +635,12 @@ mod tests {
         for s in Sorte::TOUTES {
             assert_eq!(Sorte::lire(&format!("{}:x", s.mot())), Some((s, "x")));
             assert_eq!(json!(s), s.mot(), "la clé du poste est son mot");
-            assert!(!s.nom().is_empty() && s.aide().ends_with('.'));
+            assert!(s.aide().ends_with('.'));
         }
+        assert_eq!(
+            Sorte::TOUTES.map(Sorte::nom)[1..4],
+            ["Modèles", "Compilations et téléchargements", "Corbeille"]
+        );
         assert_eq!(Sorte::lire("images"), None);
         assert_eq!(Sorte::lire("projets:x"), None);
     }
@@ -714,6 +718,7 @@ mod tests {
             modele("court", Usage::Sens, Partial, 4),
             modele("arrive", Usage::Sens, Downloading, 4),
             modele("rien", Usage::Sens, Absent, 0),
+            modele("vide", Usage::Sens, Partial, 0),
             ailleurs,
         ];
         let servent = |e: &Emplois| -> Vec<(String, bool)> {
@@ -753,6 +758,55 @@ mod tests {
             ("téléchargement inachevé", 4)
         );
         assert!(l[5].perte.contains("zéro"));
+    }
+
+    #[tokio::test]
+    async fn the_settings_say_which_models_serve() {
+        let d = tempfile::tempdir().unwrap();
+        let s = AppState::new(binome_store::Store::open(d.path()).unwrap(), "j");
+        let modeles = [
+            modele("un", Usage::Transcription, EtatModele::Installed, 10),
+            modele("deux", Usage::Transcription, EtatModele::Installed, 10),
+        ];
+        let regler = |f: &dyn Fn(&mut binome_store::Settings)| {
+            let mut r = s.store().settings().unwrap();
+            f(&mut r);
+            s.store().save_settings(&r).unwrap();
+            s.emplois(&modeles).unwrap()
+        };
+        let emplois = |transcrit: Option<&str>, lecture, sens| Emplois {
+            transcrivent: transcrit.into_iter().map(String::from).collect(),
+            lecture,
+            sens,
+        };
+        // Un second niveau, d'accord avec le premier, ne l'annule pas.
+        let projet = s.store().create_project("P").unwrap().id;
+        assert_eq!(regler(&|_| ()), emplois(Some("un"), true, true));
+        let e = regler(&|r| {
+            r.voice_model = "deux".into();
+            r.speech = Speech::Off;
+            r.voice_reply = true;
+            r.knowledge = Knowledge::Off;
+        });
+        assert_eq!(e, emplois(Some("deux"), true, false));
+        let rien = |r: &mut binome_store::Settings| {
+            r.voice_engine = VoiceEngine::Tool;
+            r.voice_reply = false;
+            r.knowledge = Knowledge::On;
+            r.knowledge_model = KnowledgeModel::Off;
+        };
+        assert_eq!(regler(&rien), Emplois::default());
+        // Un projet archivé ne lit plus rien à voix haute.
+        let changer = |archive| {
+            let f = |p: &mut binome_store::ProjectInfo| {
+                p.archived = archive;
+                p.overrides.speech = Some(Speech::Auto);
+            };
+            s.store().update_project(&projet, f).unwrap();
+            s.emplois(&modeles).unwrap().lecture
+        };
+        assert!(changer(false));
+        assert!(!changer(true));
     }
 
     #[test]
