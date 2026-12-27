@@ -46,11 +46,13 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let chemin = |n: &str| d.path().join(n);
         let ecoute = UnixListener::bind(chemin("vraie")).unwrap();
-        let vraie = chemin("vraie");
-        let (ici, la) = tokio::join!(joindre(&vraie), ecoute.accept());
-        ici.unwrap().write_all(b"bonjour").await.unwrap();
+        // Jointe d'abord : un refus échoue ici, sans attendre personne.
+        let mut ici = joindre(&chemin("vraie")).await.unwrap();
+        ici.write_all(b"bonjour").await.unwrap();
+        drop(ici);
         let mut lu = String::new();
-        la.unwrap().0.read_to_string(&mut lu).await.unwrap();
+        let (mut la, _) = ecoute.accept().await.unwrap();
+        la.read_to_string(&mut lu).await.unwrap();
         assert_eq!(lu, "bonjour");
 
         symlink(chemin("vraie"), chemin("lien")).unwrap();
