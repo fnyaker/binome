@@ -1,4 +1,4 @@
-# Entretien : place, mises à jour, journal technique (chantier 19)
+# Entretien : place, mises à jour, journal technique, hors ligne (chantier 19)
 
 Réglages, rubrique « Entretien ». Rien ne s'y efface et rien ne
 s'y installe sans un geste de l'humain.
@@ -104,7 +104,31 @@ règle les détails, comme pour le terminal.
 lignes) n'est pas reconnu ; un secret effacé du coffre ne se masque plus dans ce
 qui était déjà écrit. Les noms des projets et des agents y sont.
 
+## 4. Sans Internet
+
+Quand le PC n'a plus Internet, « Sans Internet » apparaît près de la cloche
+(l'icône seule au téléphone). Le toucher dit ce qui marche encore sur ce PC
+(canevas, code, sauvegardes, modèles locaux qui répondent, dictée, voix et
+recherche par le sens installées) et ce qui attend. L'état part tout seul.
+
+Le moteur le déduit **sans rien envoyer** : aucune route vers l'extérieur
+(`/proc/net/route`, `ipv6_route`), ou aucune réponse, ni de GitHub ni de npm, à
+la dernière vérification des mises à jour (oublié après 65 minutes). Dans le
+doute, il se tait. À ne pas confondre avec « Hors ligne », dans le panneau : là,
+c'est l'interface qui ne joint plus le moteur.
+
+L'interface ne charge rien d'ailleurs : polices, icônes et bibliothèques sont dans
+le programme. Un test lit toutes les sources, un autre ouvre les écrans et les
+cartes livrées avec tout hôte étranger coupé.
+
+**API** : `GET /api/connexion` → `{ internet, marche, attend }`.
+
+**Limites** : une box allumée mais coupée du monde ne se voit qu'à la
+vérification suivante ; sous macOS, seulement par elle. Un paquet npm épinglé
+déjà pris par `npx` ressert sans Internet, le premier lancement en a besoin.
+
 ## Tests
 
 `cargo test -p binome-store poids`, `-p binome-agents images`, `-p binome-agents versions`, `-p binome-server
-entretien`, `-p binome --test journal`, `web/src/entretien.test.ts`, `web/src/journalTechnique.test.ts`, `web/e2e/entretien.spec.ts`.
+entretien`, `-p binome --test journal`, `web/src/entretien.test.ts`, `web/src/journalTechnique.test.ts`, `web/src/internet.test.ts`, `web/e2e/entretien.spec.ts`,
+`web/e2e/hors-ligne.spec.ts`.

@@ -34,6 +34,7 @@ import Icone from "./Icone";
 import Modal from "./Modal";
 import JournalAudit from "./JournalAudit";
 import MonNom from "./MonNom";
+import SansInternet from "./SansInternet";
 import { Cloche, FenetreNouvelles, Retour, allerVoir } from "./Nouvelles";
 import CartesTelephone from "./CartesTelephone";
 import ChatPanel, { AvisCard, PermissionCard } from "./ChatPanel";
@@ -535,6 +536,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
               {sync.status() === "connecting" ? "Connexion…" : "Hors ligne"}
             </span>
           </Show>
+          <SansInternet court />
           <Cloche onOuvrir={() => ouvrirFenetre("avis")} />
           <BoutonPalette court />
         </header>
@@ -549,7 +551,15 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
               <Icone nom="retour" />
               Projets
             </button>
-            <Show when={etroite()} fallback={<Cloche onOuvrir={() => ouvrirFenetre("avis")} />}>
+            <Show
+              when={etroite()}
+              fallback={
+                <>
+                  <SansInternet />
+                  <Cloche onOuvrir={() => ouvrirFenetre("avis")} />
+                </>
+              }
+            >
               <button ref={fermerPanneau} class="icon fermer-panneau" aria-label="Fermer le panneau" onClick={() => couches.fermer()}>
                 <Icone nom="fermer" />
               </button>

@@ -19,6 +19,7 @@
 //! - `GET  /api/place`, `POST /api/place/nettoyer` — ce que Binome prend sur le disque (voir `docs/entretien.md`)
 //! - `GET  /api/mises-a-jour`, `POST /api/mises-a-jour/verifier`, `PUT /api/mises-a-jour/harness/{id}` — les versions plus récentes, jamais installées seules
 //! - `GET`, `DELETE /api/journal-technique`, `GET …/export` — le journal technique, secrets masqués
+//! - `GET  /api/connexion` — Internet manque-t-il, et ce qui marche sans lui
 //! - `GET  /api/network-lists`            — listes toutes faites du réseau des conteneurs
 //! - `GET|PUT|DELETE /api/secrets`        — coffre de secrets (noms seulement en lecture)
 //! - `GET  /api/projects/{id}/audit`      — journal d'audit filtré (`agent`, `kind`, `q`, `before`, `limit`)

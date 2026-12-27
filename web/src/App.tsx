@@ -8,6 +8,7 @@ import VueEssai from "./components/Essai";
 import Palette from "./components/Palette";
 import ProjectList from "./components/ProjectList";
 import ProjectView from "./components/ProjectView";
+import { suivreInternet } from "./internet";
 import { RYTHME, cible, relireCentre, relireVues } from "./nouvelles";
 
 /** Navigation minimale : `?projet=<id>` ouvre un projet. */
@@ -44,6 +45,7 @@ function suivreNouvelles() {
 export default function App(props: { essai: Essai | null }) {
   if (props.essai) return <VueEssai essai={props.essai} />;
   suivreNouvelles();
+  suivreInternet(api.connexion);
   return (
     <>
       <ArretUrgence projectId={route()} />

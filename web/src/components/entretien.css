@@ -17,3 +17,14 @@
 .journal-lignes p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-dim); }
 .journal-lignes p.avertissement { color: var(--warning); }
 .journal-lignes p.erreur { color: var(--danger); }
+
+/* Sans Internet : une pastille près de la cloche, et ce qui marche encore. */
+.sans-internet { display: inline-flex; align-items: center; gap: var(--space-4); min-height: 28px; padding: 0 var(--space-8); border: 0; border-radius: var(--radius-cover); background: none; color: var(--warning); font-size: var(--size-12); font-weight: 500; white-space: nowrap; }
+.sans-internet.court { min-width: 44px; min-height: 44px; justify-content: center; }
+/* Au téléphone, l'en-tête de l'accueil n'a pas la place du texte. */
+@media (max-width: 600px) {
+  .sans-internet { min-width: 44px; min-height: 44px; justify-content: center; }
+  .sans-internet > span { display: none; }
+}
+.sans-internet-detail h4 { margin: var(--space-16) 0 var(--space-4); }
+.sans-internet-detail ul { margin: 0; padding-left: var(--space-24); line-height: 1.6; }

@@ -643,6 +643,14 @@ export interface Place {
   postes: PostePlace[];
 }
 
+/** Internet manque-t-il à ce PC (docs/entretien.md § 4) ? */
+export interface Connexion {
+  internet: boolean;
+  /** Vides quand Internet est là. */
+  marche: string[];
+  attend: string[];
+}
+
 /** La fin du journal technique du moteur (docs/entretien.md § 3). */
 export interface JournalTechnique {
   /** La plus récente à la fin. */
@@ -1386,6 +1394,7 @@ export const api = {
     if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
     return r.text();
   },
+  connexion: () => call<Connexion>("/api/connexion"),
   misesAJour: () => call<MisesAJour>("/api/mises-a-jour"),
   verifierMisesAJour: () => call<MisesAJour>("/api/mises-a-jour/verifier", { method: "POST" }),
   choisirVersions: (harness: string, versions: Record<string, string>) =>

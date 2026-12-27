@@ -429,6 +429,33 @@ async fn without_internet_what_was_known_stays() {
     let erreurs = v["erreurs"].as_array().unwrap();
     assert_eq!(erreurs[0], "Le dépôt de Binome (GitHub) ne répond pas.");
     assert_eq!(erreurs.len(), 2, "une phrase par service : {erreurs:?}");
+
+    // Binome en déduit qu'Internet manque, et dit ce qui marche.
+    let connexion = async || {
+        let r = e.appel_api(Method::GET, "/api/connexion", json!({})).await;
+        assert_eq!(r.0, 200);
+        r.1
+    };
+    let c = connexion().await;
+    assert_eq!(c["internet"], false);
+    let (marche, attend) = (c["marche"].to_string(), c["attend"].to_string());
+    assert!(
+        marche.contains("Canevas") && !marche.contains("Modèles locaux"),
+        "{marche}"
+    );
+    assert!(attend.contains("Réponses de opencode\""), "{attend}");
+    // Un seul service qui répond, même mal, suffit à lever le doute.
+    let (presque, _) = faux_internet(&[("/npm/pi-acp/latest", Value::Null)]).await;
+    let github = "http://127.0.0.1:1".into();
+    e.state
+        .suivre_mises_a_jour(construit("a"), Sources { github, ..presque });
+    e.appel_api(Method::POST, "/api/mises-a-jour/verifier", json!({}))
+        .await;
+    let c = connexion().await;
+    // Ce PC peut vraiment ne pas avoir de réseau : seule la suite en dépend.
+    if std::fs::read_to_string("/proc/net/route").is_ok_and(|r| r.contains("\t00000000\t")) {
+        assert_eq!(c, json!({ "internet": true, "marche": [], "attend": [] }));
+    }
 }
 
 #[tokio::test]

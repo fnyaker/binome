@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::extract::{Path as Chemin, State};
@@ -65,6 +65,14 @@ pub(crate) struct Suivi {
     travail: tokio::sync::Mutex<()>,
     /// Ce qui n'a pas répondu à la dernière.
     erreurs: Mutex<Vec<String>>,
+    /// Depuis quand plus personne ne répond, ni GitHub ni npm.
+    muet: Mutex<Option<Instant>>,
+}
+
+impl Suivi {
+    pub(crate) fn muet_depuis(&self) -> Option<Instant> {
+        *self.muet.lock().unwrap()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -275,6 +283,9 @@ fn retenir(
     Ok(apres)
 }
 
+/// Ce que dit une adresse sans réponse : celle-ci, ou Internet, manque.
+const INJOIGNABLE: [&str; 2] = ["ne répond pas à temps", "ne répond pas"];
+
 /// Lit une adresse ; `None` : elle n'existe pas (404).
 async fn chercher<T: serde::de::DeserializeOwned>(
     client: &reqwest::Client,
@@ -282,8 +293,8 @@ async fn chercher<T: serde::de::DeserializeOwned>(
 ) -> Result<Option<T>, String> {
     let r = client.get(url).send().await;
     let mut r = r.map_err(|e| match e.is_timeout() {
-        true => "ne répond pas à temps".to_string(),
-        false => "ne répond pas".into(),
+        true => INJOIGNABLE[0].to_string(),
+        false => INJOIGNABLE[1].into(),
     })?;
     if r.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
@@ -325,12 +336,16 @@ struct FichePaquet {
     version: String,
 }
 
+/// Ce que rend une vérification.
+struct Passage {
+    releve: Releve,
+    erreurs: Vec<String>,
+    /// Aucune adresse n'a répondu, pas même une erreur.
+    muet: bool,
+}
+
 /// Refait le relevé ; ce qui ne répond pas garde ce qu'on en savait.
-async fn relever(
-    sources: &Sources,
-    avant: &Releve,
-    maintenant: OffsetDateTime,
-) -> (Releve, Vec<String>) {
+async fn relever(sources: &Sources, avant: &Releve, maintenant: OffsetDateTime) -> Passage {
     let mut r = avant.clone();
     let mut erreurs = Vec::new();
     // GitHub veut un nom ; celui-ci est le même pour tout le monde.
@@ -343,7 +358,11 @@ async fn relever(
         false => client,
     };
     let Ok(client) = client.build() else {
-        return (r, vec!["Le PC refuse les connexions chiffrées.".into()]);
+        return Passage {
+            releve: r,
+            erreurs: vec!["Le PC refuse les connexions chiffrées.".into()],
+            muet: false,
+        };
     };
     let depot = format!("{}/repos/{DEPOT}", sources.github);
     let (publiee, main) = (
@@ -359,9 +378,10 @@ async fn relever(
     });
     let (binome, npm) = tokio::join!(binome, futures_util::future::join_all(npm));
     let mut abouti = false;
+    let mut muet = true;
     match binome {
         Ok((publiee, main)) => {
-            abouti = true;
+            (abouti, muet) = (true, false);
             r.publiee = publiee.map(|p| p.tag_name);
             let vers = |c: CommitGithub| Commit {
                 sha: c.sha,
@@ -369,10 +389,14 @@ async fn relever(
             };
             r.main = main.unwrap_or_default().into_iter().map(vers).collect();
         }
-        Err(e) => erreurs.push(format!("Le dépôt de Binome (GitHub) {e}.")),
+        Err(e) => {
+            muet &= INJOIGNABLE.contains(&e.as_str());
+            erreurs.push(format!("Le dépôt de Binome (GitHub) {e}."));
+        }
     }
     let mut muets = BTreeMap::<String, Vec<&str>>::new();
     for (p, lu) in npm {
+        muet &= matches!(&lu, Err(e) if INJOIGNABLE.contains(&e.as_str()));
         match lu.map(|f| f.and_then(|f| Version::lire(&f.version))) {
             Ok(Some(v)) => {
                 abouti = true;
@@ -393,7 +417,11 @@ async fn relever(
     if abouti {
         r.quand = maintenant.format(&Rfc3339).unwrap_or_default();
     }
-    (r, erreurs)
+    Passage {
+        releve: r,
+        erreurs,
+        muet,
+    }
 }
 
 impl AppState {
@@ -448,7 +476,12 @@ impl AppState {
             return;
         };
         let avant = self.releve();
-        let (releve, erreurs) = relever(&sources, &avant, maintenant).await;
+        let Passage {
+            releve,
+            erreurs,
+            muet,
+        } = relever(&sources, &avant, maintenant).await;
+        *suivi.muet.lock().unwrap() = muet.then(Instant::now);
         for e in &erreurs {
             tracing::info!("mises à jour : {e}");
         }
