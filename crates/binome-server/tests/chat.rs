@@ -1311,7 +1311,10 @@ async fn processes_stop_when_the_project_is_deleted() {
         .await
         .unwrap();
     assert_eq!(res.status(), 204);
+    // L'arrêt des agents et des flux se dit avant ; `closed` arrive toujours,
+    // puis la connexion se ferme proprement.
     c.expect("fermeture", |v| v["type"] == "closed").await;
+    assert!(matches!(next(&mut c.ws).await, Message::Close(_)));
     for _ in 0..100 {
         if e.alive_pids().is_empty() {
             return;

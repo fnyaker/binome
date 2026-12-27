@@ -232,6 +232,9 @@ mod tests {
         assert!(!correspond("*ab*b", "xab"));
         assert!(correspond("*ab*b", "xabb"));
         assert!(!correspond("a*c", "acd"));
+        // Le mot déjà pris ne compte pas deux fois, où qu'il soit.
+        assert!(!correspond("git * git", "sudo git"));
+        assert!(correspond("git * git", "sudo git git"));
         assert!(correspond("/opt/x", "/opt/x --y"));
         assert!(!correspond("/opt/x", "/usr/x"));
     }

@@ -131,5 +131,8 @@ mod tests {
         assert!(!dir.path().join(".appels/p.json").exists());
         assert!(s.appels("../p").is_err());
         assert!(s.changer_appels("a/b", |l| l.clear()).is_err());
+        // Illisible n'est pas « aucune » : l'erreur se dit, rien n'est écrasé.
+        std::fs::create_dir_all(dir.path().join(DOSSIER).join("r.json")).unwrap();
+        assert!(s.appels("r").is_err());
     }
 }
