@@ -217,7 +217,9 @@ touchés et de quoi annuler ces seules écritures.
   canevas » (Réglages, « Appareils ») tranche. Un geste commencé sur un texte ou
   une liste qui défile les fait défiler sans pousser la vue. Au-dessus d'une
   carte, pincer zoome le canevas (jamais la page du navigateur) et deux doigts le
-  déplacent quand la carte n'en fait rien ([cartes.md](cartes.md) § 4). Elle est gardée par navigateur et par canevas (`web/src/vues.ts`). Si
+  déplacent quand la carte n'en fait rien ([cartes.md](cartes.md) § 4). Elle est gardée par navigateur et par canevas (`web/src/vues.ts`).
+  Un canevas jamais ouvert dans ce navigateur se montre à 100 % si tout y tient,
+  sinon en entier. Si
   rien n'est visible, un avis propose « Tout voir ».
 - **Annuler** (`web/src/annulation.ts`) : Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y, ses
   propres gestes seulement, chacun son étape ; un glissement en est une, la frappe

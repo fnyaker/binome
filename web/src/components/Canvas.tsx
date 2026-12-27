@@ -21,7 +21,7 @@ import { liaisonDe } from "../liaisonCode";
 import { compter } from "../mots";
 import { type Geste as GesteMolette, type Molette, creerMolette } from "../molette";
 import { libelleObservation, observationsDe } from "../notifier";
-import { autour, boiteVue, chevauche, montrer, placeLibre } from "../place";
+import { autour, boiteVue, chevauche, montrer, placeLibre, premiereVue } from "../place";
 import { racines } from "../projets";
 import { derniers, mettre, prendre } from "../presse";
 import { champActif, clavierLibre } from "../saisie";
@@ -123,11 +123,11 @@ export default function Canvas(props: {
     const r = viewport.getBoundingClientRect();
     if (l.length > 0) setCam(montrer(cam(), autour(l), { w: r.width, h: r.height, bas: bas() }));
   };
-  /** La vue d'un canevas jamais ouvert ici : son début, sinon tout ce qu'il a. */
+  /** La vue d'un canevas jamais ouvert ici. */
   const premiere = () => {
-    const v = vue(CAMERA_DEPART);
+    const r = viewport.getBoundingClientRect();
     // Un téléphone commence par la vue d'ensemble.
-    return etroite() || !boites().some((b) => chevauche(b, v, 0)) ? ensemble() : CAMERA_DEPART;
+    return etroite() ? ensemble() : premiereVue(boites(), r.width, r.height - bas());
   };
 
   // Changement de canevas : on restaure sa caméra et on annonce sa présence.
