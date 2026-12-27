@@ -2438,8 +2438,6 @@ async fn the_mcp_server_speaks_json_rpc() {
             "demander_avis",
             "tester_version",
             "noter_bug",
-            "deployer",
-            "remettre_donnees",
             "essayer_carte",
             "ouvrir_page",
             "lire_page",
@@ -2470,6 +2468,8 @@ async fn the_mcp_server_speaks_json_rpc() {
             "modifier_flux",
             "lister_options",
             "appliquer_option",
+            "deployer",
+            "remettre_donnees",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -3639,8 +3639,6 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "demander_avis",
             "tester_version",
             "noter_bug",
-            "deployer",
-            "remettre_donnees",
             "essayer_carte",
             "ouvrir_page",
             "lire_page",
@@ -3671,6 +3669,8 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "modifier_flux",
             "lister_options",
             "appliquer_option",
+            "deployer",
+            "remettre_donnees",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -4740,8 +4740,6 @@ async fn the_tool_list_depends_on_the_role() {
         "demander_avis",
         "tester_version",
         "noter_bug",
-        "deployer",
-        "remettre_donnees",
         "essayer_carte",
         "ouvrir_page",
         "lire_page",
@@ -4772,6 +4770,8 @@ async fn the_tool_list_depends_on_the_role() {
         "modifier_flux",
         "lister_options",
         "appliquer_option",
+        "deployer",
+        "remettre_donnees",
     ];
     let mut ordinary = common.to_vec();
     ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);
