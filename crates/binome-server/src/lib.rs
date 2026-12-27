@@ -477,7 +477,7 @@ impl AppState {
 }
 
 /// La corbeille est regardée au lancement, puis une fois par jour.
-const PERIODE_CORBEILLE: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
+const PERIODE_CORBEILLE: std::time::Duration = std::time::Duration::from_secs(86_400);
 
 pub fn router(state: AppState) -> Router {
     let protected = Router::new()

@@ -51,13 +51,14 @@ describe("simplifier un trait", () => {
     expect(simplifier([[0, 0, 0], [5, 0, 0.5], [10, 0, 1]])).toHaveLength(2);
   });
   test("tient en 2 000 points, si long soit-il", () => {
-    const l: Point[] = Array.from({ length: 6000 }, (_, i) => [(i * 7) % 1200, i % 2 ? 0.5 : (i * 13) % 800]);
+    const zigzag = (length: number): Point[] => Array.from({ length }, (_, i) => [(i * 37) % 1200, (i * i * 13) % 800]);
+    const l = zigzag(3000);
     const s = simplifier(l);
     // Sous la limite, sans en retirer plus qu'il ne faut.
-    expect(s).toHaveLength(1025);
+    expect(s).toHaveLength(1894);
     expect(s[0]).toEqual(l[0]);
     expect(s.at(-1)).toEqual(l.at(-1));
-    const juste: Point[] = Array.from({ length: 2000 }, (_, i) => [i % 1200, i % 2 ? 50 : 0]);
+    const juste = zigzag(2000);
     expect(simplifier(juste)).toHaveLength(2000);
   });
 });

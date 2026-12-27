@@ -383,6 +383,8 @@ impl Room {
                 reason: reason.to_string(),
             },
         );
+        // Chaque connexion s'arrête ici, pas avant : ce qui précède est arrivé.
+        self.broadcast(ENGINE_CONN, Message::Close(None));
     }
 
     /// Un agent, une recette ou un flux travaille, ou va s'y mettre.
