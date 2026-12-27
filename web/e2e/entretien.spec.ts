@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { type APIRequestContext, expect, test } from "@playwright/test";
 
 import { reglages } from "./rubriques";
@@ -98,6 +100,17 @@ test.describe("au téléphone", () => {
     await page.screenshot({ path: info.outputPath(`${LOT}-place-telephone.png`) });
   });
 
+  test("le journal technique tient dans l'écran", async ({ page }, info) => {
+    await page.goto("/#token=e2e");
+    const fenetre = await reglages(page, "Diagnostic");
+    const journal = fenetre.getByRole("region", { name: "Journal technique du moteur" });
+    await expect(fenetre.locator("[data-point]").first()).toBeVisible();
+    await expect(journal).toContainText(/INFO/);
+    await journal.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.screenshot({ path: info.outputPath(`${LOT}-journal-telephone.png`) });
+  });
   test("les mises à jour tiennent dans l'écran", async ({ page }, info) => {
     await page.goto("/#token=e2e");
     const fenetre = await reglages(page, "Entretien");
@@ -107,4 +120,41 @@ test.describe("au téléphone", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.screenshot({ path: info.outputPath(`${LOT}-versions-telephone.png`) });
   });
+});
+
+test("le journal technique se lit, se filtre, s'exporte et s'efface", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#token=e2e");
+  const fenetre = await reglages(page, "Diagnostic");
+  const journal = fenetre.getByRole("region", { name: "Journal technique du moteur" });
+  await journal.scrollIntoViewIfNeeded();
+  await expect(journal).toContainText(/INFO/);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: info.outputPath(`${LOT}-journal.png`) });
+  const attendu = page.waitForEvent("download");
+  await fenetre.getByRole("button", { name: "Exporter", exact: true }).click();
+  const fichier = await attendu;
+  expect(fichier.suggestedFilename()).toMatch(/^binome-journal-\d{4}-\d\d-\d\d\.txt$/);
+  const texte = readFileSync((await fichier.path())!, "utf8");
+  expect(texte).toMatch(/^Journal technique de Binome /);
+  expect(texte, "le dossier personnel est masqué").not.toContain("binome-e2e-home-");
+  await fenetre.getByLabel("Montrer dans le journal technique").selectOption("problemes");
+  await expect(journal).not.toContainText("INFO");
+  await fenetre.getByLabel("Montrer dans le journal technique").selectOption("tout");
+  await fenetre.getByRole("button", { name: "Effacer", exact: true }).click();
+  await fenetre.getByRole("button", { name: "Effacer le journal" }).click();
+  // Le moteur y écrit encore : il est court, pas forcément vide.
+  await expect.poll(async () => (await journal.locator("p").count()) < 20).toBe(true);
+
+  const place = fenetre.getByLabel("Place du journal technique (Mo, 0 : pas de journal)");
+  await place.fill("0");
+  await place.press("Tab");
+  await expect(journal).toContainText("Le journal est éteint.");
+  await place.fill("5");
+  await place.press("Tab");
+  await expect(journal).not.toContainText("Le journal est éteint.");
+
+  await page.route("**/api/journal-technique", (r) => r.fulfill({ status: 500, body: "Le trousseau ne répond pas." }));
+  await fenetre.getByRole("button", { name: "Relire" }).click();
+  await expect(fenetre.getByRole("alert")).toContainText("Le trousseau ne répond pas.");
 });

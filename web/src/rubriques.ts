@@ -217,6 +217,8 @@ const APPLICATION: Rubrique[] = [
     icone: "recherche",
     reglages: [
       { nom: "Diagnostic du PC", mots: "panne problème podman docker carte graphique gpu nvidia amd modèles harness capture voix trousseau disque place aide rapport" },
+      { nom: "Journal technique", mots: "log trace erreur moteur exporter bug aide" },
+      { nom: "Place du journal technique (Mo, 0 : pas de journal)", mots: "log trace taille éteindre" },
     ],
   },
   {

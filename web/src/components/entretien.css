@@ -9,3 +9,11 @@
 .versions-marche { flex: 1 1 100%; min-width: 0; }
 .versions-marche summary { min-height: 28px; cursor: pointer; font-size: var(--size-13); }
 .versions-marche pre { margin: var(--space-8) 0; padding: var(--space-12); overflow-x: auto; border-radius: var(--radius-cover); background: var(--ground); font-size: var(--size-13); }
+
+/* Le journal technique, sous le diagnostic. */
+.journal-technique > .groupe-nu { margin-top: var(--space-8); }
+.journal-outils { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.journal-lignes { max-height: 320px; overflow: auto; overscroll-behavior: contain; padding: var(--space-12); border: 1px solid var(--line); border-radius: var(--radius-cover); background: var(--ground); font-size: var(--size-12); line-height: 1.5; }
+.journal-lignes p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-dim); }
+.journal-lignes p.avertissement { color: var(--warning); }
+.journal-lignes p.erreur { color: var(--danger); }

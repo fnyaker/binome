@@ -34,6 +34,7 @@ import ChampBudget, { AIDE_BUDGET } from "./ChampBudget";
 import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import { AIDE_RACCOURCI, Choix, Familles, Motifs, Nombre, Raccourci } from "./Champs";
 import DiagnosticSection from "./DiagnosticSection";
+import JournalTechnique from "./JournalTechnique";
 import EntretienSection from "./EntretienSection";
 import CratesRust, { AIDE_CRATES } from "./CratesRust";
 import FluxSection from "./FluxSection";
@@ -624,6 +625,7 @@ export default function SettingsDialog(props: {
                   </Match>
                   <Match when={id === "diagnostic"}>
                     <DiagnosticSection />
+                    <JournalTechnique settings={s()} save={save} />
                   </Match>
                   <Match when={id === "appareils"}>
                     <AppareilSection />

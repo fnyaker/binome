@@ -26,6 +26,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   relayLimit: 8,
   updateCheck: "daily",
   harnessVersions: {},
+  journalSize: 5,
   containers: "auto",
   subagentLimit: 10,
   extraFolders: [],

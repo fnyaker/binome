@@ -560,6 +560,8 @@ export interface Settings {
   updateCheck: "daily" | "manual";
   /** Les versions des harness choisies, par paquet ; réglées par `choisirVersions`. */
   harnessVersions: Record<string, string>;
+  /** Place du journal technique, en Mo ; 0 : éteint. */
+  journalSize: number;
   /** Dossier des sauvegardes ; `null` : `~/Binome/sauvegardes`. */
   backupDir: string | null;
   /** Une sauvegarde gardée par jour, puis par semaine. */
@@ -639,6 +641,15 @@ export interface Place {
   libre: number | null;
   taille: number | null;
   postes: PostePlace[];
+}
+
+/** La fin du journal technique du moteur (docs/entretien.md § 3). */
+export interface JournalTechnique {
+  /** La plus récente à la fin. */
+  lignes: string[];
+  octets: number;
+  /** L'export en a plus. */
+  coupe: boolean;
 }
 
 /** Un paquet npm qu'installe Binome (docs/entretien.md § 2). */
@@ -1368,6 +1379,13 @@ export const api = {
     call<{ agent: string }>(`/api/projects/${id}/handoffs/${passation}/repartir`, { method: "POST", body: JSON.stringify({ nouveau }) }),
   deleteProject: (id: string, confirm: string) =>
     call<void>(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }),
+  journalTechnique: () => call<JournalTechnique>("/api/journal-technique"),
+  viderJournalTechnique: () => call<void>("/api/journal-technique", { method: "DELETE" }),
+  exporterJournalTechnique: async (): Promise<string> => {
+    const r = await fetch("/api/journal-technique/export", { headers: entetes() });
+    if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+    return r.text();
+  },
   misesAJour: () => call<MisesAJour>("/api/mises-a-jour"),
   verifierMisesAJour: () => call<MisesAJour>("/api/mises-a-jour/verifier", { method: "POST" }),
   choisirVersions: (harness: string, versions: Record<string, string>) =>

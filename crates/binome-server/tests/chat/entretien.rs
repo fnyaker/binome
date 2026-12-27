@@ -6,7 +6,7 @@ use reqwest::Method;
 
 use std::sync::Arc;
 
-use binome_server::{Construction, Sources};
+use binome_server::{Construction, Journal, Sources};
 use binome_store::settings::UpdateCheck;
 use time::OffsetDateTime;
 
@@ -429,4 +429,72 @@ async fn without_internet_what_was_known_stays() {
     let erreurs = v["erreurs"].as_array().unwrap();
     assert_eq!(erreurs[0], "Le dépôt de Binome (GitHub) ne répond pas.");
     assert_eq!(erreurs.len(), 2, "une phrase par service : {erreurs:?}");
+}
+
+#[tokio::test]
+async fn the_technical_log_is_read_without_any_secret() {
+    use std::io::Write as _;
+    let e = env(two_agents()).await;
+    let route = "/api/journal-technique";
+    let (_, v) = e.appel_api(Method::GET, route, json!({})).await;
+    assert_eq!(v, json!({ "lignes": [], "octets": 0, "coupe": false }));
+
+    let vault = e.memory_vault();
+    let journal = Arc::new(Journal::new(e.data.path(), None, 5));
+    let dire = |t: &str| (&*journal).write_all(t.as_bytes()).unwrap();
+    // Écrit avant que Binome connaisse ce secret d'un projet.
+    dire("INFO valeur-du-projet\n");
+    e.state.suivre_journal(journal.clone());
+    let corps = json!({ "project": e.project, "name": "JETON", "value": "valeur-du-projet" });
+    assert_eq!(e.secrets(Method::PUT, corps).await.0, 200);
+    let maison = e.home.path().display().to_string();
+    dire(&format!("WARN {maison}/x {TOKEN}\n"));
+    let (statut, v) = e.appel_api(Method::GET, route, json!({})).await;
+    assert_eq!(statut, 200, "{v}");
+    assert_eq!(
+        v["lignes"],
+        json!(["INFO [secret JETON]", "WARN ~/x [secret jeton de Binome]"])
+    );
+    // Lu une fois, il ne s'écrit même plus.
+    dire("INFO valeur-du-projet\n");
+    let ecrit = std::fs::read_to_string(e.data.path().join(".journal/moteur.log")).unwrap();
+    assert!(ecrit.ends_with("INFO [secret JETON]\n"), "{ecrit}");
+
+    let export = format!("{route}/export");
+    let (statut, texte) = e.appel_api(Method::GET, &export, json!({})).await;
+    let texte = texte.as_str().unwrap();
+    assert_eq!(statut, 200);
+    assert!(texte.starts_with("Journal technique de Binome ") && texte.contains("WARN ~/x"));
+    assert!(!texte.contains("valeur-du-projet") && !texte.contains(TOKEN));
+
+    // L'écran a les 500 dernières, l'export a tout.
+    dire(&"INFO ligne\n".repeat(498));
+    let vu = async || e.appel_api(Method::GET, route, json!({})).await.1;
+    let v = vu().await;
+    assert_eq!(
+        (v["lignes"].as_array().unwrap().len(), &v["coupe"]),
+        (500, &json!(true))
+    );
+
+    // Le trousseau ne répond plus : rien ne se montre.
+    e.state.set_vault(Arc::new(partage::Verrouille));
+    let (statut, v) = e.appel_api(Method::GET, route, json!({})).await;
+    assert_eq!(statut, 500, "{v}");
+    assert!(v.to_string().contains("trousseau"));
+    e.state.set_vault(vault);
+
+    assert_eq!(e.appel_api(Method::DELETE, route, json!({})).await.0, 204);
+    assert_eq!(vu().await["lignes"], json!([]));
+    // Le réglage s'applique tout de suite.
+    dire("INFO encore\n");
+    let mut s = e.appel_api(Method::GET, "/api/settings", json!({})).await.1;
+    s["journalSize"] = json!(101);
+    assert_eq!(
+        e.appel_api(Method::PUT, "/api/settings", s.clone()).await.0,
+        400
+    );
+    s["journalSize"] = json!(0);
+    assert_eq!(e.appel_api(Method::PUT, "/api/settings", s).await.0, 200);
+    dire("INFO éteint\n");
+    assert_eq!(vu().await["octets"], 0);
 }

@@ -18,6 +18,7 @@
 //! - `GET  /api/diagnostic`             — ce qui marche et ce qui manque sur le PC (voir `docs/diagnostic.md`)
 //! - `GET  /api/place`, `POST /api/place/nettoyer` — ce que Binome prend sur le disque (voir `docs/entretien.md`)
 //! - `GET  /api/mises-a-jour`, `POST /api/mises-a-jour/verifier`, `PUT /api/mises-a-jour/harness/{id}` — les versions plus récentes, jamais installées seules
+//! - `GET`, `DELETE /api/journal-technique`, `GET …/export` — le journal technique, secrets masqués
 //! - `GET  /api/network-lists`            — listes toutes faites du réseau des conteneurs
 //! - `GET|PUT|DELETE /api/secrets`        — coffre de secrets (noms seulement en lecture)
 //! - `GET  /api/projects/{id}/audit`      — journal d'audit filtré (`agent`, `kind`, `q`, `before`, `limit`)
@@ -59,6 +60,7 @@ mod diagnostic;
 mod documents;
 mod echange;
 mod entretien;
+pub use entretien::journal::Journal;
 pub use entretien::maj::{Construction, Sources};
 mod fichiers;
 mod flux;
@@ -1184,6 +1186,7 @@ async fn put_settings(
     binome_store::settings::validate_voice(&settings).map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_backups(&settings, s.store().root())
         .map_err(ApiError::BadRequest)?;
+    binome_store::settings::validate_journal(&settings).map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     permissions::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     settings.mcp_servers =
@@ -1205,6 +1208,9 @@ async fn put_settings(
         .map_err(ApiError::BadRequest)?;
     s.store().save_settings(&settings)?;
     s.apply_models_dir(&settings);
+    if let Some(j) = s.coffre().journal() {
+        j.regler(settings.journal_size);
+    }
     for room in s.rooms() {
         room.connaissances.reglages();
     }

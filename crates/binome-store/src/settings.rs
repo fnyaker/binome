@@ -11,6 +11,19 @@ use crate::folders::ExtraFolder;
 use crate::heritage::{ApprovalKind, ApprovalMode, ExplainLevel, Limit, Overrides};
 use crate::reseau::{NetworkMode, PROVIDER_LIST};
 
+pub const DEFAULT_JOURNAL_SIZE: u32 = 5;
+pub const MAX_JOURNAL_SIZE: u32 = 100;
+
+/// Vérifie la place du journal technique.
+pub fn validate_journal(s: &Settings) -> Result<(), String> {
+    if s.journal_size > MAX_JOURNAL_SIZE {
+        return Err(format!(
+            "Le journal technique garde au plus {MAX_JOURNAL_SIZE} Mo."
+        ));
+    }
+    Ok(())
+}
+
 /// Quand chercher des mises à jour ; jamais d'installation.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -471,6 +484,9 @@ pub struct Settings {
     /// Les versions npm des harness choisies par l'humain, par paquet ; vide :
     /// celles d'origine. Réglé par `/api/mises-a-jour`.
     pub harness_versions: BTreeMap<String, String>,
+    /// La place du journal technique du moteur, en Mo ; 0 : pas de journal
+    /// (voir `docs/entretien.md` § 3).
+    pub journal_size: u32,
     /// Une sauvegarde automatique de chaque projet toutes les n heures (0 :
     /// jamais). Voir `docs/sauvegardes.md`.
     pub backup_every: u32,
@@ -637,6 +653,7 @@ impl Default for Settings {
             theme: Theme::default(),
             update_check: UpdateCheck::default(),
             harness_versions: BTreeMap::new(),
+            journal_size: DEFAULT_JOURNAL_SIZE,
             accent: None,
             harnesses: BTreeMap::new(),
             default_harness: None,
@@ -1409,5 +1426,15 @@ mod tests {
                 .unwrap_err()
                 .contains("vitesse")
         );
+    }
+
+    #[test]
+    fn the_technical_log_is_small_and_bounded() {
+        let mut s = Settings::default();
+        assert_eq!(s.journal_size, 5);
+        for (n, bon) in [(0, true), (100, true), (101, false)] {
+            s.journal_size = n;
+            assert_eq!(validate_journal(&s).is_ok(), bon, "{n}");
+        }
     }
 }

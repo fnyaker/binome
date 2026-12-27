@@ -75,6 +75,7 @@ const settings = (): Settings => ({
   dropFolder: "deposes",
   updateCheck: "daily",
   harnessVersions: {},
+  journalSize: 5,
   backupEvery: 24,
   backupFiles: true,
   backupDir: null,

@@ -1,4 +1,4 @@
-# Entretien : place et mises à jour (chantier 19)
+# Entretien : place, mises à jour, journal technique (chantier 19)
 
 Réglages, rubrique « Entretien ». Rien ne s'y efface et rien ne
 s'y installe sans un geste de l'humain.
@@ -81,7 +81,30 @@ les outils qu'elle ajoute ne sont pas suivis : ils se renouvellent quand l'image
 se reconstruit. Une version neuve n'est pas essayée par Binome : si le harness ne
 répond plus, « Version d'origine ».
 
+## 3. Le journal technique
+
+Réglages, « Diagnostic » : ce que le moteur écrit dans son terminal, gardé sur le
+PC dans `<projets>/.journal/` (deux fichiers, lisibles par leur propriétaire
+seul), jamais envoyé.
+
+- **Borné** : 5 Mo par défaut, 100 au plus, 0 l'éteint et l'efface. Le plus
+  vieux part quand la place manque ; une ligne énorme est coupée.
+- **Masqué à l'écriture** : le dossier personnel devient `~`, le jeton de Binome
+  et les secrets déjà lus deviennent `[secret NOM]`. **Masqué encore à la
+  lecture**, avec tous les secrets du coffre, ceux de chaque projet compris. Si le
+  trousseau ne répond pas, le journal reste fermé.
+- L'écran montre les 500 dernières lignes, filtrées à la demande ; « Exporter »
+  donne tout dans un fichier texte. Un appareil distant sans le droit « réglages »
+  n'y a pas accès.
+
+**API** : `GET`, `DELETE /api/journal-technique`, `GET …/export`. `RUST_LOG`
+règle les détails, comme pour le terminal.
+
+**Limites** : un secret écrit autrement que tel quel (encodé, coupé sur deux
+lignes) n'est pas reconnu ; un secret effacé du coffre ne se masque plus dans ce
+qui était déjà écrit. Les noms des projets et des agents y sont.
+
 ## Tests
 
 `cargo test -p binome-store poids`, `-p binome-agents images`, `-p binome-agents versions`, `-p binome-server
-entretien`, `web/src/entretien.test.ts`, `web/e2e/entretien.spec.ts`.
+entretien`, `-p binome --test journal`, `web/src/entretien.test.ts`, `web/src/journalTechnique.test.ts`, `web/e2e/entretien.spec.ts`.

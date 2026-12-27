@@ -125,6 +125,8 @@ Entretien [entretien, entretien]
   Place sur le disque | nettoyer libérer espace vider corbeille images conteneurs modèles compilations sauvegardes versions ménage plein
 Diagnostic [diagnostic, recherche]
   Diagnostic du PC | panne problème podman docker carte graphique gpu nvidia amd modèles harness capture voix trousseau disque place aide rapport
+  Journal technique | log trace erreur moteur exporter bug aide
+  Place du journal technique (Mo, 0 : pas de journal) | log trace taille éteindre
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas
@@ -259,6 +261,8 @@ Entretien [entretien, entretien]
   Place sur le disque | nettoyer libérer espace vider corbeille images conteneurs modèles compilations sauvegardes versions ménage plein
 Diagnostic [diagnostic, recherche]
   Diagnostic du PC | panne problème podman docker carte graphique gpu nvidia amd modèles harness capture voix trousseau disque place aide rapport
+  Journal technique | log trace erreur moteur exporter bug aide
+  Place du journal technique (Mo, 0 : pas de journal) | log trace taille éteindre
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas

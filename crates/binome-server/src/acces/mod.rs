@@ -338,6 +338,8 @@ pub(crate) fn interdit(methode: &Method, route: &str, reglages: bool) -> Option<
     let reglage = match route {
         // Les dossiers du PC, pour en partager un.
         "/api/folders" => true,
+        // Il dit ce que fait le PC, au-delà des projets.
+        r if r.starts_with("/api/journal-technique") => true,
         "/api/projects/{id}" => methode == Method::DELETE,
         r => {
             !lecture
@@ -759,6 +761,9 @@ mod tests {
             (&del, "/api/secrets"),
             (&post, "/api/sauvegardes/{id}/{nom}/restaurer"),
             (&post, "/api/place/nettoyer"),
+            (&get, "/api/journal-technique"),
+            (&get, "/api/journal-technique/export"),
+            (&del, "/api/journal-technique"),
             (&post, "/api/mises-a-jour/verifier"),
             (&put, "/api/mises-a-jour/harness/codex"),
             (&post, "/api/voix/modeles/{id}"),
