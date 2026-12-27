@@ -171,7 +171,7 @@ export default function Rubriques(props: {
           </button>
           <h3>{rubrique().nom}</h3>
           <span class="rubrique-etat" role="status">
-            {props.etat}
+            {rubrique().bouton ? "" : props.etat}
           </span>
         </div>
         <Show when={props.erreur}>

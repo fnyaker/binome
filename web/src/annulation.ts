@@ -14,7 +14,11 @@ const ETAPES = 300;
 interface Pas {
   sommet: number;
   agir: () => void;
+  dehors?: Dehors;
 }
+
+/** Ce qui change hors du document (des agents), à défaire ou refaire avec lui. */
+export type Dehors = (annuler: boolean) => void;
 
 export class Annulation {
   private loro: UndoManager;
@@ -40,8 +44,8 @@ export class Annulation {
   }
 
   /** Range ce que le moteur vient de faire pour l'humain ; `defaire` le retire du document. */
-  noter(defaire: () => void) {
-    this.passes.push({ sommet: this.sommet(true), agir: defaire });
+  noter(defaire: () => void, dehors?: Dehors) {
+    this.passes.push({ sommet: this.sommet(true), agir: defaire, dehors });
     this.futurs = [];
     this.loro.clearRedo();
     this.suite = undefined;
@@ -95,7 +99,8 @@ export class Annulation {
       this.doc.commit();
       this.loro.resume();
       const apres = this.doc.frontiers();
-      vers.push({ sommet: this.sommet(!annuler), agir: () => this.doc.applyDiff(this.doc.diff(apres, avant)) });
+      vers.push({ sommet: this.sommet(!annuler), agir: () => this.doc.applyDiff(this.doc.diff(apres, avant)), dehors: pas.dehors });
+      pas.dehors?.(annuler);
       return true;
     } finally {
       this.enCours = false;

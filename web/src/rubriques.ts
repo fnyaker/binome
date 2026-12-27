@@ -18,6 +18,8 @@ export interface Rubrique {
   nom: string;
   icone: NomIcone;
   reglages: ReglageCite[];
+  /** Rien ne s'y enregistre tout seul : un bouton le fait. */
+  bouton?: boolean;
 }
 
 const ACCES: ReglageCite = { nom: "Accès depuis un téléphone", mots: "tailscale certificat qr associer appareil https distant" };
@@ -69,6 +71,7 @@ const APPLICATION: Rubrique[] = [
     icone: "bouclier",
     reglages: [
       ...APPROVAL_KINDS.map((k) => ({ nom: `Approbation : ${k.label}`, mots: "permission autoriser demander" })),
+      { nom: "Approbation : Option ajoutée au projet", mots: "permission autoriser demander refuser modèle" },
       { nom: "Conteneurs", mots: "podman docker isolation" },
       { nom: "Processeurs par conteneur", mots: "cpu cœurs limite" },
       { nom: "Mémoire par conteneur (Mo)", mots: "ram limite" },
@@ -98,6 +101,19 @@ const APPLICATION: Rubrique[] = [
       { nom: "Historique du code des cartes", mots: "versions" },
       { nom: "Versions des fichiers : place gardée (Mo)", mots: "code historique annuler différences" },
       { nom: "Événements par seconde et par carte", mots: "bus débit" },
+    ],
+  },
+  {
+    id: "connaissances",
+    nom: "Connaissances",
+    icone: "livre",
+    reglages: [
+      { nom: "Recherche dans le projet", mots: "index chercher trouver éteindre" },
+      { nom: "Dossiers et motifs écartés de la recherche", mots: "exclure ignorer index" },
+      { nom: "Recherche par le sens", mots: "sémantique index" },
+      { nom: "Modèle de sens", mots: "installer télécharger supprimer granite sémantique" },
+      { nom: "Citer les sources", mots: "agents références" },
+      { nom: "Mémoire écrite par les agents", mots: "retenir oublier notes" },
     ],
   },
   {
@@ -198,6 +214,13 @@ export const RUBRIQUES_PROJET: Rubrique[] = [
   },
   { id: "mcp", nom: "Serveurs MCP", icone: "prise", reglages: [{ nom: "Serveurs MCP", mots: "outils commande adresse" }] },
   { id: "secrets", nom: "Secrets", icone: "cle", reglages: [{ nom: "Secrets du projet", mots: "jeton clé api token mot de passe" }] },
+  {
+    id: "modele",
+    nom: "Modèle de projet",
+    icone: "modele",
+    bouton: true,
+    reglages: [{ nom: "Garder comme modèle de projet", mots: "réutiliser enregistrer gabarit copier" }],
+  },
   {
     id: "apparence",
     nom: "Apparence et archivage",

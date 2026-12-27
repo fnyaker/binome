@@ -12,6 +12,7 @@ binome-core.workspace = true
 binome-flux.workspace = true
 mutants.workspace = true
 binome-store.workspace = true
+binome-connaissances.workspace = true
 binome-agents.workspace = true
 binome-voix.workspace = true
 anyhow.workspace = true
@@ -32,6 +33,8 @@ notify.workspace = true
 ignore.workspace = true
 similar.workspace = true
 calamine.workspace = true
+rayon.workspace = true
+pdf-extract.workspace = true
 zip.workspace = true
 quick-xml.workspace = true
 cfb.workspace = true
@@ -39,6 +42,7 @@ base64.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
 rustix.workspace = true
+libc.workspace = true
 regex.workspace = true
 rcgen.workspace = true
 rustls.workspace = true
@@ -60,9 +64,11 @@ test = false
 
 [features]
 # Moteurs de transcription de la voix (voir docs/voix.md).
-default = ["whisper", "parakeet"]
+default = ["whisper", "parakeet", "granite"]
 whisper = ["binome-voix/whisper"]
 parakeet = ["binome-voix/parakeet"]
+# Le modèle de la recherche par le sens (voir docs/connaissances.md).
+granite = ["binome-connaissances/granite"]
 
 [dev-dependencies]
 tokio-tungstenite.workspace = true

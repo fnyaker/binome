@@ -63,6 +63,18 @@ export interface ObservationJSON {
   delayMs?: number;
 }
 
+/** Une note de la mémoire. */
+export interface SouvenirJSON {
+  titre: string;
+  texte: string;
+  /** Le nom de qui l'a écrite en dernier. */
+  auteur: string;
+  /** RFC 3339. */
+  quand: string;
+  /** Épinglée par l'humain : un agent n'y touche pas. */
+  epingle: boolean;
+}
+
 export interface ProjectJSON {
   meta: { name: string; schema: number };
   sections: Record<string, SectionJSON>;
@@ -73,6 +85,8 @@ export interface ProjectJSON {
   observations?: Record<string, ObservationJSON>;
   /** Les flux de travail (docs/flux.md) ; absent tant qu'il n'y en a pas. */
   flux?: Record<string, FluxJSON>;
+  /** La mémoire du projet (docs/connaissances.md § 4) ; absente tant qu'elle est vide. */
+  memoire?: Record<string, SouvenirJSON>;
   /** Les modèles du projet ; absent tant qu'il n'y en a pas. */
   modeles?: Record<string, { version: number }>;
 }
@@ -362,6 +376,18 @@ export function removeElement(doc: LoroDoc, id: string) {
 /** L'humain retire une observation ; déjà retirée, il ne se passe rien. */
 export function removeObservation(doc: LoroDoc, id: string) {
   map(doc, "observations").delete(id);
+}
+
+/** Écrit une note de la mémoire, neuve ou non ; oubliée entre-temps, elle revient. */
+export function ecrireNote(doc: LoroDoc, id: string, note: SouvenirJSON) {
+  const notes = map(doc, "memoire");
+  const la = notes.get(id);
+  const n = la instanceof LoroMap ? la : notes.setContainer(id, new LoroMap());
+  for (const [cle, valeur] of Object.entries(note)) if (n.get(cle) !== valeur) n.set(cle, valeur);
+}
+
+export function oublierNote(doc: LoroDoc, id: string) {
+  map(doc, "memoire").delete(id);
 }
 
 /** Les sous-canevas de `parent`, par nom : l'ordre du document, lui, change

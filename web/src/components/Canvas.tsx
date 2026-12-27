@@ -17,27 +17,32 @@ import {
   tailleDepot,
 } from "../fichiers";
 import { type Boite, CAMERA_DEPART, type Camera, type Point, ZOOM_MIN, creerGestes, toutVoir, zoomer } from "../gestes";
+import { liaisonDe } from "../liaisonCode";
 import { compter } from "../mots";
 import { type Geste as GesteMolette, type Molette, creerMolette } from "../molette";
 import { libelleObservation, observationsDe } from "../notifier";
 import { autour, boiteVue, chevauche, montrer, placeLibre } from "../place";
+import { racines } from "../projets";
 import { derniers, mettre, prendre } from "../presse";
 import { champActif, clavierLibre } from "../saisie";
 import * as S from "../schema";
 import { type Ecriture, ProjectSync } from "../sync";
 import { garderVue, vueGardee } from "../vues";
 import ActionsCarte from "./ActionsCarte";
+import AjouterAuProjet from "./AjouterAuProjet";
 import Bibliotheque from "./Bibliotheque";
 import { apercuDe } from "../apercu";
 import { carteCode, estCode } from "../code";
 import { estEquipe } from "../equipe";
 import { estTournoi } from "../tournoi";
 import { estCarteFlux, estDesFlux } from "../flux/modele";
+import { carteConnaissances, estConnaissances } from "../connaissances";
 import { estFichier } from "../fichier";
 import { estNavigateur } from "../navigateur";
 import { estQualite } from "../qualite";
 import ApercuVue from "./ApercuVue";
 import CodeVue from "./CodeVue";
+import ConnaissancesVue from "./ConnaissancesVue";
 import FichierVue from "./FichierVue";
 import EquipeVue from "./EquipeVue";
 import TournoiVue from "./TournoiVue";
@@ -48,7 +53,7 @@ import CarteVue from "./CarteVue";
 import Chemin from "./Chemin";
 import EditeurCarte from "./EditeurCarte";
 import Icone, { type NomIcone } from "./Icone";
-import MenuBouton from "./MenuBouton";
+import MenuBouton, { GesteMenu } from "./MenuBouton";
 import MenuCanevas, { type Geste } from "./MenuCanevas";
 import NotifierAgent from "./NotifierAgent";
 import Raccourcis from "./Raccourcis";
@@ -85,6 +90,8 @@ export default function Canvas(props: {
   reseauDefaut: ModeReseau;
   /** Sur téléphone : ouvre un élément en plein écran, dans la vue Cartes. */
   onOuvrir: (id: string) => void;
+  /** Un ajout au projet, fait ou défait, a changé ses agents. */
+  onAgents: () => void;
   /** Un élément de ce canevas à amener sous les yeux. */
   viser?: { n: number; id: string } | null;
 }) {
@@ -488,14 +495,32 @@ export default function Canvas(props: {
     choisir(elements);
     amener(elements.map((id) => st.elements[id]));
   };
-  /** « Code » : va à la carte Code du projet, ou la pose. */
-  const modeleCode = () => modeles.latest?.find((m) => m.niveau === "livre" && m.id === "code");
-  const voirCode = () => {
-    const id = carteCode(st.elements, props.canvasId);
-    if (!id) return void poserModele(modeleCode()!).catch((e: Error) => setAvisDepot(e.message));
+  // Une option d'un modèle de projet (docs/modeles-de-projet.md § 5).
+  const [ajout, setAjout] = createSignal(false);
+  const montrerAjout = (ids: string[], texte: string) => {
+    setAjout(false);
+    setAvisGeste(texte);
+    const tous = racines(st.elements, ids);
+    if (tous.length === 0) return;
+    const la = st.elements[tous[0]].canvas;
+    if (la !== props.canvasId) props.onNavigate(la);
+    const ici = tous.filter((id) => st.elements[id].canvas === la);
+    choisir(ici);
+    amener(ici.map((id) => st.elements[id]));
+  };
+  const livre = (id: string) => modeles.latest?.find((m) => m.niveau === "livre" && m.id === id);
+  /** « Code », « Chercher » : va à cette carte du projet, ou pose son modèle. */
+  const voir = async (id: string | null, modele: ModeleInfo) => {
+    if (!id) return poserModele(modele).catch((e: Error) => void setAvisDepot(e.message));
     if (st.elements[id].canvas !== props.canvasId) props.onNavigate(st.elements[id].canvas);
     choisir([id]);
     amener([st.elements[id]]);
+  };
+  /** « Chercher » : la carte Connaissances, prête à recevoir une question. */
+  const chercher = async (modele: ModeleInfo) => {
+    await voir(carteConnaissances(st.elements, props.canvasId), modele);
+    // Au doigt, prendre le focus ouvrirait le clavier.
+    if (!doigt()) liaisonDe(sync).chercherDans(selected());
   };
   /** La carte Flux de ce canevas ; sans elle, on en pose une. */
   const ouvrirFlux = async () => {
@@ -660,6 +685,7 @@ export default function Canvas(props: {
         ]
       : []),
     { libelle: "Revenir à 100 %", touches: "Ctrl+0", agir: () => centPourCent() },
+    ...(sync.readOnly() ? [] : [{ libelle: "Ajouter au projet…", agir: () => setAjout(true) }]),
   ];
   /** Ce qui avait le focus avant d'appuyer : le clic droit le donne au champ visé. */
   let champAvant: Element | null = null;
@@ -773,6 +799,9 @@ export default function Canvas(props: {
           <MenuBouton icone="points" libelle="Options du canevas">
             {(fermer) => (
               <>
+                <Show when={!sync.readOnly()}>
+                  <GesteMenu nom="Ajouter au projet…" fermer={fermer} agir={() => setAjout(true)} />
+                </Show>
                 <Show when={!doigt()}>
                   <button class="menu-ligne" onClick={() => (fermer(), setAide(true))}>
                     Raccourcis clavier
@@ -974,11 +1003,14 @@ export default function Canvas(props: {
                 <Outil nom="note" libelle="Note" action={() => addNote()} />
                 <Outil nom="carte" libelle="Carte" action={addCarte} />
                 <Outil nom="modele" libelle="Modèle" action={() => setBibliotheque(true)} />
-                <Show when={modeleCode()}>
-                  <Outil nom="code" libelle="Code" action={voirCode} />
+                <Outil nom="sousCanevas" libelle="Sous-canevas" court="Canevas" action={addSubcanvas} />
+                <Show when={livre("code")}>
+                  {(m) => <Outil nom="code" libelle="Code" action={() => void voir(carteCode(st.elements, props.canvasId), m())} />}
+                </Show>
+                <Show when={livre("connaissances")}>
+                  {(m) => <Outil nom="recherche" libelle="Chercher" court="Trouver" action={() => void chercher(m())} />}
                 </Show>
                 <Outil nom="flux" libelle="Flux" action={ouvrirFlux} />
-                <Outil nom="sousCanevas" libelle="Sous-canevas" court="Canevas" action={addSubcanvas} />
                 {demandable()}
               </div>
               <Show when={etroite()}>
@@ -1019,6 +1051,9 @@ export default function Canvas(props: {
       </div>
       <Show when={menu()} keyed>
         {(m) => <MenuCanevas {...m} onClose={() => setMenu(null)} />}
+      </Show>
+      <Show when={ajout()}>
+        <AjouterAuProjet sync={sync} onAjoute={montrerAjout} onAgents={props.onAgents} onErreur={setAvisDepot} onClose={() => setAjout(false)} />
       </Show>
       <Show when={aide()}>
         <Raccourcis onClose={() => setAide(false)} />
@@ -1357,6 +1392,22 @@ function Element(props: {
                   />
                 }
               >
+              <Show
+                when={!estConnaissances(el())}
+                fallback={
+                  <ConnaissancesVue
+                    {...communs}
+                    repliees={repliees()}
+                    sync={sync}
+                    id={props.id}
+                    agents={props.agents}
+                    onReglages={props.onReglages}
+                    agrandie={props.agrandie}
+                    onAgrandir={props.onAgrandir}
+                    onPleinEcran={props.onPleinEcran}
+                  />
+                }
+              >
                 <Show
                   when={!estEquipe(el())}
                   fallback={
@@ -1416,6 +1467,7 @@ function Element(props: {
                     onEchap={props.onEchap}
                     onAnnuler={props.onAnnuler}
                   />
+              </Show>
               </Show>
               </Show>
                 </Show>

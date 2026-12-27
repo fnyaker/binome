@@ -524,6 +524,12 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["economyResume"], false);
     assert_eq!(initial["roles"].as_array().unwrap().len(), 4);
     assert_eq!(initial["captureShortcut"], "Ctrl+Alt+C");
+    assert_eq!(initial["knowledge"], "on");
+    assert_eq!(initial["knowledgeModel"], "auto");
+    assert_eq!(initial["knowledgeExclude"], serde_json::json!([]));
+    assert_eq!(initial["knowledgeCitations"], true);
+    assert_eq!(initial["agentMemory"], true);
+    assert_eq!(initial["projectOptions"], "demander");
 
     let wanted = serde_json::json!({
         "theme": "encre",
@@ -598,7 +604,13 @@ async fn settings_are_saved_and_shape_new_projects() {
         "previewPending": 2,
         "testsGuard": false,
         "defectMinutes": 7,
-        "captureShortcut": "Alt+C"
+        "captureShortcut": "Alt+C",
+        "knowledge": "off",
+        "knowledgeModel": "off",
+        "knowledgeExclude": ["prive/"],
+        "knowledgeCitations": false,
+        "agentMemory": false,
+        "projectOptions": "refuser"
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&wanted)
@@ -661,6 +673,13 @@ async fn settings_are_saved_and_shape_new_projects() {
     // Un débit du bus hors de ses bornes aussi.
     let res = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&serde_json::json!({ "busRate": 0 }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 400);
+    // Un motif écarté de l'index qui sort du projet aussi.
+    let res = api(&host, reqwest::Method::PUT, "/api/settings")
+        .json(&serde_json::json!({ "knowledgeExclude": ["../x"] }))
         .send()
         .await
         .unwrap();

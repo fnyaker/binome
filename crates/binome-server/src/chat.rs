@@ -526,7 +526,7 @@ impl Chat {
             .code
             .garder_reserves(&|id| project.agents.iter().any(|a| a.id == id));
         // Le dossier de travail ou les dossiers partagés ont pu changer.
-        self.inner.code.regler_en_fond();
+        self.inner.code.reglages_changes();
         self.inner.trier_copies();
     }
 
@@ -568,11 +568,20 @@ impl Inner {
         if let Err(e) = self.journal.lock().unwrap().add_message(m) {
             Self::log_store_error("message non enregistré", &e);
         }
+        self.indexer_les_messages();
     }
 
     fn persist_update(&self, m: &ChatMessage) {
         if let Err(e) = self.journal.lock().unwrap().update_message(m) {
             Self::log_store_error("message non mis à jour", &e);
+        }
+        self.indexer_les_messages();
+    }
+
+    /// L'index du projet range ce qui vient de se dire.
+    fn indexer_les_messages(&self) {
+        if let Some(salle) = self.salle.get().and_then(std::sync::Weak::upgrade) {
+            salle.connaissances.messages();
         }
     }
 
@@ -1030,6 +1039,11 @@ impl Inner {
             }
             text.push_str(&secrets_instruction(&active.secret_names));
             text.push_str(&serveurs::consigne(&active.mcp_names));
+            if let Some(salle) = self.salle.get().and_then(std::sync::Weak::upgrade) {
+                text.push_str(&crate::connaissances::outils::consigne(
+                    &salle, agent_id, tools,
+                ));
+            }
             handoff = {
                 let mut st = self.state.lock().unwrap();
                 st.agents.get_mut(agent_id).and_then(|rt| rt.handoff.take())

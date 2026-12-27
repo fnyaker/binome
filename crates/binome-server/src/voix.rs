@@ -8,11 +8,14 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use binome_store::Overrides;
-use binome_voix::gestionnaire::{ManagerError, Removed};
+use binome_voix::catalogue::Usage;
+use binome_voix::gestionnaire::{ManagerError, Progress, Removed, State as EtatModele};
 use binome_voix::transcription::TranscribeError;
 use binome_voix::{Prefs, Status, Transcript, VoiceError};
 use futures_util::Stream;
 use serde::Deserialize;
+use tokio::sync::broadcast::Receiver;
+use tokio::sync::broadcast::error::RecvError;
 
 use crate::{ApiError, AppState};
 
@@ -79,9 +82,29 @@ pub async fn install(
     State(s): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
+    let sens = s.voice().manager().spec(&id).map(|m| m.usage) == Some(Usage::Sens);
+    let suivi = sens.then(|| s.voice().manager().subscribe());
     s.voice().manager().install(&id)?;
+    if let Some(suivi) = suivi {
+        s.modele_de_sens_change();
+        tokio::spawn(suivre_le_modele_de_sens(s.clone(), id.clone(), suivi));
+    }
     tracing::info!(modele = %id, "téléchargement demandé");
     Ok(StatusCode::ACCEPTED)
+}
+
+/// Dit aux index ouverts que le téléchargement du modèle de sens a fini.
+async fn suivre_le_modele_de_sens(s: AppState, id: String, mut suivi: Receiver<Progress>) {
+    while en_cours(&id, &suivi.recv().await) {}
+    s.modele_de_sens_change();
+}
+
+/// Après cette annonce, le modèle `id` se télécharge-t-il encore ?
+fn en_cours(id: &str, annonce: &Result<Progress, RecvError>) -> bool {
+    match annonce {
+        Ok(p) => p.id != id || p.state == EtatModele::Downloading,
+        Err(e) => *e != RecvError::Closed,
+    }
 }
 
 /// Annule le téléchargement en cours, sinon supprime le modèle.
@@ -90,6 +113,7 @@ pub async fn remove(
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     let removed = s.voice().manager().remove(&id)?;
+    s.modele_de_sens_change();
     tracing::info!(modele = %id, annule = removed == Removed::Cancelled, "modèle retiré");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -142,4 +166,33 @@ pub async fn toggle(
 ) -> Result<StatusCode, ApiError> {
     s.voice().toggle(&id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_download_is_followed_until_its_own_end() {
+        let dit = |id: &str, state| {
+            Ok(Progress {
+                id: id.into(),
+                state,
+                received: 0,
+                total: 1,
+                message: None,
+            })
+        };
+        for (annonce, attendu) in [
+            (dit("m", EtatModele::Downloading), true),
+            (dit("m", EtatModele::Installed), false),
+            (dit("m", EtatModele::Error), false),
+            (dit("autre", EtatModele::Installed), true),
+            (dit("autre", EtatModele::Downloading), true),
+            (Err(RecvError::Lagged(3)), true),
+            (Err(RecvError::Closed), false),
+        ] {
+            assert_eq!(en_cours("m", &annonce), attendu, "{annonce:?}");
+        }
+    }
 }

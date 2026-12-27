@@ -6,6 +6,7 @@ import { ilYA } from "../quand";
 import DeleteProjectDialog from "./DeleteProjectDialog";
 import HarnessPanel from "./HarnessPanel";
 import Icone from "./Icone";
+import NouveauProjet from "./NouveauProjet";
 import SettingsDialog from "./SettingsDialog";
 
 export default function ProjectList(props: { onOpen: (id: string) => void }) {
@@ -14,6 +15,7 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
   const [me, setMe] = createSignal(localActor().name);
   const [showSettings, setShowSettings] = createSignal(false);
   const [deleting, setDeleting] = createSignal<ProjectInfo | null>(null);
+  const [avecModele, setAvecModele] = createSignal(false);
   const [echec, setEchec] = createSignal<string | null>(null);
 
   const create = async (e: Event) => {
@@ -45,6 +47,10 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
         />
         <button type="submit" class="primary">Créer</button>
       </form>
+      <button class="depart-modele" onClick={() => setAvecModele(true)}>
+        <Icone nom="modele" />
+        Partir d'un modèle…
+      </button>
       <Show when={echec()}>
         <p class="error" role="alert">{echec()}</p>
       </Show>
@@ -111,6 +117,9 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
         />
       </label>
 
+      <Show when={avecModele()}>
+        <NouveauProjet nom={name()} onNom={setName} onCree={(p) => props.onOpen(p.id)} onClose={() => setAvecModele(false)} />
+      </Show>
       <Show when={showSettings()}>
         <SettingsDialog onClose={() => setShowSettings(false)} />
       </Show>

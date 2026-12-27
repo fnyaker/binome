@@ -12,9 +12,10 @@ mod taches;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+pub(crate) use doc::fusionner;
 pub use doc::{
-    Copie, Lien, appliquer, composer, creer_canevas, creer_carte, du_projet, effacer, enregistrer,
-    est_a_marquer, lien, marquer, valeurs,
+    Boite, Copie, Genre, Lien, Plan, appliquer, composer, creer_canevas, creer_carte, du_projet,
+    effacer, enregistrer, est_a_marquer, lien, marquer, plan, valeurs,
 };
 pub use livres::livres;
 pub use parametres::{Choix, Parametre, Sorte, identifiant, reporter, reprendre, verifier};

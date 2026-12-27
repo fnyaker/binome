@@ -1,0 +1,112 @@
+/* Les modèles de projet : « Nouveau projet », « Ajouter au projet » et
+ * l'aperçu du canevas (docs/modeles-de-projet.md). Jetons du thème seulement. */
+
+/* Sur l'accueil, sous le champ du nom. */
+.depart-modele { justify-self: start; margin-top: calc(-1 * var(--space-16)); }
+
+/* ---- Les deux fenêtres : modèles à gauche, cases à droite ---- */
+.modal.wide:has(.nouveau-projet) { width: min(1120px, 96vw); height: min(820px, 92vh); }
+.modal.wide:has(.nouveau-projet) > .modal-corps { overflow: hidden; padding-bottom: 0; }
+.nouveau-projet { display: flex; flex-direction: column; gap: var(--space-16); height: 100%; }
+.projet-nom-champ { flex: none; display: grid; gap: var(--space-4); color: var(--text-dim); font-size: var(--size-13); }
+.projet-nom-champ input { min-height: var(--control-h); font-size: var(--size-15); color: var(--text); }
+.projet-colonnes { flex: 1; min-height: 0; display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: var(--space-24); }
+.projet-gauche, .projet-droite { min-width: 0; }
+.nouveau-projet :is(.projet-gauche, .projet-droite) { overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--space-24); }
+/* L'anneau de focus n'est pas coupé par le bord qui défile. */
+.projet-gauche, .projet-droite { padding-inline: 3px; padding-top: 3px; }
+.projet-gauche .erreur { margin-top: var(--space-12); }
+.projet-attente { margin: 0; padding: var(--space-12); color: var(--text-dim); font-size: var(--size-13); }
+.projet-echec { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+
+.projet-modeles { display: grid; gap: var(--space-4); }
+.projet-modeles .etiquette { margin: var(--space-12) 0 0; padding: 0 var(--space-12); }
+.projet-modele {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 var(--space-12);
+  padding: var(--space-8) var(--space-12); border: 1px solid transparent; border-radius: var(--radius-cover); cursor: pointer;
+}
+.projet-modele:hover { background: var(--hover); }
+/* Choisi : le bouton rempli, le bord et le fond, jamais la couleur seule (COL-06). */
+.projet-modele:has(:checked) { background: var(--accent-wash); border-color: var(--accent-ink); }
+.projet-modele-nom { font-weight: 600; overflow-wrap: anywhere; }
+.projet-modele-detail { grid-column: 2; color: var(--text-dim); font-size: var(--size-12); overflow-wrap: anywhere; }
+
+.projet-modele:has(:checked) .projet-modele-detail { color: var(--text); }
+
+.projet-tete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: var(--control-h-small); margin-bottom: var(--space-8); }
+.projet-droite h3:not(.etiquette) { font-size: var(--size-17); }
+.projet-vierge p { max-width: 52ch; color: var(--text-dim); }
+
+/* ---- Les cases ---- */
+.projet-options, .projet-options ul { list-style: none; margin: 0; padding: 0; }
+.projet-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: var(--space-8); }
+.projet-options > li { padding: var(--space-12) var(--space-16); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-cover); }
+.projet-case { display: flex; align-items: center; gap: var(--space-8); margin: 0; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
+.projet-posee { cursor: default; }
+.projet-posee > .icone { color: var(--success); }
+.projet-posee .chip { margin-left: auto; font-weight: 500; }
+.projet-option-detail { padding-left: calc(18px + var(--space-8)); color: var(--text-dim); font-size: var(--size-12); overflow-wrap: anywhere; }
+.projet-option-detail p { margin: var(--space-2) 0 0; }
+.projet-option-detail .icone { display: inline-block; vertical-align: -3px; margin-right: var(--space-4); }
+.projet-options [role="group"] { margin: var(--space-8) 0 0 var(--space-8); padding-left: calc(var(--space-16) + 1px); border-left: 1px solid var(--line); }
+.projet-options ul > li + li { margin-top: var(--space-8); }
+.projet-options ul .projet-case { font-weight: 500; }
+.projet-encore { padding: var(--space-4) 0 0 calc(18px + var(--space-8)); }
+.projet-options .projet-encore .projet-case { font-size: var(--size-13); font-weight: 400; }
+
+/* ---- L'aperçu : le canevas et chaque sous-canevas, en petit ---- */
+.projet-apercu { margin-top: var(--space-24); }
+.projet-apercu > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-4) var(--space-12); margin-bottom: var(--space-8); }
+.projet-apercu > header p { margin: 0; color: var(--text-dim); font-size: var(--size-13); }
+.plans { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: var(--space-12); }
+.projet-apercu[aria-busy="true"] .plans { opacity: var(--disabled-opacity); }
+.plan { --haut: 150px; display: grid; grid-template-rows: auto 1fr; gap: var(--space-4); min-width: 0; margin: 0; }
+.plan:first-child { --haut: 260px; grid-column: 1 / -1; }
+.plan figcaption { color: var(--text-dim); font-size: var(--size-12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-fond {
+  display: grid; place-items: center; padding: var(--space-12);
+  background-color: var(--ground); background-image: radial-gradient(circle, var(--line) 1px, transparent 1px); background-size: 14px 14px;
+  border: 1px solid var(--line); border-radius: var(--radius-cover);
+}
+/* Le plan entier, au plus grand qui tienne dans la largeur et la hauteur. */
+.plan-feuille { position: relative; aspect-ratio: var(--ratio); width: min(100%, var(--haut) * var(--ratio)); }
+.plan-boite {
+  position: absolute; display: flex; flex-direction: column; gap: 3px; overflow: hidden; padding: 4px 5px;
+  background: var(--surface-1); border: 1px solid var(--line-strong); border-radius: var(--space-4);
+}
+.plan-boite[data-genre="note"] { border-style: dashed; }
+.plan-boite[data-genre="canevas"] { background: var(--surface-2); }
+.plan-titre { flex: none; display: flex; align-items: center; gap: 3px; min-width: 0; font-size: var(--size-11); line-height: 1.2; }
+.plan-titre > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Une note est une phrase : elle passe à la ligne. Trop petite, l'icône suffit. */
+.plan-boite { container-type: size; }
+.plan-boite[data-genre="note"] .plan-titre { align-items: flex-start; }
+.plan-boite[data-genre="note"] .plan-titre > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; }
+@container (max-width: 56px) or (max-height: 24px) { .plan-boite[data-genre] .plan-titre > span { display: none; } }
+.plan-titre .icone { color: var(--text-dim); }
+.plan-mini { flex: 1; position: relative; min-height: 0; }
+.plan-mini > span { position: absolute; min-width: 2px; min-height: 2px; background: var(--line-strong); border-radius: 1px; }
+.plan-mini > [data-genre="note"] { opacity: 0.5; }
+
+/* ---- Vue étroite : une seule colonne, qui défile d'un bloc ---- */
+:root[data-vue="etroite"] {
+  & .modal.wide:has(.nouveau-projet) { width: 100vw; height: 100dvh; }
+  & .modal.wide:has(.nouveau-projet) > .modal-corps { overflow-y: auto; }
+  & .modal.wide:has(:is(.nouveau-projet, .ajouter-au-projet)) > .modal-corps { padding-bottom: var(--space-24); }
+  & .nouveau-projet { display: block; height: auto; }
+  & .projet-colonnes { grid-template-columns: minmax(0, 1fr); margin-top: var(--space-16); }
+  & :is(.projet-gauche, .projet-droite) { overflow: visible; padding: 0; }
+  /* La liste reste courte : les cases du modèle choisi sont dessous. */
+  & .projet-modele { min-height: 44px; }
+  & .projet-modele:not(:has(:checked)) .projet-modele-detail { display: none; }
+  & .plan:first-child { --haut: 220px; }
+}
+@media (pointer: coarse) {
+  .projet-modele, .projet-options label.projet-case { gap: 0; }
+  .projet-modele { padding-block: 0; }
+  .projet-modele:has(:checked) { padding-bottom: var(--space-8); }
+  .projet-posee { gap: 15px; min-height: 44px; }
+  .projet-option-detail, .projet-encore { padding-left: 33px; }
+  .projet-options .projet-case + .projet-option-detail { margin-top: calc(-1 * var(--space-8)); }
+  .projet-modele input, .projet-options label.projet-case input { margin-left: -11px; }
+}

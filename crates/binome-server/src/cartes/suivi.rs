@@ -27,6 +27,7 @@ impl Room {
         before: &VersionVector,
         after: &VersionVector,
     ) {
+        self.connaissances.document();
         let touchees = self.read(|doc| changes::touched(doc, before, after, &|_| false));
         self.document_change(actor, &touchees);
         for (id, t) in &touchees {

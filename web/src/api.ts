@@ -56,6 +56,8 @@ export type Theme = "system" | "encre" | "papier";
 export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "network" | "flow" | "card" | "merge";
 /** Demander à chaque fois, la première fois, ou jamais. */
 export type ApprovalMode = "ask" | "first" | "auto";
+/** Une option de modèle de projet qu'un agent veut ajouter (docs/modeles-de-projet.md § 4). */
+export type ProjectOptions = "demander" | "autoriser" | "refuser";
 /** Limite d'une ressource d'un conteneur : défaut prudent, aucune, ou une
  * valeur (cœurs pour `cpus`, Mo pour `memory`). */
 export type Limit = "auto" | "none" | number;
@@ -150,6 +152,13 @@ export interface Overrides {
   cardHistory?: boolean | null;
   /** Place des versions des fichiers, en Mo (0 : ne rien garder), projet seulement. */
   codeHistory?: number | null;
+  /** Connaissances (docs/connaissances.md § 6) ; les trois premiers, projet seulement. */
+  knowledge?: "on" | "off" | null;
+  knowledgeModel?: "auto" | "off" | null;
+  knowledgeExclude?: string[] | null;
+  knowledgeCitations?: boolean | null;
+  agentMemory?: boolean | null;
+  projectOptions?: ProjectOptions | null;
   /** Minutes avant qu'un fichier réservé se libère (0 : jamais), projet seulement. */
   reserveMinutes?: number | null;
   /** Images jointes et clips, projet seulement (docs/captures.md). */
@@ -404,6 +413,18 @@ export interface Settings {
   cardHistory: boolean;
   /** Place des versions des fichiers d'un projet, en Mo ; 0 : ne rien garder (docs/code.md § 2). */
   codeHistory: number;
+  /** Recherche dans le projet ; `off` efface l'index (docs/connaissances.md § 6). */
+  knowledge: "on" | "off";
+  /** Recherche par le sens, avec le modèle installé. */
+  knowledgeModel: "auto" | "off";
+  /** Motifs jamais indexés. */
+  knowledgeExclude: string[];
+  /** Les agents citent leurs sources. */
+  knowledgeCitations: boolean;
+  /** Les agents écrivent dans la mémoire du projet. */
+  agentMemory: boolean;
+  /** Les options de modèle de projet que veulent ajouter les agents. */
+  projectOptions: ProjectOptions;
   reserveMinutes: number;
   /** Dossier des fichiers déposés ou collés, relatif au dossier de travail. */
   dropFolder: string;
@@ -528,8 +549,9 @@ export type ModelState = "absent" | "partial" | "installed" | "downloading" | "e
 export interface VoiceModel {
   id: string;
   name: string;
-  engine: "whisper" | "parakeet" | "silero";
-  usage: "transcription" | "vad";
+  engine: "whisper" | "parakeet" | "silero" | "granite";
+  /** `sens` : la recherche par le sens (docs/connaissances.md § 2). */
+  usage: "transcription" | "vad" | "sens";
   size: number;
   languages: string;
   license: string;

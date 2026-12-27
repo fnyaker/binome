@@ -29,6 +29,8 @@ futures-util.workspace = true
 [features]
 # Moteurs de transcription de la voix (voir docs/voix.md) ; sans eux, la voix
 # passe par les outils de dictée du PC.
-default = ["whisper", "parakeet"]
+default = ["whisper", "parakeet", "granite"]
 whisper = ["binome-server/whisper"]
 parakeet = ["binome-server/parakeet"]
+# La recherche par le sens (voir docs/connaissances.md).
+granite = ["binome-server/granite"]

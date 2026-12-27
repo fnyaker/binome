@@ -35,6 +35,7 @@ import { Choix, Confirmer } from "./Champs";
 import FolderPicker from "./FolderPicker";
 import FoldersSection from "./FoldersSection";
 import { OptionSelect, suivi, suivreHarness } from "./HarnessSection";
+import GarderProjet from "./GarderProjet";
 import Icone from "./Icone";
 import Ligne, { Champ, Groupe } from "./Ligne";
 import Modal from "./Modal";
@@ -488,6 +489,9 @@ export default function ProjectSettingsDialog(props: {
             </Match>
             <Match when={id === "secrets"}>
               <SecretsSection projet={{ id: props.project.id, agents: agents() }} />
+            </Match>
+            <Match when={id === "modele"}>
+              <GarderProjet projet={props.project} />
             </Match>
             <Match when={id === "apparence"}>
               <Groupe titre="Apparence">

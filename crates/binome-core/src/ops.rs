@@ -244,6 +244,15 @@ pub fn document(doc: &LoroDoc, reference: &str) -> Option<(String, String)> {
     trouve
 }
 
+/// Les ids de tous les documents, triés.
+pub fn documents(doc: &LoroDoc) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    doc.get_map(schema::DOCUMENTS)
+        .for_each(|id, _| out.push(id.to_string()));
+    out.sort();
+    out
+}
+
 /// Les éléments posés sur un canevas, sous forme d'identifiants.
 pub fn elements_of(doc: &LoroDoc, canvas: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -266,7 +275,7 @@ fn ensure_canvas(doc: &LoroDoc, id: &str) -> Result<()> {
     child_map(&doc.get_map(schema::CANVASES), id).map(|_| ())
 }
 
-fn child_map(parent: &LoroMap, id: &str) -> Result<LoroMap> {
+pub(crate) fn child_map(parent: &LoroMap, id: &str) -> Result<LoroMap> {
     match parent.get(id) {
         Some(ValueOrContainer::Container(c)) => c
             .into_map()
@@ -275,7 +284,7 @@ fn child_map(parent: &LoroMap, id: &str) -> Result<LoroMap> {
     }
 }
 
-fn string_of(map: &LoroMap, key: &str) -> Option<String> {
+pub(crate) fn string_of(map: &LoroMap, key: &str) -> Option<String> {
     match map.get(key) {
         Some(ValueOrContainer::Value(LoroValue::String(s))) => Some(s.to_string()),
         _ => None,
@@ -495,5 +504,18 @@ mod tests {
         let id = create_note(&doc, schema::ROOT_CANVAS, 0.0, 0.0, "x").unwrap();
         element(&doc, &id).unwrap().insert("x", 7_i64).unwrap();
         assert_eq!(element_info(&doc, &id).unwrap().x, 7.0);
+    }
+
+    #[test]
+    fn every_document_is_listed() {
+        let doc = LoroDoc::new();
+        init_project(&doc, "p").unwrap();
+        assert!(documents(&doc).is_empty());
+        let s = create_section(&doc, "S", 0.0).unwrap();
+        let mut ids: Vec<String> = (0..2)
+            .map(|_| create_document(&doc, &s, "D", "c").unwrap())
+            .collect();
+        ids.sort();
+        assert_eq!(documents(&doc), ids);
     }
 }

@@ -1,0 +1,169 @@
+{
+  "id": "jeu-video",
+  "nom": "Jeu vidéo",
+  "version": 1,
+  "description": "Un jeu, de l'idée à la partie : règles, niveaux, code et réglages.",
+  "contenu": {
+    "notes": ["À écrire en premier : le jeu en une phrase, ce que fait le joueur, et pourquoi il recommence."],
+    "cartes": [{ "modele": "kanban", "titre": "Tâches" }]
+  },
+  "options": [
+    {
+      "id": "conception",
+      "nom": "Conception",
+      "description": "Les idées à trier, la boucle de jeu, les règles et la montée en difficulté des niveaux.",
+      "coche": true,
+      "contenu": {
+        "canevas": [
+          {
+            "nom": "Conception",
+            "contenu": {
+              "notes": [
+                "Note tout en vrac dans Idées, garde le meilleur, puis écris les règles : l'agent code d'après elles. Les niveaux sont des exemples."
+              ],
+              "cartes": [
+                { "modele": "idees", "titre": "Idées" },
+                {
+                  "modele": "diagramme",
+                  "titre": "Boucle de jeu",
+                  "etat": {
+                    "source": "flowchart LR\n  Explorer --> Affronter\n  Affronter --> Gagner[Gagner une récompense]\n  Gagner --> Progresser\n  Progresser --> Explorer\n"
+                  }
+                },
+                {
+                  "modele": "tableau",
+                  "titre": "Règles",
+                  "parametres": { "colonnes": [{ "nom": "Règle" }, { "nom": "Détail" }, { "nom": "Testée", "sorte": "case" }] }
+                },
+                {
+                  "modele": "tableau",
+                  "titre": "Niveaux",
+                  "parametres": {
+                    "colonnes": [{ "nom": "Niveau" }, { "nom": "Ce qu'on y apprend" }, { "nom": "Difficulté", "sorte": "nombre" }],
+                    "publie": "projet/niveaux"
+                  },
+                  "etat": {
+                    "ligne:1": {
+                      "ordre": 1,
+                      "valeurs": { "niveau": "Niveau 1", "ce-qu-on-y-apprend": "Se déplacer", "difficulte": 1 }
+                    },
+                    "ligne:2": {
+                      "ordre": 2,
+                      "valeurs": { "niveau": "Niveau 2", "ce-qu-on-y-apprend": "Éviter un danger", "difficulte": 2 }
+                    },
+                    "ligne:3": {
+                      "ordre": 3,
+                      "valeurs": { "niveau": "Niveau 3", "ce-qu-on-y-apprend": "Combiner les deux", "difficulte": 4 }
+                    }
+                  }
+                },
+                {
+                  "modele": "graphique",
+                  "titre": "Montée en difficulté",
+                  "parametres": { "forme": "barres", "ecoute": "projet/niveaux", "series": "Difficulté" }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "code",
+      "nom": "Code et aperçu",
+      "description": "Le code du jeu, et le jeu à essayer à côté.",
+      "coche": true,
+      "contenu": {
+        "canevas": [
+          {
+            "nom": "Développement",
+            "contenu": {
+              "notes": [
+                "Demande une première version jouable, même laide. Le jeu demande une recette pour se lancer : la carte en propose une."
+              ],
+              "cartes": [{ "modele": "code", "titre": "Code" }, { "modele": "apercu", "titre": "Le jeu" }]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "graphismes",
+      "nom": "Graphismes et sons",
+      "description": "L'inventaire des images et des sons, avec leur licence, et de quoi les ouvrir.",
+      "coche": false,
+      "contenu": {
+        "canevas": [
+          {
+            "nom": "Graphismes et sons",
+            "contenu": {
+              "notes": [
+                "Dépose une image ou un son dans le canevas pour l'ouvrir. Note d'où il vient : une licence oubliée bloque une sortie."
+              ],
+              "cartes": [
+                {
+                  "modele": "tableau",
+                  "titre": "Ressources",
+                  "parametres": {
+                    "colonnes": [
+                      { "nom": "Nom" },
+                      { "nom": "Sorte" },
+                      { "nom": "Fichier" },
+                      { "nom": "Origine et licence" },
+                      { "nom": "Prête", "sorte": "case" }
+                    ]
+                  }
+                },
+                { "modele": "fichier", "titre": "Image ou son à examiner" }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "equilibrage",
+      "nom": "Équilibrage",
+      "description": "Les valeurs du jeu comparées d'un coup d'œil, et les résultats de parties simulées.",
+      "coche": false,
+      "contenu": {
+        "canevas": [
+          {
+            "nom": "Équilibrage",
+            "contenu": {
+              "notes": [
+                "Remplace les exemples : la comparaison suit. Demande à l'agent de simuler 1000 parties et de publier le bilan sur projet/parties."
+              ],
+              "cartes": [
+                {
+                  "modele": "tableau",
+                  "titre": "Valeurs",
+                  "parametres": {
+                    "colonnes": [
+                      { "nom": "Élément" },
+                      { "nom": "Coût", "sorte": "nombre" },
+                      { "nom": "Force", "sorte": "nombre" },
+                      { "nom": "Portée", "sorte": "nombre" }
+                    ],
+                    "publie": "projet/equilibrage"
+                  },
+                  "etat": {
+                    "ligne:1": { "ordre": 1, "valeurs": { "element": "Épée", "cout": 10, "force": 8, "portee": 1 } },
+                    "ligne:2": { "ordre": 2, "valeurs": { "element": "Arc", "cout": 15, "force": 5, "portee": 6 } },
+                    "ligne:3": { "ordre": 3, "valeurs": { "element": "Bouclier", "cout": 12, "force": 2, "portee": 1 } }
+                  }
+                },
+                {
+                  "modele": "graphique",
+                  "titre": "Comparaison",
+                  "parametres": { "forme": "barres", "ecoute": "projet/equilibrage" }
+                },
+                { "modele": "graphique", "titre": "Parties simulées", "parametres": { "ecoute": "projet/parties" } }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

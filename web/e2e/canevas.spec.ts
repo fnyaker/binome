@@ -21,9 +21,12 @@ async function nouveauProjet(page: Page, nom: string) {
 
 /** L'agent (faux harness) appelle un outil MCP, et sa réponse arrive au fil. */
 async function outil(page: Page, nom: string, args: unknown, reponse: string | RegExp) {
+  // Une réponse d'avant peut dire la même chose : c'est la nouvelle qui compte.
+  const reponses = page.getByRole("log").locator('article[data-author-kind="agent"]');
+  const avant = await reponses.count();
   await page.locator('textarea[aria-label="Message"]').fill(`outil:json ${nom} ${JSON.stringify(args)}`);
   await page.locator('button[aria-label="Envoyer"]').click();
-  await expect(page.getByRole("log").getByText(reponse).last()).toBeVisible();
+  await expect(reponses.nth(avant).getByText(reponse)).toBeVisible();
 }
 
 async function poserModele(page: Page, nom: string) {
@@ -449,7 +452,7 @@ test("la barre tient sur une ligne et les commandes dans la vue, à toute largeu
     .getByLabel("Nom du sous-canevas")
     .fill("Un nom de sous-canevas vraiment très long");
   await page.locator(".element.portal").getByRole("button", { name: "Entrer" }).click();
-  for (const largeur of [360, 500, 700, 800, 900, 1024, 1100, 1280, 1440, 1600]) {
+  for (const largeur of [360, 500, 700, 800, 900, 1024, 1060, 1100, 1240, 1280, 1440, 1600, 1702]) {
     await page.setViewportSize({ width: largeur, height: 800 });
     if (largeur <= 760) await page.getByRole("tab", { name: "Canevas" }).click();
     await expect(page.locator(".canevas-barre")).toBeVisible();

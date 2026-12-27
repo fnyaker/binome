@@ -1,0 +1,12 @@
+{
+  "id": "connaissances",
+  "nom": "Connaissances",
+  "version": 1,
+  "description": "Retrouver en une question ce que contient le projet (fichiers, cartes, documents, messages), avec la source ; et la mémoire commune du projet.",
+  "aide": "Elle est à l'humain : il y cherche dans tout le projet, ouvre les sources et tient la mémoire du projet. Toi, sers-toi des outils chercher, lire_source, retenir et oublier. Une seule suffit par projet.",
+  "largeur": 520,
+  "hauteur": 560,
+  "manifeste": {
+    "connaissances": true
+  }
+}

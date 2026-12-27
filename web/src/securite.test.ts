@@ -92,6 +92,9 @@ describe("approbations et limites", () => {
     expect(permissionLabel("flow")).toBe("Flux créé par un agent");
     expect(permissionLabel("card")).toBe("Écriture d'une carte");
     expect(permissionLabel("merge")).toBe("Travail d'un agent à reprendre");
+    expect(permissionLabel("projectOptions")).toBe("Option ajoutée au projet");
+    // D'un moteur plus récent : la demande s'affiche quand même.
+    expect(permissionLabel("inconnue")).toBe("Demande d'un agent");
     expect(permissionLabel(undefined)).toBe("Autorisation du harness");
   });
 

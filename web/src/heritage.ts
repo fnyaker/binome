@@ -2,7 +2,7 @@
 // remplace ou hérite, l'agent la remplace ou hérite du projet. Miroir de
 // `binome_store::heritage` (voir docs/securite.md).
 
-import type { ApprovalKind, ApprovalMode, Overrides, ProjectAgent, ProjectInfo, ProjectSettingsBody, Secours, Settings } from "./api";
+import type { ApprovalKind, ApprovalMode, Overrides, ProjectAgent, ProjectInfo, ProjectOptions, ProjectSettingsBody, Secours, Settings } from "./api";
 import { MODES_RESEAU_CARTES } from "./cartes/droits";
 import type { Budget } from "./equipe";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "./reseau";
@@ -57,6 +57,12 @@ export type Cle =
   | "codeHistory"
   | "reserveMinutes"
   | "dropFolder"
+  | "knowledge"
+  | "knowledgeModel"
+  | "knowledgeExclude"
+  | "knowledgeCitations"
+  | "agentMemory"
+  | "projectOptions"
   | "backupEvery"
   | "backupFiles"
   | "imageMaxMb"
@@ -86,9 +92,10 @@ export interface Reglage {
    * cocher, domaines à saisir, nombre qu'on laisse vide pour hériter
    * (`facultatif`), case à cocher, modèle de la voix ou condenseur (la liste
    * vient du moteur), texte libre (vérifié par le moteur), durée gardée en
-   * millisecondes et montrée en secondes (`secondes`), long texte que
-   * Binome fournit d'office (`consigne`), liste de modèles (`secours`), ou plafonds de dépense (`budget`). */
-  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte" | "secondes" | "consigne" | "secours" | "budget";
+   * millisecondes et montrée en secondes (`secondes`), long texte que Binome
+   * fournit d'office (`consigne`), ou motifs de fichiers, un par ligne (`motifs`),
+   * liste de modèles (`secours`), ou plafonds de dépense (`budget`). */
+  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte" | "secondes" | "consigne" | "motifs" | "secours" | "budget";
   choix?: { valeur: string; libelle: string }[];
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
@@ -98,6 +105,12 @@ export const MODES_APPROBATION: { valeur: ApprovalMode; libelle: string }[] = [
   { valeur: "ask", libelle: "demander à chaque fois" },
   { valeur: "first", libelle: "demander la première fois" },
   { valeur: "auto", libelle: "automatique" },
+];
+
+export const MODES_OPTIONS: { valeur: ProjectOptions; libelle: string }[] = [
+  { valeur: "demander", libelle: "demander à chaque fois" },
+  { valeur: "autoriser", libelle: "automatique" },
+  { valeur: "refuser", libelle: "refuser" },
 ];
 
 export const MOTEURS_VOIX = [
@@ -134,6 +147,16 @@ export const LANGUES = [
   { valeur: "ar", libelle: "arabe" },
   { valeur: "zh", libelle: "chinois" },
   { valeur: "ja", libelle: "japonais" },
+];
+
+export const RECHERCHES = [
+  { valeur: "on", libelle: "allumée" },
+  { valeur: "off", libelle: "éteinte, index effacé" },
+];
+
+export const RECHERCHES_PAR_LE_SENS = [
+  { valeur: "auto", libelle: "avec le modèle installé" },
+  { valeur: "off", libelle: "éteinte, par mots seulement" },
 ];
 
 /** Quand partent les tests complets d'une version montrée (docs/apercu.md § 6). */
@@ -179,6 +202,7 @@ export const REGLAGES: Reglage[] = [
   ...APPROBATIONS.map(
     (a): Reglage => ({ cle: `approvals.${a.kind}`, libelle: a.libelle, agent: true, sorte: "choix", choix: MODES_APPROBATION }),
   ),
+  { cle: "projectOptions", libelle: "Approbation : options ajoutées au projet", agent: true, sorte: "choix", choix: MODES_OPTIONS },
   { cle: "network", libelle: "Réseau des conteneurs", agent: true, sorte: "choix", choix: MODES_RESEAU },
   { cle: "networkLists", libelle: "Réseau : listes cochées", agent: true, sorte: "listes" },
   { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
@@ -205,6 +229,12 @@ export const REGLAGES: Reglage[] = [
   { cle: "codeHistory", libelle: "Versions des fichiers : place gardée (Mo)", agent: false, sorte: "nombre", min: 0 },
   // C'est l'humain qui dépose (docs/cartes.md § 14).
   { cle: "dropFolder", libelle: "Dossier des fichiers déposés", agent: false, sorte: "texte" },
+  // L'index est celui du projet ; ce qu'un agent en fait se règle pour lui (docs/connaissances.md).
+  { cle: "knowledge", libelle: "Recherche dans le projet", agent: false, sorte: "choix", choix: RECHERCHES },
+  { cle: "knowledgeModel", libelle: "Recherche par le sens", agent: false, sorte: "choix", choix: RECHERCHES_PAR_LE_SENS },
+  { cle: "knowledgeExclude", libelle: "Dossiers et motifs écartés de la recherche", agent: false, sorte: "motifs" },
+  { cle: "knowledgeCitations", libelle: "Citer les sources", agent: true, sorte: "case" },
+  { cle: "agentMemory", libelle: "Mémoire écrite par les agents", agent: true, sorte: "case" },
   // Les sauvegardes sont celles du projet (docs/sauvegardes.md).
   { cle: "backupEvery", libelle: "Sauvegarde automatique toutes les (heures)", agent: false, sorte: "nombre", min: 0 },
   { cle: "backupFiles", libelle: "Sauvegarder les fichiers du projet", agent: false, sorte: "case" },
@@ -246,9 +276,10 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   { titre: "Quand un agent tombe en panne", cles: ["harnessRestarts", "modelFallback", "fallbackReturn"] },
   { titre: "Coûts", cles: ["budget", "economyAt", "economyResume"] },
   { titre: "Conteneurs", cles: ["containers", "cpus", "memory"] },
-  { titre: "Approbations", prefixe: "Approbation : ", cles: APPROBATIONS.map((a): Cle => `approvals.${a.kind}`) },
+  { titre: "Approbations", prefixe: "Approbation : ", cles: [...APPROBATIONS.map((a): Cle => `approvals.${a.kind}`), "projectOptions"] },
   { titre: "Réseau", prefixe: "Réseau : ", cles: ["network", "networkLists", "networkAllow", "networkBlock", "browser"] },
   { titre: "Cartes et fichiers", cles: ["cardNetwork", "cardHistory", "codeHistory", "busRate", "dropFolder"] },
+  { titre: "Connaissances", cles: ["knowledge", "knowledgeModel", "knowledgeExclude", "knowledgeCitations", "agentMemory"] },
   { titre: "Dicter", prefixe: "Voix : ", cles: ["voiceEngine", "voiceModel", "voiceLanguage", "voiceAutoSend"] },
   {
     titre: "Converser",
@@ -391,6 +422,12 @@ const CHAMPS = [
   "codeHistory",
   "reserveMinutes",
   "dropFolder",
+  "knowledge",
+  "knowledgeModel",
+  "knowledgeExclude",
+  "knowledgeCitations",
+  "agentMemory",
+  "projectOptions",
   "backupEvery",
   "backupFiles",
   "imageMaxMb",

@@ -29,6 +29,8 @@ mod reseau;
 mod code;
 #[path = "chat/coffre.rs"]
 mod coffre;
+#[path = "chat/connaissances.rs"]
+mod connaissances;
 #[path = "chat/connexion.rs"]
 mod connexion;
 #[path = "chat/copies.rs"]
@@ -72,6 +74,8 @@ mod navigateur;
 mod notifier;
 #[path = "chat/pannes.rs"]
 mod pannes;
+#[path = "chat/projets.rs"]
+mod projets;
 #[path = "chat/recettes.rs"]
 mod recettes;
 #[path = "chat/reserves.rs"]
@@ -2398,6 +2402,10 @@ async fn the_mcp_server_speaks_json_rpc() {
             "montrer_fichier",
             "annotations",
             "repondre_annotation",
+            "chercher",
+            "lire_source",
+            "retenir",
+            "oublier",
             "commiter",
             "pousser",
             "lister_flux",
@@ -2407,6 +2415,8 @@ async fn the_mcp_server_speaks_json_rpc() {
             "arreter_execution",
             "creer_flux",
             "modifier_flux",
+            "lister_options",
+            "appliquer_option",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -3587,6 +3597,10 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "montrer_fichier",
             "annotations",
             "repondre_annotation",
+            "chercher",
+            "lire_source",
+            "retenir",
+            "oublier",
             "commiter",
             "pousser",
             "lister_flux",
@@ -3596,6 +3610,8 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "arreter_execution",
             "creer_flux",
             "modifier_flux",
+            "lister_options",
+            "appliquer_option",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -4485,7 +4501,7 @@ async fn a_mission_wakes_the_subagent_in_a_private_channel() {
         prompts[0]
     );
     assert!(
-        prompts[0].ends_with(
+        prompts[0].contains(
             " Tu es un sous-agent créé par Chef à partir de « Ouvrier » : ta mission arrive dans un canal privé avec Chef, à qui tu rends compte. Tu ne peux pas créer de sous-agents."
         ),
         "{}",
@@ -4676,6 +4692,10 @@ async fn the_tool_list_depends_on_the_role() {
         "montrer_fichier",
         "annotations",
         "repondre_annotation",
+        "chercher",
+        "lire_source",
+        "retenir",
+        "oublier",
         "commiter",
         "pousser",
         "lister_flux",
@@ -4685,6 +4705,8 @@ async fn the_tool_list_depends_on_the_role() {
         "arreter_execution",
         "creer_flux",
         "modifier_flux",
+        "lister_options",
+        "appliquer_option",
     ];
     let mut ordinary = common.to_vec();
     ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);
@@ -4768,7 +4790,7 @@ async fn the_agent_list_shows_who_is_duplicable_and_who_is_a_subagent() {
     let copy = e.agents_now()[3]["id"].as_str().unwrap().to_string();
     let seen = e.ok(&copy, "lister_agents", json!({})).await;
     assert!(
-        seen.ends_with(
+        seen.contains(
             "- Copie : harness opencode, fort — sous-agent de Chef (copie de Ouvrier) (toi)"
         ),
         "{seen}"
@@ -4995,14 +5017,14 @@ async fn the_first_prompt_tells_each_agent_its_role() {
         "{chef}"
     );
     assert!(
-        chef.ends_with(
+        chef.contains(
             " Tu peux créer jusqu'à 10 sous-agents à partir des agents dupliquables (Ouvrier) avec creer_sous_agent (donne-lui une mission : elle arrive dans un canal privé entre vous) et les arrêter avec tuer_sous_agent quand ils ont fini ; observer_element avec l'action sous_agent en envoie un quand l'humain a fini de modifier ce que tu observes."
         ),
         "{chef}"
     );
     let worker = e.prompts_of("Ouvrier")[0][0].clone();
     assert!(
-        worker.ends_with(
+        worker.contains(
             " Tu es dupliquable : d'autres agents peuvent créer des copies de toi. Tu ne peux pas créer de sous-agents."
         ),
         "{worker}"
@@ -5021,7 +5043,7 @@ async fn the_first_prompt_tells_each_agent_its_role() {
     c.expect("Assistant", is_message("Assistant", "done")).await;
     let first = e.prompts_of("Assistant")[0][0].clone();
     assert!(
-        first.ends_with(
+        first.contains(
             "n'écris pas dans ceux qu'un autre a réservés. Pour garder ou publier du code avec Git, sers-toi de commiter et de pousser, qui demandent l'accord de l'humain, jamais de git commit ni de git push."
         ),
         "{first}"
@@ -5379,7 +5401,7 @@ async fn on_the_pc_the_instruction_only_gives_the_paths() {
     c.expect("réponse", is_message("Assistant", "done")).await;
     let instruction = &e.prompts_of("Assistant")[0][0];
     assert!(
-        instruction.ends_with(&format!(
+        instruction.contains(&format!(
             " L'humain te confie aussi ces dossiers de son PC : {} (lecture seule), {} (lecture et écriture). Tu tournes sur le PC, sans conteneur : ces droits ne sont pas imposés, respecte-les. lister_dossiers les rappelle.",
             docs.display(),
             code.display()

@@ -107,6 +107,10 @@ Hugging Face (l'empreinte LFS est le SHA-256 du fichier) :
 | Whisper tiny, q5_1 (`whisper-tiny`) | `whisper` | 32 Mo | une centaine | MIT | pour essayer ; sert au test lent |
 | Silero VAD v6.2 (`silero-vad`) | `silero` (détection de la parole) | 0,9 Mo | toutes | MIT | repère la parole mieux que l'énergie seule |
 
+Le même catalogue porte un modèle qui n'a rien à voir avec la voix : Granite Embedding 97M multilingue R2
+(`granite-embedding-97m-r2`, moteur `granite`, usage `sens`, 220 Mo, Apache-2.0), pour la recherche par le sens
+([connaissances.md](connaissances.md)). Il s'installe et se retire de même ; il ne se choisit ni pour dicter, ni pour lire.
+
 Parakeet prend `encoder-model.int8.onnx`, `decoder_joint-model.int8.onnx` et
 `vocab.txt` (révision `2b137cc` de `istupakov/parakeet-tdt-0.6b-v3-onnx`).
 Whisper et Silero sont au format ggml de whisper.cpp (révisions `5359861` de
@@ -178,7 +182,7 @@ type Voix = {
   settings: { engine: "binome" | "tool" | "off"; model: string; language: string; autoSend: boolean; shortcut: string };
   tools: { id: string; name: string; path: string; version: string | null; working: boolean;
            service: "active" | "inactive" | null; shortcut: string | null; controllable: boolean }[];
-  models: { id: string; name: string; engine: "whisper" | "parakeet" | "silero"; usage: "transcription" | "vad";
+  models: { id: string; name: string; engine: "whisper" | "parakeet" | "silero" | "granite"; usage: "transcription" | "vad" | "sens";
             size: number; languages: string; license: string; why: string; source: string | null;
             state: "absent" | "partial" | "installed" | "downloading" | "error";
             received: number; message: string | null; usable: boolean; reason: string | null; removable: boolean }[];

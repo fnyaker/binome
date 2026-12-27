@@ -77,6 +77,8 @@ pub struct Room {
     pub(crate) depot: crate::depot::Depot,
     /// Les documents de bureau convertis en PDF (voir `docs/fichier.md` § 5).
     pub(crate) documents: crate::documents::Documents,
+    /// L'index du projet (voir `docs/connaissances.md`).
+    pub(crate) connaissances: crate::connaissances::Connaissances,
 }
 
 /// La version du document, telle que Loro la lit dans le navigateur.
@@ -121,6 +123,7 @@ impl Room {
         agents: &Agents,
         mcp: Arc<McpLauncher>,
         coffre: Arc<Coffre>,
+        sens: Arc<crate::connaissances::sens::MoteurSens>,
     ) -> anyhow::Result<Arc<Self>> {
         let lecture_seule = store.project(id)?.read_only;
         let doc = store.load_doc(id)?;
@@ -157,11 +160,13 @@ impl Room {
             essais: Default::default(),
             depot: Default::default(),
             documents: Default::default(),
+            connaissances: crate::connaissances::Connaissances::new(sens),
         });
         room.regler_fichiers();
         room.regler_code();
         room.retenir_les_taches();
         room.reprendre_les_flux();
+        room.connaissances.demarrer(&room);
         room.reprendre_les_tournois();
         Ok(room)
     }
@@ -227,6 +232,17 @@ impl Room {
         summary: &str,
         f: impl FnOnce(&LoroDoc) -> Result<T, CoreError>,
     ) -> anyhow::Result<T> {
+        self.edit_entre(actor, summary, f).map(|(out, ..)| out)
+    }
+
+    /// Comme [`Room::edit`], avec les versions du document avant et après : de
+    /// quoi annuler ce changement seul.
+    pub(crate) fn edit_entre<T>(
+        &self,
+        actor: &Actor,
+        summary: &str,
+        f: impl FnOnce(&LoroDoc) -> Result<T, CoreError>,
+    ) -> anyhow::Result<(T, Vec<Version>, Vec<Version>)> {
         self.modifiable()?;
         let (out, update, before, after, avant, apres) = {
             let doc = self.doc.lock().unwrap();
@@ -254,14 +270,14 @@ impl Room {
                 &ServerMsg::Ecriture {
                     actor: actor.clone(),
                     summary: summary.to_string(),
-                    avant,
-                    apres,
+                    avant: avant.clone(),
+                    apres: apres.clone(),
                 },
             );
         }
         self.schedule_pending();
         self.cards_changed(actor, &before, &after);
-        Ok(out)
+        Ok((out, avant, apres))
     }
 
     /// Le journal du projet (points de notification).
@@ -334,6 +350,7 @@ impl Room {
             self.closed.store(true, Ordering::Release);
         }
         self.arreter_les_flux();
+        self.connaissances.fermer();
         self.chat.shutdown();
         self.arreter_recettes();
         self.fermer_navigateurs();

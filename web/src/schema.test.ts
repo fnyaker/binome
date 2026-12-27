@@ -398,3 +398,23 @@ describe("sousCanevas et contenuDe", () => {
     expect([S.ROOT_CANVAS, a, b, c].map((id) => S.contenuDe(p(), id))).toEqual([5, 3, 0, 1]);
   });
 });
+
+describe("la mémoire du projet", () => {
+  const note = { titre: "Port", texte: "Le 8080.", auteur: "Ada", quand: "2026-12-26T10:00:00Z", epingle: false };
+  it("écrit, corrige, oublie et remet une note", () => {
+    const doc = new LoroDoc();
+    const lue = () => (doc.toJSON() as S.ProjectJSON).memoire;
+    S.ecrireNote(doc, "a", note);
+    S.ecrireNote(doc, "b", { ...note, titre: "Autre" });
+    expect(lue()).toEqual({ a: note, b: { ...note, titre: "Autre" } });
+    const contenant = doc.getMap("memoire").get("a") as LoroMap;
+    S.ecrireNote(doc, "a", { ...note, texte: "Le 9090.", epingle: true });
+    expect(lue()!.a).toEqual({ ...note, texte: "Le 9090.", epingle: true });
+    // La même note, corrigée sur place : deux corrections à la fois se fusionnent.
+    expect((doc.getMap("memoire").get("a") as LoroMap).id).toBe(contenant.id);
+    S.oublierNote(doc, "a");
+    expect(Object.keys(lue()!)).toEqual(["b"]);
+    S.ecrireNote(doc, "a", note);
+    expect(lue()!.a).toEqual(note);
+  });
+});

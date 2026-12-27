@@ -64,18 +64,36 @@ enum Command {
         #[arg(long)]
         token: String,
     },
+    /// Lit le texte d'un PDF, de l'entrée vers la sortie, dans un processus à
+    /// part : un fichier piégé n'arrête que lui.
+    #[command(hide = true)]
+    TextePdf,
     /// Prend une image de l'écran et la joint au message en cours du projet
     /// ouvert, sans l'envoyer. À lier à un raccourci du bureau.
     Capture(capture::Options),
 }
 
+fn main() -> anyhow::Result<()> {
+    // Le modèle de sens (candle) partage ses calculs entre des fils à lui, un
+    // seul texte à la fois ; Binome calcule déjà plusieurs textes de front, et
+    // va deux fois plus vite sans eux. Seule cette variable les écarte.
+    if std::env::var_os("CANDLE_NUM_THREADS").is_none() {
+        // SAFETY: le programme commence, aucun autre fil ne lit l'environnement.
+        unsafe { std::env::set_var("CANDLE_NUM_THREADS", "1") };
+    }
+    lancer()
+}
+
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
+async fn lancer() -> anyhow::Result<()> {
     let args = Args::parse();
     if let Some(Command::Mcp { url, token }) = args.command {
         // Pas de journal : la sortie standard est réservée au JSON-RPC.
         let input = tokio::io::BufReader::new(tokio::io::stdin());
         return binome_server::mcp_bridge(input, tokio::io::stdout(), &url, &token).await;
+    }
+    if let Some(Command::TextePdf) = args.command {
+        return binome_server::texte_pdf();
     }
     let data = args.data.map_or_else(projets_par_defaut, Ok)?;
     if let Some(Command::Capture(options)) = args.command {

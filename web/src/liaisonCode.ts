@@ -5,6 +5,7 @@
 import { createSignal } from "solid-js";
 
 import type { ContextItem } from "./chat";
+import type { Cible } from "./connaissances";
 import type { Endroit } from "./fichier";
 import type { ProjectSync } from "./sync";
 
@@ -32,6 +33,8 @@ interface Branches {
   sansHistorique: () => boolean;
   /** Montre un fichier dans sa carte Fichier ; il n'en a pas : elle se pose. */
   enCarte: (chemin: string, endroit?: Endroit) => void;
+  /** Va à une carte, un document ou un message du projet. */
+  aller: (c: Exclude<Cible, { t: "fichier" }>) => void;
   /** Ouvre un fichier dans la carte de ce modèle livré, posée près de `pres`. */
   modele: (id: string, chemin: string, pres?: string) => Promise<void>;
   /** Ce projet donne sa copie à chaque agent (docs/copies.md). */
@@ -50,6 +53,7 @@ export interface DemandeFichier {
 function creerLiaison() {
   const [demande, setDemande] = createSignal<DemandeCode | null>(null);
   const [demandeFichier, setDemandeFichier] = createSignal<DemandeFichier | null>(null);
+  const [aChercher, setAChercher] = createSignal<string | null>(null);
   let branches: Branches | null = null;
   return {
     demande,
@@ -58,12 +62,16 @@ function creerLiaison() {
     demandeFichier,
     montrerFichier: (carte: string, endroit: Endroit) =>
       setDemandeFichier((d) => ({ n: (d?.n ?? 0) + 1, carte, endroit })),
+    /** La carte Connaissances dont le champ attend la main ; `null` : aucune. */
+    aChercher,
+    chercherDans: (carte: string | null) => setAChercher(carte),
     brancher(b: Branches) {
       branches = b;
     },
     ouvrir: (chemin: string, lignes?: Plage) => branches?.ouvrir(chemin, lignes),
     citer: (item: ContextItem, images: File[] = []) => branches?.citer(item, images),
     enCarte: (chemin: string, endroit?: Endroit) => branches?.enCarte(chemin, endroit),
+    aller: (c: Exclude<Cible, { t: "fichier" }>) => branches?.aller(c),
     modele: (id: string, chemin: string, pres?: string) => branches?.modele(id, chemin, pres),
     parler: () => branches?.parler(),
     sansHistorique: () => branches?.sansHistorique() ?? false,

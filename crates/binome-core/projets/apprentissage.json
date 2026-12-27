@@ -1,0 +1,181 @@
+{
+  "id": "apprentissage",
+  "nom": "Apprentissage",
+  "version": 1,
+  "description": "Apprendre à ton rythme, avec un agent qui explique, fait travailler et retrouve tes cours.",
+  "contenu": {
+    "notes": ["À écrire en premier : ce que tu veux savoir faire, pour quand, et le temps que tu as chaque semaine."],
+    "cartes": [{ "modele": "connaissances", "titre": "Chercher dans mes cours" }]
+  },
+  "options": [
+    {
+      "id": "plan",
+      "nom": "Plan et suivi",
+      "description": "Les notions à acquérir, le temps prévu et le temps passé.",
+      "coche": true,
+      "contenu": {
+        "canevas": [
+          {
+            "nom": "Plan et suivi",
+            "contenu": {
+              "notes": [
+                "Demande à l'agent de découper ton but en notions. Glisse une notion dans « À m'expliquer » : il te l'explique."
+              ],
+              "cartes": [
+                {
+                  "modele": "kanban",
+                  "titre": "Notions",
+                  "parametres": {
+                    "colonnes": [
+                      { "nom": "À apprendre" },
+                      { "nom": "À m'expliquer", "regle": "agent" },
+                      { "nom": "À revoir" },
+                      { "nom": "Acquis" }
+                    ]
+                  }
+                },
+                {
+                  "modele": "tableau",
+                  "titre": "Semaines",
+                  "parametres": {
+                    "colonnes": [
+                      { "nom": "Semaine" },
+                      { "nom": "Au programme" },
+                      { "nom": "Prévu (min)", "sorte": "nombre" },
+                      { "nom": "Fait (min)", "sorte": "nombre" }
+                    ],
+                    "publie": "projet/semaines"
+                  },
+                  "etat": {
+                    "ligne:1": {
+                      "ordre": 1,
+                      "valeurs": { "semaine": "Semaine 1", "au-programme": "", "prevu-min": 120, "fait-min": 0 }
+                    },
+                    "ligne:2": {
+                      "ordre": 2,
+                      "valeurs": { "semaine": "Semaine 2", "au-programme": "", "prevu-min": 120, "fait-min": 0 }
+                    },
+                    "ligne:3": {
+                      "ordre": 3,
+                      "valeurs": { "semaine": "Semaine 3", "au-programme": "", "prevu-min": 120, "fait-min": 0 }
+                    },
+                    "ligne:4": {
+                      "ordre": 4,
+                      "valeurs": { "semaine": "Semaine 4", "au-programme": "", "prevu-min": 120, "fait-min": 0 }
+                    }
+                  }
+                },
+                {
+                  "modele": "graphique",
+                  "titre": "Temps prévu et passé",
+                  "parametres": {
+                    "forme": "barres",
+                    "ecoute": "projet/semaines",
+                    "series": "Prévu (min), Fait (min)",
+                    "unite": "min"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "mathematiques",
+      "nom": "Mathématiques",
+      "description": "Des exercices suivis, un cours ouvert à côté et des fonctions tracées.",
+      "coche": false,
+      "contenu": {
+        "canevas": [
+          {
+            "nom": "Mathématiques",
+            "contenu": {
+              "notes": [
+                "Demande trois exercices sur une notion, ou une fonction tracée sur projet/maths/trace. Note l'erreur à retenir."
+              ],
+              "cartes": [
+                {
+                  "modele": "tableau",
+                  "titre": "Exercices",
+                  "parametres": {
+                    "colonnes": [
+                      { "nom": "Exercice" },
+                      { "nom": "Notion" },
+                      { "nom": "Réussi", "sorte": "case" },
+                      { "nom": "Erreur à retenir" }
+                    ]
+                  }
+                },
+                {
+                  "modele": "graphique",
+                  "titre": "Tracé",
+                  "parametres": { "forme": "courbe", "ecoute": "projet/maths/trace" }
+                },
+                { "modele": "fichier", "titre": "Cours ou énoncé" }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "langue",
+      "nom": "Langue vivante",
+      "description": "Le vocabulaire et les fautes à ne plus faire, remplis au fil des conversations.",
+      "coche": false,
+      "contenu": {
+        "canevas": [
+          {
+            "nom": "Langue vivante",
+            "contenu": {
+              "notes": [
+                "Parle ou écris à l'agent dans la langue, et demande-lui de ranger ici les mots nouveaux et tes fautes."
+              ],
+              "cartes": [
+                {
+                  "modele": "tableau",
+                  "titre": "Vocabulaire",
+                  "parametres": {
+                    "colonnes": [{ "nom": "Mot" }, { "nom": "Traduction" }, { "nom": "Exemple" }, { "nom": "Su", "sorte": "case" }]
+                  }
+                },
+                {
+                  "modele": "tableau",
+                  "titre": "Fautes à ne plus faire",
+                  "parametres": { "colonnes": [{ "nom": "Ce que j'ai dit" }, { "nom": "Ce qu'il faut dire" }, { "nom": "Règle" }] }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "programmation",
+      "nom": "Programmation",
+      "description": "Des exercices à coder soi-même, relus par l'agent.",
+      "coche": false,
+      "contenu": {
+        "canevas": [
+          {
+            "nom": "Programmation",
+            "contenu": {
+              "notes": ["Demande un exercice, code ta réponse, puis demande une relecture « sans me donner la solution »."],
+              "cartes": [
+                { "modele": "code", "titre": "Mon code" },
+                {
+                  "modele": "tableau",
+                  "titre": "Exercices de code",
+                  "parametres": {
+                    "colonnes": [{ "nom": "Exercice" }, { "nom": "Notion" }, { "nom": "Fichier" }, { "nom": "Réussi", "sorte": "case" }]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

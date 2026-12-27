@@ -29,7 +29,9 @@ pub(crate) const ARCHIVED_TOOL_TEXT: &str =
     "Le projet est archivé : il est en lecture seule pour les agents.";
 
 /// Les outils MCP qui écrivent : refusés dans un projet archivé.
-pub(crate) const WRITE_TOOLS: [&str; 33] = [
+pub(crate) const WRITE_TOOLS: [&str; 36] = [
+    "retenir",
+    "oublier",
     "ecrire",
     "observer_element",
     "ne_plus_observer",
@@ -63,6 +65,7 @@ pub(crate) const WRITE_TOOLS: [&str; 33] = [
     "creer_flux",
     "modifier_flux",
     "lancer_flux",
+    "appliquer_option",
 ];
 
 /// L'option qu'une approbation automatique choisit pour le harness : la
@@ -85,6 +88,7 @@ pub(crate) fn kind_label(kind: ApprovalKind) -> &'static str {
         ApprovalKind::Flow => "Flux créé par un agent",
         ApprovalKind::Card => "Écriture d'une carte",
         ApprovalKind::Merge => "Travail d'un agent à reprendre",
+        ApprovalKind::ProjectOptions => "Option de projet",
     }
 }
 
@@ -376,6 +380,7 @@ mod tests {
     #[test]
     fn each_approval_kind_has_the_label_of_its_card() {
         let labels: Vec<&str> = ApprovalKind::ALL.into_iter().map(kind_label).collect();
+        assert_eq!(kind_label(ApprovalKind::ProjectOptions), "Option de projet");
         assert_eq!(
             labels,
             [

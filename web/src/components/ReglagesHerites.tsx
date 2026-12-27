@@ -8,7 +8,7 @@ import ChampBudget, { AIDE_BUDGET } from "./ChampBudget";
 import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import ChampContexte from "./ChampContexte";
 import ChampSecours, { AIDE_SECOURS } from "./ChampSecours";
-import { Choix, Nombre } from "./Champs";
+import { AIDE_MOTIFS, Choix, Motifs, Nombre } from "./Champs";
 import Ligne, { Groupe, type Lien } from "./Ligne";
 import LimitField from "./LimitField";
 import { DomainesField, ListesReseau } from "./Reseau";
@@ -16,6 +16,7 @@ import { DomainesField, ListesReseau } from "./Reseau";
 const AIDES: Partial<Record<Reglage["sorte"], string>> = {
   domaines: "Un par ligne.",
   consigne: AIDE_CONSIGNE,
+  motifs: AIDE_MOTIFS,
   secours: AIDE_SECOURS,
   budget: `${AIDE_BUDGET} Le projet, ses agents et l'application ont chacun le leur : le premier atteint arrête.`,
 };
@@ -136,6 +137,8 @@ export default function ReglagesHerites(props: {
         );
       case "consigne":
         return <ChampConsigne {...commun} valeur={String(e().valeur)} onChange={(v) => changer(r.cle, v)} />;
+      case "motifs":
+        return <Motifs {...commun} valeur={e().valeur as string[]} onChange={(m) => changer(r.cle, m)} />;
       case "secours":
         return (
           <ChampSecours

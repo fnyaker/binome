@@ -165,9 +165,14 @@ pub enum ApprovalKind {
     Card,
     /// Le travail d'un agent passe de sa copie au projet (`docs/copies.md`).
     Merge,
+    /// Option d'un modèle de projet qu'un agent veut ajouter (voir
+    /// `docs/modeles-de-projet.md`).
+    ProjectOptions,
 }
 
 impl ApprovalKind {
+    /// Celles que règle `approvals` ; `ProjectOptions` a son propre réglage,
+    /// qui sait aussi refuser.
     pub const ALL: [ApprovalKind; 8] = [
         ApprovalKind::Permission,
         ApprovalKind::Delete,
@@ -339,6 +344,13 @@ pub enum ServerMsg {
         /// Les fichiers réservés par les agents (`docs/reserves.md`).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         reserves: bool,
+    },
+    /// Où en est l'index du projet (voir `docs/connaissances.md` § 7) ;
+    /// `memoire` : la mémoire du projet a changé. La forme de l'état
+    /// appartient au serveur.
+    Connaissances {
+        etat: serde_json::Value,
+        memoire: bool,
     },
     /// Les exécutions de flux qui ont changé (voir `docs/flux.md`) ; `complet` :
     /// toutes celles à connaître, à la connexion. Leur forme appartient au
@@ -805,6 +817,17 @@ mod tests {
     }
 
     #[test]
+    fn the_knowledge_message_carries_the_state_of_the_index() {
+        assert_eq!(
+            json(&ServerMsg::Connaissances {
+                etat: serde_json::json!({ "actif": true }),
+                memoire: true,
+            }),
+            serde_json::json!({ "type": "connaissances", "etat": { "actif": true }, "memoire": true })
+        );
+    }
+
+    #[test]
     fn showing_a_file_only_says_the_places_it_knows() {
         let msg = |page, ligne, instant| ServerMsg::MontrerFichier {
             carte: "c1".into(),
@@ -1129,6 +1152,15 @@ mod tests {
     }
 
     const PERMISSION_FIELDS: &str = r#""requestId":"r1","agentId":"a1","messageId":"m1","title":"Écrire","options":[{"optionId":"ok","name":"Autoriser","kind":"allow_once"}],"kind":"delete","remember":true"#;
+
+    #[test]
+    fn project_options_are_not_set_with_the_other_approvals() {
+        assert_eq!(
+            serde_json::to_value(ApprovalKind::ProjectOptions).unwrap(),
+            "projectOptions"
+        );
+        assert!(!ApprovalKind::ALL.contains(&ApprovalKind::ProjectOptions));
+    }
 
     #[test]
     fn a_permission_saved_before_the_approvals_is_a_harness_request() {

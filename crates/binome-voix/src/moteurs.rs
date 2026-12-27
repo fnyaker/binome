@@ -17,6 +17,8 @@ pub fn availability(engine: Engine) -> Result<(), String> {
     match engine {
         Engine::Whisper | Engine::Silero => whisper::available(),
         Engine::Parakeet => parakeet::available(),
+        // Il ne sert pas à la voix : le serveur le charge lui-même.
+        Engine::Granite => Ok(()),
     }
 }
 
@@ -26,6 +28,7 @@ pub fn load(engine: Engine, path: &Path) -> Result<Box<dyn Transcriber>, String>
         Engine::Whisper => whisper::load(path),
         Engine::Parakeet => parakeet::load(path),
         Engine::Silero => Err("Silero repère la parole, il ne transcrit pas".into()),
+        Engine::Granite => Err("Granite compare des textes, il ne transcrit pas".into()),
     }
 }
 

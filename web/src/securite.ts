@@ -81,8 +81,10 @@ export const APPROVAL_KINDS: { kind: ApprovalKind; label: string }[] = [
 ];
 
 /** Le titre de la carte d'une demande (anciennes demandes : celle du harness). */
-export function permissionLabel(kind: ApprovalKind | undefined): string {
-  return APPROVAL_KINDS.find((k) => k.kind === (kind ?? "permission"))!.label;
+export function permissionLabel(kind = "permission"): string {
+  // Celle-ci a ses propres modes (heritage.ts), et n'est pas dans la liste.
+  if (kind === "projectOptions") return "Option ajoutée au projet";
+  return APPROVAL_KINDS.find((k) => k.kind === kind)?.label ?? "Demande d'un agent";
 }
 
 /** Le choix d'un champ de limite. */

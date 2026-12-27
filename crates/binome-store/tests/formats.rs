@@ -8,7 +8,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use binome_core::ops;
+use binome_core::{ops, projets};
 use binome_store::format::FORMAT_ACTUEL;
 use binome_store::sauvegardes::{Depot, Raison};
 use binome_store::{Store, StoreError};
@@ -76,6 +76,12 @@ fn every_past_format_has_its_model_and_still_opens() {
         assert_eq!(ops::project_name(&doc).unwrap(), info.name);
         let texte = serde_json::to_string(&doc.get_deep_value()).unwrap();
         assert!(texte.contains("Une note d'avant"), "{texte}");
+        // D'avant les modèles de projet : il ne vient d'aucun, et peut en
+        // recevoir les options.
+        assert_eq!(projets::recu(&doc), None);
+        let modele = &projets::livres()[0];
+        projets::retenir(&doc, modele, &["code".into()]).unwrap();
+        assert_eq!(projets::posees(&doc, &modele.id), ["code"]);
         let journal = b.store.journal(&id).unwrap();
         let mut messages = journal.recent_messages(10).unwrap();
         assert_eq!(messages.len(), 1);
