@@ -22,6 +22,7 @@ import {
   portAnnonce,
   quoi,
   relecture,
+  sansPage,
 } from "./apercu";
 
 const execution = (e: Partial<Execution>): Execution => ({
@@ -110,6 +111,15 @@ describe("la carte Aperçu", () => {
     expect(direEchec(execution({ etat: "trop-longue" }))).toBe("L'application n'a pas répondu à temps.");
     expect(direEchec(execution({ etat: "echouee", code: 0 }))).toBe("L'application s'est arrêtée (code 0).");
     expect(direEchec(execution({ etat: "echouee" }))).toBe("L'application s'est arrêtée.");
+  });
+
+  it("sans page seulement une fois montrée, pas pendant qu'elle s'arrête", () => {
+    const e = { etat: "prete", montree: "1", page: false } as const;
+    expect(sansPage(execution(e))).toBe(true);
+    expect(sansPage(execution({ ...e, page: true }))).toBe(false);
+    expect(sansPage(execution({ ...e, montree: null }))).toBe(false);
+    expect(sansPage(execution({ ...e, etat: "arretee" }))).toBe(false);
+    expect(sansPage(undefined)).toBe(false);
   });
 
   it("lit le port que l'application annonce", () => {

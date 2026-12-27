@@ -14,6 +14,7 @@ import {
   finJournal,
   portAnnonce,
   quoi,
+  sansPage,
 } from "../apercu";
 import ApercuServices from "./ApercuServices";
 
@@ -52,8 +53,6 @@ export default function ApercuAccueil(props: {
   );
   const Saisir = (p: { children: JSX.Element }) => <button class="ghost" onClick={() => setSaisie(true)}>{p.children}</button>;
 
-  /** En marche, sans page à montrer ici. */
-  const enMarche = () => props.execution?.etat === "prete" && !props.execution.page;
   const Services = () => (
     <ApercuServices projet={props.projet} recette={props.recette} execution={props.execution} lectureSeule={props.lectureSeule} onEffacer={props.onEffacer} />
   );
@@ -85,7 +84,7 @@ export default function ApercuAccueil(props: {
             when={!enCours(props.execution)}
             fallback={
               <Show
-                when={enMarche()}
+                when={sansPage(props.execution)}
                 fallback={
                   <Demarrage
                     projet={props.projet}
@@ -169,14 +168,14 @@ export default function ApercuAccueil(props: {
               <p>
                 {enEchec(props.execution)
                   ? direEchec(props.execution!)
-                  : definition()!.compose
+                  : definition()?.compose
                     ? "Les services ne tournent pas."
                     : "L'application ne tourne pas."}
               </p>
-              <Show when={definition()!.compose} fallback={<p class="mono small">{definition()!.commande}</p>}>
+              <Show when={definition()?.compose} fallback={<p class="mono small">{definition()?.commande}</p>}>
                 <Services />
               </Show>
-              <Show when={definition()!.ecran}>
+              <Show when={definition()?.ecran}>
                 <p class="small">
                   Sa fenêtre s'affiche dans cette carte, où tu la pilotes. Pour l'ouvrir sur ton bureau : Réglages,
                   « Applications à fenêtre ».
@@ -184,12 +183,12 @@ export default function ApercuAccueil(props: {
               </Show>
               <div class="apercu-gestes">
                 <button class="primary" onClick={props.onLancer}>
-                  {definition()!.compose ? "Lancer les services" : "Lancer l'application"}
+                  {definition()?.compose ? "Lancer les services" : "Lancer l'application"}
                 </button>
                 <Show when={enEchec(props.execution)}>
                   <Demander
                     texte={
-                      definition()!.compose
+                      definition()?.compose
                         ? demandes.services(definition()!.compose!, props.execution!.resume ?? "")
                         : demandes.corriger(props.recette, props.execution!.resume ?? "")
                     }
@@ -197,7 +196,7 @@ export default function ApercuAccueil(props: {
                     Demander à {props.agent} de corriger
                   </Demander>
                 </Show>
-                <Show when={!definition()!.compose}>
+                <Show when={!definition()?.compose}>
                   <Saisir>Changer la commande</Saisir>
                 </Show>
               </div>

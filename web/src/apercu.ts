@@ -155,6 +155,10 @@ export function enCours(e: Execution | undefined): boolean {
   return !!e && ["preparation", "en-cours", "prete"].includes(e.etat);
 }
 
+/** En marche, sans page à montrer ici : des services, ou une fenêtre sur le
+ * bureau. Une application qui s'arrête n'est déjà plus montrée. */
+export const sansPage = (e: Execution | undefined): boolean => e?.etat === "prete" && !!e.montree && !e.page;
+
 export const enEchec = (e: Execution | undefined): boolean => e?.etat === "echouee" || e?.etat === "trop-longue";
 
 /** Pourquoi l'application ne se montre pas, ou plus. */
