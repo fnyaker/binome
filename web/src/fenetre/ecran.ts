@@ -1,0 +1,52 @@
+// La page de l'écran d'une application à fenêtre (docs/apercu.md § 4) : l'image
+// de TigerVNC, la souris, le clavier et la taille. Elle vit sur l'origine de
+// l'aperçu, servie par recettes/ecran.rs avec ecran.html.
+
+import RFB from "@novnc/novnc";
+
+import { frappes } from "./clavier";
+
+const REPRISE_MS = 1000;
+const GUET_MS = 2000;
+
+const dit = document.getElementById("dit")!;
+const saisie = document.getElementById("saisie") as HTMLTextAreaElement;
+let rfb: RFB | null = null;
+
+function ouvrir() {
+  const r = new RFB(document.getElementById("ecran")!, `${location.origin.replace("http", "ws")}/flux`);
+  // L'écran prend la taille de la carte ; à deux, l'autre le voit réduit.
+  r.resizeSession = true;
+  r.scaleViewport = true;
+  r.background = "#16181d";
+  r.addEventListener("connect", () => {
+    rfb = r;
+    dit.textContent = "";
+    void guetter();
+  });
+  r.addEventListener("disconnect", () => {
+    rfb = null;
+    dit.textContent = "L'écran de l'application ne répond plus. Nouvel essai…";
+    setTimeout(ouvrir, REPRISE_MS);
+  });
+}
+
+/** L'application peut tourner sans aucune fenêtre : l'écran vide le dit. */
+async function guetter() {
+  const reponse = await fetch("/fenetre").catch(() => null);
+  if (!rfb || !reponse?.ok) return;
+  dit.textContent = (await reponse.json()) ? "" : "Aucune fenêtre ouverte : l'application tourne toujours. Relance-la pour la rouvrir.";
+}
+
+let avant = "";
+saisie.addEventListener("input", () => {
+  for (const t of frappes(avant, saisie.value)) rfb?.sendKey(t, null);
+  avant = saisie.value;
+});
+document.getElementById("clavier")!.addEventListener("click", () => {
+  avant = saisie.value = "";
+  saisie.focus();
+});
+
+setInterval(() => void guetter(), GUET_MS);
+ouvrir();

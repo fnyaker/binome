@@ -212,6 +212,10 @@ impl Recettes {
     /// dans `dossier`.
     pub fn dans(mut self, dossier: &str) -> Recettes {
         for r in self.recettes.values_mut() {
+            if r.est_compose() {
+                r.compose = format!("{dossier}/{}", r.compose);
+                continue;
+            }
             r.dossier = match r.dossier.as_str() {
                 "" => dossier.to_string(),
                 d => format!("{dossier}/{d}"),

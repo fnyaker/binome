@@ -498,7 +498,7 @@ where
 
 /// Le dossier des sockets d'une session : court (une adresse de socket Unix
 /// tient en 108 octets), privé à l'humain (0700), retiré à la fin.
-fn socket_dir() -> io::Result<tempfile::TempDir> {
+pub(crate) fn socket_dir() -> io::Result<tempfile::TempDir> {
     let base = socket_base(std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from));
     use std::os::unix::fs::PermissionsExt;
     tempfile::Builder::new()
@@ -539,6 +539,12 @@ impl Drop for Gate {
 
 /// Une tâche arrêtée quand elle n'a plus de propriétaire.
 pub(crate) struct Tache(JoinHandle<()>);
+
+impl Tache {
+    pub(crate) fn lancer(f: impl Future<Output = ()> + Send + 'static) -> Tache {
+        Tache(tokio::spawn(f))
+    }
+}
 
 impl Drop for Tache {
     fn drop(&mut self) {

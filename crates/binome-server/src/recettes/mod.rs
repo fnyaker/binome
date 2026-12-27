@@ -7,10 +7,12 @@ pub(crate) mod apercu;
 pub(crate) mod api;
 pub(crate) mod avis;
 pub(crate) mod capture;
+pub(crate) mod ecran;
 pub(crate) mod epreuves;
 mod execution;
 mod mise_en_place;
 pub(crate) mod outils;
+pub(crate) mod services;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -146,6 +148,9 @@ impl Table {
             .filter(|e| e.definition.serveur && e.definition.recharge == Recharge::Relance)
             // Dès l'arrêt demandé, même si le programme met du temps à finir.
             .filter(|e| !e.arretee())
+            // Refaire des images et couper une base à chaque fichier écrit,
+            // non : les services se relancent à la main.
+            .filter(|e| !e.definition.est_compose())
             // On ne surveille que le projet.
             .filter(|e| e.ailleurs.is_none())
             .cloned()
@@ -193,6 +198,9 @@ impl Room {
             format!("Le projet n'a pas de recettes : écris {FICHIER} (voir lister_recettes).")
         })?;
         let definition = recettes.trouver(nom)?.clone();
+        if ailleurs.is_some() && definition.est_compose() {
+            return Err(services::PAS_EN_COPIE.into());
+        }
         let cle = ailleurs.map_or(nom.to_string(), |a| a.cle(nom));
         let nom = cle.as_str();
         let execution = {
@@ -207,7 +215,9 @@ impl Room {
             }
             // Un port fixe ne sert qu'une version à la fois : l'ancienne le
             // rend avant que la nouvelle parte.
-            let avant = if definition.serveur && definition.port.is_none() {
+            // Des services aussi : leurs conteneurs portent les mêmes noms.
+            let seule = definition.port.is_some() || definition.est_compose();
+            let avant = if definition.serveur && !seule {
                 None
             } else {
                 let tient = t.dernieres.get(nom).filter(|d| !d.etat().finie()).cloned();

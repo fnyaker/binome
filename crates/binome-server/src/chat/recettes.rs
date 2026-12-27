@@ -11,17 +11,21 @@ use binome_agents::container::{self, Runtime as Engine};
 use binome_core::recettes::{Recette, Recettes};
 use binome_store::coffre::Masque;
 use binome_store::folders;
-use binome_store::heritage::Effective;
+use binome_store::heritage::{Effective, GraphicApps};
 use binome_store::reseau::{NetworkMode, Rules};
 use binome_store::{ProjectAgent, ProjectInfo};
 
 use super::reseau::NetworkPolicy;
 use super::{Chat, resources, runtime_choice};
 use crate::recettes::apercu::Cible;
+use crate::recettes::services::EnMarche;
 use crate::reseau::Gate;
 
 /// Qui lance une recette quand ce n'est pas un agent.
 pub(crate) const RECETTES: &str = "recettes";
+
+/// Où le conteneur trouve le dossier de la socket de son écran.
+const ECRAN_MONTE: &str = "/run/ecran";
 
 /// Une recette prête à partir.
 pub(crate) struct Lancement {
@@ -37,6 +41,12 @@ pub(crate) struct Lancement {
     pub(crate) masque: Arc<Masque>,
     /// Le réseau filtré du conteneur, ouvert tant que la recette tourne.
     pub(crate) porte: Option<Gate>,
+    /// Sa fenêtre s'ouvre sur le bureau de l'humain, pas dans une carte.
+    pub(crate) bureau: bool,
+    /// Les services d'un fichier Compose.
+    pub(crate) services: Option<Arc<EnMarche>>,
+    /// Le dossier de ses sockets, effacé à la fin.
+    pub(crate) prive: Option<tempfile::TempDir>,
 }
 
 /// Les ports donnés aux applications. Le système prend les siens plus haut
@@ -81,7 +91,7 @@ fn programme(r: &Recette) -> Vec<String> {
 
 impl Chat {
     /// Le projet, l'agent `agent` et les réglages qui valent pour lui.
-    fn droits(
+    pub(super) fn droits(
         &self,
         agent: Option<&str>,
     ) -> Result<(ProjectInfo, Option<ProjectAgent>, Effective), String> {
@@ -121,13 +131,15 @@ impl Chat {
 
     /// Prépare le lancement de `recette` : l'image (construite si elle
     /// manque), le réseau, les dossiers et les secrets. `ailleurs` : le dossier
-    /// qui remplace celui de travail.
+    /// qui remplace celui de travail. `ports` : ceux des services du projet en
+    /// marche, que la recette joint.
     pub(crate) async fn preparer_recette(
         &self,
         recettes: &Recettes,
         recette: &Recette,
         agent: Option<&str>,
         ailleurs: Option<&std::path::Path>,
+        ports: &[u16],
         etape: impl Fn(&str),
     ) -> Result<Lancement, String> {
         let inner = &self.inner;
@@ -149,7 +161,8 @@ impl Chat {
             .map_err(|e| format!("Dossier de travail inutilisable : {e}."))?;
         let moteur = self.moteur_des_recettes(agent).await?;
         let filtered = moteur.is_some() && effective.network != NetworkMode::Unlimited;
-        let port = match (recette.serveur, recette.port) {
+        let bureau = recette.ecran && effective.graphic_apps != GraphicApps::Card;
+        let port = match (recette.serveur && !recette.ecran, recette.port) {
             (false, _) => None,
             (true, Some(p)) => Some(p),
             (true, None) => Some(port_libre()?),
@@ -173,14 +186,35 @@ impl Chat {
             domaines: None,
             masque: inner.masque(),
             porte: None,
+            bureau,
+            services: None,
+            prive: None,
         };
-        let mots = programme(recette);
+        let rate = |e: std::io::Error| format!("Conteneur de la recette : {e}.");
+        let mut mots = programme(recette);
+        // Où l'écran d'une application se laisse joindre.
+        let ecran = if recette.ecran && !bureau {
+            let prive = crate::reseau::socket_dir().map_err(rate)?;
+            let socket = prive.path().join(container::SCREEN_SOCKET);
+            lancement.prive = Some(prive);
+            lancement.cible = Some(Cible::Ecran(socket.clone()));
+            Some(socket)
+        } else {
+            None
+        };
         let Some(moteur) = moteur else {
             if !lancement.dossier.is_dir() {
                 return Err(format!(
                     "Le dossier « {} » de la recette n'existe pas.",
                     recette.dossier
                 ));
+            }
+            if let (Some(socket), Some(prive)) = (&ecran, &lancement.prive) {
+                let script = prive.path().join("binome-ecran");
+                std::fs::write(&script, container::ECRAN).map_err(rate)?;
+                let mut avant = vec!["sh".to_string()];
+                avant.extend([&script, socket].map(|c| c.display().to_string()));
+                mots.splice(0..0, avant);
             }
             lancement.programme.program = mots[0].clone().into();
             lancement.programme.args = mots[1..].to_vec();
@@ -191,8 +225,9 @@ impl Chat {
             return Ok(lancement);
         };
 
-        let image = container::ensure_recettes_image(&moteur, recettes, etape).await?;
-        let rate = |e: std::io::Error| format!("Conteneur de la recette : {e}.");
+        let imbrique = effective.nested_podman;
+        container::check_nested(&moteur, imbrique)?;
+        let image = container::ensure_recettes_image(&moteur, recettes, imbrique, etape).await?;
         let caches = crate::recettes::dossier_caches(&inner.store, &inner.project_id);
         std::fs::create_dir_all(&caches).map_err(rate)?;
         let caches = caches.canonicalize().map_err(rate)?;
@@ -205,6 +240,12 @@ impl Chat {
             let moteur_http = inner.mcp.port();
             let mut relays = inner.relayed_ports().await;
             relays.retain(|p| *p != moteur_http && Some(*p) != port);
+            // Une base du projet se joint comme sur le PC.
+            for p in ports {
+                if Some(*p) != port && !relays.contains(p) {
+                    relays.push(*p);
+                }
+            }
             let policy = NetworkPolicy {
                 inner: Arc::downgrade(inner),
                 agent_id: appelant.to_string(),
@@ -237,14 +278,31 @@ impl Chat {
             })
             .collect();
         let limites = resources(&effective);
+        let mut volumes = container::volumes(moteur.kind, &mounts, container::selinux_enabled());
+        let mut devices = container::nested_devices(imbrique);
+        if bureau {
+            let x11 = effective.graphic_apps == GraphicApps::DesktopX11;
+            let session = super::bureau::ouvrir(x11, |n| std::env::var(n).ok(), |f| f.exists())?;
+            volumes.extend(session.volumes);
+            env.extend(session.env);
+            devices.extend(session.appareils);
+        }
+        if let Some(socket) = &ecran {
+            // Un dossier à lui : /run/binome est celui du réseau filtré.
+            let dossier = socket.parent().unwrap_or(socket).display();
+            volumes.push(format!("{dossier}:{ECRAN_MONTE}"));
+            let dedans = format!("{ECRAN_MONTE}/{}", container::SCREEN_SOCKET);
+            mots.splice(0..0, ["binome-ecran".to_string(), dedans]);
+        }
         let options = container::RunOptions {
             project: inner.project_id.clone(),
-            volumes: container::volumes(moteur.kind, &mounts, container::selinux_enabled()),
+            volumes,
             read_only: false,
             cpus: limites.cpus,
             memory: limites.memory,
             network,
             pass_env: secrets.iter().map(|(name, _)| name.clone()).collect(),
+            devices,
         };
         let suffixe = binome_core::new_id();
         let nom = container::container_name(&inner.project_id, RECETTES, &suffixe[..6]);

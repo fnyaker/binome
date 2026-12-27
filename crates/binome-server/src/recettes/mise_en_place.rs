@@ -32,6 +32,9 @@ pub(crate) struct Commande {
     dossier: String,
     #[serde(default)]
     port: Option<u16>,
+    /// Elle ouvre une fenêtre, pas une page web.
+    #[serde(default)]
+    ecran: bool,
 }
 
 /// Les recettes que Binome propose pour `dossier` ("" : la racine).
@@ -123,15 +126,15 @@ impl Room {
             .filter_map(|dossier| {
                 let r = proposees(&racines, &dossier).recettes.remove(MONTRER)?;
                 Some(Application {
-                    dossier: r.dossier,
-                    commande: r.commande,
+                    dossier: dossier.clone(),
+                    commande: r.quoi(),
                 })
             })
             .take(APPLICATIONS_MAX)
             .collect())
     }
 
-    fn ecrire_recettes(&self, r: &Recettes) -> Result<(), String> {
+    pub(super) fn ecrire_recettes(&self, r: &Recettes) -> Result<(), String> {
         if self.lecture_seule() {
             return Err("Le projet est ouvert en lecture seule.".into());
         }
@@ -185,8 +188,12 @@ impl Room {
             .or_insert_with(|| Recette::nouvelle(""));
         recette.commande = c.commande.trim().into();
         recette.dossier = c.dossier.trim().trim_matches('/').into();
-        recette.port = c.port;
+        recette.ecran = c.ecran;
+        recette.port = c.port.filter(|_| !c.ecran);
         recette.serveur = true;
+        // Une commande remplace le fichier Compose.
+        recette.compose.clear();
+        recette.service = None;
         self.ecrire_recettes(&r)
     }
 }

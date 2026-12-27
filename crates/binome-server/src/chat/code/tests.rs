@@ -33,6 +33,7 @@ fn cle(travail: &Path, conteneur: bool) -> SessionKey {
         },
         resources: Resources::default(),
         filtered: false,
+        nested: false,
         secrets: 0,
         mcp: 0,
     }

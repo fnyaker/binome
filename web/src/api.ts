@@ -66,6 +66,8 @@ export const entetes = () => ({
   "x-binome-acteur": JSON.stringify(localActor()).replace(/[^ -~]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`),
 });
 
+/** Où s'ouvre une application à fenêtre (docs/apercu.md § 4). */
+export type GraphicApps = "card" | "desktop" | "desktopX11";
 export type PreviewTests = "now" | "after" | "off";
 export type WriteMode = "direct" | "suggestion";
 /** Thème : Encre (sombre), Papier (clair) ou celui du système. */
@@ -162,6 +164,9 @@ export interface Overrides {
   /** Domaines perso bloqués (liste noire). */
   networkBlock?: string[] | null;
   browser?: BrowserAccess | null;
+  graphicApps?: GraphicApps | null;
+  /** Podman dans les conteneurs, projet seulement (docs/conteneurs.md). */
+  nestedPodman?: boolean | null;
   /** Familles d'outils de Binome retirées. */
   toolsOff?: FamilleOutils[] | null;
   /** Motifs de commandes refusées d'office, puis toujours demandées. */
@@ -428,6 +433,10 @@ export interface Settings {
   commandBlock: string[];
   commandAsk: string[];
   browser: BrowserAccess;
+  /** Où s'ouvrent les applications à fenêtre. */
+  graphicApps: GraphicApps;
+  /** Podman dans les conteneurs du projet. */
+  nestedPodman: boolean;
   /** Secrets de l'application (noms seulement) : ils se changent par
    * `api.putSecret`, jamais par l'enregistrement des réglages. */
   secrets: SecretRef[];

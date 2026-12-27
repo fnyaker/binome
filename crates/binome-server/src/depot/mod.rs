@@ -307,9 +307,13 @@ async fn image(room: &Room, conteneur: &Conteneur, attente: Duration) -> Result<
     // Des recettes illisibles n'empêchent pas Git.
     let recettes = room.recettes().ok().flatten().unwrap_or_default();
     let (moteur, me) = (conteneur.moteur.clone(), room.me.clone());
+    let imbrique = room
+        .chat()
+        .effective_project()
+        .is_some_and(|p| p.nested_podman);
     let construction = tokio::spawn(async move {
         let construite = Arc::new(AtomicBool::new(false));
-        let image = container::ensure_recettes_image(&moteur, &recettes, |_| {
+        let image = container::ensure_recettes_image(&moteur, &recettes, imbrique, |_| {
             construite.store(true, Ordering::Relaxed);
         })
         .await;

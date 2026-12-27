@@ -6,7 +6,7 @@
 //! les modèles locaux et le moteur Binome restent joignables. Voir
 //! `docs/conteneurs.md`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -29,6 +29,22 @@ pub const MCP_BRIDGE: &str = include_str!("binome-mcp.js");
 /// ports locaux du conteneur vers les sockets du moteur, puis lance le
 /// programme.
 pub const RELAY: &str = include_str!("binome-relais.js");
+
+/// L'écran d'une application à fenêtre, en shell (voir `docs/apercu.md` § 4) :
+/// dans l'image des recettes, ou sur le PC quand les conteneurs sont coupés.
+pub const ECRAN: &str = include_str!("binome-ecran.sh");
+/// Ce qu'il faut à [`ECRAN`] : TigerVNC, un gestionnaire de fenêtres, de quoi
+/// voir la première fenêtre, des polices, et OpenGL par le processeur.
+const PAQUETS_ECRAN: [&str; 6] = [
+    "fonts-dejavu-core",
+    "libgl1-mesa-dri",
+    "openbox",
+    "tigervnc-standalone-server",
+    "x11-utils",
+    "xauth",
+];
+/// La socket de l'écran, dans [`SOCKET_MOUNT`].
+pub const SCREEN_SOCKET: &str = "ecran.sock";
 
 /// Délai de construction d'une image : le premier lancement télécharge Node et
 /// les paquets du harness.
@@ -147,10 +163,27 @@ fn image_end() -> String {
     )
 }
 
-/// Le `Containerfile` de l'image d'un harness.
-pub fn containerfile(recipe: &ContainerRecipe) -> String {
+/// Podman dans un conteneur de Binome (voir `docs/conteneurs.md`), comme dans
+/// l'image `quay.io/podman/stable` : un compte sans droits, ses identifiants
+/// pris dans ceux du conteneur, et les espaces du conteneur gardés tels quels.
+/// Le réseau est donc celui du conteneur, filtré ou non.
+const PODMAN: &str = "RUN apt-get update && apt-get install -y --no-install-recommends podman fuse-overlayfs uidmap crun && rm -rf /var/lib/apt/lists/* \\\n \
+    && useradd -m podman \\\n \
+    && printf 'podman:1:999\\npodman:1001:64535\\n' | tee /etc/subuid > /etc/subgid \\\n \
+    && printf '[containers]\\nnetns=\"host\"\\nuserns=\"host\"\\nipcns=\"host\"\\nutsns=\"host\"\\ncgroupns=\"host\"\\ncgroups=\"disabled\"\\nlog_driver=\"k8s-file\"\\n[engine]\\ncgroup_manager=\"cgroupfs\"\\nevents_logger=\"file\"\\nruntime=\"crun\"\\n' > /etc/containers/containers.conf \\\n \
+    && printf '[storage]\\ndriver=\"overlay\"\\n[storage.options.overlay]\\nmount_program=\"/usr/bin/fuse-overlayfs\"\\n' > /etc/containers/storage.conf \\\n \
+    && printf '#!/bin/sh\\nexport HOME=/home/podman USER=podman XDG_RUNTIME_DIR=/tmp/podman\\ninstall -d -o podman -g podman -m 700 $XDG_RUNTIME_DIR\\nexec setpriv --reuid podman --regid podman --init-groups /usr/bin/podman \"$@\"\\n' > /usr/local/bin/podman \\\n \
+    && chmod +x /usr/local/bin/podman\n";
+
+fn podman_dedans(nested: bool) -> &'static str {
+    if nested { PODMAN } else { "" }
+}
+
+/// Le `Containerfile` de l'image d'un harness ; `nested` : avec Podman dedans.
+pub fn containerfile(recipe: &ContainerRecipe, nested: bool) -> String {
     format!(
-        "{BASE}RUN npm install -g {}\n{}",
+        "{BASE}{}RUN npm install -g {}\n{}",
+        podman_dedans(nested),
         recipe.packages.join(" "),
         image_end()
     )
@@ -159,9 +192,18 @@ pub fn containerfile(recipe: &ContainerRecipe) -> String {
 /// Le `Containerfile` où tournent les recettes d'un projet (voir
 /// `docs/apercu.md`) : la base, les outils et les paquets qu'il demande, sans
 /// harness ni compte.
-pub fn recettes_containerfile(recettes: &Recettes) -> String {
+pub fn recettes_containerfile(recettes: &Recettes, nested: bool) -> String {
     let mut paquets: Vec<&str> = Vec::new();
-    let mut lignes = String::new();
+    let mut lignes = podman_dedans(nested).to_string();
+    if recettes.recettes.values().any(|r| r.ecran) {
+        paquets.extend(PAQUETS_ECRAN);
+        lignes.push_str(&format!(
+            "COPY binome-ecran.sh /usr/local/bin/binome-ecran\n\
+             RUN chmod +x /usr/local/bin/binome-ecran\n\
+             LABEL fr.binome.ecran={:016x}\n",
+            fnv1a(ECRAN.as_bytes())
+        ));
+    }
     for outil in &recettes.outils {
         match outil {
             Outil::Rust => {
@@ -199,8 +241,8 @@ fn tag_of(name: &str, containerfile: &str) -> String {
 
 /// Nom de l'image : `binome-<harness>:<12 hex du Containerfile>`. Il change
 /// avec la recette : l'image se reconstruit.
-pub fn image_tag(harness_id: &str, recipe: &ContainerRecipe) -> String {
-    tag_of(harness_id, &containerfile(recipe))
+pub fn image_tag(harness_id: &str, recipe: &ContainerRecipe, nested: bool) -> String {
+    tag_of(harness_id, &containerfile(recipe, nested))
 }
 
 /// S'assure que l'image du harness existe, la construit sinon, et rend son nom.
@@ -209,9 +251,11 @@ pub async fn ensure_image(
     runtime: &Runtime,
     harness_id: &str,
     recipe: &ContainerRecipe,
+    nested: bool,
     progress: impl Fn(&str),
 ) -> Result<String, String> {
-    ensure_image_within(runtime, harness_id, recipe, progress, BUILD_TIMEOUT).await
+    let texte = containerfile(recipe, nested);
+    ensure_image_within(runtime, harness_id, &texte, progress, BUILD_TIMEOUT).await
 }
 
 /// Une construction à la fois par image : deux agents du même harness qui
@@ -222,31 +266,34 @@ fn build_lock(tag: &str) -> Arc<tokio::sync::Mutex<()>> {
     Arc::clone(locks.entry(tag.to_string()).or_default())
 }
 
-/// Comme [`ensure_image`], avec un délai de construction donné.
+/// Comme [`ensure_image`], pour ce `Containerfile` et ce délai.
 pub async fn ensure_image_within(
     runtime: &Runtime,
     harness_id: &str,
-    recipe: &ContainerRecipe,
+    containerfile: &str,
     progress: impl Fn(&str),
     timeout: Duration,
 ) -> Result<String, String> {
-    ensure_built(
-        runtime,
-        harness_id,
-        &containerfile(recipe),
-        progress,
-        timeout,
-    )
-    .await
+    ensure_built(runtime, harness_id, containerfile, progress, timeout).await
+}
+
+/// Podman dans un conteneur demande que le moteur du PC soit Podman : Docker
+/// interdit de lui-même les espaces dont il a besoin.
+pub fn check_nested(runtime: &Runtime, nested: bool) -> Result<(), String> {
+    if nested && runtime.kind != RuntimeKind::Podman {
+        return Err("« Podman dans les conteneurs » demande Podman comme moteur : change-le, ou coupe ce réglage.".into());
+    }
+    Ok(())
 }
 
 /// L'image des recettes d'un projet, construite si elle manque.
 pub async fn ensure_recettes_image(
     runtime: &Runtime,
     recettes: &Recettes,
+    nested: bool,
     progress: impl Fn(&str),
 ) -> Result<String, String> {
-    let texte = recettes_containerfile(recettes);
+    let texte = recettes_containerfile(recettes, nested);
     ensure_built(runtime, "recettes", &texte, progress, BUILD_TIMEOUT).await
 }
 
@@ -419,6 +466,7 @@ async fn build_image(
     std::fs::write(&file, containerfile)
         .and_then(|()| std::fs::write(context.path().join("binome-mcp.js"), MCP_BRIDGE))
         .and_then(|()| std::fs::write(context.path().join("binome-relais.js"), RELAY))
+        .and_then(|()| std::fs::write(context.path().join("binome-ecran.sh"), ECRAN))
         .map_err(|e| format!("Dossier de construction : {e}"))?;
     let mut command = Command::new(&runtime.path);
     // `-f` : Docker ne cherche pas `Containerfile` tout seul.
@@ -699,6 +747,15 @@ pub struct RunOptions {
     /// conteneurs prend leur valeur dans son propre environnement, et elle
     /// n'apparaît jamais dans la ligne de commande (les secrets).
     pub pass_env: Vec<String>,
+    /// Les appareils du PC donnés au conteneur : le processeur graphique d'une
+    /// application ouverte sur le bureau, `/dev/fuse` pour Podman.
+    pub devices: Vec<String>,
+}
+
+/// Ce que Podman demande dans un conteneur : de quoi superposer ses images.
+pub fn nested_devices(nested: bool) -> Vec<String> {
+    let fuse = nested.then(|| "/dev/fuse".to_string());
+    fuse.into_iter().collect()
 }
 
 /// `<moteur> run …` : lance le programme ACP du harness dans le conteneur.
@@ -773,6 +830,9 @@ pub fn run_program(runtime: &Runtime, run: Run, options: &RunOptions) -> AcpComm
     }
     if let Some(memory) = &options.memory {
         args.extend(["--memory".to_string(), memory.clone()]);
+    }
+    for device in &options.devices {
+        args.extend(["--device".to_string(), device.clone()]);
     }
     args.push("-v".into());
     let droit = if options.read_only { ":ro" } else { "" };
@@ -872,6 +932,80 @@ async fn engine_output(command: &AcpCommand) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+/// Compose, avec ce moteur : `podman compose` ou `docker compose`, sinon
+/// `podman-compose` s'il est dans `dossiers`. Rend le programme et ses premiers
+/// arguments.
+pub async fn compose(
+    runtime: &Runtime,
+    dossiers: &[PathBuf],
+) -> Result<(PathBuf, Vec<String>), String> {
+    let essai = AcpCommand {
+        program: runtime.path.clone(),
+        args: ["compose", "version"].map(String::from).to_vec(),
+        env: vec![],
+    };
+    if engine_output(&essai).await.is_ok() {
+        return Ok((runtime.path.clone(), vec!["compose".into()]));
+    }
+    let seul = dossiers.iter().map(|d| d.join("podman-compose"));
+    match seul.into_iter().find(|p| p.is_file()) {
+        Some(p) if runtime.kind == RuntimeKind::Podman => Ok((p, Vec::new())),
+        _ => Err(format!(
+            "{} ne sait pas lancer un fichier Compose sur ce PC : installe {}.",
+            runtime.kind.title(),
+            match runtime.kind {
+                RuntimeKind::Podman => "docker-compose ou podman-compose",
+                RuntimeKind::Docker => "son extension « compose » (docker-compose-plugin)",
+            }
+        )),
+    }
+}
+
+/// L'état de chaque conteneur d'un projet, par son nom : l'état en un mot
+/// (`running`, `exited`…), puis en une phrase.
+pub async fn states(
+    runtime: &Runtime,
+    project: &str,
+) -> Result<BTreeMap<String, (String, String)>, String> {
+    let mut commande = list_command(runtime, Some(project));
+    commande.args[1] = "-a".into();
+    commande.args.extend([
+        "--format".into(),
+        "{{.Names}}|{{.State}}|{{.Status}}".into(),
+    ]);
+    let vus = engine_output(&commande).await?;
+    Ok(vus
+        .lines()
+        .filter_map(|l| {
+            let mut bouts = l.trim().splitn(3, '|');
+            let nom = bouts.next()?.to_string();
+            let etat = bouts.next()?.to_lowercase();
+            Some((nom, (etat, bouts.next().unwrap_or_default().to_string())))
+        })
+        .collect())
+}
+
+/// Efface les volumes des services d'un projet : ses données d'essai. Rend
+/// leur nombre.
+pub async fn remove_volumes(runtime: &Runtime, project: &str) -> Result<usize, String> {
+    let commande = |args: Vec<String>| AcpCommand {
+        program: runtime.path.clone(),
+        args,
+        env: vec![],
+    };
+    let filtre = format!("label={PROJECT_LABEL}={project}");
+    let liste = ["volume", "ls", "-q", "--filter", &filtre].map(String::from);
+    let vus = engine_output(&commande(liste.to_vec())).await?;
+    let noms = vus.lines().map(str::trim).filter(|l| !l.is_empty());
+    let noms: Vec<String> = noms.map(String::from).collect();
+    if noms.is_empty() {
+        return Ok(0);
+    }
+    let retrait = ["volume", "rm", "-f"].map(String::from).into_iter();
+    engine_output(&commande(retrait.chain(noms.clone()).collect())).await?;
+    Ok(noms.len())
+}
+
 /// Retire de force (`rm -f`) les conteneurs de Binome d'un projet, ou de
 /// tous : l'arrêt d'urgence. Rend le nombre de conteneurs retirés.
 pub async fn remove_labelled(runtime: &Runtime, project: Option<&str>) -> Result<usize, String> {
@@ -918,9 +1052,9 @@ mod tests {
             let r = format!(
                 r#"{{"version":1,"outils":[{outils}],"paquets":["zlib1g-dev"],"recettes":{{}}}}"#
             );
-            recettes_containerfile(&Recettes::lire(&r).unwrap())
+            recettes_containerfile(&Recettes::lire(&r).unwrap(), false)
         };
-        let nu = recettes_containerfile(&Recettes::default());
+        let nu = recettes_containerfile(&Recettes::default(), false);
         assert!(nu.starts_with(BASE) && nu.ends_with(&image_end()));
         assert_eq!(nu.len(), BASE.len() + image_end().len());
         assert!(f("").contains("--no-install-recommends zlib1g-dev && rm"));
@@ -931,6 +1065,148 @@ mod tests {
         assert!(f(r#""just""#).contains("npm install -g rust-just"));
         assert!(tag_of("recettes", &nu).starts_with("binome-recettes:"));
         assert_ne!(tag_of("recettes", &nu), tag_of("recettes", &rust));
+    }
+
+    #[test]
+    fn a_window_needs_a_screen_in_the_image() {
+        let r = r#"{"version":1,"recettes":{"montrer":{"commande":"x","ecran":true}}}"#;
+        let f = recettes_containerfile(&Recettes::lire(r).unwrap(), false);
+        for attendu in [
+            "libgl1-mesa-dri openbox tigervnc-standalone-server x11-utils xauth &&",
+            "COPY binome-ecran.sh /usr/local/bin/binome-ecran\nRUN chmod +x",
+        ] {
+            assert!(f.contains(attendu), "{f}");
+        }
+        assert!(!f.contains("podman"));
+    }
+
+    #[test]
+    fn podman_inside_is_an_account_without_rights() {
+        let f = containerfile(&recipe("opencode"), true);
+        assert!(f.starts_with(BASE));
+        assert!(f.contains("install -y --no-install-recommends podman fuse-overlayfs uidmap crun"));
+        assert!(f.contains("RUN npm install -g opencode-ai\n"));
+        assert!(recettes_containerfile(&Recettes::default(), true).contains(PODMAN));
+        assert_ne!(
+            image_tag("opencode", &recipe("opencode"), true),
+            image_tag("opencode", &recipe("opencode"), false)
+        );
+        // Les fichiers écrits, tels que le shell de l'image les écrirait.
+        let d = tempfile::tempdir().unwrap();
+        for (fichier, attendu) in [
+            (
+                "/etc/containers/containers.conf",
+                "[containers]\nnetns=\"host\"\n",
+            ),
+            (
+                "/etc/containers/storage.conf",
+                "mount_program=\"/usr/bin/fuse-overlayfs\"\n",
+            ),
+            (
+                "/usr/local/bin/podman",
+                "exec setpriv --reuid podman --regid podman --init-groups /usr/bin/podman \"$@\"\n",
+            ),
+        ] {
+            let ligne = PODMAN
+                .lines()
+                .find(|l| l.contains(&format!("> {fichier}")))
+                .unwrap();
+            let ici = d.path().join("f");
+            let commande = ligne
+                .trim()
+                .trim_start_matches("&& ")
+                .trim_end_matches(" \\")
+                .replace(fichier, ici.to_str().unwrap());
+            let s = std::process::Command::new("sh")
+                .args(["-c", &commande])
+                .status();
+            assert!(s.unwrap().success(), "{commande}");
+            let ecrit = std::fs::read_to_string(&ici).unwrap();
+            assert!(ecrit.contains(attendu), "{ecrit}");
+        }
+        assert_eq!(nested_devices(true), ["/dev/fuse"]);
+        assert!(nested_devices(false).is_empty());
+        assert_eq!(check_nested(&podman(), true), Ok(()));
+        assert_eq!(check_nested(&docker(), false), Ok(()));
+        assert!(
+            check_nested(&docker(), true)
+                .unwrap_err()
+                .contains("demande Podman")
+        );
+    }
+
+    #[tokio::test]
+    async fn services_are_listed_and_their_volumes_erased() {
+        let d = tempfile::tempdir().unwrap();
+        let journal = d.path().join("journal");
+        let corps = format!(
+            "echo \"$*\" >> {0}\ncase \"$1 $2\" in\n'compose version') [ ! -e {1}/sans ] ;;\n'ps -a') printf 'b-web|Running|Up 3 s\\nb-db|exited|Exited (1)|x\\n\\n' ;;\n'volume ls') [ -e {1}/vide ] || printf 'v1\\nv2\\n' ;;\nesac",
+            journal.display(),
+            d.path().display()
+        );
+        script(d.path(), "podman", &corps);
+        let e = runtime(
+            RuntimeKind::Podman,
+            d.path().join("podman").to_str().unwrap(),
+        );
+        let etats = states(&e, "p").await.unwrap();
+        assert_eq!(etats["b-web"], ("running".into(), "Up 3 s".into()));
+        assert_eq!(etats["b-db"], ("exited".into(), "Exited (1)|x".into()));
+        assert_eq!(etats.len(), 2);
+        assert_eq!(remove_volumes(&e, "p").await, Ok(2));
+        std::fs::write(d.path().join("vide"), "").unwrap();
+        assert_eq!(remove_volumes(&e, "p").await, Ok(0));
+        let lu = std::fs::read_to_string(&journal).unwrap();
+        assert!(
+            lu.contains("ps -a --filter label=fr.binome.projet=p --format"),
+            "{lu}"
+        );
+        assert!(
+            lu.contains("volume ls -q --filter label=fr.binome.projet=p\nvolume rm -f v1 v2\n")
+        );
+
+        let dossiers = [d.path().to_path_buf()];
+        assert_eq!(
+            compose(&e, &dossiers).await,
+            Ok((e.path.clone(), vec!["compose".into()]))
+        );
+        std::fs::write(d.path().join("sans"), "").unwrap();
+        let sans = compose(&e, &dossiers).await.unwrap_err();
+        assert!(
+            sans.ends_with("installe docker-compose ou podman-compose."),
+            "{sans}"
+        );
+        let autre = Runtime {
+            kind: RuntimeKind::Docker,
+            ..e.clone()
+        };
+        script(d.path(), "podman-compose", "");
+        let seul = d.path().join("podman-compose");
+        assert_eq!(compose(&e, &dossiers).await, Ok((seul, vec![])));
+        let sans = compose(&autre, &dossiers).await.unwrap_err();
+        assert!(sans.contains("docker-compose-plugin"), "{sans}");
+    }
+
+    #[test]
+    fn a_device_is_given_by_name() {
+        let run = Run {
+            image: "i",
+            name: "n",
+            project_dir: Path::new("/p"),
+            home: Path::new("/h"),
+            workdir: "/projet",
+            env: vec![],
+            program: vec!["x".into()],
+        };
+        let options = RunOptions {
+            devices: vec!["/dev/dri".into()],
+            ..RunOptions::default()
+        };
+        let ligne = run_program(&podman(), run, &options).args.join(" ");
+        assert!(
+            ligne.contains(" --device /dev/dri -v /p:/projet"),
+            "{ligne}"
+        );
     }
 
     #[test]
@@ -1089,7 +1365,7 @@ mod tests {
 
     #[test]
     fn the_containerfile_installs_the_packages_and_the_mcp_bridge() {
-        let file = containerfile(&recipe("claude-code"));
+        let file = containerfile(&recipe("claude-code"), false);
         let lines: Vec<&str> = file.lines().collect();
         assert_eq!(lines[0], "FROM docker.io/library/node:22-bookworm-slim");
         assert!(file.contains(
@@ -1109,31 +1385,35 @@ mod tests {
         assert!(lines.contains(&"ENV HOME=/root"));
         // Le pont fait partie de l'image : s'il change, l'image aussi.
         assert!(file.contains(&format!("{:016x}", fnv1a(MCP_BRIDGE.as_bytes()))));
-        assert!(containerfile(&recipe("opencode")).contains("RUN npm install -g opencode-ai\n"));
+        assert!(
+            containerfile(&recipe("opencode"), false).contains("RUN npm install -g opencode-ai\n")
+        );
     }
 
     #[test]
     fn the_image_tag_is_stable_and_follows_the_recipe() {
-        let tag = image_tag("opencode", &recipe("opencode"));
-        assert_eq!(tag, image_tag("opencode", &recipe("opencode")));
+        let tag = image_tag("opencode", &recipe("opencode"), false);
+        assert_eq!(tag, image_tag("opencode", &recipe("opencode"), false));
         let (name, hash) = tag.split_once(':').unwrap();
         assert_eq!(name, "binome-opencode");
         assert_eq!(hash.len(), 12);
         assert!(hash.chars().all(|c| c.is_ascii_hexdigit()), "{hash}");
         // Le même nom, la recette d'un autre harness : une autre image.
-        let other = image_tag("opencode", &recipe("gemini"));
+        let other = image_tag("opencode", &recipe("gemini"), false);
         assert_ne!(tag, other);
         // Les douze premiers chiffres de l'empreinte du Containerfile.
         let full = format!(
             "{:016x}",
-            fnv1a(containerfile(&recipe("opencode")).as_bytes())
+            fnv1a(containerfile(&recipe("opencode"), false).as_bytes())
         );
         assert_eq!(hash, &full[..12]);
         let mut changed = recipe("opencode");
         changed.packages = &["opencode-ai", "autre"];
-        assert_ne!(image_tag("opencode", &changed), tag);
+        assert_ne!(image_tag("opencode", &changed, false), tag);
         assert_eq!(
-            image_tag("pi", &recipe("opencode")).split(':').next(),
+            image_tag("pi", &recipe("opencode"), false)
+                .split(':')
+                .next(),
             Some("binome-pi")
         );
     }
@@ -1187,12 +1467,12 @@ exit 0
         let dir = tempfile::tempdir().unwrap();
         let engine = fake_engine(dir.path());
         let steps = std::sync::Mutex::new(Vec::new());
-        let tag = ensure_image(&engine, "opencode", &recipe("opencode"), |s| {
+        let tag = ensure_image(&engine, "opencode", &recipe("opencode"), false, |s| {
             steps.lock().unwrap().push(s.to_string())
         })
         .await
         .unwrap();
-        assert_eq!(tag, image_tag("opencode", &recipe("opencode")));
+        assert_eq!(tag, image_tag("opencode", &recipe("opencode"), false));
         let calls = log(dir.path());
         assert_eq!(calls.len(), 2, "{calls:?}");
         assert_eq!(calls[0], format!("image inspect {tag}"));
@@ -1207,7 +1487,7 @@ exit 0
         // Le contexte contenait le Containerfile et le pont, puis il est supprimé.
         assert_eq!(
             std::fs::read_to_string(dir.path().join("contexte-containerfile")).unwrap(),
-            containerfile(&recipe("opencode"))
+            containerfile(&recipe("opencode"), false)
         );
         assert_eq!(
             std::fs::read_to_string(dir.path().join("contexte-pont.js")).unwrap(),
@@ -1228,13 +1508,13 @@ exit 0
         let dir = tempfile::tempdir().unwrap();
         let engine = fake_engine(dir.path());
         let recettes = Recettes::lire(r#"{"version":1,"outils":["rust"],"recettes":{}}"#).unwrap();
-        let tag = ensure_recettes_image(&engine, &recettes, |_| {})
+        let tag = ensure_recettes_image(&engine, &recettes, false, |_| {})
             .await
             .unwrap();
         assert!(tag.starts_with("binome-recettes:"), "{tag}");
         assert_eq!(
             std::fs::read_to_string(dir.path().join("contexte-containerfile")).unwrap(),
-            recettes_containerfile(&recettes)
+            recettes_containerfile(&recettes, false)
         );
     }
 
@@ -1292,7 +1572,7 @@ exit 0
         let engine = fake_engine(dir.path());
         std::fs::write(dir.path().join("image"), "").unwrap();
         let steps = std::sync::Mutex::new(0);
-        let tag = ensure_image(&engine, "opencode", &recipe("opencode"), |_| {
+        let tag = ensure_image(&engine, "opencode", &recipe("opencode"), false, |_| {
             *steps.lock().unwrap() += 1
         })
         .await
@@ -1306,7 +1586,7 @@ exit 0
         let dir = tempfile::tempdir().unwrap();
         let engine = fake_engine(dir.path());
         std::fs::write(dir.path().join("build-fails"), "").unwrap();
-        let error = ensure_image(&engine, "opencode", &recipe("opencode"), |_| {})
+        let error = ensure_image(&engine, "opencode", &recipe("opencode"), false, |_| {})
             .await
             .unwrap_err();
         assert!(
@@ -1329,7 +1609,7 @@ exit 0
         let error = ensure_image_within(
             &engine,
             "opencode",
-            &recipe("opencode"),
+            &containerfile(&recipe("opencode"), false),
             |_| {},
             Duration::from_millis(300),
         )
@@ -1341,7 +1621,7 @@ exit 0
     #[tokio::test]
     async fn an_engine_that_cannot_run_is_an_error() {
         let engine = runtime(RuntimeKind::Podman, "/nulle/part/podman");
-        let error = ensure_image(&engine, "opencode", &recipe("opencode"), |_| {})
+        let error = ensure_image(&engine, "opencode", &recipe("opencode"), false, |_| {})
             .await
             .unwrap_err();
         assert!(error.contains("/nulle/part/podman"), "{error}");
@@ -1354,8 +1634,8 @@ exit 0
         std::fs::write(dir.path().join("build-delay"), "").unwrap();
         let r = recipe("opencode");
         let (a, b) = tokio::join!(
-            ensure_image(&engine, "opencode", &r, |_| {}),
-            ensure_image(&engine, "opencode", &r, |_| {}),
+            ensure_image(&engine, "opencode", &r, false, |_| {}),
+            ensure_image(&engine, "opencode", &r, false, |_| {}),
         );
         assert_eq!(a.unwrap(), b.unwrap());
         let builds = log(dir.path())

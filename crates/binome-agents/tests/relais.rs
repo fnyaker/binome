@@ -130,7 +130,8 @@ async fn the_engine_reaches_an_application_through_its_socket() {
     std::fs::write(&script, RELAY).unwrap();
     let socket = dir.path().join("app.sock");
     // Une application n'écoute souvent qu'une des deux adresses locales.
-    for adresse in ["127.0.0.1", "::1"] {
+    // Avec son hôte, elle peut être un autre conteneur.
+    for (adresse, hote) in [("127.0.0.1", ""), ("127.0.0.1", "127.0.0.1:"), ("::1", "")] {
         if std::net::TcpListener::bind((adresse, 0)).is_err() {
             eprintln!("{adresse} absente de cette machine : ignorée");
             continue;
@@ -144,7 +145,10 @@ async fn the_engine_reaches_an_application_through_its_socket() {
             .arg(&script)
             .arg(&node)
             .args(["-e", &app])
-            .env("BINOME_ENTREES", format!("{port}={}", socket.display()))
+            .env(
+                "BINOME_ENTREES",
+                format!("{hote}{port}={}", socket.display()),
+            )
             .stdout(Stdio::piped())
             .kill_on_drop(true)
             .spawn()

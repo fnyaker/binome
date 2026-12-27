@@ -270,7 +270,14 @@ async fn script(
     };
     let l = room
         .chat()
-        .preparer_recette(&recettes, &recette, None, None, |_| {})
+        .preparer_recette(
+            &recettes,
+            &recette,
+            None,
+            None,
+            &room.ports_des_services(),
+            |_| {},
+        )
         .await?;
     let entree = match n.params.get("entree") {
         None | Some(Value::Null) => Value::Object(contexte.clone()),

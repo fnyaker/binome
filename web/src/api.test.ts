@@ -256,6 +256,8 @@ describe("réglages et suppression", () => {
   previewPending: 1,
   testsGuard: true,
   defectMinutes: 5,
+  graphicApps: "card",
+  nestedPodman: false,
   flowLimit: 3,
   flowStepMinutes: 10,
   flowMinutes: 60,
