@@ -149,15 +149,9 @@ async fn recuperer(
     Json(r): Json<Retrait>,
 ) -> Result<Json<Value>, Refus> {
     let room = s.room(&id)?;
-    let source = room.preparer_retrait(&REGLE).await.map_err(refus)?;
-    let ecart = room
-        .recuperer(&REGLE, &source, !r.regarder)
-        .await
-        .map_err(refus)?;
-    if ecart.diverge() && !r.regarder {
-        return Err(refus(ecart.dire(&source)));
-    }
+    let neufs = room.retirer_a_la_main(&REGLE, r.regarder).await;
+    let neufs = neufs.map_err(refus)?;
     Ok(Json(
-        json!({ "etat": room.etat_git().await, "neufs": ecart.la }),
+        json!({ "etat": room.etat_git().await, "neufs": neufs }),
     ))
 }

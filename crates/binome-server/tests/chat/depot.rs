@@ -83,6 +83,17 @@ async fn the_code_card_drives_git() {
     assert_eq!(r.status(), 200);
     let gardee = e.state.store().settings().unwrap().git_identity;
     assert_eq!(gardee.unwrap().email, "ada@ici");
+    // Une moitié d'auteur n'en est pas un ; vidé, il s'oublie.
+    for (email, code, reste) in [("x@y", 400, Some("ada@ici")), ("", 200, None)] {
+        reglages["gitIdentity"] = json!({ "name": "", "email": email });
+        let r = http()
+            .put(format!("http://{}/api/settings", e.host))
+            .header("x-binome-token", TOKEN)
+            .json(&reglages);
+        assert_eq!(r.send().await.unwrap().status(), code);
+        let gardee = e.state.store().settings().unwrap().git_identity;
+        assert_eq!(gardee.as_ref().map(|i| i.email.as_str()), reste);
+    }
 
     let id = c["id"].as_str().unwrap();
     assert_eq!(
@@ -130,6 +141,12 @@ async fn the_code_card_drives_git() {
     let (statut, texte) = e.git("POST", "/pousser", json!({})).await;
     assert_eq!(statut, 409);
     assert!(texte.starts_with("Ce dépôt ne sait pas encore où pousser"));
+    let (statut, texte) = e.git("POST", "/recuperer", json!({})).await;
+    assert_eq!(statut, 409);
+    assert!(
+        texte.starts_with("Ce dépôt ne sait pas encore où"),
+        "{texte}"
+    );
     let ailleurs = json!({ "adresse": "ext::sh -c x" });
     let (statut, texte) = e.git("POST", "/pousser", ailleurs).await;
     assert_eq!(statut, 409);

@@ -1242,6 +1242,41 @@ async fn commits_come_back_in_a_straight_line_only() {
 }
 
 #[tokio::test]
+async fn the_human_looks_then_pulls() {
+    let b = banc(false);
+    b.depot().await;
+    let (_, adresse) = b.distant("sha1");
+    b.pousser(Some(&adresse)).await.unwrap();
+    let neuf = b.quelqu_un_pousse(&adresse, &[("b", "b"), ("c", "c")]);
+    let ici = || b.git(&["rev-parse", "HEAD"]);
+    let geste = |regarder| b.salle.retirer_a_la_main(&LOCALE, regarder);
+    assert_eq!(geste(true).await, Ok(2));
+    assert_ne!(ici(), neuf);
+    assert_eq!(geste(false).await, Ok(2));
+    assert_eq!(ici(), neuf);
+    assert_eq!(geste(false).await, Ok(0));
+    // Chacun de son côté : regarder compte, avancer dit pourquoi non.
+    b.ecrire("a.txt", "x");
+    b.commiter("Ici", &["a.txt"]).await.unwrap();
+    b.quelqu_un_pousse(&adresse, &[("d", "d")]);
+    assert_eq!(geste(true).await, Ok(1));
+    let e = geste(false).await.unwrap_err();
+    assert!(e.contains("1 commit ici, 1 commit là-bas"), "{e}");
+}
+
+#[tokio::test]
+async fn git_reaches_a_remote_with_the_access_of_the_human_only() {
+    let b = banc(false);
+    let texte = "[core]\n\tsshCommand = ssh -i cle\n";
+    std::fs::write(b.chemin("home/.gitconfig"), texte).unwrap();
+    let env = super::pousser::acces(&b.salle.chat().git_du_pc(), &REGLE).await;
+    let noms: Vec<_> = env.iter().map(|(n, _)| *n).collect();
+    assert_eq!(noms, ["GIT_ALLOW_PROTOCOL", "GIT_SSH_COMMAND"]);
+    assert_eq!(env[0].1, "https:ssh");
+    assert!(env[1].1.ends_with(" -oBatchMode=yes"), "{env:?}");
+}
+
+#[tokio::test]
 async fn nothing_uncommitted_is_ever_overwritten() {
     let b = banc(false);
     b.depot().await;

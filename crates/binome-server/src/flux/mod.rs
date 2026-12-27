@@ -578,3 +578,50 @@ pub(crate) fn salle_d_essai() -> (tempfile::TempDir, Arc<Room>) {
     let room = crate::AppState::new(store, "jeton").room(&projet).unwrap();
     (dossier, room)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_project_works_while_one_of_its_flows_runs() {
+        let (_d, room) = salle_d_essai();
+        assert!(!room.flux.en_marche() && !room.en_travail());
+        let depart = Depart {
+            flux: "f".into(),
+            definition: livres::livres().remove(0).1,
+            contexte: Map::new(),
+            origine: Origine::de("main", ""),
+            parent: None,
+            profondeur: 0,
+            bloque: None,
+            hors_file: false,
+            essai: false,
+            rejeu: None,
+            pas: false,
+        };
+        let e = Execution::nouvelle(depart, &room.chat().masque());
+        room.flux.vivantes.lock().unwrap().push(e);
+        assert!(room.flux.en_marche() && room.en_travail());
+    }
+
+    #[test]
+    fn a_shipped_flow_goes_to_the_first_agent_of_the_human() {
+        let (_d, room) = salle_d_essai();
+        let agent = |nom: &str, parent: Option<&str>| -> binome_store::ProjectAgent {
+            let v = json!({ "id": nom, "name": nom, "harness": "x", "spawnedBy": parent });
+            serde_json::from_value(v).unwrap()
+        };
+        let agents = vec![agent("Aide", Some("Ada")), agent("Ada", None)];
+        assert!(agents[0].is_subagent() && !agents[1].is_subagent());
+        let store = room.chat().store();
+        store
+            .update_project(&room.id, |p| p.agents = agents)
+            .unwrap();
+        let f = room.flux_livre("Débat").unwrap();
+        assert_eq!(f.id, "debat");
+        let mut siens = f.flux.noeuds.iter().filter(|n| n.sorte == Sorte::Agent);
+        assert_eq!(siens.next().unwrap().texte("agent"), "Ada");
+        assert!(room.flux_livre("inconnu").is_none());
+    }
+}
