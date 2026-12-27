@@ -896,10 +896,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 72);
-        assert_eq!(names(true).len(), 74);
-        assert_eq!(names(true)[..72], names(false)[..]);
-        assert_eq!(names(true)[72..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 74);
+        assert_eq!(names(true).len(), 76);
+        assert_eq!(names(true)[..74], names(false)[..]);
+        assert_eq!(names(true)[74..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[16..22],
             [

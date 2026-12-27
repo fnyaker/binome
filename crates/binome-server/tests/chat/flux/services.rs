@@ -139,7 +139,7 @@ async fn a_file_changed_while_the_human_reads_is_not_launched() {
     let r = e.recit_ou(&x, "accord", attend).await;
     e.ecrire_fichier(
         "compose.yaml",
-        &COMPOSE.replace("postgres:17", "postgres:18"),
+        COMPOSE.replace("postgres:17", "postgres:18"),
     );
     e.repondre(&x, &question(&r).0, json!({ "accepte": true }))
         .await;

@@ -232,8 +232,8 @@ async fn rectangle(
     for rang in y..y + h {
         s.read_exact(&mut ligne).await?;
         let debut = (rang * largeur + x) * 3;
-        let vers = image[debut..debut + l * 3].chunks_exact_mut(3);
-        for (vers, point) in vers.zip(ligne.chunks_exact(4)) {
+        let vers = image[debut..debut + l * 3].as_chunks_mut::<3>().0;
+        for (vers, point) in vers.iter_mut().zip(ligne.as_chunks::<4>().0) {
             vers.copy_from_slice(&point[..3]);
         }
     }
