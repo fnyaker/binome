@@ -1259,6 +1259,31 @@ mod tests {
         assert!(sans.contains("docker-compose-plugin"), "{sans}");
     }
 
+    #[tokio::test]
+    async fn the_log_of_a_service_holds_both_its_outputs() {
+        let d = tempfile::tempdir().unwrap();
+        script(
+            d.path(),
+            "podman",
+            "echo \"$*\"\necho panne >&2\n[ \"$4\" = c1 ]",
+        );
+        let e = runtime(
+            RuntimeKind::Podman,
+            d.path().join("podman").to_str().unwrap(),
+        );
+        assert_eq!(
+            logs(&e, "c1").await,
+            Ok("logs --tail 2000 c1\npanne\n".into())
+        );
+        assert_eq!(
+            logs(&e, "c2").await,
+            Err("Journal illisible : logs --tail 2000 c2\npanne".into())
+        );
+        let absent = runtime(RuntimeKind::Podman, "/rien/podman");
+        let dit = logs(&absent, "c1").await.unwrap_err();
+        assert!(dit.starts_with("/rien/podman logs : "), "{dit}");
+    }
+
     #[test]
     fn a_device_is_given_by_name() {
         let run = Run {

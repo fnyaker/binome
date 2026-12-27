@@ -294,6 +294,11 @@ mod tests {
         m["css"] = json!("b");
         m["js"] = json!("c");
         assert!(Modele::lire(&m).is_ok());
+        m["rust"] = json!("r");
+        assert!(Modele::lire(&m).is_err());
+        m["js"] = json!("");
+        assert!(Modele::lire(&m).is_ok());
+        m["rust"] = json!("");
         m["js"] = json!("cd");
         assert_eq!(
             Modele::lire(&m).unwrap_err(),

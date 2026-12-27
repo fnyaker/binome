@@ -184,4 +184,36 @@ mod tests {
         assert_eq!(s(None, true).as_deref(), Some("wayland"));
         assert_eq!(s(Some("tty"), false), None);
     }
+
+    /// L'environnement est celui de tout le programme : ce test se relance dans
+    /// un autre, qui n'a que ces variables.
+    #[test]
+    fn the_session_of_this_pc_is_read_in_its_environment() {
+        const ATTENDUE: &str = "BINOME_ESSAI_SESSION";
+        if let Ok(attendue) = std::env::var(ATTENDUE) {
+            assert_eq!(session_ici().unwrap_or_default(), attendue);
+            return;
+        }
+        for (xdg, wayland, attendue) in [
+            (Some("x11"), None, "x11"),
+            (None, Some("wayland-0"), "wayland"),
+            (None, None, ""),
+        ] {
+            let sortie = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "ecran::tests::the_session_of_this_pc_is_read_in_its_environment",
+                ])
+                .env_remove("XDG_SESSION_TYPE")
+                .env_remove("WAYLAND_DISPLAY")
+                .env(ATTENDUE, attendue)
+                .envs(xdg.map(|v| ("XDG_SESSION_TYPE", v)))
+                .envs(wayland.map(|v| ("WAYLAND_DISPLAY", v)))
+                .output()
+                .unwrap();
+            let dit = String::from_utf8_lossy(&sortie.stdout);
+            assert!(sortie.status.success(), "{dit}");
+            assert!(dit.contains("1 passed"), "{dit}");
+        }
+    }
 }

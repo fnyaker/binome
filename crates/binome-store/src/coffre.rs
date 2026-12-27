@@ -282,7 +282,7 @@ impl Masque {
         let mut fenetre = Vec::new();
         let mut trouve = false;
         // Un tour par morceau : un fichier qui grossit ne fait pas tourner sans fin.
-        for _ in 0..=taille / MORCEAU {
+        for _ in 0..taille.div_ceil(MORCEAU) {
             // La fin du morceau d'avant reste : un secret peut être à cheval.
             fenetre.drain(..fenetre.len().saturating_sub(garde));
             source.by_ref().take(MORCEAU).read_to_end(&mut fenetre)?;

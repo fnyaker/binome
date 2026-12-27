@@ -364,9 +364,10 @@ mod tests {
         signer(&doc, &id, None, false).unwrap();
         let f = trouver(&doc, &id).unwrap();
         assert_eq!((f.auteur.as_deref(), f.a_valider), (Some("a1"), false));
-        let m = existant(&doc, &id).unwrap();
-        m.insert("actif", false).unwrap();
-        assert!(!trouver(&doc, &id).unwrap().actif);
+        for actif in [false, true] {
+            activer(&doc, &id, actif).unwrap();
+            assert_eq!(trouver(&doc, &id).unwrap().actif, actif);
+        }
     }
 
     #[test]

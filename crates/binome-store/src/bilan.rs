@@ -170,6 +170,12 @@ mod tests {
             .unwrap();
         assert_eq!(j.finis_depuis(APRES).unwrap()[1].quand, fin);
         assert!(j.finis_depuis(&fin).unwrap().is_empty());
+        // Fini d'un coup, sans être passé par une étape : sa fin compte aussi.
+        j.add_message(&message("m4", VIEUX, MessageStatus::Streaming))
+            .unwrap();
+        j.update_message(&message("m4", VIEUX, MessageStatus::Done))
+            .unwrap();
+        assert_eq!(ids(APRES), ["m2", "m1", "m4"]);
     }
 
     #[test]
