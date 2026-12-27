@@ -143,6 +143,8 @@ pub struct Manifest {
     pub navigateur: bool,
     /// La carte montre le code du projet et ses versions (`docs/code.md`).
     pub code: bool,
+    /// La carte est un terminal, que seul l'humain ouvre (`docs/terminal.md`).
+    pub terminal: bool,
     /// La carte montre un fichier du projet, celui de son paramètre
     /// `chemin` (`docs/fichier.md`).
     pub fichier: bool,
@@ -200,6 +202,11 @@ impl Manifest {
                         .as_bool()
                         .ok_or("manifeste.code vaut true ou false.")?;
                 }
+                "terminal" => {
+                    m.terminal = valeur
+                        .as_bool()
+                        .ok_or("manifeste.terminal vaut true ou false.")?;
+                }
                 "fichier" => {
                     m.fichier = valeur
                         .as_bool()
@@ -249,7 +256,7 @@ impl Manifest {
                 }
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
                     ));
                 }
             }
@@ -294,6 +301,9 @@ impl Manifest {
         }
         if self.code {
             o.insert("code".into(), json!(true));
+        }
+        if self.terminal {
+            o.insert("terminal".into(), json!(true));
         }
         if self.fichier {
             o.insert("fichier".into(), json!(true));
@@ -769,6 +779,20 @@ mod tests {
     }
 
     #[test]
+    fn a_card_may_be_a_terminal() {
+        let v = json!({ "terminal": true });
+        let m = Manifest::lire(&v).unwrap();
+        assert!(m.terminal && !m.code && !m.suit_le_code());
+        assert_eq!(m.json(), v);
+        assert_eq!(
+            Manifest::lire(&json!({ "terminal": 1 })).unwrap_err(),
+            "manifeste.terminal vaut true ou false."
+        );
+        let non = Manifest::lire(&json!({ "terminal": false })).unwrap();
+        assert_eq!(non.json(), json!({}));
+    }
+
+    #[test]
     fn a_card_may_show_the_code_of_the_project() {
         let v = json!({ "code": true });
         let m = Manifest::lire(&v).unwrap();
@@ -918,7 +942,7 @@ mod tests {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),

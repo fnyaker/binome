@@ -1,0 +1,12 @@
+{
+  "id": "terminal",
+  "nom": "Terminal",
+  "version": 1,
+  "description": "Un terminal pour l'humain, dans le conteneur du projet ou celui d'un agent.",
+  "aide": "Elle donne à l'humain un terminal dans le conteneur du projet. Toi, tu ne peux ni l'ouvrir, ni y écrire, ni lire ce qui s'y passe : tes commandes se voient déjà dans le fil. Ne la pose que si l'humain le demande.",
+  "largeur": 760,
+  "hauteur": 460,
+  "manifeste": {
+    "terminal": true
+  }
+}

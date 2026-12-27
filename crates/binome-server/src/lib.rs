@@ -28,6 +28,7 @@
 //! - `/api/projects/{id}/flux/…`            — flux de travail (voir `docs/flux.md`)
 //! - `/api/projects/{id}/connaissances/…` — recherche, index et mémoire (voir `docs/connaissances.md`)
 //! - `/api/projects/{id}/moments…`      — la ligne du temps d'un canevas (voir `docs/reperes.md` § 5)
+//! - `GET  /ws/projects/{id}/terminal/{carte}` — un terminal de l'humain (voir `docs/terminal.md`)
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
 //! - `/api/voix…`                         — voix : outils du PC, modèles, transcription (voir `docs/voix.md`), lecture (voir `docs/lecture.md`)
 //! - `/api/projects/{id}/code/git…`       — Git dans le dossier du projet (voir `docs/code.md`)
@@ -75,6 +76,7 @@ pub(crate) mod sauvegardes;
 mod security;
 mod serveurs_essai;
 mod surveillance;
+mod terminal;
 mod tournois;
 mod voix;
 mod ws;
@@ -390,7 +392,9 @@ impl AppState {
                 room.chat().archive();
                 room.arreter_recettes();
                 room.fermer_navigateurs();
+                room.terminaux.arreter();
             }
+            room.revoir_les_terminaux();
             room.chat().refresh_agents();
             room.connaissances.reglages();
             room.chat().revoir_les_freins();
@@ -414,6 +418,7 @@ impl AppState {
         for r in &rooms {
             r.arreter_recettes();
             r.fermer_navigateurs();
+            r.terminaux.arreter();
         }
         let containers = chat::securite::sweep_containers(self.agents(), project).await;
         tracing::warn!(?project, agents, containers, "arrêt d'urgence");
@@ -423,7 +428,12 @@ impl AppState {
     /// Arrête les recettes de tous les projets et attend leur fin.
     async fn eteindre_recettes(&self) {
         let rooms: Vec<Arc<Room>> = self.inner.rooms.lock().unwrap().values().cloned().collect();
-        futures_util::future::join_all(rooms.iter().map(|r| r.eteindre_recettes())).await;
+        futures_util::future::join_all(
+            rooms
+                .iter()
+                .map(|r| async { tokio::join!(r.eteindre_recettes(), r.terminaux.eteindre()) }),
+        )
+        .await;
     }
 
     /// Ferme et retire la salle d'un projet, si elle est ouverte.
@@ -797,6 +807,7 @@ pub fn router(state: AppState) -> Router {
         .merge(diagnostic::routes())
         .merge(resume::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
+        .merge(terminal::api::routes())
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))
         .layer(middleware::from_fn(acteur::retenir))
@@ -1211,7 +1222,10 @@ async fn put_settings(
         room.connaissances.reglages();
     }
     let ouverts: Vec<_> = s.inner.rooms.lock().unwrap().values().cloned().collect();
-    ouverts.iter().for_each(|r| r.chat().revoir_les_freins());
+    for r in &ouverts {
+        r.chat().revoir_les_freins();
+        r.revoir_les_terminaux();
+    }
     s.agents().set_disabled(settings.disabled_harnesses()).await;
     let agents = s.agents().clone();
     tokio::spawn(async move { agents.connect_idle().await });

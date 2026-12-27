@@ -104,6 +104,8 @@ mod reserves;
 mod rust;
 #[path = "chat/serveurs.rs"]
 mod serveurs;
+#[path = "chat/terminal.rs"]
+mod terminal;
 #[path = "chat/tournois.rs"]
 mod tournois;
 #[path = "chat/voix.rs"]
@@ -172,6 +174,12 @@ case "$1" in
     [ -e "$d/build-casse" ] && { echo "E: paquet introuvable" >&2; exit 1; }
     sleep 0.3; touch "$d/image"; exit 0 ;;
   rm) exit 0 ;;
+  exec)
+    # Un programme de plus dans un conteneur lancé (docs/terminal.md).
+    shift
+    while [ $# -gt 0 ]; do case "$1" in -i|-t) shift ;; -w) shift 2 ;; *) break ;; esac; done
+    cd "$(cat "$d/hote.$1")" || exit 125
+    shift; exec "$@" ;;
   ps) [ "$2" = -a ] && { cat "$d/services" 2>/dev/null; exit 0; }
     cat "$d/conteneurs" 2>/dev/null; exit 0 ;;
   compose) shift; exec node "$d/faux-compose.mjs" "$d" "$@" ;;
@@ -184,8 +192,8 @@ esac
 shift
 while [ $# -gt 0 ]; do
   case "$1" in
-    --rm|-i|--init|--read-only) shift ;;
-    --name) echo "$2" >> "$d/conteneurs"; shift 2 ;;
+    --rm|-i|-t|--init|--read-only) shift ;;
+    --name) nom="$2"; echo "$2" >> "$d/conteneurs"; shift 2 ;;
     --label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs|--device) shift 2 ;;
     -v)
       echo "$2" >> "$d/montages.log"
@@ -205,6 +213,7 @@ while [ $# -gt 0 ]; do
     *) break ;;
   esac
 done
+echo "$host" > "$d/hote.$nom"
 # Du Rust (docs/rust.md) : le vrai script de compilation, avec un faux Cargo.
 case "$*" in
   binome-recettes*" compiler "*)

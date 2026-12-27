@@ -7,6 +7,7 @@ import type { Diagnostic } from "./diagnostic";
 import type { DuProjet, Resume } from "./nouvelles";
 import type { Budget, Couts, Periode } from "./equipe";
 import type { Preparation } from "./tournoi";
+import type { Lieu, Lieux, Taille as TailleTerminal } from "./terminal";
 import type { Flux, Probleme } from "./flux/modele";
 import type { Recit } from "./flux/recits";
 import type { CrateConnue, EtatRust } from "./rust";
@@ -602,6 +603,8 @@ export interface AppareilAssocie {
   vuLe: string | null;
   /** Peut changer les réglages, les secrets, et supprimer. */
   reglages: boolean;
+  /** Peut ouvrir un terminal (docs/terminal.md). */
+  terminal: boolean;
 }
 
 /** L'état de l'accès distant (`GET /api/acces`). */
@@ -1339,8 +1342,15 @@ export const api = {
   acces: () => call<EtatAcces>("/api/acces"),
   reglerAcces: (r: AccesDistant) => call<EtatAcces>("/api/acces", { method: "PUT", body: JSON.stringify(r) }),
   codeAcces: () => call<CodeAcces>("/api/acces/code", { method: "POST" }),
-  permettreAppareil: (id: string, reglages: boolean) =>
-    call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "PUT", body: JSON.stringify({ reglages }) }),
+  permettreAppareil: (id: string, droits: { reglages?: boolean; terminal?: boolean }) =>
+    call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "PUT", body: JSON.stringify(droits) }),
+  /** Les terminaux de l'humain (docs/terminal.md). */
+  terminal: {
+    lieux: (projet: string, carte: string) => call<Lieux>(`/api/projects/${projet}/terminal/${carte}`),
+    ouvrir: (projet: string, carte: string, o: { lieu: Lieu; accord: boolean } & TailleTerminal) =>
+      call<void>(`/api/projects/${projet}/terminal/${carte}`, { method: "POST", body: JSON.stringify(o) }),
+    fermer: (projet: string, carte: string) => call<void>(`/api/projects/${projet}/terminal/${carte}`, { method: "DELETE" }),
+  },
   retirerAppareil: (id: string) => call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "DELETE" }),
   progressUrl: () => `/api/voix/modeles/progression?token=${sessionToken()}`,
   /** Transcrit un enregistrement WAV ; le texte revient sans être envoyé. */

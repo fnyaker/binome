@@ -171,4 +171,4 @@ Un `ContextItem` gagne la sorte `code` (`id` et `title` : `src/a.rs:L10-24`, le 
 
 ## 6. Pas dans cette livraison
 
-La carte Terminal, les diagnostics de langage (LSP).
+Les diagnostics de langage (LSP).

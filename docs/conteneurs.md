@@ -130,7 +130,7 @@ Les recettes du projet (`tester`, `montrer`…, voir [apercu.md](apercu.md))
 tournent dans leur propre image, `binome-recettes:<empreinte>`, avec Node,
 Python, Git et les outils demandés par `.binome/recettes.json`. Leur `/root` est
 le dossier `<projets>/.conteneurs/caches/<projet>`, sans aucune configuration de
-harness.
+harness. Le terminal de l'humain s'ouvre dans la même image ([terminal.md](terminal.md)).
 
 ## Podman dans les conteneurs
 

@@ -55,6 +55,7 @@ export const ACTIONS = [
   { id: "cadre", nom: "Nouveau cadre", groupe: "Canevas", icone: "cadre", mots: "créer grouper zone section" },
   { id: "ajouter", nom: "Ajouter au projet", groupe: "Canevas", icone: "plus", mots: "options modèle de projet" },
   { id: "code", nom: "Ouvrir le code du projet", groupe: "Canevas", icone: "code", mots: "fichiers git modifications" },
+  { id: "terminal", nom: "Ouvrir un terminal", groupe: "Canevas", icone: "terminal", mots: "shell console bash commande ligne" },
   { id: "connaissances", nom: "Ouvrir la recherche et la mémoire", groupe: "Canevas", icone: "livre", mots: "chercher trouver connaissances notes retenir" },
   { id: "equipe", nom: "Ouvrir l'équipe", groupe: "Canevas", icone: "equipe", mots: "agents coûts budget abonnements" },
   { id: "flux", nom: "Ouvrir les flux de travail", groupe: "Canevas", icone: "flux", mots: "automatiser étapes" },

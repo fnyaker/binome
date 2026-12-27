@@ -47,7 +47,7 @@ pub async fn require_token(
     let Some(route) = req.extensions().get::<MatchedPath>() else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    if let Some(raison) = interdit(req.method(), route.as_str(), appareil.reglages) {
+    if let Some(raison) = interdit(req.method(), route.as_str(), (&appareil).into()) {
         return (StatusCode::FORBIDDEN, raison).into_response();
     }
     req.extensions_mut().insert(Associe(appareil.id));

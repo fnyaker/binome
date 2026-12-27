@@ -74,6 +74,7 @@ pub(crate) mod securite;
 mod serveurs;
 pub(crate) mod services;
 pub(crate) mod subagents;
+mod terminal;
 pub(crate) mod tools;
 
 /// Le canal principal : l'humain et tous les agents. Les canaux privés ont
@@ -215,6 +216,8 @@ struct Active {
     _gate: Option<Gate>,
     /// Garde à jour la connexion que voit le conteneur.
     _suivi: Option<Suivi>,
+    /// Le nom de son conteneur, où l'humain peut ouvrir un terminal.
+    conteneur: Option<String>,
     /// Ce que l'on sait de son contexte.
     track: Mutex<contexte::Track>,
     /// Les motifs de commandes interdites déjà signalés dans le fil.
@@ -374,6 +377,19 @@ impl Chat {
         outcome: &str,
     ) {
         self.inner.audit(agent_id, kind, action, detail, outcome);
+    }
+
+    /// Note un geste de l'humain au journal d'audit.
+    pub(crate) fn auditer(
+        &self,
+        qui: &Actor,
+        kind: AuditKind,
+        action: &str,
+        detail: &str,
+        outcome: &str,
+    ) {
+        let qui = (qui.id.as_str(), qui.name.as_str());
+        self.inner.auditer(qui, kind, action, detail, outcome);
     }
 
     /// L'humain écrit dans un canal : `"fil"` ou l'id d'un canal privé.
@@ -1450,6 +1466,7 @@ impl Inner {
                 )
             }
         };
+        let conteneur = cleanup.as_ref().and_then(|c| c.args.last().cloned());
         // Les valeurs passent par l'environnement du processus lancé : celui
         // du harness sur le PC, celui du moteur de conteneurs sinon (`-e NOM`).
         command.env.extend(secrets.iter().cloned());
@@ -1491,6 +1508,7 @@ impl Inner {
             mcp_names,
             _gate: gate,
             _suivi: suivi,
+            conteneur,
             track: Mutex::default(),
             interdites: Mutex::default(),
         });
@@ -1699,16 +1717,28 @@ impl Inner {
 
     /// Note une action d'agent au journal d'audit, secrets masqués.
     fn audit(&self, agent_id: &str, kind: AuditKind, action: &str, detail: &str, outcome: &str) {
-        let agent_name = self
+        let nom = self
             .store
             .project(&self.project_id)
             .ok()
             .and_then(|p| p.agents.into_iter().find(|a| a.id == agent_id))
             .map_or_else(|| agent_id.to_string(), |a| a.name);
+        self.auditer((agent_id, &nom), kind, action, detail, outcome);
+    }
+
+    /// La même note, pour qui n'est pas forcément un agent : son id, son nom.
+    fn auditer(
+        &self,
+        (id, nom): (&str, &str),
+        kind: AuditKind,
+        action: &str,
+        detail: &str,
+        outcome: &str,
+    ) {
         let masque = self.masque();
         let entry = NewAudit {
-            agent_id: agent_id.to_string(),
-            agent_name,
+            agent_id: id.to_string(),
+            agent_name: nom.to_string(),
             kind,
             action: masque.mask(action),
             detail: masque.mask(detail),

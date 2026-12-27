@@ -16,7 +16,7 @@ use crate::{ApiError, AppState, random_token};
 fn vue(a: &Appareil) -> Value {
     json!({
         "id": a.id, "nom": a.nom, "personne": a.personne, "associeLe": a.associe_le,
-        "vuLe": a.vu_le, "reglages": a.reglages,
+        "vuLe": a.vu_le, "reglages": a.reglages, "terminal": a.terminal,
     })
 }
 
@@ -154,24 +154,31 @@ pub(crate) async fn associer(
 }
 
 #[derive(Deserialize)]
-pub(crate) struct Droits {
-    reglages: bool,
+pub(crate) struct Changement {
+    reglages: Option<bool>,
+    terminal: Option<bool>,
 }
 
-/// `PUT /api/acces/appareils/{id}` : permet ou non de changer les réglages.
+/// `PUT /api/acces/appareils/{id}` : permet ou non de changer les réglages,
+/// d'ouvrir un terminal. Ce qui n'est pas dit reste.
 pub(crate) async fn permettre(
     State(s): State<AppState>,
     Path(id): Path<String>,
-    Json(droits): Json<Droits>,
+    Json(voulu): Json<Changement>,
 ) -> Result<Json<Value>, ApiError> {
     let trouve = s.acces().changer(s.store(), |l| {
-        l.iter_mut()
-            .find(|a| a.id == id)
-            .map(|a| a.reglages = droits.reglages)
+        l.iter_mut().find(|a| a.id == id).map(|a| {
+            a.reglages = voulu.reglages.unwrap_or(a.reglages);
+            a.terminal = voulu.terminal.unwrap_or(a.terminal);
+        })
     });
     trouve
         .map_err(ApiError::Unavailable)?
-        .ok_or(ApiError::NotFound(id))?;
+        .ok_or(ApiError::NotFound(id.clone()))?;
+    if voulu.terminal == Some(false) {
+        // Ses connexions se rouvrent, sauf ses terminaux.
+        let _ = s.acces().coupures.send(Some(id));
+    }
     etat(&s).await
 }
 

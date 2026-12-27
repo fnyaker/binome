@@ -84,6 +84,7 @@ const TRACES = {
   supprimer: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
   tableau: "M4 5h16v14H4zM4 10h16M4 14.5h16M10 10v9",
   telecharger: "M12 4v11M7 10l5 5 5-5M5 20h14",
+  terminal: "M3 5h18v14H3zM7 10l3 2.5L7 15M12.5 15H17",
   texte: "M5 8V5h14v3M12 5v14M9 19h6",
   tablette: "M5 3h14v18H5zM11 18h2",
   telephone: "M7 3h10v18H7zM11 18h2",

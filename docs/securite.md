@@ -92,6 +92,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Flux de travail (`flowLimit`, `flowStepMinutes`, `flowMinutes`, `flowDepth`, `flowHistory`, `flowVersions`, voir [flux.md](flux.md) § 6) | 3 à la fois, 10 min par étape, 60 min par flux, 3 l'un dans l'autre, 50 exécutions et 30 versions gardées | oui | non |
 | Raccourci de capture (`captureShortcut`) | `Ctrl+Alt+C` | non | non |
 | Auteur des commits (`gitIdentity`, `{ name, email }`, demandé au moment de commiter s'il manque, voir [code.md](code.md) § 4) | `null` : celui du Git du PC | oui | non |
+| Terminal sur le PC, hors conteneur (`terminalPc`, voir [terminal.md](terminal.md)) | `false` | oui | non |
 | Connaissances du projet (`knowledge`, `knowledgeModel`, `knowledgeExclude`, voir [connaissances.md](connaissances.md) § 6) | `on`, `auto`, aucun motif | oui | non (un index pour le projet, chacun n'y trouve que ce qu'il peut lire) |
 | Apprendre : expliquer, essaie d'abord, badge de confiance (`explainLevel`, `tryFirst`, `confidenceBadge`) | `off`, `false`, `false` | oui | oui |
 | Citer ses sources, écrire la mémoire du projet (`knowledgeCitations`, `agentMemory`) | `true`, `true` | oui | oui |
@@ -275,7 +276,7 @@ un gestionnaire de tâches) arrêtent :
 - dans un projet : tous ses agents et sous-agents (tâches interrompues,
   processus tués, messages en cours `cancelled`, demandes d'autorisation
   closes, files vidées) et tous ses conteneurs, constructions d'image
-  comprises ; ses recettes et son aperçu aussi, lancés par l'humain ou non ;
+  comprises ; ses recettes et son aperçu aussi, lancés par l'humain ou non, et ses terminaux ;
 - sur la liste des projets, ou avec le bouton « Toute l'application »
   (« Tout » au pied de la barre latérale, là où la place manque) : la
   même chose pour tous les projets ouverts, et tous les conteneurs de Binome.
@@ -336,6 +337,7 @@ défaut) :
 - aucune observation ne se déclenche, et le bouton « Notifier l'agent » ne
   remet rien (voir [notifier.md](notifier.md)) ; après un arrêt d'urgence non
   plus, tant que l'humain n'a pas écrit ;
+- ses terminaux se ferment et aucun ne s'ouvre ([terminal.md](terminal.md)) ;
 - tout reste consultable, et l'humain garde la main sur son projet (canevas,
   documents, réglages).
 
@@ -472,7 +474,7 @@ agent, une sorte, une action, un détail et un résultat, secrets masqués.
 | Sorte | Ce qui est écrit |
 | --- | --- |
 | `tool` | chaque appel d'outil MCP de Binome (arguments, « ok » ou l'erreur) |
-| `command` | chaque outil ou commande du harness (ACP) : lancé, terminé, échoué |
+| `command` | chaque outil ou commande du harness (ACP) : lancé, terminé, échoué ; l'ouverture et la fin de chaque terminal de l'humain |
 | `file` | chaque fichier cité par un outil du harness (`locations` ACP), quand il finit : lu, modifié, supprimé, déplacé, cité, ou échoué. Aussi ceux hors du projet et ceux d'une copie de travail |
 | `network` | chaque domaine autorisé ou refusé (une fois par session et par résultat) |
 | `approval` | chaque approbation : demandée, automatique, accordée ou refusée (et par qui), sans réponse |

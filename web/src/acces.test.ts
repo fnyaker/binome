@@ -97,13 +97,15 @@ describe("la rubrique du PC", () => {
     await api.acces();
     await api.reglerAcces(r);
     await api.codeAcces();
-    await api.permettreAppareil("a1", true);
+    await api.permettreAppareil("a1", { reglages: true });
+    await api.permettreAppareil("a1", { terminal: false });
     await api.retirerAppareil("a1");
     expect(appel.mock.calls.map(([u, i]) => [i.method, u, i.body])).toEqual([
       [undefined, "/api/acces", undefined],
       ["PUT", "/api/acces", JSON.stringify(r)],
       ["POST", "/api/acces/code", undefined],
       ["PUT", "/api/acces/appareils/a1", '{"reglages":true}'],
+      ["PUT", "/api/acces/appareils/a1", '{"terminal":false}'],
       ["DELETE", "/api/acces/appareils/a1", undefined],
     ]);
   });
@@ -132,7 +134,7 @@ describe("la rubrique du PC", () => {
   });
 
   it("reconnaît l'appareil qui vient d'être associé", () => {
-    const a = (id: string) => ({ id, nom: id, personne: "", associeLe: "", vuLe: null, reglages: false });
+    const a = (id: string) => ({ id, nom: id, personne: "", associeLe: "", vuLe: null, reglages: false, terminal: false });
     expect(nouveau([a("x")], [a("x"), a("y")])).toEqual(a("y"));
     expect(nouveau([a("x"), a("y")], [a("x")])).toBeNull();
   });
