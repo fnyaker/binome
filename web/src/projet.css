@@ -172,6 +172,8 @@ input.inline { flex: 1; min-width: 0; min-height: 30px; padding: 0 var(--space-8
   .chat-message[data-author-kind="human"] { max-width: calc(100% - 92px); }
 }
 .fil-jour { align-self: center; }
+.charger-fil { align-self: center; flex: none; }
+.fil-refus { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); margin: 0 0 var(--space-4); }
 .chat-message.system .system-text { padding: 0 var(--space-16); color: var(--text-dim); font-size: var(--size-12); text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
 /* Celui que la carte Connaissances vient de montrer. */
 .chat-message.vise { border-radius: var(--radius-field); animation: message-vise calc(var(--duration-screen) * 6) var(--ease-standard); }

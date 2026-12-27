@@ -22,6 +22,7 @@
 //! - `GET  /api/connexion` — Internet manque-t-il, et ce qui marche sans lui
 //! - `GET  /api/network-lists`            — listes toutes faites du réseau des conteneurs
 //! - `GET|PUT|DELETE /api/secrets`        — coffre de secrets (noms seulement en lecture)
+//! - `GET  /api/projects/{id}/fil`        — une page du fil (`autour`, `avant`, `apres` d'un message, ou la fin d'un `canal`)
 //! - `GET  /api/projects/{id}/audit`      — journal d'audit filtré (`agent`, `kind`, `q`, `before`, `limit`)
 //! - `GET  /api/projects/{id}/handoffs`   — résumés de passation (`agent`, `limit`, voir `docs/contexte.md`)
 //! - `/api/projects/{id}/cartes/{carte}/fichiers/…` — fichiers liés à une carte (voir `docs/cartes.md` § 14)
@@ -808,6 +809,7 @@ pub fn router(state: AppState) -> Router {
         .merge(diagnostic::routes())
         .merge(entretien::routes())
         .merge(resume::routes())
+        .merge(chat::fil::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))

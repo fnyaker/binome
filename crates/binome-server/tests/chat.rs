@@ -70,6 +70,8 @@ mod essai;
 mod fichier;
 #[path = "chat/fichiers.rs"]
 mod fichiers;
+#[path = "chat/fil.rs"]
+mod fil;
 #[path = "chat/file.rs"]
 mod file;
 #[path = "chat/flux.rs"]

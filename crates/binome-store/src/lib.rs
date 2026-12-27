@@ -37,6 +37,7 @@ pub mod conso;
 pub mod contexte;
 pub mod dictees;
 pub mod echange;
+pub mod fil;
 pub mod flux;
 pub mod flux_versions;
 pub mod folders;
@@ -1042,26 +1043,31 @@ impl Journal {
     /// Les messages les plus récents d'abord, ceux d'un seul canal si `channel`
     /// est donné.
     fn latest_messages(&self, channel: Option<&str>, limit: usize) -> Result<Vec<ChatMessage>> {
-        let filter = if channel.is_some() {
-            "WHERE channel = ?2"
-        } else {
-            ""
-        };
+        let limit = limit as i64;
+        match channel {
+            Some(channel) => self.lire_messages(
+                "WHERE channel = ?1 ORDER BY rowid DESC LIMIT ?2",
+                params![channel, limit],
+            ),
+            None => self.lire_messages("ORDER BY rowid DESC LIMIT ?1", params![limit]),
+        }
+    }
+
+    /// Les messages que choisit et range `suite` (la fin de la requête).
+    pub(crate) fn lire_messages(
+        &self,
+        suite: &str,
+        params: impl rusqlite::Params,
+    ) -> Result<Vec<ChatMessage>> {
         let mut stmt = self.conn.prepare(&format!(
             "SELECT id, channel, author_id, author_name, author_kind, text, thought, at, status, activities, context,
                     (SELECT images FROM message_images WHERE message_id = messages.id),
                     (SELECT brut FROM message_dictees WHERE message_id = messages.id)
-             FROM messages {filter} ORDER BY rowid DESC LIMIT ?1"
+             FROM messages {suite}"
         ))?;
-        let limit = limit as i64;
-        let rows: Vec<RawMessage> = match channel {
-            Some(channel) => stmt
-                .query_map(params![limit, channel], raw_message)?
-                .collect::<Result<_, _>>()?,
-            None => stmt
-                .query_map([limit], raw_message)?
-                .collect::<Result<_, _>>()?,
-        };
+        let rows: Vec<RawMessage> = stmt
+            .query_map(params, raw_message)?
+            .collect::<Result<_, _>>()?;
         let mut out = Vec::new();
         for (mut m, (kind, status, activities, context, images)) in rows {
             m.author_kind = from_word(&kind)?;
@@ -1361,7 +1367,7 @@ mod tests {
         assert_eq!(lignes().len(), creation.len() + 5);
     }
 
-    fn chat_message(id: &str, text: &str) -> ChatMessage {
+    pub(crate) fn chat_message(id: &str, text: &str) -> ChatMessage {
         ChatMessage {
             id: id.into(),
             channel: "fil".into(),
@@ -1389,7 +1395,7 @@ mod tests {
         }
     }
 
-    fn journal_of(dir: &Path) -> (Store, String, Journal) {
+    pub(crate) fn journal_of(dir: &Path) -> (Store, String, Journal) {
         let store = Store::open(dir).unwrap();
         let p = store.create_project("m").unwrap();
         let j = store.journal(&p.id).unwrap();

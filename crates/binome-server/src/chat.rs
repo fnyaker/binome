@@ -56,6 +56,7 @@ pub(crate) mod couts;
 mod depot;
 mod dictee;
 mod ensemble;
+pub(crate) mod fil;
 pub(crate) mod flux;
 mod images;
 mod instantanes;
