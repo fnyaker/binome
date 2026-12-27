@@ -112,7 +112,6 @@ async fn recevoir(mut rx: SplitStream<WebSocket>, room: &Room, carte: &str) {
                 Ok(taille) => Geste::Tailler(taille),
                 Err(_) => continue,
             },
-            Message::Close(_) => return,
             _ => continue,
         };
         if let Some(s) = room.terminaux.de(carte) {
@@ -173,12 +172,12 @@ async fn suivre(tx: &mut Sortie, s: &Session, mut phase: Phase) -> Result<(), ax
     dire(tx, json!({ "t": "rejoue" })).await?;
     loop {
         let nouvelle = etat.borrow_and_update().phase;
-        // Trop de retard : ce qui manque est oublié, la page repart de zéro.
-        if !rejoue && s.perdu(place) {
-            rejoue = true;
-            dire(tx, json!({ "t": "rejoue" })).await?;
-        }
         while let Some((octets, ensuite)) = s.suite(place) {
+            // Trop de retard : ce qui manque est oublié, la page repart de zéro.
+            if place + octets.len() as u64 != ensuite {
+                rejoue = true;
+                dire(tx, json!({ "t": "rejoue" })).await?;
+            }
             place = ensuite;
             tx.send(Message::Binary(octets.into())).await?;
         }

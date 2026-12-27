@@ -24,7 +24,8 @@ impl Tampon {
     }
 
     /// Ce qui suit la place `depuis`, avec la place où reprendre ; `None` :
-    /// rien de neuf. Une place oubliée reprend au plus ancien.
+    /// rien de neuf. Une place oubliée reprend au plus ancien : la place rendue
+    /// est alors plus loin que `depuis` et ces octets.
     pub(super) fn suite(&self, depuis: u64) -> Option<(Vec<u8>, u64)> {
         let saut = usize::try_from(depuis.saturating_sub(self.oublies)).ok()?;
         let suite: Vec<u8> = self
@@ -36,11 +37,6 @@ impl Tampon {
             .collect();
         let place = depuis.max(self.oublies) + suite.len() as u64;
         (!suite.is_empty()).then_some((suite, place))
-    }
-
-    /// Ce qui était à cette place n'y est plus : il faut tout redessiner.
-    pub(super) fn perdu(&self, depuis: u64) -> bool {
-        depuis < self.oublies
     }
 }
 
@@ -56,9 +52,7 @@ mod tests {
         assert_eq!(t.suite(0), Some((b"bonjour".to_vec(), 7)));
         assert_eq!(t.suite(3), Some((b"jour".to_vec(), 7)));
         assert_eq!(t.suite(7), None);
-        assert!(!t.perdu(0));
         t.ajouter(b" Ada", 10);
-        assert!(t.perdu(0) && !t.perdu(1));
         assert_eq!(t.suite(0), Some((b"onjour Ada".to_vec(), 11)));
         assert_eq!(t.suite(8), Some((b"Ada".to_vec(), 11)));
         assert_eq!(t.suite(11), None);
