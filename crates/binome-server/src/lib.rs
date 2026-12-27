@@ -161,7 +161,7 @@ impl AppState {
             inner: Arc::new(Inner {
                 store,
                 agents,
-                mcp: Arc::new(mcp::McpLauncher::new(&token)),
+                mcp: Arc::new(mcp::McpLauncher::new(&random_token())),
                 coffre: Arc::new(coffre::Coffre::new(Arc::new(
                     binome_store::coffre::TrousseauSysteme::default(),
                 ))),
@@ -281,6 +281,11 @@ impl AppState {
 
     pub fn token(&self) -> &str {
         &self.inner.token
+    }
+
+    /// Le jeton qu'un agent a reçu avec ses outils.
+    pub(crate) fn jeton_agent(&self, projet: &str, agent: &str) -> String {
+        self.inner.mcp.jeton(projet, agent)
     }
 
     /// Le jeton écrit sur le disque pour `binome capture` : il ne sert qu'à
@@ -478,7 +483,6 @@ pub fn router(state: AppState) -> Router {
                 .layer(axum::extract::DefaultBodyLimit::max(voix::MAX_AUDIO_BYTES)),
         )
         .route("/api/voix/outils/{id}/basculer", post(voix::toggle))
-        .route("/api/projects/{id}/mcp", post(mcp_endpoint))
         .route("/api/projects/{id}/audit", get(audit))
         .route(
             "/api/projects/{id}/approbations",
@@ -760,6 +764,13 @@ pub fn router(state: AppState) -> Router {
             state.clone(),
             security::require_token,
         ));
+    let mcp = Router::new()
+        .route("/api/projects/{id}/mcp", post(mcp_endpoint))
+        .layer(middleware::from_fn(acteur::retenir))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            security::require_agent_token,
+        ));
     let captures = Router::new()
         .route(
             "/api/captures",
@@ -781,6 +792,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/certificat-binome.crt", get(acces::api::certificat))
         .merge(captures)
+        .merge(mcp)
         .merge(protected)
         .fallback(assets::serve)
         .layer(middleware::from_fn_with_state(
@@ -855,8 +867,8 @@ pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()>
 }
 
 #[derive(Deserialize)]
-struct McpQuery {
-    agent: Option<String>,
+pub(crate) struct McpQuery {
+    pub(crate) agent: Option<String>,
 }
 
 /// Serveur MCP d'un agent du projet : un message JSON-RPC par requête.

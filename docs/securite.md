@@ -234,6 +234,14 @@ demander, par ses propres réglages ou après un « toujours » donné plus tôt
 passe. L'écran le dit à côté du champ. Pour une vraie barrière, il faut un
 conteneur.
 
+### Le jeton d'un agent
+
+Chaque agent reçoit, pour son pont MCP, un jeton **à lui** : il n'ouvre que ses
+outils (`/api/projects/{id}/mcp`, pour cet agent), ni l'API de l'interface, ni les
+réglages, ni les approbations, ni un terminal. Il change à chaque lancement du moteur.
+Un agent sans conteneur a de toute façon les droits de l'humain sur le PC : là
+encore, la vraie barrière est le conteneur.
+
 ### Contenu non fiable
 
 Une page web, une réponse de serveur ou un ticket peut contenir un texte écrit

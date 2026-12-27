@@ -14,6 +14,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU16, Ordering};
 
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::AppState;
 use crate::chat::copies::{HORS_COPIE, HORS_COPIE_TEXTE};
@@ -36,16 +37,25 @@ const PROTOCOL_VERSION: &str = "2025-06-18";
 pub struct McpLauncher {
     command: Mutex<Option<PathBuf>>,
     port: AtomicU16,
-    token: String,
+    secret: String,
 }
 
 impl McpLauncher {
-    pub fn new(token: &str) -> Self {
+    pub fn new(secret: &str) -> Self {
         Self {
             command: Mutex::new(None),
             port: AtomicU16::new(0),
-            token: token.to_string(),
+            secret: secret.to_string(),
         }
+    }
+
+    /// Le jeton de cet agent, qui n'ouvre que son propre serveur MCP : celui du
+    /// moteur est à l'humain, et ouvrirait tout le reste (les réglages, les
+    /// accords, un terminal).
+    pub(crate) fn jeton(&self, project: &str, agent: &str) -> String {
+        let texte = [&self.secret, project, agent].join("\0");
+        let empreinte = Sha256::digest(texte.as_bytes());
+        empreinte.iter().map(|o| format!("{o:02x}")).collect()
     }
 
     pub fn set_command(&self, command: PathBuf) {
@@ -80,7 +90,7 @@ impl McpLauncher {
             return Some(json!({
                 "name": "binome",
                 "command": "binome-mcp",
-                "args": [url, self.token],
+                "args": [url, self.jeton(project, agent)],
                 "env": []
             }));
         }
@@ -88,7 +98,7 @@ impl McpLauncher {
         Some(json!({
             "name": "binome",
             "command": command.to_string_lossy(),
-            "args": ["mcp", "--url", url, "--token", self.token],
+            "args": ["mcp", "--url", url, "--token", self.jeton(project, agent)],
             "env": []
         }))
     }
@@ -771,7 +781,7 @@ mod tests {
                 "command": "/usr/bin/binome",
                 "args": [
                     "mcp", "--url", "http://127.0.0.1:4242/api/projects/proj-1/mcp?agent=a1",
-                    "--token", "jeton"
+                    "--token", mcp.jeton("proj-1", "a1")
                 ],
                 "env": []
             }))
@@ -787,6 +797,19 @@ mod tests {
     }
 
     #[test]
+    fn each_agent_has_a_token_of_its_own() {
+        let mcp = McpLauncher::new("secret");
+        let jeton = mcp.jeton("p1", "a1");
+        assert_eq!(jeton.len(), 64);
+        assert!(!jeton.contains("secret"));
+        assert_eq!(jeton, mcp.jeton("p1", "a1"));
+        for (p, a) in [("p1", "a2"), ("p2", "a1"), ("p1a", "1")] {
+            assert_ne!(jeton, mcp.jeton(p, a));
+        }
+        assert_ne!(jeton, McpLauncher::new("autre").jeton("p1", "a1"));
+    }
+
+    #[test]
     fn in_a_container_the_server_is_the_node_bridge_of_the_image() {
         let mcp = McpLauncher::new("jeton");
         assert_eq!(mcp.server("p1", "a1", true), None, "pas de port");
@@ -798,7 +821,7 @@ mod tests {
             Some(json!({
                 "name": "binome",
                 "command": "binome-mcp",
-                "args": ["http://127.0.0.1:4242/api/projects/proj-1/mcp?agent=a%20b", "jeton"],
+                "args": ["http://127.0.0.1:4242/api/projects/proj-1/mcp?agent=a%20b", mcp.jeton("proj-1", "a b")],
                 "env": []
             }))
         );
