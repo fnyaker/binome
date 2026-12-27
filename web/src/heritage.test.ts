@@ -439,6 +439,7 @@ describe("héritage à trois niveaux", () => {
       "networkBlock",
       "browser",
       "graphicApps",
+      "nestedPodman",
       "contextMax",
       "compactAt",
       "observationDelay",

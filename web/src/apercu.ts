@@ -19,6 +19,14 @@ export interface Execution {
   resume: string | null;
   /** L'id de la version montrée, qui peut être plus ancienne. */
   montree: string | null;
+  /** Elle se regarde dans la carte : ni sur le bureau, ni sans page. */
+  page: boolean;
+  /** Elle ouvre une fenêtre, et non une page web. */
+  ecran: boolean;
+  /** Sa fenêtre est sur le bureau de l'humain. */
+  bureau: boolean;
+  /** Elle lance les services d'un fichier Compose. */
+  services: boolean;
   /** Un agent demande l'avis de l'humain : sa question, parfois vide. */
   avis: string | null;
   /** L'agent qui reçoit l'avis ; `null` : le projet n'en a pas. */
@@ -26,11 +34,55 @@ export interface Execution {
 }
 
 export interface Recette {
-  commande: string;
+  /** Absente quand `compose` la remplace. */
+  commande?: string;
   description?: string;
   serveur?: boolean;
   dossier?: string;
   port?: number;
+  ecran?: boolean;
+  compose?: string;
+}
+
+/** La commande que l'humain donne pour montrer son application. */
+export type Commande = Pick<Recette, "commande" | "dossier" | "port" | "ecran">;
+
+/** Un service du projet et l'état que donne le moteur de conteneurs. */
+export interface Service {
+  nom: string;
+  image: string | null;
+  /** Son image se fabrique ici. */
+  fabrique: boolean;
+  /** Le mot du moteur : `running`, `exited`, `created`… ou `absent`. */
+  etat: string;
+  detail: string;
+  ports: { conteneur: number; pc: number | null }[];
+}
+
+/** La réponse de `GET …/recettes/{nom}/services`. */
+export interface EtatServices {
+  /** Ce qui se lancera ; `null` : le fichier est refusé. */
+  detail: string | null;
+  refus: string | null;
+  /** Ses données d'essai peuvent se remettre à zéro. */
+  donnees: boolean;
+  services: Service[];
+}
+
+/** Ce que lance une recette, en une ligne. */
+export const quoi = (r: Recette): string => (r.compose ? `Services de ${r.compose}` : (r.commande ?? ""));
+
+/** Où se joint un port d'un service. */
+export const direPort = (p: Service["ports"][number]): string =>
+  p.pc === null ? `port ${p.conteneur}, entre services` : `127.0.0.1:${p.pc}`;
+
+/** L'état d'un service en un mot, et son ton. */
+export function direService(s: Service): { mot: string; ton: "" | "marche" | "danger" } {
+  if (s.etat === "running") {
+    return s.detail.includes("(unhealthy)") ? { mot: "En mauvaise santé", ton: "danger" } : { mot: "En marche", ton: "marche" };
+  }
+  if (s.etat === "exited") return s.detail.startsWith("Exited (0)") ? { mot: "Fini", ton: "" } : { mot: "Arrêté", ton: "danger" };
+  return { mot: s.etat === "absent" ? "Pas encore là" : "Démarre", ton: "" };
 }
 
 /** Ce que l'humain pense d'un aperçu (`ChoixAvis` du protocole). */
@@ -88,6 +140,7 @@ const MOTS: Record<EtatExecution, string> = {
 /** L'état d'une exécution, en mots. */
 export function dire(e: Execution | undefined): string {
   if (!e) return "Pas lancée";
+  if (e.bureau && e.etat === "prete") return "Sur ton bureau";
   return e.serveur && e.etat === "en-cours" ? "Démarre" : MOTS[e.etat];
 }
 
@@ -100,8 +153,31 @@ export const enEchec = (e: Execution | undefined): boolean => e?.etat === "echou
 /** Pourquoi l'application ne se montre pas, ou plus. */
 export function direEchec(e: Execution): string {
   if (e.montree) return "La nouvelle version ne démarre pas : voici la dernière qui marche.";
-  if (e.etat === "trop-longue") return "L'application n'a pas répondu à temps.";
+  if (e.etat === "trop-longue") {
+    if (e.ecran) return "L'application n'a ouvert aucune fenêtre.";
+    return e.services ? "Les services ne sont pas prêts à temps." : "L'application n'a pas répondu à temps.";
+  }
+  if (e.services) return "Les services ne tournent pas.";
   return `L'application s'est arrêtée${e.code === null ? "" : ` (code ${e.code})`}.`;
+}
+
+/** Pourquoi elle tarde peut-être, pendant qu'elle démarre. */
+export function direAttente(e: Execution, port: number | undefined): string {
+  if (e.services) return "Pas encore de réponse. Télécharger ou fabriquer les images peut prendre plusieurs minutes.";
+  if (e.ecran)
+    return "Pas encore de fenêtre. Une première compilation peut être longue ; sinon, vérifie que l'application en ouvre une.";
+  return `Pas encore de réponse. Une première installation peut être longue ; sinon, l'application doit écouter le port ${port ?? "$PORT"}.`;
+}
+
+/** Le paquet qui manque, d'après ce que l'application a écrit. */
+export function manque(resume: string | null): string | null {
+  const paquets = /Paquets Debian : (.+)\./.exec(resume ?? "");
+  if (paquets) return `Il manque des paquets sur ce PC. Sous Debian ou Ubuntu : sudo apt install ${paquets[1]}`;
+  const ou = "ajoute son paquet Debian à « paquets » dans .binome/recettes.json.";
+  const lib = /([\w.+-]+\.so[\w.]*): cannot open shared object file/.exec(resume ?? "");
+  if (lib) return `Il manque la bibliothèque ${lib[1]} : ${ou}`;
+  const module = /No module named '([\w.]+)'/.exec(resume ?? "");
+  return module && `Il manque le module Python « ${module[1]} » : ${ou}`;
 }
 
 /** Un avis que l'humain n'a pas encore donné, et la carte où le donner. */
@@ -148,11 +224,13 @@ export const demandes = {
     `Prépare l'aperçu de ce projet. Écris la recette « ${recette} » (voir lister_recettes) : elle sert l'application sur $PORT. Lance-la, vérifie-la avec capturer_apercu, puis demande-moi mon avis avec demander_avis.`,
   corriger: (recette: string, probleme: string) =>
     `L'aperçu ne marche pas. Corrige-le, relance la recette « ${recette} », puis vérifie avec capturer_apercu.\n\n\`\`\`\n${probleme.trim() || "Rien d'écrit dans le journal."}\n\`\`\``,
+  services: (fichier: string, probleme: string) =>
+    `Les services de ${fichier} ne partent pas. Corrige-les sans rien ouvrir de plus sur le PC, puis relance-les avec deployer.\n\n\`\`\`\n${probleme}\n\`\`\``,
 };
 
 /** L'adresse à montrer, si une version répond. */
 export function adresseDe(adresses: Record<string, string>, e: Execution | undefined): string | null {
-  return (e?.montree && adresses[e.recette]) || null;
+  return (e?.montree && e.page && adresses[e.recette]) || null;
 }
 
 /** Lit les recettes sans revenir en arrière : si le WebSocket annonce un état

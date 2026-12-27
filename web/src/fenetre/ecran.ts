@@ -18,7 +18,7 @@ function ouvrir() {
   // L'écran prend la taille de la carte ; à deux, l'autre le voit réduit.
   r.resizeSession = true;
   r.scaleViewport = true;
-  r.background = "#16181d";
+  r.background = "transparent";
   r.addEventListener("connect", () => {
     rfb = r;
     dit.textContent = "";

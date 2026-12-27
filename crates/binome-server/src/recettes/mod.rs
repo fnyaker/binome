@@ -367,9 +367,12 @@ impl Room {
         t.dernieres
             .values()
             .map(|e| {
-                let montree = t.montrees.get(&e.recette).map(|m| m.id.as_str());
+                let version = t.montrees.get(&e.recette);
+                let montree = version.map(|m| m.id.as_str());
                 let demande = t.avis.get(&e.recette);
                 let mut v = e.json(montree);
+                // Des services, ou une fenêtre sur le bureau, n'en ont pas.
+                v["page"] = version.is_some_and(|m| m.cible().is_some()).into();
                 v["avis"] = serde_json::json!(demande.map(|d| &d.question));
                 v["interlocuteur"] = avis::interlocuteur(&agents, demande, e).map_or(
                     serde_json::Value::Null,

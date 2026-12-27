@@ -1,7 +1,7 @@
 // Accès au moteur local : jeton de session, identité de l'acteur, API HTTP.
 
 import type { Qualite } from "./qualite";
-import type { Recette, TableauRecettes, Taille } from "./apercu";
+import type { Commande, EtatServices, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
 import type { Diagnostic } from "./diagnostic";
 import type { DuProjet, Resume } from "./nouvelles";
@@ -1078,6 +1078,13 @@ export interface ModeleFlux {
   flux: Flux;
 }
 
+async function texteDe(route: string, options: RequestInit = {}): Promise<string> {
+  const res = await fetch(route, { ...options, headers: { ...entetes() } });
+  const texte = await res.text();
+  if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
+  return texte;
+}
+
 /** Les recettes du projet et son aperçu (docs/apercu.md). */
 export const recettesApi = {
   lister: (projet: string) => appelCarte<TableauRecettes>(routeRecettes(projet)),
@@ -1085,7 +1092,7 @@ export const recettesApi = {
    * montrer l'application d'un sous-dossier. */
   proposer: (projet: string, dossier?: string) => appelCarte<void>(routeRecettes(projet, "", "/proposer"), { dossier }),
   /** La commande que l'humain donne pour montrer son application. */
-  definir: (projet: string, nom: string, recette: Pick<Recette, "commande" | "dossier" | "port">) =>
+  definir: (projet: string, nom: string, recette: Commande) =>
     appelCarte<void>(routeRecettes(projet, nom), recette, "PUT"),
   /** L'image de l'aperçu, à joindre à un avis. */
   capture: async (projet: string, nom: string, taille: Taille) => {
@@ -1098,12 +1105,13 @@ export const recettesApi = {
   },
   lancer: (projet: string, nom: string) => appelCarte<void>(routeRecettes(projet, nom, "/lancer"), {}),
   arreter: (projet: string, nom: string) => appelCarte<void>(routeRecettes(projet, nom, "/arreter"), {}),
-  journal: async (projet: string, nom: string) => {
-    const res = await fetch(routeRecettes(projet, nom, "/journal"), { headers: { ...entetes() } });
-    const texte = await res.text();
-    if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
-    return texte;
-  },
+  journal: (projet: string, nom: string) => texteDe(routeRecettes(projet, nom, "/journal")),
+  /** Les services d'un fichier Compose (docs/services.md). */
+  services: (projet: string, nom: string) => appelCarte<EtatServices>(routeRecettes(projet, nom, "/services")),
+  journalService: (projet: string, nom: string, service: string) =>
+    texteDe(routeRecettes(projet, nom, `/services/${encodeURIComponent(service)}/journal`)),
+  /** Remet les données d'essai à zéro ; rend ce qui a été fait. */
+  donnees: (projet: string, nom: string) => texteDe(routeRecettes(projet, nom, "/donnees"), { method: "POST" }),
 };
 
 const routeApercus = (projet: string, reste: string) => `/api/projects/${encodeURIComponent(projet)}/apercus/${reste}`;

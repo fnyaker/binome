@@ -13,8 +13,13 @@ import {
   direEchec,
   enCours,
   enEchec,
+  direAttente,
+  direService,
+  direPort,
   finJournal,
+  manque,
   portAnnonce,
+  quoi,
   relecture,
 } from "./apercu";
 
@@ -29,6 +34,10 @@ const execution = (e: Partial<Execution>): Execution => ({
   duree: 1,
   resume: null,
   montree: null,
+  page: true,
+  ecran: false,
+  bureau: false,
+  services: false,
   avis: null,
   interlocuteur: null,
   ...e,
@@ -151,6 +160,8 @@ describe("la carte Aperçu", () => {
     expect(adresseDe(adresses, execution({}))).toBeNull();
     expect(adresseDe(adresses, undefined)).toBeNull();
     expect(adresseDe({}, execution({ montree: "1" }))).toBeNull();
+    // Sur le bureau, ou sans page : rien à montrer ici.
+    expect(adresseDe(adresses, execution({ montree: "1", page: false }))).toBeNull();
   });
 });
 
@@ -176,5 +187,64 @@ describe("la relecture des recettes", () => {
     r.recevoir([execution({ etat: "arretee" })]);
     repondre({ ...tableau("prete"), erreur: "x" });
     expect(await lu).toEqual({ ...tableau("arretee"), erreur: "x" });
+  });
+});
+
+describe("une fenêtre, des services", () => {
+  it("disent ce qu'ils lancent", () => {
+    expect(quoi({ commande: "npm test" })).toBe("npm test");
+    expect(quoi({ compose: "srv/compose.yaml" })).toBe("Services de srv/compose.yaml");
+    expect(quoi({})).toBe("");
+  });
+
+  it("disent où ils en sont", () => {
+    expect(dire(execution({ bureau: true }))).toBe("Sur ton bureau");
+    expect(dire(execution({ bureau: true, etat: "arretee" }))).toBe("Arrêtée");
+    const attente = (e: Partial<Execution>) => direAttente(execution({ etat: "en-cours", ...e }), 3000);
+    expect(attente({ ecran: true })).toBe(
+      "Pas encore de fenêtre. Une première compilation peut être longue ; sinon, vérifie que l'application en ouvre une.",
+    );
+    expect(attente({ services: true })).toBe("Pas encore de réponse. Télécharger ou fabriquer les images peut prendre plusieurs minutes.");
+    expect(attente({})).toContain("l'application doit écouter le port 3000.");
+    expect(direAttente(execution({}), undefined)).toContain("le port $PORT.");
+    const echec = (e: Partial<Execution>) => direEchec(execution({ etat: "echouee", ...e }));
+    expect(echec({ services: true })).toBe("Les services ne tournent pas.");
+    expect(echec({ ecran: true, etat: "trop-longue" })).toBe("L'application n'a ouvert aucune fenêtre.");
+    expect(echec({ services: true, etat: "trop-longue" })).toBe("Les services ne sont pas prêts à temps.");
+  });
+
+  it("nomment ce qui manque", () => {
+    expect(manque("Il manque de quoi. Paquets Debian : openbox x11-utils.")).toBe(
+      "Il manque des paquets sur ce PC. Sous Debian ou Ubuntu : sudo apt install openbox x11-utils",
+    );
+    expect(manque("x: error while loading shared libraries: libgtk-4.so.1: cannot open shared object file: No such file")).toBe(
+      "Il manque la bibliothèque libgtk-4.so.1 : ajoute son paquet Debian à « paquets » dans .binome/recettes.json.",
+    );
+    expect(manque("ModuleNotFoundError: No module named 'gi.repository'")).toBe(
+      "Il manque le module Python « gi.repository » : ajoute son paquet Debian à « paquets » dans .binome/recettes.json.",
+    );
+    expect(manque("Error: autre chose")).toBeNull();
+    expect(manque(null)).toBeNull();
+  });
+
+  it("donnent l'adresse d'un service sur ce PC", () => {
+    expect(direPort({ conteneur: 80, pc: 8080 })).toBe("127.0.0.1:8080");
+    expect(direPort({ conteneur: 5432, pc: null })).toBe("port 5432, entre services");
+  });
+
+  it("disent l'état d'un service en un mot", () => {
+    const vu = (etat: string, detail = "") => direService({ nom: "a", image: null, fabrique: false, etat, detail, ports: [] });
+    expect(vu("running", "Up 3 s")).toEqual({ mot: "En marche", ton: "marche" });
+    expect(vu("running", "Up 3 s (unhealthy)")).toEqual({ mot: "En mauvaise santé", ton: "danger" });
+    expect(vu("exited", "Exited (0) 2 s ago")).toEqual({ mot: "Fini", ton: "" });
+    expect(vu("exited", "Exited (1) 2 s ago")).toEqual({ mot: "Arrêté", ton: "danger" });
+    expect(vu("absent")).toEqual({ mot: "Pas encore là", ton: "" });
+    expect(vu("restarting")).toEqual({ mot: "Démarre", ton: "" });
+  });
+
+  it("demandent à l'agent ce qui convient", () => {
+    expect(demandes.services("compose.yaml", "- a : privileged")).toBe(
+      "Les services de compose.yaml ne partent pas. Corrige-les sans rien ouvrir de plus sur le PC, puis relance-les avec deployer.\n\n```\n- a : privileged\n```",
+    );
   });
 });
