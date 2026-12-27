@@ -368,9 +368,15 @@ async fn vivre(
         _ = arret.wait_for(|a| *a) => (Etat::Arretee, None),
         s = enfant.wait() => {
             let code = s.ok().and_then(|s| s.code());
-            // Un serveur qui rend la main ne sert plus rien.
-            let bon = code == Some(0) && !e.definition.serveur;
-            (if bon { Etat::Reussie } else { Etat::Echouee }, code)
+            let fermee = e.definition.ecran && e.etat() == Etat::Prete;
+            let etat = match code {
+                // L'humain a fermé sa fenêtre.
+                Some(0) if fermee => Etat::Arretee,
+                // Un serveur qui rend la main ne sert plus rien.
+                Some(0) if !e.definition.serveur => Etat::Reussie,
+                _ => Etat::Echouee,
+            };
+            (etat, code)
         }
         () = trop_long(room, e) => {
             e.noter(&trop(&e.definition));

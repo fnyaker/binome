@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 
 import { reglages } from "./rubriques";
 
-// Applications à fenêtre et services (docs/apercu.md § 5, docs/services.md) :
+// Applications à fenêtre et services (docs/apercu.md § 4, docs/services.md) :
 // leur écran et leurs conteneurs sont faux (e2e/harnais/faux-ecran.mjs et
 // faux-compose.mjs), tout le reste est vrai.
 

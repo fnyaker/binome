@@ -167,6 +167,33 @@ async fn an_application_without_a_window_says_why() {
 }
 
 #[tokio::test]
+async fn a_window_closed_without_an_error_is_not_a_failure() {
+    let e = conteneurs().await;
+    e.ecrire_fichier("fenetre", "");
+    let finir = async |code: u8| {
+        let commande = format!("while [ ! -e fermer ]; do sleep 0.1; done; rm fermer; exit {code}");
+        e.recettes(
+            json!({ "montrer": { "commande": commande, "ecran": true, "recharge": "main" } }),
+        );
+        let r = e
+            .ok("a1", "lancer_recette", json!({ "nom": "montrer" }))
+            .await;
+        assert!(r.contains("a ouvert sa fenêtre"), "{r}");
+        e.ecrire_fichier("fermer", "");
+        for _ in 0..200 {
+            let etat = e.tableau().await["executions"][0]["etat"].clone();
+            if etat != "prete" {
+                return etat;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("elle tourne encore");
+    };
+    assert_eq!(finir(0).await, "arretee");
+    assert_eq!(finir(4).await, "echouee");
+}
+
+#[tokio::test]
 async fn on_the_pc_the_window_goes_to_the_desktop_only_when_asked() {
     let e = sur_le_pc().await;
     e.recettes(json!({ "montrer": { "commande": "exec sleep 300", "ecran": true } }));

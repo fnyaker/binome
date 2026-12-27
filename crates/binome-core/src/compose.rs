@@ -1,4 +1,4 @@
-//! Le fichier Compose d'un projet (voir `docs/apercu.md` § 5) : le lire, refuser
+//! Le fichier Compose d'un projet (voir `docs/services.md`) : le lire, refuser
 //! ce qui sortirait des conteneurs, et écrire celui que Binome lance vraiment.
 //!
 //! Le moteur de conteneurs ne lit jamais le fichier du projet : seulement ce

@@ -1,4 +1,4 @@
-//! Le lancement des services d'un projet (voir `docs/apercu.md` § 5) : Compose
+//! Le lancement des services d'un projet (voir `docs/services.md`) : Compose
 //! ne reçoit que le fichier que Binome a écrit après avoir vérifié celui du
 //! projet. Les services ne sortent sur Internet que si le réseau est illimité ;
 //! on y entre par une passerelle, dont les sockets restent dans un dossier privé.

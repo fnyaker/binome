@@ -45,6 +45,15 @@ avec le résumé de son journal. `tester?` passe une recette que le projet n'a p
 Sans fichier de recettes, celles que Binome propose sont d'abord écrites.
 `deployer` ne part pas d'un flux.
 
+**Images et services.** Avec le `langage` `image`, un script fabrique les images des
+services du projet sans rien lancer ; avec `services`, il les lance, attend qu'ils
+répondent et rend `{ recette, adresse, services }`. `code` nomme la recette, vide : la
+première. L'humain accepte ce que le fichier Compose lancera, une fois par exécution
+([services.md](services.md)) ; ce temps d'attente compte dans le `delai` de l'étape.
+
+**Avis sur l'application.** Une `validation` avec `apercu` (le nom d'une recette, `montrer`
+d'habitude) pose la carte Aperçu si elle manque, et « Voir l'aperçu » y mène.
+
 **Champs.** `texte`, `texte_long`, `nombre`, `case`, `choix`, `liste`, `json`.
 Sur une étape agent ou modèle, ils imposent une réponse structurée ; une réponse
 mal écrite est redemandée une fois.
@@ -68,7 +77,8 @@ juge d'un tournoi, [tournoi.md](tournoi.md)), juges avant de finir
 (trois juges à la fin d'un tour, un refus remet l'agent au travail), vérifier après
 un commit (`verifier` et `tester` ; si ça casse, un agent explique dans une note),
 compiler puis montrer (`construire` et `montrer`, avec un agent qui corrige : Rust,
-Node, Python et tout ce que les recettes savent faire), débat, pré-mortem, rétrospective et
+Node, Python et tout ce que les recettes savent faire), déployer puis demander l'avis
+(images, services, avis ; un refus revient à l'agent, quatre tours au plus), débat, pré-mortem, rétrospective et
 quiz après un commit ([apprentissage.md](apprentissage.md)).
 
 « Garder comme modèle du projet » et « … pour tous » (menu du flux) le rangent dans

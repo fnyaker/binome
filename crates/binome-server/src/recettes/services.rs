@@ -1,4 +1,4 @@
-//! Les services d'un projet (voir `docs/apercu.md` § 5) : le fichier Compose lu
+//! Les services d'un projet (voir `docs/services.md`) : le fichier Compose lu
 //! et vérifié, ce que Binome en lance, ses ports ouverts sur le PC, l'état de
 //! chaque conteneur, et les données d'essai remises à zéro.
 
