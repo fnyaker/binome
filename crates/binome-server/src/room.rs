@@ -385,6 +385,11 @@ impl Room {
         );
     }
 
+    /// Un agent, une recette ou un flux travaille, ou va s'y mettre.
+    pub(crate) fn en_travail(&self) -> bool {
+        self.chat.quelqu_un_travaille() || self.recettes_en_marche() || self.flux.en_marche()
+    }
+
     pub fn is_closed(&self) -> bool {
         self.closed.load(Ordering::Acquire)
     }

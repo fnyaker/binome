@@ -63,6 +63,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Compacter à (`compactAt`, % du contexte max ; 0 : jamais) | celui du modèle, sinon 80 | oui | oui |
 | Secrets (`secrets`, noms seulement, § 7) | aucun | s'ajoutent (et remplacent ceux de même nom) | non (un secret du projet choisit ses agents) |
 | Raccourci d'arrêt d'urgence (`emergencyShortcut`) | `Ctrl+Shift+Backspace` | non | non |
+| Autres raccourcis (`shortcuts`, voir [reperes.md](reperes.md) § 1) | ceux d'origine | non | non |
 | Notifications (§ 9) | éteinte | non (choix du navigateur) | non |
 | Délai des observations (`observationDelay`, ms, voir [notifier.md](notifier.md)) | 1000 | oui | oui |
 | Versions des fichiers : place en Mo (`codeHistory`, de 0 à 100 000, `0` : ne rien garder, voir [code.md](code.md) § 2) | 300 | oui | non |
@@ -91,6 +92,8 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Minutes données à éprouver les tests d'une bonne version (`defectMinutes`, voir [qualite.md](qualite.md) § 4) : du code abîmé tourne, de lui-même en conteneur seulement | 5 | oui | non |
 | Flux de travail (`flowLimit`, `flowStepMinutes`, `flowMinutes`, `flowDepth`, `flowHistory`, `flowVersions`, voir [flux.md](flux.md) § 6) | 3 à la fois, 10 min par étape, 60 min par flux, 3 l'un dans l'autre, 50 exécutions et 30 versions gardées | oui | non |
 | Raccourci de capture (`captureShortcut`) | `Ctrl+Alt+C` | non | non |
+| Chercher des mises à jour (`updateCheck`, `daily` ou `manual` ; versions choisies, `harnessVersions`, voir [entretien.md](entretien.md) § 2) : jamais d'installation seule | `daily`, celles d'origine | non | non |
+| Place du journal technique en Mo (`journalSize`, de 0 à 100, voir [entretien.md](entretien.md) § 3) | 5 | non | non |
 | Auteur des commits (`gitIdentity`, `{ name, email }`, demandé au moment de commiter s'il manque, voir [code.md](code.md) § 4) | `null` : celui du Git du PC | oui | non |
 | Diagnostics du code (`codeDiagnostics`, voir [code.md](code.md) § 6) : un serveur de langage lit le projet, en conteneur sans réseau dès qu'un agent l'est | `false` | oui | non |
 | Terminal sur le PC, hors conteneur (`terminalPc`, voir [terminal.md](terminal.md)) | `false` | oui | non |

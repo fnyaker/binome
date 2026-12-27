@@ -27,6 +27,15 @@ const HOME = mkdtempSync(join(tmpdir(), "binome-e2e-home-"));
 for (const dossier of ["Documents/notes", "Code", ".ssh", "Binome"]) mkdirSync(join(HOME, dossier), { recursive: true });
 // Binaires construits par cargo : chemins absolus, `CARGO_TARGET_DIR` éventuel
 // compris (relatif à la racine du dépôt, où cargo est lancé).
+// Des images de conteneurs déjà là : deux de Binome, dont une prise, et une qui
+// n'est pas à lui (e2e/entretien.spec.ts).
+mkdirSync(join(HOME, ".faux-podman"));
+writeFileSync(
+  join(HOME, ".faux-podman", "images"),
+  "localhost/binome-codex:0123456789ab 1850000000\nlocalhost/binome-recettes:ba9876543210 2400000000\ndocker.io/library/postgres:16 430000000\n",
+);
+writeFileSync(join(HOME, ".faux-podman", "images-prises"), "localhost/binome-recettes:ba9876543210\n");
+
 const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CIBLE = resolve(RACINE, process.env.CARGO_TARGET_DIR || "target", "debug");
 // Le faux `podman` de e2e/harnais fait passer les agents par le chemin « conteneur » :
@@ -141,6 +150,7 @@ export default defineConfig({
         `cargo build -q -p binome -p binome-agents --bins && ` +
         `env -i PATH=${HARNAIS}:/usr/bin:/bin HOME=${HOME} BINOME_FAUX_HARNESS=${CIBLE}/binome-faux-harness ` +
         `BINOME_CHROMIUM=${process.env.PW_CHROMIUM || chromium.executablePath()} BINOME_NODE=${process.execPath} BINOME_MCP_JS=${MCP_JS} BINOME_TROUSSEAU=memoire ` +
+        `BINOME_MAJ_NPM=http://127.0.0.1:${PORT_MODELES}/npm BINOME_MAJ_GITHUB=http://127.0.0.1:${PORT_MODELES}/github ` +
         `BINOME_CATALOGUE_MODELES=${CATALOGUE} BINOME_FAUX_TRANSCRIPTEUR="${PHRASE_DICTEE}" ` +
         `${CIBLE}/binome --port ${PORT} --port-cartes ${PORT_CARTES} --no-open --token e2e --data ${DATA}`,
       cwd: "..",

@@ -60,6 +60,8 @@ mod depot;
 mod diagnostic;
 #[path = "chat/documents.rs"]
 mod documents;
+#[path = "chat/entretien.rs"]
+mod entretien;
 #[path = "chat/epreuves.rs"]
 mod epreuves;
 #[path = "chat/essai.rs"]
@@ -68,6 +70,8 @@ mod essai;
 mod fichier;
 #[path = "chat/fichiers.rs"]
 mod fichiers;
+#[path = "chat/fil.rs"]
+mod fil;
 #[path = "chat/file.rs"]
 mod file;
 #[path = "chat/flux.rs"]
@@ -170,7 +174,14 @@ fn install_engine(bin: &Path, name: &str) {
 d=$(dirname "$0")
 echo "$(basename "$0") $*" >> "$d/moteur.log"
 case "$1" in
-  image) [ -e "$d/image" ]; exit $? ;;
+  images) cut -d' ' -f1 "$d/images" 2>/dev/null; exit 0 ;;
+  image)
+    # Une image de la liste `images` (« nom octets ») ; sinon, la seule du test.
+    if [ "$2" = rm ]; then
+      sed "\|^$3 |d" "$d/images" > "$d/images.reste"; mv "$d/images.reste" "$d/images"; exit 0
+    fi
+    [ "$3" != --format ] || { sed -n "s|^$5 ||p" "$d/images"; exit 0; }
+    [ -e "$d/image" ]; exit $? ;;
   build)
     if [ -e "$d/build-lent" ]; then echo $$ > "$d/build.pid"; exec sleep 30; fi
     [ -e "$d/build-casse" ] && { echo "E: paquet introuvable" >&2; exit 1; }
@@ -182,7 +193,8 @@ case "$1" in
     while [ $# -gt 0 ]; do case "$1" in -i|-t) shift ;; -w) shift 2 ;; *) break ;; esac; done
     cd "$(cat "$d/hote.$1")" || exit 125
     shift; exec "$@" ;;
-  ps) [ "$2" = -a ] && { cat "$d/services" 2>/dev/null; exit 0; }
+  ps) [ "$4" != "{{.Image}}" ] || { cat "$d/images-prises" 2>/dev/null; exit 0; }
+    [ "$2" = -a ] && { cat "$d/services" 2>/dev/null; exit 0; }
     cat "$d/conteneurs" 2>/dev/null; exit 0 ;;
   compose) shift; exec node "$d/faux-compose.mjs" "$d" "$@" ;;
   logs) echo "journal de $4"; echo "attention" >&2; exit 0 ;;
@@ -3240,7 +3252,12 @@ async fn an_agent_answers_from_a_container_that_only_shares_its_workspace() {
     let done = c.expect("réponse", is_message("Assistant", "done")).await;
     assert_eq!(done["message"]["text"], "Reçu : bonjour [modèle rapide]");
 
-    let tag = binome_agents::container::image_tag("opencode", &opencode_recipe(), false);
+    let tag = binome_agents::container::image_tag(
+        "opencode",
+        &opencode_recipe(),
+        false,
+        &Default::default(),
+    );
     let calls = e.engine_calls();
     assert_eq!(calls.len(), 3, "{calls:#?}");
     assert_eq!(calls[0], format!("podman image inspect {tag}"));

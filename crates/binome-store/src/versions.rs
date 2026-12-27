@@ -621,6 +621,33 @@ impl Historique {
         Ok(())
     }
 
+    /// La place des contenus que seules les versions retiennent : ce que rend
+    /// [`Historique::oublier_versions`].
+    pub fn place_des_versions(&self) -> Result<u64> {
+        let place = "SELECT COALESCE(SUM(taille), 0) FROM objets o
+             WHERE NOT EXISTS (SELECT 1 FROM connus WHERE empreinte = o.empreinte)";
+        Ok(self
+            .conn
+            .query_row(place, [], |r| r.get::<_, i64>(0))?
+            .max(0) as u64)
+    }
+
+    /// Le nombre de versions gardées.
+    pub fn nombre(&self) -> Result<u64> {
+        let n = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM versions", [], |r| r.get::<_, i64>(0))?;
+        Ok(n.max(0) as u64)
+    }
+
+    /// Oublie toutes les versions, à la demande de l'humain. La dernière mesure
+    /// reste : le prochain tour se compare encore à l'état d'aujourd'hui.
+    pub fn oublier_versions(&self) -> Result<()> {
+        self.conn
+            .execute_batch("DELETE FROM versions; DELETE FROM changements;")?;
+        self.jeter_inutiles()
+    }
+
     /// Ramène à `permis` octets les contenus que seule la mesure retient : les
     /// plus gros partent d'abord.
     fn alleger_mesure(&self, permis: i64) -> Result<()> {

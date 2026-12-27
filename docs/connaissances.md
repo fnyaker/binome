@@ -74,7 +74,7 @@ Modèle `connaissances` (manifeste `{ "connaissances": true }`), dessinée par l
 
 - Un champ de recherche, des filtres par type, des résultats au fil de la frappe : titre, source,
   extrait avec les mots en évidence. Un clic ouvre la source là où elle vit (carte Fichier à la page ou à
-  la ligne, carte du canevas, message du fil). « Citer dans le fil » joint le passage.
+  la ligne, carte du canevas, message du fil, même très ancien). « Citer dans le fil » joint le passage.
 - Onglet « Mémoire » : lire, écrire, épingler, oublier (annulable).
 - En bas, l'état : passages indexés, travail en cours, ce qui a été écarté et pourquoi, « Refaire l'index ».
   Sans modèle : « Chercher aussi par le sens » propose l'installation (taille, licence, progression).
@@ -128,4 +128,4 @@ L'état s'annonce, une fois par seconde au plus : `{ type: "connaissances", etat
 
 ## 8. Pas dans cette livraison
 
-Le graphe de connaissances en carte ; l'indexation de sites et d'autres dépôts ; la palette Ctrl+K (chantier 18), qui prendra la même recherche.
+Le graphe de connaissances en carte ; l'indexation de sites et d'autres dépôts. La palette (Ctrl+K, voir [reperes.md](reperes.md)) prend la même recherche.

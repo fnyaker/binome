@@ -20,8 +20,10 @@ pub mod container;
 pub mod depense;
 pub mod detect;
 pub mod ecran;
+pub mod images;
 pub mod local;
 pub mod session;
+pub mod versions;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -29,6 +31,8 @@ use std::time::Duration;
 
 use serde::Serialize;
 use tokio::sync::RwLock;
+
+use versions::{Choisies, exact};
 
 pub use acp::{AcpCommand, Choice, ConfigOption, Handshake};
 pub use catalog::{AgentSpec, CATALOG, ContainerRecipe, LOCAL_SERVERS, Launch, LocalServerSpec};
@@ -106,7 +110,12 @@ fn adapter_env(spec: &AgentSpec, path_env: Option<&str>, path: &Path) -> Vec<(St
 }
 
 /// Construit la commande ACP d'un agent trouvé en `path`.
-pub fn acp_command(spec: &AgentSpec, path: &Path, dirs: &[PathBuf]) -> Result<AcpCommand, String> {
+pub fn acp_command(
+    spec: &AgentSpec,
+    path: &Path,
+    dirs: &[PathBuf],
+    versions: &Choisies,
+) -> Result<AcpCommand, String> {
     match spec.launch {
         Launch::Native { args } => Ok(AcpCommand {
             program: path.to_path_buf(),
@@ -116,7 +125,7 @@ pub fn acp_command(spec: &AgentSpec, path: &Path, dirs: &[PathBuf]) -> Result<Ac
         Launch::Npx { package, path_env } => match detect::find_command("npx", dirs) {
             Some(npx) => Ok(AcpCommand {
                 program: npx,
-                args: vec!["-y".into(), package.into()],
+                args: vec!["-y".into(), exact(package, versions)],
                 env: adapter_env(spec, path_env, path),
             }),
             None => Err(format!(
@@ -128,7 +137,7 @@ pub fn acp_command(spec: &AgentSpec, path: &Path, dirs: &[PathBuf]) -> Result<Ac
 }
 
 /// Cherche les agents du catalogue dans `dirs`.
-pub async fn find_agents(dirs: &[PathBuf]) -> Vec<DetectedAgent> {
+pub async fn find_agents(dirs: &[PathBuf], versions: &Choisies) -> Vec<DetectedAgent> {
     let mut out = Vec::new();
     for spec in CATALOG {
         let Some(path) = spec
@@ -139,7 +148,7 @@ pub async fn find_agents(dirs: &[PathBuf]) -> Vec<DetectedAgent> {
             continue;
         };
         let version = detect::version_of(&path).await;
-        let (acp, status) = match acp_command(spec, &path, dirs) {
+        let (acp, status) = match acp_command(spec, &path, dirs, versions) {
             Ok(cmd) => (Some(cmd), AgentStatus::Detected),
             Err(message) => (None, AgentStatus::Failed { message }),
         };
@@ -186,6 +195,8 @@ pub struct Agents {
     search: Option<Arc<Search>>,
     /// Agents décochés dans les réglages.
     disabled: Arc<RwLock<std::collections::HashSet<String>>>,
+    /// Les versions npm choisies par l'humain.
+    versions: Arc<RwLock<Choisies>>,
     timeout: Duration,
 }
 
@@ -204,6 +215,7 @@ impl Agents {
             workdir: Arc::new(workdir.into()),
             search: None,
             disabled: Arc::default(),
+            versions: Arc::default(),
             timeout: HANDSHAKE_TIMEOUT,
         }
     }
@@ -230,6 +242,28 @@ impl Agents {
             a.enabled = !disabled.contains(a.id);
         }
         *self.disabled.write().await = disabled;
+    }
+
+    /// Les versions npm à installer et à lancer (voir [`versions`]). Une
+    /// session en cours garde la sienne ; la prochaine prend celles-ci.
+    pub async fn set_versions(&self, choisies: Choisies) {
+        let dirs = self.search_dirs();
+        let mut d = self.inner.write().await;
+        for a in &mut d.agents {
+            let spec = catalog::agent(a.id);
+            let commande = spec.map(|s| acp_command(s, &a.path, &dirs, &choisies));
+            if let Some(Ok(c)) = commande
+                && a.acp.is_some()
+            {
+                a.acp = Some(c);
+            }
+        }
+        *self.versions.write().await = choisies;
+    }
+
+    /// Les versions choisies par l'humain, en ce moment.
+    pub async fn versions(&self) -> Choisies {
+        self.versions.read().await.clone()
     }
 
     /// Le dossier personnel dont on copie la configuration des harness :
@@ -267,8 +301,9 @@ impl Agents {
             Some(s) => Search::clone(s),
             None => Search::system(),
         };
+        let versions = self.versions().await;
         let (mut agents, local_servers) = tokio::join!(
-            find_agents(&search.dirs),
+            find_agents(&search.dirs, &versions),
             local::probe_all(&search.servers, search.home.as_deref())
         );
         tracing::info!(
@@ -385,7 +420,7 @@ sleep 30
         std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
 
         let dirs = vec![dir.path().to_path_buf()];
-        let found = find_agents(&dirs).await;
+        let found = find_agents(&dirs, &Choisies::new()).await;
         let ids: Vec<_> = found.iter().map(|a| a.id).collect();
         assert_eq!(ids, ["claude-code", "opencode"]);
         assert_eq!(found[0].version.as_deref(), Some("2.1.0 (Claude Code)"));
@@ -417,11 +452,41 @@ sleep 30
             spec,
             Path::new("/usr/bin/codex"),
             &[dir.path().to_path_buf()],
+            &Choisies::new(),
         )
         .unwrap();
         assert_eq!(cmd.program, npx);
-        assert_eq!(cmd.args, ["-y", "@agentclientprotocol/codex-acp"]);
+        assert_eq!(cmd.args, ["-y", "@agentclientprotocol/codex-acp@2.18.0"]);
         assert!(cmd.env.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_chosen_version_reaches_the_agents_already_found() {
+        let dir = tempfile::tempdir().unwrap();
+        for nom in ["npx", "codex", "opencode"] {
+            let p = dir.path().join(nom);
+            std::fs::write(&p, "#!/bin/sh\nexit 1\n").unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let search = Search {
+            dirs: vec![dir.path().to_path_buf()],
+            home: None,
+            servers: vec![],
+        };
+        let agents = Agents::with_search(dir.path(), search);
+        agents.scan_and_connect().await;
+        let paquet = "@agentclientprotocol/codex-acp";
+        let choix = Choisies::from([(paquet.to_string(), "3.0.0".to_string())]);
+        agents.set_versions(choix.clone()).await;
+        assert_eq!(agents.versions().await, choix);
+        let commandes = |d: Discovery| -> Vec<_> {
+            let agents = d.agents.into_iter();
+            agents.map(|a| a.acp.unwrap().args.join(" ")).collect()
+        };
+        let attendu = ["-y @agentclientprotocol/codex-acp@3.0.0", "acp"];
+        assert_eq!(commandes(agents.snapshot().await), attendu);
+        agents.scan_and_connect().await;
+        assert_eq!(commandes(agents.snapshot().await), attendu, "relue aussi");
     }
 
     #[test]
@@ -431,7 +496,13 @@ sleep 30
         std::fs::write(&npx, "#!/bin/sh\n").unwrap();
         std::fs::set_permissions(&npx, std::fs::Permissions::from_mode(0o755)).unwrap();
         let spec = catalog::agent("claude-code").unwrap();
-        let cmd = acp_command(spec, Path::new("/x/claude"), &[dir.path().to_path_buf()]).unwrap();
+        let cmd = acp_command(
+            spec,
+            Path::new("/x/claude"),
+            &[dir.path().to_path_buf()],
+            &Choisies::new(),
+        )
+        .unwrap();
         assert_eq!(
             cmd.env,
             [(
@@ -456,10 +527,11 @@ sleep 30
             spec,
             Path::new("/home/x/.npm-global/bin/pi"),
             &[dir.path().to_path_buf()],
+            &Choisies::new(),
         )
         .unwrap();
         assert_eq!(cmd.program, npx);
-        assert_eq!(cmd.args, ["-y", "pi-acp"]);
+        assert_eq!(cmd.args, ["-y", "pi-acp@0.0.36"]);
         assert_eq!(
             cmd.env,
             [(
@@ -478,7 +550,7 @@ sleep 30
         let npx = dir.path().join("npx");
         std::fs::write(&npx, "#!/bin/sh\n").unwrap();
         std::fs::set_permissions(&npx, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let found = find_agents(&[dir.path().to_path_buf()]).await;
+        let found = find_agents(&[dir.path().to_path_buf()], &Choisies::new()).await;
         let agent = found.iter().find(|a| a.id == "pi").expect("pi détecté");
         assert!(matches!(agent.status, AgentStatus::Detected));
         assert_eq!(agent.path, pi);

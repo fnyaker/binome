@@ -82,7 +82,7 @@ fil dit de lancer `claude auth login` sur le PC.
 
 Chaque harness a une image, construite par Binome à partir d'un `Containerfile`
 généré : Node 22 (Debian bookworm), git, curl, Python 3, uv, ripgrep, jq, procps,
-les paquets npm du harness (`npm install -g …`), le pont MCP
+les paquets npm du harness à leur version épinglée ([entretien.md](entretien.md) § 2), le pont MCP
 `/usr/local/bin/binome-mcp` et le relais réseau `/usr/local/bin/binome-relais`
 (`crates/binome-agents/src/binome-relais.js`). Elle s'appelle `binome-<harness>:<empreinte>` : 12
 chiffres de l'empreinte (FNV-1a) du `Containerfile`. Quand la recette change,

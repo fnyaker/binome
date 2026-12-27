@@ -300,6 +300,15 @@ impl Room {
         }
     }
 
+    /// Une recette ou des tests tournent.
+    pub(crate) fn recettes_en_marche(&self) -> bool {
+        let t = self.atelier.table.lock().unwrap();
+        let en_marche = t.montrees.values().chain(t.dernieres.values());
+        let en_marche = en_marche.map(|e| e.etat()).any(|e| !e.finie());
+        drop(t);
+        en_marche || !self.epreuves_en_cours().is_empty()
+    }
+
     /// Un serveur répond : il devient la version montrée, l'ancienne s'arrête.
     fn recette_prete(&self, e: &Arc<Execution>) {
         let a_voir = self.version_a_voir(&e.recette);

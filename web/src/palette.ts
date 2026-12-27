@@ -1,12 +1,14 @@
 // La palette (docs/reperes.md § 1), sans la page : classer ce qu'on trouve,
 // retenir ce qui sert, dire où l'on peut aller dans un projet.
 
-import type { Entree } from "./actions";
+import type { Entree, Regles } from "./actions";
 import { estCadre } from "./cadres";
 import { iconeDe } from "./cartes/liste";
+import { actionDe } from "./raccourcis";
 import { type Rubrique, plier } from "./rubriques";
 import { type ProjectJSON, ROOT_CANVAS } from "./schema";
 import { lister } from "./signets";
+import { type Pression, ecritUnSigne } from "./touches";
 
 const ARRET = "action:arret";
 
@@ -227,7 +229,8 @@ export function ligneVers(i: number, touche: string, n: number): number | null {
   return vers[touche] ?? null;
 }
 
-/** Ctrl+K demande la palette, sauf si un éditeur ou une carte l'a prise. */
-export function veutPalette(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey" | "defaultPrevented">): boolean {
-  return (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k" && !e.defaultPrevented;
+/** Son raccourci (Ctrl+K d'origine) demande la palette, sauf si un éditeur ou
+ * une carte l'a pris, ou s'il écrit un signe dans le champ en cours (`saisie`). */
+export function veutPalette(e: Pression & { defaultPrevented: boolean }, regles: Regles | null, saisie: boolean): boolean {
+  return actionDe(e, regles) === "palette" && !(saisie && ecritUnSigne(e));
 }

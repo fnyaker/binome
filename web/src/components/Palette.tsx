@@ -11,10 +11,13 @@ import { connaissancesApi } from "../connaissancesApi";
 import { liaisonDe, ouvrirSource, raisonFermee } from "../liaisonCode";
 import { compter } from "../mots";
 import { classer, depart, entreesReglages, ligneVers, lireMemoire, lireSaisie, noterUsage, poidsDe, veutPalette } from "../palette";
+import { avecTouches, regles, suivreRegles, touchesVues } from "../raccourcis";
 import { retours } from "../retours";
 import { rubriquesApplication } from "../rubriques";
+import { champActif } from "../saisie";
 import { applyTheme, cachedTheme } from "../settings";
 import type { ProjectSync } from "../sync";
+import { ariaDe } from "../touches";
 import Icone from "./Icone";
 import Modal from "./Modal";
 import "../palette.css";
@@ -37,22 +40,23 @@ export function BoutonPalette(props: { court?: boolean }) {
     <button
       classList={{ "palette-bouton": !props.court, icon: props.court }}
       aria-label="Chercher et agir"
-      aria-keyshortcuts="Control+K"
-      title="Chercher et agir (Ctrl+K)"
+      aria-keyshortcuts={ariaDe(touchesVues("palette"))}
+      title={avecTouches("Chercher et agir", "palette")}
       onClick={ouvrirPalette}
     >
       <Icone nom="recherche" taille={props.court ? 22 : 16} />
       <Show when={!props.court}>
         <span>Chercher</span>
-        <kbd>Ctrl+K</kbd>
+        <kbd>{touchesVues("palette")}</kbd>
       </Show>
     </button>
   );
 }
 
 export default function Palette(props: { projet: string | null; onProjet: (id: string) => void }) {
+  suivreRegles();
   const onKey = (e: KeyboardEvent) => {
-    if (!veutPalette(e)) return;
+    if (!veutPalette(e, regles(), champActif())) return;
     // Une autre fenêtre est ouverte : la palette mènerait ailleurs, derrière elle.
     if (!ouverte() && document.querySelector('[role="dialog"]')) return;
     e.preventDefault();

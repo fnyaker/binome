@@ -16,8 +16,13 @@
 //! - `GET  /api/notifications`          — ce qui attend et ce qui a échoué dans les projets ouverts (voir `docs/notifications.md`)
 //! - `GET  /api/projects/{id}/resume`    — `?depuis=&moi=&nom=` : la même chose, ce qui a changé et des chiffres
 //! - `GET  /api/diagnostic`             — ce qui marche et ce qui manque sur le PC (voir `docs/diagnostic.md`)
+//! - `GET  /api/place`, `POST /api/place/nettoyer` — ce que Binome prend sur le disque (voir `docs/entretien.md`)
+//! - `GET  /api/mises-a-jour`, `POST /api/mises-a-jour/verifier`, `PUT /api/mises-a-jour/harness/{id}` — les versions plus récentes, jamais installées seules
+//! - `GET`, `DELETE /api/journal-technique`, `GET …/export` — le journal technique, secrets masqués
+//! - `GET  /api/connexion` — Internet manque-t-il, et ce qui marche sans lui
 //! - `GET  /api/network-lists`            — listes toutes faites du réseau des conteneurs
 //! - `GET|PUT|DELETE /api/secrets`        — coffre de secrets (noms seulement en lecture)
+//! - `GET  /api/projects/{id}/fil`        — une page du fil (`autour`, `avant`, `apres` d'un message, ou la fin d'un `canal`)
 //! - `GET  /api/projects/{id}/audit`      — journal d'audit filtré (`agent`, `kind`, `q`, `before`, `limit`)
 //! - `GET  /api/projects/{id}/handoffs`   — résumés de passation (`agent`, `limit`, voir `docs/contexte.md`)
 //! - `/api/projects/{id}/cartes/{carte}/fichiers/…` — fichiers liés à une carte (voir `docs/cartes.md` § 14)
@@ -57,6 +62,9 @@ mod depot;
 mod diagnostic;
 mod documents;
 mod echange;
+mod entretien;
+pub use entretien::journal::Journal;
+pub use entretien::maj::{Construction, Sources};
 mod fichiers;
 mod flux;
 mod images;
@@ -137,6 +145,7 @@ struct Inner {
     /// L'origine des cartes (port, billets des pages).
     origine: cartes::origine::Origine,
     /// Les sauvegardes en cours et leurs erreurs.
+    maj: entretien::maj::Suivi,
     sauvegardes: sauvegardes::Suivi,
     acces: acces::Acces,
 }
@@ -188,6 +197,7 @@ impl AppState {
                 default_models,
                 origine: Default::default(),
                 sauvegardes: Default::default(),
+                maj: Default::default(),
                 acces,
             }),
         }
@@ -209,6 +219,10 @@ impl AppState {
 
     pub(crate) fn origine(&self) -> &cartes::origine::Origine {
         &self.inner.origine
+    }
+
+    pub(crate) fn maj(&self) -> &entretien::maj::Suivi {
+        &self.inner.maj
     }
 
     pub(crate) fn acces(&self) -> &acces::Acces {
@@ -345,6 +359,9 @@ impl AppState {
         match self.store().settings() {
             Ok(settings) => {
                 self.apply_models_dir(&settings);
+                self.agents()
+                    .set_versions(settings.harness_versions.clone())
+                    .await;
                 self.agents()
                     .set_disabled(settings.disabled_harnesses())
                     .await
@@ -810,7 +827,9 @@ pub fn router(state: AppState) -> Router {
         .merge(depot::api::routes())
         .merge(echange::routes())
         .merge(diagnostic::routes())
+        .merge(entretien::routes())
         .merge(resume::routes())
+        .merge(chat::fil::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
         .merge(terminal::api::routes())
         .merge(langages::routes())
@@ -1200,6 +1219,8 @@ async fn put_settings(
     binome_store::settings::validate_voice(&settings).map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_backups(&settings, s.store().root())
         .map_err(ApiError::BadRequest)?;
+    binome_store::settings::validate_journal(&settings).map_err(ApiError::BadRequest)?;
+    binome_store::settings::validate_shortcuts(&settings).map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     permissions::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     settings.mcp_servers =
@@ -1217,6 +1238,8 @@ async fn put_settings(
         Some(i) if i.name.is_empty() && i.email.is_empty() => None,
         Some(i) => Some(GitIdentity::new(&i.name, &i.email).map_err(ApiError::BadRequest)?),
     };
+    // Et pour les versions des harness, choisies par `/api/mises-a-jour`.
+    settings.harness_versions = saved.harness_versions.clone();
     settings.extra_folders = s
         .with_forbidden(|f| {
             folders::validate_folders(&settings.extra_folders, &saved.extra_folders, f)
@@ -1224,6 +1247,9 @@ async fn put_settings(
         .map_err(ApiError::BadRequest)?;
     s.store().save_settings(&settings)?;
     s.apply_models_dir(&settings);
+    if let Some(j) = s.coffre().journal() {
+        j.regler(settings.journal_size);
+    }
     for room in s.rooms() {
         room.connaissances.reglages();
     }

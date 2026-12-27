@@ -60,6 +60,10 @@ impl Marches {
         self.place.notify_waiters();
     }
 
+    pub(crate) fn en_marche(&self) -> bool {
+        !self.vivantes.lock().unwrap().is_empty()
+    }
+
     fn vivantes(&self) -> Vec<Arc<Execution>> {
         self.vivantes.lock().unwrap().clone()
     }

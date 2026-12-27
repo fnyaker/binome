@@ -56,6 +56,7 @@ pub(crate) mod couts;
 mod depot;
 mod dictee;
 mod ensemble;
+pub(crate) mod fil;
 pub(crate) mod flux;
 mod images;
 mod instantanes;
@@ -1549,6 +1550,7 @@ impl Inner {
             plan.harness_id,
             &plan.recipe,
             plan.nested,
+            &self.agents.versions().await,
             |step| {
                 tracing::info!(agent = %agent.name, "{step}");
                 let detail = format!(

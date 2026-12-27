@@ -370,6 +370,8 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
     let reglage = match route {
         // Les dossiers du PC, pour en partager un.
         "/api/folders" => true,
+        // Il dit ce que fait le PC, au-delà des projets.
+        r if r.starts_with("/api/journal-technique") => true,
         "/api/projects/{id}" => methode == Method::DELETE,
         r => {
             !lecture
@@ -380,6 +382,8 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
                     "/api/projects/{id}/flux/{flux}/adresse",
                     "/api/secrets",
                     "/api/sauvegardes",
+                    "/api/place",
+                    "/api/mises-a-jour",
                     "/api/voix/modeles",
                     "/api/voix/outils",
                     // Un projet, des rôles venus d'ailleurs.
@@ -809,6 +813,12 @@ mod tests {
             (&put, "/api/secrets"),
             (&del, "/api/secrets"),
             (&post, "/api/sauvegardes/{id}/{nom}/restaurer"),
+            (&post, "/api/place/nettoyer"),
+            (&get, "/api/journal-technique"),
+            (&get, "/api/journal-technique/export"),
+            (&del, "/api/journal-technique"),
+            (&post, "/api/mises-a-jour/verifier"),
+            (&put, "/api/mises-a-jour/harness/codex"),
             (&post, "/api/voix/modeles/{id}"),
             (&post, "/api/voix/outils/{id}/basculer"),
             (&post, "/api/importer"),
@@ -829,6 +839,7 @@ mod tests {
         for (m, r) in [
             (&get, "/api/settings"),
             (&get, "/api/secrets"),
+            (&get, "/api/place"),
             (&get, "/api/projects/{id}/flux/{flux}/adresse"),
             (&post, "/api/projects/{id}/flux/{flux}/lancer"),
             (&get, "/api/projects"),

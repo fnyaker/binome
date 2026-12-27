@@ -9,6 +9,7 @@ import HarnessPanel from "./HarnessPanel";
 import Icone from "./Icone";
 import ImporterProjet from "./ImporterProjet";
 import NouveauProjet from "./NouveauProjet";
+import SansInternet from "./SansInternet";
 import { Cloche, FenetreNouvelles, allerVoir } from "./Nouvelles";
 import { BoutonPalette, reglagesApplication } from "./Palette";
 import SettingsDialog from "./SettingsDialog";
@@ -46,6 +47,7 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
       <header>
         <h1>Binome</h1>
         <BoutonPalette />
+        <SansInternet />
         <Cloche onOuvrir={() => setNouvelles(true)} />
         <button class="ghost settings-button" title="Réglages" onClick={() => setReglages({})}>
           <Icone nom="reglages" />
@@ -149,7 +151,14 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
         {(r) => <SettingsDialog montrer={r().montrer} onClose={() => setReglages(null)} />}
       </Show>
       <Show when={nouvelles()}>
-        <FenetreNouvelles onAller={allerVoir} onClose={() => setNouvelles(false)} />
+        <FenetreNouvelles
+          onAller={(projet, ou) => {
+            if (ou.t !== "reglage") return allerVoir(projet, ou);
+            setNouvelles(false);
+            setReglages({ montrer: ou.id });
+          }}
+          onClose={() => setNouvelles(false)}
+        />
       </Show>
       <Show when={deleting()} keyed>
         {(p) => (

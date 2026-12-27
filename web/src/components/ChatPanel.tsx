@@ -48,6 +48,7 @@ import { BoutonsImage, ImagesJointes, TemoinPartage, creerCaptures } from "./Cap
 import Icone from "./Icone";
 import ImageJointe from "./ImageJointe";
 import Conversation from "./Conversation";
+import { ChargerFil, creerRemontee } from "./filAncien";
 import AttentesFlux from "./flux/Attentes";
 import { BarreLecture, BoutonLire, type Lecture, creerLecture } from "./Lecture";
 import Confiance from "./Confiance";
@@ -292,7 +293,10 @@ export default function ChatPanel(props: {
   const current = createMemo(() => (tab() === FIL || channel() ? tab() : FIL));
   const currentChannel = () => (current() === FIL ? undefined : channel());
   const shown = createMemo(() => channelMessages(chat().messages, current()));
-  const parId = createMemo(() => new Map(shown().map((m) => [m.id, m])));
+  // Les plus anciens, à la demande (docs/conversation.md).
+  const remontee = creerRemontee({ projet: sync.projectId, canal: current, derniers: shown, recus: () => chat().messages.length });
+  const tous = createMemo(remontee.tous);
+  const parId = createMemo(() => new Map(tous().map((m) => [m.id, m])));
   // Participants que l'on peut mentionner dans l'onglet courant.
   const scope = createMemo<Mentionable[]>(() => {
     const c = currentChannel();
@@ -471,13 +475,29 @@ export default function ChatPanel(props: {
     if (list) setEnBas(list.scrollHeight - list.scrollTop - list.clientHeight < 40);
   };
 
+  /** Charge plus de messages sans bouger ce qu'on lit : `repere`, son élément. */
+  const charger = async (page: () => Promise<unknown>, repere: string | undefined) => {
+    const e = () => repere && list?.querySelector(`[data-message-id="${CSS.escape(repere)}"]`);
+    const haut = (x = e()) => (x ? x.getBoundingClientRect().top : 0);
+    const avant = haut();
+    const caler = () => list?.scrollBy(0, haut() - avant);
+    setEnBas(false);
+    await page();
+    caler();
+    // Le navigateur a pu le faire aussi, à l'image suivante.
+    requestAnimationFrame(caler);
+  };
+
   createEffect(
     on(
       () => props.viser?.n,
-      () => {
-        const m = chat().messages.find((x) => x.id === props.viser?.id);
-        if (!m) return;
+      async (n) => {
+        const id = props.viser?.id;
+        if (!id) return;
         setEnBas(false);
+        const m = { id, channel: chat().messages.find((x) => x.id === id)?.channel ?? (await remontee.trouver(id)) };
+        // Illisible, ou un autre a été demandé entre-temps.
+        if (!m.channel || props.viser?.n !== n) return;
         setTab(m.channel);
         // Le panneau vient peut-être de s'ouvrir : ses messages arrivent avec l'image suivante.
         requestAnimationFrame(() => {
@@ -701,15 +721,21 @@ export default function ChatPanel(props: {
           <EnCeMoment projectId={sync.projectId} agents={props.agents} chat={chat()} canal={current()} onCanal={setTab} />
         </header>
 
-        <div class="chat-messages" role="log" aria-label="Messages" ref={list} onScroll={onScroll}>
+        <div class="chat-messages" role="log" aria-label="Messages" aria-live={remontee.occupe() ? "off" : "polite"} ref={list} onScroll={onScroll}>
           {/* Par id : un morceau reçu change le message sans le recréer, ce qui
               est déplié ou sélectionné le reste. */}
-          <For each={shown().map((m) => m.id)} fallback={<p class="vide">Aucun message</p>}>
+          <Show when={remontee.plus()}>
+            <ChargerFil libelle="Messages plus anciens" r={remontee} onCharger={() => void charger(remontee.versAvant, tous()[0]?.id)} />
+          </Show>
+          <For each={tous().map((m) => m.id)} fallback={<p class="vide">Aucun message</p>}>
             {(id, i) => (
               <Show when={parId().get(id)}>
                 {(m) => (
                   <>
-                    <Show when={jourChange(shown()[i() - 1]?.at, m().at, Date.now())}>
+                    <Show when={remontee.trouAvant() === id}>
+                      <ChargerFil libelle="La suite de ces messages" r={remontee} onCharger={() => void charger(remontee.versApres, tous()[i() - 1]?.id)} />
+                    </Show>
+                    <Show when={jourChange(remontee.trouAvant() === id ? undefined : tous()[i() - 1]?.at, m().at, Date.now())}>
                       {(jour) => <div class="fil-jour etiquette">{jour()}</div>}
                     </Show>
                     <Message m={m()} agents={mentionable()} sync={sync} permissions={permissionsFor(id)} canevas={props.canevas} lecture={lecture} />
@@ -722,6 +748,16 @@ export default function ChatPanel(props: {
         </div>
 
         <footer class="chat-input">
+          <Show when={remontee.erreur()}>
+            {(t) => (
+              <p class="error small fil-refus" role="alert">
+                {t()}
+                <button class="icon" aria-label="Fermer l'avis" onClick={remontee.oublier}>
+                  <Icone nom="fermer" taille={14} />
+                </button>
+              </p>
+            )}
+          </Show>
           <Show when={!enBas()}>
             <button class="small vers-la-fin" onClick={descendre}>
               <Icone nom="descendre" taille={14} />

@@ -40,6 +40,11 @@ const ANCIENS_MAX: usize = 40;
 /// Une compilation à la fois sur le PC : elles prennent tous les cœurs.
 static UNE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// Retient les compilations le temps d'un ménage ; `None` : l'une est en cours.
+pub(crate) fn pause() -> Option<tokio::sync::MutexGuard<'static, ()>> {
+    UNE.try_lock().ok()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Phase {

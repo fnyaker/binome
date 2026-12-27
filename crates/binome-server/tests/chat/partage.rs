@@ -11,7 +11,7 @@ use super::*;
 const VALEUR: &str = "sk-partage-0123456789";
 
 /// Un trousseau verrouillé.
-struct Verrouille;
+pub(super) struct Verrouille;
 
 impl Trousseau for Verrouille {
     fn read(&self, _: &str) -> Result<Option<String>, String> {

@@ -3,7 +3,7 @@
 //! a changé et des chiffres. Calculé sans modèle, à partir de ce que Binome
 //! garde déjà ; les textes ne citent ni message, ni commande, ni code.
 
-mod regles;
+pub(crate) mod regles;
 
 use axum::extract::{Path, Query, State};
 use axum::routing::get;
@@ -156,6 +156,10 @@ async fn resume(
 }
 
 /// Les projets ouverts dans le moteur : les autres n'ont aucun agent au travail.
+/// L'identifiant de Binome lui-même dans le centre ; aucun projet n'a celui-ci
+/// (les leurs sont en hexadécimal).
+const APPLICATION: &str = "binome";
+
 async fn notifications(State(s): State<AppState>) -> Result<Json<Vec<DuProjet>>, ApiError> {
     let depuis = OffsetDateTime::now_utc() - GARDE;
     let mut tous = Vec::new();
@@ -174,5 +178,15 @@ async fn notifications(State(s): State<AppState>) -> Result<Json<Vec<DuProjet>>,
         });
     }
     tous.sort_by(|a, b| (&a.nom, &a.id).cmp(&(&b.nom, &b.id)));
+    // Ce qui regarde Binome lui-même vient après les projets.
+    let attentes = s.nouvelles_versions().await;
+    if !attentes.is_empty() {
+        tous.push(DuProjet {
+            id: APPLICATION.into(),
+            nom: "Binome".into(),
+            attentes,
+            echecs: Vec::new(),
+        });
+    }
     Ok(Json(tous))
 }

@@ -105,7 +105,7 @@ Client → moteur :
 Moteur → clients (diffusés à tous les onglets du projet) :
 
 - `{ type: "history", messages: ChatMessage[], agents: { agentId, state, detail }[], permissions: Permission[] }`
-  envoyé juste après `welcome` (200 derniers messages).
+  envoyé juste après `welcome` (200 derniers messages ; les autres, voir « Lire le fil »).
 - `{ type: "message", message: ChatMessage }` : nouveau message ou remplacement
   complet (même id).
 - `{ type: "chunk", messageId, kind: "text" | "thought", text }` : à ajouter.
@@ -298,6 +298,15 @@ Détail dans [contexte.md](contexte.md). En bref :
 - « Copier » : le message entier (son Markdown), ou un seul bloc de code.
 - Remonter le fil le laisse en place ; « Derniers messages » y ramène. Le jour
   s'écrit entre deux messages quand il change.
+- L'interface reçoit les 200 derniers messages. « Messages plus anciens », en
+  tête, charge les précédents. Un vieux message trouvé par la recherche, ou cité
+  par une notification, s'ouvre à sa place avec ses voisins, quel que soit son
+  âge ; « La suite de ces messages » comble ce qui le sépare des derniers. Ce
+  qu'on lit ne bouge pas ; recharger la page revient aux derniers.
+  `GET /api/projects/{id}/fil` avec un seul de `autour`, `avant`, `apres` (l'id
+  d'un message) ou `canal` (sa fin) rend `{ canal, messages, avant, apres }` :
+  50 messages au plus (51 autour), `avant` : il y en a de plus anciens, `apres` :
+  l'id du suivant ou `null`.
 - Le message en cours est gardé par le navigateur jusqu'à son envoi. Flèche haut
   dans un champ vide reprend les messages déjà envoyés ; un texte commencé ne se
   remplace jamais.

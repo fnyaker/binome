@@ -21,6 +21,8 @@ détection des harness, puis tout le reste. « Copier le rapport » donne un tex
 secrets du coffre y sont masqués. Si le trousseau ne répond pas, les messages
 des harness sont cachés, faute de savoir quoi y masquer.
 
+Le journal technique du moteur est dessous : [entretien.md](entretien.md) § 3.
+
 **API** : `GET /api/diagnostic` → `{ version, systeme, points: [{ groupe, nom,
 etat, detail, cause?, faire? }] }`. Un programme interrogé a huit secondes pour
 répondre. Les règles sont dans `crates/binome-server/src/diagnostic/regles.rs`,

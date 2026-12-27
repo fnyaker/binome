@@ -314,6 +314,7 @@ export function creerPontHote(
     envoyerFichiers: (chemins: unknown) => envoyer({ evenement: "fichiers", chemins }),
     envoyerTheme: (theme: { nom: string; accent: Record<string, string> | null }) =>
       envoyer({ evenement: "theme", theme }),
+    envoyerTouches: (touches: { annuler: string[]; retablir: string[] }) => envoyer({ evenement: "touches", touches }),
     /** La carte n'est plus affichée : ce qui y attendait part quand même. */
     fermer() {
       for (const [sujet, [donnees, portee]] of gardees)

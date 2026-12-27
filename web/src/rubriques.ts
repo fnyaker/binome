@@ -212,11 +212,33 @@ const APPLICATION: Rubrique[] = [
     ],
   },
   {
+    id: "raccourcis",
+    nom: "Raccourcis clavier",
+    icone: "clavier",
+    // Pas action par action : la palette montrerait deux fois « Annuler ».
+    reglages: [
+      { nom: "Raccourcis partout", mots: "touche combinaison palette annuler rétablir aide changer conflit" },
+      { nom: "Raccourcis du canevas", mots: "touche combinaison dupliquer grouper supprimer zoom changer conflit" },
+    ],
+  },
+  {
+    id: "entretien",
+    nom: "Entretien",
+    icone: "entretien",
+    reglages: [
+      { nom: "Mises à jour", mots: "version nouvelle récente update mettre installer harness npm github image" },
+      { nom: "Chercher des mises à jour", mots: "vérifier internet automatique jamais version" },
+      { nom: "Place sur le disque", mots: "nettoyer libérer espace vider corbeille images conteneurs modèles compilations sauvegardes versions ménage plein" },
+    ],
+  },
+  {
     id: "diagnostic",
     nom: "Diagnostic",
     icone: "recherche",
     reglages: [
       { nom: "Diagnostic du PC", mots: "panne problème podman docker carte graphique gpu nvidia amd modèles harness capture voix trousseau disque place aide rapport" },
+      { nom: "Journal technique", mots: "log trace erreur moteur exporter bug aide" },
+      { nom: "Place du journal technique (Mo, 0 : pas de journal)", mots: "log trace taille éteindre" },
     ],
   },
   {

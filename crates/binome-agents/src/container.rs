@@ -20,6 +20,7 @@ use binome_core::recettes::{Outil, Recettes};
 use crate::acp::AcpCommand;
 use crate::catalog::ContainerRecipe;
 use crate::detect;
+use crate::versions::{Choisies, exact};
 
 /// Le pont MCP installé dans l'image (`/usr/local/bin/binome-mcp <url> <jeton>`).
 pub const MCP_BRIDGE: &str = include_str!("binome-mcp.js");
@@ -182,12 +183,14 @@ fn podman_dedans(nested: bool) -> &'static str {
     if nested { PODMAN } else { "" }
 }
 
-/// Le `Containerfile` de l'image d'un harness ; `nested` : avec Podman dedans.
-pub fn containerfile(recipe: &ContainerRecipe, nested: bool) -> String {
+/// Le `Containerfile` de l'image d'un harness ; `nested` : avec Podman dedans ;
+/// `versions` : celles que l'humain a choisies (voir [`crate::versions`]).
+pub fn containerfile(recipe: &ContainerRecipe, nested: bool, versions: &Choisies) -> String {
+    let paquets: Vec<_> = recipe.packages.iter().map(|p| exact(p, versions)).collect();
     format!(
         "{BASE}{}RUN npm install -g {}\n{}",
         podman_dedans(nested),
-        recipe.packages.join(" "),
+        paquets.join(" "),
         image_end()
     )
 }
@@ -244,8 +247,13 @@ fn tag_of(name: &str, containerfile: &str) -> String {
 
 /// Nom de l'image : `binome-<harness>:<12 hex du Containerfile>`. Il change
 /// avec la recette : l'image se reconstruit.
-pub fn image_tag(harness_id: &str, recipe: &ContainerRecipe, nested: bool) -> String {
-    tag_of(harness_id, &containerfile(recipe, nested))
+pub fn image_tag(
+    harness_id: &str,
+    recipe: &ContainerRecipe,
+    nested: bool,
+    versions: &Choisies,
+) -> String {
+    tag_of(harness_id, &containerfile(recipe, nested, versions))
 }
 
 /// S'assure que l'image du harness existe, la construit sinon, et rend son nom.
@@ -255,9 +263,10 @@ pub async fn ensure_image(
     harness_id: &str,
     recipe: &ContainerRecipe,
     nested: bool,
+    versions: &Choisies,
     progress: impl Fn(&str),
 ) -> Result<String, String> {
-    let texte = containerfile(recipe, nested);
+    let texte = containerfile(recipe, nested, versions);
     ensure_image_within(runtime, harness_id, &texte, progress, BUILD_TIMEOUT).await
 }
 
@@ -324,7 +333,8 @@ pub fn documents_containerfile() -> String {
     )
 }
 
-fn documents_tag() -> String {
+/// Le nom de l'image des documents.
+pub fn documents_tag() -> String {
     tag_of("documents", &documents_containerfile())
 }
 
@@ -927,7 +937,7 @@ pub fn list_command(runtime: &Runtime, project: Option<&str>) -> AcpCommand {
 }
 
 /// Lance une commande du moteur et rend sa sortie, ou une erreur qui la nomme.
-async fn engine_output(command: &AcpCommand) -> Result<String, String> {
+pub(crate) async fn engine_output(command: &AcpCommand) -> Result<String, String> {
     let mut child = Command::new(&command.program);
     child
         .args(&command.args)
@@ -1144,14 +1154,14 @@ mod tests {
 
     #[test]
     fn podman_inside_is_an_account_without_rights() {
-        let f = containerfile(&recipe("opencode"), true);
+        let f = containerfile(&recipe("opencode"), true, &Choisies::new());
         assert!(f.starts_with(BASE));
         assert!(f.contains("install -y --no-install-recommends podman fuse-overlayfs uidmap crun"));
-        assert!(f.contains("RUN npm install -g opencode-ai\n"));
+        assert!(f.contains("RUN npm install -g opencode-ai@1.19.6\n"));
         assert!(recettes_containerfile(&Recettes::default(), true).contains(PODMAN));
         assert_ne!(
-            image_tag("opencode", &recipe("opencode"), true),
-            image_tag("opencode", &recipe("opencode"), false)
+            image_tag("opencode", &recipe("opencode"), true, &Choisies::new()),
+            image_tag("opencode", &recipe("opencode"), false, &Choisies::new())
         );
         // Les fichiers écrits, tels que le shell de l'image les écrirait.
         let d = tempfile::tempdir().unwrap();
@@ -1427,7 +1437,7 @@ mod tests {
 
     #[test]
     fn the_containerfile_installs_the_packages_and_the_mcp_bridge() {
-        let file = containerfile(&recipe("claude-code"), false);
+        let file = containerfile(&recipe("claude-code"), false, &Choisies::new());
         let lines: Vec<&str> = file.lines().collect();
         assert_eq!(lines[0], "FROM docker.io/library/node:22-bookworm-slim");
         assert!(file.contains(
@@ -1436,7 +1446,7 @@ mod tests {
         assert!(file.contains("rm -rf /var/lib/apt/lists/*"));
         assert!(file.contains("&& pip3 install --break-system-packages --no-cache-dir uv\n"));
         assert!(lines.contains(
-            &"RUN npm install -g @anthropic-ai/claude-code @agentclientprotocol/claude-agent-acp"
+            &"RUN npm install -g @anthropic-ai/claude-code@2.1.358 @agentclientprotocol/claude-agent-acp@0.120.1"
         ));
         assert!(lines.contains(&"COPY binome-mcp.js /usr/local/bin/binome-mcp"));
         assert!(lines.contains(&"RUN chmod +x /usr/local/bin/binome-mcp"));
@@ -1448,32 +1458,47 @@ mod tests {
         // Le pont fait partie de l'image : s'il change, l'image aussi.
         assert!(file.contains(&format!("{:016x}", fnv1a(MCP_BRIDGE.as_bytes()))));
         assert!(
-            containerfile(&recipe("opencode"), false).contains("RUN npm install -g opencode-ai\n")
+            containerfile(&recipe("opencode"), false, &Choisies::new())
+                .contains("RUN npm install -g opencode-ai@1.19.6\n")
         );
     }
 
     #[test]
     fn the_image_tag_is_stable_and_follows_the_recipe() {
-        let tag = image_tag("opencode", &recipe("opencode"), false);
-        assert_eq!(tag, image_tag("opencode", &recipe("opencode"), false));
+        let tag = image_tag("opencode", &recipe("opencode"), false, &Choisies::new());
+        assert_eq!(
+            tag,
+            image_tag("opencode", &recipe("opencode"), false, &Choisies::new())
+        );
         let (name, hash) = tag.split_once(':').unwrap();
         assert_eq!(name, "binome-opencode");
         assert_eq!(hash.len(), 12);
         assert!(hash.chars().all(|c| c.is_ascii_hexdigit()), "{hash}");
         // Le même nom, la recette d'un autre harness : une autre image.
-        let other = image_tag("opencode", &recipe("gemini"), false);
+        let other = image_tag("opencode", &recipe("gemini"), false, &Choisies::new());
         assert_ne!(tag, other);
         // Les douze premiers chiffres de l'empreinte du Containerfile.
         let full = format!(
             "{:016x}",
-            fnv1a(containerfile(&recipe("opencode"), false).as_bytes())
+            fnv1a(containerfile(&recipe("opencode"), false, &Choisies::new()).as_bytes())
         );
         assert_eq!(hash, &full[..12]);
         let mut changed = recipe("opencode");
         changed.packages = &["opencode-ai", "autre"];
-        assert_ne!(image_tag("opencode", &changed, false), tag);
+        assert_ne!(
+            image_tag("opencode", &changed, false, &Choisies::new()),
+            tag
+        );
+        // Une version choisie donne une autre image.
+        let choix = Choisies::from([("opencode-ai".into(), "1.20.0".into())]);
+        let choisie = containerfile(&recipe("opencode"), false, &choix);
+        assert!(choisie.contains("npm install -g opencode-ai@1.20.0\n"));
+        assert_ne!(
+            image_tag("opencode", &recipe("opencode"), false, &choix),
+            tag
+        );
         assert_eq!(
-            image_tag("pi", &recipe("opencode"), false)
+            image_tag("pi", &recipe("opencode"), false, &Choisies::new())
                 .split(':')
                 .next(),
             Some("binome-pi")
@@ -1529,12 +1554,20 @@ exit 0
         let dir = tempfile::tempdir().unwrap();
         let engine = fake_engine(dir.path());
         let steps = std::sync::Mutex::new(Vec::new());
-        let tag = ensure_image(&engine, "opencode", &recipe("opencode"), false, |s| {
-            steps.lock().unwrap().push(s.to_string())
-        })
+        let tag = ensure_image(
+            &engine,
+            "opencode",
+            &recipe("opencode"),
+            false,
+            &Choisies::new(),
+            |s| steps.lock().unwrap().push(s.to_string()),
+        )
         .await
         .unwrap();
-        assert_eq!(tag, image_tag("opencode", &recipe("opencode"), false));
+        assert_eq!(
+            tag,
+            image_tag("opencode", &recipe("opencode"), false, &Choisies::new())
+        );
         let calls = log(dir.path());
         assert_eq!(calls.len(), 2, "{calls:?}");
         assert_eq!(calls[0], format!("image inspect {tag}"));
@@ -1549,7 +1582,7 @@ exit 0
         // Le contexte contenait le Containerfile et le pont, puis il est supprimé.
         assert_eq!(
             std::fs::read_to_string(dir.path().join("contexte-containerfile")).unwrap(),
-            containerfile(&recipe("opencode"), false)
+            containerfile(&recipe("opencode"), false, &Choisies::new())
         );
         assert_eq!(
             std::fs::read_to_string(dir.path().join("contexte-pont.js")).unwrap(),
@@ -1634,9 +1667,14 @@ exit 0
         let engine = fake_engine(dir.path());
         std::fs::write(dir.path().join("image"), "").unwrap();
         let steps = std::sync::Mutex::new(0);
-        let tag = ensure_image(&engine, "opencode", &recipe("opencode"), false, |_| {
-            *steps.lock().unwrap() += 1
-        })
+        let tag = ensure_image(
+            &engine,
+            "opencode",
+            &recipe("opencode"),
+            false,
+            &Choisies::new(),
+            |_| *steps.lock().unwrap() += 1,
+        )
         .await
         .unwrap();
         assert_eq!(log(dir.path()), [format!("image inspect {tag}")]);
@@ -1648,9 +1686,16 @@ exit 0
         let dir = tempfile::tempdir().unwrap();
         let engine = fake_engine(dir.path());
         std::fs::write(dir.path().join("build-fails"), "").unwrap();
-        let error = ensure_image(&engine, "opencode", &recipe("opencode"), false, |_| {})
-            .await
-            .unwrap_err();
+        let error = ensure_image(
+            &engine,
+            "opencode",
+            &recipe("opencode"),
+            false,
+            &Choisies::new(),
+            |_| {},
+        )
+        .await
+        .unwrap_err();
         assert!(
             error.starts_with("La construction de l'image binome-opencode:"),
             "{error}"
@@ -1671,7 +1716,7 @@ exit 0
         let error = ensure_image_within(
             &engine,
             "opencode",
-            &containerfile(&recipe("opencode"), false),
+            &containerfile(&recipe("opencode"), false, &Choisies::new()),
             |_| {},
             Duration::from_millis(300),
         )
@@ -1683,9 +1728,16 @@ exit 0
     #[tokio::test]
     async fn an_engine_that_cannot_run_is_an_error() {
         let engine = runtime(RuntimeKind::Podman, "/nulle/part/podman");
-        let error = ensure_image(&engine, "opencode", &recipe("opencode"), false, |_| {})
-            .await
-            .unwrap_err();
+        let error = ensure_image(
+            &engine,
+            "opencode",
+            &recipe("opencode"),
+            false,
+            &Choisies::new(),
+            |_| {},
+        )
+        .await
+        .unwrap_err();
         assert!(error.contains("/nulle/part/podman"), "{error}");
     }
 
@@ -1695,9 +1747,10 @@ exit 0
         let engine = fake_engine(dir.path());
         std::fs::write(dir.path().join("build-delay"), "").unwrap();
         let r = recipe("opencode");
+        let origine = Choisies::new();
         let (a, b) = tokio::join!(
-            ensure_image(&engine, "opencode", &r, false, |_| {}),
-            ensure_image(&engine, "opencode", &r, false, |_| {}),
+            ensure_image(&engine, "opencode", &r, false, &origine, |_| {}),
+            ensure_image(&engine, "opencode", &r, false, &origine, |_| {}),
         );
         assert_eq!(a.unwrap(), b.unwrap());
         let builds = log(dir.path())

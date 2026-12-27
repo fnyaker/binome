@@ -328,7 +328,7 @@ impl AppState {
 }
 
 /// Le dossier personnel devient `~` : le rapport se colle ailleurs.
-fn sans_chemin(texte: &str, maison: Option<&Path>) -> String {
+pub(crate) fn sans_chemin(texte: &str, maison: Option<&Path>) -> String {
     match maison.map(|m| m.to_string_lossy()) {
         Some(m) if m.len() > 1 => texte.replace(m.as_ref(), "~"),
         _ => texte.into(),
@@ -359,13 +359,14 @@ async fn lire(State(s): State<AppState>) -> Result<Json<Diagnostic>, ApiError> {
     }
     Ok(Json(Diagnostic {
         version: env!("CARGO_PKG_VERSION"),
-        systeme: format!(
-            "{} ({})",
-            nom_systeme(Path::new("/")),
-            std::env::consts::ARCH
-        ),
+        systeme: systeme(),
         points,
     }))
+}
+
+pub(crate) fn systeme() -> String {
+    let nom = nom_systeme(Path::new("/"));
+    format!("{nom} ({})", std::env::consts::ARCH)
 }
 
 /// « Arch Linux », d'après `/etc/os-release` ; sinon le nom du noyau.

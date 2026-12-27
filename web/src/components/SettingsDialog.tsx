@@ -36,6 +36,8 @@ import { AIDE_RACCOURCI, Choix, Familles, Motifs, Nombre, Raccourci } from "./Ch
 import DiagnosticSection from "./DiagnosticSection";
 import { AIDE_DIAGNOSTICS, AIDE_TERMINAL_PC } from "../terminal";
 import ChampIdentite, { AIDE_IDENTITE } from "./ChampIdentite";
+import JournalTechnique from "./JournalTechnique";
+import EntretienSection from "./EntretienSection";
 import CratesRust, { AIDE_CRATES } from "./CratesRust";
 import FluxSection from "./FluxSection";
 import FoldersSection from "./FoldersSection";
@@ -45,6 +47,7 @@ import LimitField from "./LimitField";
 import Modal from "./Modal";
 import { DomainesField, ListesReseau } from "./Reseau";
 import Rubriques from "./Rubriques";
+import RaccourcisSection from "./RaccourcisSection";
 import SauvegardesSection from "./SauvegardesSection";
 import RolesSection from "./RolesSection";
 import SecretsSection from "./SecretsSection";
@@ -661,8 +664,15 @@ export default function SettingsDialog(props: {
                   <Match when={id === "flux"}>
                     <FluxSection settings={s()} save={save} />
                   </Match>
+                  <Match when={id === "raccourcis"}>
+                    <RaccourcisSection settings={s()} save={save} />
+                  </Match>
+                  <Match when={id === "entretien"}>
+                    <EntretienSection settings={s()} save={save} />
+                  </Match>
                   <Match when={id === "diagnostic"}>
                     <DiagnosticSection />
+                    <JournalTechnique settings={s()} save={save} />
                   </Match>
                   <Match when={id === "appareils"}>
                     <AppareilSection />

@@ -97,7 +97,7 @@ function pdfjs(): Plugin {
 
 // Ce que le pont partage avec l'interface est copié dans /pont.js, au lieu
 // d'un fichier à part qu'un script classique ne pourrait pas importer.
-const COPIES_DU_PONT = ["../defiler"];
+const COPIES_DU_PONT = ["../defiler", "../touches"];
 
 function pontSeul(): Plugin {
   return {

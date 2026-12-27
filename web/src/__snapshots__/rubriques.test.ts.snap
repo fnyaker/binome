@@ -124,8 +124,17 @@ Flux [flux, flux]
   Flux lancés l'un par l'autre | sous-flux profondeur
   Exécutions gardées par flux | historique journal
   Versions gardées par flux | historique modification revenir
+Raccourcis clavier [raccourcis, clavier]
+  Raccourcis partout | touche combinaison palette annuler rétablir aide changer conflit
+  Raccourcis du canevas | touche combinaison dupliquer grouper supprimer zoom changer conflit
+Entretien [entretien, entretien]
+  Mises à jour | version nouvelle récente update mettre installer harness npm github image
+  Chercher des mises à jour | vérifier internet automatique jamais version
+  Place sur le disque | nettoyer libérer espace vider corbeille images conteneurs modèles compilations sauvegardes versions ménage plein
 Diagnostic [diagnostic, recherche]
   Diagnostic du PC | panne problème podman docker carte graphique gpu nvidia amd modèles harness capture voix trousseau disque place aide rapport
+  Journal technique | log trace erreur moteur exporter bug aide
+  Place du journal technique (Mo, 0 : pas de journal) | log trace taille éteindre
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas
@@ -259,8 +268,17 @@ Flux [flux, flux]
   Flux lancés l'un par l'autre | sous-flux profondeur
   Exécutions gardées par flux | historique journal
   Versions gardées par flux | historique modification revenir
+Raccourcis clavier [raccourcis, clavier]
+  Raccourcis partout | touche combinaison palette annuler rétablir aide changer conflit
+  Raccourcis du canevas | touche combinaison dupliquer grouper supprimer zoom changer conflit
+Entretien [entretien, entretien]
+  Mises à jour | version nouvelle récente update mettre installer harness npm github image
+  Chercher des mises à jour | vérifier internet automatique jamais version
+  Place sur le disque | nettoyer libérer espace vider corbeille images conteneurs modèles compilations sauvegardes versions ménage plein
 Diagnostic [diagnostic, recherche]
   Diagnostic du PC | panne problème podman docker carte graphique gpu nvidia amd modèles harness capture voix trousseau disque place aide rapport
+  Journal technique | log trace erreur moteur exporter bug aide
+  Place du journal technique (Mo, 0 : pas de journal) | log trace taille éteindre
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas

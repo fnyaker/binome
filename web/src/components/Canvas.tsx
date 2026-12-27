@@ -1,7 +1,7 @@
 import type { LoroDoc } from "loro-crdt";
 import { For, type JSX, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 
-import { offrir } from "../actions";
+import { type IdAction, offrir } from "../actions";
 import { type ModeleInfo, type ProjectAgent, actorColor, api } from "../api";
 import { lireAppareil } from "../appareil";
 import {
@@ -50,6 +50,7 @@ import { autour, boiteVue, chevauche, montrer, placeLibre } from "../place";
 import { racines } from "../projets";
 import { derniers, mettre, prendre } from "../presse";
 import { creerRetenu } from "../retenu";
+import { actionDe, avecTouches, regles, touchesVues } from "../raccourcis";
 import { champActif, clavierLibre } from "../saisie";
 import * as S from "../schema";
 import { garder as garderSignet, retrouver } from "../signets";
@@ -803,25 +804,24 @@ export default function Canvas(props: {
       return;
     }
     if (e.key === "Tab" && !e.defaultPrevented && !e.ctrlKey && !e.altKey && !e.metaKey && !agrandie() && !revoir()) return parcours.tab(e);
-    if (!surCanevas() || e.altKey) return;
-    if (e.key === "Enter" && parcours.entrer()) return e.preventDefault();
+    if (!surCanevas()) return;
+    if (e.key === "Enter" && !e.altKey && parcours.entrer()) return e.preventDefault();
     const l = choisis();
-    const ctrl = e.ctrlKey || e.metaKey;
-    const fleche = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-    const geste = ctrl
-      ? { a: () => choisir(visibles()), d: () => dupliquer(l), g: () => encadrer(l) }[e.key.toLowerCase()] ??
-        { Digit0: centPourCent, Numpad0: centPourCent }[e.code]
-      : e.key === "Delete" || e.key === "Backspace"
-        ? l.length > 0 && (() => supprimer(l))
-        : e.shiftKey && e.code === "Digit1"
-          ? () => setCam(ensemble())
-          : e.shiftKey && e.code === "Digit2"
-            ? l.length > 0 && (() => zoomerSur(l))
-            : e.key === "?"
-              ? () => setAide(true)
-          : fleche && l.length > 0 && !(document.activeElement instanceof HTMLButtonElement)
-            ? () => pousser(l, fleche[0] * PAS, fleche[1] * PAS)
-            : null;
+    const fleche = !e.ctrlKey && !e.metaKey && !e.altKey && { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    const demandee = actionDe(e, regles());
+    const gestes: Partial<Record<IdAction, false | (() => void)>> = {
+      toutChoisir: () => choisir(visibles()),
+      dupliquer: () => dupliquer(l),
+      grouper: () => encadrer(l),
+      taille: centPourCent,
+      supprimer: l.length > 0 && (() => supprimer(l)),
+      toutVoir: () => setCam(ensemble()),
+      zoomerChoix: l.length > 0 && (() => zoomerSur(l)),
+      raccourcis: () => setAide(true),
+    };
+    const geste = demandee
+      ? gestes[demandee]
+      : fleche && l.length > 0 && !(document.activeElement instanceof HTMLButtonElement) && (() => pousser(l, fleche[0] * PAS, fleche[1] * PAS));
     if (!geste) return;
     e.preventDefault();
     geste();
@@ -833,18 +833,18 @@ export default function Canvas(props: {
   const [menu, setMenu] = createSignal<{ x: number; y: number; gestes: Geste[] } | null>(null);
   const gestesDe = (l: string[]): Geste[] => [
     ...(props.agents.length > 0 ? [{ libelle: "Demander à l'agent", agir: () => props.onAsk(l) }] : []),
-    { libelle: "Zoomer dessus", touches: "Maj+2", agir: () => zoomerSur(l) },
-    { libelle: "Dupliquer", touches: "Ctrl+D", agir: () => dupliquer(l) },
+    { libelle: "Zoomer dessus", touches: touchesVues("zoomerChoix"), agir: () => zoomerSur(l) },
+    { libelle: "Dupliquer", touches: touchesVues("dupliquer"), agir: () => dupliquer(l) },
     { libelle: "Copier", touches: "Ctrl+C", agir: () => document.execCommand("copy") },
     ...(libres(st.elements, l).length > 0
-      ? [{ libelle: "Grouper dans un cadre", touches: "Ctrl+G", agir: () => encadrer(l) }]
+      ? [{ libelle: "Grouper dans un cadre", touches: touchesVues("grouper"), agir: () => encadrer(l) }]
       : []),
     ...(l.length > 1 ? [{ libelle: "Ranger", agir: () => void mettreEnRangs({ elements: l }) }] : []),
     { libelle: "Mettre devant", agir: () => empiler(l, true) },
     { libelle: "Mettre derrière", agir: () => empiler(l, false) },
     ...(l.length === 1 && estCadre(st.elements[l[0]])
       ? gestesCadre(l[0])
-      : [{ libelle: l.length > 1 ? `Supprimer les ${l.length} éléments` : "Supprimer", touches: "Suppr", agir: () => supprimer(l) }]),
+      : [{ libelle: l.length > 1 ? `Supprimer les ${l.length} éléments` : "Supprimer", touches: touchesVues("supprimer"), agir: () => supprimer(l) }]),
   ];
   const gestesDuFond = (p: Point): Geste[] => [
     { libelle: "Nouvelle note ici", touches: "Double-clic", agir: () => addNote({ x: p.x - 110, y: p.y - 20 }) },
@@ -854,12 +854,12 @@ export default function Canvas(props: {
       : []),
     ...(ids().length > 0
       ? [
-          { libelle: "Tout choisir", touches: "Ctrl+A", agir: () => choisir(visibles()) },
+          { libelle: "Tout choisir", touches: touchesVues("toutChoisir"), agir: () => choisir(visibles()) },
           { libelle: "Tout ranger", agir: () => void mettreEnRangs({ canevas: props.canvasId }) },
-          { libelle: "Tout voir", touches: "Maj+1", agir: () => setCam(ensemble()) },
+          { libelle: "Tout voir", touches: touchesVues("toutVoir"), agir: () => setCam(ensemble()) },
         ]
       : []),
-    { libelle: "Revenir à 100 %", touches: "Ctrl+0", agir: () => centPourCent() },
+    { libelle: "Revenir à 100 %", touches: touchesVues("taille"), agir: () => centPourCent() },
     ...(sync.readOnly() ? [] : [{ libelle: "Ajouter au projet…", agir: () => setAjout(true) }]),
   ];
   /** Ce qui avait le focus avant d'appuyer : le clic droit le donne au champ visé. */
@@ -999,10 +999,10 @@ export default function Canvas(props: {
   );
   const Historique = () => (
     <div class="commandes" role="group" aria-label="Historique">
-      <button class="icon" aria-label="Annuler" title="Annuler (Ctrl+Z)" disabled={!sync.undo.canUndo()} onClick={() => sync.undo.undo()}>
+      <button class="icon" aria-label="Annuler" title={avecTouches("Annuler", "annuler")} disabled={!sync.undo.canUndo()} onClick={() => sync.undo.undo()}>
         <Icone nom="annuler" />
       </button>
-      <button class="icon" aria-label="Rétablir" title="Rétablir (Ctrl+Maj+Z)" disabled={!sync.undo.canRedo()} onClick={() => sync.undo.redo()}>
+      <button class="icon" aria-label="Rétablir" title={avecTouches("Rétablir", "retablir")} disabled={!sync.undo.canRedo()} onClick={() => sync.undo.redo()}>
         <Icone nom="retablir" />
       </button>
     </div>
@@ -1369,7 +1369,7 @@ export default function Canvas(props: {
                 <button
                   class="zoom-taux mono"
                   aria-label="Revenir à 100 %"
-                  title="Revenir à 100 % (Ctrl+0)"
+                  title={avecTouches("Revenir à 100 %", "taille")}
                   onClick={centPourCent}
                 >
                   {Math.round(cam().z * 100)} %
@@ -1382,7 +1382,7 @@ export default function Canvas(props: {
                 >
                   <Icone nom="plus" />
                 </button>
-                <button class="icon" aria-label="Tout voir" title="Tout voir (Maj+1)" onClick={() => setCam(ensemble())}>
+                <button class="icon" aria-label="Tout voir" title={avecTouches("Tout voir", "toutVoir")} onClick={() => setCam(ensemble())}>
                   <Icone nom="plein" />
                 </button>
               </div>

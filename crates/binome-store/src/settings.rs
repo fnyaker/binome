@@ -11,6 +11,53 @@ use crate::folders::ExtraFolder;
 use crate::heritage::{ApprovalKind, ApprovalMode, ExplainLevel, Limit, Overrides};
 use crate::reseau::{NetworkMode, PROVIDER_LIST};
 
+pub const DEFAULT_JOURNAL_SIZE: u32 = 5;
+pub const MAX_JOURNAL_SIZE: u32 = 100;
+
+/// Vérifie la place du journal technique.
+pub fn validate_journal(s: &Settings) -> Result<(), String> {
+    if s.journal_size > MAX_JOURNAL_SIZE {
+        return Err(format!(
+            "Le journal technique garde au plus {MAX_JOURNAL_SIZE} Mo."
+        ));
+    }
+    Ok(())
+}
+
+/// Au-delà, ce ne sont plus des raccourcis : une page abîmée ou un essai.
+pub const MAX_SHORTCUTS: usize = 100;
+pub const MAX_SHORTCUT_LENGTH: usize = 60;
+
+/// Vérifie les raccourcis clavier ; ce que valent les touches, l'interface le
+/// sait (`web/src/touches.ts`).
+pub fn validate_shortcuts(s: &Settings) -> Result<(), String> {
+    if s.shortcuts.len() > MAX_SHORTCUTS {
+        return Err(format!("Au plus {MAX_SHORTCUTS} raccourcis se règlent."));
+    }
+    let bon = |t: &str| {
+        !t.trim().is_empty()
+            && t.chars().count() <= MAX_SHORTCUT_LENGTH
+            && !t.chars().any(char::is_control)
+    };
+    match s.shortcuts.iter().find(|(a, t)| !bon(a) || !bon(t)) {
+        Some((a, _)) => Err(format!(
+            "Le raccourci de « {} » est vide ou trop long.",
+            a.escape_debug()
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Quand chercher des mises à jour ; jamais d'installation.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateCheck {
+    #[default]
+    Daily,
+    /// Seulement quand l'humain le demande.
+    Manual,
+}
+
 /// Thème de l'interface (voir `docs/theme.md`).
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -455,6 +502,18 @@ pub struct Settings {
     /// Dossier des fichiers déposés dans le canevas ou collés dans le fil,
     /// relatif au dossier de travail (voir `docs/cartes.md` § 14).
     pub drop_folder: String,
+    /// Chercher sur Internet des versions plus récentes (voir
+    /// `docs/entretien.md` § 2).
+    pub update_check: UpdateCheck,
+    /// Les versions npm des harness choisies par l'humain, par paquet ; vide :
+    /// celles d'origine. Réglé par `/api/mises-a-jour`.
+    pub harness_versions: BTreeMap<String, String>,
+    /// La place du journal technique du moteur, en Mo ; 0 : pas de journal
+    /// (voir `docs/entretien.md` § 3).
+    pub journal_size: u32,
+    /// Les raccourcis clavier changés par l'humain, par action ; vide : ceux
+    /// d'origine (voir `docs/reperes.md` § 1).
+    pub shortcuts: BTreeMap<String, String>,
     /// Une sauvegarde automatique de chaque projet toutes les n heures (0 :
     /// jamais). Voir `docs/sauvegardes.md`.
     pub backup_every: u32,
@@ -623,6 +682,10 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: Theme::default(),
+            update_check: UpdateCheck::default(),
+            harness_versions: BTreeMap::new(),
+            journal_size: DEFAULT_JOURNAL_SIZE,
+            shortcuts: BTreeMap::new(),
             accent: None,
             harnesses: BTreeMap::new(),
             default_harness: None,
@@ -1396,6 +1459,50 @@ mod tests {
             avec(&|s| s.speech_speed = 10)
                 .unwrap_err()
                 .contains("vitesse")
+        );
+    }
+
+    #[test]
+    fn the_technical_log_is_small_and_bounded() {
+        let mut s = Settings::default();
+        assert_eq!(s.journal_size, 5);
+        for (n, bon) in [(0, true), (100, true), (101, false)] {
+            s.journal_size = n;
+            assert_eq!(validate_journal(&s).is_ok(), bon, "{n}");
+        }
+    }
+
+    #[test]
+    fn shortcuts_are_few_and_short() {
+        let avec = |l: &[(&str, &str)]| {
+            validate_shortcuts(&Settings {
+                shortcuts: l
+                    .iter()
+                    .map(|(a, t)| (a.to_string(), t.to_string()))
+                    .collect(),
+                ..Settings::default()
+            })
+        };
+        assert!(Settings::default().shortcuts.is_empty());
+        let long = "é".repeat(60);
+        for bons in [&[][..], &[("annuler", "Alt+Z")], &[("x", &long)]] {
+            assert_eq!(avec(bons), Ok(()));
+        }
+        let trop = "é".repeat(61);
+        for t in ["", "  ", "Ctrl+\n", &trop] {
+            assert_eq!(
+                avec(&[("annuler", t)]),
+                Err("Le raccourci de « annuler » est vide ou trop long.".into()),
+                "{t:?}"
+            );
+        }
+        assert!(avec(&[("", "Alt+Z")]).is_err());
+        let noms: Vec<String> = (0..101).map(|i| format!("a{i}")).collect();
+        let tous: Vec<(&str, &str)> = noms.iter().map(|n| (n.as_str(), "Alt+Z")).collect();
+        assert_eq!(avec(&tous[..100]), Ok(()));
+        assert_eq!(
+            avec(&tous),
+            Err("Au plus 100 raccourcis se règlent.".into())
         );
     }
 }

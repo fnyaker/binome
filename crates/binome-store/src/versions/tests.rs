@@ -539,3 +539,34 @@ fn everything_is_there_after_a_restart() {
 fn a_content_is_five_mebibytes_at_most() {
     assert_eq!(MAX_OBJET, 5_242_880);
 }
+
+#[test]
+fn forgetting_the_versions_keeps_the_last_measure() {
+    let (_d, h) = ouvrir();
+    assert_eq!(
+        (h.nombre().unwrap(), h.place_des_versions().unwrap()),
+        (0, 0)
+    );
+    let t = trace(&h, "a.txt", Some("un"), Some("deux"));
+    let connu = Connu {
+        taille: 4,
+        date: 1,
+        empreinte: t.apres.clone().unwrap(),
+    };
+    h.retenir("a.txt", &connu).unwrap();
+    ajouter(&h, &Auteur::humain("Léa"), None, std::slice::from_ref(&t));
+    let toute = h.place().unwrap();
+    let rendue = h.place_des_versions().unwrap();
+    assert_eq!(h.nombre().unwrap(), 1);
+    assert!(rendue > 0 && rendue < toute, "{rendue} sur {toute}");
+    h.oublier_versions().unwrap();
+    assert_eq!(h.versions(None, None, 10).unwrap(), []);
+    assert_eq!(h.place().unwrap(), toute - rendue);
+    assert_eq!(
+        (h.nombre().unwrap(), h.place_des_versions().unwrap()),
+        (0, 0)
+    );
+    assert_eq!(h.contenu(&t.avant.unwrap()).unwrap(), None);
+    assert_eq!(h.contenu(&connu.empreinte).unwrap().unwrap(), b"deux");
+    assert_eq!(h.connu("a.txt").unwrap(), Some(connu));
+}
