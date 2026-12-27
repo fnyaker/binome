@@ -4,7 +4,8 @@ use calamine::ExcelDateTimeType;
 use zip::write::SimpleFileOptions;
 
 use super::*;
-use crate::code::banc::refus;
+use crate::code::banc::{Banc, refus};
+use crate::code::contenu::Voulu;
 
 fn lu(octets: Vec<u8>, feuille: &str, b: &Bornes) -> Result<Classeur, Echec> {
     let taille = octets.len() as u64;
@@ -617,4 +618,28 @@ fn what_is_beside_the_text_of_a_cell_is_not_its_value() {
         "<table:table><table:table-row><table:table-cell>{note}{apart}</table:table-cell></table:table-row></table:table>"
     );
     assert_eq!(lue(&format!("{table}<text:p>a</text:p>")), seule("a"));
+}
+
+#[test]
+fn the_search_reads_the_first_twenty_sheets_once_each() {
+    let b = Banc::new();
+    let noms: Vec<String> = (1..=21).map(|n| format!("F{n}")).collect();
+    let ligne = r#"<row r="1"><c r="A1"><v>7</v></c><c r="C1"><v>8</v></c></row>"#;
+    let feuilles: Vec<(&str, &str)> = noms.iter().map(|n| (n.as_str(), ligne)).collect();
+    b.poser("a.xlsx", xlsx(&feuilles, &[]));
+    b.poser("b.xlsx", xlsx(&feuilles[..2], &[]));
+    let lues = |chemin: &str| {
+        let v = Voulu {
+            chemin: chemin.into(),
+            version: None,
+            cote: Default::default(),
+        };
+        b.code.feuilles_en_texte(&v).unwrap()
+    };
+    let attendues = |n: usize| -> Vec<(String, String)> {
+        let f = noms.iter().take(n);
+        f.map(|n| (n.clone(), "7 | 8".into())).collect()
+    };
+    assert_eq!(lues("a.xlsx"), attendues(20));
+    assert_eq!(lues("b.xlsx"), attendues(2));
 }

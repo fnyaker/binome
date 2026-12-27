@@ -584,6 +584,13 @@ fn a_home_made_card_never_replaces_another_model() {
     );
     assert_eq!(ids(&doc).len(), 2);
 
+    // Une carte du même modèle sous un autre titre n'est pas la même.
+    let mut v = petit();
+    v["contenu"]["cartes"][0]["titre"] = json!("U");
+    let posees = poser(&doc, &lu(v), &[], true);
+    assert_eq!(posees.len(), 1);
+    assert_eq!(ops::element_info(&doc, &posees[0]).unwrap().text, "U");
+
     // Un nom de modèle livré ne se prend pas.
     let mut v = petit();
     v["modeles"][0]["id"] = json!("tableau");
@@ -913,6 +920,8 @@ fn two_canvases_with_the_same_name_stay_two() {
     sous(" !", 900.0);
     let long = "n".repeat(80);
     sous(&long, 1200.0);
+    // Deux noms différents, un même identifiant.
+    sous("?", 1500.0);
     let (dedans, _) = ops::create_subcanvas(&doc, &a, "Dedans", 0.0, 0.0).unwrap();
     ops::create_note(&doc, &dedans, 0.0, 0.0, " au fond ").unwrap();
     ops::create_note(&doc, &dedans, 0.0, 200.0, "  ").unwrap();
@@ -935,7 +944,8 @@ fn two_canvases_with_the_same_name_stay_two() {
             ("essais-2", "essais 2"),
             ("essais-2-2", "Essais 2 2"),
             ("canevas", "!"),
-            (id40.as_str(), long.as_str())
+            (id40.as_str(), long.as_str()),
+            ("canevas-2", "?")
         ]
     );
     assert_eq!(garde.options[4].nom.len(), 60);
@@ -946,7 +956,7 @@ fn two_canvases_with_the_same_name_stay_two() {
     );
     let plan = garde.apercu(&garde.precochees()).unwrap();
     let canevas = |b: &&Boite| b.genre == Genre::Canevas;
-    assert_eq!(plan.boites.iter().filter(canevas).count(), 5);
+    assert_eq!(plan.boites.iter().filter(canevas).count(), 6);
 }
 
 #[test]

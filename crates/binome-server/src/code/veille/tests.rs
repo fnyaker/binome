@@ -108,6 +108,22 @@ fn only_other_folders_are_worth_another_look() {
     assert!(!b.code.dossiers_changes());
 }
 
+#[tokio::test]
+async fn a_setting_that_moves_the_folders_is_followed() {
+    let b = Banc::new();
+    b.code.carte.store(true, Ordering::Release);
+    b.code.regler();
+    b.etat.lock().unwrap().travail = b.d.path().join("dehors");
+    b.code.reglages_changes();
+    for _ in 0..300 {
+        if !b.code.dossiers_changes() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("les nouveaux dossiers ne sont pas surveillés");
+}
+
 /// Attend une annonce qui convient.
 async fn attendre(b: &Banc, f: impl Fn(&Value) -> bool) -> bool {
     for _ in 0..300 {
