@@ -92,6 +92,8 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Minutes données à éprouver les tests d'une bonne version (`defectMinutes`, voir [qualite.md](qualite.md) § 4) : du code abîmé tourne, de lui-même en conteneur seulement | 5 | oui | non |
 | Flux de travail (`flowLimit`, `flowStepMinutes`, `flowMinutes`, `flowDepth`, `flowHistory`, `flowVersions`, voir [flux.md](flux.md) § 6) | 3 à la fois, 10 min par étape, 60 min par flux, 3 l'un dans l'autre, 50 exécutions et 30 versions gardées | oui | non |
 | Raccourci de capture (`captureShortcut`) | `Ctrl+Alt+C` | non | non |
+| Chercher des mises à jour (`updateCheck`, `daily` ou `manual` ; versions choisies, `harnessVersions`, voir [entretien.md](entretien.md) § 2) : jamais d'installation seule | `daily`, celles d'origine | non | non |
+| Place du journal technique en Mo (`journalSize`, de 0 à 100, voir [entretien.md](entretien.md) § 3) | 5 | non | non |
 | Auteur des commits (`gitIdentity`, `{ name, email }`, demandé au premier commit si le Git du PC n'en a pas, voir [code.md](code.md) § 4) | `null` | non | non |
 | Connaissances du projet (`knowledge`, `knowledgeModel`, `knowledgeExclude`, voir [connaissances.md](connaissances.md) § 6) | `on`, `auto`, aucun motif | oui | non (un index pour le projet, chacun n'y trouve que ce qu'il peut lire) |
 | Apprendre : expliquer, essaie d'abord, badge de confiance (`explainLevel`, `tryFirst`, `confidenceBadge`) | `off`, `false`, `false` | oui | oui |
