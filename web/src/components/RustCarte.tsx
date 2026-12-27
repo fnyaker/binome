@@ -1,3 +1,5 @@
+import "../rust.css";
+
 import { For, Show, createSignal } from "solid-js";
 
 import { api } from "../api";

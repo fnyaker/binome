@@ -1,3 +1,5 @@
+import "../rust.css";
+
 import { For, createResource } from "solid-js";
 
 import { api } from "../api";
@@ -47,7 +49,7 @@ export function CratesDuModule(props: { projet: string; choisies: string[]; onBa
   const noms = () => [...new Set([...(permises() ?? []).map(nomCrate), ...props.choisies])];
   return (
     <div class="crates-module small" role="group" aria-label="Crates du module">
-      <span class="muted">{noms().length > 0 ? "Crates :" : "Crates : aucune n'est permise. Paramètres, rubrique Cartes, « Crates permises »."}</span>
+      <span class="muted">{noms().length > 0 ? "Crates :" : "Crates : aucune n'est permise. Réglages, rubrique Cartes, « Crates permises »."}</span>
       <For each={noms()}>
         {(nom) => (
           <button type="button" class="puce" aria-pressed={props.choisies.includes(nom)} onClick={() => props.onBasculer(nom)}>

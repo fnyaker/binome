@@ -34,6 +34,7 @@ import ChampBudget, { AIDE_BUDGET } from "./ChampBudget";
 import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import { AIDE_RACCOURCI, Choix, Familles, Motifs, Nombre, Raccourci } from "./Champs";
 import DiagnosticSection from "./DiagnosticSection";
+import CratesRust, { AIDE_CRATES } from "./CratesRust";
 import FluxSection from "./FluxSection";
 import FoldersSection from "./FoldersSection";
 import HarnessSection, { suivreHarness } from "./HarnessSection";
@@ -492,6 +493,14 @@ export default function SettingsDialog(props: {
             valeur={s().busRate}
             onChange={(n) => save(withBusRate(s(), n))}
           />
+        )}
+      </Ligne>
+      <Ligne nom="Crates permises" aide={AIDE_CRATES} large sansChamp refus={refusDe("rustCrates")}>
+        {() => <CratesRust label="Crates permises" valeur={s().rustCrates} onChange={(rustCrates) => regler("rustCrates", { ...s(), rustCrates })} />}
+      </Ligne>
+      <Ligne nom="Compilations Rust : place gardée (Mio)" aide="Par projet. Au-delà, la compilation suivante repart de zéro.">
+        {(l) => (
+          <Nombre {...l} min={256} max={51_200} valeur={s().rustCacheMb} onChange={(rustCacheMb) => save({ ...s(), rustCacheMb })} />
         )}
       </Ligne>
     </Groupe>

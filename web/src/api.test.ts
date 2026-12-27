@@ -197,6 +197,8 @@ describe("réglages et suppression", () => {
       secrets: [],
       observationDelay: 1000,
       busRate: 50,
+      rustCrates: [],
+      rustCacheMb: 2048,
       agentGuidance: "",
       workspace: "shared",
   modelFallback: [],
@@ -477,6 +479,22 @@ describe("cartes", () => {
       ["/api/projects/p1/cartes/c1/ecouter?sujet=projet%2Fbrochage", "GET", undefined],
     ]);
     expect(calls[0][1].headers).toEqual({ "content-type": "application/json", "x-binome-token": "tok", "x-binome-acteur": expect.any(String) });
+  });
+
+  it("appelle les routes du Rust des cartes", async () => {
+    const fetch = vi.fn(async () => new Response("null", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(api.carte.rust("p 1", "c1")).resolves.toBeNull();
+    await api.carte.recompiler("p1", "c1");
+    await api.carte.crates();
+    await api.carte.cratesPermises("p 1");
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map((c) => [c[0], c[1].method ?? "GET"])).toEqual([
+      ["/api/projects/p%201/cartes/c1/rust", "GET"],
+      ["/api/projects/p1/cartes/c1/rust", "POST"],
+      ["/api/rust/crates", "GET"],
+      ["/api/projects/p%201/rust/crates", "GET"],
+    ]);
   });
 
   it("appelle les routes des fichiers d'une carte", async () => {

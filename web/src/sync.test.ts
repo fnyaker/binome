@@ -345,6 +345,18 @@ describe("présence", () => {
     expect(sync.chat()).toEqual(emptyChat());
   });
 
+  it("suit les modules Rust des cartes, jusqu'au départ", () => {
+    const { sync, ws } = connected();
+    const vus: unknown[] = [];
+    const fin = sync.surRust((carte, etat) => vus.push([carte, etat]));
+    const etat = { phase: "echec", erreurs: [{ message: "x", ligne: 2, colonne: 1 }], ancien: true };
+    ws.receive(JSON.stringify({ type: "rust", carte: "c1", etat }));
+    expect(vus).toEqual([["c1", etat]]);
+    fin();
+    ws.receive(JSON.stringify({ type: "rust", carte: "c1", etat }));
+    expect(vus).toHaveLength(1);
+  });
+
   it("journalise les erreurs du serveur", () => {
     const { ws } = connected();
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});

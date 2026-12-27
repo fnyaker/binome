@@ -922,7 +922,7 @@ export const carteApi = {
   /** Où en est son module Rust (docs/rust.md) ; `null` : elle n'en a pas. */
   rust: (projet: string, carte: string) => appelCarte<EtatRust | null>(routeCarte(projet, carte, "/rust"), undefined, "GET"),
   /** Compile encore son module, après un échec. */
-  recompiler: (projet: string, carte: string) => appelCarte<EtatRust | null>(routeCarte(projet, carte, "/rust")),
+  recompiler: (projet: string, carte: string) => appelCarte<EtatRust | null>(routeCarte(projet, carte, "/rust"), {}),
   /** Des crates connues, à permettre dans les réglages. */
   crates: () => appelCarte<CrateConnue[]>("/api/rust/crates", undefined, "GET"),
   /** Celles que permet ce projet. */

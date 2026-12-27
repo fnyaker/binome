@@ -127,7 +127,7 @@ pub fn cargo_toml(sorte: Sorte, voulues: &[String], permises: &[String]) -> Resu
     for nom in voulues {
         let Some(c) = permises.iter().find(|c| c.nom == nom) else {
             return Err(format!(
-                "La crate « {nom} » n'est pas permise : l'humain peut la cocher dans Paramètres, rubrique Cartes, « Crates permises »."
+                "La crate « {nom} » n'est pas permise : l'humain peut la cocher dans les Réglages, rubrique Cartes, « Crates permises »."
             ));
         };
         dependances.push_str(&format!(

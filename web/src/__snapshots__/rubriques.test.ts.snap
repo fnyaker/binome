@@ -60,6 +60,8 @@ Cartes [cartes, carte]
   Historique du code des cartes | versions
   Versions des fichiers : place gardée (Mo) | code historique annuler différences
   Événements par seconde et par carte | bus débit
+  Crates permises | rust wasm bibliothèque dépendance crates.io compiler module
+  Compilations Rust : place gardée (Mio) | wasm cache cargo compiler module disque
 Connaissances [connaissances, livre]
   Recherche dans le projet | index chercher trouver éteindre
   Dossiers et motifs écartés de la recherche | exclure ignorer index
@@ -186,6 +188,8 @@ Cartes [cartes, carte]
   Historique du code des cartes | versions
   Versions des fichiers : place gardée (Mo) | code historique annuler différences
   Événements par seconde et par carte | bus débit
+  Crates permises | rust wasm bibliothèque dépendance crates.io compiler module
+  Compilations Rust : place gardée (Mio) | wasm cache cargo compiler module disque
 Connaissances [connaissances, livre]
   Recherche dans le projet | index chercher trouver éteindre
   Dossiers et motifs écartés de la recherche | exclure ignorer index
@@ -307,6 +311,8 @@ Comportement [comportement, reglages]
   Réseau des cartes | hériter remplacer
   Historique du code des cartes | hériter remplacer
   Versions des fichiers : place gardée (Mo) | hériter remplacer
+  Crates permises | hériter remplacer
+  Compilations Rust : place gardée (Mio) | hériter remplacer
   Dossier des fichiers déposés | hériter remplacer
   Recherche dans le projet | hériter remplacer
   Recherche par le sens | hériter remplacer
