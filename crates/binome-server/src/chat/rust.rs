@@ -117,3 +117,15 @@ impl Chat {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_image_has_the_rust_tools_and_nothing_else() {
+        let r = image_rust();
+        assert_eq!(r.outils, [Outil::Rust]);
+        assert_eq!(r.recettes, Recettes::vides().recettes);
+    }
+}

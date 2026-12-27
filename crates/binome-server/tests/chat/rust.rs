@@ -134,6 +134,10 @@ async fn a_card_keeps_its_last_good_module_when_its_rust_is_wrong() {
         run.contains(":/projet:ro ") && !run.contains(" -e "),
         "{run}"
     );
+    let label = format!(" --label fr.binome.projet={} ", e.project);
+    assert!(run.contains(&label), "{run}");
+    let dit = e.ok("a1", "erreurs_carte", json!({ "id": id })).await;
+    assert!(dit.starts_with("Aucune erreur"), "{dit}");
 
     // Une faute : elle se lit, et la carte garde son module.
     let dit = e
@@ -155,7 +159,9 @@ async fn a_card_keeps_its_last_good_module_when_its_rust_is_wrong() {
     assert!(e.page_rust(&id).await.0.contains(&module));
     let dit = e.ok("a1", "erreurs_carte", json!({ "id": id })).await;
     assert!(
-        dit.contains("rust ligne 2") && dit.contains("mismatched types"),
+        dit.contains("rust ligne 2")
+            && dit.contains("mismatched types")
+            && dit.contains("aide : remove the quotes"),
         "{dit}"
     );
     let lu = e.ok("a1", "lire_carte", json!({ "id": id })).await;
@@ -169,14 +175,104 @@ async fn a_card_keeps_its_last_good_module_when_its_rust_is_wrong() {
     assert_eq!(e.cargo().len(), 3);
 
     // Le code d'avant revient : son module est encore là.
-    e.ok(
-        "a1",
-        "modifier_carte",
-        json!({ "id": id, "remplacements": [{ "avant": "\"FAUTE\"", "après": "1.0" }] }),
-    )
+    let dit = e
+        .ok(
+            "a1",
+            "modifier_carte",
+            json!({ "id": id, "remplacements": [{ "avant": "\"FAUTE\"", "après": "1.0" }] }),
+        )
+        .await;
+    assert!(dit.contains("Son module Rust : compilé."), "{dit}");
+    c.expect("le module revenu", |v| {
+        v["type"] == "rust" && v["etat"]["phase"] == "prete"
+    })
     .await;
     assert_eq!(e.rust("GET", &id).await, prete(b"\0asm-faux"));
     assert_eq!(e.cargo().len(), 3);
+}
+
+/// Remplace dans le Rust d'une carte.
+async fn changer(e: &Env, id: &str, avant: &str, apres: &str) -> String {
+    let r = json!([{ "champ": "rust", "avant": avant, "après": apres }]);
+    e.ok(
+        "a1",
+        "modifier_carte",
+        json!({ "id": id, "remplacements": r }),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn the_module_of_a_card_outlives_the_compilations_of_the_others() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    let une = e.carte_rust(BON, json!({})).await;
+    e.rust_fini(&une).await;
+    let autre = BON.replace("1.0", "2.0");
+    let deux = e.carte_rust(&autre, json!({})).await;
+    e.rust_fini(&deux).await;
+    changer(&e, &une, "1.0", "\"FAUTE\"").await;
+    let v = e.rust_fini(&une).await;
+    assert_eq!((&v["phase"], &v["ancien"]), (&json!("echec"), &json!(true)));
+}
+
+#[tokio::test]
+async fn code_that_changes_before_its_turn_is_not_compiled() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    // Deux secondes de compilations avant la sienne.
+    for n in 0..2 {
+        e.carte_rust(&format!("// LENT {n}\n{BON}"), json!({}))
+            .await;
+    }
+    let id = e.carte_rust(BON, json!({})).await;
+    changer(&e, &id, "1.0", "2.0").await;
+    assert_eq!(e.rust_fini(&id).await, prete(b"\0asm-faux"));
+    // Celle d'avant a peut-être son tour après : rien ne doit partir.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(e.cargo().len(), 3);
+}
+
+#[tokio::test]
+async fn a_heavy_cache_starts_again_from_nothing() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    e.put_project(json!({ "agents": two_agents(), "cpus": 1, "memory": 512 }))
+        .await;
+    let store = e.state.store();
+    let mut s = store.settings().unwrap();
+    s.rust_cache_mb = 1;
+    store.save_settings(&s).unwrap();
+    let poids = (e.data.path().join(".conteneurs/rust"))
+        .join(&e.project)
+        .join("home/cible/poids");
+    std::fs::create_dir_all(poids.parent().unwrap()).unwrap();
+    for (n, mio, garde) in [(0, 1, true), (1, 2, false)] {
+        std::fs::write(&poids, vec![0; mio << 20]).unwrap();
+        let id = e.carte_rust(&format!("// {n}\n{BON}"), json!({})).await;
+        assert_eq!(e.rust_fini(&id).await["phase"], "prete");
+        assert_eq!(poids.exists(), garde, "{mio} Mio");
+    }
+    let run = &e.engine_calls_starting("podman run")[0];
+    assert!(
+        run.contains(" --cpus ") && run.contains(" --memory "),
+        "{run}"
+    );
+}
+
+#[tokio::test]
+async fn an_archived_project_compiles_nothing() {
+    let e = env(two_agents()).await;
+    let id = e.carte_rust(BON, json!({})).await;
+    assert_eq!(e.rust_fini(&id).await["phase"], "impossible");
+    let dit = e.ok("a1", "erreurs_carte", json!({ "id": id })).await;
+    assert!(dit.starts_with("Module Rust : pas compilé"), "{dit}");
+    e.archiver().await;
+    let v = e.rust("POST", &id).await;
+    assert_eq!(
+        (&v["phase"], &v["raison"]),
+        (
+            &json!("impossible"),
+            &json!("le projet est archivé ou en lecture seule.")
+        )
+    );
 }
 
 #[tokio::test]

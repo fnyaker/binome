@@ -224,8 +224,7 @@ fn en_conteneur(l: Langage, travail: &Path, c: &Conteneur) -> Programme {
 impl Room {
     fn diagnostics_permis(&self) -> bool {
         let e = self.chat().effective_project();
-        let ferme = self.lecture_seule() || self.is_closed() || self.chat().is_archived();
-        !ferme && e.is_some_and(|e| e.code_diagnostics)
+        !self.fige() && e.is_some_and(|e| e.code_diagnostics)
     }
 
     /// Un réglage a changé.
@@ -392,6 +391,24 @@ mod tests {
         assert_eq!(trouve(Langage::Python), Some((du_pc, 1)));
     }
 
+    #[tokio::test]
+    async fn no_language_server_outlives_binome() {
+        let mut commande = Command::new("sleep");
+        commande.arg("300");
+        let p = Programme {
+            nom: "essai".into(),
+            commande,
+            retirer: None,
+        };
+        let r = Reglage::default();
+        let s = Serveur::lancer(p, Path::new("/p"), &r).await.unwrap();
+        let l = Langages::default();
+        let range = Arc::clone(&s);
+        l.serveurs.lock().unwrap().insert(Langage::Python, range);
+        l.eteindre().await;
+        assert_eq!(s.fin(), Some(Fin::Arrete));
+    }
+
     #[test]
     fn a_container_has_no_network_and_cannot_write_in_the_project() {
         let c = Conteneur {
@@ -414,6 +431,7 @@ mod tests {
             "--memory 2048m",
             "--cpus 2",
             "/t:/projet:ro",
+            "--label fr.binome.projet=p ",
         ] {
             assert!(args.contains(voulu), "{voulu} : {args}");
         }
