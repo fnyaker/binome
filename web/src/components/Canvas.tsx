@@ -123,6 +123,15 @@ export default function Canvas(props: {
     const r = viewport.getBoundingClientRect();
     if (l.length > 0) setCam(montrer(cam(), autour(l), { w: r.width, h: r.height, bas: bas() }));
   };
+  /** Le navigateur défile pour montrer le curseur d'une carte à moitié cachée :
+   * la caméra prend ce décalage, elle seule sait où est la vue. */
+  const surDefilement = () => {
+    const { scrollLeft, scrollTop } = viewport;
+    if (scrollLeft === 0 && scrollTop === 0) return;
+    viewport.scrollTo(0, 0);
+    // Agrandie, la carte remplit la vue : rien à déplacer dessous.
+    if (!agrandie()) setCam((c) => ({ ...c, x: c.x - scrollLeft, y: c.y - scrollTop }));
+  };
   /** La vue d'un canevas jamais ouvert ici. */
   const premiere = () => {
     const r = viewport.getBoundingClientRect();
@@ -855,6 +864,7 @@ export default function Canvas(props: {
             onDblClick={onDblClick}
             onClick={onClick}
             onContextMenu={onContextMenu}
+            onScroll={surDefilement}
           >
             <div
               class="world"
