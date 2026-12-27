@@ -315,7 +315,7 @@ depuis_nombre!(f64, f32, i32, u32, i64, u64, usize);
 
 impl From<()> for Json {
     // `Json::Rien` est la valeur par défaut : le mutant rend la même chose.
-    #[cfg_attr(any(), mutants::skip)]
+    #[cfg_attr(test, mutants::skip)]
     fn from((): ()) -> Json {
         Json::Rien
     }

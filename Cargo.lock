@@ -457,6 +457,9 @@ dependencies = [
 [[package]]
 name = "binome-carte"
 version = "0.1.0"
+dependencies = [
+ "mutants",
+]
 
 [[package]]
 name = "binome-connaissances"

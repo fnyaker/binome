@@ -281,6 +281,28 @@ async fn the_fake_engine_makes_every_model_usable() {
 }
 
 #[tokio::test]
+async fn une_phrase_est_lue_par_une_voix_de_ce_pc() {
+    let pc = Pc::new();
+    let voix = pc.home.path().join(".local/share/piper");
+    std::fs::create_dir_all(&voix).unwrap();
+    std::fs::write(voix.join("fr_FR-tom.onnx"), "x").unwrap();
+    std::fs::write(voix.join("fr_FR-tom.onnx.json"), "{}").unwrap();
+    script(
+        pc.bin.path(),
+        "piper",
+        "[ \"$1\" = --version ] && echo 1 && exit 0\ncat > /dev/null\nprintf RIFFson",
+    );
+    let v = pc.fake(&FakeTranscriber::new(""));
+    let phrase = Phrase {
+        texte: "Bonjour.".into(),
+        voix: "auto".into(),
+        langue: "fr".into(),
+        vitesse: 100,
+    };
+    assert_eq!(v.lire(&phrase).await.unwrap(), b"RIFFson");
+}
+
+#[tokio::test]
 async fn a_recording_is_transcribed_with_the_chosen_model() {
     let pc = Pc::new();
     let fake = FakeTranscriber::new(" bonjour Binome ");
