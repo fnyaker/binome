@@ -512,8 +512,8 @@ mod tests {
             "sections": { "s": { "name": long, "order": 1e12 } },
             "elements": { "e": { "canvas": "root", "kind": "note", "x": -1e12, "y": 1e12,
                 "w": 0, "h": 1e9, "text": long } },
-            "signets": { "v": { "nom": "Vue", "canevas": "root", "x": 1.0, "y": 2.0, "w": 0,
-                "h": 9.0, "ordre": 1 }, "perdu": { "nom": "x", "canevas": "zz" } }
+            "signets": { "v": { "nom": "Vue", "canevas": "root", "x": -5.0, "y": -6.0, "w": 0,
+                "h": 9.0, "ordre": -7.0 }, "perdu": { "nom": "x", "canevas": "zz" } }
         }));
         assert_eq!(v["sections"]["s"]["name"].as_str().unwrap().len(), MAX_NOM);
         assert_eq!(v["sections"]["s"]["order"], LOIN);
@@ -521,7 +521,9 @@ mod tests {
         assert_eq!((&e["x"], &e["y"]), (&json!(-LOIN), &json!(LOIN)));
         assert_eq!((&e["w"], &e["h"]), (&json!(1.0), &json!(GRAND)));
         assert_eq!(e["text"].as_str().unwrap().len(), MAX_NOM + 1);
-        assert_eq!(v["signets"]["v"]["w"], 1.0);
+        let vue = json!({ "nom": "Vue", "canevas": "root", "x": -5.0, "y": -6.0, "w": 1.0,
+            "h": 9.0, "ordre": -7.0 });
+        assert_eq!(v["signets"]["v"], vue);
         assert!(v["signets"].get("perdu").is_none());
     }
 
@@ -544,9 +546,12 @@ mod tests {
 
     #[test]
     fn templates_memory_and_too_many_objects() {
-        let trop: Map<String, Value> = (0..=MAX_SIGNETS)
+        let mut trop: Map<String, Value> = (0..MAX_SIGNETS)
             .map(|i| (format!("s{i}"), json!({ "nom": "x", "canevas": "root" })))
             .collect();
+        let (_, juste) = refaire(json!({ "signets": trop.clone() }));
+        assert_eq!(juste.ecarts, Vec::<String>::new());
+        trop.insert("de-trop".into(), json!({ "canevas": "root" }));
         let (v, b) = refaire(json!({
             "modeles": { "meteo": { "id": "meteo", "nom": "Météo", "version": 2 },
                 "sans-id": { "nom": "Mois", "version": 1 } },

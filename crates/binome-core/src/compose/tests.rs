@@ -177,6 +177,10 @@ fn what_leaves_the_containers_is_refused_with_its_reason() {
             "volumes: [{ type: bind, source: ./a, target: /x, bind: { propagation: shared } }]",
             "« volumes.bind »",
         ),
+        (
+            "volumes: [{ type: volume, source: a, target: /x, volume: { subpath: b } }]",
+            "« volumes.volume »",
+        ),
         ("networks: [autre]", "le réseau « autre » n'est pas déclaré"),
         ("networks: 3", "une liste ou une table"),
         ("environment: 3", "des variables forment une liste"),
@@ -196,6 +200,10 @@ fn what_leaves_the_containers_is_refused_with_its_reason() {
         (
             "command: \"${ABSENTE:?donne-la}\"",
             "la variable « ABSENTE » manque (fichier .env, ou coffre) donne-la",
+        ),
+        (
+            "command: [x, \"${CLE}\"]",
+            "un secret du coffre ne se met que dans « environment »",
         ),
         ("command: \"${A\"", "il manque une accolade"),
         ("command: \"$1\"", "variable mal écrite"),
@@ -261,6 +269,7 @@ fn what_leaves_the_containers_is_refused_with_its_reason() {
         ),
         ("services: {}", "aucun service"),
         ("services: { A: { image: b } }", "en minuscules"),
+        ("services: { \"\": { image: b } }", "en minuscules"),
         (
             "services: { binome-passerelle: { image: b } }",
             "en minuscules",
@@ -281,6 +290,14 @@ fn what_leaves_the_containers_is_refused_with_its_reason() {
         assert_eq!(e.len(), 1, "{fichier} : {e:?}");
         assert!(e[0].contains(attendu), "{fichier} : {e:?}");
     }
+    let nomme = |n: usize| {
+        lire(&format!(
+            "services: {{ {}: {{ image: b }} }}",
+            "a".repeat(n)
+        ))
+    };
+    assert!(nomme(40).is_ok());
+    assert!(nomme(41).unwrap_err()[0].contains("en minuscules"));
     // Toutes les raisons d'un coup.
     assert_eq!(web("privileged: true\npid: host").unwrap_err().len(), 2);
 }
@@ -319,6 +336,20 @@ fn harmless_settings_pass() {
         corps(&c)["volumes"],
         json!([{ "type": "volume", "source": "v", "target": "/v" }, { "type": "tmpfs", "target": "/t" },
                { "type": "volume", "target": "/seul" }])
+    );
+}
+
+#[test]
+fn a_list_is_read_and_written_like_a_text() {
+    let c = web(
+        "command: [\"$PORT\", \"5$$\"]\nvolumes: [{ type: bind, source: ./a, target: /x, bind: { create_host_path: true } }]",
+    )
+    .unwrap();
+    assert_eq!(c.services[0].corps["command"], json!(["8080", "5$"]));
+    assert_eq!(corps(&c)["command"], json!(["8080", "5$$"]));
+    assert_eq!(
+        corps(&c)["volumes"],
+        json!([{ "type": "bind", "source": "/p/a", "target": "/x" }])
     );
 }
 

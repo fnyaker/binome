@@ -82,9 +82,23 @@ fn chiffres(suite: &str) -> String {
     mots.join(" ")
 }
 
+/// « 1er » et « 1re », seuls ou suivis d'un signe (`mot` en a un au plus) ;
+/// « 1rem » n'en est pas un.
+fn ordinal(mot: &str) -> String {
+    let seul = mot.trim_end_matches(|c: char| !c.is_alphanumeric());
+    match seul {
+        "1er" => mot.replace(seul, "premier"),
+        "1re" => mot.replace(seul, "première"),
+        _ => mot.into(),
+    }
+}
+
 /// Le texte, ses nombres et quelques signes en lettres.
 pub fn en_lettres(texte: &str) -> String {
-    let texte = texte.replace("1er", "premier").replace("1re", "première");
+    let texte: String = texte
+        .split_inclusive(|c: char| !c.is_alphanumeric())
+        .map(ordinal)
+        .collect();
     let c: Vec<char> = texte.chars().collect();
     let est = |i: usize| c.get(i).is_some_and(char::is_ascii_digit);
     let mut dit = String::new();
@@ -222,6 +236,8 @@ mod tests {
                 "un deux trois quatre cinq six sept huit neuf zéro",
             ),
             ("le 1er et la 1re", "le premier et la première"),
+            ("La 1re, le 1er.", "La première, le premier."),
+            ("marge de 1rem", "marge de un rem"),
             (
                 "3 € + 2 = 5 & fin",
                 "trois  euros  plus  deux  égale  cinq  et  fin",

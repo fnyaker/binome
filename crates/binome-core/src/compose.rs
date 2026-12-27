@@ -465,7 +465,7 @@ impl Lecture<'_> {
     /// Met les variables à leur place, partout.
     fn remplacer(&mut self, ou: &str, v: &mut Value) {
         match v {
-            Value::String(t) if t.contains('$') => match self.variables(t) {
+            Value::String(t) => match self.variables(t) {
                 Ok(lu) => *t = lu,
                 Err(e) => self.refuser(ou, &e),
             },
