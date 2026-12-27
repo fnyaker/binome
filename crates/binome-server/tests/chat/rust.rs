@@ -4,6 +4,7 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;
+use sha2::{Digest, Sha256};
 
 use super::*;
 
@@ -97,8 +98,13 @@ impl Env {
     }
 }
 
-fn phase(p: &str, ancien: bool) -> Value {
-    json!({ "phase": p, "ancien": ancien })
+/// L'état d'un module prêt, avec le nom que lui donnent ses octets.
+fn prete(octets: &[u8]) -> Value {
+    let module: String = Sha256::digest(octets)[..8]
+        .iter()
+        .map(|o| format!("{o:02x}"))
+        .collect();
+    json!({ "phase": "prete", "ancien": false, "module": module })
 }
 
 #[tokio::test]
@@ -106,7 +112,7 @@ async fn a_card_keeps_its_last_good_module_when_its_rust_is_wrong() {
     let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
     let mut c = e.join("Maître").await;
     let id = e.carte_rust(BON, json!({})).await;
-    assert_eq!(e.rust_fini(&id).await, phase("prete", false));
+    assert_eq!(e.rust_fini(&id).await, prete(b"\0asm-faux"));
     let vu = c
         .expect("le module prêt", |v| {
             v["type"] == "rust" && v["etat"]["phase"] == "prete"
@@ -140,6 +146,8 @@ async fn a_card_keeps_its_last_good_module_when_its_rust_is_wrong() {
     assert!(dit.contains("Son module Rust se compile"), "{dit}");
     let v = e.rust_fini(&id).await;
     assert_eq!((&v["phase"], &v["ancien"]), (&json!("echec"), &json!(true)));
+    // Le même module : la carte n'a pas à se recharger.
+    assert_eq!(v["module"], prete(b"\0asm-faux")["module"]);
     assert_eq!(
         v["erreurs"],
         json!([{ "message": "mismatched types : expected `f64`, found `&str`", "ligne": 2, "colonne": 5, "aide": "remove the quotes" }])
@@ -167,7 +175,7 @@ async fn a_card_keeps_its_last_good_module_when_its_rust_is_wrong() {
         json!({ "id": id, "remplacements": [{ "avant": "\"FAUTE\"", "après": "1.0" }] }),
     )
     .await;
-    assert_eq!(e.rust("GET", &id).await, phase("prete", false));
+    assert_eq!(e.rust("GET", &id).await, prete(b"\0asm-faux"));
     assert_eq!(e.cargo().len(), 3);
 }
 
@@ -190,14 +198,17 @@ async fn a_first_module_that_fails_leaves_the_page_without_one() {
     assert_eq!(e.rust("GET", &id).await, Value::Null);
     // Pendant la première compilation, la page attend.
     let id = e.carte_rust(&format!("// LENT\n{BON}"), json!({})).await;
-    assert_eq!(e.rust("GET", &id).await, phase("compile", false));
+    assert_eq!(
+        e.rust("GET", &id).await,
+        json!({ "phase": "compile", "ancien": false })
+    );
     assert!(
         e.page_rust(&id)
             .await
             .0
             .contains("\"rust\":{\"attente\":true}")
     );
-    assert_eq!(e.rust_fini(&id).await, phase("prete", false));
+    assert_eq!(e.rust_fini(&id).await, prete(b"\0asm-faux"));
 }
 
 #[tokio::test]
@@ -269,7 +280,8 @@ async fn without_an_engine_only_the_shipped_modules_work() {
         .ok("a1", "creer_carte", json!({ "modele": "thermique" }))
         .await;
     let id = second_word(&texte);
-    assert_eq!(e.rust("GET", &id).await, phase("prete", false));
+    let livre = include_bytes!("../../../binome-core/livres/thermique/carte.wasm");
+    assert_eq!(e.rust("GET", &id).await, prete(livre));
     assert!(e.page_rust(&id).await.0.contains("\"module\":\"AGFzbQ"));
     // Changé, il se compilerait : la carte garde le livré, et dit pourquoi.
     e.ok(

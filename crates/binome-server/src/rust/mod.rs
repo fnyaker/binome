@@ -61,6 +61,10 @@ pub(crate) struct Etat {
     pub(crate) raison: String,
     /// La carte tourne avec le dernier module qui marchait.
     pub(crate) ancien: bool,
+    /// Le module que reçoit la page, nommé par ses octets : tant qu'il ne change
+    /// pas, la carte n'a pas à se recharger.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub(crate) module: String,
 }
 
 impl Etat {
@@ -70,6 +74,7 @@ impl Etat {
             erreurs: Vec::new(),
             raison: raison.into(),
             ancien: false,
+            module: String::new(),
         }
     }
 
@@ -127,6 +132,13 @@ impl Compilations {
         let (e, etat) = etats.get(carte)?;
         (e == empreinte).then(|| etat.clone())
     }
+}
+
+fn nom_du_module(octets: &[u8]) -> String {
+    Sha256::digest(octets)[..8]
+        .iter()
+        .map(|o| format!("{o:02x}"))
+        .collect()
 }
 
 fn sha(morceaux: &[&str]) -> String {
@@ -388,12 +400,15 @@ impl Room {
             }
         };
         let ancien = pret.is_none().then(|| garde.dernier_bon(id)).flatten();
+        let ancien_sert = ancien.is_some();
+        let octets = pret.or(ancien);
         Some(Vu {
             etat: Etat {
-                ancien: ancien.is_some(),
+                ancien: ancien_sert,
+                module: octets.as_deref().map_or_else(String::new, nom_du_module),
                 ..etat
             },
-            octets: pret.or(ancien),
+            octets,
         })
     }
 

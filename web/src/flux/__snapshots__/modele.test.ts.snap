@@ -253,7 +253,7 @@ exports[`garde ses catalogues 1`] = `
     [
       "script",
       {
-        "aide": "Une commande, du Python, du JavaScript ou des recettes",
+        "aide": "Une commande, du Python, du JavaScript, du Rust ou des recettes",
         "icone": "code",
         "nom": "Script",
       },

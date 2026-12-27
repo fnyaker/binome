@@ -457,6 +457,8 @@ describe("héritage à trois niveaux", () => {
       "cardNetwork",
       "cardHistory",
       "codeHistory",
+      "rustCrates",
+      "rustCacheMb",
       "dropFolder",
       "knowledge",
       "knowledgeModel",

@@ -35,11 +35,20 @@ describe("où en est un module", () => {
   });
 
   it("la carte se recharge pour un module neuf, ou pour dire qu'il manque", () => {
-    expect(rechargeRust(etat("prete"))).toBe(true);
-    expect(rechargeRust(etat("compile"))).toBe(false);
-    expect(rechargeRust(etat("echec"))).toBe(true);
-    expect(rechargeRust(etat("echec", true))).toBe(false);
-    expect(rechargeRust(etat("impossible", true))).toBe(false);
+    const neuf = etat("prete", false, { module: "b" });
+    const vieux = etat("prete", false, { module: "a" });
+    expect(rechargeRust(neuf, etat("compile"))).toBe(true);
+    expect(rechargeRust(neuf, vieux)).toBe(true);
+    expect(rechargeRust(neuf, { ...neuf })).toBe(false);
+    expect(rechargeRust(etat("compile", true, { module: "a" }), etat("compile"))).toBe(false);
+    // Elle garde son ancien module : seul l'en-tête change.
+    expect(rechargeRust(etat("echec", true, { module: "a" }), vieux)).toBe(false);
+    // Sans module, la page dit pourquoi il manque.
+    expect(rechargeRust(etat("echec"), etat("compile"))).toBe(true);
+    expect(rechargeRust(etat("echec"), etat("echec"))).toBe(false);
+    expect(rechargeRust(etat("impossible", false, { raison: "x" }), etat("impossible", false, { raison: "y" }))).toBe(true);
+    // Sa page ne s'est pas encore chargée : elle aura le bon module.
+    expect(rechargeRust(neuf, null)).toBe(false);
   });
 });
 

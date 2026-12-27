@@ -16,8 +16,11 @@ fn premiers(entree: Json) -> Json {
         }
         combien += 1;
         dernier = n;
-        for multiple in (n * n..=limite).step_by(n) {
-            raye[multiple] = true;
+        // Dans une page, usize n'a que 32 bits : on divise, n * n déborderait.
+        if n <= limite / n {
+            for multiple in (n * n..=limite).step_by(n) {
+                raye[multiple] = true;
+            }
         }
     }
     objet! { "combien" => combien, "dernier" => dernier }

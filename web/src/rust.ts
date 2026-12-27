@@ -19,6 +19,8 @@ export interface EtatRust {
   raison?: string;
   /** La carte tourne avec le dernier module qui marchait. */
   ancien: boolean;
+  /** Le module que reçoit la page, nommé par ses octets. */
+  module?: string;
 }
 
 /** Une crate connue, à cocher dans les réglages. */
@@ -47,9 +49,12 @@ export function marqueRust(e: EtatRust | null): string | null {
 export const lieuRust = (d: DiagnosticRust): string =>
   ["lib.rs", d.ligne && `ligne ${d.ligne}`, d.ligne && d.colonne && `colonne ${d.colonne}`].filter(Boolean).join(", ");
 
-/** Cet état donne-t-il une autre page que celle où le module se compilait ? Une
- * carte qui garde son ancien module n'a pas à se recharger. */
-export const rechargeRust = (e: EtatRust): boolean => e.phase === "prete" || (e.phase !== "compile" && !e.ancien);
+/** Cet état donne-t-il une autre page que celle chargée avec l'état `page` ? Une
+ * carte qui a déjà ce module n'a pas à se recharger. */
+export const rechargeRust = (e: EtatRust, page: EtatRust | null): boolean => {
+  if (e.phase === "compile" || !page) return false;
+  return e.module ? e.module !== page.module : e.raison !== page.raison || e.phase !== page.phase;
+};
 
 /** Le nom d'une crate permise, sans sa version. */
 export const nomCrate = (c: string): string => c.split("@")[0];

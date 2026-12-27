@@ -187,7 +187,7 @@ fn dire_rust(room: &Room, id: &str, carte: &Carte) -> String {
         Some(e) if e.phase == Phase::Compile => {
             " Son module Rust se compile : tu seras prévenu s'il a des erreurs (lire_carte dit où il en est).".into()
         }
-        Some(e) => format!(" Son module Rust : {}.", e.decrire()),
+        Some(e) => format!(" Son module Rust : {}.", e.decrire().trim_end_matches('.')),
     }
 }
 

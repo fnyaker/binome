@@ -96,6 +96,8 @@ export default function CarteVue(props: PropsCarte) {
   let cadre: HTMLIFrameElement | undefined;
   let chargements = 0;
   let pret = false;
+  /** L'état du module Rust avec lequel la page s'est chargée. */
+  let rustDeLaPage: EtatRust | null = null;
 
   const garde = creerGarde({
     maintenant: () => Date.now(),
@@ -176,6 +178,7 @@ export default function CarteVue(props: PropsCarte) {
     try {
       const r = await demanderAdresse(voisinage.gels(props.id));
       chargements += 1;
+      rustDeLaPage = r.rust;
       voisinage.charger(membre);
       pont.nouveauChargement();
       garde.charger(chargements === 1);
@@ -231,12 +234,13 @@ export default function CarteVue(props: PropsCarte) {
     const miens = changements.find((c) => c.carte === props.id);
     if (pret && miens) pont.envoyerFichiers(miens.chemins);
   });
+  let attenteRust: ReturnType<typeof setTimeout> | undefined;
   const finRust = sync.surRust((carte, etat) => {
     if (carte !== props.id) return;
     setRust(etat);
-    if (!rechargeRust(etat)) return;
-    clearTimeout(attente);
-    attente = setTimeout(recharger, 300);
+    // On regarde après : la page se charge peut-être déjà avec ce module.
+    clearTimeout(attenteRust);
+    attenteRust = setTimeout(() => rechargeRust(etat, rustDeLaPage) && recharger(), 300);
   });
   const surMessage = (e: MessageEvent) => pont.recevoir(e);
   const surTheme = new MutationObserver(() => pret && pont.envoyerTheme(themeCourant()));
@@ -257,6 +261,7 @@ export default function CarteVue(props: PropsCarte) {
     surTheme.disconnect();
     clearInterval(verification);
     clearTimeout(attente);
+    clearTimeout(attenteRust);
     garde.arreter();
     voisinage.sortir(membre);
   });

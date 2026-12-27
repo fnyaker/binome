@@ -30,6 +30,8 @@ describe("un module livré", () => {
     expect(Object.keys(m)).toEqual(["premiers"]);
     expect(m.premiers({ limite: 30 })).toEqual({ combien: 10, dernier: 29 });
     expect(m.premiers()).toEqual({ combien: 0, dernier: 0 });
+    // Un usize n'a que 32 bits dans la page : 65 537 au carré n'y tient plus.
+    expect(m.premiers({ limite: 1_000_000 })).toEqual({ combien: 78_498, dernier: 999_983 });
   });
 
   it("dit où il a paniqué, puis ne sert plus", async () => {
