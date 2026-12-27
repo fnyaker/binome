@@ -230,6 +230,64 @@ fn what_comes_from_elsewhere_lines_up_under_the_content() {
 }
 
 #[test]
+fn what_sticks_out_of_a_frame_comes_inside() {
+    // À cheval sur le bord droit, ou sur le bas : pas entière dans le cadre.
+    for (x, y) in [(310.0, 100.0), (100.0, 360.0)] {
+        let doc = projet();
+        let n = note(&doc, x, y);
+        let f = poser(&doc, "cadre", (0.0, 0.0, 400.0, 400.0));
+        ajouter(&doc, &f, std::slice::from_ref(&n)).unwrap();
+        assert_eq!(coin(&doc, &n), (24.0, 68.0), "{x} {y}");
+        assert_eq!(info(&doc, &f).boite(), (0.0, 0.0, 400.0, 400.0));
+    }
+}
+
+#[test]
+fn rows_in_a_frame_leave_its_margins_free() {
+    // Il manque un pixel pour deux notes côte à côte entre les marges.
+    let doc = projet();
+    let (a, b) = (note(&doc, 1000.0, 0.0), note(&doc, 2000.0, 0.0));
+    let f = poser(&doc, "cadre", (0.0, 0.0, 271.0, 400.0));
+    let attendu = [(24.0, 68.0), (24.0, 142.0)];
+    ajouter(&doc, &f, &[a.clone(), b.clone()]).unwrap();
+    assert_eq!([&a, &b].map(|e| coin(&doc, e)), attendu);
+    ops::move_element(&doc, &a, 30.0, 80.0).unwrap();
+    ops::move_element(&doc, &b, 60.0, 300.0).unwrap();
+    ranger(&doc, Quoi::Cadre(&f)).unwrap();
+    assert_eq!([&a, &b].map(|e| coin(&doc, e)), attendu);
+}
+
+#[test]
+fn a_tidied_choice_stops_at_the_margin_of_its_frame() {
+    // Pile jusqu'à la marge, deux notes tiennent ; un pixel de plus, non.
+    for (x, attendu) in [(152.0, (276.0, 100.0)), (153.0, (153.0, 174.0))] {
+        let doc = projet();
+        let f = poser(&doc, "cadre", (100.0, 0.0, 300.0, 500.0));
+        let (a, b) = (note(&doc, x, 100.0), note(&doc, 200.0, 300.0));
+        ranger(&doc, Quoi::Elements(&[a.clone(), b.clone()])).unwrap();
+        assert_eq!((coin(&doc, &a), coin(&doc, &b)), ((x, 100.0), attendu));
+        assert_eq!(dans(&doc, &b), Some(f));
+    }
+}
+
+#[test]
+fn a_frame_that_already_holds_everything_is_not_written() {
+    let doc = projet();
+    let f = poser(&doc, "cadre", (0.0, 0.0, 400.0, 400.0));
+    let n = note(&doc, 100.0, 100.0);
+    // Le navigateur écrit des entiers : la même taille, pas la même valeur.
+    let e = ops::element(&doc, &f).unwrap();
+    for (cle, v) in [("x", 0), ("y", 0), ("w", 400), ("h", 400)] {
+        e.insert(cle, v).unwrap();
+    }
+    doc.commit();
+    let avant = doc.oplog_vv();
+    ajouter(&doc, &f, std::slice::from_ref(&n)).unwrap();
+    doc.commit();
+    assert_eq!(doc.oplog_vv(), avant);
+}
+
+#[test]
 fn a_canvas_is_tidied_with_its_frames_as_blocks() {
     let doc = projet();
     let a = note(&doc, 10.0, 0.0);

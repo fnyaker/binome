@@ -752,6 +752,16 @@ fn the_flows_of_a_kept_project_are_options_to_tick() {
     );
 }
 
+#[test]
+fn a_flow_and_a_canvas_never_share_the_id_of_an_option() {
+    let doc = projet();
+    ops::create_subcanvas(&doc, ROOT_CANVAS, "Flux tri", 0.0, 0.0).unwrap();
+    let flux = Modele::de_flux(("tri", "Tri", ""), 1, json!({ "nom": "Tri" }));
+    let garde = capturer(&doc, &vus(&doc), vec![flux], &TITRE, false).unwrap();
+    let ids: Vec<&str> = garde.options.iter().map(|o| o.id.as_str()).collect();
+    assert_eq!(ids, ["flux-tri", "flux-tri-2"]);
+}
+
 fn carte_libre(doc: &LoroDoc, y: f64, titre: &str, html: &str, manifeste: Value) -> String {
     let code = cartes::Code {
         html: html.into(),
@@ -1063,6 +1073,37 @@ fn what_a_frame_lacks_comes_in_a_new_one() {
     assert_eq!(titres, ["Un", "Idées", "Loin"]);
     assert_eq!(poses[0].cadre, Some(poses[1].id.clone()));
     assert_ne!(poses[1].id, e("Idées").id);
+}
+
+#[test]
+fn only_a_frame_stands_for_a_frame() {
+    let contenu: Contenu =
+        serde_json::from_value(json!({ "cadres": [{ "titre": "Idées" }] })).unwrap();
+    let doc = projet();
+    // Ni une note du même texte, ni un cadre d'un autre titre.
+    ops::create_note(&doc, ROOT_CANVAS, 0.0, 0.0, "Idées").unwrap();
+    crate::cadres::creer(&doc, ROOT_CANVAS, "Autre", &[]).unwrap();
+    let completer = || completer(&doc, ROOT_CANVAS, &contenu, &[], None).unwrap();
+    let ids = completer();
+    assert_eq!(ids.len(), 1);
+    let e = ops::element_info(&doc, &ids[0]).unwrap();
+    assert_eq!((e.kind.as_str(), e.text.as_str()), ("cadre", "Idées"));
+    assert!(completer().is_empty());
+}
+
+#[test]
+fn canvases_of_the_same_name_are_one_in_a_new_frame_too() {
+    let de: Contenu = serde_json::from_value(json!({ "cadres": [{ "titre": "F", "contenu": {
+        "canevas": [
+            { "nom": "Atelier", "contenu": { "notes": ["Ici"] } },
+            { "nom": " atelier ", "contenu": { "notes": ["Là"] } }
+        ] } }] }))
+    .unwrap();
+    let mut c = Contenu::default();
+    fusionner(&mut c, &de);
+    let canevas = &c.cadres[0].contenu.canevas;
+    assert_eq!(canevas.len(), 1);
+    assert_eq!(canevas[0].contenu.notes, ["Ici", "Là"]);
 }
 
 #[test]

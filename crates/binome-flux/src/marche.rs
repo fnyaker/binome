@@ -402,6 +402,10 @@ mod tests {
         assert_eq!(garde("c"), "a e");
         assert_eq!(garde("a"), "e");
         assert_eq!(garde("d"), "");
+        // Du départ, tout se refait, même une étape détachée depuis.
+        let mut detache = f.clone();
+        detache.liens.retain(|l| l.vers != "e");
+        assert_eq!(gardees(&detache, &toutes, "d"), Ok(BTreeMap::new()));
         assert_eq!(
             gardees(&f, &toutes, "t").unwrap_err(),
             "Cette étape est répétée par « b » : repars de la boucle."

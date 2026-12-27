@@ -130,6 +130,15 @@ fn a_sheet_is_told_in_words() {
 }
 
 #[test]
+fn a_closed_stroke_is_closed_wherever_it_is() {
+    let t = un(json!({ "forme": "stylo", "points": "200,300 300,300 300,350 200,310" }));
+    assert_eq!(
+        t.unwrap().dire(),
+        "- tracé fermé autour de (200, 300) à (300, 350) [a]"
+    );
+}
+
+#[test]
 fn a_crowded_sheet_still_tells_its_texts() {
     let feuille = |n: usize, dernier: Value| {
         let mut v: Map<String, Value> = (0..n)
@@ -269,6 +278,8 @@ fn a_wrong_shape_draws_nothing_and_says_which() {
     }
     let long = json!({ "forme": "ligne", "x": 5, "y": 5, "x2": 5, "y2": 6 });
     assert!(plan(&[], json!([long]), json!(null)).is_ok());
+    let coin = json!({ "forme": "rectangle", "x": 200, "y": 100, "largeur": 1000, "hauteur": 700 });
+    assert!(plan(&[], json!([coin]), json!(null)).is_ok());
     let texte = json!({ "forme": "texte", "x": 0, "y": 0, "texte": "é".repeat(500) });
     assert!(plan(&[], json!([texte]), json!(null)).is_ok());
     let n = |n: usize| json!(vec![bon.clone(); n]);
