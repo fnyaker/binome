@@ -25,7 +25,7 @@ Le journal technique du moteur est dessous : [entretien.md](entretien.md) § 3.
 
 **API** : `GET /api/diagnostic` → `{ version, systeme, points: [{ groupe, nom,
 etat, detail, cause?, faire? }] }`. Un programme interrogé a huit secondes pour
-répondre. Les règles sont dans `crates/binome-server/src/diagnostic/regles.rs`,
+répondre. Un appareil distant sans le droit « réglages » n'y a pas accès. Les règles sont dans `crates/binome-server/src/diagnostic/regles.rs`,
 sans rien lire du PC ; `mod.rs` regarde le PC.
 
 **Limites** : sous macOS et Windows, la carte graphique n'est pas lue ; un

@@ -27,7 +27,7 @@ Le moteur ne garde qu'une empreinte SHA-256 du jeton (`appareils.json`). « Reti
 
 ## Ce qu'un appareil peut faire
 
-Travailler : projets, fil, cartes, voix, approbations, arrêt d'urgence, recettes. Par défaut il **ne peut pas** changer les réglages (application, projet), les secrets, les modèles de voix, restaurer ou effacer une sauvegarde, supprimer un projet, créer ou retirer l'adresse d'un flux ([flux.md](flux.md) § 4), ni parcourir les dossiers du PC. La case « Peut changer les réglages » le permet, appareil par appareil. Il ne peut pas non plus ouvrir de terminal, sans la case « Peut ouvrir un terminal » : l'appareil peut alors tout ce que peut un shell du projet, et du PC si « Terminal sur le PC » est permis ([terminal.md](terminal.md)). Même alors, l'accès distant, le serveur MCP des agents et l'envoi de captures du système restent au PC.
+Travailler : projets, fil, cartes, voix, approbations, arrêt d'urgence, recettes. Par défaut il **ne peut pas** changer les réglages (application, projet), les secrets, les modèles de voix, restaurer ou effacer une sauvegarde, supprimer un projet, créer ou retirer l'adresse d'un flux ([flux.md](flux.md) § 4), ni parcourir les dossiers du PC, ni lire ce qui décrit le PC (place sur le disque, diagnostic, journal technique). La case « Peut changer les réglages » le permet, appareil par appareil. Il ne peut pas non plus ouvrir de terminal, sans la case « Peut ouvrir un terminal » : l'appareil peut alors tout ce que peut un shell du projet, et du PC si « Terminal sur le PC » est permis ([terminal.md](terminal.md)). Même alors, l'accès distant, le serveur MCP des agents et l'envoi de captures du système restent au PC.
 
 ## À plusieurs
 
