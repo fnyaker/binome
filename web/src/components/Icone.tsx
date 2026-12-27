@@ -22,6 +22,7 @@ const TRACES = {
   citer: "M10 7H5v6h5zM10 13c0 2.5-1.5 4-4 4.5M19 7h-5v6h5zM19 13c0 2.5-1.5 4-4 4.5",
   cle: "M8 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM11 12l9-9M16 7l3 3",
   cloche: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
+  clavier: "M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M18 10h.01M7 14h.01M10 14h5M18 14h.01",
   code: "m8 7-5 5 5 5M16 7l5 5-5 5",
   coche: "m5 13 4.5 4.5L19 7",
   colonnes: "M4 4h16v16H4zM9.5 4v16M14.5 4v16",

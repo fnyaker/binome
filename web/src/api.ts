@@ -562,6 +562,8 @@ export interface Settings {
   harnessVersions: Record<string, string>;
   /** Place du journal technique, en Mo ; 0 : éteint. */
   journalSize: number;
+  /** Les raccourcis changés par l'humain, par action (docs/reperes.md § 1). */
+  shortcuts: Record<string, string>;
   /** Dossier des sauvegardes ; `null` : `~/Binome/sauvegardes`. */
   backupDir: string | null;
   /** Une sauvegarde gardée par jour, puis par semaine. */

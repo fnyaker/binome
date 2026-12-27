@@ -38,6 +38,26 @@ Ctrl+K ne prend rien à un éditeur ou à une carte de Binome qui s'en sert, ni 
 une carte HTML qui a le focus (c'est une autre page), et n'ouvre rien par-dessus
 une fenêtre déjà ouverte.
 
+### Changer un raccourci
+
+Réglages, « Raccourcis clavier » (ou « Changer les raccourcis » dans la fenêtre
+de la touche « ? ») : choisis un champ, presse les nouvelles touches. Elles
+servent aussitôt partout : canevas, cartes, menus, palette, titres des boutons.
+Sur un Mac, Cmd vaut Ctrl ; un chiffre se lit à sa place, quel que soit le clavier.
+
+- **Se changent** : palette, aide, annuler et rétablir, tout choisir, dupliquer,
+  grouper, supprimer, tout voir, zoomer sur le choix, 100 %. L'arrêt d'urgence,
+  la voix et la capture gardent leur rubrique. Entrée, Échap, Tab, les flèches et
+  copier-coller sont fixes.
+- **Refusés** : une lettre ou un chiffre seul (il s'écrit), les touches fixes, et
+  celles que le navigateur garde (Ctrl+T, N et W, avec ou sans Maj). D'autres,
+  selon le navigateur ou le système, peuvent ne jamais arriver jusqu'à Binome.
+- **Conflit** : les deux lignes le disent. En attendant, l'arrêt d'urgence, la
+  voix et la capture passent d'abord, puis la première de la liste.
+- **Revenir** : par ligne, ou « Tout remettre comme à l'origine ». Seuls les
+  écarts sont retenus (`shortcuts` des réglages, communs à tous les appareils) ;
+  changé, un raccourci perd aussi ses secondes touches (Ctrl+Y, Retour arrière).
+
 ## 2. Se repérer
 
 - **Minicarte** : un bouton près du zoom la montre ; les éléments en petit, la

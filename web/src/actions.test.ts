@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ACTIONS, type Action, type Entree, actionsOffertes, lieuxOfferts, offrir, projetOffert, touchesDe } from "./actions";
 
-const REGLES = { emergencyShortcut: "Ctrl+Alt+K", voiceShortcut: "Alt+V", captureShortcut: "" };
+const REGLES = { emergencyShortcut: "Ctrl+Alt+K", voiceShortcut: "Alt+V", captureShortcut: "", shortcuts: { dupliquer: "Alt+D" } };
 const entree = (cle: string): Entree => ({ cle, nom: cle, icone: "note", agir: () => {} });
 const noms = () => actionsOffertes(null).map((a) => a.nom);
 
@@ -27,6 +27,8 @@ describe("la liste des actions", () => {
   it("ses touches : les siennes, ou celles que l'humain a réglées", () => {
     const de = (id: string) => (ACTIONS as readonly Action[]).find((a) => a.id === id)!;
     expect(touchesDe(de("annuler"), null)).toBe("Ctrl+Z");
+    expect(touchesDe(de("annuler"), REGLES)).toBe("Ctrl+Z");
+    expect(touchesDe(de("dupliquer"), REGLES)).toBe("Alt+D");
     expect(touchesDe(de("arret"), REGLES)).toBe("Ctrl+Alt+K");
     expect(touchesDe(de("arret"), null)).toBeNull();
     expect(touchesDe(de("capturer"), REGLES)).toBeNull();

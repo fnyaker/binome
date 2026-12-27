@@ -63,6 +63,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Compacter à (`compactAt`, % du contexte max ; 0 : jamais) | celui du modèle, sinon 80 | oui | oui |
 | Secrets (`secrets`, noms seulement, § 7) | aucun | s'ajoutent (et remplacent ceux de même nom) | non (un secret du projet choisit ses agents) |
 | Raccourci d'arrêt d'urgence (`emergencyShortcut`) | `Ctrl+Shift+Backspace` | non | non |
+| Autres raccourcis (`shortcuts`, voir [reperes.md](reperes.md) § 1) | ceux d'origine | non | non |
 | Notifications (§ 9) | éteinte | non (choix du navigateur) | non |
 | Délai des observations (`observationDelay`, ms, voir [notifier.md](notifier.md)) | 1000 | oui | oui |
 | Versions des fichiers : place en Mo (`codeHistory`, de 0 à 100 000, `0` : ne rien garder, voir [code.md](code.md) § 2) | 300 | oui | non |

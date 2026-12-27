@@ -14,6 +14,7 @@ import { lancerDeCarte } from "../flux/lancer";
 import { marqueModele } from "../modeles";
 import { depuisCadre } from "../molette";
 import { compter } from "../mots";
+import { combinaisonsPour } from "../raccourcis";
 import { type EtatRust, marqueRust, rechargeRust } from "../rust";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
@@ -166,9 +167,16 @@ export default function CarteVue(props: PropsCarte) {
       garde.battement();
       pont.envoyerEtat(el()?.etat ?? {});
       pont.envoyerTheme(themeCourant());
+      pont.envoyerTouches(touchesDuProjet());
       props.onPret?.();
     },
   };
+  /** Pour annuler depuis la carte, dont les touches n'arrivent pas ici. */
+  const touchesDuProjet = () => ({ annuler: combinaisonsPour("annuler"), retablir: combinaisonsPour("retablir") });
+  createEffect(() => {
+    const t = touchesDuProjet();
+    if (pret) pont.envoyerTouches(t);
+  });
   const pont = creerPontHote(hote, () => cadre?.contentWindow ?? null);
 
   /** (Re)charge la page de la carte depuis le moteur. */

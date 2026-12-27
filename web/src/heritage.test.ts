@@ -27,6 +27,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   updateCheck: "daily",
   harnessVersions: {},
   journalSize: 5,
+  shortcuts: {},
   containers: "auto",
   subagentLimit: 10,
   extraFolders: [],

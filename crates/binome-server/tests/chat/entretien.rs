@@ -521,7 +521,14 @@ async fn the_technical_log_is_read_without_any_secret() {
         400
     );
     s["journalSize"] = json!(0);
+    s["shortcuts"] = json!({"annuler": ""});
+    let (statut, v) = e.appel_api(Method::PUT, "/api/settings", s.clone()).await;
+    assert_eq!(statut, 400);
+    assert!(v.to_string().contains("raccourci de « annuler »"), "{v}");
+    s["shortcuts"] = json!({"annuler": "Alt+Z"});
     assert_eq!(e.appel_api(Method::PUT, "/api/settings", s).await.0, 200);
+    let garde = e.appel_api(Method::GET, "/api/settings", json!({})).await.1;
+    assert_eq!(garde["shortcuts"], json!({"annuler": "Alt+Z"}));
     dire("INFO éteint\n");
     assert_eq!(vu().await["octets"], 0);
 }

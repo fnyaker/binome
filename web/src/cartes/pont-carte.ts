@@ -3,6 +3,7 @@
 // dans `web/dist/pont.js` (entrée `pont-entree.ts`) : aucune dépendance.
 
 import { SUITE_MS, peutDefiler } from "../defiler";
+import { pressee } from "../touches";
 import { type Canal, creerCanal } from "./canal";
 import { isoler } from "./isolement";
 import { type ModuleRust, type RustDeLaPage, creerRust } from "./module-rust";
@@ -194,6 +195,8 @@ export function installerPont(init: Init, env: Environnement) {
   const racine = fenetre.document.documentElement;
   let etat: Record<string, unknown> = copie(init.etat ?? {});
   let theme = init.theme;
+  /** Celles d'origine, jusqu'à ce que l'interface dise les siennes. */
+  let touches = { annuler: ["Ctrl+Z"], retablir: ["Ctrl+Maj+Z", "Ctrl+Y"] };
   let numero = 0;
   const attente = new Map<number, { ok: (v: unknown) => void; ko: (e: Error) => void }>();
   const abonnesEtat = new Set<(e: Record<string, unknown>) => void>();
@@ -259,6 +262,8 @@ export function installerPont(init: Init, env: Environnement) {
     } else if (m.evenement === "etat") {
       etat = copie((m.etat ?? {}) as Record<string, unknown>);
       prevenir(abonnesEtat, () => copie(etat));
+    } else if (m.evenement === "touches") {
+      touches = m.touches as typeof touches;
     } else if (m.evenement === "theme") {
       appliquerTheme((m.theme ?? {}) as Record<string, unknown>);
     } else if (m.evenement === "bus") {
@@ -298,12 +303,12 @@ export function installerPont(init: Init, env: Environnement) {
     if (e.key === "Escape") envoyer({ signal: "echap" });
     // Ctrl+Z annule aussi ce qu'a fait la carte (son état est dans le projet),
     // sauf dans un champ, où il annule la saisie.
-    if (!(e.ctrlKey || e.metaKey) || e.defaultPrevented) return;
+    if (e.defaultPrevented) return;
     if ((e.target as Element).matches?.("input, textarea, select, [contenteditable]")) return;
-    const touche = e.key.toLowerCase();
-    if (touche !== "z" && touche !== "y") return;
+    const signal = (["annuler", "retablir"] as const).find((s) => pressee(e, touches[s]));
+    if (!signal) return;
     e.preventDefault();
-    envoyer({ signal: touche === "y" || e.shiftKey ? "retablir" : "annuler" });
+    envoyer({ signal });
   };
   // Le code de la carte reçoit `submit` ; le formulaire, lui, ne part jamais
   // (la CSP le refuse, mais le refus remplacerait la page de la carte).

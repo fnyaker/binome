@@ -76,6 +76,7 @@ const settings = (): Settings => ({
   updateCheck: "daily",
   harnessVersions: {},
   journalSize: 5,
+  shortcuts: {},
   backupEvery: 24,
   backupFiles: true,
   backupDir: null,

@@ -1188,6 +1188,7 @@ async fn put_settings(
     binome_store::settings::validate_backups(&settings, s.store().root())
         .map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_journal(&settings).map_err(ApiError::BadRequest)?;
+    binome_store::settings::validate_shortcuts(&settings).map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     permissions::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     settings.mcp_servers =

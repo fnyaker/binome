@@ -614,6 +614,16 @@ describe("Échap", () => {
     expect([signaux("annuler").length, signaux("retablir").length]).toEqual([2, 2]);
   });
 
+  it("suit les touches que l'humain a réglées pour annuler et rétablir", () => {
+    depuisParent({ binome: 1, evenement: "touches", touches: { annuler: ["Alt+U"], retablir: ["Alt+R"] } });
+    const presser = (key: string, init: KeyboardEventInit) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }));
+    presser("z", { ctrlKey: true });
+    expect(signaux("annuler")).toEqual([]);
+    presser("u", { altKey: true });
+    presser("r", { altKey: true });
+    expect([signaux("annuler").length, signaux("retablir").length]).toEqual([1, 1]);
+  });
+
   it("rend la carte à sa taille, même quand elle a le focus", () => {
     // Les autres touches restent à la carte.
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
@@ -799,19 +809,20 @@ describe("situer une ligne de la page", () => {
 describe("le script du pont", () => {
   // Un module partagé avec l'interface serait un fichier à part, que /pont.js
   // ne peut pas importer : l'isolement et le canal ne sont qu'à lui et
-  // n'importent rien ; ce qui défile, partagé avec le canevas, est copié par
-  // la construction.
-  it("n'importe que son canal, son isolement et ce qui défile : /pont.js se construit seul", async () => {
+  // n'importent rien ; ce qui défile et les touches, partagés avec le canevas,
+  // sont copiés par la construction.
+  it("n'importe que son canal, son isolement, ce qui défile et les touches : /pont.js se construit seul", async () => {
     const { globSync, readFileSync } = await import("node:fs");
     const source = readFileSync("src/cartes/pont-carte.ts", "utf8");
     expect(source.match(/^import(?! type) .*$/gm)).toEqual([
       'import { SUITE_MS, peutDefiler } from "../defiler";',
+      'import { pressee } from "../touches";',
       'import { type Canal, creerCanal } from "./canal";',
       'import { isoler } from "./isolement";',
       'import { type ModuleRust, type RustDeLaPage, creerRust } from "./module-rust";',
     ]);
-    expect(readFileSync("src/defiler.ts", "utf8")).not.toMatch(/^import(?! type)/m);
-    expect(readFileSync("vite.config.ts", "utf8")).toContain('const COPIES_DU_PONT = ["../defiler"];');
+    for (const copie of ["defiler", "touches"]) expect(readFileSync(`src/${copie}.ts`, "utf8")).not.toMatch(/^import(?! type)/m);
+    expect(readFileSync("vite.config.ts", "utf8")).toContain('const COPIES_DU_PONT = ["../defiler", "../touches"];');
     for (const module of ["canal", "isolement", "module-rust"]) {
       expect(readFileSync(`src/cartes/${module}.ts`, "utf8")).not.toMatch(/^import(?! type)/m);
       const autres = globSync("src/**/*.{ts,tsx}").filter((f) => !f.endsWith(".test.ts") && readFileSync(f, "utf8").includes(`/${module}"`));

@@ -8,6 +8,7 @@ import { fichierApi } from "../fichierApi";
 import { compter } from "../mots";
 import type { AgentNomme } from "../notifier";
 import * as S from "../schema";
+import { touchesVues } from "../raccourcis";
 import type { ProjectSync } from "../sync";
 import ActionsCarte from "./ActionsCarte";
 import Icone from "./Icone";
@@ -148,8 +149,8 @@ export default function CroquisVue(props: {
             <div class="croquis-barre">
               <Outils c={c} />
               <span class="croquis-groupe">
-                <Bouton nom="annuler" libelle="Annuler" touche="Ctrl+Z" disabled={!sync.undo.canUndo()} onClick={() => sync.undo.undo()} />
-                <Bouton nom="retablir" libelle="Rétablir" touche="Ctrl+Maj+Z" disabled={!sync.undo.canRedo()} onClick={() => sync.undo.redo()} />
+                <Bouton nom="annuler" libelle="Annuler" touche={touchesVues("annuler")} disabled={!sync.undo.canUndo()} onClick={() => sync.undo.undo()} />
+                <Bouton nom="retablir" libelle="Rétablir" touche={touchesVues("retablir")} disabled={!sync.undo.canRedo()} onClick={() => sync.undo.redo()} />
                 <MenuBouton icone="points" libelle="Options du croquis" taille={16}>
                   {(fermer) => (
                     <>

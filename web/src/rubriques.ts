@@ -202,6 +202,16 @@ const APPLICATION: Rubrique[] = [
     ],
   },
   {
+    id: "raccourcis",
+    nom: "Raccourcis clavier",
+    icone: "clavier",
+    // Pas action par action : la palette montrerait deux fois « Annuler ».
+    reglages: [
+      { nom: "Raccourcis partout", mots: "touche combinaison palette annuler rétablir aide changer conflit" },
+      { nom: "Raccourcis du canevas", mots: "touche combinaison dupliquer grouper supprimer zoom changer conflit" },
+    ],
+  },
+  {
     id: "entretien",
     nom: "Entretien",
     icone: "entretien",

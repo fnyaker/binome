@@ -11,6 +11,7 @@ import { VUES, type Vue, lireAppareil } from "../appareil";
 import { creerCouches } from "../couche";
 import { etroite } from "../ecran";
 import { compter } from "../mots";
+import { actionDe, regles } from "../raccourcis";
 import { clavierLibre, ecrit } from "../saisie";
 import * as S from "../schema";
 import { addAgent, agentRole, choiceName } from "../settings";
@@ -24,6 +25,7 @@ import { regrouper } from "../quand";
 import { cleLieu, entreesReglages, lieuxDuProjet, noterEndroit } from "../palette";
 import { RUBRIQUES_PROJET } from "../rubriques";
 import { ProjectSync } from "../sync";
+import { pressee } from "../touches";
 import { type AvisAttendu, apercuDe, avisAttendus } from "../apercu";
 import { placeLibre as placeAuBord } from "../captures";
 import { estCarteFlux, listerFlux } from "../flux/modele";
@@ -429,15 +431,15 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Escape" && panneau()) return couches.fermer();
     // Un champ annule sa propre frappe ; une fenêtre cache ce qui changerait.
-    if (!(e.ctrlKey || e.metaKey) || !clavierLibre()) return;
-    const k = e.key.toLowerCase();
-    if (k === "z" && !e.shiftKey) {
-      e.preventDefault();
-      sync.undo.undo();
-    } else if ((k === "z" && e.shiftKey) || k === "y") {
-      e.preventDefault();
-      sync.undo.redo();
-    }
+    if (!clavierLibre()) return;
+    const a = actionDe(e, regles());
+    // Libérées par un autre réglage, elles feraient annuler au navigateur la
+    // dernière frappe d'un champ qu'on a quitté.
+    if (!a && pressee(e, ["Ctrl+Z", "Ctrl+Maj+Z", "Ctrl+Y"])) e.preventDefault();
+    if (a !== "annuler" && a !== "retablir") return;
+    e.preventDefault();
+    if (a === "annuler") sync.undo.undo();
+    else sync.undo.redo();
   };
   onMount(() => window.addEventListener("keydown", onKey));
   onCleanup(() => window.removeEventListener("keydown", onKey));

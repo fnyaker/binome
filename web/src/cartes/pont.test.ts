@@ -448,6 +448,8 @@ describe("ce que l'interface envoie", () => {
 
   it("l'état et le thème", () => {
     pont.envoyerEtat({ n: 2 });
+    pont.envoyerTouches({ annuler: ["Alt+U"], retablir: [] });
+    expect(recu.pop()).toEqual({ binome: 1, evenement: "touches", touches: { annuler: ["Alt+U"], retablir: [] } });
     pont.envoyerTheme({ nom: "papier", accent: null });
     expect(recu).toEqual([
       { binome: 1, evenement: "etat", etat: { n: 2 } },
