@@ -2478,6 +2478,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "oublier",
             "commiter",
             "pousser",
+            "recuperer",
             "lister_flux",
             "lire_flux",
             "lancer_flux",
@@ -3700,6 +3701,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "oublier",
             "commiter",
             "pousser",
+            "recuperer",
             "lister_flux",
             "lire_flux",
             "lancer_flux",
@@ -4801,6 +4803,7 @@ async fn the_tool_list_depends_on_the_role() {
         "oublier",
         "commiter",
         "pousser",
+        "recuperer",
         "lister_flux",
         "lire_flux",
         "lancer_flux",
@@ -5149,7 +5152,7 @@ async fn the_first_prompt_tells_each_agent_its_role() {
     let first = e.prompts_of("Assistant")[0][0].clone();
     assert!(
         first.contains(
-            "n'écris pas dans ceux qu'un autre a réservés. Pour garder ou publier du code avec Git, sers-toi de commiter et de pousser, qui demandent l'accord de l'humain, jamais de git commit ni de git push."
+            "n'écris pas dans ceux qu'un autre a réservés. Pour garder ou publier du code avec Git, sers-toi de commiter, de pousser et de recuperer (git pull), qui demandent l'accord de l'humain, jamais de git commit ni de git push."
         ),
         "{first}"
     );

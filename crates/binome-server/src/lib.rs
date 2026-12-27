@@ -97,6 +97,7 @@ use binome_store::heritage::{self, Overrides};
 use binome_store::permissions;
 use binome_store::reseau as regles_reseau;
 use binome_store::serveurs_mcp::{self, ServeurMcp};
+use binome_store::settings::GitIdentity;
 use binome_store::{ExtraFolder, ProjectAgent, ProjectInfo, Settings, Store, StoreError};
 use binome_voix::Voice;
 use serde::Deserialize;
@@ -1192,8 +1193,13 @@ async fn put_settings(
     settings.secrets = saved.secrets.clone();
     // De même pour l'accès distant, réglé par `/api/acces`, sur le PC.
     settings.remote = saved.remote.clone();
-    // Et pour l'auteur des commits, demandé au premier commit.
-    settings.git_identity = settings.git_identity.or(saved.git_identity.clone());
+    // Et pour l'auteur des commits, demandé au premier commit : il ne s'oublie
+    // que si on le vide.
+    settings.git_identity = match settings.git_identity {
+        None => saved.git_identity.clone(),
+        Some(i) if i.name.is_empty() && i.email.is_empty() => None,
+        Some(i) => Some(GitIdentity::new(&i.name, &i.email).map_err(ApiError::BadRequest)?),
+    };
     settings.extra_folders = s
         .with_forbidden(|f| {
             folders::validate_folders(&settings.extra_folders, &saved.extra_folders, f)

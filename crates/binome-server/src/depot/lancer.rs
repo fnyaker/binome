@@ -172,7 +172,11 @@ pub(super) async fn executer(
     delai: Duration,
 ) -> Result<Sortie, String> {
     let fini = executer_au_plus(c, entree, vers, max, delai).await?;
-    fini.ok_or_else(|| format!("Git n'a pas fini après {} s : arrêté.", delai.as_secs()))
+    fini.ok_or_else(|| trop_long(delai))
+}
+
+fn trop_long(delai: Duration) -> String {
+    format!("Git n'a pas fini après {} s : arrêté.", delai.as_secs())
 }
 
 /// Lance `c`, lui donne `entree`, et lit ses sorties. Passé `delai`, elle est
@@ -186,10 +190,19 @@ pub(crate) async fn executer_au_plus(
     delai: Duration,
 ) -> Result<Option<Sortie>, String> {
     c.stdin(Stdio::piped())
-        .stdout(vers.map_or_else(Stdio::piped, Stdio::from))
-        .stderr(Stdio::piped())
-        .process_group(0)
-        .kill_on_drop(true);
+        .stdout(vers.map_or_else(Stdio::piped, Stdio::from));
+    mener(c, entree, max, delai).await
+}
+
+/// La suite d'[`executer_au_plus`] ; `entree` ne sert que si l'entrée de `c`
+/// est un tube.
+async fn mener(
+    mut c: Command,
+    entree: &[u8],
+    max: usize,
+    delai: Duration,
+) -> Result<Option<Sortie>, String> {
+    c.stderr(Stdio::piped()).process_group(0).kill_on_drop(true);
     let mut enfant = detect::spawn(&mut c)
         .await
         .map_err(|e| lancement_impossible(c.as_std().get_program(), &e))?;
@@ -449,22 +462,41 @@ impl Git {
         Ok(sorties.remove(0))
     }
 
+    /// `c` lancée seule, et ce qui retire son conteneur.
+    fn seule(&self, c: &Commande) -> (Command, Option<Command>) {
+        let Some(conteneur) = &self.conteneur else {
+            return (self.sur_le_pc(c), None);
+        };
+        let mut programme = vec!["git".to_string()];
+        programme.extend(Conteneur::args(c));
+        let (run, rm) = conteneur.programme(self, programme);
+        (run, Some(rm))
+    }
+
     /// La sortie de `c` écrite dans `vers`, un fichier hors du projet.
     pub(super) async fn vers_fichier(
         &self,
         c: &Commande,
         vers: std::fs::File,
     ) -> Result<Sortie, String> {
-        let (run, rm) = match &self.conteneur {
-            None => (self.sur_le_pc(c), None),
-            Some(conteneur) => {
-                let mut programme = vec!["git".to_string()];
-                programme.extend(Conteneur::args(c));
-                let (run, rm) = conteneur.programme(self, programme);
-                (run, Some(rm))
-            }
-        };
+        let (run, rm) = self.seule(c);
         let rendu = executer(run, &c.entree, Some(vers), 0, DELAI_ENVOI).await;
+        if let (Err(_), Some(rm)) = (&rendu, rm) {
+            retirer(rm).await;
+        }
+        rendu
+    }
+
+    /// `c` lit le fichier `entree`, hors du projet, sans le charger en mémoire.
+    pub(super) async fn depuis_fichier(
+        &self,
+        c: &Commande,
+        entree: std::fs::File,
+    ) -> Result<Sortie, String> {
+        let (mut run, rm) = self.seule(c);
+        run.stdin(entree).stdout(Stdio::piped());
+        let rendu = mener(run, &[], SORTIE_MAX, DELAI_ENVOI).await;
+        let rendu = rendu.and_then(|s| s.ok_or_else(|| trop_long(DELAI_ENVOI)));
         if let (Err(_), Some(rm)) = (&rendu, rm) {
             retirer(rm).await;
         }

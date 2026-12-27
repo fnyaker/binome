@@ -94,7 +94,7 @@ const OUTILS: [(Famille, &[&str]); 7] = [
             "modifier_flux",
         ],
     ),
-    (Famille::Git, &["commiter", "pousser"]),
+    (Famille::Git, &["commiter", "pousser", "recuperer"]),
     (
         Famille::Connaissances,
         &["chercher", "lire_source", "retenir", "oublier"],

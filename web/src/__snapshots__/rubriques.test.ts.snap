@@ -33,6 +33,7 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Suppression | permission autoriser demander
   Approbation : Commit Git | permission autoriser demander
   Approbation : Push Git | permission autoriser demander
+  Approbation : Récupération Git | permission autoriser demander
   Approbation : Accès réseau nouveau | permission autoriser demander
   Approbation : Flux créé par un agent | permission autoriser demander
   Approbation : Écriture d'une carte | permission autoriser demander
@@ -64,6 +65,10 @@ Cartes [cartes, carte]
   Événements par seconde et par carte | bus débit
   Crates permises | rust wasm bibliothèque dépendance crates.io compiler module
   Compilations Rust : place gardée (Mio) | wasm cache cargo compiler module disque
+Code et terminal [code, code]
+  Auteur des commits | git identité nom adresse email user.name signature
+  Diagnostics du code | lsp erreurs avertissements serveur de langage rust-analyzer pyright typescript définition
+  Terminal sur le PC, hors conteneur | shell console bash commande ligne
 Connaissances [connaissances, livre]
   Recherche dans le projet | index chercher trouver éteindre
   Dossiers et motifs écartés de la recherche | exclure ignorer index
@@ -163,6 +168,7 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Suppression | permission autoriser demander
   Approbation : Commit Git | permission autoriser demander
   Approbation : Push Git | permission autoriser demander
+  Approbation : Récupération Git | permission autoriser demander
   Approbation : Accès réseau nouveau | permission autoriser demander
   Approbation : Flux créé par un agent | permission autoriser demander
   Approbation : Écriture d'une carte | permission autoriser demander
@@ -194,6 +200,10 @@ Cartes [cartes, carte]
   Événements par seconde et par carte | bus débit
   Crates permises | rust wasm bibliothèque dépendance crates.io compiler module
   Compilations Rust : place gardée (Mio) | wasm cache cargo compiler module disque
+Code et terminal [code, code]
+  Auteur des commits | git identité nom adresse email user.name signature
+  Diagnostics du code | lsp erreurs avertissements serveur de langage rust-analyzer pyright typescript définition
+  Terminal sur le PC, hors conteneur | shell console bash commande ligne
 Connaissances [connaissances, livre]
   Recherche dans le projet | index chercher trouver éteindre
   Dossiers et motifs écartés de la recherche | exclure ignorer index
@@ -281,6 +291,7 @@ Comportement [comportement, reglages]
   Approbation : suppressions | hériter remplacer
   Approbation : commits Git | hériter remplacer
   Approbation : push Git | hériter remplacer
+  Approbation : récupérations Git | hériter remplacer
   Approbation : accès réseau nouveau | hériter remplacer
   Approbation : flux créés par un agent | hériter remplacer
   Approbation : écritures des cartes | hériter remplacer
@@ -317,6 +328,9 @@ Comportement [comportement, reglages]
   Réseau des cartes | hériter remplacer
   Historique du code des cartes | hériter remplacer
   Versions des fichiers : place gardée (Mo) | hériter remplacer
+  Auteur des commits | hériter remplacer
+  Diagnostics du code | hériter remplacer
+  Terminal sur le PC, hors conteneur | hériter remplacer
   Crates permises | hériter remplacer
   Compilations Rust : place gardée (Mio) | hériter remplacer
   Dossier des fichiers déposés | hériter remplacer

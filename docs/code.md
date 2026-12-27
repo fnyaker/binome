@@ -15,7 +15,7 @@ avec le bouton retour).
 | Fichiers | l'arbre du dossier de travail et des dossiers supplémentaires, dossier par dossier ; recherche par nom et dans le texte ; créer, renommer, supprimer |
 | Changements | les versions, la plus récente en haut : « Assistant, 14:32, 3 fichiers, +40 −12 », « Toi », « Hors de Binome » ; une version s'ouvre sur ses fichiers et leurs différences |
 | Copies | le travail des agents qui ont leur propre copie des fichiers, à relire et à reprendre (voir [copies.md](copies.md)) |
-| Git | la branche, les fichiers modifiés depuis le dernier commit, le message, « Commiter », « Pousser », les derniers commits |
+| Git | la branche, les fichiers modifiés depuis le dernier commit, le message, « Commiter », « Récupérer », « Pousser », les derniers commits |
 
 - **En direct.** Un fichier ouvert suit le disque. « Suivre » (allumé au
   départ) ouvre le fichier que l'agent vient de changer, sauf si l'humain a une
@@ -89,18 +89,26 @@ droits de l'humain : Git tourne sur le PC. Un seul agent en conteneur suffit pou
 que Git y soit aussi ; sans moteur de conteneurs, c'est une erreur, jamais un
 repli sur le PC. Un dépôt plus haut que le dossier de travail est ignoré.
 
-- **Commiter** : l'humain choisit les fichiers et écrit le message. Auteur : son identité
-  Git (`git config --global user.name`, `user.email` du PC, demandée si elle
-  manque, puis gardée dans `gitIdentity`, voir [securite.md](securite.md) § 1). Un commit demandé par un agent ajoute `Co-authored-by: <agent> <agent@binome.local>`.
+- **Commiter** : l'humain choisit les fichiers et écrit le message. Auteur : celui du
+  projet, sinon celui de l'application (`gitIdentity`, voir [securite.md](securite.md) § 1),
+  sinon celui du Git du PC. S'il manque, la carte le demande au moment de commiter ;
+  « Changer » en donne un autre, pour ce projet seulement si on le coche. Binome
+  ne change jamais la configuration de Git. Un commit demandé par un agent ajoute `Co-authored-by: <agent> <agent@binome.local>`.
 - **Pousser** : les accès sont sur le PC, pas dans le conteneur. Le conteneur rend un
   paquet (`git bundle`) des commits ; Binome l'ouvre dans un dépôt nu à lui, vide de
   toute configuration du projet, et pousse de là. Seules les adresses `https://`,
   `ssh://` et `utilisateur@hôte:chemin` sont admises. Jamais de `--force`.
-  Une adresse donnée s'écrit dans le dépôt après un envoi réussi seulement. `retard`
-  compte depuis le dernier état connu : Binome ne va rien chercher sur le distant.
+  Une adresse donnée s'écrit dans le dépôt après un envoi réussi seulement.
   Les objets Git LFS ne partent pas.
-- **Agents.** Outils `commiter { message, fichiers? }` et `pousser { }`. Approbations
-  `commit` et `push`, « demander à chaque fois » par défaut : la carte dit les fichiers et le
+- **Récupérer** : le chemin inverse, avec les mêmes accès et les mêmes adresses. Binome
+  reçoit les commits dans son dépôt nu, les range dans celui du projet, puis avance la
+  branche **en ligne droite seulement** (`--ff-only`). « Regarder s'il y a du neuf »
+  compte sans toucher aux fichiers ; Binome ne regarde jamais de lui-même, `retard`
+  date donc du dernier regard. Un fichier pas encore commité qui serait écrasé, même
+  ignoré par Git : refus, et la carte le nomme. Si chacun a avancé de son côté, rien
+  ne bouge et la carte propose de confier la fusion à un agent.
+- **Agents.** Outils `commiter { message, fichiers? }`, `pousser { }` et `recuperer { }`. Approbations
+  `commit`, `push` et `pull`, « demander à chaque fois » par défaut : la carte dit les fichiers et le
   message, ou l'adresse, la branche et les commits. La consigne dit de passer
   par eux. `pousser` est refusé tant que les tests de la dernière version montrée tournent,
   ou s'ils ont échoué (voir [apercu.md](apercu.md) § 6).
@@ -123,6 +131,7 @@ type EtatGit = {
   etat: "absent" | "pret" | "erreur"; raison: string | null;
   branche: string | null; branches: string[];
   distant: { nom: string; adresse: string } | null; avance: number; retard: number;
+  suivie: string | null; // la branche distante suivie, « origin/main »
   fichiers: { chemin: string; genre: Genre | "renomme" | "conflit"; de: string | null }[];
   commits: { id: string; titre: string; auteur: string; quand: string; pousse: boolean }[];
   identite: { nom: string; email: string } | null;
@@ -146,7 +155,8 @@ type EtatGit = {
 | `GET git/commits/{id}` | `{ message, fichiers: Changement[] }` |
 | `GET git/commits/{id}/fichier?chemin=` | `Paire` |
 | `POST git/depot`, `POST git/branche` `{ nom, creer }` | `EtatGit` |
-| `POST git/commit` `{ message, chemins, identite? }`, `POST git/pousser` `{ adresse? }` | `EtatGit` |
+| `POST git/commit` `{ message, chemins, identite?: { nom, email, projet } }`, `POST git/pousser` `{ adresse? }` | `EtatGit` |
+| `POST git/recuperer` `{ regarder }` | `{ etat: EtatGit, neufs: number }` ; 409, un texte, si les histoires ont divergé |
 
 Un projet archivé se lit mais ne s'écrit pas : 403, et `ecriture` vaut `false`. `.git` ne se
 lit ni ne s'écrit par ces routes ; un lien qui mène hors du projet non plus (403). Un fichier
@@ -161,4 +171,4 @@ Un `ContextItem` gagne la sorte `code` (`id` et `title` : `src/a.rs:L10-24`, le 
 
 ## 6. Pas dans cette livraison
 
-La carte Terminal, les diagnostics de langage (LSP), `git pull`.
+La carte Terminal, les diagnostics de langage (LSP).

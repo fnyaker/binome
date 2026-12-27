@@ -146,6 +146,16 @@
 .git-commit input, .git-adresse input { width: 100%; font-size: var(--size-13); }
 .git-commit button { min-height: 30px; }
 .git-pousser { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: 26px; padding: var(--space-12) var(--space-12) 0; }
+.git-pousser > span { flex: 1; min-width: 0; }
+.git-pousser > button { flex: none; }
+.git-signe { display: flex; align-items: baseline; gap: var(--space-8); margin: 0; }
+.git-signe > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-commit .git-signe button { flex: none; min-height: 0; }
+.git-portee { display: flex; align-items: center; gap: var(--space-8); color: var(--text-dim); cursor: pointer; }
+.git-commit .git-portee input { width: 16px; height: 16px; }
+.git-divergence { display: grid; gap: var(--space-8); margin: var(--space-8) var(--space-12) 0; padding: var(--space-8) var(--space-12); border: 1px solid var(--line-strong); border-left: 3px solid var(--warning); border-radius: var(--radius-field); }
+.git-divergence p { margin: 0; }
+.git-divergence-gestes { display: flex; flex-wrap: wrap; gap: var(--space-8); }
 .git-adresse { display: flex; flex-wrap: wrap; justify-content: end; gap: var(--space-8); padding: var(--space-8) var(--space-12) 0; }
 .git-adresse label { flex-basis: 100%; display: grid; gap: var(--space-4); color: var(--text-dim); }
 

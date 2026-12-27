@@ -522,10 +522,14 @@ pub struct Settings {
     pub preview_pending: u32,
     /// Raccourci qui prend une image du partage d'écran.
     pub capture_shortcut: String,
-    /// L'auteur des commits, demandé quand la configuration globale de Git
-    /// n'en a pas (voir `docs/code.md` § 4).
+    /// L'auteur des commits ; absent : la configuration globale de Git, et il
+    /// se demande si elle n'en a pas (voir `docs/code.md` § 4).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub git_identity: Option<GitIdentity>,
+    /// Ouvrir un terminal sur le PC, hors conteneur (voir `docs/terminal.md`).
+    pub terminal_pc: bool,
+    /// Les diagnostics d'un serveur de langage (voir `docs/code.md` § 6).
+    pub code_diagnostics: bool,
 }
 
 /// Le nom et l'adresse d'un auteur de commits.
@@ -712,6 +716,8 @@ impl Default for Settings {
             preview_pending: crate::heritage::PREVIEW_PENDING.defaut,
             capture_shortcut: DEFAULT_CAPTURE_SHORTCUT.into(),
             git_identity: None,
+            terminal_pc: false,
+            code_diagnostics: false,
         }
     }
 }

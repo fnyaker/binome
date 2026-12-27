@@ -14,7 +14,7 @@ import { compter } from "../mots";
 import { clavierLibre, ecrit } from "../saisie";
 import * as S from "../schema";
 import { addAgent, agentRole, choiceName } from "../settings";
-import { carteCode, nomDe } from "../code";
+import { carteCode, PROJET_CHANGE, nomDe } from "../code";
 import { carteEquipe } from "../equipe";
 import { carteConnaissances } from "../connaissances";
 import { type MontrerFichier, carteFichier, endroitDe } from "../fichier";
@@ -113,6 +113,10 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   const [info, { mutate: setInfo, refetch: relireInfo }] = createResource(async () =>
     (await api.listProjects()).find((p) => p.id === props.projectId),
   );
+  // Un réglage du projet gardé hors de sa fenêtre (l'auteur des commits).
+  const relireProjet = () => void relireInfo();
+  window.addEventListener(PROJET_CHANGE, relireProjet);
+  onCleanup(() => window.removeEventListener(PROJET_CHANGE, relireProjet));
   // Liste d'agents poussée par le moteur (sous-agents créés ou arrêtés).
   // Chacune une seule fois : une ancienne n'efface pas ce qui a changé depuis.
   const poussee = createMemo(() => sync.chat().roster);

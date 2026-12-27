@@ -111,6 +111,16 @@ const APPLICATION: Rubrique[] = [
     ],
   },
   {
+    id: "code",
+    nom: "Code et terminal",
+    icone: "code",
+    reglages: [
+      { nom: "Auteur des commits", mots: "git identité nom adresse email user.name signature" },
+      { nom: "Diagnostics du code", mots: "lsp erreurs avertissements serveur de langage rust-analyzer pyright typescript définition" },
+      { nom: "Terminal sur le PC, hors conteneur", mots: "shell console bash commande ligne" },
+    ],
+  },
+  {
     id: "connaissances",
     nom: "Connaissances",
     icone: "livre",

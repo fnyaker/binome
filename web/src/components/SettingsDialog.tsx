@@ -34,6 +34,8 @@ import ChampBudget, { AIDE_BUDGET } from "./ChampBudget";
 import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import { AIDE_RACCOURCI, Choix, Familles, Motifs, Nombre, Raccourci } from "./Champs";
 import DiagnosticSection from "./DiagnosticSection";
+import { AIDE_DIAGNOSTICS, AIDE_TERMINAL_PC } from "../terminal";
+import ChampIdentite, { AIDE_IDENTITE } from "./ChampIdentite";
 import CratesRust, { AIDE_CRATES } from "./CratesRust";
 import FluxSection from "./FluxSection";
 import FoldersSection from "./FoldersSection";
@@ -532,6 +534,46 @@ export default function SettingsDialog(props: {
     </Groupe>
   );
 
+  const code = (s: () => Settings) => (
+    <>
+      <Groupe titre="Git">
+        <Ligne nom="Auteur des commits" aide={AIDE_IDENTITE} large sansChamp refus={refusDe("auteur")}>
+          {() => (
+            <ChampIdentite
+              label="Auteur des commits"
+              valeur={s().gitIdentity ?? { name: "", email: "" }}
+              onChange={(i) => regler("auteur", { ...s(), gitIdentity: i ?? { name: "", email: "" } })}
+            />
+          )}
+        </Ligne>
+      </Groupe>
+      <Groupe titre="Diagnostics">
+        <Ligne nom="Diagnostics du code" aide={AIDE_DIAGNOSTICS}>
+          {(l) => (
+            <input
+              {...l}
+              type="checkbox"
+              checked={s().codeDiagnostics}
+              onChange={(e) => save({ ...s(), codeDiagnostics: e.currentTarget.checked })}
+            />
+          )}
+        </Ligne>
+      </Groupe>
+      <Groupe titre="Terminal">
+        <Ligne nom="Terminal sur le PC, hors conteneur" aide={AIDE_TERMINAL_PC}>
+          {(l) => (
+            <input
+              {...l}
+              type="checkbox"
+              checked={s().terminalPc}
+              onChange={(e) => save({ ...s(), terminalPc: e.currentTarget.checked })}
+            />
+          )}
+        </Ligne>
+      </Groupe>
+    </>
+  );
+
   const dossiers = (s: () => Settings) => (
     <>
       <FoldersSection
@@ -602,6 +644,7 @@ export default function SettingsDialog(props: {
                     />
                   </Match>
                   <Match when={id === "cartes"}>{cartes(s)}</Match>
+                  <Match when={id === "code"}>{code(s)}</Match>
                   <Match when={id === "connaissances"}>
                     <ConnaissancesSection settings={s()} save={saveVerifie} />
                   </Match>

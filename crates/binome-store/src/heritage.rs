@@ -10,8 +10,8 @@ use crate::permissions::Famille;
 use crate::reseau::NetworkMode;
 use crate::secours::Secours;
 use crate::settings::{
-    ContainerPref, Knowledge, KnowledgeModel, PreviewTests, Settings, Speech, VoiceBusy,
-    VoiceEngine, VoiceSensitivity, WriteMode,
+    ContainerPref, GitIdentity, Knowledge, KnowledgeModel, PreviewTests, Settings, Speech,
+    VoiceBusy, VoiceEngine, VoiceSensitivity, WriteMode,
 };
 pub use binome_core::apprentissage::{ExplainLevel, Reglages};
 pub use binome_core::cartes::CardNetwork;
@@ -395,6 +395,17 @@ pub struct Overrides {
     pub preview_tests: Option<PreviewTests>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview_pending: Option<u32>,
+    /// L'auteur des commits de ce projet (voir `docs/code.md` § 4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_identity: Option<GitIdentity>,
+    /// Un terminal hors conteneur, sur le PC (projet seulement, voir
+    /// `docs/terminal.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_pc: Option<bool>,
+    /// Les diagnostics d'un serveur de langage (projet seulement, voir
+    /// `docs/code.md` § 6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_diagnostics: Option<bool>,
 }
 
 /// Les valeurs effectives pour un projet, ou pour un agent d'un projet.
@@ -473,6 +484,10 @@ pub struct Effective {
     pub defect_minutes: u32,
     pub preview_tests: PreviewTests,
     pub preview_pending: u32,
+    /// `None` : la configuration globale de Git décide.
+    pub git_identity: Option<GitIdentity>,
+    pub terminal_pc: bool,
+    pub code_diagnostics: bool,
 }
 
 impl Overrides {
@@ -727,6 +742,13 @@ impl Settings {
             defect_minutes: value(&self.defect_minutes, &project.defect_minutes, None),
             preview_tests: value(&self.preview_tests, &project.preview_tests, None),
             preview_pending: value(&self.preview_pending, &project.preview_pending, None),
+            git_identity: project
+                .git_identity
+                .clone()
+                .or_else(|| self.git_identity.clone()),
+            // Seul l'humain ouvre un terminal : un agent n'y a pas de mot.
+            terminal_pc: value(&self.terminal_pc, &project.terminal_pc, None),
+            code_diagnostics: value(&self.code_diagnostics, &project.code_diagnostics, None),
         }
     }
 }
@@ -775,6 +797,9 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("testsGuard", o.tests_guard.is_some()),
         ("defectMinutes", o.defect_minutes.is_some()),
         ("nestedPodman", o.nested_podman.is_some()),
+        ("gitIdentity", o.git_identity.is_some()),
+        ("terminalPc", o.terminal_pc.is_some()),
+        ("codeDiagnostics", o.code_diagnostics.is_some()),
     ];
     if let Some((name, _)) = project_only.iter().find(|(_, set)| agent && *set) {
         return Err(format!("le réglage {name} n'existe pas pour un agent"));
@@ -842,6 +867,9 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         (RUST_CACHE_MB, o.rust_cache_mb),
     ] {
         borne.verifier(n.unwrap_or(borne.defaut))?;
+    }
+    if let Some(i) = &o.git_identity {
+        GitIdentity::new(&i.name, &i.email)?;
     }
     if let Some(d) = &o.drop_folder {
         binome_core::fichiers::verifier_dossier_depot(d)?;
@@ -1694,6 +1722,60 @@ mod tests {
     }
 
     #[test]
+    fn who_signs_and_what_reaches_the_pc_are_set_by_the_application_or_the_project() {
+        let mut app = Settings::default();
+        let none = Overrides::default();
+        let e = app.effective(&none, None);
+        assert_eq!(e.git_identity, None);
+        assert!(!e.terminal_pc && !e.code_diagnostics);
+        let qui = |n: &str| GitIdentity::new(n, "a@b").unwrap();
+        app.git_identity = Some(qui("Appli"));
+        app.terminal_pc = true;
+        app.code_diagnostics = true;
+        let e = app.effective(&none, None);
+        assert_eq!(e.git_identity, Some(qui("Appli")));
+        assert!(e.terminal_pc && e.code_diagnostics);
+        let project = Overrides {
+            git_identity: Some(qui("Projet")),
+            terminal_pc: Some(false),
+            code_diagnostics: Some(false),
+            ..Default::default()
+        };
+        validate_overrides(&project, false).unwrap();
+        let e = app.effective(&project, None);
+        assert_eq!(e.git_identity, Some(qui("Projet")));
+        assert!(!e.terminal_pc && !e.code_diagnostics);
+        assert_eq!(
+            serde_json::to_value(&project).unwrap(),
+            serde_json::json!({
+                "gitIdentity": { "name": "Projet", "email": "a@b" },
+                "terminalPc": false, "codeDiagnostics": false
+            })
+        );
+        for (json, nom) in [
+            (
+                r#"{"gitIdentity":{"name":"A","email":"a@b"}}"#,
+                "gitIdentity",
+            ),
+            (r#"{"terminalPc":true}"#, "terminalPc"),
+            (r#"{"codeDiagnostics":true}"#, "codeDiagnostics"),
+        ] {
+            let o: Overrides = serde_json::from_str(json).unwrap();
+            assert_eq!(
+                validate_overrides(&o, true).unwrap_err(),
+                format!("le réglage {nom} n'existe pas pour un agent")
+            );
+        }
+        let faux: Overrides =
+            serde_json::from_str(r#"{"gitIdentity":{"name":"A","email":"x"}}"#).unwrap();
+        assert!(
+            validate_overrides(&faux, false)
+                .unwrap_err()
+                .contains("e-mail")
+        );
+    }
+
+    #[test]
     fn the_drop_folder_comes_from_the_application_or_the_project() {
         let app = Settings::default();
         let none = Overrides::default();
@@ -1999,6 +2081,7 @@ mod tests {
                 "delete",
                 "commit",
                 "push",
+                "pull",
                 "network",
                 "flow",
                 "card",

@@ -61,15 +61,29 @@ impl Chat {
         dossier.map_err(|e| format!("Projet illisible : {e}"))
     }
 
-    /// L'auteur gardé dans les réglages de l'application.
+    /// L'auteur donné à Binome, pour ce projet ou pour tous.
     pub(crate) fn identite_gardee(&self) -> Option<GitIdentity> {
-        self.inner.store.settings().ok()?.git_identity
+        self.effective_project()?.git_identity
     }
 
-    pub(crate) fn garder_identite(&self, identite: &GitIdentity) -> Result<(), String> {
+    /// Garde l'auteur des commits : de ce projet, ou de l'application. Jamais
+    /// dans la configuration de Git.
+    pub(crate) fn garder_identite(
+        &self,
+        identite: &GitIdentity,
+        projet: bool,
+    ) -> Result<(), String> {
         let erreur = |e| format!("Réglages illisibles : {e}");
-        let mut settings = self.inner.store.settings().map_err(erreur)?;
-        settings.git_identity = Some(identite.clone());
-        self.inner.store.save_settings(&settings).map_err(erreur)
+        let (store, gardee) = (&self.inner.store, Some(identite.clone()));
+        if projet {
+            let id = &self.inner.project_id;
+            return store
+                .update_project(id, |p| p.overrides.git_identity = gardee)
+                .map(|_| ())
+                .map_err(erreur);
+        }
+        let mut settings = store.settings().map_err(erreur)?;
+        settings.git_identity = gardee;
+        store.save_settings(&settings).map_err(erreur)
     }
 }

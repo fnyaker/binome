@@ -66,11 +66,12 @@ describe("les routes du § 5", () => {
     ["commiter", () => c.commiter("m", ["a"]), "POST", "/git/commit", { message: "m", chemins: ["a"] }],
     [
       "commiter la première fois",
-      () => c.commiter("m", ["a"], { nom: "Ada", email: "a@b" }),
+      () => c.commiter("m", ["a"], { nom: "Ada", email: "a@b", projet: true }),
       "POST",
       "/git/commit",
-      { message: "m", chemins: ["a"], identite: { nom: "Ada", email: "a@b" } },
+      { message: "m", chemins: ["a"], identite: { nom: "Ada", email: "a@b", projet: true } },
     ],
+    ["récupérer", () => c.recuperer(false), "POST", "/git/recuperer", { regarder: false }],
     ["pousser", () => c.pousser(), "POST", "/git/pousser", {}],
     ["pousser vers une adresse", () => c.pousser("https://x/y"), "POST", "/git/pousser", { adresse: "https://x/y" }],
   ])("%s", async (_, appeler, methode, route, corps) => {

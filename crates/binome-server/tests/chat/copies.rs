@@ -82,7 +82,13 @@ async fn an_agent_in_its_copy_gives_its_work_back_once_accepted() {
         noms.map(|t| t["name"].as_str().unwrap().to_string())
             .collect()
     };
-    let hors_copie = ["commiter", "pousser", "demander_avis", "tester_version"];
+    let hors_copie = [
+        "commiter",
+        "pousser",
+        "recuperer",
+        "demander_avis",
+        "tester_version",
+    ];
     let en_copie = ["etat_copie", "mettre_a_jour_copie", "rendre_copie"];
     let mut attendus = outils("a2").await;
     assert!(hors_copie.iter().all(|n| attendus.contains(&n.to_string())));
@@ -293,7 +299,7 @@ async fn an_agent_in_its_copy_has_other_tools() {
         let refus = e.fails("a2", nom, json!({ "resume": "x" })).await;
         assert!(refus.contains("tu n'as pas de copie"), "{refus}");
     }
-    for nom in ["commiter", "pousser", "demander_avis"] {
+    for nom in ["commiter", "pousser", "recuperer", "demander_avis"] {
         assert!(!en_copie.iter().any(|n| n == nom), "{nom}");
         assert!(ordinaire.iter().any(|n| n == nom), "{nom}");
         let refus = e.fails("a1", nom, json!({ "message": "x" })).await;

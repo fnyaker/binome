@@ -76,7 +76,13 @@ export type Theme = "system" | "encre" | "papier";
 
 /** Les catégories d'actions d'agent qui demandent l'accord de l'humain
  * (voir `docs/securite.md`). */
-export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "network" | "flow" | "card" | "merge";
+/** Qui signe les commits. */
+export interface AuteurGit {
+  name: string;
+  email: string;
+}
+
+export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "pull" | "network" | "flow" | "card" | "merge";
 /** Demander à chaque fois, la première fois, ou jamais. */
 export type ApprovalMode = "ask" | "first" | "auto";
 /** Une option de modèle de projet qu'un agent veut ajouter (docs/modeles-de-projet.md § 4). */
@@ -168,6 +174,10 @@ export interface Overrides {
   graphicApps?: GraphicApps | null;
   /** Podman dans les conteneurs, projet seulement (docs/conteneurs.md). */
   nestedPodman?: boolean | null;
+  /** L'auteur des commits de ce projet. */
+  gitIdentity?: AuteurGit | null;
+  terminalPc?: boolean | null;
+  codeDiagnostics?: boolean | null;
   /** Familles d'outils de Binome retirées. */
   toolsOff?: FamilleOutils[] | null;
   /** Motifs de commandes refusées d'office, puis toujours demandées. */
@@ -441,6 +451,13 @@ export interface Settings {
   graphicApps: GraphicApps;
   /** Podman dans les conteneurs du projet. */
   nestedPodman: boolean;
+  /** L'auteur des commits ; absent : la configuration de Git sur le PC. Un nom et
+   * une adresse vides l'oublient. */
+  gitIdentity?: AuteurGit;
+  /** Ouvrir un terminal hors conteneur, sur le PC (docs/terminal.md). */
+  terminalPc: boolean;
+  /** Les diagnostics d'un serveur de langage (docs/code.md § 6). */
+  codeDiagnostics: boolean;
   /** Secrets de l'application (noms seulement) : ils se changent par
    * `api.putSecret`, jamais par l'enregistrement des réglages. */
   secrets: SecretRef[];

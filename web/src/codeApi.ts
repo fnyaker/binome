@@ -95,9 +95,11 @@ export function codeApi(projet: string) {
     paireCommit: (id: string, chemin: string) => lire<Paire>(`/git/commits/${id}/fichier`, { chemin }),
     creerDepot: () => faire<EtatGit>("/git/depot", {}),
     branche: (nomBranche: string, creer: boolean) => faire<EtatGit>("/git/branche", { nom: nomBranche, creer }),
-    commiter: (message: string, chemins: string[], identite?: Identite) =>
+    commiter: (message: string, chemins: string[], identite?: Identite & { projet: boolean }) =>
       faire<EtatGit>("/git/commit", { message, chemins, identite }),
     pousser: (adresse?: string) => faire<EtatGit>("/git/pousser", { adresse }),
+    /** `regarder` : compte ce qui est neuf, sans faire avancer la branche. */
+    recuperer: (regarder: boolean) => faire<{ etat: EtatGit; neufs: number }>("/git/recuperer", { regarder }),
   };
 }
 

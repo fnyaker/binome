@@ -156,6 +156,8 @@ pub enum ApprovalKind {
     Commit,
     /// Push Git (outil `pousser`, recette `deployer`).
     Push,
+    /// Récupération des commits du distant (outil `recuperer`).
+    Pull,
     /// Accès réseau nouveau (chantier 15b).
     Network,
     /// Flux de travail créé par un agent (chantiers 9 et 10).
@@ -173,11 +175,12 @@ pub enum ApprovalKind {
 impl ApprovalKind {
     /// Celles que règle `approvals` ; `ProjectOptions` a son propre réglage,
     /// qui sait aussi refuser.
-    pub const ALL: [ApprovalKind; 8] = [
+    pub const ALL: [ApprovalKind; 9] = [
         ApprovalKind::Permission,
         ApprovalKind::Delete,
         ApprovalKind::Commit,
         ApprovalKind::Push,
+        ApprovalKind::Pull,
         ApprovalKind::Network,
         ApprovalKind::Flow,
         ApprovalKind::Card,

@@ -293,11 +293,28 @@ pub(super) fn config(octets: &[u8]) -> Vec<(String, String)> {
         .collect()
 }
 
+/// Où l'on pousse : l'adresse d'envoi prime.
+pub(super) const ENVOI: [&str; 2] = ["pushurl", "url"];
+/// D'où l'on récupère.
+pub(super) const LECTURE: [&str; 2] = ["url", "pushurl"];
+
+/// La branche du distant que suit `branche`, si le dépôt le dit.
+pub(super) fn amont(config: &[(String, String)], branche: &str) -> Option<String> {
+    let cle = format!("branch.{branche}.merge");
+    let (_, v) = config.iter().rfind(|(k, _)| *k == cle)?;
+    v.strip_prefix("refs/heads/").map(String::from)
+}
+
 /// Le distant où pousse `branche` et son adresse : celui qu'elle suit, sinon
-/// `origin`, sinon le seul qui existe. L'adresse d'envoi (`pushurl`) prime.
-pub(super) fn distant(config: &[(String, String)], branche: &str) -> Option<(String, String)> {
+/// `origin`, sinon le seul qui existe. `champs` : l'adresse cherchée, par ordre
+/// de préférence ([`ENVOI`] ou [`LECTURE`]).
+pub(super) fn distant(
+    config: &[(String, String)],
+    branche: &str,
+    champs: [&str; 2],
+) -> Option<(String, String)> {
     let adresse = |nom: &str| {
-        ["pushurl", "url"].iter().find_map(|champ| {
+        champs.iter().find_map(|champ| {
             let cle = format!("remote.{nom}.{champ}");
             config.iter().find(|(k, _)| *k == cle).map(|(_, v)| v)
         })
@@ -511,7 +528,7 @@ mod tests {
         ]);
         assert_eq!(deux[3], ("core.bare".to_string(), String::new()));
         let vers = |c: &[(String, String)], b: &str| {
-            distant(c, b).map(|(nom, adresse)| format!("{nom} {adresse}"))
+            distant(c, b, ENVOI).map(|(nom, adresse)| format!("{nom} {adresse}"))
         };
         assert_eq!(vers(&deux, "main").as_deref(), Some("amont https://a/1"));
         assert_eq!(vers(&deux, "autre").as_deref(), Some("origin https://a/2"));
@@ -523,6 +540,18 @@ mod tests {
         assert_eq!(vers(&envoi, "main").as_deref(), Some("x https://a/3"));
         assert_eq!(vers(&envoi[1..], "main").as_deref(), Some("x https://a/3"));
         assert_eq!(vers(&[], "main"), None);
+        // Lire et pousser peuvent avoir deux adresses.
+        let lue = |c| distant(c, "main", LECTURE).unwrap().1;
+        assert_eq!(
+            (lue(&envoi), lue(&envoi[1..])),
+            ("https://a/1".into(), "https://a/3".into())
+        );
+        let suivie = c(&[
+            "branch.b.merge\nrefs/heads/tronc",
+            "branch.c.merge\nrefs/tags/x",
+        ]);
+        assert_eq!(amont(&suivie, "b").as_deref(), Some("tronc"));
+        assert_eq!((amont(&suivie, "c"), amont(&suivie, "d")), (None, None));
     }
 
     #[test]

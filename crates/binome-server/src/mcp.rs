@@ -219,7 +219,7 @@ fn tool_list(ordinary: bool) -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 79] = [
+const LIBELLES: [(&str, &str); 80] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -284,6 +284,7 @@ const LIBELLES: [(&str, &str); 79] = [
     ("dessiner_croquis", "Dessine sur un croquis"),
     ("commiter", "Fait un commit"),
     ("pousser", "Pousse les commits"),
+    ("recuperer", "Récupère les commits du distant"),
     ("etat_copie", "Regarde où en est sa copie"),
     ("mettre_a_jour_copie", "Met sa copie à jour"),
     ("rendre_copie", "Rend son travail"),
@@ -593,6 +594,7 @@ async fn call_tool(
         "supprimer_element" => canvas::delete(room, agent_id, args).await,
         "commiter" => depot::commiter(room, agent_id, args).await,
         "pousser" => depot::pousser(room, agent_id, &crate::depot::REGLE, depot::PATIENCE).await,
+        "recuperer" => depot::recuperer(room, agent_id, &crate::depot::REGLE).await,
         "ecrire" => text_arg(args, "canal").and_then(|canal| {
             let texte = text_arg(args, "texte")?;
             chat.tool_write(agent_id, canal, texte)
@@ -919,10 +921,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 74);
-        assert_eq!(names(true).len(), 76);
-        assert_eq!(names(true)[..74], names(false)[..]);
-        assert_eq!(names(true)[74..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 75);
+        assert_eq!(names(true).len(), 77);
+        assert_eq!(names(true)[..75], names(false)[..]);
+        assert_eq!(names(true)[75..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[16..22],
             [
@@ -981,6 +983,7 @@ mod tests {
                 "oublier",
                 "commiter",
                 "pousser",
+                "recuperer",
                 "lister_flux",
                 "lire_flux",
                 "lancer_flux",
@@ -1057,6 +1060,7 @@ mod tests {
             "lire_page",
             "commiter",
             "pousser",
+            "recuperer",
             "montrer_fichier",
             "repondre_annotation",
             "dessiner_croquis",
