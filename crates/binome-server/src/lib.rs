@@ -368,6 +368,8 @@ impl AppState {
             }
             Err(e) => tracing::warn!("réglages illisibles, valeurs par défaut : {e}"),
         }
+        // Rien ne tourne encore : ces copies restent d'un arrêt brutal.
+        let _ = std::fs::remove_dir_all(recettes::dossier_fabrique(self.store()));
         // À côté : un trousseau verrouillé peut faire attendre.
         let s = self.clone();
         tokio::spawn(async move {

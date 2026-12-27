@@ -22,9 +22,11 @@ pub const PASSERELLE: &str = "binome-passerelle";
 const SERVICES_MAX: usize = 30;
 /// Les ports des bases et des files : rien à y montrer.
 const SANS_PAGE: [u16; 8] = [1433, 3306, 5432, 5672, 6379, 9092, 11211, 27017];
-/// Un secret du coffre, gardé par son nom jusqu'au lancement : YAML refuse ces
-/// deux caractères, un fichier ne peut pas les écrire.
+/// Un secret du coffre, gardé par son nom jusqu'au lancement. Rien de ce qui se
+/// lit ne peut contenir ces deux caractères : ils font refuser le fichier.
 const SECRET: (char, char) = ('\u{1}', '\u{2}');
+/// Le volume qui mène au dossier du projet.
+const PROJET: &str = "binome-projet";
 
 /// Ce que Binome sait du projet autour du fichier.
 pub struct Monde<'a> {
@@ -32,8 +34,8 @@ pub struct Monde<'a> {
     pub variables: &'a BTreeMap<String, String>,
     /// Les noms des secrets donnés au projet.
     pub secrets: &'a [String],
-    /// Le dossier du projet que nomme un chemin relatif, tel qu'il est sur le
-    /// PC ; une erreur s'il en sort.
+    /// Où mène un chemin relatif, tous ses liens résolus, vu du dossier du
+    /// projet (vide : lui-même) ; une erreur s'il en sort.
     pub chemin: &'a dyn Fn(&str) -> Result<String, String>,
     /// Le texte d'un fichier du projet.
     pub texte: &'a dyn Fn(&str) -> Result<String, String>,
@@ -81,6 +83,10 @@ pub struct Cadre<'a> {
     pub cpus: Option<&'a str>,
     pub memoire: Option<&'a str>,
     pub securite: &'a [&'a str],
+    /// Le dossier du projet sur le PC, et le nom du volume qui y mène.
+    pub projet: (&'a str, &'a str),
+    /// La copie privée d'où se fabriquent les images.
+    pub copie: &'a str,
     /// L'image de la passerelle, et le dossier de ses sockets sur le PC.
     pub passerelle: (&'a str, &'a str),
     /// Où ce dossier est monté dans la passerelle.
@@ -105,6 +111,14 @@ impl Compose {
     pub fn lire(chemin: &str, texte: &str, monde: &Monde) -> Result<Compose, Vec<String>> {
         let (brut, noms) = yaml(texte).map_err(|e| vec![format!("{chemin} illisible : {e}.")])?;
         let base = chemin.rsplit_once('/').map_or("", |(d, _)| d);
+        if brut
+            .iter()
+            .any(|(k, v)| marque_dans(k) || cite_un_secret(v))
+            || monde.variables.values().any(|v| marque_dans(v))
+        {
+            let refus = format!("{chemin} ou son .env contient un caractère de contrôle interdit.");
+            return Err(vec![refus]);
+        }
         let mut l = Lecture {
             monde,
             base,
@@ -186,7 +200,29 @@ impl Compose {
             .collect()
     }
 
-    /// Le fichier que Binome lance, en JSON (du YAML valable).
+    /// Les services qui partagent un dossier ou un fichier du projet, et pas le
+    /// projet entier.
+    pub fn partiels(&self) -> Vec<&str> {
+        let partiel = |s: &&Service| s.montages().any(|m| !m.is_empty());
+        let noms = self.services.iter().filter(partiel);
+        noms.map(|s| s.nom.as_str()).collect()
+    }
+
+    /// D'où se fabriquent les images : chaque dossier, et son Dockerfile si le
+    /// fichier le nomme ; vus du dossier du projet.
+    pub fn contextes(&self) -> Vec<(&str, Option<&str>)> {
+        let builds = self.services.iter().filter_map(|s| s.corps.get("build"));
+        builds
+            .map(|b| {
+                let contexte = b["context"].as_str().unwrap_or_default();
+                (contexte, b["dockerfile"].as_str())
+            })
+            .collect()
+    }
+
+    /// Le fichier que Binome lance, en JSON (du YAML valable). Un agent peut
+    /// changer un dossier du projet en lien à tout moment : aucun chemin du
+    /// projet, sauf le sien, n'y est donné au moteur de conteneurs.
     pub fn composition(&self, cadre: &Cadre) -> Value {
         let etiquettes = || json!({ (cadre.etiquette.0): cadre.etiquette.1 });
         let mut services = Map::new();
@@ -199,6 +235,16 @@ impl Compose {
         }
         for s in &self.services {
             let mut corps = s.corps.clone();
+            if let Some(b) = corps.get_mut("build").and_then(Value::as_object_mut) {
+                for cle in ["context", "dockerfile"] {
+                    if let Some(c) = b.get_mut(cle) {
+                        *c = format!("{}/{}", cadre.copie, c.as_str().unwrap_or_default()).into();
+                    }
+                }
+            }
+            if let Some(montes) = corps.get_mut("volumes").and_then(Value::as_array_mut) {
+                montes.iter_mut().for_each(|m| situer(m, cadre.projet.0));
+            }
             corps.insert("container_name".into(), conteneur(cadre.nom, &s.nom).into());
             corps.insert("labels".into(), etiquettes());
             corps.insert("restart".into(), "no".into());
@@ -241,11 +287,21 @@ impl Compose {
                 (n.to_string(), json!({ "internal": ferme }))
             })
             .collect();
-        let volumes: Map<String, Value> = self
+        let mut volumes: Map<String, Value> = self
             .volumes
             .iter()
             .map(|v| (v.clone(), json!({ "labels": etiquettes() })))
             .collect();
+        if !self.partiels().is_empty() {
+            let (dossier, volume) = cadre.projet;
+            volumes.insert(
+                PROJET.into(),
+                json!({
+                    "name": volume, "driver": "local",
+                    "driver_opts": { "type": "none", "o": "bind", "device": dossier },
+                }),
+            );
+        }
         let mut tout = json!({
             "name": cadre.nom, "services": services, "networks": reseaux, "volumes": volumes,
         });
@@ -254,7 +310,31 @@ impl Compose {
     }
 }
 
+/// Un dossier du projet, tel que le moteur le monte : le projet entier par son
+/// chemin, le reste par un sous-chemin de son volume, d'où le moteur ne laisse
+/// aucun lien sortir.
+fn situer(montage: &mut Value, projet: &str) {
+    if montage["type"] != "bind" {
+        return;
+    }
+    let dedans = montage["source"].take();
+    if dedans == "" {
+        montage["source"] = projet.into();
+        return;
+    }
+    montage["type"] = "volume".into();
+    montage["source"] = PROJET.into();
+    montage["volume"] = json!({ "subpath": dedans, "nocopy": true });
+}
+
 impl Service {
+    /// Ce qu'il partage du projet.
+    fn montages(&self) -> impl Iterator<Item = &str> {
+        let tous = self.corps.get("volumes").and_then(Value::as_array);
+        let binds = tous.into_iter().flatten().filter(|m| m["type"] == "bind");
+        binds.filter_map(|m| m["source"].as_str())
+    }
+
     fn a_le_port(&self, port: u16) -> bool {
         self.ports.iter().any(|p| p.conteneur == port)
     }
@@ -296,11 +376,15 @@ fn ecrire(v: &mut Value) {
     }
 }
 
+fn marque_dans(texte: &str) -> bool {
+    texte.contains([SECRET.0, SECRET.1])
+}
+
 fn cite_un_secret(v: &Value) -> bool {
     match v {
-        Value::String(t) => t.contains(SECRET.0),
+        Value::String(t) => marque_dans(t),
         Value::Array(l) => l.iter().any(cite_un_secret),
-        Value::Object(o) => o.values().any(cite_un_secret),
+        Value::Object(o) => o.iter().any(|(k, v)| marque_dans(k) || cite_un_secret(v)),
         _ => false,
     }
 }
@@ -480,8 +564,7 @@ impl Lecture<'_> {
         if self.monde.secrets.iter().any(|s| s == nom) {
             return Some(format!("{}{nom}{}", SECRET.0, SECRET.1));
         }
-        let v = self.monde.variables.get(nom)?;
-        Some(v.replace([SECRET.0, SECRET.1], ""))
+        self.monde.variables.get(nom).cloned()
     }
 
     /// `$NOM`, `${NOM}`, `${NOM:-défaut}`, `${NOM-défaut}`, `${NOM:?raison}`,
@@ -679,6 +762,10 @@ impl Lecture<'_> {
             None => Err("sort du dossier du projet".to_string()),
             Some(r) => (self.monde.chemin)(&r),
         };
+        let trouve = trouve.and_then(|c| match marque_dans(&c) {
+            true => Err("a un nom que Binome ne sait pas lire".into()),
+            false => Ok(c),
+        });
         match trouve {
             Ok(c) => Some(c),
             Err(e) => {
@@ -696,6 +783,12 @@ impl Lecture<'_> {
                 Some(r) => (self.monde.texte)(&r),
             };
             match lu {
+                Ok(t) if marque_dans(&t) => {
+                    self.refuser(
+                        ou,
+                        &format!("« {chemin} » contient un caractère de contrôle interdit"),
+                    );
+                }
                 Ok(t) => vers.extend(lire_env(&t).into_iter().map(|(k, v)| (k, v.into()))),
                 Err(_) if f["required"] == false => {}
                 Err(e) => self.refuser(ou, &format!("« {chemin} » {e}")),
@@ -912,6 +1005,9 @@ impl Lecture<'_> {
         let tous = v.as_object().unwrap_or(&vide);
         for (nom, o) in tous {
             let ou = format!("volume « {nom} »");
+            if nom == PROJET {
+                self.refuser(&ou, "ce nom est pris par Binome");
+            }
             for (cle, v) in o.as_object().unwrap_or(&vide) {
                 match cle.as_str() {
                     "external" if v == false => {}

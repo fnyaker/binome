@@ -11,7 +11,9 @@ pub(crate) mod ecran;
 pub(crate) mod epreuves;
 mod execution;
 mod mise_en_place;
+pub(crate) mod montage;
 pub(crate) mod outils;
+pub(crate) mod prise;
 pub(crate) mod services;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
@@ -47,6 +49,12 @@ const ARCHIVE: &str = "Le projet est archivé : aucune recette ne se lance.";
 /// Cargo, npm… téléchargent y reste d'un lancement à l'autre.
 pub(crate) fn dossier_caches(store: &Store, projet: &str) -> PathBuf {
     store.root().join(".conteneurs").join("caches").join(projet)
+}
+
+/// Où vivent les copies d'où se fabriquent les images des services, le temps
+/// qu'ils tournent.
+pub(crate) fn dossier_fabrique(store: &Store) -> PathBuf {
+    store.root().join(".conteneurs").join("fabrique")
 }
 
 /// Les recettes d'une salle.

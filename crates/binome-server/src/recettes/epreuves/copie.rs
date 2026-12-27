@@ -23,7 +23,7 @@ use rustix::io::Errno;
 use crate::code::disque;
 
 /// Ce que les outils refont : ni copié, ni effacé de la copie.
-const REFAITS: [&str; 6] = [
+pub(super) const REFAITS: [&str; 6] = [
     ".git",
     ".next",
     ".vite",
@@ -51,7 +51,12 @@ pub(super) const BORNES: Bornes = Bornes {
     octets: 5 * 1024 * 1024 * 1024,
 };
 
+/// Ce qu'une image ne reçoit pas : l'historique du code.
+const HORS_IMAGE: [&str; 1] = [".git"];
+
 struct Copie<'a> {
+    /// Les dossiers laissés de côté, en plus des caches marqués.
+    laisses: &'a [&'a str],
     /// Ce que valent les noms, tailles et dates de tout ce qui est copié.
     empreinte: DefaultHasher,
     reste: Bornes,
@@ -66,15 +71,38 @@ pub(super) fn figer(
     bornes: Bornes,
     arret: &AtomicBool,
 ) -> Result<u64, String> {
+    copier(source, cible, "", &REFAITS, bornes, arret)
+}
+
+/// Copie `dossier` de `source` au même endroit de `cible`, pour en fabriquer
+/// une image.
+pub(crate) fn pour_une_image(
+    source: &Path,
+    cible: &Path,
+    dossier: &str,
+    arret: &AtomicBool,
+) -> Result<(), String> {
+    copier(source, cible, dossier, &HORS_IMAGE, BORNES, arret).map(|_| ())
+}
+
+fn copier(
+    source: &Path,
+    cible: &Path,
+    dossier: &str,
+    laisses: &[&str],
+    bornes: Bornes,
+    arret: &AtomicBool,
+) -> Result<u64, String> {
     let mut c = Copie {
+        laisses,
         empreinte: DefaultHasher::new(),
         reste: bornes,
         arret,
     };
     std::fs::create_dir_all(cible)
         .and_then(|()| {
-            let de = disque::ouvrir_dossier(source, "", false)?;
-            let vers = disque::ouvrir_dossier(cible, "", false)?;
+            let de = disque::ouvrir_dossier(source, dossier, false)?;
+            let vers = disque::ouvrir_dossier(cible, dossier, true)?;
             c.dossier(&de, &vers, 0)?;
             Ok(c.empreinte.finish())
         })
@@ -117,12 +145,12 @@ pub(super) fn ouvrir(ici: &OwnedFd, nom: &CStr) -> io::Result<OwnedFd> {
     )?)
 }
 
-/// Un dossier que les outils refont.
-pub(super) fn refait(ici: &OwnedFd, nom: &CStr, s: &Stat) -> io::Result<bool> {
+/// Un dossier que les outils refont : l'un de `laisses`, ou un cache marqué.
+pub(super) fn refait(ici: &OwnedFd, nom: &CStr, s: &Stat, laisses: &[&str]) -> io::Result<bool> {
     if !est_dossier(s) {
         return Ok(false);
     }
-    if nom.to_str().is_ok_and(|n| REFAITS.contains(&n)) {
+    if nom.to_str().is_ok_and(|n| laisses.contains(&n)) {
         return Ok(true);
     }
     let marque = CString::new(MARQUE_CACHE).expect("sans zéro");
@@ -166,12 +194,12 @@ impl Copie<'_> {
         let voulues = entrees(de)?;
         let mut la = entrees(vers)?;
         for (nom, s) in &la {
-            if !voulues.contains_key(nom) && !refait(vers, nom, s)? {
+            if !voulues.contains_key(nom) && !refait(vers, nom, s, self.laisses)? {
                 effacer(vers, nom, s)?;
             }
         }
         for (nom, s) in &voulues {
-            if nom.to_str().is_ok_and(disque::est_en_cours) || refait(de, nom, s)? {
+            if nom.to_str().is_ok_and(disque::est_en_cours) || refait(de, nom, s, self.laisses)? {
                 continue;
             }
             (profondeur, nom).hash(&mut self.empreinte);
@@ -391,6 +419,42 @@ mod tests {
         fn figer(&self) -> u64 {
             self.essayer(BORNES).unwrap()
         }
+    }
+
+    #[test]
+    fn an_image_gets_its_folder_and_never_a_link_target() {
+        let b = Banc::neuf();
+        for f in [
+            "web/.next/x",
+            "web/.git/config",
+            "web/target/CACHEDIR.TAG",
+            "autre",
+        ] {
+            b.poser(&format!("de/{f}"), "x");
+        }
+        b.poser("dehors/web/garde", "g");
+        let p = b.d.path();
+        let copier = |vers: &str, dossier: &str| {
+            fs::create_dir_all(p.join(vers)).unwrap();
+            pour_une_image(
+                &p.join("de"),
+                &p.join(vers),
+                dossier,
+                &AtomicBool::new(false),
+            )
+        };
+        copier("c", "web").unwrap();
+        assert_eq!(b.lu("c/web/.next/x").unwrap(), "x");
+        for absent in ["web/.git", "web/target", "autre"] {
+            assert!(!p.join("c").join(absent).exists(), "{absent}");
+        }
+        // Un lien posé au milieu du chemin, d'un côté ou de l'autre.
+        symlink(p.join("dehors"), p.join("de/lien")).unwrap();
+        assert!(copier("c", "lien/web").is_err());
+        fs::create_dir(p.join("d")).unwrap();
+        symlink(p.join("dehors/web"), p.join("d/web")).unwrap();
+        assert!(copier("d", "web").is_err());
+        assert_eq!(b.lu("dehors/web/garde").unwrap(), "g");
     }
 
     #[test]

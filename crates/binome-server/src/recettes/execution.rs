@@ -388,7 +388,7 @@ async fn vivre(
     } else {
         GRACE
     };
-    fermer(&mut enfant, pid, grace, lancement.retirer.as_ref()).await;
+    fermer(&mut enfant, pid, grace, &lancement).await;
     for lecteur in lecteurs {
         let arreter = lecteur.abort_handle();
         if tokio::time::timeout(Duration::from_secs(2), lecteur)
@@ -415,10 +415,52 @@ fn trop(r: &Recette) -> String {
     }
 }
 
+/// Ce que Compose reçoit de l'environnement de Binome : de quoi se lancer et
+/// joindre le moteur de conteneurs. Il remplace des variables dans ce qu'il
+/// lit : le reste n'a pas à être à sa portée.
+fn sert_a_compose(nom: &str) -> bool {
+    const NOMS: [&str; 17] = [
+        "PATH",
+        "HOME",
+        "USER",
+        "LOGNAME",
+        "LANG",
+        "TMPDIR",
+        "XDG_RUNTIME_DIR",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_CACHE_HOME",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "SSH_AUTH_SOCK",
+        "REGISTRY_AUTH_FILE",
+        "PODMAN_COMPOSE_PROVIDER",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        // Le faux moteur des tests.
+        "BINOME_NODE",
+    ];
+    NOMS.contains(&nom)
+        || ["DOCKER_", "CONTAINER_", "CONTAINERS_"]
+            .iter()
+            .any(|d| nom.starts_with(d))
+        || ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY"]
+            .contains(&nom.to_ascii_uppercase().as_str())
+}
+
+/// Le programme, prêt à se lancer. `compose` : avec un environnement réduit.
+fn commande(c: &AcpCommand, compose: bool) -> Command {
+    let mut p = Command::new(&c.program);
+    if compose {
+        let gardees = std::env::vars_os();
+        p.env_clear()
+            .envs(gardees.filter(|(n, _)| n.to_str().is_some_and(sert_a_compose)));
+    }
+    p.args(&c.args).envs(c.env.iter().map(|(k, v)| (k, v)));
+    p
+}
+
 fn ouvrir(l: &Lancement) -> std::io::Result<Child> {
-    Command::new(&l.programme.program)
-        .args(&l.programme.args)
-        .envs(l.programme.env.iter().map(|(k, v)| (k, v)))
+    commande(&l.programme, l.compose)
         .current_dir(&l.dossier)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -462,23 +504,21 @@ async fn trop_long(room: &Weak<Room>, e: &Arc<Execution>) {
 }
 
 /// Arrête le programme et tout ce qu'il a lancé, puis retire son conteneur.
-async fn fermer(
-    enfant: &mut Child,
-    pid: Option<u32>,
-    grace: Duration,
-    retirer: Option<&AcpCommand>,
-) {
+async fn fermer(enfant: &mut Child, pid: Option<u32>, grace: Duration, l: &Lancement) {
     signaler(pid, rustix::process::Signal::TERM);
     let _ = tokio::time::timeout(grace, enfant.wait()).await;
     signaler(pid, rustix::process::Signal::KILL);
-    if let Some(c) = retirer {
-        retirer_conteneur(c).await;
+    if let Some(c) = &l.retirer {
+        jusqu_au_bout(commande(c, l.compose)).await;
     }
 }
 
 pub(crate) async fn retirer_conteneur(c: &AcpCommand) {
-    let retrait = Command::new(&c.program)
-        .args(&c.args)
+    jusqu_au_bout(commande(c, false)).await;
+}
+
+async fn jusqu_au_bout(mut retrait: Command) {
+    let retrait = retrait
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -525,6 +565,45 @@ fn suivre(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compose_only_gets_what_it_needs() {
+        for bon in [
+            "PATH",
+            "HOME",
+            "DOCKER_HOST",
+            "CONTAINERS_CONF",
+            "CONTAINER_HOST",
+            "https_proxy",
+            "NO_PROXY",
+        ] {
+            assert!(sert_a_compose(bon), "{bon}");
+        }
+        for non in [
+            "",
+            "ANTHROPIC_API_KEY",
+            "GITHUB_TOKEN",
+            "COMPOSE_FILE",
+            "COMPOSE_PROFILES",
+            "MON_PATH",
+            "path",
+        ] {
+            assert!(!sert_a_compose(non), "{non}");
+        }
+        let c = AcpCommand {
+            program: "x".into(),
+            args: vec!["a".into()],
+            env: vec![("CLE".into(), "v".into())],
+        };
+        let noms = |compose| -> Vec<String> {
+            let p = commande(&c, compose);
+            let env = p.as_std().get_envs();
+            env.map(|(n, _)| n.to_string_lossy().into_owned()).collect()
+        };
+        assert_eq!(noms(false), ["CLE"], "le reste s'hérite");
+        assert!(noms(true).iter().all(|n| n == "CLE" || sert_a_compose(n)));
+        assert!(noms(true).contains(&"PATH".to_string()));
+    }
 
     #[test]
     fn a_recipe_that_takes_too_long_says_what_was_expected() {

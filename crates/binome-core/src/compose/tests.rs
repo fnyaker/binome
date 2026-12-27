@@ -3,13 +3,14 @@ use super::*;
 fn chemin(c: &str) -> Result<String, String> {
     match c {
         "lien" => Err("mène hors du projet".into()),
-        "" => Ok("/p".into()),
-        c => Ok(format!("/p/{c}")),
+        "etrange" => Ok("a\u{1}HOME\u{2}".into()),
+        c => Ok(c.into()),
     }
 }
 
 fn texte(c: &str) -> Result<String, String> {
     match c {
+        "marque.env" => Ok("A=\u{1}HOME\u{2}".into()),
         "web/a.env" => Ok("A=1\nB='x y' \n".into()),
         _ => Err("n'existe pas".into()),
     }
@@ -50,6 +51,8 @@ fn cadre<'a>() -> Cadre<'a> {
         cpus: Some("2"),
         memoire: Some("512m"),
         securite: &["no-new-privileges:true"],
+        projet: ("/p", "b-projet-1"),
+        copie: "/c",
         passerelle: ("binome-recettes:1", "/tmp/s"),
         sockets: "/run/binome",
         montre: Some(("web", 80, "app.sock")),
@@ -69,10 +72,11 @@ fn a_plain_file_becomes_what_binome_runs() {
     assert_eq!(
         v["services"]["web"],
         json!({
-            "init": true, "build": { "context": "/p" }, "depends_on": ["db"],
+            "init": true, "build": { "context": "/c/" }, "depends_on": ["db"],
             "environment": { "CLE": "${CLE}", "PRIX": "5$$", "N": "3" },
             "volumes": [
-                { "type": "bind", "source": "/p/data", "target": "/data", "read_only": true },
+                { "type": "volume", "source": "binome-projet", "target": "/data", "read_only": true,
+                  "volume": { "subpath": "data", "nocopy": true } },
                 { "type": "volume", "source": "base", "target": "/var", "read_only": false }
             ],
             "container_name": "b-x-web", "labels": { "fr.binome.projet": "x" }, "restart": "no",
@@ -91,6 +95,11 @@ fn a_plain_file_becomes_what_binome_runs() {
     assert_eq!(p["volumes"][0]["source"], "/tmp/s");
     assert_eq!(v["networks"]["default"]["internal"], true);
     assert_eq!(v["volumes"]["base"]["labels"]["fr.binome.projet"], "x");
+    assert_eq!(
+        v["volumes"]["binome-projet"],
+        json!({ "name": "b-projet-1", "driver": "local",
+                "driver_opts": { "type": "none", "o": "bind", "device": "/p" } })
+    );
     // Aucun port n'est ouvert par le moteur de conteneurs.
     assert!(!v.to_string().contains("\"ports\""));
 
@@ -231,7 +240,7 @@ fn what_leaves_the_containers_is_refused_with_its_reason() {
                 assert!(e[0].ends_with('.'), "{e:?}");
             }
             // Une adresse n'est qu'un dossier du projet au nom étrange.
-            Ok(c) => assert_eq!(corps(&c)["build"]["context"], "/p/https:/x.y/z.git"),
+            Ok(c) => assert_eq!(corps(&c)["build"]["context"], "https:/x.y/z.git"),
         }
     }
     for (fichier, attendu) in [
@@ -303,6 +312,75 @@ fn what_leaves_the_containers_is_refused_with_its_reason() {
 }
 
 #[test]
+fn the_engine_never_gets_a_path_that_an_agent_could_change() {
+    let c = lire(
+        "services: { a: { build: { context: web, dockerfile: ../D }, volumes: ['.:/app', './src:/src', 'v:/v'] }, b: { image: x, volumes: ['.:/app:ro'] }, c: { build: . } }\nvolumes: { v: }",
+    )
+    .unwrap();
+    assert_eq!(c.partiels(), ["a"]);
+    assert_eq!(c.contextes(), [("web", Some("D")), ("", None)]);
+    let v = c.composition(&cadre());
+    let a = &v["services"]["a"];
+    assert_eq!(
+        a["build"],
+        json!({ "context": "/c/web", "dockerfile": "/c/D" })
+    );
+    assert_eq!(a["volumes"][0]["source"], "/p");
+    assert_eq!(a["volumes"][0]["type"], "bind");
+    assert_eq!(a["volumes"][1]["volume"]["subpath"], "src");
+    assert_eq!(a["volumes"][2]["source"], "v");
+    assert_eq!(v["services"]["b"]["volumes"][0]["source"], "/p");
+    // Le projet entier se monte sans le volume.
+    let c = web("volumes: ['.:/app']").unwrap();
+    assert!(c.partiels().is_empty() && c.contextes().is_empty());
+    assert!(c.composition(&cadre())["volumes"].get(PROJET).is_none());
+}
+
+#[test]
+fn a_file_cannot_write_the_mark_of_a_secret() {
+    for (texte, attendu) in [
+        (
+            r#"services: { a: { image: x, environment: { A: "\u0001HOME\u0002" } } }"#,
+            "caractère de contrôle",
+        ),
+        (
+            r#"services: { a: { image: x, environment: { A: "HOME\u0002" } } }"#,
+            "caractère de contrôle",
+        ),
+        (
+            r#"services: { a: { image: x, environment: { "\u0001A": b } } }"#,
+            "caractère de contrôle",
+        ),
+        (r#""x-\u0001": 1"#, "caractère de contrôle"),
+        (
+            "services: { a: { image: x, env_file: marque.env } }",
+            "« marque.env » contient un caractère de contrôle",
+        ),
+        (
+            "services: { a: { image: x, volumes: ['./etrange:/e'] } }",
+            "« ./etrange » a un nom",
+        ),
+        (
+            "services: { a: { image: x } }\nvolumes: { binome-projet: }",
+            "est pris par Binome",
+        ),
+    ] {
+        let e = lire(texte).unwrap_err();
+        assert_eq!(e.len(), 1, "{texte} : {e:?}");
+        assert!(e[0].contains(attendu), "{texte} : {e:?}");
+    }
+    let variables = BTreeMap::from([("A".to_string(), "\u{1}HOME\u{2}".to_string())]);
+    let monde = Monde {
+        variables: &variables,
+        secrets: &[],
+        chemin: &chemin,
+        texte: &texte,
+    };
+    let e = Compose::lire("c", "services: { a: { image: x } }", &monde).unwrap_err();
+    assert!(e[0].contains("caractère de contrôle"), "{e:?}");
+}
+
+#[test]
 fn an_exploding_file_is_refused() {
     let mut t = String::from("a0: &a0 [x, x, x, x, x, x, x, x, x]\n");
     for i in 1..12 {
@@ -349,7 +427,7 @@ fn a_list_is_read_and_written_like_a_text() {
     assert_eq!(corps(&c)["command"], json!(["8080", "5$$"]));
     assert_eq!(
         corps(&c)["volumes"],
-        json!([{ "type": "bind", "source": "/p/a", "target": "/x" }])
+        json!([{ "type": "bind", "source": "a", "target": "/x" }])
     );
 }
 
@@ -408,7 +486,7 @@ fn paths_start_from_the_file() {
     .unwrap();
     assert_eq!(
         corps(&c),
-        json!({ "build": { "context": "/p", "dockerfile": "/p/web/D", "args": { "A": "1" } },
+        json!({ "build": { "context": "", "dockerfile": "web/D", "args": { "A": "1" } },
                 "environment": { "A": "1", "B": "autre" } })
     );
     assert_eq!(c.notes, ["a : « tags » est laissé de côté."]);

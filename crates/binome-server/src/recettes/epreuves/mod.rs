@@ -4,7 +4,7 @@
 //! l'agent corrige ; bonne et testée, elle est prête à commiter.
 
 pub(crate) mod api;
-mod copie;
+pub(crate) mod copie;
 mod detection;
 mod qualite;
 mod releve;

@@ -47,6 +47,10 @@ pub(crate) struct Lancement {
     pub(crate) services: Option<Arc<EnMarche>>,
     /// Le dossier de ses sockets, effacé à la fin.
     pub(crate) prive: Option<tempfile::TempDir>,
+    /// Compose la lance : il ne voit pas tout l'environnement de Binome.
+    pub(crate) compose: bool,
+    /// La copie d'où se fabriquent ses images, effacée à la fin.
+    pub(crate) _copie: Option<tempfile::TempDir>,
 }
 
 /// Les ports donnés aux applications. Le système prend les siens plus haut
@@ -189,6 +193,8 @@ impl Chat {
             bureau,
             services: None,
             prive: None,
+            compose: false,
+            _copie: None,
         };
         let rate = |e: std::io::Error| format!("Conteneur de la recette : {e}.");
         let mut mots = programme(recette);

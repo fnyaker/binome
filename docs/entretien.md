@@ -25,7 +25,8 @@ recette, des tests ou un flux y est en marche, ou qu'un message y attend.
   trousseau ne répond pas, le projet reste.
 - Une image n'est jamais retirée de force : le moteur de conteneurs a le
   dernier mot.
-- Un appareil distant sans le droit « réglages » n'y a pas accès.
+- Un appareil distant sans le droit « réglages » n'y a pas accès, pas même pour
+  lire : les lignes nomment tous les projets.
 
 **API** : `GET /api/place`, `POST /api/place/nettoyer` `{ cle }` (409 : la ligne
 sert, ou n'est plus là).

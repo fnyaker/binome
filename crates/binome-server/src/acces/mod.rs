@@ -371,7 +371,8 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
         // Les dossiers du PC, pour en partager un.
         "/api/folders" => true,
         // Il dit ce que fait le PC, au-delà des projets.
-        r if r.starts_with("/api/journal-technique") => true,
+        "/api/diagnostic" => true,
+        r if r.starts_with("/api/journal-technique") || r.starts_with("/api/place") => true,
         "/api/projects/{id}" => methode == Method::DELETE,
         r => {
             !lecture
@@ -382,7 +383,6 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
                     "/api/projects/{id}/flux/{flux}/adresse",
                     "/api/secrets",
                     "/api/sauvegardes",
-                    "/api/place",
                     "/api/mises-a-jour",
                     "/api/voix/modeles",
                     "/api/voix/outils",
@@ -829,6 +829,8 @@ mod tests {
             (&del, "/api/secrets"),
             (&post, "/api/sauvegardes/{id}/{nom}/restaurer"),
             (&post, "/api/place/nettoyer"),
+            (&get, "/api/place"),
+            (&get, "/api/diagnostic"),
             (&get, "/api/journal-technique"),
             (&get, "/api/journal-technique/export"),
             (&del, "/api/journal-technique"),
@@ -854,7 +856,6 @@ mod tests {
         for (m, r) in [
             (&get, "/api/settings"),
             (&get, "/api/secrets"),
-            (&get, "/api/place"),
             (&get, "/api/projects/{id}/flux/{flux}/adresse"),
             (&post, "/api/projects/{id}/flux/{flux}/lancer"),
             (&get, "/api/projects"),

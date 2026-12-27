@@ -244,7 +244,10 @@ L'application vit sur sa propre origine,
 hasard à chaque démarrage du moteur. Elle a donc ses cookies et son stockage à
 elle, et ne voit ni Binome, ni les cartes, ni un autre aperçu. Le moteur relaie
 HTTP et WebSocket (le rechargement à chaud passe) ; en réseau filtré, le
-conteneur n'a pas de réseau et le relais entre par une socket Unix.
+conteneur n'a pas de réseau et le relais entre par une socket Unix. Le conteneur
+écrit dans le dossier de cette socket : le moteur l'ouvre sans suivre de lien et
+vérifie que c'en est une (`recettes/prise.rs`). L'écran d'une application et les
+ports des services passent par la même porte.
 
 Quand le réseau est en liste blanche, la page a les mêmes limites que la
 recette : une CSP et un en-tête `Connection-Allowlist` n'autorisent qu'elle-même
