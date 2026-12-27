@@ -103,12 +103,13 @@ impl Relecture {
         let version: VersionVector = version
             .iter()
             .map(|(&pair, &fin)| (pair, fin.min(tout.get(&pair).copied().unwrap_or(0))))
-            .filter(|&(_, fin)| fin > 0)
             .collect();
+        // Pile à la coupe, Loro rendrait l'état d'une écriture plus loin.
         let debut = self.doc.shallow_since_vv();
-        if debut
-            .iter()
-            .any(|(pair, &fin)| version.get(pair).copied().unwrap_or(0) < fin)
+        if (self.doc.is_shallow() && version == debut.to_vv())
+            || debut
+                .iter()
+                .any(|(pair, &fin)| version.get(pair).copied().unwrap_or(0) < fin)
         {
             return Err(CoreError::Refus(PERDU.into()));
         }
@@ -191,42 +192,41 @@ pub fn reprendre(doc: &LoroDoc, passe: &LoroDoc, canevas: &str) -> Result<Vec<St
     }
     let mut ids: BTreeSet<String> = ops::elements_of(passe, canevas).into_iter().collect();
     ids.extend(ops::elements_of(doc, canevas));
-    let mut changes = 0;
+    let mut change = false;
     for id in &ids {
-        match ops::element(passe, id) {
-            Err(_) => changes += retirer(doc, id)?,
+        let touche = match ops::element(passe, id) {
+            Err(_) => retirer(doc, id)?,
             Ok(alors) => {
                 let ou = string_of(&alors, "canvas").unwrap_or_default();
                 // Venu d'un canevas effacé depuis : il n'a nulle part où retourner.
-                if ops::canvas_name(doc, &ou).is_ok() {
-                    changes += remettre(doc, passe, id, &alors)?;
-                }
+                ops::canvas_name(doc, &ou).is_ok() && remettre(doc, passe, id, &alors)?
             }
+        };
+        if touche {
+            change = true;
         }
     }
-    if changes == 0 {
+    if !change {
         return Err(CoreError::Refus(DEJA.into()));
     }
     Ok(ops::elements_of(passe, canevas))
 }
 
-/// Remet un élément comme dans `passe` ; rend le nombre de changements.
-fn remettre(doc: &LoroDoc, passe: &LoroDoc, id: &str, alors: &LoroMap) -> Result<usize> {
-    let mut changes = 0;
+/// Remet un élément comme dans `passe` ; dit si quelque chose a changé.
+fn remettre(doc: &LoroDoc, passe: &LoroDoc, id: &str, alors: &LoroMap) -> Result<bool> {
     let la = match ops::element(doc, id) {
         Ok(e) => e,
-        Err(_) => {
-            changes += 1;
-            doc.get_map(schema::ELEMENTS)
-                .insert_container(id, LoroMap::new())?
-        }
+        Err(_) => doc
+            .get_map(schema::ELEMENTS)
+            .insert_container(id, LoroMap::new())?,
     };
-    changes += recopier(&la, alors, &ACCORDS)?;
+    // Un élément revenu a au moins son genre à reprendre.
+    let mut change = recopier(&la, alors, &ACCORDS)?;
     if let Some(cible) = string_of(alors, "target")
         && ops::canvas_name(doc, &cible).is_err()
         && let Ok(sous) = child_map(&passe.get_map(schema::CANVASES), &cible)
     {
-        changes += 1;
+        change = true;
         let neuf = doc
             .get_map(schema::CANVASES)
             .insert_container(&cible, LoroMap::new())?;
@@ -234,17 +234,17 @@ fn remettre(doc: &LoroDoc, passe: &LoroDoc, id: &str, alors: &LoroMap) -> Result
         for dedans in ops::elements_of(passe, &cible) {
             // Rangé ailleurs depuis : il y reste.
             if ops::element(doc, &dedans).is_err() {
-                changes += remettre(doc, passe, &dedans, &ops::element(passe, &dedans)?)?;
+                remettre(doc, passe, &dedans, &ops::element(passe, &dedans)?)?;
             }
         }
     }
-    Ok(changes)
+    Ok(change)
 }
 
 /// Rend `la` égale à `alors`, sans toucher à ce qui l'est déjà, ni aux clés
-/// `gardees` ; rend le nombre de changements.
-fn recopier(la: &LoroMap, alors: &LoroMap, gardees: &[&str]) -> Result<usize> {
-    let mut changes = 0;
+/// `gardees` ; dit si quelque chose a changé.
+fn recopier(la: &LoroMap, alors: &LoroMap, gardees: &[&str]) -> Result<bool> {
+    let mut change = false;
     let garde = |k: &str| gardees.contains(&k);
     let cles = |m: &LoroMap| -> Vec<String> {
         m.keys()
@@ -255,7 +255,7 @@ fn recopier(la: &LoroMap, alors: &LoroMap, gardees: &[&str]) -> Result<usize> {
     for k in cles(la) {
         if alors.get(&k).is_none() {
             la.delete(&k)?;
-            changes += 1;
+            change = true;
         }
     }
     for k in cles(alors) {
@@ -267,43 +267,45 @@ fn recopier(la: &LoroMap, alors: &LoroMap, gardees: &[&str]) -> Result<usize> {
                 let texte = match ici {
                     Some(ValueOrContainer::Container(Container::Text(t))) => t,
                     _ => {
-                        changes += 1;
+                        change = true;
                         la.insert_container(&k, LoroText::new())?
                     }
                 };
                 if texte.to_string() != voulu {
                     texte.delete(0, texte.len_unicode())?;
                     texte.insert(0, &voulu)?;
-                    changes += 1;
+                    change = true;
                 }
             }
             ValueOrContainer::Container(Container::Map(voulu)) => {
                 let dedans = match ici {
                     Some(ValueOrContainer::Container(Container::Map(m))) => m,
                     _ => {
-                        changes += 1;
+                        change = true;
                         la.insert_container(&k, LoroMap::new())?
                     }
                 };
-                changes += recopier(&dedans, &voulu, &[])?;
+                if recopier(&dedans, &voulu, &[])? {
+                    change = true;
+                }
             }
             voulu => {
                 let voulu = voulu.get_deep_value();
                 if ici.map(|v| v.get_deep_value()).as_ref() != Some(&voulu) {
                     la.insert(&k, voulu)?;
-                    changes += 1;
+                    change = true;
                 }
             }
         }
     }
-    Ok(changes)
+    Ok(change)
 }
 
 /// Retire un élément ; un portail emporte son sous-canevas et ce qu'il
-/// contient, comme quand l'humain l'efface. Rend 1, ou 0 s'il n'est plus là.
-fn retirer(doc: &LoroDoc, id: &str) -> Result<usize> {
+/// contient, comme quand l'humain l'efface. Dit s'il était là.
+fn retirer(doc: &LoroDoc, id: &str) -> Result<bool> {
     let Ok(e) = ops::element(doc, id) else {
-        return Ok(0);
+        return Ok(false);
     };
     let cible = string_of(&e, "target");
     ops::delete_element(doc, id)?;
@@ -313,7 +315,7 @@ fn retirer(doc: &LoroDoc, id: &str) -> Result<usize> {
             retirer(doc, &dedans)?;
         }
     }
-    Ok(1)
+    Ok(true)
 }
 
 fn for_each_element(doc: &LoroDoc, mut f: impl FnMut(&str, &LoroMap)) {
@@ -534,6 +536,37 @@ mod tests {
         r.aller(&garde).unwrap();
         assert_eq!(textes(r.doc(), ROOT_CANVAS), ["a", "b"]);
         assert_eq!(r.aller(&v1).unwrap_err().to_string(), PERDU);
+    }
+
+    #[test]
+    fn a_trimmed_history_starts_right_after_what_it_lost() {
+        let doc = projet(1);
+        let mut a = String::new();
+        // Un autre pair n'a écrit qu'avant la coupe.
+        let autre = LoroDoc::new();
+        autre.set_peer_id(2).unwrap();
+        autre
+            .import(&doc.export(ExportMode::Snapshot).unwrap())
+            .unwrap();
+        puis(&autre, |d| a = note(d, 0.0, "a"));
+        doc.import(&autre.export(ExportMode::all_updates()).unwrap())
+            .unwrap();
+        let bouger = |x: f64| {
+            puis(&doc, |d| {
+                ops::element(d, &a).unwrap().insert("x", x).unwrap();
+            })
+        };
+        let (avant, coupe) = (bouger(1.0), bouger(2.0));
+        let f = doc.oplog_frontiers();
+        let fin = bouger(3.0);
+        let court = doc.export(ExportMode::shallow_snapshot(&f)).unwrap();
+        let r = Relecture::new(&court).unwrap();
+        for (version, x) in [(&fin, 3.0), (&coupe, 2.0)] {
+            r.aller(version).unwrap();
+            assert_eq!(lire(r.doc(), &a).unwrap().x, x);
+        }
+        // Une seule écriture avant la coupe : déjà perdu, pas l'état d'après.
+        assert_eq!(r.aller(&avant).unwrap_err().to_string(), PERDU);
     }
 
     #[test]
