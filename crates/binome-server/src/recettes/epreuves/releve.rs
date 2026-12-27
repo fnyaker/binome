@@ -11,7 +11,7 @@ use binome_core::essais::{self, Releves, TAILLE_MAX};
 use binome_core::recettes::IGNORES;
 use rustix::fs::{FileType, Mode, OFlags};
 
-use super::copie::{SANS_SUIVRE, entrees, ouvrir, refait};
+use super::copie::{REFAITS, SANS_SUIVRE, entrees, ouvrir, refait};
 use crate::code::disque;
 
 const FICHIERS_MAX: usize = 20_000;
@@ -36,7 +36,7 @@ fn dossier(
         let Ok(n) = nom.to_str() else { continue };
         match disque::sorte(&s) {
             FileType::Directory if reste > 0 => {
-                if IGNORES.contains(&n) || refait(ici, &nom, &s)? {
+                if IGNORES.contains(&n) || refait(ici, &nom, &s, &REFAITS)? {
                     continue;
                 }
                 let dedans = ouvrir(ici, &nom)?;

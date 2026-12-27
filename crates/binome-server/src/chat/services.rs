@@ -15,6 +15,8 @@ use binome_store::reseau::{NetworkMode, Rules};
 use super::recettes::{Lancement, RECETTES};
 use super::{Chat, resources, runtime_choice};
 use crate::recettes::apercu::Cible;
+use crate::recettes::dossier_fabrique;
+use crate::recettes::montage;
 use crate::recettes::services::{EnMarche, Plan};
 
 /// Ce que Compose écrit va dans un journal, pas dans un terminal.
@@ -95,7 +97,9 @@ impl Chat {
             container::ensure_recettes_image(&moteur, recettes, effective.nested_podman, &etape)
                 .await?;
         let rate = |e: std::io::Error| format!("Services : {e}.");
+        montage::verifier(&plan.compose, &moteur, &programme, &debut).await?;
         plan.creer_les_dossiers().map_err(rate)?;
+        let copie = plan.copier(&dossier_fabrique(&inner.store)).await?;
         // Hors du projet : un agent ne peut pas changer le fichier vérifié.
         let prive = crate::reseau::socket_dir().map_err(rate)?;
         let sockets = prive.path().join("s");
@@ -103,6 +107,9 @@ impl Chat {
         let filtre = effective.network != NetworkMode::Unlimited;
         let limites = resources(&effective);
         let compose = nom_compose(&inner.project_id, nom);
+        let racine = plan.racine()?;
+        // Un volume garde son chemin : un projet déplacé en reçoit un autre.
+        let volume = format!("{compose}-projet-{:x}", container::fnv1a(racine.as_bytes()));
         // Podman et SELinux : comme pour les autres conteneurs de Binome.
         let securite = ["no-new-privileges:true", "label=disable"];
         let composition = plan.compose.composition(&Cadre {
@@ -112,6 +119,11 @@ impl Chat {
             cpus: limites.cpus.as_deref(),
             memoire: limites.memory.as_deref(),
             securite: &securite,
+            projet: (racine, &volume),
+            copie: copie
+                .as_ref()
+                .and_then(|c| c.path().to_str())
+                .unwrap_or_default(),
             passerelle: (&image, sockets.to_str().unwrap_or_default()),
             sockets: container::SOCKET_MOUNT,
             montre: plan
@@ -147,6 +159,8 @@ impl Chat {
                 bureau: false,
                 services: None,
                 prive: Some(prive),
+                compose: true,
+                _copie: copie,
             });
         }
         let (marche, pris) = EnMarche::ouvrir(moteur, compose.clone(), plan, &sockets).await;
@@ -171,6 +185,8 @@ impl Chat {
             bureau: false,
             services: Some(Arc::new(marche)),
             prive: Some(prive),
+            compose: true,
+            _copie: copie,
         })
     }
 }

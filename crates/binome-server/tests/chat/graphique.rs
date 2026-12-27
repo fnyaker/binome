@@ -331,6 +331,45 @@ async fn services_run_side_by_side_and_show_their_page() {
 }
 
 #[tokio::test]
+async fn services_get_the_project_but_none_of_its_paths() {
+    let e = conteneurs().await;
+    let copies = || {
+        let d = e.data.path().join(".conteneurs/fabrique");
+        std::fs::read_dir(d).map_or(0, |d| d.count())
+    };
+    e.ecrire_fichier("web/Dockerfile", "FROM x");
+    e.services("services: { site: { build: web, volumes: ['.:/app'] } }");
+    e.ok("a1", "deployer", json!({})).await;
+    let c: Value = serde_json::from_str(&e.faux("composition.json")).unwrap();
+    let site = &c["services"]["site"];
+    let projet = e.travail().canonicalize().unwrap();
+    assert_eq!(site["volumes"][0]["source"], projet.to_str().unwrap());
+    let contexte = std::path::PathBuf::from(site["build"]["context"].as_str().unwrap());
+    assert!(!contexte.starts_with(&projet), "{contexte:?}");
+    assert_eq!(
+        std::fs::read_to_string(contexte.join("Dockerfile")).unwrap(),
+        "FROM x"
+    );
+    assert_eq!(copies(), 1);
+    e.recettes_api("POST", "/services/arreter").await;
+    e.attendre_execution("arrêtés", etat("arretee")).await;
+    for _ in 0..100 {
+        if copies() == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(copies(), 0, "la copie part avec eux");
+    // Ce faux moteur ne dit pas sa version : il est trop vieux.
+    e.services("services: { site: { image: x, volumes: ['./web:/web'] } }");
+    let dit = e.ok("a1", "deployer", json!({})).await;
+    assert!(
+        dit.contains("partagent une partie du projet (site)"),
+        "{dit}"
+    );
+}
+
+#[tokio::test]
 async fn a_published_port_is_joined_from_the_pc_and_from_the_recipes() {
     let e = conteneurs().await;
     let occupe = TcpListener::bind("127.0.0.1:0").await.unwrap();

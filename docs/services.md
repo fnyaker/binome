@@ -32,6 +32,7 @@ sien, hors du projet, avec ce qu'il a compris. Une clé inconnue est refusée.
 | `network_mode: host`, `host-gateway`, un réseau ou un volume `external` | le réseau du PC, ou celui d'un autre |
 | un dossier hors du projet, même par un lien | un fichier du PC |
 | la socket de Podman ou de Docker | elle vaut un accès complet au PC |
+| un caractère de contrôle, même écrit `\u0001` | Binome s'en sert pour marquer la place d'un secret |
 | `extends`, `include`, `secrets`, `configs` | un autre fichier, que Binome ne vérifie pas |
 
 Toutes les raisons sont dites d'un coup, à l'humain comme à l'agent. `restart`,
@@ -39,6 +40,19 @@ Toutes les raisons sont dites d'un coup, à l'humain comme à l'agent. `restart`
 côté, et c'est dit. Une variable vient du fichier `.env` du projet ou du coffre,
 jamais du PC ; un secret ne peut pas entrer dans une image.
 
+- **Dossiers du projet** : un agent peut changer un dossier en lien à tout moment,
+  même après la vérification. Le moteur de conteneurs ne reçoit donc aucun
+  chemin du projet, sauf celui du projet entier. Une partie (`./src:/src`) se
+  monte par un sous-chemin du volume `<services>-projet-…`, d'où le moteur ne
+  laisse aucun lien sortir. Il faut Docker 26 ; Podman 6 avec docker-compose, ou
+  Podman 5.4 avec podman-compose 1.6. Plus vieux, Binome refuse et propose de
+  partager le projet entier (`.:/app`, avec `working_dir`).
+- **Images** : elles se fabriquent d'une copie privée du dossier (`context`),
+  sans `.git` ni caches marqués (`CACHEDIR.TAG`), 5 Go au plus. Elle s'efface à
+  l'arrêt des services.
+- **Environnement** : Compose ne reçoit que ce qu'il lui faut pour joindre le
+  moteur de conteneurs (`PATH`, `HOME`, `DOCKER_*`, proxy…) et les secrets du
+  projet, pas le reste de l'environnement de Binome.
 - **Accord** : quand un agent le demande, l'humain voit les services, leurs
   images et les ports, puis accepte. Un fichier inchangé dont les services
   tournent déjà ne se redemande pas, même si un Dockerfile a changé.
@@ -88,8 +102,10 @@ bout à bout.
 
 ## Limites
 
-- Essayé avec un faux moteur de conteneurs seulement, pas encore avec un vrai
-  Podman ni un vrai Docker.
+- Essayé à la main avec un vrai Docker 29 (fabrication, montages, remise à zéro).
+  Avec un vrai Podman, seulement le refus d'un moteur trop vieux (4.9).
+- Le volume qui mène au projet reste après l'arrêt, vide de données : l'effacer ne
+  touche pas aux fichiers.
 - Un volume sans nom n'est pas effacé avec les données d'essai.
 - Un port UDP ou une plage de ports est refusé.
 - 30 services au plus.
