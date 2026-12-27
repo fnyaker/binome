@@ -35,7 +35,8 @@ async function taper(page: Page, texte: string) {
 }
 
 test.beforeEach(({ page }) => regler(page, { containers: "auto", terminalPc: false }));
-test.afterEach(({ page }) => regler(page, { containers: "off", terminalPc: false }));
+// Au réglage de départ : les autres tests passent par le conteneur.
+test.afterEach(({ page }) => regler(page, { containers: "auto", terminalPc: false }));
 
 test("un terminal dans le conteneur du projet, qui survit au rechargement", async ({ page, context }, info) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -153,7 +154,12 @@ test.describe("au téléphone", () => {
     await expect(lignes(page)).toContainText("ici-42");
     await page.keyboard.type("sleep 60");
     await page.keyboard.press("Enter");
-    await page.getByRole("button", { name: "Interrompre" }).tap();
+    // Un Ctrl+C reçu avant que le shell ait lancé la commande se perd, comme dans
+    // tout terminal : on recommence, et l'invite rendue dit que c'est arrêté.
+    await expect(async () => {
+      await page.getByRole("button", { name: "Interrompre" }).tap();
+      await expect(lignes(page)).toContainText(/\^C[\s\S]*\$ /, { timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
     await page.getByRole("button", { name: "Haut" }).tap();
     await expect(lignes(page)).toContainText(/\^C[\s\S]*sleep 60/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

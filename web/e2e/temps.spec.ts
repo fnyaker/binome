@@ -86,13 +86,14 @@ test("la lecture avance jusqu'au bout, les changements des autres se comptent, �
   await projet(page, "Lecture");
   await histoire(page);
   await revoir(page);
-  await barre(page).getByRole("radio", { name: "×4" }).check();
   const max = await curseur(page).getAttribute("max");
   await curseur(page).focus();
   await page.keyboard.press("Home");
   await expect(curseur(page)).toHaveValue("0");
   await page.keyboard.press(" ");
   await expect(barre(page).getByRole("button", { name: "Mettre en pause" })).toBeVisible();
+  // Plus vite, une fois vu qu'elle tourne : elle finirait avant qu'on regarde.
+  await barre(page).getByRole("radio", { name: "×4" }).check();
   await expect(curseur(page)).toHaveValue(max!, { timeout: 10_000 });
   await expect(barre(page).getByRole("button", { name: "Lire" })).toBeVisible();
 

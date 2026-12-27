@@ -209,7 +209,9 @@ test("au pouce, la fenêtre et les services tiennent dans l'écran", async ({ pa
   await p.carte.getByRole("button", { name: "Lancer l'application" }).click();
   await expect(etat(p.carte)).toHaveText("En marche");
   const { defaultBrowserType: _, ...telephone } = devices["iPhone 13"];
-  const contexte = await browser.newContext({ ...telephone, viewport: { width: 390, height: 844 }, colorScheme: colorScheme!, baseURL: baseURL! });
+  // Densité 1 : l'émulation n'applique pas toujours les autres à un cadre d'une
+  // autre origine, qui se dessine alors au tiers et fait viser à côté.
+  const contexte = await browser.newContext({ ...telephone, viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, colorScheme: colorScheme!, baseURL: baseURL! });
   const pouce = await contexte.newPage();
   await pouce.goto("/#token=e2e");
   await pouce.getByRole("button", { name: /Pouce graphique/ }).first().tap();

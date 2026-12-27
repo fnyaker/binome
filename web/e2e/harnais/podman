@@ -36,8 +36,14 @@ case "$1" in
   compose) shift; exec "$BINOME_NODE" "$(dirname "$0")/faux-compose.mjs" "$d" "$@" ;;
   logs) echo "journal de $4"; echo "attention" >&2; exit 0 ;;
   volume)
-    [ "$2" = rm ] && { rm -f "$d/volumes"; exit 0; }
-    cat "$d/volumes" 2>/dev/null; exit 0 ;;
+    # `rm -f <noms>` retire ceux-là ; `ls` filtre par le nom, comme un vrai moteur.
+    if [ "$2" = rm ]; then
+      shift 3
+      for v in "$@"; do sed "/^$v\$/d" "$d/volumes" > "$d/volumes.reste"; mv "$d/volumes.reste" "$d/volumes"; done
+      exit 0
+    fi
+    for a in "$@"; do case "$a" in name=*) nom="${a#name=}" ;; esac; done
+    grep -- "$nom" "$d/volumes" 2>/dev/null; exit 0 ;;
   info) echo 5.0-faux; exit 0 ;;
 esac
 [ "$1" = run ] || exit 64

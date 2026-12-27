@@ -56,6 +56,8 @@ test("un raccourci se change, un conflit se dit, et tout revient à l'origine", 
   await fenetre.getByLabel("Chercher et agir", { exact: true }).press("Control+Alt+p");
   await fenetre.getByLabel("Annuler", { exact: true }).press("Alt+u");
   await expect(fenetre.getByLabel("Annuler", { exact: true })).toHaveValue("Alt+U");
+  // Les touches servent dès que le moteur les a gardées.
+  await expect(fenetre.getByText("Enregistré automatiquement.")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(fenetre).toHaveCount(0);
 

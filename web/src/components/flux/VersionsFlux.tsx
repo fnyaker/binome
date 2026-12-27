@@ -3,15 +3,16 @@
 
 import { For, Show, createEffect, createResource, createSignal, on, onCleanup } from "solid-js";
 
-import { api, type VersionVue } from "../../api";
+import { api, type VersionFlux, type VersionVue } from "../../api";
 import type { Flux } from "../../flux/modele";
 import { majuscule } from "../../heritage";
 import { ilYA } from "../../quand";
 import type { ProjectSync } from "../../sync";
 import { TetePanneau } from "./PanneauEtape";
 
-/** Le temps que la salle range ce qui vient de changer. */
-const RANGER_MS = 500;
+/** Le temps que la salle range ce qui vient de changer ; plus long sur un PC
+ * chargé, d'où deux relectures de plus. */
+const RANGER_MS = [500, 2000, 5000];
 
 export default function VersionsFlux(props: {
   sync: ProjectSync;
@@ -23,7 +24,11 @@ export default function VersionsFlux(props: {
   onFermer: () => void;
 }) {
   const projet = props.sync.projectId;
-  const [liste, { refetch }] = createResource(() => api.flux.versions(projet, props.flux).catch((e: Error) => (setErreur(e.message), [])));
+  // Relue pareille, elle reste la même : ses lignes gardent le focus.
+  const [liste, { refetch }] = createResource<VersionFlux[]>(async (_, { value }) => {
+    const lue = await api.flux.versions(projet, props.flux).catch((e: Error) => (setErreur(e.message), []));
+    return JSON.stringify(lue) === JSON.stringify(value) ? value! : lue;
+  });
   const [vue, setVue] = createSignal<VersionVue | null>(null);
   const [erreur, setErreur] = createSignal<string | null>(null);
   const agir = async (f: () => Promise<unknown>) => {
@@ -44,14 +49,14 @@ export default function VersionsFlux(props: {
     on(
       () => props.contenu,
       () => {
-        const t = setTimeout(() => {
-          void refetch();
+        // Au montage aussi : le flux a pu changer juste avant.
+        const comparer = () => {
           const n = vue()?.version.n;
           if (n) void agir(async () => montrer(await api.flux.version(projet, props.flux, n)));
-        }, RANGER_MS);
-        onCleanup(() => clearTimeout(t));
+        };
+        const attentes = RANGER_MS.map((ms) => setTimeout(() => (void refetch(), comparer()), ms));
+        onCleanup(() => attentes.forEach(clearTimeout));
       },
-      { defer: true },
     ),
   );
   onCleanup(() => props.onVoir(null));

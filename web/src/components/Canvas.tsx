@@ -685,16 +685,27 @@ export default function Canvas(props: {
     if (!doigt()) liaisonDe(sync).chercherDans(selected());
   };
   /** La carte Flux de ce canevas ; sans elle, on en pose une. */
+  let poseFlux = false;
   const ouvrirFlux = async () => {
     const id = ids().find((x) => estCarteFlux(st.elements[x]));
     if (id) {
       select(id);
       return amener([st.elements[id]]);
     }
-    const m = (modeles.latest ?? []).find((x) => x.id === "flux");
-    await (m ? poserModele(m) : Promise.reject(new Error("modèle introuvable"))).catch((e: Error) =>
-      setAvisDepot(`La carte Flux ne s'est pas posée : ${e.message}`),
-    );
+    // Le temps qu'elle arrive, un second clic n'en pose pas une autre.
+    if (poseFlux) return;
+    poseFlux = true;
+    try {
+      // Juste après l'ouverture du projet, la liste des modèles est encore en route.
+      if (!livre("flux")) await relireModeles();
+      const m = livre("flux");
+      if (!m) throw new Error("modèle introuvable");
+      await poserModele(m);
+    } catch (e) {
+      setAvisDepot(`La carte Flux ne s'est pas posée : ${(e as Error).message}`);
+    } finally {
+      poseFlux = false;
+    }
   };
   const reseauDuCanevas = () => st.canvases[props.canvasId]?.cardNetwork ?? "";
   const reseauEffectif = () => modeCanevas(st.canvases, props.canvasId, props.reseauDefaut);
