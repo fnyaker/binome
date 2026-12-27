@@ -289,6 +289,9 @@ async fn what_the_browser_never_opens() {
         )
         .await;
     assert!(rate.contains("ne s'ouvre pas"), "{rate}");
+    // Relue, elle se dit fermée, sans rien d'autre à lire.
+    let lue = e.ok("a1", "lire_page", json!({})).await;
+    assert_eq!(lue, "http://autre.invalid/ ne s'est pas ouverte.");
     let ((_, erreur), carte) = ouvrir(&e, &mut c, "http://192.168.1.1/", NON).await;
     assert!(erreur && carte.contains("192.168.1.1"), "{carte}");
     // Coupé : le navigateur ouvert se ferme aussi.

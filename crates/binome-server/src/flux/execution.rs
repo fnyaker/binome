@@ -197,6 +197,19 @@ impl Recit {
         json!(r)
     }
 
+    /// Des étapes attendent l'humain, et aucune autre ne tourne.
+    fn suspendu(&self) -> bool {
+        let mut attend = false;
+        for e in self.etapes.values() {
+            match e.etat {
+                EtatEtape::EnCours => return false,
+                EtatEtape::Humain | EtatEtape::Pause => attend = true,
+                EtatEtape::Finie | EtatEtape::Echouee | EtatEtape::Arretee => {}
+            }
+        }
+        attend
+    }
+
     /// Ferme l'exécution et ce qui y tournait encore.
     pub(crate) fn fermer(&mut self, etat: Etat, duree: Option<f64>) {
         self.etat = etat;
@@ -393,14 +406,7 @@ impl Execution {
     /// Tout ce qui tourne attend l'humain : le temps ne compte pas, et la
     /// place est à prendre.
     pub(super) fn suspendue(&self) -> bool {
-        let r = self.recit.lock().unwrap();
-        let attend = |e: &Etape| matches!(e.etat, EtatEtape::Humain | EtatEtape::Pause);
-        let mut cours = r
-            .etapes
-            .values()
-            .filter(|e| e.etat == EtatEtape::EnCours || attend(e))
-            .peekable();
-        cours.peek().is_some() && cours.all(attend)
+        self.recit.lock().unwrap().suspendu()
     }
 
     /// L'étape est prête ; elle partira quand l'humain le dira.
@@ -947,6 +953,44 @@ mod tests {
         let long = long.as_str().unwrap();
         assert!(long.ends_with(&format!("(coupé : {} octets en tout)", 2 * VALEUR_MAX)));
         assert!(long.len() < VALEUR_MAX + 60);
+    }
+
+    #[test]
+    fn a_run_is_suspended_when_only_the_human_can_move_it() {
+        let suspendu = |etats: &[&str]| {
+            let etapes: Map<String, Value> = etats
+                .iter()
+                .enumerate()
+                .map(|(i, e)| {
+                    let etape = json!({ "etat": e, "fois": 1, "passages": [] });
+                    (i.to_string(), etape)
+                })
+                .collect();
+            let r: Recit = serde_json::from_value(json!({
+                "id": "e", "flux": "f", "nom": "F", "etat": "en-cours", "debut": "d",
+                "origine": { "genre": "main" }, "entree": {}, "definition": {},
+                "etapes": etapes,
+            }))
+            .unwrap();
+            r.suspendu()
+        };
+        for oui in [
+            &["humain"][..],
+            &["pause"],
+            &["finie", "pause", "echouee"],
+            &["humain", "pause"],
+        ] {
+            assert!(suspendu(oui), "{oui:?}");
+        }
+        for non in [
+            &[][..],
+            &["finie"],
+            &["en-cours"],
+            &["pause", "en-cours"],
+            &["en-cours", "humain"],
+        ] {
+            assert!(!suspendu(non), "{non:?}");
+        }
     }
 
     #[test]

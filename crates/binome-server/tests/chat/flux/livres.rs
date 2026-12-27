@@ -153,6 +153,24 @@ async fn a_recipe_step_runs_what_exists_and_stops_what_it_leaves() {
     e.recette_ou("long", "arretee").await;
 }
 
+#[tokio::test]
+async fn a_server_changed_while_it_starts_is_awaited_and_stays() {
+    let e = env(two_agents()).await;
+    e.application("lente");
+    let f = e.flux(recette("montrer"));
+    let x = e.lancer(&f, json!({})).await;
+    e.attendre_lente().await;
+    e.ecrire_fichier("version.txt", "2");
+    let r = e.fini(&x).await;
+    assert_eq!(r["etat"], "reussie", "{r}");
+    let dit = r["sortie"].as_str().unwrap();
+    assert!(dit.starts_with("« montrer » répond"), "{dit}");
+    // L'étape finie, l'application reste à regarder.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let t = e.flux_api("GET", "recettes", Value::Null).await.1;
+    assert_eq!(t["executions"][0]["etat"], "prete", "{t}");
+}
+
 impl Env {
     async fn recette_ou(&self, nom: &str, etat: &str) {
         for _ in 0..200 {

@@ -204,7 +204,7 @@ impl Avancee {
     /// L'étape `n` doit partir avec `entree`, telle qu'on la garde.
     pub(super) fn geste(&mut self, r: Option<&Rejeu>, n: &Noeud, entree: &Value) -> Geste {
         let fois = self.fois.entry(n.id.clone()).or_default();
-        *fois += 1;
+        *fois = fois.saturating_add(1);
         let Some(r) = r else {
             return Geste::Executer;
         };
@@ -398,6 +398,44 @@ mod tests {
         n.params.remove("entree");
         assert_eq!(essai(&n, "oui"), rendu);
         assert_eq!(essai(&n, "non"), Geste::Demander);
+    }
+
+    #[test]
+    fn a_failure_that_the_flow_expects_is_kept_like_a_result() {
+        let mut rate = passage(json!({}), Value::Null);
+        rate["erreur"] = json!("non");
+        let r = recit(json!({
+            "a": { "etat": "echouee", "fois": 1, "passages": [rate] },
+            "c": finie(vec![passage(json!({}), json!(3))], 1),
+        }));
+        let contexte = |f: &Flux| {
+            let r = Rejeu::nouveau(&r, f, Some("c"), false).unwrap();
+            Value::Object(r.contexte(f))
+        };
+        let mut prevu = flux();
+        let lien = prevu.liens.iter_mut().find(|l| l.de == "a").unwrap();
+        lien.sortie = ERREUR.into();
+        assert_eq!(contexte(&prevu), json!({ "avis": { "erreur": "non" } }));
+        // Sans branche « erreur », rien n'en est gardé.
+        assert_eq!(contexte(&flux()), json!({}));
+    }
+
+    #[test]
+    fn a_step_that_became_another_kind_starts_afresh() {
+        let entree = json!({ "consigne": "lis" });
+        let r = recit(json!({ "a": finie(vec![passage(entree.clone(), json!("oui"))], 1) }));
+        let mut change = flux();
+        let a = change.noeuds.iter_mut().find(|n| n.id == "a").unwrap();
+        a.sorte = Sorte::Script;
+        for (f, attendu) in [
+            (flux(), Geste::Rendre(Ok(("sortie".into(), json!("oui"))))),
+            (change, Geste::Executer),
+        ] {
+            let rejeu = Rejeu::nouveau(&r, &f, None, false).unwrap();
+            let n = f.noeud("a").unwrap();
+            let geste = Avancee::default().geste(Some(&rejeu), n, &entree);
+            assert_eq!(geste, attendu);
+        }
     }
 
     #[test]

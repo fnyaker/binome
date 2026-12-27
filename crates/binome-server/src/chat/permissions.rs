@@ -278,7 +278,7 @@ impl Inner {
         })
     }
 
-    fn nom_agent(&self, agent_id: &str) -> String {
+    pub(super) fn nom_agent(&self, agent_id: &str) -> String {
         self.store
             .project(&self.project_id)
             .ok()

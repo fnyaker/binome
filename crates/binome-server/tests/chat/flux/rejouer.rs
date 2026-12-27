@@ -59,7 +59,9 @@ async fn a_run_is_played_again_without_acting_twice() {
             resultat("{{ un.sortie }}, {{ deux.sortie }}"),
         ],
     ));
-    let premiere = e.lancer(&f, json!({ "quoi": "eau" })).await;
+    // Ce qui l'a lancée ne se dicte pas.
+    let entree = json!({ "quoi": "eau", "declencheur": "apres_commit" });
+    let premiere = e.lancer(&f, entree).await;
     let r = e.fini(&premiere).await;
     assert_eq!(r["sortie"], "eau main, deux", "{r}");
 
@@ -85,6 +87,15 @@ async fn a_run_is_played_again_without_acting_twice() {
     assert_eq!(r2["rejoue"]["depuis"], deux);
     assert_eq!(passage(&r2, "Un")["repris"], true);
     assert_eq!((e.passages("un"), e.passages("deux")), (2, 3));
+
+    // Refaite pas à pas, elle attend avant chaque étape.
+    let x = e
+        .rejouer(&premiere, json!({ "effets": true, "pas": true }))
+        .await;
+    e.en_pause(&x, "Un").await;
+    assert_eq!(e.passages("un"), 2);
+    assert_eq!(e.avancer(&x, json!({ "tout": true })).await, 204);
+    assert_eq!(e.fini(&x).await["sortie"], r["sortie"]);
 
     let (statut, dit) = e.relancer(&premiere, json!({ "depuis": "x" })).await;
     assert_eq!(

@@ -420,6 +420,19 @@ async fn two_observations_wait_apart_and_a_removed_one_leaves_no_point() {
         text.starts_with(&format!("Tu observes le portail {portal} (observation ")),
         "{text}"
     );
+    // Un cadre aussi.
+    let cadre = second_word(&e.ok("a1", "creer_cadre", json!({ "titre": "Idées" })).await);
+    let text = e
+        .ok(
+            "a1",
+            "observer_element",
+            json!({ "id": cadre, "action": "notifier" }),
+        )
+        .await;
+    assert!(
+        text.starts_with(&format!("Tu observes le cadre {cadre} (observation ")),
+        "{text}"
+    );
 }
 
 #[tokio::test]

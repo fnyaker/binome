@@ -181,13 +181,19 @@ mod tests {
             ["le faire tourner dans un conteneur (« Conteneurs »)"]
         );
         // Une fois en conteneur, ces réglages compteraient : ils sont dits aussi.
-        let e = effectif(|o| {
-            o.network = Some(NetworkMode::Unlimited);
-            sans_demander(o);
-        });
-        let dit = juger("a", &e, &r).unwrap();
-        assert_eq!(dit.gestes.len(), 3);
-        assert!(dit.constat.ends_with("sans conteneur."), "{}", dit.constat);
+        for change in [
+            |o: &mut Overrides| o.network = Some(NetworkMode::Unlimited),
+            |o: &mut Overrides| o.network = Some(NetworkMode::Blocklist),
+        ] {
+            let mut o = Overrides::default();
+            change(&mut o);
+            sans_demander(&mut o);
+            let e = Settings::default().effective(&o, None);
+            let dit = juger("a", &e, &r).unwrap();
+            assert_eq!(dit.gestes.len(), 3);
+            let libre = "Réseau libre : il tourne sur le PC, sans conteneur.";
+            assert!(dit.constat.ends_with(libre), "{}", dit.constat);
+        }
     }
 
     #[test]
