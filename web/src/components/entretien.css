@@ -1,0 +1,7 @@
+/* L'entretien : la place sur le disque, les mises à jour (docs/entretien.md). */
+.entretien-tete { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); }
+.entretien-tete p { flex: 1 1 240px; margin: 0; font-weight: 600; }
+.liste-projets .place-aide { color: var(--text-dim); font-size: var(--size-13); }
+.place-perte { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin: 0; padding: var(--space-12); border-radius: var(--radius-cover); background: var(--glass-1); }
+.place-perte p { flex: 1 1 100%; margin: 0; overflow-wrap: anywhere; }
+.liste-sauvegardes .element-texte > span { overflow-wrap: anywhere; }

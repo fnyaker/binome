@@ -195,6 +195,14 @@ impl Chat {
             .is_some_and(|rt| rt.running || !rt.pending.is_empty())
     }
 
+    /// Un agent du projet travaille-t-il, ou a-t-il des messages en attente ?
+    pub(crate) fn quelqu_un_travaille(&self) -> bool {
+        let st = self.inner.state.lock().unwrap();
+        st.agents
+            .values()
+            .any(|rt| rt.running || !rt.pending.is_empty())
+    }
+
     /// Le débit du bus des cartes (événements par seconde) d'un agent, ou du
     /// projet pour une carte de l'humain (réglage à trois niveaux).
     pub(crate) fn bus_rate(&self, agent_id: Option<&str>) -> u32 {

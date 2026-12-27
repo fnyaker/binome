@@ -565,6 +565,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "time",
+ "walkdir",
  "zbus-secret-service-keyring-store",
 ]
 

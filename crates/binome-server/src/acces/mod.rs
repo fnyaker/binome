@@ -348,6 +348,7 @@ pub(crate) fn interdit(methode: &Method, route: &str, reglages: bool) -> Option<
                     "/api/projects/{id}/flux/{flux}/adresse",
                     "/api/secrets",
                     "/api/sauvegardes",
+                    "/api/place",
                     "/api/voix/modeles",
                     "/api/voix/outils",
                     // Un projet, des rôles venus d'ailleurs.
@@ -756,6 +757,7 @@ mod tests {
             (&put, "/api/secrets"),
             (&del, "/api/secrets"),
             (&post, "/api/sauvegardes/{id}/{nom}/restaurer"),
+            (&post, "/api/place/nettoyer"),
             (&post, "/api/voix/modeles/{id}"),
             (&post, "/api/voix/outils/{id}/basculer"),
             (&post, "/api/importer"),
@@ -771,6 +773,7 @@ mod tests {
         for (m, r) in [
             (&get, "/api/settings"),
             (&get, "/api/secrets"),
+            (&get, "/api/place"),
             (&get, "/api/projects/{id}/flux/{flux}/adresse"),
             (&post, "/api/projects/{id}/flux/{flux}/lancer"),
             (&get, "/api/projects"),

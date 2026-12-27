@@ -607,6 +607,36 @@ export interface CodeAcces {
   secondes: number;
 }
 
+/** Une chose que Binome garde sur le disque (docs/entretien.md § 1). */
+export interface LignePlace {
+  cle: string;
+  nom: string;
+  detail?: string;
+  octets: number;
+  /** Ce que son nettoyage rend. */
+  rendus: number;
+  /** Ce qui sera perdu. */
+  perte: string;
+  /** Pourquoi elle ne se nettoie pas en ce moment. */
+  sert?: string;
+}
+
+export interface PostePlace {
+  cle: "images" | "modeles" | "compilations" | "corbeille" | "sauvegardes" | "versions";
+  nom: string;
+  aide: string;
+  octets: number;
+  lignes: LignePlace[];
+  erreurs?: string[];
+}
+
+export interface Place {
+  /** Du disque des projets ; `null` : le PC ne l'a pas dit. */
+  libre: number | null;
+  taille: number | null;
+  postes: PostePlace[];
+}
+
 /** Une sauvegarde d'un projet (docs/sauvegardes.md). */
 export interface Sauvegarde {
   nom: string;
@@ -1298,6 +1328,8 @@ export const api = {
     call<{ agent: string }>(`/api/projects/${id}/handoffs/${passation}/repartir`, { method: "POST", body: JSON.stringify({ nouveau }) }),
   deleteProject: (id: string, confirm: string) =>
     call<void>(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }),
+  place: () => call<Place>("/api/place"),
+  nettoyer: (cle: string) => call<{ rendus: number }>("/api/place/nettoyer", { method: "POST", body: JSON.stringify({ cle }) }),
   sauvegardes: () => call<{ dossier: string; projets: ProjetSauvegarde[] }>("/api/sauvegardes"),
   sauvegarder: (id: string) => call<Sauvegarde>(`/api/projects/${id}/sauvegardes`, { method: "POST" }),
   restaurer: (id: string, nom: string) =>

@@ -16,6 +16,7 @@
 //! - `GET  /api/notifications`          — ce qui attend et ce qui a échoué dans les projets ouverts (voir `docs/notifications.md`)
 //! - `GET  /api/projects/{id}/resume`    — `?depuis=&moi=&nom=` : la même chose, ce qui a changé et des chiffres
 //! - `GET  /api/diagnostic`             — ce qui marche et ce qui manque sur le PC (voir `docs/diagnostic.md`)
+//! - `GET  /api/place`, `POST /api/place/nettoyer` — ce que Binome prend sur le disque (voir `docs/entretien.md`)
 //! - `GET  /api/network-lists`            — listes toutes faites du réseau des conteneurs
 //! - `GET|PUT|DELETE /api/secrets`        — coffre de secrets (noms seulement en lecture)
 //! - `GET  /api/projects/{id}/audit`      — journal d'audit filtré (`agent`, `kind`, `q`, `before`, `limit`)
@@ -56,6 +57,7 @@ mod depot;
 mod diagnostic;
 mod documents;
 mod echange;
+mod entretien;
 mod fichiers;
 mod flux;
 mod images;
@@ -790,6 +792,7 @@ pub fn router(state: AppState) -> Router {
         .merge(depot::api::routes())
         .merge(echange::routes())
         .merge(diagnostic::routes())
+        .merge(entretien::routes())
         .merge(resume::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
         .route("/ws/voix/{id}", get(conversation::ouvrir))

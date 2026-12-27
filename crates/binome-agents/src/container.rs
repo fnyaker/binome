@@ -324,7 +324,8 @@ pub fn documents_containerfile() -> String {
     )
 }
 
-fn documents_tag() -> String {
+/// Le nom de l'image des documents.
+pub fn documents_tag() -> String {
     tag_of("documents", &documents_containerfile())
 }
 
@@ -909,7 +910,7 @@ pub fn list_command(runtime: &Runtime, project: Option<&str>) -> AcpCommand {
 }
 
 /// Lance une commande du moteur et rend sa sortie, ou une erreur qui la nomme.
-async fn engine_output(command: &AcpCommand) -> Result<String, String> {
+pub(crate) async fn engine_output(command: &AcpCommand) -> Result<String, String> {
     let mut child = Command::new(&command.program);
     child
         .args(&command.args)

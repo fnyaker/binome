@@ -36,6 +36,7 @@ const TRACES = {
   dossier: "M3 6h6l2 3h10v10H3z",
   ecran: "M3 5h18v12H3zM8 21h8M12 17v4",
   epingle: "M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6",
+  entretien: "M20 6.5a5 5 0 0 1-6.6 5.6L7 18.5A2.1 2.1 0 0 1 4 15.5l6.4-6.4A5 5 0 0 1 16 2.7l-2.8 2.8.6 3 3 .6z",
   envoyer: "M12 20V4M5 11l7-7 7 7",
   tournoi: "M8 4h8v5a4 4 0 0 1-8 0zM8 5H5v1a3 3 0 0 0 3 3M16 5h3v1a3 3 0 0 1-3 3M12 13v4M8 20h8M12 17v3",
   equipe: "M12 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 9v5M6 14h12M6 14v2M18 14v2M6 16a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM18 16a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",

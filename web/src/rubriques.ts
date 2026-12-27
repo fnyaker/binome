@@ -202,6 +202,14 @@ const APPLICATION: Rubrique[] = [
     ],
   },
   {
+    id: "entretien",
+    nom: "Entretien",
+    icone: "entretien",
+    reglages: [
+      { nom: "Place sur le disque", mots: "nettoyer libérer espace vider corbeille images conteneurs modèles compilations sauvegardes versions ménage plein" },
+    ],
+  },
+  {
     id: "diagnostic",
     nom: "Diagnostic",
     icone: "recherche",

@@ -431,3 +431,49 @@ async fn the_backup_folder_is_checked_and_never_shared() {
         )
     );
 }
+
+#[tokio::test]
+async fn old_automatic_backups_go_and_the_last_one_stays() {
+    let b = Banc::new().await;
+    let id = b.state.store().create_project("Pont").unwrap().id;
+    b.note(&id, "un");
+    let chemin = format!("/api/projects/{id}/sauvegardes");
+    b.api(Method::POST, &chemin, None).await;
+    b.note(&id, "deux");
+    b.dues(30);
+    b.note(&id, "trois");
+    b.dues(60);
+    assert_eq!(b.raisons(&id).len(), 3);
+    let ligne = async || {
+        let (statut, v) = b.api(Method::GET, "/api/place", None).await;
+        assert_eq!(statut, 200, "{v}");
+        let postes = v["postes"].as_array().unwrap().clone();
+        let p = postes.into_iter().find(|p| p["cle"] == "sauvegardes");
+        p.unwrap()["lignes"][0].clone()
+    };
+    let l = ligne().await;
+    assert_eq!(
+        (&l["nom"], &l["detail"]),
+        (&json!("Pont"), &json!("3 sauvegardes"))
+    );
+    let perte = l["perte"].as_str().unwrap();
+    assert!(
+        perte.starts_with("1 ancienne sauvegarde automatique.")
+            && perte.contains("2 copies restent"),
+        "{perte}"
+    );
+    let corps = json!({ "cle": format!("sauvegardes:{id}") });
+    let (statut, fait) = b
+        .api(Method::POST, "/api/place/nettoyer", Some(corps.clone()))
+        .await;
+    assert_eq!((statut, &fait["rendus"]), (200, &l["rendus"]));
+    assert_eq!(b.raisons(&id), [Raison::Automatique, Raison::Manuelle]);
+    assert!(ligne().await["sert"].is_string());
+    let (statut, _) = b
+        .api(Method::POST, "/api/place/nettoyer", Some(corps))
+        .await;
+    assert_eq!(statut, 409);
+    // Le projet supprimé, ses copies disent de qui elles étaient.
+    b.state.store().trash_project(&id).unwrap();
+    assert_eq!(ligne().await["nom"], "Pont (supprimé)");
+}

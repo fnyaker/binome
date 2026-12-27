@@ -47,6 +47,7 @@ pub mod modeles;
 mod moments;
 pub mod passations;
 pub mod permissions;
+pub mod poids;
 pub mod projets;
 pub mod qualite;
 pub mod reseau;
@@ -370,6 +371,46 @@ impl Store {
         Ok(purged)
     }
 
+    /// Les projets de la corbeille, le plus récemment supprimé d'abord.
+    pub fn corbeille(&self) -> Vec<Jete> {
+        let entrees = fs::read_dir(self.root.join(TRASH_DIR)).into_iter();
+        let mut out: Vec<Jete> = entrees
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .filter_map(|e| {
+                let (chemin, dossier) = (e.path(), e.file_name().into_string().ok()?);
+                let raw = fs::read(chemin.join(INDEX_FILE)).ok();
+                let info = raw.and_then(|r| format::lire_index(&r).ok());
+                let quand = fs::read_to_string(chemin.join(DELETED_AT_FILE));
+                Some(Jete {
+                    dossier,
+                    chemin,
+                    nom: info.map(|i| i.name),
+                    quand: quand.unwrap_or_default().trim().to_string(),
+                })
+            })
+            .collect();
+        out.sort_by(|a, b| b.quand.cmp(&a.quand));
+        out
+    }
+
+    /// Efface tout de suite un projet de la corbeille, nommé par son dossier.
+    /// `avant` : comme pour [`Store::purge_trash`], mais son échec se dit.
+    pub fn jeter(
+        &self,
+        dossier: &str,
+        avant: impl Fn(&[String]) -> std::result::Result<(), String>,
+    ) -> std::result::Result<(), String> {
+        let jete = self.corbeille().into_iter().find(|j| j.dossier == dossier);
+        let jete = jete.ok_or("Ce projet n'est plus dans la corbeille.")?;
+        let cles = self
+            .secrets_orphelins(&jete.chemin)
+            .map_err(|e| e.to_string())?;
+        avant(&cles)?;
+        fs::remove_dir_all(&jete.chemin).map_err(|e| e.to_string())
+    }
+
     /// Les clés des secrets du projet rangé dans `jete` (un dossier de la
     /// corbeille) que ni le projet vivant du même identifiant, restauré d'une
     /// sauvegarde, ni une autre copie dans la corbeille ne déclare.
@@ -442,6 +483,18 @@ impl Store {
         }
         Ok(self.root.join(id))
     }
+}
+
+/// Un projet de la corbeille.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Jete {
+    /// Le nom de son dossier dans la corbeille.
+    pub dossier: String,
+    pub chemin: PathBuf,
+    /// `None` : son index ne se lit plus.
+    pub nom: Option<String>,
+    /// Quand il y est arrivé (RFC 3339), vide si on ne sait plus.
+    pub quand: String,
 }
 
 /// Un identifiant de projet : jamais un chemin.
@@ -2019,6 +2072,72 @@ mod tests {
         assert_eq!(purger().unwrap(), 1);
         assert!(!trashed.exists());
         assert_eq!(store.list_projects().unwrap(), vec![keep]);
+    }
+
+    #[test]
+    fn one_project_of_the_trash_is_erased_on_request() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        assert_eq!(store.corbeille(), []);
+        let mettre = |nom: &str, quand: &str| {
+            let p = store.create_project(nom).unwrap();
+            store
+                .update_project(&p.id, |p| {
+                    p.secrets = vec![coffre::SecretRef {
+                        name: "CLE".into(),
+                        agents: None,
+                    }]
+                })
+                .unwrap();
+            store.trash_project(&p.id).unwrap();
+            let chemin = dir.path().join(TRASH_DIR).join(&p.id);
+            fs::write(chemin.join(DELETED_AT_FILE), format!("{quand}\n")).unwrap();
+            p.id
+        };
+        let vieux = mettre("Vieux", "2026-01-01T00:00:00Z");
+        let neuf = mettre("Neuf", "2026-02-01T00:00:00Z");
+        // Un fichier perdu là n'est pas un projet ; un index illisible, si.
+        fs::write(dir.path().join(TRASH_DIR).join("note.txt"), "x").unwrap();
+        fs::create_dir(dir.path().join(TRASH_DIR).join("casse")).unwrap();
+        let vus: Vec<_> = store
+            .corbeille()
+            .into_iter()
+            .map(|j| (j.dossier, j.nom, j.quand))
+            .collect();
+        let ligne = |id: &str, nom: &str, q: &str| (id.into(), Some(nom.into()), q.into());
+        assert_eq!(
+            vus,
+            [
+                ligne(&neuf, "Neuf", "2026-02-01T00:00:00Z"),
+                ligne(&vieux, "Vieux", "2026-01-01T00:00:00Z"),
+                ("casse".into(), None, String::new()),
+            ]
+        );
+        // Le trousseau refuse : le projet reste, et l'erreur se dit.
+        assert_eq!(
+            store.jeter(&vieux, |_| Err("fermé".into())),
+            Err("fermé".into())
+        );
+        assert_eq!(store.corbeille().len(), 3);
+        let cles = std::cell::RefCell::new(Vec::new());
+        let garder = |c: &[String]| {
+            cles.borrow_mut().extend_from_slice(c);
+            Ok(())
+        };
+        store.jeter(&vieux, garder).unwrap();
+        assert_eq!(*cles.borrow(), [format!("projet/{vieux}/CLE")]);
+        assert!(!dir.path().join(TRASH_DIR).join(&vieux).exists());
+        assert!(dir.path().join(TRASH_DIR).join(&neuf).exists());
+        // Un nom qui n'est pas dans la liste ne mène nulle part.
+        for faux in ["..", &vieux, "note.txt", ""] {
+            assert!(
+                store
+                    .jeter(faux, |_| Ok(()))
+                    .unwrap_err()
+                    .contains("corbeille")
+            );
+        }
+        assert!(dir.path().join(TRASH_DIR).join("note.txt").exists());
     }
 
     #[test]

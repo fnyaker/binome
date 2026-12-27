@@ -27,6 +27,15 @@ const HOME = mkdtempSync(join(tmpdir(), "binome-e2e-home-"));
 for (const dossier of ["Documents/notes", "Code", ".ssh", "Binome"]) mkdirSync(join(HOME, dossier), { recursive: true });
 // Binaires construits par cargo : chemins absolus, `CARGO_TARGET_DIR` éventuel
 // compris (relatif à la racine du dépôt, où cargo est lancé).
+// Des images de conteneurs déjà là : deux de Binome, dont une prise, et une qui
+// n'est pas à lui (e2e/entretien.spec.ts).
+mkdirSync(join(HOME, ".faux-podman"));
+writeFileSync(
+  join(HOME, ".faux-podman", "images"),
+  "localhost/binome-codex:0123456789ab 1850000000\nlocalhost/binome-recettes:ba9876543210 2400000000\ndocker.io/library/postgres:16 430000000\n",
+);
+writeFileSync(join(HOME, ".faux-podman", "images-prises"), "localhost/binome-recettes:ba9876543210\n");
+
 const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CIBLE = resolve(RACINE, process.env.CARGO_TARGET_DIR || "target", "debug");
 // Le faux `podman` de e2e/harnais fait passer les agents par le chemin « conteneur » :

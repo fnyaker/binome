@@ -197,6 +197,22 @@ impl Depot {
         Ok(fs::remove_dir_all(dossier)?)
     }
 
+    /// Les sauvegardes automatiques d'un projet sauf la dernière : ce que le
+    /// nettoyage peut retirer sans laisser le projet sans copie récente.
+    pub fn anciennes(&self, id: &str) -> Vec<Sauvegarde> {
+        let automatiques = self.lister(id).into_iter();
+        automatiques
+            .filter(|s| s.raison == Raison::Automatique)
+            .skip(1)
+            .collect()
+    }
+
+    /// Le dossier de chacune de ces sauvegardes.
+    pub fn dossiers(&self, id: &str, liste: &[Sauvegarde]) -> Vec<PathBuf> {
+        let base = self.dossier.join(id);
+        liste.iter().map(|s| base.join(&s.nom)).collect()
+    }
+
     /// Retire les sauvegardes automatiques trop anciennes : restent celles
     /// des dernières 24 h, la dernière de chacun des `jours` derniers jours et
     /// celle de chacune des `semaines` dernières semaines qui en ont une.

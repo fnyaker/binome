@@ -459,3 +459,30 @@ fn the_versions_and_the_copies_are_not_backed_up_but_survive_a_restore() {
         "en cours"
     );
 }
+
+#[test]
+fn only_automatic_backups_before_the_last_one_are_old() {
+    let b = Banc::new();
+    assert_eq!(b.depot.anciennes(&b.id), []);
+    let mut faites = Vec::new();
+    for (i, raison) in [
+        Raison::Automatique,
+        Raison::Manuelle,
+        Raison::Automatique,
+        Raison::Automatique,
+        Raison::AvantRestauration,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        b.note(&format!("note {i}"));
+        faites.push(b.faire(raison, i as i64).unwrap().nom);
+    }
+    let vieilles = b.depot.anciennes(&b.id);
+    let noms: Vec<_> = vieilles.iter().map(|s| &s.nom).collect();
+    assert_eq!(noms, [&faites[2], &faites[0]]);
+    let dossiers = b.depot.dossiers(&b.id, &vieilles);
+    assert!(dossiers[0].ends_with(&faites[2]) && dossiers.iter().all(|d| d.is_dir()));
+    // Un nom qui remonte n'est pas un projet.
+    assert_eq!(b.depot.anciennes(".."), []);
+}

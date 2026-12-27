@@ -82,6 +82,24 @@ impl AppState {
     }
 }
 
+impl AppState {
+    /// Efface tout de suite un projet de la corbeille, et les valeurs de ses
+    /// secrets avant lui.
+    pub(crate) async fn jeter(&self, dossier: &str) -> Result<(), String> {
+        let (s, dossier) = (self.clone(), dossier.to_string());
+        let jeter = move |vault: &dyn Trousseau| {
+            let retirer = |cles: &[String]| {
+                let mut cles = cles.iter();
+                cles.try_for_each(|cle| vault.remove(cle)).map_err(|e| {
+                    format!("Le trousseau ne répond pas, le projet reste avec ses secrets : {e}")
+                })
+            };
+            s.store().jeter(&dossier, retirer)
+        };
+        self.coffre().run(jeter).await
+    }
+}
+
 /// Un secret tel que l'interface le voit : jamais sa valeur.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
