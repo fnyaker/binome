@@ -180,8 +180,8 @@ fn est_git(nom: &str) -> bool {
 /// Un fichier qui peut faire lancer un programme par un agent ou par Binome :
 /// à regarder avant de travailler dans un projet reçu.
 fn peut_lancer(chemin: &str) -> bool {
-    let premier = chemin.split('/').next().unwrap_or_default().to_lowercase();
-    [
+    // Où qu'il soit : un agent se lance aussi dans un sous-dossier.
+    let noms = [
         ".binome",
         ".claude",
         ".codex",
@@ -190,8 +190,13 @@ fn peut_lancer(chemin: &str) -> bool {
         ".vscode",
         ".mcp.json",
         ".envrc",
-    ]
-    .contains(&premier.as_str())
+        ".opencode",
+        "opencode.json",
+        "opencode.jsonc",
+        ".qwen",
+    ];
+    let mut morceaux = chemin.split('/');
+    morceaux.any(|m| noms.contains(&m.to_lowercase().as_str()))
 }
 
 // --- Exporter -----------------------------------------------------------------
@@ -710,4 +715,26 @@ fn extraire_images<R: Read + Seek>(
         gardees.insert(nom);
     }
     Ok(gardees)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_that_launches_programs_is_found_anywhere() {
+        for oui in [
+            ".mcp.json",
+            ".claude/settings.json",
+            "app/.Claude/settings.json",
+            "a/b/.vscode/tasks.json",
+            "sous/.envrc",
+            "opencode.json",
+        ] {
+            assert!(peut_lancer(oui), "{oui}");
+        }
+        for non in ["", "src/main.rs", "claude/x", "a/mcp.json", ".claude2/x"] {
+            assert!(!peut_lancer(non), "{non}");
+        }
+    }
 }

@@ -31,7 +31,7 @@ projet. Avant d'y travailler :
 - les flux sont éteints et à valider ;
 - les agents ont les droits par défaut ; leurs consignes sont à relire ; un
   harness inconnu ici passe par celui par défaut ;
-- les fichiers qui peuvent faire lancer des commandes (`.binome`, `.claude`,
+- les fichiers qui, où qu'ils soient, peuvent faire lancer des commandes (`.binome`, `.claude`,
   `.mcp.json`…) sont nommés.
 
 Refusés en entier : chemin qui sort du dossier, lien, doublon, plus de 2 Gio

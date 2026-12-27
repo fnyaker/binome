@@ -37,8 +37,10 @@ pub(super) const BORNES: Bornes = Bornes {
 /// Le fichier reçu lui-même.
 pub(super) const MAX_RECU: u64 = 2 * 1024 * MIO;
 
-/// La fin d'un zip : sa signature, puis au plus 22 + 65 535 octets.
-const FIN: u64 = 22 + 65_535;
+/// La fin d'un zip, avec de la marge : 22 octets, au plus 65 535 de
+/// commentaire, et avant eux le renvoi d'un « zip64 ». Le lecteur ne cherche pas
+/// plus haut.
+const FIN: u64 = 131_072;
 
 pub(super) struct Archive<R> {
     zip: ZipArchive<R>,
@@ -102,6 +104,10 @@ impl<R: Read + Seek> Archive<R> {
         let taille = source.seek(SeekFrom::End(0)).map_err(illisible)?;
         source.rewind().map_err(illisible)?;
         let mut zip = ZipArchive::new(source).map_err(illisible)?;
+        // Sa vraie liste, quoi qu'elle ait annoncé.
+        if zip.len() > b.entrees {
+            return Err(trop_gros());
+        }
         let mut vus = HashSet::new();
         for i in 0..zip.len() {
             let e = zip.by_index_raw(i).map_err(illisible)?;
@@ -342,7 +348,7 @@ mod tests {
         let brut = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
         z.start_file("a", brut).unwrap();
         z.write_all(b"PK\x06\x07").unwrap();
-        z.write_all(&[0; 70_000]).unwrap();
+        z.write_all(&[0; 131_072]).unwrap();
         assert!(ouvrir(z.finish().unwrap().into_inner(), BORNES).is_ok());
     }
 
@@ -373,6 +379,44 @@ mod tests {
         let fin = z.len() - 22;
         z.splice(fin..fin, *b"PK\x06\x07");
         assert_eq!(refus(z, BORNES), trop_gros());
+    }
+
+    #[test]
+    fn an_archive_cannot_hide_its_entries() {
+        let z = zip(&[("a", b""), ("b", b""), ("c", b""), ("d", b"")]);
+        let fin = z.len() - 22;
+        let liste = z.windows(4).position(|w| w == b"PK\x01\x02").unwrap();
+        // Un zip64 dont le renvoi est juste avant le plus long des commentaires.
+        let mut cachee = z[..fin].to_vec();
+        cachee.extend(b"PK\x06\x06");
+        cachee.extend(44u64.to_le_bytes());
+        cachee.extend([45, 0, 45, 0]);
+        cachee.extend([0; 8]);
+        for n in [4, 4, fin - liste, liste] {
+            cachee.extend((n as u64).to_le_bytes());
+        }
+        cachee.extend(b"PK\x06\x07");
+        cachee.extend([0; 4]);
+        cachee.extend((fin as u64).to_le_bytes());
+        cachee.extend(1u32.to_le_bytes());
+        cachee.extend(b"PK\x05\x06");
+        cachee.extend([0, 0, 0, 0, 1, 0, 1, 0]);
+        cachee.extend([255; 8]);
+        cachee.extend(u16::MAX.to_le_bytes());
+        cachee.extend([0; 65_535]);
+        let lue = ZipArchive::new(Cursor::new(cachee.clone())).unwrap();
+        assert_eq!(lue.len(), 4, "elle s'ouvre bien ainsi");
+        assert_eq!(refus(cachee, PETITES), trop_gros());
+
+        // Une fausse fin, que le lecteur écarte pour la vraie, plus haut.
+        let mut fausse = z;
+        fausse.extend([0; 60_000]);
+        fausse.extend(b"PK\x05\x06");
+        fausse.extend([1, 0, 0, 0, 1, 0, 1, 0]);
+        fausse.extend([0; 10]);
+        let lue = ZipArchive::new(Cursor::new(fausse.clone())).unwrap();
+        assert_eq!(lue.len(), 4);
+        assert_eq!(refus(fausse, PETITES), trop_gros());
     }
 
     #[test]
