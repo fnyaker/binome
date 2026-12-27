@@ -16,6 +16,9 @@ pub struct Page<'a> {
     pub theme: Option<&'a str>,
     /// Les fichiers des bibliothèques à charger (`chart.js`, `d3.js`).
     pub bibliotheques: &'a [&'a str],
+    /// Son module Rust (docs/rust.md) : `{ "module": base64 }`, ou
+    /// `{ "raison": … }` quand il n'y en a pas encore.
+    pub rust: Option<&'a Value>,
 }
 
 pub fn page(p: &Page) -> String {
@@ -38,7 +41,7 @@ pub fn page(p: &Page) -> String {
     let avant_html = lignes(&tete) + 1 + lignes(&scripts) + lignes(&style) + 1;
     let corps = format!("{}\n<script>\n", p.html);
     let avant_js = avant_html + lignes(&corps);
-    let init = json!({
+    let mut init = json!({
         "carte": p.id,
         "etat": p.etat,
         "parametres": p.parametres,
@@ -46,6 +49,9 @@ pub fn page(p: &Page) -> String {
         "theme": p.theme.unwrap_or("systeme"),
         "titre": p.titre,
     });
+    if let Some(rust) = p.rust {
+        init["rust"] = rust.clone();
+    }
     // `<` ne peut plus fermer le script.
     let init = init.to_string().replace('<', "\\u003c");
     tete.push_str(&format!("<script>window.__binome = {init};</script>\n"));
@@ -104,6 +110,7 @@ mod tests {
             parametres: &Value::Null,
             theme: Some("encre"),
             bibliotheques,
+            rust: None,
         }
     }
 
@@ -145,6 +152,7 @@ mod tests {
             parametres: &json!({ "colonnes": [1] }),
             theme: Some("papier"),
             bibliotheques: &[],
+            rust: Some(&json!({ "module": "AGFzbQ==" })),
         };
         let p = page(&e);
         assert!(p.contains("<title>a &amp; &quot;b&quot;</title>"), "{p}");
@@ -157,6 +165,7 @@ mod tests {
         );
         assert!(p.contains("\"carte\":\"c\\\"1\""), "{p}");
         assert!(p.contains("data-theme=\"papier\""));
+        assert!(p.contains("\"rust\":{\"module\":\"AGFzbQ==\"}"), "{p}");
         assert_eq!(p.matches("</style>").count(), 1);
         assert_eq!(p.to_lowercase().matches("</script>").count(), 3);
     }

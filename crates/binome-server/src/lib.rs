@@ -70,6 +70,7 @@ mod recettes;
 mod reseau;
 mod resume;
 mod room;
+mod rust;
 pub(crate) mod sauvegardes;
 mod security;
 mod serveurs_essai;
@@ -513,6 +514,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/projects/{id}/cartes/{carte}/adresse",
             get(cartes::api::adresse),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/rust",
+            get(cartes::api::rust).post(cartes::api::recompiler),
         )
         .route(
             "/api/projects/{id}/cartes/{carte}/erreurs",
@@ -1090,6 +1095,7 @@ async fn delete_project(
     s.store().trash_project(&id)?;
     // Ses caches se retéléchargent ; ses fichiers, eux, restent 30 jours.
     let _ = std::fs::remove_dir_all(recettes::dossier_caches(s.store(), &id));
+    let _ = std::fs::remove_dir_all(rust::dossier(s.store(), &id));
     let _ = std::fs::remove_dir_all(depot::dossier_nu(s.store(), &id));
     let _ = std::fs::remove_dir_all(recettes::epreuves::dossier_copie(s.store(), &id));
     if let Err(e) = s.store().changer_appels(&id, |l| l.clear()) {
@@ -1132,6 +1138,7 @@ async fn put_settings(
         .verifier(settings.reserve_minutes)
         .map_err(ApiError::BadRequest)?;
     heritage::validate_flows(&settings).map_err(ApiError::BadRequest)?;
+    heritage::validate_rust(&settings).map_err(ApiError::BadRequest)?;
     heritage::PREVIEW_PENDING
         .verifier(settings.preview_pending)
         .map_err(ApiError::BadRequest)?;

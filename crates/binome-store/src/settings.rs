@@ -482,6 +482,10 @@ pub struct Settings {
     pub flow_history: u32,
     /// Versions gardées par flux.
     pub flow_versions: u32,
+    /// Les crates que prennent les modules Rust (voir `docs/rust.md`).
+    pub rust_crates: Vec<String>,
+    /// Ce que gardent leurs compilations, par projet, en Mio.
+    pub rust_cache_mb: u32,
     /// Recherche dans le projet (voir `docs/connaissances.md` § 6).
     pub knowledge: Knowledge,
     /// Recherche par le sens.
@@ -683,6 +687,8 @@ impl Default for Settings {
             flow_depth: crate::heritage::FLOW_DEPTH.defaut,
             flow_history: crate::heritage::FLOW_HISTORY.defaut,
             flow_versions: crate::heritage::FLOW_VERSIONS.defaut,
+            rust_crates: Vec::new(),
+            rust_cache_mb: crate::heritage::RUST_CACHE_MB.defaut,
             knowledge: Knowledge::On,
             knowledge_model: KnowledgeModel::Auto,
             knowledge_exclude: Vec::new(),

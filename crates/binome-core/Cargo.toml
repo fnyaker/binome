@@ -13,3 +13,6 @@ jsonschema.workspace = true
 uuid.workspace = true
 thiserror.workspace = true
 regex.workspace = true
+
+[dev-dependencies]
+binome-carte.workspace = true

@@ -17,7 +17,7 @@ use super::{MAX_DEMANDES, acteur};
 use crate::room::Room;
 
 /// Les champs d'une carte qui sont son code (une version de l'historique).
-pub(crate) const CODE: [&str; 4] = ["html", "css", "js", "manifeste"];
+pub(crate) const CODE: [&str; 5] = ["html", "css", "js", "rust", "manifeste"];
 
 impl Room {
     /// Le document vient de changer de `before` à `after`, par `actor`.
@@ -82,6 +82,7 @@ impl Room {
 
     fn code_changed(&self, actor: &Actor, id: &str, carte: &Carte, creee: bool) {
         self.cartes.oublier(id);
+        self.rust_change(id, carte);
         let effectif = self.chat().effective_project();
         let defaut = if creee {
             "création"
@@ -101,6 +102,7 @@ impl Room {
                 html: &carte.code.html,
                 css: &carte.code.css,
                 js: &carte.code.js,
+                rust: &carte.code.rust,
                 manifest: &manifeste,
             };
             if let Err(e) = self.journal().add_card_version(&version) {

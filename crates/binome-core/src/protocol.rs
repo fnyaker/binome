@@ -330,6 +330,12 @@ pub enum ServerMsg {
     Montrees {
         versions: Vec<serde_json::Value>,
     },
+    /// Où en est le module Rust d'une carte (voir `docs/rust.md`). La forme de
+    /// l'état appartient au serveur.
+    Rust {
+        carte: String,
+        etat: serde_json::Value,
+    },
     /// Ce qui a changé dans le code du projet (voir `docs/code.md`) : sur le
     /// disque (`fichiers` absent : beaucoup, tout relire), dans les versions,
     /// dans le dépôt Git, dans les propositions.

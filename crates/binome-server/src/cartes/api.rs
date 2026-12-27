@@ -147,7 +147,27 @@ pub(crate) async fn adresse(
     Ok(Json(json!({
         "adresse": format!("{origine}/c/{billet}{theme}"),
         "reseau": reseau_json(&room.reseau(&c, defaut)),
+        "rust": room.module_rust(&carte, &c).map(|vu| vu.etat),
     })))
+}
+
+/// `GET …/rust` : où en est le module Rust de la carte (`null` sans Rust).
+pub(crate) async fn rust(
+    State(s): State<AppState>,
+    Path((projet, carte)): Path<(String, String)>,
+) -> Result<Json<Value>, Refus> {
+    let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    Ok(Json(json!(room.module_rust(&carte, &c).map(|vu| vu.etat))))
+}
+
+/// `POST …/rust` : compile encore, après une compilation ratée.
+pub(crate) async fn recompiler(
+    s: State<AppState>,
+    chemin: Path<(String, String)>,
+) -> Result<Json<Value>, Refus> {
+    let (room, _) = salle_et_carte(&s, &chemin.0.0, &chemin.0.1)?;
+    room.reessayer_rust(&chemin.0.1);
+    rust(s, chemin).await
 }
 
 /// L'état du réseau d'une carte pour l'interface : `{ sorte, origines }`.
@@ -211,7 +231,7 @@ pub(crate) async fn erreur(
 
 /// Range une erreur d'une carte ; la première depuis la dernière modification
 /// du code prévient l'agent qui l'a créée.
-fn signaler(room: &Room, carte: &str, c: &cartes::Carte, erreur: Erreur) {
+pub(crate) fn signaler(room: &Room, carte: &str, c: &cartes::Carte, erreur: Erreur) {
     // Le message dit le champ et la ligne ; la colonne est dans erreurs_carte.
     let lieu = Erreur {
         colonne: None,

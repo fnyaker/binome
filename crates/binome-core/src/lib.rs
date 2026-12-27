@@ -28,6 +28,7 @@ pub mod places;
 pub mod projets;
 pub mod protocol;
 pub mod recettes;
+pub mod rust;
 pub mod schema;
 
 pub use loro;

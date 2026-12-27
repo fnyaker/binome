@@ -340,6 +340,11 @@ pub struct Overrides {
     pub flow_history: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow_versions: Option<u32>,
+    /// Le Rust des cartes et des flux (projet seulement, voir `docs/rust.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rust_crates: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rust_cache_mb: Option<u32>,
     /// Recherche dans le projet (projet seulement, voir
     /// `docs/connaissances.md` § 6).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -433,6 +438,8 @@ pub struct Effective {
     pub flow_depth: u32,
     pub flow_history: u32,
     pub flow_versions: u32,
+    pub rust_crates: Vec<String>,
+    pub rust_cache_mb: u32,
     pub knowledge: Knowledge,
     pub knowledge_model: KnowledgeModel,
     pub knowledge_exclude: Vec<String>,
@@ -654,6 +661,8 @@ impl Settings {
             flow_depth: value(&self.flow_depth, &project.flow_depth, None),
             flow_history: value(&self.flow_history, &project.flow_history, None),
             flow_versions: value(&self.flow_versions, &project.flow_versions, None),
+            rust_crates: value(&self.rust_crates, &project.rust_crates, None),
+            rust_cache_mb: value(&self.rust_cache_mb, &project.rust_cache_mb, None),
             // L'index est celui du projet, que tous ses agents partagent.
             knowledge: value(&self.knowledge, &project.knowledge, None),
             knowledge_model: value(&self.knowledge_model, &project.knowledge_model, None),
@@ -728,6 +737,8 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("flowDepth", o.flow_depth.is_some()),
         ("flowHistory", o.flow_history.is_some()),
         ("flowVersions", o.flow_versions.is_some()),
+        ("rustCrates", o.rust_crates.is_some()),
+        ("rustCacheMb", o.rust_cache_mb.is_some()),
         ("knowledge", o.knowledge.is_some()),
         ("knowledgeModel", o.knowledge_model.is_some()),
         ("knowledgeExclude", o.knowledge_exclude.is_some()),
@@ -779,6 +790,9 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
     if let Some(motifs) = &o.knowledge_exclude {
         validate_knowledge_exclude(motifs)?;
     }
+    if let Some(crates) = &o.rust_crates {
+        binome_core::rust::verifier_crates(crates)?;
+    }
     if let Some(h) = o.backup_every {
         crate::settings::validate_backup_every(h)?;
     }
@@ -797,6 +811,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         (PREVIEW_PENDING, o.preview_pending),
         (DEFECT_MINUTES, o.defect_minutes),
         (FLOW_VERSIONS, o.flow_versions),
+        (RUST_CACHE_MB, o.rust_cache_mb),
     ] {
         borne.verifier(n.unwrap_or(borne.defaut))?;
     }
@@ -952,6 +967,13 @@ pub const FLOW_VERSIONS: Borne = Borne {
     min: 1,
     max: 500,
 };
+/// Ce que gardent les compilations Rust d'un projet (voir `docs/rust.md`).
+pub const RUST_CACHE_MB: Borne = Borne {
+    quoi: "la place des compilations Rust, en Mio",
+    defaut: 2048,
+    min: 256,
+    max: 51_200,
+};
 
 /// Temps donné aux petits défauts glissés dans une bonne version (voir
 /// `docs/qualite.md` § 4) ; 0 : jamais sans que l'humain le demande.
@@ -978,6 +1000,12 @@ pub fn validate_flows(s: &Settings) -> Result<(), String> {
     FLOW_DEPTH.verifier(s.flow_depth)?;
     FLOW_HISTORY.verifier(s.flow_history)?;
     FLOW_VERSIONS.verifier(s.flow_versions)
+}
+
+/// Le Rust des cartes et des flux, réglé dans l'application.
+pub fn validate_rust(s: &Settings) -> Result<(), String> {
+    RUST_CACHE_MB.verifier(s.rust_cache_mb)?;
+    binome_core::rust::verifier_crates(&s.rust_crates)
 }
 
 impl Borne {
@@ -2159,6 +2187,54 @@ mod tests {
                 "le nombre de versions montrées en attente d'un avis va de 1 à 10"
             );
         }
+    }
+
+    #[test]
+    fn rust_crates_are_allowed_by_the_application_or_the_project() {
+        let mut app = Settings::default();
+        assert_eq!(validate_rust(&app), Ok(()));
+        let vus = |e: Effective| (e.rust_crates, e.rust_cache_mb);
+        let rien = Overrides::default();
+        assert_eq!(vus(app.effective(&rien, None)), (vec![], 2048));
+        app.rust_crates = vec!["glam@0.34".into()];
+        app.rust_cache_mb = 256;
+        assert_eq!(validate_rust(&app), Ok(()));
+        let projet: Overrides =
+            serde_json::from_str(r#"{"rustCrates":["regex@1"],"rustCacheMb":51200}"#).unwrap();
+        assert_eq!(validate_overrides(&projet, false), Ok(()));
+        assert_eq!(
+            vus(app.effective(&projet, None)),
+            (vec!["regex@1".into()], 51_200)
+        );
+        // Un projet peut n'en permettre aucune.
+        let aucune: Overrides = serde_json::from_str(r#"{"rustCrates":[]}"#).unwrap();
+        assert_eq!(vus(app.effective(&aucune, None)), (vec![], 256));
+        for faux in [
+            r#"{"rustCrates":["regex"]}"#,
+            r#"{"rustCacheMb":255}"#,
+            r#"{"rustCacheMb":51201}"#,
+        ] {
+            let o: Overrides = serde_json::from_str(faux).unwrap();
+            assert!(validate_overrides(&o, false).is_err(), "{faux}");
+        }
+        for (o, nom) in [(&aucune, "rustCrates"), (&projet, "rustC")] {
+            let e = validate_overrides(o, true).unwrap_err();
+            assert!(e.contains(nom), "{e}");
+        }
+        let cache = Overrides {
+            rust_cache_mb: Some(256),
+            ..Default::default()
+        };
+        assert!(
+            validate_overrides(&cache, true)
+                .unwrap_err()
+                .contains("rustCacheMb")
+        );
+        app.rust_cache_mb = 1;
+        assert!(validate_rust(&app).is_err());
+        app.rust_cache_mb = 256;
+        app.rust_crates = vec!["regex".into()];
+        assert!(validate_rust(&app).is_err());
     }
 
     #[test]

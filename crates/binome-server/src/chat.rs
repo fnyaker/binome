@@ -68,6 +68,7 @@ mod reseau;
 pub(crate) mod resume;
 pub(crate) mod risques;
 pub(crate) mod roles;
+mod rust;
 pub(crate) mod securite;
 mod serveurs;
 pub(crate) mod subagents;

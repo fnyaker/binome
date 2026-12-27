@@ -1,0 +1,28 @@
+<div class="barre">
+  <button id="lancer" type="button" class="primary">Lancer</button>
+  <button id="froid" type="button">Remettre à froid</button>
+  <label class="vitesse">Vitesse
+    <select id="vitesse">
+      <option value="1">Réelle</option>
+      <option value="10" selected>10 fois</option>
+      <option value="60">1 min par s</option>
+    </select>
+  </label>
+  <output id="lecture" class="lecture mono"></output>
+</div>
+<p id="erreur" class="erreur" role="alert" hidden></p>
+<div class="zone">
+  <div id="plaque" class="plaque">
+    <canvas id="carte" role="img"></canvas>
+  </div>
+</div>
+<div class="echelle" aria-hidden="true">
+  <span id="froide" class="mono"></span>
+  <canvas id="degrade" width="256" height="1"></canvas>
+  <span id="chaude" class="mono"></span>
+</div>
+<div class="sources">
+  <ul id="sources" role="list"></ul>
+  <p id="aucune" class="muted" hidden>Aucune source : la plaque reste à la température de l'air.</p>
+  <button id="ajouter" type="button">Ajouter une source</button>
+</div>

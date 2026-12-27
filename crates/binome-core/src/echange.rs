@@ -353,6 +353,9 @@ fn element(
         return Ok(None);
     };
     for c in Champ::TOUS {
+        if c == Champ::Rust && code(c).is_empty() {
+            continue;
+        }
         poser_texte(&m, c.nom(), code(c))?;
     }
     m.insert("manifeste", valeur(&manifeste.json()))?;
@@ -400,7 +403,7 @@ mod tests {
 
     fn carte(plus: Value) -> Value {
         let mut c = json!({ "canvas": "root", "kind": "carte", "x": 1.0, "y": 2.0, "w": 300.0,
-            "h": 200.0, "text": "Météo", "html": "<p>x</p>", "css": "p{}", "js": "go()",
+            "h": 200.0, "text": "Météo", "html": "<p>x</p>", "css": "p{}", "js": "go()", "rust": "fn f() {}",
             "manifeste": { "reseau": ["https://a.fr"] }, "etat": { "ville": "Lyon", "rien": null },
             "createur": "vieux" });
         for (k, v) in plus.as_object().unwrap() {
@@ -440,6 +443,7 @@ mod tests {
         let c = &v["elements"]["c1"];
         assert_eq!(c["html"], "<p>x</p>");
         assert_eq!(c["js"], "go()");
+        assert_eq!(c["rust"], "fn f() {}");
         assert_eq!(c["etat"], json!({ "ville": "Lyon" }));
         assert_eq!(c["createur"], "neuf");
         assert_eq!(c["manifeste"], json!({ "reseau": ["https://a.fr"] }));
@@ -471,7 +475,7 @@ mod tests {
                 "e3": carte(json!({ "manifeste": { "reseau": ["pas un site"] } })),
                 "e4": carte(json!({ "html": gros })),
                 "e5": carte(json!({ "kind": "portal", "target": "a" })),
-                "e6": carte(json!({ "html": &gros[1..], "css": "", "js": "a" })),
+                "e6": carte(json!({ "html": &gros[1..], "css": "", "js": "a", "rust": "" })),
                 "e7": 3
             },
             "modeles": { "m": { "nom": "" } },
@@ -480,6 +484,7 @@ mod tests {
         }));
         let gardes: Vec<_> = v["elements"].as_object().unwrap().keys().collect();
         assert_eq!(gardes, ["e6"]);
+        assert!(v["elements"]["e6"].get("rust").is_none());
         assert_eq!(v["canvases"].as_object().unwrap().len(), 2);
         assert_eq!(v["canvases"]["c"], json!({ "name": "C", "parent": "root" }));
         assert!(v.get("observations").is_none());
