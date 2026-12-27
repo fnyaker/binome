@@ -80,6 +80,17 @@ fn le_son_est_ecrete_et_code_sur_16_bits() {
     assert_eq!(s.echantillons, [0, 16_383, 32_767, 32_767, -32_767]);
 }
 
+#[test]
+fn le_faux_moteur_joue_une_note_douce() {
+    let son = FauxSynthetiseur::default()
+        .synthesize("ab", "f1", "fr", 1.0)
+        .unwrap();
+    assert_eq!(son.echantillons.len(), 1600);
+    assert_eq!(son.echantillons[..3], [0, 554, 1092]);
+    // Un dixième du volume, jamais plus.
+    assert_eq!(son.echantillons.iter().max(), Some(&3276));
+}
+
 #[tokio::test]
 async fn supertonic_installe_donne_dix_voix() {
     let l = Pc::new().lecteur(None);
@@ -272,6 +283,16 @@ async fn un_serveur_kokoro_de_ce_pc_prete_ses_voix() {
     // Personne n'écoute à cette adresse.
     let l = Pc::new().lecteur(Some("http://127.0.0.1:1".into()));
     assert!(l.voix(&[]).await.is_empty());
+}
+
+#[tokio::test]
+async fn un_serveur_kokoro_muet_ne_fait_pas_attendre() {
+    // Il accepte la connexion et ne répond jamais.
+    let muet = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", muet.local_addr().unwrap());
+    let l = Pc::new().lecteur(Some(url));
+    let voix = tokio::time::timeout(Duration::from_secs(10), l.voix(&[])).await;
+    assert_eq!(voix, Ok(Vec::new()));
 }
 
 #[test]
