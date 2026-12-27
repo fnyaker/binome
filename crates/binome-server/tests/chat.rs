@@ -3302,7 +3302,28 @@ async fn an_agent_answers_from_a_container_that_only_shares_its_workspace() {
         server["args"][0],
         format!("http://{}/api/projects/{}/mcp?agent=a1", e.host, e.project)
     );
-    assert_eq!(server["args"][1], TOKEN);
+    // Le jeton de l'agent n'ouvre que ses outils : ni ceux d'un autre, ni les
+    // réglages, ni un terminal.
+    let jeton = server["args"][1].as_str().unwrap();
+    assert_ne!(jeton, TOKEN);
+    let demander = async |methode: reqwest::Method, adresse: String| {
+        let req = http()
+            .request(methode, adresse)
+            .header("x-binome-token", jeton);
+        let ping = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" });
+        req.json(&ping).send().await.unwrap().status().as_u16()
+    };
+    let post = reqwest::Method::POST;
+    assert_eq!(demander(post.clone(), e.mcp_url("a1")).await, 200);
+    assert_eq!(demander(post.clone(), e.mcp_url("a2")).await, 401);
+    for route in ["settings", "projects"] {
+        let adresse = format!("http://{}/api/{route}", e.host);
+        assert_eq!(
+            demander(reqwest::Method::GET, adresse).await,
+            401,
+            "{route}"
+        );
+    }
     let instruction = &e.prompts_of("Assistant")[0][0];
     assert!(
         instruction.contains(
