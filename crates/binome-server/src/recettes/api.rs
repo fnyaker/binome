@@ -1,15 +1,17 @@
 //! L'API des recettes pour l'interface (voir `docs/apercu.md`).
 
+use std::sync::Arc;
+
 use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
-use binome_core::recettes::{MONTRER, Recettes};
+use binome_core::recettes::{DONNEES, MONTRER, Recettes};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::mise_en_place::Commande;
-use super::{apercu, outils};
+use super::{Execution, apercu, outils};
 use crate::acces::Associe;
 use crate::cartes::api::Refus;
 use crate::room::Room;
@@ -165,6 +167,65 @@ pub(crate) async fn arreter(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// `GET …/recettes/{nom}/services` : ce que lancerait le fichier Compose, ou
+/// pourquoi Binome le refuse, et l'état de chaque service en marche.
+pub(crate) async fn services(
+    State(s): State<AppState>,
+    Path((projet, nom)): Path<(String, String)>,
+) -> Result<Json<Value>, Refus> {
+    let room = s.room(&projet)?;
+    let recettes = room.recettes().map_err(refus)?.unwrap_or_default();
+    let recette = recettes.trouver(&nom).map_err(refus)?;
+    let (detail, refuse) = match recette.est_compose() {
+        false => (None, None),
+        true => match room.plan_services(recette, None) {
+            Ok(p) => (Some(p.detail()), None),
+            Err(e) => (None, Some(e)),
+        },
+    };
+    let donnees = recette.est_compose() || recettes.recettes.contains_key(DONNEES);
+    Ok(Json(json!({
+        "detail": detail,
+        "refus": refuse,
+        "donnees": donnees,
+        "services": room.etat_services(&nom).await,
+    })))
+}
+
+/// `GET …/recettes/{nom}/services/{service}/journal`.
+pub(crate) async fn journal_service(
+    State(s): State<AppState>,
+    Path((projet, nom, service)): Path<(String, String, String)>,
+) -> Result<String, Refus> {
+    let room = s.room(&projet)?;
+    let e = lancee(&room, &nom)?;
+    let texte = room.journal_service(&e, &service).await.map_err(refus)?;
+    Ok(outils::extrait(&texte, None, 2000))
+}
+
+/// `POST …/recettes/{nom}/donnees` : remet les données d'essai à zéro. Répond à
+/// la fin ; ce qui est commencé finit même si l'humain ferme la page.
+pub(crate) async fn donnees(
+    State(s): State<AppState>,
+    Path((projet, nom)): Path<(String, String)>,
+) -> Result<String, Refus> {
+    let room = s.room(&projet)?;
+    tokio::spawn(async move { room.remettre_donnees(&nom, None).await })
+        .await
+        .map_err(|e| refus(e.to_string()))?
+        .map_err(refus)
+}
+
+/// La dernière exécution de `nom`, ou 404.
+fn lancee(room: &Room, nom: &str) -> Result<Arc<Execution>, Refus> {
+    room.derniere_execution(nom).ok_or_else(|| {
+        Refus(
+            StatusCode::NOT_FOUND,
+            format!("« {nom} » n'a pas encore été lancée."),
+        )
+    })
+}
+
 #[derive(Deserialize)]
 pub(crate) struct JournalQuery {
     filtre: Option<String>,
@@ -178,11 +239,6 @@ pub(crate) async fn journal(
     Query(q): Query<JournalQuery>,
 ) -> Result<String, Refus> {
     let room = s.room(&projet)?;
-    let e = room.derniere_execution(&nom).ok_or_else(|| {
-        Refus(
-            StatusCode::NOT_FOUND,
-            format!("« {nom} » n'a pas encore été lancée."),
-        )
-    })?;
+    let e = lancee(&room, &nom)?;
     Ok(outils::extrait(&e.journal(), q.filtre.as_deref(), 2000))
 }

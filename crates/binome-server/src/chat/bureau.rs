@@ -16,12 +16,40 @@ pub(super) struct Bureau {
     pub(super) volumes: Vec<String>,
     pub(super) env: Vec<String>,
     pub(super) appareils: Vec<String>,
+    /// La clé de X11 sur le PC, à copier par [`cle_universelle`] ; son montage
+    /// est déjà dans `volumes`, depuis `copie`.
+    pub(super) cle: Option<PathBuf>,
+}
+
+/// La clé de X11 (`.Xauthority`) sans nom de machine : le conteneur a le sien,
+/// et ne trouverait pas la bonne entrée. Chaque entrée est une famille puis
+/// quatre champs, leur longueur devant.
+pub(super) fn cle_universelle(cle: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(cle.len());
+    let mut reste = cle;
+    let longueur = |b: &[u8]| Some(usize::from(u16::from_be_bytes([*b.first()?, *b.get(1)?])));
+    while let Some((_, mut suite)) = reste.split_at_checked(2) {
+        let mut fin = 2;
+        for _ in 0..4 {
+            let Some(n) = longueur(suite).filter(|n| suite.len() >= n + 2) else {
+                return out;
+            };
+            fin += n + 2;
+            suite = &suite[n + 2..];
+        }
+        // La famille « toutes les machines ».
+        out.extend([0xff, 0xff]);
+        out.extend(&reste[2..fin]);
+        reste = suite;
+    }
+    out
 }
 
 /// Ce que la session du PC donne : `var` lit son environnement, `existe`
-/// regarde ses fichiers.
+/// regarde ses fichiers. `copie` : où sera la clé de X11.
 pub(super) fn ouvrir(
     x11: bool,
+    copie: &Path,
     var: impl Fn(&str) -> Option<String>,
     existe: impl Fn(&Path) -> bool,
 ) -> Result<Bureau, String> {
@@ -47,7 +75,9 @@ pub(super) fn ouvrir(
             b.volumes.push(format!("{0}:{0}", socket.display()));
             b.env.push(format!("DISPLAY={ecran}"));
             if let Some(a) = var("XAUTHORITY").filter(|a| existe(Path::new(a))) {
-                b.volumes.push(format!("{a}:{DEDANS}/xauthority:ro"));
+                b.volumes
+                    .push(format!("{}:{DEDANS}/xauthority:ro", copie.display()));
+                b.cle = Some(a.into());
                 b.env.push(format!("XAUTHORITY={DEDANS}/xauthority"));
             }
         }
@@ -85,6 +115,7 @@ mod tests {
     fn avec(x11: bool, vars: &[(&str, &str)], fichiers: &[&str]) -> Result<Bureau, String> {
         ouvrir(
             x11,
+            Path::new("/prive/cle"),
             |n| vars.iter().find(|v| v.0 == n).map(|v| v.1.to_string()),
             |f| fichiers.iter().any(|x| Path::new(x) == f),
         )
@@ -138,7 +169,7 @@ mod tests {
         );
         assert!(
             b.volumes
-                .contains(&"/h/.Xauthority:/run/bureau/xauthority:ro".into())
+                .contains(&"/prive/cle:/run/bureau/xauthority:ro".into())
         );
         assert!(b.env.contains(&"DISPLAY=:0.0".into()));
         assert!(b.env.contains(&"XAUTHORITY=/run/bureau/xauthority".into()));
@@ -147,6 +178,29 @@ mod tests {
         assert_eq!(b.env, ["DISPLAY=:1", "XDG_RUNTIME_DIR=/run/bureau"]);
         let e = avec(false, &seul, &["/tmp/.X11-unix/X1"]).unwrap_err();
         assert!(e.contains("Wayland (X11 demande un accord à part)"), "{e}");
+    }
+
+    #[test]
+    fn the_x11_key_opens_from_any_machine_name() {
+        let entree = |famille: [u8; 2], champs: [&[u8]; 4]| {
+            let mut v = famille.to_vec();
+            for c in champs {
+                v.extend((c.len() as u16).to_be_bytes());
+                v.extend(c);
+            }
+            v
+        };
+        let a: [&[u8]; 4] = [b"monpc", b"0", b"MIT-MAGIC-COOKIE-1", &[7; 16]];
+        let b: [&[u8]; 4] = [b"", b"", b"", b""];
+        let cle = [entree([1, 0], a), entree([0, 0], b)].concat();
+        let toutes = [entree([0xff; 2], a), entree([0xff; 2], b)].concat();
+        assert_eq!(cle_universelle(&cle), toutes);
+        // Une entrée coupée est laissée de côté.
+        assert_eq!(
+            cle_universelle(&cle[..cle.len() - 1]),
+            toutes[..toutes.len() - 10]
+        );
+        assert!(cle_universelle(&[1]).is_empty());
     }
 
     #[test]

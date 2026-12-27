@@ -16,7 +16,14 @@ case "$*" in *binome-documents:*) image=documents ;; esac
 case "$1" in
   image) [ -e "$d/$image" ]; exit $? ;;
   build) [ "$image" = image ] || sleep 1; touch "$d/$image"; exit 0 ;;
-  rm|ps) exit 0 ;;
+  rm) exit 0 ;;
+  # Les services d'un fichier Compose (docs/services.md) : faux-compose.mjs.
+  ps) [ "$2" != -a ] || cat "$d/services" 2>/dev/null; exit 0 ;;
+  compose) shift; exec "$BINOME_NODE" "$(dirname "$0")/faux-compose.mjs" "$d" "$@" ;;
+  logs) echo "journal de $4"; echo "attention" >&2; exit 0 ;;
+  volume)
+    [ "$2" = rm ] && { rm -f "$d/volumes"; exit 0; }
+    cat "$d/volumes" 2>/dev/null; exit 0 ;;
   info) echo 5.0-faux; exit 0 ;;
 esac
 [ "$1" = run ] || exit 64
@@ -24,11 +31,12 @@ shift
 while [ $# -gt 0 ]; do
   case "$1" in
     --rm|-i|--init|--read-only) shift ;;
-    --name|--label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs) shift 2 ;;
+    --name|--label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs|--device) shift 2 ;;
     -v)
       case "$2" in
         *:/document:ro) document="${2%:/document:ro}" ;;
         *:/projet) host="${2%:/projet}" ;;
+        *:/run/ecran) ecran="${2%:/run/ecran}" ;;
         *:/run/binome) sockets="${2%:/run/binome}"; export BINOME_PROXY_SOCKET="${2%:/run/binome}/proxy.sock" ;;
       esac
       shift 2 ;;
@@ -58,8 +66,14 @@ case "$1" in
     cd "$host$dedans" || exit 65
     PATH="$(dirname "$BINOME_NODE"):$PATH"
     export PATH
-    [ "$1" = binome-relais ] || exec "$@"
-    shift
+    relais=
+    [ "$1" != binome-relais ] || { relais=oui; shift; }
+    if [ "$1" = binome-ecran ]; then
+      s="$ecran/$(basename "$2")"
+      shift 2
+      exec node "$(dirname "$0")/faux-ecran.mjs" "$s" "$@"
+    fi
+    [ -n "$relais" ] || exec "$@"
     unset BINOME_RELAIS
     [ -z "$BINOME_ENTREES" ] || export BINOME_ENTREES="${BINOME_ENTREES%%=*}=$sockets/app.sock"
     exec node "$(dirname "$BINOME_MCP_JS")/binome-relais.js" "$@" ;;

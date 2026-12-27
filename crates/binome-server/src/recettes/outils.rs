@@ -1,18 +1,20 @@
 //! Les outils MCP des recettes : `lister_recettes`, `lancer_recette`,
 //! `lire_journal`, `arreter_recette`, `capturer_apercu`, `demander_avis`,
-//! `tester_version` et `noter_bug`.
+//! `tester_version`, `noter_bug`, `deployer` et `remettre_donnees`.
 //! Les sorties sont courtes, le journal complet se lit à la demande. Voir `docs/apercu.md`.
 
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use binome_core::protocol::ApprovalKind;
-use binome_core::recettes::{DEPLOYER, FICHIER, MONTRER};
+use binome_core::recettes::{DEPLOYER, DONNEES, FICHIER, MONTRER, Recette};
 use binome_store::apercus::VersionMontree;
 use serde_json::{Value, json};
 
+use super::apercu::Cible;
 use super::execution::{Etat, Execution};
-use super::{Ailleurs, RELANCES_MAX, api, capture};
+use super::services::{self, PAS_EN_COPIE};
+use super::{Ailleurs, RELANCES_MAX, api, capture, ecran};
 use crate::AppState;
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
 use crate::room::Room;
@@ -56,7 +58,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
     vec![
         json!({
             "name": "lister_recettes",
-            "description": format!("Les commandes courtes du projet ({FICHIER}) et leur état. Sans fichier : une proposition d'après le projet, à écrire (puis à corriger) toi-même. Noms habituels : lancer, construire, verifier, tester, montrer (l'application, vue par l'humain dans une carte Aperçu), deployer."),
+            "description": format!("Les commandes courtes du projet ({FICHIER}) et leur état. Sans fichier : une proposition d'après le projet, à écrire (puis à corriger) toi-même. Noms habituels : lancer, construire, verifier, tester, montrer (l'application, vue par l'humain dans une carte Aperçu), deployer (publier hors du PC, toujours avec l'accord de l'humain). Une application à fenêtre a « ecran »: true au lieu de « serveur » ; des services Compose ont « compose »: \"compose.yaml\" au lieu de « commande » (voir deployer). « donnees » remet les données d'essai."),
             "inputSchema": { "type": "object", "properties": {} }
         }),
         json!({
@@ -78,6 +80,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
                 "type": "object",
                 "properties": {
                     "recette": nom,
+                    "service": { "type": "string", "description": "Pour des services : un seul d'entre eux." },
                     "filtre": { "type": "string", "description": "Ne garde que les lignes qui contiennent ce texte." },
                     "lignes": { "type": "number", "minimum": 1, "maximum": LIGNES_MAX, "description": "100 par défaut." }
                 },
@@ -91,7 +94,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
         }),
         json!({
             "name": "capturer_apercu",
-            "description": "Une image de l'application servie par une recette (montrer par défaut), avec les messages et les erreurs de sa console. Regarde ton travail avant de dire que c'est fini.",
+            "description": "Une image de l'application servie par une recette (montrer par défaut), avec les messages et les erreurs de sa console. Pour une application à fenêtre (recette « ecran »), sa fenêtre telle qu'elle est. Regarde ton travail avant de dire que c'est fini.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -142,6 +145,26 @@ pub(crate) fn tool_list() -> Vec<Value> {
     ]
 }
 
+/// Ceux des services du projet (voir `docs/services.md`).
+pub(crate) fn tool_list_services() -> Vec<Value> {
+    let recette = json!({ "type": "string", "description": "La recette « compose » ; absente : celle du projet." });
+    vec![
+        json!({
+            "name": "deployer",
+            "description": "Lance sur ce PC les services du projet (base de données, API, site…) décrits par son fichier Compose, et rend l'état et l'adresse de chacun. Écris compose.yaml toi-même s'il manque. Binome le vérifie : ni privileged, ni réseau de l'hôte, ni dossier hors du projet, ni socket du moteur, ni capacité ajoutée. L'humain accepte avant le lancement. Les autres recettes joignent un port publié à 127.0.0.1. Pour publier hors du PC, c'est la recette « deployer ». lire_journal lit chaque service, arreter_recette les arrête.",
+            "inputSchema": { "type": "object", "properties": {
+                "recette": recette,
+                "attendre": { "type": "number", "minimum": 0, "maximum": ATTENTE_MAX, "description": "Secondes à attendre (45 par défaut)." }
+            } }
+        }),
+        json!({
+            "name": "remettre_donnees",
+            "description": format!("Remet les données d'essai du projet à zéro : efface les volumes de ses services, les relance, puis lance la recette « {DONNEES} » qui les remplit, si elle existe. L'humain accepte avant."),
+            "inputSchema": { "type": "object", "properties": { "recette": recette } }
+        }),
+    ]
+}
+
 /// La fin d'un journal : au plus `lignes` lignes, parmi celles qui
 /// contiennent `filtre`.
 pub(super) fn extrait(journal: &str, filtre: Option<&str>, lignes: usize) -> String {
@@ -161,6 +184,17 @@ fn bilan(e: &Execution) -> String {
         Etat::EnCours => format!("« {nom} » est en cours depuis {duree}."),
         Etat::Prete if e.ailleurs.is_some() => {
             format!("« {nom} » répond, depuis ta copie : capturer_apercu te la montre.")
+        }
+        Etat::Prete if e.bureau() => {
+            format!("« {nom} » est ouverte sur le bureau de l'humain : tu ne la vois pas.")
+        }
+        Etat::Prete if e.definition.est_compose() && e.cible().is_none() => {
+            format!("« {nom} » : les services tournent.")
+        }
+        Etat::Prete if e.definition.ecran => {
+            format!(
+                "« {nom} » a ouvert sa fenêtre : l'humain la voit dans une carte Aperçu, capturer_apercu te la montre."
+            )
         }
         Etat::Prete => format!("« {nom} » répond : l'humain la voit dans une carte Aperçu."),
         Etat::Reussie => format!("« {nom} » a réussi en {duree}."),
@@ -187,7 +221,7 @@ pub(crate) fn cle(ailleurs: Option<&Ailleurs>, nom: &str) -> String {
     ailleurs.map_or(nom.to_string(), |a| a.cle(nom))
 }
 
-fn lister(room: &Room, ailleurs: Option<&Ailleurs>) -> Result<String, String> {
+async fn lister(room: &Room, ailleurs: Option<&Ailleurs>) -> Result<String, String> {
     let Some(r) = room.recettes_dans(ailleurs)? else {
         let p = room.proposer_recettes_dans(ailleurs)?;
         if p.recettes.is_empty() {
@@ -204,15 +238,20 @@ fn lister(room: &Room, ailleurs: Option<&Ailleurs>) -> Result<String, String> {
             p.json()
         ));
     };
-    let lignes: Vec<String> = r
+    let mut lignes: Vec<String> = r
         .recettes
         .iter()
         .map(|(nom, d)| {
-            let sorte = if d.serveur { " (serveur)" } else { "" };
+            let sorte = match d {
+                _ if d.ecran => " (fenêtre)",
+                _ if d.est_compose() => " (services)",
+                _ if d.serveur => " (serveur)",
+                _ => "",
+            };
             let texte = if d.description.is_empty() {
-                &d.commande
+                d.quoi()
             } else {
-                &d.description
+                d.description.clone()
             };
             let etat = room
                 .derniere_execution(&cle(ailleurs, nom))
@@ -221,16 +260,47 @@ fn lister(room: &Room, ailleurs: Option<&Ailleurs>) -> Result<String, String> {
             format!("- {nom}{sorte} : {texte}{etat}")
         })
         .collect();
+    for nom in r.recettes.keys() {
+        let vus = room.etat_services(nom).await;
+        lignes.extend(vus.iter().map(|s| format!("  {}", services::dire(s))));
+    }
     Ok(lignes.join("\n"))
+}
+
+/// L'accord de l'humain avant que l'agent ne lance la recette. Dans un
+/// conteneur, elle ne peut rien de plus que lui. Sur le PC, c'est une commande
+/// comme une autre ; des services se fabriquent avec le réseau du PC ; publier
+/// en sort.
+async fn accorder(room: &Room, agent: &str, nom: &str, r: &Recette) -> Result<(), String> {
+    let chat = room.chat();
+    let titre = format!("Lancer « {nom} » : {}", r.quoi());
+    let publie = nom == DEPLOYER;
+    let sorte = if publie {
+        ApprovalKind::Push
+    } else {
+        ApprovalKind::Permission
+    };
+    if r.est_compose() {
+        let plan = room.plan_services(r, Some(agent))?;
+        chat.approve_detail(agent, sorte, &titre, &plan.detail())
+            .await?;
+        // Le fichier a pu changer pendant que l'humain lisait la demande.
+        if room.plan_services(r, Some(agent))?.empreinte() != plan.empreinte() {
+            return Err(format!("{} a changé entre-temps : relance-la.", r.compose));
+        }
+    } else if publie || chat.moteur_des_recettes(Some(agent)).await?.is_none() {
+        chat.approve(agent, sorte, &titre).await?;
+    }
+    Ok(())
 }
 
 async fn lancer(
     room: &Room,
     agent: &str,
     ailleurs: Option<&Ailleurs>,
+    nom: &str,
     args: &Value,
 ) -> Result<String, String> {
-    let nom = text_arg(args, "nom")?;
     let attendre = num_arg(args, "attendre")?.unwrap_or(ATTENTE);
     if !(0.0..=ATTENTE_MAX).contains(&attendre) {
         return Err(format!("« attendre » va de 0 à {ATTENTE_MAX} secondes."));
@@ -243,24 +313,11 @@ async fn lancer(
     let recettes = room.recettes_dans(ailleurs)?.ok_or_else(|| {
         format!("Le projet n'a pas de recettes : écris {FICHIER} (voir lister_recettes).")
     })?;
-    let commande = &recettes.trouver(nom)?.commande;
-    let titre = format!("Lancer « {nom} » : {commande}");
-    // Dans un conteneur, une recette ne peut rien de plus que l'agent. Sur le
-    // PC, c'est une commande comme une autre ; publier sort du PC.
-    if nom == DEPLOYER {
-        room.chat()
-            .approve(agent, ApprovalKind::Push, &titre)
-            .await?;
-    } else if room
-        .chat()
-        .moteur_des_recettes(Some(agent))
-        .await?
-        .is_none()
-    {
-        room.chat()
-            .approve(agent, ApprovalKind::Permission, &titre)
-            .await?;
+    let recette = recettes.trouver(nom)?;
+    if ailleurs.is_some() && recette.est_compose() {
+        return Err(PAS_EN_COPIE.into());
     }
+    accorder(room, agent, nom, recette).await?;
     // Le fichier a pu changer pendant que l'humain lisait la demande.
     if room.recettes_dans(ailleurs)?.as_ref() != Some(&recettes) {
         return Err("Les recettes ont changé entre-temps : relance-la.".into());
@@ -276,7 +333,7 @@ async fn lancer(
         // remplacée, c'est elle qui compte.
         match room.derniere_execution(&e.recette) {
             Some(d) if d.id != e.id => e = d,
-            _ => return Ok(rapport(&e)),
+            _ => return Ok(rapport_complet(room, &e).await),
         }
     }
     Ok(format!(
@@ -285,14 +342,78 @@ async fn lancer(
     ))
 }
 
-fn lire_journal(room: &Room, ailleurs: Option<&Ailleurs>, args: &Value) -> Result<String, String> {
+/// Le résultat, avec l'état de chaque service.
+async fn rapport_complet(room: &Room, e: &Execution) -> String {
+    let mut texte = rapport(e);
+    for s in room.etat_services(&e.recette).await {
+        texte.push_str(&format!("\n{}", services::dire(&s)));
+    }
+    texte
+}
+
+/// Outil `deployer` : les services partent du projet, pas de la copie de
+/// l'agent.
+async fn deployer(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
+    let nom = room.recette_services(opt_text_arg(args, "recette")?)?;
+    lancer(room, agent, None, &nom, args).await
+}
+
+/// Outil `remettre_donnees`. Plus long que [`ATTENTE`], l'agent reprend la main
+/// et un message lui dit la fin.
+async fn remettre_donnees(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
+    let nom = match opt_text_arg(args, "recette")? {
+        Some(nom) => nom.to_string(),
+        None => room.recette_des_donnees()?,
+    };
+    let titre = format!("Effacer les données d'essai de « {nom} », puis relancer");
+    let recettes = room.recettes()?;
+    room.chat()
+        .approve(agent, ApprovalKind::Delete, &titre)
+        .await?;
+    for nom in [nom.as_str(), DONNEES] {
+        let recette = recettes.as_ref().and_then(|r| r.recettes.get(nom));
+        if let Some(r) = recette.filter(|r| !room.services_acceptes(nom, r, agent)) {
+            accorder(room, agent, nom, r).await?;
+        }
+    }
+    if room.recettes()? != recettes {
+        return Err("Les recettes ont changé entre-temps : recommence.".into());
+    }
+    let me = room.me.upgrade().ok_or("Le projet est fermé.")?;
+    let (dire, dite) = tokio::sync::oneshot::channel();
+    let agent = agent.to_string();
+    tokio::spawn(async move {
+        let fin = me.remettre_donnees(&nom, Some(&agent)).await;
+        // Personne n'attend plus : l'agent le lit dans le fil.
+        if let Err(fin) = dire.send(fin) {
+            let texte = fin.unwrap_or_else(|e| format!("Données d'essai : {e}"));
+            let vers = std::slice::from_ref(&agent);
+            me.chat()
+                .deliver(&binome_core::Actor::system(), &texte, vers);
+        }
+    });
+    match tokio::time::timeout(Duration::from_secs_f64(ATTENTE), dite).await {
+        Ok(fin) => fin.map_err(|_| "La remise à zéro s'est interrompue.".to_string())?,
+        Err(_) => Ok("La remise à zéro continue. Tu seras prévenu de la fin.".into()),
+    }
+}
+
+async fn lire_journal(
+    room: &Room,
+    ailleurs: Option<&Ailleurs>,
+    args: &Value,
+) -> Result<String, String> {
     let nom = &cle(ailleurs, text_arg(args, "recette")?);
     let filtre = opt_text_arg(args, "filtre")?;
     let lignes = num_arg(args, "lignes")?.map_or(LIGNES, |n| (n as usize).clamp(1, LIGNES_MAX));
     let e = room
         .derniere_execution(nom)
         .ok_or_else(|| format!("« {nom} » n'a pas encore été lancée."))?;
-    let texte = extrait(&e.journal(), filtre, lignes);
+    let journal = match opt_text_arg(args, "service")? {
+        Some(s) => room.journal_service(&e, s).await?,
+        None => e.journal(),
+    };
+    let texte = extrait(&journal, filtre, lignes);
     if texte.is_empty() {
         return Ok(format!("{} Aucune ligne.", bilan(&e)));
     }
@@ -315,6 +436,8 @@ pub(super) struct Photo {
     taille: (u32, u32),
     /// L'id de la version montrée.
     montree: String,
+    /// Celle d'une application à fenêtre.
+    fenetre: bool,
     pub(super) capture: capture::Capture,
 }
 
@@ -334,6 +457,24 @@ pub(super) async fn photographier(
     let montree = room.recette_montree(nom).ok_or_else(|| {
         format!("Aucune application ne répond : lance d'abord la recette « {nom} ».")
     })?;
+    // Une fenêtre se photographie telle qu'elle est, sans navigateur.
+    if let Some(Cible::Ecran(socket)) = montree.cible() {
+        let (png, taille) = ecran::photographier(&socket).await?;
+        return Ok(Photo {
+            taille,
+            montree: montree.id.clone(),
+            fenetre: true,
+            capture: capture::Capture {
+                png,
+                console: Vec::new(),
+            },
+        });
+    }
+    if montree.cible().is_none() {
+        return Err(format!(
+            "« {nom} » n'a rien à montrer ici : elle est sur le bureau de l'humain, ou ses services n'ont pas de page."
+        ));
+    }
     let navigateur = capture::navigateur(&s.agents().search_dirs()).ok_or(SANS_NAVIGATEUR)?;
     let base = api::adresse(s, &room.id, nom).ok_or("L'origine des cartes n'est pas démarrée.")?;
     let adresse = format!("{}{chemin}", base.trim_end_matches('/'));
@@ -342,6 +483,7 @@ pub(super) async fn photographier(
     Ok(Photo {
         taille,
         montree: montree.id.clone(),
+        fenetre: false,
         capture: c,
     })
 }
@@ -367,14 +509,17 @@ async fn capturer(
             }
         })?;
     let (c, taille) = (photo.capture, photo.taille);
-    let mut texte = format!("{chemin} en {}×{}.", taille.0, taille.1);
+    let quoi = if photo.fenetre { "La fenêtre" } else { chemin };
+    let mut texte = format!("{quoi} en {}×{}.", taille.0, taille.1);
     let perdue = room
         .derniere_execution(nom)
         .is_some_and(|d| d.id != photo.montree && d.etat().finie());
     if perdue {
         texte.push_str(" Attention : la dernière version ne démarre pas, c'est la précédente qui est montrée (lire_journal).");
     }
-    if c.console.is_empty() {
+    if photo.fenetre {
+        // Ce qu'elle écrit est dans son journal.
+    } else if c.console.is_empty() {
         texte.push_str(" Console vide.");
     } else {
         texte.push_str(&format!(" Console :\n{}", c.console.join("\n")));
@@ -419,9 +564,14 @@ pub(crate) async fn call(
     let ailleurs = room.ailleurs(agent);
     let ailleurs = ailleurs.as_ref();
     let texte = match nom {
-        "lister_recettes" => lister(room, ailleurs),
-        "lancer_recette" => lancer(room, agent, ailleurs, args).await,
-        "lire_journal" => lire_journal(room, ailleurs, args),
+        "lister_recettes" => lister(room, ailleurs).await,
+        "lancer_recette" => match text_arg(args, "nom") {
+            Ok(nom) => lancer(room, agent, ailleurs, nom, args).await,
+            Err(e) => Err(e),
+        },
+        "deployer" => deployer(room, agent, args).await,
+        "remettre_donnees" => remettre_donnees(room, agent, args).await,
+        "lire_journal" => lire_journal(room, ailleurs, args).await,
         "arreter_recette" => text_arg(args, "nom").map(|nom| {
             if room.arreter_recette(&cle(ailleurs, nom)) {
                 format!("« {nom} » s'arrête.")

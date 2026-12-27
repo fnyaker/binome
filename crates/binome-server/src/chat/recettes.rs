@@ -282,7 +282,15 @@ impl Chat {
         let mut devices = container::nested_devices(imbrique);
         if bureau {
             let x11 = effective.graphic_apps == GraphicApps::DesktopX11;
-            let session = super::bureau::ouvrir(x11, |n| std::env::var(n).ok(), |f| f.exists())?;
+            let prive = crate::reseau::socket_dir().map_err(rate)?;
+            let copie = prive.path().join("cle-x11");
+            let session =
+                super::bureau::ouvrir(x11, &copie, |n| std::env::var(n).ok(), |f| f.exists())?;
+            if let Some(cle) = &session.cle {
+                let cle = std::fs::read(cle).map_err(rate)?;
+                std::fs::write(&copie, super::bureau::cle_universelle(&cle)).map_err(rate)?;
+            }
+            lancement.prive = Some(prive);
             volumes.extend(session.volumes);
             env.extend(session.env);
             devices.extend(session.appareils);

@@ -27,7 +27,7 @@ const SOBRE: [(&str, &str); 5] = [
 ];
 
 /// Le nom Compose d'une recette : il range ses conteneurs et ses volumes.
-fn nom_compose(projet: &str, recette: &str) -> String {
+pub(crate) fn nom_compose(projet: &str, recette: &str) -> String {
     let propre = |c: char| {
         let c = c.to_ascii_lowercase();
         let bon = c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';

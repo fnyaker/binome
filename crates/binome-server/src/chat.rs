@@ -71,7 +71,7 @@ pub(crate) mod risques;
 pub(crate) mod roles;
 pub(crate) mod securite;
 mod serveurs;
-mod services;
+pub(crate) mod services;
 pub(crate) mod subagents;
 pub(crate) mod tools;
 

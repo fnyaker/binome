@@ -46,6 +46,9 @@ const PAQUETS_ECRAN: [&str; 6] = [
 /// La socket de l'écran, dans [`SOCKET_MOUNT`].
 pub const SCREEN_SOCKET: &str = "ecran.sock";
 
+/// Ce qu'on lit du journal d'un service.
+const LIGNES_LUES: &str = "2000";
+
 /// Délai de construction d'une image : le premier lancement télécharge Node et
 /// les paquets du harness.
 pub const BUILD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
@@ -985,16 +988,39 @@ pub async fn states(
         .collect())
 }
 
-/// Efface les volumes des services d'un projet : ses données d'essai. Rend
-/// leur nombre.
-pub async fn remove_volumes(runtime: &Runtime, project: &str) -> Result<usize, String> {
+/// La fin de ce qu'a écrit un conteneur, ses deux sorties mêlées.
+pub async fn logs(runtime: &Runtime, name: &str) -> Result<String, String> {
+    let sortie = Command::new(&runtime.path)
+        .args(["logs", "--tail", LIGNES_LUES, name])
+        .stdin(Stdio::null())
+        .kill_on_drop(true)
+        .output()
+        .await
+        .map_err(|e| format!("{} logs : {e}", runtime.path.display()))?;
+    let texte = [&sortie.stdout, &sortie.stderr].map(|s| String::from_utf8_lossy(s));
+    if sortie.status.success() {
+        Ok(texte.concat())
+    } else {
+        Err(format!("Journal illisible : {}", texte.concat().trim()))
+    }
+}
+
+/// Efface les volumes des services `compose` d'un projet : leurs données
+/// d'essai. Rend leur nombre.
+pub async fn remove_volumes(
+    runtime: &Runtime,
+    project: &str,
+    compose: &str,
+) -> Result<usize, String> {
     let commande = |args: Vec<String>| AcpCommand {
         program: runtime.path.clone(),
         args,
         env: vec![],
     };
     let filtre = format!("label={PROJECT_LABEL}={project}");
-    let liste = ["volume", "ls", "-q", "--filter", &filtre].map(String::from);
+    // Compose nomme les siens « <nom>_<volume> ».
+    let nom = format!("name={compose}_");
+    let liste = ["volume", "ls", "-q", "--filter", &filtre, "--filter", &nom].map(String::from);
     let vus = engine_output(&commande(liste.to_vec())).await?;
     let noms = vus.lines().map(str::trim).filter(|l| !l.is_empty());
     let noms: Vec<String> = noms.map(String::from).collect();
@@ -1153,17 +1179,17 @@ mod tests {
         assert_eq!(etats["b-web"], ("running".into(), "Up 3 s".into()));
         assert_eq!(etats["b-db"], ("exited".into(), "Exited (1)|x".into()));
         assert_eq!(etats.len(), 2);
-        assert_eq!(remove_volumes(&e, "p").await, Ok(2));
+        assert_eq!(remove_volumes(&e, "p", "b").await, Ok(2));
         std::fs::write(d.path().join("vide"), "").unwrap();
-        assert_eq!(remove_volumes(&e, "p").await, Ok(0));
+        assert_eq!(remove_volumes(&e, "p", "b").await, Ok(0));
         let lu = std::fs::read_to_string(&journal).unwrap();
         assert!(
             lu.contains("ps -a --filter label=fr.binome.projet=p --format"),
             "{lu}"
         );
-        assert!(
-            lu.contains("volume ls -q --filter label=fr.binome.projet=p\nvolume rm -f v1 v2\n")
-        );
+        assert!(lu.contains(
+            "volume ls -q --filter label=fr.binome.projet=p --filter name=b_\nvolume rm -f v1 v2\n"
+        ));
 
         let dossiers = [d.path().to_path_buf()];
         assert_eq!(

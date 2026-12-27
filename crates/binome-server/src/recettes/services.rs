@@ -11,11 +11,12 @@ use std::time::Duration;
 use binome_agents::container::{self, Runtime as Engine};
 use binome_core::compose::{self, Compose, Monde};
 use binome_core::fichiers::Chemin;
-use binome_core::recettes::{DONNEES, FICHIER, MONTRER, Recette, Recettes, SERVICES};
+use binome_core::recettes::{DONNEES, FICHIER, MONTRER, Recette, Recettes, SERVICES, resume};
 use serde_json::{Value, json};
 use tokio::net::{TcpListener, UnixStream};
 
 use super::{Etat, Execution, rapport};
+use crate::chat::services::nom_compose;
 use crate::fichiers::Racines;
 use crate::reseau::Tache;
 use crate::room::Room;
@@ -149,6 +150,8 @@ pub(crate) struct EnMarche {
     pub(crate) moteur: Engine,
     pub(crate) nom: String,
     services: Vec<compose::Service>,
+    /// Celle du plan accepté.
+    empreinte: u64,
     /// Les ports que Binome a pu ouvrir.
     pub(crate) ouverts: Vec<u16>,
     /// Ferme les ports à la fin.
@@ -195,6 +198,7 @@ impl EnMarche {
             moteur,
             nom,
             services,
+            empreinte: plan.empreinte(),
             ouverts,
             _ports: taches,
         };
@@ -331,6 +335,14 @@ impl Room {
         }
     }
 
+    /// Les services de `nom` tournent-ils tels que le fichier les décrit ?
+    /// L'humain a déjà accepté ceux-là.
+    pub(super) fn services_acceptes(&self, nom: &str, recette: &Recette, agent: &str) -> bool {
+        let marche = self.derniere_execution(nom).and_then(|e| e.services());
+        let plan = self.plan_services(recette, Some(agent));
+        matches!((marche, plan), (Some(m), Ok(p)) if m.empreinte == p.empreinte())
+    }
+
     /// Les ports de tous les services en marche : les autres recettes les
     /// joignent à la même adresse.
     pub(crate) fn ports_des_services(&self) -> Vec<u16> {
@@ -341,6 +353,36 @@ impl Room {
             .filter_map(|e| e.services())
             .flat_map(|s| s.ouverts.clone())
             .collect()
+    }
+
+    /// La recette dont on remet les données : les services, sinon ce qui se
+    /// montre.
+    pub(super) fn recette_des_donnees(&self) -> Result<String, String> {
+        let r = self.recettes()?.unwrap_or_default();
+        let services = r.recettes.iter().find(|(_, r)| r.est_compose());
+        Ok(services.map_or(MONTRER, |(nom, _)| nom).to_string())
+    }
+
+    /// Le journal d'un service : celui de son conteneur tant qu'il existe,
+    /// sinon ses lignes dans le journal de la recette.
+    pub(super) async fn journal_service(
+        &self,
+        e: &Execution,
+        service: &str,
+    ) -> Result<String, String> {
+        let Some(s) = e.services() else {
+            let debut = format!("{service} ");
+            let dit = e.journal();
+            let siennes = dit.lines().filter(|l| l.trim_start().starts_with(&debut));
+            return Ok(siennes.collect::<Vec<_>>().join("\n"));
+        };
+        if !s.services.iter().any(|x| x.nom == service) {
+            return Err(format!(
+                "« {service} » n'est pas un service de cette recette."
+            ));
+        }
+        let texte = container::logs(&s.moteur, &compose::conteneur(&s.nom, service)).await?;
+        Ok(resume::nettoyer(&self.chat().masquer(&texte)))
     }
 
     /// Remet les données d'essai à zéro, puis remontre la recette `nom` : les
@@ -366,7 +408,10 @@ impl Room {
                 e.finie().await;
             }
             let n = match self.chat().moteur_des_services(agent).await {
-                Ok(m) => container::remove_volumes(&m, &self.id).await?,
+                Ok(m) => {
+                    let compose = nom_compose(&self.id, nom);
+                    container::remove_volumes(&m, &self.id, &compose).await?
+                }
                 Err(e) => return Err(e),
             };
             dits.push(format!(
@@ -379,6 +424,12 @@ impl Room {
             let e = self.lancer_recette(DONNEES, agent)?;
             attendre(&e).await?;
             dits.push(rapport(&e));
+            // Ce qui est montré les relit depuis le début.
+            let montree = self.derniere_execution(nom).filter(|e| !e.etat().finie());
+            if montree.is_some_and(|e| !e.definition.est_compose()) {
+                attendre(&self.lancer_recette(nom, agent)?).await?;
+                dits.push(format!("« {nom} » est relancée."));
+            }
         }
         Ok(dits.join("\n\n"))
     }
