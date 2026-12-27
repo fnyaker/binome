@@ -119,14 +119,16 @@ pub async fn install(
 
 /// Dit aux index ouverts que le téléchargement du modèle de sens a fini.
 async fn suivre_le_modele_de_sens(s: AppState, id: String, mut suivi: Receiver<Progress>) {
-    loop {
-        match suivi.recv().await {
-            Ok(p) if p.id == id && p.state != EtatModele::Downloading => break,
-            Err(RecvError::Closed) => break,
-            _ => {}
-        }
-    }
+    while en_cours(&id, &suivi.recv().await) {}
     s.modele_de_sens_change();
+}
+
+/// Après cette annonce, le modèle `id` se télécharge-t-il encore ?
+fn en_cours(id: &str, annonce: &Result<Progress, RecvError>) -> bool {
+    match annonce {
+        Ok(p) => p.id != id || p.state == EtatModele::Downloading,
+        Err(e) => *e != RecvError::Closed,
+    }
 }
 
 /// Annule le téléchargement en cours, sinon supprime le modèle.
@@ -228,4 +230,33 @@ pub async fn lire(
     };
     let son = s.voice().lire(&p).await?;
     Ok(([(header::CONTENT_TYPE, "audio/wav")], son))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_download_is_followed_until_its_own_end() {
+        let dit = |id: &str, state| {
+            Ok(Progress {
+                id: id.into(),
+                state,
+                received: 0,
+                total: 1,
+                message: None,
+            })
+        };
+        for (annonce, attendu) in [
+            (dit("m", EtatModele::Downloading), true),
+            (dit("m", EtatModele::Installed), false),
+            (dit("m", EtatModele::Error), false),
+            (dit("autre", EtatModele::Installed), true),
+            (dit("autre", EtatModele::Downloading), true),
+            (Err(RecvError::Lagged(3)), true),
+            (Err(RecvError::Closed), false),
+        ] {
+            assert_eq!(en_cours("m", &annonce), attendu, "{annonce:?}");
+        }
+    }
 }

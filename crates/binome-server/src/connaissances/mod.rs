@@ -428,8 +428,8 @@ mod tests {
         p.souffler(calme);
         assert!(debut.elapsed() >= calme);
         p.fermer();
-        p.souffler(Duration::from_secs(3600));
-        assert!(debut.elapsed() < Duration::from_secs(60));
+        p.souffler(PATIENCE);
+        assert!(debut.elapsed() < PATIENCE);
     }
 
     #[test]

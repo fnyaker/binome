@@ -129,26 +129,29 @@ fn morceler(
     let mut out = Vec::new();
     let pleine = |i: &usize| !lignes[*i].1.trim().is_empty();
     let mut suite = 0;
-    while let Some(debut) = (suite..lignes.len()).find(pleine) {
-        let (mut fin, mut total) = (debut, 0);
+    // Un passage prend au moins une ligne : jamais plus de passages que de lignes.
+    for _ in lignes {
+        let Some(debut) = (suite..lignes.len()).find(pleine) else {
+            break;
+        };
+        let mut total = 0;
         // La dernière coupe propre vue.
         let mut propre = None;
-        while fin < lignes.len() {
-            if fin > debut && coupe(fin) {
-                propre = Some(fin);
+        // Sans raison de couper, on prend tout ce qui reste.
+        let mut fin = lignes.len();
+        for i in debut..lignes.len() {
+            if i > debut && coupe(i) {
+                propre = Some(i);
                 if total >= VISE {
+                    fin = i;
                     break;
                 }
             }
-            if total + taille(fin) > MAX {
+            if total + taille(i) > MAX {
+                fin = propre.unwrap_or(i);
                 break;
             }
-            total += taille(fin);
-            fin += 1;
-        }
-        // Le reste tient : on prend tout. Sinon, à la dernière coupe propre.
-        if fin < lignes.len() {
-            fin = propre.unwrap_or(fin);
+            total += taille(i);
         }
         let derniere = (debut..fin).rev().find(pleine).unwrap_or(debut);
         let texte: Vec<&str> = lignes[debut..=derniere].iter().map(|(_, l)| *l).collect();
