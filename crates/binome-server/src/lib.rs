@@ -766,7 +766,6 @@ pub fn router(state: AppState) -> Router {
         ));
     let mcp = Router::new()
         .route("/api/projects/{id}/mcp", post(mcp_endpoint))
-        .layer(middleware::from_fn(acteur::retenir))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             security::require_agent_token,
