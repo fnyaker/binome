@@ -17,15 +17,15 @@ export default function ApercuServices(props: {
   recette: string;
   execution: Execution | undefined;
   lectureSeule: boolean;
+  /** Efface les données d'essai, une fois l'humain d'accord ; absente pendant
+   * qu'elles s'effacent. */
+  onEffacer: (() => void) | undefined;
 }) {
   const [etat, setEtat] = createSignal<EtatServices | null>(null);
   const [erreur, setErreur] = createSignal<string | null>(null);
   const [suivi, setSuivi] = createSignal<string | null>(null);
   const [journal, setJournal] = createSignal("");
   const [aEffacer, setAEffacer] = createSignal(false);
-  /** Les données se remettent à zéro ; puis ce qui a été fait. */
-  const [remise, setRemise] = createSignal<string | null>(null);
-  const [occupe, setOccupe] = createSignal(false);
 
   const relire = async () => {
     try {
@@ -48,18 +48,6 @@ export default function ApercuServices(props: {
       onCleanup(() => clearInterval(t));
     }),
   );
-  const effacer = async () => {
-    setAEffacer(false);
-    setOccupe(true);
-    setRemise("Les données d'essai s'effacent, puis les services repartent…");
-    try {
-      setRemise(await api.recettes.donnees(props.projet, props.recette));
-    } catch (e) {
-      setRemise(null);
-      setErreur(errorText(e));
-    }
-    setOccupe(false);
-  };
 
   return (
     <section class="apercu-services" aria-label="Services du projet">
@@ -110,35 +98,51 @@ export default function ApercuServices(props: {
       <Show when={etat()?.detail && !etat()!.services.length}>
         <p class="apercu-detail small">{etat()!.detail}</p>
       </Show>
-      <Show when={remise()}>
-        <p class="apercu-detail small" role="status">{remise()}</p>
-      </Show>
       <Show when={etat()?.donnees && !etat()!.refus && !props.lectureSeule}>
         <div class="apercu-gestes">
-          <button class="small" disabled={occupe()} onClick={() => setAEffacer(true)}>
+          <button class="small" disabled={!props.onEffacer} onClick={() => setAEffacer(true)}>
             Effacer les données d'essai
           </button>
         </div>
       </Show>
       <Show when={aEffacer()}>
-        <Portal>
-          <Modal
-            title="Effacer les données d'essai ?"
-            onClose={() => setAEffacer(false)}
-            pied={
-              <>
-                <button autofocus onClick={() => setAEffacer(false)}>Annuler</button>
-                <button class="danger" onClick={() => void effacer()}>Effacer</button>
-              </>
-            }
-          >
-            <p class="doc-suppression">
-              Les volumes de ces services sont effacés, sans retour possible. Les services repartent, puis la recette
-              « donnees » les remplit si le projet en a une. Les fichiers du projet ne changent pas.
-            </p>
-          </Modal>
-        </Portal>
+        <EffacerDonnees
+          services
+          onAnnuler={() => setAEffacer(false)}
+          onEffacer={() => {
+            setAEffacer(false);
+            props.onEffacer?.();
+          }}
+        />
       </Show>
     </section>
+  );
+}
+
+/** Une remise à zéro ne se fait qu'après ce oui. */
+export function EffacerDonnees(props: { services: boolean; onAnnuler: () => void; onEffacer: () => void }) {
+  return (
+    <Portal>
+      <Modal
+        title="Effacer les données d'essai ?"
+        onClose={props.onAnnuler}
+        pied={
+          <>
+            <button autofocus onClick={props.onAnnuler}>Annuler</button>
+            <button class="danger" onClick={props.onEffacer}>Effacer</button>
+          </>
+        }
+      >
+        <p class="doc-suppression">
+          <Show
+            when={props.services}
+            fallback="La recette « donnees » du projet s'exécute, puis l'application repart. Ce qu'elle efface ne revient pas."
+          >
+            Les volumes de ces services sont effacés, sans retour possible. Les services repartent, puis la recette
+            « donnees » les remplit si le projet en a une. Les fichiers du projet ne changent pas.
+          </Show>
+        </p>
+      </Modal>
+    </Portal>
   );
 }

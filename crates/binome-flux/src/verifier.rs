@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use binome_core::recettes::est_nom;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -221,14 +222,20 @@ impl Avis<'_> {
                 }
             }
             Sorte::Script => {
-                self.requis(n, "code", "Écris le script.");
                 let langage = n.texte("langage");
+                if [recettes::IMAGE, recettes::SERVICES].contains(&langage) {
+                    if let Err(e) = recettes::une(n.texte("code")) {
+                        self.erreur(n, "code", e);
+                    }
+                    return;
+                }
+                self.requis(n, "code", "Écris le script.");
                 if langage == recettes::LANGAGE {
                     if let Err(e) = recettes::lire(n.texte("code")) {
                         self.erreur(n, "code", e);
                     }
                 } else if !["", "shell", "python", "javascript"].contains(&langage) {
-                    self.erreur(n, "langage", format!("Langage inconnu : « {langage} ». Possibles : shell, python, javascript, recette."));
+                    self.erreur(n, "langage", format!("Langage inconnu : « {langage} ». Possibles : shell, python, javascript, recette, image, services."));
                 }
             }
             Sorte::Afficher => self.requis(n, "texte", "Écris ce qu'il faut afficher."),
@@ -247,7 +254,15 @@ impl Avis<'_> {
                 }
             }
             Sorte::Validation => {
-                self.requis(n, "texte", "Écris ce que tu dois accepter ou refuser.")
+                self.requis(n, "texte", "Écris ce que tu dois accepter ou refuser.");
+                let apercu = n.texte("apercu");
+                if !apercu.is_empty() && !apercu.contains("{{") && !est_nom(apercu) {
+                    self.erreur(
+                        n,
+                        "apercu",
+                        format!("« {apercu} » n'est pas un nom de recette, comme « montrer »."),
+                    );
+                }
             }
             Sorte::Condition => {
                 self.tests(n);
@@ -555,7 +570,15 @@ mod tests {
             ),
             (
                 json!({ "sorte": "script", "params": { "code": "x", "langage": "cobol" } }),
-                "e/langage : Langage inconnu : « cobol ». Possibles : shell, python, javascript, recette.",
+                "e/langage : Langage inconnu : « cobol ». Possibles : shell, python, javascript, recette, image, services.",
+            ),
+            (
+                json!({ "sorte": "script", "params": { "code": "a\nb", "langage": "services" } }),
+                "e/code : Une seule recette de services à la fois.",
+            ),
+            (
+                json!({ "sorte": "validation", "params": { "texte": "Bon ?", "apercu": "La page" } }),
+                "e/apercu : « La page » n'est pas un nom de recette, comme « montrer ».",
             ),
             (
                 json!({ "sorte": "script", "params": { "code": "deployer", "langage": "recette" } }),
@@ -617,6 +640,10 @@ mod tests {
             json!({ "sorte": "modele", "params": { "texte": "x", "harness": "opencode" } }),
             json!({ "sorte": "script", "params": { "code": "echo '{{'", "langage": "shell" } }),
             json!({ "sorte": "script", "params": { "code": "tester?", "langage": "recette" } }),
+            json!({ "sorte": "script", "params": { "langage": "image" } }),
+            json!({ "sorte": "script", "params": { "code": "boutique", "langage": "services" } }),
+            json!({ "sorte": "validation", "params": { "texte": "Bon ?", "apercu": "montrer" } }),
+            json!({ "sorte": "validation", "params": { "texte": "Bon ?", "apercu": "{{ entree.x }}" } }),
             json!({ "sorte": "lire", "params": { "document": "x" } }),
             json!({ "sorte": "condition", "params": { "tests": [{ "test": "est_vide" }] } }),
         ] {

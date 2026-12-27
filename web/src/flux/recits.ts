@@ -31,6 +31,8 @@ export interface Demande {
   genre: "saisie" | "validation";
   texte: string;
   champs: Champ[] | null;
+  /** La recette à regarder avant de répondre. */
+  apercu?: string;
   debut: string;
 }
 export interface Recit {

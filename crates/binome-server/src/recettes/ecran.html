@@ -12,9 +12,10 @@
     font: 16px/1.45 system-ui, sans-serif; color: #f2f3f5; background: #2b2f38; border: 1px solid #4b5160;
   }
   #dit:empty { display: none; }
+  /* La carte réduit cette page : 68 px y font encore 44 au doigt. */
   #clavier {
-    position: absolute; right: .75rem; top: .75rem; min-width: 44px; min-height: 44px; padding: 0 .9rem;
-    font: 600 15px/1 system-ui, sans-serif; color: #f2f3f5; background: #2b2f38; border: 1px solid #4b5160; border-radius: .6rem;
+    position: absolute; right: .75rem; top: .75rem; min-width: 68px; min-height: 68px; padding: 0 1.2rem;
+    font: 600 20px/1 system-ui, sans-serif; color: #f2f3f5; background: #2b2f38; border: 1px solid #4b5160; border-radius: .6rem;
   }
   #saisie { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }
   @media (hover: hover) and (pointer: fine) { #clavier, #saisie { display: none; } }

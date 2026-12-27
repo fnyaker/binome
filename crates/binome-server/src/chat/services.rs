@@ -67,13 +67,15 @@ impl Chat {
         Ok(siens.into_iter().map(|s| s.name).collect())
     }
 
-    /// Prépare les services de `nom`, dont le fichier vient d'être lu.
+    /// Prépare les services de `nom`, dont le fichier vient d'être lu ;
+    /// `fabriquer` : leurs images seulement, sans rien lancer.
     pub(crate) async fn preparer_services(
         &self,
         nom: &str,
         recettes: &Recettes,
         plan: &Plan,
         agent: Option<&str>,
+        fabriquer: bool,
         etape: impl Fn(&str),
     ) -> Result<Lancement, String> {
         let inner = &self.inner;
@@ -132,6 +134,21 @@ impl Chat {
                 env,
             }
         };
+        if fabriquer {
+            return Ok(Lancement {
+                programme: commande(&["build"]),
+                dossier: prive.path().to_path_buf(),
+                // Rien n'a démarré ; ce qui tourne déjà n'est pas à arrêter.
+                retirer: None,
+                cible: None,
+                domaines: None,
+                masque: inner.masque(),
+                porte: None,
+                bureau: false,
+                services: None,
+                prive: Some(prive),
+            });
+        }
         let (marche, pris) = EnMarche::ouvrir(moteur, compose.clone(), plan, &sockets).await;
         for port in pris {
             etape(&format!(

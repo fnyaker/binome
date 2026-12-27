@@ -269,6 +269,7 @@ export default function ChatPanel(props: {
   /** Les avis que des agents attendent sur l'aperçu. */
   avis: AvisAttendu[];
   onVoirApercu: (a: AvisAttendu) => void;
+  onVoirCarte: (carte: string) => void;
   /** Ce que les flux attendent de l'humain : combien, et de quoi aller le voir. */
   attentesFlux: number;
   onVoirFlux: (flux: string) => void;
@@ -730,7 +731,7 @@ export default function ChatPanel(props: {
           <BarreLecture l={lecture} projectId={sync.projectId} />
           {/* Sur téléphone, c'est au-dessus des vues (ProjectView). */}
           <Show when={!etroite()}>
-            <AttentesFlux sync={sync} onVoir={props.onVoirFlux} />
+            <AttentesFlux sync={sync} onVoir={props.onVoirFlux} onVoirApercu={props.onVoirCarte} />
           </Show>
           <For each={etroite() ? [] : props.avis}>
             {(a) => <AvisCard avis={a} onVoir={() => props.onVoirApercu(a)} />}

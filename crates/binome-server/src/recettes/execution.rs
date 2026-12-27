@@ -314,7 +314,9 @@ async fn vivre(
             let plan = room.plan_services(&e.definition, agent)?;
             return room
                 .chat()
-                .preparer_services(&e.recette, recettes, &plan, agent, |etape| e.noter(etape))
+                .preparer_services(&e.recette, recettes, &plan, agent, false, |etape| {
+                    e.noter(etape)
+                })
                 .await;
         }
         room.chat()
@@ -517,6 +519,28 @@ fn suivre(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recipe_that_takes_too_long_says_what_was_expected() {
+        let r = |ecran, compose: &str, serveur| Recette {
+            delai: 7,
+            ecran,
+            compose: compose.into(),
+            serveur,
+            ..Recette::default()
+        };
+        for (r, dit) in [
+            (r(true, "", true), "Aucune fenêtre en 7 s"),
+            (
+                r(false, "c", true),
+                "Les services ne sont pas prêts après 7 s",
+            ),
+            (r(false, "", true), "Aucune réponse de l'application en 7 s"),
+            (r(false, "", false), "Arrêtée après 7 s"),
+        ] {
+            assert!(trop(&r).starts_with(dit), "{dit}");
+        }
+    }
 
     #[test]
     fn the_log_keeps_the_end_and_counts_what_it_lost() {

@@ -33,6 +33,7 @@ export default function ApercuAccueil(props: {
   agent: string | null;
   lectureSeule: boolean;
   onLancer: () => void;
+  onEffacer: (() => void) | undefined;
   onDefinir: (c: Commande) => void;
   /** Accepte ce que Binome propose (d'un sous-dossier), puis le lance. */
   onProposer: (dossier?: string) => void;
@@ -54,7 +55,7 @@ export default function ApercuAccueil(props: {
   /** En marche, sans page à montrer ici. */
   const enMarche = () => props.execution?.etat === "prete" && !props.execution.page;
   const Services = () => (
-    <ApercuServices projet={props.projet} recette={props.recette} execution={props.execution} lectureSeule={props.lectureSeule} />
+    <ApercuServices projet={props.projet} recette={props.recette} execution={props.execution} lectureSeule={props.lectureSeule} onEffacer={props.onEffacer} />
   );
 
   return (
@@ -174,6 +175,12 @@ export default function ApercuAccueil(props: {
               </p>
               <Show when={definition()!.compose} fallback={<p class="mono small">{definition()!.commande}</p>}>
                 <Services />
+              </Show>
+              <Show when={definition()!.ecran}>
+                <p class="small">
+                  Sa fenêtre s'affiche dans cette carte, où tu la pilotes. Pour l'ouvrir sur ton bureau : Réglages,
+                  « Applications à fenêtre ».
+                </p>
               </Show>
               <div class="apercu-gestes">
                 <button class="primary" onClick={props.onLancer}>

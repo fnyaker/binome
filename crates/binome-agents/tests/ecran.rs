@@ -49,6 +49,7 @@ fn commande(d: &Path, chemin: &str, mots: &[&str]) -> Command {
         .args(mots)
         .env("PATH", chemin)
         .env("WAYLAND_DISPLAY", "wayland-0")
+        .env_remove("LANG")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     c
@@ -69,7 +70,7 @@ fn the_application_gets_a_screen_of_its_own() {
     let mut lance = commande(
         d.path(),
         &chemin(d.path()),
-        &["sh", "-c", "echo $DISPLAY-$WAYLAND_DISPLAY-$LIBGL_ALWAYS_SOFTWARE; while [ ! -e \"$0/fini\" ]; do sleep 0.05; done; exit 4", d.path().to_str().unwrap()],
+        &["sh", "-c", "echo $DISPLAY-$WAYLAND_DISPLAY-$LIBGL_ALWAYS_SOFTWARE $LANG; while [ ! -e \"$0/fini\" ]; do sleep 0.05; done; exit 4", d.path().to_str().unwrap()],
     )
     .spawn()
     .unwrap();
@@ -93,7 +94,7 @@ fn the_application_gets_a_screen_of_its_own() {
     assert!(lance.try_wait().unwrap().is_none());
     std::fs::write(d.path().join("fini"), "").unwrap();
     let (code, dit, erreur) = texte(&lance.wait_with_output().unwrap());
-    assert_eq!((code, dit.as_str()), (Some(4), ":7--1"), "{erreur}");
+    assert_eq!((code, dit.as_str()), (Some(4), ":7--1 C.UTF-8"), "{erreur}");
     let lu = |f: &str| std::fs::read_to_string(d.path().join(f)).unwrap();
     assert_eq!(lu("openbox").trim(), ":7");
     let args = lu("xvnc");

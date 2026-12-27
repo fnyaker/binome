@@ -304,6 +304,7 @@ button.menu-ligne, label.menu-ligne {
 .apercu-services .apercu-journal { flex: 0 1 auto; min-height: 96px; }
 .apercu-ports { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); }
 .apercu-detail, .apercu-refus { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.apercu-remise { white-space: pre-line; overflow-wrap: anywhere; }
 .apercu-refus { color: var(--danger); }
 .carte-figee .apercu-services { flex: 0 1 auto; width: min(100%, 640px); max-height: none; padding: 0; border: none; }
 .apercu-commande-form .apercu-case { display: flex; align-items: center; gap: var(--space-8); }

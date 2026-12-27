@@ -2,7 +2,8 @@
 // `up` lit la composition que Binome a écrite, dit chaque service « running »
 // dans <état>/services, retient ses volumes dans <état>/volumes et répond en HTTP
 // à la place des ports, par les sockets de la passerelle. Il tourne jusqu'à un
-// signal ; `down` efface l'état. Une image « casse » fait échouer `up`, une image
+// signal ; `down` efface l'état ; `build` note chaque service fabriqué dans
+// <état>/fabriques (l'étape « casse » échoue). Une image « casse » fait échouer `up`, une image
 // « finit » s'arrête aussitôt sans erreur, une image « lente » reste « created ».
 import { appendFileSync, copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -22,6 +23,17 @@ const retirer = () => {
 };
 if (args.includes("down")) {
   retirer();
+  process.exit(0);
+}
+
+if (args.includes("build")) {
+  for (const [nom, s] of Object.entries(c.services).filter(([, s]) => s.build)) {
+    if (s.build.target === "casse") {
+      console.error(`${nom} : COPY : introuvable`);
+      process.exit(1);
+    }
+    appendFileSync(join(etat, "fabriques"), `${nom}\n`);
+  }
   process.exit(0);
 }
 

@@ -372,7 +372,7 @@ async fn remettre_donnees(room: &Room, agent: &str, args: &Value) -> Result<Stri
         .await?;
     for nom in [nom.as_str(), DONNEES] {
         let recette = recettes.as_ref().and_then(|r| r.recettes.get(nom));
-        if let Some(r) = recette.filter(|r| !room.services_acceptes(nom, r, agent)) {
+        if let Some(r) = recette.filter(|r| !room.services_acceptes(nom, r, Some(agent))) {
             accorder(room, agent, nom, r).await?;
         }
     }

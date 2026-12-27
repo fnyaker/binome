@@ -821,7 +821,12 @@ async fn an_agent_waits_for_the_version_that_replaces_the_one_it_launched() {
 }
 
 impl Env {
-    pub(super) async fn recettes_json(&self, methode: &str, reste: &str, corps: Value) -> (u16, String) {
+    pub(super) async fn recettes_json(
+        &self,
+        methode: &str,
+        reste: &str,
+        corps: Value,
+    ) -> (u16, String) {
         let url = format!(
             "http://{}/api/projects/{}/recettes{reste}",
             self.host, self.project

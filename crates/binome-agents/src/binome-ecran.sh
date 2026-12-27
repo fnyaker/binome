@@ -69,6 +69,8 @@ read -r numero <"$d/numero" || {
 }
 export DISPLAY=":$numero" XDG_RUNTIME_DIR="$d" NO_AT_BRIDGE=1 LIBGL_ALWAYS_SOFTWARE=1
 unset WAYLAND_DISPLAY WAYLAND_SOCKET
+# Sans langue, bien des applications perdent les accents tapés au clavier.
+export LANG="${LANG:-C.UTF-8}"
 openbox --sm-disable --config-file "$d/openbox.xml" >"$d/fenetres" 2>&1 &
 fenetres=$!
 

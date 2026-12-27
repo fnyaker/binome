@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use tokio::net::{TcpListener, UnixStream};
 
 use super::{Etat, Execution, rapport};
+use crate::chat::recettes::Lancement;
 use crate::chat::services::nom_compose;
 use crate::fichiers::Racines;
 use crate::reseau::Tache;
@@ -337,10 +338,27 @@ impl Room {
 
     /// Les services de `nom` tournent-ils tels que le fichier les décrit ?
     /// L'humain a déjà accepté ceux-là.
-    pub(super) fn services_acceptes(&self, nom: &str, recette: &Recette, agent: &str) -> bool {
+    pub(crate) fn services_acceptes(
+        &self,
+        nom: &str,
+        recette: &Recette,
+        agent: Option<&str>,
+    ) -> bool {
         let marche = self.derniere_execution(nom).and_then(|e| e.services());
-        let plan = self.plan_services(recette, Some(agent));
+        let plan = self.plan_services(recette, agent);
         matches!((marche, plan), (Some(m), Ok(p)) if m.empreinte == p.empreinte())
+    }
+
+    /// Fabrique les images des services de `nom`, sans rien lancer.
+    pub(crate) async fn preparer_images(
+        &self,
+        nom: &str,
+        plan: &Plan,
+    ) -> Result<Lancement, String> {
+        let recettes = self.recettes()?.unwrap_or_default();
+        self.chat()
+            .preparer_services(nom, &recettes, plan, None, true, |_| {})
+            .await
     }
 
     /// Les ports de tous les services en marche : les autres recettes les
@@ -447,6 +465,28 @@ async fn attendre(e: &Arc<Execution>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_service_is_up_when_it_runs_or_ended_well() {
+        for (etat, detail, debout) in [
+            ("running", "Up 2 seconds", true),
+            ("exited", "Exited (0) 1 second ago", true),
+            ("exited", "Exited (1) 1 second ago", false),
+            ("created", "Exited (0)", false),
+        ] {
+            assert_eq!(est_debout(etat, detail), debout, "{etat} {detail}");
+        }
+    }
+
+    #[test]
+    fn an_agent_reads_a_service_on_one_line() {
+        let s = |detail: &str, pc: Value| json!({ "nom": "base", "etat": "running", "detail": detail, "ports": [{ "pc": pc }] });
+        assert_eq!(dire(&s("", Value::Null)), "- base : running");
+        assert_eq!(
+            dire(&s("Up", json!(5432))),
+            "- base : running (Up), 127.0.0.1:5432"
+        );
+    }
 
     fn projet() -> (tempfile::TempDir, Racines) {
         let d = tempfile::tempdir().unwrap();

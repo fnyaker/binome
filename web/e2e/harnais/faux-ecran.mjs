@@ -46,6 +46,9 @@ function taille(raison) {
   return b;
 }
 
+/** Ceux qui regardent : une taille demandée par l'un change l'écran de tous. */
+const regards = new Set();
+
 const serveur = createServer((s) => {
   let recu = Buffer.alloc(0);
   let etape = "version";
@@ -55,6 +58,13 @@ const serveur = createServer((s) => {
     change = demande = false;
     s.write(image());
   };
+  const regard = () => {
+    if (souple) s.write(taille(2));
+    change = true;
+    peindre();
+  };
+  regards.add(regard);
+  s.on("close", () => regards.delete(regard));
   /** Les octets du message qui commence `recu` ; 0 s'il en manque pour le dire. */
   const longueur = () => {
     const n = { 0: 20, 3: 10, 4: 8, 5: 6 }[recu[0]];
@@ -86,6 +96,7 @@ const serveur = createServer((s) => {
       noter(`taille ${largeur} ${hauteur}`);
       s.write(taille(1));
       change = true;
+      for (const r of regards) if (r !== regard) r();
     }
   };
   s.on("error", () => {});

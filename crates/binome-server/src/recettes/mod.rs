@@ -489,9 +489,26 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use binome_agents::{Agents, Search};
+    use binome_core::recettes::Recette;
     use binome_store::settings::ContainerPref;
 
     use super::*;
+
+    #[test]
+    fn a_changed_file_never_restarts_services() {
+        let mut t = Table::default();
+        for (nom, compose) in [("site", ""), ("services", "compose.yaml")] {
+            let r = Recette {
+                serveur: true,
+                compose: compose.into(),
+                ..Recette::default()
+            };
+            t.dernieres
+                .insert(nom.into(), Execution::nouvelle(nom, r, None, None));
+        }
+        let noms: Vec<String> = t.a_relancer().iter().map(|e| e.recette.clone()).collect();
+        assert_eq!(noms, ["site"]);
+    }
 
     #[test]
     fn automatic_restarts_are_counted_over_one_minute() {

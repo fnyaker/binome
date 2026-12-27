@@ -8,7 +8,7 @@ use super::securite::app_approval;
 use super::*;
 
 /// Une base et un site ; la page est celle du site.
-const COMPOSE: &str = "services:
+pub(super) const COMPOSE: &str = "services:
   base:
     image: postgres:17
     ports: ['5432']
@@ -19,7 +19,7 @@ const COMPOSE: &str = "services:
 volumes: { donnees: {} }
 ";
 
-async fn conteneurs() -> Env {
+pub(super) async fn conteneurs() -> Env {
     let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
     app_approval(&e, "permission", "auto");
     app_approval(&e, "delete", "auto");
@@ -27,11 +27,11 @@ async fn conteneurs() -> Env {
 }
 
 impl Env {
-    fn faux(&self, nom: &str) -> String {
+    pub(super) fn faux(&self, nom: &str) -> String {
         std::fs::read_to_string(self.bin.path().join(nom)).unwrap_or_default()
     }
 
-    fn services(&self, compose: &str) {
+    pub(super) fn services(&self, compose: &str) {
         self.ecrire_fichier("compose.yaml", compose);
         self.recettes(json!({ "services": { "compose": "compose.yaml", "delai": 20 } }));
     }

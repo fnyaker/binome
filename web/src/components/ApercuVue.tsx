@@ -7,6 +7,7 @@ import { For, type JSX, Show, createEffect, createMemo, createSignal, on, onClea
 
 import { api } from "../api";
 import {
+  DONNEES,
   type Execution,
   TAILLES,
   type TableauRecettes,
@@ -31,7 +32,7 @@ import type { ProjectSync } from "../sync";
 import ActionsCarte from "./ActionsCarte";
 import ApercuAccueil from "./ApercuAccueil";
 import ApercuAvis, { Suite } from "./ApercuAvis";
-import ApercuServices from "./ApercuServices";
+import ApercuServices, { EffacerDonnees } from "./ApercuServices";
 import ApercuTests, { VersionsMontrees } from "./ApercuTests";
 import ApercuVariantes from "./ApercuVariantes";
 import Icone, { type NomIcone } from "./Icone";
@@ -69,6 +70,9 @@ export default function ApercuVue(props: {
   const [historique, setHistorique] = createSignal(false);
   /** La recette dont on regarde les services, sous la barre. */
   const [services, setServices] = createSignal<string | null>(null);
+  /** Des données d'essai s'effacent, puis ce qui a été fait. */
+  const [remise, setRemise] = createSignal<{ dit: string; finie: boolean } | null>(null);
+  const [aEffacer, setAEffacer] = createSignal(false);
   const [suivie, setSuivie] = createSignal<string | null>(null);
   const [journal, setJournal] = createSignal("");
   const [passage, setPassage] = createSignal(0);
@@ -86,6 +90,7 @@ export default function ApercuVue(props: {
   const agir = async (action: () => Promise<unknown>) => {
     setErreur(null);
     setDemandee(false);
+    if (remise()?.finie) setRemise(null);
     try {
       await action();
       await relire();
@@ -93,6 +98,17 @@ export default function ApercuVue(props: {
       setErreur((e as Error).message);
     }
   };
+
+  const effacer = async (nom: string) => {
+    setRemise({ dit: "Les données d'essai s'effacent, puis tout repart…", finie: false });
+    let dit = "";
+    await agir(async () => {
+      dit = await api.recettes.donnees(projet, nom);
+    });
+    setRemise(dit ? { dit, finie: true } : null);
+  };
+  /** Pas deux fois à la fois. */
+  const quiEfface = (nom: string) => (remise()?.finie === false ? undefined : () => void effacer(nom));
 
   const executionDe = (nom: string): Execution | undefined => tableau()?.executions.find((e) => e.recette === nom);
   const execution = () => executionDe(recette());
@@ -261,6 +277,9 @@ export default function ApercuVue(props: {
             {erreur() ?? tableau()?.erreur}
           </p>
         </Show>
+        <Show when={remise()}>
+          {(r) => <p class="carte-note small apercu-remise" role="status">{r().dit}</p>}
+        </Show>
         <Show when={demandee() && agent()}>
           {(a) => (
             <p class="carte-note small">
@@ -290,8 +309,14 @@ export default function ApercuVue(props: {
                   <Show
                     when={enCours(executionDe(nom)) && (!r.serveur || r.compose)}
                     fallback={
-                      <button class="small" aria-label={`Lancer ${nom}`} title={quoi(r)} onClick={() => lancer(nom)}>
-                        Lancer
+                      <button
+                        class="small"
+                        disabled={nom === DONNEES && !quiEfface(nom)}
+                        aria-label={nom === DONNEES ? "Remettre les données d'essai à zéro" : `Lancer ${nom}`}
+                        title={quoi(r)}
+                        onClick={() => (nom === DONNEES ? setAEffacer(true) : lancer(nom))}
+                      >
+                        {nom === DONNEES ? "Remettre à zéro" : "Lancer"}
                       </button>
                     }
                   >
@@ -324,6 +349,16 @@ export default function ApercuVue(props: {
             </For>
           </ul>
         </Show>
+        <Show when={aEffacer()}>
+          <EffacerDonnees
+            services={!!definition()?.compose}
+            onAnnuler={() => setAEffacer(false)}
+            onEffacer={() => {
+              setAEffacer(false);
+              void effacer(recette());
+            }}
+          />
+        </Show>
         <Show when={suivie()}>
           <pre class="apercu-journal mono small" aria-label={`Journal de ${suivie()}`}>
             {journal() || "Rien d'écrit."}
@@ -332,7 +367,7 @@ export default function ApercuVue(props: {
 
         <Show when={panneau()} keyed>
           {(nom) => (
-            <ApercuServices projet={projet} recette={nom} execution={executionDe(nom)} lectureSeule={props.sync.readOnly()} />
+            <ApercuServices projet={projet} recette={nom} execution={executionDe(nom)} lectureSeule={props.sync.readOnly()} onEffacer={quiEfface(nom)} />
           )}
         </Show>
 
@@ -376,6 +411,7 @@ export default function ApercuVue(props: {
                   agent={agent()?.name ?? null}
                   lectureSeule={props.sync.readOnly()}
                   onLancer={() => lancer(recette())}
+                  onEffacer={quiEfface(recette())}
                   onDefinir={(c) => puisLancer(() => api.recettes.definir(projet, recette(), c))}
                   onProposer={(dossier) => puisLancer(() => api.recettes.proposer(projet, dossier))}
                   onDemander={demander}

@@ -7,6 +7,7 @@ import {
   adresseDe,
   apercuDe,
   avisAttendus,
+  carteApercu,
   cadrer,
   demandes,
   dire,
@@ -246,5 +247,13 @@ describe("une fenêtre, des services", () => {
     expect(demandes.services("compose.yaml", "- a : privileged")).toBe(
       "Les services de compose.yaml ne partent pas. Corrige-les sans rien ouvrir de plus sur le PC, puis relance-les avec deployer.\n\n```\n- a : privileged\n```",
     );
+  });
+});
+
+describe("la carte d'une recette", () => {
+  it("est la première qui la montre", () => {
+    const cartes = { a: { manifeste: null }, b: { manifeste: { apercu: "site" } }, c: { manifeste: { apercu: "site" } } };
+    expect(carteApercu(cartes, "site")).toBe("b");
+    expect(carteApercu(cartes, "montrer")).toBeNull();
   });
 });

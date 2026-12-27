@@ -115,6 +115,13 @@ export function apercuDe(el: { manifeste?: unknown }): string | null {
   return typeof m?.apercu === "string" && m.apercu ? m.apercu : null;
 }
 
+/** La recette qui remet les données d'essai à zéro : elle demande un oui. */
+export const DONNEES = "donnees";
+
+/** La première carte qui montre cette recette. */
+export const carteApercu = (elements: Record<string, { manifeste?: unknown }>, recette: string): string | null =>
+  Object.keys(elements).find((id) => apercuDe(elements[id]) === recette) ?? null;
+
 /** La page et son échelle dans une place de `largeur` par `hauteur` : un
  * téléphone ou une tablette tient en entier, l'ordinateur remplit la place. */
 export function cadrer(taille: Taille, largeur: number, hauteur: number) {
@@ -199,7 +206,7 @@ export function avisAttendus(
 ): AvisAttendu[] {
   return executions.flatMap((e) => {
     if (e.avis === null || !e.montree || !e.interlocuteur) return [];
-    const carte = Object.keys(elements).find((id) => apercuDe(elements[id]) === e.recette);
+    const carte = carteApercu(elements, e.recette);
     if (!carte) return [];
     const canevas = elements[carte].canvas;
     return [{ recette: e.recette, question: e.avis, nom: e.interlocuteur.nom, carte, canevas }];

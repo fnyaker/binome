@@ -137,6 +137,9 @@ pub(crate) struct Demande {
     pub(crate) texte: String,
     #[serde(default)]
     pub(crate) champs: Value,
+    /// La recette que l'humain regarde pour répondre.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) apercu: String,
     pub(crate) debut: String,
 }
 
@@ -278,6 +281,8 @@ pub(crate) struct Execution {
     pas: AtomicBool,
     /// Les étapes prêtes qui attendent l'humain.
     pauses: Mutex<BTreeMap<String, oneshot::Sender<()>>>,
+    /// Les services que l'humain y a acceptés, par l'empreinte de leur plan.
+    pub(super) acceptes: Mutex<BTreeSet<u64>>,
 }
 
 pub(super) struct Depart {
@@ -340,6 +345,7 @@ impl Execution {
             rejeu: d.rejeu,
             pas: AtomicBool::new(d.pas),
             pauses: Mutex::default(),
+            acceptes: Mutex::default(),
         })
     }
 
@@ -428,7 +434,7 @@ impl Execution {
             .collect()
     }
 
-    fn etape_part(&self, id: &str) {
+    pub(super) fn etape_part(&self, id: &str) {
         self.passage(id, |e, p| {
             e.etat = EtatEtape::EnCours;
             p.debut = crate::chat::now_rfc3339();

@@ -580,4 +580,15 @@ mod tests {
         assert!(relance(&src, "Cargo.toml"));
         assert!(!relance(&src, "README.md"));
     }
+
+    #[test]
+    fn a_compose_file_seen_from_above_keeps_its_folder() {
+        let r = Recettes::lire(
+            r#"{ "version": 1, "recettes": { "montrer": { "compose": "compose.yaml" } } }"#,
+        )
+        .unwrap()
+        .dans("site");
+        let vue = &r.recettes["montrer"];
+        assert_eq!((&*vue.compose, &*vue.dossier), ("site/compose.yaml", ""));
+    }
 }
