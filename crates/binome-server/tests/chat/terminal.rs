@@ -10,6 +10,8 @@ struct Page {
     texte: String,
     /// Le dernier état annoncé.
     terminal: Value,
+    /// Combien de fois elle est repartie de zéro.
+    rejoues: u32,
 }
 
 impl Page {
@@ -24,7 +26,10 @@ impl Page {
                     Some(Ok(Message::Text(t))) => {
                         let v: Value = serde_json::from_str(&t).unwrap();
                         match v["t"].as_str().unwrap() {
-                            "rejoue" => self.texte.clear(),
+                            "rejoue" => {
+                                self.texte.clear();
+                                self.rejoues += 1;
+                            }
                             "etat" => self.terminal = v["terminal"].clone(),
                             autre => assert_eq!(autre, "direct"),
                         }
@@ -35,7 +40,9 @@ impl Page {
             }
         };
         let vu = tokio::time::timeout(Duration::from_secs(15), lire).await;
-        assert!(vu.is_ok(), "{quoi} : {} {}", self.terminal, self.texte);
+        let fin = self.texte.len().saturating_sub(2000);
+        let fin = String::from_utf8_lossy(&self.texte.as_bytes()[fin..]);
+        assert!(vu.is_ok(), "{quoi} : {} {fin}", self.terminal);
     }
 
     async fn lire(&mut self, mot: &str) {
@@ -106,6 +113,7 @@ impl Env {
             ws,
             texte: String::new(),
             terminal: json!("rien"),
+            rejoues: 0,
         }
     }
 
@@ -176,6 +184,7 @@ async fn on_the_pc_only_with_the_setting_and_a_clear_yes() {
     page.ws.send(Message::Text(grand.into())).await.unwrap();
     page.taper("stty size\n").await;
     page.lire("40 120").await;
+    assert_eq!(page.rejoues, 1, "rien ne lui a manqué");
 
     // Rechargée, la page retrouve le même terminal et ce qui s'y est dit.
     drop(page);
@@ -196,6 +205,31 @@ async fn on_the_pc_only_with_the_setting_and_a_clear_yes() {
         ]
         .map(|(a, d)| (a.to_string(), d.to_string()))
     );
+}
+
+#[tokio::test]
+async fn a_page_too_late_starts_again_from_what_is_kept() {
+    let e = env(two_agents()).await;
+    e.permettre_le_pc(true);
+    let carte = e.carte_terminal().await;
+    let mut oui = dans("pc");
+    oui["accord"] = json!(true);
+    assert_eq!(e.terminal("POST", &carte, oui).await.0, 204);
+    let mut page = e.page_terminal(&carte).await;
+    page.phase("ouvert").await;
+    // Bien plus que ce que gardent le terminal et la connexion.
+    page.taper("head -c 40000000 /dev/zero | tr '\\0' x; touch ecrit; echo fin-$((40+2))\n")
+        .await;
+    let ecrit = e.travail().join("ecrit");
+    let attente = async {
+        while !ecrit.exists() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let ecrit = tokio::time::timeout(Duration::from_secs(15), attente).await;
+    assert!(ecrit.is_ok(), "le terminal n'attend pas la page");
+    page.attendre("la suite", |p| p.rejoues > 1).await;
+    page.lire("fin-42").await;
 }
 
 #[tokio::test]

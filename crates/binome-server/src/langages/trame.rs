@@ -20,8 +20,10 @@ pub(super) async fn lire(flux: &mut (impl AsyncBufRead + Unpin)) -> Option<Value
     let mut taille = None;
     loop {
         let mut ligne = String::new();
-        let lus = (&mut *flux).take(LIGNE_MAX).read_line(&mut ligne).await;
-        if !lus.is_ok_and(|n| n > 0) || !ligne.ends_with('\n') {
+        // La fin, une panne et une ligne trop longue se voient de même : elle
+        // n'est pas finie.
+        let _ = (&mut *flux).take(LIGNE_MAX).read_line(&mut ligne).await;
+        if !ligne.ends_with('\n') {
             return None;
         }
         let ligne = ligne.trim_end();

@@ -1,6 +1,7 @@
 //! Un terminal ouvert : son shell, ce qu'il écrit, ce que l'humain y tape, sa
 //! taille et sa fin.
 
+use std::collections::HashMap;
 use std::convert::Infallible;
 use std::ffi::OsStr;
 use std::path::PathBuf;
@@ -43,13 +44,11 @@ pub(crate) enum Phase {
 }
 
 /// Change à chaque fois qu'une page a quelque chose à montrer.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub(super) struct Etat {
     pub(super) phase: Phase,
     code: Option<i32>,
     raison: Option<String>,
-    /// Compte les écritures.
-    ecrits: u64,
 }
 
 /// Des colonnes et des lignes, dans l'ordre où on les dit.
@@ -101,7 +100,6 @@ impl Session {
                 phase: Phase::Preparation,
                 code: None,
                 raison: None,
-                ecrits: 0,
             }),
             gestes,
             arret: watch::Sender::new(false),
@@ -135,10 +133,6 @@ impl Session {
         self.tampon.lock().unwrap().suite(depuis)
     }
 
-    pub(super) fn perdu(&self, depuis: u64) -> bool {
-        self.tampon.lock().unwrap().perdu(depuis)
-    }
-
     pub(super) async fn faire(&self, geste: Geste) {
         // Fini : plus personne ne lit.
         let _ = self.gestes.send(geste).await;
@@ -146,7 +140,8 @@ impl Session {
 
     fn ecrire(&self, octets: &[u8]) {
         self.tampon.lock().unwrap().ajouter(octets, GARDE);
-        self.etat.send_modify(|e| e.ecrits += 1);
+        // Rien n'y change : cela réveille les pages qui regardent.
+        self.etat.send_modify(|_| {});
     }
 
     /// Une étape de la préparation, dans le terminal même.
@@ -211,7 +206,7 @@ impl Session {
     }
 
     async fn lire(&self, mut pty: OwnedReadPty) {
-        let mut tampon = vec![0; 16 * 1024];
+        let mut tampon = vec![0; 16_384];
         // Une erreur (EIO) dit que le shell a fermé son côté.
         while let Ok(n @ 1..) = pty.read(&mut tampon).await {
             self.ecrire(&tampon[..n]);
@@ -298,21 +293,27 @@ async fn fermer(enfant: &mut Child, pid: Option<u32>, dedans: Option<&AcpCommand
 
 /// Un signal à chaque processus de la session dont le shell est le chef.
 fn signaler_la_session(chef: Option<u32>, signal: Signal) {
-    let Some(chef) = chef else { return };
-    let Ok(tous) = std::fs::read_dir("/proc") else {
-        return;
-    };
-    for p in tous.flatten() {
-        let Some(pid) = p.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else {
-            continue;
-        };
+    // Rangés par session, sans comparaison : une faute d'un signe (`!=`)
+    // arrêterait tous les programmes de l'humain.
+    let mut sessions = sessions();
+    let siens = chef.and_then(|c| sessions.remove(&c));
+    for pid in siens.into_iter().flatten() {
+        let _ = rustix::process::kill_process(pid, signal);
+    }
+}
+
+/// Les processus de chaque session.
+fn sessions() -> HashMap<u32, Vec<Pid>> {
+    let mut rangees: HashMap<u32, Vec<Pid>> = HashMap::new();
+    for p in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let nom = p.file_name();
+        let pid = nom.to_str().and_then(|n| Pid::from_raw(n.parse().ok()?));
         let stat = std::fs::read_to_string(p.path().join("stat")).unwrap_or_default();
-        if session_de(&stat) == Some(chef)
-            && let Some(pid) = Pid::from_raw(pid)
-        {
-            let _ = rustix::process::kill_process(pid, signal);
+        if let Some((pid, session)) = pid.zip(session_de(&stat)) {
+            rangees.entry(session).or_default().push(pid);
         }
     }
+    rangees
 }
 
 /// La session d'un processus, d'après son `/proc/<pid>/stat`. Son nom, entre
@@ -430,6 +431,15 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         panic!("la tâche {pid} vit encore");
+    }
+
+    #[test]
+    fn a_step_of_the_preparation_is_written_in_the_terminal() {
+        let (s, _g) = Session::nouvelle(Lieu::Projet, "x");
+        s.noter("Image prête");
+        let (octets, place) = s.suite(0).unwrap();
+        assert_eq!(octets, b"\x1b[2mImage pr\xc3\xaate\x1b[0m\r\n");
+        assert_eq!(s.suite(place), None);
     }
 
     #[tokio::test]

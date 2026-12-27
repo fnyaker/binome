@@ -90,13 +90,15 @@ async fn a_file_is_shown_once_and_its_remarks_come_back() {
     s.dire(json!({ "id": 8, "method": "client/registerCapability" }))
         .await;
     assert_eq!(s.recu().await["result"], Value::Null);
-    s.publier("file:///pro%20jet/b.py", json!(1), &["ailleurs"])
-        .await;
     s.publier("file:///pro jet/%c3%a9.py", Value::Null, &["mal"])
+        .await;
+    s.publier("file:///pro%20jet/b.py", json!(1), &["ailleurs"])
         .await;
     assert_eq!(mots(vue.await.unwrap()), (vec!["mal".into()], true));
     // Le même texte ne se redonne pas : la réponse est déjà là.
-    let encore = demander(&c, "/pro jet/é.py", "a", 5000).await.unwrap();
+    let encore = demander(&c, "/pro jet/é.py", "a", 60_000);
+    let encore = tokio::time::timeout(Duration::from_secs(10), encore).await;
+    let encore = encore.expect("il attend encore ce qu'il sait").unwrap();
     assert_eq!(mots(encore), (vec!["mal".into()], true));
 
     // Changé : ce qui vaut pour l'ancienne version est écarté.
@@ -104,9 +106,9 @@ async fn a_file_is_shown_once_and_its_remarks_come_back() {
     let p = s.methode("textDocument/didChange").await;
     assert_eq!(p["textDocument"]["version"], 2);
     assert_eq!(p["contentChanges"], json!([{ "text": "b" }]));
-    s.publier("file:///pro%20jet/%C3%A9.py", json!(1), &["vieux"])
-        .await;
     s.publier("file:///pro%20jet/%C3%A9.py", json!(2), &[])
+        .await;
+    s.publier("file:///pro%20jet/%C3%A9.py", json!(1), &["vieux"])
         .await;
     assert_eq!(mots(vue.await.unwrap()), (vec![], true));
 
@@ -120,6 +122,19 @@ async fn a_file_is_shown_once_and_its_remarks_come_back() {
     );
     // Rien reçu à temps : l'analyse continue.
     assert_eq!(mots(vue.await.unwrap()), (vec![], false));
+}
+
+#[tokio::test]
+async fn remarks_that_come_in_two_times_are_all_read() {
+    let (c, mut s) = brancher(Reglage::default());
+    let vue = demander(&c, "/p/a.py", "a", 5000);
+    s.accueillir().await;
+    s.methode("textDocument/didOpen").await;
+    s.publier("file:///p/a.py", json!(1), &["un"]).await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    s.publier("file:///p/a.py", json!(1), &["un", "deux"]).await;
+    let attendus = vec!["un".to_string(), "deux".to_string()];
+    assert_eq!(mots(vue.await.unwrap()), (attendus, true));
 }
 
 #[tokio::test]

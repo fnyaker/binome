@@ -201,7 +201,8 @@ impl Vu {
             Some("experimental/serverStatus") => {
                 self.repos = p["quiescent"].as_bool().unwrap_or(true);
             }
-            None if m["id"] == 1 => self.initialise = true,
+            // La réponse à la seule demande de Binome, `initialize`.
+            None => self.initialise = true,
             _ => return,
         }
         self.depuis = Instant::now();
@@ -287,15 +288,14 @@ impl Client {
         };
         let sortants = async {
             while let Some(m) = a_dire.recv().await {
-                let ecrit = ecrire.write_all(&trame::ecrire(&m)).await;
-                if ecrit.is_err() || ecrire.flush().await.is_err() {
-                    return;
-                }
+                ecrire.write_all(&trame::ecrire(&m)).await?;
+                ecrire.flush().await?;
             }
+            Ok::<_, std::io::Error>(())
         };
         tokio::select! {
             () = entrants => {}
-            () = sortants => {}
+            _ = sortants => {}
         }
         self.vu.send_modify(|v| v.parti = true);
     }

@@ -123,10 +123,20 @@ fn sur_le_pc(dossier: &Path) -> Shell {
 }
 
 impl Room {
+    /// Le projet ne change plus : rien de neuf ne s'y lance.
+    pub(crate) fn fige(&self) -> bool {
+        [
+            self.lecture_seule(),
+            self.is_closed(),
+            self.chat().is_archived(),
+        ]
+        .contains(&true)
+    }
+
     /// Un terminal ne s'ouvre que dans une carte Terminal d'un projet qu'on
     /// peut changer.
     fn terminal_permis(&self, carte: &str) -> Result<(), String> {
-        if self.lecture_seule() || self.is_closed() || self.chat().is_archived() {
+        if self.fige() {
             return Err("Le projet est en lecture seule : aucun terminal ne s'y ouvre.".into());
         }
         let lue = self.read(|doc| binome_core::cartes::lire(doc, carte));
@@ -289,6 +299,57 @@ mod tests {
         t.oublier("c1");
         assert!(t.de("c1").is_none());
         t.ranger("c9", &neuf(Lieu::Pc)).unwrap();
+    }
+
+    #[tokio::test]
+    async fn no_terminal_outlives_binome() {
+        let t = Terminaux::default();
+        let (s, gestes) = Session::nouvelle(Lieu::Pc, "x");
+        t.ranger("c", &s).unwrap();
+        let shell = Shell {
+            programme: AcpCommand {
+                program: "/bin/sleep".into(),
+                args: vec!["300".into()],
+                env: vec![],
+            },
+            dossier: std::env::temp_dir(),
+            fermer: None,
+            _lancement: None,
+        };
+        let taille = serde_json::from_value(json!({ "cols": 80, "rows": 24 })).unwrap();
+        let vie = Arc::clone(&s);
+        tokio::spawn(async move { vie.vivre(async { Ok(shell) }, taille, gestes).await });
+        t.eteindre().await;
+        assert!(s.finie());
+    }
+
+    #[test]
+    fn nothing_starts_in_a_project_that_no_longer_changes() {
+        let d = tempfile::tempdir().unwrap();
+        let store = binome_store::Store::open(d.path()).unwrap();
+        let id = |nom: &str| store.create_project(nom).unwrap().id;
+        let (vivant, lu, archive) = (id("Vivant"), id("Lu"), id("Archivé"));
+        // Celui d'une version plus récente de Binome ne fait que se lire.
+        let index = d.path().join(&lu).join("project.json");
+        let texte = std::fs::read_to_string(&index).unwrap();
+        let mut v: Value = serde_json::from_str(&texte).unwrap();
+        v["format"] = json!(999);
+        std::fs::write(index, v.to_string()).unwrap();
+        store
+            .update_project(&archive, |p| p.archived = true)
+            .unwrap();
+        let agents = binome_agents::Agents::with_search(d.path(), Default::default());
+        let etat = crate::AppState::with_agents(store, "jeton", agents);
+        let _la = tokio::runtime::Runtime::new().unwrap();
+        let _dedans = _la.enter();
+        let fige = |id: &str| etat.room(id).unwrap().fige();
+        assert_eq!(
+            [&vivant, &lu, &archive].map(|i| fige(i)),
+            [false, true, true]
+        );
+        let salle = etat.room(&vivant).unwrap();
+        salle.close("fini");
+        assert!(salle.fige());
     }
 
     #[test]

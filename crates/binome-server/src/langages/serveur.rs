@@ -132,7 +132,7 @@ impl Serveur {
             if self.servi.lock().unwrap().elapsed() >= INACTIF {
                 return Fin::Arrete;
             }
-            if pid.is_some_and(|p| memoire(p) > MEMOIRE_MAX) {
+            if pid.is_some_and(|p| trop_gros(memoire(p))) {
                 return Fin::Tombe(format!("{} a dépassé 2 Gio de mémoire : arrêté.", self.nom));
             }
         }
@@ -178,6 +178,10 @@ async fn plaintes(mut flux: impl AsyncRead + Unpin) -> String {
     String::from_utf8_lossy(&gardees).into_owned()
 }
 
+fn trop_gros(octets: u64) -> bool {
+    octets > MEMOIRE_MAX
+}
+
 /// La mémoire que tient un groupe de processus, en octets.
 fn memoire(groupe: u32) -> u64 {
     let Ok(tous) = std::fs::read_dir("/proc") else {
@@ -210,7 +214,7 @@ mod tests {
         assert_eq!(pages_de(&stat(42), 42), Some(321));
         assert_eq!(pages_de(&stat(41), 42), None);
         assert_eq!(pages_de("7 (a) S 1", 42), None);
-        assert_eq!(MEMOIRE_MAX, 2 << 30);
+        assert!(!trop_gros(2 << 30) && trop_gros((2 << 30) + 1));
         let moi = rustix::process::getpgrp().as_raw_nonzero().get() as u32;
         let m = memoire(moi);
         assert!((1 << 20..1 << 40).contains(&m), "{m}");
@@ -251,6 +255,21 @@ mod tests {
         s.arreter();
         assert!(!s.garde());
         assert_eq!(fin(&s).await, Fin::Arrete);
+        assert!(!s.garde());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_fallen_server_is_kept_a_minute() {
+        let s = Serveur {
+            client: Client::nouveau(Path::new("/p"), &Reglage::default()).0,
+            nom: "essai".into(),
+            arret: watch::Sender::new(false),
+            fin: watch::Sender::new(Some((Fin::Absent, Instant::now()))),
+            servi: Mutex::new(Instant::now()),
+        };
+        tokio::time::advance(Duration::from_secs(59)).await;
+        assert!(s.garde());
+        tokio::time::advance(Duration::from_secs(1)).await;
         assert!(!s.garde());
     }
 

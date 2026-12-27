@@ -121,6 +121,21 @@ impl Room {
         })
     }
 
+    /// Le geste de l'humain dans la carte Code ; `regarder` : sans rien faire
+    /// avancer. Rend le nombre de commits que le distant a en plus.
+    pub(super) async fn retirer_a_la_main(
+        &self,
+        regle: &Regle,
+        regarder: bool,
+    ) -> Result<usize, String> {
+        let source = self.preparer_retrait(regle).await?;
+        let ecart = self.recuperer(regle, &source, !regarder).await?;
+        if ecart.diverge() && !regarder {
+            return Err(ecart.dire(&source));
+        }
+        Ok(ecart.la)
+    }
+
     /// Va voir le distant ; `avancer` : fait suivre la branche, en ligne droite
     /// seulement. Rend l'écart trouvé.
     pub(super) async fn recuperer(

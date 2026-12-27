@@ -23,8 +23,8 @@ use crate::reseau::Tache;
 use crate::room::Room;
 
 pub(super) const PAS_EN_COPIE: &str = "Les services partent du projet, pas de ta copie : rends d'abord ton travail avec rendre_copie, puis appelle deployer.";
-/// Un fichier Compose plus gros n'en est pas un.
-const FICHIER_MAX: u64 = 256 * 1024;
+/// Un fichier Compose plus gros (256 Kio) n'en est pas un.
+const FICHIER_MAX: u64 = 262_144;
 /// Le temps qu'ont les services pour revenir, et la recette pour les remplir.
 const REMISE_MAX: Duration = Duration::from_secs(1800);
 
@@ -566,7 +566,11 @@ mod tests {
         assert_ne!(p.empreinte(), avant);
         assert_eq!(p.montre, None);
         assert!(!p.detail().contains("Ports ouverts"));
-        ecrire(&"#".repeat(FICHIER_MAX as usize + 1));
+        let debut = "services: { a: { image: y } } ";
+        let gros = |n: usize| format!("{debut}{}", "#".repeat(n - debut.len()));
+        ecrire(&gros(256 << 10));
+        assert!(lire(&r, "srv/c.yaml").is_ok());
+        ecrire(&gros((256 << 10) + 1));
         assert_eq!(lire(&r, "srv/c.yaml").unwrap_err(), "est trop gros");
         assert!(lire(&r, "absent").unwrap_err().contains("introuvable"));
     }

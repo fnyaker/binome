@@ -28,12 +28,12 @@ use crate::room::{ENGINE_CONN, Room};
 
 /// Compile, ou prend les dépendances.
 pub(crate) const COMPILER: &str = include_str!("compiler.sh");
-/// Une compilation ne dure pas plus.
+/// Une compilation ne dure pas plus : dix minutes.
 const DELAI: Duration = Duration::from_secs(600);
-/// Un module plus lourd ne passe pas dans la page ; un programme non plus.
-const MODULE_MAX: usize = 8 * 1024 * 1024;
-/// Ce que Cargo écrit, module compris.
-const SORTIE_MAX: usize = MODULE_MAX * 2;
+/// Un module plus lourd (8 Mio) ne passe pas dans la page ; un programme non plus.
+const MODULE_MAX: usize = 8_388_608;
+/// Ce que Cargo écrit, module compris (16 Mio).
+const SORTIE_MAX: usize = 16_777_216;
 /// Les modules gardés en plus de ceux des cartes du projet.
 const ANCIENS_MAX: usize = 40;
 
@@ -422,8 +422,7 @@ impl Room {
         if let Some(etat) = self.rust.lu(id, empreinte) {
             return etat;
         }
-        let ferme = self.lecture_seule() || self.chat().project().is_none_or(|p| p.archived);
-        let (Some(room), false) = (self.me.upgrade(), ferme) else {
+        let (Some(room), false) = (self.me.upgrade(), self.fige()) else {
             return Etat::nouveau(
                 Phase::Impossible,
                 "le projet est archivé ou en lecture seule.",
@@ -507,10 +506,8 @@ impl Room {
                 Ok(Some(s)) => Ok(s),
                 Ok(None) => {
                     retirer(en_commande(c.retirer)).await;
-                    Err(impossible(format!(
-                        "la compilation durait plus de {} minutes : arrêtée.",
-                        DELAI.as_secs() / 60
-                    )))
+                    let long = "la compilation durait plus de 10 minutes : arrêtée.";
+                    Err(impossible(long.into()))
                 }
                 Err(e) => Err(impossible(e)),
             }
@@ -661,7 +658,8 @@ mod tests {
             let dit = format!("{{\"module\":\"{}\"}}", B64.encode(o));
             module_rendu(&sortie(0, &dit, ""), Sorte::Carte)
         };
-        assert_eq!(poids(MODULE_MAX).unwrap().len(), MODULE_MAX);
+        assert_eq!(poids(8 << 20).unwrap().len(), 8 << 20);
+        assert_eq!(SORTIE_MAX, 16 << 20);
         assert_eq!(poids(MODULE_MAX + 1).unwrap_err().raison, TROP_LOURD);
         let coupee = Sortie {
             coupee: true,
@@ -773,6 +771,10 @@ mod tests {
         g.retenir("vivante", "m0", b"x").unwrap();
         g.retenir("../partie", "m1", b"x").unwrap();
         assert_eq!(g.dernier_bon("vivante"), Some(b"x".to_vec()));
+        g.retenir("change", "m3", b"x").unwrap();
+        g.retenir("change", "neuf", b"y").unwrap();
+        assert_eq!(g.dernier_bon("change"), Some(b"y".to_vec()));
+        std::fs::remove_file(g.module("neuf")).unwrap();
         g.trier(&["vivante".into(), "sans-rust".into()]);
         let la = |i: usize| g.module(&format!("m{i}")).exists();
         assert!(la(0), "elle sert encore");
@@ -791,6 +793,15 @@ mod tests {
         std::os::unix::fs::symlink(t.path().join("a"), t.path().join("lien")).unwrap();
         assert_eq!(place(t.path()), 2);
         assert_eq!(place(&t.path().join("absent")), 0);
+    }
+
+    #[test]
+    fn a_container_can_read_the_sources() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = tempfile::tempdir().unwrap();
+        ouvrir_a_tous(t.path()).unwrap();
+        let mode = t.path().metadata().unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o755);
     }
 
     #[test]
