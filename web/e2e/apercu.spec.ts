@@ -415,7 +415,11 @@ test("un test changé attend l'accord de l'humain, et la carte Qualité garde l'
   await expect(fil.locator('article[data-author-kind="human"]').last()).toContainText("écris d'abord un test qui échoue");
 
   await page.getByRole("button", { name: "+ Modèle" }).click();
-  await page.getByRole("button", { name: "Poser Qualité", exact: true }).click();
+  // Au clavier : sitôt la fenêtre ouverte, Chromium donne encore un clic à la
+  // page de l'aperçu qu'elle couvre.
+  const cherche = page.getByRole("searchbox", { name: "Chercher un modèle" });
+  await cherche.fill("Qualité");
+  await cherche.press("Enter");
   const qualite = page.locator(".qualite");
   await expect(qualite.getByRole("list").first().getByRole("listitem")).toHaveCount(3);
   await expect(qualite.getByRole("img", { name: "Échoués" })).toHaveCount(1);
