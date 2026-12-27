@@ -53,7 +53,8 @@ describe("simplifier un trait", () => {
   test("tient en 2 000 points, si long soit-il", () => {
     const l: Point[] = Array.from({ length: 6000 }, (_, i) => [(i * 7) % 1200, i % 2 ? 0.5 : (i * 13) % 800]);
     const s = simplifier(l);
-    expect(s.length).toBeLessThanOrEqual(2000);
+    // Sous la limite, sans en retirer plus qu'il ne faut.
+    expect(s).toHaveLength(1025);
     expect(s[0]).toEqual(l[0]);
     expect(s.at(-1)).toEqual(l.at(-1));
     const juste: Point[] = Array.from({ length: 2000 }, (_, i) => [i % 1200, i % 2 ? 50 : 0]);
