@@ -337,6 +337,12 @@ mod tests {
         assert!(banc.code.js.starts_with(
             r#"const SUJETS = {"ecoute":["compteur/regler"],"publie":["compteur/valeur"]};"#
         ));
+        assert!(banc.code.html.contains('<') && banc.code.css.contains('{'));
+        // À côté de la carte, sans la toucher.
+        let place = |id: &str| room.read(|doc| ops::element_info(doc, id).unwrap());
+        let (c, b) = (place(&a.carte), place(&a.banc));
+        assert_eq!((c.x, b.x, b.y), (0.0, c.w + 40.0, 0.0));
+        assert_eq!((b.w, b.h), BANC);
         assert_eq!(a.suivre(), None, "rien n'a changé");
 
         ecrire(&d, "carte.html", "<p>neuf</p>");

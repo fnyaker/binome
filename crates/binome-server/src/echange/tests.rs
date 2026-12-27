@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::io::Cursor;
+use std::os::unix::fs::PermissionsExt;
 
 use binome_core::cartes::{self, Code, Manifest};
 use binome_core::protocol::{ChatMessage, ImageRef, MessageStatus};
@@ -11,7 +12,7 @@ use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
 use super::archive::{Archive, BORNES, Ecriture};
-use super::projet::{Choix, Ici, Importe, Source, exporter, importer};
+use super::projet::{Choix, Ecarts, Ici, Importe, Source, exporter, importer};
 use super::*;
 
 const SECRET: &str = "sk-valeur-tres-secrete";
@@ -80,6 +81,18 @@ impl Banc {
 
     fn entrer(&self, octets: Vec<u8>) -> Result<Importe, String> {
         self.entrer_avec(octets, None, &|h| h == "claude-code")
+    }
+
+    /// Sur un PC qui a déjà ces rôles.
+    fn entrer_chez(&self, octets: Vec<u8>, roles: &[Role]) -> Result<Importe, String> {
+        let a = Archive::ouvrir(Cursor::new(octets), BORNES)?;
+        let ici = Ici {
+            store: &self.store,
+            roles,
+            harness: None,
+            connus: &|_| true,
+        };
+        importer(&ici, a, &self.store.preparer_import().unwrap())
     }
 
     fn entrer_avec(
@@ -234,6 +247,11 @@ fn files_travel_without_what_looks_secret() {
     ] {
         fs::write(d.join(nom), texte).unwrap();
     }
+    fs::write(d.join("go.sh"), "#!/bin/sh").unwrap();
+    let droit = |d: &std::path::Path, nom: &str| {
+        fs::metadata(d.join(nom)).unwrap().permissions().mode() & 0o100
+    };
+    fs::set_permissions(d.join("go.sh"), fs::Permissions::from_mode(0o755)).unwrap();
     std::os::unix::fs::symlink("/etc/passwd", d.join("lien")).unwrap();
     let (octets, ecarts) = b.sortir(&info, TOUT);
     let clair = etaler(&octets);
@@ -254,14 +272,18 @@ fn files_travel_without_what_looks_secret() {
     assert!(!dit.contains("node_modules"));
 
     let recu = b.entrer(octets).unwrap();
-    assert_eq!(recu.fichiers, 3);
+    assert_eq!(recu.fichiers, 4);
     let la = b.dossier(&recu.projet);
     assert_eq!(
         fs::read_to_string(la.join("src/main.rs")).unwrap(),
         "fn main() {}"
     );
     assert!(la.join(".env.example").exists());
-    assert!(recu.attention[0].contains(".binome/recettes.json"));
+    assert_eq!((droit(&la, "go.sh"), droit(&la, "src/main.rs")), (0o100, 0));
+    assert_eq!(
+        recu.attention[0],
+        "Ces fichiers peuvent faire lancer des commandes, relis-les : .binome/recettes.json."
+    );
     // Sans les fichiers, rien n'en sort ; dans un dossier à soi non plus.
     let (sans, _) = b.sortir(&info, RIEN);
     assert_eq!(b.entrer(sans).unwrap().fichiers, 0);
@@ -387,7 +409,13 @@ fn hostile_content_is_set_aside_and_said() {
         }
     })
     .to_string();
+    let (long, trop) = ("a".repeat(64), "a".repeat(65));
+    let (long, trop) = (format!("images/{long}.png"), format!("images/{trop}.png"));
     let entrees: Vec<(&str, &[u8])> = vec![
+        (&long, PNG),
+        (&trop, PNG),
+        ("images/.png", PNG),
+        ("images/abe.jpg", PNG),
         ("binome.json", &f),
         ("projet.json", doc.as_bytes()),
         ("fichiers/.git/config", b"[core] fsmonitor=x"),
@@ -407,7 +435,7 @@ fn hostile_content_is_set_aside_and_said() {
     assert_eq!(recu.projet.accent, None);
     let dossier = b.store.root().join(&recu.projet.id);
     assert!(!dossier.join("espace-agents/.git").exists());
-    assert_eq!(fs::read_dir(dossier.join("images")).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(dossier.join("images")).unwrap().count(), 2);
     assert!(!dossier.join("inconnu.txt").exists());
     let flux = b.doc(&recu.projet)["flux"]["ok"].clone();
     assert_eq!(
@@ -420,6 +448,9 @@ fn hostile_content_is_set_aside_and_said() {
         "Fichiers de git refusés, ils peuvent lancer des programmes : 2",
         "Image « abc.png » illisible",
         "Image « a/b.png » illisible",
+        "Image « .png » illisible",
+        "Image « abe.jpg » illisible",
+        "aaa.png » illisible",
         "Conversation illisible",
         "Flux « Un » : son id est illisible",
         "Flux « tri » : un autre a le même nom",
@@ -442,6 +473,194 @@ fn hostile_content_is_set_aside_and_said() {
             .iter()
             .any(|e| e.contains("il passe par « codex »"))
     );
+}
+
+/// Un projet reçu, avec ce document et le reste de sa fiche.
+fn recu(plus: Value, doc: Value) -> Vec<u8> {
+    let doc = doc.to_string();
+    zip(&[
+        ("binome.json", &fiche(plus)),
+        ("projet.json", doc.as_bytes()),
+    ])
+}
+
+#[test]
+fn a_long_list_of_remarks_is_counted() {
+    let dire = |n: usize| {
+        let mut e = Ecarts::default();
+        (0..n).for_each(|i| e.dire(format!("r{i}")));
+        let l = e.rendre();
+        (l.len(), l.last().unwrap().clone())
+    };
+    assert_eq!(dire(100), (100, "r99".into()));
+    assert_eq!(dire(103), (101, "… et 3 de plus".into()));
+}
+
+#[test]
+fn a_project_has_a_bounded_number_of_agents() {
+    let b = Banc::new();
+    let agents = |n: usize| -> Value {
+        let un =
+            |i| json!({ "id": format!("{i}"), "nom": format!("A{i}"), "harness": "claude-code" });
+        json!({ "agents": (0..n).map(un).collect::<Vec<_>>() })
+    };
+    assert_eq!(
+        b.refus(recu(agents(101), json!({}))),
+        "Un projet a 100 agents au plus."
+    );
+    let plein = b.entrer(recu(agents(100), json!({}))).unwrap();
+    assert_eq!(plein.projet.agents.len(), 100);
+}
+
+#[test]
+fn only_what_needs_a_look_is_pointed_out() {
+    let b = Banc::new();
+    let avec = |plus: Value| {
+        let mut a = json!({ "id": "a", "nom": "Ada", "harness": "claude-code" });
+        let roles = json!([{ "id": "chef", "name": "Chef", "prompt": "Décide" }]);
+        for (k, v) in plus.as_object().unwrap() {
+            a[k] = v.clone();
+        }
+        let f = json!({ "agents": [a], "roles": roles });
+        b.entrer(recu(f, json!({}))).unwrap().attention
+    };
+    assert_eq!(avec(json!({})), Vec::<String>::new());
+    assert_eq!(avec(json!({ "consigne": " " })), Vec::<String>::new());
+    for plus in [
+        json!({ "consigne": "Sois brève" }),
+        json!({ "role": "Chef" }),
+    ] {
+        let dit = avec(plus);
+        assert_eq!(dit.len(), 1, "{dit:?}");
+        assert!(dit[0].contains("leurs consignes"), "{dit:?}");
+    }
+}
+
+#[test]
+fn a_wrong_role_does_not_take_away_the_others() {
+    let b = Banc::new();
+    let long = "n".repeat(61);
+    let f = json!({
+        "agents": [
+            { "id": "a", "nom": "Ada", "harness": "x", "role": "Chef" },
+            { "id": "b", "nom": "Bob", "harness": "x", "role": long }],
+        "roles": [{ "id": "r", "name": long, "prompt": "" }]
+    });
+    let ici = b.entrer_chez(recu(f, json!({})), &[role()]).unwrap();
+    let roles: Vec<_> = ici
+        .projet
+        .agents
+        .iter()
+        .map(|a| a.role.as_deref())
+        .collect();
+    assert_eq!(roles, [Some("chef"), None]);
+    assert!(ici.roles.is_empty());
+    assert!(
+        ici.ecarts[0].starts_with("Rôles non repris"),
+        "{:?}",
+        ici.ecarts
+    );
+}
+
+#[test]
+fn a_flow_keeps_a_short_plain_id() {
+    let b = Banc::new();
+    let (long, trop) = ("a-1".repeat(21) + "z", "a".repeat(65));
+    let flux = |nom: &str| json!({ "nom": nom, "noeuds": {} });
+    let doc = json!({ "flux": { &long: flux("Un"), &trop: flux("Deux"), "a_b": flux("Trois") } });
+    let r = b.entrer(recu(json!({}), doc)).unwrap();
+    assert_eq!(r.flux, 1);
+    assert!(b.doc(&r.projet)["flux"].get(&long).is_some());
+    let mut dit = r.ecarts.clone();
+    dit.sort();
+    let attendu = ["Deux", "Trois"].map(|n| format!("Flux « {n} » : son id est illisible"));
+    assert_eq!(dit, attendu);
+}
+
+#[test]
+fn private_channels_and_messages_are_sorted_out() {
+    let b = Banc::new();
+    let (long, trop) = ("l".repeat(64), "t".repeat(65));
+    let canal = |id: &str, nom: &str| {
+        json!({ "id": id, "name": nom, "members": ["a", "parti"], "createdBy": "a",
+                "at": "2026-01-01T00:00:00Z" })
+    };
+    let message = |id: &str, canal: &str, genre: &str| {
+        json!({ "id": id, "channel": canal, "authorId": "a", "authorName": "X",
+                "authorKind": genre, "text": id, "at": "2026-01-01T00:00:00Z",
+                "status": "done", "thought": "", "activities": [] })
+    };
+    let entrer = |canaux: Value, messages: Value| {
+        let f = fiche(json!({ "agents": [{ "id": "a", "nom": "Ada", "harness": "claude-code" }] }));
+        let c = json!({ "canaux": canaux, "messages": messages }).to_string();
+        b.entrer(zip(&[
+            ("binome.json", &f),
+            ("projet.json", b"{}"),
+            ("conversation.json", c.as_bytes()),
+        ]))
+        .unwrap()
+    };
+    let r = entrer(
+        json!([
+            canal("c1", "Équipe"),
+            canal(&long, "Long"),
+            canal("fil", "Faux fil"),
+            canal("c1", "Même id"),
+            canal("c2", "équipe"),
+            canal("", "Sans id"),
+            canal(&trop, "Trop long"),
+            canal("a\nb", "Deux lignes"),
+        ]),
+        json!([
+            message("m1", "fil", "human"),
+            message("m2", "c1", "agent"),
+            message(&long, &long, "human"),
+            message("m1", "fil", "human"),
+            message("m3", "c2", "human"),
+            message("", "fil", "human"),
+            message(&trop, "fil", "human"),
+        ]),
+    );
+    let agent = &r.projet.agents[0].id;
+    let journal = b.store.journal(&r.projet.id).unwrap();
+    let mut canaux = journal.channels().unwrap();
+    canaux.sort_by(|a, b| a.id.cmp(&b.id));
+    let ids: Vec<_> = canaux.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["c1", &long]);
+    assert_eq!(canaux[0].members, std::slice::from_ref(agent));
+    assert_eq!(&canaux[0].created_by, agent);
+    let messages = journal.recent_messages(9).unwrap();
+    let lus: Vec<_> = messages
+        .iter()
+        .map(|m| (m.id.as_str(), m.author_id.as_str(), m.status))
+        .collect();
+    let fini = MessageStatus::Done;
+    // Un humain garde son id, même s'il est celui d'un agent d'ailleurs.
+    assert_eq!(
+        lus,
+        [("m1", "a", fini), ("m2", agent, fini), (&long, "a", fini)]
+    );
+    assert_eq!(r.ecarts, ["Messages illisibles : 4"]);
+    // Rien de perdu : rien à en dire.
+    let r = entrer(json!([]), json!([message("m1", "fil", "human")]));
+    assert_eq!((r.messages, r.ecarts.len()), (1, 0));
+}
+
+#[tokio::test]
+async fn a_file_too_big_is_refused_while_it_arrives() {
+    use std::io::Read;
+    let recevoir = async |max| {
+        let morceaux = [&b"abc"[..], b"de"].map(Ok::<_, std::io::Error>);
+        let corps = Body::from_stream(futures_util::stream::iter(morceaux));
+        super::recevoir(corps, tempfile::tempfile().unwrap(), max).await
+    };
+    let refus = recevoir(4).await.err().unwrap();
+    assert_eq!(refus.0, StatusCode::PAYLOAD_TOO_LARGE);
+    let mut f = recevoir(5).await.ok().unwrap();
+    f.rewind().unwrap();
+    let mut lu = String::new();
+    f.read_to_string(&mut lu).unwrap();
+    assert_eq!(lu, "abcde");
 }
 
 #[test]

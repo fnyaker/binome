@@ -140,6 +140,98 @@ async fn nothing_goes_out_when_secrets_cannot_be_checked() {
 }
 
 #[tokio::test]
+async fn a_role_unknown_here_arrives_with_its_agent() {
+    let mut ada = agent("a1", "Ada");
+    ada["role"] = json!("testeur");
+    let e = env(vec![ada]).await;
+    e.memory_vault();
+    let octets = e.sortir_projet("").await.bytes().await.unwrap().to_vec();
+    let store = e.state.store();
+    let mut s = store.settings().unwrap();
+    s.roles.clear();
+    store.save_settings(&s).unwrap();
+    let (statut, v) = e.entrer_projet(octets).await;
+    assert_eq!(statut, 200, "{v}");
+    let roles = store.settings().unwrap().roles;
+    assert_eq!(roles.len(), 1);
+    assert_eq!(roles[0].name, "Testeur");
+    let info = store.project(v["projet"]["id"].as_str().unwrap()).unwrap();
+    assert_eq!(info.agents[0].role.as_ref(), Some(&roles[0].id));
+}
+
+#[tokio::test]
+async fn a_shared_canvas_takes_its_own_cards_along() {
+    use binome_core::modeles::{self, Modele};
+    let e = env(vec![agent("a1", "Ada")]).await;
+    e.memory_vault();
+    let carte = |id: &str, html: &str| {
+        Modele::lire(&json!({ "id": id, "nom": id, "version": 1, "html": html })).unwrap()
+    };
+    let store = e.state.store();
+    store
+        .enregistrer_modele(&carte("jauge", "commune"))
+        .unwrap();
+    store.enregistrer_modele(&carte("outil", "o")).unwrap();
+    let cartes = ["jauge", "outil", "kanban"].map(|m| json!({ "modele": m, "titre": m }));
+    let bord = json!({ "id": "bord", "nom": "Bord", "version": 1,
+        "canevas": { "cartes": cartes } });
+    let siens = [
+        carte("jauge", "du projet"),
+        carte("libre", "l"),
+        Modele::lire(&bord).unwrap(),
+    ];
+    let room = e.state.room(&e.project).unwrap();
+    room.edit(&binome_core::Actor::system(), "modèles", |d| {
+        siens.iter().try_for_each(|m| modeles::enregistrer(d, m))
+    })
+    .unwrap();
+    let partager = async |plus: Value| {
+        let mut corps = json!({ "projet": e.project });
+        for (k, v) in plus.as_object().unwrap() {
+            corps[k] = v.clone();
+        }
+        e.appel_api(Method::POST, "/api/partage", corps).await
+    };
+    let un = |niveau: &str, id: &str| json!({ "modeles": [{ "niveau": niveau, "id": id }] });
+    let (statut, v) = partager(un("projet", "bord")).await;
+    assert_eq!(statut, 200, "{v}");
+    let mut dedans: Vec<_> = v["modeles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| (m["id"].as_str().unwrap(), m["html"].as_str().unwrap_or("")))
+        .collect();
+    dedans.sort();
+    // Ni la carte livrée, ni celle qui ne sert pas ; une seule jauge, la sienne.
+    assert_eq!(
+        dedans,
+        [("bord", ""), ("jauge", "du projet"), ("outil", "o")]
+    );
+    let (_, v) = partager(un("commun", "jauge")).await;
+    assert_eq!(v["modeles"][0]["html"], "commune", "{v}");
+    let (statut, v) = partager(un("commun", "libre")).await;
+    assert_eq!((statut, v), (400, json!("Modèle introuvable : « libre ».")));
+
+    // Une carte garde les paramètres de son modèle ; sans nom, c'est « Carte ».
+    let pose = format!("/api/projects/{}/modeles/livre/thermique/poser", e.project);
+    let corps = json!({ "canevas": "root", "titre": "Plaque" });
+    let (statut, v) = e.appel_api(Method::POST, &pose, corps).await;
+    assert_eq!(statut, 200, "{v}");
+    let anonyme = e.carte_a_partager(" ?! ");
+    let (statut, v) = partager(json!({ "cartes": [v["elements"][0], anonyme] })).await;
+    assert_eq!(statut, 200, "{v}");
+    let livre = modeles::livres().iter().find(|m| m.id == "thermique");
+    let noms = |v: &Value| -> Vec<Value> {
+        let l = v.as_array().unwrap().iter();
+        l.map(|p| p["nom"].clone()).collect()
+    };
+    let attendus = json!(livre.unwrap().parametres);
+    assert_eq!(noms(&v["modeles"][0]["parametres"]), noms(&attendus));
+    assert_eq!(v["modeles"][0]["nom"], "Plaque");
+    assert_eq!(v["modeles"][1]["nom"], "Carte");
+}
+
+#[tokio::test]
 async fn cards_flows_and_roles_are_shared_between_projects() {
     let e = env(vec![agent("a1", "Ada")]).await;
     e.memory_vault();
@@ -193,7 +285,16 @@ async fn cards_flows_and_roles_are_shared_between_projects() {
     let chemin = format!("/api/projects/{autre}/modeles/projet/meteo/poser");
     assert_eq!(e.appel_api(Method::POST, &chemin, pose).await.0, 200);
 
-    // Pour tous les projets, et un rôle changé sous un autre nom.
+    // Pour tous les projets : sans projet ouvert, on y voit ceux de tous.
+    let commun = json!({ "projet": null, "niveau": "commun", "garder": ["modele:meteo"] });
+    assert_eq!(ouvrir(commun).await.1["poses"], json!(["Météo"]));
+    let ids: Vec<_> = e.state.store().modeles_communs();
+    assert_eq!(ids.len(), 1);
+    assert_eq!(ids[0].id, "meteo");
+    let (_, v) = ouvrir(json!({ "projet": null })).await;
+    assert_eq!(v["objets"][0]["deja"], "identique", "{v}");
+
+    // Un rôle changé arrive sous un autre nom.
     let mut change = fichier.clone();
     change["roles"][0]["prompt"] = json!("Autre consigne");
     let (_, v) = ouvrir(json!({ "fichier": change, "niveau": "commun",
@@ -222,7 +323,7 @@ async fn cards_flows_and_roles_are_shared_between_projects() {
         ),
         (
             "/api/partage/importer",
-            json!({ "fichier": fichier, "garder": ["modele:meteo"] }),
+            json!({ "fichier": fichier, "garder": ["modele:tri"] }),
             "où garder",
         ),
     ] {

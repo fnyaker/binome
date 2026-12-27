@@ -123,7 +123,8 @@ impl Journal {
             Some(o) => o,
             None => self.ouvrir()?,
         };
-        if taille > 0 && taille + texte.len() as u64 > moitie {
+        // Jamais vide ici : une trace seule tient largement dans un fichier.
+        if taille + texte.len() as u64 > moitie {
             drop(f);
             fs::rename(self.dossier.join(FICHIER), self.dossier.join(ANCIEN))?;
             (f, taille) = self.ouvrir()?;
@@ -242,6 +243,12 @@ mod tests {
         let j = Journal::new(dossier, Some("/home/lea".into()), 1);
         j.etat.lock().unwrap().max = max;
         j
+    }
+
+    #[test]
+    fn its_size_is_given_in_megabytes() {
+        let j = Journal::new(Path::new("/rien"), None, 3);
+        assert_eq!(j.etat.lock().unwrap().max, 3_000_000);
     }
 
     fn dire(j: &Journal, texte: &str) {

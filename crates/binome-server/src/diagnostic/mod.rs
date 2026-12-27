@@ -16,6 +16,7 @@ use axum::{Json, Router};
 use binome_agents::container::{Runtime, RuntimeKind};
 use binome_agents::{detect, ecran};
 use binome_store::Speech;
+use binome_store::coffre::Masque;
 use binome_voix::catalogue::Usage;
 use binome_voix::gestionnaire::State as EtatModele;
 use binome_voix::{Action, Status};
@@ -335,20 +336,13 @@ pub(crate) fn sans_chemin(texte: &str, maison: Option<&Path>) -> String {
     }
 }
 
-/// `GET /api/diagnostic`
-async fn lire(State(s): State<AppState>) -> Result<Json<Diagnostic>, ApiError> {
-    let mut points = s.points().await?;
-    let maison = s.agents().home();
-    // Un message d'erreur peut citer un secret : il part masqué, ou pas du
-    // tout si le trousseau ne peut pas dire quoi masquer.
-    let masque = match tokio::time::timeout(DELAI, s.masque_de(None)).await {
-        Ok(Ok(m)) => Some(m),
-        _ => None,
-    };
-    for p in &mut points {
+/// Un message d'erreur peut citer un secret : il part masqué, ou pas du tout
+/// si le trousseau n'a pas dit quoi masquer (`None`).
+fn nettoyer(points: &mut [Point], maison: Option<&Path>, masque: Option<&Masque>) {
+    for p in points {
         for texte in [&mut p.detail, &mut p.cause, &mut p.faire] {
-            *texte = sans_chemin(texte, maison.as_deref());
-            if let Some(m) = &masque {
+            *texte = sans_chemin(texte, maison);
+            if let Some(m) = masque {
                 *texte = m.mask(texte);
             }
         }
@@ -357,6 +351,17 @@ async fn lire(State(s): State<AppState>) -> Result<Json<Diagnostic>, ApiError> {
                 "Son message est caché : le trousseau ne dit pas quels secrets y masquer.".into();
         }
     }
+}
+
+/// `GET /api/diagnostic`
+async fn lire(State(s): State<AppState>) -> Result<Json<Diagnostic>, ApiError> {
+    let mut points = s.points().await?;
+    let maison = s.agents().home();
+    let masque = match tokio::time::timeout(DELAI, s.masque_de(None)).await {
+        Ok(Ok(m)) => Some(m),
+        _ => None,
+    };
+    nettoyer(&mut points, maison.as_deref(), masque.as_ref());
     Ok(Json(Diagnostic {
         version: env!("CARGO_PKG_VERSION"),
         systeme: systeme(),
@@ -379,7 +384,7 @@ fn nom_systeme(racine: &Path) -> String {
 }
 
 #[cfg(all(test, unix))]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 
@@ -470,7 +475,7 @@ mod tests {
         assert!(g.acces && g.kfd);
     }
 
-    fn statut(action: Action, models: Vec<serde_json::Value>) -> Status {
+    pub(crate) fn statut(action: Action, models: Vec<serde_json::Value>) -> Status {
         use binome_voix::ModelEntry;
         let modele = |v: serde_json::Value| ModelEntry {
             id: v["id"].as_str().unwrap().into(),
@@ -514,7 +519,7 @@ mod tests {
         }
     }
 
-    fn modele(id: &str, usage: &str, state: &str) -> serde_json::Value {
+    pub(crate) fn modele(id: &str, usage: &str, state: &str) -> serde_json::Value {
         serde_json::json!({ "id": id, "engine": "whisper", "usage": usage, "state": state })
     }
 
@@ -539,6 +544,20 @@ mod tests {
             tool: "outil".into(),
         });
         assert_eq!(p, Point::bon(VOIX, "Micro", "outil"));
+        let mut s = statut(Action::Tool { tool: "vox".into() }, vec![]);
+        let outil = |id: &str| binome_voix::outils::Tool {
+            id: id.into(),
+            name: id.to_uppercase(),
+            path: PathBuf::new(),
+            version: None,
+            working: true,
+            service: None,
+            shortcut: None,
+            controllable: false,
+            toggle: None,
+        };
+        s.tools = vec![outil("autre"), outil("vox")];
+        assert_eq!(voix(&s)[0].detail, "VOX");
         assert_eq!(micro(Action::Off).detail, "Désactivé");
         assert_eq!(
             micro(Action::Propose).detail,
@@ -616,7 +635,34 @@ mod tests {
     }
 
     #[test]
+    fn an_error_is_masked_or_hidden() {
+        let points = || {
+            let mal =
+                |groupe, etat| Point::mal(groupe, "x", etat, ["/home/lea", "clé sk-1234", "f"]);
+            vec![
+                mal(regles::HARNESS, Etat::Probleme),
+                mal(regles::HARNESS, Etat::Absent),
+                mal(SYSTEME, Etat::Probleme),
+            ]
+        };
+        let maison = Some(Path::new("/home/lea"));
+        let causes = |l: &[Point]| -> Vec<String> { l.iter().map(|p| p.cause.clone()).collect() };
+        let mut l = points();
+        let masque = Masque::new(vec![("CLE".into(), "sk-1234".into())]);
+        nettoyer(&mut l, maison, Some(&masque));
+        assert_eq!(causes(&l), ["clé [secret CLE]"; 3]);
+        assert_eq!(l[0].detail, "~");
+        // Sans trousseau, seul le message d'un harness en panne peut en citer.
+        let mut l = points();
+        nettoyer(&mut l, maison, None);
+        assert!(l[0].cause.contains("est caché"), "{l:?}");
+        assert_eq!(causes(&l)[1..], ["clé sk-1234"; 2]);
+    }
+
+    #[test]
     fn the_system_says_its_name() {
+        let arch = format!("({})", std::env::consts::ARCH);
+        assert!(systeme().ends_with(&arch), "{}", systeme());
         let d = tempfile::tempdir().unwrap();
         assert_eq!(nom_systeme(d.path()), std::env::consts::OS);
         std::fs::create_dir(d.path().join("etc")).unwrap();

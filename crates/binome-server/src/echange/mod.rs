@@ -88,12 +88,12 @@ fn salle(s: &AppState, projet: Option<&str>) -> Result<Option<Arc<Room>>, Refus>
 /// s'ouvre pas à moitié.
 fn verifier_version(v: &Value, connue: u64) -> Result<(), String> {
     match v["version"].as_u64() {
-        Some(n) if (1..=connue).contains(&n) => Ok(()),
-        Some(n) if n > connue => Err(
+        None | Some(0) => Err("Ce fichier ne dit pas sa version : il est illisible.".into()),
+        Some(n) if n <= connue => Ok(()),
+        Some(_) => Err(
             "Ce fichier vient d'une version plus récente de Binome : mets Binome à jour pour l'ouvrir."
                 .into(),
         ),
-        _ => Err("Ce fichier ne dit pas sa version : il est illisible.".into()),
     }
 }
 
@@ -219,10 +219,10 @@ async fn exporter(
     let corps = Body::from_stream(futures_util::stream::try_unfold(
         tokio::fs::File::from_std(f),
         |mut f| async move {
-            let mut morceau = vec![0; 256 * 1024];
+            let mut morceau = vec![0; 1 << 18];
             let lus = f.read(&mut morceau).await?;
             morceau.truncate(lus);
-            Ok::<_, std::io::Error>((lus > 0).then_some((morceau, f)))
+            Ok::<_, std::io::Error>((!morceau.is_empty()).then_some((morceau, f)))
         },
     ));
     let mut entetes = HeaderMap::new();
@@ -264,17 +264,15 @@ fn nom_de_fichier(nom: &str, extension: &str) -> String {
     }
 }
 
-/// `POST /api/importer` (le fichier lui-même) : un projet neuf, et ce qu'il
-/// faut en savoir.
-async fn importer(State(s): State<AppState>, corps: Body) -> Result<Json<projet::Importe>, Refus> {
-    let vers = tempfile::tempfile_in(s.store().root()).map_err(dite)?;
+/// Écrit dans `vers` le fichier que quelqu'un envoie, d'au plus `max` octets.
+async fn recevoir(corps: Body, vers: File, max: u64) -> Result<File, Refus> {
     let mut vers = tokio::fs::File::from_std(vers);
     let mut recus: u64 = 0;
     let mut morceaux = corps.into_data_stream();
     while let Some(m) = morceaux.next().await {
         let m = m.map_err(|e| refus(format!("Envoi coupé : {e}.")))?;
         recus += m.len() as u64;
-        if recus > archive::MAX_RECU {
+        if recus > max {
             return Err(Refus(
                 StatusCode::PAYLOAD_TOO_LARGE,
                 "Ce fichier est trop gros : 2 Gio au plus.".into(),
@@ -283,7 +281,14 @@ async fn importer(State(s): State<AppState>, corps: Body) -> Result<Json<projet:
         vers.write_all(&m).await.map_err(dite)?;
     }
     vers.flush().await.map_err(dite)?;
-    let f: File = vers.into_std().await;
+    Ok(vers.into_std().await)
+}
+
+/// `POST /api/importer` (le fichier lui-même) : un projet neuf, et ce qu'il
+/// faut en savoir.
+async fn importer(State(s): State<AppState>, corps: Body) -> Result<Json<projet::Importe>, Refus> {
+    let vers = tempfile::tempfile_in(s.store().root()).map_err(dite)?;
+    let f = recevoir(corps, vers, archive::MAX_RECU).await?;
     let importe = a_part(move || {
         let reglages = s.store().settings().map_err(|e| e.to_string())?;
         let a = archive::Archive::ouvrir(BufReader::new(f), archive::BORNES)?;
