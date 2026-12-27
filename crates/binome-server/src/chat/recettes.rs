@@ -239,13 +239,11 @@ impl Chat {
             // moteur : une recette n'a rien à lui demander.
             let moteur_http = inner.mcp.port();
             let mut relays = inner.relayed_ports().await;
-            relays.retain(|p| *p != moteur_http && Some(*p) != port);
             // Une base du projet se joint comme sur le PC.
-            for p in ports {
-                if Some(*p) != port && !relays.contains(p) {
-                    relays.push(*p);
-                }
-            }
+            relays.extend(ports);
+            relays.retain(|p| *p != moteur_http && Some(*p) != port);
+            relays.sort_unstable();
+            relays.dedup();
             let policy = NetworkPolicy {
                 inner: Arc::downgrade(inner),
                 agent_id: appelant.to_string(),
@@ -281,11 +279,11 @@ impl Chat {
         let mut volumes = container::volumes(moteur.kind, &mounts, container::selinux_enabled());
         let mut devices = container::nested_devices(imbrique);
         if bureau {
-            let x11 = effective.graphic_apps == GraphicApps::DesktopX11;
             let prive = crate::reseau::socket_dir().map_err(rate)?;
             let copie = prive.path().join("cle-x11");
+            let var = |n: &str| std::env::var(n).ok();
             let session =
-                super::bureau::ouvrir(x11, &copie, |n| std::env::var(n).ok(), |f| f.exists())?;
+                super::bureau::ouvrir(effective.graphic_apps, &copie, var, |f| f.exists())?;
             if let Some(cle) = &session.cle {
                 let cle = std::fs::read(cle).map_err(rate)?;
                 std::fs::write(&copie, super::bureau::cle_universelle(&cle)).map_err(rate)?;

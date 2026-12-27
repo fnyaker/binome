@@ -548,6 +548,22 @@ mod tests {
         }
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_recipe_that_shows_nothing_is_never_said_ready() {
+        for (bureau, attendu) in [(false, Etat::Preparation), (true, Etat::Prete)] {
+            let r = Recette {
+                delai: 60,
+                ..Recette::default()
+            };
+            let e = Execution::nouvelle("x", r, None, None);
+            e.vie.lock().unwrap().bureau = bureau;
+            let salle = Weak::new();
+            let attente = tokio::time::timeout(Duration::from_secs(59), trop_long(&salle, &e));
+            assert!(attente.await.is_err());
+            assert_eq!(e.etat(), attendu, "sur le bureau : {bureau}");
+        }
+    }
+
     #[test]
     fn the_log_keeps_the_end_and_counts_what_it_lost() {
         let mut j = Journal::default();

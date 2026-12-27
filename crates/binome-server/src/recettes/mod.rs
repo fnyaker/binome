@@ -570,11 +570,14 @@ mod tests {
             Agents::with_search(d.path(), Search::default()),
         );
         let salle = etat.room(&id).unwrap();
+        assert!(!salle.recettes_en_marche());
         let lancees = ["a", "b"].map(|nom| salle.lancer_recette(nom, None).unwrap());
+        assert!(salle.recettes_en_marche());
         // Une borne : sans arrêt, on attendrait la fin des cinq minutes.
         let fin = tokio::time::timeout(Duration::from_secs(20), etat.eteindre_recettes());
         assert!(fin.await.is_ok(), "les recettes tournent encore");
         assert_eq!(lancees.map(|e| e.etat()), [Etat::Arretee; 2]);
+        assert!(!salle.recettes_en_marche());
     }
 
     #[test]

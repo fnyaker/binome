@@ -19,10 +19,10 @@ const PAGE: &str = include_str!("ecran.html");
 /// Le chemin du WebSocket de l'écran.
 const FLUX: &str = "/flux";
 /// Un écran plus grand que 8192 × 8192 n'en est pas un.
-const POINTS_MAX: usize = 8192 * 8192;
+const POINTS_MAX: usize = 67_108_864;
 const DELAI: Duration = Duration::from_secs(20);
 /// Ce qu'une lecture prend de l'écran d'un coup.
-const MORCEAU: usize = 64 * 1024;
+const MORCEAU: usize = 65_536;
 
 /// L'application a-t-elle une fenêtre ouverte ? Le script `binome-ecran` garde
 /// alors ce fichier à côté de la socket.
@@ -87,10 +87,7 @@ async fn relayer(ws: WebSocket, ecran: UnixStream) {
     let (mut de_ecran, mut vers_ecran) = ecran.into_split();
     let descendre = async {
         let mut tampon = vec![0; MORCEAU];
-        while let Ok(n) = de_ecran.read(&mut tampon).await {
-            if n == 0 {
-                break;
-            }
+        while let Ok(n @ 1..) = de_ecran.read(&mut tampon).await {
             let morceau = tampon[..n].to_vec();
             if vers_page
                 .send(Message::Binary(morceau.into()))
@@ -104,10 +101,10 @@ async fn relayer(ws: WebSocket, ecran: UnixStream) {
     };
     let monter = async {
         while let Some(Ok(m)) = de_page.next().await {
-            match m {
-                Message::Binary(b) if vers_ecran.write_all(&b).await.is_err() => break,
-                Message::Close(_) => break,
-                _ => {}
+            if let Message::Binary(b) = m
+                && vers_ecran.write_all(&b).await.is_err()
+            {
+                break;
             }
         }
     };
@@ -172,7 +169,7 @@ async fn lire_ecran(
     passer(s, nom.into()).await?;
     let (largeur, hauteur) = (usize::from(l), usize::from(h));
     let total = largeur * hauteur;
-    if total == 0 || total > POINTS_MAX {
+    if !(1..=POINTS_MAX).contains(&total) {
         return Err(faux("la taille de l'écran est impossible"));
     }
     // 32 bits par point, dans l'ordre rouge, vert, bleu, rien ; sans encodage.
@@ -309,6 +306,11 @@ mod tests {
         let mut relus = vec![0; 18];
         lue.next_frame(&mut relus).unwrap();
         assert_eq!(relus, points);
+        // Deux rangs d'un seul rectangle.
+        let mut suite = vec![0, 0, 0, 1];
+        suite.extend(rect(0, 0, 3, 2, 0, [1, 2, 3, 0]));
+        let (.., points) = lire(ecran(&[1], (3, 2), &suite)).await.unwrap();
+        assert_eq!(points, [1, 2, 3].repeat(6));
     }
 
     #[tokio::test]
@@ -322,7 +324,8 @@ mod tests {
             (b"HTTP/1.1 200 OK".to_vec(), "ce n'est pas un écran"),
             (ecran(&[2], (3, 2), &[]), "mot de passe"),
             (ecran(&[1], (0, 2), &[]), "taille"),
-            (ecran(&[1], (9000, 9000), &[]), "taille"),
+            (ecran(&[1], (8192, 8193), &[]), "taille"),
+            (ecran(&[1], (8192, 8192), &[9]), "autre chose"),
             (ecran(&[1], (3, 2), &[9]), "autre chose"),
             (mal(rect(0, 0, 3, 2, 7, [0; 4])), "autre chose"),
             (mal(rect(1, 0, 3, 1, 0, [0; 4])), "autre chose"),

@@ -4,6 +4,7 @@
 
 use super::fichiers::{is_permission, json_de};
 use super::recettes::{etat, sur_le_pc};
+use super::reseau::env_value;
 use super::securite::app_approval;
 use super::*;
 
@@ -71,6 +72,7 @@ async fn a_window_is_shown_in_the_preview() {
     assert!(page.text().await.unwrap().contains("/ecran.js"));
     let fenetre = || async { e.page_apercu(&origine, "/fenetre").await.text().await };
     assert_eq!(fenetre().await.unwrap(), "true");
+    assert_eq!(e.page_apercu(&origine, "/ecran.js").await.status(), 200);
     assert_eq!(e.page_apercu(&origine, "/autre").await.status(), 404);
     // Une page d'ailleurs n'ouvre pas l'écran.
     assert_eq!(e.page_apercu(&origine, "/flux").await.status(), 403);
@@ -125,12 +127,12 @@ async fn the_screen_is_joined_by_its_own_page_only() {
     };
     assert!(ouvrir("http://apercu-autre.localhost:1").await.is_err());
     let (mut ws, _) = ouvrir(&format!("http://{hote}")).await.unwrap();
-    assert_eq!(
-        ws.next().await.unwrap().unwrap().into_data(),
-        "RFB 003.008\n"
-    );
+    let dix = Duration::from_secs(10);
+    let lu = tokio::time::timeout(dix, ws.next()).await.unwrap();
+    assert_eq!(lu.unwrap().unwrap().into_data(), "RFB 003.008\n");
     ws.send(b"RFB 003.008\n".to_vec().into()).await.unwrap();
-    assert_eq!(ws.next().await.unwrap().unwrap().into_data()[..], [1, 1]);
+    let lu = tokio::time::timeout(dix, ws.next()).await.unwrap();
+    assert_eq!(lu.unwrap().unwrap().into_data()[..], [1, 1]);
     // L'application s'arrête : l'écran se ferme.
     e.recettes_api("POST", "/montrer/arreter").await;
     let fin = tokio::time::timeout(Duration::from_secs(10), async {
@@ -158,6 +160,9 @@ async fn an_application_without_a_window_says_why() {
         partie.contains("(code 4)") && partie.contains("pas de police"),
         "{partie}"
     );
+    // Finie sans erreur, mais sans avoir rien montré.
+    essai("echo rien").await;
+    assert_eq!(e.tableau().await["executions"][0]["etat"], "echouee");
     e.ecrire_fichier("sans-ecran", "");
     let nue = essai("true").await;
     assert!(
@@ -279,8 +284,13 @@ async fn services_run_side_by_side_and_show_their_page() {
     let page = http()
         .get(format!("http://{origine}/a"))
         .header("host", hote);
-    let page = page.send().await.unwrap().text().await.unwrap();
+    let page = page.send().await.unwrap();
+    // Le réseau filtré du projet vaut aussi pour la page.
+    assert!(page.headers().contains_key("connection-allowlist"));
+    let page = page.text().await.unwrap();
     assert!(page.contains("Servie par site:8000, /a"), "{page}");
+    let liste = e.ok("a1", "lister_recettes", json!({})).await;
+    assert!(liste.contains("- services (services) : "), "{liste}");
 
     let journal = e
         .ok(
@@ -318,6 +328,66 @@ async fn services_run_side_by_side_and_show_their_page() {
         .await;
     assert_eq!(dit, "site  | prêt avec une image d'ici");
     assert_eq!(e.faux("volumes").lines().count(), 1, "les données restent");
+}
+
+#[tokio::test]
+async fn a_published_port_is_joined_from_the_pc_and_from_the_recipes() {
+    let e = conteneurs().await;
+    let occupe = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let pris = occupe.local_addr().unwrap().port();
+    let libre = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = libre.local_addr().unwrap().port();
+    drop(libre);
+    e.ecrire_fichier(
+        "compose.yaml",
+        format!(
+            "services: {{ site: {{ image: web, environment: {{ CLE: $JETON }}, ports: ['{port}:80', '{pris}:81'] }} }}"
+        ),
+    );
+    e.recettes(json!({
+        "services": { "compose": "compose.yaml", "delai": 20 },
+        "tester": { "commande": "true" },
+        "montrer": { "commande": "exec sleep 300", "serveur": true, "port": port, "delai": 1 }
+    }));
+    e.memory_vault();
+    let secret = json!({ "project": null, "name": "JETON", "value": "valeur-secrète-du-jeton" });
+    let (code, dit) = e.secrets(reqwest::Method::PUT, secret).await;
+    assert_eq!(code, 200, "{dit}");
+    let dit = e
+        .ok("a1", "deployer", json!({ "recette": "services" }))
+        .await;
+    assert!(dit.contains(&format!("127.0.0.1:{port}")), "{dit}");
+    assert!(!dit.contains(&format!("127.0.0.1:{pris}")), "{dit}");
+    let journal = e
+        .ok("a1", "lire_journal", json!({ "recette": "services" }))
+        .await;
+    assert!(
+        journal.contains(&format!("Le port {pris} de ce PC est déjà pris")),
+        "{journal}"
+    );
+    // Le secret se nomme : sa valeur ne va pas dans le fichier de Compose.
+    let ecrit = e.faux("composition.json");
+    assert!(ecrit.contains("${JETON}"), "{ecrit}");
+    assert!(!ecrit.contains("valeur-secrète"), "{ecrit}");
+    let page = http().get(format!("http://127.0.0.1:{port}/b")).send();
+    let page = page.await.unwrap().text().await.unwrap();
+    assert!(page.contains("Servie par site:80, /b"), "{page}");
+
+    // Une recette joint ce port, mais ni le moteur ni son propre port.
+    let relais = || env_value(&e.last_run(), "BINOME_RELAIS").unwrap();
+    let mene = |relais: &str, p: &str| relais.split(',').any(|r| r.starts_with(&format!("{p}=")));
+    let moteur = e.host.rsplit(':').next().unwrap();
+    e.ok("a1", "lancer_recette", json!({ "nom": "tester" }))
+        .await;
+    let vu = relais();
+    assert!(mene(&vu, &port.to_string()), "{vu}");
+    assert!(!mene(&vu, moteur), "{vu}");
+    assert_eq!(env_value(&e.last_run(), "PORT"), None);
+    e.ok("a1", "lancer_recette", json!({ "nom": "montrer" }))
+        .await;
+    assert_eq!(env_value(&e.last_run(), "PORT"), Some(port.to_string()));
+    let vu = relais();
+    assert!(!mene(&vu, &port.to_string()), "{vu}");
 }
 
 #[tokio::test]

@@ -4,6 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
+use binome_store::heritage::GraphicApps;
+
 /// Où le conteneur trouve les sockets de la session.
 const DEDANS: &str = "/run/bureau";
 const X11: &str = "/tmp/.X11-unix";
@@ -48,11 +50,12 @@ pub(super) fn cle_universelle(cle: &[u8]) -> Vec<u8> {
 /// Ce que la session du PC donne : `var` lit son environnement, `existe`
 /// regarde ses fichiers. `copie` : où sera la clé de X11.
 pub(super) fn ouvrir(
-    x11: bool,
+    accord: GraphicApps,
     copie: &Path,
     var: impl Fn(&str) -> Option<String>,
     existe: impl Fn(&Path) -> bool,
 ) -> Result<Bureau, String> {
+    let x11 = accord == GraphicApps::DesktopX11;
     let var = |n: &str| var(n).filter(|v| !v.is_empty());
     let mut b = Bureau::default();
     let session = var("XDG_RUNTIME_DIR").map(PathBuf::from);
@@ -113,8 +116,12 @@ mod tests {
     use super::*;
 
     fn avec(x11: bool, vars: &[(&str, &str)], fichiers: &[&str]) -> Result<Bureau, String> {
+        let accord = match x11 {
+            true => GraphicApps::DesktopX11,
+            false => GraphicApps::Desktop,
+        };
         ouvrir(
-            x11,
+            accord,
             Path::new("/prive/cle"),
             |n| vars.iter().find(|v| v.0 == n).map(|v| v.1.to_string()),
             |f| fichiers.iter().any(|x| Path::new(x) == f),
