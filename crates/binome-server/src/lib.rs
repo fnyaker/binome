@@ -17,6 +17,7 @@
 //! - `GET  /api/projects/{id}/resume`    — `?depuis=&moi=&nom=` : la même chose, ce qui a changé et des chiffres
 //! - `GET  /api/diagnostic`             — ce qui marche et ce qui manque sur le PC (voir `docs/diagnostic.md`)
 //! - `GET  /api/place`, `POST /api/place/nettoyer` — ce que Binome prend sur le disque (voir `docs/entretien.md`)
+//! - `GET  /api/mises-a-jour`, `POST /api/mises-a-jour/verifier`, `PUT /api/mises-a-jour/harness/{id}` — les versions plus récentes, jamais installées seules
 //! - `GET  /api/network-lists`            — listes toutes faites du réseau des conteneurs
 //! - `GET|PUT|DELETE /api/secrets`        — coffre de secrets (noms seulement en lecture)
 //! - `GET  /api/projects/{id}/audit`      — journal d'audit filtré (`agent`, `kind`, `q`, `before`, `limit`)
@@ -58,6 +59,7 @@ mod diagnostic;
 mod documents;
 mod echange;
 mod entretien;
+pub use entretien::maj::{Construction, Sources};
 mod fichiers;
 mod flux;
 mod images;
@@ -135,6 +137,7 @@ struct Inner {
     /// L'origine des cartes (port, billets des pages).
     origine: cartes::origine::Origine,
     /// Les sauvegardes en cours et leurs erreurs.
+    maj: entretien::maj::Suivi,
     sauvegardes: sauvegardes::Suivi,
     acces: acces::Acces,
 }
@@ -186,6 +189,7 @@ impl AppState {
                 default_models,
                 origine: Default::default(),
                 sauvegardes: Default::default(),
+                maj: Default::default(),
                 acces,
             }),
         }
@@ -207,6 +211,10 @@ impl AppState {
 
     pub(crate) fn origine(&self) -> &cartes::origine::Origine {
         &self.inner.origine
+    }
+
+    pub(crate) fn maj(&self) -> &entretien::maj::Suivi {
+        &self.inner.maj
     }
 
     pub(crate) fn acces(&self) -> &acces::Acces {
@@ -338,6 +346,9 @@ impl AppState {
         match self.store().settings() {
             Ok(settings) => {
                 self.apply_models_dir(&settings);
+                self.agents()
+                    .set_versions(settings.harness_versions.clone())
+                    .await;
                 self.agents()
                     .set_disabled(settings.disabled_harnesses())
                     .await
@@ -1185,6 +1196,8 @@ async fn put_settings(
     settings.remote = saved.remote.clone();
     // Et pour l'auteur des commits, demandé au premier commit.
     settings.git_identity = settings.git_identity.or(saved.git_identity.clone());
+    // Et pour les versions des harness, choisies par `/api/mises-a-jour`.
+    settings.harness_versions = saved.harness_versions.clone();
     settings.extra_folders = s
         .with_forbidden(|f| {
             folders::validate_folders(&settings.extra_folders, &saved.extra_folders, f)

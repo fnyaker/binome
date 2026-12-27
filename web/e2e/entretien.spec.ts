@@ -22,7 +22,7 @@ test("la place sur le disque se lit et se nettoie ligne par ligne", async ({ pag
   await page.goto("/#token=e2e");
   const fenetre = await reglages(page, "Entretien");
   const poste = (cle: string) => fenetre.locator(`[data-poste=${cle}]`);
-  await expect(fenetre.locator(".entretien-tete").first().getByRole("status")).toContainText(/Binome garde .* Il reste/);
+  await expect(fenetre.locator("[data-groupe=\"Place sur le disque\"]").getByRole("status")).toContainText(/Binome garde .* Il reste/);
 
   await poste("images").locator("summary").click();
   await expect(poste("images")).toContainText("Codex");
@@ -50,6 +50,40 @@ test("la place sur le disque se lit et se nettoie ligne par ligne", async ({ pag
   await expect(fenetre.getByRole("alert").first()).toContainText("Le disque ne répond pas.");
 });
 
+test("une version plus récente se dit, et ne s'installe que d'un geste", async ({ page, context }, info) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#token=e2e");
+  const fenetre = await reglages(page, "Entretien");
+  const binome = fenetre.locator("[data-version-binome]");
+  await fenetre.getByRole("button", { name: "Vérifier maintenant" }).click();
+  await expect(binome).toContainText("Plus récent");
+  await expect(binome.locator("pre")).toContainText("git pull");
+  await binome.getByRole("button", { name: "Copier les commandes" }).click();
+  await expect(binome.getByRole("button", { name: "Commandes copiées" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^cd '.*'\ngit pull\ncd web && npm install && npm run build && cd \.\.\ncargo run --release -p binome$/);
+
+  const harness = fenetre.locator("[data-harness=opencode]");
+  await expect(harness).toContainText("la 99.1.0 est publiée");
+  await page.screenshot({ path: info.outputPath(`${LOT}-versions.png`) });
+  await harness.getByRole("button", { name: "Passer opencode à la dernière version" }).click();
+  await expect(harness).toContainText("À jour");
+  await expect(harness).toContainText("opencode-ai 99.1.0");
+  await harness.getByRole("button", { name: "Revenir aux versions d'origine de opencode" }).click();
+  await expect(harness).toContainText("la 99.1.0 est publiée");
+  await fenetre.getByLabel("Chercher des mises à jour").selectOption("manual");
+  await expect(fenetre.getByLabel("Chercher des mises à jour")).toHaveValue("manual");
+  await fenetre.getByLabel("Chercher des mises à jour").selectOption("daily");
+  await page.keyboard.press("Escape");
+
+  // La cloche le dit aussi, et mène au réglage.
+  await page.reload();
+  await page.getByRole("button", { name: /^Notifications/ }).click();
+  const centre = page.getByRole("dialog", { name: "Notifications" });
+  await centre.getByRole("button", { name: /Une version plus récente de Binome existe/ }).click();
+  await expect(page.getByRole("dialog", { name: "Réglages" }).getByRole("button", { name: "Vérifier maintenant" })).toBeVisible();
+});
+
 test.describe("au téléphone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test("la place tient dans l'écran", async ({ page }, info) => {
@@ -62,5 +96,15 @@ test.describe("au téléphone", () => {
     await page.waitForTimeout(400);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.screenshot({ path: info.outputPath(`${LOT}-place-telephone.png`) });
+  });
+
+  test("les mises à jour tiennent dans l'écran", async ({ page }, info) => {
+    await page.goto("/#token=e2e");
+    const fenetre = await reglages(page, "Entretien");
+    await fenetre.getByRole("button", { name: "Vérifier maintenant" }).click();
+    await expect(fenetre.locator("[data-version-binome] pre")).toBeVisible();
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.screenshot({ path: info.outputPath(`${LOT}-versions-telephone.png`) });
   });
 });

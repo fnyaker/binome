@@ -4,6 +4,12 @@
 use binome_store::coffre::Trousseau as _;
 use reqwest::Method;
 
+use std::sync::Arc;
+
+use binome_server::{Construction, Sources};
+use binome_store::settings::UpdateCheck;
+use time::OffsetDateTime;
+
 use super::*;
 
 impl Env {
@@ -175,4 +181,252 @@ async fn versions_are_forgotten_and_the_files_stay() {
     assert!(e.versions().await.is_empty());
     assert_eq!(e.lu("a.txt").unwrap(), "deux\n");
     assert_eq!(e.nettoyer(&cle).await.0, 409, "plus rien à retirer");
+}
+
+/// Un faux registre npm et un faux GitHub, sur ce PC : `reponses` donne le
+/// corps de chaque chemin, le reste n'existe pas. Rend aussi les demandes.
+async fn faux_internet(
+    reponses: &[(&str, Value)],
+) -> (Sources, Arc<std::sync::Mutex<Vec<String>>>) {
+    let table: std::collections::HashMap<String, Value> = reponses
+        .iter()
+        .map(|(c, v)| (c.to_string(), v.clone()))
+        .collect();
+    let vues = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let notees = vues.clone();
+    let repondre = move |r: axum::extract::Request| {
+        let entetes = r.headers();
+        let agent = entetes["user-agent"].to_str().unwrap().to_string();
+        // Rien d'autre que la demande : ni jeton, ni cookie, ni corps.
+        let connus = ["host", "user-agent", "accept"];
+        assert!(entetes.keys().all(|n| connus.contains(&n.as_str())));
+        notees.lock().unwrap().push(format!("{agent} {}", r.uri()));
+        let corps = table.get(r.uri().path()).cloned();
+        async move {
+            match corps {
+                Some(Value::Null) => (axum::http::StatusCode::BAD_GATEWAY, String::new()),
+                Some(v) => (axum::http::StatusCode::OK, v.to_string()),
+                None => (axum::http::StatusCode::NOT_FOUND, String::new()),
+            }
+        }
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let app = axum::Router::new().fallback(repondre);
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let sources = Sources {
+        npm: format!("{base}/npm"),
+        github: format!("{base}/gh"),
+    };
+    (sources, vues)
+}
+
+fn construit(commit: &str) -> Construction {
+    Construction {
+        commit: commit.into(),
+        date: "2026-12-01T00:00:00Z".into(),
+        sources: PathBuf::new(),
+    }
+}
+
+fn commits(shas: &[&str]) -> Value {
+    let un = |sha: &&str| json!({ "sha": sha, "commit": { "committer": { "date": "2026-12-20T00:00:00Z" } } });
+    shas.iter().map(un).collect()
+}
+
+impl Env {
+    async fn maj(&self) -> Value {
+        self.appel_api(Method::GET, "/api/mises-a-jour", json!({}))
+            .await
+            .1
+    }
+
+    /// Les lignes de la cloche sur Binome lui-même.
+    async fn cloche(&self) -> Vec<String> {
+        let v = self
+            .appel_api(Method::GET, "/api/notifications", json!({}))
+            .await
+            .1;
+        let tous = v.as_array().unwrap();
+        let binome = tous.iter().find(|p| p["id"] == "binome");
+        let lignes = binome.map_or(vec![], |b| b["attentes"].as_array().unwrap().clone());
+        assert!(
+            lignes
+                .iter()
+                .all(|l| l["ou"] == json!({ "t": "reglage", "id": "Mises à jour" }))
+        );
+        lignes
+            .iter()
+            .map(|l| l["texte"].as_str().unwrap().into())
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn newer_versions_are_told_and_never_installed() {
+    let e = env(two_agents()).await;
+    let (sources, vues) = faux_internet(&[
+        (
+            "/gh/repos/fnyaker/binome/commits",
+            commits(&["neuf", "vieux"]),
+        ),
+        ("/npm/opencode-ai/latest", json!({ "version": "99.0.0" })),
+        (
+            "/npm/@openai/codex/latest",
+            json!({ "version": "1; rm -rf /" }),
+        ),
+        ("/npm/pi-acp/latest", Value::Null),
+    ])
+    .await;
+    e.state.suivre_mises_a_jour(construit("vieux"), sources);
+    let avant = e.maj().await;
+    assert_eq!(avant["quand"], Value::Null);
+    assert_eq!(avant["binome"]["etat"], "inconnu");
+    assert!(e.cloche().await.is_empty());
+
+    let (statut, v) = e
+        .appel_api(Method::POST, "/api/mises-a-jour/verifier", json!({}))
+        .await;
+    assert_eq!(statut, 200, "{v}");
+    assert_eq!(v["binome"]["etat"], "nouvelle");
+    assert_eq!(
+        v["binome"]["texte"],
+        "1 changement plus récent sur la branche main."
+    );
+    assert_eq!(v["binome"]["commit"], "vieux");
+    let marche = v["binome"]["marche"].as_array().unwrap();
+    assert_eq!(marche[0], "git pull");
+    let h = &v["harness"][0];
+    assert_eq!(
+        (&h["id"], &h["paquets"][0]["derniere"]),
+        (&json!("opencode"), &json!("99.0.0"))
+    );
+    assert_eq!(h["paquets"][0]["nouvelle"], true);
+    let erreurs = v["erreurs"].to_string();
+    assert!(erreurs.contains("a répondu 502 (pi-acp)"), "{erreurs}");
+    assert!(
+        erreurs.contains("ne donne pas de version") && erreurs.contains("@openai/codex"),
+        "{erreurs}"
+    );
+    // Rien n'a changé tout seul.
+    assert_eq!(e.state.agents().versions().await.len(), 0);
+    let dites = [
+        "Une version plus récente de Binome existe.",
+        "Une version plus récente de opencode existe.",
+    ];
+    assert_eq!(e.cloche().await, dites);
+
+    // Chez tout le monde les mêmes demandes : ni ce qui tourne, ni ce qui sert.
+    let vues = vues.lock().unwrap().clone();
+    assert_eq!(vues.len(), 2 + binome_agents::versions::paquets().len());
+    assert!(
+        vues.iter()
+            .all(|v| v.starts_with("binome /") && !v.contains("vieux")),
+        "{vues:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_harness_moves_on_only_when_the_human_says_so() {
+    let e = env(two_agents()).await;
+    let (sources, _) =
+        faux_internet(&[("/npm/opencode-ai/latest", json!({ "version": "99.0.0" }))]).await;
+    e.state.suivre_mises_a_jour(construit("a"), sources);
+    let route = "/api/mises-a-jour/harness/opencode";
+    let choix = |v: &str| json!({ "versions": { "opencode-ai": v } });
+    let (statut, _) = e.appel_api(Method::PUT, route, choix("99.0.0")).await;
+    assert_eq!(statut, 400, "pas encore vue");
+    e.appel_api(Method::POST, "/api/mises-a-jour/verifier", json!({}))
+        .await;
+    let (statut, v) = e.appel_api(Method::PUT, route, choix("99.0.0")).await;
+    assert_eq!(statut, 200, "{v}");
+    let p = &v["harness"][0]["paquets"][0];
+    assert_eq!(
+        (&p["version"], &p["nouvelle"]),
+        (&json!("99.0.0"), &json!(false))
+    );
+    assert_eq!(e.state.agents().versions().await["opencode-ai"], "99.0.0");
+    assert!(e.cloche().await.is_empty());
+
+    // Une page restée ouverte n'efface pas ce choix, et n'en pose pas un autre.
+    let mut s = e.appel_api(Method::GET, "/api/settings", json!({})).await.1;
+    s["harnessVersions"] = json!({ "opencode-ai": "1.0.0" });
+    let (statut, s) = e.appel_api(Method::PUT, "/api/settings", s).await;
+    assert_eq!(
+        (statut, &s["harnessVersions"]["opencode-ai"]),
+        (200, &json!("99.0.0"))
+    );
+
+    let origine = p["origine"].as_str().unwrap();
+    assert_eq!(e.appel_api(Method::PUT, route, choix(origine)).await.0, 200);
+    assert!(e.state.agents().versions().await.is_empty());
+    let inconnu = "/api/mises-a-jour/harness/rien";
+    assert_eq!(
+        e.appel_api(Method::PUT, inconnu, choix("1.0.0")).await.0,
+        404
+    );
+}
+
+#[tokio::test]
+async fn the_daily_check_obeys_its_setting() {
+    let e = env(two_agents()).await;
+    let (sources, vues) =
+        faux_internet(&[("/npm/opencode-ai/latest", json!({ "version": "1.0.0" }))]).await;
+    e.state.suivre_mises_a_jour(construit("a"), sources);
+    let mut s = e.state.store().settings().unwrap();
+    assert_eq!(s.update_check, UpdateCheck::Daily);
+    s.update_check = UpdateCheck::Manual;
+    e.state.store().save_settings(&s).unwrap();
+    let la = OffsetDateTime::now_utc();
+    let demandes = || vues.lock().unwrap().len();
+    e.state.mises_a_jour_dues(la).await;
+    assert_eq!(demandes(), 0);
+    s.update_check = UpdateCheck::Daily;
+    e.state.store().save_settings(&s).unwrap();
+    e.state.mises_a_jour_dues(la).await;
+    let une = demandes();
+    assert!(une > 0);
+    e.state
+        .mises_a_jour_dues(la + time::Duration::hours(23))
+        .await;
+    assert_eq!(demandes(), une, "une fois par jour");
+    e.state
+        .mises_a_jour_dues(la + time::Duration::hours(24))
+        .await;
+    assert_eq!(demandes(), 2 * une);
+}
+
+#[tokio::test]
+async fn without_internet_what_was_known_stays() {
+    let e = env(two_agents()).await;
+    let (_, v) = e
+        .appel_api(Method::POST, "/api/mises-a-jour/verifier", json!({}))
+        .await;
+    assert!(
+        v["erreurs"][0].as_str().unwrap().contains("ne sait pas où"),
+        "{v}"
+    );
+    let (sources, _) =
+        faux_internet(&[("/npm/opencode-ai/latest", json!({ "version": "99.0.0" }))]).await;
+    e.state.suivre_mises_a_jour(construit("a"), sources);
+    let (_, avant) = e
+        .appel_api(Method::POST, "/api/mises-a-jour/verifier", json!({}))
+        .await;
+    // Personne n'écoute là.
+    let sourd = Sources {
+        npm: "http://127.0.0.1:1".into(),
+        github: "http://127.0.0.1:1".into(),
+    };
+    e.state.suivre_mises_a_jour(construit("a"), sourd);
+    let (statut, v) = e
+        .appel_api(Method::POST, "/api/mises-a-jour/verifier", json!({}))
+        .await;
+    assert_eq!(statut, 200);
+    assert_eq!(
+        (&v["quand"], &v["harness"]),
+        (&avant["quand"], &avant["harness"])
+    );
+    let erreurs = v["erreurs"].as_array().unwrap();
+    assert_eq!(erreurs[0], "Le dépôt de Binome (GitHub) ne répond pas.");
+    assert_eq!(erreurs.len(), 2, "une phrase par service : {erreurs:?}");
 }

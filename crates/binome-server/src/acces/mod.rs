@@ -349,6 +349,7 @@ pub(crate) fn interdit(methode: &Method, route: &str, reglages: bool) -> Option<
                     "/api/secrets",
                     "/api/sauvegardes",
                     "/api/place",
+                    "/api/mises-a-jour",
                     "/api/voix/modeles",
                     "/api/voix/outils",
                     // Un projet, des rôles venus d'ailleurs.
@@ -758,6 +759,8 @@ mod tests {
             (&del, "/api/secrets"),
             (&post, "/api/sauvegardes/{id}/{nom}/restaurer"),
             (&post, "/api/place/nettoyer"),
+            (&post, "/api/mises-a-jour/verifier"),
+            (&put, "/api/mises-a-jour/harness/codex"),
             (&post, "/api/voix/modeles/{id}"),
             (&post, "/api/voix/outils/{id}/basculer"),
             (&post, "/api/importer"),

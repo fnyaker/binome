@@ -556,6 +556,10 @@ export interface Settings {
   backupEvery: number;
   /** Les fichiers du projet (`espace-agents`) aussi. */
   backupFiles: boolean;
+  /** Chercher des versions plus récentes chaque jour, ou à la demande. */
+  updateCheck: "daily" | "manual";
+  /** Les versions des harness choisies, par paquet ; réglées par `choisirVersions`. */
+  harnessVersions: Record<string, string>;
   /** Dossier des sauvegardes ; `null` : `~/Binome/sauvegardes`. */
   backupDir: string | null;
   /** Une sauvegarde gardée par jour, puis par semaine. */
@@ -635,6 +639,42 @@ export interface Place {
   libre: number | null;
   taille: number | null;
   postes: PostePlace[];
+}
+
+/** Un paquet npm qu'installe Binome (docs/entretien.md § 2). */
+export interface PaquetHarness {
+  nom: string;
+  /** Celle que Binome installe et lance. */
+  version: string;
+  origine: string;
+  /** La dernière publiée ; `null` : pas encore vue. */
+  derniere: string | null;
+  nouvelle: boolean;
+}
+
+export interface VersionsHarness {
+  id: string;
+  nom: string;
+  /** Vide : Binome ne sait pas vérifier ce harness. */
+  paquets: PaquetHarness[];
+  /** Ce qu'annonce la commande du PC. */
+  surCePc: string | null;
+  pcAncien: boolean;
+}
+
+export interface MisesAJour {
+  /** Quand la dernière vérification a abouti. */
+  quand: string | null;
+  enCours: boolean;
+  erreurs: string[];
+  binome: {
+    version: string;
+    commit: string;
+    date: string;
+    /** Les commandes à taper, dans l'ordre. */
+    marche: string[];
+  } & ({ etat: "a-jour" } | { etat: "nouvelle"; texte: string } | { etat: "inconnu"; pourquoi: string });
+  harness: VersionsHarness[];
 }
 
 /** Une sauvegarde d'un projet (docs/sauvegardes.md). */
@@ -1328,6 +1368,10 @@ export const api = {
     call<{ agent: string }>(`/api/projects/${id}/handoffs/${passation}/repartir`, { method: "POST", body: JSON.stringify({ nouveau }) }),
   deleteProject: (id: string, confirm: string) =>
     call<void>(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }),
+  misesAJour: () => call<MisesAJour>("/api/mises-a-jour"),
+  verifierMisesAJour: () => call<MisesAJour>("/api/mises-a-jour/verifier", { method: "POST" }),
+  choisirVersions: (harness: string, versions: Record<string, string>) =>
+    call<MisesAJour>(`/api/mises-a-jour/harness/${harness}`, { method: "PUT", body: JSON.stringify({ versions }) }),
   place: () => call<Place>("/api/place"),
   nettoyer: (cle: string) => call<{ rendus: number }>("/api/place/nettoyer", { method: "POST", body: JSON.stringify({ cle }) }),
   sauvegardes: () => call<{ dossier: string; projets: ProjetSauvegarde[] }>("/api/sauvegardes"),

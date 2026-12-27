@@ -11,6 +11,16 @@ use crate::folders::ExtraFolder;
 use crate::heritage::{ApprovalKind, ApprovalMode, ExplainLevel, Limit, Overrides};
 use crate::reseau::{NetworkMode, PROVIDER_LIST};
 
+/// Quand chercher des mises à jour ; jamais d'installation.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateCheck {
+    #[default]
+    Daily,
+    /// Seulement quand l'humain le demande.
+    Manual,
+}
+
 /// Thème de l'interface (voir `docs/theme.md`).
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -455,6 +465,12 @@ pub struct Settings {
     /// Dossier des fichiers déposés dans le canevas ou collés dans le fil,
     /// relatif au dossier de travail (voir `docs/cartes.md` § 14).
     pub drop_folder: String,
+    /// Chercher sur Internet des versions plus récentes (voir
+    /// `docs/entretien.md` § 2).
+    pub update_check: UpdateCheck,
+    /// Les versions npm des harness choisies par l'humain, par paquet ; vide :
+    /// celles d'origine. Réglé par `/api/mises-a-jour`.
+    pub harness_versions: BTreeMap<String, String>,
     /// Une sauvegarde automatique de chaque projet toutes les n heures (0 :
     /// jamais). Voir `docs/sauvegardes.md`.
     pub backup_every: u32,
@@ -619,6 +635,8 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: Theme::default(),
+            update_check: UpdateCheck::default(),
+            harness_versions: BTreeMap::new(),
             accent: None,
             harnesses: BTreeMap::new(),
             default_harness: None,

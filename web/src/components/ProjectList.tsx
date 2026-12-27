@@ -149,7 +149,14 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
         {(r) => <SettingsDialog montrer={r().montrer} onClose={() => setReglages(null)} />}
       </Show>
       <Show when={nouvelles()}>
-        <FenetreNouvelles onAller={allerVoir} onClose={() => setNouvelles(false)} />
+        <FenetreNouvelles
+          onAller={(projet, ou) => {
+            if (ou.t !== "reglage") return allerVoir(projet, ou);
+            setNouvelles(false);
+            setReglages({ montrer: ou.id });
+          }}
+          onClose={() => setNouvelles(false)}
+        />
       </Show>
       <Show when={deleting()} keyed>
         {(p) => (

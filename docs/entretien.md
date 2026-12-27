@@ -1,6 +1,7 @@
-# Entretien : place sur le disque (chantier 19)
+# Entretien : place et mises à jour (chantier 19)
 
-Réglages, rubrique « Entretien ». Rien ne s'y efface sans un geste de l'humain.
+Réglages, rubrique « Entretien ». Rien ne s'y efface et rien ne
+s'y installe sans un geste de l'humain.
 
 ## 1. La place sur le disque
 
@@ -35,7 +36,52 @@ listées, faute de savoir si elles sont à Binome : `podman image prune` les
 retire. Les modèles d'un autre logiciel (VoxType, Ollama…) ne se nettoient pas
 d'ici.
 
+## 2. Les mises à jour
+
+Binome regarde s'il existe plus récent, prévient, et s'arrête là.
+
+- **Binome** : la dernière version publiée sur `github.com/fnyaker/binome` ;
+  tant qu'aucune ne l'est, la branche `main`, comparée au commit dont vient le
+  programme (`crates/binome/build.rs`). Une branche à soi se compare par date.
+- **Harness** : la version de chaque paquet npm est épinglée
+  (`crates/binome-agents/src/versions.rs`), dans l'image comme pour les
+  adaptateurs lancés par `npx`. « Passer à la dernière » prend celle que la
+  vérification a vue ; la prochaine session reconstruit l'image. « Version
+  d'origine » revient à celle livrée avec Binome. L'ancienne image se retire
+  dans la place sur le disque.
+
+Réglage « Chercher des mises à jour » : une fois par jour (par défaut, la
+première deux minutes après le lancement) ou à la demande. Les demandes sont les
+mêmes chez tout le monde : le dépôt de Binome et **tous** les paquets du
+catalogue, sous le nom « binome », sans version, commit ni harness employé. GitHub
+et npm voient l'adresse IP, comme tout site.
+
+La cloche le dit une fois pour ce qui tourne ; d'autres versions publiées ensuite
+ne la rallument pas.
+
+Mettre Binome à jour (l'écran donne ces lignes avec le bon dossier, à copier) :
+
+```sh
+# Binome arrêté (Ctrl+C dans son terminal)
+cd <le dossier du dépôt>
+git pull
+cd web && npm install && npm run build && cd ..
+cargo run --release -p binome
+```
+
+**API** : `GET /api/mises-a-jour`, `POST /api/mises-a-jour/verifier`,
+`PUT /api/mises-a-jour/harness/{id}` `{ versions: { paquet: version } }` : la
+version d'origine, celle en place ou la dernière vue, rien d'autre.
+`BINOME_MAJ_NPM` et `BINOME_MAJ_GITHUB` remplacent les deux adresses.
+
+**Limites** : un dépôt privé ne se lit pas sans compte, l'état est alors
+« Inconnu ». Le harness installé sur le PC (sans conteneur) garde sa propre mise
+à jour ; sa version est seulement comparée. L'image de base (Debian, Node 22) et
+les outils qu'elle ajoute ne sont pas suivis : ils se renouvellent quand l'image
+se reconstruit. Une version neuve n'est pas essayée par Binome : si le harness ne
+répond plus, « Version d'origine ».
+
 ## Tests
 
-`cargo test -p binome-store poids`, `-p binome-agents images`, `-p binome-server
+`cargo test -p binome-store poids`, `-p binome-agents images`, `-p binome-agents versions`, `-p binome-server
 entretien`, `web/src/entretien.test.ts`, `web/e2e/entretien.spec.ts`.

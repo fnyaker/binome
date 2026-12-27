@@ -620,7 +620,7 @@ export default function SettingsDialog(props: {
                     <FluxSection settings={s()} save={save} />
                   </Match>
                   <Match when={id === "entretien"}>
-                    <EntretienSection />
+                    <EntretienSection settings={s()} save={save} />
                   </Match>
                   <Match when={id === "diagnostic"}>
                     <DiagnosticSection />

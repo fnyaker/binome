@@ -105,6 +105,13 @@ describe("le centre", () => {
       await Promise.resolve();
       expect(envoyees).toHaveLength(1);
     });
+
+    it("pour Binome lui-même, mène à l'accueil", async () => {
+      await relireCentre(async () => [], () => null);
+      await relireCentre(async () => [projet("binome", ["maj"])], () => null);
+      await vi.waitFor(() => expect(envoyees).toHaveLength(1));
+      expect(envoyees[0].options.data).toBe("/");
+    });
   });
 });
 

@@ -1,7 +1,7 @@
 // L'entretien de Binome (docs/entretien.md), côté interface : les phrases de la
-// place sur le disque.
+// place sur le disque et des mises à jour.
 
-import type { LignePlace, Place } from "./api";
+import type { LignePlace, MisesAJour, Place, VersionsHarness } from "./api";
 import { dateHeure } from "./dates";
 import { formatSize } from "./voix";
 
@@ -30,3 +30,35 @@ export function detail(l: LignePlace): string {
   if (!l.detail) return "";
   return l.cle.startsWith("corbeille:") ? `jeté le ${dateHeure(l.detail)}` : l.detail;
 }
+
+// ---- Les mises à jour ------------------------------------------------------------
+
+export interface EtatVersion {
+  /** La classe de sa pastille. */
+  classe: "ready" | "connecting" | "";
+  nom: string;
+}
+
+const A_JOUR: EtatVersion = { classe: "ready", nom: "À jour" };
+const PLUS_RECENT: EtatVersion = { classe: "connecting", nom: "Plus récent" };
+
+export function etatBinome(b: MisesAJour["binome"]): EtatVersion & { detail: string } {
+  const ici = `Version ${b.version}${b.commit && `, ${b.commit}`}.`;
+  if (b.etat === "nouvelle") return { ...PLUS_RECENT, detail: `${ici} ${b.texte}` };
+  if (b.etat === "inconnu") return { classe: "", nom: "Inconnu", detail: `${ici} ${b.pourquoi}` };
+  return { ...A_JOUR, detail: ici };
+}
+
+export function etatHarness(h: VersionsHarness): EtatVersion {
+  if (h.paquets.length === 0) return { classe: "", nom: "Non vérifié" };
+  if (h.paquets.some((p) => p.nouvelle)) return PLUS_RECENT;
+  return h.paquets.some((p) => p.derniere === null) ? { classe: "", nom: "Inconnu" } : A_JOUR;
+}
+
+/** Les versions à prendre pour passer aux dernières publiées. */
+export const versDerniere = (h: VersionsHarness): Record<string, string> =>
+  Object.fromEntries(h.paquets.flatMap((p) => (p.nouvelle && p.derniere !== null ? [[p.nom, p.derniere]] : [])));
+
+/** Celles qui reviennent à l'origine ; vide : rien n'a changé. */
+export const versOrigine = (h: VersionsHarness): Record<string, string> =>
+  Object.fromEntries(h.paquets.filter((p) => p.version !== p.origine).map((p) => [p.nom, p.origine]));

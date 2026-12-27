@@ -24,6 +24,8 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   defaultHarness: null,
   writeMode: "direct",
   relayLimit: 8,
+  updateCheck: "daily",
+  harnessVersions: {},
   containers: "auto",
   subagentLimit: 10,
   extraFolders: [],

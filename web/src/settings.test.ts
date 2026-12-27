@@ -73,6 +73,8 @@ const settings = (): Settings => ({
   projectOptions: "demander",
   reserveMinutes: 60,
   dropFolder: "deposes",
+  updateCheck: "daily",
+  harnessVersions: {},
   backupEvery: 24,
   backupFiles: true,
   backupDir: null,

@@ -9,7 +9,7 @@ import { prevenir } from "./notifications";
 
 /** Où mène une ligne. */
 export interface Ou {
-  t: "message" | "agent" | "flux" | "carte" | "apercu" | "code";
+  t: "message" | "agent" | "flux" | "carte" | "apercu" | "code" | "reglage";
   id: string;
 }
 
@@ -20,6 +20,9 @@ export interface Nouvelle {
   quand?: string;
   ou?: Ou;
 }
+
+/** L'identifiant de Binome lui-même, à la place d'un projet : ses mises à jour. */
+export const APPLICATION = "binome";
 
 /** Ce qu'un projet ouvert attend de l'humain, et ce qui y a échoué. */
 export interface DuProjet {
@@ -122,7 +125,7 @@ export async function relireCentre(lireLe: () => Promise<DuProjet[]>, ouvert: ()
     setCentre({ projets, erreur: false, lu: true });
     const regardee = document.visibilityState === "visible" && document.hasFocus();
     for (const { projet, nouvelle } of arrivees(avant, projets, ouvert()))
-      void prevenir({ etiquette: cleDe(projet.id, nouvelle), texte: nouvelle.texte }, projet.nom, regardee, `/?projet=${projet.id}`);
+      void prevenir({ etiquette: cleDe(projet.id, nouvelle), texte: nouvelle.texte }, projet.nom, regardee, projet.id === APPLICATION ? "/" : `/?projet=${projet.id}`);
   } catch {
     setCentre((c) => ({ ...c, erreur: true }));
   }

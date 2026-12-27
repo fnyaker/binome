@@ -3237,7 +3237,12 @@ async fn an_agent_answers_from_a_container_that_only_shares_its_workspace() {
     let done = c.expect("réponse", is_message("Assistant", "done")).await;
     assert_eq!(done["message"]["text"], "Reçu : bonjour [modèle rapide]");
 
-    let tag = binome_agents::container::image_tag("opencode", &opencode_recipe(), false);
+    let tag = binome_agents::container::image_tag(
+        "opencode",
+        &opencode_recipe(),
+        false,
+        &Default::default(),
+    );
     let calls = e.engine_calls();
     assert_eq!(calls.len(), 3, "{calls:#?}");
     assert_eq!(calls[0], format!("podman image inspect {tag}"));

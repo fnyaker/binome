@@ -9,13 +9,17 @@ mod carte;
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
+use std::time::Duration;
 
 use anyhow::Context;
-use binome_server::AppState;
+use binome_server::{AppState, Construction, Sources};
 use binome_store::Store;
 use clap::{Parser, Subcommand};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
+
+/// La recherche de versions plus récentes attend que le lancement soit loin.
+const PREMIERE_VERIFICATION: Duration = Duration::from_secs(120);
 
 #[derive(Parser)]
 #[command(
@@ -118,6 +122,19 @@ async fn lancer() -> anyhow::Result<()> {
     let token = args.token.unwrap_or_else(binome_server::random_token);
     let voice = voice(&store, &agents)?;
     let state = AppState::with_voice(store, token.clone(), agents, voice);
+    let defaut = Sources::default();
+    state.suivre_mises_a_jour(
+        Construction {
+            commit: env!("BINOME_COMMIT").into(),
+            date: env!("BINOME_COMMIT_DATE").into(),
+            sources: concat!(env!("CARGO_MANIFEST_DIR"), "/../..").into(),
+        },
+        // Un autre registre ou un autre GitHub (tests, réseau d'entreprise).
+        Sources {
+            npm: std::env::var("BINOME_MAJ_NPM").unwrap_or(defaut.npm),
+            github: std::env::var("BINOME_MAJ_GITHUB").unwrap_or(defaut.github),
+        },
+    );
     // Un trousseau en mémoire, sans Secret Service : tests et démonstrations
     // (les secrets disparaissent à l'arrêt).
     if std::env::var("BINOME_TROUSSEAU").as_deref() == Ok("memoire") {
@@ -128,6 +145,7 @@ async fn lancer() -> anyhow::Result<()> {
     }
     // Les harness lancent ce même programme (`binome mcp …`) pour parler au moteur.
     state.set_mcp_command(std::env::current_exe().context("chemin de binome introuvable")?);
+    state.planifier_mises_a_jour(PREMIERE_VERIFICATION, Duration::from_secs(3600));
     if !args.no_agents {
         // Détection et connexion en arrière-plan : l'interface est utilisable tout de suite.
         let agents = state.agents().clone();

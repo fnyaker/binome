@@ -2,8 +2,8 @@
 
 import { describe, expect, it } from "vitest";
 
-import type { LignePlace, Place } from "./api";
-import { detail, poids, resumePlace, rendu } from "./entretien";
+import type { LignePlace, MisesAJour, PaquetHarness, Place, VersionsHarness } from "./api";
+import { detail, etatBinome, etatHarness, poids, resumePlace, rendu, versDerniere, versOrigine } from "./entretien";
 
 const place = (o: Partial<Place>): Place => ({ libre: 40e9, taille: 500e9, postes: [], ...o });
 const poste = (octets: number) => ({ cle: "images" as const, nom: "", aide: "", octets, lignes: [] });
@@ -32,5 +32,40 @@ describe("la place sur le disque", () => {
     expect(detail(ligne({}))).toBe("");
     expect(detail(ligne({ cle: "corbeille:p", detail: "2026-03-05T10:00:00Z" }))).toMatch(/^jeté le 5 mars 2026, \d\d:00$/);
     expect(detail(ligne({ cle: "corbeille:p", detail: "" }))).toBe("");
+  });
+});
+
+describe("les mises à jour", () => {
+  const paquet = (o: Partial<PaquetHarness>): PaquetHarness => ({ nom: "p", version: "1.0.0", origine: "1.0.0", derniere: "1.0.0", nouvelle: false, ...o });
+  const harness = (o: Partial<VersionsHarness>): VersionsHarness => ({ id: "h", nom: "H", paquets: [paquet({})], surCePc: null, pcAncien: false, ...o });
+  const binome = (o: object) => ({ version: "0.1.0", commit: "abc", date: "", marche: [], ...o }) as unknown as MisesAJour["binome"];
+
+  it("dit où en est Binome", () => {
+    expect(etatBinome(binome({ etat: "a-jour" }))).toEqual({ classe: "ready", nom: "À jour", detail: "Version 0.1.0, abc." });
+    expect(etatBinome(binome({ etat: "nouvelle", texte: "La version 2 est publiée." }))).toEqual({
+      classe: "connecting",
+      nom: "Plus récent",
+      detail: "Version 0.1.0, abc. La version 2 est publiée.",
+    });
+    expect(etatBinome(binome({ etat: "inconnu", pourquoi: "Pas encore vérifié.", commit: "" }))).toEqual({
+      classe: "",
+      nom: "Inconnu",
+      detail: "Version 0.1.0. Pas encore vérifié.",
+    });
+  });
+
+  it("dit où en est un harness", () => {
+    expect(etatHarness(harness({}))).toMatchObject({ nom: "À jour" });
+    expect(etatHarness(harness({ paquets: [] }))).toMatchObject({ nom: "Non vérifié", classe: "" });
+    expect(etatHarness(harness({ paquets: [paquet({}), paquet({ derniere: null })] }))).toMatchObject({ nom: "Inconnu" });
+    expect(etatHarness(harness({ paquets: [paquet({ derniere: null }), paquet({ nouvelle: true })] }))).toMatchObject({ nom: "Plus récent", classe: "connecting" });
+  });
+
+  it("passe aux dernières versions, ou revient à celles d'origine", () => {
+    const h = harness({ paquets: [paquet({ nom: "a", nouvelle: true, derniere: "2.0.0" }), paquet({ nom: "b" })] });
+    expect(versDerniere(h)).toEqual({ a: "2.0.0" });
+    expect(versOrigine(h)).toEqual({});
+    expect(versDerniere(harness({ paquets: [paquet({ derniere: null, nouvelle: true })] }))).toEqual({});
+    expect(versOrigine(harness({ paquets: [paquet({ nom: "a", version: "2.0.0" })] }))).toEqual({ a: "1.0.0" });
   });
 });

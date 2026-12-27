@@ -11,6 +11,8 @@ Elle range, par projet :
 - **T'attend** : une autorisation, un avis sur une version montrée, des tests disparus à accepter, une question ou une relecture d'un flux, le réseau d'une carte, un compte à reconnecter, un agent en pause faute de budget ou d'abonnement ;
 - **A échoué**, depuis 24 heures : un agent arrêté sur une erreur, un flux, les tests d'une version montrée, une carte en erreur.
 
+Binome lui-même y a sa ligne quand une version plus récente existe, de lui ou d'un harness (`docs/entretien.md` § 2) ; elle mène au réglage.
+
 Toucher une ligne y mène, dans un autre projet aussi. Seuls les projets ouverts depuis le démarrage du moteur y sont : dans les autres, rien ne tourne. L'interface relit le centre toutes les 20 secondes, et tout de suite quand le projet ouvert change.
 
 Les notifications **du système** (`docs/telephone.md`) préviennent pour le projet ouvert, et pour les autres dès qu'une chose nouvelle y attend ou y échoue. Elles sont éteintes par défaut.

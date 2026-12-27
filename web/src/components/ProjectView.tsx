@@ -308,6 +308,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   /** Là où mène une ligne des notifications. */
   const allerNouvelle = ({ t, id }: Ou) => {
     if (t === "message") return liaison.aller({ t, id });
+    if (t === "reglage") return montrerReglage("settings")(id);
     if (t === "agent") return void ouvrirEquipe();
     if (t === "flux") return void voirFlux(id);
     if (t === "code") return void ouvrirCarte(() => carteCode(st.elements, currentCanvas()) ?? poserModele("code"));
@@ -864,7 +865,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         <FenetreNouvelles
           projet={props.projectId}
           vue={dialog() as "avis" | "resume"}
-          onAller={(projet, ou) => (setDialog(null), allerVoir(projet, ou))}
+          onAller={(projet, ou) => (setDialog(null), ou.t === "reglage" ? allerNouvelle(ou) : allerVoir(projet, ou))}
           onClose={() => setDialog(null)}
         />
       </Show>

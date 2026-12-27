@@ -1531,6 +1531,7 @@ impl Inner {
             plan.harness_id,
             &plan.recipe,
             plan.nested,
+            &self.agents.versions().await,
             |step| {
                 tracing::info!(agent = %agent.name, "{step}");
                 let detail = format!(

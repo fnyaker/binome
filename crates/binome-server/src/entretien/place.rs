@@ -13,6 +13,7 @@ use axum::extract::State;
 use binome_agents::catalog::CATALOG;
 use binome_agents::container::{self, Runtime, RuntimeKind};
 use binome_agents::images::{self, Image};
+use binome_agents::versions::Choisies;
 use binome_store::Speech;
 use binome_store::poids::{Poids, peser};
 use binome_store::sauvegardes::Depot;
@@ -188,10 +189,10 @@ fn ligne_image(moteur: RuntimeKind, i: &Image, actuelles: &HashSet<String>) -> L
 }
 
 /// Les noms des images que Binome construirait aujourd'hui.
-fn images_actuelles() -> HashSet<String> {
+fn images_actuelles(versions: &Choisies) -> HashSet<String> {
     let recettes = CATALOG.iter().filter_map(|a| Some((a.id, a.container?)));
     recettes
-        .flat_map(|(id, r)| [false, true].map(|n| container::image_tag(id, &r, n)))
+        .flat_map(|(id, r)| [false, true].map(|n| container::image_tag(id, &r, n, versions)))
         .chain([container::documents_tag()])
         .collect()
 }
@@ -297,7 +298,7 @@ impl AppState {
 
     async fn images(&self) -> (Vec<Ligne>, Vec<String>) {
         let (mut lignes, mut erreurs) = (Vec::new(), Vec::new());
-        let actuelles = images_actuelles();
+        let actuelles = images_actuelles(&self.agents().versions().await);
         for m in self.moteurs() {
             match images::lister(&m).await {
                 Ok(l) => lignes.extend(l.iter().map(|i| ligne_image(m.kind, i, &actuelles))),
@@ -642,11 +643,11 @@ mod tests {
 
     #[test]
     fn an_image_says_whether_it_still_serves() {
-        let actuelles = images_actuelles();
+        let actuelles = images_actuelles(&Choisies::new());
         assert_eq!(actuelles.len(), 6 * 2 + 1);
         let courante = {
             let r = binome_agents::catalog::agent("opencode").unwrap();
-            container::image_tag("opencode", &r.container.unwrap(), false)
+            container::image_tag("opencode", &r.container.unwrap(), false, &Choisies::new())
         };
         let image = |nom: &str, sorte: &str, sert| Image {
             nom: nom.into(),

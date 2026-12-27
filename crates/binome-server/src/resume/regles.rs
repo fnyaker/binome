@@ -30,6 +30,8 @@ pub(crate) enum Lieu {
     /// La recette dont l'aperçu attend.
     Apercu(String),
     Code(String),
+    /// Un réglage de l'application.
+    Reglage(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

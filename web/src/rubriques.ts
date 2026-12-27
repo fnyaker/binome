@@ -206,6 +206,8 @@ const APPLICATION: Rubrique[] = [
     nom: "Entretien",
     icone: "entretien",
     reglages: [
+      { nom: "Mises à jour", mots: "version nouvelle récente update mettre installer harness npm github image" },
+      { nom: "Chercher des mises à jour", mots: "vérifier internet automatique jamais version" },
       { nom: "Place sur le disque", mots: "nettoyer libérer espace vider corbeille images conteneurs modèles compilations sauvegardes versions ménage plein" },
     ],
   },

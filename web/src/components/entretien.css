@@ -5,3 +5,7 @@
 .place-perte { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin: 0; padding: var(--space-12); border-radius: var(--radius-cover); background: var(--glass-1); }
 .place-perte p { flex: 1 1 100%; margin: 0; overflow-wrap: anywhere; }
 .liste-sauvegardes .element-texte > span { overflow-wrap: anywhere; }
+.versions .element-texte > span { overflow-wrap: anywhere; }
+.versions-marche { flex: 1 1 100%; min-width: 0; }
+.versions-marche summary { min-height: 28px; cursor: pointer; font-size: var(--size-13); }
+.versions-marche pre { margin: var(--space-8) 0; padding: var(--space-12); overflow-x: auto; border-radius: var(--radius-cover); background: var(--ground); font-size: var(--size-13); }
