@@ -146,7 +146,7 @@ test.describe("au téléphone", () => {
     });
     expect(pose.ok()).toBe(true);
     await page.getByRole("tab", { name: "Cartes" }).click();
-    await page.locator(".liste-cartes button").first().click();
+    await page.locator(".liste-cartes li").filter({ hasText: "Terminal" }).getByRole("button").first().click();
     await page.getByRole("button", { name: "Conteneur du projet" }).tap();
     await expect(page.locator(".terminal-ou")).toHaveText("Conteneur du projet");
     await page.locator(".xterm").tap();

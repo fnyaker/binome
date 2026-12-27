@@ -59,6 +59,7 @@ test("on propose un serveur MCP, puis le projet en colle un et choisit ses agent
   await section.getByRole("button", { name: "Enregistrer le serveur" }).click();
   await expect(section.getByLabel("Assistant reçoit atelier")).toBeChecked();
   await expect(recoitCao).toBeChecked();
+  await expect(page.getByRole("dialog", { name: "Réglages du projet" }).getByText("Enregistré automatiquement.")).toBeVisible();
   await page.keyboard.press("Escape");
 
   const projets = await (await page.request.get("/api/projects", { headers: entetes })).json();

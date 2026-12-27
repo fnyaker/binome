@@ -174,7 +174,7 @@ test.describe("sur un téléphone", () => {
     await nouveauProjet(page, "Rust au téléphone");
     await outil(page, "creer_carte", { titre: "Calcul", html: "<p>…</p>", rust: RUST('let FAUTE = "3";') });
     await page.locator(".barre-vues").getByRole("tab", { name: "Cartes" }).tap();
-    await page.locator(".liste-cartes li button").first().tap();
+    await page.locator(".liste-cartes li").filter({ hasText: "Calcul" }).getByRole("button").first().tap();
     const carte = page.getByRole("main", { name: "Carte ouverte" });
     await carte.getByRole("button", { name: "Rust : 1 erreur" }).tap();
     await expect(carte.locator(".rust-etat")).toContainText("lib.rs, ligne 4, colonne 5");

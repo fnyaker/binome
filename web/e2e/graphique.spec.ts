@@ -201,7 +201,9 @@ test("un flux fabrique, déploie, puis demande l'avis", async ({ page }) => {
   await photo(page, "flux-demande-avis");
   await question.getByRole("button", { name: "Accepter" }).click();
   await expect(question).toHaveCount(0);
-  expect(p.id).toBeTruthy();
+  // Ses services tourneraient encore, et garderaient leur port, à l'autre thème.
+  const arret = await page.request.post(`/api/projects/${p.id}/recettes/montrer/arreter`, { headers: entetes, data: {} });
+  expect(arret.ok()).toBe(true);
 });
 
 test("au pouce, la fenêtre et les services tiennent dans l'écran", async ({ page, browser, colorScheme, baseURL }) => {
