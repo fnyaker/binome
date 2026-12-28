@@ -118,14 +118,19 @@ export const COULEURS: Record<string, string> = {
   brightWhite: "--text",
 };
 
-export function urlTerminal(projet: string, carte: string, loc: Pick<Location, "protocol" | "host"> = location): string {
+type LieuPage = Pick<Location, "protocol" | "host">;
+
+/** L'adresse d'un terminal du moteur, avec le jeton. */
+export function urlPrise(chemin: string, loc: LieuPage = location): string {
   const proto = loc.protocol === "https:" ? "wss" : "ws";
-  return `${proto}://${loc.host}/ws/projects/${projet}/terminal/${carte}?token=${sessionToken()}`;
+  return `${proto}://${loc.host}/ws/${chemin}?token=${sessionToken()}`;
 }
+
+export const urlTerminal = (projet: string, carte: string, loc?: LieuPage) => urlPrise(`projects/${projet}/terminal/${carte}`, loc);
 
 const REPRISE_MS = 2000;
 
-/** Suit le terminal d'une carte ; une coupure se répare d'elle-même. */
+/** Suit un terminal du moteur ; une coupure se répare d'elle-même. */
 export function suivreTerminal(
   url: string,
   sur: {

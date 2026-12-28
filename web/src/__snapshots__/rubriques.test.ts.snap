@@ -6,7 +6,8 @@ exports[`rubriques des deux fenêtres > application, au propriétaire : le plan 
   Thème | encre papier sombre clair apparence
   Accent | couleur
 Agents et modèles [agents, agent]
-  Harness | modèle effort contexte max compacter détection par défaut claude codex opencode
+  Harness | modèle effort contexte max compacter détection par défaut claude codex opencode se connecter compte connexion abonnement login
+  Installer un harness | ajouter télécharger npm claude codex gemini cursor copilot qwen grok kimi goose devin kilo pi serveur
   Consigne des agents | prompt instructions façon de travailler règles
   Dossier de travail des agents | copie séparée worktree isoler parallèle
   Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais) | verrou réservation cadenas
@@ -152,7 +153,8 @@ exports[`rubriques des deux fenêtres > application, à un invité : le plan 1`]
   Thème | encre papier sombre clair apparence
   Accent | couleur
 Agents et modèles [agents, agent]
-  Harness | modèle effort contexte max compacter détection par défaut claude codex opencode
+  Harness | modèle effort contexte max compacter détection par défaut claude codex opencode se connecter compte connexion abonnement login
+  Installer un harness | ajouter télécharger npm claude codex gemini cursor copilot qwen grok kimi goose devin kilo pi serveur
   Consigne des agents | prompt instructions façon de travailler règles
   Dossier de travail des agents | copie séparée worktree isoler parallèle
   Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais) | verrou réservation cadenas

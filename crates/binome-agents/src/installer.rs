@@ -21,6 +21,7 @@ use tokio::process::Command;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::watch;
 
+use crate::Agents;
 use crate::acp::AcpCommand;
 use crate::catalog;
 use crate::detect;
@@ -196,6 +197,15 @@ pub enum EtatConnexion {
     NonConnecte,
     /// Pas installé, muet, ou harness qui ne le dit pas.
     Inconnu,
+}
+
+impl EtatConnexion {
+    pub fn de(connecte: bool) -> Self {
+        match connecte {
+            true => Self::Connecte,
+            false => Self::NonConnecte,
+        }
+    }
 }
 
 const fn voie(id: &'static str, args: &'static [&'static str], parcours: Parcours) -> Voie {
@@ -601,12 +611,12 @@ impl Sortie {
 }
 
 impl Installateur {
-    /// Pour le compte sous lequel tourne Binome ; `None` : il n'a pas de
-    /// dossier personnel.
-    pub fn du_compte() -> Option<Self> {
+    /// Pour le compte sous lequel tourne Binome, là où `agents` cherche ses
+    /// harness ; `None` : il n'a pas de dossier personnel.
+    pub fn du_compte(agents: &Agents) -> Option<Self> {
         Some(Self {
-            home: dirs::home_dir()?,
-            dirs: detect::search_dirs(),
+            home: agents.home()?,
+            dirs: agents.search_dirs(),
             env: std::env::vars_os()
                 .filter_map(|(nom, v)| Some((nom.into_string().ok()?, v.into_string().ok()?)))
                 .filter(|(nom, _)| a_garder(nom))
@@ -842,6 +852,11 @@ impl Installateur {
         }
     }
 
+    /// La commande de ce harness, s'il est installé. Ne lance rien.
+    pub fn commande(&self, id: &str) -> Option<PathBuf> {
+        trouver(recette(id)?, &self.dirs)
+    }
+
     /// La commande à ouvrir dans un terminal pour se connecter par cette voie.
     pub fn connexion(&self, id: &str, voie: &str) -> Result<AcpCommand, Erreur> {
         let r = recette(id).ok_or(Erreur::Inconnu)?;
@@ -857,28 +872,34 @@ impl Installateur {
     /// Ce harness est-il connecté ? Ne consomme rien, et ne rend ni ne note
     /// jamais ce que la commande a dit.
     pub async fn etat(&self, id: &str) -> EtatConnexion {
-        let Some((r, programme)) = recette(id).and_then(|r| Some((r, trouver(r, &self.dirs)?)))
-        else {
-            return EtatConnexion::Inconnu;
+        if let Some(e) = self.etat_sans_lancer(id) {
+            return e;
+        }
+        let commande = recette(id).zip(self.commande(id));
+        let connecte = match commande.map(|(r, programme)| (r.statut, programme)) {
+            Some((Statut::Commande(args, preuve), p)) => self.demander(&p, args, preuve).await,
+            _ => None,
         };
-        let connecte = match r.statut {
-            Statut::ParAcp => None,
-            Statut::Fichier(fichiers) => Some(fichiers.iter().any(|f| {
+        connecte.map_or(EtatConnexion::Inconnu, EtatConnexion::de)
+    }
+
+    /// Le même, d'après les seuls fichiers du harness ; `None` : il faudrait
+    /// lancer sa commande, ou il n'est pas installé.
+    pub fn etat_sans_lancer(&self, id: &str) -> Option<EtatConnexion> {
+        self.commande(id)?;
+        let connecte = match recette(id)?.statut {
+            Statut::Commande(..) | Statut::ParAcp => return None,
+            Statut::Fichier(fichiers) => fichiers.iter().any(|f| {
                 let vu = std::fs::metadata(self.home.join(f));
                 vu.is_ok_and(|m| m.is_file() && m.len() >= COMPTES_MIN)
-            })),
+            }),
             Statut::Reglage(fichier, debut) => {
                 let texte = std::fs::read_to_string(self.home.join(fichier)).unwrap_or_default();
                 let mut valeurs = texte.lines().filter_map(|l| l.strip_prefix(debut));
-                Some(valeurs.any(|v| !v.trim().is_empty()))
+                valeurs.any(|v| !v.trim().is_empty())
             }
-            Statut::Commande(args, preuve) => self.demander(&programme, args, preuve).await,
         };
-        match connecte {
-            Some(true) => EtatConnexion::Connecte,
-            Some(false) => EtatConnexion::NonConnecte,
-            None => EtatConnexion::Inconnu,
-        }
+        Some(EtatConnexion::de(connecte))
     }
 
     async fn demander(&self, programme: &Path, args: &[&str], preuve: Preuve) -> Option<bool> {
@@ -1077,7 +1098,7 @@ pub mod textes {
             ),
             Erreur::Annulee => (
                 "Installation annulée : tout ce qu'elle avait lancé est arrêté.".into(),
-                "Relancer l'installation quand vous voulez.".into(),
+                "Relancer l'installation quand tu veux.".into(),
             ),
             Erreur::DelaiDepasse { minutes } => (
                 format!("L'installation n'a pas fini en {minutes} minutes."),
@@ -1149,20 +1170,20 @@ pub mod textes {
     pub fn parcours(p: Parcours) -> &'static str {
         match p {
             Parcours::CodeSurLaPage => {
-                "Le terminal montre une adresse et un code. Ouvrir l'adresse sur votre téléphone, \
+                "Le terminal montre une adresse et un code. Ouvrir l'adresse sur ton téléphone, \
                  se connecter, puis y taper le code. Le terminal continue seul."
             }
             Parcours::CodeAColler => {
-                "Le terminal montre une adresse. L'ouvrir sur votre téléphone, se connecter, puis \
+                "Le terminal montre une adresse. L'ouvrir sur ton téléphone, se connecter, puis \
                  copier le code que donne la page et le coller dans le terminal."
             }
             Parcours::Lien => {
-                "Le terminal montre une adresse. L'ouvrir sur votre téléphone, se connecter et \
+                "Le terminal montre une adresse. L'ouvrir sur ton téléphone, se connecter et \
                  accepter. Rien à recopier."
             }
             Parcours::Menu => {
                 "Le terminal montre un menu. Choisir le fournisseur, puis suivre ce qu'il demande : \
-                 un compte à ouvrir sur votre téléphone, ou une clé d'API à coller."
+                 un compte à ouvrir sur ton téléphone, ou une clé d'API à coller."
             }
         }
     }
@@ -1194,12 +1215,32 @@ pub mod textes {
         }
     }
 
+    /// Le nom d'une façon de se connecter, dans un choix.
+    pub fn voie(id: &str, voie: &str) -> &'static str {
+        match (id, voie) {
+            ("claude-code", "abonnement") => "Abonnement Claude",
+            ("claude-code", "console") => "Console Anthropic, facturée à l'usage",
+            (_, "chatgpt") => "Compte ChatGPT",
+            (_, "copilot" | "github") => "Compte GitHub",
+            (_, "google") => "Compte Google ou clé d'API",
+            ("qwen-code", _) => "Compte Qwen ou clé d'API",
+            ("goose", _) => "Clé d'API d'un fournisseur",
+            (_, "menu") => "Autre fournisseur, à choisir dans un menu",
+            ("cursor", _) => "Compte Cursor",
+            ("kimi", _) => "Compte Kimi",
+            ("kilo", _) => "Compte Kilo",
+            ("devin", _) => "Compte Devin",
+            ("grok", _) => "Compte xAI",
+            _ => "Compte",
+        }
+    }
+
     /// Ce qu'il faut savoir en plus pour ce harness.
     pub fn note(id: &str) -> Option<&'static str> {
         Some(match id {
             "claude-code" => {
-                "Se connecter soi-même, avec son propre compte : Binome ne lance que Claude Code \
-                 et son adaptateur ACP."
+                "Pour toi seul : connecte-toi toi-même, avec ton propre compte. Si d'autres personnes \
+                 emploient ce Binome, il leur faut une clé d'API, pas ton abonnement."
             }
             "codex" => {
                 "Autoriser d'abord la connexion par code dans les réglages de sécurité de ChatGPT \
@@ -1801,9 +1842,20 @@ mod tests {
         ] {
             assert_eq!(a_garder(nom), passe, "{nom}");
         }
-        let i = Installateur::du_compte().unwrap();
+        let i = Installateur::du_compte(&Agents::default()).unwrap();
         assert_eq!(Some(i.home), dirs::home_dir());
         assert_eq!(i.dirs, detect::search_dirs());
+        // Là où cherchent les agents, dans un test comme en vrai.
+        let search = crate::Search {
+            dirs: vec!["/ici".into()],
+            home: Some("/moi".into()),
+            servers: vec![],
+        };
+        let ailleurs = Installateur::du_compte(&Agents::with_search(".", search)).unwrap();
+        assert_eq!(ailleurs.home, Path::new("/moi"));
+        assert_eq!(ailleurs.dirs, [Path::new("/ici")]);
+        let sans = Agents::with_search(".", crate::Search::default());
+        assert!(Installateur::du_compte(&sans).is_none());
         assert_eq!(i.delai, DELAI);
         assert!(i.env.iter().all(|(nom, _)| a_garder(nom)));
         let user = std::env::vars().any(|(nom, _)| a_garder(&nom));
@@ -1908,6 +1960,9 @@ mod tests {
         let f = c.home.path().join(".grok/auth.json");
         std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o000)).unwrap();
         assert_eq!(c.i.etat("grok").await, Connecte);
+        assert_eq!(c.i.etat_sans_lancer("grok"), Some(Connecte));
+        assert_eq!(c.i.etat_sans_lancer("copilot"), None);
+        assert_eq!(c.i.etat_sans_lancer("devin"), None, "pas installé");
         // Un dossier n'est pas un compte.
         std::fs::create_dir_all(c.home.path().join(".gemini/oauth_creds.json")).unwrap();
         assert_eq!(c.i.etat("gemini").await, NonConnecte);
@@ -2001,7 +2056,7 @@ mod tests {
             assert!(textes::abonnement(a).contains(mot));
         }
         for (id, mot) in [
-            ("claude-code", "Claude Code"),
+            ("claude-code", "Pour toi seul"),
             ("codex", "réglages de sécurité de ChatGPT"),
             ("qwen-code", "Qwen Account"),
             ("gemini", "Sign in with Google"),
@@ -2012,5 +2067,14 @@ mod tests {
             assert!(textes::note(id).unwrap().contains(mot), "{id}");
         }
         assert_eq!(textes::note("grok"), None);
+        let mut noms = HashSet::new();
+        for r in RECETTES {
+            let siens: HashSet<_> = r.voies.iter().map(|v| textes::voie(r.id, v.id)).collect();
+            assert_eq!(siens.len(), r.voies.len(), "{} : à distinguer", r.id);
+            assert!(!siens.contains("Compte"), "{} : sans nom", r.id);
+            noms.extend(siens);
+        }
+        assert_eq!(noms.len(), 13);
+        assert_eq!(textes::voie("autre", "x"), "Compte");
     }
 }

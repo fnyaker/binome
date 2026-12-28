@@ -78,6 +78,8 @@ mod file;
 mod flux;
 #[path = "chat/graphique.rs"]
 mod graphique;
+#[path = "chat/harness.rs"]
+mod harness;
 #[path = "chat/images.rs"]
 mod images;
 #[path = "chat/instantanes.rs"]
@@ -404,7 +406,8 @@ async fn build_env(
     settings.containers = containers;
     store.save_settings(&settings).unwrap();
     let search = Search {
-        dirs: vec![bin.path().to_path_buf()],
+        // Là où npm installe pour ce compte (`chat/harness.rs`), en dernier.
+        dirs: vec![bin.path().into(), home.path().join(".npm-global/bin")],
         home: Some(home.path().to_path_buf()),
         servers,
     };
