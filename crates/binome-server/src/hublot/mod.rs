@@ -461,6 +461,8 @@ impl Room {
 
 #[cfg(test)]
 mod tests {
+    use binome_agents::{Agents, Search};
+
     use super::*;
 
     /// Un bureau et une page qui le regarde en direct.
@@ -491,10 +493,13 @@ mod tests {
     }
 
     /// Un projet et sa carte Hublot.
-    fn projet_avec_bureau(dossier: &std::path::Path) -> (Arc<Room>, String) {
+    pub(super) fn projet_avec_bureau(dossier: &std::path::Path) -> (Arc<Room>, String) {
         let store = binome_store::Store::open(dossier).unwrap();
         let id = store.create_project("Projet").unwrap().id;
-        let room = crate::AppState::new(store, "jeton").room(&id).unwrap();
+        // Sans moteur de conteneurs, même s'il y en a un sur la machine.
+        let agents = Agents::with_search(store.root(), Search::default());
+        let etat = crate::AppState::with_agents(store, "jeton", agents);
+        let room = etat.room(&id).unwrap();
         let carte = room
             .edit(&Actor::system(), "carte", |doc| {
                 let hublot = serde_json::json!({ "backend": { "hublot": {} }, "tunnels": { "ecran": "complet" } });
