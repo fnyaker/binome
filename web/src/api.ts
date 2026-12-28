@@ -309,6 +309,8 @@ export interface ProjectAgent extends Overrides {
   harness: string;
   model: string | null;
   effort: string | null;
+  /** La machine où il travaille ; absent ou `null` : celle de son harness. */
+  machine?: string | null;
   /** L'id de son rôle ; `null` ou absent : aucun. */
   role?: string | null;
   /** Peut servir de modèle à des sous-agents créés par les autres agents. */
@@ -402,6 +404,8 @@ export interface HarnessPrefs {
   enabled: boolean;
   model: string | null;
   effort: string | null;
+  /** Où travaillent ses agents ; absent ou `null` : là où il y a de la place. */
+  machine?: string | null;
   /** Contexte de chaque modèle, par valeur de l'option `model`. */
   models?: Record<string, ModelContext>;
 }
@@ -952,10 +956,17 @@ export interface LocalServer {
   hasKey: boolean;
 }
 
+/** Une machine où un agent peut travailler (docs/machines.md). */
+export interface Machine {
+  nom: string;
+  allumee: boolean;
+}
+
 export interface Discovery {
   harnesses: Harness[];
   localServers: LocalServer[];
   containerRuntimes: ContainerRuntime[];
+  machines: Machine[];
   scanning: boolean;
 }
 

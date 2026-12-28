@@ -27,7 +27,8 @@ if (args[0] === "info") {
   const plage = [{ size: 1 }, { size: 65536 }];
   const host = {
     cgroupVersion: "v2",
-    cgroupManager: "systemd",
+    // Sans session systemd, Podman ne sait pas limiter un sous-conteneur.
+    cgroupManager: existsSync(join(d, "sans-session")) ? "cgroupfs" : "systemd",
     cgroupControllers: ["cpu", "memory"],
     security: { rootless: true },
     idMappings: { uidmap: plage, gidmap: plage },
@@ -71,6 +72,7 @@ function dedans([programme, ...suite]) {
     if (fichier > 0) {
       const ici = dehors(suite[fichier]);
       const c = JSON.parse(readFileSync(ici, "utf8"));
+      writeFileSync(join(d, "compose.recu"), JSON.stringify(c));
       for (const s of Object.values(c.services)) {
         for (const v of s.volumes ?? []) if (v.type === "bind") v.source = dehors(v.source);
         if (s.build) s.build.context = dehors(s.build.context);
@@ -81,6 +83,8 @@ function dedans([programme, ...suite]) {
     return lancer(["compose", ...suite]);
   }
   if (suite[0] === "run") {
+    const reserve = lire("reserve").split("\n");
+    if (!suite.some((a) => a && reserve.includes(a))) finir(125, "image not known");
     for (let i = 1; i < suite.length && suite[i] !== "-w"; i++) {
       if (suite[i - 1] !== "-v") continue;
       const [source, ...reste] = suite[i].split(":");

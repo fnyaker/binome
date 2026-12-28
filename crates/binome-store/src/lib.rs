@@ -2000,6 +2000,7 @@ mod tests {
             harness: "opencode".into(),
             model: Some("qwen".into()),
             effort: None,
+            machine: None,
             role: None,
             duplicable: true,
             spawned_by: None,

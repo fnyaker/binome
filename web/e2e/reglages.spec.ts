@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { join } from "node:path";
 
 import { reglages as ouvrir, reglagesProjet } from "./rubriques";
 
@@ -44,6 +45,51 @@ test("le choix des conteneurs est gardé, avec les moteurs détectés", async ({
   await choix.selectOption("auto");
   await expect(dialog.getByText("Enregistré automatiquement.")).toBeVisible();
   await expect(choix).toHaveValue("auto");
+});
+
+test("avec une deuxième machine, un harness et un agent choisissent où travailler", async ({ page }, info) => {
+  // Une seule machine : rien à choisir.
+  let dialog = await ouvrir(page, "Agents et modèles");
+  await expect(dialog.getByLabel("Modèle de opencode")).toBeVisible();
+  await expect(dialog.getByLabel("Machine de opencode")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await page.route("**/api/harnesses", async (route) => {
+    const r = await route.fetch();
+    const vu = await r.json();
+    await route.fulfill({ response: r, json: { ...vu, machines: [{ nom: "pc", allumee: false }, ...vu.machines] } });
+  });
+  await page.reload();
+  dialog = await ouvrir(page, "Agents et modèles");
+  const duHarness = dialog.getByLabel("Machine de opencode");
+  await expect(duHarness).toHaveValue("");
+  await duHarness.selectOption({ label: "De préférence sur « pc » (éteinte)" });
+  await expect(dialog.getByText("Enregistré automatiquement.")).toBeVisible();
+  await page.reload();
+  dialog = await ouvrir(page, "Agents et modèles");
+  await expect(duHarness).toHaveValue("prefere:pc");
+  await dialog.getByLabel("opencode par défaut").check();
+  await expect(dialog.getByText("Enregistré automatiquement.")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Un agent suit son harness, et peut s'en écarter.
+  await page.locator(".new-project input").fill("Machines");
+  await page.locator(".new-project button").click();
+  let projet = await reglagesProjet(page, "Agents");
+  const deLAgent = projet.getByLabel("Machine de Assistant");
+  await expect(deLAgent.locator("option").first()).toHaveText("Comme son harness (De préférence sur « pc » (éteinte))");
+  await deLAgent.selectOption("seulement:serveur");
+  await expect(projet.getByText("Enregistré automatiquement.")).toBeVisible();
+  await page.reload();
+  projet = await reglagesProjet(page, "Agents");
+  await expect(deLAgent).toHaveValue("seulement:serveur");
+  await page.screenshot({ path: join(info.outputDir, "machine-agent.png") });
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "← Projets" }).click();
+
+  dialog = await ouvrir(page, "Agents et modèles");
+  await duHarness.selectOption("");
+  await expect(dialog.getByText("Enregistré automatiquement.")).toBeVisible();
 });
 
 test("supprimer un projet demande la phrase de confirmation", async ({ page }) => {
