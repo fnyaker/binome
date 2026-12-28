@@ -15,14 +15,14 @@ import { BoutonPalette, reglagesApplication } from "./Palette";
 import SettingsDialog from "./SettingsDialog";
 import { region, tr } from "../langues/langue";
 
-export default function ProjectList(props: { onOpen: (id: string) => void }) {
+export default function ProjectList(props: { onOpen: (id: string) => void; nouvelles?: boolean }) {
   const [projects, { refetch }] = createResource(api.listProjects);
   const [name, setName] = createSignal("");
   const [me, setMe] = createSignal(localActor().name);
   /** Le réglage à montrer en ouvrant les réglages, ou aucun en particulier ; `null` : fermés. */
   const [reglages, setReglages] = createSignal<{ montrer?: string } | null>(null);
   const [deleting, setDeleting] = createSignal<ProjectInfo | null>(null);
-  const [nouvelles, setNouvelles] = createSignal(false);
+  const [nouvelles, setNouvelles] = createSignal(props.nouvelles ?? false);
   const [avecModele, setAvecModele] = createSignal(false);
   const [importer, setImporter] = createSignal(false);
   const [echec, setEchec] = createSignal<string | null>(null);

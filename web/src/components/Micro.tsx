@@ -286,9 +286,10 @@ export default function Micro(props: {
     window.addEventListener("online", enLigne);
     window.addEventListener(REGLAGES_CHANGES, onSettings);
     // La touche a rouvert le fil (`AppelDuMicro`) : c'est elle qui dicte.
-    if (!appelee()) return;
-    setAppelee(false);
-    parTouche = true;
+    const par = appelee();
+    if (!par) return;
+    setAppelee(null);
+    parTouche = par === "touche";
     // Un instant plus tard : l'état de la voix ne se relit pas pendant sa
     // première lecture.
     queueMicrotask(() => void demarrer());
@@ -394,7 +395,7 @@ export function AppelDuMicro(props: { projectId: string; onOuvrir: () => void })
     const st = status();
     if (!st || st.action.kind === "off" || e.repeat || e.defaultPrevented || !matchesShortcut(e, st.settings.shortcut)) return;
     e.preventDefault();
-    setAppelee(true);
+    setAppelee("touche");
     props.onOuvrir();
   };
   const relire = () => void refetch();

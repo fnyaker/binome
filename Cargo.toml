@@ -65,6 +65,8 @@ sha2 = "0.10"
 # Accès depuis un téléphone (docs/acces-distant.md) : certificat local, TLS
 # (déjà là par reqwest), QR d'association, adresses du PC.
 rcgen = "0.13"
+# Déjà là par rustls : le chiffrement des notifications (docs/sonner.md).
+ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }

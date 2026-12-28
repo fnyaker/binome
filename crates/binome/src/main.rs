@@ -223,6 +223,11 @@ async fn lancer(args: Args, trousseau: serveur::Trousseau) -> anyhow::Result<()>
     if let Ok(adresse) = std::env::var("BINOME_GITHUB_API") {
         state.set_github(adresse);
     }
+    // Un faux service de notifications (tests).
+    if let Ok(debut) = std::env::var("BINOME_SONNERIE") {
+        tracing::warn!("notifications permises vers {debut} (BINOME_SONNERIE)");
+        state.set_sonnerie_essai(debut);
+    }
     if let Some(coffre) = trousseau.ouvrir().map_err(anyhow::Error::msg)? {
         state.set_vault(coffre);
     }

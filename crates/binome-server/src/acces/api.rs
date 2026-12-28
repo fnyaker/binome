@@ -240,7 +240,8 @@ pub(crate) async fn revoquer(
     let auteur = de.as_ref().map(|Extension(a)| a);
     s.acces()
         .changer_par(s.store(), auteur, |l| l.retain(|a| a.id != id))?;
-    let _ = s.acces().coupures.send(Some(id));
+    let _ = s.acces().coupures.send(Some(id.clone()));
+    s.sonnerie().oublier_appareil(&id)?;
     etat(&s, &de).await
 }
 

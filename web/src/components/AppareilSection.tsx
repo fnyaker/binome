@@ -1,7 +1,9 @@
-import { createSignal } from "solid-js";
+import { Show, createSignal, onMount } from "solid-js";
 
 import { ABSENCES, type Absence, MOLETTES, type ModeMolette, TAILLES_TEXTE, type TailleTexte, VUES, type Vue, appliquerTexte, ecrireAppareil, lireAppareil } from "../appareil";
-import { activerNotifications, desactiverNotifications, notificationsActives, notificationsPossibles } from "../notifications";
+import { errorText } from "../dossiers";
+import { activerNotifications, notificationsActives, notificationsPossibles, sonnerieAllumee } from "../notifications";
+import { allumerSonnerie, entretenirSonnerie, essayerSonnerie, eteindreSonnerie, sonneriePossible, toutEteindre } from "../sonnerie";
 import { Choix } from "./Champs";
 import Ligne, { Groupe } from "./Ligne";
 import { tr } from "../langues/langue";
@@ -12,9 +14,47 @@ export default function AppareilSection() {
   const [appareil, setAppareil] = createSignal(lireAppareil());
   const [notifs, setNotifs] = createSignal(notificationsActives());
   const [refus, setRefus] = createSignal(false);
+  const [sonne, setSonne] = createSignal(sonnerieAllumee());
+  const [occupe, setOccupe] = createSignal(false);
+  /** Le dernier mot du service ou du moteur ; `rate` : une erreur. */
+  const [mot, setMot] = createSignal<{ texte: string; rate: boolean } | null>(null);
+  const relire = () => (setNotifs(notificationsActives()), setSonne(sonnerieAllumee()));
+  const agir = async (f: () => Promise<string | null>) => {
+    setOccupe(true);
+    setMot(null);
+    try {
+      const texte = await f();
+      if (texte) setMot({ texte, rate: false });
+    } catch (e) {
+      setMot({ texte: errorText(e), rate: true });
+    }
+    relire();
+    setOccupe(false);
+  };
+  onMount(() => {
+    if (!sonne()) return;
+    entretenirSonnerie().then(
+      (erreur) => erreur && setMot({ texte: `Le dernier envoi a échoué. ${erreur}`, rate: true }),
+      (e) => setMot({ texte: errorText(e), rate: true }),
+    );
+  });
+  const allumer = async () => {
+    const accepte = await allumerSonnerie();
+    setRefus(!accepte);
+    return null;
+  };
+  const eteindre = async () => {
+    await eteindreSonnerie();
+    return null;
+  };
+  const essayer = async () => {
+    await essayerSonnerie();
+    return "Envoyée : elle arrive dans quelques secondes.";
+  };
+  const SANS_NOTIF = "Ce navigateur ne sait pas notifier ici. Sur iPhone, installe d'abord Binome sur l'écran d'accueil.";
   const aideNotif = () => {
-    if (!notificationsPossibles()) return tr("Ce navigateur ne sait pas notifier ici. Sur iPhone, installe d'abord Binome sur l'écran d'accueil.");
-    return refus() ? tr("Refusées par le navigateur : autorise-les pour cette page dans ses réglages.") : tr("Si tu regardes ailleurs. Binome doit rester ouvert dans un onglet.");
+    if (!notificationsPossibles()) return SANS_NOTIF;
+    return refus() ? "Refusées par le navigateur : autorise-les pour cette page dans ses réglages." : "Si tu regardes ailleurs, tant que Binome est ouvert dans un onglet.";
   };
   return (
     <section class="appareil">
@@ -69,16 +109,56 @@ export default function AppareilSection() {
                 const case_ = e.currentTarget;
                 if (case_.checked) setRefus((await activerNotifications()) !== "granted");
                 else {
-                  desactiverNotifications();
+                  const fini = toutEteindre();
                   setRefus(false);
+                  setMot(null);
+                  await fini;
                 }
-                setNotifs(notificationsActives());
+                relire();
                 case_.checked = notifs();
               }}
             />
           )}
         </Ligne>
-        <Ligne nom={tr("Résumé à mon retour")} aide={tr("Ce qui a changé, ce qui t'attend et ce qui a échoué pendant ton absence.")}>
+        <Ligne
+          nom="Même quand Binome est fermé"
+          aide={
+            <>
+              {sonneriePossible()
+                ? "Toucher la notification ouvre ce qui t'attend. Elle est chiffrée, et passe par Google, Apple, Mozilla ou Microsoft, selon ton navigateur."
+                : SANS_NOTIF}
+              <Show when={mot()}>
+                {(m) => (
+                  <span class="sonnerie-mot" role={m().rate ? "alert" : "status"} classList={{ error: m().rate }}>
+                    {m().texte}
+                  </span>
+                )}
+              </Show>
+            </>
+          }
+        >
+          {(l) => (
+            <span class="sonnerie">
+              <Show when={sonne()}>
+                <button class="petit" disabled={occupe()} onClick={() => void agir(essayer)}>
+                  Essayer
+                </button>
+              </Show>
+              <input
+                {...l}
+                type="checkbox"
+                disabled={!sonneriePossible() || occupe()}
+                checked={sonne()}
+                onChange={async (e) => {
+                  const case_ = e.currentTarget;
+                  await agir(case_.checked ? allumer : eteindre);
+                  case_.checked = sonne();
+                }}
+              />
+            </span>
+          )}
+        </Ligne>
+        <Ligne nom="Résumé à mon retour" aide="Ce qui a changé, ce qui t'attend et ce qui a échoué pendant ton absence.">
           {(l) => (
             <Choix {...l} valeur={appareil().absence} options={ABSENCES} onChange={(v) => setAppareil(ecrireAppareil({ absence: v as Absence }))} />
           )}

@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { lireArrivee } from "./arrivee";
 import { enregistrerServiceWorker } from "./pwa";
 
 const lire = (f: string) => readFileSync(f, "utf8");
@@ -54,6 +55,14 @@ describe("le manifeste", () => {
     expect(taille("/apple-touch-icon.png")).toBe("180x180");
   });
 
+  it("reçoit les partages là où le service worker les attend, et ses raccourcis mènent quelque part", () => {
+    expect(m.share_target).toMatchObject({ action: "/partager", method: "POST", enctype: "multipart/form-data" });
+    const { title, text, url, files } = m.share_target.params;
+    expect([title, text, url, files[0].name]).toEqual(["titre", "texte", "lien", "fichiers"]);
+    const menees = m.shortcuts.map((s: { url: string }) => lireArrivee(new URL(s.url, "http://pc").search).raccourci);
+    expect(menees).toEqual(["dicter", "notifications"]);
+  });
+
   it("la page le nomme, va sous les encoches et suit le clavier virtuel", () => {
     const html = lire("index.html");
     expect(html).toContain('rel="manifest" href="/manifest.webmanifest"');
@@ -70,12 +79,19 @@ describe("le service worker", () => {
   const reseau = vi.fn();
   const mis: string[] = [];
   const supprimes: string[] = [];
-  let pages: { url: string; focus: () => void }[] = [];
+  let pages: { url: string; focus: () => void; postMessage: (m: unknown) => void }[] = [];
+  const montrees: [string, NotificationOptions][] = [];
+  let gardes: Map<string, Response>;
+  let plein = false;
   const ouvertes: string[] = [];
   let ecoutes: Record<string, (e: unknown) => void>;
   const cache = {
     addAll: async (l: Request[]) => void mis.push(...l.map((r) => new URL(r.url).pathname)),
     match: async (p: string) => (mis.includes(p) ? `cache:${p}` : undefined),
+    put: async (u: string, r: Response) => {
+      if (plein) throw new Error("plus de place");
+      gardes.set(u, r);
+    },
   };
   const caches = {
     open: async () => cache,
@@ -86,13 +102,16 @@ describe("le service worker", () => {
 
   beforeEach(async () => {
     reseau.mockReset();
-    [mis.length, supprimes.length] = [0, 0];
+    [mis.length, supprimes.length, montrees.length, ouvertes.length] = [0, 0, 0, 0];
+    gardes = new Map();
+    plein = false;
     ecoutes = {};
     const self = {
       addEventListener: (n: string, f: (e: unknown) => void) => (ecoutes[n] = f),
       skipWaiting: async () => {},
       clients: { claim: async () => {}, matchAll: async () => pages, openWindow: async (u: string) => void ouvertes.push(u) },
       location: { origin: "http://pc" },
+      registration: { showNotification: async (titre: string, o: NotificationOptions) => void montrees.push([titre, o]) },
     };
     const RequeteLocale = class extends Request {
       constructor(u: string, o?: RequestInit) {
@@ -121,22 +140,76 @@ describe("le service worker", () => {
     expect(supprimes).toEqual(["binome-injoignable-0"]);
   });
 
-  it("une notification touchée ramène à la page du projet, ou l'ouvre", async () => {
-    const focus = vi.fn();
-    const toucher = async () => {
+  it("une notification touchée ramène à la page du projet, sinon à une autre, sinon ouvre Binome", async () => {
+    const toucher = async (data?: string) => {
       let p: Promise<unknown> = Promise.resolve();
-      const notification = { close: vi.fn(), data: "/?projet=x" };
+      const notification = { close: vi.fn(), data };
       ecoutes.notificationclick({ notification, waitUntil: (x: Promise<unknown>) => (p = x) });
       await p;
       expect(notification.close).toHaveBeenCalledOnce();
     };
-    pages = [{ url: "http://pc/", focus: vi.fn() }, { url: "http://pc/?projet=x#ici", focus }];
-    await toucher();
-    expect(focus).toHaveBeenCalledOnce();
+    const page = (url: string) => ({ url, focus: vi.fn(), postMessage: vi.fn() });
+    const [accueil, x] = [page("http://pc/"), page("http://pc/?projet=x#ici")];
+    pages = [accueil, x];
+    await toucher("/?projet=x&voir=message%3Am1");
+    expect(x.focus).toHaveBeenCalledOnce();
+    expect(x.postMessage).toHaveBeenCalledExactlyOnceWith({ aller: "/?projet=x&voir=message%3Am1" });
+    await toucher("/?projet=y");
+    expect(accueil.focus).toHaveBeenCalledOnce();
+    expect(accueil.postMessage).toHaveBeenCalledExactlyOnceWith({ aller: "/?projet=y" });
     expect(ouvertes).toEqual([]);
     pages = [];
+    await toucher("/?projet=x");
     await toucher();
-    expect(ouvertes).toEqual(["http://pc/?projet=x"]);
+    expect(ouvertes).toEqual(["http://pc/?projet=x", "http://pc/"]);
+  });
+
+  it("montre ce que le moteur envoie, et toujours quelque chose", async () => {
+    const pousser = async (data: unknown) => {
+      let p: Promise<unknown> = Promise.resolve();
+      ecoutes.push({ data, waitUntil: (x: Promise<unknown>) => (p = x) });
+      await p;
+    };
+    const recu = { titre: "Jeu", texte: "Ada attend.", etiquette: "e1", adresse: "/?projet=x" };
+    await pousser({ json: () => recu });
+    expect(montrees.pop()).toEqual(["Jeu", { body: "Ada attend.", tag: "e1", data: "/?projet=x", icon: "/icone-192.png" }]);
+    const defaut = ["Binome", { body: "Quelque chose t'attend.", tag: undefined, data: "/", icon: "/icone-192.png" }];
+    await pousser(null);
+    expect(montrees.pop()).toEqual(defaut);
+    await pousser({ json: () => JSON.parse("{") });
+    expect(montrees.pop()).toEqual(defaut);
+  });
+
+  /** Une autre application partage ; rend l'adresse où l'on arrive. */
+  const partager = async (f: () => FormData) => {
+    let r: Promise<Response> | null = null;
+    const request = { url: "http://pc/partager", mode: "navigate", method: "POST", formData: async () => f() };
+    ecoutes.fetch({ request, respondWith: (p: Promise<Response>) => (r = p) });
+    const reponse = (await r!) as Response;
+    expect(reponse.status).toBe(303);
+    return reponse.headers.get("location");
+  };
+
+  it("garde sur l'appareil ce qu'une autre application partage, sans rien envoyer", async () => {
+    const f = new FormData();
+    f.set("titre", "Un article");
+    f.set("lien", "https://a.fr");
+    f.append("fichiers", new File(["abc"], "été.png", { type: "image/png" }));
+    f.append("fichiers", "pas un fichier");
+    f.append("fichiers", new File(["d"], "b.txt", { type: "text/plain" }));
+    expect(await partager(() => f)).toBe("http://pc/?partage=1");
+    expect([...gardes.keys()]).toEqual(["/partage/fichier/0", "/partage/fichier/1", "/partage/texte"]);
+    expect(await gardes.get("/partage/texte")!.json()).toEqual({ titre: "Un article", texte: "", lien: "https://a.fr" });
+    const image = gardes.get("/partage/fichier/0")!;
+    expect([image.headers.get("content-type"), decodeURIComponent(image.headers.get("x-nom")!)]).toEqual(["image/png", "été.png"]);
+    expect(supprimes).toContain("binome-partage");
+    expect(reseau).not.toHaveBeenCalled();
+  });
+
+  it("dit qu'un partage n'a pas pu être gardé, et n'en laisse rien", async () => {
+    plein = true;
+    expect(await partager(() => new FormData())).toBe("http://pc/?partage=rate");
+    expect(supprimes.filter((n) => n === "binome-partage")).toHaveLength(2);
   });
 
   it("tant que le moteur répond, sert sa réponse, même une erreur à lui", async () => {

@@ -16,6 +16,7 @@
 //! - `GET  /api/folders?path=`            — sous-dossiers du dossier personnel (sélecteur, voir `docs/dossiers.md`)
 //! - `POST /api/emergency-stop`           — arrêt d'urgence d'un projet ou de tout (voir `docs/securite.md`)
 //! - `GET  /api/notifications`          — ce qui attend et ce qui a échoué dans les projets ouverts (voir `docs/notifications.md`)
+//! - `GET|PUT|DELETE /api/sonnerie`, `POST /api/sonnerie/essai` — prévenir cet appareil, Binome fermé (voir `docs/sonner.md`)
 //! - `GET  /api/projects/{id}/resume`    — `?depuis=&moi=&nom=` : la même chose, ce qui a changé et des chiffres
 //! - `GET  /api/diagnostic`             — ce qui marche et ce qui manque sur le PC (voir `docs/diagnostic.md`)
 //! - `GET  /api/place`, `POST /api/place/nettoyer` — ce que Binome prend sur le disque (voir `docs/entretien.md`)
@@ -100,6 +101,7 @@ mod rust;
 pub(crate) mod sauvegardes;
 mod security;
 mod serveurs_essai;
+mod sonner;
 mod surveillance;
 mod terminal;
 mod tournois;
@@ -174,6 +176,7 @@ struct Inner {
     acces: acces::Acces,
     /// Où est l'API de GitHub.
     github: Mutex<String>,
+    sonnerie: sonner::Sonnerie,
     harness: harness::Harness,
     machines: Arc<machines::Machines>,
     liaisons: connexions::Liaisons,
@@ -213,6 +216,7 @@ impl AppState {
         let proposes = plugins::depot::Depot::de(&store)
             .catalogue()
             .unwrap_or_else(plugins::catalogue::livre);
+        let sonnerie = sonner::Sonnerie::new(store.root());
         let harness = harness::Harness::new(&agents);
         let maitres = maitre::maitres(&store);
         Self {
@@ -237,6 +241,7 @@ impl AppState {
                 maj: Default::default(),
                 acces,
                 github: Mutex::new(github::API.into()),
+                sonnerie,
                 harness,
                 machines: Default::default(),
                 liaisons: Default::default(),
@@ -269,6 +274,10 @@ impl AppState {
 
     pub(crate) fn acces(&self) -> &acces::Acces {
         &self.inner.acces
+    }
+
+    pub(crate) fn sonnerie(&self) -> &sonner::Sonnerie {
+        &self.inner.sonnerie
     }
 
     pub(crate) fn harness(&self) -> &harness::Harness {
@@ -946,6 +955,7 @@ pub fn router(state: AppState) -> Router {
         .merge(diagnostic::routes())
         .merge(entretien::routes())
         .merge(resume::routes())
+        .merge(sonner::routes())
         .merge(chat::fil::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
         .merge(terminal::api::routes())
@@ -1057,6 +1067,7 @@ pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()>
 
     state.planifier_sauvegardes(sauvegardes::PERIODE);
     state.appliquer_acces().await;
+    state.guetter_les_sonneries();
 
     let arret = state.clone();
     let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();

@@ -142,6 +142,8 @@ struct State {
     /// Le message système du garde-fou a déjà été publié.
     relay_blocked: bool,
     agents: HashMap<String, Runtime>,
+    /// Combien de fois un agent a changé d'état : un tour bref se voit après coup.
+    changements: u64,
     /// Messages en train d'être écrits, avec leur contenu à jour.
     in_flight: HashMap<String, ChatMessage>,
     permissions: Vec<PendingPermission>,
@@ -917,6 +919,9 @@ impl Inner {
             .or_insert_with(Runtime::new);
         if rt.state == state && rt.detail == detail {
             return;
+        }
+        if rt.state != state {
+            st.changements += 1;
         }
         rt.state = state;
         rt.detail = detail.clone();
