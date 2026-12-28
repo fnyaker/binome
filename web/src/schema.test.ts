@@ -277,8 +277,13 @@ describe("cartes", () => {
     expect(json(doc).elements[id]).not.toHaveProperty("rust");
     S.appliquerCode(doc, id, { ...code, rust: "fn a() {}" }, {});
     expect(json(doc).elements[id].rust).toBe("fn a() {}");
+    const texte = (e: string) => (doc.getMap("elements").get(e) as LoroMap).get("rust") as LoroText;
+    const avant = texte(id).id;
     const [copie] = S.coller(doc, "root", S.copier(json(doc), [id]), 0, 0);
+    // Un vrai texte partagé, qui reste le même d'une version à l'autre.
+    expect(texte(copie)).toBeInstanceOf(LoroText);
     S.appliquerCode(doc, id, { ...code, rust: "fn b() {}" }, {});
+    expect(texte(id).id).toBe(avant);
     expect(json(doc).elements[id].rust).toBe("fn b() {}");
     expect(json(doc).elements[copie].rust).toBe("fn a() {}");
     S.appliquerCode(doc, id, code, {});

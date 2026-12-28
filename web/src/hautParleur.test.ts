@@ -83,6 +83,7 @@ describe("jouer un son", () => {
 
   it("dit que le navigateur bloque le son, puis joue une fois permis", async () => {
     vi.useFakeTimers();
+    expect(hp.SON_BLOQUE).toMatch(/^Le navigateur bloque le son .* appuie sur « Lire »/);
     Contexte.permis = false;
     const refus = expect(hp.ouvrirHautParleur()).rejects.toThrow(hp.SON_BLOQUE);
     await vi.advanceTimersByTimeAsync(999);

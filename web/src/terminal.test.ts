@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./api";
 import { iconeDe } from "./cartes/liste";
 import {
+  AIDE_DIAGNOSTICS,
+  AIDE_TERMINAL_PC,
   COULEURS,
   type EtatTerminal,
   TOUCHES,
@@ -83,6 +85,7 @@ describe("carte Terminal", () => {
     expect(t("V", { ...ctrl, shiftKey: true })).toBe("coller");
     expect(t("v", { ...ctrl, altKey: true })).toBe("shell");
     expect(t("v")).toBe("shell");
+    expect(t("v", { ...ctrl, metaKey: true })).toBe("shell");
     expect(t("k", ctrl, true)).toBe("shell");
     expect(t("Backspace", { ...ctrl, shiftKey: true, defaultPrevented: true })).toBe("rien");
   });
@@ -94,6 +97,7 @@ describe("carte Terminal", () => {
 
   it("prend ses couleurs au thème et donne au téléphone ses touches", () => {
     expect(Object.values(COULEURS).every((c) => c.startsWith("--"))).toBe(true);
+    expect(TOUCHES.map((t) => t.nom)).toEqual(["Échap", "Tab", "Ctrl+C", "Ctrl+D", "↑", "↓", "←", "→"]);
     expect(COULEURS.background).not.toBe(COULEURS.foreground);
     expect(Object.fromEntries(TOUCHES.map((t) => [t.titre, t.envoi]))).toEqual({
       Échap: "\x1b",
@@ -193,13 +197,25 @@ describe("suivreTerminal", () => {
     lien.fermer();
     vi.advanceTimersByTime(5000);
     expect(Prise.ouvertes).toHaveLength(2);
+    // Relié, fermer ferme aussi la prise.
+    const autre = suivreTerminal("ws://x", new Proxy({}, { get: () => () => {} }) as Parameters<typeof suivreTerminal>[1]);
+    Prise.ouvertes[2].ouvrir();
+    autre.fermer();
+    expect(Prise.ouvertes[2].readyState).toBe(3);
   });
 
-  it("joint le moteur comme la page", () => {
+  it("joint le moteur comme la page, avec le jeton", () => {
+    vi.stubGlobal("sessionStorage", { getItem: (cle: string) => (cle === "binome.token" ? "tok" : null), setItem: () => {} });
+    expect(urlTerminal("p1", "c1")).toBe(`ws://${location.host}/ws/projects/p1/terminal/c1?token=tok`);
     const u = (protocol: string) => urlTerminal("p1", "c1", { protocol, host: "pc:7070" });
     expect(u("http:")).toMatch(/^ws:\/\/pc:7070\/ws\/projects\/p1\/terminal\/c1\?token=/);
     expect(u("https:")).toMatch(/^wss:/);
   });
+});
+
+it("les réglages disent ce que chacun permet", () => {
+  expect(AIDE_TERMINAL_PC).toContain("après un accord à chaque fois");
+  expect(AIDE_DIAGNOSTICS).toContain("s'il est déjà installé");
 });
 
 it("une réponse de xterm n'est pas une frappe", () => {

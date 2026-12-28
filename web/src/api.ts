@@ -1259,12 +1259,7 @@ export const apercusApi = {
   eprouver: (projet: string, version: string) => appelCarte<void>(routeApercus(projet, `${version}/eprouver`), {}),
   /** Ce que valent les tests, dans le temps (docs/qualite.md). */
   qualite: (projet: string) => call<Qualite>(`/api/projects/${encodeURIComponent(projet)}/qualite`),
-  journal: async (projet: string, version: string) => {
-    const res = await fetch(routeApercus(projet, `${version}/journal`), { headers: { ...entetes() } });
-    const texte = await res.text();
-    if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
-    return texte;
-  },
+  journal: (projet: string, version: string) => texteDe(routeApercus(projet, `${version}/journal`)),
   image: (projet: string, version: string) => `${routeApercus(projet, `${version}/image`)}?token=${sessionToken()}`,
 };
 
@@ -1475,7 +1470,7 @@ export const api = {
   lireVoix: async (p: PhraseALire, signal?: AbortSignal): Promise<ArrayBuffer> => {
     const res = await fetch("/api/voix/lire", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-binome-token": sessionToken() },
+      headers: { "content-type": "application/json", ...entetes() },
       body: JSON.stringify(p),
       signal,
     });

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { garderVueCode, liaisonDe, vueCodeGardee } from "./liaisonCode";
+import { garderVueCode, liaisonDe, ouvrirSource, raisonFermee, vueCodeGardee } from "./liaisonCode";
+import type { Resultat } from "./connaissances";
 import type { ProjectSync } from "./sync";
 
 describe("le lien entre le fil et la carte Code", () => {
@@ -100,5 +101,29 @@ describe("ce que montrait la carte", () => {
     });
     garderVueCode("p", "x", vueCodeGardee("p", "x"));
     plein.mockRestore();
+  });
+});
+
+describe("la source d'un résultat de recherche", () => {
+  const projet = () => ({ state: { elements: { e: {} }, documents: {} } }) as unknown as ProjectSync;
+  const r = (p: Partial<Resultat>) =>
+    ({ type: "carte", cible: "e", ref: "e", titre: "", extrait: "", chemin: null, lignes: null, page: null, secondes: null, carte: null, ...p }) as Resultat;
+
+  it("dit pourquoi elle ne s'ouvre pas", () => {
+    const sync = projet();
+    expect(raisonFermee(sync, r({}))).toBeNull();
+    expect(raisonFermee(sync, r({ cible: "x" }))).toBe("Cette carte n'existe plus.");
+    expect(raisonFermee(sync, r({ type: "document", cible: "d" }))).toBe("Ce document n'existe plus.");
+    expect(raisonFermee(sync, r({ cible: null }))).toBe("Cette source ne s'ouvre pas d'ici.");
+  });
+
+  it("y mène : un fichier dans sa carte, le reste à sa place", () => {
+    const sync = projet();
+    const branches = { enCarte: vi.fn(), aller: vi.fn() };
+    liaisonDe(sync).brancher(branches as never);
+    ouvrirSource(sync, r({}));
+    expect(branches.aller.mock.calls).toEqual([[{ t: "carte", id: "e" }]]);
+    ouvrirSource(sync, r({ type: "fichier", chemin: "a.pdf", page: 2 }));
+    expect(branches.enCarte.mock.calls).toEqual([["a.pdf", { page: 2 }]]);
   });
 });
