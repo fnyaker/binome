@@ -151,7 +151,7 @@ pub(super) async fn vivre(room: Weak<Room>, v: Arc<Vivant>) {
 async fn une_fois(room: &Weak<Room>, v: &Arc<Vivant>, c: &Carte, b: &Backend) -> Fin {
     let mien = empreinte(c);
     let mut ordre = v.ordre.subscribe();
-    if ordre.borrow().1 {
+    if *ordre.borrow() {
         return Fin::Arret;
     }
     let depart = async {
@@ -198,7 +198,7 @@ fn dire(room: &Weak<Room>, v: &Vivant, phase: Phase, raison: &str) {
 async fn interrompu(
     room: &Weak<Room>,
     v: &Vivant,
-    ordre: &mut tokio::sync::watch::Receiver<(u64, bool)>,
+    ordre: &mut tokio::sync::watch::Receiver<bool>,
     mien: &str,
     vie: Option<Vie>,
 ) -> Fin {
@@ -206,7 +206,7 @@ async fn interrompu(
     loop {
         tokio::select! {
             o = ordre.changed() => {
-                if o.is_err() || ordre.borrow().1 {
+                if o.is_err() || *ordre.borrow() {
                     return Fin::Arret;
                 }
                 let Some(room) = room.upgrade() else { return Fin::Arret };

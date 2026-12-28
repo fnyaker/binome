@@ -104,7 +104,7 @@ pub(crate) struct Vivant {
     carte: String,
     etat: watch::Sender<Etat>,
     /// Sa carte a changé, ou il faut l'arrêter (`true`).
-    ordre: watch::Sender<(u64, bool)>,
+    ordre: watch::Sender<bool>,
     /// Vers sa socket, une fois qu'il s'y est connecté.
     lien: watch::Sender<Option<mpsc::Sender<String>>>,
     appels: Mutex<HashMap<u64, oneshot::Sender<Reponse>>>,
@@ -130,7 +130,7 @@ impl Vivant {
         Arc::new(Vivant {
             carte: carte.to_string(),
             etat: watch::Sender::new(Etat::nouveau(Phase::Preparation, "")),
-            ordre: watch::Sender::new((0, false)),
+            ordre: watch::Sender::new(false),
             lien: watch::Sender::new(None),
             appels: Mutex::default(),
             suite: AtomicU64::new(0),
@@ -152,11 +152,11 @@ impl Vivant {
     }
 
     fn arreter(&self) {
-        self.ordre.send_modify(|o| o.1 = true);
+        self.ordre.send_replace(true);
     }
 
     fn revoir(&self) {
-        self.ordre.send_modify(|o| o.0 += 1);
+        self.ordre.send_modify(|_| {});
     }
 
     /// Envoie sans attendre : un back-end qui ne lit plus perd l'événement.
@@ -637,11 +637,17 @@ mod tests {
         assert_eq!(v.usages.lock().unwrap().nombre, 1);
         drop(b);
         assert_eq!(v.usages.lock().unwrap().nombre, 0);
+        // S'en être servi le garde un moment de plus.
+        let avant = v.usages.lock().unwrap().dernier;
+        std::thread::sleep(Duration::from_millis(2));
+        v.servi();
+        assert!(v.usages.lock().unwrap().dernier > avant);
     }
 
     #[test]
     fn the_state_is_said_in_words() {
         let dit = |p, r: &str| Etat::nouveau(p, r).decrire();
+        assert_eq!(dit(Phase::Arrete, "à la main."), "arrêté : à la main");
         assert_eq!(dit(Phase::Marche, ""), "en marche");
         assert_eq!(dit(Phase::Echec, "code 1."), "en échec : code 1");
         assert_eq!(cle("../x").len(), 32);
