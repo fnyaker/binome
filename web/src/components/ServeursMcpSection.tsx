@@ -100,7 +100,11 @@ export default function ServeursMcpSection(props: {
   // réglages, l'humain choisit s'il va à tous les projets.
   const office = () => props.projet !== undefined;
   const roster = () => props.projet?.agents.filter((a) => !a.spawnedBy) ?? [];
+  // Compte ce qu'on ferme ou ouvre : un enregistrement qui finit ne ferme que
+  // ce qui l'a lancé, pas un serveur ouvert entre-temps.
+  let geste = 0;
   const fermer = () => {
+    geste++;
     setSaisie(null);
     setModifie(null);
     setCollage(null);
@@ -114,9 +118,11 @@ export default function ServeursMcpSection(props: {
   };
   const changer = (c: Partial<Saisie>) => setSaisie({ ...saisie()!, ...c });
   const envoyer = async (liste: ServeurMcp[], renomme?: { de: string; vers: string }) => {
+    const lance = geste;
     const faute = await props.onChange(liste, renomme);
-    if (faute === null) fermer();
-    else setErreur(faute);
+    if (faute === null) {
+      if (geste === lance) fermer();
+    } else setErreur(faute);
   };
   const valider = (e: Event) => {
     e.preventDefault();

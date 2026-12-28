@@ -68,6 +68,32 @@ test("on propose un serveur MCP, puis le projet en colle un et choisit ses agent
   expect(projet.agents[0].mcp).toEqual(["cao", "atelier"]);
 });
 
+test("un enregistrement qui finit laisse ouvert le serveur ouvert entre-temps", async ({ page }) => {
+  await page.goto("/#token=e2e");
+  await page.locator(".new-project input").fill("Enregistrement lent");
+  await page.locator(".new-project button").click();
+  await expect(page.locator(".status.online")).toBeVisible();
+  await reglagesProjet(page, "Serveurs MCP");
+  const section = page.locator("section.serveurs-mcp");
+  let repondre = () => {};
+  const attente = new Promise<void>((ok) => (repondre = ok));
+  await page.route("**/settings", async (route) => {
+    if (route.request().method() !== "GET") await attente;
+    await route.continue();
+  });
+  await section.getByRole("button", { name: "Coller une configuration" }).click();
+  await section.getByRole("textbox", { name: "Configuration" }).fill('{ "mcpServers": { "web": { "url": "http://localhost:9876/mcp" } } }');
+  await section.getByRole("button", { name: "Ajouter ces serveurs" }).click();
+  await section.getByRole("button", { name: "Modifier web" }).click();
+  await section.getByLabel("Nom").fill("atelier");
+  repondre();
+  await expect(page.getByRole("dialog", { name: "Réglages du projet" }).getByText("Enregistré automatiquement.")).toBeVisible();
+  await expect(section.getByLabel("Nom")).toHaveValue("atelier");
+  await section.getByRole("button", { name: "Enregistrer le serveur" }).click();
+  await expect(section.locator("[data-serveur=atelier]")).toBeVisible();
+  await expect(section.getByLabel("Nom")).toHaveCount(0);
+});
+
 test("essayer un serveur montre ses outils, ou pourquoi il ne marche pas", async ({ page }) => {
   // Un petit serveur MCP : une ligne JSON par message.
   const script = join(mkdtempSync(join(tmpdir(), "binome-e2e-mcp-")), "serveur.js");
