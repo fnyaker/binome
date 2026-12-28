@@ -45,6 +45,8 @@ test("allumées, elles préviennent quand l'agent a fini ou attend, page non reg
   await page.locator(".new-project input").fill("Prévenir");
   await page.locator(".new-project button").click();
   await expect(page.locator(".agent-pill")).toContainText("Assistant");
+  // Un message écrit avant la fin de la connexion est refusé (« Hors ligne »).
+  await expect(page.getByRole("status").filter({ hasText: "Synchronisé" })).toBeVisible();
   const finis = page.locator("article.chat-message[data-author-kind='agent'][data-status='done']");
 
   // Éteintes : rien, même page cachée.
