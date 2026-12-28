@@ -6,6 +6,7 @@ import { createSignal } from "solid-js";
 
 import type { Ligne as Depense } from "./equipe";
 import { prevenir } from "./notifications";
+import { memes } from "./pareil";
 
 /** Où mène une ligne. */
 export interface Ou {
@@ -120,8 +121,9 @@ export function arrivees(avant: Centre, apres: DuProjet[], ouvert: string | null
 /** Relit le centre maintenant ; prévient par le système s'il le faut. */
 export async function relireCentre(lireLe: () => Promise<DuProjet[]>, ouvert: () => string | null): Promise<void> {
   try {
-    const projets = await lireLe();
+    const lus = await lireLe();
     const avant = centre();
+    const projets = memes(avant.projets, lus);
     setCentre({ projets, erreur: false, lu: true });
     const regardee = document.visibilityState === "visible" && document.hasFocus();
     for (const { projet, nouvelle } of arrivees(avant, projets, ouvert()))

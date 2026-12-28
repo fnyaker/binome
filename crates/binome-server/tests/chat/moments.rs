@@ -479,3 +479,23 @@ async fn a_folded_frame_shows_its_title_only() {
     let v = vue("effacée").await;
     assert_eq!(marques(&v), [("Idées", None)]);
 }
+
+#[tokio::test]
+async fn a_page_says_how_much_it_has_received_from_a_browser() {
+    let e = env(two_agents()).await;
+    let nav = Navigateur(LoroDoc::new());
+    nav.ecrire(&e, Some("nouvelle note"), |d| {
+        ops::create_note(d, ROOT_CANVAS, 0.0, 0.0, "a").unwrap();
+    });
+    let pair = nav.0.peer_id();
+    let ecrits = nav.0.oplog_vv().get(&pair).copied().unwrap();
+    assert!(ecrits > 0);
+    let page = e
+        .frise(&format!("?canevas={ROOT_CANVAS}&pair={pair}"))
+        .await;
+    assert_eq!(page["recus"], ecrits);
+    assert_eq!(dits(&page).last(), Some(&"nouvelle note"));
+    // Un navigateur qui n'a rien écrit, ou une demande qui n'en nomme aucun.
+    assert_eq!(e.frise("?pair=12").await["recus"], 0);
+    assert_eq!(e.frise("").await["recus"], Value::Null);
+}

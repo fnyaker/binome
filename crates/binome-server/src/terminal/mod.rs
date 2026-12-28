@@ -364,7 +364,8 @@ mod tests {
         assert_eq!(lancer().err(), Some(Plein::Pris));
         t.oublier_fini("c");
         assert!(t.ouvert("c"), "pas fini");
-        t.eteindre().await;
+        let fin = tokio::time::timeout(std::time::Duration::from_secs(10), t.eteindre()).await;
+        assert!(fin.is_ok());
         assert!(!t.ouvert("c"));
         assert!(t.de("c").unwrap().finie());
         t.oublier_fini("c");

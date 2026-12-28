@@ -90,7 +90,8 @@ test("un graphique : un fichier suivi, les valeurs, la légende, un flux et du t
 
   const c = cadre(page, "Collé");
   await c.locator("textarea").fill("mois,ventes\njanvier,12\nfévrier,19\nmars,7\n");
-  await c.getByRole("button", { name: "Dessiner" }).click();
+  // La vue a suivi la carte « Flux » : le bouton est passé sous la barre latérale.
+  await c.getByRole("button", { name: "Dessiner" }).press("Enter");
   await expect(c.locator("canvas")).toBeVisible();
   await photo(page, "graphique");
   await page.reload();

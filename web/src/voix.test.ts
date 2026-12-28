@@ -5,6 +5,7 @@ import {
   RIEN_ENTENDU,
   applyProgress,
   duree,
+  empechement,
   enAttente,
   encodeWav,
   erreurMicro,
@@ -178,15 +179,28 @@ describe("modèles", () => {
     expect(proposals(list, "b").map((m) => m.id)).toEqual(["a", "e"]);
   });
 
-  it("propose les voix pas installées, et dit pourquoi une autre ne marche pas", () => {
+  it("propose les voix à installer, jamais une que ce PC ne sait pas lire", () => {
     const list = [
       model({ id: "a" }),
       model({ id: "b", usage: "lecture" }),
       model({ id: "c", usage: "lecture", state: "installed" }),
-      model({ id: "d", usage: "lecture", state: "installed", usable: false }),
+      model({ id: "d", usage: "lecture", state: "downloading" }),
       model({ id: "e", usage: "lecture", usable: false }),
     ];
-    expect(modelesDeLecture(list).map((m) => m.id)).toEqual(["b", "d", "e"]);
+    expect(modelesDeLecture(list).map((m) => m.id)).toEqual(["b", "d"]);
+  });
+
+  it("dit ce qui manque à ce PC, pour cet usage", () => {
+    const list = [
+      model({ id: "a", usable: false, reason: "pour dicter" }),
+      model({ id: "b", usage: "lecture", reason: "marche quand même" }),
+      model({ id: "c", usage: "lecture", usable: false }),
+      model({ id: "d", usage: "lecture", usable: false, reason: "ONNX Runtime introuvable" }),
+    ];
+    expect(empechement(list, "lecture")).toBe("ONNX Runtime introuvable");
+    expect(empechement(list, "transcription")).toBe("pour dicter");
+    expect(empechement(list, "vad")).toBeNull();
+    expect(empechement([list[1], list[2]], "lecture")).toBeNull();
   });
 });
 
