@@ -11,6 +11,7 @@ pub(crate) mod epreuves;
 mod execution;
 mod mise_en_place;
 pub(crate) mod outils;
+pub(crate) mod prise;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
