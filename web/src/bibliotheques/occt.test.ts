@@ -67,11 +67,22 @@ describe("OpenCascade dans son ouvrier", () => {
     const lire = lecteur("/x/");
     const p = lire("Step", octets);
     FauxOuvrier.tous[0].onmessage?.({ data: { erreur: "mémoire" } });
-    await expect(p).rejects.toThrow("OpenCascade s'est arrêté : mémoire");
+    await expect(p).rejects.toEqual(new Error("OpenCascade s'est arrêté : mémoire"));
     const q = lire("Step", octets);
     FauxOuvrier.tous[1].onerror?.({ message: "refusé" });
-    await expect(q).rejects.toThrow("OpenCascade s'est arrêté : refusé");
+    await expect(q).rejects.toEqual(new Error("OpenCascade s'est arrêté : refusé"));
     expect(FauxOuvrier.tous.map((o) => o.fini)).toEqual([true, true]);
+  });
+
+  it("parle la langue de la page", async () => {
+    document.documentElement.lang = "en";
+    try {
+      const p = lecteur("/x/")("Step", octets);
+      FauxOuvrier.tous[0].onmessage?.({ data: { erreur: "memory" } });
+      await expect(p).rejects.toEqual(new Error("OpenCascade stopped: memory"));
+    } finally {
+      document.documentElement.lang = "";
+    }
   });
 
   it("réessaie quand le moteur ne s'est pas chargé", async () => {

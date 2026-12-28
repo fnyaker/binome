@@ -79,8 +79,8 @@ describe("dire où elle en est", () => {
       "à la main", "par un agent", "par un agent", "par la carte", "par le flux", "essai d'une étape", "par /mon-flux", "avant un envoi de code",
       "fin d'un tour", "par le minuteur", "événement", "changement de", "changement d'un fichier", "version montrée", "après le commit", "par un appel de l'extérieur", "astre",
     ]);
-    expect(["agent", "outil", "carte", "flux", "fin_de_tour", "evenement", "element", "apres_commit"].map((g) => dire(g, "X"))).toEqual([
-      "par X", "par X", "par la carte « X »", "par le flux « X »", "fin du tour de X", "événement « X »", "changement de « X »", "après le commit « X »",
+    expect(["agent", "outil", "carte", "flux", "fin_de_tour", "evenement", "element", "apres_commit", "version_montree"].map((g) => dire(g, "X"))).toEqual([
+      "par X", "par X", "par la carte « X »", "par le flux « X »", "fin du tour de X", "événement « X »", "changement de « X »", "après le commit « X »", "version montrée par X",
     ]);
   });
 

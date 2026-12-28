@@ -224,6 +224,7 @@ describe("les étapes", () => {
     expect(dire("validation", { texte: "Bon ?" })).toBe("Bon ?");
     expect(dire("boucle")).toBe("10 tours au plus");
     expect(dire("boucle", { tours: 3 })).toBe("3 tours au plus");
+    expect(dire("boucle", { tours: 1 })).toBe("1 tour au plus");
     expect(dire("boucle", { liste: "{{ x }}" })).toBe("Pour chaque élément de {{ x }}");
     expect(dire("sous_flux", { flux: "Autre" })).toBe("Autre");
     expect(dire("resultat")).toBe("La dernière réponse");
