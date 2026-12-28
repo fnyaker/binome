@@ -2202,6 +2202,37 @@ async fn each_thread_has_its_own_queue_and_its_replies_go_back_to_it() {
 }
 
 #[tokio::test]
+async fn an_answer_goes_back_once_and_only_to_someone_still_there() {
+    let e = env_mcp(three_agents()).await;
+    // La demande et sa réponse, sans que les échos s'en suivent.
+    limit_relays(&e, 2);
+    let mut c = e.join("Maître").await;
+    // Critique répond en le nommant : une fois suffit.
+    let demande = |texte: &str| json!({ "fil": "fil", "texte": texte });
+    e.ok("a1", "ecrire", demande("@Critique réponds à @Assistant"))
+        .await;
+    e.quiet().await;
+    let recus = e.prompts_of("Assistant").concat();
+    let fois = recus
+        .iter()
+        .filter(|b| b.starts_with("[fil] Critique : "))
+        .count();
+    assert_eq!(fois, 1, "{recus:?}");
+    // Celui qui demandait quitte le projet : la réponse n'est pour personne.
+    c.say("@Rédacteur dis:ok").await;
+    e.quiet().await;
+    e.ok("a1", "ecrire", demande("@Critique permission")).await;
+    let p = c.expect("il demande", |v| v["type"] == "permission").await;
+    e.set_agents(three_agents().split_off(1)).await;
+    c.send(json!({ "type": "permit", "requestId": p["requestId"], "optionId": "autoriser" }))
+        .await;
+    c.expect("il finit", is_message("Critique", "done")).await;
+    let h = e.quiet().await;
+    let dits = texts(&h, "Binome");
+    assert!(!dits.iter().any(|d| d.contains("n'est plus")), "{dits:?}");
+}
+
+#[tokio::test]
 async fn the_relay_limit_counts_each_thread_apart() {
     let e = env_mcp(three_agents()).await;
     limit_relays(&e, 3);

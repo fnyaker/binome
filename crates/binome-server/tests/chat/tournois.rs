@@ -406,7 +406,12 @@ async fn a_tournament_stopped_while_it_gets_ready_never_runs() {
     }
     let k = e.tournoi().await;
     let arreter = async {
+        let limite = std::time::Instant::now() + Duration::from_secs(10);
         while e.agents_now().len() < 3 {
+            assert!(
+                std::time::Instant::now() < limite,
+                "aucun concurrent n'arrive"
+            );
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
         assert_eq!(e.etat_tournoi(&k), Value::Null, "déjà prêt");
