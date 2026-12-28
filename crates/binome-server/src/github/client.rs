@@ -19,6 +19,7 @@ pub(super) struct Client {
     http: reqwest::Client,
     base: Url,
     jeton: String,
+    reponse_max: usize,
 }
 
 /// Une réponse lue : ses en-têtes et son corps.
@@ -48,6 +49,7 @@ impl Client {
                 .map_err(|_| panne("Le PC refuse les connexions chiffrées."))?,
             base: Url::parse(api).map_err(|e| panne(format!("Adresse de GitHub : {e}.")))?,
             jeton: jeton.into(),
+            reponse_max: REPONSE_MAX,
         })
     }
 
@@ -94,7 +96,7 @@ impl Client {
             .map_err(|_| panne("La réponse de GitHub a été coupée en route : réessaie."))?
         {
             lu.extend_from_slice(&m);
-            if lu.len() > REPONSE_MAX {
+            if lu.len() > self.reponse_max {
                 return Err(panne("La réponse de GitHub est trop longue."));
             }
         }
@@ -204,6 +206,23 @@ mod tests {
             "https://api.exemple.fr/v3/user"
         );
         assert!(Client::nouveau("pas une adresse", "j").is_err());
+    }
+
+    #[tokio::test]
+    async fn an_endless_answer_is_dropped() {
+        let porte = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let api = format!("http://{}", porte.local_addr().unwrap());
+        let app = axum::Router::new().fallback(|| async { "123456" });
+        tokio::spawn(async move { axum::serve(porte, app).await.unwrap() });
+        let mut c = Client::nouveau(&api, "j").unwrap();
+        c.reponse_max = 6;
+        assert_eq!(c.lire(&["x"], &[]).await.unwrap(), 123456);
+        c.reponse_max = 5;
+        let r = c.lire(&["x"], &[]).await.unwrap_err();
+        assert_eq!(
+            (r.0.as_u16(), &*r.1),
+            (502, "La réponse de GitHub est trop longue.")
+        );
     }
 
     #[test]
