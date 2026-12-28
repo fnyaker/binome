@@ -367,6 +367,7 @@ mod tests {
         assert_eq!((ombres(0, 1.0), hautes(255, -1.0)), (0, 0));
         assert_eq!((ombres(85, 1.0), ombres(85, -1.0)), (76, -38));
         assert_eq!((hautes(170, -1.0), hautes(170, 1.0)), (-76, 38));
+        assert_eq!(hautes(170, -0.5), -38);
         assert!(ombres(230, 1.0) <= 5 && hautes(25, -1.0) >= -5);
         for f in [-1.0, 1.0] {
             for r in [reglage(0.0, 0.0, f, 0.0), reglage(0.0, 0.0, 0.0, f)] {
@@ -449,6 +450,17 @@ mod tests {
             }
             assert_eq!(n[3], 255);
         }
+        // L'opacité ne s'accentue pas.
+        let voile = RgbaImage::from_fn(20, 20, |x, _| Rgba([90, 90, 90, (x * 12) as u8]));
+        let mut nette = voile.clone();
+        let z = tout(&voile);
+        nettete(&mut nette, z, 100.0);
+        assert!(
+            nette
+                .pixels()
+                .zip(voile.pixels())
+                .all(|(n, v)| n[3] == v[3])
+        );
     }
 
     #[test]
