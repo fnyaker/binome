@@ -60,8 +60,8 @@ pub(crate) fn a_un_permanent(store: &Store, projet: &str) -> bool {
 /// Dans le dossier d'une carte effacée : depuis quand elle l'est.
 const EFFACEE: &str = "effacee";
 /// Une carte revient par Ctrl+Z, un projet sort de la corbeille : leurs données
-/// les attendent aussi longtemps.
-const GARDER: Duration = Duration::from_secs(30 * 24 * 3600);
+/// les attendent aussi longtemps : trente jours.
+const GARDER: Duration = Duration::from_secs(2_592_000);
 
 /// Note que la carte est effacée, ou qu'elle est revenue.
 pub(crate) fn noter_effacee(carte: &Path, oui: bool) -> std::io::Result<()> {
