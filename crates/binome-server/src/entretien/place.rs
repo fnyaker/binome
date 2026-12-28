@@ -649,7 +649,7 @@ mod tests {
     #[test]
     fn an_image_says_whether_it_still_serves() {
         let actuelles = images_actuelles(&Choisies::new());
-        assert_eq!(actuelles.len(), 6 * 2 + 2);
+        assert_eq!(actuelles.len(), 7 * 2 + 2);
         let courante = {
             let r = binome_agents::catalog::agent("opencode").unwrap();
             container::image_tag("opencode", &r.container.unwrap(), false, &Choisies::new())
