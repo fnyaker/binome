@@ -4,9 +4,7 @@ use std::io::Cursor;
 
 use image::codecs::{jpeg::JpegEncoder, png::PngEncoder, webp::WebPEncoder};
 use image::metadata::Orientation;
-use image::{
-    DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageReader, Limits, RgbaImage,
-};
+use image::{DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageReader, RgbaImage};
 
 use crate::calculs;
 
@@ -69,15 +67,13 @@ pub fn lire(octets: &[u8]) -> Result<Lue, String> {
         return Err("Image trop lourde : 50 Mio au plus.".into());
     }
     let illisible = |e: image::ImageError| format!("Cette image ne se lit pas : {e}.");
-    let mut lecteur = ImageReader::new(Cursor::new(octets))
+    let lecteur = ImageReader::new(Cursor::new(octets))
         .with_guessed_format()
         .map_err(|e| format!("Cette image ne se lit pas : {e}."))?;
     if lecteur.format().is_none() {
         return Err("Ce fichier n'est pas une image PNG, JPEG, WebP, GIF, BMP ou TIFF.".into());
     }
-    let mut bornes = Limits::default();
-    bornes.max_alloc = Some(MAX_PIXELS * 16);
-    lecteur.limits(bornes);
+    // La mémoire permise au décodeur (512 Mio) reste celle de la bibliothèque.
     let mut decodeur = lecteur.into_decoder().map_err(illisible)?;
     let (l, h) = decodeur.dimensions();
     trop_grande(l.into(), h.into())?;

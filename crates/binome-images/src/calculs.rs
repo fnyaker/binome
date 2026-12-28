@@ -176,10 +176,10 @@ fn brouiller(image: &RgbaImage, sigma: f32) -> RgbaImage {
 
 /// `force` : en millièmes du plus grand côté.
 pub(crate) fn flou(image: &mut RgbaImage, z: Pixels, force: f32) {
-    let sigma = force / 1000.0 * image.width().max(image.height()) as f32;
-    if sigma < 0.05 {
+    if force == 0.0 {
         return;
     }
+    let sigma = force / 1000.0 * image.width().max(image.height()) as f32;
     let brouillee = brouiller(image, sigma);
     let large = image.width() as usize * 4;
     let x = z.x as usize * 4;

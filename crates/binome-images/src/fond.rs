@@ -138,6 +138,27 @@ mod tests {
     }
 
     #[test]
+    fn an_object_in_the_corner_is_not_the_background() {
+        // Une barre rouge coupe le fond blanc en deux, un bout dans le coin.
+        let mut i = RgbaImage::from_pixel(9, 9, Rgba([255; 4]));
+        for y in 0..9 {
+            i.put_pixel(4, y, Rgba([255, 0, 0, 255]));
+        }
+        for y in 0..3 {
+            i.put_pixel(0, y, Rgba([255, 0, 0, 255]));
+        }
+        assert_eq!(du_bord(&i), Some([255; 3]));
+        effacer(&mut i, None, 10.0);
+        for (x, y, p) in i.enumerate_pixels() {
+            let objet = x == 4 || (x == 0 && y < 3);
+            assert_eq!(p.0[3] > 0, objet, "{x} {y}");
+        }
+        // Ce qui se voit à moitié ou moins ne dit pas la couleur du fond.
+        let voile = |a| du_bord(&RgbaImage::from_pixel(3, 3, Rgba([9, 9, 9, a])));
+        assert_eq!((voile(127), voile(128)), (None, Some([9; 3])));
+    }
+
+    #[test]
     fn the_tolerance_says_what_is_background() {
         let mut i = objet();
         effacer(&mut i, Some([250; 3]), 0.0);
