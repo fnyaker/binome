@@ -223,6 +223,25 @@ async fn unfinished_work_of_another_member_stays_out_of_the_project() {
 }
 
 #[tokio::test]
+async fn what_the_human_changes_meanwhile_is_not_said_to_be_of_the_thread() {
+    let e = env(two_agents()).await;
+    e.ecrire_fichier("a.txt", "un\n");
+    let mut c = e.join("Maître").await;
+    let un = fil(&mut c, "Un", &["a2"]).await;
+    c.say_in(&un, "code:ecrit b.txt b\\n\nattend fini").await;
+    e.arrive_dans(&un, "b.txt").await;
+    e.ecrire_fichier("a.txt", "moi\n");
+    std::fs::write(e.dossier_fil(&un).join("fini"), "").unwrap();
+    c.expect("il finit", is_done_in("Critique", un.clone()))
+        .await;
+    e.quiet().await;
+    let v = e.versions().await;
+    let siennes: Vec<_> = v.iter().filter(|v| v.starts_with("Critique")).collect();
+    assert_eq!(siennes.len(), 1, "{v:?}");
+    assert!(!siennes[0].contains("a.txt"), "{v:?}");
+}
+
+#[tokio::test]
 async fn an_agent_is_told_once_what_does_not_leave_its_folder() {
     let e = env(two_agents()).await;
     let mut c = e.join("Maître").await;
