@@ -25,6 +25,11 @@ impl Vecteur {
         self.0.iter().map(|x| *x as u8).collect()
     }
 
+    /// Leur proximité, de -1 à 1.
+    pub fn cosinus(&self, autre: &Vecteur) -> f32 {
+        self.proche(&autre.octets())
+    }
+
     /// Sa proximité avec un vecteur rangé, de -1 à 1.
     pub(crate) fn proche(&self, octets: &[u8]) -> f32 {
         let s: i32 = self
@@ -60,6 +65,7 @@ pub(crate) mod tests {
         let a = vers(0, 1, 0.0);
         assert!((a.proche(&a.octets()) - 1.0).abs() < 1e-6);
         assert_eq!(a.proche(&vers(1, 0, 0.0).octets()), 0.0);
+        assert!((a.cosinus(&vers(0, 1, 0.5)) - 0.707).abs() < 0.01);
         let mut v = vec![0.0; DIMENSIONS];
         v[0] = -9.0;
         assert!((a.proche(&Vecteur::de(&v).unwrap().octets()) + 1.0).abs() < 1e-6);
