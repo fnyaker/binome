@@ -444,7 +444,8 @@ mod tests {
         static RATE: std::sync::Mutex<bool> = std::sync::Mutex::new(true);
         ecrire(e.pc.path(), &compte("a1", "r1", 3600));
         for _ in 0..2 {
-            let neuve = entendre.recv().await.unwrap();
+            let neuve = tokio::time::timeout(Duration::from_secs(20), entendre.recv());
+            let neuve = neuve.await.expect("rien n'est porté").unwrap();
             assert!(neuve.contains("a1") && !neuve.contains("r1"), "{neuve}");
         }
         // Arrivée : elle n'est pas renvoyée tant qu'elle ne change pas.
