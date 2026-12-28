@@ -1,0 +1,90 @@
+# Machines et demande de conteneur
+
+Tout ce que lance un projet passe par la même demande : fil d'agent, back-end
+d'une carte, bureau, service, recette, terminal, outil du moteur. Le serveur
+choisit la machine, compte les places et tient la file. La crate
+`binome-machines` décide et ne lance rien.
+
+## 1. La demande
+
+```json
+{
+  "projet": "…",
+  "agent": "…",
+  "genre": "fil",
+  "image": "docker.io/library/debian:13",
+  "commande": ["sh"],
+  "machine": "auto",
+  "besoins": { "coeurs": 2, "memoire_mo": 2048, "gpu": false },
+  "maximum": { "coeurs": 4, "memoire_mo": 4096 },
+  "reseau": "aucun",
+  "vie": "tour"
+}
+```
+
+| Clé | Valeurs | Absente |
+| --- | --- | --- |
+| `agent` | l'agent qui y travaille, pour compter ses instances | aucun |
+| `genre` | `fil`, `carte`, `bureau`, `service`, `recette`, `terminal`, `outil` | refusée |
+| `commande` | le programme et ses arguments | celui de l'image |
+| `machine` | `auto`, `prefere:<nom>`, `seulement:<nom>` | `auto` |
+| `besoins` | ce qui est réservé : cœurs (au millième), mémoire en Mo, carte graphique | l'usage courant du genre |
+| `maximum` | ce que le conteneur ne dépasse jamais : `coeurs`, `memoire_mo` | pas de limite |
+| `reseau` | `aucun`, `filtre`, `illimite` | `aucun` |
+| `vie` | `tour`, `vue`, `ouverte`, `toujours` | refusée |
+
+Une clé inconnue est refusée. Un genre ne donne aucun droit : les règles
+d'isolation ([conteneurs.md](conteneurs.md), [securite.md](securite.md)) sont
+les mêmes pour tous.
+
+## 2. Le choix de la machine
+
+- `auto` : le serveur s'il a la place, sinon la machine qui a le plus de mémoire
+  libre.
+- `prefere:<nom>` : cette machine si elle peut tout de suite, sinon comme `auto`.
+- `seulement:<nom>` : elle seule. Éteinte, la demande attend son retour.
+
+Une machine dit ce qu'elle offre : cœurs, mémoire, carte graphique, plafond par
+genre (`0` : aucun), et les projets qu'elle accepte (tous, sauf liste).
+
+## 3. Les limites
+
+Réserver n'est pas plafonner. Un agent attend surtout son modèle : lui réserver
+la moitié des cœurs, son maximum d'aujourd'hui, n'en laisserait tourner que deux.
+Sans `besoins`, on réserve l'usage courant du genre, jamais plus que `maximum` :
+
+| Genre | Cœurs | Mémoire |
+| --- | --- | --- |
+| `fil` | 0,5 | 1024 Mo |
+| `carte` | 0,25 | 256 Mo |
+| `bureau` | 1 | 1024 Mo |
+| `service` | 0,25 | 512 Mo |
+| `recette` | 1 | 1024 Mo |
+| `terminal` | 0,1 | 256 Mo |
+| `outil` | 0,25 | 256 Mo |
+
+Ces nombres sont une estimation, à revoir avec des mesures.
+
+Une place compte ses cœurs et sa mémoire sur sa machine. S'y ajoutent le plafond
+par genre de la machine et les instances en parallèle d'un agent, comptées
+sur toutes les machines.
+
+Un fil qui attend ceux qu'il a ouverts se met en pause : il rend ses cœurs et son
+instance, et garde sa mémoire, car son conteneur existe toujours. Il reprend sur
+la même machine, avant les demandes neuves.
+
+Baisser une limite n'arrête rien : ce qui tourne finit.
+
+## 4. L'attente
+
+Une demande qui n'entre pas attend, avec une raison à montrer (« pc » est
+éteinte, « serveur » n'a plus que 500 Mo libres). Une demande qui n'entrerait sur
+aucune machine est refusée tout de suite. La file est servie dans l'ordre, et une
+demande trop grosse laisse passer les suivantes : elle peut donc attendre
+longtemps si de petites arrivent sans cesse.
+
+## 5. Éteindre une machine
+
+`Parc::eteindre` replace ce qui y tournait, dans l'ordre d'arrivée et avant ce
+qui attendait déjà. Il rend, pour chacun, sa nouvelle machine ou la raison de
+son attente. Arrêter, copier les fichiers et relancer reste au moteur.

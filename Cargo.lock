@@ -502,6 +502,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "binome-machines"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "binome-server"
 version = "0.1.0"
 dependencies = [
