@@ -736,7 +736,7 @@ fn a_plugin_travels_with_its_project_and_waits_for_a_yes() {
     assert!(depot.modeles(&recu.projet).is_empty());
     assert_eq!(
         la_bas.store.project(&recu.projet.id).unwrap().plugins,
-        [r.clone()]
+        std::slice::from_ref(&r)
     );
     // Le oui suffit : à l'octet près, le même.
     depot.installer(&r.empreinte, "2026".into()).unwrap();
