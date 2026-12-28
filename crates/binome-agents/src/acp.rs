@@ -362,6 +362,32 @@ pub(crate) mod tests {
         path
     }
 
+    #[test]
+    fn an_option_only_proposes_its_values() {
+        let modes = json!({ "configOptions": [{
+            "id": "mode", "type": "select", "currentValue": "libre",
+            "options": [{ "value": "libre", "name": "Libre" }]
+        }] });
+        let options = parse_options(&modes);
+        assert!(options[0].propose("libre"));
+        assert!(!options[0].propose("plan"));
+    }
+
+    #[test]
+    fn only_a_mode_that_proposes_a_plan_plans() {
+        let planifie = |category: &str, value: &str| {
+            parse_options(&json!({ "configOptions": [{
+                "id": "x", "type": "select", "category": category, "currentValue": "",
+                "options": [{ "value": value, "name": "" }]
+            }] }))[0]
+                .planifie()
+        };
+        assert!(planifie("mode", "plan"));
+        assert!(planifie("collaboration_mode", "plan"));
+        assert!(!planifie("mode", "libre"));
+        assert!(!planifie("model", "plan"));
+    }
+
     #[tokio::test]
     async fn handshake_reads_agent_info() {
         let dir = tempfile::tempdir().unwrap();

@@ -1697,3 +1697,19 @@ async fn a_request_carries_its_category_and_its_plan() {
     p.reply.send(Some("refuser".into())).unwrap();
     assert_eq!(within(tour).await.unwrap().unwrap(), StopReason::Cancelled);
 }
+
+/// Ce harness ne répond plus après l'ouverture : demander une option de trop
+/// ferait échouer la session.
+#[tokio::test]
+async fn nothing_is_asked_for_a_value_already_there_or_not_proposed() {
+    const OUVERTE: &str = r#"read l; echo '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"s","configOptions":[{"id":"mode","type":"select","currentValue":"libre","options":[{"value":"libre","name":"Libre"}]}]}}'
+sleep 30
+"#;
+    for voulu in ["libre", "inconnu"] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = config(script(dir.path(), "muet", &format!("{INIT}{OUVERTE}")));
+        c.options = [("mode".into(), voulu.into())].into();
+        c.timeout = Duration::from_secs(2);
+        assert!(Session::start(c).await.is_ok(), "{voulu}");
+    }
+}

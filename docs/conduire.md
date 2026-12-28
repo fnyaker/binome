@@ -25,7 +25,7 @@ et la correction est lue tout de suite, pas au prochain outil.
 
 ## 2. Mode plan
 
-Le bouton « Plan » du champ vaut pour le fil affiché. Tant qu'il est enfoncé,
+Le bouton « Plan », au-dessus du champ, vaut pour le fil affiché. Tant qu'il est enfoncé,
 l'agent répond par un plan et ne change rien. « Réaliser ce plan » le relâche et
 demande à l'agent de s'y mettre ; écrire autre chose fait revoir le plan.
 

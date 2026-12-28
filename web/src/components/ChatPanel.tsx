@@ -815,16 +815,34 @@ export default function ChatPanel(props: {
             </Show>
             <div ref={placeVoix} />
             <ImagesJointes c={captures} envoyer={(t) => void send(t)} />
-            <span class="chat-recipients muted small" aria-label="Destinataires">
-              → {to().map((a) => a.name).join(", ")}
-              <Show when={occupes().length > 0}> · au travail, lu à la fin du tour</Show>
-            </span>
-            <Show when={plans()[current()] === "demande" && occupes().length === 0 && planPret(shown())}>
-              <button class="small plan-realiser" onClick={realiser}>
-                <Icone nom="lecture" taille={14} />
-                Réaliser ce plan
+            <div class="chat-conduite">
+              <span class="chat-recipients muted small" aria-label="Destinataires">
+                → {to().map((a) => a.name).join(", ")}
+                <Show when={occupes().length > 0}> · au travail, lu à la fin du tour</Show>
+              </span>
+              <Show when={occupes().length > 0 && pretAPartir()}>
+                <button
+                  class="small corriger"
+                  title={`Corriger : ${occupes().map((a) => a.name).join(", ")} s'interrompt et reprend avec ce message (Ctrl+Entrée)`}
+                  onClick={() => void send(undefined, true)}
+                >
+                  Corriger
+                </button>
+              </Show>
+              <Show when={plans()[current()] === "demande" && occupes().length === 0 && planPret(shown())}>
+                <button class="small" onClick={realiser}>
+                  Réaliser ce plan
+                </button>
+              </Show>
+              <button
+                class="ghost small plan-mode"
+                aria-pressed={enPlan()}
+                title="Mode plan : l'agent propose ce qu'il ferait et ne change rien"
+                onClick={() => planifier(!enPlan())}
+              >
+                Plan
               </button>
-            </Show>
+            </div>
             <div class="composeur">
               <textarea
                 ref={input}
@@ -854,23 +872,6 @@ export default function ChatPanel(props: {
                   onFocus={() => input?.focus()}
                 />
                 <Conversation sync={sync} canal={current()} place={placeVoix} onReste={reprendre} lecture={lecture} />
-                <button
-                  class="ghost small plan-mode"
-                  aria-pressed={enPlan()}
-                  title="Mode plan : l'agent propose ce qu'il ferait et ne change rien"
-                  onClick={() => planifier(!enPlan())}
-                >
-                  Plan
-                </button>
-                <Show when={occupes().length > 0 && pretAPartir()}>
-                  <button
-                    class="small corriger"
-                    title={`Corriger : ${occupes().map((a) => a.name).join(", ")} s'interrompt et reprend avec ce message (Ctrl+Entrée)`}
-                    onClick={() => void send(undefined, true)}
-                  >
-                    Corriger
-                  </button>
-                </Show>
                 <button
                   class="send primary"
                   aria-label="Envoyer"

@@ -2245,10 +2245,12 @@ async fn the_relay_limit_counts_each_thread_apart() {
     // Assistant écrit dans Revue de quoi faire écrire Critique dans Texte.
     c.say(&format!("outil:ecrire {x} outil:ecrire {y} coucou"))
         .await;
-    c.expect("garde-fou", |v| {
-        v["type"] == "message" && v["message"]["authorKind"] == "system"
-    })
-    .await;
+    for _ in 0..2 {
+        c.expect("garde-fou de chaque fil", |v| {
+            v["type"] == "message" && v["message"]["authorKind"] == "system"
+        })
+        .await;
+    }
     let h = e.quiet().await;
     assert_eq!(
         texts(&h, "Binome"),

@@ -30,8 +30,8 @@ async function projet(page: Page, nom: string) {
   await page.goto("/#token=e2e");
   await page.locator(".new-project input").fill(nom);
   await page.locator(".new-project button").click();
-  await expect(page.locator(".status.online")).toBeVisible();
-  await expect(page.locator(".agent-pill")).toContainText("Assistant");
+  await expect(champ(page)).toBeVisible();
+  await expect(page.locator(".chat-recipients")).toContainText("Assistant");
 }
 
 test("on corrige un agent en route, il reprend avec la correction", async ({ page }) => {
@@ -113,4 +113,24 @@ test("un agent a ses propres options de harness", async ({ page }) => {
   await page.keyboard.press("Escape");
   await ecrire(page, "quel mode");
   await expect(agent(page).last().locator(".md")).toContainText("Mode : libre", { timeout: 20_000 });
+});
+
+test.describe("au téléphone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("corriger et demander un plan tiennent sous le pouce", async ({ page }) => {
+    await projet(page, "Pouce");
+    await ecrire(page, "sois lent");
+    await expect(page.locator(".chat-recipients")).toContainText("au travail", { timeout: 20_000 });
+    await champ(page).fill("plutôt le bras gauche");
+    for (const nom of ["Corriger", "Plan"]) {
+      const b = (await page.getByRole("button", { name: nom, exact: true }).boundingBox())!;
+      expect(b.height).toBeGreaterThanOrEqual(44);
+      expect(b.x + b.width).toBeLessThanOrEqual(390);
+    }
+    // La dictée garde son gros bouton.
+    expect((await page.getByRole("button", { name: "Dicter" }).boundingBox())!.width).toBeGreaterThan(110);
+    await capture(page, "corriger-telephone");
+    await page.getByRole("button", { name: "Corriger", exact: true }).tap();
+    await expect(agent(page).last().locator(".md")).toContainText("Reçu : plutôt le bras gauche", { timeout: 15_000 });
+  });
 });
