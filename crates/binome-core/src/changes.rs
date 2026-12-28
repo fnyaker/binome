@@ -805,6 +805,23 @@ mod tests {
                  - note {c} : déplacée de (2000, 0) à (2000, 9)"
             )
         );
+        let point = moteur.oplog_frontiers();
+        let g = ops::create_element(
+            &humain,
+            schema::ROOT_CANVAS,
+            kind::CADRE,
+            1.0,
+            2.0,
+            300.0,
+            200.0,
+            "H",
+        )
+        .unwrap();
+        humain.commit();
+        sync(&humain, &moteur);
+        let changes = human_changes(&moteur, &point, &engine).unwrap();
+        let ligne = format!("- cadre {g} ajouté en (1, 2), 300×200 : « H »");
+        assert!(describe(&changes).ends_with(&ligne), "{changes:?}");
     }
 
     #[test]
