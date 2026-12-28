@@ -21,8 +21,9 @@ impl Journal {
         ligne.shrink_to_fit();
         self.octets += ligne.len();
         self.lignes.push_back(ligne);
-        while self.lignes.len() > LIGNES_MAX || self.octets > OCTETS_MAX {
-            let vieille = self.lignes.pop_front().unwrap_or_default();
+        while (self.lignes.len() > LIGNES_MAX || self.octets > OCTETS_MAX)
+            && let Some(vieille) = self.lignes.pop_front()
+        {
             self.octets -= vieille.len();
         }
     }
