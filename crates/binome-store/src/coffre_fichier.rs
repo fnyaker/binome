@@ -387,6 +387,16 @@ mod tests {
     }
 
     #[test]
+    fn an_unreadable_vault_is_not_an_empty_one() {
+        let d = tempfile::tempdir().unwrap();
+        fs::create_dir_all(d.path().join("coffre/secrets.json")).unwrap();
+        let c = coffre(d.path(), CLE);
+        for erreur in [c.read("A").unwrap_err(), c.write("A", "x").unwrap_err()] {
+            assert!(erreur.contains("ne se lit pas"), "{erreur}");
+        }
+    }
+
+    #[test]
     fn a_folder_that_cannot_be_written_is_said() {
         let d = tempfile::tempdir().unwrap();
         let c = coffre(d.path(), CLE);
