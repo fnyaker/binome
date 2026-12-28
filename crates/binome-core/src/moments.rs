@@ -25,7 +25,7 @@ pub const DEJA: &str = "Le canevas est déjà comme à ce moment.";
 
 /// Ce qu'une reprise ne rend pas : les accords donnés à une carte. Celle qui
 /// est là garde les siens ; celle qui revient les redemande.
-const ACCORDS: [&str; 2] = ["reseauAccorde", "reseauRefuse"];
+const ACCORDS: [&str; 3] = ["reseauAccorde", "reseauRefuse", "fichiersConfies"];
 
 /// Un élément tel qu'il était : sa place et son texte, ni son code ni son état.
 #[derive(Debug, Clone, PartialEq)]
@@ -684,6 +684,7 @@ mod tests {
         let creer = |d: &LoroDoc| {
             let c = carte(d, (0.0, 0.0, 9.0, 9.0), "C");
             ops::marquer(d, &c, "reseauAccorde", "https://a").unwrap();
+            ops::marquer(d, &c, "fichiersConfies", "a.csv").unwrap();
             c
         };
         let (reste, effacee) = (creer(&doc), creer(&doc));
@@ -706,6 +707,7 @@ mod tests {
         assert_eq!(lire(&doc, &reste).unwrap().x, 0.0);
         assert_eq!(lire(&doc, &effacee).unwrap().texte, "C");
         assert_eq!(ops::marque(&doc, &effacee, "reseauAccorde"), None);
+        assert_eq!(ops::marque(&doc, &effacee, "fichiersConfies"), None);
     }
 
     #[test]

@@ -140,6 +140,8 @@ pub(crate) async fn adresse(
         Some(t @ ("encre" | "papier")) => format!("?theme={t}"),
         _ => String::new(),
     };
+    let (room, _) = salle_et_carte(&s, &projet, &carte)?;
+    crate::modeles::suivre_le_plugin(&room, &carte);
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
     let defaut = room
         .chat()

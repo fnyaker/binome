@@ -136,6 +136,7 @@ async fn lancer() -> anyhow::Result<()> {
     let state = AppState::with_voice(store, token.clone(), agents, voice);
     state.suivre_journal(journal);
     let defaut = Sources::default();
+    let proposes = std::env::var("BINOME_PLUGINS_PROPOSES").ok();
     state.suivre_mises_a_jour(
         Construction {
             commit: env!("BINOME_COMMIT").into(),
@@ -146,6 +147,11 @@ async fn lancer() -> anyhow::Result<()> {
         Sources {
             npm: std::env::var("BINOME_MAJ_NPM").unwrap_or(defaut.npm),
             github: std::env::var("BINOME_MAJ_GITHUB").unwrap_or(defaut.github),
+            // Un catalogue donné à la main ne se fait pas remplacer.
+            plugins: match &proposes {
+                Some(_) => String::new(),
+                None => std::env::var("BINOME_MAJ_PLUGINS").unwrap_or(defaut.plugins),
+            },
         },
     );
     // Un trousseau en mémoire, sans Secret Service : tests et démonstrations
@@ -157,7 +163,7 @@ async fn lancer() -> anyhow::Result<()> {
         ));
     }
     // Un autre catalogue de plugins (docs/plugins.md § 7).
-    if let Ok(f) = std::env::var("BINOME_PLUGINS_PROPOSES") {
+    if let Some(f) = proposes {
         let json = std::fs::read_to_string(&f).with_context(|| format!("lecture de {f}"))?;
         state
             .set_plugins_proposes(&json)

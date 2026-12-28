@@ -81,6 +81,24 @@ pub(crate) struct Fiche {
     pub remarques: Vec<String>,
 }
 
+impl Fiche {
+    /// Ce que cette version peut faire et que `avant` ne pouvait pas.
+    pub fn droits_en_plus(&self, avant: &Fiche) -> Vec<String> {
+        let neufs = |ici: &[String], la: &[String], genre: &str| -> Vec<String> {
+            ici.iter()
+                .filter(|x| !la.contains(x))
+                .map(|x| format!("{genre}{x}"))
+                .collect()
+        };
+        [
+            neufs(&self.droits, &avant.droits, ""),
+            neufs(&self.serveurs, &avant.serveurs, "Serveur MCP : "),
+            neufs(&self.methodes, &avant.methodes, "Méthode : "),
+        ]
+        .concat()
+    }
+}
+
 /// Les fichiers du paquet, relatifs à lui, dans l'ordre.
 struct Entree {
     chemin: String,
@@ -1035,6 +1053,25 @@ pub(crate) mod tests {
                 .unwrap()
                 .droits
                 .contains(&"Compiler son code Rust dans un conteneur".into())
+        );
+    }
+
+    #[test]
+    fn what_a_version_asks_for_more_is_named() {
+        let f = |droits: &[&str], serveurs: &[&str], methodes: &[&str]| {
+            let l = |x: &[&str]| x.iter().map(|t| t.to_string()).collect();
+            Fiche {
+                droits: l(droits),
+                serveurs: l(serveurs),
+                methodes: l(methodes),
+                ..Fiche::default()
+            }
+        };
+        let avant = f(&["a", "b"], &["s"], &["m"]);
+        assert!(f(&["b"], &["s"], &[]).droits_en_plus(&avant).is_empty());
+        assert_eq!(
+            f(&["a", "c"], &["s", "t"], &["n"]).droits_en_plus(&avant),
+            ["c", "Serveur MCP : t", "Méthode : n"]
         );
     }
 }

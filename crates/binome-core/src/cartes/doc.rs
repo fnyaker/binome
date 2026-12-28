@@ -19,6 +19,9 @@ pub struct Carte {
     pub createur: Option<String>,
     pub accorde: Option<Vec<String>>,
     pub refuse: Option<Vec<String>>,
+    /// Les fichiers que l'humain lui a donnés lui-même : elle les enregistre
+    /// sans redemander (`docs/cartes.md` § 5).
+    pub confies: Vec<String>,
     pub couleurs: Vec<String>,
 }
 
@@ -89,6 +92,7 @@ pub fn lire(doc: &LoroDoc, id: &str) -> Result<Carte> {
         createur: v["createur"].as_str().map(String::from),
         accorde: liste("reseauAccorde"),
         refuse: liste("reseauRefuse"),
+        confies: liste("fichiersConfies").unwrap_or_default(),
         couleurs: liste("couleursPropres").unwrap_or_default(),
     })
 }

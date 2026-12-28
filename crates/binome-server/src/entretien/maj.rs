@@ -1,5 +1,6 @@
 //! Existe-t-il plus récent que ce qui tourne ici (voir `docs/entretien.md`
-//! § 2) ? Binome regarde et prévient ; il n'installe jamais rien seul.
+//! § 2) ? Binome regarde et prévient ; il n'installe rien seul, sauf la suite
+//! d'un plugin qu'il a lui-même proposé (`plugins/maj.rs`).
 //!
 //! La vérification lit les mêmes adresses chez tout le monde : le dépôt de
 //! Binome et tous les paquets npm du catalogue, utilisés ici ou non. Elle ne dit
@@ -19,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
+use crate::plugins::depot::Depot;
 use crate::resume::regles::{Lieu, Ligne};
 use crate::{ApiError, AppState};
 
@@ -46,6 +48,9 @@ pub struct Construction {
 pub struct Sources {
     pub npm: String,
     pub github: String,
+    /// Où sont publiés le catalogue des plugins et leurs paquets ; vide : nulle
+    /// part.
+    pub plugins: String,
 }
 
 impl Default for Sources {
@@ -53,6 +58,7 @@ impl Default for Sources {
         Self {
             npm: "https://registry.npmjs.org".into(),
             github: "https://api.github.com".into(),
+            plugins: format!("https://github.com/{DEPOT}/releases/download/plugins"),
         }
     }
 }
@@ -63,6 +69,8 @@ pub(crate) struct Suivi {
     sources: Mutex<Option<Sources>>,
     /// Une vérification à la fois.
     travail: tokio::sync::Mutex<()>,
+    /// Une mise à jour des plugins à la fois (`plugins/maj.rs`).
+    pub(crate) plugins: tokio::sync::Mutex<()>,
     /// Ce qui n'a pas répondu à la dernière.
     erreurs: Mutex<Vec<String>>,
     /// Depuis quand plus personne ne répond, ni GitHub ni npm.
@@ -453,7 +461,13 @@ impl AppState {
             .is_ok_and(|r| r.update_check == UpdateCheck::Daily);
         if voulu && due(&self.releve().quand, maintenant) {
             self.verifier_versions(maintenant).await;
+            self.suivre_les_plugins().await;
         }
+    }
+
+    async fn suivre_les_plugins(&self) {
+        let manquees = self.mettre_les_plugins_a_jour().await;
+        self.maj().erreurs.lock().unwrap().extend(manquees);
     }
 
     fn fichier_releve(&self) -> PathBuf {
@@ -479,9 +493,14 @@ impl AppState {
         let avant = self.releve();
         let Passage {
             releve,
-            erreurs,
+            mut erreurs,
             muet,
         } = relever(&sources, &avant, maintenant).await;
+        if !sources.plugins.is_empty()
+            && let Err(e) = self.lire_catalogue(&sources.plugins).await
+        {
+            erreurs.push(format!("Catalogue des plugins : {e}"));
+        }
         *suivi.muet.lock().unwrap() = muet.then(Instant::now);
         for e in &erreurs {
             tracing::info!("mises à jour : {e}");
@@ -558,6 +577,17 @@ impl AppState {
                 ));
             }
         }
+        for p in self.plugins_proposes().iter() {
+            if !crate::plugins::maj::en_plus(&Depot::de(self.store()), p).is_empty() {
+                lignes.push(Ligne {
+                    ou: Some(Lieu::Reglage("Plugins".into())),
+                    ..ligne(
+                        format!("{}:{}", p.nom, p.empreinte),
+                        format!("La nouvelle version de {} demande plus de droits.", p.titre),
+                    )
+                });
+            }
+        }
         lignes
     }
 }
@@ -570,6 +600,9 @@ pub(crate) async fn lire(State(s): State<AppState>) -> Result<Json<MisesAJour>, 
 /// `POST /api/mises-a-jour/verifier` : regarde maintenant.
 pub(crate) async fn verifier(State(s): State<AppState>) -> Result<Json<MisesAJour>, ApiError> {
     s.verifier_versions(OffsetDateTime::now_utc()).await;
+    // Un paquet peut peser lourd : la réponse ne l'attend pas.
+    let suite = s.clone();
+    tokio::spawn(async move { suite.suivre_les_plugins().await });
     Ok(Json(s.mises_a_jour().await?))
 }
 
@@ -706,6 +739,7 @@ mod tests {
             let sources = Sources {
                 npm: npm.into(),
                 github: github.into(),
+                plugins: String::new(),
             };
             let p = relever(&sources, &Releve::default(), OffsetDateTime::UNIX_EPOCH).await;
             assert_eq!(p.releve, Releve::default(), "rien appris");

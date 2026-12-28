@@ -171,7 +171,9 @@ export default function FichePlugin(props: {
         <p class="muted">
           {props.projet
             ? `Allumé dans ${props.projet.nom ? `« ${props.projet.nom} »` : "ce projet"} seulement.`
-            : "Une fois installé, il reste éteint : tu l'allumes dans un projet, ou dans tous."}{" "}
+            : plugins.some((p) => p.deja !== "remplace")
+              ? "Une fois installé, il reste éteint : tu l'allumes dans un projet, ou dans tous."
+              : "Il reste allumé là où il l'était."}{" "}
           Un plugin n'ouvre aucun droit : ses cartes demandent le réseau une par une, comme les autres.
         </p>
         <Show when={autre()}>

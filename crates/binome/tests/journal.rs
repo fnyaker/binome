@@ -19,6 +19,7 @@ async fn the_engine_writes_its_log_without_its_token() {
         // Personne n'écoute là : une demande de trop échouerait ici.
         .env("BINOME_MAJ_NPM", "http://127.0.0.1:1")
         .env("BINOME_MAJ_GITHUB", "http://127.0.0.1:1")
+        .env("BINOME_MAJ_PLUGINS", "http://127.0.0.1:1")
         .args(["--port", "0", "--no-open", "--no-agents", "--token", JETON])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

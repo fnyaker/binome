@@ -35,12 +35,14 @@ export interface Vu extends Fiche {
   le: string;
   partout: boolean;
   projets: { id: string; nom: string }[];
+  /** Il vient du catalogue de Binome, qui le met à jour. */
+  suivi: boolean;
 }
 
 /** Un paquet lu et mis de côté : rien n'est encore installé. */
 export interface Examen {
   plugin: Fiche;
-  deja: null | "identique" | "autre-version" | "autre-contenu";
+  deja: null | "identique" | "autre-version" | "autre-contenu" | "remplace";
 }
 
 /** Ce qu'un projet dit d'un plugin. */
@@ -74,6 +76,8 @@ export interface Propose {
   /** Ce qui sera téléchargé, en octets. */
   poids: number;
   installe: boolean;
+  /** Les droits que sa nouvelle version demande en plus, et qui attendent un accord. */
+  enPlus: string[];
 }
 
 /** Une carte de plugin qui ouvre un fichier (docs/plugins.md § 6). */
@@ -179,8 +183,17 @@ export function direDeja(d: Examen["deja"]): string {
   if (d === "identique") return "Déjà installé, à l'identique.";
   if (d === "autre-version") return "Une autre version est installée : elle reste, et les projets qui s'en servent ne changent pas.";
   if (d === "autre-contenu") return "Installé dans la même version, avec un autre contenu. Les deux peuvent rester, mais demande-toi d'où vient celui-ci.";
+  if (d === "remplace")
+    return "Remplace la version installée, partout où elle sert. L'ancienne reste : les réglages d'un projet permettent d'y revenir.";
   return "";
 }
+
+/** Pourquoi une mise à jour n'est pas venue seule. */
+export const direEnPlus = (p: Propose): string | null =>
+  p.enPlus.length > 0 ? `Nouvelle version, en attente de ton accord : elle demande plus que celle que tu as. ${p.enPlus.join(" · ")}` : null;
+
+/** La version que Binome met à jour : la dernière installée d'un plugin de son catalogue. */
+export const seMetAJour = (v: Vu, installes: Vu[]): boolean => v.suivi && versionsDe(installes, v.nom)[0]?.empreinte === v.empreinte;
 
 export function direProjets(projets: Vu["projets"]): string {
   if (projets.length === 0) return "Aucun projet ne s'en sert";

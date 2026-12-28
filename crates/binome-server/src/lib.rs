@@ -185,6 +185,9 @@ impl AppState {
         let token = token.into();
         let default_models = voice.manager().dir();
         let acces = acces::Acces::new(&store);
+        let proposes = plugins::depot::Depot::de(&store)
+            .catalogue()
+            .unwrap_or_else(plugins::catalogue::livre);
         Self {
             inner: Arc::new(Inner {
                 store,
@@ -205,7 +208,7 @@ impl AppState {
                 sauvegardes: Default::default(),
                 maj: Default::default(),
                 acces,
-                plugins_proposes: Mutex::new(plugins::catalogue::livre().into()),
+                plugins_proposes: Mutex::new(proposes.into()),
             }),
         }
     }
@@ -243,8 +246,12 @@ impl AppState {
     /// Un autre catalogue de plugins (essais, `BINOME_PLUGINS_PROPOSES`).
     pub fn set_plugins_proposes(&self, json: &str) -> Result<(), String> {
         let lus: Vec<_> = serde_json::from_str(json).map_err(|e| e.to_string())?;
-        *self.inner.plugins_proposes.lock().unwrap() = lus.into();
+        self.poser_plugins_proposes(lus);
         Ok(())
+    }
+
+    pub(crate) fn poser_plugins_proposes(&self, l: Vec<plugins::catalogue::Propose>) {
+        *self.inner.plugins_proposes.lock().unwrap() = l.into();
     }
 
     /// Le port de l'interface ; 0 tant qu'elle n'est pas servie.

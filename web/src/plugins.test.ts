@@ -13,6 +13,7 @@ import {
   cocheesAuDepart,
   direContenu,
   direDeja,
+  direEnPlus,
   direManquant,
   direOuvrir,
   direProjets,
@@ -21,6 +22,7 @@ import {
   enAttente,
   idModele,
   lignesDuProjet,
+  seMetAJour,
   listerContenu,
   nomVersion,
   pluginsApi,
@@ -50,7 +52,7 @@ const fiche = (plus: Partial<Fiche> = {}): Fiche => ({
   remarques: [],
   ...plus,
 });
-const vu = (plus: Partial<Vu> = {}): Vu => ({ ...fiche(), le: "2026-01-01T00:00:00Z", partout: false, projets: [], ...plus });
+const vu = (plus: Partial<Vu> = {}): Vu => ({ ...fiche(), le: "2026-01-01T00:00:00Z", partout: false, suivi: false, projets: [], ...plus });
 const du = (plus: Partial<DuProjet> = {}): DuProjet => ({
   nom: "meteo",
   version: "1.0.0",
@@ -72,6 +74,7 @@ const propose = (plus: Partial<Propose> = {}): Propose => ({
   licence: "MIT",
   poids: 1,
   installe: false,
+  enPlus: [],
   ...plus,
 });
 
@@ -126,6 +129,18 @@ describe("les phrases", () => {
     expect(direDeja("identique")).toBe("Déjà installé, à l'identique.");
     expect(direDeja("autre-version")).toContain("Une autre version est installée");
     expect(direDeja("autre-contenu")).toContain("même version, avec un autre contenu");
+    expect(direDeja("remplace")).toMatch(/^Remplace la version installée/);
+  });
+
+  test("une mise à jour qui attend dit ce qu'elle demande de plus", () => {
+    expect(direEnPlus(propose())).toBeNull();
+    expect(direEnPlus(propose({ enPlus: ["Joindre a.fr", "Écrire b.csv"] }))).toMatch(/attente de ton accord.*Joindre a\.fr · Écrire b\.csv$/);
+  });
+
+  test("seule la dernière version d'un plugin suivi se met à jour", () => {
+    const [vieille, neuve] = [vu({ empreinte: "1", le: "2026-01-01", suivi: true }), vu({ empreinte: "2", le: "2026-02-01", suivi: true })];
+    expect([vieille, neuve].map((v) => seMetAJour(v, [vieille, neuve]))).toEqual([false, true]);
+    expect(seMetAJour(vu({ suivi: false }), [vu({ suivi: false })])).toBe(false);
   });
 
   test("les projets qui s'en servent", () => {

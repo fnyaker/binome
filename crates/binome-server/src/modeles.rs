@@ -544,6 +544,31 @@ pub(crate) fn regler_carte(
     })
 }
 
+/// Une carte qui se montre prend le code du plugin allumé ici, s'il a changé
+/// depuis (`docs/plugins.md` § 7). Rien ne bouge si on a touché à son code, ou si
+/// elle n'aurait plus les mêmes droits : l'humain décide alors.
+pub(crate) fn suivre_le_plugin(room: &Room, id: &str) {
+    if ouvert(room).is_err() {
+        return;
+    }
+    let Some((lien, carte, valeurs)) = room.read(|doc| {
+        let carte = binome_core::cartes::lire(doc, id).ok()?;
+        let lien = modeles::intacte(doc, &carte).filter(|l| l.niveau == Niveau::Plugin)?;
+        Some((lien, carte, modeles::valeurs(doc, id)))
+    }) else {
+        return;
+    };
+    let Some((_, m)) = room.modele_de(&lien) else {
+        return;
+    };
+    if modeles::empreinte(&m.code()) != lien.empreinte
+        && m.manifeste(&valeurs).is_ok_and(|n| n == carte.manifeste)
+        && let Err(e) = regler_carte(room, &Actor::system(), id, &Map::new(), true)
+    {
+        tracing::warn!("carte pas mise à jour avec son plugin : {e}");
+    }
+}
+
 /// La part « modèle » de `modifier_carte` ; `None` si rien ne la demande.
 pub(crate) fn modifier(
     room: &Room,
@@ -812,8 +837,22 @@ pub(crate) async fn poser(
         parametres: d.parametres,
         createur: None,
     };
+    let choisis = pose.parametres.clone();
     let ids = poser_modele(&room, &humain(), &modele, &pose).map_err(refus)?;
+    if let [carte] = &ids[..] {
+        confier(&room, carte, &modele.1, &choisis);
+    }
     Ok(Json(json!({ "elements": ids })))
+}
+
+/// Les fichiers que l'humain vient de choisir pour cette carte.
+fn confier(room: &Room, carte: &str, modele: &Modele, envoyes: &Map<String, Value>) {
+    let r = room.edit(&humain(), "fichier confié à une carte", |doc| {
+        modeles::confier(doc, carte, modele, envoyes)
+    });
+    if let Err(e) = r {
+        tracing::warn!("fichier non confié à la carte : {e}");
+    }
 }
 
 #[derive(Deserialize)]
@@ -834,5 +873,9 @@ pub(crate) async fn regler(
     let (room, _) = salle_et_carte(&s, &projet, &carte)?;
     ouvert(&room)?;
     regler_carte(&room, &humain(), &carte, &d.parametres, d.maj).map_err(refus)?;
+    let lien = room.read(|doc| modeles::lien(doc, &carte));
+    if let Some((_, m)) = lien.and_then(|l| room.modele_de(&l)) {
+        confier(&room, &carte, &m, &d.parametres);
+    }
     Ok(StatusCode::NO_CONTENT)
 }
