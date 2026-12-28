@@ -11,13 +11,14 @@ use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use binome_store::AuditKind;
 use binome_store::serveurs_mcp::{Transport, effectifs, pour_agent};
 use serde_json::{Value, json};
 
 use super::Connexion;
 use super::liaisons::{Cle, Garde};
 use super::oauth;
-use crate::mcp::failure;
+use crate::mcp::{failure, short};
 use crate::serveurs_essai::{self, Flux, joindre};
 use crate::{ApiError, AppState, McpQuery};
 
@@ -61,13 +62,30 @@ pub(crate) async fn recevoir(
     let donne = pour_agent(serveurs, a.mcp.as_deref())
         .into_iter()
         .find(|v| v.name == nom);
+    let cle = (id, agent, nom);
     let r = match donne.map(|v| v.transport) {
-        Some(Transport::Service { connexion, .. }) => {
-            let cle = (id, agent, nom);
-            passer(&s, &connexion, &cle, &message).await
-        }
-        _ => Err(format!("L'humain ne te donne plus « {nom} ».")),
+        Some(Transport::Service { connexion, .. }) => passer(&s, &connexion, &cle, &message).await,
+        _ => Err(format!("L'humain ne te donne plus « {} ».", cle.2)),
     };
+    if message["method"] == "tools/call" {
+        let p = &message["params"];
+        let issue = match &r {
+            Err(e) => Some(e.as_str()),
+            Ok(v) if v["result"]["isError"] == true => Some(
+                v["result"]["content"][0]["text"]
+                    .as_str()
+                    .unwrap_or_default(),
+            ),
+            Ok(v) => v["error"]["message"].as_str(),
+        };
+        s.room(&cle.0)?.chat().audit(
+            &cle.1,
+            AuditKind::Tool,
+            &format!("{} : {}", cle.2, p["name"].as_str().unwrap_or_default()),
+            &short(&p["arguments"].to_string(), 500),
+            &issue.map_or("ok".into(), |e| format!("erreur : {}", short(e, 200))),
+        );
+    }
     // Une notification n'a pas de réponse, même quand elle échoue.
     let Some(ident) = message.get("id").cloned() else {
         return Ok(StatusCode::ACCEPTED.into_response());

@@ -447,6 +447,25 @@ async fn en_lecture_seule_un_agent_ne_peut_que_lire() {
             .collect()
     };
     assert_eq!(noms(&v), ["chercher"]);
+    // Le journal d'audit garde ce qui est demandé, et ce qui est refusé.
+    let audit = e.audit("kind=tool").await;
+    let vus: Vec<_> = audit
+        .iter()
+        .map(|a| {
+            (
+                a["action"].as_str().unwrap(),
+                a["outcome"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(vus.len(), 4, "{audit:?}");
+    assert_eq!(vus[3], ("notion : chercher", "ok"));
+    assert_eq!(vus[0].0, "notion : inconnu");
+    assert!(
+        vus[0]
+            .1
+            .starts_with("erreur : « inconnu » n'est pas permis")
+    );
     // Une liste de messages ne passe pas à côté, ni un appel sans numéro.
     let (_, v) = e.a_service("a1", "notion", json!([appel("ecrire")])).await;
     refuse(&v, "Un seul message");
@@ -455,10 +474,30 @@ async fn en_lecture_seule_un_agent_ne_peut_que_lire() {
     assert_eq!(e.a_service("a1", "notion", sans).await.0, 202);
     assert_eq!(f.su().appels, [("notion".into(), "chercher".into())]);
 
+    let risques = async || {
+        let r = http()
+            .get(format!(
+                "http://{}/api/projects/{}/risques",
+                e.host, e.project
+            ))
+            .header("x-binome-token", TOKEN)
+            .send()
+            .await
+            .unwrap();
+        r.text().await.unwrap()
+    };
+    let y_ecrit = "il écrit dans ses services reliés";
+    assert!(!risques().await.contains(y_ecrit));
+
     // L'humain permet l'écriture.
     e.relier(&f, "notion", json!({ "tous": true, "ecriture": true }))
         .await;
     assert_eq!(e.service("notion").await["ecriture"], true);
+    let dit = risques().await;
+    assert!(
+        dit.contains(y_ecrit) && dit.contains("services reliés notion"),
+        "{dit}"
+    );
     e.ouvrir("a1", "notion").await;
     fait(&e.outil("a1", "notion", "ecrire").await, "ecrire");
     let (_, v) = e.a_service("a1", "notion", liste).await;

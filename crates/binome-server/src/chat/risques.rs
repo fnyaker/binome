@@ -11,7 +11,7 @@ use binome_store::coffre;
 use binome_store::folders;
 use binome_store::heritage::{ApprovalMode, BrowserAccess, Effective};
 use binome_store::reseau::NetworkMode;
-use binome_store::serveurs_mcp::{ServeurMcp, effectifs, pour_agent};
+use binome_store::serveurs_mcp::{ServeurMcp, Transport, effectifs, pour_agent};
 use serde::Serialize;
 
 use super::runtime_choice;
@@ -35,6 +35,8 @@ struct Recu {
     secrets: Vec<String>,
     /// Les services reliés : le courrier, l'agenda, les fichiers de l'humain.
     services: Vec<String>,
+    /// Il peut changer quelque chose dans l'un d'eux.
+    y_ecrit: bool,
     /// Sans conteneur.
     sur_le_pc: bool,
 }
@@ -67,6 +69,11 @@ fn juger(agent_id: &str, e: &Effective, r: &Recu) -> Option<Risque> {
         libre.push("son navigateur va partout");
         gestes.push("limiter « Navigateur des agents » aux règles du réseau");
     }
+    // Une invitation d'agenda ou une page partagée sort sans passer par le réseau.
+    if r.y_ecrit {
+        libre.push("il écrit dans ses services reliés");
+        gestes.push("les relier en lecture seule (« Services reliés »)");
+    }
     let prives = [
         ("dossiers", &r.dossiers),
         ("secrets", &r.secrets),
@@ -82,6 +89,9 @@ fn juger(agent_id: &str, e: &Effective, r: &Recu) -> Option<Risque> {
     }
     if !r.mcp.is_empty() {
         dehors.push(format!("les serveurs MCP ({})", r.mcp.join(", ")));
+    }
+    if !r.services.is_empty() {
+        dehors.push(format!("les services reliés ({})", r.services.join(", ")));
     }
     let mut prive = Vec::new();
     for (quoi, noms) in prives {
@@ -117,10 +127,14 @@ pub(crate) async fn lister(
         let (services, mcp): (Vec<_>, Vec<_>) = pour_agent(serveurs, a.mcp.as_deref())
             .into_iter()
             .partition(|m| m.connexion().is_some());
+        let y_ecrit = services
+            .iter()
+            .any(|m| matches!(m.transport, Transport::Service { ecriture: true, .. }));
         let noms = |l: Vec<ServeurMcp>| l.into_iter().map(|m| m.name).collect();
         let recu = Recu {
             mcp: noms(mcp),
             services: noms(services),
+            y_ecrit,
             dossiers: folders::for_agent(dossiers, a.folders.as_deref())
                 .into_iter()
                 .map(|d| d.name)
@@ -150,6 +164,7 @@ mod tests {
             dossiers: vec!["Docs".into()],
             secrets: vec![],
             services: vec![],
+            y_ecrit: false,
             sur_le_pc,
         }
     }
@@ -204,6 +219,26 @@ mod tests {
             let libre = "Réseau libre : il tourne sur le PC, sans conteneur.";
             assert!(dit.constat.ends_with(libre), "{}", dit.constat);
         }
+    }
+
+    #[test]
+    fn un_service_relie_est_prive_et_y_ecrire_est_une_sortie() {
+        let mut r = Recu {
+            dossiers: vec![],
+            services: vec!["gmail".into(), "agenda".into()],
+            ..recu(false)
+        };
+        assert_eq!(juger("a", &effectif(|_| {}), &r), None);
+        r.y_ecrit = true;
+        let dit = juger("a", &effectif(|_| {}), &r).unwrap();
+        assert_eq!(
+            dit.constat,
+            "Contenu écrit par d'autres : ce qu'il lit sur le réseau, les pages de son navigateur, les services reliés (gmail, agenda). Données privées : services reliés gmail, agenda. Réseau libre : il écrit dans ses services reliés."
+        );
+        assert_eq!(
+            dit.gestes,
+            ["les relier en lecture seule (« Services reliés »)"]
+        );
     }
 
     #[test]

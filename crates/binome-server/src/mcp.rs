@@ -730,7 +730,7 @@ async fn call_tool(
 }
 
 /// Le début d'un texte, au plus `max` caractères (`…` s'il est coupé).
-fn short(text: &str, max: usize) -> String {
+pub(crate) fn short(text: &str, max: usize) -> String {
     match text.char_indices().nth(max) {
         Some((at, _)) => format!("{}…", &text[..at]),
         None => text.to_string(),

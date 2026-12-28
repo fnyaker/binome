@@ -264,9 +264,10 @@ pour détourner l'agent. Le danger est le cumul de trois choses : du contenu
 extérieur, des données privées, et un réseau libre pour les envoyer.
 
 - La fiche d'un agent (Réglages du projet, « Agents ») avertit quand il cumule
-  les trois, et dit quoi changer. Privé : ses dossiers partagés et ses secrets.
-  Libre : sans conteneur, ou réseau `unlimited` ou `blocklist`, ou accès réseau
-  automatique, ou navigateur `open`. Binome avertit, il ne coupe rien.
+  les trois, et dit quoi changer. Privé : ses dossiers partagés, ses secrets et
+  ses services reliés ([services-relies.md](services-relies.md)). Libre : sans
+  conteneur, ou réseau `unlimited` ou `blocklist`, ou accès réseau automatique,
+  ou navigateur `open`, ou un service relié où il écrit. Binome avertit, il ne coupe rien.
   `GET /api/projects/{id}/risques` rend ces agents (`constat`, `gestes`).
 - Ce qui vient du navigateur est donné à l'agent comme une donnée : le texte,
   le titre, les onglets, la console et les dialogues sont dans un même cadre,
