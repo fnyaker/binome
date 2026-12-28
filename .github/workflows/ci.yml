@@ -215,12 +215,14 @@ jobs:
       # les mutants que le plan sait déjà tués (--iterate).
       # round-robin : les mutants lents se suivent dans la liste, les tranches
       # par défaut les mettraient tous dans les mêmes lots.
+      # Le délai vaut aussi pour le premier passage, sans mutant : une PR qui
+      # touche toutes les crates y lance tous les tests, près de deux minutes.
       - name: Mutation (cargo-mutants)
         env:
           EVENEMENT: ${{ github.event_name }}
           LOT: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: |
-          args=(--in-place --no-shuffle -vV --shard "$LOT" --timeout 120)
+          args=(--in-place --no-shuffle -vV --shard "$LOT" --timeout 240)
           if [ "$EVENEMENT" = "pull_request" ]; then
             mkdir -p mutants.out
             cp plan/previously_caught.txt mutants.out/

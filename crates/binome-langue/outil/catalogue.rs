@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::thread;
 
 use serde_json::{Value, json};
 use walkdir::WalkDir;
@@ -133,11 +134,40 @@ pub fn ecrit(c: &Catalogue) -> String {
     format!("{{{}{fin}}}\n", lignes.join(","))
 }
 
+type Fichiers = Vec<(PathBuf, String)>;
+type Cles = BTreeMap<String, Option<String>>;
+
+/// `lire` sur chaque source, dans l'ordre, un cœur par part : analyser tout le
+/// moteur prend des secondes.
+fn chacun<T: Send>(
+    fichiers: &Fichiers,
+    lire: impl Fn(&str) -> Result<T, String> + Sync,
+) -> Result<Vec<T>, String> {
+    let coeurs = thread::available_parallelism().map_or(1, usize::from);
+    let part = fichiers.len().div_ceil(coeurs).max(1);
+    let un =
+        |(f, source): &(PathBuf, String)| lire(source).map_err(|e| format!("{} : {e}", court(f)));
+    thread::scope(|s| {
+        let parts: Vec<_> = fichiers
+            .chunks(part)
+            .map(|p| s.spawn(|| p.iter().map(un).collect::<Result<Vec<T>, _>>()))
+            .collect();
+        let mut tous = Vec::new();
+        for p in parts {
+            tous.extend(p.join().map_err(|_| "Analyse interrompue.")??);
+        }
+        Ok(tous)
+    })
+}
+
 /// Toutes les clés du moteur ; pour celles qui s'accordent, leur pluriel.
-pub fn cles_utilisees() -> Result<BTreeMap<String, Option<String>>, String> {
+pub fn cles_utilisees() -> Result<Cles, String> {
+    cles_de(&fichiers()?)
+}
+
+fn cles_de(fichiers: &Fichiers) -> Result<Cles, String> {
     let mut r = BTreeMap::new();
-    for (f, source) in fichiers()? {
-        let c = cles(&source).map_err(|e| format!("{} : {e}", court(&f)))?;
+    for c in chacun(fichiers, cles)? {
         for cle in c.simples {
             r.entry(cle).or_insert(None);
         }
@@ -209,7 +239,11 @@ pub fn defaut(cle: &str, traduit: &Value) -> Option<String> {
 /// Les clés à traduire dans une langue, prêtes à remplir.
 pub fn manquants(langue: &str) -> Result<Catalogue, String> {
     let c = lire_catalogue(&chemin_du_catalogue(langue)?)?;
-    Ok(cles_utilisees()?
+    Ok(manquants_de(&c, cles_utilisees()?))
+}
+
+fn manquants_de(c: &Catalogue, utilisees: Cles) -> Catalogue {
+    utilisees
         .into_iter()
         // Une clé devenue accordée depuis n'a pas encore ses formes.
         .filter(|(cle, pluriel)| match c.get(cle) {
@@ -223,7 +257,7 @@ pub fn manquants(langue: &str) -> Result<Catalogue, String> {
             };
             (cle, vide)
         })
-        .collect())
+        .collect()
 }
 
 /// Ajoute des traductions, toutes ou aucune ; `Err` dit ce qui ne va pas.
@@ -259,16 +293,17 @@ pub fn ajouter(langue: &str, neuves: Catalogue) -> Result<String, String> {
 
 /// Le nombre de textes en dur, par fichier qui en a.
 pub fn compter() -> Result<Catalogue, String> {
-    let mut r = Catalogue::new();
-    for (f, source) in fichiers()? {
-        let n = reperer(&source)
-            .map_err(|e| format!("{} : {e}", court(&f)))?
-            .len();
-        if n > 0 {
-            r.insert(court(&f), json!(n));
-        }
-    }
-    Ok(r)
+    compter_dans(&fichiers()?)
+}
+
+fn compter_dans(fichiers: &Fichiers) -> Result<Catalogue, String> {
+    let nombres = chacun(fichiers, |source| Ok(reperer(source)?.len()))?;
+    Ok(fichiers
+        .iter()
+        .zip(nombres)
+        .filter(|(_, n)| *n > 0)
+        .map(|((f, _), n)| (court(f), json!(n)))
+        .collect())
 }
 
 /// Tout ce qui ne va pas, une phrase par faute, avec quoi faire.
@@ -276,7 +311,8 @@ pub fn verifier() -> Result<Vec<String>, String> {
     let mut fautes = Vec::new();
     let reste = lire_catalogue(&chemin_du_reste())?;
     let nombre = |v: Option<&Value>| v.and_then(Value::as_u64).unwrap_or(0);
-    for (f, n) in compter()? {
+    let fichiers = fichiers()?;
+    for (f, n) in compter_dans(&fichiers)? {
         let (n, permis) = (nombre(Some(&n)), nombre(reste.get(&f)));
         if n > permis {
             fautes.push(format!(
@@ -284,7 +320,7 @@ pub fn verifier() -> Result<Vec<String>, String> {
             ));
         }
     }
-    let utilisees = cles_utilisees()?;
+    let utilisees = cles_de(&fichiers)?;
     let entrees = fs::read_dir(langues()).map_err(|e| e.to_string())?;
     let mut noms: Vec<String> = entrees
         .flatten()
@@ -296,7 +332,9 @@ pub fn verifier() -> Result<Vec<String>, String> {
             continue; // reste.json
         };
         let nom = court(&f);
-        let sans: Vec<String> = manquants(langue)?.into_keys().collect();
+        let sans: Vec<String> = manquants_de(&lire_catalogue(&f)?, utilisees.clone())
+            .into_keys()
+            .collect();
         if !sans.is_empty() {
             let suite = if sans.len() > 5 { "…" } else { "" };
             fautes.push(format!(
