@@ -20,8 +20,12 @@ fn paquet(version: &str, licence: &str) -> Vec<u8> {
 }
 
 fn paquet_de(version: &str, licence: &str, html: &str, manifeste: Value) -> Vec<u8> {
+    zipper(&contenu(version, licence, html, manifeste))
+}
+
+fn contenu(version: &str, licence: &str, html: &str, manifeste: Value) -> Vec<(String, String)> {
     let p = |c: &str| format!("{PART}/{c}");
-    let entrees = [
+    vec![
         (
             "plugin.json".to_string(),
             json!({ "name": "meteo", "version": version, "license": licence,
@@ -49,7 +53,10 @@ fn paquet_de(version: &str, licence: &str, html: &str, manifeste: Value) -> Vec<
         ),
         (p("fichiers/js/app.js"), JS.into()),
         ("assets/icon.png".into(), "png".into()),
-    ];
+    ]
+}
+
+fn zipper(entrees: &[(String, String)]) -> Vec<u8> {
     let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (nom, t) in entrees {
         z.start_file(nom, SimpleFileOptions::default()).unwrap();
@@ -782,4 +789,88 @@ async fn a_new_version_says_it_replaces_the_old_one() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("la mise à jour n'est pas venue");
+}
+
+#[tokio::test]
+async fn a_plugin_gives_its_tools_to_agents_in_their_container() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    let mut c = e.join("Maître").await;
+    let mcp = json!({ "mcpServers": {
+        "radar": { "command": "./outils/radar", "args": ["${PLUGIN_ROOT}/d"] },
+        "ciel": { "command": "uvx" },
+        "loin": { "url": "https://a.fr/mcp" },
+    } });
+    let mut entrees = contenu("1.0.0", "MIT", "<p>ciel</p>", json!({}));
+    entrees.push(("mcp.json".into(), mcp.to_string()));
+    entrees.push(("outils/radar".into(), "#!/bin/sh".into()));
+    let (_, v) = e.examiner(zipper(&entrees)).await;
+    let fiche = &v["plugin"];
+    assert_eq!(fiche["serveurs"], json!(["ciel", "radar"]));
+    assert!(fiche["remarques"].to_string().contains("« loin »"), "{v}");
+    let empreinte = fiche["empreinte"].as_str().unwrap();
+    let corps = json!({ "empreinte": empreinte });
+    e.plug(Method::POST, "/api/plugins/installer", corps).await;
+
+    let mut session = async |texte: &str| {
+        c.say(texte).await;
+        c.expect("réponse", is_message("Assistant", "done")).await;
+        let s = e.sessions().pop().unwrap()["mcpServers"].clone();
+        let run = e.engine_calls_starting("podman run").pop().unwrap();
+        (s.as_array().unwrap()[1..].to_vec(), run)
+    };
+    let noms = |l: &[Value]| -> Vec<String> {
+        l.iter()
+            .map(|s| s["name"].as_str().unwrap().into())
+            .collect()
+    };
+    // Installé, mais éteint : rien.
+    let (recus, run) = session("un").await;
+    assert!(recus.is_empty() && !run.contains("/plugins/"), "{run}");
+
+    let regler = format!("/api/projects/{}/plugins/meteo", e.project);
+    e.plug(Method::PUT, &regler, json!({ "allume": true }))
+        .await;
+    let (recus, run) = session("deux").await;
+    assert_eq!(noms(&recus), ["ciel", "radar"]);
+    assert_eq!(recus[1]["command"], "sh");
+    assert_eq!(
+        recus[1]["args"].as_array().unwrap()[2..],
+        [
+            "/plugins/meteo",
+            "/plugins/meteo/outils/radar",
+            "/plugins/meteo/d"
+        ]
+    );
+    let montage = format!(".plugins/meteo/{empreinte}/contenu:/plugins/meteo:ro");
+    assert_eq!(run.matches(&montage).count(), 1, "{run}");
+
+    // Un serveur de l'humain qui porte le même nom l'emporte ; un agent peut n'en vouloir aucun.
+    let sien = json!({ "name": "Radar", "kind": "command", "command": "radar", "args": [], "env": [], "everyone": true });
+    let regle = |mcp: Value| {
+        let mut a1 = agent("a1", "Assistant");
+        a1["mcp"] = mcp;
+        json!({ "agents": [a1, agent("a2", "Critique")], "mcpServers": [sien.clone()] })
+    };
+    assert_eq!(e.put_project(regle(json!(null))).await.status(), 200);
+    let (recus, _) = session("trois").await;
+    assert_eq!(recus[1]["command"], "radar");
+    assert_eq!(e.put_project(regle(json!(["radar"]))).await.status(), 200);
+    let (recus, run) = session("quatre").await;
+    assert_eq!(noms(&recus), ["Radar"]);
+    assert!(!run.contains("/plugins/"), "{run}");
+}
+
+#[tokio::test]
+async fn a_plugin_runs_nothing_on_the_human_s_computer() {
+    let e = env(two_agents()).await;
+    let mut entrees = contenu("1.0.0", "MIT", "<p>ciel</p>", json!({}));
+    let mcp = json!({ "mcpServers": { "ciel": { "command": "uvx" } } });
+    entrees.push(("mcp.json".into(), mcp.to_string()));
+    let (_, v) = e.examiner(zipper(&entrees)).await;
+    let corps = json!({ "empreinte": v["plugin"]["empreinte"], "projet": e.project });
+    e.plug(Method::POST, "/api/plugins/installer", corps).await;
+    let mut c = e.join("Maître").await;
+    c.say("un").await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+    assert!(!e.sessions()[0]["mcpServers"].to_string().contains("ciel"));
 }

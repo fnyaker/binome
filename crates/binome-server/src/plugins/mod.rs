@@ -5,6 +5,7 @@ pub(crate) mod catalogue;
 pub(crate) mod depot;
 pub(crate) mod maj;
 pub(crate) mod paquet;
+pub(crate) mod serveurs;
 
 use std::io::{BufReader, Write};
 use std::path::PathBuf;

@@ -13,6 +13,7 @@ use binome_core::modeles::{Modele, Sorte, identifiant};
 use binome_core::plugins::{PART, est_nom};
 use binome_flux::Flux;
 use binome_store::roles::{self, Role};
+use binome_store::serveurs_mcp::ServeurMcp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -24,7 +25,7 @@ const MAX_TEXTE: u64 = 2 << 20;
 /// Une ligne de la fiche.
 const MAX_LIGNE: usize = 500;
 /// Modèles, flux ou rôles.
-const MAX_ELEMENTS: usize = 200;
+pub(super) const MAX_ELEMENTS: usize = 200;
 const MAX_OUVRE: usize = 50;
 /// Tient la place d'un fichier que l'humain choisira.
 const AU_CHOIX: &str = "le-fichier-choisi";
@@ -183,7 +184,7 @@ fn noms(dossier: &Path, sous: &str) -> Vec<String> {
     out
 }
 
-fn borner(t: &str) -> String {
+pub(super) fn borner(t: &str) -> String {
     t.trim()
         .chars()
         .filter(|c| !c.is_control())
@@ -527,15 +528,13 @@ fn droits_du_modele(m: &Modele) -> Result<Vec<String>, String> {
         .collect())
 }
 
-/// Les serveurs d'un `mcp.json`, par leur nom.
-fn serveurs(v: Option<Value>) -> Vec<String> {
-    let v = v.unwrap_or_default();
-    let tous = v["mcpServers"].as_object().or(v["servers"].as_object());
-    tous.into_iter()
-        .flat_map(Map::keys)
-        .take(MAX_ELEMENTS)
-        .map(|n| borner(n))
-        .collect()
+/// Les serveurs MCP d'un paquet, et pourquoi d'autres sont laissés de côté.
+pub(super) fn serveurs(
+    dossier: &Path,
+    nom: &str,
+) -> Result<(Vec<ServeurMcp>, Vec<String>), String> {
+    let v = lire_json(dossier, "mcp.json")?.unwrap_or_default();
+    Ok(super::serveurs::lire(&v, dossier, nom))
 }
 
 /// Lit et vérifie un paquet entier.
@@ -584,10 +583,12 @@ pub(crate) fn lire(dossier: &Path, binome: &str, adresse: Option<String>) -> Res
         .take(MAX_ELEMENTS)
         .map(|n| borner(&n))
         .collect();
-    f.serveurs = serveurs(lire_json(dossier, "mcp.json")?);
-    if !f.methodes.is_empty() || !f.serveurs.is_empty() {
+    let (siens, refus) = serveurs(dossier, &f.nom)?;
+    f.serveurs = siens.into_iter().map(|s| s.name).collect();
+    f.remarques.extend(refus);
+    if !f.methodes.is_empty() {
         f.remarques
-            .push("Ses méthodes et ses serveurs MCP ne sont pas encore donnés aux agents.".into());
+            .push("Ses méthodes ne sont pas encore données aux agents.".into());
     }
     if a("hooks.json") {
         f.remarques
@@ -741,7 +742,10 @@ pub(crate) mod tests {
         let b = Banc::new();
         b.ecrire("skills/ciel/SKILL.md", "# Ciel")
             .ecrire("skills/vide/autre.md", "")
-            .ecrire("mcp.json", json!({ "mcpServers": { "radar": {} } }))
+            .ecrire(
+                "mcp.json",
+                json!({ "mcpServers": { "radar": { "command": "uvx" }, "loin": {} } }),
+            )
             .ecrire("hooks.json", "{}")
             .ecrire("assets/icon.png", "x");
         let f = b
@@ -760,14 +764,18 @@ pub(crate) mod tests {
             [
                 "Clé inconnue de plugin.json, ignorée : « surprise ».",
                 "Ce Binome ne connaît pas encore « types » : ignoré.",
-                "Ses méthodes et ses serveurs MCP ne sont pas encore donnés aux agents.",
+                "Serveur MCP « loin » laissé de côté : il n'a pas de commande.",
+                "Ses méthodes ne sont pas encore données aux agents.",
                 "hooks.json est ignoré : Binome ne lance rien au nom d'un plugin.",
             ]
         );
         let b = Banc::new();
-        b.ecrire("mcp.json", json!({ "servers": { "radar": {} } }));
+        b.ecrire(
+            "mcp.json",
+            json!({ "servers": { "radar": { "command": "a" } } }),
+        );
         let f = b.lire().unwrap();
-        assert_eq!((f.serveurs.len(), f.remarques.len()), (1, 1));
+        assert_eq!((f.serveurs.len(), f.remarques.len()), (1, 0));
     }
 
     #[test]

@@ -2,10 +2,14 @@
 //! lancement de sa session : descriptions ACP, ports du PC et hôtes à ouvrir
 //! dans un conteneur filtré. Voir `docs/serveurs-mcp.md`.
 
+use std::path::PathBuf;
+
 use binome_agents::container::fnv1a;
 use binome_store::serveurs_mcp::{ServeurMcp, effectifs, pour_agent};
 use binome_store::{ProjectAgent, ProjectInfo, Settings};
 use serde_json::Value;
+
+use crate::plugins::serveurs::{DuPlugin, racine};
 
 /// Ce qu'un agent reçoit.
 #[derive(Debug, Default)]
@@ -15,6 +19,8 @@ pub(super) struct Externes {
     pub(super) noms: Vec<String>,
     pub(super) ports: Vec<u16>,
     pub(super) hotes: Vec<String>,
+    /// Les plugins dont il reçoit des outils : leur dossier, et où le monter.
+    pub(super) plugins: Vec<(PathBuf, String)>,
     /// Les serveurs écartés : leur nom, et pourquoi.
     pub(super) ecartes: Vec<(String, String)>,
 }
@@ -27,11 +33,21 @@ impl Externes {
         project: &ProjectInfo,
         agent: &ProjectAgent,
         valeurs: &[(String, String)],
+        plugins: &[DuPlugin],
     ) -> Self {
-        let tous = effectifs(&settings.mcp_servers, &project.mcp_servers);
+        let siens = effectifs(&settings.mcp_servers, &project.mcp_servers);
+        let donnes: Vec<_> = plugins.iter().map(|p| p.serveur.clone()).collect();
+        // Celui de l'humain l'emporte sur celui d'un plugin du même nom.
+        let tous = effectifs(&donnes, &siens);
         let mut sortie = Self::default();
         for serveur in pour_agent(tous, agent.mcp.as_deref()) {
             sortie.ajouter(&serveur, valeurs);
+            if let Some(p) = plugins.iter().find(|p| p.serveur == serveur) {
+                let montage = (p.contenu.clone(), racine(&p.plugin));
+                if !sortie.plugins.contains(&montage) {
+                    sortie.plugins.push(montage);
+                }
+            }
         }
         sortie
     }
@@ -57,7 +73,7 @@ impl Externes {
 
     /// L'empreinte de ce que la session a reçu : un changement la relance.
     pub(super) fn empreinte(&self) -> u64 {
-        fnv1a(format!("{:?}{:?}", self.descriptions, self.ports).as_bytes())
+        fnv1a(format!("{:?}{:?}{:?}", self.descriptions, self.ports, self.plugins).as_bytes())
     }
 }
 

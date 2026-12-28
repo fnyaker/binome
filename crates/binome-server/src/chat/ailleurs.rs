@@ -33,7 +33,7 @@ const LOT_FOYER: u64 = 131_072;
 const MEMOIRE_MIN_MO: u64 = 1024;
 
 /// Pourquoi cet agent ne peut travailler qu'au serveur.
-fn empechement(plan: &ContainerPlan, place: &Place) -> Option<String> {
+fn empechement(plan: &ContainerPlan, place: &Place, externes: &Externes) -> Option<String> {
     if plan.recipe.login.is_none() {
         return Some(format!(
             "{} garde une connexion entière, que Binome n'envoie pas à un autre ordinateur",
@@ -46,6 +46,8 @@ fn empechement(plan: &ContainerPlan, place: &Place) -> Option<String> {
         "sa copie de travail est sur le serveur"
     } else if place.folders.iter().any(|c| c.problem.is_none()) {
         "ses dossiers supplémentaires sont sur le serveur"
+    } else if !externes.plugins.is_empty() {
+        "les outils de ses plugins sont sur le serveur"
     } else {
         return None;
     };
@@ -54,8 +56,12 @@ fn empechement(plan: &ContainerPlan, place: &Place) -> Option<String> {
 
 /// Où cet agent peut aller. Un choix libre se rabat sur le serveur ; un PC
 /// demandé et impossible se dit.
-pub(super) fn choix(plan: &ContainerPlan, place: &Place) -> Result<Choix, String> {
-    match empechement(plan, place) {
+pub(super) fn choix(
+    plan: &ContainerPlan,
+    place: &Place,
+    externes: &Externes,
+) -> Result<Choix, String> {
+    match empechement(plan, place, externes) {
         None => Ok(plan.machine.clone()),
         Some(raison) => au_serveur(&plan.machine, &raison),
     }
