@@ -564,6 +564,7 @@ mod tests {
         let (poste, _) = Poste::nouveau(&carte);
         let tenu = || poste.dedans.lock().unwrap().usage.is_some();
         let entree = poste.arriver(&room);
+        assert_ne!(poste.arriver(&room).page, entree.page);
         let dire = |m: VersBureau| poste.de_la_page(&room, entree.page, &m.en_octets());
         let regarder = || VersBureau::Regarder {
             codecs: vec![binome_hublot::messages::Codec::H264],
