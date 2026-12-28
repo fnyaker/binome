@@ -234,12 +234,7 @@ impl Chat {
             project_dir: &projet,
             home: &home,
             workdir: "/donnees",
-            env: [
-                format!("BINOME_CARTE={MONTAGE}"),
-                "PYTHONUNBUFFERED=1".into(),
-                "PYTHONDONTWRITEBYTECODE=1".into(),
-            ]
-            .into(),
+            env: variables(b),
             program: programme(b),
         };
         let montages = [
@@ -280,6 +275,23 @@ fn prise(chez: &Chez) -> std::io::Result<DossierDePrise> {
         dossier,
         _tenu: tenu,
     })
+}
+
+fn variables(b: &Backend) -> Vec<String> {
+    let mut v = vec![format!("BINOME_CARTE={MONTAGE}")];
+    if b.a_son_code() {
+        // Dans l'image de Binome : ce qui s'affiche se lit aussitôt, et Node ne
+        // parle pas du proxy à chaque lancement.
+        v.extend(
+            [
+                "PYTHONUNBUFFERED=1",
+                "PYTHONDONTWRITEBYTECODE=1",
+                "NODE_OPTIONS=--disable-warning=UNDICI-EHPA",
+            ]
+            .map(String::from),
+        );
+    }
+    v
 }
 
 fn programme(b: &Backend) -> Vec<String> {
@@ -329,6 +341,10 @@ mod tests {
         );
         assert_eq!(dit(json!({ "image": "a", "commande": ["b", "c"] })), "b c");
         assert_eq!(dit(json!({ "image": "a" })), "");
+        let vars = |v| variables(&Backend::lire(&v).unwrap());
+        assert_eq!(vars(json!({ "image": "a" })), ["BINOME_CARTE=/run/carte"]);
+        let nos = vars(json!({ "langage": "python" }));
+        assert_eq!((nos.len(), &*nos[0]), (4, "BINOME_CARTE=/run/carte"));
     }
 
     #[test]
