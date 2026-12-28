@@ -83,6 +83,8 @@ jobs:
         run: npm run check
       - working-directory: web
         run: npm test
+      - name: Paquets ArtCraft (logique de la carte, emballage)
+        run: node --test plugins/artcraft/tests/*.test.mjs
       # Les résultats de l'envoi précédent de la même PR : Stryker ne reteste que
       # les mutants dont le code ou le test qui les tuait a changé.
       - if: github.event_name == 'pull_request'
