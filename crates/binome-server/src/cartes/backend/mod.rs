@@ -432,6 +432,7 @@ impl Room {
     /// Le code ou le manifeste d'une carte a changé.
     pub(crate) fn backend_change(&self, carte: &str, c: &Carte) {
         self.noter_effacee(carte, false);
+        self.noter_les_permanents();
         self.backends.suspendus.lock().unwrap().remove(carte);
         if let Some(v) = self.backends.vivant(carte) {
             if v.etat().phase.bloquee() {
@@ -444,7 +445,6 @@ impl Room {
             }
         }
         let vie = c.manifeste.backend.as_ref().map(|b| b.vie);
-        self.noter_les_permanents();
         if matches!(vie, Some(Vie::Ouverte | Vie::Toujours)) {
             self.backend_vu(carte);
         } else if vie.is_some() {
@@ -459,6 +459,7 @@ impl Room {
             v.arreter();
         }
         self.noter_effacee(carte, true);
+        self.noter_les_permanents();
     }
 
     fn noter_effacee(&self, carte: &str, oui: bool) {
