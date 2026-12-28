@@ -151,7 +151,7 @@ export function fusionDe(d: Detail): Fusion {
   return { ton: "bien", texte: `Prête à rejoindre « ${d.vers} ».`, possible: true };
 }
 
-const VITE_MS = 4000;
+const VITE_MS = 8000;
 const TESTS_MS = 20_000;
 const CALME_MS = 60_000;
 /** Dans combien de temps relire : vite quand quelque chose est en cours. */

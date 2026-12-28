@@ -13,7 +13,6 @@ import { type Demande, type Detail, type EtatGithub, type Relecture, adresseJeto
 import { type DepotGithub, githubApi } from "../githubApi";
 import { compter } from "../mots";
 import { ilYA } from "../quand";
-import { Choix } from "./Champs";
 import CodeDemande from "./CodeDemande";
 import { Echec } from "./CodeDifference";
 import type { ContexteCode } from "./CodeVue";
@@ -429,7 +428,16 @@ function Neuve(props: { ctx: ContexteCode; git: EtatGit | null }) {
             <p class="gh-trajet mono">
               <span>{branche() || "(aucune branche)"}</span>
               <Icone nom="avancer" taille={14} />
-              <Choix label="Branche qui reçoit" valeur={vers()} options={l().map((b) => ({ valeur: b, libelle: b }))} onChange={setVers} />
+              {/* Pas `Choix` : il met une majuscule, qu'un nom de branche n'a pas. */}
+              <select class="mono" aria-label="Branche qui reçoit" onChange={(e) => setVers(e.currentTarget.value)}>
+                <For each={l()}>
+                  {(b) => (
+                    <option value={b} selected={b === vers()}>
+                      {b}
+                    </option>
+                  )}
+                </For>
+              </select>
             </p>
             <Show
               when={branche() && !surPlace()}

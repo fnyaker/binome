@@ -137,7 +137,7 @@ it("se relit plus vite quand quelque chose est en cours", () => {
   expect(delai(null)).toBe(60_000);
   expect(delai(demande())).toBe(60_000);
   expect(delai(demande({ tests: [test("reussi"), test("attente")] }))).toBe(20_000);
-  expect(delai(demande({ fusion: "unknown" }))).toBe(4000);
+  expect(delai(demande({ fusion: "unknown" }))).toBe(8000);
   expect(delai(demande({ etat: "fermee", fusion: "unknown", tests: [test("attente")] }))).toBe(60_000);
 });
 
