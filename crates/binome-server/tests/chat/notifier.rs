@@ -813,6 +813,11 @@ async fn an_observation_can_open_a_thread() {
             "- {obs} : la note {id} « Texte modifié », par Assistant (toi) → fil pour « Relecteur », délai 0,2 s, consigne : « Relis la note. »"
         )
     );
+    // Ce fil-là est au repos : une autre modification en ouvre un nouveau.
+    h.retype(&e, &id, "Texte encore modifié").await;
+    let autre = h.c.expect("fil", |v| v["type"] == "channel").await["channel"].clone();
+    assert_ne!(autre["id"], fil["id"]);
+    e.quiet().await;
     // Celui qui devait y travailler n'est plus là : on le dit.
     e.set_agents(vec![agent("a1", "Assistant")]).await;
     h.retype(&e, &id, "Encore").await;

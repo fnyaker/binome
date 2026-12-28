@@ -416,18 +416,12 @@ async fn a_flow_stops_waiting_for_an_agent_stopped_or_removed() {
         json!({}),
         vec![demande("Dit", "Critique", "sois lent")],
     ));
-    c.say("dis:pret").await;
-    c.expect("prêt", is_message("Assistant", "done")).await;
     for retirer in [false, true] {
         let x = e.lancer(&f, json!({})).await;
         c.expect("premier point", |v| v["type"] == "chunk").await;
         if retirer {
             e.set_agents(vec![agent("a1", "Assistant")]).await;
         } else {
-            // En arrêter un autre n'y change rien.
-            c.send(json!({ "type": "stop", "agentId": "a1" })).await;
-            tokio::time::sleep(Duration::from_millis(200)).await;
-            assert_eq!(e.recit(&x).await["etat"], "en-cours");
             c.send(json!({ "type": "stop", "agentId": "a2" })).await;
         }
         let r = e.fini(&x).await;
@@ -435,6 +429,45 @@ async fn a_flow_stops_waiting_for_an_agent_stopped_or_removed() {
         c.expect("annulé", is_message("Critique", "cancelled"))
             .await;
     }
+}
+
+#[tokio::test]
+async fn a_flow_keeps_its_place_when_another_agent_stops_or_leaves() {
+    let mut agents = vec![
+        agent("a1", "Assistant"),
+        agent("a2", "Critique"),
+        agent("a3", "Relecteur"),
+    ];
+    agents[1]["maxInstances"] = json!(1);
+    let e = env(agents.clone()).await;
+    let mut c = e.join("Maître").await;
+    c.say("@Assistant @Relecteur dis:prêt").await;
+    e.quiet().await;
+    c.say("@Critique sois lent").await;
+    c.expect("il travaille", |v| v["type"] == "chunk").await;
+    // Critique est pris : la demande du flux attend dans sa file.
+    let f = e.flux(suite(
+        "Question",
+        json!({}),
+        vec![demande("Dit", "Critique", "dis:fini")],
+    ));
+    let x = e.lancer(&f, json!({})).await;
+    e.wait_history("il attend", |h| {
+        h["agents"].as_array().unwrap().iter().any(|a| {
+            a["detail"]
+                .as_str()
+                .is_some_and(|d| d.starts_with("En attente"))
+        })
+    })
+    .await;
+    c.send(json!({ "type": "stop", "agentId": "a1" })).await;
+    agents.pop();
+    e.set_agents(agents).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(e.recit(&x).await["etat"], "en-cours");
+    c.send(json!({ "type": "stop", "agentId": "a2", "thread": "fil" }))
+        .await;
+    assert_eq!(e.fini(&x).await["sortie"], "fini");
 }
 
 #[tokio::test]
