@@ -355,3 +355,13 @@ fn a_lost_record_leaves_nothing_in_the_next_versions() {
     let lue = l.s.lire("a").unwrap();
     assert!(lue.connue && lue.fichiers.is_empty(), "{:?}", lue.fichiers);
 }
+
+#[test]
+fn files_are_sorted_whatever_the_disk_gives() {
+    let mut c: super::source::Contenu = ["b", "a-b", "a/z", "a/b"]
+        .map(|n| (n.to_string(), Vec::new()))
+        .to_vec();
+    super::source::trier(&mut c);
+    let noms: Vec<&str> = c.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(noms, ["a/b", "a/z", "a-b", "b"]);
+}

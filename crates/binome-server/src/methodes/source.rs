@@ -138,7 +138,7 @@ pub(crate) struct Source {
 }
 
 /// Les fichiers d'un dossier de méthode, triés, avec leur contenu.
-type Contenu = Vec<(String, Vec<u8>)>;
+pub(super) type Contenu = Vec<(String, Vec<u8>)>;
 
 fn empreinte(contenu: &Contenu) -> String {
     let mut h = Sha256::new();
@@ -584,6 +584,6 @@ impl Source {
 }
 
 /// Le même ordre partout : l'empreinte en dépend.
-fn trier(contenu: &mut Contenu) {
+pub(super) fn trier(contenu: &mut Contenu) {
     contenu.sort_by(|a, b| a.0.split('/').cmp(b.0.split('/')));
 }
