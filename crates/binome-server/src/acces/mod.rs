@@ -471,6 +471,7 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
                     "/api/secrets",
                     // Les clés des modèles d'images, et leur essai.
                     "/api/images",
+                    "/api/github",
                     "/api/sauvegardes",
                     "/api/mises-a-jour",
                     "/api/voix/modeles",
@@ -1057,6 +1058,7 @@ mod tests {
             (&put, "/api/settings"),
             (&put, "/api/projects/{id}/settings"),
             (&put, "/api/secrets"),
+            (&post, "/api/github/connexion"),
             (&del, "/api/secrets"),
             (&put, "/api/images/modeles/{modele}/cle"),
             (&del, "/api/images/modeles/{modele}/cle"),
@@ -1097,6 +1099,10 @@ mod tests {
             (&get, "/api/secrets"),
             (&get, "/api/images/modeles"),
             (&post, "/api/projects/{id}/images/modifier"),
+            (
+                &post,
+                "/api/projects/{id}/code/github/{proprietaire}/{nom}/demandes/{n}/fusionner",
+            ),
             (&get, "/api/projects/{id}/flux/{flux}/adresse"),
             (&post, "/api/projects/{id}/flux/{flux}/lancer"),
             (&get, "/api/moi"),

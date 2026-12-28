@@ -91,7 +91,7 @@ test("sur téléphone : la copie, puis le fichier, puis retour", async ({ browse
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("tab", { name: "Cartes" }).click();
   await page.locator(".liste-cartes button").first().click();
-  await expect(page.getByRole("tab", { name: /Git/ })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("tab", { name: "Git", exact: true })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("button", { name: "Suivre" })).toBeInViewport({ ratio: 1 });
   await capture(page, "copies-telephone");
   await page.locator(".code-ligne.sous", { hasText: "a.txt" }).click();

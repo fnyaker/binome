@@ -288,3 +288,80 @@ button.lien-fichier:hover { background: none; color: var(--accent-ink); text-dec
   /* Les lignes de code gardent leur hauteur : le numéro n'est qu'un raccourci. */
   .code button.diff-num { min-width: 0 !important; min-height: 0 !important; }
 }
+
+/* ---- Les demandes de fusion de GitHub (§ 7) ---- */
+.gh-tete, .gh-retour { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); padding: var(--space-8) var(--space-12); }
+.gh-tete .segments { flex-wrap: nowrap; }
+.gh-lien { display: inline-flex; align-items: center; gap: var(--space-4); min-height: 26px; color: var(--text-dim); }
+.gh-compte { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-8); padding: var(--space-16) var(--space-12) 0; }
+.gh-compte > span { min-width: 0; overflow-wrap: anywhere; }
+.gh-ici { color: var(--accent-ink); }
+.gh-etat[data-etat="Ouverte"] { color: var(--success); }
+.gh-etat[data-etat="Fusionnée"] { color: var(--accent-ink); }
+.gh-relier form { display: grid; gap: var(--space-8); width: 100%; max-width: 34ch; text-align: start; }
+.code h4.gh-titre { margin: 0; font-size: var(--size-15); line-height: 1.35; overflow-wrap: anywhere; }
+.gh-demande-tete { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-4) var(--space-8); padding: 0 var(--space-12) var(--space-12); }
+.gh-demande-tete > p { grid-column: 1 / -1; }
+.gh-trajet { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
+.gh-trajet > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-trajet > .icone { flex: none; color: var(--text-dim); }
+.gh-trajet select { min-width: 0; min-height: 30px; font-size: var(--size-12); }
+.gh-fusion, .gh-correction { display: grid; justify-items: start; gap: var(--space-8); margin: 0 var(--space-12) var(--space-12); padding: var(--space-8) var(--space-12); border: 1px solid var(--line-strong); border-left: 3px solid var(--line-strong); border-radius: var(--radius-field); }
+.gh-fusion[data-ton="bien"] { border-left-color: var(--success); }
+.gh-fusion[data-ton="attention"], .gh-correction { border-left-color: var(--warning); }
+.gh-fusion[data-ton="mal"] { border-left-color: var(--danger); }
+.gh-fusion > button { gap: var(--space-8); min-height: 32px; }
+.gh-attention { padding-left: var(--space-8); border-left: 3px solid var(--warning); }
+.gh-section { border-top: 1px solid var(--line); padding-bottom: var(--space-4); }
+.code button.gh-section-tete { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-8); width: 100%; min-height: 36px; padding: 0 var(--space-12); border: 0; border-radius: 0; background: none; font-size: var(--size-13); font-weight: 400; text-align: left; }
+.code button.gh-section-tete:hover { background: var(--hover); }
+.gh-section-tete > strong { flex: none; font-weight: 600; }
+.gh-ton { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); }
+.gh-ton[data-ton="bien"] { color: var(--success); }
+.gh-ton[data-ton="attention"] { color: var(--warning); }
+.gh-ton[data-ton="mal"] { color: var(--danger); }
+.gh-note { padding: var(--space-4) var(--space-12) var(--space-8) var(--space-24); color: var(--text-dim); overflow-wrap: anywhere; }
+.gh-section a.code-ligne { color: inherit; text-decoration: none; }
+.code-ligne.fixe { cursor: default; }
+.code-ligne.fixe:hover { background: none; }
+.gh-issue { flex: none; display: inline-flex; color: var(--text-dim); }
+.gh-issue[data-issue="reussi"] { color: var(--success); }
+.gh-issue[data-issue="echoue"] { color: var(--danger); }
+.gh-issue[data-issue="attente"] { color: var(--warning); }
+.gh-lu { flex: none; display: inline-flex; color: var(--text-dim); }
+.code-ligne.lue .code-nom { color: var(--text-dim); }
+.gh-texte { font-size: var(--size-13); user-select: text; }
+.gh-section > .gh-texte { padding: 0 var(--space-12) var(--space-8) var(--space-24); }
+.gh-mot { display: grid; gap: var(--space-4); padding: var(--space-4) 0; }
+.gh-section > .gh-mot { padding: var(--space-4) var(--space-12) var(--space-8) var(--space-24); }
+.gh-mot[data-avis="approuve"] .gh-avis { color: var(--success); }
+.gh-mot[data-avis="changements"] .gh-avis { color: var(--danger); }
+.gh-fil { display: grid; gap: var(--space-4); padding: var(--space-8) var(--space-12); border-left: 3px solid var(--line-strong); background: var(--surface-1); font-family: var(--font-ui); }
+.gh-section > .gh-fil { margin: 0 var(--space-12) var(--space-8) var(--space-24); }
+.gh-fil.attente { border-left-color: var(--accent-ink); }
+.gh-fil.regle { color: var(--text-dim); }
+.gh-fil-tete { display: flex; align-items: center; gap: var(--space-8); min-height: 26px; }
+.gh-fil-tete > :last-child:not(:first-child) { margin-left: auto; }
+.code .gh-ecrit { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.gh-gestes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.gh-gestes select { min-height: 28px; padding-block: 0; font-size: var(--size-12); }
+.gh-sous { display: grid; gap: var(--space-4); padding: var(--space-4) var(--space-12) var(--space-8); border-block: 1px solid var(--line); background: var(--surface-2); font-size: var(--size-13); line-height: 1.5; white-space: normal; }
+.gh-commenter { flex: 1; min-width: 0; display: grid; gap: var(--space-4); padding: var(--space-4) 0; }
+.gh-relecture { display: grid; gap: var(--space-8); padding: var(--space-12); border-top: 1px solid var(--line); }
+.gh-relecture h5 { margin: 0; font-size: var(--size-13); font-weight: 600; }
+.gh-fin { padding: 0 var(--space-12); }
+.gh-neuve { display: grid; gap: var(--space-12); padding: var(--space-12); }
+.gh-neuve > label:not(.git-portee) { display: grid; gap: var(--space-4); color: var(--text-dim); }
+.gh-neuve input:not([type="checkbox"]) { width: 100%; font-size: var(--size-13); }
+.gh-modal { display: grid; gap: var(--space-16); }
+.gh-modal p { margin: 0; overflow-wrap: anywhere; }
+.gh-modal fieldset { display: grid; gap: var(--space-8); margin: 0; padding: 0; border: 0; }
+.gh-modal label { display: flex; align-items: baseline; gap: var(--space-8); min-height: 32px; cursor: pointer; }
+.gh-modal label > input { flex: none; }
+.gh-modal label > span > .small { display: block; }
+.code-journal { flex: 1; min-height: 0; overflow: auto; padding: var(--space-12); background: var(--ground); font-size: var(--size-12); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; overscroll-behavior: contain; }
+@container code (max-width: 440px) {
+  /* Cinq onglets : « Suivre » y tient par son icône. */
+  .code-suivre-mot { display: none; }
+  .code-haut .code-suivre { padding: 0 var(--space-8); }
+}

@@ -497,6 +497,10 @@ projets) et des Réglages du projet (tous ses agents, ou certains) :
   restauré depuis une sauvegarde) est gardée. Une sauvegarde restaurée après
   l'effacement a les noms, plus les valeurs.
 
+**Services reliés.** L'accès de Binome lui-même à un service (GitHub, [code.md](code.md) § 7) va dans le
+même coffre, sous `connexion/<service>`. Il n'est donné à aucun agent, aucune route ne le rend, et le
+journal technique l'efface. Le relier ou le délier d'un appareil distant demande le droit de changer les réglages.
+
 ## 8. Journal d'audit
 
 Table `audit` du `journal.sqlite` du projet : chaque entrée a une date, un
