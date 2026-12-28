@@ -4,7 +4,7 @@
 //! a fait la demande.
 
 use axum::extract::{Path, Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::{StatusCode, Uri, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router};
@@ -192,22 +192,11 @@ async fn coller(
             "Ce n'est pas l'adresse de la page de retour : copie-la en entier, de http:// jusqu'au bout.".into(),
         )
     };
-    let u = url::Url::parse(c.adresse.trim()).map_err(|_| illisible())?;
+    let u: Uri = c.adresse.trim().parse().map_err(|_| illisible())?;
     if u.path() != RETOUR {
         return Err(illisible());
     }
-    let mut r = Reponse::default();
-    for (cle, valeur) in u.query_pairs() {
-        let valeur = Some(valeur.into_owned());
-        match cle.as_ref() {
-            "state" => r.state = valeur.unwrap_or_default(),
-            "code" => r.code = valeur,
-            "iss" => r.iss = valeur,
-            "error" => r.error = valeur,
-            "error_description" => r.error_description = valeur,
-            _ => {}
-        }
-    }
+    let Query(r) = Query::try_from_uri(&u).map_err(|_| illisible())?;
     s.conclure(r).await.map_err(ApiError::Conflict)?;
     s.vue_services(de).await
 }

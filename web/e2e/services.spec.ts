@@ -71,6 +71,8 @@ test.afterAll(() => void serveur.close());
 
 test("un service se relie sur sa page, se donne à un agent, puis se délie", async ({ page, context }, info) => {
   await page.request.delete("/api/services/suivi", { headers: entetes });
+  const avant = await (await page.request.get("/api/settings", { headers: entetes })).json();
+  expect((await page.request.put("/api/settings", { headers: entetes, data: { ...avant, defaultHarness: "opencode" } })).ok()).toBeTruthy();
   await page.goto("/#token=e2e");
   const section = (await reglages(page, "Services reliés")).locator("section.services");
   await expect(section.locator("[data-service=google]")).toContainText("Ton mail, ton agenda et tes fichiers.");
@@ -83,7 +85,7 @@ test("un service se relie sur sa page, se donne à un agent, puis se délie", as
   await formulaire.getByLabel("Adresse", { exact: true }).fill(`${base}/rien`);
   // Une adresse qui ne va pas : l'onglet se referme et la raison se lit.
   await formulaire.getByRole("button", { name: "Continuer" }).click();
-  await expect(formulaire.getByRole("alert")).toBeVisible();
+  await expect(formulaire.getByRole("alert")).toContainText("vérifie son chemin");
   await expect.poll(() => context.pages().length).toBe(1);
 
   await formulaire.getByLabel("Adresse", { exact: true }).fill(`${base}/mcp`);

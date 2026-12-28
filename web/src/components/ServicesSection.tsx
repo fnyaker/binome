@@ -121,6 +121,7 @@ export default function ServicesSection(props: {
           </button>
         </form>
       </Show>
+      <Erreur />
       <div class="service-gestes">
         <Show when={pages()[p.s.id]}>
           {(page) => (
@@ -225,9 +226,9 @@ export default function ServicesSection(props: {
       <Show
         when={identifiantRequis(p.s)}
         fallback={
-          <Show when={!p.s || p.s.id === "google"}>
+          <Show when={!p.s?.livre || p.s.id === "google"}>
             <details class="service-identifiant">
-              <summary>{p.s ? "Changer d'identifiant Google" : "Le service demande un identifiant"}</summary>
+              <summary>{p.s?.id === "google" ? "Changer d'identifiant Google" : "Le service demande un identifiant"}</summary>
               <Identifiant d={p.d} s={p.s} />
             </details>
           </Show>
@@ -310,7 +311,7 @@ export default function ServicesSection(props: {
       <Groupe
         cle="Services reliés"
         titre="Tes comptes"
-        aide="Tu te connectes sur la page du service, sans rien copier. Les agents passent par Binome et ne voient jamais l'accès."
+        aide="Tu te connectes sur la page du service, sans jeton à copier. Les agents passent par Binome et ne voient jamais l'accès."
       >
         <Show when={lu()} fallback={<p class="liste-vide">{lus.error ? errorText(lus.error) : "Chargement…"}</p>}>
           <ul class="machines-liste">
@@ -320,7 +321,9 @@ export default function ServicesSection(props: {
           <Show when={saisie() === null}>
             <div class="groupe-pied">
               <Show when={fait()}>{(t) => <p role="status">{t()}</p>}</Show>
-              <Erreur />
+              <Show when={!attend()}>
+                <Erreur />
+              </Show>
               <button onClick={() => ouvrir(saisieNeuve())}>
                 <Icone nom="plus" taille={16} />
                 Relier un autre service

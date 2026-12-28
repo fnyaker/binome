@@ -751,6 +751,12 @@ async fn un_autre_service_se_relie_par_son_adresse_et_s_oublie() {
         ("Suivi!", voulu.clone(), 400, "minuscules"),
         (
             "suivi",
+            json!({ "adresse": format!("{}/rien", f.url) }),
+            409,
+            "vérifie son chemin",
+        ),
+        (
+            "suivi",
             json!({ "adresse": "http://exemple.invalid" }),
             409,
             "https://",

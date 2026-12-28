@@ -12,6 +12,7 @@
 .service-attente { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-12); font-size: var(--size-14); }
 .service-attente p { margin: 0; }
 .service-gestes, .service-coller { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-8); }
+.service-gestes { align-items: center; }
 .service-coller label { display: grid; gap: var(--space-8); flex: 1 1 240px; min-width: 0; }
 .service-coller input { width: 100%; min-width: 0; }
 .service-faute { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }

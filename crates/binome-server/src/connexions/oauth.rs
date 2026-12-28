@@ -201,6 +201,12 @@ pub(crate) async fn decouvrir(url: &str) -> Result<Decouverte, String> {
         .send()
         .await
         .map_err(|_| injoignable(url))?;
+    if r.status().as_u16() == 404 {
+        return Err(format!(
+            "{} ne connaît pas cette adresse : vérifie son chemin.",
+            site(url)
+        ));
+    }
     let ouvert = r.status().is_success();
     let entete = r.headers().get("www-authenticate");
     let entete = entete.and_then(|v| v.to_str().ok()).unwrap_or_default();

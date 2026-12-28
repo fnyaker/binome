@@ -72,8 +72,12 @@ describe("la demande", () => {
     expect(faute(saisieDe(notion), notion)).toBeNull();
     const neuve = saisieNeuve();
     expect(faute(neuve, undefined)).toBe("Donne un nom et l'adresse du service.");
-    expect(faute({ ...neuve, nom: "a" }, undefined)).not.toBeNull();
-    expect(faute({ ...neuve, adresse: "a" }, undefined)).not.toBeNull();
+    expect(faute({ ...neuve, nom: "a", adresse: " " }, undefined)).not.toBeNull();
+    expect(faute({ ...neuve, nom: " ", adresse: "a" }, undefined)).not.toBeNull();
+    // Ailleurs que chez Google, un identifiant peut aller sans secret, et un
+    // service ajouté n'a pas de parties.
+    expect(faute({ ...neuve, client: "a" }, { ...notion, id: "suivi", livre: false, parties: [] })).toBeNull();
+    expect(faute({ ...s, client: " " }, { ...google, client: true })).toBeNull();
     expect(faute({ ...neuve, nom: "Linear", adresse: "https://a.fr" }, undefined)).toBeNull();
     expect(identifiantRequis(google)).toBe(true);
     expect(identifiantRequis({ ...google, client: true })).toBe(false);
@@ -83,7 +87,8 @@ describe("la demande", () => {
 
   it("envoie seulement ce qui est donné", () => {
     expect(voulu({ ...saisieDe(notion), tous: true })).toEqual({ id: "notion", corps: { parties: ["notion"], ecriture: false, tous: true } });
-    const neuve = { ...saisieNeuve(), nom: " Mon Suivi ", adresse: " https://a.fr/mcp ", client: "moi", secret: "" };
+    expect(voulu({ ...saisieDe(notion), adresse: " ", client: " " }).corps).toEqual({ parties: ["notion"], ecriture: false, tous: false });
+    const neuve = { ...saisieNeuve(), nom: " Mon  Suivi ", adresse: " https://a.fr/mcp ", client: "moi", secret: "" };
     expect(voulu(neuve)).toEqual({
       id: "mon-suivi",
       corps: { parties: [], ecriture: false, tous: false, adresse: "https://a.fr/mcp", client: { id: "moi", secret: "" } },
