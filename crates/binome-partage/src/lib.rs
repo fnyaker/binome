@@ -23,6 +23,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use git::Git;
 use photo::{Memoire, Photo};
+use serde::{Deserialize, Serialize};
 
 pub use transport::Arrivee;
 
@@ -51,7 +52,8 @@ pub enum Echec {
 }
 
 /// Pourquoi un fichier ne part pas.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Motif {
     /// `.gitignore`, ou un dossier qui se fabrique.
     Ignore,
@@ -68,7 +70,7 @@ pub enum Motif {
 }
 
 /// Un fichier, ou tout un dossier, resté sur place.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Ecart {
     pub chemin: String,
     pub motif: Motif,
@@ -89,6 +91,15 @@ impl Default for Limites {
             total: 2 << 30,
         }
     }
+}
+
+/// Où en est un fil, voir [`Depot::etat`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Etat {
+    /// Le dernier état connu de son dossier.
+    pub dernier: String,
+    /// Le résultat d'une réunion attend d'y être posé.
+    pub a_poser: bool,
 }
 
 /// L'état d'un dossier, gardé dans le dépôt.
@@ -290,6 +301,33 @@ impl Depot {
         t.poser(dossier, &Arbre::new(), &arbre)?;
         t.noter(id, &[(Role::Fil, Some(&commun))])?;
         Ok(ecarts)
+    }
+
+    /// Ouvre un fil dont le dossier sera sur une autre machine, qui le fait
+    /// avec [`Depot::refaire`]. Rend ce qui ne part pas.
+    pub fn ouvrir_ailleurs(&self, id: &str, projet: &Path) -> Result<Vec<Ecart>, Echec> {
+        verifier_id(id)?;
+        let mut t = self.tenir();
+        if t.role(id, Role::Fil)?.is_some() {
+            return Err(Echec::DejaLa);
+        }
+        let (commun, ecarts) = t.relever(projet)?;
+        t.noter(id, &[(Role::Fil, Some(&commun))])?;
+        Ok(ecarts)
+    }
+
+    /// Où en est un fil ; rien s'il est inconnu.
+    pub fn etat(&self, id: &str) -> Result<Option<Etat>, Echec> {
+        verifier_id(id)?;
+        let t = self.tenir();
+        let dernier = match t.dernier(id) {
+            Err(Echec::Inconnu) => return Ok(None),
+            autre => autre?,
+        };
+        Ok(Some(Etat {
+            dernier,
+            a_poser: t.role(id, Role::Recu)?.is_some(),
+        }))
     }
 
     /// Garde l'état du dossier d'un fil, même au milieu d'un tour.

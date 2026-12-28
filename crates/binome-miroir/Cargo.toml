@@ -1,0 +1,16 @@
+[package]
+name = "binome-miroir"
+description = "Le dossier d'un projet sur une autre machine : l'y envoyer, en ramener le travail (docs/miroir.md)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+binome-partage = { path = "../binome-partage" }
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util = { version = "0.7", features = ["io-util"] }
+
