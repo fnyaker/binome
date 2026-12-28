@@ -658,6 +658,28 @@ mod tests {
         assert_eq!((file.len(), file.last()), (100, Some(&100)));
     }
 
+    #[tokio::test]
+    async fn closing_binome_waits_for_the_backends() {
+        let dossier = tempfile::tempdir().unwrap();
+        let store = binome_store::Store::open(dossier.path()).unwrap();
+        let id = store.create_project("Projet").unwrap().id;
+        let room = crate::AppState::new(store, "jeton").room(&id).unwrap();
+        let v = Vivant::nouveau("c");
+        let tache = Tache::lancer({
+            let v = Arc::clone(&v);
+            async move {
+                let mut ordre = v.ordre.subscribe();
+                ordre.wait_for(|arret| *arret).await.unwrap();
+                v.etat.send_replace(Etat::nouveau(Phase::Arrete, ""));
+            }
+        });
+        let vivants = || room.backends.vivants.lock().unwrap();
+        vivants().insert("c".into(), (Arc::clone(&v), tache));
+        room.eteindre_backends().await;
+        assert!(vivants().is_empty());
+        assert_eq!(v.etat().phase, Phase::Arrete);
+    }
+
     #[test]
     fn the_state_is_said_in_words() {
         let dit = |p, r: &str| Etat::nouveau(p, r).decrire();
