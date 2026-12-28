@@ -18,7 +18,7 @@ export default function CapturesSection(props: { settings: Settings; save: (s: S
   const s = () => props.settings;
   return (
     <section class="captures">
-      <Groupe>
+      <Groupe titre="Images jointes et captures">
         <For each={CHAMPS}>
           {(c) => (
             <Ligne nom={c.libelle}>

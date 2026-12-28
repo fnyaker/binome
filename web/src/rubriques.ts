@@ -194,6 +194,7 @@ const APPLICATION: Rubrique[] = [
     nom: "Images et captures",
     icone: "image",
     reglages: [
+      { nom: "Modèles d'images", mots: "créer générer retoucher openai gemini google stable diffusion localai clé api service" },
       { nom: "Taille d'une image (Mo)" },
       { nom: "Images par message" },
       { nom: "Clip : durée (secondes)", mots: "vidéo" },

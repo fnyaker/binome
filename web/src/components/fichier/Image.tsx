@@ -2,7 +2,7 @@
 // de près ; elle se déplace au doigt, à la souris ou à la molette. Un SVG reste
 // dans une balise <img> : le navigateur n'y lance rien et n'y charge rien.
 
-import { Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { type JSX, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 
 import type { Lieu } from "../../annotations";
 import { nomDe } from "../../code";
@@ -62,11 +62,22 @@ export function Attente(props: { erreur: string | null; onReessayer: () => void 
 const MARGE = 32;
 
 /** Une image à regarder de près. Son zoom et sa place se gardent. */
-export function Loupe(props: { f: ContexteFichier; src: string; alt: string; uni?: boolean; annotable?: boolean }) {
+export function Loupe(props: {
+  f: ContexteFichier;
+  src: string;
+  alt: string;
+  uni?: boolean;
+  annotable?: boolean;
+  /** La vraie taille, quand `src` n'en est qu'un aperçu. */
+  taille?: Taille | null;
+  /** Ce qui se pose sur l'image, à sa mesure. */
+  dessus?: JSX.Element;
+}) {
   const { f } = props;
   const depart = f.gardee();
   const [zoom, setZoom] = createSignal<Zoom | undefined>(depart.zoom);
-  const [image, setImage] = createSignal<Taille | null>(null);
+  const [lue, setLue] = createSignal<Taille | null>(null);
+  const image = () => lue() && (props.taille ?? lue());
   const [cadre, setCadre] = createSignal<Taille>({ w: 0, h: 0 });
   const [illisible, setIllisible] = createSignal(false);
   const echelle = () => echelleDe(zoom(), image() ?? { w: 0, h: 0 }, { w: cadre().w - MARGE, h: cadre().h - MARGE });
@@ -188,7 +199,7 @@ export function Loupe(props: { f: ContexteFichier; src: string; alt: string; uni
               onLoad={(e) => {
                 const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
                 // Un SVG sans taille : le navigateur n'en donne pas toujours.
-                setImage(w > 0 && h > 0 ? { w, h } : { w: 300, h: 150 });
+                setLue(w > 0 && h > 0 ? { w, h } : { w: 300, h: 150 });
                 queueMicrotask(placer);
               }}
               onError={() => setIllisible(true)}
@@ -196,6 +207,7 @@ export function Loupe(props: { f: ContexteFichier; src: string; alt: string; uni
             <Show when={props.annotable && image()}>
               <Zones f={f} tracee={trace.tracee()} />
             </Show>
+            <Show when={image()}>{props.dessus}</Show>
           </div>
         </Show>
       </div>

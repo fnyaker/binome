@@ -79,6 +79,7 @@ export const APPROVAL_KINDS: { kind: ApprovalKind; label: string }[] = [
   { kind: "flow", label: "Flux créé par un agent" },
   { kind: "card", label: "Écriture d'une carte" },
   { kind: "merge", label: "Travail d'un agent à reprendre" },
+  { kind: "image", label: "Image demandée à un service" },
 ];
 
 /** Celles-ci ont leurs propres modes (heritage.ts), et ne sont pas dans la liste. */

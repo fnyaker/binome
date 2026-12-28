@@ -3,6 +3,7 @@
 import type { Qualite } from "./qualite";
 import type { Commande, EtatServices, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
+import type { ModeleImage } from "./image";
 import type { Diagnostic } from "./diagnostic";
 import type { DuProjet, Resume } from "./nouvelles";
 import type { Budget, Couts, Periode } from "./equipe";
@@ -96,7 +97,7 @@ export interface AuteurGit {
   email: string;
 }
 
-export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "pull" | "network" | "flow" | "card" | "merge";
+export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "pull" | "network" | "flow" | "card" | "merge" | "image";
 /** Demander à chaque fois, la première fois, ou jamais. */
 export type ApprovalMode = "ask" | "first" | "auto";
 /** Une option de modèle de projet qu'un agent veut ajouter (docs/modeles-de-projet.md § 4). */
@@ -448,6 +449,8 @@ export interface Settings {
   extraFolders: ExtraFolder[];
   /** Serveurs MCP proposés aux agents de tous les projets. */
   mcpServers?: ServeurMcp[];
+  /** Modèles d'images, réglés par l'humain (docs/images.md § 4). */
+  imageModels?: ModeleImage[];
   /** Mode de chaque catégorie d'approbation ; absente : demander à chaque fois. */
   approvals: Partial<Record<ApprovalKind, ApprovalMode>>;
   /** Processeurs d'un conteneur d'agent. */

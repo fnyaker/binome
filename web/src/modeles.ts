@@ -49,6 +49,7 @@ const ICONES: Record<string, NomIcone> = {
   electronique: "circuit",
   navigateur: "reseau",
   fichier: "document",
+  image: "image",
   connaissances: "livre",
   methodes: "journal",
 };

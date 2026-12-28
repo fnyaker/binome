@@ -88,7 +88,7 @@ describe("modèles de cartes", () => {
 describe("l'icône d'un modèle", () => {
   it("est la sienne s'il est livré, sinon celle de sa sorte", () => {
     const m = (id: string, niveau: "livre" | "projet", canevas = false) => iconeModele({ id, niveau, canevas });
-    expect(["kanban", "tableau", "idees", "croquis", "apercu", "code", "flux", "fichier", "connaissances", "methodes"].map((id) => m(id, "livre"))).toEqual(["colonnes", "tableau", "idee", "crayon", "ecran", "code", "flux", "document", "livre", "journal"]);
+    expect(["kanban", "tableau", "idees", "croquis", "apercu", "code", "flux", "fichier", "image", "connaissances", "methodes"].map((id) => m(id, "livre"))).toEqual(["colonnes", "tableau", "idee", "crayon", "ecran", "code", "flux", "document", "image", "livre", "journal"]);
     expect(["graphique", "diagramme", "vue-2d", "vue-3d", "electronique", "navigateur"].map((id) => m(id, "livre"))).toEqual([
       "courbe",
       "arbre",
