@@ -1,0 +1,75 @@
+# Binome sur un serveur. Posé par installation/installer.sh, qui remplace
+# @UID@ par le numéro du compte. Pour changer un réglage sans perdre la
+# modification à la prochaine mise à jour : « systemctl edit binome ».
+
+[Unit]
+Description=Binome, espace de travail partagé entre un humain et des agents
+Documentation=https://github.com/fnyaker/binome/blob/main/docs/installation-serveur.md
+Wants=network-online.target user@@UID@.service
+# La session permanente du compte (loginctl enable-linger) donne à Podman sans
+# root son dossier /run/user/@UID@, son bus et le droit de limiter ses conteneurs.
+After=network-online.target user@@UID@.service
+# Cinq pannes en cinq minutes : systemd arrête les frais.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=binome
+Group=binome
+WorkingDirectory=/var/lib/binome
+ExecStart=/usr/local/bin/binome --no-open
+
+# Le port et le jeton, lisibles de root seul : systemd les lit avant de changer
+# de compte.
+EnvironmentFile=/etc/binome/moteur.env
+Environment=BINOME_DATA=/var/lib/binome/projets
+# La clé du coffre : le moteur la lit dans $CREDENTIALS_DIRECTORY/coffre-cle.
+LoadCredential=coffre-cle:/etc/binome/coffre.cle
+Environment=BINOME_TROUSSEAU=fichier
+Environment=BINOME_COFFRE=/var/lib/binome/coffre/secrets.json
+Environment=XDG_RUNTIME_DIR=/run/user/@UID@
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@UID@/bus
+# Le compte n'a pas de shell de connexion ; la carte Terminal en veut un vrai.
+Environment=SHELL=/bin/bash
+
+# Le moteur écrit son adresse, jeton compris, sur la sortie standard : elle ne
+# va pas dans le journal du système. Les pannes (sortie d'erreur) y vont ; le
+# reste est dans /var/lib/binome/projets/.journal, jeton masqué.
+StandardOutput=null
+StandardError=journal
+
+Restart=on-failure
+RestartSec=5
+# SIGTERM : le moteur arrête ses recettes et écrit tout avant de sortir.
+TimeoutStopSec=30
+# Podman range ses conteneurs hors du service : sans cette ligne, ceux des agents
+# continueraient sans personne après une panne. Les volumes restent.
+ExecStopPost=-/bin/sh -c 'podman ps -aq --filter label=fr.binome.projet | xargs -r podman rm -f'
+# Un harness à court de mémoire ne doit pas emporter le moteur.
+OOMPolicy=continue
+
+UMask=0077
+
+# Le durcissement : seulement ce qui a été essayé avec de vrais conteneurs
+# (Debian 13, Ubuntu 24.04, Fedora 45). Pour partager un dossier de /home ou de
+# /root avec un projet, « systemctl edit binome » : [Service], puis InaccessiblePaths=
+ProtectSystem=full
+InaccessiblePaths=-/home -/root
+ProtectProc=invisible
+ProtectKernelModules=yes
+# Ce qui manque, et pourquoi. Podman sans root se lance avec newuidmap, qui
+# prend un instant les droits de root, puis monte /proc et /sys tout neufs dans
+# ses conteneurs. Essayés, et cassés :
+# - NoNewPrivileges, RestrictSUIDSGID, CapabilityBoundingSet : newuidmap échoue ;
+# - ProtectKernelTunables, ProtectKernelLogs, ProtectControlGroups,
+#   ProtectHostname, PrivateDevices : le noyau refuse ces montages ;
+# - ProtectHome : cache aussi /run/user, où Podman et le moteur ont leurs sockets ;
+# - PrivateTmp : marche une fois, puis casse au redémarrage du service, car
+#   Podman garde l'ancien /tmp.
+# ProtectSystem=strict fermerait à l'écriture les dossiers confiés aux
+# agents hors de /var/lib/binome. Les filtres d'appels système passeraient aux
+# conteneurs, où ils gêneraient les programmes des agents.
+
+[Install]
+WantedBy=multi-user.target
