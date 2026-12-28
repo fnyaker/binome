@@ -162,3 +162,16 @@ fn lire_entete(flux: &mut impl BufRead) -> Result<Vec<(Role, String)>, Echec> {
     }
     Err(refuse("en-tête trop long"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_full_id_is_given_to_git() {
+        assert!(est_id(&"0a".repeat(32)));
+        for mauvais in [&"0a".repeat(31), &"0a".repeat(33), &"--".repeat(32), "HEAD"] {
+            assert!(!est_id(mauvais), "{mauvais}");
+        }
+    }
+}

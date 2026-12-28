@@ -268,6 +268,8 @@ fn a_file_that_does_not_travel_is_never_overwritten() {
     );
     assert_eq!(lu(&b.projet(), "local"), "à l'humain");
     assert!(!b.projet().join("autre").exists(), "rien n'entre à moitié");
+    assert!(!b.projet().join("neuf").exists());
+    assert!(!b.projet().join("neuf").exists());
     // Rien n'est perdu : une fois retiré, le reste entre.
     fs::remove_file(x.join("local")).unwrap();
     assert_eq!(
@@ -597,17 +599,22 @@ fn a_forgotten_thread_leaves_what_it_shared() {
     ecrire(&x, "c", "c");
     b.depot.sauver("x", &x).unwrap();
     b.depot.retirer("x").unwrap();
+    let y = b.ouvrir("x2");
     let paquets = || {
         let liste = fs::read_dir(b.dir.path().join("depot/objects/pack")).unwrap();
         liste.count()
     };
+    assert_eq!(paquets(), 0);
+    // Sauver sans rien de neuf ne laisse rien traîner.
+    for _ in 0..20 {
+        b.depot.sauver("x2", &y).unwrap();
+    }
     assert_eq!(paquets(), 0);
     b.depot.menage().unwrap();
     assert_ne!(paquets(), 0);
     assert!(matches!(b.depot.sauver("x", &x), Err(Echec::Inconnu)));
     assert_eq!(b.depot.connus().unwrap().len(), 1, "le projet seul");
     assert_eq!(lu(&b.projet(), "b"), "b");
-    let y = b.ouvrir("x2");
     assert_eq!(lu(&y, "b"), "b");
 }
 
@@ -737,4 +744,32 @@ fn leftovers_can_be_forgotten() {
     assert_eq!(b.depot.restes("x").unwrap().len(), 1);
     b.depot.oublier_restes("x").unwrap();
     assert_eq!(b.depot.restes("x").unwrap(), []);
+}
+
+#[test]
+fn a_disk_error_is_told_as_such() {
+    let b = Banc::nouveau(&[("a", "a")]);
+    b.ouvrir("x");
+    let t = b.depot.tenir();
+    let a = t.arbre(COMMUN).unwrap()["a"].clone();
+    let apres = Arbre::from([("n".repeat(300), a)]);
+    let pose = t.poser(&b.projet(), &Arbre::new(), &apres);
+    assert!(matches!(pose, Err(Echec::Disque(_))));
+}
+
+#[test]
+fn an_operation_cut_halfway_can_be_done_again() {
+    let b = Banc::nouveau(&[("a", "a"), ("vieux", "v")]);
+    let x = b.ouvrir("x");
+    ecrire(&x, "a", "changé");
+    ecrire(&x, "neuf", "n");
+    fs::remove_file(x.join("vieux")).unwrap();
+    let apres = b.depot.sauver("x", &x).unwrap().commit;
+    let t = b.depot.tenir();
+    let (avant, apres) = (t.arbre(COMMUN).unwrap(), t.arbre(&apres).unwrap());
+    for _ in 0..2 {
+        let pose = t.poser(&b.projet(), &avant, &apres).unwrap();
+        assert_eq!(pose, ["a", "neuf", "vieux"]);
+    }
+    assert_eq!(lu(&b.projet(), "a"), "changé");
 }

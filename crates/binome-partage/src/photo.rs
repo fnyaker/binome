@@ -82,6 +82,13 @@ fn maintenant() -> i64 {
     la.unwrap_or_default().as_secs() as i64
 }
 
+fn ouvert<'a>(import: &'a mut Option<Import>, git: &Git) -> Result<&'a mut Import, Echec> {
+    if import.is_none() {
+        *import = Some(Import::ouvrir(git)?);
+    }
+    Ok(import.as_mut().expect("ouvert à l'instant"))
+}
+
 /// Un chemin tel que `fast-import` le lit.
 fn entre_guillemets(chemin: &str) -> String {
     // Ni `\`, ni caractère de contrôle : `chemin_sur` les écarte.
@@ -116,7 +123,10 @@ impl Tenu<'_> {
             .collect();
         let avant = self.memoire.vus.remove(dossier).unwrap_or_default();
         let mut vus = HashMap::new();
-        let mut import = Import::ouvrir(self.git)?;
+        // Ouvert au premier contenu neuf : abandonné, il laisse un fichier
+        // derrière lui jusqu'au prochain ménage.
+        let mut import = None;
+        let git = self.git;
         let mut arbre = Arbre::new();
         let mut total = 0u64;
         let debut = maintenant();
@@ -172,7 +182,7 @@ impl Tenu<'_> {
             if let Some(octets) = &octets
                 && presents.insert(id.clone())
             {
-                import.donner("blob\n", octets)?;
+                ouvert(&mut import, git)?.donner("blob\n", octets)?;
             }
             if let Some(fiche) = fiche.filter(|f| est_calme(f[3], debut)) {
                 let id = id.clone();
@@ -198,10 +208,13 @@ impl Tenu<'_> {
             return Ok(Photo { commit, ecarts });
         }
         let tete = format!("commit {EN_COURS}\ncommitter Binome <binome@localhost> now\n");
+        let mut import = match import {
+            Some(i) => i,
+            None => Import::ouvrir(git)?,
+        };
         import.donner(&tete, message.as_bytes())?;
-        for (i, p) in parents.iter().enumerate() {
-            let lien = if i == 0 { "from" } else { "merge" };
-            import.ecrire(format!("{lien} {p}\n").as_bytes())?;
+        for p in parents {
+            import.ecrire(format!("merge {p}\n").as_bytes())?;
         }
         import.ecrire(b"deleteall\n")?;
         for (chemin, e) in &arbre {
