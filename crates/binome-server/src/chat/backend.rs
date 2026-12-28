@@ -338,6 +338,16 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn a_project_that_never_sleeps_is_known_without_opening_it() {
+        let d = tempfile::tempdir().unwrap();
+        let store = Store::open(d.path()).unwrap();
+        assert!(!a_un_permanent(&store, "p"));
+        std::fs::create_dir_all(dossier(&store, "p")).unwrap();
+        std::fs::write(dossier(&store, "p").join(PERMANENT), "").unwrap();
+        assert!(a_un_permanent(&store, "p"));
+    }
+
+    #[test]
     fn each_language_has_its_launcher() {
         let dit = |v| programme(&Backend::lire(&v).unwrap()).join(" ");
         assert_eq!(
