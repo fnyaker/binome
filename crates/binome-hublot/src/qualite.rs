@@ -147,14 +147,11 @@ impl Regulateur {
     /// Une image vient de partir. Plusieurs bandes peuvent porter le même
     /// numéro.
     pub fn envoyee(&mut self, numero: u32, octets: usize, maintenant: u64) {
-        // À la main, rien ne suit la page : rien à retenir.
-        if self.qualite == Qualite::Auto {
-            self.en_vol.push_back(EnVol {
-                numero,
-                envoyee: maintenant,
-            });
-            self.bien_octets = self.bien_octets.saturating_add(octets as u64);
-        }
+        self.en_vol.push_back(EnVol {
+            numero,
+            envoyee: maintenant,
+        });
+        self.bien_octets = self.bien_octets.saturating_add(octets as u64);
     }
 
     /// La page a dessiné l'image `numero` ; `octets` lui sont arrivés en `ms`.
@@ -191,29 +188,27 @@ impl Regulateur {
     }
 
     pub fn consigne(&mut self, maintenant: u64) -> Consigne {
-        if let Qualite::Manuelle {
-            images,
-            debit,
-            nettete,
-        } = self.qualite
-        {
-            return Consigne {
+        self.suspendu |= self.retard(maintenant) > RETARD_MAX_MS;
+        let (images, debit, nettete) = match self.qualite {
+            // À la main, le débit suivi ne sert pas.
+            Qualite::Manuelle {
                 images,
                 debit,
                 nettete,
-                suspendu: false,
-                cle: false,
-            };
-        }
-        self.suspendu |= self.retard(maintenant) > RETARD_MAX_MS;
+            } => (images, debit, nettete),
+            Qualite::Auto => {
+                let images = match self.debit {
+                    ..500 => 8,
+                    500..1_500 => 15,
+                    _ => IMAGES,
+                };
+                (images, self.debit, NETTETE)
+            }
+        };
         Consigne {
-            images: match self.debit {
-                ..500 => 8,
-                500..1_500 => 15,
-                _ => IMAGES,
-            },
-            debit: self.debit,
-            nettete: NETTETE,
+            images,
+            debit,
+            nettete,
             suspendu: self.suspendu,
             cle: std::mem::take(&mut self.cle),
         }

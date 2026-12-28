@@ -3,6 +3,7 @@
 //! Rien ici ne lit l'heure : elle arrive en paramètre, en millisecondes, d'une
 //! horloge qui n'a qu'à avancer.
 
+pub mod clavier;
 pub mod gestes;
 pub mod messages;
 pub mod qualite;

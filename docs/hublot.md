@@ -16,10 +16,15 @@ s'affiche encore dans Binome.
 ## 1. Les pièces
 
 labwc dessine les fenêtres sans écran ni carte graphique
-(`WLR_BACKENDS=headless`, `WLR_RENDERER=pixman`). `hublot-ecran` prend son
-image, l'encode et injecte les gestes, avec la bibliothèque
-[pixelflux](https://github.com/selkies-project/pixelflux) (MPL-2.0). Rien n'est
-encodé quand personne ne regarde, ni quand l'image ne change pas.
+(`WLR_BACKENDS=headless`, `WLR_RENDERER=pixman`). `hublot-ecran` lui demande ses
+images et lui envoie les gestes par les protocoles Wayland de wlroots, et encode
+avec x264. Rien n'est encodé quand personne ne regarde, ni quand l'image ne
+change pas. Le pointeur est dessiné dans l'image : le message `2` est prévu, mais
+labwc ne donne pas encore ce qu'il faut pour l'envoyer.
+
+Le clavier du bureau est américain, quel que soit celui de la personne. La page
+envoie la touche américaine du signe tapé, et en `texte` ce qui n'en a pas ; un
+`texte` ignore les touches tenues, Maj et AltGr comprises.
 
 Le programme **se connecte** à une socket Unix que le moteur a ouverte
 (`HUBLOT_SOCKET`). Il n'en ouvre aucune : le conteneur ne peut pas mettre un
@@ -48,7 +53,7 @@ Vers le bureau, une seule sorte, `16`, suivie d'un objet JSON dont `t` dit quoi 
 | --- | --- |
 | `regarder` | `codecs` : ceux que la page sait lire, le préféré d'abord (`"h264"`, `"jpeg"`) ; `qualite` (§ 3) |
 | `arreter` | plus personne ne regarde |
-| `cle` | une image clé, après une erreur de décodage |
+| `cle` | une image clé, après une erreur de décodage ; en JPEG, toutes les bandes |
 | `recu` | `numero` de la dernière image dessinée, `octets` reçus et `ms` écoulées depuis le `recu` d'avant ; toutes les 250 ms tant que des images arrivent |
 | `taille` | `largeur`, `hauteur` : 320 à 3840 par 240 à 2160, ramenés à un nombre pair |
 | `souris` | `x`, `y` en points de l'écran |
@@ -77,9 +82,10 @@ les `recu` :
 - **tout va bien** pendant 3 secondes alors que le débit sert à plus de la
   moitié : il monte de 15 % ;
 - sous 1 500 kbit/s, 15 images par seconde ; sous 500, 8. Le débit reste entre
-  150 et 20 000 kbit/s ;
-- plus de 2 secondes de retard : on n'envoie plus rien jusqu'à ce que la page
-  ait rattrapé, puis on repart d'une image clé.
+  150 et 20 000 kbit/s.
+
+Dans les deux modes, avec plus de 2 secondes de retard, on n'envoie plus rien
+jusqu'à ce que la page ait tout dessiné, puis on repart d'une image clé.
 
 Quand l'image s'arrête, elle est renvoyée une fois, nette.
 

@@ -51,7 +51,7 @@ fn la_qualite_se_lit_bornee_et_s_ecrit() {
 }
 
 #[test]
-fn a_la_main_rien_ne_bouge() {
+fn a_la_main_seul_un_trop_grand_retard_suspend() {
     let mut r = Regulateur::new(manuelle(99, 1, 25), 0);
     let attendue = Consigne {
         images: 60,
@@ -63,9 +63,22 @@ fn a_la_main_rien_ne_bouge() {
     assert_eq!(r.consigne(0), attendue);
     r.envoyee(1, 1_000_000, 0);
     r.envoyee(2, 1_000_000, 100);
-    assert_eq!(r.consigne(60_000), attendue);
-    r.recu(1, 1_000, 60_000, 60_000);
-    assert_eq!(r.consigne(60_000), attendue);
+    assert_eq!(r.consigne(2_000), attendue);
+    // Le retard ne change jamais le débit choisi.
+    r.recu(1, 1_000, 1_000, 1_000);
+    assert_eq!(r.consigne(1_000), attendue);
+    let suspendue = Consigne {
+        suspendu: true,
+        ..attendue
+    };
+    assert_eq!(r.consigne(2_101), suspendue);
+    r.recu(2, 1_000, 1_000, 2_200);
+    let reprise = Consigne {
+        cle: true,
+        ..attendue
+    };
+    assert_eq!(r.consigne(2_200), reprise);
+    assert_eq!(r.consigne(2_201), attendue);
 }
 
 /// Une image de `octets` toutes les 100 ms, de `de` à `a` (exclu), dessinée
