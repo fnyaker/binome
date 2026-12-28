@@ -132,6 +132,9 @@ Python, Git et les outils demandés par `.binome/recettes.json`. Leur `/root` es
 le dossier `<projets>/.conteneurs/caches/<projet>`, sans aucune configuration de
 harness. Le terminal de l'humain s'ouvre dans la même image ([terminal.md](terminal.md)).
 
+Les scripts de la carte Image ont aussi la leur, `binome-images:<empreinte>`, sans
+réseau ni dossier du projet (voir [images.md](images.md) § 3).
+
 ## Podman dans les conteneurs
 
 « Podman dans les conteneurs » (`nestedPodman`, application ou projet, coupé par

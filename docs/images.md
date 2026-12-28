@@ -26,7 +26,7 @@ Avec une image, trois panneaux :
   (`photo-2.png`) ; « Remplacer » écrit le fichier lui-même, s'il n'a pas changé
   entre-temps. L'ancienne version reste dans celles du projet, sauf au-delà de 5 Mio
   ([code.md](code.md) § 2) : la carte le dit avant de remplacer.
-- Un modèle ou un script écrit toujours un nouveau fichier. La carte passe dessus,
+- Depuis la carte, un modèle ou un script écrit toujours un nouveau fichier. La carte passe dessus,
   garde le chemin d'avant (« Comparer », « Revenir à l'image d'avant ») et le
   travail continue page fermée.
 - « Ouvrir dans la carte Fichier » pour annoter ; un logiciel d'images installé en
@@ -79,7 +79,7 @@ le PC ; les opérations du § 2 marchent toujours.
 
 ## 4. Les modèles
 
-Réglages, rubrique « Images » : une liste de modèles, au départ vide (rien ne part
+Réglages, rubrique « Images et captures » : une liste de modèles, au départ vide (rien ne part
 nulle part sans que l'humain l'ait réglé).
 
 ```ts
@@ -116,7 +116,7 @@ Sous `/api/projects/{id}/images`, jeton exigé. Une erreur est un texte clair.
 | `POST modifier { modele, chemin, description, zone?, vers?, carte? }` | `Travail` |
 | `POST script { chemin, langage, script, vers?, carte? }` | `Travail` |
 | `GET travaux` | `{ travaux: Travail[] }`, le plus récent d'abord, 20 au plus |
-| `DELETE travaux/{travail}` | arrête un travail en cours, ou l'oublie |
+| `DELETE travaux/{travail}` | arrête un travail en cours, dont plus rien ne s'écrit, et l'oublie |
 
 ```ts
 interface Travail { id: string; carte: string | null; quoi: "creer" | "modifier" | "script";
@@ -145,7 +145,7 @@ Depuis un appareil associé, les deux dernières lignes demandent « Peut change
 - `retoucher_par_modele { chemin, description, zone?, modele?, vers?, carte? }`.
 - `suivre_image { travail }` : attend un travail long.
 
-Chacun rend le chemin, la taille et l'image réduite. Au bout de 90 secondes, il rend l'id du
+Chacun rend le chemin, la taille et l'image réduite. Au bout de deux minutes environ, il rend l'id du
 travail, qui continue. Un agent écrit un nouveau fichier, sauf `vers` égal à `chemin`. Il ne lit et
 n'écrit que ce que ses dossiers permettent ; dans sa copie, il travaille sur sa copie.
 

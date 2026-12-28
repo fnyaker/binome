@@ -45,6 +45,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Mode économie (`economyAt`, en % de l'abonnement, 0 : jamais) | 0 | oui | oui |
 | Reprendre seul au renouvellement (`economyResume`) | non | oui | oui |
 | Fichier réservé : se libère après (`reserveMinutes`, 0 : jamais, voir [reserves.md](reserves.md)) | 60 | oui | non |
+| Modèles d'images (`imageModels` ; leur clé est dans le trousseau, voir [images.md](images.md) § 4) | aucun | non | non |
 | Conteneurs (`containers`) | `auto` | oui | oui |
 | Échanges entre agents avant pause (`relayLimit`) | 8 | oui | non (le compteur est celui du projet) |
 | Sous-agents par agent (`subagentLimit`) | 10 | oui | oui |
@@ -135,6 +136,7 @@ Une action sensible d'un agent attend l'accord de l'humain, selon sa catégorie 
 | `flow` : flux créé par un agent | les outils MCP `creer_flux` et `modifier_flux` : le flux est écrit, mais ne s'exécute pas avant l'accord de l'humain (voir [flux.md](flux.md) § 10) |
 | `card` : écriture d'une carte | `binome.canevas.modifier` d'une carte HTML/JS, et `binome.fichiers.ecrire` (un fichier de `fichiersEcrits`, dans un dossier en écriture), au nom de son agent créateur (voir [cartes.md](cartes.md) § 6 et 14) |
 | `merge` : travail d'un agent à reprendre | l'outil MCP `rendre_copie` : la demande liste les fichiers que l'agent a changés dans sa copie ; accepté, ils entrent d'un bloc dans le projet (voir [copies.md](copies.md)) |
+| `image` : image demandée à un service | les outils MCP `creer_image` et `retoucher_par_modele`, vers un modèle qui n'est pas sur ce PC : la carte montre le service, la consigne et l'image envoyée (voir [images.md](images.md) § 4) |
 | `projectOptions` : option d'un modèle de projet | l'outil MCP `appliquer_option` ; la carte montre ce qui s'ajoute. Elle n'est pas dans `approvals` : son réglage `projectOptions` sait aussi refuser (voir [modeles-de-projet.md](modeles-de-projet.md) § 4) |
 | `projectMethod`, `sharedMethod` : méthode écrite ou retirée par un agent | les outils MCP `ecrire_methode` et `retirer_methode` ; la carte montre le texte entier. Elles ne sont pas dans `approvals` non plus : leurs réglages `projectMethods` et `sharedMethods` savent aussi refuser (voir [methodes.md](methodes.md)) |
 
