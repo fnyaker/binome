@@ -133,7 +133,6 @@ sortie filtrée et la réserve d'images, puis copie le projet vers un second mot
 (`BINOME_ESSAI_VERS`) et vérifie que tout y repart.
 
 Essayé le 28 décembre 2026 : Podman 5.4 vers Podman 6.2, Podman 6.2 vers Docker
-29.10, Docker 29.10 vers Podman 5.4, sur des machines simulées sans IPv6 ni
-groupes de contrôle confiés ; Podman 5.4 sur une Debian 13 entière en machine
-virtuelle, avec les limites. Avec Podman 5.8 dedans, les réseaux et la relance
-ont été essayés à la main.
+29.10, Docker 29.10 vers Podman 5.4, et Podman 5.4 sur des groupes de contrôle v1
+vers Podman 6.2, sur des machines simulées sans IPv6 ni limites ; Podman 5.4 sur
+une Debian 13 entière en machine virtuelle, avec les limites.

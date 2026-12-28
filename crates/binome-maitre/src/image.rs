@@ -51,12 +51,16 @@ pub fn containerfile(podman: Podman) -> String {
         r#"FROM {}
 RUN dnf install -y --setopt=install_weak_deps=False iproute podman-compose socat util-linux && dnf clean all \
     && rm -rf /etc/containers/containers.conf.d /etc/containers/containers.rootless.conf.d /etc/containers/storage.rootful.conf.d /etc/containers/storage.rootless.conf.d \
-    && mkdir -p /etc/containers/containers.conf.d /etc/binome /var/lib/shared/storage
+    && mkdir -p /etc/containers/containers.conf.d /etc/containers/storage.rootful.conf.d /etc/binome /var/lib/shared/storage
 COPY containers.conf /etc/containers/containers.conf.d/binome.conf
 COPY limites.conf resolv.conf /etc/binome/
 COPY storage.conf /etc/containers/storage.conf
+# Podman 6 lit ce dossier en dernier ; Podman 5 ne le connaît pas.
+COPY storage.conf /etc/containers/storage.rootful.conf.d/binome.conf
 COPY binome-maitre.sh /usr/local/bin/binome-maitre
 RUN printf 'root:0:65536\n' | tee /etc/subuid > /etc/subgid && chmod 755 /usr/local/bin/binome-maitre
+# Sans quoi Podman 5 le répète dans la sortie de chaque sous-conteneur.
+ENV PODMAN_IGNORE_CGROUPSV1_WARNING=1
 USER root
 ENTRYPOINT ["binome-maitre"]
 CMD ["demarrer"]
@@ -120,9 +124,11 @@ mod tests {
                 noms
             })
             .collect();
-        assert_eq!(copies.len(), FICHIERS.len());
-        for nom in copies {
+        for nom in &copies {
             assert!(d.path().join(nom).metadata().unwrap().len() > 0, "{nom}");
+        }
+        for (nom, _) in FICHIERS {
+            assert!(copies.contains(&nom), "{nom}");
         }
         assert!(ecrire(&d.path().join("absent"), Podman::V6).is_err());
     }
