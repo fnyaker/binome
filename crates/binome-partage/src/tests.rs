@@ -143,7 +143,7 @@ fn a_thread_starts_from_the_project_as_it_is() {
 
 #[test]
 fn a_finished_step_reaches_the_project_then_the_other_threads() {
-    let b = Banc::nouveau(&[("p.txt", &page(&[])), ("vieux", "v"), ("d/seul", "s")]);
+    let b = Banc::nouveau(&[("p.txt", &page(&[])), ("vieux", "v"), ("d/f/seul", "s")]);
     let (x, y) = (b.ouvrir("x"), b.ouvrir("y"));
     assert_eq!(b.partager("x").reunion, Reunion::Rien);
     ecrire(&x, "p.txt", &page(&[(1, "de x")]));
@@ -154,14 +154,14 @@ fn a_finished_step_reaches_the_project_then_the_other_threads() {
     // L'humain écrit aussi dans le projet.
     ecrire(&b.projet(), "h", "humain");
     let p = b.partager("x");
-    assert_eq!(p.reunion, faite(&["d/seul", "neuf/n", "p.txt", "vieux"]));
+    assert_eq!(p.reunion, faite(&["d/f/seul", "neuf/n", "p.txt", "vieux"]));
     assert_eq!(p.recus, ["h"]);
     assert_eq!(lu(&b.projet(), "neuf/n"), "n");
     assert!(!b.projet().join("vieux").exists());
     assert!(!b.projet().join("d").exists(), "un dossier vidé part");
     let p = b.partager("y");
     assert_eq!(p.reunion, faite(&["p.txt"]));
-    assert_eq!(p.recus, ["d/seul", "h", "neuf/n", "p.txt", "vieux"]);
+    assert_eq!(p.recus, ["d/f/seul", "h", "neuf/n", "p.txt", "vieux"]);
     let deux = page(&[(1, "de x"), (8, "de y")]);
     assert_eq!(lu(&b.projet(), "p.txt"), deux);
     assert_eq!(lu(&y, "p.txt"), deux);
@@ -246,7 +246,7 @@ fn a_new_secret_applies_to_files_already_read() {
     let b = Banc::nouveau(&[("a", "a")]);
     let x = b.ouvrir("x");
     ecrire(&x, "note", "motdepasse");
-    std::thread::sleep(std::time::Duration::from_millis(2100));
+    std::thread::sleep(std::time::Duration::from_millis(3100));
     assert_eq!(b.depot.sauver("x", &x).unwrap().ecarts, []);
     b.depot.taire(textes(&["motdepasse"]));
     let s = b.depot.sauver("x", &x).unwrap();
@@ -260,6 +260,7 @@ fn a_file_that_does_not_travel_is_never_overwritten() {
     ecrire(&x, ".gitignore", "");
     ecrire(&x, "local", "de l'agent");
     ecrire(&x, "autre", "o");
+    ecrire(&x, "neuf/n", "n");
     let refus = b.depot.partager("x", &x, &b.projet(), "É").unwrap_err();
     assert!(
         matches!(&refus, Echec::Occupe(c) if *c == ["local"]),
@@ -269,7 +270,10 @@ fn a_file_that_does_not_travel_is_never_overwritten() {
     assert!(!b.projet().join("autre").exists(), "rien n'entre à moitié");
     // Rien n'est perdu : une fois retiré, le reste entre.
     fs::remove_file(x.join("local")).unwrap();
-    assert_eq!(b.partager("x").reunion, faite(&[".gitignore", "autre"]));
+    assert_eq!(
+        b.partager("x").reunion,
+        faite(&[".gitignore", "autre", "neuf/n"])
+    );
     // Dans l'autre sens aussi : ce que le fil garde pour lui y reste.
     let b = Banc::nouveau(&[("a", "a")]);
     let x = b.ouvrir("x");
@@ -579,6 +583,7 @@ fn an_unknown_or_strange_thread_is_refused() {
         let e = b.depot.envoyer(id, &[], &mut Vec::new());
         assert!(matches!(e, Err(Echec::Inconnu)));
     }
+    b.ouvrir("a-b_c");
     let r = b.depot.ouvrir_fil("a/b", &b.projet(), &d);
     assert!(matches!(r, Err(Echec::Inconnu)));
 }
@@ -592,7 +597,13 @@ fn a_forgotten_thread_leaves_what_it_shared() {
     ecrire(&x, "c", "c");
     b.depot.sauver("x", &x).unwrap();
     b.depot.retirer("x").unwrap();
+    let paquets = || {
+        let liste = fs::read_dir(b.dir.path().join("depot/objects/pack")).unwrap();
+        liste.count()
+    };
+    assert_eq!(paquets(), 0);
     b.depot.menage().unwrap();
+    assert_ne!(paquets(), 0);
     assert!(matches!(b.depot.sauver("x", &x), Err(Echec::Inconnu)));
     assert_eq!(b.depot.connus().unwrap().len(), 1, "le projet seul");
     assert_eq!(lu(&b.projet(), "b"), "b");
@@ -620,7 +631,7 @@ fn an_unchanged_file_is_not_read_again() {
     let premier = b.depot.sauver("x", &x).unwrap().commit;
     let vus = |b: &Banc| b.depot.tenir().memoire.combien(&b.fil("x"));
     assert_eq!(vus(&b), 0, "trop récents pour s'y fier");
-    std::thread::sleep(std::time::Duration::from_millis(2100));
+    std::thread::sleep(std::time::Duration::from_millis(3100));
     b.depot.sauver("x", &x).unwrap();
     assert_eq!(vus(&b), 2);
     // Fausser ce qu'on en retient montre qu'il ne se relit pas.
@@ -656,4 +667,74 @@ fn names_and_things_that_cannot_travel_are_listed() {
         ]
     );
     assert_eq!(fs::read_dir(b.fil("x")).unwrap().count(), 1);
+}
+
+#[test]
+fn someone_else_writing_is_waited_for_but_not_forever() {
+    let essais = |rates: usize| {
+        let mut n = 0;
+        let fin = insister(|| {
+            n += 1;
+            if n <= rates {
+                return Err(Echec::Occupe(vec![]));
+            }
+            Ok(())
+        });
+        (n, fin.is_ok())
+    };
+    assert_eq!(essais(0), (1, true));
+    assert_eq!(essais(2), (3, true));
+    assert_eq!(essais(9), (3, false));
+    let mut n = 0;
+    let autre: Result<(), Echec> = insister(|| {
+        n += 1;
+        Err(Echec::Inconnu)
+    });
+    assert!(autre.is_err());
+    assert_eq!(n, 1);
+}
+
+#[test]
+fn a_result_made_for_an_older_state_is_never_laid_down() {
+    let b = Banc::nouveau(&[("a", "a")]);
+    let x = b.ouvrir("x");
+    ecrire(&x, "b", "b");
+    b.depot.sauver("x", &x).unwrap();
+    b.depot.reunir("x", &b.projet(), "É").unwrap();
+    ecrire(&x, "c", "c");
+    b.depot.sauver("x", &x).unwrap();
+    assert_eq!(b.depot.avancer("x", &x).unwrap(), textes(&[]));
+    assert_eq!(lu(&x, "c"), "c");
+    assert_eq!(b.partager("x").reunion, faite(&["c"]));
+}
+
+#[test]
+fn a_folder_too_deep_is_refused() {
+    let b = Banc::nouveau(&[]);
+    ecrire(&b.projet(), &format!("{}f", "d/".repeat(63)), "f");
+    b.ouvrir("x");
+    ecrire(&b.projet(), &format!("{}f", "d/".repeat(64)), "f");
+    let refus = b.depot.ouvrir_fil("y", &b.projet(), &b.fil("y"));
+    assert!(matches!(refus, Err(Echec::TropDeFichiers)));
+}
+
+#[test]
+fn leftovers_can_be_forgotten() {
+    let b = Banc::nouveau(&[("a", "a")]);
+    let x = b.ouvrir("x");
+    let ici = b.fil("ici");
+    b.depot.refaire("x", &ici).unwrap();
+    ecrire(&x, "b", "b");
+    let autre = Banc::nouveau(&[]);
+    let passer = |de: &Banc, a: &Banc, arrivee| {
+        let mut flux = Vec::new();
+        de.depot.envoyer("x", &[], &mut flux).unwrap();
+        a.depot.recevoir("x", arrivee, &flux[..], 1 << 20).unwrap();
+    };
+    passer(&b, &autre, Arrivee::Suite);
+    autre.depot.sauver("x", &x).unwrap();
+    passer(&autre, &b, Arrivee::Reste);
+    assert_eq!(b.depot.restes("x").unwrap().len(), 1);
+    b.depot.oublier_restes("x").unwrap();
+    assert_eq!(b.depot.restes("x").unwrap(), []);
 }

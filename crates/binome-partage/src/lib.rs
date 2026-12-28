@@ -234,7 +234,7 @@ const COMMUN: &str = "refs/heads/commun";
 /// Le début du message d'un commit qui laisse des conflits à régler ; un
 /// chemin par ligne ensuite.
 const A_REGLER: &str = "Conflits à régler";
-/// Quelqu'un d'autre écrit en même temps : on recommence, sans insister.
+/// Au plus autant d'essais quand quelqu'un d'autre écrit en même temps.
 const ESSAIS: usize = 3;
 
 /// Le dépôt commun d'un projet.
@@ -300,7 +300,8 @@ impl Depot {
     /// Fait entrer dans le projet le travail sauvé d'un fil. Son dossier, qui
     /// peut être sur une autre machine, ne change qu'avec [`Depot::avancer`].
     pub fn reunir(&self, id: &str, projet: &Path, message: &str) -> Result<Reunion, Echec> {
-        self.tenir().reunir(id, projet, message)
+        let mut t = self.tenir();
+        insister(|| t.reunir(id, projet, message))
     }
 
     /// Pose dans le dossier d'un fil ce que la réunion a donné, et rend les
@@ -320,7 +321,7 @@ impl Depot {
     ) -> Result<Partage, Echec> {
         let mut t = self.tenir();
         let mut entres = BTreeSet::new();
-        for essai in 1.. {
+        insister(|| {
             let ecarts = t.sauver(id, dossier)?.ecarts;
             let mut reunion = t.reunir(id, projet, message)?;
             if let Reunion::Faite(chemins) = &mut reunion {
@@ -328,20 +329,13 @@ impl Depot {
                 entres.extend(std::mem::take(chemins));
                 *chemins = entres.iter().cloned().collect();
             }
-            let recus = match reunion {
-                Reunion::Rien | Reunion::Marques(_) => Vec::new(),
-                _ => match t.avancer(id, dossier) {
-                    Err(Echec::Occupe(_)) if essai < ESSAIS => continue,
-                    autre => autre?,
-                },
-            };
-            return Ok(Partage {
+            let recus = t.avancer(id, dossier)?;
+            Ok(Partage {
                 reunion,
                 recus,
                 ecarts,
-            });
-        }
-        unreachable!("le dernier essai rend toujours")
+            })
+        })
     }
 
     /// Refait le dossier d'un fil depuis son dernier état, sur la machine qui
@@ -425,6 +419,17 @@ impl Depot {
     }
 }
 
+/// Recommence tant que quelqu'un d'autre écrit en même temps.
+fn insister<T>(mut faire: impl FnMut() -> Result<T, Echec>) -> Result<T, Echec> {
+    for _ in 1..ESSAIS {
+        match faire() {
+            Err(Echec::Occupe(_)) => {}
+            autre => return autre,
+        }
+    }
+    faire()
+}
+
 /// L'id d'un fil devient un nom dans le dépôt.
 fn verifier_id(id: &str) -> Result<(), Echec> {
     let sur = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
@@ -463,7 +468,7 @@ impl Tenu<'_> {
             .git
             .essayer(&["rev-parse", "--verify", "--quiet", nom], b"")?;
         let id = String::from_utf8_lossy(&lue.sortie).trim().to_string();
-        Ok((lue.code == 0).then_some(id))
+        Ok((lue.code == Some(0)).then_some(id))
     }
 
     fn role(&self, id: &str, role: Role) -> Result<Option<String>, Echec> {
@@ -544,7 +549,10 @@ impl Tenu<'_> {
         let dernier = self.role(id, Role::Secours)?;
         let Photo { commit, ecarts } =
             self.photographier(dossier, &parents, dernier.as_deref(), "Secours")?;
-        self.noter(id, &[(Role::Secours, Some(&commit))])?;
+        if dernier.as_ref() != Some(&commit) {
+            // Le résultat d'une réunion d'avant ne vaut plus pour cet état.
+            self.noter(id, &[(Role::Secours, Some(&commit)), (Role::Recu, None)])?;
+        }
         Ok(Sauvegarde { commit, ecarts })
     }
 
@@ -567,7 +575,7 @@ impl Tenu<'_> {
             ],
             b"",
         )?;
-        if !matches!(fait.code, 0 | 1) {
+        if !matches!(fait.code, Some(0 | 1)) {
             return Err(fait.echec());
         }
         let texte = String::from_utf8_lossy(&fait.sortie).into_owned();
@@ -623,36 +631,28 @@ impl Tenu<'_> {
         }
         let travail = self.arbre(&secours)?;
         let rien_de_neuf = travail == self.arbre(&fil)?;
-        for essai in 1.. {
-            let (commun, _) = self.relever(projet)?;
-            if rien_de_neuf {
-                if commun == fil {
-                    return Ok(Reunion::Rien);
-                }
-                self.noter(id, &[(Role::Recu, Some(&commun)), (Role::Entre, None)])?;
-                return Ok(Reunion::Faite(Vec::new()));
+        let (commun, _) = self.relever(projet)?;
+        if rien_de_neuf {
+            if commun == fil {
+                return Ok(Reunion::Rien);
             }
-            let (arbre, conflits) = self.fusionner(&secours, &commun)?;
-            let parents = [secours.as_str(), commun.as_str()];
-            if !conflits.est_vide() {
-                let a_regler = conflits.marques.iter().cloned().collect();
-                let recu = self.commettre(&arbre, &parents, &message_a_regler(&a_regler))?;
-                self.noter(id, &[(Role::Recu, Some(&recu)), (Role::Entre, None)])?;
-                return Ok(Reunion::Conflits(conflits));
-            }
-            let recu = self.commettre(&arbre, &parents, message)?;
-            match self.poser(projet, &self.arbre(&commun)?, &self.arbre(&recu)?) {
-                Err(Echec::Occupe(_)) if essai < ESSAIS => {}
-                Err(e) => return Err(e),
-                Ok(entres) => {
-                    self.git.faire(&["update-ref", COMMUN, &recu], b"")?;
-                    let notes = [(Role::Recu, Some(&*recu)), (Role::Entre, Some(&*secours))];
-                    self.noter(id, &notes)?;
-                    return Ok(Reunion::Faite(entres));
-                }
-            }
+            self.noter(id, &[(Role::Recu, Some(&commun)), (Role::Entre, None)])?;
+            return Ok(Reunion::Faite(Vec::new()));
         }
-        unreachable!("le dernier essai rend toujours")
+        let (arbre, conflits) = self.fusionner(&secours, &commun)?;
+        let parents = [secours.as_str(), commun.as_str()];
+        if !conflits.est_vide() {
+            let a_regler = conflits.marques.iter().cloned().collect();
+            let recu = self.commettre(&arbre, &parents, &message_a_regler(&a_regler))?;
+            self.noter(id, &[(Role::Recu, Some(&recu)), (Role::Entre, None)])?;
+            return Ok(Reunion::Conflits(conflits));
+        }
+        let recu = self.commettre(&arbre, &parents, message)?;
+        let entres = self.poser(projet, &self.arbre(&commun)?, &self.arbre(&recu)?)?;
+        self.git.faire(&["update-ref", COMMUN, &recu], b"")?;
+        let notes = [(Role::Recu, Some(&*recu)), (Role::Entre, Some(&*secours))];
+        self.noter(id, &notes)?;
+        Ok(Reunion::Faite(entres))
     }
 
     fn avancer(&mut self, id: &str, dossier: &Path) -> Result<Vec<String>, Echec> {

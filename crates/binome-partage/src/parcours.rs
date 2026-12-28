@@ -29,7 +29,7 @@ const FABRIQUES: [&str; 10] = [
 const MAX_ENTREES: usize = 200_000;
 const MAX_PROFONDEUR: usize = 64;
 /// Un `.gitignore` plus gros n'en est pas un.
-const MAX_REGLES: u64 = 256 * 1024;
+const MAX_REGLES: u64 = 262_144;
 
 /// Un nom de fichier qui sert d'habitude à garder un secret (la même liste
 /// que l'export d'un projet).
@@ -171,6 +171,16 @@ pub(crate) fn parcourir(dossier: &Path, voir: &mut Voir) -> Result<Vec<Ecart>, E
     Ok(p.ecarts)
 }
 
+/// Ce qui ne s'ouvre pas : illisible, ou effacé ou remplacé pendant le
+/// parcours.
+fn manque(e: io::Error) -> Result<Option<Motif>, Echec> {
+    match e.kind() {
+        io::ErrorKind::PermissionDenied => Ok(Some(Motif::Illisible)),
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory => Ok(None),
+        _ => Err(e.into()),
+    }
+}
+
 struct Parcours<'a, 'b> {
     voir: &'a mut Voir<'b>,
     regles: Regles,
@@ -213,10 +223,7 @@ impl Parcours<'_, '_> {
         let trouve = match disque::trouver(ici, nom) {
             Ok(Trouve::Rien) => return Ok(None),
             Ok(t) => t,
-            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
-                return Ok(Some(Motif::Illisible));
-            }
-            Err(e) => return Err(e.into()),
+            Err(e) => return manque(e),
         };
         if a_l_air_secret(nom) {
             return Ok(Some(Motif::Secret));
@@ -229,16 +236,7 @@ impl Parcours<'_, '_> {
             Trouve::Dossier if self.regles.0.len() >= MAX_PROFONDEUR => Err(Echec::TropDeFichiers),
             Trouve::Dossier => match disque::sous(ici, nom) {
                 Ok(sous) => self.descendre(&sous, chemin).map(|()| None),
-                // Effacé, ou remplacé, pendant le parcours.
-                Err(e)
-                    if matches!(
-                        e.kind(),
-                        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-                    ) =>
-                {
-                    Ok(None)
-                }
-                Err(e) => Err(e.into()),
+                Err(e) => manque(e),
             },
             Trouve::Autre => Ok(Some(Motif::Special)),
             fichier => (self.voir)(chemin, fichier),
@@ -301,6 +299,17 @@ mod tests {
         }
         assert!(chemin_sur(&["a"; MAX_PROFONDEUR].join("/")));
         assert!(!chemin_sur(&["a"; MAX_PROFONDEUR + 1].join("/")));
+    }
+
+    #[test]
+    fn what_vanishes_is_no_error_but_a_broken_disk_is() {
+        let dit = |k: io::ErrorKind| manque(k.into());
+        let motif = dit(io::ErrorKind::PermissionDenied).unwrap();
+        assert_eq!(motif, Some(Motif::Illisible));
+        for k in [io::ErrorKind::NotFound, io::ErrorKind::NotADirectory] {
+            assert_eq!(dit(k).unwrap(), None);
+        }
+        assert!(dit(io::ErrorKind::Other).is_err());
     }
 
     #[test]

@@ -67,7 +67,7 @@ impl Depot {
             return Err(Echec::Inconnu);
         }
         for c in connus.iter().filter(|c| est_id(c)) {
-            if t.git.essayer(&["cat-file", "-e", c], b"")?.code == 0 {
+            if t.git.essayer(&["cat-file", "-e", c], b"")?.code == Some(0) {
                 demande += &format!("^{c}\n");
             }
         }

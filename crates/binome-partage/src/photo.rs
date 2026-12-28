@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 use std::os::unix::fs::MetadataExt;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
@@ -12,8 +12,8 @@ use crate::disque::Trouve;
 use crate::git::Import;
 
 /// Un fichier changé il y a moins longtemps peut changer encore sans que sa
-/// date bouge : on le relira.
-const RECENT: Duration = Duration::from_secs(2);
+/// date bouge : on le relira. En secondes.
+const RECENT: i64 = 2;
 /// Une valeur du coffre plus courte se trouve partout par hasard.
 const SECRET_MIN: usize = 6;
 /// Le commit en cours, le temps d'en lire l'id.
@@ -22,8 +22,8 @@ const EN_COURS: &str = "refs/en-cours";
 /// Un fichier déjà lu : tel qu'il était, et ce qu'il contenait.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Vu {
-    /// Taille, numéro, droits et date de changement (que rien n'antidate).
-    fiche: [i128; 4],
+    /// Taille, numéro, droits, et date de changement (que rien n'antidate).
+    fiche: [i64; 5],
     id: String,
 }
 
@@ -71,11 +71,15 @@ pub(crate) fn id_de(octets: &[u8]) -> String {
     h.finalize().iter().map(|o| format!("{o:02x}")).collect()
 }
 
-/// Ce fichier, changé à cet instant (en nanosecondes), l'a-t-il été il y a
-/// assez longtemps pour s'y fier ?
-fn est_calme(change: i128) -> bool {
+/// Ce fichier, changé à la seconde `change`, l'a-t-il été depuis assez
+/// longtemps pour s'y fier ?
+fn est_calme(change: i64, la: i64) -> bool {
+    la.saturating_sub(change) > RECENT
+}
+
+fn maintenant() -> i64 {
     let la = SystemTime::now().duration_since(UNIX_EPOCH);
-    la.unwrap_or_default().as_nanos() as i128 - change > RECENT.as_nanos() as i128
+    la.unwrap_or_default().as_secs() as i64
 }
 
 /// Un chemin tel que `fast-import` le lit.
@@ -115,6 +119,7 @@ impl Tenu<'_> {
         let mut import = Import::ouvrir(self.git)?;
         let mut arbre = Arbre::new();
         let mut total = 0u64;
+        let debut = maintenant();
         let (limites, secrets) = (self.limites, &self.memoire.secrets);
         let mut ecarts = parcours::parcourir(dossier, &mut |chemin, trouve| {
             let (sorte, taille, fiche, octets) = match trouve {
@@ -128,8 +133,13 @@ impl Tenu<'_> {
                     } else {
                         Sorte::Fichier
                     };
-                    let change = i128::from(m.ctime()) * 1_000_000_000 + i128::from(m.ctime_nsec());
-                    let fiche = [m.len().into(), m.ino().into(), m.mode().into(), change];
+                    let fiche = [
+                        m.size() as i64,
+                        m.ino() as i64,
+                        i64::from(m.mode()),
+                        m.ctime(),
+                        m.ctime_nsec(),
+                    ];
                     let deja = avant
                         .get(chemin)
                         .is_some_and(|vu| vu.fiche == fiche && presents.contains(&vu.id));
@@ -164,7 +174,7 @@ impl Tenu<'_> {
             {
                 import.donner("blob\n", octets)?;
             }
-            if let Some(fiche) = fiche.filter(|f| est_calme(f[3])) {
+            if let Some(fiche) = fiche.filter(|f| est_calme(f[3], debut)) {
                 let id = id.clone();
                 vus.insert(chemin.to_string(), Vu { fiche, id });
             }
@@ -223,5 +233,23 @@ fn garder_les_ecarts(arbre: &mut Arbre, socle: &Arbre, ecarts: &[Ecart]) {
                 arbre.insert(chemin.clone(), entree.clone());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fresh_change_is_not_trusted() {
+        assert!(!est_calme(100, 100) && !est_calme(100, 102));
+        assert!(est_calme(100, 103));
+        assert!(!est_calme(200, 100), "une horloge qui recule");
+    }
+
+    #[test]
+    fn the_id_is_the_one_of_git() {
+        let vide = "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813";
+        assert_eq!(id_de(b""), vide);
     }
 }

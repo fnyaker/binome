@@ -14,7 +14,8 @@ pub(crate) struct Git(pub(crate) PathBuf);
 
 /// Ce qu'une commande a rendu.
 pub(crate) struct Sortie {
-    pub(crate) code: i32,
+    /// `None` : arrêtée par un signal.
+    pub(crate) code: Option<i32>,
     pub(crate) sortie: Vec<u8>,
     erreur: String,
 }
@@ -65,7 +66,7 @@ impl Git {
             enfant.wait_with_output()
         })?;
         Ok(Sortie {
-            code: sortie.status.code().unwrap_or(-1),
+            code: sortie.status.code(),
             sortie: sortie.stdout,
             erreur: String::from_utf8_lossy(&sortie.stderr).trim().to_string(),
         })
@@ -74,7 +75,7 @@ impl Git {
     /// Lance une commande qui doit réussir.
     pub(crate) fn faire(&self, args: &[&str], entree: &[u8]) -> Result<Vec<u8>, Echec> {
         let s = self.essayer(args, entree)?;
-        if s.code == 0 {
+        if s.code == Some(0) {
             Ok(s.sortie)
         } else {
             Err(s.echec())
@@ -133,10 +134,9 @@ fn contenu(flux: &mut impl BufRead, id: &str) -> Result<Vec<u8>, Echec> {
         .and_then(|n| n.parse::<u64>().ok())
         .ok_or_else(|| Echec::Git(format!("contenu absent : {}", tete.trim())))?;
     let mut octets = Vec::new();
-    flux.take(taille + 1).read_to_end(&mut octets)?;
-    if octets.pop() != Some(b'\n') || octets.len() as u64 != taille {
-        return Err(Echec::Git("contenu coupé".into()));
-    }
+    flux.take(taille).read_to_end(&mut octets)?;
+    // La fin de ligne manque aussi quand le contenu est coupé.
+    flux.read_exact(&mut [0])?;
     Ok(octets)
 }
 
@@ -211,7 +211,9 @@ impl Import {
 }
 
 impl Drop for Import {
-    /// Rien ne reste d'un import abandonné.
+    /// Rien ne reste d'un import abandonné. Sans cela, seul un processus fini
+    /// traînerait jusqu'à la fin de Binome : aucun test ne le voit.
+    #[mutants::skip]
     fn drop(&mut self) {
         let _ = self.enfant.kill();
         let _ = self.enfant.wait();
@@ -236,4 +238,33 @@ pub(crate) fn preparer(chemin: &Path) -> Result<Git, Echec> {
         )?;
     }
     Ok(git)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_git_is_told_apart() {
+        let sans = lancer(Command::new("un-git-qui-n-existe-pas"));
+        assert!(matches!(sans, Err(Echec::GitAbsent)));
+        let interdit = lancer(Command::new("/"));
+        assert!(matches!(interdit, Err(Echec::Disque(_))));
+    }
+
+    #[test]
+    fn a_content_is_read_whole_or_refused() {
+        let lire = |texte: &str| contenu(&mut texte.as_bytes(), "ab");
+        assert_eq!(lire("ab blob 3\nx\ny\n").unwrap(), b"x\ny");
+        for mauvais in [
+            "ab missing\n",
+            "cd blob 1\nx\n",
+            "ab tree 1\nx\n",
+            "ab blob 3\nxyz",
+            "ab blob 3\nx",
+            "",
+        ] {
+            assert!(lire(mauvais).is_err(), "{mauvais:?}");
+        }
+    }
 }

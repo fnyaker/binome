@@ -124,12 +124,12 @@ pub(crate) fn est_executable(s: &Stat) -> bool {
 /// Les droits d'un fichier, avec ou sans « exécutable » : pour ceux qui
 /// peuvent le lire.
 fn droits(anciens: u32, executable: bool) -> Mode {
-    let sans = anciens & 0o666;
-    Mode::from_raw_mode(if executable {
-        sans | ((sans & 0o444) >> 2)
+    let sans = Mode::from_raw_mode(anciens & 0o666);
+    if executable {
+        sans.union(Mode::from_raw_mode((anciens & 0o444) >> 2))
     } else {
         sans
-    })
+    }
 }
 
 /// Écrit un fichier d'un coup, ses dossiers compris : on lit l'ancien ou le
