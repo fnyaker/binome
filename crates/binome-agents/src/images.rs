@@ -7,11 +7,9 @@
 
 use std::collections::HashSet;
 
-use binome_langue::tr;
-
-use crate::acp::AcpCommand;
 use crate::catalog::CATALOG;
 use crate::container::{Runtime, engine_output};
+use binome_langue::tr;
 
 /// Une image de Binome.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,12 +43,7 @@ pub fn nom_court(nom: &str) -> Option<&str> {
 }
 
 async fn demander(moteur: &Runtime, args: &[&str]) -> Result<String, String> {
-    engine_output(&AcpCommand {
-        program: moteur.path.clone(),
-        args: args.iter().map(|a| a.to_string()).collect(),
-        env: vec![],
-    })
-    .await
+    engine_output(&moteur.commande(args.iter().map(|a| a.to_string()).collect())).await
 }
 
 /// Les images de Binome que garde ce moteur, dans l'ordre de leur nom.
@@ -150,10 +143,7 @@ esac
 "#;
         std::fs::write(&path, script).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        Runtime {
-            kind: RuntimeKind::Podman,
-            path,
-        }
+        Runtime::new(RuntimeKind::Podman, path)
     }
 
     #[tokio::test]
@@ -199,10 +189,7 @@ esac
 
     #[tokio::test]
     async fn an_engine_that_fails_says_so() {
-        let moteur = Runtime {
-            kind: RuntimeKind::Docker,
-            path: "/rien/docker".into(),
-        };
+        let moteur = Runtime::new(RuntimeKind::Docker, "/rien/docker".into());
         assert!(lister(&moteur).await.is_err());
     }
 }

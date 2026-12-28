@@ -52,10 +52,15 @@ pub(crate) fn dossier_caches(store: &Store, projet: &str) -> PathBuf {
     store.root().join(".conteneurs").join("caches").join(projet)
 }
 
-/// Où vivent les copies d'où se fabriquent les images des services, le temps
-/// qu'ils tournent.
-pub(crate) fn dossier_fabrique(store: &Store) -> PathBuf {
+/// Où vivent les copies d'où se fabriquent les images des services de tous les
+/// projets, le temps qu'ils tournent.
+pub(crate) fn dossier_fabriques(store: &Store) -> PathBuf {
     store.root().join(".conteneurs").join("fabrique")
+}
+
+/// Celles d'un projet.
+pub(crate) fn dossier_fabrique(store: &Store, projet: &str) -> PathBuf {
+    dossier_fabriques(store).join(projet)
 }
 
 /// Les recettes d'une salle.

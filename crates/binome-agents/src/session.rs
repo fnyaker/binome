@@ -61,6 +61,8 @@ pub enum SessionError {
     Rejected(String),
     /// Le conteneur n'a pas pu être préparé (image, configuration).
     Container(String),
+    /// L'ordinateur où il tournait est parti.
+    Machine(String),
 }
 
 impl std::fmt::Display for SessionError {
@@ -76,6 +78,7 @@ impl std::fmt::Display for SessionError {
             SessionError::NeedsAuth(e) => tr!("connexion requise : {e}"),
             SessionError::Rejected(e) => tr!("le harness a refusé : {e}"),
             SessionError::Container(e) => e.clone(),
+            SessionError::Machine(nom) => tr!("« {nom} » s'est éteinte"),
         };
         f.write_str(&dit)
     }

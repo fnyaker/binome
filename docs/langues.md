@@ -64,7 +64,8 @@ cargo run -q -p binome-langue --example textes -- liste|remplacer|…
 
 ## 3. Choisir la langue
 
-- Au lancement, celle des réglages (`language`), sinon l'anglais.
+- Au lancement, celle des réglages (`language`), sinon celle du système (`LANG`)
+  si Binome la parle, sinon l'anglais.
 - Sans réglage, le premier navigateur qui ouvre Binome la fixe : la première de
   son `Accept-Language` que Binome parle. Un second appareil ne la change pas,
   car les agents suivent la même langue.

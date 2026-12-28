@@ -413,10 +413,7 @@ mod tests {
     #[test]
     fn a_container_has_no_network_and_cannot_write_in_the_project() {
         let c = Conteneur {
-            moteur: container::Runtime {
-                kind: container::RuntimeKind::Podman,
-                path: "/x/podman".into(),
-            },
+            moteur: container::Runtime::new(container::RuntimeKind::Podman, "/x/podman".into()),
             image: "img".into(),
             projet: "p".into(),
             home: "/caches".into(),

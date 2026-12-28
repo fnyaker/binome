@@ -26,9 +26,12 @@ pub fn poser(reglages: &Settings) {
     }
 }
 
-/// La langue au lancement du programme.
-pub fn de_depart(reglages: &Settings) {
-    choisir(PAR_DEFAUT);
+/// La langue au lancement du programme : celle des réglages, sinon celle du
+/// système (`fr_FR.UTF-8`). Un PC relié à un serveur n'ouvre jamais la page qui
+/// la fixerait.
+pub fn de_depart(reglages: &Settings, systeme: Option<&str>) {
+    let code = systeme.and_then(|s| s.split(['_', '.', '@']).next());
+    choisir(code.filter(|c| connue(c)).unwrap_or(PAR_DEFAUT));
     poser(reglages);
 }
 

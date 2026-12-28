@@ -1,0 +1,5 @@
+#!/bin/sh
+# `node` n'est pas dans le PATH isolé du test : le moteur en demande la version
+# avant d'appeler npm (docs/harness-serveur.md) ; pour le reste, le vrai.
+[ "$1" != --version ] || { echo v22.19.0; exit 0; }
+exec "${BINOME_NODE:-/usr/bin/node}" "$@"

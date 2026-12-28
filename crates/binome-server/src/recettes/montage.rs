@@ -56,9 +56,13 @@ pub(crate) async fn verifier(
         RuntimeKind::Podman => ("Podman", "{{.Client.Version}}"),
     };
     let sienne = ["version", "--format", format].map(String::from);
+    let demande = moteur.commande(sienne.to_vec());
     let mut suite = debut.to_vec();
     suite.push("version".into());
-    let (sienne, son_compose) = tokio::join!(dire(&moteur.path, &sienne), dire(programme, &suite));
+    let (sienne, son_compose) = tokio::join!(
+        dire(&demande.program, &demande.args),
+        dire(programme, &suite)
+    );
     if sait_monter(moteur.kind, &sienne, &son_compose) {
         return Ok(());
     }
@@ -93,10 +97,7 @@ mod tests {
         let script = "#!/bin/sh\ncase \"$*\" in\n'version --format {{.Client.Version}}') echo 5.4.0 ;;\n'neuf version') echo podman-compose version 1.6.0 ;;\nesac\n";
         std::fs::write(&path, script).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let moteur = Runtime {
-            kind: RuntimeKind::Podman,
-            path: path.clone(),
-        };
+        let moteur = Runtime::new(RuntimeKind::Podman, path.clone());
         let essai = async |monte: &str, avec: &str| {
             verifier(&compose(monte), &moteur, &path, &[avec.to_string()]).await
         };

@@ -80,7 +80,7 @@ pub(crate) async fn require_agent_token(
     if req.extensions().get() == Some(&Provenance::Distante) {
         return (
             StatusCode::FORBIDDEN,
-            tr!("Cela se fait seulement sur le PC."),
+            tr!("Cela se fait seulement sur la machine où tourne Binome."),
         )
             .into_response();
     }

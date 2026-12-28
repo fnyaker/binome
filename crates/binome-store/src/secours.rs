@@ -30,11 +30,13 @@ impl Secours {
         }
     }
 
-    /// Fait tourner l'agent avec ce modèle.
+    /// Fait tourner l'agent avec ce modèle, là où son harness travaille : la
+    /// machine demandée pour l'ancien ne vaut pas pour lui.
     pub fn donner(&self, agent: &mut ProjectAgent) {
         agent.harness.clone_from(&self.harness);
         agent.model.clone_from(&self.model);
         agent.effort.clone_from(&self.effort);
+        agent.machine = None;
     }
 }
 
@@ -96,9 +98,11 @@ mod tests {
     fn an_agent_takes_the_model_that_replaces_its_own() {
         let mut a = ProjectAgent::new("claude", Default::default());
         a.effort = Some("haut".into());
+        a.machine = Some(binome_machines::Choix::Seulement("pc".into()));
         let sien = Secours::de(&a);
         secours("codex", "x").donner(&mut a);
         assert_eq!(Secours::de(&a), secours("codex", "x"));
+        assert_eq!(a.machine, None);
         sien.donner(&mut a);
         assert_eq!((a.harness.as_str(), a.model.as_deref()), ("claude", None));
         assert_eq!(a.effort.as_deref(), Some("haut"));

@@ -45,6 +45,34 @@ const TEXTES: &[&str] = &[
     texte!(
         "Jeton de session fixe (utile en développement avec `npm run dev`). Par défaut, un jeton aléatoire est généré à chaque lancement"
     ),
+    texte!("L'arrêter plutôt que le lancer"),
+    texte!("Les variables à lui donner, prises dans l'environnement"),
+    texte!("Relaie un conteneur lancé sur une machine reliée (docs/conteneurs-distants.md)"),
+    texte!(
+        "Comment l'appareil joint cette machine. Par défaut : Tailscale s'il est connecté, sinon un certificat si elle n'a qu'une adresse privée"
+    ),
+    texte!(
+        "Le nom de cette machine dans Tailscale, ou son adresse sur le réseau local en mode certificat"
+    ),
+    texte!(
+        "Associe un appareil à toi au Binome qui tourne sur cette machine : ouvre l'accès s'il est fermé, puis montre un QR et un code. Lit BINOME_TOKEN et BINOME_PORT ; après installation/installer.sh, passe par « installer.sh --associer »"
+    ),
+    texte!("L'invitation donnée par le serveur, la première fois. Ensuite, ce PC s'en souvient"),
+    texte!("Le nom à montrer sur le serveur. Par défaut : celui du PC"),
+    texte!("Les cœurs à offrir, au plus. Gardé pour les fois suivantes ; par défaut, tous"),
+    texte!(
+        "La mémoire à offrir, au plus, en Mo. Gardée pour les fois suivantes ; par défaut, toute"
+    ),
+    texte!(
+        "Les projets dont ce PC lance les conteneurs : « tous », « aucun », ou leurs identifiants, séparés par des virgules. Gardé pour les fois suivantes ; par défaut, aucun"
+    ),
+    texte!(
+        "Rend au serveur tout le travail en cours sur ce PC, sans attendre qu'il finisse, puis dit quand l'éteindre"
+    ),
+    texte!("Avec --eteindre : n'attend pas ce qui bloque ou traîne"),
+    texte!(
+        "Relie ce PC à un Binome installé sur un serveur, tant que la commande tourne (docs/connecteur.md). Elle se copie depuis Réglages, « Machines »"
+    ),
     texte!("Binome : collaboration temps réel entre un humain et des LLM"),
 ];
 
@@ -91,6 +119,14 @@ pub fn dossier(args: impl IntoIterator<Item = OsString>) -> Option<PathBuf> {
         }
     }
     std::env::var_os("BINOME_DATA").map(PathBuf::from)
+}
+
+/// La langue que le système annonce, comme `fr_FR.UTF-8`.
+pub fn langue_du_systeme() -> Option<String> {
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .into_iter()
+        .filter_map(|nom| std::env::var(nom).ok())
+        .find(|v| !v.is_empty())
 }
 
 #[cfg(test)]

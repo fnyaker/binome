@@ -240,6 +240,7 @@ impl Inner {
                 entree: jetons.entree,
                 sortie: jetons.sortie,
                 cache: jetons.cache,
+                cache_ecrit: jetons.cache_ecrit,
                 estime: d.jetons.is_none(),
                 cout: d.cout,
                 duree_ms: u64::try_from(temps.as_millis()).unwrap_or(u64::MAX),

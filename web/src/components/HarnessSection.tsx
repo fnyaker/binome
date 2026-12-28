@@ -1,10 +1,15 @@
-import { For, Show, createEffect, createMemo, onCleanup } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
 import { ConfigOption, Harness, Discovery, Settings, api } from "../api";
 import { COMPACTER_A, avecContexteModele, contexteModele } from "../contexte";
+import { choixDeMachine, montrerMachine } from "../choixMachine";
+import { errorText } from "../dossiers";
+import { type Catalogue, enMouvement } from "../harness";
 import { absenceOption, harnessPrefs, optionOf, withHarnessPrefs } from "../settings";
 import ChampContexte from "./ChampContexte";
 import { Choix } from "./Champs";
+import CompteHarness from "./HarnessConnexion";
+import HarnessInstaller from "./HarnessInstaller";
 import { Champ, Groupe, type Lien } from "./Ligne";
 import { tr } from "../langues/langue";
 
@@ -58,8 +63,9 @@ export function OptionSelect(
 
 const ETATS = { detected: tr("Détecté"), connecting: tr("Connexion…"), ready: tr("Connecté"), failed: tr("Injoignable") };
 
-/** Les harness du PC, une fiche chacun : utilisé ou non, modèle et effort par
- * défaut, contexte de chaque modèle (docs/contexte.md). */
+/** Les harness du PC, une fiche chacun : utilisé ou non, compte, modèle et effort
+ * par défaut, contexte de chaque modèle (docs/contexte.md) ; puis ceux qu'on peut
+ * installer (docs/harness-serveur.md). */
 export default function HarnessSection(props: {
   settings: Settings;
   save: (s: Settings) => Promise<void>;
@@ -67,7 +73,33 @@ export default function HarnessSection(props: {
   relire: () => unknown;
 }) {
   const s = () => props.settings;
-  const harness = () => props.discovery?.harnesses ?? [];
+  // Une lecture ratée garde les fiches, et la connexion ouverte dans l'une d'elles.
+  const harness = createMemo<Harness[]>((avant) => props.discovery?.harnesses ?? avant, []);
+  const vus = createMemo(() => harness().map((h) => h.id));
+
+  const [catalogue, setCatalogue] = createSignal<Catalogue>();
+  const [illisible, setIllisible] = createSignal<string | null>(null, { equals: false });
+  const lire = async () => {
+    try {
+      setCatalogue(await api.harness.catalogue());
+      setIllisible(null);
+    } catch (e) {
+      setIllisible(errorText(e));
+    }
+  };
+  void lire();
+  const relire = async () => {
+    await Promise.all([lire(), props.relire()]);
+  };
+  // Se relit tant qu'une installation, une connexion ou une lecture dure.
+  let attente: ReturnType<typeof setTimeout> | undefined;
+  createEffect(() => {
+    const c = catalogue();
+    clearTimeout(attente);
+    if (illisible()) attente = setTimeout(relire, 3000);
+    else if (c && props.discovery && enMouvement(c, vus())) attente = setTimeout(relire, 1000);
+  });
+  onCleanup(() => clearTimeout(attente));
 
   const fiche = (id: string) => {
     const a = suivi(harness, id);
@@ -108,6 +140,9 @@ export default function HarnessSection(props: {
         <Show when={prefs().enabled && panne()}>
           <p class="error small fiche-panne">{panne()}</p>
         </Show>
+        <Show when={catalogue()?.harness.find((h) => h.id === id)}>
+          {(h) => <CompteHarness h={h()} peut={!catalogue()!.refus && h().installe} relire={relire} />}
+        </Show>
         <div class="fiche-champs">
           <Champ nom={tr("Modèle||d'IA")}>
             {(l) => (
@@ -133,6 +168,19 @@ export default function HarnessSection(props: {
               />
             )}
           </Champ>
+          <Show when={montrerMachine(props.discovery?.machines, prefs().machine)}>
+            <Champ nom={tr("Machine")}>
+              {(l) => (
+                <Choix
+                  {...l}
+                  label={tr("Machine de {name}", { name: a().name })}
+                  valeur={prefs().machine ?? ""}
+                  options={choixDeMachine(props.discovery?.machines)}
+                  onChange={(m) => props.save(withHarnessPrefs(s(), id, { machine: m || null }))}
+                />
+              )}
+            </Champ>
+          </Show>
         </div>
         <Show when={modeles().length > 0}>
           <details class="fiche-modeles">
@@ -186,29 +234,37 @@ export default function HarnessSection(props: {
   };
 
   return (
-    <Groupe
-      nu
-      titre={tr("Harness")}
-      aide={tr("Celui par défaut fournit l'agent « Assistant » des nouveaux projets.")}
-      action={
-        <button
-          class="petit discret"
-          disabled={props.discovery?.scanning}
-          onClick={async () => {
-            await api.scanHarnesses();
-            await props.relire();
-          }}
-        >
-          {props.discovery?.scanning ? tr("Détection en cours…") : tr("Relancer la détection")}
-        </button>
-      }
-    >
-      <For
-        each={harness().map((h) => h.id)}
-        fallback={<p class="liste-vide">{props.discovery && !props.discovery.scanning ? tr("Aucun harness trouvé sur ce PC.") : tr("Détection en cours…")}</p>}
+    <>
+      <Groupe
+        nu
+        titre={tr("Harness")}
+        aide={tr("Celui par défaut fournit l'agent « Assistant » des nouveaux projets.")}
+        action={
+          <button
+            class="petit discret"
+            disabled={props.discovery?.scanning}
+            onClick={async () => {
+              await api.scanHarnesses();
+              await relire();
+            }}
+          >
+            {props.discovery?.scanning ? tr("Détection en cours…") : tr("Relancer la détection")}
+          </button>
+        }
       >
-        {fiche}
-      </For>
-    </Groupe>
+        <For
+          each={harness().map((h) => h.id)}
+          fallback={<p class="liste-vide">{props.discovery && !props.discovery.scanning ? tr("Aucun harness trouvé sur ce PC.") : tr("Détection en cours…")}</p>}
+        >
+          {fiche}
+        </For>
+      </Groupe>
+      <Show when={illisible()}>
+        <p class="error small" role="alert">
+          {illisible()}
+        </p>
+      </Show>
+      <Show when={catalogue()}>{(c) => <HarnessInstaller catalogue={c()} vus={vus()} relire={relire} />}</Show>
+    </>
   );
 }

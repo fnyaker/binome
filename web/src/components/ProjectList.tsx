@@ -128,7 +128,7 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
 
       <section>
         <h2 class="etiquette">{tr("Harness de ce PC")}</h2>
-        <HarnessPanel />
+        <HarnessPanel onInstaller={() => setReglages({ montrer: tr("Installer un harness") })} />
       </section>
 
       <label class="me">

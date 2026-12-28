@@ -1,6 +1,8 @@
-//! Les routes de l'accès distant : réglages, code et liste des appareils
-//! (sur le PC seulement), et l'association (depuis l'appareil).
+//! Les routes de l'accès distant : ses réglages (sur la machine même), les
+//! codes et la liste des appareils (là, ou sur un appareil du propriétaire),
+//! l'association et ce que chacun peut faire (depuis l'appareil).
 
+use axum::body::Bytes;
 use axum::extract::{Extension, Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
@@ -10,18 +12,23 @@ use binome_store::acces::{AccesDistant, Appareil, Mode};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Provenance, VIE_CODE, certificat, maintenant, privees, tailscale};
+use super::{Associe, Provenance, VIE_CODE, certificat, maintenant, privees, tailscale};
 use crate::{ApiError, AppState, random_token};
 
+/// L'appareil d'où vient la demande ; absent : la machine même.
+type De = Option<Extension<Associe>>;
+
 /// Ce que l'interface montre d'un appareil : jamais son empreinte.
-fn vue(a: &Appareil) -> Value {
+fn vue(a: &Appareil, de: &De) -> Value {
     json!({
         "id": a.id, "nom": a.nom, "personne": a.personne, "associeLe": a.associe_le,
         "vuLe": a.vu_le, "reglages": a.reglages, "terminal": a.terminal,
+        "proprietaire": a.proprietaire,
+        "cetAppareil": de.as_ref().is_some_and(|Extension(Associe(id))| *id == a.id),
     })
 }
 
-async fn etat(s: &AppState) -> Result<Json<Value>, ApiError> {
+async fn etat(s: &AppState, de: &De) -> Result<Json<Value>, ApiError> {
     let reglages = s.store().settings()?.remote;
     let ports = s.ports_acces(&reglages);
     let outil = tailscale::trouver(&s.agents().search_dirs());
@@ -35,8 +42,8 @@ async fn etat(s: &AppState) -> Result<Json<Value>, ApiError> {
     Ok(Json(json!({
         "adresse": s.acces().actif().map(|a| a.origine()),
         "erreur": erreur.or_else(|| appareils.as_ref().err().cloned()),
-        "appareils": appareils.unwrap_or_default().iter().map(vue).collect::<Vec<_>>(),
-        "adresses": privees(cartes_reseau.iter().map(|c| c.ip())),
+        "appareils": appareils.unwrap_or_default().iter().map(|a| vue(a, de)).collect::<Vec<_>>(),
+        "adresses": privees(cartes_reseau.into_iter().map(|c| (c.name.clone(), c.ip()))),
         "tailscale": {
             "installe": outil.is_some(),
             "nom": nom,
@@ -47,8 +54,21 @@ async fn etat(s: &AppState) -> Result<Json<Value>, ApiError> {
 }
 
 /// `GET /api/acces`.
-pub(crate) async fn lire(State(s): State<AppState>) -> Result<Json<Value>, ApiError> {
-    etat(&s).await
+pub(crate) async fn lire(State(s): State<AppState>, de: De) -> Result<Json<Value>, ApiError> {
+    etat(&s, &de).await
+}
+
+/// `GET /api/moi` : ce que peut faire celui qui demande, pour que l'interface ne
+/// montre que cela. Le moteur, lui, vérifie chaque demande.
+pub(crate) async fn moi(State(s): State<AppState>, de: De) -> Json<Value> {
+    let de = de.map(|Extension(a)| a);
+    let droits = s.acces().droits(de.as_ref()).unwrap_or_default();
+    Json(json!({
+        "surLaMachine": de.is_none(),
+        "proprietaire": droits.proprietaire,
+        "reglages": droits.reglages,
+        "terminal": droits.terminal,
+    }))
 }
 
 /// `PUT /api/acces` : enregistre les réglages, puis ouvre ou ferme l'accès.
@@ -96,16 +116,34 @@ pub(crate) async fn regler(
         s.acces().erreur.lock().unwrap().get_or_insert(e);
     }
     drop(seul);
-    etat(&s).await
+    etat(&s, &None).await
 }
 
-/// `POST /api/acces/code` : un code à usage unique et son QR.
-pub(crate) async fn code(State(s): State<AppState>) -> Result<Json<Value>, ApiError> {
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct Demande {
+    proprietaire: bool,
+}
+
+/// `POST /api/acces/code` : un code à usage unique et son QR. C'est lui qui dit
+/// si l'appareil sera au propriétaire ; sans corps, non.
+pub(crate) async fn code(
+    State(s): State<AppState>,
+    de: De,
+    corps: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    let demande: Option<Demande> = match &corps[..] {
+        [] => None,
+        c => serde_json::from_slice(c).map_err(|e| ApiError::BadRequest(e.to_string()))?,
+    };
+    let Demande { proprietaire } = demande.unwrap_or_default();
     let actif = s
         .acces()
         .actif()
         .ok_or_else(|| ApiError::Conflict(tr!("L'accès distant est fermé.").into()))?;
-    let code = s.acces().demander_code();
+    let code = s
+        .acces()
+        .demander_code(proprietaire, de.map(|Extension(a)| a));
     let url = format!("{}/#associer={code}", actif.origine());
     let qr = qrcode::QrCode::new(&url)
         .map_err(|e| ApiError::Internal(e.into()))?
@@ -114,6 +152,7 @@ pub(crate) async fn code(State(s): State<AppState>) -> Result<Json<Value>, ApiEr
         .build();
     Ok(Json(json!({
         "code": code, "url": url, "qr": qr, "secondes": VIE_CODE.as_secs(),
+        "proprietaire": proprietaire,
     })))
 }
 
@@ -135,22 +174,27 @@ pub(crate) async fn associer(
 ) -> Result<Json<Value>, ApiError> {
     if provenance == Provenance::Local {
         return Err(ApiError::BadRequest(
-            tr!("Ce PC n'a pas besoin d'être associé.").into(),
+            tr!("Cette machine n'a pas besoin d'être associée.").into(),
         ));
     }
-    if !s.acces().accepter(&corps.code) {
-        return Err(ApiError::BadRequest(
-            tr!("Ce code n'est pas ou plus valable. Demandes-en un autre sur le PC.").into(),
-        ));
-    }
+    let refus = || {
+        ApiError::BadRequest(tr!("Ce code n'est pas ou plus valable. Demandes-en un autre.").into())
+    };
+    let code = s.acces().accepter(&corps.code).ok_or_else(refus)?;
     let jeton = random_token();
-    let a = Appareil::nouveau(&binome_core::new_id(), &corps.nom, &jeton, &maintenant())
+    let mut a = Appareil::nouveau(&binome_core::new_id(), &corps.nom, &jeton, &maintenant())
         .a(&corps.personne);
-    tracing::info!(appareil = %a.nom, "appareil associé");
+    a.proprietaire = code.proprietaire;
     let reponse = json!({ "jeton": jeton, "nom": a.nom });
+    let qui = a.nom.clone();
+    // Celui qui a demandé le code a pu perdre le droit d'en donner.
     s.acces()
-        .changer(s.store(), |l| l.push(a))
-        .map_err(ApiError::Unavailable)?;
+        .changer_par(s.store(), code.auteur.as_ref(), |l| l.push(a))
+        .map_err(|e| match e {
+            ApiError::Forbidden(_) => refus(),
+            e => e,
+        })?;
+    tracing::info!(appareil = %qui, proprietaire = code.proprietaire, "appareil associé");
     Ok(Json(reponse))
 }
 
@@ -158,42 +202,46 @@ pub(crate) async fn associer(
 pub(crate) struct Changement {
     reglages: Option<bool>,
     terminal: Option<bool>,
+    proprietaire: Option<bool>,
 }
 
 /// `PUT /api/acces/appareils/{id}` : permet ou non de changer les réglages,
-/// d'ouvrir un terminal. Ce qui n'est pas dit reste.
+/// d'ouvrir un terminal, de tout faire comme son propriétaire. Ce qui n'est pas
+/// dit reste.
 pub(crate) async fn permettre(
     State(s): State<AppState>,
+    de: De,
     Path(id): Path<String>,
     Json(voulu): Json<Changement>,
 ) -> Result<Json<Value>, ApiError> {
-    let trouve = s.acces().changer(s.store(), |l| {
+    let auteur = de.as_ref().map(|Extension(a)| a);
+    let trouve = s.acces().changer_par(s.store(), auteur, |l| {
         l.iter_mut().find(|a| a.id == id).map(|a| {
             a.reglages = voulu.reglages.unwrap_or(a.reglages);
             a.terminal = voulu.terminal.unwrap_or(a.terminal);
+            a.proprietaire = voulu.proprietaire.unwrap_or(a.proprietaire);
         })
     });
-    trouve
-        .map_err(ApiError::Unavailable)?
-        .ok_or(ApiError::NotFound(id.clone()))?;
-    if voulu.terminal == Some(false) {
-        // Ses connexions se rouvrent, sauf ses terminaux.
+    trouve?.ok_or(ApiError::NotFound(id.clone()))?;
+    if voulu.terminal == Some(false) || voulu.proprietaire == Some(false) {
+        // Ses connexions se rouvrent, sauf ce qu'il n'a plus le droit de tenir.
         let _ = s.acces().coupures.send(Some(id));
     }
-    etat(&s).await
+    etat(&s, &de).await
 }
 
 /// `DELETE /api/acces/appareils/{id}` : son jeton ne vaut plus rien, et ses
 /// connexions se ferment.
 pub(crate) async fn revoquer(
     State(s): State<AppState>,
+    de: De,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
+    let auteur = de.as_ref().map(|Extension(a)| a);
     s.acces()
-        .changer(s.store(), |l| l.retain(|a| a.id != id))
-        .map_err(ApiError::Unavailable)?;
+        .changer_par(s.store(), auteur, |l| l.retain(|a| a.id != id))?;
     let _ = s.acces().coupures.send(Some(id));
-    etat(&s).await
+    etat(&s, &de).await
 }
 
 /// `GET /certificat-binome.crt`, sans jeton : l'autorité à installer sur

@@ -2,10 +2,11 @@ import { Show, createSignal, onMount } from "solid-js";
 
 import { SANS_NOM, localActor } from "../api";
 import { associer, grouper, nomAppareil } from "../acces";
-import { tr } from "../langues/langue";
+import { fragments, tr } from "../langues/langue";
 
-/** Le premier écran d'un appareil inconnu : il échange un code, montré par le
- * PC, contre son propre jeton (docs/acces-distant.md). */
+/** Le premier écran d'un appareil inconnu : il échange un code, montré par la
+ * machine où tourne Binome ou par un appareil du propriétaire, contre son
+ * propre jeton (docs/acces-distant.md). */
 export default function EcranAssociation(props: { code: string | null; retire: boolean; onAssocie: () => void }) {
   const [code, setCode] = createSignal(props.code ? grouper(props.code) : "");
   const [nom, setNom] = createSignal(nomAppareil(navigator.userAgent));
@@ -34,9 +35,13 @@ export default function EcranAssociation(props: { code: string | null; retire: b
       <form onSubmit={valider}>
         <h1>{tr("Associer cet appareil")}</h1>
         <Show when={props.retire}>
-          <p role="status">{tr("Cet appareil n'est plus associé à ce PC.")}</p>
+          <p role="status">{tr("Cet appareil n'est plus associé à Binome.")}</p>
         </Show>
-        <p class="muted">{tr("Sur le PC, ouvre les réglages de Binome, « Accès depuis un téléphone », puis « Associer un appareil ». Le code affiché vaut cinq minutes.")}</p>
+        <p class="muted">
+          {fragments(
+            tr("Il faut un code. Dans Binome, sur la machine où il tourne ou sur un appareil à toi déjà associé : Réglages, « Appareils », « Associer un appareil ». Sur un serveur : <code>installer.sh --associer</code>."),
+          ).map((f) => (f.balise ? <span class="mono">{f.texte}</span> : f.texte))}
+        </p>
         <label>
           {tr("Code")}
           <input

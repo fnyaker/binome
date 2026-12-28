@@ -37,9 +37,19 @@ async fn le_premier_navigateur_choisit_la_langue_et_les_reglages_la_changent() {
         (r.status().as_u16(), r.text().await.unwrap())
     };
 
-    // Au lancement, l'anglais, sauf si les réglages en disent une autre.
-    binome_server::langue_de_depart(&Settings::default());
-    assert_eq!(langue(), "en");
+    // Au lancement, l'anglais, sauf si le système ou les réglages en disent une
+    // autre.
+    for (systeme, attendue) in [
+        (Some("fr_FR.UTF-8"), "fr"),
+        (Some("de_DE.UTF-8"), "en"),
+        (Some("fr"), "fr"),
+        (Some("C.UTF-8"), "en"),
+        (Some("fr@euro"), "fr"),
+        (None, "en"),
+    ] {
+        binome_server::langue_de_depart(&Settings::default(), systeme);
+        assert_eq!(langue(), attendue, "{systeme:?}");
+    }
 
     // Un visiteur sans langue connue ne fixe rien.
     page(None).await;
@@ -74,6 +84,6 @@ async fn le_premier_navigateur_choisit_la_langue_et_les_reglages_la_changent() {
 
     // Le prochain lancement la reprend.
     binome_langue::choisir("fr");
-    binome_server::langue_de_depart(&state.store().settings().unwrap());
+    binome_server::langue_de_depart(&state.store().settings().unwrap(), Some("fr_FR.UTF-8"));
     assert_eq!(langue(), "en");
 }

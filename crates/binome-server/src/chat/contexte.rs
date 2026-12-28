@@ -531,6 +531,10 @@ impl Inner {
         active: &Active,
         prompt: &str,
     ) -> (String, Result<StopReason, SessionError>) {
+        let _au_travail = match self.mettre_au_travail(&agent.id, active).await {
+            Ok(t) => t,
+            Err(e) => return (String::new(), Err(e)),
+        };
         let debut = Instant::now();
         let (tx, mut events) = mpsc::unbounded_channel();
         let blocks = [prompt.to_string()];
@@ -591,6 +595,10 @@ impl Inner {
             } else {
                 let detail = Some(tr!("Résumé de passation…").to_string());
                 self.set_state(&mut st, agent_id, AgentState::Thinking, detail);
+                // Un arrêt vaut pour ce travail dès maintenant.
+                if let Some(rt) = st.agents.get_mut(agent_id) {
+                    rt.arrete = false;
+                }
             }
             active
         };

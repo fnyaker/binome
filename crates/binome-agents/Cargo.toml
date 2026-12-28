@@ -9,6 +9,7 @@ license.workspace = true
 binome-langue.workspace = true
 mutants.workspace = true
 binome-core.workspace = true
+binome-machines = { path = "../binome-machines" }
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

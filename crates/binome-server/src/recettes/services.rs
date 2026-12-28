@@ -534,13 +534,9 @@ impl Room {
                 self.arreter_recette(nom);
                 e.finie().await;
             }
-            let n = match self.chat().moteur_des_services(agent).await {
-                Ok(m) => {
-                    let compose = nom_compose(&self.id, nom);
-                    container::remove_volumes(&m, &self.id, &compose).await?
-                }
-                Err(e) => return Err(e),
-            };
+            let chez = self.chat().chez_des_services(agent, |_| {}).await?;
+            let compose = nom_compose(&self.id, nom);
+            let n = container::remove_volumes(&chez.moteur(), &self.id, &compose).await?;
             dits.push(tr!(
                 "Volumes effacés : {n}. Les services repartent de zéro."
             ));

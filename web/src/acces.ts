@@ -1,5 +1,5 @@
 // L'accès depuis un autre appareil (docs/acces-distant.md) : côté appareil,
-// l'association ; côté PC, ce que montre la rubrique des réglages.
+// l'association ; chez le propriétaire, ce que montre la rubrique des réglages.
 
 import { type AccesDistant, type AppareilAssocie, type EtatAcces, garderJeton, setLocalName } from "./api";
 import { tr } from "./langues/langue";
@@ -22,7 +22,7 @@ const auLoin = (loc: Pick<Location, "protocol">) => loc.protocol === "https:";
 export const doitAssocier = (loc: Pick<Location, "protocol">, code: string | null, jeton: string) =>
   auLoin(loc) && (code !== null || jeton === "");
 
-/** L'appareil a été retiré sur le PC : il faut l'associer de nouveau. */
+/** L'appareil a été retiré : il faut l'associer de nouveau. */
 export const jetonRefuse = (loc: Pick<Location, "protocol">, e: unknown) =>
   auLoin(loc) && e instanceof Error && e.message.startsWith("401 ");
 
@@ -47,7 +47,7 @@ export async function associer(code: string, nom: string, personne: string): Pro
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ code, nom, personne }),
   }).catch(() => {
-    throw new Error(tr("Le PC ne répond pas : vérifie que Binome y est ouvert, et que cet appareil est sur le même réseau."));
+    throw new Error(tr("Binome ne répond pas : vérifie qu'il tourne, et que cet appareil est sur le même réseau."));
   });
   if (!res.ok) throw new Error(await res.text());
   garderJeton((await res.json()).jeton);
@@ -72,6 +72,19 @@ export function manque(t: EtatAcces["tailscale"]): "installer" | "connecter" | n
 /** L'appareil qui vient d'être associé. */
 export const nouveau = (avant: AppareilAssocie[], apres: AppareilAssocie[]): AppareilAssocie | null =>
   apres.find((a) => !avant.some((b) => b.id === a.id)) ?? null;
+
+/** Ce que l'on perd en se retirant un droit (« droit »), ou l'accès
+ * (« retrait »), depuis l'appareil `id` ; et comment revenir. */
+export function adieu(quoi: "droit" | "retrait", id: string, appareils: Pick<AppareilAssocie, "id" | "proprietaire">[]): string {
+  const perte =
+    quoi === "droit"
+      ? tr("Cet appareil ne pourra plus associer d'appareil, ni changer les droits, même les siens.")
+      : tr("Cet appareil n'entrera plus dans Binome, dès maintenant.");
+  const retour = appareils.some((a) => a.proprietaire && a.id !== id)
+    ? tr("Un autre appareil à toi pourra revenir là-dessus.")
+    : tr("C'est le seul appareil à toi : pour revenir, il faudra la machine où tourne Binome (sur un serveur, installer.sh --associer).");
+  return `${perte} ${retour}`;
+}
 
 export function vuIlYA(vuLe: string | null, maintenant = Date.now()): string {
   if (vuLe === null) return tr("jamais vu");
