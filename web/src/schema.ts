@@ -255,6 +255,11 @@ export function appliquerCode(
   e.set("manifeste", manifeste as never);
 }
 
+/** Change les réglages d'une carte dont l'interface écrit le manifeste. */
+export function remplacerManifeste(doc: LoroDoc, id: string, manifeste: unknown) {
+  child(doc, "elements", id).set("manifeste", manifeste as never);
+}
+
 /** L'humain accorde à une carte les origines de son manifeste. */
 export function accorderReseau(doc: LoroDoc, id: string, origines: string[]) {
   const e = child(doc, "elements", id);

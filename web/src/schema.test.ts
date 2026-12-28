@@ -268,6 +268,14 @@ describe("cartes", () => {
     expect([e.html, e.css, e.js, e.manifeste]).toEqual(["<p>1</p>", "p {}", "go()", { lit: ["n1"] }]);
   });
 
+  it("remplace le manifeste sans toucher au code", () => {
+    const doc = project();
+    const id = S.createCarte(doc, S.ROOT_CANVAS, 0, 0);
+    S.appliquerCode(doc, id, { html: "<p>1</p>", css: "", js: "" }, { lit: ["n1"] });
+    S.remplacerManifeste(doc, id, { backend: { hublot: {} } });
+    expect(json(doc).elements[id]).toMatchObject({ html: "<p>1</p>", manifeste: { backend: { hublot: {} } } });
+  });
+
   it("le module Rust n'est là que si on en écrit un, et se copie avec la carte", () => {
     const doc = project();
     const id = S.createCarte(doc, S.ROOT_CANVAS, 0, 0);

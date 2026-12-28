@@ -38,6 +38,8 @@ export interface OptionsFlux {
   /** `x`, `y` : le point actif. `url` vaut jusqu'au pointeur suivant. `null` : caché. */
   surPointeur?(pointeur: { x: number; y: number; url: string } | null): void;
   surErreur?(erreur: { code: CodeErreur }): void;
+  /** Une image vient d'être dessinée. */
+  surImage?(): void;
   /** Le transport s'est fermé : ce flux ne sert plus. */
   surFermeture?(): void;
 }
@@ -45,7 +47,7 @@ export interface OptionsFlux {
 export const RECU_MS = 250;
 
 export function creerFlux(o: OptionsFlux, navigateur?: NavigateurVideo) {
-  const { transport, toile, surErreur = () => {} } = o;
+  const { transport, toile, surErreur = () => {}, surImage = () => {} } = o;
   const dessin = toile.getContext("2d", { alpha: false });
   let ferme = false;
   let codecs: Codec[] | null = null;
@@ -95,6 +97,7 @@ export function creerFlux(o: OptionsFlux, navigateur?: NavigateurVideo) {
       dessinee(numero) {
         dessinee = numero;
         armer();
+        surImage();
       },
       demanderCle: () => envoyer({ t: "cle" }),
       renoncer(codec) {
