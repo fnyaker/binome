@@ -1,0 +1,12 @@
+[package]
+name = "binome-machines"
+description = "Machines de Binome : la demande de conteneur, le choix de la machine et le compte des places, sans rien lancer."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

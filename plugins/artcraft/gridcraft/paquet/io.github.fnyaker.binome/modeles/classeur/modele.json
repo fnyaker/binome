@@ -1,0 +1,27 @@
+{
+  "id": "classeur",
+  "nom": "Classeur GridCraft",
+  "version": 1,
+  "description": "Un classeur Excel (.xlsx) du projet, ouvert et modifié avec GridCraft.",
+  "aide": "Le paramètre fichier est le chemin d'un seul fichier du projet (.xlsx). La carte ne charge GridCraft que quand l'humain clique « Ouvrir » ; elle ne met rien dans l'état et n'écrit que ce fichier, quand l'humain enregistre. Tu peux modifier le fichier toi-même : une carte ouverte prévient l'humain, qui choisit de recharger ou de garder sa version.",
+  "largeur": 960,
+  "hauteur": 640,
+  "parametres": [
+    {
+      "nom": "fichier",
+      "libelle": "Fichier",
+      "sorte": "fichier",
+      "motif": "**/*.xlsx",
+      "defaut": "",
+      "aide": "Le fichier du projet à ouvrir. La carte ne peut lire et écrire que lui."
+    }
+  ],
+  "manifeste": {
+    "fichiers": [
+      "{{fichier}}"
+    ],
+    "fichiersEcrits": [
+      "{{fichier}}"
+    ]
+  }
+}

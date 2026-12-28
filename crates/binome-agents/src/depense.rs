@@ -8,12 +8,15 @@ use serde_json::Value;
 /// Des jetons, sans jamais compter deux fois ceux du cache.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Jetons {
-    /// Reçus par le modèle, hors ceux relus depuis le cache.
+    /// Reçus par le modèle, hors ceux du cache, lus ou écrits.
     pub entree: u64,
     /// Écrits par le modèle, réflexion comprise.
     pub sortie: u64,
     /// Relus depuis le cache, presque gratuits.
     pub cache: u64,
+    /// Reçus eux aussi, et écrits dans le cache : souvent plus chers que
+    /// l'entrée.
+    pub cache_ecrit: u64,
 }
 
 impl Jetons {
@@ -21,19 +24,31 @@ impl Jetons {
     /// jetons du cache : `totalTokens` tranche.
     fn lire(v: &Value) -> Option<Self> {
         let n = |cle: &str| v[cle].as_u64();
-        let (sortie, cache) = (
+        let (sortie, cache, ecrits) = (
             n("outputTokens").unwrap_or(0),
             n("cachedReadTokens").unwrap_or(0),
+            n("cachedWriteTokens").unwrap_or(0),
         );
-        let entree = match n("totalTokens") {
-            Some(total) => total.saturating_sub(sortie).saturating_sub(cache),
-            None => n("inputTokens")? + n("cachedWriteTokens").unwrap_or(0),
+        // Le total compte les écritures : elles ne dépassent pas ce qui reste.
+        let (entree, cache_ecrit) = match n("totalTokens") {
+            Some(total) => {
+                let recus = total.saturating_sub(sortie).saturating_sub(cache);
+                let ecrits = ecrits.min(recus);
+                (recus - ecrits, ecrits)
+            }
+            None => (n("inputTokens")?, ecrits),
         };
         Some(Self {
             entree,
             sortie,
             cache,
+            cache_ecrit,
         })
+    }
+
+    /// Tout ce que le modèle a reçu sans le relire du cache.
+    fn recus(self) -> u64 {
+        self.entree.saturating_add(self.cache_ecrit)
     }
 
     fn plus(self, autre: Self) -> Self {
@@ -41,19 +56,25 @@ impl Jetons {
             entree: self.entree + autre.entree,
             sortie: self.sortie + autre.sortie,
             cache: self.cache + autre.cache,
+            cache_ecrit: self.cache_ecrit + autre.cache_ecrit,
         }
     }
 
     /// Ce qui s'est ajouté depuis `avant` ; un compteur qui recule est reparti
-    /// de zéro.
+    /// de zéro. Les écritures de cache ne disent rien d'un recul : un harness
+    /// peut les taire d'une annonce à l'autre, sans que le total bouge.
     fn depuis(self, avant: Self) -> Self {
-        if self.entree < avant.entree || self.sortie < avant.sortie || self.cache < avant.cache {
+        if self.recus() < avant.recus() || self.sortie < avant.sortie || self.cache < avant.cache {
             return self;
         }
+        let recus = self.recus() - avant.recus();
+        let cache_ecrit = self.cache_ecrit.saturating_sub(avant.cache_ecrit);
+        let cache_ecrit = cache_ecrit.min(recus);
         Self {
-            entree: self.entree - avant.entree,
+            entree: recus - cache_ecrit,
             sortie: self.sortie - avant.sortie,
             cache: self.cache - avant.cache,
+            cache_ecrit,
         }
     }
 }
@@ -182,21 +203,36 @@ mod tests {
             entree,
             sortie,
             cache,
+            cache_ecrit: 0,
+        }
+    }
+
+    fn ecrit(cache_ecrit: u64, jetons: Jetons) -> Jetons {
+        Jetons {
+            cache_ecrit,
+            ..jetons
         }
     }
 
     #[test]
     fn cached_tokens_are_never_counted_twice() {
-        // Claude Code : l'entrée ne compte pas le cache.
+        // L'entrée ne compte pas le cache.
         let claude = json!({ "inputTokens": 10, "outputTokens": 20, "cachedReadTokens": 1000,
             "cachedWriteTokens": 5, "totalTokens": 1035 });
-        assert_eq!(Jetons::lire(&claude), Some(j(15, 20, 1000)));
-        // Codex : elle le compte.
+        assert_eq!(Jetons::lire(&claude), Some(ecrit(5, j(10, 20, 1000))));
+        // Claude Code, Codex : elle compte le cache lu et le cache écrit.
+        let tout = json!({ "inputTokens": 1015, "outputTokens": 20, "cachedReadTokens": 1000,
+            "cachedWriteTokens": 5, "totalTokens": 1035 });
+        assert_eq!(Jetons::lire(&tout), Jetons::lire(&claude));
+        // Rien d'écrit dans le cache.
         let codex = json!({ "inputTokens": 1010, "outputTokens": 20, "cachedReadTokens": 1000,
             "totalTokens": 1030 });
         assert_eq!(Jetons::lire(&codex), Some(j(10, 20, 1000)));
         let sans_total = json!({ "inputTokens": 7, "cachedWriteTokens": 2 });
-        assert_eq!(Jetons::lire(&sans_total), Some(j(9, 0, 0)));
+        assert_eq!(Jetons::lire(&sans_total), Some(ecrit(2, j(7, 0, 0))));
+        // Le total l'emporte sur des écritures qui n'y tiennent pas.
+        let trop = json!({ "outputTokens": 1, "cachedWriteTokens": 9, "totalTokens": 4 });
+        assert_eq!(Jetons::lire(&trop), Some(ecrit(3, j(0, 1, 0))));
         assert_eq!(Jetons::lire(&json!({ "totalTokens": 4 })), Some(j(4, 0, 0)));
         assert_eq!(Jetons::lire(&json!({ "outputTokens": 4 })), None);
         assert_eq!(Jetons::lire(&Value::Null), None);
@@ -256,6 +292,30 @@ mod tests {
                 "inputTokens": 3, "outputTokens": 4, "cachedReadTokens": lus } }));
         }
         assert_eq!(c.prendre().jetons, Some(j(0, 0, 7)));
+    }
+
+    #[test]
+    fn cache_writes_are_followed_without_moving_the_total() {
+        let mut c = Compte::default();
+        let u =
+            |total: u64, ecrits: u64| json!({ "totalTokens": total, "cachedWriteTokens": ecrits });
+        // Par tour : ils s'ajoutent.
+        c.fin_de_tour(&json!({ "usage": u(10, 4) }));
+        c.fin_de_tour(&json!({ "usage": u(20, 5) }));
+        assert_eq!(c.prendre().jetons, Some(ecrit(9, j(21, 0, 0))));
+        // Un total de session : ce qui s'est ajouté.
+        let mut suivre = |total, ecrits| {
+            c.annonce(&json!({ "cumulativeUsage": u(total, ecrits) }));
+            c.prendre().jetons.unwrap()
+        };
+        assert_eq!(suivre(100, 10), ecrit(10, j(90, 0, 0)));
+        assert_eq!(suivre(130, 15), ecrit(5, j(25, 0, 0)));
+        // Des écritures dites plus tard : le total n'a pas reculé, rien n'est
+        // recompté.
+        assert_eq!(suivre(140, 60), ecrit(10, j(0, 0, 0)));
+        assert_eq!(suivre(150, 0), j(10, 0, 0));
+        // Il a reculé : le compteur est reparti de zéro.
+        assert_eq!(suivre(149, 30), ecrit(30, j(119, 0, 0)));
     }
 
     #[test]

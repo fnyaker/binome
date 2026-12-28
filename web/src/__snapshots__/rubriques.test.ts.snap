@@ -1,12 +1,13 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`rubriques des deux fenêtres > application, sur le PC : le plan 1`] = `
+exports[`rubriques des deux fenêtres > application, au propriétaire : le plan 1`] = `
 "Général [general, reglages]
   Ton nom | pseudo
   Thème | encre papier sombre clair apparence
   Accent | couleur
 Agents et modèles [agents, agent]
-  Harness | modèle effort contexte max compacter détection par défaut claude codex opencode
+  Harness | modèle effort contexte max compacter détection par défaut claude codex opencode se connecter compte connexion abonnement login
+  Installer un harness | ajouter télécharger npm claude codex gemini cursor copilot qwen grok kimi goose devin kilo pi serveur
   Consigne des agents | prompt instructions façon de travailler règles
   Dossier de travail des agents | copie séparée worktree isoler parallèle
   Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais) | verrou réservation cadenas
@@ -47,8 +48,11 @@ Sécurité et conteneurs [securite, bouclier]
   Conteneurs | podman docker isolation
   Processeurs par conteneur | cpu cœurs limite
   Mémoire par conteneur (Mo) | ram limite
+  Cœurs offerts aux conteneurs | cpu processeurs machine attente place limite
+  Mémoire offerte aux conteneurs (Mo) | ram machine attente place limite
   Applications à fenêtre | graphique bureau wayland x11 gtk qt sdl jeu son écran
   Podman dans les conteneurs | docker imbriqué compose
+  Un conteneur par projet | docker podman isolé serveur machine
   Raccourci de l'arrêt d'urgence | clavier touche stop
 Réseau [reseau, reseau]
   Réseau des conteneurs | liste blanche noire illimité internet
@@ -60,6 +64,9 @@ Secrets [secrets, cle]
   Secrets de l'application | jeton clé api token mot de passe
 Serveurs MCP [mcp, prise]
   Serveurs MCP | outils commande adresse
+Plugins [plugins, plugin]
+  Plugins installés | extension module retirer version licence partout rôles
+  Installer un plugin | extension ajouter fichier adresse zip binome-plugin proposé catalogue télécharger
 Cartes [cartes, carte]
   Réseau des cartes | internet
   Historique du code des cartes | versions
@@ -138,22 +145,25 @@ Diagnostic [diagnostic, recherche]
   Diagnostic du PC | panne problème podman docker carte graphique gpu nvidia amd modèles harness capture voix trousseau disque place aide rapport
   Journal technique | log trace erreur moteur exporter bug aide
   Place du journal technique (Mo, 0 : pas de journal) | log trace taille éteindre
+Machines [machines, lien]
+  PC reliés | ordinateur serveur connecter ajouter machine worker cœurs mémoire distant éteindre arrêter
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas
   Défilement sur le canevas | molette touchpad pavé tactile souris trackpad zoom pincer deux doigts
   Me prévenir quand les agents ont fini ou m'attendent | notification alerte approbation accord avis navigateur
   Résumé à mon retour | absence nouveautés notifications bilan pause
-  Accès depuis un téléphone | tailscale certificat qr associer appareil https distant"
+  Accès depuis un téléphone | tailscale certificat qr associer appareil https distant propriétaire"
 `;
 
-exports[`rubriques des deux fenêtres > application, à distance : le plan 1`] = `
+exports[`rubriques des deux fenêtres > application, à un invité : le plan 1`] = `
 "Général [general, reglages]
   Ton nom | pseudo
   Thème | encre papier sombre clair apparence
   Accent | couleur
 Agents et modèles [agents, agent]
-  Harness | modèle effort contexte max compacter détection par défaut claude codex opencode
+  Harness | modèle effort contexte max compacter détection par défaut claude codex opencode se connecter compte connexion abonnement login
+  Installer un harness | ajouter télécharger npm claude codex gemini cursor copilot qwen grok kimi goose devin kilo pi serveur
   Consigne des agents | prompt instructions façon de travailler règles
   Dossier de travail des agents | copie séparée worktree isoler parallèle
   Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais) | verrou réservation cadenas
@@ -194,8 +204,11 @@ Sécurité et conteneurs [securite, bouclier]
   Conteneurs | podman docker isolation
   Processeurs par conteneur | cpu cœurs limite
   Mémoire par conteneur (Mo) | ram limite
+  Cœurs offerts aux conteneurs | cpu processeurs machine attente place limite
+  Mémoire offerte aux conteneurs (Mo) | ram machine attente place limite
   Applications à fenêtre | graphique bureau wayland x11 gtk qt sdl jeu son écran
   Podman dans les conteneurs | docker imbriqué compose
+  Un conteneur par projet | docker podman isolé serveur machine
   Raccourci de l'arrêt d'urgence | clavier touche stop
 Réseau [reseau, reseau]
   Réseau des conteneurs | liste blanche noire illimité internet
@@ -207,6 +220,9 @@ Secrets [secrets, cle]
   Secrets de l'application | jeton clé api token mot de passe
 Serveurs MCP [mcp, prise]
   Serveurs MCP | outils commande adresse
+Plugins [plugins, plugin]
+  Plugins installés | extension module retirer version licence partout rôles
+  Installer un plugin | extension ajouter fichier adresse zip binome-plugin proposé catalogue télécharger
 Cartes [cartes, carte]
   Réseau des cartes | internet
   Historique du code des cartes | versions
@@ -333,6 +349,7 @@ Comportement [comportement, reglages]
   Navigateur des agents | hériter remplacer chromium site web internet
   Applications à fenêtre | hériter remplacer graphique bureau wayland x11 gtk qt sdl jeu son écran
   Podman dans les conteneurs | hériter remplacer docker imbriqué compose
+  Un conteneur par projet | hériter remplacer docker podman isolé serveur machine
   Contexte max (jetons) | hériter remplacer
   Compacter à (% du contexte max) | hériter remplacer
   Délai des observations (ms) | hériter remplacer
@@ -392,6 +409,9 @@ Dossiers [dossiers, dossier]
   Dossiers partagés | écriture lecture
 Serveurs MCP [mcp, prise]
   Serveurs MCP | outils commande adresse
+Plugins [plugins, plugin]
+  Plugins du projet | extension module allumer éteindre version manquant
+  Installer un plugin | extension ajouter fichier adresse zip binome-plugin proposé catalogue télécharger
 Secrets [secrets, cle]
   Secrets du projet | jeton clé api token mot de passe
 Export et modèle [modele, modele]

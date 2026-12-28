@@ -20,6 +20,10 @@ son projet et les dossiers que l'humain lui confie (voir
 Rien d'autre. Ce que l'agent écrit ailleurs que dans `/projet` et les dossiers
 en écriture disparaît avec le conteneur (`--rm`), à la fin de la session.
 
+Au réglage « Un conteneur par projet », ces conteneurs partent dans celui du
+projet, avec les mêmes montages : voir
+[conteneur-de-projet.md](conteneur-de-projet.md).
+
 ## Étiquette et limites
 
 Chaque conteneur porte l'étiquette `--label fr.binome.projet=<id du projet>` :

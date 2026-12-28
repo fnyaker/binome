@@ -38,6 +38,9 @@ pub struct Handshake {
     pub capabilities: Value,
     /// Options de session à choix : modèle (`model`), effort (`thought_level`)…
     pub options: Vec<ConfigOption>,
+    /// La session d'essai dit-elle qu'un compte est connecté ? `None` : elle
+    /// a échoué pour autre chose, ou n'a pas répondu.
+    pub connected: Option<bool>,
 }
 
 impl Handshake {
@@ -77,6 +80,10 @@ pub enum AcpError {
     #[error("entrée/sortie : {0}")]
     Io(#[from] std::io::Error),
 }
+
+/// Ce que répond `session/new` (erreur -32000) tant qu'aucun compte n'est
+/// connecté.
+const SANS_COMPTE: &str = "Authentication required";
 
 /// Lance l'agent, fait la poignée de main et l'arrête.
 pub async fn handshake(
@@ -171,8 +178,15 @@ pub async fn handshake(
     let _ = stdin.write_all(format!("{session}\n").as_bytes()).await;
     let _ = stdin.flush().await;
     let left = timeout.saturating_sub(started.elapsed());
-    if let Ok(Ok(Some(Ok(result)))) = tokio::time::timeout(left, response(&mut lines, 1)).await {
-        handshake.options = parse_options(&result);
+    match tokio::time::timeout(left, response(&mut lines, 1)).await {
+        Ok(Ok(Some(Ok(result)))) => {
+            handshake.options = parse_options(&result);
+            handshake.connected = Some(true);
+        }
+        Ok(Ok(Some(Err(refus)))) if refus.contains(SANS_COMPTE) => {
+            handshake.connected = Some(false);
+        }
+        _ => {}
     }
     let _ = child.kill().await;
     stderr_tail.abort();
@@ -283,6 +297,7 @@ fn parse(result: &Value) -> Option<Handshake> {
             .cloned()
             .unwrap_or(Value::Null),
         options: Vec::new(),
+        connected: None,
     })
 }
 
@@ -460,6 +475,33 @@ pub(crate) mod tests {
             .unwrap();
         assert_eq!(h.protocol_version, 1);
         assert_eq!(h.agent_name.as_deref(), Some("bon"));
+    }
+
+    #[tokio::test]
+    async fn a_trial_session_tells_whether_an_account_is_connected() {
+        for (session, attendu) in [
+            (
+                r#"{"jsonrpc":"2.0","id":1,"result":{"sessionId":"s"}}"#,
+                Some(true),
+            ),
+            (
+                r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"Authentication required: x"}}"#,
+                Some(false),
+            ),
+            (
+                r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"autre panne"}}"#,
+                None,
+            ),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let cmd = AcpCommand {
+                program: fake_agent_with_session(dir.path(), "agent", INIT, session),
+                args: vec![],
+                env: vec![],
+            };
+            let h = handshake(&cmd, dir.path(), Duration::from_secs(5)).await;
+            assert_eq!(h.unwrap().connected, attendu, "{session}");
+        }
     }
 
     const INIT: &str = r#"{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}"#;

@@ -152,9 +152,12 @@ async fn the_code_card_drives_git() {
     assert_eq!(statut, 409);
     assert!(texte.starts_with("Binome ne pousse pas vers « ext::sh -c x »"));
 
-    // Le dépôt nu de Binome part avec le projet.
-    let nu = e.data.path().join(".depots").join(&e.project);
-    std::fs::create_dir_all(&nu).unwrap();
+    // Le dépôt nu de Binome part avec le projet, comme celui que les machines
+    // se partagent.
+    let depots = [".depots", ".partage"].map(|d| e.data.path().join(d).join(&e.project));
+    for depot in &depots {
+        std::fs::create_dir_all(depot).unwrap();
+    }
     let r = http()
         .delete(format!("http://{}/api/projects/{}", e.host, e.project))
         .header("x-binome-token", TOKEN)
@@ -163,7 +166,7 @@ async fn the_code_card_drives_git() {
         .await
         .unwrap();
     assert_eq!(r.status(), 204, "{}", r.text().await.unwrap());
-    assert!(!nu.exists());
+    assert_eq!(depots.map(|d| d.exists()), [false; 2]);
 }
 
 #[tokio::test]

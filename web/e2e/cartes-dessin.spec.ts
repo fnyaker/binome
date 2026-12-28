@@ -146,6 +146,9 @@ test("un diagramme : un exemple, une erreur expliquée, un fichier et un nœud c
     );
     await expect(e.locator("#dessin svg"), nom).toBeVisible();
     await expect(e.getByRole("alert"), nom).toBeHidden();
+    // Le moteur a l'exemple : sinon l'effacement passerait avant lui, et il reviendrait.
+    const [debut] = (await e.getByLabel("Texte du diagramme (Mermaid)").inputValue()).split("\n");
+    await expect.poll(() => outil("lire_carte", { id: vide })).toContain(debut);
     await e.getByRole("button", { name: "Fermer le texte" }).click();
     await outil("modifier_carte", { id: vide, etat: { source: null } });
     await expect(e.locator("#exemples")).toBeVisible();

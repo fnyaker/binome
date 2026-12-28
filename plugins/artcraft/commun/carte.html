@@ -1,0 +1,33 @@
+<main id="repos" class="repos" hidden>
+  <h1 id="nom"></h1>
+  <p id="detail" class="detail"></p>
+  <p id="avis-repos" class="avis" hidden></p>
+  <div class="boutons">
+    <button id="ouvrir" type="button" class="primaire" hidden></button>
+    <button id="choisir" type="button" hidden>Choisir un fichier</button>
+  </div>
+  <p id="poids" class="detail" hidden></p>
+  <div id="panne" class="erreur" role="alert" hidden>
+    <strong id="panne-titre"></strong>
+    <p id="panne-cause"></p>
+  </div>
+  <p id="mention" class="mention"></p>
+</main>
+<section id="atelier" class="atelier" hidden>
+  <header id="barre" class="barre">
+    <span id="titre" class="titre"></span>
+    <span id="statut" class="statut" role="status"></span>
+    <button id="enregistrer" type="button" disabled>Enregistrer</button>
+    <button id="fermer" type="button" class="discret">Fermer le logiciel</button>
+  </header>
+  <div id="bandeau" class="bandeau" role="alert" hidden>
+    <span id="bandeau-texte"></span>
+    <span id="bandeau-actions" class="boutons"></span>
+  </div>
+  <div id="scene" class="scene">
+    <div id="voile" class="voile">
+      <p id="etape" role="status"></p>
+      <progress id="progres" max="100" aria-labelledby="etape"></progress>
+    </div>
+  </div>
+</section>

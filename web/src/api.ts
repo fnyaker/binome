@@ -4,6 +4,7 @@ import type { Qualite } from "./qualite";
 import type { Commande, EtatServices, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
 import type { Diagnostic } from "./diagnostic";
+import type { Catalogue } from "./harness";
 import type { DuProjet, Resume } from "./nouvelles";
 import type { Budget, Couts, Periode } from "./equipe";
 import type { Preparation } from "./tournoi";
@@ -11,6 +12,7 @@ import type { Lieu, Lieux, Taille as TailleTerminal } from "./terminal";
 import type { Flux, Probleme } from "./flux/modele";
 import type { Recit } from "./flux/recits";
 import type { CrateConnue, EtatRust } from "./rust";
+import type { PluginDeCarte } from "./plugins";
 
 const TOKEN_KEY = "binome.token";
 
@@ -188,6 +190,8 @@ export interface Overrides {
   graphicApps?: GraphicApps | null;
   /** Podman dans les conteneurs, projet seulement (docs/conteneurs.md). */
   nestedPodman?: boolean | null;
+  /** Un conteneur par projet, projet seulement (docs/conteneur-de-projet.md). */
+  projectContainer?: boolean | null;
   /** L'auteur des commits de ce projet. */
   gitIdentity?: AuteurGit | null;
   terminalPc?: boolean | null;
@@ -324,6 +328,8 @@ export interface ProjectAgent extends Overrides {
   harness: string;
   model: string | null;
   effort: string | null;
+  /** La machine où il travaille ; absent ou `null` : celle de son harness. */
+  machine?: string | null;
   /** L'id de son rôle ; `null` ou absent : aucun. */
   role?: string | null;
   /** Peut servir de modèle à des sous-agents créés par les autres agents. */
@@ -417,6 +423,8 @@ export interface HarnessPrefs {
   enabled: boolean;
   model: string | null;
   effort: string | null;
+  /** Où travaillent ses agents ; absent ou `null` : là où il y a de la place. */
+  machine?: string | null;
   /** Contexte de chaque modèle, par valeur de l'option `model`. */
   models?: Record<string, ModelContext>;
 }
@@ -454,6 +462,9 @@ export interface Settings {
   cpus: Limit;
   /** Mémoire d'un conteneur d'agent. */
   memory: Limit;
+  /** Ce que cet ordinateur offre à tous les conteneurs ensemble, en cœurs et en Mo. */
+  machineCores: Limit;
+  machineMemory: Limit;
   /** Raccourci clavier de l'arrêt d'urgence. */
   emergencyShortcut: string;
   network: NetworkMode;
@@ -469,6 +480,8 @@ export interface Settings {
   graphicApps: GraphicApps;
   /** Podman dans les conteneurs du projet. */
   nestedPodman: boolean;
+  /** Tout ce qui tourne en conteneur part dans celui du projet. */
+  projectContainer: boolean;
   /** L'auteur des commits ; absent : la configuration de Git sur le PC. Un nom et
    * une adresse vides l'oublient. */
   gitIdentity?: AuteurGit;
@@ -614,7 +627,7 @@ export interface Settings {
 }
 
 /** Les réglages de l'accès distant (docs/acces-distant.md) ; ils se changent
- * par `api.reglerAcces`, sur le PC. */
+ * par `api.reglerAcces`, sur la machine où tourne Binome. */
 export interface AccesDistant {
   actif: boolean;
   mode: "tailscale" | "certificat";
@@ -635,6 +648,18 @@ export interface AppareilAssocie {
   reglages: boolean;
   /** Peut ouvrir un terminal (docs/terminal.md). */
   terminal: boolean;
+  /** Au propriétaire : il peut tout, et associer d'autres appareils. */
+  proprietaire: boolean;
+  /** Celui d'où vient la demande. */
+  cetAppareil: boolean;
+}
+
+/** Ce que peut faire celui qui demande (`GET /api/moi`). */
+export interface Moi {
+  surLaMachine: boolean;
+  proprietaire: boolean;
+  reglages: boolean;
+  terminal: boolean;
 }
 
 /** L'état de l'accès distant (`GET /api/acces`). */
@@ -649,12 +674,52 @@ export interface EtatAcces {
   reglages: AccesDistant;
 }
 
+/** Un PC relié à ce Binome (docs/connecteur.md). */
+export interface Machine {
+  id: string;
+  nom: string;
+  inscriteLe: string;
+  vueLe: string;
+  reliee: boolean;
+  /** Ce qu'elle offrait à sa dernière connexion ; 0 : elle ne l'a pas dit. */
+  moyens: { coeurs: number; memoireMo: number };
+  /** Il rend son travail pour s'éteindre (docs/eteindre.md). */
+  arret: ArretMachine | null;
+}
+
+export interface ArretMachine {
+  etape: { genre: "enCours" | "pret" } | { genre: "bloque"; raison: string };
+  /** Le projet dont le dossier s'échange. */
+  projet: string | null;
+  faits: number;
+  total: number;
+  /** Le début de cette étape. */
+  depuis: string;
+  /** Ce qui reste sur ce PC. */
+  restes: { projet: string; raison: string; fichiers: string[]; nombre: number }[];
+}
+
+export interface EtatMachines {
+  /** Où un autre PC joint ce Binome ; `null` : l'accès distant est fermé. */
+  adresse: string | null;
+  machines: Machine[];
+}
+
+export interface CodeMachine {
+  /** À coller sur le PC à relier. */
+  commande: string;
+  invitation: string;
+  secondes: number;
+}
+
 export interface CodeAcces {
   code: string;
   url: string;
   /** Le QR, en SVG. */
   qr: string;
   secondes: number;
+  /** L'appareil qui le donne sera au propriétaire. */
+  proprietaire: boolean;
 }
 
 /** Une chose que Binome garde sur le disque (docs/entretien.md § 1). */
@@ -967,10 +1032,17 @@ export interface LocalServer {
   hasKey: boolean;
 }
 
+/** Une machine où un agent peut travailler (docs/machines.md). */
+export interface LieuDeTravail {
+  nom: string;
+  allumee: boolean;
+}
+
 export interface Discovery {
   harnesses: Harness[];
   localServers: LocalServer[];
   containerRuntimes: ContainerRuntime[];
+  machines: LieuDeTravail[];
   scanning: boolean;
 }
 
@@ -1023,7 +1095,8 @@ export interface Parametre {
 
 /** Un modèle, sans son code. */
 export interface ModeleInfo {
-  niveau: "livre" | "commun" | "projet";
+  /** `plugin` : son id est `<plugin>:<id>` (docs/plugins.md). */
+  niveau: "livre" | "commun" | "projet" | "plugin";
   id: string;
   nom: string;
   version: number;
@@ -1057,9 +1130,13 @@ export const carteApi = {
     const q = new URLSearchParams({ hote });
     if (gels) q.set("gels", String(gels));
     if (theme) q.set("theme", theme);
-    return appelCarte<{ adresse: string; reseau: { sorte: string; origines: string[] }; rust: EtatRust | null }>(
-      routeCarte(projet, carte, `/adresse?${q}`),
-    );
+    return appelCarte<{
+      adresse: string;
+      reseau: { sorte: string; origines: string[] };
+      rust: EtatRust | null;
+      /** Le plugin dont elle vient ; `null` : aucun. */
+      plugin: PluginDeCarte | null;
+    }>(routeCarte(projet, carte, `/adresse?${q}`));
   },
   /** Où en est son module Rust (docs/rust.md) ; `null` : elle n'en a pas. */
   rust: (projet: string, carte: string) => appelCarte<EtatRust | null>(routeCarte(projet, carte, "/rust"), undefined, "GET"),
@@ -1377,6 +1454,15 @@ export const api = {
   },
   scanHarnesses: () => call<void>("/api/harnesses/scan", { method: "POST" }),
   connectHarness: (id: string) => call<HarnessStatus>(`/api/harnesses/${id}/connect`, { method: "POST" }),
+  /** Installer un harness et s'y connecter (docs/harness-serveur.md). */
+  harness: {
+    catalogue: () => call<Catalogue>("/api/harnesses/catalogue"),
+    installer: (id: string) => call<void>(`/api/harnesses/${id}/installation`, { method: "POST" }),
+    annuler: (id: string) => call<void>(`/api/harnesses/${id}/installation`, { method: "DELETE" }),
+    connecter: (id: string, o: { voie: string } & TailleTerminal) =>
+      call<void>(`/api/harnesses/${id}/connexion`, { method: "POST", body: JSON.stringify(o) }),
+    fermer: (id: string) => call<void>(`/api/harnesses/${id}/connexion`, { method: "DELETE" }),
+  },
   settings: () => call<Settings>("/api/settings"),
   /** La consigne que Binome donne d'office aux agents. */
   consigneAgents: () => call<{ texte: string }>("/api/consigne-agents").then((r) => r.texte),
@@ -1461,10 +1547,11 @@ export const api = {
   removeModel: (id: string) => call<void>(`/api/voix/modeles/${encodeURIComponent(id)}`, { method: "DELETE" }),
   toggleTool: (id: string) => call<void>(`/api/voix/outils/${encodeURIComponent(id)}/basculer`, { method: "POST" }),
   /** Le flux SSE de la progression (le jeton passe dans l'adresse). */
+  moi: () => call<Moi>("/api/moi"),
   acces: () => call<EtatAcces>("/api/acces"),
   reglerAcces: (r: AccesDistant) => call<EtatAcces>("/api/acces", { method: "PUT", body: JSON.stringify(r) }),
-  codeAcces: () => call<CodeAcces>("/api/acces/code", { method: "POST" }),
-  permettreAppareil: (id: string, droits: { reglages?: boolean; terminal?: boolean }) =>
+  codeAcces: (proprietaire: boolean) => call<CodeAcces>("/api/acces/code", { method: "POST", body: JSON.stringify({ proprietaire }) }),
+  permettreAppareil: (id: string, droits: Partial<Pick<AppareilAssocie, "reglages" | "terminal" | "proprietaire">>) =>
     call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "PUT", body: JSON.stringify(droits) }),
   /** Les terminaux de l'humain (docs/terminal.md). */
   terminal: {
@@ -1474,6 +1561,12 @@ export const api = {
     fermer: (projet: string, carte: string) => call<void>(`/api/projects/${projet}/terminal/${carte}`, { method: "DELETE" }),
   },
   retirerAppareil: (id: string) => call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "DELETE" }),
+  /** Les PC reliés (docs/connecteur.md). */
+  machines: () => call<EtatMachines>("/api/machines"),
+  codeMachine: () => call<CodeMachine>("/api/machines/code", { method: "POST" }),
+  eteindreMachine: (id: string, forcer: boolean) => call<EtatMachines>(`/api/machines/${id}/arret`, { method: "POST", body: JSON.stringify({ forcer }) }),
+  garderMachine: (id: string) => call<EtatMachines>(`/api/machines/${id}/arret`, { method: "DELETE" }),
+  retirerMachine: (id: string) => call<EtatMachines>(`/api/machines/${id}`, { method: "DELETE" }),
   progressUrl: () => `/api/voix/modeles/progression?token=${sessionToken()}`,
   /** Transcrit un enregistrement WAV ; le texte revient sans être envoyé. */
   transcribe: async (wav: ArrayBuffer, projet?: string): Promise<Transcript> => {

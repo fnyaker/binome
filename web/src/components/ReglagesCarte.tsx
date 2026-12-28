@@ -7,7 +7,7 @@ import { type ModeleInfo, type Parametre, api } from "../api";
 import { dire, libelleSujet, liensDe, sujetsDuProjet } from "../cartes/echanges";
 import { errorText } from "../dossiers";
 import { partager } from "../echange";
-import { deplacer, ligneNeuve, modeleDe, montre, valeurDe } from "../modeles";
+import { aToi, deplacer, ligneNeuve, modeleDe, montre, nomPlugin, valeurDe } from "../modeles";
 import type { AgentNomme } from "../notifier";
 import type { ProjectSync } from "../sync";
 import Icone from "./Icone";
@@ -185,11 +185,17 @@ export default function ReglagesCarte(props: {
   const roles = () => (reglages.latest?.roles ?? []).map((r) => r.name);
   const sujets = createMemo(() => sujetsDuProjet(props.sync.state.elements));
   const echanges = createMemo(() => liensDe(props.sync.state.elements, props.id));
+  /** Son nom, ou pourquoi on ne le trouve plus. */
+  const nomModele = () => {
+    const l = lien()!;
+    if (l.niveau === "plugin") return modele() ? `${modele()!.nom}, plugin ${nomPlugin(l.id)}` : `« ${l.id} », d'un plugin éteint ou absent`;
+    return modele()?.nom ?? `« ${l.id} », effacé depuis`;
+  };
   const enRetard = () => (modele()?.version ?? 0) > (lien()?.version ?? 0);
   // Une copie : rien n'est écrit avant « Appliquer ».
   const [valeurs, setValeurs] = createSignal<Valeurs>(JSON.parse(JSON.stringify(el()?.parametres ?? {})));
   const regler = (nom: string, v: unknown) => setValeurs((avant) => ({ ...avant, [nom]: v }));
-  const [nom, setNom] = createSignal(lien()?.niveau === "livre" ? "" : (modele()?.nom ?? el()?.text ?? ""));
+  const [nom, setNom] = createSignal(lien() && !aToi(lien()!) ? "" : (modele()?.nom ?? el()?.text ?? ""));
   const [description, setDescription] = createSignal("");
   const [commun, setCommun] = createSignal(false);
   /** Le résultat du dernier geste, montré près du bouton pressé. */
@@ -255,7 +261,7 @@ export default function ReglagesCarte(props: {
         <Show when={lien()}>
           <div class="reglages-modele">
             <span class="muted small">
-              Modèle {modele()?.nom ?? `« ${lien()!.id} », effacé depuis`} · version {lien()!.version}
+              Modèle {nomModele()} · version {lien()!.version}
               {lien()!.modifiee ? " · code modifié" : ""}
             </span>
             <Show when={enRetard()}>

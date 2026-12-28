@@ -1,11 +1,12 @@
 import { chromium, defineConfig } from "@playwright/test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { options, son } from "./e2e/navigateur";
+import { plugin, propose } from "./e2e/plugin-faux";
 
 // Test d'intégration navigateur : deux onglets sur le vrai moteur Rust.
 // Le moteur embarque web/dist : lancer `npm run build` avant.
@@ -21,16 +22,16 @@ const DATA = (process.env.BINOME_E2E_DATA ??= mkdtempSync(join(tmpdir(), "binome
 // Le moteur ne voit que les faux harness `opencode` et `qwen`, qui lit les images (e2e/harnais) : PATH et
 // HOME isolés, pour que les tests ne dépendent pas de ce qui est installé.
 const HARNAIS = resolve(dirname(fileURLToPath(import.meta.url)), "e2e/harnais");
+// Les tests y règlent le faux npm (e2e/harness.spec.ts) : comme DATA, le même
+// pour tous les processus, et garni une seule fois.
+const garnir = !process.env.BINOME_E2E_HOME;
 const HOME = (process.env.BINOME_E2E_HOME ??= mkdtempSync(join(tmpdir(), "binome-e2e-home-")));
-// Des dossiers à partager avec les agents (e2e/dossiers.spec.ts), et un dossier
-// caché que le sélecteur ne doit pas montrer.
-for (const dossier of ["Documents/notes", "Code", ".ssh", "Binome", ".depots"]) mkdirSync(join(HOME, dossier), { recursive: true });
-// Binaires construits par cargo : chemins absolus, `CARGO_TARGET_DIR` éventuel
-// compris (relatif à la racine du dépôt, où cargo est lancé).
-// Des images de conteneurs déjà là : deux de Binome, dont une prise, et une qui
-// n'est pas à lui (e2e/entretien.spec.ts).
-// Une fois : chaque processus de test relit cette configuration.
-if (!existsSync(join(HOME, ".faux-podman"))) {
+if (garnir) {
+  // Des dossiers à partager avec les agents (e2e/dossiers.spec.ts), et un dossier
+  // caché que le sélecteur ne doit pas montrer.
+  for (const dossier of ["Documents/notes", "Code", ".ssh", "Binome", ".depots"]) mkdirSync(join(HOME, dossier), { recursive: true });
+  // Des images de conteneurs déjà là : deux de Binome, dont une prise, et une qui
+  // n'est pas à lui (e2e/entretien.spec.ts).
   mkdirSync(join(HOME, ".faux-podman"));
   writeFileSync(
     join(HOME, ".faux-podman", "images"),
@@ -39,6 +40,8 @@ if (!existsSync(join(HOME, ".faux-podman"))) {
   writeFileSync(join(HOME, ".faux-podman", "images-prises"), "localhost/binome-recettes:ba9876543210\n");
 }
 
+// Binaires construits par cargo : chemins absolus, `CARGO_TARGET_DIR` éventuel
+// compris (relatif à la racine du dépôt, où cargo est lancé).
 const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CIBLE = resolve(RACINE, process.env.CARGO_TARGET_DIR || "target", "debug");
 // Le faux `podman` de e2e/harnais fait passer les agents par le chemin « conteneur » :
@@ -114,6 +117,11 @@ writeFileSync(
     },
   ]),
 );
+// Les plugins proposés (e2e/plugins.spec.ts), servis au même endroit : un par thème.
+const PROPOSES = join(VOIX, "plugins.json");
+const LOIN = ["loin-encre", "loin-papier"];
+for (const nom of LOIN) writeFileSync(join(VOIX, `${nom}.binome-plugin`), plugin(nom, nom));
+writeFileSync(PROPOSES, JSON.stringify(LOIN.map((nom) => propose(nom, `http://127.0.0.1:${PORT_MODELES}/${nom}.binome-plugin`))));
 // Le micro simulé de Chromium lit ce son en boucle : un la continu, que la
 // détection de la parole par l'énergie prend pour de la parole.
 const SON = join(VOIX, "micro.wav");
@@ -158,7 +166,7 @@ export default defineConfig({
         `BINOME_CHROMIUM=${process.env.PW_CHROMIUM || chromium.executablePath()} BINOME_NODE=${process.execPath} BINOME_MCP_JS=${MCP_JS} BINOME_TROUSSEAU=memoire ` +
         `BINOME_MAJ_NPM=http://127.0.0.1:${PORT_MODELES}/npm BINOME_MAJ_GITHUB=http://127.0.0.1:${PORT_MODELES}/github ` +
         `BINOME_GITHUB_API=http://127.0.0.1:${PORT_MODELES}/github-api ` +
-        `BINOME_CATALOGUE_MODELES=${CATALOGUE} BINOME_FAUX_TRANSCRIPTEUR="${PHRASE_DICTEE}" ` +
+        `BINOME_CATALOGUE_MODELES=${CATALOGUE} BINOME_PLUGINS_PROPOSES=${PROPOSES} BINOME_FAUX_TRANSCRIPTEUR="${PHRASE_DICTEE}" ` +
         `${CIBLE}/binome --port ${PORT} --port-cartes ${PORT_CARTES} --no-open --token e2e --data ${DATA}`,
       cwd: "..",
       url: `http://127.0.0.1:${PORT}/api/health`,

@@ -6,6 +6,7 @@ import { errorText } from "../dossiers";
 import { AIDE_COMMANDES, AIDE_DEMANDEES, AIDE_FAMILLES } from "../permissions";
 import { APPLIS_GRAPHIQUES, DEPARTS_TESTS, DOSSIERS_DE_TRAVAIL, MODES_APPROBATION, MODES_OPTIONS } from "../heritage";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "../reseau";
+import { moi, relireMoi } from "../moi";
 import { rubriquesApplication } from "../rubriques";
 import { APPROVAL_KINDS, REGLAGES_CHANGES, permissionLabel } from "../securite";
 import {
@@ -25,6 +26,7 @@ import {
 import { definirAccents } from "../theme/accent";
 import AccentField from "./AccentField";
 import AccesSection from "./AccesSection";
+import MachinesSection from "./MachinesSection";
 import AppareilSection from "./AppareilSection";
 import CapturesSection from "./CapturesSection";
 import ApprentissageSection from "./ApprentissageSection";
@@ -47,6 +49,7 @@ import LimitField from "./LimitField";
 import Modal from "./Modal";
 import { DomainesField, ListesReseau } from "./Reseau";
 import Rubriques from "./Rubriques";
+import PluginsSection from "./PluginsSection";
 import RaccourcisSection from "./RaccourcisSection";
 import SauvegardesSection from "./SauvegardesSection";
 import RolesSection from "./RolesSection";
@@ -80,8 +83,8 @@ export default function SettingsDialog(props: {
   const [me, setMe] = createSignal(localActor().name);
   const [enCours, setEnCours] = createSignal(0);
   const [erreur, setErreur] = createSignal<string | null>(null);
-  // Cette rubrique n'existe que sur le PC (docs/acces-distant.md).
-  const local = location.protocol !== "https:";
+  // Un droit donné depuis l'ouverture de la page compte aussi.
+  void relireMoi();
 
   // Un enregistrement à la fois : le moteur reçoit les changements dans l'ordre.
   const enregistrer = enSerie(api.saveSettings);
@@ -397,6 +400,33 @@ export default function SettingsDialog(props: {
           )}
         </Ligne>
         <Ligne
+          nom="Cœurs offerts aux conteneurs"
+          aide="Pour tous les projets ensemble. Quand tout est pris, un agent ou une recette attend, et dit pourquoi."
+        >
+          {(l) => (
+            <LimitField
+              {...l}
+              label="Cœurs offerts aux conteneurs"
+              value={s().machineCores}
+              min={1}
+              auto="Automatique (le double des cœurs)"
+              onChange={(machineCores) => save({ ...s(), machineCores })}
+            />
+          )}
+        </Ligne>
+        <Ligne nom="Mémoire offerte aux conteneurs (Mo)" aide="Pour tous les projets ensemble.">
+          {(l) => (
+            <LimitField
+              {...l}
+              label="Mémoire offerte aux conteneurs"
+              value={s().machineMemory}
+              min={1024}
+              auto="Automatique (toute la mémoire)"
+              onChange={(machineMemory) => save({ ...s(), machineMemory })}
+            />
+          )}
+        </Ligne>
+        <Ligne
           nom="Applications à fenêtre"
           aide="Une recette « ecran ». Sur ton bureau, elle voit ce que ton bureau laisse voir à ses fenêtres, micro compris."
         >
@@ -419,6 +449,19 @@ export default function SettingsDialog(props: {
               type="checkbox"
               checked={s().nestedPodman}
               onChange={(e) => save({ ...s(), nestedPodman: e.currentTarget.checked })}
+            />
+          )}
+        </Ligne>
+        <Ligne
+          nom="Un conteneur par projet"
+          aide="À l'essai. Les agents, les recettes et les services d'un projet tournent ensemble dans un conteneur à lui. Il faut Podman 5 ou Docker 26, sans administrateur."
+        >
+          {(l) => (
+            <input
+              {...l}
+              type="checkbox"
+              checked={s().projectContainer}
+              onChange={(e) => save({ ...s(), projectContainer: e.currentTarget.checked })}
             />
           )}
         </Ligne>
@@ -632,12 +675,12 @@ export default function SettingsDialog(props: {
           {(s) => (
             <Rubriques
               nom="Rubriques des réglages"
-              rubriques={rubriquesApplication(local)}
+              rubriques={rubriquesApplication(moi().proprietaire)}
               depart={props.montrer}
               etat={enCours() > 0 ? "Enregistrement…" : "Enregistré automatiquement."}
               erreur={erreur()}
             >
-              {(id) => (
+              {(id, montrer) => (
                 <Switch>
                   <Match when={id === "general"}>{general(s)}</Match>
                   <Match when={id === "agents"}>{agents(s)}</Match>
@@ -655,6 +698,9 @@ export default function SettingsDialog(props: {
                       serveurs={s().mcpServers ?? []}
                       onChange={(mcpServers) => saveVerifie({ ...s(), mcpServers })}
                     />
+                  </Match>
+                  <Match when={id === "plugins"}>
+                    <PluginsSection onRoles={reprendre} />
                   </Match>
                   <Match when={id === "cartes"}>{cartes(s)}</Match>
                   <Match when={id === "code"}>{code(s)}</Match>
@@ -684,9 +730,12 @@ export default function SettingsDialog(props: {
                     <DiagnosticSection />
                     <JournalTechnique settings={s()} save={save} />
                   </Match>
+                  <Match when={id === "machines"}>
+                    <MachinesSection ouvrirAcces={() => montrer("Accès depuis un téléphone")} />
+                  </Match>
                   <Match when={id === "appareils"}>
                     <AppareilSection />
-                    <Show when={local}>
+                    <Show when={moi().proprietaire}>
                       <AccesSection />
                     </Show>
                   </Match>

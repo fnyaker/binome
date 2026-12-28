@@ -22,7 +22,7 @@ export interface Rubrique {
   bouton?: boolean;
 }
 
-const ACCES: ReglageCite = { nom: "Accès depuis un téléphone", mots: "tailscale certificat qr associer appareil https distant" };
+const ACCES: ReglageCite = { nom: "Accès depuis un téléphone", mots: "tailscale certificat qr associer appareil https distant propriétaire" };
 
 const APPLICATION: Rubrique[] = [
   {
@@ -36,7 +36,8 @@ const APPLICATION: Rubrique[] = [
     nom: "Agents et modèles",
     icone: "agent",
     reglages: [
-      { nom: "Harness", mots: "modèle effort contexte max compacter détection par défaut claude codex opencode" },
+      { nom: "Harness", mots: "modèle effort contexte max compacter détection par défaut claude codex opencode se connecter compte connexion abonnement login" },
+      { nom: "Installer un harness", mots: "ajouter télécharger npm claude codex gemini cursor copilot qwen grok kimi goose devin kilo pi serveur" },
       { nom: "Consigne des agents", mots: "prompt instructions façon de travailler règles" },
       { nom: "Dossier de travail des agents", mots: "copie séparée worktree isoler parallèle" },
       { nom: "Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais)", mots: "verrou réservation cadenas" },
@@ -80,8 +81,11 @@ const APPLICATION: Rubrique[] = [
       { nom: "Conteneurs", mots: "podman docker isolation" },
       { nom: "Processeurs par conteneur", mots: "cpu cœurs limite" },
       { nom: "Mémoire par conteneur (Mo)", mots: "ram limite" },
+      { nom: "Cœurs offerts aux conteneurs", mots: "cpu processeurs machine attente place limite" },
+      { nom: "Mémoire offerte aux conteneurs (Mo)", mots: "ram machine attente place limite" },
       { nom: "Applications à fenêtre", mots: "graphique bureau wayland x11 gtk qt sdl jeu son écran" },
       { nom: "Podman dans les conteneurs", mots: "docker imbriqué compose" },
+      { nom: "Un conteneur par projet", mots: "docker podman isolé serveur machine" },
       { nom: "Raccourci de l'arrêt d'urgence", mots: "clavier touche stop" },
     ],
   },
@@ -99,6 +103,12 @@ const APPLICATION: Rubrique[] = [
   },
   { id: "secrets", nom: "Secrets", icone: "cle", reglages: [{ nom: "Secrets de l'application", mots: "jeton clé api token mot de passe" }] },
   { id: "mcp", nom: "Serveurs MCP", icone: "prise", reglages: [{ nom: "Serveurs MCP", mots: "outils commande adresse" }] },
+  {
+    id: "plugins",
+    nom: "Plugins",
+    icone: "plugin",
+    reglages: [{ nom: "Plugins installés", mots: "extension module retirer version licence partout rôles" }, { nom: "Installer un plugin", mots: "extension ajouter fichier adresse zip binome-plugin proposé catalogue télécharger" }],
+  },
   {
     id: "cartes",
     nom: "Cartes",
@@ -245,6 +255,12 @@ const APPLICATION: Rubrique[] = [
     ],
   },
   {
+    id: "machines",
+    nom: "Machines",
+    icone: "lien",
+    reglages: [{ nom: "PC reliés", mots: "ordinateur serveur connecter ajouter machine worker cœurs mémoire distant éteindre arrêter" }],
+  },
+  {
     id: "appareils",
     nom: "Appareils",
     icone: "ecran",
@@ -259,10 +275,11 @@ const APPLICATION: Rubrique[] = [
   },
 ];
 
-/** Les rubriques des Réglages ; l'accès d'un téléphone ne se règle que sur le
- * PC lui-même (`local`). */
-export const rubriquesApplication = (local: boolean): Rubrique[] =>
-  APPLICATION.map((r) => ({ ...r, reglages: r.reglages.filter((x) => local || x !== ACCES) }));
+/** Les rubriques des Réglages ; l'accès d'un téléphone et les machines reliées
+ * ne se montrent qu'au propriétaire, sur la machine ou sur un appareil à lui
+ * (moi.ts). */
+export const rubriquesApplication = (proprietaire: boolean): Rubrique[] =>
+  APPLICATION.filter((r) => proprietaire || r.id !== "machines").map((r) => ({ ...r, reglages: r.reglages.filter((x) => proprietaire || x !== ACCES) }));
 
 /** Un réglage hérité se cherche avec les mêmes mots qu'à l'application. */
 const motsDe = (nom: string) => APPLICATION.flatMap((r) => r.reglages).find((x) => x.nom === nom)?.mots ?? "";
@@ -291,6 +308,12 @@ export const RUBRIQUES_PROJET: Rubrique[] = [
     reglages: [{ nom: "Dossier de travail", mots: "espace-agents" }, { nom: "Dossiers partagés", mots: "écriture lecture" }],
   },
   { id: "mcp", nom: "Serveurs MCP", icone: "prise", reglages: [{ nom: "Serveurs MCP", mots: "outils commande adresse" }] },
+  {
+    id: "plugins",
+    nom: "Plugins",
+    icone: "plugin",
+    reglages: [{ nom: "Plugins du projet", mots: "extension module allumer éteindre version manquant" }, { nom: "Installer un plugin", mots: "extension ajouter fichier adresse zip binome-plugin proposé catalogue télécharger" }],
+  },
   { id: "secrets", nom: "Secrets", icone: "cle", reglages: [{ nom: "Secrets du projet", mots: "jeton clé api token mot de passe" }] },
   {
     id: "modele",

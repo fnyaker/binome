@@ -1,5 +1,6 @@
 import { For, Match, Show, Switch, createEffect, createResource, createSignal, on } from "solid-js";
 
+import { choixDeMachine, montrerMachine } from "../choixMachine";
 import { donnerRole, roleDe } from "../roles";
 import { ExtraFolder, Overrides, ProjectAgent, ProjectInfo, ProjectSettingsBody, ServeurMcp, api } from "../api";
 import {
@@ -19,6 +20,7 @@ import {
   agentNameError,
   agentRole,
   enSerie,
+  harnessPrefs,
   sameIds,
   makeDefaultAgent,
   optionOf,
@@ -40,6 +42,7 @@ import GarderProjet from "./GarderProjet";
 import Icone from "./Icone";
 import Ligne, { Champ, Groupe } from "./Ligne";
 import Modal from "./Modal";
+import PluginsSection from "./PluginsSection";
 import ReglagesHerites from "./ReglagesHerites";
 import Rubriques from "./Rubriques";
 import SecretsSection from "./SecretsSection";
@@ -47,7 +50,7 @@ import ServeursMcpSection from "./ServeursMcpSection";
 
 /** Réglages du projet, une rubrique à la fois (rubriques.ts) : agents (le
  * premier est l'agent par défaut), comportement, dossiers, serveurs MCP,
- * secrets, apparence et archivage. */
+ * plugins, secrets, apparence et archivage. */
 export default function ProjectSettingsDialog(props: {
   project: ProjectInfo;
   onSaved: (p: ProjectInfo) => void;
@@ -321,6 +324,19 @@ export default function ProjectSettingsDialog(props: {
               />
             )}
           </Champ>
+          <Show when={settings() && montrerMachine(discovery()?.machines, pa().machine)}>
+            <Champ nom="Machine">
+              {(l) => (
+                <Choix
+                  {...l}
+                  label={`Machine de ${pa().name}`}
+                  valeur={pa().machine ?? ""}
+                  options={choixDeMachine(discovery()?.machines, harnessPrefs(settings()!, pa().harness))}
+                  onChange={(m) => change({ machine: m || null })}
+                />
+              )}
+            </Champ>
+          </Show>
           <Champ nom="Contexte max (jetons)">
             {(l) => (
               <ChampContexte
@@ -505,6 +521,9 @@ export default function ProjectSettingsDialog(props: {
                 }}
                 onChange={saveServeurs}
               />
+            </Match>
+            <Match when={id === "plugins"}>
+              <PluginsSection projet={{ id: props.project.id, nom: props.project.name }} />
             </Match>
             <Match when={id === "secrets"}>
               <SecretsSection projet={{ id: props.project.id, agents: agents() }} onChange={() => void revoirRisques()} />

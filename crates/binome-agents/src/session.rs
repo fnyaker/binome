@@ -66,6 +66,9 @@ pub enum SessionError {
     /// Le conteneur n'a pas pu être préparé (image, configuration).
     #[error("{0}")]
     Container(String),
+    /// L'ordinateur où il tournait est parti.
+    #[error("« {0} » s'est éteinte")]
+    Machine(String),
 }
 
 /// Un bloc d'un prompt.

@@ -1,0 +1,13 @@
+[package]
+name = "binome-prix"
+description = "Prix des modèles à l'API : tarif livré, recherche par harness et coût d'une tâche, sans réseau ni base de données."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+
+# Seulement pour vérifier que les noms suivent le catalogue des harness.
+[dev-dependencies]
+binome-agents.workspace = true
