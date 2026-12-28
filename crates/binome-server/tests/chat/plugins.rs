@@ -286,11 +286,13 @@ async fn a_card_joins_the_files_of_its_plugin_while_it_is_on() {
     let (b2, etat) = e.plugin_de_carte(&simple).await;
     assert_eq!(etat, json!(null));
     let page = lire(format!("/c/{b2}")).await;
+    // Elle ne joint que les documents du projet, pas l'adresse des plugins.
+    let regles = page.headers()["content-security-policy"].to_str().unwrap();
+    let joint = regles.split("; ").find(|r| r.starts_with("connect-src "));
+    let joint = joint.unwrap();
     assert!(
-        page.headers()["content-security-policy"]
-            .to_str()
-            .unwrap()
-            .contains("connect-src 'none'")
+        joint.ends_with("/d/") && joint.split(' ').count() == 2,
+        "{joint}"
     );
 
     // Éteint, puis retiré : plus rien, et la carte le dit.
