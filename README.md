@@ -56,6 +56,8 @@ La même interface s'adapte à un petit écran (le fil, les cartes une par une, 
 
 Un téléphone rejoint le PC en HTTPS, par Tailscale ou sur le réseau local avec un certificat. C'est fermé par défaut ; chaque appareil s'associe avec un QR à usage unique et se retire d'un clic. Le tien peut tout faire comme le PC ; sur un serveur sans écran, `binome associer` donne ce QR dans le terminal. Voir [docs/acces-distant.md](docs/acces-distant.md).
 
+Binome s'installe aussi sur un serveur Linux toujours allumé, avec son propre compte et ses secrets chiffrés : `sudo installation/installer.sh`. Voir [docs/installation-serveur.md](docs/installation-serveur.md).
+
 Un autre PC se relie à Binome avec une commande donnée dans Réglages, « Machines ». Il ne reçoit encore aucun travail. Voir [docs/connecteur.md](docs/connecteur.md).
 
 ## Développer
@@ -118,6 +120,7 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 | Téléphone | `cd web && npx playwright test telephone` | Écran de 390 et 360 px, doigts simulés (déplacement, pincement, appui long), cibles de 44 px, approbations et arrêt au pouce, page « injoignable » sans réseau (voir [docs/telephone.md](docs/telephone.md)) |
 | Accès distant | `cargo test -p binome-server acces`, `cargo test -p binome-store acces`, `cargo test -p binome associer`, `web/e2e/acces.spec.ts` | Fermé par défaut, code à usage unique, jeton refusé après retrait, droits d'un appareil et du propriétaire, cartes et aperçus en HTTPS, faux `tailscale`, certificat local vérifié par un client TLS (voir [docs/acces-distant.md](docs/acces-distant.md)) |
 | Machines reliées | `cargo test -p binome-connecteur`, `cargo test -p binome-server --test chat machines`, `cargo test -p binome --test connecter`, `web/src/machines.test.ts`, `web/e2e/machines.spec.ts` | Un PC s'inscrit avec un code, se voit partir et revenir, se retire ; code déjà pris, serveur imité, coupures, accès fermé, appareil sans droit, avec la vraie commande `binome connecter` (voir [docs/connecteur.md](docs/connecteur.md)) |
+| Installation sur un serveur | `installation/tests/lancer.sh`, `cd installation && shellcheck -x *.sh tests/*.sh`, `cargo test -p binome --test serveur` | Installer, mettre à jour et retirer dans un faux système, sans droits ; le moteur lancé comme par systemd garde ses secrets (voir [docs/installation-serveur.md](docs/installation-serveur.md)) |
 | Mutation Rust | `git diff main... -- 'crates/*.rs' > d.diff && cargo mutants --in-place --in-diff d.diff` | Chaque mutant des lignes changées doit être tué par un test |
 | Mutation front | `cd web && npx stryker run --mutate <fichiers changés>` | Score Stryker ≥ 95 % (rapport dans `web/reports/mutation`) |
 
