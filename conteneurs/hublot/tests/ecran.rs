@@ -425,6 +425,27 @@ fn capture_l_ecran_ou_une_partie() {
 }
 
 #[test]
+fn dit_sa_taille_meme_si_personne_ne_regarde() {
+    let mut b = Bureau::ouvrir();
+    let taille = |b: &mut Bureau| {
+        b.jusqu_a("taille", |m| match m {
+            VersPage::Etat {
+                largeur, hauteur, ..
+            } => Some((largeur, hauteur)),
+            _ => None,
+        })
+    };
+    assert_eq!(taille(&mut b), (1024, 768));
+    b.envoyer(&VersBureau::Taille {
+        largeur: 640,
+        hauteur: 480,
+    });
+    assert_eq!(taille(&mut b), (640, 480));
+    let (l, h, _) = b.capture(1, None);
+    assert_eq!((l, h), (640, 480));
+}
+
+#[test]
 fn lance_une_commande_sans_l_attendre() {
     let mut b = Bureau::ouvrir();
     let fait = b.fichier("fait");

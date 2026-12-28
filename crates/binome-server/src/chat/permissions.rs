@@ -55,6 +55,9 @@ const OUTILS: [(Famille, &[&str]); 7] = [
             "lister_sujets",
             "lire_document",
             "deposer_document",
+            "voir_bureau",
+            "agir_bureau",
+            "lancer_bureau",
         ],
     ),
     (

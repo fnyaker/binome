@@ -173,7 +173,7 @@ async fn une_fois(room: &Weak<Room>, v: &Arc<Vivant>, c: &Carte, b: &Backend) ->
     }
     let pid = lance.enfant.id();
     let fin = tokio::select! {
-        fin = interrompu(room, v, &mut ordre, &mien, Some(b.vie)) => fin,
+        fin = interrompu(room, v, &mut ordre, &mien, Some(b)) => fin,
         s = lance.enfant.wait() => Fin::Fini(s.ok().and_then(|s| s.code())),
     };
     signaler(pid, rustix::process::Signal::TERM);
@@ -193,15 +193,17 @@ fn dire(room: &Weak<Room>, v: &Vivant, phase: Phase, raison: &str) {
     }
 }
 
-/// Rend la main quand il faut arrêter ce lancement-ci. `vie` : il tourne, et
-/// peut se reposer.
+/// Rend la main quand il faut arrêter ce lancement-ci. `tourne` : le back-end,
+/// une fois lancé ; il peut se reposer.
 async fn interrompu(
     room: &Weak<Room>,
     v: &Vivant,
     ordre: &mut tokio::sync::watch::Receiver<(u64, bool)>,
     mien: &str,
-    vie: Option<Vie>,
+    tourne: Option<&Backend>,
 ) -> Fin {
+    let veille = tourne.filter(|b| b.vie == Vie::Vue);
+    let veille = veille.map(|b| Duration::from_secs(60 * u64::from(b.veille())));
     let mut seconde = tokio::time::interval(Duration::from_secs(1));
     loop {
         tokio::select! {
@@ -219,7 +221,8 @@ async fn interrompu(
                 if room.upgrade().is_none_or(|r| r.is_closed()) {
                     return Fin::Arret;
                 }
-                if vie == Some(Vie::Vue) && v.usages.lock().unwrap().au_repos(Instant::now()) {
+                let au_repos = |d| v.usages.lock().unwrap().au_repos(Instant::now(), d);
+                if veille.is_some_and(au_repos) {
                     return Fin::Repos;
                 }
             }
@@ -350,7 +353,7 @@ fn poser_le_code(prise: &Path, b: &Backend, code: &str) -> std::io::Result<()> {
     let nom = match b.programme {
         Programme::Python => "principal.py",
         Programme::JavaScript => "principal.mjs",
-        Programme::Image { .. } => return Ok(()),
+        Programme::Image { .. } | Programme::Hublot { .. } => return Ok(()),
     };
     let dossier = prise.join("code");
     let paquet = dossier.join("node_modules/binome");

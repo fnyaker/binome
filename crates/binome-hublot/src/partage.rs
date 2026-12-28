@@ -92,8 +92,20 @@ pub struct Partage {
 impl Partage {
     // ---- Les pages
 
-    pub fn arriver(&mut self, page: u64) {
+    /// Une page s'affiche. Rend le dernier état du bureau, à lui donner.
+    pub fn arriver(&mut self, page: u64) -> Option<Vec<u8>> {
         self.pages.insert(page, Page::default());
+        self.etat.clone()
+    }
+
+    /// La taille de l'écran, une fois que le bureau l'a dite.
+    pub fn taille(&self) -> Option<(u16, u16)> {
+        match VersPage::lire(self.etat.as_ref()?) {
+            Ok(VersPage::Etat {
+                largeur, hauteur, ..
+            }) => Some((largeur, hauteur)),
+            _ => None,
+        }
     }
 
     pub fn partir(&mut self, page: u64) -> Suite {
@@ -148,9 +160,6 @@ impl Partage {
                     attend_cle: true,
                     ..Page::default()
                 };
-                if let Some(etat) = &self.etat {
-                    suite.pages.push((page, etat.clone()));
-                }
                 suite.bureau = self.accorder();
                 // La vidéo tourne déjà pour les autres.
                 if suite.bureau.is_empty() {

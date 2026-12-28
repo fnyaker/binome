@@ -74,6 +74,8 @@ pub struct Room {
     pub(crate) rust: crate::rust::Compilations,
     /// Les back-ends des cartes (voir `docs/back-end.md`).
     pub(crate) backends: crate::cartes::backend::Backends,
+    /// Les bureaux des cartes Hublot (voir `docs/hublot.md`).
+    pub(crate) postes: crate::hublot::Postes,
     /// Les navigateurs des agents (voir `docs/navigateur.md`).
     pub(crate) navigateurs: crate::navigateur::Navigateurs,
     /// Les flux de travail en marche (voir `docs/flux.md`).
@@ -182,6 +184,7 @@ impl Room {
             atelier: Default::default(),
             rust: Default::default(),
             backends: Default::default(),
+            postes: Default::default(),
             navigateurs: Default::default(),
             flux: Default::default(),
             tournois: Default::default(),

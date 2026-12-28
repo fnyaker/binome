@@ -21,7 +21,7 @@ use crate::fichiers::{self, Chemin, Motif};
 use crate::recettes;
 use crate::schema;
 
-pub use backend::{AccesProjet, Backend, Programme};
+pub use backend::{AccesProjet, Backend, ECRAN, Programme};
 pub use couleurs::couleurs_en_dur;
 pub use doc::{Carte, creer, ecrire_etat, ecrire_valeur, editer, lire, remettre, texte};
 pub use page::{Page, page};
@@ -288,7 +288,18 @@ impl Manifest {
                 }
             }
         }
+        if m.est_hublot() && m.tunnel(ECRAN).is_none_or(|t| t.mode != Mode::Complet) {
+            return Err(
+                "Un bureau Hublot demande son tunnel : ajoute \"tunnels\": { \"ecran\": \"complet\" } au manifeste."
+                    .into(),
+            );
+        }
         Ok(m)
+    }
+
+    /// La carte est un bureau (`docs/hublot.md`).
+    pub fn est_hublot(&self) -> bool {
+        self.backend.as_ref().is_some_and(Backend::est_hublot)
     }
 
     /// Le manifeste en JSON, sans les listes vides.
@@ -821,6 +832,22 @@ mod tests {
         ] {
             let e = Manifest::lire(&json!({ "apercu": faux })).unwrap_err();
             assert!(e.starts_with("manifeste.apercu doit"), "{e}");
+        }
+    }
+
+    #[test]
+    fn a_card_may_be_a_desktop() {
+        let lire =
+            |tunnels| Manifest::lire(&json!({ "backend": { "hublot": {} }, "tunnels": tunnels }));
+        let m = lire(json!({ "ecran": "complet" })).unwrap();
+        assert!(m.est_hublot());
+        assert!(!Manifest::default().est_hublot());
+        for t in [
+            json!({}),
+            json!({ "ecran": "direct" }),
+            json!({ "son": "complet" }),
+        ] {
+            assert!(lire(t).unwrap_err().contains("demande son tunnel"));
         }
     }
 

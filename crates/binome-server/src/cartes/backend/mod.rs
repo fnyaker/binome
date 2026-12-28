@@ -26,9 +26,6 @@ use crate::reseau::Tache;
 use crate::room::{ENGINE_CONN, Room};
 use journal::Journal;
 
-/// Une carte que plus personne ne regarde ni n'appelle garde son back-end deux
-/// minutes.
-const REPOS: Duration = Duration::from_secs(120);
 /// Un appel : dix secondes si la carte ne dit rien, dix minutes au plus.
 const DELAI: u64 = 10_000;
 const DELAI_BORNES: std::ops::RangeInclusive<u64> = 100..=600_000;
@@ -120,8 +117,8 @@ struct Usages {
 }
 
 impl Usages {
-    fn au_repos(&self, maintenant: Instant) -> bool {
-        self.nombre == 0 && maintenant.saturating_duration_since(self.dernier) >= REPOS
+    fn au_repos(&self, maintenant: Instant, veille: Duration) -> bool {
+        self.nombre == 0 && maintenant.saturating_duration_since(self.dernier) >= veille
     }
 }
 
@@ -260,6 +257,9 @@ fn droits_manquants(c: &Carte, b: &Backend) -> Result<Vec<String>, Vec<String>> 
 fn droit_en_mots(droit: &str) -> String {
     match droit.split_once(':') {
         Some(("image", image)) => format!("lancer l'image « {image} »"),
+        Some(("paquets", paquets)) => {
+            format!("installer dans son bureau {}", paquets.replace(' ', ", "))
+        }
         Some(("projet", "lire")) => "lire le dossier du projet".into(),
         Some(("projet", _)) => "lire et modifier le dossier du projet".into(),
         _ if droit == "reseau" => "utiliser le réseau du projet".into(),
@@ -392,6 +392,12 @@ impl Room {
         Some(Etat::nouveau(Phase::Arrete, raison))
     }
 
+    /// Il attend quelqu'un : un accord, un autre code, une relance.
+    pub(crate) fn backend_bloque(&self, carte: &str) -> bool {
+        self.etat_backend(carte)
+            .is_none_or(|e| e.phase.bloquee() || e.phase == Phase::Arrete)
+    }
+
     /// Le repart de zéro, à la demande de l'humain ou de l'agent.
     pub(crate) async fn redemarrer_backend(&self, carte: &str) -> Result<(), String> {
         self.arreter_backend(carte).await;
@@ -437,7 +443,8 @@ impl Room {
         }
         let vie = c.manifeste.backend.as_ref().map(|b| b.vie);
         self.noter_les_permanents();
-        if matches!(vie, Some(Vie::Ouverte | Vie::Toujours)) {
+        // Poser un bureau l'allume.
+        if matches!(vie, Some(Vie::Ouverte | Vie::Toujours)) || c.manifeste.est_hublot() {
             self.backend_vu(carte);
         } else if vie.is_some() {
             self.dire_backend(carte);
@@ -615,6 +622,7 @@ mod tests {
     fn each_right_is_said_in_words() {
         for (droit, dit) in [
             ("image:a:1", "lancer l'image « a:1 »"),
+            ("paquets:a b", "installer dans son bureau a, b"),
             ("projet:lire", "lire le dossier du projet"),
             ("projet:ecrire", "lire et modifier le dossier du projet"),
             ("reseau", "utiliser le réseau du projet"),
@@ -628,9 +636,10 @@ mod tests {
     fn a_backend_rests_when_nobody_needs_it() {
         let t = Instant::now();
         let u = |nombre| Usages { nombre, dernier: t };
-        assert!(!u(0).au_repos(t + REPOS - Duration::from_secs(1)));
-        assert!(u(0).au_repos(t + REPOS));
-        assert!(!u(1).au_repos(t + REPOS * 2));
+        let veille = Duration::from_secs(60);
+        assert!(!u(0).au_repos(t + veille - Duration::from_secs(1), veille));
+        assert!(u(0).au_repos(t + veille, veille));
+        assert!(!u(1).au_repos(t + veille * 2, veille));
         let v = Vivant::nouveau("c");
         let (a, b) = (Usage::de(&v), Usage::de(&v));
         drop(a);

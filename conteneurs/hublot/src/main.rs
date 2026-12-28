@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use binome_hublot::clavier::{Clavier, Envoi};
 use binome_hublot::gestes::{self, Pas};
-use binome_hublot::messages::{Refus, VersBureau, VersPage, Zone, borner_taille};
+use binome_hublot::messages::{Codec, Refus, VersBureau, VersPage, Zone, borner_taille};
 use binome_hublot::touches::{Touche, code_evdev};
 use binome_hublot::trames::{Decoupeur, LONGUEUR_MAX, encadrer};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -76,6 +76,8 @@ struct Ecran {
     suites: VecDeque<Suite>,
     geste_pas_avant: u64,
     captures: Vec<Capture>,
+    /// La dernière taille dite sans que personne ne regarde.
+    taille_dite: Option<(u16, u16)>,
 }
 
 /// Lance une commande sans l'attendre : elle continue si ce programme finit.
@@ -131,6 +133,7 @@ impl Ecran {
             suites: VecDeque::new(),
             geste_pas_avant: 0,
             captures: Vec::new(),
+            taille_dite: None,
         })
     }
 
@@ -367,6 +370,17 @@ impl Ecran {
                 sortie.extend(encadrer(&m.en_octets()));
             })?;
             revenir = au_plus_tot(revenir, suite);
+            self.taille_dite = Some(self.bureau.etat.taille);
+        } else if self.taille_dite != Some(self.bureau.etat.taille) {
+            let (largeur, hauteur) = self.bureau.etat.taille;
+            self.taille_dite = Some((largeur, hauteur));
+            self.envoyer(&VersPage::Etat {
+                largeur,
+                hauteur,
+                codec: Codec::Jpeg,
+                images: 0,
+                debit: 0,
+            });
         }
         Ok(revenir)
     }

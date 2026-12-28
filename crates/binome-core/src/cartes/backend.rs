@@ -4,6 +4,8 @@
 use binome_machines::{Choix, Vie};
 use serde_json::{Map, Value, json};
 
+use crate::recettes::est_paquet;
+
 /// Ce qui tourne.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Programme {
@@ -14,6 +16,13 @@ pub enum Programme {
     Image {
         image: String,
         commande: Vec<String>,
+    },
+    /// Le bureau de Binome (voir `docs/hublot.md` § 5).
+    Hublot {
+        /// Vide : rien ne s'ouvre.
+        depart: String,
+        /// Triés, sans doublon.
+        paquets: Vec<String>,
     },
 }
 
@@ -30,14 +39,26 @@ pub enum AccesProjet {
 pub struct Backend {
     pub programme: Programme,
     pub vie: Vie,
+    /// En minutes ; `None` : ce que choisit Binome.
+    pub veille: Option<u32>,
     pub reseau: bool,
     pub projet: AccesProjet,
     pub machine: Choix,
 }
 
-const CLES: &str = "langage, image, commande, vie, reseau, projet, machine";
+const CLES: &str = "langage, image, commande, hublot, vie, veille, reseau, projet, machine";
 const LANGAGES: &str = "manifeste.backend.langage vaut python ou javascript.";
 const ARGUMENTS_MAX: usize = 100;
+/// Un jour.
+const VEILLE_MAX: u32 = 1440;
+const VEILLE: u32 = 2;
+/// Un bureau garde ses fenêtres pendant qu'un agent réfléchit.
+const VEILLE_HUBLOT: u32 = 30;
+/// Le tunnel par où passe l'écran d'un bureau.
+pub const ECRAN: &str = "ecran";
+const DEPART: &str = "foot";
+const DEPART_MAX: usize = 1000;
+const PAQUETS_MAX: usize = 50;
 
 impl Backend {
     pub fn lire(v: &Value) -> Result<Backend, String> {
@@ -56,6 +77,18 @@ impl Backend {
                 Some("ouverte") => Vie::Ouverte,
                 Some("toujours") => Vie::Toujours,
                 _ => return Err("manifeste.backend.vie vaut vue, ouverte ou toujours.".into()),
+            },
+            veille: match o.get("veille") {
+                None => None,
+                Some(v) => {
+                    let minutes = v.as_u64().and_then(|n| u32::try_from(n).ok());
+                    let bon = minutes.filter(|n| (1..=VEILLE_MAX).contains(n));
+                    Some(
+                        bon.ok_or(
+                            "manifeste.backend.veille est un nombre de minutes, de 1 à 1440.",
+                        )?,
+                    )
+                }
             },
             reseau: match o.get("reseau") {
                 None => false,
@@ -86,9 +119,22 @@ impl Backend {
                 }
                 o.insert("image".into(), json!(image))
             }
+            Programme::Hublot { depart, paquets } => {
+                let mut h = Map::new();
+                if depart != DEPART {
+                    h.insert("depart".into(), json!(depart));
+                }
+                if !paquets.is_empty() {
+                    h.insert("paquets".into(), json!(paquets));
+                }
+                o.insert("hublot".into(), Value::Object(h))
+            }
         };
         if self.vie != Vie::Vue {
             o.insert("vie".into(), json!(self.vie));
+        }
+        if let Some(minutes) = self.veille {
+            o.insert("veille".into(), json!(minutes));
         }
         if self.reseau {
             o.insert("reseau".into(), json!(true));
@@ -110,15 +156,31 @@ impl Backend {
 
     /// Le code est-il dans la carte ?
     pub fn a_son_code(&self) -> bool {
-        !matches!(self.programme, Programme::Image { .. })
+        matches!(self.programme, Programme::Python | Programme::JavaScript)
+    }
+
+    pub fn est_hublot(&self) -> bool {
+        matches!(self.programme, Programme::Hublot { .. })
+    }
+
+    /// Les minutes sans usage après lesquelles il s'arrête.
+    pub fn veille(&self) -> u32 {
+        self.veille.unwrap_or(match self.programme {
+            Programme::Hublot { .. } => VEILLE_HUBLOT,
+            _ => VEILLE,
+        })
     }
 
     /// Ce que l'humain doit permettre avant un lancement, un mot par droit. Un
     /// accord gardé vaut pour ces mots-là : une autre image en demande un autre.
     pub fn droits(&self) -> Vec<String> {
         let mut droits = Vec::new();
-        if let Programme::Image { image, .. } = &self.programme {
-            droits.push(format!("image:{image}"));
+        match &self.programme {
+            Programme::Image { image, .. } => droits.push(format!("image:{image}")),
+            Programme::Hublot { paquets, .. } if !paquets.is_empty() => {
+                droits.push(format!("paquets:{}", paquets.join(" ")));
+            }
+            _ => {}
         }
         if self.reseau {
             droits.push("reseau".into());
@@ -145,7 +207,56 @@ fn mot<'a>(o: &'a Map<String, Value>, cle: &str) -> Result<Option<&'a str>, Stri
     }
 }
 
+fn hublot(v: &Value) -> Result<Programme, String> {
+    let o = v.as_object().ok_or(
+        "manifeste.backend.hublot est un objet : { \"depart\": \"foot\", \"paquets\": [] }.",
+    )?;
+    if let Some(autre) = o
+        .keys()
+        .find(|c| !["depart", "paquets"].contains(&c.as_str()))
+    {
+        return Err(format!(
+            "Clé inconnue dans manifeste.backend.hublot : « {autre} ». Clés possibles : depart, paquets."
+        ));
+    }
+    let depart = match o.get("depart") {
+        None => DEPART,
+        Some(v) => v
+            .as_str()
+            .filter(|t| t.chars().count() <= DEPART_MAX && !t.contains('\0'))
+            .ok_or(
+                "manifeste.backend.hublot.depart est une commande de 1000 caractères au plus.",
+            )?,
+    };
+    let mut paquets: Vec<String> = match o.get("paquets") {
+        None => Vec::new(),
+        Some(v) => serde_json::from_value(v.clone())
+            .map_err(|_| "manifeste.backend.hublot.paquets est une liste de paquets Debian.")?,
+    };
+    if let Some(p) = paquets.iter().find(|p| !est_paquet(p)) {
+        return Err(format!("Paquet Debian refusé : « {p} »."));
+    }
+    paquets.sort();
+    paquets.dedup();
+    if paquets.len() > PAQUETS_MAX {
+        return Err(format!("{PAQUETS_MAX} paquets au plus dans un bureau."));
+    }
+    Ok(Programme::Hublot {
+        depart: depart.into(),
+        paquets,
+    })
+}
+
 fn programme(o: &Map<String, Value>) -> Result<Programme, String> {
+    if let Some(v) = o.get("hublot") {
+        if ["langage", "image", "commande"]
+            .iter()
+            .any(|c| o.contains_key(*c))
+        {
+            return Err("manifeste.backend.hublot va sans langage, ni image, ni commande.".into());
+        }
+        return hublot(v);
+    }
     let Some(image) = mot(o, "image")? else {
         if o.contains_key("commande") {
             return Err("manifeste.backend.commande ne va qu'avec image.".into());
@@ -200,6 +311,7 @@ mod tests {
             Backend {
                 programme: Programme::Python,
                 vie: Vie::Vue,
+                veille: None,
                 reseau: false,
                 projet: AccesProjet::Aucun,
                 machine: Choix::Auto,
@@ -233,6 +345,68 @@ mod tests {
             assert_eq!(b.json(), v);
             assert_eq!(b.droits(), droits);
             assert_eq!(b.a_son_code(), v.get("langage").is_some());
+        }
+    }
+
+    #[test]
+    fn a_desktop_is_a_backend_of_binome() {
+        let b = lu(json!({ "hublot": {} }));
+        assert!(b.est_hublot() && !b.a_son_code());
+        assert_eq!((b.veille(), b.droits().len()), (30, 0));
+        assert_eq!(b.json(), json!({ "hublot": {} }));
+        let v =
+            json!({ "hublot": { "depart": "", "paquets": ["gimp", "apt", "gimp"] }, "veille": 5 });
+        let b = lu(v);
+        assert_eq!(
+            b.programme,
+            Programme::Hublot {
+                depart: "".into(),
+                paquets: vec!["apt".into(), "gimp".into()]
+            }
+        );
+        assert_eq!(b.droits(), ["paquets:apt gimp"]);
+        assert_eq!(b.veille(), 5);
+        assert_eq!(
+            b.json(),
+            json!({ "hublot": { "depart": "", "paquets": ["apt", "gimp"] }, "veille": 5 })
+        );
+        let b = lu(json!({ "langage": "python" }));
+        assert!(!b.est_hublot());
+        assert_eq!(b.veille(), 2);
+        assert_eq!(
+            lu(json!({ "langage": "python", "veille": 1440 })).veille(),
+            1440
+        );
+
+        let noms = |n: usize| (0..n).map(|i| format!("p{i:02}")).collect::<Vec<_>>();
+        let h = |v: Value| Backend::lire(&json!({ "hublot": v }));
+        assert!(h(json!({ "paquets": noms(50), "depart": "é".repeat(1000) })).is_ok());
+        for (v, dit) in [
+            (json!(true), "hublot est un objet"),
+            (
+                json!({ "taille": 1 }),
+                "« taille ». Clés possibles : depart, paquets",
+            ),
+            (json!({ "depart": 1 }), "une commande de 1000"),
+            (
+                json!({ "depart": "é".repeat(1001) }),
+                "une commande de 1000",
+            ),
+            (json!({ "depart": "a\0" }), "une commande de 1000"),
+            (json!({ "paquets": "gimp" }), "liste de paquets"),
+            (json!({ "paquets": ["--yes"] }), "« --yes »"),
+            (json!({ "paquets": noms(51) }), "50 paquets au plus"),
+        ] {
+            let e = h(v.clone()).unwrap_err();
+            assert!(e.contains(dit), "{v} : {e}");
+        }
+        for cle in ["langage", "image", "commande"] {
+            let e = Backend::lire(&json!({ "hublot": {}, cle: "a" })).unwrap_err();
+            assert!(e.contains("va sans langage"), "{e}");
+        }
+        for v in [json!(0), json!(1441), json!(1.5), json!("2")] {
+            let e = Backend::lire(&json!({ "hublot": {}, "veille": v })).unwrap_err();
+            assert!(e.contains("nombre de minutes"), "{e}");
         }
     }
 

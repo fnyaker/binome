@@ -4,6 +4,7 @@
 //! sa socket) ; le relais donne ce qu'un bout envoie à tous ceux d'en face.
 
 mod bouts;
+mod interne;
 mod page;
 mod rapport;
 mod socket;
@@ -19,6 +20,7 @@ use binome_core::cartes::{self, Carte, Groupe, Mode, Tunnel};
 use crate::room::Room;
 use bouts::{Boite, Bout};
 
+pub(crate) use interne::{Envoi, Interne, Reception, Recu};
 pub(crate) use page::ouvrir;
 pub(crate) use rapport::rapport;
 pub(crate) use socket::{Garde, servir};

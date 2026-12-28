@@ -490,6 +490,19 @@ async fn ensure_built(
     progress: impl Fn(&str),
     timeout: Duration,
 ) -> Result<String, String> {
+    ensure_built_with(runtime, name, containerfile, &[], progress, timeout).await
+}
+
+/// `fichiers` : ce que le `Containerfile` copie en plus, par chemin. Leur
+/// contenu ne compte dans le nom de l'image que s'il y est dit.
+pub(crate) async fn ensure_built_with(
+    runtime: &Runtime,
+    name: &str,
+    containerfile: &str,
+    fichiers: &[(&str, String)],
+    progress: impl Fn(&str),
+    timeout: Duration,
+) -> Result<String, String> {
     let tag = tag_of(name, containerfile);
     let lock = build_lock(&tag);
     let _building = lock.lock().await;
@@ -497,7 +510,7 @@ async fn ensure_built(
         return Ok(tag);
     }
     progress(&format!("Construction de l'image {tag}…"));
-    build_image(runtime, &tag, containerfile, timeout).await?;
+    build_image(runtime, &tag, containerfile, fichiers, timeout).await?;
     Ok(tag)
 }
 
@@ -528,6 +541,7 @@ async fn build_image(
     runtime: &Runtime,
     tag: &str,
     containerfile: &str,
+    fichiers: &[(&str, String)],
     timeout: Duration,
 ) -> Result<(), String> {
     let context = tempfile::tempdir().map_err(|e| format!("Dossier de construction : {e}"))?;
@@ -536,6 +550,13 @@ async fn build_image(
         .and_then(|()| std::fs::write(context.path().join("binome-mcp.js"), MCP_BRIDGE))
         .and_then(|()| std::fs::write(context.path().join("binome-relais.js"), RELAY))
         .and_then(|()| std::fs::write(context.path().join("binome-ecran.sh"), ECRAN))
+        .and_then(|()| {
+            fichiers.iter().try_for_each(|(chemin, texte)| {
+                let chemin = context.path().join(chemin);
+                std::fs::create_dir_all(chemin.parent().unwrap_or(context.path()))?;
+                std::fs::write(chemin, texte)
+            })
+        })
         .map_err(|e| format!("Dossier de construction : {e}"))?;
     let mut command = Command::new(&runtime.path);
     // `-f` : Docker ne cherche pas `Containerfile` tout seul.

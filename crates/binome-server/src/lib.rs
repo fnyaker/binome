@@ -38,6 +38,7 @@
 //! - `/api/projects/{id}/connaissances/…` — recherche, index et mémoire (voir `docs/connaissances.md`)
 //! - `/api/projects/{id}/moments…`      — la ligne du temps d'un canevas (voir `docs/reperes.md` § 5)
 //! - `GET  /ws/projects/{id}/terminal/{carte}` — un terminal de l'humain (voir `docs/terminal.md`)
+//! - `GET  /ws/hublot/{id}/{carte}`       — le bureau d'une carte Hublot, en direct (voir `docs/hublot.md`)
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
 //! - `/api/voix…`                         — voix : outils du PC, modèles, transcription (voir `docs/voix.md`), lecture (voir `docs/lecture.md`)
 //! - `/api/projects/{id}/code/git…`       — Git dans le dossier du projet (voir `docs/code.md`)
@@ -72,6 +73,7 @@ pub use entretien::maj::{Construction, Sources};
 mod fichiers;
 mod flux;
 mod harness;
+mod hublot;
 mod images;
 mod langages;
 mod machines;
@@ -922,6 +924,7 @@ pub fn router(state: AppState) -> Router {
         .merge(langages::routes())
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))
+        .route("/ws/hublot/{id}/{carte}", get(hublot::vue::ouvrir))
         .layer(middleware::from_fn(acteur::retenir))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),

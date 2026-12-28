@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use binome_agents::acp::AcpCommand;
 use binome_agents::container::{self, Mount, NetworkPlan, Runtime as Engine};
+use binome_agents::hublot::ensure_hublot_image;
 use binome_agents::places::Place;
 use binome_core::cartes::{AccesProjet, Backend, Programme};
 use binome_core::recettes::Recettes;
@@ -172,6 +173,9 @@ impl Chat {
                 telecharger(chez.machine(), image, &dire).await?;
                 image.clone()
             }
+            Programme::Hublot { paquets, .. } => {
+                ensure_hublot_image(chez.machine(), paquets, b.reseau, &dire).await?
+            }
             _ => {
                 container::ensure_recettes_image(chez.machine(), &Recettes::vides(), false, &dire)
                     .await?
@@ -233,7 +237,7 @@ impl Chat {
             name: &nom,
             project_dir: &projet,
             home: &home,
-            workdir: "/donnees",
+            workdir: if b.est_hublot() { "/root" } else { "/donnees" },
             env: variables(b),
             program: programme(b),
         };
@@ -291,6 +295,10 @@ fn variables(b: &Backend) -> Vec<String> {
             .map(String::from),
         );
     }
+    if b.est_hublot() {
+        // Son dossier à lui, gardé d'un lancement à l'autre.
+        v.push("HOME=/root".into());
+    }
     v
 }
 
@@ -299,6 +307,13 @@ fn programme(b: &Backend) -> Vec<String> {
         Programme::Python => vec!["python3".into(), format!("{MONTAGE}/code/lancer.py")],
         Programme::JavaScript => vec!["node".into(), format!("{MONTAGE}/code/lancer.mjs")],
         Programme::Image { commande, .. } => commande.clone(),
+        Programme::Hublot { depart, .. } => {
+            let mut p = vec!["hublot-demarrer".to_string()];
+            if !depart.trim().is_empty() {
+                p.extend(["sh", "-c", depart].map(String::from));
+            }
+            p
+        }
     }
 }
 
@@ -341,8 +356,17 @@ mod tests {
         );
         assert_eq!(dit(json!({ "image": "a", "commande": ["b", "c"] })), "b c");
         assert_eq!(dit(json!({ "image": "a" })), "");
+        assert_eq!(dit(json!({ "hublot": {} })), "hublot-demarrer sh -c foot");
+        assert_eq!(
+            dit(json!({ "hublot": { "depart": " " } })),
+            "hublot-demarrer"
+        );
         let vars = |v| variables(&Backend::lire(&v).unwrap());
         assert_eq!(vars(json!({ "image": "a" })), ["BINOME_CARTE=/run/carte"]);
+        assert_eq!(
+            vars(json!({ "hublot": {} })),
+            ["BINOME_CARTE=/run/carte", "HOME=/root"]
+        );
         let nos = vars(json!({ "langage": "python" }));
         assert_eq!((nos.len(), &*nos[0]), (4, "BINOME_CARTE=/run/carte"));
     }

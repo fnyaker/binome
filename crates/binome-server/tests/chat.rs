@@ -84,6 +84,8 @@ mod flux;
 mod graphique;
 #[path = "chat/harness.rs"]
 mod harness;
+#[path = "chat/hublot.rs"]
+mod hublot;
 #[path = "chat/images.rs"]
 mod images;
 #[path = "chat/instantanes.rs"]
@@ -245,6 +247,8 @@ if [ -n "$carte" ]; then
   export BINOME_CARTE="$carte" BINOME_PROJET="$host" HOME="$racine"
   shift; cd "$donnees" || exit 65
   [ "$1" != binome-relais ] || shift
+  # Un bureau Hublot (docs/hublot.md) : l'essai tient l'écran lui-même.
+  if [ "$1" = hublot-demarrer ]; then echo "$carte" > "$d/bureau"; exec sleep 600; fi
   programme="$1"; shift
   exec "$programme" "${1%%/run/carte*}$carte${1#/run/carte}"
 fi

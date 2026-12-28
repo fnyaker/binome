@@ -112,12 +112,12 @@ fn a_page_joins_the_video_at_a_key_image() {
     }
     .en_octets();
     assert_eq!(p.du_bureau(&etat), Pour::Pages(vec![1]));
-    p.arriver(2);
+    assert_eq!(p.taille(), Some((640, 480)));
+    assert_eq!(p.arriver(2), Some(etat.clone()), "le dernier état d'abord");
     // Sans regarder, elle suit la taille de l'écran, pas la vidéo.
     assert_eq!(p.du_bureau(&etat), Pour::Pages(vec![1, 2]));
     assert_eq!(p.du_bureau(&image(2, true)), Pour::Pages(vec![1]));
-    let s = p.de_la_page(2, regarder(&[H], Qualite::Auto), 0);
-    assert_eq!(s.pages, [(2, etat)], "le dernier état d'abord");
+    p.de_la_page(2, regarder(&[H], Qualite::Auto), 0);
     assert_eq!(p.du_bureau(&image(3, false)), Pour::Pages(vec![1]));
     assert_eq!(p.du_bureau(&image(4, true)), Pour::Pages(vec![1, 2]));
     assert_eq!(p.du_bureau(&image(5, false)), Pour::Pages(vec![1, 2]));
@@ -339,11 +339,11 @@ fn a_new_desktop_starts_from_nothing() {
     p.agir("a1", 0).unwrap();
     p.ouvrir();
     assert!(!p.regarde());
+    assert_eq!((p.arriver(1), p.taille()), (None, None));
     assert_eq!(p.etat(1, true, 0)["main"], Value::Null);
     assert_eq!(p.du_bureau(&reponse(1, None)), Pour::Personne);
     let s = p.de_la_page(1, regarder(&[H], Qualite::Auto), 0);
-    assert_eq!(s.pages, []);
-    assert_eq!(s.bureau, [regarder(&[H], Qualite::Auto)]);
+    assert_eq!(bureau(s), [regarder(&[H], Qualite::Auto)]);
     // La main de l'humain reste à lui.
     p.prendre(1, "Ada");
     p.ouvrir();

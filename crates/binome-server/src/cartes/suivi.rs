@@ -41,6 +41,7 @@ impl Room {
         for (id, t) in &touchees {
             if t.fields.contains("etat") {
                 self.etat_pour_backend(id);
+                self.regler_bureau(id);
             }
             if t.created || t.fields.contains("etat") {
                 self.taches_deplacees(actor, id, t.created);

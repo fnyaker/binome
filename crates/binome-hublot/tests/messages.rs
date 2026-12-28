@@ -1,6 +1,8 @@
 //! Les messages : le fichier `vecteurs.json`, partagé avec la page, et le reste.
 
-use binome_hublot::messages::{Bouton, Codec, Refus, VersBureau, VersPage, Zone, borner_taille, reduite};
+use binome_hublot::messages::{
+    Bouton, Codec, Refus, VersBureau, VersPage, Zone, borner_taille, reduite,
+};
 use binome_hublot::qualite::Qualite;
 use serde_json::{Value, json};
 

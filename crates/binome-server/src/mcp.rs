@@ -200,6 +200,7 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(observation_tools());
     tools.extend(recettes::tool_list());
     tools.extend(navigateur::tool_list());
+    tools.extend(crate::hublot::outils::tool_list());
     tools.extend(crate::code::outils::tool_list());
     tools.extend(crate::langages::outils::tool_list());
     tools.extend(crate::cartes::montrer::tool_list());
@@ -221,7 +222,7 @@ fn tool_list(ordinary: bool) -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 84] = [
+const LIBELLES: [(&str, &str); 87] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -272,6 +273,9 @@ const LIBELLES: [(&str, &str); 84] = [
     ("agir_page", "Agit dans la page de son navigateur"),
     ("voir_page", "Regarde la page de son navigateur"),
     ("fermer_navigateur", "Ferme son navigateur"),
+    ("voir_bureau", "Regarde le bureau"),
+    ("agir_bureau", "Agit dans le bureau"),
+    ("lancer_bureau", "Lance un programme dans le bureau"),
     (
         "fichiers_modifies_par_humain",
         "Regarde les fichiers que tu as changés",
@@ -657,6 +661,9 @@ async fn call_tool(
                     rendu = navigateur::call(s, room, agent_id, other, args).await;
                 }
                 if rendu.is_none() {
+                    rendu = crate::hublot::outils::call(room, agent_id, other, args).await;
+                }
+                if rendu.is_none() {
                     let copie = chat.outil_copie(agent_id, other, args).await;
                     rendu = copie.map(|r| r.map(Into::into));
                 }
@@ -939,10 +946,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 79);
-        assert_eq!(names(true).len(), 81);
-        assert_eq!(names(true)[..79], names(false)[..]);
-        assert_eq!(names(true)[79..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 82);
+        assert_eq!(names(true).len(), 84);
+        assert_eq!(names(true)[..82], names(false)[..]);
+        assert_eq!(names(true)[82..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[16..23],
             [
@@ -987,6 +994,9 @@ mod tests {
                 "agir_page",
                 "voir_page",
                 "fermer_navigateur",
+                "voir_bureau",
+                "agir_bureau",
+                "lancer_bureau",
                 "fichiers_modifies_par_humain",
                 "propositions",
                 "repondre_proposition",

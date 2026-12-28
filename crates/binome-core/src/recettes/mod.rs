@@ -362,7 +362,7 @@ fn dedans(chemin: &str) -> bool {
 }
 
 /// Un nom de paquet Debian : rien qui puisse être une option ou du shell.
-fn est_paquet(nom: &str) -> bool {
+pub(crate) fn est_paquet(nom: &str) -> bool {
     let bon = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "+-.".contains(c);
     nom.len() >= 2 && nom.starts_with(|c: char| c.is_ascii_alphanumeric()) && nom.chars().all(bon)
 }
